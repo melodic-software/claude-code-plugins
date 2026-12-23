@@ -140,7 +140,7 @@ is_placeholder_owner() {
 
 is_fixture_file() {
   case "$1" in
-    *.test.* | *.spec.* | *.vectors.json) return 0 ;;
+    *.test.* | *.spec.* | *-test-lib.* | *.vectors.json) return 0 ;;
     test_*.py | */test_*.py | *_test.py | *_test.go) return 0 ;;
     */tests/* | tests/*) return 0 ;;
     */evals/* | evals/*) return 0 ;;

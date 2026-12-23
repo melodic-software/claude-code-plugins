@@ -1,25 +1,28 @@
 #!/usr/bin/env node
-import { realpathSync } from "node:fs";
 import { isAbsolute, relative, resolve as resolvePath } from "node:path";
-import { fileURLToPath } from "node:url";
 import {
   basenameLower,
   buildEnvelope,
   classifyRepoFiles,
-  CliError,
   cmp,
-  formatEnvelopeText,
+  FLOATING_ACTION_REFS,
+  isMainModule,
+  jsonKeyLine,
   lineNumberAt,
+  listContainerImages,
   makeCandidate,
   makeGap,
+  parseBoundedInt,
   parseCommonArgs,
+  parseImageRef,
   readRecordedEcosystems,
   readTextSafe,
   resolveGitRemoteInfo,
   resolveReadRoot,
   resolveRepoIdentity,
+  runStage1Cli,
   toRelPosixPath,
-  walkRepoFiles,
+  walkRepoFilesWithGap,
 } from "./stage1-lib.mjs";
 
 import {
@@ -38,20 +41,13 @@ const SCRIPT_REL = "skills/find/scripts/dependency-staleness.mjs";
 const DIMENSION = "dependency-staleness";
 const DEFAULT_MAX_FILES = 5000;
 
-const FLOATING_ACTION_REFS = new Set([
-  "main",
-  "master",
-  "head",
-  "latest",
-  "dev",
-  "develop",
-  "next",
-  "nightly",
-  "canary",
-  "edge",
+const BASE_IMAGE_RUNTIMES = new Map([
+  ["node", ["node", /^(\d+)/]],
+  ["python", ["python", /^(\d+\.\d+)/]],
+  ["golang", ["go", /^(\d+\.\d+)/]],
+  ["go", ["go", /^(\d+\.\d+)/]],
+  ["ruby", ["ruby", /^(\d+\.\d+)/]],
 ]);
-
-const FLOATING_IMAGE_TAGS = new Set(["latest", "main", "master", "edge", "nightly", "dev", "canary"]);
 
 const AUDIT_FILE_NAMES = new Set([
   "audit-report.json",
@@ -101,21 +97,7 @@ export function parseArgs(argv) {
     },
     (flag, nextValue, opts) => {
       if (flag === "--major-lag") {
-        const raw = nextValue();
-        const num = Number(raw);
-        if (!/^[1-9]\d*$/.test(raw) || num > 50) {
-          throw new CliError(`--major-lag ${JSON.stringify(raw)} must be a positive integer <= 50`);
-        }
-        opts.majorLag = num;
-        return true;
-      }
-      if (flag === "--max-files") {
-        const raw = nextValue();
-        const num = Number(raw);
-        if (!/^[1-9]\d*$/.test(raw) || num > 50000) {
-          throw new CliError(`--max-files ${JSON.stringify(raw)} must be an integer between 1 and 50000`);
-        }
-        opts.maxFiles = num;
+        opts.majorLag = parseBoundedInt(flag, nextValue(), 50, "a positive integer <= 50");
         return true;
       }
       if (flag === "--audit-file") {
@@ -126,61 +108,19 @@ export function parseArgs(argv) {
         opts.outdatedFile = nextValue();
         return true;
       }
-      if (flag === "--now") {
-        const raw = nextValue();
-        const ms = Date.parse(raw);
-        if (Number.isNaN(ms)) throw new CliError(`--now ${JSON.stringify(raw)} is not a valid ISO date`);
-        opts.now = ms;
-        return true;
-      }
       return false;
     },
   );
 }
 
-function checkImageFloatingOrEol(rawImage, nowMs) {
-  const cleaned = rawImage.trim().replace(/^["']|["']$/g, "");
-  if (!cleaned || cleaned.startsWith("$") || cleaned.includes("${{")) return { unpinned: null, eol: null };
-  const withoutArgs = cleaned.split(/\s+/)[0];
-  if (/@sha256:[0-9a-f]{64}$/i.test(withoutArgs)) return { unpinned: null, eol: null };
-
-  const lastSlash = withoutArgs.lastIndexOf("/");
-  const lastColon = withoutArgs.lastIndexOf(":");
-  if (lastColon <= lastSlash) {
-    return { unpinned: { ref: withoutArgs, reason: "untagged (implicit :latest)" }, eol: null };
-  }
-  const repoPart = withoutArgs.slice(0, lastColon).toLowerCase();
-  const baseName = repoPart.slice(repoPart.lastIndexOf("/") + 1);
-  const tag = withoutArgs.slice(lastColon + 1).toLowerCase();
-
-  if (FLOATING_IMAGE_TAGS.has(tag)) {
-    return { unpinned: { ref: withoutArgs, reason: `floating :${tag} tag` }, eol: null };
-  }
-
-  let eol = null;
+function findImageEol({ baseName, tag }, nowMs) {
   const osKey = `${baseName}:${tag.split("-")[0]}`;
   const osEol = isEol("os", osKey, nowMs);
-  if (osEol) {
-    eol = { runtime: osKey, version: tag, eolDate: osEol };
-  } else if (baseName === "node") {
-    const m = /^(\d+)/.exec(tag);
-    const d = m ? isEol("node", m[1], nowMs) : null;
-    if (d) eol = { runtime: "node", version: m[1], eolDate: d };
-  } else if (baseName === "python") {
-    const m = /^(\d+\.\d+)/.exec(tag);
-    const d = m ? isEol("python", m[1], nowMs) : null;
-    if (d) eol = { runtime: "python", version: m[1], eolDate: d };
-  } else if (baseName === "golang" || baseName === "go") {
-    const m = /^(\d+\.\d+)/.exec(tag);
-    const d = m ? isEol("go", m[1], nowMs) : null;
-    if (d) eol = { runtime: "go", version: m[1], eolDate: d };
-  } else if (baseName === "ruby") {
-    const m = /^(\d+\.\d+)/.exec(tag);
-    const d = m ? isEol("ruby", m[1], nowMs) : null;
-    if (d) eol = { runtime: "ruby", version: m[1], eolDate: d };
-  }
-
-  return { unpinned: null, eol };
+  if (osEol) return { runtime: osKey, version: tag, eolDate: osEol };
+  const [runtime, versionRe] = BASE_IMAGE_RUNTIMES.get(baseName) ?? [];
+  const version = versionRe?.exec(tag)?.[1];
+  const eolDate = version ? isEol(runtime, version, nowMs) : null;
+  return eolDate ? { runtime, version, eolDate } : null;
 }
 
 export function checkRuntimeFiles(runtimeFiles, manifests, nowMs) {
@@ -332,10 +272,9 @@ export function checkManifestUnpinned(manifests) {
             reason = "unpinned git dependency URL (no commit SHA or semver tag)";
           }
           if (reason) {
-            const m = new RegExp(`"${pkg.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"\\s*:`).exec(content);
             unpinned.push({
               path: mf.rel,
-              line: m ? lineNumberAt(content, m.index) : 1,
+              line: jsonKeyLine(content, pkg),
               ref: `${pkg}@${spec}`,
               reason,
             });
@@ -370,6 +309,16 @@ export function checkWorkflowsAndContainers(workflows, containers, nowMs) {
     if (!unpinnedByFile.has(path)) unpinnedByFile.set(path, []);
     unpinnedByFile.get(path).push(item);
   };
+  const checkImage = (rawImage, path, line) => {
+    const image = parseImageRef(rawImage);
+    if (!image) return;
+    if (image.floatingReason) {
+      addUnpinned(path, { line, ref: image.ref, reason: image.floatingReason });
+      return;
+    }
+    const eol = findImageEol(image, nowMs);
+    if (eol) eolFindings.push({ ...eol, path, line });
+  };
 
   for (const wf of workflows) {
     const content = readTextSafe(wf.full);
@@ -383,9 +332,7 @@ export function checkWorkflowsAndContainers(workflows, containers, nowMs) {
       if (usesMatch) {
         const target = usesMatch[1];
         if (target.startsWith("docker://")) {
-          const check = checkImageFloatingOrEol(target.slice("docker://".length), nowMs);
-          if (check.unpinned) addUnpinned(wf.rel, { line: lineNo, ...check.unpinned });
-          if (check.eol) eolFindings.push({ ...check.eol, path: wf.rel, line: lineNo });
+          checkImage(target.slice("docker://".length), wf.rel, lineNo);
         } else if (!target.startsWith("./") && !target.startsWith("../")) {
           const atIdx = target.lastIndexOf("@");
           if (atIdx !== -1) {
@@ -406,11 +353,7 @@ export function checkWorkflowsAndContainers(workflows, containers, nowMs) {
       }
 
       const imageMatch = /^\s*-?\s*image:\s*["']?([^\s"']+)["']?/.exec(stripped);
-      if (imageMatch) {
-        const check = checkImageFloatingOrEol(imageMatch[1], nowMs);
-        if (check.unpinned) addUnpinned(wf.rel, { line: lineNo, ...check.unpinned });
-        if (check.eol) eolFindings.push({ ...check.eol, path: wf.rel, line: lineNo });
-      }
+      if (imageMatch) checkImage(imageMatch[1], wf.rel, lineNo);
 
       const runnerMatch = /^\s*runs-on:\s*["']?([a-z0-9._-]+)["']?/i.exec(stripped);
       if (runnerMatch) {
@@ -432,30 +375,7 @@ export function checkWorkflowsAndContainers(workflows, containers, nowMs) {
   for (const cf of containers) {
     const content = readTextSafe(cf.full);
     if (content === null) continue;
-    const lines = content.split(/\r?\n/);
-    const isCompose = /\.ya?ml$/i.test(cf.rel);
-    const stageAliases = new Set();
-
-    for (let i = 0; i < lines.length; i += 1) {
-      const stripped = lines[i].replace(/#.*$/, "").trim();
-      const lineNo = i + 1;
-      if (isCompose) {
-        const m = /^-?\s*image:\s*["']?([^\s"']+)["']?/.exec(stripped);
-        if (!m) continue;
-        const check = checkImageFloatingOrEol(m[1], nowMs);
-        if (check.unpinned) addUnpinned(cf.rel, { line: lineNo, ...check.unpinned });
-        if (check.eol) eolFindings.push({ ...check.eol, path: cf.rel, line: lineNo });
-      } else {
-        const m = /^FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?/i.exec(stripped);
-        if (!m) continue;
-        const img = m[1];
-        if (m[2]) stageAliases.add(m[2].toLowerCase());
-        if (img.toLowerCase() === "scratch" || stageAliases.has(img.toLowerCase())) continue;
-        const check = checkImageFloatingOrEol(img, nowMs);
-        if (check.unpinned) addUnpinned(cf.rel, { line: lineNo, ...check.unpinned });
-        if (check.eol) eolFindings.push({ ...check.eol, path: cf.rel, line: lineNo });
-      }
-    }
+    for (const { image, line } of listContainerImages(cf.rel, content)) checkImage(image, cf.rel, line);
   }
 
   return { unpinnedByFile, eolFindings, actionVersions };
@@ -471,17 +391,7 @@ export function runDependencyStaleness(opts) {
   const candidates = [];
   const gaps = [];
 
-  const maxFiles = opts.maxFiles ?? DEFAULT_MAX_FILES;
-  const { files, truncated } = walkRepoFiles(root, { maxFiles });
-  if (truncated) {
-    gaps.push(
-      makeGap(
-        "file-limit-reached",
-        "source tree",
-        `stopped after ${maxFiles} files; pass --max-files to widen coverage`,
-      ),
-    );
-  }
+  const files = walkRepoFilesWithGap(root, opts.maxFiles ?? DEFAULT_MAX_FILES, gaps);
   const classified = classifyRepoFiles(files);
   const recordedEcosystems = readRecordedEcosystems(root);
 
@@ -784,35 +694,6 @@ export function runDependencyStaleness(opts) {
   });
 }
 
-function main(argv) {
-  let opts;
-  try {
-    opts = parseArgs(argv);
-    if (opts.help) {
-      process.stdout.write(`${usage()}\n`);
-      return 0;
-    }
-    const envelope = runDependencyStaleness(opts);
-    process.stdout.write(opts.json ? `${JSON.stringify(envelope, null, 2)}\n` : formatEnvelopeText(envelope));
-    return 0;
-  } catch (err) {
-    if (err instanceof CliError) {
-      process.stderr.write(`error: ${err.message}\n`);
-      return 2;
-    }
-    throw err;
-  }
-}
-
-const isEntry = (() => {
-  if (!process.argv[1]) return false;
-  try {
-    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
-  } catch {
-    return false;
-  }
-})();
-
-if (isEntry) {
-  process.exitCode = main(process.argv.slice(2));
+if (isMainModule(import.meta.url)) {
+  process.exitCode = await runStage1Cli(process.argv.slice(2), { parseArgs, usage, run: runDependencyStaleness });
 }

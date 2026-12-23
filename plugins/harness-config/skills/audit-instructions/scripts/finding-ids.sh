@@ -260,7 +260,7 @@ site_of() {
 }
 
 process_row() {
-  local row="$1" id pa la pb lb claim s1 s2 fid gid pairwise=0
+  local row="$1" id pa la pb lb claim s1 s2 fid gid gid_var pairwise=0
   if [[ "$row" =~ ^(.+):([0-9]+)\|(.+):([0-9]+)\|(I[0-9]+(-[a-h])?)$ ]]; then
     pa="${BASH_REMATCH[1]}"
     la="${BASH_REMATCH[2]}"
@@ -313,10 +313,15 @@ process_row() {
     refuse "$row" "finding-id-derivation-failed"
     return
   }
-  gid="$(bash "$FI" group-id --check "$CHECK_PREFIX$id" --claim "$claim")" || {
-    refuse "$row" "group-derivation-failed"
-    return
-  }
+  gid_var="CACHED_GROUP_${id//-/_}"
+  if [[ -z "${!gid_var:-}" ]]; then
+    gid="$(bash "$FI" group-id --check "$CHECK_PREFIX$id" --claim "$claim")" || {
+      refuse "$row" "group-derivation-failed"
+      return
+    }
+    printf -v "$gid_var" '%s' "$gid"
+  fi
+  gid="${!gid_var}"
 
   if [[ "$RECORDS" -eq 0 ]]; then
     if [[ -n "$s2" ]]; then

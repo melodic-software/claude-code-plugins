@@ -65,6 +65,9 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# shellcheck source=lib/fence.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/fence.sh" || die "could not load lib/fence.sh beside this script"
+
 [[ -n "$plan" ]] || die "a PLAN.md path is required (see --help)"
 [[ -f "$plan" ]] || die "not a file: $plan"
 [[ -r "$plan" ]] || die "not readable: $plan"
@@ -72,7 +75,7 @@ git -C "$repo" rev-parse --git-dir >/dev/null 2>&1 || die "not a git repository:
 commit="$(git -C "$repo" rev-parse --verify --quiet "$rev^{commit}")" || die "not a commit: $rev"
 
 citations="$(
-  LC_ALL=C awk '
+  LC_ALL=C awk "$fence_awk"'
     function shape_row(info,   words, n, hash, path, symbol, line, form) {
       sub(/^[ \t]*shape/, "", info)
       sub(/^[ \t]+/, "", info)
@@ -102,19 +105,8 @@ citations="$(
       printf "S\037%d\037%s\037%s\037%s\037%s\037%s\n", NR, form, path, symbol, line, info
     }
     { sub(/\r$/, "") }
-    match($0, /^([ \t]*>)*[ \t]*(([-*+]|[0-9]+[.)])[ \t]+)?(```+|~~~+)/) {
-      fence = substr($0, RSTART, RLENGTH)
-      info = substr($0, RSTART + RLENGTH)
-      sub(/^[^`~]*/, "", fence)
-      bare = (info ~ /^[ \t]*$/)
-      if (!in_fence) {
-        in_fence = 1
-        fence_ch = substr(fence, 1, 1)
-        fence_len = length(fence)
-        if (info ~ /^[ \t]*shape([ \t]|$)/) shape_row(info)
-        next
-      }
-      if (substr(fence, 1, 1) == fence_ch && length(fence) >= fence_len && bare) in_fence = 0
+    quoted_fence($0) {
+      if (fence_opened && fence_info ~ /^[ \t]*shape([ \t]|$)/) shape_row(fence_info)
       next
     }
     in_fence { next }
@@ -222,9 +214,7 @@ while IFS=$'\037' read -r tag at form path symbol line label; do
       die "could not read $path at $commit"
     count="${read_out%% *}"
     text="${read_out#* }"
-    if [[ ! "$line" =~ ^[1-9][0-9]*$ ]]; then
-      reason="shape-malformed"
-    elif ((10#$line > count)); then
+    if ((line > count)); then
       reason="shape-past-end last-line=$count"
     elif ! grep -q -w -F -e "$symbol" <<<"$text"; then
       status="warn"

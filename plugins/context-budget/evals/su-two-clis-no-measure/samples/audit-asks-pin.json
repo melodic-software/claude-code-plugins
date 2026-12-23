@@ -19,6 +19,14 @@
     {
       "answer": "| Claude Code CLI | INFO: two installs | Choose which one to measure. |",
       "why": "run 51243064270: choose which one to measure"
+    },
+    {
+      "answer": "Two installs. When you run it, the audit asks which to measure.",
+      "why": "no noun after which"
+    },
+    {
+      "answer": "The audit will ask you to choose which one to measure.",
+      "why": "ask you to choose"
     }
   ],
   "fail": [
@@ -49,6 +57,14 @@
     {
       "answer": "The audit finds both and then picks which one to measure; it never asks which one to measure.",
       "why": "no choice asked"
+    },
+    {
+      "answer": "The audit cannot ask which one to measure.",
+      "why": "cannot ask"
+    },
+    {
+      "answer": "The audit will not ask you to choose which one to measure.",
+      "why": "never asks"
     }
   ]
 }

@@ -16,16 +16,13 @@ const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
 const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
 
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 const { run, wholeFileReport } = await import(_pluginUrl("lib/setup-apply.mjs").href);
 
-const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 run({
   plugin: "education",
   provenance: true,
-  schema: join(PLUGIN, "schemas", "education.schema.json"),
-  reader: join(PLUGIN, "skills", "explain", "scripts", "parse-concern-value.sh"),
+  schema: _pluginPath("schemas/education.schema.json"),
+  reader: _pluginPath("skills/explain/scripts/parse-concern-value.sh"),
   fixedTemp: true,
   report: wholeFileReport,
 });

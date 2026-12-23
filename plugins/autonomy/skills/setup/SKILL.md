@@ -67,7 +67,8 @@ ask and offer to persist; otherwise → safe free-tier default).
 3. **Budget posture**: `free` unless the user explicitly opts into `paid-opt-in`; anything
    paid is advisory + explicit opt-in with cost surfaced first (wiring-vs-advisor).
 4. **Pipeline slots**: runner, git host, ticket tracker, observability. Each slot reads what steps
-   1 and 2 and the work-items tracker binding already found, lays out the
+   1 and 2 and the work-items tracker binding already found (observability has no record, so this
+   step scans for it), lays out the
    option classes with no preference, looks up the price of any option that can bill at run time,
    and hands wiring to the slot's owner. No price is ever written to the binding or this skill.
    Read [`context/pipeline-slots.md`](context/pipeline-slots.md) when `apply` reaches this step or

@@ -83,6 +83,7 @@ the person's words. While the absence stays active, mark each accepted Needs you
 the report; the Stop hook keeps the report's script-owned blocks current.
 
 End with the outcome of each item and its `Basis:` line.
+A withheld item has no `Basis:` line: its open question comes last.
 
 ## What a bare accept never approves
 

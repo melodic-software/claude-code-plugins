@@ -83,7 +83,7 @@ cannot carry, so it skips that layer. Schema:
 | `adr_retirement` | `delete`, `supersede`, `archive` | `delete` | How `/architecture:adr` retires a record its [life cycle](../skills/adr/actions/record.md#life-cycle) says to retire, a partly replaced one included, after the person's yes. `delete` removes the file and never reuses its number; `supersede` sets its status to superseded by the new record in the repository's own status words; `archive` moves it to the ADR folder's archive folder |
 
 ```yaml
-adr_template: docs/adr/template.md
+adr_template: docs/templates/adr.md
 adr_retirement: supersede
 adr_extra_triggers:
   - touches personal data

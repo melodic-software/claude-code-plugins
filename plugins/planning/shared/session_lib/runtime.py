@@ -36,9 +36,6 @@ class FacadeProxy:
     def bind(self, namespace: dict[str, Any]) -> None:
         self._namespace = namespace
 
-    def register(self, values: dict[str, Any]) -> None:
-        self._defaults.update(values)
-
     def __getattr__(self, name: str) -> Any:
         if name in self._namespace:
             return self._namespace[name]

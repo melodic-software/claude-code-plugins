@@ -104,8 +104,7 @@ def draw(direction, step):
     if direction == "up":
         c.rect(15, top + 21, 18, 13, "cape")
     if side:
-        c.rect(24, top + 21, 7, 12 - abs(step), "cape")
-    if side:
+        c.rect(24, top + 21, 7, 12 - bob, "cape")
         fx, bx = 21 - 4 * step, 21 + 4 * step
         for lx, mat in ((bx, "pants_back"), (fx, "pants")):
             c.rect(lx, top + 31, 5, 7 - bob, mat)

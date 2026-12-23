@@ -23,9 +23,10 @@ when the script cannot run). Does not fail a run on candidates.
 from __future__ import annotations
 
 import argparse
+import functools
 import re
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 CHECK_DESC = "I29-a"
@@ -143,12 +144,12 @@ BULLET_RE = re.compile(r"^(\s*)[-*+]\s+")
 SENTENCE_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z*\"'`])")
 
 
-@dataclass
+@dataclass(frozen=True)
 class Section:
     heading_norm: str
     line: int
     body: str
-    units: list[tuple[int, str]] = field(default_factory=list)
+    units: list[tuple[int, str]]
 
 
 def strip_md(text: str) -> str:
@@ -158,16 +159,14 @@ def strip_md(text: str) -> str:
     return text.replace("\\", " ")
 
 
+@functools.lru_cache(maxsize=4096)
 def normalize(text: str) -> str:
     return re.sub(r"\s+", " ", strip_md(text).lower()).strip()
 
 
-def content_tokens(text: str) -> set[str]:
-    return {
-        m.group(0)
-        for m in WORD_RE.finditer(normalize(text))
-        if m.group(0) not in STOPWORDS
-    }
+@functools.lru_cache(maxsize=4096)
+def content_tokens(text: str) -> frozenset[str]:
+    return frozenset(WORD_RE.findall(normalize(text))) - STOPWORDS
 
 
 def extract_frontmatter(lines: list[str]) -> tuple[int, list[str]]:
@@ -252,27 +251,24 @@ def split_units(body_lines: list[tuple[int, str]]) -> list[tuple[int, str]]:
 
 def parse_sections(lines: list[str], body_start: int) -> list[Section]:
     sections: list[Section] = []
-    current: Section | None = None
+    heading: tuple[str, int] | None = None
     body_acc: list[tuple[int, str]] = []
 
     def close() -> None:
-        nonlocal current, body_acc
-        if current is None:
+        if heading is None:
             return
-        current.body = "\n".join(t for _, t in body_acc)
-        current.units = split_units(body_acc)
-        sections.append(current)
-        current = None
-        body_acc = []
+        body = "\n".join(t for _, t in body_acc)
+        sections.append(Section(*heading, body, split_units(body_acc)))
+        body_acc.clear()
 
     for idx in range(body_start, len(lines)):
         raw = lines[idx]
         m = HEADING_RE.match(raw)
         if m and len(m.group(1)) == 2:
             close()
-            current = Section(heading_norm=normalize(m.group(2)), line=idx + 1, body="")
+            heading = (normalize(m.group(2)), idx + 1)
             continue
-        if current is not None:
+        if heading is not None:
             body_acc.append((idx + 1, raw))
     close()
     return sections
@@ -292,8 +288,7 @@ def recoverable(unit: str, source: str) -> bool:
     unique = utoks - stoks
     if not unique:
         return True
-    overlap = utoks & stoks
-    return len(utoks) >= 8 and len(unique) == 1 and len(overlap) / len(utoks) >= 0.85
+    return len(utoks) >= 8 and len(unique) == 1
 
 
 def section_wholly_recoverable(section: Section, source: str) -> bool:

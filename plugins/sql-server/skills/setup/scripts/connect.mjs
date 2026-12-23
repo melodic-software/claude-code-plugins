@@ -114,7 +114,7 @@ export async function connectRows({ config, environments, env = process.env, dri
           }
           if (role === 'read') {
             const linked = (await run(home, LINKED)).map(([server]) => server);
-            if (linked.length) row('WARN', `linked servers ${name}`, `${linked.join(', ')}; a read can reach them through four-part names`);
+            if (linked.length) row('WARN', `linked servers ${name}`, `${linked.join(', ')}; a read can reach them through a synonym or a view`);
           }
           if (role === 'write' && binding.scripts?.mode === 'approve') {
             const grant = dmvGrant(major ?? 0);

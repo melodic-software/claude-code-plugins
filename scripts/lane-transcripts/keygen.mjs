@@ -3,10 +3,12 @@ import { fstatSync, writeSync } from "node:fs";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
+import { keyIdOf, rawPublicKey } from "./envelope.mjs";
+
 export function generate() {
   const { publicKey, privateKey } = crypto.generateKeyPairSync("x25519");
-  const raw = publicKey.export({ format: "der", type: "spki" }).subarray(-32);
-  const keyId = crypto.createHash("sha256").update(raw).digest("hex").slice(0, 16);
+  const raw = rawPublicKey(publicKey);
+  const keyId = keyIdOf(raw);
   return {
     publicLine: `x25519 ${keyId} ${raw.toString("base64")}\n`,
     privateText: privateKey.export({ format: "der", type: "pkcs8" }).toString("base64"),

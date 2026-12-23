@@ -80,7 +80,7 @@ jobs:
       lane: ${{ inputs.lane }}
       base-sha: ${{ inputs.base-sha }}
       options-json: ${{ inputs.options-json }}
-      leg-options-json: ${{ format('{{"job-id":"run-eval","pass":{0},"credit-next-leg":{1},"credit-next-reason":{2},"credit-marker":{3}}}', toJSON(inputs.pass), toJSON(needs.check-key-credit.outputs.next-leg), toJSON(needs.check-key-credit.outputs.next-reason), toJSON(needs.check-key-credit.outputs.marker)) }}
+      leg-options-json: ${{ format('{{"pass":{0},"credit-next-leg":{1},"credit-next-reason":{2},"credit-marker":{3}}}', toJSON(inputs.pass), toJSON(needs.check-key-credit.outputs.next-leg), toJSON(needs.check-key-credit.outputs.next-reason), toJSON(needs.check-key-credit.outputs.marker)) }}
     secrets:
       credential: ${{ secrets.EVALS_CLAUDE_API_KEY }}
 
@@ -101,6 +101,6 @@ jobs:
       lane: ${{ inputs.lane }}
       base-sha: ${{ inputs.base-sha }}
       options-json: ${{ inputs.options-json }}
-      leg-options-json: ${{ format('{{"job-id":"run-eval-subscription","pass":{0},"prev-reason":{1}}}', toJSON(inputs.pass), toJSON(needs.run-eval.outputs.next-reason)) }}
+      leg-options-json: ${{ format('{{"pass":{0},"prev-reason":{1}}}', toJSON(inputs.pass), toJSON(needs.run-eval.outputs.next-reason)) }}
     secrets:
       credential: ${{ secrets.EVALS_CLAUDE_CODE_OAUTH_TOKEN }}

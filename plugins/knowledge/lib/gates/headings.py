@@ -12,8 +12,9 @@ Stdlib only. Python 3.9+.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable, Iterator
 from re import Match, Pattern
-from typing import AnyStr
+from typing import Any, AnyStr
 
 INDENT_ANY = "any"
 INDENT_SPACES_TABS = "spaces-tabs"
@@ -90,7 +91,7 @@ def html_heading(
 
 def fence(
     *, chars: str = "`~", indent: str = INDENT_ANY, binary: bool = False
-) -> Pattern:
+) -> Pattern[Any]:
     """A code-fence line: group 1 the run of three or more fence characters,
     group 2 the rest of the line. An opener is any match; whether a line closes
     an open fence is ``closes_fence``'s. ``match.start(1) > 0`` means indented.
@@ -117,3 +118,28 @@ def closes_fence(
         and len(run) >= len(opener)
         and not match.group(2).strip(blank)
     )
+
+
+def outside_fences(
+    lines: Iterable[AnyStr],
+    fence_pattern: Pattern[AnyStr],
+    *,
+    blank: str | bytes | None = None,
+    unclosed: str | None = None,
+) -> Iterator[tuple[int, AnyStr]]:
+    """Yield (zero-based index, line) for each line outside a fenced block, the
+    fence lines excluded. ``blank`` is ``closes_fence``'s. A fence still open at
+    the end raises ``ValueError(unclosed)`` when that text is given.
+    """
+    opener = None
+    for index, line in enumerate(lines):
+        match = fence_pattern.match(line)
+        if opener is not None:
+            if closes_fence(match, opener, blank=blank):
+                opener = None
+        elif match:
+            opener = match.group(1)
+        else:
+            yield index, line
+    if opener is not None and unclosed is not None:
+        raise ValueError(unclosed)

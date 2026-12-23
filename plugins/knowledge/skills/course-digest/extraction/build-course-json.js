@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -7,7 +7,7 @@ import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/termin
 
 import { resolveAuthStatePath } from "./lib/auth-store.js";
 import { closeBrowser, launchBrowser } from "./lib/browser.js";
-import { parseDuration } from "./utils.js";
+import { parseDuration, writeJson } from "./utils.js";
 
 const COURSE_ID_SUFFIX = /\/(\d+)$/;
 const SCRAPE_REGEX_SOURCES = {
@@ -56,7 +56,6 @@ function parseBuildArgs() {
 function scrapeCurriculumInBrowser({ sources, instructorFragment }) {
   function isSkippedModuleHeading(text, el) {
     if (text.includes("COMPLETE") || text.includes("Community")) return true;
-    if (text === "Modular Monolith Architecture + Community Access") return true;
     const instructorSelector = `[class*="${instructorFragment}"]`;
     return !!(
       el.parentElement?.querySelector(instructorSelector) || el.closest(instructorSelector)
@@ -220,7 +219,7 @@ async function main() {
   };
 
   const outputPath = join(outputDir, "course.json");
-  writeFileSync(outputPath, JSON.stringify(courseJson, null, 2), "utf-8");
+  writeJson(outputPath, courseJson);
   writeStdout(`\n✓ course.json written to: ${outputPath}`);
   writeStdout(`  ${totalLessons} lessons, ${hours}h ${mins}m total`);
 

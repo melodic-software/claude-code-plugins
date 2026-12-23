@@ -13,8 +13,14 @@ reads a case's skill-under-test and reference signals by one rule:
 Python 3.8+, standard library only.
 """
 
+from __future__ import annotations
+
 import collections
 import re
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 MIN_PYTHON = (3, 8)
 
@@ -54,7 +60,7 @@ Reference = collections.namedtuple(
 )
 
 
-def _class_end(pattern, start):
+def _class_end(pattern: str, start: int) -> int:
     index = start + 1
     if pattern.startswith("^", index):
         index += 1
@@ -70,25 +76,37 @@ def _class_end(pattern, start):
     return len(pattern)
 
 
-def _group_end(pattern, start):
-    depth = 0
+def _structural(pattern: str, start: int = 0) -> Iterator[tuple[int, str]]:
+    """Yield (index, char) for each character outside escapes and classes."""
     index = start
     while index < len(pattern):
         char = pattern[index]
         if char == "\\":
             index += 2
-            continue
-        if char == "[":
+        elif char == "[":
             index = _class_end(pattern, index)
-            continue
+        else:
+            yield index, char
+            index += 1
+
+
+def _enclosing_close(pattern: str, start: int) -> int | None:
+    """The index of the `)` closing the group that holds `start`, or None."""
+    depth = 0
+    for index, char in _structural(pattern, start):
         if char == "(":
             depth += 1
         elif char == ")":
-            depth -= 1
             if depth == 0:
-                return index + 1
-        index += 1
-    return len(pattern)
+                return index
+            depth -= 1
+    return None
+
+
+def _group_end(pattern: str, start: int) -> int:
+    """The index just past the group opened by the `(` at `start`."""
+    close = _enclosing_close(pattern, start + 1)
+    return len(pattern) if close is None else close + 1
 
 
 def literal_text(pattern):
@@ -140,39 +158,11 @@ def literal_text(pattern):
     return "".join(out), starts, ends
 
 
-def _enclosing_close(pattern, index):
-    depth = 0
-    while index < len(pattern):
-        char = pattern[index]
-        if char == "\\":
-            index += 2
-            continue
-        if char == "[":
-            index = _class_end(pattern, index)
-            continue
-        if char == "(":
-            depth += 1
-        elif char == ")":
-            if depth == 0:
-                return index
-            depth -= 1
-        index += 1
-    return None
-
-
 def alternation_groups(pattern):
     """The (open, close) source indices of each group holding a top-level `|`."""
     spans = []
     stack = []
-    index = 0
-    while index < len(pattern):
-        char = pattern[index]
-        if char == "\\":
-            index += 2
-            continue
-        if char == "[":
-            index = _class_end(pattern, index)
-            continue
+    for index, char in _structural(pattern):
         if char == "(":
             stack.append([index, False])
         elif char == "|" and stack:
@@ -181,7 +171,6 @@ def alternation_groups(pattern):
             opened, alternation = stack.pop()
             if alternation:
                 spans.append((opened, index))
-        index += 1
     return spans
 
 
@@ -236,133 +225,67 @@ def _optional_prefix_open(pattern, inner_start, close_pos):
 def _grader_references(pattern, kind, path):
     text, starts, ends = literal_text(pattern)
     found = []
-    for match in LITERAL_REFERENCE.finditer(text):
-        reach = reference_reach(pattern, starts[match.start()], ends[match.end() - 1])
+
+    def add(
+        match: re.Match[str], start: int, target: tuple[Any, ...], form: str
+    ) -> None:
+        reach = reference_reach(pattern, start, ends[match.end() - 1])
         if reach is not None:
-            slash, plugin, target = match.groups()
+            plugin, name = target
+            called = "skill" if match.group(1) else kind
             found.append(
                 (
                     match.start(),
-                    Reference(
-                        "grader",
-                        path,
-                        plugin,
-                        target,
-                        "skill" if slash else kind,
-                        reach,
-                        "literal",
-                    ),
+                    Reference("grader", path, plugin, name, called, reach, form),
                 )
             )
+
+    for match in LITERAL_REFERENCE.finditer(text):
+        add(match, starts[match.start()], match.group(2, 3), "literal")
     for match in OPTIONAL_PREFIX_REFERENCE.finditer(text):
         close_pos = starts[match.end(2) + 1]
         open_pos = _optional_prefix_open(pattern, starts[match.start(2)], close_pos)
         if open_pos is None and match.group(1) == "/":
             open_pos = _optional_prefix_open(pattern, starts[match.start(1)], close_pos)
-        if open_pos is None:
-            continue
-        reach = reference_reach(pattern, open_pos, ends[match.end() - 1])
-        if reach is not None:
-            slash, plugin, target = match.groups()
-            found.append(
-                (
-                    match.start(),
-                    Reference(
-                        "grader",
-                        path,
-                        plugin,
-                        target,
-                        "skill" if slash else kind,
-                        reach,
-                        "optional-prefix",
-                    ),
-                )
-            )
+        if open_pos is not None:
+            add(match, open_pos, match.group(2, 3), "optional-prefix")
     if kind == "skill":
         for match in BARE_SKILL_REFERENCE.finditer(text):
-            reach = reference_reach(
-                pattern, starts[match.start()], ends[match.end() - 1]
-            )
-            if reach is not None:
-                found.append(
-                    (
-                        match.start(),
-                        Reference(
-                            "grader",
-                            path,
-                            None,
-                            match.group(2),
-                            "skill",
-                            reach,
-                            "bare",
-                        ),
-                    )
-                )
+            add(match, starts[match.start()], (None, match.group(2)), "bare")
     found.sort(key=lambda item: item[0])
     return list(dict.fromkeys(ref for _, ref in found))
+
+
+def _named_references(
+    source: str,
+    path: Any,
+    text: str,
+    qualified: re.Pattern[str],
+    bare: re.Pattern[str],
+) -> list[Reference]:
+    """The one skill reference `text` makes, as a list: qualified, else bare, else none."""
+    match = qualified.match(text)
+    if match:
+        plugin, name = match.groups()
+        return [Reference(source, path, plugin, name, "skill", False, "literal")]
+    match = bare.match(text)
+    if match:
+        return [Reference(source, path, None, match.group(1), "skill", False, "bare")]
+    return []
 
 
 def references(prompt, prompt_file, tag_sources, graders):
     """Extract Reference items from a case in order: prompt, tags, graders."""
     result = []
     if isinstance(prompt, str):
-        match = LEADING_REFERENCE.match(prompt)
-        if match:
-            result.append(
-                Reference(
-                    "prompt",
-                    prompt_file,
-                    match.group(1),
-                    match.group(2),
-                    "skill",
-                    False,
-                    "literal",
-                )
-            )
-        else:
-            bare = LEADING_BARE_REFERENCE.match(prompt)
-            if bare:
-                result.append(
-                    Reference(
-                        "prompt",
-                        prompt_file,
-                        None,
-                        bare.group(1),
-                        "skill",
-                        False,
-                        "bare",
-                    )
-                )
+        result += _named_references(
+            "prompt", prompt_file, prompt, LEADING_REFERENCE, LEADING_BARE_REFERENCE
+        )
     for tags, path in tag_sources or ():
         for tag in tags:
-            text = str(tag)
-            match = TAG_REFERENCE.match(text)
-            if match:
-                result.append(
-                    Reference(
-                        "tag",
-                        path,
-                        match.group(1),
-                        match.group(2),
-                        "skill",
-                        False,
-                        "literal",
-                    )
-                )
-            else:
-                bare = TAG_BARE_REFERENCE.match(text)
-                if bare:
-                    result.append(
-                        Reference(
-                            "tag",
-                            path,
-                            None,
-                            bare.group(1),
-                            "skill",
-                            False,
-                            "bare",
-                        )
-                    )
+            result += _named_references(
+                "tag", path, str(tag), TAG_REFERENCE, TAG_BARE_REFERENCE
+            )
     for _, options, path in graders or ():
         if not isinstance(options, dict) or options.get("type") != "tool_used":
             continue

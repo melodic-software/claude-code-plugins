@@ -15,7 +15,7 @@ import { shallowCloneGitHubRepo } from "@melodic/repo-analysis/clone";
 import { createLogger } from "@melodic/video-digestion/shared/logger";
 import { isMainModule } from "@melodic/video-digestion/shared/main-module";
 
-import { loadCourseDir, parseCliArgs, resolveLogLevel } from "./utils.js";
+import { loadCourseDir, parseCliArgs, resolveLogLevel, writeJson } from "./utils.js";
 
 let args;
 let log;
@@ -228,7 +228,7 @@ function writeAnalysis({ cloneDir, codeOutputDir, githubUrl, parsed }) {
   };
 
   const analysisPath = join(codeOutputDir, "analysis.json");
-  writeFileSync(analysisPath, JSON.stringify(analysis, null, 2), "utf-8");
+  writeJson(analysisPath, analysis);
   writeFileSync(
     join(codeOutputDir, "README.md"),
     buildReadme(githubUrl, structure, frameworks, fileCounts),

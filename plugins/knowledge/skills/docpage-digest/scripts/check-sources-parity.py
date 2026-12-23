@@ -75,16 +75,8 @@ def source_lines(text):
 
 def source_headings(lines):
     found = []
-    fence = None
-    for number, line in enumerate(lines, 1):
-        m = FENCE.match(line)
-        if fence:
-            if headings.closes_fence(m, fence):
-                fence = None
-            continue
-        if m:
-            fence = m.group(1)
-            continue
+    for index, line in headings.outside_fences(lines, FENCE):
+        number = index + 1
         m = MD_HEADING.match(line)
         if m:
             found.append((number, len(m.group(1)), (m.group(2) or "").strip()))

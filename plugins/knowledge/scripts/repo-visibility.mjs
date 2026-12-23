@@ -48,10 +48,11 @@
  * Exit: 0 printed a visibility (any of the five); 2 usage, or an invalid name.
  */
 import { spawnSync } from "node:child_process";
-import { lstatSync, realpathSync, statSync } from "node:fs";
+import { lstatSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+
+import { isMainModule } from "../vendor/video-digestion/shared/main-module.js";
 
 const NAME = /^[A-Za-z0-9._-]+$/;
 const SHA = /^[0-9a-f]{40}$/;
@@ -415,19 +416,14 @@ export function main(argv, { stdout = process.stdout, stderr = process.stderr, r
       stderr.write(`not a valid <owner>/<repo>: ${argv[1]}\n${usage}`);
       return 2;
     }
-    result = githubVisibility(owner, repo, runGh ? { runGh } : {});
+    result = githubVisibility(owner, repo, { runGh });
   } else if ((argv.length === 1 || (argv.length === 3 && argv[1] === "--commit")) && !argv[0].startsWith("-")) {
     const commit = argv[2];
     if (commit !== undefined && !SHA.test(commit)) {
       stderr.write(`not a full 40-character lowercase commit id: ${commit}\n${usage}`);
       return 2;
     }
-    result = directoryVisibility(argv[0], {
-      ...(runGit && { runGit }),
-      ...(runUserGit && { runUserGit }),
-      ...(runGh && { runGh }),
-      ...(commit && { commit }),
-    });
+    result = directoryVisibility(argv[0], { runGit, runUserGit, runGh, commit });
   } else {
     stderr.write(usage);
     return 2;
@@ -436,15 +432,6 @@ export function main(argv, { stdout = process.stdout, stderr = process.stderr, r
   return 0;
 }
 
-/** @returns {boolean} whether this module is the script node was started with */
-function isMain() {
-  try {
-    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
-  } catch {
-    return false;
-  }
-}
-
-if (isMain()) {
+if (isMainModule(import.meta.url)) {
   process.exitCode = main(process.argv.slice(2));
 }

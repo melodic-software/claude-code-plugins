@@ -49,6 +49,12 @@ _mg_limited() {
   ((rc == 143)) && rc=124
   return "$rc"
 }
+_mg_take_err() {
+  MG_ERR=""
+  [[ "$1" != /dev/null ]] || return 0
+  IFS= read -r MG_ERR <"$1" || :
+  rm -f "$1"
+}
 _mg_api() {
   local errf rc=0 left
   _mg_host_known "${MG_HOST:-}" || return 1
@@ -58,11 +64,7 @@ _mg_api() {
     return 124
   fi
   ((left > 15)) && left=15
-  if [[ -n "$_mg_err_dir" ]]; then
-    errf="$(mktemp "$_mg_err_dir/err.XXXXXX" 2>/dev/null)" || errf=/dev/null
-  else
-    errf="$(mktemp 2>/dev/null)" || errf=/dev/null
-  fi
+  errf="$(mktemp ${_mg_err_dir:+"$_mg_err_dir/err.XXXXXX"} 2>/dev/null)" || errf=/dev/null
   MG_OUT=$(
     [[ -n "${MG_CWD:-}" ]] && cd "$MG_CWD" 2>/dev/null
     export GH_PROMPT_DISABLED=1
@@ -70,11 +72,7 @@ _mg_api() {
     _mg_limited "$left" "$BASH" -c '. "$1" && shift && gh "$@"' merge-readiness "$_MG_DIR/gh.sh" \
       api "$@" ${MG_HOST:+--hostname "$MG_HOST"} 2>"$errf"
   ) || rc=$?
-  MG_ERR=""
-  if [[ "$errf" != /dev/null ]]; then
-    IFS= read -r MG_ERR <"$errf" || :
-    rm -f "$errf"
-  fi
+  _mg_take_err "$errf"
   ((rc == 124)) && MG_ERR="gh api timed out after $left s"
   ((rc == 75)) && MG_RATE_LIMITED=1 MG_ERR="GitHub rate limit, retry after the cool-down: $MG_ERR"
   [[ -n "$MG_ERR" ]] || MG_ERR="gh api exited $rc"
@@ -129,17 +127,10 @@ _mg_spawn() {
   local name="$1" out_dir
   shift
   if [[ -z "$_mg_bg_dir" ]]; then
-    if [[ -n "$_mg_err_dir" ]]; then
-      _mg_bg_dir="$(mktemp -d "$_mg_err_dir/sub.XXXXXX" 2>/dev/null)" || {
-        _mg_bg_dir=""
-        return 0
-      }
-    else
-      _mg_bg_dir="$(mktemp -d 2>/dev/null)" || {
-        _mg_bg_dir=""
-        return 0
-      }
-    fi
+    _mg_bg_dir="$(mktemp -d ${_mg_err_dir:+"$_mg_err_dir/sub.XXXXXX"} 2>/dev/null)" || {
+      _mg_bg_dir=""
+      return 0
+    }
     local prev
     prev="$(trap -p EXIT)"
     prev="${prev#trap -- \'}"
@@ -261,16 +252,11 @@ _mg_exempt() {
     for id in "${run_ids[@]}"; do
       _mg_spawn "ex_$id" _mg_run_loads_base "$id" "$files"
     done
-    for id in "${run_ids[@]}"; do
-      _mg_join "ex_$id" _mg_run_loads_base "$id" "$files" || continue
-      ok="$(jq -c --arg i "$id" '. + [$i]' <<<"$ok")" || return 1
-    done
-  elif ((${#run_ids[@]} == 1)); then
-    id="${run_ids[0]}"
-    if _mg_run_loads_base "$id" "$files"; then
-      ok="$(jq -c --arg i "$id" '. + [$i]' <<<"$ok")" || return 1
-    fi
   fi
+  for id in ${run_ids[@]+"${run_ids[@]}"}; do
+    _mg_join "ex_$id" _mg_run_loads_base "$id" "$files" || continue
+    ok="$(jq -c --arg i "$id" '. + [$i]' <<<"$ok")" || return 1
+  done
   # shellcheck disable=SC2016
   MG_OUT="$(jq -rn --argjson r "$req" --argjson a "${_mg_failed_json:-[]}" --argjson b "${_mg_sfailed_json:-[]}" \
     --argjson c "${_mg_failed_runs:-[]}" --argjson ok "$ok" '
@@ -292,7 +278,8 @@ MG_PV_SC=docs/conventions/source-control.yaml
 MG_VERIFY_APPROVAL_LIFT_DEFAULT=false
 #endregion hold-switches MG_VERIFY_APPROVAL_LIFT_DEFAULT
 # shellcheck disable=SC2016  # jq, not shell expansions
-MG_SWITCH_JQ='def setting($k): [.c | split("\n")[] | capture("^  " + $k + ": *(?<v>\"[^\"]*\"|\u0027[^\u0027]*\u0027|[^ #]*)").v | ltrimstr("\"") | rtrimstr("\"") | ltrimstr("\u0027") | rtrimstr("\u0027")] | first // "";
+MG_SWITCH_JQ='def scalar($start): [split("\n")[] | capture("^" + $start + ": *(?<v>\"[^\"]*\"|\u0027[^\u0027]*\u0027|[^ #]*)").v | ltrimstr("\"") | rtrimstr("\"") | ltrimstr("\u0027") | rtrimstr("\u0027")] | first // "";
+  def setting($k): .c | scalar("  " + $k);
   def switch($k; $default): setting($k) | if IN("true", "True", "TRUE") then true elif IN("false", "False", "FALSE") then false else $default end;'
 _mg_pv_wanted() {
   local skip
@@ -342,12 +329,10 @@ _mg_draft_judged() {
     for id in "${ids[@]}"; do
       _mg_spawn "dj_$id" _mg_draft_job_state "$id"
     done
-    for id in "${ids[@]}"; do
-      _mg_join "dj_$id" _mg_draft_job_state "$id" || return 1
-    done
-  else
-    _mg_draft_job_state "${ids[0]}" || return 1
   fi
+  for id in "${ids[@]}"; do
+    _mg_join "dj_$id" _mg_draft_job_state "$id" || return 1
+  done
 }
 _mg_pv_rest_file() {
   if _mg_api -H 'Accept: application/vnd.github.raw' "repos/$MG_REPO/contents/$1?ref=$2"; then
@@ -404,12 +389,9 @@ _mg_pv_check_fail_run() {
   fi
   MG_OUT="$created"
 }
-_mg_pv_fail_index() {
-  local default="$1" run fail_at=""
-  local -a runs=()
-  # A FAIL's name ends in the issues it links, so its run's index artifact finds it:
-  # https://github.com/melodic-software/claude-code-plugins/blob/main/.github/scripts/pr-verify/write-verdict.mjs
-  _mg_api_pages "repos/$MG_REPO/actions/artifacts?name=pr-verify-index-sha-$_mg_sha" .artifacts || return 1
+_mg_pv_artifact_runs() {
+  local default="$1" run runs=""
+  _mg_api_pages "repos/$MG_REPO/actions/artifacts?name=$2" .artifacts || return 1
   if [[ "$MG_OUT" == "[]" ]]; then
     MG_OUT=""
     return 0
@@ -421,21 +403,27 @@ _mg_pv_fail_index() {
     return 1
   }
   for run in $MG_OUT; do
-    [[ "$run" =~ ^[0-9]+$ ]] && runs+=("$run")
+    [[ "$run" =~ ^[0-9]+$ ]] && runs+=" $run"
   done
+  MG_OUT="${runs# }"
+}
+_mg_pv_fail_index() {
+  local default="$1" run fail_at=""
+  local -a runs=()
+  # A FAIL's name ends in the issues it links, so its run's index artifact finds it:
+  # https://github.com/melodic-software/claude-code-plugins/blob/main/.github/scripts/pr-verify/write-verdict.mjs
+  _mg_pv_artifact_runs "$default" "pr-verify-index-sha-$_mg_sha" || return 1
+  read -r -a runs <<<"$MG_OUT"
   if ((${#runs[@]} > 1)); then
     for run in "${runs[@]}"; do
       _mg_spawn "fi_$run" _mg_pv_check_fail_run "$default" "$run"
     done
-    for run in "${runs[@]}"; do
-      _mg_join "fi_$run" _mg_pv_check_fail_run "$default" "$run" || return 1
-      [[ "$MG_OUT" =~ ^[0-9]+$ ]] || continue
-      [[ -n "$fail_at" ]] && ((fail_at >= MG_OUT)) || fail_at="$MG_OUT"
-    done
-  elif ((${#runs[@]} == 1)); then
-    _mg_pv_check_fail_run "$default" "${runs[0]}" || return 1
-    [[ "$MG_OUT" =~ ^[0-9]+$ ]] && fail_at="$MG_OUT"
   fi
+  for run in ${runs[@]+"${runs[@]}"}; do
+    _mg_join "fi_$run" _mg_pv_check_fail_run "$default" "$run" || return 1
+    [[ "$MG_OUT" =~ ^[0-9]+$ ]] || continue
+    [[ -n "$fail_at" ]] && ((fail_at >= MG_OUT)) || fail_at="$MG_OUT"
+  done
   MG_OUT="$fail_at"
 }
 _mg_pv_check_pass_run() {
@@ -456,40 +444,21 @@ _mg_pv_check_pass_run() {
 _mg_pv_pass_suffix() {
   local default="$1" suffix="$2" run found=0 max_at=0 rf rat
   local -a runs=()
-  _mg_api_pages "repos/$MG_REPO/actions/artifacts?name=pr-verify-$MG_NUM-$_mg_sha-$suffix" .artifacts || return 1
-  if [[ "$MG_OUT" == "[]" ]]; then
-    MG_OUT="0 0"
-    return 0
-  fi
-  # shellcheck disable=SC2016
-  MG_OUT="$(jq -r --arg def "$default" '[.[] | select(.expired == false and .workflow_run.head_branch == $def) | .workflow_run.id] | unique | .[]' \
-    <<<"$MG_OUT")" || {
-    MG_ERR="the pr-verify artifacts could not be read"
-    return 1
-  }
-  for run in $MG_OUT; do
-    [[ "$run" =~ ^[0-9]+$ ]] && runs+=("$run")
-  done
+  _mg_pv_artifact_runs "$default" "pr-verify-$MG_NUM-$_mg_sha-$suffix" || return 1
+  read -r -a runs <<<"$MG_OUT"
   if ((${#runs[@]} > 1)); then
     for run in "${runs[@]}"; do
       _mg_spawn "pr_$run" _mg_pv_check_pass_run "$default" "$run"
     done
-    for run in "${runs[@]}"; do
-      _mg_join "pr_$run" _mg_pv_check_pass_run "$default" "$run" || return 1
-      read -r rf rat <<<"$MG_OUT"
-      if ((rf)); then
-        found=1
-        ((rat > max_at)) && max_at="$rat"
-      fi
-    done
-  elif ((${#runs[@]} == 1)); then
-    _mg_pv_check_pass_run "$default" "${runs[0]}" || return 1
+  fi
+  for run in ${runs[@]+"${runs[@]}"}; do
+    _mg_join "pr_$run" _mg_pv_check_pass_run "$default" "$run" || return 1
     read -r rf rat <<<"$MG_OUT"
     if ((rf)); then
       found=1
-      max_at="$rat"
+      ((rat > max_at)) && max_at="$rat"
     fi
-  fi
+  done
   MG_OUT="$found $max_at"
 }
 _mg_pv_fetch() {
@@ -524,8 +493,7 @@ _mg_pv_fetch() {
   fi
   # shellcheck disable=SC2016  # jq, not shell expansions
   MG_OUT="$(jq -r --arg id "$uid" --arg login "$login" --argjson lift_default "$MG_VERIFY_APPROVAL_LIFT_DEFAULT" "$MG_SWITCH_JQ"'
-    def top($k): [.s | split("\n")[] | capture("^" + $k + ": *(?<v>\"[^\"]*\"|\u0027[^\u0027]*\u0027|[^ #]*)").v
-      | ltrimstr("\"") | rtrimstr("\"") | ltrimstr("\u0027") | rtrimstr("\u0027")] | first // "";
+    def top($k): .s | scalar($k);
     def loginkey: ascii_downcase | sub("\\[bot\\]$"; "");
     (setting("verify-authors") | if . == "" then "lane" else . end) as $mode
     | ((setting("agent-identity") | loginkey) as $lane | ($lane != "" and ($login | loginkey) == $lane)) as $am
@@ -584,7 +552,7 @@ _mg_pv_fetch() {
     std_judged="$(jq -r --arg id "$uid" '
       [.actors[]? | .id | tostring] as $trusted
       | if ($id | IN($trusted[])) then "yes" else "no" end' <<<"$ta_text" 2>/dev/null || echo no)"
-    if [[ "$mode" != lane-or-owner || "$std_judged" != yes ]]; then
+    if [[ "$std_judged" != yes ]]; then
       MG_OUT="skip"
       return 0
     fi
@@ -592,21 +560,13 @@ _mg_pv_fetch() {
 
   _mg_join pv_fi _mg_pv_fail_index "$default" || return 1
   fail_at="$MG_OUT"
-  local -a sfx1=(pass "pass-$digest")
-  for i in 0 1; do
-    _mg_join "pv_p$i" _mg_pv_pass_suffix "$default" "${sfx1[i]}" || return 1
-    read -r p_found p_at <<<"$MG_OUT"
-    if ((p_found)) && { [[ -z "$fail_at" ]] || ((p_at > fail_at)); }; then
-      MG_OUT="pass"
-      return 0
+  local -a suffixes=(pass "pass-$digest" pass-notes "pass-notes-$digest")
+  for i in 0 1 2 3; do
+    if ((i == 2)); then
+      _mg_spawn pv_p2 _mg_pv_pass_suffix "$default" "${suffixes[2]}"
+      _mg_spawn pv_p3 _mg_pv_pass_suffix "$default" "${suffixes[3]}"
     fi
-  done
-
-  _mg_spawn pv_p2 _mg_pv_pass_suffix "$default" pass-notes
-  _mg_spawn pv_p3 _mg_pv_pass_suffix "$default" "pass-notes-$digest"
-  local -a sfx2=(pass-notes "pass-notes-$digest")
-  for i in 2 3; do
-    _mg_join "pv_p$i" _mg_pv_pass_suffix "$default" "${sfx2[i - 2]}" || return 1
+    _mg_join "pv_p$i" _mg_pv_pass_suffix "$default" "${suffixes[i]}" || return 1
     read -r p_found p_at <<<"$MG_OUT"
     if ((p_found)) && { [[ -z "$fail_at" ]] || ((p_at > fail_at)); }; then
       MG_OUT="pass"
@@ -714,17 +674,9 @@ _mg_held_for_verify() {
 _mg_want_opt=0
 _mg_read_opt() {
   local errf rc=0
-  if [[ -n "$_mg_err_dir" ]]; then
-    errf="$(mktemp "$_mg_err_dir/err.XXXXXX" 2>/dev/null)" || errf=/dev/null
-  else
-    errf="$(mktemp 2>/dev/null)" || errf=/dev/null
-  fi
+  errf="$(mktemp ${_mg_err_dir:+"$_mg_err_dir/err.XXXXXX"} 2>/dev/null)" || errf=/dev/null
   MG_OUT="$(node "$_MG_DIR/merge-guard-option.mjs" 2>"$errf")" || rc=$?
-  MG_ERR=""
-  if [[ "$errf" != /dev/null ]]; then
-    IFS= read -r MG_ERR <"$errf" || :
-    rm -f "$errf"
-  fi
+  _mg_take_err "$errf"
   MG_ERR="${MG_ERR:0:200}"
   return "$rc"
 }
@@ -870,23 +822,14 @@ merge_readiness::check() {
       for _mg_id in "${_mg_cids[@]}"; do
         _mg_spawn "an_$_mg_id" _mg_sup_annotation "$_mg_id"
       done
-      for _mg_id in "${_mg_cids[@]}"; do
-        _mg_join "an_$_mg_id" _mg_sup_annotation "$_mg_id" || continue
-        [[ "$MG_OUT" == verify ]] && ((++_mg_verified))
-        read -r _mg_frun _mg_fsha <<<"$MG_OUT"
-        [[ -n "$_mg_frun" && "$_mg_fsha" == "$_mg_sha" ]] || continue
-        _mg_sup="$(jq -c --arg k "$_mg_id" --arg v "$_mg_frun" '.[$k] = $v' <<<"$_mg_sup")" || _mg_sup='{}'
-      done
-    elif ((${#_mg_cids[@]} == 1)); then
-      _mg_id="${_mg_cids[0]}"
-      if _mg_sup_annotation "$_mg_id"; then
-        [[ "$MG_OUT" == verify ]] && _mg_verified=1
-        read -r _mg_frun _mg_fsha <<<"$MG_OUT"
-        if [[ -n "$_mg_frun" && "$_mg_fsha" == "$_mg_sha" ]]; then
-          _mg_sup="$(jq -c --arg k "$_mg_id" --arg v "$_mg_frun" '.[$k] = $v' <<<"$_mg_sup")" || _mg_sup='{}'
-        fi
-      fi
     fi
+    for _mg_id in ${_mg_cids[@]+"${_mg_cids[@]}"}; do
+      _mg_join "an_$_mg_id" _mg_sup_annotation "$_mg_id" || continue
+      [[ "$MG_OUT" == verify ]] && ((++_mg_verified))
+      read -r _mg_frun _mg_fsha <<<"$MG_OUT"
+      [[ -n "$_mg_frun" && "$_mg_fsha" == "$_mg_sha" ]] || continue
+      _mg_sup="$(jq -c --arg k "$_mg_id" --arg v "$_mg_frun" '.[$k] = $v' <<<"$_mg_sup")" || _mg_sup='{}'
+    done
     ((${#_mg_cids[@]} > 0 && _mg_verified == ${#_mg_cids[@]})) && _mg_ci_verify=1
     MG_OUT="$(printf '%s\n%s\n' "$_mg_all" "$_mg_runs" | jq -rs --arg mode supersede --argjson sup "$_mg_sup" --argjson live "$_mg_live" -f "$_mg_policy")" ||
       _mg_unchecked "the check runs could not be judged"

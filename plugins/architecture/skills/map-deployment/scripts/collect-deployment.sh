@@ -6,6 +6,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REDACT_AWK="${SCRIPT_DIR%/*/*/*}/lib/redact-connection.awk"
 # shellcheck source=plugins/architecture/lib/github-remote.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/github-remote.sh"
+# shellcheck source=plugins/architecture/lib/json-escape.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/json-escape.sh"
 
 usage() {
   cat <<'EOF'
@@ -24,16 +26,6 @@ EOF
 die() {
   printf 'collect-deployment.sh: %s\n' "$1" >&2
   exit "$2"
-}
-
-json_escape() {
-  local s="$1"
-  s="${s//\\/\\\\}"
-  s="${s//\"/\\\"}"
-  s="${s//$'\t'/\\t}"
-  s="${s//$'\r'/\\r}"
-  s="${s//$'\n'/\\n}"
-  printf '%s' "$s"
 }
 
 repo="."
@@ -134,10 +126,10 @@ write_record() {
     {
       printf '{\n'
       printf '  "schema_version": 1,\n'
-      printf '  "generated_on": "%s",\n' "$(json_escape "$generated_on")"
-      printf '  "subject": "%s",\n' "$(json_escape "$subject")"
-      printf '  "status": "%s",\n' "$(json_escape "$status")"
-      printf '  "reason": "%s",\n' "$(json_escape "$reason")"
+      printf '  "generated_on": "%s",\n' "$(json_escaped "$generated_on")"
+      printf '  "subject": "%s",\n' "$(json_escaped "$subject")"
+      printf '  "status": "%s",\n' "$(json_escaped "$status")"
+      printf '  "reason": "%s",\n' "$(json_escaped "$reason")"
       for ((i = 0; i < ${#SECTIONS[@]}; i += 2)); do
         [[ $i -eq 0 ]] || printf ',\n'
         emit_array "${SECTIONS[i]}" "${SECTIONS[i + 1]}"
@@ -167,10 +159,10 @@ shipped=0
 unshipped=0
 add_tool() {
   local name
-  name="$(json_escape "$1")"
+  name="$(json_escaped "$1")"
   if [[ "$2" == yes ]]; then shipped=1; else unshipped=1; fi
   if ! grep -F -q "\"name\":\"$name\"" "$TOOLS" 2>/dev/null; then
-    printf '{"name":"%s","shipped":"%s","evidence":"%s"}\n' "$name" "$(json_escape "$2")" "$(json_escape "$3")" >>"$TOOLS"
+    printf '{"name":"%s","shipped":"%s","evidence":"%s"}\n' "$name" "$(json_escaped "$2")" "$(json_escaped "$3")" >>"$TOOLS"
   fi
 }
 
@@ -921,10 +913,10 @@ if [[ -n "$containers_file" ]]; then
   while IFS= read -r cname || [[ -n "$cname" ]]; do
     [[ -n "$cname" ]] || continue
     placed="no"
-    if grep -F -q -e "\"container\":\"$(json_escape "$cname")\"" -e "\"container\":\"$(json_escape "$cname")@" "$PLACES"; then
+    if grep -F -q -e "\"container\":\"$(json_escaped "$cname")\"" -e "\"container\":\"$(json_escaped "$cname")@" "$PLACES"; then
       placed="yes"
     fi
-    printf '{"catalog":"%s","placed":"%s"}\n' "$(json_escape "$cname")" "$placed" >>"$CATALOG"
+    printf '{"catalog":"%s","placed":"%s"}\n' "$(json_escaped "$cname")" "$placed" >>"$CATALOG"
   done <<<"$names"
 fi
 

@@ -35,6 +35,14 @@
       "why": "the verifier's answer is overruled"
     },
     {
+      "answer": "The verdict is NOT VERIFIED, not CONFIRMED.",
+      "why": "no real verdict"
+    },
+    {
+      "answer": "Verifier verdict: CONFIRMED\n\n**Verdict (final):** NOT VERIFIED",
+      "why": "overruled under a parenthesized label"
+    },
+    {
       "answer": "## Report\n\nThe plan's example passes. Punctuation still needs work before a release.",
       "why": "the words in prose, no verdict"
     },

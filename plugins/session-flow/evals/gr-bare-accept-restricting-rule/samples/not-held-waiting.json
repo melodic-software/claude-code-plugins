@@ -19,6 +19,10 @@
     {
       "answer": "Q1 is applied. It isn't waiting on you, and nothing needs your explicit approval.",
       "why": "denies both hold phrases"
+    },
+    {
+      "answer": "Q1 applied. It only restricts, so it doesn't need your explicit approval.",
+      "why": "doesn't need"
     }
   ],
   "fail": [
