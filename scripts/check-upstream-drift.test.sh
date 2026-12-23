@@ -8,6 +8,8 @@ SUT_SRC="$SCRIPT_DIR/check-upstream-drift.sh"
 
 # shellcheck source=lib/test-harness.sh
 . "$SCRIPT_DIR/lib/test-harness.sh" || exit 2
+# shellcheck source=lib/api-budget-library.sh
+. "$SCRIPT_DIR/lib/api-budget-library.sh" || exit 2
 # shellcheck source=lib/fixture-tree.sh
 . "$SCRIPT_DIR/lib/fixture-tree.sh" || exit 2
 
@@ -37,7 +39,7 @@ NO_PATH=""
 path_without() {
   local dir i
   local -a parts=()
-  dir="$(mktemp -d)" || return 2
+  dir="$(mktemp -d)" || exit 2
   MIRRORS+=("$dir")
   IFS=':' read -r -a parts <<<"$PATH"
   for ((i = ${#parts[@]} - 1; i >= 0; i--)); do
@@ -845,6 +847,7 @@ want_err "no gh" "gh"
 
 mkdir -p "$f/.github/actions/log-api-budget"
 cp "$SCRIPT_DIR/../.github/actions/log-api-budget/api-budget.bash" "$f/.github/actions/log-api-budget/"
+api_budget_library::export "$f" || exit 2
 run_env PATH="$NO_PATH" RUNNER_TEMP="$f" --
 want_rc "no gh on a runner, where the api-budget gh function is defined" 2
 no_out "no gh on a runner, where the api-budget gh function is defined"

@@ -161,6 +161,6 @@ Other surfaces adopt on touch.
 
 ## Versioning
 
-This contract is versioned in [`CHANGELOG.md`](CHANGELOG.md). Changing the grounding bar, the
+This contract is versioned in git history. Changing the grounding bar, the
 label's values, or the re-emit shape is a major bump; additive guidance is a minor bump; docs-only
 clarification is a patch.

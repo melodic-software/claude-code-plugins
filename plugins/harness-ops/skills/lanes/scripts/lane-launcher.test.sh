@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/harness-ops/skills/lanes/scripts/lib/telemetry-body-gate.sh plugins/harness-ops/skills/lanes/scripts/lib/restart-consumer-schedule.sh
+# test-scope: plugins/harness-ops/skills/lanes/scripts/lib/telemetry-body-gate.sh plugins/harness-ops/skills/lanes/scripts/lib/restart-consumer-schedule.sh plugins/harness-ops/skills/lanes/scripts/lib/cli-probe.sh
 
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -7,7 +7,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/lane-launcher.sh"
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 export CLAUDE_PLUGIN_DATA="$TMP/harness-ops-test-data"
 
@@ -253,6 +253,15 @@ out="$(run_launcher status --repo "$REPO" --config "$CONFIG" --agents-json "$AGE
 assert_contains "status: work is running" "$out" "work"
 assert_contains "status: work shows sessionId" "$out" "sid-work-1"
 assert_contains "status: work state running" "$out" "running"
+mkdir -p "$TMP/crlf"
+cat >"$TMP/crlf/jq" <<STUB
+#!/usr/bin/env bash
+set -o pipefail
+"$(type -P jq)" "\$@" | awk '{ print \$0 "\\r" }'
+STUB
+chmod +x "$TMP/crlf/jq"
+crlf_out="$(PATH="$TMP/crlf:$PATH" run_launcher status --repo "$REPO" --config "$CONFIG" --agents-json "$AGENTS_RUNNING" 2>&1)"
+assert_eq "status reads the same when jq ends each line with a carriage return" "$out" "$crlf_out"
 assert_contains "status: decide present" "$out" "decide"
 assert_contains "status: decide stopped" "$out" "stopped"
 assert_not_contains "status ignores non-lane sessions" "$out" "sid-other"
@@ -829,7 +838,7 @@ assert_not_contains "arm: restart does not stop the healthy lane over a missing 
 STAGE="$TMP/stage"
 LAUNCHER_STAGED="$STAGE/plugins/cache/mkt-a/harness-ops/1.0.0/skills/lanes/scripts/lane-launcher.sh"
 mkdir -p "$(dirname "$LAUNCHER_STAGED")" "$STAGE/plugins/cache/mkt-a/harness-ops/1.0.0/lib"
-cp "$SCRIPT" "$LAUNCHER_STAGED"
+cp -R "$SCRIPT" "$SCRIPT_DIR/lib" "$(dirname "$LAUNCHER_STAGED")/"
 cp "${SCRIPT_DIR%/*/*/*}/lib/gh.sh" "${SCRIPT_DIR%/*/*/*}/lib/gh-reads.sh" "$STAGE/plugins/cache/mkt-a/harness-ops/1.0.0/lib/"
 MULTI_ARM_LOG="$TMP/arm-multi.log"
 for mkt in mkt-a mkt-b; do
@@ -1412,8 +1421,7 @@ assert_contains "run-once passes the lane's model" "$(cat "$CLAUDE_LOG")" "--mod
 jq -n '{lanes: [{name: "work", prompt: "work.md", stage: "work-items:work-loop"}]}' >"$ET_REPO/.work/lanes/lanes.json"
 : >"$CLAUDE_LOG"
 out="$(et_run run-once work --data-dir "$ET_DATA" 2>&1)"
-rc=$?
-assert_eq "run-once of a lane with no effort exits 1" 1 "$rc"
+assert_eq "run-once of a lane with no effort exits 1" 1 "$?"
 assert_contains "the refusal names lanes[].effort" "$out" "add lanes[].effort"
 assert_eq "a lane with no effort runs no pass" 0 "$(claude_runs)"
 et_lanes work-items:work-loop
@@ -1422,8 +1430,7 @@ mkdir -p "$RO_LOCK"
 printf '%s\n' "$$" >"$RO_LOCK/pid"
 : >"$CLAUDE_LOG"
 out="$(et_run run-once work --data-dir "$ET_DATA" 2>&1)"
-rc=$?
-assert_eq "run-once with the lock held exits 0" 0 "$rc"
+assert_eq "run-once with the lock held exits 0" 0 "$?"
 assert_contains "run-once with the lock held says so" "$out" "another run-once holds"
 assert_eq "run-once with the lock held runs no pass" 0 "$(claude_runs)"
 assert_eq "the loser leaves the holder's lock in place" "$$" "$(cat "$RO_LOCK/pid" 2>/dev/null)"
@@ -1434,8 +1441,7 @@ wait "$dead_pid"
 printf '%s\n' "$dead_pid" >"$RO_LOCK/pid"
 : >"$CLAUDE_LOG"
 out="$(et_run run-once work --data-dir "$ET_DATA" 2>&1)"
-rc=$?
-assert_eq "run-once reclaims a lock whose owner exited" 0 "$rc"
+assert_eq "run-once reclaims a lock whose owner exited" 0 "$?"
 assert_eq "the reclaiming run runs its pass" 1 "$(claude_runs)"
 assert_eq "the reclaiming run releases the lock" "absent" "$([[ -e "$RO_LOCK" ]] && echo present || echo absent)"
 
@@ -1494,8 +1500,7 @@ AGENTS_WORK_BG="$TMP/agents-work-bg.json"
 printf '%s\n' '[{"pid":1,"cwd":"/r","kind":"background","startedAt":1,"sessionId":"sid-bg","name":"work","status":"idle"}]' >"$AGENTS_WORK_BG"
 : >"$CLAUDE_LOG"
 out="$(et_run run-once work --data-dir "$ET_DATA" --agents-json "$AGENTS_WORK_BG" 2>&1)"
-rc=$?
-assert_eq "run-once of a running lane exits 0" 0 "$rc"
+assert_eq "run-once of a running lane exits 0" 0 "$?"
 assert_contains "run-once of a running lane names the session" "$out" "sid-bg"
 assert_eq "run-once of a running lane runs no pass" 0 "$(claude_runs)"
 
@@ -1516,8 +1521,7 @@ SCHED_SCRIPT="$SCHED_DIR/work.sh"
 SCHED_SNAPSHOT="$SCHED_DIR/work.lanes.json"
 : >"$CLAUDE_LOG"
 out="$(et_run print-schedule --data-dir "$ET_DATA" 2>&1)"
-rc=$?
-assert_eq "print-schedule exits 0" 0 "$rc"
+assert_eq "print-schedule exits 0" 0 "$?"
 assert_contains "print-schedule emits a schtasks entry on the lane's interval" "$out" 'schtasks /Create /TN "HarnessOps Lane work" /SC MINUTE /MO 15 '
 assert_contains "print-schedule emits the cron form" "$out" "*/15 * * * * "
 assert_contains "print-schedule emits the removal" "$out" 'schtasks /Delete /TN "HarnessOps Lane work" /F'
@@ -1525,16 +1529,14 @@ assert_eq "print-schedule without --write-script writes no script" "absent" "$([
 assert_eq "print-schedule calls no claude" "" "$(cat "$CLAUDE_LOG")"
 
 out="$(et_run print-schedule --write-script --data-dir "$ET_DATA" 2>&1)"
-rc=$?
-assert_eq "print-schedule --write-script exits 0" 0 "$rc"
+assert_eq "print-schedule --write-script exits 0" 0 "$?"
 assert_eq "the generated script is executable" "yes" "$([[ -x "$SCHED_SCRIPT" ]] && echo yes || echo no)"
 bash -n "$SCHED_SCRIPT" 2>/dev/null
 assert_eq "the generated script parses" 0 "$?"
 assert_contains "the generated script calls run-once for the lane" "$(cat "$SCHED_SCRIPT")" "run-once work"
 : >"$CLAUDE_LOG"
 PATH="$ET_PATH" BASH_COMPAT=51 bash "$SCHED_SCRIPT" >/dev/null 2>&1
-rc=$?
-assert_eq "the generated script exits 0" 0 "$rc"
+assert_eq "the generated script exits 0" 0 "$?"
 assert_eq "the generated script runs one pass" 1 "$(claude_runs)"
 
 assert_eq "nothing is written under the checkout's .work/lanes/scheduled" "absent" "$([[ -e "$ET_REPO/.work/lanes/scheduled" ]] && echo present || echo absent)"
@@ -1603,8 +1605,7 @@ assert_contains "every_minutes 20.0 gets the 20-minute cron form" "$out" "*/20 *
 
 jq -n '{lanes: [{name: "w$(touch PWNED_SCHED)", prompt: "work.md", effort: "high", schedule: {every_minutes: 15}}]}' >"$ET_REPO/.work/lanes/lanes.json"
 out="$(et_run print-schedule --write-script --data-dir "$ET_DATA" 2>&1)"
-rc=$?
-assert_eq "a scheduled lane with an unsafe name exits 1" 1 "$rc"
+assert_eq "a scheduled lane with an unsafe name exits 1" 1 "$?"
 assert_contains "the refusal names the allowed characters" "$out" "letters, digits"
 assert_eq "no script is written for an unsafe name" "" "$(find "$SCHED_DIR" -name 'w*PWNED*' -print 2>/dev/null)"
 et_lanes work-items:work-loop
@@ -1637,8 +1638,7 @@ printf 'You are the work lane.\n' >"$LR/.work/lanes/work.md"
 jq -n '{lanes: [{name: "work", prompt: "work.md", effort: "high", schedule: {every_minutes: 15}}]}' >"$LR/.work/lanes/lanes.json"
 LD="$(long_path "$TMP/ld" 120)"
 out="$(PATH="$WIN_BIN:$ET_PATH" bash "$SCRIPT" print-schedule --repo "$LR" --data-dir "$LD" 2>&1)"
-rc=$?
-assert_eq "print-schedule with a 120-character data directory exits 0" 0 "$rc"
+assert_eq "print-schedule with a 120-character data directory exits 0" 0 "$?"
 payload="$(tr_payload "$out")"
 assert_contains "the /TR payload calls bash" "$payload" "\"C:\\Program Files\\Git\\usr\\bin\\bash.exe\" \"C:${LD//\//\\}\\lanes\\" # portability-ok: Windows path text, not a regex
 assert_contains "the /TR payload names the lane's script under the data directory" "$payload" "\\scheduled\\work.sh\""             # portability-ok: Windows path text, not a regex
@@ -1649,8 +1649,7 @@ assert_eq "the /TR payload is at most 262 characters" "yes" "$within_limit"
 
 LD2="$(long_path "$TMP/ld" 200)"
 out="$(PATH="$WIN_BIN:$ET_PATH" bash "$SCRIPT" print-schedule --repo "$LR" --data-dir "$LD2" 2>&1)"
-rc=$?
-assert_eq "a /TR payload over 262 characters exits 1" 1 "$rc"
+assert_eq "a /TR payload over 262 characters exits 1" 1 "$?"
 assert_contains "the refusal names the limit" "$out" "262"
 assert_not_contains "no schtasks entry is printed over the limit" "$out" "schtasks /Create"
 

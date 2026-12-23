@@ -105,7 +105,7 @@ DOTWORK_ARCHIVE="$(jq -rs '.[] | select(.type == "worktree" and (.path | endswit
 assert_eq "hold: .work files in a removed merged worktree are archived into the recovery tarball" "dotwork plan" \
   "$(tar -xzOf "$DOTWORK_ARCHIVE" .work/PLAN.md 2>/dev/null)"
 
-IFS=$'\t' read -r REPO_NM _ORIGIN_NM <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_NM _ORIGIN_NM < <(mkrepo_with_origin) || exit 2
 printf '*.env\ndrafts/\n' >"$REPO_NM/.gitignore"
 printf '*.env' >"$REPO_NM/.worktreeinclude"
 git -C "$REPO_NM" add .gitignore .worktreeinclude

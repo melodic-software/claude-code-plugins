@@ -11,16 +11,14 @@ source "$SCRIPT_DIR/test-helpers.sh"
 
 command -v git >/dev/null 2>&1 || skip_suite "git not available"
 
-T="$(native_mktemp_dir)"
-UNRELATED="$(mktemp -d)"
+T="$(native_mktemp_dir)" || exit 2
+UNRELATED="$(mktemp -d)" || exit 2
 trap 'rm -rf "$T" "$UNRELATED"' EXIT
 
 mkrepo() {
   mkdir -p "$1"
   git -C "$1" init -q -b main >/dev/null 2>&1
-  git -C "$1" config user.email t@t.t
-  git -C "$1" config user.name t
-  git -C "$1" config commit.gpgsign false
+  set_fixture_identity "$1"
   printf 'seed\n' >"$1/README"
   git -C "$1" add README
   git -C "$1" commit -q -m seed
