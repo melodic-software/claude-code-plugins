@@ -83,14 +83,14 @@ $CheckBody = {
     } else {
         @(Get-StorageRoot)
     }
-    $hintByInput = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::Ordinal)
+    $hintByInput = [hashtable]::new([System.StringComparer]::Ordinal)
     foreach ($r in $rootList) { $hintByInput[$r.Path] = $r.Hint }
 
     $scan = Measure-FolderSize -Root @($rootList.Path) -Top $topN -AllocatedFileCap $allocatedFileCap `
         -Budget (New-ScanBudget -Milliseconds $budgetMs)
 
     $items = foreach ($f in $scan.folders) {
-        $hint = $hintByInput.ContainsKey($f.input) ? $hintByInput[$f.input] : $null
+        $hint = $hintByInput[$f.input]
         $title = $f.skip_reason ? "$($f.path) (skipped: cloud sync root)" : "$($f.path) ($(Format-ByteSize $f.logical_bytes))"
         New-FindingItem -Kind 'folder' -Identity @($f.path) -Severity 'INFO' -Title $title -MutedKeys $MutedKeys -Fields @{
             path            = $f.path
@@ -131,7 +131,7 @@ $CheckBody = {
                     logical_bytes = $_.logical_bytes
                     file_count    = $_.file_count
                     complete      = $_.complete
-                    reclaim_hint  = $hintByInput.ContainsKey($_.input) ? $hintByInput[$_.input] : $null
+                    reclaim_hint  = $hintByInput[$_.input]
                 }
             })
         items                = $items
