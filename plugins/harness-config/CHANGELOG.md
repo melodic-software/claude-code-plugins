@@ -5,6 +5,12 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.13.4] - 2026-12-23
+
+### Fixed
+
+- `/harness-config:audit-instructions` row I43 also gives the current names of the long-task arms, and says that the measurement ran on Fable 5.2.
+
 ## [7.13.3] - 2026-12-23
 
 ### Changed
