@@ -11,11 +11,8 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-SCRIPTS = Path(__file__).resolve().parent.parent
-if str(SCRIPTS) not in sys.path:
-    sys.path.insert(0, str(SCRIPTS))
-
-from claude_projects import encode_project_slug, resolve_projects_dir  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from claude_projects import encode_project_slug, resolve_projects_dir
 
 
 def transcript_dir(cwd: Path, env: dict[str, str]) -> Path:

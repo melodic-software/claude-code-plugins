@@ -36,11 +36,11 @@ import traceback
 from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve()
-sys.path.insert(0, str(SCRIPT.parent))
-import plugin_paths  # noqa: E402
-from convention_home import convention_home_dir  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import plugin_paths
+from convention_home import DEFAULT_HOME, convention_home_dir
 
+SCRIPT = Path(__file__).resolve()
 PLUGIN_ROOT = SCRIPT.parent.parent
 FOLDER = "focus"
 SESSION_RE = re.compile(r"[A-Za-z0-9_-]{1,128}")
@@ -140,11 +140,12 @@ def _git_root(start: Path) -> Path | None:
 
 
 def _repo_value(setting: str, project_dir: Path, home: Path) -> tuple[str, str] | None:
-    """`setting`'s value in the repository's `session-flow.yaml` and that file's relative path."""
+    """`setting`'s value in the repository's `session-flow.yaml` and that file's relative path. A
+    declined convention home reads `docs/conventions`, where setup writes the file."""
     root = _git_root(project_dir)
     if root is None or root == home or root in home.parents:
         return None
-    folder = convention_home_dir(root)
+    folder = convention_home_dir(root, when_declined=root / DEFAULT_HOME)
     if folder is None:
         return None
     path = folder / "session-flow.yaml"

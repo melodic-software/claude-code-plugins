@@ -293,6 +293,21 @@ def test_repo_value_is_read_from_the_bound_convention_home(
     assert precompact(env, project).stdout == ""
 
 
+def test_declined_convention_home_still_reads_docs_conventions(
+    env: dict[str, str], project: Path
+) -> None:
+    write_repo_setting(project, "false")
+    (project / "AGENTS.md").write_text(
+        "<!-- BEGIN GENERATED: convention-home -->\n"
+        "declined\n"
+        "<!-- END GENERATED: convention-home -->\n",
+        encoding="utf-8",
+    )
+    result = set_focus(env, "--goal", "not written", cwd=project)
+    assert "compact_focus_enabled is off" in result.stdout
+    assert not focus_file(env).exists()
+
+
 def test_repo_file_that_is_not_utf8_leaves_the_layer_unset(
     env: dict[str, str], project: Path
 ) -> None:

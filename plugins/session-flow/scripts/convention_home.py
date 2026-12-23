@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+DEFAULT_HOME = Path("docs") / "conventions"
 _CONVENTION_BEGIN = "<!-- BEGIN GENERATED: convention-home -->"
 _CONVENTION_END = "<!-- END GENERATED: convention-home -->"
 _CONVENTION_SEG_RE = re.compile(r"^[A-Za-z0-9._-]+$")
@@ -89,17 +90,17 @@ def _convention_binding_in_doc(top: Path, candidate_name: str) -> str | None:
     return _parse_convention_home_region(text)
 
 
-def convention_home_dir(top: Path) -> Path | None:
+def convention_home_dir(top: Path, when_declined: Path | None = None) -> Path | None:
     """The folder `top`'s `AGENTS.md` or `CLAUDE.md` binds, else `docs/conventions` whether or not
-    it exists; None when the home is declined or the bound folder is not usable."""
+    it exists; `when_declined` for a declined home, None when the bound folder is not usable."""
     for candidate_name in ("AGENTS.md", "CLAUDE.md"):
         binding = _convention_binding_in_doc(top, candidate_name)
         if binding == "declined":
-            return None
+            return when_declined
         if binding is not None:
             rel = _valid_convention_relpath(binding)
             return _resolve_dir_within(top / rel, top) if rel is not None else None
-    return top / "docs" / "conventions"
+    return top / DEFAULT_HOME
 
 
 def resolve_convention_home(
