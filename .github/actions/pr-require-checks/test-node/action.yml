@@ -21,9 +21,7 @@ runs:
       node-version-file: .node-version
   - name: Assemble plugins for bundle-mode tests
     shell: bash
-    run: |
-      # shellcheck disable=SC2086 # PACKAGES is a whitespace-separated package list from read-node-partition-packages.sh
-      bash scripts/ensure-assembled-plugins.sh --from-args ${PACKAGES:-}
+    run: bash scripts/ensure-assembled-plugins.sh --from-words "${PACKAGES:-}"
   - name: Restore the npm cache
     id: npm_cache
     uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

@@ -62,20 +62,20 @@ package_of() {
 
 run_package() {
   local pkg="$1" test_cmd run_dir="$1"
-  if [[ ! -f "$pkg/package.json" ]]; then
-    echo "outside-node: $pkg has no package.json" >&2
-    return 1
-  fi
-  test_cmd="$(jq -r '.scripts.test // empty' "$pkg/package.json")"
-  if [[ -z "$test_cmd" ]]; then
-    echo "outside-node: $pkg/package.json has no scripts.test; refusing to guess a runner" >&2
-    return 1
-  fi
-  install_locked_deps "$pkg" || return 1
   if [[ "$pkg" == plugins/* && -d ".dist/$pkg" ]] &&
     [[ "${USE_ASSEMBLED_PLUGINS:-}" =~ ^(1|true|yes)$ || (-z "${USE_ASSEMBLED_PLUGINS:-}" && -f scripts/plugin-bundles.txt) ]]; then
     run_dir=".dist/$pkg"
   fi
+  if [[ ! -f "$run_dir/package.json" ]]; then
+    echo "outside-node: $run_dir has no package.json" >&2
+    return 1
+  fi
+  test_cmd="$(jq -r '.scripts.test // empty' "$run_dir/package.json")"
+  if [[ -z "$test_cmd" ]]; then
+    echo "outside-node: $run_dir/package.json has no scripts.test; refusing to guess a runner" >&2
+    return 1
+  fi
+  install_locked_deps "$run_dir" || return 1
   echo "outside-node: npm test in $run_dir ($test_cmd)"
   (test_git_env::isolate "$git_config" && cd "$run_dir" && npm test)
 }

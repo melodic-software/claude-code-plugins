@@ -366,6 +366,10 @@ cmd_trace() {
   if grep -q '\.py$' < <(printf '%s\n' "${suites[@]}"); then
     AUDIT_PYTHON="$(pytest_python::resolve)"
   fi
+  if [[ -f "$ROOT/scripts/ensure-assembled-plugins.sh" ]] && bash "$ROOT/scripts/ensure-assembled-plugins.sh" --should-use; then
+    bash "$ROOT/scripts/ensure-assembled-plugins.sh" --from-args "${suites[@]}" ||
+      die "failed to assemble plugins for traced suites"
+  fi
   build_dist_map "$ROOT" "$out/dist-map"
   local trace_budget=$((budget * 4 / 5))
   export AUDIT_DEADLINE=0 AUDIT_SELECT_GRACE=$((budget - trace_budget)) AUDIT_UNMAPPED_FLAG AUDIT_PYTHON

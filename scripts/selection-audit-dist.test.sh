@@ -86,6 +86,14 @@ else
   fail "ensure-assembled-plugins.sh --from-suites failed to assemble plugins/alpha"
 fi
 
+rm -rf "$repo/.dist"
+if (cd "$repo" && bash scripts/ensure-assembled-plugins.sh --from-words "scripts/other plugins/alpha/hooks") &&
+  [[ -x "$repo/.dist/plugins/alpha/lib/shared.sh" ]]; then
+  ok "ensure-assembled-plugins.sh --from-words parses whitespace-separated paths cleanly"
+else
+  fail "ensure-assembled-plugins.sh --from-words failed to assemble plugins/alpha"
+fi
+
 real="$(cd "$repo" && pwd -P)"
 cat >"$TMP_ROOT/dist.strace" <<EOF
 100 openat(AT_FDCWD<$real>, ".dist/plugins/alpha/lib/shared.sh", O_RDONLY) = 3<$real/.dist/plugins/alpha/lib/shared.sh>
@@ -115,10 +123,11 @@ else
 fi
 
 if strace -qq -o /dev/null -e trace=openat true >/dev/null 2>&1; then
+  rm -rf "$repo/.dist"
   rc=0
   trace_out="$(cd "$repo" && bash "$AUDIT" trace --strict --out "$TMP_ROOT/trace-out" plugins/alpha/hooks/run.test.sh 2>&1)" || rc=$?
-  if ((rc == 0)) && grep -q 'No gap:' <<<"$trace_out"; then
-    ok "selection-audit trace --strict passes with 0 gaps when tracing assembled .dist/ plugin suite"
+  if ((rc == 0)) && grep -q 'No gap:' <<<"$trace_out" && [[ -x "$repo/.dist/plugins/alpha/lib/shared.sh" ]]; then
+    ok "selection-audit trace --strict auto-assembles .dist/ and passes with 0 gaps"
   else
     fail "selection-audit trace --strict on .dist/ suite failed (rc=$rc): $trace_out"
   fi

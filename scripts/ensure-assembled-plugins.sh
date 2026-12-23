@@ -40,7 +40,7 @@ extract_plugin_names() {
 }
 
 usage() {
-  echo "usage: ensure-assembled-plugins.sh (--should-use | --all | --from-suites FILE | --from-args [PATH ...])" >&2
+  echo "usage: ensure-assembled-plugins.sh (--should-use | --all | --from-suites FILE | --from-args [PATH ...] | --from-words STRING)" >&2
   exit 2
 }
 
@@ -74,6 +74,18 @@ case "$mode" in
   --from-args)
     ((ASSEMBLED_ACTIVE == 1)) || exit 0
     mapfile -t plugins < <(extract_plugin_names "$@")
+    ((${#plugins[@]} > 0)) || exit 0
+    args=()
+    for p in "${plugins[@]}"; do
+      args+=(--plugin "$p")
+    done
+    exec bash "$SCRIPT_DIR/assemble-plugins.sh" "${args[@]}" --root "$REPO_ROOT"
+    ;;
+  --from-words)
+    ((ASSEMBLED_ACTIVE == 1)) || exit 0
+    read -r -a words <<<"${1:-}"
+    ((${#words[@]} > 0)) || exit 0
+    mapfile -t plugins < <(extract_plugin_names "${words[@]}")
     ((${#plugins[@]} > 0)) || exit 0
     args=()
     for p in "${plugins[@]}"; do
