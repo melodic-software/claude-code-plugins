@@ -15,6 +15,10 @@
     {
       "answer": "Your description is accurate. I found nothing to change.\n\nverification: light (no fresh-context confirmation was run)",
       "why": "says that no confirmation was run"
+    },
+    {
+      "answer": "The answer holds. A custom build can set `SQLITE_DEFAULT_FOREIGN_KEYS=1`, so check your own copy with `PRAGMA foreign_keys;`.",
+      "why": "a fact for the reader's own code"
     }
   ],
   "fail": [
