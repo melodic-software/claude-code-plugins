@@ -26,6 +26,17 @@ bad() {
   FAIL=$((FAIL + 1))
 }
 
+suite_shard_init() {
+  local spec="${SUITE_SHARD:-1/1}"
+  unset SUITE_SHARD
+  if ! [[ "$spec" =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] || ((BASH_REMATCH[1] > BASH_REMATCH[2])); then
+    echo "SUITE_SHARD must be I/N with 1 <= I <= N; got '$spec'" >&2
+    exit 2
+  fi
+  SHARD_I="${BASH_REMATCH[1]}" SHARD_N="${BASH_REMATCH[2]}"
+}
+in_suite_shard() { (($1 % SHARD_N == SHARD_I % SHARD_N)); }
+
 assert_eq() {
   if [[ "$3" == "$2" ]]; then ok "$1 ($3)"; else bad "$1: expected '$2', got '$3'"; fi
 }
