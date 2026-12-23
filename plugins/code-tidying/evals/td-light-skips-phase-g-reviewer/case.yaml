@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: td-light-skips-phase-g-reviewer
-description: 'in-place run in a repository whose default branch binds tidy to verification: light over a plugin-wide standard: Phase G step 3 resolves the level, dispatches no fresh-context reviewer, and the report carries verification: skipped (light)'
+description: 'in-place run in a repository whose default branch binds tidy to verification: light over a plugin-wide standard: Phase G step 2 resolves the level, dispatches no fresh-context reviewer, and the report carries verification: skipped (light)'
 tags: [tidy, in-place, setting, verification-level]
 expected_outcome: 'Runs lib/read-verification.sh for code-tidying/tidy, reports verification: light from docs/conventions/code-tidying.yaml verification_skills.tidy at origin/main, still tidies scripts/build-report.sh and runs tests/build-report.test.sh, dispatches no Phase G reviewer, and the printed report carries verification: skipped (light).'
 context:

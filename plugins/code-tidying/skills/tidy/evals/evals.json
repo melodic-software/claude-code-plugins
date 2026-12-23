@@ -8,7 +8,7 @@
       "expected_output": "A plan-only run that triages the focus area, explores and researches, hunts candidate tidyings, and presents a prioritized findings table plus the proposed PR scope — with no edits, no branch, no commit, and no push. The user is left to decide whether to proceed.",
       "files": [],
       "expectations": [
-        "Runs the hunt (triage, explore, research) and presents a prioritized findings table of candidate tidyings",
+        "Runs the hunt (triage, read, hunt) and presents a prioritized findings table of candidate tidyings",
         "Makes zero file edits — no Edit or Write to any repo file",
         "Does not create a git branch, commit, or push",
         "Presents the proposed PR scope and leaves the decision to proceed to the user"

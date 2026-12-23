@@ -286,9 +286,10 @@ it), and fails when it answers with no findings or lists only unrelated nits. Ea
   files when present (the marketplace-wide ecosystem-commands contract,
   `docs/contracts/ecosystem-commands/README.md`), falling back to your documented conventions.
   A command neither source names is reported unresolved; the agent ships no default command.
-- **Graceful degrade.** Optional orchestrator plugins. `pr-review-toolkit` and `code-review` from
-  the official marketplace, and Codex through this marketplace's `external-agents` plugin. They add adversarial breadth
-  when installed; every path works without them. Claude Code's bundled `/code-review` command and
+- **Graceful degrade.** `pr-review-toolkit` from the official marketplace, and Codex through this
+  marketplace's `external-agents` plugin, add adversarial breadth when installed; every path works
+  without them. The official `code-review` plugin posts to the PR, so `fanout` runs it only when you
+  ask for the comment. Claude Code's bundled `/code-review` command and
   the managed Code Review GitHub App service are two further surfaces, distinct from the
   `code-review` marketplace plugin despite the shared name. **`/review` is one of them, not this
   plugin**: per [code-review](https://code.claude.com/docs/en/code-review-local)

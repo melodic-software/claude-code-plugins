@@ -53,7 +53,7 @@ Seven skills, one capability:
   Per-group verification and a fix-first deferral contract throughout:
   deferrals are resolved in the same run rather than filed as issues, and only
   items needing a human decision or a genuinely huge refactor survive to the
-  report. After each group's simplifier, a separate residue step runs
+  report. Each group's simplifier also runs
   `tidy-diff`'s generated-code residue pass; a fix that changes behavior is
   deferred for a human decision, never applied. The whole-repository mode
   never starts on its own: it takes a `repo` argument, a request to clean a
@@ -146,12 +146,12 @@ personal variation is limited to focus area names the team does not track: an un
   [Git for Windows](https://code.claude.com/docs/en/setup#set-up-on-windows)
   so they run under Git Bash; the scripts already handle CRLF and
   drive-letter paths.
-- Graceful degrade: if the `discovery` plugin is installed, explore/research
-  phases use `/discovery:explore` + `/discovery:research`; if `work-items` is
+- Graceful degrade: if the `discovery` plugin is installed, `tidy` reads a large
+  scope through `/discovery:explore`; if `work-items` is
   installed, deferrals you ask to file go through `/work-items:track add`; if
   `code-simplifier` (or legacy `pr-review-toolkit`) is installed, batch-simplify uses its
-  `code-simplifier` agent. Absent any of them, the skills fall back to inline
-  exploration/research, `gh issue create`, and general-purpose agents.
+  `code-simplifier` agent. Absent any of them, the skills fall back to reading
+  inline, `gh issue create`, and general-purpose agents.
 - Reads your conventions, assumes none: canonical build/test/lint commands,
   protected paths, and unverifiable areas come from your own project context.
 

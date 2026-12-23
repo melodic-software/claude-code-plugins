@@ -106,11 +106,11 @@ own review/engineering conventions (a review-criteria file such as `REVIEW.md`, 
 severity with them; the bundled model is the fallback, never an override of the consumer's
 own standards.
 
-**B. Scan.** Fan out fresh-context Explore subagents over the scope, each briefed with the
-coupling model and returning findings in ledger-entry form (edge, kind, mechanism, strength,
-degree, locality, evidence). Each is done when its slice of the scope has been read; it returns
-early with what it has when a finding needs a file outside that slice. In parallel, mine co-change evidence from version-control
-history: file pairs that repeatedly change in the same commits without a declared dependency
+**B. Scan.** Read the scope yourself against the coupling model when it fits in this context;
+fan out fresh-context Explore subagents only over a larger one, each briefed with the model. Findings
+take ledger-entry form (edge, kind, mechanism, strength, degree, locality, evidence). An agent is
+done when its slice is read, or early when a finding needs a file outside it. Also mine
+co-change evidence from version-control history: file pairs that repeatedly change in the same commits without a declared dependency
 are coupled through a channel the import graph cannot see, and they outrank most statically
 visible findings.
 
@@ -171,16 +171,16 @@ measure which of them change together with
 `python3 "${CLAUDE_SKILL_DIR}/scripts/cross-repo-cochange.py" <root>...`. Each copy and each
 co-changing pair it finds is a phase C candidate and, once confirmed, a route-step entry.
 
-Brief the scan agents to list duplicate writers too: one durable key, path or table that more
-than one owner writes (the model's common-coupling entry). Use `value-sites.py find` for a literal
+Have the scan list duplicate writers too: one durable key, path or table that more than one owner
+writes (the model's common-coupling entry). Use `value-sites.py find` for a literal
 key. A confirmed duplicate writer always goes to the route step as a structural ledger entry and
 never into the apply batch; phase H hands off its ownership rule per the remediation catalog's
 "Duplicate writers" section.
 
-**C. Verify (hard gate).** Scan agents have a demonstrated error rate. Reproduce every
-finding against the actual artifacts before it reaches the ledger or the user. Confirm the
-edge exists, the mechanism is what the scan claims, and the depended-on side actually changes
-(volatility from history, not vibes). Drop or downgrade what does not reproduce, and record
+**C. Verify (hard gate).** Scan agents have a demonstrated error rate. Reproduce every finding
+one returned against the artifacts before it reaches the ledger or the user; your own read
+needs no second one. Confirm the edge exists, the mechanism is what the scan claims, and the
+depended-on side actually changes (volatility from history, not vibes). Drop or downgrade what does not reproduce, and record
 that the ledger reflects verified state, not raw scan output.
 
 **D. Partition and rank.** Every verified finding gets a step. Apply step requires all of:
@@ -257,8 +257,8 @@ path, not phases B to D. Read [`reference/change-mode.md`](reference/change-mode
 ## Fresh-eyes note
 
 Phase B/C findings are judged against artifacts this session did not author, and phase F's
-verdict is a deterministic build/test/lint pass. The fresh-context scan agents plus the
-objective gate carry the independence; a separate fresh-context reviewer is owed only if this
+verdict is a deterministic build/test/lint pass. Those two carry the
+independence; a separate fresh-context reviewer is owed only if this
 skill is ever extended to judge work its own session produced outside those gates.
 
 ## What this skill does not do

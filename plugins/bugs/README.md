@@ -69,7 +69,8 @@ One invocation is **one bounded pass**, which makes it usable interactively, fro
 or as a daily routine. Four properties matter before you rely on it:
 
 - **Recall and precision are separated.** Per-lens hunter subagents are told to be generous;
-  a separate fresh-context gate is then told to *refute* every candidate they produced. Only
+  at the `standard` and `strict` verification levels a separate fresh-context gate is then told to
+  *refute* every candidate they produced. There, only
   survivors reach the report, each labeled `reproduced` or `verified-by-reading`, and refuted
   candidates stay in the report with the argument that killed them.
 - **Your repository's code runs only when you approve it.** Hunters and gates only read. A gate
