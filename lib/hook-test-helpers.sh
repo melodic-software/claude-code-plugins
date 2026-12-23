@@ -25,13 +25,13 @@ assert_contains() {
   if [[ "$2" == *"$3"* ]]; then ok "$1"; else bad "$1: '$3' not in: $2"; fi
 }
 assert_absent() {
-  if [[ "$2" != *"$3"* ]]; then ok "$1"; else bad "$1: unexpected '$3' in: $2"; fi
+  if [[ "$2" == *"$3"* ]]; then bad "$1: unexpected '$3' in: $2"; else ok "$1"; fi
 }
 assert_silent() {
   if [[ -z "$2" ]]; then ok "$1"; else bad "$1: expected empty output, got: $2"; fi
 }
 assert_file_absent() {
-  if [[ ! -e "$2" ]]; then ok "$1"; else bad "$1: file exists: $2"; fi
+  if [[ -e "$2" ]]; then bad "$1: file exists: $2"; else ok "$1"; fi
 }
 
 make_sink() {

@@ -203,9 +203,9 @@ def _emit_gap(gap: str, detail: str) -> None:
 def _build_policy(state: IngestState) -> _IngestPolicy:
     rules = state.data.get(RULES_ENTRY)
     redactor = (
-        _redact.load_redactor(cast(Path, _ShippedFile(RULES_ENTRY, rules)))
-        if rules is not None
-        else _redact.Redactor((), {RULES_ENTRY: "not shipped"})
+        _redact.Redactor((), {RULES_ENTRY: "not shipped"})
+        if rules is None
+        else _redact.load_redactor(cast(Path, _ShippedFile(RULES_ENTRY, rules)))
     )
     identity = _session_record.RepoIdentity(
         script=state.data.get(STATE_KEY_ENTRY, b"").decode("utf-8"),

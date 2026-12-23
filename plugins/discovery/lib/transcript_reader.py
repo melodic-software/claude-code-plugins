@@ -178,7 +178,7 @@ def record_kind(record: dict) -> str:
 
 
 def _init_stats(stats: dict[str, int] | None) -> dict[str, int]:
-    counts = stats if stats is not None else {}
+    counts = {} if stats is None else stats
     for key in ("records", "bad_lines", "incomplete", "unknown"):
         counts.setdefault(key, 0)
     return counts

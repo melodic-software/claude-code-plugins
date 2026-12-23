@@ -261,7 +261,7 @@ def event_key(event: dict) -> str:
 def _matched_line(text: str, match: re.Match) -> str:
     start = text.rfind("\n", 0, match.start()) + 1
     end = text.find("\n", match.end())
-    return text[start : end if end != -1 else len(text)].strip()
+    return text[start : len(text) if end == -1 else end].strip()
 
 
 def handoff_line(text: str, phrases_from: int = 0) -> str | None:

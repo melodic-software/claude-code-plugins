@@ -153,7 +153,7 @@ def write_private(path, text):
 
 
 def _build_sources(root: Path, seen: set[Path] | None = None) -> list[Path]:
-    visited: set[Path] = seen if seen is not None else set()
+    visited: set[Path] = set() if seen is None else seen
     real = root.resolve()
     if real in visited:
         return []

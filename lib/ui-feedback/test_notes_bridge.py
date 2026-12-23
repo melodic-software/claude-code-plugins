@@ -89,7 +89,7 @@ class NotesCase(unittest.TestCase):
         if token:
             h.setdefault("X-Notes-Token", self.hub.token)
         if body is not None or raw is not None:
-            raw = raw if raw is not None else json.dumps(body).encode()
+            raw = json.dumps(body).encode() if raw is None else raw
             h.setdefault("Content-Type", "application/json")
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=TIMEOUT)
         try:
@@ -102,7 +102,7 @@ class NotesCase(unittest.TestCase):
             conn.close()
 
     def note(self, msg=None, **kw):
-        return self.request("POST", "/api/note", msg if msg is not None else NOTE, **kw)
+        return self.request("POST", "/api/note", NOTE if msg is None else msg, **kw)
 
 
 class TestHostAndPage(NotesCase):

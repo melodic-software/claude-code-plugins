@@ -530,9 +530,7 @@ def resolve_bash(
         for e in entries
         if paths.isabs(e)
     ]
-    if not windows:
-        candidates = [*on_path, "/bin/bash", "/usr/bin/bash"]
-    else:
+    if windows:
         if accept(env.get("CLAUDE_CODE_GIT_BASH_PATH")):
             return env["CLAUDE_CODE_GIT_BASH_PATH"]
         local = env.get("LOCALAPPDATA")
@@ -551,6 +549,8 @@ def resolve_bash(
             for sub in ("bin", paths.join("usr", "bin"))
         ]
         candidates = [*git, *on_path]
+    else:
+        candidates = [*on_path, "/bin/bash", "/usr/bin/bash"]
     return next((c for c in candidates if accept(c)), None)
 
 

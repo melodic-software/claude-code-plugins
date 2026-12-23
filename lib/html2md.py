@@ -71,10 +71,10 @@ class Conv(HTMLParser):
             return
         if self.head is not None:
             self.head[1].append(s)
-        elif self.link is not None:
-            self.link[1].append(s)
-        else:
+        elif self.link is None:
             self.out.append(s)
+        else:
+            self.link[1].append(s)
 
     def _start_heading_child(self, tag: str, a: dict[str, str | None]) -> None:
         if self.hide is not None:

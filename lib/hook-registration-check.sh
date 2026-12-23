@@ -50,15 +50,15 @@ hook_registration_check() {
 
   if [[ -z "$node_path" ]]; then
     _hook_registration_row "$HR_ROW" FAIL "not run: node is missing"
-  elif [[ ! -f "$hook" ]]; then
-    _hook_registration_row "$HR_ROW" FAIL "not run: $hook is missing"
-  else
+  elif [[ -f "$hook" ]]; then
     out="$(printf '%s' "$HR_SAMPLE" | node "$hook" 2>&1)"
     if grep -q "$HR_EXPECT" <<<"$out"; then
       _hook_registration_row "$HR_ROW" PASS "$HR_SAMPLE_PASS"
     else
       _hook_registration_row "$HR_ROW" FAIL "$HR_SAMPLE_FAIL: ${out:-<no output>}"
     fi
+  else
+    _hook_registration_row "$HR_ROW" FAIL "not run: $hook is missing"
   fi
   exit "$failed"
 }

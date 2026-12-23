@@ -48,7 +48,7 @@ IMAGE_TYPES = {
 
 
 def esc(value):
-    return html.escape(str(value if value is not None else ""), quote=True)
+    return html.escape(str("" if value is None else value), quote=True)
 
 
 def _lines(items):
@@ -187,9 +187,9 @@ def page(moment: Any, options: PageOptions) -> str:
     d, t = moment.get("data") or {}, moment["template"]
     body = _BODIES[t](d, options.board_title, options.base_dir)
     css = (
-        options.stylesheet
-        if options.stylesheet is not None
-        else STYLESHEET.read_text(encoding="utf-8")
+        STYLESHEET.read_text(encoding="utf-8")
+        if options.stylesheet is None
+        else options.stylesheet
     )
     width, height = options.size
     css += (

@@ -105,9 +105,9 @@ async def _load(browser, html, width, height, scale):
     await page.route(
         "**/*",
         lambda route: (
-            route.abort()
-            if not route.request.url.startswith("data:")
-            else route.continue_()
+            route.continue_()
+            if route.request.url.startswith("data:")
+            else route.abort()
         ),
     )
     await page.set_content(html, wait_until="load")
@@ -122,9 +122,9 @@ async def _shoot(browser, html, out, viewport, gate):
         )
         try:
             problems = (
-                await page.evaluate(FIT, round(viewport.height * viewport.band))
-                if viewport.band is not None
-                else None
+                None
+                if viewport.band is None
+                else await page.evaluate(FIT, round(viewport.height * viewport.band))
             )
             if out is not None:
                 await page.screenshot(
@@ -132,7 +132,7 @@ async def _shoot(browser, html, out, viewport, gate):
                 )
         finally:
             await context.close()
-    return (Path(out) if out is not None else None), problems
+    return (None if out is None else Path(out)), problems
 
 
 async def _split(browser, render, total, viewport, gate):

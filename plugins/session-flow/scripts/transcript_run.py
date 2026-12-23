@@ -340,12 +340,12 @@ def read_remote(
     config: RemoteReadConfig | None = None,
     **kwargs: Any,
 ) -> RemoteRead:
-    if config is not None:
+    if config is None:
+        cfg = RemoteReadConfig(**kwargs)
+    else:
         if kwargs:
             raise TypeError("pass either config or keyword arguments, not both")
         cfg = config
-    else:
-        cfg = RemoteReadConfig(**kwargs)
     fingerprints = cfg.fingerprints
     options = cfg.options
     data_dir = cfg.data_dir
@@ -453,7 +453,7 @@ def _closing_gap(
 ) -> Gap | None:
     code = result.returncode
     if expired_after is not None and result.end is None:
-        kind = "partial" if result.hello is not None else "unreachable"
+        kind = "unreachable" if result.hello is None else "partial"
         return Gap(
             entry.name,
             kind,
@@ -849,12 +849,12 @@ def run(
     config: RunConfig | None = None,
     **kwargs: Any,
 ) -> RunResult:
-    if config is not None:
+    if config is None:
+        cfg = RunConfig(**kwargs)
+    else:
         if kwargs:
             raise TypeError("pass either config or keyword arguments, not both")
         cfg = config
-    else:
-        cfg = RunConfig(**kwargs)
     store_dir = cfg.store_dir
     retry_argv = cfg.retry_argv
     retention_days = cfg.retention_days
@@ -973,9 +973,9 @@ def _source_diag(
     limits = next((d for d in read.diags if d.get("event") == "limits"), {})
     hello = read.hello or {}
     stamped = (
-        session_record.provenance(entry.name, hello, entry.platform)
-        if read.hello is not None
-        else None
+        None
+        if read.hello is None
+        else session_record.provenance(entry.name, hello, entry.platform)
     )
     drift = end.get("drift")
     if isinstance(drift, dict):

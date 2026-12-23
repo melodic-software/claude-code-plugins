@@ -72,12 +72,10 @@ def _compile_extra(pattern: object) -> re.Pattern[str] | None:
 
 
 def scan(texts, rules=None, host=None, user=None, extra=()):
-    redactor = (
-        redact.load_redactor(rules) if rules is not None else redact.load_redactor()
-    )
-    host = host if host is not None else socket.gethostname()
+    redactor = redact.load_redactor() if rules is None else redact.load_redactor(rules)
+    host = socket.gethostname() if host is None else host
     try:
-        user = user if user is not None else getpass.getuser()
+        user = getpass.getuser() if user is None else user
     except (KeyError, OSError):
         user = ""
     machine = (
@@ -93,12 +91,12 @@ def scan(texts, rules=None, host=None, user=None, extra=()):
     )
     for index, pattern in enumerate(extra):
         compiled = _compile_extra(pattern)
-        if compiled is not None:
-            machine.append(("config-pattern", compiled))
-        else:
+        if compiled is None:
             result.findings.append(
                 {"source": f"scan.extra_patterns[{index}]", "kind": "invalid-pattern"}
             )
+        else:
+            machine.append(("config-pattern", compiled))
     for source, text in texts.items():
         text = str(text)
         cleaned = redactor.redact(text)

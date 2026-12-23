@@ -478,10 +478,10 @@ review_drops() {
     [[ "$drop" != *" $line "* ]] || continue
     if why=$(path_problem "$path"); then
       :
-    elif ! within "$root" "$root/$path"; then
-      why="resolves outside the org checkout"
-    else
+    elif within "$root" "$root/$path"; then
       continue
+    else
+      why="resolves outside the org checkout"
     fi
     note "$file:$line: citation $cite $why; line dropped"
     drop+="$line "

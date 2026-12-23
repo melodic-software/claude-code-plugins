@@ -292,12 +292,12 @@ def run(name: str, command: str) -> str:
         deadline = time.monotonic() + TIMEOUT_SECONDS
         while process.returncode is None:
             result = _communicate_step(process)
-            if result is not None:
-                stdout, stderr = result
-            else:
+            if result is None:
                 timed_out = time.monotonic() >= deadline
                 if timed_out or caught:
                     stop(process, holder)
+            else:
+                stdout, stderr = result
     finally:
         for signum, handler in handlers.items():
             signal.signal(signum, handler)

@@ -437,9 +437,7 @@ def _entry(item: object, index: int, file: str, env: Mapping[str, str]) -> Sourc
     try:
         platform = as_platform(item["platform"])
         config_dir = (
-            item["config_dir"]
-            if via is not None
-            else _expanded(item["config_dir"], env)
+            _expanded(item["config_dir"], env) if via is None else item["config_dir"]
         )
         return SourceEntry(
             item["name"],
@@ -658,7 +656,7 @@ def run_status(
         if isinstance(gap, dict) and gap.get("source") == name
     ]
     stale = []
-    for name in list(dict.fromkeys(names)) if names is not None else list(latest):
+    for name in list(latest) if names is None else list(dict.fromkeys(names)):
         days = cleanup.get(name, DEFAULT_CLEANUP_DAYS)
         ok = _epoch(last_ok[name]) if name in last_ok else None
         if ok is None or now - ok > days * STALE_FRACTION * 86400:

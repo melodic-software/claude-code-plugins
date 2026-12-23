@@ -554,7 +554,7 @@ dc_escalates() {
 DC_NOTES_LIB="$(dirname "${BASH_SOURCE[0]}")/docs-cache-notes.sh"
 if [[ ! -f "$DC_NOTES_LIB" ]]; then
   echo "ERROR: docs-cache-notes.sh not found beside docs-cache.sh" >&2
-  if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then return 2; else exit 2; fi
+  if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then exit 2; else return 2; fi
 fi
 # shellcheck source=docs-cache-notes.sh
 . "$DC_NOTES_LIB"

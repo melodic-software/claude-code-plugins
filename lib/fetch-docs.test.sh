@@ -24,7 +24,7 @@ assert_eq() {
   if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected [$2], got [$3]"; fi
 }
 assert_no_file() {
-  if [[ ! -e "$2" ]]; then pass "$1"; else fail "$1" "file exists: $2"; fi
+  if [[ -e "$2" ]]; then fail "$1" "file exists: $2"; else pass "$1"; fi
 }
 
 CLAUDE_STUB="$TEST_TMPDIR/claude"

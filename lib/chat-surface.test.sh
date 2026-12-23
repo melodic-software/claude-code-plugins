@@ -19,11 +19,11 @@ check() {
   if [[ $rc -ne 0 ]]; then
     printf 'FAIL %s: exit %s\n' "$name" "$rc"
     fails=$((fails + 1))
-  elif [[ "$out" != "$want" ]]; then
+  elif [[ "$out" == "$want" ]]; then
+    printf 'ok   %s\n' "$name"
+  else
     printf 'FAIL %s: printed %q, want %q\n' "$name" "$out" "$want"
     fails=$((fails + 1))
-  else
-    printf 'ok   %s\n' "$name"
   fi
 }
 

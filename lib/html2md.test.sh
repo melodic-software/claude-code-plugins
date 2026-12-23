@@ -26,7 +26,7 @@ assert_contains() {
   if [[ "$3" == *"$2"* ]]; then pass "$1"; else fail "$1" "missing [$2]"; fi
 }
 assert_absent() {
-  if [[ "$3" != *"$2"* ]]; then pass "$1"; else fail "$1" "unexpected [$2]"; fi
+  if [[ "$3" == *"$2"* ]]; then fail "$1" "unexpected [$2]"; else pass "$1"; fi
 }
 
 PY=""

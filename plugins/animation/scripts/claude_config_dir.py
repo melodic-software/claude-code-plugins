@@ -49,8 +49,8 @@ def resolve_claude_config_dir(
         return expand_home(env_dir, env=env, home=home)
     if home is not None:
         base = home
-    elif env is not None:
-        base = Path(_home_from_env(env))
-    else:
+    elif env is None:
         base = Path.home()
+    else:
+        base = Path(_home_from_env(env))
     return base / ".claude"

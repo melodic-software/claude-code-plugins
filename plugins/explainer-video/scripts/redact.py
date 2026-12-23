@@ -404,7 +404,7 @@ def publish_redactor(
         for n, host in enumerate(sorted({e.host for e in entries}), 1)
     }
     local = next((e.host for e in entries if e.via is None), None)
-    machine_tag = ordinal[local] if local is not None else f"<host-{len(ordinal) + 1}>"
+    machine_tag = f"<host-{len(ordinal) + 1}>" if local is None else ordinal[local]
     names: dict[str, set[str]] = {}
     paths: dict[str, set[str]] = {}
 

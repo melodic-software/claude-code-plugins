@@ -125,9 +125,9 @@ class _DispatchScan:
             else "unknown"
         )
         return {
-            "agent_type": scrub.key(self.agent_type)
-            if self.agent_type is not None
-            else None,
+            "agent_type": None
+            if self.agent_type is None
+            else scrub.key(self.agent_type),
             "date": day,
             "turns": len(self.ids),
             "last_stop_reason": self.last_stop,

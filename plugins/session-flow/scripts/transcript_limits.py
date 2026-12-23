@@ -317,14 +317,12 @@ def memory_ceiling(
             if platform in LINUX_PLATFORMS
             else None
         )
-        total = available if available is not None else physical_memory()
+        total = physical_memory() if available is None else available
         if total is None:
             return None, "unknown"
         configured = int(total * limits.memory_fraction)
         basis = (
-            "fraction-of-MemAvailable"
-            if available is not None
-            else "fraction-of-physical"
+            "fraction-of-physical" if available is None else "fraction-of-MemAvailable"
         )
     if prior_peak is not None and int(prior_peak * limits.peak_headroom) < configured:
         return int(prior_peak * limits.peak_headroom), "prior-peak"

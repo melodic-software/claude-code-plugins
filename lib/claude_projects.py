@@ -277,7 +277,7 @@ class ProjectSlugResolver:
         else:
             self.drive_roots = {}
         self.cwd_port: TranscriptCwdPort = (
-            cwd_port if cwd_port is not None else NullTranscriptCwdAdapter()
+            NullTranscriptCwdAdapter() if cwd_port is None else cwd_port
         )
         self.env = env
         self._dir_cache: dict[Path, _DirListing | None] = {}
@@ -582,7 +582,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
 
     try:
-        args = parser.parse_args(list(argv) if argv is not None else None)
+        args = parser.parse_args(None if argv is None else list(argv))
     except SystemExit as exc:
         return int(exc.code) if isinstance(exc.code, int) else 2
 

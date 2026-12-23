@@ -273,10 +273,10 @@ mode_keys() {
     [[ -f "$f" ]] || continue
     if under_link "$f"; then
       warn "skipping a layer that is a symlink or under a symlinked directory: $f"
-    elif [[ ! -r "$f" ]]; then
-      warn "skipping a layer that is not readable: $f"
-    else
+    elif [[ -r "$f" ]]; then
       files+=("$f")
+    else
+      warn "skipping a layer that is not readable: $f"
     fi
   done
   for key in "$@"; do

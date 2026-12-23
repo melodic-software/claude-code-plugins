@@ -587,10 +587,10 @@ landed() {
   }
   if [[ "$U_ORIGIN" != "$o" ]]; then
     printf off-origin
-  elif [[ "$U_PATH" != "$p" ]]; then
-    printf off-path
-  else
+  elif [[ "$U_PATH" == "$p" ]]; then
     printf same
+  else
+    printf off-path
   fi
 }
 
@@ -725,9 +725,7 @@ else
       continue
     fi
     rm -f "$OUT/$slug.md"
-    if [[ "$INDEX_STATE" != read ]]; then
-      G_REASON="index-unread"
-    else
+    if [[ "$INDEX_STATE" == read ]]; then
       url="$(index_link "$slug")"
       if [[ -z "$url" || (-n "$want" && "$url" != "$want") ]]; then
         G_REASON="not-in-index"
@@ -737,11 +735,13 @@ else
           done
         fi
         url=""
-      elif [[ "$url" != "$ORIGIN$P_DOCS_PATH"* ]]; then
-        G_REASON="off-origin"
-      else
+      elif [[ "$url" == "$ORIGIN$P_DOCS_PATH"* ]]; then
         get_doc "$url" "$OUT/$slug.md" "$slug.md" "$P_PAGE_CTYPE"
+      else
+        G_REASON="off-origin"
       fi
+    else
+      G_REASON="index-unread"
     fi
     emit "$slug" "$url" "$m" "$OUT/$slug.md" >>"$PAGE_RECS"
   done

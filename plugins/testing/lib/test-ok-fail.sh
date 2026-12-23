@@ -14,7 +14,7 @@ assert_contains() {
   if [[ "$2" == *"$3"* ]]; then ok "$1"; else fail "$1 (missing: $3; got: ${2:0:400})"; fi
 }
 assert_not_contains() {
-  if [[ "$2" != *"$3"* ]]; then ok "$1"; else fail "$1 (unexpected: $3)"; fi
+  if [[ "$2" == *"$3"* ]]; then fail "$1 (unexpected: $3)"; else ok "$1"; fi
 }
 assert_empty() {
   if [[ -z "$2" ]]; then ok "$1"; else fail "$1 (got: ${2:0:400})"; fi
