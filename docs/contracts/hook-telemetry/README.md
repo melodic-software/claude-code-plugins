@@ -18,7 +18,7 @@ This directory is the source of truth: `envelope.schema.json` (common fields), `
 
 The producer and sink are decoupled, and neither imports the other. The producer writes an envelope to stdin
 of whatever `HOOK_TELEMETRY_SINK` names; the sink interprets it. This lets sinks be written independently
-(medley maps the envelope into its own event store) and lets a plugin ship telemetry that simply no-ops
+(a sink can map the envelope into its own event store) and lets a plugin ship telemetry that simply no-ops
 where no sink is configured.
 
 - **`HOOK_TELEMETRY_SINK` unset is a no-op.** The hook behaves exactly as it did before telemetry: same stdout,
@@ -120,7 +120,7 @@ Naming is snake_case throughout and aligns with Claude Code's own field names wh
 `ok | error | skipped | blocked` is a **documented open string, not a closed JSON-Schema enum** (same encoding
 as `hook_event`, and for the same reason: the set grows). A closed enum would *reject* a future value at
 validation time, contradicting the tolerate-unknown rule below. These four express the outcome of *any* hook,
-validated against the full medley hook set (formatters, guards, audit, action hooks):
+covering formatters, guards, audit and action hooks:
 
 | Value | Meaning |
 |-------|---------|
