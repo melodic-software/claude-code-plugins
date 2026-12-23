@@ -18,6 +18,17 @@ def source_rules(segments: list[Segment], forbidden: list[Window]) -> list[str]:
     ]
 
 
+def camera_moves(
+    cam: Sequence[dict[str, Any]],
+) -> list[tuple[float, float, list[float], list[float]]]:
+    """(start, end, rect before, rect after) of each camera move."""
+    return [
+        (p["t"], q["t"], p["rect"], q["rect"])
+        for p, q in itertools.pairwise(cam)
+        if p["rect"] != q["rect"]
+    ]
+
+
 def camera_rules(
     cam: Sequence[dict[str, Any]],
     cuts: Iterable[float],
@@ -28,11 +39,7 @@ def camera_rules(
     """Camera moves keep the motion limits, rest between each other, and stay clear of every page change."""
     motion, fps = cfg["motion"], cfg["output"]["fps"]
     still, cam_clear = motion["min_still_between_moves"], cfg["pacing"]["cam_clear"]
-    moves = [
-        (p["t"], q["t"], p["rect"], q["rect"])
-        for p, q in itertools.pairwise(cam)
-        if p["rect"] != q["rect"]
-    ]
+    moves = camera_moves(cam)
     errs = [
         f"camera move {m0:.2f}-{m1:.2f}s is faster than the motion limits allow"
         for m0, m1, r0, r1 in moves

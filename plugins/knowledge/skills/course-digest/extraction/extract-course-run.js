@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { formatTranscriptMd, lessonDirName, parseDuration } from "./utils.js";
+import { formatTranscriptMd, lessonDirOf, parseDuration, writeJson } from "./utils.js";
 
 function saveLessonResources(lessonDir, res) {
   if (res.codeSnippets?.length > 0) {
@@ -21,11 +21,7 @@ function saveLessonResources(lessonDir, res) {
   );
 
   if (Object.keys(resourceData).length > 0) {
-    writeFileSync(
-      join(lessonDir, "resources.json"),
-      JSON.stringify(resourceData, null, 2),
-      "utf-8",
-    );
+    writeJson(join(lessonDir, "resources.json"), resourceData);
   }
 }
 
@@ -154,7 +150,7 @@ async function processLesson(module, lesson, ctx) {
     stats,
   } = ctx;
 
-  const lessonDir = join(modulesDir, module.slug, lessonDirName(lesson.position, lesson.title));
+  const lessonDir = lessonDirOf(modulesDir, module, lesson);
   const transcriptPath = join(lessonDir, "transcript.md");
 
   if (skipTitles.has(lesson.title)) {
@@ -209,7 +205,7 @@ async function processLesson(module, lesson, ctx) {
     if (!ok) return;
   }
 
-  if (shouldExtractFrames && !isNonVideoLesson) {
+  if (shouldExtractFrames) {
     await extractLessonFrames({ ctx, lesson, lessonDir, url, durationSec });
   }
 
@@ -222,7 +218,7 @@ async function processLesson(module, lesson, ctx) {
     }
   }
 
-  writeFileSync(courseJson, JSON.stringify(course, null, 2), "utf-8");
+  writeJson(courseJson, course);
 }
 
 export async function runLessonExtraction(ctx) {

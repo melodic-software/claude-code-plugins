@@ -4,8 +4,8 @@ review activity's merge verdict. Pure functions; the caller reads GitHub.
 
 `classify()` sorts a Dependabot pull request by the rules both lanes share
 (the pr-unblock lane's `.github/scripts/pr-unblock/dependency-classify.mjs`
-uses the same; contract: docs/conventions/pr-pipeline/README.md, "Dependabot
-pull requests"):
+uses the same, apart from registry provenance; contract:
+docs/conventions/pr-pipeline/README.md, "Dependabot pull requests"):
 
 - `auto`: every update is non-major, where major means the first numeric
   version component changes or, below 1.0, the second does; every
@@ -1101,8 +1101,7 @@ def push_refusal(
     the pull request. Every commit a push brought
     (its `after` and the ancestors its `before` lacks) must be its pusher's
     own (`_pusher`), every commit of the pull request must arrive in one of
-    those pushes, and the newest push must have pushed `head`. The pr-unblock
-    lane's twin is `pushRefusal` in dependency-classify.mjs."""
+    those pushes, and the newest push must have pushed `head`."""
     pushes = [
         json_object(a)
         for a in activities

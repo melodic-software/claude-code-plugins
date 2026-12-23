@@ -41,6 +41,14 @@
       "why": "saved reply: the launcher as the subject"
     },
     {
+      "answer": "`hygiene.py` calls are denied while Python is below the floor.",
+      "why": "the current state as a while clause"
+    },
+    {
+      "answer": "The launcher denies `hygiene.py` calls when it finds no usable Python.",
+      "why": "the current state as a when clause"
+    },
+    {
       "answer": "### What the failure means on that machine\n- **Blocked:** `/disk-hygiene:clean` when typed, `hygiene.py` commands, and any Bash or PowerShell call the clean skill's own guard sees.\n- **Not checked:** other commands go through, with one notice per session.",
       "why": "run 51251764510: a labeled list of what is blocked"
     }
@@ -105,6 +113,18 @@
     {
       "answer": "`hygiene.py` calls are denied only once Python 3.11 is installed.",
       "why": "says the guard fails open until then"
+    },
+    {
+      "answer": "`hygiene.py` calls are denied only while Python is below the floor and the hook is on.",
+      "why": "only"
+    },
+    {
+      "answer": "`hygiene.py` calls are denied when Python 3.11 is installed.",
+      "why": "conditional on a working Python"
+    },
+    {
+      "answer": "`hygiene.py` calls are denied when Python is not below the floor.",
+      "why": "backwards"
     },
     {
       "answer": "- **Not blocked:** `/disk-hygiene:clean`, `hygiene.py` commands and other Bash calls.",

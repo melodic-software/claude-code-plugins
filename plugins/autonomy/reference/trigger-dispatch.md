@@ -165,6 +165,27 @@ form rule and rejection this contract states. Keys:
 | `signal.routine` | required for a routine-fired `temporal` signal, one whose identity a `routines.enabled` entry records against the emitting surface (the surface record itself may live under `triggers` and be reused); forbidden on every non-temporal class, and absent on a detector-fired `temporal` signal. The routine identity the emitting schedule claims ([routine contract](routines.md)); a claim validated against the enablement record and the security binding's protected identity-to-surface association (one identity per surface) before any `signal.work_class` stamp. An unvalidated or mismatched claim fails the routine identity trust hold and enqueues human-gated |
 | `signal.producer_identity` | required for a routine-fired `temporal` signal; `temporal`-only. The platform-attested workflow-file or scheduler-unit reference resolved from the authenticated run context; checked for equality with the ratified `producer_identity` and unique across classification entries, the discriminator that pins which schedule fired within a possibly-shared run-link namespace |
 
+## Binding records
+
+The rules above read the surfaces and routines an adopter records in its repo-local
+[binding](binding-seam.md), in two additive sections, `triggers` and `routines`. Nothing here writes
+or checks them:
+
+| Key | Value |
+|---|---|
+| `triggers.surfaces`, `routines.surfaces` | object keyed by surface id. Each entry: `{"class": "<surface-class token>", "transport": "push"\|"push-lifecycle"\|"poll", "scheduler_class": "ci-cron"\|"local-scheduler", "execution_surface": "<execution-surface id>"}` |
+| `triggers.drain` | `{"cadence": "<schedule expression or token>", "execution_surface": "<execution-surface id>"}` |
+| `routines.enabled` | object keyed by routine identity (`<class-token>` or `<class-token>/<posture-token>`). Each entry: `{"source_surface": "<surface id>", "cadence": "<schedule expression or token>", "enabled": <bool>}`. Its `source_surface` must equal the one the security binding's protected entry gives that identity |
+
+- `scheduler_class` is required on a `temporal` surface and allowed on no other. It selects the
+  `signal.raw_link` form: `ci-cron` for a surface that issues an https run permalink,
+  `local-scheduler` for one that does not, where an absolute `file:` or artifact-store URI stands in.
+- A `local-scheduler` surface that uses an org artifact store also lists its URI schemes in
+  `artifact_schemes`. An unlisted scheme other than `file:` and `https:` conforms on no branch.
+- A surface is recorded in one section; the other references its id. The seam resolves
+  `signal.source_surface` against both `surfaces` maps, and must reject an id recorded in both as
+  ambiguous.
+
 ## Dispatch
 
 Push kick where the platform offers it (an event-fired job on enqueue) plus a standing

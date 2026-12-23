@@ -11,9 +11,3 @@
 # orphan), so a line cannot outlive its debt. Delete the line when the owning
 # issue lands the fix. Do NOT add a plugin's fixtures here to dodge the gate on
 # NEW work — reference them from a grader instead.
-
-# eval files[] entry and graded by no test) plus the otlp-demo sample corpus,
-# issue #662 (attach expected-verdict blocks and wire them into the grader, or
-# demote them to documentation exemplars out of evals/fixtures/); otlp-demo is
-# the same ungraded class in the same skill. autonomy is WP-lane-owned — the fix
-# is coordinated there, not here.

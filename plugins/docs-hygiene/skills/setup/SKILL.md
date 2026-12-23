@@ -30,11 +30,14 @@ line it prints under its own INFO, PASS or WARN prefix: INFO when
 problem in the file (a value outside the key's list, a key set twice, an empty or null value, a
 map or list where one string belongs, a key the schema does not list, or a line that does not
 parse), quoting the file, key and value; then `PASS <key>: <value>` or `PASS <key>: (unset)` for
-each schema key with no problem, when the file parses.
+each schema key with no problem. The WARN lines come alone, with no PASS
+line, when the file does not parse, sets a key twice, gives a key the schema does not list a map or
+list, leaves `written_against` empty or gives it a map or list, or holds a malformed `provenance` value.
 
 A WARN never stops the skills that read the file. Say what each one resolves to: an invalid
-`verification` value, or a file that does not parse, runs at `standard`; an invalid `exclude_paths`
-excludes nothing; an unknown key changes nothing. `apply` fixes only a value that is outside the
+`verification` value, or a file that does not parse, runs at `standard`; an invalid
+`verification_skills` entry runs that skill at `standard`, even beside a valid `verification`; an
+invalid `exclude_paths` excludes nothing; an unknown key changes nothing. `apply` fixes only a value that is outside the
 list, empty or null, and leaves an unknown key's line as written; every other WARN needs a hand
 edit first.
 

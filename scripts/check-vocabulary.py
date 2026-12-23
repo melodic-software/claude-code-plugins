@@ -8,7 +8,7 @@ context of its retired sense. An allowlist entry is a `path` glob or a
 `phrase` regex on the same line, each with the reason the sense stays. All
 regexes are case-insensitive.
 
-Always excluded, even when named: docs/adr/, docs/upstream/, docs/standards/,
+Always excluded, even when named: docs/upstream/, docs/standards/,
 any CHANGELOG file, and this checker's own files, which quote the senses.
 
 Usage:
@@ -44,7 +44,7 @@ SCRIPT = Path(__file__).resolve()
 REPO_ROOT = SCRIPT.parent.parent
 DATA = SCRIPT.parent / "vocabulary-senses.json"
 
-EXCLUDED_PREFIXES = ("docs/adr/", "docs/upstream/", "docs/standards/")
+EXCLUDED_PREFIXES = ("docs/upstream/", "docs/standards/")
 SELF_FILES = frozenset(
     f"scripts/{name}"
     for name in (

@@ -88,7 +88,6 @@ def summarize_init(msg: Json | None) -> Json:
     return {
         "model": msg.get("model"),
         "claude_code_version": msg.get("claude_code_version"),
-        "cwd": msg.get("cwd"),
         "permission_mode": msg.get("permissionMode"),
         "tools": sorted(str(t) for t in _list(msg.get("tools"))),
         "plugins": _names(msg.get("plugins")),
@@ -96,8 +95,6 @@ def summarize_init(msg: Json | None) -> Json:
         "skills": sorted(str(s) for s in _list(msg.get("skills"))),
         "agents": sorted(str(a) for a in _list(msg.get("agents"))),
         "mcp_servers": _names(msg.get("mcp_servers")),
-        "slash_commands": len(_list(msg.get("slash_commands"))),
-        "output_style": msg.get("output_style"),
     }
 
 
@@ -193,17 +190,14 @@ def _foreground_waits(
         )
         if not source:
             spans.append((start, results.get(tool_id, end), tool_id in results))
-    merged: list[list[float | bool]] = []
+    merged: list[tuple[float, float, bool]] = []
     for start, stop, closed in sorted(spans):
-        if merged and start <= float(merged[-1][1]):
-            merged[-1][1] = max(float(merged[-1][1]), stop)
-            merged[-1][2] = bool(merged[-1][2]) and closed
+        if merged and start <= merged[-1][1]:
+            begin, until, done = merged[-1]
+            merged[-1] = (begin, max(until, stop), done and closed)
         else:
-            merged.append([start, stop, closed])
-    return [
-        (round((float(stop) - float(start)) * 1000), bool(closed))
-        for start, stop, closed in merged
-    ]
+            merged.append((start, stop, closed))
+    return [(round((stop - start) * 1000), closed) for start, stop, closed in merged]
 
 
 @dataclass

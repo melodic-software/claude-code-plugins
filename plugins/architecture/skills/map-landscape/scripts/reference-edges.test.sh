@@ -182,6 +182,7 @@ sample_repo="$(make_repo sampled)"
 mkdir -p "$sample_repo/scripts" "$sample_repo/docs"
 printf "const u = 'https://github.com/o/r/pull/1';\n" >"$sample_repo/scripts/edges.test.mjs"
 printf "x = 'https://github.com/x/y/issues/2'\n" >"$sample_repo/scripts/check.test.py"
+printf 'URL=https://github.com/lib-owner/lib-repo/pull/3\n' >"$sample_repo/scripts/edges-test-lib.sh"
 printf '{ "url": "https://github.com/someowner/somerepo/pull/5" }\n' \
   >"$sample_repo/scripts/rate-guard.vectors.json"
 cat >"$sample_repo/docs/notes.md" <<'MD'
@@ -194,6 +195,7 @@ commit_repo "$sample_repo"
 out="$(bash "$SCRIPT" "$sample_repo")"
 assert_not_contains "sample: a .test.mjs file names no system" "$out" '"to":"o/r"'
 assert_not_contains "sample: a .test.py file names no system" "$out" '"to":"x/y"'
+assert_not_contains "sample: a -test-lib.sh helper names no system" "$out" 'lib-owner/lib-repo'
 assert_not_contains "sample: a .vectors.json table names no system" "$out" 'someowner/somerepo'
 assert_not_contains "sample: an other/repo example is a placeholder" "$out" '"to":"other/repo"'
 assert_not_contains "sample: the eval-fixture origin is a placeholder" "$out" 'eval-fixture/'

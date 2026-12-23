@@ -6,15 +6,12 @@ import {
   cleanManualCaptions,
   stripCaptionHtmlEntities,
 } from "@melodic/video-digestion/transcript/manual-caption-clean";
-import {
-  formatTimestamp,
-  formatTranscript,
-  parseVttSegment,
-} from "@melodic/video-digestion/transcript/vtt-parser";
+import { formatTimestamp, formatTranscript } from "@melodic/video-digestion/transcript/vtt-parser";
 
 import { primaryEntry } from "../adapters/adapter-contract.js";
 import { LANES, lanePath } from "../lib/slice-lanes.js";
 import { cuesInRange, cuesInVideoTime, describeTimeRange } from "../lib/time-range.js";
+import { normalizeVttCues } from "../watching/cue-normalize.js";
 import { detectAsrCapability, runAsrTranscription } from "./asr-transcribe.js";
 import { buildRepairLexicon, repairCues } from "./proper-noun-repair.js";
 import { resolveTranscriptStrategy } from "./transcript-strategy.js";
@@ -424,7 +421,7 @@ export async function writeEnvelopeTranscriptArtifacts(
     } else {
       const caption = /** @type {NonNullable<typeof entry.caption>} */ (entry.caption);
       const vttText = String(await readFile(caption.path, "utf8"));
-      const parsedCues = parseVttSegment(vttText).map(toWatchCue);
+      const parsedCues = normalizeVttCues(vttText);
       built = {
         ...buildTranscriptText(vttText, caption.isAutoCaption, {
           repairLexicon: plan.strategy === "captions+repair" ? repairLexicon : null,

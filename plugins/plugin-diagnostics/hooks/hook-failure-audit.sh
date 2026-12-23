@@ -45,9 +45,6 @@ SESSION_ID=""
 [[ "$SESSION" != "no-session" && "$SESSION" =~ ^[A-Za-z0-9._-]+$ ]] && SESSION_ID="$SESSION"
 SESSION="${SESSION//[^A-Za-z0-9_-]/-}"
 
-HAVE_MAPFILE=0
-((BASH_VERSINFO[0] >= 4)) && HAVE_MAPFILE=1
-
 MARKER_DIR=""
 CURSOR_FILE=""
 CURSOR=0
@@ -102,15 +99,6 @@ TAIL_BYTES="${HOOK_FAILURE_AUDIT_TAIL_BYTES:-2000000}"
 
 NEEDLE='"hook_non_blocking_error"'
 RECORDS=""
-LINES=()
-N=0
-scan_lines() {
-  local i
-  for ((i = $1; i < N; i++)); do
-    [[ "${LINES[i]}" == *"$NEEDLE"* ]] && RECORDS+="${LINES[i]}"
-  done
-  RECORDS="${RECORDS%$'\n'}"
-}
 
 warm_read() {
   local LC_ALL=C window="" body complete line
@@ -152,17 +140,19 @@ if ((CURSOR == 0)); then
   if ((SIZE > TAIL_BYTES)); then
     RECORDS=$(tail -c "$TAIL_BYTES" -- "$TRANSCRIPT" 2>/dev/null | sed '1d' |
       grep -F "$NEEDLE")
-  elif ((HAVE_MAPFILE)); then
+  elif ((BASH_VERSINFO[0] >= 4)); then
+    LINES=()
     # slow-shape-ok: SIZE <= TAIL_BYTES on this branch, so the whole file is at most the cap
     mapfile LINES <"$TRANSCRIPT" 2>/dev/null
-    N=${#LINES[@]}
-    scan_lines 0
+    for ((i = 0; i < ${#LINES[@]}; i++)); do
+      [[ "${LINES[i]}" == *"$NEEDLE"* ]] && RECORDS+="${LINES[i]}"
+    done
+    RECORDS="${RECORDS%$'\n'}"
   else
     # slow-shape-ok: SIZE <= TAIL_BYTES on this branch, so the whole file is at most the cap
     { RECORDS=$(grep -F "$NEEDLE" -- "$TRANSCRIPT"); } 2>/dev/null
   fi
 fi
-LINES=()
 [[ -n "$RECORDS" ]] || dispose_and_exit
 SUMMARY=$(printf '%s' "$RECORDS" |
   jq -cRs '
@@ -216,8 +206,6 @@ NEW=$(jq -cn --argjson summary "$SUMMARY" --arg warned "$WARNED" '
 [[ -n "$NEW" ]] || exit 0
 [[ "$NEW" != "[]" ]] || dispose_and_exit
 
-TOTAL=$(jq -rn --argjson new "$NEW" '[$new[].count] | add')
-
 NO_STDERR_PLACEHOLDER='Failed with non-blocking status code: No stderr output'
 
 DETAIL=$(jq -rn --argjson new "$NEW" --arg ph "$NO_STDERR_PLACEHOLDER" '
@@ -236,8 +224,9 @@ DETAIL=$(jq -rn --argjson new "$NEW" --arg ph "$NO_STDERR_PLACEHOLDER" '
     "\(.hookName) [\(.command)] (\(.count)x; \($kind); exit \($ec); last stderr: \($err))"
   ] | join("; ")')
 
-read -r HAS_LAUNCH HAS_AMBIGUOUS HAS_COMPLETED HAS_STALE < <(jq -rn --argjson new "$NEW" '
-  [([$new[] | .launchCount > 0]    | any),
+read -r TOTAL HAS_LAUNCH HAS_AMBIGUOUS HAS_COMPLETED HAS_STALE < <(jq -rn --argjson new "$NEW" '
+  [([$new[].count]                 | add),
+   ([$new[] | .launchCount > 0]    | any),
    ([$new[] | .ambiguousCount > 0] | any),
    ([$new[] | .completedCount > 0] | any),
    ([$new[] | .staleCount > 0]     | any)] | @tsv')

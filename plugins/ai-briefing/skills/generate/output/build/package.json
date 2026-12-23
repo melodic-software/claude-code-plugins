@@ -17,7 +17,7 @@
     "validate": "node validate.js"
   },
   "dependencies": {
-    "jszip": "^3.10.1",
+    "jszip": "^3.10.2",
     "playwright": "1.66.1",
     "pptxgenjs": "^4.0.1",
     "remark-gfm": "^4.0.1",

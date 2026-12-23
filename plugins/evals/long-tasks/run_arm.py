@@ -74,6 +74,7 @@ PASSED_ENV_PREFIXES = ("LC_", "ANTHROPIC_")
 ANCESTOR_INSTRUCTIONS = ("CLAUDE.md", "CLAUDE.local.md", ".claude/CLAUDE.md")
 CHECK_TIMEOUT_S = 900
 USAGE_TIMEOUT_S = 120
+DEFAULT_TIMEOUT_S = 2700
 RECORD_FIELDS = (
     "usage",
     "thinking_tokens",
@@ -94,6 +95,7 @@ RECORD_FIELDS = (
     "lead_wait_count",
     "lead_waits_open",
     "lead_wait_ms",
+    "lead_wait_share",
     "lead_turns",
     "plan_utilization_before",
     "plan_utilization_after",
@@ -192,22 +194,19 @@ def isolation_settings(arm: Json, instructions_log: Path | None = None) -> Json:
     """Settings every run gets: user-scope instruction files excluded, auto memory off,
     and an InstructionsLoaded hook that records each instruction file that does load."""
     config = user_config_dir()
-    settings: Json = {
-        "claudeMdExcludes": [str(config / "CLAUDE.md"), str(config / "rules") + "/**"],
-        "autoMemoryEnabled": False,
-    }
+    merged = dict(cast(Json, arm["settings"]))
+    merged["claudeMdExcludes"] = [
+        *cast("list[str]", merged.get("claudeMdExcludes", [])),
+        str(config / "CLAUDE.md"),
+        str(config / "rules") + "/**",
+    ]
+    merged["autoMemoryEnabled"] = False
     if instructions_log is not None:
         parts = (sys.executable, str(HERE / "hook_record.py"), str(instructions_log))
         command = " ".join(shlex.quote(part) for part in parts)
-        settings["hooks"] = {
+        merged["hooks"] = {
             "InstructionsLoaded": [{"hooks": [{"type": "command", "command": command}]}]
         }
-    merged = dict(cast(Json, arm["settings"]))
-    for key, value in settings.items():
-        if key == "claudeMdExcludes":
-            merged[key] = list(cast("list[str]", merged.get(key, []))) + value
-        else:
-            merged[key] = value
     for key, value in CONTAINMENT.items():
         merged[key] = {**cast(Json, merged.get(key) or {}), **value}
     return merged
@@ -261,14 +260,6 @@ def instruction_ancestors(path: Path) -> list[str]:
     return found
 
 
-def _overlay(source: Path, dest: Path) -> None:
-    for path in sorted(source.rglob("*")):
-        if path.is_file():
-            target = dest / path.relative_to(source)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(str(path), str(target))
-
-
 def prepare_workspace(
     task: Json, dest: Path, agents_md_append: str | None = None
 ) -> Path:
@@ -291,7 +282,12 @@ def prepare_workspace(
     change = task.get("change_dir")
     if change:
         checklib.git(dest, "tag", "lt-base")
-        _overlay(task_dir / str(change), dest)
+        shutil.copytree(
+            str(task_dir / str(change)),
+            str(dest),
+            dirs_exist_ok=True,
+            copy_function=shutil.copyfile,
+        )
         checklib.git(dest, "add", "-A")
         message = str(task.get("change_message", "change"))
         checklib.git(dest, *ident, "commit", "-q", "-m", message)
@@ -356,44 +352,40 @@ def grading_command(task: Json, workspace: Path) -> list[str]:
     return sandbox_command(task, workspace, [python, check, str(workspace.resolve())])
 
 
+def _run_sandboxed(cmd: list[str]) -> subprocess.CompletedProcess[str]:
+    # argv list, no shell: every caller passes a sandbox_command result
+    return subprocess.run(  # noqa: S603
+        cmd,
+        capture_output=True,
+        text=True,
+        timeout=CHECK_TIMEOUT_S,
+        stdin=subprocess.DEVNULL,
+        check=False,
+    )
+
+
 def workspace_diff(task: Json, workspace: Path) -> str:
     """The agent's change against the scaffold, from git run inside the sandbox, since the
     workspace's .git/config is the agent's to edit."""
+    output = ""
     for args in (
         ["add", "-A"],
         ["diff", "--cached", "--no-ext-diff", "--no-textconv", checklib.SCAFFOLD_TAG],
     ):
         cmd = sandbox_command(task, workspace, ["git", *checklib.GIT_SAFETY, *args])
         try:
-            # argv list, no shell: git inside bubblewrap
-            proc = subprocess.run(  # noqa: S603
-                cmd,
-                capture_output=True,
-                text=True,
-                timeout=CHECK_TIMEOUT_S,
-                stdin=subprocess.DEVNULL,
-                check=False,
-            )
+            proc = _run_sandboxed(cmd)
         except subprocess.TimeoutExpired:
             return f"git {args[0]} timed out after {CHECK_TIMEOUT_S}s"
         if proc.returncode != 0:
             return f"git {args[0]} failed: {proc.stderr[-1000:]}"
-        if args[0] == "diff":
-            return proc.stdout
-    return ""
+        output = proc.stdout
+    return output
 
 
 def run_check(task: Json, workspace: Path) -> Json:
     try:
-        # argv list, no shell: bubblewrap around the task's own check script
-        proc = subprocess.run(  # noqa: S603
-            grading_command(task, workspace),
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            timeout=CHECK_TIMEOUT_S,
-            check=False,
-        )
+        proc = _run_sandboxed(grading_command(task, workspace))
     except subprocess.TimeoutExpired:
         return {"pass": 0, "check_error": f"check timed out after {CHECK_TIMEOUT_S}s"}
     lines = [line for line in proc.stdout.splitlines() if line.strip()]
@@ -525,12 +517,8 @@ def read_instructions(path: Path) -> list[Json]:
     if not path.is_file():
         return []
     seen: set[tuple[str, str]] = set()
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if line.strip():
-            row = cast(Json, json.loads(line))
-            seen.add(
-                (str(row.get("file_path") or ""), str(row.get("memory_type") or ""))
-            )
+    for row in checklib.read_jsonl(path):
+        seen.add((str(row.get("file_path") or ""), str(row.get("memory_type") or "")))
     return [{"file": f, "memory_type": m} for f, m in sorted(seen)]
 
 
@@ -547,7 +535,6 @@ class RunContext:
 
 def build_record(ctx: RunContext, extra: Json) -> Json:
     init = cast(Json, ctx.metrics["init"])
-    latency = ctx.output.latency_s
     record: Json = {
         "prompt_id": ctx.task["id"],
         "rep": ctx.rep,
@@ -560,14 +547,10 @@ def build_record(ctx: RunContext, extra: Json) -> Json:
         "effort_requested": ctx.arm["effort"],
         "effort_applied": None,
         "effort_source": "requested",
-        "latency_s": latency,
+        "latency_s": ctx.output.latency_s,
     }
     for key in RECORD_FIELDS:
         record[key] = ctx.metrics[key]
-    wait_ms = float(ctx.metrics["lead_wait_ms"])
-    record["lead_wait_share"] = (
-        round(wait_ms / (latency * 1000.0), 4) if latency else None
-    )
     loaded: Json = {
         "setting_sources": ctx.arm["setting_sources"],
         "instructions": ctx.instructions,
@@ -587,6 +570,11 @@ def build_record(ctx: RunContext, extra: Json) -> Json:
     return record
 
 
+def run_dir_for(out: Path, job: Job) -> Path:
+    arm, task, rep = job
+    return out / str(arm["name"]) / "runs" / f"{task['id']}-r{rep}"
+
+
 class Runner:
     def __init__(self, args: argparse.Namespace, arms: list[Json]) -> None:
         self.args = args
@@ -601,12 +589,10 @@ class Runner:
         path = self.arm_dir(arm) / "results.jsonl"
         if not path.is_file():
             return set()
-        keys: set[tuple[str, int]] = set()
-        for line in path.read_text(encoding="utf-8").splitlines():
-            if line.strip():
-                row = cast(Json, json.loads(line))
-                keys.add((str(row["prompt_id"]), int(row["rep"])))
-        return keys
+        return {
+            (str(row["prompt_id"]), int(row["rep"]))
+            for row in checklib.read_jsonl(path)
+        }
 
     def append(self, arm: Json, name: str, record: Json) -> None:
         with self.lock, (self.arm_dir(arm) / name).open("a", encoding="utf-8") as out:
@@ -625,7 +611,7 @@ class Runner:
         cmd = claude_command(
             str(self.args.claude), arm, task, str(task["prompt"]), settings
         )
-        timeout_s = int(task.get("timeout_s", 2700))
+        timeout_s = int(task.get("timeout_s", DEFAULT_TIMEOUT_S))
         env = run_env(arm, timeout_s)
         output = stream_run(cmd, workspace, env, timeout_s, run_dir)
         metrics = stream_metrics.summarize(output.events, output.latency_s)
@@ -650,7 +636,7 @@ class Runner:
 
     def run_one(self, job: Job) -> bool:
         arm, task, rep = job
-        run_dir = self.arm_dir(arm) / "runs" / f"{task['id']}-r{rep}"
+        run_dir = run_dir_for(self.out, job)
         if run_dir.exists():
             shutil.rmtree(str(run_dir))
         run_dir.mkdir(parents=True)
@@ -705,7 +691,7 @@ class Runner:
         return 0 if all(outcomes) else 1
 
 
-def preflight(args: argparse.Namespace, _arms: list[Json]) -> None:
+def preflight(args: argparse.Namespace) -> None:
     if sys.version_info < MIN_PYTHON:
         raise UsageError(f"Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later is required")
     if args.dry_run:
@@ -777,13 +763,14 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
 
 
 def print_plan(args: argparse.Namespace, jobs: list[Job]) -> None:
-    for arm, task, rep in jobs:
-        log = Path(str(args.out)) / str(arm["name"]) / "runs" / f"{task['id']}-r{rep}"
-        settings = isolation_settings(arm, log / "instructions.jsonl")
+    for job in jobs:
+        arm, task, rep = job
+        run_dir = run_dir_for(Path(str(args.out)), job)
+        settings = isolation_settings(arm, run_dir / "instructions.jsonl")
         prompt = "<prompt.md of {}>".format(task["id"])
         cmd = claude_command(str(args.claude), arm, task, prompt, settings)
         plan: Json = {"arm": arm["name"], "prompt_id": task["id"], "rep": rep}
-        plan.update(timeout_s=task.get("timeout_s", 2700), command=cmd)
+        plan.update(timeout_s=task.get("timeout_s", DEFAULT_TIMEOUT_S), command=cmd)
         print(json.dumps(plan))
 
 
@@ -797,7 +784,7 @@ def main(argv: list[str] | None = None) -> int:
             raise UsageError("the two arms share a name")
         selected = str(args.tasks).split(",") if args.tasks else None
         tasks = list_tasks(selected)
-        preflight(args, arms)
+        preflight(args)
     except (UsageError, ValueError, OSError) as exc:
         print(f"run_arm: {exc}", file=sys.stderr)
         return 2

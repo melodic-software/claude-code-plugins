@@ -57,7 +57,6 @@ jobs:
       proceed: ${{ steps.resolve.outputs.proceed }}
       decision: ${{ steps.resolve.outputs.decision }}
       pr-number: ${{ steps.resolve.outputs['pr-number'] }}
-      trigger-event: ${{ steps.resolve.outputs['trigger-event'] }}
       options-json: ${{ steps.resolve.outputs['options-json'] }}
       escalation-json: ${{ steps.resolve.outputs['escalation-json'] }}
       route-json: ${{ steps.resolve.outputs['route-json'] }}
@@ -120,7 +119,7 @@ jobs:
 
   unblock-pull-request:
     name: Unblock Pull Request
-    needs: [verify-trigger, resolve-unblock]
+    needs: [resolve-unblock]
     if: >-
       !cancelled() &&
       needs.resolve-unblock.outputs.proceed == 'true' &&
@@ -143,9 +142,6 @@ jobs:
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
-      CUSTOM_AGENT_TOKEN: ${{ secrets.CUSTOM_AGENT_TOKEN }}
-      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 
   report-merge-queue-escalation:
     name: Report Merge Queue Escalation

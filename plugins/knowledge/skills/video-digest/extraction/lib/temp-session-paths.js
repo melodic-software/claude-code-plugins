@@ -23,7 +23,7 @@ function toPosixSeparators(value) {
  * @param {string} dir
  * @returns {string}
  */
-function resolveTmpRoot(dir) {
+export function resolveTmpRoot(dir) {
   try {
     return fs.realpathSync.native(dir);
   } catch {
@@ -87,7 +87,11 @@ export function resolveTempPath(serialized) {
   return serialized;
 }
 
-const TEMP_SESSION_DIR_KEYS = ["workDir", "framesDir", "contactSheetsDir"];
+/**
+ * Directory fields of a temp session. Cleanup never invents other paths.
+ * @type {("workDir" | "framesDir" | "contactSheetsDir")[]}
+ */
+export const TEMP_SESSION_DIR_KEYS = ["workDir", "framesDir", "contactSheetsDir"];
 
 /**
  * @param {{ workDir?: string, framesDir?: string, contactSheetsDir?: string, acquiredAt?: string }} session

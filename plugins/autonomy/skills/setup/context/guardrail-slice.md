@@ -18,8 +18,11 @@ governance surface (a proposed change on the settings-as-code home, a registry e
 org-policy home). It never mutates the agent-unwritable surface in place. Nothing autonomous
 depends on the binding until that human-landed change exists.
 
-1. **Detect substrates per level per machine surface**. For each execution surface
-   discovery found (the surface ids the security binding's `isolation_bindings` key on), inspect what isolation substrates are available at each ladder
+1. **Detect substrates per level per machine surface**. Discovery records only classes
+   (`local-machine`, `ci-runners`, `self-run-infrastructure`). Expand each class it found into its
+   distinct execution surfaces, for example each runner pool, and have the operator name an id for
+   each: `isolation_bindings` in the security binding is keyed by those ids. For each execution
+   surface, inspect what isolation substrates are available at each ladder
    level per the [isolation-ladder leaf](../../../reference/guardrails/isolation-ladder.md):
    an `L2` whole-process OS-sandbox wrap or default-deny-egress container, an `L3` kernel-separated
    VM/microVM or hosted ephemeral executor. Detection is per surface, a substrate present on one

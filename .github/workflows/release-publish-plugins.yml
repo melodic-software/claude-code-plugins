@@ -187,10 +187,8 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           BLOCKER_READ_TOKEN: ${{ github.token }}
           PIPELINE_CONFIG_FILE: docs/conventions/pr-pipeline.yaml
-        run: |
-          main_sha="$(git rev-parse HEAD)"
-          echo "main=$main_sha" >>"$GITHUB_OUTPUT"
-          .github/scripts/release-publish-plugins/decide-rebuild.sh "$main_sha"
+          MAIN_SHA: ${{ steps.tip.outputs.sha }}
+        run: .github/scripts/release-publish-plugins/decide-rebuild.sh "$MAIN_SHA"
       - name: Release the pending fragments
         id: release
         if: steps.decide.outputs.rebuild == 'true'
@@ -199,14 +197,14 @@ jobs:
         if: steps.decide.outputs.rebuild == 'true' && steps.release.outputs.released != '0'
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          MAIN_SHA: ${{ steps.decide.outputs.main }}
+          MAIN_SHA: ${{ steps.tip.outputs.sha }}
           RELEASED: ${{ steps.release.outputs.released }}
         run: bash .github/scripts/release-publish-plugins/write-release-commit.sh
       - name: Open or update the release pull request
         if: steps.decide.outputs.rebuild == 'true' && steps.release.outputs.released != '0'
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          MAIN_SHA: ${{ steps.decide.outputs.main }}
+          MAIN_SHA: ${{ steps.tip.outputs.sha }}
           RELEASED: ${{ steps.release.outputs.released }}
           REPORT: ${{ steps.release.outputs.report }}
           SKIPPED: ${{ steps.release.outputs.skipped }}

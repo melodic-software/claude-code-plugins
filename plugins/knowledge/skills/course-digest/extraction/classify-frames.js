@@ -14,7 +14,7 @@
  * Requires: ImageMagick 7 on PATH for contact-sheet generation
  */
 
-import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 
 import {
@@ -28,10 +28,12 @@ import {
   detectFrameMethod,
   formatLessonLabel,
   lessonDirName,
+  lessonDirOf,
   loadCourseDir,
   parseCliArgs,
   resolveLogLevel,
   walkPngs,
+  writeJson,
 } from "./utils.js";
 
 const args = parseCliArgs({
@@ -52,13 +54,7 @@ function* eachLessonWithFrames(courseDir, course) {
   for (const module of course.modules) {
     for (const lesson of module.lessons) {
       if (!lesson.hasScreenshots) continue;
-      const lDir = join(
-        modulesDir,
-        module.slug,
-        lessonDirName(lesson.position, lesson.title),
-        "screenshots",
-      );
-      const pngs = walkPngs(lDir);
+      const pngs = walkPngs(join(lessonDirOf(modulesDir, module, lesson), "screenshots"));
       if (pngs.length === 0) continue;
       yield { module, lesson, pngs };
     }
@@ -140,7 +136,7 @@ async function computeDedup(courseDir, course) {
   log.info(`  Estimated unique: ~${totalFrames - totalDups} frames`);
 
   const reportPath = join(courseDir, "dedup-report.json");
-  writeFileSync(reportPath, JSON.stringify(results, null, 2), "utf-8");
+  writeJson(reportPath, results);
   log.info(`  Report: ${reportPath}`);
 }
 

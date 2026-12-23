@@ -146,6 +146,42 @@ class RenderTest(unittest.TestCase):
                 written, ["preview.png", "sheet.json", "sheet.png", "wink.gif"]
             )
 
+    def test_corrupt_previous_sheet_json_fails_the_render(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp)
+            (out / "sheet.json").write_text("{")
+            with self.assertRaises(json.JSONDecodeError):
+                render.render(SPEC, out, scale=1)
+
+    def test_nearest_neighbor_scale_and_repeated_frames(self):
+        spec = dict(
+            SPEC,
+            animations={"walk": {"frames": ["a", "b", "a"], "fps": 4}},
+            sheet={"columns": 2, "order": ["a", None, "b"]},
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp)
+            render.render(spec, out, scale=3)
+            sheet = read_png(out / "sheet.png")
+            self.assertEqual(
+                read_png(out / "preview.png"),
+                [
+                    [sheet[y // 3][x // 3] for x in range(3 * len(sheet[0]))]
+                    for y in range(3 * len(sheet))
+                ],
+            )
+            self.assertEqual(
+                read_gif_frames(out / "walk.gif"),
+                [
+                    [
+                        ".krg".index(rows[y // 3][x // 3])
+                        for y in range(6)
+                        for x in range(6)
+                    ]
+                    for rows in (["k.", "rg"], ["gr", ".k"], ["k.", "rg"])
+                ],
+            )
+
     def test_rejects_animation_name_that_leaves_out_dir(self):
         with self.assertRaisesRegex(ValueError, "names the GIF file"):
             render.validate(

@@ -197,6 +197,56 @@ async function recoverSeededSlice(recorded = {}, info = {}) {
   ]);
 }
 
+describe("recovered watch.json", () => {
+  beforeEach(async () => {
+    sliceDir = await fs.mkdtemp(path.join(os.tmpdir(), "recover-state-"));
+    captured.stderr.length = 0;
+  });
+
+  afterEach(async () => {
+    await fs.rm(sliceDir, { recursive: true, force: true });
+  });
+
+  it("records the watching and harvest phases a normal run records, marked recovered", async () => {
+    expect(await recoverSeededSlice()).toBe(0);
+
+    const statePath = path.join(sliceDir, "run-state", "watch.json");
+    const state = JSON.parse(await fs.readFile(statePath, "utf8"));
+    expect(Object.keys(state)).toEqual([
+      "videoId",
+      "videoSlug",
+      "sourceUrl",
+      "title",
+      "maxFrameGapSec",
+      "status",
+      "phases",
+      "tempSession",
+      "frameSelection",
+      "artifactPaths",
+    ]);
+    expect(state.frameSelection).toEqual({
+      selectedCount: 4,
+      targetMinFrames: expect.any(Number),
+      highVolume: false,
+      overCap: false,
+      candidateCount: 4,
+    });
+    expect(Object.entries(state.phases.watching.metrics)).toEqual([
+      ["selectedCount", 4],
+      ["highVolume", false],
+      ["densificationWindows", expect.any(Number)],
+      ["frameCount", 4],
+      ["contactSheetCount", 1],
+      ["targetMinFrames", state.frameSelection.targetMinFrames],
+      ["recovered", true],
+    ]);
+    expect(state.phases.harvest.metrics).toEqual({ linkCount: 0, recovered: true });
+    expect(
+      await fs.readFile(path.join(sliceDir, "source", "harvested-links.json"), "utf8"),
+    ).toBe("[]\n");
+  });
+});
+
 describe("recovery duration mismatch", () => {
   beforeEach(async () => {
     sliceDir = await fs.mkdtemp(path.join(os.tmpdir(), "recover-mismatch-"));

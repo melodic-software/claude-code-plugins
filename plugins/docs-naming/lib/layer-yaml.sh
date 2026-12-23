@@ -4,6 +4,10 @@ LAYER_YAML_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LAYER_YAML_AWK="$LAYER_YAML_LIB_DIR/yaml-subset.awk"
 LAYER_YAML_HOME_RESOLVER="$LAYER_YAML_LIB_DIR/resolve-convention-home.sh"
 
+jqr() {
+  jq "$@" | tr -d '\r'
+}
+
 layer_yaml_home() {
   local out err rc
   err="$(mktemp)" || return 1
