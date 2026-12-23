@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import os
 import sys
 import unittest
@@ -272,6 +274,25 @@ class BoundedStoreTest(TempTree):
             self.walk(self.root / "home", [".npm"], store_entry_budget=10)
         under = [p for p in opened if p.startswith(str(self.root / "home" / ".npm"))]
         self.assertLessEqual(len(under), 10)
+
+
+class StreamRowsTest(TempTree):
+    """The report file and stdout carry the same rows and the same failures."""
+
+    def test_file_and_stdout_rows_and_failures_match(self) -> None:
+        rows = [{"name": "/b", "size": 1}, {"size": 2, "name": "/a"}]
+        out = self.root / "rows.jsonl"
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            printed = di._stream_rows(iter(rows), None, True)
+        self.assertEqual(printed, di._stream_rows(iter(rows), out, True))
+        self.assertEqual((0, 2), (printed[0], len(printed[1])))
+        self.assertEqual(
+            '{"name": "/b", "size": 1}\n{"name": "/a", "size": 2}\n',
+            stdout.getvalue(),
+        )
+        self.assertEqual(stdout.getvalue(), out.read_text(encoding="utf-8"))
+        self.assertEqual((0, []), di._stream_rows(iter(rows), out, False))
 
 
 if __name__ == "__main__":
