@@ -16,6 +16,7 @@ GATES=(
   changed-skills
   evals-quality
   eval-cases
+  eval-grader-separation
 )
 
 case "${1:-}" in
@@ -51,6 +52,14 @@ gate_changed_skills() {
     return 0
   fi
   scripts/check-changed-skills.sh "$DIFF_BASE"
+}
+
+gate_eval_grader_separation() {
+  if [[ -z "${DIFF_BASE:-}" ]]; then
+    echo "::notice::Declined on a ${GITHUB_EVENT_NAME:-unknown} event; there is no base ref to diff skill and eval changes against."
+    return 0
+  fi
+  scripts/check-eval-grader-separation.sh "$DIFF_BASE"
 }
 
 gate_evals_quality() {
@@ -125,6 +134,7 @@ run_one_gate() {
     changed-skills) gate_changed_skills ;;
     evals-quality) gate_evals_quality ;;
     eval-cases) gate_eval_cases ;;
+    eval-grader-separation) gate_eval_grader_separation ;;
     *)
       echo "error: unknown gate: $gate" >&2
       return 2
