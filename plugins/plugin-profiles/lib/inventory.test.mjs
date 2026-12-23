@@ -64,9 +64,27 @@ test("AC15: each plugin lists the skills folders that hold a SKILL.md", () => {
   assert.deepEqual(found.get("p@m").skills, ["audit", "write"]);
 });
 
-test("a record whose installPath is not a string is listed with no files", () => {
-  const found = inventory({ projectDir: project, records: [record("p@m", "user", 7)] }).get("p@m");
-  assert.deepEqual([found.installPath, found.skills], [null, []]);
+test("a record without a usable installPath is listed with no files, even when run inside a plugin folder", (t) => {
+  const root = tempDir();
+  writeTree(root, {
+    ".claude-plugin/plugin.json": { name: "cwd", dependencies: ["lib"] },
+    "hooks/hooks.json": { hooks: { PreToolUse: [{}] }, modules: ["./register.tsx"] },
+    ".mcp.json": { mcpServers: { s: {} } },
+    ".lsp.json": { s: {} },
+    "skills/audit/SKILL.md": "---\nname: audit\n---\n",
+  });
+  const before = process.cwd();
+  t.after(() => process.chdir(before));
+  process.chdir(root);
+  for (const installPath of [7, "", null, undefined]) {
+    const found = inventory({ projectDir: project, records: [record("p@m", "user", installPath)] }).get("p@m");
+    assert.deepEqual(found, { id: "p@m", version: "1.0.0", installPath: null, dependsOn: [], ships: { hooks: false, mod: false, mcp: false, lsp: false }, skills: [] });
+  }
+});
+
+test("a project or local record whose projectPath is not a string counts in no project", () => {
+  const records = [record("bad@m", "local", "/none", { projectPath: 7 }), record("here@m", "local", "/none", { projectPath: project })];
+  assert.deepEqual([...inventory({ projectDir: project, records }).keys()], ["here@m"]);
 });
 
 test("known marketplaces are the names claude plugin marketplace list reports", () => {

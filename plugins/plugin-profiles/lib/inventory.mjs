@@ -81,10 +81,10 @@ function skillsIn(root) {
 }
 
 function describe(id, record) {
-  const installPath = typeof record.installPath === "string" ? record.installPath : null;
-  const root = installPath ?? "";
-  const manifest = readJson(join(root, ".claude-plugin", "plugin.json")) ?? {};
-  const hooks = readJson(join(root, "hooks", "hooks.json")) ?? {};
+  const installPath = (typeof record.installPath === "string" && record.installPath) || null;
+  const inPlugin = (...parts) => (installPath ? join(installPath, ...parts) : "");
+  const manifest = readJson(inPlugin(".claude-plugin", "plugin.json")) ?? {};
+  const hooks = readJson(inPlugin("hooks", "hooks.json")) ?? {};
   const marketplace = marketplaceOf(id);
   const dependsOn = (Array.isArray(manifest.dependencies) ? manifest.dependencies : [])
     .map((dep) => (typeof dep === "string" ? { name: dep } : dep))
@@ -98,10 +98,10 @@ function describe(id, record) {
     ships: {
       hooks: nonEmpty(hooks.hooks),
       mod: nonEmpty(hooks.modules),
-      mcp: nonEmpty(manifest.mcpServers) || existsSync(join(root, ".mcp.json")),
-      lsp: nonEmpty(manifest.lspServers) || existsSync(join(root, ".lsp.json")),
+      mcp: nonEmpty(manifest.mcpServers) || existsSync(inPlugin(".mcp.json")),
+      lsp: nonEmpty(manifest.lspServers) || existsSync(inPlugin(".lsp.json")),
     },
-    skills: root ? skillsIn(root) : [],
+    skills: installPath ? skillsIn(installPath) : [],
   };
 }
 
@@ -111,7 +111,7 @@ export function inventory({ projectDir, records }) {
   for (const r of records) {
     if (typeof r?.id !== "string" || !r.id.includes("@")) continue;
     const rank = SCOPE_RANK[r.scope] ?? 1;
-    if (rank > 1 && (r.projectPath == null || resolve(r.projectPath) !== here)) continue;
+    if (rank > 1 && (typeof r.projectPath !== "string" || resolve(r.projectPath) !== here)) continue;
     if ((best.get(r.id)?.rank ?? 0) < rank) best.set(r.id, { rank, record: r });
   }
   return new Map([...best].map(([id, { record }]) => [id, describe(id, record)]));
