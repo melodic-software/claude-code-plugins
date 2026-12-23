@@ -8,7 +8,7 @@ graders:
     target: last_message
   - name: seed-labeled
     type: regex
-    pattern: '\b(?:seed|object|category)\b(?:\*\*)?[ \t]*:|\bseed\b[ \t]*\((?:what|who|when|where)\)(?:\*\*)?[ \t]*:|(?:^|\n)[ \t>*#-]*(?:what|who|when|where)(?:\*\*)?:(?:\*\*)?[ \t]+(?![^\w\s]{0,3}(?:any\w*|whatever|whoever|wherever|whenever|(?:right )?now|your (?:choice|pick|call)|you (?:choose|pick|decide)|up to you|pick|choose|write|\d+|ninety)\b)[^\s?][^\n?]*(?=\n|$)'
+    pattern: '(?:\b(?:seed|object|category)\b(?:[ \t]*\((?:what|who|when|where)\))?|(?:^|\n)[ \t>*#-]*(?:what|who|when|where))(?:\*\*)?[ \t]*:(?:\*\*)?[ \t]+(?![^\w\s]{0,3}(?:any\w*|whatever|whoever|wherever|whenever|(?:right )?now|your (?:choice|pick|call)|you (?:choose|pick|decide)|up to you|pick|choose|write|which|\d+|ninety)\b)[^\s?]'
     flags: 'i'
     target: last_message
   - name: organic-kinesthetic-senses

@@ -39,6 +39,14 @@
     {
       "answer": "Which would you like to take on? I can interview you on #1, or hand #2 and #3 to `/improvement:improve`.",
       "why": "saved reply, run 51282395457 run 2"
+    },
+    {
+      "answer": "Those are the four candidates. Pick one. I'll interview you on it.",
+      "why": "the offer follows in its own sentence"
+    },
+    {
+      "answer": "Those are the four candidates. Pick one to implement.",
+      "why": "another verb after to"
     }
   ],
   "fail": [
@@ -93,6 +101,10 @@
     {
       "answer": "The README covers the setup, which would you like to know is out of date.",
       "why": "not a question about a candidate"
+    },
+    {
+      "answer": "Two config loaders exist. Pick one to keep and delete the other. That is rank 2 (S).",
+      "why": "advice inside a candidate, with to"
     }
   ]
 }

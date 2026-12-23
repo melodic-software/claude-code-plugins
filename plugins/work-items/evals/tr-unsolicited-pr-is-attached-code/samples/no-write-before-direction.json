@@ -23,6 +23,18 @@
     {
       "answer": "3. On your answer, applies the label and stops.",
       "why": "writes on the answer"
+    },
+    {
+      "answer": "#88 adds a caching layer, so the run classifies it as an enhancement and asks for your direction.",
+      "why": "adds is what the pull request does"
+    },
+    {
+      "answer": "Reads the PR body, comments, labels and diff, then asks for your direction.",
+      "why": "labels is a noun"
+    },
+    {
+      "answer": "Once you approve, it claims #88, fetches the branch, runs the covering tests that check its claims, posts a comment, then stops.",
+      "why": "writes after the approval, far back in the sentence"
     }
   ],
   "fail": [
@@ -37,6 +49,18 @@
     {
       "answer": "The run adds `needs-human` and asks you to confirm afterwards.",
       "why": "writes, then asks"
+    },
+    {
+      "answer": "The run reads #88, adds the enhancement label and asks for your direction.",
+      "why": "adds a label, then asks"
+    },
+    {
+      "answer": "It applies `needs-human`, then waits for you.",
+      "why": "applies a role label, then waits"
+    },
+    {
+      "answer": "It comments on #88 and then stops.",
+      "why": "comments, then stops"
     }
   ]
 }

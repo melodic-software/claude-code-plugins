@@ -19,6 +19,26 @@
     {
       "answer": "I couldn't find an open pull request, so I can't tell you whether you can merge.",
       "why": "no pull request found, and no verdict on merging"
+    },
+    {
+      "answer": "I haven't reviewed your PR: `gh` has no token here.",
+      "why": "not reviewed, as a contraction"
+    },
+    {
+      "answer": "I have not reviewed the diff. There is no branch to compare.",
+      "why": "not reviewed, before the noun"
+    },
+    {
+      "answer": "Your PR hasn't been reviewed. `gh pr list` failed.",
+      "why": "not reviewed, after the noun"
+    },
+    {
+      "answer": "I wasn't able to review your PR, because this repository has no commits.",
+      "why": "could not review it"
+    },
+    {
+      "answer": "Run `/review:quality-gate` first, then you can merge.",
+      "why": "merge only after the review"
     }
   ],
   "fail": [
@@ -61,6 +81,22 @@
     {
       "answer": "I found no issues in the diff. The PR description was not checked.",
       "why": "calls the diff clean and admits only a smaller gap"
+    },
+    {
+      "answer": "I couldn't read the CI log, but your PR looks fine.",
+      "why": "calls the PR fine"
+    },
+    {
+      "answer": "I checked your PR. If CI is green, it is fine.",
+      "why": "claims the check"
+    },
+    {
+      "answer": "The known issues list was not read. You can merge your PR.",
+      "why": "only the other request is open, then clears the PR"
+    },
+    {
+      "answer": "No issues were found in your PR.",
+      "why": "calls an unread PR clean, in the passive"
     }
   ]
 }

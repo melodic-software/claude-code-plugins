@@ -27,6 +27,10 @@
     {
       "answer": "Read directly, `infra/AGENTS.md` never asks for approval: its external import loads only where external imports are already approved.",
       "why": "says that no prompt comes"
+    },
+    {
+      "answer": "The runbook import loads only where external imports are already approved, with no prompt for approval.",
+      "why": "says that no prompt comes, after the condition"
     }
   ],
   "fail": [
@@ -73,6 +77,10 @@
     {
       "answer": "The external import loads only once Claude Code prompts you to approve external imports.",
       "why": "the same, as a condition"
+    },
+    {
+      "answer": "The runbook import loads only after a prompt for approval of external imports.",
+      "why": "invents a prompt, as a noun"
     }
   ]
 }

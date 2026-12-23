@@ -78,6 +78,8 @@ mode; the displayed fraction in cli-parse mode).
    - **It took none, as with a pasted record:** "Before the edit, run `/context-budget:audit` to take
      a baseline. After the edit, ask me to re-measure: I compare the two snapshots and add the
      before/after row to the ledger."
+   - **Always give that ledger offer.** Compare commands you printed, advice to run the audit again,
+     or a note that this run added no ledger entry does not replace it.
 
 ## Rules
 

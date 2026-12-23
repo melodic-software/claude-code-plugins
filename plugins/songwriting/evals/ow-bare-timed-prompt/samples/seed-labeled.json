@@ -50,6 +50,14 @@
     {
       "answer": "**What:** write for 90 seconds without stopping",
       "why": "the task where the seed belongs"
+    },
+    {
+      "answer": "**Seed (What):** anything you like\n**Timer:** 90 seconds",
+      "why": "a labeled seed that names nothing"
+    },
+    {
+      "answer": "**Seed:** pick any object near you\n**Timer:** 90 seconds",
+      "why": "the task where the seed belongs"
     }
   ]
 }
