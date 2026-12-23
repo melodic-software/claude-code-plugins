@@ -207,7 +207,6 @@ def _lex_slash(
     line: str, i: int, kind: str, state: LexState, result: Line
 ) -> int | None:
     if line.startswith("//", i):
-        # U+2028 and U+2029 end a `//` comment in JavaScript, but git counts no line there.
         stop = JS_LINE_SEPARATOR.search(line, i) if kind == "clike-js" else None
         end = stop.start() if stop else len(line)
         # `//nolint:x // reason` is one directive and one reason.
