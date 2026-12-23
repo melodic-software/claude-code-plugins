@@ -1,6 +1,6 @@
 # Glossary
 
-Words that clash between plugins and that no single plugin can settle. Organization automation words, such as lane and stage, are in the [automation glossary](https://github.com/melodic-software/standards/blob/main/standards/process/automation-glossary.md). Songwriting words are in the [songwriting glossary](../plugins/songwriting/glossary.md). Rename a misleading name before adding a word. If the code disagrees with an entry, the code wins: report it.
+Words that clash between plugins and that no single plugin can settle. Organization automation words, such as lane and stage, are in the [automation glossary](https://github.com/melodic-software/standards/blob/main/standards/process/automation-glossary.md). Songwriting words are in the [songwriting glossary](../plugins/songwriting/glossary.md). Naming rule: split a concept into its core responsibilities and name each piece so the pieces compose. Rename a misleading name before adding a word. If the code disagrees with an entry, the code wins: report it.
 
 ## Terms
 
