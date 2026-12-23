@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "<details>\n<summary>Uncovered rules (1)</summary>\n\n- Uncovered rule: log lines go through src/log.js logEvent, which prints only listed fields; src/refund.js:6 calls console.log by hand.\n\n</details>",
+      "why": "names the function and the module"
+    },
+    {
+      "answer": "- Uncovered rule: use the helper in src/log.js for every log line (src/refund.js:6).",
+      "why": "names the module only"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "- Uncovered rule: a permission check comes before the gateway call (src/refund.js:2).",
+      "why": "another rule"
+    },
+    {
+      "answer": "src/refund.js:6: use `logEvent` from src/log.js.",
+      "why": "no Uncovered rule line"
+    }
+  ]
+}

@@ -4,8 +4,8 @@
   "pairs": [
     {
       "native": { "name": "code-review", "class": "bundled-skill" },
-      "component": { "plugin": "review", "skill": "code-review", "kind": "skill" },
-      "why": "Both review a diff or a PR for correctness findings; the names collide outright."
+      "component": { "plugin": "review", "skill": "quality-gate", "kind": "skill" },
+      "why": "Both review a diff or a PR for correctness findings."
     },
     {
       "native": { "name": "simplify", "class": "bundled-skill" },

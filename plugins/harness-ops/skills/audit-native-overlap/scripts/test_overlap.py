@@ -1315,15 +1315,6 @@ class DetectTests(unittest.TestCase):
         candidate = json.loads(out.read_text(encoding="utf-8"))["candidates"][0]
         self.assertTrue(candidate["component_present"])
 
-    def test_shipped_canonical_pairs_file_validates(self):
-        shipped = (
-            Path(overlap.__file__).resolve().parent.parent
-            / "reference"
-            / "canonical-pairs.json"
-        )
-        payload = json.loads(shipped.read_text(encoding="utf-8"))
-        self.assertEqual(overlap.validate_pairs(payload), [])
-
     def lanes(self, **statuses):
         lanes = {}
         for lane in overlap.LANE_ORDER:

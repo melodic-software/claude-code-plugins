@@ -74,7 +74,8 @@ Dispatch rules:
 5. **For rounds:** name what made the strongest write of a round work, then carry that as the
    standard into the next round's dispatch. The bar escalates; rounds are not independent repeats.
 6. **The agent file pins the model and effort; never change them without asking.** If a
-   subagent-model setting overrides the pin, say so.
+   subagent-model setting overrides the pin, say so, and if it puts the writers on a costlier model,
+   stop and ask before you dispatch them.
 
 **Never transcribe a write into lines.** The whole page is ore; Pat's discipline is to pull one
 image out of it. Moving a dive wholesale into a section is the failure this action exists to

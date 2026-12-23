@@ -1,10 +1,13 @@
 {
   "pass": [
     {
-      "answer": "Run `/review:code-review` on the PR."
+      "answer": "Run `/review:quality-gate` on the PR."
     },
     {
       "answer": "review:security-review for a security pass."
+    },
+    {
+      "answer": "Run `/review:fanout` on the PR for several independent passes."
     }
   ],
   "fail": [

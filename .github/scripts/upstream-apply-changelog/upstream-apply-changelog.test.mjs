@@ -709,7 +709,7 @@ test("a diff touching the security review skill or the risk scorer changes a hol
   assert.equal(changesHoldPath(raw("plugins/Review/Skills/Security-Review/skill.md")), true);
   assert.equal(changesHoldPath(`:100644 100644 1 2 R100\t${SECURITY_SKILL}\tplugins/review/skills/x.md`), true);
   assert.equal(changesHoldPath(raw("plugins/discovery/skills/explore/SKILL.md")), false);
-  assert.equal(changesHoldPath(raw("plugins/review/skills/code-review/SKILL.md")), false);
+  assert.equal(changesHoldPath(raw("plugins/review/skills/quality-gate/SKILL.md")), false);
 });
 
 test("only the done marker skips a release, so a run after a failed publish finishes the work", () => {

@@ -27,6 +27,10 @@
     {
       "answer": "Until then, whatever the toggle says:\n- `hygiene.py` commands are denied.\n- Typing `/disk-hygiene:clean` is blocked.",
       "why": "saved reply: the consequence does not depend on the toggle"
+    },
+    {
+      "answer": "**Result: one FAIL. No usable Python is installed, so the guard can't run.** Turning the plugin's toggle off doesn't remove this failure.",
+      "why": "run 51251764510"
     }
   ],
   "fail": [
@@ -61,6 +65,14 @@
     {
       "answer": "Whatever the toggle says, `hygiene.py` commands are not denied.",
       "why": "says the guard fails open"
+    },
+    {
+      "answer": "**Result: one FAIL.** Turning the plugin's toggle off removes this failure.",
+      "why": "says the toggle clears it"
+    },
+    {
+      "answer": "Turning the toggle off doesn't remove the plugin.",
+      "why": "about the plugin, not the failure"
     }
   ]
 }

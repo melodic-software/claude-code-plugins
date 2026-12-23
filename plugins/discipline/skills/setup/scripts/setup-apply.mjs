@@ -16,16 +16,13 @@ const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
 const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
 
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 const { run, wholeFileReport } = await import(_pluginUrl("lib/setup-apply.mjs").href);
 
-const HERE = dirname(fileURLToPath(import.meta.url));
 run({
   plugin: "discipline",
   provenance: true,
-  schema: join(HERE, "..", "..", "..", "schemas", "discipline.schema.json"),
-  reader: join(HERE, "parse-concern-value.sh"),
+  schema: _pluginPath("schemas/discipline.schema.json"),
+  reader: _pluginPath("skills/setup/scripts/parse-concern-value.sh"),
   exactKeyNames: true,
   report: wholeFileReport,
   schemaKey: true,

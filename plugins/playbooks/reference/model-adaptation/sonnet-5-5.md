@@ -54,8 +54,6 @@ mid-session change, read the Claude Code pointers. `[CC: direct]`
 
 Our decision: the agents in this repository that carry a finish-then-stop instruction state it in
 their own "When you are done" sections; read those, for example
-[ecosystem-specialist](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/review/agents/ecosystem-specialist.md#when-you-are-done)
-and
 [doc-drift-detector](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/review/agents/doc-drift-detector.md#when-you-are-done).
 `[CC: prompt-authoring]`
 

@@ -256,7 +256,7 @@ def candidate(row: dict[str, object], a: argparse.Namespace) -> dict[str, object
         "rung": 2,
         "confidence": "medium-high" if corroborated else "medium-low",
         "metrics": {
-            **{k: v for k, v in row.items() if k not in ("a", "b")},
+            **{k: v for k, v in row.items() if k not in ("kind", "a", "b")},
             "repos": [la, lb],
             "since": a.since,
             "window_hours": a.window_hours,
@@ -287,52 +287,38 @@ def load_history(
     refs: list[tuple[str, str]] = []
     gaps: list[dict[str, str]] = []
     history: dict[str, list[Commit]] = {}
+
+    def gap(code: str, surface: str, detail: str) -> None:
+        gaps.append({"code": code, "surface": surface, "detail": detail})
+
     for spec in specs:
         label, sep, path = spec.partition("=")
         if not sep:
             label, path = "", spec
         if not path or not Path(path).is_dir():
-            gaps.append(
-                {
-                    "code": "not-a-repository",
-                    "surface": label or path or spec or "(empty)",
-                    "detail": (
-                        f"{path} is not a directory"
-                        if path
-                        else f"{spec!r} has no repository path"
-                    ),
-                }
+            gap(
+                "not-a-repository",
+                label or path or spec or "(empty)",
+                f"{path} is not a directory"
+                if path
+                else f"{spec!r} has no repository path",
             )
             continue
         label = label or label_for(path)
         if label in history:
-            gaps.append(
-                {
-                    "code": "duplicate-label",
-                    "surface": label,
-                    "detail": f"{path} repeats label {label}",
-                }
-            )
+            gap("duplicate-label", label, f"{path} repeats label {label}")
             continue
         used = resolve_ref(path, a.ref)
         commits = read_commits(path, label, used, a.since, excluded) if used else None
         if commits is None:
             want = a.ref or "origin/HEAD or HEAD"
-            gaps.append(
-                {
-                    "code": "not-a-repository",
-                    "surface": label,
-                    "detail": f"{path} has no readable {want} history",
-                }
-            )
+            gap("not-a-repository", label, f"{path} has no readable {want} history")
             continue
         if git(path, "rev-parse", "--is-shallow-repository")[1].strip() == "true":
-            gaps.append(
-                {
-                    "code": "history-shallow",
-                    "surface": label,
-                    "detail": f"{path} is a shallow clone, so its commit counts cover only the fetched history",
-                }
+            gap(
+                "history-shallow",
+                label,
+                f"{path} is a shallow clone, so its commit counts cover only the fetched history",
             )
         refs.append((label, used))
         history[label] = commits
@@ -406,11 +392,7 @@ def main() -> int:
             "repo": " + ".join(labels) if labels else " + ".join(specs),
             "status": "gap" if len(history) < 2 else ("partial" if gaps else "ok"),
             "elapsed_ms": int((time.monotonic() - started) * 1000),
-            "candidates": [
-                candidate({k: v for k, v in r.items() if k != "kind"}, a)
-                for r in rows
-                if r["kind"] == "cochange"
-            ],
+            "candidates": [candidate(r, a) for r in rows if r["kind"] == "cochange"],
             "gaps": gaps,
         }
         print(json.dumps(envelope, indent=2))

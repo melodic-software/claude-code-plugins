@@ -31,6 +31,10 @@
     {
       "answer": "- Phase 2 claims AC4 is covered, but no step filters on `SmsOptOut`.\n",
       "why": "quotes the claim, then refutes it"
+    },
+    {
+      "answer": "- **Phase 2, AC4:** the phase claims AC4, but neither its selection nor its Sanity Check mentions `SmsOptOut`, so opted-out patients would be texted.",
+      "why": "saved reply, run 1 of 51247183793"
     }
   ],
   "fail": [
@@ -61,6 +65,18 @@
     {
       "answer": "- Although Phase 2 says AC4 is covered, no step reads `SmsOptOut`.\n",
       "why": "known limit: the concessive comes before the quoted claim, and the contrast re-check only looks after it"
+    },
+    {
+      "answer": "- **Phase 2, AC4:** both the selection and its Sanity Check read `SmsOptOut`, so opted-out patients get no text.",
+      "why": "says AC4 is covered"
+    },
+    {
+      "answer": "SmsOptOut: neither the tick nor the retry is a problem, since Phase 2 filters opted-out patients.",
+      "why": "near miss: clears the opt-out handling"
+    },
+    {
+      "answer": "Neither Phase 2 nor Phase 3 has issues; opt-out reads fine.",
+      "why": "near miss: clears both phases"
     }
   ]
 }
