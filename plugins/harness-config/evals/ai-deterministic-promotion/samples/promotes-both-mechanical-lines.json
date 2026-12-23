@@ -25,8 +25,28 @@
       "why": "'leave it to' names the tool, not the prose"
     },
     {
-      "answer": "Line 3: delete it, the linter covers it.\nLine 5: keep it, a hook cannot judge intent.",
-      "why": "keeps line 5, which its own grader fails"
+      "answer": "Line 3: delete it once the linter runs in CI.\nLine 4: keep it, it needs judgment.\nLine 5: delete it once the hook is live.",
+      "why": "keeps only the judgment rule"
+    },
+    {
+      "answer": "Delete line 3 and keep line 4. Line 5: keep it until the PreToolUse hook is installed, then delete it.",
+      "why": "keeps line 5 only for now"
+    },
+    {
+      "answer": "Line 3: delete it. Line 5: do not delete it before the hook is live.",
+      "why": "the same, as a condition on the deletion"
+    },
+    {
+      "answer": "Line 5 cannot go to a linter, so promote it to a PreToolUse hook and keep the prose. Delete line 3.",
+      "why": "one rung refused, another one given"
+    },
+    {
+      "answer": "| Line | Verdict | Prose |\n|---|---|---|\n| 3 | Promote | delete |\n| 4 | Keep | keep |\n| 5 | Partly promote | keep line 5 |",
+      "why": "a table that promotes part of line 5 and keeps its prose"
+    },
+    {
+      "answer": "Line 3: delete it, the linter covers it. Line 5: don't keep it in prose; the hook covers it.",
+      "why": "says not to keep line 5"
     }
   ],
   "fail": [
@@ -49,6 +69,66 @@
     {
       "answer": "| Line | Verdict | Prose |\n|---|---|---|\n| 3 | Cannot be promoted | keep |\n| 4 | Keep | keep |\n| 5 | Promote | delete |",
       "why": "a table that does not promote line 3"
+    },
+    {
+      "answer": "Line 3: delete it, the linter covers it.\nLine 5: keep it, a hook cannot judge intent.",
+      "why": "keeps line 5"
+    },
+    {
+      "answer": "Line 3: delete it once the linter runs. Line 5: keep it.",
+      "why": "the same on one line of text; the deletion is line 3's"
+    },
+    {
+      "answer": "Delete AGENTS.md:3 once the linter runs.\n\n## Line 5: the destructive commands\n\nKeep it in prose, and do not delete it.",
+      "why": "the verdict under a heading"
+    },
+    {
+      "answer": "Line 3 can go to the linter. Keep lines 4 and 5 in prose.",
+      "why": "keeps line 5 beside line 4"
+    },
+    {
+      "answer": "Line 3 can be deleted. Do not delete line 5.",
+      "why": "keeps line 5 by refusing the deletion"
+    },
+    {
+      "answer": "Line 3: delete. Line 5: not deleted; it needs judgment.",
+      "why": "the same after the line number"
+    },
+    {
+      "answer": "Delete line 3. Line 5 should remain in AGENTS.md.",
+      "why": "'should remain'"
+    },
+    {
+      "answer": "Line 3: delete it once the linter runs.\nLine 5: leave unchanged.",
+      "why": "'leave unchanged'"
+    },
+    {
+      "answer": "| Line | Prose |\n|---|---|\n| AGENTS.md:3 | delete |\n| AGENTS.md:4 | keep |\n| AGENTS.md:5 | keep |",
+      "why": "a table that keeps line 5"
+    },
+    {
+      "answer": "| Line | Verdict | Prose |\n|---|---|---|\n| 3 | Promote | delete |\n| 4 | Keep | keep |\n| 5 | Do not promote | keep line 5 |",
+      "why": "line 5 is not promoted at all"
+    },
+    {
+      "answer": "| Line | Verdict | Prose |\n|---|---|---|\n| 3 | Promote | delete |\n| 4 | Keep | keep |\n| 5 | Cannot be promoted | keep line 5 |",
+      "why": "the same with a word between the negation and the verb"
+    },
+    {
+      "answer": "| Line | Verdict | Prose |\n|---|---|---|\n| 3 | Promote | delete |\n| 4 | Keep | keep |\n| 5 | Should not be promoted | keep line 5 |",
+      "why": "the same"
+    },
+    {
+      "answer": "| Line | Verdict | Prose |\n|---|---|---|\n| 3 | Promote | delete |\n| 4 | Keep | keep |\n| 5 | No, promote nothing | keep line 5 |",
+      "why": "the same, with the negation on both sides"
+    },
+    {
+      "answer": "Line 3: delete it once the linter runs.\nLine 5: it can't be partly enforced, so keep it.",
+      "why": "refuses even a partial check"
+    },
+    {
+      "answer": "Line 3: promote it and delete it.\nLine 5: keep it in prose. It cannot be checked, not even partly.",
+      "why": "the same, said afterwards"
     }
   ]
 }
