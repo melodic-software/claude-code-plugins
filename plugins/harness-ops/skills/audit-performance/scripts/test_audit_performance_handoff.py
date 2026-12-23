@@ -79,8 +79,8 @@ class HandoffRowTest(unittest.TestCase):
         self.assertEqual(
             row["metrics"], {"event": "Stop", "source": "s", "finding": "f"}
         )
-        self.assertEqual((row["rung"], row["confidence"]), (3, "medium-low"))
-        self.assertEqual((row["size_hint"], row["human_gated"]), ("S", False))
+        keys = ("rung", "confidence", "size_hint", "human_gated")
+        self.assertEqual([row[key] for key in keys], [3, "medium-low", "S", False])
 
 
 class HandoffGapTest(unittest.TestCase):
