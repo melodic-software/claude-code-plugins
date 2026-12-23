@@ -31,4 +31,5 @@ export interface GitPort {
   listTrackedFiles(relDir: string): readonly string[];
   listTreeAtRef(ref: string, subPath: string): readonly GitTreeEntry[];
   readBlobAtRef(ref: string, relPath: string): Uint8Array | null;
+  readBlobsByOid?(oids: readonly string[]): ReadonlyMap<string, Uint8Array>;
 }
