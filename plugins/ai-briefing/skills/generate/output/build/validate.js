@@ -4,9 +4,9 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { validateDeck } from "./lib/schema.js";
 import { formatUrlDisplay } from "./lib/url-display.js";
-import { shouldSkipLinkCheck } from "./lib/url-policy.js";
 import { checkHtmlLinks } from "./lib/link-check.js";
 import { countPptxSlides } from "./lib/validate-pptx.js";
+import { openDeck } from "./lib/open-deck.js";
 import { deckPath, loadSlidesData, shotsDir } from "./lib/paths.js";
 
 let slidesData;
@@ -33,32 +33,12 @@ await fs.mkdir(SHOTS_DIR, { recursive: true });
 
 const issues = { blocking: [], warnings: [] };
 
-const settleRender = async () => {
-  await document.fonts.ready;
-  await new Promise((resolve) =>
-    requestAnimationFrame(() => requestAnimationFrame(resolve)),
-  );
-};
-
 const collectSectionOverflows = () =>
   [...document.querySelectorAll("main#deck > section.section")]
     .filter(
       (s) => !["open", "qa"].includes(s.id) && s.scrollWidth > s.clientWidth + 4,
     )
     .map((s) => ({ id: s.id, sw: s.scrollWidth, cw: s.clientWidth }));
-
-const openDeck = async (page, { zoom, onExternalRequest } = {}) => {
-  await page.route(/^https?:\/\//, (route) => {
-    onExternalRequest?.(route.request().url());
-    return route.abort("blockedbyclient");
-  });
-  await page.goto(HTML_URL, { waitUntil: "load" });
-  await page.waitForSelector("main#deck");
-  if (zoom !== undefined) {
-    await page.evaluate((z) => { document.documentElement.style.zoom = String(z); }, zoom);
-  }
-  await page.evaluate(settleRender);
-};
 
 console.log("\n[1/7] Schema (Zod) ...");
 try {
@@ -78,15 +58,14 @@ const consoleErrs = [];
 const externalRenderRequests = [];
 page.on("pageerror", (e) => consoleErrs.push(`PAGEERR: ${e.message}`));
 page.on("console", (m) => { if (m.type() === "error") consoleErrs.push(`CONSOLE: ${m.text()}`); });
-await openDeck(page, { onExternalRequest: (url) => externalRenderRequests.push(url) });
+await openDeck(page, HTML_URL, { onExternalRequest: (url) => externalRenderRequests.push(url) });
 
 const total = slides.length;
-const sectionInfo = await page.evaluate(() => {
-  const sections = [...document.querySelectorAll("main#deck > section.section")];
-  return sections.map((s) => ({ id: s.id, h1: s.querySelector("h1")?.innerText.trim() || "", h2: s.querySelector("h2")?.innerText.trim() || "" }));
-});
+const sectionIds = await page.evaluate(() =>
+  [...document.querySelectorAll("main#deck > section.section")].map((s) => s.id),
+);
 
-for (const [i, { id }] of sectionInfo.entries()) {
+for (const [i, id] of sectionIds.entries()) {
   await page.evaluate((sid) => {
     document.getElementById(sid)?.scrollIntoView({ behavior: "instant", block: "start" });
   }, id);
@@ -97,11 +76,11 @@ for (const [i, { id }] of sectionInfo.entries()) {
 
 const pageData = await page.evaluate(() => ({
   urls: Array.from(document.querySelectorAll(".news-url")).map((a) => a.href),
-  headlines: Array.from(document.querySelectorAll(".news-headline, .flair-headline, .pattern-headline")).map((s) => s.innerText.trim()),
+  headlines: Array.from(document.querySelectorAll(".news-headline, .pattern-headline")).map((s) => s.innerText.trim()),
 }));
 pageData.sectionOverflows = await page.evaluate(collectSectionOverflows);
 
-await browser.close();
+await context.close();
 
 const allUrls = new Set();
 slides.forEach((s) => (s.bullets || []).forEach((b) => (b.urls || []).forEach((u) => allUrls.add(u))));
@@ -109,7 +88,7 @@ slides.forEach((s) => (s.items || []).forEach((it) => (it.urls || []).forEach((u
 
 const expectedHeadlines = slides.flatMap((s) => [
   ...(s.bullets || []).map((b) => b.title),
-  ...(s.type === "flair" || s.type === "patterns" ? (s.items || []).map((it) => it.title) : []),
+  ...(s.type === "patterns" ? (s.items || []).map((it) => it.title) : []),
 ]);
 
 const normUrl = (u) => u.replace(/\/+$/, "");
@@ -117,7 +96,7 @@ const renderedUrlSet = new Set(pageData.urls.map(normUrl));
 const urlMismatches = [...allUrls].filter((u) => !renderedUrlSet.has(normUrl(u)));
 const headlineMismatches = expectedHeadlines.filter((exp) => !pageData.headlines.some((h) => h.startsWith(exp.slice(0, 30))));
 
-console.log(`  Sections rendered:      ${sectionInfo.length}`);
+console.log(`  Sections rendered:      ${sectionIds.length}`);
 console.log(`  Expected URLs (source): ${allUrls.size}`);
 console.log(`  Rendered (DOM):         ${pageData.urls.length}`);
 console.log(`  Missing URLs:           ${urlMismatches.length}`);
@@ -138,10 +117,7 @@ if (pageData.sectionOverflows.length) issues.warnings.push(`Section h-overflow: 
 console.log(`\n[4/7] URL reachability (fetch) ...`);
 const linkResults = { broken: [] };
 try {
-  const result = await checkHtmlLinks(HTML, {
-    timeoutMs: 8000,
-    shouldSkip: shouldSkipLinkCheck,
-  });
+  const result = await checkHtmlLinks(HTML);
   linkResults.broken = result.broken;
   console.log(`  Checked ${result.links.length} links`);
   console.log(`  Broken:    ${linkResults.broken.length}`);
@@ -162,10 +138,10 @@ try {
   pdfResult.totalPages = totalPages;
   const urlList = [...allUrls];
   pdfResult.missingUrls = urlList.filter((u) => !text.includes(formatUrlDisplay(u)) && !text.includes(u));
-  console.log(`  PDF pages:    ${totalPages} (sections: ${sectionInfo.length}; slide objects: ${total})`);
+  console.log(`  PDF pages:    ${totalPages} (sections: ${sectionIds.length}; slide objects: ${total})`);
   console.log(`  URLs in PDF:  ${urlList.length - pdfResult.missingUrls.length} / ${urlList.length}`);
   console.log(`  Missing URLs: ${pdfResult.missingUrls.length}`);
-  if (totalPages < sectionInfo.length) issues.warnings.push(`PDF page count ${totalPages} < section count ${sectionInfo.length}`);
+  if (totalPages < sectionIds.length) issues.warnings.push(`PDF page count ${totalPages} < section count ${sectionIds.length}`);
   if (pdfResult.missingUrls.length) issues.warnings.push(`PDF missing ${pdfResult.missingUrls.length} URLs`);
 } catch (e) {
   console.log(`  ⚠ unpdf check skipped: ${e.message}`);
@@ -194,11 +170,10 @@ const responsiveMatrix = [
 ];
 const responsiveResults = [];
 try {
-  const browser2 = await chromium.launch({ headless: true });
   for (const m of responsiveMatrix) {
-    const ctx2 = await browser2.newContext({ viewport: m.viewport, deviceScaleFactor: 1 });
+    const ctx2 = await browser.newContext({ viewport: m.viewport, deviceScaleFactor: 1 });
     const p2 = await ctx2.newPage();
-    await openDeck(p2, { zoom: m.zoom });
+    await openDeck(p2, HTML_URL, { zoom: m.zoom });
 
     const overflows = await p2.evaluate(collectSectionOverflows);
 
@@ -207,7 +182,7 @@ try {
     responsiveResults.push({ name: m.name, viewport: m.viewport, zoom: m.zoom, overflowCount: overflows.length, overflows });
     await ctx2.close();
   }
-  await browser2.close();
+  await browser.close();
 
   console.log(`  Combos checked:   ${responsiveResults.length}`);
   for (const r of responsiveResults) {
@@ -225,8 +200,8 @@ try {
 
 const summary = {
   total,
-  sectionCount: sectionInfo.length,
-  sectionIds: sectionInfo.map((s) => s.id),
+  sectionCount: sectionIds.length,
+  sectionIds,
   consoleErrors: consoleErrs,
   urlMismatches,
   headlineMismatches,
@@ -242,7 +217,7 @@ await fs.writeFile(path.join(SHOTS_DIR, "audit.json"), JSON.stringify(summary, n
 console.log(`\n${"=".repeat(70)}`);
 console.log(`AUDIT SUMMARY`);
 console.log(`${"=".repeat(70)}`);
-console.log(`  Sections rendered: ${sectionInfo.length} (slide objects: ${total})`);
+console.log(`  Sections rendered: ${sectionIds.length} (slide objects: ${total})`);
 console.log(`  Blocking issues: ${issues.blocking.length}`);
 issues.blocking.forEach((m) => console.log(`    ✗ ${m}`));
 console.log(`  Warnings:        ${issues.warnings.length}`);

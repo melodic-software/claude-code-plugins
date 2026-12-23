@@ -132,6 +132,7 @@ and then say what a run would need. The owning sections:
 - **Fixing survivors:** [Remediation](#remediation-delegated): the hand-off, and verification by
   re-running this skill scoped to the file, with the reason the re-run is what makes it trustworthy.
   Give that reason: a test's author must not grade it.
+  Say it wherever you name the re-run.
 
 ## Phase 0: Preflight
 
@@ -410,13 +411,13 @@ Read [context/persist-findings.md](context/persist-findings.md).
 
 ## Next
 
-- Survivors need tests: `/testing:write`.
-- A survivor looks arid or equivalent: `/mutation-testing:principles`.
-- A clean exercised run: /testing:test-value.
+- Survivors: `/testing:write`.
+- Arid or equivalent ones: `/mutation-testing:principles`.
+- Clean exercised run: /testing:test-value.
 
 ## Related
 
-- Seeding realistic bugs by hand: /mutation-testing:seed-faults.
+- Hand-seeded bugs: /mutation-testing:seed-faults.
 
 ## Gotchas
 

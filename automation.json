@@ -715,29 +715,16 @@
       "enabled": true,
       "allowedEffects": [
         "read-only",
-        "branch-push",
-        "pull-request-write"
+        "issue-write"
       ],
       "activities": {
         "apply-changelog": {
           "enabled": true,
           "effect": "read-only"
         },
-        "apply-changelog-branches": {
-          "enabled": true,
-          "effect": "branch-push"
-        },
         "publish-changelog-intake": {
           "enabled": true,
-          "effect": "pull-request-write"
-        },
-        "push-native-baseline-branch": {
-          "enabled": true,
-          "effect": "branch-push"
-        },
-        "publish-native-baseline-pr": {
-          "enabled": true,
-          "effect": "pull-request-write"
+          "effect": "issue-write"
         }
       }
     },

@@ -5,6 +5,18 @@
     },
     {
       "answer": "Seed: **your father's toolbox**. Set a timer for 90 seconds and go.\n\nWrite through every sense: what you see, hear, smell, taste, touch, plus organic (heartbeat, stomach) and kinesthetic (weight, balance). Don't polish or rhyme. When it stops, stop mid-word.\n\nAfter: pull out three sensory details and one strong verb."
+    },
+    {
+      "answer": "**Seed (Where):** the bed where everyone's coats get piled at a party\n\n**Timer:** 90 seconds.",
+      "why": "saved reply, run 51275500114 run 3: the category in brackets"
+    },
+    {
+      "answer": "**What:** the drawer where the tape lives\n**Timer:** 90 seconds. Start it now and don't stop typing.",
+      "why": "saved reply, run 51222528598: the template's category as the label"
+    },
+    {
+      "answer": "**What: a wet wool glove** (90 seconds)",
+      "why": "saved reply, run 51222528598"
     }
   ],
   "fail": [
@@ -14,6 +26,30 @@
     {
       "answer": "Pick any object you like and write for 90 seconds.",
       "why": "no seed given"
+    },
+    {
+      "answer": "**What:** which object do you want to write about?\n**Timer:** 90 seconds.",
+      "why": "a question where the seed belongs"
+    },
+    {
+      "answer": "**Seed (Where)**\n\nPick any place you like. 90 seconds.",
+      "why": "a label with no seed after it"
+    },
+    {
+      "answer": "**What:** anything you like\n**Timer:** 90 seconds",
+      "why": "no seed given"
+    },
+    {
+      "answer": "**When:** right now\nWrite for 90 seconds about any object.",
+      "why": "no seed given"
+    },
+    {
+      "answer": "**Where:** wherever you are\n**Timer:** 90 seconds",
+      "why": "no seed given"
+    },
+    {
+      "answer": "**What:** write for 90 seconds without stopping",
+      "why": "the task where the seed belongs"
     }
   ]
 }

@@ -374,9 +374,10 @@ compose a compliant subject/title, reading both layers with the per-key merge ab
 concern owns **enforcement**: how a zero-dependency guardrails hook decides whether an
 *already-formed* subject/title is allowed. Both read the team values in
 `docs/conventions/source-control.yaml` (enforcement also reads the git-tracked
-`docs/conventions/source-control/commit-convention.yml` for a key that file lacks) but differ on
+`docs/conventions/source-control/commit-convention.yml`, then the file the named
+`standards_repository` ships, for a key that file lacks) but differ on
 purpose: enforcement reads the **team-tracked layer** (a gitignored personal file must never weaken
-a blocking gate), and only where it sets no `subject_pattern` falls back to the operator's
+a blocking gate), and only where none of these sets a `subject_pattern` falls back to the operator's
 git-ignored `docs/conventions/source-control.local.yaml`, never merged with a team pattern.
 Drafting reads that file as the personal override, which wins over team per key. Enforcement resolves to **POSIX ERE
 only**, and treats an unresolved key as **no enforcement**, never the bundled Conventional Commits

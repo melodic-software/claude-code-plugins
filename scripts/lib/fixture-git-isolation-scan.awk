@@ -289,7 +289,7 @@ function pops_var(s, v) {
 }
 
 function py_logical(s,   i, v, hdr, cname) {
-  if (is_fixture(s)) print "FIXTURE\t" FILENAME
+  if (is_fixture(s)) print "FIXTURE\t" cur
   if (match(s, /^[ \t]*[A-Za-z_][A-Za-z0-9_]*[ \t]*=/)) {
     cname = substr(s, RSTART, RLENGTH)
     sub(/^[ \t]+/, "", cname)
@@ -377,7 +377,7 @@ function sh_logical(s,   rest, path, fixture, n, i, segs) {
   sh_global(s, SH_LN, SH_DATA_ONLY, s ~ /GIT_CONFIG_([^A-Za-z0-9_]|$)/ && s ~ /unset/)
   for (i = 1; i <= n; i++) {
     fixture = is_fixture(segs[i])
-    if (fixture) print "FIXTURE\t" FILENAME
+    if (fixture) print "FIXTURE\t" cur
     if (SH_DATA_ONLY) continue
     if (unset_clears(segs[i])) SH_UNSET = 1
     if (env_clears(segs[i])) SH_ENV = 1
@@ -391,7 +391,7 @@ function sh_logical(s,   rest, path, fixture, n, i, segs) {
       path = substr(rest, RSTART, RLENGTH)
       g_ev("C", SH_LN, path)
       sub(/.*\//, "", path)
-      if (path != "") print "SOURCE\t" FILENAME "\t" path
+      if (path != "") print "SOURCE\t" cur "\t" path
     }
   }
 }

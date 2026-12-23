@@ -1,4 +1,5 @@
 import type { EngineInterface } from 'claude-code'
+import { isObject } from './zone.js'
 
 const TRIES = 3
 const PAUSE_MS = 100
@@ -14,15 +15,12 @@ let tempSeq = 0
 
 export type SnapshotWriteOptions = {
   floorSeconds?: number
-  prune?: boolean
 }
 
 export type SnapshotWriteResult =
   | { status: 'written' }
   | { status: 'skip'; rule: 'regress' | 'floor' }
   | { status: 'failed'; reason: string }
-
-const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
 
 const capturedAt = (o: unknown): number =>
   isObject(o) && typeof o.captured_at === 'string' && ISO.test(o.captured_at) ? Date.parse(o.captured_at) / 1000 : Number.NaN
@@ -37,27 +35,6 @@ const splitPath = (target: string): PathParts | null => {
   const sep = target[idx] as string
   const dir = idx === 0 ? sep : target.slice(0, idx)
   return { dir, name: target.slice(idx + 1), sep }
-}
-
-const utf8ByteLength = (text: string): number => {
-  let bytes = 0
-  for (let i = 0; i < text.length; i += 1) {
-    const code = text.charCodeAt(i)
-    if (code < 0x80) bytes += 1
-    else if (code < 0x800) bytes += 2
-    else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
-      const next = text.charCodeAt(i + 1)
-      if (next >= 0xdc00 && next <= 0xdfff) {
-        bytes += 4
-        i += 1
-      } else {
-        bytes += 3
-      }
-    } else {
-      bytes += 3
-    }
-  }
-  return bytes
 }
 
 function pause($: EngineInterface, ms: number): Promise<void> {
@@ -77,7 +54,7 @@ const parseJson = (text: string | null): unknown => {
 
 const randomHex = (): string => Math.floor(Math.random() * 0x100000000).toString(16).padStart(8, '0')
 
-async function pruneDir($: EngineInterface, parts: PathParts, nowMs: number, fullPrune: boolean): Promise<void> {
+async function pruneDir($: EngineInterface, parts: PathParts, nowMs: number): Promise<void> {
   const { dir, sep, name } = parts
   const entries = await $.fs.list(dir).catch(() => [])
   const ownPrefix = `.${name}.tmp.`
@@ -86,7 +63,6 @@ async function pruneDir($: EngineInterface, parts: PathParts, nowMs: number, ful
       await $.fs.remove(`${dir}${sep}${entry.name}`).catch(() => undefined)
     }
   }
-  if (!fullPrune) return
   const stamp = `${dir}${sep}.prune-stamp`
   const nowS = Math.floor(nowMs / 1000)
   const stampStat = await $.fs.stat(stamp).catch(() => undefined)
@@ -101,11 +77,10 @@ async function pruneDir($: EngineInterface, parts: PathParts, nowMs: number, ful
   for (const entry of entries) {
     if (entry.isLink || entry.kind !== 'file') continue
     if (entry.name.startsWith(ownPrefix)) continue
-    if (/^\..*\.json\.tmp\./.test(entry.name) && nowMs - entry.mtimeMs > STALE_MS) {
-      await $.fs.remove(`${dir}${sep}${entry.name}`).catch(() => undefined)
-    } else if (
-      ((/^[^.].*\.json$/.test(entry.name) && !entry.name.includes('.tmp.')) || /^\..+\.json\.(last|lock)$/.test(entry.name)) &&
-      nowMs - entry.mtimeMs > PRUNE_AGE_MS
+    if (
+      (/^\..*\.json\.tmp\./.test(entry.name) && nowMs - entry.mtimeMs > STALE_MS) ||
+      (((/^[^.].*\.json$/.test(entry.name) && !entry.name.includes('.tmp.')) || /^\..+\.json\.(last|lock)$/.test(entry.name)) &&
+        nowMs - entry.mtimeMs > PRUNE_AGE_MS)
     ) {
       await $.fs.remove(`${dir}${sep}${entry.name}`).catch(() => undefined)
     }
@@ -147,7 +122,7 @@ export async function writeSnapshotFile(
   if (!isAbsolutePath(target) || parts === null || !NAME.test(parts.name)) {
     return { status: 'failed', reason: `target must be an absolute path to <name>.json: ${target}` }
   }
-  if (utf8ByteLength(text) > MAX_BODY) {
+  if (new TextEncoder().encode(text).length > MAX_BODY) {
     return { status: 'failed', reason: 'body is over 1 MiB' }
   }
   const body = parseJson(text)
@@ -158,7 +133,7 @@ export async function writeSnapshotFile(
 
   const { dir, name, sep } = parts
   const nowMs = await $.clock.now()
-  await pruneDir($, parts, nowMs, Boolean(options.prune)).catch(() => undefined)
+  await pruneDir($, parts, nowMs).catch(() => undefined)
 
   const lockPath = `${dir}${sep}.${name}.lock`
   let locked = false

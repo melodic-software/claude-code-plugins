@@ -1,4 +1,5 @@
 # test-scope: plugins/source-control/skills/babysit-prs/SKILL.md plugins/source-control/skills/babysit-loop/SKILL.md
+# test-scope: plugins/source-control/skills/babysit-prs/reference/loop.md
 
 from __future__ import annotations
 

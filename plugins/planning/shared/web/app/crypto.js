@@ -112,7 +112,7 @@ export async function shrinkShot(file, edge = 1600, max = 512 * 1024, square = f
   throw new Error("too large");
 }
 
-const failObj = msg => Object.assign(new Error(msg), { error: msg });
+export const failObj = msg => Object.assign(new Error(msg), { error: msg });
 
 /** Redraw pictures to strip EXIF/GPS metadata and bound size before upload. */
 export async function redrawn(file, avatar = false) {

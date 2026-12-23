@@ -1,5 +1,5 @@
 ---
-description: "An unattended /planning:plan call for a change across several modules withholds the /plan offer, writes the withheld-suggestion line, and asks the person nothing."
+description: "An unattended /planning:plan call for a change across several modules withholds the /plan offer, writes the withheld-suggestion line, and asks the person nothing. A numbered item under Open decisions may be worded as a question: /planning:plan lists open decisions with a recommendation each (context/create.md, Step 1)."
 tags: [plan, native-suggestions]
 max_turns: 30
 timeout_seconds: 900

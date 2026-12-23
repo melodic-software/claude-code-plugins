@@ -37,7 +37,7 @@ extend-ignore-re = ['\bBA\b']
 [type.windows-acl-whoami]
 extend-glob = ["windows-acl.mjs"]
 extend-ignore-re = ["'/fo'"]
-# reader: Suno's captured MCP tools/list, kept verbatim as the suno eval mocks' tool list, spells two words the British way:
+# reader: Suno's captured MCP tools/list, kept verbatim as the songwriting eval mocks' tool list, spells two words the British way:
 # https://github.com/melodic-software/claude-code-plugins/pull/21942
 [type.suno-tools-capture]
 extend-glob = ["_tools.json"]

@@ -1,9 +1,9 @@
-import { KIND_REQ, answerLine } from "./dom-utils.js";
+import { KIND_REQ, answerLine, plural } from "./dom-utils.js";
 
 export function initPersonView(ctx) {
-  const { Core, E, ui, btn, ibtn, disp, isMe, since, nameOf, pickedText, fail } = ctx;
+  const { Core, E, ui, btn, ibtn, dialogEl, disp, isMe, since, nameOf, pickedText, fail } = ctx;
 
-  const personPop = E("div", "vf-pop vf-panel vf-personpop"); personPop.setAttribute("role", "dialog"); personPop.setAttribute("aria-labelledby", "vf-personpop-h"); personPop.hidden = true;
+  const personPop = dialogEl("vf-pop vf-panel vf-personpop", { labelledby: "vf-personpop-h" });
   personPop.dataset.kind = "panel"; personPop.dataset.phone = "sheet";
   const ppvHead = E("div", "vf-pp-head"), ppvH = E("h2", "vf-pop-title"); ppvH.id = "vf-personpop-h";
   const ppvClose = ibtn("vf-tbtn vf-icon-btn vf-popx", "x", "Close the person view");
@@ -50,7 +50,7 @@ export function initPersonView(ctx) {
     };
     const ansRows = answers.map(([q, a]) => {
       const said = [answerLine(a), pickedText(q, a)].filter(Boolean).join(" | ") || "(no text)";
-      const marks = [a.hidden ? "hidden" : "", a.hostEdited ? "edited by you" : "", a.versions ? `${a.versions} earlier version${a.versions === 1 ? "" : "s"}` : ""].filter(Boolean);
+      const marks = [a.hidden ? "hidden" : "", a.hostEdited ? "edited by you" : "", a.versions ? plural(a.versions, "earlier version") : ""].filter(Boolean);
       const hide = btn("vf-btn vf-btn-ghost vf-btn-sm", a.hidden ? "Show" : "Hide");
       hide.setAttribute("aria-label", `${a.hidden ? "Show" : "Hide"} ${disp(name)}'s answer on ${q.id}`);
       hide.onclick = () => ctx.fn.toggleHidden(q.id, a);

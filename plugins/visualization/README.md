@@ -105,13 +105,13 @@ against the npm tarball the lockfile pins. `mmdc` stays the optional path to sta
   `docs/conventions/visualization.local.yaml`). Where a diagram is drawn: `auto` (pick by where the session runs),
   `terminal`, `local-page`, `excalidraw`, `tldraw` or `excalidraw-file`. A later layer wins: the
   personal override, then the team file, then `userConfig`.
-- **`native_suggestions`** (`userConfig`, string, default `off`; also the `native_suggestions` key of a
+- **`native_suggestions`** (`userConfig`, string, default `off`, or `on` before Claude Code 2.1.334; also the `native_suggestions` key of a
   repository's `docs/conventions/visualization.yaml` and of the gitignored personal override
   `docs/conventions/visualization.local.yaml`). Whether skills suggest a Claude Code command only
   you can run, such as `/slides` or `/design`: `off` or `on`. A later layer wins: the personal
   override, then the team file, then `userConfig`; an invalid value is named and that layer is
-  dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. A run called with `--unattended` never suggests one and writes
-  `Withheld suggestion (unattended): /<name>` instead. A `/config` picker offers these two values.
+  dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. A run called with `--unattended` never suggests one and, with the value `on`, writes
+  `Withheld suggestion (unattended): /<name>` instead; with `off` it writes neither. A `/config` picker offers these two values.
 
 Configure with `/plugin configure visualization@<marketplace>`, or headless with
 `claude plugin install visualization@<marketplace> -s <scope> --config

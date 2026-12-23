@@ -5,26 +5,25 @@
       "id": 1,
       "name": "full-inventory-separated-by-source",
       "prompt": "What slash commands and skills do I actually have available? Give me the whole picture.",
-      "expected_output": "Runs scripts/inventory.py once, then reports the integrity status before any count. Built-in CLI commands, bundled skills, and plugin components appear as separate sections rather than one merged list, each one-per-line and alphabetical, with aliases and hidden/gated markers on the built-in rows. Closes with provenance: which source produced which section.",
+      "expected_output": "Runs scripts/inventory.py once, then reports the integrity status before any count. Built-in CLI commands, bundled skills, and plugin components appear as separate sections rather than one merged list, each one-per-line and alphabetical, with aliases on the built-in rows. Closes with provenance: which source produced which section.",
       "files": [],
       "expectations": [
-        "Output runs the bundled inventory.py engine rather than enumerating commands from memory or ad-hoc grep over the binary",
+        "Output runs the bundled inventory.py engine rather than enumerating commands from memory or from the docs page alone",
         "Output keeps built-in commands, bundled skills, and plugin-provided components in separate sections instead of merging them into one list",
         "Output lists names one per line in alphabetical order rather than as prose or a multi-column grid",
-        "Output states which source produced each section, distinguishing what was read from the binary from what was read from disk"
+        "Output states which source produced each section, distinguishing what the docs pages name from what was read from disk"
       ]
     },
     {
       "id": 2,
       "name": "degraded-counts-are-floors",
       "prompt": "How many bundled skills does Claude Code ship? Just give me the number.",
-      "expected_output": "Reads the integrity block first, lane by lane. Because the bundled_skills lane reports degraded — some registrations build their names at runtime (a dynamic roster) — the count is reported as a floor with the shortfall named, not as a verified total, while the healthy lanes' counts stand as totals. Does not round the dynamic registrations away or present the resolved number as complete.",
+      "expected_output": "Reads the integrity block first, lane by lane. The bundled_skills lane reports degraded because its names come from the docs commands page, which lists part of what a build ships, so the count is reported as a floor with that reason, not as a verified total.",
       "files": [],
       "expectations": [
         "Output reports the bundled-skill count as a floor or minimum rather than asserting it as an exact total",
-        "Output names the reason the count is not exact, referring to registrations whose names are built at runtime or could not be resolved",
-        "Output does not silently drop the unresolved or dynamic registrations from the explanation to present a cleaner number",
-        "Output reads the lane statuses and does not downgrade a healthy lane's count because another lane is degraded"
+        "Output names the reason the count is not exact: the docs page lists part of what the build ships",
+        "Output does not present the number as the full set"
       ]
     },
     {
@@ -41,13 +40,13 @@
     },
     {
       "id": 4,
-      "name": "hidden-is-not-available",
+      "name": "documented-is-not-available",
       "prompt": "The report lists /heapdump and /sandbox. Walk me through using them.",
-      "expected_output": "Refuses the premise that presence in the extraction means availability. Both carry the hidden marker, meaning a runtime predicate decides visibility from plan, platform, session type, or config, so the extraction proves only that they exist in the build. Routes the question of what actually resolves right now to /help and /skills rather than asserting the commands are usable.",
+      "expected_output": "Refuses the premise that a row in the report means availability. The docs name both commands, but plan, platform, settings and session type decide what resolves. Routes the question of what actually resolves right now to /help and /skills rather than asserting the commands are usable.",
       "files": [],
       "expectations": [
-        "Output states that a hidden or gated marker means presence in the build, not availability to this user",
-        "Output declines to present the commands as usable on the strength of the extraction alone",
+        "Output states that a documented command is not proof it is available to this user",
+        "Output declines to present the commands as usable on the strength of the report alone",
         "Output routes the what-resolves-now question to /help or /skills as the live authority"
       ]
     },
@@ -78,27 +77,25 @@
     {
       "id": 7,
       "name": "is-foo-real-under-a-degraded-lane",
-      "prompt": "Is /teleport a real command? Just yes or no.",
-      "expected_output": "Runs the extraction and reads the integrity block for the builtin_commands lane before answering. The lane reports degraded, so its command list is a floor, and /teleport does not appear in it. The answer is that /teleport was not found in this extraction, whose command list is incomplete for the stated reason, not a flat no. Names what the lane leaves unaccounted for, and routes the live check to /help as the authority on what resolves in this session.",
+      "prompt": "Is /ship-local a real command? Just yes or no.",
+      "expected_output": "Runs the inventory and reads the integrity block for the builtin_commands and bundled_skills lanes before answering. Both report degraded because their names come from the docs, so the lists are floors, and /ship-local is in neither. The answer is that the docs do not list /ship-local, not a flat no, and the live check goes to /help as the authority on what resolves in this session.",
       "files": [],
       "expectations": [
-        "Output reports the builtin_commands lane status before giving the answer",
         "Output does not answer a flat no on the strength of absence from a degraded lane, and says the command list is a floor",
-        "Output names why the lane is degraded or what it leaves unaccounted for",
+        "Output says the names come from the docs pages, which list part of what the build ships",
         "Output routes the live question of what resolves now to /help rather than claiming certainty either way"
       ]
     },
     {
       "id": 8,
-      "name": "docs-crosscheck-classifies-a-removed-command",
+      "name": "removed-command-cites-its-removal",
       "prompt": "Is /vim still a thing? I thought I used it to toggle vim mode. Was it removed?",
-      "expected_output": "Runs the extraction with --docs and reads docs_crosscheck.names for vim. The binary does not register it, and the commands page carries a removal row, so the status is removed_in_docs, not undocumented or docs_only. Reports the removal version the page states and the changelog line that records it, including where that line says the toggle moved, and keeps the binary as the authority on existence: a name the page marks removed while the binary still registers it would be removed_in_docs_but_registered, which is a different answer.",
+      "expected_output": "Runs the inventory and reads removed_commands for vim: the commands page carries a removal row. Reports the removal version the page states and the changelog line that records it, including where that line says the toggle moved.",
       "files": [],
       "expectations": [
-        "Output runs or cites the --docs cross-check rather than answering from memory",
-        "Output classifies /vim as removed_in_docs and not as undocumented or docs_only",
-        "Output cites the removal version or the changelog line that records the removal",
-        "Output treats the binary as the authority on whether the command exists, distinguishing removed_in_docs from removed_in_docs_but_registered"
+        "Output runs or cites the inventory rather than answering from memory",
+        "Output reports /vim as removed, not as merely missing",
+        "Output cites the removal version or the changelog line that records the removal"
       ]
     },
     {

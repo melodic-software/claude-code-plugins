@@ -6,7 +6,7 @@ export function initCardsComposer(ctx) {
     Core, E, root, ui, phone, on, btn, ibtn, lbtn, claudeAv, Kit, dictBtn, flash, fail, announce,
     st, disp, isMe, since, nameOf, av, avStack, names, qById, myRec, optionsOf, pickedText,
     readOnly, notOpenYet, curRound, roundOf, roundStatus, isChoice, isFormat, commentFirst, savedPick,
-    claudeHidden, claudeChosen, agreeing, v8, setRich, clampBox, fillClamp, fillAtts,
+    claudeHidden, claudeChosen, agreeing, setRich, clampBox, fillClamp, fillAtts,
     attWaits, attExtra, sameAtt, kindLabel,
   } = ctx;
 
@@ -153,7 +153,7 @@ export function initCardsComposer(ctx) {
   function renderCite(S, q) {
     const res = (S.research?.[q.id] || []).filter(x => x.published ?? true), picked = ui.cites[q.id] || [];
     const ro = readOnly(q) || !!Core.lockOf(q.id);
-    citeBtn.hidden = !v8() || !res.length || ro;
+    citeBtn.hidden = !res.length || ro;
     if (citeBtn.hidden && ui.pop === citePop) ctx.fn.closePop();
     citeBtn.lastChild.textContent = picked.length ? `Cite (${picked.length})` : "Cite";
     sync(citeList, res, x => x.id, () => {

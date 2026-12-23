@@ -6,7 +6,8 @@ public repositories: `ubuntu-24.04` for all of them except three. The
 times the git hooks in Git Bash on `windows-2025` and gates `ci-status`.
 The informational Windows lane `test-windows` runs `windows-2025` in its own
 workflow, `.github/workflows/pr-test-platforms.yml`, and that workflow's
-informational `test-macos-planning-shared` job runs `macos-26`. The organization's
+informational `test-macos-planning-shared` job runs `macos-26`. Both run one job per lane
+of `scripts/test-windows-plan.txt`. The organization's
 runner-policy engine refuses a governed fleet label here outright, reporting
 `public-self-hosted-routing`. There is no observer credential and no
 self-hosted exception inventory in this repository.
@@ -144,9 +145,9 @@ sibling `.test.sh` runs through it in `test-bash`), `test-bash` gets one to
 twelve partitions of about 120 suite-seconds each and `test-python` one to four
 partitions of about 180, packed longest first from the measured seconds in
 `scripts/suite-seconds.txt`, and each partition installs only the optional
-toolchains (the animation wheels, the inventory's parser packages, the DuckDB
-CLI) its suites need. `test-node` runs the Node packages the change reaches on
-one to eight partitions of about 140 package-seconds each, packed the same way.
+toolchains (such as the animation wheels and the DuckDB CLI) its suites need.
+`test-node` runs the Node packages the change reaches on one to eight partitions
+of about 140 package-seconds each, packed the same way.
 An UNMAPPED code file adds the whole corpus of its language; unmapped data adds
 nothing, since no suite reads it, and is still counted. A Python pin runs every
 Python suite, a Node pin every Node package, and a change to

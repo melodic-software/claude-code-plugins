@@ -22,7 +22,6 @@ test("stage-output never writes GITHUB_STEP_SUMMARY directly and gates token-sha
   const work = mkdtempSync(join(tmpdir(), "uac-harness-problems-"));
   t.after(() => rmSync(work, { recursive: true, force: true }));
   const repo = join(work, "repo");
-  const trusted = join(work, "trusted");
   mkdirSync(repo, { recursive: true });
   const env = {
     PATH: process.env.PATH,
@@ -40,7 +39,6 @@ test("stage-output never writes GITHUB_STEP_SUMMARY directly and gates token-sha
   git("add", "base.txt");
   git("commit", "-qm", "base");
   const base = git("rev-parse", "HEAD");
-  execFileSync("git", ["clone", "-q", "--depth", "1", `file://${repo}`, trusted], { env });
 
   const token = `${"sk-ant-"}api03-${"X".repeat(36)}`;
   mkdirSync(join(repo, ".work"), { recursive: true });
@@ -64,7 +62,6 @@ test("stage-output never writes GITHUB_STEP_SUMMARY directly and gates token-sha
       OUT: out,
       RELEASE: "2.1.300",
       BASE_SHA: base,
-      TRUSTED: trusted,
       GITHUB_OUTPUT: ghOut,
       GITHUB_STEP_SUMMARY: summary,
       ARTIFACT_NAME: "staged-demo",
@@ -81,7 +78,7 @@ test("stage-output never writes GITHUB_STEP_SUMMARY directly and gates token-sha
   assert.equal(existsSync(stagedFile), true);
   assert.equal(scanLeak(readFileSync(stagedFile)).block, "Anthropic key");
 
-  const scanStep = legWf.stepNamed("apply-changelog", "Scan unpacked bundle objects for credentials").text;
+  const scanStep = legWf.stepNamed("apply-changelog", "Scan the publish text and harness problems for credentials").text;
   const reportStep = legWf.stepNamed("apply-changelog", "Report harness problems").text;
   const scanExpr = ifOf(scanStep);
   const reportExpr = ifOf(reportStep);
@@ -94,11 +91,11 @@ test("stage-output never writes GITHUB_STEP_SUMMARY directly and gates token-sha
     false,
   );
   assert.equal(
-    evalIf(reportExpr, { "steps.stage.outputs.has-harness-problems": "true", "steps.stage-objects-scan.outputs.clean": "false" }),
+    evalIf(reportExpr, { "steps.stage.outputs.has-harness-problems": "true", "steps.publish-text-scan.outputs.clean": "false" }),
     false,
   );
   assert.equal(
-    evalIf(reportExpr, { "steps.stage.outputs.has-harness-problems": "true", "steps.stage-objects-scan.outputs.clean": "true" }),
+    evalIf(reportExpr, { "steps.stage.outputs.has-harness-problems": "true", "steps.publish-text-scan.outputs.clean": "true" }),
     true,
   );
 

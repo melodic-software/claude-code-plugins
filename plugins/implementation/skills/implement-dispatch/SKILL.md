@@ -34,7 +34,7 @@ Orchestrated `/implementation:implement`: the main window dispatches scope-fence
 
 Resolve each key once per run per [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](${CLAUDE_PLUGIN_ROOT}/reference/config.md) and [`${CLAUDE_PLUGIN_ROOT}/schemas/implementation.schema.json`](${CLAUDE_PLUGIN_ROOT}/schemas/implementation.schema.json) (layers lowest-first: default, user option where literal `${user_config.*}` means unset, repo `docs/conventions/implementation.yaml` under the git-root rule; an invalid value is named and its layer dropped, never falling to a lower layer). Report one line per key with supplying layer (e.g., `drain_cadence: batched (user option)`).
 
-| Key | User option | Values (default first) | Used in |
+| Key | User option | Values (default marked or first) | Used in |
 |---|---|---|---|
 | `code_writing` | `${user_config.code_writing}` | `inline`, `dispatch` | When this skill applies |
 | `drain_cadence` | `${user_config.drain_cadence}` | `on-arrival`, `batched` | Dispatch cadence step 2 |
@@ -43,7 +43,7 @@ Resolve each key once per run per [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](
 | `verify_mechanical_phases` | `${user_config.verify_mechanical_phases}` | `false`, `true` | Gates, Phase boundaries |
 | `native_suggestions` | `${user_config.native_suggestions}` | `on`, `off` (default) | Routing |
 
-**Floor exception:** `verify_mechanical_phases` is `true` if any layer (user option, working-tree repo file, or `git show origin/HEAD:docs/conventions/implementation.yaml`) sets `true`; report that layer or `default`.
+Floor exception: `verify_mechanical_phases` is `true` if any layer (user option, working-tree repo file, or `git show origin/HEAD:docs/conventions/implementation.yaml`) sets `true`; report that layer or `default`.
 
 ## Boundary, the bundled `batch` skill
 
@@ -65,7 +65,7 @@ Resolve each key once per run per [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](
 
 Run `/implementation:implement` Step 1 checks in place unless chained from its Step 0 (approved plan or valid item list; with a `PLAN.md`, `/planning:plan ready <PLAN.md>` (if enabled) via Skill exits 0, else stop before any brief naming each `failing=` criterion; correct non-default branch; no unrelated dirty changes). With no approved plan or item list and `native_suggestions` on, apply **Routing** (under "Boundary, the bundled `batch` skill" above) before stopping.
 
-- **Dedicated-worktree exception:** when edits land in a worker worktree, the orchestrator stays on the default branch, never editing source in its own checkout (an Autonomous inline phase edits the run's worktree by path); the worker branch satisfies the branch check. Every orchestrator read, build/test gate, and phase commit targets the worker worktree (`git -C <path>` or from `<path>`), never the default checkout.
+- Dedicated-worktree exception: when edits land in a worker worktree, the orchestrator stays on the default branch, never editing source in its own checkout (an Autonomous inline phase edits the run's worktree by path); the worker branch satisfies the branch check. Every orchestrator read, build/test gate, and phase commit targets the worker worktree (`git -C <path>` or from `<path>`), never the default checkout.
 
 ## Dispatch cadence (per worker-routed phase)
 
