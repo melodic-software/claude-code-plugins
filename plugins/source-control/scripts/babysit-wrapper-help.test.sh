@@ -16,7 +16,7 @@ source "$SCRIPT_DIR/test-helpers.sh"
 command -v python3 >/dev/null 2>&1 || command -v python >/dev/null 2>&1 ||
   skip_suite "no python interpreter; the wrappers cannot run"
 
-NO_NET_BIN="$(mktemp -d)"
+NO_NET_BIN="$(mktemp -d)" || exit 2
 trap 'rm -rf "$NO_NET_BIN"' EXIT
 cat >"$NO_NET_BIN/gh" <<'STUB'
 #!/usr/bin/env bash

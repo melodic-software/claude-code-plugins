@@ -2,7 +2,7 @@
 set -uo pipefail
 unset CHECK_DATA_ROOT SHELL_PORTABILITY_MD_BASELINE
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -13,11 +13,7 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SELF_DIR/lib/fixture-tree.sh"
 
 fx=""
-fixture_tree::build fx --git --sut "$SELF_DIR/check-shell-portability.sh" || {
-  fail "the fixture tree could not be built"
-  test_harness::report
-  exit
-}
+fixture_tree::build fx --git --sut "$SELF_DIR/check-shell-portability.sh"
 git_test_config "$fx" commit -q --allow-empty -m base
 base="$(git -C "$fx" rev-parse HEAD)"
 printf 'stat[[:space:]]+-c\n' >"$TMP_ROOT/tokens"

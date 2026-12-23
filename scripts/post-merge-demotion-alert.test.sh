@@ -14,7 +14,7 @@ FILE_SCRIPT=.github/scripts/post-merge-demotion-alert/file-demotion-issue.sh
 # shellcheck source=lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 export TMPDIR="$TMP_ROOT"
 
