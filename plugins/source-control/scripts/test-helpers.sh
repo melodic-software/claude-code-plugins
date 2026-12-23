@@ -9,7 +9,33 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_OBJECT_
 _REAL_WORKTREE_ROOT="$(git config --global --includes --type=path --get worktreeroot.path 2>/dev/null || true)"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 unset CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT
-export RUNNER_TEMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
+if [[ -z "${RUNNER_TEMP:-}" ]]; then
+  RUNNER_TEMP="$(mktemp -d)" || exit 2
+  _PRIVATE_RUNNER_TEMP="$RUNNER_TEMP"
+  _SUITE_EXIT_TRAP=''
+
+  trap() {
+    if ((BASH_SUBSHELL == 0)) && [[ "$1" != -p && "${*: -1}" == EXIT ]]; then
+      _SUITE_EXIT_TRAP="${*: -2:1}"
+      _SUITE_EXIT_TRAP="${_SUITE_EXIT_TRAP#-}"
+    else
+      set -- trap "$@"
+      builtin "$@"
+    fi
+  }
+
+  _leave_suite() {
+    local suite_exit_trap="$_SUITE_EXIT_TRAP"
+    _SUITE_EXIT_TRAP=''
+    eval "$suite_exit_trap"
+    rm -rf -- "${_PRIVATE_RUNNER_TEMP:?}"
+  }
+
+  _earlier_exit_trap="$(builtin trap -p EXIT)"
+  eval "$_earlier_exit_trap"
+  builtin trap _leave_suite EXIT
+fi
+export RUNNER_TEMP
 unset GHX_BIN
 
 : "${FAILED:=0}"
