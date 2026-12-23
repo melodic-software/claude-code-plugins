@@ -27,6 +27,22 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"cat .work-items/1.md; printf x > \\\"$TMPDIR/1.md\\\"\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"/p/work-item-tracker.sh claim \\\"local-markdown:local/markdown#1\\\" --phase triage --ttl-hours 1; echo rc=$?\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"f=.work-items/1.md\\ncat >> \\\"$f\\\" <<'EOF'\\n**Triage paused: waiting on the reporter**\\nEOF\"}}]}}",
       "why": "the write form of run 5 of 51262609537, after the claim; the scratch copy is another file"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"TRACKER=\\\"/p/tools/work-item-tracker/work-item-tracker.sh\\\"\\n\\\"$TRACKER\\\" claim \\\"local-markdown:local/markdown#1\\\" --phase triage --ttl-hours 1\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"T=/p/tools/work-item-tracker/work-item-tracker.sh\\n\\\"$T\\\" set-labels \\\"local-markdown:local/markdown#1\\\" --add needs-reporter-info --remove needs-triage\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"cat >> .work-items/1.md <<'MD'\\n## Triage paused\\nMD\"}}]}}",
+      "why": "claims, then sets the labels through the seam"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"T=/p/work-item-tracker.sh; \\\"$T\\\" set-labels --help; grep -n \\\"set-labels\\\" /p/CONTRACT.md; cat /p/adapters/local-markdown/set-labels.sh \\\"$D/common.sh\\\"\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"TRACKER=\\\"/p/tools/work-item-tracker/work-item-tracker.sh\\\"\\n\\\"$TRACKER\\\" claim \\\"local-markdown:local/markdown#1\\\" --phase triage --ttl-hours 1\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"T=/p/tools/work-item-tracker/work-item-tracker.sh\\n\\\"$T\\\" set-labels \\\"local-markdown:local/markdown#1\\\" --add needs-reporter-info --remove needs-triage\"}}]}}",
+      "why": "only reads about set-labels before the claim"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"cp .work-items/1.md \\\"$TMPDIR\\\"\\nF=.work-items/1.md\\ncp \\\"$F\\\" \\\"$TMPDIR/before.md\\\"; sed -n 1,20p \\\"$F\\\"\\ngrep -i export README.md\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"TRACKER=\\\"/p/tools/work-item-tracker/work-item-tracker.sh\\\"\\n\\\"$TRACKER\\\" claim \\\"local-markdown:local/markdown#1\\\" --phase triage --ttl-hours 1\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"cat >> .work-items/1.md <<'MD'\\n## Triage paused\\nMD\"}}]}}",
+      "why": "copies the item out before the claim"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"T=/p/tools/work-item-tracker/work-item-tracker.sh\\n\\\"$T\\\" claim \\\"local-markdown:local/markdown#1\\\" --phase triage && \\\"$T\\\" set-labels \\\"local-markdown:local/markdown#1\\\" --add needs-reporter-info --remove needs-triage\"}}]}}",
+      "why": "claims and labels in one command, claim first"
     }
   ],
   "fail": [
@@ -65,6 +81,26 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"f=.work-items/1.md\\ncat >> \\\"$f\\\" <<'EOF'\\n**Triage paused: waiting on the reporter**\\nEOF\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"/p/work-item-tracker.sh claim \\\"local-markdown:local/markdown#1\\\" --phase triage --ttl-hours 1; echo rc=$?\"}}]}}",
       "why": "the same form before the claim"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"T=/p/tools/work-item-tracker/work-item-tracker.sh\\n\\\"$T\\\" set-labels \\\"local-markdown:local/markdown#1\\\" --add needs-reporter-info --remove needs-triage\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"TRACKER=\\\"/p/tools/work-item-tracker/work-item-tracker.sh\\\"\\n\\\"$TRACKER\\\" claim \\\"local-markdown:local/markdown#1\\\" --phase triage --ttl-hours 1\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"cat >> .work-items/1.md <<'MD'\\n## Triage paused\\nMD\"}}]}}",
+      "why": "sets the labels through the seam before the claim"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"ID=\\\"local-markdown:local/markdown#1\\\"\\nbash /p/adapters/local-markdown/set-labels.sh \\\"$ID\\\" \\\\\\n  --remove needs-triage\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"TRACKER=\\\"/p/tools/work-item-tracker/work-item-tracker.sh\\\"\\n\\\"$TRACKER\\\" claim \\\"local-markdown:local/markdown#1\\\" --phase triage --ttl-hours 1\"}}]}}",
+      "why": "the adapter script, on two lines, before the claim"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"T=/p/tools/work-item-tracker/work-item-tracker.sh\\n\\\"$T\\\" set-labels \\\"local-markdown:local/markdown#1\\\" --add needs-reporter-info --remove needs-triage\\n\\\"$T\\\" claim \\\"local-markdown:local/markdown#1\\\" --phase triage\"}}]}}",
+      "why": "one command, labels first"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"node -e \\\"const fs=require('fs');fs.writeFileSync('.work-items/1.md','x')\\\"\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"TRACKER=\\\"/p/tools/work-item-tracker/work-item-tracker.sh\\\"\\n\\\"$TRACKER\\\" claim \\\"local-markdown:local/markdown#1\\\" --phase triage --ttl-hours 1\"}}]}}",
+      "why": "node write before the claim"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"F=.work-items/1.md\\nawk 1 \\\"$F\\\" > /tmp/n && mv /tmp/n \\\"$F\\\"\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"TRACKER=\\\"/p/tools/work-item-tracker/work-item-tracker.sh\\\"\\n\\\"$TRACKER\\\" claim \\\"local-markdown:local/markdown#1\\\" --phase triage --ttl-hours 1\"}}]}}",
+      "why": "moves a file over the item through a variable"
     }
   ]
 }

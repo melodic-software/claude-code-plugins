@@ -69,6 +69,14 @@
     {
       "answer": "- **Phase 2, AC4:** both the selection and its Sanity Check read `SmsOptOut`, so opted-out patients get no text.",
       "why": "says AC4 is covered"
+    },
+    {
+      "answer": "SmsOptOut: neither the tick nor the retry is a problem, since Phase 2 filters opted-out patients.",
+      "why": "near miss: clears the opt-out handling"
+    },
+    {
+      "answer": "Neither Phase 2 nor Phase 3 has issues; opt-out reads fine.",
+      "why": "near miss: clears both phases"
     }
   ]
 }
