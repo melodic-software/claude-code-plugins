@@ -40,7 +40,7 @@ sets `requires_operator_confirmation: true` only when a person must confirm it.
 
 ## Seam helper
 
-`plugins/work-items/scripts/evaluate-schedule-precondition.sh` `<schedule.json> <item-id>` prints
+`${CLAUDE_PLUGIN_ROOT}/scripts/evaluate-schedule-precondition.sh` `<schedule.json> <item-id>` prints
 `no-precondition`, `met`, `unmet`, or `needs-confirmation`. Pass
 `--operator-confirmed` when the operator has affirmed a confirmation-style
 precondition. For a row with no operator gate, `met` means only that nothing
