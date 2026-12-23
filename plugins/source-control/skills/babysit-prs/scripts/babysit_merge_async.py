@@ -5,8 +5,6 @@ from __future__ import annotations
 import importlib
 import json
 import sys
-from collections.abc import Callable
-from dataclasses import KW_ONLY, dataclass
 from types import ModuleType
 from typing import Any
 
@@ -64,7 +62,6 @@ def request_async_merge(
     number: int,
     *,
     sha: str,
-    merge_action: str,
     method: str | None,
 ) -> dict[str, Any]:
     """PUT one async merge request; never sets `bypass_rules`.
@@ -82,13 +79,13 @@ def request_async_merge(
         "PUT",
         f"repos/{repo}/pulls/{number}/merge-async",
         "-f",
-        f"merge_action={merge_action}",
+        "merge_action=direct_merge",
         "-F",
         "bypass_rules=false",
         "-f",
         f"sha={sha}",
     ]
-    if method and merge_action == "direct_merge":
+    if method:
         cmd += ["-f", f"merge_method={method}"]
     proc = bm.gh_capture(cmd)
     payload = _async_payload(proc.stdout)
@@ -108,34 +105,19 @@ def request_async_merge(
     }
 
 
-@dataclass(frozen=True)
-class _PollAsyncRequest:
-    repo: str
-    number: int
-    uuid: str
-    _: KW_ONLY
-    timeout_seconds: float = ASYNC_MERGE_POLL_TIMEOUT_SECONDS
-    interval_seconds: float = ASYNC_MERGE_POLL_INTERVAL_SECONDS
-    sleep: Callable[[float], None] | None = None
-    clock: Callable[[], float] | None = None
-
-
-def poll_async_merge(*args: Any, **kwargs: Any) -> dict[str, Any]:
+def poll_async_merge(repo: str, number: int, uuid: str) -> dict[str, Any]:
     """Poll one async merge request until it is terminal or the bound elapses."""
-    req = _PollAsyncRequest(*args, **kwargs)
     bm = _bm()
-    sleep = req.sleep or bm._poll_sleep
-    clock = req.clock or bm._poll_clock
-    deadline = clock() + req.timeout_seconds
+    deadline = bm._poll_clock() + ASYNC_MERGE_POLL_TIMEOUT_SECONDS
     while True:
-        result = bm.read_async_merge(req.repo, req.number, req.uuid)
+        result = bm.read_async_merge(repo, number, uuid)
         if (
             result["status"] in ASYNC_TERMINAL_STATUSES
             or result["readError"]
-            or clock() >= deadline
+            or bm._poll_clock() >= deadline
         ):
             return result
-        sleep(req.interval_seconds)
+        bm._poll_sleep(ASYNC_MERGE_POLL_INTERVAL_SECONDS)
 
 
 def read_async_merge(repo: str, number: int, uuid: str) -> dict[str, Any]:
@@ -319,9 +301,7 @@ def async_merge(
     """
     if merge_action == "merge_queue":
         return enqueue_pull_request(repo, number, sha=sha)
-    request = request_async_merge(
-        repo, number, sha=sha, merge_action=merge_action, method=method
-    )
+    request = request_async_merge(repo, number, sha=sha, method=method)
     record: dict[str, Any] = {
         "attempted": True,
         "auto": False,
@@ -357,8 +337,6 @@ def async_merge(
     record["status"] = status or None
     if status == "merged":
         _verify_async_merged(repo, number, sha, record)
-    elif status == "enqueued":
-        record["success"] = merge_action == "merge_queue"
     elif status == "pending":
         record["message"] = (
             f"still pending after {int(ASYNC_MERGE_POLL_TIMEOUT_SECONDS)}s; the "

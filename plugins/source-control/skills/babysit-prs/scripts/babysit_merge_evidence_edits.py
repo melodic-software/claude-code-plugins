@@ -154,28 +154,23 @@ def _attach_lane_bindings(
     comment with no binding is left for `bind()`'s legacy rule and costs no
     read. A failed read raises."""
     bm = _bm()
-    for comment in comments if is_json_array(comments) else ():
+
+    def attach(
+        comment: Any, author_key: str, view: Callable[[dict[str, Any]], Any]
+    ) -> None:
         if (
             is_json_object(comment)
-            and json_object(comment.get("user")).get("login")
+            and json_object(comment.get(author_key)).get("login")
             in bm.review_evidence.ACTIONS_LOGINS
             and lane_binding.binding_of(comment.get("body")) is not None
         ):
-            comment[lane_binding.VERDICT] = check(
-                lane_binding.issue_comment_view(comment)
-            )
+            comment[lane_binding.VERDICT] = check(view(comment))
+
+    for comment in comments if is_json_array(comments) else ():
+        attach(comment, "user", lane_binding.issue_comment_view)
     for thread in threads if is_json_array(threads) else ():
-        first = json_array(json_object(thread).get("comments"))[:1]
-        for comment in first:
-            if (
-                is_json_object(comment)
-                and json_object(comment.get("author")).get("login")
-                in bm.review_evidence.ACTIONS_LOGINS
-                and lane_binding.binding_of(comment.get("body")) is not None
-            ):
-                comment[lane_binding.VERDICT] = check(
-                    lane_binding.review_comment_view(comment)
-                )
+        for comment in json_array(json_object(thread).get("comments"))[:1]:
+            attach(comment, "author", lane_binding.review_comment_view)
 
 
 def _head_file(repo: str, head: str) -> Callable[[str, str], str | None]:

@@ -391,6 +391,17 @@ glob_git_path() {
   return 1
 }
 
+cd_resolve_to() {
+  local __cr_p="${2//\\//}"
+  [[ "$__cr_p" == \~ ]] && __cr_p="$HOME"
+  [[ "$__cr_p" == \~/* ]] && __cr_p="$HOME/${__cr_p#\~/}"
+  if [[ "$__cr_p" != /* && "$__cr_p" != [\$\`]* ]]; then
+    [[ "$CD_PREFIX" == "$CD_UNKNOWN" ]] && return 1
+    [[ -n "$CD_PREFIX" ]] && __cr_p="$CD_PREFIX/${__cr_p#./}"
+  fi
+  printf -v "$1" '%s' "$__cr_p"
+}
+
 path_kind_to() {
   local -n _pk="$1"
   local p="${2//\\//}" lc gd dyn=0
@@ -403,9 +414,7 @@ path_kind_to() {
     _pk=glob
     return 0
   fi
-  [[ "$p" == \~ ]] && p="$HOME"
-  [[ "$p" == \~/* ]] && p="$HOME/${p#\~/}"
-  if [[ "$p" != /* && "$p" != [\$\`]* && "$CD_PREFIX" == "$CD_UNKNOWN" ]]; then
+  if ! cd_resolve_to p "$p"; then
     if [[ "$lc" =~ (^|/)hooks(/|$) || "$HOOK_EVENTS" == *" ${lc##*/} "* ]]; then
       _pk=hooks
     elif [[ "$lc" =~ (^|/)config(\.worktree)?$ ]]; then
@@ -413,7 +422,6 @@ path_kind_to() {
     fi
     return 0
   fi
-  [[ "$p" != /* && "$p" != [\$\`]* && -n "$CD_PREFIX" ]] && p="$CD_PREFIX/${p#./}"
   while [[ "$p" == *//* ]]; do p="${p//\/\//\/}"; done
   while [[ "$p" == ?*/ ]]; do p="${p%/}"; done
   lc="${p,,}"
@@ -447,14 +455,7 @@ path_kind_to() {
 }
 
 cd_track() {
-  local p="${1//\\//}"
-  [[ "$p" == \~ ]] && p="$HOME"
-  [[ "$p" == \~/* ]] && p="$HOME/${p#\~/}"
-  if [[ "$p" != /* && "$p" != [\$\`]* && "$CD_PREFIX" == "$CD_UNKNOWN" ]]; then
-    return 0
-  fi
-  [[ "$p" != /* && "$p" != [\$\`]* && -n "$CD_PREFIX" ]] && p="$CD_PREFIX/${p#./}"
-  CD_PREFIX="$p"
+  cd_resolve_to CD_PREFIX "$1" || return 0
 }
 
 write_target() {
@@ -863,16 +864,11 @@ ps_statement() {
       [[ "$t" =~ $redir_re ]] && ((i++))
       continue
     }
-    if [[ -n "$want" ]]; then
-      case "$want" in
-        path) paths+=("$t") ;;
-        dest) dest="$t" ;;
-        name) names+=("$t") ;;
-        value) values+=("$t") ;;
-        *) ;;
-      esac
-      want=""
-    elif [[ "$t" =~ ^-([A-Za-z]+)(:(.*))?$ ]]; then
+    if [[ -z "$want" ]]; then
+      if ! [[ "$t" =~ ^-([A-Za-z]+)(:(.*))?$ ]]; then
+        pos+=("$t")
+        continue
+      fi
       n="${BASH_REMATCH[1],,}"
       case "$n" in
         pa* | li* | lp | ps* | fi | fil | filep*) want=path ;;
@@ -880,26 +876,20 @@ ps_statement() {
         na*) want=name ;;
         ta* | va*) want=value ;;
         en* | it* | ty* | del* | wi* | st* | filt* | inc* | exc* | cr*) want=skip ;;
-        rec*)
-          blanket=--blanket
-          want=""
-          ;;
-        *) want="" ;;
+        rec*) blanket=--blanket ;;
+        *) ;;
       esac
-      if [[ -n "$want" && -n "${BASH_REMATCH[2]}" ]]; then
-        p="${BASH_REMATCH[3]}"
-        case "$want" in
-          path) paths+=("$p") ;;
-          dest) dest="$p" ;;
-          name) names+=("$p") ;;
-          value) values+=("$p") ;;
-          *) ;;
-        esac
-        want=""
-      fi
-    else
-      pos+=("$t")
+      [[ -n "$want" && -n "${BASH_REMATCH[2]}" ]] || continue
+      t="${BASH_REMATCH[3]}"
     fi
+    case "$want" in
+      path) paths+=("$t") ;;
+      dest) dest="$t" ;;
+      name) names+=("$t") ;;
+      value) values+=("$t") ;;
+      *) ;;
+    esac
+    want=""
   done
   case "$cmd" in
     set-location | sl | cd | chdir | push-location | pushd)

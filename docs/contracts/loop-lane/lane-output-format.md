@@ -28,7 +28,7 @@ Human-text rules across all surfaces:
 
 Per-surface limits and placement live in [`lane-output-surfaces.md`](lane-output-surfaces.md):
 
-- [PR comment](lane-output-surfaces.md#pr-comment): 15 visible lines, 1,500 chars (`<details>` excluded), writer HTML marker first.
-- [Check run](lane-output-surfaces.md#check-run): `output.title` <= 72 chars, `output.summary` <= 10 lines, `lane-outcome` record first in `output.text`.
-- [Step summary](lane-output-surfaces.md#step-summary): <= 40 lines per job, one `###` heading per job, no `lane-outcome` record.
-- [Live step log](lane-output-surfaces.md#live-step-log): <= 20 ungrouped lines per step; group listings with `::group::`/`::endgroup::` and use one `::error::`/`::warning::` per distinct issue.
+- [PR comment](lane-output-surfaces.md#pr-comment)
+- [Check run](lane-output-surfaces.md#check-run)
+- [Step summary](lane-output-surfaces.md#step-summary)
+- [Live step log](lane-output-surfaces.md#live-step-log)

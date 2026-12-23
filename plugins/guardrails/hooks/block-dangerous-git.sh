@@ -257,23 +257,20 @@ lease_expect_is_immutable() {
 }
 
 # shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
-collect_git_locating_opts() {
-  local gi="$1" sub_idx="$2"
-  shift 2
-  local -a w=("$@")
-  local j=$((gi + 1)) wdir
-  git_locating_opts=(-C "${HOOK_EFFECTIVE_BASE:-${HOOK_CWD:-${CLAUDE_PROJECT_DIR:-.}}}")
-  for wdir in ${HOOK_GITINV_WRAPPER_DIRS[@]+"${HOOK_GITINV_WRAPPER_DIRS[@]}"}; do
-    git_locating_opts+=(-C "$wdir")
-  done
-  while ((j < sub_idx)); do
-    case "${w[j]}" in
+git_locating_words_to() {
+  local -n __glw_out="$1"
+  local keep_c="$2" j=$(($3 + 1)) end="$4"
+  shift 4
+  local -a words=("$@")
+  while ((j < end)); do
+    case "${words[j]}" in
       -C | --git-dir | --work-tree | --namespace)
-        ((j + 1 < sub_idx)) && git_locating_opts+=("${w[j]}" "${w[j + 1]}")
+        ((j + 1 < end)) && { ((keep_c)) || [[ "${words[j]}" != -C ]]; } &&
+          __glw_out+=("${words[j]}" "${words[j + 1]}")
         ((j += 2))
         ;;
       --git-dir=* | --work-tree=* | --namespace=*)
-        git_locating_opts+=("${w[j]}")
+        __glw_out+=("${words[j]}")
         ((j++))
         ;;
       -c | --config | --config-env | --super-prefix | --attr-source | --exec-path)
@@ -282,34 +279,20 @@ collect_git_locating_opts() {
       *) ((j++)) ;;
     esac
   done
-  if ((${#HOOK_GIT_INHERITED_LOCATING_OPTS[@]})); then
-    git_locating_opts+=("${HOOK_GIT_INHERITED_LOCATING_OPTS[@]}")
-  fi
 }
 
 # shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
-git_inherited_locating_opts_from_words() {
-  local gi="$1" sub_idx="$2"
+collect_git_locating_opts() {
+  local gi="$1" sub_idx="$2" wdir
   shift 2
-  local -a w=("$@")
-  local j=$((gi + 1))
-  HOOK_GIT_INHERITED_LOCATING_OPTS=()
-  while ((j < sub_idx)); do
-    case "${w[j]}" in
-      --git-dir | --work-tree | --namespace)
-        ((j + 1 < sub_idx)) && HOOK_GIT_INHERITED_LOCATING_OPTS+=("${w[j]}" "${w[j + 1]}")
-        ((j += 2))
-        ;;
-      --git-dir=* | --work-tree=* | --namespace=*)
-        HOOK_GIT_INHERITED_LOCATING_OPTS+=("${w[j]}")
-        ((j++))
-        ;;
-      -C | -c | --config | --config-env | --super-prefix | --attr-source | --exec-path)
-        ((j += 2))
-        ;;
-      *) ((j++)) ;;
-    esac
+  git_locating_opts=(-C "${HOOK_EFFECTIVE_BASE:-${HOOK_CWD:-${CLAUDE_PROJECT_DIR:-.}}}")
+  for wdir in ${HOOK_GITINV_WRAPPER_DIRS[@]+"${HOOK_GITINV_WRAPPER_DIRS[@]}"}; do
+    git_locating_opts+=(-C "$wdir")
   done
+  git_locating_words_to git_locating_opts 1 "$gi" "$sub_idx" "$@"
+  if ((${#HOOK_GIT_INHERITED_LOCATING_OPTS[@]})); then
+    git_locating_opts+=("${HOOK_GIT_INHERITED_LOCATING_OPTS[@]}")
+  fi
 }
 
 # shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
@@ -384,6 +367,21 @@ alias_reexpand_admit() {
   exit 2
 }
 
+# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
+reset_lease_state() {
+  lease_tracking=0
+  lease_movable=0
+  lease_width_unknown=0
+  lease_empty=0
+  _lease_oid_width_unknown=0
+  lease_seen=""
+}
+
+# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
+short_has() {
+  [[ "$1" =~ ^-[A-Za-z]+$ && "$1" == *"$2"* ]]
+}
+
 # shellcheck disable=SC2329  # invoked indirectly as the hook::bash_parse_segments callback
 check_segment() {
   local -a w=()
@@ -434,7 +432,8 @@ check_segment() {
         hook::git_alias_reparse_to reparse "$exp" "${w[@]:sub_idx+1}"
         HOOK_ALIAS_SEEN=()
         saved_inherited=(${HOOK_GIT_INHERITED_LOCATING_OPTS[@]+"${HOOK_GIT_INHERITED_LOCATING_OPTS[@]}"})
-        git_inherited_locating_opts_from_words "$gi" "$sub_idx" "${w[@]}"
+        HOOK_GIT_INHERITED_LOCATING_OPTS=()
+        git_locating_words_to HOOK_GIT_INHERITED_LOCATING_OPTS 0 "$gi" "$sub_idx" "${w[@]}"
         hook::git_effective_dir_to composed_base ${git_locating_opts[@]+"${git_locating_opts[@]:2}"}
         HOOK_EFFECTIVE_BASE="$composed_base"
         alias_reexpand_admit shell "$reparse" &&
@@ -458,12 +457,7 @@ check_segment() {
     push)
       dry=0
       if_includes=0
-      lease_tracking=0
-      lease_movable=0
-      lease_width_unknown=0
-      lease_empty=0
-      _lease_oid_width_unknown=0
-      lease_seen=""
+      reset_lease_state
       k=$((sub_idx + 1))
       while ((k < nseg)); do
         x="${w[k]}"
@@ -478,12 +472,7 @@ check_segment() {
             abbrev_match "dry-run" "--${x#--no-}" 2 && dry=0
             abbrev_match "force-if-includes" "--${x#--no-}" 7 && if_includes=0
             if abbrev_match "force-with-lease" "--${x#--no-}" 7; then
-              lease_tracking=0
-              lease_movable=0
-              lease_width_unknown=0
-              lease_empty=0
-              _lease_oid_width_unknown=0
-              lease_seen=""
+              reset_lease_state
             fi
             ((k++))
             continue
@@ -495,8 +484,7 @@ check_segment() {
             fi
             ;;&
           *)
-            if [[ "$x" == "-n" ]] || abbrev_match "dry-run" "$x" 2 ||
-              [[ "$x" =~ ^-[A-Za-z]+$ && "$x" == *n* ]]; then
+            if short_has "$x" n || abbrev_match "dry-run" "$x" 2; then
               dry=1
             fi
             abbrev_match "force-if-includes" "${x%%=*}" 7 && if_includes=1
@@ -586,7 +574,7 @@ check_segment() {
             block_push_refspec_plus
             ;;
           -[A-Za-z]*)
-            if [[ "$x" =~ ^-[A-Za-z]+$ && "$x" == *f* ]]; then
+            if short_has "$x" f; then
               block "push-force" \
                 "BLOCKED: git push -f overwrites remote commits." \
                 "Use $PUSH_FORCE_FIX"
@@ -649,11 +637,10 @@ check_segment() {
           [[ "$rest" == *f* ]] && ((++forced))
           continue
         fi
-        if [[ "$x" == "-n" ]] || abbrev_match "dry-run" "$x" 1 ||
-          [[ "$x" =~ ^-[A-Za-z]+$ && "$x" == *n* ]]; then
+        if short_has "$x" n || abbrev_match "dry-run" "$x" 1; then
           dry=1
         fi
-        if abbrev_match "force" "$x" 1 || [[ "$x" =~ ^-[A-Za-z]+$ && "$x" == *f* ]]; then
+        if short_has "$x" f || abbrev_match "force" "$x" 1; then
           ((++forced))
         fi
       done
@@ -703,8 +690,7 @@ check_segment() {
               ((k += 2))
               continue
             fi
-            if [[ "$x" == "-f" ]] || abbrev_match "force" "$x" 1 ||
-              [[ "$x" =~ ^-[A-Za-z]+$ && "$x" == *f* ]]; then
+            if short_has "$x" f || abbrev_match "force" "$x" 1; then
               block "checkout-force" \
                 "BLOCKED: git checkout -f/--force throws away local modifications." \
                 "Commit or stash first"
@@ -713,13 +699,10 @@ check_segment() {
             if [[ "$x" != -* ]]; then
               if is_exclude_pathspec "$x"; then
                 ((excl++))
-                opseen=1
               elif ((opseen)) || [[ "$x" == :* ]]; then
                 ((pos++))
-                opseen=1
-              else
-                opseen=1
               fi
+              opseen=1
             fi
             ;;
         esac
@@ -744,9 +727,8 @@ check_segment() {
             continue
             ;;
           *)
-            if [[ "$x" == "-f" ]] || abbrev_match "force" "$x" 1 ||
-              abbrev_match "discard-changes" "$x" 2 ||
-              [[ "$x" =~ ^-[A-Za-z]+$ && "$x" == *f* ]]; then
+            if short_has "$x" f || abbrev_match "force" "$x" 1 ||
+              abbrev_match "discard-changes" "$x" 2; then
               block "checkout-force" \
                 "BLOCKED: git switch -f/--discard-changes throws away local modifications." \
                 "Commit or stash first"
