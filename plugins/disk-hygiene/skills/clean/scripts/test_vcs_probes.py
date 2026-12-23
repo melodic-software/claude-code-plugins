@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import dataclasses
-import importlib
 import subprocess
 import tempfile
 import unittest
@@ -12,10 +11,11 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
+import hygiene as hygiene_facade
 from hygiene_lib import vcs_probes
 from hygiene_lib.platform_probes import PlatformProbes
 
-hygiene: Any = importlib.import_module("hygiene")
+hygiene: Any = hygiene_facade
 
 QUIET = PlatformProbes(
     is_linkish=lambda _path: False,
