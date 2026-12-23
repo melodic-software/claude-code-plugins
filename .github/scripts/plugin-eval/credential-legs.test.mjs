@@ -5,6 +5,7 @@ import process from "node:process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { resolveLegOptions } from "../../capabilities/plugin-eval-leg/resolve-options.ts";
 import { launcherOutcomes, loadSelect, runs, selectPin, value } from "../lib/model-credential.mjs";
 import { workflowText } from "../lib/workflow-text.mjs";
 
@@ -315,4 +316,17 @@ test("_measure-skill-edit-propose.yml: generate-edit runs on the API key alone, 
         for (const prompt of ["success", "failure"]) combos.push([keySet, keyOff, skipKey, prompt]);
   const states = combos.reduce((n, [keySet, keyOff, skipKey, prompt]) => n + checkEditCombination({ call, run, stop, collect, outcomes, keySet, keyOff, skipKey, prompt }), 0);
   assert.ok(states > 16, `${states} states`);
+});
+
+test("every eval leg call records its caller's job id, and both suite legs share one set of dispatch options", () => {
+  const LEG_FIELDS = new Set(["leg", "job-id", "credit-next-leg", "credit-next-reason", "credit-marker", "prev-reason", "options-json", "leg-options-json"]);
+  for (const file of [BROWSER, HILL]) {
+    const wf = workflowText(file);
+    const shared = ["run-eval", "run-eval-subscription"].map((id) => {
+      const inputs = wf.jobInputs(id);
+      assert.equal(resolveLegOptions({ LEG: inputs.leg, LEG_OPTIONS_JSON: JSON.stringify(inputs) }).jobId, id);
+      return Object.fromEntries(Object.entries(inputs).filter(([key]) => !LEG_FIELDS.has(key)));
+    });
+    assert.deepEqual(shared[0], shared[1]);
+  }
 });

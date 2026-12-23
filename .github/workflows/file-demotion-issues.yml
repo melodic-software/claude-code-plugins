@@ -125,7 +125,6 @@ jobs:
       merged-prs: ${{ steps.file.outputs.merged-prs }}
       reverted-prs: ${{ steps.file.outputs.reverted-prs }}
       tip: ${{ steps.tip.outputs.sha }}
-      standards-sha: ${{ steps.standards.outputs.sha }}
       should-report-red-main: ${{ steps.report-gate.outputs.should-report-red-main }}
     env:
       API_BUDGET_TOKEN: github-token
@@ -341,7 +340,7 @@ jobs:
       contents: read
       id-token: write
     concurrency: { group: "red-main-revert-push-${{ needs.report-red-main.outputs.culprit-sha }}", cancel-in-progress: false }
-    outputs: { head-sha: "${{ steps.push.outputs.head-sha }}", push-status: "${{ steps.push.outputs.push-status }}", skip-reason: "${{ steps.prepare.outputs.skip-reason }}" }
+    outputs: { head-sha: "${{ steps.push.outputs.head-sha }}", skip-reason: "${{ steps.prepare.outputs.skip-reason }}" }
     env:
       API_BUDGET_TOKEN: lanes-app
     steps:
@@ -420,7 +419,7 @@ jobs:
   report-red-main-revert-failure:
     name: Report Failed Red-Main Revert
     needs: [file-demotion-issue, report-red-main, push-red-main-revert, open-red-main-revert-pr]
-    if: ${{ always() && !cancelled() && needs.report-red-main.outputs.should-revert == 'true' && needs.report-red-main.outputs.log-number != '' }}
+    if: ${{ !cancelled() && needs.report-red-main.outputs.should-revert == 'true' && needs.report-red-main.outputs.log-number != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
