@@ -42,7 +42,7 @@ assert_exit "review-threads --help exit 0" 0 "$?"
 assert_contains "review-threads --help prints usage" "$threads_out" "usage: pr_review_threads.py"
 assert_not_contains "review-threads --help never reaches gh" "$threads_out" "gh must not be invoked"
 
-threads_out=$(PATH="$NO_NET_BIN:$PATH" bash "$BIN/source-control-review-threads" owner/repo#7 2>/dev/null)
+threads_out=$(RUNNER_TEMP="$NO_NET_BIN" PATH="$NO_NET_BIN:$PATH" bash "$BIN/source-control-review-threads" owner/repo#7 2>/dev/null)
 assert_exit "review-threads gh failure exits 2" 2 "$?"
 assert_contains "review-threads gh failure is UNPROVEN" "$threads_out" "THREADS_UNPROVEN reason=fetch-failed pr=owner/repo#7"
 
