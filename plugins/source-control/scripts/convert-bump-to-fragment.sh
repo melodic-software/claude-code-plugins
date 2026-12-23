@@ -132,8 +132,13 @@ convert() {
   changelog_fragments::validate "$path" || left "$name" "edit $path until scripts/check-changelog-fragments.sh --check passes"
 }
 
+touched=$'\n'$(git diff --name-only --no-renames "$base" -- plugins/ &&
+  git ls-files -o -- ':(glob)plugins/*/CHANGELOG.md')$'\n' || exit 2
+
 while IFS= read -r name; do
   [[ -n $name ]] || continue
+  [[ $touched == *$'\n'"plugins/$name/.claude-plugin/plugin.json"$'\n'* ||
+    $touched == *$'\n'"plugins/$name/CHANGELOG.md"$'\n'* ]] || continue
   convert "$name"
   (($? == 2)) && exit 2
 done < <(sed -e 's/#.*//' -e 's/[[:space:]]//g' "$list")

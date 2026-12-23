@@ -35,7 +35,7 @@ worktree_set_missing_facts() {
 
 worktree_gather_initial_facts() {
   local p="$1" target_repo="$2" br="$3"
-  local iu_src="${repo_in_use[$p]:-}" last_touch="" age_d=0 stale_aged=no age_ok=yes born="" ct=""
+  local iu_src="${repo_in_use[$p]:-}" last_touch="" fresh_after="" age_d=0 stale_aged=no age_ok=yes born="" ct=""
   WT_GATHER_IN_USE_SRC="$iu_src"
   WT_GATHER_AGE_DAYS=0
 
@@ -64,10 +64,12 @@ worktree_gather_initial_facts() {
     set_fact "$p" worktree-reap open_pr no
   fi
 
-  last_touch="$(worktree_last_touch_epoch "$p" 2>/dev/null)" || last_touch=""
+  # Touched within a day is already age 0, so the walk over every file could not change the verdict.
+  ((stale_days >= 1)) && fresh_after=$((now - 86400))
+  last_touch="$(worktree_last_touch_epoch "$p" "" "$fresh_after" 2>/dev/null)" || last_touch=""
   if [[ "$last_touch" =~ ^[0-9]+$ ]]; then
     age_d="$(worktree_age_days "$last_touch" "$now")"
-    ((now >= last_touch && age_d >= stale_days)) && stale_aged=yes
+    worktree_epoch_is_stale "$last_touch" "$now" "$stale_days" && stale_aged=yes
   fi
   WT_GATHER_AGE_DAYS="$age_d"
   set_fact "$p" worktree-reap stale_aged "$stale_aged"
@@ -87,8 +89,7 @@ worktree_gather_initial_facts() {
   fi
 
   if [[ "${FACT["$p|upstream"]}" == none || "${FACT["$p|upstream"]}" == own-remote ]]; then
-    # portability-ok: GNU stat first, BSD fallback
-    born="$(stat -c %Y -- "$p/.git" 2>/dev/null || stat -f %m -- "$p/.git" 2>/dev/null)" || born=""
+    born="$(worktree_mtime_epoch "$p/.git")" || born=""
     if [[ ! "$born" =~ ^[0-9]+$ ]] || (((now - born) / 3600 < hours)); then
       age_ok=no
     fi

@@ -416,6 +416,19 @@ ACTUAL_ROWS="$(printf '%s\n' "$OUT" | tail -n +2 | grep -c .)"
 assert_eq "one row per registered worktree" "$EXPECTED_ROWS" "$ACTUAL_ROWS"
 
 W="$(mkfixture)"
+WT_MARKER="$TEST_TMPDIR/wt-marker"
+git -C "$W" worktree add -q -b feat-marker "$WT_MARKER" main >/dev/null 2>&1
+MARKER_GD="$(git -C "$WT_MARKER" rev-parse --absolute-git-dir)"
+for marker in rebase-merge/:rebase rebase-apply/:rebase CHERRY_PICK_HEAD:cherry-pick REVERT_HEAD:revert; do
+  marker_path="$MARKER_GD/${marker%%:*}"
+  if [[ "$marker_path" == */ ]]; then mkdir "$marker_path"; else : >"$marker_path"; fi
+  OUT="$(bash "$ENGINE" --worktree "$WT_MARKER" --no-peers)"
+  assert_eq "${marker%%:*} is reported as ${marker#*:} in progress" "${marker#*:}" \
+    "$(col "$(row "$OUT" "wt-marker")" $C_INPROGRESS)"
+  rm -rf -- "${marker_path%/}"
+done
+
+W="$(mkfixture)"
 WT_BISECT="$TEST_TMPDIR/wt-bisect"
 git -C "$W" worktree add -q -b feat-bisect "$WT_BISECT" main >/dev/null 2>&1
 git -C "$WT_BISECT" bisect start >/dev/null 2>&1

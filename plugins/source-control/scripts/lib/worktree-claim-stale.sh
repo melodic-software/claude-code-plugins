@@ -90,6 +90,20 @@ registry_readable() {
   esac
 }
 
+transcripts_readable() {
+  case "$1" in
+    unreadable)
+      STALE_NOTE="not provable: transcript directory $TRANSCRIPT_DIR is unreadable"
+      return 1
+      ;;
+    failed)
+      STALE_NOTE="not provable: scanning $TRANSCRIPT_DIR failed"
+      return 1
+      ;;
+    *) ;;
+  esac
+}
+
 session_is_free() {
   local wt="$1" owner="${2:-}" sid pid start cwd canon rc
   registry_readable || return 1
@@ -248,17 +262,7 @@ sessionless_stale() {
     fi
   done
   scan_recent_transcripts
-  case "$RECENT_SCAN" in
-    unreadable)
-      STALE_NOTE="not provable: transcript directory $TRANSCRIPT_DIR is unreadable"
-      return 1
-      ;;
-    failed)
-      STALE_NOTE="not provable: scanning $TRANSCRIPT_DIR failed"
-      return 1
-      ;;
-    *) ;;
-  esac
+  transcripts_readable "$RECENT_SCAN" || return 1
   if ((${#RECENT_TRANSCRIPTS[@]} > 0)); then
     hit="$(transcript_naming "$wt")"
     rc=$?
@@ -311,17 +315,7 @@ stale_verdict() {
   else
     scan_transcripts "$sid.jsonl" -quit
   fi
-  case "$TRANSCRIPT_SCAN" in
-    unreadable)
-      STALE_NOTE="not provable: transcript directory $TRANSCRIPT_DIR is unreadable"
-      return "$EX_UNCLAIMED_REPORT"
-      ;;
-    failed)
-      STALE_NOTE="not provable: scanning $TRANSCRIPT_DIR failed"
-      return "$EX_UNCLAIMED_REPORT"
-      ;;
-    *) ;;
-  esac
+  transcripts_readable "$TRANSCRIPT_SCAN" || return "$EX_UNCLAIMED_REPORT"
   if [[ "$TRANSCRIPTS" == *"/$sid.jsonl"$'\n'* ]]; then
     hit="${TRANSCRIPTS%%"/$sid.jsonl"$'\n'*}"
     STALE_NOTE="not provable: transcript ${hit##*$'\n'}/$sid.jsonl changed within $idle_minutes minutes"

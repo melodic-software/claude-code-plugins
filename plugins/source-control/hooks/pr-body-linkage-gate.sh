@@ -68,9 +68,7 @@ sole_heredoc_body_to() {
   for ((li = 0; li < ${#LINKAGE_LINES[@]}; li++)); do
     line="${LINKAGE_LINES[li]}"
     if ((in_hd)); then
-      t="${line%$'\r'}"
-      t="${t#"${t%%[![:space:]]*}"}"
-      t="${t%"${t##*[![:space:]]}"}"
+      trim_to t "${line%$'\r'}"
       [[ "$t" == "$delim" ]] && {
         in_hd=0
         continue
