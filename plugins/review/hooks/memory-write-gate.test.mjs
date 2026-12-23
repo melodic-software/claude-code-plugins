@@ -200,7 +200,7 @@ test('code-reviewer may write the loosened-check patterns file its definition na
   )
 })
 
-test('calls outside the six memory agents are unaffected', () => {
+test('calls outside the five memory agents are unaffected', () => {
   assert.equal(decide(call(undefined, '/repo/src/app.ts', 'Edit')), null, 'main thread, no agent_type')
   assert.equal(decide(call('Explore', '/repo/src/app.ts')), null)
   assert.equal(decide(call('review:brief-reviewer', '/repo/src/app.ts')), null, 'a review agent without memory')

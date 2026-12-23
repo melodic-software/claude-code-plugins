@@ -341,9 +341,10 @@ withheld; three of five initial answers revised on evidence).
   smell, and skip what tooling already enforces — are carried in one sentence at
   `plugins/review/agents/code-reviewer.md`, corroborated in `quality-gate/context/criteria.md`.
   No change.
-- **CI checks each closing issue's criteria** (corrected 2026-12-22): the `spec-verify` stage of
-  `on-pull-request-review.yml` checks the acceptance criteria of every issue the PR closes, and
-  `/review:quality-gate spec` does so locally.
+- **CI checks each closing issue's criteria** (corrected 2026-12-22): the advisory `spec-verify`
+  stage of `on-pull-request-review.yml` checks the acceptance criteria of every issue the PR
+  closes, except on a PR that changes only `docs/**` and Markdown other than `SKILL.md`,
+  `AGENTS.md` and `CLAUDE.md`. `/review:quality-gate spec` does so locally.
 - **Container close-out review split out** to #3027: its mechanism is broken
   four ways as originally specified (no seam verb yields a closing PR; "union of merge commits"
   is the empty set under this repo's squash-merge default; the integration-branch execution shape

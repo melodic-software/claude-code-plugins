@@ -144,7 +144,7 @@
     "memory_write_gate_enabled": {
       "type": "boolean",
       "title": "Memory-write-gate hook",
-      "description": "Deny a Write or Edit by the six review agents with user memory outside the active repository's memory partition, or for code-reviewer and security-reviewer their findings path. Default true. As a security guard, only false in your own settings turns it off; a repository value cannot.",
+      "description": "Deny a Write or Edit by the five review agents with user memory outside the active repository's memory partition, or for code-reviewer and security-reviewer their findings path. Default true. As a security guard, only false in your own settings turns it off; a repository value cannot.",
       "default": true
     },
     "digest_policy": {
