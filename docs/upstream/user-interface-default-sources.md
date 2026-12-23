@@ -2,8 +2,8 @@
 
 The `user-interface` plugin's defaults in
 [`reference/defaults.yaml`](../../plugins/user-interface/reference/defaults.yaml) take their
-number, in order, from the course records ([`aiforui-course.md`](aiforui-course.md), then
-[`animationsdev-course.md`](animationsdev-course.md)), then Emil Kowalski's latest source
+number, in order, from two courses ([`aiforui-course.md`](aiforui-course.md), then
+[animations.dev](https://animations.dev/learn)), then Emil Kowalski's latest source
 ([`emilkowalski-skills.md`](emilkowalski-skills.md)), then the independent sources below. A key with none of these is a heuristic, listed under
 [Heuristic keys](#heuristic-keys). This page names, per key, the independent sources its
 default rests on; each source is read live, and the value lives only in `defaults.yaml`. A team
@@ -43,9 +43,9 @@ changes any of these keys through its config, and a project's own tokens beat th
 ## Heuristic keys
 
 These defaults have no upstream source. `animation.scroll_reveal` and
-`animation.scroll_reveal_min_width_px` are project policy; row `S28-r2` of the course
-record's [Rejected table](aiforui-course-rejected.md#rejected) holds the rule they set and the
-research behind its conditions.
+`animation.scroll_reveal_min_width_px` are project policy: a scroll reveal is built on request
+only, and the conditions rest on
+[NN/g, Scroll Fading 101](https://www.nngroup.com/articles/scroll-fading-101/).
 
 - `animation.ambient.period_ms`; the band it stays out of has sources, listed below
 - `color.subtle_mix_percent`

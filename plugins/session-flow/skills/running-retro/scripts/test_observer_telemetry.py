@@ -123,6 +123,29 @@ def parse_usage_log_record(log_text: str) -> dict[str, Any]:
 
 
 class ObserverEffortAndTimeoutTelemetry(unittest.TestCase):
+    def test_a_family_default_is_stored_with_the_model_that_answered(self) -> None:
+        self.assertEqual(
+            MANIFEST_USER_CONFIG["observer_analysis_model"]["default"], "opus"
+        )
+        answered: dict[str, dict[str, int]] = {
+            "claude-opus-5-7": {},
+            "claude-haiku-5-5": {},
+        }
+        with tempfile.TemporaryDirectory() as d:
+            ob = make_observer(Path(d), session_id="family")
+            ob.obs_path.write_text('{"t":"user"}\n', encoding="utf-8")
+            with fake_analysis_run(
+                stdout=json.dumps({**COMPLETED_RUN, "modelUsage": answered})
+            ):
+                self.assertTrue(ob._run_analysis())
+            (run,) = json.loads(ob.status_path.read_text(encoding="utf-8"))[
+                "analysis_runs"
+            ]
+            logged = parse_usage_log_record(ob.log_path.read_text(encoding="utf-8"))
+        for record in (run, logged):
+            self.assertEqual(record["model"], "opus")
+            self.assertEqual(record["model_ids"], sorted(answered))
+
     def test_successful_analysis_records_model_effort_and_capped_false(self) -> None:
         default_model = str(MANIFEST_USER_CONFIG["observer_analysis_model"]["default"])
         default_effort = str(
@@ -159,6 +182,7 @@ class ObserverEffortAndTimeoutTelemetry(unittest.TestCase):
             self.assertEqual(logged["effort"], default_effort)
             self.assertIs(logged["capped"], False)
             self.assertEqual(logged["duration_ms"], 1855)
+            self.assertEqual(logged["usage"], run["usage"])
 
     def test_successful_analysis_records_explicit_model_and_effort_overrides(
         self,

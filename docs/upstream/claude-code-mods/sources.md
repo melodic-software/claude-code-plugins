@@ -13,8 +13,9 @@ Asked "what about mods?", do this in order:
    for a Claude Code release; the full run is on demand.
 3. Consult this index for every link the verdict and the runbook rest on, and re-fetch what the
    runbook tells you to re-fetch.
-4. The frozen report is in [research-2026-09-19/](research-2026-09-19/). Treat it as dated evidence,
-   never as current state: the feature changed within 24 hours of the research run.
+4. The frozen report is the [2026-09-19 research folder](https://github.com/melodic-software/claude-code-plugins/tree/cfd5c1ea0dd58f30eeb0c0300b8c85e190348954/docs/upstream/claude-code-mods/research-2026-09-19)
+   at a commit from before its removal. Treat it as dated evidence, never as current state: the feature
+   changed within 24 hours of the research run.
 5. Standing rule for every check: `claude plugin --help` and a documentation grep return **false
    negatives**. Probe behavior, not help text.
 

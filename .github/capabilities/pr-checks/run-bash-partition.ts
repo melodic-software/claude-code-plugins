@@ -16,6 +16,12 @@ export interface RunBashPartitionOptions {
   readonly log?: (line: string) => void;
 }
 
+function nonEmptyStrings(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string" && item.length > 0)
+    : [];
+}
+
 export function extractPartitionSuites(planJson: string, partition: string): readonly string[] {
   let parsed: unknown;
   try {
@@ -26,11 +32,7 @@ export function extractPartitionSuites(planJson: string, partition: string): rea
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
     return [];
   }
-  const list = (parsed as Record<string, unknown>)[partition];
-  if (!Array.isArray(list)) {
-    return [];
-  }
-  return list.filter((item): item is string => typeof item === "string" && item.length > 0);
+  return nonEmptyStrings((parsed as Record<string, unknown>)[partition]);
 }
 
 export function parseHybridSkipSuites(hybridSkipPyJson: string | undefined): string {
@@ -43,12 +45,7 @@ export function parseHybridSkipSuites(hybridSkipPyJson: string | undefined): str
   } catch {
     return "";
   }
-  if (!Array.isArray(parsed)) {
-    return "";
-  }
-  return parsed
-    .filter((item): item is string => typeof item === "string" && item.length > 0)
-    .join(":");
+  return nonEmptyStrings(parsed).join(":");
 }
 
 export function runBashPartition(options: RunBashPartitionOptions): number {

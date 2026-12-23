@@ -23,7 +23,7 @@ A token or secret that could leak, an account that could be compromised, and any
 ## Architecture
 
 - **Plugin isolation:** Zero sibling-plugin file imports ([`plugin-philosophy.md`](../plugin-philosophy.md#design-boundary)).
-- **Shared helpers (SSOT):** Edit in `lib/` and propagate via `scripts/sync-<helper>.sh`; never edit a synced copy directly.
+- **Shared helpers (SSOT):** Edit in `lib/` and propagate via `scripts/sync-shared-copies.sh`; never edit a synced copy directly.
 - **Check-script contract:** Preserve `scripts/check-*.sh` exit codes (`0` clean, `1` findings on stderr, `2` env/usage on stderr) per [`scripts/README.md`](../../scripts/README.md#the-check-script-contract).
 - **Canary boundary:** Keep `standards`-managed callers on `ci-workflows@main`; keep concern-specific review rules split across [`docs/review/README.md`](README.md).
 

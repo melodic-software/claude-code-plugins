@@ -3,6 +3,12 @@
 All notable changes to the `wizard` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.10.32] - 2026-12-23
+
+### Added
+
+- `LICENSE` keeps the MIT notice of [mattpocock/skills](https://github.com/mattpocock/skills), from which `/wizard:generate` was ported.
+
 ## [0.10.31] - 2026-12-23
 
 ### Changed

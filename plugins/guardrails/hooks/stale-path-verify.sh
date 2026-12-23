@@ -24,6 +24,8 @@ source "$_HOOK_SELF/hook-file-path.sh" || exit 70
 source "$_HOOK_SELF/hook-output.sh" || exit 70
 # shellcheck source=hook-telemetry.sh
 source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
+# shellcheck source=git-dir.sh
+source "$_HOOK_SELF/git-dir.sh" || exit 70
 
 hook::ctx_reset
 
@@ -68,7 +70,7 @@ hook::repo_root_to REPO_ROOT "$FILE_DIR"
 
 emit_tokens() {
   # shellcheck disable=SC2016  # backticks are literal ERE data, not expansions
-  printf '%s' "$SCAN_CONTENT" | grep -oE '`[^`]+`' 2>/dev/null |
+  printf '%s' "$1" | grep -oE '`[^`]+`' 2>/dev/null |
     sed -E 's/^`+//; s/`+$//'
 }
 
@@ -176,10 +178,10 @@ spv__nonblank() {
 }
 
 spv_tokens() {
-  if spv_plain "$SCAN_CONTENT"; then
-    hook::_c_locale spv__spans "$SCAN_CONTENT"
+  if spv_plain "$1"; then
+    hook::_c_locale spv__spans "$1"
   else
-    mapfile -t SPV_OUT < <(emit_tokens)
+    mapfile -t SPV_OUT < <(emit_tokens "$1")
   fi
 }
 
@@ -189,7 +191,7 @@ ensure_tracked_files() {
   if ((TRACKED_BUILT == 0)); then
     local out git_dir="" index="" cache="" n
     local -a cached_lines=()
-    if spv_git_dir_to git_dir; then
+    if guard::git_dir_to git_dir "$REPO_ROOT"; then
       index="$git_dir/index"
       cache="$git_dir/guardrails-ls-files"
     fi
@@ -232,6 +234,7 @@ tracked_basename_matches() {
   mapfile -t matches < <(printf '%s\n' "$TRACKED_FILES" | awk -F/ -v b="$1" '$NF == b')
 }
 
+declare -A ROOT_AMBIGUOUS=()
 root_basename_is_ambiguous() {
   local base="$1"
   local -a matches=()
@@ -239,8 +242,11 @@ root_basename_is_ambiguous() {
     README.md | README | package.json | package-lock.json | LICENSE | LICENCE | CHANGELOG.md | Makefile | GNUmakefile | .gitignore | .gitattributes | .editorconfig) return 0 ;; # both license-file spellings are matched on purpose # spellchecker:disable-line
     *) ;;
   esac
-  tracked_basename_matches "$base" || return 1
-  ((${#matches[@]} > 1))
+  if [[ -z "${ROOT_AMBIGUOUS[$base]:-}" ]]; then
+    tracked_basename_matches "$base"
+    ROOT_AMBIGUOUS["$base"]=$((${#matches[@]} > 1))
+  fi
+  [[ "${ROOT_AMBIGUOUS[$base]}" == 1 ]]
 }
 
 normalize_candidate() {
@@ -287,11 +293,13 @@ normalize_candidate() {
 
 spv_fixed_hits() {
   SPV_HITS=()
-  local line needle=$1 file=$2
-  [[ -f "$file" && -n "$needle" ]] || return 0
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    [[ "$line" == *"$needle"* ]] && SPV_HITS+=("$line")
-  done <"$file"
+  local line
+  if ((! file_read)); then
+    while IFS= read -r line || [[ -n "$line" ]]; do FILE_LINES+=("$line"); done <"$FILE" && file_read=1
+  fi
+  for line in ${FILE_LINES[@]+"${FILE_LINES[@]}"}; do
+    [[ "$line" == *"$1"* ]] && SPV_HITS+=("$line")
+  done
 }
 
 reconstruct_partial_edit() {
@@ -317,13 +325,15 @@ reconstruct_partial_edit() {
     mapfile -t anchors < <(printf '%s' "$SCAN_CONTENT" | grep -vE '^[[:space:]]*$' 2>/dev/null)
   fi
   ((${#anchors[@]})) || return 0
-  local anchor occ ctx=""
-  local -a hits=()
+  local anchor occ prefix worded file_read=0 ctx=""
+  local -a hits=() FILE_LINES=()
   for anchor in "${anchors[@]}"; do
+    worded=0
     if [[ "$anchor" != *' '* && "$anchor" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+      worded=1
       mapfile -t hits < <(grep -w -F -- "$anchor" "$FILE" 2>/dev/null)
     else
-      spv_fixed_hits "$anchor" "$FILE"
+      spv_fixed_hits "$anchor"
       hits=(${SPV_HITS[@]+"${SPV_HITS[@]}"})
     fi
     ((${#hits[@]})) || continue
@@ -334,22 +344,26 @@ reconstruct_partial_edit() {
     if hook::_c_locale spv__word_anchor "$anchor"; then
       [[ "$anchor" != *[.-]* ]] || continue
       occ=$(spv_word_occurrences "$anchor" "$FILE" 2>/dev/null)
-    else
+    elif ((worded)); then
       occ=$(spv_anchor_occurrences "$anchor" "$FILE")
+    else
+      ((${#hits[@]} == 1)) || continue
+      prefix=${hits[0]%%"$anchor"*}
+      occ=1
+      [[ "${hits[0]:${#prefix}+1}" != *"$anchor"* ]] || occ=2
     fi
     ((occ == 1)) || continue
     ctx+="${hits[0]}"$'\n'
   done
   [[ -n "$ctx" ]] || return 0
-  local saved="$SCAN_CONTENT" raw cand seg
+  local text="" raw cand seg
   if spv_plain "$ctx"; then
     hook::_c_locale spv__nonblank "$ctx" 40
-    SCAN_CONTENT=""
-    for raw in ${SPV_OUT[@]+"${SPV_OUT[@]}"}; do SCAN_CONTENT+=${SCAN_CONTENT:+$'\n'}$raw; done
+    for raw in ${SPV_OUT[@]+"${SPV_OUT[@]}"}; do text+=${text:+$'\n'}$raw; done
   else
-    SCAN_CONTENT=$(printf '%s' "$ctx" | grep -vE '^[[:space:]]*$' | head -40)
+    text=$(printf '%s' "$ctx" | grep -vE '^[[:space:]]*$' | head -40)
   fi
-  spv_tokens
+  spv_tokens "$text"
   for raw in ${SPV_OUT[@]+"${SPV_OUT[@]}"}; do
     [[ -n "$raw" ]] || continue
     normalize_candidate "$raw"
@@ -362,28 +376,6 @@ reconstruct_partial_edit() {
       fi
     done
   done
-  SCAN_CONTENT="$saved"
-}
-
-spv_git_dir_to() {
-  local g="$REPO_ROOT/.git" line
-  if [[ -d "$g" ]]; then
-    printf -v "$1" '%s' "$g"
-    return 0
-  fi
-  if [[ -f "$g" ]]; then
-    IFS= read -r line <"$g" || return 1
-    line=${line%$'\r'}
-    [[ "$line" == 'gitdir:'* ]] || return 1
-    line=${line#gitdir:}
-    line=${line#"${line%%[![:space:]]*}"}
-    if [[ "$line" != /* && "$line" != [A-Za-z]:[/\\]* ]]; then
-      line="$REPO_ROOT/$line"
-    fi
-    printf -v "$1" '%s' "$line"
-    return 0
-  fi
-  return 1
 }
 
 spv_git_common_to() {
@@ -401,7 +393,6 @@ spv_git_common_to() {
 }
 
 declare -A DELETED=()
-DELETED_BUILT=0
 IFS= read -r -d '' SPV_CACHE_LOOKUP <<'EOF' || true
 
 FNR == NR { want[$0] = 1; next }
@@ -421,16 +412,13 @@ SHALLOW=0
 WALK_FAILED=0
 
 build_deleted_set() {
-  ((DELETED_BUILT)) && return 0
-  DELETED_BUILT=1
-
   local head_sha="" git_dir="" common="" cache="" p cands hits
   local -a cached_lines=()
   { head_sha=$(hook::git_untrusted -C "$REPO_ROOT" rev-parse --verify -q HEAD); } 2>/dev/null || return 0
   head_sha=${head_sha//$'\r'/}
   [[ -n "$head_sha" ]] || return 0
 
-  if spv_git_dir_to git_dir && spv_git_common_to common "$git_dir"; then
+  if guard::git_dir_to git_dir "$REPO_ROOT" && spv_git_common_to common "$git_dir"; then
     cache="$common/guardrails-deleted-paths"
     if [[ -e "$common/shallow" ]]; then
       SHALLOW=1
@@ -448,7 +436,7 @@ build_deleted_set() {
         return 0
       fi
     fi
-  elif [[ "$(git --no-pager -c core.fsmonitor=false -c core.hooksPath=/dev/null -C "$REPO_ROOT" rev-parse --is-shallow-repository 2>/dev/null | tr -d '\r')" == "true" ]]; then
+  elif [[ "$(hook::git_untrusted -C "$REPO_ROOT" rev-parse --is-shallow-repository 2>/dev/null | tr -d '\r')" == "true" ]]; then
     SHALLOW=1
     return 0
   fi
@@ -487,9 +475,8 @@ moved_hint() {
 declare -A CHECKED=()
 ABSENT_CANDS=()
 MISSING=()
-ABSENT=0
 
-spv_tokens
+spv_tokens "$SCAN_CONTENT"
 RAW_TOKENS=(${SPV_OUT[@]+"${SPV_OUT[@]}"})
 if [[ "$TOOL" == "Edit" ]]; then
   reconstruct_partial_edit
@@ -509,7 +496,6 @@ for raw in "${RAW_TOKENS[@]}"; do
   CHECKED["$cand"]=1
 
   [[ -e "$REPO_ROOT/${cand%/}" || -L "$REPO_ROOT/${cand%/}" ]] && continue
-  ABSENT=1
   ABSENT_CANDS+=("$cand")
 done
 
@@ -541,7 +527,7 @@ emit_tel() {
   hook::emit_telemetry "stale-path-verify" "PostToolUse" "${1:-ok}" "$start" "$data" "$REPO_ROOT"
 }
 
-if ((SHALLOW)) && ((ABSENT)); then
+if ((SHALLOW)); then
   if hook::notice_once "guardrails-stale-path-verify-shallow" "$INPUT"; then
     hook::emit_skip_notice PostToolUse "" \
       "stale-path-verify is off: this clone is shallow. \`git fetch --unshallow\` turns it on."
@@ -550,7 +536,7 @@ if ((SHALLOW)) && ((ABSENT)); then
   exit 0
 fi
 
-if ((WALK_FAILED)) && ((ABSENT)); then
+if ((WALK_FAILED)); then
   if hook::notice_once "guardrails-stale-path-verify-walk-failed" "$INPUT"; then
     hook::emit_skip_notice PostToolUse "" \
       "stale-path-verify is off: \`git log --diff-filter=D\` failed here (a partial clone offline or a damaged object store are the usual causes)."

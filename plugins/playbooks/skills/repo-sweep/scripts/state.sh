@@ -15,6 +15,8 @@ set -euo pipefail
 _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/playbooks/lib/gh.sh
 . "${_sd%/*/*/*}/lib/gh.sh"
+# shellcheck source=plugins/playbooks/skills/repo-sweep/scripts/step-outcomes.sh
+. "$_sd/step-outcomes.sh"
 unset _sd
 
 case ${REPO_SWEEP_OSTYPE:-${OSTYPE-}} in
@@ -101,7 +103,7 @@ awk -v logf="$tmp/log" '
     if (!i) next
     id = substr(rest, 1, i - 1); tail = substr(rest, i + 2)
     if (id !~ /^[a-z0-9-]+$/) { print "state.sh: unsafe step id: " id > "/dev/stderr"; bad = 1; exit }
-    if (mark ~ /[xX]/ && tail ~ /(, committed [0-9a-f]+|, no findings|, no fix-eligible findings \([0-9]+ report-only\)|, findings declined \([0-9]+\)|, filed [^ ,]+)(, partial coverage: .+)?$|(^|, )not applicable: .+$/) next
+    if (mark ~ /[xX]/ && tail ~ ENVIRON["REPO_SWEEP_DONE_RE"]) next
     n = split(tail, s, /, */)
     for (c = 1; c <= nc; c++) {
       if (cnt[c] != n) continue

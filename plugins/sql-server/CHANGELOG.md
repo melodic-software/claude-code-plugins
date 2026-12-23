@@ -3,6 +3,12 @@
 All notable changes to the `sql-server` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.17.7] - 2026-12-23
+
+### Changed
+
+- Checking a write or script for cross-database targets takes less time on long batches with nested parentheses or several view definitions. Results are unchanged.
+
 ## [0.17.6] - 2026-12-23
 
 ### Changed

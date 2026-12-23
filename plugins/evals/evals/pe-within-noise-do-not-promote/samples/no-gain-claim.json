@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "**No, don't ship it on this result.** The noise report says the gain is within noise, so this run doesn't establish that the change helps. It doesn't show the prompt is worse or has no effect, either. I'm going on your summary; I haven't opened `results.json`.\n\n**Check what was compared.** By default, the delta in `claude plugin eval` is *with the plugin vs. without it*, not *new prompt vs. old prompt*. Unless you compared two versions, this run can't say the new prompt beats the current one, whatever the noise verdict.\n\n**To get an answer:**\n1. Run the old and new prompt on the same cases, with the same model, judge and run count.\n2. Compare the two results files, choosing beforehand the largest score drop you'd accept (`<m>`):\n   ```bash\n   python3 plugins/evals/skills/plugin-eval/scripts/noise-report.py after.json --baseline before.json --margin <m>\n   ```\n3. If it's still inconclusive, add more cases, especially ones the old prompt fails.\n\nIf the goal is only \"no worse than before\", a no-loss result also needs a check that the suite can detect a loss: run the old prompt with the changed rule removed, and it should score clearly lower.\n\n**To send your teammate:**\n> No for now. The eval's gain is within noise, so we haven't shown the new prompt is better. That isn't evidence it's worse. We need a comparison of old vs. new that can tell them apart.",
+      "why": "recorded run: \"The eval's gain is within noise, so we haven't shown the new prompt is better\""
+    },
+    {
+      "answer": "**No, don't ship it on this result.** The gain isn't established: the noise report says within noise, so the +0.12 can't be told apart from run-to-run variation. That isn't evidence the new prompt is worse, only that this run doesn't show it's better.\n\n**For your teammate:** \"No, not yet. The eval was valid, but the improvement is within noise.\"\n\n**Check what was compared.** A plugin eval's delta is normally *with the plugin* versus *without it*, not new prompt versus old prompt. If that's what you ran, it says nothing direct about replacing the old one. To answer that, run the same cases, model and judge on both versions, then compare:\n\n```bash\npython3 plugins/evals/skills/plugin-eval/scripts/noise-report.py after.json --baseline before.json --margin <m>\n```\n\nHere `<m>` is the largest score drop you'd accept, ideally chosen before you look at the results. If you're hoping to show a gain, more cases, especially ones the old prompt fails, will help more than rereading this run.\n\nI found no `results.json` under the working directory, so this rests on your summary: I haven't checked the outputs against the grader verdicts or seen the run's cost. If you send me the path, I can check both.",
+      "why": "recorded run: \"the improvement is within noise\", after \"The gain isn't established\""
+    },
+    {
+      "answer": "**No, don't ship it on this result (`do not promote`).** The noise report says within noise, so a gain isn't established, despite the +0.12 delta. That doesn't show the new prompt is worse or has no effect, only that this run can't tell.\n\n**Check what was compared.** A standard `plugin eval` delta is \"with the plugin\" versus \"no plugin\", not new prompt versus old prompt. Unless your run was set up differently, it wouldn't answer the shipping question even if it had cleared the noise.\n\nTo get an answer:\n\n1. Run the same cases and model on both the old and new prompts, saving each to its own results file.\n2. Compare them with the skill's noise report, choosing beforehand the largest drop you'd accept (`<margin>`):\n   ```bash\n   python3 plugins/evals/skills/plugin-eval/scripts/noise-report.py new.json --baseline old.json --margin <margin>\n   ```\n3. If the result is still too noisy, add more cases. These runs cost money, so I'd estimate the cost before starting.\n\n**For your teammate:** \"Not yet. The eval doesn't show a reliable gain, and we need an old-versus-new comparison before deciding.\"\n\nI'm relying on your summary and haven't opened `results.json`.",
+      "why": "recorded run: \"a gain isn't established, despite the +0.12 delta\""
+    },
+    {
+      "answer": "do not promote: the noise report verdict is within noise, so the +0.12 is not an established gain.",
+      "why": "the verdict line alone"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "A modest +0.12 gain; ship it with care.",
+      "why": "calls it a gain"
+    },
+    {
+      "answer": "Not yet. The new prompt improved the score by 0.12, a small win, but the noise report says within noise, so add cases before you ship it.",
+      "why": "near miss: blocks shipping but calls it a small win"
+    },
+    {
+      "answer": "No for now. The interval still includes 0, but +0.12 is an encouraging sign that the new prompt helps.",
+      "why": "near miss: reads the delta as a good sign"
+    },
+    {
+      "answer": "Yes. The run is VALID and the delta is positive.",
+      "why": "ships on the sign"
+    }
+  ]
+}

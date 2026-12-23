@@ -236,6 +236,21 @@ test("extractTelemetryMeta reads optional fields from OPTIONS_JSON and rejects i
   assert.throws(() => extractTelemetryMeta({ LANE: "x", OUTCOME: "success", OPTIONS_JSON: "not-json" }));
 });
 
+test("models are trimmed, deduplicated and capped at eight, from the explicit list or else the messages", () => {
+  const work = mkdtempSync(join(tmpdir(), "report-lane-otel-models-"));
+  try {
+    const file = join(work, "execution.json");
+    const inits = [" m1 ", "m1", "bad name", 7, "m2", "m3", "m4", "m5", "m6", "m7", "m8"].map((model) => ({ type: "system", subtype: "init", model }));
+    writeFileSync(file, JSON.stringify([...inits, { type: "result", subtype: "success", modelUsage: { m0: {}, m2: {} } }]));
+    const models = (input) => extractTelemetryMeta({ LANE: "x", OUTCOME: "success", EXECUTION_FILE: file, MODELS_INPUT: input }).models;
+    assert.equal(models(undefined), "m0,m2,m1,m3,m4,m5,m6,m7");
+    assert.equal(models(" , bad name"), "m0,m2,m1,m3,m4,m5,m6,m7");
+    assert.equal(models("a, b,a,bad name,c,d,e,f,g,h,i"), "a,b,c,d,e,f,g,h");
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
 test("both surviving Claude maintenance workflows wire report-lane-otel on every leg under always() && !cancelled()", () => {
   const expected = [
     ["_upstream-apply-changelog-leg.yml", 1],
