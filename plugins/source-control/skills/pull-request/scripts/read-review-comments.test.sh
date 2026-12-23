@@ -46,6 +46,7 @@ printf '%s\n' '#!/usr/bin/env bash' \
   '    [[ ! -e "$FIX/fail-contents" ]] || { printf "HTTP/2.0 500 Error\r\n\r\n"; exit 1; }' \
   '    [[ -f "$FIX/$f" ]] || { printf "HTTP/2.0 404 Not Found\r\n\r\n"; exit 1; }' \
   '    printf "HTTP/2.0 200 OK\r\n\r\n"; cat "$FIX/$f"; exit 0 ;;' \
+  '  repos/*/git/ref/heads/main) f="${a#repos/}"; f="$FIX/${f//\//_}"; [[ -f "$f" ]] || exit 1; cat "$f"; exit 0 ;;' \
   '  repos/*/issues/*/comments) n="${a%/comments}"; key="issue-comments-${n##*/}" ;;' \
   '  repos/*/pulls/*/comments) n="${a%/comments}"; key="comments-${n##*/}" ;;' \
   '  repos/*/pulls/*/reviews) n="${a%/reviews}"; key="reviews-${n##*/}" ;;' \
@@ -165,7 +166,10 @@ printf '%s\n' '[{"user":{"id":503,"login":"gus","type":"User"},"author_associati
 cp "$F/threads-12.json" "$T/threads-81.json"
 LIST='{"version":1,"actors":[{"id":502,"login":"lee","kind":"human"},{"id":504,"login":"ada","kind":"bot"},{"id":505,"login":"kim","kind":"human"}]}'
 OWN_LIST="$T/o_r_contents_.github_standards_trusted-actors_trusted-actors.json"
-STANDARDS_LIST="$T/acme_standards_contents_components_trusted-actors_trusted-actors.json"
+STANDARDS_SHA=0123456789abcdef0123456789abcdef01234567
+STANDARDS_MAIN="$T/acme_standards_git_ref_heads_main"
+STANDARDS_DEFAULT_LIST="$T/acme_standards_contents_components_trusted-actors_trusted-actors.json"
+STANDARDS_LIST="$STANDARDS_DEFAULT_LIST?ref=$STANDARDS_SHA"
 SETTINGS="$T/o_r_contents_docs_conventions_source-control.yaml"
 list_case() {
   run "$T" --pr 81
@@ -178,9 +182,17 @@ printf '%s\n' '{"version":2,"actors":[]}' >"$OWN_LIST"
 list_case "an invalid list leaves no collaborator" '["member"]'
 rm -f "$OWN_LIST"
 printf 'trusted_actors_source: standards\nstandards_repository: acme/standards\n' >"$SETTINGS"
+printf '%s\n' "$STANDARDS_SHA" >"$STANDARDS_MAIN"
 list_case "standards without a readable list leaves no collaborator" '["member"]'
+printf '%s\n' "$LIST" >"$STANDARDS_DEFAULT_LIST"
+list_case "a standards list only on another default branch leaves no collaborator" '["member"]'
+printf '%s\n' '{"version":1,"actors":[{"id":503,"login":"gus","kind":"human"}]}' >"$STANDARDS_DEFAULT_LIST"
 printf '%s\n' "$LIST" >"$STANDARDS_LIST"
-list_case "the standards repository's list names them" '["member","listed"]'
+list_case "the list at the standards repository's main names them" '["member","listed"]'
+printf 'null\n' >"$STANDARDS_MAIN"
+list_case "a standards main that is not a commit leaves no collaborator" '["member"]'
+rm -f "$STANDARDS_MAIN"
+list_case "an unreadable standards main leaves no collaborator" '["member"]'
 printf 'trusted_actors_source: standards\n' >"$SETTINGS"
 list_case "standards with no repository leaves no collaborator" '["member"]'
 printf 'trusted_actors_source: other\n' >"$SETTINGS"

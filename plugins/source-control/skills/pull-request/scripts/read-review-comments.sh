@@ -61,7 +61,7 @@ name="${repo#*/}"
 contents() { gh api -i -H "Accept: application/vnd.github.raw" "repos/$1/contents/$2" 2>/dev/null; }
 collaborators=null
 read_trusted_list() {
-  local source from="$repo" path=.github/standards/trusted-actors/trusted-actors.json
+  local source sha from="$repo" path=.github/standards/trusted-actors/trusted-actors.json
   base_file_read_key --http-response trusted_actors_source < <(contents "$repo" "$CONVENTION_KEY_YAML_REL")
   [[ "$BASE_FILE_STATE" != failed ]] || return 1
   source="${BASE_FILE_VALUE:-repository}"
@@ -69,6 +69,9 @@ read_trusted_list() {
     base_file_read_key - standards_repository <<<"$BASE_FILE_DOC"
     from="$BASE_FILE_VALUE" path=components/trusted-actors/trusted-actors.json
     [[ "$from" =~ $repo_re ]] || return 1
+    sha="$(gh api "repos/$from/git/ref/heads/main" --jq .object.sha 2>/dev/null)" || return 1
+    [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || return 1
+    path+="?ref=$sha"
   elif [[ "$source" != repository ]]; then
     return 1
   fi
