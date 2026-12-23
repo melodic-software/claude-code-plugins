@@ -1,7 +1,6 @@
 """OpenAI transport for narrate.py's openai backend: 24 kHz 16-bit PCM for a script from the Speech API
 (/v1/audio/speech) or a Realtime session (/v1/realtime), the latter checked word for word against the script."""
 
-import asyncio
 import base64
 import difflib
 import json
@@ -33,6 +32,14 @@ class VoiceRequest:
     instructions: str = ""
 
 
+def _status_error(status: int) -> Exception:
+    """HTTP 429 and 5xx are worth a retry; any other status rules the backend out."""
+    retryable = status == 429 or status >= 500
+    return (RuntimeError if retryable else Unavailable)(
+        f"{OPENAI_HOST} answered HTTP {status}"
+    )
+
+
 def speech_pcm(key, req_spec, timeout):
     request = {
         "model": req_spec.model,
@@ -56,9 +63,7 @@ def speech_pcm(key, req_spec, timeout):
             return r.read()
     except urllib.error.HTTPError as e:
         e.close()
-        if e.code == 429 or e.code >= 500:
-            raise RuntimeError(f"{OPENAI_HOST} answered HTTP {e.code}") from None
-        raise Unavailable(f"{OPENAI_HOST} answered HTTP {e.code}") from None
+        raise _status_error(e.code) from None
     except (urllib.error.URLError, OSError) as e:
         reason = getattr(e, "reason", e)
         if isinstance(reason, TimeoutError):
@@ -148,6 +153,8 @@ def check_verbatim(script, said):
 
 
 def realtime_pcm(key, req_spec, timeout):
+    import asyncio
+
     try:
         import aiohttp
     except ImportError as e:
@@ -183,9 +190,7 @@ def realtime_pcm(key, req_spec, timeout):
     except TimeoutError:
         raise CallTimeout(f"{OPENAI_HOST} passed {timeout:g} s") from None
     except aiohttp.WSServerHandshakeError as e:
-        if e.status == 429 or e.status >= 500:
-            raise RuntimeError(f"{OPENAI_HOST} answered HTTP {e.status}") from None
-        raise Unavailable(f"{OPENAI_HOST} answered HTTP {e.status}") from None
+        raise _status_error(e.status) from None
     except (aiohttp.ClientError, OSError) as e:
         raise RuntimeError(
             f"the Realtime session with {OPENAI_HOST} failed: {type(e).__name__}"

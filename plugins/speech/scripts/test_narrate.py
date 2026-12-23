@@ -15,6 +15,8 @@ import tempfile
 import unittest
 import wave
 from pathlib import Path
+from typing import Any
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -63,6 +65,31 @@ class Plan(unittest.TestCase):
     def test_sentence_ends_are_marked(self):
         words = narrate.plan("One two. Three?", fake_phonemize, VOCAB)
         self.assertEqual([w["ends_sentence"] for w in words], [False, True, True])
+
+
+class Espeak(unittest.TestCase):
+    def test_each_distinct_word_is_phonemized_once_without_its_punctuation(
+        self,
+    ) -> None:
+        mod: Any = narrate
+        seen: list[str] = []
+
+        def espeak(argv: list[str], **kwargs: Any):
+            seen.append(kwargs["input"])
+            return subprocess.CompletedProcess(argv, 0, f" {kwargs['input']}\n b ", "")
+
+        with (
+            mock.patch.object(mod.shutil, "which", return_value="/bin/espeak-ng"),
+            mock.patch.object(mod.subprocess, "run", espeak),
+        ):
+            words = mod.plan(
+                "hi, (yo) hi \u2014 yo!", mod.espeak_phonemizer("en-us"), VOCAB
+            )
+        self.assertEqual(sorted(seen), ["hi", "yo"])
+        self.assertEqual(
+            words[0]["ids"],
+            [VOCAB["h"], VOCAB["i"], VOCAB[" "], VOCAB["b"], VOCAB[","]],
+        )
 
 
 class Chunks(unittest.TestCase):
@@ -124,6 +151,22 @@ class Synthesize(unittest.TestCase):
         )
         self.assertEqual(spans, [(20, 60), (100, 120)])
         self.assertEqual(len(audio), 140)
+
+    def test_write_wav_clips_to_16_bit_mono(self) -> None:
+        mod: Any = narrate
+        num: Any = np
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "a.wav"
+            mod.write_wav(path, num.array([0.0, 2.0, -2.0], dtype=num.float32))
+            with wave.open(str(path)) as w:
+                self.assertEqual(
+                    (w.getnchannels(), w.getsampwidth(), w.getframerate()),
+                    (1, 2, mod.SAMPLE_RATE),
+                )
+                self.assertEqual(
+                    num.frombuffer(w.readframes(3), dtype="<i2").tolist(),
+                    [0, 32767, -32767],
+                )
 
     def test_later_calls_are_offset_by_the_audio_before_them(self):
         words = narrate.plan("aaaa. bbbb.", fake_phonemize, VOCAB)

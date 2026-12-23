@@ -18,7 +18,7 @@ import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 CHILD_VAR = "SPEECH_KEY_WRAPPER_CHILD"
 DEFAULT_PATHEXT = (".COM", ".EXE", ".BAT", ".CMD")
@@ -81,45 +81,26 @@ def _kill_process_tree(proc: subprocess.Popen[str]) -> None:
 
 def _run_process_tree(
     cmd: Sequence[str],
-    **kwargs: object,
+    **kwargs: Any,
 ) -> subprocess.CompletedProcess[str]:
-    env_opt = cast(Mapping[str, str] | None, kwargs.get("env"))
-    stdin_opt = cast(int | None, kwargs.get("stdin"))
-    stdout_opt = cast(int | None, kwargs.get("stdout"))
-    stderr_opt = cast(int | None, kwargs.get("stderr"))
-    if kwargs.get("capture_output"):
-        stdout_opt = subprocess.PIPE
-        stderr_opt = subprocess.PIPE
-    timeout_opt = cast(float | None, kwargs.get("timeout"))
-    if os.name == "nt":
-        flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-        proc = subprocess.Popen(  # noqa: S603 - validated argv, no shell
-            cmd,
-            env=env_opt,
-            stdin=stdin_opt,
-            stdout=stdout_opt,
-            stderr=stderr_opt,
-            text=True,
-            creationflags=flags,
-        )
-    else:
-        proc = subprocess.Popen(  # noqa: S603 - validated argv, no shell
-            cmd,
-            env=env_opt,
-            stdin=stdin_opt,
-            stdout=stdout_opt,
-            stderr=stderr_opt,
-            text=True,
-            start_new_session=True,
-        )
+    timeout: float | None = kwargs.pop("timeout", None)
+    if kwargs.pop("capture_output", False):
+        kwargs.update(stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    kwargs["text"] = True
+    proc: subprocess.Popen[str] = subprocess.Popen(  # noqa: S603 - validated argv, no shell
+        cmd,
+        **kwargs,
+        start_new_session=os.name != "nt",
+        creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
+    )
     try:
-        out, err = proc.communicate(timeout=timeout_opt)
+        out, err = proc.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
         _kill_process_tree(proc)
         out, err = proc.communicate()
         raise subprocess.TimeoutExpired(
             cmd,
-            0.0 if timeout_opt is None else timeout_opt,
+            0.0 if timeout is None else timeout,
             output=out,
             stderr=err,
         ) from None
@@ -370,3 +351,17 @@ def check_key(
         return False, f"key_wrapper could not be started ({exc})"
     ok = result.returncode == 0 and (result.stdout or "").strip() == "present"
     return ok, ""
+
+
+def report_key(env_var: str, wrapper_raw: str, check_argv: Sequence[str]) -> int:
+    """Print 'present' (exit 0) or 'missing' (exit 2) for env_var, never its value."""
+    try:
+        present, detail = check_key(env_var, wrapper_raw, check_argv)
+    except (InvalidWrapperError, FileNotFoundError) as exc:
+        sys.stderr.write(f"speech: {exc}\n")
+        print("missing")
+        return 2
+    if detail:
+        sys.stderr.write(f"speech: {detail}\n")
+    print("present" if present else "missing")
+    return 0 if present else 2

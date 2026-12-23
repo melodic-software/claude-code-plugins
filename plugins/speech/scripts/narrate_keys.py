@@ -76,13 +76,12 @@ def wav_info(path: Path | str) -> tuple[int, float]:
     return rate, round(frames / rate, 3)
 
 
-def write_pcm_wav(path: Path, pcm: bytes, rate: int = SAMPLE_RATE) -> Path:
+def write_pcm_wav(path: Path | str, pcm: bytes) -> None:
     with wave.open(str(path), "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
-        w.setframerate(rate)
+        w.setframerate(SAMPLE_RATE)
         w.writeframes(pcm)
-    return path
 
 
 def _wrapped_failure(
@@ -159,6 +158,18 @@ def run_wrapped_backend(
     raise _wrapped_failure(out_dir, call.backend_name, env_var, result)
 
 
+def _in_wrapped_child(env: Mapping[str, str]) -> bool:
+    return env.get(key_wrapper.CHILD_VAR) == "1"
+
+
+def _use_wrapper(env: Mapping[str, str], wrapper: str) -> bool:
+    return bool(key_wrapper.normalize_option(wrapper)) and not _in_wrapped_child(env)
+
+
+def _retry_delays(env: Mapping[str, str]) -> tuple[int, ...]:
+    return () if _in_wrapped_child(env) else RETRY_DELAYS_S
+
+
 def _ignore_output(*_args: object) -> None:
     return None
 
@@ -175,10 +186,7 @@ def openai_backend(
     ) -> tuple[Path, list[dict[str, Any]]]:
         key = env.get("OPENAI_API_KEY", "").strip()
         if not key:
-            if (
-                key_wrapper.normalize_option(wrapper)
-                and env.get(key_wrapper.CHILD_VAR) != "1"
-            ):
+            if _use_wrapper(env, wrapper):
                 extra = ["--voice", f"openai:{name}", "--openai-model", model]
                 if instructions:
                     inst_file = out_dir / "openai-instructions.txt"
@@ -203,16 +211,16 @@ def openai_backend(
         )
         if not pcm or len(pcm) % 2:
             raise RuntimeError(f"{ov.OPENAI_HOST} returned no 16-bit PCM audio")
-        wav = write_pcm_wav(out_dir / "narration.wav", pcm)
+        wav = out_dir / "narration.wav"
+        write_pcm_wav(wav, pcm)
         return wav, estimate_words(script, wav_info(wav)[1])
 
-    delays = () if env.get(key_wrapper.CHILD_VAR) == "1" else RETRY_DELAYS_S
     return Backend(
         "openai",
         voice,
         default_voice,
         paid=True,
-        retry_delays_s=delays,
+        retry_delays_s=_retry_delays(env),
         model=model,
     )
 
@@ -227,11 +235,7 @@ def elevenlabs_backend(
     def voice(
         script: str, out_dir: Path, name: str, timeout: float
     ) -> tuple[Path, list[dict[str, Any]]]:
-        if (
-            not env.get(el.KEY_VAR, "").strip()
-            and key_wrapper.normalize_option(wrapper)
-            and env.get(key_wrapper.CHILD_VAR) != "1"
-        ):
+        if not env.get(el.KEY_VAR, "").strip() and _use_wrapper(env, wrapper):
             extra = ["--voice", f"elevenlabs:{name}"]
             if data_flag:
                 extra += ["--data-dir", str(data_flag)]
@@ -262,32 +266,21 @@ def elevenlabs_backend(
         words: list[dict[str, Any]] = record["words"]
         return out_dir / "narration.wav", words
 
-    delays = () if env.get(key_wrapper.CHILD_VAR) == "1" else RETRY_DELAYS_S
     return Backend(
         "elevenlabs",
         voice,
         str(el.DEFAULT_VOICE),
         paid=True,
         timed=True,
-        retry_delays_s=delays,
+        retry_delays_s=_retry_delays(env),
     )
 
 
 def check_key_mode(backend_name: str, wrapper_raw: str) -> int:
     """Non-printing key probe for openai or elevenlabs: prints 'present' (0) or 'missing' (2)."""
-    env_var = KEY_VARS[backend_name]
     narrate_script = Path(__file__).with_name("narrate.py").resolve()
-    try:
-        present, detail = key_wrapper.check_key(
-            env_var,
-            wrapper_raw,
-            [sys.executable, str(narrate_script), "--check-key", backend_name],
-        )
-    except (key_wrapper.InvalidWrapperError, FileNotFoundError) as exc:
-        sys.stderr.write(f"speech: {exc}\n")
-        print("missing")
-        return 2
-    if detail:
-        sys.stderr.write(f"speech: {detail}\n")
-    print("present" if present else "missing")
-    return 0 if present else 2
+    return key_wrapper.report_key(
+        KEY_VARS[backend_name],
+        wrapper_raw,
+        [sys.executable, str(narrate_script), "--check-key", backend_name],
+    )
