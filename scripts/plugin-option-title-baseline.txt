@@ -20,15 +20,10 @@ context-usage/context_usage_hooks_enabled Zone notices and compaction marker
 corrections/review_mining_prs Review mining window (merged PRs)
 corrections/findings_buffer_adapter_repository Findings-buffer adapter repository
 desktop-notification/desktop_notification_terminal_notify_enabled Terminal-notify channel (OSC 9)
-discipline/batch_exclude Posture batch excluded correctors
-discipline/batch_promote Posture batch always-run correctors
-discipline/batch_demote Posture batch relevance-gated correctors
-discipline/research_deep_verification Deep research verification depth
 discovery/research_corroborators Research corroborators per claim
 discovery/research_recency_active_days Research recency window, active project (days)
 discovery/research_recency_standard_days Research recency window, standard tool (days)
 discovery/research_recency_guide_days Research recency window, architecture guide (days)
-docs-hygiene/compress_revert_below_pct Compress revert threshold (percent)
 docs-naming/file_names Your file-name settings (JSON)
 education/report_library_dir Quiz report library directory
 eol-normalizer/eol_normalizer_enabled Normalize line endings on edit

@@ -62,8 +62,8 @@ The token lives in the working tree and never in a commit, so the order is: comm
 add the token, run the canaries, remove the token. Afterwards `git status --porcelain` is clean and
 `git grep --count <your token>` **prints nothing and exits 1**. That exit is the success signal for a
 no-match grep, not a failure, and a caller gating on exit codes has to know it. Grep the token you
-chose, never the bare word `CANARY`: a repository can legitimately contain it (`medley` ships a
-drift-canary feature), and grepping the word turns a clean tree into a false positive. Checking for a
+chose, never the bare word `CANARY`: a repository can legitimately contain it (in a drift-canary
+feature, for example), and grepping the word turns a clean tree into a false positive. Checking for a
 clean tree *before* the canaries can never pass: the tree is dirty by construction while they run.
 
 ## Asking Claude
@@ -90,15 +90,13 @@ above measures attachment: a nested instruction file attaches when a file in its
 so the Read is the event under test and the tool has to be there. A **root** surface needs no such
 event, it is loaded at session start, and there a `Read` tool is a hole in the measurement: with the
 file in the working directory, a reply quoting it is equally consistent with the model having read
-it for itself. So the cutover canaries in `scripts/cutover-check.sh` and `scripts/remove-shims.sh`
-run `--tools ""` and name no file. Use the form that matches what you are measuring, and never the
+it for itself. So a root canary runs `--tools ""` and names no file. Use the form that matches what you are measuring, and never the
 trigger Read against a root file.
 
 With no tools at all, instructions load at session start, and a quotation from a session that
 *could* not read anything is evidence of a load. Measured before adoption on 2.1.278: a scratch
 directory holding one `AGENTS.md` and nothing else returned the token line with no tools, and a
-directory with no `AGENTS.md` answered `NONE`. The nested write probe in `cutover-check.sh` keeps
-that rule: Write alone, and the file it asked for must exist.
+directory with no `AGENTS.md` answered `NONE`.
 
 ## Asking Codex
 

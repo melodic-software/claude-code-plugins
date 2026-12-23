@@ -3,6 +3,12 @@
 All notable changes to the `formal-verification` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.4.19] - 2026-12-23
+
+### Fixed
+
+- The `/formal-verification:chart` launcher and the `/formal-verification:setup` check no longer accept a Node build without TypeScript support, which stopped with `ERR_UNKNOWN_FILE_EXTENSION`. The launcher uses Bun or Deno instead when one is on PATH, and otherwise names what is missing.
+
 ## [0.4.18] - 2026-12-21
 
 ### Changed

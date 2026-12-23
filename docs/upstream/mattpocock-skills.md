@@ -148,7 +148,7 @@ the one re-grade is [#2969](https://github.com/melodic-software/claude-code-plug
 | Pruning: no-ops | `harness-config:unhobble` (remove the text and observe) and `audit-instructions` (judgment) | PARITY+ (v1.3 `retro` carries the same idea as one of its categories; `session-flow:retro` session mode now carries the no-op category too, routed to these two, D48) |
 | Mechanics: choosing the invocation mode | the rubric in `docs/contracts/invocation-mode/` (model invocation by default plus exception classes; the setup convention was already in PLUGIN-PHILOSOPHY); `skill-quality:check listing-budget` | ADOPTED (adapted, with the default inverted; lane 8, 2026-08-17; enforcement in #2968) |
 | Mechanics: splitting by invocation | rubric section "Splitting by invocation"; #2962's when-to-split doctrine points there | ADOPTED (routed; lane 8, 2026-08-17) |
-| Mechanics: router skills | rubric section "Router-skill verdict"; for people, `docs/skill-cheat-sheet.md` and `harness-ops:inventory`; `discipline:sweep-all` as the composition-router exception | REJECTED with reason (lane 8, 2026-08-17: under model invocation by default, the always-loaded skill listing already routes) |
+| Mechanics: router skills | rubric section "Router-skill verdict"; for people, `docs/skill-cheat-sheet.md` and `harness-ops:inventory`; `discipline:sweep-all`, retired 2026-12-22, was the composition-router exception | REJECTED with reason (lane 8, 2026-08-17: under model invocation by default, the always-loaded skill listing already routes) |
 | Invocation-reach invariant | tracked strand below | CONFIRMED (against the docs, 2026-08-17; lane 8 disposition below) |
 
 ## Tracked (event-triggered re-evaluation)

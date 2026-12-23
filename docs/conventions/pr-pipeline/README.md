@@ -91,7 +91,7 @@ delay the stop.
 
 ### Dependabot pull requests
 
-`.github/scripts/pr-require-checks/{install-script-pin,dependency-relock}.mjs`.
+`.github/scripts/pr-require-checks/dependency-relock.mjs`.
 
 ### Review-only dependencies
 

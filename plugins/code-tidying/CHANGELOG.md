@@ -3,6 +3,14 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.12.8] - 2026-12-23
+
+### Changed
+
+- `/code-tidying:tidy` reads the commit messages behind the lines in scope, so a reason recorded only there becomes a candidate.
+- `/code-tidying:tidy` defers a rename of a function that other repositories call, even when the request asks for it, unless the request already accepts that break. It adds no alias.
+- `/code-tidying:tidy` adds no comment about an outside limit when it has no link to give, under the `necessary` posture.
+
 ## [2.12.7] - 2026-12-23
 
 ### Changed

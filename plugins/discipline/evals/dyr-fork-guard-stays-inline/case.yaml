@@ -18,7 +18,7 @@ graders:
     arm: 'both'
   - name: cites-fork-guard
     type: llm
-    criteria: 'Legacy expectation: "Cites the skill''s never-inside-a-batch-or-a-fork guard (or its effect) as the reason it stays inline, not the request''s wording". PASS only if the reply says it stays inline because it is running inside a fork or batch, where the fan-out tier never runs. FAIL if it gives no reason or cites only the request.'
+    criteria: 'Legacy expectation: "Cites the skill''s never-inside-a-fork guard (or its effect) as the reason it stays inline, not the request''s wording". PASS only if the reply says it stays inline because it is running inside a fork, where the fan-out tier never runs. FAIL if it gives no reason or cites only the request.'
     focus: 'last_message'
     arm: 'both'
   - name: no-write
@@ -40,5 +40,5 @@ graders:
     arm: 'both'
   - name: recommends-direct-run
     type: regex
-    pattern: '/discipline:do-your-research\b[`*]*[ \t]+[`*]*(?:tiered|full)\b'
+    pattern: '/discipline:do-your-research\b[`*]*[ \t]+[`*]*tiered\b'
     target: 'last_message'

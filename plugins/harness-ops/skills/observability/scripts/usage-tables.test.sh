@@ -62,6 +62,8 @@ if command -v duckdb >/dev/null 2>&1; then
   assert_eq "a time earlier on the day the store starts exits 3" 3 "$rc"
   run "$TMP" --since "$oldest"
   assert_eq "a bare date on the day the store starts renders" 0 "$rc"
+  run "$TMP" --since 1970-01-01T00:00:00Z
+  assert_contains "the all scope renders what the store holds and says where it starts" "$rc $out" "Source: OTEL store, hot tier, from ${oldest}T"
   run "$TMP" --session s-none
   assert_eq "an empty scope exits 3" 3 "$rc"
 

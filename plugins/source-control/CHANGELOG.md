@@ -3,6 +3,18 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [21.5.8] - 2026-12-23
+
+### Removed
+
+- `/source-control:babysit-prs` no longer admits a Dependabot fix commit that moves an `allowScripts` approval of the Claude Code npm package. A fix that changes `allowScripts` is refused, as for any other package.
+
+## [21.5.7] - 2026-12-23
+
+### Fixed
+
+- `source-control-babysit-merge`, `source-control-babysit-resolve-thread` and `source-control-review-threads` find their plugin folder through a symlink on macOS versions whose `readlink` has no `-f`, if `realpath` is present.
+
 ## [21.5.6] - 2026-12-23
 
 ### Changed

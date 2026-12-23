@@ -76,7 +76,8 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/review-settings.mjs" --base <review diff bas
 
 It applies the layers and skip rules of
 [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) "Resolution" and "Root
-rule". Report the lines it prints and use those values. The default mode drops the
+rule". Use those values, and copy each line it prints into the report whole, with the layer in
+brackets, for example `fanout_diversity: lens (default)`. The default mode drops the
 `fanout_diversity` option, which it does not read. Without node, use the default and the user
 option of each key, and say the repository file was not read.
 

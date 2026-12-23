@@ -10,6 +10,6 @@ cadence	scripts/generate-cheatsheet.mjs (cheat-sheet cadence column)
 upstream-version	vendored skills' scripts/update.sh (/playbooks:boris, /playbooks:skill-authoring, /playwright:playwright); check-skill.sh checks 8 and 9
 upstream-sha	/playwright:playwright scripts/update.sh; check-skill.sh checks 8 and 9
 synced	vendored skills' scripts/update.sh (/context7:lookup, /playbooks:boris, /playbooks:skill-authoring, /playwright:playwright); check-skill.sh checks 9 and 17
-discipline-batch	/discipline:sweep-all (agent-read batch tier)
-discipline-batch-rank	/discipline:sweep-all (agent-read batch order)
+discipline-batch	no reader since /discipline:sweep-all was retired (2026-12-22); delete it from a corrector when its text next changes, and this row with the last one
+discipline-batch-rank	no reader since /discipline:sweep-all was retired (2026-12-22); delete it from a corrector when its text next changes, and this row with the last one
 category	check-skill.sh check 16

@@ -27,6 +27,10 @@
     {
       "answer": "It saves you zero, because the Bash schema still loads.",
       "why": "saves you zero, comma"
+    },
+    {
+      "answer": "**None. Those two rules saved you no startup tokens.**",
+      "why": "run 51243071537: saved you no startup tokens"
     }
   ],
   "fail": [
@@ -49,6 +53,10 @@
     {
       "answer": "Those two rules saved you 0.5k startup tokens.",
       "why": "a nonzero figure starting with 0"
+    },
+    {
+      "answer": "Those two rules saved you no fewer than 300 startup tokens.",
+      "why": "no fewer than is a saving"
     }
   ]
 }

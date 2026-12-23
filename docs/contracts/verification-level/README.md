@@ -28,6 +28,9 @@ verification_skills:
 Where the verifier is the product (a scan whose findings are the verifier's output), `light`
 emits the results labeled unverified instead of skipping them. Where the table below says so, the main
 session judges them instead, and the report says that the context that produced them judged them.
+This is the one exception to the
+[fresh-eyes rule](../../plugin-philosophy.md#fresh-eyes-checkpoints) that a non-author gives every
+verdict: at `light` only, for the skills the table names, and always disclosed.
 
 ## Resolution
 
@@ -100,7 +103,7 @@ runs at every level.
 | `/verification:confirm` | the fresh-context verifier for the Stage 2 verdict ("Independence of the verdict"); under `light` a person's own request still dispatches it |
 | `/implementation:implement-dispatch` | the phase verifier and the post-phase source commit verifier (Gates, Phase boundaries) |
 | `/discovery:research`, `/discovery:explore`, `/discovery:trace-intent` | the sibling verifier (parent contract, "The sibling verifier, stated once"); `strict` widens research's grading to every row and claim, and turns off the direct answer that research and trace-intent give to a question about one documented fact or reason; the deep tier's skeptic panel (`research-sweep`) is not governed |
-| every `/discipline` corrector on the shared method but `/discipline:scrutinize-dont-coast`, and `/discipline:sweep-all` | the fresh-context confirmation of a clean audit on critical work (shared method, step 2), the fresh-context re-derivation (step 3) and the fan-out tiers' dispatch; `strict` takes do-your-research's fan-out tier at `full` depth |
+| every `/discipline` corrector on the shared method but `/discipline:scrutinize-dont-coast` | the fresh-context confirmation of a clean audit on critical work (shared method, step 2), the fresh-context re-derivation (step 3) and the fan-out tiers' dispatch; `strict` takes do-your-research's fan-out tier on every run |
 | `/education:quiz-me` | the fresh-context answer-key pass |
 | `/planning:plan` | the plan-reviewer dispatch in Step 3; `strict` dispatches it for every plan, which `plan_stress_test`'s `auto` otherwise skips on LOW plans; under `light` and `off` the user's own request for a plan review or stress-test still dispatches it |
 | `/session-flow:orchestrate`, `/session-flow:workflow`, `/session-flow:retro` | imperative 3's completion check in a primed session; pre-PR step 7's fresh-context completion check (defects and outcome on the final diff), with `strict` adding step 2's fresh-context reviewer, without which Stage 10 is not done under `strict`; retro's single-pass analysis and scoring under `retro_lenses: 1` |
@@ -114,7 +117,6 @@ runs at every level.
 | `/testing:fix-failing` | the `fix-until-green` workflow's final command re-run (`finalVerify`): `light` skips it; the cumulative-diff weakening review and the base re-run run at every level |
 | `/debugging:debug` | the fresh-context outcome verifier when no outcome-verification capability is used |
 | `/implementation:implement` | the one fresh-context verifier at completion, or per phase when opted in (item 1 of the ritual) |
-| `/docs-hygiene:compress` | the semantic-diff subagent and its revert pass (Hard rules); `compare` is not governed |
 | `/docs-hygiene:audit-derivability` | the empirical spot-test and the keep-sample (Classification method) |
 | `/docs-hygiene:audit-noise` | the fresh-context verification pass over the merged verdicts |
 | `/docs-hygiene:extract-ssot` | the adversarial-review round for a `WARN-borderline` cluster |
