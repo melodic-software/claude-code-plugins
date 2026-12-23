@@ -34,8 +34,7 @@ Tier 1 rows are class-A input here.
 
 **Carve-out for issue references.** A comment is class A on the ticket-back-reference shape only
 when the reference is its **whole content**. An issue reference that is a citation inside a
-rationale sentence stays with the sentence and takes that sentence's class, because the citation is
-one half of a rationale-and-regression-test pair and deleting either half breaks the pair. An ADR
+rationale sentence stays with the sentence and takes that sentence's class. An ADR
 pointer ([keep-list.md](keep-list.md)) is not a ticket back-reference: it names a record a reader
 can open in the tree, and it is class A only when that record is missing.
 
@@ -174,8 +173,7 @@ before the deletion is final. See [safety.md](safety.md).
   an exported or public surface ([safety.md](safety.md) sets what counts). They feed
   documentation generators and IDE surfaces; deleting them is quasi-behavioral. Never deleted, in
   any posture; `none` proposes deleting one that only restates its signature.
-- **Private/internal doc comments** get the same three-way triage as any comment, a deliberate
-  doctrine choice (the Martin pole for internal interfaces): a private method whose doc comment
+- **Private/internal doc comments** get the same three-way triage as any comment: a private method whose doc comment
   restates its name and parameters is class A/B; one carrying a real contract (constraints, units,
   side effects, surprising behavior) is class C. A Python docstring is a string, not a comment, so
   deleting a module or class-free function docstring carries DOCSTRING-ONLY in place of
@@ -196,6 +194,8 @@ before the deletion is final. See [safety.md](safety.md).
 | `// items must stay sorted; binary search below depends on it` | C | Keep (constraint, load-bearing, terse) |
 | `// we retry twice here because the upstream 502s on cold start`, and the commit that added it says exactly that | C, criterion 2 fails | Stage the narrative, delete behind the COMMENT-ONLY proof (recoverable where a reader would look) |
 | `// this is NOT thread-safe; callers serialize`, recorded nowhere else | C | Keep (negative information, load-bearing and terse: not exempt, but it passes the test) |
+| `# Idle timeout: https://vendor.example/limits#idle`, and the source confirms it | C, cited outside constraint | Keep under `necessary` (the keep list); delete under `none`; under `explanatory` the earn-its-keep test decides |
+| `# The gateway closes idle sockets at 60s, so the keepalive is 45s`, with no link | C, uncited | Under `necessary`, stage and delete, and list it as an uncited outside constraint; under `explanatory` the earn-its-keep test decides |
 | `# See docs/adr/0042` at a module header, and `docs/adr/0042-*.md` exists | C, ADR pointer | Keep under `explanatory` and `necessary`; delete under `none` |
 | `# See docs/adr/0042: retries stay at two because the upstream 502s on cold start` | C, rationale | The ordinary rules: under `explanatory`, criterion 2 fails (the ADR holds it), so stage and delete; under `necessary`, off the keep list, so stage and delete |
 | `# Exit codes:` / `#   2  usage error` in a script's opening header, and the script exits 2 on bad arguments | C, exit-code list | Keep under `necessary` (the keep list); delete under `none`; under `explanatory` the earn-its-keep test decides. The header's other prose is judged on its own |
