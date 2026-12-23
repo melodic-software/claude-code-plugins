@@ -5,6 +5,14 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.13.2] - 2026-12-23
+
+### Changed
+
+- `audit-permission-state` and `audit-permission-grants` start fewer processes per settings file and rule; findings and output are unchanged.
+
+- The detector-findings reference states correctly which part of a findings file the ai-slop script writes, no longer repeats remedy counts that had gone stale, and its adopters list displays as one table.
+
 ## [7.13.1] - 2026-12-23
 
 ### Changed

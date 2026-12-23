@@ -3,6 +3,25 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.1.5] - 2026-12-23
+
+### Changed
+
+- The PowerShell command guards, stale-path-verify, skill-reference-verify and warn-plugin-cache-walk do less repeated scanning. What they block and report is unchanged.
+
+## [10.1.4] - 2026-12-23
+
+### Fixed
+
+- `block-no-verify` and `block-lefthook-content-skip` block a skip of the content scans under their current lefthook job names (`standards-pre-commit-content`, `standards-pre-push-content`, `standards-gitleaks`), not only the older `guardrails-remote-*` names. They also block a scan tag (`content-scan`, `gitleaks`, `guardrails`, `security`) in `LEFTHOOK_EXCLUDE` or in an `exclude_tags` list of a `lefthook-local` file, and a `skip` or `only` on all of `pre-commit` or `pre-push` there. The block message names the jobs, the tags, the fix, and what is not a fix.
+- `block-lefthook-content-skip` judges an Edit by the text it leaves in the file. An Edit that removes the last skip of a scan passes, also when `old_string` holds only part of the entry. An Edit that adds one line to an existing `exclude_tags` list, or removes only one of several skips, is blocked.
+
+## [10.1.3] - 2026-12-23
+
+### Changed
+
+- The commit, push and pull request body checks start fewer processes, and the Node dangerous-git check reads long PowerShell comparison lists faster.
+
 ## [10.1.2] - 2026-12-23
 
 ### Changed

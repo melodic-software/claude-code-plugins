@@ -221,15 +221,13 @@ class _LiftContext:
     identity: str | None
 
 
-def _resolve_lift_block(signal: str, body: str, notes: list[str]) -> tuple[bool, Any]:
+def _resolve_lift_block(signal: str, body: str, notes: list[str]) -> Any:
     if signal == "read-back":
-        return True, None
+        return None
     block = read_lift_block(body)
     if block is None and signal == "canary":
-        block = next((p for n in notes if (p := read_lift_block(n)) is not None), None)
-        if block is None:
-            return False, None
-    return True, block
+        return next((p for n in notes if (p := read_lift_block(n)) is not None), None)
+    return block
 
 
 def _direct_content_lift(
@@ -395,8 +393,8 @@ def _lift(
     )
     record = json_object(data.get("issue"))
     notes = _filer_bodies(json_object(record.get("comments")), identity)
-    valid_block, block = _resolve_lift_block(signal, body, notes)
-    if not valid_block:
+    block = _resolve_lift_block(signal, body, notes)
+    if signal == "canary" and block is None:
         return None
     own = json_object(data.get("pullRequest"))
     if (

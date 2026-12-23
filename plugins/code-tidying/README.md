@@ -165,7 +165,7 @@ personal variation is limited to focus area names the team does not track: an un
 
 ## Configuration
 
-Seven `userConfig` options. Six tune `remove-comments`, and none of them
+Eight `userConfig` options. Six tune `remove-comments`, and none of them
 loosens a gate: they set what a run removes, never what it may apply without a
 proof. They also read from a team file and its personal override, which win over `userConfig`
 in that order: `comment_posture`, `comment_keep_list` and `class_c_max_lines` from
@@ -176,9 +176,10 @@ bound convention home, else `docs/conventions`. Below the team file, an org base
 `<home>/comment-policy.org.yaml`, synced from the organization and never edited in place, or the same file read from the repository
 that `standards_repository` in `<home>/source-control.yaml` names, can set
 the policy keys for every repository at once; a team file may tighten its posture and lint level,
-never loosen them. [reference/config.md](reference/config.md) maps every key to its file. The seventh, `hard_exclusions`, is `userConfig` only: it is the
-personal-posture channel of the exclusion override above, and loosening is its
-whole job:
+never loosen them. [reference/config.md](reference/config.md) maps every key to its file.
+`git_hooks_auto_refresh` is described in the [Options reference](#options-reference).
+`hard_exclusions` is `userConfig` only: it is the personal-posture channel of the exclusion override
+above, and loosening is its whole job:
 
 | Option | Default | Effect |
 |---|---|---|
@@ -202,10 +203,8 @@ idempotent and safe to re-run to add or retune focus areas.
 ### Option details
 
 **`hard_exclusions`.** The GLOBAL HARD path list lives in `skills/tidy/reference/exclusions.md`.
-`advisory` is the standing form of the per-run override argument and is lifted for path entries
-only: the behavioral guards, the work-tracking entries, and the SELF-UPDATE EXTRA HARD list hold
-under every value. A skill that reads an empty, unexpanded, or unrecognized value treats it as
-`enforce`.
+`advisory` is the standing form of the per-run override argument. A skill that reads an empty,
+unexpanded, or unrecognized value treats it as `enforce`.
 
 **`comment_posture`.** `explanatory` holds every kept comment to the earn-its-keep test and
 `class_c_max_lines`, rewriting one over the budget terser; `necessary`, the default, keeps only the

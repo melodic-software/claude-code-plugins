@@ -250,9 +250,11 @@ the 2.1.284 PATH change closed the gap on this platform, not proof of the upstre
 plugin was loaded with `--plugin-dir`; marketplace-installed delivery, the case originally measured,
 could not be re-probed because no installed plugin ships a `bin/`. A
 session's shell snapshot no longer outlives the session, so the #843 corpus sweep can no longer be
-repeated: re-survey with fresh sessions instead. The guidance below stands. No plugin in this
-repository ships a `bin/` today, and the bundled-path form works whether or not the gap recurs.
-**Recheck:** a plugin here adds a `bin/`, or a report of a bare plugin command missing from `PATH`.
+repeated: re-survey with fresh sessions instead. The guidance below stands: the bundled-path
+form works whether or not the gap recurs. `external-agents` is the one plugin here that ships a
+`bin/`, added after that re-survey, so re-probing marketplace-installed delivery is due.
+**Recheck:** another plugin here adds a `bin/`, or a report of a bare plugin command missing from
+`PATH`.
 
 **Per-session absence is what makes the bare name unusable, not permanent non-delivery.** A
 permission rule cannot depend on a `bin/` command that is on `PATH` in some sessions and missing

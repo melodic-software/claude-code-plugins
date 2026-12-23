@@ -2,6 +2,9 @@ import { execFile as nodeExecFile, spawn as nodeSpawn } from 'node:child_process
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 
+/** @param {string} value a path that is absolute and names its own drive or share */
+const isFullWindowsPath = (value) => path.win32.isAbsolute(value) && !/^[\\/](?![\\/])/.test(value);
+
 const sha256 = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
 
 /** The exit code a helper uses for a temporary failure (EX_TEMPFAIL in sysexits). */
@@ -100,13 +103,15 @@ function argvRefusal(command, platform) {
   if (!command.every((element) => typeof element === 'string' && element !== '')) return 'secret-command-invalid';
   const [target] = command;
   if (platform === 'win32') {
-    const driveRelative = /^[\\/](?![\\/])/.test(target);
-    if (!path.win32.isAbsolute(target) || driveRelative) return 'secret-command-relative';
+    if (!isFullWindowsPath(target)) return 'secret-command-relative';
     if (isBatch(target)) return 'secret-command-batch';
     return undefined;
   }
   return path.posix.isAbsolute(target) ? undefined : 'secret-command-relative';
 }
+
+/** @param {string} platform */
+const nameFold = (platform) => (platform === 'win32' ? (name) => name.toUpperCase() : (name) => name);
 
 /**
  * @param {Record<string, string | undefined>} env
@@ -114,7 +119,7 @@ function argvRefusal(command, platform) {
  * @param {string} platform
  */
 function childEnvironment(env, allowedEnv, platform) {
-  const fold = platform === 'win32' ? (name) => name.toUpperCase() : (name) => name;
+  const fold = nameFold(platform);
   const allowed = new Set([...BASE_ENV_NAMES, ...allowedEnv].map(fold));
   /** @type {Record<string, string>} */
   const childEnv = {};
@@ -137,7 +142,7 @@ function childEnvironment(env, allowedEnv, platform) {
  */
 export function allowedEnvTag(env, allowedEnv, platform) {
   const childEnv = childEnvironment(env, allowedEnv, platform);
-  const fold = platform === 'win32' ? (name) => name.toUpperCase() : (name) => name;
+  const fold = nameFold(platform);
   const names = [...allowedEnv].sort();
   const values = names.map((name) => Object.entries(childEnv).find(([key]) => fold(key) === fold(name))?.[1] ?? null);
   return [names, sha256(JSON.stringify(values))];
@@ -150,8 +155,7 @@ export function allowedEnvTag(env, allowedEnv, platform) {
 function taskkillPath(env) {
   const name = Object.keys(env).find((key) => key.toUpperCase() === 'SYSTEMROOT');
   const root = name === undefined ? undefined : env[name];
-  if (typeof root !== 'string' || !path.win32.isAbsolute(root) || /^[\\/](?![\\/])/.test(root)) return undefined;
-  return path.win32.join(root, 'System32', 'taskkill.exe');
+  return typeof root === 'string' && isFullWindowsPath(root) ? path.win32.join(root, 'System32', 'taskkill.exe') : undefined;
 }
 
 /**

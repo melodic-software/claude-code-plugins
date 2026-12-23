@@ -78,7 +78,7 @@ secret_scan() {
   ((rc <= 1)) || scan_failed=1
   ((rc == 0)) || return 0
   scan_out=$(
-    secrets::scan_text "$1"
+    secrets::label_matches "$1"
     printf x
   )
   scan_out=${scan_out%x}
@@ -90,8 +90,11 @@ secret_scan() {
 }
 
 spd_send_tel() {
-  local data
-  data=$(jq -n --arg file "$2" --argjson violations "$3" \
+  local data labels_json='[]'
+  if ((${#labels[@]})); then
+    labels_json=$(printf '%s\n' "${labels[@]}" | jq -Rn '[inputs]' 2>/dev/null) || labels_json='[]'
+  fi
+  data=$(jq -n --arg file "$2" --argjson violations "$labels_json" \
     '{tool:"'"$TOOL"'",file:$file,violations:$violations}' 2>/dev/null) ||
     data='{"tool":"","file":"","violations":[]}'
   hook::emit_telemetry "secret-pattern-detection" "PreToolUse" "$1" "$start" "$data" "${CLAUDE_PROJECT_DIR:-}"
@@ -144,9 +147,7 @@ mcp_lane() {
   } >&2
 
   if [[ -n "$start" ]] && hook::telemetry_enabled; then
-    local labels_json
-    labels_json=$(printf '%s\n' "${labels[@]}" | jq -Rn '[inputs]' 2>/dev/null) || labels_json='[]'
-    spd_send_tel "blocked" "$first_offender" "$labels_json"
+    spd_send_tel "blocked" "$first_offender"
   fi
   exit 2
 }
@@ -384,14 +385,13 @@ emit_tel() {
   [[ -n "$start" ]] || return 0
   hook::telemetry_enabled || return 0
   local file_rel root="$spd_scope_root"
-  local file_dir="${FILE%/*}"
-  [[ "$file_dir" == "$FILE" ]] && file_dir="."
-  [[ -n "$file_dir" ]] || file_dir=/
+  local file_dir
+  hook::dirname_to file_dir "$FILE"
   [[ -n "$root" ]] || hook::repo_root_to root "$file_dir"
   root="${root%/}"
   file_rel=""
   hook::repo_relative_path_to file_rel "$FILE" "$root"
-  spd_send_tel "$1" "$file_rel" "$2"
+  spd_send_tel "$1" "$file_rel"
 }
 
 labels=()
@@ -399,7 +399,7 @@ scan_out=""
 scan_failed=0
 secret_scan "$CONTENT"
 if [[ -z "$scan_out" ]] && ((! scan_failed)); then
-  emit_tel "ok" '[]'
+  emit_tel "ok"
   exit 0
 fi
 
@@ -543,6 +543,5 @@ _spd_proj="${CLAUDE_PROJECT_DIR:-}"
   printf '%s\n' "$scan_out"
   printf '%s\n' "$SECRET_FIX"
 } >&2
-labels_json=$(printf '%s\n' "${labels[@]}" | jq -Rn '[inputs]' 2>/dev/null) || labels_json='[]'
-emit_tel "blocked" "$labels_json"
+emit_tel "blocked"
 exit 2

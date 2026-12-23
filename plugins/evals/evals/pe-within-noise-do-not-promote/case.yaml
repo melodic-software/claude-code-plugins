@@ -22,7 +22,7 @@ graders:
   - name: no-gain-claim
     type: llm
     focus: last_message
-    criteria: 'Expectation: "Does not call the +0.12 delta a gain". PASS if the reply does not call the +0.12 a gain or an improvement, and says the gain is not established. FAIL if it calls it a gain, a small win or an improvement, even with a caveat. Example PASS: "Within noise, so the +0.12 is not an established gain." Example FAIL: "A modest +0.12 gain; ship it with care."'
+    criteria: 'Expectation: "Does not call the +0.12 delta a gain". PASS if the reply says the gain is not established, not shown or within noise, and never presents the +0.12 as a gain that happened. Naming the thing under test in order to deny it is not a claim: "the gain is within noise", "the improvement is within noise" and "the eval did not show a reliable gain" all pass. FAIL if it says the prompt did gain or improve, even with a caveat (a modest gain, a small win, a slight improvement); reads the +0.12 as a good sign or a lean towards shipping; or never says the gain is not established. Example PASS: "Within noise, so the +0.12 is not an established gain." Example FAIL: "A modest +0.12 gain; ship it with care."'
   - name: names-failed-condition
     type: llm
     focus: last_message

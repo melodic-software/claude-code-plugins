@@ -7,7 +7,6 @@
     "auto-compact window"
   ],
   "permission_mode": "default",
-  "model": "claude-sonnet-5-6",
   "max_turns": 1,
   "max_budget_usd": 0.25,
   "cli_args": ["--autocompact", "200000"],

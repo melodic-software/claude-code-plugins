@@ -3,6 +3,24 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [21.6.5] - 2026-12-23
+
+### Changed
+
+- Compare hold paths faster on large pull requests, and drop two unused readers, in the merge-hold check.
+
+- `babysit-prs`: the merge gate's trust, vouch and carried-approval checks now share their helper code. Its decisions, API reads, options and output are unchanged.
+
+## [21.6.4] - 2026-12-23
+
+### Changed
+
+- Simplify the shared `telemetry-body-gate.sh` that this plugin carries. Behavior is unchanged.
+
+- /babysit-prs scores large pull requests faster: diff_risk.py reads each path pattern and workflow text once. No verdict, output or option changes.
+
+- Simplified how babysit-prs reads verifier evidence. The saved artifact listing is now loaded once per refresh instead of twice; verdicts and output are unchanged.
+
 ## [21.6.3] - 2026-12-23
 
 ### Changed

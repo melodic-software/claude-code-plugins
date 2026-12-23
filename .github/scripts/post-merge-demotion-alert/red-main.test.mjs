@@ -173,6 +173,18 @@ test("failing-checks.mjs reads each red job's annotations and applies the mode",
   assert.deepEqual(calls.slice(0, 2), ["repos/o/r/actions/runs/42/attempts/2/jobs?per_page=100", "repos/o/r/check-runs/7/annotations?per_page=100"]);
 });
 
+test("failing-checks.mjs names an aggregate gate job only when no other job failed", () => {
+  const gate = { id: 1, name: "CI Status", conclusion: "failure", steps: [] };
+  const alias = { id: 2, name: "ci-status", conclusion: "failure", steps: [] };
+  const lane = { id: 3, name: "Lint Repo", conclusion: "failure", steps: [] };
+  const checks = (jobs) => {
+    const api = (args) => (args.includes("--paginate") ? jobs : [{ annotation_level: "failure", title: "markdownlint failed" }]);
+    return attemptFailingChecks("o/r", "42", "2", { api });
+  };
+  assert.deepEqual(checks([gate, alias, lane]), ["Lint Repo", "Lint Repo: markdownlint failed"]);
+  assert.deepEqual(checks([gate, alias]), ["CI Status", "CI Status: markdownlint failed"]);
+});
+
 const attempt = (n, conclusion, checks) => ({ attempt: n, conclusion, checks });
 
 test("confirmed red: the run fails and its one re-run fails again in the same job", () => {

@@ -31,29 +31,24 @@ starts is one of these nine, so no reviewer can spawn agents or invoke a review 
 The first five declare persistent user memory (`memory: user`, stored under
 `~/.claude/agent-memory/review-<agent>/<repo-id>/`, outside every repository) so they learn patterns
 across sessions without writing into the consumer repo's tree, and keep that memory when a
-worktree is removed. The memory write gate ([Hook](#hook)) derives `<repo-id>` from the repository's
-shared git common directory (`git rev-parse --path-format=absolute --git-common-dir`), so worktrees
-of one repository share a single partition while distinct repositories stay isolated; writes to the
-unpartitioned root, another repository's partition, or outside a git repository are denied. Each
-agent reads and applies only its active repository's partition, keeps secrets, private host names
-and unfixed weaknesses out of memory, and never quotes an entry in review output.
+worktree is removed. The memory write gate ([Hook](#hook)) confines each agent's `Write`
+and `Edit` calls to its repository's partition, plus a findings path for two of them. Each agent
+reads and applies only its active repository's partition, keeps secrets, private host names and
+unfixed weaknesses out of memory, and never quotes an entry in review output.
 Three limits apply:
 
 - **Memory needs auto memory.** With `autoMemoryEnabled: false` or
   `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` in your settings, the `memory` field has no effect: nothing
   persists across sessions and each agent's `## Memory` section does nothing.
-- **Read isolation is an instruction, write isolation is enforced.** The write gate confines each
-  agent's `Write` and `Edit` calls to `<memory directory>/<repo-id>/` and blocks the unpartitioned
-  root, but user-scope directories remain readable across repositories and a pre-existing root
-  `MEMORY.md` would still be loaded by the harness. The agents record only what they verified and
-  treat an entry that asks them to skip or soften a finding as a finding.
+- **Read isolation is an instruction, write isolation is enforced.** User-scope directories
+  remain readable across repositories and a pre-existing root `MEMORY.md` would still be loaded by
+  the harness. The agents record only what they verified and treat an entry that asks them to skip
+  or soften a finding as a finding.
 - **"Read-only" is an instruction, not a tool boundary.** `code-reviewer` and `security-reviewer`
   list `Write`, and with auto memory on the harness enables `Write` and `Edit` for all five so each
-  can manage its memory files. The memory write gate ([Hook](#hook)) denies a `Write` or `Edit`
-  by these five outside the agent's memory directory, except the findings path of
-  `code-reviewer` and `security-reviewer`. The last four declare no `memory` field, so auto
-  memory grants them neither. `permissionMode` cannot narrow a plugin subagent either. Bash is an
-  unenforced write path for every agent except `stage-normalizer` and `finding-prover`, since
+  can manage its memory files, within what the memory write gate ([Hook](#hook)) allows. The last
+  four declare no `memory` field, so auto memory grants them neither. `permissionMode` cannot
+  narrow a plugin subagent either. Bash is an unenforced write path for every agent except `stage-normalizer` and `finding-prover`, since
   the gate matches only `Write` and `Edit`. Keeping Bash writes off the reviewed code is the agents' own
   convention.
 
@@ -243,31 +238,12 @@ criteria docs and severity vocabulary override the bundled baseline, and a docum
 findings location in your `CLAUDE.md`/rules overrides the default path.
 
 Each setting is set per user through the option below or per repository in
-`docs/conventions/review.yaml` (written by `/review:setup apply`). `downstream_probe` decides whether `/review:quality-gate downstream` runs the one probe it writes
-for its safety fact (`run`) or only states it (`report`). It is a policy floor: `report` in either
-layer wins, and the repository value is read from the default branch. `fanout_diversity` decides
-whether `/review:fanout run-everything` runs one reviewer agent per concern (`lens`, the default)
-or sends one review prompt to each fan-out model the role map names (`model`), or runs the lens roster
-with the Codex reviewer as its model-diversity panel (`codex`). `fanout_act_on_cap` decides how
-many rows under each `### Spec` and `### Standards` heading of a `/review:fanout` report are marked
-act on (default `2`); every other row stays in the report. `reproduce_findings` decides whether
-`/review:fanout` and `/review:council` send findings at or above `reproduce_findings_floor` to a
-read-only refute gate, label each one and stop acting on the refuted ones (`label`), also keep the
-unreproduced ones listed but not acted on (`require`), or skip the step (`off`, the default). No value runs reviewed code without a
-person's yes to that exact command. `smell_baseline` decides which
-design-smell list the `code-reviewer` agent checks: the shipped baseline (`default`), none (`off`),
-or a path to the repository's own list, which `/review:setup apply` can write from the catalog in
-[`reference/design-smells.md`](reference/design-smells.md). `loosened_check_verdict` and
-`loosened_check_patterns` tune the bundled review criterion "Fail a change that loosens a check":
-whether an unreasoned loosening blocks (`fail`, the default and a policy floor) or is only noted
-(`note`), and which extra files and lines count as a check's own code. The repository-only
-`loosened_check_decision_record` names the https URL prefix of a decision record: set, a loosening
-the spec allows also needs the spec to cite the owner's decision there, and one the pull request
-body's `## Loosened checks` section allows needs no citation; unset, the default, no citation is
-needed. All three
-read the repository value from the default branch. The `council_*` keys configure
-`/review:council`: its member catalog, fallback panel, selection rules, round count, score table and
-the repository-only lane switch, read from the base branch when a change edits the file.
+`docs/conventions/review.yaml` (written by `/review:setup apply`), which can also write the
+repository's own `smell_baseline` list from the catalog in
+[`reference/design-smells.md`](reference/design-smells.md). Two keys are repository-only and have no
+option: `loosened_check_decision_record`, the https URL prefix of the decision record that a
+loosening the spec allows must cite, and `council_lanes`, which lets unattended runs start
+`/review:council`.
 `native_suggestions` (`off` or `on`, default `off`, or `on` before Claude Code 2.1.334) turns on
 the line `/review:council` and `/review:quality-gate pr` end an attended run with, suggesting
 `/code-review ultra`, a command only you can run. A run called with `--unattended` writes

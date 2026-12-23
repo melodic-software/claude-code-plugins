@@ -140,9 +140,12 @@ if [[ -z "$threshold" ]]; then
   [[ -n "$threshold" ]] || threshold=40
 fi
 
-ecosystem="$(sed -n 's/^[[:space:]]*"ecosystem"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$graph" | head -n 1)"
-message="$(sed -n 's/^[[:space:]]*"message"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$graph" | head -n 1)"
-generated_on="$(sed -n 's/^[[:space:]]*"generated_on"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$graph" | head -n 1)"
+record_string() {
+  sed -n 's/^[[:space:]]*"'"$1"'"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$graph" | head -n 1
+}
+ecosystem="$(record_string ecosystem)"
+message="$(record_string message)"
+generated_on="$(record_string generated_on)"
 [[ -n "$generated_on" ]] || generated_on="unknown"
 [[ -n "$ecosystem" ]] || ecosystem="unknown"
 # shellcheck disable=SC1003 # the backslash is a tr operand, not an escape
@@ -426,7 +429,7 @@ END {
       for (i = 1; i <= nn; i++) {
         id = nid[i]
         if (!(id in is_project)) continue
-        if (path[id] == container) { chosen = id; hits = 1; break }
+        if (path[id] == container) { chosen = id; break }
       }
       if (chosen == "") {
         for (i = 1; i <= nn; i++) {
@@ -512,12 +515,7 @@ END {
   note = "Aggregated: no."
   if (thin == "no" && ncomp > threshold + 0) {
     reduced = 0
-    delete ug
-    nu = 0
-    for (i = 1; i <= ncomp; i++) {
-      id = comps[i]
-      if (!(gcur[id] in ug)) { ug[gcur[id]] = 1; nu++ }
-    }
+    nu = count_groups()
     # The current groups are already under the threshold, but the components
     # are not. Collapse to one node per group. That is the aggregation.
     if (nu < ncomp && nu <= threshold + 0) reduced = 1
@@ -529,11 +527,7 @@ END {
       if (!moved) break
       for (i = 1; i <= ncomp; i++) gcur[comps[i]] = parent_group(gcur[comps[i]])
       reduced = 1
-      delete ug
-      nu = 0
-      for (i = 1; i <= ncomp; i++) {
-        if (!(gcur[comps[i]] in ug)) { ug[gcur[comps[i]]] = 1; nu++ }
-      }
+      nu = count_groups()
     }
     if (reduced && nu < ncomp) {
       aggregated = "yes"
@@ -548,7 +542,6 @@ END {
   printf "status\tok\n"
   printf "meta\tcontainer_name\t%s\n", safe(name[chosen])
   printf "meta\tcontainer_id\t%s\n", safe(chosen)
-  printf "meta\tgrouping\t%s\n", groupby
   printf "meta\taggregated\t%s\n", aggregated
   printf "meta\taggregate_note\t%s\n", note
   printf "meta\tthin\t%s\n", thin
@@ -560,7 +553,6 @@ END {
   printf "meta\tset_aside\t%d\n", nset
   printf "meta\tviolations\t%d\n", nviol
   printf "meta\tlayers_declared\t%s\n", (nlayers > 0 ? "yes" : "no")
-  printf "meta\tthreshold\t%d\n", threshold + 0
 
   if (thin == "yes") {
     printf "meta\tdrawn_edges\t0\n"
@@ -576,14 +568,13 @@ END {
     if (!(efrom[i] in reached)) continue
     er++
     eorder[er] = i
+    ekey[i] = name[efrom[i]] "\t" name_of_to(i) "\t" ekind[i] "\t" eevidence[i]
   }
   for (i = 1; i <= er; i++)
     for (j = i + 1; j <= er; j++) {
       a = eorder[i]
       b = eorder[j]
-      as = name[efrom[a]] "\t" name_of_to(a) "\t" ekind[a] "\t" eevidence[a]
-      bs = name[efrom[b]] "\t" name_of_to(b) "\t" ekind[b] "\t" eevidence[b]
-      if (bs < as) { t = eorder[i]; eorder[i] = eorder[j]; eorder[j] = t }
+      if (ekey[b] < ekey[a]) { t = eorder[i]; eorder[i] = eorder[j]; eorder[j] = t }
     }
   for (i = 1; i <= er; i++) {
     a = eorder[i]
@@ -605,6 +596,14 @@ function is_violation(from, to,   lf, lt) {
   lt = layer_of(to)
   if (!(lf in layer_index) || !(lt in layer_index)) return 0
   return layer_index[lf] > layer_index[lt]
+}
+function count_groups(   i, g, counted, n) {
+  n = 0
+  for (i = 1; i <= ncomp; i++) {
+    g = gcur[comps[i]]
+    if (!(g in counted)) { counted[g] = 1; n++ }
+  }
+  return n
 }
 function group_key(g) {
   if (groupby == "layer") {
@@ -667,9 +666,8 @@ function lc4_close() {
   printf "lc4\t  }\n"
   printf "lc4\t}\n"
 }
-function emit_components(   i, id, g, gi, members, nm, label, vio, drawn) {
+function emit_components(   i, id, g, gi, members, nm, label, vio) {
   collect_groups()
-  drawn = 0
   diagram_open()
   for (gi = 1; gi <= ng; gi++) {
     g = groups[gi]
@@ -704,14 +702,12 @@ function emit_components(   i, id, g, gi, members, nm, label, vio, drawn) {
     if (vio) label = label ", layer violation"
     printf "puml\tRel(%s, %s, \"%s\"%s)\n", alias[efrom[i]], alias[edge_to[i]], label, (vio ? ", $tags=\"layer-violation\"" : "")
     lc4_rel(fqn[efrom[i]], fqn[edge_to[i]], label, vio)
-    drawn++
   }
   lc4_close()
-  printf "meta\tdrawn_edges\t%d\n", drawn
+  printf "meta\tdrawn_edges\t%d\n", ninternal
 }
-function emit_aggregated(   i, g, gi, label, drawn, key, fc, tc, nm) {
+function emit_aggregated(   i, g, gi, label, key, fc, tc, nm) {
   collect_groups()
-  drawn = 0
   diagram_open()
   for (gi = 1; gi <= ng; gi++) {
     g = groups[gi]
@@ -727,9 +723,6 @@ function emit_aggregated(   i, g, gi, label, drawn, key, fc, tc, nm) {
     printf "lc4\t      }\n"
   }
   container_close()
-  delete pair_count
-  delete pair_vio
-  delete pair_label
   np = 0
   for (i = 1; i <= ne; i++) {
     if (eclass[i] != "project") continue
@@ -761,10 +754,9 @@ function emit_aggregated(   i, g, gi, label, drawn, key, fc, tc, nm) {
     if (pair_vio[key]) label = label ", layer violation"
     printf "puml\tRel(%s, %s, \"%s\"%s)\n", galias[pair_from[key]], galias[pair_to[key]], label, (pair_vio[key] ? ", $tags=\"layer-violation\"" : "")
     lc4_rel("c4system.c4container." galias[pair_from[key]], "c4system.c4container." galias[pair_to[key]], label, pair_vio[key])
-    drawn++
   }
   lc4_close()
-  printf "meta\tdrawn_edges\t%d\n", drawn
+  printf "meta\tdrawn_edges\t%d\n", np
 }
 AWK
 
@@ -811,10 +803,6 @@ while IFS=$'\t' read -r kind payload || [[ -n "${kind:-}" ]]; do
   esac
 done <"$tmp"
 
-meta_get() {
-  printf '%s' "${META[$1]:-}"
-}
-
 if [[ "$status" == "choice" || "$status" == "error" ]]; then
   printf 'render-components.sh: %s\n' "$status_msg" >&2
   for c in "${choices[@]+"${choices[@]}"}"; do
@@ -835,27 +823,25 @@ if [[ "$status" == "empty" ]]; then
 fi
 [[ "$status" == "ok" ]] || die "the graph produced no component view" 1
 
-cname="$(meta_get container_name)"
-cid="$(meta_get container_id)"
-grouping="$(meta_get grouping)"
-agg="$(meta_get aggregated)"
-note="$(meta_get aggregate_note)"
-thin="$(meta_get thin)"
-ncomp="$(meta_get components)"
-nedges="$(meta_get edges)"
-ndrawn="$(meta_get drawn_edges)"
-[[ -n "$ndrawn" ]] || ndrawn=0
-nviol="$(meta_get violations)"
-next="$(meta_get external)"
-nunr="$(meta_get unresolved)"
-noutside="$(meta_get outside)"
-nset="$(meta_get set_aside)"
-layers_declared="$(meta_get layers_declared)"
+cname="${META[container_name]:-}"
+cid="${META[container_id]:-}"
+agg="${META[aggregated]:-}"
+note="${META[aggregate_note]:-}"
+thin="${META[thin]:-}"
+ncomp="${META[components]:-}"
+nedges="${META[edges]:-}"
+ndrawn="${META[drawn_edges]:-}"
+nviol="${META[violations]:-}"
+next="${META[external]:-}"
+nunr="${META[unresolved]:-}"
+noutside="${META[outside]:-}"
+nset="${META[set_aside]:-}"
+layers_declared="${META[layers_declared]:-}"
 
 {
   md_header
   printf 'Container: %s (`%s`).\n' "$cname" "$cid"
-  printf 'Grouping: %s.\n' "$grouping"
+  printf 'Grouping: %s.\n' "$groupby"
   if [[ "$thin" == "yes" ]]; then
     printf 'Dialect: diagram_dialect.system=%s. No diagram is drawn for a thin result.\n\n' "$dialect"
     printf 'Thin result: yes. Container `%s` is a single module with no internal component edges. A one-box diagram is not the answer.\n\n' "$cname"

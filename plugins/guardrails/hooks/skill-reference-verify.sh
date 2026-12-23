@@ -24,6 +24,8 @@ source "$_HOOK_SELF/hook-file-path.sh" || exit 70
 source "$_HOOK_SELF/hook-output.sh" || exit 70
 # shellcheck source=hook-telemetry.sh
 source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
+# shellcheck source=git-dir.sh
+source "$_HOOK_SELF/git-dir.sh" || exit 70
 
 hook::ctx_reset
 
@@ -84,36 +86,12 @@ case "$TOOL" in
 esac
 [[ -n "$SCAN_CONTENT" ]] || exit 0
 
-srv_git_dir_to() {
-  local g="$REPO_ROOT/.git" line
-  if [[ -d "$g" ]]; then
-    printf -v "$1" '%s' "$g"
-    return 0
-  fi
-  if [[ -f "$g" ]]; then
-    IFS= read -r line <"$g" || return 1
-    line=${line%$'\r'}
-    [[ "$line" == 'gitdir:'* ]] || return 1
-    line=${line#gitdir:}
-    line=${line#"${line%%[![:space:]]*}"}
-    if [[ "$line" != /* && "$line" != [A-Za-z]:[/\\]* ]]; then
-      line="$REPO_ROOT/$line"
-    fi
-    printf -v "$1" '%s' "$line"
-    return 0
-  fi
-  return 1
-}
-
 declare -A PLUGIN_DIR=() PLUGIN_SKILL_PATHS=()
-PLUGIN_INDEX_BUILT=0
 build_plugin_index() {
-  ((PLUGIN_INDEX_BUILT)) && return 0
-  PLUGIN_INDEX_BUILT=1
   local m pdir pname paths line body git_dir="" cache_file="" use_cache=0 i start last
   local -a rows=() hdr=()
   local -A seen=()
-  if srv_git_dir_to git_dir; then
+  if guard::git_dir_to git_dir "$REPO_ROOT"; then
     cache_file="$git_dir/guardrails-skill-index"
   fi
   if [[ -n "$cache_file" && -f "$cache_file" ]]; then
@@ -225,6 +203,7 @@ skill_resolves() {
 }
 
 emit_refs() {
+  [[ "$1" == *'`/'* ]] || return 0
   # shellcheck disable=SC2016  # backticks are literal ERE data, not expansions
   printf '%s' "$1" | grep -oE '`[^`]+`' 2>/dev/null |
     sed -E 's/^`+//; s/`+$//' |
@@ -305,6 +284,7 @@ reconstruct_partial_edit() {
   content=$(<"$FILE") || return 0
   ((${#content} <= RECONSTRUCT_MAX_CHARS)) || return 0
   content=${content//$'\r'/}
+  [[ "$content" == *'`/'* ]] || return 0
 
   local ctx="" nspan=0 anchor alen off hs he line cap kib located_whole=0
   local -a offs=() anchors=() keep=()

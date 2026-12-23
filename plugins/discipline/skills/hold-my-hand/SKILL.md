@@ -108,7 +108,7 @@ many steps there are, never to the grammar inside a step.
 ## One thing per phase
 
 Ask at most one question in a phase, and never present a menu. When a choice
-arises, make it, and record it in one line:
+arises, make it, and record it with its reason in one line, never the pick alone:
 
 ```text
 Decision: using PowerShell rather than WSL, because the runner service is registered on Windows.

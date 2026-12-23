@@ -5,13 +5,15 @@ import { mkdtempSync, readFileSync, rmSync, mkdirSync, writeFileSync } from 'nod
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { systemClock } from '../src/adapters/clock/system.mjs';
 import { createTediousDriver } from '../src/adapters/driver/tedious.mjs';
 import { DEFAULT_LIMITS, IDLE_TIMEOUT_MS, POOL_MAX } from '../src/kernel/config/defaults.mjs';
+import { bindAllowList } from '../src/kernel/config/registration.mjs';
 import { APP_NAME } from '../src/kernel/session/session.mjs';
-import { createTediousExecutor } from '../src/main.mjs';
+import { createServer as createMcpServer, createTediousExecutor } from '../src/main.mjs';
 
 const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SELF = fileURLToPath(import.meta.url);
@@ -40,9 +42,9 @@ const READER_USER = 'measure_reader';
 const BASELINE_APP = 'measure-baseline';
 const WRITER_APP = 'measure-writer';
 const READER_AUTH = { type: 'sql-login', user: { env: 'MEASURE_SQL_USER' }, password: { env: 'MEASURE_SQL_PASSWORD' } };
+const readerEnv = (password) => ({ MEASURE_SQL_USER: READER_USER, MEASURE_SQL_PASSWORD: password });
 const SCAN = 'SELECT MAX(LEN(payload)) AS longest FROM dbo.items;';
 
-const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const now = () => performance.now();
 const password = () => `Aa1!${randomBytes(18).toString('base64url')}`;
 const hasMarkers = (text) => text.includes(START) && text.includes(END);
@@ -170,7 +172,7 @@ async function measure() {
     );
     const digest = docker(['image', 'inspect', '--format', '{{index .RepoDigests 0}}', image]);
     const lab = await Lab.open({ port, sa, reader });
-    const lines = await runAll(lab, { image, digest, port, reader, work, runs, old });
+    const lines = await runAll(lab, { image, digest, reader, work, runs, old });
     await lab.close();
 
     const current = readFileSync(docPath, 'utf8');
@@ -333,7 +335,7 @@ function registration(lab, limits) {
 async function executorFor(lab, limits, options = {}) {
   return createTediousExecutor(registration(lab, limits), {
     driver: await trustingDriver(),
-    env: { MEASURE_SQL_USER: READER_USER, MEASURE_SQL_PASSWORD: lab.reader },
+    env: readerEnv(lab.reader),
     ...options,
   });
 }
@@ -441,7 +443,7 @@ function serverProcess({ config, cwd, reader, calls, sql, children, environments
   const launch = environments.flatMap((environment) => ['--environment', environment]);
   const child = spawn(process.execPath, [SELF, '--serve', '--config', config, ...launch], {
     cwd,
-    env: { ...process.env, MEASURE_SQL_USER: READER_USER, MEASURE_SQL_PASSWORD: reader },
+    env: { ...process.env, ...readerEnv(reader) },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   children.push(child);
@@ -485,6 +487,10 @@ function serverProcess({ config, cwd, reader, calls, sql, children, environments
     return latencies;
   })();
 }
+
+const killRunning = (children) => {
+  for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill();
+};
 
 function writeConfig(lab, work, environments, limits) {
   const cwd = join(work, 'cwd');
@@ -530,14 +536,13 @@ async function topology(lab, { work, reader }, { processes, environments = ['loc
     ).flat();
     wallMs = Math.round(now() - began);
   } finally {
-    for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill();
+    killRunning(children);
     writing = false;
     sample = await stopSampler();
     await writerLoop;
     writer.close();
   }
   if (writerError) throw writerError;
-  latencies.sort((a, b) => a - b);
   return {
     processes,
     environments: environments.length,
@@ -546,8 +551,8 @@ async function topology(lab, { work, reader }, { processes, environments = ['loc
     pairs: sample.pairs,
     tableLocks: sample.tableLocks,
     open: await lab.openTransactions(APP_NAME),
-    medianMs: Math.round(latencies[Math.floor(latencies.length / 2)]),
-    maxMs: Math.round(latencies.at(-1)),
+    medianMs: Math.round(median(latencies)),
+    maxMs: Math.round(Math.max(...latencies)),
     wallMs,
     writerMaxMs: Math.round(Math.max(...writes)),
   };
@@ -585,7 +590,7 @@ async function grantsDuring(lab, { work, reader }, { limits, sql }) {
   try {
     await serverProcess({ config, cwd, reader, calls: 1, sql, children });
   } finally {
-    for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill();
+    killRunning(children);
     stop = true;
   }
   const failure = await sampling;
@@ -612,19 +617,24 @@ const withinHints = (s) => s.dop <= HINTS.maxDop && s.requested <= Math.max(s.re
 const pastHints = (s) => s.dop > 1 && s.requested > grantCap(s.poolMaxKb);
 
 const mean = (values) => values.reduce((sum, value) => sum + value, 0) / values.length;
+const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
+const tableRow = (...cells) => `| ${cells.join(' | ')} |`;
+const tableHead = (...names) => [tableRow(...names), tableRow(...names.map(() => '---'))];
+
+const localBinding = (bind, port) =>
+  bind({ schemaVersion: 1, environments: { local: { server: '127.0.0.1', port, databases: [DB], auth: READER_AUTH } } }, ['local']).get('local');
+const localServer = (create, binding, executor) =>
+  create({ state: { write: false, environments: new Map([['local', { binding, executor }]]) }, clock: systemClock });
 
 /** S137 live arms: SELECT 1 through the old executor and through the new server's tools/call, each on its own pooled connection. */
 async function overheadArms(lab, old) {
   const sql = 'SELECT 1 AS one;';
   const driver = await trustingDriver();
-  const env = { MEASURE_SQL_USER: READER_USER, MEASURE_SQL_PASSWORD: lab.reader };
+  const env = readerEnv(lab.reader);
   const oldExecutor = old.createTediousExecutor(registration(lab, DEFAULT_LIMITS), { driver, env });
-  const { createServer: createMcpServer } = await import('../src/main.mjs');
-  const { bindAllowList } = await import('../src/kernel/config/registration.mjs');
-  const config = { schemaVersion: 1, environments: { local: { server: '127.0.0.1', port: lab.port, databases: [DB], auth: READER_AUTH } } };
-  const binding = bindAllowList(config, ['local']).get('local');
+  const binding = localBinding(bindAllowList, lab.port);
   const newExecutor = createTediousExecutor(binding, { driver, env });
-  const server = createMcpServer({ state: { write: false, environments: new Map([['local', { binding, executor: newExecutor }]]) }, clock: systemClock });
+  const server = localServer(createMcpServer, binding, newExecutor);
   let id = 0;
   const arms = {
     old: async () => {
@@ -662,14 +672,8 @@ async function overheadArms(lab, old) {
 
 /** S137 pure-module arm: each tree's tools/call path over an executor that does no I/O, in microseconds per call. */
 async function microbenchmark(old) {
-  const { createServer: createMcpServer } = await import('../src/main.mjs');
-  const { bindAllowList } = await import('../src/kernel/config/registration.mjs');
-  const config = { schemaVersion: 1, environments: { local: { server: '127.0.0.1', port: 1433, databases: [DB], auth: READER_AUTH } } };
   const executor = { query: async () => ({ columns: ['one'], rows: [[1]], rowCount: 1, truncated: false }) };
-  const serverOf = (create, bind) => {
-    const binding = bind(config, ['local']).get('local');
-    return create({ state: { write: false, environments: new Map([['local', { binding, executor }]]) }, clock: systemClock });
-  };
+  const serverOf = (create, bind) => localServer(create, localBinding(bind, 1433), executor);
   const servers = { old: serverOf(old.createServer, old.bindAllowList), new: serverOf(createMcpServer, bindAllowList) };
   const message = (id) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'query', arguments: { sql: 'SELECT 1 AS one;' } } });
   const time = async (server) => {
@@ -708,7 +712,7 @@ async function runAll(lab, { image, digest, reader, work, runs, old }) {
   const env = await setup(lab);
   const out = [];
   const date = new Date().toISOString().slice(0, 10);
-  const row = (...cells) => out.push(`| ${cells.join(' | ')} |`);
+  const row = (...cells) => out.push(tableRow(...cells));
   const NO_TIMEOUT = 600_000;
   const HOLD = 8_000;
 
@@ -720,8 +724,7 @@ async function runAll(lab, { image, digest, reader, work, runs, old }) {
 
   console.error('read controls under a held row lock');
   out.push('', `### Read controls while a writer holds a row lock for ${HOLD} ms`, '');
-  row('Reader', 'Lock timeout (ms)', 'Request timeout (ms)', 'Outcome', 'Blocked (ms)', 'Lock-wait samples', 'Open transactions after');
-  row('---', '---', '---', '---', '---', '---', '---');
+  out.push(...tableHead('Reader', 'Lock timeout (ms)', 'Request timeout (ms)', 'Outcome', 'Blocked (ms)', 'Lock-wait samples', 'Open transactions after'));
   const none = await blockedRead(lab, { ...DEFAULT_LIMITS, lockTimeoutMs: -1, requestTimeoutMs: NO_TIMEOUT }, HOLD);
   row('executor, no lock or request timeout', '-1', 'none', none.outcome, none.blockedMs, none.lockWaits, none.open);
   for (const lockTimeoutMs of [500, 1_000, 2_000, 5_000]) {
@@ -739,8 +742,7 @@ async function runAll(lab, { image, digest, reader, work, runs, old }) {
 
   console.error('transaction left open by the statement');
   out.push('', '### A statement that opens a transaction (sent past the reject list)', '');
-  row('Reader', 'Outcome', 'Open transactions after');
-  row('---', '---', '---');
+  out.push(...tableHead('Reader', 'Outcome', 'Open transactions after'));
   const rawOpen = await openedTransaction(lab, false);
   row('raw session, connection kept', rawOpen.outcome, rawOpen.open);
   const execOpen = await openedTransaction(lab, true);
@@ -748,14 +750,12 @@ async function runAll(lab, { image, digest, reader, work, runs, old }) {
 
   console.error('isolation');
   out.push('', '### Pinned isolation: writer wait on a reader transaction held 3000 ms', '');
-  row('Reader isolation', 'Writer waited (ms)');
-  row('---', '---');
+  out.push(...tableHead('Reader isolation', 'Writer waited (ms)'));
   for (const level of ['READ COMMITTED', 'REPEATABLE READ', 'SERIALIZABLE']) row(level, await writerWaitUnder(lab, level, 3_000));
 
   console.error('row cap');
   out.push('', `### Row cap: \`SELECT id, payload\` over ${ROWS} rows, no contention`, '');
-  row('Row cap', 'Rows returned', 'Truncated', 'Call (ms)', 'Open transactions after');
-  row('---', '---', '---', '---', '---');
+  out.push(...tableHead('Row cap', 'Rows returned', 'Truncated', 'Call (ms)', 'Open transactions after'));
   for (const rowCap of [100, 1_000, 10_000, ROWS + 1]) {
     const r = await cappedRead(lab, rowCap);
     row(rowCap > ROWS ? 'none' : rowCap, r.rows, r.truncated, r.ms, r.open);
@@ -782,8 +782,7 @@ async function runAll(lab, { image, digest, reader, work, runs, old }) {
   console.error('process topology');
   out.push('', `### Process topology: N stdio server processes, 4 concurrent \`query\` calls each, pool max ${POOL_MAX}, idle close ${IDLE_TIMEOUT_MS} ms`, '');
   out.push(`A writer updates one random row in autocommit every 20 ms throughout. The whole table ran ${runs} times.`, '');
-  row('Run', 'Processes', 'Calls', 'Peak agent sessions', 'Call median (ms)', 'Call max (ms)', 'Wall (ms)', 'Writer max (ms)', 'Open transactions after');
-  row('---', '---', '---', '---', '---', '---', '---', '---', '---');
+  out.push(...tableHead('Run', 'Processes', 'Calls', 'Peak agent sessions', 'Call median (ms)', 'Call max (ms)', 'Wall (ms)', 'Writer max (ms)', 'Open transactions after'));
   const results = [];
   const shared = [];
   for (let run = 1; run <= runs; run += 1) {
@@ -813,10 +812,9 @@ function environmentRows(shared, separate, runs) {
   const d = DEFAULT_LIMITS;
   const out = ['', `### One process serving K environments, 4 concurrent \`query\` calls each, pool max ${POOL_MAX} per environment`, ''];
   out.push('The same writer runs throughout. Each environment has its own pool; the rows ran in the same runs as the table above.', '');
-  out.push('| Run | Environments (K) | Calls | Peak agent sessions | K x pool max | Call median (ms) | Call max (ms) | Wall (ms) | Writer max (ms) | Open transactions after |');
-  out.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+  out.push(...tableHead('Run', 'Environments (K)', 'Calls', 'Peak agent sessions', 'K x pool max', 'Call median (ms)', 'Call max (ms)', 'Wall (ms)', 'Writer max (ms)', 'Open transactions after'));
   for (const t of shared) {
-    out.push(`| ${t.run} | ${t.environments} | ${t.calls} | ${t.peakSessions} | ${t.environments * POOL_MAX} | ${t.medianMs} | ${t.maxMs} | ${t.wallMs} | ${t.writerMaxMs} | ${t.open} |`);
+    out.push(tableRow(t.run, t.environments, t.calls, t.peakSessions, t.environments * POOL_MAX, t.medianMs, t.maxMs, t.wallMs, t.writerMaxMs, t.open));
   }
   const lockTimeouts = shared.flatMap((t) => t.pairs).filter((p) => p.waiter === 'agent' && p.wait === 'lock' && p.longestMs >= d.lockTimeoutMs);
   const wrongPeak = shared.filter((t) => t.peakSessions !== t.environments * POOL_MAX);
@@ -824,7 +822,6 @@ function environmentRows(shared, separate, runs) {
   out.push('', lockTimeouts.length === 0 && wrongPeak.length === 0 && open === 0
     ? `K-environment check: PASS. Every run's peak agent sessions equal K x pool max, no agent lock wait reached the lock timeout (${d.lockTimeoutMs} ms), every call returned within the request timeout (${d.requestTimeoutMs} ms), and no transaction was left open.`
     : `K-environment check: FAIL. ${wrongPeak.length} row(s) with peak sessions other than K x pool max, ${lockTimeouts.length} agent lock wait(s) at the lock timeout, ${open} open transaction(s).`);
-  const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
   const verdicts = [1, 2, 4].map((k) => {
     const kMedian = median(shared.filter((t) => t.environments === k).map((t) => t.writerMaxMs));
     const processMax = Math.max(...separate.filter((t) => t.processes === k).map((t) => t.writerMaxMs));
@@ -840,8 +837,7 @@ async function hintRows(lab, ctx, runs) {
   out.push('Each call runs a parallel sort through a server process; `sys.dm_exec_query_memory_grants` is sampled every 20 ms while it runs.');
   out.push('Each arm and run sends its own statement text, so memory-grant and DOP feedback on one cannot shrink another. Cap is');
   out.push('ceil(maxGrantPercent / 100 x the resource pool\'s `max_memory_kb`); `MaxQueryMemory` is read from the in-flight plan.', '');
-  out.push('| Run | Arm | Samples | Max dop | Max requested (KB) | Required (KB) | Ideal (KB) | Max granted (KB) | Pool max_memory_kb | Cap (KB) | MaxQueryMemory (KB) |');
-  out.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+  out.push(...tableHead('Run', 'Arm', 'Samples', 'Max dop', 'Max requested (KB)', 'Required (KB)', 'Ideal (KB)', 'Max granted (KB)', 'Pool max_memory_kb', 'Cap (KB)', 'MaxQueryMemory (KB)'));
   const hinted = [];
   const baseline = [];
   for (let run = 1; run <= runs; run += 1) {
@@ -851,8 +847,7 @@ async function hintRows(lab, ctx, runs) {
     hinted.push(...capped);
     for (const r of [grantRow(run, 'baseline', plain), grantRow(run, 'hinted', capped)]) {
       const cell = (value) => (value === null ? 'none' : value);
-      out.push(`| ${r.run} | ${r.arm} | ${r.samples} | ${cell(r.dop)} | ${cell(r.requested)} | ${cell(r.required)} | ${cell(r.ideal)} | ` +
-        `${cell(r.granted)} | ${cell(r.poolMaxKb)} | ${cell(r.cap)} | ${r.maxQueryMemory === null ? 'absent' : r.maxQueryMemory} |`);
+      out.push(tableRow(r.run, r.arm, r.samples, cell(r.dop), cell(r.requested), cell(r.required), cell(r.ideal), cell(r.granted), cell(r.poolMaxKb), cell(r.cap), r.maxQueryMemory === null ? 'absent' : r.maxQueryMemory));
     }
   }
   const hintedHold = hinted.length > 0 && hinted.every(withinHints);
@@ -868,22 +863,21 @@ async function overheadRows(lab, old, runs) {
   out.push(`Old arm: the executor at ${old.ref}, extracted with git archive into a temporary directory with its own dependencies.`);
   out.push(`New arm: this tree's server handling \`tools/call\` in process. ${ARM_CALLS} calls per arm per run on one pooled connection each, in`);
   out.push(`alternating blocks of ${ARM_BLOCK}. The microbenchmark row runs each tree's \`tools/call\` path over an executor with no I/O, ${MICRO_CALLS} calls a round.`, '');
-  out.push('| Run | Old (ms per call) | New (ms per call) | New minus old (ms) |');
-  out.push('| --- | --- | --- | --- |');
+  out.push(...tableHead('Run', 'Old (ms per call)', 'New (ms per call)', 'New minus old (ms)'));
   const arms = await overheadArms(lab, old);
   const means = [];
   try {
     for (let run = 1; run <= runs; run += 1) {
       const m = await arms.run(run);
       means.push(m);
-      out.push(`| ${run} | ${m.old.toFixed(3)} | ${m.new.toFixed(3)} | ${(m.new - m.old).toFixed(3)} |`);
+      out.push(tableRow(run, m.old.toFixed(3), m.new.toFixed(3), (m.new - m.old).toFixed(3)));
     }
   } finally {
     await arms.close();
   }
   const micro = await microbenchmark(old);
   console.error(`microbenchmark (us per call): old ${micro.rounds.old.map((v) => v.toFixed(2)).join(', ')}; new ${micro.rounds.new.map((v) => v.toFixed(2)).join(', ')}`);
-  out.push(`| microbenchmark (us per call, no I/O) | ${micro.old.toFixed(2)} | ${micro.new.toFixed(2)} | ${(micro.new - micro.old).toFixed(2)} |`);
+  out.push(tableRow('microbenchmark (us per call, no I/O)', micro.old.toFixed(2), micro.new.toFixed(2), (micro.new - micro.old).toFixed(2)));
   const olds = means.map((m) => m.old);
   const difference = mean(means.map((m) => m.new)) - mean(olds);
   const spread = Math.max(...olds) - Math.min(...olds);
@@ -904,15 +898,13 @@ function attribution(results, runs) {
   if (rows.length === 0) {
     out.push('No task of an agent session or the writer waited on another task in any run.');
   } else {
-    out.push('| Run | Processes | Waiter | Blocker | Blocker waiting | Wait class | Wait types | Peak waiting tasks | Longest wait (ms) |');
-    out.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+    out.push(...tableHead('Run', 'Processes', 'Waiter', 'Blocker', 'Blocker waiting', 'Wait class', 'Wait types', 'Peak waiting tasks', 'Longest wait (ms)'));
     for (const r of rows) {
-      out.push(`| ${r.run} | ${r.processes} | ${r.waiter} | ${r.blocker} | ${r.blockerWaiting} | ${r.wait} | ${r.types.join(', ')} | ${r.peak} | ${r.longestMs} |`);
+      out.push(tableRow(r.run, r.processes, r.waiter, r.blocker, r.blockerWaiting, r.wait, r.types.join(', '), r.peak, r.longestMs));
     }
   }
 
   const max = (values) => Math.max(0, ...values);
-  const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
   const writerMax = max(results.map((t) => t.writerMaxMs));
   const tableLocks = max(results.map((t) => t.tableLocks));
   const agentCaused = rows.filter((r) => r.blocker === 'agent' && r.blockerWaiting === 'no');

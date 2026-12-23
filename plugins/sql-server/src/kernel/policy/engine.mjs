@@ -68,6 +68,28 @@ function resolveDatabase(binding, statementClass, requested) {
   return requested;
 }
 
+function checkWrite(state, { environment, write, scripts }, args) {
+  if (write === undefined) {
+    const message = state.write
+      ? `environment ${environment} has no write block naming a write login, so it takes no writes even on a registration started with --write`
+      : WRITE_NOT_OPTED_IN;
+    throw new ToolInputError(message, { code: 'write-not-opted-in', environment });
+  }
+  if (write.mode === 'off') {
+    throw new ToolInputError(`environment ${environment} has write.mode off, so it takes no writes`, { code: 'write-not-opted-in', environment });
+  }
+  if (args.scriptText !== undefined && scripts?.mode !== 'approve') {
+    throw new ToolInputError(`environment ${environment} does not set scripts.mode approve, so it takes no scripts`, { code: 'scripts-not-opted-in', environment });
+  }
+  const { maxRows } = write;
+  if (maxRows !== undefined && args.expectedRows > maxRows) {
+    throw new ToolInputError(`environment ${environment} allows a write to expect at most ${maxRows} rows (write.maxRows)`, {
+      code: 'expected-rows-above-max',
+      environment,
+    });
+  }
+}
+
 /**
  * Where a call runs, decided from the launch allow-list, the bound config and the
  * call's own arguments only, before any connection opens.
@@ -83,24 +105,6 @@ export function decide(state, statementClass, args) {
   if (state.failure !== undefined) throw new ToolInputError(state.failure, { code: 'config-invalid' });
   const environment = resolveEnvironment(state, args.environment);
   const binding = state.environments.get(environment);
-  if (statementClass === 'write' && binding.write === undefined) {
-    const message = state.write
-      ? `environment ${environment} has no write block naming a write login, so it takes no writes even on a registration started with --write`
-      : WRITE_NOT_OPTED_IN;
-    throw new ToolInputError(message, { code: 'write-not-opted-in', environment });
-  }
-  if (statementClass === 'write' && binding.write.mode === 'off') {
-    throw new ToolInputError(`environment ${environment} has write.mode off, so it takes no writes`, { code: 'write-not-opted-in', environment });
-  }
-  if (statementClass === 'write' && args.scriptText !== undefined && binding.scripts?.mode !== 'approve') {
-    throw new ToolInputError(`environment ${environment} does not set scripts.mode approve, so it takes no scripts`, { code: 'scripts-not-opted-in', environment });
-  }
-  const { maxRows } = binding.write ?? {};
-  if (statementClass === 'write' && maxRows !== undefined && args.expectedRows > maxRows) {
-    throw new ToolInputError(`environment ${environment} allows a write to expect at most ${maxRows} rows (write.maxRows)`, {
-      code: 'expected-rows-above-max',
-      environment,
-    });
-  }
+  if (statementClass === 'write') checkWrite(state, binding, args);
   return { environment, database: resolveDatabase(binding, statementClass, args.database) };
 }

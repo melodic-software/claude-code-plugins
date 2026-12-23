@@ -168,6 +168,29 @@ rdt_deadline() {
   ((SECONDS - RDT_T0 < RDT_DEADLINE && SECONDS < RDT_DEADLINE_ABS)) || rdt_block "too-slow"
 }
 
+rdt_charge_scan() {
+  rdt_scanned=$((rdt_scanned + ${#1}))
+  ((rdt_scanned > MAX_COMMAND_LEN)) && rdt_block "eval-too-long"
+  return 0
+}
+
+rdt_unique_prefix_to() {
+  local __up_dest="$1" __up_t="$2" __up_hit="" __up_hits=0 __up_n
+  shift 2
+  for __up_n in "$@"; do
+    if [[ "$__up_n" == "$__up_t" ]]; then
+      printf -v "$__up_dest" '%s' "$__up_n"
+      return 0
+    fi
+    if [[ -n "$__up_t" && "$__up_n" == "$__up_t"* ]]; then
+      __up_hit="$__up_n"
+      __up_hits=$((__up_hits + 1))
+    fi
+  done
+  ((__up_hits == 1)) || __up_hit=""
+  printf -v "$__up_dest" '%s' "$__up_hit"
+}
+
 rdt_remaining_to() {
   rdt_deadline
   local __rr_a=$((RDT_DEADLINE - (SECONDS - RDT_T0))) __rr_b=$((RDT_DEADLINE_ABS - SECONDS))

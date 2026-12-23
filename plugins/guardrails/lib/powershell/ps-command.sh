@@ -13,6 +13,9 @@ PS_HERESTRING_EXPANDABLE_SUBEXPR=0
 PS_REDUCTION_UNTRUSTED=0
 PS_REDUCTION_UNTRUSTED_REASON=""
 PS_QUOTED_SPAN_SAW_EXPANDABLE=0
+PS_GIT_WORD_RE='(^|[[:space:];|&({}"'\''/\:=])git([.]exe)?([^[:alnum:]_/\]|$)'
+PS_COMPUTED_CALL_RE='(^|[[:space:]\;\{\}\(\|\&=])[.\&][[:space:]]*(\$\{[^}]*\}[^[:space:]]*|\$[a-z0-9_:?]+)([[:space:]]+|$)(.*)'
+PS_COMMAND_WORD_WINDOW=18
 PS_SINK_TRIGGER=""
 # Read by the sourcing guard, not within this library.
 # shellcheck disable=SC2034
@@ -52,6 +55,7 @@ ps::payload_has_bare_cr() {
 }
 
 ps::line_confirms_herestring_opener() {
+  [[ "$1" == *@* && "$1" == *[\'\"]* ]] || return 1
   local opener_scan
   ps::_gsub_to opener_scan "$1" "'[^']*'" ''
   ps::_gsub_to opener_scan "$opener_scan" '"([^"\\]|\\.)*"' ''
@@ -187,6 +191,10 @@ ps::_walk_quoted_spans_to() {
   local __wq_text="$2" __wq_mode="$3" __wq_out="" __wq_i=0 __wq_n __wq_j __wq_q __wq_found __wq_c __wq_inner
   __wq_n=${#__wq_text}
   PS_QUOTED_SPAN_SAW_EXPANDABLE=0
+  if [[ "$__wq_text" != *[\'\"]* ]]; then
+    ps::_chomp_to "$1" "$__wq_text"
+    return 0
+  fi
   while ((__wq_i < __wq_n)); do
     __wq_q="${__wq_text:__wq_i:1}"
     if [[ "$__wq_q" == "'" || "$__wq_q" == '"' ]]; then
@@ -374,15 +382,11 @@ ps::has_special_constructs() {
 }
 
 ps::call_target_is_bare_computed() {
-  local lc="${1//\`/}"
-  lc="${lc,,}"
-  [[ "$lc" =~ (^|[[:space:]\;\{\}\(\|\&=])[.\&][[:space:]]*[\$\(] ]]
+  [[ "${1//\`/}" =~ (^|[[:space:]\;\{\}\(\|\&=])[.\&][[:space:]]*[\$\(] ]]
 }
 
 ps::call_target_is_bare_subexpression() {
-  local lc="${1//\`/}"
-  lc="${lc,,}"
-  [[ "$lc" =~ (^|[[:space:]\;\{\}\(\|\&=])[.\&][[:space:]]*\$?\( ]]
+  [[ "${1//\`/}" =~ (^|[[:space:]\;\{\}\(\|\&=])[.\&][[:space:]]*\$?\( ]]
 }
 
 ps::quoted_call_names_writer() {
@@ -498,7 +502,6 @@ ps::blank_bracket_interiors_to() {
 
 ps::computed_call_has_positional_write_signal() {
   local lc="$1" resolve_text="${2-}" rest="" tok count count_lit piped=0 scan depth opens closes target
-  local re_var='(^|[[:space:]\;\{\}\(\|\&=])[.\&][[:space:]]*(\$\{[^}]*\}[^[:space:]]*|\$[a-z0-9_:?]+)([[:space:]]+|$)(.*)'
   local re_pipe='^(.*)[.\&][[:space:]]*\$'
   lc="${lc//\`/}"
   lc="${lc,,}"
@@ -506,7 +509,7 @@ ps::computed_call_has_positional_write_signal() {
     [[ "${BASH_REMATCH[1]}" == *'|'* ]] && piped=1
   fi
   scan="$lc"
-  while [[ "$scan" =~ $re_var ]]; do
+  while [[ "$scan" =~ $PS_COMPUTED_CALL_RE ]]; do
     rest="${BASH_REMATCH[4]}"
     target="${BASH_REMATCH[2]}"
     scan="$rest"
@@ -548,11 +551,10 @@ ps::computed_call_has_positional_write_signal() {
 
 ps::computed_call_has_splat_operand() {
   local lc="$1" rest scan
-  local re_var='(^|[[:space:]\;\{\}\(\|\&=])[.\&][[:space:]]*(\$\{[^}]*\}[^[:space:]]*|\$[a-z0-9_:?]+)([[:space:]]+|$)(.*)'
   lc="${lc//\`/}"
   lc="${lc,,}"
   scan="$lc"
-  while [[ "$scan" =~ $re_var ]]; do
+  while [[ "$scan" =~ $PS_COMPUTED_CALL_RE ]]; do
     rest="${BASH_REMATCH[4]}"
     scan="$rest"
     ps::call_site_operand_region_to rest "$rest"
@@ -565,18 +567,16 @@ ps::computed_call_has_splat_operand() {
 }
 
 ps::call_target_is_interpolating_string() {
-  local lc="${1//\`/}"
-  lc="${lc,,}"
-  [[ "$lc" =~ (^|[[:space:]\;\{\}\(\|\&=])[.\&][[:space:]]*\"[^\"]*\$ ]]
+  [[ "${1//\`/}" =~ (^|[[:space:]\;\{\}\(\|\&=])[.\&][[:space:]]*\"[^\"]*\$ ]]
 }
 
 ps::might_invoke_git() {
   local recovered="${1//\`/}" lc narrowed
   lc="${recovered,,}"
-  if [[ "$lc" =~ (^|[[:space:]\;\|\&\(\{\}\"\'/\\:=])git([.]exe)?([^[:alnum:]_/\\]|$) ]]; then
+  if [[ "$lc" =~ $PS_GIT_WORD_RE ]]; then
     ps::_is_readonly_cmdlet_pipeline "$1" || return 0
     ps::_blank_comparison_operand_literals_to narrowed "$lc"
-    [[ "$narrowed" =~ (^|[[:space:]\;\|\&\(\{\}\"\'/\\:=])git([.]exe)?([^[:alnum:]_/\\]|$) ]] && return 0
+    [[ "$narrowed" =~ $PS_GIT_WORD_RE ]] && return 0
   fi
   [[ "$lc" =~ (^|[^[:alnum:]_-])(iex|invoke-expression)([^[:alnum:]_-]|$) ]] && return 0
   ps::call_target_is_bare_subexpression "$recovered" && return 0
@@ -588,7 +588,7 @@ ps::might_invoke_git() {
 ps::git_command_is_readonly() {
   local recovered="${1//\`/}" lc
   lc="${recovered,,}"
-  [[ "$lc" =~ (^|[[:space:]\;\|\&\(\{\}\"\'/\\:=])git([.]exe)?([^[:alnum:]_/\\]|$) ]] || return 1
+  [[ "$lc" =~ $PS_GIT_WORD_RE ]] || return 1
   while [[ "$lc" =~ (^|[^[:alnum:]_.-])(remote([[:space:]]+(-v|--verbose))?[[:space:]]*([\;\|\}\)]|$)|remote[[:space:]]+(show|get-url)|stash[[:space:]]+(list|show))([^[:alnum:]_.-]|$) ]]; do
     lc="${lc/"${BASH_REMATCH[0]}"/ }"
   done
@@ -721,7 +721,7 @@ ps::git_command_is_interrogation_only() {
   ps::has_launcher "$1" && return 1
   ps::call_target_is_interpolating_string "$recovered" && return 1
   s="$lc"
-  while [[ "$s" =~ (^|[[:space:]\;\|\&\(\{\}\"\'/\\:=])git([.]exe)?([^[:alnum:]_/\\]|$) ]]; do
+  while [[ "$s" =~ $PS_GIT_WORD_RE ]]; do
     n_probe=$((n_probe + 1))
     s="${s#*"${BASH_REMATCH[0]}"}"
   done
@@ -808,6 +808,7 @@ ps::has_launcher() {
   local lc="${1//\`/}" blanked
   lc="${lc,,}"
   [[ "$lc" =~ (^|[[:space:]\;\|\&\(])(start-process|saps|start|pwsh|powershell|cmd|wsl)(\.exe)?([[:space:]]|$) ]] && return 0
+  [[ "$lc" == *'$'* && "$lc" == *=* ]] || return 1
   ps::blank_quoted_spans_to blanked "$lc"
   [[ "$blanked" =~ (^|[[:space:]\;\|\&\(])\$[A-Za-z_][A-Za-z0-9_]*(:[A-Za-z_][A-Za-z0-9_]*)?[[:space:]]*=[[:space:]]*(start-process|saps|start|pwsh|powershell|cmd|wsl)(\.exe)?([[:space:]]|$) ]]
 }
@@ -883,30 +884,17 @@ ps::_at_command_position() {
   [[ "$prev" == [[:space:]\;\|\&\{\}\(\)] ]]
 }
 
-ps::_skip_double_quote_to() {
-  local __dq_cmd="$2" __dq_i="$3" __dq_n=${#2} __dq_c
-  __dq_i=$((__dq_i + 1))
-  while ((__dq_i < __dq_n)); do
-    __dq_c="${__dq_cmd:__dq_i:1}"
-    if [[ "$__dq_c" == '`' ]]; then
-      __dq_i=$((__dq_i + 2))
-      continue
-    fi
-    if [[ "$__dq_c" == '"' ]]; then
-      printf -v "$1" '%s' "$((__dq_i + 1))"
-      return 0
-    fi
-    __dq_i=$((__dq_i + 1))
-  done
-  printf -v "$1" '%s' "$__dq_n"
-}
-
-ps::_skip_single_quote_to() {
-  local __sq_cmd="$2" __sq_i="$3" __sq_n=${#2} __sq_c
+ps::_skip_quote_to() {
+  local __sq_cmd="$2" __sq_i="$3" __sq_n=${#2} __sq_quote __sq_c
+  __sq_quote="${__sq_cmd:__sq_i:1}"
   __sq_i=$((__sq_i + 1))
   while ((__sq_i < __sq_n)); do
     __sq_c="${__sq_cmd:__sq_i:1}"
-    if [[ "$__sq_c" == "'" ]]; then
+    if [[ "$__sq_quote" == '"' && "$__sq_c" == '`' ]]; then
+      __sq_i=$((__sq_i + 2))
+      continue
+    fi
+    if [[ "$__sq_c" == "$__sq_quote" ]]; then
       printf -v "$1" '%s' "$((__sq_i + 1))"
       return 0
     fi
@@ -920,12 +908,8 @@ ps::_skip_statement_tail_to() {
   while ((__st_i < __st_n)); do
     __st_c="${__st_cmd:__st_i:1}"
     if ((__st_depth == 0)); then
-      if [[ "$__st_c" == "'" ]]; then
-        ps::_skip_single_quote_to __st_i "$__st_cmd" "$__st_i"
-        continue
-      fi
-      if [[ "$__st_c" == '"' ]]; then
-        ps::_skip_double_quote_to __st_i "$__st_cmd" "$__st_i"
+      if [[ "$__st_c" == "'" || "$__st_c" == '"' ]]; then
+        ps::_skip_quote_to __st_i "$__st_cmd" "$__st_i"
         continue
       fi
       if [[ "$__st_c" == ';' || "$__st_c" == $'\n' || "$__st_c" == '|' ]] ||
@@ -950,11 +934,7 @@ ps::_bash_ready_to() {
     __br_c="${__br_cmd:__br_i:1}"
     case "$__br_c" in
       "'" | '"')
-        if [[ "$__br_c" == "'" ]]; then
-          ps::_skip_single_quote_to __br_end "$__br_cmd" "$__br_i"
-        else
-          ps::_skip_double_quote_to __br_end "$__br_cmd" "$__br_i"
-        fi
+        ps::_skip_quote_to __br_end "$__br_cmd" "$__br_i"
         __br_out+="${__br_cmd:__br_i:__br_end-__br_i}"
         __br_i=$__br_end
         __br_word=1
@@ -1006,18 +986,14 @@ ps::_blank_cmd_statements() {
   while ((i < n)); do
     c="${cmd:i:1}"
     if [[ "$c" == "'" || "$c" == '"' ]]; then
-      if [[ "$c" == "'" ]]; then
-        ps::_skip_single_quote_to end "$cmd" "$i"
-      else
-        ps::_skip_double_quote_to end "$cmd" "$i"
-      fi
+      ps::_skip_quote_to end "$cmd" "$i"
       out+="${cmd:i:end-i}"
       i=$end
       continue
     fi
     blank_from=-1
     if ps::_at_command_position "$cmd" "$i"; then
-      lc="${cmd:i}"
+      lc="${cmd:i:PS_COMMAND_WORD_WINDOW}"
       lc="${lc,,}"
       case "$kind" in
         dynamic)
@@ -1056,11 +1032,7 @@ ps::_blank_special_construct_regions() {
   while ((i < n)); do
     c="${cmd:i:1}"
     if [[ "$c" == "'" || "$c" == '"' ]]; then
-      if [[ "$c" == "'" ]]; then
-        ps::_skip_single_quote_to end "$cmd" "$i"
-      else
-        ps::_skip_double_quote_to end "$cmd" "$i"
-      fi
+      ps::_skip_quote_to end "$cmd" "$i"
       out+="${cmd:i:end-i}"
       i=$end
       continue
@@ -1083,12 +1055,8 @@ ps::_blank_special_construct_regions() {
       i=$((i + 1))
       while ((i < n && depth > 0)); do
         c="${cmd:i:1}"
-        if [[ "$c" == "'" ]]; then
-          ps::_skip_single_quote_to i "$cmd" "$i"
-          continue
-        fi
-        if [[ "$c" == '"' ]]; then
-          ps::_skip_double_quote_to i "$cmd" "$i"
+        if [[ "$c" == "'" || "$c" == '"' ]]; then
+          ps::_skip_quote_to i "$cmd" "$i"
           continue
         fi
         if [[ "$c" == '`' ]]; then

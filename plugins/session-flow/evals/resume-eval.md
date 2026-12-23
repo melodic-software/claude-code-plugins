@@ -149,6 +149,7 @@ reports as a subscription login, so the harness cannot see that overage bills.
 env TMPDIR=<short-dir> python3 -I plugins/session-flow/scripts/harness/resume_eval.py run \
   --root <eval-root> --tmpdir <short-dir> --case <re-name> ... \
   --arm before --arm free-hand --arm compact --reader claude-code --reader codex \
+  --model <full-model-id> --judge-model <full-model-id> \
   --copy before=<plugin-copy> --codex-model <codex-default-model> --runs 10 -j 4 \
   --allow-worktree-hook source-control@melodic-software \
   --allow-worktree-hook session-flow@inline --out <out-dir>
@@ -157,6 +158,9 @@ python3 -I plugins/session-flow/scripts/harness/resume_eval.py report \
   [--baseline <arm>.<reader>[@<n>]] [--threshold <T>] [--nondelivery-margin <M>] \
   [--hook-margin <M>] [--token-margin <fraction>] [--subset same|boundary]
 ```
+
+`run` and `calibrate` take only a [full model ID](https://platform.claude.com/docs/en/about-claude/models/overview).
+A name such as `opus` is refused, because it can move to another model between two arms.
 
 `run` resumes: it skips runs already graded without error and stops after the first usage-limit
 exclusion, so the same command continues after a reset. It exits 2 when an arm has no plugin copy to

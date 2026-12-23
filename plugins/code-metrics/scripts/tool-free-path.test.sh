@@ -25,19 +25,19 @@ assert_eq() {
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-tools="$(cm_ladder_tools | tr '\n' ' ')"
-tools="${tools% }"
-case " $tools " in
+ladder_tools="$(cm_ladder_tools | tr '\n' ' ')"
+ladder_tools="${ladder_tools% }"
+case " $ladder_tools " in
   *" lizard "* | *" type-coverage "* | *" mypy-report "* | *" cpd "* | *" line-counter "*)
     pass "the ladder lists shipped collectors"
     ;;
   *)
-    fail "the ladder lists shipped collectors" "lizard type-coverage mypy-report cpd line-counter" "$tools"
+    fail "the ladder lists shipped collectors" "lizard type-coverage mypy-report cpd line-counter" "$ladder_tools"
     ;;
 esac
-case " $tools " in
+case " $ladder_tools " in
   *" none "* | *" n/a "* | *" deferred "*)
-    fail "reserved rungs are not collectors" "no none/n/a/deferred" "$tools"
+    fail "reserved rungs are not collectors" "no none/n/a/deferred" "$ladder_tools"
     ;;
   *)
     pass "reserved rungs are not collectors"

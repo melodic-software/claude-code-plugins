@@ -363,43 +363,17 @@ export function main(env = process.env) {
     lane,
     activity,
   });
-  const grantOutputs = resolved.applies
-    ? {
-        applies: "true",
-        effect: resolved.effect,
-        contents: resolved.grant.contents,
-        "pull-requests": resolved.grant["pull-requests"],
-        issues: resolved.grant.issues,
-        actions: resolved.grant.actions ?? "",
-        "actions-variables": resolved.grant["actions-variables"] ?? "",
-      }
-    : {
-        applies: "false",
-        effect: "",
-        contents: "",
-        "pull-requests": "",
-        issues: "",
-        actions: "",
-        "actions-variables": "",
-      };
-  const outputs = options
-    ? {
-        ...grantOutputs,
-        "broker-url": options["broker-url"],
-        "broker-audience": options["broker-audience"],
-        release: options.release,
-        "artifact-id": options["artifact-id"],
-        "artifact-dir": options["artifact-dir"],
-        "verify-file-1": options["verify-file-1"],
-        "verify-sha256-1": options["verify-sha256-1"],
-        "verify-file-2": options["verify-file-2"],
-        "verify-sha256-2": options["verify-sha256-2"],
-        "optional-file-2": options["optional-file-2"],
-        "verify-max-bytes": options["verify-max-bytes"],
-        "checkout-edit-sha": options["checkout-edit-sha"],
-        "mint-token": options["mint-token"],
-      }
-    : grantOutputs;
+  const { "config-path": _configPath, ...optionOutputs } = options ?? {};
+  const outputs = {
+    applies: String(resolved.applies),
+    effect: resolved.effect,
+    contents: resolved.grant?.contents ?? "",
+    "pull-requests": resolved.grant?.["pull-requests"] ?? "",
+    issues: resolved.grant?.issues ?? "",
+    actions: resolved.grant?.actions ?? "",
+    "actions-variables": resolved.grant?.["actions-variables"] ?? "",
+    ...optionOutputs,
+  };
   setOutputs(outputs, env.GITHUB_OUTPUT);
   console.log(
     `automation-grant: lane=${lane} activity=${activity} applies=${outputs.applies} effect=${outputs.effect || "none"}`,

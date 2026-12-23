@@ -1,11 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { parseConfigBytes } from '#src/adapters/config/file.mjs';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
+import { isInside, parseConfigBytes } from '#src/adapters/config/file.mjs';
 import { approvalOptOutProblems } from '#src/kernel/config/registration.mjs';
 import { ConfigError } from '#src/kernel/config/model.mjs';
 import { classifyConfigDiff } from '#src/kernel/policy/config-diff.mjs';
 import { fileFingerprint } from '#src/kernel/session/config-fingerprint.mjs';
+import { secretRefsOf } from './deny-set.mjs';
 import { serverLaunchPath } from './install.mjs';
 import { registrationArgv } from './launch-command.mjs';
 
@@ -64,11 +65,6 @@ export const handEditLine = (configPath) => `This change widens the config, so a
  */
 export const applyRequest = (configPath, text) => ({ configText: text, expectedFingerprint: fileFingerprint(readFileSync(configPath)) });
 
-const isInside = (child, dir) => {
-  const rel = relative(dir, child);
-  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
-};
-
 /**
  * Writes the config directly (D13), only after the parser accepts the text: the replaced text is
  * kept as `<config>.previous`, each file goes in by temporary file and rename in its own directory
@@ -111,15 +107,13 @@ export function writeConfig({ configPath, text, projectDir }) {
   return { ok: true, ...(kept === undefined ? {} : { kept }) };
 }
 
-const refsOf = (auth) => (auth?.type === 'sql-login' ? [auth.user, auth.password] : []);
-
 /** The variables the server reads for these environments' read and write principals, in first-seen order (Gap 19). */
 export function forwardedNames(config, environments) {
   const names = [];
   for (const name of environments) {
     const entry = config.environments[name];
     if (entry === undefined) continue;
-    for (const ref of [...refsOf(entry.auth), ...refsOf(entry.write?.auth)]) {
+    for (const ref of secretRefsOf(entry)) {
       for (const variable of Array.isArray(ref?.command) ? ref.allowedEnv ?? [] : [ref?.env]) {
         if (typeof variable === 'string' && !names.includes(variable)) names.push(variable);
       }

@@ -3,6 +3,12 @@
 All notable changes to the `pixel-art` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.53] - 2026-12-23
+
+### Fixed
+
+- **`sprite`**: every review round writes a pass or fail line with a reason for each done criterion into `brief.md` before the next edit, instead of ticking the boxes at the end.
+
 ## [0.7.52] - 2026-12-23
 
 ### Changed

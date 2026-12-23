@@ -29,12 +29,7 @@ transfer_value_long_match() {
         abbrev_match "recurse-submodules-default" "$x" 19 || abbrev_match "submodule-prefix" "$x" 2
       ;;
     *)
-      abbrev_match "depth" "$x" 3 || abbrev_match "deepen" "$x" 3 ||
-        abbrev_match "shallow-since" "$x" 9 || abbrev_match "shallow-exclude" "$x" 9 ||
-        abbrev_match "refmap" "$x" 4 || abbrev_match "server-option" "$x" 3 ||
-        abbrev_match "upload-pack" "$x" 3 || abbrev_match "jobs" "$x" 1 ||
-        abbrev_match "negotiation-tip" "$x" 9 || abbrev_match "filter" "$x" 2 ||
-        abbrev_match "recurse-submodules-default" "$x" 19 || abbrev_match "submodule-prefix" "$x" 2 ||
+      transfer_value_long_match fetch "$x" ||
         abbrev_match "strategy" "$x" 3 || abbrev_match "strategy-option" "$x" 9 ||
         abbrev_match "cleanup" "$x" 2
       ;;
@@ -259,7 +254,7 @@ fetch_all_configured() {
 # shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 check_fetch_sources() {
   local -a targets=()
-  local x m seen=$'\x1f' probed=0 hit=0 use_all=0
+  local x seen=$'\x1f' probed=0 hit=0 use_all=0
   if ((transfer_all == 1)); then
     use_all=1
   elif ((transfer_all == -1 && ${#transfer_operands[@]} == 0)) && fetch_all_configured; then
@@ -270,31 +265,20 @@ check_fetch_sources() {
       x="${x%$'\r'}"
       [[ -n "$x" ]] && targets+=("$x")
     done < <(hook::git_untrusted "${git_locating_opts[@]}" remote 2>/dev/null)
-  elif ((transfer_multiple && ${#transfer_operands[@]})); then
-    for x in ${transfer_operands[@]+"${transfer_operands[@]}"}; do
+  else
+    local -a operands=("${transfer_operands[0]:-}")
+    ((transfer_multiple && ${#transfer_operands[@]})) && operands=("${transfer_operands[@]}")
+    for x in "${operands[@]}"; do
       if [[ "$sub" == fetch ]]; then
         remote_group_members "$x"
         if ((${#_rg_members[@]})); then
-          for m in "${_rg_members[@]}"; do targets+=("$m"); done
+          targets+=("${_rg_members[@]}")
           ((${#_rg_members[@]} == 1)) && [[ "${_rg_members[0]}" != "$x" ]] && targets+=("$x")
           continue
         fi
       fi
       targets+=("$x")
     done
-  else
-    x="${transfer_operands[0]:-}"
-    if [[ "$sub" == fetch && -n "$x" ]]; then
-      remote_group_members "$x"
-      if ((${#_rg_members[@]})); then
-        for m in "${_rg_members[@]}"; do targets+=("$m"); done
-        ((${#_rg_members[@]} == 1)) && [[ "${_rg_members[0]}" != "$x" ]] && targets+=("$x")
-      else
-        targets+=("$x")
-      fi
-    else
-      targets+=("$x")
-    fi
   fi
 
   for x in ${targets[@]+"${targets[@]}"}; do
