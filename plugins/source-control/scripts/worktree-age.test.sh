@@ -21,7 +21,7 @@ set_reflog_ts() {
 NOW_BASE=$(date +%s)
 AGE_OLD=$((NOW_BASE - 20 * 86400))
 
-IFS=$'\t' read -r REPO_AGE _ORG_AGE <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_AGE _ORG_AGE < <(mkrepo_with_origin) || exit 2
 WT_OLD="$TEST_TMPDIR/wt-old"
 git -C "$REPO_AGE" worktree add -q -b feat/old "$WT_OLD" origin/main >/dev/null 2>&1
 commit_at "$WT_OLD" a.txt a a "$AGE_OLD"

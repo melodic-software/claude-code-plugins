@@ -14,7 +14,7 @@ source "$SCRIPT_DIR/../../babysit-prs/scripts/babysit-python.sh"
 _babysit_probe_python py -3 || _babysit_probe_python python3 || _babysit_probe_python python ||
   skip_suite "no Python 3.11+ interpreter"
 
-TEST_TMPDIR="$(native_mktemp_dir)"
+TEST_TMPDIR="$(native_mktemp_dir)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 REPO="$TEST_TMPDIR/repo"
 

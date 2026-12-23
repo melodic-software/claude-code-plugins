@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from typing import ClassVar
 
 for _leaked_git_var in (
     "GIT_DIR",
@@ -56,37 +57,63 @@ def commit(root: pathlib.Path, path: str, text: str) -> str:
     return git(root, "rev-parse", "HEAD")
 
 
-class ChangedSinceMergeBase(unittest.TestCase):
+def branch(root: pathlib.Path, start: str, name: str, path: str, text: str) -> str:
+    git(root, "checkout", "-q", "-b", name, start)
+    sha = commit(root, path, text)
+    git(root, "checkout", "-q", "main")
+    return sha
+
+
+class OriginCase(unittest.TestCase):
+    built: ClassVar[pathlib.Path]
+    a: ClassVar[str]
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        tmp = cls.enterClassContext(tempfile.TemporaryDirectory())
+        cls.built = pathlib.Path(tmp) / "origin"
+        cls.built.mkdir()
+        git(cls.built, "init", "-q", "-b", "main")
+        git(cls.built, "config", "uploadpack.allowAnySHA1InWant", "true")
+
+    def setUp(self) -> None:
+        self.tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.origin = self.tmp / "origin"
+        shutil.copytree(self.built, self.origin)
+        self.clone = self.tmp / "clone"
+
+    def pr(self, name: str, path: str, text: str = "pr\n") -> str:
+        return branch(self.origin, self.a, name, path, text)
+
+
+class ChangedSinceMergeBase(OriginCase):
     """origin: main A -> B (registry) -> C (README); feat A -> P (feat.txt);
     canon A -> K (the registered canonical); copy A -> Y (a copy B
     registers)."""
 
-    def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.tmp = pathlib.Path(tmp.name)
-        self.origin = self.tmp / "origin"
-        self.origin.mkdir()
-        git(self.origin, "init", "-q", "-b", "main")
-        git(self.origin, "config", "uploadpack.allowAnySHA1InWant", "true")
-        self.a = commit(self.origin, REGISTRY, "lib/a.sh plugins/x/a.sh\n")
-        self.p = self.branch("feat", "feat.txt")
-        self.k = self.branch("canon", "lib/a.sh")
-        self.y = self.branch("copy", "plugins/y/a.sh")
+    p: ClassVar[str]
+    k: ClassVar[str]
+    y: ClassVar[str]
+    c: ClassVar[str]
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        origin = cls.built
+        cls.a = commit(origin, REGISTRY, "lib/a.sh plugins/x/a.sh\n")
+        cls.p = branch(origin, cls.a, "feat", "feat.txt", "feat\n")
+        cls.k = branch(origin, cls.a, "canon", "lib/a.sh", "canon\n")
+        cls.y = branch(origin, cls.a, "copy", "plugins/y/a.sh", "copy\n")
         commit(
-            self.origin,
+            origin,
             REGISTRY,
             "# comment\nlib/a.sh plugins/x/a.sh\nlib/a.sh plugins/y/a.sh\n",
         )
-        self.c = commit(self.origin, "README.md", "readme\n")
-        self.clone = self.tmp / "clone"
-        git(self.tmp, "clone", "-q", str(self.origin), str(self.clone))
+        cls.c = commit(origin, "README.md", "readme\n")
 
-    def branch(self, name: str, path: str) -> str:
-        git(self.origin, "checkout", "-q", "-b", name, self.a)
-        sha = commit(self.origin, path, name + "\n")
-        git(self.origin, "checkout", "-q", "main")
-        return sha
+    def setUp(self) -> None:
+        super().setUp()
+        git(self.tmp, "clone", "-q", str(self.origin), str(self.clone))
 
     def read(
         self, paths: tuple[str, ...], head: str, root: pathlib.Path | None = None
@@ -133,7 +160,7 @@ class ChangedSinceMergeBase(unittest.TestCase):
         self.assertEqual(out["notApplicable"], [REGISTRY])
 
     def test_a_registry_change_is_stale_for_a_pr_editing_the_registry(self) -> None:
-        edit = self.branch("edit", REGISTRY)
+        edit = self.pr("edit", REGISTRY, "edit\n")
         out = self.read((REGISTRY,), edit)
         self.assertEqual(out["state"], "stale")
         self.assertEqual(out["changed"], [REGISTRY])
@@ -168,7 +195,7 @@ class ChangedSinceMergeBase(unittest.TestCase):
         self.assertEqual(out["mergeBase"], self.c)
 
     def test_a_head_the_clone_lacks_is_fetched_by_sha(self) -> None:
-        late = self.branch("late", "lib/a.sh")
+        late = self.pr("late", "lib/a.sh", "late\n")
         out = self.read((REGISTRY,), late)
         self.assertEqual(out["state"], "stale")
         self.assertEqual(out["changed"], [REGISTRY])
@@ -219,31 +246,19 @@ class ChangedSinceMergeBase(unittest.TestCase):
         self.assertEqual(self.read((), self.p), {"state": "off"})
 
 
-class SharedCopySources(unittest.TestCase):
+class SharedCopySources(OriginCase):
     """origin: main A registers lib/a.sh and lib/b.sh, each with one copy; a
     pull request branches from A, then main changes a canonical or the
     registry."""
 
-    def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.tmp = pathlib.Path(tmp.name)
-        self.origin = self.tmp / "origin"
-        self.origin.mkdir()
-        git(self.origin, "init", "-q", "-b", "main")
-        git(self.origin, "config", "uploadpack.allowAnySHA1InWant", "true")
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
         for path in ("lib/a.sh", "plugins/x/a.sh", "lib/b.sh", "plugins/x/b.sh"):
-            commit(self.origin, path, "v1\n")
-        self.a = commit(
-            self.origin, REGISTRY, "lib/a.sh plugins/x/a.sh\nlib/b.sh plugins/x/b.sh\n"
+            commit(cls.built, path, "v1\n")
+        cls.a = commit(
+            cls.built, REGISTRY, "lib/a.sh plugins/x/a.sh\nlib/b.sh plugins/x/b.sh\n"
         )
-        self.clone = self.tmp / "clone"
-
-    def pr(self, name: str, path: str, text: str = "pr\n") -> str:
-        git(self.origin, "checkout", "-q", "-b", name, self.a)
-        sha = commit(self.origin, path, text)
-        git(self.origin, "checkout", "-q", "main")
-        return sha
 
     def read(self, head: str, paths: tuple[str, ...] = (REGISTRY, ALLOWLIST)) -> dict:
         if not self.clone.exists():
