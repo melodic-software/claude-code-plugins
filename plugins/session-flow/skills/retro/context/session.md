@@ -439,10 +439,11 @@ yet, so score without trends; otherwise note trends alongside this session's sco
 | Alignment | /10 | convention compliance + memory utilization |
 | Efficiency | /10 | |
 | Error rate | /10 | 10 = no errors |
-| **Overall** | **/10** | weighted average |
+| **Overall** | **/10** | equally weighted average of the rows above, N/A left out |
 
-**Scoring anchors** (consistency across sessions): 9-10 exemplary (all stages followed, no errors,
-feedback respected); 7-8 good (minor gaps); 5-6 mixed (some stages skipped, recoverable errors);
+**Scoring anchors** (consistency across sessions): 9-10 exemplary (all stages this kind of task
+takes followed, no errors, feedback respected); 7-8 good (minor gaps); 5-6 mixed (some of those
+stages skipped, recoverable errors);
 3-4 below standard (multiple skips, regressions, avoidable errors); 1-2 poor (fundamental process
 failures or incorrect code shipped).
 
