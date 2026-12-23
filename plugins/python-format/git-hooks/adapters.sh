@@ -50,12 +50,20 @@ pf__dir() {
   local f="$1"
   [[ "$f" == /* || "$f" == [A-Za-z]:[\\/]* ]] || f="$2/$f"
   [[ "$f" == */* ]] && f="${f%/*}"
-  printf '%s' "$f"
+  PF_DIR="$f"
+}
+
+pf__config_dir() {
+  if [[ "${PF_CONFIG_FOR:-}" != "$1|$2" ]]; then
+    PF_CONFIG_DIR="" PF_CONFIG_FOUND=1
+    pf__walk "$1" "$2" pf__config_here && PF_CONFIG_DIR="$PF_WALK_DIR" PF_CONFIG_FOUND=0
+    PF_CONFIG_FOR="$1|$2"
+  fi
+  return "$PF_CONFIG_FOUND"
 }
 
 pf__ruff() {
   if [[ "${PF_BIN_ROOT:-}" != "$2" ]]; then
-    PF_BIN=ruff
     pf__walk "$1" "$2" pf__venv_here || PF_BIN=ruff
     PF_BIN_ROOT="$2"
   fi
@@ -75,14 +83,11 @@ pf__detail() {
 
 # shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh and the entries
 rt_adapter() {
-  local dir
-  dir="$(pf__dir "$2" "$3")"
-  pf__walk "$dir" "$3" pf__config_here || return 1
-  local config_dir="$PF_WALK_DIR"
-  pf__ruff "$dir" "$3"
-  pf__detail "$config_dir" "$3"
+  pf__dir "$2" "$3"
+  pf__config_dir "$PF_DIR" "$3" || return 1
+  pf__ruff "$PF_DIR" "$3"
+  pf__detail "$PF_CONFIG_DIR" "$3"
   RT_ADAPTER=ruff RT_TOOL=ruff RT_DIR="$3" RT_INSTALL="$PF_INSTALL"
-  RT_CONFIGS=".ruff.toml ruff.toml pyproject.toml"
   # shellcheck disable=SC2016 # the command text sh -c expands, with RT_BIN and the files
   case "$1" in
     format)
