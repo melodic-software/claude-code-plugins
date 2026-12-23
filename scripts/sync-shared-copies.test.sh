@@ -128,6 +128,11 @@ out="$(run --check-bump "$base")"
 expect "--check-bump fails when only a copy changed" 1 $? "$out"
 LAST_OUTPUT="$out"
 assert_output_contains "--check-bump names the changed copy" "its copy plugins/alpha/lib/esc.mjs changed"
+cp "$root/scripts/shared-copies.txt" "$root/registry.keep"
+sed -i "s|^lib/esc|lib//esc|" "$root/scripts/shared-copies.txt"
+out="$(run --check-bump "$base")"
+expect "--check-bump reads a registry path with a doubled slash" 1 $? "$out"
+mv "$root/registry.keep" "$root/scripts/shared-copies.txt"
 
 mkdir -p "$root/.changes/alpha" "$root/.changes/beta"
 for name in alpha beta; do

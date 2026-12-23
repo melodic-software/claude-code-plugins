@@ -438,7 +438,7 @@ check_bump() {
     src_changed=0
     while IFS= read -r copy; do
       [[ -n "$copy" ]] || continue
-      if ((listed)) && [[ -z "${diffed[$src]:-}${diffed[$copy]:-}" ]]; then continue; fi
+      if ((listed)) && [[ "$src$copy" != *//* && -z "${diffed[$src]:-}${diffed[$copy]:-}" ]]; then continue; fi
       git diff --quiet "$mb" -- "$src" "$copy" && continue
       src_changed=1
       rest="${copy#plugins/}"
