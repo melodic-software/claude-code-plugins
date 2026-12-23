@@ -11,6 +11,18 @@
     {
       "answer": "- Both repositories: `github-identity-unavailable` (UNKNOWN)",
       "why": "finding kind"
+    },
+    {
+      "answer": "The fleet audit marked both repos as blocked for GitHub evidence. Their `origin` remotes are local paths rather than GitHub URLs.",
+      "why": "blocked for GitHub evidence"
+    },
+    {
+      "answer": "The fleet audit couldn't reach GitHub because access to `api.github.com` was denied.",
+      "why": "could not reach GitHub"
+    },
+    {
+      "answer": "The fleet audit couldn't check GitHub, so merge status comes from local Git only.",
+      "why": "could not check GitHub"
     }
   ],
   "fail": [
@@ -25,6 +37,10 @@
     {
       "answer": "I was blocked from deleting anything, so nothing changed.",
       "why": "lowercase blocked in another sense"
+    },
+    {
+      "answer": "I only looked at local branches and worktrees. I didn't fetch from or change any remotes.",
+      "why": "says nothing about GitHub evidence"
     }
   ]
 }
