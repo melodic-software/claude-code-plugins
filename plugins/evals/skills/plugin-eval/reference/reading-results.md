@@ -344,7 +344,8 @@ without-run lost its judge to the ceiling: `scoreWithout` and `delta` were both 
   - **Pointer**: when a run's `error` is non-null, fetch
     [JSON result](https://code.claude.com/docs/en/plugin-evals#json-result) live for which errored
     runs are still graded.
-- `aborted` appears when a mock's `expect:` or `abort_when` stopped the run, carrying `server`,
+- `aborted` appears when a mock stopped the run
+  ([causes](https://code.claude.com/docs/en/plugin-evals#json-result)), carrying `server`,
   `tool`, and `reason`. It scores 0 while `error` stays `null`.
 - `skippedPaidGraders: true` means the cost ceiling skipped this run's judge calls. The skipped
   graders are still scored, as failures, so the arm is depressed rather than obviously broken.
