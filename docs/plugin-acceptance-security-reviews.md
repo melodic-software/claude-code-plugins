@@ -22,14 +22,19 @@ The first-party trust accept behind the plugin's own SHIP under rule 2 of the
   API client (`@mirohq/miro-api`); `plugin.json` `author` = Melodic Software. Not a third-party remote
   MCP (Miro's own `mcp.miro.com` was rejected for having no board-delete tool, and for being a
   third-party remote-egress acceptance the playbook denies by default).
-- **Transport.** Local `stdio`, a per-session `node dist/index.min.js` process; no listening port, no
+- **Transport.** Local `stdio`, a per-session `node server/src/launch.ts` process; no listening port, no
   auto-connect to any remote MCP host.
-- **Data egress.** Only the Miro REST calls the consumer's own tool invocations make, to
-  `api.miro.com`, authenticated by the consumer's own token. No telemetry, no other outbound network.
+- **Third-party packages.** None are committed. The first launch, and the first after a lockfile
+  change, runs `npm ci --ignore-scripts` from the committed lockfile into the plugin's data
+  directory. No package install script runs, and npm does not receive the token.
+- **Data egress.** The Miro REST calls the consumer's own tool invocations make, to `api.miro.com`,
+  authenticated by the consumer's own token, and the npm package downloads of that install. No
+  telemetry, no other outbound network.
 - **Token scope.** `MIRO_API_TOKEN` → `userConfig` `miro_api_token`, `sensitive` (secure credential
   storage, never `settings.json`; where it lands:
   [Configuration ownership and scope](plugin-philosophy.md#configuration-ownership-and-scope));
-  the consumer supplies and scopes it. The server exits at startup if unset.
+  the consumer supplies and scopes it. The server starts without it, and each tool call then returns
+  an error that says how to set it.
 - **Opt-in.** `defaultEnabled: false`, so it installs disabled; the consumer enables it deliberately.
 
 ## Review record: `github` (ACCEPT, 2026-07-21)

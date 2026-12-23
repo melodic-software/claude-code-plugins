@@ -339,11 +339,6 @@ ALLOWLIST = [
         r"\b(css|ui|video|image|visual|modal)[- ]overlays?\b",
         "The modal overlay layers on the page.",
     ),
-    phrase(
-        "overlay",
-        r"\badr/[0-9]{4}-[a-z0-9-]*overlay[a-z0-9-]*\.md\b",
-        "Read [ADR 0015](../../adr/0015-bind-the-tracker-with-a-personal-overlay.md) on the layer.",
-    ),
     *eval_rows("overlay", OVERLAY_LINE),
     path(
         "overlay",

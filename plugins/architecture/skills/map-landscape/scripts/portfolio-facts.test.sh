@@ -205,7 +205,17 @@ commit_repo "$remote_repo"
 out="$(bash "$SCRIPT" "$remote_repo")"
 assert_equals "owner ladder: scp-style remote owner segment" "$(field "$out" owner)" "fallback-owner"
 assert_contains "owner ladder: evidence names the remote" "$out" 'origin remote URL'
-assert_contains "remote: URL is reported verbatim" "$out" 'fallback-owner/remote-only.git'
+assert_contains "remote: a non-GitHub URL is reported verbatim" "$out" 'fallback-owner/remote-only.git'
+for clone_url in \
+  "ssh://git@github.com/acme/transport.git" \
+  "git@github.com:acme/transport.git" \
+  "https://not-a-real-value@github.com/acme/transport" \
+  "https://github.com/acme/transport.git"; do
+  git -C "$remote_repo" remote set-url origin "$clone_url"
+  out="$(bash "$SCRIPT" "$remote_repo")"
+  assert_equals "remote: GitHub remote $clone_url is reported as https" \
+    "$(field "$out" remote)" "https://github.com/acme/transport"
+done
 
 port_repo="$(make_repo ported-remote)"
 printf 'x\n' >"$port_repo/README.md"

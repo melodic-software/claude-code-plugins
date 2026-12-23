@@ -245,7 +245,7 @@
     "babysit_lane_logins": {
       "type": "string",
       "title": "Babysit pipeline lane logins",
-      "description": "Logins recognized as pipeline lanes: the autopilot merge tier's lane-authored criterion, and the worker tier's resolve of outdated bot threads a lane already answered on your own PRs. Absent: the tier (when on) refuses fail-closed, and the worker resolves nothing on your own PRs.",
+      "description": "Logins recognized as pipeline lanes: the autopilot merge tier's lane-authored criterion, and the worker tier's resolve of outdated bot threads a lane already answered on your own PRs. Absent: the tier (when on) refuses fail-closed, and on your own PRs the worker uses the repository's merge.agent-identity when the PR's base commit and the default branch name the same one, else resolves nothing.",
       "multiple": true
     },
     "babysit_approver_bot_logins": {

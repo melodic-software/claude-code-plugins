@@ -1101,8 +1101,7 @@ def push_refusal(
     the pull request. Every commit a push brought
     (its `after` and the ancestors its `before` lacks) must be its pusher's
     own (`_pusher`), every commit of the pull request must arrive in one of
-    those pushes, and the newest push must have pushed `head`. The pr-unblock
-    lane's twin is `pushRefusal` in dependency-classify.mjs."""
+    those pushes, and the newest push must have pushed `head`."""
     pushes = [
         json_object(a)
         for a in activities

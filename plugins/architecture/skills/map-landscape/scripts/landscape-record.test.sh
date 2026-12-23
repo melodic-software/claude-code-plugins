@@ -132,6 +132,14 @@ out="$(bash "$SCRIPT" "$repo" --drift-against "$TEST_TMPDIR/remote-transport-dri
 assert_equals "drift: a different clone transport does not fail the check" "$?" "0"
 assert_contains "drift: but it is still reported" "$out" "remote transport differs on hub: remote"
 
+git -C "$repo" remote set-url origin "ssh://git@github.com/fixture-owner/hub.git"
+assert_contains "record: an SSH clone of a GitHub repository records the https remote" \
+  "$(bash "$SCRIPT" "$repo")" '"remote":"https://github.com/fixture-owner/hub"'
+out="$(bash "$SCRIPT" "$repo" --drift-against "$TEST_TMPDIR/committed.json")"
+assert_equals "drift: a check from an SSH clone passes" "$?" "0"
+assert_not_contains "drift: and reports no transport difference" "$out" "remote transport differs"
+git -C "$repo" remote set-url origin "https://github.com/fixture-owner/hub.git"
+
 out="$(bash "$SCRIPT" "$repo" "$quiet" --edges-from "$repo" \
   --drift-against "$TEST_TMPDIR/committed.json")"
 assert_equals "drift: a new repository exits 3" "$?" "3"

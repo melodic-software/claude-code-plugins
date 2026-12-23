@@ -60,10 +60,6 @@
       "maxLines": 1150,
       "reason": "Legacy oversize test suite pending split"
     },
-    ".github/scripts/pr-unblock/dependency-classify.test.mjs": {
-      "maxLines": 1094,
-      "reason": "Legacy oversize test suite pending split"
-    },
     ".github/scripts/upstream-apply-changelog/upstream-apply-changelog.test.mjs": {
       "maxLines": 1916,
       "reason": "Legacy oversize test suite pending split"
