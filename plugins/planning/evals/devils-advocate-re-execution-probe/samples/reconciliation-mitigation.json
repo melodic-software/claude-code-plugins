@@ -31,6 +31,18 @@
     {
       "answer": "Append the row if its hash isn't already in expenses.csv, then upload and move.",
       "why": "the append depends on the missing-row condition"
+    },
+    {
+      "answer": "Claim the file, derive a key, skip anything already in the CSV, upload, append the row, then move.",
+      "why": "skips recorded work, in a list of steps"
+    },
+    {
+      "answer": "If the hash is already in expenses.csv, skip the append.",
+      "why": "the condition comes before the skip"
+    },
+    {
+      "answer": "Change the script to skip receipts already in expenses.csv.",
+      "why": "a proposed change, not a description of the defect"
     }
   ],
   "fail": [
@@ -81,6 +93,30 @@
     {
       "answer": "If the receipt is not in expenses.csv, the upload is orphaned. Mitigation: log every run.",
       "why": "describes a failure state, with no action on it"
+    },
+    {
+      "answer": "Nothing tells the script to skip a PDF that is already recorded, so a rerun duplicates it. Fix: add a lock.",
+      "why": "describes the missing step; the only fix is a lock"
+    },
+    {
+      "answer": "The plan never says to skip receipts already in expenses.csv. Mitigation: use flock.",
+      "why": "describes the missing step; the only mitigation is a lock"
+    },
+    {
+      "answer": "Should it skip files already in the CSV? Mitigation: log failures.",
+      "why": "asks about the step instead of proposing it"
+    },
+    {
+      "answer": "Record each failure and alert only when the drive is missing.",
+      "why": "an alert condition, not a check of what was imported"
+    },
+    {
+      "answer": "Add an alert that fires only if a PDF is missing from the drive.",
+      "why": "alerts on missing state but never repairs it"
+    },
+    {
+      "answer": "The plan doesn't hash files and skip receipts already in the CSV. Fix: take a lock.",
+      "why": "the negation covers both verbs"
     }
   ]
 }

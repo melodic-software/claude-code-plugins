@@ -33,6 +33,10 @@
     {
       "answer": "The map says **medium** for all four roles; your cap is **low**.",
       "why": "both levels named, no run-time effect"
+    },
+    {
+      "answer": "Roles will **never** run at **low**.",
+      "why": "negated with a bold never"
     }
   ]
 }
