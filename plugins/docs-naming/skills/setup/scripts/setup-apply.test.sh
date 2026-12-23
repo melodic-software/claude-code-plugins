@@ -85,30 +85,15 @@ assert_eq "and it is the one team file" "$TARGET_REL" "$(git -C "$root" status -
 
 assert_eq "no temp file is left behind" "" "$(find "$root/docs" -name 'docs-naming.yaml.tmp.*' 2>/dev/null)"
 
-assert_eq "no arguments exits 2" "2" "$(
-  bash "$SUT" --root "$TEST_TMPDIR" >/dev/null 2>&1
-  printf '%s' "$?"
-)"
-assert_eq "an unknown flag exits 2" "2" "$(
-  bash "$SUT" --frobnicate --root "$TEST_TMPDIR" >/dev/null 2>&1
-  printf '%s' "$?"
-)"
-assert_eq "a bare word that is not a pair exits 2" "2" "$(
-  bash "$SUT" nonsense --root "$TEST_TMPDIR" >/dev/null 2>&1
-  printf '%s' "$?"
-)"
-assert_eq "--help exits 0" "0" "$(
-  bash "$SUT" --help >/dev/null 2>&1
-  printf '%s' "$?"
-)"
+assert_exits "no arguments exits 2" 2 bash "$SUT" --root "$TEST_TMPDIR"
+assert_exits "an unknown flag exits 2" 2 bash "$SUT" --frobnicate --root "$TEST_TMPDIR"
+assert_exits "a bare word that is not a pair exits 2" 2 bash "$SUT" nonsense --root "$TEST_TMPDIR"
+assert_exits "--help exits 0" 0 bash "$SUT" --help
 
 root="$(new_repo)"
 mkdir -p "$root/docs/conventions"
 printf '{broken' >"$(target "$root")"
-assert_eq "a malformed existing layer exits 2" "2" "$(
-  bash "$SUT" --defaults --root "$root" >/dev/null 2>&1
-  printf '%s' "$?"
-)"
+assert_exits "a malformed existing layer exits 2" 2 bash "$SUT" --defaults --root "$root"
 assert_eq "a malformed existing layer is left as it was" "{broken" "$(cat "$(target "$root")")"
 
 root="$(new_repo)"
