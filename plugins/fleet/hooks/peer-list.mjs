@@ -444,26 +444,36 @@ function ppidOf(pid) {
   return Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1])
 }
 
+function isCompleteJson(text) {
+  try {
+    JSON.parse(text)
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function readHookPayload(preview) {
+  if (preview) return { cwd: process.cwd() }
+  const stdin = await readStdinBounded({
+    timeoutKind: 'deadline',
+    timeoutMs: STDIN_DEADLINE_MS,
+    maxBytes: MAX_STDIN_BYTES,
+    stopWhen: isCompleteJson,
+  })
+  if ((stdin.status !== 'complete' && stdin.status !== 'stopped') || !stdin.text) return null
+  try {
+    return JSON.parse(stdin.text)
+  } catch {
+    return null
+  }
+}
+
 async function main(argv) {
   const preview = argv.includes('--preview')
   if (!preview && !isHookEnabled('fleet', 'peer_list_enabled', false)) return
   const at = argv.indexOf('--manifest')
-  let payload
-  if (preview) {
-    payload = { cwd: process.cwd() }
-  } else {
-    const stdin = await readStdinBounded({
-      timeoutKind: 'deadline',
-      timeoutMs: STDIN_DEADLINE_MS,
-      maxBytes: MAX_STDIN_BYTES,
-    })
-    if (stdin.status !== 'complete' || !stdin.text) return
-    try {
-      payload = JSON.parse(stdin.text)
-    } catch {
-      return
-    }
-  }
+  const payload = await readHookPayload(preview)
   if (!isObject(payload)) return
   const ctx = {
     timeout: process.env.CLAUDE_PLUGIN_OPTION_PEER_QUERY_TIMEOUT_SECONDS,
