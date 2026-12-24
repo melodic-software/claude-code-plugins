@@ -111,18 +111,18 @@ for change in catalog_version=1.23.0 conflict_criteria_version=1.6.0 prompt_dige
     fi
   done
   D2=$(digest --partition-digest sha256:p1 "${CHANGED[@]}" -- "$F/alpha/one.md" "$F/beta/one.md")
-  if [[ "$D2" != "$D1" ]]; then pass "changing $key changes the digest"; else fail "changing $key changes the digest" "digest unchanged"; fi
+  assert_ne "changing $key changes the digest" "$D1" "$D2"
 done
 
 D3=$(digest --partition-digest sha256:p2 "${BASE_PARAMS[@]}" -- "$F/alpha/one.md" "$F/beta/one.md")
-if [[ "$D3" != "$D1" ]]; then pass "changing the partition changes the digest"; else fail "changing the partition changes the digest" "unchanged"; fi
+assert_ne "changing the partition changes the digest" "$D1" "$D3"
 D4=$(digest --partition-digest sha256:p1 "${BASE_PARAMS[@]}" -- "$F/beta/one.md" "$F/alpha/one.md")
-if [[ "$D4" != "$D1" ]]; then pass "the file order is part of the digest"; else fail "the file order is part of the digest" "unchanged"; fi
+assert_ne "the file order is part of the digest" "$D1" "$D4"
 cp "$F/alpha/one.md" "$TEST_TMPDIR/alpha.bak"
 printf 'edit\n' >>"$F/alpha/one.md"
 D5=$(digest --partition-digest sha256:p1 "${BASE_PARAMS[@]}" -- "$F/alpha/one.md" "$F/beta/one.md")
 cp "$TEST_TMPDIR/alpha.bak" "$F/alpha/one.md"
-if [[ "$D5" != "$D1" ]]; then pass "editing a file changes the digest"; else fail "editing a file changes the digest" "unchanged"; fi
+assert_ne "editing a file changes the digest" "$D1" "$D5"
 
 rc=0
 ERR=$(digest --partition-digest sha256:p1 --param catalog_version=1 -- "$F/alpha/one.md" 2>&1 >/dev/null) || rc=$?

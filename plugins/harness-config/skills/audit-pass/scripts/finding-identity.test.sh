@@ -10,10 +10,6 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=plugins/harness-config/lib/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
-assert_ne() {
-  if [[ "$2" != "$3" ]]; then pass "$1"; else fail "$1" "expected a difference, both were: $2"; fi
-}
-
 run() { bash "$SCRIPT" "$@"; }
 expect_run() {
   local label="$1" want="$2"
@@ -21,14 +17,6 @@ expect_run() {
   rc=0
   OUT=$(run "$@" 2>&1) || rc=$?
   assert_exit "$label" "$want" "$rc"
-}
-
-ref_sha() {
-  if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum | cut -d' ' -f1
-  else
-    shasum -a 256 | cut -d' ' -f1
-  fi
 }
 
 assert_eq "trailing whitespace is stripped and internal runs collapse to one space" \
