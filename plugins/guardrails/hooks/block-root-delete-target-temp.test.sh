@@ -105,6 +105,20 @@ done <<'EOF'
 2|a value that arrives after many rounds|a=/var/tmp/x; b=$a; c=$a; d=$a; e=$a; f=$a; for i in 1 2 3 4 5 6 7 8; do rm -rf $f; f=$e; e=$d; d=$c; c=$b; b=$a; a=/; done
 2|a trap that sets the name on a signal|T=/var/tmp/x; trap 'T=/' TERM; kill $$; rm -rf $T
 0|a trap that cleans up on a signal|T=/var/tmp/x; trap 'rm -rf "$T"' EXIT INT TERM; rm -rf $T
+2|a value set before a name that is empty|T=/var/tmp/x; T=/ $UNSET; rm -rf $T
+2|a value set before a name set to nothing|X=; T=/var/tmp/x; T=/ $X; rm -rf $T
+2|a value set before a substitution|T=/var/tmp/x; T=/ $(true); rm -rf $T
+0|a value set for one program only|T=/var/tmp/x; T=/ ls; rm -rf $T
+2|a group that a failed redirect of both streams skips|T=/; { T=/var/tmp/x; } >& /missing/f; rm -rf $T
+0|a group whose errors join its output|{ T=/var/tmp/x; ls; } 2>&1; rm -rf $T
+2|a function that a later round finds|T=/var/tmp/x; for i in 1 2; do f; rm -rf $T; f() { T=/; }; done
+2|a trap that a later round finds|T=/var/tmp/x; for i in 1 2; do rm -rf "$T"; trap 'T=/' DEBUG; done
+2|a separator that read sets|T=/var/tmp/x; read -r IFS <<< v; rm -rf $T
+2|a separator that printf sets|T=/var/tmp/x; printf -v IFS v; rm -rf $T
+2|a separator that a loop sets|T=/var/tmp/x; for IFS in v; do rm -rf $T; done
+0|a separator for one read only|T=/var/tmp/x; while IFS= read -r l; do echo $l; done < f; rm -rf $T
+2|a function that compgen runs|T=/var/tmp/x; f() { T=/; }; compgen -F f; rm -rf $T
+2|a function named command|T=/var/tmp/x; command() { T=/; }; command ls; rm -rf $T
 2|a negated group that a failed redirect skips|T=/; ! { T=/var/tmp/x; } > /missing/f && rm -rf $T
 0|a here-doc for bash|D=$(mktemp -d); bash <<'E'\ntrue\nE\nrm -r $D
 2|a here-doc run by eval|D=$(mktemp -d); eval "$(cat <<'E'\nD=/\nE\n)"\nrm -r $D
