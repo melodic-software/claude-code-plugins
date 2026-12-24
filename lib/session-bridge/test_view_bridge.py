@@ -290,7 +290,7 @@ class TestLoop(unittest.TestCase):
 
     def control(self, *args, env=None):
         bash = shutil.which("bash") or "bash"
-        return subprocess.run(  # noqa: S603  # test invokes local view-bridge.sh
+        return subprocess.run(
             [bash, str(self.bin / "view-bridge.sh"), "--dir", str(self.dir), *args],
             capture_output=True,
             text=True,
@@ -362,7 +362,7 @@ class TestLoop(unittest.TestCase):
         self.assertEqual(status, 200)
 
         bash = shutil.which("bash") or "bash"
-        watch = subprocess.run(  # noqa: S603  # test invokes local watch.sh
+        watch = subprocess.run(
             [bash, str(self.bin / "watch.sh"), str(self.dir)],
             capture_output=True,
             text=True,
@@ -482,7 +482,7 @@ class TestLoop(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         session = self.session()
         bash = shutil.which("bash") or "bash"
-        watch = subprocess.Popen(  # noqa: S603  # test invokes local watch.sh
+        watch = subprocess.Popen(
             [bash, str(self.bin / "watch.sh"), str(self.dir)],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,

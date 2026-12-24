@@ -2044,7 +2044,7 @@ class ChurnGitReaderTest(unittest.TestCase):
             self.skipTest("git not available")
         self.tmp = tempfile.mkdtemp()
         self.addCleanup(rmtree_force, self.tmp)
-        self.run = lambda *a: subprocess.run(  # noqa: S603 - test git commands in tmpdir
+        self.run = lambda *a: subprocess.run(
             a, cwd=self.tmp, check=True, capture_output=True, text=True
         )
         self.run("git", "init", "-q")

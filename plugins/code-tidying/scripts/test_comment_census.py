@@ -96,7 +96,7 @@ def fixture(tmp: Path) -> None:
 def run(
     *args: str, cwd: Path, python_flags: tuple[str, ...] = ()
 ) -> subprocess.CompletedProcess:
-    return subprocess.run(  # noqa: S603  # invokes script under test with sys.executable
+    return subprocess.run(
         [sys.executable, *python_flags, str(SCRIPT), *args],
         capture_output=True,
         text=True,
@@ -260,7 +260,7 @@ class SccArgv(unittest.TestCase):
             "PATH": f"{shim_dir}{os.pathsep}{os.environ.get('PATH', '')}",
             "FAKE_SCC_ARGV": str(argv_file),
         }
-        p = subprocess.run(  # noqa: S603  # invokes script under test with sys.executable
+        p = subprocess.run(
             [sys.executable, str(SCRIPT), ".", "--json", "--layer", "scc"],
             capture_output=True,
             text=True,
@@ -319,7 +319,7 @@ class Degradation(unittest.TestCase):
         self.addCleanup(rmtree_force, tmp)
         fixture(tmp)
         env = {**os.environ, "PATH": str(tmp), "PYTHONPATH": str(tmp)}
-        p = subprocess.run(  # noqa: S603  # invokes script under test with sys.executable
+        p = subprocess.run(
             [sys.executable, "-S", str(SCRIPT), ".", "--layer", "pygments"],
             capture_output=True,
             text=True,
@@ -359,17 +359,17 @@ class Degradation(unittest.TestCase):
         git = shutil.which("git")
         assert git is not None
         env = git_env()
-        subprocess.run([git, "init", "-q", str(repo)], check=True, env=env)  # noqa: S603  # temp test repo git init
+        subprocess.run([git, "init", "-q", str(repo)], check=True, env=env)
         (repo / "README.md").write_text("# no code file here\n")
-        subprocess.run([git, "-C", str(repo), "add", "-A"], check=True, env=env)  # noqa: S603  # temp test repo git add
-        subprocess.run(  # noqa: S603  # temp test repo git commit
+        subprocess.run([git, "-C", str(repo), "add", "-A"], check=True, env=env)
+        subprocess.run(
             [git, "-C", str(repo), "commit", "-q", "-m", "init"],
             check=True,
             env=env,
         )
         env["PATH"] = f"{bin_dir}{os.pathsep}{env.get('PATH', '')}"
         env["PYTHONPATH"] = f"{blocked}{os.pathsep}{env.get('PYTHONPATH', '')}"
-        p = subprocess.run(  # noqa: S603  # invokes script under test with sys.executable
+        p = subprocess.run(
             [sys.executable, str(SCRIPT), ".", "--json"],
             capture_output=True,
             text=True,
@@ -394,15 +394,15 @@ class Degradation(unittest.TestCase):
             PATH=f"{tmp}{os.pathsep}{Path(git).parent}",
             PYTHONPATH=str(tmp),
         )
-        subprocess.run([git, "init", "-q", str(repo)], check=True, env=env)  # noqa: S603  # temp test repo git init
+        subprocess.run([git, "init", "-q", str(repo)], check=True, env=env)
         (repo / "README.md").write_text("# no code file here\n")
-        subprocess.run([git, "-C", str(repo), "add", "-A"], check=True, env=env)  # noqa: S603  # temp test repo git add
-        subprocess.run(  # noqa: S603  # temp test repo git commit
+        subprocess.run([git, "-C", str(repo), "add", "-A"], check=True, env=env)
+        subprocess.run(
             [git, "-C", str(repo), "commit", "-q", "-m", "init"],
             check=True,
             env=env,
         )
-        p = subprocess.run(  # noqa: S603  # invokes script under test with sys.executable
+        p = subprocess.run(
             [sys.executable, "-S", str(SCRIPT), ".", "--json"],
             capture_output=True,
             text=True,
@@ -420,13 +420,13 @@ class Degradation(unittest.TestCase):
         git = shutil.which("git")
         assert git is not None
         env = git_env()
-        subprocess.run([git, "init", "-q", str(tmp)], check=True, env=env)  # noqa: S603  # temp test repo git init
+        subprocess.run([git, "init", "-q", str(tmp)], check=True, env=env)
         sub = tmp / "plugins" / "thing"
         sub.mkdir(parents=True)
         (sub / "m.py").write_text(MOD_PY)
         (tmp / "top.py").write_text(MOD_PY)
-        subprocess.run([git, "-C", str(tmp), "add", "-A"], check=True, env=env)  # noqa: S603  # temp test repo git add
-        subprocess.run(  # noqa: S603  # temp test repo git commit
+        subprocess.run([git, "-C", str(tmp), "add", "-A"], check=True, env=env)
+        subprocess.run(
             [git, "-C", str(tmp), "commit", "-q", "-m", "init"],
             check=True,
             env=env,
@@ -719,7 +719,7 @@ class SharedExtensionList(unittest.TestCase):
         self.addCleanup(rmtree_force, lone)
         shutil.copy(SCRIPT, lone / "comment-census.py")
         (lone / "m.py").write_text(MOD_PY)
-        p = subprocess.run(  # noqa: S603  # invokes script under test with sys.executable
+        p = subprocess.run(
             [sys.executable, str(lone / "comment-census.py"), str(lone)],
             capture_output=True,
             text=True,

@@ -22,7 +22,7 @@ REQUIRE_NODE = (
 def run_node(module: str, code: str, *args: object) -> Any:
     source = f"import * as m from {json.dumps((HERE / module).as_uri())};\n{code}"
     node_bin = shutil.which("node") or "node"
-    return subprocess.run(  # noqa: S603  # test invokes node on local .mjs helper
+    return subprocess.run(
         [node_bin, "--input-type=module", "-e", source, *map(str, args)],
         capture_output=True,
         text=True,
@@ -304,7 +304,7 @@ class RecordedActions(unittest.TestCase):
             await demo.hover('h', 'target', { hold: 0 });
             await demo.animate('a', { target: 'target', ms: 100 });
         };""")
-        r = subprocess.run(  # noqa: S603  # test invokes node on the recorder with a stand-in browser
+        r = subprocess.run(
             [
                 shutil.which("node") or "node",
                 str(HERE / "record.mjs"),

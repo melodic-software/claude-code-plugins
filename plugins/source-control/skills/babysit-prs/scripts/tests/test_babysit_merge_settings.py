@@ -228,7 +228,7 @@ class ReadsTheCiDropIn(unittest.TestCase):
             f"import sys; sys.path.insert(0, {str(SCRIPTS)!r})\n"
             "import babysit_merge_settings as s; s._files = s.managed_settings_files\n"
         )
-        out = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+        out = subprocess.run(
             [sys.executable, "-I", "-c", prelude + code],
             cwd=work,
             env=env,
@@ -268,7 +268,7 @@ class APullRequestCannotWidenASetting(unittest.TestCase):
                 CLAUDE_CONFIG_DIR=str(root / ".claude"),
                 HOME=str(root),
             )
-            out = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+            out = subprocess.run(
                 [
                     sys.executable,
                     "-I",
@@ -298,7 +298,7 @@ class EveryConsumerFailsClosedWhenUnset(unittest.TestCase):
             " 'hint': k._decision_record_hint()}))\n"
         )
         env = dict(os.environ, BABYSIT_VERIFY_LEGACY_FAILS="")
-        out = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+        out = subprocess.run(
             [sys.executable, "-c", code],
             cwd=SCRIPTS,
             env=env,

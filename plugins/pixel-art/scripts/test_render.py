@@ -201,7 +201,7 @@ class RenderTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             spec = pathlib.Path(tmp) / "s.json"
             spec.write_text(json.dumps({"palette": {}, "frames": {}}))
-            result = subprocess.run(  # noqa: S603  # test invokes local render.py via sys.executable
+            result = subprocess.run(
                 [
                     sys.executable,
                     str(pathlib.Path(__file__).parent / "render.py"),
