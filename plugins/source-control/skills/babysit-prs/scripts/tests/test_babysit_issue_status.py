@@ -25,7 +25,6 @@ import babysit_merge_policy_config as policy_config
 import babysit_merge_policy_gh as policy_gh
 import babysit_merge_policy_issue_status as policy_issue_status
 import babysit_merge_policy_lane as policy_lane
-import babysit_postmerge as pm
 import babysit_verify_evidence as ve
 import test_babysit_merge_unattended as unttd
 from babysit_merge_escalations import close_capped
@@ -78,6 +77,8 @@ from test_babysit_postmerge import (
     identity_merge,
 )
 from test_babysit_postmerge import REPO as PM_REPO
+from test_babysit_postmerge import setUpModule as setUpModule
+from test_babysit_postmerge import tearDownModule as tearDownModule
 
 from tests.node_gate import needs_node
 
@@ -1081,10 +1082,7 @@ class TheDemotionRecord(CheckCase):
     def setUp(self) -> None:
         super().setUp()
         self.gh = StatusGh()
-        for module in (pm, policy_gh):
-            patcher = mock.patch.object(module, "gh_capture", self.gh)
-            patcher.start()
-            self.addCleanup(patcher.stop)
+        self.patch_gh(self.gh)
         _ISSUE_STATUS.clear()
 
     def remediate(self) -> dict[str, Any]:
