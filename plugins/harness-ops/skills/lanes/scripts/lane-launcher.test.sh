@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/harness-ops/skills/lanes/scripts/lib/telemetry-body-gate.sh plugins/harness-ops/skills/lanes/scripts/lib/restart-consumer-schedule.sh plugins/harness-ops/skills/lanes/scripts/lib/cli-probe.sh plugins/harness-ops/skills/lanes/scripts/lib/lane-common.sh plugins/harness-ops/lib/plugin-data.sh
+# test-scope: plugins/harness-ops/skills/lanes/scripts/lib/telemetry-body-gate.sh plugins/harness-ops/skills/lanes/scripts/lib/restart-consumer-schedule.sh plugins/harness-ops/skills/lanes/scripts/lib/cli-probe.sh plugins/harness-ops/skills/lanes/scripts/lib/lane-common.sh plugins/harness-ops/skills/lanes/scripts/lib/lane-config.sh plugins/harness-ops/lib/plugin-data.sh
 
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
