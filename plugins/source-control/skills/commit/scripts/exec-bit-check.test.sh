@@ -17,25 +17,6 @@ printf 'SUITE: exec-bit-check.test.sh on %s\n' "$(git --version 2>/dev/null || p
 TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-REPO_SEQ=0
-
-mkrepo() {
-  REPO_SEQ=$((REPO_SEQ + 1))
-  local repo="$TEST_TMPDIR/repo$REPO_SEQ"
-  mkdir -p "$repo"
-  (
-    cd "$repo" || exit 1
-    git init -q .
-    git config user.email test@example.com
-    git config user.name "Test User"
-    git config commit.gpgsign false
-    printf 'seed\n' >seed.txt
-    git add seed.txt
-    git commit -qm "seed"
-  ) >/dev/null 2>&1
-  printf '%s\n' "$repo"
-}
-
 write_padded_script() {
   {
     printf '#!/usr/bin/env bash\n'
@@ -66,6 +47,7 @@ repo="$(mkrepo)"
 ) >/dev/null 2>&1
 
 out="$(bash "$HELPER" --repo-dir "$repo" --list 2>/dev/null)"
+list_rc=$?
 assert_contains "reports a newly-added shebang file staged 100644" "$out" "new-script.sh"
 assert_not_contains "ignores a newly-added file with no shebang" "$out" "notes.txt"
 assert_not_contains "ignores a newly-added shebang file already staged 100755" "$out" "already-exec.sh"
@@ -74,8 +56,7 @@ probe="$(bash "$HELPER" --repo-dir "$repo" --probe 2>/dev/null)"
 assert_contains "probe names the offending path" "$probe" "new-script.sh"
 assert_contains "probe reports the count" "$probe" "1 staged shebang file(s)"
 
-bash "$HELPER" --repo-dir "$repo" --list >/dev/null 2>&1
-assert_exit "--list exits 0 even with findings" 0 "$?"
+assert_exit "--list exits 0 even with findings" 0 "$list_rc"
 
 repo2="$(mkrepo)"
 (
@@ -248,9 +229,9 @@ assert_eq "--fix --all is the explicit whole-index opt-in" "100755" "$(staged_mo
 
 repo9="$(mkrepo)"
 empty="$(bash "$HELPER" --repo-dir "$repo9" --list 2>/dev/null)"
+empty_rc=$?
 assert_silent "an empty staged set reports nothing" "$empty"
-bash "$HELPER" --repo-dir "$repo9" --list >/dev/null 2>&1
-assert_exit "an empty staged set exits 0" 0 "$?"
+assert_exit "an empty staged set exits 0" 0 "$empty_rc"
 
 repo10="$(mkrepo)"
 (

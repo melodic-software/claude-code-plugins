@@ -140,21 +140,19 @@ run_script_silent() {
   run_script "$@" >/dev/null 2>&1
 }
 
-out=$(run_script 1)
-line_count=$(printf '%s\n' "$out" | grep -c '^{' || true)
-if [[ "$line_count" -eq 3 ]]; then
-  pass "all-mode emits annotations from every check-run with non-empty list"
-else
-  fail "all-mode emits annotations from every check-run with non-empty list" "3 JSONL lines" "$line_count lines: $out"
-fi
+json_lines() {
+  printf '%s\n' "$1" | grep -c '^{'
+}
+
+lines_have() {
+  printf '%s\n' "$1" | jq -nRe "all(inputs | select(length > 0) | fromjson; $2)" >/dev/null 2>&1
+}
+
+all_out=$(run_script 1)
+assert_eq "all-mode emits annotations from every check-run with non-empty list" 3 "$(json_lines "$all_out")"
 
 out=$(run_script 1 --failed)
-line_count=$(printf '%s\n' "$out" | grep -c '^{' || true)
-if [[ "$line_count" -eq 2 ]]; then
-  pass "--failed filters to failure-conclusion only"
-else
-  fail "--failed filters to failure-conclusion only" "2 JSONL lines (test annotations)" "$line_count lines: $out"
-fi
+assert_eq "--failed filters to failure-conclusion only" 2 "$(json_lines "$out")"
 
 out=$(run_script 3)
 ec=$?
@@ -179,24 +177,14 @@ assert_exit "check-runs API failure exits 2" 2 "$?"
 run_script_silent 6
 assert_exit "a check-runs response with no check_runs list exits 2" 2 "$?"
 
-out=$(run_script 1)
-schema_ok=1
-while IFS= read -r line; do
-  [[ -z "$line" ]] && continue
-  if ! printf '%s' "$line" |
-    jq -e 'has("check_run_id") and has("check_run_name") and has("level") and has("path") and has("start_line") and has("title") and has("message")' \
-      >/dev/null 2>&1; then
-    schema_ok=0
-    break
-  fi
-done <<<"$out"
-if [[ $schema_ok -eq 1 ]]; then
+if lines_have "$all_out" \
+  'has("check_run_id") and has("check_run_name") and has("level") and has("path") and has("start_line") and has("title") and has("message")'; then
   pass "every JSONL line has required schema fields"
 else
-  fail "every JSONL line has required schema fields" "all lines pass jq schema check" "$out"
+  fail "every JSONL line has required schema fields" "all lines pass jq schema check" "$all_out"
 fi
 
-name_val=$(printf '%s' "$out" | head -1 | jq -r '.check_run_name')
+name_val=$(printf '%s' "$all_out" | head -1 | jq -r '.check_run_name')
 assert_eq "check_run_name carries the check run's name, not a stringified null" \
   "test" "$name_val"
 
@@ -249,15 +237,15 @@ run_outside() {
 }
 
 out=$(run_outside 1 --dir "$CHECKOUT")
-assert_eq "--dir from outside every checkout reads the checkout's repository" 3 "$(printf '%s\n' "$out" | grep -c '^{')"
+assert_eq "--dir from outside every checkout reads the checkout's repository" 3 "$(json_lines "$out")"
 run_outside 1 >/dev/null
 assert_exit "without --dir, a shell outside every checkout still resolves with gh repo view" 2 "$?"
 out=$(cd "$OUTSIDE" && PATH="$DIR_STUB_DIR:$PATH" FETCH_ANNOT_REPO=acme/app bash "$SCRIPT" 1 --dir "$FORK" 2>&1)
-assert_eq "FETCH_ANNOT_REPO wins over --dir" 3 "$(printf '%s\n' "$out" | grep -c '^{')"
+assert_eq "FETCH_ANNOT_REPO wins over --dir" 3 "$(json_lines "$out")"
 out=$(cd "$OUTSIDE" && PATH="$DIR_STUB_DIR:$PATH" FETCH_ANNOT_REPO=acme/app bash "$SCRIPT" 1 2>&1)
-assert_eq "FETCH_ANNOT_REPO without --dir names the repository on the PR head read too" 3 "$(printf '%s\n' "$out" | grep -c '^{')"
+assert_eq "FETCH_ANNOT_REPO without --dir names the repository on the PR head read too" 3 "$(json_lines "$out")"
 out=$(cd "$OUTSIDE" && PATH="$DIR_STUB_DIR:$PATH" GH_REPO=acme/app bash "$SCRIPT" 1 --dir "$FORK" 2>&1)
-assert_eq "GH_REPO names the base repository for a fork checkout" 3 "$(printf '%s\n' "$out" | grep -c '^{')"
+assert_eq "GH_REPO names the base repository for a fork checkout" 3 "$(json_lines "$out")"
 run_outside 1 --dir "$NOREMOTE" >/dev/null
 assert_exit "a --dir checkout with no GitHub remote exits 2" 2 "$?"
 run_outside 1 --dir >/dev/null
@@ -288,19 +276,11 @@ if [[ "${INTEGRATION:-0}" == "1" ]]; then
         bash "$SCRIPT" "$REAL_PR" 2>&1)
       ec=$?
       schema_ok=1
-      if [[ -n "${out//[[:space:]]/}" ]]; then
-        while IFS= read -r line; do
-          [[ -z "$line" ]] && continue
-          if ! printf '%s' "$line" |
-            jq -e 'has("check_run_id") and has("level") and has("path")' \
-              >/dev/null 2>&1; then
-            schema_ok=0
-            break
-          fi
-        done <<<"$out"
+      if [[ -n "${out//[[:space:]]/}" ]] && ! lines_have "$out" 'has("check_run_id") and has("level") and has("path")'; then
+        schema_ok=0
       fi
       if [[ $ec -eq 0 && $schema_ok -eq 1 ]]; then
-        line_count=$(printf '%s\n' "$out" | grep -c '^{' || true)
+        line_count=$(json_lines "$out")
         pass "INTEGRATION: PR #$REAL_PR returned $line_count annotations via API (schema OK)"
       else
         fail "INTEGRATION: PR #$REAL_PR via API" "exit 0 + schema OK" "exit $ec, schema_ok=$schema_ok, head: $(printf '%s' "$out" | head -3)"
