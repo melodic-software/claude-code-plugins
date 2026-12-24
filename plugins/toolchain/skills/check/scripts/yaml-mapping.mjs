@@ -18,6 +18,9 @@ const BLANK = /^\s*(?:#|$)/;
 const DOCUMENT_START = /^---(?:\s+#.*)?\s*$/;
 const DOCUMENT_END = /(?<=[\r\n])\.{3}\s*$/;
 
+const NULL = /^(?:null|~)$/i;
+const QUOTES = /^(["'])(.*)\1$/;
+
 const indentOf = (line) => line.length - line.trimStart().length;
 
 function endOf(pattern, text, at) {
@@ -75,16 +78,17 @@ function readNodes(text) {
   for (let i = DOCUMENT_START.test(lines[opening]) ? opening + 1 : 0; i < lines.length; i++) {
     if (BLANK.test(lines[i])) continue;
     const [dashes] = lines[i].match(DASHES);
-    for (const { index } of dashes.matchAll(/-/g)) nodes.push({ indent: index, hasValue: false });
+    for (const { index } of dashes.matchAll(/-/g)) nodes.push({ indent: index });
     const content = lines[i].slice(dashes.length);
     const entry = content.match(KEY);
-    if (entry) nodes.push({ indent: dashes.length, key: entry[1].replace(/^(["'])(.*)\1$/, "$2"), hasValue: false });
+    if (entry) nodes.push({ indent: dashes.length, key: entry[1].replace(QUOTES, "$2") });
     const value = content.slice(entry?.[0].length ?? 0).replace(PROPERTIES, "");
     if (!value || value.startsWith("#")) continue;
     const parent = nodes.at(-1);
     if (!entry && !dashes.includes("-")) throw new MalformedYaml("not a mapping entry or list item");
-    parent.hasValue = true;
-    i += continuationLines(value, lines.slice(i + 1), parent.indent);
+    const continued = continuationLines(value, lines.slice(i + 1), parent.indent);
+    parent.value = [value, ...lines.slice(i + 1, i + 1 + continued)].join("\n");
+    i += continued;
   }
   return nodes;
 }
@@ -95,13 +99,13 @@ function blockEnd(nodes, start) {
   const keys = new Set();
   let at = start;
   while (nodes[at]?.indent === indent && (nodes[at].key !== undefined) === isMapping) {
-    const { key, hasValue } = nodes[at];
+    const { key, value } = nodes[at];
     if (isMapping && keys.has(key)) throw new MalformedYaml("duplicate key");
     keys.add(key);
     at++;
     const next = nodes[at];
     const isNested = next && (next.indent > indent || (isMapping && next.indent === indent && next.key === undefined));
-    if (isNested && !hasValue) at = blockEnd(nodes, at);
+    if (isNested && value === undefined) at = blockEnd(nodes, at);
   }
   return at;
 }
@@ -114,4 +118,47 @@ export function parsesAsMapping(text) {
     if (error instanceof MalformedYaml) return false;
     throw error;
   }
+}
+
+export const isEmptyDocument = (text) =>
+  text.split(/\r\n|\r|\n/).every((line) => BLANK.test(line) || DOCUMENT_START.test(line));
+
+const uncomment = (value) => value.replace(COMMENT, "").trimEnd();
+
+function scalarText(value) {
+  const text = QUOTED[value[0]] ? value.slice(1, nodeEnd(value, 0) - 1) : uncomment(value);
+  return text.replace(/\s*\n\s*/g, " ");
+}
+
+function isEmptyValue(value) {
+  const close = FLOW_CLOSE[value[0]];
+  return close ? value[skipGap(value, 1)] === close : NULL.test(uncomment(value));
+}
+
+function namesInBlock(nodes) {
+  const isMapping = nodes[0]?.key !== undefined;
+  if (isMapping) return [undefined];
+  const names = [];
+  let keyIndent;
+  for (const { indent, key, value } of nodes) {
+    if (key === undefined && indent === nodes[0].indent) {
+      names.push(undefined);
+      keyIndent = undefined;
+      continue;
+    }
+    keyIndent ??= indent;
+    if (key === "name" && indent === keyIndent && value) names[names.length - 1] = scalarText(value);
+  }
+  return names;
+}
+
+export function readItemNames(text, listKey) {
+  const nodes = readNodes(text);
+  const isTopLevel = ({ indent, key }) => key !== undefined && indent === nodes[0].indent;
+  const at = nodes.findIndex((node) => isTopLevel(node) && node.key === listKey);
+  if (at === -1) return [];
+  const { value } = nodes[at];
+  if (value !== undefined) return isEmptyValue(value) ? [] : [undefined];
+  const following = nodes.slice(at + 1);
+  return namesInBlock(following.slice(0, countWhile(following, (node) => !isTopLevel(node))));
 }
