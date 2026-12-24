@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+import functools
 import unittest
 from collections.abc import Iterator
 from pathlib import Path
@@ -26,6 +27,7 @@ NAMESPACE_LOOKUPS = {
 }
 
 
+@functools.cache
 def parse(path: Path) -> ast.Module:
     return ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
 

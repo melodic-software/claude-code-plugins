@@ -24,8 +24,8 @@ class TestDevOriginAtStart(unittest.TestCase):
         local = "http://127.0.0.1:3000"
         self.assertEqual(nb.dev_origin(local), local)
 
-    def test_a_host_the_bridge_does_not_answer_on_is_refused_at_start(self) -> None:
-        for bad in ("http://app.test:3000", "https://localhost.example"):
+    def assert_refused(self, message: str, *origins: str) -> None:
+        for bad in origins:
             for cmd in ("ensure-running", "serve"):
                 with (
                     self.subTest(bad=bad, cmd=cmd),
@@ -34,23 +34,22 @@ class TestDevOriginAtStart(unittest.TestCase):
                 ):
                     nb.main(["--dir", "unused", cmd, "--dev-origin", bad])
                 self.assertEqual(stop.exception.code, 2)
-                self.assertIn("not on a host the bridge answers on", err.getvalue())
+                self.assertIn(message, err.getvalue())
+
+    def test_a_host_the_bridge_does_not_answer_on_is_refused_at_start(self) -> None:
+        self.assert_refused(
+            "not on a host the bridge answers on",
+            "http://app.test:3000",
+            "https://localhost.example",
+        )
 
     def test_an_input_that_is_not_its_own_origin_is_refused_at_start(self) -> None:
-        for bad in (
+        self.assert_refused(
+            "is not its own origin",
             "http://localhost:80",
             "http://localhost:5173/",
             "HTTP://localhost:5173",
-        ):
-            for cmd in ("ensure-running", "serve"):
-                with (
-                    self.subTest(bad=bad, cmd=cmd),
-                    contextlib.redirect_stderr(io.StringIO()) as err,
-                    self.assertRaises(SystemExit) as stop,
-                ):
-                    nb.main(["--dir", "unused", cmd, "--dev-origin", bad])
-                self.assertEqual(stop.exception.code, 2)
-                self.assertIn("is not its own origin", err.getvalue())
+        )
 
 
 if __name__ == "__main__":

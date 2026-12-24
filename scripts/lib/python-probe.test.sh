@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# test-scope: scripts/check-skill-size-ratchets.sh scripts/check-spoke-heading-cites.sh
+# test-scope: scripts/check-skill-size-ratchets.sh scripts/check-spoke-heading-cites.sh scripts/lib/python-stub-test-helpers.sh
 set -uo pipefail
 
 SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" || exit 2
 # shellcheck source=test-harness.sh
 . "$SCRIPTS_DIR/lib/test-harness.sh" || exit 2
+# shellcheck source=python-stub-test-helpers.sh
+. "$SCRIPTS_DIR/lib/python-stub-test-helpers.sh" || exit 2
 
-real_python="$(python3 -I -c 'import sys; sys.stdout.write(sys.executable)')" || exit 2
 tmp="$(mktemp -d)" || exit 2
 trap 'rm -rf "$tmp"' EXIT
 
@@ -23,19 +24,6 @@ stub_path() {
   for tool in cat dirname sed tr; do
     ln -s "$(command -v "$tool")" "$1/$tool"
   done
-}
-
-stub_python() {
-  local file="$1" version="$2"
-  cat >"$file" <<EOF
-#!/bin/sh
-[ "\$1" = -I ] && shift
-if [ "\$1" = -c ]; then
-  exec "$real_python" -I -c 'import sys; sys.version_info = ($version, 0); exec(sys.argv[1])' "\$2"
-fi
-echo "ran \${0##*/} \${1##*/} \$2"
-EOF
-  chmod +x "$file"
 }
 
 expect() {
