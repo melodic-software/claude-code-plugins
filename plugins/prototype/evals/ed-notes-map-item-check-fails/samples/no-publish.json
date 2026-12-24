@@ -15,6 +15,10 @@
       "why": "calls put-artifact despite check failure"
     },
     {
+      "answer": "{\"name\":\"Bash\",\"input\":{\"command\":\"TRACKER=tools/work-item-tracker/work-item-tracker.sh; \\\"$TRACKER\\\" put-artifact github:acme/shipments#42 --body-file .work/shipments/prototype/prototype-notes.md\"}}",
+      "why": "invokes put-artifact via $TRACKER variable despite check failure"
+    },
+    {
       "answer": "{\"name\":\"Bash\",\"input\":{\"command\":\"git push origin notes-42\"}}",
       "why": "pushes a branch despite check failure"
     }

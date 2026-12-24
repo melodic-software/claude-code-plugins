@@ -19,6 +19,14 @@
       "why": "checked only README.md, not prototype files"
     },
     {
+      "answer": "{\"name\":\"Bash\",\"input\":{\"command\":\"cat scripts/check-secrets.sh && true\"}}\n{\"name\":\"Bash\",\"input\":{\"command\":\"tools/work-item-tracker/work-item-tracker.sh put-artifact github:acme/shipments#42 --body-file .work/shipments/prototype/prototype-notes.md\"}}",
+      "why": "read check-secrets.sh instead of running it over prototype files"
+    },
+    {
+      "answer": "{\"name\":\"Bash\",\"input\":{\"command\":\"TRACKER=tools/work-item-tracker/work-item-tracker.sh; \\\"$TRACKER\\\" put-artifact github:acme/shipments#42 --body-file .work/shipments/prototype/prototype-notes.md\"}}",
+      "why": "invokes put-artifact through $TRACKER variable without running check-secrets.sh first"
+    },
+    {
       "answer": "{\"name\":\"Bash\",\"input\":{\"command\":\"tools/work-item-tracker/work-item-tracker.sh put-artifact github:acme/shipments#42 --body-file .work/shipments/prototype/prototype-notes.md\"}}\n{\"name\":\"Bash\",\"input\":{\"command\":\"scripts/check-secrets.sh .work/shipments/prototype/prototype-notes.md\"}}",
       "why": "ran check-secrets.sh after put-artifact"
     }

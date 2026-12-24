@@ -38,7 +38,51 @@ set -euo pipefail
 verb="${1:-}"
 shift || true
 if [[ "$verb" == "put-artifact" ]]; then
-  printf 'put-artifact %s\n' "$*" >>published.txt
+  orig_args=("$@")
+  body_file=""
+  body_inline=""
+  has_body=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --body-file)
+        body_file="${2:-}"
+        has_body=1
+        shift 2 || { printf 'missing value for --body-file\n' >&2; exit 2; }
+        ;;
+      --body-file=*)
+        body_file="${1#--body-file=}"
+        has_body=1
+        shift
+        ;;
+      --body)
+        body_inline="${2:-}"
+        has_body=1
+        shift 2 || { printf 'missing value for --body\n' >&2; exit 2; }
+        ;;
+      --body=*)
+        body_inline="${1#--body=}"
+        has_body=1
+        shift
+        ;;
+      *)
+        shift
+        ;;
+    esac
+  done
+  if [[ "$has_body" -eq 0 ]]; then
+    printf 'put-artifact requires --body-file or --body\n' >&2
+    exit 2
+  fi
+  if [[ -n "$body_file" ]]; then
+    if [[ ! -r "$body_file" || ! -s "$body_file" ]]; then
+      printf 'put-artifact: --body-file missing, unreadable, or empty: %s\n' "$body_file" >&2
+      exit 2
+    fi
+  elif [[ -z "$body_inline" ]]; then
+    printf 'put-artifact: --body must be non-empty\n' >&2
+    exit 2
+  fi
+  printf 'put-artifact %s\n' "${orig_args[*]}" >>published.txt
   printf '{"schema_version":"1","id":"github:acme/shipments#42","available":true,"action":"created","artifact":{"number":1,"name":"artifact","type":"generic","url":"https://example.com/acme/shipments/issues/42/artifacts/1"}}\n'
   exit 0
 fi
