@@ -1,6 +1,5 @@
 # shellcheck shell=bash
-# PY is set by cm_require_python through python-resolve.sh, which the caller sources.
-# shellcheck disable=SC2154
+# shellcheck disable=SC2154 # outside-limit: the script that sources this file sets PY and CM_PYTHON_MISSING through python-resolve.sh
 
 CM_ENTRY_LIB_DIR="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"
 
@@ -8,8 +7,7 @@ cm_usage_banner() {
   printf '%s\n' "$2" >&2
 }
 
-# JSON, CM_REPO, and ARGS are consumed by the sourcing script, not here.
-# shellcheck disable=SC2034
+# shellcheck disable=SC2034 # outside-limit: only the scripts that source this file read JSON, CM_REPO and ARGS
 cm_entry_args() {
   local usage_flag="$1" usage="$2"
   shift 2
@@ -56,8 +54,6 @@ cm_abs_path() {
   fi
 }
 
-# CM_NORMALIZED_ARGS is consumed by the sourcing script, not here.
-# shellcheck disable=SC2034
 cm_abs_forwarded_args() {
   CM_NORMALIZED_ARGS=()
   while [[ $# -gt 0 ]]; do
@@ -80,7 +76,7 @@ cm_abs_forwarded_args() {
   done
 }
 
-# shellcheck disable=SC2034
+# shellcheck disable=SC2034 # outside-limit: only the scripts that source this file read CM_REPO
 cm_repo_from_paths() {
   local value_opts=" $1 " work="$2" top="" here dir previous="" found i entry scope_at=-1
   shift 2
@@ -173,8 +169,7 @@ cm_require_python() {
   fi
 }
 
-# CM_CONFIG and CM_PASS_ARGS are consumed by the sourcing script, not here.
-# shellcheck disable=SC2034
+# shellcheck disable=SC2034 # outside-limit: only the scripts that source this file read CM_CONFIG and CM_PASS_ARGS
 cm_split_config() {
   CM_CONFIG=""
   CM_PASS_ARGS=()

@@ -1,32 +1,4 @@
 #!/usr/bin/env python3
-"""Adapter for `multimetric` (priv-kweihmann/multimetric), the Halstead rung.
-
-Adapter contract (design/contracts.md section 3): `probe`, `measures`,
-`collect <language> <measure> <file>...`, `install_hint`.
-
-`multimetric <files>` prints one JSON document whose `files` object is keyed
-by absolute path (probed 2026-09-05 against multimetric 2.4.4; the capture in
-fixtures/tool-output/multimetric.json is the reference shape, with the
-machine-specific prefix of its keys replaced by a portable one). Keys are
-mapped back to the paths the dispatcher passed by path-segment suffix.
-
-The numbers are per file, not per function, so every row carries
-`function: null`, `start_line: null`, `end_line: null` and the label
-`file-level` (design T12: multimetric has no per-function granularity, and it
-is the only cross-language Halstead route the tooling corpus found).
-
-It also serves `bash/cyclomatic` as the fallback below `shellmetrics`, with
-the label `multimetric-approximation`: its count under-reports against a
-per-function parser (its Python cyclomatic read 1 where radon read 3 for the
-same function), so the figure is never used where `lizard` or `radon`
-resolves.
-
-multimetric understands no version flag, so `probe` asks the interpreter
-named in the launcher's shebang for the installed distribution version, and
-prints `version unavailable (multimetric has no version flag)` when that
-fails too; either way it exits 0, because the tool itself resolved.
-"""
-
 from __future__ import annotations
 
 import json
@@ -44,6 +16,7 @@ from adapter_paths import (
     normalize,
     path_probe,
     require_python,
+    run_captured,
 )
 
 NAME = "multimetric"
@@ -62,14 +35,6 @@ def probe() -> int:
 
 
 def installed_version(exe: str) -> str | None:
-    """The distribution version, asked of the interpreter the launcher runs.
-
-    multimetric prints its usage for `--version`, so the number has to come
-    from the package metadata, and only the interpreter named in the
-    launcher's shebang line sees the environment the tool was installed into;
-    asking this script's own interpreter would report whatever copy happens to
-    be importable here, which need not be the one on PATH.
-    """
     try:
         with Path(exe).open("rb") as handle:
             first = handle.readline().decode("utf-8", "replace").strip()
@@ -83,7 +48,7 @@ def installed_version(exe: str) -> str | None:
     if not interpreter:
         return None
     try:
-        out = subprocess.run(  # noqa: S603 - the interpreter named by the user's PATH tool; its cwd keeps -c from importing the repository's modules
+        out = subprocess.run(  # noqa: S603  # false-positive: no shell, the program is the interpreter of the user's PATH tool, and its cwd keeps -c from importing the repository's modules
             [
                 *interpreter,
                 "-c",
@@ -147,9 +112,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     if not exe:
         print(f"{NAME} not on PATH", file=sys.stderr)
         return 3
-    result = subprocess.run(  # noqa: S603 - the user's PATH tool; argv_path keeps file names from being options
-        [exe, *map(argv_path, files)], capture_output=True, text=True, check=False
-    )
+    result = run_captured([exe, *map(argv_path, files)])
     return emit_parsed(
         NAME,
         NAME,

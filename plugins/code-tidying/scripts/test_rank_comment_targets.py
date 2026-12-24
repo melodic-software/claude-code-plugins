@@ -1,14 +1,8 @@
 #!/usr/bin/env python3
-"""Black-box tests for rank-comment-targets.py on a synthetic repository.
-
-Asserts the gates (administrative, generated, size floor, bot commits,
-byte-identical copies), the ordering the formula is meant to produce, the
-shallow-clone degradation notice, and the bounded drift column.
-"""
-
 from __future__ import annotations
 
 import contextlib
+import importlib.util
 import json
 import os
 import shutil
@@ -32,9 +26,6 @@ GIT = shutil.which("git") or "git"
 
 
 def load_script():
-    """The hyphenated subject loaded as a module, for its internal helpers."""
-    import importlib.util
-
     spec = importlib.util.spec_from_file_location("rank_targets", SCRIPT)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -42,11 +33,7 @@ def load_script():
 
 
 def pygments_present() -> bool:
-    try:
-        import pygments  # noqa: F401
-    except ImportError:
-        return False
-    return True
+    return importlib.util.find_spec("pygments") is not None
 
 
 def git(repo: Path, *args: str, env: dict | None = None) -> str:
@@ -345,12 +332,6 @@ class Ranking(unittest.TestCase):
 
     @unittest.skipIf(shutil.which("scc"), "scc on PATH supplies the count layer")
     def test_no_layer_relays_the_census_install_hint(self):
-        """Exit 3 must say why. It used to exit with stdout AND stderr empty.
-
-        The census names the missing analyzer and the install command on stderr;
-        the no-layer branch here dropped it, leaving a caller unable to tell a
-        missing layer from a tree with nothing to rank.
-        """
         blocked = self.tmp / "blocked"
         blocked.mkdir(exist_ok=True)
         (blocked / "pygments.py").write_text(
@@ -373,8 +354,6 @@ class Ranking(unittest.TestCase):
 
 
 class RankNormalization(unittest.TestCase):
-    """Ties share one rank, so path spelling never moves a score."""
-
     @staticmethod
     def rank_norm():
         return load_script().rank_norm
@@ -399,8 +378,6 @@ class RankNormalization(unittest.TestCase):
 
 
 class CommentLineNumbers(unittest.TestCase):
-    """Drift extraction must use the census comment predicate, including String.Doc."""
-
     @unittest.skipUnless(pygments_present(), "pygments not installed")
     def test_docstring_lines_count_ordinary_strings_do_not(self):
         mod = load_script()

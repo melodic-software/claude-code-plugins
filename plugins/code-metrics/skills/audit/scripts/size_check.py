@@ -55,12 +55,12 @@ GUIDANCE = (
 
 
 class CannotDecideError(RuntimeError):
-    """The check has no base or no count to decide from."""
+    pass
 
 
 def _git(root: str, *args: str) -> subprocess.CompletedProcess[bytes]:
     git: str = python_floor.find_git() or "git"
-    return subprocess.run(  # noqa: S603  # trusted git executable with fixed subcommands
+    return subprocess.run(  # noqa: S603  # false-positive: no shell, the program is git and only this file names its subcommands
         [git, "-C", root, *args], capture_output=True, check=False
     )
 

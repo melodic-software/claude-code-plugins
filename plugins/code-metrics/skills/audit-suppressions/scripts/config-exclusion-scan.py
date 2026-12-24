@@ -715,7 +715,7 @@ def _scan_jsonc(
 
 def _run_git(git_bin: str, root: Path, args: list[str]) -> bytes | None:
     try:
-        done = subprocess.run(  # noqa: S603
+        done = subprocess.run(  # noqa: S603  # false-positive: no shell, the program is git and only this file names its subcommands
             [git_bin, "-C", str(root), *args], capture_output=True, check=False
         )
     except OSError:

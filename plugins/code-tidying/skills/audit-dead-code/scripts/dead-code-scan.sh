@@ -548,7 +548,7 @@ analyzer_gopls() {
   local root_rel root_abs bin nfiles g_line row parsed=0 drift=0 degraded=0
   local foreign=0 detail g_path prefix
   local p_file p_line p_shape p_symbol p_excerpt
-  # shellcheck disable=SC2034  # root_nested is read through a nameref
+  # shellcheck disable=SC2034 # false-positive: files_owned and owns_path read root_nested through a nameref
   local -a roots=() root_nested=() repo_owned=()
   mapfile -t roots < <(project_roots go.mod)
   if [[ ${#roots[@]} -eq 0 ]]; then
@@ -652,7 +652,7 @@ collect_file_ref_files() {
   local -a PKG_ROOTS=()
   FILE_REF_FILES=(${SYM_FILES[@]+"${SYM_FILES[@]}"})
   STANDALONE_TS_FILES=()
-  # shellcheck disable=SC2034  # read by dc_path_owned_by_package through a nameref
+  # shellcheck disable=SC2034 # false-positive: dc_path_owned_by_package reads PKG_ROOTS through a nameref
   mapfile -t PKG_ROOTS < <(project_roots package.json)
   for f in ${PY_FILES[@]+"${PY_FILES[@]}"}; do
     dc_is_py_entry "$f" || continue

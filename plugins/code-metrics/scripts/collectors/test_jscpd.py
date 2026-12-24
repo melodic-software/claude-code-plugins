@@ -1,17 +1,4 @@
 #!/usr/bin/env python3
-"""Output-based tests for the jscpd adapter at its command line.
-
-jscpd is an unmanaged out-of-process dependency, so it is stubbed: each test
-generates a fake `jscpd` in a temporary directory prepended to PATH that
-copies the committed capture fixtures/tool-output/jscpd.json into the
-`--output` directory the adapter passes, the way jscpd 5 writes its own
-report (design T13; no executable is committed). The capture came from a live
-jscpd 5.2.0 run over the two-copy cluster under
-fixtures/sources/cluster/{alpha,beta}/shared/shared-utils.sh, rewritten to
-repo-relative names; 4.3.0 writes the same keys the adapter reads, so one
-capture stands in for both majors and the stub only varies the version line.
-"""
-
 from __future__ import annotations
 
 import json
@@ -47,13 +34,6 @@ class StubOptions(NamedTuple):
 
 
 def make_stub(directory: Path, opts: StubOptions | None = None) -> None:
-    """A fake jscpd that writes the capture into `--output`.
-
-    `opts.argv_log` receives the argument vector, then the `--config` file the
-    adapter passed (it carries the file list). With `opts.max_args`, the stub
-    behaves as jscpd did past the Windows command-line limit: more arguments
-    than that and it writes no report, prints nothing, and exits 9.
-    """
     spec = opts or StubOptions()
     log = f'printf \'%s\\n\' "$*" >>"{spec.argv_log}"\n' if spec.argv_log else ""
     too_long = (

@@ -1,48 +1,8 @@
 #!/usr/bin/env python3
-"""Adapter for `dupl`, the Go-only suffix-tree clone detector (mibk/dupl).
-
-Adapter contract (design/contracts.md section 3): `probe`, `measures`,
-`collect <language> <measure> <file>...`, `install_hint`.
-
-`dupl` is the second rung of `go/duplication` on the collector ladder, behind
-`jscpd`. It parses Go only, so every other language exits 3 with that reason.
-
-Output shape, read from mibk/dupl's text printer (printer/text.go, 2026-09-05)
-and unverified against a live run: the default text printer writes one
-`found <n> clones:` line per clone group, then one `  <file>:<start>,<end>`
-line per instance, then a `Found total <n> clone groups.` footer. The text
-printer is parsed rather than `-plumbing`, whose
-`<file>:<a>-<b>: duplicate of <file>:<c>-<d>` lines are pairwise and lose a
-group of three or more copies. Any line that matches neither shape is ignored.
-Recheck when a mibk/dupl commit changes the text printer's `found <n> clones:`
-or `<file>:<start>,<end>` line shapes, or when a live run disagrees.
-
-`dupl` reports no token count, so `values.tokens` is null, never zero, and its
-`-t` threshold is a token count with no line equivalent. Tunables arrive as
-environment variables the calling skill exports from the resolved
-configuration:
-
-  CODE_METRICS_DUP_MIN_TOKENS  dupl -t                    (default 50)
-  CODE_METRICS_DUP_MIN_LINES   applied here after parsing (default 5): dupl has
-                               no minimum-lines option, so groups shorter than
-                               the minimum are dropped by this adapter
-  CODE_METRICS_DUP_IGNORE      not passed: dupl has no ignore-glob option (only
-                               `-vendor`), so ignore patterns stay a jscpd
-                               capability and are reported as unused here
-
-`dupl` exits non-zero on its own reporting paths, so its exit code is not read:
-the parseable report is the success signal (design T1). It also ships no
-version flag (its flags are `-files`, `-html`, `-plumbing`, `-t`/`-threshold`,
-`-vendor`, `-v`/`-verbose`, read 2026-09-05), so `probe` resolves the binary on
-PATH and reports `unknown-version` rather than scraping a digit out of a usage
-message; running the bare command instead would scan the working directory.
-"""
-
 from __future__ import annotations
 
 import re
 import shutil
-import subprocess
 import sys
 
 from adapter_paths import (
@@ -56,6 +16,7 @@ from adapter_paths import (
     int_or_none,
     relative_to_cwd,
     require_python,
+    run_captured,
 )
 
 NAME = "dupl"
@@ -131,16 +92,13 @@ def collect(language: str, measure: str, files: list[str]) -> int:
         print("dupl not on PATH", file=sys.stderr)
         return 3
     min_lines = dup_min_lines()
-    result = subprocess.run(  # noqa: S603 - the user's PATH tool; argv_path keeps file names from being options
+    result = run_captured(
         [
             exe,
             "-t",
             dup_min_tokens(),
             *map(argv_path, files),
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
+        ]
     )
     rows = translate(result.stdout, language, min_lines)
     if not rows and "clone" not in result.stdout:

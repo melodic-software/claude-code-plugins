@@ -180,7 +180,8 @@ verbatim when coverage is what it lacks.
 
 Common fields: `file`, `function` (`null` for a per-file row), `language`, `values` (measure name to
 number or `null`), `collector`, `labels` (strings such as `comment-agnostic`, `start-line-only`,
-`file-level`, `replicated`, `language-total`, `partial`), `over_reference` (the measures whose
+`file-level`, `replicated`, `language-total`, `partial`, and `clustered` for clone pairs merged into
+one class), `over_reference` (the measures whose
 reference the row is at or beyond), and `replicas` on a collapsed row only (see "Sanctioned
 replication"). Granularity by skill:
 

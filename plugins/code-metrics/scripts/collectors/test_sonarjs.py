@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""Output-based tests for the sonarjs adapter at its command line.
-
-The tool is an unmanaged out-of-process dependency, so it is stubbed: each
-test generates a fake `eslint` in a temporary directory prepended to PATH
-that replays the committed capture fixtures/tool-output/sonarjs.json and
-exits 1, the code ESLint uses whenever it reports anything (design T1). The
-plugin half of the gate is stubbed by creating
-`node_modules/eslint-plugin-sonarjs/package.json` in the working directory.
-"""
-
 from __future__ import annotations
 
 import json

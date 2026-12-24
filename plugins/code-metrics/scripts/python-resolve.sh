@@ -8,8 +8,7 @@ cm_py_lf() {
   return "${PIPESTATUS[0]}"
 }
 
-# PY is consumed by the sourcing script, not here.
-# shellcheck disable=SC2034
+# shellcheck disable=SC2034 # outside-limit: only the scripts that source this file read CM_PYTHON_MISSING
 cm_resolve_python() {
   if ((BASH_VERSINFO[0] < 4)); then
     printf 'code-metrics needs bash 4 or later (this is %s); macOS: brew install bash; Windows: run under Git Bash\n' "$BASH_VERSION" >&2
@@ -31,12 +30,10 @@ cm_resolve_python() {
   command -v py >/dev/null 2>&1 && _cm_probe "$probe" py -3
 }
 
-# shellcheck disable=SC2034
+# shellcheck disable=SC2034 # outside-limit: only the scripts that source this file read PY
 _cm_probe() {
   local probe="$1" lines
   shift
-  # mapfile needs bash 4.0; bash 3.2 lacks it.
-  # https://cgit.git.savannah.gnu.org/cgit/bash.git/plain/NEWS
   mapfile -t lines < <(
     "$@" -I -c "$probe" 2>/dev/null
     printf '%s\n' "$?"

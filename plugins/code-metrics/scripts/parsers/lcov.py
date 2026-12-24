@@ -1,48 +1,4 @@
 #!/usr/bin/env python3
-"""Parse an lcov `.info` tracefile into the plugin's coverage-parser shape.
-
-    parse(path) -> {file: {"lines": {line: hits}, "functions": [...] | None}}
-
-Command line: `python3 lcov.py <artifact>` prints that mapping as JSON.
-
-Records read (geninfo(1), verified 2026-09-05):
-
-  SF:<path>                 section header; the path may be absolute
-  DA:<line>,<count>[,<md5>] line data; the third checksum field is optional
-  FN:<start>[,<end>],<name> function record, lcov 1.x (an end line only in
-                            some producers)
-  FNDA:<count>,<name>       function execution count, lcov 1.x
-  FNL:<index>,<start>[,<end>]   function leader, lcov 2.2 and later
-  FNA:<index>,<count>,<name>    function alias, lcov 2.2 and later
-  end_of_record             section terminator
-
-Recheck when a geninfo release adds or renames a tracefile record this list
-reads.
-
-Every other record is skipped, so an MC/DC tracefile parses without special
-handling and a `BRDA` whose `taken` field is the literal `-` is never coerced
-to a count. The skipped set: TN, VER, FNF, FNH, BRDA, BRF, BRH, LF, LH, and
-the three MC/DC records (MCDC/MCF/MCH).
-
-Why both function forms: LCOV 2.2 replaced the `FN`/`FNDA` name pairing with
-the index-based `FNL`/`FNA` pair, so a parser written against the older shape
-reports zero function coverage on a modern tracefile. Both are read here and
-merged on the name together with the start line, because one file can declare
-the same name at two lines; `FNL` is where a function end line can come from at
-all. A `FNDA` record carries only a name, so where a name is declared more than
-once the nth count belongs to the nth `FN` declaration of it.
-
-The `.info` format has no comment syntax, so the fixtures under
-`../fixtures/coverage/lcov-1x.info`, `lcov-2.2.info` and `lcov-absolute-sf.info`
-cannot carry a label: they are hand-written to this record set and are
-unverified against a live run. `../../reference/collectors/audit-coverage.md`
-carries that stamp.
-
-Paths are returned as the tracefile spells them, with backslashes folded to
-forward slashes and a leading `./` removed; the join normalizes the rest,
-because only the caller knows the repository root and the configured prefixes.
-"""
-
 from __future__ import annotations
 
 import json
@@ -194,7 +150,6 @@ def _apply_record(state: _SectionState, record: str, rest: str) -> None:
 
 
 def parse(path: str) -> dict[str, dict]:
-    """Read `path` and return the per-file coverage mapping."""
     files: dict[str, dict] = {}
     state: _SectionState | None = None
     with Path(path).open(encoding="utf-8", errors="replace") as handle:

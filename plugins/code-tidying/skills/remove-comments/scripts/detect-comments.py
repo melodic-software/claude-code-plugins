@@ -1,15 +1,4 @@
 #!/usr/bin/env python3
-"""Language-aware comment-residue detector for detect.sh.
-
-Reads NUL-delimited target paths from stdin (files or directories), expands
-directories while pruning .git, filters to code files (code-extensions.txt and
-code-shebang.ere), applies optional --exclude-from globs and --added-since
-hunks, extracts comments via lib/comment_lexer.py, classifies residue shapes,
-and emits either detect.sh's text format or one JSON object (--json).
-
-Strictly read-only.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -448,7 +437,7 @@ def _git_dir_prefix(dir_path: str) -> str | None:
     git_exe = shutil.which("git")
     if git_exe is None:
         return None
-    proc = subprocess.run(  # noqa: S603
+    proc = subprocess.run(  # noqa: S603  # false-positive: no shell, the program is git and -C holds the folder
         [git_exe, "-C", dir_path, "rev-parse", "--show-prefix"],
         capture_output=True,
         text=True,

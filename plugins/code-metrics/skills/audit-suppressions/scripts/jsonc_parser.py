@@ -1,5 +1,3 @@
-"""Lightweight structural JSONC parser preserving 1-based source line numbers."""
-
 from __future__ import annotations
 
 import json

@@ -50,9 +50,6 @@ def complexity_row(
 
 
 class JoinCase:
-    """One temporary directory holding a complexity document, the parsed
-    artifacts, and the scope file list the entry script writes."""
-
     def __init__(self, tmp: str) -> None:
         self.dir = Path(tmp)
         self.artifacts: list[str] = []
@@ -69,7 +66,6 @@ class JoinCase:
         return self
 
     def scope(self, paths: list[str]) -> JoinCase:
-        """The scope on its own, for a case with no complexity rows at all."""
         (self.dir / "scope.txt").write_text("\n".join(paths) + "\n", encoding="utf-8")
         document = self.dir / "complexity.json"
         if not document.exists():
@@ -196,7 +192,7 @@ class ArtifactMergeTests(unittest.TestCase):
 
     def test_one_functions_start_is_not_a_neighbors_start(
         self,
-    ) -> None:  # identifier, not prose # spellchecker:disable-line
+    ) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             case = JoinCase(tmp).complexity(
                 [
@@ -386,8 +382,6 @@ def go_section(blocks: dict[str, tuple[int, int]]) -> dict:
 
 
 class StatementWeightTests(unittest.TestCase):
-    """A Go cover profile weighs statements over line ranges, not lines."""
-
     def test_two_shards_union_their_blocks_rather_than_taking_a_maximum(self) -> None:
         shards = [
             {"3.19,4.11": (1, 1), "7.2,7.54": (1, 0)},
@@ -1094,23 +1088,6 @@ class FunctionRowTests(unittest.TestCase):
 
 
 class ShortNameJoinTests(unittest.TestCase):
-    """The trailing-name fallback, tie-broken by line range.
-
-    An artifact that records a method as `run` rather than as `Alpha.run`
-    matches every function in the file whose name ends in `run`, so the name
-    alone cannot say which one it measured. The committed fixture
-    `scripts/fixtures/coverage/lcov-short-names.info` holds the four
-    shapes that decide it: `src/dispatch.py`, where the record sits in the
-    second function's range; `src/handler.py`, the same shape with the record
-    moved into the first function's range; `src/router.py`, where an `FNDA`
-    with no `FN` declaration names the function and places it nowhere; and
-    `src/relay.py`, where two records named `run` sit inside the first
-    function's range and neither one starts where it does. Every section
-    declares the same two functions,
-    `Alpha.run` at 3-6 and `Beta.run` at 11-14, so what changes between them is
-    only where the coverage sits.
-    """
-
     PATHS = ("src/dispatch.py", "src/handler.py", "src/router.py", "src/relay.py")
     document: ClassVar[dict[str, Any]]
 
@@ -1265,16 +1242,6 @@ class OutputTests(unittest.TestCase):
 
 
 class CoverageConfigTests(unittest.TestCase):
-    """The plugin's `.coveragerc` is what lets a coverage run see this module.
-
-    Every case above drives join.py in a child interpreter, which coverage.py
-    does not measure unless its `subprocess` patch is on; without it the whole
-    module reads 0 percent per function however much this suite exercises it,
-    and the plugin's own coverage skill reports `join` as the most complex
-    untested function in the tree. This case pins the setting so dropping it
-    cannot pass silently.
-    """
-
     def test_the_coverage_config_measures_the_child_interpreter(self) -> None:
         config = configparser.ConfigParser()
         read = config.read(PLUGIN_ROOT / ".coveragerc", encoding="utf-8")

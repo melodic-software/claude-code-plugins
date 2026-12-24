@@ -1,35 +1,10 @@
 #!/usr/bin/env python3
-"""Adapter for `lizard` (terryyin/lizard), per-function cyclomatic complexity.
-
-Adapter contract (design/contracts.md section 3): `probe`, `measures`,
-`collect <language> <measure> <file>...`, `install_hint`.
-
-`lizard --csv <files>` prints one record per function with no header, in the
-column order `NLOC, CCN, token, PARAM, length, "name@start-end@file", file,
-name, long_name, start, end` (probed 2026-09-05 against lizard 1.24.0; the
-capture in fixtures/tool-output/lizard.csv is the reference shape). Start and
-end lines are both present, which is what lets the CRAP join in
-`audit-coverage` bound a function's lines.
-
-Two measures are served for the TypeScript, Python, and Go languages:
-
-  cyclomatic       values {"cyclomatic": CCN}
-  function_lines   values {"function_lines", "function_lines_pct"}, the
-                   ISO/IEC 5055:2021 section 8.2.115 form: the function's
-                   non-empty lines, and those as a percentage of the file's
-                   non-empty lines. The line counts are read from the source
-                   file, because lizard's NLOC excludes comments.
-
-lizard does not parse shell, so there is no bash rung.
-"""
-
 from __future__ import annotations
 
 import csv
 import io
 import os
 import shutil
-import subprocess
 import sys
 
 from adapter_paths import (
@@ -42,6 +17,7 @@ from adapter_paths import (
     normalize,
     path_probe,
     require_python,
+    run_captured,
     source_lines,
 )
 
@@ -55,7 +31,6 @@ def probe() -> int:
 
 
 def translate(raw: str, language: str, measure: str, wanted: list[str]) -> list[dict]:
-    """Rows for the requested files. Raises ValueError when no record parsed."""
     wanted_norm = {normalize(p): p for p in wanted}
     cache: dict[str, tuple[list[str], int]] = {}
     rows: list[dict] = []
@@ -113,12 +88,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
         print(f"{NAME} not on PATH", file=sys.stderr)
         return 3
     workers = max(1, os.cpu_count() or 1)
-    result = subprocess.run(  # noqa: S603 - the user's PATH tool; argv_path keeps file names from being options
-        [exe, "--csv", "-t", str(workers), *map(argv_path, files)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    result = run_captured([exe, "--csv", "-t", str(workers), *map(argv_path, files)])
     return emit_parsed(
         NAME,
         NAME,

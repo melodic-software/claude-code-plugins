@@ -1,7 +1,4 @@
 #!/usr/bin/env python3
-"""Black-box tests for comment-lint-ci-scan.py: each case writes a repository
-layout to a temporary directory, runs the script, and reads its JSON."""
-
 from __future__ import annotations
 
 import json

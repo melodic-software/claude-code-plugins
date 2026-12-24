@@ -75,7 +75,7 @@ class ReplicaCollapseTests(unittest.TestCase):
 
     def test_copies_under_distinct_carriers_collapse_to_one_labeled_row(
         self,
-    ) -> None:  # identifier, not prose # spellchecker:disable-line
+    ) -> None:
         rows = [
             row("plugins/b/hooks/hook-utils.sh"),
             row("plugins/a/hooks/hook-utils.sh"),

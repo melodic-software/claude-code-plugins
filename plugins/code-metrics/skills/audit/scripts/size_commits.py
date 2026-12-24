@@ -30,7 +30,7 @@ BOT_MARK = "[bot]"
 
 
 def _count(git: str, root: str, since: str, path: str) -> int:
-    result = subprocess.run(  # noqa: S603 - fixed git log argv
+    result = subprocess.run(  # noqa: S603  # false-positive: no shell, the program is git, --since= holds the date and -- ends the options before the path
         [
             git,
             "-C",

@@ -1,17 +1,4 @@
 #!/usr/bin/env python3
-"""Output-based tests for go_cover.py, driven at its command line.
-
-The committed fixture is `../fixtures/coverage/go-cover.out`, a `mode: set`
-profile for the Go fixture source under the module path the compiler would
-have seen. Count-mode, malformed and statement-weighted profiles are written
-into a temporary directory.
-
-`JoinTests` drives the parser's output through the audit-coverage join, which
-is where the profile's numbers become a reported percentage. The profile in
-that test is the one `go test -coverprofile` writes for the function quoted in
-`go_cover.py`, and `go tool cover -func` reports it as 28.6%.
-"""
-
 from __future__ import annotations
 
 import json
@@ -120,7 +107,6 @@ class StatementWeightTests(unittest.TestCase):
 
 class JoinTests(unittest.TestCase):
     def file_row(self, *profiles: str) -> dict:
-        """The `r.go` file row of a join over each profile, parsed for real."""
         with tempfile.TemporaryDirectory() as tmp:
             artifacts = []
             for index, body in enumerate(profiles):

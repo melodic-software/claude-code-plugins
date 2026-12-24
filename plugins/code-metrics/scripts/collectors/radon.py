@@ -1,32 +1,8 @@
 #!/usr/bin/env python3
-"""Adapter for `radon` (rubik/radon), the Python language's native collector.
-
-Adapter contract (design/contracts.md section 3): `probe`, `measures`,
-`collect <language> <measure> <file>...`, `install_hint`.
-
-Two subcommands are read (probed 2026-09-05 against radon 6.0.1; the captures
-in fixtures/tool-output/radon-cc.json and radon-hal.json are the reference
-shapes):
-
-  radon cc -j <files>   {file: [{type, rank, name, lineno, endline,
-                        complexity, closures: [...]}]}. Closures are emitted
-                        as rows of their own, so a nested function carries its
-                        own range for the CRAP join. Serves `cyclomatic` and
-                        `function_lines`.
-  radon hal -j <files>  {file: {total: {...}, functions: {name: {...}}}}. The
-                        per-function block carries no line numbers, so those
-                        rows have `start_line` and `end_line` of `null` and
-                        the label `no-line-range` (design T7, T12).
-
-Recheck when a radon release newer than 6.0.1 changes the `cc -j` or `hal -j`
-JSON shapes, or when a refreshed capture differs from the fixtures.
-"""
-
 from __future__ import annotations
 
 import json
 import shutil
-import subprocess
 import sys
 
 from adapter_paths import (
@@ -39,6 +15,7 @@ from adapter_paths import (
     normalize,
     path_probe,
     require_python,
+    run_captured,
     source_lines,
 )
 
@@ -140,12 +117,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
         print(f"{NAME} not on PATH", file=sys.stderr)
         return 3
     subcommand = "hal" if measure == "halstead" else "cc"
-    result = subprocess.run(  # noqa: S603 - the user's PATH tool; argv_path keeps file names from being options
-        [exe, subcommand, "-j", *map(argv_path, files)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    result = run_captured([exe, subcommand, "-j", *map(argv_path, files)])
     return emit_parsed(
         NAME,
         f"{NAME} {subcommand}",

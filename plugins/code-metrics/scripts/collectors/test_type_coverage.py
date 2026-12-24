@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""Output-based tests for the type-coverage adapter at its command line.
-
-type-coverage is an unmanaged out-of-process dependency, so it is stubbed:
-each test generates a fake `type-coverage` that replays the committed capture
-fixtures/tool-output/type-coverage.json, either on a temporary directory
-prepended to PATH or inside a scratch project's node_modules/.bin (design T13;
-no executable is committed). The probe's second requirement, a resolvable
-`typescript`, is stubbed by a scratch node_modules/typescript/package.json.
-"""
-
 from __future__ import annotations
 
 import json

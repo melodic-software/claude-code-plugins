@@ -50,9 +50,6 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 mkdir -p "$out"
-# The captures name files from the repository root. A run from a subdirectory
-# sets CM_TEST_SUBDIR (that directory, root-relative, with a trailing slash),
-# and the report names them from there, as jscpd run in that directory would.
 sed "s#\"name\": \"${CM_TEST_SUBDIR:-}#\"name\": \"#" "$CM_TEST_CAPTURE" >"$out/jscpd-report.json"
 exit 1
 STUB

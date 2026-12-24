@@ -1,5 +1,3 @@
-"""Run ps-tokens.ps1 for the scripts that read PowerShell with its own parser."""
-
 from __future__ import annotations
 
 import json
@@ -13,20 +11,18 @@ PS_SCRIPT = Path(__file__).with_name("ps-tokens.ps1")
 
 
 class PowerShellUnavailableError(Exception):
-    """No usable PowerShell host, so `.ps1`/`.psm1` cannot be read."""
+    pass
 
 
 def run_ps_tokens(*args: str) -> list[dict[str, Any]]:
-    """Run ps-tokens.ps1 under pwsh; one JSON object per output line."""
     host = shutil.which("pwsh")
     if host is None:
         raise PowerShellUnavailableError("no PowerShell host: pwsh is not on PATH")
     cmd = [host, "-NoProfile", "-NonInteractive"]
     if os.name == "nt":
+        # Default policy: https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies
         cmd += ["-ExecutionPolicy", "Bypass"]
-    proc = subprocess.run(  # noqa: S603
-        # With no policy set, Windows clients default to Restricted, which blocks script files.
-        # https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies
+    proc = subprocess.run(  # noqa: S603  # false-positive: no shell, the program is pwsh and it runs only the script beside this file
         [*cmd, "-File", str(PS_SCRIPT), *args],
         capture_output=True,
         text=True,

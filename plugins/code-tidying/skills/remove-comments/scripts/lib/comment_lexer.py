@@ -1,11 +1,3 @@
-"""Language-aware comment span extraction for comment-residue detection.
-
-Reuses comment-census.py's _ShellComments for shell scripts and, when Pygments
-is installed, its lexer_for/tokens for JS/TS regex-literal confirmation and
-unmapped extensions, with a per-language regex lexer table that works when
-Pygments is unavailable.
-"""
-
 from __future__ import annotations
 
 import bisect

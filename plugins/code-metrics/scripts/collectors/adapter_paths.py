@@ -1,29 +1,3 @@
-"""The pieces every collector adapter shares: verb dispatch, paths, versions.
-
-Each adapter under this directory implements the same contract
-(design/contracts.md section 3) and differs only in the tool it drives, so the
-file-list transport, the two path normalizers, the version scrape and the verb
-ladder live here once and the per-adapter wording stays in the adapter.
-
-The file-list transport is
-
-    collect <language> <measure> [--paths-from <file>] [<file>...]
-
-A whole repository's scope is thousands of paths, which does not fit in one
-argument vector on every platform this plugin runs on (Git Bash under Windows
-caps a native process's command line far below Linux). The dispatcher writes
-the language's file list to a file and passes `--paths-from`; positional paths
-still work, for a hand invocation or a test, and the two combine in order.
-
-The listing is read with `surrogateescape`, as the dispatcher's scope filter
-reads it, so a filename with bytes outside UTF-8 reaches the adapter intact.
-
-Two path normalizers are kept, because the adapters need both and they are not
-the same function: `relative_to_cwd` turns an absolute path a tool printed back
-into a working-directory-relative one, and `normalize` collapses a path
-lexically without touching whether it is absolute.
-"""
-
 from __future__ import annotations
 
 import json
@@ -32,7 +6,7 @@ import re
 import shutil
 import subprocess
 import sys
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple, cast
 
@@ -49,12 +23,6 @@ VERSION = re.compile(r"(\d+\.\d+(?:\.\d+)?)")
 
 
 def files_from(args: list[str]) -> list[str]:
-    """Expand `--paths-from <file>` within `args` into the paths it lists.
-
-    Exits 2 with a message when the option has no value or the file cannot be
-    read: an adapter that measured nothing because its list was missing must
-    not report an empty language as measured.
-    """
     files: list[str] = []
     remaining = iter(args)
     for arg in remaining:
@@ -128,11 +96,6 @@ def _relpath(target: Path, start: Path) -> str:
 
 
 def relative_to_cwd(path: str) -> str:
-    """Forward slashes, and an absolute path made relative to the cwd.
-
-    A path on another Windows drive has no relative form, so it is returned as
-    the tool spelled it rather than raising.
-    """
     path = path.replace("\\", "/")
     p = Path(path)
     if p.is_absolute():
@@ -146,7 +109,6 @@ def relative_to_cwd(path: str) -> str:
 
 
 def normalize(path: str) -> str:
-    """Forward slashes, no leading `./`, and collapsed path segments."""
     path = path.replace("\\", "/")
     while path.startswith("./"):
         path = path[2:]
@@ -154,12 +116,6 @@ def normalize(path: str) -> str:
 
 
 def match_path(location: str, wanted_norm: dict[str, str]) -> str | None:
-    """Map a path a tool printed back to the path the dispatcher passed.
-
-    Tools that name files by absolute path are matched by exact normalized
-    path first, then by the path under the working directory, and then by
-    path-segment suffix.
-    """
     norm = normalize(location)
     for exact in (norm, normalize(relative_to_cwd(location))):
         if exact in wanted_norm:
@@ -172,7 +128,6 @@ def match_path(location: str, wanted_norm: dict[str, str]) -> str | None:
 
 
 def int_or_none(value: str | None) -> int | None:
-    """The integer `value` spells, or None when it is absent or not one."""
     try:
         return int(value) if value is not None else None
     except ValueError:
@@ -180,21 +135,19 @@ def int_or_none(value: str | None) -> int | None:
 
 
 def version_in(text: str) -> str | None:
-    """The first dotted version number in `text`, or None."""
     match = VERSION.search(text)
     return match.group(1) if match else None
 
 
-def version_output(exe: str, tool: str, flag: str = "--version") -> str | None:
-    """`exe <flag>` output, both streams joined, or None after saying why not.
+def run_captured(argv: Sequence[str | Path]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(  # noqa: S603  # false-positive: no shell, the program is the user's tool or one REPOSITORY_TOOLS allows, and argv_path, "--" or a list file keeps file names from being options
+        argv, capture_output=True, text=True, check=False
+    )
 
-    A tool that cannot be started is not a version this probe can read, so the
-    OSError is reported in the caller's own wording and the probe fails.
-    """
+
+def version_output(exe: str, tool: str, flag: str = "--version") -> str | None:
     try:
-        out = subprocess.run(  # noqa: S603 - exe is the user's tool, or one REPOSITORY_TOOLS allows
-            [exe, flag], capture_output=True, text=True, check=False
-        )
+        out = run_captured([exe, flag])
     except OSError as exc:
         print(f"{tool} {flag} failed: {exc}", file=sys.stderr)
         return None
@@ -207,8 +160,6 @@ def print_version(
     flags: tuple[str, ...] = ("--version",),
     fallback: Callable[[str], str] | None = None,
 ) -> int:
-    """Print the first version a flag answers with, else what `fallback` says of
-    `exe`, else `unknown-version`. Returns the `probe` verb's exit code."""
     for flag in flags:
         output = version_output(exe, tool, flag)
         if output is None:
@@ -226,7 +177,6 @@ def path_probe(
     flags: tuple[str, ...] = ("--version",),
     fallback: Callable[[str], str] | None = None,
 ) -> int:
-    """The `probe` verb for a tool found on PATH as `name`: print its version."""
     exe = shutil.which(name)
     if not exe:
         print(f"{name} not on PATH", file=sys.stderr)
@@ -235,7 +185,6 @@ def path_probe(
 
 
 def local_bin(name: str) -> str | None:
-    """The working directory's own `node_modules/.bin/<name>`, or None."""
     local = Path("node_modules") / ".bin" / name
     if local.is_file() and os.access(local, os.X_OK):
         return str(local.resolve())
@@ -249,7 +198,6 @@ def resolve_eslint() -> str | None:
 def eslint_results(
     raw: str, wanted: list[str], rule: str
 ) -> Iterator[tuple[str, dict[str, Any], Iterator[dict[str, Any]]]]:
-    """(path, result, messages of `rule`) for each wanted file in ESLint's JSON."""
     wanted_norm = {normalize(p): p for p in wanted}
     document = json.loads(raw)
     if not isinstance(document, list):
@@ -276,7 +224,6 @@ def dup_min_lines() -> int:
 
 
 def source_lines(path: str) -> list[str]:
-    """The lines of `path`, or none when it cannot be read."""
     try:
         with Path(path).open(encoding="utf-8", errors="replace") as handle:
             return handle.read().splitlines()
@@ -291,8 +238,6 @@ def non_blank(lines: list[str]) -> int:
 def function_line_values(
     lines: list[str], total: int, start: int, end: int
 ) -> dict[str, Any]:
-    """The `function_lines` values for lines `start` to `end` of a file whose
-    non-blank line count is `total`."""
     inside = non_blank(lines[start - 1 : end])
     return {
         "function_lines": inside,
@@ -301,8 +246,6 @@ def function_line_values(
 
 
 def report_partial(name: str, reason: str) -> None:
-    """One line to the dispatcher's partial-reason file, which makes the run row
-    `partial`; stderr when the variable is unset (a direct invocation)."""
     target = os.environ.get("CODE_METRICS_PARTIAL_REASON_FILE")
     if target:
         try:
@@ -327,8 +270,6 @@ def emit_parsed(
     parse: Callable[[str], list[dict[str, Any]]],
     errors: tuple[type[Exception], ...],
 ) -> int:
-    """Print the rows `parse` reads from the tool's stdout, or exit code 3 with
-    the tool's stderr when it raises one of `errors`."""
     try:
         rows = parse(result.stdout)
     except errors as exc:
@@ -354,12 +295,6 @@ def dispatch(
     argv: list[str],
     verbs: AdapterVerbs,
 ) -> int:
-    """Run the adapter contract's verb ladder for the adapter called `name`.
-
-    `verbs.collect_min` is how many arguments after `collect` the adapter
-    demands before it prints its usage line; the adapters do not agree on the
-    figure and each keeps the one it has.
-    """
     script = f"{name}.py"
     if not argv:
         print(

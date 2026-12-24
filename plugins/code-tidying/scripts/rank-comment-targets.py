@@ -1,54 +1,5 @@
 #!/usr/bin/env python3
-"""Rank files for a repo-wide comment pass: exposure times payload.
-
-The output is a READING ORDER, not evidence. A high rank says a file is worth
-looking at first; it never says a comment in it is wrong. The formula follows
-what the defect-prediction literature actually supports and avoids what it
-refutes:
-
-  exposure = 0.45 r(churn/size) + 0.30 r(fan-in) + 0.15 r(churn) + 0.10 r(owner diffusion)
-  payload  = r(residual comment volume)         comments beyond what size predicts
-  score    = exposure^0.65 * payload^0.35        multiplicative: needs both
-
-  r() is rank-normalization to [0,1]; every input here is power-law shaped,
-  so a z-score would be owned by a handful of outliers.
-
-Why these inputs: size-normalized churn is the one input with a hard result
-behind it (Nagappan & Ball 2005, absolute churn R2 0.05 vs relative 0.81);
-raw commit COUNT is deliberately not an input (Shrikanth & Menzies 2020 found
-it replicates only sporadically); fan-in beat complexity at finding the code
-developers call critical (Zimmermann & Nagappan 2008); owner diffusion is
-one of the two practitioner beliefs that replicated.
-
-Gates run before scoring, because a naive churn head is CHANGELOGs, manifests
-and CI config (Spinellis et al. 2026 put 53.6% of hotspots in administrative
-files; this repository reproduced that exactly): untracked, generated
-(.gitattributes linguist-generated), vendored, lockfiles, CI workflow and
-.claude trees, changelogs, files under the size floor, and bot-authored
-commits are all dropped first. Byte-identical files collapse to one row
-carrying an `instances` count, so a vendored copy kept in sync by a gate is
-one target, not eighteen.
-
-Optional drift column, bounded to the top N: how much older a file's comment
-lines are than its code lines by git blame author-time. A comment whose code
-has been rewritten under it is the highest-value candidate and no tool sells
-this signal. git blame is O(file x history), so it never runs repo-wide.
-
-Reading layers come from comment-census.py (scc, pygments). A shallow clone
-cannot rank by history: the run says so and ranks by fan-in and payload only.
-
-The administrative gate is the one gate a caller can lift. --allow-path GLOB
-(repeatable) ranks matching administrative paths; --override-exclusions ranks
-every administrative path, for a run whose HARD-exclusion posture is advisory.
-The other gates stay (an untracked, generated, or sub-floor file is not a target
-whatever the exclusions say).
-
-Usage: rank-comment-targets.py [--repo DIR] [--top N] [--window-months M]
-                               [--half-life-days D] [--min-lines L]
-                               [--drift-top K] [--allow-path GLOB]
-                               [--override-exclusions] [--json]
-Exit: 0 ranked; 1 not a git repository; 3 no reading layer; 2 usage.
-"""
+"""Rank files for a repo-wide comment pass: exposure times payload."""
 
 from __future__ import annotations
 
@@ -106,7 +57,7 @@ def _git_bin() -> str:
 
 
 def git(*args: str, input: str | None = None) -> str:
-    return subprocess.run(  # noqa: S603
+    return subprocess.run(  # noqa: S603  # false-positive: no shell, the program is git and only this file names its subcommands
         [_git_bin(), *args],
         input=input,
         capture_output=True,
@@ -150,7 +101,7 @@ def generated_paths(paths: list[str]) -> set[str]:
 
 
 def _run_census(*extra: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603
+    return subprocess.run(  # noqa: S603  # false-positive: no shell, sys.executable runs the census beside this file
         [sys.executable, str(CENSUS), ".", "--json", "--top", "0", *extra],
         capture_output=True,
         text=True,
@@ -368,7 +319,6 @@ def fan_in(
 
 @cache
 def _census():
-    """Load comment-census once so drift lines match the census."""
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("_comment_census", CENSUS)
@@ -660,7 +610,7 @@ def _print_table(
 
 def _run_in_repo(args: argparse.Namespace) -> int:
     if (
-        subprocess.run(  # noqa: S603
+        subprocess.run(  # noqa: S603  # false-positive: no shell, the arguments are fixed and the program is git
             [_git_bin(), "rev-parse", "--is-inside-work-tree"],
             capture_output=True,
             check=False,
