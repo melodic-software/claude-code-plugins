@@ -9,7 +9,7 @@ HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOP=$(git -C "$HOOK_DIR" rev-parse --show-toplevel)
 TOP="${TOP//$'\r'/}"
 mkdir -p "$TOP/.work"
-TEST_TMPDIR="$(mktemp -d "$TOP/.work/never-asks-test.XXXXXX")"
+TEST_TMPDIR="$(mktemp -d "$TOP/.work/never-asks-test.XXXXXX")" || exit 2
 trap 'rm -rf -- "${TEST_TMPDIR:?}"' EXIT
 
 # shellcheck source=guardrails-test-helpers.sh

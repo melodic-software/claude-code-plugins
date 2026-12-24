@@ -54,17 +54,22 @@ def fail(code: int, message: str) -> NoReturn:
     sys.exit(code)
 
 
-def normalize_url(url: str, strip_punct: bool = False) -> str | None:
+def normalize_url(
+    url: str, strip_punct: bool = False, base_url: str = ""
+) -> str | None:
     """Normalize per link-map-format.md; None for non-http(s) or unusable.
 
     strip_punct trims trailing sentence punctuation and is for BARE-text
     captures only — an explicit markdown target or XML <loc> keeps its exact
     spelling (a legit URL may end in '.').
     """
-    url = url.strip()
-    if strip_punct:
-        url = url.rstrip(".,;")
-    parts = urlsplit(url)
+    try:
+        url = urljoin(base_url, url).strip()
+        if strip_punct:
+            url = url.rstrip(".,;")
+        parts = urlsplit(url)
+    except ValueError:
+        return None
     scheme = parts.scheme.lower()
     if scheme not in ("http", "https") or not parts.netloc:
         return None
@@ -93,7 +98,7 @@ def extract_markdown_urls(text: str, base_url: str) -> list:
             if target.startswith("#"):
                 continue
             normalized = normalize_url(
-                urljoin(base_url, target), strip_punct=bare_text_capture
+                target, strip_punct=bare_text_capture, base_url=base_url
             )
             if normalized:
                 urls.append(normalized)

@@ -55,6 +55,24 @@ async function main() {
     await owner.locator(".vf-seg-btn", { hasText: /^Host$/ }).click();
     ok("the host's Run card labels it General", await until(owner, t => [...document.querySelectorAll(".vf-qitem[data-t=request]")].some(li => li.textContent.includes(t.slice(8)) && li.querySelector(".vf-qref:not([hidden])")?.textContent === "General"), ASK));
 
+    const hostWho = () => owner.evaluate(t => [...document.querySelectorAll(".vf-queue .vf-qitem[data-t=request]")].find(li => li.textContent.includes(t.slice(8)))?.querySelector(".vf-pfrom").textContent, ASK);
+    const named = await owner.evaluate(() => !!window.Core.state.settings.showNames);
+    await owner.evaluate(on => window.Core.saveSettings({ showNames: on }), !named);
+    ok("the Run card's who line follows the Show names setting", await until(owner, n => Object.is(!!window.Core.state.settings.showNames, n), !named)
+      && (named ? /^AA(?!nn)/ : /^AAnn/).test(await hostWho()), await hostWho());
+    await owner.evaluate(on => { window.Core.since = () => "7 min ago"; return window.Core.saveSettings({ showNames: on }); }, named);
+    ok("  and its time moves on with the clock", await until(owner, n => Object.is(!!window.Core.state.settings.showNames, n), named) && /7 min ago$/.test(await hostWho()), await hostWho());
+
+    await ann.evaluate(() => window.Core.answerCiting("Q1", "Beside the button.", []));
+    await bo.evaluate(p => window.Core.vote("Q1", p, true), await ann.evaluate(() => window.Core.me.cid));
+    ok("a card with one vote is labeled 1 vote", await until(ann, () => /, 1 vote$/.test([...document.querySelectorAll(".vf-alist .vf-card")].find(li => li.textContent.includes("Beside the button."))?.getAttribute("aria-label") || "")),
+      await ann.evaluate(() => [...document.querySelectorAll(".vf-alist .vf-card")].map(li => li.getAttribute("aria-label")).join(" | ")));
+
+    await owner.evaluate(() => window.Core.request("Q1", "explore", "Look through the earlier rounds"));
+    await showTab(owner, "history");
+    ok("an Explore request is labeled Explore in the Inbox", await until(owner, () => [...document.querySelectorAll(".vf-inboxpage .vf-ritem")].some(li => li.textContent.includes("Look through the earlier rounds")
+      && li.querySelector(".vf-chip").textContent === "Explore")), await owner.evaluate(() => [...document.querySelectorAll(".vf-inboxpage .vf-ritem .vf-chip")].map(c => c.textContent).join()));
+
     await owner.evaluate(id => window.Core.requestAct(id, "run"), rid.id);
     s.apply(A.dir, [{ op: "result", request: rid.id, kind: "ask", summary: ANSWER, sources: [], report: "", used: [], why: "" }]);
     ok("the answer waits on the host's Share in the Inbox, with no pop-up", await until(owner, () => window.Core.state.inbox.some(i => i.kind === "share"), null, 10000)

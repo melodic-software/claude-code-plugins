@@ -62,6 +62,8 @@ if [[ -n "$root" ]]; then
     exit 2
   }
 fi
+repo_root="$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')"
+[[ -z "$repo_root" ]] || cd "$repo_root" || exit 2
 ((json && summary)) && {
   echo "audit-spine.sh: --json and --summary are exclusive" >&2
   exit 2
@@ -79,8 +81,7 @@ for i in "${!CHECKS[@]}"; do
 done
 
 if ((json)); then
-  read_root="$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')"
-  [[ -n "$read_root" ]] || read_root="$(pwd -P)"
+  read_root="${repo_root:-$(pwd -P)}"
   candidates="" gaps="" ran=0
   for i in "${!CHECKS[@]}"; do
     if [[ "${check_count[i]}" == "?" ]]; then

@@ -111,7 +111,8 @@ trap 'rm -rf "$WORK" "$UNRELATED"' EXIT
 mapfile -t ROW_ARGS < <(jq -r '.hooks.PostToolUse[0].hooks[0].args[]' "$HOOKS_JSON" | sed "s#\${CLAUDE_PLUGIN_ROOT}#$PLUGIN_ROOT#g")
 
 new_biome_repo() {
-  local r="$1" cfg="${2:-}"
+  local r="$1" cfg='{}'
+  [[ -z "${2:-}" ]] || cfg="$2"
   mkdir -p "$r/node_modules/.bin"
   git -C "$r" init -q
   git -C "$r" config user.email t@t.t
@@ -122,11 +123,7 @@ new_biome_repo() {
   } >"$r/node_modules/.bin/biome"
   chmod +x "$r/node_modules/.bin/biome"
   if [[ "$cfg" != "NO_CONFIG" ]]; then
-    if [[ -n "$cfg" ]]; then
-      printf '%s\n' "$cfg" >"$r/biome.json"
-    else
-      printf '{}\n' >"$r/biome.json"
-    fi
+    printf '%s\n' "$cfg" >"$r/biome.json"
   fi
 }
 
@@ -248,16 +245,12 @@ expect "a MultiEdit'd file is rewritten" "export const m = 1;" "$(cat "$REPO/mul
 
 for ext in tsx js jsx cjs mts jsonc; do
   case "$ext" in
-    jsonc) printf '{"e":1}\n' >"$REPO/ext.$ext" ;;
-    cjs) printf 'const e=1\n' >"$REPO/ext.$ext" ;;
-    *) printf 'export const e=1\n' >"$REPO/ext.$ext" ;;
+    jsonc) src='{"e":1}' want='{ "e": 1 }' ;;
+    cjs) src='const e=1' want='const e = 1;' ;;
+    *) src='export const e=1' want='export const e = 1;' ;;
   esac
+  printf '%s\n' "$src" >"$REPO/ext.$ext"
   run_edit "$REPO/ext.$ext" >/dev/null
-  case "$ext" in
-    jsonc) want='{ "e": 1 }' ;;
-    cjs) want='const e = 1;' ;;
-    *) want='export const e = 1;' ;;
-  esac
   expect "extension .$ext is rewritten" "$want" "$(cat "$REPO/ext.$ext")"
 done
 

@@ -107,10 +107,7 @@ def _dependabot_precheck(
     number: int,
     pr: Mapping[str, Any],
 ) -> tuple[list[dict[str, Any]], str] | Eligibility:
-    data = _gh._graphql(
-        _eligibility.ELIGIBILITY, f"#{number}", o=owner, r=name, n=number
-    )
-    node = json_object(json_object(data.get("repository")).get("pullRequest"))
+    node = _eligibility._pull_request_node(owner, name, number)
     if not node:
         return Eligibility(False, "pull-request-unreadable")
     if _cost._is_fork(node, owner):

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/release-publish-plugins/release-breaker.bash docs/conventions/work-items.yaml docs/conventions/pr-pipeline.yaml .github/capabilities/package.json .github/capabilities/plugin-release/run-circuit-breaker.ts .github/capabilities/plugin-release/circuit-breaker.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/fixtures/commit-4c46c12-check-runs.json .github/scripts/lib/github-client.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs .github/actions/log-api-budget/rate-guard.mjs .github/actions/log-api-budget/rate-limits.json lib/yaml-subset.mjs
+# test-scope: .github/scripts/release-publish-plugins/release-breaker.bash docs/conventions/work-items.yaml docs/conventions/pr-pipeline.yaml .github/capabilities/package.json .github/capabilities/plugin-release/run-circuit-breaker.ts .github/capabilities/plugin-release/circuit-breaker.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/fixtures/commit-4c46c12-check-runs.json .github/scripts/lib/github-client.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs .github/actions/log-api-budget/rate-guard.mjs .github/actions/log-api-budget/rate-limits.json lib/yaml-subset.mjs .github/scripts/lib/step-runtime.mjs
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -8,7 +8,7 @@ DECIDE="$SCRIPT_DIR/decide-rebuild.sh"
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 FAILED=0
 
@@ -80,7 +80,7 @@ commit() { tg commit -q --allow-empty -m "$1"; }
 new_fixture() {
   local origin="$TMP/origin.$RANDOM$RANDOM"
   git init -q --bare -b main "$origin"
-  R="$(mktemp -d "$TMP/clone.XXXXXX")"
+  R="$(mktemp -d "$TMP/clone.XXXXXX")" || exit 2
   git clone -q "$origin" "$R" 2>/dev/null
   tg checkout -q -b main
   mkdir -p "$R/scripts"

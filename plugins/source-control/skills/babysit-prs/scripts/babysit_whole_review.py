@@ -400,28 +400,31 @@ def recover(
     drafts: Sequence[Mapping[str, Any]],
     now: datetime | None = None,
 ) -> list[dict[str, Any]]:
-    """Mark ready each recently updated draft whose newest reasons comment by
-    `identity` records a whole-review request at any head, when `identity`
-    also made its newest conversion to draft (server time) within
-    `CONVERT_WINDOW` after one of those records: a draft a person made, or
-    one the lane made outside a toggle, stays one. Two reads per such draft:
-    its comments and that conversion."""
+    """Mark ready each recently updated draft that this lane converted: `identity` wrote the
+    newest reasons comment with a whole-review request and made the newest conversion within
+    `CONVERT_WINDOW` after it. Any other draft stays one, and so does a draft with a merge-hold
+    or human-gated label (`merge_hold_label`). Costs two reads per such draft."""
+    import babysit_merge_primitives as primitives
+
     now = now or datetime.now(UTC)
     out = []
     for pr in drafts:
         number, head, node_id = pr.get("number"), pr.get("head"), pr.get("id")
-        labels = {str(name).casefold() for name in pr.get("labels") or ()}
         try:
             updated = datetime.fromisoformat(str(pr.get("updatedAt")))
         except ValueError:
             continue
-        if (
-            "do-not-merge" in labels
-            or now - updated > timedelta(hours=RECOVER_HOURS)
-            or not isinstance(node_id, str)
+        if now - updated > timedelta(hours=RECOVER_HOURS) or not isinstance(
+            node_id, str
         ):
             continue
         try:
+            if (labels := pr.get("labels")) and primitives.merge_hold_label(
+                labels,
+                human_gated=primitives.human_gated_label(repo),
+                holds=primitives.hold_labels(repo),
+            ):
+                continue
             comments = fetch_paginated_api(
                 f"repos/{repo}/issues/{number}/comments?per_page=100",
                 f"#{number} comments",

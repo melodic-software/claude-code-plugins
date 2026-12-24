@@ -87,7 +87,7 @@ echo edit >>"$RC/tracked.txt"
 : >"$RC/logs/a.log"
 run_reset "$RC"
 assert_contains "dirty count covers modified and untracked entries, not ignored ones" "$out" "TrackedDirty: 2"
-assert_contains "ignored count covers every status entry" "$out" "IgnoredCount: 5"
+assert_contains "ignored count covers only the ignored entries" "$out" "IgnoredCount: 3"
 
 RP="$TEST_TMPDIR/repo-long-preview"
 mk_feat_repo "$RP" feat/long-preview

@@ -1573,7 +1573,7 @@ assert_contains "120 minutes is the cron form every second hour" "$out" "0 */2 *
 et_lanes work-items:work-loop '{"schedule":{"every_minutes":7}}'
 out="$(et_run print-schedule --data-dir "$ET_DATA" 2>&1)"
 assert_not_contains "7 minutes has no cron line" "$out" "*/7 "
-assert_contains "7 minutes points at a systemd timer instead" "$out" "OnUnitActiveSec=7min"
+assert_contains "7 minutes points at a systemd timer instead" "$out" "OnBootSec=1min and OnUnitActiveSec=7min"
 
 ET_CONFIG="$ET_REPO/.work/lanes/lanes.json"
 for bad in '{"every_minutes":0}' '{"every_minutes":1000}' '{"every_minutes":"15"}' '{"every_minutes":1.5}' '{}' '5'; do

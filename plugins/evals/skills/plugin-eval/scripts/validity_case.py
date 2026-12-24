@@ -34,7 +34,7 @@ TRACE_INIT = ("system", "init")
 TRACE_RESULT = "result"
 TRACE_RESULT_ERROR = "is_error"
 RESULT_ERROR = "is_error"
-CONTENT = "content"
+MESSAGE, CONTENT = "message", "content"
 DENIAL_TEXT = "denied by your permission settings"
 
 SKILL_TOOL = "Skill"
@@ -66,12 +66,20 @@ def trace_lines(run: Any) -> list[dict[str, Any]]:
     return as_list(run.trace)
 
 
+def line_blocks(line: dict[str, Any]) -> list[dict[str, Any]]:
+    return as_list(as_dict(line.get(MESSAGE)).get(CONTENT))
+
+
+def message_blocks(run: Any) -> list[dict[str, Any]]:
+    return [block for line in trace_lines(run) for block in line_blocks(line)]
+
+
 def is_number(value: object) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-def plural(n: int, word: str) -> str:
-    return f"{n} {word}{'' if n == 1 else 's'}"
+def plural(n: int, word: str, many: str = "") -> str:
+    return f"{n} {word if n == 1 else many or word + 's'}"
 
 
 def read_text(path: str | Path) -> str | None:

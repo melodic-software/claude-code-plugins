@@ -17,7 +17,7 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 0
 fi
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 
 GATED="$WORK/gated"

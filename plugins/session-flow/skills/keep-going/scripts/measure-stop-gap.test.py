@@ -62,6 +62,15 @@ class MeasureStopGapTests(unittest.TestCase):
         self.assertEqual(data["stop_at"], data["last_assistant"])
         self.assertEqual(data["gap"], "1d 1h 1m 1s")
 
+    def test_entry_holding_a_raw_line_separator_is_read(self) -> None:
+        late = '{"type": "assistant", "timestamp": "2026-10-18T09:05:00Z", "text": "a\u2028b"}'
+        result = self.run_on(
+            [_entry("assistant", "2026-10-18T09:00:00Z"), late],
+            "2026-10-18T09:06:00Z",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["gap_seconds"], 60)
+
     def test_resumed_turn_error_entry_does_not_move_the_stop(self) -> None:
         result = self.run_on(
             [

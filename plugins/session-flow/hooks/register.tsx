@@ -242,7 +242,7 @@ const gate = async ($: EngineInterface, command: string, siblings: readonly Call
       liveFile = st.liveFile
       let started = await $.clock.now()
       const after = (ms: number) => new Promise<'timeout'>(resolve => $.clock.after(ms, () => resolve('timeout')))
-      const deadline = holdLimitMs === undefined ? undefined : after(opts.gateTimeoutMs)
+      const deadline = holdLimitMs === undefined ? undefined : after(holdLimitMs)
       const named = await $.session.redact(command)
       const replied = async (reply: GateReply, extra: { usage?: object; waitMs?: number; pending?: number } = {}) => {
         const e: Event = { kind: 'gate-replied', command: named, reply, latencyMs: (await $.clock.now()) - started, ...extra }
@@ -254,7 +254,7 @@ const gate = async ($: EngineInterface, command: string, siblings: readonly Call
       let waitMs: number | undefined
       if (running.length > 0) {
         const all = Promise.all(running.map(c => c.settled))
-        const settled = await (holdLimitMs === undefined ? all : Promise.race([all, after(holdLimitMs)]))
+        const settled = await (deadline === undefined ? all : Promise.race([all, deadline]))
         const waited = await $.clock.now()
         waitMs = waited - started
         started = waited

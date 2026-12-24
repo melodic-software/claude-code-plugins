@@ -4,6 +4,7 @@ Python 3.8+, standard library only.
 
 from __future__ import annotations
 
+import functools
 import importlib.util
 import os
 import re
@@ -135,11 +136,8 @@ def deleted_lines(repo_root, merge_base, rel_path):
     )
     if done.returncode != 0:
         return None
-    return [
-        line[1:]
-        for line in done.stdout.splitlines()
-        if line.startswith("-") and not line.startswith("---")
-    ]
+    hunks = no_run_text._raw_hunks(done.stdout)
+    return None if hunks is None else [line for _, old, _ in hunks for line in old]
 
 
 def _comment_reader_texts(eval_norm, files):
@@ -180,6 +178,7 @@ def _reads_deleted_comment(texts, deleted):
     return False
 
 
+@functools.lru_cache(maxsize=1024)
 def _case_files(case, eval_norm):
     return select_mapping._case_suite_files(case, eval_norm, visibility=True)
 
@@ -261,7 +260,7 @@ def hidden_from_agent(eval_abs, target_abs, cases, owning_case=None, deleted=())
     if Path(target).suffix.lower() not in select_mapping.HIDDEN_SCRIPT_EXTS:
         return False
     own_text = select_mapping._read_text_safe(target)
-    if own_text is None or _reads_own_source(target, own_text):
+    if not own_text or _reads_own_source(target, own_text):
         return False
     name_re = _name_re(Path(target).name)
     run = False

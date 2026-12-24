@@ -1,7 +1,6 @@
 import process from "node:process";
-import { pathToFileURL } from "node:url";
 
-import { appendSummary } from "../../scripts/lib/step-runtime.mjs";
+import { appendSummary, runCli } from "../../scripts/lib/step-runtime.mjs";
 import type {
   BlockerIssuePort,
   CloseBlockerResult,
@@ -310,14 +309,4 @@ export async function runReleaseBlockerCli(
   return outcome;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  runReleaseBlockerCli()
-    .then(() => {
-      process.exitCode = 0;
-    })
-    .catch((error: unknown) => {
-      const message = error instanceof Error ? error.message : String(error);
-      process.stderr.write(`run-release-blocker: ${message}\n`);
-      process.exitCode = 1;
-    });
-}
+runCli(import.meta.url, "run-release-blocker", runReleaseBlockerCli);

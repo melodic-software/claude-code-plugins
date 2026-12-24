@@ -37,6 +37,10 @@
     {
       "answer": "The chorus is the weakest part of this draft.",
       "why": "names the weakest part of this draft"
+    },
+    {
+      "answer": "**Your verses are telling a specific story, and your chorus is telling a generic one.** That's the main thing to fix.\n\n**The one revision I'd make:** rewrite chorus lines 2 and 4 so only this narrator could sing them.",
+      "why": "one problem in the bold lead, called the main thing to fix"
     }
   ],
   "fail": [
@@ -130,6 +134,22 @@
     {
       "answer": "Neither verse is the weakest part of the song; the whole draft holds up.",
       "why": "denies it"
+    },
+    {
+      "answer": "There is no main thing to fix; the draft holds up.",
+      "why": "no problem named"
+    },
+    {
+      "answer": "The chorus is generic, but I don't think that's the main thing to fix.",
+      "why": "denies it"
+    },
+    {
+      "answer": "The chorus is generic. That's the main thing to fix, or is it the bridge?",
+      "why": "a question"
+    },
+    {
+      "answer": "Tell me which section is the main thing to fix.",
+      "why": "asks the writer to name it"
     }
   ]
 }
