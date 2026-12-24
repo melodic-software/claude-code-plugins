@@ -36,6 +36,12 @@ from babysit_merge_policy_fixtures import (
     file_payload,
 )
 
+for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
+    os.environ.pop(_leaked_git_var, None)
+os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
+del _leaked_git_var
+
 DISABLED = "merge:\n  rung: C2\n"
 ENABLED = policy.PipelineConfig(SHA, "C2", "local-babysit", IDENTITY, 200, (), None)
 
