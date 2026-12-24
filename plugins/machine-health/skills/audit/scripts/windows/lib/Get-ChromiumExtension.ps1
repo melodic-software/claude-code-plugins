@@ -1,28 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Reads the extensions installed in every profile of one Chromium browser (Chrome
-or Edge) and returns ExtensionRecords plus a ReadState per profile.
-
-.DESCRIPTION
-Profile directory names come from 'Local State' profile.info_cache. Each
-profile's 'Preferences' and 'Secure Preferences' hold extensions.settings; the
-two are merged per extension id (Secure Preferences wins a key both carry)
-before anything is judged, because a full entry can sit in one file while the
-other holds a stub for the same id. An entry with no location after the merge
-is a stub, not an installed extension: it is dropped and counted in
-StubsSkipped.
-
-Each profile is read inside its own guard: a malformed or oversized file, or
-an unexpected value, sets that profile's ReadState to 'error' and the other
-profiles still read. The browser's install folder comes from its App Paths
-registration, so a component extension's path can be checked against it.
-
-The location integer and every pref key stay inside this file. Read-only,
-unelevated; never opens a file under the profile's Extensions folder.
-#>
-
 . (Join-Path $PSScriptRoot 'New-ExtensionRecord.ps1')
 . (Join-Path $PSScriptRoot 'Get-StoreListing.ps1')
 
@@ -45,10 +22,6 @@ $script:ChromiumLocationKind = @{
 }
 
 function Get-ChromiumInstallDir {
-    <#
-    .SYNOPSIS
-    The browser's install folder from its App Paths registration, or $null.
-    #>
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory = $true)] [string] $Exe)
@@ -81,10 +54,6 @@ function Get-ChromiumSetting {
 }
 
 function Test-ChromiumEnabled {
-    <#
-    .SYNOPSIS
-    $true with no disable reason, $false with one, $null when the value is malformed.
-    #>
     [CmdletBinding()]
     [OutputType([bool])]
     param([AllowNull()] $DisableReasons)

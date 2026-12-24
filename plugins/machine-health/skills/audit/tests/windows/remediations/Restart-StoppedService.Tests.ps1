@@ -1,26 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/remediations/Restart-StoppedService.ps1.
-
-.DESCRIPTION
-Pins four behaviors of the service-restart remediation:
-
-1. Findings arrive through the -Finding parameter, as either a JSON
-   string or a PSCustomObject. Reading them from
-   [System.Console]::In.ReadToEnd() is unreliable under Start-Job
-   isolation and certain PowerShell hosts.
-
-2. Each target gets exactly one Start-Service attempt; already-
-   running services are treated as success (idempotent).
-
-3. Missing services produce an error result rather than throwing,
-   so one bad entry doesn't break the whole remediation.
-
-4. A service named in -ExcludedService (exact name, any case) is never
-   started and gets no attempt record.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Remediation 'Restart-StoppedService'

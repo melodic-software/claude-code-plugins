@@ -1,23 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Open a file without following a reparse point, and read its identity from the
-open handle.
-
-.DESCRIPTION
-Open-NoFollowFile calls CreateFileW with OPEN_EXISTING (never creates),
-FILE_FLAG_OPEN_REPARSE_POINT (a link at the path opens as itself) and
-SECURITY_SQOS_PRESENT with anonymous impersonation (a named pipe server at
-the path cannot impersonate the caller), without FILE_FLAG_BACKUP_SEMANTICS
-(a directory fails to open). A handle whose GetFileType is not
-FILE_TYPE_DISK is closed and refused.
-
-Get-FileIdentity reads GetFileInformationByHandleEx: FileIdInfo gives the
-64-bit volume serial and 128-bit file ID, formatted as the pattern
-Test-FileIdFormat holds; FileAttributeTagInfo gives the reparse-point bit.
-#>
-
 if (-not ('MachineHealth.NoFollowFileNative' -as [type])) {
     Add-Type -Namespace 'MachineHealth' -Name 'NoFollowFileNative' -UsingNamespace 'Microsoft.Win32.SafeHandles' `
         -MemberDefinition @'
@@ -54,11 +36,6 @@ public static extern bool GetFileInformationByHandleEx(SafeFileHandle hFile, int
 $script:NoFollowOpenFlags = [uint32](0x00200000 -bor 0x00100000)
 
 function Test-FileIdFormat {
-    <#
-    .SYNOPSIS
-    True when -Value is a file ID as Get-FileIdentity formats it: 16 uppercase
-    hex digits of volume serial, a hyphen, 32 of file ID.
-    #>
     [CmdletBinding()]
     [OutputType([bool])]
     param([Parameter(Mandatory = $true)] [AllowEmptyString()] [string] $Value)

@@ -75,6 +75,14 @@ Since skill scripts are dot-sourced, not module-imported, standard `Mock <Cmdlet
 
 Wrapper libs (e.g., `Get-CisaKevCache` imported via module) may need `Mock -ModuleName` scoping. Consult `about_Pester` if standard mocking doesn't intercept.
 
+### Dot-source the helpers
+
+Dot-source the `.ps1` files in `helpers/` from `BeforeAll`. In a module, a helper would run a check script in the module's session state, where the test file's mocks do not apply.
+
+### Wrap a cmdlet that needs CIM input
+
+The storage cmdlets accept only `CimInstance` input, and PowerShell enforces that before a mock runs. Mock a lib wrapper that takes an untyped argument instead, such as `Get-PhysicalDiskReliability`.
+
 ### Never mock the system under test
 
 The script being tested (e.g., `Test-DiskHealth.ps1`) is invoked directly. Only its dependencies (Get-Volume, Get-PhysicalDisk, Get-StorageReliabilityCounter) are mocked.

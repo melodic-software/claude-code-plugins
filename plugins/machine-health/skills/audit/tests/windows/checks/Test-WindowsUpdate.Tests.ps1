@@ -1,24 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/checks/Test-WindowsUpdate.ps1.
-
-.DESCRIPTION
-Pins the fixes landing in Phase 5f:
-
-1. PFRO (PendingFileRenameOperations) value-array bug. The previous
-   code used `$null -ne (Get-ItemProperty ...)` to test for pending
-   operations -- but the property usually EXISTS even on freshly-booted
-   machines, just with an empty value array. That produced a permanent
-   reboot_pending=true on most Windows machines.
-
-2. Pending-reboot signals with test isolation: tests mock Test-Path /
-   Get-ItemProperty directly to simulate registry state.
-
-3. A degraded update enumeration (PSWindowsUpdate present but Get-WUList
-   throws) surfaces as INFO, not a misleading OK 'no pending updates'.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-WindowsUpdate' `

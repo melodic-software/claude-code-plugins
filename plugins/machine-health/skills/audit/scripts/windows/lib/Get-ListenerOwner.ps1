@@ -1,45 +1,11 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Lists the listening TCP and UDP endpoints with the program that owns each, and
-returns plain listener records plus a ReadState.
-
-.DESCRIPTION
-Every endpoint carries its owning process id unelevated. The id resolves to a
-binary in this order, and PathSource names the step that answered:
-  1. process: the image path the kernel reports for the process
-     (QueryFullProcessImageNameW with PROCESS_QUERY_LIMITED_INFORMATION);
-  2. process-reported: Get-Process's Path, which the process itself can
-     influence, used only when step 1 fails;
-  3. service: the PathName of the Win32_Service hosted in that process;
-  4. unresolved.
-
-Process ids 0 and 4 are the kernel. A kernel TCP port served by http.sys is
-traced to the process that owns its request queue, read from
-`netsh http show servicestate view=requestq` (absolute path; its output is
-untrusted text, parsed for queue owner ids and registered URL ports only);
-that process then resolves as above and the record says HttpSys. A kernel
-port with no request queue (SMB, NetBIOS) stays 'kernel'. A port whose queue
-owner cannot be resolved, or any kernel TCP port when that output cannot be
-read, is unresolved.
-
-A service PathName is reduced to the executable path (quotes and arguments
-removed, environment variables expanded), so a listener keeps one identity
-whether it was resolved elevated or not. Each unique path gets one
-Get-AuthenticodeSignature call. Read-only, unelevated.
-#>
-
 . (Join-Path $PSScriptRoot 'Invoke-NativeCommand.ps1')
 
 $script:KernelPids = @(0, 4)
 $script:ProcessQueryLimitedInformation = 0x1000
 
 function Get-ProcessImagePath {
-    <#
-    .SYNOPSIS
-    The kernel-reported image path of one process, or $null when it cannot be opened.
-    #>
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory = $true)] [int] $ProcessId)
@@ -72,10 +38,6 @@ public static string GetImagePath(int processId, uint access) {
 }
 
 function ConvertTo-ExecutablePath {
-    <#
-    .SYNOPSIS
-    Reduces a command line (a service PathName) to the executable path alone.
-    #>
     [CmdletBinding()]
     [OutputType([string])]
     param([AllowNull()] [AllowEmptyString()] [string] $CommandLine)
@@ -92,12 +54,6 @@ function ConvertTo-ExecutablePath {
 }
 
 function ConvertFrom-HttpRequestQueue {
-    <#
-    .SYNOPSIS
-    Maps each registered URL port to the owner process ids of its request
-    queue, from netsh's request-queue view. A port whose queue lists no owner
-    maps to an empty list.
-    #>
     [CmdletBinding()]
     [OutputType([hashtable])]
     param([AllowEmptyString()] [string] $Text = '')

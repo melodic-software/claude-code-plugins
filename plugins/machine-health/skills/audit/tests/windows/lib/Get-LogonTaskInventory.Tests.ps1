@@ -6,10 +6,6 @@ BeforeAll {
 
     if (-not (Get-Command Get-ScheduledTask -ErrorAction SilentlyContinue)) {
         function Get-ScheduledTask {
-            [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
-                'PSAvoidOverwritingBuiltInCmdlets', '',
-                Justification = 'Defined only when the ScheduledTasks module is absent so Pester can mock the call.')]
-            param()
             throw 'Get-ScheduledTask is not available'
         }
     }

@@ -1,25 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Validates that an object conforms to the CheckResult JSON Schema.
-
-.DESCRIPTION
-Enforces the contract every check script must honor. Covers the fields and
-conditional rules from catalog/schemas/check-result.schema.json without a
-first-class JSON Schema library (PowerShell has no stable option).
-
-Called from two places:
-- Write-HealthResult (production emit) - throws before ConvertTo-Json so a
-  broken check crashes inside Start-Job and the orchestrator records UNKNOWN
-  instead of ingesting malformed JSON.
-- Pester tests - fails the test with a readable assertion message.
-
-Accepts pscustomobject or hashtable/ordered-dictionary (both are how tests and
-New-HealthResult produce candidates). Returns $true on success; throws on
-violation so callers can wrap in try/catch or let Pester surface the message.
-#>
-
 function Assert-CheckResult {
     [CmdletBinding()]
     [OutputType([bool])]

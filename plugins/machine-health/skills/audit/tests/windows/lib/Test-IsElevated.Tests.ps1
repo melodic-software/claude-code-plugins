@@ -1,16 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/lib/Test-IsElevated.ps1.
-
-.DESCRIPTION
-Test-IsElevated consults .NET static types (WindowsIdentity.GetCurrent,
-WindowsPrincipal.IsInRole) which cannot be mocked at module boundaries. These
-tests cover what we can actually assert without OS-level privilege mutation:
-return shape, exception-safety, and consistency with an independent probe of
-the running process.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Test-IsElevated.ps1'

@@ -1,34 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Cap a custom (overlay-registered) check at WARN until history shows it
-reporting clean, so a model-authored check cannot open with a CRIT.
-
-.DESCRIPTION
-A custom check passes the discovery guide's safety bar (read-only, no new
-egress, narrow scope), but nothing tests whether its verdicts are true. The
-proof this clamp accepts is behavioral: the check has reported OK or INFO in
-at least -RequiredCleanRuns history runs, so it is known to say "fine" when
-things are fine. Until then a CRIT is capped at WARN and the note says why.
-
-Clean runs are counted from history's check_severities map, which records
-each successfully-run check's final severity. Runs recorded before that map
-existed carry no evidence and count as zero. Runs need not be consecutive: a
-real problem that persists would otherwise keep the check clamped forever.
-
-A check id in -ReviewedIds is not clamped: the owner recorded a review of it
-in approvals.json (reviewed_checks, written only by Set-ApprovalState from
-/machine-health:setup), so its computed severity stands.
-
-A clamped result carries clamped_from, the severity before the cap, beside
-severity. A custom result the clamp leaves alone carries no clamped_from, even
-one its script emitted.
-
-Runs after trend analysis and correlation, so it caps every upgrade path.
-Shipped checks are never touched. Neutrally named: cross-OS algorithm.
-#>
-
 . (Join-Path $PSScriptRoot 'Get-CheckLastRun.ps1')
 
 function Invoke-CustomCheckClamp {

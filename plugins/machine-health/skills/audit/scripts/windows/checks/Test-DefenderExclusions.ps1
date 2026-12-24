@@ -1,10 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Check: Windows Defender exclusion audit. Emits a CheckResult JSON on stdout.
-
-See reference/windows/check-catalog.md#11-defender-exclusions for rubric.
-#>
 [CmdletBinding()]
 param(
     [switch]$Human,

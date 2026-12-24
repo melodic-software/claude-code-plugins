@@ -1,18 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/checks/Test-StorageTopN.ps1.
-
-.DESCRIPTION
-Measure-FolderSize is mocked, so no test walks the real disk; the adapter's own
-walk is covered by tests/windows/lib/Measure-FolderSize.Tests.ps1. Each mocked
-record is built from literal sizes, and every expected total below is summed by
-hand from those literals.
-
-Mock bodies run in the check script's scope, where this file's $script:
-variables are not visible, so each mock spells its paths out.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-StorageTopN' `

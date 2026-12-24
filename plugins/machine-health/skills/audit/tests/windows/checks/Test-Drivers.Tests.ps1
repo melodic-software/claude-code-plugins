@@ -1,40 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/checks/Test-Drivers.ps1.
-
-.DESCRIPTION
-Pins the rubric:
-
-1. IsSigned=false is not a WARN trigger. It produces false
-   positives on modern Windows 10/11 -- cross-signed, attestation-
-   signed, and user-mode drivers routinely report false. Secure Boot
-   already blocks genuinely-unsigned kernel drivers from loading, so
-   IsSigned=false in WMI is a noise signal.
-
-2. New real signals:
-   - pnputil /enum-drivers SignerName empty: the driver store has no
-     recorded signer (the authoritative "unsigned" condition).
-   - CodeIntegrity event log 3001/3004 within 7 days: Windows kernel
-     rejected image loads due to signature violations. Events under the
-     active Defender platform folder are excluded; a survivor is WARN, and
-     only a repeat across runs (Invoke-TrendAnalysis) reaches CRIT.
-
-3. Age signal stays at INFO (drivers >3 years old are a weak signal --
-   many OEM drivers are very old but still correct).
-
-## Testing architecture note
-
-Pester mocks of dot-sourced user functions (Get-DriverStoreInventory,
-Get-PnpProblemDevice, Test-IsElevated) do NOT propagate through
-`& $scriptPath` script invocation -- the call operator launches the
-script in a scope where the mock isn't visible (Pester issue #515,
-confirmed by maintainer nohwnd). The check script exposes
-Invoke-DriversCheck and uses a `$MyInvocation.InvocationName -eq '.'`
-guard so tests can dot-source it and call the function directly, with
-mocks applying in the test scope.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-Drivers' -MockHelpers

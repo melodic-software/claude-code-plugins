@@ -1,13 +1,6 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
 
-<#
-.DESCRIPTION
-Store update URLs come from the Edge ExtensionInstallForcelist policy page on
-Microsoft Learn (example value) and Chromium's policy_loader_common.cc
-(kChromeWebstoreUpdateURL).
-#>
-
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Get-ExtensionPolicy.ps1'
 

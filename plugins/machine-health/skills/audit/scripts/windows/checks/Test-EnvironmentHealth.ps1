@@ -1,24 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Check: persisted environment-variable and PATH health, plus executable
-shadowing on the process PATH. Emits a CheckResult JSON on stdout.
-
-See reference/windows/check-catalog.md#18-environment-and-path-health for rubric.
-
-.DESCRIPTION
-Detect-only. Reads HKCU:\Environment and (when readable)
-HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment. Never
-writes a registry value, never calls SetEnvironmentVariable, never rewrites
-PATH. Credential-pattern variable values are never read.
-
-Findings are mechanical shapes: DISABLE_AUTOUPDATER presence, missing PATH
-directories, duplicate PATH entries, User Path stored as REG_SZ, User Path
-length against the 2047-character legacy-editor ceiling, and
-credential-pattern variable names (name + scope only). The shadowed-executable
-pass walks the process PATH (the running session's PATH; the persisted
-entries only when it is empty), and the summary reports it in its own clause.
-#>
 [CmdletBinding()]
 param([switch]$Human)
 
@@ -69,18 +49,6 @@ function Get-NormalizedPathEntry {
 }
 
 function Get-ExpandedPathEntry {
-    <#
-    .SYNOPSIS
-    Expand %VAR% tokens in a persisted PATH entry for filesystem and scope use.
-
-    .DESCRIPTION
-    Read-PersistentEnvironment keeps REG_EXPAND_SZ values unexpanded so
-    user_path_length measures the stored string (legacy-editor ceiling).
-    Existence checks and Get-PathScope must expand first: a stock Machine
-    Path stores `%SystemRoot%` plus a system32 fragment as a token, and
-    Test-Path / live $env:PATH comparisons against that raw token
-    false-positive as missing and mislabel scope as 'unknown'.
-    #>
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory = $true)] [string] $PathEntry)
@@ -117,16 +85,6 @@ function Get-DefaultPathext {
 }
 
 function Read-PersistentEnvironment {
-    <#
-    .SYNOPSIS
-    Read one Environment registry key as name/kind/value rows.
-
-    .DESCRIPTION
-    Credential-pattern names are recorded with value=$null and never passed
-    to GetValue. That is the whole point of the check's safety rule: a
-    later summary, notes, or exception message cannot leak a secret that
-    was never loaded.
-    #>
     [CmdletBinding()]
     [OutputType([pscustomobject[]])]
     param(
@@ -175,18 +133,6 @@ function Get-PathScope {
 }
 
 function Test-ScopeLowerThanExpected {
-    <#
-    .SYNOPSIS
-    True when the winning PATH entry is a lower-precedence scope than another
-    copy of the same executable.
-
-    .DESCRIPTION
-    Persisted composition is User then Machine, so User is the higher
-    precedence scope. A Machine (or unknown) winner while a User copy also
-    exists means the live search order disagrees with that expectation --
-    typically a process PATH that lists a system directory first.
-    'both' counts as User-precedence (the directory is on the User Path).
-    #>
     [CmdletBinding()]
     [OutputType([bool])]
     param(

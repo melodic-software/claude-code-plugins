@@ -1,16 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/checks/Test-EnvironmentHealth.ps1.
-
-.DESCRIPTION
-The check reads persisted Environment registry keys via Get-Item. Tests
-materialize fixtures/windows/Environment/*.json into temp directories and
-mock Get-Item to return Build-MockEnvironmentKey objects. $env:PATH is
-redirected to the fixture's process_path so shadowing uses a known order
-and the host PATH cannot leak into the result.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-EnvironmentHealth' `

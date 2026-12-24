@@ -1,15 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Check: whether anything backs this machine up. Emits a CheckResult JSON on stdout.
-
-See reference/windows/check-catalog.md#27-backup-status for rubric.
-
-.DESCRIPTION
-Reads every backup signal through Get-BackupSignal and reports one source row
-each; the source list and the rubric are in the catalog section above.
-Read-only: the check never starts or configures a backup.
-#>
 [CmdletBinding()]
 param(
     [switch]$Human

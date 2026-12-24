@@ -1,19 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for the monthly wrapper template, skills/setup/templates/monthly-run.ps1,
-with `claude` replaced by a shim process.
-
-.DESCRIPTION
-Each case copies the template to <StateBase>/scheduler/, where setup puts it,
-and runs it. The shim is a pwsh script started as a real child
-process, so the timeout can stop it. It records its arguments and, per
-MH_SHIM_MODE, writes latest.json, prints a `claude -p --output-format json`
-result and exits. Its result text is the real Format-ShortReport.ps1 output
-over that latest.json, so these tests fail when the script's first line and
-the wrapper's marker check drift apart.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1"

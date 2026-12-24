@@ -1,30 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/checks/Test-EventLogErrors.ps1.
-
-.DESCRIPTION
-Pins these fixes:
-
-1. Benign-noise allowlist. DCOM 10016 ("permission denied to local COM
-   server") is the canonical harmless event that every Windows install
-   logs multiple times per day. Counting it triggered WARN for every
-   healthy machine.
-
-2. Allowlist does NOT suppress a DCOM 10016 that coincides with a real
-   finding (bugcheck, disk errors). Only the severity contribution is
-   removed.
-
-3. Query failure "No events were found" is handled gracefully (not an
-   error -- the log simply has nothing matching the filter).
-
-4. The 7-day window is filtered in the Get-WinEvent query (StartTime), not
-   by a MaxEvents record cap that could drop in-window errors on a busy host.
-
-5. Severity is filtered on numeric Level (1=Critical, 2=Error), which is
-   locale-independent, rather than the localized LevelDisplayName.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-EventLogErrors' `

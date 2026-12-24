@@ -1,15 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Check: Battery + power report. Emits a CheckResult JSON on stdout.
-
-See reference/windows/check-catalog.md#7-battery--power-report for rubric.
-
-.PARAMETER ReportPath
-Absolute path the battery HTML report should be written to. When omitted,
-the report is skipped; severity is still computed from Win32_Battery
-where possible.
-#>
 [CmdletBinding()]
 param(
     [switch]$Human,

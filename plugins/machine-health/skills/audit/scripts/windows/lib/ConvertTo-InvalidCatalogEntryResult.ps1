@@ -1,23 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Synthesizes a CheckResult for a catalog entry that failed Assert-CatalogEntry.
-
-.DESCRIPTION
-When the orchestrator continues past one bad catalog entry (so a typo does not
-take down the whole run), the skip must still be visible in the report,
-latest.json, and severity_counts -- not only in the run log. This helper builds
-a schema-valid UNKNOWN result for that path:
-
-- id: the entry's id when present and kebab-valid; otherwise a reserved
-  invalid-catalog-entry-<Index> fallback that avoids colliding with OccupiedIds
-- category: the entry's declared category when it is in the enum; otherwise
-  reliability (the audit's own mechanism failed)
-- severity UNKNOWN, ran_successfully false, error = the Assert-CatalogEntry message
-- summary: "catalog entry invalid, check did not run: <first line of error>"
-#>
-
 . (Join-Path $PSScriptRoot 'Write-HealthResult.ps1')
 
 function ConvertTo-InvalidCatalogEntryResult {

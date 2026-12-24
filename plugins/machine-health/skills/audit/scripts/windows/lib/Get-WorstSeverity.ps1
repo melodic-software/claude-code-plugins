@@ -1,14 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Returns the worst severity level from a collection.
-
-.DESCRIPTION
-Severity ladder: OK < INFO < WARN < CRIT < UNKNOWN. Used by check scripts that
-aggregate multiple sub-severities into one envelope severity.
-#>
-
 function Get-WorstSeverity {
     [CmdletBinding()]
     [OutputType([string])]

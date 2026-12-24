@@ -1,18 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/lib/Measure-FolderSize.ps1 -- the storage-top-n
-folder walk, its never-descend rules, its budget and the allocated pass.
-
-.DESCRIPTION
-Every tree is built under TestDrive with files of known byte counts, so each
-expected size is the sum of the bytes the test wrote. The three OneDrive
-variables are cleared for each test and restored after it, since they are
-process-wide and the host may set them; a test that needs one sets it to a
-TestDrive folder. Paths are compared in their long form (Get-Item FullName),
-because TestDrive sits under %TEMP%, which can carry an 8.3 short name.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Measure-FolderSize.ps1'

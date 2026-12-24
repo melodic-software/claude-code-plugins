@@ -1,10 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Check: everything that starts at logon. Emits a CheckResult JSON on stdout.
-
-See reference/windows/check-catalog.md#21-startup-items for the rubric.
-#>
 [CmdletBinding()]
 param(
     [switch]$Human,

@@ -1,11 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.DESCRIPTION
-The response fixtures are the shapes both stores' update endpoints returned on
-2026-12-01 for a listed id and an unlisted one, trimmed to the attributes the
-function reads.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Get-StoreListing.ps1'

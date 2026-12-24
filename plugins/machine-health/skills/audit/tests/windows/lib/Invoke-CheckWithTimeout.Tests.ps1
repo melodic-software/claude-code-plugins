@@ -1,15 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/lib/Invoke-CheckWithTimeout.ps1 -- the Start-Job
-dispatcher the orchestrator runs every check through.
-
-.DESCRIPTION
-Fixture checks are written to TestDrive at run time. The job runs in another
-process, which has no TestDrive: drive, so every path handed to it is the
-real $TestDrive path.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript @(

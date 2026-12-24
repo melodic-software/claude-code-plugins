@@ -1,10 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Check: Event Log critical errors + BSODs. Emits a CheckResult JSON on stdout.
-
-See reference/windows/check-catalog.md#3-event-log-critical-errors--bsods for rubric.
-#>
 [CmdletBinding()]
 param([switch]$Human)
 

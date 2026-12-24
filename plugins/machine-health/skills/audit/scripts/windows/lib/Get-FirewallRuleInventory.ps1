@@ -1,40 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Inventories the inbound allow firewall rules that did not ship with Windows
-and returns plain FirewallRuleRecords plus a ReadState.
-
-.DESCRIPTION
-Bulk reads only, joined on the filter's InstanceID = the rule's Name (one call
-per rule costs about a second each):
-  - every rule in the ActiveStore with -TracePolicyStore (origin fields);
-  - the names in the read-only SystemDefaults store: a rule whose Name is
-    there shipped with Windows;
-  - every application filter (the rule's program);
-  - every port filter (protocol and local port).
-
-A candidate is a foreign rule (locally stored, Name not in SystemDefaults;
-Group Policy, MDM and dynamic rules are dropped) that is enabled, inbound,
-allow, and bound to a program other than Any or System.
-
-Unelevated, the bulk port-filter read stops at the first filter it may not
-open and returns the rest. A versioned candidate (its program path has a
-dotted-version folder, so the check groups it and keys it by protocol and
-port) that the bulk read missed gets its own port-filter read, within a call
-cap and a time budget; whatever stays unread keeps Protocol and LocalPort
-$null and PortRead $false.
-
-ProgramState is three-valued: Test-Path returns False for an existing file
-under a folder the caller cannot traverse, but then also writes an
-access-denied error record. False with an error record is 'unknown'; False
-with none is 'not-found'. A UNC path or a path on a network drive is never
-probed (a probe would reach another machine) and is 'unknown', as is any
-program left unprobed once the time budget is spent.
-
-Read-only, unelevated.
-#>
-
 $script:PortFallbackMaxCalls = 20
 $script:PortFallbackBudgetMs = 15000
 $script:VersionSegment = '^\d+(\.\d+)+$'
@@ -50,11 +15,6 @@ function Get-FirewallReadState {
 }
 
 function Get-VersionedProgramPattern {
-    <#
-    .SYNOPSIS
-    Returns the program path with each dotted-version folder replaced by '*',
-    or $null when the path has none.
-    #>
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory = $true)] [string] $Path)
@@ -68,10 +28,6 @@ function Get-VersionedProgramPattern {
 }
 
 function Test-RemotePath {
-    <#
-    .SYNOPSIS
-    True for a UNC path or a path on a network drive.
-    #>
     [CmdletBinding()]
     [OutputType([bool])]
     param([Parameter(Mandatory = $true)] [string] $Path)

@@ -6,10 +6,6 @@ BeforeAll {
 
     if (-not (Get-Command Get-AppxPackage -ErrorAction SilentlyContinue)) {
         function Get-AppxPackage {
-            [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
-                'PSAvoidOverwritingBuiltInCmdlets', '',
-                Justification = 'Defined only when the Appx module is absent so Pester can mock the call.')]
-            param()
             throw 'Get-AppxPackage is not available'
         }
     }

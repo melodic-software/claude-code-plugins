@@ -1,13 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/lib/Import-ElevatedResult.ps1. The acceptance rules
-(format 'elevated-result/1', elevated true, the importing user's SID, ran_at
-after the file's creation time, Assert-CheckResult, elevation-matrix ids only)
-and the elevated-pass notes come from reference/windows/elevation-matrix.md,
-"How to run elevated".
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Import-ElevatedResult.ps1'

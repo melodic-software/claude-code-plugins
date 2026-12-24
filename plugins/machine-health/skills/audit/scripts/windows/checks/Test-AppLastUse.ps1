@@ -1,10 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Check: installed apps with no recorded launch. Emits a CheckResult JSON on stdout.
-
-See reference/windows/check-catalog.md#22-app-last-use for the rubric.
-#>
 [CmdletBinding()]
 param(
     [switch]$Human,
@@ -34,12 +28,6 @@ $commands = @(
 $minimumInstallDirDepth = 2
 
 function Get-AppLaunch {
-    <#
-    .SYNOPSIS
-    The launch records that name one app: its packaged AppUserModelID for a
-    Store app; for a Win32 app, its DisplayIcon executable or a path under its
-    install folder. Returns { HasRecord, LastRun, Source }.
-    #>
     param($App, [object[]] $UserAssist, [object[]] $Prefetch, [object[]] $Bam)
 
     $launches = [System.Collections.Generic.List[pscustomobject]]::new()

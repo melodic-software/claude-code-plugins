@@ -1,26 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Parse JSON with Comments (JSONC). Returns the parsed object.
-
-.DESCRIPTION
-The catalog and other author-facing config files use JSONC so humans can
-annotate fields. ConvertFrom-Json does not tolerate comments, and
-regex-based strippers fail on the common cases:
-
-    "url": "https://example.com"       // this is a comment
-    "path": "C:\\Users\\<user>\\file"  // regex can misread unclosed strings
-    /* block comment that straddles
-       multiple lines */
-
-ConvertTo-PlainJson walks the input one character at a time, tracking
-whether we are inside a quoted string and whether the previous character was
-a backslash (escape). Only then is it safe to look for // and /* tokens.
-
-ConvertFrom-Jsonc composes ConvertTo-PlainJson with ConvertFrom-Json.
-#>
-
 function ConvertTo-PlainJson {
     [CmdletBinding()]
     [OutputType([string])]

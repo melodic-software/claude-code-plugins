@@ -1,20 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Folder-size adapter for storage-top-n: sizes the folders directly under each
-root without hydrating a cloud file.
-
-.DESCRIPTION
-The rules this walk holds (the never-descend rule, the skipped attributes, the
-budget and its split across roots, the allocated pass) are stated in
-reference/windows/check-catalog.md#20-storage-top-n. The walk is a manual
-directory stack over DirectoryInfo.EnumerateFileSystemInfos with
-RecurseSubdirectories off, so every descent is decided by Test-FolderDescent.
-No link is resolved and no enumerated file is opened, except by
-GetCompressedFileSizeW in the allocated pass.
-#>
-
 if (-not ('MachineHealth.FolderSizeNative' -as [type])) {
     Add-Type -Namespace 'MachineHealth' -Name 'FolderSizeNative' -MemberDefinition @'
 [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -43,11 +28,6 @@ function New-ScanBudget {
 }
 
 function Test-ScanBudgetSpent {
-    <#
-    .SYNOPSIS
-    True once the budget's limit or the current root's deadline has passed.
-    Plain function: it runs once per enumerated entry.
-    #>
     [OutputType([bool])]
     param([Parameter(Mandatory = $true)] [pscustomobject] $Context)
     $elapsed = $Context.Budget.Clock.ElapsedMilliseconds
@@ -55,11 +35,6 @@ function Test-ScanBudgetSpent {
 }
 
 function Test-PathUnder {
-    <#
-    .SYNOPSIS
-    True when Path equals Parent or lies below it, case-insensitively, with
-    trailing separators ignored on both.
-    #>
     [CmdletBinding()]
     [OutputType([bool])]
     param(
@@ -73,10 +48,6 @@ function Test-PathUnder {
 }
 
 function Get-CloudSyncPrefix {
-    <#
-    .SYNOPSIS
-    The set OneDrive variables, read at call time, as full paths.
-    #>
     [CmdletBinding()]
     [OutputType([string[]])]
     param()
@@ -90,18 +61,6 @@ function Get-CloudSyncPrefix {
 }
 
 function Test-CloudSyncRoot {
-    <#
-    .SYNOPSIS
-    True when a directory is at or under a cloud sync root: a set OneDrive
-    variable prefixes its path, or it carries ReparsePoint plus a bit of
-    $script:CloudAttributeMask.
-
-    .DESCRIPTION
-    Pure: the caller passes the attributes it already holds and the prefixes
-    from Get-CloudSyncPrefix. Ancestors of a starting root are tested by
-    calling this once per ancestor; a walk never reaches below a sync root, so
-    a directory found by the walk needs only its own test.
-    #>
     [CmdletBinding()]
     [OutputType([bool])]
     param(
@@ -118,11 +77,6 @@ function Test-CloudSyncRoot {
 }
 
 function Get-AllocatedSize {
-    <#
-    .SYNOPSIS
-    Allocated bytes of one file from GetCompressedFileSizeW, or $null when the
-    call fails.
-    #>
     [CmdletBinding()]
     [OutputType([long])]
     param(
@@ -139,13 +93,6 @@ function Get-AllocatedSize {
 }
 
 function Test-FolderDescent {
-    <#
-    .SYNOPSIS
-    The never-descend rule for one directory: $false for a cloud sync root
-    (recorded once against the current root) or any other reparse or
-    $script:PlaceholderSkipMask directory (counted in SkippedReparse), $true
-    otherwise. Recording is off for the allocated re-walk.
-    #>
     [CmdletBinding()]
     [OutputType([bool])]
     param(
@@ -170,19 +117,6 @@ function Test-FolderDescent {
 }
 
 function Invoke-FolderWalk {
-    <#
-    .SYNOPSIS
-    Walks one directory subtree with a manual stack and returns its byte and
-    file totals; Allocated mode sums GetCompressedFileSizeW instead of Length.
-
-    .DESCRIPTION
-    Logical mode records skipped sync roots, skipped reparse directories and
-    unlistable directories on $Context. Allocated mode re-walks a folder the
-    logical pass already counted, records nothing, skips a file that is itself
-    a reparse point (opening a file symlink would reach its target), and
-    reports Bytes = $null when the budget cuts it or any file's size cannot be
-    read.
-    #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
@@ -233,18 +167,6 @@ function Invoke-FolderWalk {
 }
 
 function Measure-FolderSize {
-    <#
-    .SYNOPSIS
-    Sizes the folders directly under each root and returns the top N per root,
-    with each skipped cloud sync root as a size-less entry.
-
-    .OUTPUTS
-    One record: roots[], folders[], scan_complete, allocated_complete,
-    inaccessible_count, skipped_reparse_dirs, skipped_sync_roots. Each root
-    record and folder entry carries `input`, the -Root string the caller
-    passed, so the caller joins its own data without re-normalizing a path. A
-    root's status is scanned, absent, inaccessible, reparse or cloud-sync-root.
-    #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(

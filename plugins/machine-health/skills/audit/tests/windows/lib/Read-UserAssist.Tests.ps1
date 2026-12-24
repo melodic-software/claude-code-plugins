@@ -7,11 +7,10 @@ BeforeAll {
     $script:LaunchFileTime = [long]134170743670000000
     $script:LaunchedAt = [datetime]::new(2026, 3, 4, 5, 6, 7, [DateTimeKind]::Utc)
 
-    # Value names as the registry stores them, ROT13-encoded by hand.
     # spellchecker:off
-    $script:EncodedExe = '{6Q809377-6NS0-444O-8957-N3773S02200R}\Iraqbe\Ncc\ncc.rkr'
-    $script:EncodedAumid = 'Pbagbfb.Abgrf_nop123!Ncc'
-    $script:EncodedSession = 'HRZR_PGYFRFFVBA'
+    $script:Rot13Exe = '{6Q809377-6NS0-444O-8957-N3773S02200R}\Iraqbe\Ncc\ncc.rkr'
+    $script:Rot13Aumid = 'Pbagbfb.Abgrf_nop123!Ncc'
+    $script:Rot13Session = 'HRZR_PGYFRFFVBA'
     # spellchecker:on
 
     function Build-LaunchRecord {
@@ -38,8 +37,8 @@ Describe 'Read-UserAssist' -Tag 'lib' {
 
     It 'decodes the name, expands the known folder, and reads the last-run time' {
         Initialize-UserAssistMock @{
-            $script:EncodedExe   = (Build-LaunchRecord -FileTime $script:LaunchFileTime)
-            $script:EncodedAumid = (Build-LaunchRecord)
+            $script:Rot13Exe   = (Build-LaunchRecord -FileTime $script:LaunchFileTime)
+            $script:Rot13Aumid = (Build-LaunchRecord)
         }
 
         $read = Read-UserAssist
@@ -56,15 +55,15 @@ Describe 'Read-UserAssist' -Tag 'lib' {
     }
 
     It 'never returns the run count' {
-        Initialize-UserAssistMock @{ $script:EncodedExe = (Build-LaunchRecord -FileTime $script:LaunchFileTime) }
+        Initialize-UserAssistMock @{ $script:Rot13Exe = (Build-LaunchRecord -FileTime $script:LaunchFileTime) }
         $entry = (Read-UserAssist).Entries[0]
         @($entry.PSObject.Properties.Name) | Should -Be @('Name', 'Path', 'LastRun')
     }
 
     It 'skips values of another length without failing the read' {
         Initialize-UserAssistMock @{
-            $script:EncodedSession = (Build-LaunchRecord -Length 16)
-            $script:EncodedExe     = (Build-LaunchRecord -FileTime $script:LaunchFileTime)
+            $script:Rot13Session = (Build-LaunchRecord -Length 16)
+            $script:Rot13Exe     = (Build-LaunchRecord -FileTime $script:LaunchFileTime)
         }
 
         $read = Read-UserAssist
@@ -74,7 +73,7 @@ Describe 'Read-UserAssist' -Tag 'lib' {
     }
 
     It 'reports error when values exist but none has the record layout' {
-        Initialize-UserAssistMock @{ $script:EncodedSession = (Build-LaunchRecord -Length 16) }
+        Initialize-UserAssistMock @{ $script:Rot13Session = (Build-LaunchRecord -Length 16) }
 
         $read = Read-UserAssist
 

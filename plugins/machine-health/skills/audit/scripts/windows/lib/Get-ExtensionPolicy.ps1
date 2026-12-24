@@ -1,27 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Reads the Edge and Chrome extension policies (ExtensionInstallForcelist and
-ExtensionSettings) under both HKLM and HKCU and returns plain PolicyEntries
-plus a ReadState.
-
-.DESCRIPTION
-Each browser's policy key is read in both hives and every row is labeled with
-its hive; which hive wins when both are set is not resolved here.
-
-Forcelist values are REG_SZ named 1, 2, 3, ...: only integer-named values are
-read, and each is split on the first ';' into the extension id and the
-optional update URL. ExtensionSettings is one JSON value; only ids whose
-installation mode installs them are returned. Each entry's update URL loses
-its query string, and OffStore says whether it names an update source other
-than that browser's own store (an entry with no URL uses the store).
-DomainJoined comes from Win32_ComputerSystem.PartOfDomain, $null when that
-read fails. What the check makes of an off-store entry is its rule.
-
-Read-only, unelevated.
-#>
-
 $script:ExtensionPolicyBrowser = @(
     [pscustomobject]@{
         Browser        = 'edge'
@@ -75,10 +53,6 @@ function New-PolicyEntry {
 }
 
 function Read-ExtensionPolicyKey {
-    <#
-    .SYNOPSIS
-    Reads one registry key's values as a name -> data map, naming how the read went.
-    #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param([Parameter(Mandatory = $true)] [string] $Path)

@@ -1,13 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/lib/Get-DefenderExclusionState.ps1.
-
-.DESCRIPTION
-The masked placeholder is the one a standard-user MSFT_MpPreference read
-returned on a fleet host: each exclusion list holds a single "N/A: ..." string.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Get-DefenderExclusionState.ps1'
@@ -16,12 +8,9 @@ BeforeAll {
         function Get-CimInstance {
             [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
                 'PSAvoidOverwritingBuiltInCmdlets', '',
-                Justification = 'Defined only when the Cim cmdlets are absent so Pester can mock the call.')]
-            [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
-                'PSReviewUnusedParameter', 'Namespace',
-                Justification = 'Declared so the mocks'' ParameterFilter can bind it; the stub only throws.')]
+                Justification = 'false-positive: defined only where the cmdlet is absent, so that Pester can mock it.')]
             param([string] $Namespace, [string] $ClassName)
-            throw "Get-CimInstance is not available ($ClassName)"
+            throw "Get-CimInstance is not available ($Namespace $ClassName)"
         }
     }
 

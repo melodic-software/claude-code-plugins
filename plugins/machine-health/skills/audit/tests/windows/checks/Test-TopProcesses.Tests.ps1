@@ -1,18 +1,6 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
 
-<#
-.SYNOPSIS
-Tests for scripts/windows/checks/Test-TopProcesses.ps1 with Get-ProcessSample mocked.
-Band edges come from Microsoft Learn's Windows Server performance pages (research table:
-% Processor Time warning 50-80, critical 80-100; queue length 2 or more per processor with
-high CPU; available memory warning under 10%, critical under 1% or 500 MB; committed warning
-60-80, critical 80-100; disk latency warning over 25 ms, critical over 50 ms, sustained over
-about a minute). Learn's warning band reads INFO and its critical band WARN.
-The expected process keys were computed outside the code with
-printf '%s' 'process|<image>' | sha256sum, keeping the first 16 hex characters.
-#>
-
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-TopProcesses' `
         -LibScript 'Get-ProcessSample.ps1'

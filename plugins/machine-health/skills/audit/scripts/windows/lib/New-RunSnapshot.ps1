@@ -1,19 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Build the RunSnapshot the orchestrator writes to latest.json and prints on
-stdout.
-
-.DESCRIPTION
-Shape: reference/shared/output-schema.md, "RunSnapshot". Every required field
-is always present, so a run that stops early (a held run.lock) still emits a
-complete snapshot: empty arrays and duration_seconds 0 by default. The run's
-artifact fields (run_stamp, report_path, page_path) are null when not given.
-new_finding_keys and discovery_path are present only when DiscoveryPath is
-given, which the orchestrator does on a -Scheduled run.
-#>
-
 function New-RunSnapshot {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
         Justification = 'false-positive: builds an in-memory object; changes no system state.')]
@@ -89,18 +75,6 @@ function Get-CheckItemKey {
     return , $keys
 }
 
-<#
-.SYNOPSIS
-The FindingKeys this run lists that the previous latest.json did not.
-
-.DESCRIPTION
-A check's baseline is its previous checks[] entry, used only when that entry
-lists detail.items and is not SKIPPED. An UNKNOWN entry that still listed items
-counts: unelevated runs read some checks only in part. A key is new when this run lists it under a
-check with a baseline, unmuted, and the baseline does not hold it. A check with
-no baseline adds nothing, so a missing or unreadable previous file gives an
-empty list. Read before latest.json is overwritten.
-#>
 function Get-NewFindingKey {
     [CmdletBinding()]
     [OutputType([string[]])]

@@ -1,15 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/lib/New-ElevatedLaunch.ps1 (New-, Get- and Start-ElevatedLaunch,
-Get-ElevatedPassManifest) and the Invoke-ElevatedBootstrap.ps1 functions it writes into
-the launcher. The launch string runs here exactly as the elevated pass runs it, one
-string through Start-Process -ArgumentList into pwsh, minus -Verb RunAs, against a stub
-orchestrator that prints the parameters it received. A launch that gets past the
-manifest check needs the admin token for its staging folder, so those cases run only
-elevated; the same path runs unelevated through the bootstrap's staging-folder seam.
-#>
 
 BeforeDiscovery {
     $auditRoot = Split-Path -Path (Split-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -Parent) -Parent

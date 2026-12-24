@@ -1,10 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Check: Reliability Monitor stability index + recent records. Emits a CheckResult JSON on stdout.
-
-See reference/windows/check-catalog.md#9-reliability-monitor for rubric.
-#>
 [CmdletBinding()]
 param([switch]$Human)
 

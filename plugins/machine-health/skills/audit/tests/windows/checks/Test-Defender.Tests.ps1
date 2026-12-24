@@ -1,33 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/checks/Test-Defender.ps1.
-
-.DESCRIPTION
-Pins these rubric fixes:
-
-1. Passive-mode semantics. When Defender is the secondary AV (a third-party
-   product is the active protection), RTP=off is the DESIGNED state, not an
-   emergency. The check should report INFO with a note, not CRIT. But
-   tamper protection and active threats are still real findings regardless
-   of mode. The previous code collapsed the whole severity to INFO when RTP
-   was off -- which masked a concurrent tamper-protection-off finding.
-
-2. AMRunningMode value parity. Modern Windows reports "SxS Passive Mode"
-   (Side-by-Side) in addition to "Passive Mode". The previous code only
-   matched "Passive Mode" literally.
-
-3. AMServiceEnabled=false is "Defender is not loaded" -- not the same as
-   passive mode. The previous code didn't check this at all; an AV-disabled
-   machine would report OK as long as signatures were fresh.
-
-4. Null-comparison ordering (PSSA rule PSPossibleIncorrectComparisonWithNull).
-   Previous code used `$x -ne $null`; new code uses `$null -ne $x`.
-
-5. Detections and exclusion changes from the event history: the rubric in
-   reference/windows/check-catalog.md section 5.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-Defender' `

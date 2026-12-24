@@ -1,22 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Detect installed GPUs (NVIDIA/Intel/AMD) and surface driver version info.
-
-.DESCRIPTION
-Returns an array of { vendor, model, driver_version, source } records.
-
-NVIDIA: if `nvidia-smi` is on PATH, run it to fetch driver + GPU name.
-# spellchecker:ignore-next-line
-Intel/AMD: enumerate Win32_VideoController (PnP fallback; driver date
-only). Never throws; missing vendor tooling just returns {} entries.
-
-A missing tool or a non-zero exit leaves the NVIDIA record out and the
-Win32_VideoController fallback still runs. Windows-specific
-(Win32_VideoController is WMI).
-#>
-
 . (Join-Path $PSScriptRoot 'Invoke-NativeCommand.ps1')
 
 function Get-GpuDriverInfo {

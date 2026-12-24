@@ -1,19 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Lists the scheduled tasks that start at logon.
-
-.DESCRIPTION
-Returns { ReadState, Complete, Tasks }, each task
-{ TaskPath, TaskName, Command, Enabled }. A task counts when any of its triggers
-is a logon trigger. Command joins each action's executable and arguments, or
-names the COM handler for a handler action.
-
-Complete is $false without elevation, when the list is partial; why is the
-startup-items row of Get-ElevationMatrix.ps1.
-#>
-
 . (Join-Path $PSScriptRoot 'Test-IsElevated.ps1')
 
 $script:LogonTriggerClass = 'MSFT_TaskLogonTrigger'

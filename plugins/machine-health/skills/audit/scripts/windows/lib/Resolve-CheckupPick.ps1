@@ -1,40 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Resolve a payload copied from a checkup decision page against that run's id map.
-
-.DESCRIPTION
-The payload is untrusted text the owner pasted:
-
-  checkup-picks
-  picked: <row id> <row id> ... | none
-  run: <lowercased run stamp>
-  notes: <the owner's note, possibly several lines>
-
-Its run: line names exactly one map, <ViewsDir>/checkup-<runStamp>.ids.json, and
-only that file is opened. Everything from the first notes: line to the end is
-the note, so a run: or picked: line typed inside the note is never read as one.
-
-The whole payload is refused (a throw naming the run) when the first line is
-not checkup-picks, picked: or run: is missing or repeated, another line comes
-before notes:, the run stamp is malformed, or the map it names is gone (pruned
-or never built) or is not a checkup-ids/1 map.
-
-Otherwise one ResolvedPick is returned per distinct picked id: RowId, Action
-(mute | approve), CheckId, FindingKey, Label, RemediationId, RunId, Notes, and
-Refused, which is $null for a usable pick and the reason otherwise. An id that
-does not match ^[a-z0-9-]{1,128}$ or is not in the map's rows is refused, and
-so is a row whose check is not a shipped check, whose key is not a FindingKey,
-or whose remediation is not shipped. A mute of an exclusion key under one of
-$DefenderExclusionCheckIds (New-DefenderExclusionItem.ps1) resolves to one pick
-per id in that list, each checked like any mute; under any other check it is
-refused.
-
-Reads files only; writes nothing. Setup writes each pick through
-Set-ApprovalState after the owner's yes.
-#>
-
 . (Join-Path $PSScriptRoot 'Read-SharedText.ps1')
 . (Join-Path $PSScriptRoot 'Resolve-SkillRoot.ps1')
 . (Join-Path $PSScriptRoot 'ConvertFrom-Jsonc.ps1')

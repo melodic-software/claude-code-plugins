@@ -1,37 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/checks/Test-WingetUpgrades.ps1.
-
-.DESCRIPTION
-Pins the Batch 1 hotfix landing:
-
-1. The check reads upgrades via the Get-WingetPackageUpdate lib wrapper.
-   The wrapper returns a tuple @{ upgrades; error } (new contract). The
-   module path calls Get-WinGetPackage | Where IsUpdateAvailable (the
-   previous Get-WinGetPackageUpdate cmdlet does not exist).
-
-2. KEV correlation is ID-based. Matching on display-name substrings was
-   flagging "Windows Subsystem for Linux" against every Microsoft/Windows
-   CVE -- 170 false positives. The fix matches on the winget Id
-   (case-insensitive "<vendor>.<product>$" or prefix).
-
-3. Wrapper returning upgrades=$null surfaces the specific wrapper error
-   (not a generic "winget not available").
-
-4. The check forwards its -LogPath to Get-CisaKevCache so the CISA fetch
-   lands in the run's egress audit trail (urls_called).
-
-5. A KEV match is name-only (the feed carries no affected-version range), so it
-   reports WARN with the CVE list, never CRIT, and the summary counts distinct
-   upgrades separately from matched CVE rows.
-
-6. A KEV gap with upgrades pending (fetch failed with no cache, empty feed,
-   lookup threw) reports UNKNOWN with ran_successfully false, never a
-   count-only severity; a stale fallback list keeps its severity but is named
-   in the summary, notes and detail.kev_cache_state.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-WingetUpgrades' `

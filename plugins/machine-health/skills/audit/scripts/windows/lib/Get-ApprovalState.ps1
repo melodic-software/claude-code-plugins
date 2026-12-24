@@ -1,17 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Load the per-user ApprovalState from $StateDir/approvals.json.
-
-.DESCRIPTION
-Fail-safe posture: any error (missing file, permission denied, malformed
-JSON, schema violation) logs a warning and returns defaults (nothing
-approved). A single broken approvals.json must not prevent the rest of
-the audit from running. No other file is read: an approval exists only
-where Set-ApprovalState wrote it.
-#>
-
 . (Join-Path $PSScriptRoot 'Assert-ApprovalState.ps1')
 . (Join-Path $PSScriptRoot 'Read-SharedText.ps1')
 . (Join-Path $PSScriptRoot 'Write-MachineHealthLog.ps1')

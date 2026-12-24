@@ -1,13 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/lib/ConvertTo-InvalidCatalogEntryResult.ps1.
-
-.DESCRIPTION
-Pins the #2575 contract: an Assert-CatalogEntry failure becomes a schema-valid
-UNKNOWN CheckResult that severity_counts / latest.json / the report can see.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" `

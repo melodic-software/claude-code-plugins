@@ -1,10 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Check: disk space + SMART health. Emits a CheckResult JSON on stdout.
-
-See reference/windows/check-catalog.md#2-disk-space--smart-health for rubric.
-#>
 [CmdletBinding()]
 param([switch]$Human)
 
