@@ -45,6 +45,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import babysit_merge_policy as policy  # noqa: E402  (follows the git-env clear above)
 import babysit_merge_policy_history as policy_history  # noqa: E402
 import babysit_postmerge as pm  # noqa: E402
+from babysit_postmerge_models import PostMergeVerdict, Quarantine  # noqa: E402
 from test_babysit_postmerge import (  # noqa: E402
     FIXTURES,
     FORK_SHA,
@@ -205,11 +206,9 @@ class AffectedBase(CheckCase):
     def posts(self) -> list[list[str]]:
         return [c for c in self.gh.writes() if "POST" in c]
 
-    def assert_flaky_quarantined(self, verdict: pm.PostMergeVerdict) -> None:
+    def assert_flaky_quarantined(self, verdict: PostMergeVerdict) -> None:
         self.assertEqual(verdict.failures, ())
-        self.assertEqual(
-            verdict.quarantines, (pm.Quarantine(FLAKY, SIGHTING, LATER_SHA),)
-        )
+        self.assertEqual(verdict.quarantines, (Quarantine(FLAKY, SIGHTING, LATER_SHA),))
 
 
 class AffectedSet(AffectedBase):
