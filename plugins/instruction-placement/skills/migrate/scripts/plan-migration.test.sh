@@ -19,7 +19,15 @@ make_repo() {
     git config user.name "t" && git commit -q --allow-empty -m init)
 }
 
+make_shimmed_repo() {
+  make_repo "$1"
+  printf '# Root\n' >"$1/AGENTS.md"
+  printf '@AGENTS.md\n' >"$1/CLAUDE.md"
+}
+
 commit_all() { (cd "$1" && git add -A && git commit -q -m "${2:-fixture}"); }
+
+plan() { OUT=$(bash "$SCRIPT" --root "$1" --home "$TMP/nohome" "${@:2}"); }
 
 rc=0
 OUT=$(bash "$SCRIPT" --help) || rc=$?
@@ -60,7 +68,7 @@ printf '' >"$REPO/empty/AGENTS.md"
 printf '' >"$REPO/empty/CLAUDE.md"
 commit_all "$REPO"
 
-OUT=$(bash "$SCRIPT" --root "$REPO" --home "$TMP/nohome")
+plan "$REPO"
 assert_contains "the root shim is reported as shim" "$OUT" "DIR	.	shim"
 assert_contains "content still in CLAUDE.md" "$OUT" "DIR	content	content-in-claude"
 assert_contains "a nested shim is reported as shim" "$OUT" "DIR	shimmed	shim"
@@ -80,7 +88,7 @@ printf '@AGENTS.md\n' >"$REPO/shimmissing/CLAUDE.md"
 printf '<!-- note -->\n@AGENTS.md\n' >"$REPO/commentempty/CLAUDE.md"
 printf '' >"$REPO/commentempty/AGENTS.md"
 commit_all "$REPO" "shims over an empty or missing AGENTS.md"
-OUT=$(bash "$SCRIPT" --root "$REPO" --home "$TMP/nohome")
+plan "$REPO"
 assert_contains "a shim over a zero-byte AGENTS.md is its own state" "$OUT" "DIR	shimempty	shim-empty-target	11	0"
 assert_contains "a shim over a missing AGENTS.md is too" "$OUT" "DIR	shimmissing	shim-empty-target	11	0"
 assert_not_contains "and neither is content-in-claude" "$OUT" "DIR	shimempty	content-in-claude"
@@ -94,14 +102,12 @@ assert_contains "a shim with a non-empty AGENTS.md is unchanged" "$OUT" "DIR	shi
 
 printf '<!-- see AGENTS.md -->\n@AGENTS.md\n' >"$REPO/shimmed/CLAUDE.md"
 commit_all "$REPO" "comment above the import"
-OUT=$(bash "$SCRIPT" --root "$REPO" --home "$TMP/nohome")
+plan "$REPO"
 assert_contains "a comment above the import is still a shim" "$OUT" "DIR	shimmed	shim"
 
 CANON="$TMP/canonical"
-make_repo "$CANON"
+make_shimmed_repo "$CANON"
 mkdir -p "$CANON/dotslash" "$CANON/crlf" "$CANON/padded" "$CANON/nonl" "$CANON/nl"
-printf '# Root\n' >"$CANON/AGENTS.md"
-printf '@AGENTS.md\n' >"$CANON/CLAUDE.md"
 for d in dotslash crlf padded nonl nl; do printf '# %s\n' "$d" >"$CANON/$d/AGENTS.md"; done
 printf '@./AGENTS.md\n' >"$CANON/dotslash/CLAUDE.md"
 printf '@AGENTS.md\r\n' >"$CANON/crlf/CLAUDE.md"
@@ -109,7 +115,7 @@ printf '\n  @AGENTS.md  \n\n' >"$CANON/padded/CLAUDE.md"
 printf '@AGENTS.md' >"$CANON/nonl/CLAUDE.md"
 printf '@AGENTS.md\n' >"$CANON/nl/CLAUDE.md"
 commit_all "$CANON" "canonical and noncanonical shims over a non-empty AGENTS.md"
-OUT=$(bash "$SCRIPT" --root "$CANON" --home "$TMP/nohome")
+plan "$CANON"
 assert_contains "@./AGENTS.md over a non-empty AGENTS.md is shim-noncanonical" "$OUT" "DIR	dotslash	shim-noncanonical	13	"
 assert_not_contains "and is not the finished shim" "$OUT" "DIR	dotslash	shim	"
 assert_contains "a CRLF import over a non-empty AGENTS.md is shim-noncanonical" "$OUT" "DIR	crlf	shim-noncanonical	12	"
@@ -142,7 +148,7 @@ printf '# Gemini plugin rules\n' >"$TOOLS/dot_gemini/rules/AGENTS.md"
 printf '# Src\n' >"$TOOLS/src/AGENTS.md"
 commit_all "$TOOLS"
 
-OUT=$(bash "$SCRIPT" --root "$TOOLS" --home "$TMP/nohome")
+plan "$TOOLS"
 assert_not_contains "a .cursor/AGENTS.md gets no row" "$OUT" ".cursor"
 assert_not_contains "a .codex/AGENTS.md gets no row" "$OUT" ".codex/AGENTS.md"
 assert_not_contains "a .github/AGENTS.md gets no row" "$OUT" ".github/AGENTS.md"
@@ -159,16 +165,15 @@ head -c 20000 /dev/zero | tr '\0' 'b' >"$BUDGET/deep/AGENTS.md"
 printf '# Leaf\n' >"$BUDGET/deep/leaf/AGENTS.md"
 commit_all "$BUDGET"
 
-OUT=$(bash "$SCRIPT" --root "$BUDGET" --home "$TMP/nohome")
+plan "$BUDGET"
 assert_contains "the root alone is under budget" "$OUT" "BUDGET	.	20000	OK"
 assert_contains "the path sum trips the Codex budget" "$OUT" "BUDGET	deep	40000	OVER"
 assert_contains "and every directory below it inherits the sum" "$OUT" "BUDGET	deep/leaf	40007	OVER"
+assert_contains "a repository with no docs directory reports absent" "$OUT" "DOCSHOME	docs	absent"
 
 HAZARD="$TMP/hazard"
-make_repo "$HAZARD"
+make_shimmed_repo "$HAZARD"
 mkdir -p "$HAZARD/.github/workflows" "$HAZARD/tools" "$HAZARD/docs"
-printf '# Root\n' >"$HAZARD/AGENTS.md"
-printf '@AGENTS.md\n' >"$HAZARD/CLAUDE.md"
 case_sensitive=0
 printf 'a' >"$TMP/CaseProbe"
 [[ -f "$TMP/caseprobe" ]] || case_sensitive=1
@@ -182,7 +187,7 @@ printf 'jobs:\n  claude:\n    steps:\n      - uses: anthropics/claude-code-actio
   >"$HAZARD/.github/workflows/assistant.yml"
 commit_all "$HAZARD"
 
-OUT=$(bash "$SCRIPT" --root "$HAZARD" --home "$TMP/nohome")
+plan "$HAZARD"
 if [[ "$case_sensitive" -eq 1 ]]; then
   assert_contains "a case-variant file is reported" "$OUT" "CASE	agents.md"
 else
@@ -198,14 +203,9 @@ assert_contains "it is reported as a mention instead" "$OUT" "MENTION	docs/guide
 assert_contains "every claude-code-action pin is listed" "$OUT" "claude-code-action@8251c10"
 assert_contains "a tracked docs directory is the detected home" "$OUT" "DOCSHOME	docs	found"
 
-OUT=$(bash "$SCRIPT" --root "$BUDGET" --home "$TMP/nohome")
-assert_contains "a repository with no docs directory reports absent" "$OUT" "DOCSHOME	docs	absent"
-
 COMMENT="$TMP/comment"
-make_repo "$COMMENT"
+make_shimmed_repo "$COMMENT"
 mkdir -p "$COMMENT/oneline" "$COMMENT/multiline" "$COMMENT/clean"
-printf '# Root\n' >"$COMMENT/AGENTS.md"
-printf '@AGENTS.md\n' >"$COMMENT/CLAUDE.md"
 printf '# One\n' >"$COMMENT/oneline/AGENTS.md"
 printf '<!-- intentionally a pointer -->\n@AGENTS.md\n' >"$COMMENT/oneline/CLAUDE.md"
 printf '# Multi\n' >"$COMMENT/multiline/AGENTS.md"
@@ -214,43 +214,39 @@ printf '# Clean\n' >"$COMMENT/clean/AGENTS.md"
 printf '@AGENTS.md\n' >"$COMMENT/clean/CLAUDE.md"
 commit_all "$COMMENT"
 
-OUT=$(bash "$SCRIPT" --root "$COMMENT" --home "$TMP/nohome")
+plan "$COMMENT"
 assert_contains "a one-line comment above the import is shim-with-comment" "$OUT" "DIR	oneline	shim-with-comment"
 assert_contains "a multi-line comment above the import is too" "$OUT" "DIR	multiline	shim-with-comment"
 assert_contains "a bare import is still plain shim" "$OUT" "DIR	clean	shim"
 assert_not_contains "and neither comment case is both-with-content" "$OUT" "both-with-content"
 
-OUT=$(bash "$SCRIPT" --root "$COMMENT/multiline" --home "$TMP/nohome")
+plan "$COMMENT/multiline"
 assert_contains "a subdirectory --root still reports the repository root" "$OUT" "DIR	.	shim"
 assert_contains "and still reports its siblings" "$OUT" "DIR	oneline	shim-with-comment"
 
 OWNED="$TMP/owned"
-make_repo "$OWNED"
+make_shimmed_repo "$OWNED"
 mkdir -p "$OWNED/.cursor" "$OWNED/.github"
-printf '# Root\n' >"$OWNED/AGENTS.md"
-printf '@AGENTS.md\n' >"$OWNED/CLAUDE.md"
 printf '# Cursor\n' >"$OWNED/.cursor/AGENTS.md"
 printf '# Cursor-dir notes for Claude\n' >"$OWNED/.cursor/CLAUDE.md"
 printf '# Workflow notes for Claude\n' >"$OWNED/.github/CLAUDE.md"
 commit_all "$OWNED"
 
-OUT=$(bash "$SCRIPT" --root "$OWNED" --home "$TMP/nohome")
+plan "$OWNED"
 assert_contains "a Claude CLAUDE.md under .github is planned" "$OUT" "DIR	.github	content-in-claude"
 assert_contains "a Claude CLAUDE.md under .cursor is planned" "$OUT" "DIR	.cursor	content-in-claude"
 assert_contains "and the Cursor file is left out of the Codex budget" "$OUT" "BUDGET	.cursor	7	OK"
 
 MENTION="$TMP/mention"
-make_repo "$MENTION"
+make_shimmed_repo "$MENTION"
 mkdir -p "$MENTION/.github/workflows" "$MENTION/docs" "$MENTION/src"
-printf '# Root\n' >"$MENTION/AGENTS.md"
-printf '@AGENTS.md\n' >"$MENTION/CLAUDE.md"
 printf 'env:\n  DOCUMENTATION_ROOTS: "CLAUDE.md README.md"\n' >"$MENTION/.github/workflows/ci.yml"
 printf '# Changelog\n\n- moved CLAUDE.md content\n' >"$MENTION/CHANGELOG.md"
 printf 'See [conventions](../CLAUDE.md) here.\n' >"$MENTION/docs/linked.md"
 printf 'if [[ -f "CLAUDE.md" ]]; then :; fi\n' >"$MENTION/src/find.sh"
 commit_all "$MENTION"
 
-OUT=$(bash "$SCRIPT" --root "$MENTION" --home "$TMP/nohome")
+plan "$MENTION"
 assert_contains "a YAML list entry naming CLAUDE.md is a MENTION" "$OUT" "MENTION	.github/workflows/ci.yml:2"
 assert_not_contains "a markdown link stays CITE, not MENTION" "$OUT" "MENTION	docs/linked.md"
 assert_contains "and it is still reported as a CITE" "$OUT" "CITE	docs/linked.md"
@@ -258,46 +254,38 @@ assert_not_contains "an existence call stays PATHDET, not MENTION" "$OUT" "MENTI
 assert_contains "and it is still reported as a PATHDET" "$OUT" "PATHDET	src/find.sh"
 assert_not_contains "a changelog is history, not a mention to triage" "$OUT" "MENTION	CHANGELOG.md"
 assert_not_contains "the instruction files themselves are not mentions" "$OUT" "MENTION	CLAUDE.md"
+assert_not_contains "a populated CITE kind reports no NONE row" "$OUT" "CITE	NONE"
+assert_not_contains "a populated PATHDET kind reports no NONE row" "$OUT" "PATHDET	NONE"
+assert_contains "while an empty one alongside it still does" "$OUT" "CASE	NONE"
 
 CLEAN="$TMP/cleanrows"
-make_repo "$CLEAN"
-printf '# Root\n' >"$CLEAN/AGENTS.md"
-printf '@AGENTS.md\n' >"$CLEAN/CLAUDE.md"
+make_shimmed_repo "$CLEAN"
 commit_all "$CLEAN"
 
-OUT=$(bash "$SCRIPT" --root "$CLEAN" --home "$TMP/nohome")
+plan "$CLEAN"
 for kind in CASE PATHDET CITE MENTION ACTION; do
   assert_contains "an empty $kind kind reports NONE" "$OUT" "$kind	NONE"
 done
 assert_not_contains "a kind with rows does not also report NONE" "$OUT" "DIR	NONE"
 
-OUT=$(bash "$SCRIPT" --root "$MENTION" --home "$TMP/nohome")
-assert_not_contains "a populated CITE kind reports no NONE row" "$OUT" "CITE	NONE"
-assert_not_contains "a populated PATHDET kind reports no NONE row" "$OUT" "PATHDET	NONE"
-assert_contains "while an empty one alongside it still does" "$OUT" "CASE	NONE"
-
 DOTC2="$TMP/dotclaude-mentions"
-make_repo "$DOTC2"
+make_shimmed_repo "$DOTC2"
 mkdir -p "$DOTC2/.claude/rules" "$DOTC2/.claude/hooks"
-printf '# Root\n' >"$DOTC2/AGENTS.md"
-printf '@AGENTS.md\n' >"$DOTC2/CLAUDE.md"
 printf '{ "docs": ["CLAUDE.md", "README.md"] }\n' >"$DOTC2/.claude/settings.json"
 printf 'cat CLAUDE.md > /dev/null\n' >"$DOTC2/.claude/hooks/bootstrap.sh"
 printf -- '---\npaths:\n  - "**/*.py"\n---\nSee CLAUDE.md for the rest.\n' >"$DOTC2/.claude/rules/py.md"
 printf '@AGENTS.md\n' >"$DOTC2/.claude/CLAUDE.md"
 commit_all "$DOTC2"
 
-OUT=$(bash "$SCRIPT" --root "$DOTC2" --home "$TMP/nohome")
+plan "$DOTC2"
 assert_contains "a .claude settings file naming CLAUDE.md is a MENTION" "$OUT" "MENTION	.claude/settings.json:1"
 assert_contains "a .claude hook naming CLAUDE.md is a MENTION" "$OUT" "MENTION	.claude/hooks/bootstrap.sh:1"
 assert_contains "a .claude rule naming CLAUDE.md is a MENTION" "$OUT" "MENTION	.claude/rules/py.md:5"
 assert_not_contains "but .claude/CLAUDE.md is an instruction file, not a mention" "$OUT" "MENTION	.claude/CLAUDE.md"
 
 FLOOD="$TMP/flood"
-make_repo "$FLOOD"
+make_shimmed_repo "$FLOOD"
 mkdir -p "$FLOOD/corpus" "$FLOOD/src"
-printf '# Root\n' >"$FLOOD/AGENTS.md"
-printf '@AGENTS.md\n' >"$FLOOD/CLAUDE.md"
 i=1
 while [[ "$i" -le 14 ]]; do
   printf 'captured prose mentioning CLAUDE.md in passing\n' >"$FLOOD/corpus/doc$i.md"
@@ -314,14 +302,14 @@ while [[ "$i" -le 14 ]]; do
 done
 commit_all "$FLOOD" "config mentions"
 
-OUT=$(bash "$SCRIPT" --root "$FLOOD" --home "$TMP/nohome")
+plan "$FLOOD"
 assert_not_contains "a configuration tree is never rolled up" "$OUT" "MENTION	.claude/	14 rows"
 assert_contains "its rows are listed individually" "$OUT" "MENTION	.claude/hooks/h1.sh:1"
 assert_contains "a flooding content directory is rolled up to one line" "$OUT" "MENTION	corpus/	14 rows"
 assert_not_contains "and its individual rows are withheld" "$OUT" "corpus/doc1.md"
 assert_contains "a directory under the threshold still lists its rows" "$OUT" "MENTION	src/notes.md:1"
 
-OUT=$(bash "$SCRIPT" --root "$FLOOD" --home "$TMP/nohome" --expand-mentions)
+plan "$FLOOD" --expand-mentions
 assert_contains "--expand-mentions lists them all" "$OUT" "MENTION	corpus/doc1.md:1"
 assert_not_contains "and prints no roll-up line" "$OUT" "14 rows"
 
@@ -335,10 +323,8 @@ else
 fi
 
 HEADCITE="$TMP/headcite"
-make_repo "$HEADCITE"
+make_shimmed_repo "$HEADCITE"
 mkdir -p "$HEADCITE/docs" "$HEADCITE/.cursor/rules"
-printf '# Root\n' >"$HEADCITE/AGENTS.md"
-printf '@AGENTS.md\n' >"$HEADCITE/CLAUDE.md"
 printf 'See `CLAUDE.md` "Verify your changes" before pushing.\n' >"$HEADCITE/docs/a.md"
 printf 'See CLAUDE.md "Build commands" for the list.\n' >"$HEADCITE/docs/b.md"
 printf 'See `CLAUDE.md` \xc2\xa7Testing for the rule.\n' >"$HEADCITE/docs/c.md"
@@ -346,7 +332,7 @@ printf 'Per `CLAUDE.md` "Rules" in this repo.\n' >"$HEADCITE/.cursor/rules/d.mdc
 printf 'CLAUDE.md is mentioned with no heading here.\n' >"$HEADCITE/docs/plain.md"
 commit_all "$HEADCITE"
 
-OUT=$(bash "$SCRIPT" --root "$HEADCITE" --home "$TMP/nohome")
+plan "$HEADCITE"
 assert_contains "a backticked path plus a quoted heading is a CITE" "$OUT" "CITE	docs/a.md:1"
 assert_contains "a bare path plus a quoted heading is a CITE" "$OUT" "CITE	docs/b.md:1"
 assert_contains "a section-sign heading is a CITE" "$OUT" "CITE	docs/c.md:1"
@@ -355,10 +341,8 @@ assert_not_contains "a bare mention with no heading is not a CITE" "$OUT" "CITE	
 assert_contains "it stays a MENTION" "$OUT" "MENTION	docs/plain.md:1"
 
 HOOKS="$TMP/hooktrees"
-make_repo "$HOOKS"
+make_shimmed_repo "$HOOKS"
 mkdir -p "$HOOKS/.lefthook" "$HOOKS/.husky" "$HOOKS/.githooks"
-printf '# Root\n' >"$HOOKS/AGENTS.md"
-printf '@AGENTS.md\n' >"$HOOKS/CLAUDE.md"
 for d in .lefthook .husky .githooks; do
   i=1
   while [[ "$i" -le 12 ]]; do
@@ -368,17 +352,16 @@ for d in .lefthook .husky .githooks; do
 done
 commit_all "$HOOKS"
 
-OUT=$(bash "$SCRIPT" --root "$HOOKS" --home "$TMP/nohome")
+plan "$HOOKS"
 for d in .lefthook .husky .githooks; do
   assert_not_contains "$d is never rolled up" "$OUT" "MENTION	$d/	12 rows"
   assert_contains "and $d rows are listed" "$OUT" "MENTION	$d/h1.sh:1"
 done
+assert_contains "a repo with no rules says so" "$OUT" "RULES	0	0	0"
 
 PINS="$TMP/pins"
-make_repo "$PINS"
+make_shimmed_repo "$PINS"
 mkdir -p "$PINS/.github/workflows"
-printf '# Root\n' >"$PINS/AGENTS.md"
-printf '@AGENTS.md\n' >"$PINS/CLAUDE.md"
 {
   printf '# Uses claude-code-action@v1 in the other lane\n'
   printf 'jobs:\n  a:\n    steps:\n'
@@ -386,7 +369,7 @@ printf '@AGENTS.md\n' >"$PINS/CLAUDE.md"
 } >"$PINS/.github/workflows/w.yml"
 commit_all "$PINS"
 
-OUT=$(bash "$SCRIPT" --root "$PINS" --home "$TMP/nohome")
+plan "$PINS"
 assert_contains "a uses: line is a pin" "$OUT" "ACTION	.github/workflows/w.yml:5"
 assert_not_contains "a comment naming the action is not" "$OUT" "ACTION	.github/workflows/w.yml:1"
 
@@ -394,58 +377,48 @@ mkdir -p "$PINS/.github/actions/review"
 printf 'runs:\n  steps:\n      - uses: anthropics/claude-code-action/base-action@2261fcf # v1.0.228\n' \
   >"$PINS/.github/actions/review/action.yml"
 commit_all "$PINS" "a composite action wrapping the base action"
-OUT=$(bash "$SCRIPT" --root "$PINS" --home "$TMP/nohome")
+plan "$PINS"
 assert_contains "a composite action under .github/actions is scanned" "$OUT" \
   "ACTION	.github/actions/review/action.yml:3"
 assert_contains "and the base-action subpath form is a pin" "$OUT" "claude-code-action/base-action@2261fcf"
 
 CLAUDEDIR="$TMP/claudedir"
-make_repo "$CLAUDEDIR"
+make_shimmed_repo "$CLAUDEDIR"
 mkdir -p "$CLAUDEDIR/.claude/hooks"
-printf '# Root\n' >"$CLAUDEDIR/AGENTS.md"
-printf '@AGENTS.md\n' >"$CLAUDEDIR/CLAUDE.md"
 printf 'if [[ -f "$root/CLAUDE.md" ]]; then echo found; fi\n' >"$CLAUDEDIR/.claude/hooks/guard.sh"
 commit_all "$CLAUDEDIR"
 
-OUT=$(bash "$SCRIPT" --root "$CLAUDEDIR" --home "$TMP/nohome")
+plan "$CLAUDEDIR"
 assert_contains "a detector under .claude/ is reported" "$OUT" "PATHDET	.claude/hooks/guard.sh:1"
 
 DUPE="$TMP/dupeimport"
-make_repo "$DUPE"
+make_shimmed_repo "$DUPE"
 mkdir -p "$DUPE/twice"
-printf '# Root\n' >"$DUPE/AGENTS.md"
-printf '@AGENTS.md\n' >"$DUPE/CLAUDE.md"
 printf '# Twice\n' >"$DUPE/twice/AGENTS.md"
 printf '@AGENTS.md\n@AGENTS.md\n' >"$DUPE/twice/CLAUDE.md"
 commit_all "$DUPE"
 
-OUT=$(bash "$SCRIPT" --root "$DUPE" --home "$TMP/nohome")
+plan "$DUPE"
 assert_not_contains "a doubled import is not reported as the target shape" "$OUT" "DIR	twice	shim	"
 assert_contains "it is reported as content to resolve" "$OUT" "DIR	twice	both-with-content"
 
 RULES="$TMP/rules"
-make_repo "$RULES"
+make_shimmed_repo "$RULES"
 mkdir -p "$RULES/.claude/rules"
-printf '# Root\n' >"$RULES/AGENTS.md"
-printf '@AGENTS.md\n' >"$RULES/CLAUDE.md"
 printf -- '---\npaths:\n  - "**/*.py"\n---\n# Scoped\n' >"$RULES/.claude/rules/scoped.md"
 printf '# Always\n\nbody\n' >"$RULES/.claude/rules/always.md"
 commit_all "$RULES"
 
-OUT=$(bash "$SCRIPT" --root "$RULES" --home "$TMP/nohome")
+plan "$RULES"
 assert_contains "RULES counts the files, the unscoped ones, and their bytes" "$OUT" "RULES	2	1	"
-OUT=$(bash "$SCRIPT" --root "$HOOKS" --home "$TMP/nohome")
-assert_contains "a repo with no rules says so" "$OUT" "RULES	0	0	0"
 
 mkdir -p "$TMP/fakehome"
 OUT=$(bash "$SCRIPT" --root "$HAZARD" --home "$TMP/fakehome")
 assert_contains "an absent bare ~/CLAUDE.md is reported as absent" "$OUT" "CLAUDE.md	no"
 printf '# Home\n' >"$TMP/fakehome/CLAUDE.md"
+BEFORE=$(cd "$HAZARD" && git status --porcelain)
 OUT=$(bash "$SCRIPT" --root "$HAZARD" --home "$TMP/fakehome")
 assert_contains "a present bare ~/CLAUDE.md is reported as present" "$OUT" "/CLAUDE.md	yes"
-
-BEFORE=$(cd "$HAZARD" && git status --porcelain)
-bash "$SCRIPT" --root "$HAZARD" --home "$TMP/fakehome" >/dev/null
 AFTER=$(cd "$HAZARD" && git status --porcelain)
 assert_eq "the plan leaves the working tree untouched" "$BEFORE" "$AFTER"
 
