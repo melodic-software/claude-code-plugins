@@ -24,33 +24,6 @@ function runShellScript(scriptPath: string, args: readonly string[]): {
   });
 }
 
-export function runPinnedDriftReport(
-  env: DriftReportEnv = process.env,
-  runner: typeof runShellScript = runShellScript,
-): number {
-  const driftDir = driftDirectory(env);
-  fs.mkdirSync(driftDir, { recursive: true });
-  const recordsFile = path.join(driftDir, "records.txt");
-  const { status, stdout } = runner("scripts/check-upstream-drift.sh", [
-    "--report",
-  ]);
-  fs.writeFileSync(recordsFile, stdout, "utf8");
-  appendSummary(
-    [
-      "### Pinned upstream drift report",
-      "",
-      `check-upstream-drift.sh exit code ${String(status)} (0 clean, 1 drift, 2 error).`,
-      "",
-      "```text",
-      stdout.trimEnd(),
-      "```",
-      "",
-    ].join("\n"),
-    env.GITHUB_STEP_SUMMARY,
-  );
-  return status >= 2 ? status : 0;
-}
-
 export function runVendoredDriftReport(
   env: DriftReportEnv = process.env,
   runner: typeof runShellScript = runShellScript,
@@ -93,9 +66,7 @@ export function runVendoredDriftReport(
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const mode = process.argv[2];
-  if (mode === "pinned") {
-    process.exitCode = runPinnedDriftReport();
-  } else if (mode === "vendored") {
+  if (mode === "vendored") {
     process.exitCode = runVendoredDriftReport();
   } else {
     throw new Error(`Unknown drift-report mode '${mode ?? ""}'`);

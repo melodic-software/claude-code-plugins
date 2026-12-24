@@ -20,7 +20,7 @@ install_noop_stubs() {
   cp "$SELF_DIR/lib/run-checks-excludes.sh" "$dir/scripts/lib/"
   echo '{}' >"$dir/automation.json"
   for s in check-shell-portability check-changelog-fragments check-stale-base-overlap \
-    check-spoke-plugin-root check-as-of-recheck check-cost-figures check-cross-plugin-source-drift \
+    check-spoke-plugin-root check-cost-figures check-cross-plugin-source-drift \
     check-org-repo-tokens check-plugin-imports check-token-literals check-changelog-parity \
     check-changed-skills check-comment-hygiene setup-env; do
     printf '#!/usr/bin/env bash\nexit 0\n' >"$dir/scripts/$s.sh"

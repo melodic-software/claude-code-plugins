@@ -1,8 +1,8 @@
 // test-scope: .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh scripts/ci-deps/package.json
 // test-scope: .github/workflows/*.yml .github/actions/*.yml .github/actions/*.sh .github/actions/*.mjs .github/actions/*.py
 // test-scope: .github/capabilities/*.ts
-// test-scope: scripts/*.sh scripts/*.mjs scripts/*.py
-// test-scope: .github/scripts/*.sh .github/scripts/*.bash .github/scripts/*.mjs
+// test-scope: scripts/*.sh scripts/*.mjs scripts/*.py scripts/*.ts
+// test-scope: .github/scripts/*.sh .github/scripts/*.bash .github/scripts/*.mjs .github/scripts/*.ts
 // test-scope: plugins/work-items/tools/work-item-tracker/work-item-tracker.sh
 // test-scope: plugins/formal-verification/scripts/check.mjs
 import assert from "node:assert/strict";
@@ -336,7 +336,7 @@ test("the detector sees each kind of GitHub call", () => {
     true,
   );
   assert.equal(
-    stepCallsGitHub({ run: "bash scripts/check-upstream-drift.sh" }),
+    stepCallsGitHub({ run: "bash scripts/upstream-drift-issues.sh" }),
     true,
   );
   assert.equal(stepCallsGitHub({ run: "gh auth status" }), false);

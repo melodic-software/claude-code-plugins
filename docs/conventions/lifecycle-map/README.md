@@ -66,6 +66,10 @@ So the table has only the step and what it produces.
 | Command label (`on-command-label.yml`) | own run | orchestrator | yes | `issues` labeled (`needs-exploration`, `needs-research`, `needs-simplification`); `workflow_dispatch` | `automation.json`; issue and repository files | exploration, research, or simplification output per command label; OTel telemetry artifact | no runs yet | `explore`, `research`, or `simplify-code` in `melodic-software/ci-workflows` |
 | Triage investigate (`on-triage-explore.yml`) | own run after `on-issue-triage.yml` | git host | yes | `on-issue-triage.yml` completes on `main`; `workflow_dispatch` | `automation.json`; issue and repository files | exploration or research dossier comment or `dossier/issue-<n>` branch; OTel telemetry artifact | no runs yet | `explore` or `research` in `melodic-software/ci-workflows` |
 
+No scheduled lane triages the open issues as one batch (owner decision, 2026-11-03): a dry run over
+267 open issues found 5 duplicates and 10 shared-cause groups, 1 of them high confidence. Run such a
+pass by hand, read-only, when the backlog has grown.
+
 ## Work on an issue
 
 | Task | Shape | Component | Model | Trigger | Inputs | Outputs | Work per run | Skill use |
@@ -125,7 +129,7 @@ So the table has only the step and what it produces.
 | Task | Shape | Component | Model | Trigger | Inputs | Outputs | Work per run | Skill use |
 |---|---|---|---|---|---|---|---|---|
 | File recurring issues (`maintenance-file-recurring-issues.yml`) | own run | tracker | no | schedule, daily; `workflow_dispatch` | `.github/recurring-schedule.json`; open recurring issues | one issue per due row | 7 runs, median 0.4 min per run; no lane-outcome record (Actions runs API) | none: no model |
-| File upstream drift (`maintenance-file-upstream-drift-issues.yml`) | own run | tracker | no | schedule, daily; `workflow_dispatch` | `docs/upstream` pins; vendored skills | one `Review upstream drift in <id>` issue per upstream, opened, updated or closed | 9 runs, median 3.5 min per run; no lane-outcome record (Actions runs API) | none: no model |
+| File upstream drift (`maintenance-file-upstream-drift-issues.yml`) | own run | tracker | no | schedule, daily; `workflow_dispatch` | vendored copies | one `Review upstream drift in <id>` issue per upstream, opened, updated or closed | 9 runs, median 3.5 min per run; no lane-outcome record (Actions runs API) | none: no model |
 | Check links online (`maintenance-check-links-online.yml`) | own run | runner | no | schedule, weekly; `workflow_dispatch` | repository files; lychee settings | job summary; dead-links artifact | 4 runs, median 13.6 min per run; no lane-outcome record (Actions runs API) | none: no model |
 | File dead links (`maintenance-file-dead-links.yml`) | own run after `maintenance-check-links-online.yml` | tracker | no | the link check completes on main | dead-links artifact | one rollup issue, opened, rewritten, closed or reopened | 4 runs, median 1.1 min per run; no lane-outcome record (Actions runs API) | none: no model |
 | Delete stale branches (`maintenance-delete-stale-branches.yml`) | own run | git host | no | schedule, daily; `workflow_dispatch` | branches; PR and issue state; rulesets | branches deleted; ledger artifact | 7 runs, median 1.5 min per run; no lane-outcome record (Actions runs API) | none: no model |
@@ -135,6 +139,16 @@ So the table has only the step and what it produces.
 | Simplify code (`on-simplify-code.yml`) | own run after `on-pull-request-merge.yml` | git host | yes | schedule, daily; `on-pull-request-merge.yml` completes on `main`; `workflow_dispatch` | `automation.json`; main merge window; open PRs | periodic `chore/simplify-batch` PR when threshold reached; OTel telemetry artifact | no runs yet | `simplify-code` in `melodic-software/ci-workflows` |
 | Scan architecture (`on-scan-architecture.yml`) | own run | tracker | yes | schedule, daily; `workflow_dispatch` | `automation.json`; repository at `main`; open issues | architecture/improvement issues filed by the lanes App; OTel telemetry artifact | no runs yet | `scan-architecture` in `melodic-software/ci-workflows` |
 | Analyze telemetry (`on-telemetry-schedule.yml`) | own run | observability | no | schedule; `workflow_dispatch` | `automation.json`; workflow run telemetry | zero-LLM telemetry summary and bottleneck analysis | no runs yet | `analyze-telemetry` in `melodic-software/ci-workflows` |
+
+**File upstream drift** runs the check scripts that `scripts/upstream-drift-vendored-report.sh`
+lists; each one finds a vendored copy that no longer matches its original. Closing its issue as not planned or
+duplicate mutes that upstream. A drift issue that `github-actions[bot]` wrote and nobody else edited
+is the trusted spec of a pull request that re-syncs the copy, when every row for that upstream is
+marked `files-only`: its update rewrites vendored files and installs no package. An update that
+runs an installer, or a change to a skill's own update procedure, comes from a person (owner
+decision on [#17294](https://github.com/melodic-software/claude-code-plugins/issues/17294)). The rule
+is `drift_issue` and `vendored_scope` in the `babysit-prs` skill's
+`babysit_verify_evidence_trust_rules.py`.
 
 ## Plugins
 

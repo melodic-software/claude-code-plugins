@@ -140,7 +140,7 @@
       "readers": [
         ".github/workflows/maintenance-file-upstream-drift-issues.yml file job of the same run"
       ],
-      "reason": "Hands the report job's drift reports to the file job of the same run; the job summary keeps them for a reader. It holds report lines (ids, hex pins, repository paths and statuses) and the ids of broken check scripts, never a check script's own output.",
+      "reason": "Hands the report job's drift reports to the file job of the same run; the job summary keeps them for a reader. It holds report lines (ids, repository paths and statuses) and the ids of broken check scripts, never a check script's own output.",
       "scan": "none"
     }
   }

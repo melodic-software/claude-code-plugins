@@ -31,10 +31,6 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
           node-version-file: .node-version
-      - name: Report pinned upstream drift
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node .github/capabilities/upstream-drift/run-drift-report.ts pinned
       - name: Report vendored skill drift
         run: node .github/capabilities/upstream-drift/run-drift-report.ts vendored
       - name: Upload the reports
@@ -83,9 +79,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: node .github/capabilities/upstream-drift/run-drift-file.ts file
-      - name: Fail on an unreachable upstream
-        if: ${{ !cancelled() }}
-        run: node .github/capabilities/upstream-drift/run-drift-file.ts check-unreachable
       - name: Fail on a broken check-script contract
         if: ${{ !cancelled() }}
         run: node .github/capabilities/upstream-drift/run-drift-file.ts check-contracts

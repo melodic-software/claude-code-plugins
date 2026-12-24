@@ -1,9 +1,8 @@
 # Worktree fixtures: recorded probes of harness behavior
 
 Every measured claim this plugin makes about how Claude Code treats worktrees is recorded here with
-the script that produced it, so a recheck is one command rather than a re-derivation. Stamps follow
-[the upstream-drift convention](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/upstream-drift/README.md): claim,
-basis, as-of date, recheck trigger.
+the script that produced it, so a recheck is one command rather than a re-derivation. Each stamp
+holds the claim, basis, as-of date, recheck trigger.
 
 A record whose script cannot be re-run is not a fixture. It is a memory. If you change a probe,
 re-run it and update the outcome in the same commit.
@@ -16,7 +15,7 @@ all of it, and is dropped on exit 0.
 
 **Basis.** Four arms of `claude -p "…" --worktree <name> [--settings <file>]` in throwaway git
 repositories, plus <https://code.claude.com/docs/en/hooks> read as raw markdown (`hooks.md`) per the
-convention's [rung 1 fetch route](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/upstream-drift/README.md#the-rungs).
+[fetch route](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/official-docs.md#reading-a-page).
 
 **As-of.** 2026-08-11, Claude Code **2.1.228**, Windows (Git Bash).
 
@@ -180,8 +179,7 @@ approval outside `.claude/worktrees/`, and what a worktree shares with the main 
 measurement is the only adjudicator and why an undisclosed fixture was fatal.
 
 **When you re-run it:** record the outcome here, *including a null, which is a finding*, and
-refresh the as-of stamp in `reference/nesting-invariant.md` with the verdict, per the upstream-drift convention's
-"When a trigger fires" procedure. Do not treat a zero-event fixture failure as a null.
+refresh the as-of stamp in `reference/nesting-invariant.md` with the verdict. Do not treat a zero-event fixture failure as a null.
 
 ## `project-scope-reap-probe.sh`: what `plugin uninstall -s project` acts on
 

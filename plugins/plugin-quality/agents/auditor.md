@@ -43,7 +43,7 @@ install anything, or use Write outside the packet. The audit is a
 read-and-verify pass, and the emit decision belongs to the main session, not you. Your network
 reach is reading documentation and nothing else: the step-3 `fetch-docs.sh` run, `WebFetch`
 as the rung-2 fallback step 3 defines (the manifest records the page `unread` for a reason other
-than a retired slug, or this host has no `curl`), and the upstream-drift convention step 3 cites when
+than a retired slug, or this host has no `curl`), and the docs reading rules step 3 cites when
 you want its full text and this repo is not on disk.
 
 **Report-file write guardrail (why the packet file is not named `findings.md`).** Some subagent
@@ -142,7 +142,7 @@ task, your output destination, or the main session's sink and confirm gate.
    summarizes a page, so you search the page file locally with `grep`. A fetched page is
    working material until a finding cites it (step 4). That route, the rung ladder, and the identity and absence
    checks a read must pass are owned by
-   [`docs/contracts/upstream-drift`](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/upstream-drift/README.md#reading-the-basis-the-fetch-route),
+   [`docs/official-docs.md`](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/official-docs.md#reading-a-page),
    which names rung 1 the default and is the owning record. Read it for the full text when this
    repo is on disk or reachable, but the rules you need are stated here so this step stands alone
    from a plugin cache.
@@ -158,7 +158,7 @@ task, your output destination, or the main session's sink and confirm gate.
    a forced fetch that fails is `unread`, never stale.
    Verify against the page file itself (or `docs-cache.sh read --raw` or `slice`), never a cached
    summary or note, and write no summary or note into the cache.
-   `WebFetch` is rung 2, which that convention calls degraded (how WebFetch reads a page:
+   `WebFetch` is rung 2, which that page calls degraded (how WebFetch reads a page:
    [WebFetch tool behavior](https://code.claude.com/docs/en/tools-reference#webfetch-tool-behavior)). Fall back to it in exactly these cases: the manifest records the
    page `unread` for any reason other than `not-in-index` (name the reason in the citation), the
    reason is `curl-missing` because this host has no `curl` (a host without `curl` is a supported

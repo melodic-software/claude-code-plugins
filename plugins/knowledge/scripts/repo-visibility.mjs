@@ -1,12 +1,10 @@
 #!/usr/bin/env node
 /**
- * Who can read what lands in a directory, or in a named GitHub repository, as a
+ * Who can read what lands in a directory, as a
  * CLI for skills and an export for node code. Skills use it to keep private and
  * paid sources out of public repositories.
  *
- *   node repo-visibility.mjs <dir>                     the repository holding <dir>
- *   node repo-visibility.mjs <dir> --commit <sha>      whether that commit of it is public
- *   node repo-visibility.mjs --repo <owner>/<repo>     a GitHub repository by name
+ *   node repo-visibility.mjs <dir>     the repository holding <dir>
  *
  * Prints one JSON line: {"visibility": ..., "repo": "<owner>/<repo>" | null,
  * "root": "<git top-level>" | null, "reason": "..."}. `visibility` is one of:
@@ -31,11 +29,6 @@
  * branch.<name>.pushRemote or remote.pushDefault value that is a URL rather
  * than a configured remote name.
  *
- * With --commit, a directory that reads public reads public only when the commit
- * is in a remote-tracking ref of a remote whose fetch URLs, after insteadOf
- * rewriting, all read public; otherwise it reads private, since the commit was
- * never published.
- *
  * Git runs with -C and without the caller's GIT_* environment, so an inherited
  * GIT_DIR or an env-injected config entry (GIT_CONFIG_COUNT and the rest) changes
  * nothing. Reading the repository runs with global and system config pointed at
@@ -45,7 +38,7 @@
  * A directory that does not exist yet is judged by its nearest existing ancestor
  * directory, so a new directory inside a public repository reads as public.
  *
- * Exit: 0 printed a visibility (any of the five); 2 usage, or an invalid name.
+ * Exit: 0 printed a visibility (any of the five); 2 usage.
  */
 import { spawnSync } from "node:child_process";
 import { lstatSync, statSync } from "node:fs";
@@ -55,7 +48,6 @@ import path from "node:path";
 import { isMainModule } from "../vendor/video-digestion/shared/main-module.js";
 
 const NAME = /^[A-Za-z0-9._-]+$/;
-const SHA = /^[0-9a-f]{40}$/;
 const VISIBLE = new Set(["public", "private", "internal"]);
 const RANK = { private: 0, internal: 1, local: 2, unknown: 3, public: 4 };
 const TIMEOUT_MS = 30_000;
@@ -308,16 +300,14 @@ function rewritten(url, rules, fallback = []) {
 
 /**
  * The visibility of a set of remote URLs, folded over the order private <
- * internal < local < unknown < public: the highest verdict by default, the
- * lowest with `lowest`. `repo` is the deciding repository, the first one read on
- * a tie. An empty set reads unknown.
+ * internal < local < unknown < public: the highest verdict wins. `repo` is the
+ * deciding repository, the first one read on a tie. An empty set reads unknown.
  *
  * @param {LabeledUrl[]} urls
  * @param {(owner: string, repo: string) => Visibility} lookup
- * @param {{ lowest?: boolean }} [options]
  * @returns {Visibility}
  */
-function urlsVisibility(urls, lookup, { lowest = false } = {}) {
+function urlsVisibility(urls, lookup) {
   if (urls.length === 0) return { visibility: "unknown", repo: null, root: null, reason: "no remote URL to read" };
   /** @type {Visibility[]} */
   const results = urls.map(({ remote, url }) => {
@@ -326,25 +316,20 @@ function urlsVisibility(urls, lookup, { lowest = false } = {}) {
     const r = lookup(parsed.owner, parsed.repo);
     return { ...r, reason: `${remote}: ${r.reason}` };
   });
-  const decided = results.reduce((a, b) => {
-    const delta = RANK[b.visibility] - RANK[a.visibility];
-    return (lowest ? delta < 0 : delta > 0) ? b : a;
-  });
-  return decided.visibility === "private" && !lowest ? { ...decided, reason: "every remote URL is private" } : decided;
+  const decided = results.reduce((a, b) => (RANK[b.visibility] > RANK[a.visibility] ? b : a));
+  return decided.visibility === "private" ? { ...decided, reason: "every remote URL is private" } : decided;
 }
 
 /**
- * The visibility of the repository that holds `dir`. With `commit`, a public
- * repository reads public only when the commit is in a remote-tracking ref of a
- * remote whose every fetch URL reads public.
+ * The visibility of the repository that holds `dir`.
  *
  * @param {string} dir
- * @param {{ runGit?: Runner, runUserGit?: Runner, runGh?: Runner, commit?: string }} [options]
+ * @param {{ runGit?: Runner, runUserGit?: Runner, runGh?: Runner }} [options]
  * @returns {Visibility}
  */
 export function directoryVisibility(
   dir,
-  { runGit = gitRunner(), runUserGit = userGitRunner(), runGh = runner("gh", process.env), commit } = {},
+  { runGit = gitRunner(), runUserGit = userGitRunner(), runGh = runner("gh", process.env) } = {},
 ) {
   const cwd = nearestExisting(dir);
   const top = runGit(["-C", cwd, "rev-parse", "--show-toplevel"]);
@@ -372,33 +357,7 @@ export function directoryVisibility(
     ),
     ...pointers,
   ];
-  const whole = { ...urlsVisibility(all, lookup), root };
-  if (commit === undefined || whole.visibility !== "public") return whole;
-
-  const first = all.map(({ url }) => parseGitHubRemote(url)).find(Boolean);
-  /** @type {Visibility} */
-  const notPublished = {
-    visibility: "private",
-    repo: first ? `${first.owner}/${first.repo}` : null,
-    root,
-    reason: `commit ${commit} is on no public remote`,
-  };
-  if (!SHA.test(commit)) return { ...notPublished, reason: "not a full commit id" };
-  const refs = runGit(["-C", cwd, "for-each-ref", "--contains", commit, "--format=%(refname)", "refs/remotes/"]);
-  if (refs.error || refs.status !== 0) return notPublished;
-  const names = [...remotes.keys()].sort((a, b) => b.length - a.length);
-  /** @type {string | null} */
-  let holder = null;
-  for (const ref of refs.stdout.split("\n").filter(Boolean)) {
-    const remote = names.find((name) => ref.startsWith(`refs/remotes/${name}/`));
-    if (!remote) continue;
-    const fetched = [...(remotes.get(remote)?.fetch ?? [])].map((url) => ({ remote: `remote ${remote}`, url }));
-    if (fetched.length === 0) continue;
-    const r = urlsVisibility(fetched, lookup, { lowest: true });
-    if (r.visibility === "public") return { ...r, root, reason: `commit ${commit} is in ${ref}, ${r.reason}` };
-    holder ??= r.repo;
-  }
-  return { ...notPublished, repo: holder ?? notPublished.repo };
+  return { ...urlsVisibility(all, lookup), root };
 }
 
 /**
@@ -407,27 +366,11 @@ export function directoryVisibility(
  * @returns {number}
  */
 export function main(argv, { stdout = process.stdout, stderr = process.stderr, runGit, runUserGit, runGh } = {}) {
-  const usage = "Usage: node repo-visibility.mjs <dir> [--commit <sha>] | --repo <owner>/<repo>\n";
-  let result;
-  if (argv.length === 2 && argv[0] === "--repo") {
-    const [owner, rawRepo = "", extra] = argv[1].split("/");
-    const repo = rawRepo.replace(/\.git$/i, "");
-    if (extra !== undefined || !isValidName(owner) || !isValidName(repo)) {
-      stderr.write(`not a valid <owner>/<repo>: ${argv[1]}\n${usage}`);
-      return 2;
-    }
-    result = githubVisibility(owner, repo, { runGh });
-  } else if ((argv.length === 1 || (argv.length === 3 && argv[1] === "--commit")) && !argv[0].startsWith("-")) {
-    const commit = argv[2];
-    if (commit !== undefined && !SHA.test(commit)) {
-      stderr.write(`not a full 40-character lowercase commit id: ${commit}\n${usage}`);
-      return 2;
-    }
-    result = directoryVisibility(argv[0], { runGit, runUserGit, runGh, commit });
-  } else {
-    stderr.write(usage);
+  if (argv.length !== 1 || argv[0].startsWith("-")) {
+    stderr.write("Usage: node repo-visibility.mjs <dir>\n");
     return 2;
   }
+  const result = directoryVisibility(argv[0], { runGit, runUserGit, runGh });
   stdout.write(`${JSON.stringify(result)}\n`);
   return 0;
 }

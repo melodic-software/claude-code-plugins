@@ -357,7 +357,6 @@ and we do not rely on a token being substituted on that route.
 ## Related
 
 - Mapping and queuing multiple pages or a docs site: /knowledge:map-corpus.
-- Absorbing an upstream repo or post into docs/upstream: /knowledge:absorb-upstream.
 - Distilling a book or web corpus into a skill: /knowledge:distill.
 
 ## Gotchas

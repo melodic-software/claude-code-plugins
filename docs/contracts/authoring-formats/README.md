@@ -24,9 +24,6 @@ It does not own:
   layers exist, how they merge, the pointer-line grammar that binds a consumer's convention home,
   and the expression doctrine that puts this surface in convention-doc form rather than a
   dedicated file.
-- **The record shape for the upstream-dependent decision below.**
-  [`upstream-drift`](../upstream-drift/README.md) owns the required parts of a record and the
-  observability bar a recheck trigger must clear.
 - **Diagram craft.** Nothing here teaches a dialect. A skill emitting one cites installed craft
   guidance presence-gated, or emits the plainest correct form of the dialect it was told to use.
 
@@ -84,7 +81,7 @@ plugin's resolver fixes the system set to `likec4` and `c4-plantuml`, and neithe
 value would mean a resolver change and five emitters, which no consumer has asked for. The
 landscape keeps its mermaid default and its `C4Context` output without a focal system. The first
 condition, and whether mermaid has a landscape type the landscape could use, are read in mermaid's
-C4 docs, so the decision carries a record per [`upstream-drift`](../upstream-drift/README.md):
+C4 docs, so the decision carries a pointer and a recheck trigger:
 
 - **Pointer**: when deciding whether mermaid can be a system-key value or whether the landscape's
   mermaid output shape should change, fetch <https://mermaid.js.org/syntax/c4.html> live.

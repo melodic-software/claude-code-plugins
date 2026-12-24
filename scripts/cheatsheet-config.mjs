@@ -183,11 +183,6 @@ export const STAGE_COMMANDS = [
   },
 ];
 
-export const UPSTREAM_RECORDS = [
-  { path: "docs/upstream/cursor-pstack.md", label: "pstack" },
-  { path: "docs/upstream/mattpocock-skills.md", label: "Pocock" },
-];
-
 const YAML_UNSAFE_LEAD = new Set([
   "[", "]", "{", "}", ">", "|", "*", "&", "!", "%", "@", "`", '"', "'", "#", "-",
   ",", "?",

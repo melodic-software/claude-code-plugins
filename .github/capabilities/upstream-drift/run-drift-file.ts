@@ -10,36 +10,14 @@ export interface DriftFileEnv {
   readonly RUNNER_TEMP?: string | undefined;
 }
 
-export function fileCombinedDriftIssues(
+export function fileDriftIssues(
   env: DriftFileEnv = process.env,
   runCommand: (reportPath: string) => number = (reportPath) =>
     runScript("scripts/upstream-drift-issues.sh", [reportPath], {
       stdio: "inherit",
     }).status,
 ): number {
-  const driftDir = driftDirectory(env);
-  const records = fs.readFileSync(path.join(driftDir, "records.txt"), "utf8");
-  const vendored = fs.readFileSync(path.join(driftDir, "vendored.txt"), "utf8");
-  const reportPath = path.join(driftDir, "report.txt");
-  fs.writeFileSync(reportPath, `${records}${vendored}`, "utf8");
-  return runCommand(reportPath);
-}
-
-export function checkUnreachableUpstreams(
-  env: DriftFileEnv = process.env,
-): { readonly ok: boolean; readonly message?: string } {
-  const recordsPath = path.join(driftDirectory(env), "records.txt");
-  const content = fs.readFileSync(recordsPath, "utf8");
-  const unreachableLines = content
-    .split(/\r?\n/u)
-    .filter((line) => line.includes(" status=unreachable "));
-  if (unreachableLines.length === 0) {
-    return { ok: true };
-  }
-  return {
-    ok: false,
-    message: `${unreachableLines.join("\n")}\n::error title=Upstream unreachable::An upstream refused the token and an anonymous git read failed; the page above was not checked. The Report Upstream Drift job's log names git's error.`,
-  };
+  return runCommand(path.join(driftDirectory(env), "vendored.txt"));
 }
 
 export function checkBrokenContracts(
@@ -74,9 +52,7 @@ function reportCheck(result: { readonly ok: boolean; readonly message?: string }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const mode = process.argv[2];
   if (mode === "file") {
-    process.exitCode = fileCombinedDriftIssues();
-  } else if (mode === "check-unreachable") {
-    reportCheck(checkUnreachableUpstreams());
+    process.exitCode = fileDriftIssues();
   } else if (mode === "check-contracts") {
     reportCheck(checkBrokenContracts());
   } else {

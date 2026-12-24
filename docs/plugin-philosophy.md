@@ -370,11 +370,10 @@ what it replaces.
 
 ### Recorded gate runs
 
-Platform surfaces the gate has been run against, recorded in the
-[upstream-drift](contracts/upstream-drift/README.md#required-parts) record shape: each row holds
-our verdict and reason in our words, the surface link (to the section the reason rests on) as the
-pointer, the as-of date, and the recheck trigger. No row restates the page. Defer and decline are
-results, not omissions; the trigger, never the date, is what obliges re-deriving a row.
+Platform surfaces the gate has been run against, one per row: our verdict and reason in our words,
+the surface link (to the section the reason rests on), the as-of date, and the recheck trigger. No row
+restates the page. Defer and decline are results, not omissions; the trigger, never the date, is what
+obliges re-deriving a row.
 
 | Surface (pointer) | Verdict | Decision and reason | Recheck trigger | As of |
 |---|---|---|---|---|
@@ -396,8 +395,7 @@ results, not omissions; the trigger, never the date, is what obliges re-deriving
 > words; its component link is the pointer, and its as-of date is when the stance was last derived
 > from that page. Always re-fetch the current page before acting on a row; never trust this table
 > alone. A fetch that diverges from a row is that row's recheck trigger: re-derive the row and
-> refresh its as-of date with the outcome. The
-> [upstream-drift convention](contracts/upstream-drift/README.md) owns this record discipline.
+> refresh its as-of date with the outcome.
 
 | Component (pointer) | Stance | Rationale and constraints | As of |
 |---|---|---|---|
@@ -595,11 +593,10 @@ plugin's skill by its `/plugin:skill` invocation instead, or promote the shared 
 convention doc both plugins can cite. A third-party skill's URL, such as a route row's external
 `pointer`, is a citation for a reader and stays allowed. The same limit applies to
 anything outside `plugins/`: `docs/**` and `.claude/rules/**` cite skills by slash invocation, never
-by path. An upstream record under `docs/upstream/` is exempt: it may cite our plugin files as
-provenance evidence for its mapping rows, because no agent loads it at runtime, by a permalink
-pinned to a commit (`blob/<sha>/<path>#L<n>`, with `?plain=1` before the `#L` for a Markdown file),
-never a bare path and line. The pin records the tree as of its audit, and a
-re-audit moves it. The line-citation ratchet in `scripts/check-line-citations.py` covers these
+by path. A record under `docs/upstream/` is exempt: it may cite our plugin files as evidence for its
+rows, because no agent loads it at runtime, by a permalink pinned to a commit (`blob/<sha>/<path>#L<n>`,
+with `?plain=1` before the `#L` for a Markdown file), never a bare path and line. The pin records the tree
+as of its audit, and a re-audit moves it. The line-citation ratchet in `scripts/check-line-citations.py` covers these
 records, so a bare line number added to one fails.
 
 Heading anchors are never a citation target, in either direction. A heading is body structure, and
@@ -619,9 +616,8 @@ a consumer sets a value through; this rule settles where the plugin's own values
   owner.
 - Measurement records keep their numbers: a recorded result is data about one run, not a restatement.
 - A skill body never restates a volatile external specific. It states our decision and carries a
-  section-anchored pointer; an as-of date and recheck trigger go only on a copied or measured
-  upstream number or string, per the
-  [upstream-drift convention](contracts/upstream-drift/README.md#required-parts).
+  section-anchored pointer; only a number or string may be stored, per
+  [standards, "Upstream bodies are read-on-demand"](https://github.com/melodic-software/standards/blob/main/standards/engineering/documentation-and-citations.md#upstream-bodies-are-read-on-demand).
 - A value read from two languages lives in a JSON file both read.
 
 Worked example: `animation`'s brush defaults live in `skills/rotoscope/scripts/brush.json`, read by
@@ -986,7 +982,7 @@ doc before a second plugin adopts it. Fleet audits check conformance per row.
 | Detector findings (non-fanout producers reaching the apply relay) | [`docs/contracts/detector-findings/`](contracts/detector-findings/README.md) |
 | Candidate handoff: read-only `--repo`/`--json`/`--unattended` flags, the `candidate-handoff/v1` stdout envelope, Stage 1 purity, adoption by direct emission or lossless mapping | [`docs/contracts/candidate-handoff/`](contracts/candidate-handoff/README.md) |
 | Fresh-eyes declaration pattern contract | `/skill-quality:check`, which owns and enforces the declaration spec |
-| Upstream-drift pointers, stored values and recheck triggers | [`docs/contracts/upstream-drift/`](contracts/upstream-drift/README.md) |
+| How to read an upstream page, and what an absence claim needs | [`docs/official-docs.md`](official-docs.md#reading-a-page) |
 | Windows path emission across the Git Bash → native boundary | [`docs/contracts/windows-path-emit/`](contracts/windows-path-emit/README.md) |
 | Pre-PR step order (where outcome verification sits) | [`docs/contracts/pre-pr-ordering/`](contracts/pre-pr-ordering/README.md) |
 | Mod authoring: pointers at the upstream mods pages, mod versus settings hook, packaging, version floor, facts upstream does not state | [`docs/contracts/mod-authoring/`](contracts/mod-authoring/README.md) |
@@ -1278,6 +1274,11 @@ Edit/Write and recursive spawning but is **not read-only**, because Bash can wri
 actually enforces, never "read-only" (Pointer: for plugin agent frontmatter, see
 <https://code.claude.com/docs/en/plugins/components#frontmatter-fields-in-plugin-agents>).
 
+**Settings we leave alone** (owner decisions). An agent's `description` changes only when that agent runs
+too often or too rarely, never in one pass. Fork mode keeps its default until a measured session shows the
+lead waiting on its subagents, and self-review subagents are curbed only on measured cost. The spawn-depth and
+concurrency caps keep their defaults ([#22000](https://github.com/melodic-software/claude-code-plugins/issues/22000)).
+
 **Exception: `planning:plan-reviewer`.**
 
 - **Decision:** this agent departs from three defaults on purpose. Bar: it has one dispatch site,
@@ -1398,8 +1399,7 @@ For generic agents in a multi-agent run, the per-role defaults built on these ro
 | Bulk mechanical sweeps | `sonnet` |
 
 No row names `haiku`: the [routing rubric](../plugins/multi-agent/reference/routing-rubric.md) owns
-when a role may route to it and the effort it then runs at. The release evidence behind it is recorded in
-[docs/upstream/haiku-5-5-launch.md](upstream/haiku-5-5-launch.md).
+when a role may route to it and the effort it then runs at.
 
 - **Pointer:** for what each alias resolves to on each provider, see
   [model config: model aliases](https://code.claude.com/docs/en/model-config#model-aliases). For
@@ -1623,7 +1623,7 @@ stuck (the upstream pointers are under the [effort floor](#effort-floor)). A pin
   row, and `phase-verifier` holds the `>= medium` floor based on the paired verification sweep in
   [effort-calibration.md](conventions/effort-calibration.md). Model
   config is the source we follow, because a docs section outranks a blog post under the
-  [upstream-drift convention](contracts/upstream-drift/README.md#required-parts).
+  [skill review rules](review/skills-and-agents.md).
 
 **Per-pin rows.** Each pinned agent outside `plugins/implementation` follows one row of model
 config's effort-level table, read for the model its `model` alias resolves to. Review, verification

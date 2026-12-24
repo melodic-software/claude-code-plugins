@@ -40,7 +40,7 @@ Two layers:
 The rule inventory in [`skills/audit/reference/catalog.md`](skills/audit/reference/catalog.md) is
 distilled from Wikipedia's
 ["Signs of AI writing"](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing)
-(revision-pinned, tracked under the upstream-drift convention), plus a section of general-prose
+(revision-pinned), plus a section of general-prose
 additions for writing outside Wikipedia, each placed against the Wikipedia entries in the
 catalog's overlap map. Fix-time rewrite guidance (plain
 speech, substitution guardrails, adding voice) lives in
