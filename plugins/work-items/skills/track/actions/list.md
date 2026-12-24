@@ -20,7 +20,7 @@ List work items with optional filtering.
 
 ## Workflow
 
-1. List items filtered by the parsed flags (adapter: "List items", bare read; category/label/state/assignee/limit map to the adapter's filter args; `--search` uses the adapter's "Search items" path). The adapter returns normalized item objects. With `--parent`, run `"$TRACKER" list-sub-items '<id>' --state <state>` instead (the dispatcher resolved as in [start.md](start.md); `--state` defaults to `all` here); exit `6` means the provider cannot enumerate children: say so.
+1. List items filtered by the parsed flags (adapter: "List items", bare read; category/label/state/assignee/limit map to the adapter's filter args; `--search` uses the adapter's "Search items" path). The adapter returns normalized item objects, except GitHub's bare read, whose rows carry no type or `native_status`: there, to fill the Type and Status columns, also read `"$TRACKER" list-items --state <state>` and match its items by the number that ends their `id`. With `--parent`, run `"$TRACKER" list-sub-items '<id>' --state <state>` instead (the dispatcher resolved as in [start.md](start.md); `--state` defaults to `all` here); exit `6` means the provider cannot enumerate children: say so.
 
 1. Parse the result and present as a condensed table (include a `Status` column when any returned item carries a non-null `native_status`, showing `--` for items where `native_status` is `null`):
 

@@ -56,7 +56,9 @@ FAIL. Write nothing.
    - `loaded: true`: PASS, then one WARN per entry of `team.warnings` (a dropped row, a path
      outside the repository, an unknown `jtbd_school`).
 4. **Keys.** One row per key in the schema, each with its source: `team file` when the file sets
-   it and detect kept it, else `built-in default`. For `jtbd_school`, `research_paths`,
+   it and detect kept it, else `built-in default`. These are the team values: when
+   `<home>/user-experience.local.yaml` exists, add an INFO row that says the non-routing keys it
+   sets override them on this machine. For `jtbd_school`, `research_paths`,
    `persona_paths` and `output_home`, report the value from detect's `team` object. Detect's `team`
    carries no routing values, so read `routing.rows`, `routing.disable` and `routing.deny` from the
    file itself and compare them with detect's merged `routes`: a row or disable entry that left no
