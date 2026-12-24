@@ -10,4 +10,3 @@
   within its own file does not.
 - A lint finding in a workflow file or a hook manager's config is fixed by hand:
   `/code-tidying:remove-comments` skips those paths unless given its `override` argument.
-- `remove-comments-ignore` on a comment is judged at review like any other added comment.
