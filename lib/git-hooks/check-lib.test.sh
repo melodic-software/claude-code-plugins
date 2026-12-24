@@ -769,14 +769,14 @@ expect "an unwritable temp root fails init and says the check did not run" \
 lint_32() {
   grep -nE '^[^#]*(declare -A|local -A|mapfile|readarray|\$\{[A-Za-z_]+(,,|\^\^)|;;&|\|&|&>>|\[\[ -v |local -n|declare -n|coproc|wait -n|\$\{[A-Za-z_]+\[-1\]\})' "$1"
 }
-for f in "$LIB" "$HERE/../../plugins/spelling/git-hooks/lint.sh" "$HERE/../../plugins/spelling/git-hooks/adapters.sh"; do
+for f in "$LIB" "$HERE/standards-check-lib.sh" "$HERE/missing-tool.sh" "$HERE/../../plugins/spelling/git-hooks/lint.sh" "$HERE/../../plugins/spelling/git-hooks/adapters.sh"; do
   [[ -f "$f" ]] || continue
   hits="$(lint_32 "$f")"
   expect "bash 3.2 syntax: $(basename "$f") uses nothing newer" "" "$hits"
 done
 expect "bash 3.2 lint catches what it guards" yes \
   "$(printf 'declare -A m=()\n' >"$WORK/bad.sh" && lint_32 "$WORK/bad.sh" >/dev/null && echo yes)"
-expect "function names are POSIX-safe (no ::)" "" "$(grep -nE '^[a-z_]+::' "$LIB")"
+expect "function names are POSIX-safe (no ::)" "" "$(grep -hnE '^[a-z_]+::' "$LIB" "$HERE/standards-check-lib.sh" "$HERE/missing-tool.sh")"
 
 mkdir -p "$WORK/bypass/bash-format" "$WORK/bypass/guardrails"
 cat >"$WORK/bypass/bash-format/format.sh" <<EOF

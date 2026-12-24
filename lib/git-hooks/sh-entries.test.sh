@@ -60,6 +60,10 @@ sh_only "check lib" "$HERE/check-lib.sh"
 for lib in "$TOP"/plugins/*/lib/git-hooks/check-lib.sh; do
   sh_only "check lib copy ${lib#"$TOP"/}" "$lib"
 done
+lib_parts=("$HERE"/{standards-check-lib,missing-tool}.sh "$TOP"/plugins/*/lib/git-hooks/{standards-check-lib,missing-tool}.sh)
+for lib in "${lib_parts[@]}"; do
+  expect "${lib#"$TOP"/}: names bash as no command" "" "$(bash_commands "$lib")"
+done
 sh_only "convention resolver" "$TOP/lib/resolve-convention-pattern.sh"
 sh_only "convention resolver copy" "$TOP/plugins/guardrails/hooks/resolve-convention-pattern.sh"
 for wrapper in "$TOP"/.lefthook/*/*.sh; do
@@ -116,7 +120,7 @@ while IFS=$'\t' read -r label path; do
   scan "$label" bash4 "$(bash4_syntax "$path")" "uses syntax newer than bash 3.2"
 done < <(entry_shell_assets)
 expect "every entry's shell assets were read" yes "$( ((shell_files > entries)) && echo yes)"
-for lib in "$HERE/check-lib.sh" "$TOP"/plugins/*/lib/git-hooks/check-lib.sh; do
+for lib in "$HERE/check-lib.sh" "$TOP"/plugins/*/lib/git-hooks/check-lib.sh "${lib_parts[@]}"; do
   expect "${lib#"$TOP"/}: no syntax newer than bash 3.2" "" "$(bash4_syntax "$lib")"
 done
 
