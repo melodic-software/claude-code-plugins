@@ -7,7 +7,7 @@ text node or one attribute value of source.html (HTML entities decoded, no
 whitespace forgiveness); a line that is only "..." or "…" is a declared
 truncation and is counted. Anything else fails.
 
-Stdlib only. Python 3.9+.
+Stdlib only. Python 3.10+.
 """
 
 from __future__ import annotations

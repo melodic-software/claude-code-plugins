@@ -4754,7 +4754,7 @@ class DefaultBranchFilesFromTheBaseCheckout(unittest.TestCase):
     def git(self, *args: str) -> str:
         git_bin = shutil.which("git")
         assert git_bin is not None
-        return subprocess.run(  # noqa: S603 -- test fixture runs resolved git binary
+        return subprocess.run(
             [git_bin, "-c", "user.name=t", "-c", "user.email=t@t",
              "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args],
             check=True, capture_output=True, text=True,

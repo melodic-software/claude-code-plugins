@@ -90,7 +90,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-MIN_PYTHON = (3, 7)
+MIN_PYTHON = (3, 12)
 
 if sys.version_info < MIN_PYTHON:  # pragma: no cover - guarded by the wrapper
     sys.stderr.write(

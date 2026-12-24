@@ -163,7 +163,7 @@ Plugin evals is the subject of that task, not part of it, so that alone does not
 |---|---|
 | `ai-slop` | Required CI runs its `detect.sh` through the em-dash gate |
 | `bash-format` | Required CI runs its `lint-full.sh` |
-| `code-metrics` | Required CI runs its `audit-size.sh --check` |
+| `code-metrics` | Required CI's `js-complexity-share` ratchet imports its `scripts/pathglob.py` |
 | `context7` | File upstream drift runs its `lookup` skill's `update.sh` drift check |
 | `evals` | Plugin evals and One skill-edit eval pass run its case validator and scoring scripts; Required CI runs its `validate-cases.py` |
 | `firecrawl` | File upstream drift runs its `update` skill's `update.sh --check` |

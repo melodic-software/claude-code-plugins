@@ -74,6 +74,10 @@ criteria.md.
   and [turn off thinking troubleshooting: tool calls or XML tags show in the
   text](https://platform.claude.com/docs/en/build-with-claude/thinking/turn-off/troubleshooting#tool-calls-or-xml-tags-show-in-the-text). Recheck trigger: the
   same as this row's trigger above.
+- **Rechecked 2026-12-23, scope unchanged.** The trigger fired: that troubleshooting section now
+  names a second model, for `between_tools` only. The first entry here already declined that model,
+  and its ground holds: our probe that day found no `between_tools` in the four Claude Code pages
+  it lists.
 
 ## I8-d: short-turn assumptions
 

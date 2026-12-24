@@ -21,7 +21,7 @@ def run(cases: Any, fmt: str) -> tuple[int, str, str]:
         source = Path(tmp) / "cases.json"
         source.write_text(json.dumps(cases), encoding="utf-8")
         out = Path(tmp) / "review.out"
-        proc = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        proc = subprocess.run(
             [
                 sys.executable,
                 str(SCRIPT),

@@ -47,10 +47,10 @@
             "--version"
           ],
           "pattern": "Python ([0-9.]+)",
-          "min": "3.9"
+          "min": "3.10"
         }
       },
-      "degrade": "Without Python 3.9 or newer, the bundled gate scripts of /knowledge:map-corpus and /knowledge:docpage-digest cannot run, and both stop.",
+      "degrade": "Without Python 3.10 or newer, the bundled gate scripts of /knowledge:map-corpus and /knowledge:docpage-digest cannot run, and both stop.",
       "install": {
         "docs": "https://www.python.org/downloads/",
         "brew": "python",

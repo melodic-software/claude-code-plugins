@@ -43,7 +43,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-MIN_PYTHON = (3, 9)
+MIN_PYTHON = (3, 12)
 AGENT_SHELLS = "bash sh shell zsh console powershell pwsh ps1 batch bat cmd"
 DATA_AND_PROSE = (
     "text txt plaintext markdown md json jsonc jsonl yaml yml toml ini csv diff"

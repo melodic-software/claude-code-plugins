@@ -79,7 +79,7 @@ import unicodedata
 from pathlib import Path
 from typing import Any, NamedTuple
 
-MIN_PYTHON = (3, 8)
+MIN_PYTHON = (3, 10)
 
 AGREEMENT_TARGET = 0.90
 LABELS = (("pass", "PASS"), ("fail", "FAIL"))

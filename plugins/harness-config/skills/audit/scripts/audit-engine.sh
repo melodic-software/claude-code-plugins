@@ -1844,7 +1844,7 @@ g_overrides() {
     [[ -n "$kind" ]] || continue
     if [[ "$kind" == "plugin" ]]; then
       row G skill-override-plugin finding warning "$surface" "skill-override-plugin:$key" \
-        "skillOverrides key $key names plugin $prefix, and plugin skills are not affected by skillOverrides (skills: \"Plugin skills are not affected by \`skillOverrides\`\"; settings-reference: \"Overrides don't apply to plugin skills, which you manage through \`/plugin\`\"), so this entry never takes effect. The reachable levers are enabledPlugins or /plugin for the whole plugin, or disable-model-invocation in the skill's frontmatter, which is the plugin author's to set" \
+        "skillOverrides key $key names plugin $prefix, and plugin skills are not affected by skillOverrides (skills: \"Skills from plugins installed from a marketplace aren't affected by \`skillOverrides\`\"; settings-reference: \"Overrides don't apply to skills from plugins installed from a marketplace, which you manage through \`/plugin\`\"), so this entry never takes effect. The reachable levers are enabledPlugins or /plugin for the whole plugin, or disable-model-invocation in the skill's frontmatter, which is the plugin author's to set" \
         "$ptr"
     else
       row G skill-override-plugin skip none "$surface" "skill-override-plugin:$key" \

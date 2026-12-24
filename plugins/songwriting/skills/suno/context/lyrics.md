@@ -102,6 +102,7 @@ Tension building
 The global style prompt sets the song's character. Per-section overrides in the Lyrics field direct **dynamics, instrumentation and production section by section**, which is how a song gets verse-chorus contrast, a stripped bridge and a bigger final chorus.
 
 **Confidence:** colon form MEDIUM, community-attested, v5-era, not re-verified on v6; pipe form LOW-MEDIUM, one v6-era source ([Blake Crosley's guide](https://blakecrosley.com/guides/suno#parameterized-metatags) for the colon form; [HookGenius v6 guide](https://hookgenius.app/learn/suno-v6-guide/) for the pipe form). No help article documents the override form.
+A second, independent community guide, the v5-era [Suno Field Guide](https://github.com/mttkllr/suno-field-guide), also uses the colon form.
 
 ### Syntax
 

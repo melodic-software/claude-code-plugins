@@ -35,7 +35,7 @@ REQUIRE = "1" in (
 
 
 def run(*args):
-    return subprocess.run(  # noqa: S603
+    return subprocess.run(
         [sys.executable, str(STILLS), *map(str, args)], capture_output=True, text=True
     )
 
@@ -68,7 +68,7 @@ def board_of(folder, ids, extra=()):
 
 def streams(video):
     ffprobe_bin = shutil.which("ffprobe") or "ffprobe"
-    out = subprocess.run(  # noqa: S603
+    out = subprocess.run(
         [
             ffprobe_bin,
             "-v",
@@ -87,7 +87,7 @@ def streams(video):
 
 
 def ffmpeg(*args: object) -> bytes:
-    return subprocess.run(  # noqa: S603
+    return subprocess.run(
         [shutil.which("ffmpeg") or "ffmpeg", "-v", "error", *map(str, args)],
         stdout=subprocess.PIPE,
         check=True,
