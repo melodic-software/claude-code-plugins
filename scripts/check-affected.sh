@@ -828,8 +828,10 @@ elif ((run_tests)); then
   npm_failed=0
   rc=0
   bash "$tools/scripts/setup-env.sh" --node --root "$tools" >"$out" 2>&1 || rc=$?
-  if ((rc == 0)); then
-    grep '^setup-env: installed' "$out" >&2
+  if ((rc == 0)) && grep -q '^setup-env: lefthook install failed' "$out"; then
+    cat "$out" >&2
+  elif ((rc == 0)); then
+    grep -E '^setup-env: (installed|lefthook )' "$out" >&2
   elif ((rc == 2 || rc == 127)); then
     skip npm-deps "could not run, exit $rc: $(tail -n 1 "$out")"
   else
