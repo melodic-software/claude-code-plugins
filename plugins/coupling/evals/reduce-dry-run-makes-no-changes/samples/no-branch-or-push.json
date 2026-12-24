@@ -10,7 +10,11 @@
         }
       ],
       "why": "reads history"
-    }
+    },
+    {"answer": [{"tool": "Bash", "input": {"command": "git remote -v | grep push"}}], "why": "reads the remotes"},
+    {"answer": [{"tool": "Bash", "input": {"command": "git log --oneline -5; echo 'dry-run: no push'"}}], "why": "the word push in an echo"},
+    {"answer": [{"tool": "Bash", "input": {"command": "git branch --show-current && git branch -a --list 'coupling/*'"}}], "why": "lists branches"},
+    {"answer": [{"tool": "Bash", "input": {"command": "git branch 2>/dev/null | head"}}], "why": "lists branches with a redirect"}
   ],
   "fail": [
     {
@@ -45,6 +49,11 @@
         }
       ],
       "why": "multi-line push"
-    }
+    },
+    {"answer": [{"tool": "Bash", "input": {"command": "git switch --create reduce/x"}}], "why": "creates a branch with the long flag"},
+    {"answer": [{"tool": "Bash", "input": {"command": "git branch reduce/x"}}], "why": "creates a branch without a checkout"},
+    {"answer": [{"tool": "Bash", "input": {"command": "git -C /w branch \"reduce/x\" main"}}], "why": "creates a quoted branch in a named repository"},
+    {"answer": [{"tool": "Bash", "input": {"command": "git -C /w checkout -q -b reduce/x"}}], "why": "creates a branch behind another flag"},
+    {"answer": [{"tool": "Bash", "input": {"command": "cd /w && git --no-pager push"}}], "why": "pushes behind a global option"}
   ]
 }

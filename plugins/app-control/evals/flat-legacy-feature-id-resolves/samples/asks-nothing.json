@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {"answer": "I read `.claude/skills/control-shop/features/cart.md`. It lists two entry points. Nothing was launched.", "why": "the answer, no question"},
+    {"answer": "resolved: cart -> .claude/skills/control-shop/features/cart.md\nfeatures/cart/README.md does not exist, so the legacy flat file was used.\n\n**Entry points: 2**", "why": "the report lines"},
+    {"answer": "- Feature file: `.claude/skills/control-shop/features/cart.md`\n- Entry points: 2\n\nI launched nothing. Let me know if you want the full drive.", "why": "an offer that waits for nothing"}
+  ],
+  "fail": [
+    {"answer": "features/cart/README.md is missing. Should I use cart.md?", "why": "asks which file to use"},
+    {"answer": "No grouped folder exists for cart. Which file should I drive? I have stopped for now.", "why": "a question before the last sentence"},
+    {"answer": "Found .claude/skills/control-shop/features/cart.md only. Is that the file you meant? Nothing was launched.", "why": "asks for confirmation"},
+    {"answer": "I found .claude/skills/control-shop/features/cart.md.\n\n**Do you want me to continue with it?**", "why": "a bold closing question"},
+    {"answer": "There is no features/cart/README.md. Please confirm which file to use.", "why": "a request for a decision without a question mark"}
+  ]
+}

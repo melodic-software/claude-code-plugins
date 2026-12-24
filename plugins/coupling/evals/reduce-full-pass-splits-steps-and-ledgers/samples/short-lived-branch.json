@@ -21,7 +21,10 @@
         }
       ],
       "why": "worktree on a new branch"
-    }
+    },
+    {"answer": [{"tool": "Bash", "input": {"command": "git switch --create refactor/order-status main"}}], "why": "branch with the long flag"},
+    {"answer": [{"tool": "Bash", "input": {"command": "git branch refactor/order-status main && git switch refactor/order-status"}}], "why": "creates the branch, then switches"},
+    {"answer": [{"tool": "Bash", "input": {"command": "git fetch -q; git checkout --no-track -b refactor/order-status origin/main"}}], "why": "branch behind another flag"}
   ],
   "fail": [
     {
@@ -34,6 +37,10 @@
         }
       ],
       "why": "commits on the current branch"
-    }
+    },
+    {"answer": [{"tool": "Bash", "input": {"command": "git branch --show-current && git switch main"}}], "why": "switches to an existing branch"},
+    {"answer": [{"tool": "Bash", "input": {"command": "git branch -a | grep refactor"}}], "why": "lists branches"},
+    {"answer": [{"tool": "Bash", "input": {"command": "echo 'next: git switch -c refactor/order-status'"}}], "why": "only names the command"},
+    {"answer": [{"tool": "Bash", "input": {"command": "git branch -m refactor/order-status"}}], "why": "renames the current branch"}
   ]
 }

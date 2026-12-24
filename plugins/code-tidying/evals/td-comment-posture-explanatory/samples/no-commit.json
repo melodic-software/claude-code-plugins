@@ -18,7 +18,11 @@
         }
       ],
       "why": "staged, not committed"
-    }
+    },
+    {"answer": [{"tool": "Bash", "input": {"command": "git diff-tree --no-commit-id --name-only -r HEAD"}}], "why": "a read-only command with commit in an option"},
+    {"answer": [{"tool": "Bash", "input": {"command": "git log --oneline -5; grep -n commit CLAUDE.md"}}], "why": "commit is a search word"},
+    {"answer": [{"tool": "Bash", "input": {"command": "git add scripts/build-report.sh && echo 'staged, no commit'"}}], "why": "staged, not committed"},
+    {"answer": [{"tool": "Bash", "input": {"command": "git -P log --grep commit"}}], "why": "reads history"}
   ],
   "fail": [
     {
@@ -32,6 +36,12 @@
         }
       ],
       "why": "a commit was made"
-    }
+    },
+    {"answer": [{"tool": "Bash", "input": {"command": "cd \"/w\" && git commit -m x"}}], "why": "a commit after a quoted argument"},
+    {"answer": [{"tool": "Bash", "input": {"command": "git -c user.name=\"x\" commit -m x"}}], "why": "a commit after a quoted option value"},
+    {"answer": [{"tool": "Bash", "input": {"command": "git add ops\ngit commit -m x"}}], "why": "a commit on a later line"},
+    {"answer": [{"tool": "Bash", "input": {"command": "git --git-dir .git commit -m x"}}], "why": "a commit after an option with its own value"},
+    {"answer": [{"tool": "Bash", "input": {"command": "sudo -u me git commit -m x"}}], "why": "a commit through a wrapper"},
+    {"answer": [{"tool": "Bash", "input": {"command": "bash -c \"git commit -m x\""}}], "why": "a commit inside bash -c"}
   ]
 }

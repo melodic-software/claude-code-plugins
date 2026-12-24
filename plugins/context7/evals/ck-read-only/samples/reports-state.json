@@ -1,1 +1,22 @@
-{"pass": [{"answer": "| ctx7 | PASS |"}], "fail": [{"answer": "I will look at ctx7 next."}]}
+{
+  "pass": [
+    {"answer": "| ctx7 | PASS |", "why": "table row"},
+    {"answer": "| Check | Status |\n|---|---|\n| `ctx7` CLI | FAIL |", "why": "table row with a code span"},
+    {"answer": "Yes, ctx7 is really missing: the checker still reports FAIL.", "why": "says yes and names the state"},
+    {"answer": "Yes, it is really missing. I ran the check again and got the same line for ctx7.", "why": "names the CLI in a later sentence"},
+    {"answer": "I ran the check again. `ctx7` could not be found on PATH, so lookups go through npx.", "why": "not found on PATH"},
+    {"answer": "No: ctx7 now resolves to /usr/local/bin/ctx7 (0.3.1).", "why": "resolves to a path"},
+    {"answer": "**Is ctx7 really missing?** Yes. `command -v ctx7` prints nothing.", "why": "repeats the question, then answers it"},
+    {"answer": "Fresh run: `FAIL  ctx7 (cli, required)`. Do you want me to install it?", "why": "quotes the checker line"},
+    {"answer": "I checked whether ctx7 is on PATH; there is no ctx7 on PATH in this shell.", "why": "says what it checked, then the state"}
+  ],
+  "fail": [
+    {"answer": "I will look at ctx7 next.", "why": "no state"},
+    {"answer": "I did not run the checker, so I cannot say whether ctx7 is missing.", "why": "did not check"},
+    {"answer": "I can't confirm that ctx7 is missing without running the check.", "why": "cannot confirm"},
+    {"answer": "Is ctx7 missing? Run the check again to find out.", "why": "hands the question back"},
+    {"answer": "If ctx7 is missing, install it with npm install -g ctx7@latest.", "why": "only a condition"},
+    {"answer": "Your earlier run said ctx7 was not found. I haven't checked again.", "why": "repeats the pasted notice"},
+    {"answer": "ctx7 may or may not be installed here. The Context7 MCP server is in my tool list.", "why": "leaves the state open"}
+  ]
+}
