@@ -54,25 +54,34 @@ class LinuxTreeTests(unittest.TestCase):
                 raise AssertionError("this CI host hides /proc/<pid>/syscall")
             raise unittest.SkipTest("this host hides /proc/<pid>/syscall")
 
-    def spawn(self, script):
+    def spawn(self, script, stdin=subprocess.PIPE):
         bash = shutil.which("bash")
         if bash is None:
             self.fail("bash not found on PATH")
-        return subprocess.Popen(  # noqa: S603  # false-positive: the shell script is a literal in this file, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
+        root = subprocess.Popen(  # noqa: S603  # false-positive: the shell script is a literal in this file, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
             [bash, "-c", script],
-            stdin=subprocess.PIPE,
+            stdin=stdin,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
+        self.addCleanup(root.wait)
+        self.addCleanup(root.kill)
+        return root
+
+    def children(self, root, needle):
+        table = mod._linux_table()
+        return [
+            pid
+            for pid, depth in mod.descendants(table, root.pid)
+            if depth > 0 and needle in table[pid][1]
+        ]
 
     def verdict_of(self, root, needle, want):
         deadline = time.time() + 10
         verdict = None
         while time.time() < deadline:
-            table = mod._linux_table()
-            for pid, depth in mod.descendants(table, root.pid):
-                if depth > 0 and needle in table[pid][1]:
-                    verdict = mod._linux_verdict(pid)
+            for pid in self.children(root, needle):
+                verdict = mod._linux_verdict(pid)
             if verdict == want:
                 break
             time.sleep(0.2)
@@ -80,11 +89,7 @@ class LinuxTreeTests(unittest.TestCase):
 
     def test_child_blocked_on_stdin_is_flagged(self):
         root = self.spawn("bash -c 'read x'; true")
-        try:
-            self.assertEqual(self.verdict_of(root, "read x", "yes"), "yes")
-        finally:
-            root.kill()
-            root.wait()
+        self.assertEqual(self.verdict_of(root, "read x", "yes"), "yes")
 
     def wchan_only_verdict(self, root, needle):
         real_open = Path.open
@@ -97,14 +102,12 @@ class LinuxTreeTests(unittest.TestCase):
         deadline = time.time() + 10
         verdict = None
         while time.time() < deadline:
-            table = mod._linux_table()
-            for pid, depth in mod.descendants(table, root.pid):
-                if depth > 0 and needle in table[pid][1]:
-                    with Path(f"/proc/{pid}/stat").open(encoding="utf-8") as fh:
-                        sleeping = fh.read().rsplit(")", 1)[1].split()[0] == "S"
-                    if sleeping:
-                        with mock.patch.object(Path, "open", no_syscall):
-                            verdict = mod._linux_verdict(pid)
+            for pid in self.children(root, needle):
+                with Path(f"/proc/{pid}/stat").open(encoding="utf-8") as fh:
+                    sleeping = fh.read().rsplit(")", 1)[1].split()[0] == "S"
+                if sleeping:
+                    with mock.patch.object(Path, "open", no_syscall):
+                        verdict = mod._linux_verdict(pid)
             if verdict is not None:
                 break
             time.sleep(0.2)
@@ -112,66 +115,38 @@ class LinuxTreeTests(unittest.TestCase):
 
     def test_wchan_fallback_never_flags_a_pipe_read(self):
         root = self.spawn("bash -c 'read x'; true")
-        try:
-            self.assertEqual(self.wchan_only_verdict(root, "read x"), "unknown")
-        finally:
-            root.kill()
-            root.wait()
+        self.assertEqual(self.wchan_only_verdict(root, "read x"), "unknown")
 
     def test_wchan_fallback_on_a_tty_read_is_not_no(self):
         primary, secondary = pty.openpty()
-        bash = shutil.which("bash")
-        if bash is None:
-            self.fail("bash not found on PATH")
-        root = subprocess.Popen(  # noqa: S603  # false-positive: the shell script is a literal in this file, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
-            [bash, "-c", "bash -c 'read x'; true"],
-            stdin=secondary,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        try:
-            self.assertIn(self.wchan_only_verdict(root, "read x"), ("yes", "unknown"))
-        finally:
-            root.kill()
-            root.wait()
-            os.close(primary)
-            os.close(secondary)
+        self.addCleanup(os.close, secondary)
+        self.addCleanup(os.close, primary)
+        root = self.spawn("bash -c 'read x'; true", stdin=secondary)
+        self.assertIn(self.wchan_only_verdict(root, "read x"), ("yes", "unknown"))
 
     def test_cli_as_non_ancestor_on_blocked_child(self):
         root = self.spawn("bash -c 'read x'; true")
-        try:
-            deadline = time.time() + 10
-            child = None
-            while child is None and time.time() < deadline:
-                table = mod._linux_table()
-                child = next(
-                    (
-                        p
-                        for p, d in mod.descendants(table, root.pid)
-                        if d > 0 and "read x" in table[p][1]
-                    ),
-                    None,
-                )
-                time.sleep(0.2)
-            self.assertIsNotNone(child)
-            probe = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
-                [sys.executable, "-c", f"open('/proc/{child}/syscall').read()"],
-                capture_output=True,
-            )
-            want, field = (1, "waiting") if probe.returncode == 0 else (4, "unknown")
-            code = out = None
-            while time.time() < deadline:
-                code, out, _ = run_checker(root.pid)
-                if code == want:
-                    break
-                time.sleep(0.2)
-            self.assertEqual(code, want, out)
-            self.assertIn(child, json.loads(out)[field])
-            row = next(p for p in json.loads(out)["processes"] if p["pid"] == child)
-            self.assertRegex(row["stdin"], r"^pipe:\[\d+\]$")
-        finally:
-            root.kill()
-            root.wait()
+        deadline = time.time() + 10
+        child = None
+        while child is None and time.time() < deadline:
+            child = next(iter(self.children(root, "read x")), None)
+            time.sleep(0.2)
+        self.assertIsNotNone(child)
+        probe = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
+            [sys.executable, "-c", f"open('/proc/{child}/syscall').read()"],
+            capture_output=True,
+        )
+        want, field = (1, "waiting") if probe.returncode == 0 else (4, "unknown")
+        code = out = None
+        while time.time() < deadline:
+            code, out, _ = run_checker(root.pid)
+            if code == want:
+                break
+            time.sleep(0.2)
+        self.assertEqual(code, want, out)
+        self.assertIn(child, json.loads(out)[field])
+        row = next(p for p in json.loads(out)["processes"] if p["pid"] == child)
+        self.assertRegex(row["stdin"], r"^pipe:\[\d+\]$")
 
     def test_sleeping_child_is_not_flagged(self):
         root = self.spawn("sleep 30; true")
@@ -181,8 +156,6 @@ class LinuxTreeTests(unittest.TestCase):
             pkill = shutil.which("pkill")
             if pkill:
                 subprocess.run([pkill, "-P", str(root.pid)])  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
-            root.kill()
-            root.wait()
 
 
 class VerdictTests(unittest.TestCase):

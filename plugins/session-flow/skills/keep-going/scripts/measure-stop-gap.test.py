@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 
 SCRIPT = Path(__file__).resolve().parent / "measure-stop-gap.py"
 
@@ -32,8 +33,13 @@ class MeasureStopGapTests(unittest.TestCase):
             check=False,
         )
 
+    def measure(self, lines: list[str], now: str) -> dict[str, Any]:
+        result = self.run_on(lines, now)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
     def test_limit_entry_sets_the_stop(self) -> None:
-        result = self.run_on(
+        data = self.measure(
             [
                 _entry("user", "2026-10-18T08:00:00Z"),
                 _entry("assistant", "2026-10-18T09:00:00Z"),
@@ -41,38 +47,33 @@ class MeasureStopGapTests(unittest.TestCase):
             ],
             "2026-10-18T11:05:30Z",
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        data = json.loads(result.stdout)
         self.assertEqual(data["last_assistant"], "2026-10-18T09:00:00+00:00")
         self.assertEqual(data["limit_or_error"], "2026-10-18T09:05:00+00:00")
         self.assertEqual(data["gap_seconds"], 2 * 3600 + 30)
         self.assertEqual(data["gap"], "2h 30s")
 
     def test_no_limit_entry_uses_last_assistant(self) -> None:
-        result = self.run_on(
+        data = self.measure(
             [
                 _entry("assistant", "2026-10-18T09:00:00Z"),
                 _entry("user", "2026-10-18T09:30:00Z"),
             ],
             "2026-10-19T10:01:01Z",
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        data = json.loads(result.stdout)
         self.assertIsNone(data["limit_or_error"])
         self.assertEqual(data["stop_at"], data["last_assistant"])
         self.assertEqual(data["gap"], "1d 1h 1m 1s")
 
     def test_entry_holding_a_raw_line_separator_is_read(self) -> None:
         late = '{"type": "assistant", "timestamp": "2026-10-18T09:05:00Z", "text": "a\u2028b"}'
-        result = self.run_on(
+        data = self.measure(
             [_entry("assistant", "2026-10-18T09:00:00Z"), late],
             "2026-10-18T09:06:00Z",
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout)["gap_seconds"], 60)
+        self.assertEqual(data["gap_seconds"], 60)
 
     def test_resumed_turn_error_entry_does_not_move_the_stop(self) -> None:
-        result = self.run_on(
+        data = self.measure(
             [
                 _entry("user", "2026-10-18T08:00:00Z"),
                 _entry("assistant", "2026-10-18T09:00:00Z"),
@@ -83,15 +84,13 @@ class MeasureStopGapTests(unittest.TestCase):
             ],
             "2026-10-18T15:05:00Z",
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        data = json.loads(result.stdout)
         self.assertEqual(data["last_assistant"], "2026-10-18T09:00:00+00:00")
         self.assertEqual(data["limit_or_error"], "2026-10-18T09:05:00+00:00")
         self.assertEqual(data["stop_at"], "2026-10-18T09:05:00+00:00")
         self.assertEqual(data["gap_seconds"], 6 * 3600)
 
     def test_resumed_turn_without_error_entry_is_ignored(self) -> None:
-        result = self.run_on(
+        data = self.measure(
             [
                 _entry("user", "2026-10-18T08:00:00Z"),
                 _entry("assistant", "2026-10-18T09:00:00Z"),
@@ -101,14 +100,12 @@ class MeasureStopGapTests(unittest.TestCase):
             ],
             "2026-10-18T15:05:00Z",
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        data = json.loads(result.stdout)
         self.assertEqual(data["last_assistant"], "2026-10-18T09:00:00+00:00")
         self.assertEqual(data["stop_at"], "2026-10-18T09:05:00+00:00")
         self.assertEqual(data["gap_seconds"], 6 * 3600)
 
     def test_resumed_turn_after_stop_without_error_entry_is_ignored(self) -> None:
-        result = self.run_on(
+        data = self.measure(
             [
                 _entry("assistant", "2026-10-18T09:00:00Z"),
                 _entry("user", "2026-10-18T20:00:00Z"),
@@ -116,8 +113,6 @@ class MeasureStopGapTests(unittest.TestCase):
             ],
             "2026-10-18T20:00:10Z",
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        data = json.loads(result.stdout)
         self.assertIsNone(data["limit_or_error"])
         self.assertEqual(data["last_assistant"], "2026-10-18T09:00:00+00:00")
         self.assertEqual(data["stop_at"], "2026-10-18T09:00:00+00:00")
@@ -142,7 +137,7 @@ class MeasureStopGapTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
 
     def test_mixed_offsets_compare_as_instants(self) -> None:
-        result = self.run_on(
+        data = self.measure(
             [
                 _entry("assistant", "2026-10-18T12:00:00+05:00"),
                 _entry("assistant", "2026-10-18T09:00:00Z"),
@@ -150,22 +145,18 @@ class MeasureStopGapTests(unittest.TestCase):
             ],
             "2026-10-18T05:00:00-05:00",
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        data = json.loads(result.stdout)
         self.assertEqual(data["last_assistant"], "2026-10-18T09:00:00+00:00")
         self.assertEqual(data["stop_at"], data["last_assistant"])
         self.assertEqual(data["gap_seconds"], 3600)
 
     def test_error_after_assistant_with_offset(self) -> None:
-        result = self.run_on(
+        data = self.measure(
             [
                 _entry("assistant", "2026-10-18T09:00:00Z"),
                 _entry("assistant", "2026-10-18T06:00:00-04:00", error="rate_limit"),
             ],
             "2026-10-18T10:30:00Z",
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        data = json.loads(result.stdout)
         self.assertEqual(data["stop_at"], "2026-10-18T06:00:00-04:00")
         self.assertEqual(data["gap_seconds"], 1800)
 
