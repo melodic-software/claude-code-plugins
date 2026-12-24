@@ -399,6 +399,7 @@ plugins/instruction-placement/scripts/verify-load.test.sh 1
 plugins/instruction-placement/skills/migrate/scripts/plan-migration.test.sh 2
 plugins/javascript-format/hooks/javascript-format.test.sh 5
 plugins/kindle-dedrm/skills/manage/scripts/check-drift.test.sh 1
+plugins/kindle-dedrm/skills/manage/scripts/status.test.sh 1
 plugins/kindle-dedrm/skills/manage/scripts/sync-prep.test.sh 1
 plugins/knowledge/skills/course-digest/scripts/run-tests.test.sh 1
 plugins/knowledge/skills/docpage-digest/scripts/check-fences-exact.test.sh 2
@@ -697,6 +698,7 @@ plugins/speech/scripts/test_assets.py 1
 plugins/speech/scripts/test_elevenlabs.py 1
 plugins/speech/scripts/test_narrate.py 1
 plugins/speech/scripts/test_speech_pydeps.py 6
+plugins/testing/evals/ui-defects/harness/harness.test.sh 30
 plugins/testing/hooks/judge-lib.test.sh 1
 plugins/testing-hooks/hooks/test-weaken.test.sh 6
 plugins/testing-hooks/scripts/gen-hook-filters.test.sh 1
