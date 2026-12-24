@@ -631,6 +631,8 @@ unresolvable "a for-list whose variable the body reads in" 'for n in 42; do read
 unresolvable "a for-list whose variable is set again" 'for n in 42; do n=7; gh pr merge $n -R acme/widgets; done'
 unresolvable "a for-list after a function definition" 'f() { n=7; }; for n in 42; do f; gh pr merge $n -R acme/widgets; done'
 unresolvable "a for-list only one branch runs" 'if x; then for n in 42; do :; done; fi; gh pr merge $n -R acme/widgets'
+unresolvable "a for-list built from the user id" 'for n in 1$UID; do gh pr merge $n -R acme/widgets; done'
+unresolvable "a for-list over a name built from the user id" 'x=1$UID; for n in $x; do gh pr merge $n -R acme/widgets; done'
 unresolvable "a glob for-list" 'for n in *; do gh pr merge $n -R acme/widgets; done'
 
 quiet "backtick in git merge-base" 'git merge-base HEAD `git rev-parse origin/main`'

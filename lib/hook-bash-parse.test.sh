@@ -405,6 +405,10 @@ check_bind "\${NAME?} on an empty name" '${D?}/etc' 'D=$(MKT -d); ls ${D?}/etc' 
 check_bind "a function that eval runs again" '$S' 'f() { ls $S; }; S=/a; f; S=/; eval f' none
 check_bind "a function that a trap runs" '$S' 'f() { ls $S; }; S=/a; f; trap f EXIT; S=/' none
 check_bind "a function with a body per branch" '$S' 'S=/a; if x; then f() { S=/; }; else f() { S=/b; }; fi; f; ls $S' none
+check_bind "a loop item built from a number only the shell knows" '$n' 'for n in 1$UID; do ls $n; done' "literal 11"
+check_bind "such a number passed to a function" '$n' 'f() { for n in $1; do ls $n; done; }; f 1$UID' "literal 11"
+check_bind "exec -a before a builtin" '$S' 'S=/a; exec -a x eval "$c"; ls $S' none
+check_bind "a word a function never uses, below the call limit" '$S' 'f() { f; }; f; S=/a; ls $S' "literal /a"
 check_bind "both values of an if" '$S' 'S=/a; if x; then S=/b; fi; ls $S' "literal /b /a"
 check_bind "a word that is not the whole name" '$D/x' 'D=$(MKT -d); rm -rf "$D/x"' "literal ${TMPDIR:-/tmp}/tmp.XXXXXXXXXX/x"
 

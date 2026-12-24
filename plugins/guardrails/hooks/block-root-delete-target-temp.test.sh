@@ -58,6 +58,28 @@ done <<'EOF'
 2|a function defined again in a subshell|T=/var/tmp/x; f() { T=/; }; (f() { :; }); f; rm -rf $T
 2|a function with a body per branch|T=/var/tmp/x; if c; then f() { T=/; }; else f() { T=/var/tmp/y; }; fi; f; rm -rf $T
 2|a path that climbs out of a set name|T=/var/tmp/x; rm -rf "$T/../../.."
+2|printf with -v held in a name|O=-v; S=/var/tmp/x; printf $O S /; rm -rf $S
+2|printf with -v in dollar quotes|S=/var/tmp/x; printf $'-v' S /; rm -rf $S
+2|printf with an unknown first word|S=/var/tmp/x; printf $O S /; rm -rf $S
+0|printf of a known name|S=/var/tmp/x; printf "$S\\n"; rm -rf $S
+2|a system glob behind a name that may be empty|D=$(mktemp -d); rm -rf "$D"/lib*
+2|a system glob behind an unquoted name|D=$(mktemp -d); rm -rf $D/e*
+2|a question mark behind a name that may be empty|D=$(mktemp -d); rm -rf "$D"/us?
+2|a climb behind a name that may be empty|D=$(mktemp -d); rm -rf "$D"/x/../etc
+2|functions called through a loop name|T=/var/tmp/x; a() { T=/; }; b() { :; }; for s in a b; do $s; done; rm -rf $T
+2|a function called through a wrapper|T=/var/tmp/x; run() { "$@"; }; a() { T=/; }; run a; rm -rf $T
+2|a deleting function called again through a loop name|T=/var/tmp/x; f() { rm -rf $T; }; g() { :; }; f; T=/; for s in f g; do $s; done
+2|command -p read|T=/var/tmp/x; command -p read -r T; rm -rf $T
+2|command -- read|T=/var/tmp/x; command -- read T; rm -rf $T
+2|command -p eval|T=/var/tmp/x; command -p eval "$c"; rm -rf $T
+2|command with an option held in a name|T=/var/tmp/x; o=-p; command $o read -r T; rm -rf $T
+0|command -v of a tool|T=/var/tmp/x; command -v read; rm -rf $T
+2|a function that calls itself up to the root|f() { rm -rf "$1"; f "$1/.."; }; f /var/tmp/a/b/c/d/e
+2|an argument after a name that may be empty|f() { rm -rf "$2"; }; f $V /var/tmp/x /
+2|an argument after a substitution|f() { rm -rf "$2"; }; f $(ls) /var/tmp/x /
+2|an argument after a brace word|f() { rm -rf "$2"; }; f {a,/} /var/tmp/x
+0|an argument after a quoted unknown name|f() { rm -rf "$2"; }; f "$V" /var/tmp/x
+0|a function argument from mktemp|f() { rm -rf "$1"; }; D=$(mktemp -d); f $D
 0|a here-doc for bash|D=$(mktemp -d); bash <<'E'\ntrue\nE\nrm -r $D
 2|a here-doc run by eval|D=$(mktemp -d); eval "$(cat <<'E'\nD=/\nE\n)"\nrm -r $D
 2|a here-doc run by source|D=$(mktemp -d); source /dev/stdin <<'E'\nD=/\nE\nrm -r $D
