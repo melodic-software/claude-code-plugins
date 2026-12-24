@@ -876,6 +876,17 @@ assert_eq "--app-slug with no value at all is still rejected" "3" "$RC"
 OUT="$(bash "$SCRIPT" print-schedule --repo "$REPO" --app-slug lane-app 2>&1)"
 assert_contains "a passed --app-slug survives into the scheduled command" "$OUT" "--app-slug lane-app"
 
+NOJQ_BIN="$TMP/bin-nojq"
+mkdir -p "$NOJQ_BIN"
+for tool in dirname git; do
+  printf '#!/bin/sh\nexec "%s" "$@"\n' "$(type -P "$tool")" >"$NOJQ_BIN/$tool"
+  chmod +x "$NOJQ_BIN/$tool"
+done
+OUT="$(PATH="$NOJQ_BIN" "$BASH" "$SCRIPT" check --repo "$REPO" --config "$CONFIG" 2>&1)"
+RC=$?
+assert_eq "a missing jq exits 4" 4 "$RC"
+assert_contains "a missing jq is named" "$OUT" "jq not found (required)"
+
 OUT="$(run_under_gh_cool_down "$TMP/cool" run_consumer run --agents-json "$AGENTS_NONE")"
 RC=$?
 assert_contains "a live GitHub cool-down leaves the write identity unresolved" "$OUT" "cannot resolve the lanes' write identity"
