@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 class Segment:
     text: str
     doc: bool = False
+    is_open: bool = False
 
 
 def _empty_segments() -> list[Segment]:
@@ -64,6 +65,7 @@ class Language:
     quotes: tuple[Quote, ...]
     comments: tuple[LineComment, ...]
     block: re.Pattern[str] | None = None
+    long_string: re.Pattern[str] | None = None
     code_escape: str = ""
     comment_stop: re.Pattern[str] | None = None
     quotes_start_scalars: bool = False
@@ -75,6 +77,8 @@ class Language:
         chars.update(comment.mark[0] for comment in self.comments)
         if self.block is not None:
             chars.add(self.block.pattern[0])
+        if self.long_string is not None:
+            chars.add("[")
         if self.code_escape:
             chars.add(self.code_escape)
         return chars
@@ -154,7 +158,12 @@ LANGUAGES = {
         (HASH,),
         code_escape="\\",
     ),
-    "lua": Language((DOUBLE, SINGLE), (DASH,), re.compile(r"--\[(?P<level>=*)\[")),
+    "lua": Language(
+        (DOUBLE, SINGLE),
+        (DASH,),
+        re.compile(r"--\[(?P<level>=*)\["),
+        long_string=re.compile(r"\[(?P<level>=*)\["),
+    ),
     "yaml": Language((DOUBLE, RAW_SINGLE), (SPACED_HASH,), quotes_start_scalars=True),
     "toml": Language((*TRIPLE, DOUBLE, RAW_SINGLE), (HASH,)),
     "hcl": Language((DOUBLE,), (HASH, SLASH), C_BLOCK),
@@ -217,6 +226,7 @@ class _LineLexer:
             or self._skip_escape()
             or self._start_block()
             or self._start_line_comment()
+            or self._start_long_string()
             or self._start_string()
             or self._skip_regex_literal()
         )
@@ -312,6 +322,18 @@ class _LineLexer:
         self.at = end
         return True
 
+    def _start_long_string(self) -> bool:
+        long_string = self.language.long_string
+        opened = long_string.match(self.line, self.at) if long_string else None
+        if opened is None:
+            return False
+        self.code.append(opened.group())
+        self.at = opened.end()
+        self._read_string(
+            Quote(opened.group(), _block_closer(opened), escape="", multiline=True)
+        )
+        return True
+
     def _start_string(self) -> bool:
         quote = next(
             (
@@ -371,7 +393,7 @@ def _markdown_body(line: str, i: int, state: LexState, result: Line) -> Line:
             continue
         end = line.find("-->", i + 4)
         if end < 0:
-            result.segments.append(Segment(line[i + 4 :]))
+            result.segments.append(Segment(line[i + 4 :], is_open=True))
             state.block = "-->"
             return result
         result.segments.append(Segment(line[i + 4 : end]))
@@ -398,7 +420,7 @@ def _markdown(line: str, state: LexState) -> Line:
     if state.block:
         end = line.find("-->")
         if end < 0:
-            result.segments.append(Segment(line))
+            result.segments.append(Segment(line, is_open=True))
             return result
         result.segments.append(Segment(line[:end]))
         state.block = None
@@ -407,7 +429,6 @@ def _markdown(line: str, state: LexState) -> Line:
 
 
 def _heredoc_end(lines: list[str], index: int, code: str) -> int:
-    """The index of the last line of the here-documents that line `index` opens."""
     last = index
     for opened in HEREDOC.finditer(lines[index]):
         if not code.startswith("<<", opened.start()):

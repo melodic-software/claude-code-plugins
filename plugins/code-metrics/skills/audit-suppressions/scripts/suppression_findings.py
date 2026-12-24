@@ -183,7 +183,6 @@ def _row(found: Suppression, source: str) -> Row:
 
 
 def _is_inside_root(file: str) -> bool:
-    """Whether a path the scanner printed relative to the root stays under it."""
     path = Path(file)
     return not path.is_absolute() and path.parts[:1] != ("..",)
 

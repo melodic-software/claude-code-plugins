@@ -229,7 +229,6 @@ def _headed_record(
 
 
 def _trailing_reason(kind: str, segments: list[Segment]) -> str | None:
-    """The reason in the comments that are neither a directive nor a documentation comment."""
     reasons = [
         _reason(segment.text)
         for segment in segments
@@ -284,15 +283,21 @@ def _is_rule_off(value: object) -> bool:
 def _markdownlint_config_records(
     lineno: int, lexed: Line, lines: list[str]
 ) -> list[Record]:
-    if not any(CONFIGURE_FILE.match(s.text) for s in lexed.segments):
-        return []
-    text = "\n".join(lines[lineno - 1 :]).partition("-->")[0]
-    try:
-        rules = json.loads(text[text.find("{") : text.rfind("}") + 1])
-    except ValueError:
-        return []
-    off = [rule for rule, value in rules.items() if _is_rule_off(value)]
-    return [Record(lineno, "markdownlint", off, True, None)] if off else []
+    records: list[Record] = []
+    for segment in lexed.segments:
+        if not CONFIGURE_FILE.match(segment.text):
+            continue
+        text = segment.text
+        if segment.is_open:
+            text = "\n".join([text, *lines[lineno:]]).partition("-->")[0]
+        try:
+            rules = json.loads(text[text.find("{") : text.rfind("}") + 1])
+        except ValueError:
+            continue
+        off = [rule for rule, value in rules.items() if _is_rule_off(value)]
+        if off:
+            records.append(Record(lineno, "markdownlint", off, True, None))
+    return records
 
 
 def _call_text(lines: list[str], index: int, start: int) -> str:

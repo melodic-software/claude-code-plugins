@@ -472,6 +472,45 @@ a.py:4 typos - yes
 a.yml:2 yamllint line-length yes
 b.md:2 markdownlint MD013 yes" "$out"
 
+LONG="$TEST_TMPDIR/long-strings"
+mkdir -p "$LONG"
+putg() { printf '%s\n' "${@:2}" >"$LONG/$1"; }
+putg a.lua \
+  'local example = [[' \
+  '-- stylua: ignore' \
+  '-- selene: allow(unused_variable)' \
+  ']]' \
+  'local nested = [=[ ]] -- stylua: ignore' \
+  '-- stylua: ignore' \
+  ']=] -- selene: allow(shadowing)' \
+  'local path = [[C:\]] -- selene: allow(unused_variable)' \
+  'local item = list[index[1]] -- selene: allow(undefined_variable)' \
+  '-- stylua: ignore'
+out="$(cd "$LONG" && "$PY" "$SCANNER" . | summarize)"
+assert_eq "a comment inside a Lua long-bracket string is text, and one after it is a directive" \
+  "a.lua:7 selene shadowing no
+a.lua:8 selene unused_variable no
+a.lua:9 selene undefined_variable no
+a.lua:10 stylua - no" "$out"
+
+CONFIGURE="$TEST_TMPDIR/configure-file"
+mkdir -p "$CONFIGURE"
+putc() { printf '%s\n' "${@:2}" >"$CONFIGURE/$1"; }
+putc a.md '<!-- note --> <!-- markdownlint-configure-file {"MD013":false} -->'
+putc b.md \
+  '<!-- note {} --> <!-- markdownlint-configure-file {' \
+  '"MD034": false' \
+  '} --> <!-- {"MD001": false} -->'
+putc c.md '<!-- markdownlint-configure-file {"MD013":false} --> <!-- markdownlint-configure-file {"MD033":false} -->'
+putc d.md '<!--' 'markdownlint-configure-file {' '"MD013": false }' '-->'
+out="$(cd "$CONFIGURE" && "$PY" "$SCANNER" . | summarize)"
+assert_eq "markdownlint-configure-file is read from its own comment, whatever else is on the line" \
+  "a.md:1 markdownlint MD013 no
+b.md:1 markdownlint MD034 no
+c.md:1 markdownlint MD013 no
+c.md:1 markdownlint MD033 no
+d.md:2 markdownlint MD013 no" "$out"
+
 LEXED="$TEST_TMPDIR/lexed"
 mkdir -p "$LEXED"
 putl() { printf '%s\n' "${@:2}" >"$LEXED/$1"; }
