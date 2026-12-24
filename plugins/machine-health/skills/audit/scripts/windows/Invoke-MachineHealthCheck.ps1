@@ -94,7 +94,7 @@ $skillRoot = Resolve-SkillRoot
 . (Join-Path $libRoot 'Read-HistoryJsonl.ps1')
 . (Join-Path $libRoot 'ConvertFrom-Jsonc.ps1')
 . (Join-Path $libRoot 'Assert-CatalogEntry.ps1')
-. (Join-Path $libRoot 'ConvertTo-InvalidCatalogEntryResult.ps1')
+. (Join-Path $libRoot 'Split-CatalogEntry.ps1')
 . (Join-Path $libRoot 'Add-TodoProposal.ps1')
 . (Join-Path $libRoot 'Invoke-AllowlistedWeb.ps1')
 . (Join-Path $libRoot 'Get-ElevationMatrix.ps1')
@@ -410,32 +410,11 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
         }
     }
 
-    $validatedChecks = [System.Collections.Generic.List[object]]::new()
-    $invalidCatalogResults = [System.Collections.Generic.List[object]]::new()
-    $occupiedResultIds = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-    foreach ($seedEntry in @($catalog.checks)) {
-        if ($null -eq $seedEntry -or -not $seedEntry.PSObject.Properties['id']) { continue }
-        $seedId = [string]$seedEntry.id
-        if ($seedId -cmatch '^[a-z][a-z0-9-]*[a-z0-9]$') {
-            [void]$occupiedResultIds.Add($seedId)
-        }
-    }
-    $entryIndex = 0
-    foreach ($entry in @($catalog.checks)) {
-        try {
-            [void](Assert-CatalogEntry $entry -Because $catalogPath)
-            $validatedChecks.Add($entry)
-        } catch {
-            Write-MachineHealthLog "catalog_entry_invalid skip $($_.Exception.Message)"
-            $invalidResult = ConvertTo-InvalidCatalogEntryResult `
-                -Entry $entry `
-                -Index $entryIndex `
-                -ErrorMessage $_.Exception.Message `
-                -OccupiedIds @($occupiedResultIds)
-            $invalidCatalogResults.Add($invalidResult)
-            [void]$occupiedResultIds.Add([string]$invalidResult.id)
-        }
-        $entryIndex++
+    $split = Split-CatalogEntry -Checks @($catalog.checks) -Because $catalogPath
+    $validatedChecks = $split.Valid
+    $invalidCatalogResults = $split.InvalidResults
+    foreach ($invalidResult in $invalidCatalogResults) {
+        Write-MachineHealthLog "catalog_entry_invalid skip $($invalidResult.error)"
     }
 
     $windowsChecks = @($validatedChecks | Where-Object {

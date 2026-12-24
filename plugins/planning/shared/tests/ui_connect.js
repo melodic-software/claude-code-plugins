@@ -233,7 +233,8 @@ async function main() {
     ok("every link is http(s), the session's own, or a documented Claude scheme", odd.length === 0, odd.slice(0, 3).join(" "));
 
     ok("no page broke the server's CSP", (await rec.cspViolations()).length === 0);
-    ok("no page error", rec.errors.filter(m => !/Failed to load resource/.test(m)).length === 0, rec.errors.slice(0, 3).join(" | "));
+    const errs = rec.errors.filter(m => !/Failed to load resource/.test(m));
+    ok("no page error", errs.length === 0, errs.slice(0, 3).join(" | "));
   } catch (e) {
     ok("the suite ran to the end", false, String(e.stack || e).split("\n").slice(0, 3).join(" "));
   } finally { await browser.close(); }
