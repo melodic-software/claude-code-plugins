@@ -198,7 +198,7 @@ def repo_root(data_dir):
     return None
 
 
-def run_quiet(cmd):
+def run_quiet(cmd: list[str]) -> tuple[int, str, str] | None:
     try:
         p = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program
             cmd,
@@ -214,7 +214,7 @@ def run_quiet(cmd):
 
 
 @functools.cache
-def convention_home(repo):
+def convention_home(repo: Path | None):
     top = repo and run_quiet(["git", "-C", str(repo), "rev-parse", "--show-toplevel"])
     if not top or top[0] != 0 or not top[1]:
         return None, None, None

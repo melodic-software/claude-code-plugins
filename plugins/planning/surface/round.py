@@ -134,6 +134,7 @@ import re
 import shlex
 import sys
 from pathlib import Path
+from typing import Any
 
 if not sys.dont_write_bytecode:
     sys.dont_write_bytecode = True
@@ -214,6 +215,7 @@ from round_store import (
     CONTEXT_CAP,
     EXIT_REFUSED,
     TEXT_CAP,
+    add_history,
     find,
     load,
     log_activity,
@@ -318,13 +320,6 @@ def parse_affects(v):
     if v.strip().lower() == "none":
         return []
     return [x.strip() for x in v.split(",") if x.strip()]
-
-
-def add_history(q, text, kind=None, at=None, **extra):
-    line = {"at": at or now(), "by": "claude", "kind": kind, "text": text, **extra}
-    if kind is None:
-        del line["kind"]
-    q.setdefault("history", []).append(line)
 
 
 def mark_handled(doc, seqs):
@@ -607,7 +602,9 @@ def upstream_ids(doc, start):
     return seen
 
 
-def repoint_dependents(doc, new, old, repoint):
+def repoint_dependents(
+    doc: dict[str, Any], new: dict[str, Any], old: dict[str, Any], repoint: bool
+) -> tuple[list[str], list[dict[str, Any]]]:
     users = [
         x
         for x in doc["questions"]

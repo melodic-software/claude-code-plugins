@@ -112,17 +112,17 @@ def until(pred, seconds, interval=0.05):
     return value
 
 
-def temp_dir(case, prefix):
+def temp_dir(case: unittest.TestCase, prefix: str) -> Path:
     path = Path(tempfile.mkdtemp(prefix=prefix))
     case.addCleanup(shutil.rmtree, path, ignore_errors=True)
     return path
 
 
-def read_questions(d):
+def read_questions(d: str | Path) -> dict[str, Any]:
     return json.loads((Path(d) / "questions.json").read_text(encoding="utf-8"))
 
 
-def write_questions(d, doc):
+def write_questions(d: str | Path, doc: dict[str, Any]) -> None:
     (Path(d) / "questions.json").write_text(json.dumps(doc), encoding="utf-8")
 
 
@@ -1292,7 +1292,7 @@ class TestVisualOpenExpiry(unittest.TestCase):
             self.assertEqual(len(hub.opens), 1)
 
 
-def question(qid, **extra):
+def question(qid: str, **extra: Any) -> dict[str, Any]:
     return {
         "id": qid,
         "short": f"Short {qid}",
@@ -1304,7 +1304,7 @@ def question(qid, **extra):
     }
 
 
-def seed_questions(d, *qs):
+def seed_questions(d: str | Path, *qs: dict[str, Any]) -> None:
     doc = {"meta": {}, "rev": 1, "groups": [], "questions": list(qs)}
     write_questions(d, doc)
 
@@ -2068,7 +2068,7 @@ class TestAutoHandle(OpsCase):
         self.assertIn("handled", data.get("error", ""))
 
 
-def seed_restatement(d, rev):
+def seed_restatement(d: str | Path, rev: int) -> None:
     doc = read_questions(d)
     doc["restatement"] = {"rev": rev, "at": "t", "sections": {"goal": "Ship it."}}
     write_questions(d, doc)

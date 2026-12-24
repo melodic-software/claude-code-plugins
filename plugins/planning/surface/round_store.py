@@ -56,6 +56,25 @@ def now() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
+def add_history(
+    q: dict[str, Any],
+    text: str,
+    kind: str | None = None,
+    at: str | None = None,
+    **extra: Any,
+) -> None:
+    line: dict[str, Any] = {
+        "at": at or now(),
+        "by": "claude",
+        "kind": kind,
+        "text": text,
+        **extra,
+    }
+    if kind is None:
+        del line["kind"]
+    q.setdefault("history", []).append(line)
+
+
 def warn(msg: str) -> None:
     print(f"warning: {msg}", file=sys.stderr)
 
