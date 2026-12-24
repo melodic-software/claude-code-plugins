@@ -795,7 +795,9 @@ check_segment() {
 }
 
 if ((${#COMMAND} > MAX_COMMAND_LEN)); then
-  echo "BLOCKED: command over $MAX_COMMAND_LEN chars is too long to check. Split it into shorter commands." >&2
+  _bdg_msg=""
+  guard::too_long_to _bdg_msg "$MAX_COMMAND_LEN"
+  printf '%s\n' "$_bdg_msg" >&2
   emit_tel "blocked" "too-long"
   exit 2
 fi

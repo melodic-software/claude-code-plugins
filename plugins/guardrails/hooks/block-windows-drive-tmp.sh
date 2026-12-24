@@ -72,7 +72,11 @@ block() {
 }
 
 if ((${#COMMAND} > MAX_COMMAND_LEN)); then
-  block "too-long"
+  _bwdt_msg=""
+  guard::too_long_to _bwdt_msg "$MAX_COMMAND_LEN"
+  printf '%s\n' "$_bwdt_msg" >&2
+  emit_tel "blocked" "too-long"
+  exit 2
 fi
 
 norm_lower() {

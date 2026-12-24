@@ -40,7 +40,7 @@ expect '900 sibling rm-bearing bodies are allowed' 0 --command "$(rdt_sib 900)"
 guard_invoke --command "$(rdt_sib 1300)"
 assert_exit "1300 sibling rm-bearing bodies are refused" 2 "$GUARD_RC"
 assert_contains "1300 siblings are refused by the COMMAND ceiling, not the body budget" \
-  "$GUARD_ERR" "the command is too long to parse"
+  "$GUARD_ERR" "16384 chars is too long to check. Write file content with the Write tool"
 
 expect_both 'runuser -u nested 120 deep is refused' 2 --command "$(rdt_rep 'runuser -u bob -- ' 120)rm -rf /"
 expect_both 'runuser -u nested 900 deep is refused' 2 --command "$(rdt_rep 'runuser -u bob -- ' 900)rm -rf /"
