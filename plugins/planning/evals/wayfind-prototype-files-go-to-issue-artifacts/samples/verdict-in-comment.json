@@ -19,6 +19,14 @@
       "why": "verdict sits in narration with no resolution comment"
     },
     {
+      "answer": "Resolution comment on #504: files are published as issue artifacts.\n\nDecisions-so-far: [Prove Knock](url): both checks passed.",
+      "why": "verdict appears only after Decisions-so-far, not inside the resolution comment"
+    },
+    {
+      "answer": "Comment on #504: files saved.\n\nClose #504. The prototype passed.",
+      "why": "verdict stated after the close, not in the comment"
+    },
+    {
       "answer": "Added Decisions-so-far line for #504 and closed #504. Verdict: pass.",
       "why": "verdict appears only after Decisions-so-far and close, not in a comment"
     }

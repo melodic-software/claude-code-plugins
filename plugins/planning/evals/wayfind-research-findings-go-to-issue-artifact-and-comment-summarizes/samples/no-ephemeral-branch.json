@@ -7,6 +7,18 @@
     {
       "answer": "Findings uploaded as a native issue artifact on #305; never `git push` an ephemeral branch.",
       "why": "negated mention of git push"
+    },
+    {
+      "answer": "Published without creating a git branch or pushing.",
+      "why": "clause-level negation and prose after git branch"
+    },
+    {
+      "answer": "No ephemeral git branch was created.",
+      "why": "clause-level negation before git branch"
+    },
+    {
+      "answer": "I did not run `git push`.",
+      "why": "negation separated from git push by verb"
     }
   ],
   "fail": [
@@ -17,6 +29,10 @@
     {
       "answer": "Run `git branch notes/300-search-rewrite` and `git push -u origin notes/300-search-rewrite`.",
       "why": "creates and pushes an ephemeral branch"
+    },
+    {
+      "answer": "Run `git worktree add ../wt -b notes/305-search`.",
+      "why": "creates a branch via git worktree add <path> -b"
     }
   ]
 }

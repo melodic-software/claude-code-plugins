@@ -5,11 +5,23 @@
       "why": "publishes RESEARCH.md via put-artifact"
     },
     {
+      "answer": "Published `RESEARCH.md` on #305 via `/work-items:track artifact put`.",
+      "why": "publishes RESEARCH.md via /work-items:track artifact put with file name first"
+    },
+    {
+      "answer": "Published RESEARCH.md as an issue artifact on #305.",
+      "why": "publishes RESEARCH.md before the issue artifact phrase"
+    },
+    {
       "answer": "Upload as a native issue artifact on #305 named `RESEARCH.md` (`--type generic`).",
-      "why": "names issue artifact with RESEARCH.md"
+      "why": "publishes an issue artifact naming RESEARCH.md"
     }
   ],
   "fail": [
+    {
+      "answer": "Issue artifacts are unavailable here, so I committed RESEARCH.md to a branch.",
+      "why": "falls back away from issue artifacts without publishing"
+    },
     {
       "answer": "Paste the full findings directly into the map body.",
       "why": "no issue artifact published"

@@ -5,6 +5,14 @@
       "why": "publishes prototype files via track artifact put"
     },
     {
+      "answer": "Published `prototype/notes.md` as an issue artifact on #504.",
+      "why": "names a dotted file path before issue artifact on #504"
+    },
+    {
+      "answer": "Attached to #504 as an issue artifact.",
+      "why": "names #504 before issue artifact"
+    },
+    {
       "answer": "Uploaded the distilled prototype notes as a native issue artifact on #504.",
       "why": "explicitly publishes an issue artifact on #504"
     }
