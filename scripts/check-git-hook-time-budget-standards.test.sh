@@ -124,6 +124,52 @@ fi
 mv "$TMP/format-grouped.yaml" "$std_dir/components/lefthook/format-grouped.yaml"
 cp "$TMP/readable-lefthook.yml" "$r/lefthook.yml"
 
+cp "$std_dir/components/lefthook/format-grouped.yaml" "$TMP/format-grouped.yaml"
+cat >>"$std_dir/components/lefthook/format-grouped.yaml" <<'YAML'
+          - name: standards-dockerfile
+            script: standards-dockerfile.sh
+            runner: sh
+            args: "{staged_files}"
+            glob:
+              - "*Dockerfile*"
+              - "**/*Dockerfile*"
+          - name: standards-jq
+            script: standards-jq.sh
+            runner: sh
+            args: "{staged_files}"
+            glob:
+              - "*.jq"
+              - "**/*.jq"
+          - name: standards-settings
+            script: standards-settings.sh
+            runner: sh
+YAML
+# shellcheck disable=SC2016
+{
+  printf '%s\n' '#!/bin/sh' 'grep -q "^FROM " "$1"' >"$std_dir/.lefthook/pre-commit/standards-dockerfile.sh"
+  printf '%s\n' '#!/bin/sh' 'jq -n --arg item "" -f "$1"' >"$std_dir/.lefthook/pre-commit/standards-jq.sh"
+  printf '%s\n' '#!/bin/sh' 'git show HEAD:automation.json | grep -q "$(cat .git/info/lefthook-remotes/standards/settings)"' \
+    >"$std_dir/.lefthook/pre-commit/standards-settings.sh"
+}
+timed_new_entries() {
+  local what=$1 entry
+  STANDARDS_DIR="$std_dir" ci_gate --root "$r" --force --sizes 10000 --budget-ms $((9000 * x))
+  for entry in standards-dockerfile standards-jq standards-settings; do
+    if ((rc == 0)) && grep -qE "^  $entry +[0-9.]+ s .* exit 0$" <<<"$out"; then
+      ok "$entry is timed on the largest fixture, $what"
+    else
+      fail "$entry should be timed and exit 0, $what (rc=$rc): $out"
+    fi
+  done
+}
+echo '"checks"' >"$std_dir/settings"
+timed_new_entries "with no automation.json in the root"
+echo '"from-the-root"' >"$std_dir/settings"
+echo '{ "checks": { "from-the-root": true } }' >"$r/automation.json"
+timed_new_entries "with the root's automation.json"
+rm "$r/automation.json" "$std_dir/settings"
+mv "$TMP/format-grouped.yaml" "$std_dir/components/lefthook/format-grouped.yaml"
+
 for missing_line in \
   'standards-format-shell: some-checker (or sc / sc-windows-amd64) is not on PATH. Install it: https://example.invalid' \
   'FAIL: some-checker missing. Install: https://example.invalid'; do
