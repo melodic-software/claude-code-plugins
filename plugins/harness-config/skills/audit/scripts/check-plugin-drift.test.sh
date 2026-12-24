@@ -659,7 +659,7 @@ assert_contains "case-20: displayed pair shows the CR as ?" "$out" "frontend-des
 assert_jq "case-20: JSON pair keeps the CR and is labeled heuristic" "$OUTPUT_JSON_PATH" \
   '.[0].renames == [{from: "frontend-design\r", to: "frontend-designer", marketplace: "mk", source: "heuristic"}]'
 
-defs=$(sed -n "/^JQ_DEFS='/,/'\$/p" "$SCRIPT")
+defs=$(<"$SCRIPT_DIR/plugin-catalog.jq")
 unbound=""
 while IFS= read -r var; do
   [[ -z "$var" ]] && continue
@@ -667,7 +667,7 @@ while IFS= read -r var; do
     unbound+="$var "
   fi
 done < <(grep -oE '\$[A-Za-z_]+' <<<"$defs" | sort -u)
-assert_eq "case-21: JQ_DEFS names no unbound variable" "" "$unbound"
+assert_eq "case-21: plugin-catalog.jq names no unbound variable" "" "$unbound"
 
 case_dir=$(make_fixture_dir)
 write_settings "$case_dir/settings.json" '{"enabledPlugins": {"a@mk": true}}'

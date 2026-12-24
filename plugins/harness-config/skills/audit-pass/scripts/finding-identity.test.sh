@@ -212,16 +212,16 @@ else
   expect_run "a malformed record is refused rather than appended" 4 \
     validate-record --record '{bad json}'
 
-  COPY="$TEST_TMPDIR/no-site-cap.sh"
-  sed '/if len(sites) > 2:/,+4d' "$SCRIPT" >"$COPY"
+  COPY="$TEST_TMPDIR/no-site-cap"
+  copy_with_edit "$SCRIPT_DIR/validate_record.py" "$COPY" '/if len(sites) > 2:/,+4d'
   rc=0
-  bash "$COPY" validate-record --record "$THREE" >/dev/null 2>&1 || rc=$?
+  bash "$COPY/finding-identity.sh" validate-record --record "$THREE" >/dev/null 2>&1 || rc=$?
   assert_exit "without the site cap a three-site record is accepted" 0 "$rc"
 
-  COPY2="$TEST_TMPDIR/no-identity-check.sh"
-  sed '/if "identity" not in rec or rec\["identity"\] is None:/,+1d' "$SCRIPT" >"$COPY2"
+  COPY2="$TEST_TMPDIR/no-identity-check"
+  copy_with_edit "$SCRIPT_DIR/validate_record.py" "$COPY2" '/if "identity" not in rec or rec\["identity"\] is None:/,+1d'
   rc=0
-  OUT=$(bash "$COPY2" validate-record --record '{"record":"finding","identity":null}' 2>&1) || rc=$?
+  OUT=$(bash "$COPY2/finding-identity.sh" validate-record --record '{"record":"finding","identity":null}' 2>&1) || rc=$?
   assert_ne "without the identity check the null record no longer hits that refusal" \
     "invalid: a finding record requires an identity block; identity was absent or null" "$OUT"
 
@@ -301,12 +301,12 @@ else
   expect_run "two anchor spellings that disagree are refused" 4 \
     validate-record --record "$(mk_engine_record '{"surface":"a.md","anchor/v1":"s:","anchor":"e:0123456789ab:0a1b2c3d"}' "\"finding_id\":\"$ENGINE_ID\"")"
 
-  COPY3="$TEST_TMPDIR/prefix-anchor-check.sh"
-  sed 's/if not ANCHOR_RE.match(anchor):/if not (anchor == "s:" or anchor.startswith("e:")):/' \
-    "$SCRIPT" >"$COPY3"
+  COPY3="$TEST_TMPDIR/prefix-anchor-check"
+  copy_with_edit "$SCRIPT_DIR/validate_record.py" "$COPY3" \
+    's/if not ANCHOR_RE.match(anchor):/if not (anchor == "s:" or anchor.startswith("e:")):/'
   GARBAGE_REC=$(mk_anchor_record 'e:garbage')
   rc=0
-  bash "$COPY3" validate-record --record "$GARBAGE_REC" >/dev/null 2>&1 || rc=$?
+  bash "$COPY3/finding-identity.sh" validate-record --record "$GARBAGE_REC" >/dev/null 2>&1 || rc=$?
   assert_exit "with only the prefix test e:garbage is accepted" 0 "$rc"
   expect_run "and the real guard refuses the same record" 4 \
     validate-record --record "$GARBAGE_REC"

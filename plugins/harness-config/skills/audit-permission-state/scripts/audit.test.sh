@@ -10,7 +10,7 @@ source "$SCRIPT_DIR/test-helpers.sh"
 copy_scripts() {
   local real
   mkdir -p "$1"
-  for real in "$SCRIPT_DIR"/*.sh; do
+  for real in "$SCRIPT_DIR"/*.{sh,awk,jq,py}; do
     case "$(basename "$real")" in
       *.test.sh) continue ;;
       *) cp "$real" "$1/" ;;

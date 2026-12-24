@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 usage() {
   cat <<'EOF'
 draft-automode-block.sh — compose an autoMode block from interview answers.
@@ -47,78 +49,4 @@ if [[ -z "${answers//[[:space:]]/}" ]]; then
   exit 2
 fi
 
-printf '%s\n' "$answers" | jq -Rn '
-  def trim: sub("^[[:space:]]+"; "") | sub("[[:space:]]+$"; "");
-
-  # Entry text follows the shape `claude auto-mode critique` recommends: a
-  # label, then bulleted COVERED / NOT COVERED, then one line of rationale.
-  # Conditions the classifier cannot evaluate from a transcript are the
-  # documented weakness, so the interview is what keeps them out -- this only
-  # renders what it was given.
-  def bullets($heading; $items):
-    if ($items | length) > 0 then [$heading] + ($items | map("- " + trim)) else [] end;
-  def render($e):
-    ($e.why | trim) as $why
-    | [ "\($e.label | trim):" ]
-      + bullets("COVERED:"; $e.covered)
-      + bullets("NOT COVERED:"; $e.not)
-      + (if $why != "" then ["Why: " + $why] else [] end)
-    | join("\n");
-  def flush: if .current != null then .entries += [.current] else . end;
-
-  reduce (inputs | select(test("[^[:space:]]"))) as $line (
-      {section: null, current: null, entries: []};
-      ($line | capture("^[[:space:]]*(?<key>section|label|covered|not|why)[[:space:]]+(?<value>.*)$") // null) as $rec
-      | if $rec == null then .
-        elif $rec.key == "section" then
-          flush
-          | .section = ($rec.value | trim)
-          | .current = null
-        elif $rec.key == "label" then
-          flush
-          | .current = {section: .section, label: $rec.value, covered: [], not: [], why: ""}
-        elif .current == null then .
-        elif $rec.key == "covered" then .current.covered += [$rec.value]
-        elif $rec.key == "not" then .current.not += [$rec.value]
-        else .current.why = $rec.value
-        end
-    )
-  | flush
-  | .entries
-  # Only the four documented sections are emitted. A drafter that happily wrote
-  # `bogus_section` (or "") into an autoMode block would be manufacturing
-  # exactly the "written where nothing reads it" defect its audit sibling
-  # exists to find -- the one thing an authoring tool must never produce.
-  | map(select(.section != null and (.label | test("[^[:space:]]"))))
-  # FAIL CLOSED on an unknown section rather than skipping it with a warning.
-  #
-  # Skipping printed a warning on stderr and valid JSON on stdout, which is
-  # correct until the caller captures both together -- and agent tooling merges
-  # streams by default, so the merged stream was not parseable JSON. Failing
-  # loudly makes that impossible: there is no partial output left to corrupt.
-  # It also matches the posture every script here already takes, where a
-  # non-zero exit means "could not run" and never "found nothing". The cost is
-  # nil: an unknown section is a typo in composed input, free to fix and rerun.
-  #
-  # A `_warnings` key inside the JSON was considered and rejected -- it would
-  # land in the pasted autoMode block as a section the classifier does not read,
-  # manufacturing the exact defect this check exists to prevent.
-  | (map(select(.section | IN("environment", "allow", "soft_deny", "hard_deny") | not))
-     | map(.section) | unique) as $unknown
-  | (if ($unknown | length) > 0 then
-       ("draft-automode-block.sh: unknown section(s): " + ($unknown | join(", "))
-        + " -- the classifier reads only environment, allow, soft_deny and hard_deny. Nothing was drafted; fix the section name and rerun."
-        | halt_error(2))
-     else . end)
-  # Past the gate above every remaining section name is one of the four, so no
-  # second filter is needed here -- an unknown one cannot reach this point.
-  | group_by(.section)
-  | map({
-      key: .[0].section,
-      # "$defaults" leads every section: customizing REPLACES the built-in list
-      # rather than adding to it, so a section without it silently discards
-      # every shipped rule -- the exact defect the audit sibling reports.
-      value: (["$defaults"] + map(render(.)))
-    })
-  | from_entries
-'
+printf '%s\n' "$answers" | jq -Rn -f "$SCRIPT_DIR/draft-automode-block.jq"

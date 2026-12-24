@@ -420,7 +420,7 @@ if script -qec true /dev/null </dev/null >/dev/null 2>&1; then
   }
   LONE="$TEST_TMPDIR/lone"
   mkdir -p "$LONE"
-  cp "$SCRIPT_DIR"/*.sh "$LONE/"
+  cp "$SCRIPT_DIR"/*.{sh,awk} "$LONE/"
   rm "$LONE/permission-state.sh"
   for stage in "permission-merge merge" "permission-plane-lint lint" "managed-conformance report on"; do
     rc=0
