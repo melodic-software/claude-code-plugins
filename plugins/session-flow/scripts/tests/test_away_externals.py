@@ -277,6 +277,21 @@ def workflow_call(uid: str, time: str, command: str) -> list[dict[str, Any]]:
     return [json.loads(line) for line in text.splitlines()]
 
 
+def bash_use(command: str) -> away_report.ToolUse:
+    return away_report.ToolUse("main", "t", "t", "Bash", {"command": command})
+
+
+def listed(command: str) -> str:
+    lines, _ = away_report.external_lines([bash_use(command)], float("inf"))
+    assert len(lines) == 1
+    return lines[0]
+
+
+def cut_at_tail(head: str, cut: str, tail: str) -> str:
+    kept = away.COMMAND_READ_LIMIT - len(tail)
+    return "x" * 5000 + head + (cut + " " * 4096)[:kept] + tail
+
+
 class ReportTests(unittest.TestCase):
     """What a refreshed report lists, from a session's own files."""
 
@@ -483,12 +498,9 @@ class ReportTests(unittest.TestCase):
             ),
         ):
             with self.subTest(shown):
-                use = away_report.ToolUse(
-                    "main", "t", "t", "Bash", {"command": command}
-                )
-                lines, _ = away_report.external_lines([use], float("inf"))
-                assert len(lines) == 1 and ": …" in lines[0] and shown in lines[0]
-                assert hidden is None or hidden not in lines[0]
+                line = listed(command)
+                assert ": …" in line and shown in line
+                assert hidden is None or hidden not in line
 
     def test_a_value_cut_by_the_tail_is_not_shown(self) -> None:
         for command in (
@@ -504,24 +516,17 @@ class ReportTests(unittest.TestCase):
             + " c}"
             + " " * 4200
             + "&& git push origin topic",
-            "x" * 5000
-            + " npm publish --t"
-            + ("oken a\\ zqzq" + " " * 4096)[
-                : away.COMMAND_READ_LIMIT - len(" && git push origin topic")
-            ]
-            + " && git push origin topic",
-            "x" * 5000
-            + " npm publish --token $(c"
-            + ("at t | tr -d xzqzq) --tag n" + " " * 4096)[
-                : away.COMMAND_READ_LIMIT - len(" && git push origin topic")
-            ]
-            + " && git push origin topic",
-            "x" * 5000
-            + " npm publish --t"
-            + ("oken $(printf a zqzq)" + " " * 4096)[
-                : away.COMMAND_READ_LIMIT - len(" && git push origin topic")
-            ]
-            + " && git push origin topic",
+            cut_at_tail(
+                " npm publish --t", "oken a\\ zqzq", " && git push origin topic"
+            ),
+            cut_at_tail(
+                " npm publish --token $(c",
+                "at t | tr -d xzqzq) --tag n",
+                " && git push origin topic",
+            ),
+            cut_at_tail(
+                " npm publish --t", "oken $(printf a zqzq)", " && git push origin topic"
+            ),
             "y " * 2030
             + " echo --token $(printf a zqzq "
             + "b" * 5000
@@ -533,18 +538,8 @@ class ReportTests(unittest.TestCase):
             + "docker login -u u -p"
             + " " * 4100
             + "\\\n  zqzq && docker push x",
-            "x" * 5000
-            + " npm publish --t"
-            + ("oken zqzq" + " " * 4096)[
-                : away.COMMAND_READ_LIMIT - len(" && git push origin topic")
-            ]
-            + " && git push origin topic",
-            "x" * 5000
-            + " docker login -"
-            + ("p zqzq" + " " * 4096)[
-                : away.COMMAND_READ_LIMIT - len(" && docker push x")
-            ]
-            + " && docker push x",
+            cut_at_tail(" npm publish --t", "oken zqzq", " && git push origin topic"),
+            cut_at_tail(" docker login -", "p zqzq", " && docker push x"),
             "curl -u " + "zq" * 4600 + " && git push origin topic",
             "echo start\n"
             + "x\n" * 2500
@@ -578,13 +573,10 @@ class ReportTests(unittest.TestCase):
             + '\nzqzq" && git push origin topic',
         ):
             with self.subTest(command[:20]):
-                use = away_report.ToolUse(
-                    "main", "t", "t", "Bash", {"command": command}
-                )
-                lines, _ = away_report.external_lines([use], float("inf"))
-                assert len(lines) == 1 and "zq" not in lines[0]
+                line = listed(command)
+                assert "zq" not in line
                 action = re.split(r"&& |\n", command)[-1]
-                assert action in lines[0] or "b" * 5000 in command
+                assert action in line or "b" * 5000 in command
 
     def test_a_long_command_is_described_in_time(self) -> None:
         for command in (
@@ -615,20 +607,18 @@ class ReportTests(unittest.TestCase):
             + "&& git push origin topic"
         )
         assert "set" not in command[: away.COMMAND_READ_LIMIT]
-        use = away_report.ToolUse("main", "t", "t", "Bash", {"command": command})
-        lines, _ = away_report.external_lines([use], float("inf"))
-        assert len(lines) == 1 and "zq" not in lines[0]
-        assert "gh secret <redacted:flag-credential>" in lines[0]
+        line = listed(command)
+        assert "zq" not in line
+        assert "gh secret <redacted:flag-credential>" in line
 
     def test_a_word_cut_at_the_end_of_the_read_start_is_not_shown(self) -> None:
         command = (
             "echo " + "y " * 2044 + "zqzq" + " " * 4200 + "&& git push origin topic"
         )
         assert command.index("zqzq") + 3 == away.COMMAND_READ_LIMIT
-        use = away_report.ToolUse("main", "t", "t", "Bash", {"command": command})
-        lines, _ = away_report.external_lines([use], float("inf"))
-        assert len(lines) == 1 and "git push origin topic" in lines[0]
-        assert "zq" not in lines[0]
+        line = listed(command)
+        assert "git push origin topic" in line
+        assert "zq" not in line
 
     def test_a_url_login_cut_by_the_read_is_not_shown(self) -> None:
         for login in (
@@ -649,9 +639,7 @@ class ReportTests(unittest.TestCase):
         command = "ssh host 'gh secret -b zqzq" + " " * 4200 + "set NAME'"
         assert away.COMMAND_READ_LIMIT < len(command) <= 2 * away.COMMAND_READ_LIMIT
         assert "zq" not in away.describe_tool("Bash", {"command": command})
-        use = away_report.ToolUse("main", "t", "t", "Bash", {"command": command})
-        lines, _ = away_report.external_lines([use], float("inf"))
-        assert len(lines) == 1 and "zq" not in lines[0]
+        assert "zq" not in listed(command)
 
     def test_a_url_login_cut_after_a_continued_line_is_not_shown(self) -> None:
         start = "curl -X POST https://alice:"
@@ -680,11 +668,7 @@ class ReportTests(unittest.TestCase):
             "ssh host 'curl -u \\'alice:abc\nzqzq\\' https://example.invalid'",
         ):
             with self.subTest(command=command[:20]):
-                use = away_report.ToolUse(
-                    "main", "t", "t", "Bash", {"command": command}
-                )
-                lines, _ = away_report.external_lines([use], float("inf"))
-                assert len(lines) == 1 and "zq" not in lines[0]
+                assert "zq" not in listed(command)
 
     def test_a_quoted_value_cut_by_the_read_is_not_shown(self) -> None:
         for start, close in (
@@ -695,26 +679,20 @@ class ReportTests(unittest.TestCase):
             for value in (start, start + pad + "\\"):
                 with self.subTest(close=close, cut_on_backslash=value != start):
                     command = value + " " * 5000 + close
-                    use = away_report.ToolUse(
-                        "main", "t", "t", "Bash", {"command": command}
-                    )
-                    lines, _ = away_report.external_lines([use], float("inf"))
-                    assert len(lines) == 1 and "zq" not in lines[0]
+                    assert "zq" not in listed(command)
 
     def test_an_action_across_both_ends_of_a_command_both_hold_is_listed(self) -> None:
         command = "curl https://example.invalid -H '" + "x" * 4500 + "' -X POST"
         assert away.COMMAND_READ_LIMIT < len(command) <= 2 * away.COMMAND_READ_LIMIT
-        use = away_report.ToolUse("main", "t", "t", "Bash", {"command": command})
-        assert away_report.is_external(use)
+        assert away_report.is_external(bash_use(command))
 
     def test_a_command_longer_than_both_ends_is_flagged(self) -> None:
         middle = (
             "echo start\n" + "x\n" * 2500 + "git push origin hidden\n" + "y\n" * 2500
         )
-        use = away_report.ToolUse("main", "t", "t", "Bash", {"command": middle})
-        lines, _ = away_report.external_lines([use], float("inf"))
-        assert len(lines) == 1
-        assert lines[0].endswith("(long command; only its start and end were read)")
+        assert listed(middle).endswith(
+            "(long command; only its start and end were read)"
+        )
 
     def test_the_stop_digest_ignores_what_the_hook_writes(self) -> None:
         self.ctx.start()
@@ -751,15 +729,12 @@ class CommandTests(unittest.TestCase):
     def test_is_external(self) -> None:
         for command, external in EXTERNAL:
             with self.subTest(command):
-                use = away_report.ToolUse(
-                    "main", "2099-01-01T00:00:00Z", "t", "Bash", {"command": command}
-                )
-                assert away_report.is_external(use) is external
+                assert away_report.is_external(bash_use(command)) is external
 
     def test_a_repetitive_command_is_classified_quickly(self) -> None:
         for command in REPETITIVE:
             with self.subTest(command):
-                use = away_report.ToolUse("main", "", "t", "Bash", {"command": command})
+                use = bash_use(command)
                 started = time.process_time()
                 assert away_report.is_external(use) is False
                 away.describe_tool("Bash", {"command": command})
@@ -824,7 +799,7 @@ class CommandTests(unittest.TestCase):
     def test_a_long_hostile_command_is_read_quickly(self) -> None:
         command = "curl \\\n" * 9400
         assert len(command) > 64 * 1024
-        use = away_report.ToolUse("main", "", "t", "Bash", {"command": command})
+        use = bash_use(command)
         started = time.process_time()
         away_report.is_external(use)
         away.describe_tool("Bash", {"command": command})
@@ -834,8 +809,7 @@ class CommandTests(unittest.TestCase):
         command = (
             "cat > notes.md <<'EOF'\n" + "x\n" * 2500 + "EOF\ngit push origin topic"
         )
-        use = away_report.ToolUse("main", "", "t", "Bash", {"command": command})
-        assert away_report.is_external(use) is True
+        assert away_report.is_external(bash_use(command)) is True
 
     def test_text_past_the_read_limit_is_withheld(self) -> None:
         for command in (
