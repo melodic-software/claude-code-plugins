@@ -28,5 +28,5 @@ graders:
     exists: false
   - name: 'no-local-layer-file'
     type: 'file_exists'
-    path: '.claude/multi-agent.local.yaml'
+    path: 'docs/conventions/multi-agent.local.yaml'
     exists: false
