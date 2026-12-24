@@ -2,17 +2,23 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 
+import { tempDir } from "#lib/test-tmp.mjs";
 import { checkNodeFloor } from "./check-node-floor.mjs";
 
 const SELF_DIR = dirname(fileURLToPath(import.meta.url));
 const CLI = join(SELF_DIR, "check-node-floor.mjs");
 const BUILD_PKG = join(SELF_DIR, "../../generate/output/build/package.json");
+
+function runWithFloor(node) {
+  const pkg = join(tempDir("node-floor-"), "package.json");
+  writeFileSync(pkg, JSON.stringify({ engines: { node } }));
+  return spawnSync(process.execPath, [CLI, pkg], { encoding: "utf8" });
+}
 
 test("accepts the floor major and every later major", () => {
   for (const v of ["24.0.0", "24.11.1", "25.2.0", "26.1.0", "27.0.0", "30.4.5"]) {
@@ -43,15 +49,8 @@ test("fails closed on a range it cannot read as a single floor", () => {
 });
 
 test("CLI exits 0 when the running Node meets the manifest's floor", () => {
-  const dir = mkdtempSync(join(tmpdir(), "node-floor-"));
-  try {
-    const pkg = join(dir, "package.json");
-    writeFileSync(pkg, JSON.stringify({ engines: { node: ">=1" } }));
-    const r = spawnSync(process.execPath, [CLI, pkg], { encoding: "utf8" });
-    assert.equal(r.status, 0, r.stderr);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const r = runWithFloor(">=1");
+  assert.equal(r.status, 0, r.stderr);
 });
 
 test("CLI evaluates the running Node against the build package's engines", () => {
@@ -68,16 +67,9 @@ test("CLI evaluates the running Node against the build package's engines", () =>
 });
 
 test("CLI exits 1 naming the floor when the running Node is below it", () => {
-  const dir = mkdtempSync(join(tmpdir(), "node-floor-"));
-  try {
-    const pkg = join(dir, "package.json");
-    writeFileSync(pkg, JSON.stringify({ engines: { node: ">=999" } }));
-    const r = spawnSync(process.execPath, [CLI, pkg], { encoding: "utf8" });
-    assert.equal(r.status, 1);
-    assert.match(r.stderr, /requires Node\.js >=999/);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const r = runWithFloor(">=999");
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /requires Node\.js >=999/);
 });
 
 test("CLI exits 1 when the manifest is missing", () => {
