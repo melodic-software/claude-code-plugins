@@ -78,7 +78,7 @@ override gitignore (`.claude/**/*.local.*`); it never edits your `.gitignore`.
 ## Install
 
 Add the marketplace and install `github` as the root README's
-[Use this marketplace](https://github.com/melodic-software/claude-code-plugins/blob/main/README.md#use-this-marketplace) section shows.
+[Use this marketplace](../../README.md#use-this-marketplace) section shows.
 
 ## Configuration
 
