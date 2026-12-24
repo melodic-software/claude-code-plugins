@@ -211,6 +211,9 @@ class DirCase(unittest.TestCase):
     def op(self, name, **fields):
         return self.rp("apply", "--file", self.ops_file(name, fields))
 
+    def op_ok(self, name: str, **fields: Any) -> str:
+        return self.ok("apply", "--file", self.ops_file(name, fields))
+
     def op_refused(self, name, **fields):
         return self.assert_refused("apply", "--file", self.ops_file(name, fields))
 
@@ -756,39 +759,28 @@ class TestAffects(DirCase):
         self.assertIn("`affects`", out)
 
     def test_reply_rec_stores_affects_on_the_history_line(self):
-        rc, out, err = self.op(
-            "reply", id="Q1", rec="New.", affects="Q2,Q3", keepAlternatives=True
-        )
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("reply", id="Q1", rec="New.", affects="Q2,Q3", keepAlternatives=True)
         self.assertEqual(self.q("Q1")["history"][-1]["affects"], ["Q2", "Q3"])
 
     def test_revise_rec_affects_none_is_an_empty_list(self):
-        rc, out, err = self.op(
-            "revise", id="Q1", rec="New.", affects="none", keepAlternatives=True
-        )
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("revise", id="Q1", rec="New.", affects="none", keepAlternatives=True)
         self.assertEqual(self.q("Q1")["history"][-1]["affects"], [])
 
     def test_revise_line_records_the_fields_it_changed(self):
-        rc, out, err = self.op("revise", id="Q1", title="New title?", short="New short")
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("revise", id="Q1", title="New title?", short="New short")
         self.assertEqual(self.q("Q1")["history"][-1]["changed"], ["title", "short"])
-        rc, out, err = self.op(
-            "revise", id="Q1", rec="New.", affects="none", keepAlternatives=True
-        )
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("revise", id="Q1", rec="New.", affects="none", keepAlternatives=True)
         self.assertEqual(self.q("Q1")["history"][-1]["changed"], ["recommendation"])
 
     def test_reply_without_rec_needs_no_affects(self):
-        rc, out, err = self.op("reply", id="Q1", text="Thread only.")
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("reply", id="Q1", text="Thread only.")
+        self.assertEqual(self.q("Q1")["recommendation"], "Yes. It keeps things simple.")
+        self.assertNotIn("affects", self.q("Q1")["history"][-1])
 
     def test_note_without_a_reply_target_says_posted_and_can_need_an_answer(self):
-        rc, out, err = self.op("note-reply", text="FYI.")
-        self.assertEqual(rc, 0, out + err)
+        out = self.op_ok("note-reply", text="FYI.")
         self.assertIn("Note posted", out)
-        rc, out, err = self.op("note-reply", text="Which one?", needsAnswer=True)
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("note-reply", text="Which one?", needsAnswer=True)
         notes = self.doc()["notes"]
         self.assertNotIn("needsAnswer", notes[0])
         self.assertTrue(notes[1]["needsAnswer"])
@@ -810,8 +802,7 @@ class TestAffects(DirCase):
         for name in ("reply", "revise"):
             out = self.op_refused(name, **rec)
             self.assertIn("refused", out)
-            rc, out, err = self.op(name, **rec, force=True)
-            self.assertEqual(rc, 0, out + err)
+            self.op_ok(name, **rec, force=True)
 
     def test_withdrawn_and_undo_events_do_not_block_a_revision(self):
         events = [
@@ -819,10 +810,9 @@ class TestAffects(DirCase):
             page_event(2, "Q1", "undo", undoSeq=1),
         ]
         self.write_events(events)
-        rc, out, err = self.op(
+        self.op_ok(
             "revise", id="Q1", rec="New.", affects="none", seq=1, keepAlternatives=True
         )
-        self.assertEqual(rc, 0, out + err)
         self.write_events([*events, page_event(3, "Q1", "accept")])
         out = self.op_refused(
             "revise",
@@ -847,8 +837,7 @@ class TestRevise(DirCase):
             self.assertIn("R-I", out)
 
     def test_revise_with_two_alternatives_saves(self):
-        rc, out, err = self.op("revise", id="Q1", alternatives=["a:One", "b:Two"])
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("revise", id="Q1", alternatives=["a:One", "b:Two"])
         self.assertEqual([a["key"] for a in self.q("Q1")["alternatives"]], ["a", "b"])
 
 
@@ -879,12 +868,11 @@ class TestContextField(DirCase):
         self.assertIn("Q4 context links a repo file by branch", err)
 
     def test_revise_context_records_the_change(self):
-        rc, out, err = self.op(
+        self.op_ok(
             "revise",
             id="Q1",
             context="Jobs share it ([ci](https://example.com/ci#cache)).",
         )
-        self.assertEqual(rc, 0, out + err)
         q = self.q("Q1")
         self.assertEqual(
             q["context"], "Jobs share it ([ci](https://example.com/ci#cache))."
@@ -902,8 +890,7 @@ class TestContextField(DirCase):
 
 class TestSharedQuestionShape(DirCase):
     def test_short_is_capped_at_80_on_every_write_path(self):
-        rc, out, err = self.op("revise", id="Q1", short="x" * 80)
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("revise", id="Q1", short="x" * 80)
         for args in (
             (
                 "apply",
@@ -935,11 +922,10 @@ class TestSharedQuestionShape(DirCase):
             {"key": "a", "text": "No", "tradeoff": "Two writers"},
             {"key": "b", "text": "Later"},
         ]
-        rc, out, err = self.run_ops(
+        self.apply(
             {"op": "revise", "id": "Q1", "alternatives": alts},
             {"op": "add", "question": question("Q4", alternatives=alts)},
         )
-        self.assertEqual(rc, 0, out + err)
         for qid in ("Q1", "Q4"):
             self.assertEqual(self.q(qid)["alternatives"], alts)
 
@@ -1027,14 +1013,13 @@ class TestRecAlternativeCollision(DirCase):
         self.assertIn("`alternatives` in the same revise op", out)
 
     def test_revise_rec_with_alt_that_removes_the_collision_saves(self):
-        rc, out, err = self.op(
+        self.op_ok(
             "revise",
             id="Q1",
             rec="No",
             affects="none",
             alternatives=["a:Yes", "b:Later"],
         )
-        self.assertEqual(rc, 0, out + err)
         self.assertEqual(self.q("Q1")["recommendation"], "No")
 
     def test_revise_alt_colliding_with_the_existing_rec_is_refused(self):
@@ -1043,10 +1028,9 @@ class TestRecAlternativeCollision(DirCase):
         )
 
     def test_reply_rec_without_a_collision_saves(self):
-        rc, out, err = self.op(
+        self.op_ok(
             "reply", id="Q1", rec="Ship it now.", affects="none", keepAlternatives=True
         )
-        self.assertEqual(rc, 0, out + err)
         self.assertEqual(self.q("Q1")["recommendation"], "Ship it now.")
 
 
@@ -1068,8 +1052,7 @@ class TestRecReviewsAlternatives(DirCase):
                 self.assertIn("`keepAlternatives: true`", out)
 
     def test_revise_with_alternatives_records_both_changes(self):
-        rc, out, err = self.op("revise", **self.REC, **self.ALTS)
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("revise", **self.REC, **self.ALTS)
         q = self.q("Q1")
         self.assertEqual(q["alternatives"][0], {"key": "a", "text": "Wait a week"})
         line = q["history"][-1]
@@ -1079,8 +1062,7 @@ class TestRecReviewsAlternatives(DirCase):
     def test_keep_alternatives_applies_and_records_that_they_were_kept(self):
         for name in ("reply", "revise"):
             with self.subTest(op=name):
-                rc, out, err = self.op(name, **self.REC, keepAlternatives=True)
-                self.assertEqual(rc, 0, out + err)
+                self.op_ok(name, **self.REC, keepAlternatives=True)
                 q = self.q("Q1")
                 self.assertEqual(
                     [a["text"] for a in q["alternatives"]], ["No", "Later"]
@@ -1091,8 +1073,7 @@ class TestRecReviewsAlternatives(DirCase):
     def test_reply_with_rec_and_alternatives_lands_in_one_op(self):
         alts = [{"key": "a", "text": "Wait a week"}, "b:Never"]
         op = {"op": "reply", "id": "Q1", "text": "Yes.", "rec": "Ship it now.", "affects": "none", "alternatives": alts}  # fmt: skip
-        rc, out, err = self.run_ops(op)
-        self.assertEqual(rc, 0, out + err)
+        self.apply(op)
         q = self.q("Q1")
         self.assertEqual(q["recommendation"], "Ship it now.")
         self.assertEqual([a["key"] for a in q["alternatives"]], ["a", "b"])
@@ -1118,20 +1099,15 @@ class TestRevisedReason(DirCase):
         for name in ("reply", "revise"):
             with self.subTest(op=name):
                 rec = {"id": "Q1", "affects": "none", "keepAlternatives": True}
-                rc, out, err = self.op(name, **rec, rec=f"New by {name}.")
-                self.assertEqual(rc, 0, out + err)
+                self.op_ok(name, **rec, rec=f"New by {name}.")
                 self.assertIs(self.q("Q1")["revised"], True)
-                rc, out, err = self.op(
-                    name, **rec, rec=f"Newer by {name}.", why="Faster."
-                )
-                self.assertEqual(rc, 0, out + err)
+                self.op_ok(name, **rec, rec=f"Newer by {name}.", why="Faster.")
                 self.assertEqual(self.q("Q1")["revised"], "Faster.")
 
 
 class TestRegroup(DirCase):
     def test_revise_group_moves_the_question_and_logs_it(self):
-        rc, out, err = self.op("revise", id="Q1", group="g2")
-        self.assertEqual(rc, 0, out + err)
+        out = self.op_ok("revise", id="Q1", group="g2")
         q = self.q("Q1")
         self.assertEqual(q["group"], "g2")
         self.assertEqual(q["history"][-1]["kind"], "group")
@@ -1139,8 +1115,7 @@ class TestRegroup(DirCase):
         self.assertIn("group (g1 -> g2)", out)
 
     def test_a_move_warns_on_a_summary_written_for_the_old_members(self):
-        rc, out, err = self.op("group", id="g1", summary="Q1 and Q2.")
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("group", id="g1", summary="Q1 and Q2.")
         rc, out, err = self.op("revise", id="Q1", group="g2")
         self.assertEqual(rc, 0, out + err)
         self.assertIn("group g1 summary predates moving Q1", out + err)
@@ -1190,8 +1165,7 @@ class TestReviseCommits(DirCase):
         self.assertEqual(self.q("Q1")["commits"], [])
 
     def test_commit_alone_is_a_revision(self):
-        rc, out, err = self.op("revise", id="Q1", commits=["A"])
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("revise", id="Q1", commits=["A"])
         self.assertEqual(self.q("Q1")["commits"], ["A"])
         self.assertEqual(self.q("Q1")["contentRev"], 1)
         self.assertIn("commitments", self.q("Q1")["history"][-1]["text"])
@@ -1218,8 +1192,7 @@ class TestReviseCommits(DirCase):
         ]
         self.write_doc(doc)
         self.write_events([page_event(7, "Q1", "confirm", alt="0")])
-        rc, out, err = self.op("revise", id="Q1", commits=["A", "B"], seq=7)
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("revise", id="Q1", commits=["A", "B"], seq=7)
         q = self.q("Q1")
         self.assertNotIn("commitsConfirmed", q)
         self.assertEqual(q["commitsSinceSeq"], 7)
@@ -1228,8 +1201,7 @@ class TestReviseCommits(DirCase):
 
 class TestReviseDepends(DirCase):
     def test_the_list_is_replaced_and_logged(self):
-        rc, out, err = self.op("revise", id="Q3", dependsOn=["Q1", "Q2"])
-        self.assertEqual(rc, 0, out + err)
+        out = self.op_ok("revise", id="Q3", dependsOn=["Q1", "Q2"])
         q = self.q("Q3")
         self.assertEqual(q["dependsOn"], ["Q1", "Q2"])
         self.assertEqual(
@@ -1243,8 +1215,7 @@ class TestReviseDepends(DirCase):
         self.assert_valid()
 
     def test_none_clears_and_an_empty_op_list_clears(self):
-        rc, out, err = self.op("revise", id="Q2", dependsOn=["none"])
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("revise", id="Q2", dependsOn=["none"])
         self.assertNotIn("dependsOn", self.q("Q2"))
         for deps in (["Q1"], []):
             ops = {"ops": [{"op": "revise", "id": "Q2", "dependsOn": deps}]}
@@ -1273,8 +1244,7 @@ class TestReviseDepends(DirCase):
         )
 
     def test_alongside_another_field_it_adds_its_own_line(self):
-        rc, out, err = self.op("revise", id="Q3", title="Renamed?", dependsOn=["Q1"])
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("revise", id="Q3", title="Renamed?", dependsOn=["Q1"])
         q = self.q("Q3")
         self.assertEqual(q["contentRev"], 1)
         self.assertEqual([h["kind"] for h in q["history"][-2:]], ["revise", "depends"])
@@ -1374,7 +1344,7 @@ class TestRecChangeStampsPageSeq(DirCase):
         self.write_events([page_event(4, "Q3", "accept")])
 
     def test_revise_and_reply_with_rec_stamp_the_seq_and_other_changes_do_not(self):
-        rc, out, err = self.op(
+        self.op_ok(
             "revise",
             id="Q1",
             rec="New.",
@@ -1382,8 +1352,7 @@ class TestRecChangeStampsPageSeq(DirCase):
             force=True,
             keepAlternatives=True,
         )
-        self.assertEqual(rc, 0, out + err)
-        rc, out, err = self.op(
+        self.op_ok(
             "reply",
             id="Q1",
             rec="Newer.",
@@ -1391,11 +1360,7 @@ class TestRecChangeStampsPageSeq(DirCase):
             force=True,
             keepAlternatives=True,
         )
-        self.assertEqual(rc, 0, out + err)
-        rc, out, err = self.op(
-            "revise", id="Q1", title="Renamed?", affects="Q3", force=True
-        )
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("revise", id="Q1", title="Renamed?", affects="Q3", force=True)
         lines = self.q("Q1")["history"][-3:]
         self.assertEqual([h.get("pageSeq") for h in lines], [4, 4, None])
         self.assertEqual(lines[0]["affects"], ["Q3"])
@@ -1453,8 +1418,7 @@ class TestReconfirm(DirCase):
         self.assert_refused("apply", "--file", self.file("ops.json", ops))
 
     def test_a_revise_line_carries_review_seq_and_clears_it(self):
-        rc, out, err = self.op("revise", id="Q2", title="Still the question?")
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("revise", id="Q2", title="Still the question?")
         line = self.q("Q2")["history"][-1]
         self.assertEqual((line["kind"], line["reviewSeq"]), ("revise", 2))
         self.assertNotIn("pageSeq", line)
@@ -1607,8 +1571,7 @@ class TestStatus(DirCase):
                 page_event(3, None, "note", text),
             ]
         )
-        rc, out, err = self.rp("status")
-        self.assertEqual(rc, 0, out + err)
+        out = self.ok("status")
         lines = out.splitlines()
         self.assertIn("unhandled events 2", out)
         self.assertFalse(any(x.startswith("  #1 ") for x in lines), out)
@@ -1620,8 +1583,7 @@ class TestStatus(DirCase):
     def test_a_forced_wrapup_prints_the_items_it_skipped(self):
         text = "Skipped before wrap-up:\n- The understanding is not confirmed\n- Q2: 1 commitment not ticked"
         self.write_events([page_event(1, None, "wrapup", text)])
-        rc, out, err = self.rp("status")
-        self.assertEqual(rc, 0, out + err)
+        out = self.ok("status")
         self.assertIn("  #1 - wrapup: " + json.dumps(text), out.splitlines())
 
     def test_a_waiting_question_is_open_on_its_own_line(self):
@@ -1630,8 +1592,7 @@ class TestStatus(DirCase):
         doc["questions"][2].update(waiting=True, waitsOn="research")
         self.write_doc(doc)
         self.write_events([page_event(1, "Q1", "own", "Yes if X holds.")])
-        rc, out, err = self.rp("status")
-        self.assertEqual(rc, 0, out + err)
+        out = self.ok("status")
         lines = out.splitlines()
         self.assertIn("First group: 0 of 2 live answered; open: Q2 Short Q2", lines)
         self.assertIn(
@@ -1654,8 +1615,7 @@ class TestStatusLive(DirCase):
                 q["archived"] = {"why": "Off path.", "at": "2026-09-24T10:00:00Z"}
             doc["questions"].append(q)
         self.write_doc(doc)
-        rc, out, err = self.rp("status")
-        self.assertEqual(rc, 0, out + err)
+        out = self.ok("status")
         line = next(x for x in out.splitlines() if "live answered" in x)
         self.assertIn("0 of 7 live answered; 14 archived", line)
 
@@ -1672,14 +1632,12 @@ class TestStatusLive(DirCase):
         ]
         self.write_doc(doc)
         self.write_events([page_event(1, "Q1", "accept")])
-        rc, out, err = self.rp("status")
-        self.assertEqual(rc, 0, out + err)
+        out = self.ok("status")
         self.assertIn(
             "First group: 1 of 2 live answered; 1 archived; 1 superseded; open: Q2 Short Q2",
             out.splitlines(),
         )
-        rc, out, err = self.rp("status", "--json")
-        self.assertEqual(rc, 0, out + err)
+        out = self.ok("status", "--json")
         g1 = json.loads(out)["groups"][0]
         self.assertEqual((g1["live"], g1["answered"], g1["superseded"]), (2, 1, ["Q4"]))
 
@@ -1688,11 +1646,9 @@ class TestStatusLive(DirCase):
         ledger = self.tmp / "ledger.md"
 
         def counts():
-            rc, out, err = self.rp("status", "--json")
-            self.assertEqual(rc, 0, out + err)
+            out = self.ok("status", "--json")
             answered = sum(g["answered"] for g in json.loads(out)["groups"])
-            rc, out, err = self.rp("export-ledger", "--out", str(ledger))
-            self.assertEqual(rc, 0, out + err)
+            self.ok("export-ledger", "--out", str(ledger))
             rows = [
                 line.split(" | ")
                 for line in ledger.read_text(encoding="utf-8").splitlines()
@@ -1702,10 +1658,7 @@ class TestStatusLive(DirCase):
 
         self.assertEqual(counts(), (1, "answered"))
         q = question("Q6", short="S", title="T?", recommendation="Yes.")
-        rc, out, err = self.rp(
-            "add", "--file", self.file("q6.json", q), "--supersedes", "Q1"
-        )
-        self.assertEqual(rc, 0, out + err)
+        self.ok("add", "--file", self.file("q6.json", q), "--supersedes", "Q1")
         self.assertEqual(counts(), (0, "withdrawn"))
 
     def test_an_accepted_row_with_an_unticked_commitment_is_named(self):
@@ -1713,8 +1666,7 @@ class TestStatusLive(DirCase):
         doc["questions"][0]["commits"] = ["No network"]
         self.write_doc(doc)
         self.write_events([page_event(1, "Q1", "accept")])
-        rc, out, err = self.rp("status")
-        self.assertEqual(rc, 0, out + err)
+        out = self.ok("status")
         self.assertIn(
             '  Q1 Short Q1 accepted, to confirm: ["No network"]', out.splitlines()
         )
@@ -1726,8 +1678,7 @@ class TestStatusLive(DirCase):
         for kind, listed in (("hedged", True), ("own", False)):
             with self.subTest(kind=kind):
                 self.write_events([page_event(1, "Q1", kind, "only if cheap")])
-                rc, out, err = self.rp("status", "--json")
-                self.assertEqual(rc, 0, out + err)
+                out = self.ok("status", "--json")
                 pending = [
                     c["id"] for g in json.loads(out)["groups"] for c in g["toConfirm"]
                 ]
@@ -1791,8 +1742,7 @@ class TestApply(DirCase):
                 {"op": "handle", "seqs": [2]},
             ]
         }
-        rc, out, err = self.rp("apply", "--file", self.file("ops.json", ops))
-        self.assertEqual(rc, 0, out + err)
+        out = self.ok("apply", "--file", self.file("ops.json", ops))
         doc = self.doc()
         self.assertEqual(doc["rev"], rev + 1)
         self.assertEqual(doc["handledSeq"], 2)
@@ -1804,14 +1754,12 @@ class TestApply(DirCase):
         path = self.file(
             "ops.json", {"ops": [{"op": "reply", "id": "Q1", "text": "Once."}]}
         )
-        rc, out, err = self.rp("apply", "--file", path)
-        self.assertEqual(rc, 0, out + err)
+        self.ok("apply", "--file", path)
         self.assertFalse(
             Path(path).exists(), "a successful apply leaves ops.json behind"
         )
         rev = self.doc()["rev"]
-        rc, out, err = self.rp("apply", "--file", path)
-        self.assertEqual(rc, 0, out + err)
+        out = self.ok("apply", "--file", path)
         self.assertIn("nothing to apply", out)
         self.assertEqual(self.doc()["rev"], rev)
         texts = [h.get("text") for h in self.q("Q1").get("history", [])]
@@ -1846,8 +1794,7 @@ class TestApply(DirCase):
                 {"op": "revise", "id": "Q1", "title": "Retitled", "seq": 1},
             ]
         }
-        rc, out, err = self.rp("apply", "--file", self.file("ops.json", ops))
-        self.assertEqual(rc, 0, out + err)
+        self.ok("apply", "--file", self.file("ops.json", ops))
         self.assertEqual(
             [h.get("kind") for h in self.q("Q1")["history"]],
             ["reply", "rephrase", None, None, None, "revise"],
@@ -1860,8 +1807,7 @@ class TestApply(DirCase):
                 {"op": "revise", "id": "Q1", "title": "Retitled", "seq": 2},
             ]
         }
-        rc, out, err = self.rp("apply", "--file", self.file("ops.json", ops))
-        self.assertEqual(rc, 0, out + err)
+        self.ok("apply", "--file", self.file("ops.json", ops))
         doc = self.doc()
         self.assertEqual(doc["handledSeq"], 2)
         self.assertEqual([h["replyTo"] for h in self.q("Q1")["history"][-2:]], [1, 2])
@@ -1888,8 +1834,7 @@ class TestApply(DirCase):
     def test_ac9_plain_accept_handled_leaves_no_claude_line(self):
         before = self.q("Q2").get("history", [])
         ops = {"ops": [{"op": "handle", "seqs": [2]}]}
-        rc, out, err = self.rp("apply", "--file", self.file("ops.json", ops))
-        self.assertEqual(rc, 0, out + err)
+        self.ok("apply", "--file", self.file("ops.json", ops))
         self.assertEqual(self.q("Q2").get("history", []), before)
         doc = self.doc()
         self.assertTrue(doc.get("handledSeq", 0) >= 2 or 2 in doc.get("handled", []))
@@ -1918,8 +1863,7 @@ class TestApply(DirCase):
                 {"op": "handle", "seqs": [2]},
             ]
         }
-        rc, out, err = self.rp("apply", "--file", self.file("ops.json", ops))
-        self.assertEqual(rc, 0, out + err)
+        out = self.ok("apply", "--file", self.file("ops.json", ops))
         doc = self.doc()
         self.assertEqual(doc["rev"], rev + 1)
         self.assertEqual(self.q("Q3")["alternatives"][1], {"key": "b", "text": "Maybe"})
@@ -2268,8 +2212,7 @@ class TestClaudeActivity(DirCase):
         self.assertEqual(
             self.entries()[-1]["text"], "Q1 needs your answer: whether X holds"
         )
-        rc, out, err = self.rp("status")
-        self.assertEqual(rc, 0, out + err)
+        out = self.ok("status")
         self.assertIn(
             '  Q1 Short Q1 awaiting user: "whether X holds"', out.splitlines()
         )
@@ -2279,7 +2222,7 @@ class TestClaudeActivity(DirCase):
             self.assertNotIn(key, q)
         self.assertTrue(q["setAsideAt"])
         self.assertEqual(self.entries()[-1]["text"], "Q1 no longer needs your answer")
-        rc, out, err = self.rp("status")
+        out = self.ok("status")
         self.assertIn("open: Q1 Short Q1, Q2 Short Q2", out)
         self.write_events(
             [
@@ -2748,11 +2691,9 @@ class TestClaudeActivity(DirCase):
             ("apply", "--file", self.ops_file("group", {"id": "g3", "title": "T"})),
             ("handle", "--seq", "1"),
         ):
-            rc, out, err = self.rp(*args)
-            self.assertEqual(rc, 0, out + err)
+            self.ok(*args)
         self.assertEqual(self.entries(), [])
-        rc, out, err = self.op("reply", id="Q1", text="Because.")
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("reply", id="Q1", text="Because.")
         [e] = self.entries()
         self.assertEqual((e["text"], e["ids"]), ("Replied on Q1", ["Q1"]))
         for key in ("notes", "added", "restate"):
@@ -2762,8 +2703,14 @@ class TestClaudeActivity(DirCase):
         self.apply({"op": "reply", "id": "Q1", "text": "Because."})
         self.assertIs(self.entries()[-1].get("waits"), True)
         self.assertNotIn("revised", self.entries()[-1])
-        rc, out, err = self.op("revise", id="Q1", rec="Do it now.", affects="none", keepAlternatives=True, force=True)  # fmt: skip
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok(
+            "revise",
+            id="Q1",
+            rec="Do it now.",
+            affects="none",
+            keepAlternatives=True,
+            force=True,
+        )
         self.assertIs(self.entries()[-1].get("revised"), True)
         self.assertNotIn("waits", self.entries()[-1])
 
@@ -2772,8 +2719,7 @@ class TestClaudeActivity(DirCase):
         self.assertNotIn("asks", self.entries()[-1])
         self.apply({"op": "note-reply", "needsAnswer": True, "text": "Anything else?"})
         self.assertIs(self.entries()[-1].get("asks"), True)
-        rc, out, err = self.op("note-reply", text="Which one?", needsAnswer=True)
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("note-reply", text="Which one?", needsAnswer=True)
         self.assertIs(self.entries()[-1].get("asks"), True)
 
     def test_a_note_reply_marks_the_entry(self):
@@ -2783,8 +2729,7 @@ class TestClaudeActivity(DirCase):
         )
         [e] = self.entries()
         self.assertEqual((e["ids"], e.get("notes")), (["Q1"], True))
-        rc, out, err = self.op("note-reply", text="Again.")
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("note-reply", text="Again.")
         e = self.entries()[-1]
         self.assertIs(e.get("notes"), True)
         self.assertNotIn("ids", e)
@@ -2801,8 +2746,7 @@ class TestClaudeActivity(DirCase):
 
     def test_import_ledger_writes_no_entry(self):
         ledger = self.tmp / "ledger.md"
-        rc, out, err = self.rp("export-ledger", "--out", str(ledger))
-        self.assertEqual(rc, 0, out + err)
+        self.ok("export-ledger", "--out", str(ledger))
         fresh = self.import_fresh(ledger)
         doc = json.loads((fresh / "questions.json").read_text(encoding="utf-8"))
         self.assertTrue(doc["questions"])
@@ -2815,8 +2759,7 @@ class TestRecordTerminal(DirCase):
         self.assertIn("alternatives", out)
 
     def test_known_alt_key_is_recorded(self):
-        rc, out, err = self.op("record-terminal", id="Q1", decision="alt", alt="b")
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("record-terminal", id="Q1", decision="alt", alt="b")
         self.assertEqual(self.q("Q1")["terminal"]["alt"], "b")
 
 
@@ -2847,10 +2790,7 @@ class TestRecordTerminalHedged(DirCase):
         self.assertNotIn("terminal", self.q("Q1"))
 
     def test_a_hedged_answer_is_recorded_and_validates(self):
-        rc, out, err = self.op(
-            "record-terminal", id="Q1", decision="hedged", text="if cheap"
-        )
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("record-terminal", id="Q1", decision="hedged", text="if cheap")
         t = self.q("Q1")["terminal"]
         self.assertEqual((t["decision"], t["text"]), ("hedged", "if cheap"))
         self.assert_valid()
@@ -2864,8 +2804,7 @@ class TestReplyResolution(DirCase):
 
     def test_the_resolution_is_bound_to_the_answer_it_resolves(self):
         self.answer("own")
-        rc, out, err = self.op("reply", id="Q1", resolution="2.0 s or less at p75")
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("reply", id="Q1", resolution="2.0 s or less at p75")
         self.assertEqual(
             {k: v for k, v in self.q("Q1")["resolution"].items() if k != "at"},
             {
@@ -2922,8 +2861,7 @@ class TestReviseSetsAsideOwn(DirCase):
         )
 
     def status(self):
-        rc, out, err = self.rp("status")
-        self.assertEqual(rc, 0, out + err)
+        out = self.ok("status")
         return out.splitlines()
 
     def latest(self):
@@ -2935,8 +2873,7 @@ class TestReviseSetsAsideOwn(DirCase):
     def test_revise_rec_sets_the_own_answer_aside(self):
         self.answer("own", "what are the patterns?")
         self.assertIn(self.CLOSED, self.status())
-        rc, out, err = self.op("revise", id="Q1", **self.REC, seq=1)
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("revise", id="Q1", **self.REC, seq=1)
         q = self.q("Q1")
         self.assertEqual(q["setAsideSeq"], 1)
         self.assertEqual(q["setAsideRev"], self.doc()["rev"])
@@ -2947,16 +2884,15 @@ class TestReviseSetsAsideOwn(DirCase):
 
     def test_reply_rec_sets_the_own_answer_aside(self):
         self.answer("own", "what are the patterns?")
-        rc, out, err = self.op("reply", id="Q1", text="See below.", **self.REC, seq=1)
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("reply", id="Q1", text="See below.", **self.REC, seq=1)
         self.assertEqual(self.q("Q1")["setAsideSeq"], 1)
         self.assertIsNone(self.latest())
         self.assertIn(self.OPEN, self.status())
 
     def test_reply_without_rec_and_revise_without_rec_keep_the_answer(self):
         self.answer("own", "what are the patterns?")
-        self.assertEqual(self.op("reply", id="Q1", text="Noted.", seq=1)[0], 0)
-        self.assertEqual(self.op("revise", id="Q1", title="Renamed?", seq=1)[0], 0)
+        self.op_ok("reply", id="Q1", text="Noted.", seq=1)
+        self.op_ok("revise", id="Q1", title="Renamed?", seq=1)
         self.assertNotIn("setAsideSeq", self.q("Q1"))
         self.assertIn(self.CLOSED, self.status())
 
@@ -2964,8 +2900,7 @@ class TestReviseSetsAsideOwn(DirCase):
         for kind in ("alt", "defer"):
             self.write_doc(base_doc())
             self.answer(kind)
-            rc, out, err = self.op("revise", id="Q1", **self.REC, seq=1)
-            self.assertEqual(rc, 0, out + err)
+            self.op_ok("revise", id="Q1", **self.REC, seq=1)
             self.assertNotIn("setAsideSeq", self.q("Q1"))
             self.assertIsNotNone(self.latest())
 
@@ -2973,8 +2908,7 @@ class TestReviseSetsAsideOwn(DirCase):
         for kind in ("accept", "hedged"):
             self.write_doc(base_doc())
             self.answer(kind, "if it holds" if kind == "hedged" else "")
-            rc, out, err = self.op("revise", id="Q1", **self.REC, seq=1)
-            self.assertEqual(rc, 0, out + err)
+            self.op_ok("revise", id="Q1", **self.REC, seq=1)
             q = self.q("Q1")
             self.assertEqual(q["setAsideSeq"], 1)
             self.assertEqual(
@@ -2987,17 +2921,15 @@ class TestReviseSetsAsideOwn(DirCase):
     def test_an_accept_survives_a_revision_to_the_same_recommendation(self):
         self.answer("accept")
         rec = {**self.REC, "rec": "Yes. It keeps things simple."}
-        rc, out, err = self.op("revise", id="Q1", **rec, seq=1)
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("revise", id="Q1", **rec, seq=1)
         self.assertNotIn("setAsideSeq", self.q("Q1"))
         self.assertNotIn("asideRecommendation", self.q("Q1"))
         self.assertIn(self.CLOSED, self.status())
 
     def test_an_accept_after_the_revision_counts(self):
         self.answer("accept")
-        self.assertEqual(self.op("revise", id="Q1", **self.REC, seq=1)[0], 0)
-        rc, out, err = self.op("record-terminal", id="Q1", decision="accept")
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("revise", id="Q1", **self.REC, seq=1)
+        self.op_ok("record-terminal", id="Q1", decision="accept")
         self.assertEqual(self.latest()["decision"], "accept")
         self.assertNotIn("asideRecommendation", self.q("Q1"))
         self.assertIn(self.CLOSED, self.status())
@@ -3030,11 +2962,8 @@ class TestReviseSetsAsideOwn(DirCase):
 
     def test_a_terminal_own_record_after_the_revision_counts(self):
         self.answer("own", "what are the patterns?")
-        self.assertEqual(self.op("revise", id="Q1", **self.REC, seq=1)[0], 0)
-        rc, out, err = self.op(
-            "record-terminal", id="Q1", decision="own", text="the patterns"
-        )
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("revise", id="Q1", **self.REC, seq=1)
+        self.op_ok("record-terminal", id="Q1", decision="own", text="the patterns")
         self.assertEqual(self.latest()["decision"], "own")
         self.assertEqual(self.latest()["text"], "the patterns")
         self.assertIn(self.CLOSED, self.status())
@@ -3065,8 +2994,7 @@ class TestReviseSetsAsideOwn(DirCase):
 
 class TestArchive(DirCase):
     def test_archive_sets_archived_and_a_history_line(self):
-        rc, out, err = self.op("archive", ids=["Q2", "Q3"], why="Off the chosen path.")
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("archive", ids=["Q2", "Q3"], why="Off the chosen path.")
         for qid in ("Q2", "Q3"):
             q = self.q(qid)
             self.assertEqual(q["archived"]["why"], "Off the chosen path.")
@@ -3076,18 +3004,15 @@ class TestArchive(DirCase):
 
     def test_archive_clears_a_hold(self):
         hold = {"ops": [{"op": "wait", "id": "Q2", "waitsOn": "the retry benchmark"}]}
-        rc, out, err = self.rp("apply", "--file", self.file("hold.json", hold))
-        self.assertEqual(rc, 0, out + err)
+        self.ok("apply", "--file", self.file("hold.json", hold))
         self.assertTrue(self.q("Q2")["waiting"])
-        rc, out, err = self.op("archive", ids=["Q2"], why="Re-issued.")
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("archive", ids=["Q2"], why="Re-issued.")
         q = self.q("Q2")
         for key in ("waiting", "waitsOn", "waitingBy", "waitingSince"):
             self.assertNotIn(key, q)
         self.assertEqual(q["history"][-2]["text"], "No longer pending research.")
         self.assertIn("Re-issued.", q["history"][-1]["text"])
-        rc, out, err = self.rp("status")
-        self.assertEqual(rc, 0, out + err)
+        out = self.ok("status")
         self.assertNotIn("waits on:", out)
 
     def test_archive_unknown_id_is_refused(self):
@@ -3099,8 +3024,7 @@ class TestArchive(DirCase):
 
     def test_status_does_not_count_archived_as_answered(self):
         self.op("archive", ids=["Q3"], why="Off path.")
-        rc, out, err = self.rp("status")
-        self.assertEqual(rc, 0, out + err)
+        out = self.ok("status")
         self.assertIn("Second group: 0 of 0 live answered; 1 archived", out)
 
 
@@ -3121,8 +3045,7 @@ class TestPropose(DirCase):
 
     def ledger(self):
         path = self.tmp / "ledger.md"
-        rc, out, err = self.rp("export-ledger", "--out", str(path))
-        self.assertEqual(rc, 0, out + err)
+        self.ok("export-ledger", "--out", str(path))
         return path.read_text(encoding="utf-8")
 
     def event(self, qid, kind, alt, text=""):
@@ -3145,8 +3068,7 @@ class TestPropose(DirCase):
         self.assertNotIn("Q4", text)
         self.assertNotIn("Should the rollout pause", text)
         self.assertNotIn("Pause on failure", text)
-        rc, out, err = self.rp("status", "--json")
-        self.assertEqual(rc, 0, out + err)
+        out = self.ok("status", "--json")
         g1 = json.loads(out)["groups"][0]
         self.assertEqual(
             (g1["proposed"], g1["open"], g1["live"]), (["Q4"], ["Q1", "Q2"], 2)
@@ -3210,8 +3132,7 @@ class TestPropose(DirCase):
 
 class TestLatency(DirCase):
     def test_empty_log_prints_dashes(self):
-        rc, out, err = self.rp("status", "--latency")
-        self.assertEqual(rc, 0, out + err)
+        out = self.ok("status", "--latency")
         self.assertIn("save-to-delivered n=0 p50=- p95=-", out)
         self.assertIn("save-to-reply n=0 p50=- p95=-", out)
 
@@ -3233,8 +3154,7 @@ class TestLatency(DirCase):
             {"at": at(20), "by": "claude", "text": "r2", "replyTo": 2},
         ]
         self.write_doc(doc)
-        rc, out, err = self.rp("status", "--latency")
-        self.assertEqual(rc, 0, out + err)
+        out = self.ok("status", "--latency")
         self.assertIn("save-to-delivered n=5 p50=3 p95=10", out)
         self.assertIn("save-to-reply n=2 p50=5 p95=20", out)
 
@@ -3279,8 +3199,7 @@ class TestLock(DirCase):
         rev = self.doc()["rev"]
         self.hold(2)
         t = time.monotonic()
-        rc, out, err = self.rp("bump")
-        self.assertEqual(rc, 0, out + err)
+        self.ok("bump")
         self.assertGreater(time.monotonic() - t, 1.0)
         self.assertEqual(self.doc()["rev"], rev + 1)
 
@@ -3491,8 +3410,7 @@ class TestRestartsAnOldServer(unittest.TestCase):
 
 class TestGroupSummaryOf(DirCase):
     def add_group(self, summary):
-        rc, out, err = self.op("group", id="g3", title="T", summary=summary)
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("group", id="g3", title="T", summary=summary)
 
     def add(self, qid):
         return self.rp("add", "--file", self.file("q.json", question(qid, group="g3")))
@@ -3537,8 +3455,7 @@ class TestMeta(DirCase):
             "meta": {"next": "Claude writes the Brief.", "eyebrow": "Round 2"},
             "questions": [question("Q4", group="g1")],
         }
-        rc, out, err = self.rp("add-round", "--file", self.file("r.json", spec))
-        self.assertEqual(rc, 0, out + err)
+        self.ok("add-round", "--file", self.file("r.json", spec))
         meta = self.doc()["meta"]
         self.assertEqual(meta["next"], "Claude writes the Brief.")
         self.assertEqual(meta["eyebrow"], "Round 2")
@@ -3554,8 +3471,7 @@ class TestMeta(DirCase):
         ops = {
             "ops": [{"op": "meta", "set": {"next": "Then the plan.", "title": "New"}}]
         }
-        rc, out, err = self.rp("apply", "--file", self.file("ops.json", ops))
-        self.assertEqual(rc, 0, out + err)
+        out = self.ok("apply", "--file", self.file("ops.json", ops))
         meta = self.doc()["meta"]
         self.assertEqual(meta["next"], "Then the plan.")
         self.assertEqual(meta["title"], "New")
@@ -3564,21 +3480,18 @@ class TestMeta(DirCase):
 
     def test_apply_meta_op_sets_repo(self):
         ops = {"ops": [{"op": "meta", "set": {"repo": "o/r"}}]}
-        rc, out, err = self.rp("apply", "--file", self.file("ops.json", ops))
-        self.assertEqual(rc, 0, out + err)
+        self.ok("apply", "--file", self.file("ops.json", ops))
         self.assertEqual(self.doc()["meta"]["repo"], "o/r")
 
     def test_meta_commit_is_set_and_read_back_beside_repo(self):
         sha = "0123456789abcdef0123456789abcdef01234567"
         ops = {"ops": [{"op": "meta", "set": {"repo": "o/r", "commit": sha}}]}
-        rc, out, err = self.rp("apply", "--file", self.file("ops.json", ops))
-        self.assertEqual(rc, 0, out + err)
+        self.ok("apply", "--file", self.file("ops.json", ops))
         self.assertEqual(
             (self.doc()["meta"]["repo"], self.doc()["meta"]["commit"]), ("o/r", sha)
         )
         spec = {"meta": {"commit": ""}, "questions": [question("Q4", group="g1")]}
-        rc, out, err = self.rp("add-round", "--file", self.file("r.json", spec))
-        self.assertEqual(rc, 0, out + err)
+        self.ok("add-round", "--file", self.file("r.json", spec))
         self.assertEqual(self.doc()["meta"]["commit"], "")
 
     def test_meta_commit_that_is_not_a_full_sha_is_refused(self):
@@ -3692,10 +3605,7 @@ class TestRoundStamp(DirCase):
         self.assertIn("kept the existing title", err)
         self.assertEqual(self.doc()["meta"]["title"], "Test interview")
         spec["questions"] = [question("Q5")]
-        rc, _, err = self.rp(
-            "add-round", "--file", self.file("r.json", spec), "--replace-title"
-        )
-        self.assertEqual(rc, 0, err)
+        self.ok("add-round", "--file", self.file("r.json", spec), "--replace-title")
         self.assertEqual(self.doc()["meta"]["title"], "One sub-topic")
 
     def test_unlabeled_new_stage_warns_and_a_labeled_one_is_quiet(self):
@@ -3769,12 +3679,11 @@ class TestRepairRounds(DirCase):
         self.assertIn("round drift: Q1 stored round 12", out)
         self.assertIn("reads round 2", out)
         self.assertNotIn("round drift: Q2", out)
-        rc, out, err = self.rp("repair-rounds")
-        self.assertEqual(rc, 0, out + err)
+        self.ok("repair-rounds")
         self.assertEqual([q["round"] for q in self.doc()["questions"]], [2, 1, 1])
         _, out, _ = self.rp("status")
         self.assertNotIn("round drift", out)
-        rc, out, _ = self.rp("repair-rounds")
+        out = self.ok("repair-rounds")
         self.assertIn("no round drift", out)
 
 
@@ -3834,8 +3743,7 @@ class TestDoctor(DirCase):
             "## Constraint ledger\n\n- C1 | confirmed | x | user, round 1\n\n"
             "## Open-question register\n\n- Q1 | open | round 1 | x? |\n"
         )
-        rc, out, err = self.rp("doctor", "--ledger", current)
-        self.assertEqual(rc, 0, out + err)
+        out = self.ok("doctor", "--ledger", current)
         self.assertNotIn("missing:", out)
         self.assertNotIn("note:", out)
 
@@ -3857,8 +3765,7 @@ class TestDoctor(DirCase):
             flags=re.M,
         )
         self.assertNotRegex(copied, r"(?m)^- C\d+ \|", "the copy records no constraint")
-        rc, out, err = self.rp("doctor", "--ledger", self.ledger(copied))
-        self.assertEqual(rc, 0, out + err)
+        out = self.ok("doctor", "--ledger", self.ledger(copied))
         self.assertNotIn("missing:", out)
 
     def test_an_answered_question_is_not_checked(self):
@@ -3871,14 +3778,12 @@ class TestDoctor(DirCase):
             [{"seq": 1, "id": "Q1", "kind": "accept", "at": "2026-01-01T00:00:00Z"}]
         )
         ledger = self.ledger("## Constraint ledger\n\n## Open-question register\n")
-        rc, out, err = self.rp("doctor", "--ledger", ledger)
-        self.assertEqual(rc, 0, out + err)
+        self.ok("doctor", "--ledger", ledger)
 
     def test_a_new_file_records_the_plugin_version_once(self):
         shutil.rmtree(self.dir)
         self.dir.mkdir()
-        rc, out, err = self.rp("add", "--file", self.file("q.json", question("Q1")))
-        self.assertEqual(rc, 0, out + err)
+        self.ok("add", "--file", self.file("q.json", question("Q1")))
         self.assertEqual(self.doc()["meta"]["pluginVersion"], installed_version())
         doc = self.doc()
         doc["meta"]["pluginVersion"] = "0.1.0"
@@ -3939,8 +3844,7 @@ class TestRoundTooling(DirCase):
 
     def test_a_binary_question_with_one_alternative_is_added(self):
         q = question("Q4", binary=True, alternatives=[{"key": "a", "text": "No"}])
-        rc, out, err = self.rp("add-round", "--file", self.round_file(q))
-        self.assertEqual(rc, 0, out + err)
+        self.ok("add-round", "--file", self.round_file(q))
         self.assertEqual(self.q("Q4")["alternatives"], [{"key": "a", "text": "No"}])
 
     def test_one_alternative_without_the_binary_flag_is_refused(self):
@@ -3961,8 +3865,7 @@ class TestRoundTooling(DirCase):
     def test_revise_leaves_a_binary_question_one_alternative(self):
         q = question("Q4", binary=True, alternatives=[{"key": "a", "text": "No"}])
         self.rp("add-round", "--file", self.round_file(q))
-        rc, out, err = self.op("revise", id="Q4", alternatives=["a:Not now"])
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("revise", id="Q4", alternatives=["a:Not now"])
         self.assertEqual(
             self.q("Q4")["alternatives"], [{"key": "a", "text": "Not now"}]
         )
@@ -3984,7 +3887,7 @@ class TestRoundTooling(DirCase):
 
     def test_sync_ledger_writes_the_new_rows_in_the_same_command(self):
         ledger = self.ledger()
-        rc, out, err = self.rp(
+        self.ok(
             "add-round",
             "--file",
             self.round_file(question("Q4")),
@@ -3993,26 +3896,23 @@ class TestRoundTooling(DirCase):
             "--sync-ledger",
             str(ledger),
         )
-        self.assertEqual(rc, 0, out + err)
         rows = ledger.read_text(encoding="utf-8").splitlines()
         self.assertIn("- Q4 | open | round 2 | Question Q4? |", rows)
 
     def test_sync_ledger_names_the_ledger_ledger_check_reads(self):
         ledger = self.ledger()
         self.assertNotIn("seededFrom", self.doc()["meta"])
-        rc, out, err = self.rp(
+        self.ok(
             "add-round",
             "--file",
             self.round_file(question("Q4")),
             "--sync-ledger",
             str(ledger),
         )
-        self.assertEqual(rc, 0, out + err)
         meta = self.doc()["meta"]
         self.assertEqual(meta["syncedLedger"], str(ledger.resolve()))
         self.assertEqual(meta["ledgerSync"], {"rev": self.doc()["rev"], "rows": []})
-        rc, out, err = self.rp("ledger-check")
-        self.assertEqual(rc, 0, out + err)
+        out = self.ok("ledger-check")
         self.assertIn("ledger in sync", out)
 
     def test_sync_ledger_with_a_missing_ledger_writes_nothing(self):
@@ -4043,8 +3943,7 @@ class TestRoundTooling(DirCase):
         self.assertIn("round 2 posted; register not synced (", err)
         recover = f"--dir {shlex.quote(str(self.dir))} sync-ledger --ledger {shlex.quote(str(ledger))}"
         self.assertIn(f"run: round.sh {recover}", err)
-        rc, out, err = self.rp("sync-ledger", "--ledger", str(ledger))
-        self.assertEqual(rc, 0, out + err)
+        self.ok("sync-ledger", "--ledger", str(ledger))
         rows = ledger.read_text(encoding="utf-8").splitlines()
         self.assertIn("- Q4 | open | round 2 | Question Q4? |", rows)
 
@@ -4061,14 +3960,13 @@ class TestRoundTooling(DirCase):
             "2",
         )
         ledger = self.ledger()
-        rc, out, err = self.rp(
+        self.ok(
             "add-round",
             "--file",
             self.round_file(question("Q5", stage="frame")),
             "--sync-ledger",
             str(ledger),
         )
-        self.assertEqual(rc, 0, out + err)
         self.assertEqual((self.q("Q5")["round"], self.q("Q5")["addedInRound"]), (1, 2))
         self.assertNotIn("addedInRound", self.q("Q4"))
         text = ledger.read_text(encoding="utf-8")
@@ -4087,7 +3985,7 @@ class TestRoundTooling(DirCase):
         self.assertIn("a binary question has exactly 1", out)
 
     def test_check_says_what_it_would_add(self):
-        rc, out, err = self.rp(
+        out = self.ok(
             "add-round",
             "--file",
             self.round_file(question("Q4")),
@@ -4095,7 +3993,6 @@ class TestRoundTooling(DirCase):
             "2",
             "--check",
         )
-        self.assertEqual(rc, 0, out + err)
         self.assertIn("check passed, nothing written: round 2 would add Q4", out)
         self.assertNotIn("added", out)
 
@@ -4121,12 +4018,11 @@ class TestRoundTooling(DirCase):
             self.assertEqual(ledger.read_text(encoding="utf-8"), text)
 
     def test_questions_in_one_file_date_against_the_round_before_the_write(self):
-        rc, out, err = self.rp(
+        self.ok(
             "add-round",
             "--file",
             self.round_file(question("Q4", round=2), question("Q5", round=1)),
         )
-        self.assertEqual(rc, 0, out + err)
         self.assertNotIn("addedInRound", self.q("Q4"))
         self.assertNotIn("addedInRound", self.q("Q5"))
 
@@ -4141,12 +4037,10 @@ class TestRoundTooling(DirCase):
             "- Q5 | open | round 1 (sweep) | Question Q5? |\n",
             encoding="utf-8",
         )
-        rc, out, err = self.rp("sync-ledger", "--ledger", str(ledger))
-        self.assertEqual(rc, 0, out + err)
+        self.ok("sync-ledger", "--ledger", str(ledger))
         row = "- Q5 | open | round 1 (sweep) (added in round 2) | Question Q5? |"
         self.assertIn(row, ledger.read_text(encoding="utf-8").splitlines())
-        rc, out, err = self.rp("sync-ledger", "--ledger", str(ledger))
-        self.assertEqual(rc, 0, out + err)
+        self.ok("sync-ledger", "--ledger", str(ledger))
         self.assertIn(row, ledger.read_text(encoding="utf-8").splitlines())
 
     def test_import_ledger_restores_added_in_round(self):
@@ -4205,7 +4099,7 @@ class TestGappedLedgerIds(DirCase):
             "- Q300 | open | round 1 | Ledger only? |\n"
             "- Q500 | open | round 1 | Question Q3? |\n"
         )
-        rc, out, err = self.rp(
+        self.ok(
             "add-round",
             "--file",
             self.file("round.json", {"questions": [question("Q501")]}),
@@ -4214,7 +4108,6 @@ class TestGappedLedgerIds(DirCase):
             "--sync-ledger",
             str(ledger),
         )
-        self.assertEqual(rc, 0, out + err)
         ids, rows = self.register(ledger)
         self.assertEqual(ids, ["Q1", "Q2", "Q300", "Q500", "Q501"])
         self.assertIn("- Q501 | open | round 2 | Question Q501? |", rows)
@@ -4766,8 +4659,7 @@ class TestLedgerCheck(DirCase):
     def setUp(self):
         super().setUp()
         self.ledger = self.tmp / "ledger.md"
-        rc, out, err = self.rp("export-ledger", "--out", str(self.ledger))
-        self.assertEqual(rc, 0, out + err)
+        self.ok("export-ledger", "--out", str(self.ledger))
         doc = self.doc()
         doc["meta"]["seededFrom"] = {
             "ledger": str(self.ledger),
@@ -4812,8 +4704,7 @@ class TestLedgerCheck(DirCase):
         self.assertIn("\nAFTER_APPLY=ledger-check\n", conf)
 
     def test_matching_ledger_records_in_sync_and_logs_nothing(self):
-        rc, out, err = self.rp("ledger-check")
-        self.assertEqual(rc, 0, out + err)
+        out = self.ok("ledger-check")
         self.assertIn("ledger in sync", out)
         sync = self.doc()["meta"]["ledgerSync"]
         self.assertEqual(sync, {"rev": self.doc()["rev"], "rows": []})
@@ -4822,8 +4713,7 @@ class TestLedgerCheck(DirCase):
     def test_an_unchanged_result_writes_nothing(self):
         self.rp("ledger-check")
         before = self.raw()
-        rc, out, err = self.rp("ledger-check")
-        self.assertEqual(rc, 0, out + err)
+        self.ok("ledger-check")
         self.assertEqual(self.raw(), before)
 
     def test_a_disagreeing_row_is_recorded_and_logged_once(self):
@@ -4841,16 +4731,14 @@ class TestLedgerCheck(DirCase):
         doc = self.doc()
         del doc["meta"]["seededFrom"]
         self.write_doc(doc)
-        rc, out, err = self.rp("ledger-check")
-        self.assertEqual(rc, 0, out + err)
+        self.ok("ledger-check")
         self.assertNotIn("ledgerSync", self.doc()["meta"])
 
     def test_a_page_synced_to_a_ledger_is_checked_against_it(self):
         doc = self.doc()
         del doc["meta"]["seededFrom"]
         self.write_doc(doc)
-        rc, out, err = self.rp("sync-ledger", "--ledger", str(self.ledger))
-        self.assertEqual(rc, 0, out + err)
+        self.ok("sync-ledger", "--ledger", str(self.ledger))
         self.assertEqual(self.doc()["meta"]["ledgerSync"]["rows"], [])
         self.drift_one_row()
         rc, out, err = self.rp("ledger-check")
@@ -4902,23 +4790,20 @@ class TestConfirmationRecap(DirCase):
             }
             for i in range(1, self.LIVE + 1)
         ]
-        rc, out, err = self.rp("apply", "--file", self.file("ops.json", {"ops": ops}))
-        self.assertEqual(rc, 0, out + err)
+        self.ok("apply", "--file", self.file("ops.json", {"ops": ops}))
 
     def recap(self):
         path = self.tmp / "recap.md"
-        rc, out, err = self.rp("export-ledger", "--recap", "--out", str(path))
-        self.assertEqual(rc, 0, out + err)
+        self.ok("export-ledger", "--recap", "--out", str(path))
         return path.read_text(encoding="utf-8")
 
     def test_the_full_ledger_would_not_fit_but_the_recap_does(self):
         ledger = self.tmp / "ledger.md"
-        rc, out, err = self.rp("export-ledger", "--out", str(ledger))
-        self.assertEqual(rc, 0, out + err)
+        self.ok("export-ledger", "--out", str(ledger))
         self.assertGreater(len(ledger.read_text(encoding="utf-8")), 20000)
         recap = self.recap()
         self.assertLessEqual(len(recap), 20000)
-        rc, out, err = self.rp(
+        self.ok(
             "apply",
             "--file",
             self.file(
@@ -4926,7 +4811,6 @@ class TestConfirmationRecap(DirCase):
                 {"ops": [{"op": "restate", "sections": {"decisions": recap}}]},
             ),
         )
-        self.assertEqual(rc, 0, out + err)
 
     def test_every_live_question_keeps_a_line_and_withdrawn_rows_collapse(self):
         lines = self.recap().splitlines()
@@ -5100,8 +4984,7 @@ class TestCliHygiene(DirCase):
         self.assertEqual(self.doc()["rev"], 4)
 
     def test_status_json(self):
-        rc, out, err = self.rp("status", "--json")
-        self.assertEqual(rc, 0, out + err)
+        out = self.ok("status", "--json")
         data = json.loads(out)
         self.assertEqual(data["rev"], 3)
         self.assertEqual([g["id"] for g in data["groups"]], ["g1", "g2"])
@@ -5110,7 +4993,7 @@ class TestCliHygiene(DirCase):
         self.assertEqual(data["unhandled"], [])
         for key in ("pageSeq", "handledSeq", "roundDrift", "meta"):
             self.assertIn(key, data)
-        rc, text, _ = self.rp("status")
+        text = self.ok("status")
         self.assertIn(
             "First group: 0 of 2 live answered; open: Q1 Short Q1, Q2 Short Q2", text
         )
@@ -5120,16 +5003,14 @@ class TestCliHygiene(DirCase):
         doc = self.doc()
         doc["questions"][2].update(waiting=True, waitsOn="research")
         self.write_doc(doc)
-        rc, out, err = self.rp("status", "--json")
-        self.assertEqual(rc, 0, out + err)
+        out = self.ok("status", "--json")
         g2 = json.loads(out)["groups"][1]
         (wait,) = g2["waiting"]
         self.assertEqual((wait["id"], wait["waitsOn"]), ("Q3", "research"))
         self.assertTrue(wait["hold"])
 
     def test_status_latency_json(self):
-        rc, out, err = self.rp("status", "--latency", "--json")
-        self.assertEqual(rc, 0, out + err)
+        out = self.ok("status", "--latency", "--json")
         stats = json.loads(out)["latency"]
         self.assertEqual(stats["saveToDelivered"], {"n": 0, "p50": None, "p95": None})
         self.assertEqual(stats["saveToReply"]["n"], 0)
@@ -5342,8 +5223,7 @@ class TestRoundRestate(DirCase):
         self.assertIn("Q99", out)
 
     def test_a_valid_restate_is_stored_on_the_round(self):
-        rc, out, err = self.rp("add-round", "--file", self.post(self.spec()))
-        self.assertEqual(rc, 0, out + err)
+        self.ok("add-round", "--file", self.post(self.spec()))
         (entry,) = self.doc()["rounds"]
         self.assertEqual((entry["round"], entry["stage"]), (2, "interview"))
         self.assertEqual(entry["restate"]["decided"], ["Q1"])
@@ -5361,8 +5241,7 @@ class TestRoundRestate(DirCase):
 
     def test_a_round_without_questions_needs_no_restate(self):
         path = self.post({"groups": [{"id": "g3", "title": "T"}]})
-        rc, out, err = self.rp("add-round", "--file", path)
-        self.assertEqual(rc, 0, out + err)
+        self.ok("add-round", "--file", path)
         self.assertNotIn("rounds", self.doc())
 
     def test_a_file_without_rounds_still_validates(self):
@@ -5388,8 +5267,7 @@ class TestSweepRound(DirCase):
         return self.raw_file("sweep-round.json", spec)
 
     def test_a_sweep_round_with_reconciles_is_posted(self):
-        rc, out, err = self.rp("add-round", "--file", self.post(self.spec()))
-        self.assertEqual(rc, 0, out + err)
+        self.ok("add-round", "--file", self.post(self.spec()))
         (entry,) = self.doc()["rounds"]
         self.assertEqual(entry["kind"], "sweep")
         self.assertEqual(self.q("Q4")["reconciles"], ["Q1"])
@@ -5398,16 +5276,14 @@ class TestSweepRound(DirCase):
 
     def test_kind_beside_other_meta_keys_merges_the_rest(self):
         spec = self.spec(meta={"kind": "sweep", "eyebrow": "Sweep"})
-        rc, out, err = self.rp("add-round", "--file", self.post(spec))
-        self.assertEqual(rc, 0, out + err)
+        self.ok("add-round", "--file", self.post(spec))
         self.assertEqual(self.doc()["meta"]["eyebrow"], "Sweep")
         self.assertNotIn("kind", self.doc()["meta"])
         self.assertEqual(self.doc()["rounds"][0]["kind"], "sweep")
 
     def test_apply_posts_a_sweep_round(self):
         op = {"op": "add-round", **self.spec()}
-        rc, out, err = self.rp("apply", "--file", self.post({"ops": [op]}))
-        self.assertEqual(rc, 0, out + err)
+        self.ok("apply", "--file", self.post({"ops": [op]}))
         self.assertEqual(self.doc()["rounds"][0]["kind"], "sweep")
 
     def test_a_reconciles_id_not_in_the_register_is_refused_naming_it(self):
@@ -5466,16 +5342,14 @@ class TestSweepRound(DirCase):
                 "open": ["Q4", "Q5"],
             },
         }
-        rc, out, err = self.rp("add-round", "--file", self.post(more))
-        self.assertEqual(rc, 0, out + err)
+        self.ok("add-round", "--file", self.post(more))
         (entry,) = self.doc()["rounds"]
         self.assertEqual(entry["kind"], "sweep")
         self.assertIn("Q5 joins it", entry["restate"]["text"])
 
     def test_an_ordinary_round_has_no_kind(self):
         spec = self.spec(meta={})
-        rc, out, err = self.rp("add-round", "--file", self.post(spec))
-        self.assertEqual(rc, 0, out + err)
+        self.ok("add-round", "--file", self.post(spec))
         self.assertNotIn("kind", self.doc()["rounds"][0])
 
 
@@ -5493,16 +5367,14 @@ class TestConstraintRecheck(DirCase):
         self.write_doc(doc)
 
     def new_constraint(self):
-        rc, out, err = self.rp(
+        self.ok(
             "apply",
             "--file",
             self.file("c.json", {"ops": [{"op": "constraint", "text": "No hooks."}]}),
         )
-        self.assertEqual(rc, 0, out + err)
 
     def status(self):
-        rc, out, err = self.rp("status", "--json")
-        self.assertEqual(rc, 0, out + err)
+        out = self.ok("status", "--json")
         return {u["id"]: u["changedBy"] for u in json.loads(out)["upstreamChanged"]}
 
     def state(self, qid):
@@ -5524,8 +5396,7 @@ class TestConstraintRecheck(DirCase):
 
     def test_revise_naming_the_constraint_clears_only_that_question(self):
         self.new_constraint()
-        rc, out, err = self.op("revise", id="Q1", checkedAgainst=["C1", "C2"])
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("revise", id="Q1", checkedAgainst=["C1", "C2"])
         self.assertEqual(self.status(), {"Q2": ["C2"]})
         self.assertEqual(self.state("Q1"), "open")
         line = self.q("Q1")["history"][-1]
@@ -5540,8 +5411,7 @@ class TestConstraintRecheck(DirCase):
     def test_reconfirm_records_the_constraint_on_an_answered_question(self):
         self.answer_q1()
         self.new_constraint()
-        rc, out, err = self.op("reconfirm", ids=["Q1"], why="It holds under C2.")
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("reconfirm", ids=["Q1"], why="It holds under C2.")
         self.assertEqual(self.q("Q1")["checkedAgainst"], ["C1", "C2"])
         self.assertEqual(self.status(), {"Q2": ["C2"]})
         self.assertEqual(self.state("Q1"), "open")
@@ -5561,8 +5431,7 @@ class TestConstraintRecheck(DirCase):
 
     def add_q3(self, **extra):
         ops = {"ops": [{"op": "add", "question": question("Q3", **extra)}]}
-        rc, out, err = self.rp("apply", "--file", self.file("a.json", ops))
-        self.assertEqual(rc, 0, out + err)
+        self.ok("apply", "--file", self.file("a.json", ops))
 
     def test_an_added_question_answers_to_the_constraints_recorded_so_far(self):
         self.add_q3()
@@ -5576,10 +5445,7 @@ class TestConstraintRecheck(DirCase):
         self.assertEqual(self.status(), {"Q3": ["C1"]})
 
     def test_a_proposal_answers_to_the_constraints_recorded_so_far(self):
-        rc, out, err = self.op(
-            "propose", id="Q3", title="A proposed question?", short="Short Q3"
-        )
-        self.assertEqual(rc, 0, out + err)
+        self.op_ok("propose", id="Q3", title="A proposed question?", short="Short Q3")
         self.assertEqual(self.q("Q3")["checkedAgainst"], ["C1"])
 
     def test_the_mark_after_an_escaped_backslash_is_still_the_mark(self):
@@ -6256,8 +6122,7 @@ class TestAddRoundCap(DirCase):
         self.assertIn("cap is 2", out)
 
     def test_a_round_at_the_cap_is_posted(self):
-        rc, out, err = self.rp("add-round", "--file", self.spec(2), "--cap", "2")
-        self.assertEqual(rc, 0, out + err)
+        self.ok("add-round", "--file", self.spec(2), "--cap", "2")
         self.assertEqual(sum(q.get("round") == 2 for q in self.doc()["questions"]), 2)
 
     def test_a_cap_below_one_is_refused(self):
@@ -6276,8 +6141,7 @@ class TestRestateDecided(DirCase):
             },
         }
         path = self.raw_file("restate.json", spec)
-        rc, out, err = self.rp("add-round", "--file", path)
-        self.assertEqual(rc, 0, out + err)
+        self.ok("add-round", "--file", path)
         (entry,) = self.doc()["rounds"]
         self.assertEqual(entry["restate"]["decided"], [])
         self.assertEqual(entry["restate"]["open"], ["Q4"])
