@@ -37,6 +37,12 @@ T=x; if true; then T=y; fi; git commit -m "docs: a $T"
 T=x; true && T=y; git commit -m "docs: a $T"
 while true; do T=x; git commit -m "docs: a $T"; done
 f(){ git commit -m "docs: a $T"; }; T=x; if true; then f; fi
+for n in a b; do :; done; git commit -m "docs: a $n"
+x='a b'; for n in $x; do git commit -m "docs: a $n"; done
+{ T=x; } 2>/dev/null; git commit -m "docs: a $T"
+{ T=x; git commit -m "docs: a $T"; } >log
+{ T=x; } >log && git commit -m "docs: a $T"
+T=x >log; git commit -m "docs: a $T"
 CASES
 expect_command "allowed: a trailer on lines of its own" "T='${NL}Co-Authored-By: A <a@example.invalid>'${NL}git commit -q -m \"docs: a${NL}${NL}Body.${NL}\$T\"" 0
 
@@ -74,6 +80,15 @@ false && T=x || git commit -m "docs: a $T"
 while false; do T=x; done; git commit -m "docs: a $T"
 for n in $x; do T=x; done; git commit -m "docs: a $T"
 for n in; do :; done; git commit -m "docs: a $n"
+x=; for n in $x; do :; done; git commit -m "docs: a $n"
+c(){ for n in $1; do :; done; git commit -m "docs: a $n"; }; c ''
+shopt -s nullglob; for n in *.none; do :; done; git commit -m "docs: a $n"
+false && n=x; select n in a b; do :; done; git commit -m "docs: a $n"
+{ T=x; } <none; git commit -m "docs: a $T"
+export T=x <none; git commit -m "docs: a $T"
+for n in a b; do :; done <none; git commit -m "docs: a $n"
+! { T=x; } <none; git commit -m "docs: a $T"
+if { T=x; } <none; then :; fi; git commit -m "docs: a $T"
 case $r in a) T=x ;; esac; git commit -m "docs: a $T"
 case $r in a) T=x ;; "*") T=y ;; esac; git commit -m "docs: a $T"
 case $r in a) T=x ;; *) ;; esac; git commit -m "docs: a $T"

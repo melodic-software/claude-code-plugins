@@ -9,12 +9,17 @@ def static: if all(flat; IN(.Type; "Lit", "SglQuoted")) then text else null end;
 def tokens: [.. | objects | select(IN(.Type?; "Lit", "SglQuoted")) | .Value // "" | scan("[A-Za-z_][A-Za-z0-9_]*")];
 def catch_all: any(.Items[]?.Patterns[]?; .Parts | length == 1 and .[0].Type == "Lit" and .[0].Value == "*");
 def shared: if length == 0 then empty else (reduce .[1:][] as $x (.[0]; . - (. - $x)))[] end;
+# A loop word that yields at least one item: an unquoted expansion or glob can yield none.
+def one_item: (.Parts | length) > 0 and all(.Parts[]; IN(.Type; "SglQuoted", "DblQuoted") or (.Type == "Lit" and (.Value | test("[*?\\[]") | not)));
+# A failed redirection skips the command, but not a bare assignment.
+def may_skip: (.Cmd.Type == "CallExpr" and ((.Cmd.Args // []) | length) == 0 | not)
+  and any(.Redirs[]?; (.Op | startswith("<<") | not) and (.Word | static // "" | test("^(/dev/null|[0-9]+|-)$") | not));
 # Names that are always assigned once this node has run; $ok: it also succeeded.
 def sure($ok):
   def arms: [(.Cond // [] | sure(true)), (.Then | sure($ok))], (.Else | if . == null then [] elif (.Cond // []) == [] then [.Then | sure($ok)] else arms end);
   if type == "array" then (.[:-1][] | sure(false)), (.[-1:][] | sure($ok))
   elif type != "object" or .Background or .Coprocess then empty
-  elif has("Cmd") then ($ok and (.Negated | not)) as $ok | .Cmd | sure($ok)
+  elif has("Cmd") then ($ok and (.Negated | not)) as $ok | select($ok or (may_skip | not)) | .Cmd | sure($ok)
   elif .Type == "CallExpr" and ((.Args // []) | length) == 0 then .Assigns[]? | select(.Append | not) | .Name.Value
   elif .Type == "DeclClause" then .Args[]? | select(.Name != null and (.Naked or .Append | not)) | .Name.Value
   elif .Type == "Block" then .Stmts | sure($ok)
@@ -24,7 +29,7 @@ def sure($ok):
   elif .Type == "IfClause" then (.Cond | sure(false)), ([arms] | shared)
   elif .Type == "CaseClause" and catch_all then [.Items[] | [.Stmts // [] | sure($ok)]] | shared
   elif .Type == "WhileClause" then .Cond | sure(false)
-  elif .Type == "ForClause" and .Loop.Type == "WordIter" and ((.Loop.Items // []) | length) > 0 then .Loop.Name.Value
+  elif .Type == "ForClause" and .Loop.Type == "WordIter" and (.Select | not) and any(.Loop.Items[]?; one_item) then .Loop.Name.Value
   else empty end;
 def assigned($at; $ok; $pos): [sure($ok)] | unique[] | $at + {set: ., words: [], odd: false, pos: $pos};
 def own($at):
@@ -47,13 +52,14 @@ def events($at):
   elif type != "object" then empty
   elif .Type? == "FuncDecl" then .Name.Value as $n | .Body | events($at | .fn += [$n])
   elif IN(.Type?; "Subshell", "CmdSubst", "ProcSubst") or .Background or .Coprocess then "\(.Pos.Offset)\(.Type?)" as $i | (.Stmts, .Cmd, .Redirs) | events($at | .iso += [$i])
+  elif has("Cmd") and may_skip then "\(.Pos.Offset)redir" as $i | (.Cmd | events(when($i))), (.Redirs | events($at))
   elif .Type? == "BinaryCmd" and (.Op | IN("|", "|&")) then (.X, .Y) | "\(.Pos.Offset)|" as $i | events($at | .iso += [$i])
   elif .Type? == "BinaryCmd" and (.Op | IN("&&", "||")) then "\(.OpPos.Offset)\(.Op)" as $i
     | (.X | events($at)), (select(.Op == "&&") | .X | assigned(when($i); true; .End.Offset)), (.Y | events(when($i)))
   elif .Type? == "IfClause" then branches($at), assigned($at; false; .End.Offset)
   elif .Type? == "CaseClause" then (.Word | events($at)), (.Items[]? | "\(.Pos.Offset)case" as $i | events(when($i))), assigned($at; false; .End.Offset)
   elif .Type? == "WhileClause" then "\(.Pos.Offset)do" as $i | (.Cond | events($at)), (.Do | events(when($i)))
-  elif .Type? == "ForClause" then "\(.Pos.Offset)do" as $i | own($at), (.Loop | events($at)), (.Do | events(when($i)))
+  elif .Type? == "ForClause" then "\(.Pos.Offset)do" as $i | own(when($i)), (.Loop | events($at)), (.Do | events(when($i))), assigned($at; false; .End.Offset)
   else own($at), (.[] | events($at)) end;
 [events({fn: [], iso: [], cond: []})] as $all
 | [$all[] | select(.call != null)] as $calls
