@@ -802,8 +802,14 @@ if grep -q -- --rcfile <<<"$(shellcheck --help 2>&1)"; then
   printf 'usage: tool [ -n name ]\n' >"$repo/USAGE"
   run -- --uncommitted
   check "a changed file with no extension is linted when its first line names a shell, and only then" \
-    '[[ $RC == 1 && $ERR == *"FAIL shellcheck"*"/.shellcheckrc tool"$'"'\\n'"'* && $ERR == *"SC2292"* ]]'
-  rm -f "$repo/.shellcheckrc" "$repo/tool" "$repo/USAGE"
+    '[[ $RC == 1 && $ERR == *"FAIL shellcheck"*"scripts/shellcheck-scripts.sh "*"/.shellcheckrc tool"$'"'\\n'"'* && $ERR == *"SC2292"* ]]'
+  rm -f "$repo/tool" "$repo/USAGE"
+  mkdir -p "$repo/plugins/alpha"
+  printf '#!/usr/bin/env bash\necho a\n' >"$repo/plugins/alpha/a.sh"
+  run -- --uncommitted
+  check "a plugin script whose bundled files cannot be written fails shellcheck, with the cause and the fix" \
+    '[[ $RC == 1 && $ERR == *"FAIL shellcheck"*"Cannot find module"*"no script was checked. Fix: "* ]]'
+  rm -rf "$repo/.shellcheckrc" "$repo/plugins/alpha"
 else
   ok "SKIP --uncommitted shellcheck case (no shellcheck with --rcfile here)"
 fi

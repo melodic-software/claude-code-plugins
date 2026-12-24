@@ -8,7 +8,7 @@ Run ShellCheck on scripts of this checkout, with the bundled files that their pl
 Usage: scripts/shellcheck-scripts.sh <rcfile> <script>...
 
 Run it from the root of the checkout, with paths relative to that root.
-Exit 0: no findings. 1: findings. 2: usage, or the bundled files could not be written. Else: the exit code of ShellCheck.
+Exit 0: no findings. 1: findings. 2: usage. 3: the bundled files could not be written. Else: the exit code of ShellCheck.
 USAGE
   exit 2
 fi
@@ -23,9 +23,9 @@ plugin_scripts=()
 for script; do
   if [[ "$script" == plugins/* ]]; then plugin_scripts+=("$script"); fi
 done
-if ((${#plugin_scripts[@]})) && ! node "$tools/plugin-bundles/shellcheck-sources.ts" "$bundled" "${plugin_scripts[@]}"; then
-  echo "shellcheck-scripts: scripts/plugin-bundles/shellcheck-sources.ts failed, so no script was checked. Fix: correct the error above. Not a fix: leaving out the scripts under plugins/." >&2
-  exit 2
+if ((${#plugin_scripts[@]})) && ! node --stack-trace-limit=0 "$tools/plugin-bundles/shellcheck-sources.ts" "$bundled" "${plugin_scripts[@]}"; then
+  echo "shellcheck-scripts: scripts/plugin-bundles/shellcheck-sources.ts failed, so no script was checked. Fix: correct the error above; if node is missing, install the version in .node-version. Not a fix: leaving out the scripts under plugins/." >&2
+  exit 3
 fi
 
 rc=0

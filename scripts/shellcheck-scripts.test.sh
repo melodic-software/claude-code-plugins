@@ -39,7 +39,8 @@ run rc scripts/finding.sh plugins/alpha/hooks/relative.sh
 expect "a finding fails the run and keeps the path of the checkout" 1 "In scripts/finding.sh line 2"
 rm scripts/plugin-bundles.txt
 run rc plugins/alpha/hooks/relative.sh
-expect "without a bundle manifest nothing is checked, and the line gives the fix" 2 "no script was checked. Fix: "
+expect "without a bundle manifest nothing is checked, and the output names the cause" 3 "is not a regular file"
+expect "the last line gives the fix" 3 "no script was checked. Fix: "
 run rc
 expect "no script is a usage error" 2 "Usage: scripts/shellcheck-scripts.sh"
 
