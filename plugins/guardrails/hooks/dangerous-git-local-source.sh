@@ -139,15 +139,22 @@ local_source_path() {
   return 0
 }
 
+_lss_opts=""
 local_source_state() {
-  local path="$1" out line key val shallow=0 partial=0 j src_common self_common base=""
+  local path="$1" out line key val shallow=0 partial=0 j src_common base=""
   local -a cdirs=()
   _lss_kind=""
+  printf -v key '%q ' "${git_locating_opts[@]}"
+  if [[ "$key" != "$_lss_opts" ]]; then
+    _lss_opts="$key"
+    unset _lss_base _lss_self
+  fi
   if [[ "$sub" != clone && "$path" != /* && ! "$path" =~ ^[A-Za-z]:[\\/] ]]; then
-    base="$(hook::git_untrusted "${git_locating_opts[@]}" rev-parse --path-format=absolute --show-toplevel 2>/dev/null)" ||
-      base="$(hook::git_untrusted "${git_locating_opts[@]}" rev-parse --path-format=absolute --git-dir 2>/dev/null)" ||
-      base=""
-    base="${base//$'\r'/}"
+    [[ -v _lss_base ]] ||
+      _lss_base="$(hook::git_untrusted "${git_locating_opts[@]}" rev-parse --path-format=absolute --show-toplevel 2>/dev/null)" ||
+      _lss_base="$(hook::git_untrusted "${git_locating_opts[@]}" rev-parse --path-format=absolute --git-dir 2>/dev/null)" ||
+      _lss_base=""
+    base="${_lss_base//$'\r'/}"
   fi
   if [[ -n "$base" ]]; then
     cdirs=(-C "$base")
@@ -159,15 +166,16 @@ local_source_state() {
       fi
     done
   fi
-  src_common="$(hook::git_untrusted "${cdirs[@]}" -C "$path" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 1
-  src_common="${src_common//$'\r'/}"
+  out="$(hook::git_untrusted "${cdirs[@]}" -C "$path" rev-parse --path-format=absolute --git-common-dir --is-shallow-repository 2>/dev/null)"
+  out="${out//$'\r'/}"
+  src_common="${out%$'\n'*}"
   [[ -n "$src_common" ]] || return 1
   if [[ "$sub" != clone ]]; then
-    self_common="$(hook::git_untrusted "${git_locating_opts[@]}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || self_common=""
-    [[ "${self_common//$'\r'/}" == "$src_common" ]] && return 1
+    [[ -v _lss_self ]] ||
+      _lss_self="$(hook::git_untrusted "${git_locating_opts[@]}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || _lss_self=""
+    [[ "${_lss_self//$'\r'/}" == "$src_common" ]] && return 1
   fi
-  out="$(hook::git_untrusted "${cdirs[@]}" -C "$path" rev-parse --is-shallow-repository 2>/dev/null)" || out=""
-  [[ "${out//$'\r'/}" == true ]] && shallow=1
+  [[ "$out" == *$'\n'true ]] && shallow=1
   out="$(hook::git_untrusted "${cdirs[@]}" -C "$path" config --local --get-regexp \
     '^(extensions\.partialclone|remote\..*\.promisor)$' 2>/dev/null)" || out=""
   while IFS= read -r line; do

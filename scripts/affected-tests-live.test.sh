@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/affected-tests-live.sh
+# test-scope: scripts/affected-tests-live.sh scripts/lib/plugin-bundle-manifests.sh
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
@@ -12,6 +12,7 @@ checkout="$tmp/checkout"
 mkdir -p "$checkout/scripts/lib" "$checkout/.github" "$checkout/plugins" || exit 2
 cp "$SELF_DIR/affected-tests-live.sh" "$checkout/scripts/" || exit 2
 cp "$SELF_DIR/lib/test-harness.sh" "$checkout/scripts/lib/" || exit 2
+cp "$SELF_DIR/lib/plugin-bundle-manifests.sh" "$checkout/scripts/lib/" || exit 2
 printf '#!/usr/bin/env bash\n' >"$checkout/scripts/sync-shared-copies.sh"
 cat >"$checkout/scripts/affected-tests.sh" <<'STUB'
 #!/usr/bin/env bash

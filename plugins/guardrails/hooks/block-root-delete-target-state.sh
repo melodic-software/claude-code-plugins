@@ -178,7 +178,7 @@ rdt_deadline() {
 
 rdt_charge_scan() {
   rdt_scanned=$((rdt_scanned + ${#1}))
-  ((rdt_scanned > MAX_COMMAND_LEN)) && rdt_block "eval-too-long"
+  ((rdt_scanned > MAX_COMMAND_LEN)) && rdt_block "${2:-eval-too-long}"
   return 0
 }
 

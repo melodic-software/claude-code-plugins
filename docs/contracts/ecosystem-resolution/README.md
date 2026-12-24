@@ -6,7 +6,7 @@ repository it works in; it ships none of its own.
 
 This directory is the source of truth: this README (run kinds, recording, the record table,
 carriers, versioning) and [`generic-resolution.md`](generic-resolution.md) (the seven-step text a
-carrier plugin holds as a synced copy).
+carrier plugin holds as a generated copy).
 
 ## Scope
 
@@ -71,13 +71,6 @@ only), record (attended only), and report what stays unresolved. A skill that fo
 plugin's copy and never restates the steps: separate copies written per skill drift apart, as the
 command tables in `/toolchain:check` and `/toolchain:lint` once did.
 
-Two guarantees hold across every step:
-
-- **Repeatable.** A recorded choice is read before any inference, so the same repository run twice
-  gets the same choice.
-- **No bundled choice.** When nothing resolves, the skill skips the step and says so. It never
-  falls back to a language, framework, tool, library or command it ships.
-
 ## Recording rule
 
 - A choice is written to its record only by offer and acceptance. In an attended run, acceptance
@@ -104,12 +97,12 @@ request.
 
 ## Carrier rule
 
-A carrier is a plugin holding a synced copy of a contract text; here, of `generic-resolution.md`.
+A carrier is a plugin holding a generated copy of a contract text; here, of `generic-resolution.md`.
 
 - A plugin is a carrier only while one of its skills still takes a language-specific step after
   its cut. It joins or leaves in the pull request that changes that fact.
-- `scripts/sync-shared-copies.sh` generates each copy and `scripts/shared-copies.txt` lists it,
-  the same as the other contract texts with plugin copies.
+- `scripts/plugin-bundles.txt` lists each copy, and `scripts/assemble-plugins.sh` writes it into the
+  assembled plugin. No copy is committed.
 - A carrier's skill cites its own copy. It never cites this README or the canonical file by path.
 
 ## Versioning
@@ -123,5 +116,5 @@ so every copy states which version it carries. Git history records each change.
   counts as unattended, reading the record before any inference, writing a record only on
   acceptance, and shipping no bundled choice.
 
-Every change to `generic-resolution.md` regenerates the copies, and each carrier takes a version
-bump.
+A change to `generic-resolution.md` reaches each carrier at the next release, which assembles the
+copies and raises the version of every carrier whose files changed.

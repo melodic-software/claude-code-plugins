@@ -2,6 +2,7 @@
 
 import { pathToFileURL } from 'node:url'
 import { isHookEnabled } from '../lib/hook-enabled.mjs'
+import { readStdinBounded } from '../lib/hook-stdin-bounded.mjs'
 
 export const MAX_STDIN_BYTES = 2 * 1024 * 1024
 const IDLE_MS = 2000
@@ -29,41 +30,24 @@ export function decide(payload) {
   return `discovery: the WebFetch result for ${url} ends in a truncation placeholder, so it covers only part of the page. /discovery:read-docs reads the whole page, or the sections asked for, from the docs cache.`
 }
 
-function readStdin(done) {
-  const chunks = []
-  let size = 0
-  let finished = false
-  const finish = text => {
-    if (finished) return
-    finished = true
-    clearTimeout(timer)
-    process.stdin.destroy()
-    done(text)
-  }
-  const timer = setTimeout(() => finish(null), IDLE_MS)
-  process.stdin.on('data', chunk => {
-    size += chunk.length
-    if (size > MAX_STDIN_BYTES) return finish(null)
-    chunks.push(chunk)
-    timer.refresh()
-  })
-  process.stdin.on('end', () => finish(Buffer.concat(chunks).toString('utf8')))
-  process.stdin.on('error', () => finish(null))
-}
-
-function main() {
+async function main() {
   if (!isHookEnabled('discovery', 'webfetch_truncation_enabled', true)) return
-  readStdin(raw => {
-    if (!raw) return
-    let payload
-    try { payload = JSON.parse(raw) } catch { return }
-    const context = decide(payload)
-    if (context) {
-      process.stdout.write(JSON.stringify({
-        hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: context },
-      }))
-    }
+  const stdin = await readStdinBounded({
+    timeoutKind: 'idle',
+    timeoutMs: IDLE_MS,
+    maxBytes: MAX_STDIN_BYTES,
   })
+  if (stdin.status !== 'complete' || !stdin.text) return
+  let payload
+  try { payload = JSON.parse(stdin.text) } catch { return }
+  const context = decide(payload)
+  if (context) {
+    process.stdout.write(JSON.stringify({
+      hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: context },
+    }))
+  }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main()
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch(() => {})
+}

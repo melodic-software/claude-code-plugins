@@ -183,9 +183,9 @@ commands after which `session.start` does not fire again.
 
 A `tool.call` hook that adds context appends to what `next` returned:
 `context: [...(result.context ?? []), line]`. Returning `context: [line]` makes the engine skip that
-hook's answer whenever a mod below it attached a line, so the line is lost. The types state only
-that `context` is kept whole from `next`; neither the types nor the docs state the consequence, that
-the engine skips the hook's answer and logs `hook failed closed`. The evidence for it is
+hook's answer and log `hook failed closed` whenever a mod below it attached a line, so the line is
+lost. The types state only that `context` is kept whole from `next`; neither the types nor the docs
+state the consequence. The evidence for it is
 [E9](../../upstream/claude-code-mods/experiments.md#e9-two-mods-adding-toolcall-context-2026-10-03).
 
 - **Pointer**: for "Kept whole from `next`", see the doc comment on the `tool.call` result's

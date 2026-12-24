@@ -1,7 +1,6 @@
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/*.py
 from __future__ import annotations
 
-import importlib
 import os
 import shutil
 import subprocess
@@ -10,11 +9,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-_SCRIPTS_DIR = Path(__file__).resolve().parents[1]
-if str(_SCRIPTS_DIR) not in sys.path:
-    sys.path.insert(0, str(_SCRIPTS_DIR))
-
-policy = importlib.import_module("babysit_merge_policy_history")
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import babysit_merge_policy_history as policy
 
 for _git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG", "GIT_INDEX_FILE"):
     os.environ.pop(_git_var, None)

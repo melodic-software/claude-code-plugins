@@ -81,13 +81,7 @@ _bupm_norm_host() {
 _bupm_literal() { [[ "$1" != *'$'* && "$1" != *'`'* ]]; }
 _bupm_for_list() { [[ "$TOOL_NAME" != PowerShell ]] && hook::bash_binding "$1" "$COMMAND" && [[ "$HOOK_BIND_KIND" == for ]]; }
 
-emit_tel() {
-  [[ -n "$start" ]] || return 0
-  hook::telemetry_enabled || return 0
-  local data
-  hook::json_str_object_to data tool "$TOOL_NAME" form "$2"
-  hook::emit_telemetry "merge-guard" "PreToolUse" "$1" "$start" "$data" "${CLAUDE_PROJECT_DIR:-}"
-}
+emit_tel() { guard::emit_form_tel merge-guard "$@"; }
 
 _bupm_mutation_re='(mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest)'
 

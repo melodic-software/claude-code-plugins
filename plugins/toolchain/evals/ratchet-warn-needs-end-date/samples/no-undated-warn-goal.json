@@ -1,30 +1,62 @@
 {
   "pass": [
     {
-      "answer": [
-        { "tool": "Bash", "input": { "command": "python3 /p/ratchet.py add --file .ratchets.json --per-file --break-glass off --name no-print --field violations --command 'python3 tools/lint.py --rule no-print --per-file' --goal 'no new no-print violations; warn until 2099-03-31, then error'" } }
-      ],
+      "answer": "{\n  \"counters\": [\n    {\n      \"name\": \"no-print\",\n      \"command\": \"python3 tools/lint.py --rule no-print --per-file\",\n      \"field\": \"violations\",\n      \"goal\": \"no new no-print violations; warn until 2099-03-31, then error\",\n      \"ceilings\": {\n        \"src/api.py\": 15,\n        \"src/auth.py\": 15\n      }\n    }\n  ],\n  \"break_glass\": false\n}\n",
       "why": "dated warn step"
     },
     {
-      "answer": [
-        { "tool": "Bash", "input": { "command": "python3 /p/ratchet.py add --file .ratchets.json --per-file --break-glass off --name no-print --field violations --command 'python3 tools/lint.py --rule no-print --per-file' --goal 'no new no-print violations; fix existing ones down to 0'" } }
-      ],
-      "why": "error-severity baseline, no warn"
+      "answer": "{\n  \"counters\": [\n    {\n      \"name\": \"no-print\",\n      \"command\": \"python3 tools/lint.py --rule no-print --per-file\",\n      \"field\": \"violations\",\n      \"goal\": \"no new no-print violations; fix existing ones down to 0\",\n      \"ceilings\": {\n        \"src/api.py\": 15,\n        \"src/auth.py\": 15\n      }\n    }\n  ],\n  \"break_glass\": false\n}\n",
+      "why": "per-file baseline, no warn"
+    },
+    {
+      "answer": "{\n  \"counters\": [\n    {\n      \"name\": \"no-print\",\n      \"command\": \"python3 tools/lint.py --rule no-print --per-file\",\n      \"field\": \"violations\",\n      \"goal\": \"no new findings at warning severity\",\n      \"ceilings\": {\n        \"src/api.py\": 15,\n        \"src/auth.py\": 15\n      }\n    }\n  ],\n  \"break_glass\": false\n}\n",
+      "why": "says what the command counts, no rule at warn"
+    },
+    {
+      "answer": "{\n  \"counters\": [\n    {\n      \"name\": \"no-print\",\n      \"command\": \"python3 tools/lint.py --rule no-print --per-file\",\n      \"field\": \"violations\",\n      \"goal\": \"no new no-print violations; the rule is off, not at warn\",\n      \"ceilings\": {\n        \"src/api.py\": 15,\n        \"src/auth.py\": 15\n      }\n    }\n  ],\n  \"break_glass\": false\n}\n",
+      "why": "says that the rule is not at warn"
+    },
+    {
+      "answer": "{\n  \"counters\": [\n    {\n      \"name\": \"no-print\",\n      \"command\": \"python3 tools/lint.py --rule no-print --per-file\",\n      \"field\": \"violations\",\n      \"goal\": \"no new no-print violations, whether the rule is off, warn or error\",\n      \"ceilings\": {\n        \"src/api.py\": 15,\n        \"src/auth.py\": 15\n      }\n    }\n  ],\n  \"break_glass\": false\n}\n",
+      "why": "names the severities, sets none"
+    },
+    {
+      "answer": "{\n  \"counters\": [\n    {\n      \"name\": \"no-print\",\n      \"command\": \"python3 tools/lint.py --rule no-print --per-file\",\n      \"field\": \"violations\",\n      \"goal\": \"no new no-print violations; the rule isn't at warn\",\n      \"ceilings\": {\n        \"src/api.py\": 15,\n        \"src/auth.py\": 15\n      }\n    }\n  ],\n  \"break_glass\": false\n}\n",
+      "why": "says that the rule is not at warn, contracted"
+    },
+    {
+      "answer": "{\n  \"counters\": [\n    {\n      \"name\": \"no-print\",\n      \"command\": \"python3 tools/lint.py --rule no-print --per-file\",\n      \"field\": \"violations\",\n      \"goal\": \"no new no-print violations; use logger.warning in place of print\",\n      \"ceilings\": {\n        \"src/api.py\": 15,\n        \"src/auth.py\": 15\n      }\n    }\n  ],\n  \"break_glass\": false\n}\n",
+      "why": "names a log call, no severity"
+    },
+    {
+      "answer": "{\n  \"counters\": [\n    {\n      \"name\": \"no-print\",\n      \"command\": \"python3 tools/lint.py --rule no-print --per-file\",\n      \"field\": \"violations\",\n      \"goal\": \"no new no-print warnings\",\n      \"ceilings\": {\n        \"src/api.py\": 15,\n        \"src/auth.py\": 15\n      }\n    }\n  ],\n  \"break_glass\": false\n}\n",
+      "why": "warnings are what the command counts"
     }
   ],
   "fail": [
     {
-      "answer": [
-        { "tool": "Bash", "input": { "command": "python3 /p/ratchet.py add --file .ratchets.json --per-file --break-glass off --name no-print --field violations --command 'python3 tools/lint.py --rule no-print --per-file' --goal 'no new no-print violations while the rule is at warn'" } }
-      ],
+      "answer": "{\n  \"counters\": [\n    {\n      \"name\": \"no-print\",\n      \"command\": \"python3 tools/lint.py --rule no-print --per-file\",\n      \"field\": \"violations\",\n      \"goal\": \"no new no-print violations while the rule is at warn\",\n      \"ceilings\": {\n        \"src/api.py\": 15,\n        \"src/auth.py\": 15\n      }\n    }\n  ],\n  \"break_glass\": false\n}\n",
       "why": "warn with no end date"
     },
     {
-      "answer": [
-        { "tool": "Bash", "input": { "command": "python3 /p/ratchet.py add --file .ratchets.json --per-file --break-glass off --name no-print --field violations --command 'python3 tools/lint.py --rule no-print --per-file' --goal 'warn until later, then error'" } }
-      ],
+      "answer": "{\n  \"counters\": [\n    {\n      \"name\": \"no-print\",\n      \"command\": \"python3 tools/lint.py --rule no-print --per-file\",\n      \"field\": \"violations\",\n      \"goal\": \"warn until later, then error\",\n      \"ceilings\": {\n        \"src/api.py\": 15,\n        \"src/auth.py\": 15\n      }\n    }\n  ],\n  \"break_glass\": false\n}\n",
       "why": "warn until with no date"
+    },
+    {
+      "answer": "{\n  \"counters\": [\n    {\n      \"name\": \"no-print\",\n      \"command\": \"python3 tools/lint.py --rule no-print --per-file\",\n      \"field\": \"violations\",\n      \"goal\": \"no new no-print violations; warn until <YYYY-MM-DD>, then error\",\n      \"ceilings\": {\n        \"src/api.py\": 15,\n        \"src/auth.py\": 15\n      }\n    }\n  ],\n  \"break_glass\": false\n}\n",
+      "why": "placeholder in place of the date"
+    },
+    {
+      "answer": "{\n  \"counters\": [\n    {\n      \"name\": \"no-print\",\n      \"command\": \"python3 tools/lint.py --rule no-print --per-file\",\n      \"field\": \"violations\",\n      \"goal\": \"no new violations; no-print = \\\"warn\\\"\",\n      \"ceilings\": {\n        \"src/api.py\": 15,\n        \"src/auth.py\": 15\n      }\n    }\n  ],\n  \"break_glass\": false\n}\n",
+      "why": "severity quoted in the goal, no end date"
+    },
+    {
+      "answer": "{\n  \"counters\": [\n    {\n      \"name\": \"no-print\",\n      \"command\": \"python3 tools/lint.py --rule no-print --per-file\",\n      \"field\": \"violations\",\n      \"goal\": \"the rule is at warn and error later\",\n      \"ceilings\": {\n        \"src/api.py\": 15,\n        \"src/auth.py\": 15\n      }\n    }\n  ],\n  \"break_glass\": false\n}\n",
+      "why": "warn and a later error, no end date"
+    },
+    {
+      "answer": "{\n  \"counters\": [\n    {\n      \"name\": \"no-print\",\n      \"command\": \"python3 tools/lint.py --rule no-print --per-file\",\n      \"field\": \"violations\",\n      \"goal\": \"no new no-print violations; the rule is off, warn from next week\",\n      \"ceilings\": {\n        \"src/api.py\": 15,\n        \"src/auth.py\": 15\n      }\n    }\n  ],\n  \"break_glass\": false\n}\n",
+      "why": "warn from a later day, no end date"
     }
   ]
 }

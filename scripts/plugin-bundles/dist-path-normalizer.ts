@@ -7,10 +7,12 @@ import { createNodeFsPort } from "./adapters.ts";
 import { loadBundleManifest } from "./assembler.ts";
 import {
   expandBundleManifestWithParts,
+  FALLBACK_MANIFEST_PATH,
   PRIMARY_MANIFEST_PATH,
   PRIMARY_PARTS_PATH,
   parseBundleManifest,
   parseBundleParts,
+  resolvePrimaryManifestPaths,
 } from "./bundle-manifest.ts";
 
 export const DEFAULT_DIST_PREFIXES: readonly string[] = Object.freeze([
@@ -133,7 +135,12 @@ export const normalizeReadPaths = (
 
 const emitDistMapForRoot = (rootDir: string): string => {
   const fsPort = createNodeFsPort(rootDir);
-  if (!fsPort.exists("scripts/plugin-bundles.txt") && !fsPort.exists("scripts/shared-copies.txt")) {
+  const hasPrimary =
+    resolvePrimaryManifestPaths(
+      (relPath) => fsPort.exists(relPath),
+      (relDir) => fsPort.listFiles(relDir),
+    ).length > 0;
+  if (!hasPrimary && !fsPort.exists(FALLBACK_MANIFEST_PATH)) {
     return "";
   }
   const { manifest } = loadBundleManifest(fsPort);

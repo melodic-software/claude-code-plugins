@@ -39,6 +39,11 @@ def reads($more):
     elif $c == "command" then ($a[0] // {} | stat) == "-v"
     elif $c == "git" then git_reads($more)
     else false end;
+def no_write: (.Op | IN("<", "<<<")) or (.Op == ">&" and (.Word | stat | IN("1", "2")))
+  or ((.Op | IN(">", ">>", ">|", "&>", "&>>")) and (.Word | stat) == "/dev/null");
+'
+
+BNV_UNRELATED_JQ="$BNV_AST_DEFS"'
 def longs($re): plain_words and all(.[]; stat | (startswith("--") | not) or . == "--" or test("^--(" + $re + ")(=[A-Za-z0-9_./*,:@-]*)?$"));
 def quiet:
   (.[0] | stat) as $c | .[1:] as $a
@@ -54,11 +59,6 @@ def quiet:
     elif $c == "git" then all($a[]; stat | IN("rev-parse", "check-ignore", "describe", "for-each-ref") | not)
       and ($a | longs("no-pager|stat|shortstat|numstat|summary|name-only|name-status|oneline|cached|staged|follow|colou?r|no-color|graph|all|decorate|short|porcelain|branch|branches|tags|remotes|untracked-files|ignored|abbrev-commit|max-count|since|until|after|before|author|grep|merges|no-merges|first-parent|reverse|patch|no-patch|exit-code|quiet|check|word-diff|unified|function-context|diff-filter|find-renames|ignore-all-space|ignore-space-change|others|modified|deleted|exclude-standard|error-unmatch|full-name|line-number|ignore-case|count|files-with-matches|is-ancestor|no-ext-diff|no-textconv"))
     else false end;
-def no_write: (.Op | IN("<", "<<<")) or (.Op == ">&" and (.Word | stat | IN("1", "2")))
-  or ((.Op | IN(">", ">>", ">|", "&>", "&>>")) and (.Word | stat) == "/dev/null");
-'
-
-BNV_UNRELATED_JQ="$BNV_AST_DEFS"'
 def reader: (.Background | not) and (.Cmd.Type? == "CallExpr") and ((.Cmd.Assigns // []) | length) == 0
   and ((.Cmd.Args // []) | length) > 0 and (.Cmd.Args | reads(false) and quiet) and all(.Redirs[]?; no_write and .Op != "<<<")
   and all(.. | objects | select(.Type? != null); (.Type | IN("CallExpr", "Lit", "SglQuoted", "DblQuoted", "ParamExp"))
@@ -143,7 +143,7 @@ def quiet($b; $after; $w): (if .Background then null else .Cmd end | select(exit
     elif .Type == "ParamExp" then expands_only
     elif .Type == "ForClause" then (.Select | not)
     elif .Type == "ProcSubst" then .Op == "<("
-    else .Type | IN("BinaryCmd", "Block", "Subshell", "IfClause", "ForClause", "WhileClause", "WordIter", "CmdSubst", "Lit", "SglQuoted", "DblQuoted")
+    else .Type | IN("BinaryCmd", "Block", "Subshell", "IfClause", "WhileClause", "WordIter", "CmdSubst", "Lit", "SglQuoted", "DblQuoted")
     end)
   and (if .Op? != null and .Word? != null and .Type? == null and has("OpPos") then redir_ok($b) else true end)
   and ((.Name?.Value? // "") | strings | special | not)

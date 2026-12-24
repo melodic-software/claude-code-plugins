@@ -13,6 +13,7 @@ from typing import Literal, NoReturn
 if str(REPO_ROOT := Path(__file__).resolve().parent.parent) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from scripts.lib.plugin_bundle_manifests import iter_primary_bundle_pairs
 from scripts.lib.sharded_baseline import (
     ShardedBaselineError,
     ShardFormat,
@@ -103,14 +104,7 @@ def _record_measured(measured: dict[BaselineKey, int], rel: str, md_path: Path) 
 
 
 def _scan_bundled_markdown(root: Path, measured: dict[BaselineKey, int]) -> None:
-    bundles = root / "scripts" / "plugin-bundles.txt"
-    if not bundles.is_file():
-        return
-    for raw_line in bundles.read_text(encoding="utf-8", errors="replace").splitlines():
-        cols = raw_line.split("#", 1)[0].strip().split()
-        if len(cols) < 2:
-            continue
-        src, dst = cols[0], cols[1]
+    for src, dst in iter_primary_bundle_pairs(root):
         if not dst.endswith(".md") or not dst.startswith("plugins/"):
             continue
         src_path = root / src

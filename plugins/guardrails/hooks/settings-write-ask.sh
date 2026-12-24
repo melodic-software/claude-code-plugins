@@ -10,6 +10,8 @@ _HOOK_SELF="${BASH_SOURCE[0]%/*}"
 guard::abort_boundary settings-write-ask PreToolUse open 0 2
 # shellcheck source=hook-json.sh
 [[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-json.sh" || exit 70
+# shellcheck source=hook-git.sh
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-git.sh" || exit 70
 # shellcheck source=hook-path.sh
 [[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-path.sh" || exit 70
 # shellcheck source=hook-stdin.sh
@@ -23,24 +25,24 @@ _swa_emit_deny() {
   exit 0
 }
 
+_swa_re='/(settings(\.local)?\.json|managed-settings(\.d/[^/]+)?\.json)$'
+
 hook::buffer_stdin_to INPUT 2>/dev/null || exit 0
-if ! hook::jq_fields "$INPUT" '.tool_name' '.tool_input.file_path' '.tool_input.notebook_path' '.cwd'; then
-  if ! { hook::_fast_fields_supported && hook::_fast_fields "$INPUT" '.tool_name' '.tool_input.file_path' '.tool_input.notebook_path' '.cwd'; }; then
-    if ! command -v jq >/dev/null 2>&1; then
-      _swa_fb_path=""
-      if hook::_fast_file_path_to _swa_fb_path "$INPUT"; then
-        hook::normalize_path_to _swa_fb_path "$_swa_fb_path"
-        _swa_fb_re='/(settings(\.local)?\.json|managed-settings(\.d/[^/]+)?\.json)$'
-        [[ "${_swa_fb_path,,}" =~ $_swa_fb_re ]] && _swa_emit_deny
-      else
-        _swa_raw_low="${INPUT,,}"
-        if [[ "$_swa_raw_low" == *settings.json* || "$_swa_raw_low" == *settings.local.json* || "$_swa_raw_low" == *managed-settings* ]]; then
-          _swa_emit_deny
-        fi
+if ! hook::jq_fields "$INPUT" '.tool_name' '.tool_input.file_path' '.tool_input.notebook_path' '.cwd' &&
+  ! { hook::_fast_fields_supported && hook::_fast_fields "$INPUT" '.tool_name' '.tool_input.file_path' '.tool_input.notebook_path' '.cwd'; }; then
+  if ! command -v jq >/dev/null 2>&1; then
+    _swa_fb_path=""
+    if hook::_fast_file_path_to _swa_fb_path "$INPUT"; then
+      hook::normalize_path_to _swa_fb_path "$_swa_fb_path"
+      [[ "${_swa_fb_path,,}" =~ $_swa_re ]] && _swa_emit_deny
+    else
+      _swa_raw_low="${INPUT,,}"
+      if [[ "$_swa_raw_low" == *settings.json* || "$_swa_raw_low" == *settings.local.json* || "$_swa_raw_low" == *managed-settings* ]]; then
+        _swa_emit_deny
       fi
     fi
-    exit 0
   fi
+  exit 0
 fi
 
 _swa_tool="${HOOK_JQ_FIELDS[0]}"
@@ -70,7 +72,6 @@ _swa_slash_to _swa_target "$_swa_raw_target"
 [[ -n "$_swa_target" ]] || exit 0
 
 _swa_low="${_swa_target,,}"
-_swa_re='/(settings(\.local)?\.json|managed-settings(\.d/[^/]+)?\.json)$'
 [[ "$_swa_low" =~ $_swa_re ]] || exit 0
 
 _swa_name="${BASH_REMATCH[1]}"
@@ -88,8 +89,7 @@ _swa_at_root() {
 
 _swa_local_root_to() {
   local out top common
-  out=$(git --no-pager -c core.fsmonitor=false -c core.hooksPath=/dev/null \
-    -C "$2" rev-parse --path-format=absolute --show-toplevel --git-common-dir 2>/dev/null) || {
+  out=$(hook::git_untrusted -C "$2" rev-parse --path-format=absolute --show-toplevel --git-common-dir 2>/dev/null) || {
     printf -v "$1" ''
     return 0
   }
@@ -117,8 +117,8 @@ if [[ "$_swa_name" == settings.json ]]; then
   if [[ -n "$_swa_config_dir" ]]; then
     _swa_is_dir "$_swa_config_dir" && _swa_live=1
   else
-    { [[ -n "$_swa_home" ]] && _swa_is_dir "$_swa_home/.claude"; } && _swa_live=1
-    { [[ -n "$_swa_userprofile" ]] && _swa_is_dir "$_swa_userprofile/.claude"; } && _swa_live=1
+    _swa_at_root "$_swa_home" && _swa_live=1
+    _swa_at_root "$_swa_userprofile" && _swa_live=1
   fi
 fi
 if ((! _swa_live)); then

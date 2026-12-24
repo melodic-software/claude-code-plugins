@@ -395,8 +395,7 @@ rdt_parallel_check() {
     for ((j = k + 1; j < e; j++)); do
       text+=" ${words[j]}"
     done
-    rdt_scanned=$((rdt_scanned + ${#text}))
-    ((rdt_scanned > MAX_COMMAND_LEN)) && rdt_block "eval-too-long"
+    rdt_charge_scan "$text"
     rdt_parse "$text"
   done
   if ((rdt_deleter)); then

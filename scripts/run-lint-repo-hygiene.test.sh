@@ -271,6 +271,9 @@ skips no-magic-ids docs/conventions/x.md
 runs convention-yaml-schema CLAUDE.md
 runs convention-yaml-schema new-home/pr-pipeline.yaml
 skips convention-yaml-schema docs/conventions/x.md
+runs cost-figures scripts/plugin-bundles.d/lib-shell.txt
+runs gh-seam-coverage scripts/plugin-bundles.d/lib-shell.txt
+runs selector-live scripts/plugin-bundles.d/lib-shell.txt
 runs selector-live scripts/shared-copy-parts.txt
 EOF
 

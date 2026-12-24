@@ -18,6 +18,8 @@ COPIES=scripts/shared-copies.txt
 FIX='FIX: delete the figure and link the page that owns it, https://code.claude.com/docs/en/costs#track-your-costs for usage or https://platform.claude.com/docs/en/about-claude/pricing for rates (a skill'"'"'s own measured run cost sits in a section labeled list-price estimate with its date, Claude Code version and recheck trigger)'
 # shellcheck source=lib/read-list.sh
 . "$SCRIPT_DIR/lib/read-list.sh" || exit 2
+# shellcheck source=lib/plugin-bundle-manifests.sh
+. "$SCRIPT_DIR/lib/plugin-bundle-manifests.sh" || exit 2
 baseline=() exempt=()
 # shellcheck disable=SC2310  # false-positive: the non-zero return IS the handled case
 read_list::into baseline "$BASELINE" --comments inline || exit 2
@@ -42,13 +44,16 @@ for entry in ${exempt+"${exempt[@]}"}; do
 done
 
 declare -A canonical=()
-for manifest_file in scripts/plugin-bundles.txt "$COPIES"; do
-  [[ -f "$manifest_file" ]] || continue
+while IFS= read -r manifest_file; do
+  [[ -n "$manifest_file" && -f "$manifest_file" ]] || continue
   while read -r src copy _; do
     [[ -n "$src" && "$src" != \#* && -n "${copy:-}" ]] || continue
     canonical["$copy"]="$src"
   done <"$manifest_file" || exit 2
-done
+done < <(
+  plugin_bundle_manifests::list .
+  printf '%s\n' "$COPIES"
+)
 
 shopt -s nullglob
 roots=(plugins/*/skills plugins/*/agents plugins/*/reference doc[s] prompt[s] lib/reference[s])

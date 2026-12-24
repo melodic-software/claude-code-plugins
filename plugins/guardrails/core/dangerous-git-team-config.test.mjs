@@ -24,39 +24,43 @@ function cleanGitEnv() {
 function makeTeamRepo(name, files) {
   const dir = path.join(scratch, name);
   const env = cleanGitEnv();
+  const git = (...args) =>
+    execFileSync(
+      "git",
+      [
+        "-C",
+        dir,
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@example.invalid",
+        "-c",
+        "commit.gpgsign=false",
+        ...args,
+      ],
+      { env },
+    );
   mkdirSync(dir, { recursive: true });
-  execFileSync("git", ["init", "-q", "-b", "main", dir], { env });
+  git("init", "-q", "-b", "main");
   for (const [rel, body] of Object.entries(files)) {
     const full = path.join(dir, rel);
     mkdirSync(path.dirname(full), { recursive: true });
     writeFileSync(full, body);
   }
-  execFileSync("git", ["-C", dir, "add", ...Object.keys(files)], { env });
-  execFileSync(
-    "git",
-    [
-      "-C",
-      dir,
-      "-c",
-      "user.name=t",
-      "-c",
-      "user.email=t@example.invalid",
-      "-c",
-      "commit.gpgsign=false",
-      "commit",
-      "-q",
-      "-m",
-      "team",
-    ],
-    { env },
-  );
-  execFileSync("git", ["-C", dir, "update-ref", "refs/remotes/origin/main", "HEAD"], { env });
-  execFileSync(
-    "git",
-    ["-C", dir, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"],
-    { env },
-  );
+  git("add", ...Object.keys(files));
+  git("commit", "-q", "-m", "team");
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
   return dir;
+}
+
+function assertUnpinnedLeaseDenied(cwd, sourcePattern) {
+  const res = evaluateDangerousGitCommand({
+    command: "git push --force-with-lease --force-if-includes origin main",
+    cwd,
+  });
+  assert.equal(res.decision, "deny");
+  assert.match(res.reason, sourcePattern);
 }
 
 describe("guardrails team config/ dual-read", () => {
@@ -65,12 +69,7 @@ describe("guardrails team config/ dual-read", () => {
       "config/guardrails.yaml": "unpinned_lease: block\n",
       "docs/conventions/guardrails.yaml": "unpinned_lease: allow\n",
     });
-    const res = evaluateDangerousGitCommand({
-      command: "git push --force-with-lease --force-if-includes origin main",
-      cwd: dir,
-    });
-    assert.equal(res.decision, "deny");
-    assert.match(res.reason, /config\/guardrails\.yaml/);
+    assertUnpinnedLeaseDenied(dir, /config\/guardrails\.yaml/);
   });
 
   test("partial config/guardrails.yaml does not drop docs/conventions/guardrails.yaml unpinned_lease: block", () => {
@@ -78,11 +77,6 @@ describe("guardrails team config/ dual-read", () => {
       "config/guardrails.yaml": "fix_request_post: allow\n",
       "docs/conventions/guardrails.yaml": "unpinned_lease: block\n",
     });
-    const res = evaluateDangerousGitCommand({
-      command: "git push --force-with-lease --force-if-includes origin main",
-      cwd: dir,
-    });
-    assert.equal(res.decision, "deny");
-    assert.match(res.reason, /docs\/conventions\/guardrails\.yaml/);
+    assertUnpinnedLeaseDenied(dir, /docs\/conventions\/guardrails\.yaml/);
   });
 });

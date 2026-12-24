@@ -198,7 +198,7 @@ describe("main", () => {
     assert.equal(r.code, 1);
     assert.match(
       r.err,
-      /plugins\/alpha: declares prerequisites but scripts\/shared-copies.txt lacks "lib\/prerequisites.ps1 plugins\/alpha\/lib\/prerequisites.ps1"/,
+      /plugins\/alpha: declares prerequisites but the bundle manifests \(scripts\/plugin-bundles\.d\/\*\.txt, scripts\/shared-copies\.txt\) lack "lib\/prerequisites\.ps1 plugins\/alpha\/lib\/prerequisites\.ps1"/,
     );
   });
 

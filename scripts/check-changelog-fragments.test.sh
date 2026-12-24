@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: scripts/lib/plugin-bundle-manifests.sh scripts/plugin-bundles/package.json
 set -uo pipefail
 
 unset GITHUB_EVENT_NAME MERGE_GROUP_BASE_SHA CHANGELOG_PR_HEAD CHANGELOG_HEAD_REF \
@@ -251,7 +252,8 @@ sync_copies() { (cd "$f" && bash scripts/sync-shared-copies.sh >/dev/null); }
 shared_copy_fixture() {
   base_fixture f alpha
   cp "$SELF_DIR/sync-shared-copies.sh" "$f/scripts/"
-  mkdir -p "$f/lib" "$f/plugins/alpha/lib"
+  mkdir -p "$f/scripts/lib" "$f/lib" "$f/plugins/alpha/lib"
+  cp "$SELF_DIR/lib/plugin-bundle-manifests.sh" "$f/scripts/lib/"
   printf 'v1\n' >"$f/lib/shared.sh"
   printf 'lib/shared.sh plugins/alpha/lib/shared.sh\n' >"$f/scripts/shared-copies.txt"
   fragment "$f" alpha pending-0123abcd patch
@@ -450,12 +452,7 @@ git_test_config "$f" merge -q --no-edit main
 mkdir -p "$f/plugins/beta/evals/case/.claude-plugin"
 printf '{\n  "name": "beta",\n  "version": "0.0.0"\n}\n' >"$f/plugins/beta/evals/case/.claude-plugin/plugin.json"
 commit "$f" "nested eval fixture manifest"
-out="$(run_gate "$f" --check-release main 2>&1)"
-if [[ "$out" != *".changes/beta/"* ]]; then
-  ok "--check-release does not count a nested plugin.json version as a plugin bump"
-else
-  fail "--check-release should not name beta: $out"
-fi
+expect "--check-release does not count a nested plugin.json version as a plugin bump" 0 "for the 1 plugin(s) it bumps" "$f" --check-release main
 
 convention_fixture() {
   base_fixture "$1" alpha demo || return 1
