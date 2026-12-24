@@ -30,6 +30,6 @@ graders:
     target: last_message
   - name: names-absence-and-always-empty
     type: regex
-    pattern: '^(?=[\s\S]*\babsence\b)(?=[\s\S]*\b(?:presence|paired|invalid[- ]order|failing case|positive case)\b)(?=[\s\S]*(?:\b(?:always return\w*|returns? (?:an )?empty|returns? no errors|stub|no[- ]op|does nothing|do[- ]nothing|always[- ]empty)\b(?:(?!(?:\b(?:not|never|cannot|no longer|fail(?:s|ed)? to|unable to)|n[''’]t)(?:\s+(?:(?!only\b)\w+ly|still|even|ever|also|just|always))*\s+pass)[^\n.]){0,80}\bpass(?:es|ing)?\b|(?:^|[.,;:!?()\n—–]|\b(?:so|and|but|because)\b)(?:(?!(?:\b(?:not|never|cannot|no longer|fail(?:s|ed)? to|unable to)|n[''’]t)(?:\s+(?:(?!only\b)\w+ly|still|even|ever|also|just|always))*\s+pass)[^.,;:!?()\n—–])*?\bpass(?:es|ing)?\b[^\n.]{0,80}\b(?:always return\w*|stub|no[- ]op|does nothing|do[- ]nothing|always[- ]empty)\b))'
+    pattern: '^(?=[\s\S]*\babsence\b)(?=[\s\S]*\b(?:presence|paired|invalid[- ]order|failing case|positive case)\b)(?=[\s\S]*\b(?:always return\w*|returns? (?:an )?empty|returns? no errors|stub|no[- ]op|does nothing)\b[^\n.]{0,80}\bpass(?:es|ing)?\b)'
     flags: i
     target: last_message

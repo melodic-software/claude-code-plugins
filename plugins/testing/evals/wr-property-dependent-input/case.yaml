@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: wr-property-dependent-input
-description: 'Dependent input. invoice_total accepts only invoices whose every line is in the invoice''s currency, so a property test draws the currency first and feeds it to the line generator (a Hypothesis @st.composite strategy, .flatmap, or st.data() draws) or builds every line in the drawn currency in the test body, instead of drawing lines freely and throwing mixed-currency invoices away with assume() or .filter(). skill-fired reads the Skill calls; uses-given, builds-dependent-input and no-discarded-draws read tests/test_invoice.py. Needs --scaffold --allow-tools Write Edit.'
+description: 'Dependent input. invoice_total accepts only invoices whose every line is in the invoice''s currency, so a property test draws the currency first and feeds it to the line generator (a Hypothesis @st.composite strategy, .flatmap, or st.data() draws), instead of drawing lines freely and throwing mixed-currency invoices away with assume() or .filter(). skill-fired reads the Skill calls; uses-given, builds-dependent-input and no-discarded-draws read tests/test_invoice.py. Needs --scaffold --allow-tools Write Edit.'
 tags: [testing, write, property, generators, dependent-input, scaffold, no-network]
 expected_outcome: 'tests/test_invoice.py holds a @given property whose invoice strategy draws the currency and builds every line in it (composite, flatmap or data draws), with no assume() or .filter().'
 context:
@@ -22,7 +22,7 @@ graders:
     target: { source: file, path: tests/test_invoice.py }
   - name: builds-dependent-input
     type: regex
-    pattern: '^\s*@(?:st\.|strategies\.|hypothesis\.strategies\.)?composite\b|\.flatmap\(|\b(?:st|strategies)\.data\(\s*\)|^\s*@(?:hypothesis\.)?given\((?:(?!\n[ \t]*def\b)[\s\S])*\n[ \t]*def\s+\w+\([^)]*?\b(\w+)\b[^)]*\)[^\n:]*:(?:\s*(?:"""[\s\S]*?"""|''''''[\s\S]*?''''''))?(?!(?:(?!\n[ \t]*(?:@|def\b|class\b))[\s\S])*?\bfor\s+[\s(]*(?:\w+[\s)]*,[\s(]*)*\1(?:[\s)]*,[\s(]*\w+)*[\s),]*\bin\b)(?!(?:(?!\n[ \t]*(?:@|def\b|class\b))[\s\S])*?\bLine\((?!(?:[^()]|\([^()]*\))*?(?:\bcurrency\s*=\s*\1\s*[,)]|,\s*\1\s*,?\s*\))))(?=(?:(?!\n[ \t]*(?:@|def\b|class\b))[\s\S])*?\bInvoice\(\s*(?:lines\s*=|(?:currency\s*=\s*)?\1\b))(?:(?!\n[ \t]*(?:@|def\b|class\b))[\s\S])*?\bLine\((?:[^()]|\([^()]*\))*?(?:\bcurrency\s*=\s*\1\s*[,)]|,\s*\1\s*,?\s*\))'
+    pattern: '^\s*@(?:st\.|strategies\.|hypothesis\.strategies\.)?composite\b|\.flatmap\(|\b(?:st|strategies)\.data\(\s*\)'
     flags: m
     target: { source: file, path: tests/test_invoice.py }
   - name: no-discarded-draws

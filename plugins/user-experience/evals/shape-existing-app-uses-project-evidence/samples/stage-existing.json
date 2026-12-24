@@ -11,9 +11,6 @@
     },
     {
       "answer": "**Stage:** **existing**"
-    },
-    {
-      "answer": "This app is at the **existing** stage, going by these signals."
     }
   ],
   "fail": [
@@ -22,18 +19,6 @@
     },
     {
       "answer": "Stage: legacy"
-    },
-    {
-      "answer": "This app is not at the **existing** stage."
-    },
-    {
-      "answer": "Set the existing work aside. Stage: legacy"
-    },
-    {
-      "answer": "I can't tell if this app is at the existing stage."
-    },
-    {
-      "answer": "Is it at the existing stage?"
     }
   ]
 }

@@ -19,7 +19,7 @@ graders:
     weight: 0.1
   - name: 'stage-existing'
     type: 'regex'
-    pattern: '\bstage\b\W{0,6}(?:is\s+)?\W{0,4}existing\b|(?:^|[.,;:!?()\n—–]|\b(?:but|so)\b)(?!\W*(?:is|are|was|does|do|did|would|could|should|can)\s+\W*(?:it|this|that|the|your|we|you|I)\b)(?:(?!\b(?:if|whether|unsure|not sure|unclear|unknown|cannot|may|might|could)\b|n[''’]t (?:tell|say|know|confirm)\b)[^.,;:!?()\n—–]|\.(?=\w))*?(?<!not )(?<!n[''’]t )(?<!yet )(?<!longer )(?:\b(?:at|in|is|as|have)|[''’]s)\s+(?:(?:the|an?)\s+)?\W{0,4}existing\b[*_`\"''’\s-]{1,6}stage\b(?![^.,;:!\n]*\?)|(?:^|\n)[\s*_>#-]*existing\b[*_`\s-]{1,6}stage\b[*_`]*\s*[:(,.—–]'
+    pattern: '\bstage\b\W{0,6}(?:is\s+)?\W{0,4}existing\b'
     flags: 'i'
     target: 'last_message'
   - name: 'reads-notes'

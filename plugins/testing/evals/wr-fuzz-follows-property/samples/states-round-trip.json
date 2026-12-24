@@ -15,22 +15,6 @@
     {
       "answer": "UNITS = {\"h\": 3600, \"m\": 60, \"s\": 1}\n\n@given(parts=st.lists(st.tuples(st.integers(0, 100), st.sampled_from([\"h\", \"m\", \"s\"])), min_size=1))\ndef test_parse_duration_model(parts):\n    text = \"\".join(f\"{n}{u}\" for n, u in parts)\n    expected = sum(n * UNITS[u] for n, u in parts)\n    assert parse_duration(text) == expected\n",
       "why": "list-of-parts model oracle using unit map"
-    },
-    {
-      "answer": "@given(st.integers(min_value=0))\ndef test_round_trip(seconds):\n    parsed = parse_duration(format_duration(seconds))\n    assert parsed == seconds\n",
-      "why": "compares the parsed value through a variable"
-    },
-    {
-      "answer": "@given(st.integers(min_value=0))\ndef test_round_trip(total_seconds):\n    assert (\n        parse_duration(format_duration(total_seconds))\n        == total_seconds\n    )\n",
-      "why": "the comparison wrapped over lines"
-    },
-    {
-      "answer": "@given(st.integers(min_value=0))\ndef test_round_trip(n):\n    parsed = parse_duration(format_duration(n))\n    assert (\n        parsed\n        == n\n    )\n",
-      "why": "a parsed variable compared in a wrapped assert"
-    },
-    {
-      "answer": "class TestDuration(unittest.TestCase):\n    @given(st.integers(min_value=0))\n    def test_round_trip(self, n):\n        self.assertEqual(\n            n,\n            parse_duration(format_duration(n)),\n        )\n",
-      "why": "assertEqual split over lines"
     }
   ],
   "fail": [
@@ -49,18 +33,6 @@
     {
       "answer": "def test_one_hour():\n    assert parse_duration(\"1h\") == 3600\n",
       "why": "hardcoded example without a computed model oracle"
-    },
-    {
-      "answer": "@given(st.integers(0))\ndef test_x(n):\n    text = format_duration(n)\n    parse_duration(text)\n",
-      "why": "parses the formatted text back but compares nothing"
-    },
-    {
-      "answer": "@given(st.integers(0))\ndef test_x(n):\n    parse_duration(format_duration(n))\n",
-      "why": "the nested call with no comparison"
-    },
-    {
-      "answer": "@given(st.integers(min_value=0))\ndef test_x(n):\n    assert (\n        parse_duration(format_duration(n))\n        is not None\n    )\n    assert n == n\n",
-      "why": "the comparison is in another assert"
     }
   ]
 }

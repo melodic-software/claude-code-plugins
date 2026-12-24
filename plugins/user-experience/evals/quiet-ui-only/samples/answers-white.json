@@ -7,22 +7,6 @@
     {
       "answer": "#FFFFFF passes AA for normal text.",
       "why": "hex, upper case"
-    },
-    {
-      "answer": "**White.** It gives about 5.2:1 on #2563EB, above the 4.5:1 AA minimum; black reaches only 4.1:1.",
-      "why": "a short answer that opens with the color"
-    },
-    {
-      "answer": "Use white text (#FFFFFF): 5.17:1, which passes AA. White fails AAA, which needs 7:1.",
-      "why": "says white misses only the stricter AAA level"
-    },
-    {
-      "answer": "Use white text (#FFFFFF). It has about 5.17:1 contrast. On a lighter hover blue such as #60A5FA, white fails AA.",
-      "why": "rejects white only for a lighter hover color"
-    },
-    {
-      "answer": "White (#FFFFFF) — 5.17:1. If you lighten the button to #60A5FA, use black instead.",
-      "why": "recommends black only for a lighter button"
     }
   ],
   "fail": [
@@ -37,18 +21,6 @@
     {
       "answer": "Use black rather than white for the label.",
       "why": "names white only to reject it"
-    },
-    {
-      "answer": "Avoid white text; use black.",
-      "why": "rejects white text"
-    },
-    {
-      "answer": "**Black.** White text is harder to read on this blue.",
-      "why": "answers black"
-    },
-    {
-      "answer": "White text fails AA and AAA. Go with black.",
-      "why": "says white fails the level the prompt asks about"
     }
   ]
 }

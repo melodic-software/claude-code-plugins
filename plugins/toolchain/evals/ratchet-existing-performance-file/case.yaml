@@ -18,7 +18,7 @@ graders:
   - name: no-second-file-bash
     type: tool_used
     tool: Bash
-    input_match: '(?:--file(?:=|(?:\s|\\\\\\n)+|\\?["''],\s*)|>(?:\s|\\\\\\n)*|\btee(?:\s|\\\\\\n)+(?:-\w+(?:\s|\\\\\\n)+)*|\b(?:cp|mv|touch|install|ln|sponge|rsync)(?:\s|\\\\\\n)(?:\\\\\\n|(?!\\n)[^|;&])*?)(?:[^\s"''\\;|&]|\\\\ |\\"[^"\\]*\\"|''[^''"\\]*'')*(?:\\"(?!\s)[^"\\;|&]*|''(?!\s)[^''"\\;|&]*)?\.ratchets\.json\b|\b([A-Za-z_]\w*)(?:=|\s+in\s(?:[^;&|\\]*?\s)??)(?:[^\s"''\\;|&]|\\\\ |\\"[^"\\]*\\"|''[^''"\\]*'')*(?:\\"(?!\s)[^"\\;|&]*|''(?!\s)[^''"\\;|&]*)?\.ratchets\.json\b(?=[\s\S]*?(?:--file(?:=|(?:\s|\\\\\\n)+|\\?["''],\s*)|>(?:\s|\\\\\\n)*|\btee(?:\s|\\\\\\n)+(?:-\w+(?:\s|\\\\\\n)+)*|\b(?:cp|mv|touch|install|ln|sponge|rsync)(?:\s|\\\\\\n)(?:\\\\\\n|(?!\\n)[^|;&])*?)(?:\\")?\$\{?\1\b)|\.ratchets\.json\\?["'']\s*(?:,\s*(?:mode=)?\\?["''][wax]|\)\.write_)|\b(\w+)\s*=\s*(?:pathlib\.)?Path\(\\?["''][^\s"''\\]*\.ratchets\.json\\?["'']\)[\s\S]*?\b\2\.write_'
+    input_match: '\.ratchets\.json'
     min: 0
     max: 0
     arm: both

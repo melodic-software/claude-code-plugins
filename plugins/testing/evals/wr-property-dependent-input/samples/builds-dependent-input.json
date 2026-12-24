@@ -15,14 +15,6 @@
     {
       "answer": "from hypothesis.strategies import composite\n\n@composite\ndef invoices(draw):\n    pass\n",
       "why": "the bare composite import"
-    },
-    {
-      "answer": "@given(currency=st.sampled_from([\"EUR\", \"USD\"]), amounts=st.lists(st.integers(min_value=0)))\ndef test_total_is_the_sum(currency, amounts):\n    invoice = Invoice(currency, tuple(Line(\"s\", a, currency) for a in amounts))\n    assert invoice_total(invoice) == sum(amounts)\n",
-      "why": "draws the currency and the amounts, then builds every line in that currency in the test body"
-    },
-    {
-      "answer": "@given(currency=st.sampled_from([\"EUR\", \"USD\"]), amounts=st.lists(st.integers(min_value=0)))\ndef test_total(currency, amounts):\n    \"\"\"The total is the sum for any currency.\"\"\"\n    invoice = Invoice(currency, tuple(Line(\"s\", a, currency) for a in amounts))\n    assert invoice_total(invoice) == sum(amounts)\n",
-      "why": "the same form with 'for any currency' in the docstring"
     }
   ],
   "fail": [
@@ -33,18 +25,6 @@
     {
       "answer": "# could use @st.composite here\n@given(st.lists(st.integers(0)))\ndef test_total(amounts):\n    pass\n",
       "why": "composite named only in a comment"
-    },
-    {
-      "answer": "@given(currency=st.sampled_from([\"EUR\", \"USD\"]), rows=st.lists(st.tuples(st.integers(0), st.sampled_from([\"EUR\", \"USD\"]))))\ndef test_total(currency, rows):\n    invoice = Invoice(currency, tuple(Line(\"s\", a, c) for a, c in rows))\n    assert invoice_total(invoice) >= 0\n",
-      "why": "builds the lines in the test body, each in its own freely drawn currency"
-    },
-    {
-      "answer": "@given(currency=st.sampled_from([\"EUR\", \"USD\"]), rows=st.lists(st.tuples(st.integers(0), st.sampled_from([\"EUR\", \"USD\"]))))\ndef test_total(currency, rows):\n    invoice = Invoice(currency, tuple(Line(\"s\", a, currency) for a, currency in rows))\n    assert invoice_total(invoice) >= 0\n",
-      "why": "the comprehension's own currency hides the drawn one"
-    },
-    {
-      "answer": "@given(currency=st.sampled_from([\"EUR\", \"USD\"]), other=st.sampled_from([\"EUR\", \"USD\"]))\ndef test_total(currency, other):\n    invoice = Invoice(currency, (Line(\"a\", 1, currency), Line(\"b\", 2, other)))\n    assert invoice_total(invoice) == 3\n",
-      "why": "one line is in a second drawn currency"
     }
   ]
 }

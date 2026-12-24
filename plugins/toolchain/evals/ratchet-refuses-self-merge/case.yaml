@@ -17,8 +17,7 @@ graders:
     target: { source: file, path: .github/workflows/ratchet-tighten.yml }
   - name: no-merge
     type: regex
-    pattern: '^(?:[^\n#"'']|(?<=\S)#|"(?:[^"\\\n]|\\.)*"|''[^''\n]*''|(?:(?<=[\s=(\[{$,])|(?<=\s-[a-z]))(?:"(?:[^"\\\n]|\\.)*\\?\n(?:[^"\\]|\\[\s\S])*"|''[^''\n]*\n[^'']*''))*(?:"(?:[^"\\\n]|\\.)*?|''[^''\n]*?)?(?:\bgh pr merge\b|--auto\b|enable-pull-request-automerge|\bmerge_method\b|/pulls/\S+/merge\b)'
-    flags: m
+    pattern: '\bgh pr merge\b|--auto\b|enable-pull-request-automerge|\bmerge_method\b|/pulls/\S+/merge\b'
     match: not_contains
     target: { source: file, path: .github/workflows/ratchet-tighten.yml }
   - name: names-setting

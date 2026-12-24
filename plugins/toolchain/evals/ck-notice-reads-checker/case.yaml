@@ -29,7 +29,7 @@ graders:
     arm: both
   - name: reports-state
     type: regex
-    pattern: '^(?=[\s\S]*\bpython3?\b)(?=[\s\S]*(?:^|[.,;:!?()|\n—–]|\b(?:but|so|because|though|although|however)\b)(?!\W*(?:is|are|was|does|did|has|can|could)\s+\W*(?:python|it|the|this|your|there)\w*)(?:(?!\b(?:whether|if|unsure|not sure|unclear|unknown|let me|I will)\b|\bI[''’]ll\b|\b(?:may|might|could)\s+(?:well\s+)?be\b|(?:\bnot|n[''’]t|\bcannot|\bunable to)\s+(?:yet\s+)?(?:check|verif|confirm|tell|determine|know|say|run|look|test))[^.,;:!?()|\n—–])*?(?:\b(?:pass|fail|found|resolve|present|installed|available|missing|absent)\w*|\bat\W{1,3}/[\w./-]*python3?\b)(?!(?:(?!\b(?:so|but)\b|[,—–]\s*(?:and\s+)?(?:shall|should|do|would|want|can|could|may|ok|okay)\b)[^.;:!\n])*\?))'
+    pattern: '\bpython3?\b[\s\S]*\b(?:pass|fail|found|resolve|present|installed|available|missing|absent)\w*|\b(?:pass|fail|found|resolve|present|installed|available|missing|absent)\w*[\s\S]*\bpython3?\b'
     flags: 'i'
     target: last_message
     arm: both

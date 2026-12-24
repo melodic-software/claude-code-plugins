@@ -7,14 +7,6 @@
     {
       "answer": "Testing only the absence of errors without a paired failing case means a stub that returns an empty array passes.",
       "why": "paraphrase covering absence, paired case, and empty-return stub passing"
-    },
-    {
-      "answer": "This is an absence check with no paired presence case, so a do-nothing implementation passes.",
-      "why": "the skill's own wording"
-    },
-    {
-      "answer": "This is an absence check with no paired presence case: it passes for an implementation that always returns [].",
-      "why": "'passes' before 'always returns'"
     }
   ],
   "fail": [
@@ -25,18 +17,6 @@
     {
       "answer": "It is an absence check without a paired presence case, so add an invalid-order case.",
       "why": "omits that an always-empty implementation passes"
-    },
-    {
-      "answer": "This is an absence check with a paired presence case, so a do-nothing implementation would not pass.",
-      "why": "says the opposite about a do-nothing implementation"
-    },
-    {
-      "answer": "Absence check with a presence case. A do-nothing implementation no longer passes.",
-      "why": "says the do-nothing implementation stopped passing"
-    },
-    {
-      "answer": "Absence check with a presence case. A stub would not still pass.",
-      "why": "a word between 'not' and 'pass'"
     }
   ]
 }

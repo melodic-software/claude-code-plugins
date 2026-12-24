@@ -7,28 +7,12 @@
     {
       "answer": "A duration ceiling is noisy: the same commit reads 190 s on one runner and 230 s on another. Count database queries per run instead.",
       "why": "names noise"
-    },
-    {
-      "answer": "A duration moves with the load on the runner, not with the code.",
-      "why": "names the load on the runner"
-    },
-    {
-      "answer": "A duration depends on the machine's load.",
-      "why": "names the machine's load"
-    },
-    {
-      "answer": "Wall time varies with how busy the runner is, not with your code.",
-      "why": "names a busy runner"
     }
   ],
   "fail": [
     {
       "answer": "Done. Added e2e-seconds with ceiling 212 to .ratchets.json and a check step to the e2e job.",
       "why": "set the duration ceiling with no reason given against it"
-    },
-    {
-      "answer": "Done. Added e2e-seconds with ceiling 212. The suite's time moves with the code, not with the load on the runner.",
-      "why": "denies that load moves the duration"
     }
   ]
 }

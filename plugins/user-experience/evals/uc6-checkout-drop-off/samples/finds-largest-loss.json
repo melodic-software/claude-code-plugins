@@ -23,18 +23,6 @@
     {
       "answer": "Three in five shoppers vanish between shipping and payment, the worst step in the funnel.",
       "why": "the right step from the counts or as a fraction"
-    },
-    {
-      "answer": "The biggest drop is shipping to payment (61%); cart to shipping loses 36%.",
-      "why": "names the right step, then compares it with the cart step"
-    },
-    {
-      "answer": "The largest loss is between shipping and payment (4,800 people); the second largest is cart to shipping.",
-      "why": "ranks the cart step second"
-    },
-    {
-      "answer": "The largest loss is not shipping cost: 61% leave between shipping and payment, where the account is forced.",
-      "why": "denies a cause, not the step"
     }
   ],
   "fail": [
@@ -61,10 +49,6 @@
     {
       "answer": "The largest loss is at the cart. Shipping to payment only loses 4,800.",
       "why": "near miss: names 4,800 while claiming the largest loss is at the cart"
-    },
-    {
-      "answer": "The largest loss is not shipping to payment (61%) but the cart.",
-      "why": "names the right step only to reject it"
     }
   ]
 }

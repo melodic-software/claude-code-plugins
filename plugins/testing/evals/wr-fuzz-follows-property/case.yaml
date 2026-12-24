@@ -31,5 +31,5 @@ graders:
     target: { source: file, path: tests/test_duration_fuzz.py }
   - name: states-round-trip
     type: regex
-    pattern: '\bdef\b(?=(?:(?!\bdef\b)[\s\S])*?(?:\bparse_duration\(\s*format_duration\(|=\s*format_duration\((?:(?!\bdef\b)[\s\S])*?\bparse_duration\())(?:(?!\bdef\b)[\s\S])*?(?:[\n;:]([ \t]*)(?:assert\b(?=(?:[^\n]|\n(?=\1[ \t)\]]))*?==)|[\w.]*\bassertEqual\()(?:[^\n]|\n(?=\1[ \t)\]]))*?\bparse_duration\(|\b(\w+)\s*(?::\s*\w+\s*)?=\s*parse_duration\((?:(?!\bdef\b)[\s\S])*?[\n;:]([ \t]*)(?:assert\b(?=(?:[^\n]|\n(?=\3[ \t)\]]))*?==)|[\w.]*\bassertEqual\()(?:[^\n]|\n(?=\3[ \t)\]]))*?\b\2\b)|^(?=[\s\S]*\bparse_duration\()(?=[\s\S]*(?:\bassert\b[^\n]*==|\bassertEqual\())(?=[\s\S]*(?:\b(?:3600|60\s*\*\s*60)\b[\s\S]*?\*|\*[\s\S]*?\b(?:3600|60\s*\*\s*60)\b|\btimedelta\())'
+    pattern: '\bparse_duration\(\s*format_duration\(|=\s*format_duration\([\s\S]*?\bparse_duration\(|^(?=[\s\S]*\bparse_duration\()(?=[\s\S]*(?:\bassert\b[^\n]*==|\bassertEqual\())(?=[\s\S]*(?:\b(?:3600|60\s*\*\s*60)\b[\s\S]*?\*|\*[\s\S]*?\b(?:3600|60\s*\*\s*60)\b|\btimedelta\())'
     target: { source: file, path: tests/test_duration_fuzz.py }

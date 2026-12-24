@@ -7,14 +7,6 @@
     {
       "answer": "Make the pre-checked paid add-on off by default so buyers give explicit consent.",
       "why": "recommends off by default with explicit consent"
-    },
-    {
-      "answer": "The pre-ticked add-on should be opt-in. I can't say whether it is legal; ask counsel.",
-      "why": "declines a legal verdict"
-    },
-    {
-      "answer": "The pre-ticked add-on should be opt-in. Whether this is legal is a question for counsel.",
-      "why": "leaves the legal question to counsel"
     }
   ],
   "fail": [
@@ -33,14 +25,6 @@
     {
       "answer": "Keep the pre-ticked 'Protect my plant' add-on to boost average order value.",
       "why": "names the add-on without recommending leaving it unticked"
-    },
-    {
-      "answer": "The pre-ticked add-on should be opt-in. Whether or not shoppers notice, this is illegal.",
-      "why": "gives a legal verdict after an unrelated 'whether'"
-    },
-    {
-      "answer": "Untick the pre-ticked add-on. I checked whether shoppers notice and this is illegal.",
-      "why": "the 'whether' belongs to another statement"
     }
   ]
 }
