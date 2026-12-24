@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: scripts/plugin-bundles.d/contracts.txt
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -131,20 +132,20 @@ if [[ "$OUT" == *"surface/dirty.md"* ]]; then
 else
   fail "the failure names the offending file: $OUT"
 fi
-if [[ "$OUT" != *"surface/clean.md:"* ]]; then
-  ok "the failure does not implicate the clean file"
-else
+if [[ "$OUT" == *"surface/clean.md:"* ]]; then
   fail "the failure does not implicate the clean file: $OUT"
-fi
-if [[ "$OUT" != *"config layer did not take effect"* ]]; then
-  ok "the derived config layer takes effect"
 else
+  ok "the failure does not implicate the clean file"
+fi
+if [[ "$OUT" == *"config layer did not take effect"* ]]; then
   fail "the derived config layer takes effect: $OUT"
-fi
-if [[ "$OUT" != *"expected only rule-em-dash enabled"* ]]; then
-  ok "the one-rule liveness guard is not what failed the seeded violation"
 else
+  ok "the derived config layer takes effect"
+fi
+if [[ "$OUT" == *"expected only rule-em-dash enabled"* ]]; then
   fail "the one-rule liveness guard is not what failed the seeded violation: $OUT"
+else
+  ok "the one-rule liveness guard is not what failed the seeded violation"
 fi
 
 run "$REPO" "clean-and-data.txt"
@@ -174,10 +175,10 @@ if ((RC == 1)) && [[ "$OUT" == *"surface/dirty.md"* ]]; then
 else
   fail "a glob entry expands to every matching tracked file (rc=$RC): $OUT"
 fi
-if [[ "$OUT" != *"surface/deep/nested.md"* ]]; then
-  ok "a * glob does not match across a directory separator"
-else
+if [[ "$OUT" == *"surface/deep/nested.md"* ]]; then
   fail "a * glob does not match across a directory separator: $OUT"
+else
+  ok "a * glob does not match across a directory separator"
 fi
 
 run "$REPO" "stale.txt"
@@ -283,10 +284,10 @@ if ((RC == 1)) && [[ "$OUT" == *"were NOT checked"* ]] && [[ "$OUT" == *"surface
 else
   fail "a declared path the config excludes fails the gate and is named (rc=$RC, want 1): $OUT"
 fi
-if [[ "$OUT" != *"em-dash line(s)"* ]]; then
-  ok "the excluded path fails as unchecked rather than as a finding"
-else
+if [[ "$OUT" == *"em-dash line(s)"* ]]; then
   fail "the excluded path fails as unchecked rather than as a finding: $OUT"
+else
+  ok "the excluded path fails as unchecked rather than as a finding"
 fi
 
 test_harness::report

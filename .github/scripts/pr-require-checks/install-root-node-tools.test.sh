@@ -57,10 +57,10 @@ fi
 
 PATH="$TMP/bin:$PATH" GITHUB_WORKSPACE="/ws" GITHUB_PATH="$TMP/path" FAIL_NPM=1 bash "$SCRIPT" --add-path >/dev/null 2>&1
 rc=$?
-if [[ "$rc" -ne 0 ]]; then
-  ok "propagates npm failure"
-else
+if [[ "$rc" -eq 0 ]]; then
   bad "propagates npm failure" "rc=$rc"
+else
+  ok "propagates npm failure"
 fi
 
 PATH="$TMP/bin:$PATH" bash "$SCRIPT" --unknown >/dev/null 2>&1

@@ -947,10 +947,10 @@ classify_seed() {
     SEED_CLASS=covered
   elif is_no_suite "$1"; then
     SEED_CLASS=no-suite
-  elif [[ ! -e "$1" ]]; then
-    SEED_CLASS=deleted
-  else
+  elif [[ -e "$1" ]]; then
     SEED_CLASS=unmapped
+  else
+    SEED_CLASS=deleted
   fi
 }
 
