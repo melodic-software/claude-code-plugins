@@ -158,7 +158,7 @@ assemble_remote_plugin() {
       if ! mv "$_stage" "$_target" 2>/dev/null; then
         rm -rf "$_stage"
       else
-        rm -rf "$_target/.${_plugin}.$$"
+        rm -rf "${_target:?}/.${_plugin}.$$"
       fi
     fi
     for _old in "$_cache_root"/*; do

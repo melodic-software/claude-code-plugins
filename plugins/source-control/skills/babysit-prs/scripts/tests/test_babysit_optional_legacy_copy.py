@@ -1,4 +1,4 @@
-# test-scope: plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_history.py plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy.py
+# test-scope: plugins/source-control/skills/babysit-prs/scripts/*.py
 from __future__ import annotations
 
 import importlib
