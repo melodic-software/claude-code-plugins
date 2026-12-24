@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 rdt_bounded_to() {
-  local __bt_dest="$1" __bt_limit="$2" __bt_out __bt_rc=0
+  local __bt_dest="$1" __bt_limit="$2" __bt_out __bt_rc=0 __bt_start=$SECONDS
   shift 2
   command -v "$1" >/dev/null 2>&1 || return 127
   __bt_out=$(
@@ -20,6 +20,13 @@ rdt_bounded_to() {
     }
     wait "$__bt_pid" || exit "$(($? == 127 ? 124 : $?))"
   ) || __bt_rc=$?
+  if ((__bt_rc == 255)) && [[ -z "${__bt_retried_lost_status:-}" ]]; then
+    local __bt_retried_lost_status=1
+    __bt_limit=$((__bt_limit - (SECONDS - __bt_start)))
+    ((__bt_limit > 0)) || return 124
+    rdt_bounded_to "$__bt_dest" "$__bt_limit" "$@"
+    return
+  fi
   printf -v "$__bt_dest" '%s' "${__bt_out//$'\r'/}"
   return "$__bt_rc"
 }
