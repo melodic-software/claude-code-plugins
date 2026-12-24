@@ -147,7 +147,7 @@ while IFS= read -r line; do
   for glob in "${globs[@]}"; do
     glob="$(trim "$glob")"
     [[ -n "$glob" ]] || continue
-    prefix="${glob%%[*?[]*}"
+    prefix="${glob%%[*?]*}"
     [[ "$prefix" == */ ]] || prefix="$(dirname "$prefix")"
     real="$(cd "$root/$prefix" 2>/dev/null && pwd -P)" || real="$root_real"
     if [[ "$glob" == /* || "/$glob/" == */../* || ("$real" != "$root_real" && "$real" != "$root_real"/*) ]]; then
@@ -158,8 +158,9 @@ while IFS= read -r line; do
       cd "$root"
       shopt -s globstar nullglob
       IFS=''
+      pattern="${glob//'['/'[[]'}"
       # shellcheck disable=SC2206 # the glob is meant to expand; IFS='' stops word splitting
-      matches=($glob)
+      matches=($pattern)
       n=0
       for m in "${matches[@]}"; do [[ -e "$m" ]] && n=$((n + 1)); done
       printf '%s' "$n"
