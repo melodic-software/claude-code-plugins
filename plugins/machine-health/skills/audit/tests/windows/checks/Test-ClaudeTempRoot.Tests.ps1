@@ -160,7 +160,7 @@ Describe 'Test-ClaudeTempRoot' -Tag 'check' {
         It 'measures age at the session level, not the project-key level' {
             $null = New-SessionDir -Root $script:root -ProjectKey 'key' -SessionId 'fresh'
             (Get-Item -LiteralPath (Join-Path $script:root 'key') -Force).CreationTime =
-                (Get-Date).AddDays(-40)
+            (Get-Date).AddDays(-40)
 
             $result = Invoke-ClaudeTempRootAsObject
             $result.detail.oldest_session_age_days | Should -Be 0

@@ -17,13 +17,21 @@ BeforeAll {
     }
     $script:Checks = @(
         [ordered]@{ id = 'browser-extensions'; severity = 'WARN'; detail = @{ items = @(
-                    (Get-FixtureItem -Name 'E1' -Severity 'WARN' -Title 'Ext One'), (Get-FixtureItem -Name 'E2' -Severity 'INFO' -Title 'Ext Two')) } }
+                    (Get-FixtureItem -Name 'E1' -Severity 'WARN' -Title 'Ext One'), (Get-FixtureItem -Name 'E2' -Severity 'INFO' -Title 'Ext Two'))
+            }
+        }
         [ordered]@{ id = 'network-listeners'; severity = 'INFO'; detail = @{ items = @(
-                    (Get-FixtureItem -Name 'L1' -Severity 'INFO' -Title 'node.exe TCP'), (Get-FixtureItem -Name 'L2' -Severity 'INFO' -Title 'node.exe TCP')) } }
+                    (Get-FixtureItem -Name 'L1' -Severity 'INFO' -Title 'node.exe TCP'), (Get-FixtureItem -Name 'L2' -Severity 'INFO' -Title 'node.exe TCP'))
+            }
+        }
         [ordered]@{ id = 'top-processes'; severity = 'WARN'; detail = @{ items = @(
-                    (Get-FixtureItem -Name 'P1' -Severity 'INFO' -Title 'quiet.exe'), (Get-FixtureItem -Name 'P2' -Severity 'WARN' -Title 'busy.exe')) } }
+                    (Get-FixtureItem -Name 'P1' -Severity 'INFO' -Title 'quiet.exe'), (Get-FixtureItem -Name 'P2' -Severity 'WARN' -Title 'busy.exe'))
+            }
+        }
         [ordered]@{ id = 'startup-items'; severity = 'CRIT'; detail = @{ items = @(
-                    (Get-FixtureItem -Name 'S1' -Severity 'CRIT' -Title 'Old Run key'), (Get-FixtureItem -Name 'T1' -Severity 'CRIT' -Title 'Updater task')) } }
+                    (Get-FixtureItem -Name 'S1' -Severity 'CRIT' -Title 'Old Run key'), (Get-FixtureItem -Name 'T1' -Severity 'CRIT' -Title 'Updater task'))
+            }
+        }
         [ordered]@{ id = 'app-last-use'; severity = 'INFO'; detail = @{ items = @(Get-FixtureItem -Name 'A1' -Severity 'INFO' -Title 'Some App') } }
     )
     $script:AllNew = @('E1', 'E2', 'L1', 'L2', 'P1', 'P2', 'T1', 'A1' | ForEach-Object { $script:Keys[$_] })
@@ -93,7 +101,10 @@ Describe 'Get-ResearchCandidate' -Tag 'lib' {
         $title = "Keeper$([char]0xAE) Vault"
         $latest = [ordered]@{ run_id = '2026-10-01T09:00:00.0000000+00:00'; new_finding_keys = @($script:Keys.E1)
             checks = @([ordered]@{ id = 'browser-extensions'; severity = 'INFO'; detail = @{ items = @(
-                            [ordered]@{ key = $script:Keys.E1; severity = 'INFO'; muted = $false; title = $title }) } }) }
+                            [ordered]@{ key = $script:Keys.E1; severity = 'INFO'; muted = $false; title = $title })
+                    }
+                })
+        }
         $path = Join-Path $TestDrive 'utf8.json'
         $latest | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $path -Encoding utf8
         $psi = [System.Diagnostics.ProcessStartInfo]::new((Get-Process -Id $PID).Path)

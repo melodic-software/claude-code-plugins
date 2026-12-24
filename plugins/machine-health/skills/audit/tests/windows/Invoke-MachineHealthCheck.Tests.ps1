@@ -297,7 +297,7 @@ Describe 'Invoke-MachineHealthCheck run artifacts in latest.json' -Tag 'orchestr
         @{ run_id = (Get-Date).AddDays(-3).ToString('o'); checks_ran = @($deferred.id) } | ConvertTo-Json -Compress |
             Set-Content -LiteralPath (Join-Path $stateDir 'history.jsonl') -Encoding utf8
         $command = "[cultureinfo]::CurrentCulture = 'th-TH'; & '$script:Orchestrator' -OutputBase '$script:outputBase' " +
-            "-StateBase '$script:stateBase' -RunMode weekly -DryRun -SkipBanner | Out-Null"
+        "-StateBase '$script:stateBase' -RunMode weekly -DryRun -SkipBanner | Out-Null"
         & pwsh -NoProfile -NonInteractive -Command $command 2>$null
         $script:ExitCode = $LASTEXITCODE
         $script:Snapshot = [System.Text.Json.Nodes.JsonNode]::Parse((Get-Content -Raw -LiteralPath (Join-Path $stateDir 'latest.json')))
@@ -461,7 +461,7 @@ Describe 'Invoke-MachineHealthCheck without -OutputBase' -Tag 'orchestrator' {
         $roots | Should -BeTrue
         $script:Expected = Join-Path $script:profile $Matches[1]
         $command = "`$env:USERPROFILE = '$script:profile'; & '$script:Orchestrator' -StateBase '$script:stateBase' " +
-            '-RunMode on-demand -DryRun -SkipBanner | Out-Null'
+        '-RunMode on-demand -DryRun -SkipBanner | Out-Null'
         & pwsh -NoProfile -NonInteractive -Command $command 2>$null
         $script:ExitCode = $LASTEXITCODE
     }
