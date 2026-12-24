@@ -49,7 +49,6 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
     bot,
     gate,
     lease_comment,
-    passed,
     user,
 )
 
@@ -319,7 +318,9 @@ class Assess(fixtures.AssessMixin, unittest.TestCase):
     def test_every_input_good_permits_the_merge(self) -> None:
         self.readable()
         self.all_clear()
-        result = self.assess(post_merge=passed, promotion=lambda _s: PROMOTED)
+        result = self.assess(
+            post_merge=lambda _floor, _who: gate(), promotion=lambda _s: PROMOTED
+        )
         self.assertIsNone(result.reason)
         self.assertIs(result.enabled, True)
         self.assertIs(result.promoted, True)
@@ -336,7 +337,7 @@ class Assess(fixtures.AssessMixin, unittest.TestCase):
             "with_default_branch",
             lambda *a, **k: dataclasses.replace(tighten(*a, **k), notes=(note,)),
         ):
-            result = self.assess(post_merge=passed)
+            result = self.assess(post_merge=lambda _floor, _who: gate())
         self.assertEqual(result.report()["configNotes"], [note])
 
     def test_a_merged_pull_request_stops_before_the_post_merge_reads(self) -> None:
@@ -388,7 +389,7 @@ class Assess(fixtures.AssessMixin, unittest.TestCase):
         gh.rest[f"repos/{REPO}/pulls/1"].update(state="open", merged=False)
         self.all_clear()
         result = self.assess(
-            post_merge=passed,
+            post_merge=lambda _floor, _who: gate(),
             promotion=lambda _s: PROMOTED,
             stop_when_closed=True,
         )
@@ -397,7 +398,9 @@ class Assess(fixtures.AssessMixin, unittest.TestCase):
     def test_config_is_read_at_the_pull_requests_base_sha(self) -> None:
         gh = self.readable()
         self.all_clear()
-        self.assess(post_merge=passed, promotion=lambda _s: PROMOTED)
+        self.assess(
+            post_merge=lambda _floor, _who: gate(), promotion=lambda _s: PROMOTED
+        )
         self.assertIn(
             ["api", f"repos/{REPO}/contents/{policy.CONFIG_PATH}?ref={SHA}"], gh.calls
         )
@@ -440,7 +443,9 @@ class Assess(fixtures.AssessMixin, unittest.TestCase):
             mock.patch.object(policy_lane, "lane_eligibility", later),
             mock.patch.object(policy_dependabot, "dependabot_eligibility", later),
         ):
-            result = self.assess(post_merge=passed, promotion=later)
+            result = self.assess(
+                post_merge=lambda _floor, _who: gate(), promotion=later
+            )
         later.assert_not_called()
         self.assertEqual(result.reason, "in-flight:identity-entry-queued:#3")
         self.assertIs(result.enabled, True)
@@ -461,7 +466,9 @@ class Assess(fixtures.AssessMixin, unittest.TestCase):
             ),
             mock.patch.object(policy_eligibility, "eligibility", later),
         ):
-            result = self.assess(post_merge=passed, promotion=later)
+            result = self.assess(
+                post_merge=lambda _floor, _who: gate(), promotion=later
+            )
         self.assertEqual(result.reason, "rung-off:rungCap")
         self.assertIs(result.enabled, True)
         counted.assert_not_called()
@@ -481,7 +488,7 @@ class Assess(fixtures.AssessMixin, unittest.TestCase):
                 ) as read,
             ):
                 result = self.assess(
-                    post_merge=passed,
+                    post_merge=lambda _floor, _who: gate(),
                     promotion=lambda _s: PROMOTED,
                 )
             seen.append(
@@ -575,7 +582,7 @@ class Assess(fixtures.AssessMixin, unittest.TestCase):
         for work_class in (None, "C3", "C5"):
             with self.subTest(work_class=work_class), self.all_clear(work_class):
                 result = self.assess(
-                    post_merge=passed,
+                    post_merge=lambda _floor, _who: gate(),
                     promotion=lambda _s: PROMOTED,
                 )
                 self.assertIsNone(result.reason)
@@ -612,7 +619,7 @@ class Assess(fixtures.AssessMixin, unittest.TestCase):
                     self.at_rung(rung),
                 ):
                     result = self.assess(
-                        post_merge=passed,
+                        post_merge=lambda _floor, _who: gate(),
                         promotion=lambda _s, p=promo: p,
                     )
                     self.assertEqual(result.reason, reason)
@@ -623,7 +630,9 @@ class Assess(fixtures.AssessMixin, unittest.TestCase):
         self.readable()
         self.all_clear(None)
         failed = policy.Promotion(None, "resolver-failed")
-        result = self.assess(post_merge=passed, promotion=lambda _s: failed)
+        result = self.assess(
+            post_merge=lambda _floor, _who: gate(), promotion=lambda _s: failed
+        )
         self.assertEqual(result.reason, "promotion-unqualified:resolver-failed")
         self.assertIs(result.enabled, True)
 
@@ -693,7 +702,7 @@ class Assess(fixtures.AssessMixin, unittest.TestCase):
                         ),
                     ):
                         result = self.assess(
-                            post_merge=passed,
+                            post_merge=lambda _floor, _who: gate(),
                             promotion=lambda _s: PROMOTED,
                         )
                     self.assertEqual(result.reason, reason)
@@ -705,14 +714,16 @@ class Assess(fixtures.AssessMixin, unittest.TestCase):
         with mock.patch.object(
             policy_queue, "in_flight", return_value=policy.InFlight(True, None)
         ):
-            result = self.assess(post_merge=passed, promotion=lambda _s: PROMOTED)
+            result = self.assess(
+                post_merge=lambda _floor, _who: gate(), promotion=lambda _s: PROMOTED
+            )
         self.assertEqual(result.reason, "ineligible:untrusted-provenance")
         self.assertIs(result.enabled, True)
 
     def test_unread_promotion_refuses_but_the_path_stays_enabled(self) -> None:
         self.readable()
         self.all_clear()
-        result = self.assess(post_merge=passed)
+        result = self.assess(post_merge=lambda _floor, _who: gate())
         self.assertEqual(result.reason, "promotion-unqualified:promotion-unread")
         self.assertIs(result.enabled, True)
         self.assertIs(result.promoted, False)
@@ -728,14 +739,14 @@ class Assess(fixtures.AssessMixin, unittest.TestCase):
             return_value=policy.Demotion(False, None, (9,), created, created),
         ):
             self.assess(
-                post_merge=passed,
+                post_merge=lambda _floor, _who: gate(),
                 promotion=lambda start: seen.append(start) or PROMOTED,
             )
             restarted = policy.Promotion(
                 dict.fromkeys(policy.PROMOTABLE_CELLS, "unpromoted"), None
             )
             held = self.assess(
-                post_merge=passed,
+                post_merge=lambda _floor, _who: gate(),
                 promotion=lambda start: restarted if start == created else PROMOTED,
             )
         self.assertEqual(seen, [created])
@@ -785,7 +796,9 @@ class Assess(fixtures.AssessMixin, unittest.TestCase):
                     self.subTest(effective=effective),
                     mock.patch.object(policy_gh, "run_command", resolver(effective)),
                 ):
-                    result = self.assess(post_merge=passed, promotion=promotion)
+                    result = self.assess(
+                        post_merge=lambda _floor, _who: gate(), promotion=promotion
+                    )
                     self.assertEqual(result.reason, reason)
         for argv in argvs:
             self.assertEqual(

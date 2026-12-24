@@ -7,6 +7,7 @@ import dataclasses
 import json
 import pathlib
 import sys
+import tempfile
 import unittest
 from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar
@@ -39,7 +40,6 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
     GhFake,
     config_fake,
     file_payload,
-    run_cache_file,
 )
 
 RETIRED_SOURCE_CONTROL = ".claude/source-control.md"
@@ -542,7 +542,12 @@ class ConfigAtIsSharedByCommit(unittest.TestCase):
     through the run cache by commit; a read with a note is read again."""
 
     def setUp(self) -> None:
-        run_cache_file(self)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        env = {"BABYSIT_RUN_CACHE": str(pathlib.Path(tmp.name, "run.json"))}
+        patcher = mock.patch.dict("os.environ", env)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def reads(self, gh: GhFake, sha: str) -> int:
         endpoint = f"repos/{REPO}/contents/{policy.CONFIG_PATH}?ref={sha}"

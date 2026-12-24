@@ -6,6 +6,7 @@ from __future__ import annotations
 import dataclasses
 import pathlib
 import sys
+import tempfile
 import unittest
 from typing import Any
 from unittest import mock
@@ -35,8 +36,7 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
     GhFake,
     config_fake,
     file_payload,
-    passed,
-    run_cache_file,
+    gate,
 )
 
 
@@ -356,7 +356,7 @@ class TheStricterOfBaseAndMainGoverns(fixtures.LaneAssessMixin, unittest.TestCas
 
     def judged(self) -> Any:
         self.lane_clear()
-        return self.lane_assess(post_merge=passed)
+        return self.lane_assess(post_merge=lambda _floor, _who: gate())
 
     def config(self) -> Any:
         return self.judged().inputs["config"]
@@ -520,7 +520,12 @@ class TheStricterOfBaseAndMainGoverns(fixtures.LaneAssessMixin, unittest.TestCas
     def test_main_is_read_once_per_cache_window_and_a_failure_never_saved(
         self,
     ) -> None:
-        run_cache_file(self)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        env = {"BABYSIT_RUN_CACHE": str(pathlib.Path(tmp.name, "run.json"))}
+        patcher = mock.patch.dict("os.environ", env)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         gh = self.moved(LOOSE_PIPELINE, 502)
         for _ in range(2):
             with self.assertRaises(policy.PolicyReadError):
@@ -584,7 +589,12 @@ class TheStricterConfigEdges(unittest.TestCase):
                 self.assertEqual(combined.head_check_inputs, ("scripts/b.txt", exclude))
 
     def test_a_malformed_cached_main_config_is_read_again(self) -> None:
-        cache = run_cache_file(self)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        env = {"BABYSIT_RUN_CACHE": str(pathlib.Path(tmp.name, "run.json"))}
+        patcher = mock.patch.dict("os.environ", env)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         good = dataclasses.asdict(dataclasses.replace(self.BASE, base_sha=MAIN_SHA))
         for broken in (
             {**good, "rung": "C9"},
@@ -596,7 +606,7 @@ class TheStricterConfigEdges(unittest.TestCase):
             {**good, "adoption_idle_hours": 721},
         ):
             with self.subTest(broken=broken):
-                cache.unlink(missing_ok=True)
+                pathlib.Path(env["BABYSIT_RUN_CACHE"]).unlink(missing_ok=True)
                 policy.run_cache.put(policy.DEFAULT_BRANCH_CONFIG_SECTION, REPO, broken)
                 gh = config_fake(self, PIPELINE.replace("local-babysit", "pr-merge"))
                 gh.rest[f"repos/{REPO}"] = {"default_branch": "trunk"}
