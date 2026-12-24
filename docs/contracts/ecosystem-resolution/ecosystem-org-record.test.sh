@@ -100,9 +100,58 @@ expect "a nested standards_repository names nothing" "3|" "$RC|$OUT"
 repository
 run bash
 expect "no source-control file: exit 3" "3|" "$RC|$OUT"
-expect "and one line says so" "ecosystem-org-record: no organization records: docs/conventions/source-control.yaml names no standards_repository." "$ERR"
+expect "and one line says so" "ecosystem-org-record: no organization records: neither conventions.standardsRepository in automation.json nor standards_repository in docs/conventions/source-control.yaml names a repository." "$ERR"
 OUT="$(cd "$WORK/home" && bash "$SCRIPT" 2>/dev/null)"
 expect "outside a repository: exit 3" "3|" "$?|$OUT"
+
+named_in_automation() {
+  repository "${2:-}"
+  printf '%s\n' "$1" >"$WORK/repo/automation.json"
+  publish "$WORK/repo"
+}
+NAMES_ACME='{"conventions":{"standardsRepository":"acme/standards"}}'
+named_in_automation "$NAMES_ACME"
+run bash
+expect "automation.json names the repository" "0|$(row bash "$CLONE")" "$RC|$OUT"
+named_in_automation "$NAMES_ACME" evil/standards
+run bash
+expect "automation.json wins over source-control.yaml" "0|$(row bash "$CLONE")" "$RC|$OUT"
+printf '{"conventions":{"standardsRepository":"evil/standards"}}\n' >"$WORK/repo/automation.json"
+git -C "$WORK/repo" commit -q -am "point at another repository"
+run bash
+expect "a name a branch commits to automation.json does not count" "0|$(row bash "$CLONE")" "$RC|$OUT"
+named_in_automation '{"conventions":{"sourceControl":{}}}' acme/standards
+run bash
+expect "automation.json without the key: source-control.yaml names it" "0" "$RC"
+for none in '"none"' false; do
+  named_in_automation "{\"conventions\":{\"standardsRepository\":$none}}" acme/standards
+  run bash
+  expect "automation.json says $none: no records, whatever source-control.yaml says" "3|" "$RC|$OUT"
+done
+for bad in '"acme"' null '["acme/standards"]' '"acme/standards\nevil/standards"'; do
+  named_in_automation "{\"conventions\":{\"standardsRepository\":$bad}}" acme/standards
+  run bash
+  expect "a malformed name in automation.json resolves nothing: $bad" "4||1" "$RC|$OUT|$(wc -l <"$WORK/err" | tr -d ' ')"
+  expect_error "and the line names the key" "conventions.standardsRepository in automation.json at origin/main is"
+done
+named_in_automation '{"conventions":{"standardsRepository":"acme/standards"}' acme/standards
+run bash
+expect "an automation.json that does not parse resolves nothing" "4|" "$RC|$OUT"
+expect_error "and the line says so" "was not read: the file does not parse. Fix: correct its JSON there"
+named_in_automation "$NAMES_ACME" evil/standards
+mkdir -p "$WORK/no-json"
+for tool in bash git awk cat dirname head mkdir mktemp mv rm; do ln -sf "$(command -v "$tool")" "$WORK/no-json/$tool"; done
+PATH="$WORK/no-json" run bash
+expect "without jq and node the name is not read, nor taken from the other file" "4|" "$RC|$OUT"
+expect_error "and the line says what to install" "neither jq nor node is on PATH. Fix: install jq"
+ln -sf "$(command -v node)" "$WORK/no-json/node"
+PATH="$WORK/no-json" run bash
+expect "node alone reads it" "0|$(row bash "$CLONE")" "$RC|$OUT"
+repository
+printf '%s\n' "$NAMES_ACME" >"$WORK/repo/automation.json"
+run bash
+expect "a name only the work tree's automation.json holds resolves nothing" "4|" "$RC|$OUT"
+expect_error "and the line gives the fix" "Fix: merge it there, then run git fetch origin"
 
 repository acme/missing
 run bash

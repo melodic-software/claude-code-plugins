@@ -15,7 +15,8 @@ function check(cite, lo, hi,    n, P, i, k, p, q, l) {
     p = P[i]
     for (k = 0; k < 4 && (q = unescape(p)) != p; k++) p = q
     sub(/[ \t]+$/, "", p)
-    if (tolower(p) ~ /\.(md|markdown)$/) for (l = lo; l <= hi; l++) print l "\037" cite "\037" p
+    if (tolower(p) ~ /\.(md|markdown)$/) for (l = lo; l <= hi; l++)
+      print l "\037" cite "\037" p "\037" FIRST[l] "\037" LAST[l]
   }
 }
 function tokens(s, lo,    n, W, i) {
@@ -45,15 +46,37 @@ function spans(B, S,    J, i, j, r, RP, RL, rest, off, a, A, m, at, len) {
     off += at + len - 1; rest = substr(rest, at + len)
   }
 }
-function flush() { if (nb) { spans(B0, S0); spans(B1, S1) } nb = 0 }
+function bound_items(    i, first) {
+  for (i = 1; i <= nb; i++) { if (i == 1 || STARTS[i]) first = N[i]; FIRST[N[i]] = first }
+  for (i = nb; i >= 1; i--) LAST[N[i]] = (i < nb && !STARTS[i + 1]) ? LAST[N[i + 1]] : N[i]
+}
+function flush(    i) {
+  if (nb) {
+    bound_items()
+    for (i = 1; i <= nb; i++) { tokens(B0[i], N[i]); tokens(B1[i], N[i]) }
+    spans(B0, S0); spans(B1, S1)
+  }
+  nb = 0; in_code = 0
+}
+function without_globs(s,    out, at, part) {
+  out = ""
+  while ((at = index(s, "`"))) {
+    part = substr(s, 1, at - 1); s = substr(s, at + 1)
+    if (in_code && part !~ /[ \t]/) gsub(/\*/, "x", part)
+    out = out part "`"; in_code = !in_code
+  }
+  return out s
+}
 BEGIN { for (i = 0; i < 256; i++) HEX[sprintf("%02x", i)] = i }
 {
   line = $0
   gsub(/\037/, " ", line)
   gsub(/<[A-Za-z0-9_-]+>/, "x", line)
   if (line ~ /^[ \t\r]*$/) { flush(); next }
+  line = without_globs(line)
   N[++nb] = NR; B0[nb] = B1[nb] = line
+  STARTS[nb] = line ~ /^[ \t]*([-*+]|[0-9]+[.)]|#+)[ \t]/ || line ~ /^[ \t]*\|/ || after_heading
+  after_heading = line ~ /^[ \t]*#+[ \t]/
   gsub(INVISIBLE, "", B0[nb]); gsub(INVISIBLE, " ", B1[nb])
-  tokens(B0[nb], NR); tokens(B1[nb], NR)
 }
 END { flush() }

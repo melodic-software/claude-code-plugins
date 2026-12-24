@@ -43,7 +43,8 @@ The organization's record is a rung-1 layer between user-global and team. This p
 `reference/ecosystem-org-record.sh --root "$REPO_ROOT"`: it prints one row for each record that applies to
 the repository, `<ecosystem>`, the file to read, and the name to cite, separated by tabs. A key the
 team file or the personal override sets wins over the org record, a list is replaced whole, and every
-key they leave out comes from the org record.
+key they leave out comes from the org record. `notes` is the exception, because it is prose that a
+later layer would hide: read the `notes` of every layer, and where two contradict, follow the later one.
 
 - **Look for the record no other way.** The script decides which repository may supply commands. An
   `<ecosystem>.org.yaml` in the consuming repository is not read.

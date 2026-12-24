@@ -24,8 +24,15 @@ assert_eq "org REVIEW.md: a line citing a file outside the org checkout is dropp
   "$(listed "$(printf '# Org review\n\n- keep `docs/rules.md#naming`')" "docs/rules.md#naming${TAB}$o/docs/rules.md#naming")" \
   "$(STANDARDS_DIR="$o" composed --root "$tcite")"
 assert_eq "org REVIEW.md: each dropped citation is reported with its file, line and value" \
-  "org-standards: $o/REVIEW.md:4: citation ../../secret.md#x has a '..' segment; line dropped|org-standards: $o/REVIEW.md:5: citation /etc/passwd.md#x is absolute; line dropped|org-standards: $o/REVIEW.md:6: citation docs/linked.md#x resolves outside the org checkout; line dropped|org-standards: $o/REVIEW.md:7: citation ../x docs/rules.md#naming has a '..' segment; line dropped|org-standards: $o/REVIEW.md:8: citation ../../secret.md#x has a '..' segment; line dropped" \
-  "$(STANDARDS_DIR="$o" errs review --root "$tcite" | paste -sd'|' -)"
+  "$(
+    left_out() { printf "org-standards: %s/REVIEW.md:%s: citation %s; its whole list item or paragraph (lines %s-%s) is left out. Fix: cite a file of that repository by its path from the root. Deleting the rule is not a fix\n" "$o" "$1" "$2" "$1" "$1"; }
+    left_out 4 "../../secret.md#x has a '..' segment"
+    left_out 5 "/etc/passwd.md#x is absolute"
+    left_out 6 "docs/linked.md#x resolves outside the org checkout"
+    left_out 7 "../x docs/rules.md#naming has a '..' segment"
+    left_out 8 "../../secret.md#x has a '..' segment"
+  )" \
+  "$(STANDARDS_DIR="$o" errs review --root "$tcite")"
 
 export ORG_STANDARDS_CACHE="$TEST_TMPDIR/escape-cache"
 publish_tree stranger/noisy handbook_tree
@@ -64,7 +71,7 @@ assert_eq "org REVIEW.md: every citation-shaped token is checked as a reader wou
     "docs/rules.md#naming${TAB}$o/docs/rules.md#naming")" \
   "$(STANDARDS_DIR="$o" composed --root "$tcite")"
 assert_eq "org REVIEW.md: each dropped line is reported once" "8" \
-  "$(STANDARDS_DIR="$o" errs review --root "$tcite" | grep -c 'line dropped$')"
+  "$(STANDARDS_DIR="$o" errs review --root "$tcite" | grep -c 'is left out')"
 
 FIX="$SCRIPT_DIR/fixtures/standards-shaped"
 o="$TEST_TMPDIR/standards-shaped"
@@ -122,7 +129,33 @@ assert_eq "org REVIEW.md: a code span that crosses a line break is checked whole
   "$(listed "$(printf '# Org review\n- a stray `x\n\n- c `docs/rules.md#naming` stays')" "docs/rules.md#naming${TAB}$o/docs/rules.md#naming")" \
   "$(STANDARDS_DIR="$o" composed --root "$tsplit")"
 assert_eq "org REVIEW.md: each line a split code span covers is reported" "2|3|5|6|9" \
-  "$(STANDARDS_DIR="$o" errs review --root "$tsplit" | sed -n 's/^org-standards: .*REVIEW.md:\([0-9]*\): citation .*; line dropped$/\1/p' | paste -sd'|' -)"
+  "$(STANDARDS_DIR="$o" errs review --root "$tsplit" | sed -n 's/^org-standards: .*REVIEW.md:\([0-9]*\): citation .*; its whole .*/\1/p' | paste -sd'|' -)"
+
+o="$TEST_TMPDIR/sentence-org"
+mkdir -p "$o"
+cat >"$o/REVIEW.md" <<'EOF'
+# Org review
+Intro stays.
+- Treat edits to `docs/review/**`,
+  `**/REVIEW-POLICY.md`, `standards/*.md`, or `CODEOWNERS` as policy
+  self-edits.
+- Apply every rule except those that
+  `../secret.md#x` lists, which are
+  for people.
+- Next item stays.
+
+First half of a sentence
+with **bold** and `**/../secret.md` in its
+second half.
+1. one `a`**/etc/secret.md`b`
+   tail
+2. two stays
+EOF
+tsentence=$(target sentence "$OPTED")
+assert_eq "org REVIEW.md: a file pattern is no citation, and a refused citation leaves out its whole sentence, never half of it" \
+  "$(listed "$(sed -e 6,8d -e 11,15d "$o/REVIEW.md")")" "$(STANDARDS_DIR="$o" composed --root "$tsentence")"
+assert_eq "org REVIEW.md: each refused citation names the lines left out with it" "7 6-8|12 11-13|14 14-15" \
+  "$(STANDARDS_DIR="$o" errs review --root "$tsentence" | sed -n 's/^.*REVIEW.md:\([0-9]*\): .*(lines \([0-9-]*\)).*/\1 \2/p' | paste -sd'|' -)"
 
 o="$TEST_TMPDIR/hidden-cite-org"
 mkdir -p "$o"

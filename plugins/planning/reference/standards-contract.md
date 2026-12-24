@@ -1,5 +1,5 @@
 ---
-standards-contract: 2.0.5
+standards-contract: 2.0.6
 ---
 
 <!-- GENERATED from docs/contracts/standards/README.md by scripts/sync-shared-copies.sh. Do not edit this copy:
@@ -49,7 +49,7 @@ Five layers, discovered independently, applied additively:
 
 | Layer | Location | Git | Scope |
 |---|---|---|---|
-| Org | the team layer of the repository `standards_repository` names, at its `main` (see Org layer) | committed in that repository | every repository that names it |
+| Org | the team layer of the organization's standards repository, at its `main` (see Org layer) | committed in that repository | every repository that names it |
 | Subscribed | the team layers of the repositories listed in `standards_repositories` of the user-global index, the org layer's concern file or this repository's (see Personal subscriptions) | committed in those repositories | personal, every repository an entry applies to |
 | User-global | `~/.claude/standards/` | untracked (user's machine) | personal, all projects |
 | Team | `<standards_dir>/` (default `docs/standards/`) | committed, team-shared | the repository |
@@ -82,7 +82,7 @@ in the index itself. A short scope preamble is allowed.
 
 ```markdown
 ---
-standards-contract: 2.0.5
+standards-contract: 2.0.6
 ---
 
 # Standards index
@@ -139,9 +139,9 @@ explicit confirmation before any conversion (see Setup and migration).
   without that index (`index` or `guidance` exits 5; a subscription with
   neither index is skipped), a `File` row is left out of the printed index (naming the index
   file, line and value), an org `REVIEW.md` is not read, and a `REVIEW.md`
-  line holding a citation that leaves the checkout is left out of the
-  composed criteria. A consumer opens a `REVIEW.md` citation only from what
-  `org-standards.sh citations` prints (Review criteria: `REVIEW.md`).
+  list item or paragraph holding a citation that leaves the checkout is left
+  out of the composed criteria. A consumer opens a `REVIEW.md` citation only
+  from what `org-standards.sh citations` prints (Review criteria: `REVIEW.md`).
   Every checkout the reader writes, on clone and on each
   refresh, writes a committed symbolic link as a plain file holding the
   link text (`core.symlinks=false`, kept in the checkout's config), so a
@@ -368,11 +368,14 @@ index, so the standards they follow reach every repository they work in.
 The base standards an organization shares, read where they live instead of
 copied into each repository.
 
-- **Opt-in:** the repository's tracked `docs/conventions/source-control.yaml`
-  names the organization's standards repository as
-  `standards_repository: <owner>/<repo>`, the key the source-control plugin
-  already reads. No key, or a value that is not an `<owner>/<repo>` pair, means
-  no org layer; nothing else changes.
+- **Opt-in:** the repository's tracked root `automation.json` names the
+  organization's standards repository as `<owner>/<repo>` in
+  `conventions.standardsRepository`. Without that key,
+  `standards_repository` in the tracked `docs/conventions/source-control.yaml`
+  names it. No key, `none`, or a value that is not an `<owner>/<repo>` pair, means
+  no org layer; nothing else changes. `org-standards.sh` reads `automation.json`
+  with `jq` or `node`. When the file holds the key and cannot be read, the script
+  exits 4 and does not turn to the other file.
 - **Location:** the org layer is that repository's own team layer: the
   index the `standards_dir` of its `docs/conventions/standards.yaml` names,
   else `docs/standards/README.md`, plus the guidance index its `guidance_dir`
@@ -422,7 +425,7 @@ copied into each repository.
   `GIT_CONFIG_COUNT` environment variables, never on a command line. It
   runs with `http.followRedirects=false`, so credentials go only to the
   configured host: a repository that answers with a redirect (renamed or
-  moved) is not read, and the reader says to point `standards_repository`
+  moved) is not read, and the reader says to point the repository's setting
   or the subscription at its new location. A git
   command that needs no repository (clone, `ls-remote`) runs in the cache
   directory and reads no repository config above it, so the config of the
@@ -485,6 +488,9 @@ additions), in that order:
 - **Complete override:** a repository `REVIEW.md` whose first non-blank line
   is exactly `<!-- review-base: replace -->` is the whole criteria; the org
   file is not read.
+- **The org repository itself:** the merged `REVIEW.md` of the org layer,
+  once. The file in the work tree, its marker line included, is read only when
+  the org layer cannot be.
 - **No org layer:** the repository `REVIEW.md` alone.
 - **Subscriptions:** a subscribed repository adds no `REVIEW.md`.
 
@@ -507,10 +513,12 @@ starts it, and reads that file in place of `REVIEW.md`.
   org part, the reviewed repository for its own `REVIEW.md`. A consumer
   opens a `REVIEW.md` citation only from this output, never by resolving
   the criteria text itself, and notes a citation it lacks as unresolved.
-- **Lines left out:** `org-standards.sh review` also drops, and reports,
-  each org line whose citation is absolute, has a `..` segment or
-  resolves outside the org checkout (Confinement), a guard for readers that
-  do not yet read `citations`. It checks every piece of a line a reader could
+- **Lines left out:** `org-standards.sh review` also leaves out, and reports,
+  each org list item, paragraph, heading or table row with a citation that is
+  absolute, has a `..` segment or resolves outside the org checkout
+  (Confinement), a guard for readers that do not yet read `citations`. It
+  leaves out the whole of it, so no rule is ever cut in half. It checks every
+  piece of a line a reader could
   resolve as a `.md` or `.markdown` file, case-insensitively: each token of
   the line, raw and with HTML tags removed; the whole content between each
   backtick run and the next run of the same length, and of each `<...>`
@@ -519,11 +527,12 @@ starts it, and reads that file in place of `REVIEW.md`.
   reads the break as a space; each split at `#` and `?`, trimmed and
   percent-decoded until stable, read once with Unicode format and non-space
   separator characters (general categories Cf, Zs, Zl, Zp) removed and once
-  with them read as spaces. A construct that crosses a line break drops
-  every line it covers. An `http` or `https` URL is not a path, and an
+  with them read as spaces. A construct that crosses a line break counts
+  on every line it covers. An `http` or `https` URL is not a path, and an
   angle-bracket placeholder such as `<file>` is a plain segment, so
   `standards/review/<file>.md#<heading>` stays and `../<file>.md` is
-  dropped.
+  left out. In a code span without spaces, `*` is one too: the file pattern
+  `**/REVIEW-POLICY.md` stays.
 - **Control characters** C0, DEL and C1 (U+0080 to U+009F), and each byte
   outside valid UTF-8, are shown escaped (`\x1b`, `\x9b`, `\xff`), never
   passed through, in the printed criteria and citations (tab kept) and in

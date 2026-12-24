@@ -32,6 +32,31 @@ assert_eq "no standards_repository: dir exits 3" "3" "$(code dir --root "$t")"
 printf '# Local\n' >"$t/REVIEW.md"
 assert_eq "no standards_repository: the repository criteria only" "# Local" "$(run review --root "$t")"
 
+automation() { printf '{"conventions":{"standardsRepository":%s}}\n' "$2" >"$1/automation.json"; }
+t=$(target automation '')
+automation "$t" '"acme/standards"'
+assert_eq "automation.json names the org repository" "$(listed "$ORG_REVIEW")" "$(composed --root "$t")"
+t=$(target automation-wins $'standards_repository: evil/standards\n')
+automation "$t" '"acme/standards"'
+assert_eq "automation.json wins over source-control.yaml" "$ORG_STANDARDS_CACHE/acme/standards" "$(run dir --root "$t")"
+t=$(target automation-none "$OPTED")
+automation "$t" '"none"'
+assert_eq "automation.json says none: no org layer, whatever source-control.yaml says" "3|" "$(code dir --root "$t")|$(errs dir --root "$t")"
+automation "$t" '["acme/standards"'
+assert_eq "an automation.json that does not parse: exit 4, with the fix" "4|1" \
+  "$(code dir --root "$t")|$(errs dir --root "$t" | grep -c 'automation.json was not read: the file does not parse. Fix: correct its JSON')"
+
+own=$(target own '')
+automation "$own" '"acme/standards"'
+g init -q -b main "$own"
+g -C "$own" remote add origin git@github.com:Acme/Standards.git
+for own_review in '# Unmerged org review\n' '<!-- review-base: replace -->\n# Unmerged\n'; do
+  printf '%b' "$own_review" >"$own/REVIEW.md"
+  assert_eq "in the org repository itself the merged criteria are read once" "$(listed "$ORG_REVIEW")" "$(composed --root "$own")"
+done
+assert_eq "in the org repository itself without the org layer, its own file is read once" "$(printf '%b' "$own_review")" \
+  "$(STANDARDS_DIR="$TEST_TMPDIR/none" run review --root "$own")"
+
 t=$(target malformed 'standards_repository: not a repo\n')
 assert_eq "a malformed standards_repository is no org layer" "3" "$(code dir --root "$t")"
 t=$(target control-repo "standards_repository: x"$'\033]0;TITLE\007y\033[31m\302\233'"/z"$'\n')
