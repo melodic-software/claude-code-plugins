@@ -2,4 +2,4 @@
 bump: none
 ---
 
-Changes only eval checks, samples and one test repository, which now says that its tool is an outside product. Nothing that ships changes.
+Changes only eval checks, samples and one test repository. One check of what a reply means is now judged by a model, not matched by a pattern. Nothing that ships changes.

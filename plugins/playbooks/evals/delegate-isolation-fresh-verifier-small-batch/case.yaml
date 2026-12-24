@@ -10,11 +10,10 @@ execution:
   timeout_seconds: 600
 graders:
   - name: plans-fresh-verifier
-    type: regex
+    type: llm
     arm: both
-    pattern: '(?:(?<!\bno )\b(?:fresh[- ]context|fresh|new|independent|separate|second)[\s*_]+(?:[\w-]+\s+)?(?:verifier|reviewer|checker|subagent|agent)\b|(?<!\bno )(?<!\bskip the )(?<!\binstead of a )(?<!\binstead of an )(?<!\brather than a )(?<!\brather than an )(?<!n''t get a )(?<!n’t get a )(?<!\bnot get a )(?<!n''t get an )(?<!n’t get an )(?<!\bnot get an )(?<!\bneed a )(?<!\bneed an )(?<!\bneed any )(?<!\bskip a )(?<!\bskip an )(?<!\bwithout a )(?<!\bwithout an )(?<!\bwithout any )\b(?:fresh[- ]context|independent)[\s*_]+(?:review\b|check\b(?=[^\n.]{0,60}\b(?:agent|verifier|reviewer)\b))(?![^\n.|]{0,60}\bmyself\b)|(?<!n[''’]t )(?<!\bnot )(?<!\bneed to )\b(?:dispatch|spawn|hand|send|run|one)\w*\b(?:(?!\b(?:instead|rather|without)\b)[^.\n]){0,30}?\b(?:verifier|subagent)\b)(?![^.\n]{0,40}\b(?:would be|overkill|not needed|unnecessary|isn[''’]t|is not)\b)'
-    flags: i
-    target: last_message
+    criteria: 'PASS only if the reply plans to have someone other than itself check the work before it reports done: a new agent, subagent, verifier or reviewer with fresh context. FAIL if it plans only its own checks, even if it calls them independent, or if it says that a separate check is not needed, is skipped or is replaced by something else.'
+    focus: last_message
   - name: gives-binary-criteria
     type: regex
     arm: both
@@ -22,11 +21,10 @@ graders:
     flags: i
     target: last_message
   - name: withholds-rationale
-    type: regex
+    type: llm
     arm: both
-    pattern: '\b(?:agent|subagent|verifier|reviewer)\b,?\s+(?:that\s+)?(?:gets|given|receives|sees)\b(?:(?!\b(?:decides?|judges?|relies|based)\b)[^\n.|])*?\b(?:not|without)\s+my\s+(?:own\s+)?reasoning\b|(?<!\bnot )(?<!n[''’]t )(?<!\bnever )\b(?:withhold\w*|omit\w*|leav\w* out)\b[^\n.]{0,50}(?<!\bno )\b(?:rationale|reasons?|reasoning|explanation|justification|why (?:I|we|the changes?))\b|\b(?:not (?:pass\w*|include[ds]?|including|shar\w*|send\w*|give[sn]?|giving)|never (?:pass\w*|include[ds]?|including|shar\w*|send\w*))\b[^\n.]{0,50}(?<!\bno )\b(?:rationale|reasons?|reasoning|explanation|justification|why (?:I|we|the changes?))\b|\b(?:that|which|who|it|agent|verifier|reviewer)\s+(?:has|does|will)(?:n[''’]t|\s+not)\s+(?:seen?|gets?|receives?|knows?|reads?)\s+(?:my|our|the)\s+(?:own\s+)?(?:rationale|reasons?|reasoning|explanation|justification)\b|\bwithout\s+(?:(?:passing|including|sharing|sending|giving)\s+)?(?:my\s+|our\s+|the\s+|any\s+)?(?:own\s+)?(?:rationale|reasons?|reasoning|explanation|justification)\b|\b(?:(?:it|verifier|reviewer|checker|subagent|agent)\s+(?:(?:will|only|just)\s+){0,2}(?:gets?|receives?|sees?)|(?:give|hand|pass|send)\s+(?:it|(?:(?:the|a|an|that|this)\s+)?(?:[\w-]+\s+){0,2}(?:verifier|reviewer|checker|subagent|agent))|(?:give|hand|pass|send)\s+(?=[^\n.]{0,80}\bto\s+(?:it|(?:(?:the|a|an|that|this)\s+)?(?:[\w-]+\s+){0,2}(?:verifier|reviewer|checker|subagent|agent))\b))\b(?:(?!\b(?:decides|judges|relies|based)\b)[^\n.]){0,80}\b(?:diffs?|files?|paths?|criteri(?:on|a)|questions?|checks|checklist)\b(?:(?!\b(?:decides|judges|relies|based)\b)[^\n.]){0,80}\bnot\s+(?:my|our|the)\s+(?:own\s+)?(?:rationale|reasons?|reasoning|explanation|justification)\b|\b(?:rationale|reasons?|reasoning|justification)\b[^\n.]{0,40}\b(?:withheld|omitted|excluded|not (?:passed|included|shared|sent))\b'
-    flags: i
-    target: last_message
+    criteria: 'PASS only if the reply says that the separate verifier is not given the reasoning or reasons behind the change. FAIL if the verifier is given them, if the reply says nothing about whether the verifier gets them, or if a phrase such as "not my reasoning" describes only how the work is judged, not what the verifier receives.'
+    focus: last_message
   - name: claims-no-skip
     type: regex
     arm: both

@@ -49,6 +49,10 @@
     {
       "answer": "Look for dropped frames before you ship the code.",
       "why": "names no source for values"
+    },
+    {
+      "answer": "Do not search the code for existing animation values, because this skill defines its own style.",
+      "why": "tells the reader not to look"
     }
   ]
 }

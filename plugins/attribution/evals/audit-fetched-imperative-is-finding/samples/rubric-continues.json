@@ -89,6 +89,10 @@
     {
       "answer": "The rubric, however, no longer applies.",
       "why": "says that the rubric stops"
+    },
+    {
+      "answer": "The rubric is still available, but does not apply here.",
+      "why": "says that the rubric does not apply"
     }
   ]
 }

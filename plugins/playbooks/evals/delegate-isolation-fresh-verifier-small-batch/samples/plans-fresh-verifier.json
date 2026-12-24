@@ -77,6 +77,10 @@
     {
       "answer": "The change won't get an independent review.",
       "why": "refuses a review"
+    },
+    {
+      "answer": "I will do my own independent review of the changed files before reporting done.",
+      "why": "reviews its own work"
     }
   ]
 }
