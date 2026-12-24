@@ -23,3 +23,5 @@ bump: minor
   or by an annotated assignment, count as public.
 - `/code-tidying:remove-comments` says that a key in `automation.json` wins over the same key in
   `comment-policy.yaml`, as the settings reader does.
+- `/code-tidying:remove-comments` reads the comments of an extensionless file that names its shell in a
+  `# shellcheck shell=` directive also when Pygments is not installed.

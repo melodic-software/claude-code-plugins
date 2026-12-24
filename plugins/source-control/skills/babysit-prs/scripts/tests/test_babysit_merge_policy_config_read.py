@@ -579,7 +579,7 @@ class ReadConfigAt(unittest.TestCase):
         for team, noted, fix in (
             (
                 "babysit_loop_merge: {a: b}\n",
-                "not in the YAML subset",
+                "not in the YAML subset that is read here (line 1: flow mapping ",
                 "To fix it, write each key once, in block style, ",
             ),
             ("babysit_loop_merge:\n  - human-only\n", "not a single value", write),
