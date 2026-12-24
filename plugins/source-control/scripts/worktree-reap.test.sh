@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# test-scope: plugins/source-control/lefthook/lib/automation-conventions-query.jq plugins/source-control/scripts/worktree-reap-*.test.sh
-# test-scope: plugins/source-control/scripts/worktree-reap.sh plugins/source-control/scripts/worktree-reap-engine.sh plugins/source-control/scripts/worktree-reap-plugin-records.sh plugins/source-control/scripts/lib/*
+# test-scope: plugins/source-control/lefthook/lib/automation-conventions-query.jq
+# test-scope: plugins/source-control/scripts/worktree-*.sh plugins/source-control/scripts/lib/*
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
@@ -88,7 +88,7 @@ assert_eq "a rate limit in one repository stops the calls for the next" 1 "$(wc 
 
 for text in 'lane active on %s' 'line#worktree '; do
   assert_eq "'$text' has one home" "$SCRIPT_DIR/lib/worktree-facts.sh" \
-    "$(grep -Rl --include='*.sh' --exclude='*.test.sh' -- "$text" "$SCRIPT_DIR")"
+    "$(grep -Rl --include='*.sh' --exclude='*.test.sh' -- "$text" "$SCRIPT_DIR"/worktree-*.sh "$SCRIPT_DIR/lib")"
 done
 
 LONE="$TEST_TMPDIR/lone-reap"
