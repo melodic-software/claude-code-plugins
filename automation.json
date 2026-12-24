@@ -383,18 +383,6 @@
         "opt-in": "the standards .markdownlint-cli2.jsonc",
         "install-hint": "npm i -g markdownlint-cli2 at the version package.json pins, so the binary is on PATH as scripts/check-affected.sh expects"
       },
-      "powershell": {
-        "globs": [
-          "*.ps1",
-          "*.psm1"
-        ],
-        "build-cmd": null,
-        "test-cmd": null,
-        "check-cmd": "pwsh -NoProfile -Command 'Invoke-ScriptAnalyzer -Path . -Recurse'",
-        "fix-cmd": null,
-        "opt-in": "PowerShell files present and pwsh available",
-        "install-hint": "Install-Module -Name PSScriptAnalyzer (pwsh)"
-      },
       "python": {
         "globs": [
           "*.py",
