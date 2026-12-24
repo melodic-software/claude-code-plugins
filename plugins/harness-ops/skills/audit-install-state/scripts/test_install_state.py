@@ -80,8 +80,8 @@ def built_root():
         yield root
 
 
-def _finding_ids(retention: dict) -> list[str]:
-    return [f["id"] for f in retention["findings"]]
+def _finding_ids(findings: list[dict[str, object]]) -> list[object]:
+    return [f["id"] for f in findings]
 
 
 def _scan(root: Path, **kwargs):
@@ -295,7 +295,8 @@ class TestRetention(unittest.TestCase):
             root = Path(tmp)
             (root / "settings.json").write_text("{ not json", encoding="utf-8")
             retention = engine.read_retention(root)
-            self.assertIn("settings-unparsable-pauses-sweep", _finding_ids(retention))
+            ids = _finding_ids(retention["findings"])
+            self.assertIn("settings-unparsable-pauses-sweep", ids)
 
     def test_managed_settings_withdraw_the_sweep_paused_finding(self) -> None:
         """The finding's own claim names managed settings as the exception. When the
@@ -308,9 +309,8 @@ class TestRetention(unittest.TestCase):
             managed.write_text(json.dumps({"cleanupPeriodDays": 7}), encoding="utf-8")
             with _managed_paths([managed]):
                 retention = engine.read_retention(root)
-            self.assertNotIn(
-                "settings-unparsable-pauses-sweep", _finding_ids(retention)
-            )
+            ids = _finding_ids(retention["findings"])
+            self.assertNotIn("settings-unparsable-pauses-sweep", ids)
             self.assertEqual(retention["effective_days"], 7)
             self.assertTrue(retention["user_settings_parse"].startswith("failed:"))
 
@@ -322,7 +322,8 @@ class TestRetention(unittest.TestCase):
             managed.write_text(json.dumps({"cleanupPeriodDays": 0}), encoding="utf-8")
             with _managed_paths([managed]):
                 retention = engine.read_retention(root)
-            self.assertIn("settings-unparsable-pauses-sweep", _finding_ids(retention))
+            ids = _finding_ids(retention["findings"])
+            self.assertIn("settings-unparsable-pauses-sweep", ids)
             self.assertEqual(retention["effective_days"], 30)
 
     def test_unparsable_managed_settings_refuse_startup(self) -> None:
@@ -333,7 +334,7 @@ class TestRetention(unittest.TestCase):
             managed.write_text("{ not json", encoding="utf-8")
             with _managed_paths([managed]):
                 retention = engine.read_retention(root)
-            ids = _finding_ids(retention)
+            ids = _finding_ids(retention["findings"])
             self.assertIn("managed-settings-unparsable-refuses-start", ids)
             self.assertNotIn("settings-unparsable-pauses-sweep", ids)
 
@@ -1289,7 +1290,8 @@ class TestSharedInstallTreeDeepening(unittest.TestCase):
             (root / "settings.json").write_bytes(b'{"cleanupPeriodDays": 7}\xff')
             retention = engine.read_retention(root)
             self.assertTrue(str(retention["user_settings_parse"]).startswith("failed:"))
-            self.assertIn("settings-unparsable-pauses-sweep", _finding_ids(retention))
+            ids = _finding_ids(retention["findings"])
+            self.assertIn("settings-unparsable-pauses-sweep", ids)
 
     def test_invalid_utf8_in_installed_plugins_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -1445,9 +1447,8 @@ class TestManagedSettingsDropins(unittest.TestCase):
             self.assertEqual(retention["managed_setting_days"], 7)
             self.assertEqual(retention["effective_days"], 7)
             self.assertEqual(retention["effective_evidence"], engine.MEASURED)
-            self.assertNotIn(
-                "managed-settings-unparsable-refuses-start", _finding_ids(retention)
-            )
+            ids = _finding_ids(retention["findings"])
+            self.assertNotIn("managed-settings-unparsable-refuses-start", ids)
 
     def test_valid_dropin_without_base_withdraws_sweep_paused_finding(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -1463,9 +1464,8 @@ class TestManagedSettingsDropins(unittest.TestCase):
             )
             with _managed_paths([base]):
                 retention = engine.read_retention(root)
-            self.assertNotIn(
-                "settings-unparsable-pauses-sweep", _finding_ids(retention)
-            )
+            ids = _finding_ids(retention["findings"])
+            self.assertNotIn("settings-unparsable-pauses-sweep", ids)
             self.assertEqual(retention["managed_setting_days"], 7)
             self.assertEqual(retention["effective_days"], 7)
 
@@ -1485,9 +1485,8 @@ class TestManagedSettingsDropins(unittest.TestCase):
             )
             with _managed_paths([base]):
                 retention = engine.read_retention(root)
-            self.assertIn(
-                "managed-settings-unparsable-refuses-start", _finding_ids(retention)
-            )
+            ids = _finding_ids(retention["findings"])
+            self.assertIn("managed-settings-unparsable-refuses-start", ids)
             self.assertEqual(retention["managed_setting_days"], "unparsable")
 
     def test_managed_settings_platform_paths_match_managed_scope_sh(self) -> None:
