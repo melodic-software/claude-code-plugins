@@ -16,6 +16,8 @@ function Merge-RemediationFailure {
         $what = $isRestart ? "Restart-StoppedService failed for $($failed.target)" : "Remediation $($failed.id) failed"
         $note = "${what}: $($failed.error ?? 'no error reported')"
         $finding.notes = $finding.notes ? "$($finding.notes); $note" : $note
-        if ($Elevated -or -not $isRestart) { $finding.severity = 'CRIT' }
+        $accessDenied = $failed.PSObject.Properties['error_code']?.Value -eq 5
+        $lacksElevation = $isRestart -and -not $Elevated -and $accessDenied
+        if (-not $lacksElevation) { $finding.severity = 'CRIT' }
     }
 }

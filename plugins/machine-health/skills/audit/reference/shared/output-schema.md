@@ -173,6 +173,7 @@ Emitted by `scripts/<os>/remediations/*.ps1` and embedded in the run snapshot.
     "before":        { "type": "object", "description": "State captured before action." },
     "after":         { "type": "object", "description": "State captured after action." },
     "bytes_freed":   { "type": ["integer", "null"] },
+    "error_code":    { "type": ["integer", "null"], "description": "Win32 error code of a failed Start-Service, null when it reported none. 5 is access denied. Only 'restart-stopped-service' emits it." },
     "error":         { "type": ["string", "null"] }
   }
 }
@@ -190,6 +191,7 @@ Emitted by `scripts/<os>/remediations/*.ps1` and embedded in the run snapshot.
   "before": { "status": "Stopped", "start_type": "Automatic" },
   "after": { "status": "Running", "start_type": "Automatic" },
   "bytes_freed": null,
+  "error_code": null,
   "error": null
 }
 ```

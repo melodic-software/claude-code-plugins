@@ -113,6 +113,7 @@ foreach ($t in $targets) {
 
     $attemptedAt = (Get-Date).ToString('o')
     $err = $null
+    $errCode = $null
 
     if (-not $before.exists) {
         $err = "Service '$name' does not exist."
@@ -123,6 +124,8 @@ foreach ($t in $targets) {
                 Start-Sleep -Milliseconds 500
             } catch {
                 $err = $_.Exception.Message
+                $rootCause = $_.Exception.GetBaseException()
+                if ($rootCause -is [System.ComponentModel.Win32Exception]) { $errCode = $rootCause.NativeErrorCode }
             }
         } else {
             $err = 'skipped by ShouldProcess'
@@ -142,6 +145,7 @@ foreach ($t in $targets) {
             after        = $after
             bytes_freed  = $null
             error        = $err
+            error_code   = $errCode
         })
 }
 
