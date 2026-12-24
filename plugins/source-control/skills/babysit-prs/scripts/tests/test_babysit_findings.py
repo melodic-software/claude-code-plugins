@@ -22,7 +22,7 @@ def _thread(
         "isResolved": False,
         "isOutdated": False,
         "comments": comments,
-        "comments_total_count": total if total is not None else len(comments),
+        "comments_total_count": len(comments) if total is None else total,
         "comments_truncated": truncated,
     }
 

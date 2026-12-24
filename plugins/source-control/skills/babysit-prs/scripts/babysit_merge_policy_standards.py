@@ -133,7 +133,7 @@ def standards_file(repo: str, path: str) -> str | None:
         sha = standards_sha(repo)
         text = _history.checkout_file_at(path, sha, _history.STANDARDS_CHECKOUT_ENV)
         _STANDARDS_TEXT[key] = (
-            text if text is not None else _config_read._file_at(owner, name, path, sha)
+            _config_read._file_at(owner, name, path, sha) if text is None else text
         )
     return _STANDARDS_TEXT[key]
 

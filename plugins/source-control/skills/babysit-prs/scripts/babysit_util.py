@@ -146,7 +146,7 @@ def run_command(
             capture_output=True,
             encoding=None if use_binary else "utf-8",
             timeout=timeout_seconds,
-            cwd=str(cwd) if cwd is not None else None,
+            cwd=None if cwd is None else str(cwd),
             env=({**os.environ, **env_overrides} if env_overrides else None),
         )
     except subprocess.TimeoutExpired as exc:

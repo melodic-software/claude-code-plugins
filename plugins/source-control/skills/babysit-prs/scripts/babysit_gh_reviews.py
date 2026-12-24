@@ -271,7 +271,7 @@ def fetch_review_threads(
                 thread, repo=repo, number=number, include_resolved=include_resolved
             )
             if record is not None:
-                threads.append(projection(record) if projection is not None else record)
+                threads.append(record if projection is None else projection(record))
         if not has_next_page:
             break
         cursor = str(page_info.get("endCursor") or "")

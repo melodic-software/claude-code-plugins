@@ -358,7 +358,7 @@ class EvidenceCommandReadsTheRisk(unittest.TestCase):
     ) -> dict[str, object]:
         spec = _CliSpec(**kwargs)
         argv = ["evidence", "--lane-reviews", "--repo", REPO, "--base-sha", BASE]
-        argv += ["--rung", spec.rung] if spec.rung is not None else []
+        argv += [] if spec.rung is None else ["--rung", spec.rung]
         with evidence_command(
             evidence,
             (risk, spec.person, spec.whole) if risk else None,

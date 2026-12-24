@@ -940,9 +940,7 @@ class CachedPullRequest(unittest.TestCase):
         }
 
     def cached(self, record: Any, head: str = "b" * 40) -> Any:
-        self.path.write_text(
-            json.dumps(record) if not isinstance(record, str) else record
-        )
+        self.path.write_text(record if isinstance(record, str) else json.dumps(record))
         return policy.cached_pull_request(str(self.path), REPO.upper(), 7, head)
 
     def test_the_same_number_and_head_serve_the_record(self) -> None:

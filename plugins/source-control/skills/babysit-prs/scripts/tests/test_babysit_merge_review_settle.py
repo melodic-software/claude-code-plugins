@@ -116,7 +116,7 @@ class SettleHarness(unittest.TestCase):
             if args[0] == "api" and "/compare/" in args[1]:
                 return UP_TO_DATE
             if args[:2] == ["pr", "view"]:
-                base = spec.pr if spec.pr is not None else _pr()
+                base = _pr() if spec.pr is None else spec.pr
                 if spec.check_starts is not None:
                     base = dict(
                         base,

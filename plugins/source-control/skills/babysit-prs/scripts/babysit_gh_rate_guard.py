@@ -103,7 +103,7 @@ def evaluate_rate_response(
     messages = [body.get("message")]
     if graphql:
         messages += [error.get("message") for error in errors]
-    texts = [str(text if text is not None else "") for text in messages]
+    texts = [str("" if text is None else text) for text in messages]
     signaled = status in RATE_LIMIT_STATUSES or graphql
     msg = signaled and any(RATE_LIMIT_MESSAGE.search(text) for text in texts)
     secondary = signaled and any(SECONDARY_MESSAGE.search(text) for text in texts)
@@ -284,7 +284,7 @@ def _guard_response(
     if not reading["latched"]:
         return
     server = server_error_hold(status=status, headers=headers, body=body)
-    status_label = status if status is not None else "error"
+    status_label = "error" if status is None else status
     trip = _trip(
         reading["pool"],
         reading["reset"],

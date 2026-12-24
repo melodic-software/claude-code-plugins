@@ -126,7 +126,7 @@ class _ReaderSpecTrustMixin:
     def _drift(self, issue: dict[str, Any], pr: Any, head: Any) -> bool:
         ve = _ve()
         node = self._actions_issue(issue)
-        upstream = ve.drift_issue(node) if node is not None else None
+        upstream = None if node is None else ve.drift_issue(node)
         if upstream is None:
             return False
         plugin = ve.vendored_plugin(
