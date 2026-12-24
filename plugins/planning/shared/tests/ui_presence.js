@@ -19,8 +19,7 @@ function hideable() {
   const flush = () => { const run = [...queued.values()]; queued.clear(); for (const f of run) { try { f(); } catch (e) { console.error(e); } } };
   window.setTimeout = (fn, ms, ...a) => { const key = "t" + ++n; return realTimeout(() => gate(key, () => fn(...a)), ms); };
   window.setInterval = (fn, ms, ...a) => { const key = "i" + ++n; return realInterval(() => gate(key, () => fn(...a)), ms); };
-  window.__wakes = 0;
-  realInterval(() => { if (hidden) { window.__wakes++; flush(); } }, 60000);
+  realInterval(() => { if (hidden) flush(); }, 60000);
   window.__setHidden = h => { hidden = h; if (!h) flush(); document.dispatchEvent(new Event("visibilitychange")); };
 }
 

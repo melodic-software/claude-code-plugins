@@ -64,10 +64,14 @@ async function main() {
     ok("only v2 is marked current", JSON.stringify(list[0]?.items.map(i => i.current)) === JSON.stringify([false, true]), JSON.stringify(list[0]?.items));
     ok("Compare opens v2's page with v1 beside it", list[0]?.cmp === "/proto/Q3#v=v-1&with=Q1.v-1", list[0]?.cmp);
 
-    const [v1] = await Promise.all([gus.context().waitForEvent("page"), gus.locator(".vf-proto-ver", { hasText: "v1 · Q1" }).click()]);
-    v1.on("pageerror", e => rec.errors.push(String(e)));
-    v1.on("console", m => { if (m.type() === "error") rec.errors.push(m.text()); });
-    await v1.waitForLoadState();
+    const popup = async link => {
+      const [opened] = await Promise.all([gus.context().waitForEvent("page"), link.click()]);
+      opened.on("pageerror", e => rec.errors.push(String(e)));
+      opened.on("console", m => { if (m.type() === "error") rec.errors.push(m.text()); });
+      await opened.waitForLoadState();
+      return opened;
+    };
+    const v1 = await popup(gus.locator(".vf-proto-ver", { hasText: "v1 · Q1" }));
     ok("v1 opens Q1's prototype page on One page", new URL(v1.url()).pathname === "/proto/Q1"
       && await until(v1, () => document.querySelector(".vp-tab[aria-selected=true]")?.textContent.startsWith("One page")), v1.url());
     const nav = await v1.evaluate(() => ({ head: document.querySelector(".vp-versions-h")?.textContent || "",
@@ -81,10 +85,7 @@ async function main() {
     await v1.evaluate(() => window.Core.annotate("Q1", "v-1", { selector: "html", rect: { x: 0, y: 0, w: 100, h: 100 } }, "Too long for a phone."));
     ok("a note pinned on v1 shows on v1", await until(v1, () => document.querySelector(".vp-notes-h")?.textContent === "Notes on One page (1)"));
 
-    const [both] = await Promise.all([gus.context().waitForEvent("page"), v1.locator(".vp-ver-cmp").click()]);
-    both.on("pageerror", e => rec.errors.push(String(e)));
-    both.on("console", m => { if (m.type() === "error") rec.errors.push(m.text()); });
-    await both.waitForLoadState();
+    const both = await popup(v1.locator(".vp-ver-cmp"));
     ok("Side by side opens v2's page with v1 beside it", await until(both, () => location.pathname === "/proto/Q3" && new URLSearchParams(location.hash.slice(1)).get("with") === "Q1.v-1"), both.url());
     ok("both versions are framed", await until(both, () => !!document.querySelector(".vp-cmp-frame") && !!document.querySelector(".vp-frame")));
     const split = await both.evaluate(() => {

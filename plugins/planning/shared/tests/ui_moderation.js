@@ -5,7 +5,13 @@ const { loadPlaywright, suite, recorder, until, settled, snap, joinAs } = requir
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
 const GOAL = "Pick the offsite venue";
 const INTRO = "Kim is asking the team where the offsite should be. About 5 minutes. Claude reads your answers when a round is sent; the chat is not sent.";
-const q = (id, text, format, purpose = "decide") => ({ id, text, alternatives: [], dependsOn: [], purpose, format });
+const q = (id, text, format) => ({ id, text, alternatives: [], dependsOn: [], purpose: "decide", format });
+const openEvening = page => page.locator(".vf-q", { hasText: "What should the first evening" }).first().click();
+const askToJoin = async (page, name) => {
+  await page.waitForSelector("dialog.core-name[open]");
+  await page.fill("#core-n", name);
+  await page.click("dialog.core-name button");
+};
 
 async function main() {
   const pw = loadPlaywright();
@@ -57,8 +63,8 @@ async function main() {
     ok("phone: the toggle folds it again", await until(pia, () => document.querySelector(".vf-orient-why").hidden));
 
     await gus.evaluate(() => window.Core.answerCiting("Q2", "A pub crawl, rude words here", []));
-    await owner.locator(".vf-q", { hasText: "What should the first evening" }).first().click();
-    await gus.locator(".vf-q", { hasText: "What should the first evening" }).first().click();
+    await openEvening(owner);
+    await openEvening(gus);
     const hideBtn = owner.locator(".vf-card .vf-mod-hide:not([hidden])").first();
     ok("the owner gets Hide on a guest's answer", await hideBtn.waitFor({ timeout: 8000 }).then(() => true).catch(() => false));
     await hideBtn.click();
@@ -105,7 +111,7 @@ async function main() {
     ok("its author reads that a hidden pick is not counted", await until(gus, () => [...document.querySelectorAll(".vf-modnote")]
       .some(n => !n.hidden && /not counted while it is hidden/.test(n.textContent))));
     await gus.evaluate(() => window.Core.pickWith("Q3", { options: [] }, { comment: "" }));
-    await gus.locator(".vf-q", { hasText: "What should the first evening" }).first().click();
+    await openEvening(gus);
 
     await gus.evaluate(() => window.Core.chat("Lunch at noon?"));
     await pia.evaluate(() => { document.querySelector(".vf-fab").click(); });
@@ -144,9 +150,7 @@ async function main() {
     ok("the owner turns on Approve new joins", await until(owner, () => Object.is(window.Core.snapshot().settings.approveJoins, true)));
     await owner.keyboard.press("Escape");
     const jib = await rec.open(A.localUrl);
-    await jib.waitForSelector("dialog.core-name[open]");
-    await jib.fill("#core-n", "Jib");
-    await jib.click("dialog.core-name button");
+    await askToJoin(jib, "Jib");
     ok("a new person waits, and is told so", await until(jib, () => !document.querySelector("dialog.core-name") && Object.is(window.Core.state.youWaiting, true)
       && document.querySelector(".vf-ev-note")?.textContent === "Waiting for the host to let you in. This page opens by itself; keep it open."));
     ok("a waiting person reads nothing of the session", await jib.evaluate(() => window.Core.state.questions.length === 0 && !window.Core.snapshot()));
@@ -166,9 +170,7 @@ async function main() {
     ok("  and ? opens no Help while waiting", await jib.evaluate(() => document.querySelector(".vf-keys").hidden));
     const IG_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 339.0.3.12.91";
     const kai = await rec.open(A.localUrl, { context: { ...PHONE, userAgent: IG_UA } });
-    await kai.waitForSelector("dialog.core-name[open]");
-    await kai.fill("#core-n", "Kai");
-    await kai.click("dialog.core-name button");
+    await askToJoin(kai, "Kai");
     await until(kai, () => Object.is(window.Core.state.youWaiting, true) && !!document.querySelector(".vf-ev-intro:not([hidden])"));
     const kw = await waitView(kai);
     ok("on a phone in Instagram's browser the same card, with no tab bar or in-app banner", kw.title === "Offsite" && kw.intro === "Why you're here" + INTRO && kw.shown.length === 0, JSON.stringify(kw));
@@ -187,7 +189,7 @@ async function main() {
 
     const lockErr = await owner.evaluate(pid => window.Core.lock("Q2", pid).then(() => "", e => JSON.stringify(e)), gusPid);
     ok("the owner locks Gus's answer", lockErr === "", lockErr);
-    await gus.locator(".vf-q", { hasText: "What should the first evening" }).first().click();
+    await openEvening(gus);
     await gus.getByRole("button", { name: "Suggest a change" }).click();
     const lockedText = await owner.evaluate(() => window.Core.lockOf("Q2").text);
     ok("Suggest a change opens its form on the locked answer's text", await until(gus, text => { const t = document.querySelector(".vf-sugform .vf-ta"); return document.activeElement === t && t.value === text; }, lockedText));
@@ -198,7 +200,7 @@ async function main() {
     await gus.click(".vf-sugform button[type=submit]");
     ok("  and sending the suggestion closes it", await until(gus, () => document.querySelector(".vf-sugform").hidden && /A quiet dinner/.test(document.querySelector(".vf-sug")?.textContent || "")));
     await owner.locator(".vf-bar .vf-seg-btn", { hasText: /^Focus$/ }).click();
-    await owner.locator(".vf-q", { hasText: "What should the first evening" }).first().click();
+    await openEvening(owner);
     const editState = () => owner.evaluate(() => { const t = document.querySelector(".vf-edit .vf-ta"); return { open: !t.form.hidden, text: t.value, atEnd: document.activeElement === t && t.selectionStart === t.value.length }; });
     await owner.locator(".vf-lock-top").getByRole("button", { name: "Edit" }).click();
     const plainEdit = await editState();
