@@ -77,6 +77,7 @@ mk docs/conventions/pr-pipeline/pr-pipeline.schema.json "{}"
 mk .python-version 3.14
 mk pyproject.toml "[project]"
 mk .node-version 24
+mk .npmrc "ignore-scripts=true"
 mk .github/workflows/pr-require-checks.yml "name: ci"
 mk .github/workflows/pr-test-platforms.yml "name: test-windows"
 printf '%s\n' "# seconds" \
@@ -391,6 +392,16 @@ check "a change outside .github/workflows/ runs none of the packages that read e
 plan -- .node-version
 is "$(key node_packages | wc -w | tr -d ' ')" 11
 check "a Node pin runs every Node package" $?
+
+mk plugins/a/node-pin.test.sh "cat .node-version"
+mk plugins/p/test_node_pin.py "open('.node-version')"
+plan -- .node-version
+node_pin_plan="$OUT"
+plan -- .npmrc
+rm "$repo/plugins/a/node-pin.test.sh" "$repo/plugins/p/test_node_pin.py"
+is "$RC" 0 && is "$(suites bash)" plugins/a/node-pin.test.sh && is "$(suites python)" plugins/p/test_node_pin.py &&
+  is "$(key node)" true && is "$OUT" "$node_pin_plan"
+check "the root npm settings start the Bash, Python and Node lanes that the Node pin starts" $?
 
 is "$(suites node)" "$(key node_packages | tr ' ' '\n' | LC_ALL=C sort)" &&
   is "$(key node_plan | jq -r '[.[][]] | length' | tr -d '\r')" 11 &&

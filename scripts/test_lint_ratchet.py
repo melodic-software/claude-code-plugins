@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# test-scope: biome.json package-lock.json lib/ratchet.py .github/scripts/pr-require-checks/install-ci-requirements.sh
+# test-scope: biome.json package-lock.json lib/ratchet.py .github/requirements-pyright.txt
 # test-scope: scripts/pre-pr-check.sh scripts/lib/gate-entry.sh scripts/lib/standards-cache.sh scripts/lib/pre-pr-parity.sh scripts/lib/shell-portability-scope.sh scripts/lib/changed-files.sh
 """Unit tests for scripts/lint-ratchet.py."""
 
@@ -413,7 +413,7 @@ class PyrightAgainstBaseTest(unittest.TestCase):
         for path in (
             "lib/ratchet.py",
             "scripts/lint-ratchet.py",
-            lint_ratchet.PYRIGHT_INSTALLER.relative_to(REPO_ROOT).as_posix(),
+            lint_ratchet.PYRIGHT_REQUIREMENTS.relative_to(REPO_ROOT).as_posix(),
             *paths,
         ):
             (self.root / path).parent.mkdir(parents=True, exist_ok=True)
