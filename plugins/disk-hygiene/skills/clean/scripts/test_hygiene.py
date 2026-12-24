@@ -81,6 +81,36 @@ def candidate(path: str, tier: str = "high") -> dict[str, object]:
     }
 
 
+def plan_for(*paths: str, tier: str = "high") -> dict[str, Any]:
+    return {
+        "version": 1,
+        "tier": tier,
+        "candidates": [candidate(path, tier) for path in paths],
+    }
+
+
+def run_scan(
+    target: Path, output: Path, data_root: Path, *extra: str
+) -> tuple[int, dict[str, Any]]:
+    words = ["--target", target, "--output", output, "--data-root", data_root]
+    stdout = io.StringIO()
+    with redirect_stdout(stdout):
+        code = hygiene.main(["scan", *map(str, words), *extra])
+    return code, json.loads(stdout.getvalue())
+
+
+def same_target(target: Path | None) -> Callable[[Path], bool]:
+    def matches(path: Path) -> bool:
+        if target is None:
+            return True
+        try:
+            return Path(path).resolve() == target.resolve()
+        except OSError:
+            return False
+
+    return matches
+
+
 def preview_ready(snapshot: dict[str, Any], plan: dict[str, Any]):
     with (
         mock.patch.object(hygiene, "handle_state", return_value=("clear", None)),
@@ -115,6 +145,14 @@ class HygieneTests(unittest.TestCase):
         patcher = mock.patch.object(hygiene, "standing_policy_paths", return_value=[])
         self.addCleanup(patcher.stop)
         patcher.start()
+
+    @staticmethod
+    def _scan_dirs(temporary: str | Path, *parts: str) -> tuple[Path, Path]:
+        target = Path(temporary, *parts)
+        data_root = Path(temporary, "plugin-data")
+        target.mkdir(parents=True)
+        data_root.mkdir()
+        return target, data_root
 
     def test_scan_is_read_only_and_hints_are_not_verdicts(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -968,11 +1006,7 @@ class HygieneTests(unittest.TestCase):
             )
             self.assertNotIn("preselected", entries["plain.txt"])
             self.assertNotIn("policy_rule", entries["plain.txt"])
-            plan = {
-                "version": 1,
-                "tier": "low",
-                "candidates": [candidate("old.stage", "low")],
-            }
+            plan = plan_for("old.stage", tier="low")
             result = preview_ready(hygiene.scan_tree(root, policy), plan)
             self.assertEqual("ready-for-explicit-approval", result["status"])
             self.assertIs(True, result["candidates"][0]["preselected"])
@@ -1002,11 +1036,7 @@ class HygieneTests(unittest.TestCase):
                 if entry["path"] == "guarded/keep.stage":
                     entry["protected_reasons"] = []
                     entry["preselected"] = True
-            plan = {
-                "version": 1,
-                "tier": "low",
-                "candidates": [candidate("guarded/keep.stage", "low")],
-            }
+            plan = plan_for("guarded/keep.stage", tier="low")
             result = preview_ready(snapshot, plan)
             self.assertIn(
                 "consumer-protected-path", result["candidates"][0]["blockers"]
@@ -1023,11 +1053,7 @@ class HygieneTests(unittest.TestCase):
             self.assertNotIn("tier", entry)
             ticked = {}
             for tier in ("low", "medium", "high"):
-                plan = {
-                    "version": 1,
-                    "tier": tier,
-                    "candidates": [candidate("old.stage", tier)],
-                }
+                plan = plan_for("old.stage", tier=tier)
                 ticked[tier] = preview_ready(snapshot, plan)["candidates"][0][
                     "preselected"
                 ]
@@ -1037,11 +1063,7 @@ class HygieneTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root, policy, _ = self._preselect_fixture(temporary)
             snapshot = hygiene.scan_tree(root, policy)
-            plan = {
-                "version": 1,
-                "tier": "low",
-                "candidates": [candidate("old.stage", "low")],
-            }
+            plan = plan_for("old.stage", tier="low")
             with (
                 mock.patch.object(
                     hygiene, "handle_state", return_value=("clear", None)
@@ -1133,11 +1155,7 @@ class HygieneTests(unittest.TestCase):
                 "in-flight: modified within 7 days",
                 entries["fresh.stage"]["in_flight_reason"],
             )
-            plan = {
-                "version": 1,
-                "tier": "low",
-                "candidates": [candidate("fresh.stage", "low")],
-            }
+            plan = plan_for("fresh.stage", tier="low")
             result = preview_ready(snapshot, plan)
             self.assertEqual("low", result["candidates"][0]["tier"])
             self.assertEqual([], result["candidates"][0]["blockers"])
@@ -1213,11 +1231,7 @@ class HygieneTests(unittest.TestCase):
             self.assertIs(False, entries["dir.stage"]["preselected"])
             self.assertIs(True, entries["old.stage"]["preselected"])
             self.assertNotIn("in_flight_reason", entries["old.stage"])
-            plan = {
-                "version": 1,
-                "tier": "low",
-                "candidates": [candidate("dir.stage", "low")],
-            }
+            plan = plan_for("dir.stage", tier="low")
             result = preview_ready(snapshot, plan)["candidates"][0]
             self.assertEqual("low", result["tier"])
             self.assertIs(False, result["preselected"])
@@ -1396,11 +1410,7 @@ class HygieneTests(unittest.TestCase):
             root, policy, _ = self._preselect_fixture(temporary)
             snapshot = hygiene.scan_tree(root, policy)
             self.assertIs(True, hygiene.entry_map(snapshot)["old.stage"]["preselected"])
-            plan = {
-                "version": 1,
-                "tier": "low",
-                "candidates": [candidate("old.stage", "low")],
-            }
+            plan = plan_for("old.stage", tier="low")
             snapshot_path = base / "snapshot.json"
             plan_path = base / "plan.json"
             snapshot_path.write_text(json.dumps(snapshot), encoding="utf-8")
@@ -1676,11 +1686,7 @@ class HygieneTests(unittest.TestCase):
                 "hold/**",
             ],
         )
-        plan = {
-            "version": 1,
-            "tier": "high",
-            "candidates": [candidate("hold/orphan.tmp")],
-        }
+        plan = plan_for("hold/orphan.tmp")
         return preview_ready(snapshot, plan)
 
     def test_preview_reports_the_matched_glob_beside_the_blocker(self) -> None:
@@ -1704,11 +1710,7 @@ class HygieneTests(unittest.TestCase):
             root.mkdir()
             (root / "orphan.tmp").write_text("stale", encoding="utf-8")
             snapshot = self.scan_with_protection_globs(root, ["hold/**"])
-            plan = {
-                "version": 1,
-                "tier": "high",
-                "candidates": [candidate("orphan.tmp")],
-            }
+            plan = plan_for("orphan.tmp")
             result = preview_ready(snapshot, plan)
             self.assertNotIn("protection_matches", result["candidates"][0])
             self.assertEqual([], result["candidates"][0]["blockers"])
@@ -1726,11 +1728,7 @@ class HygieneTests(unittest.TestCase):
             snapshot = self.scan_with_protection_globs(
                 root, [{"glob": "hold/**", "reason": "counsel hold"}]
             )
-            plan = {
-                "version": 1,
-                "tier": "high",
-                "candidates": [candidate("hold/orphan.tmp")],
-            }
+            plan = plan_for("hold/orphan.tmp")
             expected = [{"glob": "hold/**", "reason": "counsel hold"}]
             with (
                 mock.patch.object(
@@ -1965,7 +1963,7 @@ class HygieneTests(unittest.TestCase):
             root.mkdir()
             (root / "Dev.vhdx").write_bytes(b"x" * 4096)
             timeout = subprocess.TimeoutExpired("powershell", 20)
-            plan = {"version": 1, "tier": "high", "candidates": [candidate("Dev.vhdx")]}
+            plan = plan_for("Dev.vhdx")
             with (
                 mock.patch.object(
                     hygiene, "virtual_disk_attachment", side_effect=timeout
@@ -1988,7 +1986,7 @@ class HygieneTests(unittest.TestCase):
             root = Path(temporary) / "target"
             root.mkdir()
             (root / "Dev.vhdx").write_bytes(b"x" * 4096)
-            plan = {"version": 1, "tier": "high", "candidates": [candidate("Dev.vhdx")]}
+            plan = plan_for("Dev.vhdx")
             with (
                 mock.patch.object(
                     hygiene, "virtual_disk_attachment", return_value=None
@@ -2215,11 +2213,7 @@ class HygieneTests(unittest.TestCase):
             (root / "keep.txt").write_text("work", encoding="utf-8")
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
             self.assertEqual(1, snapshot["empty_directory_count"])
-            plan = {
-                "version": 1,
-                "tier": "high",
-                "candidates": [candidate("orphan-empty")],
-            }
+            plan = plan_for("orphan-empty")
             with (
                 mock.patch.object(hygiene, "execution_blockers", return_value=[]),
                 mock.patch.object(hygiene, "hard_protection", return_value=[]),
@@ -2451,11 +2445,7 @@ class HygieneTests(unittest.TestCase):
             root.mkdir()
             (root / "orphan.tmp").write_text("temporary", encoding="utf-8")
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
-            plan = {
-                "version": 1,
-                "tier": "high",
-                "candidates": [candidate("orphan.tmp")],
-            }
+            plan = plan_for("orphan.tmp")
             with (
                 mock.patch.object(hygiene, "mount_state", return_value=(True, None)),
                 self.assertRaisesRegex(hygiene.HygieneError, "mount point"),
@@ -2468,11 +2458,7 @@ class HygieneTests(unittest.TestCase):
             bound = root / "bound"
             bound.mkdir(parents=True)
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
-            plan = {
-                "version": 1,
-                "tier": "high",
-                "candidates": [candidate("bound")],
-            }
+            plan = plan_for("bound")
             mount_points = {bound.resolve()}
             with (
                 mock.patch.object(hygiene, "os_key", return_value="linux"),
@@ -2616,26 +2602,10 @@ class HygieneTests(unittest.TestCase):
 
     def test_protected_shell_folder_is_rejected_as_target(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            target = base / "Documents" / "scratch"
-            data_root = base / "plugin-data"
-            target.mkdir(parents=True)
-            data_root.mkdir()
-            output = io.StringIO()
-            with redirect_stdout(output):
-                code = hygiene.main(
-                    [
-                        "scan",
-                        "--target",
-                        str(target),
-                        "--output",
-                        str(data_root / "snapshot.json"),
-                        "--data-root",
-                        str(data_root),
-                    ]
-                )
+            target, data_root = self._scan_dirs(temporary, "Documents", "scratch")
+            code, payload = self._scan_target(target, data_root, [])
             self.assertEqual(2, code)
-            self.assertIn("protected shell-folder", output.getvalue())
+            self.assertIn("protected shell-folder", payload["error"])
             self.assertFalse((data_root / "snapshot.json").exists())
 
     def _scan_target(
@@ -2644,33 +2614,14 @@ class HygieneTests(unittest.TestCase):
         data_root: Path,
         patches: list[object],
         extra_args: list[str] | None = None,
-    ) -> tuple[int, dict[str, object]]:
-        output = io.StringIO()
-        with redirect_stdout(output):
-            for patch in patches:
-                self.enterContext(patch)
-            code = hygiene.main(
-                [
-                    "scan",
-                    "--target",
-                    str(target),
-                    "--output",
-                    str(data_root / "snapshot.json"),
-                    "--data-root",
-                    str(data_root),
-                    *(extra_args or []),
-                ]
-            )
-        return code, json.loads(output.getvalue())
+    ) -> tuple[int, dict[str, Any]]:
+        for patch in patches:
+            self.enterContext(patch)
+        output = data_root / "snapshot.json"
+        return run_scan(target, output, data_root, *(extra_args or []))
 
     def _non_os_volume_root_patches(self, target: Path | None = None) -> list[object]:
-        def is_target(path: Path) -> bool:
-            if target is None:
-                return True
-            try:
-                return Path(path).resolve() == target.resolve()
-            except OSError:
-                return False
+        is_target = same_target(target)
 
         patches = [
             mock.patch.object(hygiene, "is_volume_root", side_effect=is_target),
@@ -2710,12 +2661,8 @@ class HygieneTests(unittest.TestCase):
 
     def test_non_os_volume_root_without_bound_requires_large_confirmation(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            target = base / "dev-drive"
-            data_root = base / "plugin-data"
-            target.mkdir()
+            target, data_root = self._scan_dirs(temporary, "dev-drive")
             (target / "scratch.tmp").write_text("x", encoding="utf-8")
-            data_root.mkdir()
             code, payload = self._scan_target(
                 target, data_root, self._non_os_volume_root_patches()
             )
@@ -2726,12 +2673,8 @@ class HygieneTests(unittest.TestCase):
 
     def test_non_os_volume_root_with_confirmed_flag_scans(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            target = base / "dev-drive"
-            data_root = base / "plugin-data"
-            target.mkdir()
+            target, data_root = self._scan_dirs(temporary, "dev-drive")
             (target / "scratch.tmp").write_text("x", encoding="utf-8")
-            data_root.mkdir()
             code, payload = self._scan_target(
                 target,
                 data_root,
@@ -2758,11 +2701,7 @@ class HygieneTests(unittest.TestCase):
 
     def test_scan_denies_os_managed_root(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            target = base / "os-root"
-            data_root = base / "plugin-data"
-            target.mkdir()
-            data_root.mkdir()
+            target, data_root = self._scan_dirs(temporary, "os-root")
             code, payload = self._scan_target(
                 target,
                 data_root,
@@ -2775,13 +2714,7 @@ class HygieneTests(unittest.TestCase):
     def _os_managed_volume_root_patches(
         self, target: Path | None = None
     ) -> list[object]:
-        def is_target(path: Path) -> bool:
-            if target is None:
-                return True
-            try:
-                return Path(path).resolve() == target.resolve()
-            except OSError:
-                return False
+        is_target = same_target(target)
 
         def mount_state(
             path: Path, *_args: object, **_kwargs: object
@@ -2804,11 +2737,7 @@ class HygieneTests(unittest.TestCase):
 
     def test_root_children_without_selection_lists_admitted_only(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            target = base / "os-root"
-            data_root = base / "plugin-data"
-            target.mkdir()
-            data_root.mkdir()
+            target, data_root = self._scan_dirs(temporary, "os-root")
             (target / "builds").mkdir()
             (target / "tmp").mkdir()
             (target / "orphan.tmp").write_text("x", encoding="utf-8")
@@ -2865,7 +2794,6 @@ class HygieneTests(unittest.TestCase):
             self.assertFalse((data_root / "snapshot.json").exists())
 
     def _make_root_children_ladder_fixture(self, target: Path) -> None:
-        target.mkdir()
         for name in (
             "System Volume Information",
             "$Recycle.Bin",
@@ -2893,10 +2821,7 @@ class HygieneTests(unittest.TestCase):
 
     def test_root_children_on_non_os_volume_root_keeps_the_strict_ladder(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            target = base / "dev-drive"
-            data_root = base / "plugin-data"
-            data_root.mkdir()
+            target, data_root = self._scan_dirs(temporary, "dev-drive")
             self._make_root_children_ladder_fixture(target)
             code, payload = self._scan_target(
                 target,
@@ -2912,10 +2837,7 @@ class HygieneTests(unittest.TestCase):
         self,
     ) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            target = base / "dev-drive"
-            data_root = base / "plugin-data"
-            data_root.mkdir()
+            target, data_root = self._scan_dirs(temporary, "dev-drive")
             self._make_root_children_ladder_fixture(target)
             code, payload = self._scan_target(
                 target,
@@ -2935,10 +2857,7 @@ class HygieneTests(unittest.TestCase):
         self,
     ) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            target = base / "os-root"
-            data_root = base / "plugin-data"
-            data_root.mkdir()
+            target, data_root = self._scan_dirs(temporary, "os-root")
             self._make_root_children_ladder_fixture(target)
             code, payload = self._scan_target(
                 target,
@@ -2951,10 +2870,7 @@ class HygieneTests(unittest.TestCase):
 
     def test_root_children_on_non_volume_target_keeps_the_relaxed_listing(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            target = base / "home"
-            data_root = base / "plugin-data"
-            data_root.mkdir()
+            target, data_root = self._scan_dirs(temporary, "home")
             self._make_root_children_ladder_fixture(target)
             code, payload = self._scan_target(
                 target,
@@ -2980,10 +2896,7 @@ class HygieneTests(unittest.TestCase):
 
     def test_handoff_verify_clears_directory_from_root_children_snapshot(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            target = base / "home"
-            data_root = base / "plugin-data"
-            data_root.mkdir()
+            target, data_root = self._scan_dirs(temporary, "home")
             (target / "scratch" / "deep").mkdir(parents=True)
             (target / "scratch" / "deep" / "orphan.tmp").write_text(
                 "x", encoding="utf-8"
@@ -3177,11 +3090,7 @@ class HygieneTests(unittest.TestCase):
 
     def test_root_child_selected_file_appears_in_entries_and_rollup(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            target = base / "os-root"
-            data_root = base / "plugin-data"
-            target.mkdir()
-            data_root.mkdir()
+            target, data_root = self._scan_dirs(temporary, "os-root")
             (target / "builds").mkdir()
             (target / "log.txt").write_text("residue", encoding="utf-8")
             code, payload = self._scan_target(
@@ -3227,11 +3136,7 @@ class HygieneTests(unittest.TestCase):
         self,
     ) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            target = base / "os-root"
-            data_root = base / "plugin-data"
-            target.mkdir()
-            data_root.mkdir()
+            target, data_root = self._scan_dirs(temporary, "os-root")
             (target / "builds").mkdir()
             (target / "secret.txt").write_text("x", encoding="utf-8")
             patches = [
@@ -3257,11 +3162,7 @@ class HygieneTests(unittest.TestCase):
         (root / "log.txt").write_text("x", encoding="utf-8")
         target = root.resolve()
 
-        def is_target(path: Path) -> bool:
-            try:
-                return Path(path).resolve() == target
-            except OSError:
-                return False
+        is_target = same_target(target)
 
         self.enterContext(
             mock.patch.object(hygiene, "is_volume_root", side_effect=is_target)
@@ -3276,7 +3177,7 @@ class HygieneTests(unittest.TestCase):
         snapshot = hygiene.scan_tree(
             target, hygiene.load_policy(None), root_children=["log.txt"]
         )
-        plan = {"version": 1, "tier": "high", "candidates": [candidate("log.txt")]}
+        plan = plan_for("log.txt")
         return snapshot, plan
 
     @unittest.skipUnless(
@@ -3329,18 +3230,10 @@ class HygieneTests(unittest.TestCase):
                 root_children=["log.txt"],
             )
             snapshot["root_children_skipped"] = []
-            plan = {
-                "version": 1,
-                "tier": "high",
-                "candidates": [candidate("log.txt")],
-            }
+            plan = plan_for("log.txt")
             target = root.resolve()
 
-            def is_target(path: Path) -> bool:
-                try:
-                    return Path(path).resolve() == target
-                except OSError:
-                    return False
+            is_target = same_target(target)
 
             with (
                 mock.patch.object(hygiene, "is_volume_root", side_effect=is_target),
@@ -3373,11 +3266,7 @@ class HygieneTests(unittest.TestCase):
 
     def test_root_children_scans_only_selected_admitted_directories(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            target = base / "os-root"
-            data_root = base / "plugin-data"
-            target.mkdir()
-            data_root.mkdir()
+            target, data_root = self._scan_dirs(temporary, "os-root")
             (target / "builds").mkdir()
             (target / "builds" / "orphan.tmp").write_text("left", encoding="utf-8")
             (target / "tmp").mkdir()
@@ -3431,11 +3320,7 @@ class HygieneTests(unittest.TestCase):
         self,
     ) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            target = base / "os-root"
-            data_root = base / "plugin-data"
-            target.mkdir()
-            data_root.mkdir()
+            target, data_root = self._scan_dirs(temporary, "os-root")
             (target / "builds").mkdir()
             (target / "builds" / "orphan.tmp").write_text("left", encoding="utf-8")
             code, payload = self._scan_target(
@@ -3465,11 +3350,7 @@ class HygieneTests(unittest.TestCase):
 
     def test_root_children_rejects_unadmitted_or_path_selection(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            target = base / "os-root"
-            data_root = base / "plugin-data"
-            target.mkdir()
-            data_root.mkdir()
+            target, data_root = self._scan_dirs(temporary, "os-root")
             (target / "builds").mkdir()
             (target / "Windows").mkdir()
             code, payload = self._scan_target(
@@ -3494,11 +3375,7 @@ class HygieneTests(unittest.TestCase):
         self,
     ) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            target = base / "os-root"
-            data_root = base / "plugin-data"
-            target.mkdir()
-            data_root.mkdir()
+            target, data_root = self._scan_dirs(temporary, "os-root")
             (target / "builds").mkdir()
             code, payload = self._scan_target(
                 target,
@@ -3522,12 +3399,8 @@ class HygieneTests(unittest.TestCase):
 
     def test_sizes_only_plain_target_goes_through_the_large_scan_gate(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            target = base / "dev-drive"
-            data_root = base / "plugin-data"
-            target.mkdir()
+            target, data_root = self._scan_dirs(temporary, "dev-drive")
             (target / "scratch.tmp").write_text("x", encoding="utf-8")
-            data_root.mkdir()
             code, payload = self._scan_target(
                 target,
                 data_root,
@@ -3550,11 +3423,7 @@ class HygieneTests(unittest.TestCase):
 
     def test_sizes_only_root_children_goes_through_the_large_scan_gate(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            target = base / "os-root"
-            data_root = base / "plugin-data"
-            target.mkdir()
-            data_root.mkdir()
+            target, data_root = self._scan_dirs(temporary, "os-root")
             (target / "builds").mkdir()
             (target / "builds" / "out.bin").write_text("x", encoding="utf-8")
             patches = [
@@ -3599,11 +3468,7 @@ class HygieneTests(unittest.TestCase):
 
     def test_root_children_skips_linux_os_owned_names(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            target = base / "os-root"
-            data_root = base / "plugin-data"
-            target.mkdir()
-            data_root.mkdir()
+            target, data_root = self._scan_dirs(temporary, "os-root")
             (target / "builds").mkdir()
             (target / "tmp").mkdir()
             (target / "home").mkdir()
@@ -3656,11 +3521,7 @@ class HygieneTests(unittest.TestCase):
 
     def test_os_managed_non_volume_target_still_rejects_root_children(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            target = base / "windows-subdir"
-            data_root = base / "plugin-data"
-            target.mkdir()
-            data_root.mkdir()
+            target, data_root = self._scan_dirs(temporary, "windows-subdir")
             (target / "Temp").mkdir()
             code, payload = self._scan_target(
                 target,
@@ -3681,11 +3542,7 @@ class HygieneTests(unittest.TestCase):
 
     def test_root_children_selects_immediate_children_of_a_non_os_target(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            target = base / "home"
-            data_root = base / "plugin-data"
-            target.mkdir()
-            data_root.mkdir()
+            target, data_root = self._scan_dirs(temporary, "home")
             (target / ".dotnet" / "sdk" / "deep").mkdir(parents=True)
             (target / ".dotnet" / "sdk" / "deep" / "tool.dll").write_text(
                 "x" * 40, encoding="utf-8"
@@ -3723,11 +3580,7 @@ class HygieneTests(unittest.TestCase):
         self,
     ) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            target = base / "home"
-            data_root = base / "plugin-data"
-            target.mkdir()
-            data_root.mkdir()
+            target, data_root = self._scan_dirs(temporary, "home")
             (target / ".dotnet" / "sdk" / "deep").mkdir(parents=True)
             (target / ".dotnet" / "sdk" / "deep" / "tool.dll").write_text(
                 "x" * 40, encoding="utf-8"
@@ -3782,11 +3635,8 @@ class HygieneTests(unittest.TestCase):
         self,
     ) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            target = base / "home"
-            data_root = base / "plugin-data"
+            target, data_root = self._scan_dirs(temporary, "home")
             (target / "scratch").mkdir(parents=True)
-            data_root.mkdir()
             (target / "scratch" / "orphan.tmp").write_text("left", encoding="utf-8")
             (target / "loose.tmp").write_text("root file", encoding="utf-8")
             (target / "other.tmp").write_text("unselected", encoding="utf-8")
@@ -3816,11 +3666,7 @@ class HygieneTests(unittest.TestCase):
             )
             self.assertEqual("file", by_path["loose.tmp"]["kind"])
             self.assertEqual(9, by_path["loose.tmp"]["logical_size"])
-            plan = {
-                "version": 1,
-                "tier": "high",
-                "candidates": [candidate("loose.tmp"), candidate("scratch/orphan.tmp")],
-            }
+            plan = plan_for("loose.tmp", "scratch/orphan.tmp")
             with mock.patch.object(hygiene, "execution_blockers", return_value=[]):
                 ready = hygiene.preview(snapshot, plan)
                 self.assertEqual("ready-for-explicit-approval", ready["status"])
@@ -3834,11 +3680,7 @@ class HygieneTests(unittest.TestCase):
 
     def test_root_children_on_home_withholds_unsafe_loose_files(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            target = base / "home"
-            data_root = base / "plugin-data"
-            target.mkdir()
-            data_root.mkdir()
+            target, data_root = self._scan_dirs(temporary, "home")
             (target / "real.tmp").write_text("x", encoding="utf-8")
             has_symlink = True
             try:
@@ -3893,11 +3735,7 @@ class HygieneTests(unittest.TestCase):
             bounded = hygiene.scan_tree(root.resolve(), policy, max_depth=1)
             truncated = hygiene.preview(
                 bounded,
-                {
-                    "version": 1,
-                    "tier": "high",
-                    "candidates": [candidate("scratch")],
-                },
+                plan_for("scratch"),
             )
             self.assertIn(
                 "truncated-not-inventoried",
@@ -3910,11 +3748,7 @@ class HygieneTests(unittest.TestCase):
             with mock.patch.object(hygiene, "execution_blockers", return_value=[]):
                 result = hygiene.preview(
                     inventoried,
-                    {
-                        "version": 1,
-                        "tier": "high",
-                        "candidates": [candidate("scratch/deep/orphan.tmp")],
-                    },
+                    plan_for("scratch/deep/orphan.tmp"),
                 )
             self.assertEqual("ready-for-explicit-approval", result["status"])
             self.assertNotIn(
@@ -3924,11 +3758,7 @@ class HygieneTests(unittest.TestCase):
 
     def test_root_child_requires_root_children_flag(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            target = base / "ordinary"
-            data_root = base / "plugin-data"
-            target.mkdir()
-            data_root.mkdir()
+            target, data_root = self._scan_dirs(temporary, "ordinary")
             code, payload = self._scan_target(
                 target,
                 data_root,
@@ -3950,18 +3780,10 @@ class HygieneTests(unittest.TestCase):
                 root_children=["builds"],
             )
             snapshot["root_children_skipped"] = []
-            plan = {
-                "version": 1,
-                "tier": "high",
-                "candidates": [candidate("builds/orphan.tmp")],
-            }
+            plan = plan_for("builds/orphan.tmp")
             target = root.resolve()
 
-            def is_target(path: Path) -> bool:
-                try:
-                    return Path(path).resolve() == target
-                except OSError:
-                    return False
+            is_target = same_target(target)
 
             with (
                 mock.patch.object(hygiene, "is_volume_root", side_effect=is_target),
@@ -3988,11 +3810,7 @@ class HygieneTests(unittest.TestCase):
 
     def test_scan_rejects_non_root_mount_point(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            target = base / "mounted"
-            data_root = base / "plugin-data"
-            target.mkdir()
-            data_root.mkdir()
+            target, data_root = self._scan_dirs(temporary, "mounted")
             code, payload = self._scan_target(
                 target,
                 data_root,
@@ -4031,11 +3849,7 @@ class HygieneTests(unittest.TestCase):
         self,
     ) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            target = base / "tmpfs"
-            data_root = base / "plugin-data"
-            target.mkdir()
-            data_root.mkdir()
+            target, data_root = self._scan_dirs(temporary, "tmpfs")
             (target / "orphan.tmp").write_text("x", encoding="utf-8")
             (target / "session-scratch").mkdir()
             (target / "session-scratch" / "inner.tmp").write_text("y", encoding="utf-8")
@@ -4095,11 +3909,7 @@ class HygieneTests(unittest.TestCase):
 
     def test_quiet_mount_point_listing_goes_to_the_output_file(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary).resolve()
-            target = base / "tmpfs"
-            data_root = base / "plugin-data"
-            target.mkdir()
-            data_root.mkdir()
+            target, data_root = self._scan_dirs(Path(temporary).resolve(), "tmpfs")
             (target / "orphan.tmp").write_text("x", encoding="utf-8")
             (target / "session-scratch").mkdir()
             (target / ".X11-unix").mkdir()
@@ -4125,11 +3935,7 @@ class HygieneTests(unittest.TestCase):
 
     def test_root_child_selection_on_a_mount_point_target_is_refused(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            target = base / "tmpfs"
-            data_root = base / "plugin-data"
-            target.mkdir()
-            data_root.mkdir()
+            target, data_root = self._scan_dirs(temporary, "tmpfs")
             (target / "session-scratch").mkdir()
             code, payload = self._scan_target(
                 target,
@@ -4143,11 +3949,7 @@ class HygieneTests(unittest.TestCase):
 
     def test_scan_refusal_of_shell_folder_descendant_carries_hint(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            target = base / "Documents" / "child"
-            data_root = base / "plugin-data"
-            target.mkdir(parents=True)
-            data_root.mkdir()
+            target, data_root = self._scan_dirs(temporary, "Documents", "child")
             code, payload = self._scan_target(
                 target,
                 data_root,
@@ -4164,11 +3966,7 @@ class HygieneTests(unittest.TestCase):
             root.mkdir()
             (root / "orphan.tmp").write_text("x", encoding="utf-8")
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
-            plan = {
-                "version": 1,
-                "tier": "high",
-                "candidates": [candidate("orphan.tmp")],
-            }
+            plan = plan_for("orphan.tmp")
             with (
                 mock.patch.object(hygiene, "is_os_managed_target", return_value=True),
                 self.assertRaisesRegex(hygiene.HygieneError, "OS-managed root"),
@@ -4181,11 +3979,7 @@ class HygieneTests(unittest.TestCase):
             root.mkdir()
             (root / "orphan.tmp").write_text("x", encoding="utf-8")
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
-            plan = {
-                "version": 1,
-                "tier": "high",
-                "candidates": [candidate("orphan.tmp")],
-            }
+            plan = plan_for("orphan.tmp")
             with (
                 mock.patch.object(hygiene, "is_volume_root", return_value=True),
                 mock.patch.object(hygiene, "is_os_managed_target", return_value=False),
@@ -4209,11 +4003,7 @@ class HygieneTests(unittest.TestCase):
             tracked.write_text("tracked", encoding="utf-8")
             subprocess.run([GIT, "-C", str(root), "add", "tracked.tmp"], check=True)
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
-            plan = {
-                "version": 1,
-                "tier": "high",
-                "candidates": [candidate("tracked.tmp")],
-            }
+            plan = plan_for("tracked.tmp")
             with mock.patch.object(
                 hygiene, "handle_state", return_value=("clear", None)
             ):
@@ -4237,11 +4027,7 @@ class HygieneTests(unittest.TestCase):
             snapshot["repository_errors"] = []
             for entry in snapshot["entries"]:
                 entry["protected_reasons"] = []
-            plan = {
-                "version": 1,
-                "tier": "high",
-                "candidates": [candidate("tracked.tmp")],
-            }
+            plan = plan_for("tracked.tmp")
             with mock.patch.object(
                 hygiene, "handle_state", return_value=("clear", None)
             ):
@@ -4280,11 +4066,7 @@ class HygieneTests(unittest.TestCase):
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
             for entry in snapshot["entries"]:
                 entry["protected_reasons"] = []
-            plan = {
-                "version": 1,
-                "tier": "high",
-                "candidates": [candidate("Documents")],
-            }
+            plan = plan_for("Documents")
             with (
                 mock.patch.object(
                     hygiene, "handle_state", return_value=("clear", None)
@@ -4304,11 +4086,7 @@ class HygieneTests(unittest.TestCase):
             for entry in snapshot["entries"]:
                 entry["protected_reasons"] = []
             snapshot["policy"]["protected_name_globs"] = []
-            plan = {
-                "version": 1,
-                "tier": "high",
-                "candidates": [candidate("OneDrive - Contoso")],
-            }
+            plan = plan_for("OneDrive - Contoso")
             with (
                 mock.patch.object(
                     hygiene, "handle_state", return_value=("clear", None)
@@ -4334,7 +4112,7 @@ class HygieneTests(unittest.TestCase):
                 entry["protected_reasons"] = []
                 entry["size_qualifiers"] = []
             for path in ("vm/Dev.vhdx", "vm"):
-                plan = {"version": 1, "tier": "high", "candidates": [candidate(path)]}
+                plan = plan_for(path)
                 with (
                     mock.patch.object(
                         hygiene, "handle_state", return_value=("clear", None)
@@ -4360,11 +4138,7 @@ class HygieneTests(unittest.TestCase):
             for entry in snapshot["entries"]:
                 entry.pop("size_qualifiers")
                 entry.pop("file_attributes")
-            plan = {
-                "version": 1,
-                "tier": "high",
-                "candidates": [candidate("orphan.tmp")],
-            }
+            plan = plan_for("orphan.tmp")
             with (
                 mock.patch.object(
                     hygiene, "handle_state", return_value=("clear", None)
@@ -4383,11 +4157,7 @@ class HygieneTests(unittest.TestCase):
             item.write_text("before", encoding="utf-8")
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
             item.write_text("after and changed", encoding="utf-8")
-            plan = {
-                "version": 1,
-                "tier": "high",
-                "candidates": [candidate("orphan.tmp")],
-            }
+            plan = plan_for("orphan.tmp")
             with mock.patch.object(
                 hygiene, "handle_state", return_value=("clear", None)
             ):
@@ -4400,11 +4170,7 @@ class HygieneTests(unittest.TestCase):
             root.mkdir()
             (root / "orphan.tmp").write_text("temporary", encoding="utf-8")
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
-            plan = {
-                "version": 1,
-                "tier": "high",
-                "candidates": [candidate("orphan.tmp")],
-            }
+            plan = plan_for("orphan.tmp")
             result = preview_ready(snapshot, plan)
             self.assertEqual("ready-for-explicit-approval", result["status"])
             self.assertRegex(result["approval_token"], r"^[0-9a-f]{24}$")
@@ -4422,11 +4188,7 @@ class HygieneTests(unittest.TestCase):
             item = root / "orphan.tmp"
             item.write_text("temporary", encoding="utf-8")
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
-            plan = {
-                "version": 1,
-                "tier": "high",
-                "candidates": [candidate("orphan.tmp")],
-            }
+            plan = plan_for("orphan.tmp")
             snapshot_path = base / "snapshot.json"
             plan_path = base / "plan.json"
             snapshot_path.write_text(json.dumps(snapshot), encoding="utf-8")
@@ -4512,11 +4274,7 @@ class HygieneTests(unittest.TestCase):
             item = root / "orphan.tmp"
             item.write_text("temporary", encoding="utf-8")
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
-            plan = {
-                "version": 1,
-                "tier": "high",
-                "candidates": [candidate("orphan.tmp")],
-            }
+            plan = plan_for("orphan.tmp")
             root_info = root.lstat()
             with (
                 mock.patch.object(
@@ -4562,11 +4320,7 @@ class HygieneTests(unittest.TestCase):
             for name in names:
                 (root / name).write_text("temporary", encoding="utf-8")
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
-            plan = {
-                "version": 1,
-                "tier": "high",
-                "candidates": [candidate(name) for name in names],
-            }
+            plan = plan_for(*names)
             root_info = root.lstat()
             timeout = subprocess.TimeoutExpired(["git", "ls-files"], 20)
             vcs_probe = {"first.tmp": None, "second.tmp": timeout, "third.tmp": None}
@@ -4655,11 +4409,7 @@ class HygieneTests(unittest.TestCase):
             item = root / "orphan.tmp"
             item.write_text("temporary", encoding="utf-8")
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
-            plan = {
-                "version": 1,
-                "tier": "high",
-                "candidates": [candidate("orphan.tmp")],
-            }
+            plan = plan_for("orphan.tmp")
             with (
                 mock.patch.object(
                     hygiene,
@@ -4717,11 +4467,7 @@ class HygieneTests(unittest.TestCase):
             untouched = root / "keep.txt"
             untouched.write_text("work product", encoding="utf-8")
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
-            plan = {
-                "version": 1,
-                "tier": "high",
-                "candidates": [candidate("candidate")],
-            }
+            plan = plan_for("candidate")
             with (
                 mock.patch.object(hygiene, "execution_blockers", return_value=[]),
                 mock.patch.object(hygiene, "hard_protection", return_value=[]),
@@ -4754,11 +4500,7 @@ class HygieneTests(unittest.TestCase):
             (root / "orphan-empty").mkdir()
             (root / "keep.txt").write_text("work product", encoding="utf-8")
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
-            plan = {
-                "version": 1,
-                "tier": "high",
-                "candidates": [candidate("orphan-empty")],
-            }
+            plan = plan_for("orphan-empty")
             with (
                 mock.patch.object(hygiene, "execution_blockers", return_value=[]),
                 mock.patch.object(hygiene, "hard_protection", return_value=[]),
@@ -4795,11 +4537,7 @@ class HygieneTests(unittest.TestCase):
             self.assertIn("deep", entries)
             self.assertNotIn("deep/sub", entries)
             self.assertEqual(["deep"], snapshot["truncated_paths"])
-            plan = {
-                "version": 1,
-                "tier": "high",
-                "candidates": [candidate("deep")],
-            }
+            plan = plan_for("deep")
             with mock.patch.object(
                 hygiene, "handle_state", return_value=("clear", None)
             ):
@@ -4886,11 +4624,7 @@ class HygieneTests(unittest.TestCase):
             snapshot = hygiene.scan_tree(
                 root.resolve(), hygiene.load_policy(None), max_depth=1
             )
-            plan = {
-                "version": 1,
-                "tier": "high",
-                "candidates": [candidate("empty")],
-            }
+            plan = plan_for("empty")
             with mock.patch.object(
                 hygiene, "handle_state", return_value=("clear", None)
             ):
@@ -4909,11 +4643,7 @@ class HygieneTests(unittest.TestCase):
             )
             self.assertEqual([], snapshot["truncated_paths"])
             (root / "empty" / "arrived.txt").write_text("late", encoding="utf-8")
-            plan = {
-                "version": 1,
-                "tier": "high",
-                "candidates": [candidate("empty")],
-            }
+            plan = plan_for("empty")
             with mock.patch.object(
                 hygiene, "handle_state", return_value=("clear", None)
             ):
@@ -4928,11 +4658,7 @@ class HygieneTests(unittest.TestCase):
             snapshot = hygiene.scan_tree(
                 root.resolve(), hygiene.load_policy(None), max_depth=1
             )
-            plan = {
-                "version": 1,
-                "tier": "high",
-                "candidates": [candidate("deep")],
-            }
+            plan = plan_for("deep")
             with (
                 refuse_call("current_descendants"),
                 refuse_call("tracked_blocker"),
@@ -4958,11 +4684,7 @@ class HygieneTests(unittest.TestCase):
             (protected / "draft.tmp").write_text("work product", encoding="utf-8")
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
             self.assertEqual(["Documents"], snapshot["truncated_paths"])
-            plan = {
-                "version": 1,
-                "tier": "high",
-                "candidates": [candidate("Documents")],
-            }
+            plan = plan_for("Documents")
             with (
                 refuse_call("current_descendants"),
                 refuse_call("tracked_blocker"),
@@ -5226,99 +4948,43 @@ class HygieneTests(unittest.TestCase):
 
     def test_scan_sizes_only_stdout_carries_mode_and_precision(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            root = base / "target"
-            root.mkdir()
+            root, data_root = self._scan_dirs(temporary, "target")
             (root / "file.txt").write_text("x", encoding="utf-8")
-            data_root = base / "plugin-data"
-            data_root.mkdir()
-            stdout_io = io.StringIO()
-            with (
-                mock.patch.object(
-                    hygiene, "linux_mount_points", return_value=(set(), None)
-                ),
-                redirect_stdout(stdout_io),
+            with mock.patch.object(
+                hygiene, "linux_mount_points", return_value=(set(), None)
             ):
-                code = hygiene.main(
-                    [
-                        "scan",
-                        "--sizes-only",
-                        "--target",
-                        str(root),
-                        "--output",
-                        str(data_root / "snapshot.json"),
-                        "--data-root",
-                        str(data_root),
-                    ]
+                code, payload = run_scan(
+                    root, data_root / "snapshot.json", data_root, "--sizes-only"
                 )
             self.assertEqual(0, code)
-            payload = json.loads(stdout_io.getvalue())
             self.assertEqual("sizes-only", payload["inventory_mode"])
             self.assertEqual("exact", payload["rollup_precision"])
 
     def test_scan_data_root_flag_substitutes_for_environment(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            root = base / "target"
-            root.mkdir()
+            root, data_root = self._scan_dirs(temporary, "target")
             (root / "junk.tmp").write_text("x", encoding="utf-8")
-            data_root = base / "plugin-data"
-            data_root.mkdir()
             output = data_root / "run" / "snapshot.json"
             environment = {
                 key: value
                 for key, value in os.environ.items()
                 if key != "CLAUDE_PLUGIN_DATA"
             }
-            stdout_io = io.StringIO()
-            with (
-                mock.patch.dict("os.environ", environment, clear=True),
-                redirect_stdout(stdout_io),
-            ):
-                code = hygiene.main(
-                    [
-                        "scan",
-                        "--target",
-                        str(root),
-                        "--output",
-                        str(output),
-                        "--data-root",
-                        str(data_root),
-                    ]
-                )
+            with mock.patch.dict("os.environ", environment, clear=True):
+                code, payload = run_scan(root, output, data_root)
             self.assertEqual(0, code)
             self.assertTrue(output.exists())
-            payload = json.loads(stdout_io.getvalue())
             self.assertEqual("scan-complete", payload["status"])
             self.assertEqual([], payload["truncated_paths"])
 
     def test_capped_scan_reports_advisory_and_bounded_rerun_guidance(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
-            root = base / "target"
-            root.mkdir()
+            root, data_root = self._scan_dirs(temporary, "target")
             for index in range(3):
                 (root / f"file-{index}.txt").write_text("x", encoding="utf-8")
-            data_root = base / "plugin-data"
-            data_root.mkdir()
-            stdout_io = io.StringIO()
-            with (
-                mock.patch.object(hygiene, "MAX_SNAPSHOT_ENTRIES", 1),
-                redirect_stdout(stdout_io),
-            ):
-                code = hygiene.main(
-                    [
-                        "scan",
-                        "--target",
-                        str(root),
-                        "--output",
-                        str(data_root / "snapshot.json"),
-                        "--data-root",
-                        str(data_root),
-                    ]
-                )
+            with mock.patch.object(hygiene, "MAX_SNAPSHOT_ENTRIES", 1):
+                code, payload = run_scan(root, data_root / "snapshot.json", data_root)
             self.assertEqual(2, code)
-            payload = json.loads(stdout_io.getvalue())
             self.assertEqual("invalid-or-blocked", payload["status"])
             self.assertIn("--max-depth", payload["error"])
             self.assertIn("os_autoclean", payload)
@@ -5339,47 +5005,19 @@ class HygieneTests(unittest.TestCase):
         self, extra_args: list[str]
     ) -> tuple[int, dict[str, object], Path]:
         root, data_root, output = self._home_target_fixture()
-        stdout_io = io.StringIO()
-        with (
-            mock.patch.object(hygiene.Path, "home", return_value=root.resolve()),
-            redirect_stdout(stdout_io),
-        ):
-            code = hygiene.main(
-                [
-                    "scan",
-                    "--target",
-                    str(root),
-                    "--output",
-                    str(output),
-                    "--data-root",
-                    str(data_root),
-                    *extra_args,
-                ]
-            )
-        return code, json.loads(stdout_io.getvalue()), output
+        with mock.patch.object(hygiene.Path, "home", return_value=root.resolve()):
+            code, payload = run_scan(root, output, data_root, *extra_args)
+        return code, payload, output
 
     def test_home_target_without_bound_requires_confirmation_and_never_walks(
         self,
     ) -> None:
         root, data_root, output = self._home_target_fixture()
-        stdout_io = io.StringIO()
         with (
             mock.patch.object(hygiene.Path, "home", return_value=root.resolve()),
             refuse_call("scan_tree"),
-            redirect_stdout(stdout_io),
         ):
-            code = hygiene.main(
-                [
-                    "scan",
-                    "--target",
-                    str(root),
-                    "--output",
-                    str(output),
-                    "--data-root",
-                    str(data_root),
-                ]
-            )
-        payload = json.loads(stdout_io.getvalue())
+            code, payload = run_scan(root, output, data_root)
         self.assertEqual(0, code)
         self.assertEqual("large-target-confirmation-required", payload["status"])
         self.assertEqual(["user-home"], payload["large_target_reasons"])
@@ -5410,23 +5048,8 @@ class HygieneTests(unittest.TestCase):
             data_root = base / "plugin-data"
             data_root.mkdir()
             output = data_root / "run" / "snapshot.json"
-            stdout_io = io.StringIO()
-            with (
-                mock.patch.object(hygiene.Path, "home", return_value=home.resolve()),
-                redirect_stdout(stdout_io),
-            ):
-                code = hygiene.main(
-                    [
-                        "scan",
-                        "--target",
-                        str(root),
-                        "--output",
-                        str(output),
-                        "--data-root",
-                        str(data_root),
-                    ]
-                )
-            payload = json.loads(stdout_io.getvalue())
+            with mock.patch.object(hygiene.Path, "home", return_value=home.resolve()):
+                code, payload = run_scan(root, output, data_root)
             self.assertEqual(0, code)
             self.assertEqual("scan-complete", payload["status"])
 
@@ -5477,11 +5100,7 @@ class InnerSymlinkCandidateTests(unittest.TestCase):
         snapshot: dict[str, Any] = hygiene.scan_tree(
             self.target, hygiene.load_policy(None)
         )
-        plan: dict[str, Any] = {
-            "version": 1,
-            "tier": "high",
-            "candidates": [candidate(relative)],
-        }
+        plan = plan_for(relative)
         return snapshot, plan, hygiene.preview(snapshot, plan)
 
     def blockers(self, relative: str = "stale") -> list[str]:
@@ -5883,23 +5502,8 @@ class ChildrenRollupTests(unittest.TestCase):
             data_root = Path(temporary) / "data"
             data_root.mkdir()
             output = data_root / "runs" / "snapshot.json"
-            stdout_io = io.StringIO()
-            with redirect_stdout(stdout_io):
-                code = hygiene.main(
-                    [
-                        "scan",
-                        "--target",
-                        str(root),
-                        "--output",
-                        str(output),
-                        "--data-root",
-                        str(data_root),
-                        "--max-depth",
-                        "1",
-                    ]
-                )
+            code, result = run_scan(root, output, data_root, "--max-depth", "1")
             self.assertEqual(0, code)
-            result = json.loads(stdout_io.getvalue())
             self.assertEqual("scan-complete", result["status"])
             self.assertEqual(
                 result["entries"],
@@ -5950,25 +5554,27 @@ class ScanOutputVerbosityTests(unittest.TestCase):
         )
         return code, payload, raw, snapshot
 
+    def _one_mode(
+        self, children: int, *extra: str
+    ) -> tuple[dict[str, object], str, dict[str, object]]:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "target"
+            self._fixture(root, children)
+            data_root = Path(temporary) / "data"
+            data_root.mkdir()
+            code, payload, raw, snapshot = self._scan(root, data_root, list(extra))
+            self.assertEqual(0, code, extra)
+            return payload, raw, snapshot
+
     def _both_modes(
         self, children: int
     ) -> tuple[tuple[dict[str, object], str, dict[str, object]], ...]:
-        results = []
-        for extra in ([], ["--quiet"]):
-            with tempfile.TemporaryDirectory() as temporary:
-                root = Path(temporary) / "target"
-                self._fixture(root, children)
-                data_root = Path(temporary) / "data"
-                data_root.mkdir()
-                code, payload, raw, snapshot = self._scan(root, data_root, extra)
-                self.assertEqual(0, code, extra)
-                results.append((payload, raw, snapshot))
-        return tuple(results)
+        return self._one_mode(children), self._one_mode(children, "--quiet")
 
     def test_default_scan_still_carries_the_rollup_and_the_explaining_note(
         self,
     ) -> None:
-        (default, _, _), _ = self._both_modes(4)
+        default, _, _ = self._one_mode(4)
         self.assertEqual("scan-complete", default["status"])
         self.assertEqual(
             {
@@ -6042,7 +5648,7 @@ class ScanOutputVerbosityTests(unittest.TestCase):
         self.assertEqual([], quiet_snapshot["truncated_paths"])
 
     def test_default_stdout_is_the_unshaped_payload(self) -> None:
-        (default, raw, snapshot), _ = self._both_modes(4)
+        default, raw, snapshot = self._one_mode(4)
         self.assertEqual(json.dumps(default, indent=2, sort_keys=True) + "\n", raw)
         self.assertEqual(snapshot["truncated_paths"], default["truncated_paths"])
         self.assertEqual(snapshot["children_rollup"], default["children_rollup"])
@@ -6084,7 +5690,7 @@ class ScanOutputVerbosityTests(unittest.TestCase):
         self.assertLess(len(large_quiet_raw) * 4, len(large_raw))
 
     def test_depth_cut_scan_reports_lower_bound_and_reason(self) -> None:
-        (default, _, snapshot), _ = self._both_modes(2)
+        default, _, snapshot = self._one_mode(2)
         self.assertIs(True, default["totals_are_lower_bounds"])
         self.assertIs(True, snapshot["totals_are_lower_bounds"])
         expected = {"child_000": "depth-cut", "child_001": "depth-cut"}
@@ -6098,28 +5704,14 @@ class ScanOutputVerbosityTests(unittest.TestCase):
             data_root = Path(temporary) / "data"
             data_root.mkdir()
             output = data_root / "runs" / "snapshot.json"
-            stdout_io = io.StringIO()
-            with redirect_stdout(stdout_io):
-                code = hygiene.main(
-                    [
-                        "scan",
-                        "--target",
-                        str(root),
-                        "--output",
-                        str(output),
-                        "--data-root",
-                        str(data_root),
-                        "--confirmed-large-scan",
-                    ]
-                )
-            payload = json.loads(stdout_io.getvalue())
+            code, payload = run_scan(root, output, data_root, "--confirmed-large-scan")
         self.assertEqual(0, code)
         self.assertIs(False, payload["totals_are_lower_bounds"])
         self.assertEqual({}, payload["truncation_reasons"])
         self.assertEqual([], payload["truncated_paths"])
 
     def test_quiet_reasons_are_a_tally_with_no_per_path_list(self) -> None:
-        _, (quiet, raw, snapshot) = self._both_modes(3)
+        quiet, raw, snapshot = self._one_mode(3, "--quiet")
         self.assertEqual({"depth-cut": 3}, quiet["truncation_reasons"])
         self.assertIs(True, quiet["totals_are_lower_bounds"])
         for name in snapshot["truncated_paths"]:
@@ -6868,7 +6460,6 @@ class StorageSenseTempThresholdTests(unittest.TestCase):
                         target, {"os_temp_recommendation_threshold_bytes": threshold}
                     )
 
-            output = io.StringIO()
             with (
                 mock.patch.object(
                     hygiene.tempfile, "gettempdir", return_value=os.fspath(temp_root)
@@ -6876,21 +6467,11 @@ class StorageSenseTempThresholdTests(unittest.TestCase):
                 mock.patch.object(
                     hygiene, "os_autoclean_advisory", side_effect=windows_advisory
                 ),
-                redirect_stdout(output),
             ):
-                code = hygiene.main(
-                    [
-                        "scan",
-                        "--target",
-                        str(temp_root),
-                        "--output",
-                        str(data_root / "snapshot.json"),
-                        "--data-root",
-                        str(data_root),
-                    ]
+                code, payload = run_scan(
+                    temp_root, data_root / "snapshot.json", data_root
                 )
             self.assertEqual(0, code)
-            payload = json.loads(output.getvalue())
             snapshot = json.loads(
                 (data_root / "snapshot.json").read_text(encoding="utf-8")
             )
@@ -7208,11 +6789,7 @@ class TargetRootIdentityTests(unittest.TestCase):
             root.mkdir()
             (root / "orphan.tmp").write_text("temporary", encoding="utf-8")
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
-            plan = {
-                "version": 1,
-                "tier": "high",
-                "candidates": [candidate("orphan.tmp")],
-            }
+            plan = plan_for("orphan.tmp")
             (root / "unrelated.log").write_text("later work", encoding="utf-8")
             result = preview_ready(snapshot, plan)
             self.assertEqual("ready-for-explicit-approval", result["status"])
@@ -7224,11 +6801,7 @@ class TargetRootIdentityTests(unittest.TestCase):
             (root / "orphan.tmp").write_text("temporary", encoding="utf-8")
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
             snapshot["target_identity"]["inode"] += 1
-            plan = {
-                "version": 1,
-                "tier": "high",
-                "candidates": [candidate("orphan.tmp")],
-            }
+            plan = plan_for("orphan.tmp")
             with self.assertRaisesRegex(hygiene.HygieneError, "replaced"):
                 hygiene.preview(snapshot, plan)
 
@@ -7265,11 +6838,7 @@ class TargetRootIdentityTests(unittest.TestCase):
             root.mkdir()
             (root / "orphan.tmp").write_text("temporary", encoding="utf-8")
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
-            plan = {
-                "version": 1,
-                "tier": "high",
-                "candidates": [candidate("orphan.tmp")],
-            }
+            plan = plan_for("orphan.tmp")
             churned = self.churned_root_stat(snapshot["target_identity"])
             with ExitStack() as stack:
                 self.enter_apply_patches(stack, churned)
@@ -7289,11 +6858,7 @@ class TargetRootIdentityTests(unittest.TestCase):
             root.mkdir()
             (root / "orphan.tmp").write_text("temporary", encoding="utf-8")
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
-            plan = {
-                "version": 1,
-                "tier": "high",
-                "candidates": [candidate("orphan.tmp")],
-            }
+            plan = plan_for("orphan.tmp")
             replaced = self.churned_root_stat(snapshot["target_identity"])
             replaced.st_ino = snapshot["target_identity"]["inode"] + 1
             with ExitStack() as stack:
@@ -7322,11 +6887,7 @@ class PreviewPlatformBlockerExitTests(unittest.TestCase):
             (self.root / name).write_text("stale", encoding="utf-8")
         snapshot = hygiene.scan_tree(self.root.resolve(), hygiene.load_policy(None))
         (self.base / "snapshot.json").write_text(json.dumps(snapshot), encoding="utf-8")
-        plan = {
-            "version": 1,
-            "tier": "medium",
-            "candidates": [candidate(name, "medium") for name in self.NAMES],
-        }
+        plan = plan_for(*self.NAMES, tier="medium")
         (self.base / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
 
     def preview_cli(self, platform: list[str]) -> tuple[int, dict[str, Any]]:
@@ -8730,11 +8291,7 @@ class HandoffVerifyTests(unittest.TestCase):
     def test_preview_routes_directories_through_the_shared_comparator(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             _, snapshot = self.empty_directory_with_ntfs_size(temporary)
-            plan = {
-                "version": 1,
-                "tier": "high",
-                "candidates": [candidate(".playwright-cli")],
-            }
+            plan = plan_for(".playwright-cli")
             result = preview_ready(snapshot, plan)
             self.assertEqual("ready-for-explicit-approval", result["status"])
             self.assertEqual([], result["candidates"][0]["blockers"])
@@ -8761,11 +8318,7 @@ class HandoffVerifyTests(unittest.TestCase):
                         root.resolve(), hygiene.load_policy(None)
                     )
                     change(item)
-                    plan = {
-                        "version": 1,
-                        "tier": "high",
-                        "candidates": [candidate("junk.tmp")],
-                    }
+                    plan = plan_for("junk.tmp")
                     with (
                         mock.patch.object(
                             hygiene,
@@ -9091,7 +8644,7 @@ class HandoffVerifyTests(unittest.TestCase):
                 )
             named = [item["path"] for item in verified["emptied_containers"]]
             entries = hygiene.entry_map(snapshot)
-            plan = {"version": 1, "tier": "high", "candidates": [candidate("outer")]}
+            plan = plan_for("outer")
             handle, vcs = self.clear_probe_mocks()
             with (
                 handle,
@@ -9310,7 +8863,7 @@ class HandoffApplyTests(unittest.TestCase):
     def test_preview_never_evaluates_the_acknowledgement(self) -> None:
         self.checkout()
         snapshot = self.snapshot()
-        plan = {"version": 1, "tier": "high", "candidates": [candidate("checkout")]}
+        plan = plan_for("checkout")
         with mock.patch.object(
             hygiene,
             "verify_vcs_checkout_evidence",
@@ -10037,28 +9590,32 @@ class GuardTests(unittest.TestCase):
         self.assertEqual("deny", result["hookSpecificOutput"]["permissionDecision"])
 
     def test_guard_denies_chained_delete_after_engine(self) -> None:
-        script = SCRIPT_DIR / "hygiene.py"
-        data_root = self.authorize_data_root()
-        command = f'"{self.python_command()}" "{script}" apply --execute --snapshot {self.snapshot_arg} --plan {self.plan_arg} --confirm-tier high --approval-token {"a" * 24} --report {self.report_arg}{data_root}; rm -rf x'
+        command = f"{self._exact_apply()}{self.authorize_data_root()}; rm -rf x"
         result = self.run_guard(command)
         self.assertEqual("deny", result["hookSpecificOutput"]["permissionDecision"])
 
     def test_guard_denies_single_shell_operator_after_engine(self) -> None:
-        script = SCRIPT_DIR / "hygiene.py"
-        data_root = self.authorize_data_root()
-        command = f'"{self.python_command()}" "{script}" apply --execute --snapshot {self.snapshot_arg} --plan {self.plan_arg} --confirm-tier high --approval-token {"a" * 24} --report {self.report_arg}{data_root} | tee report'
+        command = f"{self._exact_apply()}{self.authorize_data_root()} | tee report"
         result = self.run_guard(command)
         self.assertEqual("deny", result["hookSpecificOutput"]["permissionDecision"])
 
     def test_guard_hands_exact_engine_apply_to_the_owner(self) -> None:
-        script = SCRIPT_DIR / "hygiene.py"
-        command = f'"{self.python_command()}" "{script}" apply --execute --snapshot {self.snapshot_arg} --plan {self.plan_arg} --confirm-tier high --approval-token {"a" * 24} --report {self.report_arg}'
-        command += self.authorize_data_root()
+        command = self._exact_apply() + self.authorize_data_root()
         result = self.run_guard(command)
         self.assertEqual("deny", result["hookSpecificOutput"]["permissionDecision"])
         self.assertTrue(
             self._decision_reason(result).endswith(f"with the ! prefix:\n! {command}")
         )
+
+    def _apply_tail(self) -> str:
+        return (
+            f"apply --execute --snapshot {self.snapshot_arg} --plan {self.plan_arg} "
+            f"--confirm-tier high --approval-token {'a' * 24} --report {self.report_arg}"
+        )
+
+    def _exact_apply(self) -> str:
+        script = SCRIPT_DIR / "hygiene.py"
+        return f'"{self.python_command()}" "{script}" {self._apply_tail()}'
 
     def _apply_command(self, snapshot: Path, plan: Path) -> str:
         script = SCRIPT_DIR / "hygiene.py"
@@ -10164,9 +9721,7 @@ class GuardTests(unittest.TestCase):
         self.assertIn("only/one", reason)
 
     def test_disabled_guard_denies_exact_apply(self) -> None:
-        script = SCRIPT_DIR / "hygiene.py"
-        command = f'"{self.python_command()}" "{script}" apply --execute --snapshot {self.snapshot_arg} --plan {self.plan_arg} --confirm-tier high --approval-token {"a" * 24} --report {self.report_arg}'
-        command += self.authorize_data_root()
+        command = self._exact_apply() + self.authorize_data_root()
         result = self.run_guard_disabled(command)
         self.assertEqual("deny", result["hookSpecificOutput"]["permissionDecision"])
         self.assertIn(
@@ -10300,8 +9855,7 @@ class GuardTests(unittest.TestCase):
         data_root = self.authorize_data_root()
         cases = {
             "apply": (
-                f"apply --execute --snapshot {self.snapshot_arg} --plan {self.plan_arg} --confirm-tier high "
-                f"--approval-token {'a' * 24} --report {self.report_arg}",
+                self._apply_tail(),
                 "deny",
                 "deny",
             ),
@@ -10330,7 +9884,7 @@ class GuardTests(unittest.TestCase):
                 self.assertEqual(when_disabled, disabled["permissionDecision"])
 
     def test_guard_denies_apply_through_another_engine_path(self) -> None:
-        command = f'"{self.python_command()}" C:/tmp/hygiene.py apply --execute --snapshot {self.snapshot_arg} --plan {self.plan_arg} --confirm-tier high --approval-token {"a" * 24} --report {self.report_arg}'
+        command = f'"{self.python_command()}" C:/tmp/hygiene.py {self._apply_tail()}'
         command += self.authorize_data_root()
         result = self.run_guard(command)
         self.assertEqual("deny", result["hookSpecificOutput"]["permissionDecision"])
@@ -11373,18 +10927,7 @@ class GuardTests(unittest.TestCase):
         target = self._run_file("not-a-directory")
         target.write_text("x", encoding="utf-8")
         output = self._run_file("refused-snapshot.json")
-        with redirect_stdout(io.StringIO()):
-            code = hygiene.main(
-                [
-                    "scan",
-                    "--target",
-                    os.fspath(target),
-                    "--output",
-                    os.fspath(output),
-                    "--data-root",
-                    os.fspath(self._data_root),
-                ]
-            )
+        code, _ = run_scan(target, output, self._data_root)
         self.assertEqual(2, code)
         self.assertFalse(output.exists())
         self.assertIsNone(self._belt("gh issue list"))
@@ -11393,10 +10936,7 @@ class GuardTests(unittest.TestCase):
         self._open_run_by_preview()
         self.assertEqual("deny", self._belt("gh issue list"))
         self.assertEqual("deny", self._belt("Remove-Item x", tool_name="PowerShell"))
-        apply = self._engine_words(
-            f"apply --execute --snapshot {self.snapshot_arg} --plan {self.plan_arg} "
-            f"--confirm-tier high --approval-token {'a' * 24} --report {self.report_arg}"
-        )
+        apply = self._engine_words(self._apply_tail())
         self.assertEqual("deny", self._belt(apply))
         self.assertEqual("deny", self._belt("gh issue list"))
         self.assertEqual(0, self._engine_apply())
@@ -11411,10 +10951,7 @@ class GuardTests(unittest.TestCase):
 
     def test_engine_call_after_the_report_does_not_reopen_the_run(self) -> None:
         self._open_run_by_preview()
-        apply = self._engine_words(
-            f"apply --execute --snapshot {self.snapshot_arg} --plan {self.plan_arg} "
-            f"--confirm-tier high --approval-token {'a' * 24} --report {self.report_arg}"
-        )
+        apply = self._engine_words(self._apply_tail())
         self.assertEqual("deny", self._belt(apply))
         self.assertEqual(0, self._engine_apply())
         self.assertEqual(
@@ -11502,10 +11039,7 @@ class GuardTests(unittest.TestCase):
 
     def test_run_end_deletes_only_the_marker_of_the_run_it_ends(self) -> None:
         self._open_run_by_preview()
-        apply = self._engine_words(
-            f"apply --execute --snapshot {self.snapshot_arg} --plan {self.plan_arg} "
-            f"--confirm-tier high --approval-token {'a' * 24} --report {self.report_arg}"
-        )
+        apply = self._engine_words(self._apply_tail())
         self.assertEqual("deny", self._belt(apply))
         other = self._other_session_marker(
             os.fspath(self._run_file("other-report.json"))
@@ -11590,10 +11124,7 @@ class GuardTests(unittest.TestCase):
             f"handoff-verify --snapshot {self.snapshot_arg} --path rel/junk"
         )
         self.assertEqual("allow", self._belt(verify))
-        apply = self._engine_words(
-            f"apply --execute --snapshot {self.snapshot_arg} --plan {self.plan_arg} "
-            f"--confirm-tier high --approval-token {'a' * 24} --report {self.report_arg}"
-        )
+        apply = self._engine_words(self._apply_tail())
         self.assertEqual("deny", self._belt(apply))
         self.assertEqual(0, self._engine_apply())
         self.assertTrue(self._run_marker().is_file())
@@ -13877,12 +13408,7 @@ class GuardTests(unittest.TestCase):
         )
 
     def test_guard_apply_accepts_optional_authorized_data_root(self) -> None:
-        script = SCRIPT_DIR / "hygiene.py"
-        command = (
-            f'"{self.python_command()}" "{script}" apply --execute --snapshot {self.snapshot_arg} '
-            f"--plan {self.plan_arg} --confirm-tier high --approval-token {'a' * 24} --report {self.report_arg}"
-            f"{self.authorize_data_root()}"
-        )
+        command = self._exact_apply() + self.authorize_data_root()
         self.assertEqual(
             "deny",
             self.run_guard(command)["hookSpecificOutput"]["permissionDecision"],
@@ -14250,7 +13776,6 @@ class GuardTests(unittest.TestCase):
             self.assertIsNone(self.run_guard_powershell(command), command)
 
     def test_kill_switch_blocks_every_lane_when_configured_false(self) -> None:
-        script = SCRIPT_DIR / "hygiene.py"
         powershell = self.run_guard_tool(
             "Remove-Item -Recurse -Force C:/tmp/example",
             "PowerShell",
@@ -14258,11 +13783,7 @@ class GuardTests(unittest.TestCase):
         )
         assert powershell is not None
         self.assertEqual("deny", powershell["hookSpecificOutput"]["permissionDecision"])
-        apply_command = (
-            f'"{self.python_command()}" "{script}" apply --execute --snapshot {self.snapshot_arg} '
-            f"--plan {self.plan_arg} --confirm-tier high --approval-token {'a' * 24} --report {self.report_arg}"
-        )
-        apply_command += self.authorize_data_root()
+        apply_command = self._exact_apply() + self.authorize_data_root()
         bash = self.run_guard_tool(apply_command, "Bash", enabled=False)
         assert bash is not None
         self.assertEqual("deny", bash["hookSpecificOutput"]["permissionDecision"])
@@ -14272,12 +13793,7 @@ class GuardTests(unittest.TestCase):
         )
 
     def test_kill_switch_enabled_gates_apply_as_owner_handoff(self) -> None:
-        script = SCRIPT_DIR / "hygiene.py"
-        apply_command = (
-            f'"{self.python_command()}" "{script}" apply --execute --snapshot {self.snapshot_arg} '
-            f"--plan {self.plan_arg} --confirm-tier high --approval-token {'a' * 24} --report {self.report_arg}"
-        )
-        apply_command += self.authorize_data_root()
+        apply_command = self._exact_apply() + self.authorize_data_root()
         result = self.run_guard_tool(apply_command, "Bash", enabled=True)
         assert result is not None
         self.assertEqual("deny", result["hookSpecificOutput"]["permissionDecision"])
@@ -14402,11 +13918,7 @@ class GuardTests(unittest.TestCase):
         )
 
     def test_every_call_graph_function_failure_denies_at_exit_2_never_1(self) -> None:
-        script = SCRIPT_DIR / "hygiene.py"
-        apply_command = (
-            f'"{self.python_command()}" "{script}" apply --execute --snapshot {self.snapshot_arg} '
-            f"--plan {self.plan_arg} --confirm-tier high --approval-token {'a' * 24} --report {self.report_arg}"
-        )
+        apply_command = self._exact_apply()
         targets = [
             "resolve_mode",
             "resolve_disk_hygiene_enabled",
@@ -14427,11 +13939,7 @@ class GuardTests(unittest.TestCase):
                 self.assertEqual("", stdout, target)
 
     def test_engine_gate_relevance_check_failure_denies_at_exit_2_never_1(self) -> None:
-        script = SCRIPT_DIR / "hygiene.py"
-        apply_command = (
-            f'"{self.python_command()}" "{script}" apply --execute --snapshot {self.snapshot_arg} '
-            f"--plan {self.plan_arg} --confirm-tier high --approval-token {'a' * 24} --report {self.report_arg}"
-        )
+        apply_command = self._exact_apply()
         with mock.patch.object(
             guard,
             "_engine_gate_relevant",
@@ -17643,7 +17151,7 @@ class ApplyPerCandidateProbeTests(unittest.TestCase):
         for index in range(files):
             (self.batch / f"file-{index}.tmp").write_text("x", encoding="utf-8")
         snapshot = hygiene.scan_tree(self.target, hygiene.load_policy(None))
-        plan = {"version": 1, "tier": "high", "candidates": [candidate("batch")]}
+        plan = plan_for("batch")
         return snapshot, plan
 
     def apply(self, snapshot, plan, lsof_results: list[Any]) -> dict[str, Any]:
@@ -17945,13 +17453,7 @@ class HygieneFacadeDecompositionTests(unittest.TestCase):
 
             plan_path = data_root / "plan.json"
             plan_path.write_text(
-                json.dumps(
-                    {
-                        "version": 1,
-                        "tier": "high",
-                        "candidates": [candidate("stale.tmp")],
-                    }
-                ),
+                json.dumps(plan_for("stale.tmp")),
                 encoding="utf-8",
             )
             apply_run = subprocess.run(
