@@ -22,8 +22,7 @@ fixture() {
     printf '{}\n' >"$dir/plugins/$name/server/package-lock.json"
   done
   printf 'alpha\n' >"$dir/scripts/fragment-plugins.txt"
-  git_test_config "$dir" add -A
-  git_test_config "$dir" commit -qm base
+  commit "$dir" base
 }
 commit() { git_test_config "$1" add -A && git_test_config "$1" commit -qm "$2"; }
 dependabot_merge() (
@@ -74,7 +73,6 @@ if [[ -z "$(run "$f")" && ! -e "$f/$want_path" ]]; then
 else
   fail "rewrote a consumed fragment"
 fi
-rm -rf "$f"
 
 fixture f
 printf 'x\n' >>"$f/plugins/beta/server/package-lock.json"
@@ -93,7 +91,6 @@ if [[ $? -eq 0 && "$out" =~ ^\.changes/beta/dependabot-15-[0-9a-f]{8}\.md$ ]]; t
 else
   fail "expected only the #15 fragment, got: $out"
 fi
-rm -rf "$f"
 
 fixture f
 printf 'plugins/alpha/CHANGELOG.md\n' >"$f/scripts/em-dash-purged-paths.txt"
@@ -106,7 +103,6 @@ if [[ $? -eq 0 && -n "$out" ]] && grep -qF -- '- **Bump zod - security** (#14).'
 else
   fail "em dash: out='$out' content='$(cat "$f/$out" 2>/dev/null)'"
 fi
-rm -rf "$f"
 
 wf="$SELF_DIR/../.github/workflows/release-generate-dependabot-changelog-fragments.yml"
 patterns=()

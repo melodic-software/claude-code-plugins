@@ -166,6 +166,8 @@ print(json.dumps({{"generalDiagnostics": found, "summary": {{"filesAnalyzed": le
 raise SystemExit(1 if found else 0)
 """
 
+BASE_A = "one = 1  # reportA first\ntwo = 2  # reportB second\n"
+
 
 @unittest.skipIf(os.name == "nt", "the fake pyright is a script with a shebang")
 class PyrightAgainstBaseTest(unittest.TestCase):
@@ -185,7 +187,7 @@ class PyrightAgainstBaseTest(unittest.TestCase):
         fake.chmod(0o755)
         self.path = f"{binaries}{os.pathsep}{os.environ['PATH']}"
         self.write("pyrightconfig.json", '{"off": []}')
-        self.write("lib/a.py", "one = 1  # reportA first\ntwo = 2  # reportB second\n")
+        self.write("lib/a.py", BASE_A)
         self.command("git", "init", "-q", "-b", "main")
         self.commit()
         self.command("git", "switch", "-q", "-c", "change")
@@ -256,7 +258,7 @@ class PyrightAgainstBaseTest(unittest.TestCase):
             "is not a fix",
         )
         self.assertNotIn("lib/a.py:2", out)
-        self.write("lib/a.py", "one = 1  # reportA first\ntwo = 2  # reportB second\n")
+        self.write("lib/a.py", BASE_A)
         self.assert_passes()
 
     def test_a_drop_in_one_rule_does_not_pay_for_another(self) -> None:
@@ -369,7 +371,6 @@ class PyrightAgainstBaseTest(unittest.TestCase):
         self.assert_passes()
 
     def test_an_excluded_file_is_named_and_pays_for_nothing(self) -> None:
-        text = (self.root / "lib/a.py").read_text(encoding="utf-8")
         self.write("lib/fixtures/keep.py", "one = 1\n")
         self.command("git", "mv", "lib/a.py", "lib/fixtures/a.py")
         self.commit()
@@ -377,7 +378,7 @@ class PyrightAgainstBaseTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("excludes lib/fixtures/a.py: not checked", out)
         self.assertIn("no rule rose in 0 changed Python file(s)", out)
-        self.write("lib/copy.py", text)
+        self.write("lib/copy.py", BASE_A)
         self.assert_rises("reportA: 1 in new files > 0")
 
     def test_a_file_that_leaves_an_excluded_folder_starts_at_zero(self) -> None:
@@ -388,7 +389,6 @@ class PyrightAgainstBaseTest(unittest.TestCase):
         self.assert_rises("reportA: 1 in new files > 0")
 
     def test_a_comment_that_turns_checks_off_is_a_finding(self) -> None:
-        text = (self.root / "lib/a.py").read_text(encoding="utf-8")
         for comment in (
             "# pyright: basic",
             "#pyright:standard",
@@ -396,14 +396,14 @@ class PyrightAgainstBaseTest(unittest.TestCase):
             "# pyright: reportPrivateUsage = none",
         ):
             with self.subTest(comment):
-                self.write("lib/a.py", f"{comment}\n{text}")
+                self.write("lib/a.py", f"{comment}\n{BASE_A}")
                 self.assert_rises(
                     "lib/a.py pyrightComment: 1 > 0 at the merge base",
                     f"lib/a.py:1 pyrightComment: this comment turns checks off: {comment}",
                 )
         for harmless in ("# pyright: strict\n", 'NOTE = """\n# pyright: basic\n"""\n'):
             with self.subTest(harmless):
-                self.write("lib/a.py", harmless + text)
+                self.write("lib/a.py", harmless + BASE_A)
                 self.assert_passes()
 
     def test_a_base_that_cannot_be_compared_exits_2_and_says_why(self) -> None:
