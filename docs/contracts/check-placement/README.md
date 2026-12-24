@@ -49,6 +49,11 @@ and what reaches the model.
    skipped or stale on any author's machine, so CI re-runs every check on the change.
 8. **The daily full-tree CI run stays** as the backstop for what scoping to the change
    misses (`.github/workflows/pr-require-checks.yml`, `schedule`).
+   On a pull request, the Lint Repo gates listed with their CI times in
+   [`scripts/lib/merge-group-diff.sh`](../../../scripts/lib/merge-group-diff.sh) (over 2 s each)
+   look only at the change: `vocabulary` reads the changed files, and the others run when one of
+   their inputs changed. The faster whole-tree gates still scan everything, and so do these when
+   the diff cannot be read or the CI tooling itself changed.
 
 ### Formatters
 

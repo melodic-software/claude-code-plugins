@@ -84,11 +84,11 @@ gate_evals_quality() {
 
 gate_eval_cases() {
   local -a plugins=()
-  mg_diff::check_gate '^plugins/evals/|^scripts/run-check-skills-hygiene\.sh$'
+  mg_diff::check_gate eval-cases '^plugins/evals/|^scripts/run-check-skills-hygiene\.sh$'
   if [[ "${MG_DIFF_ACTIVE:-0}" -eq 1 && "$MG_DIFF_MATCHED" -eq 0 ]]; then
     mapfile -t plugins < <(mg_diff::changed_plugins)
     if [[ "${#plugins[@]}" -eq 0 ]]; then
-      echo "::notice::No plugin directory or eval validator changed since $DIFF_BASE; skipping eval-cases on merge_group."
+      echo "::notice::No plugin directory or eval validator changed since $DIFF_BASE; skipping eval-cases on $MG_DIFF_EVENT."
       return 0
     fi
   else
