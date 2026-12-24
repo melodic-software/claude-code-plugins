@@ -335,9 +335,11 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
       stdio: ["pipe", "ignore", "ignore"],
     });
     child.stdin.on("error", () => {});
+    const exited = once(child, "exit");
     const payload = JSON.stringify({ tool_name: "Bash", cwd: repoSha1, tool_input: { command: "git status" } });
-    const late = setTimeout(() => child.stdin.end(payload), 3000);
-    const [status] = await once(child, "exit");
+    await new Promise((resolve) => child.stdin.write(" ".repeat(1 << 20), resolve));
+    const late = setTimeout(() => child.stdin.end(payload), 5000);
+    const [status] = await exited;
     clearTimeout(late);
     assert.equal(status, 0);
   });
