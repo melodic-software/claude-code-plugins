@@ -39,6 +39,7 @@ if [[ "$rc" -eq 2 && "$out" == BLOCKED:* ]]; then
 else
   fail "bash_parse_segments syntax error: rc=$rc out=$out"
 fi
+if [[ "$rc" -eq 2 && "$out" != *"parses as zsh"* ]]; then ok "a plain syntax error gets no zsh hint"; else fail "plain error hint: rc=$rc out=$out"; fi
 
 rc=0
 hook::bash_parse_segments_shfmt 'echo (' collect 1 >/dev/null 2>&1 || rc=$?
@@ -92,9 +93,6 @@ fi
 rc=0
 out=$(hook::bash_parse_segments 'echo ${(f)x}' collect 2>&1) || rc=$?
 if [[ "$rc" -eq 2 && "$out" == *'${(flags)NAME}'* ]]; then ok "zsh parameter flags refuse with their hint"; else fail "zsh flags: rc=$rc out=$out"; fi
-rc=0
-out=$(hook::bash_parse_segments 'echo (' collect 2>&1) || rc=$?
-if [[ "$rc" -eq 2 && "$out" != *"parses as zsh"* ]]; then ok "a plain syntax error gets no zsh hint"; else fail "plain error hint: rc=$rc out=$out"; fi
 if command -v timeout >/dev/null 2>&1; then
   stub_dir=""
   trap 'rm -rf "${stub_dir:-}"' EXIT
@@ -107,58 +105,42 @@ if command -v timeout >/dev/null 2>&1; then
     printf '#!%s\nexec %q "$@"\n' "$BASH" "$(command -v "$1")" >"$2/$1"
     chmod +x "$2/$1"
   }
+  run_stubbed() {
+    local prog=$1
+    shift
+    stub_dir="$(mktemp -d)"
+    printf '%s\n' '#!/usr/bin/env bash' 'cat >/dev/null' 'case " $* " in' "$@" 'esac' >"$stub_dir/shfmt"
+    chmod +x "$stub_dir/shfmt"
+    rc=0
+    started=$SECONDS
+    started_us=${EPOCHREALTIME:-}
+    out=$(in_child "$prog" PATH="$stub_dir:$PATH" 2>&1) || rc=$?
+    rm -rf "$stub_dir"
+  }
   parse_prog="hook::bash_parse_segments 'echo x' collect"
-  stub_dir="$(mktemp -d)"
-  printf '%s\n' '#!/usr/bin/env bash' 'cat >/dev/null' 'case " $* " in' '  *" zsh "*) exec sleep 20 ;;' \
-    '  *) echo "<standard input>:1:1: not bash" >&2; exit 1 ;;' 'esac' >"$stub_dir/shfmt"
-  chmod +x "$stub_dir/shfmt"
-  rc=0
-  started=$SECONDS
-  out=$(in_child "$parse_prog" PATH="$stub_dir:$PATH" 2>&1) || rc=$?
-  rm -rf "$stub_dir"
+  run_stubbed "$parse_prog" '  *" zsh "*) exec sleep 20 ;;' '  *) echo "<standard input>:1:1: not bash" >&2; exit 1 ;;'
   if [[ "$rc" -eq 2 && $((SECONDS - started)) -lt 8 ]]; then
     ok "the zsh probe after a bash parse error is bounded by HOOK_BPS_TIMEOUT"
   else
     fail "zsh probe bound: rc=$rc after $((SECONDS - started)) s out=$out"
   fi
-  stub_dir="$(mktemp -d)"
-  printf '%s\n' '#!/usr/bin/env bash' 'cat >/dev/null' 'case " $* " in' '  *" --to-json "*) exit 1 ;;' \
-    '  *) exec sleep 20 ;;' 'esac' >"$stub_dir/shfmt"
-  chmod +x "$stub_dir/shfmt"
-  rc=0
-  started=$SECONDS
-  out=$(in_child "$parse_prog" PATH="$stub_dir:$PATH" 2>&1) || rc=$?
-  rm -rf "$stub_dir"
+  run_stubbed "$parse_prog" '  *" --to-json "*) exit 1 ;;' '  *) exec sleep 20 ;;'
   if [[ "$rc" -eq 2 && $((SECONDS - started)) -lt 8 && "$out" == *"bash re-read ran past 1 s"* ]]; then
     ok "the bash re-read after a failed parse is bounded by HOOK_BPS_TIMEOUT and says so"
   else
     fail "bash re-read bound: rc=$rc after $((SECONDS - started)) s out=$out"
   fi
-  if [[ -n "${EPOCHREALTIME:-}" ]] && command -v timeout >/dev/null 2>&1; then
+  if [[ -n "${EPOCHREALTIME:-}" ]]; then
     ms_since() { echo $(((10#${EPOCHREALTIME//[!0-9]/} - 10#${1//[!0-9]/}) / 1000)); }
-    stub_dir="$(mktemp -d)"
-    printf '%s\n' '#!/usr/bin/env bash' 'cat >/dev/null' 'case " $* " in' '  *" --to-json "*) sleep 0.5; exit 1 ;;' \
-      '  *" zsh "*) exec sleep 20 ;;' '  *) sleep 2.5; echo "<standard input>:1:1: not bash" >&2; exit 1 ;;' 'esac' >"$stub_dir/shfmt"
-    chmod +x "$stub_dir/shfmt"
-    rc=0
-    started=$EPOCHREALTIME
-    out=$(in_child "HOOK_BPS_TIMEOUT=4; $parse_prog" PATH="$stub_dir:$PATH" 2>&1) || rc=$?
-    elapsed=$(ms_since "$started")
-    rm -rf "$stub_dir"
+    run_stubbed "HOOK_BPS_TIMEOUT=4; $parse_prog" '  *" --to-json "*) sleep 0.5; exit 1 ;;' '  *" zsh "*) exec sleep 20 ;;' '  *) sleep 2.5; echo "<standard input>:1:1: not bash" >&2; exit 1 ;;'
+    elapsed=$(ms_since "$started_us")
     if [[ "$rc" -eq 2 && "$elapsed" -lt 5500 ]]; then
       ok "the parse, the bash re-read and the zsh probe share one HOOK_BPS_TIMEOUT"
     else
       fail "shared bound over three reads: rc=$rc after $elapsed ms (bound 4000) out=$out"
     fi
-    stub_dir="$(mktemp -d)"
-    printf '%s\n' '#!/usr/bin/env bash' 'cat >/dev/null' 'case " $* " in' '  *" --to-json "*) sleep 2.5; exit 1 ;;' \
-      '  *) exec sleep 20 ;;' 'esac' >"$stub_dir/shfmt"
-    chmod +x "$stub_dir/shfmt"
-    rc=0
-    started=$EPOCHREALTIME
-    out=$(in_child "HOOK_BPS_TIMEOUT=4; $parse_prog" PATH="$stub_dir:$PATH" 2>&1) || rc=$?
-    elapsed=$(ms_since "$started")
-    rm -rf "$stub_dir"
+    run_stubbed "HOOK_BPS_TIMEOUT=4; $parse_prog" '  *" --to-json "*) sleep 2.5; exit 1 ;;' '  *) exec sleep 20 ;;'
+    elapsed=$(ms_since "$started_us")
     if [[ "$rc" -eq 2 && "$elapsed" -lt 5500 && "$out" == *"bash re-read ran past 4 s, the bound it shares with the parse"* ]]; then
       ok "the bash re-read gets only the time the parse left of HOOK_BPS_TIMEOUT"
     else

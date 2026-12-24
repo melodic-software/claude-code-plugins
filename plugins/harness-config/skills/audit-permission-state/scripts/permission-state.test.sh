@@ -4,7 +4,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/permission-state.sh"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=test-helpers.sh
@@ -28,27 +28,12 @@ jq -n '{permissions:{ask:["Bash(dd *)"]}}' >"$FX/policy/managed-settings.d/10-fi
 jq -n '{permissions:{allow:["Bash(ls)"]}}' >"$FX/policy/managed-settings.d/.hidden.json"
 jq -n '{permissions:{allow:["Bash(ls)"]}}' >"$FX/startdir/.claude/settings.local.json"
 
-run() {
-  env -u CLAUDE_CONFIG_DIR -u CLAUDE_CODE_REMOTE \
-    ${TEST_CLOUD_REMOTE:+CLAUDE_CODE_REMOTE="$TEST_CLOUD_REMOTE"} \
-    HOME="$FX/home" \
-    PERMISSION_STATE_FIXTURE_DIR="$FX/proj" \
-    PERMISSION_STATE_STARTDIR="$FX/startdir" \
-    PERMISSION_STATE_MANAGED_PATH="$FX/policy/managed-settings.json" \
-    PERMISSION_STATE_REGISTRY_KEYS="${STUB_REGISTRY_KEYS:-}" \
-    PERMISSION_STATE_PLIST_DOMAIN="${STUB_PLIST_DOMAIN:-}" \
-    bash "$SCRIPT" "$@"
+fx_env() {
+  state_env "$FX/home" "$FX/proj" "$FX/startdir" "$FX/policy/managed-settings.json" "$@"
 }
+run() { fx_env ${TEST_CLOUD_REMOTE:+CLAUDE_CODE_REMOTE="$TEST_CLOUD_REMOTE"} bash "$SCRIPT" "$@"; }
 
-run_tree() {
-  env -u CLAUDE_CONFIG_DIR HOME="$1/home" \
-    PERMISSION_STATE_FIXTURE_DIR="$1/proj" \
-    PERMISSION_STATE_STARTDIR="$1/sd" \
-    PERMISSION_STATE_MANAGED_PATH="$1/pol/managed-settings.json" \
-    PERMISSION_STATE_REGISTRY_KEYS="" \
-    PERMISSION_STATE_PLIST_DOMAIN="" \
-    bash "$SCRIPT"
-}
+run_tree() { state_env "$1/home" "$1/proj" "$1/sd" "$1/pol/managed-settings.json" bash "$SCRIPT"; }
 
 rc=0
 OUT=$(bash "$SCRIPT" --help) || rc=$?
@@ -86,6 +71,11 @@ assert_eq "surface records survive --scopes" "1" "$(count_matching "$OUT_SCOPES"
 
 assert_contains "server-managed settings disclosed" "$OUT" "Server-managed settings"
 assert_contains "managed-policy diagnosis routes to /status" "$OUT" "Organization policy"
+assert_contains "the default anchor is the repository root" "$OUT" "anchored on the repository root"
+assert_contains "a non-Windows OSTYPE keeps the repository-root anchor" "$OUT" "anchored on the repository root"
+assert_contains "the SDK caveat names resolveSettings()" "$OUT" "resolveSettings()"
+assert_not_contains "it does not claim to describe a session class" "$OUT" "In an Agent SDK session"
+assert_not_contains "a local session emits no cloud note" "$OUT" "CLAUDE_CODE_REMOTE=true"
 
 BAD="$TEST_TMPDIR/bad"
 mkdir -p "$BAD/proj/.claude" "$BAD/home/.claude" "$BAD/sd"
@@ -154,12 +144,7 @@ assert_eq "a file holding several JSON documents groups its rules by kind" \
   $'rule project settings allow Bash(a)\nrule project settings allow Bash(c)\nrule project settings deny Bash(b)' \
   "$(run_tree "$STREAM" | grep '^rule ')"
 
-OUT_SAME=$(env -u CLAUDE_CONFIG_DIR HOME="$FX/home" \
-  PERMISSION_STATE_FIXTURE_DIR="$FX/proj" \
-  PERMISSION_STATE_STARTDIR="$FX/proj" \
-  PERMISSION_STATE_MANAGED_PATH="$FX/policy/managed-settings.json" \
-  PERMISSION_STATE_REGISTRY_KEYS="" PERMISSION_STATE_PLIST_DOMAIN="" \
-  bash "$SCRIPT")
+OUT_SAME=$(state_env "$FX/home" "$FX/proj" "$FX/proj" "$FX/policy/managed-settings.json" bash "$SCRIPT")
 assert_contains "same directory reported not-applicable" "$OUT_SAME" "startdir-local settings not-applicable"
 assert_eq "its rules are not counted twice" "1" "$(count_matching "$OUT_SAME" '^rule local settings allow Bash\(npm test\)')"
 
@@ -176,13 +161,7 @@ STUB="$TEST_TMPDIR/stub-path"
 make_stub_path "$STUB" jq git tr find sort sed head grep cat mktemp rm
 rc=0
 ADMIN_POLICY_KEY='HKLM\SOFTWARE\Policies\ClaudeCode' # portability-ok: a Windows registry key path, passed through as a literal; no regex engine sees it
-OUT_NOREG=$(env -u CLAUDE_CONFIG_DIR PATH="$STUB" HOME="$FX/home" \
-  PERMISSION_STATE_FIXTURE_DIR="$FX/proj" \
-  PERMISSION_STATE_STARTDIR="$FX/startdir" \
-  PERMISSION_STATE_MANAGED_PATH="$FX/policy/managed-settings.json" \
-  PERMISSION_STATE_REGISTRY_KEYS="$ADMIN_POLICY_KEY" \
-  PERMISSION_STATE_PLIST_DOMAIN="" \
-  "$real_bash" "$SCRIPT" 2>&1) || rc=$?
+OUT_NOREG=$(fx_env PATH="$STUB" PERMISSION_STATE_REGISTRY_KEYS="$ADMIN_POLICY_KEY" "$real_bash" "$SCRIPT" 2>&1) || rc=$?
 assert_exit "missing optional tool does not fail the run" 0 "$rc"
 assert_contains "registry surface marked skipped" "$OUT_NOREG" "managed registry skipped"
 assert_contains "and the skip is announced" "$OUT_NOREG" "'reg' is not on PATH"
@@ -199,24 +178,13 @@ $EXISTING_KEY"
   BOTH_ABSENT_KEYS="$ABSENT_KEY
 $SECOND_ABSENT_KEY"
 
-  OUT_REG=$(env -u CLAUDE_CONFIG_DIR HOME="$FX/home" \
-    PERMISSION_STATE_FIXTURE_DIR="$FX/proj" \
-    PERMISSION_STATE_STARTDIR="$FX/startdir" \
-    PERMISSION_STATE_MANAGED_PATH="$FX/no-policy/managed-settings.json" \
-    PERMISSION_STATE_REGISTRY_KEYS="$ABSENT_THEN_PRESENT_KEYS" \
-    PERMISSION_STATE_PLIST_DOMAIN="" \
-    bash "$SCRIPT")
+  OUT_REG=$(fx_env PERMISSION_STATE_MANAGED_PATH="$FX/no-policy/managed-settings.json" \
+    PERMISSION_STATE_REGISTRY_KEYS="$ABSENT_THEN_PRESENT_KEYS" bash "$SCRIPT")
   assert_contains "an absent key is skipped, the existing one is selected" "$OUT_REG" "managed registry unreadable $EXISTING_KEY"
   assert_contains "a key with no readable value is not a license to fall through" "$OUT_REG" "Lower-priority policy keys are NOT consulted"
   assert_eq "no rules are claimed from an unreadable key" "0" "$(count_matching "$OUT_REG" '^rule managed registry ')"
 
-  OUT_REG_NONE=$(env -u CLAUDE_CONFIG_DIR HOME="$FX/home" \
-    PERMISSION_STATE_FIXTURE_DIR="$FX/proj" \
-    PERMISSION_STATE_STARTDIR="$FX/startdir" \
-    PERMISSION_STATE_MANAGED_PATH="$FX/policy/managed-settings.json" \
-    PERMISSION_STATE_REGISTRY_KEYS="$BOTH_ABSENT_KEYS" \
-    PERMISSION_STATE_PLIST_DOMAIN="" \
-    bash "$SCRIPT")
+  OUT_REG_NONE=$(fx_env PERMISSION_STATE_REGISTRY_KEYS="$BOTH_ABSENT_KEYS" bash "$SCRIPT")
   assert_contains "no policy keys at all reports absent" "$OUT_REG_NONE" "managed registry absent"
 else
   pass "registry key selection (skipped — reg not on PATH)"
@@ -316,43 +284,30 @@ err_out=$(nojq "$empty_path_dir" linux-gnu)
 assert_not_contains "no package manager found: no guessed command" "$err_out" "Install it:"
 assert_contains "no package manager found: the download page instead" "$err_out" "https://jqlang.org/download/"
 
-OUT_DEFAULT=$(run)
-assert_contains "the default anchor is the repository root" "$OUT_DEFAULT" "anchored on the repository root"
-
 OUT_WIN=$(PERMISSION_STATE_OSTYPE=msys run)
 assert_contains "on Windows the file stays in the start directory" "$OUT_WIN" "start directory (on Windows)"
 OUT_CYG=$(PERMISSION_STATE_OSTYPE=cygwin run)
 assert_contains "the cygwin OSTYPE takes the same branch" "$OUT_CYG" "start directory (on Windows)"
-OUT_LINUX=$(PERMISSION_STATE_OSTYPE=linux-gnu run)
-assert_contains "a non-Windows OSTYPE keeps the repository-root anchor" "$OUT_LINUX" "anchored on the repository root"
 
 OUT_OWNED=$(PERMISSION_STATE_OWNER_OVERRIDE=foreign run)
 assert_contains "a foreign-owned repository root moves the anchor" "$OUT_OWNED" "not owned by this user"
 OUT_SELF=$(PERMISSION_STATE_OWNER_OVERRIDE=self run)
 assert_contains "a self-owned root keeps the repository-root anchor" "$OUT_SELF" "anchored on the repository root"
 
-assert_contains "the SDK caveat names resolveSettings()" "$OUT_DEFAULT" "resolveSettings()"
-assert_not_contains "it does not claim to describe a session class" "$OUT_DEFAULT" "In an Agent SDK session"
-
 OUT_CLOUD=$(TEST_CLOUD_REMOTE=true run)
 assert_contains "a cloud session says which scopes it does not read" "$OUT_CLOUD" "CLAUDE_CODE_REMOTE=true"
 assert_contains "and that the user scope shown is not the operator's" "$OUT_CLOUD" "not yours"
-OUT_LOCAL_SESSION=$(run)
-assert_not_contains "a local session emits no cloud note" "$OUT_LOCAL_SESSION" "CLAUDE_CODE_REMOTE=true"
 
 HOMEFX="$TEST_TMPDIR/homefx"
 mkdir -p "$HOMEFX/home/.claude" "$HOMEFX/pol"
 jq -n '{}' >"$HOMEFX/pol/managed-settings.json"
 jq -n '{autoMode:{classifyAllShell:true},permissions:{defaultMode:"auto",allow:["Bash(ls)"]}}' >"$HOMEFX/home/.claude/settings.json"
 home_root() {
-  env -u CLAUDE_CONFIG_DIR -u CLAUDE_CODE_REMOTE "$@" \
-    PERMISSION_STATE_FIXTURE_DIR="$HOMEFX/home" \
-    PERMISSION_STATE_STARTDIR="$HOMEFX/home" \
-    PERMISSION_STATE_MANAGED_PATH="$HOMEFX/pol/managed-settings.json" \
-    PERMISSION_STATE_REGISTRY_KEYS="" PERMISSION_STATE_PLIST_DOMAIN="" \
-    bash "$SCRIPT"
+  local home="$1"
+  shift
+  state_env "$home" "$HOMEFX/home" "$HOMEFX/home" "$HOMEFX/pol/managed-settings.json" "$@" bash "$SCRIPT"
 }
-OUT_HOME=$(home_root HOME="$HOMEFX/home")
+OUT_HOME=$(home_root "$HOMEFX/home")
 assert_contains "the user file is reported under user" "$OUT_HOME" "user settings present $HOMEFX/home/.claude/settings.json"
 assert_eq "the user file is reported once" 1 "$(count_matching "$OUT_HOME" " present $HOMEFX/home/\.claude/settings\.json$")"
 assert_contains "the project scope is not applicable" "$OUT_HOME" "project settings not-applicable $HOMEFX/home/.claude/settings.json"
@@ -361,7 +316,7 @@ assert_eq "no project rule records" 0 "$(count_matching "$OUT_HOME" '^rule proje
 assert_eq "no project conf records" 0 "$(count_matching "$OUT_HOME" '^conf project ')"
 assert_contains "the user rules are still read" "$OUT_HOME" "rule user settings allow Bash(ls)"
 
-OUT_CFG=$(home_root HOME="$TEST_TMPDIR/nohome" CLAUDE_CONFIG_DIR="$HOMEFX/pol/../home/.claude")
+OUT_CFG=$(home_root "$TEST_TMPDIR/nohome" CLAUDE_CONFIG_DIR="$HOMEFX/pol/../home/.claude")
 assert_contains "a differently spelled CLAUDE_CONFIG_DIR is the same file" "$OUT_CFG" "project settings not-applicable"
 assert_eq "and its file is reported once" 1 "$(count_matching "$OUT_CFG" ' present .*/home/\.claude/settings\.json$')"
 

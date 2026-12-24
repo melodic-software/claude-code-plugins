@@ -3,14 +3,13 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
+import { repoUrl } from "../lib/repo-root.mjs";
 import { tempDir } from "../lib/test-tmp.mjs";
 import { readRunnerCalls } from "./credential-legs/read-runner-calls.mjs";
 import { checkFunding, jobSpan, main, render } from "./sync-credential-legs.mjs";
 
-const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const FUNDING = JSON.parse(readFileSync(path.join(REPO, ".github/lane-funding.json"), "utf8"));
+const FUNDING = JSON.parse(readFileSync(repoUrl(".github/lane-funding.json"), "utf8"));
 
 const KEY_JOB = `  judge:
     name: Judge
@@ -36,6 +35,7 @@ const KEY_JOB = `  judge:
           api-key: \${{ secrets.X_CLAUDE_API_KEY }}
           log: \${{ steps.judge.outputs.log }}
           log-2: \${{ steps.judge-2.outputs.log }}`;
+const KEY_LINES = KEY_JOB.split("\n");
 
 const LEG = {
   job: "judge-subscription",
@@ -52,7 +52,7 @@ const LEG = {
 
 test("a derived job drops and moves the declared steps, keeps only the declared step comments, then applies each replacement", () => {
   assert.equal(
-    render(KEY_JOB.split("\n"), LEG),
+    render(KEY_LINES, LEG),
     `  judge-subscription:
     name: Judge Subscription
     needs: judge
@@ -80,7 +80,7 @@ test("a derived job drops and moves the declared steps, keeps only the declared 
 
 test("a replacement that matches other than its declared count stops the render", () => {
   const leg = { ...LEG, replace: [["steps.judge", "steps.verdict", 1]] };
-  assert.throws(() => render(KEY_JOB.split("\n"), leg), /judge-subscription expects 1 of steps\.judge, found 2/);
+  assert.throws(() => render(KEY_LINES, leg), /judge-subscription expects 1 of steps\.judge, found 2/);
 });
 
 test("a declaration naming a step the key job lacks stops the render", () => {
@@ -89,9 +89,9 @@ test("a declaration naming a step the key job lacks stops the render", () => {
     { ...LEG, move: { "Check the credential": "Pick a model" } },
     { ...LEG, comments: { Reed: true } },
   ]) {
-    assert.throws(() => render(KEY_JOB.split("\n"), leg), /names a step the key job lacks/, JSON.stringify(leg));
+    assert.throws(() => render(KEY_LINES, leg), /names a step the key job lacks/, JSON.stringify(leg));
   }
-  assert.throws(() => render(KEY_JOB.split("\n"), { ...LEG, move: { "Check the credential": "Gate the key" } }), /moves Check the credential after a dropped step/);
+  assert.throws(() => render(KEY_LINES, { ...LEG, move: { "Check the credential": "Gate the key" } }), /moves Check the credential after a dropped step/);
 });
 
 test("a step name two steps share stops the render, and its #id names just one", () => {
@@ -242,7 +242,7 @@ test("--check reports a hand-edited derived job, a plain run rewrites it, and th
   const funding = { roles: [{ keySecret: "X_CLAUDE_API_KEY", lanes: [{ id: "judge-subscription", workflow: "w.yml", currentSecrets: ["X_CLAUDE_CODE_OAUTH_TOKEN"] }] }] };
   writeFileSync(path.join(root, ".github/lane-funding.json"), JSON.stringify(funding));
   const file = path.join(root, ".github/workflows/w.yml");
-  const rendered = render(KEY_JOB.split("\n"), LEG);
+  const rendered = render(KEY_LINES, LEG);
   const committed = `jobs:\n${KEY_JOB}\n\n${rendered.replace("leg: subscription", "leg: hand-edited")}\n`;
   writeFileSync(file, committed);
   const declarations = [{ workflow: ".github/workflows/w.yml", key: "judge", legs: [LEG] }];

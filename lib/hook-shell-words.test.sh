@@ -18,22 +18,12 @@ fail() {
   printf 'FAIL: %s\n' "$*" >&2
 }
 
-subj=$(hook::extract_bash_subject Bash "FOO=1 sudo /usr/bin/git status")
-if [[ "$subj" == "Bash:git" ]]; then ok "extract_bash_subject strips env assignments and sudo"; else fail "extract_bash_subject: $subj"; fi
-
-subj=$(hook::extract_bash_subject Bash "sudo -Eu bob BAR=2 /usr/bin/git status")
-if [[ "$subj" == "Bash:git" ]]; then ok "extract_bash_subject strips sudo clustered/value flags and following assignments"; else fail "extract_bash_subject flags: $subj"; fi
-
-subj=$(hook::extract_bash_subject Bash "/usr/bin/sudo --chdir=/tmp -- git status")
-if [[ "$subj" == "Bash:git" ]]; then ok "extract_bash_subject handles /usr/bin/sudo, --flag=val, and --"; else fail "extract_bash_subject --: $subj"; fi
-
-subj=$(hook::extract_bash_subject Bash "sudo -u bob")
-if [[ "$subj" == "Bash" ]]; then ok "extract_bash_subject bails to Bash when sudo flags have no trailing command"; else fail "extract_bash_subject bare sudo flags: $subj"; fi
-
-subj=$(hook::extract_bash_subject Bash "sudo -u")
-if [[ "$subj" == "Bash" ]]; then ok "extract_bash_subject bails to Bash on trailing sudo -u"; else fail "extract_bash_subject trailing -u: $subj"; fi
-
 for es_case in \
+  'Bash|FOO=1 sudo /usr/bin/git status|Bash:git' \
+  'Bash|sudo -Eu bob BAR=2 /usr/bin/git status|Bash:git' \
+  'Bash|/usr/bin/sudo --chdir=/tmp -- git status|Bash:git' \
+  'Bash|sudo -u bob|Bash' \
+  'Bash|sudo -u|Bash' \
   'Bash|sudo -u root -- rm|Bash:rm' \
   'Bash|/usr/bin/sudo -n rm|Bash:rm' \
   'Bash|sudo -nE rm|Bash:rm' \

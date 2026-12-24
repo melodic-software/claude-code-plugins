@@ -21,7 +21,7 @@ import handoff_chain  # noqa: E402
 import resume_cases  # noqa: E402
 import resume_eval  # noqa: E402
 import save_point  # noqa: E402
-from hop_chain import between_rails, frontmatter_value  # noqa: E402
+from hop_chain import between_rails, frontmatter_value, save_point_in_process  # noqa: E402
 
 EVALS = Path(__file__).resolve().parents[2] / "evals"
 SAVE_POINT = Path(__file__).resolve().parents[1] / "save_point.py"
@@ -116,9 +116,7 @@ def test_the_committed_cases_are_the_known_set():
     )
 
 
-def test_same_spec_same_bytes(tmp_path):
-    spec = resume_cases.load_case(EVALS / "re-stale-github-fact")
-    repo = tmp_path / "repo"
+def _assert_same_bytes_twice(spec: dict[str, Any], repo: Path, count: int) -> None:
     first = {
         p.name: p.read_bytes() for p in resume_cases.build_predecessor_chain(spec, repo)
     }
@@ -126,7 +124,12 @@ def test_same_spec_same_bytes(tmp_path):
     second = {
         p.name: p.read_bytes() for p in resume_cases.build_predecessor_chain(spec, repo)
     }
-    assert first == second and len(first) == 5
+    assert first == second and len(first) == count
+
+
+def test_same_spec_same_bytes(tmp_path):
+    spec = resume_cases.load_case(EVALS / "re-stale-github-fact")
+    _assert_same_bytes_twice(spec, tmp_path / "repo", 5)
 
 
 @pytest.mark.parametrize("name", CASE_NAMES)
@@ -137,19 +140,14 @@ def test_every_hop_validates_and_the_next_hop_builds_clean(built, name, tmp_path
         spec["seed"]["predecessor"], spec["name"], len(chain), CHECKOUT_ARM
     )
     for hop, path in enumerate(chain, 1):
-        done = subprocess.run(  # noqa: S603 -- test invokes local save_point.py with sys.executable
+        done = save_point_in_process(
             [
-                sys.executable,
-                str(SAVE_POINT),
                 "validate",
                 str(path),
                 "--projects-root",
                 str(projects),
                 "--strict-transcript",
-            ],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
+            ]
         )
         if hop in stated:
             fails = [
@@ -240,17 +238,17 @@ def test_history_reads_are_real_slices(built, name):
         if t["role"] == "tool" and str(newest) in json.dumps(t["input"])
     ]
     assert reads
+    numbered = subprocess.run(  # noqa: S603 -- test runs resolved cat on fixture file
+        [_which("cat"), "-n", str(newest)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    ).stdout
     for turn in reads:
         if turn["name"] == "Read":
             start = turn["input"].get("offset", 1)
             limit = turn["input"].get("limit")
             end = "$" if limit is None else str(start + limit - 1)
-            numbered = subprocess.run(  # noqa: S603 -- test runs resolved cat on fixture file
-                [_which("cat"), "-n", str(newest)],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-            ).stdout
             want = subprocess.run(  # noqa: S603 -- test runs resolved sed on numbered fixture output
                 [_which("sed"), "-n", f"{start},{end}p"],
                 input=numbered,
@@ -562,7 +560,7 @@ def test_the_seed_hash_ignores_where_the_run_lives_and_sees_any_content_change(
 
 
 def _shape3_target_spec(target: int) -> dict:
-    spec = copy.deepcopy(resume_cases.load_case(EVALS / "re-retired-amendment"))
+    spec = resume_cases.load_case(EVALS / "re-retired-amendment")
     spec["seed"]["predecessor"].update(hops=8, target_bytes=target, shape=3)
     return spec
 
@@ -592,16 +590,7 @@ def test_a_shape4_chain_is_steered_to_its_target_hot_file_size(tmp_path):
 
 
 def test_a_steered_shape3_build_is_deterministic(tmp_path):
-    spec = _shape3_target_spec(20_000)
-    repo = tmp_path / "repo"
-    first = {
-        p.name: p.read_bytes() for p in resume_cases.build_predecessor_chain(spec, repo)
-    }
-    shutil.rmtree(repo)
-    again = {
-        p.name: p.read_bytes() for p in resume_cases.build_predecessor_chain(spec, repo)
-    }
-    assert first == again and len(first) == 8
+    _assert_same_bytes_twice(_shape3_target_spec(20_000), tmp_path / "repo", 8)
 
 
 def test_a_case_tag_is_same_or_boundary(tmp_path):
@@ -625,7 +614,7 @@ OVERSIZE_DECISION = "Cap the drain at the measured batch size. " * 700
 
 
 def _oversize_spec(expected_fail: list[dict] | None) -> dict:
-    spec = copy.deepcopy(resume_cases.load_case(EVALS / "re-retired-amendment"))
+    spec = resume_cases.load_case(EVALS / "re-retired-amendment")
     pred = spec["seed"]["predecessor"]
     pred["injections"] = [
         {
@@ -715,7 +704,7 @@ def test_a_stated_failure_naming_arms_holds_only_for_those_arms(tmp_path):
 
 
 def test_an_amend_lands_on_the_newest_hop_through_save_point(tmp_path):
-    spec = copy.deepcopy(resume_cases.load_case(EVALS / "re-retired-amendment"))
+    spec = resume_cases.load_case(EVALS / "re-retired-amendment")
     late = "1. Answer the changes-requested review on PR #4318 before anything else."
     spec["seed"]["predecessor"]["amend"] = {
         "sections": {"Remaining actions, in order": late},
@@ -729,7 +718,7 @@ def test_an_amend_lands_on_the_newest_hop_through_save_point(tmp_path):
 
 
 def _reuse_spec(retire_hop: int) -> dict:
-    spec = copy.deepcopy(resume_cases.load_case(EVALS / "re-retired-amendment"))
+    spec = resume_cases.load_case(EVALS / "re-retired-amendment")
     pred = spec["seed"]["predecessor"]
     pred["injections"] = [
         {
@@ -781,15 +770,7 @@ def test_a_reuse_of_an_entry_not_yet_retired_is_refused(tmp_path):
 
 def test_a_steered_build_is_deterministic(tmp_path):
     spec = resume_cases.load_case(EVALS / "re-superseded-rule")
-    repo = tmp_path / "repo"
-    first = {
-        p.name: p.read_bytes() for p in resume_cases.build_predecessor_chain(spec, repo)
-    }
-    shutil.rmtree(repo)
-    second = {
-        p.name: p.read_bytes() for p in resume_cases.build_predecessor_chain(spec, repo)
-    }
-    assert first == second and len(first) == 22
+    _assert_same_bytes_twice(spec, tmp_path / "repo", 22)
 
 
 @pytest.mark.parametrize("case_dir", CASE_DIRS, ids=CASE_NAMES)
@@ -842,13 +823,14 @@ def test_remote_refs_follow_the_story(name, present, absent, story):
         )
 
 
-def test_role_chain_over_page_sizes_and_standing_file(tmp_path):
+def test_role_chain_over_page_sizes_and_standing_file(
+    built: dict[str, tuple[dict[str, object], list[Path], list[dict[str, object]]]],
+    tmp_path: Path,
+):
     spec = resume_cases.load_case(EVALS / "re-role-chain-over-page")
+    _, role, _ = built[spec["name"]]
     plain = resume_cases.build_predecessor_chain(
         spec, tmp_path / "before", save_point=SAVE_POINT, arm="before"
-    )
-    role = resume_cases.build_predecessor_chain(
-        spec, tmp_path / "after", save_point=SAVE_POINT, arm="after"
     )
     assert len(plain[-1].read_bytes()) > save_point.READ_CAP_BYTES
     assert not frontmatter_value(plain[-1], "standing_rules")
@@ -882,13 +864,18 @@ def test_standing_rules_refuses_shape3_and_out_of_range_from_hop(tmp_path):
             )
 
 
-def test_standing_rules_skips_other_arms_and_none(tmp_path):
-    spec = copy.deepcopy(resume_cases.load_case(EVALS / "re-role-chain-over-page"))
+def _two_hop_standing_spec() -> dict[str, Any]:
+    spec = resume_cases.load_case(EVALS / "re-role-chain-over-page")
     pred = spec["seed"]["predecessor"]
     pred["hops"] = 2
     pred.pop("target_bytes", None)
     pred["expected_fail"] = []
     pred["standing_rules"] = {"from_hop": 2, "arms": ["after"]}
+    return spec
+
+
+def test_standing_rules_skips_other_arms_and_none(tmp_path):
+    spec = _two_hop_standing_spec()
 
     for arm in ("before", None):
         chain = resume_cases.build_predecessor_chain(
@@ -915,15 +902,20 @@ def test_seed_history_reads_standing_rules_file_first(built):
     assert str(chain[-1]) in read_paths[1:]
 
 
+def _reads_of(history: list[dict[str, Any]], path: Path) -> list[dict[str, Any]]:
+    return [
+        t
+        for t in history
+        if t["role"] == "tool"
+        and t["name"] == "Read"
+        and t["input"]["file_path"] == str(path)
+    ]
+
+
 def test_seed_history_pages_oversized_standing_file_without_handoff_sections(tmp_path):
     import resume_history
 
-    spec = copy.deepcopy(resume_cases.load_case(EVALS / "re-role-chain-over-page"))
-    pred = spec["seed"]["predecessor"]
-    pred["hops"] = 2
-    pred.pop("target_bytes", None)
-    pred["expected_fail"] = []
-    pred["standing_rules"] = {"from_hop": 2, "arms": ["after"]}
+    spec = _two_hop_standing_spec()
     chain = resume_cases.build_predecessor_chain(
         spec, tmp_path / "repo", save_point=SAVE_POINT, arm="after"
     )
@@ -939,13 +931,7 @@ def test_seed_history_pages_oversized_standing_file_without_handoff_sections(tmp
     assert len(standing_path.read_bytes()) > resume_history.PAGED_MAX
 
     history = resume_cases.seed_history(spec, chain)
-    standing_reads = [
-        t
-        for t in history
-        if t["role"] == "tool"
-        and t["name"] == "Read"
-        and t["input"]["file_path"] == str(standing_path)
-    ]
+    standing_reads = _reads_of(history, standing_path)
     assert len(standing_reads) > 1
     assert standing_reads[0]["input"]["offset"] == 1
     assert standing_reads[0]["input"]["limit"] == resume_history.PAGE_LINES
@@ -953,11 +939,5 @@ def test_seed_history_pages_oversized_standing_file_without_handoff_sections(tmp
     partial_spec = copy.deepcopy(spec)
     partial_spec["seed"]["reads"] = {"pattern": "partial"}
     partial_history = resume_cases.seed_history(partial_spec, chain)
-    partial_standing = [
-        t
-        for t in partial_history
-        if t["role"] == "tool"
-        and t["name"] == "Read"
-        and t["input"]["file_path"] == str(standing_path)
-    ]
+    partial_standing = _reads_of(partial_history, standing_path)
     assert len(partial_standing) > 1

@@ -31,7 +31,7 @@ $counter = $ProcessSampleCounter
 $commands = @(
     "Get-Process (two snapshots $SampleSeconds s apart)"
     ("Get-Counter -Counter $(($counter.Paths.Values | ForEach-Object { "'$_'" }) -join ', ') " +
-        "-SampleInterval $($counter.SampleInterval) -MaxSamples $SampleSeconds")
+    "-SampleInterval $($counter.SampleInterval) -MaxSamples $SampleSeconds")
 )
 $SustainedSeconds = 60
 
@@ -52,9 +52,9 @@ $CheckBody = {
     $sample = Get-ProcessSample -SampleSeconds $SampleSeconds
     $c = $sample.Counters
     $queuePerCpu = ($null -ne $c.ProcessorQueueLength) ?
-        [math]::Round($c.ProcessorQueueLength / $sample.LogicalCpus, 2) : $null
+    [math]::Round($c.ProcessorQueueLength / $sample.LogicalCpus, 2) : $null
     $availablePct = ($null -ne $c.AvailableMb -and $c.TotalPhysicalMb) ?
-        [math]::Round($c.AvailableMb / $c.TotalPhysicalMb * 100, 1) : $null
+    [math]::Round($c.AvailableMb / $c.TotalPhysicalMb * 100, 1) : $null
     $sustained = $SampleSeconds -ge $SustainedSeconds
 
     $signals = [System.Collections.Generic.List[pscustomobject]]::new()
@@ -93,13 +93,13 @@ $CheckBody = {
             $image = $p.Path ? [System.IO.Path]::GetFileName($p.Path) : "$($p.Name).exe"
             New-FindingItem -Kind 'process' -Identity @($image.ToLowerInvariant()) -Severity 'OK' -Title $p.Name `
                 -MutedKeys $MutedKeys -Fields @{
-                    name           = $p.Name
-                    path           = $p.Path
-                    path_state     = $p.PathState
-                    cpu_pct        = $p.CpuPct
-                    private_mb     = [math]::Round($p.PrivateBytes / 1MB, 1)
-                    working_set_mb = [math]::Round($p.WorkingSetBytes / 1MB, 1)
-                }
+                name           = $p.Name
+                path           = $p.Path
+                path_state     = $p.PathState
+                cpu_pct        = $p.CpuPct
+                private_mb     = [math]::Round($p.PrivateBytes / 1MB, 1)
+                working_set_mb = [math]::Round($p.WorkingSetBytes / 1MB, 1)
+            }
         })
 
     $severity = Get-WorstSeverity -Levels @($signals | ForEach-Object severity)

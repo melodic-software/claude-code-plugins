@@ -79,6 +79,9 @@ switch ($env:MH_SHIM_MODE) {
 }
 '@
 
+    $script:CmdShim = Join-Path $TestDrive 'claude-shim.cmd'
+    Set-Content -LiteralPath $script:CmdShim -Value "@`"$script:Pwsh`" -NoProfile -File `"$script:Shim`" %*"
+
     $script:ProfilesRoot = Join-Path $TestDrive 'plugin-profiles'
     New-Item -ItemType Directory -Force -Path (Join-Path $script:ProfilesRoot 'scripts') | Out-Null
     Set-Content -LiteralPath (Join-Path $script:ProfilesRoot 'scripts/profiles.mjs') -Encoding utf8 -Value @'
@@ -104,6 +107,10 @@ console.log(JSON.stringify(result));
         if ($Base) { @('--settings', (Join-Path $Base 'scheduler\scheduled-settings.json')) + $audit } else { $audit }
     }
 
+    function Get-ShimArgument($Run) {
+        Get-Content -Raw -LiteralPath (Join-Path $Run.Base 'shim-args.json') | ConvertFrom-Json
+    }
+
     function Invoke-Wrapper([string] $Mode, [string[]] $Command, [int] $TimeoutSeconds = 120, [int] $StreamWaitSeconds = 30,
         [string] $Folder = 'scheduler', [string] $PluginProfile, [string] $PluginList = $script:PluginList, [string] $ProfilesRc = '0', [string] $ProfilesMachineHealth = 'on', [switch] $OmitSettings,
         [string] $Effort, [string] $EnvEffort, [string] $EnvModel, [string] $ShimVersion, [string] $ShimVersionFail, [switch] $OmitModelUsage, [string] $ShimExtraModel) {
@@ -120,24 +127,28 @@ console.log(JSON.stringify(result));
         }
         if (-not $Command) { $Command = @($script:Pwsh, '-NoProfile', '-File', $script:Shim) }
 
-        $saved = $env:MH_SHIM_MODE, $env:MH_SHORT_REPORT, $env:MH_PLUGIN_LIST, $env:MH_PROFILES_RC, $env:PLUGIN_PROFILES_SESSION, $env:PLUGIN_PROFILES_SESSION_FILE, $env:MH_PROFILES_MH,
-            $env:CLAUDE_CODE_EFFORT_LEVEL, $env:ANTHROPIC_MODEL, $env:MH_SHIM_VERSION, $env:MH_SHIM_VERSION_FAIL, $env:MH_CLAUDE_RESULT_FIXTURE, $env:MH_CLAUDE_VERSION_FIXTURE,
-            $env:MH_SHIM_OMIT_MODEL_USAGE, $env:MH_SHIM_EXTRA_MODEL
-        $env:MH_SHIM_MODE = $Mode
-        $env:MH_SHORT_REPORT = $script:ShortReport
-        $env:MH_PLUGIN_LIST = $PluginList
-        $env:MH_PROFILES_RC = $ProfilesRc
-        $env:MH_PROFILES_MH = $ProfilesMachineHealth
-        $env:PLUGIN_PROFILES_SESSION = 'outer'
-        $env:PLUGIN_PROFILES_SESSION_FILE = 'outer.json'
-        $env:CLAUDE_CODE_EFFORT_LEVEL = $EnvEffort
-        $env:ANTHROPIC_MODEL = $EnvModel
-        $env:MH_SHIM_VERSION = $ShimVersion
-        $env:MH_SHIM_VERSION_FAIL = $ShimVersionFail
-        $env:MH_CLAUDE_RESULT_FIXTURE = $script:ClaudeResultFixture
-        $env:MH_CLAUDE_VERSION_FIXTURE = $script:ClaudeVersionFixture
-        $env:MH_SHIM_OMIT_MODEL_USAGE = $OmitModelUsage ? '1' : ''
-        $env:MH_SHIM_EXTRA_MODEL = $ShimExtraModel
+        $shimEnvironment = @{
+            MH_SHIM_MODE                 = $Mode
+            MH_SHORT_REPORT              = $script:ShortReport
+            MH_PLUGIN_LIST               = $PluginList
+            MH_PROFILES_RC               = $ProfilesRc
+            MH_PROFILES_MH               = $ProfilesMachineHealth
+            PLUGIN_PROFILES_SESSION      = 'outer'
+            PLUGIN_PROFILES_SESSION_FILE = 'outer.json'
+            CLAUDE_CODE_EFFORT_LEVEL     = $EnvEffort
+            ANTHROPIC_MODEL              = $EnvModel
+            MH_SHIM_VERSION              = $ShimVersion
+            MH_SHIM_VERSION_FAIL         = $ShimVersionFail
+            MH_CLAUDE_RESULT_FIXTURE     = $script:ClaudeResultFixture
+            MH_CLAUDE_VERSION_FIXTURE    = $script:ClaudeVersionFixture
+            MH_SHIM_OMIT_MODEL_USAGE     = $OmitModelUsage ? '1' : ''
+            MH_SHIM_EXTRA_MODEL          = $ShimExtraModel
+        }
+        $saved = @{}
+        foreach ($name in $shimEnvironment.Keys) {
+            $saved[$name] = [Environment]::GetEnvironmentVariable($name)
+            Set-Item -LiteralPath "env:$name" -Value $shimEnvironment[$name]
+        }
         $extraArgs = @{}
         if ($PluginProfile) { $extraArgs['PluginProfile'] = $PluginProfile }
         if ($PSBoundParameters.ContainsKey('Effort')) { $extraArgs['Effort'] = $Effort }
@@ -149,9 +160,7 @@ console.log(JSON.stringify(result));
             $exit = $LASTEXITCODE
         } finally {
             Pop-Location
-            $env:MH_SHIM_MODE, $env:MH_SHORT_REPORT, $env:MH_PLUGIN_LIST, $env:MH_PROFILES_RC, $env:PLUGIN_PROFILES_SESSION, $env:PLUGIN_PROFILES_SESSION_FILE, $env:MH_PROFILES_MH,
-                $env:CLAUDE_CODE_EFFORT_LEVEL, $env:ANTHROPIC_MODEL, $env:MH_SHIM_VERSION, $env:MH_SHIM_VERSION_FAIL, $env:MH_CLAUDE_RESULT_FIXTURE, $env:MH_CLAUDE_VERSION_FIXTURE,
-                $env:MH_SHIM_OMIT_MODEL_USAGE, $env:MH_SHIM_EXTRA_MODEL = $saved
+            foreach ($name in $saved.Keys) { Set-Item -LiteralPath "env:$name" -Value $saved[$name] }
         }
         $statusFiles = @(Get-ChildItem -LiteralPath (Join-Path $base 'logs') -Filter 'monthly-run-*.status.json' -ErrorAction SilentlyContinue)
         $stderrFile = Get-ChildItem -LiteralPath (Join-Path $base 'logs') -Filter 'monthly-run-*.stderr.log' -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -192,8 +201,7 @@ Describe 'monthly-run wrapper' -Tag 'lib' {
 
     It 'runs the scheduled audit in print mode in auto mode with scheduled-settings.json, from the state root' {
         $r = Invoke-Wrapper 'ok'
-        $shimArgs = @(Get-Content -Raw -LiteralPath (Join-Path $r.Base 'shim-args.json') | ConvertFrom-Json)
-        $shimArgs | Should -Be (Get-ExpectedArgumentList $r.Base)
+        Get-ShimArgument $r | Should -Be (Get-ExpectedArgumentList $r.Base)
         Join-Path $r.Base 'logs' | Get-ChildItem -Filter 'monthly-run-*.stdout.json' | Should -HaveCount 1
         $r.LogNames | Where-Object { $_ -like '*.tmp' } | Should -BeNullOrEmpty
     }
@@ -213,18 +221,14 @@ Describe 'monthly-run wrapper' -Tag 'lib' {
     }
 
     It 'passes every argument intact through a .cmd claude, which cmd.exe re-parses' {
-        $cmd = Join-Path $TestDrive 'claude-shim.cmd'
-        Set-Content -LiteralPath $cmd -Value "@`"$script:Pwsh`" -NoProfile -File `"$script:Shim`" %*"
-        $r = Invoke-Wrapper 'ok' -Command @($cmd)
+        $r = Invoke-Wrapper 'ok' -Command @($script:CmdShim)
         $r.Status.ok | Should -BeTrue
-        @(Get-Content -Raw -LiteralPath (Join-Path $r.Base 'shim-args.json') | ConvertFrom-Json) | Should -Be (Get-ExpectedArgumentList $r.Base)
+        Get-ShimArgument $r | Should -Be (Get-ExpectedArgumentList $r.Base)
         $r.Stderr | Should -Match 'cmd\.exe'
     }
 
     It 'refuses a .cmd claude when an argument holds a character cmd.exe would expand' {
-        $cmd = Join-Path $TestDrive 'claude-shim.cmd'
-        Set-Content -LiteralPath $cmd -Value "@`"$script:Pwsh`" -NoProfile -File `"$script:Shim`" %*"
-        $r = Invoke-Wrapper 'ok' -Command @($cmd, '--note=%TEMP%')
+        $r = Invoke-Wrapper 'ok' -Command @($script:CmdShim, '--note=%TEMP%')
         $r.StatusFiles.Count | Should -Be 1
         $r.Status.ok | Should -BeFalse
         $r.Status.exit_code | Should -BeNullOrEmpty
@@ -349,7 +353,7 @@ Describe 'monthly-run wrapper in a plugin profile' -Tag 'lib' {
         $settingsPath = Join-Path $r.Base 'scheduler\scheduled-settings.json'
         Get-Content -LiteralPath (Join-Path $r.Base 'profiles-args.log') |
             Should -Be "launch build --folder $($r.Base) --with $settingsPath --unattended --json"
-        @(Get-Content -Raw -LiteralPath (Join-Path $r.Base 'shim-args.json') | ConvertFrom-Json) |
+        Get-ShimArgument $r |
             Should -Be (@('--settings', 'session-build.json') + (Get-ExpectedArgumentList))
         $seen = Get-Content -Raw -LiteralPath (Join-Path $r.Base 'shim-env.json') | ConvertFrom-Json
         $seen.session | Should -BeNullOrEmpty
@@ -361,7 +365,7 @@ Describe 'monthly-run wrapper in a plugin profile' -Tag 'lib' {
         $r = Invoke-Wrapper 'ok'
         $r.Status.ok | Should -BeTrue
         Join-Path $r.Base 'profiles-args.log' | Should -Not -Exist
-        @(Get-Content -Raw -LiteralPath (Join-Path $r.Base 'shim-args.json') | ConvertFrom-Json) | Should -Be (Get-ExpectedArgumentList $r.Base)
+        Get-ShimArgument $r | Should -Be (Get-ExpectedArgumentList $r.Base)
         (Get-Content -Raw -LiteralPath (Join-Path $r.Base 'shim-env.json') | ConvertFrom-Json).session | Should -Be 'outer'
     }
 
@@ -426,7 +430,7 @@ Describe 'monthly-run wrapper effort and telemetry' -Tag 'lib' {
         $r.Status.ok | Should -BeTrue
         $r.Status.effort | Should -Be $Level
         $r.Status.capped | Should -BeFalse
-        @(Get-Content -Raw -LiteralPath (Join-Path $r.Base 'shim-args.json') | ConvertFrom-Json) |
+        Get-ShimArgument $r |
             Should -Be (Get-ExpectedArgumentList $r.Base $Level)
     }
 
@@ -434,7 +438,7 @@ Describe 'monthly-run wrapper effort and telemetry' -Tag 'lib' {
         $r = Invoke-Wrapper 'ok' -Effort 'high' -EnvEffort 'low'
         $r.Status.ok | Should -BeTrue
         $r.Status.effort | Should -Be 'low'
-        @(Get-Content -Raw -LiteralPath (Join-Path $r.Base 'shim-args.json') | ConvertFrom-Json) |
+        Get-ShimArgument $r |
             Should -Be (Get-ExpectedArgumentList $r.Base 'high')
     }
 
@@ -442,7 +446,7 @@ Describe 'monthly-run wrapper effort and telemetry' -Tag 'lib' {
         $r = Invoke-Wrapper 'ok' -EnvEffort 'medium'
         $r.Status.ok | Should -BeTrue
         $r.Status.effort | Should -Be 'medium'
-        @(Get-Content -Raw -LiteralPath (Join-Path $r.Base 'shim-args.json') | ConvertFrom-Json) |
+        Get-ShimArgument $r |
             Should -Be (Get-ExpectedArgumentList $r.Base)
     }
 
@@ -450,7 +454,7 @@ Describe 'monthly-run wrapper effort and telemetry' -Tag 'lib' {
         $r = Invoke-Wrapper 'ok' -Effort ''
         $r.Status.ok | Should -BeTrue
         $r.Status.effort | Should -Be 'unset'
-        @(Get-Content -Raw -LiteralPath (Join-Path $r.Base 'shim-args.json') | ConvertFrom-Json) |
+        Get-ShimArgument $r |
             Should -Be (Get-ExpectedArgumentList $r.Base)
     }
 
@@ -494,7 +498,7 @@ Describe 'monthly-run wrapper effort and telemetry' -Tag 'lib' {
         $r = Invoke-Wrapper 'ok' -PluginProfile 'build' -Effort 'xhigh'
         $r.Status.ok | Should -BeTrue
         $r.Status.effort | Should -Be 'xhigh'
-        @(Get-Content -Raw -LiteralPath (Join-Path $r.Base 'shim-args.json') | ConvertFrom-Json) |
+        Get-ShimArgument $r |
             Should -Be (@('--settings', 'session-build.json') + (Get-ExpectedArgumentList '' 'xhigh'))
     }
 

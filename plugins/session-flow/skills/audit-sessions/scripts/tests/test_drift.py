@@ -38,11 +38,25 @@ REGRESS = {
     "expect": "absent",
     "feeds": ["tokens.main"],
 }
+HOOKS = {
+    "key": "key_path:system:hookInfos[].durationMs",
+    "record_type": "system",
+    "population": "system_subtype:stop_hook_summary",
+    "feeds": ["hooks.stop_ms"],
+}
 OBSERVER_CANARIES = {
     "key_path:attachment:attachment.durationMs": "attachment_type:hook_success",
     "key_path:system:hookInfos[].command": "system_subtype:stop_hook_summary",
     "key_path:attachment:attachment.organizationUuid": "attachment_type:credential_org",
 }
+
+
+def bundled_canaries(key: str) -> list[dict[str, Any]]:
+    canaries = cast(
+        list[dict[str, Any]],
+        census.load_canaries(census.BUNDLED_CANARIES)["canaries"],
+    )
+    return [c for c in canaries if c["key"] == key]
 
 
 def rec(session_id: str, buckets: dict, unknown: dict | None = None) -> dict:
@@ -252,12 +266,6 @@ def test_canary_holds_when_the_newest_version_is_too_thin(
 
 
 def test_session_floor_counts_only_sessions_holding_the_population():
-    hooks = {
-        "key": "key_path:system:hookInfos[].durationMs",
-        "record_type": "system",
-        "population": "system_subtype:stop_hook_summary",
-        "feeds": ["hooks.stop_ms"],
-    }
     records = [
         rec(
             "a",
@@ -271,7 +279,7 @@ def test_session_floor_counts_only_sessions_holding_the_population():
         rec("b", {"1.0.2|*": {"record_type:user": 30}}),
         rec("c", {"1.0.2|*": {"record_type:user": 30}}),
     ]
-    assert drift(records, [hooks], session_floor=3)["degraded_metrics"] == []
+    assert drift(records, [HOOKS], session_floor=3)["degraded_metrics"] == []
 
 
 def test_malformed_store_values_are_ignored():
@@ -290,14 +298,8 @@ def test_malformed_store_values_are_ignored():
 
 
 def test_canary_population_narrows_to_its_subtype():
-    hooks = {
-        "key": "key_path:system:hookInfos[].durationMs",
-        "record_type": "system",
-        "population": "system_subtype:stop_hook_summary",
-        "feeds": ["hooks.stop_ms"],
-    }
     without_hooks = [rec("a", {"1.0.2|*": {"record_type:system": 30}})]
-    assert drift(without_hooks, [hooks])["degraded_metrics"] == []
+    assert drift(without_hooks, [HOOKS])["degraded_metrics"] == []
     lost = [
         rec(
             "a",
@@ -309,7 +311,7 @@ def test_canary_population_narrows_to_its_subtype():
             },
         )
     ]
-    assert drift(lost, [hooks])["degraded_metrics"] == ["hooks.stop_ms"]
+    assert drift(lost, [HOOKS])["degraded_metrics"] == ["hooks.stop_ms"]
 
 
 @pytest.mark.parametrize(("regressions", "lost"), [(0, False), (2, False), (20, True)])
@@ -359,11 +361,7 @@ def test_bundled_token_canary_checks_regression_not_disagreement():
 def test_bundled_time_invariant_canaries_fire_on_a_violating_record(
     invariant, population, metric
 ):
-    canaries = [
-        c
-        for c in census.load_canaries(census.BUNDLED_CANARIES)["canaries"]
-        if c["key"] == invariant
-    ]
+    canaries = bundled_canaries(invariant)
     assert canaries
     held = [
         rec(
@@ -545,11 +543,7 @@ def collect_observer_fixture(
 def test_bundled_observer_canary_reports_its_key_lost_from_collected_transcripts(
     tmp_path: Path, data_dir: Path, key: str, population: str
 ) -> None:
-    bundled = cast(
-        list[dict[str, Any]],
-        census.load_canaries(census.BUNDLED_CANARIES)["canaries"],
-    )
-    canaries = [c for c in bundled if c["key"] == key]
+    canaries = bundled_canaries(key)
     assert [(c.get("population"), c["feeds"]) for c in canaries] == [(population, [])]
     lost_data = tmp_path / "data-lost"
     lost_data.mkdir()
@@ -654,11 +648,7 @@ def test_collector_counts_a_returned_agent_call_without_a_subagent_file(
 
 
 def test_bundled_subagent_gap_canary_degrades_the_subagent_count():
-    canaries = [
-        c
-        for c in census.load_canaries(census.BUNDLED_CANARIES)["canaries"]
-        if c["key"] == "invariant:subagent_files_missing"
-    ]
+    canaries = bundled_canaries("invariant:subagent_files_missing")
     assert [c["expect"] for c in canaries] == ["absent"]
     held = [
         rec(
@@ -830,8 +820,7 @@ def test_bundled_canaries_are_well_formed():
 
 
 def test_bundled_canaries_watch_the_entrypoint_that_sets_the_sweep_population():
-    bundled = census.load_canaries(census.BUNDLED_CANARIES)["canaries"]
-    (canary,) = [c for c in bundled if c["key"] == "key_path:user:entrypoint"]
+    (canary,) = bundled_canaries("key_path:user:entrypoint")
     assert canary["record_type"] == "user"
     assert {"tokens.main", "tokens.sub", "time.active_s", "human.turns"} <= set(
         canary["feeds"]
