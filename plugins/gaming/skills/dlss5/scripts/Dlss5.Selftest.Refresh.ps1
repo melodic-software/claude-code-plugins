@@ -5,14 +5,14 @@ function Test-GameUpdateRefresh {
     $bs = "$tmp\data\builds\selftest"
     $l2 = "$tmp\lib2"
     $w = "$tmp\w\x\y"
-    $wx = "$tmp\WindowsApps\Pkg_1.0_x64\Game"; Put "$wx\g.exe" 'exe'; Put "$wx\nvngx_dlss.dll" 'dlss'
+    $wx = "$tmp\WindowsApps\Pkg_1.0_x64\Game"; PutGame $wx 'g.exe'
     $before = Tree $wx
     Assert 'WindowsApps: apply refuses and writes nothing' (
         (Throws { Install-Mod $wx } '*WindowsApps*') -and
         (SameTree (Tree $wx) $before) -and
         -not (Test-Path -LiteralPath (StateDir $wx))
     )
-    $wxa = (Get-Assessment $wx) | ConvertFrom-Json
+    $wxa = Assess $wx
     Assert 'WindowsApps: assess verdict refused, launcher Xbox app' (
         $wxa.verdict -eq 'refused' -and
         $wxa.launcher -eq 'Xbox app'
@@ -188,7 +188,7 @@ function Test-GameUpdateRefresh {
         -not (Get-Stat $ug).Bad
     )
     $nm.PSObject.Properties.Remove('launcherBuild')
-    $nm | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $umf -Encoding utf8
+    SaveJson $umf $nm -depth 8
     Put "$l2\steamapps\appmanifest_555.acf" (& $acfb '300'); Put "$ug\Ride-Win64-Shipping.exe" 'exe-v3'
     $script:ConfirmRefresh = 'x'
     Assert 'an old manifest refuses -ConfirmRefresh before any write' (
@@ -204,7 +204,7 @@ function Test-GameUpdateRefresh {
     )
     $gm = LoadJson $umf
     $gm.launcher.launcher = 'GOG Galaxy'
-    $gm | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $umf -Encoding utf8
+    SaveJson $umf $gm -depth 8
     $go = @(Uninstall-Mod $ug)
     Assert 'drift in a non-Steam game points at its own launcher, never Steam' (
         @($go |
@@ -220,33 +220,16 @@ function Test-GameUpdateRefresh {
     $script:Preset = $null
     $script:RestoreComputeSignature = $true
 
-    $lm = "$w\legacy\Win64"; Put "$lm\game.exe" 'exe'; Put "$lm\nvngx_dlss.dll" 'dlss'
+    $lm = "$w\legacy\Win64"; PutGame $lm
     $before = Tree $lm
     Ack $lm
     Install-Mod $lm | Out-Null
     $lmf = "$(StateDir $lm)\manifest.json"; $lj = LoadJson $lmf
-    [pscustomobject]@{
-        gameDir = $lj.gameDir
-        build = $lj.build
-        proxy = $lj.proxy
-        applied = $lj.applied
-        iniEdits = $lj.iniEdits
-        files = $lj.files
-    } |
-        ConvertTo-Json -Depth 4 |
-        Set-Content -LiteralPath $lmf -Encoding utf8
+    SaveJson $lmf ($lj | Select-Object gameDir, build, proxy, applied, iniEdits, files) -depth 4
     Assert 'reset refuses a manifest with no recorded build tag' (Throws {
             Restore-StockIni $lm
         } '*predates recorded build tags*')
-    [pscustomobject]@{
-        gameDir = $lj.gameDir
-        build = $lj.build
-        proxy = $lj.proxy
-        applied = $lj.applied
-        files = $lj.files
-    } |
-        ConvertTo-Json -Depth 4 |
-        Set-Content -LiteralPath $lmf -Encoding utf8
+    SaveJson $lmf ($lj | Select-Object gameDir, build, proxy, applied, files) -depth 4
     Assert 'a 0.1-shaped manifest: status is clean and the build reads unknown, re-apply to record' (
         -not (Get-Stat $lm).Bad -and
         (Get-PinState (LoadJson $lmf)) -like '*unknown, re-apply to record' -and

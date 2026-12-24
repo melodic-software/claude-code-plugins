@@ -113,6 +113,7 @@ function Tree {
     }
     $t
 }
+function IsWindowsApps { param($root) $root -match '\\WindowsApps(\\|$)' }
 function IsByproduct {
     param($rel)
     $rel -in 'OptiScaler.log', 'OptiScaler.asi' -or $rel -like 'dlssnr-capture\*' -or $rel -like 'OptiScalerProfiles\*'
