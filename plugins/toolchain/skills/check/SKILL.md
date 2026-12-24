@@ -27,7 +27,7 @@ Unless this section says otherwise, treat a failure (not a repository, git unava
 
 Detects the ecosystems the changed files touch and runs each one's build → test → lint. Run it as `/toolchain:check` or `/toolchain:check <ecosystem>`. `/toolchain:lint`, `/verification:confirm` (if enabled) and verification agents compose it for detection and command resolution instead of keeping their own tables.
 
-Commands are resolved, not hardcoded: the three-rung ladder in [`${CLAUDE_PLUGIN_ROOT}/reference/resolution-ladder.md`](${CLAUDE_PLUGIN_ROOT}/reference/resolution-ladder.md) reads the consuming repo's records (`automation.json`, else `docs/conventions/ecosystems/`) first, then infers from its build files, then asks. The plugin ships no default command: a key nothing resolves is reported unresolved and runs nothing.
+Commands are resolved, not hardcoded: the three-rung ladder in [`${CLAUDE_PLUGIN_ROOT}/reference/resolution-ladder.md`](${CLAUDE_PLUGIN_ROOT}/reference/resolution-ladder.md) reads repo records (`automation.json`, else `docs/conventions/ecosystems/`) first, then infers from its build files, then asks. The plugin ships no default command: a key nothing resolves is reported unresolved and runs nothing.
 
 ## Arguments
 
@@ -185,7 +185,7 @@ The plugin's Stop hook reads it when the turn ends and warns when the line is no
 
 ### 5. Propose records (only under `--propose-records`)
 
-Run this after section 4 and before writing the report, only in an unattended run given `--propose-records <dir>`. Put `<dir>` outside the working tree, or in a gitignored folder, so a draft neither changes the tree section 4 recorded nor gets committed with the run's change. The script refuses an output inside `docs/conventions/ecosystems/`, the legacy `.claude/ecosystems/` or `~/.claude/ecosystems/`, so no run reads a draft as a record, and refuses to overwrite a file. Never draft an ecosystem `automation.json` records; name its missing keys below the table.
+Run this after section 4 and before writing the report, only in an unattended run given `--propose-records <dir>`. Put `<dir>` outside the working tree, or in a gitignored folder, so a draft neither changes the tree section 4 recorded nor gets committed with the run's change. The script refuses an output inside `docs/conventions/ecosystems/`, the legacy `.claude/ecosystems/` or `~/.claude/ecosystems/`, so no run reads a draft as a record, and refuses to overwrite a file. Skip ecosystems recorded in `automation.json`; note missing keys below the table.
 
 For each ecosystem with at least one `assumed:` line and no team record (no `<ecosystem>.yaml` in either folder), write that run's `assumed:` lines, exactly as printed, to `<dir>/<ecosystem>.assumed.txt`, then run, as its own Bash call, with one `--glob` per glob the ecosystem resolved (its `Inferred <id>: globs` line, or the file types a stated command checks), or none when its org record sets `globs`:
 
