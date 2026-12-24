@@ -64,6 +64,16 @@ conv_git() {
   )
 }
 
+conv_team_files_tracked() {
+  local f
+  local -a present=()
+  for f in "${CONV_DEPS[@]:0:3}"; do
+    [[ ! -e "$f" ]] || present+=("${f#"$REPO_ROOT"/}")
+  done
+  ((${#present[@]} == 0)) ||
+    hook::git_untrusted -C "$REPO_ROOT" ls-files --error-unmatch -- "${present[@]}" >/dev/null 2>&1
+}
+
 ensure_convention_pattern() {
   local conv_key="$1" conv_dir="${2:-${HOOK_CWD:-${CLAUDE_PROJECT_DIR:-.}}}"
   [[ "$CONV_LOADED" == "$conv_key $conv_dir" ]] && return 0
@@ -205,7 +215,7 @@ ensure_convention_pattern() {
     fi
     [[ "$conv_errf" == /dev/null ]] || rm -f "$conv_errf" 2>/dev/null
     [[ -z "$CONV_DIAG" ]] || return 0
-    if [[ -n "$CONV_CACHE" ]] && mkdir -p "${CONV_CACHE%/*}" 2>/dev/null; then
+    if [[ -n "$CONV_CACHE" ]] && conv_team_files_tracked && mkdir -p "${CONV_CACHE%/*}" 2>/dev/null; then
       if printf '%s\n%s\n%sEND\n' "$REPO_ROOT" "$CONV_ERE" "$conv_dep_lines" \
         >"$CONV_CACHE.$$" 2>/dev/null; then
         mv -f "$CONV_CACHE.$$" "$CONV_CACHE" 2>/dev/null || rm -f "$CONV_CACHE.$$" 2>/dev/null

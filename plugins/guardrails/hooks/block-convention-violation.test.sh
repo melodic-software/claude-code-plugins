@@ -635,6 +635,16 @@ else
   echo "SKIP: worktree-config personal cache (git worktree add failed)"
 fi
 
+ru="$(newrepo "$CC")" || exit 2
+pdu="$TEST_TMPDIR/pdata-untracked"
+printf '%s\n' '{"conventions": {"sourceControl": {"subjectPattern": "^[A-Z]+-[0-9]+: .+"}}}' >"$ru/automation.json"
+touch -d '1 minute ago' "$ru/automation.json"
+cache_run "$ru" "$pdu" "$CONV_SUBJECT"
+assert_exit "cache: an untracked automation.json does not govern" 0 "$CACHE_RC"
+git -C "$ru" add automation.json
+cache_run "$ru" "$pdu" "$CONV_SUBJECT"
+assert_exit "cache: staging automation.json without an edit makes it govern" 2 "$CACHE_RC"
+
 dh10="$TEST_TMPDIR/dot-home"
 dc10="$TEST_TMPDIR/dot-cfg"
 pd10="$TEST_TMPDIR/pdata-git-dir"

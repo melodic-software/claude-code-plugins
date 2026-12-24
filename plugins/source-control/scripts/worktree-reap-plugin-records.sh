@@ -17,18 +17,18 @@ canonical() {
 }
 
 count_records() {
-  local want listed scope path
+  local want listed count scope path
   want="$(canonical "$1")"
   project=0 local_scope=0
-  listed="$(bash "$scripts/reap-stale-plugin-records.sh" --list-paths --installed "$installed")" || return 1
-  while IFS=$'\t' read -r scope path; do
-    path="${path%$'\r'}"
+  listed="$(bash "$scripts/reap-stale-plugin-records.sh" --list-paths --installed "$installed" |
+    tr -d '\r' | sort | uniq -c)" || return 1
+  while read -r count scope path; do
     [[ -n "$path" ]] || continue
     [[ "$(canonical "$path")" == "$want" ]] || continue
     if [[ "$scope" == local ]]; then
-      local_scope=$((local_scope + 1))
+      local_scope=$((local_scope + count))
     else
-      project=$((project + 1))
+      project=$((project + count))
     fi
   done <<<"$listed"
 }
