@@ -44,7 +44,7 @@ def host_b(config: Path, via: tuple[str, ...]) -> SourceEntry:
     )
 
 
-def sources_of(*entries: SourceEntry, **limits) -> transcript_sources.Sources:
+def sources_of(*entries: SourceEntry, **limits: float) -> transcript_sources.Sources:
     return transcript_sources.Sources(
         entries, "file", transcript_sources.HostLimits(**limits)
     )

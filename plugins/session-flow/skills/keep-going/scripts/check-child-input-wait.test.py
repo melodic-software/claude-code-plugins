@@ -54,7 +54,9 @@ class LinuxTreeTests(unittest.TestCase):
                 raise AssertionError("this CI host hides /proc/<pid>/syscall")
             raise unittest.SkipTest("this host hides /proc/<pid>/syscall")
 
-    def spawn(self, script, stdin=subprocess.PIPE):
+    def spawn(
+        self, script: str, stdin: int = subprocess.PIPE
+    ) -> subprocess.Popen[bytes]:
         bash = shutil.which("bash")
         if bash is None:
             self.fail("bash not found on PATH")
@@ -68,7 +70,7 @@ class LinuxTreeTests(unittest.TestCase):
         self.addCleanup(root.kill)
         return root
 
-    def children(self, root, needle):
+    def children(self, root: subprocess.Popen[bytes], needle: str) -> list[int]:
         table = mod._linux_table()
         return [
             pid
@@ -76,7 +78,7 @@ class LinuxTreeTests(unittest.TestCase):
             if depth > 0 and needle in table[pid][1]
         ]
 
-    def verdict_of(self, root, needle, want):
+    def verdict_of(self, root: subprocess.Popen[bytes], needle: str, want: str):
         deadline = time.time() + 10
         verdict = None
         while time.time() < deadline:
@@ -91,7 +93,7 @@ class LinuxTreeTests(unittest.TestCase):
         root = self.spawn("bash -c 'read x'; true")
         self.assertEqual(self.verdict_of(root, "read x", "yes"), "yes")
 
-    def wchan_only_verdict(self, root, needle):
+    def wchan_only_verdict(self, root: subprocess.Popen[bytes], needle: str):
         real_open = Path.open
 
         def no_syscall(path, *a, **k):
