@@ -153,10 +153,10 @@ LIVE="$(mktemp -d)"
 trap 'rm -rf "$RESOLVED" "$RESOLVED.err" "$LIVE"' EXIT
 resolved_ok=0
 org_rc=0
-org_rows="$(bash "$PLUGIN_ROOT/reference/ecosystem-org-record.sh" --root "$REPO_ROOT" 2>&1)" || org_rc=$?
-if ((org_rc)); then
-  ((org_rc == 3)) || row WARN "ecosystem org records" "${org_rows#ecosystem-org-record: }"
-  org_rows=""
+org_rows="$(bash "$PLUGIN_ROOT/reference/ecosystem-org-record.sh" --root "$REPO_ROOT" 2>/dev/null)" || org_rc=$?
+if ((org_rc != 0 && org_rc != 3)); then
+  org_note="$(bash "$PLUGIN_ROOT/reference/ecosystem-org-record.sh" --root "$REPO_ROOT" 2>&1 >/dev/null)"
+  row WARN "ecosystem org records" "${org_note#ecosystem-org-record: }"
 fi
 org_folder="${org_rows%%$'\n'*}"
 org_folder="${org_folder#*$'\t'}"

@@ -299,11 +299,12 @@ for f in docs/conventions/ecosystems/*.yaml .claude/ecosystems/*.yaml; do
   eco_files+=("${name%.yaml}"$'\t'"$f"$'\t'"$f")
 done
 org_rc=0
-org_rows="$(bash "$plugin_root/reference/ecosystem-org-record.sh" --root "$root" 2>&1)" || org_rc=$?
+org_rows="$(bash "$plugin_root/reference/ecosystem-org-record.sh" --root "$root" 2>/dev/null)" || org_rc=$?
 if [[ "$org_rc" -eq 0 ]]; then
   while IFS= read -r row; do [[ -z "$row" ]] || eco_files+=("$row"); done <<<"$org_rows"
 elif [[ "$org_rc" -ne 3 ]]; then
-  note "ecosystems: ${org_rows#ecosystem-org-record: }"
+  org_note="$(bash "$plugin_root/reference/ecosystem-org-record.sh" --root "$root" 2>&1 >/dev/null)"
+  note "ecosystems: ${org_note#ecosystem-org-record: }"
 fi
 for row in ${eco_files[@]+"${eco_files[@]}"}; do
   IFS=$'\t' read -r name f from <<<"$row"

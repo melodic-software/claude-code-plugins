@@ -175,7 +175,7 @@ describe("write mode", needsGit, () => {
   describe("beside an org record", () => {
     const ORG_FILE = "docs/conventions/ecosystems/typescript.org.yaml";
     const ORG = `acme/standards:${ORG_FILE}`;
-    const NAMED = { ...BASE_FILES, "docs/conventions/source-control.yaml": "standards_repository: acme/standards\n" };
+    const NAMED = { ...BASE_FILES, "docs/conventions/source-control.yaml": "standards_repository: acme/standards\n", "src/index.ts": "export {};\n" };
     const DIFFERENCE = 'test-cmd: "npm test"\n';
     const ORG_GLOBS = 'globs: ["**/*.ts"]\n';
     after(() => delete process.env.STANDARDS_DIR);
@@ -246,6 +246,22 @@ describe("write mode", needsGit, () => {
         const { status, stderr } = writeDraft(root, { globs: ["**/*.ts"] });
         assert.equal(status, 0, stderr);
       }
+    });
+
+    it("reads an org record whose globs match no file as absent", () => {
+      const root = orgFixture('globs: ["**/*.mts"]\ntest-cmd: "org-test"\n');
+      const { status, out, stderr } = writeDraft(root, { globs: ["**/*.ts"] });
+      assert.equal(status, 0, stderr);
+      assert.deepEqual(parseRecord(readFileSync(out, "utf8")).globs, ["**/*.ts"]);
+    });
+
+    it("verify refuses an install command that cites a malformed org record", () => {
+      const root = orgFixture(`${ORG_GLOBS}test-cmd: "npm install"\ncheck-cmd: {bad\n`);
+      const record = join(root, "typescript.yaml");
+      writeFileSync(record, `${ORG_GLOBS}test-cmd: "npm install"\n`);
+      const { status, stderr } = run(["verify", "--record", record, "--base", "HEAD", "--repo", root], `assumed: typescript.test-cmd=npm install (${ORG}:2)\n`);
+      assert.equal(status, 1);
+      assert.match(stderr, /typescript\.test-cmd.*install/);
     });
 
     it("reads the org globs in every list form", () => {

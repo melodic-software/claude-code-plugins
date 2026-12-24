@@ -142,11 +142,8 @@ command -v node >/dev/null 2>&1 || {
   exit 1
 }
 org_rc=0
-org_rows="$(bash "$HERE/../reference/ecosystem-org-record.sh" --root "$tree" 2>&1)" || org_rc=$?
-if ((org_rc)); then
-  ((org_rc == 3)) || printf '%s\n' "$org_rows" >&2
-  org_rows=""
-fi
+org_rows="$(bash "$HERE/../reference/ecosystem-org-record.sh" --root "$tree" 2>/dev/null)" || org_rc=$?
+((org_rc == 0 || org_rc == 3)) || bash "$HERE/../reference/ecosystem-org-record.sh" --root "$tree" >/dev/null
 plan="$(node "$HERE/provision-prerequisites.mjs" list "$tree" "$org_rows")" || exit 1
 [[ -n "$plan" ]] || exit 0
 

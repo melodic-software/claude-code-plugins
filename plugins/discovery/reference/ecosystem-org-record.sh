@@ -122,7 +122,7 @@ list_org_records() {
   for file in "$ORG_FOLDER"/*.org.yaml; do
     id="${file##*/}"
     id="${id%.org.yaml}"
-    [[ "$id" =~ $ORG_ECOSYSTEM_RE ]] || continue
+    [[ "$id" =~ $ORG_ECOSYSTEM_RE && "${2:-$id}" == "$id" ]] || continue
     globs="$(org_record_globs "$file")"
     if [[ -z "$globs" ]]; then
       org_note "no organization records: $file has no globs, so nothing says which repositories it is for. Fix: list its file patterns under globs in $ORG_REPOSITORY, merge that, and update the checkout. $ORG_COPY_NOTE"
@@ -130,6 +130,7 @@ list_org_records() {
     fi
     ! org_globs_match "$1" "$globs" || rows+="$(org_record_row "$id")"$'\n'
   done
+  [[ -n "$rows" || -z "${2:-}" ]] || return 1
   printf '%s' "$rows"
 }
 
@@ -143,7 +144,7 @@ Find the organization's ecosystem records in its standards repository.
 
 Usage: ecosystem-org-record.sh [--root <dir>] [--ref <commit>] [<ecosystem> | --folder]
 
-  <ecosystem>  print the row of that ecosystem's record
+  <ecosystem>  print the row of that ecosystem's record if its globs match a file of the repository
   --folder     print the absolute path of the folder that holds the records
   neither      print the row of each record whose globs match a file of the repository
   --root       a folder in the repository; default: the current directory
@@ -154,7 +155,7 @@ The repository is the standards_repository of docs/conventions/source-control.ya
 never in the work tree, because the records hold commands that run. Its checkout is
 STANDARDS_DIR, else the clone under the ghq root. Nothing is fetched.
 
-Exit 0: printed, or no record matches. 1: the organization has no record for <ecosystem>.
+Exit 0: printed, or no record matches. 1: no record for <ecosystem>, or its globs match no file.
 2: usage. 3: the repository names no standards repository. 4: it names one that cannot be
 read, or one with a record without globs. Exits 3 and 4 put one line on standard error; 4's line holds the fix.
 USAGE
@@ -189,16 +190,11 @@ org_record_main() {
   done
   root="$(git -C "$root" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$root")"
   find_org_records "${root%$'\r'}" "$ref" || return
-  case "$want" in
-    --folder) printf '%s\n' "$ORG_FOLDER" ;;
-    "")
-      list_org_records "$root" || return
-      ;;
-    *)
-      [[ -f "$ORG_FOLDER/$want.org.yaml" ]] || return 1
-      org_record_row "$want"
-      ;;
-  esac
+  if [[ "$want" == --folder ]]; then
+    printf '%s\n' "$ORG_FOLDER"
+  else
+    list_org_records "$root" "$want"
+  fi
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then

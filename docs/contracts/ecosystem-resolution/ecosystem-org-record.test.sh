@@ -72,12 +72,16 @@ run --folder
 expect "--folder: the folder of the records" "0|$CLONE/$RECORDS" "$RC|$OUT"
 run rust
 expect "an ecosystem the organization has no record for: exit 1, silent" "1||" "$RC|$OUT|$ERR"
+run go
+expect "an ecosystem whose globs match no file: exit 1, silent" "1||" "$RC|$OUT|$ERR"
 run
 expect "no ecosystem: the records whose globs match a file, and no team record" "0|$(row bash "$CLONE")
 $(row cross-cutting "$CLONE")" "$RC|$OUT"
 printf 'module x\n' >"$WORK/repo/go.mod"
 run
 expect "an untracked file makes a record apply" "$(row go "$CLONE")" "$(grep '^go' <<<"$OUT")"
+run go
+expect "and its ecosystem has a row" "0|$(row go "$CLONE")" "$RC|$OUT"
 
 printf 'globs:\n  - "lib/a, #1*.zig"  # Zig, "all" of it\n  - build.zig[.]zon # and its packages\n' >"$CLONE/$RECORDS/zig.org.yaml"
 printf 'globs: ["*.none", # no file\n  '"'*.nim'"'] # Nim\n' >"$CLONE/$RECORDS/nim.org.yaml"

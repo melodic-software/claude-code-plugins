@@ -484,20 +484,24 @@ function baseRevision(root, ref, name) {
   };
 }
 
+function commandReason(command) {
+  if (hasUnsafe(command)) return "the command holds a control or invisible character";
+  return installReason(command);
+}
+
 export function checkSource(entry, src) {
   if (isAbsolute(entry.file) || entry.file.includes("\\")) return { reason: "cites an absolute or non-POSIX path" };
   const org = src.orgRecord(entry.ecosystem);
   if (org && entry.file === org.rel) {
     const text = org.text.split(LINE_BREAK)[entry.line - 1] ?? "";
-    return { reason: recordedLine(entry, { text }, entry.ecosystem), kind: "recorded" };
+    return { reason: commandReason(entry.value) ?? recordedLine(entry, { text }, entry.ecosystem), kind: "recorded" };
   }
   const located = src.locate(entry.file);
   if (located.reason) return located;
   const { rel } = located;
   if (CI_FILES.some((re) => re.test(rel))) return { reason: "cites a CI workflow file" };
-  if (hasUnsafe(entry.value)) return { reason: "the command holds a control or invisible character" };
-  const install = installReason(entry.value);
-  if (install) return { reason: install };
+  const refused = commandReason(entry.value);
+  if (refused) return { reason: refused };
   const content = src.read(rel);
   if (content === null) return { reason: `the cited file ${entry.file} is not a tracked regular file at ${src.name}` };
   const lines = content.split(LINE_BREAK);

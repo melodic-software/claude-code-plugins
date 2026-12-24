@@ -80,7 +80,8 @@ usage and the exit codes. No reader looks for the file another way.
   branch, or from the base commit a caller passes, and never from the work tree. A pull request
   cannot point a run at another repository's commands.
 - **The checkout is `STANDARDS_DIR`, else the clone under the `ghq` root.** The helper fetches
-  nothing.
+  nothing and reads the files as they are checked out, so keep that checkout on its default branch:
+  the commands of any other branch checked out there would run in every repository.
 - **Without a name or a checkout there is no org layer,** and the other layers resolve as they would
   without one. The helper then prints one line. When a named repository has no checkout, that line
   gives the command that adds one.
