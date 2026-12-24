@@ -31,7 +31,6 @@ export const LANE_KEYS = ['kind', 'route', 'alias', 'distro', 'claudePath']
 const EXEC_NAME = /^(?:claude|claude\.exe|\d+\.\d+\.\d+)$/
 const DEFAULT_TIMEOUT_SECONDS = 3
 export const DEADLINE_MARGIN_MS = 500
-/** Repo and branch labels are optional, so they get a short fixed wait after the lanes answer. */
 export const REPO_DEADLINE_MS = 1500
 const CAPS = { name: 40, folder: 80, repo: 40, branch: 40, host: 40 }
 const ALLOWED = { kind: ['interactive', 'background'], status: ['busy', 'idle', 'waiting'] }
@@ -41,21 +40,11 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const onlyKeys = (o, keys) => Object.keys(o).every((k) => keys.includes(k))
 const lastSegment = (p) => p.split(/[\\/]+/).filter(Boolean).at(-1) ?? ''
 
-/**
- * The `peer_query_timeout_seconds` option: 0 to 10 as given; empty, non-numeric or out of range reads as 3.
- * @param {unknown} raw
- */
 export function timeoutSeconds(raw) {
   const n = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() ? Number(raw) : NaN
   return Number.isFinite(n) && n >= 0 && n <= 10 ? n : DEFAULT_TIMEOUT_SECONDS
 }
 
-/**
- * The ssh client for this lane: the `ssh_client` option when it is an absolute path (a `/` path,
- * or a drive-letter path on Windows) to a file named `ssh` or `ssh.exe`; otherwise the platform's
- * own client. A WSL distro defaults to the Windows client, which holds the fleet key and aliases.
- * @returns {string | null}
- */
 export function sshClient(ctx) {
   const raw = ctx.sshClient
   const pathFits = ctx.platform === 'win32' ? DRIVE_PATH : SLASH_PATH
@@ -65,7 +54,6 @@ export function sshClient(ctx) {
   return root && `${root}\\System32\\OpenSSH\\ssh.exe`
 }
 
-/** An ssh login into WSL carries no WSL_DISTRO_NAME; the kernel release still names Microsoft. */
 const wslKernel = (ctx) => {
   try {
     return /microsoft/i.test(ctx.readFile('/proc/sys/kernel/osrelease'))
@@ -76,7 +64,6 @@ const wslKernel = (ctx) => {
 const ownKind = (ctx) =>
   ctx.platform === 'win32' ? 'windows' : ctx.platform === 'darwin' ? 'macos' : ctx.env.WSL_DISTRO_NAME || wslKernel(ctx) ? 'wsl' : 'linux'
 
-/** The drive-letter form fits only a Windows lane the reader runs itself; every other lane takes the `/` form. */
 const pathFits = (lane) =>
   typeof lane.claudePath === 'string' && (lane.kind === 'windows' && lane.route === 'local' ? DRIVE_PATH : SLASH_PATH).test(lane.claudePath)
 
@@ -95,11 +82,6 @@ function laneSafe(lane, host, self) {
   return route === 'local' || (kind !== 'linux' && kind !== 'macos')
 }
 
-/**
- * Reads fleet.json by docs/contracts/fleet-manifest/README.md: null ignores the file; a lane that
- * breaks a lane rule stays in the list marked `unsafe`.
- * @param {string} text
- */
 export function readManifest(text) {
   let doc
   try {
@@ -130,17 +112,12 @@ export function readManifest(text) {
   }
 }
 
-/** The binary is named claude, claude.exe, or for a native install its version (versions/2.1.332). */
 function execPathLane(ctx) {
   const kind = ownKind(ctx)
   const lane = { kind, route: 'local', claudePath: predicate.sessionExecPath(ctx.env) }
   return pathFits(lane) && EXEC_NAME.test(lastSegment(lane.claudePath)) ? { ...lane, host: sanitize(ctx.hostname, 'host') || 'this-host', label: LABEL[kind], own: true, thisMachine: true } : null
 }
 
-/**
- * The lanes to query, in print order: this lane, this machine's other lanes, then other hosts in
- * manifest order. An unattended session, or a timeout of 0, gets only its own lane.
- */
 export function pickLanes(manifest, ctx) {
   const kind = ownKind(ctx)
   const self = manifest?.hosts.find((h) => h.key === manifest.self)
@@ -162,16 +139,11 @@ export function pickLanes(manifest, ctx) {
   return [own, ...self.lanes.filter((l) => l !== locals[0]).map((l) => describe(self, l)), ...others]
 }
 
-/** A Windows folder from the environment, read under its usual and its upper-case name. */
 const windowsDir = (env, name) => {
   const dir = env[name] ?? env[name.toUpperCase()] ?? ''
   return SYSTEM_DIR.test(dir) ? dir.replace(/\\+$/, '') : null
 }
 
-/**
- * The argv for one lane's `claude agents --json`, run with no shell from the home folder; null
- * when a value falls outside its safe set or the transport has no absolute path.
- */
 export function buildCommand(lane, ctx) {
   const { route, alias, distro, claudePath } = lane
   if (!valuesSafe(lane)) return null
@@ -189,7 +161,7 @@ export function buildCommand(lane, ctx) {
   return root && { file: `${root}\\System32\\wsl.exe`, args: ['-d', distro, '--exec', ...agents], cwd }
 }
 
-/** wsl.exe writes its own messages in UTF-16LE; a program it relays writes its own bytes. */
+// wsl.exe output encoding: https://github.com/microsoft/WSL/releases/tag/0.64.0
 function decode(bytes) {
   const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(String(bytes ?? ''))
   const nulAtOdd = buf.length > 1 && buf.filter((b, i) => i % 2 === 1 && b === 0).length * 2 >= buf.length / 2
@@ -233,11 +205,6 @@ async function queryLane(lane, ctx, timeoutMs, signal) {
   return classify(await ctx.run(cmd.file, cmd.args, opts), lane)
 }
 
-/**
- * Queries every lane in parallel, each run killed at the timeout option. A lane still unanswered
- * at the deadline (timeout plus a margin, or `ctx.deadlineMs`) reads as timed out and its runs are aborted.
- * @returns {Promise<Array<{ lane: object, status: 'ok' | 'away' | 'broken', rows?: object[], reason?: string, formatBreak?: boolean }>>}
- */
 export async function queryLanes(lanes, ctx) {
   const timeoutMs = (timeoutSeconds(ctx.timeout) || DEFAULT_TIMEOUT_SECONDS) * 1000
   const controller = new AbortController()
@@ -253,10 +220,6 @@ export async function queryLanes(lanes, ctx) {
 
 const optional = (v, type) => v === undefined || v === null || typeof v === type
 
-/**
- * Parses `claude agents --json`: an array whose rows carry string `sessionId` or `id`, `cwd` and
- * `kind`, and a number `startedAt`. Unknown properties are ignored; anything else is a format break (null).
- */
 export function parseRows(stdout) {
   let doc
   try {
@@ -276,7 +239,6 @@ export function parseRows(stdout) {
   return rows
 }
 
-/** Drops the session itself: by id on every lane, and on its own Linux or WSL lane by its claude pid. */
 export function excludeSelf(rows, ctx, { sessionId, own }) {
   const pids = new Set()
   if (own && ctx.platform === 'linux') {
@@ -299,11 +261,6 @@ const gitPath = (ctx) => {
   return root && `${root}\\Git\\cmd\\git.exe`
 }
 
-/**
- * Repo and branch of each distinct folder on this lane, from hardened git calls run in parallel;
- * an answer later than the deadline drops that folder and its run is aborted.
- * @returns {Promise<Map<string, { repo: string, branch: string }>>}
- */
 export async function repoOf(folders, ctx) {
   const repos = new Map()
   const git = gitPath(ctx)
@@ -327,10 +284,6 @@ export async function repoOf(folders, ctx) {
 const ESCAPES = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b\[[0-?]*[ -/]*[@-~]|\x1b[@-_]/g
 const INVISIBLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu
 
-/**
- * One printed field from a peer's row, made safe to print into another session's context:
- * escapes and control characters removed, length capped, kind and status allowlisted.
- */
 export function sanitize(value, field) {
   if (typeof value !== 'string') return undefined
   if (ALLOWED[field]) return ALLOWED[field].includes(value) ? value : field === 'kind' ? 'other' : undefined
@@ -400,11 +353,6 @@ function render(results, ctx, repos, repoName) {
   return [HEADER, ...shown.map((e) => e.text), ...more].join('\n')
 }
 
-/**
- * The peer list for a SessionStart payload, or '' when there is nothing to print.
- * `ctx`: `{ env, platform, homedir, hostname, now, pid, ppidOf, readFile, run, timeout, sshClient?, manifestPath?, deadlineMs? }`;
- * `run(file, args, { cwd, timeoutMs, signal })` resolves `{ code, signal, error, timedOut, stdout, stderr }`.
- */
 export async function peerList(payload, ctx) {
   let manifest = null
   try {
@@ -423,10 +371,6 @@ export async function peerList(payload, ctx) {
   return render(results, ctx, repos, repoName)
 }
 
-/**
- * Runs one program with no shell. At the timeout, the output cap or an abort it kills the whole
- * process group (POSIX) and resolves on exit, so a descendant holding the pipes cannot stall it.
- */
 export function run(file, args, { cwd, timeoutMs, signal }) {
   const empty = { stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) }
   if (signal?.aborted) return Promise.resolve({ error: 'ABORT_ERR', ...empty })
@@ -507,11 +451,6 @@ function readStdin() {
   })
 }
 
-/**
- * Hook mode reads the SessionStart payload on stdin and always reads ~/.config/fleet/fleet.json.
- * `--preview` reads no stdin, takes this folder as the session's, prints the list as text, and
- * alone honors `--manifest <file>`.
- */
 async function main(argv) {
   const preview = argv.includes('--preview')
   if (!preview && !isHookEnabled('fleet', 'peer_list_enabled', false)) return

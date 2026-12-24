@@ -10,7 +10,6 @@
 #   14 one open sweep PR, on another branch: git fetch origin <branch>, git worktree add
 #      <path> <branch>, rerun there
 #   15 several open sweep PRs: listed, pick one
-# shellcheck disable=SC2311 # gh (lib/gh.sh) and the msys jq are one-command wrappers, so their status still reaches set -e
 set -euo pipefail
 _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/playbooks/lib/gh.sh
@@ -64,7 +63,7 @@ fi
 [[ -s $tmp/pr ]] || exit 10
 
 jq -r '"pr \(.number)\nbranch \(.headRefName)\npr-state \(.state)"' "$tmp/pr"
-# shellcheck disable=SC2310 # jq may be the one-command -b wrapper above; errexit inside it changes nothing
+# shellcheck disable=SC2310 # false-positive: jq may be the one-command wrapper above, where set -e has no effect
 [[ $(jq -r .state "$tmp/pr") == OPEN ]] || exit 11
 jq -r 'select(.mergeable == "CONFLICTING") | "mergeable CONFLICTING"' "$tmp/pr"
 jq -r .body "$tmp/pr" | tr -d '\r' | awk '

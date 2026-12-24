@@ -10,11 +10,9 @@ import { EXIT, guardValues, noticeLines, oneLine, pickBinary, setup, Stop } from
 
 const TIMEOUT_MS = 5000;
 const PAGE_TIMEOUT_MS = 30_000;
-/** Covers fetch-docs.sh's whole backoff (up to 7 s) and leaves most of PAGE_TIMEOUT_MS for the requests. */
 const PAGE_RETRY_WAIT_S = 10;
 const reasonOf = (error) => (error?.name === "TimeoutError" ? `no answer in ${TIMEOUT_MS} ms` : oneLine(error?.message ?? error));
 
-/** One page's text, read through the plugin's fetch-docs.sh copy and the shared docs cache; throws with the reason it stayed unread. */
 export function readCachedPage(url, env = process.env) {
   const out = mkdtempSync(join(tmpdir(), "external-agents-page-"));
   try {
@@ -30,7 +28,6 @@ export function readCachedPage(url, env = process.env) {
   }
 }
 
-/** Every config key the runner passes with the record's config flag, in the order the record lists them. */
 export function configKeys(record) {
   const lists = [record.always_args ?? [], ...Object.values(record.modes ?? {}).flatMap((mode) => Object.values(mode.args ?? {}))];
   const keys = [];
@@ -43,7 +40,6 @@ export function configKeys(record) {
   return [...new Set(keys)];
 }
 
-/** The release source for the install channel the binary's real path shows. */
 export function versionSource(record, binaryPath) {
   const sources = Object.entries(record.version.sources ?? {});
   if (!sources.length) return null;
@@ -91,10 +87,8 @@ function versionLine(result, source) {
   return `version check: ${oneLine(result.message)}`;
 }
 
-/** The cache file that holds a record's model list, beside its help files. */
 export const MODELS_FILE = "models";
 
-/** The installed version, from the record's version command. */
 export function installedVersion(record, ask) {
   const said = ask(record.version.args);
   const version = parseVersion(said.code === 0 ? said.stdout : "");
@@ -102,7 +96,6 @@ export function installedVersion(record, ask) {
   return { version, installed: said.stdout };
 }
 
-/** The CLI-facts folder for one installed version, created when missing. */
 export function factsDir(ctx, record, version) {
   const dir = join(ctx.dataDir, "cli-facts", record.product, version);
   mkdirSync(dir, { recursive: true });
@@ -117,7 +110,6 @@ function excerpt(got) {
   return text.length > EXCERPT_CHARS ? `${text.slice(0, EXCERPT_CHARS - 3)}...` : text;
 }
 
-/** Runs one fact command and caches what it printed as <name>.txt; returns the text, or why it was skipped. */
 export function cacheFact(dir, name, args, ask) {
   const got = ask(args);
   if (got.code !== 0) {
@@ -130,7 +122,6 @@ export function cacheFact(dir, name, args, ask) {
   return { text };
 }
 
-/** Readiness and cached CLI facts for one product; never installs anything. */
 export async function update(opts) {
   const product = opts.product ?? "external-agents";
   try {

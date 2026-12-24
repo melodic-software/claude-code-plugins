@@ -28,7 +28,6 @@ function isBackward(a, b, direction) {
   return direction === "ltr" ? b.x < a.x : b.x + b.width > a.x + a.width;
 }
 
-/** The sequential focus order of the stops and the issues along it. */
 export function focusPath(stops, { direction = "ltr" } = {}) {
   check(stops, direction);
   const byNumberThenDom = (a, b) => a.tabIndex - b.tabIndex || a.domIndex - b.domIndex;

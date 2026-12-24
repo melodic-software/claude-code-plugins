@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2311 # gh (lib/gh.sh) and the msys jq are one-command wrappers, so their status still reaches set -e
 set -euo pipefail
 _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/playbooks/lib/gh.sh
@@ -107,7 +106,7 @@ case $rc in
 esac
 new=$(cat "$tmp/new")
 printf '%s' "$(cat "$tmp/body")" | gh pr edit --body-file - >/dev/null
-# shellcheck disable=SC2310 # jq may be the one-command -b wrapper above; errexit inside it changes nothing
+# shellcheck disable=SC2310 # false-positive: jq may be the one-command wrapper above, where set -e has no effect
 if ! grep -Fqx -- "$new" < <(gh pr view --json body | jq -r .body | tr -d '\r'); then
   printf 'tick.sh: edit did not land: %s\n' "$new" >&2
   exit 1

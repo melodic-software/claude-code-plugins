@@ -1,7 +1,5 @@
 import { installCommand, marketplaceOf, mergeOf, profileNamed } from "./profile-files.mjs";
 
-/** @typedef {"session" | "folder" | "initial"} Target */
-
 export class PlanError extends Error {}
 
 export const TARGET_LEVEL = { session: "session", folder: "local", initial: "user" };
@@ -9,7 +7,6 @@ const PRECEDENCE = ["managed", "session", "local", "project", "user"];
 
 const entriesOf = (layers, level) => layers[level]?.enabledPlugins ?? {};
 
-/** Close over dependencies before applying explicit exclusions. */
 export function profileMembers(wanted, inventory, exclude) {
   const out = new Set(wanted);
   const queue = [...out];
@@ -42,7 +39,6 @@ function pinsFor(target, layers) {
   return pins;
 }
 
-/** The always-on members a profile that keeps always-on excludes; AC24 rejects any. */
 export const excludedAlwaysOn = (catalog, profile) =>
   profile.keepsAlwaysOn ? [...profile.exclude].filter((id) => catalog.alwaysOn.plugins.has(id) || catalog.alwaysOn.optional.has(id)) : [];
 

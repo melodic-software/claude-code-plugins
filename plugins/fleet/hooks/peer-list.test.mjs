@@ -67,7 +67,6 @@ const fromRecord = (r) => ({
 const agents = (rows) => ({ code: 0, stdout: Buffer.from(JSON.stringify(rows)), stderr: Buffer.alloc(0) })
 const row = (over) => ({ pid: 1, cwd: `${HOME}/repos/repo-a`, kind: 'interactive', startedAt: NOW - 12 * MIN, sessionId: 'aaaaaaaa-0000-4000-8000-000000000001', ...over })
 
-/** A runner answering by `file args...`; git calls it does not know fail as outside a repository. */
 function runner(answers = {}) {
   const calls = []
   const run = async (file, args, opts) => {

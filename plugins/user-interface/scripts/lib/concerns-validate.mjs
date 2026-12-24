@@ -9,7 +9,6 @@ const fileError = (root, path) => {
   return existsSync(full) && statSync(full).isFile() ? null : `no file ${path}`;
 };
 
-/** Errors for the concern table; empty when it fits. */
 export function checkConcerns(table, { pluginRoot, schema, routing }) {
   const errors = validate(schema, table);
   if (errors.length) return errors;

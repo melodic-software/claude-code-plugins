@@ -58,12 +58,6 @@ function unavailable(record, text, now) {
   return null;
 }
 
-/**
- * @returns the fields a finished run adds to its job file. `status` is `ok` only when every
- * success condition holds; a refusal the mode caused wins over every other reading. `spec` is the
- * mode as the run applied it (an --unsandboxed variant included); `cliLog` is the CLI's own log
- * for this run, read for the fallback warning's `applied` text.
- */
 export function classify(record, { exitCode, stdout, stderr, finalMessage, mode, spec, cliLog = "", now = Date.now() }) {
   const output = record.output;
   let thread = null;

@@ -168,7 +168,6 @@ const READERS = {
   json_envelope_lines: readJsonEnvelopeLines,
 };
 
-/** Reads one plan-usage snapshot from the installed CLI without starting a model turn. */
 export async function usage(opts) {
   const product = opts.product ?? "external-agents";
   const out = (code, doc, notices = []) => ({

@@ -104,7 +104,6 @@ MANAGED_PRESENT=false
 META_LOCAL='{"matched": false, "disabled": [], "disabledJson": [], "enabledJson": [], "enableAll": false}'
 SKIPPED_TEXT="skipped (mcpServers is a path; pass that file as --config)"
 
-# shellcheck disable=SC2016
 JQ_VF='def vf:
   (length <= 100)
   and (test("(^|[^A-Za-z0-9])(sk-|sk_|ghp_|gho_|ghs_|ghu_|github_pat_|xox[abprs]-|aiza|eyj|glpat-)"; "i") | not)

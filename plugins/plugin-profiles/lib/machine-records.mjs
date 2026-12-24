@@ -22,11 +22,6 @@ const filesIn = (dir) => {
   }
 };
 
-/**
- * One pointer file per repository, not one shared index: applies running in several terminals would
- * race on a shared file. The folders in ~/.claude.json are not enough alone, since they miss an
- * apply run from a plain terminal in a folder Claude Code never opened.
- */
 export function writePointer(configDir, home) {
   const file = join(pointersDir(configDir), `${createHash("sha256").update(realPath(home)).digest("hex")}.json`);
   const text = `${JSON.stringify({ home }, null, 2)}\n`;
@@ -56,7 +51,6 @@ export function listRecords(home) {
   });
 }
 
-/** Whether folder was a linked worktree of the repository at commonDir, by the worktrees/<name>/gitdir git keeps until a prune. */
 function wasWorktree(commonDir, folder) {
   let names;
   try {
@@ -87,17 +81,8 @@ function entriesOf(file) {
   }
 }
 
-/**
- * A record whose folder is missing is kept until a person restores its moved file: a moved
- * repository and a deleted one look the same here, and the record is the only way back.
- */
 const isMissing = (settingsFile) => !existsSync(dirname(dirname(settingsFile)));
 
-/**
- * Each settings file with a record, its copies grouped by real path. homesOf(file) names the homes a record of file may sit in;
- * a copy elsewhere is listed as ignored and never planned from, except a git home's copy for a folder that is gone, which stays
- * kept and may name its moved root file.
- */
 export function machineSettingsFiles({ homes, homesOf, recordOf, knownFiles = [] }) {
   const seen = new Set();
   const groups = new Map();

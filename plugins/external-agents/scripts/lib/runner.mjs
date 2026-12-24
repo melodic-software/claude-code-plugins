@@ -19,14 +19,8 @@ const PLAIN_VALUE = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 const PLAIN_LABEL = /^[A-Za-z0-9][A-Za-z0-9 _.:/-]*$/;
 const HOLD_ACTIONS =
   "never arm auto-merge, merge or mark a pull request ready; never resolve a review thread. Holds and merges stay with the session that started you.";
-/** The shipped hold rule, with no labels named. These CLIs run no Claude Code hooks, so a hook that guards holds and merges never sees their commands. */
 export const HOLD_RULE = `Never add or remove a hold label on a pull request; ${HOLD_ACTIONS}`;
 
-/**
- * The rule that leads every prompt, from the hold_rule config key: null when hold_rule.enabled is
- * false, else HOLD_RULE naming the configured hold_rule.labels. A label that is not plain text is
- * left out with a notice.
- */
 export function holdRuleFor(setting = {}, notices = []) {
   if (Object.is(setting.enabled, false)) return null;
   const labels = (setting.labels ?? []).filter((label) => {
@@ -66,12 +60,7 @@ export const timeLimitLine = (seconds, now) =>
   `Time limit: this run is stopped ${seconds >= 120 ? plural(Math.floor(seconds / 60), "minute") : plural(seconds, "second")} after it starts, at ${new Date(now + Math.min(seconds * 1000, MAX_TIMER_MS)).toISOString().slice(0, 16)}Z. Before then, give your result, or what is done so far and what is left.`;
 const clip = (text) => (text.length > 160 ? `${text.slice(0, 157)}...` : text);
 
-/**
- * The plugin's data directory, worked out from where an installed copy sits. A command run through
- * the Bash tool can carry another plugin's CLAUDE_PLUGIN_DATA, so the install path wins. The
- * directory name follows https://code.claude.com/docs/en/plugins-reference#environment-variables;
- * null for any other layout.
- */
+// Data directory name: https://code.claude.com/docs/en/plugins/manifest-reference#environment-variables
 export function installedDataDir(root) {
   const parts = root.split(sep);
   const cache = parts.lastIndexOf("cache");
@@ -80,7 +69,6 @@ export function installedDataDir(root) {
   return join(parts.slice(0, cache).join(sep), "data", `${plugin}@${marketplace}`.replace(/[^A-Za-z0-9_-]/g, "-"));
 }
 
-/** The data directory: the caller's, then the install path's, then CLAUDE_PLUGIN_DATA only when it is named for this plugin. */
 export function dataDirFor({ dataDir, env, root = pluginRoot }) {
   if (dataDir) return { dataDir, notice: null };
   const given = env.CLAUDE_PLUGIN_DATA;
@@ -173,7 +161,6 @@ function buildArgs(record, binary, p) {
   return binary.shell ? args.map(withoutQuotesCmdWouldStrip) : args;
 }
 
-/** Throws unless every value that reaches argv is safe for the way the binary is started. */
 export function guardValues(record, binary, values, promptInArgv) {
   const fix = `set ${record.product}.binary_path in <home>/external-agents.local.yaml to the real executable`;
   if (binary.shell && shellUnsafe(binary.path)) throw refuse(`${JSON.stringify(binary.path)} cannot be started safely through cmd.exe; ${fix}`);
@@ -190,7 +177,6 @@ export function guardValues(record, binary, values, promptInArgv) {
   }
 }
 
-/** The executable to start: `ctx.binary`, else the record's resolution with binary_path checked; `missing` holds what was tried. */
 export function pickBinary(ctx, record, settings) {
   if (ctx.binary) return { binary: ctx.binary, missing: null };
   const chosen = settings.binary_path;

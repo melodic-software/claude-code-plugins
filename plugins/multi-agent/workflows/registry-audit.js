@@ -15,7 +15,6 @@ if (typeof input === 'string') {
 if (!input || typeof input !== 'object' || Array.isArray(input)) input = {}
 
 const ROW_CAP = 40
-// Defensive cap sized against docs-raw.sh slice limits (docs/conventions/effort-calibration.md).
 const DEFAULT_SLICE_CAP = 120000
 const SLICE_CAP = Number.isInteger(input.sliceCap) && input.sliceCap >= 1
   ? Math.min(DEFAULT_SLICE_CAP, input.sliceCap)
