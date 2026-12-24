@@ -15,7 +15,7 @@ all of it, and is dropped on exit 0.
 
 **Basis.** Four arms of `claude -p "…" --worktree <name> [--settings <file>]` in throwaway git
 repositories, plus <https://code.claude.com/docs/en/hooks> read as raw markdown (`hooks.md`) per the
-[rung 1 fetch route](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/official-docs.md#reading-a-page).
+[fetch route](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/official-docs.md#reading-a-page).
 
 **As-of.** 2026-08-11, Claude Code **2.1.228**, Windows (Git Bash).
 
