@@ -1,5 +1,3 @@
-"""Main post-merge check entrypoint, uncovered pre-check, and default human classifier."""
-
 from __future__ import annotations
 
 import importlib
@@ -49,16 +47,6 @@ def _stop_uncovered(judged: list[AutoMerge], listed: list[Run]) -> None:
 
 
 def newest_dispatch_lacks(repo: str, branch: str, lane_sha: str) -> bool:
-    """Whether the newest dispatch run `_dispatch_runs` would list on `branch`
-    lacks `lane_sha`, read in one call. A dispatch run checks out the branch
-    tip when it is created, so its `head_sha` holds the commit exactly when
-    the run was created after that commit landed; when it does not, no listed
-    run was, and `_stop_uncovered` stops for a judged merge at `lane_sha`. No
-    dispatch run at all is True too. The ancestry is read from a local
-    full-history clone (`_Context._local_contains`); a `head_sha` no clone
-    holds, or any git failure, is False, so the caller runs its check. Raises
-    `PostMergeReadError` when the listing is unreadable or its newest row is
-    not such a run."""
     pm = _pm()
     owner, name = _split_repo(repo)
     label = f"newest {FULL_RUN_WORKFLOW} workflow_dispatch run"
@@ -289,28 +277,6 @@ def _evaluate_check_merges(
 
 
 def check(*args: Any, **kwargs: Any) -> PostMergeVerdict:
-    """Judge every auto-merge into `branch` since `merged_since`; with no
-    `branch`, the repository's default branch, read once from the repos API.
-    With `lane_merges_only` (the pr-merge lane), only merges the agent
-    identity enqueued are judged.
-
-    `is_human` is the Design's human test for one GraphQL actor (null included).
-    `pinned_sha` returns the head SHA the wrapper pinned for a merge, or None when
-    no record exists, which leaves the merge unverified without failing it;
-    its `prefetch(numbers)`, when it has one, is first given every merge
-    whose pin or settled marker is read (`PinReader`). `settled` says whether
-    the identity's settled marker stands for one of the identity's merges
-    (`PinReader.settled`); such a merge is verified with none of its runs
-    read. Any read failure makes the verdict unreadable, which is never ok.
-
-    `stop_uncovered` raises `UncoveredMergeStop`, once the dispatch runs are
-    listed and before any other run is, for a judged merge with no listed
-    dispatch run created at or after it: `_judge` finds no `own` run for it, so the verdict
-    would be unreadable or need a dispatch.
-
-    `pin_hold` false (`merge.pin-hold` off, `policy.pin_holds`) reads no pin:
-    no merge fails or waits on the pin read-back. A callable is read once, at
-    the first merge the identity enqueued."""
     req = _CheckRequest(*args, **kwargs)
     invalid = _validate_check_request(req)
     if invalid is not None:

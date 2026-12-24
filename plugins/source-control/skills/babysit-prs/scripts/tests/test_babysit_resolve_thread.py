@@ -1,43 +1,3 @@
-"""Resolve-thread reporting counters.
-
-Golden regression for #512: `humanThreadsActed` must count only threads whose
-OPENING author is human, gated through the shared `is_bot` authorship
-classifier -- not `botOnly` (every comment is a bot), which mislabels a
-bot-opened thread carrying a later human reply as a human-thread action that
-never happened.
-
-Golden regression for #637: both `is_bot` call sites -- `project_thread`'s
-`botOnly` computation and the `humanThreadsActed` counter -- must thread the
-caller's `extra_bot_logins` through, consistent with every other classifier
-call site (e.g. `actor_kind` in `babysit_classify.py`). Before the fix, an
-operator-registered non-structural bot account (no `[bot]` suffix, API
-`__typename` reports `User`) was miscategorized at both sites.
-
-Golden regression for the self-reply strands-the-thread bug (#1729): replying
-to a bot thread under the caller's own login is the documented, correct
-action (`orchestration.md`'s classification-reply / `Fixed in <sha>` flow) --
-but that reply is a real API comment, so before `--self-logins` existed it
-flipped `project_thread`'s `botOnly` false the moment it posted. `botOnly`
-false locks the thread out of the default bot-only scope, `--include-human`
-stays unset by design in worker/safe modes, and nothing lifted it back in: a
-correctly handled bot thread was permanently unresolvable by the normal flow.
-`--self-logins` neutralizes the caller's own posting identity for the
-`botOnly` test so a self-reply no longer strands it -- and, since the mandated
-classification-reply table restates the source finding's own severity marker,
-the severity scan strips a self-authored comment's classification-table rows
-(not its whole body) before scanning, so fixing `botOnly` does not just move
-the stranding to `skipped-severity-marked` under `--autonomous`.
-
-Golden regression for the converse hole that widening opened: neutralizing
-self authorship must not make a SELF-OPENED thread `botOnly` the moment a bot
-replies to it. `botOnly` therefore requires the thread's OPENING comment to be
-bot-authored -- the canonical rule (`reference/review-discipline.md` D7.5:
-resolve only bot-opened threads, never a human's, never your OWN) -- rather
-than settling for a bot somewhere among participants who are otherwise all
-self. Self authorship is admissible as a REPLY only. See
-`BotOnlyRequiresABotOpener` for the full matrix.
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -274,8 +234,6 @@ class ProjectThreadHumanDeferral(unittest.TestCase):
 
 
 class ProjectThreadExtraBotLogins(unittest.TestCase):
-    """#637 site 1: `project_thread`'s `botOnly` computation (L117-120)."""
-
     def test_configured_login_is_bot_only(self) -> None:
         record = _record(_comment("svc-account", "User"))
         projected = rt.project_thread(
@@ -290,18 +248,6 @@ class ProjectThreadExtraBotLogins(unittest.TestCase):
 
 
 class SelfLoginsNeutralizeOwnReply(unittest.TestCase):
-    """Reproduces the self-reply-strands-the-thread bug and proves the fix.
-
-    The worker's documented reply to a bot thread (a classification reply or a
-    `Fixed in <sha>` follow-up, `orchestration.md`) posts under its own login --
-    a real API comment. Before `--self-logins` existed, `project_thread` could
-    not tell that comment apart from a genuine third-party human joining the
-    thread: `botOnly` went false, which locks the thread out of the default
-    bot-only scope, `--include-human` stays unset by design in worker/safe
-    modes, and nothing lifted it back in -- a bot thread the worker correctly
-    handled was permanently unresolvable by the normal flow.
-    """
-
     def test_self_reply_flips_bot_only_off_without_self_logins(self) -> None:
         record = _record(_comment("codex[bot]", "Bot"), _comment("worker-bot", "User"))
         self.assertFalse(rt.project_thread(record)["botOnly"])
@@ -425,20 +371,6 @@ class SelfLoginsNeutralizeOwnReply(unittest.TestCase):
 
 
 class BotOnlyRequiresABotOpener(unittest.TestCase):
-    """`botOnly` demands a BOT-authored OPENING comment, not a bot anywhere.
-
-    `review-discipline.md` D7.5 is the canonical policy: resolve ONLY threads
-    whose OPENING comment is authored by a bot reviewer, never a human's
-    thread, and never one of your OWN threads. A "some participant is a bot
-    and none is a third-party human" test satisfies that rule for every
-    bot-opened thread but ALSO admits a self-OPENED thread the moment a bot
-    replies to it -- every comment is then bot or self, so the thread reports
-    `botOnly` and becomes resolvable with no `--include-human`, and under
-    `--autonomous` once outdated. The opening-author test is the same one
-    `humanThreadsActed` has used since #512; both `is_bot` call sites now
-    agree on what makes a thread a bot's.
-    """
-
     def test_bot_opened_with_self_reply_is_bot_only(self) -> None:
         record = _record(_comment("codex[bot]", "Bot"), _comment("worker-bot", "User"))
         projected = rt.project_thread(record, self_logins=frozenset({"worker-bot"}))
@@ -500,8 +432,6 @@ class BotOnlyRequiresABotOpener(unittest.TestCase):
 
 
 class HumanThreadsActedExtraBotLogins(unittest.TestCase):
-    """#637 site 2: the `humanThreadsActed` counter's `is_bot` call (L477)."""
-
     def test_configured_login_excluded_from_human_count(self) -> None:
         result = _run(
             [_thread("T1", "svc-account", "User", bot_only=True)],
@@ -807,23 +737,16 @@ def _independent_argv(*evidence: str) -> list[str]:
     ]
 
 
-def _bot_thread(**kwargs: object) -> dict[str, object]:
-    params: dict[str, object] = {
+def _bot_thread(**kwargs: Any) -> dict[str, object]:
+    params: dict[str, Any] = {
         "bot_only": True,
         "last_updated": PINNED_UPDATED,
     }
     params.update(kwargs)
-    return _thread("T_bot", "codex[bot]", "Bot", **params)  # type: ignore[arg-type]
+    return _thread("T_bot", "codex[bot]", "Bot", **params)
 
 
 class IndependentResolverUsageGates(unittest.TestCase):
-    """#1632: the third mode's argument contract, refused at exit 2.
-
-    Every refusal here is a usage error rather than a silent narrowing: the
-    mode's whole claim is that evidence was validated, so a call that cannot be
-    validated must not be accepted and quietly downgraded.
-    """
-
     def _usage(self, argv: list[str]) -> dict[str, object]:
         code, payload = _main(argv)
         self.assertEqual(code, 2)
@@ -995,8 +918,6 @@ class IndependentResolverUsageGates(unittest.TestCase):
 
 
 class IndependentResolverBrightLines(unittest.TestCase):
-    """The guards the third mode keeps: human threads and severity."""
-
     def test_human_thread_is_still_refused(self) -> None:
         code, payload = _run_independent(
             [
@@ -1039,8 +960,6 @@ class IndependentResolverBrightLines(unittest.TestCase):
 
 
 class IndependentResolverEvidence(unittest.TestCase):
-    """Evidence is validated against the world, never against the assertion."""
-
     def test_fixed_resolves_when_the_sha_is_reachable_from_head(self) -> None:
         code, payload = _run_independent(
             [_bot_thread()],
@@ -1323,14 +1242,6 @@ class IndependentResolverEvidence(unittest.TestCase):
 
 
 class OutageIsNotARejection(unittest.TestCase):
-    """A failed lookup must name WHICH answer it got.
-
-    Collapsing every nonzero `gh` exit onto the evidence-specific refusal sends a
-    caller to replace evidence that may be perfectly valid, when the actual
-    problem was an outage it should have retried. Only a confirmed HTTP 404 is the
-    world answering "not there".
-    """
-
     def _tracker(self, proc: subprocess.CompletedProcess[str]) -> tuple[bool, str]:
         with mock.patch.object(rt, "gh_capture", return_value=proc):
             return rt.verify_tracker_item("owner/repo", "#42")
@@ -1412,8 +1323,6 @@ class OutageIsNotARejection(unittest.TestCase):
 
 
 class FixCommitReachability(unittest.TestCase):
-    """`fixed` accepts only a SHA in the head branch's actual history."""
-
     def _compare_result(self, payload: object) -> tuple[bool, str]:
         with mock.patch.object(
             rt,
@@ -1441,13 +1350,6 @@ class FixCommitReachability(unittest.TestCase):
 
 
 class CompareUrlFieldsAreValidated(unittest.TestCase):
-    """API-returned path segments are format-checked before interpolation.
-
-    `head_owner` and `head_name` come from a response body, so "the API said so"
-    is their only provenance. A crafted or compromised response carrying path
-    syntax would otherwise redirect the compare request to another endpoint.
-    """
-
     def _with_pr_view(self, payload: dict[str, object]) -> tuple[bool, str]:
         with mock.patch.object(
             rt, "gh_capture", side_effect=[_proc(0, json.dumps(payload))]
@@ -1523,15 +1425,6 @@ class CompareUrlFieldsAreValidated(unittest.TestCase):
 
 
 class CounterEvidenceExcludesTheFindingsAuthor(unittest.TestCase):
-    """`incorrect` needs an INDEPENDENT rebuttal, not the finding restating itself.
-
-    The mandated classification reply restates the finding's own text
-    (`review-discipline.md`), so a finding bot that also replies on its own thread
-    would supply the very words asserted as the rebuttal. Excluding the opener's
-    login — not merely the opening comment — is what makes the disposition mean
-    "someone else said this finding is wrong".
-    """
-
     @staticmethod
     def _record(*comments: dict[str, object]) -> dict[str, object]:
         return {"id": "T", "comments": list(comments)}
@@ -1633,15 +1526,6 @@ class CounterEvidenceExcludesTheFindingsAuthor(unittest.TestCase):
 
 
 class MultiFindingThreadsAreRefused(unittest.TestCase):
-    """One disposition is a claim about ONE finding; resolution clears the thread.
-
-    Resolving a multi-finding thread on a single evidence tuple drops every
-    comment it carries out of the readiness denominator
-    (`babysit_classify.thread_is_open`), so evidence for finding A would suppress
-    an unaddressed finding B and let the merge gate pass over it — the D7.5
-    whole-thread eligibility rule this guard enforces mechanically.
-    """
-
     def test_two_findings_refuse_under_the_independent_mode(self) -> None:
         code, payload = _run_independent(
             [_bot_thread(finding_count=2)],
@@ -1777,8 +1661,6 @@ class MultiFindingThreadsAreRefused(unittest.TestCase):
 
 
 class ListModePredictsTheResolve(unittest.TestCase):
-    """A dry run must predict what --resolve would actually do."""
-
     def test_list_mode_reports_a_stale_pin_instead_of_would_resolve(self) -> None:
         _, payload = _run_independent(
             [_bot_thread(last_updated="2026-07-29T00:00:00Z")],
@@ -1882,8 +1764,6 @@ class ListModePredictsTheResolve(unittest.TestCase):
 
 
 class DispositionDispatchIsExplicit(unittest.TestCase):
-    """An unrecognized disposition refuses rather than falling through."""
-
     def test_an_unknown_disposition_is_refused_not_counter_evidence_checked(
         self,
     ) -> None:
@@ -1904,8 +1784,6 @@ class DispositionDispatchIsExplicit(unittest.TestCase):
 
 
 class ExistingModesUnchanged(unittest.TestCase):
-    """#1632 regression: the new mode is parallel, not a relaxation."""
-
     def test_autonomous_still_refuses_a_current_thread(self) -> None:
         result = _run(
             [_thread("T_bot", "codex[bot]", "Bot", bot_only=True, is_outdated=False)],
@@ -1981,10 +1859,6 @@ def _own_pr_run(
 
 
 class OwnPrLaneAnsweredException(unittest.TestCase):
-    """#10763: on an owner-login PR the worker may resolve an outdated thread a
-    lane already answered; never a CRITICAL security-lane thread, never a
-    thread a person started or joined."""
-
     LANES = ("--own-pr-lane-logins", f"{LANE}[bot]")
 
     def test_answered_lane_thread_is_resolved(self) -> None:

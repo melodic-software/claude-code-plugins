@@ -1,5 +1,3 @@
-"""Constants, compiled patterns, configuration models, and exceptions for babysit_merge."""
-
 from __future__ import annotations
 
 import re
@@ -115,8 +113,6 @@ HEAD_CHANGES = ("PullRequestCommit", "HeadRefForcePushedEvent")
 ADDED = "AddedToMergeQueueEvent"
 REMOVED = "RemovedFromMergeQueueEvent"
 
-# https://docs.github.com/en/graphql/reference/pulls#enqueuepullrequest
-# `jump` is never sent: it puts the PR at the front of the queue.
 ENQUEUE_MUTATION = (
     "mutation($id:ID!,$head:GitObjectID!){enqueuePullRequest("
     "input:{pullRequestId:$id,expectedHeadOid:$head}){mergeQueueEntry{state position}}}"
@@ -240,65 +236,32 @@ PASSING_JOB_CONCLUSIONS = frozenset({"success", "skipped", "neutral"})
 
 @dataclass(frozen=True)
 class ReviewSettleConfig:
-    """Hold a merge while a configured reviewer's current-head review is in flight.
-
-    A reviewer that re-reviews on push posts minutes after the head moves, so a
-    gate that reads only GitHub's mergeability can report CLEAN during that
-    window and merge past findings that land seconds later (#1629). Both fields
-    are required together: no duration is defaulted here, because how long a
-    reviewer takes is a property of the reviewer, not of this gate.
-    """
-
     reviewer_logins: frozenset[str]
     settle_seconds: int
 
 
 @dataclass(frozen=True)
 class AutopilotMergeTierConfig:
-    """The extra criteria the #476 autopilot merge tier gates on, over the base
-    readiness gate that every tier already shares.
-
-    Present only when the caller passes `--autopilot-merge-tier`; absent (None)
-    the gate behaves exactly as it always has, so worker/autopilot's existing
-    gate-proven merges are unchanged. Every field is caller-supplied and the
-    umbrella flag refuses to run with any of the three required sets empty, so
-    the tier is fail-closed: it can never merge without knowing which authors are
-    pipeline lanes, which login the distinct bot approver posts under, and which
-    labels veto a merge.
-    """
-
     lane_logins: frozenset[str]
     approver_bot_logins: frozenset[str]
     block_labels: frozenset[str]
 
     @property
     def automation_actor_config(self) -> FeedbackConfig:
-        """Classify every configured pipeline identity as a bot for the
-        blocking-comment and ratification scans.
-
-        A lane or approver account GitHub misreports as a `User` (no `[bot]`
-        suffix) passes the structural `is_bot` fallback in
-        `find_distinct_bot_approval` but would otherwise read as a human here: a
-        configured identity is *always* automation for these scans -- never a
-        human blocking comment, never a maintainer ratifying its own decision-default
-        marker (the #450 attribution-drift hazard the ratification design
-        excludes).
-        """
         return FeedbackConfig(
             extra_bot_logins=self.approver_bot_logins | self.lane_logins
         )
 
 
 class HeadPusherUnprovenError(Exception):
-    """A head commit's pusher cannot be shown not to be a human."""
+    pass
 
 
 HeadPusherUnproven = HeadPusherUnprovenError
 
 
 class HeadFileUnprovenError(RuntimeError):
-    """A verdict about one path (`_head_file`): it 404s at the head and the
-    comparison does not prove it removed. Another path may still read."""
+    pass
 
 
 HeadFileUnproven = HeadFileUnprovenError

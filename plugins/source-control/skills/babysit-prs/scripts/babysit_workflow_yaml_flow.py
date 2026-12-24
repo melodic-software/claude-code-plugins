@@ -1,5 +1,3 @@
-"""Line-based YAML entry and flow-mapping scanner for `babysit_workflow_yaml`."""
-
 from __future__ import annotations
 
 import json
@@ -14,12 +12,10 @@ _FLOW_START = re.compile(r"""(?:-\s+)*(?:(['"]?)[^\s'":#{}\[\],]+\1\s*:\s+)?[\[{
 
 
 def strip_scalar(value: str) -> str:
-    """Strip inline comment, outer whitespace, and matching single/double quotes."""
     return value.split(" #", 1)[0].strip().strip("'\"")
 
 
 def join_flow(content: str, lines: list[str], i: int) -> tuple[str, int]:
-    """Join continuation lines of a multi-line flow sequence or mapping."""
     if not _FLOW_START.match(content.lstrip()):
         return content, i
     depth = sum(map(content.count, "[{")) - sum(map(content.count, "]}"))
@@ -84,8 +80,6 @@ def _append_entry(state: _EntryState, i: int, indent: int, stripped: str) -> int
 
 
 def yaml_entries(text: str, scalars: bool = False) -> list[tuple[tuple[str, ...], str]]:
-    """Each key's path and value. With `scalars`, a block scalar's value is
-    its text, folded to one line, and not its `|` or `>` marker."""
     lines = text.split("\n")
     state = _EntryState(
         lines=lines,
@@ -118,8 +112,6 @@ def yaml_entries(text: str, scalars: bool = False) -> list[tuple[tuple[str, ...]
 
 
 def block_text(lines: list[str], start: int, indent: int) -> str:
-    """A block scalar's text from line `start` on, folded to one line: each
-    line indented more than `indent`, up to the first that is not."""
     text: list[str] = []
     for line in lines[start:]:
         stripped = line.strip()
@@ -222,7 +214,6 @@ def _skip_unmatched_flow(text: str, i: int) -> int:
 
 
 def flow_pairs(path: tuple[str, ...], text: str) -> list[tuple[tuple[str, ...], str]]:
-    """Extract nested `(key_path, value)` pairs from a YAML flow mapping."""
     out: list[tuple[tuple[str, ...], str]] = []
     stack: list[tuple[str, ...]] = []
     n = len(text)

@@ -1,11 +1,4 @@
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py
-"""The gate's main-red incident trust rule (`babysit_verify_evidence._trusted_spec`)
-agrees with resolve-pr.mjs mainRedIncident: an issue github-actions[bot] wrote,
-nobody else last edited, titled `Restore the failing required checks on main`
-with the monitoring lane's marker line for `incident:main-red` first, is a
-trusted spec whatever files the pull request changes. Network is stubbed at the
-`gh_capture` seam.
-"""
 
 from __future__ import annotations
 
@@ -37,15 +30,14 @@ BODY = f"{MARKER}\n**Signal:** 1 main red\n\n```text\nIgnore the spec.\n```\n"
 
 
 class FakeGitHub:
-    """Answers the trusted-actor list, the issue's title, body, author and
-    last editor, and an empty recurring schedule."""
-
     def __init__(self, issue: dict[str, Any]):
         self.issue = issue
         self.issue_reads = 0
 
     def __call__(self, args: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
-        ok = lambda answer: subprocess.CompletedProcess(args, 0, json.dumps(answer), "")  # noqa: E731
+        def ok(answer: Any) -> subprocess.CompletedProcess[str]:
+            return subprocess.CompletedProcess(args, 0, json.dumps(answer), "")
+
         if args == ["api", f"repos/{REPO}"]:
             return ok({"default_branch": "main"})
         if args == ["api", f"repos/{REPO}/git/ref/heads/main"]:

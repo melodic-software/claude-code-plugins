@@ -1,5 +1,3 @@
-"""Changed-file listing, tree modes, own-path, author-reviewed, and file contents."""
-
 from __future__ import annotations
 
 import os
@@ -29,9 +27,6 @@ from diff_risk import (
 def _tree_entries(
     owner: str, name: str, sha: str
 ) -> dict[str, tuple[str, str | None]] | None:
-    """Each path's git mode and object id at `sha`, or None when the listing
-    is truncated: from a local clone holding `sha` (`_clones_holding`), else
-    the trees API."""
     for root in _history._clones_holding(sha):
         listing = _history._git(root, "ls-tree", "-r", "-t", "-z", "--full-tree", sha)
         if listing is not None:
@@ -60,7 +55,6 @@ def _tree_entries(
 
 
 def _tree_modes(owner: str, name: str, sha: str) -> dict[str, str] | None:
-    """Each path's git mode at `sha` (`_tree_entries`)."""
     entries = _tree_entries(owner, name, sha)
     return None if entries is None else {p: e[0] for p, e in entries.items()}
 
@@ -68,10 +62,6 @@ def _tree_modes(owner: str, name: str, sha: str) -> dict[str, str] | None:
 def _changed_files(
     owner: str, name: str, pr: dict[str, Any], base_sha: str
 ) -> tuple[tuple[ChangedFile, ...], bool]:
-    """The pull request's files with git modes and blob ids from
-    `_tree_entries` (the files API carries neither): the head side at its
-    head, the previous side at `base_sha`. Complete only when every listing
-    reads to its end."""
     number, head = pr.get("number"), pr.get("headRefOid")
     if not _types.SHA_RE.fullmatch(str(head)):
         raise _types.PolicyReadError(f"#{number}: no head commit")
@@ -124,14 +114,6 @@ EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 
 def _diff_read(base_sha: str, head: str, path: str) -> bool:
-    """Whether a local clone holding both commits counts `path`'s changed
-    lines as text in `git diff <base_sha>...<head>`, the diff both review
-    lanes read with `--text`, so a review read a change the files API sent
-    no patch for. Git's binary call (`-` counts), no changed line, or a diff
-    no clone can read is False, which holds the file for a person. The
-    attributes come from the empty tree, not the checkout, and no user
-    attributes file is read, so a checked-out `.gitattributes` cannot make a
-    binary file count as text."""
     if not (_types.SHA_RE.fullmatch(base_sha) and _types.SHA_RE.fullmatch(head)):
         return False
     for root in _history._clones_holding(head):
@@ -168,8 +150,6 @@ FILES_API_CAP = 3000
 
 
 def files_capped(pr: Mapping[str, Any]) -> bool:
-    """Whether the REST pull request record changes more files than the
-    listing returns (`FILES_API_CAP`), so no read ever lists them all."""
     count = pr.get("changed_files")
     return (
         isinstance(count, int) and not isinstance(count, bool) and count > FILES_API_CAP
@@ -179,8 +159,6 @@ def files_capped(pr: Mapping[str, Any]) -> bool:
 def changed_files(
     repo: str, pr: Mapping[str, Any]
 ) -> tuple[tuple[ChangedFile, ...], bool]:
-    """`_changed_files` for a REST pull request record, the previous side read
-    at its base SHA."""
     owner, name = _gh._split_repo(repo)
     shaped = {
         "number": pr.get("number"),
@@ -197,12 +175,6 @@ WEB_FLOW_ID = 19864447
 
 
 def _own_commit(commit: Mapping[str, Any], user: Mapping[str, Any]) -> bool:
-    """Whether a pull request commit is its author's own: GitHub verified
-    its signature, its author account is the pull request's author, and,
-    for a person, so is its committer. The author account alone comes from
-    the git author email, which anyone can set. An App commits through the
-    API, which GitHub's web-flow (`WEB_FLOW_ID`) commits, so its committer
-    may be web-flow or itself: the weaker case."""
     author = json_object(commit.get("author")).get("id")
     committer = json_object(commit.get("committer")).get("id")
     verified = dig(commit, "commit", "verification", "verified")
@@ -213,15 +185,6 @@ def _own_commit(commit: Mapping[str, Any], user: Mapping[str, Any]) -> bool:
 def foreign_paths(
     repo: str, pr: Mapping[str, Any], changed: Collection[str]
 ) -> frozenset[str] | None:
-    """The `changed` paths (the pull request's, both sides of a rename) that
-    a commit not its author's own (`_own_commit`) touched: what an adopted
-    pull request's floor scores (owner decision 2026-10-22: a trusted
-    author's own lines, a person's or an App's, need no person; a lane's fix
-    still does, and the lanes App's own pull requests, never adopted, are
-    scored whole). A merge commit counts too, intersected with `changed`, so
-    main's incoming files outside the pull request's diff score nothing
-    while a conflict resolved inside it scores. None, which scores every
-    path, when a listing may be cut off or cannot be read."""
     owner, name = _gh._split_repo(repo)
     user = json_object(pr.get("user"))
     try:
@@ -258,11 +221,6 @@ def own_paths(
     *,
     floor: Floor,
 ) -> frozenset[str]:
-    """The `changed` paths only the author's own commits touched
-    (`foreign_paths`), less every `floor` path, a security-cleared one included,
-    so an adopted pull request's own lines hold there too,
-    and inside `only` when given: what the denied paths and manifest review leave out of an
-    adopted pull request. Empty when the commits cannot be read."""
     others = foreign_paths(repo, pr, changed)
     if others is None:
         return frozenset()
@@ -286,14 +244,6 @@ class _AuthorReviewedRequest:
 
 
 def author_reviewed_paths(*args: Any, **kwargs: Any) -> frozenset[str]:
-    """The `changed` `gate` floor paths (`Floor.author_review`) only the
-    author's own commits touched (`foreign_paths`), when a person on the
-    trusted-actor list (`humans`, `trusted_actors`' people) opened the pull
-    request and pr-verify passed its head (`verified`): what
-    `RiskInput.author_reviewed` clears on a clean security review (owner
-    direction 2026-10-27). The lanes App, any other bot, a person off the
-    list, a lane's fix commit on a gate path and commits that do not read
-    get none, so a lane changing its own powers still waits for a person."""
     req = _AuthorReviewedRequest(*args, **kwargs)
     user = json_object(req.pr.get("user"))
     uid = user.get("id")
@@ -326,10 +276,6 @@ def _text_at(owner: str, name: str, path: str, sha: str) -> str | None:
 def with_contents(
     repo: str, pr: Mapping[str, Any], files: tuple[ChangedFile, ...]
 ) -> tuple[ChangedFile, ...]:
-    """Each changed manifest, workflow or trusted-actor list (not removed)
-    with its base text at the base SHA, from its previous path on a rename or
-    copy, and its head text at the head SHA, or the reason either could not be
-    read."""
     owner, name = _gh._split_repo(repo)
     base = json_object(pr.get("base")).get("sha")
     head = json_object(pr.get("head")).get("sha")
@@ -380,9 +326,6 @@ def _read_called_text(owner: str, name: str, path: str, base: Any) -> str | None
 def called_texts(
     repo: str, pr: Mapping[str, Any], files: tuple[ChangedFile, ...]
 ) -> tuple[tuple[str, str | None], ...]:
-    """`diff_risk.RiskInput.called_texts`: each local reusable workflow a
-    changed workflow calls that the pull request leaves alone, with its text
-    at the base SHA, or None when it could not be read."""
     owner, name = _gh._split_repo(repo)
     base = json_object(pr.get("base")).get("sha")
     return tuple(

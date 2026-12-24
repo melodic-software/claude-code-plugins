@@ -23,6 +23,8 @@ value and its unset fallback.
 | [safety-wrappers.md](safety-wrappers.md) | Guarded Mutation Wrappers: invocation form, flags, `--independent-resolver`, disposition evidence contract, multi-finding refusal, thread-pin pair rule, JSON parsing |
 | [safety-merge-lanes.md](safety-merge-lanes.md) | Async Merge Path, merge queue, stacked PRs, lane-pinned merge authorization, merge lane no-auto-merge and AI review reruns, Security/P1 bright line, Autopilot Merge Tier enabled-path mechanics |
 | [safety-unattended.md](safety-unattended.md) | Unattended Merge Path (`--unattended`), Harness Permission Layer (reachability prerequisite, pinned-command degradation), Never Do Automatically, Human Comments, Comment Policy |
+| [diff-risk.md](diff-risk.md) | How the unattended path rates a change, and which reasons hold for a person |
+| [platform-behavior.md](platform-behavior.md) | GitHub, git, `gh` and Python behavior that the scripts work around |
 
 ## Role Boundaries
 

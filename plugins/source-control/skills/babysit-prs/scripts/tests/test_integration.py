@@ -96,9 +96,6 @@ class ClassifyToStateRoundTrip(unittest.TestCase):
 
 
 class ScopedRunPreservesOutOfScope(unittest.TestCase):
-    """The deployed --repo state-clobber bug: a scoped complete run must clear
-    only the in-scope repository's keys, never another repo's records."""
-
     def test_scoped_complete_run_keeps_other_repos(self):
         initial = [
             classify("owner/repoa", 1),
@@ -127,14 +124,6 @@ class ScopedRunPreservesOutOfScope(unittest.TestCase):
 
 
 class MutationLedgerAccumulatesAcrossCycles(unittest.TestCase):
-    """The ledger is the engine's memory of what it has already seen.
-
-    `save_state` folds both the records already on disk and this cycle's
-    snapshot into it, and both folds must MERGE. An overwrite at either fold
-    forgets the earlier cycle's ids while every other assertion still passes,
-    which is what makes a cross-cycle round trip the only place it shows.
-    """
-
     def test_a_second_cycle_keeps_the_first_cycles_seen_ids(self):
         with tempfile.TemporaryDirectory() as td:
             state_dir = state_store.resolve_state_dir(td)
@@ -173,9 +162,6 @@ class MutationLedgerAccumulatesAcrossCycles(unittest.TestCase):
 
 
 class FleetRunResolvesPolicyPerRepo(unittest.TestCase):
-    """One run over two repositories: each PR is classified under its own
-    repository's policy."""
-
     BOT_APPROVAL: ClassVar[dict[str, Any]] = {
         "id": 21,
         "author": {"login": "claude", "__typename": "Bot"},

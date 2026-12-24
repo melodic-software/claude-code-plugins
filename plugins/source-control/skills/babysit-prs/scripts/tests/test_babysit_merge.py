@@ -57,11 +57,6 @@ class _Patchers:
 
 
 def role_label_stub(label: str = "needs-human", holds: tuple[str, ...] = ()) -> Any:
-    """A patcher for the tracker binding's reads: `label` for the
-    human-gated role an autonomous gate reads, each other role's default,
-    `holds` as its `config.merge_hold_labels`, and no `hold_states` or
-    `hold_labels`; started per module so no test reads GitHub."""
-
     def read(
         owner: str,
         name: str,
@@ -166,8 +161,6 @@ def _pr(**overrides: Any) -> dict[str, Any]:
 
 
 def open_pr(**overrides: Any) -> dict[str, Any]:
-    """An open, mergeable lane pull request, as the gate reads it, with
-    `overrides` applied."""
     return _pr(**overrides)
 
 
@@ -207,8 +200,6 @@ CLEAN_APPROVAL = [_approval(f"{APPROVER}[bot]", HEAD)]
 
 
 class TierEvaluateHarness(unittest.TestCase):
-    """Run `evaluate` with the gh seams stubbed and the tier engaged."""
-
     def _evaluate(
         self,
         pr: dict[str, Any],
@@ -603,16 +594,6 @@ class TierFallsBackPerCriterion(TierEvaluateHarness):
 
 
 class TierApprovalBodySeverityGate(TierEvaluateHarness):
-    """The accepted approver's own review body is severity-scanned (#621).
-
-    A distinct-bot approval can ratify the live head while its body reports a live
-    blocking finding; the human-blocking corpus scan skips bot-authored items and
-    reviewDecision can stay APPROVED, so an approve-with-blocking-findings verdict
-    would merge. The tier invalidates such an approval -- treated as no approval,
-    never as a human block -- keying only on the shared classifier's structured
-    severity vocabulary (CRITICAL/IMPORTANT, P0-P3 badge, bracketed [P0-P3]).
-    """
-
     def _approval_body(self, body: str) -> dict[str, Any]:
         review = _approval(f"{APPROVER}[bot]", HEAD)
         review["body"] = body
@@ -799,8 +780,6 @@ class DistinctBotApprovalUnit(unittest.TestCase):
 
 
 class ApprovalReportsBlockingUnit(unittest.TestCase):
-    """The structured-severity scan of an approval body (#621)."""
-
     def test_structured_markers_are_blocking(self) -> None:
         for body in (
             "CRITICAL: bug",
@@ -822,13 +801,6 @@ class ApprovalReportsBlockingUnit(unittest.TestCase):
 
 
 class DependencyHoldIntegrationTests(unittest.TestCase):
-    """The dependency-manager hold in `evaluate`'s base path, driven end-to-end
-    through the real evaluate() with gh seams stubbed -- a pure-function test of
-    `is_dependency_author` would pass even if the config never reached the call,
-    so this exercises the actual wiring: CLI-arg-shaped frozenset -> evaluate()
-    param -> the dependency-manager hold in `babysit_merge.evaluate`.
-    """
-
     DEP_BOT = "acme-bot"
 
     def _evaluate(self, extra: frozenset[str]) -> dict[str, Any]:
@@ -876,15 +848,6 @@ class DependencyHoldIntegrationTests(unittest.TestCase):
 
 
 class SelfAuthoredUnprotectedBaseTests(unittest.TestCase):
-    """The self-login exemption from the unprotected-base hold is scoped to the
-    repository's DEFAULT branch.
-
-    It exists for the solo-owner repository whose default branch carries no
-    rules; on any other unprotected base the default branch's required checks
-    never governed the merge, so a self-authored PR is held there. A stacked
-    pull request's upper layer is exactly that shape.
-    """
-
     SELF = "solo-owner"
     UNPROTECTED: ClassVar[list[dict[str, Any]]] = []
 
@@ -983,15 +946,6 @@ class SelfAuthoredUnprotectedBaseTests(unittest.TestCase):
 
 
 class RequiredSignaturesEnforcement(unittest.TestCase):
-    """#2265: `requireSignatures` is enforced, not merely reported.
-
-    Before this gate, a head held only by an unsigned or misattributed commit
-    produced the generic `mergeStateStatus` line naming four other causes; the
-    real one was absent from every blocker. Reasons carry distinct remedies:
-    `no_user` is a VALID signature whose author email is unlinked (#2162's
-    recurring product), which no operator can guess from "unsigned".
-    """
-
     SIGNED_RULES: ClassVar[list[dict[str, Any]]] = [
         *RULES,
         {"type": "required_signatures"},
@@ -1158,9 +1112,6 @@ class NoAbbreviatedFlags(unittest.TestCase):
 
 
 class GraphQLRestrictionHarness(unittest.TestCase):
-    """Run `evaluate` with the gh seams stubbed, capturing the `gh pr view`
-    field list and letting a test decide whether GraphQL answers at all."""
-
     def _evaluate(
         self,
         *,
@@ -1217,10 +1168,6 @@ class GraphQLRestrictionHarness(unittest.TestCase):
 
 
 class ClosingIssuesIsRequestedOnlyWhenRead(GraphQLRestrictionHarness):
-    """`closingIssuesReferences` is GraphQL-only and read only by the autopilot
-    merge tier, which ships disabled. The default gate path must not make its
-    every run depend on a field it never consumes."""
-
     def test_the_default_gate_path_does_not_request_it(self) -> None:
         _, requested = self._evaluate(threads=[])
         self.assertNotIn("closingIssuesReferences", requested)
@@ -1232,10 +1179,6 @@ class ClosingIssuesIsRequestedOnlyWhenRead(GraphQLRestrictionHarness):
 
 
 class UnreadableThreadResolutionHoldsTheGate(GraphQLRestrictionHarness):
-    """Thread resolution has no REST equivalent. Where GraphQL is refused the
-    verdict is UNPROVEN, never clean -- `reference/safety.md` forbids
-    substituting a lesser signal for a gate verdict."""
-
     def test_the_gate_holds_and_names_the_restriction(self) -> None:
         result, _ = self._evaluate()
         self.assertFalse(result["ready"])
@@ -1282,9 +1225,6 @@ def _status(context: str, state: str) -> dict[str, Any]:
 
 
 class AutoMergeArming(unittest.TestCase):
-    """`--auto` arms auto-merge only when running checks are the sole hold and
-    both AI review lanes have finished on the live head."""
-
     def setUp(self) -> None:
         RepoConfigFake().install(self)
         self.enterContext(
@@ -1839,8 +1779,6 @@ class AutoMergeArming(unittest.TestCase):
 
 
 class RefreshDisarmsAutoMerge(unittest.TestCase):
-    """A branch refresh disables an armed auto-merge first, and fails closed."""
-
     def _disarm(self, armed: bool, disable_error: bool = False) -> list[list[str]]:
         calls: list[list[str]] = []
 
@@ -1871,9 +1809,6 @@ class RefreshDisarmsAutoMerge(unittest.TestCase):
 
 
 class RefreshRefusesDependencyManagerPrs(unittest.TestCase):
-    """A dependency manager's PR is never refreshed: an extra commit on its branch
-    stops the manager's own rebases."""
-
     def _validate(self, login: str, extra: frozenset[str] = frozenset()) -> None:
         pr = {"state": "OPEN", "author": {"login": login}}
         policy = mock.Mock(extra_dependency_manager_logins=extra)
@@ -2086,10 +2021,6 @@ class RefreshRunHarness(unittest.TestCase):
 
 
 class RefreshAsksDependabotToRebase(RefreshRunHarness):
-    """A behind Dependabot head is never updated from the base: an extra commit
-    stops Dependabot's own rebases. The refresh asks for a rebase with a
-    comment instead, once per base tip, and holds the PR."""
-
     def test_a_dependabot_head_gets_a_rebase_comment_not_an_update(self) -> None:
         result = self._run()
         self.assertEqual(
@@ -2185,9 +2116,6 @@ class RefreshAsksDependabotToRebase(RefreshRunHarness):
 
 
 class RefreshFollowsTheBranchUpdateDecision(RefreshRunHarness):
-    """The refresh takes its method from the shared decision: a hold reaches no
-    update, no ledger write and no disarm."""
-
     FEATURE: ClassVar[dict[str, Any]] = {"head_ref": "feature/x", "author": "octocat"}
 
     def assert_held(self, result: dict[str, object], reason: str) -> None:
@@ -2284,9 +2212,6 @@ class RefreshFollowsTheBranchUpdateDecision(RefreshRunHarness):
 
 
 class RefreshRefusesMergeQueueBases(unittest.TestCase):
-    """A behind head on a merge-queue base is never refreshed, even when GitHub
-    reports BEHIND; an unreadable rules answer refuses too."""
-
     def _validate(self, queue: bool | None) -> dict[str, Any]:
         pr = _behind_pr("octocat")
         with _candidate_reads(pr, queue, lambda _args: {"labels": []}):
@@ -2309,10 +2234,6 @@ class RefreshRefusesMergeQueueBases(unittest.TestCase):
 
 
 class RefreshRefusesStandardsSyncPrs(RefreshRunHarness):
-    """A PR carrying the standards-sync role label is never refreshed: the
-    sync App is its only writer, and a merge commit from the base fails the
-    managed-files guard so the sync cannot re-arm."""
-
     SYNC: ClassVar[dict[str, Any]] = {
         "head_ref": "standards-sync/update",
         "author": "melodic-standards-sync[bot]",
@@ -2367,8 +2288,6 @@ class RefreshRefusesStandardsSyncPrs(RefreshRunHarness):
 
 
 class RepoPolicyReachesTheGate(unittest.TestCase):
-    """`main` reads the target repository's policy; the flags are the fallback."""
-
     def setUp(self) -> None:
         self.enterContext(
             mock.patch.object(
@@ -2591,10 +2510,6 @@ class RepoPolicyReachesTheGate(unittest.TestCase):
 
 
 class MainReviewInputTests(unittest.TestCase):
-    """What the gate hands bind() for the main-run reviews: nothing, with no
-    read, unless the pull request changes a lane source; then each lane's
-    exact artifact name for the head's tree and the context bind() checks."""
-
     def reviews(self, changed: list[str]) -> tuple[Any, Any, list[Any]]:
         calls: list[Any] = []
 
@@ -2715,11 +2630,6 @@ class MainReviewInputTests(unittest.TestCase):
 
 
 class LaneRunsReadTests(unittest.TestCase):
-    """`_lane_evidence` lists a lane's pull_request runs only when `bind()`
-    can read them: a lane-source pull request binds the code lane on a
-    main-run review alone, so only the security lane's runs are listed (its
-    carried blocking count reads them)."""
-
     def lanes_listed(self, changed: list[str]) -> list[Any]:
         listed: list[Any] = []
         pr = {
@@ -2766,9 +2676,6 @@ class LaneRunsReadTests(unittest.TestCase):
 
 
 class ForcePushedHeadsTests(unittest.TestCase):
-    """The heads force pushes replaced, whose recorded review counts still
-    hold, read across pages; a listing that is not whole raises."""
-
     @staticmethod
     def answer(items: dict) -> dict:
         return {"data": {"repository": {"pullRequest": {"timelineItems": items}}}}

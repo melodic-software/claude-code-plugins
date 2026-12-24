@@ -1,5 +1,3 @@
-"""GitHub API rate-limit constants, exceptions, and job stop-file I/O."""
-
 from __future__ import annotations
 
 import contextlib
@@ -50,11 +48,6 @@ _READ_VERBS = frozenset({"checks", "diff", "download", "list", "status", "view"}
 
 
 class RateLimitExhausted(BaseException):
-    """A GitHub rate-limit pool is exhausted: nothing is sent to it before
-    `reset`. A BaseException, like `DeadlineReached`, so no `except Exception`
-    handler on the way up turns it into a verdict. `server_status` is the 5xx
-    of a `server_error_hold`: the same hold, reported as a server error."""
-
     def __init__(
         self,
         pool: str,
@@ -93,19 +86,16 @@ class RateLimitExhausted(BaseException):
         return self.error_line()
 
 
-class WritesPaused(RuntimeError):  # noqa: N818 - public exception name preserved
-    """A write was not sent: its pool is below the `writer-pause` share. A
-    RuntimeError, so each write path reports it as a write that did not land."""
+class WritesPausedError(RuntimeError):
+    pass
 
 
 READ_FLOOR_STOP_ENV = "BABYSIT_READ_FLOOR_STOP"
 READ_FLOOR_REFUSAL = "is below its read-floor share"
 
 
-class ReadsFloored(RuntimeError):  # noqa: N818 - public exception name preserved
-    """A read was not sent: `READ_FLOOR_STOP_ENV` is set and its pool is below
-    the `read-floor` share. A RuntimeError, so each read path reports it as a
-    read that failed and the caller fails closed."""
+class ReadsFlooredError(RuntimeError):
+    pass
 
 
 READ_FLOOR_WAIT_ENV = "BABYSIT_READ_FLOOR_WAIT_SECONDS"
@@ -150,11 +140,6 @@ def _read_job_causes() -> list[tuple[str, int, str]]:
 
 
 def stop_server_status(pool: str, *, now: float | None = None) -> int | None:
-    """The 5xx when the job's stop holding `pool` is a server error hold: every
-    stop of `pool` or `*` ending then has a cause line of its own, each
-    `server-<5xx>`. A stop with no cause line (one an older writer left), or a
-    rate limit among them, is None, the safe reading. rate-guard.mjs
-    `serverHeld` is its twin; the shared vectors' `stop_causes` pin both."""
     at = stopped_until(pool, now=now)
     status = None
     for held in dict.fromkeys((pool, ALL_POOLS)):
@@ -168,8 +153,6 @@ def stop_server_status(pool: str, *, now: float | None = None) -> int | None:
 
 
 def _under_a_file(path: Path | None) -> bool:
-    """Whether the nearest existing ancestor of `path` is a file, not a
-    directory: the ENOTDIR case, which Windows reports as not found."""
     if path is None:
         return False
     parent = path.parent
@@ -180,10 +163,6 @@ def _under_a_file(path: Path | None) -> bool:
 
 
 def _read_job_stops() -> dict[str, int]:
-    """Each pool's latest reset in the job's stop file. A missing file holds no
-    stop and a malformed line is skipped, as rate-guard.mjs `readStops` reads
-    them; any other read error holds every pool until MAX_RESET, reported
-    once with an `::error` naming the file."""
     global _job_stops_error
     path = _stop_file()
     try:
@@ -210,8 +189,6 @@ def _read_job_stops() -> dict[str, int]:
 
 
 def stopped_until(pool: str, *, now: float | None = None) -> int | None:
-    """The epoch second the job's stop file holds `pool` until, or None: the
-    later of its own stop and a `*` stop, while still ahead of `now`."""
     global _job_stops
     if _job_stops is None:
         _job_stops = _read_job_stops()
@@ -225,10 +202,6 @@ def _pool_label(pool: str) -> str:
 
 
 def _record_stop(pool: str, reset: float, server_status: int | None = None) -> None:
-    """Append a stop to the job's stop file, and its cause to the cause file,
-    as rate-guard.mjs writes them. Never raises: the in-process trip still
-    holds, a stop the file cannot take is reported on stderr, naming the pool,
-    and a cause it cannot take reads as a rate limit."""
     path = _stop_file()
     if path is None:
         return
@@ -276,13 +249,6 @@ def _body_and_errors(body: Any) -> tuple[dict[str, Any], list[dict[str, Any]]]:
 def server_error_hold(
     *, status: int | None, headers: Mapping[str, Any], body: Any
 ) -> bool:
-    """Whether a response's stop has a Retry-After on a 5xx as its only
-    cause: no `x-ratelimit-remaining` of 0, no message naming a rate limit or
-    abuse detection, and no GraphQL `RATE_LIMITED` error, whatever the call.
-    GitHub documents its rate limits as 403 or 429 answers (REST) and 200 or
-    403 (GraphQL), so such a hold is held the same but reported as a server
-    error. rate-guard.mjs `serverErrorHold` is its twin; the shared vectors'
-    `server_error` pins both."""
     if status is None or not 500 <= status <= 599:
         return False
     if _int_header(headers, "retry-after") is None:
@@ -326,8 +292,8 @@ __all__ = (
     "_STOP_LINE",
     "_SUBCOMMAND_POOLS",
     "RateLimitExhausted",
-    "ReadsFloored",
-    "WritesPaused",
+    "ReadsFlooredError",
+    "WritesPausedError",
     "_body_and_errors",
     "_cause_file",
     "_int_header",

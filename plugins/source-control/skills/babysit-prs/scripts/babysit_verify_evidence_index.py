@@ -1,5 +1,3 @@
-"""Index-mode artifact lookup, legacy FAIL loading, findings, and link-refusal mixin."""
-
 from __future__ import annotations
 
 import importlib
@@ -46,15 +44,9 @@ def _ve() -> ModuleType:
 
 class _ReaderIndexMixin:
     def index_mode(self) -> bool:
-        """Whether judgments read the FAIL index (`_targeted`): only once the
-        legacy FAILs file loads, which holds every FAIL uploaded before the
-        index existed."""
         return self._legacy() is not None
 
     def _legacy(self) -> list[dict[str, Any]] | None:
-        """The legacy FAILs file's entries, once loaded: listing-shaped
-        artifacts, each recording its run's verified origin and its verdict's
-        head branch."""
         if self._legacy_loaded:
             return self._legacy_entries
         self._legacy_loaded = True
@@ -95,7 +87,6 @@ class _ReaderIndexMixin:
         return entries
 
     def _live_legacy(self) -> list[dict[str, Any]]:
-        """The legacy FAILs whose `expires_at` has not passed."""
         ve = _ve()
         now = self.now or ve._wall_clock()
         return [
@@ -111,9 +102,6 @@ class _ReaderIndexMixin:
         )
 
     def _seed_empty_etag(self, deadline: float) -> str | None:
-        """The job's empty-name ETag (`EMPTY_ETAG_SUFFIX`): read from the
-        file beside `listing_path`, else from one read of
-        `EMPTY_ETAG_SEED_NAME` under the Actions token."""
         if self._empty_etag_looked:
             return self._empty_etag
         self._empty_etag_looked = True
@@ -133,7 +121,6 @@ class _ReaderIndexMixin:
         return self._empty_etag
 
     def _named(self, name: str, deadline: float) -> list[dict[str, Any]]:
-        """Every unexpired artifact named exactly `name`, under any run."""
         for _ in range(2):
             found: dict[int, dict[str, Any]] = {}
             totals: set[Any] = set()
@@ -172,8 +159,6 @@ class _ReaderIndexMixin:
         raise _UnreadableError(f"the artifacts named {name} do not hold their count")
 
     def _run_artifacts(self, run_id: int, deadline: float) -> list[dict[str, Any]]:
-        """The unexpired artifacts of a run an index artifact names, in one
-        read that must hold its `total_count`."""
         rc = _ve().run_cache
 
         def holds_fail(found: list[dict[str, Any]]) -> bool:
@@ -230,8 +215,6 @@ class _ReaderIndexMixin:
     def _index_hits(
         self, names: Iterable[str], deadline: float
     ) -> list[dict[str, Any]]:
-        """The artifacts, but the index ones, of every run that uploaded an
-        artifact named one of `names`."""
         ve = _ve()
         runs: set[int] = set()
         for name in dict.fromkeys(names):
@@ -253,8 +236,6 @@ class _ReaderIndexMixin:
     def _passes_named(
         self, number: int, shas: Iterable[str], deadline: float
     ) -> list[dict[str, Any]]:
-        """This pull request's passes at each of `shas`, by the exact names
-        write-verdict.mjs `artifactName` writes for a pass."""
         return [
             a
             for sha in sorted(set(shas))
@@ -265,8 +246,6 @@ class _ReaderIndexMixin:
     def _targeted(
         self, number: int, head: str, head_ref: str, commits: set[str]
     ) -> list[dict[str, Any]]:
-        """Every verdict artifact a judgment of this pull request at `head`
-        can count, read by exact name instead of the whole listing."""
         ve = _ve()
         deadline = ve._listing_deadline()
         reads = self.index_reads
@@ -293,9 +272,6 @@ class _ReaderIndexMixin:
     def _indexed(
         self, number: int, head: str, names: list[str], deadline: float
     ) -> list[dict[str, Any]]:
-        """The legacy FAILs and the artifacts the FAIL index leads to from
-        `names`, with this pull request's passes at the head and at each
-        FAILed head (`_passes_named`)."""
         found = {a["id"]: a for a in self._live_legacy()}
         found.update((a["id"], a) for a in self._index_hits(names, deadline))
         failed = {
@@ -311,9 +287,6 @@ class _ReaderIndexMixin:
         return list(found.values())
 
     def own_verdicts(self, number: int, head: str) -> list[dict[str, Any]]:
-        """The verdict artifacts naming this pull request or `head`, through
-        the FAIL index and the legacy FAILs, with the passes at the head and
-        at each FAILed head: babysit_merge_skip.py's key."""
         ve = _ve()
         deadline = ve._listing_deadline()
         try:
@@ -329,15 +302,11 @@ class _ReaderIndexMixin:
     def _verdict_artifacts(
         self, number: int, head: str, head_ref: str, commits: set[str]
     ) -> list[dict[str, Any]]:
-        """What a judgment iterates: the whole listing, or in index mode the
-        targeted one."""
         if not self.index_mode():
             return self._listing()
         return self._targeted(number, head, head_ref, commits)
 
     def fail_findings(self, number: int) -> list[dict[str, Any]]:
-        """What each counted FAIL of the pull request the last judgment of it
-        counted wrote: head, run, and the verdict file's summary and notes."""
         if number not in self.fail_artifacts:
             self.fail_artifacts[number] = self._own_fails(number)
         found: list[dict[str, Any]] = []
@@ -359,9 +328,6 @@ class _ReaderIndexMixin:
         return found
 
     def _own_fails(self, number: int) -> dict[str, list[tuple[int, str, Any]]]:
-        """The pull request's own FAIL artifacts in the listing, by head,
-        whose runs are not of another origin and did not judge a run that
-        started on the draft (`_draft_judged`)."""
         ve = _ve()
         own: dict[str, list[tuple[int, str, Any]]] = {}
         artifacts = (
@@ -394,8 +360,6 @@ class _ReaderIndexMixin:
         return own
 
     def link_refusal(self, number: int) -> str | None:
-        """Why the pull request's issue link is not one the pr-merge lane
-        takes from a pull request the lane opened, or None when it is."""
         mp = _ve().merge_policy
         try:
             pull = json_object(

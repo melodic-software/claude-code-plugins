@@ -1,5 +1,3 @@
-"""Rate-limit pacer, cutover calculation, and window helpers for legacy-fails builds."""
-
 from __future__ import annotations
 
 import base64
@@ -56,7 +54,7 @@ RATE_LIMIT_SIGNS = (
 
 
 class _BuildStoppedError(Exception):
-    """The per-run build stopped for a limit; its checkpoint resumes it."""
+    pass
 
 
 _BuildStopped = _BuildStoppedError
@@ -64,8 +62,6 @@ _BuildStopped = _BuildStoppedError
 
 @dataclass
 class _Pacer:
-    """Every GitHub call the per-run build makes, paced and counted."""
-
     real: Callable[..., Any]
     per_second: float
     window_cap: int
@@ -135,7 +131,6 @@ class _Pacer:
         return 0
 
     def open_window(self) -> None:
-        """Read the rate limit and start a window, or raise `_BuildStopped`."""
         if self.breaker_file and Path(self.breaker_file).exists():
             raise self._stop(f"the breaker is on ({self.breaker_file})")
         remaining, reset = self._read_core_rate_limit()
@@ -197,9 +192,6 @@ def _kept_run(run: dict[str, Any]) -> dict[str, Any]:
 
 
 def cutover_of(reader: Reader, merge_sha: str) -> datetime:
-    """When FAIL_INDEX reached main: the committer date of `merge_sha`, a
-    commit main holds whose pr-verify.yml sets FAIL_INDEX, plus
-    `CUTOVER_MARGIN`."""
     ve = _ve()
     if ve.merge_policy.SHA_RE.fullmatch(merge_sha) is None:
         raise _UnreadableError("--merge-sha must be a full commit SHA")
@@ -241,7 +233,6 @@ def _windows(since: datetime, until: datetime) -> list[tuple[datetime, datetime]
 
 @contextlib.contextmanager
 def _paced_gh(pacer: _Pacer) -> Iterator[None]:
-    """Route the reader's gh calls (`postmerge.gh_capture`) through `pacer`."""
     pm = _ve().postmerge
     real = pm.gh_capture
     pm.gh_capture = pacer

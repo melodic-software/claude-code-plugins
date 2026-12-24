@@ -510,11 +510,11 @@ class HeadroomShares(GuardCase):
         self.answer(0, head(200, **core(1000)) + "{}")
         gh.gh_capture(["api", "repos/o/r/pulls/1"])
         self.assertTrue(gh.writes_paused("github-token"))
-        with self.assertRaises(gh.WritesPaused):
+        with self.assertRaises(gh.WritesPausedError):
             gh.gh_capture(
                 ["api", "-X", "POST", "repos/o/r/issues/1/labels", "-f", "labels[]=x"]
             )
-        with self.assertRaises(gh.WritesPaused):
+        with self.assertRaises(gh.WritesPausedError):
             gh.gh_capture(["pr", "comment", "1", "--body", "x"])
         gh.gh_capture(["api", "repos/o/r/pulls/2"])
         self.assertEqual(len(self.sent), 2)
@@ -525,9 +525,9 @@ class HeadroomShares(GuardCase):
         gh.gh_capture(["api", "repos/o/r/pulls/1"])
         self.assertTrue(gh.low_headroom("github-token"))
         with mock.patch.dict(os.environ, {gh.READ_FLOOR_STOP_ENV: "1"}):
-            with self.assertRaises(gh.ReadsFloored):
+            with self.assertRaises(gh.ReadsFlooredError):
                 gh.gh_capture(["api", "repos/o/r/pulls/2"])
-            with self.assertRaises(gh.ReadsFloored):
+            with self.assertRaises(gh.ReadsFlooredError):
                 gh.gh_capture(
                     ["api", "repos/o/r/actions/artifacts", "--paginate", "--slurp"]
                 )
@@ -542,7 +542,7 @@ class HeadroomShares(GuardCase):
         self.answer(0, head(200, **core(4990)) + "{}")
         gh.gh_capture(["api", "repos/o/r/pulls/1"])
         with mock.patch.dict(os.environ, {gh.READ_FLOOR_STOP_ENV: "1"}):
-            with self.assertRaises(gh.ReadsFloored):
+            with self.assertRaises(gh.ReadsFlooredError):
                 gh.gh_capture(["api", "repos/o/r/pulls/2"])
             self.assertEqual(gh.read_floor_refusals(), {"github-token": 4102444800})
             gh.forget_read_floor(gh.read_floor_refusals())

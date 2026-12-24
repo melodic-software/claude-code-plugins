@@ -1,25 +1,4 @@
 #!/usr/bin/env python3
-"""Policy for the unattended merge path of the babysit merge gate.
-
-The readers here answer whether `babysit_merge.py --unattended` may merge in one
-repository: the pipeline config at the base SHA, the effective rung, the kill
-switch, the human-set rung cap, the demotion record, the agent identity, a pull
-request's eligibility, and whether an earlier unattended merge is still in
-flight. Every reader fails closed: an unreadable or unexpected answer is off,
-refuse or not clear, never permissive.
-
-`assess()` composes the readers for one pull request in the wiring order and
-is what `babysit_merge.py --unattended` builds its decision on; it takes the
-post-merge check as a callable, because that module depends on this one.
-`resolve()` reads only the config, for the plain `--merge` refusal of the
-agent identity.
-
-`self_logins`, wherever a reader takes it, names only lane or bot self
-identities. Every login in it is non-human, as the Design's "Human" definition
-says, so a caller that passed the operator's own login would make the operator
-non-human for opt-in, trust-hold removals and demotion clears.
-"""
-
 from __future__ import annotations
 
 from datetime import timedelta
@@ -609,9 +588,6 @@ LIFT_PULL = (
 
 
 def _lift_query(with_pull: bool) -> str:
-    """The pull requests that reference a record (its first 100
-    cross-references) and its first 100 comments, and with `with_pull` the
-    pull request `$p` too."""
     references = (
         "issue(number:$n){timelineItems(itemTypes:[CROSS_REFERENCED_EVENT],first:100){"
         "pageInfo{hasNextPage} nodes{... on CrossReferencedEvent{referencedAt "

@@ -75,8 +75,6 @@ def _file(path: str, **opts: Any) -> ChangedFile:
 
 
 def _edit(path: str, before: str, after: str, **kw: Any) -> ChangedFile:
-    """A changed file carrying its base and head text and the unified patch
-    between them, as git and the files API give it."""
     diff = difflib.unified_diff(before.split("\n"), after.split("\n"), n=3, lineterm="")
     patch = "\n".join(line for line in diff if not line.startswith(("--- ", "+++ ")))
     return _file(path, patch=patch, contents=(before, after), **kw)
@@ -164,8 +162,6 @@ class AllPassTests(unittest.TestCase):
 
 
 class SingleMedReasonTests(unittest.TestCase):
-    """Each single miss flips an all-pass input to exactly one MED reason."""
-
     CASES: ClassVar[list[tuple[str, dict[str, Any], str]]] = [
         (
             "201 changed lines",
@@ -500,8 +496,7 @@ class EvidenceAndPluginTests(unittest.TestCase):
 
 
 class _OverBudget(BaseException):
-    """A BaseException, so an `except Exception` in the matcher cannot
-    swallow it."""
+    pass
 
 
 def _glob_work(pattern, path, cap=None):
@@ -530,16 +525,6 @@ def _glob_work(pattern, path, cap=None):
 
 
 class GlobWorkTests(unittest.TestCase):
-    """Spec (glob_match): the work is O(glob segments x path segments), and
-    within a segment O(len(pattern) x len(name)) (_segment_match). Each test
-    doubles the input and bounds the growth of the counted work, so constant
-    factors and the interpreter's line events cancel out: doubling the path
-    alone may at most double the work (2.5 allows slack, quadratic gives 4);
-    doubling pattern and path may at most quadruple it (5 allows slack; a
-    blow-up in the stars gives far more). `**/` runs collapse to one `**`
-    and `*a` runs stay linear, so those two keep the 2.5 bound. The trace
-    counts Python lines only: work moved into a C builtin is not counted."""
-
     def assert_scales(self, build, small, ratio, floor=None):
         matched, base = _glob_work(*build(small))
         if floor is not None:
@@ -613,8 +598,6 @@ class GlobWorkTests(unittest.TestCase):
 
 
 class MalformedInputTests(unittest.TestCase):
-    """Missing or unrecognized data is a miss: never LOW, and never a raise."""
-
     CASES: ClassVar[list[tuple[str, dict[str, Any], Risk, str]]] = [
         ("empty file list", {"files": ()}, Risk.MED, "files-incomplete"),
         ("files None", {"files": None}, Risk.MED, "files-incomplete"),
@@ -800,7 +783,7 @@ class MalformedInputTests(unittest.TestCase):
         here = pathlib.Path(__file__).resolve().parent
         git_bin = shutil.which("git") or "git"
         try:
-            listing = subprocess.run(  # noqa: S603 -- test lists tracked files with resolved git
+            listing = subprocess.run(
                 [git_bin, "-C", str(here), "ls-files", "-z", "--full-name", ":/"],
                 capture_output=True,
                 check=True,
@@ -925,11 +908,6 @@ class MalformedInputTests(unittest.TestCase):
 
 
 class LaneSwitchTests(unittest.TestCase):
-    """Owner decision Q624: in the pr-merge lane the manifest review, the
-    file and line caps and the C2 contradictions are each a setting the
-    caller turns off. Off, the same diff that scored above LOW is LOW. The
-    HIGH path floor is not one (owner decision Q-FLOOR (B))."""
-
     def test_the_floor_holds_either_way(self):
         files = (_file(".gitmodules"),)
         for on in (True, False):
@@ -1116,9 +1094,6 @@ class UnreadableSetAndDetailTests(unittest.TestCase):
 
 @functools.cache
 def _lane_config():
-    """This repository's live pr-merge config, read once: the file does not
-    change during a run."""
-
     def file_at(path, _sha):
         found = REPO_ROOT / path
         return found.read_text(encoding="utf-8") if found.is_file() else None
@@ -1143,11 +1118,6 @@ def _lane_input(files, **changes):
 
 
 class LanePathFloorTests(unittest.TestCase):
-    """The live pr-merge config holds no path for being trusted alone (owner
-    direction 2026-10-24) except the narrow floor (owner decisions Q-FLOOR
-    (B) and Q-ENFORCE (A)); the trust gate still holds the trusted-actor
-    list."""
-
     def test_the_live_config_has_the_floor_and_path_holds_off(self):
         self.assertIs(_lane_config().high_path_floor, False)
         self.assertIs(_lane_config().path_holds, False)
@@ -1285,10 +1255,6 @@ def _manifest_change(path, before, after, **kw):
 
 
 class ManifestTests(unittest.TestCase):
-    """A manifest change holds as manifest-review-required only when it
-    installs or runs something new: an executable plugin.json key, or a
-    marketplace plugin added, removed, renamed or re-sourced."""
-
     REVIEW = "manifest-review-required"
 
     def _codes(self, path, before, after, **kw):
@@ -1402,9 +1368,6 @@ class ManifestTests(unittest.TestCase):
 
 
 class HoldsTests(unittest.TestCase):
-    """A MED score merges unattended when every reason is a size or
-    reported-finding reason; every other reason holds."""
-
     def _holds(self, **changes):
         return holds(score(_input(**changes)))
 
@@ -1458,11 +1421,6 @@ class HoldsTests(unittest.TestCase):
 
 
 class PersonReasonsTests(unittest.TestCase):
-    """Owner rule 2026-10-26: a person clears only a security issue, a trust
-    or provenance hold, or a cost hold; the lanes clear every other holding
-    reason by judging again. Owner decision 2026-10-30 (#11020): a high path
-    is not a person's, and only a CRITICAL security finding is."""
-
     NO_PATCH: ClassVar = {"has_patch": False, "additions": 0, "deletions": 0}
 
     def test_person_reasons_are_security_trust_cost_and_a_capped_listing(self):
@@ -1729,9 +1687,6 @@ class PersonReasonsTests(unittest.TestCase):
 
 
 class SecurityBlockingTests(unittest.TestCase):
-    """The security lane holds only on its CRITICAL findings
-    (`blocking_findings`); the rest are reported and do not hold."""
-
     def _security(self, open_findings, blocking):
         lane = LaneEvidence(
             "claude-security-review",
@@ -1778,10 +1733,6 @@ BASE_ACTORS = _actors(_KYLE, _BOT)
 
 
 class TrustGateTests(unittest.TestCase):
-    """The owner's direction: the one trust-gate hold is a change that adds
-    or widens entries in the trusted-actor list; a pure removal is not held,
-    whatever the floor switch and the trusted author's own paths say."""
-
     def _score(self, after, before=BASE_ACTORS, path=ACTORS, **changes):
         changed = _edit(path, before, after)
         return score(_input(files=(changed,), high_floor=False, **changes))
@@ -1857,9 +1808,6 @@ class TrustGateTests(unittest.TestCase):
 
 
 class ReviewFlagClassTests(unittest.TestCase):
-    """Q25: a review flag holds only as a cost increase, a trusted-actor
-    widening or a CRITICAL security finding (Q693); any other is reported."""
-
     def _lanes(self, review=0, security=0, critical=None):
         return (
             _lane("claude-review", open_findings=review),
@@ -1932,9 +1880,6 @@ def _sync_hold_floor():
 
 
 def _credentialed(text: str) -> bool:
-    """Whether workflow text holds a credential beyond its job's GITHUB_TOKEN
-    (owner decision Q11 (A)): a secret other than GITHUB_TOKEN, a lane token,
-    or an OIDC token, read independently of diff_risk."""
     import re
 
     import yaml
@@ -1976,13 +1921,6 @@ class SecretRefReadsExpressions(unittest.TestCase):
 
 @unittest.skipUnless(diff_risk.workflow_yaml.yaml_module(), "PyYAML not installed")
 class CredentialedWorkflowsAreGate(unittest.TestCase):
-    """Owner decision Q11 (A), 2026-10-28: the workflow `gate` class keeps
-    only the review workflows, ci-status, those that hold a credential beyond
-    the job's GITHUB_TOKEN and those whose token can dispatch them
-    (`actions: write`); any other job-token writer leaves it, its widenings
-    still held by patch. Membership is derived from the files
-    (scripts/sync-hold-floor.py `gate_workflows`), never kept by hand."""
-
     def gate(self):
         return {g for g, c in FLOOR.classes if c == "gate"}
 
@@ -2205,11 +2143,6 @@ class CredentialedWorkflowsAreGate(unittest.TestCase):
 
 
 class ReviewClearedFloorTests(unittest.TestCase):
-    """Owner decision Q26 option B: an `enforcement` floor path holds as
-    `review-path:` until the security lane's review is bound to the head with
-    no open finding; a `trust` or `gate` path holds whatever the review
-    says."""
-
     def test_a_clean_bound_security_review_clears_each_enforcement_path(self):
         self.assertTrue(FLOOR.review)
         raised = [g for g in FLOOR.review if g in FLOOR.high]
@@ -2312,13 +2245,6 @@ class ReviewClearedFloorTests(unittest.TestCase):
 
 
 class AuthorReviewedGatePathTests(unittest.TestCase):
-    """Owner direction 2026-10-27: a `gate` path a trusted person's own
-    commits alone touched, on a head pr-verify passed
-    (`RiskInput.author_reviewed`, built by
-    `babysit_merge_policy.author_reviewed_paths`), clears on the evidence that
-    clears an `enforcement` path; a `trust` path, and a gate path not in
-    `author_reviewed`, still hold for a person."""
-
     GATE = ".github/scripts/pr-merge/rotation.mjs"
     TRUST = ".github/actions/request-lane-token/action.yml"
     TOKEN_SCOPE = (
@@ -2495,11 +2421,6 @@ class AuthorReviewedGatePathTests(unittest.TestCase):
 
 
 class LaneSourceReviewPathTests(unittest.TestCase):
-    """An enforcement path in a pull request that also changes a lane source
-    waits for the security review that binds from main
-    (babysit_review_evidence `_main_bound`): until then it is the lane's
-    `review-path:` hold, never a person's."""
-
     PATH = B + "babysit_whole_review.py"
 
     def test_an_unbound_review_holds_as_the_lanes(self):
@@ -2527,10 +2448,6 @@ class LaneSourceReviewPathTests(unittest.TestCase):
 
 
 class PathHoldsSwitchTests(unittest.TestCase):
-    """`merge.diff-check.path-holds` (owner decision Q15): off, a changed
-    path holds nothing for its path alone; on, the floor holds as before;
-    a cost path and an unsafe path hold either way."""
-
     GATE = ".github/scripts/pr-merge/carry-run-cache.mjs"
     WORKFLOW = ".github/workflows/on-pull-request-review.yml"
     UNREVIEWED = (_lane("claude-review"), _lane("claude-security-review", bound=False))

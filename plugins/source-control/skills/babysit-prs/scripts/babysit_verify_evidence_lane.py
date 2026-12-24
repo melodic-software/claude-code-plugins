@@ -1,5 +1,3 @@
-"""Lane risk refusal, merge-queue ejection, timestamp parsing, and post-merge settle."""
-
 from __future__ import annotations
 
 import contextlib
@@ -40,10 +38,6 @@ class _LaneRiskRequest:
 
 
 def lane_risk_refusal(*args: Any, **kwargs: Any) -> tuple[str, bool, bool] | None:
-    """Why pr-merge's gate would hold the pull request on its risk score,
-    whether only a person clears it (`diff_risk.person_reasons`), and
-    whether a clean whole review of the head would clear it
-    (`babysit_whole_review.wanted`), or None."""
     req = _LaneRiskRequest(*args, **kwargs)
     ve = _ve()
     mp = ve.merge_policy
@@ -131,8 +125,6 @@ class _LaneQueueRequest:
 
 
 def lane_queue(*args: Any, **kwargs: Any) -> dict[str, Any]:
-    """The merge queue's failed-check removals of `head` and whether pr-merge's
-    gate would enqueue it again under `merge.max-queue-ejections` `limit`."""
     req = _LaneQueueRequest(*args, **kwargs)
     babysit_merge = importlib.import_module("babysit_merge")
 
@@ -192,9 +184,6 @@ class SettleRequest:
 
 
 def _settle(req: SettleRequest) -> int:
-    """`settle`: whether this run's post-merge report at `path`, its check
-    run by the code at commit `code_sha`, stands for the check at the default
-    branch head now."""
     ve = _ve()
     shared = ve.postmerge.read_shared(req.path)
     reason: str | None = "post-merge answer missing or unreadable"

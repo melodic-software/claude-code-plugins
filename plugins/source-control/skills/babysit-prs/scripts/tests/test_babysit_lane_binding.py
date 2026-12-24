@@ -1,7 +1,3 @@
-"""Whether a github-actions[bot] lane comment is its lane's own: the binding
-line, the run's comment records and the legacy rule (lib/lane-binding.mjs,
-whose cases these port)."""
-
 from __future__ import annotations
 
 import io
@@ -41,7 +37,6 @@ REPOSITORY = "o/r"
 def bound(
     text: str, *, run: int = RUN, sha: str = HEAD, lane: str = "claude-review"
 ) -> str:
-    """A body as the lane posts it: text, the binding, a blank line, the footer."""
     return f"{text}\n<!-- claude-lane-run id={run} sha={sha} -->\n\nclaude-lane: {lane}"
 
 
@@ -82,8 +77,6 @@ def lane_run(
 
 
 class FakeActions:
-    """Runs by id, each with artifacts {name, expired, entries}; records calls."""
-
     def __init__(self, runs: Mapping[int, Mapping[str, Any]]) -> None:
         self.runs = runs
         self.calls: list[tuple[str, int]] = []

@@ -1,5 +1,3 @@
-"""Baseline runs, failing checks, annotations, attempt-jobs cache, and suite lookup mixin for _Context."""
-
 from __future__ import annotations
 
 import importlib
@@ -53,9 +51,6 @@ class _ContextChecksMixin:
         return self.baseline_cache[key]
 
     def _attempt_carry_key(self, run: Run, attempt: int) -> str | None:
-        """The attempts file's key for `attempt` of `run`, or None while that
-        attempt must be read live: no file is named, or its run has not
-        completed."""
         key = f"{run.id}:{attempt}"
         if (
             not self.attempts_path
@@ -78,8 +73,6 @@ class _ContextChecksMixin:
         return self.attempt_jobs_carried
 
     def _restore_attempt(self, run: Run, attempt: int) -> bool:
-        """Answer `failing_checks` from a carried answer. An answer is kept
-        only with no unknown steps, so none is restored."""
         carry_key = self._attempt_carry_key(run, attempt)
         if carry_key is None:
             return False
@@ -114,8 +107,6 @@ class _ContextChecksMixin:
             self.attempt_jobs_new[carry_key] = entry
 
     def failing_checks(self, run: Run, attempt: int) -> frozenset[str]:
-        """The checks one attempt of a full run failed (see FAILED_CONCLUSIONS).
-        A change to what this returns requires bumping ATTEMPT_JOBS_VERSION."""
         key = (run.id, attempt)
         if key not in self.checks_cache and not self._restore_attempt(run, attempt):
             pm = _pm()
@@ -166,10 +157,6 @@ class _ContextChecksMixin:
         return self.checks_cache[key]
 
     def _failed_gates(self, job_id: Any) -> frozenset[str] | None:
-        """The titles of a job's failure annotations. A job id is its check
-        run id; an annotation read the token may not make (403, 404) is None,
-        so the whole job stays one check, nothing is excused, and the answer
-        is not kept for a token that may read them."""
         pm = _pm()
         args = [
             "api",
@@ -203,11 +190,6 @@ class _ContextChecksMixin:
     def failing_suites(
         self, run: Run, attempt: int, check: str
     ) -> frozenset[str] | None:
-        """The suites failing check `check` names, or None: the check is not
-        a test leg whose one failed step is its suite step, or its log cannot
-        be read or name them (`suite_failures`). A job listing no failed step
-        (the jobs API can list steps empty or cut short) is None too: a log
-        cannot show that the suite step was the only one that failed."""
         self.failing_checks(run, attempt)
         job = self.check_jobs.get((run.id, attempt), {}).get(check)
         if job is None:
@@ -237,9 +219,6 @@ class _ContextChecksMixin:
         return self.suite_cache[job_id]
 
     def affected(self, run: Run) -> frozenset[str] | None:
-        """The affected set of the merges between the branch's newest green
-        full run before `run` and `run` itself (`affected_suites`), or None
-        when there is no such run or the set cannot be computed."""
         if run.id not in self.affected_cache:
             green = self._last_green(run)
             self.affected_cache[run.id] = (

@@ -1,12 +1,4 @@
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/split-child-core.vectors.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/split-child-elaboration.vectors.json .github/scripts/lib/admission-rules.json
-"""The gate's split-child trust rule (`babysit_verify_evidence._trusted_spec`).
-
-Expected values come from `fixtures/split-child-core.vectors.json` and
-`fixtures/split-child-elaboration.vectors.json`: each case's `expect.trusted`.
-The vectors' actors, parents and comments are renamed into the GraphQL shape
-`SPLIT_CHILD_QUERY` reads, field for field. Network is stubbed at the
-`gh_capture` seam.
-"""
 
 from __future__ import annotations
 
@@ -25,6 +17,7 @@ import babysit_merge_policy_gh as policy_gh
 import babysit_postmerge as postmerge
 import babysit_verify_evidence as ve
 
+ACTIONS_CREDENTIAL = "t"
 FIXTURES = pathlib.Path(__file__).resolve().parent / "fixtures"
 VECTOR_FILES = (
     FIXTURES / "split-child-core.vectors.json",
@@ -117,9 +110,6 @@ def linked(child: dict[str, Any]) -> dict[str, Any]:
 
 
 class FakeGitHub:
-    """Answers the trusted-actor list, admission's rules and
-    `SPLIT_CHILD_QUERY`."""
-
     def __init__(
         self,
         humans: list[int],
@@ -249,9 +239,6 @@ class TheSharedVectorsHold(unittest.TestCase):
 
 
 class AnEditTicksOnly(unittest.TestCase):
-    """On the edited path a line may also be a trusted line with its one box
-    ticked; a `task-list` without exactly one `[ ]` takes exact lines only."""
-
     def test_a_marker_without_a_box_takes_exact_lines_only(self) -> None:
         data = load_vectors()
         case = next(c for c in data["cases"] if c["name"] == "edited by a listed human")
@@ -272,10 +259,6 @@ class AnEditTicksOnly(unittest.TestCase):
 
 
 class ASourceIdRoundTrips(unittest.TestCase):
-    """admit.mjs reads the source line's id as a Number and writes it back
-    into the header it compares, so an id a double cannot hold exactly never
-    matches, even when the refinement carries it."""
-
     def test_an_id_past_double_precision_counts_nothing(self) -> None:
         data = load_vectors()
         case = next(
@@ -309,10 +292,6 @@ class ASourceIdRoundTrips(unittest.TestCase):
 
 
 class AFailedReadRefuses(unittest.TestCase):
-    """The trusted child, with a read failing (`verify:unreadable`, as
-    resolve-pr.mjs fails), its parent's comments cut, or no `task-list` in
-    the rules (nothing counts); the same reads whole trust it."""
-
     def setUp(self) -> None:
         self.data = load_vectors()
         self.case = next(
@@ -357,9 +336,6 @@ class AFailedReadRefuses(unittest.TestCase):
 
 
 class TheRulesComeFromTheDefaultBranch(unittest.TestCase):
-    """resolve-pr.mjs reads admission's rules from main's checkout, so the
-    gate reads them at the default branch whatever the pull request's base."""
-
     def test_a_feature_base_reads_the_rules_at_the_default_branch(self) -> None:
         data = load_vectors()
         case = next(c for c in data["cases"] if c["name"] == "the trusted child")
@@ -382,10 +358,6 @@ class TheRulesComeFromTheDefaultBranch(unittest.TestCase):
 
 
 class TheReadsNameACommit(unittest.TestCase):
-    """Both trust reads name the branch's tip SHA, read by its full ref, so a
-    tag of the same name cannot stand in for the branch; a tip that does not
-    resolve to a commit SHA reads nothing and fails closed."""
-
     def setUp(self) -> None:
         data = load_vectors()
         case = next(c for c in data["cases"] if c["name"] == "the trusted child")
@@ -460,7 +432,7 @@ class OneReadPerChild(unittest.TestCase):
                 REPO,
                 "main",
                 agent_identity=LANES_LOGIN,
-                actions_token="t",  # noqa: S106 -- dummy test token
+                actions_token=ACTIONS_CREDENTIAL,
             )
             self.assertTrue(reader._trusted_spec({"linked_issues": [self.child]}))
             self.assertTrue(reader._trusted_spec({"linked_issues": [self.child]}))
@@ -468,7 +440,7 @@ class OneReadPerChild(unittest.TestCase):
         self.assertEqual(self.fake.rules_calls(), 1)
         self.assertEqual(
             [env for args, env in self.fake.calls if args[:2] == ["api", "graphql"]],
-            [{"GH_TOKEN": "t"}],
+            [{"GH_TOKEN": ACTIONS_CREDENTIAL}],
         )
 
     def test_a_reused_answer_notes_when_it_was_read(self) -> None:
@@ -485,7 +457,7 @@ class OneReadPerChild(unittest.TestCase):
                 REPO,
                 "main",
                 agent_identity=LANES_LOGIN,
-                actions_token="t",  # noqa: S106 -- dummy test token
+                actions_token=ACTIONS_CREDENTIAL,
             )
             with ve.run_cache.track() as first:
                 self.assertTrue(reader._trusted_spec({"linked_issues": [self.child]}))

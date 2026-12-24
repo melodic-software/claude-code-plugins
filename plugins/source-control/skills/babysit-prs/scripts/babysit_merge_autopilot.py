@@ -1,5 +1,3 @@
-"""Autopilot merge-tier approval, human blocking comments, and decision-default veto."""
-
 from __future__ import annotations
 
 import importlib
@@ -38,21 +36,6 @@ def _bm() -> ModuleType:
 
 
 def approval_reports_blocking(body: str) -> bool:
-    """True when an approving review's own body reports a live blocking finding.
-
-    A distinct-bot approval can ratify the live head while its body raises a
-    structured high-severity finding; the human-blocking corpus scan deliberately
-    skips bot-authored items and GitHub can still return `reviewDecision=APPROVED`,
-    so without this check an approve-with-blocking-findings verdict would merge.
-    Only the shared classifier's *structured* severity vocabulary counts -- a
-    CRITICAL/IMPORTANT marker surviving negation redaction (`has_blocking_severity`),
-    or a P0-P3 severity badge / bracketed `[P0-P3]` marker. Prose severity words
-    (`has_blocking_text`'s "blocking"/"regression"/"must fix") are intentionally not
-    scanned: a clean approval routinely describes the fix it signs off ("resolves
-    the blocking regression"), so keying on prose would over-hold legitimate
-    approvals. This is the autopilot-tier answer to the open #621 question of
-    whether formal APPROVED-state reviews should be severity-scanned.
-    """
     return (
         has_blocking_severity(body)
         or bool(SEVERITY_BADGE_RE.search(body))
@@ -66,16 +49,6 @@ def find_distinct_bot_approval(
     head: str | None,
     approver_bot_logins: frozenset[str],
 ) -> dict[str, Any] | None:
-    """The most recent APPROVED review by a distinct bot identity on the live head.
-
-    Enforces two #476 criteria at once: author != approver (via bot identity) and
-    head SHA unchanged since review. An approval is eligible only when its author
-    is a bot (structural `[bot]`/`Bot` type, or a caller-named approver login), is
-    not the PR author (normalized login compare), and was submitted against the
-    exact live head commit -- a stale approval left on a since-superseded commit is
-    not "unchanged since review". Reviews arrive oldest-first; the last eligible
-    one wins so a re-approval on the current head is honored.
-    """
     author_norm = normalize_login_set([author_login] if author_login else [])
     approver_norm = normalize_login_set(approver_bot_logins)
     match: dict[str, Any] | None = None
@@ -107,27 +80,6 @@ def _decision_default_ratified(
     marker_ts: str,
     config: FeedbackConfig = DEFAULT_FEEDBACK_CONFIG,
 ) -> bool:
-    """True when a maintainer's latest decisive comment after the marker ratifies.
-
-    Every human-maintainer comment posted strictly after the marker is scanned and
-    the latest *decisive* signal wins: a single early ratification no longer
-    settles the question, so a maintainer who ratifies and then revokes ("not
-    approved", "do not merge") re-holds the PR for the human list. A comment is
-    decisive when it carries either an explicit ratification signal
-    (`RATIFICATION_SIGNAL_RE`) or an explicit revocation signal reusing the shared
-    veto vocabulary (`NON_APPROVAL_RE`, or `DECISION_REVOKE_RE`). Revocation is
-    tested first, so a comment mixing both reads as a revoke (fail closed). An
-    unrelated later comment ("thanks", a status question) is non-decisive and
-    leaves any prior decisive signal standing.
-
-    Ratification clears the veto only when a ratifying comment is strictly newer
-    than every revoking one, so a ratify/revoke tie at the same timestamp -- like a
-    bare marker with no decisive comment -- holds. Reactions are deliberately not
-    consulted: the reactions API carries no author association, so a reaction
-    cannot be attributed to a maintainer, and attributing it via the operator's own
-    self-logins would let pipeline automation posting under that identity clear its
-    own veto (the #450 attribution-drift hazard).
-    """
     latest_ratify = ""
     latest_revoke = ""
     for comment in comments:
@@ -148,12 +100,6 @@ def _decision_default_ratified(
 
 
 def _ref_repo(ref: dict[str, Any]) -> str | None:
-    """`owner/name` of a closing-issue reference's own repository, if present.
-
-    A PR may close an issue in a different repository; the reference carries that
-    repository, so the veto scan must read comments from it rather than assuming
-    the PR's repo (where a same-numbered issue could carry no marker).
-    """
     name = dig(ref, "repository", "name")
     login = dig(ref, "repository", "owner", "login")
     return f"{login}/{name}" if login and name else None
@@ -164,17 +110,6 @@ def evaluate_decision_default_veto(
     closing_issues: list[Any],
     config: FeedbackConfig = DEFAULT_FEEDBACK_CONFIG,
 ) -> tuple[list[str], list[str]]:
-    """Hold when a linked issue carries an unratified 'Decision defaulted' marker.
-
-    The triage lane records a defaulted (maintainer-vetoable) decision only as a
-    `Decision defaulted: X -- veto before merge` issue comment, which a
-    deterministic merge gate cannot see; the default may ride into an autopilot
-    merge only once a maintainer has ratified it. Each linked issue is read from
-    its own repository (a PR may close an issue in another repo). Marker matching
-    is deliberately loose (over-matching merely holds more for the human). Fail
-    closed: a comment-fetch failure holds the PR for the human list rather than
-    merging on an unverifiable issue.
-    """
     bm = _bm()
     blockers: list[str] = []
     held: list[str] = []
@@ -256,13 +191,6 @@ def human_blocking_logins(
     review_comments: list[dict[str, Any]] | None,
     actor_config: FeedbackConfig,
 ) -> list[str]:
-    """The logins of the people with any blocking comment, sorted (the tier).
-
-    A human blocking comment that is not a formal CHANGES_REQUESTED and not an
-    unresolved inline thread (both gated by the base gate) still halts the
-    tier: the shared blocking-text and severity predicates run over every
-    human comment.
-    """
     return sorted(
         {
             login
@@ -290,14 +218,6 @@ class _AutopilotTierRequest:
 def evaluate_autopilot_tier(
     *args: Any, **kwargs: Any
 ) -> tuple[list[str], dict[str, Any]]:
-    """Evaluate the #476 tier criteria that ride on top of the base gate.
-
-    Returns the tier's own blockers plus a self-documenting per-criterion record.
-    Every predicate is imported from the shared classifier (`babysit_classify`) so
-    the tier never re-implements authorship, bot, or blocking-text detection. Any
-    criterion failing simply adds a blocker; the caller falls back to reporting the
-    PR on the human merge-ready list, never routing around the gate.
-    """
     req = _AutopilotTierRequest(*args, **kwargs)
     bm = _bm()
     blockers: list[str] = []

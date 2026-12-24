@@ -1,5 +1,3 @@
-"""Exceptions, dataclasses, markers, and pure formatting/parsing helpers for post-merge checks."""
-
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -22,23 +20,18 @@ from babysit_util import json_object
 
 
 class PostMergeReadError(RuntimeError):
-    """A GitHub read the verdict depends on failed or returned an unknown shape."""
+    pass
 
 
 class _RunSearchCappedError(PostMergeReadError):
-    """A run listing reached RUN_SEARCH_CAP, so it may be missing runs."""
+    pass
 
 
 class PostMergeWriteError(RuntimeError):
-    """A remediation write failed."""
+    pass
 
 
 class UncoveredMergeStopError(Exception):
-    """`check(stop_uncovered=True)` found a judged merge that no listed
-    dispatch run created at or after its merge can cover, so the verdict is
-    unreadable or `needs_dispatch`. Not a `PostMergeReadError`: it ends the
-    check rather than making the verdict unreadable."""
-
     def __init__(self, number: int) -> None:
         super().__init__(f"#{number}: no dispatch run created since its merge")
         self.number = number
@@ -64,10 +57,6 @@ def is_gate_suite(suite: str) -> bool:
 
 
 def check_key(check: str) -> str:
-    """`check` (`<job>`, `<job> (<leg>)` or `<job>: <gate>`) with its job
-    name lower-cased and its spaces made hyphens, so a baseline run tested
-    before the jobs got display names (`test-bash (0)`) matches the same check
-    after (`Test Bash (0)`)."""
     job, colon, gate = check.partition(": ")
     name, paren, leg = job.partition(" (")
     return f"{name.lower().replace(' ', '-')}{paren}{leg}{colon}{gate}"
@@ -81,8 +70,6 @@ def _split_repo(repo: str) -> tuple[str, str]:
 
 
 def _login_key(login: Any) -> str:
-    """A REST login (an App is `app[bot]`), compared exactly: a User may own the
-    bare slug `app`, so the suffix is never stripped."""
     return str(login or "").strip().casefold()
 
 
@@ -128,8 +115,6 @@ class Failure:
 
 @dataclass(frozen=True)
 class Rerun:
-    """A red full run waiting for the wrapper's one `rerun-failed-jobs`."""
-
     run_id: int
     url: str
     signal: str
@@ -138,10 +123,6 @@ class Rerun:
 
 @dataclass(frozen=True)
 class Quarantine:
-    """A failing suite outside the affected set, excused from demotion: with
-    no open quarantine issue yet (`file_quarantines` files one) or under an
-    open one that has not expired (it gets a sighting comment)."""
-
     suite: str
     run_url: str
     sha: str
@@ -181,15 +162,11 @@ class PostMergeVerdict:
 
     @property
     def needs_dispatch(self) -> bool:
-        """An unverified auto-merge has no identity dispatch run covering it.
-        One run on the branch tip covers every earlier merge."""
         return self.readable and any(
             not s.verified and not s.dispatch_covered for s in self.merges
         )
 
     def is_verified(self, merge: Any) -> bool:
-        """Whether the auto-merge numbered like `merge` is verified; the
-        `verified` callable for `in_flight`. Unknown or unreadable is False."""
         number = getattr(merge, "number", None)
         return self.ok and any(
             s.verified and s.merge.number == number for s in self.merges
@@ -323,8 +300,6 @@ def _settled_state(merge: AutoMerge) -> MergeState:
 
 
 def verdict_exit(verdict: PostMergeVerdict) -> int:
-    """3 unreadable, 1 a failure, 5 an auto-merge not yet verified, else 0:
-    only 0 lets a merge proceed, so code, not prose, holds the lane."""
     if not verdict.readable:
         return EXIT_UNREADABLE
     if verdict.failures:

@@ -1,5 +1,3 @@
-"""Unattended merge-queue enqueue flow: pre-checks, stale input updates, pin, and cap verification."""
-
 from __future__ import annotations
 
 import importlib
@@ -366,18 +364,6 @@ def unattended_enqueue(
     policy: merge_policy.UnattendedPolicy,
     pending_path: Path | None,
 ) -> int:
-    """Enqueue a ready, permitted pull request its score does not hold at its pinned head (C4,
-    D4, D22), returning the exit code.
-
-    Only a merge-queue base; an armed auto-merge is disarmed and refused; the
-    kill switch and the opt-in label are read again; the pin comment is
-    posted before the enqueue and the enqueue goes nowhere without it; after
-    the enqueue the queue is
-    re-read and, when the identity entries enqueued earlier and the unverified
-    lane merges already fill `merge.max-in-flight`, this one dequeues itself.
-    In the pr-merge lane the kill switch "read again" is the value the
-    workflow passed at the start of its run, so a flip during the run does not
-    stop this enqueue."""
     bm = _bm()
     inputs = policy.inputs or {}
     pin = str(result.get("headRefOid") or "")

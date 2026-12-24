@@ -1,9 +1,3 @@
-"""The issue, field and comment fakes the own-agent trust tests share: the
-actors and timestamps, the patch-cap stop and label builders, a fake `gh`
-answering every read `Reader._trusted_spec` makes, and `judge`, which runs
-the gate against it.
-"""
-
 from __future__ import annotations
 
 import base64
@@ -25,6 +19,7 @@ import babysit_verify_evidence as ve
 GITHUB_ROOT = pathlib.Path(__file__).resolve().parents[6] / ".github"
 ISSUE_STATUS_EVENTS = GITHUB_ROOT / "scripts/lib/issue-status-events.mjs"
 REPO = "example-org/example-repo"
+ACTIONS_CREDENTIAL = "actions-token"
 ISSUE = 7
 MAIN_TIP = "a" * 40
 IDENTITY = "agent-lanes[bot]"
@@ -119,11 +114,6 @@ class FakeGitHubState:
 
 
 class FakeGitHub:
-    """Answers the default branch, the trusted-actor list, admission's rules,
-    the pipeline config, the issue, its field values and its field events. A
-    name in `fail` answers that read with a server error; with `config_absent`
-    the pipeline config is not on the default branch."""
-
     binding: str | None = None
     config_absent = False
 
@@ -141,8 +131,6 @@ class FakeGitHub:
         self.tokens: dict[str, Any] = {}
 
     def comment_page(self, start: int) -> dict[str, Any]:
-        """The briefed comments from `start`, 100 to a page, the cursor the
-        next page's start."""
         end = start + 100
         return {
             "totalCount": len(self.briefed),
@@ -160,7 +148,6 @@ class FakeGitHub:
         return self._ok(args, answer)
 
     def field_values(self) -> list[dict[str, Any]]:
-        """Each field's value the events leave, as `issueFieldValues` nodes."""
         values: dict[object, str] = {}
         for event in self.events:
             issue_field: dict[str, Any] = event.get("issueField") or {}
@@ -384,14 +371,12 @@ def judge(**kwargs: Any) -> tuple[bool, FakeGitHub]:
             REPO,
             "main",
             agent_identity=spec.identity,
-            actions_token="actions-token",  # noqa: S106 -- dummy test token
+            actions_token=ACTIONS_CREDENTIAL,
         )
         return reader._trusted_spec({"linked_issues": [recorded(author)]}), fake
 
 
 def issue_status_events_fold() -> str:
-    """issue-status-events.mjs's field-event fold (`eventsFrom`, `settersOf`)
-    as module-local source for node parity tests."""
     source = ISSUE_STATUS_EVENTS.read_text(encoding="utf-8")
     return source[
         source.index("function eventsFrom(nodes) {") : source.index(

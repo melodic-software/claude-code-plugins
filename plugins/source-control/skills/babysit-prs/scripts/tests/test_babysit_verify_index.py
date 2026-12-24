@@ -1,16 +1,6 @@
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_verify_evidence.py
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/main_review_runs.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/require_checks_runs.json
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/probe_rerun_after_success.json plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge.py plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge_async.py plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge_unattended.py plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_review_evidence.py plugins/source-control/skills/babysit-prs/scripts/babysit_merge_prefilter.py plugins/source-control/skills/babysit-prs/scripts/tests/repo_config_fake.py plugins/source-control/lib/merge-holds.mjs plugins/source-control/lib/hold-path-classes.json plugins/source-control/skills/babysit-prs/scripts/babysit_delta.py plugins/source-control/skills/babysit-prs/scripts/babysit_lease.py plugins/source-control/skills/babysit-prs/scripts/guarded_mutation.py plugins/source-control/skills/babysit-prs/scripts/refresh_pr_branch.py
-"""The verdict reader's index mode (`babysit_verify_evidence.Reader._targeted`).
-
-Expected values come from the module docstring's FAIL rules and
-write-verdict.mjs `failIndexNames`: a FAIL uploads one index artifact per tie
-(`pr-verify-index-pr-<n>`, `-sha-<head>`, `-ref-<digest>`, `-issue-<i>`)
-before the FAIL itself, the API's name filter returns every artifact of that
-exact name across runs, and the legacy FAILs file holds every FAIL uploaded
-before the index. A judgment then reads those names, never the whole listing,
-and any read that fails or does not hold its count refuses.
-"""
 
 from __future__ import annotations
 
@@ -65,8 +55,6 @@ def index(tie: str, run_id: int, n: int) -> dict[str, Any]:
 
 
 def fail(number: int, sha: str, run_id: int, suffix: str = "") -> list[dict[str, Any]]:
-    """A FAIL of pull request `number` at `sha` and the index its run
-    uploads first (write-verdict.mjs failIndexNames)."""
     issues = (
         [f"issue-{i}" for i in suffix.removeprefix("-i").split(".")] if suffix else []
     )
@@ -83,9 +71,6 @@ def fail(number: int, sha: str, run_id: int, suffix: str = "") -> list[dict[str,
 
 
 class IndexGitHub(base.FakeGitHub):
-    """The fake GitHub, answering exact-name reads page by page and each
-    run's artifacts, and counting both."""
-
     def __init__(self, *args: Any, **kwargs: Any):
         super().__init__(*args, **kwargs)
         self.name_total: dict[str, int] = {}
@@ -93,7 +78,7 @@ class IndexGitHub(base.FakeGitHub):
         self.run_reads: dict[int, list[list[dict[str, Any]]]] = {}
         self.running: list[dict[str, Any]] = []
 
-    def rest(self, args, ok, missing, kwargs):  # type: ignore[no-untyped-def]
+    def rest(self, args: Any, ok: Any, missing: Any, kwargs: Any) -> Any:
         path = next(a for a in args if a.startswith("repos/"))
         if not any(k in path for k in self.fail):
             by_name = re.fullmatch(
@@ -135,7 +120,6 @@ class IndexGitHub(base.FakeGitHub):
         return super().rest(args, ok, missing, kwargs)
 
     def whole(self) -> int:
-        """Reads of the whole listing or its count, which index mode never makes."""
         return (
             self.full_listings()
             + self.probes()
@@ -315,12 +299,6 @@ class IndexMode(IndexFixture):
 
 
 class PassOut(IndexFixture):
-    """`evidence --pass-out`: ci-status's merge-queue step hands merge-holds.mjs
-    the passes, record and closing issues this judgment read, in the shapes
-    the step read them itself (merge-holds.mjs verdictHold reads each pass's
-    run; linkHold the record and closingIssuesReferences' totalCount, number
-    and nameWithOwner), and makes no read of its own."""
-
     def setUp(self) -> None:
         super().setUp()
         config = ve.merge_policy.PipelineConfig(
@@ -470,8 +448,8 @@ class PassOut(IndexFixture):
 
     def test_a_record_that_is_not_an_object_is_read_once(self) -> None:
         fake, gh = self.pass_out_failing(None)
-        fake.records[named(HEAD, "pass")] = []  # type: ignore[assignment]
-        slept, errors = self.pass_out(gh)
+        with mock.patch.dict(fake.records, {named(HEAD, "pass"): []}):
+            slept, errors = self.pass_out(gh)
         self.assertEqual(slept, [])
         self.assertIn("not an object", errors)
 
@@ -509,12 +487,6 @@ SEED_CALL = f"name={ve.EMPTY_ETAG_SEED_NAME}&"
 
 
 class Conditional:
-    """`gh_api_with_headers` answering as GitHub did a live probe on
-    2026-11-10: an empty exact-name page answers 200 with `etag` SEED_ETAG; the
-    same read sent `If-None-Match: SEED_ETAG` for another still-empty name
-    answers gh's failure for a 304 (exit 1, stderr `gh: HTTP 304`, no body);
-    a name holding artifacts answers its 200 and another ETag."""
-
     def __init__(self, *, unasked: bool = False):
         self.unasked = unasked
         self.not_modified = 0
@@ -534,10 +506,6 @@ class Conditional:
 
 
 class AnEmptyNameReadIsANotModified(IndexFixture):
-    """Exact-name reads that send the job's empty-name ETag
-    (`Reader._seed_empty_etag`): a 304 is the empty page, so each verdict is
-    the one the unconditional reads give."""
-
     def setUp(self) -> None:
         super().setUp()
         self.listing = str(pathlib.Path(self.tmp.name, "verify-listing.json"))
@@ -634,16 +602,11 @@ MERGED_AT = "2026-10-15T20:00:00Z"
 SINCE = "2026-10-14T00:00:00Z"
 
 
-def uploaded(items: list[dict[str, Any]], at: str) -> list[dict[str, Any]]:
+def uploaded(items: list[dict[str, Any]], at: str | None) -> list[dict[str, Any]]:
     return [{**item, "created_at": at} for item in items]
 
 
 class RunsGitHub:
-    """GitHub as the per-run build reads it: the merge commit and its
-    pr-verify.yml, the verifier's runs by `created` window and by id, each
-    run's artifacts, one whole artifact listing, the rate limit, a compare of
-    a commit against main, and a verdict archive by artifact id."""
-
     def __init__(self) -> None:
         self.runs = [
             run(5, created_at="2026-10-14T03:00:00Z"),
@@ -856,7 +819,7 @@ class PerRunLegacyFails(unittest.TestCase):
 
     def test_a_listed_fail_with_no_creation_time_refuses(self) -> None:
         fake = RunsGitHub()
-        fake.artifacts[5] = uploaded(fake.artifacts[5], None)  # type: ignore[arg-type]
+        fake.artifacts[5] = uploaded(fake.artifacts[5], None)
         self.assert_refused(fake, "listed FAIL 50 of run 5 has no creation time")
 
     def test_a_checkpoint_listing_without_upload_times_is_listed_again(self) -> None:
@@ -955,8 +918,6 @@ class PerRunLegacyFails(unittest.TestCase):
         self.assert_refused(fake, "list 1 of [9]", wrote_nothing=True)
 
     def window_below_its_runs(self, size: int, total: int) -> None:
-        """A window of `size` runs whose pages claim `total`: pages are read
-        while full, never stopped at the claimed count, so the build refuses."""
         fake = RunsGitHub()
         fake.runs += [
             run(1000 + n, created_at=f"2026-10-14T04:{n // 60:02d}:{n % 60:02d}Z")

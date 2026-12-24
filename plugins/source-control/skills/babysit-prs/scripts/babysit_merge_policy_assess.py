@@ -1,5 +1,3 @@
-"""End-to-end unattended merge policy assessment orchestrator."""
-
 from __future__ import annotations
 
 import contextlib
@@ -119,7 +117,6 @@ def _read_promotion_and_eligibility(
 
 
 def assess(repo: str, number: int, **kwargs: Any) -> UnattendedPolicy:
-    """The policy readers for one pull request, in the wiring order."""
     opts = _AssessOptions(**kwargs)
     state = _init_assess_state(repo, number, opts)
     for step in (

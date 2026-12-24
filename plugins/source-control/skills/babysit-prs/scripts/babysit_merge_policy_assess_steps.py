@@ -1,5 +1,3 @@
-"""Assessment state model and precheck/post-merge phase helpers."""
-
 from __future__ import annotations
 
 import contextlib

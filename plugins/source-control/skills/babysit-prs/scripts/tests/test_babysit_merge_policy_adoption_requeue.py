@@ -1,5 +1,4 @@
 # test-scope: plugins/source-control/lib/parse-concern-value.sh
-"""Owner PR merge-queue requeues, adoption settings, and foreign/reviewed paths tests."""
 
 from __future__ import annotations
 
@@ -11,20 +10,14 @@ import unittest
 from typing import Any, ClassVar
 from unittest import mock
 
-_TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
-_SCRIPTS_DIR = str(pathlib.Path(__file__).resolve().parent.parent)
-for _path in (_SCRIPTS_DIR, _TESTS_DIR):
-    if _path not in sys.path:
-        sys.path.insert(0, _path)
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-import babysit_merge_policy_fixtures as fixtures  # noqa: E402
-
-fixtures.clear_git_env()
-
-import babysit_merge_policy as policy  # noqa: E402
-import babysit_merge_policy_files as policy_files  # noqa: E402
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
-from babysit_merge_policy_fixtures import (  # noqa: E402
+import babysit_merge_policy as policy
+import babysit_merge_policy_files as policy_files
+import babysit_merge_policy_fixtures as fixtures
+import babysit_merge_policy_gh as policy_gh
+from babysit_merge_policy_fixtures import (
     FRESH,
     IDENTITY,
     NOW_ISH,
@@ -59,8 +52,6 @@ REPO_FLOOR = policy.floor_for(FLOOR_ROWS)
 
 
 class AdoptRequeuedOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase):
-    """Merge-queue ejection requeues and adoption trusted-actors settings."""
-
     def ejected(self, **changes: Any) -> dict[str, Any]:
         enqueue = {
             "__typename": "AddedToMergeQueueEvent",
@@ -565,9 +556,6 @@ class AdoptRequeuedOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase
 
 
 class ForeignPaths(unittest.TestCase):
-    """Owner decision 2026-10-22: an adopted pull request's floor scores only
-    the paths someone other than its author touched."""
-
     LANES = 337595936
     WEB_FLOW = 19864447
     CHANGED = (".github/a.yml", ".github/o.yml", "scripts/x.sh", ".github/x.yml")
@@ -776,11 +764,6 @@ class ForeignPaths(unittest.TestCase):
 
 
 class AuthorReviewedPaths(unittest.TestCase):
-    """Owner direction 2026-10-27: a trusted person's own pull request's
-    `gate` paths only their own commits touched, on a head pr-verify passed,
-    clear on a clean security review (`diff_risk.RiskInput.author_reviewed`);
-    the lanes App's, a bot's, a `trust` path and a lane's fix never do."""
-
     GATE = ".github/scripts/pr-merge/rotation.mjs"
     TRUST = ".github/actions/request-lane-token/action.yml"
     CHANGED = frozenset({GATE, TRUST, "docs/x.md"})

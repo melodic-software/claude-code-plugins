@@ -278,8 +278,6 @@ class ReviewSupersessionTests(unittest.TestCase):
         self.assertEqual(latest[0]["state"], "APPROVED")
 
     def test_differently_cased_login_still_collapses_to_one_latest_review(self) -> None:
-        """GitHub logins are case-insensitive: 'Rev' and 'rev' are the same
-        actor, so their reviews must collapse under one latest-review key."""
         pr = _two_reviews("APPROVED", first_login="Rev")
         latest = fb.latest_reviews_by_author(pr)
         self.assertEqual(len(latest), 1)
@@ -293,16 +291,6 @@ class ReviewSupersessionTests(unittest.TestCase):
 
 
 class StaleLatestReviewsRegressionTests(unittest.TestCase):
-    """#683: a GitHub App bot's `gh pr view --json latestReviews` copy (no
-    `__typename`, no `[bot]` login suffix -- verified live against both the
-    `gh` CLI and a raw `author{login __typename}` GraphQL query for the same
-    PR: only the CLI's `--json` field selection drops the type) must not
-    survive into `collect_feedback` once `rest_hydrate_reviews` has replaced
-    `reviews` with the properly-typed REST list. Reproduces the exact
-    `chatgpt-codex-connector` "new human feedback" misclassification from the
-    issue with the same preview text.
-    """
-
     def test_hydrated_bot_review_is_not_new_human_feedback(self) -> None:
         pr = _pr(
             [],

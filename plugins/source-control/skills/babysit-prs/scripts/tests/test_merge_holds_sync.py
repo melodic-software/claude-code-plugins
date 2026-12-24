@@ -285,7 +285,7 @@ class TheThreeMatchersHoldTheSamePaths(unittest.TestCase):
     """merge-holds.mjs's matchesHoldPath and ci-status's bash `hold_patterns`
     judge each sample path alike (bash's `*` crosses `/`, Node's does not),
     and neither holds a path Python's glob_match lets through. glob_match
-    also covers what sits under a pattern and `X` for `X/**` (its docstring),
+    also covers what sits under a pattern and `X` for `X/**`,
     so the merge gate is the widest of the three, never the narrowest."""
 
     def test_each_sample_path_is_held_by_all_three_or_none(self) -> None:

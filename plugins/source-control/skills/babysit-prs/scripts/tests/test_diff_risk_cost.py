@@ -54,9 +54,6 @@ def _cost(files, **kw):
 
 class _Finding(unittest.TestCase):
     def assert_reported(self, result):
-        """Subscription or prepaid spend: reported, never a hold. This
-        repository's own pr-pipeline.yaml is also a floor path, which holds on
-        its own account."""
         codes = _codes(result)
         self.assertIn(COST_FINDING_CODE, codes)
         self.assertNotIn(COST_CODE, codes)
@@ -67,19 +64,16 @@ class _Finding(unittest.TestCase):
         )
 
     def assert_not_cost(self, result: RiskResult) -> None:
-        """No charge and no spend: nothing that can bill."""
         codes = _codes(result)
         self.assertNotIn(COST_CODE, codes)
         self.assertNotIn(COST_FINDING_CODE, codes)
 
     def assert_charge(self, wf: ChangedFile) -> None:
-        """Billed minutes off a public repository."""
         for public in (False, None):
             with self.subTest(public=public):
                 self.assertIn(COST_CODE, _codes(_cost([wf], public=public)))
 
     def assert_security_hold(self, result: RiskResult, code: str) -> None:
-        """A credential or agent-surface change: a person's hold, never cost."""
         codes = _codes(result)
         self.assertIn(code, codes)
         self.assertNotIn(COST_CODE, codes)
@@ -179,10 +173,6 @@ MODEL_WORKFLOW = (
 
 
 class ModelSpendDetections(_Finding):
-    """S&C's four detections: credential reach, pipeline spend limits, a raised
-    model-leg timeout, and a new model leg. Each reports only a line that
-    moves spend, and holds only where it starts a real charge."""
-
     def test_an_added_model_credential_reference_holds_for_security(self):
         for name in (
             "AUTOMATIONS_CLAUDE_API_KEY",
@@ -336,8 +326,6 @@ def _runner(value: str, public: bool | None = True) -> list[str]:
 
 
 class ReviewFindings(_Finding):
-    """poteto's review of the first cut: each evasion it found now holds."""
-
     def test_adoption_does_not_exempt_a_cost_change(self):
         tf = _file("infra/main.tf")
         codes = _codes(_cost([tf], floor_exempt=frozenset({"infra/main.tf"})))
@@ -784,8 +772,6 @@ class ReviewFindings(_Finding):
 
 
 class SecurityAndCostHolds(_Finding):
-    """S&C's hold findings at f5d53282: each shape its probe passed now holds."""
-
     def test_any_pipeline_change_off_the_safe_list_is_reported(self):
         for patch in (
             _patch("+  review: {review-rounds: 9}"),
@@ -899,10 +885,6 @@ def _jobs(a: str, b: str = "300", steps: str = "") -> str:
 
 
 class LowRatedShapes(_Finding):
-    """S&C's LOW-rated probe rows on #9224 (#9241): the timeout shapes that
-    bill off a public repository, a composite action's model leg, the secret
-    and runner gaps in checks the hold makes, and the accepted move."""
-
     def test_one_jobs_raise_is_not_hidden_by_another_jobs_value(self):
         patch = _patch(
             "-    timeout-minutes: 30",
@@ -1431,10 +1413,6 @@ def _detail(result, code):
 
 
 class WorkflowPrivilegeHolds(_Finding):
-    """A workflow change that widens its token or adds a privileged trigger is
-    a person's hold (owner direction 2026-10-28: an AI review alone must not
-    clear it), and no cost decision clears it."""
-
     def _change(self, base, head, patch="", status="modified", **kw):
         wf = _file(WORKFLOW, status=status, patch=patch, contents=(base, head))
         return _cost([wf], public=True, **kw)
@@ -1601,9 +1579,6 @@ class WorkflowPrivilegeHolds(_Finding):
 
 @unittest.skipUnless(workflow_yaml.yaml_module(), "PyYAML is not installed")
 class RenamedJobPairing(_Finding):
-    """With PyYAML a renamed job pairs with its old id only when the rest of
-    its body is the same, and each old job pairs once."""
-
     _change = WorkflowPrivilegeHolds._change
     assert_held = WorkflowPrivilegeHolds.assert_held
 
@@ -1624,8 +1599,6 @@ class RenamedJobPairing(_Finding):
 
 
 class WorkflowPrivilegeHoldsWithoutYaml(WorkflowPrivilegeHolds):
-    """The same holds where PyYAML is not installed: the raw-text reading."""
-
     def setUp(self):
         patcher = mock.patch.object(workflow_yaml, "yaml_module", return_value=None)
         patcher.start()
@@ -1633,9 +1606,6 @@ class WorkflowPrivilegeHoldsWithoutYaml(WorkflowPrivilegeHolds):
 
 
 class LongLineNoHold(unittest.TestCase):
-    """The main-run review folds a long diff line and reads every byte, so a
-    long line beside a lane source holds no pull request for a person."""
-
     def test_a_long_line_beside_a_lane_source_does_not_hold(self):
         for patch in (_patch("+" + "x" * 4000), _patch("+" + "\u20ac" * 700)):
             files = (
@@ -1647,10 +1617,6 @@ class LongLineNoHold(unittest.TestCase):
 
 
 class FastReadersMatchTheReference(unittest.TestCase):
-    """Generated workflow lines (nested keys, quotes, anchors, tags, flow maps,
-    comments): the linear-time readers return exactly what the reference
-    readers return, so they hold everything the reference holds."""
-
     TOKENS = (
         "uses",
         "uses:",

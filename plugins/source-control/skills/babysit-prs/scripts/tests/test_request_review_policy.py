@@ -86,12 +86,10 @@ class RunRefusesBeforeOpeningState(unittest.TestCase):
 
 
 class _ReachedError(Exception):
-    """Raised by the opener stub to prove the run got past the phrase check."""
+    pass
 
 
 class PhraseComesOnlyFromUserConfig(unittest.TestCase):
-    """The posted text is the `--trigger-phrase` value; a repository cannot supply it."""
-
     def test_cli_requires_the_flag(self) -> None:
         argv = [
             "request_review.py",

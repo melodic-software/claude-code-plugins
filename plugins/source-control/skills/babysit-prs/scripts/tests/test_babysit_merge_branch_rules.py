@@ -1,18 +1,3 @@
-"""Ruleset composition in `babysit_merge.branch_rules`.
-
-`repos/{repo}/rules/branches/{branch}` returns one rule of a given type PER
-RULESET governing the branch, not one rule overall -- the shape classic branch
-protection never produced. These tests pin the fold: every ruleset's contexts
-survive, a context required by two rulesets is reported once, and a rule
-carrying an empty context list cannot erase the contexts an earlier rule
-established (which would flip `baseUnprotected` and silently drop the
-unprotected-base hold on a non-self-authored PR). `pull_request` rules compose
-the same way, folded max/OR so the summary can only ever over-report.
-
-Network is stubbed by monkeypatching `babysit_merge`'s gh seams; no real gh
-process is spawned.
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -123,8 +108,6 @@ class BranchRulesUnionsEveryRulesetsContexts(unittest.TestCase):
 
 
 class PullRequestRulesFoldFailClosed(unittest.TestCase):
-    """`pull_request` composes too; max/OR can only ever hold more, never less."""
-
     def test_the_strictest_approval_count_wins(self) -> None:
         summary = _branch_rules(
             _pull_request_rule(required_approving_review_count=2),
@@ -140,12 +123,6 @@ class PullRequestRulesFoldFailClosed(unittest.TestCase):
         self.assertTrue(summary["requireThreadResolution"])
 
     def test_an_unreadable_count_counts_as_one_not_zero(self) -> None:
-        """Every FALSY non-int too -- the shape that keeps re-opening this hole.
-
-        `None` is the realistic one: a ruleset payload carrying the key with a
-        null value. A truthiness test reads all of these as zero, which is the
-        fail-open this fold exists to prevent.
-        """
         for raw in (None, "", 0.0, [], {}, "two", object()):
             with self.subTest(raw=raw):
                 summary = _branch_rules(
@@ -154,12 +131,10 @@ class PullRequestRulesFoldFailClosed(unittest.TestCase):
                 self.assertEqual(summary["requiredApprovingReviews"], 1)
 
     def test_an_absent_count_is_zero_not_one(self) -> None:
-        """Absence is readable: the rule states no review requirement."""
         summary = _branch_rules(_pull_request_rule())
         self.assertEqual(summary["requiredApprovingReviews"], 0)
 
     def test_a_readable_count_is_reported_as_an_int(self) -> None:
-        """`bool` is an `int` subclass; it must not leak into the summary."""
         summary = _branch_rules(
             _pull_request_rule(required_approving_review_count=True)
         )
@@ -168,14 +143,6 @@ class PullRequestRulesFoldFailClosed(unittest.TestCase):
 
 
 class AnEmptyLaterRuleCannotUnprotectTheBase(unittest.TestCase):
-    """The union keeps `baseUnprotected` honest, and with it the merge hold.
-
-    Only the first case regresses. `test_no_context_anywhere_...` passes against
-    the unfixed code too, by design: it is the over-correction guard, pinning
-    that a genuinely context-less base still reports unprotected. Do not count
-    it among the regression tests.
-    """
-
     def _evaluate(self, *rules: dict[str, Any]) -> dict[str, Any]:
         with (
             mock.patch.object(merge, "gh_json", side_effect=_gate_gh_json(rules)),
@@ -224,10 +191,6 @@ class SlashedBranchNamesAreOnePathSegment(unittest.TestCase):
 
 
 class OneRunSharesTheBaseReads(unittest.TestCase):
-    """With `BABYSIT_RUN_CACHE` named, the base's rules and the default
-    branch are read once per run within `run_cache.MAX_AGE`; a failed read
-    is never shared, and `shared=False` reads the rules fresh."""
-
     RULES: ClassVar[list[Any]] = [_status_checks_rule(CI_GATE)]
 
     def setUp(self) -> None:
@@ -280,9 +243,6 @@ class OneRunSharesTheBaseReads(unittest.TestCase):
 
 
 class AnAttendedGateReadsTheBaseFresh(unittest.TestCase):
-    """Without `--unattended`, a gate run never takes the base's rules or the
-    default branch from the run cache, whatever the cache holds."""
-
     QUEUE: ClassVar[dict[str, Any]] = {"type": "merge_queue", "parameters": {}}
 
     def test_the_rules_and_the_default_branch_are_read_fresh(self) -> None:

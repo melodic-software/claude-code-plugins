@@ -230,9 +230,6 @@ class MutationPolicyTests(unittest.TestCase):
         self.assertFalse(policy["base_repo_allowed"])
 
     def test_owner_repo_login_comparisons_are_case_insensitive(self) -> None:
-        """GitHub owner/repo/login identity is case-insensitive end to end:
-        a differently-cased base repo, headRepository nameWithOwner, and
-        allowlist entry must all still resolve as matching."""
         pr = make_pr(
             repo="Owner/Repo",
             headRepository={"nameWithOwner": "OWNER/REPO"},
@@ -317,8 +314,6 @@ class ForeignActivityTests(unittest.TestCase):
 
 
 class AttributionDriftTests(unittest.TestCase):
-    """A recorded write landing under a self-login other than the intended one."""
-
     def _config(self, intended: str = "bot") -> delta.ClassifyConfig:
         return delta.ClassifyConfig(
             allowed_owners=frozenset({"owner"}),
@@ -373,8 +368,6 @@ STUCK_ORPHAN = {
 
 
 class StuckCheckSignalTests(unittest.TestCase):
-    """A stuck check reports as a material finding, never a new blocker."""
-
     def test_stuck_check_is_material_never_a_blocker(self) -> None:
         pr = make_pr(mergeStateStatus="UNSTABLE", statusCheckRollup=[STUCK_ORPHAN])
         result = classify(pr, None)
@@ -434,8 +427,6 @@ FAILED_RUN = {
 
 
 class ApprovalHeldCheckTests(unittest.TestCase):
-    """A run held for approval escalates; it is not a failure a worker can fix."""
-
     def test_held_run_is_material_and_not_a_failing_blocker(self) -> None:
         pr = make_pr(mergeStateStatus="BLOCKED", statusCheckRollup=[HELD_RUN])
         result = classify(pr, None)
@@ -471,8 +462,6 @@ class ApprovalHeldCheckTests(unittest.TestCase):
 
 
 class SuppressibleDeltaArmTests(unittest.TestCase):
-    """Each suppressible arm: reason present only when NOT direct-gate-ready."""
-
     def _assert_arm(
         self, arm: str, pr_over: dict[str, object], prev_over: dict[str, object]
     ) -> None:
@@ -544,13 +533,6 @@ class SuppressibleDeltaArmTests(unittest.TestCase):
 
 
 class LegacyCheckIdentityMigrationTests(unittest.TestCase):
-    """The one-cycle fallback for state written before identities were persisted.
-
-    A snapshot from that generation carries only display names. The check deltas
-    must still be computed from them, or the first cycle after an upgrade reports
-    no check movement at all and silently withholds the worker it owes.
-    """
-
     @staticmethod
     def _legacy_prev(**over: object) -> dict[str, object]:
         prev = make_prev(merge_state="UNKNOWN", **over)
@@ -578,8 +560,6 @@ class LegacyCheckIdentityMigrationTests(unittest.TestCase):
 
 
 class UnsuppressibleDeltaArmTests(unittest.TestCase):
-    """Each unsuppressible arm fires even on an otherwise direct-gate-ready PR."""
-
     def test_new_blocking_feedback(self) -> None:
         result = classify(make_pr(comments=[BOT_P1]), make_prev())
         self.assertIn("new_blocking_feedback", result["needs_worker_reasons"])
@@ -603,17 +583,6 @@ class UnsuppressibleDeltaArmTests(unittest.TestCase):
 
 
 class SelfLoginHumanFeedbackExclusionTests(unittest.TestCase):
-    """The engine must not dispatch a worker onto its own prior-round replies.
-
-    A solo maintainer whose login is the configured self-login posts every
-    worker classification reply and `Fixed in <sha>` follow-up under that login.
-    Counting those as new human feedback manufactures a self-inflicted,
-    unsuppressible `new_human_blocking_feedback` dispatch that re-fires forever
-    (issue #473). The bot arms are self-filtered structurally; the human arm
-    needs an explicit self-login filter -- but only over the *new-feedback
-    deltas*, never the classification itself.
-    """
-
     SELF = frozenset({"solo"})
     CONFIG = delta.ClassifyConfig(allowed_owners=frozenset({"owner"}), self_logins=SELF)
     BLOCKING = "must fix this blocking issue"
@@ -908,8 +877,6 @@ class NonConvergenceTripwireTests(unittest.TestCase):
 
 
 class AdvisoryTripwireSnapshotTests(unittest.TestCase):
-    """The tripwire reaches a fresh worker through the snapshot, not context."""
-
     def _classify(self, rounds: dict[str, object]) -> dict[str, object]:
         return classify(make_pr(), make_prev(advisory_fix_rounds={"rounds": rounds}))
 
@@ -951,9 +918,6 @@ class AdvisoryTripwireSnapshotTests(unittest.TestCase):
 
 
 class GraphQLProvenanceTests(unittest.TestCase):
-    """A REST-hydrated PR is marked as such in its snapshot record: thread
-    resolution is unproven for it, and the merge gate will hold it."""
-
     def test_a_graphql_hydrated_pr_records_availability(self) -> None:
         self.assertTrue(
             classify(make_pr(_graphql_available=True), None)["graphql_available"]

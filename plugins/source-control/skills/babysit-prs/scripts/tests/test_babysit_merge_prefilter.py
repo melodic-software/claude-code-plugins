@@ -55,8 +55,6 @@ class HeldCandidatesNeverReachTheGate(unittest.TestCase):
     def _run(
         self, candidates: list[dict[str, Any]], argv: list[str] | None = None
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-        """Run the CLI as the workflow does, with every process and gh seam
-        refusing, so any API call fails the test."""
         refuse = mock.Mock(side_effect=AssertionError("prefilter made a call"))
         out = io.StringIO()
         with (
@@ -130,11 +128,6 @@ class HeldCandidatesNeverReachTheGate(unittest.TestCase):
 
 
 class PrefilterDropsOnlyWhatTheGateRefuses(fixtures.TierEvaluateHarness):
-    """The gate refuses each dropped input on its own, and passes each kept
-    one. The prefilter judges for pr-merge, an autonomous run, so it agrees
-    with the autonomous gate (here the autopilot tier); `needs-human` alone
-    is lifted for an attended gate (no tier, no unattended policy)."""
-
     def test_agrees_with_the_gate(self) -> None:
         cases = [
             *({"body": b} for b in HOLD_TEXT_BODIES + FREE_BODIES),

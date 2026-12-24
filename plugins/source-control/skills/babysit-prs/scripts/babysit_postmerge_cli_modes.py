@@ -1,5 +1,3 @@
-"""Secondary CLI mode handlers: preflight, uncovered-at, judge-run, and settle-from."""
-
 from __future__ import annotations
 
 import argparse
@@ -45,11 +43,6 @@ def _acting_login() -> str | None:
 
 
 def _preflight(repo: str, identity: str | None, self_logins: Collection[str]) -> int:
-    """The merge gate's identity rule and credential chokepoint alone: a lane
-    writes nothing unless both pass. With no identity given, the one the
-    repository configures on its default branch is checked (push-branch.sh's
-    lane path). Pushes are bound to the identity at push time by
-    scripts/lane-push.sh, not here."""
     pm = _pm()
     pol = pm.policy
     if identity is None:
@@ -72,9 +65,6 @@ def _preflight(repo: str, identity: str | None, self_logins: Collection[str]) ->
 
 
 def _uncovered_at(repo: str, branch: str, lane_sha: str) -> int:
-    """`--uncovered-at`: EXIT_UNCOVERED (6) when `newest_dispatch_lacks`, 0
-    when not, 3 when the read failed; a rate limit exits 75 through
-    babysit_gh. Only 6 ends a pr-merge wake; any other code runs its check."""
     pm = _pm()
     try:
         uncovered = pm.newest_dispatch_lacks(repo, branch, lane_sha)
@@ -91,11 +81,6 @@ def _check_lines(path: str) -> frozenset[str]:
 
 
 def _judge_run(args: argparse.Namespace) -> int:
-    """`--judge-run`: which of one red full run's newly failing checks demote
-    (`_Context.demoting`), with the identity read from the default branch
-    when not given. Exit 0 none, 1 some, 2 a refused identity or no check,
-    3 unreadable, 4 a quarantine write failed. Writes only with
-    --file-quarantine."""
     pm = _pm()
     pol = pm.policy
     report: dict[str, Any] = {"ok": False}
@@ -160,11 +145,6 @@ def _settle_result(settled: list[int], warnings: list[str]) -> int:
 
 
 def _settle_from(args: argparse.Namespace) -> int:
-    """`--settle-from`: mark settled each merge a readable check report lists
-    in `settle` after re-verifying it against a fresh live check. Nothing here
-    changes that check's verdict, so every outcome exits 0 and an unverified
-    entry, a failed post, or a report that cannot be read is a warning; the
-    next check lists the merge again."""
     pm = _pm()
     repo = args.repo
     path = args.settle_from

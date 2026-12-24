@@ -39,7 +39,6 @@ def _classified(**fields: object) -> dict[str, Any]:
 
 
 def replay_rollup(case: str, edit: str = "") -> list[dict[str, Any]]:
-    """`rest_check_rollup` over one recorded commit, `gh_json` serving its pages."""
     folder = CORPUS / case
 
     def pages(read: str) -> list[Any]:
@@ -80,8 +79,6 @@ def _by_name(classified: dict[str, Any], name: str) -> list[tuple[str, str, str]
 
 
 class RecordedCorpusTests(unittest.TestCase):
-    """Recorded GitHub answers (lib/fixtures/gh-reads-checks) through the REST rollup."""
-
     def test_every_check_gets_the_category_of_gh_pr_checks_bucket(self) -> None:
         for case in ("rerun", "pr-head"):
             with self.subTest(case=case):
@@ -292,8 +289,6 @@ def _use_rule(test: unittest.TestCase, program: str) -> None:
 def _queue_snapshot(
     rollups: dict[int, list[dict[str, object]]], unreadable: int | None = None
 ) -> dict[str, Any]:
-    """A queue `build_snapshot` over one PR per rollup, `unreadable` failing to load."""
-
     def view_pr(repo: str, number: int) -> dict[str, Any]:
         if number == unreadable:
             raise RuntimeError("view failed")

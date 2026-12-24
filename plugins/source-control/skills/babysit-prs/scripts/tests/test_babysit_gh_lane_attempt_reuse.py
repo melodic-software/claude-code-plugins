@@ -1,11 +1,3 @@
-"""`collect_lane_runs` uses the fresh run read as the run's latest attempt.
-
-The fixture is a recorded live pair: `GET actions/runs/{id}` and
-`GET actions/runs/{id}/attempts/{run_attempt}` for one completed
-pr-review-hosted run, with the actor, commit and repository objects (equal in
-both) left out. Those two responses differ only in `jobs_url` and `logs_url`.
-"""
-
 from __future__ import annotations
 
 import json

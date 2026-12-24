@@ -1,5 +1,3 @@
-"""Own-agent admission, triage verdict, issue size, and patch-cap trust predicates."""
-
 from __future__ import annotations
 
 import hashlib
@@ -52,11 +50,6 @@ def _text_sha256(text: str) -> str:
 
 
 def own_agent_ids(section: Any, app_id: int | None) -> frozenset[int]:
-    """admit.mjs ownAgentIds over `own-agents` (`section`, the rules file's
-    value, a missing one the default list), `lanes-app` standing for the lanes
-    App's id `app_id`. github-actions[bot] never counts, listed or not: any
-    workflow on GITHUB_TOKEN acts as it, so its filings can quote outside
-    text. A list admit.mjs loadRules refuses raises `_Unreadable`."""
     if section is None:
         section = {}
     if not is_json_object(section):
@@ -72,8 +65,6 @@ def own_agent_ids(section: Any, app_id: int | None) -> frozenset[int]:
 
 
 def own_agent_text(issue: Any, ids: frozenset[int]) -> bool:
-    """admit.mjs ownAgentText: a Bot in `ids` wrote `issue` and no account but
-    that Bot last edited it. Pure."""
     issue = json_object(issue)
     author = json_object(issue.get("author"))
     return (
@@ -87,19 +78,11 @@ def own_agent_text(issue: Any, ids: frozenset[int]) -> bool:
 
 
 def one_source_label(names: list[Any]) -> bool:
-    """Whether `names` hold exactly one `source:` label and it is well formed
-    (admit.mjs sourceLabels and SOURCE_LABEL). Both patterns fold ASCII case
-    only, as JavaScript's `i` flag folds these letters: Python's own folding
-    would take U+017F for `s`. Pure."""
     found = [n for n in names if SOURCE_PREFIX_RE.match(str(n))]
     return len(found) == 1 and SOURCE_LABEL_RE.fullmatch(str(found[0])) is not None
 
 
 def own_agent_filing(issue: Any, ids: frozenset[int]) -> bool:
-    """Whether `issue` (as `OWN_AGENT_ISSUE_QUERY` reads it) is an own-agent
-    filing as admit.mjs decide takes one, Size apart (`counted_size`): its
-    body is own-agent text, it opens with no size-split child marker, and its
-    whole label list holds one `source:` label. Pure."""
     issue = json_object(issue)
     labels = json_object(issue.get("labels"))
     nodes = labels.get("nodes")
@@ -113,10 +96,6 @@ def own_agent_filing(issue: Any, ids: frozenset[int]) -> bool:
 
 
 def admission_record(comments: list[Any], app_id: int) -> dict[str, Any] | None:
-    """lib/admission-record.mjs readAdmissionRecord over GraphQL comment
-    nodes: the newest record the lanes App (a Bot whose id is `app_id`)
-    posted, or None. An App comment opening with the marker that is not a
-    canonical, never edited record raises ValueError. Pure."""
     found: list[tuple[float, dict[str, Any]]] = []
     for comment in map(json_object, comments):
         text = comment.get("body")
@@ -167,33 +146,16 @@ def admission_record(comments: list[Any], app_id: int) -> dict[str, Any] | None:
 
 
 def hold_roles(repo: str) -> tuple[str, ...]:
-    """The hold role names for `repo` as the tracker seam holds them: the
-    human-gated and owner-decision role labels its tracker binding maps,
-    each with its role's default name. A failed binding read raises
-    `PostMergeReadError`, never a default that could miss a mapped name."""
     owner, _, name = repo.partition("/")
     return _ve().postmerge._hold_roles(owner, name)
 
 
 def binding_hold_labels(repo: str) -> tuple[str, ...]:
-    """The tracker binding's `config.hold_labels` for `repo`, or () when it
-    lists none. A failed binding read raises `PostMergeReadError`."""
     owner, _, name = repo.partition("/")
     return _ve().postmerge._hold_labels(owner, name)
 
 
 def briefed_issue(issue: Any, app_id: int | None, holds: Iterable[str] = ()) -> bool:
-    """Whether intake briefed `issue` (as `BRIEFED_ISSUE_QUERY` reads it) and
-    no one holds it: the lanes App (`app_id`) filed it, its newest admission
-    record (`admission_record`) or intake-triage's verdict (`triage_briefed`)
-    names its current title and body by sha256 (a malformed App record counts
-    neither), its labels read whole hold no `HOLD_STATES` state, none of
-    `holds` (the hold role names, `hold_roles`, and the binding's hold labels,
-    `binding_hold_labels`) and not `UNTRUSTED_PROVENANCE_LABEL`, each matched
-    in any letter case, and its body has no `hold:` line (`BRIEF_HOLD_RE`).
-    These labels hold whatever the issue's Work status is, unlike the merge check (`issue_hold_refusal`), where a
-    set Work status alone decides for a label `models.issue-status` maps.
-    Pure."""
     issue = json_object(issue)
     labels = json_object(issue.get("labels"))
     nodes = labels.get("nodes")
@@ -231,16 +193,6 @@ def briefed_issue(issue: Any, app_id: int | None, holds: Iterable[str] = ()) -> 
 
 
 def triage_briefed(comments: list[Any], app_id: int, title: str, body: str) -> bool:
-    """admit.mjs triageBriefed over GraphQL comment nodes: the first lanes App
-    (`app_id`) comment opening with `VERDICT_MARKER`, last edited by none or
-    the App, whose verdict line opens with `VERDICT_CLEAR` (second line) or,
-    under a `VERDICT_HEADING` second line, `VERDICT_CLEARED` (third line),
-    then one of `VERDICT_CLEAR_OUTCOMES`, and whose last line (`JUDGED_RE`)
-    names `title` and `body` by sha256. Pure.
-
-    The owner's standing rule and its triage-verdict reading: row L318 of
-    `docs/owner-decisions.md` in the org's architecture repository, and that
-    repository's pull request 167."""
     own = next(
         (
             comment
@@ -283,8 +235,6 @@ def _is_field_id(value: str) -> bool:
 
 
 def size_field(text: str) -> dict[str, Any]:
-    """The Size field's id and option map in the pipeline config `text`.
-    Raises `_Unreadable` when the config names none."""
     rows = _field_rows(text, SIZE_FIELD_KEY)
     field_id = rows.get("field-id", "")
     prefix = "options."
@@ -304,11 +254,6 @@ def counted_size(
     size: dict[str, Any],
     trusted: Callable[[int], bool],
 ) -> str | None:
-    """The Size key work-unblock's issueVerdict reads for admission: the
-    option `values` (REST issue-field-values rows) hold for the field `size`
-    names, when the newest of `events` (the field's timeline, oldest first)
-    set it and `trusted` takes that account; else None, never a default. Pure
-    but for `trusted`."""
     row = next(
         (r for r in map(json_object, values) if r.get("issue_field_id") == size["id"]),
         None,
@@ -329,8 +274,6 @@ def counted_size(
 
 
 def _event_time(text: Any) -> float | None:
-    """The epoch seconds of GitHub timestamp `text`, or None for what
-    JavaScript's Date.parse would read as NaN. Pure."""
     try:
         return datetime.fromisoformat(text).timestamp()
     except (TypeError, ValueError):
@@ -338,10 +281,6 @@ def _event_time(text: Any) -> float | None:
 
 
 def status_field(text: str) -> dict[str, Any] | None:
-    """The Work status field's id and `field-events-since` cutoff (epoch
-    seconds, None when unset or no time) in the pipeline config `text`, or
-    None when it holds no `models.issue-status` block, so status lives in
-    labels. Raises `_Unreadable` on a block with no field id."""
     key = _ve().merge_policy.ISSUE_STATUS_KEY
     rows = _field_rows(text, key)
     if not rows:
@@ -366,14 +305,6 @@ class _PatchCapRequest:
 
 
 def patch_cap_stopped(*args: Any, **kwargs: Any) -> bool:
-    """admit.mjs patchCapStopped: whether the lanes App's report-outcome
-    comment routed a scan-refused-patch stop to intake after a listed human
-    last added agent-ready. The App's own adds do not reset it. `comments` and
-    `events` are the issue's REST comments and events. With `status`
-    (`status_field`), as read-status.mjs statusEvents and admission-record.mjs
-    personAdmissions read it: a label add counts only before its cutoff, and a
-    listed human's set of that field to agent-ready in `field_events` (the
-    Work status query's timeline nodes) resets the stop too. Pure."""
     req = _PatchCapRequest(*args, **kwargs)
     cutoff, field = float("inf"), None
     if req.status is not None:

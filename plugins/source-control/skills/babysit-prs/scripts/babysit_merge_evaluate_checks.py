@@ -1,5 +1,3 @@
-"""Evaluation sub-checks: scope, labels, mergeability, reviews, CI rules, and stacks."""
-
 from __future__ import annotations
 
 import importlib

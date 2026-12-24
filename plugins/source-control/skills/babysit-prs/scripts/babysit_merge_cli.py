@@ -1,5 +1,3 @@
-"""CLI entry point and orchestration for babysit_merge."""
-
 from __future__ import annotations
 
 import argparse

@@ -1,13 +1,3 @@
-"""`_Context.contains`: local git first, the compare API as the fallback.
-
-Expected values come from git's `merge-base --is-ancestor` contract (exit 0
-when the first commit is an ancestor of the second, 1 when not, any other
-status an error) and GitHub's compare statuses: `ahead` or `identical` means
-the base is reachable from the head. The compare stub answers from the
-fixture repository's own `git rev-list`, so it shares no code with the local
-path it is checked against.
-"""
-
 from __future__ import annotations
 
 import itertools
@@ -21,6 +11,11 @@ import tempfile
 import unittest
 from unittest import mock
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+
+import babysit_merge_policy_gh as policy_gh
+import babysit_postmerge as pm
+
 for _leaked_git_var in (
     "GIT_DIR",
     "GIT_WORK_TREE",
@@ -32,11 +27,6 @@ for _leaked_git_var in (
 ):
     os.environ.pop(_leaked_git_var, None)
 del _leaked_git_var
-
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
-import babysit_postmerge as pm  # noqa: E402  (follows the git-env clear above)
 
 GIT_ENV = {
     "GIT_CONFIG_GLOBAL": "/dev/null",
@@ -51,7 +41,7 @@ UNKNOWN = "f" * 40
 
 
 def git(root: pathlib.Path, *args: str) -> str:
-    return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    return subprocess.run(
         [shutil.which("git") or "git", "-C", str(root), *args],
         check=True,
         capture_output=True,
@@ -87,8 +77,6 @@ def compare_status(root: pathlib.Path, base: str, head: str) -> str:
 
 
 class ApiCompare:
-    """The compare endpoint, answered from a repository's real ancestry."""
-
     def __init__(self, root: pathlib.Path | None, error: bool = False) -> None:
         self.root = root
         self.error = error
@@ -109,9 +97,6 @@ class ApiCompare:
 
 
 class AncestryRepo(unittest.TestCase):
-    """Fixture: main c1-c2-c3, side branch s1 off c1, and f1, a commit on a
-    branch that was then force-moved back to c1 (unreachable, still present)."""
-
     @classmethod
     def setUpClass(cls) -> None:
         cls.tmp = tempfile.TemporaryDirectory()
@@ -287,8 +272,7 @@ class Contains(AncestryRepo):
 
 
 def is_ancestor(root: pathlib.Path, ancestor: str, sha: str) -> bool:
-    """Git's own answer: `merge-base --is-ancestor` exits 0 or 1."""
-    code = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    code = subprocess.run(
         [
             shutil.which("git") or "git",
             "-C",
@@ -306,12 +290,6 @@ def is_ancestor(root: pathlib.Path, ancestor: str, sha: str) -> bool:
 
 
 class FirstParentChain(unittest.TestCase):
-    """`_local_contains` answers two commits on the branch's first-parent chain
-    from one `rev-list`, and every other pair from `merge-base`. Fixture: main
-    m0 m1 M1 m2 M2 m3, where M1 merges side f1-f2 (off m0) and M2 merges h1
-    (off m2), both with --no-ff, so f1, f2 and h1 are reachable only through a
-    second parent; g1 (off f1) is never merged."""
-
     @classmethod
     def setUpClass(cls) -> None:
         cls.tmp = tempfile.TemporaryDirectory()
@@ -347,7 +325,6 @@ class FirstParentChain(unittest.TestCase):
         cls.tmp.cleanup()
 
     def context(self, checkouts: list[pathlib.Path]) -> tuple[pm._Context, list[str]]:
-        """A context on `main`, and the pairs `merge-base` was spawned for."""
         spawned: list[str] = []
         real = pm.run_command
 
@@ -428,10 +405,6 @@ class FirstParentChain(unittest.TestCase):
 
 
 class LiveRepo:
-    """The compare and branch-ref endpoints, answered from a live repository's
-    real ancestry: a SHA it lacks is a 404, as GitHub answers one. `failing`
-    names compare bases that fail, and `all_fail` fails every compare."""
-
     def __init__(self, root: pathlib.Path, branch: str = "main") -> None:
         self.root = root
         self.branch = branch
@@ -444,7 +417,7 @@ class LiveRepo:
 
     def known(self, sha: str) -> bool:
         return (
-            subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+            subprocess.run(
                 [
                     shutil.which("git") or "git",
                     "-C",
@@ -480,13 +453,6 @@ class LiveRepo:
 
 
 class TipMoved(unittest.TestCase):
-    """The branch moved after the local clone was made: its live tip is not in
-    the clone, so `contains(sha, ctx._branch_tip())` asks whether each run's
-    head is on a tip only the compare API knows. Fixture: live main
-    m0..m19 with side commit s1 off m3; the clone is made at m19; then live
-    main gains n1 and n2. The verdict for each commit must equal a
-    compare-only judgment."""
-
     @classmethod
     def setUpClass(cls) -> None:
         tmp = tempfile.TemporaryDirectory()
@@ -587,11 +553,6 @@ class TipMoved(unittest.TestCase):
 
 
 class GreenMainAncestry(AncestryRepo):
-    """`_GreenMain.ahead` and `on_main` (a demotion's recovery) answer from a
-    local clone as the compare API would (`ahead`: the base is a strict
-    ancestor), and fall back to the API for whatever the clone cannot decide.
-    Fixture: `AncestryRepo`'s repository, main c1-c2-c3 and side s1 off c1."""
-
     def green(
         self, checkouts: list[pathlib.Path], tip: str
     ) -> tuple[pm.policy._GreenMain, list[str]]:
@@ -657,11 +618,6 @@ class GreenMainAncestry(AncestryRepo):
 
 
 class NewestDispatchLacks(AncestryRepo):
-    """`newest_dispatch_lacks` (pr-merge's `--uncovered-at` pre-check) asks
-    real git whether the newest dispatch run's head holds the lane merge: True
-    only when git says it does not. Fixture: `AncestryRepo`'s repository, main
-    c1-c2-c3 and side s1 off c1."""
-
     def lacks(self, checkouts: list[pathlib.Path], lane: str, head: str) -> bool:
         fixture = pathlib.Path(__file__).resolve().parent / "fixtures" / "postmerge"
         row = json.loads((fixture / "workflow-run.json").read_text(encoding="utf-8"))

@@ -28,9 +28,6 @@ def _fail(stderr: str, stdout: str = "") -> subprocess.CompletedProcess[str]:
 
 
 class FakeGh:
-    """`responses` answers for the team YAML; any other file path fails the
-    test, so a read of the retired `.claude/source-control.md` is visible."""
-
     def __init__(
         self,
         responses: dict[str, subprocess.CompletedProcess[str]],
@@ -354,9 +351,6 @@ class YamlCase(unittest.TestCase):
 
 
 class PolicyYamlTests(YamlCase):
-    """The seven repository-policy keys from the YAML alone, read from the
-    default branch; the retired `.claude/source-control.md` is never read."""
-
     def resolve(self, fallback: dict[str, str | None]) -> rc.EffectiveConfig:
         with contextlib.redirect_stderr(io.StringIO()):
             return rc.resolve("o/r", fallback)
@@ -445,9 +439,6 @@ class PolicyYamlTests(YamlCase):
 
 
 class LoopKeyTests(YamlCase):
-    """The four loop keys: the YAML, then the defaults, read from the default
-    branch; the retired `.claude/source-control.md` is never read."""
-
     def test_the_yaml_sets_the_loop_keys_by_itself(self) -> None:
         gh = self.fake(
             yaml="babysit_loop_merge: human-only\nbabysit_loop_tier: autopilot\n",

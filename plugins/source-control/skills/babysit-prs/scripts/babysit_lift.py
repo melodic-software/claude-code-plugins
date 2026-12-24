@@ -1,20 +1,4 @@
 #!/usr/bin/env python3
-"""Lift evidence for canary, revert and read-back demotion records.
-
-`canary-block` and `revert-block` print the lift block
-(`babysit_merge_policy.lift_block`) that file-demotion-issues.yml writes
-into a record it files: the lines the silent-revert canary attributes to a
-culprit in the pushed commits (`scripts/check-silent-revert.sh`'s
-DELETED_SINK), or the lines the revert commits deleted. Exit 0 with the block
-on stdout; 1 when no block can be written (the scan could not run, a path is
-unusable, or the block is over `LIFT_BLOCK_LIMIT`).
-
-`close` closes each open canary, revert or read-back record that has lifted
-by the merge gate's own rule (`babysit_merge_policy._lift`): a comment naming
-the evidence, the human-gated role label removed, closed as completed. A
-record that has not lifted, or whose read fails, is left as it is.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -36,16 +20,12 @@ from babysit_util import json_object
 
 def _git(repo_dir: str, *args: str) -> bytes:
     git_bin = shutil.which("git") or "git"
-    return subprocess.run(  # noqa: S603 -- runs resolved git with fixed subcommand args
+    return subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         [git_bin, "-C", repo_dir, *args], check=True, capture_output=True
     ).stdout
 
 
 def canary_lines(repo_dir: str, commits: list[str]) -> list[tuple[str, bytes]]:
-    """`(path, line)` for each line `repo_dir`'s own canary
-    (`scripts/check-silent-revert.sh`, which scans the repository it sits in)
-    attributes to a culprit in `commits`, scanned one at a time. Raises when a
-    scan cannot run (exit 2) or the sink names a line it cannot parse."""
     lines: list[tuple[str, bytes]] = []
     script = str(Path(repo_dir).resolve() / "scripts/check-silent-revert.sh")
     bash = policy.resolve_bash(os.environ, sys.platform, lambda p: Path(p).is_file())
@@ -55,7 +35,7 @@ def canary_lines(repo_dir: str, commits: list[str]) -> list[tuple[str, bytes]]:
         sink = Path(tmp) / "deleted"
         for commit in commits:
             sink.write_bytes(b"")
-            proc = subprocess.run(  # noqa: S603 -- runs resolved bash on repository canary script
+            proc = subprocess.run(  # noqa: S603  # false-positive: no shell, bash comes from resolve_bash and runs the repository's own canary, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
                 [bash, script, "--commit", commit],
                 cwd=repo_dir,
                 env=os.environ | {"DELETED_SINK": str(sink)},
@@ -74,7 +54,6 @@ def canary_lines(repo_dir: str, commits: list[str]) -> list[tuple[str, bytes]]:
 
 
 def _deleted(diff: bytes) -> Iterator[tuple[str, bytes]]:
-    """`(path, line)` for each deleted line of a `git diff -U0` patch."""
     path = None
     in_hunk = False
     for line in diff.split(b"\n"):
@@ -92,8 +71,6 @@ def _deleted(diff: bytes) -> Iterator[tuple[str, bytes]]:
 
 
 def revert_lines(repo_dir: str, commits: list[str]) -> list[tuple[str, bytes]]:
-    """`(path, line)` for each line the revert `commits` deleted against
-    their first parent."""
     lines: list[tuple[str, bytes]] = []
     for commit in commits:
         diff = _git(
@@ -157,8 +134,6 @@ def _close_record(repo_path: str, number: int, label: str, lift: policy.Lift) ->
 
 
 def close_lifted(repo: str, identity: str | None) -> int:
-    """Close each open record of either filer that has lifted; returns the
-    number closed."""
     owner, name = policy._split_repo(repo)
     filers = [policy.DEMOTION_FILER, *([identity] if identity else [])]
     human = partial(

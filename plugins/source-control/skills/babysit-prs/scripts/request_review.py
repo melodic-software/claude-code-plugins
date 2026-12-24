@@ -48,14 +48,6 @@ from guarded_mutation import (
 
 
 def build_trigger_config(args: argparse.Namespace, repo: str) -> ReviewTriggerConfig:
-    """The trigger config for one repository.
-
-    The phrase and reviewer logins are `userConfig`-only: the flags are their
-    only source, and a repository's own declaration of either is ignored, so the
-    posted comment text is never repository-chosen. The repository config is
-    still resolved, so an unreadable one raises `RepoConfigError` and the run
-    refuses before it opens any state.
-    """
     effective = repo_policy.resolve(repo, repo_policy.fallback_from_args(args))
     return ReviewTriggerConfig(
         trigger_phrase=effective.review_trigger_phrase or "",
@@ -67,17 +59,6 @@ def build_trigger_config(args: argparse.Namespace, repo: str) -> ReviewTriggerCo
 
 
 def allowed_owners_from_policy(policy: dict[str, Any]) -> frozenset[str]:
-    """Rebuild the owner allowlist the snapshot already blessed for this PR.
-
-    The snapshot computed and stored `mutation_policy` under the configured
-    watched-owner set, and this run only reaches the live re-check after the
-    stored policy proved the base repository review-trigger-allowed -- so the
-    base and head owners it recorded were both inside that set. Re-deriving
-    `head_repository_scope` on the LIVE PR against exactly those two owners
-    re-checks archived-status and ownership drift without re-importing any
-    ambient owner configuration; deriving the allowlist from the live PR's own
-    owners instead would make it trivially true and detect no drift at all.
-    """
     owners = {str(policy.get(key) or "") for key in ("base_owner", "head_owner")}
     return frozenset(owner for owner in owners if owner)
 

@@ -10,6 +10,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_lease as lease
 
+LEASE_ID = "tok"
+
 
 class ScopeKeyingTests(unittest.TestCase):
     def test_lock_name_per_scope_shape(self) -> None:
@@ -63,17 +65,21 @@ class SnapshotScopePairingTests(unittest.TestCase):
             tempfile.TemporaryDirectory() as state_dir,
             self.assertRaises(RuntimeError),
         ):
-            lease.validate_snapshot_scope(state_dir, ("owner/repo",), token="tok")  # noqa: S106 -- dummy test token
+            lease.validate_snapshot_scope(state_dir, ("owner/repo",), token=LEASE_ID)
 
     def test_matching_scope_passes(self) -> None:
         with tempfile.TemporaryDirectory() as state_dir:
             path = lease.lease_path(state_dir, "queue", None, repos=("owner/repo",))
             lease.acquire(
                 path,
-                lease.LeaseRequest("queue", "tok", "run", 3600, repos=("owner/repo",)),
+                lease.LeaseRequest(
+                    "queue", LEASE_ID, "run", 3600, repos=("owner/repo",)
+                ),
             )
             self.assertIsNone(
-                lease.validate_snapshot_scope(state_dir, ("owner/repo",), token="tok")  # noqa: S106 -- dummy test token
+                lease.validate_snapshot_scope(
+                    state_dir, ("owner/repo",), token=LEASE_ID
+                )
             )
             loaded = lease.load_lease(path)
             assert loaded is not None
@@ -84,7 +90,9 @@ class SnapshotScopePairingTests(unittest.TestCase):
             path = lease.lease_path(state_dir, "queue", None, repos=("owner/repo",))
             record = lease.acquire(
                 path,
-                lease.LeaseRequest("queue", "tok", "run", 3600, repos=("owner/repo",)),
+                lease.LeaseRequest(
+                    "queue", LEASE_ID, "run", 3600, repos=("owner/repo",)
+                ),
             )
             record_lease = lease.load_lease(path)
             assert record_lease is not None

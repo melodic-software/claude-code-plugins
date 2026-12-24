@@ -1,5 +1,3 @@
-"""Recurring-schedule, drift, vendored-copy, and incident spec trust rules."""
-
 from __future__ import annotations
 
 import importlib
@@ -27,16 +25,11 @@ def _ve() -> ModuleType:
 
 
 def is_bot_actor(actor: Any, bot_id: Any) -> bool:
-    """Whether GraphQL `actor` is the Bot whose databaseId is `bot_id`."""
     actor = json_object(actor)
     return actor.get("__typename") == "Bot" and actor.get("databaseId") == bot_id
 
 
 def recurring_row(issue: Any, schedule: Any) -> bool:
-    """resolve-pr.mjs recurringSpec: whether `issue` (as `ACTIONS_ISSUE_QUERY`
-    reads it) is one github-actions[bot] filed whose body has exactly one
-    marker line naming exactly one titled row of `schedule`, the default
-    branch's. Pure."""
     issue = json_object(issue)
     body = issue.get("body")
     marks = SCHEDULE_MARKER_RE.findall(body) if isinstance(body, str) else []
@@ -55,8 +48,6 @@ def recurring_row(issue: Any, schedule: Any) -> bool:
 
 
 def actions_bot_only(issue: Any) -> bool:
-    """admit.mjs actionsBotOnly: whether github-actions[bot] wrote `issue`
-    (as `ACTIONS_ISSUE_QUERY` reads it) and nobody else last edited it. Pure."""
     issue = json_object(issue)
     return is_bot_actor(issue.get("author"), ACTIONS_BOT_ID) and (
         issue.get("lastEditedAt") is None
@@ -65,10 +56,6 @@ def actions_bot_only(issue: Any) -> bool:
 
 
 def drift_issue(issue: Any) -> str | None:
-    """resolve-pr.mjs driftSpec's issue half (admit.mjs driftIssue): the
-    upstream id when `issue` is one github-actions[bot] wrote and
-    nobody else last edited, whose line 1 carries the upstream-drift marker
-    and line 2 is the vendored-copy lead scripts/upstream-drift-issues.sh writes."""
     issue = json_object(issue)
     body = issue.get("body")
     if not actions_bot_only(issue) or not isinstance(body, str):
@@ -87,9 +74,6 @@ def drift_issue(issue: Any) -> str | None:
 
 
 def main_red_incident(issue: Any) -> bool:
-    """resolve-pr.mjs mainRedIncident: whether `issue` is a main-red incident
-    the monitoring lane filed: github-actions[bot] wrote it and nobody else
-    last edited it, under the lane's exact title and marker line. Pure."""
     issue = json_object(issue)
     body = issue.get("body")
     return (
@@ -101,14 +85,10 @@ def main_red_incident(issue: Any) -> bool:
 
 
 def _whole_listing(files: Any) -> TypeGuard[list[Any]]:
-    """Whether `files` is a non-empty listing under GitHub's compare cap."""
     return is_json_array(files) and 0 < len(files) < _ve().COMPARE_FILES_CAP
 
 
 def vendored_plugin(text: Any, id: str) -> str | None:
-    """admit.mjs vendoredRows for one id: the plugin the rows of `text`
-    name for `id`, or None when none does, two plugins claim it, a row for it
-    does not parse, or a row for it lacks `files-only`. Pure."""
     if not isinstance(text, str):
         return None
     lines = [
@@ -132,8 +112,6 @@ VENDOR_INERT_RE = re.compile(r".*\.(?:md|jsonc)|LICENSE")
 
 
 def vendored_path(plugin: Any, name: Any) -> bool:
-    """resolve-pr.mjs vendoredPath: a changelog fragment directly under
-    `.changes/<plugin>/`, or an inert skill file under `plugins/<plugin>/skills/`."""
     if not isinstance(plugin, str) or not isinstance(name, str):
         return False
     fragment = f".changes/{plugin}/"
@@ -169,8 +147,6 @@ PRECOMPUTE_FENCE_RE = re.compile(r"(?:`{3,}|~{3,})\s*!")
 
 
 def skill_file(name: Any) -> bool:
-    """resolve-pr.mjs skillFile: a SKILL.md under a plugin's skills/ and
-    outside a vendor/ baseline below the skill directory. Pure."""
     return (
         isinstance(name, str)
         and SKILL_FILE_RE.fullmatch(name) is not None
@@ -179,9 +155,6 @@ def skill_file(name: Any) -> bool:
 
 
 def _skill_surface(text: Any) -> tuple[list[str], list[str]] | None:
-    """resolve-pr.mjs skillSurface: the frontmatter with each sync stamp's
-    value dropped, and every body line holding `` !` ``; None with no closed
-    frontmatter or a fenced precompute. Pure."""
     lines = text.split("\n") if isinstance(text, str) else []
     if not lines or lines[0] != "---" or "---" not in lines[1:]:
         return None
@@ -196,9 +169,6 @@ def _skill_surface(text: Any) -> tuple[list[str], list[str]] | None:
 
 
 def skill_text_safe(base: Any, head: Any) -> bool:
-    """resolve-pr.mjs skillTextSafe: the SKILL.md change from `base` to
-    `head` leaves its frontmatter but for sync stamp values, and its inline
-    precompute lines, as they were, with no fenced precompute. Pure."""
     before = _skill_surface(base)
     return before is not None and before == _skill_surface(head)
 
@@ -206,8 +176,6 @@ def skill_text_safe(base: Any, head: Any) -> bool:
 def _vendored_skill_safe(
     file: dict[str, Any], texts: dict[str, tuple[str, str]]
 ) -> bool:
-    """resolve-pr.mjs vendoredSkillSafe, with `texts` the base and head
-    texts read per modified skill_file. Pure."""
     if skill_file(file.get("previous_filename")):
         return False
     name = file.get("filename")
@@ -222,8 +190,6 @@ def _vendored_skill_safe(
 def vendored_scope(
     files: Any, plugin: str, texts: dict[str, tuple[str, str]] | None = None
 ) -> bool:
-    """resolve-pr.mjs driftSpec's changed-file half for a vendored-copy
-    issue."""
     if not _whole_listing(files):
         return False
 

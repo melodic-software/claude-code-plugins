@@ -152,15 +152,13 @@ def _malformed(text: str) -> bool:
 
 
 def limit(text: str | None, default: int) -> int:
-    """A `merge.skip-unchanged` limit: empty is `default`, a whole number is
-    itself, anything else is 0 (off)."""
     if text is None or text.strip() in ("", "null"):
         return default
     return 0 if _malformed(text) else int(text)
 
 
 def _git(base: Path, *args: str) -> str:
-    proc = subprocess.run(  # noqa: S603 -- runs resolved git with fixed read arguments
+    proc = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         [shutil.which("git") or "git", "-C", str(base), *args],
         capture_output=True,
         text=True,
@@ -172,9 +170,6 @@ def _git(base: Path, *args: str) -> str:
 
 
 def main_inputs(base: Path) -> dict[str, str]:
-    """The blob or tree id of each `MAIN_PATHS` entry at the clone's HEAD,
-    `absent` for a path it lacks. Raises `RuntimeError` when the clone has
-    no HEAD or its tree does not read."""
     head = _git(base, "rev-parse", "--verify", "HEAD^{commit}").strip()
     listed = _git(base, "ls-tree", "-z", "--full-tree", head, "--", *MAIN_PATHS)
     ids = {
@@ -189,10 +184,6 @@ def main_inputs(base: Path) -> dict[str, str]:
 
 
 def standards_input(base: Path, team_yaml: str | None) -> str:
-    """The digest of the standards trusted list the gate reads when the
-    clone's team YAML, the blob `team_yaml` (None when it has none), opts in
-    (`merge_policy.reads_standards`), else `unread`. Raises `RuntimeError`
-    when either read fails."""
     text = None if team_yaml is None else _git(base, "cat-file", "blob", team_yaml)
     try:
         standards = merge_policy.opts_in_to_standards(text)
@@ -220,8 +211,6 @@ def read_states(
     numbers: list[int],
     graphql: Callable[[list[str]], Any] | None = None,
 ) -> tuple[dict[int, dict[str, Any]], int]:
-    """Each pull request's GraphQL node, by number, and the summed query
-    cost. A chunk whose query fails is left out, so its candidates gate."""
     owner, name = repo.split("/", 1)
     states: dict[int, dict[str, Any]] = {}
     cost = 0
@@ -268,10 +257,6 @@ def _complete(connection: Any, limit_: int) -> list[dict[str, Any]] | None:
 
 
 def pr_state(node: Mapping[str, Any]) -> dict[str, Any] | None:
-    """The key's view of one GraphQL node, or None when any part of it is
-    missing or cut short, or when its issue is a `Refs:` one
-    (`merge_policy.refs_issue`), whose update times this read does not carry:
-    such a pull request is gated every run."""
     commits = json_array(json_object(node.get("commits")).get("nodes"))
     commit = json_object(json_object(commits[0]).get("commit")) if commits else {}
     head = node.get("headRefOid")
@@ -346,8 +331,6 @@ def pr_state(node: Mapping[str, Any]) -> dict[str, Any] | None:
 
 
 def verdicts(listing: Iterable[Any], number: int, head: str) -> list[list[Any]]:
-    """The unexpired verdict artifacts naming this pull request or its head:
-    [id, name], by id."""
     found = []
     for item in map(json_object, listing):
         match = verify_evidence.verdict_name(str(item.get("name") or ""))
@@ -365,7 +348,6 @@ def state_key(
     main: Mapping[str, str],
     rung_cap: str,
 ) -> str:
-    """The SHA-256 of every input the key covers, as canonical JSON."""
     body = {
         "v": VERSION,
         "pr": candidate.get("number"),
@@ -380,9 +362,6 @@ def state_key(
 
 
 def _row(value: Any, number: int) -> dict[str, Any] | None:
-    """A refused summary row rebuilt from a stored one, or None: a stored
-    row is untrusted, so only its reason, report-only flag and blockers are
-    kept, and it never reads as ready, enqueued, merged or dispatched."""
     row = json_object(value)
     if row.get("pr") != number or row.get("exit") != 10:
         return None
@@ -429,7 +408,6 @@ def prior(
     key: str,
     window: SkipWindow,
 ) -> dict[str, Any] | None:
-    """A stored record that still holds for this key at `window.at`, else None."""
     entry = json_object(entry)
     value = json_object(entry.get("value"))
     judged = _time(entry.get("at"))
@@ -460,8 +438,6 @@ def select(
     *,
     window: SkipWindow,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
-    """The candidates to gate, the summary rows of those skipped, and the
-    skipped ones' records as the next run should find them."""
     kept: list[dict[str, Any]] = []
     skipped: list[tuple[dict[str, Any], dict[str, Any]]] = []
     for candidate in candidates:
@@ -512,11 +488,6 @@ def keys_for(
     candidates: list[dict[str, Any]],
     inputs: KeysInputs,
 ) -> tuple[dict[int, dict[str, Any]], int]:
-    """Each candidate's key, head and whether it may be skipped at all, and
-    the GraphQL cost spent. With `inputs.own_verdicts` (the reader's index mode,
-    `Reader.own_verdicts`) each candidate's verdicts are read by exact name
-    instead of from the whole listing. Raises `RuntimeError` when the clone
-    or the artifact reads fail, so nothing is skipped."""
     own_verdicts = inputs.own_verdicts
     main = main_inputs(inputs.base)
     artifacts = inputs.listing() if own_verdicts is None else []
@@ -644,9 +615,6 @@ def run_filter(args: argparse.Namespace) -> int:
 
 
 def stable(output: Mapping[str, Any]) -> bool:
-    """Whether a gate process's output leaves nothing for the next one to
-    do: no error, no failed write, no pending merge request, no queue
-    state, and only review re-run reports the next gate repeats."""
     unattended = json_object(output.get("unattended"))
     writes = unattended.get("writes")
     reruns = output.get("aiReviewReruns", [])
@@ -671,7 +639,6 @@ def record(
     outputs: Callable[[int], Mapping[str, Any] | None],
     run_id: str,
 ) -> dict[str, Any]:
-    """The `SECTION` the next run starts from."""
     keyed = json_object(keys.get("keys"))
     carried = json_object(keys.get("carried"))
     earlier = json_object(keys.get("prior"))

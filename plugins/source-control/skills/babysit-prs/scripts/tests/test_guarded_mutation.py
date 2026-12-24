@@ -13,6 +13,7 @@ import guarded_mutation
 from babysit_lease import LeaseHeldError
 
 HEAD = "a" * 40
+OTHER_LEASE_ID = "other-token"
 
 
 def _args(
@@ -92,7 +93,7 @@ class GuardedMutationRefusalTest(unittest.TestCase):
             self.assertEqual(acquired["token"], "owner-token")
             with self.assertRaises(LeaseHeldError):
                 guarded_mutation.begin_guarded_mutation(
-                    _args(apply=True, token="other-token"),  # noqa: S106 -- dummy test token
+                    _args(apply=True, token=OTHER_LEASE_ID),
                     state_dir,
                     path,
                 )

@@ -9,6 +9,10 @@ import tempfile
 import unittest
 from typing import Any, ClassVar
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+
+import babysit_check_inputs as check_inputs
+
 for _leaked_git_var in (
     "GIT_DIR",
     "GIT_WORK_TREE",
@@ -20,10 +24,6 @@ for _leaked_git_var in (
 ):
     os.environ.pop(_leaked_git_var, None)
 del _leaked_git_var
-
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-
-import babysit_check_inputs as check_inputs  # noqa: E402  (after the git-env clear)
 
 GIT_ENV = {
     "GIT_CONFIG_GLOBAL": "/dev/null",
@@ -88,10 +88,6 @@ class OriginCase(unittest.TestCase):
 
 
 class ChangedSinceMergeBase(OriginCase):
-    """origin: main A -> B (registry) -> C (README); feat A -> P (feat.txt);
-    canon A -> K (the registered canonical); copy A -> Y (a copy B
-    registers)."""
-
     p: ClassVar[str]
     k: ClassVar[str]
     y: ClassVar[str]
@@ -248,10 +244,6 @@ class ChangedSinceMergeBase(OriginCase):
 
 
 class SharedCopySources(OriginCase):
-    """origin: main A registers lib/a.sh and lib/b.sh, each with one copy; a
-    pull request branches from A, then main changes a canonical or the
-    registry."""
-
     @classmethod
     def setUpClass(cls) -> None:
         super().setUpClass()

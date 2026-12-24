@@ -36,7 +36,6 @@ class ParsesOncePerProcess(unittest.TestCase):
         )
 
     def other_process_writes(self, data: dict) -> None:
-        """Another gate process's write: a new file renamed into place."""
         tmp = self.path.with_name("other.tmp")
         tmp.write_text(json.dumps(data), encoding="utf-8")
         tmp.replace(self.path)

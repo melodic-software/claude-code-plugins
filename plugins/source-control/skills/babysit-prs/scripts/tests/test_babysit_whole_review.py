@@ -213,8 +213,6 @@ class WantedForAnUnboundRerun(unittest.TestCase):
 
 
 class RequestForAnUnboundRerun(unittest.TestCase):
-    """The caps `request` applies once `wanted` admits a refused rerun."""
-
     AT = datetime(2026, 11, 18, 12, 0, tzinfo=UTC)
 
     def setUp(self) -> None:
@@ -258,18 +256,12 @@ class RequestForAnUnboundRerun(unittest.TestCase):
 
 
 class RequestForARetargetedReview(RequestForAnUnboundRerun):
-    """The same caps once `wanted` admits a review from before the retarget."""
-
     def setUp(self) -> None:
         lanes = (unbound(REVIEW, RETARGETED), BOUND_SECURITY)
         self.assertTrue(wr.wanted(None, scored(*lanes), lanes))
 
 
 class RequestCommand(unittest.TestCase):
-    """`request` and `toggle` (invoked manually; no automated workflow calls
-    them): the gate's caps on the prior reasons comment read from stdin, then
-    the draft toggle once the record is written."""
-
     def run_cli(self, argv: list[str], stdin: str = "") -> tuple[int, Any]:
         out = io.StringIO()
         with (

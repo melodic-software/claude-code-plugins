@@ -1,13 +1,4 @@
 # test-scope: plugins/source-control/.claude-plugin/plugin.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/postmerge/merged-pr.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/postmerge/workflow-run.json
-"""The attempt answers the post-merge check carries in its attempts file.
-
-A completed attempt's job list cannot change, so `_Context.failing_checks`
-keeps its answer in the file named in `BABYSIT_POSTMERGE_ATTEMPTS`
-(currently unused by workflows). Job and annotation shapes
-follow the jobs API as `test_babysit_postmerge` fakes it; the expected checks
-are worked by hand from `failing_checks`' rule that a failed job with no failure
-annotation counts as one check under its own name.
-"""
 
 from __future__ import annotations
 
@@ -40,9 +31,9 @@ from test_babysit_postmerge import (
     failed_job,
     failure_annotation,
     schedule_run,
-    setUpModule,  # noqa: F401  (run by unittest)
-    tearDownModule,  # noqa: F401  (run by unittest)
 )
+from test_babysit_postmerge import setUpModule as setUpModule
+from test_babysit_postmerge import tearDownModule as tearDownModule
 
 OWNER, NAME = REPO.split("/")
 KEY = "31:2"
@@ -92,8 +83,6 @@ def entry(**overrides: Any) -> dict[str, Any]:
 
 
 class AttemptJobsCase(CheckCase):
-    """Schedule run 31 on LATER_SHA, red again on its attempt 2."""
-
     def setUp(self) -> None:
         super().setUp()
         tmp = tempfile.TemporaryDirectory(prefix="attempt-jobs-")
