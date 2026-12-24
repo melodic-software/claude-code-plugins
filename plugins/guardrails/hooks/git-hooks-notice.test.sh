@@ -24,15 +24,13 @@ args=("$ROOT/lib/prerequisites.mjs" probe "$ROOT")
 
 REPO="$WORK/repo"
 git init -q -b main "$REPO"
-n=0
 run_row() {
-  n=$((n + 1))
   ((${#args[@]})) || return 0
-  printf '{"session_id":"s%d"}' "$n" |
+  printf '{"session_id":"%s"}' "$1" |
     env CLAUDE_PROJECT_DIR="$REPO" CLAUDE_PLUGIN_DATA="$WORK/data" node "${args[@]}" 2>/dev/null
 }
 
-out="$(run_row)"
+out="$(run_row s1)"
 expect "a clone without the entries is told how to install them" yes \
   "$(grep -qF '/guardrails:setup apply install-git-hooks' <<<"$out" && echo yes)"
 
@@ -41,7 +39,7 @@ for e in $(jq -r '.entries[].name' "$ROOT/git-hooks/entries.json"); do
 done
 expect "the decline recorded its per-clone key" true \
   "$(git -C "$REPO" config --local --get checks.guardrails.pre-commit-content.declined)"
-expect "every entry declined keeps the row quiet" "" "$(run_row)"
+expect "every entry declined keeps the row quiet" "" "$(run_row s2)"
 
 echo "git-hooks-notice: $PASS passed, $FAIL failed"
 ((FAIL == 0))
