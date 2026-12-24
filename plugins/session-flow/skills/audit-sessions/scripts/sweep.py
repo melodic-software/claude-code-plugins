@@ -113,6 +113,7 @@ JUDGED_NOTE = (
     " and change no measured finding."
 )
 VERDICTS = ("correction", "not-correction")
+Verdicts = dict[str, dict[str, Any]]
 EXCERPT_KEYS = ("project", "session", "started", "excerpt")
 CANDIDATE_KEYS = ("turn_id", "project", "session", "started", "flags", "excerpt")
 
@@ -553,11 +554,11 @@ def print_turns(
     return 0
 
 
-def load_verdicts(path: Path) -> dict[str, dict]:
-    entries = json.loads(path.read_text(encoding="utf-8"))
+def load_verdicts(path: Path) -> Verdicts:
+    entries: Any = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(entries, list):
         raise ValueError(f"{path}: not a JSON array of verdicts")
-    verdicts: dict[str, dict] = {}
+    verdicts: Verdicts = {}
     for entry in entries:
         turn_id = entry.get("turn_id") if isinstance(entry, dict) else None
         if (
@@ -575,7 +576,7 @@ def load_verdicts(path: Path) -> dict[str, dict]:
 
 
 def judged_section(
-    turns: list[dict], verdicts: dict[str, dict], scope: str, catalog: set[str] | None
+    turns: list[dict], verdicts: Verdicts, scope: str, catalog: set[str] | None
 ) -> dict:
     ids = {turn["turn_id"] for turn in turns}
     findings = [
@@ -759,7 +760,7 @@ class SweepError(Exception):
 class SweepInputs(NamedTuple):
     canaries: list[dict[str, Any]]
     rules_file: dict[str, Any]
-    verdicts: dict[str, dict] | None
+    verdicts: Verdicts | None
     md_out: Callable[[str], str]
     sources: transcript_sources.Sources | None
     data_dir: Path
@@ -961,10 +962,8 @@ def _load_sweep_inputs(args: argparse.Namespace) -> SweepInputs:
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise SweepError(str(exc), 2) from exc
     if skipped:
-        raise SweepError(
-            f"{skipped} store files unreadable or not {census.RECORD_SCHEMA}; re-run collect",
-            2,
-        )
+        message = f"{skipped} store files unreadable or not {census.RECORD_SCHEMA}; re-run collect"
+        raise SweepError(message, 2)
     return SweepInputs(
         canaries, rules_file, verdicts, md_out, sources, data_dir, records
     )

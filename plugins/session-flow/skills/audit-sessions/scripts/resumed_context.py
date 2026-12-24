@@ -261,7 +261,7 @@ def _fmt(value: object) -> str:
     return f"{value:,.0f}" if isinstance(value, (int, float)) else str(value)
 
 
-def render_md(data: dict) -> str:
+def render_md(data: dict[str, Any]) -> str:
     c = data["counts"]
     lines = [
         "# Context at the 10th resumed message",
@@ -299,7 +299,7 @@ def render_md(data: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def emit(fmt: str, status: str, summary: str, data: dict, code: int) -> int:
+def emit(fmt: str, status: str, summary: str, data: dict[str, Any], code: int) -> int:
     if fmt == "md" and status != "error":
         sys.stdout.write(render_md(data))
     else:
