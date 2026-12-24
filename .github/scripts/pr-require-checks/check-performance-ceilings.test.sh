@@ -12,7 +12,7 @@ SCRIPT="$SELF_DIR/check-performance-ceilings.sh"
 . "$ROOT/scripts/test-git-helpers.sh" || exit 2
 
 unset DIFF_BASE
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 mkdir -p "$TMP/repo/scripts" "$TMP/repo/lib" "$TMP/repo/.performance" "$TMP/bin"
