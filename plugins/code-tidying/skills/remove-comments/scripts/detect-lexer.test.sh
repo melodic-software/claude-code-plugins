@@ -41,9 +41,9 @@ const re = /`/;
 const s = `value`;
 EOF
 tick_out="$(bash "$DETECT" "$REGEX_TICK")"
-assert_contains "a backtick in a regex literal does not hide a later comment" "$tick_out" "Finding shape: history-narration"
+assert_contains "a backtick in a regex literal does not hide a later comment" "$tick_out" $'Finding shape: history-narration\n'
 tick_nopyg_out="$(PYTHONPATH="$NO_PYG_PY" bash "$DETECT" "$REGEX_TICK")"
-assert_contains "without Pygments, a backtick in a regex literal does not hide a later comment" "$tick_nopyg_out" "Finding shape: history-narration"
+assert_contains "without Pygments, a backtick in a regex literal does not hide a later comment" "$tick_nopyg_out" $'Finding shape: history-narration\n'
 
 FORMFEED="$TEST_TMPDIR/formfeed.py"
 printf 'x = 1\n\x0c\n# used to buffer\n' >"$FORMFEED"
@@ -53,7 +53,7 @@ assert_contains "a form feed does not shift a finding's excerpt off its line" "$
 HTML_FIX="$TEST_TMPDIR/note.html"
 printf '<p>x</p> <!-- used to render inline -->\n' >"$HTML_FIX"
 html_out="$(bash "$DETECT" "$HTML_FIX")"
-assert_contains "detect.sh reads an HTML comment's text" "$html_out" "Finding shape: history-narration"
+assert_contains "detect.sh reads an HTML comment's text" "$html_out" $'Finding shape: history-narration\n'
 
 SHELL_FP="$TEST_TMPDIR/shell-fp.sh"
 cat >"$SHELL_FP" <<'EOF'
@@ -79,7 +79,7 @@ SELECT 'https://example.com/used to', '# per your request';
 -- used to join on legacy_id
 EOF
 sql_out="$(bash "$DETECT" "$SQL_LANG")"
-assert_contains "SQL -- comment is detected" "$sql_out" "Finding shape: history-narration"
+assert_contains "SQL -- comment is detected" "$sql_out" $'Finding shape: history-narration\n'
 assert_contains "SQL string with # is not flagged" "$sql_out" "T1=1 T2=0 T3=0"
 
 LUA_LANG="$TEST_TMPDIR/script.lua"
@@ -97,7 +97,7 @@ cat >"$CSS_LANG" <<'EOF'
 /* used to be float-based */
 EOF
 css_out="$(bash "$DETECT" "$CSS_LANG")"
-assert_contains "CSS block comment is detected" "$css_out" "Finding shape: history-narration"
+assert_contains "CSS block comment is detected" "$css_out" $'Finding shape: history-narration\n'
 assert_contains "CSS custom properties and hex colors are not flagged" "$css_out" "T1=1 T2=0 T3=0"
 
 JS_REGEX="$TEST_TMPDIR/regex.js"
@@ -116,7 +116,7 @@ const out = `prefix ${(() => {
 })()}`;
 EOF
 js_tpl_out="$(bash "$DETECT" "$JS_TPL_EXPR")"
-assert_contains "JS comment inside template expression is detected" "$js_tpl_out" "Finding shape: history-narration"
+assert_contains "JS comment inside template expression is detected" "$js_tpl_out" $'Finding shape: history-narration\n'
 
 RUST_RAW="$TEST_TMPDIR/raw.rs"
 cat >"$RUST_RAW" <<'EOF'
@@ -125,7 +125,7 @@ let x = r#"a " b"#;
 let y = "ok";
 EOF
 rust_raw_out="$(bash "$DETECT" "$RUST_RAW")"
-assert_contains "Rust comment after raw string with embedded quote is detected" "$rust_raw_out" "Finding shape: history-narration"
+assert_contains "Rust comment after raw string with embedded quote is detected" "$rust_raw_out" $'Finding shape: history-narration\n'
 
 YAML_APOS="$TEST_TMPDIR/workflow.yml"
 cat >"$YAML_APOS" <<'EOF'
@@ -135,7 +135,7 @@ on: push
 env: {X: 'y'}
 EOF
 yaml_apos_out="$(bash "$DETECT" "$YAML_APOS")"
-assert_contains "YAML plain-scalar apostrophe does not hide later comments" "$yaml_apos_out" "Finding shape: history-narration"
+assert_contains "YAML plain-scalar apostrophe does not hide later comments" "$yaml_apos_out" $'Finding shape: history-narration\n'
 
 nopyg_out="$(PYTHONPATH="$NO_PYG_PY" bash "$DETECT" "$SHELL_FP" "$SQL_LANG")"
 assert_contains "lexer fallback without Pygments still detects SQL and skips shell FPs" "$nopyg_out" "Summary total: files=2 T1=1 T2=0 T3=0"

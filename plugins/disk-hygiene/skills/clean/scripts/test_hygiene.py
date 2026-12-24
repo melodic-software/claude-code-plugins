@@ -13609,13 +13609,6 @@ class GuardTests(unittest.TestCase):
         self.assertEqual("deny", malformed["hookSpecificOutput"]["permissionDecision"])
 
     def test_engine_gate_fails_closed_on_engine_when_disabled(self) -> None:
-        """Engine-referencing Bash under audit-only mode must deny, never defer.
-
-        The argv kill-switch decision logic itself is proven by
-        ``test_kill_switch_blocks_every_lane_via_argv``; this asserts the
-        engine-gate mode routes an engine-referencing command into that logic
-        instead of deferring past it.
-        """
         script = SCRIPT_DIR / "hygiene.py"
         result = self.run_guard_engine_gate(
             f'python3 "{script}" scan --target t --output {self.output_arg}',
@@ -14441,13 +14434,6 @@ class GuardTests(unittest.TestCase):
 
     def test_skill_hook_launcher_resolves_a_supported_interpreter(self) -> None:
         """Prove the belt's interpreter still resolves, through its real ladder.
-
-        The belt launches through `hooks/run-python-hook.sh` (the launch
-        SHAPE is asserted by
-        `test_skill_hook_registers_in_portable_shell_form`), so the interpreter
-        that matters is whatever that launcher resolves — `python3`, then
-        `python`, then `py -3`, skipping any alias stub. That ladder is exercised
-        here rather than restated, so the two cannot drift.
 
         Skips where the launcher resolves nothing runnable: that is the
         documented residual host gap (the launcher exits 0 silently in guard

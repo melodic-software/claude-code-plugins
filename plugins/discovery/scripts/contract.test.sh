@@ -40,8 +40,8 @@ assert_present() {
 
 assert_absent_in() {
   local label="$1" file="$2" pattern="$3"
-  if grep -qE -- "$pattern" "$PLUGIN_ROOT/$file"; then
-    fail "$label"
+  if [[ ! -f "$PLUGIN_ROOT/$file" ]] || grep -qE -- "$pattern" "$PLUGIN_ROOT/$file"; then
+    fail "$label — $file is missing or matches /$pattern/"
   else
     pass "$label"
   fi
