@@ -1,5 +1,5 @@
 ---
-ecosystem-resolution: 1.3.1
+ecosystem-resolution: 1.4.0
 ---
 
 # Ecosystem resolution
@@ -26,18 +26,22 @@ written with.
 
    | Choice | Record | Writer |
    |---|---|---|
-   | A build, test, lint or format command for one ecosystem | `docs/conventions/ecosystems/<ecosystem>.yaml` | `/toolchain:setup apply <ecosystem>`, the one writer of `fix-cmd` and `lint-cmd` (a format or lint plugin's setup drafts them for it); a lane's record pull request, once merged |
+   | A build, test, lint or format command for one ecosystem | `automation.json#conventions.ecosystems.<ecosystem>`, else `docs/conventions/ecosystems/<ecosystem>.yaml` | `/toolchain:setup apply <ecosystem>`, the one writer of `fix-cmd` and `lint-cmd` (a format or lint plugin's setup drafts them for it); a lane's record pull request, once merged |
    | A language, framework or library convention, or a review criterion | the standards index (`docs/standards/README.md` unless `docs/conventions/standards.yaml` moves it) and the files its rows route to, over the org layer's index when the root `automation.json` (`conventions.standardsRepository`) or `docs/conventions/source-control.yaml` (`standards_repository`) names a standards repository (the standards contract's "Org layer") | the standards setup, on acceptance |
    | The repository's chosen way for a task it repeats | the file the `paved-path` row of that index routes to | `/discipline:reuse-or-replace`, after a yes |
    | The order of enforcement mechanisms | the project instructions: `CLAUDE.md`, an `AGENTS.md` the session reads, or a rules file | the person |
 
+   An entry under `conventions.ecosystems` in the root `automation.json` is the team record for its
+   ecosystem, and a team YAML file of the same name is then not read. No skill edits
+   `automation.json`: the writer shows the person the changed entry.
+
    An ecosystem record can have an organization's record beneath it. To find it, run this plugin's
    own `reference/ecosystem-org-record.sh --root <repository> <ecosystem>` with `bash`; the second
    tab-separated column of its output is the file. Look for it no other way: the script decides
-   which repository may supply commands. Read both, key by key: a key the team file sets wins, and
+   which repository may supply commands. Read both, key by key: a key the team record sets wins, and
    every key it leaves out comes from the org record. The org record alone is a record. Without
    output there is none; report the line of an exit code 4, which holds the fix. A difference is
-   recorded in the team file, which holds only the keys that differ.
+   recorded in the team record, which holds only the keys that differ.
 
    A recorded choice is used as recorded, with the record named as its source. It is read before
    any inference, so two runs on the same repository make the same choice.

@@ -8,6 +8,9 @@ import { parse } from "../lib/yaml-subset.mjs";
 export const RECORD_DIRS = ["docs/conventions/ecosystems", ".claude/ecosystems"];
 const LOCKFILES = new Set(["package-lock.json", "npm-shrinkwrap.json"]);
 
+const CONTROL = /\p{Cc}/u;
+const CONTROLS = /\p{Cc}+/gu;
+
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 export function installError(install) {
@@ -17,6 +20,7 @@ export function installError(install) {
   if (install.manager !== "npm") return "install.manager must be npm";
   const lock = install.lockfile;
   if (typeof lock !== "string" || lock === "") return "install.lockfile is required";
+  if (CONTROL.test(lock)) return "install.lockfile holds a control character";
   if (path.posix.isAbsolute(lock) || lock.includes("\\") || lock.split("/").includes("..")) {
     return `install.lockfile "${lock}" must be a repo-relative path`;
   }
@@ -142,7 +146,7 @@ export function listInstalls(root, warn = () => {}, orgRows = "") {
     for (const entry of entriesOf(record)) {
       if (!("install" in entry)) continue;
       declared++;
-      const name = typeof entry.name === "string" ? entry.name : "(unnamed)";
+      const name = typeof entry.name === "string" ? entry.name.replace(CONTROLS, " ") : "(unnamed)";
       const error = installError(entry.install);
       if (error) {
         warn(`${where}: ${name}: ${error}; skipped`);

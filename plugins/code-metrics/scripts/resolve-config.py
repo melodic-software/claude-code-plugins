@@ -213,13 +213,18 @@ def _as_str_dict(value: object) -> dict[str, Any] | None:
     return {key: item for key, item in mapping.items() if isinstance(key, str)}
 
 
-def _read_automation_ecosystems(root: str) -> dict[str, Any]:
+def _read_automation_ecosystems(
+    root: str, warnings: list[str] | None = None
+) -> dict[str, Any]:
     auto_path = Path(root) / "automation.json"
     if not auto_path.is_file():
         return {}
     try:
         parsed: object = json.loads(auto_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError) as error:
+        message = f"{root}/automation.json: not read ({error}); its conventions.ecosystems records are ignored"
+        if warnings is not None and message not in warnings:
+            warnings.append(message)
         return {}
     top = _as_str_dict(parsed)
     if top is None:
@@ -259,7 +264,7 @@ def ecosystem_layer_paths(
     ]
     if language in org_records:
         paths.append(("org", org_records[language]))
-    auto_ecos = _read_automation_ecosystems(root)
+    auto_ecos = _read_automation_ecosystems(root, warnings)
     if language in auto_ecos:
         paths.append(("team", f"{root}{AUTOMATION_ECO_MARKER}{language}"))
         local_new = f"{root}/docs/conventions/ecosystems/{language}.local.yaml"

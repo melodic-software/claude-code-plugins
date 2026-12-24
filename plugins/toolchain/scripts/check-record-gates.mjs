@@ -37,6 +37,13 @@ function gateMessage(root, where, gate, layer, autoEcos) {
   return `${where}: gate ${gate} never runs. /toolchain:check skips the yaml and cross-cutting records, and /toolchain:lint runs no gates. Fix: unless another record already runs this command, write ${suggestRecord(root, gate, layer, autoEcos)} with the gate's cmd as check-cmd, globs for the files it checks, and build-cmd and test-cmd set to null. Put its requires under requires.check-cmd and its remediation in notes. Then delete the gate here, and delete this file when no key is left. Not a fix: renaming the gate, changing its trigger-globs, or deleting it while no other record runs the command.`;
 }
 
+function automationGateMessage(root, id, gate, autoEcos) {
+  const record = `automation.json#conventions.ecosystems.${id}`;
+  const isFreeId = RECORD_ID.test(gate) && !LINT_ONLY_IDS.includes(gate) && !hasRecord(root, gate, autoEcos);
+  const target = `conventions.ecosystems.${isFreeId ? gate : "<name>"}`;
+  return `${record}: gate ${gate} never runs. /toolchain:check skips the yaml and cross-cutting records, and /toolchain:lint runs no gates. Fix: unless another record already runs this command, add ${target} in automation.json${isFreeId ? "" : " (a name that no record has)"} with the gate's cmd as check-cmd, globs for the files it checks, and build-cmd and test-cmd set to null. Put its requires under requires.check-cmd and its remediation in notes. Then delete the gate from ${record}, and delete only that ecosystem's entry when no key is left in it. Not a fix: renaming the gate, changing its trigger-globs, or deleting it while no other record runs the command.`;
+}
+
 function findGateProblems(root, { file, layer }, autoEcos) {
   const text = readFileSync(join(root, file), "utf8");
   if (isEmptyDocument(text)) return [];
@@ -57,7 +64,7 @@ function findAutomationGateProblems(root, autoEcos) {
     if (!record || typeof record !== "object" || !Array.isArray(record.gates)) continue;
     record.gates.forEach((entry, index) => {
       const gate = typeof entry?.name === "string" && entry.name ? entry.name : `#${index + 1}`;
-      problems.push(gateMessage(root, `automation.json#conventions.ecosystems.${id}`, gate, ".yaml", autoEcos));
+      problems.push(automationGateMessage(root, id, gate, autoEcos));
     });
   }
   return problems;

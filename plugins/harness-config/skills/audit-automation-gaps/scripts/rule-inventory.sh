@@ -24,12 +24,13 @@ Sources, one adapter each:
   settings    .claude/settings.json: each permissions.deny entry is a
               harness-setting; each PreToolUse or PermissionRequest handler is
               an action-guard
-  ecosystems  docs/conventions/ecosystems/*.yaml, and a legacy
-              .claude/ecosystems/*.yaml of a name not there: each command line
+  ecosystems  conventions.ecosystems in the root automation.json, then
+              docs/conventions/ecosystems/*.yaml of a name not there, and a
+              legacy .claude/ecosystems/*.yaml of a name in neither: each command line
               of check-cmd is an analyzer-pack-rule, of test-cmd a
               behavior-test, of build-cmd a compiler-setting, of fix-cmd a
               formatter. A command of the organization's record counts only
-              while the team's <ecosystem>.yaml does not set its key
+              while the team's record does not set its key
   test files  tracked files named *.test.*, *.spec.*, *_test.*, test_*.* or
               *Tests.*, outside fixtures and testdata directories, one
               behavior-test row per file (a unit of files, not of test cases)
@@ -308,7 +309,10 @@ if [[ -r automation.json ]] && command -v jq >/dev/null 2>&1; then
       (.conventions.ecosystems[$name] // {}) | to_entries[]
       | select(.key == "check-cmd" or .key == "test-cmd" or .key == "build-cmd" or .key == "fix-cmd")
       | select(.value != null and (.value | type) == "string" and .value != "")
-      | [.key, (.value | gsub("[\t\r\n]+"; " "))] | @tsv
+      | .key as $key | .value | split("\n")[]
+      | gsub("[\t\r]"; " ") | gsub("^ +| +$"; "")
+      | select(. != "" and (startswith("#") | not))
+      | $key + "\t" + .
     ' automation.json 2>/dev/null || true)
   done < <(jq -r '
     (.conventions.ecosystems // empty) | select(type == "object") | keys[]

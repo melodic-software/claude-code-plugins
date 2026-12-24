@@ -169,5 +169,12 @@ test("flags gates declared under automation.json#conventions.ecosystems and resp
   assert.equal(status, 1);
   assert.equal(findings.length, 2);
   assert.match(findings[0], /^automation\.json#conventions\.ecosystems\.yaml: gate actionlint never runs\./);
-  assert.deepEqual(findings.map(suggestedRecord), [`${RECORDS}/actionlint.yaml`, `${RECORDS}/<name>.yaml`]);
+  assert.deepEqual(
+    findings.map((finding) => finding.match(/ add (\S+) in automation\.json/)[1]),
+    ["conventions.ecosystems.actionlint", "conventions.ecosystems.<name>"],
+  );
+  for (const finding of findings) {
+    assert.match(finding, /delete only that ecosystem's entry when no key is left/);
+    assert.doesNotMatch(finding, /docs\/conventions\/ecosystems|delete this file/);
+  }
 });

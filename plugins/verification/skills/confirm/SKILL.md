@@ -32,7 +32,7 @@ Prove a change achieved its intended outcome in two ordered stages: (1) **Mechan
 
 ## Mode dispatch
 
-Consume `--unattended` anywhere in `$ARGUMENTS` first (governs `/verify` offer and passes `--unattended` to `affected`, `/testing:run-e2e` (if enabled), and touched-feature refresh), then parse mode, then ecosystem filter (passed to `/toolchain:check` (if enabled): `docs/conventions/ecosystems/`, inferred build files, bundled defaults `dotnet`/`python`/`typescript`/`bash`/`powershell`/`markdown`/`go`, or `all`; omit to auto-detect). A link below that starts with `context/` or `reference/` is in this skill's folder, `${CLAUDE_SKILL_DIR}`; a bare name such as `outcome.md` is in its `context/`. <!-- portability-ok: R2/R6 vetted lockfile install allowlist and toolchain ecosystem filter -->
+Consume `--unattended` anywhere in `$ARGUMENTS` first (governs `/verify` offer and passes `--unattended` to `affected`, `/testing:run-e2e` (if enabled), and touched-feature refresh), then parse mode, then ecosystem filter (passed to `/toolchain:check` (if enabled): `automation.json#conventions.ecosystems`, `docs/conventions/ecosystems/`, inferred build files, bundled defaults `dotnet`/`python`/`typescript`/`bash`/`powershell`/`markdown`/`go`, or `all`; omit to auto-detect). A link below that starts with `context/` or `reference/` is in this skill's folder, `${CLAUDE_SKILL_DIR}`; a bare name such as `outcome.md` is in its `context/`. <!-- portability-ok: R2/R6 vetted lockfile install allowlist and toolchain ecosystem filter -->
 
 | Signal / Mode | Action / Context file |
 |---|---|

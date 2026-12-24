@@ -167,29 +167,39 @@ ecos=()
 languages=()
 auto_ecos=()
 if [[ -f "$REPO_ROOT/automation.json" ]]; then
-  while IFS= read -r language; do
-    [[ -n "$language" ]] || continue
-    auto_ecos+=("$language")
-  done < <("${PY[@]}" -I -c '
+  if ! auto_rows="$("${PY[@]}" -I -c '
 import json, sys
 try:
     data = json.load(open(sys.argv[1], encoding="utf-8"))
-except (OSError, json.JSONDecodeError):
-    sys.exit(0)
-ecos = (data.get("conventions") or {}).get("ecosystems") if isinstance(data, dict) else None
+except (OSError, ValueError) as error:
+    print(error)
+    sys.exit(1)
+ecos = (data.get("conventions") or {}) if isinstance(data, dict) else None
+ecos = ecos.get("ecosystems") if isinstance(ecos, dict) else None
 if isinstance(ecos, dict):
     for k in sorted(ecos):
         print(k)
-' "$REPO_ROOT/automation.json")
+' "$REPO_ROOT/automation.json")"; then
+    row FAIL "ecosystem automation.json" "does not parse, so none of its conventions.ecosystems records is read: $auto_rows"
+    auto_rows=""
+  fi
+  while IFS= read -r language; do
+    [[ -n "$language" ]] || continue
+    auto_ecos+=("$language")
+  done <<<"$auto_rows"
 fi
 for eco in "$REPO_ROOT"/docs/conventions/ecosystems/*.yaml "$REPO_ROOT"/.claude/ecosystems/*.yaml; do
   [[ -f "$eco" && "$eco" != *.org.yaml ]] || continue
+  language="${eco##*/}"
+  language="${language%.yaml}"
+  if [[ ${#auto_ecos[@]} -gt 0 ]] && grep -qxF -- "$language" <<<"$auto_rows"; then
+    row WARN "ecosystem ${eco#"$REPO_ROOT"/}" "is not read: automation.json#conventions.ecosystems.$language takes its place; delete it"
+    continue
+  fi
   if [[ "$eco" == "$REPO_ROOT/.claude/ecosystems/"* && -f "$REPO_ROOT/docs/conventions/ecosystems/${eco##*/}" ]]; then
     row WARN "ecosystem .claude/ecosystems/${eco##*/}" "is not read: docs/conventions/ecosystems/${eco##*/} takes its place; delete it"
     continue
   fi
-  language="${eco##*/}"
-  language="${language%.yaml}"
   language="${language%.local}"
   ecos+=("$eco")
   languages+=("$language")

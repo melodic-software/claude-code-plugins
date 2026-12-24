@@ -21,7 +21,8 @@ restatement here.
 
 Command resolution follows the marketplace-wide ecosystem-commands convention
 (`lib/references/ecosystem-commands.md`; schema `ecosystem.schema.json`):
-your repo's tracked `docs/conventions/ecosystems/<ecosystem>.yaml` files, over your
+your repo's tracked records (`automation.json#conventions.ecosystems.<ecosystem>`, else
+`docs/conventions/ecosystems/<ecosystem>.yaml`), over your
 organization's records in its standards repository, are authoritative when present;
 otherwise an attended run infers commands from your build files or asks. The
 plugin ships no default command. An unattended run (`--unattended`, a headless or
@@ -40,7 +41,8 @@ go to your project's own tree.
 
 ## Configuration
 
-Ecosystem command surfaces live in tracked `docs/conventions/ecosystems/*.yaml` files;
+Ecosystem command surfaces live in the root `automation.json` under `conventions.ecosystems`, or in
+tracked `docs/conventions/ecosystems/*.yaml` files for the ecosystems it does not name;
 `/toolchain:setup apply` interviews for and persists them (`/toolchain:setup check`
 reports the effective configuration).
 

@@ -833,6 +833,19 @@ class DiscoveredLayerTests(unittest.TestCase):
                 d["_files"],
             )
 
+    def test_malformed_automation_json_warns_once(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "automation.json").write_text("{bad", encoding="utf-8")
+            result = run("--home", tmp, "--repo-root", tmp)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            warnings = [
+                w
+                for w in json.loads(result.stdout)["_warnings"]
+                if "automation.json" in w
+            ]
+            self.assertEqual(len(warnings), 1, warnings)
+            self.assertIn("not read (Expecting property name", warnings[0])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -11,8 +11,9 @@ disable-model-invocation: true
 
 Inspect and configure the consuming repo's tracked ecosystem command surface per the uniform setup
 contract (`docs/plugin-philosophy.md` "Setup is explicit and repeatable" in the marketplace
-repository): `check` reports what is configured, `apply` writes it. The tracked files at
-`docs/conventions/ecosystems/<ecosystem>.yaml` let `/toolchain:check` and `/toolchain:lint`
+repository): `check` reports what is configured, `apply` writes it. The tracked records at
+`automation.json#conventions.ecosystems.<ecosystem>`, else
+`docs/conventions/ecosystems/<ecosystem>.yaml`, let `/toolchain:check` and `/toolchain:lint`
 resolve commands deterministically from rung 1 of the ladder
 ([`${CLAUDE_PLUGIN_ROOT}/reference/resolution-ladder.md`](${CLAUDE_PLUGIN_ROOT}/reference/resolution-ladder.md))
 instead of inferring every run or reporting a key unresolved. This skill is the ladder's
@@ -36,6 +37,20 @@ Write only inside `$REPO_ROOT/docs/conventions/ecosystems/`, plus moving legacy
 plugin data directory; configuration lives in the consumer's tracked files. Also read the legacy
 `$REPO_ROOT/.claude/ecosystems/`.
 
+## Records in `automation.json`
+
+`conventions.ecosystems` in `$REPO_ROOT/automation.json` holds the team record of each ecosystem it
+names, and a team YAML file of that name is not read. Read it first in both actions:
+
+- **`check`** reports each entry as configured, by the rules for a team file below: validate it
+  against the same schema, and run the same ignored and untracked probes on `automation.json`.
+  **FAIL** an `automation.json` that does not parse. **WARN** each team YAML file an entry shadows,
+  naming both; the remediation is to delete the file once the entry holds every key it needs.
+- **`apply`** never edits `automation.json`, which holds the repository's other automation settings,
+  and never writes or moves a team YAML file for an ecosystem it names. Show the whole changed entry
+  as JSON, every key the person did not change kept as it is and each explicit `null` included, and
+  say that the person puts it at `conventions.ecosystems.<ecosystem>`.
+
 ## Org baseline
 
 `bash "${CLAUDE_PLUGIN_ROOT}/reference/ecosystem-org-record.sh" --root "$REPO_ROOT"` prints one row for each
@@ -47,7 +62,7 @@ prints changes both actions:
   `ecosystem-override.schema.json`, which requires no key. INFO each team key that repeats the org
   value, with "delete the key, and delete the file when no key is left" as the remediation. WARN with
   the script's own line when it exits 4.
-- **`apply`** writes to `<ecosystem>.yaml` only the keys whose accepted value differs from the org
+- **`apply`** writes to the team record only the keys whose accepted value differs from the org
   record, `globs` included. When none differs, write no file and say that the org record covers the
   ecosystem. When a changed command has a `requires` entry in the org record, write that entry too,
   `null` when the new command needs none. When the script exits 4, print its line and write nothing:
@@ -60,15 +75,15 @@ prints changes both actions:
 The contract schema (`ecosystem.schema.json`) is the single source of truth for the file shape.
 **Read the ladder first**, then report a PASS/FAIL/INFO table; modify nothing.
 
-1. **Configured ecosystems.** For each `$REPO_ROOT/docs/conventions/ecosystems/<ecosystem>.yaml`
-   present, report the ecosystem and its resolved command surface
+1. **Configured ecosystems.** For each entry of `automation.json#conventions.ecosystems` and each
+   `$REPO_ROOT/docs/conventions/ecosystems/<ecosystem>.yaml` present, report the ecosystem and its resolved command surface
    (`build-cmd`/`test-cmd`/`test-changed-cmd`/`check-cmd`/`lint-cmd`/`fix-cmd`/`code-fix-cmd`). Validate each against the contract's
    `ecosystem.schema.json`. **FAIL** a schema-invalid file (with the validation error in the
    remediation line), an ecosystem file excluded by `.gitignore` (`git check-ignore -v` matches;
    teammates would never receive it. Report the matching rule), or an un-ignored but untracked file
    (`git ls-files --error-unmatch` exits non-zero; report "commit it to share with the team").
    Otherwise PASS. If `$ARGUMENTS` names one ecosystem, scope
-   the report to just that file.
+   the report to just that ecosystem.
    **WARN** each file still at the legacy `$REPO_ROOT/.claude/ecosystems/`: readers use it only
    while no file of that name is under `docs/conventions/ecosystems/`, and the remediation is
    `apply`, which moves it there. A legacy file shadowed by one of the same name there is not read
@@ -76,7 +91,7 @@ The contract schema (`ecosystem.schema.json`) is the single source of truth for 
    Then run
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/check-record-gates.mjs" "$REPO_ROOT"`, which finds each
    gate in this repository's records that no skill runs. **FAIL** each line it prints, with the line as
-   the remediation; when `$ARGUMENTS` names one ecosystem, only the lines for that ecosystem's files.
+   the remediation; when `$ARGUMENTS` names one ecosystem, only the lines for that ecosystem's records.
    When it cannot run or exits 2, WARN that the gates of `yaml` and `cross-cutting` records were not checked.
 2. **Unconfigured ecosystems.** INFO: detect which ecosystems the repo has that are *not* yet
    configured (see the inference signals under `apply`), and note that `/toolchain:check` /
@@ -93,7 +108,8 @@ success).
 
 ### 1. Read existing config first
 
-For each `$REPO_ROOT/docs/conventions/ecosystems/<ecosystem>.yaml` that already exists, load it
+For each `automation.json#conventions.ecosystems.<ecosystem>` entry, and each
+`$REPO_ROOT/docs/conventions/ecosystems/<ecosystem>.yaml` that already exists, load it
 and present a short summary. Propose moving each legacy `$REPO_ROOT/.claude/ecosystems/` file
 there, content unchanged, `.local.yaml` files included: a tracked file with `git mv`, an untracked
 one (a personal `.local.yaml` the old `.claude/**/*.local.*` ignore line kept out of git) with a
@@ -157,7 +173,8 @@ ambiguous keys in one message. Offer any ecosystem the repo has that inference m
 
 ### 4. Write the files
 
-Materialize one `$REPO_ROOT/docs/conventions/ecosystems/<ecosystem>.yaml` per accepted ecosystem,
+Materialize one `$REPO_ROOT/docs/conventions/ecosystems/<ecosystem>.yaml` per accepted ecosystem
+that `automation.json` does not record (for one it does, see "Records in `automation.json`"),
 conforming to the contract's `ecosystem.schema.json`; over an org record, write only what "Org
 baseline" allows, conforming to `ecosystem-override.schema.json`. Each file carries a one-line header
 comment citing the contract. A complete record also carries `globs` (required), the four command keys (`null` where a phase does not apply), and the
