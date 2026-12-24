@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -uo pipefail
 here=$(dirname "${BASH_SOURCE[0]}")
+# shellcheck source=scripts/lib/pytest-python.sh
+source "$here/lib/pytest-python.sh"
 export AFFECTED_TESTS_ROOT=${AFFECTED_TESTS_ROOT:-$PWD}
 select=${RUN_COVERING_TESTS_SELECT:-$here/affected-tests.sh}
 run=${RUN_COVERING_TESTS_RUN:-$here/run-test-file.sh}
@@ -10,8 +12,7 @@ run=${RUN_COVERING_TESTS_RUN:-$here/run-test-file.sh}
   exit 2
 }
 venv=${SETUP_ENV_VENV:-$AFFECTED_TESTS_ROOT/.work/venv}
-venv_bin=$venv/bin
-[[ -d "$venv/Scripts" ]] && venv_bin=$venv/Scripts
+venv_bin=$(pytest_python::bin_dir "$venv")
 if [[ -d "$AFFECTED_TESTS_ROOT/node_modules/.bin" ]]; then
   case ":$PATH:" in
     *":$AFFECTED_TESTS_ROOT/node_modules/.bin:"*) ;;
@@ -24,15 +25,7 @@ if [[ -d "$venv_bin" ]]; then
     *) export PATH="$venv_bin:$PATH" ;;
   esac
 fi
-if [[ -f "$venv/.ld-library-path" ]]; then
-  IFS= read -r venv_ld_lib <"$venv/.ld-library-path" || true
-  if [[ -n "$venv_ld_lib" ]]; then
-    case ":${LD_LIBRARY_PATH:-}:" in
-      *":$venv_ld_lib:"*) ;;
-      *) export LD_LIBRARY_PATH="$venv_ld_lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ;;
-    esac
-  fi
-fi
+pytest_python::export_ld_lib "$venv"
 if ! selection=$(bash "$select" "$1"); then
   echo "no covering suite: the selection for '$1' failed" >&2
   exit 2

@@ -121,15 +121,7 @@ if ((changes_dirty)); then
   exit "$blocked"
 fi
 
-IDX_PARITY=0
-IDX_OPTIONS_DOCS=1
-IDX_MARKETPLACE=2
-IDX_CATALOG=3
-IDX_CHEATSHEET=4
-IDX_RUFF=5
-IDX_PIPEFAIL_GREP_Q=6
-IDX_NODE_SUITE_WRAPPERS=7
-declare -a need=(0 0 0 0 0 0 0 0)
+declare -A need=()
 declare -a changed_py=()
 declare -a changed_sh=()
 declare -a changed_node_tests=()
@@ -140,17 +132,17 @@ mark_checks() {
     *.py)
       if [[ -f "$p" ]]; then
         changed_py+=("$p")
-        need[IDX_RUFF]=1
+        need["ruff"]=1
       fi
       ;;
     scripts/check-pipefail-grep-q.sh | scripts/lib/pipefail-grep-q-lexer.awk | scripts/pipefail-grep-q-baseline.txt)
-      need[IDX_PIPEFAIL_GREP_Q]=1
+      need["pipefail-grep-q"]=1
       pipefail_full=1
       ;;
     *.sh)
       if [[ -f "$p" && -r "$p" ]]; then
         changed_sh+=("$p")
-        need[IDX_PIPEFAIL_GREP_Q]=1
+        need["pipefail-grep-q"]=1
       fi
       ;;
     *) ;;
@@ -159,7 +151,7 @@ mark_checks() {
     *.test.js | *.test.mjs | *.test.cjs | *.test.ts)
       if [[ -f "$p" ]]; then
         changed_node_tests+=("$p")
-        need[IDX_NODE_SUITE_WRAPPERS]=1
+        need["node-suite-wrappers"]=1
       fi
       ;;
     *.test.sh)
@@ -168,7 +160,7 @@ mark_checks() {
         for ext in js mjs cjs ts; do
           if [[ -f "${stem}.test.${ext}" ]]; then
             changed_node_tests+=("${stem}.test.${ext}")
-            need[IDX_NODE_SUITE_WRAPPERS]=1
+            need["node-suite-wrappers"]=1
           fi
         done
       fi
@@ -177,42 +169,42 @@ mark_checks() {
   esac
   case "$p" in
     plugins/*/.claude-plugin/plugin.json | scripts/pre-push-branch-checks.sh)
-      need[IDX_PARITY]=1
-      need[IDX_OPTIONS_DOCS]=1
-      need[IDX_MARKETPLACE]=1
-      need[IDX_CATALOG]=1
-      need[IDX_CHEATSHEET]=1
+      need["changelog-parity"]=1
+      need["plugin-options-docs"]=1
+      need["marketplace"]=1
+      need["catalog"]=1
+      need["cheatsheet"]=1
       return
       ;;
     *) ;;
   esac
   case "$p" in
     plugins/* | .changes/* | docs/contracts/*/CHANGELOG.md | docs/conventions/*/CHANGELOG.md | scripts/check-changelog-parity.sh | scripts/changelog-no-op-bumps.txt | scripts/lib/*)
-      need[IDX_PARITY]=1
+      need["changelog-parity"]=1
       ;;
     *) ;;
   esac
   case "$p" in
     plugins/*/README.md | scripts/sync-plugin-options-docs.py)
-      need[IDX_OPTIONS_DOCS]=1
+      need["plugin-options-docs"]=1
       ;;
     *) ;;
   esac
   case "$p" in
     .claude-plugin/marketplace.json | scripts/generate-marketplace.mjs | scripts/lib/marker-block.mjs)
-      need[IDX_MARKETPLACE]=1
+      need["marketplace"]=1
       ;;
     *) ;;
   esac
   case "$p" in
     .claude-plugin/marketplace.json | docs/catalog.md | docs/catalog-taxonomy.md | scripts/generate-catalog.mjs | scripts/lib/marker-block.mjs)
-      need[IDX_CATALOG]=1
+      need["catalog"]=1
       ;;
     *) ;;
   esac
   case "$p" in
     docs/skill-cheat-sheet.md | plugins/*/skills/* | scripts/generate-cheatsheet.mjs | scripts/cheatsheet-config.mjs | scripts/lib/marker-block.mjs)
-      need[IDX_CHEATSHEET]=1
+      need["cheatsheet"]=1
       ;;
     *) ;;
   esac
@@ -224,14 +216,14 @@ if [[ -n "$diff_file" ]] && git diff --name-only -z --no-renames "$default"...HE
     mark_checks "$p"
   done <"$diff_file"
 else
-  for i in IDX_PARITY IDX_OPTIONS_DOCS IDX_MARKETPLACE IDX_CATALOG IDX_CHEATSHEET IDX_PIPEFAIL_GREP_Q; do
-    need[i]=1
+  for name in changelog-parity plugin-options-docs marketplace catalog cheatsheet pipefail-grep-q; do
+    need["$name"]=1
   done
   pipefail_full=1
 fi
 [[ -z "$diff_file" ]] || rm -f "$diff_file"
 
-[[ "${need[*]}" == *1* ]] || exit "$blocked"
+((${#need[@]})) || exit "$blocked"
 
 if [[ -n "$(git status --porcelain -z --untracked-files=normal 2>/dev/null | tr -d '\0')" ]]; then
   echo "$self: the working tree has uncommitted changes, so the whole-branch checks are left to CI." >&2
@@ -310,7 +302,7 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/pre-push-checks.XXXXXX")" || {
   echo "$self: mktemp failed; the whole-branch checks are left to CI." >&2
   exit "$blocked"
 }
-pids=()
+declare -A pids=()
 watchdog=""
 # shellcheck disable=SC2329 # false-positive: run by the EXIT trap below
 cleanup() {
@@ -329,27 +321,28 @@ trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 
 names=(changelog-parity plugin-options-docs marketplace catalog cheatsheet ruff pipefail-grep-q node-suite-wrappers)
-tools=(bash python3 node node node bash bash bash)
-fixes=(
-  "fix the CHANGELOG or version finding, then re-run scripts/check-changelog-parity.sh --check; CHANGELOG_PARITY_COLLISIONS=advisory scripts/check-changelog-parity.sh --check-bump $default; scripts/check-changelog-parity.sh --check-preserved $default; scripts/check-changelog-parity.sh --check-order"
-  "python3 scripts/sync-plugin-options-docs.py"
-  "node scripts/generate-marketplace.mjs"
-  "node scripts/generate-catalog.mjs"
-  "node scripts/generate-cheatsheet.mjs --root ."
-  "change the code at each place above (a noqa, a per-file ignore or an exclude is not a fix), then re-run scripts/run-ruff.sh check --force-exclude <paths>"
-  "rewrite each piped early-exit grep as grep ... <<<\"\$v\" or grep ... < <(producer), then re-run scripts/check-pipefail-grep-q.sh"
-  "add a sibling .test.sh wrapper (running node scripts/node-test.mjs), place the suite under a package in scripts/outside-node-packages.txt or scripts/node-subprojects.txt, or add an exclusion in scripts/outside-node-exclusions.txt; then re-run scripts/plan-test-lanes.sh --base $default"
+declare -A tools=(["plugin-options-docs"]=python3 ["marketplace"]=node ["catalog"]=node ["cheatsheet"]=node)
+declare -A fixes=(
+  ["changelog-parity"]="fix the CHANGELOG or version finding, then re-run scripts/check-changelog-parity.sh --check; CHANGELOG_PARITY_COLLISIONS=advisory scripts/check-changelog-parity.sh --check-bump $default; scripts/check-changelog-parity.sh --check-preserved $default; scripts/check-changelog-parity.sh --check-order"
+  ["plugin-options-docs"]="python3 scripts/sync-plugin-options-docs.py"
+  ["marketplace"]="node scripts/generate-marketplace.mjs"
+  ["catalog"]="node scripts/generate-catalog.mjs"
+  ["cheatsheet"]="node scripts/generate-cheatsheet.mjs --root ."
+  ["ruff"]="change the code at each place above (a noqa, a per-file ignore or an exclude is not a fix), then re-run scripts/run-ruff.sh check --force-exclude <paths>"
+  ["pipefail-grep-q"]="rewrite each piped early-exit grep as grep ... <<<\"\$v\" or grep ... < <(producer), then re-run scripts/check-pipefail-grep-q.sh"
+  ["node-suite-wrappers"]="add a sibling .test.sh wrapper (running node scripts/node-test.mjs), place the suite under a package in scripts/outside-node-packages.txt or scripts/node-subprojects.txt, or add an exclusion in scripts/outside-node-exclusions.txt; then re-run scripts/plan-test-lanes.sh --base $default"
 )
 parallel_started="${EPOCHREALTIME:-}"
 set -m
-for i in "${!names[@]}"; do
-  pids[i]=""
-  if ! command -v "${tools[i]}" >/dev/null 2>&1; then
-    echo "$self: ${tools[i]} is not on PATH, so ${names[i]} is left to CI." >&2
+for name in "${names[@]}"; do
+  pids["$name"]=""
+  tool="${tools[$name]:-bash}"
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    echo "$self: $tool is not on PATH, so $name is left to CI." >&2
     continue
   fi
-  ((need[i])) || continue
-  case "${names[i]}" in
+  [[ -n "${need[$name]:-}" ]] || continue
+  case "$name" in
     changelog-parity) parity ;;
     plugin-options-docs) python3 "$SCRIPT_DIR/sync-plugin-options-docs.py" --check ;;
     marketplace) node "$SCRIPT_DIR/generate-marketplace.mjs" --check ;;
@@ -359,8 +352,8 @@ for i in "${!names[@]}"; do
     pipefail-grep-q) pipefail_grep_q ;;
     node-suite-wrappers) node_suite_wrappers_check ;;
     *) ;;
-  esac </dev/null >"$work/${names[i]}" 2>&1 &
-  pids[i]=$!
+  esac </dev/null >"$work/$name" 2>&1 &
+  pids["$name"]=$!
 done
 if [[ -n "$started" ]]; then
   left=$((deadline_ms - $(since_ms "$started")))
@@ -368,33 +361,33 @@ if [[ -n "$started" ]]; then
   printf -v left '%d.%03d' $((left / 1000)) $((left % 1000))
   {
     sleep "$left"
-    for i in "${!names[@]}"; do
-      [[ -n "${pids[i]}" ]] || continue
-      : >"$work/${names[i]}.over"
-      kill -TERM -- "-${pids[i]}" 2>/dev/null || rm -f "$work/${names[i]}.over"
+    for name in "${names[@]}"; do
+      [[ -n "${pids[$name]}" ]] || continue
+      : >"$work/$name.over"
+      kill -TERM -- "-${pids[$name]}" 2>/dev/null || rm -f "$work/$name.over"
     done
   } </dev/null >/dev/null 2>&1 &
   watchdog=$!
 fi
 set +m
 
-for i in "${!names[@]}"; do
-  [[ -n "${pids[i]}" ]] || continue
+for name in "${names[@]}"; do
+  [[ -n "${pids[$name]}" ]] || continue
   rc=0
-  wait "${pids[i]}" || rc=$?
-  pids[i]=""
-  ((rc < 2)) || [[ ! -e "$work/${names[i]}.over" ]] || rc=over
+  wait "${pids[$name]}" || rc=$?
+  pids["$name"]=""
+  ((rc < 2)) || [[ ! -e "$work/$name.over" ]] || rc=over
   case "$rc" in
     0) ;;
     1)
       {
-        cat "$work/${names[i]}"
-        echo "$self: ${names[i]} failed; fix: ${fixes[i]}"
+        cat "$work/$name"
+        echo "$self: $name failed; fix: ${fixes[$name]}"
       } >&2
       blocked=1
       ;;
-    over) echo "$self: ${names[i]} is left to CI (over the $deadline_ms ms deadline)." >&2 ;;
-    *) echo "$self: ${names[i]} could not run (exit $rc); left to CI." >&2 ;;
+    over) echo "$self: $name is left to CI (over the $deadline_ms ms deadline)." >&2 ;;
+    *) echo "$self: $name could not run (exit $rc); left to CI." >&2 ;;
   esac
 done
 if [[ -n "$watchdog" ]]; then
