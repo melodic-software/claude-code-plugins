@@ -1,11 +1,11 @@
-// test-scope: .github/capabilities/merge-queue/config.ts lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml docs/conventions/pr-pipeline/pr-pipeline.schema.json
+// test-scope: .github/capabilities/merge-queue/config.ts lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml docs/conventions/pr-pipeline/pr-pipeline.schema.json .github/scripts/lib/github-repo-root.mjs
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
+import { repoPath } from "../../scripts/lib/github-repo-root.mjs";
 import {
   DEFAULT_MERGE_QUEUE_POLICY,
   loadMergeQueuePolicyFile,
@@ -13,29 +13,8 @@ import {
   matchesOwnedBranchPrefix,
 } from "./config.ts";
 
-function findRepoRoot(startUrl: string): string {
-  let dir = dirname(fileURLToPath(startUrl));
-  while (true) {
-    if (existsSync(join(dir, "docs", "conventions", "pr-pipeline.yaml")) || existsSync(join(dir, ".git"))) {
-      return dir;
-    }
-    const parent = dirname(dir);
-    if (parent === dir) {
-      throw new Error(`Could not locate repository root from ${startUrl}`);
-    }
-    dir = parent;
-  }
-}
-
-const REPO_ROOT = findRepoRoot(import.meta.url);
-const PIPELINE_YAML_PATH = join(REPO_ROOT, "docs", "conventions", "pr-pipeline.yaml");
-const SCHEMA_JSON_PATH = join(
-  REPO_ROOT,
-  "docs",
-  "conventions",
-  "pr-pipeline",
-  "pr-pipeline.schema.json",
-);
+const PIPELINE_YAML_PATH = repoPath("docs/conventions/pr-pipeline.yaml");
+const SCHEMA_JSON_PATH = repoPath("docs/conventions/pr-pipeline/pr-pipeline.schema.json");
 
 function withTempYaml<T>(yamlText: string, fn: (filePath: string) => T): T {
   const dir = mkdtempSync(join(tmpdir(), "mq-config-"));
