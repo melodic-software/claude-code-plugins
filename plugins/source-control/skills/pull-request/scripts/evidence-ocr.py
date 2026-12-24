@@ -42,10 +42,12 @@ SECRET_STRICT = re.compile(CREDENTIAL_NAME + r"[=:][\"']?[^\s*•]{8,}", re.I)
 SECRET_LOOSE = re.compile(
     CREDENTIAL_NAME + r"[ \t]*[=:][ \t]*[\"']?(?=[^\s*•]*\d)[^\s*•]{8,}", re.I
 )
+MIXED_RUN = r"(?=[\w.~+/-]*?(?=\d{0,7}[a-z])(?=[a-z]{0,7}\d)[a-z\d]{8})"
+B64_WORD = r"[\w.~+/-]+=*[\"',;)]*(?!\S)"
 CREDENTIAL = (
     ("email address", re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")),
     ("bearer token", re.compile(r"bearer \S{8,}", re.I)),
-    ("bearer token", re.compile(r"bearer\s+(?=\S*\d)\S{8,}", re.I)),
+    ("bearer token", re.compile(r"bearer\s+" + MIXED_RUN + B64_WORD, re.I)),
     ("private key", re.compile(r"-----BEGIN.*?PRIVATE ?KEY-----", re.I)),
 )
 

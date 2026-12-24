@@ -71,15 +71,21 @@ printf 'Pass''word:\n\nZq7Wm2Kx9Lp4Rt\n' >"$OCR_STUB_TEXT"
 ocr "$CAPTURES/shot.png" >/dev/null
 assert_exit "a secret on the line after its key is refused" 5 "$?"
 
-for text in 'Authorization: Bear''er\n\nZq7Wm2Kx9Lp4Rt\n' '-----BEGIN RSA PRIV''ATE\n\nKEY-----\n'; do
+for text in 'Authorization: Bear''er\n\nZq7Wm2Kx9Lp4Rt\n' 'Bear''er\n\nabc.Zq7Wm2Kx9Lp4Rt=="\n' '-----BEGIN RSA PRIV''ATE\n\nKEY-----\n'; do
   printf '%b' "$text" >"$OCR_STUB_TEXT"
   ocr "$CAPTURES/shot.png" >/dev/null
   assert_exit "a credential split over two lines is refused: ${text%%\\*}" 5 "$?"
 done
 
-printf 'Bear''er\n\nAuthentication\n' >"$OCR_STUB_TEXT"
+for value in Authentication https://api.example.com/v1/users /api/v1/users 2026-12-24 192.168.10.12 report-2026.pdf; do
+  printf 'Type\n\nBear''er\n\n%s\n' "$value" >"$OCR_STUB_TEXT"
+  ocr "$CAPTURES/shot.png" >/dev/null
+  assert_exit "a scheme name above an ordinary value is not a secret: $value" 0 "$?"
+done
+
+printf 'AUTH_TYPE=bear''er\nAPI_URL=https://api.example.com/v1\n' >"$OCR_STUB_TEXT"
 ocr "$CAPTURES/shot.png" >/dev/null
-assert_exit "a scheme name above a plain word is not a secret" 0 "$?"
+assert_exit "a scheme setting above a URL setting is not a secret" 0 "$?"
 
 printf 'Account owner\nAcme Ledger Ltd\n' >"$OCR_STUB_TEXT"
 printf 'acme ledger\n' | ocr --mask-stdin "$CAPTURES/shot.png" >/dev/null
