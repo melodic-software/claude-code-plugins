@@ -14,6 +14,10 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import {
+  intervalSecondsFromFps,
+  writeFrameTimes,
+} from "@melodic/video-digestion/frames/scene-detect";
 import { writeStdout } from "@melodic/video-digestion/shared/terminal";
 import {
   parseSubtitleManifest,
@@ -32,6 +36,7 @@ export const DEFAULT_VIDEO_PLAYER_SELECTOR = ".hotmart_video_player";
 const VIDEO_ID_PREFIX = /^(\w+)-\d+-/;
 const PNG_DATA_URL_PREFIX = /^data:image\/png;base64,/;
 const SUBTITLE_BATCH_SIZE = 15;
+const HLS_POLL_INTERVAL_MS = 500;
 const HLS_FIELDS = ["masterUrlFull", "subtitlePlaylistUrlFull", "hasVjs"];
 
 /**
@@ -154,20 +159,27 @@ async function captureCanvasFrame(hotmartFrame, seekTime, maxWidth) {
 }
 
 async function captureCanvasFrames({ hotmartFrame, timestamps, outputDir, maxWidth }) {
-  let success = 0;
+  const frames = [];
 
   for (const seekTime of timestamps) {
     const frameData = await captureCanvasFrame(hotmartFrame, seekTime, maxWidth);
     if (frameData?.startsWith("data:image/png")) {
       const base64 = frameData.replace(PNG_DATA_URL_PREFIX, "");
       const buffer = Buffer.from(base64, "base64");
-      const outFile = join(outputDir, `interval_${String(success + 1).padStart(4, "0")}.png`);
-      writeFileSync(outFile, buffer);
-      success++;
+      const file = `interval_${String(frames.length + 1).padStart(4, "0")}.png`;
+      const path = join(outputDir, file);
+      writeFileSync(path, buffer);
+      frames.push({
+        path,
+        file,
+        timestampSec: seekTime,
+        timestampSource: /** @type {const} */ ("interval"),
+      });
     }
   }
 
-  return success;
+  writeFrameTimes(outputDir, frames);
+  return frames.length;
 }
 
 function mergeHlsFields(target, source) {
@@ -290,6 +302,14 @@ async function readHlsDataFromFrame(hotmartFrame, subtitleLang) {
   }
 }
 
+function hasHlsSource(page, hlsData) {
+  return Boolean(
+    hlsData.masterUrlFull ||
+      hlsData.subtitlePlaylistUrlFull ||
+      capturedData.get(page)?.subtitleManifestBody,
+  );
+}
+
 async function storeSubtitleManifest(hotmartFrame, hlsData, page) {
   if (!hlsData.subtitlePlaylistUrlFull) return null;
 
@@ -354,14 +374,14 @@ export function installInterceptors(page, subtitleLang) {
  *
  * @param {import('playwright').Page} page
  * @param {string} subtitleLang — e.g. "eng"
- * @param {number} _manifestTimeoutMs
+ * @param {number} manifestTimeoutMs — how long to wait for the player to expose its HLS data
  * @param {string} [videoPlayerSelector] defaults to {@link DEFAULT_VIDEO_PLAYER_SELECTOR}
  * @returns {Promise<{ hasVideo: boolean, hotmartFrame?: import('playwright').Frame | null, hlsMasterUrl?: string, subtitleSegments?: number, warning?: string }>}
  */
 export async function preparePage(
   page,
   subtitleLang,
-  _manifestTimeoutMs,
+  manifestTimeoutMs,
   videoPlayerSelector = DEFAULT_VIDEO_PLAYER_SELECTOR,
 ) {
   capturedData.delete(page);
@@ -400,7 +420,15 @@ export async function preparePage(
     throw new Error("No <video> element found in Hotmart iframe.");
   }
 
-  const hlsData = await readHlsDataFromFrame(hotmartFrame, subtitleLang);
+  let hlsData = await readHlsDataFromFrame(hotmartFrame, subtitleLang);
+  for (
+    let waitedMs = 0;
+    waitedMs < manifestTimeoutMs && !hlsData.error && !hasHlsSource(page, hlsData);
+    waitedMs += HLS_POLL_INTERVAL_MS
+  ) {
+    await hotmartFrame.waitForTimeout(HLS_POLL_INTERVAL_MS);
+    hlsData = await readHlsDataFromFrame(hotmartFrame, subtitleLang);
+  }
 
   writeStdout(
     `    HLS data: master=${hlsData.masterUrlFull ? "found" : "none"}, sub=${hlsData.subtitlePlaylistUrlFull ? "found" : "none"}, vjs=${hlsData.hasVjs}`,
@@ -525,12 +553,14 @@ export function getHlsUrl(page) {
  * @param {number} duration — video duration in seconds
  * @param {string} outputDir — directory to write frame PNG files
  * @param {object} [options]
- * @param {number} [options.intervalSec=15]
+ * @param {number} [options.intervalSec]
+ * @param {string} [options.intervalFps]
  * @param {number} [options.maxWidth=1280]
  * @returns {Promise<{method: string, count: number}>}
  */
 export async function extractFrames(page, duration, outputDir, options = {}) {
-  const { intervalSec = 15, maxWidth = 1280 } = options;
+  const { intervalSec = intervalSecondsFromFps(options.intervalFps) ?? 15, maxWidth = 1280 } =
+    options;
 
   mkdirSync(outputDir, { recursive: true });
   writeStdout(`    Canvas: duration=${duration}, interval=${intervalSec}, outputDir=${outputDir}`);
