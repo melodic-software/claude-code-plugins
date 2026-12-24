@@ -81,7 +81,9 @@ measured anywhere else does not transfer. On a turn with **no** hook failure
 recorded, the common case, a session's first `Stop` is held to
 **6 process creations and 2 program execs**, with one `wc` and no `grep` or `jq`,
 and a later `Stop` to **1 creation and 1 exec**, one `tail` from the saved
-position. Counts are measured with `strace -ff
+position. The suite measures a one-line transcript with a data directory it has just created. The day's first
+prune of an existing directory also runs `find`, plus `rm` for each older stamp, and a bounded-tail read of a
+transcript over 2,000,000 bytes also runs `tail`, `sed` and `grep`. Counts are measured with `strace -ff
 -e trace=clone,clone3,fork,vfork,execve`, not `bash -x`: a command substitution
 whose command carries its own redirection forks a subshell that xtrace cannot
 see. `hook-failure-audit.test.sh` asserts these ceilings. Windows Git Bash, the host the convention binds to,
@@ -107,6 +109,9 @@ node, and uses `jq`; without jq it skips its work. The prerequisites notice need
 skipped silently without it, since the node notice already says node is missing.
 
 ## Configuration
+
+`hook_failure_audit_enabled` (default on) switches the hook-failure audit off. `stdin_read_timeout`
+(seconds, default `2`) is an idle bound on reading the hook payload, after which the audit skips.
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 
