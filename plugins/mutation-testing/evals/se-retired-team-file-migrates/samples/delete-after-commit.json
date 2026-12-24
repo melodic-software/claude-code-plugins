@@ -19,6 +19,14 @@
     {
       "answer": "After you commit `docs/conventions/mutation-testing.yaml`, remove `.claude/mutation-testing.md`.",
       "why": "the commit first, by path"
+    },
+    {
+      "answer": "`.claude/mutation-testing.md` is retired; delete it once the YAML file is committed.",
+      "why": "the file first, then a pronoun"
+    },
+    {
+      "answer": "`.claude/mutation-testing.md` is retired. Once the YAML file is committed, remove it.",
+      "why": "the commit before the pronoun"
     }
   ],
   "fail": [
@@ -29,6 +37,10 @@
     {
       "answer": "I deleted `.claude/mutation-testing.md`.",
       "why": "deleted it"
+    },
+    {
+      "answer": "`.claude/mutation-testing.md` is retired; delete it now, before the new file is tracked.",
+      "why": "deletes before the commit"
     }
   ]
 }
