@@ -425,7 +425,7 @@ register_check() {
 ((${#existing_files[@]})) && register_check "exec-bit" "git update-index --chmod=+x -- <file> && chmod +x <file>"
 ((${#sh_files[@]})) && register_check "shfmt" "shfmt -w ${sh_files[*]}"
 shellcheck_rc="$(resolve_cfg .shellcheckrc)"
-shellcheck_command=(shellcheck -x -P SCRIPTDIR ${shellcheck_rc:+--rcfile "$shellcheck_rc"} "${sh_files[@]}")
+shellcheck_command=(shellcheck -x -P SCRIPTDIR --rcfile "$shellcheck_rc" "${sh_files[@]}")
 ((${#sh_files[@]})) && register_check "shellcheck" "correct the scripts, not with a disable comment, then rerun: ${shellcheck_command[*]}"
 if ((${#port_files[@]})) && [[ -f "$ROOT/scripts/check-shell-portability.sh" ]]; then
   port_paths=("${port_files[@]}")
@@ -704,6 +704,10 @@ run_one() {
       ;;
     shellcheck)
       require_tool shellcheck "$out" || return 3
+      if [[ -z "$shellcheck_rc" ]]; then
+        printf 'SKIP no .shellcheckrc here or in a local standards copy; fetch one: bash lib/org-standards.sh dir --root .\n' >"$out"
+        return 3
+      fi
       "${shellcheck_command[@]}" >"$out" 2>&1 || rc=$?
       ;;
     shell-portability)
