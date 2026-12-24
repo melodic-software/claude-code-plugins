@@ -217,7 +217,7 @@ lc12g2_check() {
 }
 lc12g2_ok='{"tool_name":"Edit","tool_input":{"file_path":"a.md","new_string":"é"}}'
 lc12g2_bad='{"tool_input":{"file_path":"a.md"},"z":"a\qb"}'
-# shellcheck disable=SC2034  # passed by variable name to hook::_fast_file_path_to
+# shellcheck disable=SC2034 # false-positive: passed by variable name to hook::_fast_file_path_to
 got12g2=""
 lc12g2_run() {
   lc12g2_check "_fast_file_path_to (proven)" hook::_fast_file_path_to got12g2 "$lc12g2_ok"
@@ -259,7 +259,6 @@ fast_fields_is_jq() {
   fast=("${HOOK_JQ_FIELDS[@]}")
   local fnul=$HOOK_JQ_FIELDS_NUL
   mapfile -d '' slow < <(
-    # shellcheck disable=SC2329  # subshell-local stub invoked by hook::jq_fields_uncached
     hook::_fast_fields() { return 2; }
     hook::jq_fields_uncached "$payload" "${FF_FILTERS[@]}" || exit $?
     printf '%s\0' "$HOOK_JQ_FIELDS_NUL" "${HOOK_JQ_FIELDS[@]}"
@@ -331,7 +330,6 @@ ff_pair_check() {
     return
   fi
   slow=$(
-    # shellcheck disable=SC2329  # subshell-local stub invoked by hook::jq_fields_uncached
     hook::_fast_fields() { return 2; }
     hook::jq_fields_uncached "$payload" "$filter" || exit $?
     printf '%s' "${HOOK_JQ_FIELDS[0]}"
@@ -369,9 +367,7 @@ if ((ff_rc == 2)); then ok "fast fields: bare boolean read falls back"; else fai
 ff_floor_payload='{"session_id":"s","cwd":"/x","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"true","file_path":"/a b","content":"c\nd"}}'
 ff_floor=()
 mapfile -d '' ff_floor < <(
-  # shellcheck disable=SC2329  # subshell-local stubs invoked by hook::jq_fields
   hook::_fast_fields_supported() { return 1; }
-  # shellcheck disable=SC2329
   hook::_fast_fields() {
     printf 'FAST-PATH-RAN-BELOW-FLOOR\0'
     builtin exit 99

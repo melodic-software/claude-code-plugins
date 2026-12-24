@@ -1,11 +1,3 @@
-"""Tests for view-bridge, the session-bridge app behind Claude-interactive views, on the loopback
-adapter: the page and its token, page actions, delivery as data, replies, the full
-ensure-running, watch.sh and apply loop with an instruction-shaped payload, and status listing a
-lock sent while no watcher ran.
-
-    python3 -m unittest test_view_bridge     (from lib/session-bridge/)
-"""
-
 import contextlib
 import http.client
 import io
@@ -23,12 +15,11 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import session_bridge as sb  # noqa: E402
-import view_bridge as vb  # noqa: E402
+import session_bridge as sb
+import view_bridge as vb
 
 TIMEOUT = 15
 SAME_ORIGIN = {"Sec-Fetch-Site": "same-origin"}
@@ -44,8 +35,6 @@ class FastHub(vb.ViewHub):
 
 
 class ViewCase(unittest.TestCase):
-    """A view-bridge server on a free port in a fresh data dir, served from a thread."""
-
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="vb-"))
         self.addCleanup(shutil.rmtree, self.tmp, True)
@@ -320,8 +309,6 @@ class TestActions(ViewCase):
     shutil.which("curl") and shutil.which("bash"), "needs curl and bash"
 )
 class TestLoop(unittest.TestCase):
-    """The installed shape: the scripts side by side, a spawned server, watch.sh, then apply."""
-
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="vb-loop-"))
         self.addCleanup(shutil.rmtree, self.tmp, True)

@@ -261,7 +261,6 @@ for d in "$slice_dir"/*/; do
   [[ -d "$d" ]] || continue
   name="${d%/}"
   name="${name##*/}"
-  # shellcheck disable=SC2310  # predicate by design; a non-zero return is the "not a child slice" answer
   if is_child_slice "$d"; then
     disk_children+=("$name")
   fi
