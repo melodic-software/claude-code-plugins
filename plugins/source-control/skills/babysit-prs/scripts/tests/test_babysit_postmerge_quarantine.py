@@ -204,7 +204,7 @@ class AffectedBase(CheckCase):
             }
         )
 
-    def remediate(self, verdict: pm.PostMergeVerdict) -> dict[str, Any]:
+    def remediate(self, verdict: PostMergeVerdict) -> dict[str, Any]:
         return pm.remediate(REPO, verdict, agent_identity=IDENTITY)
 
     def posts(self) -> list[list[str]]:
