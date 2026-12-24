@@ -233,7 +233,7 @@ if [[ "$mode" == --check-required ]]; then
     rest="${path#.changes/}"
     name="${rest%%/*}"
     [[ -n "${possible_copies[$name]:-}" ]] || continue
-    ! fragment_releases "$path" || unset "possible_copies[$name]"
+    ! fragment_releases "$path" || unset 'possible_copies[$name]'
   done
   if ((${#possible_copies[@]})); then
     if ! registries_match_own; then
@@ -249,7 +249,7 @@ if [[ "$mode" == --check-required ]]; then
       name="${path#plugins/}"
       name="${name%%/*}"
       [[ -n "${possible_copies[$name]:-}" ]] || continue
-      unset "possible_copies[$name]"
+      unset 'possible_copies[$name]'
       findings=$((findings + 1))
       echo "UNRELEASED SHARED COPY: this change set changes $path, a copy of a shared file, but adds no fragment under .changes/$name/ that releases it. Users get a changed copy only when its plugin has a release." >&2
       echo "  Run scripts/new-changelog-fragment.sh $name patch and describe the change. A fragment with bump: none, or an edit to a fragment that $base already has, does not count." >&2

@@ -333,6 +333,27 @@ both_answer "refuses a bump: none fragment for a changed part of a shared copy" 
   "UNRELEASED SHARED COPY: this change set changes plugins/alpha/lib/part.sh"
 rm -rf "$f"
 
+shared_copy_fixture
+hostile="\$(touch\${IFS}pwned)"
+mkdir -p "$f/plugins/$hostile/.claude-plugin"
+printf '{"name": "hostile"}\n' >"$f/plugins/$hostile/.claude-plugin/plugin.json"
+printf '%s\n' "$hostile" >>"$f/scripts/fragment-plugins.txt"
+printf 'lib/shared.sh plugins/%s/lib/shared.sh\n' "$hostile" >>"$f/scripts/shared-copies.txt"
+(cd "$f" && bash scripts/sync-shared-copies.sh >/dev/null)
+fragment "$f" alpha feat-x-89abcdef patch
+fragment "$f" "$hostile" feat-x-89abcdef none "Shared file only."
+commit "$f" hostile-name
+expect "--check-required reports a plugin whose name holds a command" 1 "UNRELEASED SHARED COPY" "$f" --check-required main
+fragment "$f" "$hostile" feat-y-89abcdef patch
+commit "$f" hostile-release
+expect "--check-required accepts a release of a plugin whose name holds a command" 0 "has a fragment" "$f" --check-required main
+if [[ -e "$f/pwned" ]]; then
+  fail "--check-required ran the command in a plugin's name"
+else
+  ok "--check-required does not run the command in a plugin's name"
+fi
+rm -rf "$f"
+
 expect_from_tools() {
   local data="$f" out rc
   out="$(CHECK_DATA_ROOT="$data" bash "$tools/scripts/check-changelog-fragments.sh" --check-required main 2>&1)"
