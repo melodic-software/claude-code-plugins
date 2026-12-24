@@ -1,4 +1,3 @@
-shell=bash
 external-sources=true
 source-path=SCRIPTDIR
 source-path=.
@@ -11,3 +10,6 @@ enable=check-unassigned-uppercase
 enable=deprecate-which
 enable=require-double-brackets
 enable=useless-use-of-cat
+
+# outside-limit: ShellCheck documents this as a beginner hint to disable once quoting is understood: https://www.shellcheck.net/wiki/SC2016
+disable=SC2016
