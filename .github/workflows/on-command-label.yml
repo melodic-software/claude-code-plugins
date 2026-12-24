@@ -22,8 +22,6 @@ jobs:
   verify-trigger:
     name: Verify Trigger
     if: >-
-      vars.AUTOMATION_LANES_ENABLED == 'true' &&
-      vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
       github.event.sender.type != 'Bot' &&
       (github.event_name != 'issues' || contains(',needs-exploration,needs-research,', format(',{0},', github.event.label.name)))
     cache-mode: none
