@@ -50,6 +50,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from claude_state_file import state_file
+
 _LIB_DIR = Path(__file__).resolve().parents[3] / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
@@ -3377,11 +3379,6 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _claude_json_path(args: argparse.Namespace) -> str:
-    config_dir = os.environ.get("CLAUDE_CONFIG_DIR") or Path.home()
-    return args.claude_json or str(Path(config_dir) / ".claude.json")
-
-
 def _collect_live_denominator(
     args: argparse.Namespace,
     config_root: str,
@@ -3404,7 +3401,7 @@ def _collect_live_denominator(
         denominator += collect_user_and_project_skills(
             config_root, current_project, overrides
         )
-        synced_folder = synced_skills_folder(config_root, _claude_json_path(args))
+        synced_folder = synced_skills_folder(config_root, args.claude_json)
         denominator += _synced_entries(synced_folder, overrides)
         return denominator, resolution, Walked(synced=synced_folder is not None)
     plugins_root = args.plugins_root or str(Path.cwd() / "plugins")
@@ -3446,13 +3443,16 @@ def _collect_live_inputs(
         config_root,
         enumerate_managed_scope(managed_scope_lib_path()),
     )
+    args.claude_json = args.claude_json or state_file(
+        config_root, transcript_sources.local_config_dir
+    )
     collected = _collect_live_denominator(args, config_root, current_project, layers)
     if collected is None:
         return None
     denominator, resolution, walked = collected
     events: list[dict[str, Any]] = []
     horizons: dict[str, datetime] = {}
-    native_events, native_horizon = collect_native(_claude_json_path(args))
+    native_events, native_horizon = collect_native(args.claude_json)
     if native_horizon:
         events += native_events
         horizons["native"] = native_horizon

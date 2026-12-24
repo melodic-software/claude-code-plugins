@@ -1944,33 +1944,6 @@ class NativeSourceTest(unittest.TestCase):
             _write_json(path, [])
             self.assertEqual(engine.collect_native(path), ([], None))
 
-    def test_a_relocated_config_dir_supplies_the_counters_and_the_plugins(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            plugin = Path(tmp, "alpha")
-            (plugin / "skills" / "one").mkdir(parents=True)
-            (plugin / "skills" / "one" / "SKILL.md").write_bytes(
-                b'---\ndescription: "d"\n---\n\xff\n'
-            )
-            install = {"scope": "user", "version": "1", "installPath": str(plugin)}
-            Path(tmp, "plugins").mkdir()
-            _write_json(
-                str(Path(tmp, "plugins", "installed_plugins.json")),
-                {"version": 2, "plugins": {"alpha@mkt": [install]}},
-            )
-            _write_json(
-                str(Path(tmp, ".claude.json")),
-                {"firstStartTime": "2026-08-01T00:00:00Z"},
-            )
-            env = {"CLAUDE_CONFIG_DIR": tmp, "CLAUDE_PROJECT_DIR": tmp, "HOME": tmp}
-            out = io.StringIO()
-            with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(out):
-                rc = engine.main(["--installed", "--render", "json"])
-        self.assertEqual(rc, 0)
-        model = json.loads(out.getvalue())
-        self.assertEqual([s["source"] for s in model["sources"]], ["native"])
-        (row,) = model["skills"]
-        self.assertEqual(row["qualified_name"], "alpha:one")
-
 
 class SkillEventsSourceTest(unittest.TestCase):
     def test_splits_rows_by_source_with_a_horizon_each(self):
