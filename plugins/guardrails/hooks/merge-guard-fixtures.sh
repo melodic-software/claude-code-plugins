@@ -101,7 +101,11 @@ repositories/[0-9]*) f=repository.json ;;
 */actions/runs/[0-9]*) f="run_$(cut -d/ -f6 <<<"$endpoint").json" ;;
 */actions/runs\?*) f=runs_list.json ;;
 */pulls\?*) f=pulls_list.json ;;
-*/pulls/[0-9]*) f=pr.json ;;
+*/pulls/[0-9]*)
+  f=pr.json
+  n="${endpoint##*/pulls/}"
+  [[ -f "$fix/pr_$n.json" ]] && f="pr_$n.json"
+  ;;
 */issues/[0-9]*)
   f=issue.json
   n="${endpoint##*/issues/}"

@@ -105,7 +105,7 @@ def known($u; $d): . as $n | def literal($at): literal_parts and all(flat | sele
 | length > 0 and all'
 
 message_text_is_literal() {
-  local v="$1" name sh
+  local v="$1" name sh="" set_here=0
   local re='\$\{?([A-Za-z_][A-Za-z0-9_]*|[1-9])' re_set
   local -a to=()
   [[ "$v" != *'$('* && "$v" =~ $re ]] || return 1
@@ -114,9 +114,9 @@ message_text_is_literal() {
     name="${BASH_REMATCH[1]}"
     re_set="(^|[^A-Za-z0-9_])(${name}\\+?=|for[[:space:]]+${name}[[:space:]])"
     [[ "$name" == [1-9] ]] && re_set='\([[:space:]]*\)|(^|[^A-Za-z0-9_])function[[:space:]]'
-    [[ "$RAW_COMMAND" =~ $re_set ]] || return 1
+    [[ "$RAW_COMMAND" =~ $re_set ]] && set_here=1
   done
-  hook::_bps_find_shfmt && sh=$(hash -t shfmt) || return 1
+  ((set_here)) && hook::_bps_find_shfmt && sh=$(hash -t shfmt) || return 1
   command -v timeout >/dev/null 2>&1 && to=(timeout "${HOOK_BPS_TIMEOUT:-5}")
   printf '%s' "$RAW_COMMAND" | ${to[@]+"${to[@]}"} "$sh" -ln bash --to-json 2>/dev/null |
     jq -e --arg v "$1" "$_bnc_literal_jq" >/dev/null 2>&1
