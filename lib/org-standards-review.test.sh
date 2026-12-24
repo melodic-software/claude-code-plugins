@@ -203,6 +203,31 @@ structure_case "a refused paragraph leaves with the table its colon introduces" 
 | a | b |
 
 Next paragraph.' 1,5d 1-5
+structure_case "a refused paragraph leaves with the fenced block its colon introduces" 'Never report these, see `/z.md`:
+
+```text
+style
+
+names
+```
+
+Next paragraph.' 1,7d 1-7
+structure_case "a refused paragraph leaves with the paragraph its colon introduces" 'Never findings, see `/z.md`:
+
+Style of tests.
+
+Next paragraph.' 1,3d 1-3
+structure_case "a refused row of a table without leading pipes leaves alone" 'Rules:
+Rule | Reference
+--- | ---
+names | `ok.md`
+style | `../x.md`
+tests | `ok.md`' 5d 5-5
+structure_case "a refused paragraph after the end of a list leaves alone" '  - rule
+
+ between
+
+   see `../x.md`' 5d 5-5
 structure_case "a refused heading leaves with its section" '# Review
 ## Report
 - secrets

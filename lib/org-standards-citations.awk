@@ -61,12 +61,15 @@ function note_structure(line,    marker) {
   }
   if (line ~ /^[ \t]*([-*+]|[0-9]+[.)])[ \t]/) KIND[NR] = "item"
   else if (line ~ /^[ \t]*#+[ \t]/) { KIND[NR] = "heading"; match(line, /#+/); LEVEL[NR] = RLENGTH }
-  else if (line ~ /^[ \t]*\|/) KIND[NR] = "row"
-  else if (alone) KIND[NR] = "text"
-  alone = KIND[NR] == "heading"
+  else if (line ~ DELIMITERS && line ~ /\|/ && TEXT[NR - 1] ~ /\|/ && KIND[NR - 1] ~ /^(text)?$/) {
+    KIND[NR] = KIND[NR - 1] = "row"; UNIT[NR - 1] = NR - 1
+  }
+  else if (line ~ /^[ \t]*\|/ || in_table) KIND[NR] = "row"
+  else if (alone) KIND[NR] = line ~ FENCE ? "fence" : "text"
+  alone = KIND[NR] == "heading"; in_table = KIND[NR] == "row"
   if (KIND[NR] != "") unit = NR
   UNIT[NR] = unit
-  if (line ~ /^[ \t]*(([-*+]|[0-9]+[.)])[ \t]+)*(```+[^`]*|~~~.*)$/) { match(line, /(`+|~+)/); fence = substr(line, RSTART, RLENGTH) }
+  if (line ~ FENCE) { match(line, /(`+|~+)/); fence = substr(line, RSTART, RLENGTH) }
   else if (KIND[unit] == "text" && unit != NR && line ~ /^ ? ? ?(=+|-+)[ \t\r]*$/) {
     KIND[unit] = "heading"; LEVEL[unit] = line ~ /=/ ? 1 : 2; alone = 1
   }
@@ -74,23 +77,22 @@ function note_structure(line,    marker) {
 }
 function owner(l,    i) {
   l = UNIT[l]
-  if (KIND[l] == "text" && INDENT[l]) for (i = l - 1; i > 0; i--) {
-    if (KIND[i] == "item" && INDENT[i] < INDENT[l]) return i
-    if (KIND[i] != "" && KIND[i] != "item" && !INDENT[i]) break
-  }
+  if (KIND[l] ~ /^(text|fence)$/ && INDENT[l]) for (i = l - 1; i > 0; i--)
+    if (KIND[i] == "item" && INDENT[i] < INDENT[l] && last_line(i) >= l) return i
   return l
 }
 function ends(i, at, kind) {
   if (kind == "heading") return KIND[i] == "heading" && LEVEL[i] <= LEVEL[at]
   return KIND[i] != "" && (INDENT[i] < INDENT[at] || INDENT[i] == INDENT[at] && KIND[i] != kind)
 }
-function last_line(at,    i, last, next_unit) {
+function last_line(at,    i, last, introduced) {
   for (i = last = at; i <= NR && (!KIND[i] || i == at); i++) if (UNIT[i]) last = i
-  if (KIND[at] == "row") return last
+  if (KIND[at] ~ /^(row|fence)$/) return last
   if (KIND[at] == "text") {
-    for (next_unit = last + 1; next_unit <= NR && !UNIT[next_unit]; next_unit++) ;
-    if (TEXT[last] !~ /:[*_ \t\r]*$/ || KIND[next_unit] !~ /^(item|row)$/) return last
-    for (i = next_unit; i <= NR && !ends(i, next_unit, KIND[next_unit]); i++) if (UNIT[i]) last = i
+    for (introduced = last + 1; introduced <= NR && !UNIT[introduced]; introduced++) ;
+    if (TEXT[last] !~ /:[*_ \t\r]*$/ || introduced > NR || KIND[introduced] == "heading") return last
+    if (KIND[introduced] !~ /^(item|row)$/) return last_line(introduced)
+    for (i = introduced; i <= NR && !ends(i, introduced, KIND[introduced]); i++) if (UNIT[i]) last = i
     return last
   }
   for (i = last + 1; i <= NR && !ends(i, at, KIND[at] == "heading" ? "heading" : "nested"); i++) if (UNIT[i]) last = i
@@ -112,12 +114,17 @@ function without_globs(s,    out, at, part) {
   }
   return out s
 }
-BEGIN { alone = 1; for (i = 0; i < 256; i++) HEX[sprintf("%02x", i)] = i }
+BEGIN {
+  FENCE = "^[ \t]*(([-*+]|[0-9]+[.)])[ \t]+)*(```+[^`]*|~~~.*)$"
+  DELIMITERS = "^[ \t]*[|]?[ \t]*:?-+:?[ \t]*([|][ \t]*:?-+:?[ \t]*)*[|]?[ \t\r]*$"
+  alone = 1
+  for (i = 0; i < 256; i++) HEX[sprintf("%02x", i)] = i
+}
 {
   line = $0
   gsub(/\037/, " ", line)
   gsub(/<[A-Za-z0-9_-]+>/, "x", line)
-  if (line ~ /^[ \t\r]*$/) { flush(); alone = fence == ""; if (fence != "") UNIT[NR] = unit; next }
+  if (line ~ /^[ \t\r]*$/) { flush(); in_table = 0; alone = fence == ""; if (fence != "") UNIT[NR] = unit; next }
   TEXT[NR] = line
   if (note_structure(line)) in_code = 0
   line = without_globs(line)

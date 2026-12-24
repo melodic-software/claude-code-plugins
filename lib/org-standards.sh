@@ -121,8 +121,8 @@ checkout_git() {
 REPO_RE='^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]*[A-Za-z0-9_-][A-Za-z0-9._-]*$'
 
 automation_repository() {
-  jq -r '.conventions // {} | if has("standardsRepository") then .standardsRepository else "" end' <<<"$1" 2>/dev/null ||
-    node -e 'const c = JSON.parse(require("fs").readFileSync(0, "utf8")).conventions ?? {}; console.log("standardsRepository" in c ? c.standardsRepository : "")' <<<"$1" 2>/dev/null
+  jq -r '.conventions // {} | if has("standardsRepository") then .standardsRepository | if . == "" then "\"\"" else . end else "" end' <<<"$1" 2>/dev/null ||
+    node -e 'const c = JSON.parse(require("fs").readFileSync(0, "utf8")).conventions ?? {}; console.log("standardsRepository" in c ? c.standardsRepository === "" ? "\"\"" : c.standardsRepository : "")' <<<"$1" 2>/dev/null
 }
 
 org_name() {

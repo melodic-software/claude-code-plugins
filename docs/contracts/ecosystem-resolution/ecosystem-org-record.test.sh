@@ -128,7 +128,7 @@ for none in '"none"' false; do
   run bash
   expect "automation.json says $none: no records, whatever source-control.yaml says" "3|" "$RC|$OUT"
 done
-for bad in '"acme"' null '["acme/standards"]' '"acme/standards\nevil/standards"'; do
+for bad in '"acme"' '""' null '["acme/standards"]' '"acme/standards\nevil/standards"'; do
   named_in_automation "{\"conventions\":{\"standardsRepository\":$bad}}" acme/standards
   run bash
   expect "a malformed name in automation.json resolves nothing: $bad" "4||1" "$RC|$OUT|$(wc -l <"$WORK/err" | tr -d ' ')"
@@ -141,14 +141,15 @@ for unread in '{"conventions":{"standardsRepository":"acme/standards"}' '{"conve
   expect_error "and the line says so" "was not read: the file is not valid JSON with an object under conventions. Fix: correct it there"
 done
 named_in_automation "$NAMES_ACME" evil/standards
-mkdir -p "$WORK/no-json"
-for tool in bash git awk cat dirname head mkdir mktemp mv rm; do ln -sf "$(command -v "$tool")" "$WORK/no-json/$tool"; done
-PATH="$WORK/no-json" run bash
+PATH="$NO_JSON" run bash
 expect "without jq and node the name is not read, nor taken from the other file" "4|" "$RC|$OUT"
 expect_error "and the line says what to install" "neither jq nor node is on PATH. Fix: install jq"
-ln -sf "$(command -v node)" "$WORK/no-json/node"
-PATH="$WORK/no-json" run bash
+ln -sf "$(command -v node)" "$NO_JSON/node"
+PATH="$NO_JSON" run bash
 expect "node alone reads it" "0|$(row bash "$CLONE")" "$RC|$OUT"
+named_in_automation '{"conventions":{"standardsRepository":""}}' acme/standards
+PATH="$NO_JSON" run bash
+expect "node alone refuses an empty name" "4|" "$RC|$OUT"
 repository
 printf '%s\n' "$NAMES_ACME" >"$WORK/repo/automation.json"
 run bash
@@ -206,6 +207,21 @@ printf 'fix-cmd: null\n' >>"$WORK/upstream-standards/$RECORDS/bash.org.yaml"
 publish "$WORK/upstream-standards"
 git -C "$PARTIAL" fetch -q
 expect_downloads "a tree:0 clone after a merged change" "$PARTIAL"
+
+for filter in blob:none tree:0; do
+  named_in_automation "$NAMES_ACME" evil/standards
+  mv "$WORK/repo" "$WORK/upstream-repo"
+  git -C "$WORK/upstream-repo" config uploadpack.allowFilter true
+  git clone -q --filter="$filter" --no-checkout "file://$WORK/upstream-repo" "$WORK/repo"
+  printf 'echo\n' >"$WORK/repo/tool.sh"
+  run bash
+  expect "a $filter clone that lacks automation.json does not read source-control.yaml in its place" "4||1" "$RC|$OUT|$(wc -l <"$WORK/err" | tr -d ' ')"
+  FETCH="${ERR##*Fix: }"
+  eval "${FETCH%%, which*}" >/dev/null 2>&1
+  run bash
+  expect "a $filter clone: the printed command brings the name" "0|$(row bash "$CLONE")" "$RC|$OUT"
+  rm -rf "$WORK/upstream-repo"
+done
 
 repository acme/standards
 GIT_DIR="$WORK/repo/.git" run bash

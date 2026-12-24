@@ -46,7 +46,7 @@ assert_eq "automation.json says none: no org layer, whatever source-control.yaml
 automation "$t" '["acme/standards"'
 assert_eq "an automation.json that does not parse: exit 4, with the fix" "4|1" \
   "$(code dir --root "$t")|$(errs dir --root "$t" | grep -c 'automation.json was not read: the file is not valid JSON with an object under conventions. Fix: correct it there')"
-for bad in null '" acme/standards"' '"acme"'; do
+for bad in null '""' '" acme/standards"' '"acme"'; do
   automation "$t" "$bad"
   assert_eq "a malformed name in automation.json is no opt-out: exit 4, with the file and the fix: $bad" "4|1" \
     "$(code dir --root "$t")|$(errs dir --root "$t" | grep -cE "^org-standards: conventions.standardsRepository .* in $t/automation.json is not <owner>/<repo>; .* $FIX_NAME\$")"

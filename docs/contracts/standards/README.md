@@ -515,9 +515,9 @@ starts it, and reads that file in place of `REVIEW.md`.
   the org text around a citation that is absolute, has a `..` segment or
   resolves outside the org checkout (Confinement), a guard for readers that
   do not yet read `citations`. The text goes with what depends on it: a list
-  item with everything indented under it, a paragraph with the list or table
-  its final colon introduces, a heading with its section, a fenced block as a
-  whole, a table row alone. A refused paragraph inside a list item takes that
+  item with everything indented under it, a paragraph with the list, table or
+  other block its final colon introduces, a heading with its section, a fenced
+  block as a whole, a table row alone. A refused paragraph inside a list item takes that
   item with it. It checks every
   piece of a line a reader could
   resolve as a `.md` or `.markdown` file, case-insensitively: each token of

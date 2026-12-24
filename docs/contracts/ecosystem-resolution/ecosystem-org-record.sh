@@ -42,8 +42,8 @@ org_default_branch() {
 }
 
 automation_repository() {
-  jq -r '.conventions // {} | if has("standardsRepository") then .standardsRepository else "" end' <<<"$1" 2>/dev/null ||
-    node -e 'const c = JSON.parse(require("fs").readFileSync(0, "utf8")).conventions ?? {}; console.log("standardsRepository" in c ? c.standardsRepository : "")' <<<"$1" 2>/dev/null
+  jq -r '.conventions // {} | if has("standardsRepository") then .standardsRepository | if . == "" then "\"\"" else . end else "" end' <<<"$1" 2>/dev/null ||
+    node -e 'const c = JSON.parse(require("fs").readFileSync(0, "utf8")).conventions ?? {}; console.log("standardsRepository" in c ? c.standardsRepository === "" ? "\"\"" : c.standardsRepository : "")' <<<"$1" 2>/dev/null
 }
 
 read_org_name() {
@@ -71,8 +71,14 @@ org_unread_name_note() {
   org_note "no organization records: $ORG_NAMED_IN at $1 was not read: $why. Removing the key is not a fix."
 }
 
+merged_file() {
+  local entry
+  entry="$(org_git "$1" ls-tree --full-tree "$2" -- "$3")" || return 1
+  [[ -z "$entry" ]] || org_git "$1" cat-file blob "$2:$3"
+}
+
 find_org_records() {
-  local root="$1" ref="${2:-}" at
+  local root="$1" ref="${2:-}" at automation config
   [[ -n "$ref" ]] || ref="$(org_default_branch "$root")"
   at="${ref#refs/remotes/}"
   if ! org_git "$root" rev-parse --verify --quiet "$ref^{commit}" >/dev/null; then
@@ -80,7 +86,10 @@ find_org_records() {
       org_note "no organization records: cannot read $ORG_NAMED_IN at $at, and only that commit may name the repository, since the records hold commands that run. Fix: $ORG_FETCH."
       return 4
     fi
-  elif ! read_org_name "$(org_git "$root" cat-file blob "$ref:$ORG_AUTOMATION")" "$(org_git "$root" cat-file blob "$ref:$ORG_CONFIG")"; then
+  elif ! automation="$(merged_file "$root" "$ref" "$ORG_AUTOMATION")" || ! config="$(merged_file "$root" "$ref" "$ORG_CONFIG")"; then
+    org_note "no organization records: this partial clone lacks $ORG_AUTOMATION or $ORG_CONFIG at $at. Fix: git -C $(printf '%q' "$root") grep -c '' $at -- $ORG_AUTOMATION $ORG_CONFIG, which downloads them. A name only this work tree holds is not a fix."
+    return 4
+  elif ! read_org_name "$automation" "$config"; then
     org_unread_name_note "$at"
     return 4
   elif [[ "$ORG_REPOSITORY" =~ $ORG_REPOSITORY_RE ]]; then
