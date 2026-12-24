@@ -126,8 +126,8 @@ for section in ("allow", "soft_deny", "hard_deny"):
         by_subject.setdefault(subject, set()).add(section)
 
 for subject, sections in sorted(by_subject.items()):
-    if "allow" in sections and (sections & {"soft_deny", "hard_deny"}):
-        other = sorted(sections - {"allow"})
+    other = sorted(sections - {"allow"})
+    if "allow" in sections and other:
         finding(
             "warning",
             "C2b-contradiction",
@@ -138,11 +138,11 @@ for subject, sections in sorted(by_subject.items()):
             ),
         )
 
-hard_subjects = {s for s in map(subject_of, current["hard_deny"]) if s}
+hard_subjects = {s for s, names in by_subject.items() if "hard_deny" in names}
 for section in ("allow", "soft_deny"):
     for entry in current[section]:
         subject = subject_of(entry)
-        if subject and subject in hard_subjects:
+        if subject in hard_subjects:
             finding(
                 "warning",
                 "C3-shadowed",

@@ -411,6 +411,17 @@ for value in '"true"' '"yes"' 1; do
   assert_contains "$value as the only lock value turns the lock on" "$OUT" "ignored_by=allowManagedPermissionRulesOnly Bash(npm test)"
 done
 
+OUT=$(merge "$LOCKED
+rule managed file ask WebFetch
+rule user settings ask WebFetch
+rule managed file allow WebFetch(domain:example.com)
+rule user settings ask Bash
+rule managed file allow Bash(ls)")
+assert_contains "a managed whole-tool ask keeps its note under the lock" "$OUT" "NOTE: ask WebFetch names the whole tool"
+assert_contains "and still outranks a scoped managed allow" "$OUT" "inert allow scopes=managed outranked_by=ask@WebFetch WebFetch(domain:example.com)"
+assert_not_contains "a user whole-tool ask has no note under the lock" "$OUT" "NOTE: ask Bash"
+assert_contains "and leaves a scoped managed allow effective" "$OUT" "effective allow scopes=managed precedence_basis=uncontested Bash(ls)"
+
 if script -qec true /dev/null </dev/null >/dev/null 2>&1; then
   on_terminal() {
     local cmd
