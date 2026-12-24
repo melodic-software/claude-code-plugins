@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import importlib.util
 import json
 import os
@@ -94,8 +93,12 @@ def test_precedence_explicit_over_env_over_home(tmp_path: Path) -> None:
 
 
 def test_tilde_claude_config_dir_is_literal_across_all_readers(tmp_path: Path) -> None:
-    with contextlib.chdir(tmp_path):
+    previous = Path.cwd()
+    os.chdir(tmp_path)
+    try:
         _assert_all_readers_use_the_literal_value(tmp_path)
+    finally:
+        os.chdir(previous)
 
 
 def _assert_all_readers_use_the_literal_value(tmp_path: Path) -> None:

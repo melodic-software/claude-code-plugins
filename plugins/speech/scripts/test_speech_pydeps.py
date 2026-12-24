@@ -96,7 +96,7 @@ class OnDemandInstall(unittest.TestCase):
     def pydeps(
         self, action: str, *args: str, env: dict[str, str] | None = None
     ) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(  # noqa: S603
+        return subprocess.run(
             [
                 sys.executable,
                 str(SCRIPT),
@@ -344,7 +344,7 @@ class Launcher(unittest.TestCase):
                 f.chmod(0o755)
             code = 'import sys, pydeps; pydeps.MIN_PYTHON = (99, 0); sys.exit(pydeps.main(["run", "--", "x.py"]))'
             env = {**os.environ, "PATH": f"{fake}{os.pathsep}/usr/bin{os.pathsep}/bin"}
-            r = subprocess.run(  # noqa: S603
+            r = subprocess.run(
                 [sys.executable, "-c", code],
                 cwd=HERE,
                 env=env,

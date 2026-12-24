@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/disk-hygiene/hooks/hooks.json plugins/disk-hygiene/prerequisites.json
 set -euo pipefail
+shopt -s inherit_errexit
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LAUNCHER="$SCRIPT_DIR/run-python-hook.sh"

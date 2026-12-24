@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034 # callers read LANE_KEY, LANE_V_* and REGEN_ARGS
 LANE_RELEASE_DAYS=30
+LANE_YAML_AWK="${BASH_SOURCE[0]%/*}/../../lib/yaml-subset.awk"
 
 resolve_option() {
   local key="$1" env="CLAUDE_PLUGIN_OPTION_${1^^}" val
@@ -113,22 +114,24 @@ lane_repo_base() {
   return 1
 }
 
+lane_conventions_records() {
+  [[ -n "$2" ]] || return 0
+  git -C "$1" show "$2:docs/conventions/source-control.yaml" 2>/dev/null |
+    LC_ALL=C awk -v STRICT=1 -f "$LANE_YAML_AWK" 2>/dev/null
+}
+
 lane_regen_args() {
   local name
   REGEN_ARGS=()
-  [[ -n "$2" ]] || return 0
   while IFS= read -r name; do
     [[ "$name" =~ ^[A-Za-z0-9._-]+$ && "$name" != . && "$name" != .. ]] && REGEN_ARGS+=(--regenerable "$name")
-  done < <(git -C "$1" show "$2:docs/conventions/source-control.yaml" 2>/dev/null |
-    LC_ALL=C awk -v STRICT=1 -f "$3" 2>/dev/null |
+  done < <(lane_conventions_records "$1" "$2" |
     LC_ALL=C awk -F '\t' '$1 ~ /^worktree_regenerable_folders\.[0-9]+$/ { print substr($0, length($1) + 2) }')
 }
 
 lane_conventions_scalar() {
-  [[ -n "$2" ]] || return 0
-  git -C "$1" show "$2:docs/conventions/source-control.yaml" 2>/dev/null |
-    LC_ALL=C awk -v STRICT=1 -f "$3" 2>/dev/null |
-    LC_ALL=C awk -F '\t' -v k="$4" '$1 == k { print substr($0, length($1) + 2); exit }'
+  lane_conventions_records "$1" "$2" |
+    LC_ALL=C awk -F '\t' -v k="$3" '$1 == k { print substr($0, length($1) + 2); exit }'
 }
 
 lane_verdict_file() { printf '%s/verdicts/%s.json' "$1" "$(printf '%s' "$2" | lane_sha256)"; }
@@ -164,7 +167,7 @@ lane_verdict_key() {
 lane_current_key() {
   local scripts="$1" repo="$2" path="$3" reason="$4"
   base="$(lane_repo_base "$repo")" || base=""
-  lane_regen_args "$repo" "$base" "$5"
+  lane_regen_args "$repo" "$base"
   held_rc=0
   held="$(bash "$scripts/worktree-held-files.sh" "$path" --main-root "$repo" ${REGEN_ARGS[@]+"${REGEN_ARGS[@]}"} 2>&1)" || held_rc=$?
   ((held_rc == 0)) && held=""
@@ -186,7 +189,7 @@ lane_verdict_get() {
 }
 
 lane_verdict_put() {
-  local file="$1" tmp line
+  local file="$1" tmp line field
   tmp="$file.$$.tmp"
   line="{\"key\":\"$2\",\"verdict\":\"$3\",\"epoch\":$4"
   TZ=UTC0 printf -v REPLY '%(%Y-%m-%dT%H:%M:%SZ)T' "$4"
@@ -203,22 +206,14 @@ lane_verdict_put() {
   line+=",\"why\":$REPLY,\"evidence\":${10}"
   json_str "${11}"
   line+=",\"run\":$REPLY"
-  if [[ -n "${12:-}" ]]; then
-    json_str "${12}"
-    line+=",\"pr\":$REPLY"
-  fi
-  if [[ -n "${13:-}" ]]; then
-    json_str "${13}"
-    line+=",\"model\":$REPLY"
-  fi
-  if [[ -n "${14:-}" ]]; then
-    json_str "${14}"
-    line+=",\"effort\":$REPLY"
-  fi
-  if [[ -n "${15:-}" ]]; then
-    json_str "${15}"
-    line+=",\"cli_version\":$REPLY"
-  fi
+  shift 11
+  for field in pr model effort cli_version; do
+    if [[ -n "${1:-}" ]]; then
+      json_str "$1"
+      line+=",\"$field\":$REPLY"
+    fi
+    shift || break
+  done
   line+="}"
   mkdir -p -- "${file%/*}" || return 1
   if ! printf '%s\n' "$line" >"$tmp" || ! mv -f -- "$tmp" "$file"; then

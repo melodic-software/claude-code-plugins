@@ -9,13 +9,15 @@ BeforeAll {
 
     function Get-CheckFixture([string] $Id, [string] $Category, [string] $Severity, [string] $Summary, [hashtable] $Detail = @{}) {
         [ordered]@{ id = $Id; category = $Category; os = 'windows'; severity = $Severity; summary = $Summary
-            detail = $Detail; needs_admin = $false; ran_successfully = $true }
+            detail = $Detail; needs_admin = $false; ran_successfully = $true
+        }
     }
 
     function Get-FolderFixture([string] $Path, $Bytes, [bool] $Muted) {
         [ordered]@{ key = 'folder:0123456789abcdef'; severity = 'INFO'; muted = $Muted
             title = ($null -eq $Bytes ? "$Path (skipped: cloud sync root)" : "$Path ($Bytes bytes)")
-            path = $Path; logical_bytes = $Bytes }
+            path = $Path; logical_bytes = $Bytes
+        }
     }
 
     function Get-SnapshotFixture([string] $HostName = 'TESTHOST', [string] $Summary = 'C: at 97% used', [string] $FolderPath = 'X:\Profile\Videos') {
@@ -34,7 +36,8 @@ BeforeAll {
                         Get-FolderFixture -Path 'X:\Profile\Huge' -Bytes 9000000000 -Muted $true
                         Get-FolderFixture -Path $FolderPath -Bytes 5000000000 -Muted $false
                         Get-FolderFixture -Path 'X:\Profile\OneDrive' -Bytes $null -Muted $false
-                    ) }
+                    )
+                }
             )
             remediations = @(); discovered_checks = @(); duration_seconds = 42; cadence_deferred_count = 2
         }
@@ -55,9 +58,11 @@ BeforeAll {
         $Snapshot | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath (Join-Path $state 'latest.json') -Encoding utf8
         $older = @{ run_id = '2026-08-01T09:00:00.0000000-04:00'; severity_counts = @{ storage = @{ CRIT = 1 } } }
         $prior = @{ run_id = '2026-09-01T09:00:00.0000000-04:00'
-            severity_counts = @{ storage = @{ CRIT = 1; INFO = 1 }; updates = @{ WARN = 2 }; security = @{ OK = 1; INFO = 1; UNKNOWN = 1 } } }
+            severity_counts = @{ storage = @{ CRIT = 1; INFO = 1 }; updates = @{ WARN = 2 }; security = @{ OK = 1; INFO = 1; UNKNOWN = 1 } }
+        }
         $self = @{ run_id = $script:RunId
-            severity_counts = @{ storage = @{ CRIT = 1; INFO = 1 }; updates = @{ WARN = 2 }; services = @{ WARN = 1 }; security = @{ OK = 1; INFO = 1; UNKNOWN = 1 } } }
+            severity_counts = @{ storage = @{ CRIT = 1; INFO = 1 }; updates = @{ WARN = 2 }; services = @{ WARN = 1 }; security = @{ OK = 1; INFO = 1; UNKNOWN = 1 } }
+        }
         Set-Content -LiteralPath (Join-Path $state 'history.jsonl') -Encoding utf8 -Value @(
             $older, $prior, $self | ForEach-Object { $_ | ConvertTo-Json -Depth 5 -Compress })
         [pscustomobject]@{ Base = $base; Latest = Join-Path $state 'latest.json'; Report = $report; Page = $page }

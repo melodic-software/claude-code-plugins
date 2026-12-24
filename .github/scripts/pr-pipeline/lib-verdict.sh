@@ -96,7 +96,7 @@ verdict_jobs_is_skipped_noop() {
     [ .[] | .jobs // [] | .[] ] as $jobs
     | ($jobs | length > 0)
       and (all($jobs[]; .status == "completed" and (.conclusion == "success" or .conclusion == "skipped")))
-      and (any($jobs[]; .name == "Resolve Review Trigger" and .conclusion == "success"))
+      and (any($jobs[]; (.name == "Resolve Review Trigger" or .name == "Resolve Review Trigger / Resolve Review Trigger") and .conclusion == "success"))
       and (any($jobs[]; .name == "Review Pull Request" and .conclusion == "skipped"))
       and (any($jobs[]; .name == "Review Pull Request / Publish Pipeline Verdict") | not)
     | tostring' <<<"$jobs_json" 2>/dev/null || printf 'false\n')"

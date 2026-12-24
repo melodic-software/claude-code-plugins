@@ -101,8 +101,8 @@ if ($sd.ContainsKey("CustomRulePath")) {
                 }
                 if ($evaluators -contains $bareName) { exitTrust UNPINNABLE }
                 $isLoad = $cmdAst.InvocationOperator -ne [System.Management.Automation.Language.TokenKind]::Unknown -or
-                    [string]::IsNullOrEmpty($cmdName) -or
-                    $loaders -contains $bareName
+                [string]::IsNullOrEmpty($cmdName) -or
+                $loaders -contains $bareName
                 if (-not $isLoad) { continue }
                 if ($cmdAst.Parent -is [System.Management.Automation.Language.PipelineAst] -and
                     $cmdAst.Parent.PipelineElements.Count -gt 1 -and
@@ -360,8 +360,7 @@ function formatRange([string]$text, [int]$first, [int]$last) {
         $out = formatLines $text $first $last $settings
         $outLast = $last + [regex]::Matches($out, "\n").Count - [regex]::Matches($text, "\n").Count
         if ((lastLineLength $out $outLast) -le (lastLineLength $text $last)) { return $out }
-    }
-    catch [System.ArgumentException] { if ($_.Exception.ParamName -ne "range") { throw } }
+    } catch [System.ArgumentException] { if ($_.Exception.ParamName -ne "range") { throw } }
     catch [System.InvalidOperationException] {
         if (-not (isStuckRule $_)) { throw }
         $caughtStuck = $_

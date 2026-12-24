@@ -20,6 +20,7 @@ fi
 . "$script_dir/lib/read-list.sh" || exit 2
 
 registry="scripts/shared-copies.txt"
+parts_registry="scripts/shared-copy-parts.txt"
 cluster_registry="scripts/cross-plugin-source-registry.txt"
 begin_marker="# BEGIN GENERATED: scripts/sync-shared-copies.sh"
 end_marker="# END GENERATED: scripts/sync-shared-copies.sh"
@@ -28,6 +29,9 @@ self="scripts/sync-shared-copies.sh"
 srcs=()
 declare -A copies_of=()
 declare -A src_of=()
+declare -A parts_of=()
+declare -A entry_of=()
+rows=()
 
 inside_root() {
   local part prefix="" parts
@@ -39,43 +43,106 @@ inside_root() {
   done
 }
 
-load_registry() {
-  local line src copy extra path entries=()
+require_registry_file() {
   # shellcheck disable=SC2310  # the non-zero return IS the answer
-  if ! inside_root "$registry" || [[ ! -f "$registry" ]]; then
-    echo "error: $registry is not a regular file inside the checkout (no symbolic link)." >&2
+  if ! inside_root "$1" || [[ ! -f "$1" ]]; then
+    echo "error: $1 is not a regular file inside the checkout (no symbolic link)." >&2
     exit 2
   fi
+}
+
+require_paths_inside() {
+  local list="$1" path
+  shift
+  for path in "$@"; do
+    # shellcheck disable=SC2310  # the non-zero return IS the answer
+    if ! inside_root "$path"; then
+      echo "error: $list: $path is not a path inside the checkout (relative, no . or .. segment, no symbolic link)." >&2
+      exit 2
+    fi
+  done
+}
+
+read_rows() {
+  local list="$1" want="$2" row first second extra
+  require_registry_file "$list"
   # shellcheck disable=SC2310  # the non-zero return IS the answer
-  read_list::into entries "$registry" --comments inline || exit 2
-  for line in ${entries[@]+"${entries[@]}"}; do
-    read -r src copy extra <<<"$line" || true
-    if [[ -z "$copy" || -n "$extra" ]]; then
-      echo "error: $registry: want '<canonical> <copy>', got: $line" >&2
+  read_list::into rows "$list" --comments inline || exit 2
+  for row in ${rows[@]+"${rows[@]}"}; do
+    read -r first second extra <<<"$row" || true
+    if [[ -z "$second" || -n "$extra" ]]; then
+      echo "error: $list: want '$want', got: $row" >&2
       exit 2
     fi
-    for path in "$src" "$copy"; do
-      # shellcheck disable=SC2310  # the non-zero return IS the answer
-      if ! inside_root "$path"; then
-        echo "error: $registry: $path is not a path inside the checkout (relative, no . or .. segment, no symbolic link)." >&2
-        exit 2
-      fi
-    done
-    if [[ ! -f "$src" ]]; then
-      echo "error: $registry: canonical $src does not exist." >&2
+    require_paths_inside "$list" "$first" "$second"
+  done
+}
+
+load_parts() {
+  local row src part
+  [[ -e "$parts_registry" || -L "$parts_registry" ]] || return 0
+  read_rows "$parts_registry" '<canonical> <part>'
+  for row in ${rows[@]+"${rows[@]}"}; do
+    read -r src part <<<"$row"
+    if [[ "${part%/*}" != "${src%/*}" ]]; then
+      echo "error: $parts_registry: part $part is not in the folder of $src, so a copy could not import it. Move the part beside $src." >&2
       exit 2
     fi
-    if [[ "$copy" != plugins/?*/?* ]]; then
-      echo "error: $registry: copy $copy is not inside a plugin (plugins/<name>/...)." >&2
+    if [[ ! -f "$part" ]]; then
+      echo "error: $parts_registry: part $part does not exist. Restore the file, or delete its row if $src no longer imports it." >&2
       exit 2
     fi
-    if [[ -n "${src_of[$copy]:-}" || -n "${copies_of[$copy]+set}" || -n "${src_of[$src]:-}" ]]; then
-      echo "error: $registry: a path is registered twice, or as both a canonical and a copy: $line" >&2
+    if [[ -n "${entry_of[$part]:-}" ]]; then
+      echo "error: $parts_registry: part $part has two rows. Keep one; if two canonicals import it, delete both and register its copies in $registry." >&2
       exit 2
     fi
-    src_of["$copy"]="$src"
-    [[ -n "${copies_of[$src]+set}" ]] || srcs+=("$src")
-    copies_of["$src"]+="$copy"$'\n'
+    entry_of["$part"]="$src"
+    parts_of["$src"]+="$part"$'\n'
+  done
+  for src in "${!parts_of[@]}"; do
+    if [[ -n "${entry_of[$src]:-}" ]]; then
+      echo "error: $parts_registry: $src is itself a part, so its own parts would not be copied. List them as parts of ${entry_of[$src]}." >&2
+      exit 2
+    fi
+  done
+}
+
+register_copy() {
+  local src="$1" copy="$2" line="$3"
+  require_paths_inside "$registry" "$src" "$copy"
+  if [[ ! -f "$src" ]]; then
+    echo "error: $registry: canonical $src does not exist." >&2
+    exit 2
+  fi
+  if [[ "$copy" != plugins/?*/?* ]]; then
+    echo "error: $registry: copy $copy is not inside a plugin (plugins/<name>/...)." >&2
+    exit 2
+  fi
+  if [[ -n "${src_of[$copy]:-}" || -n "${copies_of[$copy]+set}" || -n "${src_of[$src]:-}" ]]; then
+    echo "error: $registry: a path is registered twice, or as both a canonical and a copy: $line. Keep one row for each copy; $parts_registry already registers the copies of a part." >&2
+    exit 2
+  fi
+  src_of["$copy"]="$src"
+  [[ -n "${copies_of[$src]+set}" ]] || srcs+=("$src")
+  copies_of["$src"]+="$copy"$'\n'
+}
+
+load_registry() {
+  local line src copy part
+  load_parts
+  read_rows "$registry" '<canonical> <copy>'
+  for line in ${rows[@]+"${rows[@]}"}; do
+    read -r src copy <<<"$line"
+    register_copy "$src" "$copy" "$line"
+    while IFS= read -r part; do
+      [[ -z "$part" ]] || register_copy "$part" "${copy%/*}/${part##*/}" "$line (part $part)"
+    done <<<"${parts_of[$src]:-}"
+  done
+  for src in "${!parts_of[@]}"; do
+    if [[ -z "${copies_of[$src]+set}" ]]; then
+      echo "error: $parts_registry: $src has no copy in $registry. Delete its rows." >&2
+      exit 2
+    fi
   done
 }
 
@@ -240,7 +307,7 @@ build_registry_section() {
 
   {
     printf '%s\n' "$begin_marker"
-    printf '# Derived from %s by %s.\n' "$registry" "$self"
+    printf '# Derived from %s and %s by %s.\n' "$registry" "$parts_registry" "$self"
     printf '# Do not edit manually between these markers.\n'
     for src in "${srcs[@]}"; do
       src_rels=()
@@ -273,14 +340,12 @@ build_registry_section() {
         case "${rel##*/}" in
           SKILL.md | README.md | plugin.json | CHANGELOG.md | evals.json | hooks.json | .gitignore) ;;
           *)
-            printf '\n# Dedicated check: %s --check. Canonical:\n# %s.\n%s\n' \
-              "$self" "$src" "$rel"
+            printf '# Dedicated check: %s --check. Canonical: %s.\n%s\n' "$self" "$src" "$rel"
             ;;
         esac
       done
       if ((${#members[@]} > 0)); then
-        printf '\n# Dedicated check: %s --check.\n# Cluster line for the duplication audit: the root canonical and the copies.\n%s -> %s\n' \
-          "$self" "$src" "${members[*]}"
+        printf '# Dedicated check: %s --check.\n%s -> %s\n' "$self" "$src" "${members[*]}"
       fi
     done
     printf '%s\n' "$end_marker"
@@ -383,11 +448,7 @@ render_full_registry() {
 sync_cluster_registry() {
   local mode="$1"
   [[ -e "$cluster_registry" || -L "$cluster_registry" ]] || return 0
-  # shellcheck disable=SC2310  # false-positive: the return value is the answer, so set -e must not act on it
-  if ! inside_root "$cluster_registry" || [[ ! -f "$cluster_registry" ]]; then
-    echo "error: $cluster_registry is not a regular file inside the checkout (no symbolic link)." >&2
-    exit 2
-  fi
+  require_registry_file "$cluster_registry"
   build_registry_section "$reg_section"
   render_full_registry "$reg_section" "$reg_full"
   ! cmp -s "$reg_full" "$cluster_registry" || return 0

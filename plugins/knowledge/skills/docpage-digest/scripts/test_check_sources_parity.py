@@ -45,7 +45,7 @@ FILES = ("01-intro.md", "02-first.md", "03-second.md")
 
 
 def run(*args: str):
-    return subprocess.run(  # noqa: S603  # trusted local gate script via sys.executable
+    return subprocess.run(
         [sys.executable, GATE, *args],
         capture_output=True,
         encoding="utf-8",

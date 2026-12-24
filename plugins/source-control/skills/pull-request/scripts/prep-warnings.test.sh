@@ -149,7 +149,7 @@ print(f"OK {len(actual)}")
 PY
   )
   assert_exit "CORPUS_TRIGGER_PATTERNS matches scripts/plan-test-lanes.sh case arms" 0 "$?"
-  assert_contains "parity reports matching pattern count" "$parity_out" "OK 21"
+  assert_contains "parity reports matching pattern count" "$parity_out" "OK 22"
 fi
 
 branch skill-add

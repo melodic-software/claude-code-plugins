@@ -102,7 +102,7 @@ class Audit(unittest.TestCase):
 
     def git(self, repo: Path | None, *args: str) -> str:
         cmd = ["git", *(["-C", str(repo)] if repo else []), *args]
-        return subprocess.run(  # noqa: S603
+        return subprocess.run(
             cmd, env=self.env, check=True, capture_output=True, text=True
         ).stdout.strip()
 
@@ -124,7 +124,7 @@ class Audit(unittest.TestCase):
 
     def run_audit(self, *args: str) -> subprocess.CompletedProcess[str]:
         (self.top / "prs.json").write_text(json.dumps(self.prs), encoding="utf-8")
-        return subprocess.run(  # noqa: S603
+        return subprocess.run(
             [sys.executable, str(PROGRAM), *args],
             env=self.env,
             cwd=self.main,

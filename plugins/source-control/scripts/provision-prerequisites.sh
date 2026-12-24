@@ -30,25 +30,8 @@ done
 }
 if [[ "$cap" =~ ^[0-9]+$ ]]; then cap=$((10#$cap)); else cap=45; fi
 NPM_CI=(npm ci --ignore-scripts --no-audit --no-fund)
-
-run_capped() {
-  local limit="$1" pid ticks=0
-  shift
-  set -m
-  "$@" &
-  pid=$!
-  set +m
-  while kill -0 "$pid" 2>/dev/null; do
-    if ((ticks >= limit * 10)); then
-      kill -- -"$pid" 2>/dev/null
-      wait "$pid" 2>/dev/null
-      return 124
-    fi
-    sleep 0.1
-    ticks=$((ticks + 1))
-  done
-  wait "$pid"
-}
+# shellcheck source=lib/run-capped.sh
+source "$HERE/lib/run-capped.sh" || exit 1
 
 run_in() {
   # shellcheck disable=SC2016

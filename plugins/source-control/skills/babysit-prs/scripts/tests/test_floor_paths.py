@@ -410,10 +410,10 @@ class TheEffectiveFloorReachesEveryReader(unittest.TestCase):
         self.assertFalse(evidence._readonly_candidate(path, FLOOR))
         self.assertTrue(evidence.needs_main_review([path], None, None, FLOOR))
 
+    @mock.patch.object(
+        policy_files, "foreign_paths", new=mock.Mock(return_value=frozenset[str]())
+    )
     def test_own_lines_on_a_config_row_stay_held(self):
-        original = policy_files.foreign_paths
-        policy_files.foreign_paths = lambda *_: frozenset()
-        self.addCleanup(setattr, policy_files, "foreign_paths", original)
         path = ".github/scripts/pr-merge/rotation.mjs"
         self.assertEqual(
             policy.own_paths("o/r", {}, frozenset({path}), floor=FLOOR), frozenset()
@@ -423,10 +423,10 @@ class TheEffectiveFloorReachesEveryReader(unittest.TestCase):
             frozenset({path}),
         )
 
+    @mock.patch.object(
+        policy_files, "foreign_paths", new=mock.Mock(return_value=frozenset[str]())
+    )
     def test_the_author_lift_reads_config_rows(self):
-        original = policy_files.foreign_paths
-        policy_files.foreign_paths = lambda *_: frozenset()
-        self.addCleanup(setattr, policy_files, "foreign_paths", original)
         pr = {"user": {"id": 7, "type": "User"}}
         lifted = ".github/scripts/pr-merge/rotation.mjs"
         held = "docs/standards/REVIEW.md"

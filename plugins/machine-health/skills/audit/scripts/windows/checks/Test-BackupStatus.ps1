@@ -54,7 +54,7 @@ $CheckBody = {
     if ($severity -eq 'OK' -and $present.Count -eq 0) { $severity = 'WARN' }
 
     $lead = $present.Count -gt 0 ? "Backup sources present: $($present -join ', ')" :
-        "No backup source present among $($sources.Count) checked"
+    "No backup source present among $($sources.Count) checked"
     $adminNote = $needsAdmin.Count -gt 0 ? "; $($needsAdmin -join ', ') readable elevated only" : ''
     $byName = @{}
     foreach ($s in $sources) { $byName[$s.Source] = $s }

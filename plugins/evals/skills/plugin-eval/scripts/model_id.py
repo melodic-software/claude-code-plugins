@@ -9,7 +9,7 @@ makes no model call and needs no sign-in. The session's first event names the ex
 https://code.claude.com/docs/en/headless
 
 Exit codes: 0 printed; 1 the name is no family or full ID, or `claude` named no model; 2 usage.
-Python 3.8+, standard library only.
+Python 3.10+, standard library only.
 """
 
 from __future__ import annotations

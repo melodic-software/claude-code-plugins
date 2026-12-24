@@ -61,17 +61,13 @@ resolve_main_root() {
 }
 
 resolve_include_file() {
-  local main_root="$1" wt_top="${2:-}"
-  if [[ -e "$main_root/.worktreeinclude" ]]; then
-    [[ -f "$main_root/.worktreeinclude" && -r "$main_root/.worktreeinclude" ]] || return 3
-    printf '%s' "$main_root/.worktreeinclude"
+  local main_root="$1" wt_top="${2:-}" dir
+  for dir in "$main_root" ${wt_top:+"$wt_top"}; do
+    [[ -e "$dir/.worktreeinclude" ]] || continue
+    [[ -f "$dir/.worktreeinclude" && -r "$dir/.worktreeinclude" ]] || return 3
+    printf '%s' "$dir/.worktreeinclude"
     return 0
-  fi
-  if [[ -n "$wt_top" && -e "$wt_top/.worktreeinclude" ]]; then
-    [[ -f "$wt_top/.worktreeinclude" && -r "$wt_top/.worktreeinclude" ]] || return 3
-    printf '%s' "$wt_top/.worktreeinclude"
-    return 0
-  fi
+  done
   return 1
 }
 
@@ -141,36 +137,42 @@ load_manifest() {
   rm -f "$out"
 }
 
+add_row() {
+  diff_status+=("$1")
+  diff_rel+=("$2")
+}
+
+require_tsv_rel() {
+  [[ "$1" != *$'\t'* && "$1" != *$'\n'* ]] || die "diff: carried file path holds a tab or newline: $1" 3
+}
+
 manifest_rows() {
   local wt_top="$1" wt_list="$2" manifest="$3" rel i oid
   local -A carried_oid=()
   local -a present=() oids=() cr_names=()
   load_manifest "$manifest" "$wt_top" || die "diff: unreadable manifest: $manifest" 3
   for rel in "${!carried_oid[@]}"; do
-    [[ "$rel" != *$'\t'* && "$rel" != *$'\n'* ]] || die "diff: carried file path holds a tab or newline: $rel" 3
+    require_tsv_rel "$rel"
     [[ -f "$wt_top/$rel" ]] || continue
     if [[ "$rel" == *$'\r' ]]; then cr_names+=("$rel"); else present+=("$rel"); fi
   done
   for rel in ${cr_names[@]+"${cr_names[@]}"}; do
     oid="$(git -C "$wt_top" hash-object -- "./$rel" 2>/dev/null)" || die "diff: failed hashing carried file $rel in $wt_top" 3
     [[ "$oid" == "${carried_oid[$rel]}" ]] && continue
-    diff_status+=("MODIFIED")
-    diff_rel+=("$rel")
+    add_row MODIFIED "$rel"
   done
   if ((${#present[@]} > 0)); then
     mapfile -t oids < <(printf './%s\n' "${present[@]}" | git -C "$wt_top" hash-object --stdin-paths 2>/dev/null)
     ((${#oids[@]} == ${#present[@]})) || die "diff: failed hashing carried files in $wt_top" 3
     for i in "${!present[@]}"; do
       [[ "${oids[$i]}" == "${carried_oid[${present[$i]}]:-}" ]] && continue
-      diff_status+=("MODIFIED")
-      diff_rel+=("${present[$i]}")
+      add_row MODIFIED "${present[$i]}"
     done
   fi
   while IFS= read -r -d '' rel; do
     [[ -n "$rel" && -z "${carried_oid[$rel]+x}" && -f "$wt_top/$rel" ]] || continue
-    [[ "$rel" != *$'\t'* && "$rel" != *$'\n'* ]] || die "diff: carried file path holds a tab or newline: $rel" 3
-    diff_status+=("NEW")
-    diff_rel+=("$rel")
+    require_tsv_rel "$rel"
+    add_row NEW "$rel"
   done <"$wt_list"
 }
 
@@ -194,7 +196,7 @@ main_rows() {
   while IFS= read -r -d '' rel; do
     [[ -n "$rel" ]] || continue
     wt_seen["$rel"]=1
-    [[ "$rel" != *$'\t'* && "$rel" != *$'\n'* ]] || die "diff: carried file path holds a tab or newline: $rel" 3
+    require_tsv_rel "$rel"
     [[ -f "$wt_top/$rel" ]] || continue
     [[ -r "$wt_top/$rel" ]] || die "diff: unreadable worktree file: $wt_top/$rel" 3
     if [[ ! -e "$main_root/$rel" ]]; then
@@ -224,17 +226,14 @@ main_rows() {
   for i in "${!rows[@]}"; do
     case "${rows[$i]}" in
       N*)
-        diff_status+=("NEW")
-        diff_rel+=("${rows[$i]#N}")
+        add_row NEW "${rows[$i]#N}"
         ;;
       M*)
-        diff_status+=("MODIFIED")
-        diff_rel+=("${rows[$i]#M}")
+        add_row MODIFIED "${rows[$i]#M}"
         ;;
       *)
         [[ "${wt_oids[$j]}" == "${main_oids[$j]}" ]] || {
-          diff_status+=("MODIFIED")
-          diff_rel+=("${both[$j]}")
+          add_row MODIFIED "${both[$j]}"
         }
         ((j += 1))
         ;;
@@ -292,7 +291,7 @@ do_copy() {
     die "copy: cannot create temp file" 3
   }
   # shellcheck disable=SC2064
-  trap "rm -f '$list_file' '$carried_file'" RETURN
+  trap "rm -f '$list_file' '$carried_file'" EXIT
   collect_included "$main_root" "$inc" "$list_file" || die "copy: failed to enumerate .worktreeinclude files in $main_root" 3
 
   local rel src dest copied=0 failed=0
@@ -382,7 +381,7 @@ do_diff() {
     die "diff: cannot create temp file" 3
   }
   # shellcheck disable=SC2064
-  trap "rm -f '$wt_list' '$main_list'" RETURN
+  trap "rm -f '$wt_list' '$main_list'" EXIT
 
   collect_included "$wt_top" "$inc" "$wt_list" || die "diff: failed to inspect worktree $wt_top" 3
   if ((worktree_only == 0)); then
@@ -411,43 +410,27 @@ do_diff() {
       if [[ -n "${wt_seen[$rel]+x}" || -e "$wt_top/$rel" ]]; then
         continue
       fi
-      if [[ "$rel" == *$'\t'* || "$rel" == *$'\n'* ]]; then
-        die "diff: carried file path holds a tab or newline: $rel" 3
-      fi
+      require_tsv_rel "$rel"
       [[ -f "$main_root/$rel" ]] || continue
       [[ -r "$main_root/$rel" ]] || die "diff: unreadable main file: $main_root/$rel" 3
-      diff_status+=("ABSENT")
-      diff_rel+=("$rel")
+      add_row ABSENT "$rel"
     done <"$main_list"
   fi
 
   ((${#diff_rel[@]} > 0)) || return 0
 
-  local i st d_rc
+  local i st from to
   for i in "${!diff_rel[@]}"; do
     st="${diff_status[$i]}"
     rel="${diff_rel[$i]}"
     if [[ "$st" == NO-MANIFEST ]]; then
       printf '%s\t\t%s\n' "$st" "$manifest"
     elif ((unified)); then
-      case "$st" in
-        MODIFIED)
-          diff -u -- "$main_root/$rel" "$wt_top/$rel"
-          d_rc=$?
-          ;;
-        NEW)
-          diff -u -- /dev/null "$wt_top/$rel"
-          d_rc=$?
-          ;;
-        ABSENT)
-          diff -u -- "$main_root/$rel" /dev/null
-          d_rc=$?
-          ;;
-        *) d_rc=2 ;;
-      esac
-      if ((d_rc > 1)); then
-        die "diff: unified diff failed for $rel" 3
-      fi
+      from="$main_root/$rel" to="$wt_top/$rel"
+      [[ "$st" != NEW ]] || from=/dev/null
+      [[ "$st" != ABSENT ]] || to=/dev/null
+      diff -u -- "$from" "$to"
+      (($? <= 1)) || die "diff: unified diff failed for $rel" 3
     else
       printf '%s\t%s\t%s\n' "$st" "$rel" "$main_root/$rel"
     fi
@@ -524,7 +507,7 @@ do_sync_back() {
     die "sync-back: cannot create temp file" 3
   }
   # shellcheck disable=SC2064
-  trap "rm -f '$wt_list' '$main_list'" RETURN
+  trap "rm -f '$wt_list' '$main_list'" EXIT
 
   collect_included "$wt_top" "$inc" "$wt_list" || die "sync-back: failed to inspect worktree $wt_top" 3
   collect_included "$main_root" "$inc" "$main_list" || die "sync-back: failed to inspect main root $main_root" 3

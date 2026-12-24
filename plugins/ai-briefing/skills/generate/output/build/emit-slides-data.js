@@ -158,6 +158,7 @@ async function main() {
     window: windowStr,
     logoColor: BRAND.logoColor,
     logoWhite: BRAND.logoWhite,
+    footerTemplate: BRAND.footerTemplate,
   };
 
   const slides = emitSlides(briefing, meta);

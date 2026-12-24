@@ -25,7 +25,7 @@ Exit codes:
   1  one or more named mismatches
   2  unusable input
 
-Stdlib only. Python 3.9+.
+Stdlib only. Python 3.10+.
 """
 
 from __future__ import annotations

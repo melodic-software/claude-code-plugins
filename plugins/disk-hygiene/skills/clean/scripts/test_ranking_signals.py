@@ -242,9 +242,8 @@ class AnnotateTests(unittest.TestCase):
 
 class ScanRankingTests(unittest.TestCase):
     def setUp(self) -> None:
-        patcher = mock.patch.object(hygiene, "standing_policy_paths", return_value=[])
-        self.addCleanup(patcher.stop)
-        patcher.start()
+        for name in ("standing_policy_paths", "system_roots"):
+            self.enterContext(mock.patch.object(hygiene, name, return_value=[]))
 
     def scan_fixture(self, **options: Any) -> dict:
         temporary = tempfile.TemporaryDirectory()

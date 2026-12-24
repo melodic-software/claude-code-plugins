@@ -13,6 +13,14 @@ fail() {
   exit 1
 }
 
+expect_rc() {
+  local want="$1" message="$2"
+  shift 2
+  rc=0
+  err=$("$@" 2>&1 >/dev/null) || rc=$?
+  [[ "$rc" -eq "$want" ]] || fail "$message (got $rc)"
+}
+
 if ! command -v node >/dev/null 2>&1; then
   echo "FAIL: node is required" >&2
   exit 1
@@ -45,16 +53,14 @@ grep -q "$payload" <<<"$got" || fail "stdin missing: $got"
 grep -F -x -q -e "bash=$(command -v bash)" -e 'bash=/bin/bash' -e 'bash=/usr/bin/bash' <<<"$got" ||
   fail "bash was not the PATH bash or a fallback path: $got"
 
-rc=0
-err=$(node "$ENTRY" 2>&1 >/dev/null) || rc=$?
-[[ "$rc" -eq 1 ]] || fail "missing script should exit 1 (got $rc)"
+expect_rc 1 "missing script should exit 1" \
+  node "$ENTRY"
 grep -q 'usage:' <<<"$err" || fail "missing script should name usage: $err"
 
 segv="$TEST_TMPDIR/segv.sh"
 printf '#!/bin/bash\nkill -SEGV $$\n' >"$segv"
-rc=0
-err=$(node "$ENTRY" --fail-closed "$segv" 2>&1 >/dev/null) || rc=$?
-[[ "$rc" -eq 2 ]] || fail "--fail-closed on a SIGSEGV child should exit 2 (got $rc)"
+expect_rc 2 "--fail-closed on a SIGSEGV child should exit 2" \
+  node "$ENTRY" --fail-closed "$segv"
 [[ "$(grep -c . <<<"$err")" -eq 1 ]] || fail "--fail-closed should write one stderr line: $err"
 grep -q 'segv.sh' <<<"$err" || fail "--fail-closed line should name the script: $err"
 grep -q 'SIGSEGV' <<<"$err" || fail "--fail-closed line should name the cause: $err"
@@ -62,23 +68,20 @@ if [[ "$(node -p process.platform)" == win32 ]]; then
   rc=$(node -e 'const r = require("node:child_process").spawnSync(process.execPath, process.argv.slice(1), { stdio: "ignore" }); console.log(r.status)' "$ENTRY" "$segv")
   [[ "$rc" -eq 2816 ]] || fail "a SIGSEGV child without --fail-closed should pass exit 2816 through on Windows (got $rc)"
 else
-  rc=0
-  node "$ENTRY" "$segv" >/dev/null 2>&1 || rc=$?
-  [[ "$rc" -eq 1 ]] || fail "a SIGSEGV child without --fail-closed should still exit 1 (got $rc)"
+  expect_rc 1 "a SIGSEGV child without --fail-closed should still exit 1" \
+    node "$ENTRY" "$segv"
 fi
 
 for code in 0 2 3 139; do
   printf '#!/bin/bash\nexit %s\n' "$code" >"$TEST_TMPDIR/exit.sh"
   want=$code
   [[ "$code" -ne 3 && "$code" -ne 139 ]] || want=2
-  rc=0
-  node "$ENTRY" --fail-closed "$TEST_TMPDIR/exit.sh" >/dev/null 2>&1 || rc=$?
-  [[ "$rc" -eq "$want" ]] || fail "--fail-closed on exit $code should exit $want (got $rc)"
+  expect_rc "$want" "--fail-closed on exit $code should exit $want" \
+    node "$ENTRY" --fail-closed "$TEST_TMPDIR/exit.sh"
 done
 printf '#!/bin/bash\nexit 3\n' >"$TEST_TMPDIR/exit.sh"
-rc=0
-node "$ENTRY" "$TEST_TMPDIR/exit.sh" >/dev/null 2>&1 || rc=$?
-[[ "$rc" -eq 3 ]] || fail "exit 3 without --fail-closed should pass through (got $rc)"
+expect_rc 3 "exit 3 without --fail-closed should pass through" \
+  node "$ENTRY" "$TEST_TMPDIR/exit.sh"
 
 decoded=$(node --input-type=module -e '
 import { pathToFileURL } from "node:url";
@@ -89,21 +92,18 @@ console.log([[2816, "win32", true], [2816, "win32", false], [2816, "linux", true
 ' decode "$ENTRY")
 [[ "$decoded" == "SIGSEGV null null null null null null" ]] || fail "msysSignal decoded wrongly: $decoded"
 
-rc=0
-CLAUDE_PLUGIN_OPTION_FC_GATE=false node "$ENTRY" --fail-closed --require-true FC_GATE "$segv" >/dev/null 2>&1 || rc=$?
-[[ "$rc" -eq 0 ]] || fail "--fail-closed must not change a closed gate (got $rc)"
+expect_rc 0 "--fail-closed must not change a closed gate" \
+  env CLAUDE_PLUGIN_OPTION_FC_GATE=false node "$ENTRY" --fail-closed --require-true FC_GATE "$segv"
 
 silent="$TEST_TMPDIR/silent.sh"
 printf '#!/bin/bash\nexit 0\n' >"$silent"
-rc=0
-err=$(node "$ENTRY" --fail-closed --require-verdict "$silent" 2>&1 >/dev/null) || rc=$?
-[[ "$rc" -eq 2 ]] || fail "--require-verdict on exit 0 with no marker should exit 2 (got $rc)"
+expect_rc 2 "--require-verdict on exit 0 with no marker should exit 2" \
+  node "$ENTRY" --fail-closed --require-verdict "$silent"
 [[ "$(grep -c . <<<"$err")" -eq 1 ]] || fail "--require-verdict should write one stderr line: $err"
 grep -q 'silent.sh' <<<"$err" || fail "--require-verdict line should name the script: $err"
 grep -q 'verdict marker' <<<"$err" || fail "--require-verdict line should name the cause: $err"
-rc=0
-node "$ENTRY" --require-verdict "$silent" >/dev/null 2>&1 || rc=$?
-[[ "$rc" -eq 2 ]] || fail "--require-verdict alone on exit 0 with no marker should exit 2 (got $rc)"
+expect_rc 2 "--require-verdict alone on exit 0 with no marker should exit 2" \
+  node "$ENTRY" --require-verdict "$silent"
 
 marked="$TEST_TMPDIR/marked.sh"
 seen_marker="$TEST_TMPDIR/marker-path.txt"
@@ -123,12 +123,10 @@ marker_path=$(cat "$seen_marker")
 [[ ! -e "$marker_path" && ! -e "${marker_path%/*}" ]] || fail "the marker directory outlived the launch: $marker_path"
 
 printf '#!/bin/bash\nexit 2\n' >"$TEST_TMPDIR/exit.sh"
-rc=0
-node "$ENTRY" --require-verdict "$TEST_TMPDIR/exit.sh" >/dev/null 2>&1 || rc=$?
-[[ "$rc" -eq 2 ]] || fail "--require-verdict on exit 2 should exit 2 (got $rc)"
-rc=0
-err=$(node "$ENTRY" --fail-closed --require-verdict "$segv" 2>&1 >/dev/null) || rc=$?
-[[ "$rc" -eq 2 ]] || fail "--require-verdict must keep the --fail-closed signal deny (got $rc)"
+expect_rc 2 "--require-verdict on exit 2 should exit 2" \
+  node "$ENTRY" --require-verdict "$TEST_TMPDIR/exit.sh"
+expect_rc 2 "--require-verdict must keep the --fail-closed signal deny" \
+  node "$ENTRY" --fail-closed --require-verdict "$segv"
 grep -q 'SIGSEGV' <<<"$err" || fail "--require-verdict must keep the --fail-closed signal line: $err"
 
 cat >"$TEST_TMPDIR/novar.sh" <<'EOF'
@@ -136,26 +134,24 @@ cat >"$TEST_TMPDIR/novar.sh" <<'EOF'
 [[ -z "${EXEC_BASH_VERDICT_FILE+x}" ]] || exit 9
 exit 0
 EOF
-rc=0
-node "$ENTRY" --fail-closed "$TEST_TMPDIR/novar.sh" >/dev/null 2>&1 || rc=$?
-[[ "$rc" -eq 0 ]] || fail "a row without --require-verdict should allow exit 0 with no marker variable (got $rc)"
+expect_rc 0 "a row without --require-verdict should allow exit 0 with no marker variable" \
+  node "$ENTRY" --fail-closed "$TEST_TMPDIR/novar.sh"
 
-rc=0
-CLAUDE_PLUGIN_OPTION_RV_GATE=false node "$ENTRY" --require-verdict --require-true RV_GATE "$silent" >/dev/null 2>&1 || rc=$?
-[[ "$rc" -eq 0 ]] || fail "--require-verdict must not change a closed gate (got $rc)"
+expect_rc 0 "--require-verdict must not change a closed gate" \
+  env CLAUDE_PLUGIN_OPTION_RV_GATE=false node "$ENTRY" --require-verdict --require-true RV_GATE "$silent"
 
 printf '#!/bin/bash\n:\n' >"$TEST_TMPDIR/rv-allow.sh"
 printf '#!/bin/bash\ntrap - EXIT\nbuiltin exit 0\n' >"$TEST_TMPDIR/rv-crash.sh"
 rv_payload='{"tool_name":"Bash","tool_input":{"command":"git status"}}'
-rc=0
-printf '%s' "$rv_payload" | node "$ENTRY" --fail-closed --require-verdict "$HOOK_DIR/run-guards.sh" "$TEST_TMPDIR/rv-allow.sh" >/dev/null 2>&1 || rc=$?
-[[ "$rc" -eq 0 ]] || fail "run-guards.sh through --require-verdict should allow a clean run (got $rc)"
-rc=0
-printf '%s' "$rv_payload" | node "$ENTRY" --fail-closed "$HOOK_DIR/run-guards.sh" "$TEST_TMPDIR/rv-crash.sh" >/dev/null 2>&1 || rc=$?
-[[ "$rc" -eq 0 ]] || fail "without --require-verdict a silent exit 0 is still an allow (got $rc)"
-rc=0
-printf '%s' "$rv_payload" | node "$ENTRY" --fail-closed --require-verdict "$HOOK_DIR/run-guards.sh" "$TEST_TMPDIR/rv-crash.sh" >/dev/null 2>&1 || rc=$?
-[[ "$rc" -eq 2 ]] || fail "a dispatcher that exits 0 with no verdict should be denied (got $rc)"
+expect_rc 0 "run-guards.sh through --require-verdict should allow a clean run" \
+  node "$ENTRY" --fail-closed --require-verdict "$HOOK_DIR/run-guards.sh" "$TEST_TMPDIR/rv-allow.sh" \
+  < <(printf '%s' "$rv_payload")
+expect_rc 0 "without --require-verdict a silent exit 0 is still an allow" \
+  node "$ENTRY" --fail-closed "$HOOK_DIR/run-guards.sh" "$TEST_TMPDIR/rv-crash.sh" \
+  < <(printf '%s' "$rv_payload")
+expect_rc 2 "a dispatcher that exits 0 with no verdict should be denied" \
+  node "$ENTRY" --fail-closed --require-verdict "$HOOK_DIR/run-guards.sh" "$TEST_TMPDIR/rv-crash.sh" \
+  < <(printf '%s' "$rv_payload")
 
 node "$HOOK_DIR/exec-bash.resolver.test.mjs" || fail "Windows resolver rejected Git Bash or accepted the relay"
 

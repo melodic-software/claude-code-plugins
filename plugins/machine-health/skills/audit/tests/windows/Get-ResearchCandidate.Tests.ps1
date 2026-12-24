@@ -41,8 +41,10 @@ BeforeAll {
 }
 
 Describe 'Get-ResearchCandidate' -Tag 'lib' {
+    BeforeAll { $script:DefaultRun = Invoke-Candidate $script:AllNew }
+
     It 'picks five candidates worst first and lists the duplicate listener, the INFO process and the app as not researched' {
-        $r = Invoke-Candidate $script:AllNew
+        $r = $script:DefaultRun
 
         $r.ExitCode | Should -Be 0
         & $script:Pick $r.Json 'candidates' | Should -Be @('T1', 'E1', 'P2', 'E2', 'L1' | ForEach-Object { $script:Keys[$_] })
@@ -57,7 +59,7 @@ Describe 'Get-ResearchCandidate' -Tag 'lib' {
     }
 
     It 'gives each candidate its kind, check id and title' {
-        $first = ([System.Text.Json.Nodes.JsonNode]::Parse((Invoke-Candidate $script:AllNew).Json))['candidates'][0]
+        $first = ([System.Text.Json.Nodes.JsonNode]::Parse($script:DefaultRun.Json))['candidates'][0]
 
         $first.ToJsonString() | Should -Be ('{"key":"' + $script:Keys.T1 + '","kind":"task","check_id":"startup-items","title":"Updater task"}')
     }

@@ -265,7 +265,7 @@ try {
     try { $latestText = [System.IO.StreamReader]::new($stream).ReadToEnd() } finally { $stream.Dispose() }
     $runId = Get-JsonString ([System.Text.Json.Nodes.JsonNode]::Parse($latestText)['run_id'])
     $status.latest_newer = $null -ne $runId -and
-        [DateTimeOffset]::Parse($runId, [Globalization.CultureInfo]::InvariantCulture) -gt $start
+    [DateTimeOffset]::Parse($runId, [Globalization.CultureInfo]::InvariantCulture) -gt $start
 } catch {
     [void]$text.err.Append("`nmonthly-run: latest.json run_id unreadable: $($_.Exception.Message)")
 }

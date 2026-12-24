@@ -5,7 +5,7 @@ import shutil
 import sys
 
 # https://docs.python.org/3/library/shutil.html#shutil.which
-MIN_PYTHON = (3, 12) if sys.platform == "win32" else (3, 9)
+MIN_PYTHON = (3, 12) if sys.platform == "win32" else (3, 10)
 
 
 def require_python(script: str) -> None:

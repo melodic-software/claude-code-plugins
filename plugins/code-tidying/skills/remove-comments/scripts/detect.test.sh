@@ -109,7 +109,7 @@ bash "$DETECT" --bogus >/dev/null 2>&1 || unknown_exit=$?
 assert_exit "unknown flag exits 2" 2 "$unknown_exit"
 
 out="$(bash "$DETECT" "$ALL_SHAPES")"
-assert_contains "history-narration finding" "$out" "Finding shape: history-narration"
+assert_contains "history-narration finding" "$out" $'Finding shape: history-narration\n'
 assert_contains "conversational-antecedent finding" "$out" "Finding shape: conversational-antecedent"
 assert_contains "plan-reference finding" "$out" "Finding shape: plan-reference"
 assert_contains "ticket-pr-residue finding" "$out" "Finding shape: ticket-pr-residue"
@@ -132,7 +132,7 @@ assert_contains "bare JIRA-123 key detected" "$ticket_out" "Finding shape: ticke
 
 opt_out="$(bash "$DETECT" "$OPTOUT")"
 assert_contains "control residue still detected" "$opt_out" "Finding shape: plan-reference"
-assert_not_contains "opt-out history suppressed" "$opt_out" "used to do x"
+assert_not_contains "opt-out history suppressed" "$opt_out" "used to do X"
 assert_not_contains "opt-out inline-line suppressed" "$opt_out" "Finding shape: conversational-antecedent"
 
 MD_FIXTURE="$TEST_TMPDIR/notes.md"
@@ -147,7 +147,7 @@ mkdir -p "$DIR_FIXTURE"
 cp "$ALL_SHAPES" "$DIR_FIXTURE/inner.py"
 dir_out="$(bash "$DETECT" "$TEST_TMPDIR/dir-target")"
 assert_contains "directory target audits nested code file" "$dir_out" "Summary file: $DIR_FIXTURE/inner.py"
-assert_contains "directory target finds shapes" "$dir_out" "Finding shape: history-narration"
+assert_contains "directory target finds shapes" "$dir_out" $'Finding shape: history-narration\n'
 
 PATHS="$TEST_TMPDIR/paths.txt"
 printf '%s\n' "$CLEAN" >"$PATHS"
@@ -160,12 +160,12 @@ new_repo "$REPO8"
 mkdir -p "$SUBDIR"
 cp "$ALL_SHAPES" "$SUBDIR/rel.py"
 rel_out="$(cd "$SUBDIR" && bash "$DETECT" rel.py)"
-assert_contains "relative target audited from subdir cwd" "$rel_out" "Finding shape: history-narration"
+assert_contains "relative target audited from subdir cwd" "$rel_out" $'Finding shape: history-narration\n'
 assert_not_contains "relative target is not reported as files=0" "$rel_out" "files=0"
 
 printf '%s\n' "rel.py" >"$SUBDIR/rel-paths.txt"
 relpf_out="$(cd "$SUBDIR" && bash "$DETECT" --paths-file rel-paths.txt)"
-assert_contains "relative --paths-file target audited from subdir cwd" "$relpf_out" "Finding shape: history-narration"
+assert_contains "relative --paths-file target audited from subdir cwd" "$relpf_out" $'Finding shape: history-narration\n'
 
 REPO9="$TEST_TMPDIR/repo9"
 new_repo "$REPO9"
@@ -175,7 +175,7 @@ spaced_out="$(cd "$REPO9" && bash "$DETECT")"
 assert_not_contains "spaced default target is not reported as files=0" "$spaced_out" "files=0"
 assert_not_contains "spaced default target does not claim a clean tree" "$spaced_out" "no code targets"
 assert_contains "spaced default target audited" "$spaced_out" "Summary file: my helper.py"
-assert_contains "spaced default target finds shapes" "$spaced_out" "Finding shape: history-narration"
+assert_contains "spaced default target finds shapes" "$spaced_out" $'Finding shape: history-narration\n'
 
 REPO10="$TEST_TMPDIR/repo10"
 new_repo "$REPO10"
@@ -493,7 +493,7 @@ queue_cue() {
   CUE_LABELS+=("$2")
   CUE_TEXTS+=("$4")
 }
-expect_shape() { queue_cue assert_contains "$1" "$2" "Finding shape: $3"; }
+expect_shape() { queue_cue assert_contains "$1" "$2" "Finding shape: $3"$'\n'; }
 expect_no_shape() { queue_cue assert_not_contains "$1" "$2" "Finding shape: $3"; }
 expect_clean() { queue_cue assert_contains "$1" "$2" "T1=0 T2=0 T3=0"; }
 run_queued_cues() {
@@ -646,7 +646,7 @@ detect_wrapped slashes.js <<'EOF'
 // used
 // to be a list
 EOF
-assert_contains "wrapped cue over // comments" "$wrap_out" "Finding shape: history-narration"
+assert_contains "wrapped cue over // comments" "$wrap_out" $'Finding shape: history-narration\n'
 
 detect_wrapped block.js <<'EOF'
 /*

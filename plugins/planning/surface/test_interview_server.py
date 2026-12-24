@@ -41,7 +41,7 @@ WAKE_SECONDS = FAST_QUIET + 1.0
 
 
 def run_round(d, *args, timeout=30, env=None):
-    p = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+    p = subprocess.run(
         [sys.executable, str(ROUND), "--dir", str(d), *args],
         capture_output=True,
         text=True,
@@ -52,7 +52,7 @@ def run_round(d, *args, timeout=30, env=None):
 
 
 def ensure_running(d, *extra, env=None, python=sys.executable):
-    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+    return subprocess.run(
         [
             python,
             str(ROUND),
@@ -3114,9 +3114,7 @@ def settings_env(**extra):
 def git_init(path):
     path.mkdir(parents=True, exist_ok=True)
     git = shutil.which("git") or "git"
-    subprocess.run(  # noqa: S603  # trusted git executable in test repo setup
-        [git, "init", "-q", str(path)], check=True, timeout=TIMEOUT
-    )
+    subprocess.run([git, "init", "-q", str(path)], check=True, timeout=TIMEOUT)
 
 
 def git_repo(path):
@@ -3737,7 +3735,7 @@ class TestEnsureRunningSettings(unittest.TestCase):
         return self.ensure_run(*extra).stdout.strip().splitlines()[-1]
 
     def ensure_run(self, *extra):
-        p = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        p = subprocess.run(
             [
                 sys.executable,
                 str(ROUND),

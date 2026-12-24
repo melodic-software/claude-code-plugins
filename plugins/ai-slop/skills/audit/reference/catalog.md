@@ -576,7 +576,7 @@ them in a different house style):
 - applicability: general-prose
 - v1: script
 - Model-internal citation residue leaking into text: `oaicite`, `[cite:`, `grok_card`,
-  `attached_file`, `contentReference`, stray dagger clusters.
+  `attached_file`, `contentReference`, `filecite`, stray dagger clusters.
 
 ### rule-nonexistent-categories: Non-existent or out-of-place categories
 

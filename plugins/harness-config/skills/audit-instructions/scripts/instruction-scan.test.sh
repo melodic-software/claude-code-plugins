@@ -170,6 +170,17 @@ assert_not_contains "a blockquoted fence opener is not read as prose" "$OUT" "$I
 assert_not_contains "a blockquoted fence body is not read" "$OUT" "$I6Q:2:I6"
 assert_contains "prose after a blockquoted fence is scanned" "$OUT" "$I6Q:5:I6"
 
+mkdir -p "$TEST_TMPDIR/agents"
+INLINE_CODE="$TEST_TMPDIR/agents/inline-code.md"
+cat >"$INLINE_CODE" <<'EOF'
+```x``` marks code.
+
+Never commit secrets. See #123.
+EOF
+OUT=$(bash "$SCRIPT" "$INLINE_CODE")
+assert_contains "I6: inline code in triple backticks opens no fence" "$OUT" "$INLINE_CODE:3:I6"
+assert_contains "I40: inline code in triple backticks opens no fence" "$OUT" "$INLINE_CODE:3:I40"
+
 I6S="$TEST_TMPDIR/i6-setext.md"
 cat >"$I6S" <<'EOF'
 Never call foo. Do not call bar.

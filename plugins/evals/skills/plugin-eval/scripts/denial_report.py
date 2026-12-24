@@ -1,6 +1,6 @@
 """Redaction and summary/verdict formatting helpers for permission denial checks.
 
-Python 3.8+, standard library only.
+Python 3.10+, standard library only.
 """
 
 from __future__ import annotations

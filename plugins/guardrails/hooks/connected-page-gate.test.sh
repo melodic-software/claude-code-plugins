@@ -11,28 +11,14 @@ if ! command -v node >/dev/null 2>&1; then
   exit 0
 fi
 
-PASS=0
-FAIL=0
-fail() {
-  echo "FAIL: $*" >&2
-  FAIL=$((FAIL + 1))
-}
-ok() {
-  echo "ok: $*"
-  PASS=$((PASS + 1))
-}
+# shellcheck source=guardrails-test-helpers.sh
+source "$SCRIPT_DIR/guardrails-test-helpers.sh"
+
 assert_denies() {
   if grep -q '"permissionDecision":"deny"' <<<"$1" && grep -q 'connected page' <<<"$1"; then
     ok "$2"
   else
-    fail "$2 - no deny in output: $1"
-  fi
-}
-assert_silent() {
-  if [[ -z "$1" ]]; then
-    ok "$2"
-  else
-    fail "$2 - unexpected output: $1"
+    bad "$2 - no deny in output: $1"
   fi
 }
 
@@ -58,26 +44,26 @@ run() {
 
 assert_denies "$(run "{\"action\":\"create\",\"file_path\":\"$CONNECTED\"}")" \
   "a page whose policy names a loopback connect-src is denied"
-assert_silent "$(run "{\"action\":\"create\",\"file_path\":\"$PLAIN\"}")" \
-  "the same page without a connect-src is allowed"
-assert_silent "$(run '{"action":"list"}')" \
-  "a call with no file_path is allowed"
-assert_silent "$(run "{\"action\":\"create\",\"file_path\":\"$WORK/missing.html\"}")" \
-  "an unreadable path is allowed"
+assert_silent "the same page without a connect-src is allowed" \
+  "$(run "{\"action\":\"create\",\"file_path\":\"$PLAIN\"}")"
+assert_silent "a call with no file_path is allowed" \
+  "$(run '{"action":"list"}')"
+assert_silent "an unreadable path is allowed" \
+  "$(run "{\"action\":\"create\",\"file_path\":\"$WORK/missing.html\"}")"
 assert_denies "$(run "{\"action\":\"create\",\"file_path\":\"$PLAIN\",\"files\":[\"$WORK/logo.png\",\"$CONNECTED\"]}")" \
   "a connected page passed under files is denied"
 assert_denies "$(run "{\"action\":\"create\",\"files\":[{\"file_path\":\"$CONNECTED\"}]}")" \
   "a connected page passed as a files object is denied"
-assert_silent "$(run "{\"action\":\"create\",\"file_path\":\"$CONNECTED\"}" Artifact CLAUDE_PLUGIN_OPTION_CONNECTED_PAGE_GUARD_ENABLED=false)" \
-  "the guard switched off allows a connected page"
-assert_silent "$(run "{\"file_path\":\"$WORK/logo.png\"}")" \
-  "a non-HTML asset is allowed"
-assert_silent "$(run "{\"file_path\":\"$WORK/notes.txt\"}")" \
-  "a text file naming a loopback connect-src is allowed"
-assert_silent "$(run "{\"file_path\":\"$CONNECTED\"}" Write)" \
-  "another tool is allowed"
-assert_silent "$(printf 'not json' | node "$HOOK")" \
-  "a malformed payload is allowed with no output"
+assert_silent "the guard switched off allows a connected page" \
+  "$(run "{\"action\":\"create\",\"file_path\":\"$CONNECTED\"}" Artifact CLAUDE_PLUGIN_OPTION_CONNECTED_PAGE_GUARD_ENABLED=false)"
+assert_silent "a non-HTML asset is allowed" \
+  "$(run "{\"file_path\":\"$WORK/logo.png\"}")"
+assert_silent "a text file naming a loopback connect-src is allowed" \
+  "$(run "{\"file_path\":\"$WORK/notes.txt\"}")"
+assert_silent "another tool is allowed" \
+  "$(run "{\"file_path\":\"$CONNECTED\"}" Write)"
+assert_silent "a malformed payload is allowed with no output" \
+  "$(printf 'not json' | node "$HOOK")"
 
 csp() { printf '<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src '"'none'"'; connect-src %s"></head></html>' "$1" >"$WORK/$2.html"; }
 for src in "'self' http://localhost:3000" "localhost:3000" "127.0.0.1:8765" "ws://[::1]:9" "HTTP://LOCALHOST" "https://example.com http://127.0.0.1:1"; do
@@ -86,7 +72,7 @@ for src in "'self' http://localhost:3000" "localhost:3000" "127.0.0.1:8765" "ws:
 done
 for src in "'self' https://example.com" "'none'" "https://localhost.example.com" "https://example.com/localhost"; do
   csp "$src" remote
-  assert_silent "$(run "{\"file_path\":\"$WORK/remote.html\"}")" "connect-src $src is allowed"
+  assert_silent "connect-src $src is allowed" "$(run "{\"file_path\":\"$WORK/remote.html\"}")"
 done
 
 cp "$CONNECTED" "$WORK/rel.html"
