@@ -34,7 +34,7 @@ for per-hook timing and on a lane with no OTEL export.
 | `/harness-ops:audit-skill-visibility` | Audits whether the model can actually **see** each installed skill, the question behind "why does most of my fleet never get used?", since a skill the model cannot see can never be chosen. Reports three independent things per skill: **reachability** (visible, `user-only` by design, hidden by an override or disabled plugin, or invisibly misconfigured), **observation** (what usage was actually recorded, always horizon-qualified), and **starvation** (whether it is losing the description-budget contest: Claude Code drops descriptions starting with the skills you invoke least, so an unused skill loses the keywords a request would match and stays unused). Whether the listing overflows is computed from documented settings; which particular skills lose their descriptions is a labeled likelihood band, never an exact cutoff. Withholds every cold verdict the data cannot support instead of reporting absence of data as absence of use. Read-only. |
 | `/harness-ops:audit-install-state` | Read-only audit of the machine-scope Claude Code installation directory, the `~/.claude` tree plus the home-root `~/.claude.json`. Inventories every file (entries labeled as an authored surface or a rolled-up bulk tree, with the complete per-file rows in a CSV artifact), separates what Claude Code's own `cleanupPeriodDays` sweep already manages from what nothing manages, resolves what each number in a filename actually *is* before attempting any process-liveness lookup, and deny-lists any subtree holding a revert ledger before classifying anything as stale. Never deletes; hands off to `claude purge` and `/disk-hygiene:clean`. |
 | `/harness-ops:audit-plugin-landscape` | On-demand, read-only report on installed plugins and known marketplaces: the date of the last upstream commit touching each source path (batched `gh api`), flagged when 60+ days old, archived, moved or renamed, or missing its source path; overlapping plugins grouped across marketplaces with the one to keep named; current alternatives with evidence links; and an adopt, adapt or drop recommendation per plugin. Files no issues and changes no installed state. |
-| `/harness-ops:audit-mod-posture` | Read-only inventory of the mods this Claude Code can run: installed mods (found by `modules` in `hooks/hooks.json`, their hooks and mods API calls read by `claude plugin validate` without loading them) and built-in mods (from the live mods docs page, with whether each can be turned off), plus whether the built-in guard is seated on this machine. Scores M1-M5: guard not seated, mods hooking tool calls, mods hooking prompts or stored history, and mods reaching files and processes outside deny rules. Prints names only, never settings or env values. On demand; no hook. By an owner decision ([#20288](https://github.com/melodic-software/claude-code-plugins/issues/20288)) it adds no check for the mods items of later releases until the owner asks for a mods-posture review. |
+| `/harness-ops:audit-mod-posture` | Read-only inventory of the mods this Claude Code can run: installed mods (found by `modules` in `hooks/hooks.json`, their hooks and mods API calls read by `claude plugin validate` without loading them) and built-in mods (from the live mods docs page, with whether each can be turned off), plus whether the built-in guard is seated on this machine. Scores the skill's checklist: guard not seated, mods hooking tool calls, mods hooking prompts or stored history, mods calling files, processes, tools or MCP servers, mods overriding `$` namespaces, and Claude-written mods that load without asking. Prints names only, never settings or env values. On demand; no hook. By an owner decision ([#20288](https://github.com/melodic-software/claude-code-plugins/issues/20288)) it adds no check for the mods items of later releases until the owner asks for a mods-posture review. |
 | `/harness-ops:audit-performance` | Read-only slowness-diagnostic capture, run at the moment the machine or a session feels slow, before restarting or deleting anything. One timed engine pass separates four documented suspects: accumulated install-tree state, version regression, component bloat, and the fan-out layer, plus on Windows a kernel-object census that names the host-level Token-object leak beneath all four. Each suspect's evidence and verdict routing is documented in the skill. Phase timings count as evidence in their own right; content reads are allowlisted to four non-secret config files (`settings.json`, `.last-cleanup`, `hooks.json`, `installed_plugins.json`), so `~/.claude.json` and `history.jsonl` stay stat-only. Reports and routes; never mutates, never elevates, and never executes a discovered hook or statusline command. |
 | `/harness-ops:observability` | Reads locally captured Claude Code telemetry, OTEL DuckDB store, machine-owned collector, optional Aspire dashboard, session transcripts, ccusage, and renders cross-session trend reports (`session`/`day`/`week`/`month`/`since:`/`all` scopes). Read-only except the explicit `clean` action, which prunes the OTEL store by age. |
 | `/harness-ops:known-issues` | Searches known Claude product GitHub bugs before you build on a feature, checks service health and model quality, and maintains a persistent registry of tracked issues (what they block, workarounds, follow-ups when fixed). Actions: `status` (default), `search`, `check-all`, `scan`, `list`, `quality`, `create`. |
@@ -120,14 +120,14 @@ your own repository's context:
 
 ## Requirements
 
-`audit-install-state` needs **Python 3.11+ only**. No PowerShell, no third-party packages, no
-`jq`. Its inventory, surface classification, filename-scheme resolution, retention resolution and
-sampling are pure `os.walk` + `stat` + regex and behave identically on every platform. The only
-OS-specific code is one function, `probe_pid()`, with a POSIX body (`os.kill(pid, 0)`) and a Windows
-body (`OpenProcess`); a probe that cannot run reports `unverified`, never `dead`.
+`audit-install-state` needs **Python 3.11+ only**. No third-party packages, no `jq`. Its
+inventory, surface classification, filename-scheme resolution, retention resolution and
+sampling are pure `os.walk` + `stat` + regex and behave identically on every platform. The process
+checks are OS-specific: `probe_pid()` uses `os.kill(pid, 0)` on POSIX and `OpenProcess` on Windows;
+a probe that cannot run reports `unverified`, never `dead`.
 
-Core flows need only `git`, `jq`, `gh` (authenticated), `python3`, and `node` (resolving the
-known-issues registry directory).
+Core flows need `claude`, `git`, `jq`, `gh` (authenticated), `python3`, `node` (resolving the
+known-issues registry directory), and `curl` (fetching docs pages for `changelog` and `inventory`).
 Optional: `duckdb` for OTEL store queries and `npx` for ccusage. The machine-level
 `otelcol-contrib` service and Aspire dashboard Compose stack are provisioned separately; the
 plugin observes them but does not start them. Every skill reports missing optional tooling
@@ -146,59 +146,25 @@ to set these keys, checked against
 | `native_suggestions` | `off`, `on` | `off`, or `on` before Claude Code 2.1.334 | Whether skills end with a line suggesting a Claude Code command only you can run, such as `/doctor`. Beats the `native_suggestions` option; a personal `harness-ops.local.yaml` beats it; an invalid value is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. The convention home resolves, and the team and personal files are skipped, as `scripts/registry-dir.mjs` does for `registry_dir`. A run called with `--unattended` never suggests one and, with the value `on`, writes `Withheld suggestion (unattended): /<name>` instead; with `off` it writes neither. |
 | `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | Whether `/harness-ops:audit-install-state` dispatches its fresh-context cross-review (`strict` also for a single-agent run) and `/harness-ops:changelog` its local verifier: `light` and `off` skip both and mark what they would have checked `unverified`. Read from the default branch only, through `lib/read-verification.sh`; a skill entry beats the plugin value ([verification level](../../docs/contracts/verification-level/README.md)). |
 
-These `userConfig` options tune the skills:
+The `userConfig` options are listed in the [Options reference](#options-reference) below. These
+notes add what that table leaves out:
 
-- **`install_new`** (string, optional). New-catalog-plugin install policy for the `plugins`
-  skill's `sync` action. `ask` (default) offers not-yet-installed catalog plugins in
-  `AskUserQuestion` chunks (at most 4 options per question, 4 questions per call, a further call
-  past 16; a chunk of 1, including one left over, is a single-select Install/Skip question), then installs and enables each pick; `all` installs every one
-  automatically, leaving one the CLI installs disabled by default off; `none` reports them without
-  installing. `/config` shows these three as a picker; a value set by hand outside it is treated
-  as `ask` and named in the sync digest.
-- **`directory_source_pull`** (string, optional). What `sync` does when a `directory`
-  marketplace's git checkout is clean, on a branch with an upstream, and only behind it. `ask`
-  (default) asks once whether to run `git -C <path> pull --ff-only`; on yes the skill runs the
-  sync again with the pull first: the script re-checks the checkout, fast-forwards it, refreshes
-  the marketplace and finishes the sync against the new catalog, and its report says from which
-  commit to which. `never` keeps the pull-and-rerun bullet. An autonomous session (`CLAUDE_CODE_REMOTE`,
-  `/loop`, `/schedule`) never asks or pulls. A value set by hand outside the picker runs as `ask`
-  and is named in the report.
-- **`quiet_auto_update_marketplaces`** (string, optional). Comma-separated marketplace names
-  whose `sync` report shows `autoUpdate: off` without the suggestion to enable it, for a
-  marketplace you keep off on purpose. Unset keeps the suggestion.
-- **`registry_dir`** (string, optional). Project-relative directory for the
-  known-issues registry (`registry.json`). Set it to keep the
-  registry inside your repo (git-tracked, team-shared) instead of the
-  per-machine plugin data directory; leave unset to use `${CLAUDE_PLUGIN_DATA}`.
-  This option is personal: Claude Code reads it from user settings only, so for
-  a registry everyone in the repository shares, commit `registry_dir` in
-  `harness-ops.yaml` instead (see [Configuration](#configuration)), which beats
-  the option. Absolute, drive-qualified, UNC, traversal, and escaping-symlink
-  paths are invalid; such a value is named and dropped, never written outside
-  the project.
-- **`lane_app_slug`** (string, optional). The GitHub App slug the `lanes` skill passes as
-  `--app-slug` to the restart consumer and to `telemetry-upsert.sh`, so both read telemetry
-  comments written by `<slug>[bot]` when the lanes run `gh` under that App's installation
-  token. Leave it unset under a personal or machine-user token. An empty value, or an
-  unrendered `${user_config.lane_app_slug}` placeholder, is treated as no slug.
-- **`probe_state_issue`** (string, optional). The issue, as `<owner>/<repo>#<number>`, the
-  cloud-routine behavior probe works against; unset skips that case. A repository's
-  `probe_state_issue` in `harness-ops.yaml` beats it (see [Configuration](#configuration)).
-- **`native_suggestions`** (`off` or `on`, default `off`). Whether skills suggest Claude Code
-  commands only you can run. A repository's `native_suggestions` in `harness-ops.yaml` beats it
-  (see [Configuration](#configuration)).
-- **`otel_store_reset_doc`**, **`otel_collector_config_ref`**, **`otel_dashboards_compose_ref`**
-  (strings, optional). Where your machine provisioning documents the OTEL store reset, the
-  Collector configuration and the Aspire dashboard compose file; `/harness-ops:observability`
-  names each one it is asked about. Unset, it describes the part and links nothing.
+- **`install_new`**: `all` leaves a plugin the CLI installs disabled by default off. A value set by
+  hand outside the picker runs as `ask` and is named in the sync digest.
+- **`directory_source_pull`**: on yes, the script re-checks the checkout before it pulls, and its
+  report says from which commit to which. An autonomous session is `CLAUDE_CODE_REMOTE`, `/loop` or
+  `/schedule`. A value set by hand outside the picker runs as `ask` and is named in the report.
+- **`registry_dir`**: this option is personal, because Claude Code reads it from user settings only.
+  For a registry everyone in the repository shares, commit `registry_dir` in `harness-ops.yaml`
+  instead. An invalid path is named and dropped, never written outside the project.
+- **`lane_app_slug`**: the lanes' telemetry comments are the ones written by `<slug>[bot]`. An empty
+  value, or an unrendered `${user_config.lane_app_slug}` placeholder, is treated as no slug.
 
-Run `/harness-ops:setup` to validate this choice. Claude Code owns persistence through its plugin
+Run `/harness-ops:setup` to validate `registry_dir`. Claude Code owns persistence through its plugin
 configuration prompt; rerun setup afterward to verify the rendered value.
 
 Remaining variability is covered by the env vars above and conventional
-project-relative defaults; the bundled scripts make no outbound network calls
-except `gh`/`curl` reads of GitHub and Claude status pages in the
-known-issues skill.
+project-relative defaults.
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 
