@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/guardrails/retirements.yaml plugins/guardrails/lib/check-retirements.sh plugins/guardrails/lib/git-hooks/install.mjs
+# test-scope: plugins/guardrails/retirements.yaml plugins/guardrails/lib/check-retirements.sh plugins/guardrails/lib/git-hooks/install.mjs lib/automation-conventions-query.jq lib/automation-conventions-query.mjs
 # test-scope: plugins/guardrails/git-hooks/reference-verify.sh plugins/guardrails/hooks/*.sh plugins/guardrails/lib/verification/*.sh
 # test-scope: plugins/guardrails/git-hooks/pre-push-content.sh plugins/guardrails/git-hooks/content-scan.sh plugins/guardrails/git-hooks/gitleaks-scan.sh plugins/guardrails/git-hooks/gitleaks-content.toml plugins/guardrails/git-hooks/entries.json
 # test-scope: plugins/guardrails/.claude-plugin/plugin.json

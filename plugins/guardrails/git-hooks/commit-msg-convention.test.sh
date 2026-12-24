@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/guardrails/hooks/automation-conventions-query.jq plugins/guardrails/hooks/automation-conventions-query.mjs plugins/guardrails/lib/git-hooks/missing-tool.sh plugins/guardrails/lib/git-hooks/standards-check-lib.sh
+# test-scope: plugins/guardrails/hooks/automation-conventions-query.jq plugins/guardrails/hooks/automation-conventions-query.mjs plugins/guardrails/lib/git-hooks/missing-tool.sh plugins/guardrails/lib/git-hooks/standards-check-lib.sh plugins/guardrails/git-hooks/commit-ranges.awk plugins/guardrails/git-hooks/non-reindent-ranges.awk plugins/guardrails/git-hooks/push-destination.sh
 # test-scope: plugins/guardrails/git-hooks/content-scan.sh plugins/guardrails/git-hooks/gitleaks-scan.sh plugins/guardrails/git-hooks/gitleaks-content.toml plugins/guardrails/git-hooks/pre-push-content.sh
 # test-scope: plugins/guardrails/git-hooks/entries.json plugins/guardrails/hooks/resolve-convention-pattern.sh plugins/guardrails/lib/git-hooks/install.mjs
 # test-scope: plugins/guardrails/.claude-plugin/plugin.json plugins/guardrails/git-hooks/pre-commit-content.sh plugins/guardrails/git-hooks/reference-verify.sh
