@@ -36,7 +36,7 @@ copy_unpaired_skip() {
   fail_discriminating_skip "$1 unpaired on $(git --version 2>/dev/null): git diff --cached --name-status has ${2:-0} C record(s), expected 1 — copy-arm discriminating coverage did not run"
 }
 
-repo="$(mkrepo)"
+repo="$(mkrepo)" || exit 2
 (
   cd "$repo" || exit 1
   printf '#!/usr/bin/env bash\necho hi\n' >new-script.sh
@@ -58,7 +58,7 @@ assert_contains "probe reports the count" "$probe" "1 staged shebang file(s)"
 
 assert_exit "--list exits 0 even with findings" 0 "$list_rc"
 
-repo2="$(mkrepo)"
+repo2="$(mkrepo)" || exit 2
 (
   cd "$repo2" || exit 1
   printf '#!/usr/bin/env bash\necho v1\n' >tracked.sh
@@ -71,7 +71,7 @@ repo2="$(mkrepo)"
 out2="$(bash "$HELPER" --repo-dir "$repo2" --list 2>/dev/null)"
 assert_silent "an already-tracked (M) shebang file is not reported" "$out2"
 
-repo3="$(mkrepo)"
+repo3="$(mkrepo)" || exit 2
 (
   cd "$repo3" || exit 1
   printf '#!/usr/bin/env bash\necho gone\n' >doomed.sh
@@ -83,7 +83,7 @@ repo3="$(mkrepo)"
 out3="$(bash "$HELPER" --repo-dir "$repo3" --list 2>/dev/null)"
 assert_silent "a staged deletion (D) is not reported as an add" "$out3"
 
-repo4="$(mkrepo)"
+repo4="$(mkrepo)" || exit 2
 symlink_ok=1
 (
   cd "$repo4" || exit 1
@@ -104,7 +104,7 @@ else
   skip_case "symlinks unsupported on this platform"
 fi
 
-repo5="$(mkrepo)"
+repo5="$(mkrepo)" || exit 2
 (
   cd "$repo5" || exit 1
   printf '#!/usr/bin/env bash\necho fixme\n' >fixme.sh
@@ -137,7 +137,7 @@ assert_contains "--fix on a clean tree says so" "$nothing" "nothing to fix"
 clean_probe="$(bash "$HELPER" --repo-dir "$repo5" --probe 2>/dev/null)"
 assert_eq "probe prints 'none' when clean" "none" "$clean_probe"
 
-repo5b="$(mkrepo)"
+repo5b="$(mkrepo)" || exit 2
 (
   cd "$repo5b" || exit 1
   git config core.filemode false
@@ -152,7 +152,7 @@ bash "$HELPER" --repo-dir "$repo5b" --fix -- nofilemode.sh >/dev/null 2>&1
 assert_eq "--fix reaches the index under core.filemode=false" \
   "100755" "$(staged_mode "$repo5b" nofilemode.sh)"
 
-repo6="$(mkrepo)"
+repo6="$(mkrepo)" || exit 2
 (
   cd "$repo6" || exit 1
   mkdir -p tools other
@@ -165,7 +165,7 @@ scoped="$(bash "$HELPER" --repo-dir "$repo6" --list -- tools 2>/dev/null)"
 assert_contains "pathspec keeps the in-scope path" "$scoped" "tools/a.sh"
 assert_not_contains "pathspec excludes the out-of-scope path" "$scoped" "other/b.sh"
 
-repo7="$(mkrepo)"
+repo7="$(mkrepo)" || exit 2
 (
   cd "$repo7" || exit 1
   printf '#!/usr/bin/env bash\necho spaced\n' >"my script.sh"
@@ -195,7 +195,7 @@ assert_exit "an unreachable --repo-dir exits 3" 3 "$?"
 bash "$HELPER" --help >/dev/null 2>&1
 assert_exit "--help exits 0" 0 "$?"
 
-repo8b="$(mkrepo)"
+repo8b="$(mkrepo)" || exit 2
 (
   cd "$repo8b" || exit 1
   printf '#!/usr/bin/env bash\necho scoped\n' >scoped.sh
@@ -217,7 +217,7 @@ assert_exit "--probe stays unscoped and exits 0" 0 "$?"
 bash "$HELPER" --repo-dir "$repo8b" --fix -- scoped.sh >/dev/null 2>&1
 assert_eq "--fix with an explicit pathspec is allowed" "100755" "$(staged_mode "$repo8b" scoped.sh)"
 
-repo8c="$(mkrepo)"
+repo8c="$(mkrepo)" || exit 2
 (
   cd "$repo8c" || exit 1
   printf '#!/usr/bin/env bash\necho swept\n' >swept.sh
@@ -227,13 +227,13 @@ repo8c="$(mkrepo)"
 bash "$HELPER" --repo-dir "$repo8c" --fix --all >/dev/null 2>&1
 assert_eq "--fix --all is the explicit whole-index opt-in" "100755" "$(staged_mode "$repo8c" swept.sh)"
 
-repo9="$(mkrepo)"
+repo9="$(mkrepo)" || exit 2
 empty="$(bash "$HELPER" --repo-dir "$repo9" --list 2>/dev/null)"
 empty_rc=$?
 assert_silent "an empty staged set reports nothing" "$empty"
 assert_exit "an empty staged set exits 0" 0 "$empty_rc"
 
-repo10="$(mkrepo)"
+repo10="$(mkrepo)" || exit 2
 (
   cd "$repo10" || exit 1
   mkdir -p sub/nested
@@ -255,7 +255,7 @@ assert_eq "a cwd-relative pathspec from a subdirectory is re-anchored and fixed"
 assert_eq "the re-anchored --fix did not touch the out-of-scope path" \
   "100644" "$(staged_mode "$repo10" toplevel.sh)"
 
-repo11="$(mkrepo)"
+repo11="$(mkrepo)" || exit 2
 sym_ok=1
 (
   cd "$repo11" || exit 1
@@ -281,7 +281,7 @@ else
   skip_case "symlinks unsupported on this platform"
 fi
 
-repo12="$(mkrepo)"
+repo12="$(mkrepo)" || exit 2
 (
   cd "$repo12" || exit 1
   printf '#!/usr/bin/env bash\necho one\n' >one.sh
@@ -295,7 +295,7 @@ assert_eq "--list0 emits one NUL terminator per offender" "2" "$nul_count"
 bash "$HELPER" --repo-dir "$repo12" --list0 >/dev/null 2>&1
 assert_exit "--list0 exits 0" 0 "$?"
 
-repo_nl="$(mkrepo)"
+repo_nl="$(mkrepo)" || exit 2
 nl_name=$'we\nird.sh'
 (
   cd "$repo_nl" || exit 1
@@ -312,7 +312,7 @@ else
   skip_case "file names containing a newline unsupported on this platform"
 fi
 
-repo13="$(mkrepo)"
+repo13="$(mkrepo)" || exit 2
 (
   cd "$repo13" || exit 1
   git config core.filemode false
@@ -331,7 +331,7 @@ ps_head="$(cd "$repo13" && git ls-tree HEAD -- ps.sh | cut -d' ' -f1)"
 assert_eq "a pathspec (--only) commit LOSES the exec bit under core.filemode=false" \
   "100644" "$ps_head"
 
-repo14="$(mkrepo)"
+repo14="$(mkrepo)" || exit 2
 (
   cd "$repo14" || exit 1
   git config core.filemode false
@@ -345,7 +345,7 @@ pl_head="$(cd "$repo14" && git ls-tree HEAD -- pl.sh | cut -d' ' -f1)"
 assert_eq "a plain index commit PRESERVES the exec bit under core.filemode=false" \
   "100755" "$pl_head"
 
-repo15="$(mkrepo)"
+repo15="$(mkrepo)" || exit 2
 (
   cd "$repo15" || exit 1
   git config core.filemode false
@@ -369,7 +369,7 @@ assert_contains "a rename destination that dropped the bit is reported" "$rename
 bash "$HELPER" --repo-dir "$repo15" --fix -- moved.sh >/dev/null 2>&1
 assert_eq "--fix corrects a rename destination" "100755" "$(staged_mode "$repo15" moved.sh)"
 
-repo16="$(mkrepo)"
+repo16="$(mkrepo)" || exit 2
 (
   cd "$repo16" || exit 1
   git config core.filemode false
@@ -394,7 +394,7 @@ else
   copy_unpaired_skip "copy-arm fixture" "$copy_status"
 fi
 
-repo17="$(mkrepo)"
+repo17="$(mkrepo)" || exit 2
 (
   cd "$repo17" || exit 1
   git config core.filemode false
@@ -411,7 +411,7 @@ bash "$HELPER" --repo-dir "$repo17" --fix -- from.sh >/dev/null 2>&1
 assert_eq "a --fix scoped to the rename SOURCE leaves the destination untouched" \
   "100644" "$(staged_mode "$repo17" to.sh)"
 
-repo18="$(mkrepo)"
+repo18="$(mkrepo)" || exit 2
 (
   cd "$repo18" || exit 1
   printf '#!/usr/bin/env bash\necho kept\n' >keep.sh
@@ -426,7 +426,7 @@ assert_eq "the fixture's rename destination KEPT the exec bit" \
 assert_eq "a rename that preserved the exec bit is NOT reported" \
   "" "$(bash "$HELPER" --repo-dir "$repo18" --list 2>/dev/null)"
 
-repo19="$(mkrepo)"
+repo19="$(mkrepo)" || exit 2
 (
   cd "$repo19" || exit 1
   printf '#!/usr/bin/env bash\necho sourced\n' >lib.sh
@@ -443,7 +443,7 @@ assert_eq "the fixture's destination really is 100644 with a shebang" \
 assert_eq "a rename whose SOURCE was never executable is NOT reported" \
   "" "$(bash "$HELPER" --repo-dir "$repo19" --list 2>/dev/null)"
 
-repo24="$(mkrepo)"
+repo24="$(mkrepo)" || exit 2
 (
   cd "$repo24" || exit 1
   git config core.filemode false
@@ -487,7 +487,7 @@ else
   fail_discriminating_skip "this git did not produce both a D+A and an R pairing for the disagreement fixture (renames=false saw: ${dis_off_status:-<empty>} | renames=true saw: ${dis_on_status:-<empty>})"
 fi
 
-repo21="$(mkrepo)"
+repo21="$(mkrepo)" || exit 2
 (
   cd "$repo21" || exit 1
   git config core.filemode false
@@ -518,7 +518,7 @@ else
   copy_unpaired_skip "non-executable copy fixture" "$nonexec_copy_status"
 fi
 
-repo22="$(mkrepo)"
+repo22="$(mkrepo)" || exit 2
 (
   cd "$repo22" || exit 1
   git config core.filemode false
@@ -550,7 +550,7 @@ else
   fail_discriminating_skip "agreement fixture unpaired on $(git --version 2>/dev/null): diff.renames=false A copy.sh=${agree_off_status:-0}, diff.renames=copies C=${agree_on_status:-0} (expected 1 each) — copy-arm discriminating coverage did not run"
 fi
 
-repo20="$(mkrepo)"
+repo20="$(mkrepo)" || exit 2
 (
   cd "$repo20" || exit 1
   git config core.filemode false
@@ -568,7 +568,7 @@ assert_contains "the spaced fixture really is a rename off a 100755 source" \
 assert_eq "a rename destination is reported when BOTH paths contain spaces" \
   "new name.sh" "$(bash "$HELPER" --repo-dir "$repo20" --list 2>/dev/null)"
 
-repo23="$(mkrepo)"
+repo23="$(mkrepo)" || exit 2
 (
   cd "$repo23" || exit 1
   git config core.filemode false
@@ -590,7 +590,7 @@ else
   copy_unpaired_skip "spaced copy fixture" "$spaced_copy_status"
 fi
 
-repo24="$(mkrepo)"
+repo24="$(mkrepo)" || exit 2
 (
   cd "$repo24" || exit 1
   git config core.filemode false
