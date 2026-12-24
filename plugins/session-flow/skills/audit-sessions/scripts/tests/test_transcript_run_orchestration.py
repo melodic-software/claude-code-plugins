@@ -35,7 +35,17 @@ def host(tmp_path, monkeypatch):
     return make_host(tmp_path, monkeypatch)
 
 
-def sources_of(*entries: SourceEntry, **limits) -> transcript_sources.Sources:
+def host_b(config: Path, via: tuple[str, ...]) -> SourceEntry:
+    return SourceEntry(
+        name="host-b-wsl",
+        host="host-b",
+        platform="wsl",
+        config_dir=str(config),
+        via=via,
+    )
+
+
+def sources_of(*entries: SourceEntry, **limits: float) -> transcript_sources.Sources:
     return transcript_sources.Sources(
         entries, "file", transcript_sources.HostLimits(**limits)
     )
@@ -183,13 +193,7 @@ def test_backstop_kill(host, tmp_path):
     shutil.copytree(config, other)
     add_bulk_session(config, 4)
     first = entry(config, None)
-    second = SourceEntry(
-        name="host-b-wsl",
-        host="host-b",
-        platform="wsl",
-        config_dir=str(other),
-        via=SH_VIA,
-    )
+    second = host_b(other, SH_VIA)
     sources = sources_of(
         first, second, memory_bytes=ceiling, check_every_records=10**9, backstop_ratio=1
     )
@@ -241,13 +245,7 @@ def test_retry_reads_only_gaps(host, tmp_path):
         tmp_path / "bin" / "flaky-via",
         f'shift\nif [ ! -e "{tmp_path}/up" ]; then touch "{tmp_path}/up"; exit 255; fi\nexec sh -c "$1"\n',
     )
-    remote = SourceEntry(
-        name="host-b-wsl",
-        host="host-b",
-        platform="wsl",
-        config_dir=str(config),
-        via=(str(flaky), "host-b"),
-    )
+    remote = host_b(config, (str(flaky), "host-b"))
     sources = sources_of(entry(config, None), remote)
     first, seen = collect(sources, tmp_path)
     assert [(g.kind, g.source) for g in first.gaps] == [("unreachable", "host-b-wsl")]
@@ -273,13 +271,7 @@ def test_retry_reads_only_gaps(host, tmp_path):
 def test_wall_time_limit_kills_a_hung_via(tmp_path, says_hello, kind):
     hello = f"printf '%s\\n' '{HELLO}'\n" if says_hello else ""
     hung = write_script(tmp_path / "hung-via", f"cat >/dev/null\n{hello}sleep 120\n")
-    source = SourceEntry(
-        name="host-b-wsl",
-        host="host-b",
-        platform="wsl",
-        config_dir=str(tmp_path),
-        via=(str(hung), "host-b"),
-    )
+    source = host_b(tmp_path, (str(hung), "host-b"))
     started = time.monotonic()
     result, _ = collect(sources_of(source, read_timeout_s=0.2), tmp_path)
     assert time.monotonic() - started < 30, (
@@ -296,13 +288,7 @@ def test_lookup_writes_diagnostics_only_for_a_gap(host, tmp_path):
     assert not (tmp_path / "store" / "diagnostics").exists(), (
         "a clean lookup writes nothing"
     )
-    missing = SourceEntry(
-        name="host-b-wsl",
-        host="host-b",
-        platform="wsl",
-        config_dir=str(config),
-        via=(str(tmp_path / "no-such-via"),),
-    )
+    missing = host_b(config, (str(tmp_path / "no-such-via"),))
     gapped, _ = collect(sources_of(missing), tmp_path, kind="lookup")
     assert diagnostics(gapped)["kind"] == "lookup"
     assert gapped.gaps[0].retry_argv == RETRY, (
@@ -371,10 +357,10 @@ class CountingMeter:
             raise transcript_run.CeilingReached(0)
 
 
-def build_with(meter: CountingMeter, main: Path) -> dict:
+def build_with(meter: CountingMeter, main: Path) -> None:
     import redact
 
-    return session_record.build_record(
+    session_record.build_record(
         main,
         [],
         session_record.fingerprint(main, []),
