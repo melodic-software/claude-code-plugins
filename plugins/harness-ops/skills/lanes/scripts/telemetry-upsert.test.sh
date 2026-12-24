@@ -246,7 +246,6 @@ assert_contains "a Bot report without --app-slug reads the login plus [bot]" "$o
 out="$(STUB_ME="octocat" run "$TMP/two-authors.json" --app-slug lanes-app --dry-run 2>&1)"
 assert_contains "a User login wins over --app-slug" "$out" "would update comment 701"
 
-# shellcheck disable=SC2016 # the literal, unexpanded placeholder is the input
 PLACEHOLDER_SLUG='${user_config.lane_app_slug}'
 for unset_slug in "$PLACEHOLDER_SLUG" ''; do
   out="$(STUB_ME="other-app" STUB_ME_TYPE=Bot run "$TMP/two-authors.json" --app-slug "$unset_slug" --dry-run 2>&1)"

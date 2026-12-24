@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
 
-# shellcheck disable=SC2016
-
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -520,12 +518,10 @@ TWIN_OUT=$(
       continue
     }
     hook::_c_locale spv__spans "$t"
-    # shellcheck disable=SC2016  # backticks are literal ERE data
     # portability-ok: grep -oE is only-matching extended regex, not GNU grep -P
     [[ "$(lines)" == "$(printf '%s' "$t" | grep -oE '`[^`]+`' | sed -E 's/^`+//; s/`+$//')" ]] ||
       printf 'bad %q spans\n' "$t"
     hook::_c_locale spv__residue_tokens "$t"
-    # shellcheck disable=SC2016  # backticks are literal ERE data
     [[ "$(lines | LC_ALL=C sort)" == "$(printf '%s' "$t" | sed -E 's/`[^`]*`//g' |
       grep -oE '[A-Za-z0-9][A-Za-z0-9._-]{1,}' | LC_ALL=C sort -u)" ]] || printf 'bad %q residue tokens\n' "$t" # portability-ok: grep -oE is only-matching extended regex, not GNU grep -P
     hook::_c_locale spv__nonblank "$t"

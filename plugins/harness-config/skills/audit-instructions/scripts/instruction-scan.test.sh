@@ -653,7 +653,6 @@ OUT=$(bash "$SCRIPT" --body-only "$I40F")
 assert_contains "I40: --body-only keeps body rows" "$OUT" "$I40F:6:I40"
 
 I40C="$TEST_TMPDIR/agents/code.md"
-# shellcheck disable=SC2016 # the backticks are literal markdown code spans in the fixture
 printf '%s\n' \
   'Run ``git log --grep #9`` to see.' \
   '' \

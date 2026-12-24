@@ -1127,7 +1127,6 @@ et_publish ""
 out="$(et_run start --data-dir "$ET_DATA" --dry-run 2>&1)"
 assert_contains "an absent file is reported with the SHA read" "$out" "docs/conventions/execution-target.yaml absent at origin/main $ET_SHA_NOW"
 assert_contains "an absent file keeps today's launch" "$out" "$DRY_CLAUDE --bg -n work --permission-mode auto"
-# shellcheck disable=SC2016 # the literal $(...) is the fixture.
 et_publish 'default: "$(touch PWNED_VALUE)"'
 out="$(et_run start --data-dir "$ET_DATA" --dry-run 2>&1)"
 assert_contains "an unknown value names the file and the SHA it was read at" "$out" "at default in docs/conventions/execution-target.yaml at origin/main $ET_SHA_NOW; local-worktree"
@@ -1185,7 +1184,6 @@ assert_not_contains "[fix 2] the foreign telemetry.repo lane gets no claude --cl
 
 ET_TELEMETRY_FB="$TMP/et-telemetry-fallback.json"
 ET_TELEMETRY_SPOOF="$TMP/et-telemetry-spoof.json"
-# shellcheck disable=SC2016 # the literal $(...) is the fixture.
 fb_body='<!-- harness-ops:lane-telemetry marker=fixture:trusted -->
 ```json
 {"restart_request": null, "execution_target_fallback": {"reason": "$(touch PWNED_BODY)", "at": "2026-10-04T00:00:00Z"}}

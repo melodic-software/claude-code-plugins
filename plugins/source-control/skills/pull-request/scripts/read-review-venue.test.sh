@@ -46,7 +46,6 @@ for v in local ci both; do
 done
 assert_eq "a substituted auto reports the default" "$(line auto default)" "$(user_only --user auto)"
 assert_eq "no value at any level is auto" "$(line auto default)" "$(user_only)"
-# shellcheck disable=SC2016 # the literal, unsubstituted placeholder
 assert_eq "an unsubstituted placeholder is unset" "$(line auto default)" "$(user_only --user '${user_config.review_venue}')"
 out=$(user_only --user Local)
 assert_eq "an unknown userConfig value falls back to auto" \

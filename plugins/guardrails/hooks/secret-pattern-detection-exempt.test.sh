@@ -81,11 +81,9 @@ if ((! D1_WIN)); then
   mkdir -p "$SPE_W/c:/long/D" "$SPE_W/c:/long/outside" "$SPE_W/c:/long/home"
   ln -s "$SPE_W/c:/long" "$SPE_W/mnt" 2>/dev/null
 fi
-# shellcheck disable=SC2016  # sed and grep patterns, not expansions
 SPE_SEAM=$(sed -n '/^spd_win=0$/,/^spd_temp_declines "\$FILE" && exit 0$/p;/^spd_et=""$/,/^spd_opt_roots=/p' "$HOOK" |
   grep -v '^spd_temp_declines "\$FILE" && exit 0$\|^spd_opt_roots=')
 spe_win_rc() {
-  # shellcheck disable=SC2016  # the child shell's expansions are literal source text
   (cd "$SPE_W" && HOME="$SPE_W/c:/long/home" USERPROFILE='' bash -c 'OSTYPE=msys; source "$1/hook-path.sh"; eval "$2"
     M="$PWD/mnt"
     hook::_physical_prime() { :; }

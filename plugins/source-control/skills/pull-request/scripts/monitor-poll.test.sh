@@ -124,7 +124,6 @@ identity_block() {
   awk -v n="$1" '/^## Resolve PR identity/ { on = 1; next } on && /^## / { exit }
     on && /^```bash/ { if (++i == n) f = 1; next } f && /^```/ { exit } f' "$REF" |
     sed -e "s#<skill-dir>#$SCRIPT_DIR/..#" -e "s#<checkout>#$TRI#" -e 's#<base-owner>/<repo>#acme/app#'
-  # shellcheck disable=SC2016 # expands in the generated script
   echo 'echo "PR_NUMBER=$PR_NUMBER OWNER=$OWNER REPO=$REPO"'
 }
 identity_block 2 >"$TEST_TMPDIR/identity-triangular.sh"

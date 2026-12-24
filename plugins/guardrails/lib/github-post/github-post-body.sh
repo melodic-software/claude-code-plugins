@@ -461,7 +461,6 @@ ghpost::segment() {
   [[ -n "$form" ]] || return 0
   [[ -n "$GHPOST_POST" ]] || GHPOST_POST="$form"
   local w rest skip=0 attach=0 prev="" before cap=0 seg_start=${#GHPOST_TEXTS[@]}
-  # shellcheck disable=SC2016  # a regex: `$(` is matched, not expanded
   local re_sub='(\$\(|`)(cat[[:space:]]+|<[[:space:]]*)([^)`]*)'
   [[ "$GHPOST_TOOL" != PowerShell ]] && [[ "$form" == gh-pr-* || "$form" == gh-issue-* || "$form" == gh-discussion-* ]] && cap=1
   for w in "$@"; do

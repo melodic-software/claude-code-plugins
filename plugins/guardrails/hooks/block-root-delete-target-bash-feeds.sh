@@ -15,7 +15,6 @@ rdt_segment() {
     rdt_sx=${!rdt_si}
     rdt_sqv=${HOOK_SEG_WORD_QUOTED[rdt_si - 1]:-0}
     if [[ "$rdt_sqv" != 2 ]]; then
-      # shellcheck disable=SC2016  # literal substitution openers, not expansions
       case "$rdt_sx" in
         '<('* | '>('*) continue ;;
         *'$('*) rdt_sx="${rdt_sx%%'$('*}\$" ;;
@@ -101,7 +100,6 @@ rdt_bq_quoted() {
     [[ "$q" == "'" ]] || o+="$c"
   done
   [[ -z "$q" ]] || return 1
-  # shellcheck disable=SC2016  # literal substitution openers, not expansions
   case "$o" in
     *'`'* | *'$('* | *'${'* | *'<('* | *'>('*) return 1 ;;
     *) return 0 ;;

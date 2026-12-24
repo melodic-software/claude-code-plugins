@@ -91,7 +91,6 @@ holders_proc_hold() {
   return 1
 }
 
-# shellcheck disable=SC2016 # PowerShell variables, not shell expansions
 HOLDERS_WIN_QUERY='$ErrorActionPreference = "Stop"; [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); Get-CimInstance Win32_Process | ForEach-Object { $_.ExecutablePath; $_.CommandLine }'
 
 holders_win_listing() {

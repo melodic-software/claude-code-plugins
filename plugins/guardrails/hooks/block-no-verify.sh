@@ -381,7 +381,6 @@ ps_item_sets_plugin_skip() {
   [[ "$1" =~ ^env:[\\/]?skip_plugin_git_hooks$ ]] && ! ps_is_falsy_skip_val "$2"
 }
 
-# shellcheck disable=SC2016  # regex text matching a literal PowerShell $env: name, not an expansion
 ps_env_sets_plugin_hook_skip() {
   local lc="${1,,}" scan head val_re rest matched_any=0
   [[ "$lc" == *skip_plugin_git_hooks* ]] || return 1

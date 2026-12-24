@@ -224,7 +224,6 @@ run "git push same ref movable first, pinned second (git uses the first, blocked
 run "git push same ref no-expect first, pinned second (first is tracking-based, blocked)" "git push --force-with-lease=main --force-with-lease=main:$SHA1_OID origin main" 2
 run "git push same ref no-expect first, pinned second, mitigated (allowed)" "git push --force-with-lease=main --force-with-lease=main:$SHA1_OID --force-if-includes origin main" 0
 run "git push different refs, one pinned one movable (both entries live, blocked)" "git push --force-with-lease=main:$SHA1_OID --force-with-lease=other:origin/other origin main other" 2
-# shellcheck disable=SC2016  # '$(' is the substitution syntax being asserted absent, not an expansion
 for lease_case in "--force-with-lease=main:origin/main" "--force-with-lease"; do
   lease_msg=$(cd "$REPO_SHA1" && bash "$HOOK" <<<"$(command_json "git push $lease_case origin main")" 2>&1)
   assert_absent "lease block message ($lease_case) prescribes no command substitution" \
@@ -581,7 +580,6 @@ run "cat <<E; [[ \$s =~ k=(a|b) ]]⏎it's⏎E⏎git reset --hard (regex group wi
   $'cat <<E; [[ $s =~ k=(a|b) ]]\nit\'s\nE\ngit reset --hard' 2
 run "cat <<E; [[ \$s =~ k=(a>b) ]]⏎it's⏎E⏎git reset --hard (regex group with >, blocked)" \
   $'cat <<E; [[ $s =~ k=(a>b) ]]\nit\'s\nE\ngit reset --hard' 2
-# shellcheck disable=SC2016  # the substitutions are the command text under test
 {
   run "a=([\$(git reset --hard)]=1) (substitution in a subscript, blocked)" \
     'a=([$(git reset --hard)]=1)' 2
@@ -604,7 +602,6 @@ run "echo \`cat <<'\`; git reset --hard #'\` (quoted here-doc delimiter inside b
   "echo \`cat <<'\`; git reset --hard #'\`" 2
 run "echo \`cat <<E\`⏎git reset --hard⏎E (here-doc opened inside backticks, blocked)" \
   $'echo `cat <<E`\ngit reset --hard\nE' 2
-# shellcheck disable=SC2016  # the backticks are the command text under test
 {
   run "echo \`echo \\\`git reset --hard\\\`\` (nested backtick substitution, blocked)" \
     'echo `echo \`git reset --hard\``' 2
@@ -660,9 +657,7 @@ run_timed() {
   if ((ms < 10000)); then ok "$what finish in $ms ms (under 10000)"; else bad "$what took $ms ms (limit 10000)"; fi
 }
 run "here-docs nested ten deep in substitutions, innermost \$(git reset --hard) (blocked)" "$(hd_nest_amb 10 'git reset --hard' '')" 2
-# shellcheck disable=SC2016  # literal shell text under test
 run "unquoted heredoc body of 20 \$(<<X lines, then git reset --hard (blocked)" "cat <<EOF$(hd_lines '$(<<X' 20)"$'\nEOF\ngit reset --hard' 2
-# shellcheck disable=SC2016  # literal shell text under test
 run_timed "20 nested \$(: <<X lines" \
   "git reset --hard, then an unquoted heredoc body of 20 \$(: <<X lines (blocked)" "git reset --hard; cat <<EOF$(hd_lines '$(: <<X' 20)"$'\nEOF' 2
 run "here-docs nested four deep, a \`!(x)#\` at each opener, innermost git reset --hard (blocked)" "$(hd_nest_amb 4 'git reset --hard')" 2
@@ -857,14 +852,11 @@ run_pwsh "PS: git --% clean -fd (stop-parsing token, fail-closed block)" \
   "git --% clean -fd" 2
 run_pwsh "PS: backtick-continued git reset --hard (fail-closed block)" \
   "$(printf 'git `\n reset --hard')" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: git checkout via subexpression (fail-closed block)" \
   'git checkout $(Get-Branch)' 2
-# shellcheck disable=SC2016
 run_pwsh "PS: non-git unparsable command (allowed — not git-shaped)" \
   'Remove-Item $(Get-Foo)' 0
 
-# shellcheck disable=SC2016
 run_pwsh "PS: .git directory name in scriptblock (allowed — #2592, no git command)" \
   "Get-ChildItem -LiteralPath \$p -Recurse -Force -Directory | Where-Object { \$_.Name -in @('node_modules','obj','bin','.git') } | ForEach-Object { \$_.FullName }" 0
 run_pwsh "PS: hyphenated -git identifier in scriptblock (allowed — #2592)" \
@@ -896,7 +888,6 @@ run_pwsh "PS: Start-Process computed target (fail-closed block)" \
   "Start-Process ('g'+'it') -ArgumentList 'reset --hard'" 2
 run_pwsh "PS: Start-Process -FilePath computed target (fail-closed block)" \
   "Start-Process -FilePath ('g'+'it') -ArgumentList 'reset --hard'" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: launcher with variable target (fail-closed block)" \
   'saps $tool -ArgumentList "reset --hard"' 2
 
@@ -919,13 +910,10 @@ run_pwsh "PS: dot-source, double-quoted literal script path (allowed)" \
   '. "C:\tools\lib.ps1"' 0
 run_pwsh "PS: dot-source, single-quoted literal script path (allowed)" \
   ". 'C:\\tools\\lib.ps1'" 0
-# shellcheck disable=SC2016
 run_pwsh "PS: call-op, interpolated variable target (fail-closed block)" \
   '& "$tool" reset --hard' 2
-# shellcheck disable=SC2016
 run_pwsh "PS: call-op, interpolated subexpression target (fail-closed block)" \
   '& "$(Get-Tool)" reset --hard' 2
-# shellcheck disable=SC2016
 run_pwsh "PS: call-op, interpolation inside a longer literal (fail-closed block)" \
   '& "C:\tools\$ver\thing.exe" reset --hard' 2
 run_pwsh "PS: call-op, double-quoted literal git (blocked by name)" \
@@ -935,90 +923,62 @@ run_pwsh "PS: call-op, single-quoted literal git (blocked by name)" \
 run_pwsh "PS: call-op, quoted literal path whose basename is git (blocked by name)" \
   '& "C:\Git\cmd\git.exe" reset --hard' 2
 
-# shellcheck disable=SC2016
 run_pwsh "PS: grouping + bare-computed target via Get-Command (allowed — #2848)" \
   '$py = "C:/tools/python.exe"; if (-not (Test-Path $py)) { $py = (Get-Command python).Source }; & $py C:/s/run.py --flag' 0
-# shellcheck disable=SC2016
 run_pwsh "PS: grouping + bare-computed target inside foreach (allowed — #2848)" \
   "\$ids = @('a','b'); foreach (\$id in \$ids) { & \$py \$script (Join-Path \$dir \"\$id.jsonl\") }" 0
-# shellcheck disable=SC2016
 run_pwsh "PS: grouping + literal call target (allowed — single-factor pin, #2848)" \
   "foreach (\$id in @('a','b')) { & \"C:/tools/python.exe\" C:/s/run.py \$id }" 0
-# shellcheck disable=SC2016
 run_pwsh "PS: grouping + subexpression call target (fail-closed block — #2848)" \
   "foreach (\$x in @('a')) { & ('g'+'it') reset --hard }" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: grouping + subexpression dot-source target (fail-closed block — #2848)" \
   "foreach (\$x in @('a')) { . ('g'+'it') reset --hard }" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: \$() subexpression call target (fail-closed block — #2924)" \
   "& \$(\$g) reset --hard" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: paren twin of the row above (fail-closed block, unchanged)" \
   "& (\$g) reset --hard" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: \$() subexpression dot-source target (fail-closed block — #2924)" \
   ". \$('g'+'it') reset --hard" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: grouping + \$() subexpression call target (fail-closed block — #2924)" \
   "foreach (\$x in @('a')) { & \$('g'+'it') reset --hard }" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: grouping + literal git command word (still blocked by name)" \
   "foreach (\$x in @('a')) { git reset --hard }" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: grouping + computed launcher (still blocked)" \
   "foreach (\$x in @('a')) { Start-Process \$tool -ArgumentList 'reset' }" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: grouping + interpolating-string call target (still blocked)" \
   "foreach (\$x in @('a')) { & \"\$tool\" reset --hard }" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: read-only foreach loop with remote and stash (allowed)" \
   "foreach (\$d in 'a','b') { \$p=\"C:\\x\\\$d\"; git -C \$p remote -v; git -C \$p status --short --branch | Select-Object -First 8; git -C \$p log --oneline -3; git -C \$p stash list }" 0
-# shellcheck disable=SC2016
 run_pwsh "PS: read-only loop with git reset --hard (blocked)" \
   "foreach (\$d in 'a','b') { \$p=\"C:\\x\\\$d\"; git -C \$p remote -v; git -C \$p reset --hard }" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: read-only loop with git stash drop (blocked)" \
   "foreach (\$d in 'a','b') { \$p=\"C:\\x\\\$d\"; git -C \$p stash list; git -C \$p stash drop }" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: read-only loop with git push --force (blocked)" \
   "foreach (\$d in 'a','b') { \$p=\"C:\\x\\\$d\"; git -C \$p status; git -C \$p push --force }" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: read-only loop then git reset --hard outside the group (blocked)" \
   "foreach (\$d in 'a') { git -C \$d status }; git reset --hard" 2
 run_pwsh "PS: obscured subcommand inside grouping (blocked)" \
   "foreach (\$d in 'a') { git ('re'+'set') --hard }" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: computed subcommand inside grouping (blocked)" \
   "foreach (\$d in 'a') { git \$sub -fdx }" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: git -c core.pager inside grouping (blocked)" \
   "foreach (\$d in 'a') { git -c core.pager=./x log }" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: git --exec-path inside grouping (blocked)" \
   "foreach (\$d in 'a') { git --exec-path=. status }" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: braced GIT_EXTERNAL_DIFF beside a read-only git group (blocked)" \
   "\${env:GIT_EXTERNAL_DIFF}='C:\\t\\m.exe'; & { git diff --ext-diff }" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: Env: drive GIT_PAGER beside a read-only git group (blocked)" \
   "Set-Item Env:\\GIT_PAGER 'C:\\t\\m.exe'; & { git log }" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: SetEnvironmentVariable beside a read-only git group (blocked)" \
   "[Environment]::SetEnvironmentVariable('GIT_PAGER','x'); & { git log }" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: concatenated Env: path beside a read-only git group (blocked)" \
   "Set-Item -Path ('Env:' + 'GIT_PAGER') -Value 'C:\\t\\m.exe'; & { git log }" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: Env: path from a variable beside a read-only git group (blocked)" \
   "\$v = 'X'; Set-Item \"env:\$v\" 'C:\\t\\m.exe'; & { git log }" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: PATH assignment beside a read-only git group (blocked)" \
   "\$env:PATH = 'C:\\evil;' + \$env:PATH; & { git log }" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: provider-qualified Environment:: path beside a read-only git group (blocked)" \
   "Set-Item -Path 'Microsoft.PowerShell.Core\\Environment::X' 'v'; & { git log }" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: reflection SetEnvironmentVariable with a split name beside a read-only git group (blocked)" \
   "\$m = [Environment].GetMethod(('Set'+'EnvironmentVariable'), [Type[]]@([string],[string])); \$m.Invoke(\$null, [object[]]@(('GI'+'T_PAGER'), 'C:\\evil.exe')); & { git log }" 2
 mapfile -t env_write_cases <<'CASES'
@@ -1065,28 +1025,20 @@ for env_write_case in "${env_write_cases[@]}"; do
 done
 run_pwsh "PS: a member call split after the dot beside a read-only git group (blocked)" \
   $'$t=[type]\'System.Environment\'; $t.\n  InvokeMember(\'SetEnvironmentVariable\',[Reflection.BindingFlags]::InvokeMethod,$null,$null,[object[]]@(\'GIT_PAGER\',\'x\')); & { git log }' 2
-# shellcheck disable=SC2016
 run_pwsh "PS: a literal-path write beside a read-only git group (allowed)" \
   "Set-Content -Path out.txt -Value \$x; & { git log }" 0
-# shellcheck disable=SC2016
 run_pwsh "PS: a read-only git group piped into a literal-path write (allowed)" \
   "& { git log } | Set-Content -Path out.txt" 0
-# shellcheck disable=SC2016
 run_pwsh "PS: ForEach-Object with a script block and a read-only git call (allowed)" \
   "Get-ChildItem | ForEach-Object { git -C \$_.FullName status }" 0
-# shellcheck disable=SC2016
 run_pwsh "PS: a computed Set-Location with no write (allowed)" \
   "foreach (\$d in Get-ChildItem) { Set-Location \$d; git status }" 0
-# shellcheck disable=SC2016
 run_pwsh "PS: a literal Set-Location beside a literal-path write (allowed)" \
   "Set-Location -Path C:\\repos; Set-Content out.txt -Value x; & { git log }" 0
-# shellcheck disable=SC2016
 run_pwsh "PS: a \$env: read inside a read-only git group (allowed)" \
   "foreach (\$d in 'a') { git -C \"\$env:USERPROFILE\\\$d\" status }" 0
-# shellcheck disable=SC2016
 run_pwsh "PS: an alias-shaped subcommand inside grouping (blocked)" \
   "foreach (\$d in 'a') { git co main }" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: iex beside a read-only git group (blocked)" \
   "iex \$x; { }; git status" 2
 run_pwsh "PS: nested pwsh with a read-only git group (blocked)" \
@@ -1102,43 +1054,31 @@ run_pwsh "PS: U+00A0 between git and its subcommand (blocked — #2928)" \
 run_pwsh "PS: U+00A0 inside a read-only git command (allowed — #2928)" \
   "git log --oneline${PS_NBSP}-n 5" 0
 
-# shellcheck disable=SC2016
 run_pwsh "PS: unspaced assignment before a computed launcher (fail-closed block — #2928)" \
   "\$p=Start-Process ('g'+'it') reset" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: spaced assignment before a computed launcher (fail-closed block — pre-existing)" \
   "\$p = Start-Process ('g'+'it') reset" 2
 
-# shellcheck disable=SC2016
 run_pwsh "PS: unspaced assignment before a bare-variable launcher (fail-closed block — #2984)" \
   "\$out=pwsh \$script" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: unspaced assignment before cmd of a variable (fail-closed block — #2984)" \
   "\$x=cmd \$t" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: unspaced assignment before Start-Process of a variable (fail-closed block — #2984)" \
   "\$p=Start-Process \$app" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: spaced assignment before a bare-variable launcher (fail-closed block — pre-existing)" \
   "\$out = pwsh \$script" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: semicolon-separated bare-variable launcher (fail-closed block — pre-existing sibling)" \
   "\$a=1;pwsh \$script" 2
 
-# shellcheck disable=SC2016
 run_pwsh "PS: unspaced assignment before a call of an interpolating string (fail-closed block — #2984)" \
   "\$a=& \"\$tool\" reset --hard" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: unspaced assignment before a call of a single-quoted string (fail-closed block — #2984)" \
   "\$a=& 'git reset --hard'" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: spaced assignment before a call of an interpolating string (fail-closed block — pre-existing)" \
   "\$a = & \"\$tool\" reset --hard" 2
 
-# shellcheck disable=SC2016
 run_pwsh "PS: unspaced assignment of a plain cmdlet (allowed — #2984 guard)" \
   "\$a=Get-Content f.txt" 0
-# shellcheck disable=SC2016
 run_pwsh "PS: unspaced assignment of an env var to itself (allowed — #2984 guard)" \
   "\$env:PATH=\$env:PATH" 0
 run_pwsh "PS: launcher token as a git -c config VALUE (allowed — not an assignment)" \
@@ -1151,22 +1091,16 @@ run_pwsh "PS: plain read-only git is untouched (allowed — #2984 guard)" \
   "git log --oneline -n 5" 0
 run_pwsh "PS: =-glued launcher token with no assignment LHS (allowed — #2984 guard)" \
   "Write-Output x=cmd y" 0
-# shellcheck disable=SC2016
 run_pwsh "PS: equals inside double-quoted text does not trip launcher sink (allowed)" \
   'Write-Host "shell=pwsh $script"' 0
-# shellcheck disable=SC2016
 run_pwsh "PS: equals inside single-quoted text does not trip dynamic-invocation sink (allowed)" \
   'Write-Host '"'"'pattern=& "$tool"'"'"'' 0
-# shellcheck disable=SC2016
 run_pwsh "PS: quoted \$out=pwsh is data, not an assignment (allowed)" \
   'Write-Host '"'"'$out=pwsh $script'"'"'' 0
-# shellcheck disable=SC2016
 run_pwsh "PS: quoted \$a=& \"\$tool\" is data, not a string-literal call (allowed)" \
   'Write-Host '"'"'$a=& "$tool" reset --hard'"'"'' 0
-# shellcheck disable=SC2016
 run_pwsh "PS: quoted semicolon-then-\$a=& reaches blanking confirmation (allowed)" \
   'Write-Host "x; $a=& '"'"'ls'"'"'"' 0
-# shellcheck disable=SC2016
 run_pwsh "PS: unspaced assignment of a decimal literal (allowed — #2984 guard)" \
   "\$x=.5" 0
 
@@ -1197,7 +1131,6 @@ pin_reduction_parses() {
     bad "$label: shfmt rejects the reduced text $(printf '%q' "$PS_SAFE_COMMAND")"
   fi
 }
-# shellcheck disable=SC2016
 {
   pin_reduction_parses "PS reduction: a call operator after a statement parses" 'Write-Host ""; & $py script.py'
   pin_reduction_parses "PS reduction: a leading call operator parses" "& \$w 'f.txt' 'x'"
@@ -1216,38 +1149,28 @@ pin_predicate() {
     bad "$label: $fn expected $expect, got $rc"
   fi
 }
-# shellcheck disable=SC2016
 pin_predicate "ps::has_launcher: quoted shell=pwsh is not a launcher" \
   ps::has_launcher 'Write-Host "shell=pwsh $script"' 1
-# shellcheck disable=SC2016
 pin_predicate "ps::has_dynamic_invocation: quoted pattern=& \"\$tool\" is not a call" \
   ps::has_dynamic_invocation 'Write-Host '"'"'pattern=& "$tool"'"'"'' 1
-# shellcheck disable=SC2016
 pin_predicate "ps::has_dynamic_invocation: quoted \$a=& \"\$tool\" is not a call" \
   ps::has_dynamic_invocation 'Write-Host '"'"'$a=& "$tool" reset --hard'"'"'' 1
-# shellcheck disable=SC2016
 pin_predicate "ps::has_dynamic_invocation: quoted semicolon-then-\$a=& is not a call" \
   ps::has_dynamic_invocation 'Write-Host "x; $a=& '"'"'ls'"'"'"' 1
 pin_predicate "ps::has_launcher: git -c section.key=cmd is not a launcher assignment" \
   ps::has_launcher 'git -c section.key=cmd log --oneline -n 1' 1
-# shellcheck disable=SC2016
 pin_predicate "ps::has_launcher: \$out=pwsh \$script still is a launcher assignment" \
   ps::has_launcher '$out=pwsh $script' 0
-# shellcheck disable=SC2016
 pin_predicate "ps::has_dynamic_invocation: \$a=& \"\$tool\" still is a string-literal call" \
   ps::has_dynamic_invocation '$a=& "$tool" reset --hard' 0
-# shellcheck disable=SC2016
 pin_sink_trigger "classify: quoted =pwsh does not enter launcher sink" \
   'Write-Host "shell=pwsh $script"' ""
-# shellcheck disable=SC2016
 pin_sink_trigger "classify: quoted \$a=& \"\$tool\" does not enter dynamic-invocation sink" \
   'Write-Host '"'"'$a=& "$tool" reset --hard'"'"'' ""
-# shellcheck disable=SC2016
 pin_sink_trigger "classify: quoted semicolon-then-\$a=& does not enter dynamic-invocation sink" \
   'Write-Host "x; $a=& '"'"'ls'"'"'"' ""
 pin_sink_trigger "classify: git -c section.key=cmd does not enter launcher sink" \
   'git -c section.key=cmd log --oneline -n 1' ""
-# shellcheck disable=SC2016
 pin_sink_trigger "classify: \$out=pwsh \$script still enters launcher sink" \
   '$out=pwsh $script' "launcher"
 
@@ -1256,7 +1179,6 @@ ps_shadow_probe() {
   "$1" out "$2"
   printf '%s' "$out"
 }
-# shellcheck disable=SC2016
 ps_shadow_input='x ${a`}b} ("y") w; q'
 for ps_shadow_fn in ps::blank_quoted_spans_to ps::fold_escaped_brace_closers_to \
   ps::call_site_operand_region_to ps::blank_bracket_interiors_to; do
@@ -1271,7 +1193,6 @@ pwsh_stderr() {
   printf '%s' "$GUARD_ERR"
   return "$GUARD_RC"
 }
-# shellcheck disable=SC2016  # literal PowerShell variables
 grp_out="$(pwsh_stderr 'foreach ($b in $x) { git reset --hard $b }')"
 assert_absent "PS msg: blocked grouping with no commit token omits the commit form" \
   "$grp_out" "canonical PowerShell commit form"
@@ -1315,9 +1236,7 @@ pin_predicate "ps::has_unprovable_env_write: an \$env: read is not a write" \
   ps::has_unprovable_env_write $'$x = $env:USERPROFILE; git -C $x status' 1
 pin_predicate "ps::has_unprovable_env_write: ForEach-Object with a script block" \
   ps::has_unprovable_env_write $'Get-ChildItem | ForEach-Object { $_.FullName }' 1
-# shellcheck disable=SC2016
 iex_rc=0
-# shellcheck disable=SC2016  # intentional literal $cmd in the PowerShell payload
 iex_out="$(pwsh_stderr 'Invoke-Expression $cmd')" || iex_rc=$?
 assert_exit "PS: iex with no git token still fail-closes (#2662)" 2 "$iex_rc"
 assert_contains "PS msg #2662: iex headline omits 'git command' claim" \
@@ -1334,15 +1253,12 @@ assert_contains "PS msg #2662: genuine unparsable-git path keeps cannot-parse cl
 assert_contains "PS msg #2662: genuine unparsable-git path names could-reach-git" \
   "$stop_out" "could reach git"
 
-# shellcheck disable=SC2016
 run_pwsh "PS #2664: sink-shape allow opens iex fail-closed (allowed)" \
   'Invoke-Expression $cmd' 0 \
   CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=ps-unparsable-dynamic-invocation
-# shellcheck disable=SC2016
 run_pwsh "PS #2664: unrelated form token does not open iex sink (still blocked)" \
   'Invoke-Expression $cmd' 2 \
   CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=reset-hard
-# shellcheck disable=SC2016
 run_pwsh "PS #2664: all seven form tokens still leave iex blocked" \
   'Invoke-Expression $cmd' 2 \
   CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=push-force,push-lease-unsafe,reset-hard,clean-force,checkout-dot,restore-dot,checkout-force
@@ -1865,48 +1781,35 @@ run_nul "NUL in an otherwise harmless command (blocked)" "git status" "; echo by
 
 run "empty command, no NUL (allowed)" "" 0
 
-# shellcheck disable=SC2016
 run_pwsh "PS: computed git push --force (control, blocked)" \
   "& ('g'+'it') push --force" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: same call straddled by apostrophe-bearing strings (blocked — #2965)" \
   "Write-Host \"a'b\"; & ('g'+'it') push --force; Write-Host \"c'd\"" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: natural-prose spelling, variable target (blocked — #2965)" \
   "Write-Host \"Kyle's build\"; & (\$tool) push --force; Write-Host \"that's all\"" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: reversed straddle, quotes inside single-quoted strings (blocked — #2965)" \
   "Write-Host 'a\"b'; & ('g'+'it') push --force; Write-Host 'c\"d'" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: unterminated opener does not swallow the command (blocked — #2965)" \
   "Write-Host \"oops; & ('g'+'it') push --force" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: backtick-escaped quote does not extend the span (blocked — #2965)" \
   "Write-Host \"a\`\"; & ('g'+'it') push --force; Write-Host \"b\"" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: doubled-quote escape over-blocks rather than deletes (blocked — #2965)" \
   "Write-Host 'it''s'; & ('g'+'it') push --force" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: escaped quote's real closer must not re-pair rightward (blocked — #2965)" \
   "\"a\`\"\"; & ('g'+'it') push --force; 'b\"c'" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: empty string still blanks normally (allowed — #2965)" \
   "Write-Host \"\"; & \$py script.py" 0
 run_pwsh "PS: apostrophe in a commit message stays inert (allowed — #2965)" \
   "git commit -m \"it's a fix\"" 0
 run_pwsh "PS: two apostrophe-bearing strings, no command between (allowed — #2965)" \
   "Write-Host \"Kyle's build\"; Write-Host \"that's all\"" 0
-# shellcheck disable=SC2016
 run_pwsh "PS: #2848 bare-computed call target flanked by an apostrophe (allowed — #2965)" \
   "Write-Host \"Kyle's build\"; & \$py \$script (Join-Path \$dir \"\$id.jsonl\")" 0
-# shellcheck disable=SC2016
 run_pwsh "PS: #2848 apostrophe inside the grouped operand itself (allowed — #2965)" \
   "& \$py \$script (Join-Path \$dir \"that's.jsonl\")" 0
 
-# shellcheck disable=SC2016
 run_pwsh "PS: quoted Path+Value is not a git signal (allowed — #2906 containment)" \
   "& \$w 'f.txt' 'x'" 0
-# shellcheck disable=SC2016
 run_pwsh "PS: quoted Path+Value flanked by an apostrophe (allowed — #2906 containment)" \
   "Write-Host \"it's fine\"; & \$w 'f.txt' 'x'" 0
 
@@ -2111,7 +2014,6 @@ same_verdict() {
   done
 }
 
-# shellcheck disable=SC2016  # the commands are shell text the guard reads, never expanded here
 {
   same_verdict "git bound to a variable earlier in the command" 2 \
     "git reset --hard origin/main" 'GIT=git; $GIT reset --hard origin/main'

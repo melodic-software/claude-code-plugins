@@ -25,7 +25,6 @@ rdt_normalize_to() {
   printf -v "$__rdt_dest" '%s' "$__rdt_s"
 }
 
-# shellcheck disable=SC2016  # literal `${` pattern; invoked from rdt_normalize_to and rdt_strip_tail_to
 rdt_strip_nameless_to() {
   local __sn_s="$2" __sn_min="$3" __sn_i __sn_d=0 __sn_k __sn_cut __sn_end
   local -a __sn_cuts=()
@@ -67,7 +66,6 @@ rdt_strip_nameless_to() {
 rdt_is_root() {
   local s="$1"
   [[ -n "$s" ]] || return 1
-  # shellcheck disable=SC2016  # matching the literal text, not expanding it
   case "$s" in
     '/' | '~' | '$home' | '${home}') return 0 ;;
     *) ;;

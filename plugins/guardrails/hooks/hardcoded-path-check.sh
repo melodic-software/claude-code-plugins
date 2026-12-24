@@ -47,7 +47,6 @@ hpc_block_nul() {
 }
 
 hpc_print_alternatives() {
-  # shellcheck disable=SC2016  # the `$` spellings are literal advice, not expansions
   printf 'Use portable alternatives: ~/, $HOME, $(pwd), $TMPDIR, '
   printf 'git rev-parse --show-toplevel, or <placeholder> notation.\n'
 }

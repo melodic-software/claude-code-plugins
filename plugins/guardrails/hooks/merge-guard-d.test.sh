@@ -2,7 +2,6 @@
 # test-scope: plugins/guardrails/hooks/fixtures/merge-guard-flag-first.cases.jsonl
 # test-scope: plugins/guardrails/hooks/fixtures/merge-queue-graphql-disabled.json plugins/guardrails/hooks/fixtures/merge-queue-graphql-enabled.json
 
-# shellcheck disable=SC2016  # command strings are literal test input, never expanded here
 set -uo pipefail
 
 TEST_TMPDIR="$(mktemp -d)"
@@ -211,7 +210,6 @@ assert_contains "a host that answers with a file -> the threads are still read" 
 assert_absent "a host that answers with a file -> gh reads no local file" "$(calls)" "reads file"
 assert_contains "a host that answers with a file -> later reads keep the named repository" "$(calls)" "repos/acme/widgets/pulls/42/reviews"
 assert_absent "a host that answers with a file -> its name is never used" "$(calls)" "repos/x/"
-# shellcheck disable=SC2016  # expanded by the inner bash
 sent="$(MG_REPO='@a/@/etc/hostname' MG_NUM=1 MG_MAX_PAGES=1 bash -c 'source "$1"; _mg_api() { MG_OUT=""; printf "%s\n" "$*"; }; _mg_threads_graphql' _ "$HOOK_DIR/merge-readiness-threads.sh")"
 assert_contains "the thread read sends a repository name as plain text" "$sent" "-f o=@a -f r=@/etc/hostname"
 

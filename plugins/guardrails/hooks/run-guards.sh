@@ -250,7 +250,6 @@ fi
 run_guards::count_subst() {
   local t="$1" rest pat
   _rg_subst=0
-  # shellcheck disable=SC2016  # literal spellings, matched as text
   for pat in '$(' '<(' '>('; do
     rest=${t//"$pat"/}
     _rg_subst=$((_rg_subst + (${#t} - ${#rest}) / 2))

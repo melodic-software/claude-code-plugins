@@ -251,7 +251,6 @@ assert_eq "slice current: one release, marker to last line" "$(printf '%s\n' '**
 OUT="$(bash "$PARSER" --blocks v2.1.260..2.1.261 "$CHANGELOG" | grep -c '^<Update label=')"
 assert_eq "slice old format: both releases of the range" 2 "$OUT"
 OUT="$(bash "$PARSER" --blocks 2.1.261 "$REPO_FORMAT")"
-# shellcheck disable=SC2016  # the backticks are literal fixture text
 assert_eq "slice repo format: one release, ## marker to last line" "$(printf '%s\n' '## 2.1.261' '' '- Added sample support for `@path` imports' '- Fixed sample status line flicker' '')" "$OUT"
 bash "$PARSER" --blocks 2.1 "$CURRENT" >/dev/null 2>&1
 assert_eq "slice: a malformed range exits 3" 3 "$?"

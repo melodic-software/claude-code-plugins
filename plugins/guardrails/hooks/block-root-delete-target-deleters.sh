@@ -324,7 +324,6 @@ rdt_gnu_scan() {
   return 0
 }
 
-# shellcheck disable=SC2016  # literal `$` patterns; invoked from rdt_content_check
 rdt_mv_dest_known() {
   local w="$1" b="$RDT_LIT_NAME"
   if [[ -n "$b" ]] && ((rdt_depth == 1 && rdt_in_subst == 0)); then

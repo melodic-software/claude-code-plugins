@@ -356,7 +356,6 @@ pv_runs() {
   local id ok ids
   pv_ids=""
   cget "repos/$OWNER/$REPO/actions/artifacts?name=$1&per_page=$per_page" || return 1
-  # shellcheck disable=SC2016 # $n and $d are jq variables
   ids=$(printf '%s' "$out" | jq -s -r --arg n "$1" --arg d "$default_branch" \
     '[.[].artifacts[]? | select(.name == $n and .expired == false and .workflow_run.head_branch == $d) | .workflow_run.id] | unique | .[]') || return 1
   for id in ${ids//$'\r'/}; do
@@ -399,7 +398,6 @@ superseder() {
     cget "repos/$OWNER/$REPO/actions/runs?head_sha=$head_sha&per_page=$per_page" || return 1
     head_runs=$out
   fi
-  # shellcheck disable=SC2016 # $wf and $s are jq variables
   sup_run=$(printf '%s' "$head_runs" | jq -s -r --arg wf "$sup_wf" --arg s "${suite//$'\r'/}" "$SHOWN"'
     [.[].workflow_runs[]? | select((.name // "" | shown) == $wf and .status != "completed"
       and (.check_suite_id | tostring) != $s) | .id] | first // empty') || return 1
@@ -492,7 +490,6 @@ trap 'ev_stop; exit 143' TERM
 
 ev_listen() {
   {
-    # shellcheck disable=SC2016 # $PPID expands inside sh
     printf '__PID__:%s\n' "${BASHPID:-$(sh -c 'echo "$PPID"')}"
     exec gh event listen --follow \
       --resource "https://github.com/$OWNER/$REPO/pull/$1" \
@@ -790,7 +787,6 @@ poll_pr() {
   fetch_ok=1
   for surface in "issues/$PR_NUMBER/comments?since=$watch_start&" "pulls/$PR_NUMBER/comments?since=$watch_start&" \
     "pulls/$PR_NUMBER/reviews?"; do
-    # shellcheck disable=SC2016 # $ts is a jq variable
     case "$surface" in
       issues/*)
         row='select(.updated_at >= $ts) | (if (.user.login // "") == "chatgpt-codex-connector[bot]" and (.user.type // "Bot") == "Bot" and ((.body // "") | (contains("codex-review-state:v1") and (contains("\"has_any_findings\":false") or (contains("\"status\":\"running\"") and contains("\"has_any_findings\":null"))) and (contains("\"has_any_findings\":true") | not) and (contains("\"has_unresolved_findings\":true") | not))) then "0" else "1" end) + "\tCOMMENT \(.user.login) #\(.id)"'

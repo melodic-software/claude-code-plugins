@@ -670,7 +670,6 @@ expect "setting: non-default base value ignored" setting auto
 assert_not_contains "setting: non-default base level" "$(sig setting_level)" "repository"
 assert_contains "setting: non-default base notice" "$ERR" "not the default branch"
 
-# shellcheck disable=SC2016 # False positive: the literal text is the fixture's branch name.
 EVIL='feat/$(touch${IFS}evil-marker)'
 reset_fake "$SHA"
 patch pull ".head.ref = \"$EVIL\""

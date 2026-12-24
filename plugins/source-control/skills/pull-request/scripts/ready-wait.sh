@@ -115,7 +115,6 @@ wait_events() {
   local line rc=1 limit=$ATTACH_TIMEOUT limit_seen=0
   exec 3< <(
     (
-      # shellcheck disable=SC2016 # $PPID expands inside sh
       printf '__PID__ %s\n' "${BASHPID:-$(sh -c 'echo "$PPID"')}"
       exec gh event listen --follow --resource "$URL" --event "$GH_PR_EVENT_TYPES" --timeout "${1}s" 2>&1
     )
@@ -169,7 +168,6 @@ head_seen() {
 
 queue_left() {
   local out state
-  # shellcheck disable=SC2016 # GraphQL variables, for gh to bind
   out=$(gh api graphql -F owner='{owner}' -F name='{repo}' -F number="$PR" -f query='
     query($owner: String!, $name: String!, $number: Int!) {
       repository(owner: $owner, name: $name) { pullRequest(number: $number) { state isInMergeQueue url } } }' \

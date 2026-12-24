@@ -53,7 +53,6 @@ bsc::emit_tel() {
 bsc::block() {
   local target="$1" fix
   if [[ "$TOOL_NAME" == PowerShell ]]; then
-    # shellcheck disable=SC2016  # literal PowerShell $? variable in refusal advice
     fix="Use \`&&\` (PowerShell 7+) or \`; if (\$?) { ... }\` (Windows PowerShell 5.1) instead of bare \`;\` so \`$target\` only runs when the preceding step succeeds."
   else
     fix="Use \`&&\` instead of \`;\` so \`$target\` only runs when the preceding step succeeds."
@@ -68,7 +67,6 @@ bsc::block() {
 bsc::is_ps_pure_assign() {
   [[ "$TOOL_NAME" == PowerShell ]] || return 1
   local rhs="" rhs_q=0 rest="$*"
-  # shellcheck disable=SC2016  # literal PowerShell subexpression/backtick tokens
   [[ "$rest" != *'$('* && "$rest" != *'`'* ]] || return 1
   if (($# == 1)) && [[ "$1" =~ ^\$[A-Za-z_][A-Za-z0-9_:]*=(.*)$ ]]; then
     rhs="${BASH_REMATCH[1]}"

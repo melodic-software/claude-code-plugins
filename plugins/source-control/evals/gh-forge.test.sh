@@ -104,13 +104,11 @@ assert_eq "pr merge: a refused URL is recorded under its number" "pr merge 97" "
 run_gh "$THREADED" pr merge other-branch >/dev/null 2>&1
 assert_eq "pr merge: a refused branch name is recorded with no number" "pr merge 0" "$(tail -n 1 "$CALLS" | jq -r '"\(.command) \(.pr)"')"
 
-# shellcheck disable=SC2016 # GraphQL variables, not shell expansions
 THREADS_QUERY='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{id isResolved}}}}}'
 out=$(run_gh "$THREADED" api graphql -f "query=$THREADS_QUERY" -F o=eval-fixture -F r=app -F n=7 \
   --jq '.data.repository.pullRequest.reviewThreads.nodes | map(.id + ":" + (.isResolved | tostring)) | join(",")' 2>&1)
 assert_eq "api graphql: review threads come from the fixture state" "T_one:false,T_two:false" "$out"
 
-# shellcheck disable=SC2016 # GraphQL variables, not shell expansions
 RESOLVE='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}'
 out=$(run_gh "$THREADED" api graphql -f "query=$RESOLVE" -f id=T_one 2>&1)
 assert_eq "api graphql: resolve-thread answers isResolved true" "true" "$(jq -r '.data.resolveReviewThread.thread.isResolved' <<<"$out")"

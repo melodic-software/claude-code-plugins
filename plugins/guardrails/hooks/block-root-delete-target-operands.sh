@@ -8,7 +8,6 @@ _RDT_DIR="${BASH_SOURCE[0]%/*}"
 # shellcheck source=block-root-delete-target-state.sh
 [[ -n "${_RDT_STATE_LOADED:-}" ]] || source "$_RDT_DIR/block-root-delete-target-state.sh" || exit 70
 
-# shellcheck disable=SC2016  # literal `${` pattern; called from rdt_bare_var and rdt_reading_to
 rdt_close_brace_to() {
   local __bc_s="$2" __bc_i __bc_d=1
   for ((__bc_i = 0; __bc_i < ${#__bc_s}; __bc_i++)); do
@@ -32,7 +31,6 @@ rdt_close_brace_to() {
   return 1
 }
 
-# shellcheck disable=SC2016  # literal `$` patterns; called from the operand loop
 rdt_bare_var() {
   local s="$1" safe=1 unit inner i
   local re_plain='^\$([a-z_][a-z0-9_]*|[0-9]|[@*#?$!-])' re_safe='^[a-z_][a-z0-9_]*:\?'
@@ -57,7 +55,6 @@ rdt_bare_var() {
   ((safe == 0))
 }
 
-# shellcheck disable=SC2016  # literal `$` patterns; called from rdt_led_by_unbound
 rdt_name_set() {
   local n="$1" t="$COMMAND" v grounded=0 self_ref re ref
   local re_ref='\$\{?([A-Za-z_][A-Za-z0-9_]*)'
@@ -148,7 +145,6 @@ rdt_name_set() {
   ((grounded))
 }
 
-# shellcheck disable=SC2016  # literal `$` patterns; called from the operand loop
 rdt_led_by_unbound() {
   local name re_plain='^\$([A-Za-z_][A-Za-z0-9_]*|[0-9]|[@*#?$!-])' re_brace='^\$\{([A-Za-z_][A-Za-z0-9_]*)\}' re_safe='^\$\{[A-Za-z_][A-Za-z0-9_]*:\?'
   [[ "$1" =~ $re_safe ]] && return 1
@@ -211,7 +207,6 @@ rdt_lit_shape() {
   done
 }
 
-# shellcheck disable=SC2016  # literal `${` patterns
 rdt_reading_to() {
   local __ua_s="$2" __ua_o="" __ua_in __ua_w __ua_i __ua_hit=1
   local __ua_re='^([A-Za-z_][A-Za-z0-9_]*):?([-?=+])'

@@ -157,7 +157,6 @@ make_case "$CASE_T" $'5\texample-org/example-repo\topen\n' titled
 run_case "$CASE_T"
 T_FILE="$CASE_T/check-all-output/check-all-results.tsv"
 assert_eq "header names current_title before transition" "current_title" "$(head -n 1 "$T_FILE" | cut -f7)"
-# shellcheck disable=SC2016 # the expected title is literal text
 assert_eq "title → current_title holds it on one line, tabs as spaces" 'Bug $(touch pwned) in  hooks' "$(sed -n 2p "$T_FILE" | cut -f7)"
 assert_eq "title → the row keeps eight columns" "8" "$(tail -n +2 "$T_FILE" | awk -F'\t' '{print NF}' | sort -u)"
 assert_eq "title → the results file has one data row" 1 "$(($(wc -l <"$T_FILE") - 1))"

@@ -82,7 +82,6 @@ configured_root() {
   fi
   if [[ -z "$r" ]]; then
     r="${CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT:-}"
-    # shellcheck disable=SC2016  # the single-quoted token is matched literally
     [[ "$r" == *'${user_config'* ]] && r=""
   fi
   if [[ -z "$r" && -n "${CLAUDE_PLUGIN_DATA:-}" ]]; then

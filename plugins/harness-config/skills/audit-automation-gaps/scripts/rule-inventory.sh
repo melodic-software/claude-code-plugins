@@ -479,7 +479,6 @@ covered() {
 }
 lower="$work/lower.txt"
 : >"$lower"
-# shellcheck disable=SC2016 # the backticks are Markdown code-span delimiters
 forbid_re='(^|[^[:alpha:]])([Nn]ever|NEVER|[Dd]o not|[Dd]on'"'"'t|[Mm]ust not)(([[:space:]]+[^[:space:]`.,;:]+){0,6})[[:space:]]+`([^`]+)`'
 while IFS=$'\t' read -r rule enforcer rung tier; do
   [[ "$tier" -ge 4 ]] || continue
