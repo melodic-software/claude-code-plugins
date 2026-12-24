@@ -38,7 +38,9 @@ FAIL. Write nothing.
 2. **Convention home.** Run
    `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "<project root>"`. Exit 0:
    the printed home (PASS). Exit 1: no pointer, so the default `docs/conventions` (INFO). Exit 2 or
-   3: FAIL with its stderr line; the team file has no home until the pointer is fixed. A home under
+   3: FAIL with its stderr line; the team file has no home until the pointer is fixed.
+   Exit 4 (the repository declined a home) or 5 (no home applies here): FAIL with its stderr line;
+   the skills use the built-in defaults and `apply` writes nothing. A home under
    `.claude/` is FAIL: the team file never lives there. So is a home that leaves the project
    through a symlink on it or any parent folder, so `apply` never writes through one: compare
    `realpath -m "<project root>/<home>"` with `realpath "<project root>"`, and FAIL when the first
