@@ -31,7 +31,7 @@ function New-ScanBudget {
     [OutputType([pscustomobject])]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
         'PSUseShouldProcessForStateChangingFunctions', '',
-        Justification = 'Pure constructor: builds and returns an object, changes no system state.')]
+        Justification = 'false-positive: builds and returns an object, changes no system state.')]
     param(
         [Parameter(Mandatory = $true)] [ValidateRange('NonNegative')] [long] $Milliseconds
     )

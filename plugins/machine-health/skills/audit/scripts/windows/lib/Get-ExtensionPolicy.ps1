@@ -54,7 +54,7 @@ function New-PolicyEntry {
     [OutputType([pscustomobject])]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
         'PSUseShouldProcessForStateChangingFunctions', '',
-        Justification = 'Pure constructor: builds and returns an object, changes no system state.')]
+        Justification = 'false-positive: builds and returns an object, changes no system state.')]
     param(
         [AllowNull()] [string] $ValueName,
         [Parameter(Mandatory = $true)] [string] $ExtId,

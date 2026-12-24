@@ -16,7 +16,7 @@ given, which the orchestrator does on a -Scheduled run.
 
 function New-RunSnapshot {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
-        Justification = 'Builds an in-memory object; changes no system state.')]
+        Justification = 'false-positive: builds an in-memory object; changes no system state.')]
     [CmdletBinding()]
     [OutputType([System.Collections.Specialized.OrderedDictionary])]
     param(

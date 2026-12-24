@@ -12,7 +12,7 @@ those mocks do not reach.
 The envelope owns the stopwatch, the outer catch, the UNKNOWN fallback, the
 duration stamp, and (unless -PassThru) the result write. -CheckBody returns the
 one health result; -BodyArgument is splatted onto it. A throw, or a body that
-does not produce exactly one result, becomes
+does not produce exactly one valid result, becomes
 ConvertTo-HealthFailureResult with -FailureSummary.
 
 $sw is the running clock. A body that budgets its own walk reads that same
@@ -23,14 +23,14 @@ stopwatch.
 Custom checks under the state base may still use the earlier contract: set
 $id, $category, $commands, $FailureSummary and $CheckBody as variables, assign
 $result in the body, and dot-source this file without arguments. The parameter
-defaults read those variables.
+defaults read those variables. An assigned $result wins over body output.
 #>
 [CmdletBinding()]
 param(
     [string] $Id = $id,
     [string] $Category = $category,
     [string[]] $Commands = $commands,
-    [string] $FailureSummary = $FailureSummary,
+    [string] $FailureSummary = $ExecutionContext.SessionState.PSVariable.GetValue('FailureSummary'),
     [scriptblock] $CheckBody = $CheckBody,
     [hashtable] $BodyArgument = @{},
     [switch] $FailureNeedsAdmin = [bool]$ExecutionContext.SessionState.PSVariable.GetValue('FailureNeedsAdmin'),
@@ -43,15 +43,17 @@ $sw = [System.Diagnostics.Stopwatch]::StartNew()
 $result = $null
 try {
     $returned = . $CheckBody @BodyArgument
-    $result = $returned ?? $result
+    $result ??= $returned
+    $rule = "check $Id must return one New-HealthResult and send all other output to `$null"
     if ($null -eq $result -or $result -is [array]) {
-        throw "Check $Id did not produce exactly one health result."
+        throw "No single health result: $rule."
     }
+    [void](Assert-CheckResult $result -Because $rule)
 } catch {
     $failure = @{
         Id          = $Id
         Category    = $Category
-        Summary     = $FailureSummary
+        Summary     = $FailureSummary ? $FailureSummary : "Check $Id failed."
         Commands    = $Commands
         ErrorRecord = $_
         NeedsAdmin  = [bool]$FailureNeedsAdmin

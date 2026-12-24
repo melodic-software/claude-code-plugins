@@ -110,6 +110,9 @@ function ConvertTo-HealthFailureResult {
         -AdminFields $AdminFields
 }
 
+Set-Alias -Name New-HealthFailureResult -Value ConvertTo-HealthFailureResult `
+    -Description 'Earlier name, still called by custom checks copied from a shipped check.'
+
 function Complete-HealthCheck {
     <#
     .SYNOPSIS

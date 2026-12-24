@@ -40,9 +40,7 @@ BeforeAll {
             'Defender module required for Test-Defender.Tests.ps1.')
     }
 
-    function New-EventHistory {
-        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
-            Justification = 'Test fixture constructor: builds an object, changes no system state.')]
+    function Build-EventHistory {
         param(
             [string] $ReadState = 'absent',
             [object[]] $Detections = @(),
@@ -59,9 +57,7 @@ BeforeAll {
         }
     }
 
-    function New-Detection {
-        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
-            Justification = 'Test fixture constructor: builds an object, changes no system state.')]
+    function Build-Detection {
         param(
             [int] $DaysAgo, [AllowNull()] $ActionSucceeded, [string] $Resource = 'file:_<drive>:\Profile\sample.exe',
             [string] $DetectionId = '{00000000-0000-0000-0000-000000000001}'
@@ -79,9 +75,7 @@ BeforeAll {
     $script:DefaultDetectionKey = Get-FindingKey -Kind 'detection' `
         -Identity '2147000001', 'file:_<drive>:\Profile\sample.exe', '{00000000-0000-0000-0000-000000000001}'
 
-    function New-ExclusionChange {
-        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
-            Justification = 'Test fixture constructor: builds an object, changes no system state.')]
+    function Build-ExclusionChange {
         param([string] $Value, [int] $DaysAgo = 3, [string] $Change = 'added', [string] $Type = 'path')
         [pscustomobject]@{ Type = $Type; Value = $Value; Change = $Change; ChangedAt = (Get-Date).AddDays(-$DaysAgo) }
     }
@@ -95,7 +89,7 @@ BeforeAll {
 Describe 'Test-Defender -- healthy baseline' -Tag 'check' {
     BeforeAll {
         Mock Get-MpComputerStatus { Build-MockDefenderComputerStatus }
-        Mock Get-DefenderEventHistory { New-EventHistory }
+        Mock Get-DefenderEventHistory { Build-EventHistory }
     }
 
     It 'emits a schema-valid CheckResult' {
@@ -119,7 +113,7 @@ Describe 'Test-Defender -- healthy baseline' -Tag 'check' {
 }
 
 Describe 'Test-Defender -- signature age' -Tag 'check' {
-    BeforeAll { Mock Get-DefenderEventHistory { New-EventHistory } }
+    BeforeAll { Mock Get-DefenderEventHistory { Build-EventHistory } }
 
     It 'WARNs when signature age is between 4 and 7 days' {
         Mock Get-MpComputerStatus { Build-MockDefenderComputerStatus -AntivirusSignatureAge 5 }
@@ -161,7 +155,7 @@ Describe 'Test-Defender -- signature age' -Tag 'check' {
 }
 
 Describe 'Test-Defender -- real-time protection' -Tag 'check' {
-    BeforeAll { Mock Get-DefenderEventHistory { New-EventHistory } }
+    BeforeAll { Mock Get-DefenderEventHistory { Build-EventHistory } }
 
     It 'CRITs when RTP is off in Normal mode' {
         Mock Get-MpComputerStatus {
@@ -193,7 +187,7 @@ Describe 'Test-Defender -- real-time protection' -Tag 'check' {
 }
 
 Describe 'Test-Defender -- tamper protection' -Tag 'check' {
-    BeforeAll { Mock Get-DefenderEventHistory { New-EventHistory } }
+    BeforeAll { Mock Get-DefenderEventHistory { Build-EventHistory } }
 
     It 'WARNs when tamper protection is off (Normal mode)' {
         Mock Get-MpComputerStatus {
@@ -218,7 +212,7 @@ Describe 'Test-Defender -- tamper protection' -Tag 'check' {
 }
 
 Describe 'Test-Defender -- AM service disabled' -Tag 'check' {
-    BeforeAll { Mock Get-DefenderEventHistory { New-EventHistory } }
+    BeforeAll { Mock Get-DefenderEventHistory { Build-EventHistory } }
 
     It 'CRITs when AMServiceEnabled is false (Defender not running at all)' {
         Mock Get-MpComputerStatus {
@@ -237,7 +231,7 @@ Describe 'Test-Defender -- detections from events' -Tag 'check' {
 
     It 'CRITs on a recent detection with no remediation recorded' {
         Mock Get-DefenderEventHistory {
-            New-EventHistory -ReadState 'ok' -Detections @(New-Detection -DaysAgo 1 -ActionSucceeded $null)
+            Build-EventHistory -ReadState 'ok' -Detections @(Build-Detection -DaysAgo 1 -ActionSucceeded $null)
         }
 
         $result = Invoke-DefenderAsObject
@@ -253,7 +247,7 @@ Describe 'Test-Defender -- detections from events' -Tag 'check' {
 
     It 'CRITs on a recent detection whose recorded action did not remediate' {
         Mock Get-DefenderEventHistory {
-            New-EventHistory -ReadState 'ok' -Detections @(New-Detection -DaysAgo 1 -ActionSucceeded $false)
+            Build-EventHistory -ReadState 'ok' -Detections @(Build-Detection -DaysAgo 1 -ActionSucceeded $false)
         }
 
         (Invoke-DefenderAsObject).severity | Should -Be 'CRIT'
@@ -261,9 +255,9 @@ Describe 'Test-Defender -- detections from events' -Tag 'check' {
 
     It 'WARNs when every recent detection was remediated' {
         Mock Get-DefenderEventHistory {
-            New-EventHistory -ReadState 'ok' -Detections @(
-                New-Detection -DaysAgo 1 -ActionSucceeded $true
-                New-Detection -DaysAgo 2 -ActionSucceeded $true -Resource 'file:_<drive>:\Profile\other.exe'
+            Build-EventHistory -ReadState 'ok' -Detections @(
+                Build-Detection -DaysAgo 1 -ActionSucceeded $true
+                Build-Detection -DaysAgo 2 -ActionSucceeded $true -Resource 'file:_<drive>:\Profile\other.exe'
             )
         }
 
@@ -274,7 +268,7 @@ Describe 'Test-Defender -- detections from events' -Tag 'check' {
 
     It 'lists a detection older than 30 days as INFO history' {
         Mock Get-DefenderEventHistory {
-            New-EventHistory -ReadState 'ok' -Detections @(New-Detection -DaysAgo 31 -ActionSucceeded $null)
+            Build-EventHistory -ReadState 'ok' -Detections @(Build-Detection -DaysAgo 31 -ActionSucceeded $null)
         }
 
         $result = Invoke-DefenderAsObject
@@ -288,7 +282,7 @@ Describe 'Test-Defender -- detections from events' -Tag 'check' {
             Build-MockDefenderComputerStatus -AMRunningMode 'Passive Mode' -RealTimeProtectionEnabled $false
         }
         Mock Get-DefenderEventHistory {
-            New-EventHistory -ReadState 'ok' -Detections @(New-Detection -DaysAgo 1 -ActionSucceeded $null)
+            Build-EventHistory -ReadState 'ok' -Detections @(Build-Detection -DaysAgo 1 -ActionSucceeded $null)
         }
 
         (Invoke-DefenderAsObject).severity | Should -Be 'CRIT'
@@ -296,7 +290,7 @@ Describe 'Test-Defender -- detections from events' -Tag 'check' {
 
     It 'keeps a muted detection listed without raising severity' {
         Mock Get-DefenderEventHistory {
-            New-EventHistory -ReadState 'ok' -Detections @(New-Detection -DaysAgo 1 -ActionSucceeded $null)
+            Build-EventHistory -ReadState 'ok' -Detections @(Build-Detection -DaysAgo 1 -ActionSucceeded $null)
         }
 
         $result = Invoke-DefenderWithMuteList -MutedKeys @($script:DefaultDetectionKey)
@@ -308,7 +302,7 @@ Describe 'Test-Defender -- detections from events' -Tag 'check' {
 
     It 'leaves a fully muted CRIT detection out of recent_threat_count and the summary' {
         Mock Get-DefenderEventHistory {
-            New-EventHistory -ReadState 'ok' -Detections @(New-Detection -DaysAgo 1 -ActionSucceeded $null)
+            Build-EventHistory -ReadState 'ok' -Detections @(Build-Detection -DaysAgo 1 -ActionSucceeded $null)
         }
 
         $result = Invoke-DefenderWithMuteList -MutedKeys @($script:DefaultDetectionKey)
@@ -318,7 +312,7 @@ Describe 'Test-Defender -- detections from events' -Tag 'check' {
     }
 
     It 'reports OK with zero counts when the log holds no matching events' {
-        Mock Get-DefenderEventHistory { New-EventHistory -ReadState 'absent' }
+        Mock Get-DefenderEventHistory { Build-EventHistory -ReadState 'absent' }
 
         $result = Invoke-DefenderAsObject
         $result.severity | Should -Be 'OK'
@@ -331,7 +325,7 @@ Describe 'Test-Defender -- detections from events' -Tag 'check' {
     }
 
     It 'never reports OK when the event history could not be read, and says so' {
-        Mock Get-DefenderEventHistory { New-EventHistory -ReadState 'error' }
+        Mock Get-DefenderEventHistory { Build-EventHistory -ReadState 'error' }
 
         $result = Invoke-DefenderAsObject
         $result.severity | Should -Be 'UNKNOWN'
@@ -342,7 +336,7 @@ Describe 'Test-Defender -- detections from events' -Tag 'check' {
 
     It 'keeps a system CRIT when the event history could not be read' {
         Mock Get-MpComputerStatus { Build-MockDefenderComputerStatus -RealTimeProtectionEnabled $false }
-        Mock Get-DefenderEventHistory { New-EventHistory -ReadState 'denied' }
+        Mock Get-DefenderEventHistory { Build-EventHistory -ReadState 'denied' }
 
         (Invoke-DefenderAsObject).severity | Should -Be 'CRIT'
     }
@@ -351,22 +345,22 @@ Describe 'Test-Defender -- detections from events' -Tag 'check' {
         Mock Get-MpComputerStatus {
             Build-MockDefenderComputerStatus -AMRunningMode 'Passive Mode' -RealTimeProtectionEnabled $false
         }
-        Mock Get-DefenderEventHistory { New-EventHistory -ReadState 'error' }
+        Mock Get-DefenderEventHistory { Build-EventHistory -ReadState 'error' }
 
         (Invoke-DefenderAsObject).severity | Should -Be 'UNKNOWN'
     }
 
     It 'keeps a real WARN when the event history could not be read' {
         Mock Get-MpComputerStatus { Build-MockDefenderComputerStatus -IsTamperProtected $false }
-        Mock Get-DefenderEventHistory { New-EventHistory -ReadState 'error' }
+        Mock Get-DefenderEventHistory { Build-EventHistory -ReadState 'error' }
 
         (Invoke-DefenderAsObject).severity | Should -Be 'WARN'
     }
 
     It 'reports skipped records and never OK when some events could not be parsed' {
         Mock Get-DefenderEventHistory {
-            New-EventHistory -ReadState 'error' -SkippedRecords 2 `
-                -Detections @(New-Detection -DaysAgo 1 -ActionSucceeded $null)
+            Build-EventHistory -ReadState 'error' -SkippedRecords 2 `
+                -Detections @(Build-Detection -DaysAgo 1 -ActionSucceeded $null)
         }
 
         $result = Invoke-DefenderAsObject
@@ -377,9 +371,9 @@ Describe 'Test-Defender -- detections from events' -Tag 'check' {
 
     It 'gives two detections of one threat on one resource their own keys, so muting one leaves the other' {
         Mock Get-DefenderEventHistory {
-            New-EventHistory -ReadState 'ok' -Detections @(
-                New-Detection -DaysAgo 40 -ActionSucceeded $true
-                New-Detection -DaysAgo 1 -ActionSucceeded $null -DetectionId '{00000000-0000-0000-0000-000000000002}'
+            Build-EventHistory -ReadState 'ok' -Detections @(
+                Build-Detection -DaysAgo 40 -ActionSucceeded $true
+                Build-Detection -DaysAgo 1 -ActionSucceeded $null -DetectionId '{00000000-0000-0000-0000-000000000002}'
             )
         }
 
@@ -389,7 +383,7 @@ Describe 'Test-Defender -- detections from events' -Tag 'check' {
     }
 
     It 'never reports OK when log retention is shorter than the recent window' {
-        Mock Get-DefenderEventHistory { New-EventHistory -ReadState 'absent' -OldestDaysAgo 10 }
+        Mock Get-DefenderEventHistory { Build-EventHistory -ReadState 'absent' -OldestDaysAgo 10 }
 
         $result = Invoke-DefenderAsObject
         $result.severity | Should -Be 'INFO'
@@ -398,7 +392,7 @@ Describe 'Test-Defender -- detections from events' -Tag 'check' {
     }
 
     It 'reports no coverage gap when retention covers the window' {
-        Mock Get-DefenderEventHistory { New-EventHistory -ReadState 'absent' }
+        Mock Get-DefenderEventHistory { Build-EventHistory -ReadState 'absent' }
 
         (Invoke-DefenderAsObject).detail.coverage_gap | Should -BeFalse
     }
@@ -411,8 +405,8 @@ Describe 'Test-Defender -- recent exclusion additions (5007)' -Tag 'check' {
 
     It 'lists a path added long ago as INFO history' {
         Mock Get-DefenderEventHistory {
-            New-EventHistory -ReadState 'ok' `
-                -ExclusionChanges @(New-ExclusionChange -Value '<drive>:\build' -DaysAgo 40)
+            Build-EventHistory -ReadState 'ok' `
+                -ExclusionChanges @(Build-ExclusionChange -Value '<drive>:\build' -DaysAgo 40)
         }
 
         (Invoke-DefenderAsObject).severity | Should -Be 'INFO'
@@ -420,7 +414,8 @@ Describe 'Test-Defender -- recent exclusion additions (5007)' -Tag 'check' {
 
     It 'lists a recent addition under a known-safe path as INFO' {
         Mock Get-DefenderEventHistory {
-            New-EventHistory -ReadState 'ok' -ExclusionChanges @(New-ExclusionChange -Value '<drive>:\Profile\.dotnet')
+            Build-EventHistory -ReadState 'ok' `
+                -ExclusionChanges @(Build-ExclusionChange -Value '<drive>:\Profile\.dotnet')
         }
 
         (Invoke-DefenderAsObject).severity | Should -Be 'INFO'
@@ -428,8 +423,8 @@ Describe 'Test-Defender -- recent exclusion additions (5007)' -Tag 'check' {
 
     It 'lists a recent removal as INFO' {
         Mock Get-DefenderEventHistory {
-            New-EventHistory -ReadState 'ok' `
-                -ExclusionChanges @(New-ExclusionChange -Value '<drive>:\build' -Change 'removed')
+            Build-EventHistory -ReadState 'ok' `
+                -ExclusionChanges @(Build-ExclusionChange -Value '<drive>:\build' -Change 'removed')
         }
 
         (Invoke-DefenderAsObject).severity | Should -Be 'INFO'
@@ -437,7 +432,8 @@ Describe 'Test-Defender -- recent exclusion additions (5007)' -Tag 'check' {
 
     It 'lists a recent process addition as INFO' {
         Mock Get-DefenderEventHistory {
-            New-EventHistory -ReadState 'ok' -ExclusionChanges @(New-ExclusionChange -Value 'tool.exe' -Type 'process')
+            Build-EventHistory -ReadState 'ok' `
+                -ExclusionChanges @(Build-ExclusionChange -Value 'tool.exe' -Type 'process')
         }
 
         (Invoke-DefenderAsObject).severity | Should -Be 'INFO'
@@ -452,7 +448,7 @@ Describe 'Test-Defender -- exclusion change history (5007)' -Tag 'check' {
     BeforeEach {
         Mock Get-MpComputerStatus { Build-MockDefenderComputerStatus }
         Mock Get-DefenderEventHistory {
-            New-EventHistory -ReadState 'ok' -ExclusionChanges @(
+            Build-EventHistory -ReadState 'ok' -ExclusionChanges @(
                 [pscustomobject]@{
                     Type      = 'path'
                     Value     = '<drive>:\Sentinel-5007-value'
@@ -505,7 +501,7 @@ Describe 'Test-Defender -- exclusion change history (5007)' -Tag 'check' {
 Describe 'Test-Defender -- failure modes' -Tag 'check' {
     It 'emits UNKNOWN when Get-MpComputerStatus throws' {
         Mock Get-MpComputerStatus { throw 'Access denied' }
-        Mock Get-DefenderEventHistory { New-EventHistory }
+        Mock Get-DefenderEventHistory { Build-EventHistory }
 
         $result = Invoke-DefenderAsObject
         { Assert-CheckResult $result } | Should -Not -Throw

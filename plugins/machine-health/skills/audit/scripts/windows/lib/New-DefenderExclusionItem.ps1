@@ -53,7 +53,7 @@ function New-DefenderExclusionItem {
     [OutputType([pscustomobject])]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
         'PSUseShouldProcessForStateChangingFunctions', '',
-        Justification = 'Pure constructor: builds and returns an object, changes no system state.')]
+        Justification = 'false-positive: builds and returns an object, changes no system state.')]
     param(
         [Parameter(Mandatory)] [ValidateSet('path', 'extension', 'process')] [string] $Type,
         [Parameter(Mandatory)] [string] $Value,

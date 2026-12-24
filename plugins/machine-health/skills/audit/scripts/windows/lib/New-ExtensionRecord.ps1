@@ -26,7 +26,7 @@ function New-ExtensionRecord {
     [OutputType([pscustomobject])]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
         'PSUseShouldProcessForStateChangingFunctions', '',
-        Justification = 'Pure constructor: builds and returns an object, changes no system state.')]
+        Justification = 'false-positive: builds and returns an object, changes no system state.')]
     param(
         [Parameter(Mandatory = $true)] [ValidateSet('chrome', 'edge', 'firefox')] [string] $Browser,
         [Parameter(Mandatory = $true)] [ValidateNotNullOrEmpty()] [string] $ProfileDir,

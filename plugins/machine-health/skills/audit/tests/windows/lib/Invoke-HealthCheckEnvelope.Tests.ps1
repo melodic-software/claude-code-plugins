@@ -50,14 +50,17 @@ Describe 'Invoke-HealthCheckEnvelope' -Tag 'lib' {
         $parsed.detail.admin_fields | Should -Be @('secret')
     }
 
-    It 'reports a body that returns <Count> results as UNKNOWN' -ForEach @(
-        @{ Count = 0; Body = { } }
-        @{ Count = 2; Body = { 'stray output'; 'result' } }
+    It 'reports a body that returns <Case> as UNKNOWN and says what to return' -ForEach @(
+        @{ Case = 'nothing'; Body = { } }
+        @{ Case = 'two values'; Body = { 'stray output'; 'result' } }
+        @{ Case = 'one value that is no health result'; Body = { 'only stray' } }
+        @{ Case = 'a false value'; Body = { $false } }
     ) {
         $script:Splat.CheckBody = $Body
         $parsed = (. $script:Envelope @script:Splat) | ConvertFrom-Json
         $parsed.severity | Should -Be 'UNKNOWN'
-        $parsed.error | Should -Be 'Check envelope-probe did not produce exactly one health result.'
+        $parsed.error | Should -Match ('check envelope-probe must return one New-HealthResult ' +
+            'and send all other output to \$null')
     }
 
     It 'resolves a mock through the check scope' {
@@ -87,7 +90,11 @@ Describe 'Invoke-HealthCheckEnvelope' -Tag 'lib' {
         $returned.duration_ms | Should -BeOfType [int]
     }
 
-    It 'still runs a custom check that sets variables instead of passing arguments' {
+    It 'runs a custom check that sets variables and <Case>' -ForEach @(
+        @{ Case = 'has no other output'; Extra = '' }
+        @{ Case = 'leaks a falsy value'; Extra = '[Collections.Generic.HashSet[int]]::new().Remove(1)' }
+        @{ Case = 'leaks two values'; Extra = "'stray'; 1" }
+    ) {
         $custom = Join-Path $TestDrive 'Test-Custom.ps1'
         @"
 param([switch] `$Human)
@@ -96,18 +103,44 @@ Set-StrictMode -Version 3.0
 `$id = 'custom-check'
 `$category = 'config'
 `$commands = @('noop')
-`$FailureSummary = 'custom failed.'
-`$PassThru = `$false
 `$CheckBody = {
-    `$result = New-HealthResult -Id `$id -Category `$category -Os 'windows' -Severity 'INFO' ``
-        -Summary 'custom ok' -Commands `$commands
+    $Extra
+    `$result = New-HealthResult -Id `$id -Category `$category -Os 'windows' -Severity 'WARN' ``
+        -Summary 'custom finding' -Commands `$commands
 }
 . '$script:Envelope'
 "@ | Set-Content -LiteralPath $custom -Encoding utf8
         $parsed = (& $custom) | ConvertFrom-Json
         $parsed.id | Should -Be 'custom-check'
-        $parsed.summary | Should -Be 'custom ok'
-        & $custom -Human | Should -Be '[INFO] custom-check - custom ok'
+        $parsed.summary | Should -Be 'custom finding'
+        & $custom -Human | Should -Be '[WARN] custom-check - custom finding'
+    }
+
+    It 'reports a failed custom check that never set a failure summary' {
+        $script:Splat.Remove('FailureSummary')
+        $script:Splat.CheckBody = { throw 'boom' }
+        $parsed = (. $script:Envelope @script:Splat) | ConvertFrom-Json
+        $parsed.summary | Should -Be 'Check envelope-probe failed.'
+        $parsed.error | Should -Be 'boom'
+    }
+
+    It 'keeps the error of a custom check whose own catch calls New-HealthFailureResult' {
+        $custom = Join-Path $TestDrive 'Test-OwnCatch.ps1'
+        @"
+Set-StrictMode -Version 3.0
+. '$(Join-Path $script:LibRoot 'Write-HealthResult.ps1')'
+`$sw = [System.Diagnostics.Stopwatch]::StartNew()
+try {
+    throw 'store unreadable'
+} catch {
+    `$result = New-HealthFailureResult -Id 'custom-check' -Category 'config' ``
+        -Summary 'custom failed.' -ErrorRecord `$_
+}
+Complete-HealthCheck -Result `$result -Stopwatch `$sw
+"@ | Set-Content -LiteralPath $custom -Encoding utf8
+        $parsed = (& $custom) | ConvertFrom-Json
+        $parsed.severity | Should -Be 'UNKNOWN'
+        $parsed.error | Should -Be 'store unreadable'
     }
 
     It 'is the only envelope in the check family' {
@@ -117,7 +150,7 @@ Set-StrictMode -Version 3.0
         foreach ($check in $checks) {
             $text = Get-Content -LiteralPath $check.FullName -Raw
             $text | Should -Not -Match 'Stopwatch\]::StartNew' -Because $check.Name
-            $text | Should -Not -Match 'ConvertTo-HealthFailureResult' -Because $check.Name
+            $text | Should -Not -Match 'HealthFailureResult' -Because $check.Name
             $text | Should -Not -Match 'Complete-HealthCheck' -Because $check.Name
             $text | Should -Not -Match 'Write-HealthResult -Human' -Because $check.Name
             $dotSource = "\. \(Join-Path \`$PSScriptRoot '\.\.\\lib\\Invoke-HealthCheckEnvelope\.ps1'\)"
