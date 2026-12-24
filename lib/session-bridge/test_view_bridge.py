@@ -114,13 +114,14 @@ class TestPageAndToken(ViewCase):
         self.assertEqual((code, body["token"]), (200, self.hub.token))
 
     def test_the_watcher_token_is_separate_and_never_served_to_the_page(self):
-        self.assertNotEqual(self.hub.watch_token, self.hub.token)
+        watch_token = self.watch_headers()["X-View-Token"]
+        self.assertNotEqual(watch_token, self.hub.token)
         _, body = self.request("GET", "/api/token", headers=SAME_ORIGIN, token=False)
         self.assertEqual(body, {"token": self.hub.token})
         s = json.loads((self.dir / ".view-session.json").read_text(encoding="utf-8"))
-        self.assertEqual(s["watchToken"], self.hub.watch_token)
+        self.assertEqual(s["watchToken"], watch_token)
         env = (self.dir / ".view-session.env").read_text(encoding="utf-8")
-        self.assertIn(f"WATCH_TOKEN={self.hub.watch_token}\n", env)
+        self.assertIn(f"WATCH_TOKEN={watch_token}\n", env)
         self.assertIn(f"TOKEN={self.hub.token}\n", env)
 
     def test_the_page_token_is_refused_on_wait_and_lease_release(self):
