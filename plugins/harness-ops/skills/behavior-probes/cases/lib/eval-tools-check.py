@@ -162,7 +162,7 @@ def report(plugin: Path, out: Path, tmp: Path) -> int:
         str(out),
     ]
     try:
-        subprocess.run(  # noqa: S603 - argv list, no shell
+        subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
             argv,
             env={**os.environ, "TMPDIR": str(tmp)},
             capture_output=True,

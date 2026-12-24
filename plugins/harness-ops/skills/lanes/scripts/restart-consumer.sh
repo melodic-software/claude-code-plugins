@@ -418,7 +418,6 @@ remove_lock_dir() {
   rmdir "$LOCK_DIR" 2>/dev/null || true
 }
 
-# shellcheck disable=SC2329  # invoked indirectly: acquire_lock installs it as the EXIT trap
 release_lock() {
   ((OWN_LOCK)) || return 0
   OWN_LOCK=0

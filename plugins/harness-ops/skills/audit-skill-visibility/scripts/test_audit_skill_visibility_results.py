@@ -8,10 +8,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-sys.path.insert(0, str(SCRIPT_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import audit_skill_visibility  # noqa: E402  (path set above)
+import audit_skill_visibility
 
 engine: Any = audit_skill_visibility
 

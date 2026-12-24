@@ -1425,7 +1425,7 @@ class TestManagedSettingsDropins(unittest.TestCase):
                 }
                 env.update(extra_env)
                 bash = shutil.which("bash") or "bash"
-                proc = subprocess.run(  # noqa: S603  # trusted bash executable with fixed test script
+                proc = subprocess.run(
                     [
                         bash,
                         "-c",

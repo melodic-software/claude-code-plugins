@@ -19,20 +19,15 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any, NamedTuple
 
-_SCRIPT_DIR = Path(__file__).resolve().parent
-if str(_SCRIPT_DIR) not in sys.path:
-    sys.path.insert(0, str(_SCRIPT_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
 
-_LIB_DIR = _SCRIPT_DIR.parents[2] / "lib"
-if str(_LIB_DIR) not in sys.path:
-    sys.path.insert(0, str(_LIB_DIR))
-
-import managed_settings  # noqa: E402  (sibling module in scripts/)
-from claude_projects import (  # noqa: E402  (path set above; plugin-bundled module)
+import managed_settings
+from claude_projects import (
     NullTranscriptCwdAdapter,
     ProjectSlugResolver,
 )
-from plugin_cache_versions import (  # noqa: E402  (path set above; plugin-bundled module)
+from plugin_cache_versions import (
     AUTHORED,
     DEFAULT_READ_LIMIT,
     KEPT,
@@ -51,7 +46,7 @@ from plugin_cache_versions import (  # noqa: E402  (path set above; plugin-bundl
     resolve,
     resolve_claude_dir,
 )
-from plugin_cache_versions import SecretReadRefused as SecretReadRefused  # noqa: E402
+from plugin_cache_versions import SecretReadRefused as SecretReadRefused
 
 MIN_PYTHON = (3, 11)
 
@@ -860,7 +855,7 @@ def _parent_from_proc(pid: int) -> int | None:
 
 def _parent_map_from_command(cmd: list[str]) -> dict[int, int]:
     try:
-        out = subprocess.run(  # noqa: S603
+        out = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
             cmd, capture_output=True, text=True, timeout=15, check=False
         ).stdout
     except (OSError, subprocess.SubprocessError):
@@ -1369,7 +1364,9 @@ def projects_audit(root: Path) -> dict:
 
 def engine_version() -> str:
     try:
-        manifest = _LIB_DIR.parent / ".claude-plugin" / "plugin.json"
+        manifest = (
+            Path(__file__).resolve().parents[3] / ".claude-plugin" / "plugin.json"
+        )
         data = json.loads(manifest.read_text(encoding="utf-8"))
         return str(data.get("version") or "unknown")
     except (OSError, ValueError):

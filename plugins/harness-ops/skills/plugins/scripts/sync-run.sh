@@ -2297,8 +2297,8 @@ DIGEST=""
 ALLOW_DOWNGRADE_JSON="false"
 ((ALLOW_DOWNGRADE == 1)) && ALLOW_DOWNGRADE_JSON="true"
 QUIET_JSON='[]'
-# shellcheck disable=SC2086  # word splitting on the comma-folded list is the point
-json_strings_of QUIET_JSON ${QUIET_AUTO_UPDATE//,/ }
+IFS=$', \t\n' read -r -d '' -a QUIET_MARKETPLACES <<<"$QUIET_AUTO_UPDATE" || true
+json_strings_of QUIET_JSON ${QUIET_MARKETPLACES[@]+"${QUIET_MARKETPLACES[@]}"}
 T_RUN_E=""
 clock_into T_RUN_E
 

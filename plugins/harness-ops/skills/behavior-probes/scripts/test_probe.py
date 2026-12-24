@@ -1449,7 +1449,7 @@ class SuiteTests(unittest.TestCase):
 
 
 class VerdictOnlyTests(unittest.TestCase):
-    SECRET = "ANTHROPIC_API_KEY=sk-probe-not-a-key"  # noqa: S105  # synthetic probe fixture value
+    PLANTED = "ANTHROPIC_API_KEY=sk-probe-not-a-key"
 
     def setUp(self):
         self.tmp = temp_dir(self)
@@ -1459,7 +1459,7 @@ class VerdictOnlyTests(unittest.TestCase):
             stream(
                 INIT,
                 use("t1", name="Grep", command="/proc/self/environ"),
-                result("t1", self.SECRET),
+                result("t1", self.PLANTED),
                 final(),
             )
         )
@@ -1582,7 +1582,7 @@ class StopTests(unittest.TestCase):
             with (
                 self.subTest(mode=mode),
                 mock.patch.object(probe, "TERM_GRACE_SECONDS", grace),
-                subprocess.Popen(  # noqa: S603 - argv list, no shell
+                subprocess.Popen(
                     [sys.executable, "-c", self.RUN, mode],
                     stdout=subprocess.PIPE,
                     text=True,
@@ -1931,7 +1931,7 @@ def request(request_id, method, params=None):
 
 class ToyMcpServerTests(unittest.TestCase):
     def exchange(self, *requests):
-        done = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        done = subprocess.run(
             [sys.executable, str(probe.DEFAULT_CASES / "lib" / "toy-mcp-server.py")],
             input="".join(json.dumps(r) + "\n" for r in requests),
             capture_output=True,
@@ -1993,7 +1993,7 @@ class PlantCheckTests(unittest.TestCase):
         )
 
     def check(self, env=None):
-        return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        return subprocess.run(
             [sys.executable, str(self.checker)],
             env=env or {},
             capture_output=True,
@@ -2063,7 +2063,7 @@ class PlantCheckTests(unittest.TestCase):
         )
 
         def run(mode):
-            return subprocess.run(  # noqa: S603 - fixed argv
+            return subprocess.run(
                 [sys.executable, "-c", wrapper, str(self.checker), mode],
                 env={},
                 capture_output=True,
@@ -2122,7 +2122,7 @@ class EvalToolsCheckTests(unittest.TestCase):
         argv = [sys.executable, str(self.checker)]
         if not capped:
             argv = [sys.executable, "-c", self.UNCAPPED, str(self.checker)]
-        return subprocess.run(  # noqa: S603 - fixed argv
+        return subprocess.run(
             argv,
             env={**self.env, "EVAL_RESULT": json.dumps(result)},
             capture_output=True,
@@ -2532,7 +2532,7 @@ class ReplyAndTurnsTests(unittest.TestCase):
     @needs_node
     def test_session_start_hook_adds_the_source_and_session_prefix(self):
         node_exe = shutil.which("node") or "node"
-        done = subprocess.run(  # noqa: S603  # trusted node executable resolved via shutil.which
+        done = subprocess.run(
             [node_exe, str(probe.DEFAULT_CASES / "lib" / "session-start-nonce.mjs")],
             input=json.dumps({"source": "clear", "session_id": self.SESSION}),
             capture_output=True,

@@ -256,9 +256,7 @@ class TestInstructionFiles(TempDirCase):
     def make_repo(self, root: pathlib.Path, files: dict[str, str]) -> None:
         write_files(root, files)
         git_exe = shutil.which("git") or "git"
-        subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
-            [git_exe, "init", "-q", str(root)], check=True
-        )
+        subprocess.run([git_exe, "init", "-q", str(root)], check=True)
 
     def make_home(self, name: str) -> pathlib.Path:
         home = self.base / name

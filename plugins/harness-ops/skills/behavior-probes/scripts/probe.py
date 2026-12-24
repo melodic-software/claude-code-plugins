@@ -472,7 +472,7 @@ def state_issue(value: str | None) -> str | None:
 def resolved_state_issue(project: Path) -> str | None:
     node = shutil.which("node") or "node"
     try:
-        done = subprocess.run(  # noqa: S603 - fixed node resolver argv
+        done = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
             [node, str(STATE_ISSUE_RESOLVER), "--project", str(project)],
             capture_output=True,
             text=True,
@@ -857,7 +857,7 @@ TERM_GRACE_SECONDS = 10
 def kill_tree(process: subprocess.Popen) -> None:
     if os.name == "nt":
         taskkill = shutil.which("taskkill") or "taskkill"
-        subprocess.run(  # noqa: S603 - fixed taskkill argv
+        subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
             [taskkill, "/T", "/F", "/PID", str(process.pid)],
             capture_output=True,
             check=False,
@@ -918,7 +918,7 @@ def live_runner(model: str, timeout: int, raw_dir: Path):
         session = str(uuid.uuid4()) if case["outcome"] == GREP else None
         argv = build_argv(claude, case, settings_file, model, session)
         windows = os.name == "nt"
-        process = subprocess.Popen(  # noqa: S603 - argv list, no shell
+        process = subprocess.Popen(  # noqa: S603  # false-positive: an argument list, no shell
             argv,
             cwd=str(cwd),
             env=child_env(case.get("env") or {}),
@@ -1203,7 +1203,7 @@ def _run_scaffold(
             "PROBE_MODEL": case.get("model", DEFAULT_MODEL),
         }
     )
-    done = subprocess.run(  # noqa: S603 - fixed argv
+    done = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
         [bash, scaffold.as_posix()],
         cwd=workdir,
         env=env,
@@ -1468,7 +1468,7 @@ def vkey(version: str) -> tuple[int, ...]:
 
 
 def changelog_items(text: str) -> list[tuple[str, str]]:
-    rows = subprocess.run(  # noqa: S603 - fixed argv
+    rows = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
         [git_bash.bash_argv0(), CHANGELOG_PARSER.as_posix()],
         input=text,
         capture_output=True,

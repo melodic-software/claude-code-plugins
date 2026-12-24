@@ -3,7 +3,7 @@
 # shellcheck source=gh-seam-test-helpers.sh
 source "$(dirname "${BASH_SOURCE[0]}")/gh-seam-test-helpers.sh"
 
-# shellcheck disable=SC2034 # each suite's own fail() and footer read it
+# shellcheck disable=SC2034 # false-positive: each suite's own fail() and footer read it
 FAILED=0
 CASE_NUM=0
 

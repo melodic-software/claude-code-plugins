@@ -39,7 +39,7 @@ def git_toplevel(path: Path) -> Path:
     if not git_exe:
         return path
     try:
-        out = subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
+        out = subprocess.run(  # noqa: S603  # false-positive: git from PATH, no shell
             [git_exe, "-C", str(path), "rev-parse", "--show-toplevel"],
             capture_output=True,
             text=True,
@@ -63,12 +63,12 @@ def _repo_instruction_paths(root: Path) -> list[str]:
     try:
         if not git_exe:
             raise OSError("git not found")
-        out = subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
+        out = subprocess.run(  # noqa: S603  # false-positive: git from PATH, no shell
             [*git, "--cached", "--others", "--", *_INSTRUCTION_GLOBS],
             capture_output=True,
             check=True,
         ).stdout
-        out += subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
+        out += subprocess.run(  # noqa: S603  # false-positive: git from PATH, no shell
             [*git, "--others", "--ignored", "--", ":(glob)**/CLAUDE.local.md"],
             capture_output=True,
             check=True,

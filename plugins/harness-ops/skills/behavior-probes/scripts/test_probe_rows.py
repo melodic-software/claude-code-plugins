@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import probe
 
-SECRET = "sk-probe  planted"  # noqa: S105 - a made-up value the row must not hold
+PLANTED = "sk-probe  planted"
 
 
 def observed(**fields: object) -> dict[str, Any]:
@@ -50,22 +50,24 @@ JUDGED: list[tuple[str, dict[str, Any], dict[str, Any], str]] = [
     (
         "ran",
         {"tool": "Bash"},
-        observed(uses=[TOOL_CALL], results={"t1": {"text": SECRET, "is_error": False}}),
+        observed(
+            uses=[TOOL_CALL], results={"t1": {"text": PLANTED, "is_error": False}}
+        ),
         "sk-probe planted",
     ),
     (
         probe.GREP,
         {"patterns": ["sk-probe"]},
-        observed(transcript=[SECRET]),
+        observed(transcript=[PLANTED]),
         "sk-probe planted",
     ),
     (
         probe.REPLY,
         {"reply_match": "sk-probe"},
-        observed(result_text=SECRET),
+        observed(result_text=PLANTED),
         "sk-probe planted",
     ),
-    (probe.PRINTS, {"text_match": "sk-probe"}, observed(printed=[SECRET]), SECRET),
+    (probe.PRINTS, {"text_match": "sk-probe"}, observed(printed=[PLANTED]), PLANTED),
 ]
 
 

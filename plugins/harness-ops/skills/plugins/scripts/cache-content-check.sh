@@ -40,7 +40,7 @@ split_lines_to() {
   local -
   set -f
   local IFS=$'\n'
-  # shellcheck disable=SC2206  # splitting on newline with globbing off is the point
+  # shellcheck disable=SC2206  # false-positive: the split is intended, and globbing is off
   __sl_out=($2)
 }
 

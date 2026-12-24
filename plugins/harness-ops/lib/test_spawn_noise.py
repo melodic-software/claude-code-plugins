@@ -8,11 +8,11 @@ import unittest
 from pathlib import Path
 from typing import ClassVar
 
-LIB_DIR = Path(__file__).resolve().parent
-if str(LIB_DIR) not in sys.path:
-    sys.path.insert(0, str(LIB_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import spawn_noise  # noqa: E402  (path set above)
+import spawn_noise
+
+LIB_DIR = Path(__file__).resolve().parent
 
 
 class TestModuleStandsAlone(unittest.TestCase):

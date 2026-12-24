@@ -88,7 +88,7 @@ def fetch_text(profile: str, url: str) -> tuple[str | None, str | None, dict[str
         cmd.append(url)
         detail = ""
         try:
-            run = subprocess.run(  # noqa: S603
+            run = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
                 cmd,
                 env=env,
                 capture_output=True,
