@@ -236,7 +236,7 @@ join both files' entries, and the team file may tighten the org `comment_lint`, 
 | `comment_lint_exclude` | `[]` | Repository-relative path globs of files the lint skips, each skip named on stderr; no other check reads it. `*` and `?` match within one path segment, `**` spans segments (`**/` also matches none), and every other character is literal. For files whose comments are not the repository's own, such as vendored copies kept byte-identical; keep each entry as narrow as those files need and state its justification in a comment beside it. |
 | `comment_lint_keep_opening` | `[]` | Repository-relative path globs, in `comment_lint_exclude`'s syntax, of files whose opening comment block passes: the comment lines after an optional shebang and any blank or `set -` lines, up to the first other line. Every other comment in the file is judged as before. For a summary a person reads before running the file, such as an eval scaffold's; keep each entry as narrow as those files need and state its justification in a comment beside it. |
 | `doc_scope` | `all` | Which doc comments pass. `all`: every one. `public`: only those that code outside the repository relies on or a tool turns into docs or help. `none`: none but the text a program reads. |
-| `doc_max_lines` | none | Lines of text one doc comment may hold, 1 to 40, without markers, tags and help keywords. |
+| `doc_max_lines` | none | Lines of text one doc comment may hold, 1 to 40, without markers, tags, help keywords and the lines on a parameter, a result, an error or an example. |
 
 The posture comes from `comment_posture` in the team file and its personal override. A git hook
 runs outside Claude Code, so a `userConfig` posture never reaches it; unset reads as `auto`, which
@@ -260,7 +260,8 @@ template holds a link target, so it gets no verdict. Any other template gets a v
 over more than one line is judged in every template. The lint judges
 files whose extension `scripts/code-extensions.txt` lists and extensionless files whose first line
 matches `scripts/code-shebang.ere` (an sh, bash, dash, zsh, node or python3 shebang), skips a file
-whose first 10 lines hold a line matching `scripts/generated-marker.ere`, and judges only the lines
+whose first 10 lines hold a line matching `scripts/generated-marker.ere` (in a template, only inside
+a `{{/* */}}` comment), and judges only the lines
 the change adds, plus a comment beside them that passed before the change and fails after it (not in a
 merge). A marker counts after a comment token (`#`, `//`, `/*`, `*`, `<!--`, `--`, `;` or
 `%`), or on a line with no token (a docstring or block comment body) only when no `:`, `"`, `'` or
@@ -277,7 +278,8 @@ below` is judged. Under
    editor modelines. Prose that only starts with a tool's name fails. A `region` marker passes when
    it has its `endregion` partner, nested pairs included.
 3. A comment run with a license or copyright cue.
-4. `TODO(#issue)`.
+4. `TODO(#issue)`. A `TODO` that names no issue fails, whatever else the comment holds, such as a link;
+   a comment that only mentions the word writes to-do.
 5. A trailing comment on a `uses:` line pinned to a full commit id, and in a
    `.github/workflows/*.yml` or `*.yaml` file, on a `<scope>: read|write|none` entry of a workflow
    or job `permissions:` block other than `contents: read`: the reason zizmor's

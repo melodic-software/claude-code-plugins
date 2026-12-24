@@ -34,7 +34,7 @@
       "type": "integer",
       "minimum": 1,
       "maximum": 40,
-      "description": "Lines of text one doc comment may hold, without markers, tags and help keywords. No limit when unset. The comment lint fails a longer one, except text a program reads, and /code-tidying:remove-comments shortens it. Team file only: the personal override is not read."
+      "description": "Lines of text one doc comment may hold, without markers, tags, help keywords and the lines on a parameter, a result, an error or an example. No limit when unset. The comment lint fails a longer one, except text a program reads, and /code-tidying:remove-comments shortens it. Team file only: the personal override is not read."
     },
     "comment_lint": {
       "enum": ["off", "report", "block"],

@@ -9,16 +9,17 @@ bump: minor
   unchanged, so a commit hook and that repository's CI judge a comment alike. These comments passed
   before and fail now on a line a change adds:
   - `FIXME(#issue)`: use `TODO(#issue)`.
+  - A `TODO` that names no issue, also beside a link or a directive.
   - A `region` or `endregion` marker without its partner.
   - Prose that only starts with a tool's name, such as `# mypy: we skip this`.
   - A comment that a change leaves in place after it removes the link or directive that let it pass
     (not in a merge).
   - An ordinary comment beside a PowerShell help block or in a C# collection expression.
   - A `{{/* */}}` template comment over more than one line.
+  - A comment in a template that only prints a generated-file marker; the marker counts there inside
+    `{{/* */}}`.
   - A comment in more file types, among them `.jq`, `.zsh`, `.service`, `.timer` and `.globalconfig`.
   - With `doc_scope: public`, a Go doc comment under `internal/` or on a member of `package main`.
-- The lint passes a one-line pointer to an existing decision record again (`# See ADR-0042`), because
-  the shared engine still does. `/code-tidying:remove-comments` deletes it all the same.
 - A closing line after the findings names what is not a fix.
 - A tool failure, such as a file the comment reader cannot read, exits 2 under `report` and `block`.
 - `standards_repository` in `source-control.yaml` wins over the repository's own
@@ -34,6 +35,6 @@ bump: minor
 ### Added
 
 - `doc_scope` (`all`, `public`, `none`) and `doc_max_lines` in the team file say which doc comments may
-  stay and how long one may be. The comment lint fails any other, and `/code-tidying:remove-comments`
-  removes or shortens it. Without the keys every doc comment passes, as before.
+  stay and how long one may be. Lines on a parameter, a result, an error or an example do not count.
+  The comment lint fails any other, and `/code-tidying:remove-comments` removes or shortens it. Without the keys every doc comment passes, as before.
 - The installed hook names a pygments version that differs from the pinned one.

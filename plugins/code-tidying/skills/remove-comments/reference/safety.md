@@ -210,7 +210,8 @@ decides alone.
   Pointer: [what stays in each language](https://github.com/melodic-software/standards/blob/main/components/comment-policy/README.md#doc-comments).
 - `doc_scope: none`: no doc comment stays.
 - `doc_max_lines`: a longer doc comment that may stay is cut to that many lines of text, its first
-  sentence kept and the rest staged. Markers, XML tags and help keywords are not lines of text.
+  sentence kept and the rest staged. Markers, XML tags, help keywords and
+  the lines on a parameter, a result, an error or an example are not lines of text.
 - Text a program reads stays at any scope and length: a docstring the file prints through `__doc__` or
   that a command-line library shows, the help of a PowerShell script that runs commands, and JSDoc
   types that a type checker reads.

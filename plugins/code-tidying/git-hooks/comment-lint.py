@@ -27,19 +27,18 @@ grep -E) matches its text; every other one prints
   <path>:<line>: comment outside the <posture> posture: ...
 on stdout. A path with no lexer is skipped with one notice on stderr. In a .tmpl file a
 {{/* */}} comment over more than one line is judged too. A region or endregion comment is an
-allowed shape only as one of a nested pair. When the installed pygments is not the version
+allowed shape only as one of a nested pair. A line with a TODO that names no issue fails whatever
+else it holds, except in text a program prints (todo_comments.py). When the installed pygments is not the version
 requirements.txt beside this script pins, one notice on stderr names both. Under necessary, a URL
 or RFC passes its own paragraph (comment lines with a word character, bounded by any other
 line and by a line that passes by its own shape, such as a directive) when that paragraph is at
 most <class-c-max-lines> lines (default 2), and a blank comment line (only comment markers)
-of the same comment passes with it. A one-line ADR pointer (ADR-0042, or a path into <adr-dir>) passes only when the record exists
-under <adr-dir> (default docs/adr; one outside <records> falls back to it) of <records>, the
-repository as the change holds it; with no <records> it fails.
+of the same comment passes with it.
 
 A doc comment passes by its own rule (doc_comments.py): one that a program prints or a type
 checker reads always passes; any other passes when <doc-scope> covers it (all, the default;
 public: code outside the repository can reach what it documents; none) and it has at most
-<doc-max-lines> lines of text (default: no limit). One that fails prints one finding.
+<doc-max-lines> lines of text that count (doc_reference.py; default: no limit). One that fails prints one finding.
 
 With <diff> (git diff -U0 output with a/ and b/ prefixes), a comment on an added code line is
 not judged when the base line it replaces carried the same comment text on a code line: paired in
@@ -133,7 +132,6 @@ LICENSE = re.compile(
     r"|\b(?:GNU\s+(?:Lesser\s+|Affero\s+)?General\s+Public|Apache|MIT|BSD|Mozilla\s+Public)\s+License\b",
     re.IGNORECASE,
 )
-TRACKED = re.compile(r"\bTODO\((?:[\w.-]+/[\w.-]+)?#\d+\)")
 PINNED_SHA = re.compile(
     r"^\s*(?:-\s+)?(?:uses:\s*[\"']?[^\s\"'#]+@|ref:\s*[\"']?)[0-9a-fA-F]{40}[\"']?\s*$"
 )
@@ -145,12 +143,6 @@ BLANK = re.compile(r"^\s*(?:#+|//+|/\*+|\*|--|;+|%+|<!--)?\s*(?:\*/|-->)?\s*$")
 CLASS_C_MAX_LINES = 2
 PINS = Path(__file__).resolve().with_name("requirements.txt")
 PYGMENTS_PIN = re.compile(r"^pygments==([^\s;\\]+)", re.IGNORECASE | re.MULTILINE)
-ADR_DIR = "docs/adr"
-ADR_POINTER = re.compile(
-    r"^[#/*;!%\s-]*(?:see\s+)?(?:adr[\s-]?(\d+)|([\w.-]*/[\w./-]+))[\s*/]*$",
-    re.IGNORECASE,
-)
-LEADING_NUMBER = re.compile(r"\d+")
 EXIT_HEADING = re.compile(
     r"^#+\s*(?:exit(?:\s+codes)?|exits)\s*:?(?:\s+(\d).*)?$", re.IGNORECASE
 )
@@ -194,6 +186,7 @@ _DOCS = _CENSUS._sibling("doc_comments")
 _DIFF = _CENSUS._sibling("comment_diff")
 _MARKS = _CENSUS._sibling("line_marks")
 _PERMISSIONS = _CENSUS._sibling("workflow_permissions")
+_TODO = _CENSUS._sibling("todo_comments")
 
 
 class _TokenKind(NamedTuple):
@@ -228,11 +221,13 @@ class _Line:
         "opens",
         "paired_region",
         "shebang",
+        "unquoted",
     )
 
     def __init__(self):
         self.cgo_export = False
         self.comment = ""
+        self.unquoted = ""
         self.code = False
         self.covered = False
         self.doc = False
@@ -244,26 +239,30 @@ class _Line:
 
 def _layout(tokens, count: int) -> list[_Line]:
     lines = [_Line() for _ in range(count + 2)]
-    line = 1
+    line, joins = 1, False
     for tok, text in tokens:
         kind = _token_kind(tok)
         parts = text.split("\n")
         if kind.comment:
-            _add_comment(lines, line, kind, text, parts)
+            _add_comment(lines, line, kind, text, joins)
         else:
             for n, part in enumerate(parts, line):
                 if part.strip() and n < len(lines):
                     lines[n].code = True
         line += len(parts) - 1
+        joins = kind.comment and bool(parts[-1])
+    for ln in lines:
+        ln.comment = ln.comment.strip()
     return lines
 
 
 def _add_comment(
-    lines: list[_Line], line: int, kind: _TokenKind, text: str, parts: list[str]
+    lines: list[_Line], line: int, kind: _TokenKind, text: str, joins: bool
 ) -> None:
     doc = kind.doc or (
         not kind.template and text.lstrip().startswith(("/**", "///", "//!"))
     )
+    parts = text.split("\n")
     if len(parts) > 1 and not parts[-1]:
         parts = parts[:-1]
     for ln, part in zip(lines[line : line + len(parts)], parts, strict=False):
@@ -271,8 +270,10 @@ def _add_comment(
         ln.doc |= doc
         ln.opens |= kind.multiline and text == "<#"
         ln.closes |= kind.multiline and text == "#>"
-        if part.strip():
-            ln.comment = (ln.comment + " " + part.strip()).strip()
+        added = part if joins or not ln.comment else f" {part}"
+        ln.comment += added
+        ln.unquoted += "" if kind.doc else added
+        joins = False
 
 
 def _pair_regions(lines: list[_Line], base=None):
@@ -326,43 +327,10 @@ def _own_shape(n: int, line: _Line) -> bool:
         or line.cgo_export
         or line.paired_region
         or (n <= 2 and bool(COOKIE.match(text)))
-        or bool(DIRECTIVE.search(text) or TRACKED.search(text))
+        or bool(DIRECTIVE.search(text) or _TODO.TRACKED.search(text))
         or IGNORE in text
         or DISSOLVE in text
     )
-
-
-def _adr_folder(repo: Path, adr_dir: str) -> Path:
-    root = repo.resolve()
-    folder = (root / adr_dir).resolve()
-    if folder == root or not folder.is_relative_to(root):
-        return (root / ADR_DIR).resolve()
-    return folder
-
-
-def _adr_pointer(text: str, path: str, repo: Path | None, adr_dir: str) -> bool:
-    match = ADR_POINTER.match(text)
-    if not match or repo is None:
-        return False
-    folder = _adr_folder(repo, adr_dir)
-    if not folder.is_dir():
-        return False
-    if match.group(1):
-        number = int(match.group(1))
-        return any(
-            (lead := LEADING_NUMBER.match(f.name)) and int(lead.group()) == number
-            for f in folder.iterdir()
-        )
-    for base in (repo, (repo / path).parent):
-        target = (base / match.group(2)).resolve()
-        if not target.is_relative_to(folder) or not target.parent.is_dir():
-            continue
-        if target.is_file() or any(
-            f.name.startswith((target.name + "-", target.name + "."))
-            for f in target.parent.iterdir()
-        ):
-            return True
-    return False
 
 
 class _LayoutParts(NamedTuple):
@@ -440,8 +408,6 @@ def _groups(group_of: dict[int, list[int]]) -> list[list[int]]:
 
 class LintOptions(NamedTuple):
     allow: list[str] | tuple[str, ...] = ()
-    repo: Path | None = None
-    adr_dir: str = ADR_DIR
     max_lines: int = CLASS_C_MAX_LINES
     hunks: list | None = None
     keep_opening: bool = False
@@ -508,19 +474,9 @@ def _passes_language(n: int, layout: _FileLayout) -> bool:
     )
 
 
-def _passes_necessary(
-    n: int, run: list[int], layout: _FileLayout, policy: _Policy
-) -> bool:
-    if policy.posture != "necessary":
-        return False
-    lines, options = layout.lines, policy.options
-    return (
-        n in layout.linked
-        or n in layout.exit_docs
-        or (
-            _adr_pointer(lines[n].comment, layout.path, options.repo, options.adr_dir)
-            and [m for m in run if _has_prose(lines[m])] == [n]
-        )
+def _passes_necessary(n: int, layout: _FileLayout, policy: _Policy) -> bool:
+    return policy.posture == "necessary" and (
+        n in layout.linked or n in layout.exit_docs
     )
 
 
@@ -537,8 +493,8 @@ def _passes_self_or_run(n: int, run: list[int], src: str, layout: _FileLayout) -
         or DIRECTIVE.search(text)
         or IGNORE in text
         or DISSOLVE in text
-        or TRACKED.search(text)
-        or (TRACKED.search(lines[run[0]].comment) and not ln.code)
+        or _TODO.TRACKED.search(text)
+        or (_TODO.TRACKED.search(lines[run[0]].comment) and not ln.code)
     ):
         return True
     return bool(
@@ -551,16 +507,28 @@ def _passes_self_or_run(n: int, run: list[int], src: str, layout: _FileLayout) -
     )
 
 
+def _has_untracked_todo(n: int, layout: _FileLayout) -> bool:
+    line = layout.lines[n]
+    printed = n in layout.docs.printed
+    if printed and layout.lexer_name != "Python":
+        return False
+    return _TODO.names_no_issue(
+        line.unquoted if printed else line.comment
+    ) or _TODO.opens_without_issue(line.unquoted)
+
+
 def _passes(n: int, layout: _FileLayout, policy: _Policy) -> bool:
     lines, source = layout.lines, layout.source
     run = layout.run_of.get(n, [n])
+    if _has_untracked_todo(n, layout):
+        return False
     if n in layout.licensed:
         return True
     src = source[n - 1] if n - 1 < len(source) else ""
     if (
         _passes_self_or_run(n, run, src, layout)
         or _passes_language(n, layout)
-        or _passes_necessary(n, run, layout, policy)
+        or _passes_necessary(n, layout, policy)
     ):
         return True
     prev = lines[n - 1].comment if n > 1 else ""
@@ -856,7 +824,9 @@ def _messages(
     blocks: set[int] = set()
     for n in failing:
         doc = layout.docs.findings.get(n)
-        if doc is None:
+        if _has_untracked_todo(n, layout):
+            rows.append((n, _TODO.MESSAGE))
+        elif doc is None:
             fix = REGION_FIX if n in layout.regions.markers else ""
             rows.append((n, ordinary + fix))
         elif doc.first not in blocks:
@@ -899,8 +869,6 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--root", required=True, type=Path)
     parser.add_argument("--ranges", required=True, type=Path)
     parser.add_argument("--allow", type=Path)
-    parser.add_argument("--records", type=Path)
-    parser.add_argument("--adr-dir", default=ADR_DIR)
     parser.add_argument("--class-c-max-lines", type=int, default=CLASS_C_MAX_LINES)
     parser.add_argument("--doc-scope", choices=("all", "public", "none"), default="all")
     parser.add_argument("--doc-max-lines", type=int)
@@ -935,8 +903,6 @@ def main(argv: list[str]) -> int:
                 args.posture,
                 LintOptions(
                     allow=allow,
-                    repo=args.records,
-                    adr_dir=args.adr_dir,
                     max_lines=args.class_c_max_lines,
                     hunks=hunks.get(path),
                     keep_opening=path in keep,

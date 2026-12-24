@@ -113,6 +113,15 @@ stage_mixed() {
 }
 WANT='Hidden.cs:1 a.sh:5 a.sh:6 a.sh:8 '
 
+new_repo 'comment_lint: block'
+mkdir -p "$REPO/docs/adr"
+printf '# 42\n' >"$REPO/docs/adr/0042-use-postgres.md"
+printf 'x=1\n# See ADR-0042\ny=1\n# See docs/adr/0042\n' >"$REPO/a.sh"
+git -C "$REPO" add -A
+out="$(cd "$REPO" && bash "$CHECK" 2>&1 </dev/null)"
+expect "a pointer to the repository's own decision record fails" 1 "$?"
+expect "both pointers are named" 'a.sh:2 a.sh:4' "$(grep -oE '^a\.sh:[0-9]+' <<<"$out" | paste -sd' ' -)"
+
 new_repo 'comment_lint: block' 'doc_scope: public'
 stage_mixed
 out="$(cd "$REPO" && bash "$CHECK" 2>&1 </dev/null)"
