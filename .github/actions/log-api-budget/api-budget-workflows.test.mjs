@@ -1,5 +1,5 @@
 // test-scope: .github/workflows/*.yml
-// test-scope: .github/actions/log-api-budget/action.yml .github/actions/log-api-budget/api-budget.bash
+// test-scope: .github/actions/log-api-budget/action.yml .github/actions/log-api-budget/api-budget.bash scripts/plugin-bundles/package.json
 // test-scope: .github/scripts/post-merge-demotion-alert/read-failed-run.sh .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";

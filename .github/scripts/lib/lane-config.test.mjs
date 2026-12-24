@@ -1,4 +1,4 @@
-// test-scope: .github/automation-lanes.json
+// test-scope: .github/automation-lanes.json scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";

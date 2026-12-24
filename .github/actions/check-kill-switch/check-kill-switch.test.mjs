@@ -1,4 +1,4 @@
-// test-scope: .github/workflows/*.yml
+// test-scope: .github/workflows/*.yml scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
