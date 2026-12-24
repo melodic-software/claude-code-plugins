@@ -544,7 +544,7 @@ def _file_lexer(name: str, text: str) -> Lexer | None:
     return None if fallback is None else get_lexer_by_name(fallback, **options)
 
 
-def _not_lexed(language: str | None) -> dict:
+def _not_lexed(language: str | None) -> dict[str, str | int | None]:
     return {
         "language": language,
         "comment_lines": 0,
