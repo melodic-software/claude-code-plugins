@@ -33,7 +33,7 @@ new_tree() {
   cp "${REPO_ROOT}/lib/html-tokens.css" "${f}/lib/html-tokens.css"
   printf '%s\n' \
     'lib/html-chrome.html plugins/demo/reference/html-chrome.html' \
-    'lib/html-tokens.css plugins/demo/reference/html-tokens.css' >"${f}/scripts/shared-copies.txt"
+    'lib/html-tokens.css plugins/demo/reference/html-tokens.css' >"${f}/scripts/plugin-bundles.txt"
   cp "${f}/lib/html-tokens.css" "${f}/plugins/demo/reference/html-tokens.css"
   printf '<style>\n:root { --bg: #FAF9F5; --sans: system-ui, sans-serif; }\n</style>\n' \
     >"${f}/plugins/demo/reference/html-chrome.html"

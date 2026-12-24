@@ -99,6 +99,23 @@ if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || ! version_at_least "$versio
   exit 0
 fi
 
+mod_target() {
+  local mod="$1"
+  if [[ -n "${ASSEMBLED_ROOT:-}" ]]; then
+    printf '%s/%s' "$ASSEMBLED_ROOT" "$mod"
+  else
+    printf '%s' "$mod"
+  fi
+}
+
+ASSEMBLED_ROOT=""
+if [[ -f scripts/ensure-assembled-plugins.sh ]] && bash scripts/ensure-assembled-plugins.sh --should-use; then
+  ASSEMBLED_ROOT="$(bash scripts/ensure-assembled-plugins.sh --print-root)"
+  if [[ -z "${PLUGIN_TEST_ASSEMBLED_ROOT:-}" || ! -d "$ASSEMBLED_ROOT/plugins" ]]; then
+    bash scripts/ensure-assembled-plugins.sh --all >/dev/null || exit 2
+  fi
+fi
+
 jobs="${MOD_TEST_JOBS:-2}"
 [[ "$jobs" =~ ^[1-9][0-9]*$ ]] || jobs=2
 
@@ -128,7 +145,7 @@ for i in "${!mods[@]}"; do
   while ((i - next >= jobs)); do
     collect $((next++))
   done
-  claude plugin test "${mods[i]}" >"$buf/$i.out" 2>&1 &
+  claude plugin test "$(mod_target "${mods[i]}")" >"$buf/$i.out" 2>&1 &
   pids[i]=$!
 done
 while ((next < ${#mods[@]})); do

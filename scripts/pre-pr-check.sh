@@ -213,7 +213,6 @@ need_code_comment=0
 need_docs_naming=0
 need_floor_drift=0
 need_fragments=0
-need_shared_copies_bump=0
 need_plugin_bundles=0
 need_parity=0
 need_options_docs=0
@@ -370,23 +369,10 @@ if ((! staged)) && [[ -f "$ROOT/scripts/assemble-plugins.sh" && -f "$ROOT/script
       if (NF >= 2 && (changed[$1] || changed[$2])) { found = 1; exit 0 }
     }
     END {
-      exit((found || changed["scripts/plugin-bundles.txt"] || changed["scripts/plugin-bundle-parts.txt"] || changed["scripts/shared-copy-parts.txt"]) ? 0 : 1)
+      exit((found || changed["scripts/plugin-bundles.txt"] || changed["scripts/plugin-bundle-parts.txt"]) ? 0 : 1)
     }
-  ' <(printf '%s\n' "${all_paths[@]}") <(cat "$ROOT/scripts/plugin-bundles.txt" "$ROOT/scripts/plugin-bundle-parts.txt" "$ROOT/scripts/shared-copy-parts.txt" 2>/dev/null); then
+  ' <(printf '%s\n' "${all_paths[@]}") <(cat "$ROOT/scripts/plugin-bundles.txt" "$ROOT/scripts/plugin-bundle-parts.txt" 2>/dev/null); then
     need_plugin_bundles=1
-  fi
-fi
-
-if ((! staged)) && [[ -f "$ROOT/scripts/sync-shared-copies.sh" && -f "$ROOT/scripts/shared-copies.txt" ]]; then
-  if awk '
-    NR == FNR { changed[$0] = 1; next }
-    {
-      sub(/#.*/, "")
-      if (NF >= 2 && (changed[$1] || changed[$2])) { found = 1; exit 0 }
-    }
-    END { exit(found ? 0 : 1) }
-  ' <(printf '%s\n' "${all_paths[@]}") <(cat "$ROOT/scripts/shared-copies.txt" "$ROOT/scripts/shared-copy-parts.txt" 2>/dev/null); then
-    need_shared_copies_bump=1
   fi
 fi
 
@@ -502,9 +488,6 @@ fi
 if ((need_fragments && ! staged)) && [[ -f "$ROOT/scripts/check-changelog-fragments.sh" ]]; then
   register_check "changelog-fragments" "scripts/new-changelog-fragment.sh"
 fi
-if ((need_shared_copies_bump && ! staged)) && [[ -f "$ROOT/scripts/sync-shared-copies.sh" ]]; then
-  register_check "shared-copies-bump" "scripts/sync-shared-copies.sh --check-bump $mb"
-fi
 if ((need_plugin_bundles && ! staged)) && [[ -f "$ROOT/scripts/assemble-plugins.sh" ]]; then
   register_check "plugin-bundles" "scripts/assemble-plugins.sh --check --strict-no-committed-copies"
 fi
@@ -585,6 +568,10 @@ run_cant_fail_scan() {
     bash "$ROOT/scripts/check-cant-fail-scan.sh" "$mb"
     return $?
   fi
+  if [[ -f "$ROOT/scripts/ensure-assembled-plugins.sh" ]] &&
+    bash "$ROOT/scripts/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+    scanner="$(bash "$ROOT/scripts/ensure-assembled-plugins.sh" --resolve plugins/testing/skills/audit/scripts/cant-fail-scan.sh)" || return 2
+  fi
   for p in "${test_files[@]}"; do
     scan_rc=0
     scan_out="$(bash "$scanner" --check --file "$ROOT/$p" 2>&1)" || scan_rc=$?
@@ -602,20 +589,23 @@ run_cant_fail_scan() {
 }
 
 run_js_lint() {
-  local bin="" bin_dir="" run_path="$PATH" rc=0
+  local bin="" bin_dir="" run_path="$PATH" rc=0 js_lint_script="$ROOT/plugins/javascript-format/git-hooks/lint.sh"
   bin="$(resolve_node_bin biome)"
   if [[ -z "$bin" ]]; then
     printf 'SKIP tool missing: biome\n'
     return 3
   fi
+  if [[ -f "$ROOT/scripts/ensure-assembled-plugins.sh" ]]; then
+    js_lint_script="$(bash "$ROOT/scripts/ensure-assembled-plugins.sh" --resolve plugins/javascript-format/git-hooks/lint.sh)" || return 2
+  fi
   bin_dir="${bin%/*}"
   [[ -n "$bin_dir" && "$bin_dir" != "$bin" ]] && run_path="$bin_dir:$PATH"
   if ((staged)); then
-    PATH="$run_path" sh "$ROOT/plugins/javascript-format/git-hooks/lint.sh" || rc=$?
+    PATH="$run_path" sh "$js_lint_script" || rc=$?
     return "$rc"
   fi
   if [[ -z "$mb" || "$(git rev-parse HEAD 2>/dev/null || true)" == "$mb" ]]; then
-    PATH="$run_path" sh "$ROOT/plugins/javascript-format/git-hooks/lint.sh" --worktree || rc=$?
+    PATH="$run_path" sh "$js_lint_script" --worktree || rc=$?
     return "$rc"
   fi
   (
@@ -659,7 +649,7 @@ run_js_lint() {
       esac
     done
 
-    cd "$tree" && PATH="$run_path" sh "$ROOT/plugins/javascript-format/git-hooks/lint.sh"
+    cd "$tree" && PATH="$run_path" sh "$js_lint_script"
   ) || rc=$?
   return "$rc"
 }
@@ -772,15 +762,22 @@ run_one() {
       typos ${cfg_args[@]+"${cfg_args[@]}"} "${existing_files[@]}" >"$out" 2>&1 || rc=$?
       ;;
     comment-lint)
-      if ((staged)); then
-        STANDARDS_DIR="$std_dir" sh "$ROOT/plugins/code-tidying/git-hooks/comment-lint.sh" >"$out" 2>&1 || rc=$?
-      else
-        {
-          if [[ -n "$mb" && "$(git rev-parse HEAD 2>/dev/null)" != "$mb" && -f "$ROOT/plugins/code-tidying/git-hooks/comment-lint-ci.sh" ]]; then
-            STANDARDS_DIR="$std_dir" bash "$ROOT/plugins/code-tidying/git-hooks/comment-lint-ci.sh" HEAD "$mb"
-          fi &&
-            STANDARDS_DIR="$std_dir" sh "$ROOT/plugins/code-tidying/git-hooks/comment-lint.sh" --worktree
-        } >"$out" 2>&1 || rc=$?
+      local cl_script="$ROOT/plugins/code-tidying/git-hooks/comment-lint.sh" cl_ci="$ROOT/plugins/code-tidying/git-hooks/comment-lint-ci.sh"
+      if [[ -f "$ROOT/scripts/ensure-assembled-plugins.sh" ]]; then
+        cl_script="$(bash "$ROOT/scripts/ensure-assembled-plugins.sh" --resolve plugins/code-tidying/git-hooks/comment-lint.sh)" || rc=$?
+        [[ -f "$cl_ci" ]] && cl_ci="$(bash "$ROOT/scripts/ensure-assembled-plugins.sh" --resolve plugins/code-tidying/git-hooks/comment-lint-ci.sh)" || true
+      fi
+      if ((rc == 0)); then
+        if ((staged)); then
+          STANDARDS_DIR="$std_dir" sh "$cl_script" >"$out" 2>&1 || rc=$?
+        else
+          {
+            if [[ -n "$mb" && "$(git rev-parse HEAD 2>/dev/null)" != "$mb" && -f "$cl_ci" ]]; then
+              STANDARDS_DIR="$std_dir" bash "$cl_ci" HEAD "$mb"
+            fi &&
+              STANDARDS_DIR="$std_dir" sh "$cl_script" --worktree
+          } >"$out" 2>&1 || rc=$?
+        fi
       fi
       ;;
     docs-naming)
@@ -802,9 +799,6 @@ run_one() {
             bash "$ROOT/scripts/check-changelog-fragments.sh" --check-required "$mb"
         } >"$out" 2>&1 || rc=$?
       fi
-      ;;
-    shared-copies-bump)
-      bash "$ROOT/scripts/sync-shared-copies.sh" --check-bump "$mb" >"$out" 2>&1 || rc=$?
       ;;
     plugin-bundles)
       require_tool node "$out" || return 3

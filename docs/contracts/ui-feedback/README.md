@@ -27,10 +27,10 @@ The canonical files live in `lib/ui-feedback/`:
 | `lib/ui-feedback/notes_bridge.py`, `notes-bridge.sh` | The notes bridge app on the session bridge's loopback adapter, shaped like the view app ([`lib/session-bridge/README.md`](../../../lib/session-bridge/README.md#the-view-app), "The view app") |
 | `lib/session-bridge/view_bridge.py` | The view app the notes bridge builds on: its hub, handler, token route, replies and idle expiry. Its copy sits beside each copy of `notes_bridge.py` |
 
-Each consumer takes generated copies through [`scripts/shared-copies.txt`](../../../scripts/shared-copies.txt)
-and `scripts/sync-shared-copies.sh`, whose `--check` and `--check-bump` modes are the sync gate.
+Each consumer takes build-time assembled copies through [`scripts/plugin-bundles.txt`](../../../scripts/plugin-bundles.txt)
+and [`scripts/assemble-plugins.sh`](../../../scripts/assemble-plugins.sh), whose `--check --strict-no-committed-copies` mode is the sync gate.
 Edit only
-the canonical file, then run the script. The bridge app's copies sit in one plugin directory with
+the canonical file; copies are materialized into `.dist/` locally and onto the `dist` branch at release time. The bridge app's copies sit in one plugin directory with
 that plugin's session-bridge copies, for the reason the session bridge's
 [Files](../../../lib/session-bridge/README.md#files) section gives.
 
@@ -243,8 +243,9 @@ levels.
   script ([rule 1](../rendered-views/README.md#the-interactive-validator-profile)), so the frame
   helper cannot run there.
 
-A new consumer registers its copies in `scripts/shared-copies.txt`, runs the sync script, adds
-itself to this list, and points its skill text at its copy. It writes no picker, note shape,
+A new consumer registers its destinations in `scripts/plugin-bundles.txt`, never commits the copies,
+verifies with `scripts/assemble-plugins.sh --check --strict-no-committed-copies`, adds
+itself to this list, and points its skill text at its bundled copy. It writes no picker, note shape,
 controls panel or bridge of its own.
 
 ## Deferred

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# test-scope: plugins/code-tidying/git-hooks/* plugins/code-tidying/scripts/* plugins/code-tidying/lib/* scripts/shared-copies.txt
+# test-scope: plugins/code-tidying/git-hooks/* plugins/code-tidying/scripts/* plugins/code-tidying/lib/* scripts/plugin-bundles.txt
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 
 PLUGIN="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SHARED_COPIES="$PLUGIN/../../scripts/shared-copies.txt"
+SHARED_COPIES="$PLUGIN/../../scripts/plugin-bundles.txt"
 ROOT=plugins/code-tidying
 RECORD=$ROOT/git-hooks/engine-source.txt
 ENTRY=git-hooks/comment-lint.sh

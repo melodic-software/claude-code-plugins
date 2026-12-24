@@ -9,7 +9,7 @@ import { loadManifest } from "../lib/prerequisites.mjs";
 const SELF = fileURLToPath(import.meta.url);
 const BASELINE = "scripts/prerequisites-baseline.txt";
 const TOOLS = "scripts/prerequisites-tools.txt";
-const SHARED = "scripts/shared-copies.txt";
+const SHARED = "scripts/plugin-bundles.txt";
 const CHECKER_COPIES = ["prerequisites.mjs", "prerequisites.sh", "prerequisites.ps1"];
 const CODE_EXT = new Set([".sh", ".bash", ".mjs", ".js", ".cjs", ".ts", ".tsx", ".mts", ".cts", ".py", ".ps1", ".psm1"]);
 const JS_LIKE = new Set([".mjs", ".js", ".cjs", ".ts", ".tsx", ".mts", ".cts"]);

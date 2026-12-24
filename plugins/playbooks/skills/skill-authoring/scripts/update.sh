@@ -14,8 +14,12 @@ VENDOR_FILE="${SKILL_DIR}/vendor/upstream-skill.md"
 TMPDIR_RUN=$(mktemp -d -t skill-authoring-update-XXXXXX)
 trap 'rm -rf "$TMPDIR_RUN"' EXIT
 
+VENDOR_UPDATE_LIB="${SCRIPT_DIR}/vendor-update.sh"
+if [[ ! -f "$VENDOR_UPDATE_LIB" ]] && _vu_top="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null)" && [[ -f "$_vu_top/lib/vendor-update.sh" ]]; then
+  VENDOR_UPDATE_LIB="$_vu_top/lib/vendor-update.sh"
+fi
 # shellcheck source=vendor-update.sh
-source "${SCRIPT_DIR}/vendor-update.sh" || exit 2
+source "$VENDOR_UPDATE_LIB" || exit 2
 
 check_prereqs() {
   local missing=0

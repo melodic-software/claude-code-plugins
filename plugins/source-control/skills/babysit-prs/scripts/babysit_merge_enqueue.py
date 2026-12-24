@@ -237,7 +237,7 @@ def _handle_check_inputs(
         reason = (
             f"shared-copy-sources-changed:{','.join(sources)} "
             f"changed on {branch} since merge base {inputs_read['mergeBase']}; "
-            f"merge {branch} and run scripts/sync-shared-copies.sh, then the new "
+            f"merge {branch} and verify scripts/assemble-plugins.sh --check, then the new "
             "head is enqueued once its checks pass"
         )
         body = bm.shared_copy_escalation_body(

@@ -4,9 +4,9 @@ When a review may run the code it is reviewing, who proposes a check, the eviden
 finding carries, and the prompt of the gate that tries to refute a finding. `/bugs:scan`,
 `/review:fanout` and `/review:council` follow it.
 
-This file is copied into the bugs and review plugins by `scripts/sync-shared-copies.sh`, its text
+This file is copied into the bugs and review plugins by `scripts/assemble-plugins.sh`, its text
 unchanged under a generated header, so it contains no relative markdown links.
-`scripts/shared-copies.txt` lists the copies. Each skill reads its own plugin's copy.
+`scripts/plugin-bundles.txt` lists the copies. Each skill reads its own plugin's copy.
 
 ## Reviewed code
 

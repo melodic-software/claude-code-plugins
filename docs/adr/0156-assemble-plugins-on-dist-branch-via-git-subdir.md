@@ -2,7 +2,7 @@
 
 An installed plugin sees only its own directory, so it must carry its own copy of any shared code. Keeping those copies on `main` meant more than 1,500 generated files, and one edit to a shared file changed every plugin that carries it. So `main` holds each shared file once, and the release automation assembles complete plugins on a `dist` branch, which the marketplace points at through [`git-subdir` sources](https://code.claude.com/docs/en/plugins/marketplace-reference#git-subdir-plugin-source).
 
-Until the marketplace entries use those sources, `scripts/sync-shared-copies.sh` still writes the copies on `main`, and an edit to a shared file still needs a changelog fragment for each plugin that carries it.
+`main` now carries zero committed shared copies (enforced by `scripts/assemble-plugins.sh --check --strict-no-committed-copies`); every marketplace entry resolves via `git-subdir` pinned to a `dist` commit, and release-time assembly materializes shared files declared in `scripts/plugin-bundles.txt`.
 
 ## Considered options
 

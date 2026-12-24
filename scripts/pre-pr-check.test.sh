@@ -487,54 +487,51 @@ else
 fi
 rm -f "$mfl_args_file"
 
-repo="$TMP/shared-copies-bump"
+repo="$TMP/plugin-bundles-check"
 make_repo "$repo"
 mkdir -p "$repo/scripts" "$repo/lib" "$repo/plugins/carrier/lib"
-printf 'lib/shared.sh plugins/carrier/lib/shared.sh\n' >"$repo/scripts/shared-copies.txt"
-printf '#!/usr/bin/env bash\necho "STALE VERSION: carrier missing bump: patch fragment"\nexit 1\n' >"$repo/scripts/sync-shared-copies.sh"
-chmod +x "$repo/scripts/sync-shared-copies.sh"
+printf 'lib/shared.sh plugins/carrier/lib/shared.sh\n' >"$repo/scripts/plugin-bundles.txt"
+printf '#!/usr/bin/env bash\necho "committed bundle copy must not exist on main"\nexit 1\n' >"$repo/scripts/assemble-plugins.sh"
+chmod +x "$repo/scripts/assemble-plugins.sh"
 printf '#!/usr/bin/env bash\necho v1\n' >"$repo/lib/shared.sh"
-printf '#!/usr/bin/env bash\necho v1\n' >"$repo/plugins/carrier/lib/shared.sh"
-chmod +x "$repo/lib/shared.sh" "$repo/plugins/carrier/lib/shared.sh"
-git_test_config "$repo" add scripts lib plugins
-git_test_config "$repo" commit -q -m "chore: seed shared copy registry"
+chmod +x "$repo/lib/shared.sh"
+git_test_config "$repo" add scripts lib
+git_test_config "$repo" commit -q -m "chore: seed plugin bundle manifest"
 git_test_config "$repo" update-ref refs/remotes/origin/main HEAD
 
 printf 'unrelated\n' >"$repo/notes.txt"
 list_out="$(cd "$repo" && bash "$SCRIPT" --base origin/main --list 2>&1)"
-if [[ "$list_out" != *"shared-copies-bump"* ]]; then
-  ok "--list skips shared-copies-bump for unrelated changes"
+if [[ "$list_out" != *"plugin-bundles"* ]]; then
+  ok "--list skips plugin-bundles for unrelated changes"
 else
-  fail "--list should not select shared-copies-bump for unrelated changes: $list_out"
+  fail "--list should not select plugin-bundles for unrelated changes: $list_out"
 fi
 rm -f "$repo/notes.txt"
 
 printf '#!/usr/bin/env bash\necho v2\n' >"$repo/lib/shared.sh"
 list_out="$(cd "$repo" && bash "$SCRIPT" --base origin/main --list 2>&1)"
-if [[ "$list_out" == *"shared-copies-bump"* ]]; then
-  ok "--list selects shared-copies-bump when a canonical shared source changes"
+if [[ "$list_out" == *"plugin-bundles"* ]]; then
+  ok "--list selects plugin-bundles when a canonical shared source changes"
 else
-  fail "--list should select shared-copies-bump for canonical change: $list_out"
+  fail "--list should select plugin-bundles for canonical change: $list_out"
 fi
 
 rc=0
 out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
-if ((rc == 1)) && [[ "$out" == *"FAIL  shared-copies-bump"* && "$out" == *"STALE VERSION: carrier missing bump: patch fragment"* ]]; then
-  ok "shared-copies-bump fails locally when carrier bump is missing"
+if ((rc == 1)) && [[ "$out" == *"FAIL  plugin-bundles"* && "$out" == *"committed bundle copy must not exist on main"* ]]; then
+  ok "plugin-bundles fails locally when strict check reports an error"
 else
-  fail "shared-copies-bump failure unexpected (rc=$rc): $out"
+  fail "plugin-bundles failure unexpected (rc=$rc): $out"
 fi
 
-printf '#!/usr/bin/env bash\nexit 0\n' >"$repo/scripts/sync-shared-copies.sh"
-chmod +x "$repo/scripts/sync-shared-copies.sh"
-git_test_config "$repo" checkout -- lib/shared.sh
-printf '#!/usr/bin/env bash\necho v2\n' >"$repo/plugins/carrier/lib/shared.sh"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$repo/scripts/assemble-plugins.sh"
+chmod +x "$repo/scripts/assemble-plugins.sh"
 rc=0
 out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
-if ((rc == 0)) && [[ "$out" == *"PASS  shared-copies-bump"* ]]; then
-  ok "shared-copies-bump selects registered copy changes and passes when carrier bumps exist"
+if ((rc == 0)) && [[ "$out" == *"PASS  plugin-bundles"* ]]; then
+  ok "plugin-bundles passes when canonical changes validate cleanly"
 else
-  fail "shared-copies-bump copy pass unexpected (rc=$rc): $out"
+  fail "plugin-bundles pass unexpected (rc=$rc): $out"
 fi
 
 repo="$TMP/typos-layering"

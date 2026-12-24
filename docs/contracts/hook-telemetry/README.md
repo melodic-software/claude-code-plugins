@@ -193,8 +193,8 @@ above are held by review and the deprecation cycle. A suite carries no transcrib
 ## Adoption (adopt-by-copy)
 
 The emit function is **co-located in each plugin's `hooks/hook-telemetry.sh`**, because plugins are runtime-isolated
-under `${CLAUDE_PLUGIN_ROOT}`, so there is no shared library to import. Each copy is generated from the
-canonical `lib/hook-telemetry.sh`, and `scripts/sync-shared-copies.sh --check` fails on drift. This mirrors the
+under `${CLAUDE_PLUGIN_ROOT}`, so there is no shared library to import. Each bundle destination is registered in
+`scripts/plugin-bundles.txt` from the canonical `lib/hook-telemetry.sh` and materialized by `scripts/assemble-plugins.sh` (`scripts/assemble-plugins.sh --check --strict-no-committed-copies` enforces zero committed copies on `main`). This mirrors the
 standards-repo "adopt by copy" pattern.
 
 A mod emits from its own hooks module instead, in TypeScript: context-usage's

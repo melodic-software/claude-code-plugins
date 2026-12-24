@@ -12,7 +12,7 @@ checkout="$tmp/checkout"
 mkdir -p "$checkout/scripts/lib" "$checkout/.github" "$checkout/plugins" || exit 2
 cp "$SELF_DIR/affected-tests-live.sh" "$checkout/scripts/" || exit 2
 cp "$SELF_DIR/lib/test-harness.sh" "$checkout/scripts/lib/" || exit 2
-printf '#!/usr/bin/env bash\n' >"$checkout/scripts/sync-shared-copies.sh"
+printf '#!/usr/bin/env bash\n' >"$checkout/scripts/assemble-plugins.sh"
 cat >"$checkout/scripts/affected-tests.sh" <<'STUB'
 #!/usr/bin/env bash
 classify() { [[ "$1" != .github/* ]] || echo "$STUB_CLASS: $1 (stub)"; }

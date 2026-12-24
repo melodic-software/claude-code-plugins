@@ -352,7 +352,7 @@ recipe::token_literals() {
   fixture_tree::build f --sut "$SELF_DIR/check-token-literals.sh" --git --plugins || return 2
   mkdir -p "$f/lib" "$f/plugins/demo/templates"
   cp "$REPO_ROOT/lib/html-tokens.css" "$f/lib/html-tokens.css"
-  : >"$f/scripts/shared-copies.txt"
+  : >"$f/scripts/plugin-bundles.txt"
   printf ':root { --accent: %s; }\n' "$value" >"$f/plugins/demo/templates/view.html"
   capture run_in "$f" bash scripts/check-token-literals.sh
 }

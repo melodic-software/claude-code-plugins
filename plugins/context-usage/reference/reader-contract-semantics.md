@@ -400,8 +400,8 @@ writer side: whether the module runs in the session. A session with the module l
   decisions, conservative on `unknown`). It reads the zone through a generated copy
   of this plugin's `scripts/context-zone.sh`. Its co-located `zones-inline-drift.test.sh` lane,
   which runs in the repo's `test-bash` CI job, checks that reader copy's path and fields and the
-  evidence-degraded marker path in its skill body against [reader-contract.md](reader-contract.md). That the copy matches
-  its canonical, `lib/context-zone.sh`, is a separate gate, `scripts/sync-shared-copies.sh --check`.
+  evidence-degraded marker path in its skill body against [reader-contract.md](reader-contract.md). The bundle mapping from
+  its canonical, `lib/context-zone.sh`, is registered in `scripts/plugin-bundles.txt` and gated by `scripts/assemble-plugins.sh --check --strict-no-committed-copies`.
 - The `session-flow` observer (if enabled). On each measurement it reads the snapshot through its
   generated copy of the mod reader and reports each rise of the published zone, or, when
   `observer_context_percents` lists values, each upward crossing of the published

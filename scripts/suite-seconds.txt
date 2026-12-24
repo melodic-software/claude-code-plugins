@@ -858,7 +858,6 @@ scripts/run-outside-node-suites.test.sh 1
 scripts/run-plugin-tests.test.sh 41
 scripts/selection-audit.test.sh 1
 scripts/sync-config-cascade-semantics.test.sh 1
-scripts/sync-shared-copies.test.sh 1
 scripts/test-git-helpers.test.sh 1
 scripts/test-plugin-mods.test.sh 1
 scripts/test_check_code_metrics_config_reference.py 2

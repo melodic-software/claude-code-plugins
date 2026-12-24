@@ -19,7 +19,7 @@ digest's author Q&A).
 | `test_view_bridge.py` | Tests for the view app on the loopback adapter, including the full `ensure-running`, `watch.sh` and `apply` loop |
 
 These are canonical sources. Each carrying plugin gets a generated copy through
-`scripts/shared-copies.txt` and `scripts/sync-shared-copies.sh`; edit here, then run the
+`scripts/plugin-bundles.txt` and `scripts/assemble-plugins.sh`; edit here, and build-time assembly materializes copies into `.dist/` and `dist` without committing duplicates under `plugins/`.
 script. The copies sit together in one plugin directory, because `watch.sh` and `wake.sh` find
 `session-bridge.conf`, each other and the control script beside themselves.
 

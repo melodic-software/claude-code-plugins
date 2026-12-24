@@ -135,7 +135,7 @@ fleet-wide (below) without deleting the evidence that the window existed.
 
 Canonical source: `lib/check-retirements.sh`; its test suite sits beside the harness-config copy.
 Generated into every plugin that ships a manifest as `plugins/<plugin>/lib/check-retirements.sh` by
-`scripts/sync-shared-copies.sh`, registered in `scripts/shared-copies.txt`, and drift-gated by the
+`scripts/assemble-plugins.sh`, registered in `scripts/plugin-bundles.txt`, and drift-gated by the
 CI step that runs its `--check`. A plugin never imports a sibling's copy; it runs its own.
 
 ```bash

@@ -74,7 +74,7 @@ to add them.
 | [`scripts/README.md`](scripts/README.md) | Validating a change before you push: affected tests, local forms of CI gates, the check-script contract |
 | [`REVIEW.md`](https://github.com/melodic-software/standards/blob/main/REVIEW.md) (the organization's), [`REVIEW.md`](REVIEW.md) (what this repository adds, read by CI reviews) and [`docs/review/`](docs/review/README.md) | Review criteria |
 | [`docs/official-docs.md`](docs/official-docs.md) | Where to find the official Claude Code docs, and how to cite them |
-| `lib/` | The shared helper files. `scripts/sync-shared-copies.sh` copies each one listed in `scripts/shared-copies.txt` into the plugins that use it, with the modules `scripts/shared-copy-parts.txt` lists for it, and CI rejects a copy that differs, so edit `lib/`, never a copy |
+| `lib/` | The shared helper files. `scripts/assemble-plugins.sh` assembles each one listed in `scripts/plugin-bundles.txt` (with companion parts in `scripts/plugin-bundle-parts.txt`) into `.dist/` and the `dist` release branch at build time. Zero copies are committed under `plugins/`, so edit `lib/` directly |
 | `prompts/` | Launch-prompt templates to fill in and paste into a session |
 | `.github/` | Workflows and the policy files they read |
 

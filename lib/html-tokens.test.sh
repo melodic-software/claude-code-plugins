@@ -37,7 +37,7 @@ check("the chrome has one style element", style !== undefined && (chrome.match(/
 check(
   "the chrome's style element opens with the token rules, leading whitespace aside",
   style !== undefined && flat(style).startsWith(flat(rules)),
-  "copy lib/html-tokens.css's rules into lib/html-chrome.html, then rerun scripts/sync-shared-copies.sh",
+  "copy lib/html-tokens.css's rules into lib/html-chrome.html, then verify with scripts/assemble-plugins.sh --check",
 );
 check(
   "the chrome's header no longer forbids a team or user theme override",

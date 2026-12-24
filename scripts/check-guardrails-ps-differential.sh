@@ -64,6 +64,11 @@ else
 fi
 
 BRANCH_ROOT="$TOP/plugins/guardrails"
+if [[ -f "$TOP/scripts/ensure-assembled-plugins.sh" ]] &&
+  bash "$TOP/scripts/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+  bash "$TOP/scripts/ensure-assembled-plugins.sh" --from-args plugins/guardrails/hooks/run-guards.sh >/dev/null || exit 2
+  BRANCH_ROOT="$TOP/$(bash "$TOP/scripts/ensure-assembled-plugins.sh" --print-root)/plugins/guardrails"
+fi
 if [[ ! -f "$BRANCH_ROOT/lib/powershell/ps-command.sh" ]]; then
   echo "$PROG: $BRANCH_ROOT/lib/powershell/ps-command.sh not found" >&2
   exit 2
@@ -120,6 +125,13 @@ if ! git archive --format=tar "$BASE_REF" plugins/guardrails | tar -xf - -C "$WO
   exit 2
 fi
 BASE_ROOT="$WORK/base/plugins/guardrails"
+if [[ ! -f "$BASE_ROOT/hooks/hook-stdin.sh" ]]; then
+  if git archive --format=tar "$BASE_REF" lib scripts docs/contracts | tar -xf - -C "$WORK/base" 2>/dev/null &&
+    [[ -f "$WORK/base/scripts/assemble-plugins.sh" && -f "$WORK/base/scripts/plugin-bundles.txt" ]]; then
+    bash "$WORK/base/scripts/assemble-plugins.sh" --plugin guardrails --out-dir .dist --root "$WORK/base" >/dev/null || exit 2
+    BASE_ROOT="$WORK/base/.dist/plugins/guardrails"
+  fi
+fi
 
 for t in "${TOKENS[@]}"; do
   if ! grep -qF -- "PS_SINK_TRIGGER=\"$t\"" "$BASE_ROOT/lib/powershell/ps-command.sh"; then
@@ -250,6 +262,10 @@ for ((i = 0; i < N; i++)); do
   result_to base_rc base block-dangerous-git "$i" 0
   [[ "$base_rc" == 2 ]] && REFUSED+=("$i")
 done
+if ((${#REFUSED[@]} == 0)); then
+  echo "$PROG: $BASE_REF refused 0 of $N corpus commands; base guard failed to load or corpus has no blocked command" >&2
+  exit 2
+fi
 : >"$WORK/cells2"
 for i in ${REFUSED[@]+"${REFUSED[@]}"}; do
   for ((m = 1; m <= NMASK; m++)); do

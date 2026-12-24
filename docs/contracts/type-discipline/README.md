@@ -4,8 +4,8 @@ The rules for choosing a type, the same whether a design is being drawn up, code
 or a change is being reviewed. Nothing in the rules depends on which statically typed language is
 in use. Each skill or agent that reads this file says where its own language idioms live, if it has any.
 
-This file is copied into plugins by `scripts/sync-shared-copies.sh`, its text unchanged under a
-generated header, so it contains no relative markdown links. `scripts/shared-copies.txt` lists the
+This file is copied into plugins by `scripts/assemble-plugins.sh`, its text unchanged under a
+generated header, so it contains no relative markdown links. `scripts/plugin-bundles.txt` lists the
 copies.
 
 ## Rules

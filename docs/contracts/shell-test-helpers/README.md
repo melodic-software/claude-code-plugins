@@ -10,8 +10,8 @@ documented public interface. A shared shell assertion library is neither.
 ## Why not the existing vendoring mechanism
 
 This repo already has one sanctioned way to share source across plugins: a canonical file under
-[`lib/`](../../../lib/), generated (not imported) into each carrying plugin by
-`scripts/sync-shared-copies.sh`, and tracked in
+[`lib/`](../../../lib/), registered in `scripts/plugin-bundles.txt` and assembled into each carrying
+plugin at build time by `scripts/assemble-plugins.sh` (never committed under `plugins/`), and tracked in
 [`scripts/cross-plugin-source-registry.txt`](../../../scripts/cross-plugin-source-registry.txt) so
 `check-cross-plugin-source-drift.sh --check` fails if a copy drifts. `lib/hook-path.sh` is the
 worked example.
@@ -26,7 +26,7 @@ below are not that: they are three genuinely different *assertion-primitive* sha
   vendored sink helper; guardrails' takes a stub body, the other a capture file):
   [`guardrails/hooks/guardrails-test-helpers.sh`](../../../plugins/guardrails/hooks/guardrails-test-helpers.sh),
   and [`lib/hook-test-helpers.sh`](../../../lib/hook-test-helpers.sh), which
-  `scripts/sync-shared-copies.sh` generates into
+  `scripts/assemble-plugins.sh` assembles into
   `plugin-diagnostics/hooks/plugin-diagnostics-test-helpers.sh`. Its contract suite is
   [`lib/hook-test-helpers.test.sh`](../../../lib/hook-test-helpers.test.sh).
 - **Skill-script shape** (`pass`/`fail`, `FAILED`/`CASE_NUM` counters, file-existence assertions):
@@ -77,9 +77,9 @@ denominator or grow branching per caller. Neither is simpler than each script do
 [schema-file]` asserts a captured envelope against the hook-telemetry `envelope.schema.json`. The canonical file is
 [`lib/hook-test-sink.sh`](../../../lib/hook-test-sink.sh). Each plugin whose suites need it carries a
 copy at `plugins/<p>/hooks/hook-test-sink.sh` and sources it from its own directory.
-[`scripts/sync-shared-copies.sh`](../../../scripts/sync-shared-copies.sh) generates the copies from
-the canonical through [`scripts/shared-copies.txt`](../../../scripts/shared-copies.txt), and its
-`--check` fails on a copy that differs from what it generates. The contract suite is
+[`scripts/assemble-plugins.sh`](../../../scripts/assemble-plugins.sh) assembles the copies from
+the canonical through [`scripts/plugin-bundles.txt`](../../../scripts/plugin-bundles.txt) at build time, and its
+`--check --strict-no-committed-copies` fails on drift or committed copies. The contract suite is
 [`lib/hook-test-sink.test.sh`](../../../lib/hook-test-sink.test.sh).
 
 ## Probe awk-sensitive suites under two awks
@@ -112,9 +112,9 @@ unified API across all plugins.
 
 ## Conformance
 
-The vendored copies (the sink helper,
-and the plugin-diagnostics hook-contract helper) are generated from their
-canonical files and governed by `scripts/sync-shared-copies.sh --check`. A new plugin adding
+The bundled copies (the sink helper,
+and the plugin-diagnostics hook-contract helper) are assembled from their
+canonical files and governed by `scripts/assemble-plugins.sh --check --strict-no-committed-copies`. A new plugin adding
 its own `*.test.sh` assertion helper is not required to register anything here. Duplication of this
 shape is the accepted default, not an opt-in.
 

@@ -14,7 +14,7 @@ esac
 
 BASELINE="${COST_FIGURES_BASELINE:-scripts/cost-figures-baseline.txt}"
 EXEMPT="${COST_FIGURES_EXEMPT:-scripts/cost-figures-exempt.txt}"
-COPIES=scripts/shared-copies.txt
+COPIES=scripts/plugin-bundles.txt
 FIX='FIX: delete the figure and link the page that owns it, https://code.claude.com/docs/en/costs#track-your-costs for usage or https://platform.claude.com/docs/en/about-claude/pricing for rates (a skill'"'"'s own measured run cost sits in a section labeled list-price estimate with its date, Claude Code version and recheck trigger)'
 # shellcheck source=lib/read-list.sh
 . "$SCRIPT_DIR/lib/read-list.sh" || exit 2
@@ -64,6 +64,17 @@ if ((${#roots[@]} > 0)); then
     files+=("$f")
   done < <(find "${roots[@]}" -name fixtures -prune -o -type f -name '*.md' -print0) || exit 2
 fi
+for copy in "${!canonical[@]}"; do
+  case "$copy" in
+    */fixtures/*) continue ;;
+    plugins/*/skills/*.md | plugins/*/agents/*.md | plugins/*/reference/*.md) ;;
+    *) continue ;;
+  esac
+  src="${canonical[$copy]}"
+  [[ -z "${seen[$src]:-}" && -f "$src" ]] || continue
+  seen["$src"]=1
+  files+=("$src")
+done
 
 found=""
 if ((${#files[@]} > 0)); then

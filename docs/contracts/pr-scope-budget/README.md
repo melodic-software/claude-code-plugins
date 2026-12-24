@@ -53,5 +53,5 @@ overflow handling, stated in its skill body.
 
 An installed plugin cannot read this repository's `docs/`, so an adopting plugin carries a
 generated copy at `plugins/<plugin>/reference/pr-scope-budget.md`: this file's text under a
-generated-file header, written by `scripts/sync-shared-copies.sh` and registered in
-`scripts/shared-copies.txt`. Edit this file, never a copy, then rerun the script.
+generated-file header, written by `scripts/assemble-plugins.sh` and registered in
+`scripts/plugin-bundles.txt`. Edit this file, never a copy, then rerun the script.

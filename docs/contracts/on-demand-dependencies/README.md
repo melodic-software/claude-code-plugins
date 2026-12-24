@@ -20,7 +20,7 @@ of pinned, publicly available packages is preferred over committing a vendored b
   adopting another ecosystem applies the same four rules with that ecosystem's frozen-install
   command.
 - **Out of scope:** first-party code shared between plugins, which
-  `scripts/sync-shared-copies.sh` vendors with
+  `scripts/assemble-plugins.sh` vendors with
   a sync gate; CI and lint toolchains, which `.github/workflows/` installs; packages a plugin only
   builds or tests with.
 
@@ -97,7 +97,7 @@ no `uv run` fetching at run time, and hash-locked requirements only. The rules b
 npm rules with pip's frozen install. The reference implementation is the `animation` plugin:
 `requirements.in`, `requirements.txt`, `hooks/install-python-deps.sh` and `scripts/pydeps.py`. The
 hook and `pydeps.py` are generated copies of `lib/install-python-deps.sh` and `lib/pydeps.py`
-(`scripts/sync-shared-copies.sh`); each plugin's own settings sit beside them in
+(`scripts/assemble-plugins.sh`); each plugin's own settings sit beside them in
 `hooks/install-python-deps.conf` and `scripts/pydeps.json`.
 
 ### Rule P1: commit the pins and a hash-locked requirements file [SPEC]

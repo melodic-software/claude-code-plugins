@@ -9,7 +9,7 @@ process.on("uncaughtException", (error) => die(error.stack ?? String(error)));
 const read = (path) => readFileSync(`${root}/${path}`, "utf8").replace(/\r\n?/g, "\n");
 
 const TOKENS = "lib/html-tokens.css";
-const COPIES = "scripts/shared-copies.txt";
+const COPIES = "scripts/plugin-bundles.txt";
 const ALLOWLIST = "scripts/token-literals-allowlist.txt";
 if (!existsSync(`${root}/${TOKENS}`)) die(`token layer ${TOKENS} not found`);
 if (!existsSync(`${root}/${COPIES}`)) die(`${COPIES} not found`);
@@ -49,13 +49,20 @@ const verbatimPreambleRanges = (text) => {
   return ranges;
 };
 
+const bundleRows = read(COPIES)
+  .split("\n")
+  .map((line) => line.replace(/#.*/, "").trim().split(/[ \t]+/))
+  .filter(([canonical, copy]) => canonical && copy);
 const exempt = new Set(
-  read(COPIES)
-    .split("\n")
-    .map((line) => line.replace(/#.*/, "").trim().split(/[ \t]+/))
-    .filter(([canonical, copy]) => copy && (canonical === TOKENS || canonical === "lib/html-chrome.html"))
+  bundleRows
+    .filter(([canonical]) => canonical === TOKENS || canonical === "lib/html-chrome.html")
     .map(([, copy]) => copy),
 );
+const bundledSourceByDest = new Map();
+for (const [canonical, copy] of bundleRows) {
+  if (!copy.startsWith("plugins/") || exempt.has(copy)) continue;
+  if (!bundledSourceByDest.has(copy)) bundledSourceByDest.set(copy, canonical);
+}
 const parseAllowlist = (text, bad) => {
   const entries = new Map();
   for (const line of text.split("\n")) {
@@ -74,9 +81,16 @@ const baseAllowed = baseMode === "1" ? parseAllowlist(readFileSync(4, "utf8"), [
 
 const PAGE = /\.(?:html?|css|[cm]?js|jsx|tsx?|svg)$/;
 const NOT_PAGE = /(?:^|\/)(?:evals|tests?|__tests__|fixtures|probes)\/|\.(?:test|spec)\.[^/]+$/;
-const sources = readFileSync(3, "utf8")
+const trackedSources = readFileSync(3, "utf8")
   .split("\n")
   .filter((p) => p && PAGE.test(p) && !NOT_PAGE.test(p) && !exempt.has(p) && existsSync(`${root}/${p}`));
+const sourceSet = new Set(trackedSources);
+for (const [dest, canonical] of bundledSourceByDest) {
+  if (PAGE.test(dest) && !NOT_PAGE.test(dest) && !sourceSet.has(dest) && existsSync(`${root}/${canonical}`)) {
+    sourceSet.add(dest);
+  }
+}
+const sources = [...sourceSet];
 
 const names = [...roles, ...stacks].join("|");
 const declaration = new RegExp(`(?<![A-Za-z0-9_-])--(${names})(['"]?)[ \\t\\n]*:[ \\t\\n]*`, "g");
@@ -100,7 +114,8 @@ const readValue = (text, start, quoted, stops) => {
 
 const findings = new Map();
 for (const path of sources) {
-  const text = read(path);
+  const diskPath = existsSync(`${root}/${path}`) ? path : bundledSourceByDest.get(path);
+  const text = read(diskPath);
   const skipRanges = /\.html?$/.test(path) ? verbatimPreambleRanges(text) : null;
   const candidates = [];
   for (const match of text.matchAll(declaration)) {

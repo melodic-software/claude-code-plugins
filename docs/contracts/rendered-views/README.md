@@ -329,7 +329,7 @@ from the one the browser runs. It checks the runtime body by hash before any oth
 The builder's exact tag and attribute lists live in `lib/view-builder.mjs`, and the
 hostile-input corpus that proves each refusal above, with the runtime's sink lint, lives
 in `lib/view-builder.test.sh`. Each adopting plugin carries a generated copy of both
-library files (see `scripts/shared-copies.txt`). A change that widens an allowlist
+library files (see `scripts/plugin-bundles.txt`). A change that widens an allowlist
 names the rule above it falls under; a widening no rule covers amends this section
 first.
 
@@ -408,7 +408,7 @@ without saying why.
 ## Opening a rendered file
 
 A producer that writes a local file for a person to see opens it with `lib/open-file.mjs` (each
-such plugin carries a generated copy in its `lib/`, listed in `scripts/shared-copies.txt`), never
+such plugin carries a generated copy in its `lib/`, listed in `scripts/plugin-bundles.txt`), never
 with a platform command written into its own instructions. The skill decides when to open; the
 helper owns how.
 
@@ -775,7 +775,7 @@ the checked-in helper in the third bullet instead of this skeleton alone.
 - A producer that renders attacker-controlled input (a PR diff, fetched web content, another
   repo's files) must not ship on this skeleton alone. It routes every interpolated
   string through `lib/html-escape.mjs` (the same path inside each adopting plugin,
-  generated and drift-gated by `scripts/sync-shared-copies.sh`). The page carries the generator marker
+  generated and drift-gated by `scripts/assemble-plugins.sh`). The page carries the generator marker
   `validateRenderedPage` checks, so a page assembled without the helper is detectable.
   `/education:quiz-me` is on that gate, and `/review:explain-change` builds through the
   shared builder. Such a producer is K2 (see Content classes); the shared builder carries the
@@ -902,10 +902,10 @@ convention's instruction-size budget applies to the lines a producer adds for it
 
 ## The shared chrome reference
 
-Canonical copy: `lib/html-chrome.html`. `scripts/sync-shared-copies.sh` generates each
+Canonical copy: `lib/html-chrome.html`. `scripts/assemble-plugins.sh` generates each
 adopting plugin's `reference/html-chrome.html` from it, with the generated-file header after
 the doctype; edit the canonical, then rerun the script. An adopting plugin registers its copy
-in `scripts/shared-copies.txt` and its path in `scripts/check-html-assets.sh`. The
+in `scripts/plugin-bundles.txt` and its path in `scripts/check-html-assets.sh`. The
 visualization, adhd, planning and architecture plugins carry it. Skills cite the reference inline by role
 (their plugin's own copy), never by a repository path an installed consumer cannot resolve.
 
@@ -922,7 +922,7 @@ comment box stay fixed, and an override that would put a page below the floor is
 the shipped value.
 [ADR 0133](../../adr/0133-let-a-consumer-brand-rendered-pages-through-one-shared-token-layer.md)
 records why only these three may be overridden and why nothing loads from a URL. Each plugin copies
-the token layer, `lib/html-tokens.css`, through `scripts/shared-copies.txt`, and
+the token layer, `lib/html-tokens.css`, through `scripts/plugin-bundles.txt`, and
 `scripts/check-token-literals.sh` fails a page that defines its own palette or type stack. A page in
 `scripts/token-literals-allowlist.txt` has not moved to the token layer yet. A built view copies the chrome's
 toggle and comment markup and its `rv-chrome` style rules verbatim, and its plugin's tests compare them

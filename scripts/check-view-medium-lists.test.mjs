@@ -76,7 +76,7 @@ function repo({ files = {}, exemptions, shared = [] }) {
   mkdirSync(path.join(root, "lib"), { recursive: true });
   mkdirSync(path.join(root, "scripts"), { recursive: true });
   writeFileSync(path.join(root, "lib/view-registry.mjs"), REGISTRY);
-  writeFileSync(path.join(root, "scripts/shared-copies.txt"), `# header\n${shared.join("\n")}\n`);
+  writeFileSync(path.join(root, "scripts/plugin-bundles.txt"), `# header\n${shared.join("\n")}\n`);
   if (exemptions) writeFileSync(path.join(root, "scripts/view-medium-list-exemptions.txt"), `# header\n${exemptions.join("\n")}\n`);
   for (const [rel, text] of Object.entries(files)) {
     mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });

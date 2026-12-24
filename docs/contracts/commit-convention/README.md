@@ -185,7 +185,7 @@ repository without the key keeps its result.
 
 - `guardrails` CC-layer content gate (#914) and opt-in `commit-msg` hook (#919) source the vendored
   copy of the resolver, with the vendored `yaml-subset.awk` beside it; each copy is registered in
-  `scripts/shared-copies.txt`, the commit-msg entry installs both as assets, and a change to either
+  `scripts/plugin-bundles.txt`, the commit-msg entry installs both as assets, and a change to either
   canonical carries a guardrails release so consumers receive it.
 
 Naming coincidence recorded per the shared-concern naming rules: the convention file is `docs/conventions/source-control.yaml`, named

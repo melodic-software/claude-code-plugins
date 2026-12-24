@@ -17,7 +17,7 @@ and the session-bridge watcher. Python 3.10 or later, standard library only.
 | `liveserve.py` | A live prototype's static server (127.0.0.1, GET and HEAD only) and the build-folder walk `add-live` and the start run; see [Live transport](#live-transport) |
 | `cfdns.py` | The owner's Cloudflare checks for a named tunnel: the zone listing, the planned DNS record and its confirm-gated write, the machines running the tunnel |
 | `detached.py` | Processes that outlive their starter, and liveness and stop by pid, on Windows, macOS and Linux |
-| `session_bridge.py`, `watch.sh`, `wake.sh`, `claude_config_dir.py` | Generated copies of `lib/session-bridge/` and `lib/claude_config_dir.py` (`scripts/sync-shared-copies.sh`); edit the canonical, never these |
+| `session_bridge.py`, `watch.sh`, `wake.sh`, `claude_config_dir.py` | Bundled from `lib/session-bridge/` and `lib/claude_config_dir.py` via `scripts/plugin-bundles.txt` and `scripts/assemble-plugins.sh`; edit the canonicals |
 | `session-bridge.conf` | `NAME=shared`, `CONTROL=share.sh` |
 | `schema/*.schema.json` | The persisted and wire shapes: `state`, `ops`, `event`, `question-shape`, and `wire` (the heartbeat body and a presence entry, kept only in memory) |
 | `snapshot-map.md` | Each state name the page reads and the `/api/state` field it comes from |

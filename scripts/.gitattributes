@@ -9,7 +9,8 @@ affected-tests-no-suite.txt   merge=union
 em-dash-purged-paths.txt      merge=union
 fragment-plugins.txt          merge=union
 outside-node-packages.txt     merge=union
-# Gate: sync-shared-copies.sh --check fails a duplicate, a missing canonical,
-# or a registered copy that is missing.
-shared-copies.txt             merge=union
+# Gate: assemble-plugins.sh --check --strict-no-committed-copies fails a
+# duplicate, a missing canonical, or any committed bundle destination.
+plugin-bundle-parts.txt       merge=union
+plugin-bundles.txt            merge=union
 skill-leaf-name-registry.txt  merge=union

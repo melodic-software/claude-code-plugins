@@ -102,9 +102,18 @@ if command -v lefthook >/dev/null 2>&1; then
   for cfg in security format-grouped lint-grouped comment-lint instruction-placement; do
     printf 'pre-commit:\n  jobs: []\n' >"$std/components/lefthook/$cfg.yaml"
   done
-  cp -R "$REPO_ROOT/plugins/guardrails/git-hooks" "$std/plugins/guardrails/git-hooks"
-  cp -R "$REPO_ROOT/plugins/guardrails/hooks" "$std/plugins/guardrails/hooks"
-  cp -R "$REPO_ROOT/plugins/guardrails/lib" "$std/plugins/guardrails/lib"
+  guardrails_src="$REPO_ROOT/plugins/guardrails"
+  if [[ -f "$REPO_ROOT/scripts/ensure-assembled-plugins.sh" ]] &&
+    bash "$REPO_ROOT/scripts/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+    guardrails_entry="$(bash "$REPO_ROOT/scripts/ensure-assembled-plugins.sh" --resolve plugins/guardrails/git-hooks/pre-push-content.sh)" || exit 2
+    guardrails_src="${guardrails_entry%/git-hooks/pre-push-content.sh}"
+  fi
+  cp -R "$guardrails_src/git-hooks" "$std/plugins/guardrails/git-hooks"
+  cp -R "$guardrails_src/hooks" "$std/plugins/guardrails/hooks"
+  cp -R "$guardrails_src/lib" "$std/plugins/guardrails/lib"
+  mkdir -p "$std/lib/git-hooks"
+  cp "$REPO_ROOT/lib/git-hooks/check-lib.sh" "$std/lib/git-hooks/"
+  cp "$REPO_ROOT/lib/hook-json.sh" "$REPO_ROOT/lib/hook-stdin.sh" "$REPO_ROOT/lib/hook-git.sh" "$REPO_ROOT/lib/hook-path.sh" "$REPO_ROOT/lib/resolve-convention-pattern.sh" "$std/lib/"
   cp "$REPO_ROOT/.lefthook/remote-entry.sh" "$std/.lefthook/"
   cp "$REPO_ROOT/.lefthook/pre-push/guardrails-pre-push-content.sh" "$std/.lefthook/pre-push/standards-pre-push-content.sh"
   cat >"$std/components/lefthook/guardrails.yaml" <<'EOF'

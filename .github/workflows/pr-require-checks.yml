@@ -346,6 +346,8 @@ jobs:
             /.github/actions/log-api-budget/rate-limits.json
             /.github/scripts/pr-require-checks/ci-gh-read.sh
             /scripts
+            /lib
+            /docs/contracts
             /docs/conventions
             /plugins/source-control
             /plugins/formal-verification
@@ -394,7 +396,12 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}', BASE_DIR: '${{ github.workspace }}/.base', TARGET_DIR: '${{ github.workspace }}/formal-skills', TARGET_SHA: '${{ github.sha }}', DEFAULT_BRANCH: '${{ github.event.repository.default_branch }}' }
         run: bash "$BASE_DIR/scripts/ci-prepare-formal-skills.sh"
       - name: Check the formal-area skills against their contract
-        if: ${{ !cancelled() && steps.formal_skills.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.formal_skills.outcome == 'success' && hashFiles('.base/scripts/ci-check-formal-skills.sh') != '' }}
+        timeout-minutes: 2
+        env: { BASE_DIR: '${{ github.workspace }}/.base', TARGET_DIR: '${{ github.workspace }}/formal-skills', DEFAULT_BRANCH: '${{ github.event.repository.default_branch }}' }
+        run: bash "$BASE_DIR/scripts/ci-check-formal-skills.sh"
+      - name: Check the formal-area skills against their contract (pre-cutover base)
+        if: ${{ !cancelled() && steps.formal_skills.outcome == 'success' && hashFiles('.base/scripts/ci-check-formal-skills.sh') == '' }}
         timeout-minutes: 2
         env: { DEFAULT_BRANCH: '${{ github.event.repository.default_branch }}' }
         run: node .base/plugins/formal-verification/scripts/check.mjs --project-dir "$GITHUB_WORKSPACE/formal-skills" --skills-dir scripts/skills --default-ref "refs/remotes/origin/$DEFAULT_BRANCH"

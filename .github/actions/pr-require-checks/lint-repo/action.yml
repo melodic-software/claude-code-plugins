@@ -125,12 +125,15 @@ runs:
       STANDARDS_DIR: ${{ steps.standards.outputs.path }}
     shell: bash scripts/run-hygiene-gate.sh workflow-hygiene {0}
     run: bash scripts/run-lint-repo-hygiene.sh --workflows
+  - name: Remove temporary assembled tree before whole-workspace workflow scans
+    shell: bash
+    run: rm -rf .dist
   - name: Check committed GraphQL operations against GitHub's schema
     id: graphql_operations
     continue-on-error: true
     uses: melodic-software/ci-workflows/.github/actions/check-graphql-operations@main
     with:
-      paths: .github plugins
+      paths: .github plugins lib
       allowlist: .github/scripts/graphql-operations/unextractable.txt
   - name: Check workflow and action naming
     id: workflow_naming

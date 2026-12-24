@@ -114,10 +114,10 @@ def shared_copy_escalation_body(
             "",
             f"Refusal: `{reason}`",
             "",
-            "Updating the branch from the base cannot regenerate them, so the "
+            "Updating the branch from the base cannot refresh them automatically, so the "
             "pr-merge lane will not enqueue it. To fix: merge "
-            f"`{branch}` into this branch, run `scripts/sync-shared-copies.sh`, "
-            "commit the regenerated copies, and push. pr-merge judges the new "
+            f"`{branch}` into this branch, verify with `scripts/assemble-plugins.sh --check`, "
+            "and push. pr-merge judges the new "
             "head afresh.",
         ]
     )

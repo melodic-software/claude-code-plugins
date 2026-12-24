@@ -104,7 +104,7 @@ run_case "a labeled section whose prose wraps onto a #<issue> line passes" 0 \
   "printf 'A pass cost 0.9 USD (see\n#15939). List-price estimate, 2026-10-02, Claude Code 2.1.287; recheck when the runner changes.\n' >$SKILL/reference/anchors.md"
 
 run_case "a generated copy is reported at its canonical source" 1 \
-  "mkdir -p shared/c && printf 'A run costs \$1.20.\n' >shared/c/README.md && cp shared/c/README.md $SKILL/reference/copy.md && printf 'shared/c/README.md %s/reference/copy.md\n' $SKILL >scripts/shared-copies.txt" \
+  "mkdir -p shared/c && printf 'A run costs \$1.20.\n' >shared/c/README.md && cp shared/c/README.md $SKILL/reference/copy.md && printf 'shared/c/README.md %s/reference/copy.md\n' $SKILL >scripts/plugin-bundles.txt" \
   "shared/c/README.md:1: FIX:"
 
 run_case "a second offender in a baselined file fails and names the counts" 1 \

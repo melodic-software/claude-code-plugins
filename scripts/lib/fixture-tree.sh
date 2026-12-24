@@ -162,6 +162,13 @@ fixture_tree::build() {
     fi
     cp "$_ft_src" "$_ft_root/scripts/${_ft_src##*/}" || fixture_tree::_abort "$_ft_root"
     chmod +x "$_ft_root/scripts/${_ft_src##*/}"
+    if [[ "${_ft_src##*/}" == "assemble-plugins.sh" && -d "$FIXTURE_TREE_REPO_ROOT/scripts/plugin-bundles" ]]; then
+      mkdir -p "$_ft_root/scripts/plugin-bundles" || fixture_tree::_abort "$_ft_root"
+      local _ft_pb
+      for _ft_pb in package.json cli.ts adapters.ts assembler.ts bundle-manifest.ts ports.ts; do
+        cp "$FIXTURE_TREE_REPO_ROOT/scripts/plugin-bundles/$_ft_pb" "$_ft_root/scripts/plugin-bundles/" || fixture_tree::_abort "$_ft_root"
+      done
+    fi
     _ft_srcs+=("$_ft_src")
   done
 

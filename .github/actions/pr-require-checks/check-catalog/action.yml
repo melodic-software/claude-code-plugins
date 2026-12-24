@@ -58,10 +58,10 @@ runs:
       DIFF_BASE: ${{ inputs.lane-base }}
     shell: bash
     run: bash .github/scripts/pr-require-checks/validate-touched-plugins.sh scripts/validate-plugins.sh
-  - name: Verify generated shared-library copies match their canonical sources
+  - name: Verify plugin bundle manifest and zero committed copies
     if: inputs.run-tests == 'true'
     shell: bash
-    run: scripts/sync-shared-copies.sh --check
+    run: scripts/assemble-plugins.sh --check --strict-no-committed-copies
   - name: Check page sources take palette and type tokens from the token layer
     if: inputs.run-tests == 'true'
     env:

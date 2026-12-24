@@ -93,7 +93,7 @@ Read 2026-12-05. None of these pages gives a character limit for a label.
   behavior). The gate fails a key two plugins declare with no entry, so an option that is not the
   same option needs its own key, and it fails an entry fewer than two plugins declare. Edit that file, never a copy, then run
   `node scripts/sync-shared-plugin-options.mjs` (it also writes branding into
-  `BRANDING_USER_CONFIG_OPTION` in `lib/view-registry.mjs`), `scripts/sync-shared-copies.sh`, and
+  `BRANDING_USER_CONFIG_OPTION` in `lib/view-registry.mjs`), `scripts/assemble-plugins.sh`, and
   `python3 scripts/sync-plugin-options-docs.py`. A shared title gets no baseline row, so it must fit
   the limit. Keys one plugin declares follow these patterns:
 

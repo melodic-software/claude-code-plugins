@@ -254,7 +254,7 @@ a record to its `retirements.yaml` (shipped inside the plugin, never in consumer
 repos). Records are never deleted and identity/detection fields stay frozen; the `status`
 demotion field may flip `active` to `report-only` (and back). The shared deterministic helper
 `lib/check-retirements.sh` (canonical at the repo root,
-generated into each carrying plugin by `scripts/sync-shared-copies.sh`)
+assembled into each carrying plugin at build time by `scripts/assemble-plugins.sh`)
 evaluates every record against the consumer repo. Detection is one fixed step in setup `check`;
 cleanup is per-record and operator-gated in `apply`; judgment-bearing `migrate` content stays with
 the model per the record's `successor` prose. No new setup verb. The owner doc
@@ -445,9 +445,7 @@ Separate **plugin-owned** logic from **consumer-owned** extension points:
   <bump>` and leaves `plugin.json` and `CHANGELOG.md` alone; the release pull request turns pending
   fragments into one version bump and one `CHANGELOG.md` entry per plugin
   ([ADR 0048](adr/0048-release-plugins-from-changelog-fragments-through-a-bot-maintained-release-pr.md)).
-  For a shared `lib/` file, `scripts/new-changelog-fragment.sh --stdin --carriers-of lib/<file> patch`
-  writes one body for every carrier in fragment mode. `bump: none` does not pass for a carrier: CI's
-  `scripts/sync-shared-copies.sh --check-bump origin/main` refuses it, and no Git hook runs that. A
+  For a shared `lib/` file, register its destinations in `scripts/plugin-bundles.txt` (never commit copies under `plugins/`) and verify with `scripts/assemble-plugins.sh --check --strict-no-committed-copies`; the release pipeline detects changed assembled output on `dist` and auto-patches affected carriers (or use `scripts/new-changelog-fragment.sh --stdin --carriers-of lib/<file> patch` for an explicit changelog note). A
   plugin not yet on the list bumps its `version` and adds its `CHANGELOG.md` entry in the pull request.
 - **Fragment format.** Front matter holds one key, `bump: major`, `minor`, `patch` or `none`. The body
   uses `###` sections named Added, Changed, Deprecated, Removed, Fixed or Security, each with text and
@@ -738,7 +736,7 @@ For each skill/hook/agent being migrated:
 
 **Foundations first** (Fowler's Branch by Abstraction). Establish the shared foundations, meaning the
 conventions in this playbook, the shared `lib/` source of truth
-(`scripts/shared-copies.txt`), and the persistence/config pattern above, in one small sequential PR
+(`scripts/plugin-bundles.txt`), and the persistence/config pattern above, in one small sequential PR
 *before* fanning out. Everything
 downstream builds on those conventions.
 
@@ -1085,7 +1083,7 @@ in-repo server**, picking one:
 
 - Don't pre-build cross-plugin `dependencies` graphs until two plugins genuinely share a need.
 - Don't abstract a shared library before a second consumer exists (Rule of Three); at the threshold,
-  reuse registered entries in `scripts/shared-copies.txt` for plugin helpers or
+  reuse registered entries in `scripts/plugin-bundles.txt` for plugin helpers or
   `@melodic-software/automation-core` for automation code
   ([ci-workflows ADR 0003](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0003-run-shared-automation-from-this-repository-as-capability-workflows.md)) rather
   than adding unmaintained copies.

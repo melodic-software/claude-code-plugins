@@ -1,6 +1,9 @@
 # Vendored upstream snapshots: their relative links may target upstream files that are not vendored (verified 2026-12-23).
 /plugins/[^/]+/skills/[^/]+/vendor/
 
+# Build-time bundled copies (ADR 0156, scripts/plugin-bundles.txt): absent on zero-copy main and materialized into .dist/ and dist branch; validated by assemble-plugins.sh --check and assembled check-changed-skills.sh (verified 2026-12-24).
+/plugins/[^/]+/(context/recommendation-basis\.md|lib/(check-rollup\.jq|gh-reads-checks\.sh|gh-reads\.sh|gh\.sh|state-key\.sh)|notes-bridge/(controls\.js|controls\.schema\.json)|reference/(config-locations\.md|detector-findings\.md|docs-lookup-procedure\.md|ecosystem-resolution\.md|html-chrome\.html|issue-house-style\.md|one-way-doors\.md|plugin-reconfiguration\.md|pr-scope-budget\.md|pre-pr-ordering\.md|rendered-view\.md|run-reviewed-code\.md|standards-contract\.md|target-scope\.md)|scripts/(docs-raw\.sh|media_templates/__init__\.py)|skills/[^/]+/(context|reference|research)/(dispositions\.md|enforcement-ladder\.md|git-hook-decisions\.md|keep-list\.md|lane-instance-collision-check\.md|paused-wait\.md|type-discipline\.md))(#.*)?$
+
 # Eval-only review stand-ins copy the findings contract, whose relative links target fanout files they do not hold (verified 2026-12-23).
 /plugins/attribution/evals/[^/]+/review-stub/skills/fanout/context/
 

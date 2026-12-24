@@ -29,6 +29,13 @@ PYTHON="$(
 )"
 [[ -n "$PYTHON" ]] || skip "no python on PATH meets MIN_PYTHON in evals/fixtures/ui-defects/build-variants.py"
 
+if [[ ! -d "$HERE/node_modules/@axe-core/playwright" && "$HERE" == */.dist/test-root/* ]]; then
+  SRC_HERE="${HERE%/.dist/test-root/*}/${HERE#*/.dist/test-root/}"
+  if [[ -d "$SRC_HERE/node_modules/@axe-core/playwright" ]]; then
+    ln -sfn "$SRC_HERE/node_modules" "$HERE/node_modules"
+  fi
+fi
+
 if ! command -v node >/dev/null 2>&1 || [[ ! -d "$HERE/node_modules/@axe-core/playwright" ]]; then
   skip "node or harness/node_modules missing; install per $HERE/README.md"
 fi

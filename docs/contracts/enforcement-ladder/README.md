@@ -9,9 +9,9 @@ least room for the mistake to the one that leaves the most. Every skill that pic
 a rule, a finding or a lesson cites this list instead of keeping its own. Each skill applies its
 own selection rule to the same list; the rules are stated below the rungs.
 
-This file is copied into plugins by `scripts/sync-shared-copies.sh`, its text unchanged under a
+This file is copied into plugins by `scripts/assemble-plugins.sh`, its text unchanged under a
 generated header, so it contains no relative markdown links; neighboring files are named in
-backticks instead. `scripts/shared-copies.txt` lists the copies.
+backticks instead. `scripts/plugin-bundles.txt` lists the copies.
 
 ## Rungs
 

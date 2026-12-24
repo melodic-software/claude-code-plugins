@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const REGISTRY = "lib/view-registry.mjs";
 const EXEMPTIONS = "scripts/view-medium-list-exemptions.txt";
-const SHARED = "scripts/shared-copies.txt";
+const SHARED = "scripts/plugin-bundles.txt";
 const SHARED_SOURCE = "lib/rendered-view.md";
 const SKIP_FILES = new Set(["CHANGELOG.md", "README.md"]);
 const SKIP_DIRS = new Set([".git", "node_modules"]);

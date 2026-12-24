@@ -53,13 +53,13 @@ if ! grep -Eq "^## ${head_contract_re}( |$)" "$changelog" 2>/dev/null; then
   stale=1
 fi
 
-manifest_dump="$(bash "$script_dir/sync-shared-copies.sh" --print-manifest)"
+manifest_dump="$(bash "$script_dir/assemble-plugins.sh" --print-manifest)"
 carriers=()
 while IFS= read -r copy; do
   [[ -n "$copy" ]] && carriers+=("$copy")
 done < <(awk -F'\t' -v s="$src" '$1 == "src" { on = ($2 == s) } on && $1 == "copy" { print $2 }' <<<"$manifest_dump")
 if ((${#carriers[@]} == 0)); then
-  echo "error: scripts/shared-copies.txt registers no copy of $src." >&2
+  echo "error: scripts/plugin-bundles.txt registers no copy of $src." >&2
   exit 2
 fi
 for copy in "${carriers[@]}"; do

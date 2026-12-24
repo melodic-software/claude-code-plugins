@@ -152,7 +152,7 @@ says where to run `claude plugin configure`. The skill also carries a pointer re
 It restates neither the commands' flags and version floor nor the verified-version record.
 Installed plugins cannot read this repository's working tree, and an agent may have no network,
 so each plugin whose setup skill cites this doc carries a generated copy at
-`reference/plugin-reconfiguration.md` (registered in `scripts/shared-copies.txt`), and the skill
+`reference/plugin-reconfiguration.md` (registered in `scripts/plugin-bundles.txt`), and the skill
 links that copy by a relative path such as `../../reference/plugin-reconfiguration.md#the-routes`.
 Human-facing text cites the published URL:
 <https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-reconfiguration/README.md>

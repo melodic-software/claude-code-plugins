@@ -21,9 +21,8 @@ The hook is off until you turn on `test_guards_enabled`. Its rows match the test
 shipped adapters claim; `/testing:setup check` lists any consumer glob the rows skip. It reads
 the same testing config as `/testing:audit` (`docs/conventions/testing.yaml` and its cascade, see
 the [testing README](../testing/README.md#configuration)), and finds the changes with a copy of the
-`/testing:audit` scanner. The scanner, its adapters and the config resolver are copies of the
-`testing` plugin's files (`scripts/shared-copies.txt`); `skills/audit/` here holds only those
-copies, with no `SKILL.md`.
+`/testing:audit` scanner. The scanner, its adapters and the config resolver are bundled from the
+`testing` plugin's files via `scripts/plugin-bundles.txt` and `scripts/assemble-plugins.sh`; `skills/audit/` here holds only the plugin-specific files (and bundled outputs on `dist`), with no `SKILL.md`.
 
 In a session that loads a mod, don't rely on this plugin's `PreToolUse` hook alone.
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: scripts/plugin-bundles/package.json
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -31,7 +32,7 @@ changelog_v1_1() {
 }
 
 new_fixture() {
-  fixture_tree::build "$1" --sut "$SCRIPT" --sut sync-shared-copies.sh --plugins || return 1
+  fixture_tree::build "$1" --sut "$SCRIPT" --sut assemble-plugins.sh --plugins || return 1
   mkdir -p "${!1}/${CANONICAL%/*}"
 }
 
@@ -41,7 +42,7 @@ carrying_plugin() {
   printf '{"name":"%s","version":"%s"}\n' "$plugin" "$version" \
     >"$fixture/plugins/$plugin/.claude-plugin/plugin.json"
   printf '%s plugins/%s/reference/standards-contract.md\n' "$CANONICAL" "$plugin" \
-    >>"$fixture/scripts/shared-copies.txt"
+    >>"$fixture/scripts/plugin-bundles.txt"
 }
 
 base_fixture() {
@@ -50,10 +51,9 @@ base_fixture() {
   dir="${!1}"
   canonical_v1 >"$dir/$CANONICAL"
   changelog_v1 >"$dir/$CHANGELOG"
-  : >"$dir/scripts/shared-copies.txt"
+  : >"$dir/scripts/plugin-bundles.txt"
   carrying_plugin "$dir" planning 0.1.0
   carrying_plugin "$dir" review 0.1.0
-  (cd "$dir" && bash scripts/sync-shared-copies.sh >/dev/null)
 }
 
 git_fixture() {
@@ -70,7 +70,7 @@ run_gate() (
   cd "$fixture" && bash scripts/check-standards-contract-bump.sh "$@"
 )
 
-regen() { (cd "$1" && bash scripts/sync-shared-copies.sh >/dev/null); }
+regen() { : "$1"; }
 
 bump() { printf '{"name":"%s","version":"%s"}\n' "$2" "$3" >"$1/plugins/$2/.claude-plugin/plugin.json"; }
 
@@ -233,7 +233,7 @@ run_cases() {
   new_fixture f
   canonical_v1 >"$f/$CANONICAL"
   changelog_v1 >"$f/$CHANGELOG"
-  : >"$f/scripts/shared-copies.txt"
+  : >"$f/scripts/plugin-bundles.txt"
   carrying_plugin "$f" planning 0.1.0
   regen "$f"
   base="$(git_fixture "$f")"

@@ -35,11 +35,22 @@ if ! changed_files::into changed_paths "$mb" --include-deleted --no-renames -- p
   exit 2
 fi
 
+declare -A bundle_dests=()
+if [[ -f scripts/plugin-bundles.txt ]]; then
+  while read -r _src _dest _; do
+    [[ -n "$_src" && "$_src" != \#* && -n "${_dest:-}" ]] || continue
+    bundle_dests["$_dest"]=1
+  done <scripts/plugin-bundles.txt
+fi
+
 changed_plugins=()
 declare -A seen_plugins=()
 vendor_re='^plugins/([^/]+)/(skills/[^/]+/)?vendor/'
 for path in ${changed_paths[@]+"${changed_paths[@]}"}; do
   [[ "$path" =~ $vendor_re ]] || continue
+  if [[ -n "${bundle_dests[$path]:-}" && ! -e "$path" ]]; then
+    continue
+  fi
   name="${BASH_REMATCH[1]}"
   [[ -z "${seen_plugins[$name]:-}" ]] || continue
   seen_plugins["$name"]=1

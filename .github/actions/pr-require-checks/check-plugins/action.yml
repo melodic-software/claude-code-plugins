@@ -111,12 +111,6 @@ runs:
     uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
     with:
       node-version-file: .node-version
-  - name: Verify carrying plugins bumped when a generated copy's canonical changed
-    if: inputs.run-tests == 'true'
-    env:
-      DIFF_BASE: ${{ inputs.lane-base }}
-    shell: bash
-    run: bash .github/scripts/pr-require-checks/run-pr-diff-gate.sh scripts/sync-shared-copies.sh --check-bump
   - name: Verify contract, changelog, and carrying plugins bumped together
     if: inputs.run-tests == 'true'
     env:

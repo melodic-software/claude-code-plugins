@@ -122,10 +122,10 @@ policy-floor semantics in-process with zero subprocess spawns (`createModEnablem
 bound convention home through `$.fs.stat` and `$.fs.read`). To adopt the shell or Node.js helper, a
 plugin:
 
-1. Registers a copy in `scripts/shared-copies.txt`, for example
+1. Registers a bundle destination in `scripts/plugin-bundles.txt`, for example
    `lib/hook-enabled.sh plugins/<plugin>/hooks/hook-enabled.sh` (or
-   `lib/hook-enabled.mjs plugins/<plugin>/lib/hook-enabled.mjs` for Node.js hooks), and runs
-   `scripts/sync-shared-copies.sh`. Edits go to the canonical copy in `lib/`.
+   `lib/hook-enabled.mjs plugins/<plugin>/lib/hook-enabled.mjs` for Node.js hooks), so
+   `scripts/assemble-plugins.sh` bundles it at build/release time (`scripts/assemble-plugins.sh --check --strict-no-committed-copies`). Edits go to the canonical file in `lib/`.
 2. Resolves enablement before any work, passing the option's manifest `default`:
    - **Shell:** source the copy, call `hook_enabled::resolve <plugin> <key> <default>`, and exit 0
      only when it returns 1:

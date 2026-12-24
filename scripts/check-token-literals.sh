@@ -16,7 +16,7 @@ or a JS string or object) or in a style.setProperty call.
 
 Page sources: tracked and untracked .html .htm .css .js .mjs .cjs .jsx .ts .tsx
 .svg files under plugins/, skipping evals, tests, fixtures, probes, the
-token-layer copies registered in scripts/shared-copies.txt (copies of
+token-layer copies registered in scripts/plugin-bundles.txt (copies of
 lib/html-tokens.css and lib/html-chrome.html), and any leading verbatim copy of
 lib/html-tokens.css at the start of an HTML <style> element.
 

@@ -108,7 +108,7 @@ A carrier is a plugin holding a synced copy of a contract text; here, of `generi
 
 - A plugin is a carrier only while one of its skills still takes a language-specific step after
   its cut. It joins or leaves in the pull request that changes that fact.
-- `scripts/sync-shared-copies.sh` generates each copy and `scripts/shared-copies.txt` lists it,
+- `scripts/assemble-plugins.sh` generates each copy and `scripts/plugin-bundles.txt` lists it,
   the same as the other contract texts with plugin copies.
 - A carrier's skill cites its own copy. It never cites this README or the canonical file by path.
 

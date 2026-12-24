@@ -52,13 +52,13 @@ select_for() {
 
 standards_src=docs/contracts/standards/README.md
 [[ -f "$standards_src" ]] || standards_src=docs/conventions/standards/README.md
-manifest=scripts/sync-shared-copies.sh
+manifest=scripts/assemble-plugins.sh
 manifest_rc=0
 manifest_out="$(bash "$manifest" --print-manifest)" || manifest_rc=$?
 for src in lib/hook-git.sh lib/parse-concern-value.sh "$standards_src"; do
   derived="$(bash scripts/affected-tests.sh --print-fanout "$src" 2>/dev/null | sort)"
   expected="$(printf '%s\n' "$manifest_out" | awk -F '\t' -v s="$src" '$1=="src"{on=($2==s)} on && $1=="copy" && $2!=""{print $2}' | while IFS= read -r pat; do
-    if [[ -e "$pat" ]]; then
+    if [[ -e "$pat" || "$pat" == plugins/*/* ]]; then
       printf '%s\n' "$pat"
     else
       for m in $pat; do [[ -e "$m" ]] && printf '%s\n' "$m"; done
@@ -72,10 +72,10 @@ for src in lib/hook-git.sh lib/parse-concern-value.sh "$standards_src"; do
 done
 
 live_missing=0
-for manifest in "$REPO_ROOT"/scripts/sync-*.sh; do
-  [[ "$manifest" == *.test.sh ]] && continue
+for manifest in "$REPO_ROOT"/scripts/sync-*.sh "$REPO_ROOT"/scripts/assemble-plugins.sh; do
+  [[ -f "$manifest" && "$manifest" != *.test.sh ]] || continue
   live_out="$manifest_out" live_rc=$manifest_rc
-  if [[ "$manifest" != "$REPO_ROOT/scripts/sync-shared-copies.sh" ]]; then
+  if [[ "$manifest" != "$REPO_ROOT/scripts/assemble-plugins.sh" ]]; then
     live_rc=0
     live_out="$(bash "$manifest" --print-manifest)" || live_rc=$?
   fi
@@ -90,7 +90,7 @@ for manifest in "$REPO_ROOT"/scripts/sync-*.sh; do
   fi
 done
 if [[ "$live_missing" -eq 0 ]]; then
-  ok "every live scripts/sync-*.sh implements --print-manifest"
+  ok "every live manifest script implements --print-manifest"
 fi
 
 absent_yaml=.github/unreferenced-$$-$RANDOM.yaml
@@ -115,18 +115,18 @@ read_pairs=(
   "$s_dims|$gh_adapter/set-fields.sh"
   "$s_dims|$tracker_lib/id.sh"
   "$s_dims|$tracker_lib/lease.sh"
-  "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/git-hooks/install.mjs"
-  "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/git-hooks/common.mjs"
-  "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/git-hooks/manifest.mjs"
-  "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/git-hooks/retirement.mjs"
-  "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/git-hooks/detection.mjs"
-  "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/git-hooks/dispatcher.mjs"
-  "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/git-hooks/remote.mjs"
-  "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/git-hooks/machine.mjs"
-  "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/git-hooks/refresh.mjs"
-  "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/prerequisites.mjs"
-  "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/prerequisites-manifest.mjs"
-  "plugins/code-metrics/skills/audit/scripts/audit-complexity.test.sh|plugins/code-metrics/scripts/yaml_subset.py"
+  "plugins/python-format/hooks/python-format.test.sh|lib/git-hooks/install.mjs"
+  "plugins/python-format/hooks/python-format.test.sh|lib/git-hooks/common.mjs"
+  "plugins/python-format/hooks/python-format.test.sh|lib/git-hooks/manifest.mjs"
+  "plugins/python-format/hooks/python-format.test.sh|lib/git-hooks/retirement.mjs"
+  "plugins/python-format/hooks/python-format.test.sh|lib/git-hooks/detection.mjs"
+  "plugins/python-format/hooks/python-format.test.sh|lib/git-hooks/dispatcher.mjs"
+  "plugins/python-format/hooks/python-format.test.sh|lib/git-hooks/remote.mjs"
+  "plugins/python-format/hooks/python-format.test.sh|lib/git-hooks/machine.mjs"
+  "plugins/python-format/hooks/python-format.test.sh|lib/git-hooks/refresh.mjs"
+  "plugins/python-format/hooks/python-format.test.sh|lib/prerequisites.mjs"
+  "plugins/python-format/hooks/python-format.test.sh|lib/prerequisites-manifest.mjs"
+  "plugins/code-metrics/skills/audit/scripts/audit-complexity.test.sh|lib/yaml_subset.py"
   "plugins/instruction-placement/git-hooks/index-check.test.sh|plugins/instruction-placement/.claude-plugin/plugin.json"
   "lib/view-settings.test.sh|plugins/architecture/.claude-plugin/plugin.json"
   "scripts/check-data-root.test.sh|plugins/architecture/.claude-plugin/plugin.json"

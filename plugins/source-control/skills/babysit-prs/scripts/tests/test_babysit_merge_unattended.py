@@ -1,4 +1,4 @@
-# test-scope: plugins/source-control/scripts/branch-update-method.sh plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/probe_rerun_after_success.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/main_review_runs.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/require_checks_runs.json plugins/source-control/lib/merge-holds.mjs plugins/source-control/lib/hold-path-classes.json plugins/source-control/skills/babysit-prs/scripts/babysit_delta.py plugins/source-control/skills/babysit-prs/scripts/babysit_lease.py plugins/source-control/skills/babysit-prs/scripts/guarded_mutation.py plugins/source-control/skills/babysit-prs/scripts/refresh_pr_branch.py
+# test-scope: plugins/source-control/scripts/branch-update-method.sh plugins/source-control/scripts/branch-update-method.jq plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/probe_rerun_after_success.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/main_review_runs.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/require_checks_runs.json plugins/source-control/lib/merge-holds.mjs plugins/source-control/lib/hold-path-classes.json plugins/source-control/skills/babysit-prs/scripts/babysit_delta.py plugins/source-control/skills/babysit-prs/scripts/babysit_lease.py plugins/source-control/skills/babysit-prs/scripts/guarded_mutation.py plugins/source-control/skills/babysit-prs/scripts/refresh_pr_branch.py
 """The unattended merge path of `babysit_merge`, connected end to end.
 
 `evaluate(..., unattended=None)` must leave every existing verdict unchanged,
@@ -2860,14 +2860,14 @@ class CheckInputsChangedOnTheBase(Unattended):
             "shared-copy-sources-changed:lib/a.sh",
             "`lib/a.sh`",
             self.MERGE_BASE,
-            "scripts/sync-shared-copies.sh",
+            "scripts/assemble-plugins.sh --check",
             "push",
         ):
             self.assertIn(text, body)
         (blocker,) = [b for b in out["blockers"] if "shared-copy-sources-changed:" in b]
         self.assertIn("lib/a.sh", blocker)
         self.assertIn(self.MERGE_BASE, blocker)
-        self.assertIn("scripts/sync-shared-copies.sh", blocker)
+        self.assertIn("scripts/assemble-plugins.sh --check", blocker)
         self.assertEqual(
             out["unattended"]["enqueue"]["escalation"],
             {"label": "added", "comment": "created"},

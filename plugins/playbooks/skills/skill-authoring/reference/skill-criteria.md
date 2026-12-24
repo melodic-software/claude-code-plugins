@@ -187,10 +187,10 @@ except the pointer swap that **Cutting text** exempts ([Measurement](#measuremen
   slashes only. State each dependency's install command, kept local to the project.
 - A script's usage (flags, arguments, examples) lives in its `--help`. The skill names only the
   command, never a copy of the usage.
-- In this marketplace, a file several plugins share (a script or a reference page) stays a plain
-  copy in each plugin, because an installed plugin sees only its own directory.
-  Register each copy in `scripts/shared-copies.txt`, the one shared-copies record, edit only the
-  canonical it names, and generate the copies with `scripts/sync-shared-copies.sh`. Copies at the
+- In this marketplace, a file several plugins share (a script or a reference page) is assembled into
+  each plugin at build time onto `dist`, because an installed plugin sees only its own directory.
+  Register each destination in `scripts/plugin-bundles.txt`, edit only the canonical it names, never
+  commit the copy under `plugins/`, and verify with `scripts/assemble-plugins.sh --check --strict-no-committed-copies`. Copies at the
   same path in two or more plugins also need their cluster listed in
   `scripts/cross-plugin-source-registry.txt`, or the cross-plugin drift check fails them as
   unregistered.

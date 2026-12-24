@@ -4,9 +4,9 @@ The comment rule and the shipped keep list. A repository replaces this file thro
 `comment_keep_list` setting (`/code-tidying:remove-comments`, setting `comment_keep_list`); the
 floor is kept under every list.
 
-This file is copied into plugins by `scripts/sync-shared-copies.sh`, its text unchanged under a
+This file is copied into plugins by `scripts/assemble-plugins.sh`, its text unchanged under a
 generated header, so it contains no relative markdown links; neighboring files are named in
-backticks instead. `scripts/shared-copies.txt` lists the copies.
+backticks instead. `scripts/plugin-bundles.txt` lists the copies.
 
 The rule is Lauren Tan's, in our words, from
 [Comment Sicko](https://github.com/cursor/plugins/blob/main/pstack/agents/comment-sicko.md) and

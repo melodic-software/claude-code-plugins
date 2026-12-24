@@ -104,3 +104,22 @@ build_sync_map() {
     exit 2
   fi
 }
+
+sync_manifest_destinations() {
+  printf '%s' ${SYNC_SRC_COPIES[@]+"${SYNC_SRC_COPIES[@]}"}
+}
+
+select_scoped_with_sync() {
+  local seed="$1" callback="$2" line copy
+  "$callback" "$seed"
+  while IFS= read -r copy; do
+    [[ -n "$copy" ]] && "$callback" "$copy"
+  done <<<"${SYNC_SRC_COPIES[$seed]:-}"
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    "$callback" "$line"
+    while IFS= read -r copy; do
+      [[ -n "$copy" ]] && "$callback" "$copy"
+    done <<<"${SYNC_SRC_COPIES[$line]:-}"
+  done <<<"${SYNC_SCRIPT_SRC[$seed]:-}"
+}

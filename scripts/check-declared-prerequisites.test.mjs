@@ -80,7 +80,7 @@ function repo({ plugins, shared = [], baseline = [] }) {
   const root = path.join(work, `repo${++n}`);
   mkdirSync(path.join(root, "scripts"), { recursive: true });
   writeFileSync(path.join(root, "scripts", "prerequisites-tools.txt"), "# tools\njq\ngh\n");
-  writeFileSync(path.join(root, "scripts", "shared-copies.txt"), `${shared.join("\n")}\n`);
+  writeFileSync(path.join(root, "scripts", "plugin-bundles.txt"), `${shared.join("\n")}\n`);
   writeFileSync(path.join(root, "scripts", "prerequisites-baseline.txt"), `# header\n${baseline.join("\n")}\n`);
   for (const [name, { manifest, files = {} }] of Object.entries(plugins)) {
     const dir = path.join(root, "plugins", name);
@@ -198,7 +198,7 @@ describe("main", () => {
     assert.equal(r.code, 1);
     assert.match(
       r.err,
-      /plugins\/alpha: declares prerequisites but scripts\/shared-copies.txt lacks "lib\/prerequisites.ps1 plugins\/alpha\/lib\/prerequisites.ps1"/,
+      /plugins\/alpha: declares prerequisites but scripts\/plugin-bundles.txt lacks "lib\/prerequisites.ps1 plugins\/alpha\/lib\/prerequisites.ps1"/,
     );
   });
 

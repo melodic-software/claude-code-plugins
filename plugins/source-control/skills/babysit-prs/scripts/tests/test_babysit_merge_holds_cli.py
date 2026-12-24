@@ -1,4 +1,4 @@
-# test-scope: docs/conventions/pr-pipeline.yaml .github/scripts/pr-merge/merge-holds.mjs plugins/source-control/lib/merge-holds.mjs lib/carry-refuses.json plugins/source-control/skills/babysit-prs/scripts/babysit_merge_holds_cli.py plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy*.py plugins/source-control/skills/babysit-prs/scripts/diff_risk.py
+# test-scope: docs/conventions/pr-pipeline.yaml .github/scripts/pr-merge/merge-holds.mjs plugins/source-control/lib/merge-holds.mjs plugins/source-control/lib/hold-path-classes.json lib/carry-refuses.json plugins/source-control/skills/babysit-prs/scripts/babysit_merge_holds_cli.py plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy*.py plugins/source-control/skills/babysit-prs/scripts/diff_risk.py
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ ROWS = policy.floor_paths_in(
     (ROOT / "docs/conventions/pr-pipeline.yaml").read_text(encoding="utf-8")
 )
 FLOOR = risk.floor_for(ROWS)
-MODULE = ROOT / ".github/scripts/pr-merge/merge-holds.mjs"
+MODULE = (ROOT / ".github/scripts/pr-merge/merge-holds.mjs").resolve()
 _NODE = shutil.which("node") or "node"
 _HEAD = "a" * 40
 _OLD = "c" * 40

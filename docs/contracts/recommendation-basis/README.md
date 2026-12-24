@@ -118,9 +118,9 @@ A shipped plugin cannot resolve a relative pointer into this repository's `docs/
 the plugin's own directory is installed. A plugin that applies this contract states its essentials
 (the grounding bar, the consequential threshold, the three outcomes, and the re-emit shape) in its own shipped text, once, and links here by absolute URL. The
 canonical text is `lib/recommendation-basis.md`; each adopting plugin ships a generated
-`context/recommendation-basis.md` (the canonical text under a generated-file header), registered in
-`scripts/shared-copies.txt` and written by `scripts/sync-shared-copies.sh`, whose `--check` fails CI
-on a drifted copy.
+`context/recommendation-basis.md`, registered in `scripts/plugin-bundles.txt` and materialized from the
+canonical source by `scripts/assemble-plugins.sh` (whose `--check --strict-no-committed-copies` gate
+validates the manifest and forbids committed copies on `main`).
 
 ## Enforceability
 
@@ -148,7 +148,7 @@ Conforming with this contract's 1.0.0:
 | `discipline` loop, step 4 "Report" (`plugins/discipline/context/re-anchor-audit-correct.md`) | A corrector whose audit changed a pending recommendation re-states it old → new → why. |
 | `/discipline:do-your-research` | Pending recommendations are an audit unit: each is grounded on both sides and reported old → new → why, or unchanged with why, as verified, judgment, or withheld. In its fan-out tier, recommendations are an inventory type with one ledger row each, including a withheld verdict for an unsettled consequential one. |
 | `/discipline:pick-for-the-problem` | The chosen tool or approach carries a `Basis:`, or is withheld as an open question when research cannot settle a consequential choice. |
-| Shipped copies of the contract (`plugins/<plugin>/context/recommendation-basis.md` in `planning`, `source-control`, `github`, `work-items`, `naming`, `architecture`, `code-tidying`, `debugging`, `harness-ops`, `session-flow`, `developer-experience`, `user-experience`) | The essentials, generated from `lib/recommendation-basis.md` and held in sync by `scripts/sync-shared-copies.sh`. |
+| Shipped copies of the contract (`plugins/<plugin>/context/recommendation-basis.md` in `planning`, `source-control`, `github`, `work-items`, `naming`, `architecture`, `code-tidying`, `debugging`, `harness-ops`, `session-flow`, `developer-experience`, `user-experience`) | The essentials, bundled from `lib/recommendation-basis.md` via `scripts/plugin-bundles.txt` and `scripts/assemble-plugins.sh`. |
 | `/planning:interview` (`context/question-shape.md` "Ground before recommending", "Recommended answers") | Every `My recommendation:` line has a `Basis:` line; a consequential question research cannot settle is asked open with a `Withheld:` line; a revised recommendation is re-stated old → new → why. |
 | `/planning:design`, `/planning:prd`, `/planning:brainstorm` | Each recommendation carries a `Basis:`; a consequential one is grounded through explore and research, or withheld as an open question. |
 | `/source-control:pull-request`, `/source-control:babysit-prs`, and their shared `reference/review-discipline.md` D3/D4 | A fix, verdict, or merge that changes a shared artifact lists and checks its consumers first; the verdict carries a `Basis:`, and an unsettled consequential one is UNCERTAIN, naming the evidence that would settle it. |

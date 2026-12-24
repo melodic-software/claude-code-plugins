@@ -110,9 +110,9 @@ ignore it.
 `lib/prerequisites.mjs` is the one reader; `lib/prerequisites-manifest.mjs` beside it loads and
 validates the file. The checker uses the Node standard library only, never installs anything, and
 never prints an environment value. Each plugin with a valid file carries generated copies in its own
-`lib/`, because an installed plugin cannot see the repository root. `scripts/shared-copies.txt`
+`lib/`, because an installed plugin cannot see the repository root. `scripts/plugin-bundles.txt`
 lists the copies of the checker, `scripts/shared-copy-parts.txt` lists the modules that go with each
-copy, and `scripts/sync-shared-copies.sh` regenerates both.
+copy, and `scripts/assemble-plugins.sh` regenerates both.
 
 | Mode | Use | Output |
 | --- | --- | --- |

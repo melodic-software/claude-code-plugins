@@ -567,9 +567,29 @@ error_block_to() {
 }
 
 PASS2_PROGRAM='
-  ($c | try (fromjson | {ok: .}) catch {err: true})
+  def norm_repo:
+    gsub("^github:"; "")
+    | gsub("^https?://github\\.com/"; "")
+    | gsub("^git@github\\.com:"; "")
+    | gsub("\\.git$"; "")
+    | gsub("/+$"; "")
+    | ascii_downcase;
+  ($mpSrc | norm_repo) as $mpRepo
+  | ($c | try (fromjson | {ok: .}) catch {err: true})
   | if .err then "INVALID"
-    else "OK", (.ok | .plugins[]? | select((.source | type) == "string") | "E\u001f\(.name)\u001f\(.source)")
+    else "OK", (.ok | .plugins[]?
+      | ((.source | type) == "object" and (.source.source == "git-subdir")
+         and (.source.url | type) == "string"
+         and $mpRepo != ""
+         and ((.source.url | norm_repo) == $mpRepo)) as $ownSubdir
+      | (if (.source | type) == "string" then .source
+         elif $ownSubdir and (.source.path | type) == "string" then .source.path
+         else "" end) as $src
+      | (if $ownSubdir and (.source.sha | type) == "string" and (.source.sha | length) > 0
+            and (.version | type) == "string" then .version
+         else "" end) as $fallbackVer
+      | select($src != "" or $fallbackVer != "")
+      | "E\u001f\(.name)\u001f\($src)\u001f\($fallbackVer)")
     end'
 
 PASS3_PROGRAM="$VERSION_DEFS$FOLD_DEF"'
@@ -773,15 +793,15 @@ emit_marketplace() {
   fi
 
   local pass2=""
-  jq_to pass2 -rn --rawfile c "$catalog_json" "$PASS2_PROGRAM" || pass2="INVALID"
+  jq_to pass2 -rn --arg mpSrc "$source_text" --rawfile c "$catalog_json" "$PASS2_PROGRAM" || pass2="INVALID"
   if [[ "$pass2" == "INVALID"* ]]; then
     error_block_to FS_BLOCK "$name" "marketplace.json is not valid JSON" "$auto_update_json" "$last_updated"
     return 1
   fi
 
-  local -a cv_names=() cv_manifests=() prime=("$manifest_base")
-  local cv_tag cv_name cv_src cv_rel cv_manifest
-  while IFS=$'\x1f' read -r cv_tag cv_name cv_src; do
+  local -a cv_names=() cv_manifests=() cv_versions=() prime=("$manifest_base")
+  local cv_tag cv_name cv_src cv_ver cv_rel cv_manifest
+  while IFS=$'\x1f' read -r cv_tag cv_name cv_src cv_ver; do
     [[ "$cv_tag" == "E" ]] || continue
     cv_rel="${cv_src#./}"
     cv_rel="${cv_rel//\\//}"
@@ -799,6 +819,7 @@ emit_marketplace() {
     fi
     cv_names+=("$cv_name")
     cv_manifests+=("$cv_manifest")
+    cv_versions+=("${cv_ver:-}")
   done <<<"$pass2"
   hook::_physical_prime "${prime[@]}"
 
@@ -819,6 +840,11 @@ emit_marketplace() {
       if ((contained)); then
         IFS= read -r -d '' content <"$cv_manifest" || true
       fi
+    fi
+    if [[ -z "$content" && -n "${cv_versions[i]}" ]]; then
+      local ver_json
+      json_string_to ver_json "${cv_versions[i]}"
+      content="{\"version\":$ver_json}"
     fi
     bundle+="${cv_names[i]}"$'\x1e'"$content"$'\x1f'
   done

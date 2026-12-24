@@ -75,8 +75,12 @@ render_validate() {
   status=$?
   if rendered="$(printf '%s' "$json" | node "$SCRIPT_DIR/plugin-validate-report.mjs")"; then
     printf '%s\n' "$rendered"
-    if [[ "$dir" == plugins/*/ ]]; then
-      local name="${dir#plugins/}" exempt_rc=0
+    local rel_dir="$dir"
+    if [[ -n "${ASSEMBLED_ROOT:-}" && "$rel_dir" == "$ASSEMBLED_ROOT/"* ]]; then
+      rel_dir="${rel_dir#"$ASSEMBLED_ROOT/"}"
+    fi
+    if [[ "$rel_dir" == plugins/*/ ]]; then
+      local name="${rel_dir#plugins/}" exempt_rc=0
       name="${name%/}"
       printf '%s' "$json" | node "$SCRIPT_DIR/plugin-validate-exempt.mjs" "$name" \
         "$SCRIPT_DIR/plugin-validate-exemptions.json" || exempt_rc=$?
@@ -125,6 +129,14 @@ budget="${CHECK_AFFECTED_JOBS:-$width}"
 [[ "$budget" =~ ^[1-9][0-9]{0,8}$ ]] || budget=1
 ((width <= budget)) || width=$budget
 
+ASSEMBLED_ROOT=""
+if [[ -f "$SCRIPT_DIR/ensure-assembled-plugins.sh" ]] &&
+  bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+  bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --all >/dev/null || exit 2
+  ASSEMBLED_ROOT="$(bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --print-root)"
+  export PLUGIN_TEST_ASSEMBLED_ROOT="$PWD/$ASSEMBLED_ROOT"
+fi
+
 mods=""
 if runs_checked_code "claude plugin test (mods)"; then
   if ((width == 1)); then
@@ -147,10 +159,14 @@ fi
 next=${#pids[@]}
 for dir in ${dirs[@]+"${dirs[@]}"}; do
   [[ -d "$dir" ]] || continue
+  target_dir="$dir"
+  if [[ -n "$ASSEMBLED_ROOT" && -d "$ASSEMBLED_ROOT/$dir" ]]; then
+    target_dir="$ASSEMBLED_ROOT/$dir"
+  fi
   while ((${#pids[@]} - next >= width)); do
     collect $((next++))
   done
-  spawn validate_one "$dir"
+  spawn validate_one "$target_dir"
 done
 while ((next < ${#pids[@]})); do
   collect $((next++))
