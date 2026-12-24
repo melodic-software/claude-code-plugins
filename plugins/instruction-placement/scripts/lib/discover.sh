@@ -57,7 +57,7 @@ ip_parse_paths_each() {
 _ip_parse_paths_run() {
   local each="$1"
   shift
-  awk -v each="$each" -f "$IP_RULE_PATHS_AWK" "$@" 2>/dev/null
+  awk -v each="$each" -f "$IP_RULE_PATHS_AWK" -- "$@" 2>/dev/null
 }
 
 IP_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -80,7 +80,7 @@ ip_frontmatter_findings() {
     printf 'discover.sh: front matter screen not found at %s\n' "$IP_FRONTMATTER_AWK" >&2
     return 2
   }
-  awk -f "$IP_FRONTMATTER_AWK" "$file" 2>/dev/null
+  awk -f "$IP_FRONTMATTER_AWK" -- "$file" 2>/dev/null
 }
 
 ip_frontmatter_problem() {

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/harness-config/skills/audit-pass/scripts/*.sh plugins/harness-config/skills/audit-pass/scripts/*.py  # copy_with_edit copies every script in the dir
 # shellcheck disable=SC2016 # single-quoted backticks are the Markdown under test
 set -uo pipefail
 

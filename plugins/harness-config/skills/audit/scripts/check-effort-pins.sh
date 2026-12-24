@@ -117,7 +117,7 @@ adjust_section() {
 }
 
 parse_page() {
-  awk -f "$SCRIPT_DIR/effort-page.awk" "$1"
+  awk -f "$SCRIPT_DIR/effort-page.awk" -- "$1"
 }
 
 sha256_text() {

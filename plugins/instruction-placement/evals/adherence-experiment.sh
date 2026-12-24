@@ -197,7 +197,7 @@ score_trial() {
   local file="$1" sealed=0 underscore=0 body
   grep -qE 'sealed[[:space:]]+class[[:space:]]+InvoiceTotal([^A-Za-z0-9_]|$)' \
     "$file" 2>/dev/null && sealed=1
-  body="$(awk -f "$SCRIPT_DIR/class-body.awk" "$file" 2>/dev/null)"
+  body="$(awk -f "$SCRIPT_DIR/class-body.awk" -- "$file" 2>/dev/null)"
   grep -qE 'private[^;{(=]*[[:space:]]_[A-Za-z][A-Za-z0-9]*[[:space:]]*(;|=[^>])' <<<"$body" &&
     underscore=1
   printf '%d\t%d' "$sealed" "$underscore"

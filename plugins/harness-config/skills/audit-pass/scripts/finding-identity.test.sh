@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/harness-config/skills/audit-pass/scripts/*.sh plugins/harness-config/skills/audit-pass/scripts/*.py  # copy_with_edit copies every script in the dir
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

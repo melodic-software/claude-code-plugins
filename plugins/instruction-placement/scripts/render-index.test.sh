@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/instruction-placement/scripts/*  # the incomplete-copy cases copy the whole dir
 # fixture-isolation-scope: this suite builds git fixtures and clears the
 # shellcheck disable=SC2016 # assertions quote markdown code spans
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_CONFIG

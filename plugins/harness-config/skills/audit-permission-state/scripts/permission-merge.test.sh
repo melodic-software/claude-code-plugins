@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/harness-config/skills/audit-permission-state/scripts/*.sh  # the terminal cases copy every script in the dir
+# test-scope: plugins/harness-config/skills/audit-permission-state/scripts/*.sh plugins/harness-config/skills/audit-permission-state/scripts/*.awk  # the terminal cases copy every script in the dir
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

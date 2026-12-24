@@ -26,4 +26,4 @@ if [[ $# -gt 1 || ("$file" != "-" && ! -r "$file") ]]; then
   exit 3
 fi
 
-awk -v lo="$lo" -v hi="$hi" -f "$SCRIPT_DIR/changelog-releases.awk" "$file"
+awk -v lo="$lo" -v hi="$hi" -f "$SCRIPT_DIR/changelog-releases.awk" -- "$file"

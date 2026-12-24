@@ -154,7 +154,7 @@ run_i40() {
     done
     [[ ${#agents[@]} -gt 0 ]] || continue
     LC_ALL=C awk -v ref="$I40_REF_ERE" -v asof="$I40_ASOF_ERE" \
-      -v recheck="$I40_RECHECK_ERE" -f "$SCRIPT_DIR/agent-reference-scan.awk" "${agents[@]}" 2>/dev/null
+      -v recheck="$I40_RECHECK_ERE" -f "$SCRIPT_DIR/agent-reference-scan.awk" -- "${agents[@]}" 2>/dev/null
   done
 }
 
@@ -169,7 +169,7 @@ run_i6() {
       -v paired="$I6_PAIRED_ERE" \
       -v rationale="$RATIONALE_ERE" \
       -v stopwords="$I6_CLAUSE_STOPWORDS" \
-      -v transparent="$I6_CLAUSE_TRANSPARENT" -f "$SCRIPT_DIR/clause-scan.awk" "$file"
+      -v transparent="$I6_CLAUSE_TRANSPARENT" -f "$SCRIPT_DIR/clause-scan.awk" -- "$file"
   done
 }
 
