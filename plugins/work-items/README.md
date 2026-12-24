@@ -29,7 +29,7 @@ about work items, tickets, issues, tracked work, or what to do next):
 
 | Skill | What it does |
 |---|---|
-| `/work-items:track` | Backlog CRUD, the sub-action router over `stats`, `list`, `add`, `start`, `release`, `done`, `due`, `recheck`, `search`, `audit`, `publish-plan`, `link`, `view`, `edit`, `changes`, `labels` and `wayfind-labels` (default: the stats dashboard). |
+| `/work-items:track` | Backlog CRUD, the sub-action router over `stats`, `list`, `add`, `start`, `release`, `done`, `due`, `recheck`, `search`, `audit`, `publish-plan`, `artifact`, `link`, `view`, `edit`, `changes`, `labels` and `wayfind-labels` (default: the stats dashboard). |
 | `/work-items:work` | Auto-select one item by priority tiers, claim it race-safe (assignee + lease), and execute it end-to-end. |
 | `/work-items:work-loop` | Drain the backlog as a self-paced autonomous loop launched via `/loop`: each cycle triages raw intake, admits items through the fail-closed admission gate, runs them through `/work-items:work` under an adaptive cap, and checks the drain exit. Authors PRs, never merges. |
 | `/work-items:attend-queue` | Attend the loop-lane attended queue: drive escalated items to resolution and list untriaged intake beside them, handing each intake row to `/work-items:triage`. Answers escalations by interview and flips unblocked items autonomous-eligible. Never executes or merges. |
@@ -70,6 +70,7 @@ routing worse, so the claim is scoped instead.
 | `due` / `recheck` | Recurring-schedule checks and cadence advancement (optional consumer infrastructure) |
 | `audit` | Detect stale leases, orphaned recurring entries, label hygiene issues |
 | `publish-plan` | Post an approved PLAN.md to an item as one marked comment, edited in place on re-publish |
+| `artifact` | Store, list, or read structured issue artifacts on an item via `put-artifact` / `list-artifacts` / `get-artifact` |
 | `link` | The adapter's text linking a change to an item, from an id or a branch name |
 | `view` | One item's title, state, labels and body, and its comments with `--comments` |
 | `edit` | Change an item's title, body or labels, add a blocked-by edge, or comment |

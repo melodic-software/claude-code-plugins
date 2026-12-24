@@ -52,11 +52,10 @@ decision routes to a first-party skill, and execution artifacts live in the memo
 or, when more than one session reads them, as native issue artifacts on the owning item
 ("Shared files" below), never in the map.
 
-**Opt-in escalation, not the default loop.** Sharp autonomous items (Class A) skip planning maps
-altogether, and bounded ambiguous efforts (Class B) default to `/planning:interview` (or `/grill-me`),
-parallel cloud `explore` and `research` writing native issue artifacts, and `/work-items:decompose`
-(if enabled). Use Wayfinder only when an effort is a multi-week, multi-session foggy epic that
-genuinely cannot be settled in one pass.
+**Opt-in escalation, not the default loop.** Sharp items that need no human skip planning maps
+altogether, and bounded ambiguous efforts default to `/planning:interview`, parallel cloud
+`explore` and `research` writing native issue artifacts, and `/work-items:decompose` (if enabled).
+Use Wayfinder only when an effort genuinely outgrows one session and stays too foggy to ticket.
 
 **Scope the map to one bounded destination** (one epic-sized outcome, never a whole product), and
 chart a prototype item early wherever a cheap artifact would expose a look-or-behave question
@@ -127,13 +126,14 @@ stay out of `/work-items:work` (if enabled), whose frontier leaves out every ite
 ## Shared files
 
 A map's shared work files (research findings, prototype notes, HTML mockups, drafts that later
-sessions read) are published as **native issue artifacts** on the owning decision item via the
-work-items tracker seam's `put-artifact` verb (`put-artifact.sh` on GitHub Issue Artifacts;
-`list-artifacts` and `get-artifact` read them back). Markdown documents use `--type generic`
-(`--type plan` for plans) and `.html` mockups use `--type embedded_html`. Never create ephemeral git
-branches for shared findings or prototypes. When the bound tracker adapter reports issue artifacts
-unavailable (exit `6`), degrade cleanly to the item's resolution comment. A file only one session
-reads stays in the memory slice.
+sessions read) are published as **native issue artifacts** on the owning decision item via
+`/work-items:track artifact` (if enabled), invoked via the Skill tool (wrapping `put-artifact`,
+`list-artifacts`, and `get-artifact` on GitHub Issue Artifacts). Markdown documents use
+`--type generic` (`--type plan` for plans) and `.html` mockups use `--type embedded_html`. Never
+create ephemeral git branches for shared findings or prototypes. When the bound tracker adapter
+reports issue artifacts unavailable (exit `6`), or a `work-items` release predates the `artifact`
+action, degrade cleanly to the item's resolution comment. A file only one session reads stays in the
+memory slice.
 
 ## Refer by name, link by URL
 
