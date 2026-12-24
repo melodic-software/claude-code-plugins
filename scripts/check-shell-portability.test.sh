@@ -115,16 +115,8 @@ expect_hit_lines "$tok" '' "printf '\\b' with a portability-ok: annotation is ex
   "printf '\\bspinner-frame\\n'  # portability-ok: printf escape, not a regex"
 
 for esc in '\\s' '\\S' '\\w' '\\W' '\\<' '\\>'; do
-  tok="$(one_token_list "$esc")"
-  f="$(tmpsh "sed -E 's/${esc}foo${esc}/bar/' \"\$file\"")"
-  if out="$(scan_paths "$tok" "$f" 2>&1)"; then
-    fail "literal $esc should fail, got success: $out"
-  elif grep -q "PORTABILITY:" <<<"$out"; then
-    ok "literal $esc is detected"
-  else
-    fail "expected PORTABILITY for $esc, got: $out"
-  fi
-  rm -f "$f" "$tok"
+  expect_hit_lines "$(one_token_list "$esc")" '1' "literal $esc is detected" \
+    "sed -E 's/${esc}foo${esc}/bar/' \"\$file\""
 done
 
 tok="$(one_token_list 'grep[^\n]*[[:space:]]-[A-Za-z]*P[A-Za-z]*([[:space:]|&;()<>'"'"'"`]|$)')"
@@ -636,16 +628,9 @@ rm -f "$f"
 
 amp_clean 'a comment-only line naming the construct' '# never write ${var//pat/&} here'
 
-f="$(mktemp --suffix=.sh "$TMP_ROOT/f.XXXXXX")"
-printf 'msg="opened here\nv=${v//X/&}"\n' >"$f"
-if out="$(scan_paths "$amptok" "$f" 2>&1)"; then
-  fail "an & hit on the second physical line should fire, got success: $out"
-elif grep -q "PORTABILITY: ${f}:2: !subst-replacement-ampersand" <<<"$out"; then
-  ok "an & hit inside a joined record is attributed to its own physical line"
-else
-  fail "expected the & hit at line 2 of the joined record, got: $out"
-fi
-rm -f "$f"
+expect_hit_lines "$amptok" '2' "an & hit inside a joined record is attributed to its own physical line" \
+  'msg="opened here' \
+  'v=${v//X/&}"'
 
 tok="$(one_token_list '\\b')"
 f="$(tmpsh 'v="${v//X/&}"')"
@@ -1738,55 +1723,33 @@ else
 fi
 rm -f "$f"
 
-f="$(mktemp --suffix=.sh "$TMP_ROOT/f.XXXXXX")"
-printf 'stat %s\nbar%s -c %%s\n' "'foo" "'" >"$f"
-if out="$(scan_paths "$REAL_TOKENS" "$f" 2>&1)"; then
-  fail "a quoted newline should not hide the option, got success: $out"
-elif grep -q "PORTABILITY: ${f}:1:" <<<"$out"; then
-  ok "a quoted word spanning physical lines still reaches its option"
-else
-  fail "expected the hit at line 1, got: $out"
-fi
-rm -f "$f"
+expect_hit_lines "$REAL_TOKENS" '1' "a quoted word spanning physical lines still reaches its option" \
+  "stat 'foo" \
+  "bar' -c %s"
 
-f="$(mktemp --suffix=.sh "$TMP_ROOT/f.XXXXXX")"
-printf 'x=%sopen\nstat -c %%s "$f"\ndate -d @0 +%%s # portability-ok: fixture\nclose%s\n' "'" "'" >"$f"
-out="$(scan_paths "$REAL_TOKENS" "$f" 2>&1)"
-if grep -q "PORTABILITY: ${f}:2:" <<<"$out" &&
-  ! grep -q "PORTABILITY: ${f}:3:" <<<"$out"; then
-  ok "a joined record reports per physical line and scopes its annotation there"
-else
-  fail "expected line 2 flagged and line 3 excused, got: $out"
-fi
-rm -f "$f"
+expect_hit_lines "$REAL_TOKENS" '2' "a joined record reports per physical line and scopes its annotation there" \
+  "x='open" \
+  'stat -c %s "$f"' \
+  'date -d @0 +%s # portability-ok: fixture' \
+  "close'"
 
-f="$(mktemp --suffix=.sh "$TMP_ROOT/f.XXXXXX")"
-printf 'cat >/dev/null <<%sEOF%s\n"CustomRule%sPath" = %s./x%s\nEOF\ngrep -q %sneedle%s "$f"\nprintf "%%s" "x -Path y"\n' \
-  "'" "'" '`' "'" "'" "'" "'" >"$f"
-if scan_paths "$REAL_TOKENS" "$f" >/dev/null 2>&1; then
-  ok "a heredoc body does not leak an open frame into the lines after it"
-else
-  fail "heredoc body leaked quote state: $(scan_paths "$REAL_TOKENS" "$f" 2>&1)"
-fi
-rm -f "$f"
+expect_hit_lines "$REAL_TOKENS" '' "a heredoc body does not leak an open frame into the lines after it" \
+  "cat >/dev/null <<'EOF'" \
+  "\"CustomRule\`Path\" = './x'" \
+  'EOF' \
+  "grep -q 'needle' \"\$f\"" \
+  'printf "%s" "x -Path y"'
 
-f="$(mktemp --suffix=.sh "$TMP_ROOT/f.XXXXXX")"
-printf 'cat >/tmp/gen.sh <<%sEOF%s\nstat -c %%s "$f"\nEOF\n' "'" "'" >"$f"
-if out="$(scan_paths "$REAL_TOKENS" "$f" 2>&1)"; then
-  fail "a heredoc body must still be scanned, got success: $out"
-else
-  ok "a heredoc body is still scanned for constructs"
-fi
-rm -f "$f"
+expect_hit_lines "$REAL_TOKENS" '2' "a heredoc body is still scanned for constructs" \
+  "cat >/tmp/gen.sh <<'EOF'" \
+  'stat -c %s "$f"' \
+  'EOF'
 
-f="$(mktemp --suffix=.sh "$TMP_ROOT/f.XXXXXX")"
-printf 'x=$(stat -c %%s "$f"\n# || stat -f %%z "$f"\n)\n' >"$f"
-if out="$(scan_paths "$REAL_TOKENS" "$f" 2>&1)"; then
-  fail "a commented-out fallback in a joined record should not guard: $out"
-else
-  ok "a # opening a joined physical line still starts a comment"
-fi
-rm -f "$f"
+expect_hit_lines "$REAL_TOKENS" '1' "a # opening a joined physical line still starts a comment" \
+  'x=$(stat -c %s "$f"' \
+  '# || stat -f %z "$f"' \
+  ')'
+
 TOK="$(one_token_list 'grep[[:space:]]+-P')"
 fixture_tree::build TREE --sut "$SCRIPT"
 mkdir -p "$TREE/plugins/demo/hooks"
@@ -1853,8 +1816,7 @@ else
 fi
 
 tok="$(one_token_list 'grep[[:space:]]+-P')"
-f="$(mktemp --suffix=.sh "$TMP_ROOT/f.XXXXXX")"
-printf 'echo first\ngrep -P x\n' >"$f"
+f="$(tmpsh $'echo first\ngrep -P x')"
 out="$(awk -f "$SCAN_AWK" "$tok" "$f" 2>&1)"
 rc=$?
 if [[ $rc -eq 0 && "$out" == '2: grep[[:space:]]+-P -> grep -P x' ]]; then
@@ -1905,14 +1867,9 @@ else
 fi
 rm -f "$f"
 
-f="$(mktemp --suffix=.sh "$TMP_ROOT/f.XXXXXX")"
-printf 'x=$(stat -c %%s "$f"\ntrue) || stat -f %%z "$f"\n' >"$f"
-if out="$(scan_paths "$REAL_TOKENS" "$f" 2>&1)"; then
-  fail "a later command on a newline owns the status, so this is no ladder: $out"
-else
-  ok "a structural newline inside a substitution breaks the ladder"
-fi
-rm -f "$f"
+expect_hit_lines "$REAL_TOKENS" '1' "a structural newline inside a substitution breaks the ladder" \
+  'x=$(stat -c %s "$f"' \
+  'true) || stat -f %z "$f"'
 
 f="$(tmpsh "stat -c '%s' \"\$f\" || 2> /dev/null stat -f '%z' \"\$f\"")"
 if scan_paths "$REAL_TOKENS" "$f" >/dev/null 2>&1; then
@@ -1922,23 +1879,15 @@ else
 fi
 rm -f "$f"
 
-f="$(mktemp --suffix=.sh "$TMP_ROOT/f.XXXXXX")"
-printf 'cat >/tmp/gen.sh <<%sEOF%s\n# portability-scope: generated fixture\nEOF\nstat -c %%s "$f"\n' \
-  "'" "'" >"$f"
-if out="$(scan_paths "$REAL_TOKENS" "$f" 2>&1)"; then
-  fail "a heredoc-body scope line must not exempt the file, got success: $out"
-else
-  ok "a portability-scope line inside a heredoc body exempts nothing"
-fi
-rm -f "$f"
-f="$(mktemp --suffix=.sh "$TMP_ROOT/f.XXXXXX")"
-printf 'stat -c %%s "$f"\n# portability-scope: this file is a fixture corpus\n' >"$f"
-if scan_paths "$REAL_TOKENS" "$f" >/dev/null 2>&1; then
-  ok "a genuine portability-scope declaration still exempts the whole file"
-else
-  fail "the file-scope declaration stopped working: $(scan_paths "$REAL_TOKENS" "$f" 2>&1)"
-fi
-rm -f "$f"
+expect_hit_lines "$REAL_TOKENS" '4' "a portability-scope line inside a heredoc body exempts nothing" \
+  "cat >/tmp/gen.sh <<'EOF'" \
+  '# portability-scope: generated fixture' \
+  'EOF' \
+  'stat -c %s "$f"'
+
+expect_hit_lines "$REAL_TOKENS" '' "a genuine portability-scope declaration still exempts the whole file" \
+  'stat -c %s "$f"' \
+  '# portability-scope: this file is a fixture corpus'
 
 expect_hit_lines "$REAL_TOKENS" '1 2 3 4 5' "ANSI-C and locale quote splices are detected in the name and the option" \
   "d\$'a'te -d tomorrow" \
@@ -1963,117 +1912,51 @@ for opener in "x='foo" 'y="foo' 'z=$(echo foo'; do
     'y="foo') closer='bar"' ;;
     *) closer=')' ;;
   esac
-  f="$(mktemp --suffix=.sh "$TMP_ROOT/f.XXXXXX")"
-  printf '%s\n' "$opener" '# portability-scope: bogus' "$closer" 'date -d tomorrow' >"$f"
-  if out="$(scan_paths "$REAL_TOKENS" "$f" 2>&1)"; then
-    fail "a scope marker inside an open construct ($opener) must exempt nothing: $out"
-  else
-    ok "a scope marker inside an open construct ($opener) grants no file scope"
-  fi
-  rm -f "$f"
+  expect_hit_lines "$REAL_TOKENS" '4' "a scope marker inside an open construct ($opener) grants no file scope" \
+    "$opener" '# portability-scope: bogus' "$closer" 'date -d tomorrow'
 done
 
-f="$(mktemp --suffix=.sh "$TMP_ROOT/f.XXXXXX")"
-printf '%s\n' 'date -d tomorrow' '  # portability-scope: this file is a fixture corpus' >"$f"
-if scan_paths "$REAL_TOKENS" "$f" >/dev/null 2>&1; then
-  ok "an indented declaration after the hit still exempts the whole file"
-else
-  fail "the file-scope declaration stopped working: $(scan_paths "$REAL_TOKENS" "$f" 2>&1)"
-fi
-rm -f "$f"
+expect_hit_lines "$REAL_TOKENS" '' "an indented declaration after the hit still exempts the whole file" \
+  'date -d tomorrow' \
+  '  # portability-scope: this file is a fixture corpus'
 
-f="$(mktemp --suffix=.sh "$TMP_ROOT/f.XXXXXX")"
-printf 'stat -c %%s $(\\\n(1 | 2)) || stat -f %%z f\n' >"$f"
-if scan_paths "$REAL_TOKENS" "$f" >/dev/null 2>&1; then
-  ok "a \$(( split by a line continuation is still one arithmetic expansion"
-else
-  fail "a continuation inside \$(( broke a real ladder: $(scan_paths "$REAL_TOKENS" "$f" 2>&1)"
-fi
-rm -f "$f"
-f="$(mktemp --suffix=.sh "$TMP_ROOT/f.XXXXXX")"
-printf 'stat -c %%s $((1 | 2)) || stat -f %%z f\n' >"$f"
-if scan_paths "$REAL_TOKENS" "$f" >/dev/null 2>&1; then
-  ok "the same ladder without the continuation is clean too"
-else
-  fail "the uncontinued control ladder must stay clean: $(scan_paths "$REAL_TOKENS" "$f" 2>&1)"
-fi
-rm -f "$f"
+expect_hit_lines "$REAL_TOKENS" '' "a \$(( split by a line continuation is still one arithmetic expansion" \
+  "stat -c %s \$(\\" \
+  '(1 | 2)) || stat -f %z f'
 
-f="$(mktemp --suffix=.sh "$TMP_ROOT/f.XXXXXX")"
-printf 'v=$(true  # note\nstat -c %%s "$f" || stat -f %%z "$f")\n' >"$f"
-if scan_paths "$REAL_TOKENS" "$f" >/dev/null 2>&1; then
-  ok "an inline comment inside \$(...) ends at newline so the next line's || ladder still counts"
-else
-  fail "a comment on line 1 must end at newline and not hide line 2's ladder: $(scan_paths "$REAL_TOKENS" "$f" 2>&1)"
-fi
-rm -f "$f"
-f="$(mktemp --suffix=.sh "$TMP_ROOT/f.XXXXXX")"
-printf 'v=$(true  # note\nstat -c %%s "$f")\n' >"$f"
-if out="$(scan_paths "$REAL_TOKENS" "$f" 2>&1)"; then
-  fail "an unguarded stat -c after an inline comment inside \$(...) should fire, got success: $out"
-elif grep -q "PORTABILITY: ${f}:2:" <<<"$out"; then
-  ok "an unguarded stat -c on the line after an inline comment inside \$(...) still fires"
-else
-  fail "expected the line-2 call reported, got: $out"
-fi
-rm -f "$f"
-f="$(mktemp --suffix=.sh "$TMP_ROOT/f.XXXXXX")"
-printf 'v=$(true\nstat -c %%s "$f" || stat -f %%z "$f")\n' >"$f"
-if scan_paths "$REAL_TOKENS" "$f" >/dev/null 2>&1; then
-  ok "the same joined ladder without the comment is a real ladder"
-else
-  fail "the uncommented control must stay clean: $(scan_paths "$REAL_TOKENS" "$f" 2>&1)"
-fi
-rm -f "$f"
+expect_hit_lines "$REAL_TOKENS" '' "the same ladder without the continuation is clean too" \
+  'stat -c %s $((1 | 2)) || stat -f %z f'
+
+expect_hit_lines "$REAL_TOKENS" '' "an inline comment inside \$(...) ends at newline so the next line's || ladder still counts" \
+  'v=$(true  # note' \
+  'stat -c %s "$f" || stat -f %z "$f")'
+
+expect_hit_lines "$REAL_TOKENS" '2' "an unguarded stat -c on the line after an inline comment inside \$(...) still fires" \
+  'v=$(true  # note' \
+  'stat -c %s "$f")'
+
+expect_hit_lines "$REAL_TOKENS" '' "the same joined ladder without the comment is a real ladder" \
+  'v=$(true' \
+  'stat -c %s "$f" || stat -f %z "$f")'
 
 tok="$(one_token_list '!subst-replacement-ampersand')"
-f="$(mktemp --suffix=.sh "$TMP_ROOT/f.XXXXXX")"
-printf 'a="${x//p/&} one\n${y//q/${z//r/&}} two"\n' >"$f"
-if out="$(scan_paths "$tok" "$f" 2>&1)"; then
-  fail "an & in a joined record should fire, got success: $out"
-elif grep -q "PORTABILITY: ${f}:1: !subst-replacement-ampersand" <<<"$out"; then
-  ok "an expansion closed before the commit point is still reported, at line 1"
-else
-  fail "expected the earliest & frame reported at line 1, got: $out"
-fi
-rm -f "$f" "$tok"
+expect_hit_lines "$tok" '1' "an expansion closed before the commit point is still reported, at line 1" \
+  'a="${x//p/&} one' \
+  '${y//q/${z//r/&}} two"'
 
-f="$(mktemp --suffix=.sh "$TMP_ROOT/f.XXXXXX")"
-printf 'stat -c %%s "$f" $(( (1 +\n2)) || stat -f %%z "$f"\n' >"$f"
-if out="$(scan_paths "$REAL_TOKENS" "$f" 2>&1)"; then
-  fail "a || inside an unterminated arithmetic expansion should not guard: $out"
-elif grep -q "PORTABILITY: ${f}:1:" <<<"$out"; then
-  ok "an inner ( ) open across a join keeps the arithmetic expansion open"
-else
-  fail "expected the line-1 call reported, got: $out"
-fi
-rm -f "$f"
-f="$(mktemp --suffix=.sh "$TMP_ROOT/f.XXXXXX")"
-printf 'stat -c %%s "$f" $(( (1 + 2)) || stat -f %%z "$f"\n' >"$f"
-if scan_paths "$REAL_TOKENS" "$f" >/dev/null 2>&1; then
-  fail "the unjoined control must report the same unguarded call"
-else
-  ok "the same arithmetic expansion on one line reports the same call"
-fi
-rm -f "$f"
-f="$(mktemp --suffix=.sh "$TMP_ROOT/f.XXXXXX")"
-printf 'stat -c %%s "$f" $(printf %%s $(( (1 +\n2)) ) || stat -f %%z "$f"\n' >"$f"
-if out="$(scan_paths "$REAL_TOKENS" "$f" 2>&1)"; then
-  fail "a nested arithmetic frame should keep its depth across the join: $out"
-elif grep -q "PORTABILITY: ${f}:1:" <<<"$out"; then
-  ok "arithmetic depth is held per frame, one frame deeper included"
-else
-  fail "expected the line-1 call reported, got: $out"
-fi
-rm -f "$f"
-f="$(mktemp --suffix=.sh "$TMP_ROOT/f.XXXXXX")"
-printf 'stat -c %%s "$f" $(printf %%s $(( (1 + 2)) ) || stat -f %%z "$f"\n' >"$f"
-if scan_paths "$REAL_TOKENS" "$f" >/dev/null 2>&1; then
-  fail "the unjoined nested control must report the same unguarded call"
-else
-  ok "the nested shape on one line reports the same call"
-fi
-rm -f "$f"
+expect_hit_lines "$REAL_TOKENS" '1' "an inner ( ) open across a join keeps the arithmetic expansion open" \
+  'stat -c %s "$f" $(( (1 +' \
+  '2)) || stat -f %z "$f"'
+
+expect_hit_lines "$REAL_TOKENS" '1' "the same arithmetic expansion on one line reports the same call" \
+  'stat -c %s "$f" $(( (1 + 2)) || stat -f %z "$f"'
+
+expect_hit_lines "$REAL_TOKENS" '1' "arithmetic depth is held per frame, one frame deeper included" \
+  'stat -c %s "$f" $(printf %s $(( (1 +' \
+  '2)) ) || stat -f %z "$f"'
+
+expect_hit_lines "$REAL_TOKENS" '1' "the nested shape on one line reports the same call" \
+  'stat -c %s "$f" $(printf %s $(( (1 + 2)) ) || stat -f %z "$f"'
 
 probe_dir="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
 mkdir -p "$probe_dir/bin"
