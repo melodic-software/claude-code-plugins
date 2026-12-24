@@ -57,7 +57,7 @@ paths narrow either. Nothing depends on a framework, a build system, or the publ
 | `jscpd` | duplication in every language | `npm install -g jscpd` |
 | `dupl` | Go duplication | `go install github.com/mibk/dupl@latest` |
 | PMD CPD | duplication for the non-shell languages when `jscpd` is absent | the PMD 7 distribution or `brew install pmd` (needs a JVM) |
-| `type-coverage` | TypeScript type coverage; needs a resolvable `typescript` in the project | `npm install -g type-coverage typescript@6`, and `npm install --save-dev typescript` in the repository |
+| `type-coverage` | TypeScript type coverage; needs a resolvable `typescript` in the project | `npm install -g type-coverage typescript`, and `npm install --save-dev typescript` in the repository |
 | `mypy` | Python `Any`-expression report | `pip install mypy`, `pipx install mypy`, or `uv tool install mypy` |
 
 A copy of `eslint`, `jscpd` or `type-coverage` in the audited repository's `node_modules` runs only

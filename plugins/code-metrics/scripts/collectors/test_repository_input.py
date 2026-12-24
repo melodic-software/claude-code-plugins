@@ -86,6 +86,21 @@ module.exports = {
   createProgram: () => ({ getSourceFiles: () => [{ fileName: 'a.ts' }] }),
 };
 """
+TYPESCRIPT_7_MANIFEST = json.dumps(
+    {"version": "7.1.2", "exports": {".": "./index.js", "./sync": "./sync.js"}}
+)
+TYPESCRIPT_7_API = """
+const path = require('path');
+class API {
+  createSnapshot({ openProjects: [opened] }) {
+    const names = [path.join(path.dirname(opened), 'a.ts')];
+    const project = { program: { getSourceFileNames: () => names } };
+    return { getConfiguredProject: config => (config === opened ? project : undefined) };
+  }
+  close() {}
+}
+module.exports = { API };
+"""
 REPOSITORY_TOOL_COLLECTORS = {
     "eslint-complexity": ("eslint", "typescript", "cyclomatic"),
     "sonarjs": ("eslint", "typescript", "cognitive"),
@@ -181,9 +196,9 @@ class RepositoryToolTests(ScratchRepository):
             (packages / package).mkdir(parents=True)
             (packages / package / "index.js").write_text(source, encoding="utf-8")
 
-    def list_program(self) -> subprocess.CompletedProcess[str]:
+    def list_program(self, *more: str) -> subprocess.CompletedProcess[str]:
         return self.run_collector(
-            "type-coverage", "collect", "typescript", "type_coverage", "a.ts"
+            "type-coverage", "collect", "typescript", "type_coverage", "a.ts", *more
         )
 
     def test_the_repository_tool_does_not_run_without_the_opt_in(self) -> None:
@@ -247,6 +262,27 @@ class RepositoryToolTests(ScratchRepository):
                 shutil.rmtree(packages.parent)
 
     @unittest.skipUnless(shutil.which("node"), "node is not on PATH")
+    def test_type_coverage_lists_the_program_through_the_typescript_7_api(
+        self,
+    ) -> None:
+        self.stub_type_coverage()
+        packages = self.bin / "node_modules" / "type-coverage" / "node_modules"
+        self.install_type_coverage_packages(
+            packages, "module.exports = {version: '7.1.2'};\n"
+        )
+        typescript = packages / "typescript"
+        (typescript / "package.json").write_text(
+            TYPESCRIPT_7_MANIFEST, encoding="utf-8"
+        )
+        (typescript / "sync.js").write_text(TYPESCRIPT_7_API, encoding="utf-8")
+        self.assertIn("no tsconfig.json resolves", self.list_program().stderr)
+        (self.repository / "tsconfig.json").write_text("{}", encoding="utf-8")
+        result = self.list_program("outside.ts")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(reported_files(result.stdout), {"a.ts"})
+        self.assertIn("1 scope file(s) are outside the tsconfig program", result.stderr)
+
+    @unittest.skipUnless(shutil.which("node"), "node is not on PATH")
     def test_an_unusable_typescript_is_named_with_its_fix(self) -> None:
         self.stub_type_coverage()
         packages = self.bin / "node_modules" / "type-coverage" / "node_modules"
@@ -259,7 +295,7 @@ class RepositoryToolTests(ScratchRepository):
                     self.install_type_coverage_packages(packages, source)
                 reason = self.list_program().stderr
                 self.assertIn(found, reason)
-                self.assertIn("npm install -g type-coverage typescript@6", reason)
+                self.assertIn("npm install -g type-coverage typescript with", reason)
 
     def test_the_multimetric_version_probe_imports_no_repository_module(self) -> None:
         launcher = self.bin / "multimetric"
