@@ -778,6 +778,7 @@ class AffectedSuites(unittest.TestCase):
             "scripts/affected-tests.sh",
             "scripts/affected-tests-no-suite.txt",
             "scripts/lib/read-list.sh",
+            "scripts/shared-copy-parts.txt",
             "scripts/suite-seconds.txt",
         ):
             with self.subTest(path):

@@ -65,6 +65,7 @@ SELECTOR_PATHS = (
     "scripts/run-plugin-tests",
     "scripts/sync-shared-copies.sh",
     "scripts/shared-copies.txt",
+    "scripts/shared-copy-parts.txt",
 )
 PLAN_TIMEOUT_SECONDS = 600
 GATE_SUITE_PREFIXES = (

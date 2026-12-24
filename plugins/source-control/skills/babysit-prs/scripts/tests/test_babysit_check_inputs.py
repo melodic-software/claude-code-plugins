@@ -35,6 +35,7 @@ GIT_ENV = {
     "PATH": os.environ.get("PATH", ""),
 }
 REGISTRY = "scripts/shared-copies.txt"
+PARTS = "scripts/shared-copy-parts.txt"
 ALLOWLIST = "scripts/docs-only-paths.txt"
 
 
@@ -327,6 +328,89 @@ class SharedCopySources(OriginCase):
         self.assertEqual(out["state"], "stale")
         self.assertEqual(out["changed"], [REGISTRY])
         self.assertNotIn("regenerate", out)
+
+
+class SharedCopyParts(OriginCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        for path in (
+            "lib/a.mjs",
+            "lib/a-rules.mjs",
+            "plugins/x/lib/a.mjs",
+            "plugins/x/lib/a-rules.mjs",
+            "lib/b.mjs",
+            "plugins/x/lib/b.mjs",
+        ):
+            commit(cls.built, path, "v1\n")
+        commit(cls.built, PARTS, "# rows\nlib/a.mjs lib/a-rules.mjs\n")
+        cls.a = commit(
+            cls.built,
+            REGISTRY,
+            "lib/a.mjs plugins/x/lib/a.mjs\nlib/b.mjs plugins/x/lib/b.mjs\n",
+        )
+
+    def read(self, head: str) -> dict:
+        git(self.tmp, "clone", "-q", str(self.origin), str(self.clone))
+        return check_inputs.changed_since_merge_base(
+            (REGISTRY, PARTS), head, "main", [self.clone]
+        )
+
+    def test_a_part_changed_on_main_needs_regenerating_by_a_pr_changing_it(
+        self,
+    ) -> None:
+        head = self.pr("part", "lib/a-rules.mjs")
+        commit(self.origin, "lib/a-rules.mjs", "v2\n")
+        self.assertEqual(self.read(head)["regenerate"], ["lib/a-rules.mjs"])
+
+    def test_a_part_changed_on_main_needs_regenerating_by_a_pr_changing_its_copy(
+        self,
+    ) -> None:
+        head = self.pr("part-copy", "plugins/x/lib/a-rules.mjs")
+        commit(self.origin, "lib/a-rules.mjs", "v2\n")
+        self.assertEqual(self.read(head)["regenerate"], ["lib/a-rules.mjs"])
+
+    def test_a_part_changed_on_main_needs_regenerating_by_a_pr_adding_a_copy(
+        self,
+    ) -> None:
+        head = self.pr("add-copy", REGISTRY, "lib/a.mjs plugins/y/hooks/a.mjs\n")
+        commit(self.origin, "lib/a-rules.mjs", "v2\n")
+        self.assertEqual(self.read(head)["regenerate"], ["lib/a-rules.mjs"])
+
+    def test_a_part_changed_on_main_needs_regenerating_by_a_pr_listing_it(
+        self,
+    ) -> None:
+        head = self.pr("add-part", PARTS, "lib/b.mjs lib/b-rules.mjs\n")
+        commit(self.origin, "lib/b-rules.mjs", "v2\n")
+        self.assertEqual(self.read(head)["regenerate"], ["lib/b-rules.mjs"])
+
+    def test_a_part_changed_on_main_is_current_for_a_pr_changing_only_its_canonical(
+        self,
+    ) -> None:
+        head = self.pr("canonical", "lib/a.mjs")
+        commit(self.origin, "lib/a-rules.mjs", "v2\n")
+        self.assertEqual(self.read(head)["state"], "current")
+
+    def test_a_parts_list_change_is_current_for_a_pr_touching_no_shared_copy(
+        self,
+    ) -> None:
+        head = self.pr("feat", "feat.txt")
+        commit(self.origin, PARTS, "lib/b.mjs lib/b-rules.mjs\n")
+        out = self.read(head)
+        self.assertEqual(out["state"], "current")
+        self.assertEqual(out["notApplicable"], [PARTS])
+
+    def test_a_change_to_one_list_is_stale_for_a_pr_editing_the_other(self) -> None:
+        rows = {REGISTRY: "lib/a.mjs plugins/y/lib/a.mjs\n", PARTS: "lib/b.mjs lib/c\n"}
+        for changed, edited in ((REGISTRY, PARTS), (PARTS, REGISTRY)):
+            with self.subTest(changed=changed):
+                head = self.pr(
+                    f"edit-{pathlib.Path(edited).stem}", edited, rows[edited]
+                )
+                git(self.origin, "checkout", "-q", "-B", "main", self.a)
+                commit(self.origin, changed, rows[changed])
+                self.assertEqual(self.read(head)["changed"], [changed])
+                shutil.rmtree(self.clone)
 
 
 if __name__ == "__main__":
