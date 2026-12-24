@@ -2,7 +2,7 @@
 # shellcheck disable=SC2162 # false-positive: read is a subcommand of findings-state.sh here
 set -uo pipefail
 
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_PLUGIN_DATA
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -45,7 +45,13 @@ run_copy() {
   CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$copy" "$@"
 }
 run() { run_copy "$SCRIPT" "$@"; }
-run_unset() { (unset CLAUDE_PLUGIN_DATA && run "$@"); }
+expect_run() {
+  local label="$1" want="$2"
+  shift 2
+  rc=0
+  OUT=$(run "$@" 2>&1) || rc=$?
+  assert_exit "$label" "$want" "$rc"
+}
 
 DATA="$TEST_TMPDIR/plugin-data"
 mkdir -p "$DATA"
@@ -88,80 +94,59 @@ cat >"$EMPTY" <<'EOF'
 {"candidates": [], "maturity": "A clean bill of health."}
 EOF
 
-rc=0
-OUT=$(run --help 2>&1) || rc=$?
-assert_exit "--help exits 0" 0 "$rc"
+expect_run "--help exits 0" 0 --help
 assert_contains "--help names every subcommand" "$OUT" "findings-state.sh list"
 
-rc=0
-OUT=$(run paths --plugin-data "$DATA" --root "$REPO_A" 2>&1) || rc=$?
-assert_exit "paths exits 0 on a git target" 0 "$rc"
+expect_run "paths exits 0 on a git target" 0 paths --plugin-data "$DATA" --root "$REPO_A"
 assert_contains "paths echoes the plugin data dir it was given" "$OUT" "plugin_data=$DATA"
 assert_contains "paths derives a state key through lib/state-key.sh" "$OUT" \
   "state_key=github.com/example/alpha/"
 assert_contains "the tree is <plugin-data>/<component>/<state-key>" "$OUT" \
   "dir=$DATA/audit-automation-gaps/github.com/example/alpha/"
 
-rc=0
-OUT=$(run paths --plugin-data "$DATA" --root "$TEST_TMPDIR" 2>&1) || rc=$?
-assert_exit "a non-repository directory still keys" 0 "$rc"
+expect_run "a non-repository directory still keys" 0 \
+  paths --plugin-data "$DATA" --root "$TEST_TMPDIR"
 assert_contains "the non-repository rung is used" "$OUT" "state_key=nonrepo/"
 
-rc=0
-OUT=$(run_unset paths --root "$REPO_A" 2>&1) || rc=$?
-assert_exit "paths exits 2 with no --plugin-data and no exported placeholder" 2 "$rc"
+expect_run "paths exits 2 with no --plugin-data and no exported placeholder" 2 \
+  paths --root "$REPO_A"
 assert_contains "the refusal names why the placeholder is unavailable in Bash" "$OUT" \
   "not exported to the Bash tool"
 assert_contains "the refusal names the remedy" "$OUT" "pass the path substituted into the skill text"
 
-rc=0
-OUT=$(run_unset write --root "$REPO_A" --findings "$GOOD" 2>&1) || rc=$?
-assert_exit "write exits 2 with no --plugin-data" 2 "$rc"
+expect_run "write exits 2 with no --plugin-data" 2 write --root "$REPO_A" --findings "$GOOD"
 assert_contains "write's refusal is the same loud one" "$OUT" "not exported to the Bash tool"
 
-rc=0
-OUT=$(run_unset read --root "$REPO_A" 2>&1) || rc=$?
-assert_exit "read exits 2 with no --plugin-data" 2 "$rc"
+expect_run "read exits 2 with no --plugin-data" 2 read --root "$REPO_A"
 
-rc=0
-OUT=$(run_unset list --root "$REPO_A" 2>&1) || rc=$?
-assert_exit "list exits 2 with no --plugin-data" 2 "$rc"
+expect_run "list exits 2 with no --plugin-data" 2 list --root "$REPO_A"
 
-rc=0
-OUT=$(CLAUDE_PLUGIN_DATA="$DATA" run paths --root "$REPO_A" 2>&1) || rc=$?
-assert_exit "an exported CLAUDE_PLUGIN_DATA is honored where it exists" 0 "$rc"
+CLAUDE_PLUGIN_DATA="$DATA" expect_run "an exported CLAUDE_PLUGIN_DATA is honored where it exists" 0 \
+  paths --root "$REPO_A"
 assert_contains "the exported value is the one used" "$OUT" "plugin_data=$DATA"
 
-rc=0
-OUT=$(run paths --plugin-data "relative/dir" --root "$REPO_A" 2>&1) || rc=$?
-assert_exit "a relative --plugin-data is refused" 2 "$rc"
+expect_run "a relative --plugin-data is refused" 2 \
+  paths --plugin-data "relative/dir" --root "$REPO_A"
 
-rc=0
-OUT=$(run paths --plugin-data "/tmp/../etc" --root "$REPO_A" 2>&1) || rc=$?
-assert_exit "a --plugin-data containing '..' is refused" 2 "$rc"
+expect_run "a --plugin-data containing '..' is refused" 2 \
+  paths --plugin-data "/tmp/../etc" --root "$REPO_A"
 
-rc=0
-OUT=$(run read --plugin-data "$DATA" --root "$REPO_A" --run-id "a..b" 2>&1) || rc=$?
-assert_exit "a run id containing '..' is refused" 2 "$rc"
+expect_run "a run id containing '..' is refused" 2 \
+  read --plugin-data "$DATA" --root "$REPO_A" --run-id "a..b"
 assert_contains "the refusal names the traversal" "$OUT" "must not contain '..'"
 
-rc=0
-OUT=$(run read --plugin-data "$DATA" --root "$REPO_A" --run-id "/etc/passwd" 2>&1) || rc=$?
-assert_exit "a run id that is not a plain segment is refused" 2 "$rc"
+expect_run "a run id that is not a plain segment is refused" 2 \
+  read --plugin-data "$DATA" --root "$REPO_A" --run-id "/etc/passwd"
 
-rc=0
-OUT=$(run read --plugin-data "$DATA" --root "$REPO_A" --run-id "" 2>&1) || rc=$?
-assert_exit "an empty run id is refused" 2 "$rc"
+expect_run "an empty run id is refused" 2 read --plugin-data "$DATA" --root "$REPO_A" --run-id ""
 
 mkdir -p "$TEST_TMPDIR/a..b/data"
-rc=0
-OUT=$(run paths --plugin-data "$TEST_TMPDIR/a..b/data" --root "$REPO_A" 2>&1) || rc=$?
-assert_exit "a real directory named a..b keys like any other" 0 "$rc"
+expect_run "a real directory named a..b keys like any other" 0 \
+  paths --plugin-data "$TEST_TMPDIR/a..b/data" --root "$REPO_A"
 assert_contains "the a..b directory is the one used" "$OUT" "plugin_data=$TEST_TMPDIR/a..b/data"
 
-rc=0
-OUT=$(run paths --plugin-data "$TEST_TMPDIR/../etc" --root "$REPO_A" 2>&1) || rc=$?
-assert_exit "a real '..' path component is still refused" 2 "$rc"
+expect_run "a real '..' path component is still refused" 2 \
+  paths --plugin-data "$TEST_TMPDIR/../etc" --root "$REPO_A"
 assert_contains "the refusal names the component, not a substring" "$OUT" \
   "must not contain a '..' path component"
 
@@ -185,9 +170,8 @@ else
     "$broken_out" "findings-a..b.json"
 fi
 
-rc=0
-OUT=$(run read --plugin-data "$DATA" --root "$REPO_A" 2>&1) || rc=$?
-assert_exit "read exits 4 when this project has no artifact" 4 "$rc"
+expect_run "read exits 4 when this project has no artifact" 4 \
+  read --plugin-data "$DATA" --root "$REPO_A"
 assert_contains "the empty read names the state key it looked under" "$OUT" \
   "github.com/example/alpha/"
 assert_contains "the empty read states that nothing outside the key is read" "$OUT" \
@@ -198,9 +182,8 @@ OUT=$(run list --plugin-data "$DATA" --root "$REPO_A" 2>/dev/null) || rc=$?
 assert_exit "list exits 0 when this project has no artifact" 0 "$rc"
 assert_eq "list prints nothing on stdout when there is nothing" "" "$OUT"
 
-rc=0
-OUT=$(run write --plugin-data "$DATA" --root "$REPO_A" --run-id run-0001 --findings "$GOOD" 2>&1) || rc=$?
-assert_exit "write exits 0 on a conforming payload" 0 "$rc"
+expect_run "write exits 0 on a conforming payload" 0 \
+  write --plugin-data "$DATA" --root "$REPO_A" --run-id run-0001 --findings "$GOOD"
 assert_contains "write reports the run id it wrote" "$OUT" "run_id=run-0001"
 assert_contains "write reports the state key" "$OUT" "state_key=github.com/example/alpha/"
 A_KEY=$(run paths --plugin-data "$DATA" --root "$REPO_A" | sed -n 's/^state_key=//p')
@@ -230,22 +213,18 @@ assert_eq "the implementation plan survives the round trip" ".claude/hooks/shfmt
 assert_eq "an approval flag set by the operator survives the round trip" "true" \
   "$(printf '%s' "$ENVELOPE" | jq -r '.findings.candidates[0].approved')"
 
-rc=0
-OUT=$(run read --plugin-data "$DATA" --root "$REPO_A" --run-id run-0001 2>&1) || rc=$?
-assert_exit "read accepts an explicit --run-id" 0 "$rc"
+expect_run "read accepts an explicit --run-id" 0 \
+  read --plugin-data "$DATA" --root "$REPO_A" --run-id run-0001
 
-rc=0
-OUT=$(run read --plugin-data "$DATA" --root "$REPO_A" --run-id no-such-run 2>&1) || rc=$?
-assert_exit "read exits 4 for a run id with no file" 4 "$rc"
+expect_run "read exits 4 for a run id with no file" 4 \
+  read --plugin-data "$DATA" --root "$REPO_A" --run-id no-such-run
 
-rc=0
-OUT=$(run write --plugin-data "$DATA" --root "$REPO_A" --findings - <"$EMPTY" 2>&1) || rc=$?
-assert_exit "write accepts the payload on stdin" 0 "$rc"
+expect_run "write accepts the payload on stdin" 0 \
+  write --plugin-data "$DATA" --root "$REPO_A" --findings - <"$EMPTY"
 assert_contains "the default run id is a UTC timestamp" "$OUT" "run_id=20"
 
-rc=0
-OUT=$(run write --plugin-data "$DATA" --root "$REPO_A" --run-id run-0001 --findings "$EMPTY" 2>&1) || rc=$?
-assert_exit "a colliding run id still writes" 0 "$rc"
+expect_run "a colliding run id still writes" 0 \
+  write --plugin-data "$DATA" --root "$REPO_A" --run-id run-0001 --findings "$EMPTY"
 assert_contains "a colliding run id is suffixed rather than overwritten" "$OUT" "run_id=run-0001-2"
 assert_eq "the first run's verdicts are untouched" "2" \
   "$(jq -r '.counts.total' "$A_DIR/findings-run-0001.json")"
@@ -259,9 +238,8 @@ assert_eq "every history line parses as JSON" "3" \
 assert_eq "the newest run is last" "run-0001-2" \
   "$(printf '%s\n' "$OUT" | jq -s -r '.[-1].run_id')"
 
-rc=0
-OUT=$(run write --plugin-data "$DATA" --root "$REPO_B" --run-id run-0001 --findings "$EMPTY" 2>&1) || rc=$?
-assert_exit "repo B writes the same run id without error" 0 "$rc"
+expect_run "repo B writes the same run id without error" 0 \
+  write --plugin-data "$DATA" --root "$REPO_B" --run-id run-0001 --findings "$EMPTY"
 B_KEY=$(run paths --plugin-data "$DATA" --root "$REPO_B" | sed -n 's/^state_key=//p')
 if [[ "$A_KEY" != "$B_KEY" ]]; then
   pass "two repositories derive different state keys"
@@ -307,9 +285,8 @@ cat >"$BAD" <<'EOF'
 EOF
 
 before=$(find "$A_DIR" -name 'findings-*.json' | wc -l | tr -d ' ')
-rc=0
-OUT=$(run write --plugin-data "$DATA" --root "$REPO_A" --run-id rejected --findings "$BAD" 2>&1) || rc=$?
-assert_exit "a non-conforming payload exits 3" 3 "$rc"
+expect_run "a non-conforming payload exits 3" 3 \
+  write --plugin-data "$DATA" --root "$REPO_A" --run-id rejected --findings "$BAD"
 assert_contains "an unknown category is named" "$OUT" '"category" must be one of'
 assert_contains "an unknown verdict is named" "$OUT" '"verdict" must be one of'
 assert_contains "a missing field is named" "$OUT" 'missing required field "candidate"'
@@ -320,32 +297,27 @@ assert_eq "a rejected payload writes no findings file" "$before" "$after"
 assert_eq "a rejected payload leaves no staged temporary behind" "0" \
   "$(find "$A_DIR" -name '.payload.*' -o -name '.envelope.*' | wc -l | tr -d ' ')"
 
-rc=0
-OUT=$(printf 'not json at all' | run write --plugin-data "$DATA" --root "$REPO_A" --findings - 2>&1) || rc=$?
-assert_exit "a payload that is not JSON exits 3" 3 "$rc"
+expect_run "a payload that is not JSON exits 3" 3 \
+  write --plugin-data "$DATA" --root "$REPO_A" --findings - < <(printf 'not json at all')
 assert_contains "the refusal says the payload is not well-formed JSON" "$OUT" "not well-formed JSON"
 
-rc=0
-OUT=$(printf '[1,2,3]' | run write --plugin-data "$DATA" --root "$REPO_A" --findings - 2>&1) || rc=$?
-assert_exit "a JSON array payload exits 3" 3 "$rc"
+expect_run "a JSON array payload exits 3" 3 \
+  write --plugin-data "$DATA" --root "$REPO_A" --findings - < <(printf '[1,2,3]')
 assert_contains "the refusal says the payload must be an object" "$OUT" "must be a JSON object"
 
-rc=0
-OUT=$(printf '{"maturity":"none"}' | run write --plugin-data "$DATA" --root "$REPO_A" --findings - 2>&1) || rc=$?
-assert_exit "a payload with no candidates key exits 3" 3 "$rc"
+expect_run "a payload with no candidates key exits 3" 3 \
+  write --plugin-data "$DATA" --root "$REPO_A" --findings - < <(printf '{"maturity":"none"}')
 assert_contains "the refusal names the missing verdict table" "$OUT" 'must carry a "candidates" array'
 
-rc=0
-OUT=$(run write --plugin-data "$DATA" --root "$REPO_B" --run-id clean --findings "$EMPTY" 2>&1) || rc=$?
-assert_exit "an empty candidates array is accepted" 0 "$rc"
+expect_run "an empty candidates array is accepted" 0 \
+  write --plugin-data "$DATA" --root "$REPO_B" --run-id clean --findings "$EMPTY"
 
 NO_PLAN="$TEST_TMPDIR/no-plan.json"
 cat >"$NO_PLAN" <<'EOF'
 {"candidates": [{"id":"1","candidate":"x","category":"hooks","verdict":"PASS","evidence":["e"]}]}
 EOF
-rc=0
-OUT=$(run write --plugin-data "$DATA" --root "$REPO_A" --run-id noplan --findings "$NO_PLAN" 2>&1) || rc=$?
-assert_exit "a PASS with no plan is refused" 3 "$rc"
+expect_run "a PASS with no plan is refused" 3 \
+  write --plugin-data "$DATA" --root "$REPO_A" --run-id noplan --findings "$NO_PLAN"
 
 BROKEN_PLAN="$TEST_TMPDIR/broken-plan.sh"
 sed 's@c.plan | type) != "object"@c.plan | type) == "object"@' "$SCRIPT" >"$BROKEN_PLAN"
@@ -359,9 +331,7 @@ else
   assert_exit "with the plan requirement inverted, a PASS with no plan is accepted" 0 "$rc"
 fi
 
-rc=0
-OUT=$(run 2>&1) || rc=$?
-assert_exit "no command exits 2" 2 "$rc"
+expect_run "no command exits 2" 2
 
 UNVERIFIED="$TEST_TMPDIR/unverified.json"
 cat >"$UNVERIFIED" <<'EOF'
@@ -380,38 +350,24 @@ assert_not_contains "--root from a non-repository directory is not keyed nonrepo
 assert_eq "an unverified verdict is counted as unverified" "1 0 1" \
   "$(run read --plugin-data "$UNV_DATA" --root "$REPO_A" | jq -r '[.counts.total, .counts.pass, .counts.unverified] | join(" ")')"
 
-rc=0
-OUT=$(run bogus 2>&1) || rc=$?
-assert_exit "an unknown command exits 2" 2 "$rc"
+expect_run "an unknown command exits 2" 2 bogus
 assert_contains "the refusal names the command" "$OUT" "unknown command: bogus"
 
-rc=0
-OUT=$(run paths --plugin-data "$DATA" --bogus x 2>&1) || rc=$?
-assert_exit "an unknown argument exits 2" 2 "$rc"
+expect_run "an unknown argument exits 2" 2 paths --plugin-data "$DATA" --bogus x
 
-rc=0
-OUT=$(run paths --plugin-data "$DATA" --run-id x 2>&1) || rc=$?
-assert_exit "paths refuses --run-id" 2 "$rc"
+expect_run "paths refuses --run-id" 2 paths --plugin-data "$DATA" --run-id x
 
-rc=0
-OUT=$(run list --plugin-data "$DATA" --findings "$GOOD" 2>&1) || rc=$?
-assert_exit "list refuses --findings" 2 "$rc"
+expect_run "list refuses --findings" 2 list --plugin-data "$DATA" --findings "$GOOD"
 
-rc=0
-OUT=$(run read --plugin-data "$DATA" --findings "$GOOD" 2>&1) || rc=$?
-assert_exit "read refuses --findings" 2 "$rc"
+expect_run "read refuses --findings" 2 read --plugin-data "$DATA" --findings "$GOOD"
 
-rc=0
-OUT=$(run write --plugin-data "$DATA" --root "$REPO_A" 2>&1) || rc=$?
-assert_exit "write with no --findings exits 2" 2 "$rc"
+expect_run "write with no --findings exits 2" 2 write --plugin-data "$DATA" --root "$REPO_A"
 
-rc=0
-OUT=$(run write --plugin-data "$DATA" --root "$REPO_A" --findings "$TEST_TMPDIR/nope.json" 2>&1) || rc=$?
-assert_exit "write with a missing payload file exits 2" 2 "$rc"
+expect_run "write with a missing payload file exits 2" 2 \
+  write --plugin-data "$DATA" --root "$REPO_A" --findings "$TEST_TMPDIR/nope.json"
 
-rc=0
-OUT=$(run paths --plugin-data "$DATA" --root "$TEST_TMPDIR/not-there" 2>&1) || rc=$?
-assert_exit "a --root that is not a directory exits 2" 2 "$rc"
+expect_run "a --root that is not a directory exits 2" 2 \
+  paths --plugin-data "$DATA" --root "$TEST_TMPDIR/not-there"
 
 CDATA="$TEST_TMPDIR/concurrent-data"
 mkdir -p "$CDATA"
@@ -451,9 +407,8 @@ cat >"$MULTI" <<'EOF'
 {"candidates": [], "maturity": "a clean bill of health"}
 {"candidates": [{"id":"9","candidate":"real gap","category":"hooks","verdict":"REJECT","evidence":["real evidence"]}]}
 EOF
-rc=0
-OUT=$(run write --plugin-data "$DATA" --root "$REPO_A" --run-id multi --findings "$MULTI" 2>&1) || rc=$?
-assert_exit "a multi-document payload exits 3" 3 "$rc"
+expect_run "a multi-document payload exits 3" 3 \
+  write --plugin-data "$DATA" --root "$REPO_A" --run-id multi --findings "$MULTI"
 assert_contains "the refusal names the one-document rule" "$OUT" "exactly one JSON document"
 assert_contains "the refusal says which half would have been kept" "$OUT" \
   "only the first document would be persisted"
@@ -463,9 +418,8 @@ assert_eq "a multi-document payload writes no findings file" "" \
 ODATA="$TEST_TMPDIR/orphan-data"
 ODIR="$ODATA/audit-automation-gaps/$A_KEY"
 mkdir -p "$ODIR/history.jsonl"
-rc=0
-OUT=$(run write --plugin-data "$ODATA" --root "$REPO_A" --run-id h1 --findings "$GOOD" 2>&1) || rc=$?
-assert_exit "write refuses up front when the history file cannot be appended to" 5 "$rc"
+expect_run "write refuses up front when the history file cannot be appended to" 5 \
+  write --plugin-data "$ODATA" --root "$REPO_A" --run-id h1 --findings "$GOOD"
 assert_contains "the refusal says nothing was written" "$OUT" "nothing was written"
 assert_eq "and nothing was: no orphan findings file is left on disk" "" \
   "$(find "$ODIR" -name 'findings-*.json')"
@@ -475,35 +429,30 @@ mkdir -p "$PDATA"
 run write --plugin-data "$PDATA" --root "$REPO_A" --run-id partial --findings "$GOOD" >/dev/null 2>&1
 PDIR="$PDATA/audit-automation-gaps/$A_KEY"
 rm -f "$PDIR/latest" "$PDIR/history.jsonl"
-rc=0
-OUT=$(run read --plugin-data "$PDATA" --root "$REPO_A" 2>&1) || rc=$?
-assert_exit "read reports an orphaned findings file rather than absence" 5 "$rc"
+expect_run "read reports an orphaned findings file rather than absence" 5 \
+  read --plugin-data "$PDATA" --root "$REPO_A"
 assert_contains "the report names the incomplete publish" "$OUT" "INCOMPLETE PUBLISH"
 assert_contains "the report names the file the operator can still read" "$OUT" "findings-partial.json"
 assert_not_contains "and does not claim nothing is persisted" "$OUT" "no findings are persisted"
-rc=0
-OUT=$(run list --plugin-data "$PDATA" --root "$REPO_A" 2>&1) || rc=$?
-assert_exit "list reports the orphan rather than an empty listing" 5 "$rc"
+expect_run "list reports the orphan rather than an empty listing" 5 \
+  list --plugin-data "$PDATA" --root "$REPO_A"
 assert_not_contains "list does not call an incomplete publish 'no persisted runs'" "$OUT" \
   "no persisted runs"
-rc=0
-OUT=$(run read --plugin-data "$PDATA" --root "$REPO_A" --run-id partial 2>&1) || rc=$?
-assert_exit "the orphaned run is still readable by its id" 0 "$rc"
+expect_run "the orphaned run is still readable by its id" 0 \
+  read --plugin-data "$PDATA" --root "$REPO_A" --run-id partial
 
 if host_makes_symlinks; then
   RBDATA="$TEST_TMPDIR/rollback-data"
   RBDIR="$RBDATA/audit-automation-gaps/$A_KEY"
   mkdir -p "$RBDIR"
   ln -s "$RBDIR/no-such-dir/history.jsonl" "$RBDIR/history.jsonl"
-  rc=0
-  OUT=$(run write --plugin-data "$RBDATA" --root "$REPO_A" --run-id rb --findings "$GOOD" 2>&1) || rc=$?
-  assert_exit "a failed history append is reported as unusable state, not a usage error" 5 "$rc"
+  expect_run "a failed history append is reported as unusable state, not a usage error" 5 \
+    write --plugin-data "$RBDATA" --root "$REPO_A" --run-id rb --findings "$GOOD"
   assert_contains "the report says the findings file was rolled back" "$OUT" "rolled back"
   assert_eq "the published findings file is rolled back rather than orphaned" "" \
     "$(find "$RBDIR" -name 'findings-rb*.json')"
-  rc=0
-  OUT=$(run read --plugin-data "$RBDATA" --root "$REPO_A" 2>&1) || rc=$?
-  assert_exit "and the rolled-back run leaves no orphan for read to report" 4 "$rc"
+  expect_run "and the rolled-back run leaves no orphan for read to report" 4 \
+    read --plugin-data "$RBDATA" --root "$REPO_A"
 else
   skip "a failed history append rolls the findings file back" "ln -s copies here"
 fi
@@ -512,43 +461,37 @@ BDATA="$TEST_TMPDIR/broken-state-data"
 BDIR="$BDATA/audit-automation-gaps/$A_KEY"
 mkdir -p "$BDIR/history.jsonl" "$BDIR/findings-d8.json"
 printf 'd8\n' >"$BDIR/latest"
-rc=0
-OUT=$(run list --plugin-data "$BDATA" --root "$REPO_A" 2>&1) || rc=$?
-assert_exit "list exits 5 when the history file is not a regular file" 5 "$rc"
+expect_run "list exits 5 when the history file is not a regular file" 5 \
+  list --plugin-data "$BDATA" --root "$REPO_A"
 assert_contains "the report distinguishes unreadable from absent" "$OUT" \
   "that is not the same as having none"
 assert_not_contains "list does not report unreadable state as no runs" "$OUT" "no persisted runs"
 
-rc=0
-OUT=$(run read --plugin-data "$BDATA" --root "$REPO_A" 2>&1) || rc=$?
-assert_exit "read exits 5 when the findings file is not a regular file" 5 "$rc"
+expect_run "read exits 5 when the findings file is not a regular file" 5 \
+  read --plugin-data "$BDATA" --root "$REPO_A"
 assert_contains "read names the findings file it could not read" "$OUT" "findings-d8.json"
 
 LDATA="$TEST_TMPDIR/broken-latest-data"
 LDIR="$LDATA/audit-automation-gaps/$A_KEY"
 mkdir -p "$LDIR/latest"
-rc=0
-OUT=$(run read --plugin-data "$LDATA" --root "$REPO_A" 2>&1) || rc=$?
-assert_exit "read exits 5 when the latest pointer is not a regular file" 5 "$rc"
+expect_run "read exits 5 when the latest pointer is not a regular file" 5 \
+  read --plugin-data "$LDATA" --root "$REPO_A"
 assert_contains "the report names the pointer" "$OUT" "the latest pointer exists"
 
 EDATA="$TEST_TMPDIR/empty-latest-data"
 EDIR="$EDATA/audit-automation-gaps/$A_KEY"
 mkdir -p "$EDIR"
 : >"$EDIR/latest"
-rc=0
-OUT=$(run read --plugin-data "$EDATA" --root "$REPO_A" 2>&1) || rc=$?
-assert_exit "an empty latest pointer is damaged state, not absence" 5 "$rc"
+expect_run "an empty latest pointer is damaged state, not absence" 5 \
+  read --plugin-data "$EDATA" --root "$REPO_A"
 
 FDATA="$TEST_TMPDIR/file-basedir-data"
 mkdir -p "$FDATA/audit-automation-gaps/${A_KEY%/*}"
 printf 'not a directory\n' >"$FDATA/audit-automation-gaps/$A_KEY"
-rc=0
-OUT=$(run read --plugin-data "$FDATA" --root "$REPO_A" 2>&1) || rc=$?
-assert_exit "read exits 5 when the keyed directory is a regular file" 5 "$rc"
-rc=0
-OUT=$(run list --plugin-data "$FDATA" --root "$REPO_A" 2>&1) || rc=$?
-assert_exit "list exits 5 when the keyed directory is a regular file" 5 "$rc"
+expect_run "read exits 5 when the keyed directory is a regular file" 5 \
+  read --plugin-data "$FDATA" --root "$REPO_A"
+expect_run "list exits 5 when the keyed directory is a regular file" 5 \
+  list --plugin-data "$FDATA" --root "$REPO_A"
 
 CDATA="$TEST_TMPDIR/corrupt-payload-data"
 CDIR="$CDATA/audit-automation-gaps/$A_KEY"
@@ -556,9 +499,8 @@ mkdir -p "$CDIR"
 printf 'corrupt-not-json\n' >"$CDIR/findings-c1.json"
 printf 'c1\n' >"$CDIR/latest"
 printf '{"run_id":"c1"}\n' >"$CDIR/history.jsonl"
-rc=0
-OUT=$(run read --plugin-data "$CDATA" --root "$REPO_A" 2>&1) || rc=$?
-assert_exit "read exits 5 when the findings payload does not parse" 5 "$rc"
+expect_run "read exits 5 when the findings payload does not parse" 5 \
+  read --plugin-data "$CDATA" --root "$REPO_A"
 assert_contains "the report says the payload cannot be trusted" "$OUT" "cannot be trusted"
 assert_not_contains "the corrupt bytes are never served" "$OUT" "corrupt-not-json"
 
@@ -571,9 +513,8 @@ while [[ "$i" -le 99 ]]; do
   : >"$CAPDIR/findings-cap-$i.json"
   i=$((i + 1))
 done
-rc=0
-OUT=$(run write --plugin-data "$CAPDATA" --root "$REPO_A" --run-id cap --findings "$GOOD" 2>&1) || rc=$?
-assert_exit "an exhausted suffix range exits 5, not the usage code" 5 "$rc"
+expect_run "an exhausted suffix range exits 5, not the usage code" 5 \
+  write --plugin-data "$CAPDATA" --root "$REPO_A" --run-id cap --findings "$GOOD"
 assert_contains "the refusal names the run id whose names are taken" "$OUT" "run id: cap"
 
 ENVELOPE=$(run read --plugin-data "$DATA" --root "$REPO_A" --run-id run-0001)
@@ -604,9 +545,7 @@ PODIR="$POISON/audit-automation-gaps/$A_KEY"
 mkdir -p "$PODIR"
 run write --plugin-data "$POISON" --root "$REPO_A" --run-id clean --findings "$GOOD" >/dev/null 2>&1
 printf '../../etc/passwd\n' >"$PODIR/latest"
-rc=0
-OUT=$(run read --plugin-data "$POISON" --root "$REPO_A" 2>&1) || rc=$?
-assert_exit "a poisoned latest pointer is refused" 2 "$rc"
+expect_run "a poisoned latest pointer is refused" 2 read --plugin-data "$POISON" --root "$REPO_A"
 assert_contains "the refusal names the plain-segment rule" "$OUT" "plain path segment"
 
 BROKEN_PTR="$TEST_TMPDIR/broken-pointer.sh"
@@ -654,31 +593,26 @@ done
 if PATH="$NOJQ_BIN" bash -c 'command -v git >/dev/null 2>&1 && ! command -v jq >/dev/null 2>&1' 2>/dev/null; then
   NOJQ_DATA="$TEST_TMPDIR/nojq-data"
   run write --plugin-data "$NOJQ_DATA" --root "$REPO_A" --run-id nojq --findings "$GOOD" >/dev/null 2>&1
-  rc=0
-  OUT=$(run read --plugin-data "$NOJQ_DATA" --root "$REPO_A" 2>&1) || rc=$?
-  assert_exit "the stored run this case reads back is valid while jq is present" 0 "$rc"
+  expect_run "the stored run this case reads back is valid while jq is present" 0 \
+    read --plugin-data "$NOJQ_DATA" --root "$REPO_A"
 
-  rc=0
-  OUT=$(PATH="$NOJQ_BIN" run read --plugin-data "$NOJQ_DATA" --root "$REPO_A" 2>&1) || rc=$?
-  assert_exit "read exits 2 with no jq, the prerequisite code and not the damaged-state one" 2 "$rc"
+  PATH="$NOJQ_BIN" expect_run "read exits 2 with no jq, the prerequisite code and not the damaged-state one" 2 \
+    read --plugin-data "$NOJQ_DATA" --root "$REPO_A"
   assert_contains "the refusal names jq as the missing prerequisite" "$OUT" "jq is required"
   assert_not_contains "a valid stored run is never blamed for a missing jq" \
     "$OUT" "cannot be trusted"
   assert_not_contains "and nothing claims an outside writer touched the artifact" \
     "$OUT" "something outside this script wrote it"
 
-  rc=0
-  OUT=$(PATH="$NOJQ_BIN" run list --plugin-data "$NOJQ_DATA" --root "$REPO_A" 2>&1) || rc=$?
-  assert_exit "list still answers with no jq, because it uses none" 0 "$rc"
+  PATH="$NOJQ_BIN" expect_run "list still answers with no jq, because it uses none" 0 \
+    list --plugin-data "$NOJQ_DATA" --root "$REPO_A"
   assert_contains "and it serves the recorded run" "$OUT" '"run_id":"nojq"'
 
-  rc=0
-  OUT=$(PATH="$NOJQ_BIN" run paths --plugin-data "$NOJQ_DATA" --root "$REPO_A" 2>&1) || rc=$?
-  assert_exit "paths still answers with no jq, because it uses none" 0 "$rc"
+  PATH="$NOJQ_BIN" expect_run "paths still answers with no jq, because it uses none" 0 \
+    paths --plugin-data "$NOJQ_DATA" --root "$REPO_A"
 
-  rc=0
-  OUT=$(PATH="$NOJQ_BIN" run write --plugin-data "$NOJQ_DATA" --root "$REPO_A" --run-id nojq-2 --findings "$GOOD" 2>&1) || rc=$?
-  assert_exit "write exits 2 with no jq" 2 "$rc"
+  PATH="$NOJQ_BIN" expect_run "write exits 2 with no jq" 2 \
+    write --plugin-data "$NOJQ_DATA" --root "$REPO_A" --run-id nojq-2 --findings "$GOOD"
   assert_contains "write names jq too" "$OUT" "jq is required"
 else
   skip "read exits 2 with no jq, the prerequisite code and not the damaged-state one" \

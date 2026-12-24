@@ -1491,8 +1491,8 @@ since each prescribes a request the model refuses.
   `thinking: {"type": "disabled"}` together with a per-message effort change. The reach is the
   third arm's: instruction surfaces that prescribe Messages API requests. Remediate as on the third
   arm: drop whichever operand the surface does not need, the disable or the per-turn change.
-  Pointer: [effort: change effort mid-conversation
-  (beta)](https://platform.claude.com/docs/en/build-with-claude/effort#change-effort-mid-conversation-beta).
+  Pointer: [per-message effort:
+  errors](https://platform.claude.com/docs/en/build-with-claude/effort-per-message#errors).
   As of: 2026-10-10. Recheck trigger: that section changes which thinking settings it names for
   Haiku 5.5 alongside a per-message effort change.
 - **Remediate:** on the Opus 5 arm, lower the effort to `high` or below, or leave thinking on, and
@@ -1583,15 +1583,15 @@ Severity `warning`.
 - **On an API surface, the remediation may offer the per-message effort route, never with
   `between_tools`.** Offer it where the model supports it. Never offer it to a surface that sends
   `between_tools`: that combination is I17's third arm, not this row. Pointer: for the
-  per-message route, see [effort: change effort mid-conversation
-  (beta)](https://platform.claude.com/docs/en/build-with-claude/effort#change-effort-mid-conversation-beta);
+  per-message route, see [per-message effort: change the effort
+  level](https://platform.claude.com/docs/en/build-with-claude/effort-per-message#change-the-effort-level);
   for the `between_tools` combination, see the [Sonnet 5.5 guide, calibrate
   effort](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#calibrate-effort).
 - **Nor with thinking disabled where the model's docs refuse that pairing.** Never recommend a
   per-message effort change to a surface whose request disables thinking on a model whose docs
   refuse that pairing; that combination is I17's second `haiku-5-5` widening, not this row.
-  Pointer: [effort: change effort mid-conversation
-  (beta)](https://platform.claude.com/docs/en/build-with-claude/effort#change-effort-mid-conversation-beta).
+  Pointer: [per-message effort:
+  errors](https://platform.claude.com/docs/en/build-with-claude/effort-per-message#errors).
 - **Reach differs by half, and this is the whole of it.** The effort half reaches every surface, with
   Claude Code surfaces carved out above. **The thinking half reaches API and Agent SDK surfaces
   only.** A Claude Code surface prescribing a mid-session thinking toggle is **out of reach of
