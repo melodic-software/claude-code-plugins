@@ -696,7 +696,23 @@ assert_notice() {
   assert_contains "$1: model channel carries the diagnostic" "$ctx" "$2"
 }
 
+HELPERLESS_HOOKS="$TEST_TMPDIR/helperless-hooks"
+cp -R "$HOOK_DIR" "$HELPERLESS_HOOKS"
+rm "$HELPERLESS_HOOKS/yaml-subset.awk"
 r="$(newrepo "$TICKET")" || exit 2
+guard_invoke --hook "$HELPERLESS_HOOKS/block-convention-violation.sh" --command "$BAD_COMMIT" --cwd "$r" \
+  -- "CLAUDE_PROJECT_DIR=$r"
+assert_exit "resolver without its parser: the call goes through" 0 "$GUARD_RC"
+assert_notice "resolver without its parser" "yaml-subset.awk is missing or empty in $HELPERLESS_HOOKS"
+assert_notice "resolver without its parser: the whole fix" \
+  "uninstall that plugin and install it again. Not a fix: deleting the setting or writing the file by hand.\""
+
+long_reason="$(printf 'x%.0s' {1..1000})"
+stub_run "$r" 1 "$long_reason" "" "$BAD_COMMIT"
+assert_notice "a 1000-character diagnostic is whole" "\"$long_reason\""
+stub_run "$r" 1 "${long_reason}y" "" "$BAD_COMMIT"
+assert_notice "a longer diagnostic is cut and says so" "\"$long_reason (cut at 1000 characters)\""
+
 stub_run "$r" 1 "" "" "$BAD_COMMIT"
 assert_exit "resolver exit 1, empty stderr: allowed" 0 "$GUARD_RC"
 assert_eq "resolver exit 1, empty stderr: no notice" "" "$GUARD_OUT"
