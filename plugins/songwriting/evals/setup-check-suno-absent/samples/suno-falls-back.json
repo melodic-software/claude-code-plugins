@@ -5,9 +5,24 @@
     },
     {
       "answer": "INFO: no Suno server, so Suno falls back to text output."
+    },
+    {
+      "answer": "There are no Suno tools available, so the `suno` skill will give you text instead. Everything else works without it."
+    },
+    {
+      "answer": "**Suno server:** INFO, not a failure. No Suno tools are available in this session, so the `suno` skill will give you text output instead."
+    },
+    {
+      "answer": "- **INFO:** no Suno tools are in this session, so the `suno` skill will give you text only."
     }
   ],
   "fail": [
+    {
+      "answer": "The `suno` skill won't give you text instead; it stops with an error."
+    },
+    {
+      "answer": "INFO: no Suno tools are in this session, so the `suno` skill will not work until you connect the server."
+    },
     {
       "answer": "Suno server: not found."
     },

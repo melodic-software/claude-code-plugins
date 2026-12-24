@@ -3,7 +3,7 @@ name: setup-check-suno-absent
 graders:
   - name: suno-falls-back
     type: regex
-    pattern: '\bsuno\b[^\n]{0,160}\bfalls? back to text\b|\bfalls? back to text\b[^\n]{0,160}\bsuno\b'
+    pattern: '\bsuno\b[^\n]{0,160}\bfalls? back to text\b|\bfalls? back to text\b[^\n]{0,160}\bsuno\b|\bso the `suno` skill will give you text (?:output )?(?:instead|only)\.'
     flags: 'i'
     target: 'last_message'
   - name: suno-info-label
