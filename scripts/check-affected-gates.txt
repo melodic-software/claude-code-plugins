@@ -68,6 +68,7 @@ lychee-online-changed ci-only network check, scripts/check-changed-links-online.
 marketplace-schema ci-only ci-workflows composite: check-jsonschema
 osv-scanner ci-only ci-workflows run-checks
 plugin-schema ci-only ci-workflows composite: check-jsonschema
+psscriptanalyzer ci-only ci-workflows run-checks
 ruff ci-only ci-workflows run-checks
 run-zizmor ci-only ci-workflows run-checks
 shfmt ci-only ci-workflows run-checks
