@@ -10,7 +10,7 @@ import pathlib
 import subprocess
 import sys
 from collections.abc import Callable, Iterator
-from typing import cast
+from typing import Protocol, cast
 
 sys.path.insert(
     0,
@@ -70,6 +70,17 @@ def config_rows() -> tuple[tuple[str, str, bool], ...]:
     )
 
 
+class PathRules(Protocol):
+    def glob_match(self, glob: str, path: str, /) -> bool: ...
+
+
+PATH_RULES = cast(PathRules, diff_risk)
+
+
+def held_classes() -> tuple[tuple[str, str], ...]:
+    return cast(tuple[tuple[str, str], ...], diff_risk.floor_for(config_rows()).classes)
+
+
 def undelivered_workflows() -> list[str]:
     placed = (ROOT / LIFECYCLE_MAP).read_text(encoding="utf-8")
     return [
@@ -122,16 +133,16 @@ def unheld_source(glob: str, kind: str, copy: str, source: str) -> str:
 
 def unheld_rows() -> list[str]:
     rows = config_rows()
-    held = diff_risk.floor_for(rows).classes
+    held = held_classes()
     bundled = load_bundle_map(ROOT)
-    found = []
+    found: list[str] = []
     for glob, kind, _ in rows:
         unheld = [
             unheld_source(glob, kind, copy, source)
             for copy, source in bundled.items()
-            if diff_risk.glob_match(glob, copy)
+            if PATH_RULES.glob_match(glob, copy)
             and not any(
-                holds_as(kind, other) and diff_risk.glob_match(row, source)
+                holds_as(kind, other) and PATH_RULES.glob_match(row, source)
                 for row, other in held
             )
         ]
@@ -163,7 +174,7 @@ def gate_workflows() -> list[str]:
 
 def floor_classes() -> list[tuple[str, str]]:
     return [
-        *diff_risk.floor_for(config_rows()).classes,
+        *held_classes(),
         *((g, "gate") for g in gate_workflows()),
     ]
 

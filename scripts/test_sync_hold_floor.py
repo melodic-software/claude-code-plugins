@@ -1,6 +1,6 @@
 # test-scope: scripts/sync-hold-floor.py scripts/eval_grader_bundle_map.py scripts/lib/plugin_bundle_manifests.py scripts/plugin-bundles.d/* scripts/*-parts.txt scripts/upstream-drift-vendored-report.sh
 # test-scope: docs/conventions/* docs/upstream/* lib/cdn-pins/* lib/publish-gate.mjs automation.json .github/*.json .github/actions/log-api-budget/* .github/scripts/*
-# test-scope: plugins/architecture/* plugins/improvement/scripts/* plugins/work-items/scripts/charge-words.json plugins/source-control/lib/* plugins/source-control/skills/babysit-prs/scripts/*
+# test-scope: plugins/architecture/* plugins/improvement/scripts/* plugins/work-items/scripts/charge-words.json plugins/source-control/lib/* plugins/source-control/skills/babysit-prs/scripts/* plugins/source-control/.claude-plugin/plugin.json .github/workflows/*
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts/sync-hold-floor.py"
 
 _SPEC = importlib.util.spec_from_file_location("sync_hold_floor", SCRIPT)
+assert _SPEC and _SPEC.loader
 sync = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(sync)
 
@@ -41,14 +42,14 @@ class ARowHoldsAFileThatExists(unittest.TestCase):
 
     def check(self, *rows: tuple[str, str]) -> tuple[int, str]:
         output = io.StringIO()
+        nothing: dict[str, str] = {}
+        configured = tuple((glob, kind, True) for glob, kind in rows)
         with (
             mock.patch.object(sync, "ROOT", self.root),
             mock.patch.object(sync, "WORKFLOWS", self.root / ".github/workflows"),
-            mock.patch.object(sync, "BLOCKS", {}),
-            mock.patch.object(sync, "WHOLE_FILES", {}),
-            mock.patch.object(
-                sync, "config_rows", return_value=tuple((*row, True) for row in rows)
-            ),
+            mock.patch.object(sync, "BLOCKS", nothing),
+            mock.patch.object(sync, "WHOLE_FILES", nothing),
+            mock.patch.object(sync, "config_rows", return_value=configured),
             contextlib.redirect_stdout(output),
         ):
             return sync.main(["--check"]), output.getvalue()
