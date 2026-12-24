@@ -502,7 +502,7 @@ def withhold:
   if (.package != "-" and (.package | vf | not))
      or ((.publisher | IN("-", "local", "unscoped", "pypi", "library") | not) and (.publisher | vf | not))
   then . + {package: "-", pin: "unparsed", publisher: "-"} else . end;
-# Default-ignorable code points: https://www.unicode.org/Public/UCD/latest/ucd/DerivedCoreProperties.txt
+# Default-ignorable code points, plus DEL, C1 and the line separators: https://www.unicode.org/Public/UCD/latest/ucd/DerivedCoreProperties.txt
 def invisible_re:
   [[127, 159], [173, 173], [847, 847], [1564, 1564], [4447, 4448], [6068, 6069], [6155, 6159],
    [8203, 8207], [8232, 8238], [8288, 8303], [12644, 12644], [65024, 65039], [65279, 65279],

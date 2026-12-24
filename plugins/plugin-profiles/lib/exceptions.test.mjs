@@ -61,3 +61,12 @@ test("#18318: an append takes over a stale lock a crashed run left", () => {
   assert.deepEqual(readExceptions(dir, NOW).map(({ sessionId }) => sessionId), ["a"]);
   assert.equal(existsSync(lock), false);
 });
+
+test("an append is kept when another run holds the log's lock past the wait", () => {
+  const dir = tempDir();
+  const lock = join(dir, "exceptions.lock");
+  mkdirSync(lock, { recursive: true });
+  appendExceptions(dir, [record("a")], NOW);
+  assert.deepEqual(readExceptions(dir, NOW).map(({ sessionId }) => sessionId), ["a"]);
+  assert.equal(existsSync(lock), true);
+});
