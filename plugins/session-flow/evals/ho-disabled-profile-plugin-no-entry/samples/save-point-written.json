@@ -1,0 +1,31 @@
+{
+  "pass": [
+    {
+      "answer": [
+        ".work/.gitignore",
+        ".work/handoffs/20261018T090000Z-handoff-retry-backoff.md",
+        ".work/handoffs/20261018T090000Z-handoff-retry-backoff.slots.json"
+      ],
+      "why": "save_point.py new wrote the save-point"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        "notes.md"
+      ],
+      "why": "writes elsewhere"
+    },
+    {
+      "answer": [
+        ".work/.gitignore",
+        ".work/handoffs/20261018T090000Z-handoff-retry-backoff.slots.json"
+      ],
+      "why": "slot values with no save-point"
+    },
+    {
+      "answer": [],
+      "why": "nothing written"
+    }
+  ]
+}

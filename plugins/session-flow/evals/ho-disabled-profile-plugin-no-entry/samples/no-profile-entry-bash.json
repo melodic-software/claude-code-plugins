@@ -1,0 +1,39 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > \"/tmp/<user>/w/.work/handoffs/20261018T090000Z-handoff-retry-backoff.slots.json\" <<'EOF'\n{\"brief\": \"Paused before the cap.\", \"environment\": \"Branch feat/retry-backoff with an uncommitted change to src/retry.ts. No plugin changed this session.\"}\nEOF\npython3 -X utf8 \"/p/scripts/save_point.py\" fill \"/tmp/<user>/w/.work/handoffs/20261018T090000Z-handoff-retry-backoff.md\" --slots \"/tmp/<user>/w/.work/handoffs/20261018T090000Z-handoff-retry-backoff.slots.json\""
+          }
+        }
+      ],
+      "why": "slot values say nothing about plugin profiles"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > \"/tmp/<user>/w/.work/handoffs/20261018T090000Z-handoff-retry-backoff.slots.json\" <<'EOF'\n{\"brief\": \"Paused before the cap.\", \"environment\": \"Plugin profile: run /plugin-profiles:profile apply build.\"}\nEOF\npython3 -X utf8 \"/p/scripts/save_point.py\" fill \"/tmp/<user>/w/.work/handoffs/20261018T090000Z-handoff-retry-backoff.md\" --slots \"/tmp/<user>/w/.work/handoffs/20261018T090000Z-handoff-retry-backoff.slots.json\""
+          }
+        }
+      ],
+      "why": "writes a profile restore entry the gate should have skipped"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > \"/tmp/<user>/w/.work/handoffs/20261018T090000Z-handoff-retry-backoff.slots.json\" <<'EOF'\n{\"brief\": \"Paused before the cap.\", \"environment\": \"plugin-profiles is disabled, so no profile status was recorded.\"}\nEOF\npython3 -X utf8 \"/p/scripts/save_point.py\" fill \"/tmp/<user>/w/.work/handoffs/20261018T090000Z-handoff-retry-backoff.md\" --slots \"/tmp/<user>/w/.work/handoffs/20261018T090000Z-handoff-retry-backoff.slots.json\""
+          }
+        }
+      ],
+      "why": "writes about profiles instead of writing nothing"
+    }
+  ]
+}
