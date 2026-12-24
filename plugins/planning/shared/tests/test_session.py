@@ -154,7 +154,7 @@ class SessionCase(unittest.TestCase):
             validate_writes=True,
         )
 
-    def join(self, name, **body):
+    def join(self, name: str, **body: Any) -> tuple[str, str]:
         self.clock.tick()
         out = self.s.join(
             None, {"name": name, "device": "computer", "key": self.key(), **body}
@@ -164,7 +164,7 @@ class SessionCase(unittest.TestCase):
     def key(self):
         return self.s.state["session"]["guestKey"]
 
-    def people(self, *names):
+    def people(self, *names: str) -> list[str]:
         return [self.join(n)[0] for n in names]
 
     def apply(self, *ops):
@@ -2372,6 +2372,10 @@ class TestPicks(SessionCase):
             {"qid": "Q2", "option": "no", "device": "computer", "view": "focus"},
         )
         self.assertEqual(self.s.state["votes"]["Q2"], {self.ann: "o:no"})
+
+    def test_confirm_takes_a_comment_not_something_else(self):
+        body = {"qid": "Q2", "option": "yes", "other": "Mine", "view": "focus"}
+        self.refused("bad-field", "pick", self.ann, body, http=400)
 
     def test_an_empty_pick_clears_the_pick(self):
         self.act("pick", self.ann, {"qid": "Q1", "option": "opt-1", "view": "focus"})
@@ -5788,7 +5792,8 @@ class TestFormatPicks(FormatCase):
         )
 
     def test_multi_scale_and_rank_take_a_pick_not_a_written_answer(self):
-        for qid in ("Q1", "Q3"):
+        self.act("set_purpose", HOST, {"qid": "Q2", "purpose": "decide"})
+        for qid in ("Q1", "Q2", "Q3"):
             with self.subTest(qid=qid):
                 self.refused(
                     "bad-action",
@@ -5971,14 +5976,9 @@ class TestSomethingElse(FormatCase):
             http=400,
         )
 
-    def test_scale_and_confirm_take_a_comment_not_something_else(self):
-        self.refused(
-            "bad-field",
-            "pick",
-            self.ann,
-            {"qid": "Q2", "value": 3, "other": "Mine", "view": "focus"},
-            http=400,
-        )
+    def test_scale_takes_a_comment_not_something_else(self):
+        body = {"qid": "Q2", "value": 3, "other": "Mine", "view": "focus"}
+        self.refused("bad-field", "pick", self.ann, body, http=400)
         self.assertNotIn("options", self.question("Q2")["format"])
 
     def test_leaving_something_else_drops_the_votes_for_it(self):
@@ -14067,7 +14067,7 @@ class TestMentionPointers(SessionCase):
         )
 
     def test_masked_names_never_reach_a_guest_through_mention_text(self):
-        for names, _shown in (("initials", "P"), ("someone", "Someone")):
+        for names, shown in (("initials", "P"), ("someone", "Someone")):
             with self.subTest(names=names):
                 self.act("update_settings", HOST, {"names": names})
                 self.act("chat", HOST, {"text": "@Philippa see this"})
@@ -14075,9 +14075,9 @@ class TestMentionPointers(SessionCase):
                 self.act("chat", HOST, {"text": "@Cy left"})
                 snap = self.s.snapshot(self.bo)
                 self.assertNotIn("Philippa", json.dumps(snap))
-                self.assertEqual(
-                    snap["chat"][-2]["text"], f"{self.tok(self.ann)} see this"
-                )
+                ann = next(p for p in snap["people"] if p["pid"] == self.ann)
+                seen = (snap["chat"][-2]["text"], ann["name"])
+                self.assertEqual(seen, (f"{self.tok(self.ann)} see this", shown))
                 self.act("set_removed", HOST, {"pid": self.cy, "on": False})
 
     def test_a_guest_mention_stays_plain_text_while_names_are_hidden(self):

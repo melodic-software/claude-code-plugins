@@ -182,7 +182,7 @@ run_apply() {
   log "1. Diff the vendor baseline against prior HEAD to surface changed guidance:"
   log "     git diff HEAD -- \"$VENDOR_FILE\""
   log "2. Integrate deltas into the distilled SKILL.md body (preserve its framing)."
-  log "3. Bump the playbooks plugin version in its .claude-plugin/plugin.json so consumers update."
+  log "3. Add a changelog fragment under .changes/playbooks/ (playbooks is in scripts/fragment-plugins.txt) so the next release ships the change to consumers."
   log "4. Commit: chore(playbooks): sync skill-authoring pack to upstream v${upstream_ver}"
   return 0
 }

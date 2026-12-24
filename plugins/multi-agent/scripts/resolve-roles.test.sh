@@ -229,7 +229,7 @@ printf 'schema: 1\nroles:\n  worker:\n    effort: low\n' >"$T/malformed/repo/doc
 out="$(run malformed worker --session-model opus)"
 assert_eq "malformed layer still exits 0" 0 "$?"
 assert_contains "malformed layer is named with its line" "$out" 'team layer skipped:'
-assert_contains "malformed layer state is skipped" "$out" '"layer":"team"'
+assert_contains "malformed layer state is skipped" "$out" '"layer":"team","path":"'"$T/malformed/repo/docs/conventions/multi-agent.yaml"'","state":"skipped"'
 assert_contains "the personal override still applies" "$out" '"effort":"low"'
 
 fixture schema

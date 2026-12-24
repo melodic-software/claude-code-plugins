@@ -75,8 +75,10 @@ RECORD_JS = r"""
   let webm = null;
   let wav = null;
   if (recordSeconds > 0) {
-    const canvas = document.getElementById("screen");
-    if (!canvas || !canvas.captureStream) return { error: "canvas captureStream is unavailable", shots };
+    const canvases = document.querySelectorAll("canvas");
+    const canvas = document.getElementById("screen") || (canvases.length === 1 ? canvases[0] : null);
+    if (!canvas) return { error: 'no canvas to record: give the visible canvas id="screen"', shots };
+    if (!canvas.captureStream) return { error: "canvas captureStream is unavailable", shots };
     const fps = 30;
     const manual = canvas.captureStream(0).getVideoTracks()[0];
     const stream = new MediaStream([manual]);
@@ -548,7 +550,7 @@ def capture_scene(
         shutil.rmtree(served, ignore_errors=True)
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("scene", help="self-contained scene HTML")
     parser.add_argument(
