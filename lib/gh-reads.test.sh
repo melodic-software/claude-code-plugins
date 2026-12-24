@@ -404,6 +404,14 @@ within "secondary-doubling: the repeat is stored as the last cool-down" "$ST/sec
 fresh
 now=$(date -u +%s)
 mkdir -p "$ST"
+printf '%s 300\n' $((now - 400)) >"$ST/secondary-last"
+printf secondary >"$STUB/mode"
+DELAY=3 RESET=$((now + 3)) probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+within "secondary-doubling: a primary reset that passes during the call keeps the 600 s" "$ST/cooldown-core" $((now + 603)) $((now + 605))
+
+fresh
+now=$(date -u +%s)
+mkdir -p "$ST"
 printf '%s 300\n' $((now - 10)) >"$ST/secondary-last"
 printf secondary >"$STUB/mode"
 RESET=$((now - 10)) RETRY=30 probe api repos/acme/app/pulls/7 >/dev/null 2>&1

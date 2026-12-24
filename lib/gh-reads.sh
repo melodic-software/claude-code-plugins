@@ -445,7 +445,7 @@ settle() {
   [[ -n $status || -z $ef ]] || status=$(grep -oE 'HTTP [0-9]{3}' "$ef" | tail -1 | cut -c6-)
   [[ -n $status || -n $ef ]] || return 0
   decide "$url" "$b" "$ef" "$now" "$default_s" "$default_s" "$search_s"
-  ((latched && until > now)) || return 0
+  ((latched)) || return 0
   if ((sec)); then
     sl=$st/secondary-last$sfx
     { read -r set secs _ <"$sl"; } 2>/dev/null
@@ -453,9 +453,10 @@ settle() {
     if [[ -z $set ]] || ((now >= set + secs)); then
       [[ -n $set ]] && ((now - set - secs <= 3600 && now + 2 * secs > until)) && until=$((now + 2 * secs))
       (((until - now) > cap_s)) && until=$((now + cap_s))
-      printf '%s %s\n' "$now" "$((until - now))" >"$sl.tmp$$" && mv -f "$sl.tmp$$" "$sl"
+      ((until > now)) && printf '%s %s\n' "$now" "$((until - now))" >"$sl.tmp$$" && mv -f "$sl.tmp$$" "$sl"
     fi
   fi
+  ((until > now)) || return 0
   (((until - now) > cap_s)) && until=$((now + cap_s))
   if ((server)); then
     sl=$st/server-error-last$sfx
