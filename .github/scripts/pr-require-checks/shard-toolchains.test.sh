@@ -66,4 +66,8 @@ run_case "demovideo and visualcheck suites map cleanly" \
   '["plugins/playwright/skills/demo-video/scripts/demo-video.test.sh","plugins/testing/skills/check-visual-parity/v.test.sh"]' \
   8 12 '["scope-1"]' '{"scope-1":"visualcheck demovideo"}'
 
+run_case "the ui-defects harness brings its packages and Chromium" \
+  '["plugins/testing/evals/ui-defects/harness/harness.test.sh"]' \
+  8 12 '["scope-1"]' '{"scope-1":"browser uidefects"}'
+
 test_harness::report

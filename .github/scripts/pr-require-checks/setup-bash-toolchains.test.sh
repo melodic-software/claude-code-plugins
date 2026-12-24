@@ -64,7 +64,7 @@ run_setup() {
   rc=$?
 }
 
-run_setup "animation duckdb visualcheck browser lefthook demovideo mediarender" RUNNER_ARCH=X64 PLAYWRIGHT_CACHE_HIT=false
+run_setup "animation duckdb visualcheck browser uidefects lefthook demovideo mediarender" RUNNER_ARCH=X64 PLAYWRIGHT_CACHE_HIT=false
 if [[ "$rc" -eq 0 ]] &&
   grep -qF 'python -m pip install --user --only-binary=:all: --require-hashes --requirement .github/requirements-ci.txt --requirement plugins/animation/requirements.txt --requirement plugins/playwright/skills/demo-video/requirements.txt --requirement lib/media-render/requirements.txt' "$TMP/calls.log" &&
   grep -qF 'node node_modules/playwright/cli.js install --only-shell chromium' "$TMP/calls.log" &&
@@ -72,6 +72,7 @@ if [[ "$rc" -eq 0 ]] &&
   grep -qF 'install-ffmpeg' "$TMP/calls.log" &&
   grep -qF 'install-lefthook' "$TMP/calls.log" &&
   grep -qF 'install-visualcheck install --deps-dir .work' "$TMP/calls.log" &&
+  grep -qF 'npm ci --prefix plugins/testing/evals/ui-defects/harness --omit=peer --ignore-scripts' "$TMP/calls.log" &&
   grep -qF "$TMP/rt/duckdb" "$TMP/ghpath" &&
   grep -qF "$TMP/home/.local/bin" "$TMP/ghpath"; then
   ok "installs every requested toolchain and updates GITHUB_PATH"
@@ -89,7 +90,7 @@ fi
 run_setup "" PLAYWRIGHT_CACHE_HIT=true
 if [[ "$rc" -eq 0 ]] &&
   grep -qF 'python -m pip install --user --only-binary=:all: --require-hashes --requirement .github/requirements-ci.txt' "$TMP/calls.log" &&
-  ! grep -qE 'install-(ffmpeg|lefthook|visualcheck)|node_modules/playwright/cli\.js|duckdb' "$TMP/calls.log"; then
+  ! grep -qE 'install-(ffmpeg|lefthook|visualcheck)|ui-defects|node_modules/playwright/cli\.js|duckdb' "$TMP/calls.log"; then
   ok "base-only invocation skips conditional toolchains"
 else
   bad "base-only invocation skips conditional toolchains" "rc=$rc log=$(tr '\n' '|' <"$TMP/calls.log")"

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/testing/evals/ui-defects/* plugins/testing/evals/fixtures/ui-defects/*
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -12,6 +13,7 @@ while [[ -n "$ROOT" && ! -f "$ROOT/.claude-plugin/marketplace.json" ]]; do ROOT=
 skip() {
   if [[ "${UI_DEFECTS_REQUIRE:-}" == 1 ]]; then
     echo "FAIL (UI_DEFECTS_REQUIRE=1, nothing measured): $1" >&2
+    echo "Fix: install what is missing. Unsetting UI_DEFECTS_REQUIRE is not a fix." >&2
     exit 1
   fi
   echo "SKIP: NOTHING MEASURED, this pass proves nothing: $1 (set UI_DEFECTS_REQUIRE=1 to fail instead)" >&2

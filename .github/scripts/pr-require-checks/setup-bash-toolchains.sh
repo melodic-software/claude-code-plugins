@@ -32,6 +32,10 @@ if [[ "$partition_needs" == *visualcheck* ]]; then
   bash plugins/testing/skills/check-visual-parity/scripts/visual-compare.sh install --deps-dir .work
 fi
 
+if [[ "$partition_needs" == *uidefects* ]]; then
+  npm ci --prefix plugins/testing/evals/ui-defects/harness --omit=peer --ignore-scripts
+fi
+
 install_ffmpeg_and_duckdb "$partition_needs"
 
 if [[ "$partition_needs" == *lefthook* ]]; then
