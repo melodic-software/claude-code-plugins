@@ -57,80 +57,11 @@ ip_parse_paths_each() {
 _ip_parse_paths_run() {
   local each="$1"
   shift
-  awk -v each="$each" '
-    function emit(v,   a, b) {
-      gsub(/^[[:space:]]+/, "", v); gsub(/[[:space:]]+$/, "", v)
-      a = substr(v, 1, 1); b = substr(v, length(v), 1)
-      if (length(v) > 1 && ((a == "\"" && b == "\"") || (a == "'"'"'" && b == "'"'"'")))
-        v = substr(v, 2, length(v) - 2)
-      if (v == "") return
-      if (each) printf "%s\t", FILENAME
-      print v
-    }
-    function emit_list(line,   part, depth, q, n, i, c) {
-      part = ""; depth = 0; q = ""
-      n = length(line)
-      for (i = 1; i <= n; i++) {
-        c = substr(line, i, 1)
-        if (q != "") { if (c == q) q = ""; part = part c; continue }
-        if ((c == "\"" || c == "'"'"'") && part ~ /^[[:space:]]*$/) { q = c; part = part c; continue }
-        if (c == "{") depth++
-        else if (c == "}") depth--
-        else if (c == "," && depth == 0) { emit(part); part = ""; continue }
-        part = part c
-      }
-      emit(part)
-    }
-    # A file whose first line is not `---` has no frontmatter, and the closing
-    # `---` ends the parse, so every rule below runs inside the frontmatter.
-    FNR == 1 { done = 0; inpaths = 0 }
-    done { next }
-    FNR == 1 && $0 != "---" { done = 1; next }
-    FNR == 1 { next }
-    $0 == "---" { done = 1; next }
-
-    /^paths:[[:space:]]*\[/ {
-      line = $0
-      sub(/^paths:[[:space:]]*\[/, "", line)
-      # Drop the final `]` and anything after it. Using the LAST one keeps a
-      # bracket expression inside a glob (`a[bc].ts`) intact.
-      sub(/\][^]]*$/, "", line)
-      emit_list(line)
-      next
-    }
-
-    /^paths:[[:space:]]*$/ { inpaths = 1; next }
-
-    # The string form. Its quotes wrap the whole list, so they come off before the
-    # split. A value YAML would not read as a one-line string yields no pattern:
-    # a block scalar marker, or an indicator such as the `*` of an unquoted
-    # `**/*.ts`, which ip_frontmatter_problem reports as unparsable.
-    /^paths:[[:space:]]*[^[:space:]]/ {
-      line = $0
-      sub(/^paths:[[:space:]]*/, "", line)
-      c = substr(line, 1, 1)
-      if (c == "\"" || c == "'"'"'") {
-        end = index(substr(line, 2), c)
-        if (end > 0) emit_list(substr(line, 2, end - 1))
-        next
-      }
-      if (c ~ /[*@`|>&!%{#]/) next
-      sub(/[[:space:]]+#.*$/, "", line)
-      if (line ~ /^(~|null|Null|NULL|true|True|TRUE|false|False|FALSE)$/) next
-      emit_list(line)
-      next
-    }
-    inpaths && /^[[:space:]]+-[[:space:]]*/ {
-      v = $0
-      sub(/^[[:space:]]+-[[:space:]]*/, "", v)
-      emit(v)
-      next
-    }
-    inpaths && /^[^[:space:]]/ { inpaths = 0 }
-  ' "$@" 2>/dev/null
+  awk -v each="$each" -f "$IP_LIB_DIR/rule-paths.awk" "$@" 2>/dev/null
 }
 
-IP_FRONTMATTER_AWK="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/rule-frontmatter.awk"
+IP_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+IP_FRONTMATTER_AWK="$IP_LIB_DIR/rule-frontmatter.awk"
 
 # rule-frontmatter.awk rows for front matter Claude Code ignores, so the rule loads unscoped
 # (https://code.claude.com/docs/en/memory#rules-frontmatter-reference).

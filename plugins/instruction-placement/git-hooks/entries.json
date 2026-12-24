@@ -12,7 +12,11 @@
       "script": "index-check.sh",
       "tools": [],
       "rewrites": false,
-      "assets": ["scripts/render-index.sh", "scripts/lib/discover.sh"]
+      "assets": [
+        "scripts/render-index.sh",
+        "scripts/lib/discover.sh",
+        "scripts/lib/rule-paths.awk"
+      ]
     },
     {
       "name": "glob-check",
@@ -22,9 +26,11 @@
       "rewrites": false,
       "assets": [
         "scripts/check-rule-globs.sh",
+        "scripts/rule-glob-regressions.awk",
         "scripts/glob-tools.sh",
         "scripts/lib/discover.sh",
-        "scripts/lib/rule-frontmatter.awk"
+        "scripts/lib/rule-frontmatter.awk",
+        "scripts/lib/rule-paths.awk"
       ]
     }
   ]
