@@ -83,7 +83,7 @@ Dimension semantics (what each tier value grants per dimension) are owned by the
 autonomy table (`/source-control:babysit-prs`, "Autonomy tiers (per action class)"). The merge
 dimension's rung semantics are owned by the loop-lane convention's autonomy
 ladder ([`docs/contracts/loop-lane/README.md`](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/loop-lane/README.md),
-[`topology-autonomy-ladder-policy.md`](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/lib/references/loop-lane/topology-autonomy-ladder-policy.md) and [`topology-autonomy-ladder-exceptions.md`](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/lib/references/loop-lane/topology-autonomy-ladder-exceptions.md) in the marketplace repository).
+`topology-autonomy-ladder-policy.md` and `topology-autonomy-ladder-exceptions.md` in the marketplace repository).
 
 **Precedence: invocation arguments win, except for the two policy-floor keys.** For every loop key
 above but `babysit_loop_merge` and `babysit_loop_trusted_internal_bot_logins`, an invocation
