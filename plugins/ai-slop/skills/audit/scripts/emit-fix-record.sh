@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Exit: 0 on success, 2 on usage error.
 set -euo pipefail
 shopt -s inherit_errexit
 
@@ -25,7 +24,7 @@ Usage: emit-fix-record.sh --out-dir <findings home> --consumed <findings-file> [
   --rows <n>                 rows applied (default 0)
   --outcome <text>           outcome line (default "(none)")
   --not-applied-rows <file>  ready-made table rows for reverted or suppressed findings
-Exit: 0 on success, 2 on usage error.
+Exit: 0 on success, 1 when a file cannot be hashed, 2 on usage error.
 EOF
 }
 
@@ -99,7 +98,10 @@ if [[ -z "$BRANCH" ]]; then
 fi
 
 sha12() {
-  { sha256sum "$1" 2>/dev/null || shasum -a 256 "$1"; } | cut -c1-12
+  { sha256sum "$1" 2>/dev/null || shasum -a 256 "$1"; } | cut -c1-12 || {
+    echo "$ME: cannot hash $1, so no record was written. Fix: make the file readable and have sha256sum or shasum on PATH, then rerun. Not a fix: leaving the file out or writing the record by hand." >&2
+    exit 1
+  }
 }
 
 yaml_scalar() {

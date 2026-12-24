@@ -87,13 +87,14 @@ mkdir -p "$TEST_TMPDIR/no-digest"
 for tool in sha256sum shasum; do
   cat >"$TEST_TMPDIR/no-digest/$tool" <<'EOF'
 #!/usr/bin/env bash
-[[ "${!#}" != *-ai-slop.md ]] || exit 1
+[[ "${!#}" != *-ai-slop.md ]] || exit 127
 printf '0123456789abcdef  %s\n' "${!#}"
 EOF
   chmod +x "$TEST_TMPDIR/no-digest/$tool"
 done
-(cd "$REPO" && PATH="$TEST_TMPDIR/no-digest:$PATH" bash "$REC" --out-dir "$TEST_TMPDIR/no-digest/home" --consumed "$FA" >/dev/null 2>&1)
+no_digest_err="$(cd "$REPO" && PATH="$TEST_TMPDIR/no-digest:$PATH" bash "$REC" --out-dir "$TEST_TMPDIR/no-digest/home" --consumed "$FA" 2>&1 >/dev/null)"
 assert_eq "a consumed file without a digest fails the run" "1" "$?"
+assert_contains "the failure names the script and the file" "$no_digest_err" "emit-fix-record.sh: cannot hash $FA"
 if [[ -e "$TEST_TMPDIR/no-digest/home" ]]; then fail "no record without a digest" "no findings home" "created"; else pass "no record without a digest"; fi
 
 (cd "$REPO" && bash "$REC" --out-dir "$HOME_DIR" >/dev/null 2>&1)
