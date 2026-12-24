@@ -2,7 +2,7 @@
 | [
     (if ($f.roots | type) != "array" or ($f.roots | length) == 0
        then "roots must be a non-empty array" else empty end),
-    (if ($f.roots | map(select(
+    (if ($f.roots | type) == "array" and ($f.roots | map(select(
            type != "string" and
            (type != "object"
             or (keys - ["path", "extensions", "exempt_paths"]) != []
