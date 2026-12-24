@@ -65,13 +65,13 @@ It does **not** carry a four-controller framework, and it never mentions
 line length, so it does not conflict with the books' line-length ranking.
 
 **Still unaudited:** the Berklee Online article, patpattison.com, and OSONG-525,
-distillations nobody has checked against their originals. Two passages rest on
-those sources alone and stay paraphrased: tone of voice as a stability lever,
-and the third phrasing type. (`tone of voice` is also plugin-authored shorthand
-with 0 corpus hits, see
-[book-references](book-references.md) "Vocabulary that is not in the four books".) Where this
-file's wording and the 1991 chapter's wording diverge, the divergence is marked
-in place rather than silently reconciled.
+distillations nobody has checked against their originals. The greedy-spot
+passage on patpattison.com was read 2026-12-23. Two passages rest on those
+sources alone and stay paraphrased: tone of voice as a stability lever, and the
+third phrasing type. (`tone of voice` is also plugin-authored shorthand with 0
+corpus hits, see [book-references](book-references.md) "Vocabulary that is not
+in the four books".) Where this file's wording and the 1991 chapter's wording
+diverge, the divergence is marked in place rather than silently reconciled.
 
 ## Image inventory
 

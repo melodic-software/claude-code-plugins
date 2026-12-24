@@ -228,7 +228,7 @@ def _split_key(content: str, line: int) -> tuple[str, str] | None:
         if rest.startswith(":") and (len(rest) == 1 or rest[1] in " \t"):
             return key, rest[1:].strip()
         return None
-    match = re.match(r"^([^\s:\[\]{}#][^:#]*?):(?:\s+(.*))?$", content)
+    match = re.match(r"^([^\s:\[\]{}#][^:#]*?):(?:\s+([^\u2028\u2029]*))?$", content)
     if match:
         key, rest = match.group(1).strip(), (match.group(2) or "").strip()
     elif content.endswith(":"):
@@ -247,7 +247,9 @@ class _Parser:
     def __init__(self, text: str) -> None:
         self.lines: list[tuple[int, int, str]] = []
         self.depth = 0
-        for number, raw in enumerate(text.removeprefix("\ufeff").splitlines(), 1):
+        for number, raw in enumerate(
+            re.split(r"\r\n|\r|\n", text.removeprefix("\ufeff")), 1
+        ):
             if raw.startswith(("---", "...")):
                 raise YamlSubsetError(number, "document markers are outside the subset")
             stripped = _strip_comment(raw)

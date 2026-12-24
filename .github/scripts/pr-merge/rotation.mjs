@@ -101,7 +101,7 @@ export function ghDownloadArtifact({ repo, token, dir, name, file, env, timeout 
   };
 }
 
-function writeAtomic(path, text) {
+export function writeAtomic(path, text) {
   writeFileSync(`${path}.tmp`, text);
   renameSync(`${path}.tmp`, path);
 }

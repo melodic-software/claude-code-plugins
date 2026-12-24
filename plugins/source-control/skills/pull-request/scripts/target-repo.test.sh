@@ -7,7 +7,7 @@ RESOLVER="${SCRIPT_DIR}/target-repo.sh"
 
 PASS=0
 FAIL=0
-WORKDIR="$(mktemp -d)"
+WORKDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORKDIR"' EXIT
 
 mkdir -p "$WORKDIR/bin"

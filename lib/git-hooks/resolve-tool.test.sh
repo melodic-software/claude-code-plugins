@@ -6,7 +6,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDECODE AI_AGENT
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RT="$HERE/resolve-tool.sh"
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 export HOME="$WORK/home"
@@ -97,6 +97,8 @@ expect "rt_print with files gives one row per file" "demo	lint	adapter:demofmt	s
 mkdir -p "$REPO/docs/conventions/ecosystems"
 printf '%s\n' 'fix-cmd: "touch record-ran <files>"' >"$REPO/docs/conventions/ecosystems/demo.yaml"
 expect "a record at the convention home gets the same note" "demo	format	adapter:demofmt	stubfmt	yes	config demo.cfg; the demo record is not run by hooks; /toolchain:lint and /toolchain:check run it" "$(rt_print format "$REPO")"
+mv "$REPO/docs/conventions/ecosystems/demo.yaml" "$REPO/docs/conventions/ecosystems/demo.org.yaml"
+expect "an org record alone gets the same note" "demo	format	adapter:demofmt	stubfmt	yes	config demo.cfg; the demo record is not run by hooks; /toolchain:lint and /toolchain:check run it" "$(rt_print format "$REPO")"
 rm -r "$REPO/docs"
 
 new_repo

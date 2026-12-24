@@ -14,6 +14,8 @@ cd "${AFFECTED_TESTS_ROOT:-$SCRIPT_DIR/..}" || exit 2
 . "$SCRIPT_DIR/lib/test-git-env.sh" || exit 2
 # shellcheck source=lib/shard-spec.sh
 . "$SCRIPT_DIR/lib/shard-spec.sh" || exit 2
+# shellcheck source=lib/affected-sync-manifests.sh
+. "$SCRIPT_DIR/lib/affected-sync-manifests.sh" || exit 2
 
 NO_SUITE_LIST="${AFFECTED_TESTS_NO_SUITE:-scripts/affected-tests-no-suite.txt}"
 SCOPES_LIST="${AFFECTED_TESTS_SCOPES:-}"
@@ -208,94 +210,6 @@ trap 'rm -rf "$WORK_DIR"' EXIT
 
 declare -A SYNC_SRC_COPIES=()
 declare -A SYNC_SCRIPT_SRC=()
-
-register_sync_block() {
-  local script="$1" src="$2" patterns="$3" pattern match
-  local -a expanded=()
-  if [[ -z "$src" ]]; then
-    echo "error: $script --print-manifest declared copies but no src= — the shared-lib derivation cannot read it." >&2
-    echo "       Teach scripts/affected-tests.sh the new manifest shape; do not hardcode a copy list." >&2
-    exit 2
-  fi
-  SYNC_SCRIPT_SRC["$script"]+="$src"$'\n'
-  if [[ -z "$patterns" ]]; then
-    SYNC_SRC_COPIES["$src"]=""
-    return 0
-  fi
-  while IFS= read -r pattern; do
-    [[ -n "$pattern" ]] || continue
-    if [[ -e "$pattern" ]]; then
-      expanded+=("$pattern")
-      continue
-    fi
-    # shellcheck disable=SC2086 # a manifest entry may still be a glob;
-    for match in $pattern; do
-      [[ -e "$match" ]] && expanded+=("$match")
-    done
-  done <<<"$patterns"
-  if [[ ${#expanded[@]} -eq 0 ]]; then
-    echo "error: $script yielded ZERO copy paths for $src." >&2
-    echo "       An empty derivation is the hardcoded-list failure mode one level up: it would" >&2
-    echo "       silently stop fanning a shared-lib change out to its carrying plugins." >&2
-    exit 2
-  fi
-  printf -v SYNC_SRC_COPIES["$src"] '%s\n' "${expanded[@]}"
-}
-
-build_sync_map() {
-  local script line kind value rc errfile outfile i
-  local -a block_src=() block_patterns=()
-  outfile="$WORK_DIR/print-manifest.out"
-  errfile="$WORK_DIR/print-manifest.err"
-  for script in scripts/sync-*.sh; do
-    [[ -f "$script" && "$script" != *.test.sh ]] || continue
-    rc=0
-    bash "$script" --print-manifest >"$outfile" 2>"$errfile" || rc=$?
-
-    block_src=()
-    block_patterns=()
-    while IFS= read -r line || [[ -n "$line" ]]; do
-      kind="${line%%$'\t'*}"
-      if [[ "$kind" == "$line" ]]; then
-        value=""
-      else
-        value="${line#*$'\t'}"
-      fi
-      case "$kind" in
-        src)
-          block_src+=("$value")
-          block_patterns+=("")
-          ;;
-        copy)
-          if [[ ${#block_src[@]} -eq 0 ]]; then
-            block_src+=("")
-            block_patterns+=("")
-          fi
-          i=$((${#block_src[@]} - 1))
-          block_patterns[i]+="$value"$'\n'
-          ;;
-        *) ;;
-      esac
-    done <"$outfile"
-
-    if ((rc != 0)); then
-      if [[ ! -s "$outfile" ]] && grep -q '^usage:' "$errfile"; then
-        continue
-      fi
-      echo "error: $script --print-manifest failed (exit $rc)." >&2
-      cat "$errfile" >&2
-      exit 2
-    fi
-
-    for i in "${!block_src[@]}"; do
-      register_sync_block "$script" "${block_src[i]}" "${block_patterns[i]}"
-    done
-  done
-  if [[ ${#SYNC_SCRIPT_SRC[@]} -eq 0 ]]; then
-    echo "error: no scripts/sync-*.sh manifests found — shared-lib fan-out would be silently empty." >&2
-    exit 2
-  fi
-}
 
 declare -A AMBIGUOUS=()
 declare -A SYNC_MEMBER=()
@@ -1221,7 +1135,7 @@ changed_from_diff() {
 }
 
 if [[ -n "$print_fanout" ]]; then
-  build_sync_map
+  build_sync_map "$WORK_DIR"
   print_fanout="${print_fanout#./}"
   if [[ -z "${SYNC_SRC_COPIES[$print_fanout]+set}" ]]; then
     echo "error: $print_fanout is not the src of any scripts/sync-*.sh manifest." >&2
@@ -1475,7 +1389,7 @@ run_each() {
   done
 }
 
-build_sync_map
+build_sync_map "$WORK_DIR"
 load_no_suite_patterns
 build_tree_index
 

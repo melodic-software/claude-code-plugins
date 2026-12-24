@@ -191,4 +191,41 @@ describe("checkRetirements", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("reads canonical lib/check-retirements.sh directly and validates scripts/plugin-bundles.txt entries without committed copies", () => {
+    const root = mkdtempSync(join(tmpdir(), "retirements-canonical-"));
+    const write = (rel, content) => {
+      const full = join(root, ...rel.split("/"));
+      mkdirSync(join(full, ".."), { recursive: true });
+      writeFileSync(full, content, "utf8");
+      return full;
+    };
+    try {
+      write("lib/check-retirements.sh", "#!/usr/bin/env bash\necho canonical\n");
+      const files = [
+        write("plugins/demo/retirements.yaml", `${VALID_RECORD}\n`),
+        write("plugins/demo/skills/setup/SKILL.md", "---\n---\nRuns check-retirements.sh\n"),
+        write(
+          "plugins/demo/skills/setup/evals/evals.json",
+          JSON.stringify({ evals: [{ name: "retire", prompt: "covers demo-r001" }] }),
+        ),
+      ];
+      write(
+        "scripts/plugin-bundles.txt",
+        "lib/check-retirements.sh plugins/demo/lib/check-retirements.sh\n",
+      );
+      const okRes = checkRetirements(buildContext(root, files));
+      assert.deepEqual(okRes.failures, []);
+
+      write(
+        "scripts/plugin-bundles.txt",
+        "lib/check-retirements.sh plugins/other/lib/check-retirements.sh\n",
+      );
+      const badRes = checkRetirements(buildContext(root, files));
+      assert.ok(badRes.failures.some((m) => m.includes("missing bundle entry")));
+      assert.ok(badRes.failures.some((m) => m.includes("ships no retirements.yaml")));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

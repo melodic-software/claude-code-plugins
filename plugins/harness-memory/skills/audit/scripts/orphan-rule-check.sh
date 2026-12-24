@@ -18,9 +18,10 @@ Usage: orphan-rule-check.sh [--count|--help]
 
 Orphan = no `paths:` frontmatter (always-loaded), no `description:` frontmatter,
 and no tracked file referencing it. A rule that describes itself is not an orphan;
-path-scoped rules are exempt. Reference search is git-grep over tracked files,
-excluding the in-repo memory tier (`.work/`) and
-the rule's own file. Each finding names the file's provenance (local or synced).
+path-scoped rules are exempt. Rules are read recursively under .claude/rules/.
+Reference search is git-grep over tracked files, excluding the in-repo memory
+tier (`.work/`) and the rule's own file. Each finding names the file's provenance
+(local or synced).
 Advisory — always exits 0.
 EOF
   exit 0
@@ -37,15 +38,14 @@ fi
 cd "$repo_root" || exit 1
 
 orphans=()
-shopt -s nullglob
-for file in .claude/rules/*.md; do
+while IFS= read -r file; do
+  [[ -n "$file" ]] || continue
   rule_frontmatter_declares "$file" paths && continue
   rule_frontmatter_declares "$file" description && continue
   base="${file##*/}"
   local_refs=$(git grep -l -F -- "$base" -- ':(exclude).work/' 2>/dev/null | grep -vcxF -- "$file")
   [[ "$local_refs" -eq 0 ]] && orphans+=("$file")
-done
-shopt -u nullglob
+done < <(rule_files .claude/rules)
 
 if [[ "$mode" == "count" ]]; then
   printf '%s\n' "${#orphans[@]}"

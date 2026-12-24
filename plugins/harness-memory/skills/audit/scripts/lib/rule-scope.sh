@@ -1,13 +1,20 @@
 #!/usr/bin/env bash
 rule_frontmatter_declares() {
-  local file="$1" key="$2" head1 frontmatter
-  head1=$(head -1 "$file" | tr -d '\r')
-  [[ "$head1" == "---" ]] || return 1
-  frontmatter=$(tr -d '\r' <"$file" | awk 'NR==1{next} /^---$/{exit} {print}')
-  grep -q "^${key}:" <<<"$frontmatter"
+  local file="$1" key="$2" line opened=0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line//$'\r'/}"
+    if ((! opened)); then
+      [[ "$line" == "---" ]] || return 1
+      opened=1
+      continue
+    fi
+    [[ "$line" != "---" ]] || return 1
+    [[ "$line" != "$key:"* ]] || return 0
+  done <"$file"
+  return 1
 }
 
-rule_files() { find "$1" -name '*.md' -type f 2>/dev/null | LC_ALL=C sort; }
+rule_files() { find -L "$1" -name '*.md' -type f 2>/dev/null | LC_ALL=C sort; }
 
 route_for() {
   local owner signal upstream

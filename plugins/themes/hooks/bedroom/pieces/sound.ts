@@ -184,6 +184,7 @@ async function newerHolds($: EngineInterface): Promise<boolean> {
 }
 
 let away = false
+const isStopped = (): boolean => away || failure !== undefined
 
 const LATENCY_NOTES = 3
 
@@ -536,7 +537,9 @@ async function stepBeds($: EngineInterface): Promise<void> {
   await forcedThunder($)
   const player = await ready($)
   if (player === undefined) return
-  if (out?.mixer !== undefined && !out.isDone && (await $.clock.now()) - out.mixer.heardAt > SILENT_MS) {
+  const now = await $.clock.now()
+  if (isStopped()) return
+  if (out?.mixer !== undefined && !out.isDone && now - out.mixer.heardAt > SILENT_MS) {
     ctx.note(`sound: the mixer has said nothing for ${SILENT_MS / 1000} s; starting another`)
     flush($)
     out.mixer.close?.()
@@ -544,14 +547,13 @@ async function stepBeds($: EngineInterface): Promise<void> {
     out = undefined
   }
   if (out === undefined || out.isDone) {
-    if (!(await holdsPlayer($, await $.clock.now()))) return
+    if (!(await holdsPlayer($, now)) || isStopped()) return
     if (out === undefined || out.isDone) {
       out = openOut($, player)
       bed = undefined
     }
   }
   const gain = gainOf(volumeOf(ctx.saved))
-  const now = await $.clock.now()
   const move = worldMove()
   const shown = shownOf(move, move.at === -Infinity ? ctx.fields() : UNREAD_SKY, bed?.sky, now)
   if (shown === undefined) return
@@ -655,7 +657,7 @@ function watch($: EngineInterface): void {
   watching = true
   $.clock.after(WATCH_MS, () => {
     watching = false
-    void reloaded($).then(isOld => {
+    void reloaded($).catch(() => false).then(isOld => {
       if (isOld) {
         if (out !== undefined) endOut($, out, OFF_FADE_MS)
         out = undefined
@@ -675,11 +677,11 @@ async function reloaded($: EngineInterface): Promise<boolean> {
 function shoot($: EngineInterface, file: string, factor: number, delayMs = 0, still: () => boolean = () => true): void {
   const fire = (): void => {
     const ctx = ctxOf($)
-    if (!ctx.setting('sound') || volumeOf(ctx.saved) === 0 || failure !== undefined || away || !still()) return
+    if (!ctx.setting('sound') || volumeOf(ctx.saved) === 0 || isStopped() || !still()) return
     void ready($).then(async player => {
-      if (player === undefined) return
+      if (player === undefined || isStopped()) return
       if (out === undefined || out.isDone) {
-        if (!(await holdsPlayer($, await $.clock.now()))) return
+        if (!(await holdsPlayer($, await $.clock.now())) || isStopped()) return
         if (out === undefined || out.isDone) {
           out = openOut($, player)
           bed = undefined

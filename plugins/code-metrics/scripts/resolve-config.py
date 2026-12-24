@@ -28,16 +28,6 @@ exclude glob the matcher cannot compile) is named with its file, key and value
 and dropped: the key resolves from a valid higher layer, else the bundled
 default, never from a lower layer.
 
-The consumer's ecosystem files (`docs/conventions/ecosystems/<language>.yaml`, the
-marketplace-wide ecosystem-commands convention) resolve through that
-convention's three layers (`~/.claude/ecosystems/<language>.yaml`, then the
-repository's `<language>.yaml` and `<language>.local.yaml`) for their `globs` and
-`enabled` keys. A repository file absent from `docs/conventions/ecosystems/`
-is read from the legacy `.claude/ecosystems/`; with both present the first
-wins and a warning names both. Only a language in the resolved
-`languages` mapping reads its ecosystem file: the bundled languages, plus any id a
-layer lists under `languages`. A record whose id no layer lists creates no language.
-
 Usage:
   resolve-config.py [options] [<user.yaml> [<team.yaml> [<local.yaml>]]]
 
@@ -200,10 +190,11 @@ def _invalid(
     return None
 
 
-def _drop(node: dict[str, Any], parts: list[str]) -> None:
-    for part in parts[:-1]:
-        node = node[part]
-    del node[parts[-1]]
+def _drop(node: dict[str, Any], key: str) -> None:
+    node.pop(key, None)
+    for name, child in node.items():
+        if isinstance(child, dict) and key.startswith(f"{name}."):
+            _drop(child, key[len(name) + 1 :])
 
 
 def _reset(
@@ -274,7 +265,11 @@ def ecosystem_layer_paths(
 ) -> list[tuple[str, str]]:
     """A language record's layers: the convention home, else the legacy .claude/ecosystems."""
     paths = [
-        ("user-global", str(Path(home) / ".claude" / "ecosystems" / f"{language}.yaml"))
+        (
+            "user-global",
+            str(Path(home) / ".claude" / "ecosystems" / f"{language}.yaml"),
+        ),
+        ("org", f"{root}/docs/conventions/ecosystems/{language}.org.yaml"),
     ]
     for layer, name in (
         ("team", f"{language}.yaml"),
@@ -348,9 +343,8 @@ def _sanitize_override(
             f"{path}: {key} = {value!r}: {reason}; this layer's value is "
             "dropped and the key resolves from a higher layer or the bundled default"
         )
-        parts = key.split(".")
-        _drop(cleaned, parts)
-        dropped.append(parts)
+        _drop(cleaned, key)
+        dropped.append(key.split("."))
     return cleaned, dropped
 
 

@@ -32,7 +32,7 @@ from another source (`reduced-motion-swap`, `hover-that-keeps-its-hit-area`,
   read, and this page's git history records when.
 - **Recheck trigger**: a change, between the pinned commit and upstream HEAD, to a path a row we
   took or rejected something from links, a unit removed or added under the scope: re-audit the
-  affected rows. `scripts/check-upstream-drift.sh` detects these, and the weekly drift issue for
+  affected rows. `scripts/check-upstream-drift.sh` detects these, and the daily drift issue for
   this upstream lists them
   ([upstream-drift convention, "Pinned git upstreams"](../contracts/upstream-drift/README.md#pinned-git-upstreams)).
   A Baseline status change for a technique the skill uses also obliges a re-audit of its row.
@@ -62,9 +62,9 @@ Units we took nothing from; each counts only if removed upstream.
 
 ## Drift check
 
-Two checks run weekly in
+Two checks run daily in
 [`.github/workflows/maintenance-file-upstream-drift-issues.yml`](../../.github/workflows/maintenance-file-upstream-drift-issues.yml),
-and both feed this upstream's one `Upstream drift: vojtaholik/good-css` issue.
+and both feed this upstream's one `Review upstream drift in vojtaholik/good-css` issue.
 `scripts/check-upstream-drift.sh` reads the upstream side: a change since the pin to a file a row
 above links. [`plugins/user-interface/scripts/check-good-css-drift.sh`](../../plugins/user-interface/scripts/check-good-css-drift.sh)
 `--check`, the `vojtaholik/good-css` row of `scripts/upstream-drift-vendored-report.sh`, checks

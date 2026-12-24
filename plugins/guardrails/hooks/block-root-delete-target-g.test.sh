@@ -3,7 +3,7 @@
 # shellcheck disable=SC2016
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 RDT_GB=""
 trap 'rm -rf "$TEST_TMPDIR" "$RDT_GB"' EXIT
 # shellcheck source=block-root-delete-target-fixtures.sh
@@ -193,7 +193,7 @@ else
 fi
 
 mkdir -p "$RDT_TOP/.work"
-RDT_GB=$(mktemp -d "$RDT_TOP/.work/rdt-job-scratch.XXXXXX")
+RDT_GB=$(mktemp -d "$RDT_TOP/.work/rdt-job-scratch.XXXXXX") || exit 2
 RDT_GH="$RDT_GB/home"
 RDT_GD="$RDT_GH/.claude/jobs/job-1"
 mkdir -p "$RDT_GD/tmp/x" "$RDT_GD/out" "$RDT_GH/.claude/jobs/job-nm/tmp/x"

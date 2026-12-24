@@ -192,7 +192,8 @@ if [[ ${#ARTIFACT_ARGS[@]} -eq 0 ]]; then
   rc=$?
   [[ $rc -eq 0 ]] || exit "$rc"
 else
-  bash "$COMPLEXITY" --json --config "$CONFIG" --no-collapse --no-anchor ${ARGS[@]+"${ARGS[@]}"} >"$WORK/complexity.json"
+  bash "$COMPLEXITY" --json --config "$CONFIG" --no-collapse --no-anchor \
+    --scope-list "$WORK/scope-files.txt" ${ARGS[@]+"${ARGS[@]}"} >"$WORK/complexity.json"
   rc=$?
   if [[ $rc -ne 0 && $rc -ne 3 ]]; then
     exit "$rc"
@@ -202,8 +203,6 @@ import json, sys
 document = json.load(open(sys.argv[1]))
 json.dump(document.get("scope") or {}, open(sys.argv[2], "w"))
 ' "$WORK/complexity.json" "$WORK/scope.json" || exit 2
-  bash "$PLUGIN_ROOT/scripts/dispatch.sh" audit-coverage --measures coverage --config "$CONFIG" \
-    --print-scope ${ARGS[@]+"${ARGS[@]}"} >"$WORK/scope-files.txt" || exit 2
 fi
 
 "${PY[@]}" "$SCRIPT_DIR/join.py" --complexity "$WORK/complexity.json" \

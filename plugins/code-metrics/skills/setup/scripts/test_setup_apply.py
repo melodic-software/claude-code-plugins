@@ -6,12 +6,14 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import runpy
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 os.environ.pop("GIT_DIR", None)
 os.environ.pop("GIT_WORK_TREE", None)
@@ -119,6 +121,20 @@ class SetupApplyTests(unittest.TestCase):
                 Path(tmp).resolve(),
                 "inside the repository, a plain subdirectory still resolves to the root",
             )
+
+    def test_the_windows_git_lookup_skips_the_working_directory(self) -> None:
+        seen: list[str | None] = []
+
+        def which(_name: str) -> None:
+            seen.append(os.environ.get("NODEFAULTCURRENTDIRECTORYINEXEPATH"))
+
+        with (
+            mock.patch.dict(os.environ),
+            mock.patch.object(shutil, "which", side_effect=which),
+        ):
+            os.environ.pop("NODEFAULTCURRENTDIRECTORYINEXEPATH", None)
+            runpy.run_path(str(SCRIPT))["_git_root"]()
+        self.assertEqual(seen, ["1"])
 
     def test_a_claude_file_is_carried_whole_into_the_docs_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

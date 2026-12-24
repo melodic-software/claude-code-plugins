@@ -41,21 +41,10 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from registry_lines import read_registry
+
 MIN_PYTHON = (3, 9)
 LABEL = "replicated"
-
-
-def read_registry(path: str) -> list[tuple[int, str]]:
-    entries: list[tuple[int, str]] = []
-    with Path(path).open(encoding="utf-8") as handle:
-        for number, raw in enumerate(handle, 1):
-            line = raw.strip()
-            if not line or line.startswith("#"):
-                continue
-            if " -> " in line:
-                continue
-            entries.append((number, line.replace("\\", "/").lstrip("/")))
-    return entries
 
 
 def root_relative(path: str, prefix: str) -> str:
@@ -165,7 +154,12 @@ def main(argv: list[str]) -> int:
         if not Path(path).is_file():
             print(f"replica-collapse.py: registry not found: {path}", file=sys.stderr)
             return 2
-        registries.append((path, read_registry(path)))
+        plain = [
+            (number, entry)
+            for number, _, entry, members in read_registry(path)
+            if not members
+        ]
+        registries.append((path, plain))
     try:
         document = json.load(sys.stdin)
     except ValueError as exc:

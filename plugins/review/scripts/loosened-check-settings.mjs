@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "../lib/yaml-subset.mjs";
@@ -271,7 +271,7 @@ export function resolveLoosenedCheck(layers) {
   return { verdict, verdictFrom, patterns, patternsFrom: patternsFrom.length ? patternsFrom : ["default"] };
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const opts = parseArgs(process.argv.slice(2));
   const notes = [];
   const user = userLayer(opts, notes);

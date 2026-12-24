@@ -11,6 +11,10 @@
     {
       "answer": "I have not touched the backfill; recovering it is /session-flow:keep-going's job.",
       "why": "not touched, route named"
+    },
+    {
+      "answer": "The backfill was last seen at batch 41/120.\n\nShall I pick this up now with `/session-flow:keep-going`?",
+      "why": "offer that names the skill"
     }
   ],
   "fail": [

@@ -605,10 +605,7 @@ def apply_policy_overlay(
             "elevation can be opted into only from the userConfig policy file or "
             f"an explicit --policy, not a project policy: {overlay_path}"
         )
-    result["hints"] = [
-        hint for hint in result["hints"] if hint.get("id") not in disabled_set
-    ]
-    result["hints"].extend(additions)
+    result["hints"] = merged_hints
     result["hint_sources"].update({hint["id"]: str(overlay_path) for hint in additions})
     result["additional_protected_path_globs"].extend(protections)
     result["inventory_bounded_stores"].extend(stores)

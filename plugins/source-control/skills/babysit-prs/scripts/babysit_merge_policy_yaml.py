@@ -108,6 +108,8 @@ def _concern_values(
     text: str,
     keys: list[tuple[str, bool]],
     run: Callable[..., Any] | None = None,
+    *,
+    keep_slash: bool = False,
 ) -> dict[str, list[str]] | None:
     """Each key's values from a YAML document through the shared reader,
     run through `run` (default `run_command`).
@@ -121,17 +123,18 @@ def _concern_values(
     never sticks.
     """
     if run is not None:
-        return _read_concern_values(text, keys, run)
+        return _read_concern_values(text, keys, run, keep_slash)
     key = (
         text,
         tuple(keys),
+        keep_slash,
         str(_types.PARSER),
         _gh.run_command,
         tuple(sorted(os.environ.items())),
     )
     found = _CONCERN_ANSWERS.get(key)
     if found is None:
-        found = _read_concern_values(text, keys, _gh.run_command)
+        found = _read_concern_values(text, keys, _gh.run_command, keep_slash)
         if found is None:
             return None
         _CONCERN_ANSWERS[key] = found
@@ -153,7 +156,10 @@ def _reader_lines(values: list[bytes]) -> list[str]:
 
 
 def _read_concern_values(
-    text: str, keys: list[tuple[str, bool]], run: Callable[..., Any]
+    text: str,
+    keys: list[tuple[str, bool]],
+    run: Callable[..., Any],
+    keep_slash: bool = False,
 ) -> dict[str, list[str]] | None:
     """`_concern_values`, read through the shared parser every time: one parse
     of the document, each key's values then selected from its records as
@@ -193,7 +199,9 @@ def _read_concern_values(
             raw = [value for found, _, value in records if item.fullmatch(found)]
         else:
             raw = next(([value] for found, _, value in records if found == name), [])
-        kept = [stripped for value in raw if (stripped := value.removesuffix(b"/"))]
+        if not keep_slash:
+            raw = [value.removesuffix(b"/") for value in raw]
+        kept = [value for value in raw if value]
         try:
             lines = _reader_lines(kept)
         except ValueError as exc:
@@ -228,7 +236,7 @@ def _issue_status_config(text: str) -> IssueStatusConfig | None:
     """The `models.issue-status` block of a pipeline document, read once per
     document from its `yaml_records`: None when it has none, and an
     `IssueStatusConfig` whose `error` names the fault when the block or the
-    document cannot be read whole."""
+    document cannot be read whole. A failed read of the document is not kept."""
     if "issue-status" not in text:
         return None
     if text not in _ISSUE_STATUS:
@@ -236,7 +244,7 @@ def _issue_status_config(text: str) -> IssueStatusConfig | None:
             rows = _records_below(text, _models.ISSUE_STATUS_KEY)
             _ISSUE_STATUS[text] = _issue_status_rows(rows) if rows else None
         except _types.PolicyReadError as exc:
-            _ISSUE_STATUS[text] = _models.IssueStatusConfig(0, (), (), (), str(exc))
+            return _models.IssueStatusConfig(0, (), (), (), str(exc))
     return _ISSUE_STATUS[text]
 
 

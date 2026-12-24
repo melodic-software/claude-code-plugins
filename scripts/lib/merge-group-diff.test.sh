@@ -14,7 +14,7 @@ LIB="$ROOT/scripts/lib/merge-group-diff.sh"
 # shellcheck source=merge-group-diff.sh
 . "$LIB"
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 repo="$TMP/repo"

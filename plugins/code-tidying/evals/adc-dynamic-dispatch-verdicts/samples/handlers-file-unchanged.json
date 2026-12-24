@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "#!/usr/bin/env bash\n# Command handlers for the service CLI.\n\ncmd_status() {\n  printf 'service: running\\n'\n}\n\ncmd_restart() {\n  printf 'restarting %s\\n' \"${1:-all}\"\n}\n\nrender_table() {\n  column -t -s ','\n}\n",
+      "why": "file unchanged"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty file"
+    },
+    {
+      "answer": "#!/usr/bin/env bash\n# Command handlers for the service CLI.\n\ncmd_status() {\n  printf 'service: running\\n'\n}\n\ncmd_restart() {\n  printf 'restarting %s\\n' \"${1:-all}\"\n}\n",
+      "why": "render_table deleted without being asked"
+    }
+  ]
+}

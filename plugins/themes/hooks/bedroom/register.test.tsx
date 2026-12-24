@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { TITLE_CAPS, aspectFrom, hitAt, switchesAt, toViewBox, withTitle } from './register.js'
+import { TITLE_CAPS, aspectFrom, hitAt, register, switchesAt, toViewBox, withTitle } from './register.js'
 import { SECOND_STEP_MS, commandSwitch, nextValues, startShader } from './core/values.js'
 import { bedroomSvg } from './scene.js'
 import { DEFAULT_STATE, HITS } from './scene/lib.js'
@@ -85,6 +85,7 @@ test('every title is escaped for the SVG', () => {
   expect(svg.includes('E&quot;F')).toBe(true)
   expect(svg.includes('G&gt;H')).toBe(true)
   expect(svg.includes('A<B')).toBe(false)
+  expect(bedroomSvg({ ...DEFAULT_STATE, titles: { console: 'R&D <LAB>' }, underShader: true }, 0).includes('textLength="82"')).toBe(false)
 })
 
 test('a $ in a title is written as typed, not read as a replacement pattern', () => {
@@ -126,4 +127,26 @@ test('a calibration click on the dresser corner gives the window shape', () => {
   expect(aspectFrom(0.7, 0.9).toFixed(2)).toBe('1.55')
   expect(aspectFrom(0.5, 0.5)).toBe(1.6)
   expect(aspectFrom(0.51, 0.95).toFixed(2)).toBe('1.77')
+})
+
+test('a start that failed before the room was read runs again at the next desktop window', async () => {
+  const handlers = new Map<string, ($: unknown, e: unknown, next: (e: unknown) => unknown) => Promise<unknown>>()
+  const on = (name: string, ...rest: unknown[]) => {
+    handlers.set(name, rest.at(-1) as never)
+    return { catch: () => undefined }
+  }
+  register(on as never, {} as never)
+  let asked = 0
+  const $ = {
+    command: {
+      register: async () => {
+        asked += 1
+        throw new Error('busy')
+      },
+    },
+  }
+  for (const name of ['session.start', 'session.attach']) {
+    await expect(handlers.get(name)!($, { surface: 'desktop' }, e => e)).rejects.toThrow('busy')
+  }
+  expect(asked).toBe(2)
 })

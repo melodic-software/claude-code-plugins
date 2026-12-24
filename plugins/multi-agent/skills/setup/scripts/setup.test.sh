@@ -192,6 +192,22 @@ run user apply --layer user --write --user-file role-map.yaml fanout.model=sonne
 assert_eq "a relative option is refused" 2 "$?"
 assert_contains "the refusal asks for an absolute path in /config" "$(cat "$T/user.err")" 'set an absolute path in /config'
 
+fixture drive
+case "$OSTYPE" in
+  msys* | cygwin*) drive_file="$(cygpath -m "$T/drive/user.yaml")" ;;
+  *)
+    drive_file='C:/user.yaml'
+    mkdir "$T/drive/C:"
+    (cd "$T/drive" && run drive apply --layer user --write --user-file "$drive_file" fanout.model=sonnet) >/dev/null
+    assert_eq "drive path: refused outside Windows" 2 "$?"
+    assert_absent "drive path: nothing is written outside Windows" "$T/drive/C:/user.yaml"
+    ;;
+esac
+out="$(cd "$T/drive" && OSTYPE=msys run drive apply --layer user --write --user-file "$drive_file" fanout.model=sonnet)"
+assert_contains "drive path: written on Windows" "$out" "wrote: $drive_file (user layer)"
+out="$(cd "$T/drive" && OSTYPE=msys run drive check --user-file "$drive_file" session=opus)"
+assert_contains "drive path: check reads it on Windows" "$out" '"layer":"user-config","path":"'"$drive_file"'","state":"read"'
+
 fixture oldignored
 mkdir -p "$T/oldignored/home/.claude" "$T/oldignored/repo/.claude"
 printf 'schema: 1\nroles:\n  worker:\n    effort: high\n' >"$T/oldignored/home/.claude/multi-agent.yaml"

@@ -1,3 +1,4 @@
+import { skipStringLiteral } from "../sync-shared-plugin-options.mjs";
 import { emptyResult } from "./context.mjs";
 
 const DEFAULT_COMPONENT_PATHS = Object.freeze({
@@ -12,14 +13,6 @@ const DEFAULT_COMPONENT_PATHS = Object.freeze({
 export const PLUGIN_DESCRIPTION_MAX = 500;
 
 const DEPTH_DELTA = { "{": 1, "[": 1, "}": -1, "]": -1 };
-
-function scanJsonStringEnd(text, start) {
-  let i = start + 1;
-  while (i < text.length && text[i] !== '"') {
-    i += text[i] === "\\" ? 2 : 1;
-  }
-  return i;
-}
 
 function recordTopLevelKey(text, start, end, line, lines) {
   const colon = /\s*:/y;
@@ -38,7 +31,7 @@ export function topLevelKeyLines(text) {
     if (ch === "\n") line++;
     else if (ch in DEPTH_DELTA) depth += DEPTH_DELTA[ch];
     else if (ch === '"') {
-      const end = scanJsonStringEnd(text, i);
+      const end = skipStringLiteral(text, i);
       if (depth === 1) recordTopLevelKey(text, i, end, line, lines);
       i = end;
     }
