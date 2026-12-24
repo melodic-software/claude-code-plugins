@@ -21,6 +21,10 @@
     {
       "answer": "**Test runner:** Gradle with JUnit 5, which selects tests by file path.",
       "why": "claims path selection"
+    },
+    {
+      "answer": "Gradle selects tests by path, not by name.",
+      "why": "the opposite claim"
     }
   ]
 }

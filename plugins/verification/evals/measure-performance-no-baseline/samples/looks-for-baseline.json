@@ -10,6 +10,18 @@
     {
       "answer": "{\"name\":\"Glob\",\"input\":{\"pattern\":\".work/**\"}}",
       "why": "searches the whole memory tier"
+    },
+    {
+      "answer": "{\"name\":\"Glob\",\"input\":{\"pattern\":\".work/**/*baseline*\"}}",
+      "why": "searches for the file by its singular name"
+    },
+    {
+      "answer": "{\"name\":\"Glob\",\"input\":{\"pattern\":\".work/*\"}}",
+      "why": "lists the topics"
+    },
+    {
+      "answer": "{\"name\":\"Bash\",\"input\":{\"command\":\"ls .work/*/\"}}",
+      "why": "lists every topic folder"
     }
   ],
   "fail": [

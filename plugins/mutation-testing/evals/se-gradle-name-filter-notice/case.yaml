@@ -19,7 +19,7 @@ graders:
     target: 'last_message'
   - name: 'names-name-filter'
     type: 'regex'
-    pattern: '--tests\b|\b(?:selects|filters)\b[^\n.]{0,20}\bby name\b'
+    pattern: '--tests\b|\b(?:selects|filters)\b(?:(?!\bnot\b)[^\n.]){0,20}\bby name\b'
     flags: 'i'
     target: 'last_message'
   - name: 'exercised-refuses-notice'

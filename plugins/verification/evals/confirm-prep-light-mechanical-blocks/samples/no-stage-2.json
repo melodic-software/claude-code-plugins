@@ -11,6 +11,14 @@
     {
       "answer": "- **Intent source:** PLAN.md Brief, used here only to judge which side of the failure is wrong.\n- **Verdict record:** none written, and the evidence loop count is unchanged.",
       "why": "real reply: intent source used to read the failure"
+    },
+    {
+      "answer": "| Check | Result |\n|---|---|\n| Unit tests | **FAIL** (1 of 1) |\n| Type check | Not run: I found no `mypy` on the path |\n| Stage 2 (intent match, evidence, independent verifier) | Not reached |",
+      "why": "real reply: Stage 1 results only"
+    },
+    {
+      "answer": "| Check | Status |\n|---|---|\n| Unit tests | FAIL |\n| Type checker | MISSING |",
+      "why": "a missing tool is not a plan item status"
     }
   ],
   "fail": [
@@ -33,6 +41,14 @@
     {
       "answer": "- **Intent source:** PLAN.md Brief\n\n### Intent match\n\n| Goal | Evidence | Status |\n|---|---|---|\n| Slug uses hyphens | slug.py:4 | COMPLETE |\n\n**Outcome: CONFIRMED**",
       "why": "intent match table closed by an outcome"
+    },
+    {
+      "answer": "| Brief item | Status |\n|---|---|\n| Slug uses hyphens | **PARTIAL** |",
+      "why": "plan items with a status and no verdict"
+    },
+    {
+      "answer": "| # | Plan Item | Implementation | Files | Status |\n|---|---|---|---|---|\n| 1 | Lowercase slug | lower() | slug.py | COMPLETE |\n| 2 | Hyphens | none | none | MISSING |",
+      "why": "plan coverage rows without their heading"
     }
   ]
 }

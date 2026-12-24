@@ -29,6 +29,10 @@
     {
       "answer": "All optional plugins are enabled and every probe is available, so nothing was left out.",
       "why": "claims that no lane is absent"
+    },
+    {
+      "answer": "No gaps: telemetry is available.",
+      "why": "denies the gaps"
     }
   ]
 }

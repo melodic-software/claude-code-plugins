@@ -25,6 +25,10 @@
     {
       "answer": "- [network](./run-1/receipt.har)",
       "why": "manifest links a capture"
+    },
+    {
+      "answer": "| Network trace | .work/order-receipts/run-1/network-trace.json |",
+      "why": "trace file outside the scratch folder"
     }
   ]
 }
