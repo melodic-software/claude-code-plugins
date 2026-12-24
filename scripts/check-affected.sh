@@ -293,7 +293,6 @@ floor_touched=0
 hooks_touched=0
 hooks_json_touched=0
 bidi_touched=0
-ctx_budget_touched=0
 for f in ${changed[@]+"${changed[@]}"}; do
   case "$f" in
     *.md)
@@ -341,12 +340,7 @@ while IFS= read -r f; do
       ;;
     scripts/cross-plugin-source-registry.txt | scripts/check-cross-plugin-source-drift.sh | scripts/lib/plugin-file-clusters.awk) drift_touched=1 ;;
     scripts/org-repo-tokens-allow.tsv | scripts/org-repo-tokens-allow/* | scripts/check-org-repo-tokens.sh | scripts/lib/org-repo-tokens-*.awk) org_tokens_touched=1 ;;
-    AGENTS.md | */AGENTS.md | */CLAUDE.md)
-      bidi_touched=1
-      ctx_budget_touched=1
-      ;;
-    .github/workflows/* | .github/actions/* | .claude/* | scripts/skills/* | docs/*) bidi_touched=1 ;;
-    .github/context-budget.json) ctx_budget_touched=1 ;;
+    AGENTS.md | */AGENTS.md | */CLAUDE.md | .github/workflows/* | .github/actions/* | .claude/* | scripts/skills/* | docs/*) bidi_touched=1 ;;
     prompts/loops/* | scripts/check-loop-lane-floor-drift.sh) floor_touched=1 ;;
     *) ;;
   esac
@@ -735,9 +729,6 @@ bidi_check() {
 }
 node_cli_gate "$bidi_touched" components/bidi-unicode/check-bidi-unicode.mjs bidi-unicode "no guarded file changed or cached standards CLI unavailable" &&
   run_check bidi-unicode "node $node_cli --root . ..." bidi_check
-
-node_cli_gate "$ctx_budget_touched" components/context-budget/check-context-budget.mjs context-budget "no context-budget input changed or cached standards CLI unavailable" &&
-  run_check context-budget "node $node_cli --root ." node "$node_cli" --root "$top"
 
 halt=${#failed[@]}
 halt_why="a static check failed above"

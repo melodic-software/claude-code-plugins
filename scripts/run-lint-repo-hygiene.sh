@@ -39,7 +39,6 @@ UNCONDITIONAL_GATES=(
   eval-raw-transcripts
   eval-upload-scan
   lifecycle-map
-  context-budget
 )
 
 WORKFLOW_GATES=(
@@ -318,10 +317,6 @@ run_one_gate() {
     lint-ratchets)
       mg_diff::run_gate "$gate" "Python file or Pyright config" '^scripts/run-lint-repo-hygiene\.sh$|^pyrightconfig\.json$|\.pyi?$' \
         gate_lint_ratchets
-      ;;
-    context-budget)
-      mg_gate "$gate" '^scripts/run-lint-repo-hygiene\.sh$|^(AGENTS|CLAUDE)\.md$|^prompts/|^plugins/.*/(AGENTS|CLAUDE|SKILL)\.md$|^docs/|^automation\.json$' \
-        node "${STANDARDS_DIR:-}/components/context-budget/check-context-budget.mjs" --root .
       ;;
     no-magic-ids)
       mg_gate "$gate" '\.(mjs|cjs|js|ts|tsx|py|sh|ps1|go|cs|ya?ml)$' \

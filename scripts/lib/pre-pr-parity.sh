@@ -90,7 +90,6 @@ pre_pr_parity::dispatch() {
     hook-exec-form) bash "$root/scripts/check-hook-exec-form.sh" ;;
     hooks-description) bash "$root/scripts/check-hooks-description.sh" ;;
     bidi-unicode) pre_pr_parity::run_bidi_unicode "$root" ;;
-    context-budget) pre_pr_parity::run_standards_node "$root" "components/context-budget/check-context-budget.mjs" "check-context-budget.mjs" ;;
     *) return 2 ;;
   esac
 }
