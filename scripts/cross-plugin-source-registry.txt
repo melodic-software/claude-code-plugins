@@ -476,6 +476,14 @@ lib/git-hooks/missing-tool.sh -> plugins/*/lib/git-hooks/missing-tool.sh
 lib/git-hooks/standards-check-lib.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/git-hooks/standards-check-lib.sh -> plugins/*/lib/git-hooks/standards-check-lib.sh
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/git-hooks/changed-ranges.awk.
+lib/git-hooks/changed-ranges.awk
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+lib/git-hooks/changed-ranges.awk -> plugins/*/lib/git-hooks/changed-ranges.awk
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/git-hooks/nul-blob-paths.awk.
+lib/git-hooks/nul-blob-paths.awk
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+lib/git-hooks/nul-blob-paths.awk -> plugins/*/lib/git-hooks/nul-blob-paths.awk
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/git-hooks/resolve-tool.sh.
 lib/git-hooks/resolve-tool.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check.

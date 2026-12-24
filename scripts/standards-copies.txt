@@ -1,5 +1,7 @@
-commit b92d1c9d5d543bc8aaebe41bf4ac9a39ecfaf291
-100755 f70a88ff6f0d86ac19776acddf76e3b437d82a47 components/lefthook/lib/check-lib.sh lib/git-hooks/standards-check-lib.sh
+commit 628d56e599aea93328af27a40373e692a078d7e8
+100755 9897f133d1dfd76c8a3c92c32254c3e683b4bced components/lefthook/lib/check-lib.sh lib/git-hooks/standards-check-lib.sh
+100644 27abca7d41c83a1278578d3fd5e17e5737955087 components/lefthook/lib/changed-ranges.awk lib/git-hooks/changed-ranges.awk
+100644 8e27bd63cbbb13951e5cb5c181a1354bfa284776 components/lefthook/lib/nul-blob-paths.awk lib/git-hooks/nul-blob-paths.awk
 100644 9140dc5b40d47b30160910438d3001fc8fc997e9 components/lefthook/lib/missing-tool.sh lib/git-hooks/missing-tool.sh
 100644 217ef076370472d49d9b887bd5a36b51a82ad595 components/lefthook/lib/standards-checkout.sh lib/standards-checkout.sh
 100644 74f7482d1e1ce5030555e27ceeed34c5752b5fb0 components/lefthook/lib/automation-conventions.sh lib/automation-conventions.sh

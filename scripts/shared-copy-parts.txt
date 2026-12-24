@@ -6,6 +6,8 @@ lib/automation-conventions.sh lib/automation-conventions-query.jq
 lib/automation-conventions.sh lib/automation-conventions-query.mjs
 lib/git-hooks/check-lib.sh lib/git-hooks/missing-tool.sh
 lib/git-hooks/check-lib.sh lib/git-hooks/standards-check-lib.sh
+lib/git-hooks/check-lib.sh lib/git-hooks/changed-ranges.awk
+lib/git-hooks/check-lib.sh lib/git-hooks/nul-blob-paths.awk
 lib/docs-cache-notes.sh lib/docs-cache-notes.jq
 lib/org-standards.sh lib/org-standards-checkout.sh
 lib/org-standards.sh lib/org-standards-index.awk
