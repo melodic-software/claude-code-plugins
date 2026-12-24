@@ -125,6 +125,20 @@ class TestExtractBlogBody(unittest.TestCase):
             self.lines,
         )
 
+    def test_media_in_a_table_caption_is_kept(self):
+        self.assertIn("[IMG alt='growth chart' src='/media/growth.png']", self.lines)
+        self.assertIn("| West |", self.lines)
+
+    def test_figures_after_label_text_get_their_own_line(self):
+        for marker in (
+            "[SVG role='img' aria-label='wide chart']",
+            "[SVG role='img' aria-label='narrow chart']",
+            "[SVG aria-label='first chart']",
+            "[SVG aria-label='second chart']",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, self.lines)
+
     def test_import_runs_nothing(self):
         spec = importlib.util.spec_from_file_location("extract_blog_body", EXTRACTOR)
         module = importlib.util.module_from_spec(spec)
