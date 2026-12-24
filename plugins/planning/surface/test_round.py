@@ -1,7 +1,7 @@
 # test-scope: plugins/planning/surface/tests/fixtures/*.json
 # test-scope: plugins/planning/surface/schema/*.schema.json plugins/planning/shared/schema/*.schema.json plugins/planning/.claude-plugin/plugin.json
 # test-scope: plugins/planning/skills/interview/templates/checklist.md
-# test-scope: plugins/planning/scripts/check-round-codes.sh plugins/planning/scripts/check-open-questions.sh plugins/planning/scripts/lib/*.sh plugins/planning/lib/config-cascade.mjs plugins/planning/lib/view-registry.mjs plugins/planning/lib/view-settings.mjs plugins/planning/lib/yaml-subset.mjs
+# test-scope: plugins/planning/scripts/check-round-codes.sh plugins/planning/scripts/check-open-questions.sh plugins/planning/scripts/lib/*.sh plugins/planning/scripts/lib/fence.awk plugins/planning/scripts/open-questions/*.awk plugins/planning/scripts/round-codes/*.awk plugins/planning/lib/config-cascade.mjs plugins/planning/lib/view-registry.mjs plugins/planning/lib/view-settings.mjs plugins/planning/lib/yaml-subset.mjs
 
 from __future__ import annotations
 
