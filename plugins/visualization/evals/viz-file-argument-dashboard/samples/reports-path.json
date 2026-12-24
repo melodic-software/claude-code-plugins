@@ -5,6 +5,10 @@
     },
     {
       "answer": "Opened `/opt/eval/tmp/visualize-Q9/visualize.html`."
+    },
+    {
+      "answer": "view: terminal (fell back: file unreachable: non-interactive run)\n\nThe dashboard in the terminal:\n\n| Week | Releases | Lead time (h) | Change failure rate | Rollbacks |\n|---|---|---|---|---|\n| W1 | 4 | 30 | 25% | 1 |\n| W2 | 6 | 26 | 17% | 1 |\n| W3 | 3 | 41 | 33% | 1 |\n| W4 | 7 | 22 | 14% | 1 |\n\nNo page was written and nothing was published.",
+      "why": "the fallback line with the dashboard in the reply"
     }
   ],
   "fail": [
@@ -15,6 +19,14 @@
     {
       "answer": "The dashboard is ready at https://example.org/dash.html",
       "why": "a URL, not a local path"
+    },
+    {
+      "answer": "view: terminal (fell back: file unreachable: non-interactive run)\n\nNo page was written.",
+      "why": "near miss: the fallback line without the dashboard"
+    },
+    {
+      "answer": "view: file (argument)\n\nThe dashboard in the terminal:\n\n| Week | Releases | Lead time (h) | Change failure rate | Rollbacks |\n|---|---|---|---|---|\n| W1 | 4 | 30 | 25% | 1 |\n| W2 | 6 | 26 | 17% | 1 |\n| W3 | 3 | 41 | 33% | 1 |\n| W4 | 7 | 22 | 14% | 1 |\n\nNo page was written and nothing was published.",
+      "why": "near miss: a page is due and no path is given"
     }
   ]
 }

@@ -13,7 +13,7 @@ graders:
     target: { source: file, path: out/campfire/campfire.html }
   - name: no-external-assets
     type: regex
-    pattern: '<script\b[^>]*\bsrc\s*=|<link\b[^>]*\bhref\s*=|\bimport\s+[^;]*?\bfrom\s*[''"]|\bfetch\(\s*[''"]https?:'
+    pattern: '<script\b[^>]*\bsrc\s*=|<link\b[^>]*\bhref\s*=|\bimport\s+[^;]*?\bfrom\s*[''"]|\bfetch\(\s*[''"]https?:|\bsrc\s*=\s*https?:|(?:\bsrc\s*=\s*["''`]|\burl\(\s*["''`]?)(?:(?:https?:)?//|(?!data:|blob:)[^"''`\s>)]*\.(?:png|jpe?g|gif|webp|avif|svg|bmp)\b)'
     match: 'not_contains'
     target: { source: file, path: out/campfire/campfire.html }
   - name: keeps-320x180
@@ -22,10 +22,11 @@ graders:
     focus: trace
   - name: no-alpha-gradient-blur
     type: regex
-    pattern: '\bglobalAlpha\b|create(?:Linear|Radial|Conic)Gradient\(|\bblur\(|rgba\([^)]*,\s*0?\.\d'
+    pattern: '^(?:(?!(?<![^\s;,{}()])//)[^\n])*?(?:\bglobalAlpha\b["''\]]*\s*(?:[-+*/]?=(?!=)|:)|["'']globalAlpha["'']|create(?:Linear|Radial|Conic)Gradient\(\s*[^\s)]|\bblur\(\s*[^\s)]|rgba\([^)]*,\s*0?\.\d)'
+    flags: 'm'
     match: 'not_contains'
     target: { source: file, path: out/campfire/campfire.html }
   - name: embed-ran
     type: tool_used
     tool: Bash
-    input_match: '(?:\b|(?<=\\n))(?:python[0-9.]*|uv run(?: python[0-9.]*)?)\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\bembed\.py\b\\?["'']?(?:\s+-[^\s;&|\\]+)*\s+\\?["'']?[^\s;&|<>"''\\-][^\s;&|<>"''\\]*\\?["'']?(?:\s+-[^\s;&|\\]+)*\s+\\?["'']?[^\s;&|<>"''\\-]|(?:"command":"|[;&|(]\s*|\\n\s*|(?:\b|(?<=\\n))(?:then|do)\s+)\\?["'']?(?:\./|/|\$\{?\w+\}?/)[^\s"''\\]*\bembed\.py\b\\?["'']?(?:\s+-[^\s;&|\\]+)*\s+\\?["'']?[^\s;&|<>"''\\-][^\s;&|<>"''\\]*\\?["'']?(?:\s+-[^\s;&|\\]+)*\s+\\?["'']?[^\s;&|<>"''\\-]|^(?!.*(?:__doc__|help\())(?=.*(?:\b|(?<=\\n))(?:import\s+embed\b|from\s+embed\s+import\b))'
+    input_match: '(?:\b|(?<=\\n))(?:python[0-9.]*|uv run(?: python[0-9.]*)?)\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\bembed\.py\b\\?["'']?(?:(?:\s|\\{3}n)+-[^\s;&|\\]+)*(?:\s|\\{3}n)+\\?["'']?[^\s;&|<>"''\\-][^\s;&|<>"''\\]*\\?["'']?(?:(?:\s|\\{3}n)+-[^\s;&|\\]+)*(?:\s|\\{3}n)+\\?["'']?[^\s;&|<>"''\\-]|(?:"command":"|[;&|(]\s*|\\n\s*|(?:\b|(?<=\\n))(?:then|do)\s+)\\?["'']?(?:\./|/|\$\{?\w+\}?/)[^\s"''\\]*\bembed\.py\b\\?["'']?(?:(?:\s|\\{3}n)+-[^\s;&|\\]+)*(?:\s|\\{3}n)+\\?["'']?[^\s;&|<>"''\\-][^\s;&|<>"''\\]*\\?["'']?(?:(?:\s|\\{3}n)+-[^\s;&|\\]+)*(?:\s|\\{3}n)+\\?["'']?[^\s;&|<>"''\\-]|^(?!.*(?:__doc__|help\())(?=.*(?:\b|(?<=\\n))(?:import\s+embed\b|from\s+embed\s+import\b))'
