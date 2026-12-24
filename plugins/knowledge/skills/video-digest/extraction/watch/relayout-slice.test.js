@@ -6,16 +6,14 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { relayoutSlice, runRelayoutCli } from "./relayout-slice.js";
 
-/** @type {string[]} */
 const scratch = [];
 
-function makeDir(/** @type {string} */ prefix) {
+function makeDir(prefix) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   scratch.push(dir);
   return dir;
 }
 
-/** @param {string} root @param {Record<string, string>} files */
 function writeTree(root, files) {
   for (const [rel, body] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
@@ -23,19 +21,12 @@ function writeTree(root, files) {
   }
 }
 
-/** @param {string} root @param {string} rel */
 function read(root, rel) {
   return fs.readFileSync(path.join(root, rel), "utf8");
 }
 
 const VIDEO_ID = "abc123XYZ_0";
 
-/**
- * A small closed slice plus its temp session (video, caption tracks, info JSON
- * and two extracted frames).
- *
- * @param {{ status?: string, withMedia?: boolean, extraFiles?: Record<string, string> }} [options]
- */
 function makeFixture({ status = "complete", withMedia = true, extraFiles = {} } = {}) {
   const sliceDir = path.join(makeDir("relayout-slice-"), "sample-talk-abc123XYZ_0");
   const workDir = makeDir("relayout-work-");
@@ -307,7 +298,6 @@ describe("relayoutSlice", () => {
   });
 
   describe("a temp session holding two videos", () => {
-    /** @param {Record<string, unknown>|null} primaryMedia */
     function makeTwoVideoFixture(primaryMedia) {
       const fixture = makeFixture();
       const state = JSON.parse(read(fixture.sliceDir, "run-state/watch.json"));

@@ -333,7 +333,6 @@ cmd_config() {
     [[ -z "$tree_home" ]] || read_tree_layer team "$repo/$tree_home/testing.yaml" "$repo"
   fi
   [[ -z "$tree_home" ]] || read_tree_layer personal-override "$repo/$tree_home/testing.local.yaml" "$repo"
-  # An unrendered ${user_config.pixel_tolerance}, or an empty one, is unset.
   # shellcheck disable=SC2016 # the placeholder's opening is literal text
   if [[ -n "$user" && "$user" != '${'* ]]; then
     add_layer user-option "userConfig option" "--user pixel_tolerance" "$user" ""

@@ -138,7 +138,6 @@ class BatchPageCase(unittest.TestCase):
         return self.slice / rel
 
     def seal(self) -> None:
-        """Pin the tree and write both arms' clean verdicts, as a passing run leaves them."""
         self.pin()
         self.verdict("a")
         self.verdict("b")
@@ -175,7 +174,6 @@ class BatchPageCase(unittest.TestCase):
         )
 
     def assert_ends(self, proc: subprocess.CompletedProcess[str], status: str) -> None:
-        """The printed status, the exit code and both files on disk all say this status."""
         self.assertEqual(proc.stdout.strip(), status, proc.stderr)
         self.assertEqual(proc.returncode, 0 if status == "verified" else 1)
         checklist_text = self.read("docpage-digest-checklist.md")

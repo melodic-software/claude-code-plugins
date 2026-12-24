@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""Check that an integrated app's control-skill folder in its checkout is the pinned commit.
-
-    python3 -I verify_pin.py <checkout> <app> <sha>
-
-Implements "Checkout off the pin" in reference/control-skill.md; that section is the rule. <sha> is
-pins.<app> from the including control skill's committed config, or an empty string when unset.
-Exit 0: the folder is the pinned one. Exit 1: refused; stderr carries the contract's message and a
-`reason:` line naming the first check that failed. Exit 2: usage. Writes nothing into the checkout.
-"""
-
 import os
 import re
 import shutil
@@ -29,7 +19,7 @@ def git(top, *args, stdin=None):
     git_bin = shutil.which("git")
     if git_bin is None:
         raise RefusedError("git executable not found on PATH")
-    return subprocess.run(  # noqa: S603  # resolved git binary with literal pathspecs
+    return subprocess.run(  # noqa: S603  # false-positive: git from PATH; the subcommand and options are fixed in this file
         [
             git_bin,
             "--no-replace-objects",
@@ -69,7 +59,6 @@ def show(path):
 
 
 def walk(root, rel):
-    """Yield (relative path, absolute path) of every non-directory entry, never following a link."""
     with os.scandir(root) as it:
         for entry in it:
             sub = rel + b"/" + entry.name
@@ -86,7 +75,7 @@ def _verify_entry(
     p = Path(os.fsdecode(path))
     if mode == b"120000":
         text = git_ok(top, "cat-file", "blob", oid, why="git cat-file failed")
-        if not p.is_symlink() or os.readlink(path) != text:  # noqa: PTH115  # raw bytes symlink target must preserve trailing slashes
+        if not p.is_symlink() or os.readlink(path) != text:  # noqa: PTH115  # outside-limit: Path.readlink drops a trailing slash of the link text
             raise RefusedError(f"symlink {show(rel)} does not match the pin")
         try:
             target = p.resolve(strict=True)

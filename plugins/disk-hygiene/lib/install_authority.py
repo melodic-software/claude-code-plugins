@@ -1,11 +1,3 @@
-"""Explicit-input install-layout and launch-disclosure authority for disk-hygiene.
-
-Derives the authorized data root, user settings path, plugin identifier, and
-launch-disclosure values from explicit inputs (never reading ambient
-``sys.argv`` or trusting ``CLAUDE_PLUGIN_DATA``, ``CLAUDE_CONFIG_DIR``,
-``HOME``, or ``USERPROFILE``).
-"""
-
 from __future__ import annotations
 
 import json
@@ -14,7 +6,7 @@ import re
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, cast
 
 import killswitch_config
 
@@ -50,15 +42,11 @@ _UNSET: object = object()
 
 
 class DirectoryInstall(NamedTuple):
-    """What the directory-marketplace channel proves about an install."""
-
     config_dir: Path
     data_root: str
 
 
 class InstallAuthority(NamedTuple):
-    """Resolved authority facts for one invocation."""
-
     data_root: str | None
     channel: str | None
     user_settings_path: Path | None
@@ -153,7 +141,6 @@ def plugin_cache_family_root(code_anchor: str | Path) -> str | None:
 
 
 def account_home() -> Path:
-    """Resolve the OS account home directory without trusting environment vars."""
     if os.name != "nt":
         import pwd
 
@@ -252,7 +239,6 @@ def _matching_directory_marketplaces(
 def directory_marketplace_install(
     plugin_root: str, *, config_dir: Path | None
 ) -> DirectoryInstall | None:
-    """Prove ``plugin_root`` is loaded in place from a local-directory marketplace."""
     root = _strict_resolve(Path(plugin_root))
     if config_dir is None or root is None:
         return None
@@ -300,7 +286,9 @@ def _resolve_directory_install(
     if directory_install_fn is not None:
         return directory_install_fn(plugin_root)
     resolved_config = (
-        trusted_config_dir() if config_dir is _UNSET else config_dir  # type: ignore[assignment]
+        trusted_config_dir()
+        if config_dir is _UNSET
+        else cast("Path | None", config_dir)
     )
     return directory_marketplace_install(plugin_root, config_dir=resolved_config)
 
@@ -312,7 +300,6 @@ def resolve_install_authority(
     config_dir: object = _UNSET,
     directory_install_fn: Callable[[str], DirectoryInstall | None] | None = None,
 ) -> InstallAuthority:
-    """Resolve data root, channel, user settings path, and plugin ID explicitly."""
     clean_root = _expanded(plugin_root, PLUGIN_ROOT_PLACEHOLDER)
     clean_direct = _expanded(authorized_data_root, AUTHORIZED_DATA_ROOT_PLACEHOLDER)
 
@@ -386,7 +373,6 @@ def launch_disclosure(
     python_executable: str | None = None,
     directory_install_fn: Callable[[str], DirectoryInstall | None] | None = None,
 ) -> dict[str, str | None]:
-    """Return ``hook_python`` and ``data_root`` as explicit data."""
     auth = resolve_install_authority(
         plugin_root=plugin_root,
         authorized_data_root=authorized_data_root,

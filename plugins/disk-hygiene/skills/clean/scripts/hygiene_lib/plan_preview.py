@@ -1,5 +1,3 @@
-"""Filesystem identity verification, target resolution, and plan preview."""
-
 from __future__ import annotations
 
 import os
@@ -153,7 +151,6 @@ def _verify_snapshot_target_identity(target: Path, snapshot: dict[str, Any]) -> 
 
 
 def resolve_snapshot_target(snapshot: dict[str, Any]) -> tuple[Path, set[Path]]:
-    """Re-validate the snapshot's target root against live state and return it."""
     if snapshot.get("inventory_mode") == "sizes-only":
         raise HygieneError("sizes-only snapshot is not eligible for disposition")
     if (
@@ -276,7 +273,6 @@ def _preview_current_descendants(
 
 
 def tracked_blocker_or_unverified(path: Path, target: Path) -> str | None:
-    """The VCS blocker of ``path``; a probe that fails counts as a blocker."""
     try:
         return engine.tracked_blocker(path, target)
     except IO_AND_SUBPROCESS_ERRORS:

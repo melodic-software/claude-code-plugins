@@ -383,8 +383,8 @@ check "empty history, no window given: exits 0 with a zero window row" test "$RC
 mkdir -p "$TEST_TMPDIR/not-a-repo"
 for args in "--since 2026-02-30" "--since yesterday" "--until 2026-13-01" "--bucket day" \
   "--since 2026-02-02 --until 2026-02-01" "--since 2999-01-01" "--bogus" "extra" "--since"; do
-  # shellcheck disable=SC2086 # each case is a word list
-  run "$TEST_TMPDIR/not-a-repo" $args
+  read -ra words <<<"$args"
+  run "$TEST_TMPDIR/not-a-repo" "${words[@]}"
   check "usage ($args): exits 2 and prints nothing to stdout" test "$RC" -eq 2 -a -z "$OUT"
 done
 

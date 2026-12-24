@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""Tests for check_inventory.py. Stdlib unittest; run: python test_check_inventory.py
-
-The fail-loud cases here are why this file exists: the gate is proven to fail
-loudly on unparsable and malformed input BEFORE it is made a required artifact.
-"""
 
 import copy
 import hashlib
@@ -43,8 +38,6 @@ def invoke_gate(manifest: str, inventory: str, snapshot: str):
 
 
 class GateHarness(unittest.TestCase):
-    """Builds a valid snapshot+manifest+inventory triple, then mutates."""
-
     @classmethod
     def setUpClass(cls):
         cls.dir = tempfile.mkdtemp()
@@ -302,9 +295,6 @@ class TestEvidenceToken(GateHarness):
 
 
 class TestParserDifferential(GateHarness):
-    """Duplicate JSON keys are last-wins in json.loads; the gate must reject
-    them so unvalidated bytes cannot ride under a validated name."""
-
     def test_duplicate_top_level_key_rejected(self):
         good = json.dumps(self.inventory)
         raw = good[:-1] + ', "schema": "node-inventory/v1"}'

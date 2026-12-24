@@ -1,7 +1,7 @@
 # GENERATED from plugins/testing/hooks/scanner-run.sh by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
 # shellcheck shell=bash
-# shellcheck disable=SC2034,SC2154 # HOOK_DIR and SCANNER come from the hook; DATA and SCAN_RC go back to it
+# shellcheck disable=SC2154 # outside-limit: the sourcing hook sets HOOK_DIR and SCANNER
 
 case "${TESTING_OSTYPE:-${OSTYPE:-}}" in
   msys* | cygwin*) type -P jq >/dev/null && jq() { command jq -b "$@"; } ;;

@@ -8,21 +8,12 @@ const SAFE_SLICE_KEY_PATTERN = /^[A-Za-z0-9_-]+$/;
 
 /**
  * @typedef {Object} AdapterSuiteFixtures
- * @property {ReadonlyArray<{url: string, sliceKey: string}>} claimedUrls -
- *   URLs the adapter must claim, each with its expected slice key
- * @property {readonly string[]} unclaimedUrls - URLs the adapter must decline
- *   (host-owned non-content URLs and foreign hosts alike)
- * @property {SourceMetadata} harvestMetadata - source-faithful metadata sample
- *   the harvest contract assertions run against
+ * @property {ReadonlyArray<{url: string, sliceKey: string}>} claimedUrls
+ * @property {readonly string[]} unclaimedUrls
+ * @property {SourceMetadata} harvestMetadata
  */
 
 /**
- * Cross-adapter host-collision check, matching the registry's owned-host rule
- * (exact match or `.<host>` suffix): two DISTINCT adapters claiming the same
- * or overlapping hosts is a dispatch ambiguity. Returns violation messages
- * (empty when collision-free). Pure — usable against the live registry and
- * against hypothetical registrations (mutation probes, adapter-three review).
- *
  * @param {ReadonlyArray<Pick<SourceAdapter, 'id'|'hosts'>>} adapters
  * @returns {string[]}
  */

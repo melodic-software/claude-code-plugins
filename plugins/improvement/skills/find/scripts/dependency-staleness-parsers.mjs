@@ -140,10 +140,6 @@ export function isEol(runtime, versionKey, nowMs) {
   return nowMs >= eolMs ? eolDate : null;
 }
 
-/**
- * Compare current vs latest version pairs and return ONLY packages whose major lag >= majorLag.
- * Minor and patch differences always return zero findings.
- */
 export function evaluateOutdatedEntries(entries, majorLag = DEFAULT_MAJOR_LAG) {
   const lagged = [];
   for (const entry of entries) {

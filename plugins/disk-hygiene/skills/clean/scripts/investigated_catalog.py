@@ -1,10 +1,3 @@
-"""Investigated-entry catalog for disk-hygiene.
-
-A record remembers what an investigation or an operator concluded about one
-entry. It is a hint for the next report. Preview and apply never read it, so a
-record cannot grant deletion authority or shorten any approval step.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -44,7 +37,6 @@ def _prefix(path: str) -> str:
 def _build_descendant_index(
     entries: list[dict[str, Any]],
 ) -> dict[str, list[str]]:
-    """Map every ancestor path (and ``"."``) to its sorted inventoried descendants."""
     paths = sorted(
         entry["path"] for entry in entries if isinstance(entry.get("path"), str)
     )
@@ -58,7 +50,6 @@ def _build_descendant_index(
 
 
 def descendant_set(path: str, entries: list[dict[str, Any]]) -> list[str]:
-    """Inventoried paths strictly below ``path``, in stable order."""
     prefix = _prefix(path)
     return sorted(
         entry["path"]
@@ -73,7 +64,6 @@ def descendants_of(
     *,
     descendant_index: dict[str, list[str]] | None = None,
 ) -> list[str] | None:
-    """The entry's descendant set, or ``None`` when its subtree was not walked."""
     if "not-walked" in (entry.get("size_qualifiers") or []):
         return None
     if descendant_index is not None:
@@ -96,14 +86,6 @@ def identity_holds(
     *,
     descendant_index: dict[str, list[str]] | None = None,
 ) -> bool:
-    """False when the device, inode, kind, or descendant set changed.
-
-    A moved inode or a changed child set means the thing being described is not
-    the thing that was described, so the record is not evidence for this entry.
-    A set that was never walked, on either side, cannot be compared and is not
-    a change. Sets compare below their own entry, so a record made from one scan
-    target still holds for the same entry reached from another.
-    """
     if record.get("identity") != identity_of(entry):
         return False
     stored = record.get("descendant_set")
@@ -208,14 +190,6 @@ def _scan_target_answer(
 
 
 def catalog_scope(snapshot: dict[str, Any], positional: bool) -> dict[str, list[str]]:
-    """The entries a catalog must account for, each with why it is in scope.
-
-    Every immediate child; every hinted or genuinely empty entry at any depth;
-    and, at a user-home or root-children target (``positional``), every
-    immediate child with no protection and no hint, the loose entry that
-    belongs to no recognizable convention. Any other deeper entry is ordinary
-    and is covered at owner level instead. Only snapshot fields are read.
-    """
     scope: dict[str, list[str]] = {}
     for entry in snapshot.get("entries") or []:
         path = entry["path"]
@@ -424,14 +398,6 @@ def sync_catalog(
     existing: dict[str, Any] | None,
     inputs: SyncInputs,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Merge findings and operator answers into the catalog. Return it and the report.
-
-    Records for entries this snapshot did not inventory are kept as they are:
-    not seen is not changed. A record for an entry that was inventoried, and
-    whose identity or descendant set changed, is replaced by an unresolved one,
-    so its question returns. The report lists every in-scope entry that has no
-    record, so nothing that looks out of place is skipped without a trace.
-    """
     target = str(snapshot["target"])
     entries = snapshot.get("entries") or []
     descendant_index = _build_descendant_index(entries)
@@ -527,17 +493,6 @@ def _report(
 
 
 def annotate_entries(snapshot: dict[str, Any], catalog: dict[str, Any]) -> None:
-    """Set ``prior_disposition`` on entries whose record identity still holds.
-
-    The record under this target and path decides first, unless it still has an
-    open question. An operator answer recorded under another scan target
-    matches the same entry by identity and decides in its place, and the scan
-    target itself, which is not an entry, gets ``target_prior_disposition``.
-
-    The field is a report hint. It is not an approval and no plan copies it.
-    ``prior_unresolved`` marks a record that still has an open question, so an
-    unknown owner does not read as a settled keep.
-    """
     target = str(snapshot.get("target"))
     entries = snapshot.get("entries") or []
     descendant_index = _build_descendant_index(entries)
@@ -562,7 +517,6 @@ def annotate_entries(snapshot: dict[str, Any], catalog: dict[str, Any]) -> None:
 
 
 def render_markdown(catalog: dict[str, Any], report: dict[str, Any]) -> str:
-    """Operator-readable catalog. The run section leads with what changed."""
     lines = [
         "# Investigated catalog",
         "",

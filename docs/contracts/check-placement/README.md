@@ -273,14 +273,13 @@ repository has no config of its own; and eol-normalizer rewrites line endings wi
 | Rewrites | in place, rewritten paths on stdout; a partly staged file is left alone and fails with `<path>: partly staged; format it or stage it fully, then commit` |
 | Header | line 2: `# <plugin> <name> sha256:<hex>`, hash of the source script plus check lib and any assets (defined under Drift) |
 
-Under lefthook, a `pre-push` check gets the refs only with `use_stdin: true` in a hook whose jobs run
-sequentially: lefthook caches stdin and replays it to each such job in turn, while parallel jobs
-read one shared stream. A check that gets no refs falls back to the current branch against its
-upstream, and checks nothing on a branch with no upstream. Pointer: lefthook's
-[`cached_reader.go`](https://github.com/evilmartians/lefthook/blob/v2.2.2/internal/run/controller/utils/cached_reader.go);
-its [`use_stdin`](https://lefthook.dev/configuration/use_stdin) page still says only one job receives
-stdin. As of 2026-10-24, lefthook 2.2.2. Recheck when a lefthook release changes that file or the
-page's note.
+Under lefthook, a `pre-push` check gets the refs only with `use_stdin: true`. From 2.2.3 on, lefthook
+gives each such job the full stdin
+([#1622](https://github.com/evilmartians/lefthook/pull/1622),
+[`use_stdin`](https://lefthook.dev/configuration/use_stdin)). Before 2.2.3, parallel jobs read one
+shared stream, so a hook that must also work there runs its jobs sequentially. A check that gets no
+refs falls back to the current branch against its upstream, and checks nothing on a branch with no
+upstream. As of 2026-12-24, lefthook 2.3.3. Recheck when a lefthook release changes that page.
 
 ### The skip key: `checks.skipmissing`
 

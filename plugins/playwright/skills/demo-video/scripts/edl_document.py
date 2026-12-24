@@ -1,5 +1,3 @@
-"""The parts of the edit document (edl.json) that are read straight off the replay and the configuration."""
-
 from collections.abc import Callable
 from typing import Any
 
@@ -29,7 +27,6 @@ def caption_style(captions: dict[str, Any], font: str | None) -> dict[str, Any]:
 
 
 def cursor_track(events: list[Event], hidden_from: float | None) -> dict[str, Any]:
-    """Where the drawn cursor goes, which shape it has and where it clicks."""
     moves = [e for e in events if e["name"] == "move"]
     return {
         "start": moves[0]["from"],
@@ -51,7 +48,6 @@ def cursor_track(events: list[Event], hidden_from: float | None) -> dict[str, An
 def step_summaries(
     steps: list[Step], out_of: Callable[[float], float]
 ) -> list[dict[str, Any]]:
-    """What quality control and the review read about each step; `out_of` gives a source time's output time."""
     return [
         {
             "id": s["id"],

@@ -23,7 +23,6 @@ json_str_to() {
       _js="${_js//"$_js_char"/\\u00$_js_hex}"
     done
   fi
-  # shellcheck disable=SC2034  # nameref: writes the caller's variable
   _js_dest="\"$_js\""
 }
 
@@ -89,7 +88,6 @@ cfg_layer_add() {
   CFG_LAYERS+=("$path")
 }
 
-# shellcheck disable=SC2034  # read by the sourcing script
 CFG_SOURCE=""
 
 cfg_scalar() {
@@ -108,7 +106,6 @@ cfg_scalar() {
     _cfg_src="$_cfg_layer"
   done
   CFG_SOURCE="$_cfg_src"
-  # shellcheck disable=SC2034  # nameref: writes the caller's variable
   _cfg_dest="$_cfg_out"
 }
 
@@ -124,11 +121,10 @@ cfg_list() {
     if [[ -n "${_cfg_v//[[:space:]]/}" ]]; then
       mapfile -t _cfg_arr <<<"$_cfg_v"
     else
-      # shellcheck disable=SC2034  # nameref: clears the caller's array
       _cfg_arr=()
     fi
   done
-  # shellcheck disable=SC2034  # read by the sourcing script
+  # shellcheck disable=SC2034 # outside-limit: only the sourcing script reads CFG_SOURCE
   CFG_SOURCE="$_cfg_src"
 }
 
@@ -150,8 +146,6 @@ cfg_layers_print() {
   fi
 }
 
-# and the expiry check agree. A program that uses it calls stamp_init() in BEGIN.
-# shellcheck disable=SC2016,SC2034  # awk text, read by the sourcing script
 STAMP_AWK='
 function stamp_init() {
   # Every date token starts a word: an edge class names what may sit before it.

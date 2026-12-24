@@ -260,6 +260,6 @@ resolve_targets() {
     files+=("$p")
   done
 
-  # shellcheck disable=SC2034  # nameref: writes the caller's array
+  # shellcheck disable=SC2034 # false-positive: a nameref writes the variable of the caller
   dest_ref=(${files[@]+"${files[@]}"})
 }

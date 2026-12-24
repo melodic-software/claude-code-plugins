@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: docs/conventions/work-items.yaml
-# shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced helper
 set -uo pipefail
 
 TMP_ROOT="$(mktemp -d)"

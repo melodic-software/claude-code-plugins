@@ -64,8 +64,7 @@ normalize_inside() {
   local -a segs=() out=()
   raw="${raw//\\//}"
   local IFS=/
-  # shellcheck disable=SC2206
-  segs=($raw)
+  read -ra segs <<<"$raw"
   for seg in "${segs[@]}"; do
     case "$seg" in
       '' | '.') continue ;;

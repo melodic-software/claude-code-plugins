@@ -32,7 +32,7 @@ class CheckSpec(NamedTuple):
 
 def git(root: Path, *args: str) -> str:
     git_exe = shutil.which("git") or "git"
-    return subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
+    return subprocess.run(
         [
             git_exe,
             "-C",
@@ -115,7 +115,7 @@ class SizeCheckTests(unittest.TestCase):
             pairs = self.work / "manifest.txt"
             pairs.write_text(opts.manifest, encoding="utf-8")
             registry_args += ["--manifest", str(pairs)]
-        result = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        result = subprocess.run(
             [
                 sys.executable,
                 str(SCRIPT),
@@ -130,7 +130,7 @@ class SizeCheckTests(unittest.TestCase):
             check=False,
         )
         block = json.loads(report.read_text(encoding="utf-8"))["size_check"]
-        rendered = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        rendered = subprocess.run(
             [sys.executable, str(SCRIPT), "render", str(report)],
             capture_output=True,
             text=True,

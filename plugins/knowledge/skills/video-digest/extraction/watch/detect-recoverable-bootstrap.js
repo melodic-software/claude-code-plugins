@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-/**
- * Detect whether a watch slice can recover bootstrap from surviving temp dirs.
- *
- * Usage: node watch/detect-recoverable-bootstrap.js <slice-dir> [--json]
- */
 
 import fs from "node:fs";
 import path from "node:path";
@@ -21,7 +16,7 @@ import { watchStatePath } from "./watch-state.js";
 /**
  * @param {string|undefined} dir
  * @param {(dir: string) => string[]} [list]
- * @returns {string[]} empty when the directory is unset or gone
+ * @returns {string[]}
  */
 function listDir(dir, list = (each) => fs.readdirSync(each)) {
   return dir && fs.existsSync(dir) ? list(dir) : [];
@@ -91,13 +86,8 @@ export function detectRecoverableBootstrap(sliceDir) {
 }
 
 /**
- * The command the agent runs through the Bash tool, whose environment has neither
- * plugin variable: the launcher's absolute path, and the data directory `run.mjs`
- * resolved for this process when it names this plugin.
- *
  * @param {string} sliceDir
- * @param {ReturnType<typeof detectRecoverableBootstrap>} [detection] - a detection
- *   already run for `sliceDir`
+ * @param {ReturnType<typeof detectRecoverableBootstrap>} [detection]
  * @returns {string}
  */
 export function formatRecoverCommand(sliceDir, detection = detectRecoverableBootstrap(sliceDir)) {

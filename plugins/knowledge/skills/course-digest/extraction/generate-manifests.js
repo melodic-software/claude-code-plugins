@@ -1,31 +1,3 @@
-/**
- * Generate manifest.json per lesson with frame classification and transcript pairing.
- *
- * Reads dedup-report.json and course.json, classifies each frame, pairs with
- * nearest transcript segment by timestamp, and writes manifest.json per lesson.
- *
- * Usage:
- *   node generate-manifests.js --course-dir <path>
- *
- * Manifest schema (course-agnostic):
- *   - file: frame filename
- *   - timestamp: estimated video timestamp in seconds
- *   - timestampEstimated: true if linearly interpolated
- *   - type: classification (code/slide/talking-head)
- *   - description: one-line description (null until visual analysis)
- *   - transcriptContext: nearest transcript segment text
- *   - keep: boolean — true for unique valuable content
- *
- * Classification rules:
- *   - Scene-detected frames → "code" (all keep)
- *   - Interval frames flagged as duplicate → keep only LAST in each consecutive run
- *     (progressive bullet build-up = later frames have more content)
- *   - Interval frames with high dup rate and all interval → "talking-head" (discard)
- *   - Remaining interval frames → "slide"
- *
- * Output: screenshots/manifest.json per lesson directory
- */
-
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -71,7 +43,7 @@ function nearestSegment(segments, targetTimestamp) {
  * @property {string} type
  * @property {string|null} description
  * @property {boolean} keep
- * @property {string} [transcriptContext] - nearest transcript text, paired in a later pass
+ * @property {string} [transcriptContext]
  */
 
 /** @returns {ClassifiedFrame[]} */

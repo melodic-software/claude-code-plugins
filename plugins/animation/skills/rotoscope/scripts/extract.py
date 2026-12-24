@@ -1,20 +1,4 @@
 #!/usr/bin/env python3
-"""Decode a reference video into its distinct drawings and trace each one to vector paths.
-
-usage: extract.py <work> [--video V] [--overrides F] [--only K0-K1] [--apply] [--jobs N]
-  --video      decode V into <work>/src/dNNN.png and <work>/d/index.json (needed once per work dir)
-  --overrides  override file (default <work>/overrides.json when present), see SKILL.md
-  --apply      keep existing traces; retrace only drawings whose sharp/levels changed, then re-apply brush and tint
-
-Writes <work>/d/dNNN.json:
-  {k, pts, t1, w, h, S, eps, interp, sharp, levels, ink, paper, T, t_color, gray:{...},
-   paths:[{d, holes:[d...]}], tones:[{lv, color, paths, tint?}], brush?}
-Coordinates are canvas coordinates (pixel (x,y) covers [x,x+1)), flattened [x0,y0,x1,y1,...], 2 decimals.
-Method (reference/method.md): gray = cv2 RGB2GRAY; T = midpoint of the ink and paper gray modes; unsharp mask
-(keeping the raw gray on the outer 1 px frame border); supersample S x; threshold; findContours RETR_CCOMP;
-approxPolyDP(eps * S); map an upsampled pixel center u to (u + 0.5) / S.
-"""
-
 import argparse
 import json
 import sys
@@ -38,7 +22,6 @@ TINT_MIN_PX = 300
 
 
 def decode(video, work):
-    """Write src/dNNN.png for every distinct drawing and d/index.json {w, h, duration, drawings: [[k, pts, t1], ...]}."""
     w, h, pts = probe(video)
     workdir.src(work).mkdir(parents=True, exist_ok=True)
     workdir.traces_dir(work).mkdir(exist_ok=True)
@@ -127,12 +110,10 @@ def stats(rgb, g):
 
 
 def sharpening(v: Any) -> tuple[float, ...] | None:
-    """A sharp setting as a trace or an override file holds it; empty means no unsharp mask."""
     return tuple(v) if v else None
 
 
 def enlarged(gray: Any, sharp: Any) -> Any:
-    """The gray image, unsharp-masked when sharp is set, upsampled S x."""
     if sharp:
         g = gray.astype(np.float32)
         sg = g + sharp[0] * (g - cv2.GaussianBlur(g, (0, 0), sharp[1]))
@@ -146,7 +127,6 @@ def enlarged(gray: Any, sharp: Any) -> Any:
 
 
 def trace(big: Any, threshold: Any) -> list[Any]:
-    """The paths of big < threshold, big an enlarged() image."""
     cs, hier = cv2.findContours(
         (big < threshold).astype(np.uint8), cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE
     )
@@ -173,8 +153,6 @@ def trace(big: Any, threshold: Any) -> list[Any]:
 
 
 def tones(rgb, g, big, threshold, levels):
-    """Tone layer lv fills g < lv; its visible band is [next lower level, lv), colored by that band's median RGB.
-    big is enlarged(g). Returns (tone layers, color of the T layer)."""
     lv = sorted(set(levels) | {threshold})
     col = {}
     for lo, hi in zip([-1, *lv], lv, strict=False):
@@ -185,8 +163,6 @@ def tones(rgb, g, big, threshold, levels):
 
 
 def tint(rgb, g, threshold):
-    """Warm-paper layers (lv 252, 251): paper regions whose median R-G is warmer than neutral. One color per frame
-    cannot follow a spatial tint, and gray XOR/SSIM cannot see it; paper_err can."""
     m = cv2.erode((g > 200).astype(np.uint8), np.ones((5, 5), np.uint8))
     n, lab, st, _ = cv2.connectedComponentsWithStats(m)
     rg = rgb[..., 0].astype(np.float32) - rgb[..., 1]
@@ -236,7 +212,6 @@ def source_images(work, k):
 
 
 def one(job):
-    """Trace (or, with apply, reuse) drawing k and apply its overrides. Returns a summary line."""
     work, k, t, t1, ov, apply = job
     f = workdir.trace(work, k)
     sharp = sharpening(ov.get("sharp", SHARP))

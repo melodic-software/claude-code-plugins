@@ -12,15 +12,15 @@ process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
 const captured = vi.hoisted(() => ({
-  stderr: /** @type {string[]} */ ([]),
-  stdout: /** @type {string[]} */ ([]),
+  stderr: ([]),
+  stdout: ([]),
 }));
 
 vi.mock("@melodic/video-digestion/shared/terminal", () => ({
-  writeStderr: (/** @type {unknown} */ text) => {
+  writeStderr: (text) => {
     captured.stderr.push(String(text));
   },
-  writeStdout: (/** @type {unknown} */ text) => {
+  writeStdout: (text) => {
     captured.stdout.push(String(text));
   },
 }));
@@ -78,20 +78,16 @@ const VTT = `WEBVTT
 hello world
 `;
 
-/** @type {string} */
 let workRoot;
-/** @type {string} */
 let fixtureDir;
 let previousTmpdir;
 
-/** @param {string} name */
 async function writeVtt(name) {
   const vttPath = path.join(fixtureDir, name);
   await fs.writeFile(vttPath, VTT, "utf8");
   return vttPath;
 }
 
-/** @param {string} vttPath @param {object} [overrides] */
 function mediaEntry(vttPath, overrides = {}) {
   return {
     mediaPath: path.join(fixtureDir, "video.mp4"),
@@ -119,12 +115,6 @@ async function readWatchJson() {
   return JSON.parse(await readSlice("run-state", "watch.json"));
 }
 
-/**
- * Stage progress is one stderr line at the start and end of acquire, transcript
- * (naming the strategy), and watching, in that order.
- *
- * @param {string} text
- */
 function expectStageProgress(text) {
   const acquireStart = text.indexOf("watch: acquire start");
   const acquireEnd = text.indexOf("watch: acquire end");
@@ -322,7 +312,6 @@ describe("runWatchCli envelope consumption", () => {
     await expect(fs.access(path.join(sliceDir(), "source", "transcript-2.txt"))).rejects.toThrow();
   });
 
-  /** @param {number} metadataDurationSec @param {number} probedDurationSec */
   async function watchWithDurations(metadataDurationSec, probedDurationSec) {
     const vttPath = await writeVtt("7zZy1QTvokM.en.vtt");
     acquireReturns([mediaEntry(vttPath)], { ...METADATA, durationSec: metadataDurationSec });

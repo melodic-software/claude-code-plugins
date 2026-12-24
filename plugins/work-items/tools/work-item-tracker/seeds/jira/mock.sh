@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034  # JIRA_FIX/OUT/ERR/RC are read by the sourcing test files, not within this helper
+# shellcheck disable=SC2034 # outside-limit: only the test files that source this file read JIRA_FIX, OUT, ERR and RC
 
 JIRA_FIX=""
 

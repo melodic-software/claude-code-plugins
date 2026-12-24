@@ -19,7 +19,7 @@ DEFAULTS = SCRIPT_DIR / "config-defaults.json"
 def run(
     *args: str, stdin: str | None = None, cwd: str | None = None
 ) -> subprocess.CompletedProcess:
-    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,

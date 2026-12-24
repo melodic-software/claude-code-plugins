@@ -234,6 +234,20 @@ assert_contains "shared reader: the citation runs through the closing bracket" "
 assert_not_contains "shared reader: a commented-out reference is not a module" "$(charted_text "$TEST_TMPDIR/shared-reader.json")" 'src/Ghost/Ghost.csproj'
 assert_contains "shared reader: the unreferenced project is named uncharted" "$(grep '"kind":"uncharted-projects"' "$TEST_TMPDIR/shared-reader.json")" 'src/Ghost/Ghost.csproj'
 
+GLOB="$TEST_TMPDIR/bracket-path"
+mkdir -p "$GLOB/src/Api" "$TEST_TMPDIR/bracket-cwd/Lib"
+cat >"$GLOB/src/Api/Api.csproj" <<'EOF'
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="..\[L]ib\Lib.csproj" />
+  </ItemGroup>
+</Project>
+EOF
+class_library "$GLOB/src/[L]ib/Lib.csproj"
+commit_repo "$GLOB"
+(cd "$TEST_TMPDIR/bracket-cwd" && bash "$COLLECT" --repo "$GLOB" --out "$TEST_TMPDIR/bracket-path.json" --generated-on 2026-09-28 >/dev/null)
+assert_contains "bracket path: a folder name is not matched against the current directory" "$(charted_text "$TEST_TMPDIR/bracket-path.json")" '"path":"src/[L]ib/Lib.csproj"'
+
 BUS="$TEST_TMPDIR/bus"
 mkdir -p "$BUS/src/Api" "$BUS/src/Worker"
 cat >"$BUS/src/Api/Api.csproj" <<'EOF'

@@ -236,7 +236,6 @@ check "--table exits 0 (output: ${out:0:300})" "[[ $? -eq 0 ]]"
 # shellcheck disable=SC2016 # literal dollar amounts
 assert_contains "the most accurate arm's row" "$out" \
   '| opus | high | 0.9167 (11/12) | 0.8000 [0.3755, 0.9638] (4/5) | 1.0000 [0.5101, 1.0000] (4/4) | 1.0000 (12/12) | $0.0083 | 45.0 s | 50.0 s | 90.0 s | 1.0000 |'
-# sonnet medium: precision 2/2, recall 2/4 (Wilson 0.1500-0.8500).
 # shellcheck disable=SC2016
 assert_contains "a tied arm's row" "$out" \
   '| sonnet | medium | 0.8333 (10/12) | 1.0000 [0.3424, 1.0000] (2/2) | 0.5000 [0.1500, 0.8500] (2/4) | 1.0000 (12/12) | $0.0025 | 15.0 s | 20.0 s | 30.0 s | 1.0000 |'

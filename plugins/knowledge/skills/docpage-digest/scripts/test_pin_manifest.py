@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-"""Suite for pin-manifest.py over a temporary slice.
-
-Run: python test_pin_manifest.py
-"""
 
 from __future__ import annotations
 

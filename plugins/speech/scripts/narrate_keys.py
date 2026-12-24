@@ -1,5 +1,3 @@
-"""Paid voice backends, argv-only key_wrapper execution, and --check-key probe for narrate.py."""
-
 from __future__ import annotations
 
 import json
@@ -41,8 +39,6 @@ class Backend:
 
 @dataclass(frozen=True)
 class WrappedCall:
-    """Parameters for running one paid backend inside a wrapped child process."""
-
     backend_name: str
     extra_args: Sequence[str]
     wrapper: str
@@ -113,7 +109,6 @@ def _wrapped_failure(
 def run_wrapped_backend(
     call: WrappedCall, script: str, out_dir: Path
 ) -> tuple[Path, list[dict[str, Any]]]:
-    """Run a single paid backend inside a child narrate.py process under key_wrapper (argv-only, no shell)."""
     env_var = KEY_VARS[call.backend_name]
     src = out_dir / "script.txt"
     src.write_text(script, encoding="utf-8")
@@ -277,7 +272,6 @@ def elevenlabs_backend(
 
 
 def check_key_mode(backend_name: str, wrapper_raw: str) -> int:
-    """Non-printing key probe for openai or elevenlabs: prints 'present' (0) or 'missing' (2)."""
     narrate_script = Path(__file__).with_name("narrate.py").resolve()
     return key_wrapper.report_key(
         KEY_VARS[backend_name],

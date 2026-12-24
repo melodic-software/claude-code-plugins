@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 set -uo pipefail
 
+# shellcheck source=plugins/work-items/tools/work-item-tracker/tests/lib.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../tests/lib.sh"
 
 assert_help() {

@@ -27,14 +27,6 @@ telemetry = load_module("hook_telemetry", "hook_telemetry.py")
 
 class HookTelemetryTests(unittest.TestCase):
     def _wait_for_envelope(self, out_file: Path, timeout: float = 5.0) -> dict:
-        """Poll until the fire-and-forget sink has written a non-empty envelope.
-
-        `emit` never waits for its sink subprocess, and the sink's `>` redirect
-        creates the file EMPTY before `cat` writes into it, so polling for mere
-        existence loses the race on a fast host and json.loads reads "".
-        Wait for content, the same discipline the sibling telemetry cases in
-        test_guard_launch_monitor.py and test_hygiene.py use.
-        """
         deadline = time.perf_counter() + timeout
         while time.perf_counter() < deadline:
             if out_file.exists():

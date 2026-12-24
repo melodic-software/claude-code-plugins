@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { checkResearchComplete } from "./check-research-complete.js";
 
 describe("checkResearchComplete agenda gate", () => {
-  /** @type {string} */
   let sliceDir;
 
   beforeEach(() => {
@@ -21,12 +20,10 @@ describe("checkResearchComplete agenda gate", () => {
     fs.rmSync(sliceDir, { recursive: true, force: true });
   });
 
-  /** @param {string} body */
   function writeAgenda(body) {
     fs.writeFileSync(path.join(sliceDir, "research", "research-agenda.md"), body);
   }
 
-  /** @param {number} count */
   function writeFindings(count) {
     const dir = path.join(sliceDir, "research", "findings");
     fs.mkdirSync(dir, { recursive: true });

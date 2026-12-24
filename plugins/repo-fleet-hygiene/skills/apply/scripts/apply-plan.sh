@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Exit: 0 success (including dry-run / confirmation-stop); 2 usage/plan error; 3 apply aborted
 # by confirmation gate; 4 one or more mutations failed after the gate.
-# shellcheck disable=SC2310 # git_probe, git_mutate and status predicates return status in if/||/!; every false path is handled
+# shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
 set -euo pipefail
 shopt -s inherit_errexit 2>/dev/null || true
 

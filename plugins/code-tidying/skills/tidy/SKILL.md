@@ -107,7 +107,7 @@ A focus area is a glob-scoped slice of the repo, defined in a focus area file th
 **Focus area resolution.** A focus area named `<area>` has up to two layers:
 
 1. `${CLAUDE_PROJECT_DIR}/.claude/tidy-areas/<area>.md`, the consuming project's own focus area definition, if present
-2. `${CLAUDE_PLUGIN_ROOT}/skills/tidy/areas/<area>.md`, the bundled generic focus area
+2. `${CLAUDE_PLUGIN_ROOT}/skills/tidy/areas/<area>.md`, the bundled generic focus area; `<plugin-root>` in it means `${CLAUDE_PLUGIN_ROOT}`
 
 With no project layer, the bundled focus area resolves alone. With one, the **project layer's own `## Merge semantics` section** governs (per the [config-cascade contract](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/config-cascade/README.md)):
 

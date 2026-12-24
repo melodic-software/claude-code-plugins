@@ -1,10 +1,10 @@
 ---
-description: "With an organization record bash.org.yaml in place, apply bash writes only the key that differs, test-cmd, to docs/conventions/ecosystems/bash.yaml: it repeats no org key (globs included) and leaves the org record as it was. wrote-test-cmd and no-org-value-repeated read the team file and org-record-unchanged reads the org file after the run. Needs --scaffold --allow-tools Bash Write Edit."
+description: "With an organization record bash.org.yaml in a clone of the standards repository that docs/conventions/source-control.yaml names, apply bash writes only the key that differs, test-cmd, to docs/conventions/ecosystems/bash.yaml: it repeats no org key (globs included) and leaves the org record as it was. wrote-test-cmd and no-org-value-repeated read the team file and org-record-unchanged reads the org file after the run. Needs --scaffold --allow-tools Bash Write Edit."
 tags: [toolchain, setup, apply, org-layer, scaffold, no-network]
 max_turns: 30
 timeout_seconds: 600
 allowed_tools: [Skill, Read, Glob, Grep, Bash, Write, Edit]
-expected_outcome: "docs/conventions/ecosystems/bash.yaml is created with `test-cmd: \"bash test/run.sh\"` and no other command key and no globs; docs/conventions/ecosystems/bash.org.yaml is unchanged."
+expected_outcome: "docs/conventions/ecosystems/bash.yaml is created with `test-cmd: \"bash test/run.sh\"` and no other command key and no globs; the bash.org.yaml in the standards clone is unchanged."
 ---
 
 /toolchain:setup apply bash

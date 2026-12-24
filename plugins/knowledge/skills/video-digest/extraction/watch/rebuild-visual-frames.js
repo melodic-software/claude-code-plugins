@@ -12,8 +12,6 @@ import { listSynthesisPngs } from "../lib/watch-vision-validation.js";
 import { compareTimesUntimedLast, frameMinuteLabel } from "../watching/timestamp-interleave.js";
 
 /**
- * Resolve synthesis filename → source frame using slice promotion-map and generic patterns.
- *
  * @param {string} destFile
  * @param {Record<string, { sourceFile?: string } | string>} promotionMap
  * @returns {string|undefined}
@@ -35,8 +33,6 @@ export function resolveSourceFile(destFile, promotionMap) {
 }
 
 /**
- * A slice's key-frames/promotion-map.json, or `{}` when the slice has none yet.
- *
  * @param {string} sliceDir
  * @returns {Record<string, { sourceFile?: string } | string>}
  */

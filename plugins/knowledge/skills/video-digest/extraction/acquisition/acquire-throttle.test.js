@@ -13,32 +13,17 @@ import {
   withAcquireThrottle,
 } from "./acquire-throttle.js";
 
-/**
- * @param {string} slotPath
- * @returns {Promise<void>}
- */
 async function makeStale(slotPath) {
   await fs.mkdir(slotPath);
   const longAgo = new Date(Date.now() - 20 * 60 * 1000);
   await fs.utimes(slotPath, longAgo, longAgo);
 }
 
-/**
- * @param {string} dir
- * @returns {Promise<number>}
- */
 async function countOccupiedSlots(dir) {
   const names = await fs.readdir(dir);
   return names.filter((name) => /^slot-\d+$/.test(name)).length;
 }
 
-/**
- * Race eight reclaimers on one stale slot; each winner immediately re-occupies
- * it, so an over-eager second reclaim would evict a live holder.
- *
- * @param {string} slotPath
- * @returns {Promise<boolean[]>} one entry per racer: whether it removed the slot
- */
 async function raceReclaimers(slotPath) {
   return Promise.all(
     Array.from({ length: 8 }, async () => {
@@ -52,7 +37,6 @@ async function raceReclaimers(slotPath) {
   );
 }
 
-/** @type {string} */
 let baseDir;
 
 beforeEach(async () => {
@@ -227,7 +211,7 @@ describe("resolveMaxConcurrentAcquires env resolution", () => {
   });
 });
 
-describe("lockDirPath", () => {
+describe("lockDirPath, whose youtube- name lets old and new plugin versions share one lock", () => {
   it("prefers XDG_RUNTIME_DIR, then CLAUDE_PLUGIN_DATA, then a per-user tmpdir subdir", () => {
     expect(lockDirPath({ XDG_RUNTIME_DIR: "/run/user/1000", CLAUDE_PLUGIN_DATA: "/data" })).toBe(
       path.join("/run/user/1000", "youtube-extraction-acquire-locks"),

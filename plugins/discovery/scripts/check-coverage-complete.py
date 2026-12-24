@@ -65,7 +65,6 @@ def _grade_row(
     row_num: int,
     line: str,
 ) -> int:
-    """Return 0 for marked, 1 for unmarked, or 2 on a malformed row."""
     if len(row_cells) != len(header):
         print(
             f"error: row {row_num} has {len(row_cells)} column(s), "

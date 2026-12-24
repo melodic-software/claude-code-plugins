@@ -20,19 +20,11 @@ const publicLookup = async () => [{ address: "93.184.216.34" }];
 
 const fetchTransport = (url, address) => fetch(url, { redirect: "manual", address });
 
-/**
- * @param {string} location
- * @param {number} [status]
- */
 function redirectResponse(location, status = 302) {
   const headers = new Headers({ location });
   return { ok: false, status, headers, body: null };
 }
 
-/**
- * @param {Buffer} buffer
- * @param {{ ok?: boolean, status?: number, contentLength?: string | null }} [meta]
- */
 function fakeResponse(buffer, { ok = true, status = 200, contentLength } = {}) {
   const headers = new Headers();
   if (contentLength !== undefined && contentLength !== null) {
@@ -47,7 +39,6 @@ function fakeResponse(buffer, { ok = true, status = 200, contentLength } = {}) {
 }
 
 describe("fetchDeckAttachments", () => {
-  /** @type {string} */
   let sliceDir;
 
   beforeEach(() => {
@@ -60,16 +51,10 @@ describe("fetchDeckAttachments", () => {
     fs.rmSync(sliceDir, { recursive: true, force: true });
   });
 
-  /**
-   * @param {Array<Record<string, unknown>>} links
-   */
   function writeLinks(links) {
     fs.writeFileSync(path.join(sliceDir, "source", "harvested-links.json"), JSON.stringify(links));
   }
 
-  /**
-   * @param {() => Promise<unknown>} impl
-   */
   function stubFetch(impl) {
     const fetchMock = vi.fn(impl);
     vi.stubGlobal("fetch", fetchMock);
@@ -352,7 +337,7 @@ describe("httpsTransport", () => {
     const sockets = [];
     const server = net.createServer((socket) => sockets.push(socket));
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
+    const { port } = (server.address());
     try {
       await expect(httpsTransport(`https://deck.invalid:${port}/a.pdf`, "127.0.0.1", 100)).rejects.toThrow(
         "request idle for 100 ms",
@@ -369,11 +354,10 @@ describe("httpsTransport headers", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("sends the User-Agent and Accept headers fetch sent by default", async () => {
-    /** @type {any} */
     let options;
-    vi.spyOn(https, "request").mockImplementation((/** @type {any} */ _url, /** @type {any} */ opts) => {
+    vi.spyOn(https, "request").mockImplementation((_url, opts) => {
       options = opts;
-      const request = /** @type {any} */ (new EventEmitter());
+      const request = (new EventEmitter());
       request.end = () => request.emit("error", new Error("stop"));
       request.destroy = () => {};
       return request;
@@ -385,7 +369,6 @@ describe("httpsTransport headers", () => {
 
 describe("pinnedLookup", () => {
   it("answers every lookup with the vetted address", () => {
-    /** @type {unknown[]} */
     let received = [];
     const callback = vi.fn((...args) => {
       received = args;
@@ -396,7 +379,6 @@ describe("pinnedLookup", () => {
   });
 
   it("answers an all-records lookup with only the vetted address", () => {
-    /** @type {unknown[]} */
     let received = [];
     const callback = vi.fn((...args) => {
       received = args;

@@ -116,7 +116,7 @@ class RenderTest(unittest.TestCase):
             self.assertEqual(meta["meta"]["frameTags"][0]["durations_ms"], [250, 250])
 
     def test_lzw_survives_table_reset(self):
-        rng = random.Random(1)  # noqa: S311  # deterministic PRNG for LZW table-reset test
+        rng = random.Random(1)  # noqa: S311  # false-positive: seeded test pixels, not a secret
         indices = [rng.randrange(16) for _ in range(40000)]
         body = render.lzw_encode(indices, 4)
         self.assertEqual(lzw_decode(body, 4), indices)

@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-/**
- * Validate context/promotion-decisions.json
- *
- * Usage: node watch/validate-promotion-decisions.js <slice-dir>
- */
 
 import { isMainModule } from "@melodic/video-digestion/shared/main-module";
 import { writeStderr } from "@melodic/video-digestion/shared/terminal";

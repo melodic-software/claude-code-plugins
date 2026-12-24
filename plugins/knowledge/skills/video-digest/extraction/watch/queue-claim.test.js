@@ -192,7 +192,6 @@ describe("awaiting_captions rows", () => {
   const due = { nextCheckAt: "2026-11-11T11:30:00.000Z", deadline: "2026-11-12T00:00:00.000Z" };
   const notDue = { nextCheckAt: "2026-11-11T12:30:00.000Z", deadline: "2026-11-12T00:00:00.000Z" };
 
-  /** @param {string} epicDir */
   function writeQueue(epicDir) {
     const queue = [
       "| # | URL | video-id | title | channel | slug | status | notes |",
@@ -206,7 +205,6 @@ describe("awaiting_captions rows", () => {
     fs.writeFileSync(path.join(epicDir, "QUEUE.md"), queue, "utf8");
   }
 
-  /** @param {string} epicDir @param {number} row */
   function notesOf(epicDir, row) {
     const line = fs
       .readFileSync(path.join(epicDir, "QUEUE.md"), "utf8")
@@ -341,7 +339,6 @@ describe("awaiting_captions rows", () => {
 });
 
 describe("queue-claim CLI flags", () => {
-  /** @param {string} epicDir @param {string[]} args @param {{ cwd?: string }} [options] */
   function runCli(epicDir, args, options = {}) {
     const script = path.join(import.meta.dirname, "queue-claim.js");
     return spawnSync(process.execPath, [script, ...args], {

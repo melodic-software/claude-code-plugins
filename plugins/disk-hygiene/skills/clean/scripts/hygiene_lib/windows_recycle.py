@@ -1,5 +1,3 @@
-"""Windows COM IFileOperation Recycle Bin integration."""
-
 from __future__ import annotations
 
 import ctypes
@@ -44,8 +42,7 @@ _GUID_BYTE_LENGTH = 16
 
 
 class _RecycleBinInfo(ctypes.Structure):
-    """SHQUERYRBINFO, at its 64-bit layout."""
-
+    # SHQUERYRBINFO: https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ns-shellapi-shqueryrbinfo
     _fields_ = [
         ("cbSize", ctypes.c_uint32),
         ("i64Size", ctypes.c_int64),
@@ -58,7 +55,6 @@ def _hresult_text(status: int) -> str:
 
 
 def _guid(text: str) -> Any:
-    """A GUID in memory order, to pass where a REFIID or REFCLSID goes."""
     rt_ctypes = engine.ctypes
     return (rt_ctypes.c_ubyte * _GUID_BYTE_LENGTH).from_buffer_copy(
         uuid.UUID(text).bytes_le
@@ -66,7 +62,6 @@ def _guid(text: str) -> Any:
 
 
 def _com_call(instance: int, slot: int, argtypes: tuple[Any, ...], *values: Any) -> int:
-    """Call vtable ``slot`` of the COM object at ``instance``; returns its HRESULT."""
     rt_ctypes = engine.ctypes
     vtable = rt_ctypes.cast(
         instance, rt_ctypes.POINTER(rt_ctypes.POINTER(rt_ctypes.c_void_p))
@@ -78,8 +73,6 @@ def _com_call(instance: int, slot: int, argtypes: tuple[Any, ...], *values: Any)
 
 
 class _RecycleProgressSink:
-    """An IFileOperationProgressSink that vetoes each delete the shell cannot recycle."""
-
     def __init__(self, seen: dict[str, bool]) -> None:
         rt_ctypes = engine.ctypes
         hr, u32, ptr = rt_ctypes.c_int32, rt_ctypes.c_uint32, rt_ctypes.c_void_p
@@ -115,6 +108,8 @@ class _RecycleProgressSink:
         def proceed(_this: int, *_arguments: Any) -> int:
             return _S_OK
 
+        # IFileOperationProgressSink vtable:
+        # https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nn-shobjidl_core-ifileoperationprogresssink
         slots = (
             (hr, (ptr, rt_ctypes.POINTER(ptr)), query_interface),
             (u32, (), reference_count),
@@ -148,7 +143,6 @@ class _RecycleProgressSink:
 
 
 def recycle_bin_refusal(path: Path) -> str | None:
-    """None when the shell reports a Recycle Bin on the path's volume, else why not."""
     rt_ctypes = engine.ctypes
     if rt_ctypes.sizeof(rt_ctypes.c_void_p) != _POINTER_BYTES_64BIT:
         return "recycle-bin-needs-64-bit-python"
@@ -274,7 +268,6 @@ def _execute_recycle_com_operation(
 
 
 def windows_recycle(path: Path) -> dict[str, Any]:
-    """Send one path to the Recycle Bin through IFileOperation, never deleting it."""
     rt_ctypes = engine.ctypes
     seen = {"refused": False, "deleted": False, "permanent": False}
     if rt_ctypes.sizeof(rt_ctypes.c_void_p) != _POINTER_BYTES_64BIT:

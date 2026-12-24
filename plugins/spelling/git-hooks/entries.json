@@ -16,7 +16,7 @@
       "tools": ["typos"],
       "rewrites": false,
       "resolved": true,
-      "assets": ["config/default-typos.toml", "lib/git-hooks/resolve-tool.sh", "git-hooks/adapters.sh"]
+      "assets": ["config/default-typos.toml", "reference/ecosystem-org-record.sh", "lib/git-hooks/resolve-tool.sh", "git-hooks/adapters.sh"]
     }
   ]
 }

@@ -11,15 +11,15 @@ import { runWatchCli } from "./run-watch.js";
 import { watchStatePath } from "./watch-state.js";
 
 const captured = vi.hoisted(() => ({
-  stderr: /** @type {string[]} */ ([]),
-  stdout: /** @type {string[]} */ ([]),
+  stderr: ([]),
+  stdout: ([]),
 }));
 
 vi.mock("@melodic/video-digestion/shared/terminal", () => ({
-  writeStderr: (/** @type {unknown} */ text) => {
+  writeStderr: (text) => {
     captured.stderr.push(String(text));
   },
-  writeStdout: (/** @type {unknown} */ text) => {
+  writeStdout: (text) => {
     captured.stdout.push(String(text));
   },
 }));
@@ -88,9 +88,7 @@ import { orchestrateWatching } from "../watching/orchestrate-watching.js";
 const VIDEO_ID = "7zZy1QTvokM";
 const YOUTUBE_URL = `https://www.youtube.com/watch?v=${VIDEO_ID}`;
 
-/** @type {string} */
 let workRoot;
-/** @type {string} */
 let fixtureDir;
 let previousTmpdir;
 
@@ -196,8 +194,8 @@ describe("run-watch time range (CLI-level)", () => {
     };
     const actual = await vi.importActual("../adapters/registry.js");
     vi.mocked(acquireMedia).mockImplementation((url, options) =>
-      /** @type {typeof acquireMedia} */ (actual.acquireMedia)(url, options, {
-        withThrottle: (/** @type {() => Promise<unknown>} */ fn) => fn(),
+      (actual.acquireMedia)(url, options, {
+        withThrottle: (fn) => fn(),
         sleep: async () => {},
         spawn: async () => ({
           success: true,

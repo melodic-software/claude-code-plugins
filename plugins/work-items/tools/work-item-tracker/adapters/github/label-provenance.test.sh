@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced helper
 set -uo pipefail
 unset RUNNER_TEMP
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -179,7 +178,6 @@ run "$TL" "$ID" --label "$AR"
 assert_eq "unsafe actor login: not admitted" "false" "$(jq -r '.admitted' <<<"$OUT")"
 assert_eq "unsafe actor login: no permission call made" "0" "$(grep -c 'collaborators' "$LOG")"
 assert_eq "unsafe actor login: nothing executed" "absent" "$([[ -e "$MARK" ]] && echo present || echo absent)"
-# A label name carrying jq and shell syntax matches only itself.
 # shellcheck disable=SC2016  # the $( ) is the payload under test and must stay literal
 ODD='x" or true | "$(touch '"$MARK"')'
 TL="[$(ev "$AR" triager-d 2026-10-01T10:00:00Z),$(ev "$ODD" dev-c 2026-10-01T10:05:00Z)]"

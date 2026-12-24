@@ -190,9 +190,13 @@ cm_split_config() {
 }
 
 cm_resolve_config() {
+  local org_records rc=0
+  org_records="$(bash "$CM_ENTRY_LIB_DIR/../reference/ecosystem-org-record.sh" --folder 2>/dev/null)" || rc=$?
+  ((rc == 0 || rc == 3)) || bash "$CM_ENTRY_LIB_DIR/../reference/ecosystem-org-record.sh" --folder >/dev/null || :
   "${PY[@]}" "$CM_ENTRY_LIB_DIR/resolve-config.py" \
     --ladder "${2:-$CM_ENTRY_LIB_DIR/collector-ladder.tsv}" \
     --home "${CODE_METRICS_HOME:-${HOME:-/}}" \
+    --org-records "$org_records" \
     --user-file "${CODE_METRICS_USER_FILE:-}" >"$1"
 }
 

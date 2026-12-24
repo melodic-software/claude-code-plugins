@@ -15,13 +15,17 @@ while [[ $# -gt 0 ]]; do
       ;;
     -h | --help)
       cat <<'EOF'
-Install what this repository's tests and lane work need: the Python venv, ShellCheck, the locked Node packages.
+Install what this repository's tests and lane work need: the Python venv, ShellCheck, the locked Node packages, the git hooks.
 
   bash scripts/setup-env.sh [--playwright] [--node] [--root DIR]
 
   --playwright  also install Playwright's Chromium (or SETUP_ENV_PLAYWRIGHT=1)
-  --node        run only the Node step
+  --node        run only the Node step and the git hooks step
   --root DIR    repository root (default: the current git top level)
+
+The git hooks step runs `lefthook install` when a hook is missing. With CI=true or without lefthook.yml it does nothing.
+If it cannot install the hooks, it says why on stderr and the exit code stays 0.
+Shared hooks: https://github.com/melodic-software/standards/blob/main/components/lefthook/README.md#setup-on-a-fresh-clone
 
 Exit: 0 installed; 2 an unknown argument; any other nonzero is a failed install step.
 EOF
@@ -57,8 +61,32 @@ node_packages() {
   done
 }
 
+git_hooks() {
+  local hooks hook cause fix search=$PATH:$root/node_modules/.bin
+  local -a missing=()
+  [[ "${CI:-}" != true && -f lefthook.yml ]] || return 0
+  hooks=$(git rev-parse --git-path hooks 2>/dev/null) || return 0
+  for hook in pre-commit commit-msg pre-push; do
+    [[ -f "$hooks/$hook" ]] || missing+=("$hook")
+  done
+  if ((${#missing[@]} == 0)); then
+    echo "setup-env: pre-commit, commit-msg and pre-push are present in $hooks"
+    return 0
+  elif ! PATH=$search command -v lefthook >/dev/null; then
+    cause="lefthook is not on PATH"
+    fix="npm install --global lefthook"
+  elif ! PATH=$search lefthook install; then
+    cause="lefthook install failed"
+    fix="clear the cause that lefthook printed above"
+  else
+    return 0
+  fi
+  echo "setup-env: $cause, so the checks of these git hooks do not run: ${missing[*]} ($hooks). Fix: $fix, then run bash scripts/setup-env.sh --node again. Not a fix: committing without the hooks." >&2
+}
+
 if [[ "$node_only" = 1 ]]; then
   node_packages
+  git_hooks
   exit 0
 fi
 
@@ -208,6 +236,7 @@ else
 fi
 
 node_packages
+git_hooks
 
 if [[ "$playwright" = 1 ]]; then
   if sudo -n true 2>/dev/null; then

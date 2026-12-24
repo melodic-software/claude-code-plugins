@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/work-items/tools/work-item-tracker/adapters/github/capabilities.json plugins/work-items/tools/work-item-tracker/adapters/github/claim.sh
 # test-scope: plugins/work-items/tools/work-item-tracker/adapters/github/create-item.sh plugins/work-items/tools/work-item-tracker/adapters/github/renew-lease.sh
-# shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced lib
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

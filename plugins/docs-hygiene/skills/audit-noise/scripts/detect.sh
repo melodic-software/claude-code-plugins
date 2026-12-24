@@ -183,8 +183,6 @@ audit_noise_record_finding() {
 
 audit_noise_print_findings() {
   local file="$1"
-  # _rows is a nameref to the caller's array; assigning it is not a scalar overwrite.
-  # shellcheck disable=SC2178
   local -n _rows="$2"
   local at_line tier shape excerpt marker
   ((${#_rows[@]})) || return 0
@@ -218,7 +216,6 @@ audit_file() {
   local in_ignored_para=0 skip_next=0
   local in_frontmatter=0 in_fence=0
   local fence_char="" fence_len=0
-  # shellcheck disable=SC2034  # audit_noise_print_findings reads finding_rows by name
   local -a shapes=() finding_rows=()
   local shape excerpt line heading_text trimmed uwrapped
   local fence_delim fence_dchar fence_dlen

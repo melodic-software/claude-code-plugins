@@ -28,7 +28,7 @@ def write_settings(root: Path, payload: dict) -> None:
 
 
 def run_engine(*args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603
+    return subprocess.run(
         [sys.executable, str(Path(engine.__file__).resolve()), *args],
         capture_output=True,
         text=True,

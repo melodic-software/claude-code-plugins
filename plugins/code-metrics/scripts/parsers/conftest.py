@@ -24,7 +24,7 @@ def run_parser(
     script: Path, *args: str, env: dict[str, str] | None = None
 ) -> subprocess.CompletedProcess[str]:
     """`script` at its command line, inheriting the environment unless `env`."""
-    return subprocess.run(  # noqa: S603  # trusted local parser script via sys.executable
+    return subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         [sys.executable, str(script), *args],
         capture_output=True,
         text=True,

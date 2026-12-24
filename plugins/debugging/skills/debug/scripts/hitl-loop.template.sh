@@ -22,6 +22,5 @@ ask RESULT "TODO: question whose answer records what the user saw"
 
 printf '\n=== results ===\n'
 for name in "${ANSWER_NAMES[@]}"; do
-  # shellcheck disable=SC2154  # every name in ANSWER_NAMES was assigned by ask().
   printf '%s=%s\n' "$name" "${!name}"
 done

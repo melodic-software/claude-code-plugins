@@ -43,7 +43,7 @@ def run(
     env = dict(os.environ)
     if config is not None:
         env["CLAUDE_CONFIG_DIR"] = str(config)
-    return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    return subprocess.run(
         [sys.executable, str(script), *locked(args)],
         capture_output=True,
         text=True,
@@ -94,7 +94,7 @@ def write_sources(tmp_path: Path, config_dir: str) -> Path:
 def friction_published(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
     """friction.py with this machine named host-q and user-q, and one source, host-a, whose config dir is tmp_path."""
     sources = write_sources(tmp_path, str(tmp_path))
-    return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    return subprocess.run(
         [
             sys.executable,
             "-c",
@@ -786,7 +786,7 @@ def test_a_source_dir_gap_retry_recollects_it(store, tmp_path):
     assert gap["kind"] == "unreadable"
     retry = gap["retry_argv"]
     assert retry[0] == "python3" and "--config-dir" in retry, retry
-    again = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    again = subprocess.run(
         [sys.executable, *retry[1:]],
         capture_output=True,
         text=True,

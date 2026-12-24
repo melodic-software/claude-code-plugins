@@ -1,18 +1,3 @@
-/**
- * Post-extraction artifact quality validator.
- *
- * Runs declarative checks against course.json and the filesystem to verify
- * extraction completeness, schema consistency, and resource flag accuracy.
- * Writes validation-report.json for regression detection on subsequent runs.
- *
- * Usage:
- *   node validate-extraction.js --course-dir <path> [--verbose] [--quiet]
- *
- * Exit codes:
- *   0 — all checks passed (or warnings only)
- *   1 — one or more checks failed
- */
-
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 

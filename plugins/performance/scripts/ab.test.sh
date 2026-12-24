@@ -127,7 +127,7 @@ run_ab --a "$NOOP" --b "$NOOP" --iterations 2 --warmup 0 --percentiles 0,95
 assert_eq "an invalid percentile list is refused" "2" "$RUN_RC"
 assert_contains "the refusal names the bad entry" "BENCH_PERCENTILES entry '0'" "$RUN_OUT"
 
-# The two-letter arm-order tokens below read as misspellings to typos.
+# false-positive: arm-order labels, not misspellings
 # spellchecker:off
 ORDER_DIR="$(mktemp -d)" || exit 2
 ORDER_FIXTURE="$ORDER_DIR/order-bytes"

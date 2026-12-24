@@ -95,7 +95,6 @@ Ungradeable = UngradeableError
 
 
 def scalar(raw: str | None) -> str | None:
-    """Unquote a YAML scalar; drop a trailing comment on a plain one."""
     if raw is None:
         return None
     text = raw.strip()
@@ -162,7 +161,6 @@ def top_level(lines: list[str], key: str, where: str) -> tuple[int, str | None] 
 
 
 def claims_block(lines: list[str], start: int) -> range:
-    """The claims: key at start and every line of its block list."""
     for i in range(start + 1, len(lines)):
         body = lines[i].strip()
         if (
@@ -279,7 +277,6 @@ def pad(v: tuple[int, ...], width: int, fill: float) -> tuple[float, ...]:
 
 
 def applies_to(value: str | None) -> tuple | None:
-    """None when unparsable, "vi" for version-independent, else a range."""
     if value is None:
         return None
     value = value.strip()
@@ -311,7 +308,6 @@ def covers(src: tuple, claim: tuple) -> bool:
 
 
 def published(value: str | None, today: datetime.date) -> str | None:
-    """'dated', 'undated', or None when missing, invalid or in the future."""
     if value == "undated":
         return "undated"
     m = DATE.match(value or "")
@@ -429,7 +425,6 @@ def sidecars_in(directory: Path, stem: str) -> list[Path]:
 def slice_files(
     slice_dir: Path, stem: str, *, sidecar_required: bool = True
 ) -> tuple[Path, list[Path]]:
-    """The slice's index and its own sidecars; Ungradeable when one is missing."""
     if not slice_dir.is_dir():
         raise UngradeableError(f"slice directory not found: {slice_dir}")
     index = slice_dir / f"{stem}.md"

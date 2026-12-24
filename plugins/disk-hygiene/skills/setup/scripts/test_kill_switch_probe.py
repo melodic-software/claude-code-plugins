@@ -53,7 +53,6 @@ class ProbeTests(unittest.TestCase):
     def write_toggle(
         self, value: object, key: str = "disk-hygiene@melodic-software"
     ) -> None:
-        """Settings whose single ``pluginConfigs`` entry carries the toggle."""
         self.write_settings(
             {"pluginConfigs": {key: {"options": {"disk_hygiene_enabled": value}}}}
         )
@@ -290,14 +289,6 @@ class ProbeTests(unittest.TestCase):
 
 
 class LaunchDisclosureParityTests(unittest.TestCase):
-    """The probe reports the interpreter the belt's denial names and the data
-    root the guard-values note names, run for run.
-
-    Every side runs as a subprocess of the same interpreter from the same install
-    root, the way the ``clean`` belt admits the probe, with ``CLAUDE_PLUGIN_DATA``
-    absent (it is not in the Bash tool's environment, and a skill hook gets none).
-    """
-
     _GUARD_INTERPRETER = re.compile(r'the interpreter must be "([^"]+)"')
     _NOTE_DATA_ROOT = re.compile(r'^data_root: (?:"([^"]+)"|none\b)', re.MULTILINE)
 
@@ -319,7 +310,6 @@ class LaunchDisclosureParityTests(unittest.TestCase):
         return json.loads(completed.stdout)
 
     def run_belt_denial(self, plugin_root: Path) -> str:
-        """The belt's reason for denying the probe under a bare interpreter name."""
         command = f'python "{(plugin_root / PROBE_RELPATH).as_posix()}"'
         completed = subprocess.run(
             [
@@ -351,8 +341,7 @@ class LaunchDisclosureParityTests(unittest.TestCase):
         return reported
 
     def run_context(self, plugin_root: Path) -> str:
-        """The guard-values note ``/disk-hygiene:clean`` expands with."""
-        completed = subprocess.run(  # noqa: S603
+        completed = subprocess.run(
             [
                 sys.executable,
                 os.fspath(plugin_root / CONTEXT_RELPATH),

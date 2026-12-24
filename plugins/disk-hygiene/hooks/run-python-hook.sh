@@ -152,7 +152,7 @@ if [[ -n "$LAUNCH_MARKER_SUBDIR" ]]; then
     for _marker_path in "${_MARKER_PATHS[@]}"; do
       _marker_dir="${_marker_path%/*}"
       _seen_path="${_marker_path%.launched}.seen"
-      # shellcheck disable=SC2174
+      # shellcheck disable=SC2174  # false-positive: only the marker directory needs mode 700
       [[ -e "$_marker_dir" || -L "$_marker_dir" ]] ||
         mkdir -p -m 700 "$_marker_dir" 2>/dev/null || continue
       _trusted_marker_dir "$_marker_dir" || continue
@@ -340,7 +340,7 @@ _no_python_noticed() {
   done
   for path in "${_MARKER_PATHS[@]}"; do
     dir="${path%/*}"
-    # shellcheck disable=SC2174  # only the marker directory needs mode 700
+    # shellcheck disable=SC2174  # false-positive: only the marker directory needs mode 700
     [[ -e "$dir" || -L "$dir" ]] || mkdir -p -m 700 "$dir" 2>/dev/null || continue
     _owned_marker_dir "$dir" || continue
     : >"$path" 2>/dev/null && break

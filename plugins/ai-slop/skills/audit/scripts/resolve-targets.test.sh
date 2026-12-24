@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2154,SC2034
+# shellcheck disable=SC2034 # false-positive: resolve_targets and the assertions reach these arrays through namerefs
 set -uo pipefail
 export LC_ALL=C
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG

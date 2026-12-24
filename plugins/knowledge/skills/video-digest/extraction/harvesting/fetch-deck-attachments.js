@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-/**
- * Fetch deck and attachment URLs from source/harvested-links.json into source/decks/ and source/attachments/.
- *
- * Usage: node harvesting/fetch-deck-attachments.js <slice-dir> [--dry-run]
- */
 
 import dns from "node:dns/promises";
 import fs from "node:fs";
@@ -19,19 +14,11 @@ import { runMain } from "../lib/run-main.js";
 import { LANES, lanePath } from "../lib/slice-lanes.js";
 import { readJsonFile } from "../lib/watch-frame-index.js";
 
-/** Default cap on a single fetched attachment; links come from attacker-controlled video descriptions. */
 export const MAX_ATTACHMENT_BYTES = 500 * 1024 * 1024;
 
 const FETCHABLE_KINDS = new Set(["deck", "doc", "attachment"]);
 
 /**
- * Stream a WHATWG response body to disk, aborting past `maxBytes`. Enforces the
- * cap on the actual byte count (a missing/lying `content-length` cannot bypass
- * it). Writes to a `.partial` sidecar and renames on success, so a mid-stream
- * failure (including the cap firing after headers passed) removes only the
- * partial — a previously-fetched attachment at `destPath` survives a failed
- * retry, so retries stay idempotent.
- *
  * @param {ReadableStream<Uint8Array>} webStream
  * @param {string} destPath
  * @param {number} maxBytes
@@ -63,17 +50,12 @@ async function streamToFileWithCap(webStream, destPath, maxBytes) {
   }
 }
 
-/** One path segment, never `.` or `..`: the session writes it, from untrusted watch input. */
 const SAFE_SESSION_SLUG = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/;
 
-/** Redirect hops followed per link; each hop is re-checked like the first URL. */
 export const MAX_REDIRECT_HOPS = 5;
 
 /**
- * True when an IPv4 address is loopback, private, link-local, CGNAT, unspecified,
- * multicast or reserved.
- *
- * @param {string} address dotted-quad
+ * @param {string} address
  * @returns {boolean}
  */
 function isNonPublicIPv4(address) {
@@ -99,8 +81,6 @@ function isNonPublicIPv4(address) {
 }
 
 /**
- * Expand an IPv6 address (with or without an embedded dotted quad) to 8 numeric groups.
- *
  * @param {string} address
  * @returns {number[] | null}
  */
@@ -134,10 +114,6 @@ function embeddedIPv4NonPublic(hi, lo) {
 }
 
 /**
- * True when an IPv6 address is loopback, unspecified, unique-local, link-local,
- * multicast, site-local, or a mapped, compatible, NAT64 or 6to4 form of a
- * non-public IPv4 address. An unparsable address is non-public.
- *
  * @param {string} address
  * @returns {boolean}
  */
@@ -174,10 +150,6 @@ export function isNonPublicAddress(address) {
 }
 
 /**
- * Throw unless `url` is https and its host resolves only to public addresses.
- * Returns the vetted address the connection must be pinned to, or null for an
- * IP-literal host (nothing to resolve).
- *
  * @param {string} url
  * @param {(host: string) => Promise<Array<{ address: string }>>} lookup
  * @returns {Promise<string | null>}
@@ -212,9 +184,6 @@ async function assertPublicHttpsUrl(url, lookup) {
 }
 
 /**
- * A `net` lookup that always answers with the already-vetted address, so the
- * socket cannot connect to a second, unchecked DNS answer (DNS rebinding).
- *
  * @param {string} address
  * @returns {(hostname: string, options: { all?: boolean }, callback: Function) => void}
  */
@@ -234,19 +203,11 @@ export function pinnedLookup(address) {
  * @typedef {(url: string, address: string | null) => Promise<TransportResponse>} Transport
  */
 
-/** Socket idle limit per request, matching undici's default headers and body timeouts that `fetch` applied. */
 const REQUEST_TIMEOUT_MS = 300_000;
 
-/** The request headers `fetch` sent by default; some hosts refuse a request with no User-Agent. No
- * Accept-Encoding: https.request does not decompress, and `fetch` asked for compression only because it did. */
 const REQUEST_HEADERS = { "user-agent": "node", accept: "*/*" };
 
 /**
- * GET `url` over node:https with the socket pinned to the vetted `address`. TLS
- * still verifies the certificate and SNI against the original hostname. Redirects
- * are not followed; the caller re-vets every hop. A socket idle past `timeoutMs`
- * destroys the request, so a stalled server cannot hang the run.
- *
  * @param {string} url
  * @param {string | null} address
  * @param {number} [timeoutMs]
@@ -283,10 +244,6 @@ export function httpsTransport(url, address, timeoutMs = REQUEST_TIMEOUT_MS) {
 const defaultLookup = (host) => dns.lookup(host, { all: true });
 
 /**
- * Fetch with https-only, public-host enforcement on the first URL and on every
- * redirect hop (redirects are followed manually, up to MAX_REDIRECT_HOPS). Each
- * connection is pinned to the address that passed the public-host check.
- *
  * @param {string} url
  * @param {(host: string) => Promise<Array<{ address: string }>>} lookup
  * @param {Transport} transport

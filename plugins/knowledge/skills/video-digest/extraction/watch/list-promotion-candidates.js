@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-/**
- * List promotion candidates from triage manifest + claim-inventory sessions.
- *
- * Usage: node watch/list-promotion-candidates.js <slice-dir>
- */
 
 import fs from "node:fs";
 import path from "node:path";
@@ -32,8 +27,7 @@ const MIN_CANDIDATES_PER_SESSION = 3;
 
 /**
  * @param {number|null} ts
- * @param {{ startSec: number, endSec?: number | null }} session an open-ended session runs to the
- *   media's end, past every frame (a ranged slice's frames sit beyond `selection.durationSec`)
+ * @param {{ startSec: number, endSec?: number | null }} session
  * @returns {boolean}
  */
 function inSession(ts, session) {

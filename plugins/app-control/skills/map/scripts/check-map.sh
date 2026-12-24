@@ -160,7 +160,7 @@ while IFS= read -r line; do
       shopt -s globstar nullglob
       IFS=''
       pattern="${glob//'['/'[[]'}"
-      # shellcheck disable=SC2206 # the glob is meant to expand; IFS='' stops word splitting
+      # shellcheck disable=SC2206 # false-positive: the glob must expand, and IFS='' stops word splitting
       matches=($pattern)
       n=0
       for m in "${matches[@]}"; do [[ -e "$m" ]] && n=$((n + 1)); done

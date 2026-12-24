@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""Negative-control suite for check-sources-parity.py.
-
-PASS is not believed until the known-bad slices fail. Each case writes a small
-synthetic slice (source.md, SOURCES.md, digests/) into a temp dir.
-
-Run: python test_check_sources_parity.py
-"""
 
 from __future__ import annotations
 

@@ -22,15 +22,14 @@ const ASR_SCRIPT_PATH = path.join(import.meta.dirname, "asr_transcribe.py");
 /**
  * @typedef {Object} AsrDetection
  * @property {boolean} available
- * @property {string|null} python - interpreter command that imports faster-whisper
- * @property {string|null} version - detected faster-whisper version
- * @property {string} detail - human-readable detection summary
+ * @property {string|null} python
+ * @property {string|null} version
+ * @property {string} detail
  */
 
 /** @type {AsrDetection|null} */
 let cachedDetection = null;
 
-/** Reset the per-process detection cache (tests only). */
 export function resetAsrDetectionCache() {
   cachedDetection = null;
 }
@@ -40,11 +39,6 @@ export function resetAsrDetectionCache() {
  */
 
 /**
- * Detect the optional ASR toolchain: the first Python interpreter that imports
- * `faster_whisper`. The interpreter named by `VIDEO_DIGEST_ASR_PYTHON` (the
- * `asr_python` option) is probed before the PATH candidates. Cached per process
- * (detection spawns interpreters).
- *
  * @param {{ spawn?: SpawnFn, env?: NodeJS.ProcessEnv }} [deps]
  * @returns {Promise<AsrDetection>}
  */
@@ -84,23 +78,17 @@ export async function detectAsrCapability({ spawn = spawnAsync, env = process.en
 /**
  * @typedef {Object} AsrTranscription
  * @property {boolean} success
- * @property {VttCue[]} [cues] - segment-level cues (start/end seconds + text)
- * @property {{ startSec: number, endSec: number, word: string }[]} [words] -
- *   word-level timestamps when the model produced them
+ * @property {VttCue[]} [cues]
+ * @property {{ startSec: number, endSec: number, word: string }[]} [words]
  * @property {string} [language]
  * @property {string} [error]
  */
 
 /**
- * Transcribe a media file through the detected toolchain. The caller supplies
- * the interpreter from {@link detectAsrCapability}; this function never probes
- * and never installs.
- *
  * @param {Object} options
  * @param {string} options.mediaPath
- * @param {string} options.python - interpreter command (from detection)
- * @param {string|null} [options.initialPrompt] - vocabulary-biasing prompt
- *   (fed from the repair lexicon)
+ * @param {string} options.python
+ * @param {string|null} [options.initialPrompt]
  * @param {SpawnFn} [options.spawn]
  * @returns {Promise<AsrTranscription>}
  */

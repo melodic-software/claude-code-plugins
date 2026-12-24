@@ -47,7 +47,7 @@ def document(*rows: dict) -> dict:
 def run(
     doc: dict | str, *args: str, cwd: Path | None = None
 ) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         input=doc if isinstance(doc, str) else json.dumps(doc),
         capture_output=True,

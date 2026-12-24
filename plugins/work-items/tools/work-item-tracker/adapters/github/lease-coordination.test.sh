@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced lib
 set -uo pipefail
 unset RUNNER_TEMP GITHUB_SERVER_URL
 export WIT_WRITE_SPACING_S=0
@@ -789,8 +788,7 @@ assert_eq "alice stays assigned for lease 2" '["bob","alice"]' "$(assignees_now)
 assert_contains "the refusal says the assignee is kept" "$err" "could not supersede the lease, assignee kept"
 
 T0=1783828800
-# date: `date -u +%s` answers the next line of $GH_STUB_DIR/clock, repeating the last.
-# shellcheck disable=SC2329  # exported to the release.sh child
+# shellcheck disable=SC2329 # false-positive: the exported function runs in the release.sh child
 date() {
   if [[ "$*" == "-u +%s" && -f "${GH_STUB_DIR:?}/clock" ]]; then
     head -n 1 "$GH_STUB_DIR/clock"

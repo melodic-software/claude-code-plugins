@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2154
 # Exit: 0 (2 on a usage error).
 set -u
 

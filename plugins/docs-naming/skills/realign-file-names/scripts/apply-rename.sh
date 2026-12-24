@@ -35,7 +35,7 @@ EOF
 }
 
 TEMPS=()
-# shellcheck disable=SC2329  # invoked by the EXIT trap below, not by name
+# shellcheck disable=SC2329 # false-positive: the EXIT trap calls it
 cleanup() {
   [[ ${#TEMPS[@]} -gt 0 ]] && rm -f "${TEMPS[@]}"
   return 0

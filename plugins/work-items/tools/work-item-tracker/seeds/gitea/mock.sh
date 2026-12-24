@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034  # GITEA_OUT/GITEA_ERR/GITEA_FIX/GITEA_MOCK are read by the sourcing test files, not within this helper
+# shellcheck disable=SC2034 # outside-limit: only the test files that source this file read GITEA_*
 
 GITEA_FIX=""
 GITEA_MOCK=""

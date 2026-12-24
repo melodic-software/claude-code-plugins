@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Shared exclude_paths loader and glob matcher for docs-hygiene scanners.
 # shellcheck shell=bash
 
 EXCLUDE_PATHS_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

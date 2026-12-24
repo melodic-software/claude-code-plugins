@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Negative-control suite for check-html-rows.py.
-
-PASS is not believed until the known-bad fixtures fail. The fixtures under
-fixtures/html-rows/ are synthetic; cases that need no committed file write a
-temp digest instead.
-
-Run: python test_check_html_rows.py
-"""
 
 from __future__ import annotations
 
@@ -27,7 +19,7 @@ def fixture(name: str) -> str:
 
 
 def run(*args: str):
-    return subprocess.run(  # noqa: S603  # trusted local gate script via sys.executable
+    return subprocess.run(
         [sys.executable, GATE, *args],
         capture_output=True,
         encoding="utf-8",

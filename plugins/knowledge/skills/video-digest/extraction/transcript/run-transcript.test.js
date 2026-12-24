@@ -9,15 +9,15 @@ import { acquireMedia } from "../adapters/registry.js";
 import { runTranscriptCli } from "./run-transcript.js";
 
 const captured = vi.hoisted(() => ({
-  stderr: /** @type {string[]} */ ([]),
-  stdout: /** @type {string[]} */ ([]),
+  stderr: ([]),
+  stdout: ([]),
 }));
 
 vi.mock("@melodic/video-digestion/shared/terminal", () => ({
-  writeStderr: (/** @type {unknown} */ text) => {
+  writeStderr: (text) => {
     captured.stderr.push(String(text));
   },
-  writeStdout: (/** @type {unknown} */ text) => {
+  writeStdout: (text) => {
     captured.stdout.push(String(text));
   },
 }));
@@ -45,19 +45,15 @@ hello world
 second cue
 `;
 
-/** @type {string} */
 let workRoot;
-/** @type {string} */
 let fixtureDir;
 
-/** @param {string} name */
 async function writeVtt(name) {
   const vttPath = path.join(fixtureDir, name);
   await fs.writeFile(vttPath, VTT, "utf8");
   return vttPath;
 }
 
-/** @param {string} vttPath */
 function captionEntry(vttPath) {
   return {
     mediaPath: "",
@@ -71,12 +67,6 @@ function sliceDir() {
   return path.join(workRoot, ".work", "youtube-watch", "fixture-video-7zZy1QTvokM");
 }
 
-/**
- * Stage a successful acquisition of `entries` for the next CLI run.
- *
- * @param {object[]} entries
- * @param {object} [metadata]
- */
 function mockAcquiredEnvelope(entries, metadata = METADATA) {
   vi.mocked(acquireMedia).mockResolvedValue({
     success: true,
@@ -200,7 +190,7 @@ describe("runTranscriptCli envelope consumption", () => {
     expect(output.videoDownloaded).toBe(true);
     expect(
       output.transcripts.map(
-        (/** @type {{entryIndex: number, transcriptPath: string}} */ t) => [
+        (t) => [
           t.entryIndex,
           path.basename(t.transcriptPath),
         ],

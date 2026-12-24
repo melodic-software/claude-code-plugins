@@ -1,11 +1,4 @@
 #!/usr/bin/env node
-/**
- * Repair synthesis promotions: semantic renames, session fixes, pipeline-junk rejects.
- *
- * Content rejection (low-value frames, mislabels, etc.) is agent vision work — not encoded here.
- *
- * Usage: node watch/repair-synthesis-promotions.js <slice-dir> [--dry-run]
- */
 
 import fs from "node:fs";
 import path from "node:path";
@@ -32,12 +25,8 @@ import { renderKeyFramesManifest, survivingPromotions } from "./render-key-frame
  */
 
 /**
- * Read the frame/session lookup a slice needs to re-derive session slugs.
- * Loaded once per repair run — {@link repairPromotionRows} would otherwise
- * re-parse selection.json and claim-inventory.md for every fixed row.
- *
  * @param {string} sliceDir
- * @returns {SessionIndex|null} null when either artifact is missing
+ * @returns {SessionIndex|null}
  */
 function loadSessionIndex(sliceDir) {
   const selectionPath = lanePath(sliceDir, LANES.keyFrames, "selection.json");
@@ -89,12 +78,8 @@ function rejectPipelinePlaceholder(row, oldDest) {
 }
 
 /**
- * Rewrite a forbidden destName in place, recording the rename to apply on disk.
- * A permitted name is left untouched — including its unnormalized spelling, which
- * must survive into the persisted decisions doc byte-for-byte.
- *
  * @param {{ destName: string, gapNote?: string }} row
- * @param {string} oldDest normalized current destName
+ * @param {string} oldDest
  * @param {Set<string>} reserved
  * @param {[string, string][]} renamePairs
  */

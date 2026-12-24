@@ -45,6 +45,3 @@ end_of_line = unset
 indent_size = unset
 insert_final_newline = unset
 trim_trailing_whitespace = unset
-
-[*.{g,Designer}.cs]
-generated_code = true

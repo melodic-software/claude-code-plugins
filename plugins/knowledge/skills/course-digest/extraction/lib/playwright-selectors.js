@@ -1,7 +1,3 @@
-/**
- * Playwright DOM selector fragments — split to avoid high-entropy literal strings.
- */
-
 const INPUT = "input";
 const BUTTON = "button";
 const META = "meta";

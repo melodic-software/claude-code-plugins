@@ -34,8 +34,6 @@ async function writeJson(filePath, value) {
 }
 
 /**
- * Persist selection manifest and coverage plan under the work slice.
- *
  * @param {string} sliceDir
  * @param {WatchingSelectionState} watching
  * @param {TempSessionPaths} tempSession

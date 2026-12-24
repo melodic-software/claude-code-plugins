@@ -8,13 +8,9 @@ import { recheckCaptions, recheckExitCode } from "./caption-recheck.js";
 const URL = "https://www.youtube.com/watch?v=7zZy1QTvokM";
 const DEADLINE = "2026-11-12T00:00:00.000Z";
 
-/**
- * @param {object} outcome
- * @param {object[]} calls
- */
 const fakeAcquire = (outcome, calls = []) =>
-  /** @type {any} */ (
-    async (/** @type {string} */ url, /** @type {object} */ options) => {
+  (
+    async (url, options) => {
       calls.push({ url, options });
       return outcome;
     }
@@ -22,7 +18,6 @@ const fakeAcquire = (outcome, calls = []) =>
 
 describe("recheckCaptions", () => {
   it("runs only a caption pass, carrying the row's deadline", async () => {
-    /** @type {any[]} */
     const calls = [];
     await recheckCaptions(URL, { deadline: DEADLINE, acquire: fakeAcquire({ success: true }, calls) });
     expect(calls).toHaveLength(1);

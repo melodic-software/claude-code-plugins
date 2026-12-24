@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""Check F-labeled digest rows against source.html.
-
-A row passes EXACT when its fence payload is a contiguous substring of the raw
-source.html bytes. Otherwise it passes JOIN when every payload line equals one
-text node or one attribute value of source.html (HTML entities decoded, no
-whitespace forgiveness); a line that is only "..." or "…" is a declared
-truncation and is counted. Anything else fails.
-
-Stdlib only. Python 3.10+.
-"""
 
 from __future__ import annotations
 

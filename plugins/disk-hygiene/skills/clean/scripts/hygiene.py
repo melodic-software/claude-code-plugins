@@ -4,14 +4,14 @@
 from __future__ import annotations
 
 import argparse
-import ctypes  # noqa: F401
-import json  # noqa: F401
-import os  # noqa: F401
-import platform  # noqa: F401
-import shutil  # noqa: F401
+import ctypes
+import json
+import os
+import platform
+import shutil
 import subprocess
 import sys
-import tempfile  # noqa: F401
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -20,14 +20,14 @@ if str(_LIB_DIR := Path(__file__).resolve().parents[3] / "lib") not in sys.path:
 if str(_SCRIPTS_DIR := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
-import data_root_state  # noqa: F401
-import deep_inventory  # noqa: F401
-import engine_grammar  # noqa: F401
-import hint_conditions  # noqa: F401
-import investigated_catalog  # noqa: F401
-import policy_cascade  # noqa: F401
-import ranking_signals  # noqa: F401
-import yaml_subset  # noqa: F401
+import data_root_state
+import deep_inventory
+import engine_grammar
+import hint_conditions
+import investigated_catalog
+import policy_cascade
+import ranking_signals
+import yaml_subset
 from hygiene_lib._runtime import activate_facade, bind_facade
 from hygiene_lib.cli_handlers import build_parser as _build_parser
 from hygiene_lib.cli_handlers import (
@@ -42,7 +42,7 @@ from hygiene_lib.constants import (
     HygieneError,
 )
 from hygiene_lib.facade_exports import build_public_exports
-from hygiene_lib.handoff_apply import (  # noqa: F401
+from hygiene_lib.handoff_apply import (
     handoff_apply,
     handoff_apply_report,
     recycle_handoff_path,
@@ -50,7 +50,7 @@ from hygiene_lib.handoff_apply import (  # noqa: F401
 )
 from hygiene_lib.plan_preview import preview
 from hygiene_lib.plan_validation import validate_handoff_paths
-from hygiene_lib.removal import (  # noqa: F401
+from hygiene_lib.removal import (
     anchored_remove,
     apply_nothing_removed_report,
     apply_plan,
@@ -69,7 +69,7 @@ from hygiene_lib.state_io import (
     write_json,
 )
 from hygiene_lib.vcs_evidence import validate_vcs_evidence
-from hygiene_lib.windows_recycle import (  # noqa: F401
+from hygiene_lib.windows_recycle import (
     _com_call,
     _guid,
     _hresult_text,
@@ -78,6 +78,40 @@ from hygiene_lib.windows_recycle import (  # noqa: F401
     recycle_bin_refusal,
     windows_recycle,
 )
+
+__all__ = [
+    "_RecycleBinInfo",
+    "_RecycleProgressSink",
+    "_com_call",
+    "_guid",
+    "_hresult_text",
+    "anchored_remove",
+    "apply_nothing_removed_report",
+    "ctypes",
+    "data_root_state",
+    "deep_inventory",
+    "engine_grammar",
+    "handoff_apply_report",
+    "hint_conditions",
+    "investigated_catalog",
+    "json",
+    "opaque_contents_blocker",
+    "open_anchored_parent",
+    "os",
+    "platform",
+    "policy_cascade",
+    "protected_skip",
+    "purge_directory_contents",
+    "ranking_signals",
+    "recycle_bin_refusal",
+    "recycle_handoff_path",
+    "removal_failure_skip",
+    "shutil",
+    "tempfile",
+    "unlink_handoff_path",
+    "windows_recycle",
+    "yaml_subset",
+]
 
 MIN_PYTHON = (3, 11)
 DATA_ROOT_OVERRIDE: str | None = None
@@ -93,7 +127,6 @@ globals().update(build_public_exports())
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """The engine's CLI, derived from the one grammar the guard also enforces."""
     return _build_parser(__doc__)
 
 

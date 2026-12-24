@@ -1,7 +1,3 @@
-/**
- * Programmatic validators for watch vision JSON artifacts (mirrors tools/schemas/watch-*.schema.json).
- */
-
 import fs from "node:fs";
 import path from "node:path";
 
@@ -44,8 +40,6 @@ export const ACTIONABLE_ARTIFACT_PATHS = [
 ];
 
 /**
- * Narrow an unknown value to a plain record, or null when it is not a non-null object.
- *
  * @param {unknown} value
  * @returns {Record<string, unknown> | null}
  */
@@ -54,9 +48,6 @@ function asRecord(value) {
 }
 
 /**
- * Stringified `sheetId` when the record carries that key, else null. Distinct from a `?? "?"`
- * fallback: a record whose `sheetId` is present-but-undefined still yields `"undefined"`.
- *
  * @param {unknown} sheet
  * @returns {string | null}
  */
@@ -66,8 +57,6 @@ function readSheetId(sheet) {
 }
 
 /**
- * A manifest's `sheets` entries, or the shape error that stands in for them.
- *
  * @param {unknown} manifest
  * @returns {{ sheets: unknown[], errors: null } | { sheets: null, errors: string[] }}
  */
@@ -83,8 +72,6 @@ function readManifestSheets(manifest) {
 }
 
 /**
- * First entry of `candidates` that is a record whose `key` equals `value`, else null.
- *
  * @param {unknown[]} candidates
  * @param {string} key
  * @param {unknown} value
@@ -232,10 +219,6 @@ export function validateTriageAgentic(manifest) {
 }
 
 /**
- * Why a promotion `sourceFile` is not a bare file name in the frames directory, or null when it is.
- * The decisions file is agent-written after reading untrusted video content, so a value that could
- * name a path outside the frames directory is refused here, before any copy.
- *
  * @param {string} sourceFile
  * @returns {string|null}
  */
@@ -398,9 +381,6 @@ export function parseWatchChecklistBlockingTicks(checklistBody) {
 }
 
 /**
- * Enforce the blocking checklist ticks once the slice is closing: synthesis
- * is marked or status is already `complete`. Skips earlier phases.
- *
  * @param {string} sliceDir
  * @returns {{ valid: boolean, errors: string[], skipped: boolean }}
  */
@@ -528,13 +508,9 @@ export function validatePromotionDecisionsForSlice(sliceDir) {
 }
 
 /**
- * Report a slice validation result on the CLI streams: the "valid" line on stdout,
- * one line per error on stderr. The label is each validator script's own contract,
- * so it stays the caller's to supply.
- *
  * @param {{ valid: boolean, errors: string[] }} result
  * @param {string} label
- * @returns {number} 0 when valid, 1 when errors were reported
+ * @returns {number}
  */
 export function reportSliceValidation(result, label) {
   if (result.valid) {

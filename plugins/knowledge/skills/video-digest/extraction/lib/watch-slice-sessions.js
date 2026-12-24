@@ -1,7 +1,3 @@
-/**
- * The only session shape the parser reads, for messages that reject an
- * inventory with no parsed session. `context/watch-pipeline.md` Phase 2 shows it.
- */
 export const SESSION_FORMAT_HINT =
   "write each session as a `## <n>. <name>` heading followed by a " +
   "`**Boundary:** [m:ss] <label> → [m:ss] <label>` line ([h:mm:ss] also accepted); " +
@@ -10,7 +6,7 @@ export const SESSION_FORMAT_HINT =
 const BOUNDARY_STAMP = /\[(\d+):(\d+)(?::(\d+))?\]/g;
 
 /**
- * @param {string} boundaryLine e.g. "[0:57] welcome → [7:58] next segment" or "[1:05:30] ..."
+ * @param {string} boundaryLine
  * @returns {{ startSec: number, endSec: number|null }}
  */
 export function parseBoundaryLine(boundaryLine) {
@@ -23,10 +19,6 @@ export function parseBoundaryLine(boundaryLine) {
 }
 
 /**
- * Every `## <n>.` section must carry a `**Boundary:**` line with a bracketed
- * stamp; one that does not rejects the whole inventory (returns no session),
- * so a gate cannot pass while skipping a session it failed to read.
- *
  * @param {string} claimInventoryBody
  * @returns {{ name: string, startSec: number, endSec: number|null }[]}
  */
@@ -44,12 +36,8 @@ export function parseSessionsFromClaimInventory(claimInventoryBody) {
 }
 
 /**
- * The sessions that overlap a ranged slice's `watch.json` `timeRange`, so its floors grade
- * only the part that was watched. An open session end, or an open range end, runs to the
- * end of the video. With no range every session is kept.
- *
  * @template {{ startSec: number, endSec: number|null }} Session
- * @param {readonly Session[]} sessions - full-video time
+ * @param {readonly Session[]} sessions
  * @param {{ fromSec: number, toSec: number|null }|null|undefined} timeRange
  * @returns {Session[]}
  */

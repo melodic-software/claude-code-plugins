@@ -1,6 +1,4 @@
 # test-scope: plugins/animation/requirements.in
-"""prereq.py rows with every tool lookup stubbed: standard library only, so no prerequisite is needed."""
-
 import importlib
 import json
 import sys
@@ -20,8 +18,6 @@ URL = "https://ffmpeg.org/download.html"
 def rows(
     tools: set[str], output: dict[str, str], core: str | None = None, code: int = 0
 ) -> dict[str, tuple[str, str, str]]:
-    """check() rows by name, with tools on PATH and output keyed by each probe command's last argument."""
-
     def which(name: str) -> str | None:
         return name if name in tools else None
 

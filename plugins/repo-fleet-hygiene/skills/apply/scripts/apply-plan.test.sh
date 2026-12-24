@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2310 # pass/fail helpers return status in if/||; every false path is handled
-# shellcheck disable=SC2015 # `cond && pass || fail`: pass never fails, so fail runs only when cond is false
+# shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
@@ -29,6 +28,12 @@ assert_contains() {
     printf '%s\n' '--- output ---' >&2
     cat "$file" >&2 || true
   fi
+}
+
+assert_true() {
+  local name=$1
+  shift
+  if "$@"; then pass "$name"; else fail "$name ($*)"; fi
 }
 
 assert_not_contains() {
@@ -68,11 +73,7 @@ assert_rc() {
 }
 
 assert_no_ledger() {
-  if [[ ! -e "$2.tip-ledger" ]]; then
-    pass "$1"
-  else
-    fail "$1"
-  fi
+  assert_true "$1" test ! -e "$2.tip-ledger"
 }
 
 assert_rejected() {
@@ -346,21 +347,13 @@ assert_branch_deleted "--yes applied matching branch delete" "$REPO_B" feat/gamm
 
 rc=0
 bash "$SCRIPT" >/dev/null 2>&1 || rc=$?
-if [[ "$rc" -eq 2 ]]; then
-  pass "missing --plan-file exits 2"
-else
-  fail "missing --plan-file exits 2"
-fi
+assert_true "missing --plan-file exits 2" test "$rc" -eq 2
 
 bad="$TMP/bad.json"
 printf '{ "schema_version": 99, "actions": [] }\n' >"$bad"
 rc=0
 bash "$SCRIPT" --plan-file "$bad" >/dev/null 2>&1 || rc=$?
-if [[ "$rc" -eq 2 ]]; then
-  pass "bad schema exits 2"
-else
-  fail "bad schema exits 2"
-fi
+assert_true "bad schema exits 2" test "$rc" -eq 2
 
 fake="$TMP/fake-plan.json"
 cat >"$fake" <<EOF
@@ -678,7 +671,7 @@ assert_rc "without --remote-branches apply exits 0" 0 "$ra_rc"
 assert_contains "remote row skipped with the opt-in reason" "remote deletion requires --remote-branches" "$ra_out"
 assert_branch_deleted "local branch still deleted without --remote-branches" "$REMOTE_REPO" feat/local
 assert_remote_head "remote head survives apply without --remote-branches" "$REMOTE_BARE" feat/np "$RA_NP"
-[[ -s "$TMP/ra.trace" ]] && pass "git trace captured the run" || fail "git trace captured the run"
+assert_true "git trace captured the run" test -s "$TMP/ra.trace"
 assert_not_contains "no git push ran without --remote-branches" "built-in: git push" "$TMP/ra.trace"
 assert_no_ledger "no ledger without --remote-branches" "$RA_PLAN"
 
@@ -722,9 +715,7 @@ if [[ "$HAVE_PTY" -eq 1 ]]; then
     cat "$ledger" >&2 || true
   fi
   restore_cmd="$(awk -F'\t' '{print $7}' "$ledger")"
-  [[ "$restore_cmd" == "git -C $RB_REPO push origin $RB_NP:refs/heads/feat/np" ]] &&
-    pass "ledger restore command has the documented form" ||
-    fail "ledger restore command has the documented form ($restore_cmd)"
+  assert_true "ledger restore command has the documented form" test "$restore_cmd" = "git -C $RB_REPO push origin $RB_NP:refs/heads/feat/np"
   bash -c "$restore_cmd" >/dev/null 2>&1
   assert_remote_head "restore command brings the head back at the recorded tip" "$RB_BARE" feat/np "$RB_NP"
 
@@ -821,11 +812,8 @@ if [[ -f "$HOOK" ]] && command -v jq >/dev/null 2>&1; then
     printf '%s\n' "$rc"
   }
   rf_cmd="git -C $RF_REPO push origin --delete refs/heads/feat/a --force-with-lease=refs/heads/feat/a:$RF_A"
-  [[ "$(hook_rc "$rf_cmd")" -eq 0 ]] && pass "block-dangerous-git allows the lease-guarded delete" ||
-    fail "block-dangerous-git allows the lease-guarded delete"
-  [[ "$(hook_rc "git -C $RF_REPO push origin --delete refs/heads/feat/a --force-with-lease=refs/heads/feat/a:${RF_A:0:12}")" -eq 2 ]] &&
-    pass "block-dangerous-git still blocks an abbreviated lease (fixture discriminates)" ||
-    fail "block-dangerous-git still blocks an abbreviated lease (fixture discriminates)"
+  assert_true "block-dangerous-git allows the lease-guarded delete" test "$(hook_rc "$rf_cmd")" -eq 0
+  assert_true "block-dangerous-git still blocks an abbreviated lease (fixture discriminates)" test "$(hook_rc "git -C $RF_REPO push origin --delete refs/heads/feat/a --force-with-lease=refs/heads/feat/a:${RF_A:0:12}")" -eq 2
 else
   printf 'SKIP: guardrails hook or jq unavailable; lease-guarded delete not checked against block-dangerous-git\n'
 fi
@@ -838,7 +826,7 @@ ri_cmd="$(bash "$SCRIPT" --plan-file "$RI_PLAN" --remote-branches | sed -n 's/^ 
 RI_NEW="$(move_remote_branch "$REMOTE_BARE" feat/lease)" || exit 2
 ri_rc=0
 bash -c "$ri_cmd" >/dev/null 2>&1 || ri_rc=$?
-[[ "$ri_rc" -ne 0 ]] && pass "stale lease rejects the delete" || fail "stale lease rejects the delete"
+assert_true "stale lease rejects the delete" test "$ri_rc" -ne 0
 assert_remote_head "concurrent push survives the stale-lease delete" "$REMOTE_BARE" feat/lease "$RI_NEW"
 
 make_remote_repo rg
@@ -898,9 +886,7 @@ assert_contains "restored remote passes the identity check" "[delete-remote-bran
 GITHUB_URL_KEY=github.com/acme/r
 git -C "$RJ_REPO" remote set-url origin "git@github.com:Acme/R.git"
 REMOTE_KEY="$GITHUB_URL_KEY" write_remote_plan "$RJ_PLAN" "$RJ_REPO" "$NP" "feat/np|never-pr|$RJ_OID"
-[[ "$(bash "$SCRIPT" --plan-file "$RJ_PLAN" --remote-branches 2>&1 | grep -c 'remote no longer names')" -eq 0 ]] &&
-  pass "a GitHub URL in another spelling keeps the same identity" ||
-  fail "a GitHub URL in another spelling keeps the same identity"
+assert_true "a GitHub URL in another spelling keeps the same identity" test "$(bash "$SCRIPT" --plan-file "$RJ_PLAN" --remote-branches 2>&1 | grep -c 'remote no longer names')" -eq 0
 git -C "$RJ_REPO" remote set-url origin "https://github.com/acme/other.git"
 rj_run_gh="$TMP/rj-gh.txt"
 bash "$SCRIPT" --plan-file "$RJ_PLAN" --remote-branches >"$rj_run_gh" 2>&1
@@ -931,9 +917,7 @@ assert_contains "a PR on a never-pr row blocks deletion" "class changed: a PR no
 assert_contains "a CLOSED PR at another tip blocks a closed-unmerged row" "class changed: no CLOSED PR at the plan tip" "$rk_out"
 assert_contains "a matching CLOSED PR keeps a closed-unmerged row deletable" \
   "GitHub PR state matches class closed-unmerged" "$rk_out"
-[[ "$(grep -cF '[delete-remote-branch]' "$rk_out")" -eq 1 ]] &&
-  pass "only the row whose PR state matches stays deletable" ||
-  fail "only the row whose PR state matches stays deletable"
+assert_true "only the row whose PR state matches stays deletable" test "$(grep -cF '[delete-remote-branch]' "$rk_out")" -eq 1
 assert_contains "the audited GitHub repository was queried for the branch" "github.com/acme/r feat/open" "$GH_STUB_LOG"
 touch "$GH_STUB_DIR/fail"
 rk_fail="$TMP/rk-fail.txt"

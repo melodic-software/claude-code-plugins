@@ -1,21 +1,3 @@
-/**
- * Proper-noun repair over platform-ASR captions (the `captions+repair`
- * strategy).
- *
- * Platform ASR corrupts exactly the proper nouns downstream research and
- * synthesis depend on ("Clawed code" for "Claude Code"); the post's own text
- * (yt-dlp `description` = the full post body) and its harvested links carry
- * the correctly-spelled forms because the author typed them. That per-post
- * vocabulary is the repair lexicon.
- *
- * The repair is deterministic and deliberately conservative: a run of cue
- * words is replaced only when it equals a lexicon term after normalization
- * (case/punctuation-insensitive — restores the author's casing), or when it
- * sits within a small length-scaled Damerau-Levenshtein distance of EXACTLY
- * one term (mishearing repair). Ambiguity or distance beyond the bound keeps
- * the ASR text.
- */
-
 /** @import { HarvestedLink } from '../harvesting/models.js' */
 
 const STOPWORDS = new Set([
@@ -51,15 +33,10 @@ function isProperNounShaped(word) {
 }
 
 /**
- * Build the repair lexicon from the video title, the post text and its
- * harvested links. Title terms win over description terms, and both win over
- * link-derived terms, on a key collision (the author's casing beats a
- * lowercased URL slug).
- *
- * @param {string} description - the post text (yt-dlp `description`)
+ * @param {string} description
  * @param {readonly HarvestedLink[]} [harvestedLinks]
- * @param {string} [title] - the video title (yt-dlp `title`)
- * @returns {string[]} lexicon terms, single words and multi-word phrases
+ * @param {string} [title]
+ * @returns {string[]}
  */
 export function buildRepairLexicon(description, harvestedLinks = [], title = "") {
   /** @type {Map<string, string>} */
@@ -130,10 +107,6 @@ export function buildRepairLexicon(description, harvestedLinks = [], title = "")
 }
 
 /**
- * Optimal-string-alignment (Damerau-Levenshtein with adjacent transposition)
- * distance — transpositions are the dominant ASR-mishearing edit shape
- * ("clawed"/"claude" is 2 with transposition, 3 without).
- *
  * @param {string} a
  * @param {string} b
  * @returns {number}
@@ -158,9 +131,6 @@ export function osaDistance(a, b) {
 }
 
 /**
- * Whether {@link osaDistance} is at most `bound`, filling three rows and giving up once two
- * rows in a row exceed it (a transposition reads two rows back).
- *
  * @param {string} a
  * @param {string} b
  * @param {number} bound
@@ -200,8 +170,8 @@ function fuzzyThreshold(keyLength) {
 
 /**
  * @typedef {Object} LexiconEntry
- * @property {string} term - replacement text (author's spelling)
- * @property {string} key - normalized comparison key
+ * @property {string} term
+ * @property {string} key
  * @property {number} wordCount
  */
 
@@ -222,9 +192,6 @@ function compileLexicon(lexicon) {
 }
 
 /**
- * The lexicon entry a window's key resolves to: the first exact one, else the only fuzzy one.
- * Results are kept for the matcher's life, because spoken text repeats its windows.
- *
  * @param {readonly LexiconEntry[]} entries
  * @returns {(windowKey: string) => LexiconEntry|null}
  */
@@ -316,8 +283,6 @@ function repairTextCompiled(text, matchWindow, maxWordCount) {
 }
 
 /**
- * Repair a single text against the lexicon.
- *
  * @param {string} text
  * @param {readonly string[]} lexicon
  * @returns {RepairResult}
@@ -328,8 +293,6 @@ export function repairProperNouns(text, lexicon) {
 }
 
 /**
- * Repair every cue's text; timestamps are untouched.
- *
  * @template {{ text: string }} T
  * @param {readonly T[]} cues
  * @param {readonly string[]} lexicon

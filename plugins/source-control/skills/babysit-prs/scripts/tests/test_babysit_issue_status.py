@@ -338,7 +338,7 @@ class TheFieldReader(StatusCase):
             "console.log(JSON.stringify(p.cases.map((f) => issueStatus(f, p.config, p.trusted))));"
         )
         node = shutil.which("node") or "node"
-        proc = subprocess.run(  # noqa: S603 -- test invokes resolved node with fixed script
+        proc = subprocess.run(
             [node, "--input-type=module", "-e", script],
             input=json.dumps(payload),
             capture_output=True,

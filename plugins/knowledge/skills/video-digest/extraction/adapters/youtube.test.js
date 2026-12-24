@@ -83,18 +83,16 @@ describe("acceptForEnqueue rejection wording", () => {
 describe("acquire time range", () => {
   const workDir = "/tmp/fake-work";
 
-  /** @param {import('../lib/time-range.js').TimeRange|null} timeRange */
   const videoPassArgs = async (timeRange) => {
-    /** @type {string[][]} */
     const spawnedArgs = [];
     await adapter.acquire(WATCH_URL, {
       workDir,
       mode: "full",
       timeRange,
       deps: {
-        withThrottle: (/** @type {() => Promise<unknown>} */ fn) => fn(),
+        withThrottle: (fn) => fn(),
         sleep: async () => {},
-        spawn: async (/** @type {string} */ _command, /** @type {string[]} */ args) => {
+        spawn: async (_command, args) => {
           spawnedArgs.push(args);
           return { success: true, code: 0, signal: null, stdout: "", stderr: "", timedOut: false };
         },
@@ -103,7 +101,7 @@ describe("acquire time range", () => {
           `${workDir}/7zZy1QTvokM.en.en-orig.vtt`,
           `${workDir}/7zZy1QTvokM.info.json`,
         ],
-        readFile: async (/** @type {string} */ filePath) =>
+        readFile: async (filePath) =>
           filePath.endsWith(".info.json")
             ? JSON.stringify({ id: "7zZy1QTvokM", title: "Driver Video" })
             : "WEBVTT\n\n",

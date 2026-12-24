@@ -116,7 +116,6 @@ describe("checkWatchOutcomes warn-only count floors", () => {
 });
 
 describe("checkWatchOutcomes post-promotion audit", () => {
-  /** @param {object} [audit] key-frame-quality-audit.json content; omitted, the slice has none */
   function auditChecks(audit) {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "watch-outcomes-audit-"));
     onTestFinished(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -159,11 +158,6 @@ describe("checkWatchOutcomes post-promotion audit", () => {
 });
 
 describe("checkWatchOutcomes research gate", () => {
-  /**
-   * A slice with watch.json and a research lane whose one agenda row has the given status.
-   *
-   * @param {{ skipResearch?: boolean, agendaStatus: string, findings?: number }} options
-   */
   function sliceWithResearch({ skipResearch, agendaStatus, findings = 0 }) {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "watch-outcomes-research-"));
     onTestFinished(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -185,7 +179,6 @@ describe("checkWatchOutcomes research gate", () => {
     return tmp;
   }
 
-  /** @param {string} sliceDir */
   const researchCheck = (sliceDir) =>
     checkWatchOutcomes(sliceDir).checks.find((c) => c.id === "research-complete");
 
@@ -222,13 +215,6 @@ describe("checkWatchOutcomes research gate", () => {
   });
 });
 
-/**
- * A slice with one promoted synthesis frame at 30 s of a 600 s video and the
- * given claim inventory.
- *
- * @param {string} claimInventory
- * @returns {string}
- */
 function makeSessionSlice(claimInventory) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "watch-outcomes-sessions-"));
   onTestFinished(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -248,10 +234,6 @@ function makeSessionSlice(claimInventory) {
   return tmp;
 }
 
-/**
- * @param {string} sliceDir
- * @param {string} id
- */
 function sessionCheck(sliceDir, id) {
   return checkWatchOutcomes(sliceDir).checks.find((c) => c.id === id);
 }

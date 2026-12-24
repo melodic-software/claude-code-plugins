@@ -22,12 +22,6 @@ function mkTmp(prefix) {
   return dir;
 }
 
-/**
- * A fresh temp workDir holding the mp4/vtt/info.json trio recovery requires.
- *
- * @param {string} vttName
- * @returns {string}
- */
 function makeWorkDir(vttName) {
   const workDir = mkTmp("video-extraction-");
   fs.writeFileSync(path.join(workDir, "video.mp4"), "x");
@@ -44,12 +38,6 @@ function makeFrameAndSheetDirs() {
   return { framesDir, sheetsDir };
 }
 
-/**
- * A fresh temp slice dir whose run-state/watch.json carries the given state.
- *
- * @param {object} watchState
- * @returns {string}
- */
 function makeSliceDir(watchState) {
   const tmp = mkTmp("detect-recover-");
   fs.mkdirSync(path.join(tmp, "run-state"));
@@ -99,7 +87,7 @@ describe("detectRecoverableBootstrap", () => {
         formatRecoverCommand(tmp),
       );
       expect(match).not.toBeNull();
-      const [, launcher, dataDir] = /** @type {RegExpExecArray} */ (match);
+      const [, launcher, dataDir] = (match);
       expect(path.isAbsolute(launcher)).toBe(true);
       expect(launcher.endsWith("/skills/video-digest/extraction/run.mjs")).toBe(true);
       expect(fs.existsSync(launcher)).toBe(true);

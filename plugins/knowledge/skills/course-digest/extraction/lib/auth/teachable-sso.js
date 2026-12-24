@@ -1,10 +1,3 @@
-/**
- * Teachable SSO authentication flow.
- *
- * Simple form: email input + password input + submit button.
- * Used by Teachable-hosted course platforms.
- */
-
 import {
   EMAIL_INPUT_SELECTOR,
   PASSWORD_INPUT_SELECTOR,
@@ -14,8 +7,6 @@ import {
 const OTP_LOGIN_PATH = /\/identity\/login\/otp$/;
 
 /**
- * Perform Teachable SSO login.
- *
  * @param {import('playwright').Page} page
  * @param {string} email
  * @param {string} password

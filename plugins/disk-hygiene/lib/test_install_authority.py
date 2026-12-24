@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Unit tests for ``lib/install_authority.py`` and ``killswitch_config.probe_effective``."""
-
 from __future__ import annotations
 
 import ast

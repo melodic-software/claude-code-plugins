@@ -126,7 +126,7 @@ describe("shallowCloneGitHubRepo hardening", () => {
     ].join("\n");
     const forkingSpawn = (_command, _args, options) =>
       spawn(process.execPath, ["-e", forkingChild, pidFile], options);
-    const isAlive = (/** @type {number} */ pid) => {
+    const isAlive = (pid) => {
       try {
         process.kill(pid, 0);
         return true;
@@ -156,7 +156,7 @@ describe("shallowCloneGitHubRepo hardening", () => {
 });
 
 describe.skipIf(process.platform === "win32")("clone groups and an abnormal parent exit", () => {
-  const isAlive = (/** @type {number} */ pid) => {
+  const isAlive = (pid) => {
     try {
       process.kill(pid, 0);
       return true;
@@ -235,7 +235,6 @@ describe.skipIf(process.platform === "win32")("clone groups and an abnormal pare
 });
 
 describe("analyzeHarvestedRepos clone target", () => {
-  /** @type {string} */
   let sliceDir;
 
   beforeEach(() => {
@@ -257,7 +256,6 @@ describe("analyzeHarvestedRepos clone target", () => {
       ]),
     );
 
-    /** @type {string[]} */
     const clonedUrls = [];
     await analyzeHarvestedRepos(sliceDir, {
       clone: async (url) => {

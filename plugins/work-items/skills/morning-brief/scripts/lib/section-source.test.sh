@@ -63,7 +63,6 @@ reset_state() {
 reset_state
 printf '[{"id": 1}]\n' >"$TMP/good.json"
 CALLED_LIVE=0
-# shellcheck disable=SC2329
 fetch_should_not_run() {
   CALLED_LIVE=1
   return 1
@@ -87,12 +86,10 @@ assert_eq "malformed override returns 1" "1" "$rc"
 assert_eq "malformed override records unreadable message" "demo: could not parse demo" "$UNREADABLE_MSG"
 
 reset_state
-# shellcheck disable=SC2329
 fetch_gql_blocked() {
   LAST_ERR="GraphQL is not available from Claude Code sessions"
   return 1
 }
-# shellcheck disable=SC2329
 fetch_rest_ok() {
   printf '[1, 2, 3]\n' >"$1"
   return 0
@@ -107,12 +104,10 @@ assert_eq "fallback returns output path" "$TMP/rest-out.json" "$RESOLVED_SOURCE"
 
 reset_state
 REST_RAN=0
-# shellcheck disable=SC2329
 fetch_gql_500() {
   LAST_ERR="HTTP 500 internal error"
   return 1
 }
-# shellcheck disable=SC2329
 fetch_rest_trap() {
   REST_RAN=1
   printf '[]\n' >"$1"
@@ -146,7 +141,6 @@ assert_eq "no repo is not unreadable" "0" "$UNREADABLE"
 assert_eq "no repo prints flag hint" "  (no repo resolved — pass --repo or --gqlonly-json)" "$out"
 assert_eq "repo-only with empty REPO does not need live gh" "1" "$(any_section_needs_live && echo 0 || echo 1)"
 
-# shellcheck disable=SC2329
 fetch_nothing_to_report() {
   return 2
 }

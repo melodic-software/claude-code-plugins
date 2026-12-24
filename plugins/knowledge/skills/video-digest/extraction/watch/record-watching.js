@@ -8,9 +8,6 @@ import { markPhaseComplete } from "./watch-state.js";
 /** @typedef {import('./watch-state.js').WatchState} WatchState */
 
 /**
- * Write the watching artifacts and record the finished watching phase, for a normal run
- * and for a recovered one.
- *
  * @param {WatchState} state
  * @param {string} sliceDir
  * @param {{
@@ -18,7 +15,7 @@ import { markPhaseComplete } from "./watch-state.js";
  *   tempSession: Parameters<typeof writeWatchingManifest>[2],
  *   durations: Parameters<typeof recordDurationMismatch>[2],
  *   extraMetrics?: Record<string, unknown>,
- * }} outcome - `durations` are compared only on a whole-video slice
+ * }} outcome
  */
 export async function recordWatchingPhase(
   state,
@@ -62,8 +59,6 @@ export async function recordWatchingPhase(
 }
 
 /**
- * Write `source/harvested-links.json` and record the finished harvest phase.
- *
  * @param {WatchState} state
  * @param {string} sliceDir
  * @param {readonly unknown[]} links

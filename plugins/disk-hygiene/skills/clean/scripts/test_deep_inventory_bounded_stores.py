@@ -18,8 +18,6 @@ from test_deep_inventory import TempTree
 
 
 class BoundedStoreTest(TempTree):
-    """Known-large stores are one bounded row, never a per-entry walk."""
-
     def walk(
         self, target: Path, stores: list[Any], **overrides: Any
     ) -> dict[str, dict[str, Any]]:
@@ -214,8 +212,6 @@ class BoundedStoreTest(TempTree):
 
 
 class ReportRowsTest(TempTree):
-    """The report file and stdout carry the same rows and the same failures."""
-
     def report(self, *options: str) -> tuple[int, str, str]:
         rows = [{"name": "/b", "size": 1}, {"size": 2, "name": "/a"}]
         stdout, stderr = io.StringIO(), io.StringIO()

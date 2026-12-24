@@ -3,9 +3,6 @@
 /** @typedef {import('./models.js').InterleavedReadItem} InterleavedReadItem */
 
 /**
- * Sort comparator on `timestampSec` that puts untimed (`null`) items after
- * every timed one instead of treating them as 0.
- *
  * @param {{ timestampSec?: number|null }} a
  * @param {{ timestampSec?: number|null }} b
  * @returns {number}
@@ -20,10 +17,6 @@ export function compareTimesUntimedLast(a, b) {
 }
 
 /**
- * Minute label for a frame time in a rendered table or heading: `~5m`;
- * `~5m, estimated` when the time was derived rather than measured; `untimed`
- * when the frame has no time.
- *
  * @param {number|null|undefined} timestampSec
  * @param {string|null|undefined} timestampSource
  * @param {(minutes: number) => number} [roundMinutes=Math.round]
@@ -36,9 +29,6 @@ export function frameMinuteLabel(timestampSec, timestampSource, roundMinutes = M
 }
 
 /**
- * Build a merged timeline alternating transcript segments and frame detail reads.
- * Untimed frames come last with a `null` time.
- *
  * @param {TranscriptCue[]} cues
  * @param {SelectedFrame[]} frames
  * @returns {InterleavedReadItem[]}
@@ -56,8 +46,6 @@ export function interleaveTranscriptAndFrames(cues, frames) {
 }
 
 /**
- * Group selected frames into contact-sheet batches.
- *
  * @param {SelectedFrame[]} frames
  * @param {number} [batchSize=16]
  * @returns {SelectedFrame[][]}

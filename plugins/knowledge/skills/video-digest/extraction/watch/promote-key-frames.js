@@ -8,13 +8,12 @@ import { LANES, lanePath } from "../lib/slice-lanes.js";
 
 const KEY_FRAME_IMAGE_EXTENSION_PATTERN = /\.(png|jpe?g|webp)$/i;
 
-/** Allowed single-level subfolders under the `key-frames/` lane. */
 export const KEY_FRAME_TIER_SUBDIRS = new Set(["frames", "presentation"]);
 
 /**
  * @typedef {Object} KeyFramePromotion
- * @property {string} sourcePath - Absolute or slice-relative source image
- * @property {string} destName - Filename under key-frames/ (optional `frames/` or `presentation/` prefix)
+ * @property {string} sourcePath
+ * @property {string} destName
  */
 
 /**
@@ -41,13 +40,11 @@ export function sanitizeKeyFrameDestName(name) {
 }
 
 /**
- * Promote curated frames into `.work/<slug>/key-frames/`.
- *
  * @param {string} sliceDir
  * @param {KeyFramePromotion[]} promotions
  * @param {object} [deps]
  * @param {typeof fs.copyFile} [deps.copyFile]
- * @returns {Promise<string[]>} promoted absolute paths
+ * @returns {Promise<string[]>}
  */
 export async function promoteKeyFrames(sliceDir, promotions, { copyFile = fs.copyFile } = {}) {
   const keyFramesDir = lanePath(sliceDir, LANES.keyFrames);
@@ -69,8 +66,6 @@ export async function promoteKeyFrames(sliceDir, promotions, { copyFile = fs.cop
 }
 
 /**
- * Parse `source:dest` pairs, including Windows absolute paths (`C:\...:dest.png`).
- *
  * @param {string} pair
  * @returns {KeyFramePromotion}
  */
@@ -89,10 +84,6 @@ export function parsePromotionPair(pair) {
 }
 
 /**
- * CLI: node watch/promote-key-frames.js <slice-dir> <source>:<destName> [...]
- *
- * Windows absolute paths: use `source|dest` or `C:/path/frame.png:dest.png` (forward slashes).
- *
  * @param {string[]} argv
  * @returns {Promise<number>}
  */

@@ -1,18 +1,4 @@
 #!/usr/bin/env node
-/**
- * Caption re-check for a `QUEUE.md` row held in `awaiting_captions`: one caption-only
- * acquisition (the transcript-mode caption passes, no video download), then the row's verdict.
- *
- * Usage: node watch/caption-recheck.js <video-url> --caption-wait-deadline <iso>
- *
- * Prints `{ result, ... }` and exits:
- *   0 `captions-ready`: resume the row to `pending`; the watch run then uses the captions
- *   0 `wait-ended` with `notes`: resume the row with those notes; the watch run falls through
- *   3 `captions-pending` with `nextCheckAt` and `deadline`: hold the row again
- *   1 `failed` with `error`, `nextCheckAt` and `deadline`: any other acquisition failure
- *     before the deadline; hold the row again. One after the deadline is `wait-ended`, so a
- *     failing re-check never holds a row past its deadline.
- */
 
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -39,8 +25,7 @@ import { runMain } from "../lib/run-main.js";
 
 /**
  * @param {string} url
- * @param {{ deadline: string, acquire?: typeof acquireMedia, now?: () => number }} options -
- *   `deadline` is the one the held row recorded
+ * @param {{ deadline: string, acquire?: typeof acquireMedia, now?: () => number }} options
  * @returns {Promise<RecheckResult>}
  */
 export async function recheckCaptions(url, { deadline, acquire = acquireMedia, now = Date.now }) {

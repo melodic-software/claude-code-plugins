@@ -93,7 +93,6 @@ def validate(spec):
 
 
 def upscale(rows: list[list[Any]], scale: int) -> list[list[Any]]:
-    """Nearest-neighbor: every pixel and every row repeated `scale` times."""
     big: list[list[Any]] = []
     for row in rows:
         big.extend([[pixel for pixel in row for _ in range(scale)]] * scale)
@@ -101,7 +100,6 @@ def upscale(rows: list[list[Any]], scale: int) -> list[list[Any]]:
 
 
 def write_png(path, width, height, rows):
-    """rows: list of lists of (r, g, b, a)."""
     raw = bytearray()
     previous, line = None, b""
     for row in rows:
@@ -126,7 +124,6 @@ def write_png(path, width, height, rows):
 
 
 def lzw_encode(indices, min_code_size):
-    """Variable-width GIF LZW, emitting a clear code when the 4096-entry table fills."""
     clear, end = 1 << min_code_size, (1 << min_code_size) + 1
     out, acc, nbits = bytearray(), 0, 0
     size = min_code_size + 1
@@ -172,7 +169,6 @@ def write_gif(
     frames: Any,
     delays_cs: Any,
 ) -> None:
-    """colors: list of (r, g, b); index 0 of every frame is transparent. frames: flat index lists."""
     width, height = size
     bits = 2
     while (1 << bits) < len(colors) + 1:
@@ -228,7 +224,6 @@ def _sheet_pixels(
 
 
 def prune_gifs(out_dir: pathlib.Path, live: Any) -> None:
-    """Delete the GIF of every tag in the previous sheet.json whose name is not in `live`."""
     try:
         previous = json.loads((out_dir / "sheet.json").read_text())
         tags = [tag for tag in previous["meta"]["frameTags"] if isinstance(tag, dict)]
@@ -286,7 +281,6 @@ def _build_sheet_meta(
 
 
 def sheet_layout(spec: dict[str, Any]) -> tuple[list[str | None], int]:
-    """(order, columns); defaults to one row of all frames."""
     sheet = spec.get("sheet", {})
     order = sheet.get("order") or list(spec["frames"])
     return order, sheet.get("columns") or len(order)

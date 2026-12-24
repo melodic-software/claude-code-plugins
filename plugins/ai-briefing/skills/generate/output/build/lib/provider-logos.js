@@ -4,12 +4,6 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-/**
- * Mutates providerLogos in place, replacing missing optional assets with null.
- *
- * @param {Record<string, string|null>} providerLogos
- * @returns {Promise<{available: string[], skipped: string[], missing: string[]}>}
- */
 export async function resolveProviderLogos(providerLogos) {
   const available = [];
   const skipped = [];

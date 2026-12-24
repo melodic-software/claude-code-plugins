@@ -109,7 +109,7 @@ def run(
     cwd: Path | None = None,
     script: Path = SCRIPT,
 ) -> subprocess.CompletedProcess[bytes]:
-    return subprocess.run(  # noqa: S603 -- test fixture runs trusted save_point script
+    return subprocess.run(
         [sys.executable, str(script), *args],
         capture_output=True,
         env=env if env is not None else _base_env(),
@@ -864,17 +864,17 @@ def make_repo(
     repo.mkdir(parents=True)
     git_bin = shutil.which("git")
     assert git_bin is not None
-    subprocess.run(  # noqa: S603 -- test fixture initializes temp git repo
+    subprocess.run(
         [git_bin, "-c", "init.defaultBranch=main", "init", "-q", str(repo)], check=True
     )
-    subprocess.run(  # noqa: S603 -- test fixture configures temp git repo
+    subprocess.run(
         [git_bin, "-C", str(repo), "config", "commit.gpgsign", "false"], check=True
     )
-    subprocess.run(  # noqa: S603 -- test fixture configures temp git repo
+    subprocess.run(
         [git_bin, "-C", str(repo), "config", "core.autocrlf", "false"], check=True
     )
     if remote:
-        subprocess.run(  # noqa: S603 -- test fixture adds origin remote
+        subprocess.run(
             [git_bin, "-C", str(repo), "remote", "add", "origin", remote], check=True
         )
     (repo / ".work").mkdir()
@@ -1498,7 +1498,7 @@ def _outside_git(tmp_path: Path) -> Path:
     cwd.mkdir()
     git_bin = shutil.which("git")
     assert git_bin is not None
-    probe = subprocess.run(  # noqa: S603 -- test fixture probes git toplevel
+    probe = subprocess.run(
         [git_bin, "-C", str(cwd), "rev-parse", "--show-toplevel"],
         capture_output=True,
         check=False,

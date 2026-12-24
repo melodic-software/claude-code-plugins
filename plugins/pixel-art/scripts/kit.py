@@ -1,13 +1,4 @@
 #!/usr/bin/env python3
-"""Procedural character kit for humanoid walkers.
-
-Presets (chibi, standard, tall), head and hair shapes, clothing layers, material
-ramps, a top-left shading pass, and a selective outline. Direction handling draws
-down, left, and up, then mirrors left for right before shading so the light stays
-put. Adapt it: pass ramps, a preset, shapes, and extra(canvas, layout, direction, step)
-for props. It is a library, not a fixed character.
-"""
-
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -101,7 +92,6 @@ class Canvas:
         return other
 
     def shade(self, char_of):
-        """Top-left light, then a selective outline in the neighbor material's line color."""
         size = self.size
         m = self.m
 
@@ -139,7 +129,6 @@ class Canvas:
 
 
 def layout(size, preset, step):
-    """Pixel boxes for one frame. step is -1, 0, or 1."""
     p = PRESETS[preset]
     bob = 0 if step == 0 else max(1, size // 48)
 
@@ -296,7 +285,6 @@ class Walker:
         self.extra = extra
 
     def materials(self, direction, step):
-        """Material grid for one pose. direction is down, left, up, or right."""
         if direction not in ("down", "left", "up", "right"):
             raise ValueError(f"unknown direction {direction!r}")
         src = "left" if direction == "right" else direction

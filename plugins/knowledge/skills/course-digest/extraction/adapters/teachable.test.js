@@ -9,11 +9,6 @@ import {
   resolveVideoPlayerSelector,
 } from "./teachable.js";
 
-/**
- * Page stand-in whose `evaluate` rebuilds the callback from source, so the
- * callback can only see the argument that crossed the serialization boundary,
- * and answers `querySelector` from a fixed set of present selectors.
- */
 function makeDomPage(presentSelectors) {
   const present = new Set(presentSelectors);
   return {

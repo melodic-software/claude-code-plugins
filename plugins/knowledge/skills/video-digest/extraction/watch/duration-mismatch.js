@@ -1,35 +1,16 @@
-/**
- * Metadata versus probed duration mismatch for `/video-digest watch`.
- *
- * The pipeline plans frames from the probed media duration. A post-live stream can
- * serve an edit far shorter than its metadata claims (metadata 10446 s, served edit
- * 3995 s), so a slice reader who sees the metadata duration beside a shorter
- * transcript needs both values recorded. Which duration the pipeline uses is
- * unchanged; this module only decides whether the two disagree and writes the record.
- */
-
 import fs from "node:fs/promises";
 import path from "node:path";
 
-/**
- * Absolute tolerance floor (seconds). yt-dlp reports an integer-second metadata
- * duration and a container probe differs from it by a fraction of a second to a few
- * seconds (rounding, leading/trailing stream padding), so a gap this small is noise.
- */
 export const DURATION_MISMATCH_FLOOR_SEC = 5;
 
-/**
- * Relative tolerance (fraction of the longer duration). A long stream's container and
- * metadata can drift further than the floor without any edit, so the allowance scales.
- */
 export const DURATION_MISMATCH_RELATIVE = 0.01;
 
 /**
  * @typedef {Object} DurationMismatch
- * @property {number} metadataDurationSec - duration the source metadata reports
- * @property {number} probedDurationSec - duration of the media file the pipeline used
- * @property {number} deltaSec - absolute difference
- * @property {number} thresholdSec - tolerance the difference exceeded
+ * @property {number} metadataDurationSec
+ * @property {number} probedDurationSec
+ * @property {number} deltaSec
+ * @property {number} thresholdSec
  */
 
 /**
@@ -41,11 +22,6 @@ function isPositiveFinite(value) {
 }
 
 /**
- * Compare the metadata duration with the probed media duration.
- *
- * Returns null when either value is missing or non-positive (nothing to compare) or
- * when they agree within `max(floor, relative × longer)`.
- *
  * @param {unknown} metadataDurationSec
  * @param {unknown} probedDurationSec
  * @returns {DurationMismatch|null}
@@ -65,7 +41,7 @@ export function detectDurationMismatch(metadataDurationSec, probedDurationSec) {
 
 /**
  * @param {number} totalSec
- * @returns {string} `H:MM:SS`
+ * @returns {string}
  */
 export function formatClock(totalSec) {
   const whole = Math.round(totalSec);
@@ -76,16 +52,10 @@ export function formatClock(totalSec) {
 }
 
 /**
- * Record a metadata versus probed duration mismatch on the watch state and in the slice
- * README. Writes nothing when the durations agree within the threshold, or when the
- * probe gave no duration (the pipeline then fell back to the transcript's last cue and
- * there is no probed value to set beside the metadata).
- *
  * @param {import('./watch-state.js').WatchState} state
  * @param {string} sliceDir
  * @param {{ metadataDurationSec: unknown, probedDurationSec: unknown }} durations
- * @returns {Promise<import('./watch-state.js').WatchState>} the state, with
- *   `durationMismatch` set when a mismatch was recorded
+ * @returns {Promise<import('./watch-state.js').WatchState>}
  */
 export async function recordDurationMismatch(state, sliceDir, durations) {
   const mismatch = detectDurationMismatch(
@@ -97,7 +67,6 @@ export async function recordDurationMismatch(state, sliceDir, durations) {
   return { ...state, durationMismatch: mismatch };
 }
 
-/** Heading of the README section; its presence makes the append idempotent. */
 export const DURATION_MISMATCH_HEADING = "## Duration mismatch";
 
 /**
@@ -113,12 +82,9 @@ The source metadata reports ${formatClock(metadataDurationSec)} (${Math.round(me
 }
 
 /**
- * Append the mismatch section to the slice README. A no-op when the README already
- * carries the section, so a re-run does not duplicate it.
- *
  * @param {string} sliceDir
  * @param {DurationMismatch} mismatch
- * @returns {Promise<boolean>} true when the section was written
+ * @returns {Promise<boolean>}
  */
 export async function appendDurationMismatchToReadme(sliceDir, mismatch) {
   const readmePath = path.join(sliceDir, "README.md");

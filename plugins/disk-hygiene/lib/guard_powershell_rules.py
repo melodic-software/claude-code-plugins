@@ -1,5 +1,3 @@
-"""Harness-agnostic PowerShell string-data stripping and mutation-spelling rules."""
-
 from __future__ import annotations
 
 import re
@@ -158,7 +156,6 @@ def _display_unsafe(command: str) -> bool:
 
 
 def owner_run_tail(command: str, tool_name: str) -> str:
-    """The closing lines of a denial: hand the exact command to the owner."""
     if _display_unsafe(command):
         return (
             "Do not retry it another way. The command holds characters that cannot "
@@ -364,7 +361,6 @@ def powershell_decision(
     enabled: bool,
     is_engine_relevant: Callable[[str, str], bool],
 ) -> tuple[str, str] | None:
-    """Return ``(decision, reason)`` for a PowerShell command, or ``None`` to defer."""
     if is_engine_relevant(command, "PowerShell"):
         return (
             "deny",

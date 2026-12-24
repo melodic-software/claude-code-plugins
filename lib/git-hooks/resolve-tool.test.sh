@@ -97,8 +97,14 @@ expect "rt_print with files gives one row per file" "demo	lint	adapter:demofmt	s
 mkdir -p "$REPO/docs/conventions/ecosystems"
 printf '%s\n' 'fix-cmd: "touch record-ran <files>"' >"$REPO/docs/conventions/ecosystems/demo.yaml"
 expect "a record at the convention home gets the same note" "demo	format	adapter:demofmt	stubfmt	yes	config demo.cfg; the demo record is not run by hooks; /toolchain:lint and /toolchain:check run it" "$(rt_print format "$REPO")"
-mv "$REPO/docs/conventions/ecosystems/demo.yaml" "$REPO/docs/conventions/ecosystems/demo.org.yaml"
-expect "an org record alone gets the same note" "demo	format	adapter:demofmt	stubfmt	yes	config demo.cfg; the demo record is not run by hooks; /toolchain:lint and /toolchain:check run it" "$(rt_print format "$REPO")"
+rm -r "$REPO/docs/conventions/ecosystems"
+printf 'standards_repository: acme/records\n' >"$REPO/docs/conventions/source-control.yaml"
+git -C "$REPO" add -A
+git -C "$REPO" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m "name the standards repository"
+git -C "$REPO" update-ref refs/remotes/origin/main HEAD
+mkdir -p "$WORK/records/docs/conventions/ecosystems"
+printf 'globs: ["*.dm"]\n' >"$WORK/records/docs/conventions/ecosystems/demo.org.yaml"
+expect "an organization record alone gets the same note" "demo	format	adapter:demofmt	stubfmt	yes	config demo.cfg; the demo record is not run by hooks; /toolchain:lint and /toolchain:check run it" "$(STANDARDS_DIR="$WORK/records" rt_print format "$REPO")"
 rm -r "$REPO/docs"
 
 new_repo

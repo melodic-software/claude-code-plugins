@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Unit tests for the harness-agnostic destructive guard core and portable CLI."""
-
 from __future__ import annotations
 
 import ast
@@ -56,8 +54,6 @@ _FORBIDDEN_HARNESS_TOKENS = (
 
 
 class CoreIsolationTests(unittest.TestCase):
-    """Verify core evaluation modules carry zero Claude Code hook coupling."""
-
     def test_core_modules_contain_no_claude_hook_envelope_tokens(self) -> None:
         for path in _CORE_MODULES:
             text = path.read_text(encoding="utf-8")

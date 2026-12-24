@@ -1,8 +1,3 @@
-/**
- * Portable temp-session paths for work-slice artifacts.
- * Serialized form uses `{tmp}` prefix (OS temp dir at resolve time).
- */
-
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -32,8 +27,6 @@ export function resolveTmpRoot(dir) {
 }
 
 /**
- * Strip accidental prefixes before an embedded `{tmp}` token.
- *
  * @param {string|undefined} value
  * @returns {string|undefined}
  */
@@ -87,10 +80,7 @@ export function resolveTempPath(serialized) {
   return serialized;
 }
 
-/**
- * Directory fields of a temp session. Cleanup never invents other paths.
- * @type {("workDir" | "framesDir" | "contactSheetsDir")[]}
- */
+/** @type {("workDir" | "framesDir" | "contactSheetsDir")[]} */
 export const TEMP_SESSION_DIR_KEYS = ["workDir", "framesDir", "contactSheetsDir"];
 
 /**

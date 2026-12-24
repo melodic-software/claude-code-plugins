@@ -1,17 +1,4 @@
 #!/usr/bin/env python3
-"""Fit the brush bias per drawing from the balance of replica-only and source-only XOR, and write the override file.
-
-usage: fit.py <work> [--only K0-K1] [--start BIAS] [--step 0.04] [--ratio 1.3] [--rounds 6] [--out FILE]
-                  [--workers N] [--playwright-core DIR]
-Start at each drawing's current bias (or --start). Render, read r = source-only / replica-only. While r > RATIO the
-replica is too thin: bias + STEP; below 1 / RATIO too fat: bias - STEP. Once two biases bracket r = 1, bisect them
-(0.01 grid). Stop when r is inside the band, the bracket is one grid step wide, or ROUNDS run out. Keep the tried bias
-with the lowest XOR among those meeting the target (else the lowest XOR / floor). All drawings still fitting render in
-one batch per round. Appends one {"k": [k0, k1], "brush": {"bias": b}} entry per run of equal bias to the override
-file (default <work>/overrides.json; later entries win), then `extract.py <work> --apply` puts them in the drawings.
-Bias only: blur, sharpening and tone levels stay as the drawing has them (reference/method.md says when to change them).
-"""
-
 import argparse
 import json
 from pathlib import Path
@@ -27,7 +14,6 @@ def ratio(r):
 
 
 def next_bias(tried, b, max_ratio, step):
-    """tried {bias: row}; b the bias just measured. Returns the next bias to try, or None when done."""
     r = ratio(tried[b])
     if 1 / max_ratio <= r <= max_ratio:
         return None
@@ -55,11 +41,27 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("work", type=Path)
     ap.add_argument("--only", help="K0-K1")
-    ap.add_argument("--start", type=float)
-    ap.add_argument("--step", type=float, default=0.04)
-    ap.add_argument("--ratio", type=float, default=1.3)
-    ap.add_argument("--rounds", type=int, default=6)
-    ap.add_argument("--out", type=Path)
+    ap.add_argument(
+        "--start", type=float, help="first bias to try (default: the drawing's own)"
+    )
+    ap.add_argument(
+        "--step",
+        type=float,
+        default=0.04,
+        help="bias change per round until two biases bracket ratio 1",
+    )
+    ap.add_argument(
+        "--ratio",
+        type=float,
+        default=1.3,
+        help="stop once source-only / replica-only is within this factor of 1",
+    )
+    ap.add_argument("--rounds", type=int, default=6, help="most renders per drawing")
+    ap.add_argument(
+        "--out",
+        type=Path,
+        help="override file to append to (default <work>/overrides.json)",
+    )
     ap.add_argument("--workers", type=int, default=render.WORKERS)
     ap.add_argument("--playwright-core", type=render.prereq.playwright_dir)
     a = ap.parse_args(argv)
