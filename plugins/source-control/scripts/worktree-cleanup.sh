@@ -42,7 +42,7 @@ Remotes:
 
 Exit status:
   0  finished with no failed removal, or another cleanup/reap run holds the host lock
-  1  a removal, discovery self-check, or plugin-record verification failed
+  1  a removal, discovery self-check, plugin-record verification or the final summary failed
   2  bad arguments or a missing helper script
   3  refused because the 4-source in-use check (claude_code, codex, antigravity, processes) was incomplete
 EOF

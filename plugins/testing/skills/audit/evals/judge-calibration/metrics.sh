@@ -117,12 +117,12 @@ prompt_commits() {
 }
 
 report() {
-  awk -v ho="$(holdout "$1")" -f "$PROGRAMS/labels.awk" -f "$PROGRAMS/report.awk" -- "$1"
+  awk -v ho="$(holdout "$1")" -f "$PROGRAMS/label-stats.awk" -f "$PROGRAMS/report.awk" -- "$1"
 }
 
 check() {
   local labels="$1" bad=0 top abs first p s marked out
-  out="$(awk -f "$PROGRAMS/labels.awk" -f "$PROGRAMS/label-problems.awk" -- "$labels")" || return 2
+  out="$(awk -f "$PROGRAMS/label-stats.awk" -f "$PROGRAMS/label-problems.awk" -- "$labels")" || return 2
   [[ -n "$out" ]] && printf '%s\n' "$out" && bad=1
   abs="$(cd "$(dirname "$labels")" && pwd -P)/${labels##*/}"
   top="$(git -C "${abs%/*}" rev-parse --show-toplevel 2>/dev/null)"
@@ -256,7 +256,7 @@ table() {
   done
   printf '| model | effort | accuracy | FLAG precision [95%% CI] | FLAG recall [95%% CI] | coverage | cost per row | wall per run, median | wall per run, p95 | wall per arm | McNemar p vs most accurate |\n'
   printf '|---|---|---|---|---|---|---|---|---|---|---|\n'
-  awk -v ho="$(holdout "$labels")" -f "$PROGRAMS/labels.awk" -f "$PROGRAMS/sweep-table.awk" -- "$labels" "${files[@]}"
+  awk -v ho="$(holdout "$labels")" -f "$PROGRAMS/label-stats.awk" -f "$PROGRAMS/sweep-table.awk" -- "$labels" "${files[@]}"
 }
 
 mode=report

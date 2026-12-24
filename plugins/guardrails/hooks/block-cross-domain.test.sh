@@ -657,8 +657,7 @@ malformed "a shared exception string on two lines" "{$ONE, \"shared_exceptions\"
   "shared_exceptions[0] is not a non-empty one-line string"
 
 mkdir "$TEST_TMPDIR/partial"
-cp -R "$HOOK_DIR/." "$TEST_TMPDIR/partial/"
-rm "$TEST_TMPDIR/partial/cross-domain-map.jq"
+ln -s "$HOOK_DIR"/*.sh "$TEST_TMPDIR/partial/"
 GUARD_UNDER_TEST="$TEST_TMPDIR/partial/block-cross-domain.sh"
 write_map "$TEST_TMPDIR/partial-data" '{"domains": {}}'
 call "$TEST_TMPDIR/partial-data" "$A_ROOT/repo" "ls $B_ROOT"

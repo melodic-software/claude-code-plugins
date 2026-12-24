@@ -215,7 +215,7 @@ else
 fi
 
 mkdir -p "$TEST_TMPDIR/partial/skills/audit-file-names/scripts"
-cp -R "${SCRIPT_DIR%/*/*/*}/lib" "$TEST_TMPDIR/partial/"
+ln -s "${SCRIPT_DIR%/*/*/*}/lib" "$TEST_TMPDIR/partial/"
 cp "$SUT" "$TEST_TMPDIR/partial/skills/audit-file-names/scripts/"
 out="$(bash "$TEST_TMPDIR/partial/skills/audit-file-names/scripts/inventory.sh" --root "$root" 2>&1)"
 assert_eq "a copy without its programs refuses to run" "2" "$?"

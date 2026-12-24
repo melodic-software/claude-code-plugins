@@ -202,7 +202,7 @@ assert_exits "--help exits 0" 0 bash "$SUT" --help
 assert_exits "an unknown argument exits 2" 2 bash "$SUT" --frobnicate
 
 mkdir -p "$TEST_TMPDIR/partial/skills/setup/scripts"
-cp -R "${SCRIPT_DIR%/*/*/*}/lib" "$TEST_TMPDIR/partial/"
+ln -s "${SCRIPT_DIR%/*/*/*}/lib" "$TEST_TMPDIR/partial/"
 cp "$SUT" "$TEST_TMPDIR/partial/skills/setup/scripts/"
 out="$(SUT="$TEST_TMPDIR/partial/skills/setup/scripts/setup-check.sh" check "$root")"
 assert_eq "a copy without its jq program refuses to run" "2" "$?"

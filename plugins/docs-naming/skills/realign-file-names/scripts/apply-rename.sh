@@ -10,6 +10,7 @@ die() {
   printf 'apply-rename: %s\n' "$1" >&2
   exit "${2:-2}"
 }
+[[ -r "$SCRIPT_DIR/replace-on-line.awk" ]] || die "cannot read $SCRIPT_DIR/replace-on-line.awk; reinstall the docs-naming plugin"
 
 blocked() {
   printf 'apply-rename: blocked: %s\n' "$1" >&2

@@ -43,7 +43,7 @@ check() { if [[ "$2" == 1 ]]; then pass "$1"; else fail "$1"; fi; }
 
 mkdir -p "$TMP/partial/jq"
 cp "$BRIEF" "$TMP/partial/"
-cp -R "$SCRIPT_DIR/scripts/lib" "$TMP/partial/lib"
+ln -s "$SCRIPT_DIR/scripts/lib" "$TMP/partial/lib"
 rc=0
 err="$(bash "$TMP/partial/morning-brief.sh" 2>&1)" || rc=$?
 check "a missing jq program stops the brief with exit 4" "$((rc == 4))"

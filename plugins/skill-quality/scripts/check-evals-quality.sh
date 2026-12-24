@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 usage() {
   cat <<'EOF'
 Deterministic eval-quality lint for skill evals/evals.json files: checks Q1-Q4 FAIL, Q5-Q11 WARN.
@@ -65,7 +67,7 @@ warn() {
 US=$'\x1f'
 LINT_OUT="$(jq -r --arg u "$US" --arg vague "$VAGUE_RE" --arg evaluative "$EVALUATIVE_RE" --arg neg "$NEGATIVE_RE" \
   --arg prose_path "$PROSE_PATH_RE" --argjson min "$EXPECTED_OUTPUT_MIN" \
-  -f "${BASH_SOURCE[0]%/*}/evals-quality.jq" "$@" 2>&1)"
+  -f "$SCRIPT_DIR/evals-quality.jq" "$@" 2>&1)"
 JQ_RC=$?
 LINT_OUT="${LINT_OUT//$'\r'/}"
 

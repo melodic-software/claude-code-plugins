@@ -25,7 +25,7 @@ for missing in "${programs[@]}"; do
   copy="$TMP/without-${missing##*/}"
   mkdir -p "$copy/lib" "$copy/open-questions"
   cp "$SUT" "$copy/"
-  cp lib/*.sh "$copy/lib/"
+  cp lib/check-sweep.sh "$copy/lib/"
   for program in "${programs[@]}"; do
     [[ "$program" == "$missing" ]] || cp "$program" "$copy/$program"
   done

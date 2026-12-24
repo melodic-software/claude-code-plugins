@@ -433,7 +433,7 @@ if [[ $? -eq 2 ]]; then pass "--approval-only with no file exits 2"; else fail "
 run "--help documents --approval-only" 0 --help '--approval-only'
 
 mkdir -p "$TMP/partial"
-cp -R "$SUT" "$SCRIPT_DIR/lib" "$TMP/partial/"
+ln -s "$SUT" "$SCRIPT_DIR/lib" "$TMP/partial/"
 partial_out="$(bash "$TMP/partial/check-plan-outcome.sh" --help 2>&1)"
 partial_exit=$?
 if [[ "$partial_exit" -eq 2 && "$partial_out" == "error: cannot read $TMP/partial/unfenced-lines.awk; reinstall the planning plugin" ]]; then

@@ -189,6 +189,8 @@ LANES_JQ="$(read_program lane-runs.jq lanes.jq)" || exit 4
 MODELS_JQ="$(read_program lane-runs.jq lane-models.jq)" || exit 4
 KEYS_JQ="$(read_program lane-runs.jq lane-keys.jq)" || exit 4
 SPEND_JQ="$(read_program lane-runs.jq lane-spend.jq)" || exit 4
+STRANDED_JQ="$(read_program stranded.jq)" || exit 4
+TRUNCATED_THREADS_JQ="$(read_program truncated-threads.jq)" || exit 4
 
 is_owner() { [[ "$1" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,37}[A-Za-z0-9])?$ ]]; }
 
@@ -1781,17 +1783,13 @@ print_stranded() {
   local merged_file="$RESOLVED_SOURCE"
 
   local stranded
-  stranded="$(jq -s -r --argjson cutoff "$cutoff" -f "$SCRIPT_DIR/jq/stranded.jq" "$merged_file" 2>/dev/null)" || {
+  stranded="$(jq -s -r --argjson cutoff "$cutoff" "$STRANDED_JQ" "$merged_file" 2>/dev/null)" || {
     unreadable stranded "could not parse the merged-PR pages"
     return
   }
 
   local truncated
-  truncated="$(jq -s -r '
-    [ .. | objects | select(has("data")) | .data.repository.pullRequests.nodes[]?
-      | select(.reviewThreads.pageInfo.hasNextPage == true) | .number ]
-    | unique | map("#\(.)") | join(", ")
-  ' "$merged_file" 2>/dev/null)" || {
+  truncated="$(jq -s -r "$TRUNCATED_THREADS_JQ" "$merged_file" 2>/dev/null)" || {
     unreadable stranded "could not parse the merged-PR pages"
     return
   }

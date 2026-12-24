@@ -835,7 +835,7 @@ assert_eq "stale cues: and no cue check runs" "$(grep -c '^consistency:' "$SD/st
 assert_line_in "stale cues: nor flags the rule total" "$SD/stale.md" "rule_total: rule-abstract-metaphor-jargon=1"
 
 mkdir -p "$TEST_TMPDIR/partial"
-cp -R "$FANOUT" "$SCRIPT_DIR/lib" "$TEST_TMPDIR/partial/"
+ln -s "$FANOUT" "$SCRIPT_DIR/lib" "$TEST_TMPDIR/partial/"
 out="$(bash "$TEST_TMPDIR/partial/rubric-fanout.sh" --help 2>&1)"
 assert_exit "a copy without its awk programs refuses to run" 2 "$?"
 assert_contains "the refusal names the missing program" "$out" "cannot read $TEST_TMPDIR/partial/rubric-cues.awk"

@@ -204,7 +204,7 @@ fi
 
 PARTIAL="$TEST_TMPDIR/partial/skills/pull-request/scripts"
 mkdir -p "$PARTIAL"
-cp -R "${SCRIPT_DIR%/*/*/*}/lib" "$TEST_TMPDIR/partial/"
+ln -s "${SCRIPT_DIR%/*/*/*}/lib" "$TEST_TMPDIR/partial/"
 cp "$SCRIPT" "$PARTIAL/"
 out=$(SCRIPT="$PARTIAL/fetch-failed-logs.sh" run_script 12345 --timing)
 assert_exit "--timing without its awk program exits 5" 5 "$?"

@@ -334,6 +334,8 @@ judge::run() {
   [[ -z "$hint" ]] || prompt+=$'\n'"Changed lines in this file, a hint to where the new tests are: $hint"
   if [[ "$sys" != *"## 1. "* ]]; then
     rc="the judge prompt or test-value section 1 is missing"
+  elif [[ ! -r "$HOOK_DIR/judge-verdicts.jq" ]]; then
+    rc="cannot read $HOOK_DIR/judge-verdicts.jq, so the judge did not run; reinstall the testing plugin"
   else
     here="$PWD"
     cd "$repo" || {

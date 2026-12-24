@@ -42,6 +42,10 @@ trust_fail() {
   printf 'get-statuses: %s\n' "$2" >&2
   exit "$1"
 }
+for program in status-context.jq status-walk.jq; do
+  [[ -z "$COUNTED_TRUST" || -r "$WIT_GH_ADAPTER_DIR/$program" ]] ||
+    trust_fail "$EX_INTERNAL" "cannot read $WIT_GH_ADAPTER_DIR/$program; reinstall the work-items plugin"
+done
 
 fetch_repo_file() {
   local errfile="$TRUST_TMP/err" code

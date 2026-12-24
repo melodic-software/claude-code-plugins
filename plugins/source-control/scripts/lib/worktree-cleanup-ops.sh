@@ -535,6 +535,8 @@ cleanup_detect_wsl_status() {
 
 summary_from_manifest() {
   python3 -I "$(dirname "${BASH_SOURCE[0]}")/worktree_cleanup_summary.py" "$manifest_file" "$run_file" "$deleted_branches_log" \
-    "$unreg_removed" "$surviving_missing_records" "$control_ok" "$wsl_status" "$dry_run" ||
+    "$unreg_removed" "$surviving_missing_records" "$control_ok" "$wsl_status" "$dry_run" || {
+    printf 'error: worktree_cleanup_summary.py failed, so the summary is missing or partial\n' >&2
     failed=$((failed + 1))
+  }
 }

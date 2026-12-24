@@ -179,7 +179,7 @@ assert_contains "frontmatter: em dashes in YAML frontmatter are not counted" "$o
 assert_contains "frontmatter: the detector agrees" "$out" "CrossCheck total: files=1 disagreements=0"
 
 mkdir -p "$TEST_TMPDIR/partial"
-cp -R "$CROSS" "$SCRIPT_DIR/lib" "$TEST_TMPDIR/partial/"
+ln -s "$CROSS" "$SCRIPT_DIR/lib" "$TEST_TMPDIR/partial/"
 out="$(bash "$TEST_TMPDIR/partial/cross-check.sh" --help 2>&1)"
 assert_exit "a copy without its awk programs refuses to run" 2 "$?"
 assert_contains "the refusal names the missing program" "$out" "cannot read $TEST_TMPDIR/partial/em-dash-lines.awk"

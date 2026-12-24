@@ -278,6 +278,15 @@ case_site_line_is_not_a_program() {
   done
 }
 
+case_missing_program() {
+  mkdir -p "$TEST_TMPDIR/partial/skills/realign-file-names/scripts"
+  ln -s "${SCRIPT_DIR%/*/*/*}/lib" "$TEST_TMPDIR/partial/"
+  cp "$SUT" "$TEST_TMPDIR/partial/skills/realign-file-names/scripts/"
+  out="$(bash "$TEST_TMPDIR/partial/skills/realign-file-names/scripts/apply-rename.sh" --help 2>&1)"
+  assert_eq "a copy without its awk program refuses to run" "2" "$?"
+  assert_contains "the refusal names the missing program" "$out" "/realign-file-names/scripts/replace-on-line.awk; reinstall"
+}
+
 case_self_citing_offender() {
   root="$(new_mutated)"
   plan="$root/.audit/plan.md"
@@ -503,6 +512,7 @@ CASE_GROUPS=(
   "1 anchored_bare_stem"
   "2 id_is_not_a_pattern"
   "1 site_line_is_not_a_program"
+  "1 missing_program"
   "1 self_citing_offender"
   "2 generated_never_text_edited"
   "2 missing_old_path"

@@ -113,7 +113,7 @@ else
 fi
 
 mkdir -p "$TMP/partial"
-cp -R "$SUT" "$SCRIPT_DIR/lib" "$TMP/partial/"
+ln -s "$SUT" "$SCRIPT_DIR/lib" "$TMP/partial/"
 partial_out="$(bash "$TMP/partial/check-plan-ready.sh" --help 2>&1)"
 partial_exit=$?
 if [[ "$partial_exit" -eq 2 && "$partial_out" == "error: cannot read $TMP/partial/blast-radius.awk; reinstall the planning plugin" ]]; then

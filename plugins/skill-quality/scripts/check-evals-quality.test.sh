@@ -407,6 +407,12 @@ else
   fail "multi-file run should fail on the bad file only (rc=$rc): $out"
 fi
 
+if (cd "$SCRIPT_DIR" && bash check-evals-quality.sh "$clean_f") >/dev/null 2>&1; then
+  pass "the script finds its jq program when called by its bare name"
+else
+  fail "the script finds its jq program when called by its bare name"
+fi
+
 mkdir -p "$TMP/partial"
 cp "$SCRIPT_DIR/check-evals-quality.sh" "$TMP/partial/"
 out="$(bash "$TMP/partial/check-evals-quality.sh" "$clean_f" 2>&1)"
