@@ -265,6 +265,57 @@ git_test_config "$f" checkout -q feat/x
 expect "--check-required rejects an added fragment whose path exists on the base" 1 "FRAGMENT PATH TAKEN: .changes/alpha/feat-x-0123abcd.md" "$f" --check-required main
 rm -rf "$f"
 
+shared_copy_fixture() {
+  base_fixture f alpha
+  cp "$SELF_DIR/sync-shared-copies.sh" "$f/scripts/"
+  mkdir -p "$f/lib" "$f/plugins/alpha/lib"
+  printf 'v1\n' >"$f/lib/shared.sh"
+  printf 'lib/shared.sh plugins/alpha/lib/shared.sh\n' >"$f/scripts/shared-copies.txt"
+  fragment "$f" alpha pending-0123abcd patch
+  (cd "$f" && bash scripts/sync-shared-copies.sh >/dev/null)
+  commit "$f" shared
+  git_test_config "$f" checkout -qb feat/x
+  printf 'v2\n' >"$f/lib/shared.sh"
+  (cd "$f" && bash scripts/sync-shared-copies.sh >/dev/null)
+}
+
+both_answer() {
+  local label="$1" want="$2" needle="$3" rc=0
+  commit "$f" change
+  expect "--check-required $label" "$want" "$needle" "$f" --check-required main
+  (cd "$f" && bash scripts/sync-shared-copies.sh --check-bump main >/dev/null 2>&1) || rc=$?
+  if ((rc == want)); then
+    ok "sync-shared-copies.sh --check-bump $label"
+  else
+    fail "sync-shared-copies.sh --check-bump $label: want rc=$want, got rc=$rc"
+  fi
+}
+
+shared_copy_fixture
+fragment "$f" alpha feat-x-89abcdef none "Shared file only."
+both_answer "refuses a bump: none fragment for a changed shared copy" 1 \
+  "UNRELEASED SHARED COPY: this change set changes plugins/alpha/lib/shared.sh"
+git_test_config "$f" rm -q .changes/alpha/feat-x-89abcdef.md
+fragment "$f" alpha pending-0123abcd patch "### Fixed
+
+- Reworded."
+both_answer "refuses an edited pending fragment for a changed shared copy" 1 "UNRELEASED SHARED COPY"
+(cd "$f" && bash "$SELF_DIR/new-changelog-fragment.sh" --stdin alpha patch >/dev/null <<<'### Changed
+
+- Shared file synced.')
+both_answer "accepts the patch fragment the refusal asks for" 0 "has a fragment"
+rm -rf "$f"
+
+shared_copy_fixture
+git_test_config "$f" checkout -q -- lib plugins
+printf 'v2\n' >"$f/plugins/alpha/skills/a.md"
+fragment "$f" alpha feat-x-89abcdef none "No shared copy changed."
+both_answer "accepts a bump: none fragment in a carrier whose shared copies did not change" 0 "has a fragment"
+printf 'lib/missing.sh plugins/alpha/lib/missing.sh\n' >"$f/scripts/shared-copies.txt"
+commit "$f" broken-registry
+expect "--check-required refuses to pass when it cannot read the shared copies" 2 "Refusing to pass without checking the shared copies" "$f" --check-required main
+rm -rf "$f"
+
 release_branch() {
   fragment "$1" alpha feat-x-0123abcd minor
   commit "$1" pending

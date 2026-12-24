@@ -93,9 +93,10 @@ while IFS= read -r -d '' status && IFS= read -r -d '' path; do
 done <"$status_file"
 changelog_fragments::compare_newest "$merge_base" "$head_commit" ${versioned[@]+"${versioned[@]}"}
 
-declare -A shipped=() covered=() bumped=()
+declare -A changed=() shipped=() covered=() bumped=()
 added_fragments=()
 while IFS= read -r -d '' status && IFS= read -r -d '' path; do
+  changed["$path"]=1
   case "$path" in
     .changes/*/*)
       rest="${path#.changes/}"
@@ -156,6 +157,11 @@ if [[ "$mode" == --check-required ]]; then
       findings=$((findings + 1))
     fi
   done
+  declare -A releases=() unreleased=()
+  for path in ${added_fragments[@]+"${added_fragments[@]}"}; do
+    rest="${path#.changes/}"
+    [[ "$(changelog_fragments::bump_of "$path")" == none ]] || releases["${rest%%/*}"]=1
+  done
   checked=0
   for name in "${!shipped[@]}"; do
     changelog_fragments::in_mode "$name"
@@ -165,7 +171,10 @@ if [[ "$mode" == --check-required ]]; then
       *) exit 2 ;;
     esac
     checked=$((checked + 1))
-    [[ -z "${covered[$name]:-}" ]] || continue
+    if [[ -n "${covered[$name]:-}" ]]; then
+      [[ -n "${bumped[$name]:-}${releases[$name]:-}" ]] || unreleased["$name"]=1
+      continue
+    fi
     root="plugins/$name"
     ! _cf_root "$name" || root="$_CF_ROOT"
     if [[ -n "$dependabot" ]]; then
@@ -188,8 +197,24 @@ if [[ "$mode" == --check-required ]]; then
       fi
       continue
     fi
-    echo "  Run scripts/new-changelog-fragment.sh $name <major|minor|patch|none> and describe the change; use none, with a reason, when it needs no release." >&2
+    echo "  Run scripts/new-changelog-fragment.sh $name <major|minor|patch|none> and describe the change; use none, with a reason, when it needs no release. A changed copy listed in scripts/shared-copies.txt always needs a release." >&2
   done
+  if ((${#unreleased[@]})) && [[ -f scripts/shared-copies.txt ]]; then
+    if ! manifest="$(bash "$SCRIPT_DIR/sync-shared-copies.sh" --print-manifest)"; then
+      echo "$self: 'sync-shared-copies.sh --print-manifest' failed; fix the error above. Refusing to pass without checking the shared copies." >&2
+      exit 2
+    fi
+    while IFS=$'\t' read -r kind path; do
+      [[ "$kind" == copy && -n "${changed[$path]:-}" ]] || continue
+      name="${path#plugins/}"
+      name="${name%%/*}"
+      [[ -n "${unreleased[$name]:-}" ]] || continue
+      unset "unreleased[$name]"
+      findings=$((findings + 1))
+      echo "UNRELEASED SHARED COPY: this change set changes $path, a copy of a shared file, but adds no fragment under .changes/$name/ that releases it. Users get a changed copy only when its plugin has a release." >&2
+      echo "  Run scripts/new-changelog-fragment.sh $name patch and describe the change. A fragment with bump: none, or an edit to a fragment that $base already has, does not count." >&2
+    done <<<"$manifest"
+  fi
   if ((findings > 0)); then
     gate_entry::finish 1
   fi
