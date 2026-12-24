@@ -129,12 +129,10 @@ trust_context() {
 rows="$(jq -cn '[$ARGS.positional[] | capture("^github:(?<repo>[^#]+)#(?<n>[0-9]+)$") as $m
   | {id: ., repo: $m.repo, number: ($m.n | fromjson)}] | group_by(.repo)' --args "${ids[@]+"${ids[@]}"}")"
 
-# shellcheck disable=SC2016  # GraphQL fragments, not bash expansions
 readonly TRUST_FRAGMENTS='fragment who on Actor { __typename login ... on User { databaseId } ... on Bot { databaseId } }
 fragment field on IssueFields { ... on IssueFieldSingleSelect { fullDatabaseId } }'
 readonly TRUST_SELECTION="issueFieldValues(first: $FIELD_VALUE_PAGE) { nodes { ... on IssueFieldSingleSelectValue { name field { ...field } } } } timelineItems(last: $FIELD_EVENT_WINDOW, itemTypes: [ISSUE_FIELD_ADDED_EVENT, ISSUE_FIELD_CHANGED_EVENT, ISSUE_FIELD_REMOVED_EVENT]) { nodes { __typename ... on IssueFieldAddedEvent { value actor { ...who } issueField { ...field } } ... on IssueFieldChangedEvent { newValue actor { ...who } issueField { ...field } } ... on IssueFieldRemovedEvent { actor { ...who } issueField { ...field } } } }"
 
-# shellcheck disable=SC2016  # jq program
 readonly TRUST_WALK_JQ='
   def listed($list): . as $x | any($list[]; . == $x);
   def ours($key): (.[$key].fullDatabaseId? // null) as $f | $f != null and ($f | tostring) == $ctx.field;
@@ -183,7 +181,6 @@ while IFS= read -r group; do
       aliases="$(jq -r --arg sel "$TRUST_SELECTION" 'map("i\(.number): issue(number: \(.number)) { \($sel) }") | join(" ")' <<<"$chunk")"
       fragments=" $TRUST_FRAGMENTS"
     fi
-    # shellcheck disable=SC2016  # GraphQL variables, not bash expansions
     query="query(\$owner: String!, \$name: String!) { repository(owner: \$owner, name: \$name) { $aliases } }$fragments"
     if [[ -z "$COUNTED_TRUST" ]]; then
       query_arg=(-f query="$query")

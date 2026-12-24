@@ -433,7 +433,6 @@ printf 'a grey teh cat\n' >"$REPO/a.md"
 git -C "$REPO" add -A
 out="$(STANDARDS_DIR="$STD" check "$REPO")"
 expect "standards extend: the standards word still blocks" "1|a.md:1: \`grey\` should be \`gray\`" "$(head -1 <<<"$out")"
-# shellcheck disable=SC2016 # the backticks are typos' output, not a command
 expect "standards extend: the repository's own word is accepted" no "$([[ "$out" == *'`teh`'* ]] && echo yes || echo no)"
 expect "standards extend: --resolve names the repository config over the standards one" \
   "spelling	lint	adapter:typos	typos	yes	config _typos.toml over the standards config; binary typos on PATH" \

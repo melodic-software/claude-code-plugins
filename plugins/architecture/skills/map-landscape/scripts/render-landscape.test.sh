@@ -115,7 +115,6 @@ assert_contains "portfolio: the header carries all seven columns" "$pf" \
 assert_contains "portfolio: a multi-runtime repository lists every runtime" "$pf" '| dotnet, shell |'
 assert_contains "portfolio: dependencies past ten are truncated with a count" "$pf" 'a, b, c, d, e, f, g, h, i, j (+2)'
 assert_contains "portfolio: an underived fact stays unknown" "$pf" '| unknown |'
-# shellcheck disable=SC2016 # backticks are markdown code spans in the rendered output.
 assert_contains "portfolio: development-scope dependencies sit below the table" "$pf" '- web-ui: `vitest`'
 assert_not_contains "portfolio: a repository with none gets no empty line" "$pf" '- billing.api:'
 assert_contains "portfolio: every fact names the file it came from" "$pf" '| web-ui | runtime | node: package.json |'

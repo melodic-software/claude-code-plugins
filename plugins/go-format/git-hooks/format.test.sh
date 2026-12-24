@@ -2,7 +2,6 @@
 # test-scope: plugins/go-format/git-hooks/entries.json plugins/go-format/git-hooks/adapters.sh
 # test-scope: plugins/go-format/lib/git-hooks/check-lib.sh plugins/go-format/lib/git-hooks/install.mjs
 # test-scope: plugins/go-format/lib/git-hooks/resolve-tool.sh plugins/go-format/.claude-plugin/plugin.json
-# shellcheck disable=SC2016 # record commands are literal text
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDECODE AI_AGENT
 

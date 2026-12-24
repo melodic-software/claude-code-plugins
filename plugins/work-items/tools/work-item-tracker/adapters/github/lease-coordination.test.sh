@@ -803,7 +803,6 @@ export -f date
 stateful_scenario '["alice"]' "$(lease_array 1 "$(marker alice "2026-07-12T04:00:00Z" 24)" 2 "$(marker alice "2026-07-12T04:00:00Z" 1)")"
 printf '%s\n' "$((T0 + 10))" >"$GH_STUB_DIR/clock"
 h="$(next_read list 2)-after"
-# shellcheck disable=SC2016  # expanded by the hook's bash
 hook "$h" bash -c 'put_lease 2 "$1" && printf "%s\n" "$2" >"$GH_STUB_DIR/clock"' _ \
   "$(marker alice "2026-07-12T05:00:00Z" 1)" "$((T0 + 3600))"
 rc=0
@@ -817,7 +816,6 @@ handback_clock_case() {
   stateful_scenario '["alice"]' "$(lease_array 1 "$(marker alice "2026-07-12T04:00:00Z" 24)" 2 "$(marker alice "2026-07-12T04:00:00Z" 1)")"
   lease_array 1 "$(superseded_marker alice)" >"$GH_STUB_DIR/lease-comments-2"
   printf '%s\n' "$((T0 + 10))" >"$GH_STUB_DIR/clock"
-  # shellcheck disable=SC2016  # expanded by the hook's bash
   hook "list-$2-after" bash -c 'put_lease 2 "$1" && printf "%s\n" "$2" >"$GH_STUB_DIR/clock"' _ \
     "$(marker alice "2026-07-12T05:00:00Z" 1)" "$((T0 + 3600))"
   rc=0
@@ -832,7 +830,6 @@ handback_clock_case "renew during the hand-back's confirm list" 4
 stateful_scenario '["alice"]' "$(lease_array 1 "$(marker alice "2026-07-12T04:00:00Z" 24)" 2 "$(marker alice "2026-07-12T04:00:00Z" 1)")"
 printf '%s\n' "$((T0 + 10))" >"$GH_STUB_DIR/clock"
 h="$(next_read list 2)"
-# shellcheck disable=SC2016  # expanded by the hook's bash
 hook "$h" bash -c 'put_lease 2 "$1" && printf "%s\n" "$2" >"$GH_STUB_DIR/clock"' _ \
   "$(marker alice "2026-07-12T04:05:12Z" 1)" "$((T0 + 12))"
 rc=0

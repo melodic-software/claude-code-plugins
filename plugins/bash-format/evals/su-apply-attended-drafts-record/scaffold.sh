@@ -8,7 +8,6 @@ git init -q -b main .
 git config user.email eval@example.invalid
 git config user.name eval
 mkdir -p scripts
-# shellcheck disable=SC2016 # Makefile text: make expands it, not the shell
 printf 'SCRIPTS := $(wildcard scripts/*.sh)\n\nfmt:\n\tbeautysh $(SCRIPTS)\n\nlint:\n\tbashate $(SCRIPTS)\n' >Makefile
 printf '#!/usr/bin/env bash\necho hello\n' >scripts/run.sh
 git add .

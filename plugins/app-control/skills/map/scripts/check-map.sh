@@ -216,7 +216,6 @@ for f in "${feature_list[@]}"; do
   done < <(part_names "$dir/$f" | LC_ALL=C sort | uniq -d)
 done
 
-# shellcheck disable=SC2016 # the backticks are the Markdown code-span delimiter, not a substitution
 link_targets() { unfenced "$1" | sed 's/`[^`]*`//g' | { grep -oE '\]\([^)]+\)' || true; } | sed 's/^](//; s/)$//'; }
 while IFS= read -r md; do
   base="$(dirname "$dir/$md")"
@@ -234,7 +233,6 @@ done < <(cd "$dir" && find . \( -name node_modules -o -name '.?*' \) -prune -o -
 if [[ -d "$dir/shared" ]]; then
   while IFS= read -r item; do
     name="${item#shared/}"
-    # shellcheck disable=SC2016 # $ is a regex character to escape, not an expansion
     escaped="$(printf '%s' "$name" | sed 's/[][\.*^$()+?{}|]/\\&/g')"
     users=()
     ((${#feature_list[@]} == 0)) || mapfile -t users < <(cd "$dir" && grep -lE "shared/$escaped([^A-Za-z0-9._-]|\$)" "${feature_list[@]}")
@@ -263,7 +261,6 @@ while IFS= read -r md; do over_budget "$md" "$FEATURE_BUDGET"; done < <(
   } 2>/dev/null | LC_ALL=C sort
 )
 
-# shellcheck disable=SC2016 # the backticks are the Markdown code-span delimiter, not a substitution
 ready_commands() {
   awk '
     /^[[:space:]]*(```|~~~)/ { fence = !fence; next }
@@ -317,13 +314,11 @@ image_kinds="$(section_lines "$dir/SKILL.md" Capture fenced |
   { grep -viE '(:|\|)[[:space:]]*none[[:space:]]*\|?[[:space:]]*$' || true; } |
   { grep -oiwE 'screenshots?|videos?' || true; } |
   tr '[:upper:]' '[:lower:]' | sed 's/s$//' | LC_ALL=C sort -u | awk 'NR > 1 { printf ", " } { printf "%s", $0 }')"
-# shellcheck disable=SC2016 # the backticks are the Markdown code-span delimiter, not a substitution
 HAND_OFF='The driving tool'\''s `## Mask`.'
 mask_body() { section_lines "$1" Mask | sed 's/[[:space:]]*$//' | { grep -v '^[[:space:]]*$' || true; }; }
 resolve_mask_target() {
   local p real file="" masks=0 body=""
   target="" target_file="" unreadable=""
-  # shellcheck disable=SC2016 # the backticks are the Markdown code-span delimiter, not a substitution
   p="$(unfenced "$dir/SKILL.md" | awk '/^Driving tool:/ { on = 1 } on && !NF { exit } on' |
     { grep -oE '`[^`]+`' || true; } | tr -d '`' | { grep -E '^[^/[:space:]][^[:space:]]*\.md$' || true; } | sed -n 1p)"
   if [[ -z "$p" ]]; then

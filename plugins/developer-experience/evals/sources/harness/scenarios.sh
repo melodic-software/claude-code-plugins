@@ -1,4 +1,4 @@
-# shellcheck shell=bash disable=SC2016,SC2034
+# shellcheck shell=bash disable=SC2034
 
 BASE_TOOLS=(Read Glob Grep Write Edit)
 DOTNET_TOOLS=('Bash(dotnet:*)' 'Bash(git:*)' 'Bash(make:*)' 'Bash(bash scripts/*)')

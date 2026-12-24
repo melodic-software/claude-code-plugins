@@ -237,7 +237,6 @@ OSA_LOG="$WORK/osa.log"
 { printf '#!/usr/bin/env bash\necho Darwin\n'; } >"$SHIM/uname"
 {
   printf '#!/usr/bin/env bash\n'
-  # shellcheck disable=SC2016
   printf '{ printf "ARGC=%%s\\n" "$#"; for a in "$@"; do printf "ARG=[%%s]\\n" "$a"; done; printf "PROG<<\\n"; cat; printf "\\n>>PROG\\n"; } >%q\n' "$OSA_LOG"
 } >"$SHIM/osascript"
 chmod +x "$SHIM/uname" "$SHIM/osascript"
@@ -283,7 +282,6 @@ else
   mkdir -p "$PSHIM"
   PS_LOG="$WORK/ps.log"
   { printf '#!/usr/bin/env bash\necho Linux\n'; } >"$PSHIM/uname"
-  # shellcheck disable=SC2016
   printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$@" >%q\n' "$PS_LOG" >"$PSHIM/powershell.exe"
   chmod +x "$PSHIM/uname" "$PSHIM/powershell.exe"
   run "$IN_EVIL" CLAUDE_PLUGIN_OPTION_DESKTOP_NOTIFICATION_OS_TOAST_ENABLED=true WSL_DISTRO_NAME=Test PATH="$PSHIM:$PATH" >/dev/null

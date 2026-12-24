@@ -155,7 +155,6 @@ add_rows() {
   fi
 }
 
-# shellcheck disable=SC2016
 LOCAL_FILTER='[(.projects // {}) | to_entries[] | select((.key | norm) == ($p | norm))] | first | .value'
 
 add_file_source() {
@@ -205,7 +204,6 @@ for config in ${CONFIGS[@]+"${CONFIGS[@]}"}; do
   add_file_source file "$config" '.mcpServers'
 done
 
-# shellcheck disable=SC2016
 CLASSIFY='
 def clean: tostring | gsub("[[:cntrl:]]"; "");
 def SQ: [39] | implode;

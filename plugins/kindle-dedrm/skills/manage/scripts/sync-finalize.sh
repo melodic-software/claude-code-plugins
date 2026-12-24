@@ -16,8 +16,6 @@ if grep -qi kindle < <(powershell.exe -NoProfile -Command "Get-Process Kindle -E
   exit 1
 fi
 
-# $env:LOCALAPPDATA is expanded by PowerShell, not bash.
-# shellcheck disable=SC2016
 KINDLE_VER=$(powershell.exe -NoProfile -Command '(Get-Item "$env:LOCALAPPDATA\Amazon\Kindle\application\Kindle.exe").VersionInfo.FileVersion' 2>/dev/null | tr -d '\r\n ')
 if [[ "${KINDLE_VER}" != "${EXPECTED_KINDLE_VER}" ]]; then
   echo "[sync-finalize] WARNING: Kindle.exe version is ${KINDLE_VER}, expected ${EXPECTED_KINDLE_VER}"

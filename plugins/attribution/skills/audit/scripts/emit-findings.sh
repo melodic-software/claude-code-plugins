@@ -87,7 +87,6 @@ case "${report_shape%$'\r'}" in
     ;;
 esac
 
-# shellcheck disable=SC2016  # `$name` is a jq parameter, not a shell expansion.
 TIER_DEFS='
 # Top level only: a nested `tier` or `verdict` would withhold a confirmed copy that
 # merely mentions a verdict in another field.

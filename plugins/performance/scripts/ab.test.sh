@@ -34,9 +34,7 @@ assert_contains "the ratio is suppressed" "SUPPRESSED: concurrency=2" "$RUN_OUT"
 assert_not_contains "no paired ratio under concurrency" "median_paired_ratio" "$RUN_OUT"
 assert_contains "the per-arm percentiles are still reported" "n=4" "$RUN_OUT"
 
-# discriminating-skip-required: the rc census is the only place a fabricated
-# exit code would surface, so this assertion is the whole proof.
-# shellcheck disable=SC2016  # $line belongs to the inner `bash -c`, not to this shell
+# discriminating-skip-required: only the rc census would show a fabricated exit code
 run_ab --a 'read -r line; [[ "$line" == "payload" ]]' --b 'sleep 0.01' \
   --iterations 4 --warmup 0 --stdin 'payload'
 assert_eq "a run with stdin exits 0" "0" "$RUN_RC"
@@ -135,9 +133,7 @@ ORDER_LOG="$ORDER_DIR/arm-log"
 trap 'rm -rf "$ORDER_DIR"' EXIT
 printf '\000\001\001\000\003\003\002\004\005\006\007\007\010\012\011\013\014\015\016\016' >"$ORDER_FIXTURE"
 EXPECTED_ORDER="arm_order=AB BA BA AB BA BA AB AB BA AB BA BA AB AB BA BA AB BA AB AB"
-# shellcheck disable=SC2016  # $AB_TEST_LOG belongs to the inner `bash -c`, not to this shell
 LOG_A='printf A >>"$AB_TEST_LOG"; sleep 0.01'
-# shellcheck disable=SC2016  # as above
 LOG_B='printf B >>"$AB_TEST_LOG"; sleep 0.01'
 
 run_ordered() {

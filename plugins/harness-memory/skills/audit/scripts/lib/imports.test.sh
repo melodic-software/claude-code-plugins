@@ -49,7 +49,6 @@ assert_eq "il_walk lists the file as an import" \
   "import	$(il_realpath "$DIR/Design Docs/a.md")" \
   "$(il_walk "$FILE" | grep -v '^root')"
 
-# shellcheck disable=SC2016 # false-positive: the import line must hold the literal text
 printf '%s\n' '@x|BASH_VERSINFO[$(touch\ "$PWNED")]' '@x' >"$FILE"
 PWNED="$DIR/pwned" il_walk "$FILE" >/dev/null 2>&1
 if [[ ! -e "$DIR/pwned" ]]; then

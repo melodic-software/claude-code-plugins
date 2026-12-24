@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Every single-quoted `${...}` below is a jq or awk program argument, never a shell expansion.
-# shellcheck disable=SC2016
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

@@ -164,7 +164,6 @@ CFG_USER_CONFIG=()
 
 reset
 mkdir -p "$ROOT/config"
-# shellcheck disable=SC2016  # the backticks are the pointer line's own markup
 printf '%s\n' '<!-- BEGIN GENERATED: convention-home -->' \
   'Team conventions live in `config`.' \
   '<!-- END GENERATED: convention-home -->' >"$ROOT/AGENTS.md"

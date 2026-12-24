@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016  # fixture SKILL.md bodies are literal bytes passed in single quotes (backticks and ! are content, never shell expansion)
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -5556,7 +5555,6 @@ if [[ $rc -eq 1 ]] && grep -q 'st-tidy-form/SKILL.md now has no hits — remove 
 else
   fail "check 31 should FAIL zero-hit and missing-file rows (rc=$rc): $out"
 fi
-# shellcheck disable=SC2016  # the command substitution is the literal payload under test
 printf '.claude/skills/st-misread/SKILL.md x[$(touch${IFS}%s)]\n' "$TMP/st-injected" >"$ST_BASE"
 out="$(run_st "$ST_BASE" st-misread 2>&1)"
 rc=$?

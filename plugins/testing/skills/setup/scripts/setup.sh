@@ -163,7 +163,6 @@ apply() {
   fi
   tmp="$(mktemp "$d/.${f##*/}.XXXXXX")" || die "cannot create a temporary file in $d"
   chmod "$(printf '%o' $((0666 & ~0$(umask))))" "$tmp"
-  # shellcheck disable=SC2016 # the fence lines are literal text
   if [[ "$f" == "$docs" ]]; then
     {
       sed -n "1,$((from - 1))p" "$f"

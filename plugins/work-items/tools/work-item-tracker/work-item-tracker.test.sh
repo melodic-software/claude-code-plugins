@@ -319,9 +319,7 @@ cat >"$TEST_TMPDIR/adapters/bodyfake/create-item.sh" <<'EOF'
 jq -cn '$ARGS.positional' --args -- "$@"
 EOF
 BODY_SRC="$TEST_TMPDIR/item-body.md"
-# shellcheck disable=SC2016 # the backticks and $(id) are the literal text under test
 printf '%s\n' '## What to build' 'run `git status` and $(id) literally' >"$BODY_SRC"
-# shellcheck disable=SC2016 # same literal text, expected verbatim
 assert_eq "--body-file becomes one literal --body argument" \
   '["--title","t","--labels","a,b","--body","## What to build\nrun `git status` and $(id) literally"]' \
   "$(run_provider bodyfake create-item --title t --body-file "$BODY_SRC" --labels a,b)"

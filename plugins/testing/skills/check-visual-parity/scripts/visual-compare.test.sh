@@ -176,7 +176,6 @@ layer "$R/$TEAM" 3 "subpixel text"
 run config --repo "$R" --user pixel_tolerance=1
 assert_eq "the user option 1 over team 3 narrows with the team's reason" \
   "pixel_tolerance=1 source=user-option reason=subpixel text (narrowed by the user option)" "$out"
-# shellcheck disable=SC2016 # the unrendered placeholder is literal text
 run config --repo "$R" --user 'pixel_tolerance=${user_config.pixel_tolerance}'
 assert_contains "an unrendered user option is unset" "$out" "pixel_tolerance=3 source=team"
 assert_eq "and draws no warning" "" "$err"
@@ -275,7 +274,6 @@ run config --repo "$R"
 assert_eq "and the team layer on origin's default branch" \
   "pixel_tolerance=4 source=team (origin default branch) reason=bound home" "$out"
 
-# shellcheck disable=SC2016 # the command substitution is the fixture
 odd="$T/r\$(touch $T/pwned)"
 repo "$odd"
 layer "$odd/$TEAM" 2 "odd path"

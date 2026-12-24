@@ -103,7 +103,6 @@ resolve() {
   echo "sample.sh: no $LABELS" >&2
   exit 2
 }
-# shellcheck disable=SC2016 # an awk rule
 C='FNR == 1 { for (i = 1; i <= NF; i++) c[$i] = i }'
 awk -F'\t' "$C"' FNR == 1 { n = split("id source language file test note stratum split", k, " ")
   for (i = 1; i <= n; i++) if (!(k[i] in c)) { print "sample.sh: labels.tsv has no " k[i] " column" > "/dev/stderr"; exit 2 }

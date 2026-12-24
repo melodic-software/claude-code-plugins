@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: plugins/planning/surfaces/entries/*.mjs plugins/planning/skills/interview/context/*.md plugins/planning/scripts/round-codes/*.awk
-# shellcheck disable=SC2016  # single quotes are deliberate throughout
 set -uo pipefail
 
 PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

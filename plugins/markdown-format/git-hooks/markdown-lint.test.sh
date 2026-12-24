@@ -72,7 +72,6 @@ new_repo
 printf '# T\n\n<b>x</b>\n' >"$REPO/a.md"
 git -C "$REPO" add a.md
 mkdir -p "$WORK/fail-sed"
-# shellcheck disable=SC2016 # $* expands when the shim runs
 printf '#!/bin/sh\ncase " $* " in\n*"MD[0-9]"*) echo "sed: fatal error: internal error" >&2; exit 2 ;;\nesac\nexec %s "$@"\n' \
   "$(command -v sed)" >"$WORK/fail-sed/sed"
 chmod +x "$WORK/fail-sed/sed"

@@ -29,7 +29,6 @@ if ! command -v node >/dev/null 2>&1; then
   exit 1
 fi
 
-# shellcheck disable=SC2016 # the script is node's, not the shell's
 LAYOUT_ONE='
   import { mkdirSync, writeFileSync } from "node:fs";
   const [, root, sid, zone, minutes] = process.argv;
@@ -72,7 +71,6 @@ resolve_pinned() {
 }
 
 FX="$WORK/fixture"
-# shellcheck disable=SC2016 # the script is node's, not the shell's
 FX_LAYOUT='
   import { mkdirSync, writeFileSync } from "node:fs";
   import { pathToFileURL } from "node:url";

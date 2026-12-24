@@ -95,7 +95,6 @@ assert_eq "the catalog pointers read every fixture page and no other" \
 assert_eq "the fixture holds the 73 pinned pages" "73" \
   "$(find "$SHARED" -type f | wc -l | tr -d ' ')"
 
-# shellcheck disable=SC2016 # the literal command text areas.md holds
 assert_contains "areas.md fetches a catalog pointer through the script" \
   'bash "$ROOT/scripts/fetch-catalog-pointer.sh" --cache --max-age 0 --profile generic' "$(cat "$AREAS")"
 

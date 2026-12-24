@@ -174,7 +174,6 @@ printf 'a' >"$TMP/CaseProbe"
 [[ -f "$TMP/caseprobe" ]] || case_sensitive=1
 rm -f "$TMP/CaseProbe"
 [[ "$case_sensitive" -eq 1 ]] && printf '# Variant\n' >"$HAZARD/agents.md"
-# shellcheck disable=SC2016 # the fixture's literal text; $root must not expand here
 printf 'if [[ -f "$root/CLAUDE.md" ]]; then echo found; fi\n' >"$HAZARD/tools/find-root.sh"
 printf '# Comment: -f CLAUDE.md is not a path detector\n' >>"$HAZARD/tools/find-root.sh"
 printf 'See [the conventions](../CLAUDE.md#naming) for names.\n' >"$HAZARD/docs/guide.md"
@@ -340,12 +339,9 @@ make_repo "$HEADCITE"
 mkdir -p "$HEADCITE/docs" "$HEADCITE/.cursor/rules"
 printf '# Root\n' >"$HEADCITE/AGENTS.md"
 printf '@AGENTS.md\n' >"$HEADCITE/CLAUDE.md"
-# shellcheck disable=SC2016 # fixture prose; the backticks are markdown, not command substitution
 printf 'See `CLAUDE.md` "Verify your changes" before pushing.\n' >"$HEADCITE/docs/a.md"
 printf 'See CLAUDE.md "Build commands" for the list.\n' >"$HEADCITE/docs/b.md"
-# shellcheck disable=SC2016 # fixture prose; the backticks are markdown, not command substitution
 printf 'See `CLAUDE.md` \xc2\xa7Testing for the rule.\n' >"$HEADCITE/docs/c.md"
-# shellcheck disable=SC2016 # fixture prose; the backticks are markdown, not command substitution
 printf 'Per `CLAUDE.md` "Rules" in this repo.\n' >"$HEADCITE/.cursor/rules/d.mdc"
 printf 'CLAUDE.md is mentioned with no heading here.\n' >"$HEADCITE/docs/plain.md"
 commit_all "$HEADCITE"
@@ -408,7 +404,6 @@ make_repo "$CLAUDEDIR"
 mkdir -p "$CLAUDEDIR/.claude/hooks"
 printf '# Root\n' >"$CLAUDEDIR/AGENTS.md"
 printf '@AGENTS.md\n' >"$CLAUDEDIR/CLAUDE.md"
-# shellcheck disable=SC2016 # the fixture line is literal text; $root must not expand here
 printf 'if [[ -f "$root/CLAUDE.md" ]]; then echo found; fi\n' >"$CLAUDEDIR/.claude/hooks/guard.sh"
 commit_all "$CLAUDEDIR"
 

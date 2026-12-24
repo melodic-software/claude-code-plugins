@@ -74,7 +74,6 @@ expect "the failure names the index file and line" yes \
   "$(grep -qF 'AGENTS.md:1: the rules index no longer matches .claude/rules/.' < <(err_of "$got") && echo yes)"
 expect "the failure carries the regenerate command for this repository" yes \
   "$(grep -qF "write --file \"$REPO/AGENTS.md\" --root \"$REPO\"" < <(err_of "$got") && echo yes)"
-# shellcheck disable=SC2016 # backticks are the row's markdown code spans
 expect "the failure names the row to add" yes \
   "$(grep -qF 'ADD	| `.claude/rules/csharp.md` | `**/*.cs` | C# rule |' "$WORK/stderr" && echo yes)"
 expect "and not the renderer's own fix line, which names the scratch tree" no \

@@ -58,7 +58,6 @@ template_mutated() {
   chmod +x "$m/docs/tool.py"
   inplace "$m/README.md" \
     '14s|.*|A bare stem with a hyphen, unambiguous and edited: Alpha-One, beside Alpha-One-notes.md.|'
-  # shellcheck disable=SC2016  # backticks are literal markdown in the seeded line
   inplace "$m/docs/Gamma_Three.md" \
     '4s|.*|This record cites its own path, `docs/Gamma_Three.md`, from inside itself.|'
   git -C "$m" add -A >/dev/null
@@ -151,7 +150,6 @@ case_historical_backtick_path() {
   accept "$plan2" "$idb"
   run --artifact "$plan2" --id "$idb" --root "$root2" >/dev/null
   adr2="$(cat "$root2/docs/adr/0001-historical.md")"
-  # shellcheck disable=SC2016  # backticks are literal markdown in the fixture
   assert_contains "a historical backtick path is repointed" "$adr2" '`docs/beta.md`'
   assert_contains "and the narrative bare stem beside it is not" "$adr2" \
     "the team argued about BETA for two weeks"
@@ -223,7 +221,6 @@ case_drifted_site() {
   plan="$root/.audit/plan.md"
   id="$(id_for "$plan" docs/Gamma_Three.md)"
   accept "$plan" "$id"
-  # shellcheck disable=SC2016  # the backticks are literal markdown, not a subshell
   inplace "$root/README.md" '6s|.*|- backtick path: `docs/somewhere-else.md`|'
   out="$(run --artifact "$plan" --id "$id" --root "$root")"
 
@@ -291,7 +288,6 @@ case_self_citing_offender() {
 
   assert_eq "a self-citing offender applies in one run" "0" "$rc"
   assert_eq "the record closes applied" "applied" "$(status_of "$plan" "$id")"
-  # shellcheck disable=SC2016  # backticks are literal markdown in the expectation
   assert_contains "its own citation is repointed at the new path" \
     "$(cat "$root/docs/gamma-three.md")" '`docs/gamma-three.md`'
 }
@@ -301,7 +297,6 @@ case_generated_never_text_edited() {
   plan="$root/.audit/plan.md"
   id="$(id_for "$plan" docs/Alpha-One.md)"
   accept "$plan" "$id"
-  # shellcheck disable=SC2016  # backticks are literal markdown in the plan row
   inplace "$plan" 's#^\(| `build/out.json` .*\) regenerate |#\1 edit |#'
   assert_contains "the record now marks the generated site as an edit" \
     "$(grep 'build/out.json' "$plan")" "| edit |"

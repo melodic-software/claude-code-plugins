@@ -75,7 +75,6 @@ assert_contains "case 2: a user fail over a repository note resolves fail" \
 out="$(node "$RESOLVE" --root "$R2" --ref origin/main)"
 assert_contains "case 2: a repository note with no user option resolves note" \
   "$(line_of "$out" loosened_check_verdict)" "loosened_check_verdict: note"
-# shellcheck disable=SC2016 # the literal, unexpanded placeholder is the input under test
 out="$(node "$RESOLVE" --root "$R2" --ref origin/main --verdict-option '${user_config.loosened_check_verdict}')"
 assert_contains "case 2: an unrendered placeholder is unset" \
   "$(line_of "$out" loosened_check_verdict)" "loosened_check_verdict: note"
@@ -124,7 +123,6 @@ assert_eq "case 5: a valid file passes the schema check" "0" "$?"
 S1="$TEST_TMPDIR/ran-dollar-paren"
 S2="$TEST_TMPDIR/ran-backtick"
 P6="$TEST_TMPDIR/patterns-c6"
-# shellcheck disable=SC2016 # the quote, $(...) and backtick are the literal input under test
 printf '["text:it'\''s $(touch %s) `touch %s`"]' "$S1" "$S2" >"$P6"
 expected6="loosened_check_patterns: [\"text:it's \$(touch $S1) \`touch $S2\`\"] (userConfig)"
 out="$(node "$RESOLVE" --root "$R4" --ref origin/main --patterns-file "$P6")"
@@ -132,7 +130,6 @@ assert_eq "case 6: a pattern holding a quote, \$(...) and a backtick reaches the
   "$expected6" "$(line_of "$out" loosened_check_patterns)"
 assert_eq "case 6: the \$(...) in the pattern never ran" "absent" "$([[ -e "$S1" ]] && echo present || echo absent)"
 assert_eq "case 6: the backtick in the pattern never ran" "absent" "$([[ -e "$S2" ]] && echo present || echo absent)"
-# shellcheck disable=SC2016 # the literal, unexpanded placeholder is the input under test
 printf '%s' '${user_config.loosened_check_patterns}' >"$TEST_TMPDIR/patterns-c6-unset"
 out="$(node "$RESOLVE" --root "$R4" --ref origin/main --patterns-file "$TEST_TMPDIR/patterns-c6-unset")"
 assert_eq "case 6: a file holding the unrendered placeholder is unset" \
@@ -148,7 +145,6 @@ assert_eq "case 6: the shell-argument form is gone" "2" "$?"
 
 FAKE_BIN="$TEST_TMPDIR/bin"
 mkdir -p "$FAKE_BIN"
-# shellcheck disable=SC2016 # the stub's own variables expand when it runs, not here
 printf '#!/usr/bin/env bash\n[[ "$1 $2" == "api repos/{owner}/{repo}/issues/$FAKE_GH_ISSUE" ]] || exit 1\n[[ -n "${FAKE_GH_REPLY:-}" ]] || { echo "HTTP 404" >&2; exit 1; }\nprintf "%%s" "$FAKE_GH_REPLY"\n' >"$FAKE_BIN/gh"
 chmod +x "$FAKE_BIN/gh"
 TRUST_LIST='{"version": 1, "actors": [{"id": 101, "login": "owner-person", "kind": "human"}, {"id": 202, "login": "lanes[bot]", "kind": "bot"}]}'
@@ -202,7 +198,6 @@ STD_HUMAN="$(jq -r '[.actors[] | select(.kind == "human")][0].id' "$STD_FIX/stan
 STD_ISSUE="$(issue_json owner-person "$STD_HUMAN" User)"
 STD_BIN="$TEST_TMPDIR/std-bin"
 mkdir -p "$STD_BIN"
-# shellcheck disable=SC2016 # the stub's own variables expand when it runs, not here
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >>"$FAKE_GH_CALLS"\ncase "$*" in\n"api repos/{owner}/{repo}/issues/$FAKE_GH_ISSUE") printf "%%s" "$FAKE_GH_REPLY" ;;\n"api repos/acme/standards/git/ref/heads/main --jq .object.sha") [[ -f "${FAKE_STD_COMMIT:-}" ]] || exit 1; jq -r .object.sha "$FAKE_STD_COMMIT" ;;\n"api repos/acme/standards/commits/main --jq .sha") printf "%%s\\n" ffffffffffffffffffffffffffffffffffffffff ;;\n"api -H Accept: application/vnd.github.raw repos/acme/standards/contents/components/trusted-actors/trusted-actors.json?ref=$FAKE_STD_SHA") cat "$FAKE_STD_LIST" ;;\n*) exit 1 ;;\nesac\n' >"$STD_BIN/gh"
 chmod +x "$STD_BIN/gh"
 R7S="$(new_repo c7s $'fanout_diversity: lens\n')"

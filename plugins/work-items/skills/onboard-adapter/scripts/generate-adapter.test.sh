@@ -196,12 +196,10 @@ assert_eq "missing display_name → exit 3" "3" "$(gen "$(with 'del(.display_nam
 
 assert_eq "display_name with an apostrophe → exit 3" "3" \
   "$(gen "$(with '.display_name = "Bobs'\'' Tracker"')")"
-# shellcheck disable=SC2016  # the payload must reach the generator UNEXPANDED
 assert_eq "display_name with command substitution → exit 3" "3" \
   "$(gen "$(with '.display_name = "X$(id)"')")"
 assert_eq "display_name with a newline → exit 3" "3" \
   "$(gen "$(with '.display_name = "Acme\nTracker"')")"
-# shellcheck disable=SC2016  # same reason as the case above
 assert_eq "display_name with a backtick → exit 3" "3" \
   "$(gen "$(with '.display_name = "Acme `id`"')")"
 assert_eq "a slashed display_name still generates" "0" \
@@ -240,12 +238,10 @@ assert_eq "sample_scope violating its own pattern → exit 3" "3" \
 SCOPE_ANY='.api.scope_pattern = "^.*$"'
 assert_eq "sample_scope with a double quote → exit 3" "3" \
   "$(gen "$(with "$SCOPE_ANY | .api.sample_scope = \"acme/web\\\"x\" | .api.sample_id = \"acmetracker:acme/webapp#12\"")")"
-# shellcheck disable=SC2016  # the payload must reach the generator UNEXPANDED
 assert_eq "sample_scope with command substitution → exit 3" "3" \
   "$(gen "$(with "$SCOPE_ANY"' | .api.sample_scope = "acme/webapp\"; $(id); echo \"x" | .api.sample_id = "acmetracker:acme/webapp#12"')")"
 assert_eq "sample_scope with a newline → exit 3" "3" \
   "$(gen "$(with "$SCOPE_ANY"' | .api.sample_scope = "acme/webapp\nid" | .api.sample_id = "acmetracker:acme/webapp#12"')")"
-# shellcheck disable=SC2016  # same reason: the backticks are the payload under test
 assert_eq "sample_scope with a backtick → exit 3" "3" \
   "$(gen "$(with "$SCOPE_ANY"' | .api.sample_scope = "acme/`id`" | .api.sample_id = "acmetracker:acme/webapp#12"')")"
 assert_eq "sample_scope with a single quote → exit 3" "3" \

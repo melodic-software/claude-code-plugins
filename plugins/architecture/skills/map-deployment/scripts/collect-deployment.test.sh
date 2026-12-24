@@ -1203,7 +1203,6 @@ assert_equals "bicep has two environments" "$(grep -c '"environment":"[a-z]*","t
 assert_contains "a managed environment is a compute node named by its parameter" "$brec" '"id":"prod/env","env":"prod","tool":"bicep","kind":"compute","name":"prod-env","detail":"Microsoft.App/managedEnvironments"'
 assert_contains "a container app runs on the environment its id names" "$brec" '"container":"api","env":"prod","tool":"bicep","node":"prod/env","compute":"prod/env","image":"ghcr.io/acme/api:1.4.0","replicas":"3","ports":"8080"'
 assert_contains "a parameter default applies when the bicepparam file omits it" "$brec" '"container":"api","env":"staging","tool":"bicep","node":"staging/env","compute":"staging/env","image":"ghcr.io/acme/api:1.0.0","replicas":"1"'
-# shellcheck disable=SC2016 # ${...} is literal Bicep interpolation
 assert_contains "an interpolation over a function default is unresolved" "$brec" '"parameter":"REGION","env":"prod","tool":"bicep","container":"api","value":"unresolved:'"'"'${location}-${envName}'"'"'"'
 assert_contains "a containers expression places one unresolved container" "$brec" '"container":"worker","env":"prod","tool":"bicep","node":"prod/env","compute":"prod/env","image":"unresolved:containerList"'
 assert_contains "a module server farm is a compute node" "$brec" '"id":"prod/module.web.plan","env":"prod","tool":"bicep","kind":"compute","name":"plan","detail":"Microsoft.Web/serverfarms","evidence":"infra/modules/web.bicep"'
@@ -1278,14 +1277,12 @@ cat >"$repoA/infra/app.json" <<EOF
   ]
 }
 EOF
-# shellcheck disable=SC2016 # $schema is a literal JSON key
 arm_params() { printf '{\n  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",\n  "parameters": {\n%s\n  }\n}\n' "$1"; }
 arm_params '    "envName": { "value": "prod-env" },
     "image": { "value": "ghcr.io/acme/api:1.4.0" },
     "replicas": { "value": 3 }' >"$repoA/infra/app.parameters.prod.json"
 arm_params '    "envName": { "value": "stg-env" }' >"$repoA/infra/parameters.staging.json"
 mkdir -p "$repoA/sub"
-# shellcheck disable=SC2016 # $schema is a literal JSON key
 printf '{\n  "$schema": "https://schema.management.azure.com/schemas/2018-05-01/subscriptionDeploymentTemplate.json#",\n  "resources": []\n}\n' >"$repoA/sub/main.json"
 commit_all "$repoA"
 arec="$(collect "$repoA" arm)"
@@ -1969,7 +1966,6 @@ assert_contains "a Cloud Run service with dynamic containers places one" "$unm_r
 assert_contains "a Kubernetes workload with a dynamic container places one on its node" "$unm_rec" '"container":"wl","env":"default","tool":"terraform","node":"default/kubernetes_deployment.wl","compute":"default/kubernetes_deployment.wl","image":"unresolved:dynamic container"'
 assert_contains "both are counted" "$unm_sum" "placements=2"
 
-# shellcheck disable=SC2016 # ${...} is literal Terraform interpolation
 unm_fixture tf-dyn-json main.tf.json '{"resource":{"azurerm_container_app":{"j":{"name":"j","template":{"dynamic":{"container":{"for_each":"${var.c}","content":{"name":"n","image":"i"}}}}}}}}'
 assert_contains "a dynamic block in .tf.json places one container" "$unm_rec" '"container":"j","env":"default","tool":"terraform","node":"default","compute":"","image":"unresolved:dynamic container"'
 
@@ -2202,7 +2198,6 @@ assert_not_contains "a changed name alone is not a difference" "$unm_rec" '"chan
 
 arm_kube='{"type":"Microsoft.ContainerService/managedClusters","name":"kube"}'
 arm_site_plain="{\"type\":\"Microsoft.Web/sites\",\"name\":\"web\",\"properties\":{\"serverFarmId\":\"[resourceId('Microsoft.Web/serverfarms', 'plan')]\",\"siteConfig\":{\"linuxFxVersion\":\"DOCKER|nginx:1\"}}}"
-# shellcheck disable=SC2016 # $schema is a literal JSON key
 arm_tpl() { printf '{"$schema":"%s","contentVersion":"1.0.0.0","resources":[%s]}' "$arm_schema" "$1"; }
 unm_fixture arm-compute-order envs/dev/main.json "$(arm_tpl "$arm_plan,$arm_site_plain")" envs/prod/main.json "$(arm_tpl "$arm_site_plain,$arm_kube,$arm_plan")"
 assert_contains "the moved plan sits at another array position" "$unm_rec" '"id":"prod/resources[2]","env":"prod","tool":"arm","kind":"compute","name":"plan"'
@@ -2214,7 +2209,6 @@ bicep_extra() { printf "resource extra '%s@2023-01-01' = {\n  name: 'extra'\n}" 
 unm_fixture bicep-compute-type envs/dev/main.bicep "$bicep_plan"$'\n'"$(bicep_extra Microsoft.Web/serverfarms)" envs/prod/main.bicep "$bicep_plan"$'\n'"$(bicep_extra Microsoft.ContainerService/managedClusters)"
 assert_contains "a Bicep node whose type changed is a compute row" "$unm_rec" '"change":"compute","left":"dev","right":"prod","tool":"bicep","container":"extra","detail":"Microsoft.Web/serverfarms -> Microsoft.ContainerService/managedClusters"'
 assert_not_contains "an unchanged Bicep node is not a diff row" "$unm_rec" '"container":"plan","detail":"compute'
-# shellcheck disable=SC2016 # ${...} is Pulumi interpolation, not shell
 pulumi_ecs() { printf 'name: p\nruntime: yaml\nresources:\n  cluster:\n    type: %s\n  td:\n    type: aws:ecs:TaskDefinition\n    properties:\n      containerDefinitions:\n        fn::toJSON:\n          - name: api\n            image: acme/api:1\n  svc:\n    type: aws:ecs:Service\n    properties:\n      cluster: ${cluster.arn}\n      taskDefinition: ${td.arn}' "$1"; }
 unm_fixture pulumi-compute-type envs/dev/Pulumi.yaml "$(pulumi_ecs aws:ecs:Cluster)" envs/prod/Pulumi.yaml "$(pulumi_ecs aws:ecs/cluster:Cluster)"
 assert_contains "a Pulumi node whose type changed is a compute row" "$unm_rec" '"change":"compute","left":"dev","right":"prod","tool":"pulumi-yaml","container":"cluster","detail":"aws:ecs:Cluster -> aws:ecs/cluster:Cluster"'

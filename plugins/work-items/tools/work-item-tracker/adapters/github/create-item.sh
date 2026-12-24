@@ -159,7 +159,6 @@ fi
 if ((native)) && [[ -n "$parent" ]]; then
   wit_require_github_id "$parent" || wit_usage_error "malformed or non-github --parent id: $parent"
   parent_url="$(wit_issue_url "$WIT_ID_OWNER" "$WIT_ID_REPO" "$WIT_ID_NUMBER")"
-  # shellcheck disable=SC2016  # GraphQL query: $o/$r/$n are GraphQL variables
   wit_run_gh_native read api graphql \
     -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){issue(number:$n){subIssues(first:100){nodes{number title state closedAt repository{nameWithOwner}}}}}}' \
     -f o="$WIT_ID_OWNER" -f r="$WIT_ID_REPO" -F n="$WIT_ID_NUMBER"

@@ -307,12 +307,10 @@ case "$AUTH_SCHEME" in
     AUTH_CONFIG_REQUIRE="  [[ -n \"\$WIT_${PROVIDER_UPPER}_AUTH_USER\" ]] || missing+=\" config.$CONFIG_KEY.auth_user\""
     AUTH_EXPORT_EXTRA=" WIT_${PROVIDER_UPPER}_AUTH_USER"
     SAMPLE_AUTH_EXTRA=',"auth_user":"ci@example.invalid"'
-    # shellcheck disable=SC2016  # $au is a jq variable
     CONFORMANCE_AUTH_EXTRA=',"auth_user":$au'
     AUTH_CONFORMANCE_REQUIRE="  local auth_user
   auth_user=\"\${WIT_CONFORMANCE_${PROVIDER_UPPER}_AUTH_USER:?set WIT_CONFORMANCE_${PROVIDER_UPPER}_AUTH_USER to the throwaway account identity for HTTP Basic; the token half stays in the credential env var}\"
 "
-    # shellcheck disable=SC2016  # emitted verbatim
     AUTH_CONFORMANCE_JQARG=' --arg au "$auth_user"'
     SAMPLE_AUTH_EXTRA_DOC=",
       \"auth_user\": \"you@example.com\""
@@ -380,7 +378,6 @@ mapping_note_for() {
   esac
 }
 
-# shellcheck disable=SC2016  # $#/$1/$2 belong to the GENERATED script
 opt_loop() {
   printf 'while [[ $# -gt 0 ]]; do\n  case "$1" in\n'
   local opt flag assign positional=""

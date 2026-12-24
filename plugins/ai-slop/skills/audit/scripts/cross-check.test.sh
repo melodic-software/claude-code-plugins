@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Fixture text holds literal backticks inside single-quoted printf formats.
-# shellcheck disable=SC2016
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
