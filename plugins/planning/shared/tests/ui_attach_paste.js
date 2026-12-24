@@ -43,8 +43,7 @@ const chips = (page, sel) => page.evaluate(s => [...(document.querySelector(s)?.
   .map(li => ({ img: (li.querySelector(".vf-ref-thumb img:not([hidden])")?.getAttribute("src") || "").slice(0, 11), text: li.textContent })), sel);
 const chipWaits = (page, form) => until(page, sel => [...document.querySelectorAll(`${sel} .vf-attdraft .vf-ref`)].some(li => li.textContent.includes("Waiting for the host")), form, 10000);
 const delayOffers = page => page.route("**/api/upload/offer", async route => { await new Promise(r => setTimeout(r, 1500)); await route.continue(); });
-/** True when the server answers 404 to the page's request for the picture. */
-const refused = (page, id) => page.evaluate(i => window.Core.uploadImage(i).then(() => false, e => e.status === 404), id);
+const pictureIs404 = (page, id) => page.evaluate(i => window.Core.uploadImage(i).then(() => false, e => e.status === 404), id);
 
 async function main() {
   const pw = loadPlaywright();
@@ -140,7 +139,7 @@ async function main() {
       const m = [...document.querySelectorAll(".vf-chat .vf-msg")].find(li => li.textContent.includes(t));
       return !!m && /Waiting for the host/.test(m.querySelector(".vf-uppic-wait")?.textContent || "") && !m.querySelector(".vf-uppic img[src^='data:']");
     }, FORMS.chat.text, 10000));
-    ok("and the server refuses him the picture", await refused(bo, ids.chat));
+    ok("and the server refuses him the picture", await pictureIs404(bo, ids.chat));
     for (const name of ["answer", "ask", "discussion", "propose"]) await owner.evaluate(id => window.Core.uploadAct(id, "approve"), ids[name]);
     const approveRow = owner.locator(".vf-queue .vf-uprow", { has: owner.locator(".vf-upapprove:visible") });
     ok("the host's queue lists the received picture with Approve picture, showing what arrived", await until(owner, () => {
@@ -160,12 +159,12 @@ async function main() {
     await closeAll(bo);
     const boFiles = Object.keys((await snap(bo)).files || {});
     ok("Bo's page holds no picture of Ann's proposal or her request", !boFiles.includes(ids.propose) && !boFiles.includes(ids.ask), JSON.stringify(boFiles));
-    ok("the server refuses Bo the request's picture", await refused(bo, ids.ask));
+    ok("the server refuses Bo the request's picture", await pictureIs404(bo, ids.ask));
 
     const cid = (await snap(owner)).discussions.Q1.find(c => (c.attachments || []).includes(ids.discussion)).id;
     await owner.evaluate(c => window.Core.hideComment("Q1", c, true), cid);
     ok("hidden, the comment's picture leaves Bo's page", await until(bo, id => !(id in (window.Core.snapshot().files || {})), ids.discussion));
-    ok("and the server refuses it to him", await refused(bo, ids.discussion));
+    ok("and the server refuses it to him", await pictureIs404(bo, ids.discussion));
 
     const railQ = (page, qid) => page.locator(".vf-q", { hasText: qid === "Q1" ? "Where should" : "Which default" }).first();
     await openDisc(ann);

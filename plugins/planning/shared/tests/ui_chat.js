@@ -35,10 +35,8 @@ const atRest = page => page.evaluate(() => new Promise(res => {
   };
   requestAnimationFrame(f);
 }));
-/** In the page: window.__row(text) is the first chat message holding `text`. */
 const ROWS = { fn: () => { window.__row = text => [...document.querySelectorAll(".vf-mlist .vf-msg")].find(m => m.textContent.includes(text)); } };
 const phone = (width, height) => ({ context: { viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, init: ROWS });
-/** Copied text lands in window.__copied, not on the clipboard. */
 const stubClipboard = page => page.evaluate(() => { window.__copied = null; navigator.clipboard.writeText = t => { window.__copied = t; return Promise.resolve(); }; });
 
 async function main() {

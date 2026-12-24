@@ -18,8 +18,7 @@ const textOf = id => QS.find(x => x.id === id).text;
 const optId = (id, label) => QS.find(x => x.id === id).format.options.find(o => o.label === label).id;
 const onQ = (page, id, ms) => until(page, t => document.querySelector(".vf-qtext")?.textContent === t, textOf(id), ms);
 const counting = page => until(page, () => !!document.querySelector(".vf-advance:not([hidden])"));
-/** True once the page's own person has a card on the question, with that pick when one is given. */
-const mine = (page, qid, pick = null) => until(page, ([q, o]) => (window.Core.snapshot()?.cards?.[q] || []).some(c => c.pid === window.Core.me.cid && (o === null || c.pick === o)), [qid, pick]);
+const hasOwnCard = (page, qid, pick = null) => until(page, ([q, o]) => (window.Core.snapshot()?.cards?.[q] || []).some(c => c.pid === window.Core.me.cid && (o === null || c.pick === o)), [qid, pick]);
 const go = async (page, id) => { await page.locator(".vf-q", { hasText: textOf(id) }).first().click(); return onQ(page, id); };
 const pickOn = async (page, id, label) => { await go(page, id); await page.locator(".vf-opt", { hasText: label }).locator(".vf-optchoose").click(); };
 
@@ -50,7 +49,7 @@ async function main() {
 
     await ann.keyboard.press("Escape");
     await pickOn(ann, "Q1", "Card");
-    const pickedOff = await mine(ann, "Q1", "opt-1");
+    const pickedOff = await hasOwnCard(ann, "Q1", "opt-1");
     ok("off: a single pick stays on the question and shows no countdown", pickedOff && await stays("Q1"), `picked: ${pickedOff}`);
 
     await ann.click(".vf-person-me");
@@ -91,7 +90,7 @@ async function main() {
     await ann.click(".vf-follow");
     await onQ(ann, "Q6");
     await ann.locator(".vf-opt", { hasText: "Long" }).locator(".vf-optchoose").click();
-    const pickedQ6 = await mine(ann, "Q6", "opt-2");
+    const pickedQ6 = await hasOwnCard(ann, "Q6", "opt-2");
     ok("while following the host a pick stays and keeps following", pickedQ6 && await stays("Q6") && (await ann.getAttribute(".vf-follow", "aria-pressed")) === "true",
       `${await cur()} / following ${await ann.getAttribute(".vf-follow", "aria-pressed")}`);
     await ann.click(".vf-follow");
@@ -113,21 +112,21 @@ async function main() {
     await go(ann, "Q2");
     await ann.locator(".vf-check", { hasText: "PayPal" }).click();
     await ann.click(".vf-fmt-save");
-    const savedQ2 = await mine(ann, "Q2");
+    const savedQ2 = await hasOwnCard(ann, "Q2");
     ok("pick-many never moves on", savedQ2 && await stays("Q2"), `saved: ${savedQ2}`);
     await go(ann, "Q5");
     await ann.click(".vf-fmt-save");
-    const savedQ5 = await mine(ann, "Q5");
+    const savedQ5 = await hasOwnCard(ann, "Q5");
     ok("rank never moves on", savedQ5 && await stays("Q5"), `saved: ${savedQ5}`);
     await go(ann, "Q3");
     await ann.fill("#vf-answer", "Under the total, always in view");
     await ann.keyboard.press("Control+Enter");
-    const savedQ3 = await mine(ann, "Q3");
+    const savedQ3 = await hasOwnCard(ann, "Q3");
     ok("a written answer never moves on", savedQ3 && await stays("Q3"), `saved: ${savedQ3}`);
 
     const bo = await rec.open(A.localUrl, desk);
     await joinAs(bo, "Bo");
-    const boPick = async (id, label) => { await pickOn(bo, id, label); return mine(bo, id, optId(id, label)); };
+    const boPick = async (id, label) => { await pickOn(bo, id, label); return hasOwnCard(bo, id, optId(id, label)); };
     const boReady = await boPick("Q1", "Card") && await boPick("Q6", "Short");
     await bo.evaluate(() => window.Core.savePrefs({ toolbar: "full", filter: "mine", autoAdvance: true }));
     const listed = await until(bo, () => { const qs = [...document.querySelectorAll(".vf-rail .vf-q")].filter(e => e.getClientRects().length).map(e => e.textContent); return qs.length === 2; }, null, 8000);

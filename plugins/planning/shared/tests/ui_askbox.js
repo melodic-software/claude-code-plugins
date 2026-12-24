@@ -4,7 +4,6 @@ const { loadPlaywright, suite, recorder, until, joinAs } = require("./browser_ha
 
 const q = (id, text) => ({ id, text, alternatives: [], dependsOn: [], purpose: "decide", format: { kind: "text" } });
 const PLAIN = "Which of these options did people in the chat lean to?", WEB = "How do other checkouts place the summary?", INLINE = "What do payment guidelines say about this?";
-/** In the page: window.__shown(sel) lists the elements that match `sel` and are visible. */
 const installShown = () => { window.__shown = sel => [...document.querySelectorAll(sel)].filter(e => e.getClientRects().length && !e.closest("[hidden]")); };
 
 async function main() {

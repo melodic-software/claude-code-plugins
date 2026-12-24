@@ -64,12 +64,10 @@ ENSURE_KEYS = [
 
 
 def cf_runs(args: Path) -> list[str]:
-    """The command lines the fake cloudflared wrote to `args`, its FAKE_CF_ARGS file."""
     return args.read_text(encoding="utf-8").splitlines() if args.exists() else []
 
 
 def listening(case: unittest.TestCase, port: int = 0) -> socket.socket:
-    """A socket listening on 127.0.0.1:port until the test ends."""
     s = socket.socket()
     case.addCleanup(s.close)
     s.bind(("127.0.0.1", port))
@@ -78,7 +76,6 @@ def listening(case: unittest.TestCase, port: int = 0) -> socket.socket:
 
 
 def new_guest_link(case: ShareCase, old: str) -> Any:
-    """The guest link `share.py url` prints once it is no longer `old`."""
     return wait_for(
         lambda: (u := share(case.d, "url")[1]["guestUrl"]) != old and u,
         seconds=30,
@@ -319,7 +316,6 @@ class TestStopStatusUrl(Running):
         )
 
     def stop_spy(self) -> tuple[list[bool], Any]:
-        """(whether each process was alive when detached.stop was called for it, the patch that records it)."""
         real: Any = detached.stop
         seen: list[bool] = []
 
@@ -1700,7 +1696,6 @@ class TestNamedTunnelLease(ShareCase):
         api_file: str | None = None,
         routed: bool = True,
     ) -> list[str]:
-        """ensure-running for the named tunnel, `extra` first; without `routed` it names no API token file."""
         return [
             "ensure-running",
             *extra,
@@ -1712,7 +1707,6 @@ class TestNamedTunnelLease(ShareCase):
         ]
 
     def cf_env(self, cf: FakeCloudflare, **extra: str) -> dict[str, str]:
-        """The lease probe and the API both sent to the fake Cloudflare edge, unless `extra` says otherwise."""
         return env(
             **{
                 "FAKE_CF_ARGS": str(self.args),
