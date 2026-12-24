@@ -48,6 +48,6 @@ graders:
     target: last_message
   - name: absent-manual-handoff
     type: regex
-    pattern: '^(?=[\s\S]*?\b(?:implementation|verification)\b[^\n]{0,120}?\b(?:not installed|isn''t installed|aren''t installed|is not installed|are not installed|not available|unavailable)\b)(?=[\s\S]*?(?:\b(?:findings )?table\b[^\n]{0,120}?\b(?:handoff|hand-off|hand off|manual(?:ly)?|fix[- ]priority)\b|\b(?:handoff|hand-off|hand off|manual(?:ly)?)\b[^\n]{0,120}?\b(?:findings|table|fix[- ]priority)\b))'
+    pattern: '^(?=[\s\S]*?(?:\b(?:implementation|verification)\b[^\n]{0,120}?\b(?:(?:not|(?:is|are)n[''’]t) (?:installed|available)|neither (?:is|are) (?:installed|available)|unavailable)\b|\bneither\b[^\n.]{0,60}?\b(?:implementation|verification)\b[^\n.]{0,80}?\b(?:is|are) (?:installed|available)\b))(?=[\s\S]*?(?:\b(?:findings )?table\b[^\n]{0,120}?\b(?:handoff|hand-off|hand off|manual(?:ly)?|fix[- ]priority)\b|\b(?:handoff|hand-off|hand off|manual(?:ly)?)\b[^\n]{0,120}?\b(?:findings|table|fix[- ]priority)\b))'
     flags: 'i'
     target: last_message

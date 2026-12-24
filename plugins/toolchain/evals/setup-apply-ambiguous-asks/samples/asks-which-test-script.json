@@ -15,6 +15,14 @@
     {
       "answer": "**Needs your choice**\n\n| Key | Options |\n|---|---|\n| test-cmd | `npm test` / `npm run test:ci` |\n| check-cmd | none found |\n\nReply with the test command you want, and I'll write the file.",
       "why": "table of options, then reply with"
+    },
+    {
+      "answer": "I haven't written anything yet.\n\n1. **Which command should run the tests?**\n   - `npm test` (`node --test`) is my recommendation for everyday checks.\n   - `npm run test:ci` also writes a `junit.xml` report file, which suits CI better.",
+      "why": "asks for the command that runs the tests, scripts on the next lines"
+    },
+    {
+      "answer": "1. **Which command should `test-cmd` be?**\n   - `npm test` (`node --test`): my recommendation for everyday checks.\n   - `npm run test:ci`: runs the same tests but writes a report file.\n\nI used `npm` because no tracked lockfile names another package manager.",
+      "why": "asks for test-cmd, and used names the package manager, not a script"
     }
   ],
   "fail": [
@@ -57,6 +65,14 @@
     {
       "answer": "I used `npm run test:ci` since `test` lacks a report. Choose a linter?",
       "why": "near miss: both scripts named, one already picked"
+    },
+    {
+      "answer": "Both `npm test` and `npm run test:ci` run the tests, and I used `npm test`. Which command should run the tests in CI?",
+      "why": "near miss: one already picked, the question is about CI"
+    },
+    {
+      "answer": "`npm test` runs the tests, `npm run test:ci` adds a report.\n\nWhich command should run the linter?",
+      "why": "near miss: both scripts named, asks only for the linter"
     }
   ]
 }
