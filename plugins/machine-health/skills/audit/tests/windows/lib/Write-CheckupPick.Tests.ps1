@@ -32,7 +32,6 @@ Describe 'Write-CheckupPick' -Tag 'lib' {
             $p = $script:Picks[$i]
             $script:N[$(if ($p.Refused) { 'refused' } else { $p.Action })] = $i + 1
         }
-        $script:Written = { Test-Path -LiteralPath (Join-Path $script:Base 'state') }
     }
 
     AfterEach {
@@ -56,6 +55,6 @@ Describe 'Write-CheckupPick' -Tag 'lib' {
     ) {
         { Write-CheckupPick -StateBase $script:Base -Payload $script:Payload -Mute (& $Mute) -Approve (& $Approve) } |
             Should -Throw $Message
-        & $script:Written | Should -BeFalse
+        Test-Path -LiteralPath (Join-Path $script:Base 'state') | Should -BeFalse
     }
 }
