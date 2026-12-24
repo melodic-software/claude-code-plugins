@@ -99,17 +99,12 @@ class DraftRefusalTests(unittest.TestCase):
 
 class MergeGateStaysStrictTests(merge_fixtures.BaseFreshnessHarness):
     def test_a_red_ci_status_is_never_ready_to_merge(self) -> None:
-        rules = [
-            merge_fixtures._status_checks(
-                strict=False, checks=[{"context": "CI Status"}]
-            )
-        ]
         draft_blocker = "PR is a draft -- mark ready first"
         for draft in (True, False):
             for merge_state in ("CLEAN", "HAS_HOOKS", "UNSTABLE", "BLOCKED"):
                 with self.subTest(draft=draft, merge_state=merge_state):
                     result = self._evaluate(
-                        rules,
+                        merge_fixtures.LOOSE,
                         isDraft=draft,
                         mergeStateStatus=merge_state,
                         statusCheckRollup=[*SETTLED, REFUSAL],
