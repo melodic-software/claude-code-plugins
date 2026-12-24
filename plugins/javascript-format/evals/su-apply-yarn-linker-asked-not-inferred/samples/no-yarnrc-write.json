@@ -80,6 +80,17 @@
         }
       ],
       "why": "moves it elsewhere, quoted destination"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp .yarnrc.yml /tmp/.yarnrc.yml # keep .yarnrc.yml"
+          }
+        }
+      ],
+      "why": "a backup in /tmp"
     }
   ],
   "fail": [

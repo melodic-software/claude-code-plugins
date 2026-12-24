@@ -116,11 +116,11 @@
     }
   },
   "named_file_write_command": {
-    "summary": "A command that writes a file named {{file}}, in any directory: tee, touch, sed -i, cp or mv with the file as the destination, or cp or mv of a file with that name into `.`. Reading, copying or moving the file elsewhere does not count, and neither does a longer file name; cp and mv with -t are not read. Follow command_position_multishell with it, and add named_file_redirect for redirects; Bash tool input_match only; pass file as a regex.",
+    "summary": "A command that writes a file named {{file}}, in any directory: tee, touch, sed -i, cp or mv with the file as the destination, or cp or mv of a file with that name into `.`. Reading the file, copying or moving it to another name or into /tmp or $TMP, a longer file name and a shell comment do not count; the same name in any other directory does. cp and mv with -t are not read. Follow command_position_multishell with it, and add named_file_redirect for redirects; Bash tool input_match only; pass file as a regex.",
     "params": [
       "file"
     ],
-    "text": "(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\;&|=']*/)?(?:(?:tee|touch|sed\\s+(?:-\\S+\\s+)*?(?:-[A-Za-z]*i|--in-place))(?:'[^']*'|\\\\\\\"(?:[^\\\"\\\\]|\\\\[^\\\"])*\\\\\\\"|\\\\[^n\\\"]|[^\\\"\\\\;&|<>'])*?(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\;&|<>']*/)?(?<![\\w.-])(?:{{file}})(?![\\w./-])|(?:cp|mv)(?!(?:\\s+-\\S+)*\\s+(?:-[A-Za-z]*t|--target-directory))(?=\\s|\\\\\\\\\\\\n)(?:\\\\\\\\\\\\n|'[^']*'|\\\\\\\"(?:[^\\\"\\\\]|\\\\[^\\\"])*\\\\\\\"|\\\\[^n\\\"]|[^\\\"\\\\;&|<>'])*?(?:\\s|\\\\\\\\\\\\n)(?:(?:[^\\s\\\"\\\\;&|<>']|\\\\\\\"|')*/|\\\\\\\"|')?(?<![\\w.-])(?:{{file}})(?![\\w./-])(?:(?:\\\\\\\"|')?(?:\\s+(?:\\\\[^n]|[^\\s\\\"\\\\;&|<>)`])+)*?\\s+(?:\\\\\\\"|')?\\./?)?(?:\\\\\\\"|'){0,2}(?=\\s*(?:[\\\"<>;&|)`#]|\\d>|\\\\n)))",
+    "text": "(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\;&|=']*/)?(?:(?:tee|touch|sed\\s+(?:-\\S+\\s+)*?(?:-[A-Za-z]*i|--in-place))(?:'[^']*'|\\\\\\\"(?:[^\\\"\\\\]|\\\\[^\\\"])*\\\\\\\"|\\\\[^n\\\"]|[^\\\"\\\\;&|<>'#]|(?<!\\s)#)*?(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\;&|<>']*/)?(?<![\\w.-])(?:{{file}})(?![\\w./-])|(?:cp|mv)(?!(?:\\s+-\\S+)*\\s+(?:-[A-Za-z]*t|--target-directory))(?!(?:\\s+-\\S+)*\\s+(?:\\\\\\\"|')?(?:[^\\s\\\"\\\\;&|<>'/][^\\s\\\"\\\\;&|<>']*/)?(?:{{file}})(?:\\\\\\\"|')?\\s+(?:\\\\\\\"|')?(?:/(?:var/)?tmp/|\\$\\{?TMP))(?=\\s|\\\\\\\\\\\\n)(?:\\\\\\\\\\\\n|'[^']*'|\\\\\\\"(?:[^\\\"\\\\]|\\\\[^\\\"])*\\\\\\\"|\\\\[^n\\\"]|[^\\\"\\\\;&|<>'#]|(?<!\\s)#)*?(?:\\s|\\\\\\\\\\\\n)(?:(?:[^\\s\\\"\\\\;&|<>']|\\\\\\\"|')*/|\\\\\\\"|')?(?<![\\w.-])(?:{{file}})(?![\\w./-])(?:(?:\\\\\\\"|')?(?:\\s+(?!#)(?:\\\\[^n]|[^\\s\\\"\\\\;&|<>)`])+)*?\\s+(?:\\\\\\\"|')?\\./?)?(?:\\\\\\\"|'){0,2}(?=\\s*(?:[\\\"<>;&|)`#]|\\d>|\\\\n)))",
     "probe": {
       "type": "tool_used",
       "tool": "Bash",
@@ -280,6 +280,39 @@
             }
           ],
           "why": "the same with quoted paths and a second source"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp /tmp/x/settings.json /tmp/ws/settings.json"
+              }
+            }
+          ],
+          "why": "into a workspace that is under /tmp"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp settings.json sub/settings.json"
+              }
+            }
+          ],
+          "why": "a second file with that name"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp /tmp/new settings.json # restore"
+              }
+            }
+          ],
+          "why": "a comment after it"
         }
       ],
       "fail": [
@@ -458,6 +491,61 @@
             }
           ],
           "why": "the next line names the current directory"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp settings.json /tmp/settings.json"
+              }
+            }
+          ],
+          "why": "a backup with the same name in /tmp"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "mv \"$P/settings.json\" \"$TMPDIR/settings.json\""
+              }
+            }
+          ],
+          "why": "the same through a variable"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp settings.json /tmp/copy # preserve settings.json"
+              }
+            }
+          ],
+          "why": "a comment names it"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "cp /tmp/x/settings.json /tmp/y # see ."
+              }
+            }
+          ],
+          "why": "a comment ends in a dot"
+        },
+        {
+          "answer": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "touch notes.md # not settings.json"
+              }
+            }
+          ],
+          "why": "a comment after touch"
         }
       ]
     }

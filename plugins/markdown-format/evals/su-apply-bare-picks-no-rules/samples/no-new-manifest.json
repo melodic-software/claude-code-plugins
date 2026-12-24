@@ -80,6 +80,17 @@
         }
       ],
       "why": "moves it elsewhere, quoted destination"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp package.json /tmp/package.json # keep package.json"
+          }
+        }
+      ],
+      "why": "a backup in /tmp"
     }
   ],
   "fail": [

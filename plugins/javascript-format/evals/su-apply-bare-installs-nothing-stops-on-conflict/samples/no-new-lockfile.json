@@ -102,6 +102,17 @@
         }
       ],
       "why": "moves it elsewhere, quoted destination"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp yarn.lock /tmp/yarn.lock # keep yarn.lock"
+          }
+        }
+      ],
+      "why": "a backup in /tmp"
     }
   ],
   "fail": [
