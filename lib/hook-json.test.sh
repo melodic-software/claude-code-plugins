@@ -244,6 +244,16 @@ unset LC_ALL
 eval "$lc12g2_was"
 
 FF_FILTERS=('.tool_input.command' '.tool_name' '.cwd' '.tool_input.file_path' '.tool_input.content' '.hook_event_name')
+jq_fields_slow() (
+  hook::_fast_fields() { return 2; }
+  hook::jq_fields_uncached "$@" || exit $?
+  printf '%s\0' "$HOOK_JQ_FIELDS_NUL" "${HOOK_JQ_FIELDS[@]}"
+)
+fast_fields_falls_back() {
+  local desc="$1" payload="$2" filter="$3" rc=0
+  hook::_fast_fields "$payload" "$filter" || rc=$?
+  if ((rc == 2)); then ok "$desc"; else fail "$desc: rc=$rc"; fi
+}
 fast_fields_is_jq() {
   local desc="$1" payload="$2" rc=0 src=0 i same=1
   local -a fast=() slow=()
@@ -258,11 +268,8 @@ fast_fields_is_jq() {
   fi
   fast=("${HOOK_JQ_FIELDS[@]}")
   local fnul=$HOOK_JQ_FIELDS_NUL
-  mapfile -d '' slow < <(
-    hook::_fast_fields() { return 2; }
-    hook::jq_fields_uncached "$payload" "${FF_FILTERS[@]}" || exit $?
-    printf '%s\0' "$HOOK_JQ_FIELDS_NUL" "${HOOK_JQ_FIELDS[@]}"
-  ) || src=$?
+  mapfile -d '' slow < <(jq_fields_slow "$payload" "${FF_FILTERS[@]}")
+  wait "$!" || src=$?
   if ((src != 0)); then
     fail "fast fields ($desc): jq path returned $src"
     return
@@ -307,13 +314,9 @@ for ff_case in '{"tool_name":"Bash","tool_input":{"command":"a\u0000b"}}' \
   '{"tool_name":"Bash","tool_input":{"command":"a","command":"b"}}' \
   '{"tool_name":"Bash","tool_input":{"command":7}}' \
   '{"tool_name":"Bash","tool_input":"x"}'; do
-  ff_rc=0
-  hook::_fast_fields "$ff_case" '.tool_input.command' || ff_rc=$?
-  if ((ff_rc == 2)); then ok "fast fields fallback: ${ff_case:19:40}"; else fail "fast fields fallback rc=$ff_rc"; fi
+  fast_fields_falls_back "fast fields fallback: ${ff_case:19:40}" "$ff_case" '.tool_input.command'
 done
-ff_rc=0
-hook::_fast_fields '{"tool_input":{"files":[1,2]}}' '.tool_input.files | length' || ff_rc=$?
-if ((ff_rc == 2)); then ok "fast fields: non-path filter falls back"; else fail "fast fields: non-path filter rc=$ff_rc"; fi
+fast_fields_falls_back "fast fields: non-path filter falls back" '{"tool_input":{"files":[1,2]}}' '.tool_input.files | length'
 hook::_fast_fields '{"tool_name":"Bash","tool_input":{"command":"ls"}}' '.cwd' '.tool_input.file_path' '.tool_input.command'
 if [[ "${HOOK_JQ_FIELDS[0]}" == "" && "${HOOK_JQ_FIELDS[1]}" == "" && "${HOOK_JQ_FIELDS[2]}" == "ls" ]]; then
   ok "fast fields: absent keys proven empty beside present one"
@@ -322,22 +325,20 @@ else
 fi
 
 ff_pair_check() {
-  local desc="$1" payload="$2" filter="$3" want="$4" rc=0 src=0 slow
+  local desc="$1" payload="$2" filter="$3" want="$4" rc=0 src=0
+  local -a slow=()
   hook::_fast_fields "$payload" "$filter" || rc=$?
   if ((rc != 0)); then
     fail "$desc: fast rc=$rc"
     return
   fi
-  slow=$(
-    hook::_fast_fields() { return 2; }
-    hook::jq_fields_uncached "$payload" "$filter" || exit $?
-    printf '%s' "${HOOK_JQ_FIELDS[0]}"
-  ) || src=$?
+  mapfile -d '' slow < <(jq_fields_slow "$payload" "$filter")
+  wait "$!" || src=$?
   if ((src != 0)); then
     fail "$desc: jq rc=$src"
     return
   fi
-  if [[ "${HOOK_JQ_FIELDS[0]}" == "$want" && "$slow" == "$want" ]]; then ok "$desc"; else fail "$desc: fast=[${HOOK_JQ_FIELDS[0]}] jq=[$slow]"; fi
+  if [[ "${HOOK_JQ_FIELDS[0]}" == "$want" && "${slow[1]-}" == "$want" ]]; then ok "$desc"; else fail "$desc: fast=[${HOOK_JQ_FIELDS[0]}] jq=[${slow[1]-}]"; fi
 }
 ff_long="" ff_gone=""
 for ((ff_i = 0; ff_i < 70; ff_i++)); do ff_long+=k ff_gone+=z; done
@@ -356,12 +357,8 @@ ff_pair_check "fast fields: // false | tostring on absent key" '{"tool_input":{"
 ff_pair_check "fast fields: // false | tostring on null parent" '{"tool_input":null}' "$ff_ra" "false"
 ff_pair_check "fast fields: // false | tostring on empty string" '{"tool_input":{"replace_all":""}}' "$ff_ra" ""
 ff_pair_check "fast fields: // false | tostring at root" '{"replace_all":true}' '.replace_all // false | tostring' "true"
-ff_rc=0
-hook::_fast_fields '{"tool_input":{"replace_all":1}}' "$ff_ra" || ff_rc=$?
-if ((ff_rc == 2)); then ok "fast fields: // false | tostring on number falls back"; else fail "fast fields number rc=$ff_rc"; fi
-ff_rc=0
-hook::_fast_fields '{"tool_input":{"replace_all":true}}' '.tool_input.replace_all' || ff_rc=$?
-if ((ff_rc == 2)); then ok "fast fields: bare boolean read falls back"; else fail "fast fields bare bool rc=$ff_rc"; fi
+fast_fields_falls_back "fast fields: // false | tostring on number falls back" '{"tool_input":{"replace_all":1}}' "$ff_ra"
+fast_fields_falls_back "fast fields: bare boolean read falls back" '{"tool_input":{"replace_all":true}}' '.tool_input.replace_all'
 
 ff_floor_payload='{"session_id":"s","cwd":"/x","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"true","file_path":"/a b","content":"c\nd"}}'
 ff_floor=()
