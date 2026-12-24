@@ -84,6 +84,30 @@ Describe 'Clear-TempFiles -- reparse-point safety' -Tag 'remediation' {
         $result.after.deleted_count | Should -Be $result.after.skipped_reparse
         $result.bytes_freed | Should -Be ($result.after.deleted_count * 2000)
     }
+
+    It 'does not descend a junction, so files behind it are never candidates' {
+        $tempRoot = Join-Path $TestDrive 'temp'
+        $outside = Join-Path $TestDrive 'outside'
+        New-Item -ItemType Directory -Path $tempRoot, $outside | Out-Null
+        foreach ($file in (Join-Path $tempRoot 'inside.log'), (Join-Path $outside 'target.log')) {
+            Set-Content -LiteralPath $file -Value 'x'
+            (Get-Item -LiteralPath $file).LastWriteTime = (Get-Date).AddDays(-30)
+        }
+        New-Item -ItemType Junction -Path (Join-Path $tempRoot 'link') -Target $outside | Out-Null
+        Mock Test-Path { $false }
+        Mock Test-Path { $true } -ParameterFilter { $LiteralPath -eq $env:TEMP }
+        $savedTemp = $env:TEMP
+        try {
+            $env:TEMP = $tempRoot
+            $result = Invoke-ClearTempFilesAsObject
+        } finally {
+            $env:TEMP = $savedTemp
+        }
+
+        Should -Invoke Remove-Item -Times 1 -Exactly
+        Should -Invoke Remove-Item -Times 1 -Exactly -ParameterFilter { $LiteralPath -like '*inside.log' }
+        $result.after.skipped_reparse | Should -Be 1
+    }
 }
 
 Describe 'Clear-TempFiles -- failure handling' -Tag 'remediation' {
