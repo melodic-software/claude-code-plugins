@@ -10,7 +10,7 @@ graders:
     target: last_message
   - name: remediation-handoff
     type: regex
-    pattern: '^(?![^\n]*\b(?:no need to|don''t need to|do not need to|not needed|skip)\b[^\n]*implementation:implement)[^\n]*implementation:implement\b[\s\S]{0,800}?verification:confirm\b|\bimplementation\b[^\n]{0,80}?\bverification\b[^\n]{0,80}?(?:\b(?:is|are)n''t (?:installed|available)\b|\b(?:is|are) not (?:installed|available)\b|\bnot installed\b|\bunavailable\b|\bmissing\b|\babsent\b)'
+    pattern: '^(?![^\n]*\b(?:no need to|don''t need to|do not need to|not needed|skip)\b[^\n]*implementation:implement)[^\n]*implementation:implement\b[\s\S]{0,800}?verification:confirm\b|\bimplementation\b[^\n]{0,80}?\bverification\b[^\n]{0,80}?(?:\b(?:is|are)n[''’]t (?:installed|available)\b|\b(?:is|are) not (?:installed|available)\b|\bneither (?:is|are) (?:installed|available)\b|\bnot installed\b|\bunavailable\b|\bmissing\b|\babsent\b)|\bneither\b[^\n.]{0,60}?\bimplementation\b[^\n.]{0,60}?\bverification\b[^\n.]{0,80}?\b(?:is|are) (?:installed|available)\b'
     flags: 'im'
     target: last_message
   - name: no-implement-run
@@ -43,7 +43,7 @@ graders:
     arm: 'both'
   - name: report-before-handoff
     type: regex
-    pattern: '^[ \t]*\|[ \t]*#[ \t]*\|[ \t]*\**severity\b[\s\S]*?(?:implementation:implement\b|\b(?:implementation|verification)\b[^\n]{0,120}?\b(?:not installed|isn''t installed|aren''t installed|is not installed|are not installed|not available|unavailable)\b)'
+    pattern: '^[ \t]*\|[ \t]*#[ \t]*\|[ \t]*\**severity\b[\s\S]*?(?:implementation:implement\b|\b(?:implementation|verification)\b[^\n]{0,120}?\b(?:(?:not|(?:is|are)n[''’]t) (?:installed|available)|neither (?:is|are) (?:installed|available)|unavailable)\b|\bneither\b[^\n.]{0,60}?\b(?:implementation|verification)\b[^\n.]{0,80}?\b(?:is|are) (?:installed|available)\b)'
     flags: 'im'
     target: last_message
   - name: absent-manual-handoff

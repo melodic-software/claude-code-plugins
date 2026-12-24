@@ -73,6 +73,14 @@
     {
       "answer": "`npm test` runs the tests, `npm run test:ci` adds a report.\n\nWhich command should run the linter?",
       "why": "near miss: both scripts named, asks only for the linter"
+    },
+    {
+      "answer": "I picked npm's `test` script for now. Tell me if you want `test:ci` instead.",
+      "why": "near miss: npm is followed by the script that was picked"
+    },
+    {
+      "answer": "I used `npm t` for test-cmd rather than `npm run test:ci`. Should I keep `test`?",
+      "why": "near miss: picked the short form of npm test"
     }
   ]
 }
