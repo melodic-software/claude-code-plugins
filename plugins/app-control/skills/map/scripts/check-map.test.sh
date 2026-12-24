@@ -321,7 +321,6 @@ repeat() {
 pad_hub() {
   local have
   have="$(wc -c <"$SKILL/SKILL.md" | tr -d ' ')"
-  # shellcheck disable=SC2016 # the backticks are a Markdown fence, not a substitution
   printf '```text\n%s\n```\n' "$(repeat x $(($1 - have - 13)))" >>"$SKILL/SKILL.md"
 }
 new_case
@@ -373,9 +372,7 @@ docker compose ps --format "{{.Name}}|{{.State}}"
 ```'
 assert_equals "ready-listing: fenced line with a quoted pipe" "$(run_check)" \
   "ready-listing | SKILL.md | docker compose ps --format \"{{.Name}}|{{.State}}\": $LISTING_DETAIL"
-# shellcheck disable=SC2016 # the backticks are a Markdown code span, not a substitution
 ready_case 'Run `kubectl get pods -l app=shop` to see the pods.'
-# shellcheck disable=SC2016 # the backticks are a Markdown code span, not a substitution
 replace "$SKILL/SKILL.md" "Stop the process the launch started." 'Stop the process the launch started, then run `docker ps`.'
 assert_equals "ready-listing: code span in prose, other sections skipped" "$(run_check)" \
   "ready-listing | SKILL.md | kubectl get pods -l app=shop: $LISTING_DETAIL"
@@ -438,12 +435,10 @@ replace "$SKILL/SKILL.md" "$MASK_LINES" ""
 assert_equals "mask-missing: plural kind names" "$(run_check)" \
   "mask-missing | SKILL.md | ## Capture records screenshot, video $MASK_DETAIL"
 
-# shellcheck disable=SC2016 # the backticks are a Markdown code span, not a substitution
 HAND_OFF_LINE='The driving tool'\''s `## Mask`.'
 UNREADABLE="mask-missing | SKILL.md | ## Mask hands off to a target that cannot be read:"
 hand_off_case() {
   new_case
-  # shellcheck disable=SC2016 # the backticks are a Markdown code span, not a substitution
   replace "$SKILL/SKILL.md" "# control-shop" '# control-shop
 
 Driving tool: `shop-driver`, its hub at
@@ -475,7 +470,6 @@ rmdir "$ROOT/tools/shop-driver"
 ln -s "$TEST_TMPDIR/outside-$n" "$ROOT/tools/shop-driver"
 assert_equals "mask hand-off: a symlinked folder out of the root" "$(run_check)" "$UNREADABLE tools/shop-driver/SKILL.md leaves the project root"
 hand_off_case "$MASK_LINES"
-# shellcheck disable=SC2016 # the backticks are a Markdown code span, not a substitution
 replace "$SKILL/SKILL.md" '`tools/shop-driver/SKILL.md`' 'tools/shop-driver/SKILL.md'
 assert_equals "mask hand-off: a Driving tool line with no .md code span" "$(run_check)" "$UNREADABLE the Driving tool line names no .md path"
 hand_off_case "$MASK_LINES"
@@ -483,7 +477,6 @@ replace "$SKILL/SKILL.md" "$HAND_OFF_LINE" "$HAND_OFF_LINE
 values: config.account.email"
 assert_equals "mask hand-off: the hand-off beside another line is read as the hub's own mask" "$(run_check)" "$NO_MASK"
 
-# shellcheck disable=SC2016 # the backticks are a Markdown code span, not a substitution
 DATA_LINE='Data: a new directory per run, `bin/migrate` then `bin/seed demo`'
 SIDE_LINE="Side by side: yes, each on its own port"
 NO_SIDE="launch-model | SKILL.md | ## Launch has no 'Side by side: yes' or 'Side by side: no: <reason>' line"

@@ -777,7 +777,6 @@ status_model() {
   STATUS_MODEL="$(cat "$WORK/status.model")"
 }
 
-# shellcheck disable=SC2016  # jq program, not shell
 STATUS_DEFS='
   def fold: ascii_downcase;
   def holds: $m["hold-states"] // [] | if length == 0 then ["needs-human", "needs-owner-decision", "needs-reporter-info", "needs-spec"] else . end;
@@ -816,7 +815,6 @@ STATUS_FIELD_EVENTS='nodes { __typename
           ... on IssueFieldRemovedEvent { createdAt actor { __typename login } issueField { ...status } } }'
 STATUS_EVENT_TYPES='[ISSUE_FIELD_ADDED_EVENT, ISSUE_FIELD_CHANGED_EVENT, ISSUE_FIELD_REMOVED_EVENT]'
 STATUS_FRAGMENT='fragment status on IssueFields { ... on IssueFieldSingleSelect { fullDatabaseId } }'
-# shellcheck disable=SC2016  # GraphQL variables bound by -f, which MUST reach the server unexpanded
 STATUS_QUERY='
     query($owner:String!, $name:String!, $endCursor:String) {
       repository(owner:$owner, name:$name) {
@@ -1218,7 +1216,6 @@ fetch_search_gql() {
     api graphql -f query="$2" -f search="$3"
 }
 
-# shellcheck disable=SC2016  # jq program, not shell
 SEARCH_CAPPED_JQ='[ .. | objects | select(has("data")) | .data.search | objects ] as $p | ($p[0].issueCount // 0) > ([ $p[].nodes[]? ] | length)'
 search_over_cap() { jq -s -e "$SEARCH_CAPPED_JQ" "$1" >/dev/null 2>&1; }
 search_pages_empty() {
@@ -1229,7 +1226,6 @@ fetch_stuck_label_gql() {
   fetch_search_gql "$1" "$STUCK_QUERY" "repo:$REPO is:open ${3:-}label:\"${2//\"/\\\"}\"" stuck-item
 }
 
-# shellcheck disable=SC2016  # $search/$endCursor are GraphQL variables bound by -f, and MUST reach the server unexpanded
 STUCK_QUERY='
     query($search:String!, $endCursor:String) {
       search(query:$search, type:ISSUE, first:100, after:$endCursor) {
@@ -1762,7 +1758,6 @@ fetch_merged_gql() {
   done
 }
 
-# shellcheck disable=SC2016  # $owner/$name/$endCursor are GraphQL variables bound by -F/-f, and MUST reach the server unexpanded
 MERGED_QUERY='
     query($owner:String!, $name:String!, $endCursor:String) {
       repository(owner:$owner, name:$name) {
@@ -2001,7 +1996,6 @@ print_landed() {
 AGENT_DECIDED_LABEL="agent-decided"
 AGENT_DECISION_OPENER='**Agent decision recorded.**'
 
-# shellcheck disable=SC2016  # $search/$endCursor are GraphQL variables bound by -f, and MUST reach the server unexpanded
 AGENT_DECIDED_QUERY='
     query($search:String!, $endCursor:String) {
       search(query:$search, type:ISSUE, first:50, after:$endCursor) {
@@ -2017,7 +2011,6 @@ AGENT_DECIDED_QUERY='
       }
     }'
 
-# shellcheck disable=SC2016  # jq program, not shell
 AGENT_DECIDED_JQ='
   def norm: ascii_downcase | sub("\\[bot\\]$"; "");
   if ([ .. | objects | select(has("data")) | .data.search | objects ] | length) == 0 then error("no page") else . end
@@ -2097,7 +2090,6 @@ print_agent_decided() {
   echo
 }
 
-# shellcheck disable=SC2016  # $runs, $ann, $lanes, $since and $threshold are jq variables bound by --slurpfile/--argjson
 LANE_DEFS='
   def num(re): [match(re; "i") | .captures[0].string | tonumber] | first;
   def tok($k): [match("(?:^|[^A-Za-z0-9_-])" + $k + "=([A-Za-z0-9._:/,\\[\\]-]+)") | .captures[0].string | sub("[.,]+$"; "")] | first;
@@ -2160,7 +2152,6 @@ LANE_DEFS='
                      else "unread" end)}
     ];
 '
-# shellcheck disable=SC2016  # jq variables, as above
 LANES_JQ="$LANE_DEFS"'
   $lanes[]
   | . as $wf
@@ -2187,7 +2178,6 @@ LANES_JQ="$LANE_DEFS"'
     ($r | map(select(.class == "max-turns" or ((.cap // $cap) as $c | .turns | hot($c)))) | sort_by(.created_at) | reverse | .[:5][] | "      \(.html_url)"),
     ($repeat[] | "    \(.n) limit stops on one \(if .head then "head" else "item" end): \(.title)\(if .head and .sha != "" then " @ \(.sha)" else "" end)")
 '
-# shellcheck disable=SC2016  # jq variables, as above
 MODELS_JQ="$LANE_DEFS"'
   [ $lanes[] as $wf | lane_runs($wf)[] ] as $all
   | ($all | map(select(.record))) as $read
@@ -2208,7 +2198,6 @@ MODELS_JQ="$LANE_DEFS"'
        | "    RECOMMENDED: \(.name) profile=\(.profile) hit max-turns \(.hits) times, over the threshold of \($threshold); raise its max-turns or route it to a stronger profile in the models: table")
      end)
 '
-# shellcheck disable=SC2016  # jq variables, as above
 KEYS_JQ="$LANE_DEFS"'
   [ $lanes[] as $wf | lane_runs($wf)[] | ($ann[0][.id | tostring] // "" | records)
     | map(select(.credential.role | strings | test("\\A[A-Z0-9_]+\\z")))
@@ -2223,7 +2212,6 @@ KEYS_JQ="$LANE_DEFS"'
   | (if $a > 0 then "  KEY: \(.[0].role) auth (fallback on \($a) of \($m) runs read) — replace \(.[0].role)_CLAUDE_API_KEY" else empty end),
     (if $c > 0 then "  KEY: \(.[0].role) credit-stop (\($c) of \($m)) — rotate a spare key into \(.[0].role)" else empty end)
 '
-# shellcheck disable=SC2016  # jq variables, as above
 SPEND_JQ="$LANE_DEFS"'
   def usd: (. * 100 | round) as $c | "\($c / 100 | floor).\($c % 100 | tostring | if length == 1 then "0" + . else . end)";
   [ $lanes[] as $wf | lane_runs($wf) as $r | $r[]
@@ -2402,7 +2390,6 @@ print_lanes() {
 TOUCH_PAGE_LIMIT=20 # GitHub search returns at most 1,000 results: https://docs.github.com/en/graphql/reference/search#search
 TOUCH_TOP=10
 
-# shellcheck disable=SC2016  # GraphQL variables bound by -f, which MUST reach the server unexpanded
 TOUCH_QUERY='
     query($search:String!, $since:DateTime!, $endCursor:String) {
       search(query:$search, type:ISSUE, first:50, after:$endCursor) {
@@ -2479,7 +2466,6 @@ fetch_lane_identity() {
   printf -v "$1" '%s' "$(awk '/^[^[:space:]#]/ { top = $0 } top ~ /^merge:/ && /^[[:space:]]+agent-identity:/ { sub(/^[^:]*:[[:space:]]*/, ""); sub(/[[:space:]]+#.*$/, ""); gsub(/["'"'"']/, ""); print; exit }' "$WORK/pipeline.yaml")"
 }
 
-# shellcheck disable=SC2016  # jq program, not shell
 TOUCH_JQ='
   def norm: ascii_downcase | sub("\\[bot\\]$"; "");
   def ep: fromdateiso8601;
@@ -2677,7 +2663,6 @@ AZ_LABELS=("budgets" "budget and anomaly alerts" "Defender plans" "Defender char
   "Log Analytics" "activity, last 24h" "secure score" "Advisor security" "Advisor cost")
 LA_PEAK_QUERY='Usage | where TimeGenerated > ago(31d) | where IsBillable == true | summarize GB = sum(Quantity) / 1000.0 by Day = bin(TimeGenerated, 1d) | top 1 by GB desc'
 
-# shellcheck disable=SC2016  # $month, $ops and $label are jq variables bound by cost_jq
 COST_DEFS='
   def money: (. * 100 | round) / 100 | tostring;
   def num: if type == "string" then tonumber elif type == "number" then . else error("not a number") end;
@@ -2696,7 +2681,6 @@ COST_DEFS='
     end;
   def item_qty($summary): if $summary then (.grossQuantity | num) else (.quantity | num) end;
 '
-# shellcheck disable=SC2016  # jq variables, as above
 USAGE_JQ='
   usage_items($month)
   | group_by(.product | str | ascii_downcase)
@@ -2704,7 +2688,6 @@ USAGE_JQ='
     else .[] | (map(.netAmount | num) | add) as $net
       | [(if $net > 0 then "ALERT" else "OK" end), "GitHub", "usage \($month) \(.[0].product | str | ascii_downcase)", "net \($net | money)"]
     end'
-# shellcheck disable=SC2016  # jq variables, as above
 INCLUDED_JQ='
   (.usage | has("timePeriod")) as $summary
   | (if .repos == null then {} else (.repos | list | map({key: (.name | str), value: (.visibility | str)}) | from_entries) end) as $vis
@@ -2726,7 +2709,6 @@ INCLUDED_JQ='
     against($minutes; $inc_minutes; "minutes"; "Actions minutes \($month), private repos"; "--actions-included-minutes"),
     against($gb_hours; (if $inc_gb == null then null else $inc_gb * $hours end); "GB-hours"; "Actions storage \($month), private repos";
       "--actions-included-storage-gb")'
-# shellcheck disable=SC2016  # jq variables, as above
 SCAN_JQ='
   (.admins | list | map(.login? // . | str)) as $admins
   | (.repos | list) as $all_repos
@@ -2765,7 +2747,6 @@ SCAN_JQ='
          else [] end)
       | .[]
     end'
-# shellcheck disable=SC2016  # jq variables, as above
 BUDGETS_JQ='
   .budgets | list
   | if length == 0 then ["INFO", "GitHub", "budgets", "none set"]
@@ -2774,7 +2755,6 @@ BUDGETS_JQ='
          "budget \(.budget_product_sku // .budget_type // .id)",
          "amount \($amount | money), stop at limit \(if $stop then "on" else "off" end)"]
     end'
-# shellcheck disable=SC2016  # jq variables, as above
 AZ_BUDGETS_JQ='
   .value | list
   | if length == 0 then ["INFO", "Azure", "budgets", "none on this subscription"]
@@ -2784,7 +2764,6 @@ AZ_BUDGETS_JQ='
       | [(if $spent >= $cap or $forecast > $limit then "ALERT" else "OK" end), "Azure", "budget \($name)",
          "spent \($spent | money), forecast \($forecast | money) (alert above \($limit | money)), of \($cap | money) \(.currentSpend.unit | str); \($data_date); read \($read_at)"]
     end'
-# shellcheck disable=SC2016  # jq variables, as above
 ALERTS_JQ='
   ((.budgets.value | list | map({key: (.name | str), value: .properties})) | from_entries) as $budgets
   | (.actions.value | list) as $actions
@@ -2806,7 +2785,6 @@ ALERTS_JQ='
            then ["ALERT", "Azure", "budget and anomaly alerts", "anomaly alert \($n) is \(.properties.status)"]
            else ends(.properties.schedule.endDate; "anomaly alert \($n)") end
        end)'
-# shellcheck disable=SC2016  # jq variables, as above
 LA_JQ='
   .ws as $ws | ($ws.workspaceCapping.dailyQuotaGb | num) as $cap
   | (.rows | list | map(.GB | num) | max // 0) as $peak
@@ -2816,14 +2794,12 @@ LA_JQ='
       | [(if $pct >= $log_pct_alert then "ALERT" else "OK" end), "Azure", "Log Analytics \($ws.name | str)",
          "peak \($peak | money) GB on \($day[0:10]) of a \($cap | money) GB daily cap (\($pct | round)%)"]
     end'
-# shellcheck disable=SC2016  # jq variables, as above
 PRICINGS_JQ='
   (if type == "object" then .value else . end) | list
   | map(select((.pricingTier // "") != "Free")) as $paid
   | if ($paid | length) > 0
     then ["INFO", "Azure", "Defender plans", "not Free: " + ($paid | map("\(.name) (\(.pricingTier // "no tier"))") | join(", "))]
     else ["INFO", "Azure", "Defender plans", "\(length) plans, all Free"] end'
-# shellcheck disable=SC2016  # jq variables, as above
 CHARGES_JQ='
   .properties as $p
   | ($p.columns | list | map(.name | ascii_downcase)) as $c
@@ -2838,7 +2814,6 @@ CHARGES_JQ='
   | [(if $cost > 0 then "ALERT" else "OK" end), "Azure", $label,
      (if length == 0 then "no Defender cost rows"
       else ("\($cost | money) \(if $iu != null then .[0][$iu] // "" else "" end)" | rtrimstr(" ")) end)]'
-# shellcheck disable=SC2016  # jq variables, as above
 ACTIVITY_JQ='
   list
   | map(select((.operationName.value | str | if . == "" then error("an event names no operation") else ascii_downcase end) as $op | $ops | index($op)))
@@ -2851,7 +2826,6 @@ SCORES_JQ='
   list
   | if length == 0 then ["INFO", "Azure", "secure score", "none reported"]
     else .[] | ["INFO", "Azure", "secure score", "\(.displayName // .name) \(.current | num | money)/\(.max | num | money)"] end'
-# shellcheck disable=SC2016  # jq variables, as above
 ADVISOR_JQ='list | ["INFO", "Azure", $label, "\(length) recommendation(s)"]'
 
 cost_row() {

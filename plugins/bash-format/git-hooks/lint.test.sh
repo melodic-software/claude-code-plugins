@@ -2,7 +2,6 @@
 # test-scope: plugins/bash-format/.claude-plugin/plugin.json
 # test-scope: plugins/bash-format/git-hooks/entries.json plugins/bash-format/git-hooks/adapters.sh
 # test-scope: plugins/bash-format/lib/git-hooks/check-lib.sh plugins/bash-format/lib/git-hooks/resolve-tool.sh
-# shellcheck disable=SC2016 # fixtures hold literal shell text, not expansions
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDECODE AI_AGENT
 

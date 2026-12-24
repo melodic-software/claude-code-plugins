@@ -33,7 +33,6 @@ sandbox() {
 
 cascade() {
   printf '### Consumer gotchas (cascade)\n'
-  # shellcheck disable=SC2016  # backticks are the literal markdown code span
   printf '\n#### %s (`%s`)\n\n%s\n' "$@"
 }
 
@@ -121,7 +120,6 @@ layer "$CLAUDE_PROJECT_DIR/.claude/bugs.local.md" '## Gotchas
 
 - Old personal: ignored.
 '
-# shellcheck disable=SC2016  # literal placeholder passed to test the unexpanded option form
 run_case "retired old paths alone are ignored, no warning" $'(none)' --user-file '${user_config.gotchas_file}'
 run_case "empty option value is unset: retired old paths are ignored" $'(none)' --user-file ''
 run_case "option naming a missing file ignores retired old paths" $'(none)' --user-file "$HOME/notes/missing.md"

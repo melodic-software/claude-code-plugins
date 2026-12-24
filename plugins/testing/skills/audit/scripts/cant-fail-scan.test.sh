@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/testing/skills/audit/evals/fixtures/*
 # test-scope: plugins/testing/evals/au-*/case.yaml
-# shellcheck disable=SC2016  # single-quoted fixture text is literal shell source
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG

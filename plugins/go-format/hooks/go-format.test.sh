@@ -30,7 +30,6 @@ expect() {
 }
 
 if command -v jq >/dev/null 2>&1 && [[ -f "$HOOKS_JSON" ]]; then
-  # shellcheck disable=SC2016 # the CLAUDE_PLUGIN_ROOT placeholders are literal manifest text
   EXPECTED_ROW='["${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs","--run-if-unset-or-true","GO_FORMAT_ENABLED","${CLAUDE_PLUGIN_ROOT}/hooks/go-format.sh"]'
   expect "hooks.json: no PostToolBatch row" "0" "$(jq '[.hooks.PostToolBatch // [] | .[]] | length' "$HOOKS_JSON")"
   expect "hooks.json: one PostToolUse group on exactly Write and Edit" "1 Write|Edit" "$(jq -r '.hooks.PostToolUse | "\(length) \(.[0].matcher)"' "$HOOKS_JSON")"

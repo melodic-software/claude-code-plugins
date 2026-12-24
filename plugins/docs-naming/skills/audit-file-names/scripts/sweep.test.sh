@@ -86,7 +86,6 @@ hit="$(bash "$SUT" --root "$root8" --pairs "$TEST_TMPDIR/meta.tsv")"
 
 assert_contains "the literal stem is still matched" "$hit" "docs/real-hit.md"
 
-# shellcheck disable=SC2016  # backticks are literal markdown in the seeded line
 root5="$(seeded_fixture docs/labels.md 'A label link: [`Alpha-One`](Alpha-One.md) and a plain one: [see](Alpha-One.md).')"
 labels_raw="$(bash "$SUT" --root "$root5" --pairs "$TEST_TMPDIR/pairs.tsv")"
 labels="$(printf '%s\n' "$labels_raw" | awk -F'\t' '$1=="REF" && $3=="docs/labels.md" {print $5}')"

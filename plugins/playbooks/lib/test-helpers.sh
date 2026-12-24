@@ -59,7 +59,6 @@ make_text_jq() {
   local jq_bin
   jq_bin=$(command -v jq)
   mkdir -p "$1"
-  # shellcheck disable=SC2016 # the fake's own source: its $-expansions run when it does
   {
     printf '#!/usr/bin/env bash\nset -o pipefail\n'
     printf 'if [[ ${1-} == -b ]]; then exec %q "$@"; fi\n' "$jq_bin"

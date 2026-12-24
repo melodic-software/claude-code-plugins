@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: plugins/discovery/*.md plugins/discovery/*.json
-# Single-quoted `$ARGUMENTS` strings are literal prose or regex under test.
-# shellcheck disable=SC2016
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -299,7 +297,6 @@ if grep -q '^## Phase 0:' "$PLUGIN_ROOT/skills/research/context/phases.md" &&
 else
   fail 'explore and research worker procedures live in the spokes'
 fi
-# shellcheck disable=SC2016  # literal $ARGUMENTS
 if grep -qF 'Explore the following: $ARGUMENTS' "$PLUGIN_ROOT/skills/explore/SKILL.md" &&
   ! grep -qF '$ARGUMENTS' "$PLUGIN_ROOT/skills/explore/reference/workflow.md"; then
   pass 'explore scope substitution stays in SKILL.md'

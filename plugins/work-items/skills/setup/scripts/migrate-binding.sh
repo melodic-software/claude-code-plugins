@@ -34,7 +34,6 @@ trap 'rm -rf "$WORK"' EXIT
 
 readonly NORMALIZE='(.. | select(type == "number" or type == "boolean")) |= tostring'
 
-# shellcheck disable=SC2016 # a jq program: its $ind is jq's, not the shell's
 readonly EMIT='
   def str: "\"" + (gsub("\\\\"; "\\\\") | gsub("\""; "\\\"") | gsub("\t"; "\\t")) + "\"";
   def scalar: if type == "string" then str else tostring end;

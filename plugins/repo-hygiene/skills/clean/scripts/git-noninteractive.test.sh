@@ -214,7 +214,6 @@ run_variant() {
   local cfg="$1"
   shift
   [[ -f "$cfg" ]] || : >"$cfg"
-  # shellcheck disable=SC2016 # the inner bash expands its own positional parameters
   run_bounded 15 env -u GIT_SSH_COMMAND -u GIT_SSH -u GIT_SSH_VARIANT \
     GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$cfg" "$@" \
     bash -c 'source "$1" && clean_git_noninteractive -C "$2" ls-remote --heads origin' _ "$LIB" "$VAR_REPO"

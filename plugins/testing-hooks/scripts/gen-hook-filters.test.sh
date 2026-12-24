@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/testing-hooks/skills/audit/adapters/*.yaml
 # test-scope: plugins/testing-hooks/hooks/hooks.json
-# shellcheck disable=SC2016  # check() evals its single-quoted condition
 set -uo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

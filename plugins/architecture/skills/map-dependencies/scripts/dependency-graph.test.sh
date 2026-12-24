@@ -555,7 +555,6 @@ mkdir -p "$fields/Both" "$fields/Assembly" "$fields/Expr" "$fields/Tests"
 printf '<Project><PropertyGroup><RootNamespace>Acme.Both</RootNamespace><AssemblyName>Other</AssemblyName></PropertyGroup></Project>\n' >"$fields/Both/Both.csproj"
 printf '<Project><PropertyGroup><AssemblyName>Acme.Assembly</AssemblyName></PropertyGroup></Project>\n' >"$fields/Assembly/Assembly.csproj"
 put "$fields/Bare/Bare.csproj" "$empty_proj"
-# shellcheck disable=SC2016 # $(...) is literal fixture text
 printf '<Project><PropertyGroup><RootNamespace>$(MSBuildProjectName)</RootNamespace></PropertyGroup></Project>\n' >"$fields/Expr/Expr.csproj"
 printf '<Project><ItemGroup><PackageReference Include="MSTest.TestFramework" /></ItemGroup></Project>\n' >"$fields/Tests/Tests.csproj"
 fields_json="$(bash "$GRAPH" "$fields")"
@@ -932,7 +931,6 @@ grk="$(make_tree grk)"
 put "$grk/settings.gradle.kts" 'include(":api")
 include(":impl")'
 put "$grk/api/build.gradle.kts" 'dependencies { implementation(project(":impl")) }'
-# shellcheck disable=SC2016 # backticks are literal fixture text
 put "$grk/impl/build.gradle.kts" 'plugins { `java-library` }'
 
 grk_json="$(bash "$GRAPH" --generated-on 2026-09-29 "$grk")"
@@ -946,7 +944,6 @@ grn_json="$(bash "$GRAPH" --generated-on 2026-09-29 "$grn")"
 assert_contains "kotlin dsl: a build file with no settings file above it is unresolved" "$grn_json" '{"from":"loose/build.gradle.kts","to":":api","kind":"project","status":"unresolved","evidence":"loose/build.gradle.kts: dependencies { implementation(project(\":api\")) }"}'
 
 mv="$(make_tree mv)"
-# shellcheck disable=SC2016 # fixture text with a literal ${dyn}
 put "$mv/pom.xml" '<project>
   <artifactId>parent</artifactId>
   <modules>
@@ -971,7 +968,6 @@ assert_contains "maven: a module naming a pom.xml is that pom" "$mv_json" '"from
 assert_contains "maven: a module naming a pom file not called pom.xml is an unread-manifest finding" "$mv_json" '{"kind":"unread-manifest","path":"pom.xml","evidence":"pom.xml: <module>alt/pom-alt.xml</module>"}'
 assert_contains "maven: a module with no pom is unresolved" "$mv_json" '"to":"gone","kind":"project","status":"unresolved"'
 assert_contains "maven: a module outside the root is unresolved" "$mv_json" '"to":"../outside","kind":"project","status":"unresolved"'
-# shellcheck disable=SC2016 # ${dyn} is literal fixture text
 assert_contains "maven: a property module is an unread-manifest finding" "$mv_json" '{"kind":"unread-manifest","path":"pom.xml","evidence":"pom.xml: <module>${dyn}</module>"}'
 assert_not_contains "maven: the other manifest kinds are not unread" "$mv_json" 'Not read: jvm'
 

@@ -53,7 +53,6 @@ LOG_DIR="${LOG_DIR:-$(dirname "$LIST")}"
 mkdir -p "$LOG_DIR"
 
 export HARNESS_DIR MODEL BUDGET LOG_DIR
-# shellcheck disable=SC2016
 grep -Ev '^\s*(#|$)' "$LIST" | xargs -P "$JOBS" -L 1 bash -c '
   log="$LOG_DIR/$0-$1-$MODEL-run$2.log"
   if "$HARNESS_DIR/run-cell.sh" --scenario "$0" --arm "$1" --model "$MODEL" --run "$2" --budget "$BUDGET" >"$log" 2>&1; then

@@ -153,7 +153,6 @@ else
     mkdir -p "$1"
     {
       printf '#!/usr/bin/env bash\n'
-      # shellcheck disable=SC2016  # `$1` is the shim's, deliberately unexpanded
       printf 'printf "%%s\\n" "$1" >>"%s"\n' "$2"
       printf 'exec "%s" "$@"\n' "$REAL_PYTHON"
     } >"$1/python3"
@@ -417,7 +416,6 @@ assert_contains "the engine deny names the missing interpreter" "no usable Pytho
 assert_contains "the engine deny names the remedy" "lib/prerequisites.mjs' check" "$NOPY_ERR"
 assert_eq "the engine deny prints no allow-shaped stdout" "" "$NOPY_OUT"
 
-# shellcheck disable=SC2016  # a literal PowerShell variable, deliberately unexpanded
 upper_payload='{"session_id":"s-upper","tool_name":"PowerShell","tool_input":{"command":"& $py C:\\p\\HYGIENE.PY scan ."}}'
 nopy_guard "$upper_payload" "$GUARD" --mode=engine-gate
 assert_eq "engine-gate without python matches the engine case-insensitively" "2" "$NOPY_RC"
@@ -425,7 +423,6 @@ assert_eq "engine-gate without python matches the engine case-insensitively" "2"
 nopy_guard "" "$GUARD" --mode engine-gate
 assert_eq "engine-gate without python denies when no payload was seen" "2" "$NOPY_RC"
 
-# shellcheck disable=SC2016  # a literal PowerShell variable, deliberately unexpanded
 plain_payload='{"session_id":"s-plain","tool_name":"PowerShell","tool_input":{"command":"& $tool --version"}}'
 nopy_guard "$plain_payload" --marker-root "$NOPY_DIR/data" --launch-marker guard-launch-monitor \
   "$GUARD" --mode engine-gate
@@ -629,7 +626,6 @@ SKIP_LOG="$MARKER_CASE/skip-calls"
 mkdir -p "$SKIP_BIN"
 : >"$SKIP_LOG"
 for stub in python3 python py; do
-  # shellcheck disable=SC2016  # `$0` is the stub's, deliberately unexpanded
   printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$0" >>"%s"\nexit 127\n' "$SKIP_LOG" >"$SKIP_BIN/$stub"
   chmod +x "$SKIP_BIN/$stub"
 done

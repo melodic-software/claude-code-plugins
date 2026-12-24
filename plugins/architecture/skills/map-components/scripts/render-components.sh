@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Artifact text keeps markdown backticks. They are literal, not substitutions.
-# shellcheck disable=SC2016
 set -uo pipefail
 
 usage() {

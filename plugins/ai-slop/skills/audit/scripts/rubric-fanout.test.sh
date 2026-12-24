@@ -187,7 +187,6 @@ assert_not_contains "extract: a script rule is left out" "$out" "### rule-em-das
 assert_contains "extract: the saturation clause names the saturated decline" "$out" "reason=saturated"
 assert_contains "extract: and the cap decline" "$out" "reason=cap"
 assert_contains "extract: the U+26A0 counter-sign ruling rides along" "$out" "U+26A0"
-# shellcheck disable=SC2016  # literal backticks, not a command substitution
 assert_contains "extract: the terse rule: reason ruling rides along" "$out" 'A terse `rule: reason` line'
 assert_eq "extract: no rubric entry sits under the human-writing heading" \
   "$(printf '%s\n' "$out" | sed '1,/^## Signs of human writing/d' | grep -cE '^- (v1|residual): rubric')" 0
@@ -627,7 +626,6 @@ assert_not_contains "cues: a cue inside a generated region does not" "$(cat "$KG
 
 K4="$TEST_TMPDIR/cues-prose2"
 BT='```'
-# shellcheck disable=SC2016  # literal backticks, not a command substitution
 k4=(
   "$(printf '%sx%s is code, the seam here is prose.\n\nAnother seam paragraph.\n' "$BT" "$BT")"
   "$(printf 'Use ``seam`` as a code span, ``a ` seam`` too. Then `x` seam.\n')"

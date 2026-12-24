@@ -67,7 +67,6 @@ case "$SCRIPT" in
   *) ;;
 esac
 
-# shellcheck disable=SC2016  # the literal placeholder, deliberately unexpanded
 _DATA_ROOT_PLACEHOLDER='${CLAUDE_PLUGIN_DATA}'
 _MARKER_PATHS=()
 _TMP_MARKER_DIR=""

@@ -114,7 +114,6 @@ FX=$(new_fixture hostile)
 plugin_dirs "$FX" ant bee
 mkdir -p "$TEST_TMPDIR/outside"
 : >"$TEST_TMPDIR/outside/secret"
-# shellcheck disable=SC2016 # literal names, never expanded
 put "$FX" list.json '["plugins/ant", "plugins/bee", "$(touch pwned-dollar)", "`touch pwned-tick`", "../outside/secret"]'
 stage "$FX"
 OUT=$(BASH_COMPAT=51 dl --root "$(host_path "$FX")" list.json)
@@ -139,7 +138,6 @@ assert_eq "H3: control characters are escaped, every row on one line" \
 
 FX=$(new_fixture hostile-name)
 plugin_dirs "$FX" ant bee cat dog elk
-# shellcheck disable=SC2016
 NAME='lists/$(touch pwned-file).txt'
 put "$FX" "$NAME" plugins/ant plugins/bee plugins/cat plugins/dog plugins/elk
 stage "$FX"
@@ -181,7 +179,6 @@ assert_not_contains "Y1: no outside content is printed" "$OUT" "outside-marker"
 
 FX=$(new_fixture paths-from)
 plugin_dirs "$FX" ant bee cat dog elk
-# shellcheck disable=SC2016
 NAME='lists/$(touch pwned-from).txt'
 put "$FX" "$NAME" plugins/ant plugins/bee plugins/cat plugins/dog plugins/elk
 put "$FX" words.txt alpha beta gamma delta epsilon

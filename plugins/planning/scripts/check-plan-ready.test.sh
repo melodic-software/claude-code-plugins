@@ -99,7 +99,6 @@ run "blast radius LOW with Reviewer: skipped is ready" 0 '^criterion=review stat
 
 {
   ready_plan MEDIUM
-  # shellcheck disable=SC2016 # literal fence text
   printf '\n```\nReviewer: skipped (quoted example)\n```\n'
 } >"$TMP/fenced-skip.md"
 run "a Reviewer: skipped line inside a code fence does not count" 0 '^criterion=review status=pass blast=MEDIUM reviewer=not-skipped$' "$TMP/fenced-skip.md"

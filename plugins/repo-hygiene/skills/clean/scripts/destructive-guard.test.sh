@@ -103,7 +103,6 @@ assert_exit "allows a shell -c operand that is benign" 0 "$(guard_exit "bash -c 
 assert_exit "still blocks a real branch delete after a quiet comment" 2 \
   "$(guard_exit "gh issue comment 1 --body 'x'; git branch -D feature/x")"
 
-# shellcheck disable=SC2016  # the substitutions are guard input, never expanded here
 nested_cmds=(
   'x="$(git stash drop)"'
   '"$(rm -rf x)"'
@@ -143,7 +142,6 @@ for cmd in "${nested_cmds[@]}"; do
   assert_exit "blocks a nested or wrapped command: $cmd" 2 "$(guard_exit "$cmd")"
 done
 
-# shellcheck disable=SC2016  # the substitutions are guard input, never expanded here
 literal_cmds=(
   "echo '\$(git stash drop)'"
   'echo "\$(git stash drop)"'
@@ -336,7 +334,6 @@ done
 
 assert_exit "allows benign PowerShell tool call" 0 "$(guard_exit "Get-ChildItem -Recurse" PowerShell)"
 
-# shellcheck disable=SC2016  # literal `$env:` is the PowerShell spelling
 ps_ack='$env:CLEAN_GUARD_ACK=1;'
 for cmd in \
   "$ps_ack Remove-Item -Recurse -Force obj" \

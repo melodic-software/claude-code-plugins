@@ -696,7 +696,6 @@ touch -d "15 days ago" "$OWN/$SET_REL/run.stale"
 out="$(CLAUDE_PLUGIN_DATA="$FOREIGN" bash "$BATCH" --tier caches --repo "$FR_REPO" --data-dir "$OWN")"
 assert_contains "--data-dir wins over a foreign value" "$out" "BatchPlan: $OWN/$SET_REL/run."
 assert_file_absent "--data-dir prunes a stale run dir in the plugin's own dir" "$OWN/$SET_REL/run.stale/plan"
-# shellcheck disable=SC2016 # the literal, unexpanded token is the input under test
 for placeholder in '${CLAUDE_PLUGIN_DATA}' '<plugin-data>'; do
   rc=0
   bash "$BATCH" --tier caches --repo "$FR_REPO" --data-dir "$placeholder" >/dev/null 2>&1 || rc=$?

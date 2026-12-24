@@ -88,7 +88,6 @@ EOF
 
 DECLINED_RE='^declined: rule-[a-z0-9-]+ [^ ]+( [Bb][Ee][Aa][Rr][Ii][Nn][Gg])? reason=(saturated|boundary|cap) *$'
 
-# shellcheck disable=SC2016  # an awk program, not a shell expansion
 CUE_AWK='
 function cue_hits(s, c,   re, n, off, st, pre, post) {
   s = tolower(s); n = 0; off = 0
@@ -393,7 +392,6 @@ cmd_plan() {
     done <<<"${plists[$b]}"
   done
 
-  # shellcheck disable=SC2016  # an awk program, not a shell expansion
   printf '%s' "$scope" | RF_SCOPE="$(printf '%s' "$digests" | sha256 | cut -d' ' -f1)" awk "$CUE_AWK"'
     {
       t = index($0, "\t"); b = substr($0, 1, t - 1); f = substr($0, t + 1)
@@ -492,7 +490,6 @@ cmd_extract() {
     esac
   done
   [[ -r "$CATALOG" ]] || die "extract: cannot read catalog: $CATALOG"
-  # shellcheck disable=SC2016  # an awk program, not a shell expansion
   local prog='
     BEGIN { print "## Rubric entries\n" }
     function flush() { if (rubric) printf "%s", buf; buf = ""; rubric = 0; inrule = 0 }
@@ -623,7 +620,6 @@ cmd_merge() {
       /^files_reviewed:/ { fr += $2 }
       /^files_with_findings:/ { fw += $2 }
       END { printf "files_reviewed: %d\nfiles_with_findings: %d\nbatches: %d\n", fr, fw, ARGC - 1 }' "${files[@]}"
-    # shellcheck disable=SC2016  # an awk program, not a shell expansion
     printf '%s' "$scope" | RF_CUES="$cues" RF_STALE="$stale" RF_DECLINED="$DECLINED_RE" awk "$CUE_AWK"'
       function add(list, b) { return list == "" ? b : list "," b }
       # last(s, t): the position of the last t in s, or 0.

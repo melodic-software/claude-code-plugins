@@ -382,7 +382,6 @@ graphql_string_escape() {
 }
 
 ANY_STATE_PR_GRAPHQL_FIRST=100
-# shellcheck disable=SC2016 # $k is a jq variable, not a shell expansion.
 ANY_STATE_PR_GRAPHQL_JQ='.data|to_entries[]|select(.key|test("^h[0-9]+$"))|.key as $k|([$k,"TOTAL",(.value.pullRequests.totalCount//""|tostring)]|@tsv),(.value.pullRequests.nodes[]?|[$k,.state,.headRefOid,(.number|tostring),.url]|@tsv)'
 
 graphql_query_admitted() {

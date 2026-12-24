@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Every single-quoted `${...}` below is a jq program argument, never a shell expansion.
-# shellcheck disable=SC2016
 # Exit: 0 every check passed (WARN and INFO rows do not fail the run),
 #       1 at least one FAIL row, 2 usage or a missing prerequisite.
 set -uo pipefail

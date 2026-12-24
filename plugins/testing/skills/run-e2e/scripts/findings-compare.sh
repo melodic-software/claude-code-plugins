@@ -66,7 +66,6 @@ else
   base_args=(--argjson base '[]')
 fi
 
-# shellcheck disable=SC2016 # $vars are jq's
 jq -n --slurpfile cur "$newer" "${base_args[@]}" '
   def labels: ["NEW", "PRE-EXISTING", "GONE", "not checked"];
   def severities: ["critical", "high", "medium", "low"];

@@ -44,7 +44,6 @@ EOF
 
 URL=https://code.claude.com/docs/en
 SOURCES="$SCRATCH/sources.tsv"
-# shellcheck disable=SC2016 # the backticks are markdown code spans in the quotes
 {
   printf 'id\turl\tquote\tas_of\n'
   printf 'T-1\t%s/memory#how-claude-md-files-load\t%s\t2026-10-27\n' "$URL" \

@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Every single-quoted backtick below is literal markdown, never a shell expansion.
-# shellcheck disable=SC2016
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

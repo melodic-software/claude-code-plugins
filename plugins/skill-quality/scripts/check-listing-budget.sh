@@ -589,7 +589,6 @@ if ((TOTAL > BUDGET_CHARS)); then
       "$TOTAL" "$BUDGET_CHARS" "$OVERFLOW" "$BASIS"
   fi
   printf 'This is an estimate against a configurable default, not a live measurement — run\n'
-  # shellcheck disable=SC2016  # single quotes deliberate: the backticks are literal, not shell expansion
   printf '`/doctor` in a live session for the authoritative resolved cost and contributors.\n'
 else
   print_workflow_warns

@@ -62,7 +62,6 @@ warn() {
   WARNINGS=$((WARNINGS + 1))
 }
 
-# shellcheck disable=SC2016  # single quotes are deliberate: the $names inside are jq variables, not shell expansions
 JQ_PROG='
   input_filename as $f |
   def items: ((.expectations // []) + (.assertions // []));

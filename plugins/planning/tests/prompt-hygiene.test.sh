@@ -2,7 +2,6 @@
 # test-scope: plugins/planning/skills/*/SKILL.md plugins/planning/skills/interview/context/*.md
 # test-scope: plugins/planning/agents/plan-reviewer.md plugins/planning/reference/config.md
 # test-scope: plugins/planning/reference/setup-apply.md plugins/planning/evals/plan-branch-check-*/**
-# shellcheck disable=SC2016  # single quotes are deliberate throughout
 set -uo pipefail
 
 PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

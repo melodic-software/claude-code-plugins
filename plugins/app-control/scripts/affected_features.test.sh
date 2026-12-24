@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016 # fixture Markdown holds backticks, single-quoted on purpose
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 set -uo pipefail
 
