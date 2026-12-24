@@ -10,6 +10,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 from datetime import UTC, datetime
 from typing import Any, ClassVar
@@ -52,7 +53,6 @@ import babysit_merge_policy_gh as policy_gh  # noqa: E402
 import babysit_merge_policy_lane as policy_lane  # noqa: E402
 import babysit_merge_policy_queue as policy_queue  # noqa: E402
 import babysit_merge_policy_standards as policy_standards  # noqa: E402
-import babysit_postmerge  # noqa: E402
 from repo_config_fake import file_payload, http_error  # noqa: E402  # outside-limit: needs the path set above
 
 _MODULE_PATCH_STACK: list[contextlib.ExitStack] = []
@@ -60,19 +60,13 @@ _MODULE_PATCH_STACK: list[contextlib.ExitStack] = []
 
 def start_policy_module() -> None:
     patches = contextlib.ExitStack()
-    patches.enter_context(
-        mock.patch.object(babysit_postmerge, "_role_label", return_value="needs-human")
-    )
-    patches.enter_context(
-        mock.patch.object(
-            babysit_postmerge,
-            "_merge_hold_labels",
-            return_value=policy.MERGE_HOLD_LABELS,
-        )
-    )
-    patches.enter_context(
-        mock.patch.object(babysit_postmerge, "_hold_states", return_value=())
-    )
+    for target, answer in (
+        ("babysit_postmerge._role_label", "needs-human"),
+        ("babysit_postmerge._merge_hold_labels", policy.MERGE_HOLD_LABELS),
+        ("babysit_postmerge._hold_states", ()),
+        ("babysit_merge_policy_history._history_checkouts", ()),
+    ):
+        patches.enter_context(mock.patch(target, return_value=answer))
     _MODULE_PATCH_STACK.append(patches)
 
 
@@ -176,6 +170,12 @@ def standards_cleared(case: unittest.TestCase) -> None:
                 policy_standards, cache, type(getattr(policy_standards, cache))()
             )
         )
+
+
+def run_cache_file(case: unittest.TestCase) -> pathlib.Path:
+    path = pathlib.Path(case.enterContext(tempfile.TemporaryDirectory()), "run.json")
+    case.enterContext(mock.patch.dict("os.environ", {"BABYSIT_RUN_CACHE": str(path)}))
+    return path
 
 
 def serve_policy(
@@ -329,11 +329,8 @@ def config_fake(
     gh = GhFake().install(case)
     gh.rest[f"repos/{REPO}/contents?ref={SHA}"] = []
     for path, value in ((policy.CONFIG_PATH, pipeline), (TEAM_YAML, team)):
-        endpoint = f"repos/{REPO}/contents/{path}?ref={SHA}"
-        gh.rest[endpoint] = (
-            404
-            if value is None
-            else (value if isinstance(value, int) else file_payload(value))
+        gh.rest[f"repos/{REPO}/contents/{path}?ref={SHA}"] = (
+            file_payload(value) if isinstance(value, str) else value or 404
         )
     return gh
 
@@ -448,6 +445,10 @@ def read_demotion() -> Any:
 
 def gate(refusal: str | None = None, verified: Any = None) -> policy.PostMergeGate:
     return policy.PostMergeGate(refusal, {"ok": refusal is None}, verified)
+
+
+def passed(_floor: Any, _who: Any) -> policy.PostMergeGate:
+    return gate()
 
 
 def merge_pages(pages: list[list[dict[str, Any]]], *, endless: bool = False) -> Any:
@@ -844,10 +845,8 @@ class AdoptOwnerMixin(LaneEligibilityBaseMixin):
         self, committed: str = IDLE, timeline: Any = (), pushed: str = IDLE
     ) -> GhFake:
         gh = self.fake_lane(author=user(OWNER_LOGIN))
-        gh.rest[self.COMMIT] = {
-            "sha": HEAD,
-            "commit": {"committer": {"date": committed}},
-        }
+        commit = {"committer": {"date": committed}}
+        gh.rest[self.COMMIT] = {"sha": HEAD, "commit": commit}
         self.idle_activity(gh, timeline, pushed)
         return gh
 
