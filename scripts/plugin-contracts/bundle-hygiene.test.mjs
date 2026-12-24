@@ -178,4 +178,47 @@ describe("checkBundleHygiene", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("fails when a bundled .sh canonical references an unregistered sibling .awk/.jq program and passes once registered", () => {
+    const { root, write } = makeFixture();
+    try {
+      write("lib/query.sh", '#!/usr/bin/env bash\njq -f "$(dirname "$0")/filter.jq"\n');
+      write("lib/filter.jq", ".\n");
+      write("scripts/plugin-bundles.txt", "lib/query.sh plugins/alpha/lib/query.sh\n");
+
+      const missing = checkBundleHygiene(buildCtx(root, []));
+      assert.equal(missing.failures.length, 1);
+      assert.match(missing.failures[0], /reads lib\/filter\.jq, but no copy is registered/u);
+
+      write("scripts/plugin-bundle-parts.txt", "lib/query.sh lib/filter.jq\n");
+      const registered = checkBundleHygiene(buildCtx(root, []));
+      assert.deepEqual(registered.failures, []);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects registering a sibling program only under lib/ unless the canonical references lib/<program>", () => {
+    const { root, write } = makeFixture();
+    try {
+      write("lib/query.sh", '#!/usr/bin/env bash\njq -f "$(dirname "$0")/filter.jq"\n');
+      write("lib/filter.jq", ".\n");
+      write(
+        "scripts/plugin-bundles.txt",
+        [
+          "lib/query.sh plugins/alpha/scripts/query.sh",
+          "lib/filter.jq plugins/alpha/lib/filter.jq",
+        ].join("\n"),
+      );
+      const wrongPlace = checkBundleHygiene(buildCtx(root, []));
+      assert.equal(wrongPlace.failures.length, 1);
+      assert.match(wrongPlace.failures[0], /registered as plugins\/alpha\/scripts\/filter\.jq in/u);
+
+      write("lib/query.sh", '#!/usr/bin/env bash\njq -f "$(dirname "$0")/../lib/filter.jq"\n');
+      const explicitLib = checkBundleHygiene(buildCtx(root, []));
+      assert.deepEqual(explicitLib.failures, []);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

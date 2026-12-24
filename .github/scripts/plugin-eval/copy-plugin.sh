@@ -6,6 +6,10 @@ root=${PLUGIN_COPY_ROOT:-$HOME/.ep}
 _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 trusted_root="${_sd%/*/*/*}"
 validator="$trusted_root/plugins/evals/skills/validate/scripts/validate-cases.py"
+if [[ -f "$_sd/overlay-bundles.sh" ]]; then
+  # shellcheck source=overlay-bundles.sh
+  . "$_sd/overlay-bundles.sh"
+fi
 unset _sd
 if [[ ! -d "$src" ]]; then
   echo "::error::$src is not a directory" >&2
@@ -28,7 +32,9 @@ copy() {
   if checkout=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null); then
     printf '%s\n' "$checkout" >"$dest.checkout"
     plugin_name="$(basename "$1")"
-    if [[ -f "$checkout/scripts/plugin-bundles.txt" && -f "$trusted_root/scripts/assemble-plugins.sh" && -d "$checkout/plugins/$plugin_name" ]]; then
+    if [[ -n "${PLUGIN_BUNDLE_ROOT:-}" ]] && declare -F overlay_plugin_bundles >/dev/null; then
+      overlay_plugin_bundles "$dest" "$plugin_name" "$PLUGIN_BUNDLE_ROOT"
+    elif [[ -f "$checkout/scripts/plugin-bundles.txt" && -f "$trusted_root/scripts/assemble-plugins.sh" && -d "$checkout/plugins/$plugin_name" ]]; then
       local rel_out=".dist/eval-copy.$$" err_out=""
       rm -rf "${checkout:?}/${rel_out:?}"
       if ! err_out="$(bash "$trusted_root/scripts/assemble-plugins.sh" --plugin "$plugin_name" --out-dir "$rel_out" --root "$checkout" 2>&1)"; then
