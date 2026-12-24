@@ -141,16 +141,11 @@ describe("parseBundleManifest", () => {
     );
     assert.throws(
       () =>
-        parseBundleManifest(
-          "lib/a.sh plugins/alpha/lib/a.sh\nlib/b.sh plugins/alpha/lib/a.sh\n",
-        ),
+        parseBundleManifest("lib/a.sh plugins/alpha/lib/a.sh\nlib/b.sh plugins/alpha/lib/a.sh\n"),
       /duplicate destination/u,
     );
     assert.throws(
-      () =>
-        parseBundleManifest(
-          "plugins/alpha/lib/a.sh plugins/alpha/lib/a.sh\n",
-        ),
+      () => parseBundleManifest("plugins/alpha/lib/a.sh plugins/alpha/lib/a.sh\n"),
       /canonical and destination must differ/u,
     );
     assert.throws(
@@ -223,7 +218,9 @@ describe("parseBundleParts and expandBundleManifestWithParts", () => {
       "spelling",
     ]);
     assert.deepEqual(
-      expanded.pluginsByCanonical.get("docs/contracts/ecosystem-resolution/ecosystem-org-record.sh"),
+      expanded.pluginsByCanonical.get(
+        "docs/contracts/ecosystem-resolution/ecosystem-org-record.sh",
+      ),
       ["actionlint", "source-control"],
     );
     assert.equal(

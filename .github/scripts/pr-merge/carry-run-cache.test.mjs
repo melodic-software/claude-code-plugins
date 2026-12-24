@@ -3,10 +3,10 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { tempDir } from "../lib/github-test-helpers.mjs";
 import { carry, main, read, withCarried } from "./carry-run-cache.mjs";
 import { forgetMainTip } from "./head-ref-map.mjs";
 import { mainCall } from "./on-main.fixture.mjs";
-import { tempDir } from "../lib/github-test-helpers.mjs";
 
 const REPO = "example-org/example-repo";
 const NOW = Date.parse("2026-10-19T12:00:00+00:00");
@@ -59,7 +59,9 @@ test("trims a run record's repositories to their names, keeping every other fiel
   const full = { full_name: REPO, id: 1, owner: { login: "o" }, description: "x".repeat(99) };
   const kept = carry(
     {
-      "run-record": { [`${REPO}|7`]: entry(origin(7, { repository: full, head_repository: { ...full } })) },
+      "run-record": {
+        [`${REPO}|7`]: entry(origin(7, { repository: full, head_repository: { ...full } })),
+      },
       "carried-run-record": { [`${REPO}|6`]: entry(origin(6)) },
     },
     opts,
@@ -152,16 +154,29 @@ test("drops a head ref or run head of no known shape", () => {
 
 test("drops an entry dated in the future, with no zone, or past the 90-day retention", () => {
   const key = `${REPO}|${MAIN_SHA}...main`;
-  for (const at of ["2026-10-19T13:00:00+00:00", "2026-10-19T11:00:00", "2026-07-20T11:59:00+00:00"]) {
-    assert.deepEqual(carry({ "on-branch": { [key]: entry(true, at) } }, opts)["carried-on-branch"], {}, at);
+  for (const at of [
+    "2026-10-19T13:00:00+00:00",
+    "2026-10-19T11:00:00",
+    "2026-07-20T11:59:00+00:00",
+  ]) {
+    assert.deepEqual(
+      carry({ "on-branch": { [key]: entry(true, at) } }, opts)["carried-on-branch"],
+      {},
+      at,
+    );
   }
   assert.deepEqual(
-    Object.keys(carry({ "on-branch": { [key]: entry(true, "2026-07-22T12:00:00+00:00") } }, opts)["carried-on-branch"]),
+    Object.keys(
+      carry({ "on-branch": { [key]: entry(true, "2026-07-22T12:00:00+00:00") } }, opts)[
+        "carried-on-branch"
+      ],
+    ),
     [key],
   );
 });
 
-const laneKey = (id, attempts = 1, suffix = "claude-review-status") => `${REPO}|${id}|${attempts}|${suffix}|v2`;
+const laneKey = (id, attempts = 1, suffix = "claude-review-status") =>
+  `${REPO}|${id}|${attempts}|${suffix}|v2`;
 const laneRun = (id, attempts = 1) => ({
   updated_at: "2026-10-19T10:30:00Z",
   attempts: Array.from({ length: attempts }, (_, i) => ({
@@ -194,12 +209,19 @@ test("drops a lane run of no known shape", () => {
     "another run's attempts": [laneKey(7), laneRun(8)],
     "fewer attempts than the key": [laneKey(7, 2), laneRun(7)],
     "no updated_at": [laneKey(7), { ...laneRun(7), updated_at: null }],
-    "jobs not a list": [laneKey(7), { ...laneRun(7), attempts: [{ ...laneRun(7).attempts[0], jobs: {} }] }],
+    "jobs not a list": [
+      laneKey(7),
+      { ...laneRun(7), attempts: [{ ...laneRun(7).attempts[0], jobs: {} }] },
+    ],
     "a run id of no shape": [`${REPO}|07|1|claude-review-status|v2`, laneRun(7)],
-    "oversized": [laneKey(7), { ...laneRun(7), padding: "x".repeat(70_000) }],
+    oversized: [laneKey(7), { ...laneRun(7), padding: "x".repeat(70_000) }],
   };
   for (const [label, [key, value]] of Object.entries(forgeries)) {
-    assert.deepEqual(carry({ "lane-run": { [key]: entry(value) } }, opts)["carried-lane-run"], {}, label);
+    assert.deepEqual(
+      carry({ "lane-run": { [key]: entry(value) } }, opts)["carried-lane-run"],
+      {},
+      label,
+    );
   }
 });
 
@@ -207,14 +229,24 @@ test("keeps lane runs read in the last 30 days, the 400 newest", () => {
   const day = 86_400_000;
   const old = new Date(NOW - 31 * day).toISOString();
   const recent = new Date(NOW - 29 * day).toISOString();
-  const aged = carry({ "lane-run": { [laneKey(7)]: entry(laneRun(7), old), [laneKey(8)]: entry(laneRun(8), recent) } }, opts);
+  const aged = carry(
+    {
+      "lane-run": { [laneKey(7)]: entry(laneRun(7), old), [laneKey(8)]: entry(laneRun(8), recent) },
+    },
+    opts,
+  );
   assert.deepEqual(Object.keys(aged["carried-lane-run"]), [laneKey(8)]);
   const many = Object.fromEntries(
-    Array.from({ length: 450 }, (_, i) => [laneKey(i + 1), entry(laneRun(i + 1), new Date(NOW - (i + 1) * 60_000).toISOString())]),
+    Array.from({ length: 450 }, (_, i) => [
+      laneKey(i + 1),
+      entry(laneRun(i + 1), new Date(NOW - (i + 1) * 60_000).toISOString()),
+    ]),
   );
   const kept = Object.keys(carry({ "lane-run": many }, opts)["carried-lane-run"]);
   assert.equal(kept.length, 400);
-  assert.ok(kept.includes(laneKey(1)) && kept.includes(laneKey(400)) && !kept.includes(laneKey(401)));
+  assert.ok(
+    kept.includes(laneKey(1)) && kept.includes(laneKey(400)) && !kept.includes(laneKey(401)),
+  );
 });
 
 test("carries file to file, and writes nothing when the file is missing or unreadable", (t) => {
@@ -235,7 +267,13 @@ test("carries file to file, and writes nothing when the file is missing or unrea
   assert.match(logs.at(-1), /^::warning::the run cache was not carried: /);
   assert.equal(existsSync(output), false);
 
-  writeFileSync(from, JSON.stringify({ "trusted-humans": { [REPO]: entry([1]) }, "run-record": { [`${REPO}|7`]: entry(origin(7)) } }));
+  writeFileSync(
+    from,
+    JSON.stringify({
+      "trusted-humans": { [REPO]: entry([1]) },
+      "run-record": { [`${REPO}|7`]: entry(origin(7)) },
+    }),
+  );
   main(env, NOW);
   assert.deepEqual(JSON.parse(readFileSync(to, "utf8")), {
     "carried-run-record": { [`${REPO}|7`]: entry(origin(7)) },
@@ -243,7 +281,10 @@ test("carries file to file, and writes nothing when the file is missing or unrea
     "carried-on-branch": {},
     "carried-lane-run": {},
   });
-  assert.equal(logs.at(-1), "carried-run-record=1 carried-fail-head-ref=0 carried-on-branch=0 carried-lane-run=0");
+  assert.equal(
+    logs.at(-1),
+    "carried-run-record=1 carried-fail-head-ref=0 carried-on-branch=0 carried-lane-run=0",
+  );
   assert.equal(readFileSync(output, "utf8"), "carried=true\nkept=true\n");
 });
 
@@ -257,7 +298,10 @@ const wf = (id, event, headSha = String(id).padStart(40, "a")) => ({
   head_sha: headSha,
 });
 
-async function readRun(t, { pages = [[]], files = {}, verify = {}, offMain = [], fail, planted, mainTag = false } = {}) {
+async function readRun(
+  t,
+  { pages = [[]], files = {}, verify = {}, offMain = [], fail, planted, mainTag = false } = {},
+) {
   forgetMainTip();
   const dir = tempDir("carry-run-cache-read-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -266,7 +310,9 @@ async function readRun(t, { pages = [[]], files = {}, verify = {}, offMain = [],
   const downloads = [];
   const actions = async (method, url) => {
     if (fail) throw fail;
-    const page = /\/actions\/workflows\/example-merge\.yml\/runs\?branch=main&.*&page=(\d+)$/.exec(url)?.[1];
+    const page = /\/actions\/workflows\/example-merge\.yml\/runs\?branch=main&.*&page=(\d+)$/.exec(
+      url,
+    )?.[1];
     if (page) return { workflow_runs: pages[Number(page) - 1] ?? [] };
     const onMain = mainCall(url, { offMain, mainTag });
     if (onMain !== undefined) return onMain;
@@ -289,7 +335,16 @@ async function readRun(t, { pages = [[]], files = {}, verify = {}, offMain = [],
   };
   const logs = [];
   t.mock.method(console, "log", (line) => logs.push(String(line)));
-  await read({ env: { GITHUB_REPOSITORY: REPO, GITHUB_RUN_ID: "999", CARRY_TO: to, CARRY_WORKFLOW_PATH: TEST_WORKFLOW }, actions, download });
+  await read({
+    env: {
+      GITHUB_REPOSITORY: REPO,
+      GITHUB_RUN_ID: "999",
+      CARRY_TO: to,
+      CARRY_WORKFLOW_PATH: TEST_WORKFLOW,
+    },
+    actions,
+    download,
+  });
   t.mock.restoreAll();
   return { written: existsSync(to) ? readFileSync(to, "utf8") : undefined, downloads, logs };
 }
@@ -304,7 +359,14 @@ test("read takes the carried file from the newest trusted run on main only", asy
     "skip-unchanged": { 12: { at: AT, value: { reason: "risk:MED" } } },
   });
   const result = await readRun(t, {
-    pages: [[wf(999, "schedule"), wf(10, "pull_request_target"), wf(9, "workflow_dispatch"), wf(8, "schedule")]],
+    pages: [
+      [
+        wf(999, "schedule"),
+        wf(10, "pull_request_target"),
+        wf(9, "workflow_dispatch"),
+        wf(8, "schedule"),
+      ],
+    ],
     files: { 10: "{}", 9: "{}", 8: kept },
     offMain: [wf(9).head_sha],
   });
@@ -313,7 +375,9 @@ test("read takes the carried file from the newest trusted run on main only", asy
 });
 
 test("read removes a file already at its path and never reads it", async (t) => {
-  const planted = JSON.stringify({ "carried-on-branch": { [`${REPO}|${MAIN_SHA}...main`]: entry(true) } });
+  const planted = JSON.stringify({
+    "carried-on-branch": { [`${REPO}|${MAIN_SHA}...main`]: entry(true) },
+  });
   for (const options of [
     { planted },
     { planted, pages: [[wf(8, "schedule")]], files: { 8: "not json" } },
@@ -372,11 +436,18 @@ test("read adds the verify file's carried sections to the merge file, every othe
     "carried-on-branch": {},
     "skip-unchanged": skip,
   });
-  assert.equal(JSON.stringify(written["skip-unchanged"]), JSON.stringify(JSON.parse(mergeFile)["skip-unchanged"]));
+  assert.equal(
+    JSON.stringify(written["skip-unchanged"]),
+    JSON.stringify(JSON.parse(mergeFile)["skip-unchanged"]),
+  );
 });
 
 test("read writes the merge file as it is when the verify file does not read", async (t) => {
-  const result = await readRun(t, { pages: [[wf(8, "schedule")]], files: { 8: mergeFile }, verify: { 8: "not json" } });
+  const result = await readRun(t, {
+    pages: [[wf(8, "schedule")]],
+    files: { 8: mergeFile },
+    verify: { 8: "not json" },
+  });
   assert.equal(result.written, mergeFile);
   assert.ok(warned(result, READS_NOT_CARRIED));
 });
@@ -413,14 +484,25 @@ test("read yields the carried sections of a run holding only one of the two file
 
 test("read takes no verify file from an untrusted run or one off main", async (t) => {
   const result = await readRun(t, {
-    pages: [[wf(11, "pull_request_target"), wf(10, "push"), wf(9, "workflow_dispatch"), wf(8, "schedule")]],
+    pages: [
+      [
+        wf(11, "pull_request_target"),
+        wf(10, "push"),
+        wf(9, "workflow_dispatch"),
+        wf(8, "schedule"),
+      ],
+    ],
     files: { 8: mergeFile },
     verify: { 11: verifyFile, 10: verifyFile, 9: verifyFile },
     offMain: [wf(9).head_sha],
   });
   assert.deepEqual(result.downloads, [8]);
   assert.equal(result.written, mergeFile);
-  const tagged = await readRun(t, { pages: [[wf(8, "schedule")]], verify: { 8: verifyFile }, mainTag: true });
+  const tagged = await readRun(t, {
+    pages: [[wf(8, "schedule")]],
+    verify: { 8: verifyFile },
+    mainTag: true,
+  });
   assert.deepEqual(tagged.downloads, []);
   assert.equal(tagged.written, undefined);
 });
@@ -430,7 +512,12 @@ test("keep reports kept=true only when it kept a read", (t) => {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const from = join(dir, "from.json");
   const output = join(dir, "output");
-  const env = { CARRY_FROM: from, CARRY_TO: join(dir, "to.json"), GITHUB_REPOSITORY: REPO, GITHUB_OUTPUT: output };
+  const env = {
+    CARRY_FROM: from,
+    CARRY_TO: join(dir, "to.json"),
+    GITHUB_REPOSITORY: REPO,
+    GITHUB_OUTPUT: output,
+  };
   t.mock.method(console, "log", () => {});
   writeFileSync(from, JSON.stringify({ "trusted-humans": { [REPO]: entry([1]) } }));
   main(env, NOW);
@@ -452,17 +539,30 @@ test("a second tick starts its run cache from the first tick's verifier reads", 
   };
   const merge = keep({ "trusted-humans": { [REPO]: entry([1]) } }, "merge");
   const mergeWithSkip = JSON.stringify({ ...JSON.parse(merge.text), "skip-unchanged": skip });
-  const arm = keep({ "run-record": { [`${REPO}|7`]: entry(origin(7)) }, "on-branch": { [`${REPO}|${MAIN_SHA}...main`]: entry(true) } }, "arm");
+  const arm = keep(
+    {
+      "run-record": { [`${REPO}|7`]: entry(origin(7)) },
+      "on-branch": { [`${REPO}|${MAIN_SHA}...main`]: entry(true) },
+    },
+    "arm",
+  );
   assert.equal(merge.output, "carried=true\n");
   assert.equal(arm.output, "carried=true\nkept=true\n");
   t.mock.restoreAll();
 
-  const next = await readRun(t, { pages: [[wf(8, "schedule")]], files: { 8: mergeWithSkip }, verify: { 8: arm.text } });
+  const next = await readRun(t, {
+    pages: [[wf(8, "schedule")]],
+    files: { 8: mergeWithSkip },
+    verify: { 8: arm.text },
+  });
   const from = join(dir, "next-carried.json");
   writeFileSync(from, next.written);
   const runCache = join(dir, "next-run-cache.json");
   t.mock.method(console, "log", (line) => logs.push(String(line)));
   main({ CARRY_FROM: from, CARRY_TO: runCache, GITHUB_REPOSITORY: REPO }, NOW);
-  assert.equal(logs.at(-1), "carried-run-record=1 carried-fail-head-ref=0 carried-on-branch=1 carried-lane-run=0");
+  assert.equal(
+    logs.at(-1),
+    "carried-run-record=1 carried-fail-head-ref=0 carried-on-branch=1 carried-lane-run=0",
+  );
   assert.deepEqual(JSON.parse(next.written)["skip-unchanged"], skip);
 });

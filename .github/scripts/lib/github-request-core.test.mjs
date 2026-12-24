@@ -25,7 +25,8 @@ import {
 import * as githubRest from "./github-rest.mjs";
 
 const LIB_DIR = fileURLToPath(new URL(".", import.meta.url));
-const quietLatch = () => createRateLimitLatch({ log: () => {}, fail: () => {}, limits: () => ({}), stopFile: null });
+const quietLatch = () =>
+  createRateLimitLatch({ log: () => {}, fail: () => {}, limits: () => ({}), stopFile: null });
 
 test("github-request-core owns base headers and API version; no other non-test .mjs in .github/scripts/lib builds them", () => {
   assert.equal(GITHUB_API_URL, "https://api.github.com");
@@ -34,12 +35,15 @@ test("github-request-core owns base headers and API version; no other non-test .
     Authorization: "Bearer tok",
     "X-GitHub-Api-Version": "2022-11-28",
   });
-  assert.deepEqual(githubHeaders("tok", { hasBody: true, extra: { Accept: "application/vnd.github.diff" } }), {
-    Accept: "application/vnd.github.diff",
-    Authorization: "Bearer tok",
-    "X-GitHub-Api-Version": "2022-11-28",
-    "Content-Type": "application/json",
-  });
+  assert.deepEqual(
+    githubHeaders("tok", { hasBody: true, extra: { Accept: "application/vnd.github.diff" } }),
+    {
+      Accept: "application/vnd.github.diff",
+      Authorization: "Bearer tok",
+      "X-GitHub-Api-Version": "2022-11-28",
+      "Content-Type": "application/json",
+    },
+  );
   assert.deepEqual(githubHeaders("tok", { hasBody: true, lowercase: true }), {
     accept: "application/vnd.github+json",
     authorization: "Bearer tok",
@@ -47,13 +51,22 @@ test("github-request-core owns base headers and API version; no other non-test .
     "content-type": "application/json",
   });
   const others = readdirSync(LIB_DIR).filter(
-    (name) => name.endsWith(".mjs") && !name.endsWith(".test.mjs") && name !== "github-request-core.mjs",
+    (name) =>
+      name.endsWith(".mjs") && !name.endsWith(".test.mjs") && name !== "github-request-core.mjs",
   );
   for (const name of others) {
     const source = readFileSync(join(LIB_DIR, name), "utf8");
     assert.doesNotMatch(source, /["']2022-11-28["']/, `${name} must not hardcode API version`);
-    assert.doesNotMatch(source, /["']application\/vnd\.github\+json["']/, `${name} must not hardcode Accept header`);
-    assert.doesNotMatch(source, /["']x-github-api-version["']/i, `${name} must not hardcode X-GitHub-Api-Version`);
+    assert.doesNotMatch(
+      source,
+      /["']application\/vnd\.github\+json["']/,
+      `${name} must not hardcode Accept header`,
+    );
+    assert.doesNotMatch(
+      source,
+      /["']x-github-api-version["']/i,
+      `${name} must not hardcode X-GitHub-Api-Version`,
+    );
   }
 });
 
@@ -90,7 +103,10 @@ test("failedAnswer and responseDetail scrub exact token, GitHub tokens, and Anth
     },
   });
   const detail = await responseDetail(res, { token: custom });
-  assert.match(detail, /^status=502 x-ratelimit-remaining=10 x-ratelimit-reset=1800000000 x-ratelimit-resource=core retry-after=5 body=/);
+  assert.match(
+    detail,
+    /^status=502 x-ratelimit-remaining=10 x-ratelimit-reset=1800000000 x-ratelimit-resource=core retry-after=5 body=/,
+  );
   assert.doesNotMatch(detail, /ghs_|github_pat_|sk-ant-|opaque-custom-secret-value/);
   assert.match(detail, /\[redacted\] \[redacted\] \[redacted\] \[redacted\] 50%25/);
   assert.equal(detailSuffix(new GitHubError(502, "GET /x", detail)), ` [${detail}]`);
@@ -137,11 +153,17 @@ test("all three clients throw GitHubError with status and redacted detail, and i
     ];
     if (status !== 429) {
       t.mock.method(globalThis, "fetch", fetchStub);
-      const rest = githubRest.budgetedClient({ GITHUB_API_URL: "https://api.test", GITHUB_TOKEN: secret });
+      const rest = githubRest.budgetedClient({
+        GITHUB_API_URL: "https://api.test",
+        GITHUB_TOKEN: secret,
+      });
       errors.push(await rest("POST", "/repos/o/r/issues", {}).catch((e) => e));
     }
     for (const err of errors) {
-      assert.ok(err instanceof GitHubError, `expected GitHubError for status ${status}, got ${err?.name}`);
+      assert.ok(
+        err instanceof GitHubError,
+        `expected GitHubError for status ${status}, got ${err?.name}`,
+      );
       assert.equal(err.name, "GitHubError");
       assert.equal(err.status, status);
       assert.equal(typeof err.detail, "string");
@@ -173,14 +195,20 @@ test("all three clients throw GitHubError with status and redacted detail, and i
         console.log("OK_429");
       `,
     ],
-    { encoding: "utf8", env: { ...process.env, RESOLVED_CONFIG: "", RUNNER_TEMP: "", API_BUDGET_HOLD: "" } },
+    {
+      encoding: "utf8",
+      env: { ...process.env, RESOLVED_CONFIG: "", RUNNER_TEMP: "", API_BUDGET_HOLD: "" },
+    },
   );
   assert.equal(rest429.status, 1, "rate-guard sets exitCode=1 on HTTP 429");
   assert.equal(rest429.stderr, "");
   assert.match(rest429.stdout, /\bOK_429\b/);
 
   assert.equal(isFault(new RateLimitStop("GET /x", "core", 1800000000)), true);
-  assert.equal(isFault(Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNRESET" } })), true);
+  assert.equal(
+    isFault(Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNRESET" } })),
+    true,
+  );
   assert.equal(isFault(new Error("generic")), false);
 });
 
@@ -189,7 +217,8 @@ test("paginate supports numeric max, options object with key/max, null answers, 
   const list = async (_method, path) => {
     seen.push(path);
     const page = Number(new URL(path, "https://x").searchParams.get("page"));
-    const items = page < 3 ? Array.from({ length: 100 }, (_, i) => (page - 1) * 100 + i) : [200, 201];
+    const items =
+      page < 3 ? Array.from({ length: 100 }, (_, i) => (page - 1) * 100 + i) : [200, 201];
     return path.includes("wrapped") ? { entries: items } : items;
   };
   assert.equal((await paginate(list, "/repos/o/r/items")).length, 202);
@@ -199,10 +228,16 @@ test("paginate supports numeric max, options object with key/max, null answers, 
     "/repos/o/r/items?per_page=100&page=3",
   ]);
   seen.length = 0;
-  assert.equal((await paginate(list, "/repos/o/r/wrapped?state=open", { key: "entries", max: 5 })).length, 202);
+  assert.equal(
+    (await paginate(list, "/repos/o/r/wrapped?state=open", { key: "entries", max: 5 })).length,
+    202,
+  );
   assert.equal(seen[0], "/repos/o/r/wrapped?state=open&per_page=100&page=1");
   assert.deepEqual(await paginate(async () => null, "/repos/o/r/empty"), []);
-  await assert.rejects(paginate(list, "/repos/o/r/items?foo=1", 2), /^Error: \/repos\/o\/r\/items: more than 2 pages$/);
+  await assert.rejects(
+    paginate(list, "/repos/o/r/items?foo=1", 2),
+    /^Error: \/repos\/o\/r\/items: more than 2 pages$/,
+  );
 });
 
 test("requestGitHub handles GET 404 when allow404 is true and omits body when undefined", async () => {
@@ -211,10 +246,26 @@ test("requestGitHub handles GET 404 when allow404 is true and omits body when un
     seen.push({ url, init });
     return new Response("", { status: 404 });
   };
-  assert.equal(await requestGitHub({ send, url: "https://api.test/x", method: "GET", token: "tok", allow404: true }), null);
+  assert.equal(
+    await requestGitHub({
+      send,
+      url: "https://api.test/x",
+      method: "GET",
+      token: "tok",
+      allow404: true,
+    }),
+    null,
+  );
   assert.equal("body" in seen[0].init, false);
   await assert.rejects(
-    requestGitHub({ send, url: "https://api.test/x", method: "POST", token: "tok", body: { a: 1 }, allow404: true }),
+    requestGitHub({
+      send,
+      url: "https://api.test/x",
+      method: "POST",
+      token: "tok",
+      body: { a: 1 },
+      allow404: true,
+    }),
     (err) => err instanceof GitHubError && err.status === 404,
   );
   assert.equal(seen[1].init.body, '{"a":1}');

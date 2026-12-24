@@ -19,10 +19,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../../..");
 const WORKFLOW = path.join(ROOT, ".github/workflows/pr-require-checks.yml");
 const MERGE_HOLDS = path.join(ROOT, ".github/scripts/pr-merge/merge-holds.mjs");
-const HOLD_PATH_CLASSES = path.join(
-  ROOT,
-  ".github/scripts/pr-merge/hold-path-classes.json",
-);
+const HOLD_PATH_CLASSES = path.join(ROOT, ".github/scripts/pr-merge/hold-path-classes.json");
 const SHA = "a".repeat(40);
 const APP_ID = "42001";
 
@@ -46,16 +43,10 @@ function seedFixture({
     recursive: true,
   });
   if (workItemsYaml !== null) {
-    writeFileSync(
-      path.join(baseConfig, "docs/conventions/work-items.yaml"),
-      workItemsYaml,
-    );
+    writeFileSync(path.join(baseConfig, "docs/conventions/work-items.yaml"), workItemsYaml);
   }
   if (pipelineYaml !== null) {
-    writeFileSync(
-      path.join(baseConfig, "docs/conventions/pr-pipeline.yaml"),
-      pipelineYaml,
-    );
+    writeFileSync(path.join(baseConfig, "docs/conventions/pr-pipeline.yaml"), pipelineYaml);
   }
   if (!omitMergeHolds) {
     const dest = path.join(baseConfig, ".github/scripts/pr-merge/merge-holds.mjs");
@@ -100,9 +91,7 @@ test("resolves hold labels, baseline file, switch value, and active kill switch 
   assert.equal(res.options["kill-switch-active"], false);
   assert.equal(res.options["automation-app-id"], Number(APP_ID));
   assert.equal(res.options["require-linked-issue-for-app"], true);
-  assert.deepEqual(res.options["baseline-only-files"], [
-    "docs/baselines/perf.json",
-  ]);
+  assert.deepEqual(res.options["baseline-only-files"], ["docs/baselines/perf.json"]);
   assert.equal(res.options["check-linked-issue-trust"], true);
   assert.equal(res.options["untrusted-label-pattern"], "untrusted");
   assert.equal(res.options["block-bot-untrusted-removal"], true);
@@ -217,8 +206,7 @@ test("fails closed on invalid BASE_SHA, missing merge-holds.mjs, missing exports
     /cannot read the human-gated role label/u,
   );
   const badRoleLabel = seedFixture({
-    workItemsYaml:
-      "tracker:\n  config:\n    role_labels:\n      human-gated: [1]\n",
+    workItemsYaml: "tracker:\n  config:\n    role_labels:\n      human-gated: [1]\n",
   });
   await assert.rejects(
     () =>
@@ -256,7 +244,9 @@ test("the hold check is skipped only when GitHub says that the merge group's pul
   ]) {
     const { outputs, log } = await resolve(() => answer);
     assert.deepEqual(outputs, { "merge-group-exit": exit });
-    assert.deepEqual(log, [`::notice::${exit}, so this merge group has nothing left to hold back.`]);
+    assert.deepEqual(log, [
+      `::notice::${exit}, so this merge group has nothing left to hold back.`,
+    ]);
   }
 
   const { outputs: queued } = await resolve(() => PULL_REQUEST_ANSWERS.queued);
@@ -295,43 +285,29 @@ test("the step reads the pull request through gh and writes one output when the 
     },
   });
   assert.equal(readFileSync(outputs, "utf8"), "merge-group-exit=#20 is already merged\n");
-  assert.match(readFileSync(calls, "utf8"), /-f\no=melodic-software\n-f\nr=claude-code-plugins\n-F\nn=20\n/u);
+  assert.match(
+    readFileSync(calls, "utf8"),
+    /-f\no=melodic-software\n-f\nr=claude-code-plugins\n-F\nn=20\n/u,
+  );
 });
 
 test("writeGithubOutputs writes single-line pairs and refuses multiline values", () => {
   const dir = tempDir("gh-out-");
   const out = path.join(dir, "out.txt");
   writeGithubOutputs(out, { "hold-labels": "do-not-merge", "kill-switch-active": "false" });
-  assert.equal(
-    readFileSync(out, "utf8"),
-    "hold-labels=do-not-merge\nkill-switch-active=false\n",
-  );
-  assert.throws(
-    () => writeGithubOutputs(out, { bad: "line1\nline2" }),
-    /refusing multiline/u,
-  );
+  assert.equal(readFileSync(out, "utf8"), "hold-labels=do-not-merge\nkill-switch-active=false\n");
+  assert.throws(() => writeGithubOutputs(out, { bad: "line1\nline2" }), /refusing multiline/u);
 });
 
 test("pr-require-checks.yml wires check-queue-holds@main and kill-switch pin check before Aggregate lane results", () => {
   const wf = readFileSync(WORKFLOW, "utf8");
   const ciStatus = wf.slice(wf.indexOf("\n  ci-status:\n"));
   assert.match(ciStatus, /issues: read/u);
-  assert.match(
-    ciStatus,
-    /LANES_APP_ID:\s*\$\{\{\s*vars\.AUTOMATION_LANES_APP_SENDER_ID\s*\}\}/u,
-  );
-  const baseCfgIdx = ciStatus.indexOf(
-    "- name: Check out the base commit's hold config",
-  );
-  const standardsIdx = ciStatus.indexOf(
-    "- name: Check out the run's standards commit",
-  );
-  const resolveIdx = ciStatus.indexOf(
-    "- name: Resolve merge-group hold options",
-  );
-  const holdIdx = ciStatus.indexOf(
-    "- name: Fail a queued pull request carrying a hold label",
-  );
+  assert.match(ciStatus, /LANES_APP_ID:\s*\$\{\{\s*vars\.AUTOMATION_LANES_APP_SENDER_ID\s*\}\}/u);
+  const baseCfgIdx = ciStatus.indexOf("- name: Check out the base commit's hold config");
+  const standardsIdx = ciStatus.indexOf("- name: Check out the run's standards commit");
+  const resolveIdx = ciStatus.indexOf("- name: Resolve merge-group hold options");
+  const holdIdx = ciStatus.indexOf("- name: Fail a queued pull request carrying a hold label");
   const pinIdx = ciStatus.indexOf(
     "- name: Fail a lanes-armed pull request when the kill switch is on",
   );

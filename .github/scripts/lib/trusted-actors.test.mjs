@@ -4,15 +4,27 @@ import { join } from "node:path";
 import test from "node:test";
 
 import { tempDir } from "./github-test-helpers.mjs";
-
 import { LIST_FIXTURE, listCommits } from "./trusted-actors.fixtures.mjs";
-import { listBlob, listChangedAt, loadTrustedList, STANDARDS_LIST_PATH, trustedListPath } from "./trusted-actors.mjs";
+import {
+  listBlob,
+  listChangedAt,
+  loadTrustedList,
+  STANDARDS_LIST_PATH,
+  trustedListPath,
+} from "./trusted-actors.mjs";
 
 test("the list is read from the standards checkout STANDARDS_DIR names, else the path the workflow gives; with neither it throws", () => {
   assert.equal(STANDARDS_LIST_PATH, "components/trusted-actors/trusted-actors.json");
-  assert.equal(trustedListPath({ STANDARDS_DIR: "/s" }, "/given"), "/s/components/trusted-actors/trusted-actors.json");
+  assert.equal(
+    trustedListPath({ STANDARDS_DIR: "/s" }, "/given"),
+    "/s/components/trusted-actors/trusted-actors.json",
+  );
   assert.equal(trustedListPath({}, "/given"), "/given");
-  for (const [env, given] of [[{}, undefined], [{ STANDARDS_DIR: "" }, ""], [{ BASE_PATH: "/b" }, undefined]]) {
+  for (const [env, given] of [
+    [{}, undefined],
+    [{ STANDARDS_DIR: "" }, ""],
+    [{ BASE_PATH: "/b" }, undefined],
+  ]) {
     assert.throws(() => trustedListPath(env, given), /STANDARDS_DIR is unset/, JSON.stringify(env));
   }
 });
@@ -37,13 +49,20 @@ const FIXTURES = {
   "actor-null": doc([null, h]),
   "id-zero": doc([{ ...h, id: 0 }]),
   "id-negative": doc([{ ...h, id: -3 }]),
-  "id-string": doc([{ ...h, id: "7" }, { ...b, id: "8" }, { ...d, id: "9" }]),
+  "id-string": doc([
+    { ...h, id: "7" },
+    { ...b, id: "8" },
+    { ...d, id: "9" },
+  ]),
   "id-float": doc([{ ...h, id: 1.5 }]),
   "id-unsafe": doc([{ ...h, id: 2 ** 60 }]),
   "kind-unknown": doc([{ ...h, kind: "robot" }]),
   "login-number": doc([{ ...h, login: 5 }]),
   "login-case": doc([h, { id: 10, login: "OWNER", kind: "human" }]),
-  "bot-as-human": doc([{ ...b, kind: "human" }, { ...d, kind: "human" }]),
+  "bot-as-human": doc([
+    { ...b, kind: "human" },
+    { ...d, kind: "human" },
+  ]),
   "no-bots": doc([h]),
 };
 
@@ -71,7 +90,16 @@ const RECORDED_ON_MAIN = {
   "kind-unknown": ["!Error"],
   "login-number": ["!Error"],
   "login-case": [{ ids: [7, 10], humans: [7, 10], logins: [["owner", 10]] }],
-  "bot-as-human": [{ ids: [8, 9], humans: [8, 9], logins: [["claude[bot]", 8], ["dependabot[bot]", 9]] }],
+  "bot-as-human": [
+    {
+      ids: [8, 9],
+      humans: [8, 9],
+      logins: [
+        ["claude[bot]", 8],
+        ["dependabot[bot]", 9],
+      ],
+    },
+  ],
   "no-bots": [{ ids: [7], humans: [7], logins: [["owner", 7]] }],
 };
 
@@ -98,7 +126,11 @@ test("every reader returns what main returned on each malformed list", () => {
     }
     const got = readers(path);
     RECORDED_ON_MAIN[name].forEach((want, i) => {
-      assert.deepEqual(got[i], want, `${COLUMNS[i]} on the ${name} list returns what main returned ("!Name" is a throw)`);
+      assert.deepEqual(
+        got[i],
+        want,
+        `${COLUMNS[i]} on the ${name} list returns what main returned ("!Name" is a throw)`,
+      );
     });
   }
 });
@@ -113,8 +145,14 @@ test("on the captured standards list loadTrustedList matches the fixture JSON in
     .sort((a, b) => a - b);
   const list = loadTrustedList(path);
   assert.ok(expectedHumans.length > 0, "the fixture names a person");
-  assert.deepEqual([...list.ids].sort((a, b) => a - b), expectedIds);
-  assert.deepEqual([...list.humans].sort((a, b) => a - b), expectedHumans);
+  assert.deepEqual(
+    [...list.ids].sort((a, b) => a - b),
+    expectedIds,
+  );
+  assert.deepEqual(
+    [...list.humans].sort((a, b) => a - b),
+    expectedHumans,
+  );
 });
 
 test("listBlob is git's blob id of the bytes", () => {
@@ -130,7 +168,9 @@ test("listChangedAt reads the newest commit touching the list at the standards c
     return answer;
   };
   assert.equal(await listChangedAt(answering(listCommits()), sha), "2026-11-21T21:52:10Z");
-  assert.deepEqual(reads, [`GET /repos/melodic-software/standards/commits?path=${STANDARDS_LIST_PATH}&sha=${sha}&per_page=1`]);
+  assert.deepEqual(reads, [
+    `GET /repos/melodic-software/standards/commits?path=${STANDARDS_LIST_PATH}&sha=${sha}&per_page=1`,
+  ]);
   assert.equal(await listChangedAt(answering([]), sha), "", "no commit touches the list");
   for (const answer of [null, {}, [{ commit: {} }], listCommits("not a time")]) {
     await assert.rejects(listChangedAt(answering(answer), sha), undefined, JSON.stringify(answer));

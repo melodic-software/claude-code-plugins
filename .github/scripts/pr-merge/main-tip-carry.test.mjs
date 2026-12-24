@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { tempDir } from "../lib/github-test-helpers.mjs";
 import { forgetMainTip, onMain } from "./head-ref-map.mjs";
 import { mainCall, TIP } from "./on-main.fixture.mjs";
 import { sharedReads } from "./rotation.mjs";
-import { tempDir } from "../lib/github-test-helpers.mjs";
 
 const REPO = "melodic-software/claude-code-plugins";
 
@@ -20,9 +20,16 @@ async function sweep(env, processes) {
   for (let n = 0; n < processes; n += 1) {
     forgetMainTip();
     const actions = sharedReads(client, shared);
-    answers.push(await onMain({ repo: REPO, actions, sha: "7".repeat(40), env }), await onMain({ repo: REPO, actions, sha: "9".repeat(40), env }));
+    answers.push(
+      await onMain({ repo: REPO, actions, sha: "7".repeat(40), env }),
+      await onMain({ repo: REPO, actions, sha: "9".repeat(40), env }),
+    );
   }
-  return { answers, refs: calls.filter((url) => url.includes("/git/ref/")).length, compares: calls.filter((url) => url.includes("/compare/")).length };
+  return {
+    answers,
+    refs: calls.filter((url) => url.includes("/git/ref/")).length,
+    compares: calls.filter((url) => url.includes("/compare/")).length,
+  };
 }
 
 test("a sweep's four reader processes read the 404 tag once each and main once, and with PR_MERGE_MAIN_TIP no ref, deciding the same", async () => {

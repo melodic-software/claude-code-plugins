@@ -1,11 +1,20 @@
 // test-scope: scripts/lane-transcripts/envelope.mjs scripts/lane-transcripts/keygen.mjs
 import assert from "node:assert/strict";
-import crypto from "node:crypto";
 import { spawnSync } from "node:child_process";
+import crypto from "node:crypto";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { NO_KEY, OpenError, openRecord, parsePrivateKey, parsePublicKey, SealError, sealRecord, VERSION } from "./envelope.mjs";
+import {
+  NO_KEY,
+  OpenError,
+  openRecord,
+  parsePrivateKey,
+  parsePublicKey,
+  SealError,
+  sealRecord,
+  VERSION,
+} from "./envelope.mjs";
 import { generate, main as keygenMain } from "./keygen.mjs";
 
 const KEYGEN_PATH = fileURLToPath(new URL("./keygen.mjs", import.meta.url));
@@ -18,7 +27,16 @@ test("envelope round-trips sealed payload and rejects tampered, truncated, wrong
 
   const payload = Buffer.from("transcript line 1\n");
   const sealed = sealRecord(pub, "transcript.jsonl", payload, "12345", "run_job");
-  const open = (overrides = {}) => openRecord({ recipient: priv, expected: [priv.keyId], name: "transcript.jsonl", record: sealed, runId: "12345", jobId: "run_job", ...overrides });
+  const open = (overrides = {}) =>
+    openRecord({
+      recipient: priv,
+      expected: [priv.keyId],
+      name: "transcript.jsonl",
+      record: sealed,
+      runId: "12345",
+      jobId: "run_job",
+      ...overrides,
+    });
   assert.deepEqual(open(), payload);
 
   assert.throws(() => open({ record: sealed.subarray(0, 10) }), /truncated/);
@@ -31,7 +49,10 @@ test("envelope round-trips sealed payload and rejects tampered, truncated, wrong
 
   const other = generate();
   const otherPriv = parsePrivateKey(other.privateText);
-  assert.throws(() => open({ recipient: otherPriv, expected: [priv.keyId, otherPriv.keyId] }), /sealed to a key other than/);
+  assert.throws(
+    () => open({ recipient: otherPriv, expected: [priv.keyId, otherPriv.keyId] }),
+    /sealed to a key other than/,
+  );
 
   assert.throws(() => open({ name: "other.jsonl" }), /does not open/);
 
@@ -43,10 +64,16 @@ test("envelope round-trips sealed payload and rejects tampered, truncated, wrong
 });
 
 test("parsePublicKey, parsePrivateKey, and sealRecord enforce key type, key id, and bound-context validation", () => {
-  assert.throws(() => parsePublicKey("x25519 0000000000000000 AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="), SealError);
+  assert.throws(
+    () => parsePublicKey("x25519 0000000000000000 AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="),
+    SealError,
+  );
   assert.throws(() => parsePrivateKey(""), { name: "Error", message: NO_KEY });
   assert.throws(() => parsePrivateKey("not-base64!"), { name: "Error", message: NO_KEY });
-  const ed25519 = crypto.generateKeyPairSync("ed25519").privateKey.export({ format: "der", type: "pkcs8" }).toString("base64");
+  const ed25519 = crypto
+    .generateKeyPairSync("ed25519")
+    .privateKey.export({ format: "der", type: "pkcs8" })
+    .toString("base64");
   assert.throws(() => parsePrivateKey(ed25519), OpenError);
 
   const pub = parsePublicKey(generate().publicLine);
@@ -59,7 +86,9 @@ test("keygen rejects missing/invalid flags, fd < 3, and closed descriptors", () 
   assert.throws(() => keygenMain([]), /usage:/);
   assert.throws(() => keygenMain(["--private-key-fd", "1"]), /fd 3 or above/);
   assert.throws(() => keygenMain(["--private-key-fd", "99"]), /not open/);
-  const proc = spawnSync(process.execPath, [KEYGEN_PATH, "--private-key-fd", "2"], { encoding: "utf8" });
+  const proc = spawnSync(process.execPath, [KEYGEN_PATH, "--private-key-fd", "2"], {
+    encoding: "utf8",
+  });
   assert.equal(proc.status, 2);
   assert.match(proc.stderr, /fd 3 or above/);
 });

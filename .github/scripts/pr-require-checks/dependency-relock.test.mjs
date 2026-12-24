@@ -5,16 +5,31 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { fixContentRefusal } from "../pr-unblock/dependency-classify.mjs";
-import { COMPILE_COMMAND, main, movePipPin, parseGroups, relockPatch, relockRequest, relockTarget } from "./dependency-relock.mjs";
-import { unifiedDiff } from "./unified-diff.mjs";
 import { tempDir } from "../lib/github-test-helpers.mjs";
+import { fixContentRefusal } from "../pr-unblock/dependency-classify.mjs";
+import {
+  COMPILE_COMMAND,
+  main,
+  movePipPin,
+  parseGroups,
+  relockPatch,
+  relockRequest,
+  relockTarget,
+} from "./dependency-relock.mjs";
+import { unifiedDiff } from "./unified-diff.mjs";
+
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const COMMAND = "uv pip compile requirements.in --universal --generate-hashes --python-version 3.12 -o requirements.txt";
-const TARGET = { directory: "plugins/explainer-video", name: "playwright", from: "1.65.1", to: "1.65.2" };
+const COMMAND =
+  "uv pip compile requirements.in --universal --generate-hashes --python-version 3.12 -o requirements.txt";
+const TARGET = {
+  directory: "plugins/explainer-video",
+  name: "playwright",
+  from: "1.65.1",
+  to: "1.65.2",
+};
 
 const SHARED_PIP_ENTRY = `version: 2
 updates:
@@ -46,7 +61,8 @@ updates:
           - "*"
 `;
 
-const IN = (version) => `# ManimCE with Typst for math.\nmanim[typst]==0.21.0\n# Frame capture for the stills renderer.\nplaywright==${version}\n`;
+const IN = (version) =>
+  `# ManimCE with Typst for math.\nmanim[typst]==0.21.0\n# Frame capture for the stills renderer.\nplaywright==${version}\n`;
 
 const RECORDED_UV_0_13_9_PLAYWRIGHT_HASHES = {
   "1.65.1": [
@@ -81,7 +97,9 @@ const TXT = (version, header = COMMAND) =>
     "    # via",
     "    #   manim",
     `playwright==${version} \\`,
-    ...RECORDED_UV_0_13_9_PLAYWRIGHT_HASHES[version].map((hash, i, all) => `    --hash=sha256:${hash}${i < all.length - 1 ? " \\" : ""}`),
+    ...RECORDED_UV_0_13_9_PLAYWRIGHT_HASHES[version].map(
+      (hash, i, all) => `    --hash=sha256:${hash}${i < all.length - 1 ? " \\" : ""}`,
+    ),
     "    # via -r requirements.in",
     "pycairo==1.29.1 \\",
     "    --hash=sha256:0c6159117680798da1457404b648e69b0a0eb23597b22f8a97315eaeea19f917",
@@ -103,39 +121,100 @@ const MEDIA_RENDER_BUMPED_EXPLAINER_VIDEO_LEFT = {
 const readFrom = (texts) => async (path) => texts[path] ?? null;
 
 test("parseGroups reads each group-by dependency-name group with its entry's directories", () => {
-  assert.deepEqual(parseGroups(SHARED_PIP_ENTRY), [{ name: "playwright", ecosystem: "pip", directories: ["plugins/explainer-video", "lib/media-render"], patterns: ["playwright"] }]);
-  assert.deepEqual(parseGroups(SHARED_PIP_ENTRY.replace("group-by: dependency-name", "group-by: other")), []);
+  assert.deepEqual(parseGroups(SHARED_PIP_ENTRY), [
+    {
+      name: "playwright",
+      ecosystem: "pip",
+      directories: ["plugins/explainer-video", "lib/media-render"],
+      patterns: ["playwright"],
+    },
+  ]);
+  assert.deepEqual(
+    parseGroups(SHARED_PIP_ENTRY.replace("group-by: dependency-name", "group-by: other")),
+    [],
+  );
   assert.deepEqual(parseGroups(""), []);
 });
 
 test("relockTarget names the directory the group left behind, at the version the bumped one pins", async () => {
-  assert.deepEqual(await relockTarget({ files: MEDIA_RENDER_BUMPED_EXPLAINER_VIDEO_LEFT.files, groups: parseGroups(SHARED_PIP_ENTRY), readText: readFrom(MEDIA_RENDER_BUMPED_EXPLAINER_VIDEO_LEFT.texts) }), {
-    directory: "plugins/explainer-video",
-    name: "playwright",
-    from: "1.65.1",
-    to: "1.65.2",
-  });
+  assert.deepEqual(
+    await relockTarget({
+      files: MEDIA_RENDER_BUMPED_EXPLAINER_VIDEO_LEFT.files,
+      groups: parseGroups(SHARED_PIP_ENTRY),
+      readText: readFrom(MEDIA_RENDER_BUMPED_EXPLAINER_VIDEO_LEFT.texts),
+    }),
+    {
+      directory: "plugins/explainer-video",
+      name: "playwright",
+      from: "1.65.1",
+      to: "1.65.2",
+    },
+  );
 });
 
 test("relockTarget names nothing when the directories already agree or the pull request bumped both", async () => {
   const groups = parseGroups(SHARED_PIP_ENTRY);
-  const agree = { ...MEDIA_RENDER_BUMPED_EXPLAINER_VIDEO_LEFT.texts, "plugins/explainer-video/requirements.in": IN("1.65.2") };
-  assert.equal(await relockTarget({ files: MEDIA_RENDER_BUMPED_EXPLAINER_VIDEO_LEFT.files, groups, readText: readFrom(agree) }), null);
-  const both = [...MEDIA_RENDER_BUMPED_EXPLAINER_VIDEO_LEFT.files, { filename: "plugins/explainer-video/requirements.txt", status: "modified" }];
-  assert.equal(await relockTarget({ files: both, groups, readText: readFrom(MEDIA_RENDER_BUMPED_EXPLAINER_VIDEO_LEFT.texts) }), null);
+  const agree = {
+    ...MEDIA_RENDER_BUMPED_EXPLAINER_VIDEO_LEFT.texts,
+    "plugins/explainer-video/requirements.in": IN("1.65.2"),
+  };
+  assert.equal(
+    await relockTarget({
+      files: MEDIA_RENDER_BUMPED_EXPLAINER_VIDEO_LEFT.files,
+      groups,
+      readText: readFrom(agree),
+    }),
+    null,
+  );
+  const both = [
+    ...MEDIA_RENDER_BUMPED_EXPLAINER_VIDEO_LEFT.files,
+    { filename: "plugins/explainer-video/requirements.txt", status: "modified" },
+  ];
+  assert.equal(
+    await relockTarget({
+      files: both,
+      groups,
+      readText: readFrom(MEDIA_RENDER_BUMPED_EXPLAINER_VIDEO_LEFT.texts),
+    }),
+    null,
+  );
   const speech = [{ filename: "plugins/speech/requirements.txt", status: "modified" }];
-  assert.equal(await relockTarget({ files: speech, groups, readText: async () => assert.fail("no group directory changed") }), null);
+  assert.equal(
+    await relockTarget({
+      files: speech,
+      groups,
+      readText: async () => assert.fail("no group directory changed"),
+    }),
+    null,
+  );
 });
 
 test("movePipPin moves exactly one pin of the package and keeps the rest of the file", () => {
-  assert.equal(movePipPin(IN("1.65.1"), { name: "Playwright", from: "1.65.1", to: "1.65.2" }), IN("1.65.2"));
-  assert.throws(() => movePipPin(IN("1.65.1"), { name: "playwright", from: "1.64.0", to: "1.65.2" }), /exactly one/);
-  assert.throws(() => movePipPin(IN("1.65.1"), { name: "playwright", from: "1.65.1", to: "1.65.2 --index-url x" }), /exact version/);
+  assert.equal(
+    movePipPin(IN("1.65.1"), { name: "Playwright", from: "1.65.1", to: "1.65.2" }),
+    IN("1.65.2"),
+  );
+  assert.throws(
+    () => movePipPin(IN("1.65.1"), { name: "playwright", from: "1.64.0", to: "1.65.2" }),
+    /exactly one/,
+  );
+  assert.throws(
+    () =>
+      movePipPin(IN("1.65.1"), { name: "playwright", from: "1.65.1", to: "1.65.2 --index-url x" }),
+    /exact version/,
+  );
 });
 
 test("relockRequest hands the relock job the moved requirements.in and the head's lock, and relockPatch turns the head's files into the relock", async () => {
-  const request = await relockRequest(TARGET, { readText: readFrom(MEDIA_RENDER_BUMPED_EXPLAINER_VIDEO_LEFT.texts) });
-  assert.deepEqual(request, { ...TARGET, in_before: IN("1.65.1"), in_after: IN("1.65.2"), txt_before: TXT("1.65.1") });
+  const request = await relockRequest(TARGET, {
+    readText: readFrom(MEDIA_RENDER_BUMPED_EXPLAINER_VIDEO_LEFT.texts),
+  });
+  assert.deepEqual(request, {
+    ...TARGET,
+    in_before: IN("1.65.1"),
+    in_after: IN("1.65.2"),
+    txt_before: TXT("1.65.1"),
+  });
   const patch = relockPatch(request, TXT("1.65.2"));
   const repo = tempDir("dependency-relock-");
   execFileSync("git", ["init", "-q", repo]);
@@ -144,36 +223,95 @@ test("relockRequest hands the relock job the moved requirements.in and the head'
   writeFileSync(join(repo, "plugins/explainer-video/requirements.txt"), TXT("1.65.1"));
   writeFileSync(join(repo, "patch.diff"), patch);
   execFileSync("git", ["-C", repo, "apply", "patch.diff"]);
-  assert.equal(readFileSync(join(repo, "plugins/explainer-video/requirements.in"), "utf8"), IN("1.65.2"));
-  assert.equal(readFileSync(join(repo, "plugins/explainer-video/requirements.txt"), "utf8"), TXT("1.65.2"));
-  assert.equal(fixContentRefusal("plugins/explainer-video/requirements.txt", TXT("1.65.1"), TXT("1.65.2")), null);
-  assert.equal(fixContentRefusal("plugins/explainer-video/requirements.in", IN("1.65.1"), IN("1.65.2")), null);
+  assert.equal(
+    readFileSync(join(repo, "plugins/explainer-video/requirements.in"), "utf8"),
+    IN("1.65.2"),
+  );
+  assert.equal(
+    readFileSync(join(repo, "plugins/explainer-video/requirements.txt"), "utf8"),
+    TXT("1.65.2"),
+  );
+  assert.equal(
+    fixContentRefusal("plugins/explainer-video/requirements.txt", TXT("1.65.1"), TXT("1.65.2")),
+    null,
+  );
+  assert.equal(
+    fixContentRefusal("plugins/explainer-video/requirements.in", IN("1.65.1"), IN("1.65.2")),
+    null,
+  );
 });
 
 test("relockRequest refuses a directory with no lock or a lock another command wrote, before any job runs uv", async () => {
-  await assert.rejects(relockRequest(TARGET, { readText: readFrom({}) }), /no requirements\.in and requirements\.txt/);
-  const foreign = { ...MEDIA_RENDER_BUMPED_EXPLAINER_VIDEO_LEFT.texts, "plugins/explainer-video/requirements.txt": TXT("1.65.1", `${COMMAND} --index-url https://evil.example/simple`) };
-  await assert.rejects(relockRequest(TARGET, { readText: readFrom(foreign) }), /was not compiled by/);
+  await assert.rejects(
+    relockRequest(TARGET, { readText: readFrom({}) }),
+    /no requirements\.in and requirements\.txt/,
+  );
+  const foreign = {
+    ...MEDIA_RENDER_BUMPED_EXPLAINER_VIDEO_LEFT.texts,
+    "plugins/explainer-video/requirements.txt": TXT(
+      "1.65.1",
+      `${COMMAND} --index-url https://evil.example/simple`,
+    ),
+  };
+  await assert.rejects(
+    relockRequest(TARGET, { readText: readFrom(foreign) }),
+    /was not compiled by/,
+  );
 });
 
 test("relockPatch refuses a relocked lock that is more than pins and hashes, or that misses the pin", async () => {
-  const request = await relockRequest(TARGET, { readText: readFrom(MEDIA_RENDER_BUMPED_EXPLAINER_VIDEO_LEFT.texts) });
-  assert.throws(() => relockPatch(request, `--index-url https://evil.example/simple\n${TXT("1.65.2")}`), /requirements-line/);
+  const request = await relockRequest(TARGET, {
+    readText: readFrom(MEDIA_RENDER_BUMPED_EXPLAINER_VIDEO_LEFT.texts),
+  });
+  assert.throws(
+    () => relockPatch(request, `--index-url https://evil.example/simple\n${TXT("1.65.2")}`),
+    /requirements-line/,
+  );
   assert.throws(() => relockPatch(request, TXT("1.65.1")), /does not pin playwright==1\.65\.2/);
-  assert.throws(() => relockPatch(request, TXT("1.65.2").replace("pycairo==1.29.1", "pycairo==1.29.1\nevil==1.0.0 \\\n    --hash=sha256:00\n")), /refused/);
+  assert.throws(
+    () =>
+      relockPatch(
+        request,
+        TXT("1.65.2").replace(
+          "pycairo==1.29.1",
+          "pycairo==1.29.1\nevil==1.0.0 \\\n    --hash=sha256:00\n",
+        ),
+      ),
+    /refused/,
+  );
 });
 
 test("patch writes the checked patch from the request file and the relocked lock, and fails on a refused one", async () => {
   const dir = tempDir("dependency-relock-cli-");
-  const request = await relockRequest(TARGET, { readText: readFrom(MEDIA_RENDER_BUMPED_EXPLAINER_VIDEO_LEFT.texts) });
+  const request = await relockRequest(TARGET, {
+    readText: readFrom(MEDIA_RENDER_BUMPED_EXPLAINER_VIDEO_LEFT.texts),
+  });
   writeFileSync(join(dir, "request.json"), JSON.stringify(request));
   writeFileSync(join(dir, "requirements.txt"), TXT("1.65.2"));
   const lines = [];
-  assert.equal(main(["patch", join(dir, "request.json"), join(dir, "requirements.txt"), join(dir, "patch.diff")], { log: (line) => lines.push(line) }), 0);
+  assert.equal(
+    main(
+      ["patch", join(dir, "request.json"), join(dir, "requirements.txt"), join(dir, "patch.diff")],
+      { log: (line) => lines.push(line) },
+    ),
+    0,
+  );
   assert.equal(readFileSync(join(dir, "patch.diff"), "utf8"), relockPatch(request, TXT("1.65.2")));
   assert.deepEqual(lines, ["plugins/explainer-video relocked to playwright==1.65.2 from 1.65.1"]);
   writeFileSync(join(dir, "requirements.txt"), TXT("1.65.1"));
-  assert.throws(() => main(["patch", join(dir, "request.json"), join(dir, "requirements.txt"), join(dir, "refused.diff")], { log: () => {} }), /does not pin/);
+  assert.throws(
+    () =>
+      main(
+        [
+          "patch",
+          join(dir, "request.json"),
+          join(dir, "requirements.txt"),
+          join(dir, "refused.diff"),
+        ],
+        { log: () => {} },
+      ),
+    /does not pin/,
+  );
 });
 
 test("unifiedDiff round-trips a change that adds and removes lines", () => {
@@ -191,13 +329,18 @@ test("check fails while a group's directories pin different versions, naming bot
   const root = tempDir("dependency-relock-check-");
   mkdirSync(join(root, ".github"));
   writeFileSync(join(root, ".github/dependabot.yml"), SHARED_PIP_ENTRY);
-  for (const [dir, version] of [["plugins/explainer-video", "1.65.1"], ["lib/media-render", "1.65.2"]]) {
+  for (const [dir, version] of [
+    ["plugins/explainer-video", "1.65.1"],
+    ["lib/media-render", "1.65.2"],
+  ]) {
     mkdirSync(join(root, dir), { recursive: true });
     writeFileSync(join(root, dir, "requirements.in"), IN(version));
   }
   const lines = [];
   assert.equal(main(["check", root], { log: (line) => lines.push(line) }), 1);
-  assert.deepEqual(lines, ["::error file=.github/dependabot.yml::the playwright group pins playwright at different versions: plugins/explainer-video 1.65.1, lib/media-render 1.65.2; relock the directory that lags"]);
+  assert.deepEqual(lines, [
+    "::error file=.github/dependabot.yml::the playwright group pins playwright at different versions: plugins/explainer-video 1.65.1, lib/media-render 1.65.2; relock the directory that lags",
+  ]);
   writeFileSync(join(root, "plugins/explainer-video/requirements.in"), IN("1.65.2"));
   assert.equal(main(["check", root], { log: () => {} }), 0);
 });
@@ -210,13 +353,24 @@ test("check fails when no pip group reads or a group directory's requirements.in
   writeFileSync(join(root, ".github/dependabot.yml"), SHARED_PIP_ENTRY);
   const missing = [];
   assert.equal(main(["check", root], { log: (line) => missing.push(line) }), 1);
-  assert.ok(missing.includes("::error file=.github/dependabot.yml::the playwright group's plugins/explainer-video/requirements.in cannot be read"), missing.join("\n"));
-  for (const config of [SHARED_PIP_ENTRY.replace("group-by: dependency-name", "group-by: other"), "version: 2\nupdates: [{package-ecosystem: pip, directory: /}]\n", null]) {
+  assert.ok(
+    missing.includes(
+      "::error file=.github/dependabot.yml::the playwright group's plugins/explainer-video/requirements.in cannot be read",
+    ),
+    missing.join("\n"),
+  );
+  for (const config of [
+    SHARED_PIP_ENTRY.replace("group-by: dependency-name", "group-by: other"),
+    "version: 2\nupdates: [{package-ecosystem: pip, directory: /}]\n",
+    null,
+  ]) {
     if (config === null) rmSync(join(root, ".github/dependabot.yml"));
     else writeFileSync(join(root, ".github/dependabot.yml"), config);
     const lines = [];
     assert.equal(main(["check", root], { log: (line) => lines.push(line) }), 1, String(config));
-    assert.deepEqual(lines, ["::error file=.github/dependabot.yml::no pip group-by dependency-name group reads, so nothing holds its directories to one pin"]);
+    assert.deepEqual(lines, [
+      "::error file=.github/dependabot.yml::no pip group-by dependency-name group reads, so nothing holds its directories to one pin",
+    ]);
   }
 });
 
@@ -230,7 +384,19 @@ test("relock-requirements.sh runs the flags of the command relockRequest require
   mkdirSync(work);
   writeFileSync(join(work, "requirements.in"), IN("1.65.2"));
   writeFileSync(join(work, "requirements.txt"), TXT("1.65.1"));
-  execFileSync("bash", [join(HERE, "../pr-unblock/relock-requirements.sh"), work], { env: { PATH: process.env.PATH, RELOCK_UV: uv } });
+  execFileSync("bash", [join(HERE, "../pr-unblock/relock-requirements.sh"), work], {
+    env: { PATH: process.env.PATH, RELOCK_UV: uv },
+  });
   const args = readFileSync(join(dir, "args"), "utf8").trim().split("\n");
-  assert.deepEqual(args, ["pip", "compile", "--quiet", "--no-config", "--directory", work, ...COMMAND.split(" ").slice(3), "--custom-compile-command", COMMAND]);
+  assert.deepEqual(args, [
+    "pip",
+    "compile",
+    "--quiet",
+    "--no-config",
+    "--directory",
+    work,
+    ...COMMAND.split(" ").slice(3),
+    "--custom-compile-command",
+    COMMAND,
+  ]);
 });

@@ -1,9 +1,10 @@
 // test-scope: .github/workflows/*.yml scripts/ci-deps/package.json
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { expandOptionsJson } from "./workflow-text.mjs";
+
 import { ciDepsRequire } from "./github-test-helpers.mjs";
+import { expandOptionsJson } from "./workflow-text.mjs";
 
 const { parse } = ciDepsRequire()("yaml");
 const dir = new URL("../../workflows/", import.meta.url);

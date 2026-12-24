@@ -4,11 +4,18 @@ import { test } from "node:test";
 import { createRateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
 import * as githubClient from "./github-client.mjs";
 import { droppedSocket } from "./github-test-helpers.mjs";
-import { errorLabel, isGraphQLRead, networkFailure, RESEND_ONCE, retryRequest } from "./retry-core.mjs";
+import {
+  errorLabel,
+  isGraphQLRead,
+  networkFailure,
+  RESEND_ONCE,
+  retryRequest,
+} from "./retry-core.mjs";
 import * as retryFetchModule from "./retry-fetch.mjs";
 
 const dropped = () => droppedSocket({ message: "Bearer ghs_secret" });
-const quietLatch = () => createRateLimitLatch({ log: () => {}, fail: () => {}, limits: () => ({}), stopFile: null });
+const quietLatch = () =>
+  createRateLimitLatch({ log: () => {}, fail: () => {}, limits: () => ({}), stopFile: null });
 
 test("retry-fetch and github-client import shared predicates from retry-core and retryApi is removed", () => {
   assert.equal(retryFetchModule.isGraphQLRead, isGraphQLRead);
@@ -32,20 +39,104 @@ test("networkFailure and errorLabel classify failures without leaking error mess
 });
 
 const GRAPHQL_CASES = [
-  { name: "named query without operationName", method: "POST", path: "/graphql", body: { query: "query($n: Int!) { repository { issue(number: $n) { title } } }" }, resend: true },
-  { name: "anonymous query", method: "POST", path: "/graphql", body: { query: "query { viewer { login } }" }, resend: true },
-  { name: "shorthand query", method: "POST", path: "/graphql", body: { query: "{ viewer { login } }" }, resend: true },
-  { name: "commented query", method: "POST", path: "/graphql", body: { query: "# note\nquery { viewer { login } }" }, resend: true },
-  { name: "commented shorthand query", method: "POST", path: "/graphql", body: { query: "# note\n{ viewer { login } }" }, resend: true },
-  { name: "mutation", method: "POST", path: "/graphql", body: { query: "mutation { addStar(input: {}) { clientMutationId } }" }, resend: false },
-  { name: "subscription", method: "POST", path: "/graphql", body: { query: "subscription { commentAdded { id } }" }, resend: false },
-  { name: "mixed query and mutation document", method: "POST", path: "/graphql", body: { query: "query A { x } mutation B { y }" }, resend: false },
-  { name: "mutation after hash in string literal", method: "POST", path: "/graphql", body: { query: 'query A { x(s: "#") } mutation B { y }' }, resend: false },
-  { name: "query with operationName", method: "POST", path: "/graphql", body: { query: "query Q { viewer { login } }", operationName: "Q" }, resend: false },
-  { name: "mixed document with operationName", method: "POST", path: "/graphql", body: { query: "query Q { x } mutation M { y }", operationName: "M" }, resend: false },
-  { name: "query with null operationName", method: "POST", path: "/graphql", body: { query: "query { viewer { login } }", operationName: null }, resend: false },
-  { name: "non-POST method to /graphql", method: "PUT", path: "/graphql", body: { query: "query { viewer { login } }" }, resend: false },
-  { name: "POST to non-graphql endpoint with query body", method: "POST", path: "/repos/o/r/issues", body: { query: "query { viewer { login } }" }, resend: false },
+  {
+    name: "named query without operationName",
+    method: "POST",
+    path: "/graphql",
+    body: { query: "query($n: Int!) { repository { issue(number: $n) { title } } }" },
+    resend: true,
+  },
+  {
+    name: "anonymous query",
+    method: "POST",
+    path: "/graphql",
+    body: { query: "query { viewer { login } }" },
+    resend: true,
+  },
+  {
+    name: "shorthand query",
+    method: "POST",
+    path: "/graphql",
+    body: { query: "{ viewer { login } }" },
+    resend: true,
+  },
+  {
+    name: "commented query",
+    method: "POST",
+    path: "/graphql",
+    body: { query: "# note\nquery { viewer { login } }" },
+    resend: true,
+  },
+  {
+    name: "commented shorthand query",
+    method: "POST",
+    path: "/graphql",
+    body: { query: "# note\n{ viewer { login } }" },
+    resend: true,
+  },
+  {
+    name: "mutation",
+    method: "POST",
+    path: "/graphql",
+    body: { query: "mutation { addStar(input: {}) { clientMutationId } }" },
+    resend: false,
+  },
+  {
+    name: "subscription",
+    method: "POST",
+    path: "/graphql",
+    body: { query: "subscription { commentAdded { id } }" },
+    resend: false,
+  },
+  {
+    name: "mixed query and mutation document",
+    method: "POST",
+    path: "/graphql",
+    body: { query: "query A { x } mutation B { y }" },
+    resend: false,
+  },
+  {
+    name: "mutation after hash in string literal",
+    method: "POST",
+    path: "/graphql",
+    body: { query: 'query A { x(s: "#") } mutation B { y }' },
+    resend: false,
+  },
+  {
+    name: "query with operationName",
+    method: "POST",
+    path: "/graphql",
+    body: { query: "query Q { viewer { login } }", operationName: "Q" },
+    resend: false,
+  },
+  {
+    name: "mixed document with operationName",
+    method: "POST",
+    path: "/graphql",
+    body: { query: "query Q { x } mutation M { y }", operationName: "M" },
+    resend: false,
+  },
+  {
+    name: "query with null operationName",
+    method: "POST",
+    path: "/graphql",
+    body: { query: "query { viewer { login } }", operationName: null },
+    resend: false,
+  },
+  {
+    name: "non-POST method to /graphql",
+    method: "PUT",
+    path: "/graphql",
+    body: { query: "query { viewer { login } }" },
+    resend: false,
+  },
+  {
+    name: "POST to non-graphql endpoint with query body",
+    method: "POST",
+    path: "/repos/o/r/issues",
+    body: { query: "query { viewer { login } }" },
+    resend: false,
+  },
 ];
 
 function makeFirstFailureFetch(failure) {
@@ -56,7 +147,10 @@ function makeFirstFailureFetch(failure) {
       if (failure === "network") throw dropped();
       return new Response("{}", { status: 502 });
     }
-    return new Response('{"data":{"ok":true}}', { status: 200, headers: { "content-type": "application/json" } });
+    return new Response('{"data":{"ok":true}}', {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
   };
   return { fetchImpl, count: () => calls };
 }
@@ -65,13 +159,25 @@ const OPTIONS = { sleep: async () => {}, random: () => 0, log: () => {} };
 const RAW_WRAPPERS = {
   retryRequest: (fetchImpl) => retryRequest(fetchImpl, OPTIONS),
   retryFetch: (fetchImpl) => retryFetchModule.retryFetch(fetchImpl, OPTIONS),
-  retryServerErrors: (fetchImpl) => githubClient.retryServerErrors(fetchImpl, { ...OPTIONS, latch: quietLatch() }),
+  retryServerErrors: (fetchImpl) =>
+    githubClient.retryServerErrors(fetchImpl, { ...OPTIONS, latch: quietLatch() }),
 };
-const sendRaw = (wrap) => (fetchImpl, { method, path, body }) => wrap(fetchImpl)(`https://api.example${path}`, { method, body: JSON.stringify(body) });
+const sendRaw =
+  (wrap) =>
+  (fetchImpl, { method, path, body }) =>
+    wrap(fetchImpl)(`https://api.example${path}`, { method, body: JSON.stringify(body) });
 const SENDERS = {
-  ...Object.fromEntries(Object.entries(RAW_WRAPPERS).map(([entry, wrap]) => [entry, sendRaw(wrap)])),
+  ...Object.fromEntries(
+    Object.entries(RAW_WRAPPERS).map(([entry, wrap]) => [entry, sendRaw(wrap)]),
+  ),
   createGitHub: (fetchImpl, { method, path, body }) =>
-    githubClient.createGitHub({ token: "t", apiUrl: "https://api.example", fetchImpl, latch: quietLatch(), ...OPTIONS })(method, path, body),
+    githubClient.createGitHub({
+      token: "t",
+      apiUrl: "https://api.example",
+      fetchImpl,
+      latch: quietLatch(),
+      ...OPTIONS,
+    })(method, path, body),
 };
 
 test("every client entry point makes the same resend decision across GraphQL read, mutation, operationName, and method cases", async () => {
@@ -79,7 +185,11 @@ test("every client entry point makes the same resend decision across GraphQL rea
     const url = `https://api.example${testCase.path}`;
     const init = { method: testCase.method, body: JSON.stringify(testCase.body) };
     assert.equal(isGraphQLRead(url, init), testCase.resend, `isGraphQLRead: ${testCase.name}`);
-    assert.equal(githubClient.graphqlQuery(url, init), testCase.resend, `graphqlQuery: ${testCase.name}`);
+    assert.equal(
+      githubClient.graphqlQuery(url, init),
+      testCase.resend,
+      `graphqlQuery: ${testCase.name}`,
+    );
     for (const failure of ["network", "502"]) {
       for (const [entry, send] of Object.entries(SENDERS)) {
         const { fetchImpl, count } = makeFirstFailureFetch(failure);
