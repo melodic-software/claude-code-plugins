@@ -17,15 +17,8 @@ if ! command -v "$validator" >/dev/null 2>&1; then
   exit 0
 fi
 
-pass=0 fail=0
-ok() {
-  pass=$((pass + 1))
-  printf 'ok: %s\n' "$1"
-}
-bad() {
-  fail=$((fail + 1))
-  printf 'FAIL: %s\n' "$1"
-}
+# shellcheck source=scripts/lib/test-harness.sh
+source "$ROOT/scripts/lib/test-harness.sh" || exit 2
 # shellcheck source=scripts/lib/schema-examples.sh
 source "$ROOT/scripts/lib/schema-examples.sh" || exit 2
 
@@ -41,23 +34,24 @@ write_requires() {
   printf 'globs: ["*.yml"]\ncheck-cmd: "node tools/policy.mjs"\nrequires:\n  %s:\n    - name: ajv\n%b' "$1" "$2" >"$tmp/$3.yaml"
 }
 probe='      probe: "test -d tools/node_modules/ajv"\n'
+npm="$probe"'      install:\n        manager: npm\n'
 
 cases=()
-write_requires check-cmd '      probe: "test -d tools/node_modules/ajv"\n      hint: "npm ci in tools/"\n' requires-ok
+write_requires check-cmd "$probe"'      hint: "npm ci in tools/"\n' requires-ok
 printf 'globs: ["*.yml"]\ngates:\n  - name: policy\n    cmd: "node tools/policy.mjs"\n    requires:\n      - name: ajv\n        probe: "test -d tools/node_modules/ajv"\n        run-from: ecosystem\n' >"$tmp/requires-gate-ok.yaml"
 cases+=(requires-gate-ok)
-write_requires check-cmd "$probe"'      install:\n        manager: npm\n        lockfile: tools/package-lock.json\n' install-ok
+write_requires check-cmd "$npm"'        lockfile: tools/package-lock.json\n' install-ok
 accept_all "$tmp/" .yaml "${cases[@]}"
 
 cases=()
 write_requires check-cmd '      hint: "npm ci in tools/"\n' requires-no-probe
-write_requires lint-cmd '      probe: "test -d tools/node_modules/ajv"\n' requires-bad-key
-write_requires check-cmd '      probe: "test -d tools/node_modules/ajv"\n      run-from: elsewhere\n' requires-bad-run-from
-write_requires check-cmd "$probe"'      install:\n        manager: npm\n        lockfile: tools/package-lock.json\n        command: "npm install"\n' install-extra-key
+write_requires lint-cmd "$probe" requires-bad-key
+write_requires check-cmd "$probe"'      run-from: elsewhere\n' requires-bad-run-from
+write_requires check-cmd "$npm"'        lockfile: tools/package-lock.json\n        command: "npm install"\n' install-extra-key
 write_requires check-cmd "$probe"'      install:\n        manager: uv\n        lockfile: uv.lock\n' install-bad-manager
-write_requires check-cmd "$probe"'      install:\n        manager: npm\n' install-no-lockfile
-write_requires check-cmd "$probe"'      install:\n        manager: npm\n        lockfile: ../package-lock.json\n' install-escapes
-write_requires check-cmd "$probe"'      install:\n        manager: npm\n        lockfile: /package-lock.json\n' install-absolute
+write_requires check-cmd "$npm" install-no-lockfile
+write_requires check-cmd "$npm"'        lockfile: ../package-lock.json\n' install-escapes
+write_requires check-cmd "$npm"'        lockfile: /package-lock.json\n' install-absolute
 reject_all "$tmp/" .yaml "${cases[@]}"
 
 grep -v '^globs:' "$tmp/requires-ok.yaml" >"$tmp/override-ok.yaml"
@@ -91,5 +85,4 @@ else
   ok "a schema that closes the unknown keys refuses a misspelled one"
 fi
 
-printf 'PASS=%d FAIL=%d\n' "$pass" "$fail"
-((fail == 0))
+test_harness::report

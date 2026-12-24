@@ -103,21 +103,24 @@ class PlatformProbeTests(unittest.TestCase):
 
 
 class SystemProbeTests(unittest.TestCase):
+    def assert_nested_marker_flagged(self, marker: str) -> Path:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        target = (Path(temporary.name) / "target").resolve()
+        nested = target / "vendored"
+        (nested / marker).mkdir(parents=True)
+        repositories, errors = vcs_probes.discover_current_repositories(target, target)
+        self.assertIn(nested, repositories)
+        self.assertIn(
+            f"{nested}: non-Git VCS state is not independently verified", errors
+        )
+        return target
+
     def test_nested_non_git_vcs_marker_is_flagged_and_fails_closed(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            target = (Path(temporary) / "target").resolve()
-            nested = target / "vendored"
-            (nested / ".hg").mkdir(parents=True)
-            repositories, errors = vcs_probes.discover_current_repositories(
-                target, target
-            )
-            self.assertIn(nested, repositories)
-            self.assertIn(
-                f"{nested}: non-Git VCS state is not independently verified", errors
-            )
-            self.assertEqual(
-                "vcs-state-unverified", hygiene.tracked_blocker(target, target)
-            )
+        target = self.assert_nested_marker_flagged(".hg")
+        self.assertEqual(
+            "vcs-state-unverified", hygiene.tracked_blocker(target, target)
+        )
 
     def test_enclosing_non_git_vcs_marker_is_flagged(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -131,17 +134,7 @@ class SystemProbeTests(unittest.TestCase):
             )
 
     def test_casefolded_non_git_marker_is_still_flagged(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            target = (Path(temporary) / "target").resolve()
-            nested = target / "vendored"
-            (nested / ".SVN").mkdir(parents=True)
-            repositories, errors = vcs_probes.discover_current_repositories(
-                target, target
-            )
-            self.assertIn(nested, repositories)
-            self.assertIn(
-                f"{nested}: non-Git VCS state is not independently verified", errors
-            )
+        self.assert_nested_marker_flagged(".SVN")
 
     def test_remote_head_uses_declared_url_before_git_rewrites(self) -> None:
         sha = "a" * 40

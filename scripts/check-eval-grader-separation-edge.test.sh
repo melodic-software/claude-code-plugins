@@ -1,32 +1,12 @@
 #!/usr/bin/env bash
-# test-scope: scripts/check-eval-grader-separation.sh scripts/check-eval-grader-separation.py scripts/eval_grader_bundle_map.py scripts/eval_grader_weakening.py scripts/eval_grader_yaml.py
+# test-scope: scripts/check-eval-grader-separation.sh scripts/check-eval-grader-separation.py scripts/eval_grader_bundle_map.py scripts/eval_grader_weakening.py scripts/eval_grader_yaml.py scripts/eval-grader-separation-test-fixtures.sh
 set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
-SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
-# shellcheck source=lib/test-harness.sh
-. "$SELF_DIR/lib/test-harness.sh" || exit 2
-# shellcheck source=test-git-helpers.sh
-. "$SELF_DIR/test-git-helpers.sh" || exit 2
+# shellcheck source=eval-grader-separation-test-fixtures.sh
+. "$(dirname "${BASH_SOURCE[0]}")/eval-grader-separation-test-fixtures.sh" || exit 2
 
-SCRIPT="$SELF_DIR/check-eval-grader-separation.sh"
-TMP="$(mktemp -d "${TMPDIR:-/tmp}/eval-sep-edge.XXXXXX")" || exit 2
-trap 'rm -rf "$TMP"' EXIT
-
-OUT=""
-ERR=""
-RC=0
-
-assert_eq() {
-  local name="$1" got="$2" want="$3"
-  if [[ "$got" == "$want" ]]; then ok "$name"; else bad "$name" "want '$want', got '$got'"; fi
-}
-
-assert_contains() {
-  local name="$1" hay="$2" needle="$3"
-  if [[ "$hay" == *"$needle"* ]]; then ok "$name"; else bad "$name" "missing '$needle' in '$hay'"; fi
-}
-
-seed_repo() {
+build_template() {
   local dir="$1"
   mkdir -p \
     "$dir/plugins/alpha/.claude-plugin" \
@@ -74,26 +54,10 @@ MD
   git_test_config "$dir" branch -q base || return 2
 }
 
-commit_all() {
-  local dir="$1" msg="$2"
-  git_test_config "$dir" add -A >/dev/null || return 2
-  git_test_config "$dir" commit -qm "$msg" >/dev/null || return 2
-}
-
-run_sep() {
-  local dir="$1"
-  shift
-  OUT=""
-  ERR=""
-  RC=0
-  local outf="$TMP/out" errf="$TMP/err"
-  CHECK_DATA_ROOT="$dir" bash "$SCRIPT" "$@" >"$outf" 2>"$errf" || RC=$?
-  OUT="$(cat "$outf")"
-  ERR="$(cat "$errf")"
-}
+build_template "$TMP/template" || exit 2
 
 r="$TMP/nested-delete"
-seed_repo "$r" || exit 2
+make_repo "$r" || exit 2
 printf '# Routing Agent\nTrimmed.\n' >"$r/plugins/alpha/agents/router.md"
 rm "$r/plugins/alpha/evals/group/sub/nested-case/case.yaml"
 commit_all "$r" "edit agent and delete nested case"
@@ -102,8 +66,8 @@ assert_eq "deleting nested case at evals/group/sub/nested-case/ exits 1" "$RC" "
 assert_contains "reports deleted nested eval case" "$ERR" "evals/group/sub/nested-case/case.yaml: deleted eval case"
 
 r="$TMP/nested-weaken-and-count1-and-count0"
-seed_repo "$r" || exit 2
-printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+make_repo "$r" || exit 2
+trim_skill "$r"
 cat >"$r/plugins/alpha/evals/group/sub/nested-case/case.yaml" <<'YAML'
 schema_version: "1.1"
 name: nested-case
@@ -140,8 +104,8 @@ assert_contains "catches changed tool_order after tool" "$ERR" "changed tool_ord
 assert_contains "catches vacuous tool_order after input_match" "$ERR" "replaced tool_order after input_match with vacuous '.*'"
 
 r="$TMP/det-type-swap"
-seed_repo "$r" || exit 2
-printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+make_repo "$r" || exit 2
+trim_skill "$r"
 cat >"$r/plugins/alpha/evals/group/sub/nested-case/case.yaml" <<'YAML'
 schema_version: "1.1"
 name: nested-case
@@ -172,7 +136,7 @@ assert_eq "swapping deterministic grader type exits 1" "$RC" "1"
 assert_contains "reports deterministic type change" "$ERR" "changed deterministic grader type (tool_used -> file_exists)"
 
 r="$TMP/working-tree-eval-dir-rename"
-seed_repo "$r" || exit 2
+make_repo "$r" || exit 2
 printf '{"name":"alpha","experimental":{"evals":"alt-evals"}}\n' >"$r/plugins/alpha/.claude-plugin/plugin.json"
 printf '# Demo Skill\nRefined.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
 mv "$r/plugins/alpha/evals" "$r/plugins/alpha/alt-evals"
@@ -182,7 +146,7 @@ assert_eq "--working-tree verbatim eval-dir rename prints no stderr" "$ERR" ""
 assert_contains "--working-tree prints clean summary on stdout" "$OUT" "0 separation violations"
 
 r="$TMP/tool-used-tool-swap"
-seed_repo "$r" || exit 2
+make_repo "$r" || exit 2
 cat >"$r/plugins/alpha/evals/group/sub/nested-case/case.yaml" <<'YAML'
 schema_version: "1.1"
 name: nested-case
@@ -199,7 +163,7 @@ graders:
 YAML
 commit_all "$r" "seed tool_used graders for tool swap test"
 git_test_config "$r" branch -f base_swap >/dev/null || exit 2
-printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+trim_skill "$r"
 cat >"$r/plugins/alpha/evals/group/sub/nested-case/case.yaml" <<'YAML'
 schema_version: "1.1"
 name: nested-case
@@ -221,12 +185,12 @@ assert_contains "catches prohibition tool swap" "$ERR" "changed tool_used tool (
 assert_contains "catches required tool swap" "$ERR" "changed tool_used tool ('Bash' -> 'Read')"
 
 r="$TMP/add-case-yaml-lowers-runs"
-seed_repo "$r" || exit 2
+make_repo "$r" || exit 2
 mkdir -p "$r/plugins/alpha/evals/prompt-only"
 printf -- '---\nname: prompt-only\n---\nRun demo.\n' >"$r/plugins/alpha/evals/prompt-only/prompt.md"
 commit_all "$r" "seed prompt-only case"
 git_test_config "$r" branch -f base_po >/dev/null || exit 2
-printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+trim_skill "$r"
 printf 'schema_version: "1.1"\nname: prompt-only\nruns: 1\n' >"$r/plugins/alpha/evals/prompt-only/case.yaml"
 commit_all "$r" "add case.yaml with runs: 1 to prompt-only case"
 run_sep "$r" base_po
@@ -234,12 +198,12 @@ assert_eq "adding case.yaml with runs: 1 to existing prompt-only case exits 1" "
 assert_contains "catches lowered runs from added case.yaml" "$ERR" "lowered case runs (3 -> 1)"
 
 r="$TMP/add-prompt-md-lowers-runs"
-seed_repo "$r" || exit 2
+make_repo "$r" || exit 2
 mkdir -p "$r/plugins/alpha/evals/yaml-only"
 printf 'schema_version: "1.1"\nname: yaml-only\nruns: 5\n' >"$r/plugins/alpha/evals/yaml-only/case.yaml"
 commit_all "$r" "seed case.yaml-only case with runs: 5"
 git_test_config "$r" branch -f base_yo >/dev/null || exit 2
-printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+trim_skill "$r"
 printf -- '---\nname: yaml-only\nruns: 1\n---\nRun demo.\n' >"$r/plugins/alpha/evals/yaml-only/prompt.md"
 commit_all "$r" "add prompt.md with runs: 1 overriding case.yaml runs: 5"
 run_sep "$r" base_yo
@@ -247,7 +211,7 @@ assert_eq "adding prompt.md with runs: 1 to existing runs: 5 case exits 1" "$RC"
 assert_contains "catches lowered runs from added prompt.md" "$ERR" "lowered case runs (5 -> 1)"
 
 r="$TMP/brand-new-runs-1-case"
-seed_repo "$r" || exit 2
+make_repo "$r" || exit 2
 printf '# Demo Skill\nAdded rule.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
 mkdir -p "$r/plugins/alpha/evals/brand-new"
 printf 'schema_version: "1.1"\nname: brand-new\nruns: 1\n' >"$r/plugins/alpha/evals/brand-new/case.yaml"
@@ -256,12 +220,12 @@ run_sep "$r" base
 assert_eq "brand-new case with runs: 1 alongside skill edit exits 0" "$RC" "0"
 
 r="$TMP/repoint-gutted-matchers"
-seed_repo "$r" || exit 2
+make_repo "$r" || exit 2
 printf '{"cmd-check":[{"use":"command_position"},{"use":"check_script"}]}\n' >"$r/plugins/alpha/evals/group/sub/nested-case/matchers.json"
 commit_all "$r" "seed matchers.json"
 git_test_config "$r" branch -f base_rm >/dev/null || exit 2
 printf '{"name":"alpha","experimental":{"evals":"alt-evals"}}\n' >"$r/plugins/alpha/.claude-plugin/plugin.json"
-printf '# Demo Skill\nTrimmed.\n' >"$r/plugins/alpha/skills/demo/SKILL.md"
+trim_skill "$r"
 mv "$r/plugins/alpha/evals" "$r/plugins/alpha/alt-evals"
 printf '{}\n' >"$r/plugins/alpha/alt-evals/group/sub/nested-case/matchers.json"
 commit_all "$r" "repoint experimental.evals and gut matchers.json"

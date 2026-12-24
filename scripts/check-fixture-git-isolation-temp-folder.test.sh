@@ -3,24 +3,15 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=test-git-helpers.sh
-. "$SCRIPT_DIR/test-git-helpers.sh" || exit 2
+# shellcheck source=lib/fixture-tree.sh
+. "$SCRIPT_DIR/lib/fixture-tree.sh" || exit 2
 # shellcheck source=lib/test-harness.sh
 . "$SCRIPT_DIR/lib/test-harness.sh"
-
-TMP="$(mktemp -d)" || exit 2
-trap 'rm -rf "$TMP"' EXIT
 
 ENVIRONMENT='unset GIT_DIR GIT_WORK_TREE GIT_CONFIG; export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1'
 
 tree=""
-new_tree() {
-  tree="$(mktemp -d "$TMP/tree.XXXXXX")" || exit 2
-  mkdir -p "$tree/scripts/lib"
-  cp "$SCRIPT_DIR/check-fixture-git-isolation.sh" "$tree/scripts/"
-  cp "$SCRIPT_DIR/lib/read-list.sh" "$SCRIPT_DIR/lib/fixture-git-isolation-scan.awk" "$tree/scripts/lib/"
-  git_init_test_repo "$tree" || exit 2
-}
+new_tree() { fixture_tree::build tree --git --sut check-fixture-git-isolation.sh; }
 
 run_check() {
   git_test_config "$tree" add -A
