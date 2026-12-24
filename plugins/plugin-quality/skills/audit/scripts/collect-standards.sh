@@ -67,13 +67,8 @@ if [[ ! -f "$RESOLVER" ]]; then
   exit 2
 fi
 
-resolver_err="$(mktemp)"
-home_out="$(bash "$RESOLVER" --root "$ROOT" 2>"$resolver_err")"
+home_out="$(bash "$RESOLVER" --root "$ROOT")"
 home_rc=$?
-if [[ -s "$resolver_err" ]]; then
-  cat "$resolver_err" >&2
-fi
-rm -f "$resolver_err"
 
 if [[ "$home_rc" -eq 1 || "$home_rc" -eq 4 || "$home_rc" -eq 5 ]]; then
   echo "convention-home: unresolved"

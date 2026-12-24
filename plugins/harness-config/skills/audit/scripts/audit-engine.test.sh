@@ -368,8 +368,8 @@ assert_contains "case 3b: the live-hook row is used" "$push_ask" "a live PreTool
 assert_contains "case 3b: the live-hook row says an ask rule blocks unattended pushes" "$push_ask" "auto-denied under dontAsk"
 
 m="$(guard_machine manifest-exec '.' 'Bash' \
-  '{"schemaVersion":1,"coverage":[{"hook":"hooks/git.mjs","event":"PreToolUse","matcher":"Bash","decision":"block","families":["destructive-bash-deny"],"patterns":["Bash(git push --force *)","Bash(git reset --hard *)"],"levers":[]}]}' git.mjs)"
-printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"node","args":["${CLAUDE_PLUGIN_ROOT}/hooks/git.mjs"]}]}]}}' >"$m/mkt/plugins/guard/hooks/hooks.json"
+  '{"schemaVersion":1,"coverage":[{"hook":"hooks/git.mjs","event":"PreToolUse","decision":"block","families":["destructive-bash-deny"],"patterns":["Bash(git push --force *)","Bash(git reset --hard *)"],"levers":[]}]}' git.mjs)"
+printf '%s\n' '{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"node","args":["${CLAUDE_PLUGIN_ROOT}/hooks/git.mjs"]}]}]}}' >"$m/mkt/plugins/guard/hooks/hooks.json"
 printf 'process.exit(0)\n' >"$m/mkt/plugins/guard/hooks/git.mjs"
 rc=0
 out=$(run "$m" --json 2>&1) || rc=$?
@@ -927,12 +927,6 @@ assert_exit "case 14: invalid settings exits 1" 1 "$rc"
 assert_contains "case 14: table names the invalid file" "$out" "invalid-json"
 assert_contains "case 14: table prints a suppress line" "$out" "suppress: id"
 
-rc=0
-bash "$SCRIPT" --nope >/dev/null 2>&1 || rc=$?
-assert_exit "case 15: unknown argument exits 2" 2 "$rc"
-rc=0
-bash "$SCRIPT" finding-id --check x >/dev/null 2>&1 || rc=$?
-assert_exit "case 15: finding-id without a site exits 2" 2 "$rc"
 quoted_dir="$TEST_TMPDIR/quoted"
 mkdir -p "$quoted_dir"
 quoted='unlisted-server:x'"'"'; touch PWNED; "$(touch PWNED)" `touch PWNED`'
@@ -956,11 +950,12 @@ if command -v timeout >/dev/null 2>&1; then
   table_out="$(SCRIPT="$SCRIPT" TEST_TMPDIR="$TEST_TMPDIR" DOCS="$DOCS" BASELINE="$BASELINE" CLI="$CLI" timeout 60 bash -c 'run "$1" --table' _ "$m" 2>&1)" || true
   assert_contains "case 15: the table cleans thousands of invisible characters in time" "$table_out" "a4$(printf '?%.0s' {1..20000})b"
 fi
-for sub in "anchor --excerpt-file" "finding-id --check x --site a s: --claim-file"; do
+for sub in --nope --docs-dir --debug-log "finding-id --check x" "anchor --excerpt-file $quoted_dir/absent" \
+  "finding-id --check x --site a s: --claim-file $quoted_dir/absent"; do
   rc=0
   # shellcheck disable=SC2086  # the subcommand and its options are separate words
-  bash "$SCRIPT" $sub "$quoted_dir/absent" >/dev/null 2>&1 || rc=$?
-  assert_exit "case 15: an absent file exits 2: $sub" 2 "$rc"
+  bash "$SCRIPT" $sub >/dev/null 2>&1 || rc=$?
+  assert_exit "case 15: a bad argument or an absent file exits 2: $sub" 2 "$rc"
 done
 m="$(make_machine nosettings)"
 rc=0

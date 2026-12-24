@@ -1,12 +1,15 @@
-// test-scope: .github/scripts/pr-require-checks/resolve-review-verdict-options.mjs .github/standards-sync-review-exempt.json .github/workflows/pr-require-checks.yml .github/scripts/pr-pipeline/dependabot-policy.mjs automation.json scripts/ci-deps/package.json
+// test-scope: .github/scripts/pr-require-checks/resolve-review-verdict-options.mjs .github/scripts/pr-require-checks/merge-group-exit.mjs .github/standards-sync-review-exempt.json .github/workflows/pr-require-checks.yml .github/scripts/pr-pipeline/dependabot-policy.mjs automation.json scripts/ci-deps/package.json
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import process from "node:process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { ciDepsRequire, tempDir } from "../lib/github-test-helpers.mjs";
 import { DEPENDABOT_ID, WEB_FLOW_ID } from "../pr-pipeline/dependabot-policy.mjs";
+import { PULL_REQUEST_ANSWERS } from "./pull-request-answers.fixture.mjs";
 import { resolveReviewVerdictOptions } from "./resolve-review-verdict-options.mjs";
 
 const { parse } = ciDepsRequire()("yaml");
@@ -15,6 +18,9 @@ const ROOT = path.resolve(HERE, "../../..");
 const WORKFLOW = path.join(ROOT, ".github/workflows/pr-require-checks.yml");
 const REPO = "melodic-software/claude-code-plugins";
 const SHA = "c".repeat(40);
+const EMPTY_QUEUE = {
+  data: { repository: { mergeQueue: { entries: { totalCount: 0, nodes: [] } } } },
+};
 const RELEASE_BOT_ID = 11001;
 const SYNC_BOT_ID = 11002;
 const HUMAN_ID = 11003;
@@ -605,11 +611,69 @@ test("fails closed on malformed, truncated, missing, duplicate, null, or failing
   ];
   for (const { name, query, pattern } of cases) {
     await assert.rejects(
-      () => resolveReviewVerdictOptions(baseEnv, { log: () => {}, gh: { queryMergeQueue: query } }),
+      () =>
+        resolveReviewVerdictOptions(baseEnv, {
+          log: () => {},
+          gh: { queryMergeQueue: query, queryPullRequestState: () => PULL_REQUEST_ANSWERS.queued },
+        }),
       pattern,
       name,
     );
   }
+});
+
+test("a merge group without its own queue entry needs a verdict until GitHub says that the entry is gone", async () => {
+  const resolve = (queryPullRequestState) =>
+    resolveReviewVerdictOptions(
+      {
+        GITHUB_REPOSITORY: REPO,
+        GITHUB_REF: `refs/heads/gh-readonly-queue/main/pr-20-${SHA}`,
+        EVENT_NAME: "merge_group",
+        BASE_DIR: ROOT,
+        STANDARDS_DIR: seedStandards(),
+      },
+      {
+        log: () => {},
+        gh: {
+          queryMergeQueue: () => EMPTY_QUEUE,
+          queryPullRequestState,
+        },
+      },
+    );
+  const merged = await resolve(() => PULL_REQUEST_ANSWERS.merged);
+  assert.equal(merged.mergeGroupExit, "#20 is already merged");
+  assert.equal(merged.optionsJson, "");
+  const removed = await resolve(() => PULL_REQUEST_ANSWERS.removed);
+  assert.equal(removed.mergeGroupExit, "#20 is no longer in the merge queue");
+  await assert.rejects(() => resolve(() => PULL_REQUEST_ANSWERS.queued), /does not uniquely contain #20/u);
+  await assert.rejects(() => resolve(() => PULL_REQUEST_ANSWERS.unknown), /does not uniquely contain #20/u);
+});
+
+test("the step writes the output that skips the verdict step when the group is gone", () => {
+  const dir = tempDir("verdict-step-");
+  const outputs = path.join(dir, "outputs");
+  writeFileSync(
+    path.join(dir, "gh"),
+    `#!/usr/bin/env bash
+case "$*" in
+*isInMergeQueue*) printf '%s' '${JSON.stringify(PULL_REQUEST_ANSWERS.merged)}' ;;
+*) printf '%s' '${JSON.stringify(EMPTY_QUEUE)}' ;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  execFileSync(process.execPath, [path.join(HERE, "resolve-review-verdict-options.mjs")], {
+    env: {
+      PATH: `${dir}${path.delimiter}${process.env.PATH}`,
+      GITHUB_REPOSITORY: REPO,
+      GITHUB_REF: `refs/heads/gh-readonly-queue/main/pr-20-${SHA}`,
+      GITHUB_OUTPUT: outputs,
+      EVENT_NAME: "merge_group",
+      BASE_DIR: ROOT,
+      STANDARDS_DIR: seedStandards(),
+    },
+  });
+  assert.equal(readFileSync(outputs, "utf8"), "merge-group-exit=#20 is already merged\noptions-json=\n");
 });
 
 test("pr-require-checks.yml wires require-review-verdict@main after Aggregate lane results without continue-on-error", () => {
@@ -661,7 +725,7 @@ test("pr-require-checks.yml wires require-review-verdict@main after Aggregate la
   const verdictBlock = ciStatus.slice(verdictIdx, logIdx);
   assert.match(
     verdictBlock,
-    /if:\s*\$\{\{\s*!cancelled\(\)\s*&&\s*steps\.verdict_options\.outcome == 'success'\s*\}\}/u,
+    /if:\s*\$\{\{\s*!cancelled\(\)\s*&&\s*steps\.verdict_options\.outcome == 'success'\s*&&\s*steps\.verdict_options\.outputs\.merge-group-exit == ''\s*\}\}/u,
   );
   assert.match(
     verdictBlock,

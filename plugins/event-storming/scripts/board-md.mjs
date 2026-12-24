@@ -439,7 +439,7 @@ export function checkBoard(board) {
     } else if (at.sticky) {
       const { sticky } = at;
       const label = sticky.attrs.id ?? sticky.text.slice(0, 40);
-      if (!(sticky.kind in KINDS)) err(`unknown kind [${sticky.kind}]: ${label}`);
+      if (!Object.hasOwn(KINDS, sticky.kind)) err(`unknown kind [${sticky.kind}]: ${label}`);
       if (sticky.attrs.id) note(sticky.attrs.id, "sticky");
       else warn(`sticky without an id: ${label}`);
       if (sticky.attrs.on) refs.push([sticky.attrs.on, `vote ${label}`]);
@@ -448,11 +448,11 @@ export function checkBoard(board) {
       if (TYPE_PREFIX.test(sticky.text)) warn(`type prefix: ${label}`);
     }
   });
+  for (const zone of allZones(board)) if (zone.id) note(zone.id, "zone");
   for (const [id, where] of refs) {
     if (!ids.has(id)) err(`${where} points at missing ${id}`);
-    else if (ids.get(id) !== "sticky") err(`${where} points at group ${id}`);
+    else if (ids.get(id) !== "sticky") err(`${where} points at ${ids.get(id)} ${id}`);
   }
-  for (const zone of allZones(board)) if (zone.id) note(zone.id, "zone");
   return findings;
 }
 
@@ -533,7 +533,7 @@ function personaList(personas) {
 
 const OPS = {
   add(board, op) {
-    if (!(op.kind in KINDS)) throw new BoardError(`unknown kind ${op.kind}`);
+    if (!Object.hasOwn(KINDS, op.kind)) throw new BoardError(`unknown kind ${op.kind}`);
     const list = targetList(board, op, op.section);
     if (op.on) findSticky(board, op.on);
     const id = nextId(board, "s");
@@ -544,7 +544,7 @@ const OPS = {
   update(board, op) {
     const at = findSticky(board, op.id);
     if (op.kind !== undefined) {
-      if (!(op.kind in KINDS)) throw new BoardError(`unknown kind ${op.kind}`);
+      if (!Object.hasOwn(KINDS, op.kind)) throw new BoardError(`unknown kind ${op.kind}`);
       at.sticky.kind = op.kind;
     }
     if (op.text !== undefined) at.sticky.text = stickyText(op.text, at.sticky.kind);
@@ -621,7 +621,7 @@ const OPS = {
 export function applyOps(board, ops, now) {
   if (!Array.isArray(ops)) throw new BoardError("ops must be a list");
   const results = ops.map((op, index) => {
-    if (!op || typeof op !== "object" || !(op.op in OPS)) throw new BoardError(`op ${index}: unknown op`);
+    if (!op || typeof op !== "object" || !Object.hasOwn(OPS, op.op)) throw new BoardError(`op ${index}: unknown op`);
     try {
       return OPS[op.op](board, op);
     } catch (error) {

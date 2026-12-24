@@ -182,14 +182,43 @@ export function judge({ before, after, beforeValidity, afterValidity }) {
   return { verdict, reasons, cases, blind, cost, ran };
 }
 
+const JUDGED = new Set(["llm", "baseline"]);
+const decidable = (entry) =>
+  (entry?.graders ?? []).every((grader) => !JUDGED.has(grader?.type)) &&
+  (entry?.arms?.with ?? []).every((row) => Array.isArray(row?.graders) && row.graders.length > 0);
+
+/**
+ * The PASS an after arm proves alone, else null. It is judged against the best
+ * before arm there can be, on the same setup with every grader passing in every
+ * run: when even that shows no loss, no real before arm can. An arm that is not
+ * VALID throughout, that does not name its model, judge and Claude Code version,
+ * a judged grader or a run with no graded result proves nothing alone.
+ */
+export function judgeAfterAlone({ after, afterValidity }) {
+  if (!valid(afterValidity) || !(after?.cases ?? []).every(decidable)) return null;
+  const best = {
+    claudeVersion: after?.claudeVersion,
+    suite: after?.suite,
+    cases: (after?.cases ?? []).map((entry) => ({
+      name: entry?.name,
+      arms: { with: (entry?.arms?.with ?? []).map((row) => ({ score: 1, graders: row.graders.map((grader) => ({ ...grader, passed: true })) })) },
+    })),
+  };
+  const result = judge({ before: best, after, beforeValidity: afterValidity, afterValidity });
+  return result.verdict === "PASS" ? { ...result, blind: null, afterOnly: true } : null;
+}
+
 /** The HTML marker naming this comment's writer, its first line. */
 export const MARKER = "<!-- pr-run-plugin-evals:compare -->";
+
+const ranText = (result) => Object.entries(result.ran).map(([part, value]) => `${part} \`${value ?? "none"}\``).join(", ");
 
 /** The verdict line: the result in plain words, a verb first. */
 const verdictLine = (result) => {
   const count = (verdict) => result.cases.filter((c) => c.verdict === verdict).length;
   if (result.verdict === "VOID") return `Voided: ${[...new Set(result.reasons)].join("; ")}.`;
   if (result.verdict === "LOSS") return `Failed: ${count("LOSS")} of ${result.cases.length} case(s) lose two runs' worth of mean score or grader pass rate.`;
+  if (result.afterOnly) return `Passed: in each of ${result.cases.length} case(s) every counted grader fails at most one after run, so no before arm could show a loss and none ran.`;
   const denied = count("VOID");
   if (denied > 0) return `Passed: none of the ${result.cases.length - denied} graded case(s) loses two runs' worth of mean score or grader pass rate; ${denied} case(s) a permission denial in their own runs voided are not covered, so dispatch them again.`;
   return `Passed: none of ${result.cases.length} case(s) loses two runs' worth of mean score or grader pass rate.`;
@@ -206,7 +235,7 @@ export function comment(result, { base, head, runId, runUrl, record = true }) {
   const rows = result.cases.map((c, i) =>
     c.verdict === "VOID"
       ? `| ${label(c.name, i)} | - | - | VOID${c.denied ? ": a permission denial in its own runs" : ""} |`
-      : `| ${label(c.name, i)} | ${c.before.toFixed(3)} (${c.runs[0]} runs) | ${c.after.toFixed(3)} (${c.runs[1]} runs) | ${c.verdict}${c.lost.length ? `: ${c.lost.length} grader(s) lose two runs' worth of pass rate` : ""} |`,
+      : `| ${label(c.name, i)} | ${result.afterOnly ? "not run" : `${c.before.toFixed(3)} (${c.runs[0]} runs)`} | ${c.after.toFixed(3)} (${c.runs[1]} runs) | ${c.verdict}${c.lost.length ? `: ${c.lost.length} grader(s) lose two runs' worth of pass rate` : ""} |`,
   );
   const voided = result.cases.flatMap((c, i) =>
     (c.voided ?? []).map((g, j) => `- VOID grader: ${label(c.name, i)}, ${CASE_NAME.test(g) ? `\`${g}\`` : `grader ${j + 1}`}: an arm reports it cannot pass with the granted tools, so the verdict leaves it out.`),
@@ -217,9 +246,13 @@ export function comment(result, { base, head, runId, runUrl, record = true }) {
     "",
     verdictLine(result),
     "",
-    `- Before: merge base \`${base}\`; after: head \`${head}\`; each ran as plugin text on the default branch's harness, on ${Object.entries(result.ran).map(([part, value]) => `${part} \`${value ?? "none"}\``).join(", ")}.`,
+    result.afterOnly
+      ? `- After: head \`${head}\`, run as plugin text on the default branch's harness, on ${ranText(result)}; before: merge base \`${base}\`, not run.`
+      : `- Before: merge base \`${base}\`; after: head \`${head}\`; each ran as plugin text on the default branch's harness, on ${ranText(result)}.`,
     `- Graders voided (an arm reports they cannot pass with the granted tools): ${voided.length}.`,
-    `- Graders that cannot show a loss (their before pass rate is under the loss floor): ${result.blind}.`,
+    result.afterOnly
+      ? "- This run gives no before score and no count of graders that cannot show a loss, because the before arm did not run."
+      : `- Graders that cannot show a loss (their before pass rate is under the loss floor): ${result.blind}.`,
     `- Cost: ${result.cost.toFixed(2)} USD (the runs' costUsd).`,
     `- Run: ${runUrl}`,
     ...(record && result.verdict === "PASS" ? ["", ...recordLines(head, runId), gradedLine(result.cases)] : []),
@@ -247,25 +280,31 @@ export function main(argv = process.argv.slice(2)) {
         ...Object.fromEntries(["before", "after", "base", "head", "run-id", "run-url", "out"].map((k) => [k, { type: "string" }])),
         advisory: { type: "boolean", default: false },
         "no-record": { type: "boolean", default: false },
+        "after-only": { type: "boolean", default: false },
       },
     }));
   } catch (error) {
     console.error(`compare-verdict: ${error.message}`);
     return 2;
   }
-  if (!SHA.test(values.base ?? "") || !SHA.test(values.head ?? "") || !/^[1-9][0-9]{0,19}$/.test(values["run-id"] ?? "") || !/^https:\/\/\S+$/.test(values["run-url"] ?? "") || !values.before || !values.after || !values.out) {
-    console.error("compare-verdict: --before, --after, --out, a 40-hex --base and --head, a numeric --run-id and an https --run-url are required");
+  if (!SHA.test(values.base ?? "") || !SHA.test(values.head ?? "") || !/^[1-9][0-9]{0,19}$/.test(values["run-id"] ?? "") || !/^https:\/\/\S+$/.test(values["run-url"] ?? "") || (!values.before && !values["after-only"]) || !values.after || !values.out) {
+    console.error("compare-verdict: --before (or --after-only), --after, --out, a 40-hex --base and --head, a numeric --run-id and an https --run-url are required");
     return 2;
   }
   let arms;
   try {
     const read = (dir) => ({ results: JSON.parse(readFileSync(join(dir, "results.json"), "utf8")), validity: readFileSync(join(dir, "validity.txt"), "utf8") });
-    arms = { before: read(values.before), after: read(values.after) };
+    arms = { before: values["after-only"] ? null : read(values.before), after: read(values.after) };
   } catch (error) {
     console.error(`compare-verdict: an arm did not read: ${error.message}`);
     return 2;
   }
-  const result = judge({ before: arms.before.results, after: arms.after.results, beforeValidity: arms.before.validity, afterValidity: arms.after.validity });
+  const after = { after: arms.after.results, afterValidity: arms.after.validity };
+  const result = arms.before ? judge({ before: arms.before.results, beforeValidity: arms.before.validity, ...after }) : judgeAfterAlone(after);
+  if (!result) {
+    console.log("compare-verdict: UNDECIDED the after arm alone does not rule out a loss");
+    return 1;
+  }
   writeFileSync(values.out, comment(result, { base: values.base, head: values.head, runId: values["run-id"], runUrl: values["run-url"], record: !values["no-record"] }));
   console.log(`compare-verdict: ${result.verdict} cases=${result.cases.length} blind=${result.blind} cost=${result.cost.toFixed(2)}`);
   if (result.verdict !== "PASS" && values.advisory) {
