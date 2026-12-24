@@ -799,6 +799,53 @@ class DiscoveredLayerTests(unittest.TestCase):
             self.assertEqual(d["complexity"]["cyclomatic"]["reference"], 20)
             self.assertEqual(d["_ecosystems"], {})
 
+    def test_automation_json_ecosystems_take_precedence_over_yaml(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "automation.json").write_text(
+                json.dumps(
+                    {
+                        "conventions": {
+                            "ecosystems": {
+                                "python": {"globs": ["src/**/*.py"], "enabled": True},
+                                "go": {"enabled": False},
+                            }
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            legacy_dir = Path(tmp, "docs/conventions/ecosystems")
+            legacy_dir.mkdir(parents=True)
+            (legacy_dir / "python.yaml").write_text(
+                'globs:\n  - "legacy/**/*.py"\n', encoding="utf-8"
+            )
+            result = run("--home", tmp, "--repo-root", tmp)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            d = json.loads(result.stdout)
+            self.assertEqual(d["_ecosystems"]["python"]["globs"], ["src/**/*.py"])
+            self.assertEqual(d["_ecosystems"]["python"]["layer"], "team")
+            self.assertFalse(d["_ecosystems"]["go"]["enabled"])
+            self.assertTrue(
+                any(
+                    f.endswith("/automation.json#conventions.ecosystems.python")
+                    for f in d["_files"]
+                ),
+                d["_files"],
+            )
+
+    def test_malformed_automation_json_warns_once(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "automation.json").write_text("{bad", encoding="utf-8")
+            result = run("--home", tmp, "--repo-root", tmp)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            warnings = [
+                w
+                for w in json.loads(result.stdout)["_warnings"]
+                if "automation.json" in w
+            ]
+            self.assertEqual(len(warnings), 1, warnings)
+            self.assertIn("not read (Expecting property name", warnings[0])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -172,6 +172,20 @@ describe("write mode", needsGit, () => {
     assert.match(stderr, /not a command key/);
   });
 
+  it("reads a line of automation.json as recorded only when it holds that ecosystem's command", () => {
+    const automation = { conventions: { ecosystems: { typescript: { "test-cmd": "npm test" }, go: { "build-cmd": "make build" } } } };
+    const text = JSON.stringify(automation, null, 2);
+    const root = repoFixture({ ...BASE_FILES, "automation.json": `${text}\n` });
+    const cite = (key, command) =>
+      `assumed: typescript.${key}=${command} (automation.json:${text.split("\n").findIndex((line) => line.includes(command)) + 1})`;
+    const recorded = write(root, [THREE[0], cite("test-cmd", "npm test")]);
+    assert.equal(recorded.status, 0, recorded.stderr);
+    assert.match(recorded.stderr, /automation\.json:\d+.*already recorded, not proposed/);
+    const wrongEcosystem = write(root, [cite("build-cmd", "make build")]);
+    assert.equal(wrongEcosystem.status, 1);
+    assert.match(wrongEcosystem.stderr, /automation\.json#conventions\.ecosystems\.typescript holds a different build-cmd/);
+  });
+
   describe("beside an org record", () => {
     const ORG_FILE = "docs/conventions/ecosystems/typescript.org.yaml";
     const ORG = `acme/standards:${ORG_FILE}`;

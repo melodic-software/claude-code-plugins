@@ -218,5 +218,25 @@ out="$(STANDARDS_DIR="$org_dir" check "$eco_repo" "$fake")"
 assert_row "an organization record without globs is a warning with the fix" "$out" "WARN  ecosystem org records +no organization records: .*go\.org\.yaml has no globs"
 assert_no_row "and the resolver reads no organization record either" "$out" "no-boolean"
 
+auto_repo="$WORK/auto_repo"
+mkdir -p "$auto_repo/docs/conventions/ecosystems"
+printf '{"conventions":{"ecosystems":{"python":{"globs":["*.py"]},"rust":{"globs":["*.rs"]},"Zig":{}}}}\n' >"$auto_repo/automation.json"
+printf 'globs: {bad\n' >"$auto_repo/docs/conventions/ecosystems/python.yaml"
+printf 'enabled: true\n' >"$auto_repo/docs/conventions/ecosystems/python.local.yaml"
+out="$(check "$auto_repo" "$fake")"
+rc=$?
+assert_eq "a shadowed record that does not parse does not fail the run" 0 "$rc"
+assert_row "a listed language's automation.json record is honored" "$out" "PASS  ecosystem automation.json#python +parses; its globs and enabled key are honored"
+assert_row "an unlisted language's automation.json record is not used" "$out" "WARN  ecosystem automation.json#rust +parses, but no layer lists language rust"
+assert_row "an invalid automation.json language id is named" "$out" "WARN  ecosystem automation.json#Zig +parses, but its key gives language id Zig"
+assert_row "a YAML record automation.json shadows asks for its removal" "$out" "WARN  ecosystem docs/conventions/ecosystems/python.yaml +is not read: automation.json#conventions.ecosystems.python takes its place; delete it"
+assert_row "a personal override over automation.json is still read" "$out" "PASS  ecosystem python.local.yaml +parses; its globs and enabled key are honored"
+printf '{bad\n' >"$auto_repo/automation.json"
+rm "$auto_repo/docs/conventions/ecosystems/python.yaml"
+out="$(check "$auto_repo" "$fake")"
+rc=$?
+assert_eq "an automation.json that does not parse fails the run" 1 "$rc"
+assert_row "an automation.json that does not parse is a FAIL row" "$out" "FAIL  ecosystem automation.json +does not parse, so none of its conventions.ecosystems records is read: Expecting property name"
+
 printf '%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 exit $((FAILED > 0 ? 1 : 0))

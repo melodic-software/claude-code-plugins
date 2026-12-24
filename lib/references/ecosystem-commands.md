@@ -1,10 +1,11 @@
 # Ecosystem Commands Convention
 
 A versioned, marketplace-wide contract for how a consuming repository declares its per-ecosystem
-build/test/lint command surface, and how plugins resolve it. The consumer tracks one YAML file per
-ecosystem under `docs/conventions/ecosystems/`, over its organization's optional record; every plugin
+build/test/lint command surface, and how plugins resolve it. The consumer tracks one record per
+ecosystem, under `conventions.ecosystems` in the root `automation.json` or as one YAML file under
+`docs/conventions/ecosystems/`, over its organization's optional record; every plugin
 that needs to know "what command builds / tests / lints `<ecosystem>` in this repo" reads those
-files instead of baking its own table.
+records instead of baking its own table.
 
 This README owns the contract prose; the schemas and worked fixtures live under
 `schemas/ecosystem-commands/`: `ecosystem.schema.json` (a complete record),
@@ -26,7 +27,7 @@ The contract covers exactly one layer and deliberately excludes the other:
   repo" (`uv run ruff check . --no-fix`). When the verb changes, every surface that runs it must
   change together; divergence is always a bug. The verb belongs in exactly one place: the
   organization's record when every repository runs it the same way, else this
-  repository's `docs/conventions/ecosystems/<ecosystem>.yaml`.
+  repository's team record.
 - **Context binding, several concerns, owned elsewhere.** Which file set, when, with what wrapper:
   git hooks bind verbs to staged files (`{staged_files}` templating), CI binds them to the full
   solution with gate-specific flags, an agent binds them to a targeted project or single test.
@@ -39,6 +40,12 @@ staged-vs-`--all-files` modes exist precisely because the same literal command s
 across contexts.
 
 ## File layout and resolution
+
+**The root `automation.json` comes first.** An entry `conventions.ecosystems.<ecosystem>` holds the
+same keys as a team file and is the whole team layer for that ecosystem: a team YAML file of the
+same name is not read, at either location. The org record under it and the personal override
+over it still apply. A repository that has no `automation.json`, or whose file does not name the
+ecosystem, uses the YAML files.
 
 One file per ecosystem, named by ecosystem identifier (lowercase kebab-case; the filename stem is the
 identifier):
@@ -55,7 +62,7 @@ docs/conventions/ecosystems/
   dotnet.org.yaml        # optional organization record, read from there and never copied
 ```
 
-Resolution per ecosystem, additive per key: **user-global → org record → team file → personal
+Resolution per ecosystem, additive per key: **user-global → org record → team record → personal
 override**. A later layer overrides earlier layers key-by-key and never replaces the base file
 wholesale (the same resolution the extensibility contract specifies for tracked rich config, and the
 same vendor-defaults-plus-drop-in-overrides shape the UAPI configuration-files specification
@@ -150,9 +157,10 @@ next major version of this contract, released once that sweep is complete.
 
 Plugins resolve the command surface per [`ecosystem-resolution`](../../docs/contracts/ecosystem-resolution/README.md),
 which owns when a skill reads, infers, asks and records. A present
-`docs/conventions/ecosystems/<ecosystem>.yaml` (or its legacy file, per "Legacy location") or
+`automation.json#conventions.ecosystems.<ecosystem>`, `docs/conventions/ecosystems/<ecosystem>.yaml` (or its legacy file, per "Legacy location") or
 org record is authoritative. The owning plugin's re-runnable `setup` action is the only writer of the
-team file. No plugin writes the org record.
+team file. No plugin writes the org record or edits `automation.json`: for an ecosystem that file
+names, `setup` shows the person the changed entry.
 
 When nothing resolves, a plugin reports the key as unresolved and runs nothing; it ships no default
 command.
@@ -347,7 +355,7 @@ ecosystem records without running a verb:
 | `source-control` | `requires.*[].install`, `gates[].requires[].install`, and each such entry's `name` | The provisioning step (`scripts/provision-prerequisites.mjs`, run by `scripts/provision-prerequisites.sh` at worktree creation) installs each declared lockfile with scripts off, and, while no record declares one, the root lockfile with a notice. An org record's entry counts only while no team or personal file sets the key that holds it (`requires.<command>` or `gates`). No verb is run. A record with no `install` key is not parsed; one with an `install` key outside the YAML subset is named on stderr and skipped. |
 
 **Claim:** `code-metrics` consumes `globs` and `enabled` from the layered
-`docs/conventions/ecosystems/` record of a language and no other ecosystem-commands key. It fails soft, as the tolerant-reader paragraph above asks: an
+ecosystem record of a language and no other ecosystem-commands key. It fails soft, as the tolerant-reader paragraph above asks: an
 ecosystem file outside the supported YAML subset is warned about and read as absent
 ([`plugins/code-metrics/scripts/resolve-config.py` L118-L126](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/code-metrics/scripts/resolve-config.py#L118-L126), [L400-L402](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/code-metrics/scripts/resolve-config.py#L400-L402)), and
 `/code-metrics:setup check` reports it as FAIL
