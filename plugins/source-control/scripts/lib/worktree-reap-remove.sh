@@ -87,7 +87,7 @@ remove_if_unchanged() {
   fi
   if [[ "${FACT["$path|stale_aged"]:-no}" == yes ]]; then
     cur_touch="$(worktree_last_touch_epoch "$path" 2>/dev/null || true)"
-    if [[ ! "$cur_touch" =~ ^[0-9]+$ ]] || ((now < cur_touch || (now - cur_touch) / 86400 < stale_days)); then
+    if ! worktree_epoch_is_stale "$cur_touch" "$now" "$stale_days"; then
       emit_record "$path" "$repo" "$branch" "$head" keep tree-touched-after-scan kept
       return 1
     fi
@@ -133,7 +133,7 @@ remove_if_unchanged() {
     failed=$((failed + 1))
     outcome=husk
   fi
-  if [[ "$branch" == "(detached)" || "$branch" == "-" ]]; then
+  if worktree_is_detached_branch "$branch"; then
     printf '  detached HEAD %s removed (recovery ref refs/reaped/%s/%s)\n' "$head" "$(recovery_stamp "$now")" "$rec_slug"
   elif [[ "$(git -C "$repo" rev-parse -q --verify "refs/heads/$branch")" != "$head" ]]; then
     printf '  kept branch %s: it moved off the analyzed %s\n' "$branch" "$head"

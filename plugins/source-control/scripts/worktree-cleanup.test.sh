@@ -998,7 +998,7 @@ assert_not_contains "working-tree root: dry-run never proposes deleting files in
 clean_env "$NOW_BASE" --root "$WT_AS_ROOT" --no-log --no-pr-proof >/dev/null 2>&1
 assert_file_exists "working-tree root: live cleanup preserves files inside a linked worktree passed as --root" "$WT_AS_ROOT/important.txt"
 
-if [[ "$(id -u)" -ne 0 ]] && ! $is_windows; then
+if [[ "$(id -u)" -ne 0 ]] && ! is_windows; then
   CC_UNREAD="$TEST_TMPDIR/cc-unread-jsonl"
   mkdir -p "$CC_UNREAD/projects/-p" "$CC_UNREAD/sessions"
   printf '{"cwd":"/tmp/x"}\n' >"$CC_UNREAD/projects/-p/locked.jsonl"

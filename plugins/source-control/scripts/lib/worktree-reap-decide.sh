@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034,SC2154 # outside-limit: worktree-reap.sh and worktree-cleanup.sh, which source this file, set and read FACT, DECISION and the guard state
+# shellcheck disable=SC2034,SC2154 # outside-limit: the script that sources this file sets and reads FACT, DECISION and the guard state
 _wt_decide_gh_sh="${BASH_SOURCE[0]%/*}/gh.sh"
 if [[ -f "$_wt_decide_gh_sh" ]] && ! declare -F gh >/dev/null 2>&1; then
   # shellcheck source=gh.sh
@@ -56,11 +56,9 @@ decide() {
     *) ;;
   esac
   if [[ "${FACT["$p|missing"]:-}" == yes ]]; then
-    if [[ "${FACT["$p|locked"]:-no}" == yes ]]; then
-      if [[ "${FACT["$p|stale_rc"]:-}" == 0 ]]; then
-        DECISION="prune stale-lock"
-        return
-      fi
+    if [[ "${FACT["$p|locked"]:-no}" == yes && "${FACT["$p|stale_rc"]:-}" == 0 ]]; then
+      DECISION="prune stale-lock"
+      return
     fi
     DECISION="keep missing"
     return
@@ -70,14 +68,17 @@ decide() {
     DECISION="keep process-holds"
     return
   }
-  if [[ "${FACT["$p|in_use"]:-check-failed}" != no ]]; then
-    if [[ "${FACT["$p|in_use"]:-check-failed}" == check-failed ]]; then
+  case "${FACT["$p|in_use"]:-check-failed}" in
+    no) ;;
+    check-failed)
       DECISION="keep in-use-check-failed"
-    else
+      return
+      ;;
+    *)
       DECISION="keep in-use"
-    fi
-    return
-  fi
+      return
+      ;;
+  esac
   if [[ "${FACT["$p|open_pr"]:-no}" == yes ]]; then
     DECISION="keep open-pr"
     return
@@ -282,7 +283,7 @@ worktree_removal_guard() {
     return 1
   fi
   guard_reason="head-moved"
-  if [[ "$branch" == "(detached)" || "$branch" == "-" ]]; then
+  if worktree_is_detached_branch "$branch"; then
     [[ "$(git -C "$wt" rev-parse -q --verify HEAD 2>/dev/null)" == "$expected" ]] || return 1
   else
     [[ "$(git -C "$wt" symbolic-ref -q HEAD 2>/dev/null)" == "$ref" &&
@@ -378,8 +379,8 @@ worktree_content_fingerprint() {
   {
     git -C "$wt" rev-parse HEAD 2>/dev/null
     git -C "$wt" status --porcelain=v1 -z -uall 2>/dev/null
-    git -C "$wt" diff --binary --no-renames --ignore-submodules=all HEAD -- 2>/dev/null
-    git -C "$wt" diff --cached --binary --no-renames --ignore-submodules=all HEAD -- 2>/dev/null
+    recovery_tracked_diff "$wt" 2>/dev/null
+    recovery_tracked_diff "$wt" --cached 2>/dev/null
     worktree_last_touch_epoch "$wt" 2>/dev/null
   } | cksum
 }
@@ -402,8 +403,7 @@ worktree_skip_guard_checks() {
 }
 
 worktree_held_files_aged() {
-  local h_rc="$1" h_newest="$2" now_ts="$3" rel_days="$4"
-  [[ "$h_rc" == 1 && "$h_newest" =~ ^[0-9]+$ ]] && (((now_ts - h_newest) / 86400 >= rel_days))
+  [[ "$1" == 1 ]] && worktree_epoch_is_stale "$2" "$3" "$4"
 }
 
 worktree_set_repo_fact() {

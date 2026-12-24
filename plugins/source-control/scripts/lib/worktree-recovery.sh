@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034 # worktree-reap.sh reads RECOVERY_REASON and the RECOVERY_* counters
 
 RECOVERY_REFS=0 RECOVERY_REFS_KIB=0 RECOVERY_ARCHIVES=0 RECOVERY_ARCHIVES_KIB=0
 RECOVERY_EXPIRED_REFS=0 RECOVERY_EXPIRED_ARCHIVES=0
@@ -63,8 +62,7 @@ recovery_dir() {
 
 recovery_branch_slug() {
   local branch="${1:-}" head="${2:-}" wt_path="${3:-}" ph=""
-  if [[ -n "$branch" && "$branch" != "(detached)" && "$branch" != "-" &&
-    "$branch" =~ ^[A-Za-z0-9_][A-Za-z0-9_./-]*$ && "$branch" != *..* ]]; then
+  if [[ "$branch" =~ ^[A-Za-z0-9_][A-Za-z0-9_./-]*$ && "$branch" != *..* ]]; then
     printf '%s' "$branch"
   elif [[ -n "$wt_path" ]]; then
     ph="$(printf '%s' "$wt_path" | git hash-object --stdin 2>/dev/null)" || ph=""
@@ -107,7 +105,6 @@ recovery_list_files() {
         while IFS= read -r -d '' sub_f; do
           printf '%s\0' "${sub_f#./}"
         done <"$raw.sub"
-        rm -f -- "$raw.sub"
       fi
     else
       printf '%s\0' "$item"
@@ -125,14 +122,20 @@ recovery_list_files() {
       list_rc=1
     fi
   fi
-  rm -f -- "$raw"
+  rm -f -- "$raw" "$raw.sub"
   return "$list_rc"
+}
+
+recovery_tracked_diff() {
+  local wt="$1"
+  shift
+  git -C "$wt" diff "$@" --binary --no-renames --ignore-submodules=all HEAD --
 }
 
 recovery_tracked_diff_bytes() {
   local wt="$1" b1=0 b2=0
-  b1="$(git -C "$wt" diff --binary --no-renames --ignore-submodules=all HEAD -- 2>/dev/null | wc -c | tr -d '[:space:]')" || b1=0
-  b2="$(git -C "$wt" diff --cached --binary --no-renames --ignore-submodules=all HEAD -- 2>/dev/null | wc -c | tr -d '[:space:]')" || b2=0
+  b1="$(recovery_tracked_diff "$wt" 2>/dev/null | wc -c | tr -d '[:space:]')" || b1=0
+  b2="$(recovery_tracked_diff "$wt" --cached 2>/dev/null | wc -c | tr -d '[:space:]')" || b2=0
   printf '%s\n' "$((${b1:-0} + ${b2:-0}))"
 }
 
@@ -158,8 +161,8 @@ recovery_archive() {
   local -a meta=(MANIFEST.txt)
   tmp="$(mktemp -d)" || return 1
   list="$tmp/list"
-  if ! git -C "$wt" diff --binary --no-renames --ignore-submodules=all HEAD -- >"$tmp/TRACKED.patch" 2>/dev/null ||
-    ! git -C "$wt" diff --cached --binary --no-renames --ignore-submodules=all HEAD -- >"$tmp/INDEX.patch" 2>/dev/null; then
+  if ! recovery_tracked_diff "$wt" >"$tmp/TRACKED.patch" 2>/dev/null ||
+    ! recovery_tracked_diff "$wt" --cached >"$tmp/INDEX.patch" 2>/dev/null; then
     rm -rf -- "$tmp"
     return 1
   fi
@@ -261,6 +264,7 @@ recovery_write() {
   file="$(recovery_name "$1" "$stamp" "$3")" || return 1
   ref="refs/reaped/$stamp/$3"
   if ! result="$(recovery_publish "$1" "$2" "$3" "$4" "$dir" "$ref" "$7" "$8" "$file" "${@:9}")"; then
+    # shellcheck disable=SC2034 # outside-limit: only the scripts that source this file read RECOVERY_REASON
     RECOVERY_REASON="${result:-recovery-failed}"
     return 1
   fi
@@ -340,6 +344,7 @@ recovery_expire() {
 
 recovery_count() {
   local n kib f
+  local -a files=()
   n="$(git -C "$1" for-each-ref --format=x refs/reaped/ 2>/dev/null | grep -c x)"
   RECOVERY_REFS=$((RECOVERY_REFS + n))
   if ((n)); then
@@ -349,8 +354,10 @@ recovery_count() {
   [[ -d "$2" ]] && recovery_plain_path "$2" || return 0
   for f in "$2"/*.tar.gz; do
     [[ -f "$f" && ! -L "$f" ]] || continue
-    kib="$(du -k -- "$f" | cut -f1)"
-    RECOVERY_ARCHIVES=$((RECOVERY_ARCHIVES + 1))
-    RECOVERY_ARCHIVES_KIB=$((RECOVERY_ARCHIVES_KIB + ${kib:-0}))
+    files+=("$f")
   done
+  ((${#files[@]} > 0)) || return 0
+  kib="$(du -k -- "${files[@]}" | awk '{ s += $1 } END { print s + 0 }')"
+  RECOVERY_ARCHIVES=$((RECOVERY_ARCHIVES + ${#files[@]}))
+  RECOVERY_ARCHIVES_KIB=$((RECOVERY_ARCHIVES_KIB + kib))
 }

@@ -110,7 +110,7 @@ session_is_free() {
     [[ -n "$sid" ]] || continue
     if [[ -n "$owner" && "$owner" != "$sid" ]]; then
       [[ -n "$cwd" ]] || continue
-      cwd="$(posix_cwd "$cwd")" || {
+      posix_cwd_to cwd "$cwd" || {
         STALE_NOTE="not provable: cannot resolve session $sid working directory"
         return 1
       }
@@ -134,7 +134,7 @@ session_is_free() {
       STALE_NOTE="not provable: live session $sid records no cwd"
       return 1
     fi
-    if ! cwd="$(posix_cwd "$cwd")" || [[ -z "$cwd" ]]; then
+    if ! posix_cwd_to cwd "$cwd" || [[ -z "$cwd" ]]; then
       STALE_NOTE="not provable: live session $sid has a non-POSIX cwd and cygpath is not available to convert it"
       return 1
     fi
@@ -147,15 +147,13 @@ session_is_free() {
   return 0
 }
 
-posix_cwd() {
-  local cwd="${1//\\\\/\\}"
-  if [[ "$cwd" == /* ]]; then
-    printf '%s' "$cwd"
-  elif command -v cygpath >/dev/null 2>&1; then
-    cygpath -u "$cwd" 2>/dev/null
-  else
-    return 1
+posix_cwd_to() {
+  local __cwd="${2//\\\\/\\}"
+  if [[ "$__cwd" != /* ]]; then
+    command -v cygpath >/dev/null 2>&1 || return 1
+    __cwd="$(cygpath -u "$__cwd" 2>/dev/null)" || return
   fi
+  printf -v "$1" '%s' "$__cwd"
 }
 
 at_or_under() {

@@ -56,7 +56,8 @@ resolves from its own files. Against the baseline:
 - Each lint list is the org entries, then the team entries, each entry once.
 - A key under `conventions.commentPolicy` in the root `automation.json` replaces the same key of the
   team file and follows the team file's rules, and `conventions.standardsRepository` there goes
-  before `standards_repository`; `none` there names no repository. Reading it needs `jq` or `node`. When
+  before `standards_repository`; `none` or `false` there is final and names no repository,
+  whatever `standards_repository` says. Reading it needs `jq` or `node`. When
   the file is not one readable JSON object, or a value there has the wrong form, no setting is read:
   the reader exits 4 and names the fix. `auto_policy_path` in
   `scripts/comment-settings.sh` holds the names there, for example `lint` for `comment_lint`.
