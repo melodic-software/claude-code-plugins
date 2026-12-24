@@ -28,7 +28,7 @@ n=0
 new_repo() {
   n=$((n + 1))
   local r="$WORK/r$n"
-  git init -q -b main "$r"
+  git init -q -b main "$@" "$r"
   git -C "$r" config user.name t
   git -C "$r" config user.email t@example.invalid
   REPO="$r"
@@ -41,6 +41,37 @@ in_repo() {
 }
 
 nul_list() { tr '\0' '\n'; }
+
+seeded_repo() {
+  new_repo
+  printf '%s\n' "${2:-seed}" >"$REPO/${1:-seed.txt}"
+  git -C "$REPO" add .
+  git -C "$REPO" commit -q -m seed
+}
+
+seed_topic() {
+  printf 'base\n' >"$REPO/f.txt"
+  git -C "$REPO" add f.txt
+  git -C "$REPO" commit -q -m base
+  git -C "$REPO" remote add origin "$1"
+  git -C "$REPO" push -q origin main 2>/dev/null
+  git -C "$REPO" fetch -q origin
+  base_sha="$(git -C "$REPO" rev-parse HEAD)"
+  git -C "$REPO" switch -q -c topic
+  printf 'base\nmore\n' >"$REPO/f.txt"
+  git -C "$REPO" commit -q -am more
+  topic_sha="$(git -C "$REPO" rev-parse HEAD)"
+}
+
+push_ref() { printf 'refs/heads/%s %s refs/heads/%s %s\n' "$1" "$2" "$1" "$3"; }
+push_tip() { push_ref main "$(git -C "$1" rev-parse HEAD)" "$(git -C "$1" rev-parse HEAD~1)"; }
+
+tool_failed() {
+  printf '1|checks: %s exited 2 while %s, so this change was not fully checked; fix that failure, then %s again' "$1" "$2" "${3:-commit}"
+}
+
+show_ranges='checks_changed_lines; cat "$CHECKS_TMP/ranges"'
+count_ranges='checks_changed_lines; printf "%s|" "$(grep -c . "$CHECKS_TMP/ranges")"; grep -q "^bin.dat" "$CHECKS_TMP/ranges" && echo yes || echo no'
 
 new_repo
 R="$REPO"
@@ -55,7 +86,7 @@ git -C "$R" add a.txt "b c.md"
 expect "pre-commit files: added and modified, not deleted" $'a.txt\nb c.md' "$(in_repo "$R" pre-commit 'checks_files' | nul_list)"
 expect "pre-commit ranges: one line per added hunk, a path with a space" \
   $'a.txt\t2\t2\na.txt\t4\t4\nb c.md\t1\t1' \
-  "$(in_repo "$R" pre-commit 'checks_changed_lines; cat "$CHECKS_TMP/ranges"')"
+  "$(in_repo "$R" pre-commit "$show_ranges")"
 expect "filter keeps a finding on a changed line only" \
   'a.txt:4: x' \
   "$(in_repo "$R" pre-commit 'checks_changed_lines; printf "a.txt:1: x\na.txt:4: x\nother:4: x\n" | checks_filter_findings')"
@@ -83,16 +114,16 @@ expect "pre-commit files --include-exact-renames: the same bytes as git's --name
 expect "worktree files --include-exact-renames: the exact rename is listed" $'dir-chmod.sh\ndir-edited.md\ndir-moved.md' \
   "$(in_repo "$V" pre-commit 'checks_files --include-exact-renames' --worktree | nul_list | sort)"
 expect "pre-commit ranges: an edited rename counts only its edited line" $'dir-edited.md\t6\t6' \
-  "$(in_repo "$V" pre-commit 'checks_changed_lines; cat "$CHECKS_TMP/ranges"')"
+  "$(in_repo "$V" pre-commit "$show_ranges")"
 expect "worktree files: an exact rename is left out" $'dir-chmod.sh\ndir-edited.md' \
   "$(in_repo "$V" pre-commit 'checks_files' --worktree | nul_list | sort)"
 git -C "$V" commit -q -m moves
 expect "pre-push files: an exact rename in the pushed range is left out" $'dir-chmod.sh\ndir-edited.md' \
-  "$(printf 'refs/heads/main %s refs/heads/main %s\n' "$(git -C "$V" rev-parse HEAD)" "$(git -C "$V" rev-parse HEAD~1)" |
+  "$(push_tip "$V" |
     in_repo "$V" pre-push 'checks_files' origin url | nul_list | sort)"
 expect "pre-push ranges: an edited rename counts only its edited line" $'dir-edited.md\t6\t6' \
-  "$(printf 'refs/heads/main %s refs/heads/main %s\n' "$(git -C "$V" rev-parse HEAD)" "$(git -C "$V" rev-parse HEAD~1)" |
-    in_repo "$V" pre-push 'checks_changed_lines; cat "$CHECKS_TMP/ranges"' origin url)"
+  "$(push_tip "$V" |
+    in_repo "$V" pre-push "$show_ranges" origin url)"
 cp "$V/orig.md" "$V/copied.md"
 printf 'edited\n' >>"$V/orig.md"
 git -C "$V" add copied.md orig.md
@@ -111,24 +142,21 @@ find "$N" -maxdepth 1 -name "${pad}1*.txt" -delete
 expect "files: a checks_files call inside a loop reading checks_files leaves both lists whole" "1500|888" \
   "$(in_repo "$N" pre-commit 'outer=0 inner=0; while IFS= read -r -d "" f; do outer=$((outer + 1)); if ((outer == 1)); then CHECKS_MODE=worktree; while IFS= read -r -d "" g; do inner=$((inner + 1)); done < <(checks_files); CHECKS_MODE=pre-commit; fi; done < <(checks_files); echo "$outer|$inner"')"
 
-new_repo
+seeded_repo f.txt $'one\ntwo\n-- a/old\nfour\nfive\nsix'
 H="$REPO"
-printf 'one\ntwo\n-- a/old\nfour\nfive\nsix\n' >"$H/f.txt"
-git -C "$H" add f.txt
-git -C "$H" commit -q -m seed
 printf 'one\n++ b/other\nfour\nfive\nsecret\n' >"$H/f.txt"
 printf 'x\n' >"$H/g.txt"
 git -C "$H" add f.txt g.txt
 expect "pre-commit ranges: an added '++ b/' line is content, not a file header" \
   $'f.txt\t2\t2\nf.txt\t5\t5\ng.txt\t1\t1' \
-  "$(in_repo "$H" pre-commit 'checks_changed_lines; cat "$CHECKS_TMP/ranges"')"
+  "$(in_repo "$H" pre-commit "$show_ranges")"
 expect "filter: a finding after an added '++ b/' line stays with the real file" \
   'f.txt:5: x' \
   "$(in_repo "$H" pre-commit 'checks_changed_lines; printf "f.txt:5: x\nother:5: x\n" | checks_filter_findings')"
 git -C "$H" config diff.interHunkContext 5
 expect "pre-commit ranges: a diff.interHunkContext setting fuses no hunks" \
   $'f.txt\t2\t2\nf.txt\t5\t5\ng.txt\t1\t1' \
-  "$(in_repo "$H" pre-commit 'checks_changed_lines; cat "$CHECKS_TMP/ranges"')"
+  "$(in_repo "$H" pre-commit "$show_ranges")"
 
 new_repo
 W="$REPO"
@@ -139,7 +167,7 @@ git -C "$W" commit -q -m seed
 printf 'if x; then\n    # keep\n    run a\nfi\n' >"$W/f.sh"
 git -C "$W" add f.sh
 expect "pre-commit ranges: without --skip-reindent a reindented line is added" $'f.sh\t2\t3' \
-  "$(in_repo "$W" pre-commit 'checks_changed_lines; cat "$CHECKS_TMP/ranges"')"
+  "$(in_repo "$W" pre-commit "$show_ranges")"
 expect "pre-commit ranges: --skip-reindent drops a reindent, not a change inside the line" $'f.sh\t3\t3' \
   "$(in_repo "$W" pre-commit 'checks_changed_lines --skip-reindent; cat "$CHECKS_TMP/ranges"')"
 expect "pre-commit ranges: --skip-reindent writes to the file it names" $'f.sh\t3\t3|f.sh\t2\t3' \
@@ -182,14 +210,14 @@ expect "worktree files: tracked changes against HEAD plus untracked" $'a.txt\nb 
   "$(in_repo "$R" pre-commit 'checks_files' --worktree | nul_list | sort)"
 expect "worktree ranges: the unstaged line counts, an untracked file is whole" \
   $'a.txt\t2\t2\na.txt\t4\t5\nb c.md\t1\t1\nuntracked.txt\t1\t2147483647' \
-  "$(in_repo "$R" pre-commit 'checks_changed_lines; cat "$CHECKS_TMP/ranges"' --worktree)"
+  "$(in_repo "$R" pre-commit "$show_ranges" --worktree)"
 
 new_repo
 U="$REPO"
 printf 'first\n' >"$U/x.txt"
 git -C "$U" add x.txt
 expect "pre-commit on an unborn branch sees the first file" $'x.txt\t1\t1' \
-  "$(in_repo "$U" pre-commit 'checks_changed_lines; cat "$CHECKS_TMP/ranges"')"
+  "$(in_repo "$U" pre-commit "$show_ranges")"
 expect "worktree mode on an unborn branch sees the first file" 'x.txt' \
   "$(in_repo "$U" pre-commit 'checks_files' --worktree | nul_list | sort -u)"
 
@@ -283,18 +311,15 @@ launches() {
   grep -c . "$log"
 }
 many_paths() {
-  new_repo
   local i
-  printf 'seed\n' >"$REPO/seed.txt"
-  git -C "$REPO" add seed.txt
-  git -C "$REPO" commit -q -m seed
+  seeded_repo
   for ((i = 1; i <= $1; i++)); do printf 'line %s\n' "$i" >"$REPO/f$i.txt"; done
   printf 'b\0in\n' >"$REPO/bin.dat"
   git -C "$REPO" add .
 }
 push_head() {
   git -C "$1" commit -q -m many
-  printf 'refs/heads/main %s refs/heads/main %s\n' "$(git -C "$1" rev-parse HEAD)" "$(git -C "$1" rev-parse HEAD~1)"
+  push_tip "$1"
 }
 many_paths 3
 FEW="$REPO"
@@ -303,7 +328,7 @@ MANY="$REPO"
 expect "pre-commit: the binary test's launches do not grow with the path count" \
   "$(launches "$FEW" pre-commit)" "$(launches "$MANY" pre-commit)"
 expect "pre-commit: with 40 text files, every text file keeps its line and the binary drops" "40|no" \
-  "$(in_repo "$MANY" pre-commit 'checks_changed_lines; printf "%s|" "$(grep -c . "$CHECKS_TMP/ranges")"; grep -q "^bin.dat" "$CHECKS_TMP/ranges" && echo yes || echo no')"
+  "$(in_repo "$MANY" pre-commit "$count_ranges")"
 expect "worktree: the binary test's launches do not grow with the path count" \
   "$(launches "$FEW" pre-commit --worktree)" "$(launches "$MANY" pre-commit --worktree)"
 FEW_PUSH="$(push_head "$FEW")"
@@ -312,7 +337,7 @@ expect "pre-push: the binary test's launches do not grow with the path count" \
   "$(printf '%s\n' "$FEW_PUSH" | launches "$FEW" pre-push origin url)" \
   "$(printf '%s\n' "$MANY_PUSH" | launches "$MANY" pre-push origin url)"
 expect "pre-push: with 40 text files, every text file keeps its line and the binary drops" "40|no" \
-  "$(printf '%s\n' "$MANY_PUSH" | in_repo "$MANY" pre-push 'checks_changed_lines; printf "%s|" "$(grep -c . "$CHECKS_TMP/ranges")"; grep -q "^bin.dat" "$CHECKS_TMP/ranges" && echo yes || echo no' origin url)"
+  "$(printf '%s\n' "$MANY_PUSH" | in_repo "$MANY" pre-push "$count_ranges" origin url)"
 
 new_repo
 ONE="$REPO"
@@ -330,15 +355,11 @@ expect "pre-commit: one staged text file lists its changed lines in 1 to 7 launc
 expect "pre-commit: checks_regular_file judges a staged regular file in at most 1 launch" yes \
   "$(launch_count 'checks_regular_file t.txt' 1)"
 
-new_repo
+seeded_repo
 LONG="$REPO"
-printf 'seed\n' >"$LONG/seed.txt"
-git -C "$LONG" add seed.txt
-git -C "$LONG" commit -q -m seed
 printf -v long_stem '%0110d' 0
 for ((i = 1; i <= 300; i++)); do printf 'line\n' >"$LONG/$long_stem$i.txt"; done
 git -C "$LONG" add .
-count_ranges='checks_changed_lines; printf "%s|" "$(grep -c . "$CHECKS_TMP/ranges")"; grep -q "^bin.dat" "$CHECKS_TMP/ranges" && echo yes || echo no'
 expect "pre-commit: 300 changed text files and no binary keep all 300 lines" "300|no" \
   "$(in_repo "$LONG" pre-commit "$count_ranges" 2>&1)"
 printf 'b\0in\n' >"$LONG/bin.dat"
@@ -349,18 +370,15 @@ LONG_PUSH="$(push_head "$LONG")"
 expect "pre-push: paths too long for one command line still drop the binary and keep 300 lines" "300|no" \
   "$(printf '%s\n' "$LONG_PUSH" | in_repo "$LONG" pre-push "$count_ranges" origin url 2>&1)"
 
-new_repo
+seeded_repo
 P="$REPO"
-printf 'seed\n' >"$P/seed.txt"
-git -C "$P" add seed.txt
-git -C "$P" commit -q -m seed
 printf 'text\n' >"$P/b.dat"
 git -C "$P" add b.dat
 magic_blob="$(printf 'b\0in\n' | git -C "$P" hash-object -w --stdin)"
 git -C "$P" update-index --add --cacheinfo "100644,$magic_blob,:(top)b.dat"
 git -C "$P" update-index --add --cacheinfo "100644,$magic_blob,-b.dat"
 expect "pre-commit: binaries named like pathspec magic or an option drop; the text file keeps its line" \
-  $'b.dat\t1\t1' "$(in_repo "$P" pre-commit 'checks_changed_lines; cat "$CHECKS_TMP/ranges"' 2>&1)"
+  $'b.dat\t1\t1' "$(in_repo "$P" pre-commit "$show_ranges" 2>&1)"
 new_repo
 T="$REPO"
 printf 'text\n' >"$T/t.txt"
@@ -369,11 +387,8 @@ expect "pre-commit: an unwritable ranges file fails the hook as a tool failure" 
   $'checks: awk exited 1 while listing the changed lines, so this change was not fully checked; fix that failure, then commit again\n|1' \
   "$(in_repo "$T" pre-commit 'mkdir "$CHECKS_TMP/dir"; checks_changed_lines "$CHECKS_TMP/dir" 2>&1 | grep "^checks:"; checks_finish 0; echo "|$?"')"
 
-new_repo
+seeded_repo a.txt $'one\ntwo'
 M="$REPO"
-printf 'one\ntwo\n' >"$M/a.txt"
-git -C "$M" add a.txt
-git -C "$M" commit -q -m seed
 git -C "$M" checkout -q -b side
 printf 'one\nside\nthree\n' >"$M/a.txt"
 printf 'side file\n' >"$M/s.txt"
@@ -386,9 +401,9 @@ git -C "$M" merge -q --no-commit side >/dev/null 2>&1
 printf 'one\nresolved\nthree\n' >"$M/a.txt"
 git -C "$M" add a.txt
 expect "pre-commit ranges in a merge: only the lines no parent holds" $'a.txt\t2\t2' \
-  "$(in_repo "$M" pre-commit 'checks_changed_lines; cat "$CHECKS_TMP/ranges"')"
+  "$(in_repo "$M" pre-commit "$show_ranges")"
 expect "worktree ranges in a merge: every line added against HEAD" $'a.txt\t2\t3\ns.txt\t1\t1' \
-  "$(in_repo "$M" pre-commit 'checks_changed_lines; cat "$CHECKS_TMP/ranges"' --worktree)"
+  "$(in_repo "$M" pre-commit "$show_ranges" --worktree)"
 
 new_repo
 G="$REPO"
@@ -488,16 +503,16 @@ F="$REPO"
 printf 'one\ntwo\n' >"$F/a.txt"
 git -C "$F" add a.txt
 expect "a failing awk in checks_changed_lines fails the hook" \
-  "1|checks: awk exited 2 while listing the changed lines, so this change was not fully checked; fix that failure, then commit again" \
+  "$(tool_failed awk 'listing the changed lines')" \
   "$(in_repo_failing "$F" pre-commit '/^\+\+\+ /' 'checks_changed_lines; exit 0')"
 expect "a failing git diff in checks_changed_lines fails the hook" \
-  "1|checks: git exited 2 while listing the changed lines, so this change was not fully checked; fix that failure, then commit again" \
+  "$(tool_failed git 'listing the changed lines')" \
   "$(in_repo_failing "$F" pre-commit '-U0' 'checks_changed_lines; exit 0')"
 expect "a failing awk in checks_filter_findings fails the hook" \
-  "1|checks: awk exited 2 while filtering the findings to the changed lines, so this change was not fully checked; fix that failure, then commit again" \
+  "$(tool_failed awk 'filtering the findings to the changed lines')" \
   "$(in_repo_failing "$F" pre-commit 'getline l < ranges' 'checks_changed_lines; printf "a.txt:1: x\n" | checks_filter_findings >/dev/null; exit 0')"
 expect "checks_filter_findings with no ranges file fails the hook" \
-  "1|checks: awk exited 2 while filtering the findings to the changed lines, so this change was not fully checked; fix that failure, then commit again" \
+  "$(tool_failed awk 'filtering the findings to the changed lines')" \
   "$(in_repo_failing "$F" pre-commit 'no-such-marker' 'printf "a.txt:1: x\n" | checks_filter_findings >/dev/null; exit 0')"
 expect "a failing tool also makes the function return non-zero" "1" \
   "$(PATH="$SHIMS:$PATH" SHIM_FAIL='/^\+\+\+ /' in_repo "$F" pre-commit 'checks_changed_lines; echo $?' 2>/dev/null)"
@@ -512,13 +527,13 @@ expect "tools that all succeed pass through the shims unchanged" $'a.txt:1: x\n0
     echo $?
   )"
 expect "a failing awk narrowing a merge to its own lines fails the hook" \
-  "1|checks: awk exited 2 while listing the lines the merge adds, so this change was not fully checked; fix that failure, then commit again" \
+  "$(tool_failed awk 'listing the lines the merge adds')" \
   "$(in_repo_failing "$M" pre-commit 'NR == FNR' 'checks_changed_lines; exit 0')"
 expect "a failing git cat-file in the binary test fails the hook" \
-  "1|checks: git exited 2 while testing the changed files for binary content, so this change was not fully checked; fix that failure, then commit again" \
+  "$(tool_failed git 'testing the changed files for binary content')" \
   "$(in_repo_failing "$F" pre-commit 'cat-file --batch' 'checks_changed_lines; exit 0')"
 expect "a failing awk in the binary test fails the hook" \
-  "1|checks: awk exited 2 while testing the changed files for binary content, so this change was not fully checked; fix that failure, then commit again" \
+  "$(tool_failed awk 'testing the changed files for binary content')" \
   "$(in_repo_failing "$F" pre-commit 'blob_end' 'checks_changed_lines; exit 0')"
 
 ARGV_SHIMS="$WORK/argv-shims"
@@ -526,11 +541,8 @@ mkdir "$ARGV_SHIMS"
 printf '#!/bin/sh\nn=0\nfor a in "$@"; do\n  case "$a" in *.txt) n=$((n + 1)) ;; esac\ndone\nif [ "$n" -gt 2 ]; then echo "git: $n paths on argv" >&2; exit 2; fi\nexec %s "$@"\n' \
   "$(command -v git)" >"$ARGV_SHIMS/git"
 chmod +x "$ARGV_SHIMS/git"
-new_repo
+seeded_repo outside.txt old
 S="$REPO"
-printf 'old\n' >"$S/outside.txt"
-git -C "$S" add outside.txt
-git -C "$S" commit -q -m seed
 set_paths=(-lead.txt "a b.txt" r1.txt r2.txt same.txt)
 rewrote=(-lead.txt "a b.txt" r1.txt r2.txt)
 lf_name=$'lf\nname.txt'
@@ -560,10 +572,10 @@ expect "restage: nothing rewritten prints and stages nothing" '|0' \
   "$(in_repo "$S" pre-commit 'checks_restage same.txt; echo "|$?"')"
 printf 'again\n' >"$S/r1.txt"
 expect "a failing git add in checks_restage fails the hook" \
-  "1|checks: git exited 2 while staging the rewritten files, so this change was not fully checked; fix that failure, then commit again" \
+  "$(tool_failed git 'staging the rewritten files')" \
   "$(in_repo_failing "$S" pre-commit 'pathspec-file-nul' 'checks_restage r1.txt; exit 0')"
 expect "a failing git diff in checks_restage fails the hook" \
-  "1|checks: git exited 2 while listing the rewritten files, so this change was not fully checked; fix that failure, then commit again" \
+  "$(tool_failed git 'listing the rewritten files')" \
   "$(in_repo_failing "$S" pre-commit 'ignore-submodules=all' 'checks_restage r1.txt; exit 0')"
 
 new_repo
@@ -612,31 +624,21 @@ REMOTE="$WORK/remote.git"
 git init -q --bare -b main "$REMOTE"
 new_repo
 P="$REPO"
-printf 'base\n' >"$P/f.txt"
-git -C "$P" add f.txt
-git -C "$P" commit -q -m base
-git -C "$P" remote add origin "$REMOTE"
-git -C "$P" push -q origin main 2>/dev/null
-git -C "$P" fetch -q origin
-base_sha="$(git -C "$P" rev-parse HEAD)"
-git -C "$P" switch -q -c topic
-printf 'base\nmore\n' >"$P/f.txt"
-git -C "$P" commit -q -am more
-topic_sha="$(git -C "$P" rev-parse HEAD)"
+seed_topic "$REMOTE"
 zero=0000000000000000000000000000000000000000
 
 expect "pre-push: an existing remote branch ranges from the remote sha" "$base_sha $topic_sha" \
-  "$(printf 'refs/heads/topic %s refs/heads/topic %s\n' "$topic_sha" "$base_sha" | in_repo "$P" pre-push 'cat "$CHECKS_TMP/push-ranges"' origin url)"
+  "$(push_ref topic "$topic_sha" "$base_sha" | in_repo "$P" pre-push 'cat "$CHECKS_TMP/push-ranges"' origin url)"
 expect "pre-push: a deletion is skipped" "" \
   "$(printf '(delete) %s refs/heads/old %s\n' "$zero" "$base_sha" | in_repo "$P" pre-push 'cat "$CHECKS_TMP/push-ranges"' origin url)"
 
 git -C "$P" remote set-head origin main >/dev/null
 expect "pre-push: a new branch starts at its merge-base with <remote>/HEAD" "$base_sha $topic_sha" \
-  "$(printf 'refs/heads/topic %s refs/heads/topic %s\n' "$topic_sha" "$zero" | in_repo "$P" pre-push 'cat "$CHECKS_TMP/push-ranges"' origin url)"
+  "$(push_ref topic "$topic_sha" "$zero" | in_repo "$P" pre-push 'cat "$CHECKS_TMP/push-ranges"' origin url)"
 expect "pre-push: the range's changed lines" $'f.txt\t2\t2' \
-  "$(printf 'refs/heads/topic %s refs/heads/topic %s\n' "$topic_sha" "$zero" | in_repo "$P" pre-push 'checks_changed_lines; cat "$CHECKS_TMP/ranges"' origin url)"
+  "$(push_ref topic "$topic_sha" "$zero" | in_repo "$P" pre-push "$show_ranges" origin url)"
 unfetched=1234567890abcdef1234567890abcdef12345678
-out="$(printf 'refs/heads/topic %s refs/heads/topic %s\n' "$topic_sha" "$unfetched" | in_repo "$P" pre-push 'checks_changed_lines; echo "rc=$?"; cat "$CHECKS_TMP/push-ranges" "$CHECKS_TMP/ranges"' origin url 2>&1)"
+out="$(push_ref topic "$topic_sha" "$unfetched" | in_repo "$P" pre-push 'checks_changed_lines; echo "rc=$?"; cat "$CHECKS_TMP/push-ranges" "$CHECKS_TMP/ranges"' origin url 2>&1)"
 expect "pre-push: an unfetched remote sha ranges from the merge-base, with a notice" \
   "NOTICE: $unfetched is not in this clone, so refs/heads/topic is checked from its merge-base with the default branch; fetch to check against the remote."$'\n'"rc=0"$'\n'"$base_sha $topic_sha"$'\n'$'f.txt\t2\t2' "$out"
 printf 'pushed\0bin\n' >"$P/p.dat"
@@ -645,7 +647,7 @@ git -C "$P" commit -q -m bin
 bin_sha="$(git -C "$P" rev-parse HEAD)"
 git -C "$P" rm -q --cached p.dat
 expect "pre-push ranges: a binary file in the pushed commit is dropped" $'f.txt\t2\t2' \
-  "$(printf 'refs/heads/topic %s refs/heads/topic %s\n' "$bin_sha" "$zero" | in_repo "$P" pre-push 'checks_changed_lines; cat "$CHECKS_TMP/ranges"' origin url)"
+  "$(push_ref topic "$bin_sha" "$zero" | in_repo "$P" pre-push "$show_ranges" origin url)"
 git -C "$P" reset -q --hard "$topic_sha"
 rm -f "$P/p.dat"
 git -C "$P" switch -q -c tip1 "$base_sha"
@@ -662,16 +664,16 @@ git -C "$P" add two.txt two.dat shared.dat
 git -C "$P" commit -q -m tip2
 tip2_sha="$(git -C "$P" rev-parse HEAD)"
 expect "pre-push ranges: each pushed tip's bytes decide" $'one.txt\t1\t1\ntwo.txt\t1\t1' \
-  "$(printf 'refs/heads/tip1 %s refs/heads/tip1 %s\nrefs/heads/tip2 %s refs/heads/tip2 %s\n' "$tip1_sha" "$base_sha" "$tip2_sha" "$base_sha" |
+  "$({ push_ref tip1 "$tip1_sha" "$base_sha" && push_ref tip2 "$tip2_sha" "$base_sha"; } |
     in_repo "$P" pre-push 'checks_changed_lines; LC_ALL=C sort "$CHECKS_TMP/ranges"' origin url)"
 git -C "$P" switch -q topic
 
 git -C "$P" remote set-head origin -d >/dev/null
 expect "pre-push: without <remote>/HEAD, ls-remote --symref finds the default branch" "$base_sha $topic_sha" \
-  "$(printf 'refs/heads/topic %s refs/heads/topic %s\n' "$topic_sha" "$zero" | in_repo "$P" pre-push 'cat "$CHECKS_TMP/push-ranges"' origin url)"
+  "$(push_ref topic "$topic_sha" "$zero" | in_repo "$P" pre-push 'cat "$CHECKS_TMP/push-ranges"' origin url)"
 
 git -C "$P" remote add nowhere "$WORK/missing.git"
-out="$(printf 'refs/heads/topic %s refs/heads/topic %s\n' "$topic_sha" "$zero" | in_repo "$P" pre-push 'cat "$CHECKS_TMP/push-ranges"; echo "rc=$?"' nowhere url 2>&1)"
+out="$(push_ref topic "$topic_sha" "$zero" | in_repo "$P" pre-push 'cat "$CHECKS_TMP/push-ranges"; echo "rc=$?"' nowhere url 2>&1)"
 expect "pre-push: with no default branch the whole ref is checked" "4b825dc642cb6eb9a060e54bf8d69288fbee4904 $topic_sha"$'\nrc=0' "$out"
 
 git -C "$P" branch -q -u origin/main
@@ -680,27 +682,15 @@ expect "pre-push: no stdin ranges the branch against its upstream" "$base_sha $t
 
 REMOTE256="$WORK/remote256.git"
 if git init -q --bare --object-format=sha256 -b main "$REMOTE256" 2>/dev/null; then
-  S="$WORK/s256"
-  git init -q --object-format=sha256 -b main "$S"
-  git -C "$S" config user.name t
-  git -C "$S" config user.email t@example.invalid
-  printf 'base\n' >"$S/f.txt"
-  git -C "$S" add f.txt
-  git -C "$S" commit -q -m base
-  git -C "$S" remote add origin "$REMOTE256"
-  git -C "$S" push -q origin main 2>/dev/null
-  git -C "$S" fetch -q origin
+  new_repo --object-format=sha256
+  S="$REPO"
+  seed_topic "$REMOTE256"
   git -C "$S" remote set-head origin main >/dev/null
-  base256="$(git -C "$S" rev-parse HEAD)"
-  git -C "$S" switch -q -c topic
-  printf 'base\nmore\n' >"$S/f.txt"
-  git -C "$S" commit -q -am more
-  topic256="$(git -C "$S" rev-parse HEAD)"
   zero256="$(printf '0%.0s' {1..64})"
-  expect "pre-push sha256: a new branch starts at its merge-base" "$base256 $topic256" \
-    "$(printf 'refs/heads/topic %s refs/heads/topic %s\n' "$topic256" "$zero256" | in_repo "$S" pre-push 'cat "$CHECKS_TMP/push-ranges"' origin url)"
+  expect "pre-push sha256: a new branch starts at its merge-base" "$base_sha $topic_sha" \
+    "$(push_ref topic "$topic_sha" "$zero256" | in_repo "$S" pre-push 'cat "$CHECKS_TMP/push-ranges"' origin url)"
   expect "pre-push sha256: a deletion is skipped" "" \
-    "$(printf '(delete) %s refs/heads/old %s\n' "$zero256" "$base256" | in_repo "$S" pre-push 'cat "$CHECKS_TMP/push-ranges"' origin url)"
+    "$(printf '(delete) %s refs/heads/old %s\n' "$zero256" "$base_sha" | in_repo "$S" pre-push 'cat "$CHECKS_TMP/push-ranges"' origin url)"
 else
   echo "skip: this git cannot create a SHA-256 repository"
 fi
@@ -728,8 +718,8 @@ git -C "$Q" commit -q -am two
 qtwo="$(git -C "$Q" rev-parse HEAD)"
 git -C "$Q" checkout -q one
 printf 'worktree edit\nthat shifts lines\n' >"$Q/f.txt"
-push_one="$(printf 'refs/heads/one %s refs/heads/one %s\n' "$qone" "$qbase")"
-push_two="$push_one"$'\n'"$(printf 'refs/heads/two %s refs/heads/two %s\n' "$qtwo" "$qbase")"
+push_one="$(push_ref one "$qone" "$qbase")"
+push_two="$push_one"$'\n'"$(push_ref two "$qtwo" "$qbase")"
 expect "pre-push reader: the committed content, not the edited worktree" $'one\ncommitted' \
   "$(printf '%s\n' "$push_one" | in_repo "$Q" pre-push 'checks_file_text f.txt' origin url)"
 expect "pre-push reader: with two refs, each path comes from its own tip" "only one|only two" \
@@ -743,7 +733,7 @@ expect "pre-push reader: a path deleted at the tip returns non-zero and no conte
 expect "pre-push reader: a symlink at the tip is not a regular file" no \
   "$(printf '%s\n' "$push_one" | in_repo "$Q" pre-push 'checks_regular_file link && echo yes || echo no' origin url)"
 expect "pre-push: a failing git diff on an earlier pushed range fails the hook" \
-  "1|checks: git exited 2 while listing the changed lines, so this change was not fully checked; fix that failure, then push again" \
+  "$(tool_failed git 'listing the changed lines' push)" \
   "$(printf '%s\n' "$push_two" | in_repo_failing "$Q" pre-push "$qone --no-color --no-ext-diff -U0" 'checks_changed_lines; exit 0' origin url)"
 expect "pre-push reader: a path no pushed range touches is not readable" "|1" \
   "$(printf '%s\n' "$push_one" | in_repo "$Q" pre-push 'checks_file_text h.txt; echo "|$?"' origin url)"
@@ -779,58 +769,50 @@ expect "bash 3.2 lint catches what it guards" yes \
 expect "function names are POSIX-safe (no ::)" "" "$(grep -hnE '^[a-z_]+::' "$LIB" "$HERE/standards-check-lib.sh" "$HERE/missing-tool.sh")"
 
 mkdir -p "$WORK/bypass/bash-format" "$WORK/bypass/guardrails"
-cat >"$WORK/bypass/bash-format/format.sh" <<EOF
+bypass_hook() {
+  cat >"$WORK/bypass/$1.sh" <<EOF
 #!/bin/sh
 lib="$LIB"
 . "\$lib" || exit 1
-checks_init pre-commit "\$@" || exit 0
-echo ran-formatter
+checks_init $2 "\$@" || exit 0
+echo ran-$3
 exit 1
 EOF
-cat >"$WORK/bypass/guardrails/pre-commit-content.sh" <<EOF
-#!/bin/sh
-lib="$LIB"
-. "\$lib" || exit 1
-checks_init pre-commit "\$@" || exit 0
-echo ran-guardrails-pre-commit
-exit 1
-EOF
-cat >"$WORK/bypass/guardrails/pre-push-content.sh" <<EOF
-#!/bin/sh
-lib="$LIB"
-. "\$lib" || exit 1
-checks_init pre-push "\$@" || exit 0
-echo ran-guardrails-pre-push
-exit 1
-EOF
-chmod +x "$WORK/bypass/bash-format/format.sh" "$WORK/bypass/guardrails/pre-commit-content.sh" "$WORK/bypass/guardrails/pre-push-content.sh"
-out="$(cd "$Q" && SKIP_PLUGIN_GIT_HOOKS=1 sh "$WORK/bypass/bash-format/format.sh" 2>&1)"
+  chmod +x "$WORK/bypass/$1.sh"
+}
+bypass_hook bash-format/format pre-commit formatter
+bypass_hook guardrails/pre-commit-content pre-commit guardrails-pre-commit
+bypass_hook guardrails/pre-push-content pre-push guardrails-pre-push
+run_bypass() {
+  local hook="$1" out
+  shift
+  out="$(cd "$Q" && sh "$WORK/bypass/$hook.sh" "$@" 2>&1)"
+  printf '%s|%s' "$?" "$out"
+}
 expect "SKIP_PLUGIN_GIT_HOOKS=1: skips formatter via check-lib with stderr report and exit 0" \
-  "0|SKIPPED: bash-format-format (SKIP_PLUGIN_GIT_HOOKS=1)" "$?|$out"
-out="$(cd "$Q" && SKIP_PLUGIN_GIT_HOOKS=all sh "$WORK/bypass/bash-format/format.sh" 2>&1)"
+  "0|SKIPPED: bash-format-format (SKIP_PLUGIN_GIT_HOOKS=1)" "$(SKIP_PLUGIN_GIT_HOOKS=1 run_bypass bash-format/format)"
 expect "SKIP_PLUGIN_GIT_HOOKS=all: skips formatter via check-lib with stderr report and exit 0" \
-  "0|SKIPPED: bash-format-format (SKIP_PLUGIN_GIT_HOOKS=all)" "$?|$out"
-out="$(cd "$Q" && SKIP_PLUGIN_GIT_HOOKS=bash-format-format sh "$WORK/bypass/bash-format/format.sh" 2>&1)"
+  "0|SKIPPED: bash-format-format (SKIP_PLUGIN_GIT_HOOKS=all)" "$(SKIP_PLUGIN_GIT_HOOKS=all run_bypass bash-format/format)"
 expect "SKIP_PLUGIN_GIT_HOOKS=<plugin>-<entry>: skips named formatter via check-lib" \
-  "0|SKIPPED: bash-format-format (SKIP_PLUGIN_GIT_HOOKS=bash-format-format)" "$?|$out"
-out="$(cd "$Q" && SKIP_PLUGIN_GIT_HOOKS="other,format" sh "$WORK/bypass/bash-format/format.sh" 2>&1)"
+  "0|SKIPPED: bash-format-format (SKIP_PLUGIN_GIT_HOOKS=bash-format-format)" \
+  "$(SKIP_PLUGIN_GIT_HOOKS=bash-format-format run_bypass bash-format/format)"
 expect "SKIP_PLUGIN_GIT_HOOKS=<list>: skips formatter when base name matches" \
-  "0|SKIPPED: bash-format-format (SKIP_PLUGIN_GIT_HOOKS=other,format)" "$?|$out"
-out="$(cd "$Q" && SKIP_PLUGIN_GIT_HOOKS=other-check sh "$WORK/bypass/bash-format/format.sh" 2>&1)"
-expect "SKIP_PLUGIN_GIT_HOOKS=<other>: runs formatter normally when name does not match" "1|ran-formatter" "$?|$out"
-out="$(cd "$Q" && SKIP_PLUGIN_GIT_HOOKS=1 CHECKS_NO_BYPASS=1 sh "$WORK/bypass/bash-format/format.sh" 2>&1)"
-expect "CHECKS_NO_BYPASS=1: SKIP_PLUGIN_GIT_HOOKS skips nothing" "1|ran-formatter" "$?|$out"
-out="$(cd "$Q" && SKIP_PLUGIN_GIT_HOOKS=1 sh "$WORK/bypass/bash-format/format.sh" --resolve 2>&1)"
-expect "--resolve: SKIP_PLUGIN_GIT_HOOKS skips nothing" "1|ran-formatter" "$?|$out"
-out="$(cd "$Q" && sh "$WORK/bypass/bash-format/format.sh" 2>&1)"
-expect "SKIP_PLUGIN_GIT_HOOKS unset: runs formatter normally" "1|ran-formatter" "$?|$out"
+  "0|SKIPPED: bash-format-format (SKIP_PLUGIN_GIT_HOOKS=other,format)" \
+  "$(SKIP_PLUGIN_GIT_HOOKS=other,format run_bypass bash-format/format)"
+expect "SKIP_PLUGIN_GIT_HOOKS=<other>: runs formatter normally when name does not match" "1|ran-formatter" \
+  "$(SKIP_PLUGIN_GIT_HOOKS=other-check run_bypass bash-format/format)"
+expect "CHECKS_NO_BYPASS=1: SKIP_PLUGIN_GIT_HOOKS skips nothing" "1|ran-formatter" \
+  "$(SKIP_PLUGIN_GIT_HOOKS=1 CHECKS_NO_BYPASS=1 run_bypass bash-format/format)"
+expect "--resolve: SKIP_PLUGIN_GIT_HOOKS skips nothing" "1|ran-formatter" \
+  "$(SKIP_PLUGIN_GIT_HOOKS=1 run_bypass bash-format/format --resolve)"
+expect "SKIP_PLUGIN_GIT_HOOKS unset: runs formatter normally" "1|ran-formatter" "$(run_bypass bash-format/format)"
 for skip_val in 1 all guardrails-pre-commit-content pre-commit-content; do
-  out="$(cd "$Q" && SKIP_PLUGIN_GIT_HOOKS="$skip_val" sh "$WORK/bypass/guardrails/pre-commit-content.sh" 2>&1)"
-  expect "SKIP_PLUGIN_GIT_HOOKS=$skip_val: never skips guardrails pre-commit-content" "1|ran-guardrails-pre-commit" "$?|$out"
+  expect "SKIP_PLUGIN_GIT_HOOKS=$skip_val: never skips guardrails pre-commit-content" "1|ran-guardrails-pre-commit" \
+    "$(SKIP_PLUGIN_GIT_HOOKS="$skip_val" run_bypass guardrails/pre-commit-content)"
 done
 for skip_val in 1 all guardrails-pre-push-content pre-push-content; do
-  out="$(cd "$Q" && SKIP_PLUGIN_GIT_HOOKS="$skip_val" sh "$WORK/bypass/guardrails/pre-push-content.sh" </dev/null 2>&1)"
-  expect "SKIP_PLUGIN_GIT_HOOKS=$skip_val: never skips guardrails pre-push-content" "1|ran-guardrails-pre-push" "$?|$out"
+  expect "SKIP_PLUGIN_GIT_HOOKS=$skip_val: never skips guardrails pre-push-content" "1|ran-guardrails-pre-push" \
+    "$(SKIP_PLUGIN_GIT_HOOKS="$skip_val" run_bypass guardrails/pre-push-content </dev/null)"
 done
 
 echo "check-lib: $PASS passed, $FAIL failed"
