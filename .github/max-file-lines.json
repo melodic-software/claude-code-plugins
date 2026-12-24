@@ -840,10 +840,6 @@
       "maxLines": 1080,
       "reason": "Legacy oversize test suite pending split"
     },
-    "plugins/session-flow/skills/audit-sessions/scripts/tests/test_friction_scan.py": {
-      "maxLines": 1015,
-      "reason": "Legacy oversize test suite pending split"
-    },
     "plugins/session-flow/skills/audit-sessions/scripts/tests/test_sweep.py": {
       "maxLines": 1113,
       "reason": "Legacy oversize test suite pending split"
