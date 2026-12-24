@@ -461,9 +461,10 @@ if [[ -n "$std_dir" ]]; then
   }
 fi
 find "$ROOT/docs/conventions" -maxdepth 1 -type f -exec cp {} "$fx/docs/conventions/" \; 2>/dev/null
-for f in .editorconfig .shellcheckrc _typos.toml ruff.toml biome.json .markdownlint-cli2.jsonc PSScriptAnalyzerSettings.psd1; do
+for f in .editorconfig .shellcheckrc _typos.toml ruff.toml .ruff-standards.toml biome.json .markdownlint-cli2.jsonc PSScriptAnalyzerSettings.psd1 automation.json; do
   [[ -f "$ROOT/$f" ]] && cp "$ROOT/$f" "$fx/$f"
 done
+[[ -f "$fx/automation.json" ]] || echo '{ "checks": {} }' >"$fx/automation.json"
 [[ -f "$fx/ruff.toml" ]] || : >"$fx/ruff.toml"
 [[ -f "$fx/biome.json" ]] || echo '{}' >"$fx/biome.json"
 [[ -f "$fx/.markdownlint-cli2.jsonc" ]] || echo '{}' >"$fx/.markdownlint-cli2.jsonc"
@@ -508,7 +509,9 @@ write_fixture() {
   write_file docs/nine.md 'Line %d of the fixture guide, item %d.' $'# Fixture guide\n'
   write_file config/ten.json '  "key_%d": %d,' '{' '  "end": 0
 }'
-  write_file .github/workflows/eleven.yml '      - run: echo "value %d of %d"' $'name: Fixture\non: push\npermissions: {}\njobs:\n  list:\n    runs-on: ubuntu-24.04\n    steps:'
+  write_file .github/workflows/eleven.yml '      - run: echo "value %d of %d"' $'name: Fixture\non: push\npermissions: {}\njobs:\n  list:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    steps:'
+  write_file image/Dockerfile 'LABEL item%d="entry-%d"' 'FROM scratch'
+  write_file src/twelve.jq '  "entry-%d", %d,' $'def entry($item): "item-\\($item)";\n[' $'  0\n] | entry(length)'
 }
 no_match="GIT HOOK TIME BUDGET: no fixture file matches this entry's glob"
 

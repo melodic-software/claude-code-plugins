@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import importlib.util
 import json
 import os
@@ -13,19 +12,12 @@ from pathlib import Path
 from typing import Protocol, cast
 from unittest import mock
 
-try:
-    import claude_config_dir
-    import claude_projects
-    import plugin_cache_versions
-    import transcript_sources
-except ModuleNotFoundError:
-    _LIB_DIR = str(Path(__file__).resolve().parent)
-    if _LIB_DIR not in sys.path:
-        sys.path.insert(0, _LIB_DIR)
-    import claude_config_dir
-    import claude_projects
-    import plugin_cache_versions
-    import transcript_sources
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import claude_config_dir
+import claude_projects
+import plugin_cache_versions
+import transcript_sources
 
 LIB_DIR = Path(__file__).resolve().parent
 
@@ -101,8 +93,12 @@ def test_precedence_explicit_over_env_over_home(tmp_path: Path) -> None:
 
 
 def test_tilde_claude_config_dir_is_literal_across_all_readers(tmp_path: Path) -> None:
-    with contextlib.chdir(tmp_path):
+    previous = Path.cwd()
+    os.chdir(tmp_path)
+    try:
         _assert_all_readers_use_the_literal_value(tmp_path)
+    finally:
+        os.chdir(previous)
 
 
 def _assert_all_readers_use_the_literal_value(tmp_path: Path) -> None:
@@ -130,10 +126,6 @@ def _assert_all_readers_use_the_literal_value(tmp_path: Path) -> None:
     assert settings == {"channelsEnabled": True}
 
     pydeps = _load_pydeps(tmp_path)
-    with mock.patch.dict(
-        os.environ,
-        {"HOME": str(fake_home), "CLAUDE_CONFIG_DIR": "~/x"},
-        clear=False,
-    ):
+    with mock.patch.dict(os.environ, env):
         os.environ.pop("CLAUDE_PLUGIN_DATA", None)
         assert pydeps.data_dir() == data_target

@@ -343,7 +343,7 @@ assert_eq "cursor: advances to the end of the final complete line" \
 failure_record "SessionStart" "second-registration.mjs" >>"$T_CUR"
 DATA_FULL="$TEST_TMPDIR/data-cursor-full"
 rm -rf "$DATA_FULL"
-cp -r "$DATA_CUR" "$DATA_FULL"
+cp -R "$DATA_CUR" "$DATA_FULL"
 rm -f "$DATA_FULL/hook-failure-audit/test-session.cursor"
 OUT_INC=$(run_hook "$T_CUR" "$DATA_CUR")
 OUT_FULL=$(run_hook "$T_CUR" "$DATA_FULL")

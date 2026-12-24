@@ -7,6 +7,24 @@ SCRIPT="$SCRIPT_DIR/audit.sh"
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
 
+copy_scripts() {
+  local real
+  mkdir -p "$1"
+  for real in "$SCRIPT_DIR"/*.sh; do
+    case "$(basename "$real")" in
+      *.test.sh) continue ;;
+      *) cp "$real" "$1/" ;;
+    esac
+  done
+}
+settings_repo() {
+  mkdir -p "$1/.claude"
+  cat >"$1/.claude/settings.json"
+  git -C "$1" init -q -b main
+  git -C "$1" add .claude/settings.json
+  git -C "$1" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m init
+}
+
 rc=0
 OUT=$(bash "$SCRIPT" --help) || rc=$?
 assert_exit "--help exits 0" 0 "$rc"
@@ -64,12 +82,7 @@ assert_contains "the diff keeps its own DIFF-NOTE records" "$OUT" "DIFF-NOTE:"
 
 STUB_DIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$STUB_DIR"' EXIT
-for real in "$SCRIPT_DIR"/*.sh; do
-  case "$(basename "$real")" in
-    *.test.sh) continue ;;
-    *) cp "$real" "$STUB_DIR/" ;;
-  esac
-done
+copy_scripts "$STUB_DIR"
 cat >"$STUB_DIR/permission-state.sh" <<'STUB'
 #!/usr/bin/env bash
 echo "ERROR: jq required" >&2
@@ -77,18 +90,13 @@ exit 2
 STUB
 
 rc=0
-OUT_FAIL=$(bash "$STUB_DIR/audit.sh" 2>/dev/null) || rc=$?
+OUT_FAIL=$(bash "$STUB_DIR/audit.sh" 2>"$STUB_DIR/fail.err") || rc=$?
 assert_exit "a failed inventory propagates its exit status" 2 "$rc"
 assert_not_contains "and no stage output is printed" "$OUT_FAIL" "====="
-
-rc=0
-ERR_FAIL=$(bash "$STUB_DIR/audit.sh" 2>&1 >/dev/null) || rc=$?
-assert_contains "the error names the real status, not 0" "$ERR_FAIL" "failed (exit 2)"
+assert_contains "the error names the real status, not 0" "$(cat "$STUB_DIR/fail.err")" "failed (exit 2)"
 
 REPO_FIX="$STUB_DIR/target-repo"
-mkdir -p "$REPO_FIX/.claude"
-git -C "$REPO_FIX" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false init -q -b main
-cat >"$REPO_FIX/.claude/settings.json" <<'JSON'
+settings_repo "$REPO_FIX" <<'JSON'
 {
   "disableAutoMode": true,
   "permissions": {
@@ -96,8 +104,6 @@ cat >"$REPO_FIX/.claude/settings.json" <<'JSON'
   }
 }
 JSON
-git -C "$REPO_FIX" add .claude/settings.json
-git -C "$REPO_FIX" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m init
 
 JSON_OUT="$STUB_DIR/handoff.json"
 rc=0
@@ -144,37 +150,27 @@ printf '{}\n' >"$STUB_DIR/empty-obj.json"
 printf '[]\n' >"$STUB_DIR/array.json"
 printf '{"allow":"not-a-list","soft_deny":[]}\n' >"$STUB_DIR/partial.json"
 
-UNPARS_OUT="$STUB_DIR/block-unparsable.json"
-AUTOMODE_CONFIG_FIXTURE="$STUB_DIR/bad.json" AUTOMODE_DEFAULTS_FIXTURE="$STUB_DIR/empty-obj.json" \
-  bash "$SCRIPT" --repo "$REPO_FIX" --json --unattended --block >"$UNPARS_OUT"
-assert_eq "unparsable block-lint reports status=gap" "gap" "$(jq -r '.status' "$UNPARS_OUT")"
-assert_eq "unparsable block-lint records block-lint-unparsable gap" "block-lint-unparsable" "$(jq -r '.gaps[0].code' "$UNPARS_OUT")"
+block_json() {
+  AUTOMODE_CONFIG_FIXTURE="$STUB_DIR/$1" AUTOMODE_DEFAULTS_FIXTURE="$STUB_DIR/empty-obj.json" \
+    bash "$SCRIPT" --repo "$REPO_FIX" --json --unattended --block
+}
+assert_block_gap() {
+  local label="$1" status="$3" code="$4" out
+  out=$(block_json "$2")
+  assert_eq "$label block-lint reports status=$status" "$status" "$(jq -r '.status' <<<"$out")"
+  assert_eq "$label block-lint records $code gap" "$code" "$(jq -r '.gaps[0].code' <<<"$out")"
+}
+assert_block_gap unparsable bad.json gap block-lint-unparsable
+assert_block_gap unexpected-shape array.json gap block-lint-unexpected-shape
+assert_block_gap partial partial.json partial block-lint-partial
 
-SHAPE_OUT="$STUB_DIR/block-shape.json"
-AUTOMODE_CONFIG_FIXTURE="$STUB_DIR/array.json" AUTOMODE_DEFAULTS_FIXTURE="$STUB_DIR/empty-obj.json" \
-  bash "$SCRIPT" --repo "$REPO_FIX" --json --unattended --block >"$SHAPE_OUT"
-assert_eq "unexpected-shape block-lint reports status=gap" "gap" "$(jq -r '.status' "$SHAPE_OUT")"
-assert_eq "unexpected-shape block-lint records block-lint-unexpected-shape gap" "block-lint-unexpected-shape" "$(jq -r '.gaps[0].code' "$SHAPE_OUT")"
-
-PARTIAL_OUT="$STUB_DIR/block-partial.json"
-AUTOMODE_CONFIG_FIXTURE="$STUB_DIR/partial.json" AUTOMODE_DEFAULTS_FIXTURE="$STUB_DIR/empty-obj.json" \
-  bash "$SCRIPT" --repo "$REPO_FIX" --json --unattended --block >"$PARTIAL_OUT"
-assert_eq "partial block-lint reports status=partial" "partial" "$(jq -r '.status' "$PARTIAL_OUT")"
-assert_eq "partial block-lint records block-lint-partial gap" "block-lint-partial" "$(jq -r '.gaps[0].code' "$PARTIAL_OUT")"
-
-READ_OUT="$STUB_DIR/block-read.json"
-AUTOMODE_CONFIG_FIXTURE="$STUB_DIR/empty-obj.json" AUTOMODE_DEFAULTS_FIXTURE="$STUB_DIR/empty-obj.json" \
-  bash "$SCRIPT" --repo "$REPO_FIX" --json --unattended --block >"$READ_OUT"
-assert_eq "clean read block-lint reports status=ok" "ok" "$(jq -r '.status' "$READ_OUT")"
-assert_eq "clean read block-lint has empty gaps" "0" "$(jq -r '.gaps | length' "$READ_OUT")"
+READ_OUT=$(block_json empty-obj.json)
+assert_eq "clean read block-lint reports status=ok" "ok" "$(jq -r '.status' <<<"$READ_OUT")"
+assert_eq "clean read block-lint has empty gaps" "0" "$(jq -r '.gaps | length' <<<"$READ_OUT")"
 
 CRED_REPO="$STUB_DIR/cred-repo"
-mkdir -p "$CRED_REPO/.claude"
-git -C "$CRED_REPO" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false init -q -b main
+printf '{}\n' | settings_repo "$CRED_REPO"
 git -C "$CRED_REPO" remote add origin "https://user:tok_example_sentinel@git.example.com/project.git"
-printf '{}\n' >"$CRED_REPO/.claude/settings.json"
-git -C "$CRED_REPO" add .claude/settings.json
-git -C "$CRED_REPO" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m init
 
 CRED_OUT="$STUB_DIR/cred-handoff.json"
 rc=0
@@ -194,54 +190,48 @@ OUT=$(bash "$SCRIPT" --repo "$REPO_FIX" --scopes --block)
 assert_contains "--scopes --block runs the block lint" "$OUT" "===== autoMode block lint ====="
 
 MANAGED_STUB_DIR="$STUB_DIR/managed-stubs"
-mkdir -p "$MANAGED_STUB_DIR"
-for real in "$SCRIPT_DIR"/*.sh; do
-  case "$(basename "$real")" in
-    *.test.sh) continue ;;
-    *) cp "$real" "$MANAGED_STUB_DIR/" ;;
-  esac
-done
+copy_scripts "$MANAGED_STUB_DIR"
+MANAGED_RECORDS="$STUB_DIR/managed-records.txt"
+printf '#!/usr/bin/env bash\ncat "%s"\n' "$MANAGED_RECORDS" >"$MANAGED_STUB_DIR/permission-state.sh"
+managed_json() {
+  cat >"$MANAGED_RECORDS"
+  bash "$MANAGED_STUB_DIR/audit.sh" --repo "$REPO_FIX" --json --unattended --managed
+}
 
-cat >"$MANAGED_STUB_DIR/permission-state.sh" <<'STUB'
-#!/usr/bin/env bash
-printf 'managed file absent /etc/claude-code/managed-settings.json\n'
-printf 'user settings absent /tmp/test-home/.claude/settings.json\n'
-STUB
-
-MANAGED_NONE_OUT="$STUB_DIR/managed-no-local-policy.json"
 rc=0
-bash "$MANAGED_STUB_DIR/audit.sh" --repo "$REPO_FIX" --json --unattended --managed >"$MANAGED_NONE_OUT" || rc=$?
+MANAGED_NONE_OUT=$(
+  managed_json <<'EOF'
+managed file absent /etc/claude-code/managed-settings.json
+user settings absent /tmp/test-home/.claude/settings.json
+EOF
+) || rc=$?
 assert_exit "--managed with no-local-policy exits 0" 0 "$rc"
-assert_eq "--managed with no-local-policy reports status=gap (not ok)" "gap" "$(jq -r '.status' "$MANAGED_NONE_OUT")"
+assert_eq "--managed with no-local-policy reports status=gap (not ok)" "gap" "$(jq -r '.status' <<<"$MANAGED_NONE_OUT")"
 assert_eq "--managed with no-local-policy records managed-conformance-no-local-policy gap" \
-  "managed-conformance-no-local-policy" "$(jq -r '.gaps[0].code' "$MANAGED_NONE_OUT")"
+  "managed-conformance-no-local-policy" "$(jq -r '.gaps[0].code' <<<"$MANAGED_NONE_OUT")"
 
-cat >"$MANAGED_STUB_DIR/permission-state.sh" <<'STUB'
-#!/usr/bin/env bash
-printf 'managed file unreadable /etc/claude-code/managed-settings.json\n'
-printf 'user settings absent /tmp/test-home/.claude/settings.json\n'
-STUB
-
-MANAGED_INC_OUT="$STUB_DIR/managed-incomplete.json"
 rc=0
-bash "$MANAGED_STUB_DIR/audit.sh" --repo "$REPO_FIX" --json --unattended --managed >"$MANAGED_INC_OUT" || rc=$?
+MANAGED_INC_OUT=$(
+  managed_json <<'EOF'
+managed file unreadable /etc/claude-code/managed-settings.json
+user settings absent /tmp/test-home/.claude/settings.json
+EOF
+) || rc=$?
 assert_exit "--managed with incomplete surface exits 0" 0 "$rc"
-assert_eq "--managed with incomplete surface reports status=gap" "gap" "$(jq -r '.status' "$MANAGED_INC_OUT")"
+assert_eq "--managed with incomplete surface reports status=gap" "gap" "$(jq -r '.status' <<<"$MANAGED_INC_OUT")"
 assert_contains "--managed with incomplete surface records managed-conformance-incomplete gap" \
-  "$(jq -r '.gaps[].code' "$MANAGED_INC_OUT")" "managed-conformance-incomplete"
+  "$(jq -r '.gaps[].code' <<<"$MANAGED_INC_OUT")" "managed-conformance-incomplete"
 
-cat >"$MANAGED_STUB_DIR/permission-state.sh" <<'STUB'
-#!/usr/bin/env bash
-printf 'managed file present /etc/claude-code/managed-settings.json\n'
-printf 'rule managed file deny Bash(rm -rf:*)\n'
-printf 'user settings absent /tmp/test-home/.claude/settings.json\n'
-STUB
-
-MANAGED_READ_OUT="$STUB_DIR/managed-read.json"
 rc=0
-bash "$MANAGED_STUB_DIR/audit.sh" --repo "$REPO_FIX" --json --unattended --managed >"$MANAGED_READ_OUT" || rc=$?
+MANAGED_READ_OUT=$(
+  managed_json <<'EOF'
+managed file present /etc/claude-code/managed-settings.json
+rule managed file deny Bash(rm -rf:*)
+user settings absent /tmp/test-home/.claude/settings.json
+EOF
+) || rc=$?
 assert_exit "--managed with readable managed policy exits 0" 0 "$rc"
-assert_eq "--managed with readable managed policy reports status=ok" "ok" "$(jq -r '.status' "$MANAGED_READ_OUT")"
-assert_eq "--managed with readable managed policy has empty gaps" "0" "$(jq -r '.gaps | length' "$MANAGED_READ_OUT")"
+assert_eq "--managed with readable managed policy reports status=ok" "ok" "$(jq -r '.status' <<<"$MANAGED_READ_OUT")"
+assert_eq "--managed with readable managed policy has empty gaps" "0" "$(jq -r '.gaps | length' <<<"$MANAGED_READ_OUT")"
 
 report_and_exit

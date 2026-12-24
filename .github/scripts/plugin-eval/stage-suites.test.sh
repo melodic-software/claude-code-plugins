@@ -24,9 +24,13 @@ stage() {
     CALIBRATE_ROOT="$TMP_ROOT/calibrate" GITHUB_OUTPUT="$TMP_ROOT/output" "$@" bash "$SCRIPT" 2>&1)
 }
 
+generated_in() {
+  find "$1/demo/evals" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l
+}
+
 out="$(stage env CALIBRATE=true CASE="capital-*" TAGS="")"
 rc=$?
-generated=$(find "$TMP_ROOT/calibrate/demo/evals" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)
+generated=$(generated_in "$TMP_ROOT/calibrate")
 if [[ $rc -eq 0 && -f "$TMP_ROOT/calibrate/demo/manifest.json" && -f "$TMP_ROOT/calibrate/demo/.claude-plugin/plugin.json" &&
   "$generated" -eq 4 ]] && grep -qx 'go=true' "$TMP_ROOT/output" &&
   grep -qxF "$TMP_ROOT/calibrate/demo"$'\t'evals "$TMP_ROOT/output"; then
@@ -38,7 +42,7 @@ fi
 rm -rf "$TMP_ROOT/calibrate"
 out="$(stage env CALIBRATE=true CASE="" CASES="capital-city" TAGS="")"
 rc=$?
-generated=$(find "$TMP_ROOT/calibrate/demo/evals" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)
+generated=$(generated_in "$TMP_ROOT/calibrate")
 if [[ $rc -eq 0 && -f "$TMP_ROOT/calibrate/demo/manifest.json" && "$generated" -eq 4 ]] &&
   grep -qxF "$TMP_ROOT/calibrate/demo"$'\t'evals "$TMP_ROOT/output"; then
   ok "calibrate mode builds from a cases selection, whose copy keeps the judged case and its samples"
@@ -74,8 +78,7 @@ else
   fail "calibrate tag: rc=$rc out='$out'"
 fi
 
-out="$(cd "$WORK" && LIST=plugins/demo ROOT=. DETERMINISTIC=true CASES="" RUN_STAGE_HOOKS=false CALIBRATE=true TAGS="" \
-  GITHUB_OUTPUT="$TMP_ROOT/output" bash "$SCRIPT" 2>&1)"
+out="$(stage env DETERMINISTIC=true CALIBRATE=true TAGS="")"
 rc=$?
 if [[ $rc -ne 0 && "$out" == *"::error::calibrate mode scores llm graders, so it cannot run deterministic-only"* ]]; then
   ok "calibrate mode refuses deterministic-only"
@@ -133,7 +136,7 @@ fi
 
 out="$(stage_sib env DETERMINISTIC=false CASES="" CALIBRATE=true CASE="" TAGS="")"
 rc=$?
-generated=$(find "$TMP_ROOT/calibrate-sib/demo/evals" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)
+generated=$(generated_in "$TMP_ROOT/calibrate-sib")
 if [[ $rc -eq 0 && "$generated" -eq 4 && ! -e "$COPIES/demo.siblings" && ! -e "$COPIES/partner" ]] &&
   ! grep -rq '^plugins' "$TMP_ROOT/calibrate-sib/demo/evals" &&
   grep -qxF "$TMP_ROOT/calibrate-sib/demo"$'\t'evals "$TMP_ROOT/output"; then

@@ -26,10 +26,10 @@ if [[ "$out" == *"skip-entry"*"skipped: no-such-tool is not installed"* ]]; then
 else
   fail "the skipped entry should be named with its tool: $out"
 fi
-if [[ "$(cat "$r/rec/staged" 2>/dev/null)" == 12 ]]; then
-  ok "the pre-commit entry sees the fixture's 12 files staged"
+if [[ "$(cat "$r/rec/staged" 2>/dev/null)" == 14 ]]; then
+  ok "the pre-commit entry sees the fixture's 14 files staged"
 else
-  fail "the pre-commit entry should see 12 staged files, saw: $(cat "$r/rec/staged" 2>/dev/null)"
+  fail "the pre-commit entry should see 14 staged files, saw: $(cat "$r/rec/staged" 2>/dev/null)"
 fi
 if [[ "$(cat "$r/rec/args" 2>/dev/null)" == "origin https://example.invalid/repo.git" ]]; then
   ok "the pre-push entry gets the remote name and URL"
@@ -41,6 +41,16 @@ if [[ "${heads[1]:-}" == "$(g "$r" rev-parse HEAD)" && "$(cat "$r/rec/stdin" 2>/
   ok "the pre-push entry reads one commit past HEAD of the real tree, pushed as a new non-default branch"
 else
   fail "the pre-push entry stdin lines were: $(cat "$r/rec/stdin" 2>/dev/null); heads: ${heads[*]:-none}"
+fi
+
+r="$TMP/shared-ruff"
+make_root "$r" 'grep -q "^line-length" .ruff-standards.toml' ':'
+echo 'extend = ".ruff-standards.toml"' >"$r/ruff.toml"
+echo 'line-length = 88' >"$r/.ruff-standards.toml"
+if out="$(gate --root "$r" --force --runs 1 2>&1)" && grep -qE '^  commit-entry +[0-9.]+ s .* exit 0$' <<<"$out"; then
+  ok "the fixture has the shared Ruff file that ruff.toml extends"
+else
+  fail "commit-entry should find .ruff-standards.toml in the fixture: $out"
 fi
 
 # shellcheck disable=SC2016
@@ -71,8 +81,8 @@ for i in $(seq 1 1500); do printf 'file %d\n' "$i" >"$r/plugins/wide/f$i.txt"; d
 g "$r" add -A
 g "$r" commit -q -m "a 1500-file change past origin/main"
 gate --root "$r" --force --runs 1 >/dev/null 2>&1
-if [[ "$(cat "$r/rec/range" 2>/dev/null)" == 12 ]]; then
-  ok "a 1500-file change past origin/main still gives the pre-push entry only the fixture commit's 12 files"
+if [[ "$(cat "$r/rec/range" 2>/dev/null)" == 14 ]]; then
+  ok "a 1500-file change past origin/main still gives the pre-push entry only the fixture commit's 14 files"
 else
   fail "the pre-push range should hold the one fixture file whatever the change's size, held: $(cat "$r/rec/range" 2>/dev/null)"
 fi
@@ -85,10 +95,10 @@ printf '%s\n' '#!/usr/bin/env bash' 'default_deadline_ms=1200' 'exit 0' >"$r/scr
 g "$r" add -A
 g "$r" commit -q -m "a root with the branch checks script"
 gate --root "$r" --force --runs 1 >/dev/null 2>&1
-if [[ "$(cat "$r/rec/range" 2>/dev/null)" == 13 ]] && [[ "$(g "$r" diff --name-only)" == "" ]]; then
+if [[ "$(cat "$r/rec/range" 2>/dev/null)" == 15 ]] && [[ "$(g "$r" diff --name-only)" == "" ]]; then
   ok "where the root has the branch checks script, the fixture commit also changes it, so the push runs every whole-branch check"
 else
-  fail "the fixture commit should add scripts/pre-push-branch-checks.sh to the 12 fixture files and leave the root untouched, held: $(cat "$r/rec/range" 2>/dev/null)"
+  fail "the fixture commit should add scripts/pre-push-branch-checks.sh to the 14 fixture files and leave the root untouched, held: $(cat "$r/rec/range" 2>/dev/null)"
 fi
 if [[ "$(cat "$r/rec/deadline" 2>/dev/null)" == 1200 ]]; then
   ok "the gate gives the branch checks that script's own default deadline, scaled by the push ratio"
@@ -137,10 +147,10 @@ for i in $(seq 1 1500); do printf 'file %d\n' "$i" >"$r/plugins/wide/f$i.txt"; d
 g "$r" add -A
 g "$r" commit -q -m "a 1500-file change past origin/main"
 gate --root "$r" --force --runs 1 >/dev/null 2>&1
-if [[ "$(cat "$r/rec/range" 2>/dev/null)" == 12 ]]; then
-  ok "a run: entry whose script checks its own tree runs from the push clone, so it sees only the fixture commit's 12 files"
+if [[ "$(cat "$r/rec/range" 2>/dev/null)" == 14 ]]; then
+  ok "a run: entry whose script checks its own tree runs from the push clone, so it sees only the fixture commit's 14 files"
 else
-  fail "the run: entry should check the push clone's 12-file fixture range, not the real checkout's change, held: $(cat "$r/rec/range" 2>/dev/null)"
+  fail "the run: entry should check the push clone's 14-file fixture range, not the real checkout's change, held: $(cat "$r/rec/range" 2>/dev/null)"
 fi
 
 test_harness::report

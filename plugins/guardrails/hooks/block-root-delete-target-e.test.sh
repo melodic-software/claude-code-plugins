@@ -4,12 +4,9 @@
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEST_TMPDIR="$(mktemp -d)" || exit 2
-RDT_AB=""
-trap 'rm -rf "$TEST_TMPDIR" "$RDT_AB"' EXIT
+trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=block-root-delete-target-fixtures.sh
 source "$HOOK_DIR/block-root-delete-target-fixtures.sh"
-rdt_allowed_roots_fixture
-rdt_worktree_fixture
 
 rc=0
 bash "$HOOK" </dev/null >/dev/null 2>&1 || rc=$?

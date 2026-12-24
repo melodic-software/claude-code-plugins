@@ -32,7 +32,7 @@ def init_branded_repo(
     root.mkdir(parents=True, exist_ok=True)
 
     def run_git(*args: str) -> None:
-        subprocess.run([git, "-C", str(root), *args], check=True)  # noqa: S603
+        subprocess.run([git, "-C", str(root), *args], check=True)
 
     run_git("init", "-q", "-b", "main")
     run_git("config", "user.email", "test@example.com")

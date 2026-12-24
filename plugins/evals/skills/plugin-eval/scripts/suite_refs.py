@@ -1,5 +1,5 @@
 """Which eval-suite files a case file names, copies or runs, for select-cases' mapping and its
-agent-visibility check. Python 3.8+, standard library only.
+agent-visibility check. Python 3.10+, standard library only.
 """
 
 from __future__ import annotations

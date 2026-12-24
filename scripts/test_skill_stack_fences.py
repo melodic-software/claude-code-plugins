@@ -26,9 +26,7 @@ class SkillStackFencesTest(unittest.TestCase):
         self.repo = Path(self._tmp.name) / "repo"
         self.repo.mkdir()
         git_bin = shutil.which("git") or "git"
-        subprocess.run(  # noqa: S603  # test invokes git init on temp repo
-            [git_bin, "init", "-q", str(self.repo)], check=True
-        )
+        subprocess.run([git_bin, "init", "-q", str(self.repo)], check=True)
 
     def tearDown(self) -> None:
         self._tmp.cleanup()
@@ -40,12 +38,10 @@ class SkillStackFencesTest(unittest.TestCase):
 
     def stage(self) -> None:
         git_bin = shutil.which("git") or "git"
-        subprocess.run(  # noqa: S603  # test invokes git add on temp repo
-            [git_bin, "-C", str(self.repo), "add", "-A"], check=True
-        )
+        subprocess.run([git_bin, "-C", str(self.repo), "add", "-A"], check=True)
 
     def run_counter(self, cwd: Path | None = None) -> subprocess.CompletedProcess:
-        return subprocess.run(  # noqa: S603  # test invokes local skill-stack-fences.py
+        return subprocess.run(
             [sys.executable, str(SCRIPT)],
             cwd=cwd or self.repo,
             capture_output=True,

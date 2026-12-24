@@ -3,6 +3,7 @@
 # by confirmation gate; 4 one or more mutations failed after the gate.
 # shellcheck disable=SC2310 # git_probe, git_mutate and status predicates return status in if/||/!; every false path is handled
 set -euo pipefail
+shopt -s inherit_errexit 2>/dev/null || true
 
 PROG=${0##*/}
 SELF="${BASH_SOURCE[0]}"

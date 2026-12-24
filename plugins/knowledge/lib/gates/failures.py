@@ -1,4 +1,4 @@
-"""Named check failures for a standing gate. Stdlib only. Python 3.9+."""
+"""Named check failures for a standing gate. Stdlib only. Python 3.10+."""
 
 from __future__ import annotations
 

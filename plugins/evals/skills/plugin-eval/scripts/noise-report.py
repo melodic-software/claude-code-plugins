@@ -51,7 +51,7 @@ import pathlib
 import sys
 from types import ModuleType
 
-MIN_PYTHON = (3, 8)
+MIN_PYTHON = (3, 10)
 
 Z95 = 1.959963984540054
 MIN_CASES = 3

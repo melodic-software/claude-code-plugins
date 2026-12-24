@@ -2,7 +2,6 @@
 ai_disclaimer: false
 filing_posture: allowed
 label_as_code_repo: melodic-software/github-iac
-permission_floor_source: https://github.com/melodic-software/standards/tree/main/components/claude-permissions
 morning_brief:
   org: melodic-software
   actions_included_minutes: 50000

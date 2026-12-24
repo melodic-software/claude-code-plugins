@@ -6,6 +6,7 @@
 #   5  a --repo-dir is not a repository, or git is older than the -z floor
 
 set -euo pipefail
+shopt -s inherit_errexit 2>/dev/null || true
 
 PROG=${0##*/}
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

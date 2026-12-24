@@ -257,5 +257,5 @@ writes them), then validate the case directories.
   bounds check reports the file the effective value came from, which may not be the file you edited.
 - Unknown top-level keys in `case.yaml` are not reported. The unknown-key rejection is recorded for
   `prompt.md`, and this validator invents no rejection the binary does not make.
-- The script is Python 3.8+, standard library only, so it runs from a consumer checkout where no
+- The script is Python 3.10+, standard library only, so it runs from a consumer checkout where no
   package is provisioned. It never writes to the suite it reads.

@@ -140,16 +140,17 @@ one that only restates its signature. Unit, sentinel and ordering annotations ar
 `explanatory` only: `none` deletes them with a reshape flag to a type, and so does `necessary`
 unless the resolved keep list keeps them. The list:
 
-- Public-API doc comments: a doc comment on a name that callers outside the repository use. The
-  doc-comment entry of the shipped [keep-list.md](keep-list.md) says what counts and how to tell when it
-  is unclear, under every posture; only a `comment_keep_list` path with its own entry changes it, and
-  only under `necessary`. An exported name with no outside caller is not exempt: its doc comment takes
-  the ordinary triage. The comment lint reads visibility and not callers, so a comment that passes the
-  lint can still go here. Where the doc-comment form is a comment token, the token proof does not
-  protect it; keeping it is this list's job. A language with no doc-comment form has no exempt
-  surface here: a header block there is an ordinary comment and takes the ordinary triage. Doc text
-  that a program reads (`__doc__`, printed help) is input to that program and stays like a
-  machine-read directive
+- Public-API doc comments: a doc comment on a name that callers outside the repository use, or
+  that a configured generator turns into external API documentation, an API schema, or published
+  package help. The doc-comment entry of the shipped [keep-list.md](keep-list.md) says what counts
+  and how to tell when it is unclear, under every posture; only a `comment_keep_list` path with its
+  own entry changes it, and only under `necessary`. An exported name with no outside caller and no
+  configured external doc or schema generator is not exempt: its doc comment takes the ordinary
+  triage. The comment lint reads visibility and not callers, so a comment that passes the lint can
+  still go here. Where the doc-comment form is a comment token, the token proof does not protect it;
+  keeping it is this list's job. A language with no doc-comment form has no exempt surface here: a
+  header block there is an ordinary comment and takes the ordinary triage. Doc text that a program
+  reads (`__doc__`, printed help) is input to that program and stays like a machine-read directive
 - Legal and license headers
 - Machine-read directives: shebangs, lint pragmas (`# noqa`, `// eslint-disable`,
   `#pragma warning`), region markers, editor folds, encoding cookies. In PowerShell that also covers

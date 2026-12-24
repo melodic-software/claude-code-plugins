@@ -162,6 +162,27 @@ class GuardCase(unittest.TestCase):
     def answer(self, code: int, stdout: str, stderr: str = "") -> None:
         self.answers.append((code, stdout, stderr))
 
+    def answer_primary_403(self) -> None:
+        message = "API rate limit exceeded for user ID 1."
+        self.answer(
+            1,
+            head(403, **core(0)) + json.dumps({"message": message}),
+            f"gh: {message} (HTTP 403)",
+        )
+
+    def answer_secondary(self, status: int, **headers: str) -> None:
+        message = "You have exceeded a secondary rate limit."
+        self.answer(
+            1,
+            head(status, **core(4000), **headers) + json.dumps({"message": message}),
+            f"gh: {message} (HTTP {status})",
+        )
+
+    def start_fresh(self) -> None:
+        gh.reset_rate_guard()
+        self.sent.clear()
+        self.stop_file.unlink(missing_ok=True)
+
 
 class TheLatchTripsOnEachSignal(GuardCase):
     def assert_tripped_then_silent(self, args: list[str], *, raised: bool) -> None:
@@ -184,21 +205,11 @@ class TheLatchTripsOnEachSignal(GuardCase):
         self.assertEqual(len(self.sent), 1)
 
     def test_a_primary_403(self) -> None:
-        self.answer(
-            1,
-            head(403, **core(0))
-            + '{"message":"API rate limit exceeded for user ID 1."}',
-            "gh: API rate limit exceeded for user ID 1. (HTTP 403)",
-        )
+        self.answer_primary_403()
         self.assert_tripped_then_silent(["api", "repos/o/r/pulls/1"], raised=True)
 
     def test_a_secondary_429(self) -> None:
-        self.answer(
-            1,
-            head(429, **core(4000))
-            + '{"message":"You have exceeded a secondary rate limit."}',
-            "gh: You have exceeded a secondary rate limit. (HTTP 429)",
-        )
+        self.answer_secondary(429)
         self.assert_tripped_then_silent(["api", "repos/o/r/pulls/1"], raised=True)
 
     def test_retry_after(self) -> None:
@@ -221,12 +232,7 @@ class TheLatchTripsOnEachSignal(GuardCase):
         )
 
     def test_a_secondary_limit_stops_every_pool(self) -> None:
-        self.answer(
-            1,
-            head(403, **core(4000, Retry_After="60"))
-            + '{"message":"You have exceeded a secondary rate limit."}',
-            "gh: You have exceeded a secondary rate limit. (HTTP 403)",
-        )
+        self.answer_secondary(403, Retry_After="60")
         with self.assertRaises(gh.RateLimitExhausted):
             gh.gh_capture(["api", "repos/o/r/pulls/1"])
         with self.assertRaises(gh.RateLimitExhausted):
@@ -272,9 +278,7 @@ class AServerErrorWithRetryAfterIsHeldButNotARateLimit(GuardCase):
     ) -> None:
         for status in (502, 503, 504):
             with self.subTest(status=status):
-                gh.reset_rate_guard()
-                self.sent.clear()
-                self.stop_file.unlink(missing_ok=True)
+                self.start_fresh()
                 self.answer(
                     1,
                     head(status, **core(4000, Retry_After="120")) + "",
@@ -316,8 +320,7 @@ class AServerErrorWithRetryAfterIsHeldButNotARateLimit(GuardCase):
             "API rate limit exceeded for installation ID 1.",
         ):
             with self.subTest(message=message):
-                gh.reset_rate_guard()
-                self.stop_file.unlink(missing_ok=True)
+                self.start_fresh()
                 self.assert_rate_limit(
                     ["api", "repos/o/r/pulls/1"],
                     1,
@@ -336,8 +339,7 @@ class AServerErrorWithRetryAfterIsHeldButNotARateLimit(GuardCase):
     def test_a_403_or_429_with_retry_after_stays_a_rate_limit(self) -> None:
         for status in (403, 429):
             with self.subTest(status=status):
-                gh.reset_rate_guard()
-                self.stop_file.unlink(missing_ok=True)
+                self.start_fresh()
                 self.answer(1, head(status, Retry_After="60") + "{}", "gh: failed")
                 line = self.trip(["api", "repos/o/r/pulls/1"]).error_line()
                 self.assertRegex(line, RATE_LIMIT_LINE)
@@ -622,9 +624,7 @@ class NoRepoConfig(GuardCase):
             (403, "API rate limit exceeded for user ID 1."),
             (429, "You have exceeded a secondary rate limit."),
         ):
-            gh.reset_rate_guard()
-            self.stop_file.unlink(missing_ok=True)
-            self.sent.clear()
+            self.start_fresh()
             self.answer(
                 1,
                 head(status, **core(0)) + json.dumps({"message": message}),
@@ -645,42 +645,30 @@ class FailClosed(GuardCase):
         config.write_text(text, encoding="utf-8")
         return config
 
-    def test_a_present_limits_block_that_is_not_a_share_sends_nothing(self) -> None:
-        config = self.present_config(
-            "limits:\n  api:\n    github-token:\n      writer-pause: lots\n"
-        )
+    def assert_fails_closed(self, **patches: Any) -> None:
         with (
-            mock.patch.object(gh_rate_stops, "LIMITS_CONFIG", config),
+            mock.patch.multiple(gh_rate_stops, **patches),
             self.assertRaises(gh.RateLimitExhausted) as raised,
         ):
             gh.gh_capture(["api", "repos/o/r/pulls/1"])
         self.assertIn("fail closed", str(raised.exception))
         self.assertEqual(self.sent, [])
+
+    def test_a_present_limits_block_that_is_not_a_share_sends_nothing(self) -> None:
+        config = self.present_config(
+            "limits:\n  api:\n    github-token:\n      writer-pause: lots\n"
+        )
+        self.assert_fails_closed(LIMITS_CONFIG=config)
 
     def test_a_present_config_its_reader_cannot_run_sends_nothing(self) -> None:
         def no_bash(argv: list[str], _options: Any) -> subprocess.CompletedProcess[str]:
             raise FileNotFoundError(argv[0])
 
         config = self.present_config("limits:\n  api: {}\n")
-        with (
-            mock.patch.object(gh_rate_stops, "LIMITS_CONFIG", config),
-            mock.patch.object(gh_rate_stops, "_reader_run", no_bash),
-            self.assertRaises(gh.RateLimitExhausted) as raised,
-        ):
-            gh.gh_capture(["api", "repos/o/r/pulls/1"])
-        self.assertIn("fail closed", str(raised.exception))
-        self.assertEqual(self.sent, [])
+        self.assert_fails_closed(LIMITS_CONFIG=config, _reader_run=no_bash)
 
     def test_missing_rate_limit_defaults_send_nothing(self) -> None:
-        with (
-            mock.patch.object(
-                gh_rate_stops, "LIMITS_DEFAULTS", REPO_ROOT / "no-such-rate-limits.json"
-            ),
-            self.assertRaises(gh.RateLimitExhausted) as raised,
-        ):
-            gh.gh_capture(["api", "repos/o/r/pulls/1"])
-        self.assertIn("fail closed", str(raised.exception))
-        self.assertEqual(self.sent, [])
+        self.assert_fails_closed(LIMITS_DEFAULTS=REPO_ROOT / "no-such-rate-limits.json")
 
     def test_invalid_rate_limit_defaults_send_nothing(self) -> None:
         valid = json.loads(RATE_LIMITS.read_text(encoding="utf-8"))
@@ -701,13 +689,7 @@ class FailClosed(GuardCase):
                 gh.reset_rate_guard()
                 path = pathlib.Path(tmp, "rate-limits.json")
                 path.write_text(text, encoding="utf-8")
-                with (
-                    mock.patch.object(gh_rate_stops, "LIMITS_DEFAULTS", path),
-                    self.assertRaises(gh.RateLimitExhausted) as raised,
-                ):
-                    gh.gh_capture(["api", "repos/o/r/pulls/1"])
-                self.assertIn("fail closed", str(raised.exception))
-        self.assertEqual(self.sent, [])
+                self.assert_fails_closed(LIMITS_DEFAULTS=path)
 
 
 class TheProcessExitsRed(unittest.TestCase):
@@ -807,12 +789,7 @@ class TheJobStopFile(GuardCase):
                 self.assertEqual(got, vector["until"])
 
     def assert_unrecorded_stop_reported_and_latched(self) -> None:
-        self.answer(
-            1,
-            head(403, **core(0))
-            + '{"message":"API rate limit exceeded for user ID 1."}',
-            "gh: API rate limit exceeded for user ID 1. (HTTP 403)",
-        )
+        self.answer_primary_403()
         with (
             mock.patch("sys.stderr", new_callable=io.StringIO) as err,
             self.assertRaises(gh.RateLimitExhausted),
@@ -959,12 +936,7 @@ class TheJobStopFile(GuardCase):
         self.assertEqual(self.sent, [])
 
     def test_a_latch_appends_its_stop_as_the_js_guard_writes_it(self) -> None:
-        self.answer(
-            1,
-            head(403, **core(0))
-            + '{"message":"API rate limit exceeded for user ID 1."}',
-            "gh: API rate limit exceeded for user ID 1. (HTTP 403)",
-        )
+        self.answer_primary_403()
         with self.assertRaises(gh.RateLimitExhausted):
             gh.gh_capture(["api", "repos/o/r/pulls/1"])
         self.assertEqual(
@@ -997,12 +969,7 @@ class TheJobStopFile(GuardCase):
 
     def test_a_secondary_latch_appends_a_stop_for_every_pool(self) -> None:
         self.write_stops("graphql 4102444800\n")
-        self.answer(
-            1,
-            head(429, **core(4000, Retry_After="60"))
-            + '{"message":"You have exceeded a secondary rate limit."}',
-            "gh: You have exceeded a secondary rate limit. (HTTP 429)",
-        )
+        self.answer_secondary(429, Retry_After="60")
         with (
             mock.patch.object(gh_rate_stops.time, "time", return_value=1792748000.5),
             self.assertRaises(gh.RateLimitExhausted),

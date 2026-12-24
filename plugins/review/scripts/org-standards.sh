@@ -3,6 +3,7 @@
 # edit the canonical source, then rerun the script.
 # shellcheck disable=SC2310  # every function here answers through its return code; callers branch on it
 set -euo pipefail
+shopt -s inherit_errexit 2>/dev/null || true
 export LC_ALL=C
 
 REPLACE_MARKER='<!-- review-base: replace -->'

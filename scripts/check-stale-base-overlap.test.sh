@@ -97,10 +97,12 @@ printf 'R\n' >README.md
 git add -A && git commit -qm 'main edits docs and adds README'
 git checkout -q feature
 out="$(LC_ALL=en_US.UTF-8 bash "$SCRIPT" --check main 2>&1)" && rc=0 || rc=$?
-if [[ $rc -eq 1 && "$out" == *"docs/z.md"* && "$out" != *"not in sorted order"* ]]; then
+if [[ $rc -ne 1 || "$out" != *"docs/z.md"* || "$out" == *"not in sorted order"* ]]; then
+  fail "locale collation overlap: rc=$rc out='$out'"
+elif [[ "$(printf 'R\nd\n' | LC_ALL=en_US.UTF-8 sort 2>/dev/null)" == $'d\nR' ]]; then
   ok "an overlap is found when an uppercase path sorts differently in the caller's locale"
 else
-  fail "locale collation overlap: rc=$rc out='$out'"
+  ok "SKIP an uppercase path in the caller's locale (sort puts en_US.UTF-8 in byte order here)"
 fi
 
 repo="$scratch/rename"

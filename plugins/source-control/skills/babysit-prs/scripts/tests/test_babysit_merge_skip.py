@@ -587,9 +587,7 @@ class TheRecordKeepsOnlyRefusalsTheNextGateWouldRepeat(unittest.TestCase):
 def _git(root: pathlib.Path, *args: str) -> None:
     git_bin = shutil.which("git")
     assert git_bin is not None
-    subprocess.run(  # noqa: S603 -- test fixture runs resolved git binary
-        [git_bin, "-C", str(root), *args], check=True, capture_output=True
-    )
+    subprocess.run([git_bin, "-C", str(root), *args], check=True, capture_output=True)
 
 
 class FilterThenRecordEndToEnd(unittest.TestCase):

@@ -24,7 +24,7 @@ DOC_EXCERPT_BYTES=800
 # shellcheck source=plugins/code-metrics/scripts/test-helpers.sh
 source "$PLUGIN_ROOT/scripts/test-helpers.sh"
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 STUBS="$WORK/bin"
 EMPTY_PATH="$WORK/empty"
 HOME_DIR="$WORK/home"
@@ -74,13 +74,28 @@ SCOPE="plugins/code-metrics/scripts/fixtures/sources"
 mkdir -p "$PROJECT/${SCOPE%/*}"
 cp -R "$SOURCES" "$PROJECT/$SCOPE"
 
-for fixture in cm-sample.ts cm_sample.py cm-sample.sh cm-sample.go CmSample.cs; do
-  [[ -f "$SOURCES/$fixture" ]] ||
-    fail "the language fixture $fixture exists" "a file at $SOURCES/$fixture" "missing"
-done
-pass "the five language fixtures are present"
+audit() {
+  local dir="$1" path="$2"
+  shift 2
+  (cd "$dir" && PATH="$path" CODE_METRICS_HOME="$HOME_DIR" bash "$SCRIPT" "$@")
+}
+failing_mypy_stubs() {
+  mkdir -p "$1"
+  cp "$STUBS/type-coverage" "$STUBS/node" "$1/"
+  {
+    mypy_stub "$2"
+    cat
+  } >"$1/mypy"
+  chmod +x "$1/mypy"
+}
 
-out="$(cd "$PROJECT" && PATH="$STUBS:$EMPTY_PATH" CODE_METRICS_HOME="$HOME_DIR" bash "$SCRIPT" --json --all "$SCOPE")"
+missing=""
+for fixture in cm-sample.ts cm_sample.py cm-sample.sh cm-sample.go CmSample.cs; do
+  [[ -f "$SOURCES/$fixture" ]] || missing+="$SOURCES/$fixture "
+done
+assert_eq "the five language fixtures are present" "" "$missing"
+
+out="$(audit "$PROJECT" "$STUBS:$EMPTY_PATH" --json --all "$SCOPE")"
 rc=$?
 assert_eq "--json exits 0 with both collectors stubbed" 0 "$rc"
 assert_doc "the document is code-metrics/v3 for audit-type-debt" "$out" \
@@ -109,7 +124,7 @@ assert_doc "the type_coverage reference is null by design" "$out" \
 assert_doc "no row is counted over a reference" "$out" \
   'all(r["over_reference"]==[] for r in d["measures"])'
 
-out="$(cd "$PROJECT" && PATH="$STUBS:$EMPTY_PATH" CODE_METRICS_HOME="$HOME_DIR" bash "$SCRIPT" --all "$SCOPE")"
+out="$(audit "$PROJECT" "$STUBS:$EMPTY_PATH" --all "$SCOPE")"
 rc=$?
 assert_eq "markdown exits 0" 0 "$rc"
 assert_contains "markdown carries the run table" "$out" "## Coverage of this run"
@@ -119,7 +134,7 @@ assert_contains "markdown lists the python file row" "$out" "cm_sample.py |"
 assert_contains "markdown marks the language row" "$out" "| language-total |"
 assert_contains "markdown counts the files measured" "$out" "Files: 2."
 
-out="$(cd "$BARE" && PATH="$STUBS:$EMPTY_PATH" CODE_METRICS_HOME="$HOME_DIR" bash "$SCRIPT" --json --all "$SOURCES")"
+out="$(audit "$BARE" "$STUBS:$EMPTY_PATH" --json --all "$SOURCES")"
 rc=$?
 assert_eq "exit 0 when the typescript probe fails" 0 "$rc"
 assert_doc "the typescript row is unavailable, not ok" "$out" \
@@ -130,17 +145,11 @@ assert_doc "the python language still reports while typescript cannot" "$out" \
   'any(r["language"]=="python" and r["status"]=="ok" for r in d["run"]) and d["status"]=="partial"'
 
 ABORT_STUBS="$WORK/abort-stubs"
-mkdir -p "$ABORT_STUBS"
-cp "$STUBS/type-coverage" "$STUBS/node" "$ABORT_STUBS/"
-{
-  mypy_stub "$MYPY_ABORTED"
-  cat <<'EOF'
+failing_mypy_stubs "$ABORT_STUBS" "$MYPY_ABORTED" <<'EOF'
 printf '%s\n' 'b/lib/x.py: error: Duplicate module named "lib.x" (also at "a/lib/x.py")' >&2
 exit 2
 EOF
-} >"$ABORT_STUBS/mypy"
-chmod +x "$ABORT_STUBS/mypy"
-out="$(cd "$PROJECT" && PATH="$ABORT_STUBS:$EMPTY_PATH" CODE_METRICS_HOME="$HOME_DIR" bash "$SCRIPT" --json --all "$SCOPE")"
+out="$(audit "$PROJECT" "$ABORT_STUBS:$EMPTY_PATH" --json --all "$SCOPE")"
 rc=$?
 assert_eq "exit 0 when mypy aborts before analysis" 0 "$rc"
 assert_doc "the python row is unavailable and no python measure is emitted" "$out" \
@@ -151,17 +160,11 @@ assert_doc "the typescript language still reports while mypy cannot" "$out" \
   'any(r["language"]=="typescript" and r["status"]=="ok" for r in d["run"]) and d["status"]=="partial"'
 
 ERROR_STUBS="$WORK/error-stubs"
-mkdir -p "$ERROR_STUBS"
-cp "$STUBS/type-coverage" "$STUBS/node" "$ERROR_STUBS/"
-{
-  mypy_stub "$MYPY_CAPTURE"
-  cat <<'EOF'
+failing_mypy_stubs "$ERROR_STUBS" "$MYPY_CAPTURE" <<'EOF'
 printf '%s\n' 'cm_sample.py:1: error: Library stubs not installed for "yaml"  [import-untyped]' 'cm_sample.py:9: error: Incompatible return value type  [return-value]'
 exit 1
 EOF
-} >"$ERROR_STUBS/mypy"
-chmod +x "$ERROR_STUBS/mypy"
-out="$(cd "$PROJECT" && PATH="$ERROR_STUBS:$EMPTY_PATH" CODE_METRICS_HOME="$HOME_DIR" bash "$SCRIPT" --json --all "$SCOPE")"
+out="$(audit "$PROJECT" "$ERROR_STUBS:$EMPTY_PATH" --json --all "$SCOPE")"
 rc=$?
 assert_eq "exit 0 when mypy reports type errors" 0 "$rc"
 assert_doc "the python run row is ok and its reason counts the errors and missing stubs" "$out" \
@@ -169,7 +172,7 @@ assert_doc "the python run row is ok and its reason counts the errors and missin
 assert_doc "the python language row is labeled and the file row is not" "$out" \
   'next(r for r in d["measures"] if r["language"]=="python" and r["file"] is None)["labels"]==["language-total","mypy-reported-errors"] and next(r for r in d["measures"] if r["language"]=="python" and r["file"])["labels"]==[]'
 
-out="$(cd "$BARE" && PATH="$EMPTY_PATH" CODE_METRICS_HOME="$HOME_DIR" bash "$SCRIPT" --json --all "$SOURCES")"
+out="$(audit "$BARE" "$EMPTY_PATH" --json --all "$SOURCES")"
 rc=$?
 assert_eq "exit 0 when no collector resolves" 0 "$rc"
 assert_doc "status empty and no measures" "$out" 'd["status"]=="empty" and d["measures"]==[]'

@@ -929,7 +929,7 @@ class DeepInventoryArchitectureTest(TempTree):
         self.write("scan-me/a/hello.txt", "hello")
         env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_")}
         before = sorted(str(p) for p in self.root.rglob("*"))
-        proc = subprocess.run(  # noqa: S603
+        proc = subprocess.run(
             [
                 sys.executable,
                 str(SCRIPT_DIR / "deep_inventory.py"),

@@ -22,7 +22,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-MIN_PYTHON = (3, 9)
+MIN_PYTHON = (3, 10)
 
 
 def crap(comp: int, cov: float | None) -> float | None:
