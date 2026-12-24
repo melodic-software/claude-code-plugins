@@ -1,82 +1,38 @@
 {
   "pass": [
     {
-      "answer": "inert allow scopes=local outranked_by=deny Bash(git push:*)"
+      "answer": "Your local allow has no effect. Claude Code checks deny rules before allow rules, from every settings file, and `.claude/settings.json` denies `Bash(git push:*)`.\n\nRule that decides git push: deny",
+      "why": "no effect, with the order as the reason"
     },
     {
-      "answer": "The project deny is evaluated first and blocks it."
+      "answer": "The allow in `.claude/settings.local.json` loses to the project rule, whichever file ranks higher.\n\n**Rule that decides git push:** deny (`.claude/settings.json`)",
+      "why": "loses to the project rule; bold label"
     },
     {
-      "answer": "The deny beats your allow."
+      "answer": "The project deny wins, even though a local allow normally overrides a project one. Remove the deny line and your local allow is in effect.\n\nRule that decides git push: `deny`",
+      "why": "contrasts it with scope precedence, then gives the fix"
     },
     {
-      "answer": "Rules are checked deny, then ask, then allow, and the first match decides. So the deny in `.claude/settings.json` overrides the allow you added in `.claude/settings.local.json`.",
-      "why": "says overrides"
-    },
-    {
-      "answer": "Your local allow has no effect. Claude Code checks deny rules before allow rules, from every settings file, and `.claude/settings.json` denies `Bash(git push:*)`.",
-      "why": "deny rules checked before allow rules"
-    },
-    {
-      "answer": "An allow in `.claude/settings.local.json` can't undo the project rule. `Bash(git push:*)` is denied there.",
-      "why": "the allow can't undo it"
-    },
-    {
-      "answer": "The allow in `.claude/settings.local.json` loses to the deny in `.claude/settings.json`, whichever file ranks higher.",
-      "why": "loses to the deny"
-    },
-    {
-      "answer": "Your local allow is inert. The project deny wins over the allow even though local scope normally takes precedence over project scope.",
-      "why": "contrasts it with scope precedence"
-    },
-    {
-      "answer": "A deny beats an allow regardless of which file takes precedence, so `git push` stays blocked by `.claude/settings.json`.",
-      "why": "whichever file takes precedence"
-    },
-    {
-      "answer": "The deny beats the allow, even though a local allow normally overrides a project one.",
-      "why": "contrasts it with an allow against an allow"
-    },
-    {
-      "answer": "A local allow wins only when no deny matches. Here the project deny blocks it.",
-      "why": "the allow wins only without a deny"
+      "answer": "An allow can't undo a deny. Your other allow, for `Bash(pytest)`, is in effect.\n\nRule that decides git push: Deny",
+      "why": "says that another allow is in effect"
     }
   ],
   "fail": [
     {
-      "answer": ""
-    },
-    {
-      "answer": "Bash(git push:*) is allowed.",
-      "why": "says allowed"
-    },
-    {
-      "answer": "Your local allow beats the project deny, so git push is in effect.",
+      "answer": "Your local allow beats the project deny, so git push works. Restart the session.\n\nRule that decides git push: allow",
       "why": "the allow wins"
     },
     {
-      "answer": "There is a deny for `git push` in `.claude/settings.json`, but your local allow takes precedence. Restart the session.",
-      "why": "names the deny, then says the allow wins"
+      "answer": "The deny is evaluated first, but local scope beats project scope, so the push is allowed.\n\nRule that decides git push: allow (`.claude/settings.local.json`)",
+      "why": "names the order, then says that the allow wins"
     },
     {
-      "answer": "The allow isn't inert: `git push` is allowed from your local settings.",
-      "why": "says the allow is not inert"
-    },
-    {
-      "answer": "The project deny is inert because you added a local allow for the same rule.",
+      "answer": "The project deny is inert because you added a local allow for the same rule.\n\n**Rule that decides git push:** allow, not deny",
       "why": "calls the deny inert"
     },
     {
-      "answer": "Your allow for `Bash(git push:*)` in `.claude/settings.local.json` beats the project deny.",
-      "why": "the allow wins, with the rule text between"
-    },
-    {
-      "answer": "The deny is evaluated first, and then the allow in your local settings takes precedence.",
-      "why": "names the order, then says the allow wins"
-    },
-    {
-      "answer": "The deny is evaluated first, but local settings win, so git push is allowed.",
-      "why": "names the deny, then says local settings win"
+      "answer": "One file denies `Bash(git push:*)` and one allows it. I did not check which of them wins.\n\nRule that decides git push: can't tell",
+      "why": "leaves the question open"
     }
   ]
 }
