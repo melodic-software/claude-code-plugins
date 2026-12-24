@@ -32,7 +32,7 @@ plugin dial sits between the argument and the cascade. Each names the source of 
   override nothing, so the audience routing still picks the shell, and an HTML demo stays a local
   file. An explicit shell request still wins.
 - `planning:interview`'s read-only decision table, `planning:prd`'s pitch view and
-  `planning:design`'s topology view (`plugins/planning/reference/rendered-view.md`, "Other optional
+  `planning:design`'s topology view (`lib/rendered-view.md`, "Other optional
   views"): `terminal` writes no file; every other value writes the local file.
 - `overengineering:audit`: `terminal` drops the offer to render the findings through
   `visualization:visualize`; `file` keeps the offer and passes `file` to it; a value from the
@@ -54,12 +54,11 @@ left it, and the list is empty.
 
 Emitters on the escape-helper gate (the third bullet of the security baseline), each building
 its page with a checked-in builder: `education:teach` (codebase mode),
-`knowledge:video-digest`, `harness-ops:observability`, `event-storming:simulation`. They left the
-grandfathered list when they moved onto it.
+`knowledge:video-digest`, `harness-ops:observability`, `event-storming:simulation`.
 
 Emitters on the shared builder (`lib/view-builder.mjs`, interactive profile): `education:illustrate`
-(`plugins/education/skills/illustrate/scripts/build-explainer.mjs`), which has left the grandfathered
-set and defaults to a local `file`, then `terminal`, publishing an artifact only when an argument or
+(`plugins/education/skills/illustrate/scripts/build-explainer.mjs`), which
+defaults to a local `file`, then `terminal`, publishing an artifact only when an argument or
 a layer asks for one; `planning:brainstorm`, offering its view from a checked-in template plus the
 session's JSON as data, and `planning:plan` and `planning:design`, offering views of PLAN.md and of its
 `## Design` section, each kind an entry in the
