@@ -975,17 +975,7 @@ assert_exit "dispatched secret guard: non-repo root, outside write blocks" 2 "$G
 assert_contains "dispatched secret guard: names the pattern" "$GUARD_ERR" "AWS Access Key"
 
 BASH_ROW=$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash|PowerShell") | .hooks[0] | if (.args | type) == "array" then (.args | map(tostring) | join(" ")) else .command end' "$HOOKS_JSON")
-BASH_ROW_ARGS=()
-while IFS= read -r _arg; do
-  [[ -n "$_arg" ]] && BASH_ROW_ARGS+=("$_arg")
-done < <(jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash|PowerShell") | .hooks[0] |
-  if (.args | type) == "array" then
-    .args | .[(map(endswith("/run-guards.sh")) | index(true)) + 1:][]
-  elif (.command | test("^set -- ")) then
-    .command | sub("^set -- "; "") | split(" ;")[0] | split(" ")[]
-  else
-    .command | split("run-guards.sh ") | .[1] | split(" ")[]
-  end' "$HOOKS_JSON" | tr -d '\r')
+mapfile -t BASH_ROW_ARGS < <(bash_row_args)
 row_flag() {
   local i val=""
   for ((i = 0; i + 1 < ${#BASH_ROW_ARGS[@]}; i++)); do

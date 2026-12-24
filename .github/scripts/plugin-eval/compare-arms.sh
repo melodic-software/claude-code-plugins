@@ -26,6 +26,63 @@ refuse() {
   exit 3
 }
 merge_base=$(git -C "$REPO" merge-base "$MAIN_SHA" "$HEAD_SHA")
+bundled_pairs=()
+bundled_canonicals=()
+bundle_entry=$(git -C "$REPO" ls-tree "$MAIN_SHA" -- scripts/plugin-bundles.txt)
+if [[ -n $bundle_entry ]]; then
+  parts_entry=$(git -C "$REPO" ls-tree "$MAIN_SHA" -- scripts/plugin-bundle-parts.txt)
+  mapfile -t bundled_pairs < <(
+    awk -v prefix="plugins/$PLUGIN/" '
+      FILENAME == ARGV[1] {
+        sub(/[ \t]*#.*$/, "")
+        if (NF == 2) parts[$1] = (parts[$1] ? parts[$1] "\n" : "") $2
+        next
+      }
+      {
+        sub(/[ \t]*#.*$/, "")
+        if (NF != 2 || index($2, prefix) != 1) next
+        print $1 "\t" $2
+        if ($1 in parts) {
+          n = split(parts[$1], plist, "\n")
+          ddir = $2; sub(/\/[^\/]+$/, "", ddir)
+          for (i = 1; i <= n; i++) {
+            pbase = plist[i]; sub(/^.*\//, "", pbase)
+            print plist[i] "\t" ddir "/" pbase
+          }
+        }
+      }
+    ' <(if [[ -n $parts_entry ]]; then git -C "$REPO" cat-file blob "$MAIN_SHA:scripts/plugin-bundle-parts.txt"; fi) \
+      <(git -C "$REPO" cat-file blob "$MAIN_SHA:scripts/plugin-bundles.txt")
+  )
+  if [[ ${#bundled_pairs[@]} -gt 0 ]]; then
+    mapfile -t bundled_canonicals < <(printf '%s\n' "${bundled_pairs[@]}" | cut -f1 | LC_ALL=C sort -u)
+    mapfile -t changed_canonicals < <(git -C "$REPO" diff --no-renames --name-only "$merge_base" "$HEAD_SHA" -- "${bundled_canonicals[@]}")
+    if [[ ${#changed_canonicals[@]} -gt 0 ]]; then
+      refuse "the arms would not carry bundled canonicals ${changed_canonicals[*]} for plugins/$PLUGIN, so a record could vouch for text no run read; compare this pull request at the desk"
+    fi
+  fi
+fi
+bundle_manifest_diff=$(git -C "$REPO" diff --no-renames -U0 "$merge_base" "$HEAD_SHA" -- scripts/plugin-bundles.txt scripts/plugin-bundle-parts.txt)
+if [[ -n $bundle_manifest_diff ]]; then
+  if awk -v prefix="plugins/$PLUGIN/" -v canons="$(printf '%s\n' "${bundled_canonicals[@]}")" '
+    BEGIN {
+      n = split(canons, list, "\n")
+      for (i = 1; i <= n; i++) if (list[i] != "") canon[list[i]] = 1
+    }
+    /^\+\+\+ b\// { file = substr($0, 7); next }
+    /^--- / || /^@@/ { next }
+    /^[+-]/ {
+      line = substr($0, 2)
+      sub(/[ \t]*#.*$/, "", line)
+      if (split(line, cols, /[ \t]+/) < 2) next
+      if (file == "scripts/plugin-bundles.txt" && index(cols[2], prefix) == 1) { found = 1; exit 0 }
+      if (file == "scripts/plugin-bundle-parts.txt" && (cols[1] in canon)) { found = 1; exit 0 }
+    }
+    END { exit (found ? 0 : 1) }
+  ' <<<"$bundle_manifest_diff"; then
+    refuse "the pull request changes bundle manifest entries for plugins/$PLUGIN, which compare mode arms do not carry; compare this pull request at the desk"
+  fi
+fi
 measured=(skills agents context evals)
 carried=(reference README.md)
 mapfile -t files < <(git -C "$REPO" diff --no-renames --name-only "$merge_base" "$HEAD_SHA" -- \
@@ -98,6 +155,16 @@ if [[ ${PROBES:-} != true ]]; then
     [[ -d $suite/${path%/*} ]] || mkdir -p "$suite/${path%/*}"
     git -C "$REPO" cat-file blob "$blob" >"$suite/$path"
   done < <(git -C "$REPO" ls-tree -r -z "$after" -- "plugins/$PLUGIN")
+  for pair in "${bundled_pairs[@]}"; do
+    canon=${pair%%$'\t'*}
+    dest=${pair#*$'\t'}
+    [[ -n "$canon" && -n "$dest" ]] || continue
+    [[ -d $suite/${dest%/*} ]] || mkdir -p "$suite/${dest%/*}"
+    if ! git -C "$REPO" cat-file blob "$MAIN_SHA:$canon" >"$suite/$dest"; then
+      echo "::error::failed to read bundled canonical $canon for $dest at $MAIN_SHA"
+      exit 1
+    fi
+  done
   whole=$(node "$here/deterministic-suite.mjs" "$suite/plugins/$PLUGIN" evals-measurable --read-only)
   if jq -e '(.kept | length) == 0 and (.ungranted | length) > 0' <<<"$whole" >/dev/null; then
     echo "::error::every deterministic case in plugins/$PLUGIN needs a tool compare mode does not grant, for a tool_used grader, a skill's pre-computed line or allowed_tools ($(jq -r '[.ungranted[][]] | unique | join(", ")' <<<"$whole")), so no arm could measure the plugin"

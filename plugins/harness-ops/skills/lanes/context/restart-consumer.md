@@ -89,7 +89,7 @@ Condition 3 makes the predicate self-clearing: once relaunched the lane is runni
 so a `restart_request` it has not yet rewritten cannot fire a second restart, and
 the consumer never patches a comment another identity owns. The relaunch goes
 through `lane-launcher.sh restart <lane>`, which carries the lane's prompt, model,
-effort, settings and plugin profile from the same config. `claude respawn` is not
+effort and settings from the same config. `claude respawn` is not
 used, because a restart request exists to give the lane a fresh context
 ([CLI reference](https://code.claude.com/docs/en/cli-reference)).
 
@@ -179,8 +179,7 @@ Two scheduled forms, different trade-offs:
 - **Tick script** (recommended): `print-schedule --write-script` writes
   `<data-dir>/lanes/<repo-key>/restart-consumer-tick.sh`, and the printed
   commands run it. The tick keeps the absolute entries of the writing session's PATH, finds
-  the installed harness-ops at each run with `claude plugin list --json` (the
-  lookup `lane-launcher.sh` uses for plugin-profiles), and runs
+  the installed harness-ops at each run with `claude plugin list --json`, and runs
   `restart-consumer.sh run` with no model turn, so the scheduler records the
   reader's own exit code and a plugin update needs no re-registration. Write it
   again after the lane config path, telemetry repo or App slug changes. A tick

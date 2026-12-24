@@ -17,7 +17,6 @@ plugins/harness-ops/skills/behavior-probes/records.md # pure lookup catalog of n
 plugins/machine-health/skills/audit/reference/windows/check-catalog.md # pure lookup catalog searched by check id/section
 plugins/mutation-testing/reference/detector-findings.md # pure lookup catalog (synced from docs/contracts/detector-findings/README.md)
 plugins/playbooks/skills/boris/vendor/upstream-skill.md # vendored upstream drift corpus, not read on normal use
-plugins/plugin-profiles/reference/scenarios.md # pure lookup catalog (reset/lifecycle scenario matrix verified by profiles.test.mjs, not read by skills)
 plugins/songwriting/skills/suno/context/genre-taxonomy.md # pure lookup catalog searched by genre/section
 plugins/testing/reference/detector-findings.md # pure lookup catalog (synced from docs/contracts/detector-findings/README.md)
 plugins/user-interface/reference/animation/catalog.md # pure lookup catalog searched by pattern/id

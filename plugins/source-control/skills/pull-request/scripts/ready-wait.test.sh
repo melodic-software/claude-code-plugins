@@ -157,19 +157,18 @@ assert_contains "head: the limit refusal is reported on one EVENTS-LIMIT line" "
   "ready-wait: EVENTS-LIMIT — gh rejected the event stream, possibly for the account's subscription limit"
 assert_eq "head: the EVENTS-LIMIT line prints once" 1 "$(grep -c EVENTS-LIMIT <<<"$OUT")"
 
-STUB_SUBS_LIST='[{"id":"sub_old_9","resourceUrl":"https://github.com/acme/app/pull/9"}]' \
-  STUB_SUBS_GQL='{"data":{"s0":{"state":"CLOSED"}}}' \
-  run_wait "$OTHER$NL$SHA" 0 "" "LIMIT422${NL}EXIT 1" head --pr 5 --sha "$SHA"
+export STUB_SUBS_LIST='[{"id":"sub_old_9","resourceUrl":"https://github.com/acme/app/pull/9"}]'
+export STUB_SUBS_GQL='{"data":{"s0":{"state":"CLOSED"}}}'
+run_wait "$OTHER$NL$SHA" 0 "" "LIMIT422${NL}EXIT 1" head --pr 5 --sha "$SHA"
 assert_exit "head: bare HTTP 422 Subscription limit exceeded falls back cleanly" 0 "$RC"
 assert_contains "head: bare HTTP 422 reports EVENTS-LIMIT" "$OUT" "ready-wait: EVENTS-LIMIT"
 assert_eq "head: bare HTTP 422 auto-prunes terminal subscriptions" "sub_old_9" "$(cat "$STATE/subs-deleted" 2>/dev/null || true)"
 
-STUB_SUBS_LIST='[{"id":"sub_old_9","resourceUrl":"https://github.com/acme/app/pull/9"}]' \
-  STUB_SUBS_GQL='{"data":{"s0":{"state":"CLOSED"}}}' \
-  run_wait "$OTHER$NL$SHA" 0 "" "ERR422${NL}EXIT 1" head --pr 5 --sha "$SHA"
+run_wait "$OTHER$NL$SHA" 0 "" "ERR422${NL}EXIT 1" head --pr 5 --sha "$SHA"
 assert_exit "head: unrelated HTTP 422 Validation Failed falls back cleanly" 0 "$RC"
 assert_not_contains "head: unrelated HTTP 422 does not report EVENTS-LIMIT" "$OUT" "EVENTS-LIMIT"
 assert_eq "head: unrelated HTTP 422 does not prune subscriptions" "" "$(cat "$STATE/subs-deleted" 2>/dev/null || true)"
+unset STUB_SUBS_LIST STUB_SUBS_GQL
 
 run_wait "$OTHER$NL$SHA" 0 "" "EXIT 1" head --pr 5 --sha "$SHA"
 assert_not_contains "head: a stream that fails for another reason is not reported as the limit" "$OUT" "EVENTS-LIMIT"
@@ -212,8 +211,7 @@ assert_eq "ready-run: 12 reads over 120 s" 12 "$(count runs.n)"
 
 run_wait "" "1" "" - ready-run --sha "$SHA" --before '.[] | halt'
 assert_exit "ready-run: --before that is not an id array is refused" 1 "$RC"
-[[ -e "$STATE/calls" ]] && called=yes || called=no
-assert_eq "ready-run: a refused --before makes no gh call" no "$called"
+assert_file_absent "ready-run: a refused --before makes no gh call" "$STATE/calls"
 
 run_wait "" 0 "OPEN true${NL}OPEN true${NL}MERGED false" "ATTACH${NL}EVENT${NL}HANG" queue --pr 5
 assert_exit "queue: the read an event wakes sees the merge" 0 "$RC"

@@ -80,7 +80,7 @@ if [[ "$got" == $'a\nb' ]]; then ok 'carriage returns removed'; else no 'carriag
 got=keep
 rc=0
 rdt_bounded_to got 10 "$SHIMS/no-such-command" || rc=$?
-if ((rc == 127)); then ok 'a missing command answers 127'; else no 'a missing command answers 127' "rc=$rc"; fi
+if [[ "$rc:$got" == "127:keep" ]]; then ok 'a missing command answers 127 and assigns nothing'; else no 'a missing command answers 127 and assigns nothing' "rc=$rc got=[$got]"; fi
 
 bounded_expiry() {
   shim "$1" "$2"

@@ -540,9 +540,6 @@ decision.
   store stays out of it. No team or personal override layer exists, because the values tune one machine's shared cache
   and no repository decides them. The `DOCS_CACHE_*` environment variables and the per-invocation
   flags sit above the file, key by key; neither is a file layer.
-- **`plugin-profiles` reads a user-global folder.** A person's own profiles live in
-  `~/.claude/plugin-profiles/`, because a profile is a named file people write, copy and share, not
-  one person's setting value that `userConfig` could hold.
 - **`ai-briefing` is team-only, with no personal override (#3580).** Tracked files live under
   `.claude/ai-briefing/` (default profile) or `.claude/ai-briefing/<name>/` (a named profile).
   Selecting a named profile is profile selection, not resolution of a `*.local.*` cascade layer.

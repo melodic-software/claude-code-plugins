@@ -67,10 +67,18 @@ HEADER = (
     "# schema: the plugin's schemas/code-metrics.schema.json.\n"
     "# Layers: this file, then docs/conventions/code-metrics.local.yaml (per-key override).\n"
 )
+CONFIG_TEAM_PARTS = ["config"]
 TEAM_PARTS = ["docs", "conventions"]
 TEAM_FILE = str(pathlib.Path(*TEAM_PARTS, "code-metrics.yaml"))
 LEGACY_FILE = str(pathlib.Path(".claude", "code-metrics.yaml"))
 NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+
+
+def _team_parts(root: str) -> list[str]:
+    candidate = pathlib.Path(root, *CONFIG_TEAM_PARTS, "code-metrics.yaml")
+    if candidate.exists() or candidate.is_symlink():
+        return CONFIG_TEAM_PARTS
+    return TEAM_PARTS
 
 
 class UnsafePathError(Exception):
@@ -317,7 +325,9 @@ def _parse_argv(
             value = argv[i + 1]
             if arg == "--dir":
                 root = value
-                target = str(pathlib.Path(value) / TEAM_FILE)
+                target = str(
+                    pathlib.Path(value, *_team_parts(value), "code-metrics.yaml")
+                )
             else:
                 target = value
             i += 2
@@ -358,14 +368,19 @@ def _apply_assignments(
 
 
 def _ensure_parent_dirs(
-    team: bool, root: str | None, real_root: str, target: str
+    team: bool,
+    root: str | None,
+    real_root: str,
+    target: str,
+    team_parts: list[str] | None = None,
 ) -> None:
     if team:
         if root is None:
             raise UnsafePathError("missing repository root for team config")
+        parts = team_parts if team_parts is not None else TEAM_PARTS
         root_path = pathlib.Path(root)
-        for depth in range(1, len(TEAM_PARTS) + 1):
-            rel = pathlib.Path(*TEAM_PARTS[:depth])
+        for depth in range(1, len(parts) + 1):
+            rel = pathlib.Path(*parts[:depth])
             if not check_dir(str(root_path / rel), str(rel), real_root):
                 (root_path / rel).mkdir()
     else:
@@ -415,16 +430,19 @@ def main(argv: list[str]) -> int:
         return exit_code
     if target is None:
         root = _git_root()
-        target = str(pathlib.Path(root) / TEAM_FILE)
+        target = str(pathlib.Path(root, *_team_parts(root), "code-metrics.yaml"))
     real_root = str(pathlib.Path(root).resolve()) if root is not None else ""
-    team = (
-        root is not None
-        and pathlib.Path(target).resolve() == (pathlib.Path(root) / TEAM_FILE).resolve()
+    team_parts = _team_parts(root) if root is not None else TEAM_PARTS
+    team_file = (
+        pathlib.Path(root, *team_parts, "code-metrics.yaml").resolve()
+        if root is not None
+        else None
     )
+    team = team_file is not None and pathlib.Path(target).resolve() == team_file
 
     def check_target() -> bool:
         if team and root is not None:
-            return check_chain(root, real_root, TEAM_PARTS, "code-metrics.yaml")
+            return check_chain(root, real_root, team_parts, "code-metrics.yaml")
         return check_file(target, target, None)
 
     try:
@@ -450,7 +468,7 @@ def main(argv: list[str]) -> int:
         print(f"already configured: {target}")
         return 0
     try:
-        _ensure_parent_dirs(team, root, real_root, target)
+        _ensure_parent_dirs(team, root, real_root, target, team_parts)
         check_target()
         write_file(target, HEADER + body, check_target)
     except (UnsafePathError, OSError) as exc:

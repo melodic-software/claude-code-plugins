@@ -14,11 +14,8 @@ The audit runs in auto mode so it can research new findings on the web
 (https://code.claude.com/docs/en/permission-modes#eliminate-prompts-with-auto-mode),
 bounded by <StateBase>/scheduler/scheduled-settings.json (permissions.deny rules
 covering custom check script writes, catalog overlay writes, approval/mute edits,
-and elevated-pass commands). Without -PluginProfile, the wrapper passes
---settings <scheduled-settings.json>; with -PluginProfile, it passes --with
-<scheduled-settings.json> to profiles.mjs launch so the deny rules merge into
-the profile's session settings file. If scheduled-settings.json is missing, the
-wrapper refuses to start (fail closed).
+and elevated-pass commands), which the wrapper passes with --settings. If
+scheduled-settings.json is missing, the wrapper refuses to start (fail closed).
 
 The run counts as ok only when all of these hold: claude exits 0 within the
 timeout, its JSON result has is_error false, the result's first line is the
@@ -46,17 +43,6 @@ How long the run may take before its process tree is stopped.
 .PARAMETER StreamWaitSeconds
 How long to keep reading output after the run exits or is stopped.
 
-.PARAMETER PluginProfile
-A plugin profile to start the run in. Each run asks the enabled plugin-profiles
-install, found through `claude plugin list --json`, for
-`profiles.mjs launch <name> --folder <StateBase> --unattended --json`, removes
-from the run's environment each variable its argv clears with `env -u`, and
-passes the argv's remaining claude arguments before the audit's, the same way
-on every platform. When plugin-profiles is missing, the launch refuses, or the
-profile leaves machine-health off (the launch result's enabledPlugins, which the
-profile wins), the run does not start and the reason goes to the stderr log.
-Without it the run starts as it always has.
-
 .PARAMETER Effort
 Optional effort level to pass to claude via --effort (low, medium, high, xhigh,
 or max). When omitted or empty, --effort is not passed and claude uses its
@@ -69,7 +55,6 @@ param(
     [ValidateNotNullOrEmpty()] [string[]] $ClaudeCommand = @('claude'),
     [ValidateRange(1, 86400)] [int] $TimeoutSeconds = 5400,
     [ValidateRange(1, 600)] [int] $StreamWaitSeconds = 30,
-    [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9._-]*$')] [string] $PluginProfile,
     [ValidateSet('', 'low', 'medium', 'high', 'xhigh', 'max')] [string] $Effort = ''
 )
 
@@ -106,9 +91,8 @@ function Get-JsonString {
 }
 
 function Resolve-TelemetryEffort {
-    param([string] $Explicit, [string[]] $UnsetNames)
-    if ($UnsetNames -notcontains 'CLAUDE_CODE_EFFORT_LEVEL' -and
-        -not [string]::IsNullOrWhiteSpace($env:CLAUDE_CODE_EFFORT_LEVEL)) {
+    param([string] $Explicit)
+    if (-not [string]::IsNullOrWhiteSpace($env:CLAUDE_CODE_EFFORT_LEVEL)) {
         return $env:CLAUDE_CODE_EFFORT_LEVEL.Trim()
     }
     if (-not [string]::IsNullOrEmpty($Explicit)) { return $Explicit }
@@ -116,13 +100,12 @@ function Resolve-TelemetryEffort {
 }
 
 function Get-ClaudeCliVersion {
-    param([string] $ExePath, [string[]] $LeadArgs, [string[]] $UnsetNames, [string] $WorkingDir)
+    param([string] $ExePath, [string[]] $LeadArgs, [string] $WorkingDir)
     $vp = $null
     try {
         $vpsi = [System.Diagnostics.ProcessStartInfo]::new($ExePath)
         foreach ($a in $LeadArgs) { $vpsi.ArgumentList.Add($a) }
         $vpsi.ArgumentList.Add('--version')
-        foreach ($name in $UnsetNames) { [void]$vpsi.Environment.Remove($name) }
         $vpsi.WorkingDirectory = $WorkingDir
         $vpsi.UseShellExecute = $false
         $vpsi.RedirectStandardOutput = $true
@@ -149,7 +132,6 @@ function Get-ClaudeCliVersion {
     return $null
 }
 
-$unset = @()
 $status = [ordered]@{
     ok                 = $false
     exit_code          = $null
@@ -160,7 +142,7 @@ $status = [ordered]@{
     capped             = $false
     streams_incomplete = $false
     duration_ms        = $null
-    effort             = Resolve-TelemetryEffort -Explicit $effortValue -UnsetNames $unset
+    effort             = Resolve-TelemetryEffort -Explicit $effortValue
     model              = $null
     cli_version        = $null
 }
@@ -175,74 +157,16 @@ try {
     }
     $exe = Get-Command -Name $ClaudeCommand[0] -CommandType Application -ErrorAction Stop | Select-Object -First 1
     $lead = @($ClaudeCommand | Select-Object -Skip 1)
-    $profileArgs = @()
-    $settingsArgs = @('--settings', $settingsPath)
-    if ($PluginProfile) {
-        $list = (& $exe.Source @lead plugin list --json 2>$null) -join "`n" | ConvertFrom-Json -AsHashtable
-        $root = foreach ($p in @($list)) {
-            if ($p -is [System.Collections.IDictionary] -and "$($p['id'])" -like 'plugin-profiles@*' -and
-                $p['enabled'] -eq $true -and $p['installPath']) {
-                $p['installPath']
-                break
-            }
-        }
-        if (-not $root) {
-            throw ("plugin-profiles is not installed and enabled, so profile '$PluginProfile' was not applied and " +
-                'the run did not start')
-        }
-        $node = Get-Command -Name node -CommandType Application -ErrorAction Stop | Select-Object -First 1
-        $launched = & $node.Source (Join-Path $root 'scripts/profiles.mjs') launch $PluginProfile --folder $stateBase `
-            --with $settingsPath --unattended --json 2>&1
-        $launchRc = $LASTEXITCODE
-        $said = @($launched | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } |
-                ForEach-Object { "$_" })
-        if ($launchRc -ne 0) {
-            throw ("profile '$PluginProfile' was not applied and the run did not start: profiles.mjs launch exited " +
-                "${launchRc}: $($said -join '; ')")
-        }
-        $result = @($launched | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] }) -join "`n" |
-            ConvertFrom-Json -AsHashtable
-        $enabled = $result['enabledPlugins']
-        if ($enabled -isnot [System.Collections.IDictionary]) {
-            throw ("profile '$PluginProfile' was not applied and the run did not start: profiles.mjs launch " +
-                'reported no enabledPlugins to check machine-health against; update plugin-profiles')
-        }
-        if (-not @($enabled.Keys |
-                    Where-Object {
-                        ($_ -ceq 'machine-health' -or $_ -clike 'machine-health@*') -and $enabled[$_] -eq $true
-                    }).Count) {
-            throw ("profile '$PluginProfile' leaves machine-health off, so the run would not reach " +
-                '/machine-health:audit and did not start; name a profile that includes machine-health')
-        }
-        $argv = @($result['argv'])
-        $i = 0
-        if ($argv.Count -and $argv[0] -ceq 'env') {
-            $i = 1
-            while ($i + 1 -lt $argv.Count -and $argv[$i] -ceq '-u') { $unset += $argv[$i + 1]; $i += 2 }
-        }
-        if ($i -ge $argv.Count -or $argv[$i] -cne 'claude' -or @($argv | Where-Object { $_ -isnot [string] }).Count) {
-            throw ("profile '$PluginProfile' was not applied and the run did not start: profiles.mjs launch " +
-                'printed no claude command')
-        }
-        $profileArgs = @($argv | Select-Object -Skip ($i + 1))
-        $settingsArgs = @()
-        foreach ($line in $said) { [void]$text.err.AppendLine("monthly-run: profiles.mjs: $line") }
-        [void]$text.err.AppendLine("monthly-run: profile $PluginProfile adds $($profileArgs -join ' ') and clears " +
-            "$($unset -join ', ')")
-    }
-    $status.effort = Resolve-TelemetryEffort -Explicit $effortValue -UnsetNames $unset
-    $allArgs = $lead + $profileArgs + $settingsArgs + $auditArgs
+    $allArgs = $lead + @('--settings', $settingsPath) + $auditArgs
     $viaCmd = $exe.Source -match '\.(cmd|bat)$'
     [void]$text.err.AppendLine('monthly-run: claude is ' +
         "$($exe.Source)$($viaCmd ? ', a batch file that cmd.exe runs' : '')")
     if ($viaCmd -and @($allArgs -match '[%&|<>^"]').Count) {
         throw 'an argument holds a character cmd.exe would rewrite (% & | < > ^ ")'
     }
-    $status.cli_version = Get-ClaudeCliVersion -ExePath $exe.Source -LeadArgs $lead -UnsetNames $unset `
-        -WorkingDir $stateBase
+    $status.cli_version = Get-ClaudeCliVersion -ExePath $exe.Source -LeadArgs $lead -WorkingDir $stateBase
     $psi = [System.Diagnostics.ProcessStartInfo]::new($exe.Source)
     foreach ($a in $allArgs) { $psi.ArgumentList.Add($a) }
-    foreach ($name in $unset) { [void]$psi.Environment.Remove($name) }
     $psi.WorkingDirectory = $stateBase
     $psi.UseShellExecute = $false
     $psi.RedirectStandardOutput = $true
@@ -334,8 +258,7 @@ try {
 } catch {
     [void]$text.err.Append("`nmonthly-run: stdout is not the JSON result: $($_.Exception.Message)")
 }
-if ($null -eq $status.model -and $unset -notcontains 'ANTHROPIC_MODEL' -and
-    -not [string]::IsNullOrWhiteSpace($env:ANTHROPIC_MODEL)) {
+if ($null -eq $status.model -and -not [string]::IsNullOrWhiteSpace($env:ANTHROPIC_MODEL)) {
     $status.model = $env:ANTHROPIC_MODEL.Trim()
 }
 

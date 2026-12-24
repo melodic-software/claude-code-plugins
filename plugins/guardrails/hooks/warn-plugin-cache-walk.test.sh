@@ -99,9 +99,7 @@ real "one installed version" quiet "grep -rl foo $VERSION_DIR"
 real "a cwd under the config directory" quiet 'grep -r foo .' '/home/<user>/.claude/plugins/cache'
 
 HIDE_JQ="$TEST_TMPDIR/hide-jq.sh"
-printf '%s\n' \
-  'command() { local a; for a in "$@"; do [[ "$a" == jq ]] && return 1; done; builtin command "$@"; }' \
-  'jq() { return 127; }' >"$HIDE_JQ"
+write_hide_jq "$HIDE_JQ"
 fast_exit() {
   local label="$1" expect="$2" payload="$3" out
   out=$(env BASH_ENV="$HIDE_JQ" bash "$GUARD_UNDER_TEST" <<<"$payload" 2>&1)

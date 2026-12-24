@@ -50,7 +50,6 @@ test-windows-bash-row-3 plugins/guardrails/hooks/bash-row-parity.test.sh@3/5
 test-windows-bash-row-4 plugins/guardrails/hooks/bash-row-parity.test.sh@4/5
 test-windows-bash-row-5 plugins/guardrails/hooks/bash-row-parity.test.sh@5/5
 test-windows-guards-1 plugins/guardrails/hooks/hardcoded-path-check.test.sh
-test-windows-guards-1 plugins/plugin-profiles/lib/atomic-file.test.mjs plugins/plugin-profiles/lib/atomic-file.test.mjs plugins/plugin-profiles/lib/atomic-file.test.sh
 test-windows-guards-2 plugins/guardrails/hooks/block-root-delete-target-resolve.test.sh
 test-windows-guards-3 plugins/guardrails/hooks/block-windows-drive-tmp.test.sh
 test-windows-guards-3 docs/contracts/ecosystem-resolution/ecosystem-org-record-export.test.sh

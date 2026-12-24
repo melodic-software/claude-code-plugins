@@ -32,14 +32,14 @@ test("the scrub probe runs once per release the gate takes, on a read-only token
   assert.deepEqual(needers, ["verify-env-scrub-subscription", "verify-env-scrub-fallback", "record-result"]);
 });
 
-test("the claude function flag check runs once per release the gate takes, against that release's CLI, and only the new-model notice and the result record wait on it", () => {
+test("the model read runs once per release the gate takes, against that release's CLI, and only the new-model notice and the result record wait on it", () => {
   const caller = releaseWf.job("check-release-surfaces");
   assert.match(caller, /^ {4}needs: select-release$/m);
   assert.match(caller, /^ {4}if: needs\.select-release\.outputs\.flags == 'true' && github\.run_attempt == '1'$/m);
   assert.match(caller, /^ {6}release: \$\{\{ needs\.select-release\.outputs\.release \}\}$/m);
-  assert.match(nativeWf.stepNamed("check-claude-function-flags", "Install the release's CLI outside the checkout and verify its registry signatures").text, /^ {10}RELEASE: \$\{\{ inputs\.release \}\}$/m);
-  assert.match(nativeWf.stepNamed("check-claude-function-flags", "Check the claude function's flags").text, /^ {8}run: node \.base\/\.github\/scripts\/upstream-apply-changelog\/check-claude-function-flags\.mjs "\$CLAUDE_BIN"$/m);
-  assert.deepEqual([...NATIVE_WORKFLOW.matchAll(/^ {4}needs: .*check-claude-function-flags.*$/gm)], []);
+  assert.match(nativeWf.stepNamed("read-release-models", "Install the release's CLI outside the checkout and verify its registry signatures").text, /^ {10}RELEASE: \$\{\{ inputs\.release \}\}$/m);
+  assert.equal(ifOf(nativeWf.stepNamed("read-release-models", "Read which models sonnet and opus mean").text), "steps.kill.outputs.proceed == 'true'");
+  assert.deepEqual([...NATIVE_WORKFLOW.matchAll(/^ {4}needs: .*read-release-models.*$/gm)], []);
   const checkNeeders = [...RELEASE_WORKFLOW.matchAll(/^ {2}([a-z0-9-]+):\n(?: {4}name: .*\n)? {4}needs: (.*)$/gm)].filter(([, , list]) => list.includes("check-release-surfaces")).map(([, id]) => id);
   assert.deepEqual(checkNeeders, ["file-new-model-issues", "record-result"]);
 });

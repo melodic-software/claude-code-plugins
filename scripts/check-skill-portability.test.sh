@@ -14,7 +14,7 @@ REAL_TOKENS="$REPO_ROOT/scripts/skill-portability-tokens.txt"
 . "$SELF_DIR/test-git-helpers.sh"
 
 TEST_TOKENS="$(mktemp)"
-printf 'origin/(main|master)\n' >"$TEST_TOKENS"
+printf '# token-class: branch\norigin/(main|master)\n' >"$TEST_TOKENS"
 trap 'rm -f "$TEST_TOKENS"' EXIT
 
 # shellcheck source=lib/test-harness.sh
@@ -506,7 +506,7 @@ rm -f "$f"
 rm -f "$rt"
 
 BOTH_TOKENS="$(mktemp)"
-printf '%s\n%s\n' 'origin/(main|master)' "$REMOTE_TOKEN" >"$BOTH_TOKENS"
+printf '# token-class: branch\n%s\n# token-class: remote\n%s\n' 'origin/(main|master)' "$REMOTE_TOKEN" >"$BOTH_TOKENS"
 
 f="$(tmpfile 'Use `git merge-base origin/main HEAD` for the base, then `git fetch origin` to refresh.')"
 out="$(scan_with "$BOTH_TOKENS" "$f" 2>&1)"
@@ -642,8 +642,7 @@ else
 fi
 rm -rf "$fx"
 
-ECO_TOKEN='[Dd]otnet'
-et="$(tokenfile "$ECO_TOKEN")"
+et="$(tokenfile $'# token-class: ecosystem\n[Dd]otnet')"
 
 f="$(tmpfile 'Build the project with `dotnet build` before running the tests.')"
 if out="$(scan_with "$et" "$f" 2>&1)"; then
@@ -776,10 +775,10 @@ for ((i = 0; i < ${#ACTIVE_ECOSYSTEM_COVERAGE[@]}; i += 2)); do
   guarded="$(tmpfile "Read \`\${user_config.build_command}\` — never assume ${sample}.")"
   if scan_with "$tf" "$control" >/dev/null 2>&1; then
     fail "coverage fixture for '$pat' does not match it — the assertion would be vacuous"
-  elif scan_with "$tf" "$guarded" >/dev/null 2>&1; then
-    ok "ecosystem class membership: '$pat' is recognized by the guard"
+  elif scan_with "$REAL_TOKENS" "$guarded" >/dev/null 2>&1; then
+    ok "ecosystem class membership: '$pat' is in the shipped ecosystem class"
   else
-    fail "active ecosystem literal '$pat' is not covered by is_ecosystem_pattern"
+    fail "active ecosystem literal '$pat' is outside the shipped ecosystem class"
   fi
   rm -f "$tf" "$control" "$guarded"
 done

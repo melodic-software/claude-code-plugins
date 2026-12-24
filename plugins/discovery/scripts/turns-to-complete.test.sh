@@ -278,7 +278,7 @@ printf '{"version":2,"plugins":{"session-flow@test-mp":[{"scope":"user","install
   >"$HOST_A/plugins/installed_plugins.json"
 printf '{"enabledPlugins":{"session-flow@test-mp":true}}\n' >"$HOST_A/settings.json"
 
-CLAUDE_CONFIG_DIR="$HOST_A" CLAUDE_PROJECT_DIR="~no-such-user/x" SESSION_SETTINGS_FILE="~no-such-user/x" expect \
+CLAUDE_CONFIG_DIR="$HOST_A" CLAUDE_PROJECT_DIR="~no-such-user/x" expect \
   "a path naming an unknown user's home is read as written" 0 \
   '^- Source: session-flow store$' --sources-file "$FLEET_SOURCES"
 ODD_REPO="$WORK/repo-"$'\377'

@@ -6,6 +6,9 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
+import eval_visibility
+import select_mapping
+
 if TYPE_CHECKING:
     CutGroups = list[tuple[str, frozenset[str]]] | None
 
@@ -14,21 +17,19 @@ _INSTRUCTION_FILE_RE = re.compile(
 )
 
 
-class SelectionDeps(NamedTuple):
-    load_all_suites: Any
-    select_mapping: Any
-    case_covers: Any
-    eval_visibility: Any
-    arms: int
-    plugin_script_dirs: frozenset[str]
-    plugin_doc_files: frozenset[str]
+case_covers = select_mapping.case_covers
+
+ARMS = 2
+PLUGIN_SCRIPT_DIRS = frozenset(["scripts", "lib", "tests"])
+PLUGIN_DOC_FILES = frozenset(["README.md", "CHANGELOG.md"])
 
 
 class SelectionContext(NamedTuple):
     repo_root: str
     diff_base: str
     merge_base: str
-    deps: SelectionDeps
+    eval_dirs: dict[str, str]
+    cases_by_plugin: dict[str, list[Any]]
 
 
 def _add_cases(bucket: dict[str, set[Any]], cases: Iterable[Any]) -> None:
@@ -45,13 +46,9 @@ class SelectionState:
         self.repo_root = ctx.repo_root
         self.diff_base = ctx.diff_base
         self.merge_base = ctx.merge_base
-        self.deps = ctx.deps
-        eval_dirs: dict[str, str]
-        cases_by_plugin: dict[str, list[Any]]
-        eval_dirs, cases_by_plugin = self.deps.load_all_suites(self.repo_root)
-        self.eval_dirs = eval_dirs
-        self.cases_by_plugin = cases_by_plugin
-        covers_file: str = self.deps.case_covers.COVERS_FILE
+        self.eval_dirs = ctx.eval_dirs
+        self.cases_by_plugin = ctx.cases_by_plugin
+        covers_file: str = case_covers.COVERS_FILE
         edited_covers: set[str] = set()
         for entry in entries:
             edited_covers.update(
@@ -112,7 +109,6 @@ class SelectionState:
         )
 
     def _note_added_text(self, plugin: str, rel_path: str, owner: str) -> None:
-        select_mapping = self.deps.select_mapping
         old_path = self.renamed_from.get(rel_path)
         if old_path and not _INSTRUCTION_FILE_RE.match(old_path):
             old_path = None
@@ -131,7 +127,7 @@ class SelectionState:
         self,
         code: str,
         rel_path: str,
-        eval_abs: str | None = None,
+        eval_abs: str,
         cases: Any = (),
         owning_case: Any = None,
     ) -> bool:
@@ -139,10 +135,10 @@ class SelectionState:
             return False
         deleted: Any = ()
         if owning_case is not None and rel_path.endswith("/case.yaml"):
-            deleted = self.deps.eval_visibility.deleted_lines(
+            deleted = eval_visibility.deleted_lines(
                 self.repo_root, self.merge_base, rel_path
             )
-        hidden = bool(cases) and self.deps.eval_visibility.hidden_from_agent(
+        hidden = bool(cases) and eval_visibility.hidden_from_agent(
             eval_abs,
             str(Path(self.repo_root) / rel_path),
             cases,
@@ -150,7 +146,7 @@ class SelectionState:
             deleted,
         )
         return bool(
-            self.deps.select_mapping.is_no_run_file_change(
+            select_mapping.is_no_run_file_change(
                 self.repo_root, self.merge_base, rel_path, hidden
             )
         )
@@ -173,9 +169,8 @@ class SelectionState:
         return expanded
 
     def _handle_agent_rename(self, path_a: str, path_b: str) -> bool:
-        select_mapping = self.deps.select_mapping
-        old_agent: tuple[str, str] | None = select_mapping._agent_key_from_path(path_a)
-        new_agent: tuple[str, str] | None = select_mapping._agent_key_from_path(path_b)
+        old_agent: tuple[str, str] | None = select_mapping.agent_key_from_path(path_a)
+        new_agent: tuple[str, str] | None = select_mapping.agent_key_from_path(path_b)
         if not (old_agent and new_agent):
             return False
         self._note_added_text(new_agent[0], path_b, path_b)
@@ -188,7 +183,7 @@ class SelectionState:
         )
         self.skill_or_agent_plugins.add(new_agent[0])
         if select_mapping.skills_for_agent(self.repo_root, *old_agent) or any(
-            select_mapping._case_covers_agent(c, old_agent) for c in self.all_cases
+            select_mapping.case_covers_agent(c, old_agent) for c in self.all_cases
         ):
             self.changed_agents[old_agent] = "cut"
             self.skill_or_agent_plugins.add(old_agent[0])
@@ -197,7 +192,6 @@ class SelectionState:
     def _classify_skill_md(
         self, plugin: str, skill: str, rel_path: str, rel_in_plugin: str
     ) -> None:
-        select_mapping = self.deps.select_mapping
         body_cls, desc_cls, cut_flags = select_mapping.classify_skill_md(
             self.repo_root, self.diff_base, self.merge_base, rel_path
         )
@@ -219,7 +213,6 @@ class SelectionState:
     def _classify_skill_path(
         self, code: str, plugin: str, parts: list[str], rel_path: str
     ) -> None:
-        select_mapping = self.deps.select_mapping
         if code == "M":
             self.modified_dispatchers.append(rel_path)
         skill = parts[3]
@@ -231,7 +224,7 @@ class SelectionState:
         self._note_added_text(plugin, rel_path, "/".join([*parts[:4], "SKILL.md"]))
         if inner_parts == ["SKILL.md"]:
             self._classify_skill_md(plugin, skill, rel_path, rel_in_plugin)
-        elif select_mapping._is_script_path(inner_parts):
+        elif select_mapping.is_script_path(inner_parts):
             self.script_only_skills.add((plugin, skill))
         else:
             self._record_body_change([(plugin, skill)], rel_path, rel_in_plugin)
@@ -239,7 +232,6 @@ class SelectionState:
     def _record_body_change(
         self, skill_keys: Iterable[tuple[str, str]], rel_path: str, rel_in_plugin: str
     ) -> None:
-        select_mapping = self.deps.select_mapping
         has_cut: bool = select_mapping.diff_has_cut(
             self.repo_root, self.diff_base, rel_path
         )
@@ -259,7 +251,7 @@ class SelectionState:
     def _classify_reference_path(
         self, plugin: str, rel_path: str, rel_in_plugin: str
     ) -> None:
-        citing = self.deps.select_mapping.skills_citing_plugin_file(
+        citing = select_mapping.skills_citing_plugin_file(
             self.repo_root, plugin, rel_in_plugin
         )
         if not citing:
@@ -273,7 +265,6 @@ class SelectionState:
     def _classify_eval_path(
         self, code: str, plugin: str, parts: list[str], rel_path: str
     ) -> None:
-        select_mapping = self.deps.select_mapping
         ed_name = self.eval_dirs.get(plugin, "evals")
         suite_cases = self.cases_by_plugin.get(plugin, [])
         owning_case = next(
@@ -294,7 +285,7 @@ class SelectionState:
             ]
             if (
                 inner.startswith("samples/")
-                or inner == self.deps.case_covers.COVERS_FILE
+                or inner == case_covers.COVERS_FILE
                 or self.no_run_edit(code, rel_path, eval_abs, sharing, owning_case)
                 or (
                     inner in ("case.yaml", "prompt.md")
@@ -308,7 +299,7 @@ class SelectionState:
                 self.run_cases[plugin].update(sharing)
             self.unread_graders[plugin].update(owning_case.unread_graders)
             return
-        if parts[3] == "results" or select_mapping._is_test_script(parts[-1]):
+        if parts[3] == "results" or select_mapping.is_test_script(parts[-1]):
             return
         target_abs = str(Path(self.repo_root).joinpath(*parts))
         cited_cases = select_mapping.cases_citing_suite_file(
@@ -326,7 +317,6 @@ class SelectionState:
     ) -> None:
         agent_key = (plugin, parts[3][:-3])
         self._note_added_text(plugin, rel_path, rel_path)
-        select_mapping = self.deps.select_mapping
         select_mapping.note_agent_change(
             self.changed_agents,
             agent_key,
@@ -339,14 +329,13 @@ class SelectionState:
         self.skill_or_agent_plugins.add(plugin)
 
     def classify_entry(self, code: str, rel_path: str) -> None:
-        select_mapping = self.deps.select_mapping
         parts = rel_path.split("/")
         if len(parts) < 3 or parts[0] != "plugins":
             return
         plugin = parts[1]
         rel_in_plugin = "/".join(parts[2:])
         ed_name = self.eval_dirs.get(plugin, "evals")
-        if select_mapping._is_plugin_wide(rel_in_plugin):
+        if select_mapping.is_plugin_wide(rel_in_plugin):
             self.plugin_wide[plugin].add(rel_path)
         elif parts[2] == "skills" and len(parts) >= 4:
             self._classify_skill_path(code, plugin, parts, rel_path)
@@ -365,20 +354,18 @@ class SelectionState:
         elif parts[2] == ed_name and len(parts) >= 4:
             self._classify_eval_path(code, plugin, parts, rel_path)
         elif (
-            parts[2] not in self.deps.plugin_script_dirs
-            and rel_in_plugin not in self.deps.plugin_doc_files
+            parts[2] not in PLUGIN_SCRIPT_DIRS and rel_in_plugin not in PLUGIN_DOC_FILES
         ):
             self.unmapped[plugin].add(rel_path)
 
     def apply_skill_changes(self) -> None:
-        select_mapping = self.deps.select_mapping
         for skill_key in self.script_only_skills:
             _add_cases(
                 self.no_run_cases,
                 (
                     case
                     for case in self.all_cases
-                    if select_mapping._case_covers_skill(case, skill_key)
+                    if select_mapping.case_covers_skill(case, skill_key)
                 ),
             )
         for skill_key, reasons in sorted(self.changed_skills.items()):
@@ -387,11 +374,9 @@ class SelectionState:
     def _apply_one_skill_change(
         self, skill_key: tuple[str, str], reasons: set[str]
     ) -> None:
-        select_mapping = self.deps.select_mapping
-        case_covers = self.deps.case_covers
         plugin, skill = skill_key
         skill_cases = [
-            c for c in self.all_cases if select_mapping._case_covers_skill(c, skill_key)
+            c for c in self.all_cases if select_mapping.case_covers_skill(c, skill_key)
         ]
         trigger_cases = [
             c
@@ -452,7 +437,6 @@ class SelectionState:
             self.uncovered[plugin].add(f"{plugin}:{skill}")
 
     def apply_agent_changes(self) -> None:
-        select_mapping = self.deps.select_mapping
         for (plugin, agent_name), kind in sorted(self.changed_agents.items()):
             agent_key = (plugin, agent_name)
             dispatched_by = select_mapping.skills_for_agent(
@@ -463,8 +447,8 @@ class SelectionState:
             agent_cases = [
                 c
                 for c in self.all_cases
-                if any(select_mapping._case_covers_skill(c, sk) for sk in dispatched_by)
-                or select_mapping._case_covers_agent(c, agent_key)
+                if any(select_mapping.case_covers_skill(c, sk) for sk in dispatched_by)
+                or select_mapping.case_covers_agent(c, agent_key)
             ]
             if not agent_cases:
                 self.uncovered[plugin].add(f"{plugin}:{agent_name}")
@@ -547,7 +531,5 @@ class SelectionState:
         scheduled_cases = [
             c for c in self.cases_by_plugin.get(plugin, []) if c.name in scheduled_names
         ]
-        block["agent-runs"] = sum(
-            case.runs * self.deps.arms for case in scheduled_cases
-        )
+        block["agent-runs"] = sum(case.runs * ARMS for case in scheduled_cases)
         return block

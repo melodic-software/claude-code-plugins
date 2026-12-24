@@ -135,7 +135,7 @@ def test_shape4_fill_writes_validates_and_prints_the_verdict_and_prompt(tmp_path
     filled = fill(path, tmp_path)
     assert filled.returncode == 0, err(filled)
     printed = out(filled)
-    assert f"validate: PASS {path.as_posix()}" in printed or "validate: WARN" in printed
+    assert f"validate: PASS {path.as_posix()} (deliverable)" in printed
     assert f"Read @{path.resolve().as_posix()}" in printed
     assert validate(path).returncode == 0, out(validate(path))
 

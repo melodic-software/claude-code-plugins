@@ -63,6 +63,8 @@ assert_file() {
   fi
 }
 
+block() { printf '%s\n' "$BEGIN" "$@" "$END"; }
+
 fixture() { mktemp -d "$TEST_TMPDIR/repo.XXXXXX"; }
 
 run() {
@@ -71,6 +73,7 @@ run() {
   ERR="$(cat "$TEST_TMPDIR/stderr")"
 }
 
+apply_yes() { run apply --root "$1" --path "$DEF" --yes; }
 same_file() { if [[ "$1" -ef "$2" ]]; then echo same; else echo different; fi; }
 has_mode() { [[ -n "$(find "$1" -prune -perm "$2")" ]]; }
 
@@ -86,7 +89,7 @@ test_absent_block_appends_block() {
   run check --root "$r" --path "$DEF"
   assert_eq "absent block: check exits 1" 1 "$RC"
   assert_contains "absent block: check reports no-block" "$OUT" "state: no-block"
-  run apply --root "$r" --path "$DEF" --yes
+  apply_yes "$r"
   assert_eq "absent block: apply exits 0" 0 "$RC"
   assert_file "absent block: block and line appended" "$r/AGENTS.md" "$r/want"
 }
@@ -94,11 +97,11 @@ test_absent_block_appends_block() {
 test_block_without_line_inserts() {
   local r
   r="$(fixture)" || exit 2
-  printf '%s\n%s\n%s\n' "$BEGIN" "$OTHER" "$END" >"$r/AGENTS.md"
-  printf '%s\n%s\n%s\n%s\n' "$BEGIN" "$OTHER" "$(dx "$DEF")" "$END" >"$r/want"
+  block "$OTHER" >"$r/AGENTS.md"
+  block "$OTHER" "$(dx "$DEF")" >"$r/want"
   run check --root "$r" --path "$DEF"
   assert_contains "no line: check reports no-line" "$OUT" "state: no-line"
-  run apply --root "$r" --path "$DEF" --yes
+  apply_yes "$r"
   assert_eq "no line: apply exits 0" 0 "$RC"
   assert_file "no line: line inserted before the end marker" "$r/AGENTS.md" "$r/want"
 }
@@ -106,11 +109,11 @@ test_block_without_line_inserts() {
 test_stale_path_replaced() {
   local r
   r="$(fixture)" || exit 2
-  printf '%s\n%s\n%s\n%s\n' "$BEGIN" "$(dx old/place.md)" "$OTHER" "$END" >"$r/AGENTS.md"
-  printf '%s\n%s\n%s\n%s\n' "$BEGIN" "$(dx "$DEF")" "$OTHER" "$END" >"$r/want"
+  block "$(dx old/place.md)" "$OTHER" >"$r/AGENTS.md"
+  block "$(dx "$DEF")" "$OTHER" >"$r/want"
   run check --root "$r" --path "$DEF"
   assert_contains "stale: check reports stale" "$OUT" "state: stale"
-  run apply --root "$r" --path "$DEF" --yes
+  apply_yes "$r"
   assert_eq "stale: apply exits 0" 0 "$RC"
   assert_file "stale: only the DX line replaced, in place" "$r/AGENTS.md" "$r/want"
 }
@@ -119,11 +122,11 @@ test_old_tail_replaced() {
   local r old
   r="$(fixture)" || exit 2
   old='- Before creating, changing or cleaning up CLIs, scripts or other developer tools, read `'"$DEF"'` and use /developer-experience:build-cli or /developer-experience:audit-tools.'
-  printf '%s\n%s\n%s\n%s\n' "$BEGIN" "$OTHER" "$old" "$END" >"$r/AGENTS.md"
-  printf '%s\n%s\n%s\n%s\n' "$BEGIN" "$OTHER" "$(dx "$DEF")" "$END" >"$r/want"
+  block "$OTHER" "$old" >"$r/AGENTS.md"
+  block "$OTHER" "$(dx "$DEF")" >"$r/want"
   run check --root "$r" --path "$DEF"
   assert_contains "old tail: check reports stale" "$OUT" "state: stale"
-  run apply --root "$r" --path "$DEF" --yes
+  apply_yes "$r"
   assert_eq "old tail: apply exits 0" 0 "$RC"
   assert_file "old tail: only the DX line replaced, in place" "$r/AGENTS.md" "$r/want"
 }
@@ -131,13 +134,13 @@ test_old_tail_replaced() {
 test_identical_line_no_write() {
   local r
   r="$(fixture)" || exit 2
-  printf '%s\n%s\n%s\n' "$BEGIN" "$(dx "$DEF")" "$END" >"$r/AGENTS.md"
+  block "$(dx "$DEF")" >"$r/AGENTS.md"
   cp "$r/AGENTS.md" "$r/want"
   ln "$r/AGENTS.md" "$r/first-link"
   run check --root "$r" --path "$DEF"
   assert_eq "identical: check exits 0" 0 "$RC"
   assert_contains "identical: check reports current" "$OUT" "state: current"
-  run apply --root "$r" --path "$DEF" --yes
+  apply_yes "$r"
   assert_eq "identical: apply exits 0" 0 "$RC"
   assert_contains "identical: apply reports unchanged" "$OUT" "result: unchanged"
   assert_file "identical: bytes unchanged" "$r/AGENTS.md" "$r/want"
@@ -147,12 +150,12 @@ test_identical_line_no_write() {
 test_two_dx_lines_fail() {
   local r
   r="$(fixture)" || exit 2
-  printf '%s\n%s\n%s\n%s\n' "$BEGIN" "$(dx a.md)" "$(dx b.md)" "$END" >"$r/AGENTS.md"
+  block "$(dx a.md)" "$(dx b.md)" >"$r/AGENTS.md"
   cp "$r/AGENTS.md" "$r/want"
   run check --root "$r" --path "$DEF"
   assert_eq "two lines: check exits 3" 3 "$RC"
   assert_contains "two lines: check reports duplicate-line" "$OUT" "state: duplicate-line"
-  run apply --root "$r" --path "$DEF" --yes
+  apply_yes "$r"
   assert_eq "two lines: apply exits 3" 3 "$RC"
   assert_file "two lines: nothing written" "$r/AGENTS.md" "$r/want"
 }
@@ -162,7 +165,7 @@ test_unbalanced_begin_only_fails() {
   r="$(fixture)" || exit 2
   printf 'Intro\n%s\n%s\n' "$BEGIN" "$OTHER" >"$r/AGENTS.md"
   cp "$r/AGENTS.md" "$r/want"
-  run apply --root "$r" --path "$DEF" --yes
+  apply_yes "$r"
   assert_eq "begin only: apply exits 3" 3 "$RC"
   assert_contains "begin only: reports unbalanced markers" "$OUT" "state: unbalanced-markers"
   assert_file "begin only: nothing written" "$r/AGENTS.md" "$r/want"
@@ -173,7 +176,7 @@ test_unbalanced_end_only_fails() {
   r="$(fixture)" || exit 2
   printf 'Intro\n%s\n%s\n' "$OTHER" "$END" >"$r/AGENTS.md"
   cp "$r/AGENTS.md" "$r/want"
-  run apply --root "$r" --path "$DEF" --yes
+  apply_yes "$r"
   assert_eq "end only: apply exits 3" 3 "$RC"
   assert_file "end only: nothing written" "$r/AGENTS.md" "$r/want"
 }
@@ -185,7 +188,7 @@ test_outside_text_and_other_lines_identical() {
     "$BEGIN" "$OTHER" "$(dx old.md)" "$CITER" "$END" >"$r/AGENTS.md"
   printf '# Rules\n\n  indented `code` & $vars\n\n%s\n%s\n%s\n%s\n%s\nTrailing *user* text.\n\n' \
     "$BEGIN" "$OTHER" "$(dx "$DEF")" "$CITER" "$END" >"$r/want"
-  run apply --root "$r" --path "$DEF" --yes
+  apply_yes "$r"
   assert_eq "outside text: apply exits 0" 0 "$RC"
   assert_file "outside text: every other byte identical" "$r/AGENTS.md" "$r/want"
 }
@@ -195,7 +198,7 @@ test_no_trailing_newline_kept() {
   r="$(fixture)" || exit 2
   printf '%s\n%s\n%s\nlast line' "$BEGIN" "$(dx old.md)" "$END" >"$r/AGENTS.md"
   printf '%s\n%s\n%s\nlast line' "$BEGIN" "$(dx "$DEF")" "$END" >"$r/want"
-  run apply --root "$r" --path "$DEF" --yes
+  apply_yes "$r"
   assert_file "no final newline: still none after replace" "$r/AGENTS.md" "$r/want"
 }
 
@@ -204,7 +207,7 @@ test_crlf_preserved() {
   r="$(fixture)" || exit 2
   printf '# Repo\r\n%s\r\n%s\r\n%s\r\nAfter\r\n' "$BEGIN" "$OTHER" "$END" >"$r/AGENTS.md"
   printf '# Repo\r\n%s\r\n%s\r\n%s\r\n%s\r\nAfter\r\n' "$BEGIN" "$OTHER" "$(dx "$DEF")" "$END" >"$r/want"
-  run apply --root "$r" --path "$DEF" --yes
+  apply_yes "$r"
   assert_eq "crlf: apply exits 0" 0 "$RC"
   assert_file "crlf: inserted line uses CRLF, rest untouched" "$r/AGENTS.md" "$r/want"
 }
@@ -270,7 +273,7 @@ test_bom_kept_and_line_found() {
   assert_contains "bom: marker and line found" "$OUT" "state: current"
   printf '%s%s\n%s\n%s\n' "$BOM" "$BEGIN" "$(dx old.md)" "$END" >"$r/AGENTS.md"
   printf '%s%s\n%s\n%s\n' "$BOM" "$BEGIN" "$(dx "$DEF")" "$END" >"$r/want"
-  run apply --root "$r" --path "$DEF" --yes
+  apply_yes "$r"
   assert_eq "bom: apply exits 0" 0 "$RC"
   assert_file "bom: kept on write" "$r/AGENTS.md" "$r/want"
 }
@@ -297,8 +300,8 @@ test_missing_agents_apply_yes_creates_and_warns() {
   r="$(fixture)" || exit 2
   printf '# Claude rules\n' >"$r/CLAUDE.md"
   cp "$r/CLAUDE.md" "$r/claude.want"
-  printf '%s\n%s\n%s\n' "$BEGIN" "$(dx "$DEF")" "$END" >"$r/want"
-  run apply --root "$r" --path "$DEF" --yes
+  block "$(dx "$DEF")" >"$r/want"
+  apply_yes "$r"
   assert_eq "missing file, --yes: exits 0" 0 "$RC"
   assert_file "missing file, --yes: created with the block" "$r/AGENTS.md" "$r/want"
   assert_contains "missing file, --yes: says no effect" "$OUT$ERR" "no effect until CLAUDE.md imports @AGENTS.md"
@@ -315,7 +318,7 @@ test_symlinked_agents_refused() {
     skip "symlinked AGENTS.md" "host cannot create symlinks"
     return
   fi
-  run apply --root "$r" --path "$DEF" --yes
+  apply_yes "$r"
   assert_eq "symlink: apply exits 4" 4 "$RC"
   assert_contains "symlink: message names the target" "$ERR" "shared/TEAM.md"
   assert_eq "symlink: link kept" symlink "$(kind "$r/AGENTS.md")"
@@ -331,7 +334,7 @@ test_file_mode_kept() {
     skip "file mode kept" "host does not honor chmod 0640"
     return
   fi
-  run apply --root "$r" --path "$DEF" --yes
+  apply_yes "$r"
   assert_eq "mode: apply exits 0" 0 "$RC"
   assert_eq "mode: 0640 kept" "$r/AGENTS.md" "$(find "$r/AGENTS.md" -prune -perm 0640)"
 }
@@ -339,9 +342,9 @@ test_file_mode_kept() {
 test_other_plugin_citing_dx_skill_untouched() {
   local r
   r="$(fixture)" || exit 2
-  printf '%s\n%s\n%s\n' "$BEGIN" "$CITER" "$END" >"$r/AGENTS.md"
-  printf '%s\n%s\n%s\n%s\n' "$BEGIN" "$CITER" "$(dx "$DEF")" "$END" >"$r/want"
-  run apply --root "$r" --path "$DEF" --yes
+  block "$CITER" >"$r/AGENTS.md"
+  block "$CITER" "$(dx "$DEF")" >"$r/want"
+  apply_yes "$r"
   assert_eq "ownership: apply exits 0" 0 "$RC"
   assert_file "ownership: citing line kept, DX line added" "$r/AGENTS.md" "$r/want"
 }
@@ -354,12 +357,12 @@ test_draft_marker_reported_for_migration() {
   run check --root "$r" --path "$DEF"
   assert_contains "draft marker: check reports it" "$OUT" "state: draft-marker"
   assert_contains "draft marker: names the GENERATED form" "$ERR" "$BEGIN"
-  run apply --root "$r" --path "$DEF" --yes
+  apply_yes "$r"
   assert_eq "draft marker: apply exits 3" 3 "$RC"
   assert_file "draft marker: nothing written" "$r/AGENTS.md" "$r/want"
 }
 
-current_agents() { printf '%s\n%s\n%s\n' "$BEGIN" "$(dx "$DEF")" "$END" >"$1/AGENTS.md"; }
+current_agents() { block "$(dx "$DEF")" >"$1/AGENTS.md"; }
 
 test_load_claude_md_without_import() {
   local r
@@ -371,8 +374,8 @@ test_load_claude_md_without_import() {
   assert_eq "load CLAUDE.md: check exits 1" 1 "$RC"
   assert_contains "load CLAUDE.md: missing import reported" "$OUT" "load: missing-import CLAUDE.md"
   assert_contains "load CLAUDE.md: line to add printed" "$OUT" "add: CLAUDE.md: @AGENTS.md"
-  printf '%s\n%s\n%s\n' "$BEGIN" "$(dx old.md)" "$END" >"$r/AGENTS.md"
-  run apply --root "$r" --path "$DEF" --yes
+  block "$(dx old.md)" >"$r/AGENTS.md"
+  apply_yes "$r"
   assert_contains "load CLAUDE.md: apply reports it too" "$OUT" "load: missing-import CLAUDE.md"
   assert_file "load CLAUDE.md: apply leaves CLAUDE.md alone" "$r/CLAUDE.md" "$r/claude.want"
 }
@@ -416,7 +419,7 @@ test_load_dot_claude_md_without_import() {
   run check --root "$r" --path "$DEF"
   assert_contains "load .claude/CLAUDE.md: missing import reported" "$OUT" "load: missing-import .claude/CLAUDE.md"
   assert_contains "load .claude/CLAUDE.md: relative import printed" "$OUT" "add: .claude/CLAUDE.md: @../AGENTS.md"
-  run apply --root "$r" --path "$DEF" --yes
+  apply_yes "$r"
   assert_file "load .claude/CLAUDE.md: apply leaves it alone" "$r/.claude/CLAUDE.md" "$r/claude.want"
 }
 
@@ -430,7 +433,7 @@ test_load_claude_local_md_may_not_load() {
   assert_eq "load CLAUDE.local.md: may-not-load alone, check exits 0" 0 "$RC"
   assert_contains "load CLAUDE.local.md: may not load" "$OUT" "load: may-not-load CLAUDE.local.md"
   assert_contains "load CLAUDE.local.md: line to add printed" "$OUT" "add: CLAUDE.md: @AGENTS.md"
-  run apply --root "$r" --path "$DEF" --yes
+  apply_yes "$r"
   assert_file "load CLAUDE.local.md: apply leaves it alone" "$r/CLAUDE.local.md" "$r/local.want"
 }
 
@@ -446,7 +449,7 @@ test_load_parent_claude_md_may_not_load() {
   assert_eq "load parent CLAUDE.md: may-not-load alone, check exits 0" 0 "$RC"
   assert_contains "load parent CLAUDE.md: may not load" "$OUT" "load: may-not-load $p/CLAUDE.md"
   assert_contains "load parent CLAUDE.md: line to add printed" "$OUT" "add: CLAUDE.md: @AGENTS.md"
-  run apply --root "$r" --path "$DEF" --yes
+  apply_yes "$r"
   assert_file "load parent CLAUDE.md: apply leaves it alone" "$p/CLAUDE.md" "$p/claude.want"
 }
 
@@ -473,8 +476,8 @@ stub() {
 test_resolver_bound_home_used() {
   local r
   r="$(fixture)" || exit 2
-  printf '%s\n%s\n%s\n' "$BEGIN" "$(dx old.md)" "$END" >"$r/AGENTS.md"
-  printf '%s\n%s\n%s\n' "$BEGIN" "$(dx team/conv/developer-experience.md)" "$END" >"$r/want"
+  block "$(dx old.md)" >"$r/AGENTS.md"
+  block "$(dx team/conv/developer-experience.md)" >"$r/want"
   POINTER_LINE_RESOLVER="$(stub 0 $'team/conv\n' '')" run apply --root "$r" --yes
   assert_eq "resolver 0: apply exits 0" 0 "$RC"
   assert_contains "resolver 0: source bound" "$OUT" "source: bound"
@@ -484,8 +487,8 @@ test_resolver_bound_home_used() {
 test_resolver_unbound_uses_default() {
   local r
   r="$(fixture)" || exit 2
-  printf '%s\n%s\n%s\n' "$BEGIN" "$(dx old.md)" "$END" >"$r/AGENTS.md"
-  printf '%s\n%s\n%s\n' "$BEGIN" "$(dx "$DEF")" "$END" >"$r/want"
+  block "$(dx old.md)" >"$r/AGENTS.md"
+  block "$(dx "$DEF")" >"$r/want"
   POINTER_LINE_RESOLVER="$(stub 1 '' '')" run apply --root "$r" --yes
   assert_eq "resolver 1: apply exits 0" 0 "$RC"
   assert_contains "resolver 1: source default" "$OUT" "source: default"
@@ -495,7 +498,7 @@ test_resolver_unbound_uses_default() {
 test_resolver_fail_stops_without_fallback() {
   local r
   r="$(fixture)" || exit 2
-  printf '%s\n%s\n%s\n' "$BEGIN" "$(dx old.md)" "$END" >"$r/AGENTS.md"
+  block "$(dx old.md)" >"$r/AGENTS.md"
   cp "$r/AGENTS.md" "$r/want"
   POINTER_LINE_RESOLVER="$(stub 3 '' 'FAIL: two pointer lines in one region')" run apply --root "$r" --yes
   assert_eq "resolver 3: apply exits 5" 5 "$RC"
@@ -507,7 +510,7 @@ test_resolver_fail_stops_without_fallback() {
 test_resolver_internal_error_stops() {
   local r
   r="$(fixture)" || exit 2
-  printf '%s\n%s\n%s\n' "$BEGIN" "$(dx old.md)" "$END" >"$r/AGENTS.md"
+  block "$(dx old.md)" >"$r/AGENTS.md"
   cp "$r/AGENTS.md" "$r/want"
   POINTER_LINE_RESOLVER="$(stub 2 '' 'ERROR: unusable --root')" run apply --root "$r" --yes
   assert_eq "resolver 2: apply exits 6" 6 "$RC"
@@ -518,7 +521,7 @@ test_resolver_internal_error_stops() {
 test_resolver_declined_nothing_to_point() {
   local r resolver
   r="$(fixture)" || exit 2
-  printf '%s\n%s\n%s\n' "$BEGIN" "$(dx old.md)" "$END" >"$r/AGENTS.md"
+  block "$(dx old.md)" >"$r/AGENTS.md"
   cp "$r/AGENTS.md" "$r/want"
   resolver="$(stub 4 '' 'declined: the repository declined a home')"
   POINTER_LINE_RESOLVER="$resolver" run check --root "$r"
@@ -535,8 +538,8 @@ test_resolver_declined_nothing_to_point() {
 test_resolver_not_applicable_uses_default() {
   local r
   r="$(fixture)" || exit 2
-  printf '%s\n%s\n%s\n' "$BEGIN" "$(dx old.md)" "$END" >"$r/AGENTS.md"
-  printf '%s\n%s\n%s\n' "$BEGIN" "$(dx "$DEF")" "$END" >"$r/want"
+  block "$(dx old.md)" >"$r/AGENTS.md"
+  block "$(dx "$DEF")" >"$r/want"
   POINTER_LINE_RESOLVER="$(stub 5 '' 'not applicable: the root is not inside a git work tree')" run apply --root "$r" --yes
   assert_eq "resolver 5: apply exits 0" 0 "$RC"
   assert_contains "resolver 5: source default" "$OUT" "source: default"
@@ -550,8 +553,8 @@ test_real_resolver_outside_git_uses_default() {
     skip "real resolver outside git" "the temp directory is inside a git work tree"
     return
   fi
-  printf '%s\n%s\n%s\n' "$BEGIN" "$(dx old.md)" "$END" >"$r/AGENTS.md"
-  printf '%s\n%s\n%s\n' "$BEGIN" "$(dx "$DEF")" "$END" >"$r/want"
+  block "$(dx old.md)" >"$r/AGENTS.md"
+  block "$(dx "$DEF")" >"$r/want"
   run apply --root "$r" --yes
   assert_eq "outside git: apply exits 0" 0 "$RC"
   assert_contains "outside git: source default" "$OUT" "source: default"
@@ -610,7 +613,7 @@ test_created_agents_note_for_dot_claude() {
   r="$(fixture)" || exit 2
   mkdir "$r/.claude"
   printf '# Claude only\n' >"$r/.claude/CLAUDE.md"
-  run apply --root "$r" --path "$DEF" --yes
+  apply_yes "$r"
   assert_eq "created, .claude/CLAUDE.md: exits 0" 0 "$RC"
   assert_contains "created, .claude/CLAUDE.md: result created" "$OUT" "result: created"
   assert_contains "created, .claude/CLAUDE.md: note names its import" "$OUT" \
@@ -621,7 +624,7 @@ test_created_agents_note_for_claude_local() {
   local r
   r="$(fixture)" || exit 2
   printf 'my sandbox\n' >"$r/CLAUDE.local.md"
-  run apply --root "$r" --path "$DEF" --yes
+  apply_yes "$r"
   assert_eq "created, CLAUDE.local.md: exits 0" 0 "$RC"
   assert_contains "created, CLAUDE.local.md: note says may not load" "$OUT" \
     "note: AGENTS.md may not load until CLAUDE.md imports @AGENTS.md"
@@ -631,7 +634,7 @@ test_created_agents_no_note_when_imported() {
   local r
   r="$(fixture)" || exit 2
   printf '@AGENTS.md\n' >"$r/CLAUDE.md"
-  run apply --root "$r" --path "$DEF" --yes
+  apply_yes "$r"
   assert_contains "created, imported: result created" "$OUT" "result: created"
   assert_absent "created, imported: no note" "$OUT" "note:"
 }
@@ -739,7 +742,7 @@ test_stale_crlf_line_keeps_crlf() {
   r="$(fixture)" || exit 2
   printf '%s\r\n%s\r\n%s\r\n' "$BEGIN" "$(dx old.md)" "$END" >"$r/AGENTS.md"
   printf '%s\r\n%s\r\n%s\r\n' "$BEGIN" "$(dx "$DEF")" "$END" >"$r/want"
-  run apply --root "$r" --path "$DEF" --yes
+  apply_yes "$r"
   assert_file "stale crlf: replaced line keeps CRLF" "$r/AGENTS.md" "$r/want"
 }
 
@@ -748,15 +751,15 @@ test_no_block_edge_cases() {
   r="$(fixture)" || exit 2
   printf 'Team text.\n\n' >"$r/AGENTS.md"
   printf 'Team text.\n\n%s\n%s\n%s\n' "$BEGIN" "$(dx "$DEF")" "$END" >"$r/want"
-  run apply --root "$r" --path "$DEF" --yes
+  apply_yes "$r"
   assert_file "no block, blank last line: no second blank" "$r/AGENTS.md" "$r/want"
   : >"$r/AGENTS.md"
-  printf '%s\n%s\n%s\n' "$BEGIN" "$(dx "$DEF")" "$END" >"$r/want"
-  run apply --root "$r" --path "$DEF" --yes
+  block "$(dx "$DEF")" >"$r/want"
+  apply_yes "$r"
   assert_file "no block, empty file: block only" "$r/AGENTS.md" "$r/want"
   printf 'Team text.\r\n' >"$r/AGENTS.md"
   printf 'Team text.\r\n\r\n%s\r\n%s\r\n%s\r\n' "$BEGIN" "$(dx "$DEF")" "$END" >"$r/want"
-  run apply --root "$r" --path "$DEF" --yes
+  apply_yes "$r"
   assert_file "no block, crlf: appended block uses CRLF" "$r/AGENTS.md" "$r/want"
 }
 
@@ -778,7 +781,7 @@ test_marker_and_line_placement() {
 test_resolver_trailing_slash_and_invalid_path() {
   local r
   r="$(fixture)" || exit 2
-  printf '%s\n%s\n%s\n' "$BEGIN" "$(dx team/developer-experience.md)" "$END" >"$r/AGENTS.md"
+  block "$(dx team/developer-experience.md)" >"$r/AGENTS.md"
   POINTER_LINE_RESOLVER="$(stub 0 'team/' '')" run check --root "$r"
   assert_contains "resolver trailing slash: one separator" "$OUT" "path: team/developer-experience.md"
   POINTER_LINE_RESOLVER="$(stub 0 '../up' '')" run check --root "$r"
@@ -797,7 +800,7 @@ test_unwritable_root_reports_write_error() {
     skip "unwritable root" "host lets this user write a 0555 directory"
     return
   fi
-  run apply --root "$r" --path "$DEF" --yes
+  apply_yes "$r"
   chmod 0755 "$r"
   assert_eq "unwritable root: exits 6" 6 "$RC"
   assert_file "unwritable root: nothing written" "$r/AGENTS.md" "$TEST_TMPDIR/unwritable.want"

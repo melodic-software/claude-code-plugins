@@ -15,11 +15,7 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 
 GUARD_UNDER_TEST="$HOOK"
 
-run() {
-  local label="$1" command="$2" expected="$3"
-  shift 3
-  expect "$label" "$expected" --command "$command" -- "$@"
-}
+run() { expect_command "$@"; }
 
 HANG_GUARD_SECS=300
 run_guarded() {
@@ -743,10 +739,7 @@ if [[ -d "$LAUNCH/a/out/child/.git" && -d "$LAUNCH/b/out/child/.git" ]]; then
   done
 fi
 
-run_pwsh() {
-  local label="$1" command="$2" expected="$3"
-  expect "$label" "$expected" --tool PowerShell --command "$command"
-}
+run_pwsh() { expect_pwsh "$@"; }
 run_pwsh "PS: canonical here-string | git commit -F - (allowed)" \
   "$(printf '%s\n%s\n%s' "@'" "feat: x" "'@ | git commit -F -")" 0
 run_pwsh "PS: git commit -m @' here-string with \$ and a backtick (allowed)" \

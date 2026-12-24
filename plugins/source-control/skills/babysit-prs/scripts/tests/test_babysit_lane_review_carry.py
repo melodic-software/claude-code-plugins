@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import pathlib
 import sys
@@ -122,37 +123,50 @@ def ranges(
     }
 
 
-_CARRY_KEYS = frozenset(
-    {
-        "old_files",
-        "reviews",
-        "head_commits",
-        "head_total",
-        "hold_paths",
-        "pr",
-        "reads",
-        "now_head",
-        "changed",
-        "across",
-        "timeline",
-        "trees",
-        "default_branch",
-        "now_repo",
-    }
-)
-
-
 @dataclasses.dataclass(frozen=True)
-class _CarryFixture:
-    pr: dict[str, object]
-    compares: dict[str, dict[str, object]]
-    across: dict[str, object]
-    trees: dict[str, object]
-    head_count: int
-    now_head: str
-    now_repo: str
-    default_branch: str
-    reads: list[str] | None
+class _CarryOptions:
+    head_files: list[dict[str, Any]]
+    old_files: list[dict[str, Any]] = dataclasses.field(
+        default_factory=lambda: [HELD_PATCH]
+    )
+    reviews: list[dict[str, Any]] = dataclasses.field(
+        default_factory=lambda: [approval()]
+    )
+    head_commits: list[dict[str, Any]] = dataclasses.field(
+        default_factory=lambda: [
+            {"sha": OLD, "parents": [{"sha": MAIN}]},
+            {"sha": HEAD, "parents": [{"sha": OLD}, {"sha": MAIN}]},
+        ]
+    )
+    head_total: int | None = None
+    hold_paths: list[str] | None = None
+    pr: dict[str, Any] = dataclasses.field(default_factory=lambda: CARRIED_PR)
+    reads: list[str] | None = None
+    now_head: str = HEAD
+    changed: int | None = None
+    across: dict[str, object] = dataclasses.field(
+        default_factory=lambda: ranges([BASE_DOC], [BASE_DOC])
+    )
+    timeline: list[dict[str, Any]] | None = None
+    trees: dict[str, Any] = dataclasses.field(default_factory=lambda: TREES)
+    default_branch: str = "main"
+    now_repo: str = REPO
+
+    def compare(self, sha: str) -> dict[str, object]:
+        if sha == OLD:
+            return {
+                "files": self.old_files,
+                "merge_base_commit": {"sha": MB_OLD},
+                "commits": [{"sha": OLD, "parents": [{"sha": MAIN}]}],
+                "total_commits": 1,
+            }
+        assert sha == HEAD, sha
+        return {
+            "files": self.head_files,
+            "merge_base_commit": {"sha": MB_HEAD},
+            "commits": self.head_commits,
+            "total_commits": self.head_total or len(self.head_commits),
+        }
 
 
 def _cut_commits(answer: object, page: int) -> object:
@@ -163,7 +177,7 @@ def _cut_commits(answer: object, page: int) -> object:
     return answer | {"commits": sliced}
 
 
-def _carried_compare(fx: _CarryFixture, endpoint: str) -> tuple[int | None, object]:
+def _carried_compare(fx: _CarryOptions, endpoint: str) -> tuple[int | None, object]:
     endpoint, _, query = endpoint.partition("?per_page=100&page=")
     page = int(query) if query else 0
     spec = endpoint.rsplit("/", 1)[1]
@@ -171,15 +185,16 @@ def _carried_compare(fx: _CarryFixture, endpoint: str) -> tuple[int | None, obje
         return 200, _cut_commits(fx.across[spec], page)
     sha = endpoint.rsplit("...", 1)[1]
     assert endpoint == f"repos/{REPO}/compare/{TIP}...{sha}", endpoint
-    return 200, _cut_commits(fx.compares[sha], page)
+    return 200, _cut_commits(fx.compare(sha), page)
 
 
-def _carried_get(fx: _CarryFixture, endpoint: str) -> tuple[int | None, object]:
+def _carried_get(fx: _CarryOptions, endpoint: str) -> tuple[int | None, object]:
     if fx.reads is not None:
         fx.reads.append(endpoint)
     if endpoint == f"repos/{REPO}/pulls/{fx.pr['number']}":
         head = {"sha": fx.now_head, "repo": {"full_name": fx.now_repo}}
-        return 200, {"head": head, "changed_files": fx.head_count}
+        changed = len(fx.head_files) if fx.changed is None else fx.changed
+        return 200, {"head": head, "changed_files": changed}
     if endpoint == f"repos/{REPO}":
         return 200, {"full_name": REPO, "default_branch": fx.default_branch}
     if "/git/trees/" in endpoint:
@@ -193,51 +208,8 @@ def _carried_get(fx: _CarryFixture, endpoint: str) -> tuple[int | None, object]:
     return _carried_compare(fx, endpoint)
 
 
-def _build_carry_fixture(
-    head_files: list[dict[str, object]], opts: dict[str, Any]
-) -> _CarryFixture:
-    old_files = opts.get("old_files")
-    head_commits = opts.get("head_commits")
-    compares = {
-        OLD: {
-            "files": [HELD_PATCH] if old_files is None else old_files,
-            "merge_base_commit": {"sha": MB_OLD},
-            "commits": [{"sha": OLD, "parents": [{"sha": MAIN}]}],
-            "total_commits": 1,
-        },
-        HEAD: {
-            "files": head_files,
-            "merge_base_commit": {"sha": MB_HEAD},
-            "commits": head_commits
-            or [
-                {"sha": OLD, "parents": [{"sha": MAIN}]},
-                {"sha": HEAD, "parents": [{"sha": OLD}, {"sha": MAIN}]},
-            ],
-            "total_commits": opts.get("head_total") or len(head_commits or [0, 0]),
-        },
-    }
-    changed = opts.get("changed")
-    return _CarryFixture(
-        pr=opts.get("pr", CARRIED_PR),
-        compares=compares,
-        across=ranges([BASE_DOC], [BASE_DOC])
-        if opts.get("across") is None
-        else opts["across"],
-        trees=TREES if opts.get("trees") is None else opts["trees"],
-        head_count=len(head_files) if changed is None else changed,
-        now_head=opts.get("now_head", HEAD),
-        now_repo=opts.get("now_repo", REPO),
-        default_branch=opts.get("default_branch", "main"),
-        reads=opts.get("reads"),
-    )
-
-
 def carried(head_files: list[dict[str, object]], **opts: Any) -> list[str]:
-    unknown = set(opts) - _CARRY_KEYS
-    if unknown:
-        raise TypeError(f"unexpected keyword argument(s): {sorted(unknown)}")
-    fx = _build_carry_fixture(head_files, opts)
-    timeline = opts.get("timeline")
+    fx = _CarryOptions(head_files, **opts)
 
     def get(endpoint: str, env: object = None) -> tuple[int | None, object]:
         _ = env
@@ -251,31 +223,24 @@ def carried(head_files: list[dict[str, object]], **opts: Any) -> list[str]:
         assert endpoint.startswith(f"repos/{REPO}/issues/{fx.pr['number']}/timeline"), (
             endpoint
         )
-        if timeline is None:
+        if fx.timeline is None:
             raise policy.PolicyReadError(label)
-        return timeline
+        return fx.timeline
 
-    rows = [approval()] if opts.get("reviews") is None else opts["reviews"]
-    hold_paths = opts.get("hold_paths")
-    with mock.patch.object(policy_gh, "_get", side_effect=get):
-        if not any(r.get("state") == "DISMISSED" for r in rows):
-            return policy.carried_lifters(
-                REPO,
-                fx.pr,
-                rows,
-                TRUSTED,
-                hold_paths,
-                floor=policy.floor_for(FLOOR_ROWS),
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(mock.patch.object(policy_gh, "_get", side_effect=get))
+        if any(r.get("state") == "DISMISSED" for r in fx.reviews):
+            stack.enter_context(
+                mock.patch.object(policy_gh, "_paginated", side_effect=paginated)
             )
-        with mock.patch.object(policy_gh, "_paginated", side_effect=paginated):
-            return policy.carried_lifters(
-                REPO,
-                fx.pr,
-                rows,
-                TRUSTED,
-                hold_paths,
-                floor=policy.floor_for(FLOOR_ROWS),
-            )
+        return policy.carried_lifters(
+            REPO,
+            fx.pr,
+            fx.reviews,
+            TRUSTED,
+            fx.hold_paths,
+            floor=policy.floor_for(FLOOR_ROWS),
+        )
 
 
 class ALiftCarriesOverABaseMerge(unittest.TestCase):

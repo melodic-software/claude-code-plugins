@@ -34,30 +34,34 @@ def _args(**overrides: object) -> argparse.Namespace:
     return argparse.Namespace(**values)
 
 
-@contextlib.contextmanager
-def _quiet_stderr():
-    with mock.patch("sys.stderr", new=io.StringIO()):
-        yield
+def _run_locked(opener: mock.Mock, args: argparse.Namespace) -> None:
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        mock.patch.object(request_review, "begin_guarded_mutation", opener),
+        contextlib.redirect_stderr(io.StringIO()),
+    ):
+        state_dir = pathlib.Path(tmp)
+        request_review.run_locked(args, state_dir, state_dir / "state.json")
 
 
 class TriggerConfigPerRepository(unittest.TestCase):
     def test_repo_phrase_and_repo_reviewers_are_ignored(self) -> None:
         RepoConfigFake({"owner/repo": REPO_FILE}).install(self)
-        with _quiet_stderr():
+        with contextlib.redirect_stderr(io.StringIO()):
             config = request_review.build_trigger_config(_args(), "owner/repo")
         self.assertEqual(config.trigger_phrase, "@flag-bot review")
         self.assertEqual(config.reviewer_logins, {"flag-bot"})
 
     def test_flags_apply_when_the_repo_declares_nothing(self) -> None:
         RepoConfigFake({}).install(self)
-        with _quiet_stderr():
+        with contextlib.redirect_stderr(io.StringIO()):
             config = request_review.build_trigger_config(_args(), "owner/repo")
         self.assertEqual(config.trigger_phrase, "@flag-bot review")
         self.assertEqual(config.reviewer_logins, {"flag-bot"})
 
     def test_two_repositories_get_the_same_phrase(self) -> None:
         RepoConfigFake({"owner/a": REPO_FILE}).install(self)
-        with _quiet_stderr():
+        with contextlib.redirect_stderr(io.StringIO()):
             a = request_review.build_trigger_config(_args(), "owner/a")
             b = request_review.build_trigger_config(_args(), "owner/b")
         self.assertEqual(a.trigger_phrase, b.trigger_phrase)
@@ -65,7 +69,10 @@ class TriggerConfigPerRepository(unittest.TestCase):
 
     def test_unreadable_repo_config_raises(self) -> None:
         RepoConfigFake({"owner/repo": 500}).install(self)
-        with self.assertRaises(rc.RepoConfigError), _quiet_stderr():
+        with (
+            self.assertRaises(rc.RepoConfigError),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
             request_review.build_trigger_config(_args(), "owner/repo")
 
 
@@ -73,15 +80,8 @@ class RunRefusesBeforeOpeningState(unittest.TestCase):
     def test_unreadable_repo_config_never_opens_a_guarded_mutation(self) -> None:
         RepoConfigFake({"owner/repo": 502}).install(self)
         opener = mock.Mock()
-        with (
-            tempfile.TemporaryDirectory() as tmp,
-            mock.patch.object(request_review, "begin_guarded_mutation", opener),
-            self.assertRaises(rc.RepoConfigError),
-        ):
-            state_dir = pathlib.Path(tmp)
-            request_review.run_locked(
-                _args(apply=True, state_dir=tmp), state_dir, state_dir / "state.json"
-            )
+        with self.assertRaises(rc.RepoConfigError):
+            _run_locked(opener, _args(apply=True))
         opener.assert_not_called()
 
 
@@ -113,33 +113,15 @@ class PhraseComesOnlyFromUserConfig(unittest.TestCase):
     def test_repo_phrase_without_the_flag_refuses_before_opening_state(self) -> None:
         RepoConfigFake({"owner/repo": REPO_FILE}).install(self)
         opener = mock.Mock(side_effect=_ReachedError)
-        with (
-            tempfile.TemporaryDirectory() as tmp,
-            mock.patch.object(request_review, "begin_guarded_mutation", opener),
-            _quiet_stderr(),
-            self.assertRaisesRegex(RuntimeError, "review trigger phrase is required"),
-        ):
-            state_dir = pathlib.Path(tmp)
-            request_review.run_locked(
-                _args(trigger_phrase=None, apply=True),
-                state_dir,
-                state_dir / "state.json",
-            )
+        with self.assertRaisesRegex(RuntimeError, "review trigger phrase is required"):
+            _run_locked(opener, _args(trigger_phrase=None, apply=True))
         opener.assert_not_called()
 
     def test_flag_phrase_reaches_the_guarded_mutation(self) -> None:
         RepoConfigFake({"owner/repo": REPO_FILE}).install(self)
         opener = mock.Mock(side_effect=_ReachedError)
-        with (
-            tempfile.TemporaryDirectory() as tmp,
-            mock.patch.object(request_review, "begin_guarded_mutation", opener),
-            _quiet_stderr(),
-            self.assertRaises(_ReachedError),
-        ):
-            state_dir = pathlib.Path(tmp)
-            request_review.run_locked(
-                _args(apply=True), state_dir, state_dir / "state.json"
-            )
+        with self.assertRaises(_ReachedError):
+            _run_locked(opener, _args(apply=True))
         opener.assert_called_once()
 
 

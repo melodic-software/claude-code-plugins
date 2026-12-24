@@ -30,9 +30,7 @@ n=0
 new_repo() {
   n=$((n + 1))
   REPO="$WORK/r$n"
-  git init -q -b main "$REPO"
-  git -C "$REPO" config user.name t
-  git -C "$REPO" config user.email t@example.invalid
+  git_fixture_init "$REPO"
   printf 'line one\nline two\n' >"$REPO/notes.md"
   git -C "$REPO" add notes.md
   git -C "$REPO" commit -q -m seed --no-verify
@@ -59,12 +57,7 @@ notes.md:3: machine-specific path (Linux user path detected)
 $HINT" "$(check "$REPO")"
 
 new_repo
-status="$(node "$INSTALL" copy --scope local --entry pre-commit-content --repo "$REPO")"
-expect "the vendored installer installs the entry" '[{"entry":"pre-commit-content","status":"installed"}]' "$status"
-while IFS= read -r a; do
-  expect "the $a asset is installed beside the copy" yes \
-    "$(cmp -s "$PLUGIN/$a" "$REPO/.git/hooks/guardrails/${a##*/}" && echo yes)"
-done < <(jq -r '.entries[] | select(.name == "pre-commit-content") | .assets[]' "$HERE/entries.json")
+expect_entry_installed pre-commit-content
 printf 'line one\nline two\ntoken=%s\n' "$FAKE_GHP" >"$REPO/notes.md"
 git -C "$REPO" add notes.md
 err="$(git -C "$REPO" commit -q -m change 2>&1)"
@@ -75,8 +68,7 @@ printf 'line one\nline two\nclean\n' >"$REPO/notes.md"
 git -C "$REPO" add notes.md
 git -C "$REPO" commit -q -m clean 2>/dev/null
 expect "a clean commit passes through the installed entry" 0 "$?"
-expect "verify reports the entry ok" "ok	pre-commit-content" \
-  "$(node "$INSTALL" verify --repo "$REPO" | grep 'pre-commit-content')"
+expect_entry_verified pre-commit-content
 
 new_repo
 node "$INSTALL" copy --scope shared --manager plain --entry pre-commit-content --repo "$REPO" >/dev/null

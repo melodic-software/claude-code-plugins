@@ -127,7 +127,7 @@ test("the job that runs the release's CLI cannot write, and the job that writes 
   const release = workflowText(workflow("on-claude-code-release.yml"));
   const native = workflowText(workflow("_upstream-apply-changelog-native.yml"));
   assert.match(release.job("check-release-surfaces"), /^ {4}permissions: \{ contents: read \}$/m);
-  const read = native.stepNamed("check-claude-function-flags", "Read which models sonnet and opus mean").text;
+  const read = native.stepNamed("read-release-models", "Read which models sonnet and opus mean").text;
   assert.match(read, /^ {8}run: node \.base\/\.github\/capabilities\/plugin-eval\/new-model-issues\.ts read$/m);
   const job = release.job("file-new-model-issues");
   assert.match(job, /^ {4}permissions: \{ contents: read, issues: write \}$/m);

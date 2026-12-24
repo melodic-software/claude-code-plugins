@@ -55,6 +55,59 @@ test_harness::run_guard() {
   return 1
 }
 
+test_harness::expect_run() {
+  local expected="$1" name="$2" needle status
+  local -a needles=()
+  shift 2
+  while (($# > 0)) && [[ "$1" != -- ]]; do
+    needles+=("$1")
+    shift
+  done
+  shift
+  LAST_OUTPUT="$("$@" 2>&1)"
+  status=$?
+  if [[ "$status" -ne "$expected" ]]; then
+    bad "$name" "expected exit $expected, got $status; output: $LAST_OUTPUT"
+    return 1
+  fi
+  for needle in ${needles[@]+"${needles[@]}"}; do
+    if [[ "$LAST_OUTPUT" != *"$needle"* ]]; then
+      bad "$name" "expected output to contain '$needle'; got: $LAST_OUTPUT"
+      return 1
+    fi
+  done
+  pass "$name"
+}
+
+test_harness::path_without() {
+  local -n _th_path_out="$1"
+  local root="$2" entry tool file name mirror i
+  local -a path_dirs=() path_kept=() path_links=()
+  shift 2
+  IFS=':' read -r -a path_dirs <<<"$PATH"
+  for entry in "${path_dirs[@]}"; do
+    mirror=""
+    for tool in "$@"; do
+      [[ ! -e "$entry/$tool" && ! -e "$entry/$tool.exe" ]] || mirror=needed
+    done
+    if [[ -z "$mirror" ]]; then
+      path_kept+=("$entry")
+      continue
+    fi
+    mirror="$(mktemp -d "$root/path.XXXXXX")" || exit 2
+    path_links=()
+    for file in "$entry"/*; do
+      name="${file##*/}"
+      [[ ! -f "$file" || " $* " == *" ${name%.exe} "* ]] || path_links+=("$file")
+    done
+    for ((i = 0; i < ${#path_links[@]}; i += 500)); do
+      MSYS=winsymlinks:nativestrict ln -s "${path_links[@]:i:500}" "$mirror/" || return 2
+    done
+    path_kept+=("$mirror")
+  done
+  _th_path_out="$(IFS=':' && printf '%s' "${path_kept[*]}")"
+}
+
 test_harness::check_case() {
   local _th_build="$1" _th_script="$2" label="$3" expected="$4" setup="$5"
   shift 5

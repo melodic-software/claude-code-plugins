@@ -735,6 +735,17 @@ def advisory_rounds(*rounds: tuple[str, str, object]) -> dict[str, object]:
     }
 
 
+def two_rounds(first: object, second: object) -> dict[str, object]:
+    return advisory_rounds(
+        ("a" * 40, "2026-07-10T01:00:00Z", first),
+        ("b" * 40, "2026-07-10T02:00:00Z", second),
+    )
+
+
+def ordered_heads(rounds: object) -> list[str]:
+    return [head for head, _ in delta.ordered_advisory_rounds(rounds)]
+
+
 ALL_C = {"a": 0, "b": 0, "c": 2}
 MIXED = {"a": 0, "b": 1, "c": 2}
 
@@ -771,20 +782,14 @@ class AdvisoryRoundOrderingTests(unittest.TestCase):
             ("b" * 40, "2026-07-10T02:00:00Z", ALL_C),
             ("a" * 40, "2026-07-10T01:00:00Z", MIXED),
         )
-        self.assertEqual(
-            [head for head, _ in delta.ordered_advisory_rounds(rounds)],
-            ["a" * 40, "b" * 40],
-        )
+        self.assertEqual(ordered_heads(rounds), ["a" * 40, "b" * 40])
 
     def test_tied_timestamps_fall_back_to_write_order(self) -> None:
         rounds = advisory_rounds(
             ("b" * 40, "2026-07-10T01:00:00Z", MIXED),
             ("a" * 40, "2026-07-10T01:00:00Z", ALL_C),
         )
-        self.assertEqual(
-            [head for head, _ in delta.ordered_advisory_rounds(rounds)],
-            ["b" * 40, "a" * 40],
-        )
+        self.assertEqual(ordered_heads(rounds), ["b" * 40, "a" * 40])
 
     def test_an_explicit_sequence_outranks_timestamps_and_key_order(self) -> None:
         rounds = {
@@ -799,10 +804,7 @@ class AdvisoryRoundOrderingTests(unittest.TestCase):
                 "finding_classes": MIXED,
             },
         }
-        self.assertEqual(
-            [head for head, _ in delta.ordered_advisory_rounds(rounds)],
-            ["b" * 40, "a" * 40],
-        )
+        self.assertEqual(ordered_heads(rounds), ["b" * 40, "a" * 40])
 
     def test_pre_sequence_rounds_sort_before_sequenced_ones(self) -> None:
         rounds = {
@@ -813,20 +815,14 @@ class AdvisoryRoundOrderingTests(unittest.TestCase):
                 "finding_classes": ALL_C,
             },
         }
-        self.assertEqual(
-            [head for head, _ in delta.ordered_advisory_rounds(rounds)],
-            ["a" * 40, "b" * 40],
-        )
+        self.assertEqual(ordered_heads(rounds), ["a" * 40, "b" * 40])
 
     def test_a_timestampless_round_sorts_before_a_timestamped_one(self) -> None:
         rounds = {
             "a" * 40: {"finding_classes": ALL_C},
             "b" * 40: {"recorded_at": "2026-07-10T01:00:00Z", "finding_classes": ALL_C},
         }
-        self.assertEqual(
-            [head for head, _ in delta.ordered_advisory_rounds(rounds)],
-            ["a" * 40, "b" * 40],
-        )
+        self.assertEqual(ordered_heads(rounds), ["a" * 40, "b" * 40])
 
 
 class NonConvergenceTripwireTests(unittest.TestCase):
@@ -838,41 +834,21 @@ class NonConvergenceTripwireTests(unittest.TestCase):
         self.assertEqual(tripwire["previous"], {})
 
     def test_two_consecutive_all_c_rounds_arm_it(self) -> None:
-        tripwire = delta.advisory_non_convergence_tripwire(
-            advisory_rounds(
-                ("a" * 40, "2026-07-10T01:00:00Z", ALL_C),
-                ("b" * 40, "2026-07-10T02:00:00Z", ALL_C),
-            )
-        )
+        tripwire = delta.advisory_non_convergence_tripwire(two_rounds(ALL_C, ALL_C))
         self.assertTrue(tripwire["armed"])
         self.assertEqual(tripwire["latest"]["head_sha"], "b" * 40)
 
     def test_an_unclassified_predecessor_fails_closed(self) -> None:
-        tripwire = delta.advisory_non_convergence_tripwire(
-            advisory_rounds(
-                ("a" * 40, "2026-07-10T01:00:00Z", None),
-                ("b" * 40, "2026-07-10T02:00:00Z", ALL_C),
-            )
-        )
+        tripwire = delta.advisory_non_convergence_tripwire(two_rounds(None, ALL_C))
         self.assertTrue(tripwire["armed"])
         self.assertEqual(tripwire["previous"]["composition"], "unknown")
 
     def test_a_mixed_predecessor_does_not_arm_it(self) -> None:
-        tripwire = delta.advisory_non_convergence_tripwire(
-            advisory_rounds(
-                ("a" * 40, "2026-07-10T01:00:00Z", MIXED),
-                ("b" * 40, "2026-07-10T02:00:00Z", ALL_C),
-            )
-        )
+        tripwire = delta.advisory_non_convergence_tripwire(two_rounds(MIXED, ALL_C))
         self.assertFalse(tripwire["armed"])
 
     def test_a_mixed_latest_round_does_not_arm_it(self) -> None:
-        tripwire = delta.advisory_non_convergence_tripwire(
-            advisory_rounds(
-                ("a" * 40, "2026-07-10T01:00:00Z", ALL_C),
-                ("b" * 40, "2026-07-10T02:00:00Z", MIXED),
-            )
-        )
+        tripwire = delta.advisory_non_convergence_tripwire(two_rounds(ALL_C, MIXED))
         self.assertFalse(tripwire["armed"])
 
 
@@ -881,12 +857,7 @@ class AdvisoryTripwireSnapshotTests(unittest.TestCase):
         return classify(make_pr(), make_prev(advisory_fix_rounds={"rounds": rounds}))
 
     def test_armed_tripwire_is_surfaced_and_reported_material(self) -> None:
-        result = self._classify(
-            advisory_rounds(
-                ("a" * 40, "2026-07-10T01:00:00Z", ALL_C),
-                ("b" * 40, "2026-07-10T02:00:00Z", ALL_C),
-            )
-        )
+        result = self._classify(two_rounds(ALL_C, ALL_C))
         self.assertTrue(
             result["advisory_fix_rounds"]["non_convergence_tripwire"]["armed"]
         )
@@ -898,12 +869,7 @@ class AdvisoryTripwireSnapshotTests(unittest.TestCase):
         )
 
     def test_a_converging_pr_reports_nothing(self) -> None:
-        result = self._classify(
-            advisory_rounds(
-                ("a" * 40, "2026-07-10T01:00:00Z", MIXED),
-                ("b" * 40, "2026-07-10T02:00:00Z", MIXED),
-            )
-        )
+        result = self._classify(two_rounds(MIXED, MIXED))
         self.assertFalse(
             result["advisory_fix_rounds"]["non_convergence_tripwire"]["armed"]
         )

@@ -36,7 +36,7 @@ Resolve `transcript_scope` once, as
 [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](${CLAUDE_PLUGIN_ROOT}/reference/config.md)
 describes. The user option is `${user_config.transcript_scope}`; a literal, unexpanded
 placeholder means unset, which counts as `worktree`. We read each user option from this text, where Claude Code
-substitutes it ([reference a saved value](https://code.claude.com/docs/en/plugins-reference#reference-a-saved-value)), so read it here and never put it, or a placeholder, in a shell command.
+substitutes it ([reference a saved value](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value)), so read it here and never put it, or a placeholder, in a shell command.
 
 The repository value is read only when the git root is neither `$HOME` nor an ancestor of it, and
 only when `<git root>/docs/conventions/session-flow.yaml` exists (look with Glob or Read); when the
