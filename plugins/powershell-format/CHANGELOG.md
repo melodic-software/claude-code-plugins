@@ -31,6 +31,8 @@ All notable changes to the `powershell-format` plugin are documented here. Forma
 
 - The shared hook files are copied from the current standards commit. They only restructure the code, so behavior stays the same.
 
+- When a tool is missing, the git hook also tells an agent what did not run, and that bypassing the hook is not a fix.
+
 ### Fixed
 
 - The note that hooks do not run a record names an organization's record only when its `globs` match a file of the repository.
@@ -38,6 +40,9 @@ All notable changes to the `powershell-format` plugin are documented here. Forma
 - Git hook setup recognizes an unedited hook copy as stale, not as locally modified, when an entry with more than eight support files gains files that are already installed. The upgrade then goes on without `--force`.
 
 - Fix `resolve-tool.sh` fallback to repo-root `ecosystem-org-record.sh` in unassembled clones and migrate batch 1 bundle copies to `dist`-branch build assembly.
+
+- The manual `lint` script no longer loses findings when PSScriptAnalyzer stops with "Object reference not set to an instance of an object" in a file that calls `Export-ModuleMember`. The two rules that read the exports run in calls of their own, after all other rules.
+- An error of a rule fails that script and is shown. Before, the script passed when no other rule had a finding. The message of a failed lint or format run also says how to fix the cause.
 
 ## [4.1.8] - 2026-12-24
 

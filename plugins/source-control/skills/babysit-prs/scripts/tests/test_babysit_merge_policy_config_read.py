@@ -6,7 +6,6 @@ import dataclasses
 import json
 import pathlib
 import sys
-import tempfile
 import unittest
 from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar
@@ -35,6 +34,8 @@ from babysit_merge_policy_fixtures import (
     GhFake,
     config_fake,
     file_payload,
+    run_cache_file,
+    serve_config,
 )
 from diff_risk import MAX_COUNT
 
@@ -749,12 +750,7 @@ class EveryConfigFieldHasOneDeclarationRow(unittest.TestCase):
 
 class ConfigAtIsSharedByCommit(unittest.TestCase):
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        env = {"BABYSIT_RUN_CACHE": str(pathlib.Path(tmp.name, "run.json"))}
-        patcher = mock.patch.dict("os.environ", env)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        run_cache_file(self)
 
     def reads(self, gh: GhFake, sha: str) -> int:
         endpoint = f"repos/{REPO}/contents/{policy.CONFIG_PATH}?ref={sha}"
@@ -768,12 +764,7 @@ class ConfigAtIsSharedByCommit(unittest.TestCase):
         self.assertEqual(second.loop_merge, "c2-mechanical")
         self.assertEqual(self.reads(gh, SHA), 1)
         other = "b" * 40
-        gh.rest[f"repos/{REPO}/contents?ref={other}"] = []
-        for path, text in (
-            (policy.CONFIG_PATH, PIPELINE.replace("rung: C2", "rung: C3")),
-            (TEAM_YAML, SOURCE_CONTROL),
-        ):
-            gh.rest[f"repos/{REPO}/contents/{path}?ref={other}"] = file_payload(text)
+        serve_config(gh, other, PIPELINE.replace("rung: C2", "rung: C3"))
         self.assertEqual(policy.config_at(REPO, other).rung, "C3")
         self.assertEqual(self.reads(gh, other), 1)
 
@@ -817,14 +808,7 @@ class PlainMergeRefusesTheIdentityFromRealConfig(unittest.TestCase):
         gh.rest[f"repos/{REPO}/git/ref/heads/main"] = {"object": {"sha": SHA}}
         if main_identity is not None:
             gh.rest[f"repos/{REPO}/git/ref/heads/main"] = {"object": {"sha": MAIN_SHA}}
-            gh.rest[f"repos/{REPO}/contents?ref={MAIN_SHA}"] = []
-            for path, text in (
-                (policy.CONFIG_PATH, pipeline.replace(IDENTITY, main_identity)),
-                (TEAM_YAML, SOURCE_CONTROL),
-            ):
-                gh.rest[f"repos/{REPO}/contents/{path}?ref={MAIN_SHA}"] = file_payload(
-                    text
-                )
+            serve_config(gh, MAIN_SHA, pipeline.replace(IDENTITY, main_identity))
         gh.rest[f"repos/{REPO}/pulls/1"] = {
             "number": 1,
             "base": {"ref": "main", "sha": SHA},

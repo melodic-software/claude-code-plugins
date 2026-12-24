@@ -30,7 +30,7 @@ from babysit_merge_policy_fixtures import (
     RawText,
     dependabot_commit,
     file_payload,
-    gate,
+    passed,
     serve_policy,
 )
 
@@ -647,7 +647,7 @@ class DependabotAssess(fixtures.LaneAssessMixin, unittest.TestCase):
             1,
             acting_login=IDENTITY,
             authority="pr-merge",
-            post_merge=lambda _floor, _who: gate(),
+            post_merge=passed,
             lane_kill_switch="proceed",
             lane_rung_cap="",
         )

@@ -19,6 +19,8 @@ All notable changes to the `docs-naming` plugin are documented here. Format foll
 
 - `/docs-naming:setup check` reports `FAIL key shape` when `roots`, or `exempt_paths` of one root, is not a list. Before, jq stopped on such a value and the check printed `PASS key shape`. Any other stop of the shape check is a FAIL too.
 
+- `/docs-naming:setup check` reports `FAIL key shape` for a key in `docs-naming.yaml`, `docs-naming.local.yaml` or the `file_names` option that the schema does not declare, such as `file_names: 5`. Before, the key was ignored, the defaults applied, and the check printed `PASS key shape`. `resolve-config.sh layers` lists such a key as `!inert:<key>` with the reason `unknown-key`.
+
 ## [0.11.10] - 2026-12-24
 
 ### Changed

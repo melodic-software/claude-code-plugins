@@ -213,6 +213,7 @@ out="$(CLAUDECODE=1 check_without_goimports)"
 expect "missing goimports: an agent fails with the install command" "1" "$?"
 expect "missing goimports: the message names the tool and the skip key" \
   "FAIL: goimports missing. Install: $INSTALL_CMD
+Not run: this check. Not a fix: bypassing the hook.
 To skip only while goimports is missing: git -c checks.skipmissing=goimports commit ..." "$out"
 out="$(check_without_goimports)"
 expect "missing goimports: a person gets a notice and exit 0" "0|NOTICE: goimports missing, so this check did not run. Install: $INSTALL_CMD" "$?|$out"

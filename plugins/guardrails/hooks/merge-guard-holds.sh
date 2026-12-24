@@ -23,7 +23,7 @@ _bupm_hold_set() {
 
 _bupm_label_checks() {
   _bupm_exempt=("CI Status" ci-status)
-  [[ "$1" != needs-human ]] || _bupm_exempt+=("PR Check Contract")
+  [[ "$1" != needs-human ]] || _bupm_exempt+=("PR Check Contract" "Review Pull Request / Publish Pipeline Verdict")
 }
 
 _bupm_checks_jq_to() {
@@ -275,7 +275,6 @@ _bupm_lift_shape() {
       -R | --repo) grepo="${1-}" && (($#)) && shift ;;
       --json) gjson="${1-}" && (($#)) && shift ;;
       --jq | -q) gjq="${1-}" && (($#)) && shift ;;
-      --required) [[ "$gate" == checks && "$label" == needs-human ]] || return 1 ;;
       -*) return 1 ;;
       *)
         [[ -z "$gnum" && "$a" =~ ^[0-9]+$ ]] || return 1
@@ -421,8 +420,7 @@ _bupm_hold_lifts() {
         continue
       fi
     fi
-    [[ ("$kind" == pr || "$kind" == issue || "$kind" == rest) && ("$label" == do-not-merge || "$label" == needs-human || "$label" == needs-session) ]] && lifts=1
-    [[ -n "$first" ]] || first="$r"
+    [[ ("$kind" == pr || "$kind" == issue || "$kind" == rest) && ("$label" == do-not-merge || "$label" == needs-human || "$label" == needs-session) ]] && lifts=1 && first="${first:-$r}"
     [[ "$seen" == *$'\x1f'"$label"$'\x1f'* ]] && continue
     seen+="$label"$'\x1f'
     names+="${names:+, }$label"
@@ -437,7 +435,6 @@ _bupm_hold_lifts() {
     _bupm_block hold-label-removal \
       "BLOCKED: this command removes the hold label $names without first passing a check in the same command." \
       "A hold lifts only once the owner has decided it, and only as ONE command that removes that one label after its checks guard passes: gh pr checks $pr_num -R $rp --json name,bucket --jq '$checks_jq' | grep -qx true $and gh pr edit $pr_num -R $rp --remove-label $label" \
-      "For needs-human, gh pr checks $pr_num --required leaves out a failed check that the base branch does not require." \
       "A do-not-merge hold that waited on another pull request <M> lifts as: gh pr view <M> -R $rp --json state --jq '.state==\"MERGED\"' | grep -qx true $and gh pr edit $pr_num -R $rp --remove-label do-not-merge"
   fi
   _bupm_block hold-label-removal \

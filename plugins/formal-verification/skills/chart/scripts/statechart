@@ -1,5 +1,4 @@
 #!/bin/sh
-# shellcheck shell=sh
 self=$0
 while [ -L "$self" ]; do
   link=$(readlink "$self")

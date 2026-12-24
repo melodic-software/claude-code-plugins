@@ -552,7 +552,7 @@ const BPS_LIST_HOLDERS = new Set([
   "CoprocClause",
 ]);
 
-export const BPS_JQ_SHA256 = "02d93d28779d53c937a9a47417f9827c7d7431e00407118a6637adb90bf768ad";
+export const BPS_JQ_SHA256 = "a121b536c6f5a0f48c579a2435e860370a1d7fb775c60ee8f70cbab034e03293";
 
 const bpsShape = (ok, what) => {
   if (!ok) throw new Error(`bps tree: unexpected ${what}`);
@@ -769,11 +769,10 @@ export function bpsSeed(input, libPath, run = spawnSync, resolve = (name) => res
   if (typeof command !== "string" || command.length > BPS_SEED_MAX_CMD || /[^\x01-\x7f]/.test(command)) return null;
   let program;
   try {
-    program = readFileSync(libPath, "utf8").match(/^HOOK_BPS_JQ='([^']*)'/m)?.[1];
+    program = readFileSync(libPath.replace(/\.sh$/, ".jq"), "utf8").replace(/^#.*\n/gm, "");
   } catch {
     return null;
   }
-  if (!program) return null;
   const { createHash } = createRequire(import.meta.url)("node:crypto");
   if (createHash("sha256").update(program).digest("hex") !== BPS_JQ_SHA256) return null;
   const shfmt = resolve("shfmt");

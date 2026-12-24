@@ -5,7 +5,6 @@ from __future__ import annotations
 import dataclasses
 import pathlib
 import sys
-import tempfile
 import unittest
 from typing import Any
 from unittest import mock
@@ -25,11 +24,12 @@ from babysit_merge_policy_fixtures import (
     REPO,
     SHA,
     SOURCE_CONTROL,
-    TEAM_YAML,
     GhFake,
     config_fake,
     file_payload,
-    gate,
+    passed,
+    run_cache_file,
+    serve_config,
 )
 
 
@@ -313,27 +313,14 @@ class TheStricterOfBaseAndMainGoverns(fixtures.LaneAssessMixin, unittest.TestCas
         main_source: str = SOURCE_CONTROL,
     ) -> GhFake:
         gh = self.readable()
-        gh.rest[f"repos/{REPO}/contents/{policy.CONFIG_PATH}?ref={SHA}"] = file_payload(
-            base
-        )
-        gh.rest[f"repos/{REPO}/contents/{TEAM_YAML}?ref={SHA}"] = file_payload(
-            base_source
-        )
+        serve_config(gh, SHA, base, base_source)
         gh.rest[f"repos/{REPO}/git/ref/heads/trunk"] = {"object": {"sha": MAIN_SHA}}
-        gh.rest[f"repos/{REPO}/contents?ref={MAIN_SHA}"] = []
-        gh.rest[self.MAIN_CONFIG] = (
-            404
-            if main is None
-            else (main if isinstance(main, int) else file_payload(main))
-        )
-        gh.rest[f"repos/{REPO}/contents/{TEAM_YAML}?ref={MAIN_SHA}"] = file_payload(
-            main_source
-        )
+        serve_config(gh, MAIN_SHA, main, main_source)
         return gh
 
     def judged(self) -> Any:
         self.lane_clear()
-        return self.lane_assess(post_merge=lambda _floor, _who: gate())
+        return self.lane_assess(post_merge=passed)
 
     def config(self) -> Any:
         return self.judged().inputs["config"]
@@ -497,12 +484,7 @@ class TheStricterOfBaseAndMainGoverns(fixtures.LaneAssessMixin, unittest.TestCas
     def test_main_is_read_once_per_cache_window_and_a_failure_never_saved(
         self,
     ) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        env = {"BABYSIT_RUN_CACHE": str(pathlib.Path(tmp.name, "run.json"))}
-        patcher = mock.patch.dict("os.environ", env)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        run_cache_file(self)
         gh = self.moved(LOOSE_PIPELINE, 502)
         for _ in range(2):
             with self.assertRaises(policy.PolicyReadError):
@@ -562,12 +544,7 @@ class TheStricterConfigEdges(unittest.TestCase):
                 self.assertEqual(combined.head_check_inputs, ("scripts/b.txt", exclude))
 
     def test_a_malformed_cached_main_config_is_read_again(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        env = {"BABYSIT_RUN_CACHE": str(pathlib.Path(tmp.name, "run.json"))}
-        patcher = mock.patch.dict("os.environ", env)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        cache = run_cache_file(self)
         good = dataclasses.asdict(dataclasses.replace(self.BASE, base_sha=MAIN_SHA))
         for broken in (
             {**good, "rung": "C9"},
@@ -579,21 +556,15 @@ class TheStricterConfigEdges(unittest.TestCase):
             {**good, "adoption_idle_hours": 721},
         ):
             with self.subTest(broken=broken):
-                pathlib.Path(env["BABYSIT_RUN_CACHE"]).unlink(missing_ok=True)
+                cache.unlink(missing_ok=True)
                 policy.run_cache.put(policy.DEFAULT_BRANCH_CONFIG_SECTION, REPO, broken)
-                gh = config_fake(self, PIPELINE.replace("local-babysit", "pr-merge"))
+                pipeline = PIPELINE.replace("local-babysit", "pr-merge")
+                gh = config_fake(self, pipeline)
                 gh.rest[f"repos/{REPO}"] = {"default_branch": "trunk"}
                 gh.rest[f"repos/{REPO}/git/ref/heads/trunk"] = {
                     "object": {"sha": MAIN_SHA}
                 }
-                gh.rest[f"repos/{REPO}/contents?ref={MAIN_SHA}"] = []
-                for path, text in (
-                    (policy.CONFIG_PATH, PIPELINE.replace("local-babysit", "pr-merge")),
-                    (TEAM_YAML, SOURCE_CONTROL),
-                ):
-                    gh.rest[f"repos/{REPO}/contents/{path}?ref={MAIN_SHA}"] = (
-                        file_payload(text)
-                    )
+                serve_config(gh, MAIN_SHA, pipeline)
                 combined = policy.with_default_branch(
                     REPO, dataclasses.replace(self.BASE, max_changed_lines=200)
                 )

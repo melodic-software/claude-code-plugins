@@ -51,6 +51,10 @@ All notable changes to the `source-control` plugin are documented here. Format f
 
 - `fetch-all-pr-comments.sh` reads the repository owner and name with one `gh repo view` call instead of two.
 
+- `worktree-cleanup.sh` checks, archives and removes unregistered files and folders with one shared set of steps. What it removes, keeps and prints is the same.
+
+- The program that lists the parts of a Bash command for the hooks is now a file of its own, `hook-bash-parse.jq`, beside `hook-bash-parse.sh`. The hooks read commands as before, and block when that file is missing.
+
 ### Fixed
 
 - A number setting in `docs/conventions/pr-pipeline.yaml` that the merge gate cannot read now leaves a note that names the file, the setting, the allowed range, the fix, and what is not a fix. Before, the note said only that the value "is not a count".
@@ -73,6 +77,10 @@ All notable changes to the `source-control` plugin are documented here. Format f
 - `/source-control:babysit-prs` no longer counts `CI Status` as a failing check on a draft when every other check passed or was skipped, because `CI Status` fails there to refuse the draft. The snapshot marks it as `checks.draft_refusal` and in a finding, so autopilot can mark a finished draft ready again, and the worker prompt carries the mark and tells the worker to read the `CI Status` log before it acts on that check. Any other failing or running check on the draft keeps the blocker, and the merge gate is unchanged: it still refuses every draft and every red `CI Status`.
 
 - The worktree reaper and the cleanup finish the search for running processes when one of them ends meanwhile. Before, that voided the whole search, so every worktree was kept.
+
+- A pause after a GitHub rate limit now counts the `Retry-After` seconds from the answer instead of from the start of the call, so a slow call no longer ends the pause early.
+
+- A command that sets a variable itself and then uses it is read in run order, so a delete of a folder the same command made is judged by its real path instead of being refused as unknown. Subshells, `if`, loops, functions and here-documents no longer end the reading. (#23894)
 
 ## [21.7.0] - 2026-12-24
 

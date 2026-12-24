@@ -15,6 +15,8 @@ All notable changes to the `formal-verification` plugin are documented here. For
 
 - The ecosystem contract link in the README is now a full GitHub URL, so it opens from an installed copy.
 
+- The `statechart` launcher loses a ShellCheck directive that repeated its first line. It behaves the same.
+
 ## [0.4.23] - 2026-12-24
 
 ### Changed

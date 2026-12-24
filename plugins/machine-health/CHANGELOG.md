@@ -21,7 +21,8 @@ All notable changes to the `machine-health` plugin are documented here. Format f
 
 - **Breaking:** the monthly run wrapper no longer takes `-PluginProfile`, because the `plugin-profiles`
   plugin is retired. A scheduled task that passes it fails to start once the wrapper is refreshed. Run
-  `/machine-health:setup` to refresh the wrapper and replace the task.
+  `/machine-health:setup schedule` and choose the Task Scheduler fallback, which replaces both.
+  `/machine-health:setup` reports such a task instead of offering to refresh the wrapper alone.
 
 ## [0.32.9] - 2026-12-24
 

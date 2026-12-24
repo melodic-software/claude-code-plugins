@@ -40,6 +40,8 @@ All notable changes to the `guardrails` plugin are documented here. Format follo
 
 - The shared hook files are copied from the current standards commit. They only restructure the code, so behavior stays the same.
 
+- The program that lists the parts of a Bash command for the hooks is now a file of its own, `hook-bash-parse.jq`, beside `hook-bash-parse.sh`. The hooks read commands as before, and block when that file is missing.
+
 ### Removed
 
 - `lib/powershell/ps-command.sh`: `ps::write_bypass` and the helpers only it used. No hook called them.
@@ -82,7 +84,11 @@ All notable changes to the `guardrails` plugin are documented here. Format follo
 
 - `block-pr-poller` no longer ends with an internal error on a `for` loop over a fixed list, such as `for i in 1 2 3; do …; done; gh pr checks 1`. The error let the call through unchecked, also when a polling loop followed.
 
-- The command that `merge-guard` asks for now lifts a `needs-human` hold. It accepts a failed `PR Check Contract`, which that label itself causes, and `--required`, which leaves out checks the base branch does not require. The other hold labels keep the stricter check.
+- The command that `merge-guard` asks for now lifts a `needs-human` hold. It accepts a failed `PR Check Contract`, which that label itself causes, and a failed review verdict that waits for the owner. The other hold labels keep the stricter check.
+
+- A pause after a GitHub rate limit now counts the `Retry-After` seconds from the answer instead of from the start of the call, so a slow call no longer ends the pause early.
+
+- A command that sets a variable itself and then uses it is read in run order, so a delete of a folder the same command made is judged by its real path instead of being refused as unknown. Subshells, `if`, loops, functions and here-documents no longer end the reading. (#23894)
 
 ## [10.3.0] - 2026-12-24
 

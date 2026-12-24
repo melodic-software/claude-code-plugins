@@ -232,7 +232,7 @@ assert_eq "step: npm ci runs once, in the lockfile's directory, with scripts off
   "$t|ci --ignore-scripts --no-audit --no-fund" "$(cat "$log" 2>/dev/null)"
 (cd "$t" && test -d node_modules/fake-pkg)
 assert_exit "step: the entry's probe now finds the prerequisite" 0 "$?"
-assert_file_absent "step: the report-only entry's lockfile is not installed" "$t/tools/node_modules"
+assert_dir_absent "step: the report-only entry's lockfile is not installed" "$t/tools/node_modules"
 assert_not_contains "step: a declared lockfile prints no fallback notice" "$(cat "$TEST_TMPDIR/err-ok.txt")" "no ecosystem record declares"
 
 NOTICE_FIX="declare it under requires.<command>[].install in docs/conventions/ecosystems/<ecosystem>.yaml; this fallback ends at the ecosystem-commands contract's next major version"
@@ -280,7 +280,7 @@ log="$TEST_TMPDIR/npm-other.log"
 run_step "$t" 2>"$TEST_TMPDIR/err-other.txt"
 assert_eq "no fallback: a record declaring another lockfile installs only that one" \
   "$t/tools|ci --ignore-scripts --no-audit --no-fund" "$(cat "$log" 2>/dev/null)"
-assert_file_absent "no fallback: the undeclared root lockfile is not installed" "$t/node_modules"
+assert_dir_absent "no fallback: the undeclared root lockfile is not installed" "$t/node_modules"
 assert_not_contains "no fallback: no notice is printed" "$(cat "$TEST_TMPDIR/err-other.txt")" "no ecosystem record declares"
 
 t=$(tree broken-declared)

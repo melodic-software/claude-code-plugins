@@ -198,16 +198,7 @@ else
     "exit 0 + all four exit codes" "exit $help_ec, out: $help_out"
 fi
 
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GH_REPO
-export GIT_CEILING_DIRECTORIES="$TEST_TMPDIR"
-CHECKOUT="$TEST_TMPDIR/checkout" FORK="$TEST_TMPDIR/fork" NOREMOTE="$TEST_TMPDIR/noremote"
-OUTSIDE="$TEST_TMPDIR/outside"
-git init -q "$CHECKOUT"
-git -C "$CHECKOUT" remote add origin https://github.com/acme/app.git
-git init -q "$FORK"
-git -C "$FORK" remote add origin https://github.com/me/app.git
-git init -q "$NOREMOTE"
-mkdir -p "$OUTSIDE"
+make_dir_checkouts
 
 DIR_STUB_DIR="$TEST_TMPDIR/dir-stubs"
 mkdir -p "$DIR_STUB_DIR"

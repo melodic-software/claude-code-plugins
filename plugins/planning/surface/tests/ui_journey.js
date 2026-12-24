@@ -1,42 +1,17 @@
 async page => {
-  const R = [], ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail !== undefined ? "  [" + detail + "]" : ""));
-  const errors = [];
-  page.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
-  page.on("pageerror", e => errors.push(String(e)));
+  const {R, ok, errors, base, state, events, sel, token, post, until, trackIo, settle, pickWith} = prelude(page);
   const PHASE = __PHASE__;
-  const base = "http://127.0.0.1:__PORT__/";
-  const state = async () => (await page.request.get(base + "api/state")).json();
   const plainBeside = async re => { const a = (await state()).questions.activity, i = a.findIndex(e => re.test(e.text)), after = a.slice(i + 1); return i >= 0 && after.some(e => e.notes && !e.asks) && after.filter(e => e.asks).length === 1; };
-  const events = async () => (await state()).responses.events;
   const last = async () => { const e = await events(); return e[e.length - 1]; };
   const landed = async (want, ms) => { const end = Date.now() + ms; for (;;) { const e = await last(); if (want(e)) return {e, timedOut: false}; if (Date.now() >= end) return {e, timedOut: true}; await page.waitForTimeout(100); } };
-  const sel = async () => page.evaluate(() => (document.querySelector('.qbtn[aria-current="true"]') || {}).dataset?.q || (document.querySelector('.sumbtn[aria-current="true"]') ? "summary" : null));
   const text = async s => (await page.textContent(s).catch(() => "")) || "";
-  const token = async () => page.$eval('meta[name="interview-token"]', m => m.content);
-  const post = async body => page.request.post(base + "api/answer", {headers: {"Content-Type": "application/json", "X-Interview-Token": await token()}, data: body});
   const wait = async query => page.request.get(base + "api/wait?" + query, {headers: {"X-Interview-Token": await token()}});
   const focused = async () => page.evaluate(() => document.activeElement.id || document.activeElement.tagName);
-  const pick = async id => {
-    const q = '.qbtn[data-q="' + id + '"]', b = ".rail-list " + q;
-    for (let i = 0; i < 4; i++) {
-      if (!(await page.isVisible(b))) await page.click('.sec[data-collapsed="true"]:has(' + q + ") .sec-h", {timeout: 2000}).catch(() => {});
-      if (await page.click(b, {timeout: 2000}).then(() => true, () => false)) return settle(200);
-    }
-    await tap(b, 200);
-  };
+  const pick = pickWith(() => settle(200));
   const arm = async key => { await page.click("#qhead"); await page.keyboard.press(key); };
   const badge = async () => page.evaluate(() => { const b = document.getElementById("actBadge"); return b.hidden ? 0 : +b.textContent; });
   const dot = async id => !!(await page.$('.qbtn[data-q="' + id + '"] .newdot'));
   const tap = async (s, ms) => { await page.click(s); await settle(ms); };
-  const until = (fn, timeout, arg = null) => page.waitForFunction(fn, arg, {timeout}).then(() => true, () => false);
-  const settle = async ms => {
-    const end = Date.now() + ms, left = () => Math.max(1, end - Date.now());
-    await page.evaluate(t => new Promise(r => { requestAnimationFrame(() => requestAnimationFrame(r)); setTimeout(r, t); }), Math.min(ms, 100)).catch(() => {});
-    if (!(await until(() => { const io = window.__io; return !!io && io.pending === 0 && performance.now() - io.done > 150; }, left()))) return;
-    const want = await page.evaluate(() => window.__io.fetch("/api/state?probe=1", {cache: "no-store"}).then(r => r.json()).then(window.__io.sig)).catch(() => null);
-    if (want === null) { await page.waitForTimeout(left()); return; }
-    await until(w => window.__io.applied === w && window.__io.pending === 0, left(), want);
-  };
   const setHidden = h => page.evaluate(h => {
     for (const [k, v] of [["hidden", h], ["visibilityState", h ? "hidden" : "visible"]]) Object.defineProperty(document, k, {configurable: true, get: () => v});
     document.dispatchEvent(new Event("visibilitychange"));
@@ -63,13 +38,7 @@ async page => {
   try {
   if (PHASE === 1) {
     await page.setViewportSize({width: 1400, height: 860});
-    await page.addInitScript(() => {
-      const io = window.__io = {pending: 0, done: 0, applied: null, fetch: window.fetch.bind(window),
-        sig: s => JSON.stringify([s.questions, s.responses, s.theme, s.settings, s.watchSeq, s.instance, s.listener && [s.listener.state, s.listener.waiters > 0, !!s.listener.lease, s.listener.lastDeliverAt]])};
-      window.fetch = function () { io.pending++; const end = () => setTimeout(() => { io.pending--; io.done = performance.now(); }, 0); const p = io.fetch.apply(null, arguments); p.then(r => r.clone().text()).then(end, end); return p; };
-      const ES = window.EventSource;
-      if (ES) window.EventSource = class extends ES { constructor(...a) { super(...a); this.addEventListener("state", e => setTimeout(() => { try { io.applied = io.sig(JSON.parse(e.data)); } catch { io.applied = null; } }, 0)); } };
-    });
+    await page.addInitScript(trackIo);
     await page.goto(base);
     await page.waitForSelector(".qbtn", {state: "attached"});
     await page.evaluate(() => localStorage.clear());
@@ -234,7 +203,7 @@ async page => {
     const aside = await page.$eval('.qbtn[data-q="Q5"] .chip.aside', el => { const s = getComputedStyle(el); return {t: el.textContent, b: s.borderTopWidth, bg: s.backgroundColor, c: s.cursor}; }).catch(() => null);
     ok("the rail's Set aside chip reads as a status, not a button", !!aside && aside.t === "Set aside" && aside.b === "0px" && aside.bg === "rgba(0, 0, 0, 0)" && aside.c === "default", JSON.stringify(aside));
     await tap("#cur [data-again]", 150);
-    await until(() => document.activeElement.matches('#choices input[type="radio"]'), 5000);
+    await until(() => document.activeElement.matches('#choices input[type="radio"]'), null, 5000);
     ok("Answer again moves focus to the first choice", await page.evaluate(() => document.activeElement.matches('#choices input[type="radio"]')));
 
     const r0 = await page.evaluate(() => document.activeElement.value);
@@ -392,14 +361,14 @@ async page => {
 
     await page.context().setOffline(true);
     await page.evaluate(() => { Object.defineProperty(document, "visibilityState", {configurable: true, get: () => "visible"}); document.dispatchEvent(new Event("visibilitychange")); });
-    const wentOff = await until(() => /^Connection lost: check the terminal$/.test(document.getElementById("pill").textContent), 8000);
+    const wentOff = await until(() => /^Connection lost: check the terminal$/.test(document.getElementById("pill").textContent), null, 8000);
     ok("a dropped connection reads Connection lost: check the terminal and announces it", wentOff && await page.$eval("#pill", el => el.getAttribute("aria-live")) === "polite", await text("#pill"));
     await page.context().setOffline(false);
     await post({id: "Q4", kind: "ask", text: "Asked while the tab was away"});
     const fetched = [], t0 = Date.now();
     page.on("request", r => { if (/\/api\/state$/.test(r.url())) fetched.push(Date.now() - t0); });
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-    const back = await until(() => !/^Connection lost/.test(document.getElementById("pill").textContent), 10000);
+    const back = await until(() => !/^Connection lost/.test(document.getElementById("pill").textContent), null, 10000);
     await settle(500);
     ok("becoming visible re-fetches /api/state and shows what happened meanwhile", back && fetched.length > 0 && fetched[0] < 1000 && /Sent to Claude|No session is listening/.test(await text('.qbtn[data-q="Q4"]')), "fetched at " + fetched.join(",") + " ms");
 
@@ -497,10 +466,10 @@ async page => {
     ok("the summary reads All answered once the research returns", (await text("#dscroll .done-h")) === "All answered", await text("#dscroll .done-h"));
 
     const st = await state(), lis = st.listener, readLeft = lis.lastDeliverAt ? (lis.lastDeliverAt + st.settings.readingWindow.value) * 1000 - Date.now() : 0;
-    const calm = await until(() => document.getElementById("pill").textContent === "Idle", Math.max(40000, readLeft + 5000));
+    const calm = await until(() => document.getElementById("pill").textContent === "Idle", null, Math.max(40000, readLeft + 5000));
     ok("with nothing pending and no watcher the pill reads Idle, not an error", calm && await page.$eval("#pill", el => el.className === "pill rest" && el.getAttribute("aria-live") === "off"), await text("#pill"));
     await post({kind: "note", text: "Anything else?"});
-    const prompt = await until(() => document.getElementById("pill").textContent === "Not listening for your note: type next", 5000);
+    const prompt = await until(() => document.getElementById("pill").textContent === "Not listening for your note: type next", null, 5000);
     ok("once an event waits on Claude the pill names it: Not listening for your note: type next", prompt && await page.$eval("#pill", el => el.className === "pill idle"), await text("#pill"));
     await page.evaluate(b => { window.__badge7 = b; }, await badge());
   }
@@ -513,7 +482,7 @@ async page => {
       window.__np = {asked: 0, made: []};
       window.Notification = class { constructor(t, o) { window.__np.made.push((o || {}).body || t); } static permission = "default"; static requestPermission() { window.__np.asked++; window.Notification.permission = "granted"; return Promise.resolve("granted"); } };
     });
-    await until(() => !!document.querySelector("#needToast [data-notify]"), 4000);
+    await until(() => !!document.querySelector("#needToast [data-notify]"), null, 4000);
     ok("the toast offers a browser notification and asks for nothing until clicked", (await page.$$("#needToast [data-notify]")).length === 1 && await page.evaluate(() => window.__np.asked) === 0);
     await tap("#needToast [data-notify]", 300);
     ok("one click asks permission once, keeps the answer and drops the offer", await page.evaluate(() => window.__np.asked) === 1 && await page.evaluate(() => Object.keys(localStorage).some(k => /:notify$/.test(k) && localStorage.getItem(k) === "true")) && !(await page.$("#needToast [data-notify]")));
@@ -665,7 +634,7 @@ async page => {
   }
   if (PHASE === 11) {
     const title = await text("#title");
-    await until(t => document.title === "(1) " + t, 15000, title);
+    await until(t => document.title === "(1) " + t, title, 15000);
     await page.waitForTimeout(1500);
     ok("an open Activity panel marking entries seen does not hide the title count", await page.title() === "(1) " + title, await page.title());
     ok("with the panel open a plain Notes reply adds no count", await page.title() === "(1) " + title && await plainBeside(/with the panel open/), await page.title());
@@ -678,23 +647,23 @@ async page => {
   }
   if (PHASE === 13) {
     const title = await text("#title");
-    await until(t => document.title === "(1) " + t, 15000, title);
+    await until(t => document.title === "(1) " + t, title, 15000);
     ok("activity landing on a page loaded hidden prefixes the title with a count", await page.title() === "(1) " + title, await page.title());
     ok("on a page loaded hidden a plain Notes reply adds no count", await page.title() === "(1) " + title && await plainBeside(/after the page loaded hidden/), await page.title());
     await setHidden(false); await settle(200);
     const sent = await post({kind: "note", text: "first note"});
     await wait("after=0&timeout=1");
-    await until(() => /^Claude is working on /.test(document.getElementById("workLine").textContent), 5000);
+    await until(() => /^Claude is working on /.test(document.getElementById("workLine").textContent), null, 5000);
     ok("the first note posted", sent.ok(), sent.status());
     await page.click("#title"); await page.keyboard.press("l"); if (await flyOpen()) await page.click("#flyClose");
     await page.evaluate(() => document.querySelector('[data-panel="notes"]').click()); await settle(300);
     await page.evaluate(() => { const seen = window.__noteToasts = []; const mo = window.__noteToastObserver = new MutationObserver(() => { const t = (document.getElementById("noteToast") || {}).textContent; if (t && seen[seen.length - 1] !== t) seen.push(t); }); mo.observe(document.body, {subtree: true, childList: true, characterData: true}); });
     await page.fill("#rv-comment-text", "second note"); await page.click("[data-sendnote]");
-    ok("a save while a wake is in flight says queued, Claude is busy", await until(() => window.__noteToasts.some(t => /Queued, Claude is busy/.test(t)), 4000), JSON.stringify(await page.evaluate(() => window.__noteToasts)));
+    ok("a save while a wake is in flight says queued, Claude is busy", await until(() => window.__noteToasts.some(t => /Queued, Claude is busy/.test(t)), null, 4000), JSON.stringify(await page.evaluate(() => window.__noteToasts)));
     await page.evaluate(() => window.__noteToastObserver.disconnect());
     const frame = await page.evaluate(() => window.__io.applied);
     await wait("after=0&timeout=1");
-    const pushed = await until(f => window.__io.applied !== f, 5000, frame);
+    const pushed = await until(f => window.__io.applied !== f, frame, 5000);
     ok("the Notes send toast outlasts the next state push", pushed && /Queued, Claude is busy/.test(await text("#noteToast")), (pushed ? "" : "no frame; ") + await text("#noteToast"));
     await page.click("#flyClose", {timeout: 2000}).catch(() => {});
     const closed = !(await flyOpen()), busy = /^Claude is working on /.test(await text("#workLine"));
@@ -753,7 +722,7 @@ async page => {
     ok("a finish kept for another data dir is replaced by this one's", !!kept18 && kept18.session !== "another-data-dir" && /docs\/PLAN\.md/.test(JSON.stringify(kept18.finished)), JSON.stringify(kept18));
   }
   if (PHASE === 19) {
-    const off = await until(() => /^Interview finished: server stopped$/.test(document.getElementById("pill").textContent), 15000);
+    const off = await until(() => /^Interview finished: server stopped$/.test(document.getElementById("pill").textContent), null, 15000);
     ok("after stop the pill reads Interview finished: server stopped, not a lost connection", off, await text("#pill"));
     ok("the pill is not a warning and says why on hover", await page.$eval("#pill", el => el.className === "pill rest" && /finished/.test(el.title)), await page.$eval("#pill", el => el.className + " | " + el.title));
     ok("the terminal status stays visible while offline", (await text("#clText")) === "Done: the Brief is written", await text("#clText"));
@@ -762,11 +731,11 @@ async page => {
     ok("the finished state stays on the summary", !!(await page.$("#finished")) && /docs\/PLAN\.md/.test(await text("#finished")));
   }
   if (PHASE === 20) {
-    const re = await until(() => /^Server restarted: reload$/.test(document.getElementById("pill").textContent), 15000);
+    const re = await until(() => /^Server restarted: reload$/.test(document.getElementById("pill").textContent), null, 15000);
     ok("after a restart on the kept port the pill says the server restarted and to reload", re && await page.$eval("#pill", el => el.className === "pill offline"), await text("#pill"));
     ok("the new server carries no finish", !(await state()).questions.finished);
     ok("a resumed interview drops the finish this browser kept", await page.evaluate(() => localStorage.getItem("iv2:finish")) === null);
-    ok("a new server that sends no handoff drops the banner and the kept handoff", await until(() => document.getElementById("hoBanner").hidden && document.getElementById("ctxBadge").hidden && localStorage.getItem("iv2:handoff") === null, 8000), await text("#hoBanner"));
+    ok("a new server that sends no handoff drops the banner and the kept handoff", await until(() => document.getElementById("hoBanner").hidden && document.getElementById("ctxBadge").hidden && localStorage.getItem("iv2:handoff") === null, null, 8000), await text("#hoBanner"));
   }
   const real = errors.filter(e => !/status of 409 \(Conflict\)/.test(e) && !/ERR_INTERNET_DISCONNECTED|ERR_CONNECTION_(REFUSED|RESET)/.test(e));
   ok("zero console errors in journey phase " + PHASE + " (besides the network lines for an intended 409, the offline step and the stopped server)", real.length === 0, errors.join(" | "));

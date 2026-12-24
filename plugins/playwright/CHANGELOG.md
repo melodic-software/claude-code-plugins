@@ -17,6 +17,8 @@ All notable changes to the `playwright` plugin are documented here. Format follo
 
 - The shared hook files are copied from the current standards commit. They only restructure the code, so behavior stays the same.
 
+- The hook launcher `exec-bash.mjs` reads the program that lists the parts of a Bash command from its own file. The hooks of this plugin behave the same.
+
 ## [3.1.15] - 2026-12-24
 
 ### Changed

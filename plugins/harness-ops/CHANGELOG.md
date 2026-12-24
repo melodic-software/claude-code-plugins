@@ -36,9 +36,10 @@ All notable changes to the `harness-ops` plugin are documented here. Format foll
 ### Removed
 
 - **Breaking:** `lanes[].profile` is no longer read. The `plugin-profiles` plugin is retired, so a lane
-  starts with the plugins your Claude Code settings switch on. Remove the key from the lanes config. To
-  switch plugins on or off for one lane, set `enabledPlugins` in the lane's `settings`.
-- **Breaking:** `/harness-ops:prerequisites` no longer reads `SESSION_SETTINGS_FILE`, which only
+  starts with the plugins your Claude Code settings switch on, and the launcher warns about a leftover
+  key. Remove the key from the lanes config. To switch plugins on or off for one lane, set
+  `enabledPlugins` in the lane's `settings`.
+- `/harness-ops:prerequisites` no longer reads `SESSION_SETTINGS_FILE`, which only
   `plugin-profiles` set.
 
 ### Fixed
@@ -49,6 +50,8 @@ All notable changes to the `harness-ops` plugin are documented here. Format foll
 - `/harness-ops:behavior-probes` records 22 and 24 say that the user-level `autoMode` rules behind their real-setup runs have since been removed.
 
 - The lanes restart consumer exits 4 and names `jq` when `jq` is not installed, as its help text says.
+
+- A pause after a GitHub rate limit now counts the `Retry-After` seconds from the answer instead of from the start of the call, so a slow call no longer ends the pause early.
 
 ## [15.0.0] - 2026-12-24
 

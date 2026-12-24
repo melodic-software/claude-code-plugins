@@ -29,6 +29,8 @@ All notable changes to the `actionlint` plugin are documented here. Format follo
 
 - The shared hook files are copied from the current standards commit. They only restructure the code, so behavior stays the same.
 
+- When a tool is missing, the git hook also tells an agent what did not run, and that bypassing the hook is not a fix.
+
 ### Fixed
 
 - The note that hooks do not run a record names an organization's record only when its `globs` match a file of the repository.

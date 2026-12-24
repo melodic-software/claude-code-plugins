@@ -13,6 +13,8 @@ All notable changes to the `disk-hygiene` plugin are documented here. Format fol
 
 - Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
 
+- The hook launcher `exec-bash.mjs` reads the program that lists the parts of a Bash command from its own file. The hooks of this plugin behave the same.
+
 ### Fixed
 
 - A refusal that hands the command to the owner now says that a fix it names is allowed.

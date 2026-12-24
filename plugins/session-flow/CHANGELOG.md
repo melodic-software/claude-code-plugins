@@ -38,6 +38,8 @@
   `--start-command` still take any settings file and start command, and a handoff saved earlier with a
   profile command still opens.
 
+- The hook launcher `exec-bash.mjs` reads the program that lists the parts of a Bash command from its own file. The hooks of this plugin behave the same.
+
 ## [11.16.0] - 2026-12-24
 
 ### Added

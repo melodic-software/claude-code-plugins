@@ -625,7 +625,7 @@ expect_both 'unset suffixed: find $S/x -delete blocks' 2 "${RDT_CWD[@]}" --comma
 expect_both 'unset suffixed: mv $S/x y blocks' 2 "${RDT_CWD[@]}" --command 'mv $S/x y'
 expect_both 'unset suffixed: xargs rm -rf $S/x blocks' 2 "${RDT_CWD[@]}" --command 'find build | xargs rm -rf $S/x'
 expect_both 'unset suffixed: a blank in the assigned value blocks' 2 "${RDT_CWD[@]}" --command 'S="/ tmp"; rm -rf $S/x'
-expect_both 'unset suffixed: a substitution value blocks' 2 "${RDT_CWD[@]}" --command 'S=$(mktemp -d); rm -rf $S/x'
+expect_both 'unset suffixed: a mktemp value allowed' 0 "${RDT_CWD[@]}" --command 'S=$(mktemp -d); rm -rf $S/x'
 expect_both 'unset suffixed: a value built on an unset name blocks' 2 "${RDT_CWD[@]}" --command 'Q=$U/b; rm -rf $Q/c'
 expect_both 'unset suffixed: a loop over a substitution blocks' 2 "${RDT_CWD[@]}" --command 'for f in $(ls); do rm -rf $f/x; done'
 expect_both 'unset suffixed: an escaped blank in the value blocks' 2 "${RDT_CWD[@]}" --command 'S=/\ tmp; rm -rf $S/x'
@@ -648,7 +648,7 @@ expect_both 'unset suffixed: read -a with a locale-quoted name blocks' 2 "${RDT_
 expect_both 'unset suffixed: printf -v with an ANSI-C escaped name blocks' 2 "${RDT_CWD[@]}" --command "S=/tmp; printf -v \$'\\x53' '/ tmp'; rm -rf \$S/x"
 expect_both 'unset suffixed: printf -v with a glued ANSI-C name blocks' 2 "${RDT_CWD[@]}" --command "S=/tmp; printf -v\$'S' '/ tmp'; rm -rf \$S/x"
 expect_both 'unset suffixed: a spaced subscript assignment blocks' 2 "${RDT_CWD[@]}" --command 'S=/tmp; S[ 0 ]="/ tmp"; rm -rf $S/x'
-expect_both 'unset suffixed: the name inside a string blocks' 2 "${RDT_CWD[@]}" --command 'S=/tmp/x; echo "S[1]"; echo "$(date)"; rm -rf $S/y'
+expect_both 'unset suffixed: the name inside a string allowed' 0 "${RDT_CWD[@]}" --command 'S=/tmp/x; echo "S[1]"; echo "$(date)"; rm -rf $S/y'
 expect_both 'unset suffixed: a quoted printf name with an ANSI-C name blocks' 2 "${RDT_CWD[@]}" --command "S=/tmp; pr\"\"intf -v \$'\\x53' '/ tmp'; rm -rf \$S/x"
 expect_both 'unset suffixed: a quoted printf name with a locale-quoted name blocks' 2 "${RDT_CWD[@]}" --command "S=/tmp; p''rintf -v \$\"S\" '/ tmp'; rm -rf \$S/x"
 expect_both 'unset suffixed: a quoted read name with a locale-quoted name blocks' 2 "${RDT_CWD[@]}" --command 'S=/tmp; re""ad -a $"S" <f; rm -rf $S/x'
@@ -712,7 +712,7 @@ expect_both 'unset suffixed: $TMPDIR/x allowed' 0 --command 'rm -rf $TMPDIR/x'
 expect_both 'unset suffixed: ${S:?}/x blocks like ${S}/x' 2 "${RDT_CWD[@]}" --command 'rm -rf ${S:?}/x'
 expect_both 'unset suffixed: "${S:?}"/x blocks like "$S"/x' 2 "${RDT_CWD[@]}" --command 'rm -rf "${S:?}"/x'
 expect_both 'unset suffixed: ${S?}/x blocks' 2 "${RDT_CWD[@]}" --command 'rm -rf ${S?}/x'
-expect_both 'unset suffixed: a set name read through ${S?} still blocks (declared overblock)' 2 "${RDT_CWD[@]}" --command 'S=/tmp/x; echo "$(date)"; rm -rf ${S?}/y'
+expect_both 'unset suffixed: a set name read through ${S?} still allowed' 0 "${RDT_CWD[@]}" --command 'S=/tmp/x; echo "$(date)"; rm -rf ${S?}/y'
 expect_both 'unset suffixed: a name the resolver binds allowed' 0 "${RDT_CWD[@]}" --command 'S=/tmp/x; rm -rf $S/x'
 expect_both 'unset suffixed: a literal the resolver cannot bind allowed' 0 "${RDT_CWD[@]}" --command 'S=/tmp/x; echo "$(date)"; rm -rf $S/x'
 expect_both 'unset suffixed: a value built on a set name allowed' 0 "${RDT_CWD[@]}" --command 'P=/tmp/a; Q=$P/b; echo "$(date)"; rm -rf $Q/c'

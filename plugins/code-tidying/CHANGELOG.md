@@ -65,6 +65,8 @@ All notable changes to the `code-tidying` plugin are documented here. Format fol
 - The comment census no longer counts C and C++ include file names as comments, so totals for files with includes go down.
 - The notes for TODO and doc comment findings also print when the path holds a colon.
 
+- A pause after a GitHub rate limit now counts the `Retry-After` seconds from the answer instead of from the start of the call, so a slow call no longer ends the pause early.
+
 ## [3.0.0] - 2026-12-24
 
 ### Added

@@ -31,6 +31,10 @@ All notable changes to the `go-format` plugin are documented here. Format follow
 
 - The shared hook files are copied from the current standards commit. They only restructure the code, so behavior stays the same.
 
+- When a tool is missing, the git hook also tells an agent what did not run, and that bypassing the hook is not a fix.
+
+- The hook launcher `exec-bash.mjs` reads the program that lists the parts of a Bash command from its own file. The hooks of this plugin behave the same.
+
 ### Fixed
 
 - The note that hooks do not run a record names an organization's record only when its `globs` match a file of the repository.

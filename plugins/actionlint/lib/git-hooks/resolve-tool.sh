@@ -254,16 +254,7 @@ rt_found() {
 
 rt_require() {
   rt_found "$RT_BIN" && return 0
-  if checks_skip_listed "$RT_TOOL"; then
-    printf 'SKIPPED: %s (missing)\n' "$RT_TOOL" >&2
-    return 1
-  fi
-  if checks_is_agent; then
-    printf 'FAIL: %s missing. Install: %s\n' "$RT_TOOL" "$RT_INSTALL" >&2
-    printf 'To skip only while %s is missing: git -c checks.skipmissing=%s %s ...\n' "$RT_TOOL" "$RT_TOOL" "$(checks_git_verb)" >&2
-    return 2
-  fi
-  printf 'NOTICE: %s missing, so this check did not run. Install: %s\n' "$RT_TOOL" "$RT_INSTALL" >&2
+  (checks_missing_tool "$RT_TOOL" "$RT_INSTALL") || return 2
   return 1
 }
 

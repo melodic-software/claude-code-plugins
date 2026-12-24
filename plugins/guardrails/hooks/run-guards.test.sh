@@ -936,7 +936,7 @@ fi
 assert_absent "dispatcher reads no primed value by position" "$DISPATCH_SRC" 'RUN_GUARDS_VALUES['
 SHIFT_DIR="$TEST_TMPDIR/prime-shift"
 mkdir -p "$SHIFT_DIR/hooks" "$SHIFT_DIR/lib"
-cp "$HOOK_DIR"/*.sh "$SHIFT_DIR/hooks/"
+cp "$HOOK_DIR"/*.sh "$HOOK_DIR"/hook-*.jq "$SHIFT_DIR/hooks/"
 cp -R "$HOOK_DIR/../lib/powershell" "$SHIFT_DIR/lib/"
 awk -v q="'" '{ print } /^PRIME_FILTERS=\(/ { print "  " q ".session_id" q }' \
   "$DISPATCH" >"$SHIFT_DIR/hooks/run-guards.sh"

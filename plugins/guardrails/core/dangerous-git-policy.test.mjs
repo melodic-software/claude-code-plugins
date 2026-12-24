@@ -1,5 +1,5 @@
 // test-scope: plugins/guardrails/core/*.mjs
-// test-scope: plugins/guardrails/hooks/hook-bash-parse.sh
+// test-scope: plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/hook-bash-parse.jq
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";

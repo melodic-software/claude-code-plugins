@@ -665,7 +665,7 @@ assert_exit "cache: the GIT_DIR's info/exclude rule removed -> the cached patter
 
 STUB_HOOKS="$TEST_TMPDIR/stub-hooks"
 mkdir -p "$STUB_HOOKS"
-cp "$HOOK_DIR"/*.sh "$STUB_HOOKS/"
+cp "$HOOK_DIR"/*.sh "$HOOK_DIR"/hook-*.jq "$STUB_HOOKS/"
 cat >"$STUB_HOOKS/resolve-convention-pattern.sh" <<'EOF'
 #!/usr/bin/env bash
 # STUB_OK_KEY: that key resolves to STUB_OK_OUT; the other key fails as configured.

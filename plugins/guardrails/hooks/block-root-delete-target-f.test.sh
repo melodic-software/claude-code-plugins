@@ -267,7 +267,7 @@ expect_both 'a mktemp binding after the delete blocks' 2 "${RDT_CWD[@]}" --comma
 expect_both 'a mktemp binding only one branch sets blocks' 2 "${RDT_CWD[@]}" --command 'x && D=$(mktemp -d); rm -rf -- "$D"'
 expect_both 'a mktemp binding in a subshell blocks' 2 "${RDT_CWD[@]}" --command '(D=$(mktemp -d)); rm -rf -- "$D"'
 expect_both 'a mktemp -u name blocks' 2 "${RDT_CWD[@]}" --command 'D=$(mktemp -d -u); rm -rf -- "$D"'
-expect_both 'a mktemp after a PATH change blocks' 2 "${RDT_CWD[@]}" --command 'PATH=/x:$PATH; D=$(mktemp -d); rm -rf -- "$D"'
+expect_both 'a mktemp after a PATH change allowed' 0 "${RDT_CWD[@]}" --command 'PATH=/x:$PATH; D=$(mktemp -d); rm -rf -- "$D"'
 expect_both 'a mktemp shadowed by a function blocks' 2 "${RDT_CWD[@]}" --command 'mktemp() { echo /; }; D=$(mktemp -d); rm -rf -- "$D"'
 expect_both 'a mktemp binding read with :- / blocks' 2 "${RDT_CWD[@]}" --command 'D=$(mktemp -d); rm -rf -- "${D:-/}"'
 

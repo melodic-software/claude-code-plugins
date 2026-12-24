@@ -106,6 +106,27 @@ for bad in '"docs"' 5 true null '{"path":"docs"}'; do
   assert_lacks "roots that are not a list never pass the shape check ($bad)" "$out" "PASS  key shape"
 done
 
+for layer in docs-naming.yaml docs-naming.local.yaml; do
+  root="$(new_repo)"
+  printf 'file_names: 5\n' >"$root/docs/conventions/$layer"
+  out="$(check "$root")"
+  assert_eq "a file_names wrapper in $layer exits 1" "1" "$?"
+  assert_contains "a file_names wrapper in $layer is named" "$out" "FAIL  key shape                   $root/docs/conventions/$layer: file_names is not a docs-naming key, so it is ignored"
+  assert_lacks "a file_names wrapper in $layer never passes the shape check" "$out" "PASS  key shape"
+done
+printf 'rule: "lower-kebab"\n' >"$root/docs/conventions/$layer"
+assert_contains "removing the wrapper clears that" "$(check "$root")" "PASS  key shape"
+
+for option in '{"file_names":5}' '{"exempt_basename":["A.md"]}'; do
+  key="${option#??}"
+  key="${key%%\"*}"
+  out="$(check "$root" --user-config "$option")"
+  assert_eq "an unknown $key in the option exits 1" "1" "$?"
+  assert_contains "an unknown $key in the option is named" "$out" "FAIL  key shape                   the file_names option (change it with /plugin configure): $key is not a docs-naming key, so it is ignored"
+  assert_lacks "an unknown $key in the option never passes the shape check" "$out" "PASS  key shape"
+done
+assert_contains "the option may name its schema" "$(check "$root" --user-config '{"$schema":"x","rule":"lower-kebab"}')" "PASS  key shape"
+
 root="$(new_repo)"
 set_key "$root" tiers '[{"name":"a","paths":["x/**"],"forms":"sometimes"}]'
 out="$(check "$root")"

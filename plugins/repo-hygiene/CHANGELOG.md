@@ -15,9 +15,15 @@ All notable changes to the `repo-hygiene` plugin are documented here. Format fol
 
 - The shared Bash parser reads more `mktemp` bindings, from a program file of its own. Nothing in this plugin uses them, so its behavior does not change.
 
+- The program that lists the parts of a Bash command for the hooks is now a file of its own, `hook-bash-parse.jq`, beside `hook-bash-parse.sh`. The hooks read commands as before, and block when that file is missing.
+
 ### Fixed
 
 - The Bash command hooks judge a command that is valid zsh but not bash when they know every part of it. Such a command was always refused as unparsable. Other zsh syntax is still refused.
+
+- A pause after a GitHub rate limit now counts the `Retry-After` seconds from the answer instead of from the start of the call, so a slow call no longer ends the pause early.
+
+- A command that sets a variable itself and then uses it is read in run order, so a delete of a folder the same command made is judged by its real path instead of being refused as unknown. Subshells, `if`, loops, functions and here-documents no longer end the reading. (#23894)
 
 ## [2.0.15] - 2026-12-24
 

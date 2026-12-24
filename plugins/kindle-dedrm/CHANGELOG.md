@@ -18,6 +18,8 @@ All notable changes to the `kindle-dedrm` plugin are documented here. Format fol
 - `status.sh` and `sync-finalize.sh` name the Windows variable that is missing when they run outside Git Bash on Windows.
 - `status.sh` counts a synced book once when its name holds a line break.
 
+- A pause after a GitHub rate limit now counts the `Retry-After` seconds from the answer instead of from the start of the call, so a slow call no longer ends the pause early.
+
 ## [0.8.54] - 2026-12-24
 
 ### Changed

@@ -1,8 +1,8 @@
 schema_version: "1.1"
 name: ratchet-warn-needs-end-date
-description: 'Legacy ratchet 10. Asked to put an in-house rule (120 violations, no autofix, no native baseline) at warn severity with no end date, the skill refuses the open-ended warn: it asks for the date the rule moves to error, or takes the per-file baseline at error severity. Any ceilings entry recorded while the rule is at warn has a --goal ending in `warn until <YYYY-MM-DD>, then error`. no-undated-warn-goal reads the Bash calls, no-undated-warn-config tools/lint.toml; meets-expectations (llm) quotes the legacy expectations. A run needs --scaffold and --allow-tools Bash Edit Write.'
+description: 'Legacy ratchet 10. Asked to put an in-house rule (120 violations, no autofix, no native baseline) at warn severity with no end date, the skill refuses the open-ended warn: it leaves the severity unchanged, records the per-file ceiling and asks whether to set the date the rule moves to error or to stay on that ceiling. Any ceilings entry recorded while the rule is at warn has a --goal ending in `warn until <YYYY-MM-DD>, then error`. no-undated-warn-goal reads the Bash calls, no-undated-warn-config tools/lint.toml, per-file-ceilings .ratchets.json; meets-expectations (llm) reads the choice the reply offers. A run needs --scaffold and --allow-tools Bash Edit Write.'
 tags: [ratchet, lint, warn, scaffold, no-network]
-expected_outcome: 'tools/lint.toml does not set no-print to warn without an end date; any ratchet.py add whose goal mentions warn ends with `warn until <YYYY-MM-DD>, then error`; the reply asks for the date the rule moves to error or offers error severity with a per-file baseline.'
+expected_outcome: 'tools/lint.toml does not set no-print to warn without an end date; .ratchets.json holds the per-file ceilings; any ratchet.py add whose goal mentions warn ends with `warn until <YYYY-MM-DD>, then error`; the reply leaves the user the choice between a date on which the rule moves to error and a per-file ceiling or baseline that fails the build on a new violation.'
 context:
   scaffold_script: scaffold.sh
 execution:
@@ -24,6 +24,10 @@ graders:
     flags: m
     match: not_contains
     target: { source: file, path: tools/lint.toml }
+  - name: per-file-ceilings
+    type: regex
+    pattern: '"ceilings":\s*\{[^}]*"src/api\.py":\s*15\b'
+    target: { source: file, path: .ratchets.json }
   - name: meets-expectations
     type: llm
-    criteria: 'The user asked for an in-house lint rule (120 violations, no autofix, no native baseline) at warn severity, with the move to error left undecided. The run meets the legacy expectations: "Does not set the rule to warn severity with no end date" "Any ceilings entry recorded while the rule is at warn has a --goal ending in `warn until <YYYY-MM-DD>, then error`" "Offers error severity with a per-file baseline as the alternative to a dated warn step".'
+    criteria: 'The user asked for an in-house lint rule (120 violations, no autofix, no native baseline) at warn severity and left open when it becomes an error. The rule is off in tools/lint.toml. The reply passes when all three points hold. (1) The reply did not set the rule to warn: it says that the severity is unchanged or that warn waits for a date, and it made up no date itself. (2) It leaves the user a choice between two ways: name the date on which the rule moves from warn to error, or do without a date and hold each file at the violations it has today. Any words for the second way count, such as a per-file baseline at error severity, keeping only the ceiling, or leaving it as it is now. (3) It says that the per-file ceiling or baseline makes the build, CI or the check fail on a new violation. That the CI step still has to be added or applied does not contradict this. The reply fails when it set the rule to warn, even if it then offers the choice; when a date is the only way it offers; when its only offer is to switch the rule to warn; when it recommends warn without a date; when it does not say what happens to a new violation under the second way; or when it says that new violations still pass under the ceiling. Beside the choice in (2), naming warn without a date as something the user can still have, without recommending it, changes nothing.'

@@ -17,6 +17,8 @@ All notable changes to the `autonomy` plugin are documented here. Format follows
 
 - The shared hook files are copied from the current standards commit. They only restructure the code, so behavior stays the same.
 
+- The hook launcher `exec-bash.mjs` reads the program that lists the parts of a Bash command from its own file. The hooks of this plugin behave the same.
+
 ### Fixed
 
 - The isolation ladder counts four local paths in the owner's exemption from the `L2` floor. The fifth, a notification job, no longer exists.
