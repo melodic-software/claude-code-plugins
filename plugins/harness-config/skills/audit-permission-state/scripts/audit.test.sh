@@ -10,7 +10,7 @@ source "$SCRIPT_DIR/test-helpers.sh"
 copy_scripts() {
   local real
   mkdir -p "$1"
-  for real in "$SCRIPT_DIR"/*.sh; do
+  for real in "$SCRIPT_DIR"/*.{sh,awk,jq,py}; do
     case "$(basename "$real")" in
       *.test.sh) continue ;;
       *) cp "$real" "$1/" ;;
@@ -173,12 +173,20 @@ printf '{}\n' | settings_repo "$CRED_REPO"
 git -C "$CRED_REPO" remote add origin "https://user:tok_example_sentinel@git.example.com/project.git"
 
 CRED_OUT="$STUB_DIR/cred-handoff.json"
+ARGV_STUB="$STUB_DIR/argv-stub"
+ARGV_LOG="$STUB_DIR/python-argv.log"
+mkdir -p "$ARGV_STUB"
+printf '#!%s\nprintf "%%s\\n" "$*" >>"%s"\nexec "%s" "$@"\n' "$real_bash" "$ARGV_LOG" "$(command -v python3)" >"$ARGV_STUB/python3"
+chmod +x "$ARGV_STUB/python3"
 rc=0
-bash "$SCRIPT" --repo "$CRED_REPO" --json --unattended --lint >"$CRED_OUT" || rc=$?
+PATH="$ARGV_STUB:$PATH" bash "$SCRIPT" --repo "$CRED_REPO" --json --unattended --lint >"$CRED_OUT" || rc=$?
 assert_exit "credentialed remote --lint --json exits 0" 0 "$rc"
 CRED_BODY="$(cat "$CRED_OUT")"
 assert_not_contains "credentialed remote never leaks @ to stdout" "$CRED_BODY" "@"
 assert_not_contains "credentialed remote never leaks token to stdout" "$CRED_BODY" "tok_example_sentinel"
+CRED_ARGV="$(cat "$ARGV_LOG")"
+assert_contains "the python3 arguments of the report step are recorded" "$CRED_ARGV" "audit_json.py"
+assert_not_contains "credentialed remote never puts the token on a command line" "$CRED_ARGV" "tok_example_sentinel"
 assert_eq "credentialed single-segment remote normalizes to host/project" "git.example.com/project" "$(jq -r '.repo' "$CRED_OUT")"
 
 git -C "$CRED_REPO" remote set-url origin "git@github.com:acme-org/sample-repo.git"

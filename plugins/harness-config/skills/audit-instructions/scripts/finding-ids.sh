@@ -173,7 +173,7 @@ surface_of() {
 }
 
 line_context() {
-  LC_ALL=C awk -v want="$2" -f "$SCRIPT_DIR/line-context.awk" "$1"
+  LC_ALL=C awk -v want="$2" -f "$SCRIPT_DIR/line-context.awk" -- "$1"
 }
 
 json_str() {

@@ -473,6 +473,15 @@ rule_file "$noign/.git/modules/x/.claude/rules/leak.md" '**/*.cs' 'Git-internal 
 out="$(GIT_CEILING_DIRECTORIES="$TMP" ip_discover_rules "$noign")"
 assert_lists "outside a git repository the walk prunes .git" ".claude/rules/kept.md" "$out"
 
+dashed="$(mktemp -d "$TMP/x.XXXX")" || exit 2
+rule_file "$dashed/-fx/.claude/rules/r.md" 'src/**' 'Dashed rule'
+mkdir -p "$dashed/x/.claude/rules"
+printf 'BEGIN { print "ran as a program" }\n' >"$dashed/x/.claude/rules/r.md"
+assert_lists "a rule path that starts with -f is read as a file, not as an awk program" 'src/**' \
+  "$(cd "$dashed" && ip_parse_paths "-fx/.claude/rules/r.md" </dev/null)"
+assert_lists "nor does the front matter screen run it" '' \
+  "$(cd "$dashed" && ip_frontmatter_findings "-fx/.claude/rules/r.md" </dev/null)"
+
 a="$(ip_discover_rules "$repo")"
 b="$(ip_discover_rules "$repo")"
 assert_lists "rules discovery is byte-identical across runs" "$a" "$b"

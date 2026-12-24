@@ -6,6 +6,7 @@ discover="$SCRIPT_DIR/lib/discover.sh"
 [[ -f "$discover" ]] || discover="$SCRIPT_DIR/discover.sh"
 # shellcheck source=./lib/discover.sh
 . "$discover"
+ip_require_rule_parser || exit 2
 
 MAX_ROWS="${CLAUDE_PLUGIN_OPTION_INDEX_MAX_ROWS:-40}"
 [[ "$MAX_ROWS" =~ ^[0-9]+$ ]] || MAX_ROWS=40

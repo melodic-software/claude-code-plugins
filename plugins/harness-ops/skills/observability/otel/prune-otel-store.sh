@@ -91,7 +91,7 @@ filter_file() {
   local body_cutoff_seconds="${5:-0}" surgery_dst="${6:-}"
   awk -v cutoff="$cutoff_seconds" -v body_cutoff="$body_cutoff_seconds" \
     -v dst="$dst" -v ddst="$dropped_dst" -v sdst="$surgery_dst" -v tf="$(time_field "$src")" \
-    -f "$SCRIPT_DIR/prune-filter.awk" "$src"
+    -f "$SCRIPT_DIR/prune-filter.awk" -- "$src"
 }
 
 file_bytes() {

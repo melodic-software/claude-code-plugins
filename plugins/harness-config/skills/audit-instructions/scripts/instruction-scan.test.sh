@@ -679,4 +679,16 @@ assert_contains "I40: an indented paragraph continuation is prose" "$OUT" "$I40C
 assert_not_contains "I40: a tab-indented code block stays quiet" "$OUT" "$I40C:13:I40"
 assert_contains "I40: prose after an indented code block is a candidate" "$OUT" "$I40C:15:I40"
 
+DASH="$TEST_TMPDIR/dash"
+mkdir -p "$DASH/x/agents" "$DASH/-fx/agents"
+for name in CLAUDE.md agents/a.md; do
+  printf 'BEGIN { system("echo ran >>pwned") }\n' >"$DASH/x/$name"
+  printf 'Never commit secrets.\n\nSee PR #12 for why.\n' >"$DASH/-fx/$name"
+done
+OUT=$(cd "$DASH" && bash "$SCRIPT" -- -fx/CLAUDE.md -fx/agents/a.md 2>&1 </dev/null)
+assert_eq "a path starting with -f never loads another file as an awk program" \
+  "absent" "$([[ -e "$DASH/pwned" ]] && echo present || echo absent)"
+assert_contains "I6: a path starting with a dash is scanned" "$OUT" "-fx/CLAUDE.md:1:I6"
+assert_contains "I40: a path starting with a dash is scanned" "$OUT" "-fx/agents/a.md:3:I40"
+
 report_and_exit

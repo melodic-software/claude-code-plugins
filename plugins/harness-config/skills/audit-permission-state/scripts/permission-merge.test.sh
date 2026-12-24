@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/harness-config/skills/audit-permission-state/scripts/*.sh  # the terminal cases copy every script in the dir
+# test-scope: plugins/harness-config/skills/audit-permission-state/scripts/*.sh plugins/harness-config/skills/audit-permission-state/scripts/*.awk  # the terminal cases copy every script in the dir
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -420,7 +420,7 @@ if script -qec true /dev/null </dev/null >/dev/null 2>&1; then
   }
   LONE="$TEST_TMPDIR/lone"
   mkdir -p "$LONE"
-  cp "$SCRIPT_DIR"/*.sh "$LONE/"
+  cp "$SCRIPT_DIR"/*.{sh,awk} "$LONE/"
   rm "$LONE/permission-state.sh"
   for stage in "permission-merge merge" "permission-plane-lint lint" "managed-conformance report on"; do
     rc=0

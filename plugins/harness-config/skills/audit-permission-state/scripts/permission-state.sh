@@ -2,6 +2,9 @@
 
 set -uo pipefail
 
+here="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}"
+FILE_CONF_JQ="$(cd "${here:-.}" && pwd)/file-conf.jq"
+
 usage() {
   cat <<'EOF'
 permission-state.sh — discover every Claude Code settings scope and inventory its rules.
@@ -52,6 +55,11 @@ if [[ ! -r "$MANAGED_SCOPE_LIB" ]]; then
 fi
 # shellcheck source=plugins/harness-config/lib/managed-scope.sh
 source "$MANAGED_SCOPE_LIB"
+
+if [[ ! -r "$FILE_CONF_JQ" ]]; then
+  echo "ERROR: cannot read $FILE_CONF_JQ, so a lock such as allowManagedPermissionRulesOnly would go unreported. This copy of harness-config is incomplete: reinstall the plugin. Changing the settings files does not fix it" >&2
+  exit 2
+fi
 
 NL_SENTINEL=$'\x01MULTILINE\x01'
 
@@ -174,35 +182,7 @@ emit_rules() {
 
 emit_file_conf() {
   local scope="$1" surface="$2"
-  jq -r '
-    def emit($k; $v): "\($k) \($v)";
-    def raw($k): if has($k) then emit($k; .[$k] | tojson) else empty end;
-    [
-      (if (.autoMode | type) == "object" and (.autoMode | has("classifyAllShell"))
-         then emit("classifyAllShell"; .autoMode.classifyAllShell | tojson) else empty end),
-      (if has("autoMode") then emit("autoModePresent"; "true") else empty end),
-      (if (.permissions | type) == "object" and (.permissions | has("defaultMode"))
-         then emit("defaultMode"; .permissions.defaultMode | tojson)
-       elif has("defaultMode") then emit("defaultMode"; .defaultMode | tojson) else empty end),
-      raw("useAutoModeDuringPlan"),
-      raw("disableAutoMode"),
-      (if (.permissions | type) == "object" and (.permissions | has("disableAutoMode"))
-         then emit("permissions.disableAutoMode"; .permissions.disableAutoMode | tojson) else empty end),
-      raw("allowManagedPermissionRulesOnly"),
-      (if has("prependPlugins")
-         then emit("prependPluginsNamesGuard"; (.prependPlugins | type == "array"
-           and any(.[]; . == "sec-default@builtin" or . == "cc-plugin-sec-default@builtin")) | tojson)
-       else empty end),
-      # Every level is type-checked before it is indexed: one jq error here
-      # would empty the whole array, the managed lock record included.
-      (if (.pluginConfigs | type) == "object"
-          and (.pluginConfigs["cc-plugin-sec-default@builtin"] | type) == "object"
-          and (.pluginConfigs["cc-plugin-sec-default@builtin"].options | type) == "object"
-          and (.pluginConfigs["cc-plugin-sec-default@builtin"].options | has("allowModsToOverrideDenyRules"))
-         then emit("modsOverrideDenyRules"; .pluginConfigs["cc-plugin-sec-default@builtin"].options.allowModsToOverrideDenyRules | tojson)
-       else empty end)
-    ] | .[]
-  ' 2>/dev/null | tr -d '\r' | while IFS= read -r line; do
+  jq -r -f "$FILE_CONF_JQ" 2>/dev/null | tr -d '\r' | while IFS= read -r line; do
     [[ -n "$line" ]] && printf 'conf %s %s %s\n' "$scope" "$surface" "$line"
   done
   return 0

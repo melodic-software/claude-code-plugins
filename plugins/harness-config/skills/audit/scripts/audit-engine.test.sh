@@ -319,7 +319,7 @@ while IFS= read -r claim_id; do
   fi
 done < <(grep -vF '$' <<<"$bound_claims")
 assert_eq "case 2: the audit-pass guard takes a leading space after exactly the claim ids it lists, all of them the engine's" \
-  "$(sed -n '/^VALUE_CLAIM_IDS/,/split()/p' "$SCRIPT_DIR/../../audit-pass/scripts/finding-identity.sh" | grep -vE 'VALUE_CLAIM_IDS|"""' | tr -s ' \n' '\n' | sed '/^$/d' | sort -u | tr '\n' ' ')" "$spaced_ok"
+  "$(sed -n '/^VALUE_CLAIM_IDS/,/^)/p' "$SCRIPT_DIR/../../audit-pass/scripts/validate_record.py" | grep -oE '"[^"]+"' | tr -d '"' | sort -u | tr '\n' ' ')" "$spaced_ok"
 assert_eq "case 2: the ids it does not list bind a value the engine words itself" \
   "broad-allow deprecated-key fallbackModel-dedup-length fix-version missing-allow missing-pattern mod-key-unread-scope " "$engine_worded"
 assert_eq "case 2: every row says it is a finding" "true" "$(jq '(.findings | length) > 0 and all(.findings[]; .record == "finding")' <<<"$out")"

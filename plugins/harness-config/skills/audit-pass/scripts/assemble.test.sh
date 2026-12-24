@@ -234,10 +234,12 @@ rc=0
 (cd "$TEST_TMPDIR/planted" && bash "$SCRIPT" assemble --run-dir "$HOSTILE_RUN") >/dev/null 2>&1 || rc=$?
 assert_exit "a json.py in the current directory is not run" 0 "$rc"
 
-COPY_SEV="$TEST_TMPDIR/no-severity-headline.sh"
-sed 's/ (by severity: %s)//; /^        severity_part,$/d' "$SCRIPT" >"$COPY_SEV"
+ASSEMBLE_FILES=("$SCRIPT" "$SCRIPT_DIR/assemble_findings.py" "$SCRIPT_DIR/render_report.py")
+COPY_SEV="$TEST_TMPDIR/no-severity-headline"
+copy_with_edit "$SCRIPT_DIR/render_report.py" "$COPY_SEV" 's/ judged "$/ judged, "/; s/(by severity: {severity_part}), //' \
+  "${ASSEMBLE_FILES[@]}"
 rc=0
-bash "$COPY_SEV" render --findings "$SEV_DIR/findings.json" --out "$TEST_TMPDIR/no-sev.md" \
+bash "$COPY_SEV/assemble.sh" render --findings "$SEV_DIR/findings.json" --out "$TEST_TMPDIR/no-sev.md" \
   >/dev/null 2>&1 || rc=$?
 NO_SEV=$(cat "$TEST_TMPDIR/no-sev.md" 2>/dev/null || printf '')
 assert_exit "the mutated copy still renders" 0 "$rc"
@@ -262,6 +264,11 @@ if cmp -s "$TEST_TMPDIR/report-from-assembly.md" "$RUN_DIR/report.md"; then
 else
   fail "and produces byte-identical output to the one assembly wrote" "the two renderings differ"
 fi
+
+mkdir -p "$TEST_TMPDIR/out/sub"
+run render --findings "$RUN_DIR/findings.json" --out "$TEST_TMPDIR/out/sub/../report.md" >/dev/null
+assert_contains "the report directory is shown without its .. segments" \
+  "$(cat "$TEST_TMPDIR/out/report.md")" "/out\` |"
 
 BAD_DIR="$TEST_TMPDIR/bad"
 mkdir -p "$BAD_DIR"
@@ -297,23 +304,25 @@ for STATE in open skipped; do
   assert_not_contains "without the rows of the killed attempt: $STATE" "$SKIP_REPORT" "landedbeforekill"
 done
 
-COPY="$TEST_TMPDIR/no-epoch-select.sh"
+COPY="$TEST_TMPDIR/no-epoch-select"
 # shellcheck disable=SC2016  # the $ sequences are literal script text, not expansions
-sed 's/^    if \[\[ -z "\$best" || "\$ep" -gt "\$best" \]\]; then$/    if [[ -z "$best" ]]; then/' "$SCRIPT" >"$COPY"
+copy_with_edit "$SCRIPT_DIR/assemble.sh" "$COPY" 's/^    if \[\[ -z "\$best" || "\$ep" -gt "\$best" \]\]; then$/    if [[ -z "$best" ]]; then/' \
+  "${ASSEMBLE_FILES[@]}"
 MUT_DIR="$TEST_TMPDIR/mut"
 mkdir -p "$MUT_DIR"
 cp "$RUN_DIR/findings.partial.1.jsonl" "$RUN_DIR/findings.partial.2.jsonl" "$MUT_DIR/"
-bash "$COPY" assemble --run-dir "$MUT_DIR" >/dev/null 2>&1
+bash "$COPY/assemble.sh" assemble --run-dir "$MUT_DIR" >/dev/null 2>&1
 MUT_JSON=$(cat "$MUT_DIR/findings.json" 2>/dev/null || printf '')
 assert_contains "without highest-epoch selection a fenced writer's rows are assembled" \
   "$MUT_JSON" "fencedfencedfenc"
 
-COPY2="$TEST_TMPDIR/no-attempt-filter.sh"
-sed '/if (ordinal if isinstance(ordinal, int) else 0) != winner\[0\]:/,+1d' "$SCRIPT" >"$COPY2"
+COPY2="$TEST_TMPDIR/no-attempt-filter"
+copy_with_edit "$SCRIPT_DIR/assemble_findings.py" "$COPY2" '/if (ordinal if isinstance(ordinal, int) else 0) != winner\[0\]:/,+1d' \
+  "${ASSEMBLE_FILES[@]}"
 MUT2_DIR="$TEST_TMPDIR/mut2"
 mkdir -p "$MUT2_DIR"
 cp "$RUN_DIR/findings.partial.2.jsonl" "$MUT2_DIR/"
-bash "$COPY2" assemble --run-dir "$MUT2_DIR" >/dev/null 2>&1
+bash "$COPY2/assemble.sh" assemble --run-dir "$MUT2_DIR" >/dev/null 2>&1
 MUT2_JSON=$(cat "$MUT2_DIR/findings.json" 2>/dev/null || printf '')
 assert_contains "without the attempt filter an abandoned attempt's findings are assembled" \
   "$MUT2_JSON" "abandonedabandon"

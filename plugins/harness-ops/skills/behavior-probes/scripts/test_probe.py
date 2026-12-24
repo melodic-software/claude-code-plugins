@@ -1,5 +1,5 @@
 # test-scope: plugins/harness-ops/skills/behavior-probes/cases/*
-# test-scope: plugins/harness-ops/scripts/changelog-releases.sh
+# test-scope: plugins/harness-ops/scripts/changelog-releases.*
 from __future__ import annotations
 
 import contextlib
