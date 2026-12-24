@@ -4,21 +4,20 @@
 # shellcheck shell=bash
 
 : "${lib:?set lib to the path of check-lib.sh before sourcing it}"
-# shellcheck source=missing-tool.sh
-. "${lib%/*}/missing-tool.sh" || exit 1
-
 # shellcheck disable=SC2292 # outside-limit: POSIX sh reads this block before bash runs it, so no [[ ]]
 {
   case "$lib" in
     /* | [A-Za-z]:[\\/]*) CHECKS_LIB_DIR=${lib%/*} ;;
     *) CHECKS_LIB_DIR=$PWD/${lib%/*} ;;
   esac
-  for checks_program in changed-ranges.awk nul-blob-paths.awk; do
-    [ -f "$CHECKS_LIB_DIR/$checks_program" ] && continue
-    printf '%s: %s is missing in %s, so this check did not run. Fix: copy it there from components/lefthook/lib of melodic-software/standards. Not a fix: skipping the hook.\n' \
+  for checks_program in missing-tool.sh changed-ranges.awk nul-blob-paths.awk; do
+    [ -s "$CHECKS_LIB_DIR/$checks_program" ] && continue
+    printf '%s: %s is missing or empty in %s, so this check did not run. Fix: restore it from Git or run the sync that writes it; for an installed or fetched hook, repeat the install with --force (lefthook install --force for a folder in lefthook-remotes); for an installed plugin, uninstall that plugin and install it again. Not a fix: skipping the hook or writing the file by hand.\n' \
       "${0##*/}" "$checks_program" "$CHECKS_LIB_DIR" >&2
     exit 1
   done
+  # shellcheck source=missing-tool.sh
+  . "$CHECKS_LIB_DIR/missing-tool.sh" || exit 1
   checks_as=""
   checks_bash=""
   if [ -z "${BASH_VERSION:-}" ]; then

@@ -99,17 +99,21 @@ git -C "$REPO" add .
 expect "pre-commit ranges: a textconv driver does not move the line numbers" $'.gitattributes\t1\t1\nconverted.md\t2\t2' \
   "$(in_repo "$REPO" pre-commit "$show_ranges")"
 
-for program in changed-ranges.awk nul-blob-paths.awk; do
-  copies="$WORK/without-$program"
+for spoiled in {missing,empty}\ {missing-tool.sh,changed-ranges.awk,nul-blob-paths.awk}; do
+  part="${spoiled#* }"
+  copies="$WORK/$spoiled"
   mkdir "$copies"
   cp "$HERE"/{check-lib,standards-check-lib,missing-tool}.sh "$HERE"/*.awk "$copies"
-  rm "$copies/$program"
-  expect "a copy without $program stops and names the fix" \
-    "1|checks: $program is missing in $copies, so this check did not run. Fix: copy it there" \
-    "$(
-      out="$(LIB="$copies/check-lib.sh" in_repo "$REPO" pre-commit 'echo ran' 2>&1)"
-      echo "$?|${out%% from *}"
-    )"
+  rm "$copies/$part"
+  [[ "$spoiled" == missing* ]] || : >"$copies/$part"
+  stopped="$(
+    LIB="$copies/check-lib.sh" in_repo "$REPO" pre-commit 'echo ran' 2>&1
+    echo "exit $?"
+  )"
+  expect "a copy with $part ${spoiled% *} stops, names the folder and states the plugin repair" "yes" \
+    "$([[ "$stopped" == "checks: $part is missing or empty in $copies, so this check did not run. Fix: "*'for an installed plugin, uninstall that plugin and install it again. Not a fix: skipping the hook or writing the file by hand.'$'\nexit 1' ]] && echo yes || echo "$stopped")"
+  cp "$HERE/$part" "$copies"
+  expect "restoring $part clears that" ran "$(LIB="$copies/check-lib.sh" in_repo "$REPO" pre-commit 'echo ran' 2>&1)"
 done
 
 new_repo

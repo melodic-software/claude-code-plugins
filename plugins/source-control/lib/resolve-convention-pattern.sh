@@ -56,16 +56,12 @@ case "$0" in
   */*) self_dir="${0%/*}" ;;
   *) self_dir=. ;;
 esac
-HELPERS="$self_dir"
-[ -f "$HELPERS/yaml-subset.awk" ] || HELPERS="$self_dir/../lib"
+HELPERS="$self_dir/../lib"
+[ -d "$HELPERS" ] || HELPERS="$self_dir"
+for helper in yaml-subset.awk standards-checkout.sh automation-conventions.sh; do
+  [ ! -f "$self_dir/$helper" ] || HELPERS="$self_dir"
+done
 readonly YAML_PARSER="$HELPERS/yaml-subset.awk"
-AUTOMATION_HELPER=0
-if [ -f "$HELPERS/automation-conventions.sh" ]; then
-  AUTOMATION_CONVENTIONS_DIR="$HELPERS"
-  # shellcheck source=../lib/automation-conventions.sh
-  . "$HELPERS/automation-conventions.sh"
-  AUTOMATION_HELPER=1
-fi
 
 nl='
 '
@@ -76,6 +72,11 @@ bom="$(printf '\357\273\277')"
 disable() {
   printf 'resolve-convention-pattern: %s\n' "$1" >&2
   exit 1
+}
+
+require_helper() {
+  [ -s "$HELPERS/$1" ] ||
+    disable "enforcement disabled: $1 is missing or empty in $(cd "$HELPERS" && pwd), so $2 was not read. Fix: restore it from Git or run the sync that writes it; for an installed or fetched hook, repeat the install with --force (lefthook install --force for a folder in lefthook-remotes); for an installed plugin, uninstall that plugin and install it again. Not a fix: deleting the setting or writing the file by hand."
 }
 
 rcp_git() {
@@ -148,9 +149,7 @@ load_yaml() {
   YAML_REL="${3:-$1}"
   YAML_PATH="$file_root/$1"
   in_repo_or_exit "$1" "$2"
-  if [ ! -f "$YAML_PARSER" ]; then
-    disable "cannot read $1: its parser, yaml-subset.awk, is not beside the resolver; enforcement disabled."
-  fi
+  require_helper yaml-subset.awk "$YAML_REL"
   if ! YAML_RECORDS="$(LC_ALL=C awk -v STRICT=1 -f "$YAML_PARSER" <"$YAML_PATH" 2>/dev/null)"; then
     yaml_err="${YAML_RECORDS##*"$nl"}"
     yaml_err="${yaml_err#error"$tab"}"
@@ -159,8 +158,12 @@ load_yaml() {
 }
 
 AUTOMATION_ACTIVE=0
-if [ "$AUTOMATION_HELPER" -eq 1 ] && tracked_file "$AUTOMATION_JSON_REL"; then
+if [ -f "$HELPERS/automation-conventions.sh" ] && tracked_file "$AUTOMATION_JSON_REL"; then
   in_repo_or_exit "$AUTOMATION_JSON_REL" "the automation file"
+  require_helper automation-conventions.sh "$AUTOMATION_JSON_REL"
+  AUTOMATION_CONVENTIONS_DIR="$HELPERS"
+  # shellcheck source=../lib/automation-conventions.sh
+  . "$HELPERS/automation-conventions.sh"
   AUTOMATION_ACTIVE=1
 fi
 
@@ -386,9 +389,7 @@ read_named() {
     ?*/?*) ;;
     *) return 0 ;;
   esac
-  if [ ! -f "$HELPERS/standards-checkout.sh" ]; then
-    disable "cannot find the checkout of $VAL: standards-checkout.sh is not beside the resolver; enforcement disabled."
-  fi
+  require_helper standards-checkout.sh "the convention of $VAL"
   # shellcheck source=../lib/standards-checkout.sh
   . "$HELPERS/standards-checkout.sh"
   if find_standards_checkout "$repo_root" "$VAL" "$SHIPPED_NEUTRAL"; then

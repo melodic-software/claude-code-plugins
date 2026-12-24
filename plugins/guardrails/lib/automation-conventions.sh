@@ -22,7 +22,7 @@ _ac_check_source() {
 _ac_find_query_file() {
   if [ -n "${AUTOMATION_CONVENTIONS_DIR:-}" ]; then
     _ac_query_file="$AUTOMATION_CONVENTIONS_DIR/automation-conventions-query.$1"
-    [ -f "$_ac_query_file" ]
+    [ -s "$_ac_query_file" ]
     return "$?"
   fi
   case "$0" in
@@ -35,7 +35,7 @@ _ac_find_query_file() {
     "$_ac_self_dir/../lefthook/lib" \
     "$_ac_self_dir/../../lefthook/lib"; do
     _ac_query_file="$_ac_dir/automation-conventions-query.$1"
-    [ ! -f "$_ac_query_file" ] || return 0
+    [ ! -s "$_ac_query_file" ] || return 0
   done
   return 1
 }
@@ -115,8 +115,10 @@ _ac_unread_cause() {
     if _ac_find_query_file "${_ac_reader#*:}"; then
       _ac_cause="was not read, because the ${_ac_reader%:*} on PATH failed to run"
     else
-      _ac_cause="was not read, because automation-conventions-query.${_ac_reader#*:} is not beside automation-conventions.sh"
-      _ac_fix='copy it there from components/lefthook/lib of melodic-software/standards'
+      _ac_place='beside automation-conventions.sh'
+      [ -z "${AUTOMATION_CONVENTIONS_DIR:-}" ] || _ac_place="in $AUTOMATION_CONVENTIONS_DIR"
+      _ac_cause="was not read, because automation-conventions-query.${_ac_reader#*:} is missing or empty $_ac_place"
+      _ac_fix='restore it from Git or run the sync that writes it; for an installed or fetched hook, repeat the install with --force (lefthook install --force for a folder in lefthook-remotes); for an installed plugin, uninstall that plugin and install it again'
     fi
     return 0
   done
