@@ -57,6 +57,8 @@ run() {
   CODE=$?
 }
 one_line_refusal() { [[ "$CODE" -eq 1 && "$(wc -l <<<"$OUT")" -eq 1 && "$OUT" != *"    at "* ]]; }
+refused_keeping() { one_line_refusal && [[ "$(cat "$f")" == "$1" ]]; }
+refused_writing_nothing() { one_line_refusal && [[ ! -e "$repo/docs" ]]; }
 
 repo="$(new_repo)" || exit 2
 f="$repo/docs/conventions/discipline.yaml"
@@ -75,7 +77,8 @@ seeded_repo $'# team pick\nlever_scope: deterministic\n'
 before="$(cat "$f")"
 run "$repo" lever_scope=non-trivial
 check 'an existing file that would change exits 3 without --yes' test "$CODE" -eq 3
-if [[ "$OUT" == *"-lever_scope: deterministic"* && "$OUT" == *"+lever_scope: non-trivial"* ]]; then pass 'the refusal prints the diff'; else fail 'the refusal prints the diff'; fi
+check 'the refusal prints the diff' \
+  test -n "$(grep -F -- '-lever_scope: deterministic' <<<"$OUT")" -a -n "$(grep -F -- '+lever_scope: non-trivial' <<<"$OUT")"
 check 'the existing file is untouched without --yes' test "$(cat "$f")" = "$before"
 
 run "$repo" --yes lever_scope=non-trivial
@@ -89,7 +92,7 @@ check 'the key is appended to a comment-only file' \
 
 repo="$(new_repo)" || exit 2
 run "$repo" lever_scope=always
-if [[ "$CODE" -eq 1 && "$OUT" == *"lever_scope=always"* ]]; then pass 'an invalid value exits 1 and names the key and value'; else fail 'an invalid value exits 1 and names the key and value'; fi
+check 'an invalid value exits 1 and names the key and value' test "$CODE" -eq 1 -a -n "$(grep -F -- 'lever_scope=always' <<<"$OUT")"
 check 'an invalid value writes nothing' test ! -e "$repo/docs"
 run "$repo" lever_scope=Deterministic
 check 'a value differing only in case is refused' test "$CODE" -eq 1 -a ! -e "$repo/docs"
@@ -100,23 +103,25 @@ check 'an empty value argument exits 1 and writes nothing' test "$CODE" -eq 1 -a
 
 seeded_repo $'lever_scope: deterministic\nverbosity: high\n'
 run "$repo" --check
-if [[ "$CODE" -eq 1 && "$(grep -c 'WARN.*key verbosity is not in the schema' <<<"$OUT")" -eq 1 && "$OUT" == *"PASS lever_scope: deterministic"* ]]; then pass '--check warns on an existing unknown key and keeps the valid key'; else fail '--check warns on an existing unknown key and keeps the valid key'; fi
+check '--check warns on an existing unknown key and keeps the valid key' \
+  test "$CODE" -eq 1 -a "$(grep -c 'WARN.*key verbosity is not in the schema' <<<"$OUT")" -eq 1 -a -n "$(grep -F -- 'PASS lever_scope: deterministic' <<<"$OUT")"
 run "$repo" --yes lever_scope=non-trivial
-if [[ "$CODE" -eq 0 && "$(grep -c 'WARN.*key verbosity is not in the schema' <<<"$OUT")" -eq 1 && "$(settings "$f")" == $'lever_scope: non-trivial\nverbosity: high' ]]; then pass 'an existing unknown key is one warning and its line is kept'; else fail 'an existing unknown key is one warning and its line is kept'; fi
+check 'an existing unknown key is one warning and its line is kept' \
+  test "$CODE" -eq 0 -a "$(grep -c 'WARN.*key verbosity is not in the schema' <<<"$OUT")" -eq 1 -a "$(settings "$f")" = $'lever_scope: non-trivial\nverbosity: high'
 
 shape_case() {
   local label="$1" want="$2" warning="$3" content="$4" repo f before
   seeded_repo "$content"
   before="$(cat "$f")"
   run "$repo" --check
-  if [[ "$CODE" -eq 1 && "$OUT" == *"WARN"*"$warning"* && "$OUT" != *PASS* ]]; then pass "--check warns on $label"; else fail "--check warns on $label"; fi
+  check "--check warns on $label" \
+    test "$CODE" -eq 1 -a -n "$(grep WARN <<<"$OUT" | grep -F -- "$warning")" -a -z "$(grep PASS <<<"$OUT")"
   run "$repo" --yes lever_scope=non-trivial
   if [[ "$want" == refuse ]]; then
-    if one_line_refusal && [[ "$(cat "$f")" == "$before" ]]; then pass "apply refuses $label in one line and leaves the file"; else fail "apply refuses $label in one line and leaves the file"; fi
-  elif [[ "$CODE" -eq 0 && "$(settings "$f")" == "lever_scope: non-trivial" ]]; then
-    pass "apply replaces $label with the given value"
+    check "apply refuses $label in one line and leaves the file" refused_keeping "$before"
   else
-    fail "apply replaces $label with the given value"
+    check "apply replaces $label with the given value" \
+      test "$CODE" -eq 0 -a "$(settings "$f")" = 'lever_scope: non-trivial'
   fi
 }
 shape_case 'a duplicate key' refuse 'duplicate key "lever_scope"' $'lever_scope: deterministic\nlever_scope: non-trivial\n'
@@ -149,23 +154,24 @@ shape_case 'an empty $schema' refuse '$schema is empty or null' $'"$schema":\nle
 
 seeded_repo $'lever_scope: deterministic\n'
 run "$repo" --yes lever_scope=non-trivial lever_scope=deterministic
-if one_line_refusal && [[ "$(cat "$f")" == 'lever_scope: deterministic' ]]; then pass 'a key given twice is a one-line refusal and the file is unchanged'; else fail 'a key given twice is a one-line refusal and the file is unchanged'; fi
+check 'a key given twice is a one-line refusal and the file is unchanged' refused_keeping 'lever_scope: deterministic'
 repo="$(new_repo)" || exit 2
 run "$repo" --yes lever_scope=non-trivial lever_scope=non-trivial
-if one_line_refusal && [[ ! -e "$repo/docs" ]]; then pass 'a key given twice with no file is a one-line refusal and creates nothing'; else fail 'a key given twice with no file is a one-line refusal and creates nothing'; fi
+check 'a key given twice with no file is a one-line refusal and creates nothing' refused_writing_nothing
 
 repo="$(new_repo)" || exit 2
 run "$repo" --check
-if [[ "$CODE" -eq 0 && "$OUT" == *absent* ]]; then pass '--check on a missing file reports absent and exits 0'; else fail '--check on a missing file reports absent and exits 0'; fi
+check '--check on a missing file reports absent and exits 0' test "$CODE" -eq 0 -a -n "$(grep absent <<<"$OUT")"
 mkdir -p "$repo/docs/conventions"
 printf 'lever_scope: non-trivial # agreed in review\n' >"$repo/docs/conventions/discipline.yaml"
 run "$repo" --check
-if [[ "$CODE" -eq 0 && "$OUT" == *"PASS lever_scope: non-trivial"* ]]; then pass '--check on a valid file prints the key'; else fail '--check on a valid file prints the key'; fi
+check '--check on a valid file prints the key' test "$CODE" -eq 0 -a -n "$(grep -F -- 'PASS lever_scope: non-trivial' <<<"$OUT")"
 printf '"$schema": https://example.test/discipline.schema.json\nlever_scope: deterministic\n' >"$repo/docs/conventions/discipline.yaml"
 run "$repo" --check
-if [[ "$CODE" -eq 0 && "$OUT" == *"PASS lever_scope: deterministic"* ]]; then pass '--check accepts a $schema URL string'; else fail '--check accepts a $schema URL string'; fi
+check '--check accepts a $schema URL string' test "$CODE" -eq 0 -a -n "$(grep -F -- 'PASS lever_scope: deterministic' <<<"$OUT")"
 run "$repo" --yes lever_scope=non-trivial
-if [[ "$CODE" -eq 0 && "$(settings "$repo/docs/conventions/discipline.yaml")" == $'"$schema": https://example.test/discipline.schema.json\nlever_scope: non-trivial' ]]; then pass 'apply keeps a $schema URL string and writes the key'; else fail 'apply keeps a $schema URL string and writes the key'; fi
+check 'apply keeps a $schema URL string and writes the key' \
+  test "$CODE" -eq 0 -a "$(settings "$repo/docs/conventions/discipline.yaml")" = $'"$schema": https://example.test/discipline.schema.json\nlever_scope: non-trivial'
 
 repo="$(new_repo)" || exit 2
 outside="$(mktemp -d "$WORKROOT/outside.XXXXXX")" || exit 2
@@ -269,7 +275,7 @@ preload realpath-fails 'const rp = fs.realpathSync;' \
   'fs.realpathSync = (p, ...r) => { if (String(p) === process.env.FAIL_REALPATH) throw Object.assign(new Error("EACCES: permission denied, realpath"), { code: "EACCES" }); return rp(p, ...r); };'
 repo="$(new_repo)" || exit 2
 FAIL_REALPATH="$repo" run_preloaded realpath-fails "$repo" lever_scope=deterministic
-if [[ "$CODE" -ne 0 && "$(wc -l <<<"$OUT")" -eq 1 && "$OUT" != *"    at "* && ! -e "$repo/docs" ]]; then pass 'a failed realpath is a one-line refusal and writes nothing'; else fail 'a failed realpath is a one-line refusal and writes nothing'; fi
+check 'a failed realpath is a one-line refusal and writes nothing' refused_writing_nothing
 
 outside="$(mktemp -d "$WORKROOT/outside.XXXXXX")" || exit 2
 preload swap-docs 'const mk = fs.mkdirSync;' \
@@ -311,7 +317,7 @@ preload count-closes "$TRACK_TMP_FD" 'let closes = 0;' \
 conventions_repo
 run_preloaded count-closes "$repo" lever_scope=deterministic
 check 'a failed close is one line and never closes the descriptor twice' one_line_refusal
-if [[ "$OUT" != *"double close"* ]]; then pass 'the temp descriptor is closed once'; else fail 'the temp descriptor is closed once'; fi
+check 'the temp descriptor is closed once' test -z "$(grep 'double close' <<<"$OUT")"
 
 repo="$(new_repo)" || exit 2
 FAKE_HOME="$repo" run "$repo" lever_scope=deterministic
@@ -334,7 +340,7 @@ run "$repo" --check lever_scope=deterministic
 check '--check with a pair exits 2' test "$CODE" -eq 2
 OUT="$(cd "$WORKROOT" && HOME="$FAKE_HOME" GIT_CEILING_DIRECTORIES="$WORKROOT" node "$SUT" lever_scope=deterministic 2>&1)"
 CODE=$?
-if [[ "$CODE" -eq 2 && "$OUT" == *"git working tree"* ]]; then pass 'outside a git working tree without --root exits 2'; else fail 'outside a git working tree without --root exits 2'; fi
+check 'outside a git working tree without --root exits 2' test "$CODE" -eq 2 -a -n "$(grep -F -- 'git working tree' <<<"$OUT")"
 
 VERSION="$(sed -n 's/^ *"version": "\(.*\)",*$/\1/p' "${SCRIPT_DIR%/*/*/*}/.claude-plugin/plugin.json")"
 repo="$(new_repo)" || exit 2

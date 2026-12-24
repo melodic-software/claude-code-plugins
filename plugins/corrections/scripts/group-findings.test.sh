@@ -76,35 +76,27 @@ done
 local_row "$R" '{"obs_id":"aaaaaaaaaaaaaaa1","ts":"2026-10-21T09:00:00Z","producer":"scanner/lint","kind":"unused","source_id":"#20"}'
 run "$R"
 check "two sources: exits 0" test "$RC" -eq 0
-DETAIL="out: $OUT"
-check "two sources: the first line names the grouping key" test "$(head -n 1 <<<"$OUT")" == "grouped by: producer"
-DETAIL="out: $OUT"
-check "two sources: the totals count each obs_id once" grep -qx '4 groups, 10 rows' <<<"$OUT"
+check_out "two sources: the first line names the grouping key" test "$(head -n 1 <<<"$OUT")" == "grouped by: producer"
+check_out "two sources: the totals count each obs_id once" grep -qx '4 groups, 10 rows' <<<"$OUT"
 NOTE="$(line_of 'producer="corrections/codify-note": 3 rows, 2 occurrences')"
 LINT="$(line_of 'producer="scanner/lint": 2 rows, 2 occurrences')"
 DUP="$(line_of 'producer="scanner/dup": 4 rows, 1 occurrence')"
 NONE="$(line_of 'producer=(none): 1 row, 1 occurrence')"
-DETAIL="out: $OUT"
-check "two sources: each group shows its rows and occurrences" \
+check_out "two sources: each group shows its rows and occurrences" \
   test "$NOTE" -gt 0 -a "$LINT" -gt 0 -a "$DUP" -gt 0 -a "$NONE" -gt 0
-DETAIL="out: $OUT"
-check "two sources: groups come most occurrences first, then most rows" \
+check_out "two sources: groups come most occurrences first, then most rows" \
   test "$NOTE" -lt "$LINT" -a "$LINT" -lt "$DUP" -a "$DUP" -lt "$NONE"
 FIRST="$(sed -n "$((NOTE + 1))p" <<<"$OUT")"
 DETAIL="first member: $FIRST"
 check "two sources: members come oldest first with obs_id, ts and source_id" \
   test "$FIRST" == '  "bbbbbbbbbbbbbbb2"  "2026-10-22T08:00:00Z"  source_id="#12"'
-DETAIL="out: $OUT"
-check "two sources: a row is not printed without --rows" test "$(grep -c 'skipped the changelog' <<<"$OUT")" -eq 0
+check_out "two sources: a row is not printed without --rows" test "$(grep -c 'skipped the changelog' <<<"$OUT")" -eq 0
 
 run "$R" --by producer,kind --rows
 check "two keys: the first line names both" test "$(head -n 1 <<<"$OUT")" == "grouped by: producer, kind"
-DETAIL="out: $OUT"
-check "two keys: a group per pair of values" grep -qx 'producer="scanner/lint" kind="shadow": 1 row, 1 occurrence' <<<"$OUT"
-DETAIL="out: $OUT"
-check "two keys: a missing field is (none)" grep -qx 'producer=(none) kind="unused": 1 row, 1 occurrence' <<<"$OUT"
-DETAIL="out: $OUT"
-check "--rows: each member's row follows it" grep -q '^    {"obs_id":"bbbbbbbbbbbbbbb2".*"skipped the changelog"' <<<"$OUT"
+check_out "two keys: a group per pair of values" grep -qx 'producer="scanner/lint" kind="shadow": 1 row, 1 occurrence' <<<"$OUT"
+check_out "two keys: a missing field is (none)" grep -qx 'producer=(none) kind="unused": 1 row, 1 occurrence' <<<"$OUT"
+check_out "--rows: each member's row follows it" grep -q '^    {"obs_id":"bbbbbbbbbbbbbbb2".*"skipped the changelog"' <<<"$OUT"
 
 new_repo
 local_row "$R" '{"obs_id":"ccccccccccccccc1","ts":"2026-10-21T09:30:00Z","producer":"p"}'
@@ -112,10 +104,8 @@ local_row "$R" '{"obs_id":"ccccccccccccccc2","ts":"2026-10-21T09:30:00.5Z","prod
 local_row "$R" '{"obs_id":"ccccccccccccccc3","ts":"2026-10-21T09:30:00.25Z","producer":"p"}'
 run "$R" --since 2026-10-21T09:30:00.25Z
 check "--since: the earlier rows in the same second are left out" grep -qx 'producer="p": 2 rows, 2 occurrences' <<<"$OUT"
-DETAIL="out: $OUT"
-check "--since: the row at since is kept" grep -q '"ccccccccccccccc3"' <<<"$OUT"
-DETAIL="out: $OUT"
-check "--since: the row before since is left out" test "$(grep -c '"ccccccccccccccc1"' <<<"$OUT")" -eq 0
+check_out "--since: the row at since is kept" grep -q '"ccccccccccccccc3"' <<<"$OUT"
+check_out "--since: the row before since is left out" test "$(grep -c '"ccccccccccccccc1"' <<<"$OUT")" -eq 0
 
 new_repo
 local_row "$R" "$(jq -cn '{obs_id: "ddddddddddddddd1", ts: "2026-10-21T09:30:00Z",
@@ -124,10 +114,8 @@ local_row "$R" "$(jq -cn '{obs_id: "ddddddddddddddd1", ts: "2026-10-21T09:30:00Z
 run "$R"
 check "escaping: no raw ESC, C1, bidi or zero-width character is printed" \
   test "$(LC_ALL=C grep -c -e $'\x1b' -e $'\xc2\x85' -e $'\xe2\x80\xae' -e $'\xe2\x80\x8b' <<<"$OUT")" -eq 0
-DETAIL="out: $OUT"
-check "escaping: the escaped forms are printed" grep -qF 'producer="evil\u001b[2J\u''202eboth\u''200b"' <<<"$OUT"
-DETAIL="out: $OUT"
-check "escaping: a C1 control in source_id is printed escaped" grep -qF 'source_id="x\u''0085y"' <<<"$OUT"
+check_out "escaping: the escaped forms are printed" grep -qF 'producer="evil\u001b[2J\u''202eboth\u''200b"' <<<"$OUT"
+check_out "escaping: a C1 control in source_id is printed escaped" grep -qF 'source_id="x\u''0085y"' <<<"$OUT"
 
 new_repo
 run "$R"
