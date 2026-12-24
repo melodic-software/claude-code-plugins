@@ -107,6 +107,13 @@ write_report garbage.json 'this is not json at all'
 write_report unparsed.json '{"findings": [{"file": "docs/page.md", "line": 3, "note": "no rule id"}]}'
 
 run() { (cd "$REPO" && bash "$EMIT" "$@"); }
+emit_case() {
+  CASE_OUT="$OUTDIR/$1.md"
+  run --report "$REPORTS/$1.json" --out "$CASE_OUT" >/dev/null 2>&1
+  CASE_EXIT=$?
+  BODY="$(cat "$CASE_OUT" 2>/dev/null)"
+  ROWS="$(grep -c '^| [0-9]' "$CASE_OUT" 2>/dev/null)"
+}
 
 OUT="$(bash "$EMIT" --help 2>&1)"
 assert_exit "--help exits 0" "$?" "0"
@@ -194,28 +201,24 @@ write_report notfound-listed.json "{
   ]
 }"
 
-NF_ABSENT="$OUTDIR/notfound-absent.md"
-run --report "$REPORTS/notfound-absent.json" --out "$NF_ABSENT" >/dev/null 2>&1
-assert_exit "a not-found finding with no searched array exits 3" "$?" "3"
-assert_no_file "the refused sidecar writes nothing" "$NF_ABSENT"
+emit_case notfound-absent
+assert_exit "a not-found finding with no searched array exits 3" "$CASE_EXIT" "3"
+assert_no_file "the refused sidecar writes nothing" "$CASE_OUT"
 
-NF_EMPTY="$OUTDIR/notfound-empty.md"
-run --report "$REPORTS/notfound-empty.json" --out "$NF_EMPTY" >/dev/null 2>&1
-assert_exit "a not-found finding with an empty searched array exits 3" "$?" "3"
-assert_no_file "the empty-listing sidecar writes nothing" "$NF_EMPTY"
+emit_case notfound-empty
+assert_exit "a not-found finding with an empty searched array exits 3" "$CASE_EXIT" "3"
+assert_no_file "the empty-listing sidecar writes nothing" "$CASE_OUT"
 
-NF_OK="$OUTDIR/notfound-listed.md"
-run --report "$REPORTS/notfound-listed.json" --out "$NF_OK" >/dev/null 2>&1
-assert_exit "a not-found finding naming its surfaces is accepted" "$?" "0"
-assert_file "the accepted sidecar still writes the file" "$NF_OK"
-NF_BODY="$(cat "$NF_OK")"
+emit_case notfound-listed
+assert_exit "a not-found finding naming its surfaces is accepted" "$CASE_EXIT" "0"
+assert_file "the accepted sidecar still writes the file" "$CASE_OUT"
 assert_eq "an accepted not-found finding still emits no relay row" \
-  "$(grep -c '^| [0-9]' "$NF_OK")" "0"
-assert_not_contains "the not-found tier name never reaches the relay" "$NF_BODY" "not-found"
-assert_not_contains "the searched array never reaches the relay" "$NF_BODY" "searched"
-assert_not_contains "a searched surface never reaches the relay" "$NF_BODY" \
+  "$ROWS" "0"
+assert_not_contains "the not-found tier name never reaches the relay" "$BODY" "not-found"
+assert_not_contains "the searched array never reaches the relay" "$BODY" "searched"
+assert_not_contains "a searched surface never reaches the relay" "$BODY" \
   "nf-surface.example"
-assert_contains "the withheld not-found finding is counted" "$NF_BODY" "1 judgment"
+assert_contains "the withheld not-found finding is counted" "$BODY" "1 judgment"
 
 run --report "$REPORTS/full.json" --out "$OUTDIR/nf-unrelated.md" >/dev/null 2>&1
 assert_exit "a sidecar with no not-found finding is unaffected" "$?" "0"
@@ -251,9 +254,8 @@ write_report pipes.json '{
     }
   ]
 }'
-PIPE_OUT="$OUTDIR/pipes.md"
-run --report "$REPORTS/pipes.json" --out "$PIPE_OUT" >/dev/null 2>&1
-PIPE_ROW="$(grep 'rule-verbatim-copy' "$PIPE_OUT" | head -1)"
+emit_case pipes
+PIPE_ROW="$(grep 'rule-verbatim-copy' "$CASE_OUT" | head -1)"
 assert_eq "the escaped row still has exactly the contract's columns" \
   "$(printf '%s' "$PIPE_ROW" | sed 's/\\|//g' | tr -cd '|' | wc -c | tr -d ' ')" "8"
 assert_contains "a bare pipe is escaped" "$PIPE_ROW" '\|'
@@ -266,18 +268,16 @@ write_report pipe-path.json '{
      "stamp_date": "2025-01-01", "window_days": 180, "days_over": 9}
   ]
 }'
-PIPE_PATH_OUT="$OUTDIR/pipe-path.md"
-run --report "$REPORTS/pipe-path.json" --out "$PIPE_PATH_OUT" >/dev/null 2>&1
-PIPE_PATH_ROW="$(grep 'rule-stamp-expired' "$PIPE_PATH_OUT" | head -1)"
+emit_case pipe-path
+PIPE_PATH_ROW="$(grep 'rule-stamp-expired' "$CASE_OUT" | head -1)"
 assert_eq "a pipe in a path keeps the row at the contract's columns" \
   "$(printf '%s' "$PIPE_PATH_ROW" | sed 's/\\|//g' | tr -cd '|' | wc -c | tr -d ' ')" "8"
 assert_contains "and the path is escaped in place" "$PIPE_PATH_ROW" 'a\|b.md:1'
 
-UNP="$OUTDIR/unparsed.md"
-run --report "$REPORTS/unparsed.json" --out "$UNP" >/dev/null 2>&1
-assert_exit "a finding with no rule id still exits 0" "$?" "0"
-assert_contains "an unrecognized finding lands in Unparsed" "$(cat "$UNP")" "## Unparsed"
-assert_contains "the unparsed finding keeps its raw text" "$(cat "$UNP")" "no rule id"
+emit_case unparsed
+assert_exit "a finding with no rule id still exits 0" "$CASE_EXIT" "0"
+assert_contains "an unrecognized finding lands in Unparsed" "$BODY" "## Unparsed"
+assert_contains "the unparsed finding keeps its raw text" "$BODY" "no rule id"
 
 write_report withheld-nf.json '{
   "counts": {"files": 2},
@@ -309,14 +309,12 @@ for wcase in "nf:not-found:LEAKCANARY.example" \
   "llm:llm-suspected:LEAKCANARY-LLM" \
   "vs:vendored-snapshot:LEAKCANARY-VS"; do
   IFS=: read -r wname wtier wcanary <<<"$wcase"
-  WOUT="$OUTDIR/withheld-$wname.md"
-  run --report "$REPORTS/withheld-$wname.json" --out "$WOUT" >/dev/null 2>&1
-  assert_exit "a rule-less $wtier finding still exits 0" "$?" "0"
-  WBODY="$(cat "$WOUT")"
-  assert_not_contains "a rule-less $wtier tier name never reaches the file" "$WBODY" "$wtier"
-  assert_not_contains "a rule-less $wtier payload never reaches the file" "$WBODY" "$wcanary"
-  assert_not_contains "a rule-less $wtier finding opens no Unparsed section" "$WBODY" "## Unparsed"
-  assert_contains "a rule-less $wtier finding is counted, not dropped" "$WBODY" "1 judgment"
+  emit_case "withheld-$wname"
+  assert_exit "a rule-less $wtier finding still exits 0" "$CASE_EXIT" "0"
+  assert_not_contains "a rule-less $wtier tier name never reaches the file" "$BODY" "$wtier"
+  assert_not_contains "a rule-less $wtier payload never reaches the file" "$BODY" "$wcanary"
+  assert_not_contains "a rule-less $wtier finding opens no Unparsed section" "$BODY" "## Unparsed"
+  assert_contains "a rule-less $wtier finding is counted, not dropped" "$BODY" "1 judgment"
 done
 
 write_report withheld-vs-rule.json '{
@@ -327,20 +325,18 @@ write_report withheld-vs-rule.json '{
      "source": {"route": "vendored-snapshot"}}
   ]
 }'
-WVSR="$OUTDIR/withheld-vs-rule.md"
-run --report "$REPORTS/withheld-vs-rule.json" --out "$WVSR" >/dev/null 2>&1
-assert_exit "a rule-paired vendored-snapshot finding exits 0" "$?" "0"
-VSR_BODY="$(cat "$WVSR")"
+emit_case withheld-vs-rule
+assert_exit "a rule-paired vendored-snapshot finding exits 0" "$CASE_EXIT" "0"
 assert_eq "a rule-paired vendored-snapshot finding is no relay row" \
-  "$(grep -c '^| [0-9]' "$WVSR")" "0"
+  "$ROWS" "0"
 assert_not_contains "a rule-paired vendored-snapshot tier name never reaches the file" \
-  "$VSR_BODY" "vendored-snapshot"
+  "$BODY" "vendored-snapshot"
 assert_not_contains "a rule-paired vendored-snapshot payload never reaches the file" \
-  "$VSR_BODY" "LEAKCANARY-VSRULE"
+  "$BODY" "LEAKCANARY-VSRULE"
 assert_contains "a rule-paired vendored-snapshot finding is counted as judgment" \
-  "$VSR_BODY" "1 judgment"
+  "$BODY" "1 judgment"
 assert_not_contains "a rule-paired vendored-snapshot finding is not counted as ineligible" \
-  "$VSR_BODY" "Not relay-eligible"
+  "$BODY" "Not relay-eligible"
 
 write_report withheld-cased.json '{
   "counts": {"files": 2},
@@ -348,14 +344,12 @@ write_report withheld-cased.json '{
     {"tier": "LLM-Suspected", "file": "c.md", "excerpt": "LEAKCANARY-CASED"}
   ]
 }'
-WCASED="$OUTDIR/withheld-cased.md"
-run --report "$REPORTS/withheld-cased.json" --out "$WCASED" >/dev/null 2>&1
-CASED_BODY="$(cat "$WCASED")"
+emit_case withheld-cased
 assert_not_contains "a differently-cased judgment tier is still withheld" \
-  "$CASED_BODY" "LLM-Suspected"
+  "$BODY" "LLM-Suspected"
 assert_not_contains "a differently-cased judgment payload is still withheld" \
-  "$CASED_BODY" "LEAKCANARY-CASED"
-assert_contains "a differently-cased judgment finding is counted" "$CASED_BODY" "1 judgment"
+  "$BODY" "LEAKCANARY-CASED"
+assert_contains "a differently-cased judgment finding is counted" "$BODY" "1 judgment"
 
 write_report withheld-nested.json '{
   "counts": {"files": 2},
@@ -364,12 +358,10 @@ write_report withheld-nested.json '{
      "excerpt": "LEAKCANARY-NEST"}
   ]
 }'
-WNEST="$OUTDIR/withheld-nested.md"
-run --report "$REPORTS/withheld-nested.json" --out "$WNEST" >/dev/null 2>&1
-NEST_BODY="$(cat "$WNEST")"
-assert_not_contains "a nested judgment tier is still withheld" "$NEST_BODY" "llm-suspected"
-assert_not_contains "a nested judgment payload is still withheld" "$NEST_BODY" "LEAKCANARY-NEST"
-assert_contains "a nested judgment finding is counted" "$NEST_BODY" "1 judgment"
+emit_case withheld-nested
+assert_not_contains "a nested judgment tier is still withheld" "$BODY" "llm-suspected"
+assert_not_contains "a nested judgment payload is still withheld" "$BODY" "LEAKCANARY-NEST"
+assert_contains "a nested judgment finding is counted" "$BODY" "1 judgment"
 
 write_report withheld-padded.json '{
   "findings": [{"tier": "  not-found  ", "file": "a.md", "note": "PADCANARY",
@@ -390,13 +382,11 @@ write_report withheld-capkey.json '{
 for scase in "padded:not-found:PADCANARY" "arraytier:not-found:ARRCANARY" \
   "objtier:llm-suspected:OBJCANARY" "capkey:not-found:CAPCANARY"; do
   IFS=: read -r sname sverdict scanary <<<"$scase"
-  SOUT="$OUTDIR/withheld-$sname.md"
-  run --report "$REPORTS/withheld-$sname.json" --out "$SOUT" >/dev/null 2>&1
-  SBODY="$(cat "$SOUT")"
+  emit_case "withheld-$sname"
   assert_not_contains "a $sname tier declaration names no verdict in the file" \
-    "$SBODY" "$sverdict"
-  assert_not_contains "a $sname tier declaration leaks no payload" "$SBODY" "$scanary"
-  assert_contains "a $sname tier declaration is counted" "$SBODY" "1 judgment"
+    "$BODY" "$sverdict"
+  assert_not_contains "a $sname tier declaration leaks no payload" "$BODY" "$scanary"
+  assert_contains "a $sname tier declaration is counted" "$BODY" "1 judgment"
 done
 
 assert_not_contains "an array-tier searched surface never reaches the file" \
@@ -407,13 +397,11 @@ assert_not_contains "a capitalized-key searched surface never reaches the file" 
 write_report unparsed-prose-tier.json '{
   "findings": [{"file": "a.md", "note": "PROSECANARY mentions llm-suspected in prose"}]
 }'
-PROSE="$OUTDIR/unparsed-prose-tier.md"
-run --report "$REPORTS/unparsed-prose-tier.json" --out "$PROSE" >/dev/null 2>&1
-PROSE_BODY="$(cat "$PROSE")"
+emit_case unparsed-prose-tier
 assert_contains "a verdict name in free text is not a tier declaration" \
-  "$PROSE_BODY" "PROSECANARY"
+  "$BODY" "PROSECANARY"
 assert_contains "such a record is reported as unmapped, not withheld" \
-  "$PROSE_BODY" "Unmapped: 1"
+  "$BODY" "Unmapped: 1"
 
 write_report withheld-with-rule.json '{
   "counts": {"files": 2},
@@ -423,14 +411,12 @@ write_report withheld-with-rule.json '{
      "days_over": 424}
   ]
 }'
-WRULE="$OUTDIR/withheld-with-rule.md"
-run --report "$REPORTS/withheld-with-rule.json" --out "$WRULE" >/dev/null 2>&1
-RULE_BODY="$(cat "$WRULE")"
+emit_case withheld-with-rule
 assert_not_contains "a judgment tier on a stamp rule is still withheld" \
-  "$RULE_BODY" "llm-suspected"
+  "$BODY" "llm-suspected"
 assert_eq "a judgment tier on a stamp rule emits no relay row" \
-  "$(grep -c '^| [0-9]' "$WRULE")" "0"
-assert_contains "a judgment tier on a stamp rule is counted" "$RULE_BODY" "1 judgment"
+  "$ROWS" "0"
+assert_contains "a judgment tier on a stamp rule is counted" "$BODY" "1 judgment"
 
 write_report gate-capkey.json '{
   "findings": [{"Tier": "not-found", "file": "a.md", "note": "GATECAP"}]
@@ -446,11 +432,10 @@ write_report gate-verdict.json '{
 }'
 
 for gname in capkey arraytier padded verdict; do
-  GOUT="$OUTDIR/gate-$gname.md"
-  run --report "$REPORTS/gate-$gname.json" --out "$GOUT" >/dev/null 2>&1
+  emit_case "gate-$gname"
   assert_exit "an evasively spelled not-found with no searched array exits 3 ($gname)" \
-    "$?" "3"
-  assert_no_file "the refused $gname sidecar writes nothing" "$GOUT"
+    "$CASE_EXIT" "3"
+  assert_no_file "the refused $gname sidecar writes nothing" "$CASE_OUT"
 done
 
 write_report gate-unrelated.json '{
@@ -461,9 +446,8 @@ write_report gate-unrelated.json '{
     "xref": {"tier": "prior run said not-found"}
   }]
 }'
-GUN="$OUTDIR/gate-unrelated.md"
-run --report "$REPORTS/gate-unrelated.json" --out "$GUN" >/dev/null 2>&1
-assert_exit "a not-found named outside the declared tier is not gated" "$?" "0"
+emit_case gate-unrelated
+assert_exit "a not-found named outside the declared tier is not gated" "$CASE_EXIT" "0"
 
 write_report verdict-string.json '{
   "counts": {"files": 2},
@@ -494,19 +478,17 @@ for vc in "string:not-found:VSTRCANARY" "array:llm-suspected:VARRCANARY" \
   "deep:llm-suspected:VDEEPCANARY" "cased:llm-suspected:VCASECANARY" \
   "on-stamp:llm-suspected:none"; do
   IFS=: read -r vn vv vk <<<"$vc"
-  VO="$OUTDIR/verdict-$vn.md"
-  run --report "$REPORTS/verdict-$vn.json" --out "$VO" >/dev/null 2>&1
-  VB="$(cat "$VO")"
+  emit_case "verdict-$vn"
   assert_eq "a whole-verdict declaration emits no relay row ($vn)" \
-    "$(grep -c '^| [0-9]' "$VO")" "0"
+    "$ROWS" "0"
   assert_not_contains "a whole-verdict declaration names no verdict in the file ($vn)" \
-    "$VB" "$vv"
+    "$BODY" "$vv"
   assert_not_contains "a whole-verdict declaration opens no Unparsed section ($vn)" \
-    "$VB" "## Unparsed"
+    "$BODY" "## Unparsed"
   assert_contains "a whole-verdict declaration is counted as judgment ($vn)" \
-    "$VB" "1 judgment"
+    "$BODY" "1 judgment"
   if [[ "$vk" != "none" ]]; then
-    assert_not_contains "a whole-verdict declaration leaks no payload ($vn)" "$VB" "$vk"
+    assert_not_contains "a whole-verdict declaration leaks no payload ($vn)" "$BODY" "$vk"
   fi
 done
 
@@ -520,13 +502,12 @@ write_report verdict-beside-confirmed.json '{
     "verdict": {"prior": "llm-suspected", "agents": 2}
   }]
 }'
-VBC="$OUTDIR/verdict-beside-confirmed.md"
-run --report "$REPORTS/verdict-beside-confirmed.json" --out "$VBC" >/dev/null 2>&1
-assert_exit "a declared tier beside a judges verdict exits 0" "$?" "0"
+emit_case verdict-beside-confirmed
+assert_exit "a declared tier beside a judges verdict exits 0" "$CASE_EXIT" "0"
 assert_eq "a declared fingerprint-confirmed tier wins over a verdict beside it" \
-  "$(grep -c '^| [0-9]' "$VBC")" "1"
+  "$ROWS" "1"
 assert_not_contains "and the copy is not counted as a judgment finding" \
-  "$(cat "$VBC")" "judgment findings"
+  "$BODY" "judgment findings"
 
 write_report verdict-superseded.json '{
   "counts": {"files": 2},
@@ -538,11 +519,10 @@ write_report verdict-superseded.json '{
     "verdict": {"superseded_by": "not-found"}
   }]
 }'
-VSUP="$OUTDIR/verdict-superseded.md"
-run --report "$REPORTS/verdict-superseded.json" --out "$VSUP" >/dev/null 2>&1
-assert_exit "a superseded outcome beside a declared tier refuses nothing" "$?" "0"
+emit_case verdict-superseded
+assert_exit "a superseded outcome beside a declared tier refuses nothing" "$CASE_EXIT" "0"
 assert_eq "and the confirmed copy still reaches the relay" \
-  "$(grep -c '^| [0-9]' "$VSUP")" "1"
+  "$ROWS" "1"
 
 write_report tier-unusable-null.json '{
   "counts": {"files": 2},
@@ -563,15 +543,13 @@ write_report tier-unusable-word.json '{
 for uu in "null:not-found:UNUSABLENULL" "empty:source-fetched-similar:UNUSABLEEMPTY" \
   "word:llm-suspected:UNUSABLEWORD"; do
   IFS=: read -r un uv uk <<<"$uu"
-  UO="$OUTDIR/tier-unusable-$un.md"
-  run --report "$REPORTS/tier-unusable-$un.json" --out "$UO" >/dev/null 2>&1
-  UB="$(cat "$UO")"
+  emit_case "tier-unusable-$un"
   assert_not_contains "an unusable tier does not disarm the verdict read ($un)" \
-    "$UB" "$uv"
-  assert_not_contains "an unusable tier leaks no payload ($un)" "$UB" "$uk"
+    "$BODY" "$uv"
+  assert_not_contains "an unusable tier leaks no payload ($un)" "$BODY" "$uk"
   assert_not_contains "an unusable tier opens no Unparsed section ($un)" \
-    "$UB" "## Unparsed"
-  assert_contains "an unusable tier is counted, not dropped ($un)" "$UB" "1 judgment"
+    "$BODY" "## Unparsed"
+  assert_contains "an unusable tier is counted, not dropped ($un)" "$BODY" "1 judgment"
 done
 
 write_report verdict-tier-unusable-word.json '{
@@ -600,26 +578,23 @@ for vu in "word:not-found:VUWORDCANARY" "null:llm-suspected:VUNULLCANARY" \
   "blank:source-fetched-similar:VUBLANKCANARY" \
   "sni:source-not-identified:VUSNICANARY"; do
   IFS=: read -r vun vuv vuk <<<"$vu"
-  VUO="$OUTDIR/verdict-tier-unusable-$vun.md"
-  run --report "$REPORTS/verdict-tier-unusable-$vun.json" --out "$VUO" >/dev/null 2>&1
-  VUB="$(cat "$VUO")"
+  emit_case "verdict-tier-unusable-$vun"
   assert_eq "an unusable verdict.tier emits no relay row ($vun)" \
-    "$(grep -c '^| [0-9]' "$VUO")" "0"
+    "$ROWS" "0"
   assert_not_contains "an unusable verdict.tier does not hide the outcome ($vun)" \
-    "$VUB" "$vuv"
-  assert_not_contains "an unusable verdict.tier leaks no payload ($vun)" "$VUB" "$vuk"
+    "$BODY" "$vuv"
+  assert_not_contains "an unusable verdict.tier leaks no payload ($vun)" "$BODY" "$vuk"
   assert_not_contains "an unusable verdict.tier opens no Unparsed section ($vun)" \
-    "$VUB" "## Unparsed"
-  assert_contains "an unusable verdict.tier is counted ($vun)" "$VUB" "1 judgment"
+    "$BODY" "## Unparsed"
+  assert_contains "an unusable verdict.tier is counted ($vun)" "$BODY" "1 judgment"
 done
 
 write_report verdict-tier-unusable-gate.json '{
   "counts": {"files": 2},
   "findings": [{"verdict": {"tier": "pending", "result": "not-found"}, "file": "vg.md"}]
 }'
-run --report "$REPORTS/verdict-tier-unusable-gate.json" \
-  --out "$OUTDIR/verdict-tier-unusable-gate.md" >/dev/null 2>&1
-assert_exit "an unusable verdict.tier does not let a not-found skip the gate" "$?" "3"
+emit_case verdict-tier-unusable-gate
+assert_exit "an unusable verdict.tier does not let a not-found skip the gate" "$CASE_EXIT" "3"
 
 write_report verdict-tier-unusable-stamp.json '{
   "counts": {"files": 2},
@@ -628,20 +603,18 @@ write_report verdict-tier-unusable-stamp.json '{
                 "verdict": {"tier": "pending", "result": "not-found"},
                 "searched": ["https://vs2.example/u"]}]
 }'
-VUS="$OUTDIR/verdict-tier-unusable-stamp.md"
-run --report "$REPORTS/verdict-tier-unusable-stamp.json" --out "$VUS" >/dev/null 2>&1
+emit_case verdict-tier-unusable-stamp
 assert_eq "a stamp rule carrying a smuggled outcome emits no relay row" \
-  "$(grep -c '^| [0-9]' "$VUS")" "0"
-assert_contains "and it is counted as withheld" "$(cat "$VUS")" "1 judgment"
+  "$ROWS" "0"
+assert_contains "and it is counted as withheld" "$BODY" "1 judgment"
 
 write_report tier-unusable-ungated.json '{
   "counts": {"files": 2},
   "findings": [{"rule": "attribution/audit/rule-future", "tier": "pending",
                 "verdict": "not-found", "excerpt": "UNUSABLEGATE"}]
 }'
-run --report "$REPORTS/tier-unusable-ungated.json" \
-  --out "$OUTDIR/tier-unusable-ungated.md" >/dev/null 2>&1
-assert_exit "an unusable tier does not let a not-found skip the searched gate" "$?" "3"
+emit_case tier-unusable-ungated
+assert_exit "an unusable tier does not let a not-found skip the searched gate" "$CASE_EXIT" "3"
 
 write_report verdict-child-confirmed.json '{
   "counts": {"files": 2},
@@ -653,12 +626,11 @@ write_report verdict-child-confirmed.json '{
     "fingerprint": {"containment": 0.9, "longest_span_words": 32}
   }]
 }'
-VCH="$OUTDIR/verdict-child-confirmed.md"
-run --report "$REPORTS/verdict-child-confirmed.json" --out "$VCH" >/dev/null 2>&1
-assert_exit "a verdict declaring a confirmed tier child refuses nothing" "$?" "0"
-assert_eq "and its copy reaches the relay" "$(grep -c '^| [0-9]' "$VCH")" "1"
+emit_case verdict-child-confirmed
+assert_exit "a verdict declaring a confirmed tier child refuses nothing" "$CASE_EXIT" "0"
+assert_eq "and its copy reaches the relay" "$ROWS" "1"
 assert_not_contains "and it is not counted as withheld" \
-  "$(cat "$VCH")" "judgment findings"
+  "$BODY" "judgment findings"
 
 write_report record-wrapped-object.json '{
   "counts": {"files": 2},
@@ -673,16 +645,14 @@ write_report record-nested-array.json '{
 for rw in "wrapped-object:not-found:WRAPOBJCANARY" "bare-string:not-found:none" \
   "nested-array:llm-suspected:none"; do
   IFS=: read -r rn rv rk <<<"$rw"
-  RO="$OUTDIR/record-$rn.md"
-  run --report "$REPORTS/record-$rn.json" --out "$RO" >/dev/null 2>&1
-  RB="$(cat "$RO")"
+  emit_case "record-$rn"
   assert_not_contains "a wrapped verdict record names no verdict in the file ($rn)" \
-    "$RB" "$rv"
+    "$BODY" "$rv"
   assert_not_contains "a wrapped verdict record opens no Unparsed section ($rn)" \
-    "$RB" "## Unparsed"
-  assert_contains "a wrapped verdict record is counted ($rn)" "$RB" "1 judgment"
+    "$BODY" "## Unparsed"
+  assert_contains "a wrapped verdict record is counted ($rn)" "$BODY" "1 judgment"
   if [[ "$rk" != "none" ]]; then
-    assert_not_contains "a wrapped verdict record leaks no payload ($rn)" "$RB" "$rk"
+    assert_not_contains "a wrapped verdict record leaks no payload ($rn)" "$BODY" "$rk"
   fi
 done
 
@@ -694,12 +664,10 @@ write_report record-wrapped-benign.json '{
      "stamp_date": "2025-01-01", "window_days": 180, "days_over": 9}
   ]
 }'
-RWB="$OUTDIR/record-wrapped-benign.md"
-run --report "$REPORTS/record-wrapped-benign.json" --out "$RWB" >/dev/null 2>&1
-RWB_BODY="$(cat "$RWB")"
+emit_case record-wrapped-benign
 assert_contains "a benign wrapped record still lands in Unparsed" \
-  "$RWB_BODY" "BENIGNWRAPCANARY"
-assert_contains "and the well-formed finding beside it still relays" "$RWB_BODY" "ok.md:4"
+  "$BODY" "BENIGNWRAPCANARY"
+assert_contains "and the well-formed finding beside it still relays" "$BODY" "ok.md:4"
 
 write_report gate-verdict-searched.json '{
   "counts": {"files": 2},
@@ -723,13 +691,12 @@ write_report gate-verdict-list-searched.json '{
 }'
 for gs in verdict-searched verdict-cased-searched tier-object-searched \
   verdict-list-searched; do
-  GO="$OUTDIR/gate-$gs.md"
-  run --report "$REPORTS/gate-$gs.json" --out "$GO" >/dev/null 2>&1
+  emit_case "gate-$gs"
   assert_exit "a not-found naming its surfaces where it declared the outcome ($gs)" \
-    "$?" "0"
-  assert_file "and the accepted sidecar still writes the file ($gs)" "$GO"
+    "$CASE_EXIT" "0"
+  assert_file "and the accepted sidecar still writes the file ($gs)" "$CASE_OUT"
   assert_contains "and the finding is still withheld and counted ($gs)" \
-    "$(cat "$GO")" "1 judgment"
+    "$BODY" "1 judgment"
 done
 
 write_report neutral-published-name.json '{
@@ -739,24 +706,21 @@ write_report neutral-published-name.json '{
                 "stamp_date": "2025-01-01", "window_days": 180, "days_over": 9,
                 "searched": ["https://sn.example/u"]}]
 }'
-SNI="$OUTDIR/neutral-published-name.md"
-run --report "$REPORTS/neutral-published-name.json" --out "$SNI" >/dev/null 2>&1
-SNI_BODY="$(cat "$SNI")"
+emit_case neutral-published-name
 assert_eq "the published neutral tier emits no relay row" \
-  "$(grep -c '^| [0-9]' "$SNI")" "0"
+  "$ROWS" "0"
 assert_not_contains "the published neutral tier names no verdict in the file" \
-  "$SNI_BODY" "source-not-identified"
-assert_not_contains "the published neutral tier leaks no payload" "$SNI_BODY" "SNICANARY"
-assert_contains "the published neutral tier is counted" "$SNI_BODY" "1 judgment"
+  "$BODY" "source-not-identified"
+assert_not_contains "the published neutral tier leaks no payload" "$BODY" "SNICANARY"
+assert_contains "the published neutral tier is counted" "$BODY" "1 judgment"
 
 write_report neutral-published-ungated.json '{
   "counts": {"files": 2},
   "findings": [{"tier": "source-not-identified", "file": "sn2.md", "note": "SNI2"}]
 }'
-run --report "$REPORTS/neutral-published-ungated.json" \
-  --out "$OUTDIR/neutral-published-ungated.md" >/dev/null 2>&1
+emit_case neutral-published-ungated
 assert_exit "the published neutral tier names its surfaces like the other spelling" \
-  "$?" "3"
+  "$CASE_EXIT" "3"
 
 write_report truncated.json '{"findings": [{"rule": "x"'
 TRUNC_ERR="$(run --report "$REPORTS/truncated.json" --out "$OUTDIR/truncated.md" 2>&1)"
@@ -779,39 +743,33 @@ write_report tier-extended.json '{
   "counts": {"files": 2},
   "findings": [{"tier": "not-found-v2", "file": "x.md", "note": "EXTENDEDCANARY"}]
 }'
-EXT="$OUTDIR/tier-extended.md"
-run --report "$REPORTS/tier-extended.json" --out "$EXT" >/dev/null 2>&1
-assert_exit "an extended tier name is not a not-found finding to gate" "$?" "0"
-EXT_BODY="$(cat "$EXT")"
-assert_contains "an extended tier name still opens Unparsed" "$EXT_BODY" "## Unparsed"
-assert_contains "an extended tier name keeps its raw text" "$EXT_BODY" "EXTENDEDCANARY"
-assert_contains "an extended tier name is reported as unmapped" "$EXT_BODY" "Unmapped: 1"
+emit_case tier-extended
+assert_exit "an extended tier name is not a not-found finding to gate" "$CASE_EXIT" "0"
+assert_contains "an extended tier name still opens Unparsed" "$BODY" "## Unparsed"
+assert_contains "an extended tier name keeps its raw text" "$BODY" "EXTENDEDCANARY"
+assert_contains "an extended tier name is reported as unmapped" "$BODY" "Unmapped: 1"
 assert_not_contains "an extended tier name is not counted as withheld" \
-  "$EXT_BODY" "judgment findings"
+  "$BODY" "judgment findings"
 
 write_report tier-extended-llm.json '{
   "counts": {"files": 2},
   "findings": [{"tier": "llm-suspected-review", "file": "x.md", "note": "EXTLLMCANARY"}]
 }'
-EXTL="$OUTDIR/tier-extended-llm.md"
-run --report "$REPORTS/tier-extended-llm.json" --out "$EXTL" >/dev/null 2>&1
-EXTL_BODY="$(cat "$EXTL")"
+emit_case tier-extended-llm
 assert_contains "a suffixed llm tier name stays visible in Unparsed" \
-  "$EXTL_BODY" "EXTLLMCANARY"
+  "$BODY" "EXTLLMCANARY"
 assert_contains "a suffixed llm tier name is reported as unmapped" \
-  "$EXTL_BODY" "Unmapped: 1"
+  "$BODY" "Unmapped: 1"
 
 write_report tier-deep-wrapper.json '{
   "findings": [{"tier": {"history": [{"name": "  LLM-Suspected  "}]}, "file": "x.md",
                 "note": "DEEPWRAPCANARY"}]
 }'
-DW="$OUTDIR/tier-deep-wrapper.md"
-run --report "$REPORTS/tier-deep-wrapper.json" --out "$DW" >/dev/null 2>&1
-DW_BODY="$(cat "$DW")"
+emit_case tier-deep-wrapper
 assert_not_contains "a verdict wrapped two containers deep is still withheld" \
-  "${DW_BODY,,}" "llm-suspected"
-assert_not_contains "a deeply wrapped verdict leaks no payload" "$DW_BODY" "DEEPWRAPCANARY"
-assert_contains "a deeply wrapped verdict is counted" "$DW_BODY" "1 judgment"
+  "${BODY,,}" "llm-suspected"
+assert_not_contains "a deeply wrapped verdict leaks no payload" "$BODY" "DEEPWRAPCANARY"
+assert_contains "a deeply wrapped verdict is counted" "$BODY" "1 judgment"
 
 write_report tier-invisible-zwsp.json '{
   "findings": [{"tier": "\u200bnot-found\ufeff", "file": "x.md", "note": "INVIS-ZWSP",
@@ -862,15 +820,13 @@ for iv in "zwsp:not-found:INVIS-ZWSP" "zwnj:not-found:INVIS-ZWNJ" \
   "interior2:source-fetched-similar:INVIS-INTERIOR2" \
   "vs16:not-found:INVIS-VS16" "cgj:not-found:INVIS-CGJ"; do
   IFS=: read -r ivn ivv ivk <<<"$iv"
-  IVO="$OUTDIR/tier-invisible-$ivn.md"
-  run --report "$REPORTS/tier-invisible-$ivn.json" --out "$IVO" >/dev/null 2>&1
-  IVB="$(cat "$IVO")"
+  emit_case "tier-invisible-$ivn"
   assert_eq "an invisibly padded verdict emits no relay row ($ivn)" \
-    "$(grep -c '^| [0-9]' "$IVO")" "0"
+    "$ROWS" "0"
   assert_not_contains "an invisibly padded verdict is still withheld ($ivn)" \
-    "$IVB" "$ivv"
-  assert_not_contains "an invisibly padded verdict leaks no payload ($ivn)" "$IVB" "$ivk"
-  assert_contains "an invisibly padded verdict is counted ($ivn)" "$IVB" "1 judgment"
+    "$BODY" "$ivv"
+  assert_not_contains "an invisibly padded verdict leaks no payload ($ivn)" "$BODY" "$ivk"
+  assert_contains "an invisibly padded verdict is counted ($ivn)" "$BODY" "1 judgment"
 done
 
 write_report tier-dash-u2010.json '{
@@ -887,13 +843,11 @@ write_report tier-dash-minus.json '{
 for dc in "u2010:not-found:DASH2010CANARY" "u2011:llm-suspected:DASH2011CANARY" \
   "minus:not-found:DASHMINUSCANARY"; do
   IFS=: read -r dcn dcv dck <<<"$dc"
-  DCO="$OUTDIR/tier-dash-$dcn.md"
-  run --report "$REPORTS/tier-dash-$dcn.json" --out "$DCO" >/dev/null 2>&1
-  DCB="$(cat "$DCO")"
+  emit_case "tier-dash-$dcn"
   assert_not_contains "a hyphen homoglyph is still the verdict it renders as ($dcn)" \
-    "$DCB" "$dcv"
-  assert_not_contains "a hyphen homoglyph leaks no payload ($dcn)" "$DCB" "$dck"
-  assert_contains "a hyphen homoglyph is counted ($dcn)" "$DCB" "1 judgment"
+    "$BODY" "$dcv"
+  assert_not_contains "a hyphen homoglyph leaks no payload ($dcn)" "$BODY" "$dck"
+  assert_contains "a hyphen homoglyph is counted ($dcn)" "$BODY" "1 judgment"
 done
 
 write_report tier-key-name.json '{
@@ -915,28 +869,24 @@ for kc in "tier-key-name:not-found:KEYNAMECANARY" \
   "tier-key-wrapped:llm-suspected:KEYWRAPCANARY" \
   "record-key-name:not-found:RECORDKEYCANARY"; do
   IFS=: read -r kcn kcv kck <<<"$kc"
-  KCO="$OUTDIR/$kcn.md"
-  run --report "$REPORTS/$kcn.json" --out "$KCO" >/dev/null 2>&1
-  KCB="$(cat "$KCO")"
+  emit_case "$kcn"
   assert_not_contains "a verdict spelled as a key is still a verdict ($kcn)" \
-    "$KCB" "$kcv"
-  assert_not_contains "a verdict spelled as a key leaks no payload ($kcn)" "$KCB" "$kck"
+    "$BODY" "$kcv"
+  assert_not_contains "a verdict spelled as a key leaks no payload ($kcn)" "$BODY" "$kck"
   assert_not_contains "a verdict spelled as a key opens no Unparsed section ($kcn)" \
-    "$KCB" "## Unparsed"
-  assert_contains "a verdict spelled as a key is counted ($kcn)" "$KCB" "1 judgment"
+    "$BODY" "## Unparsed"
+  assert_contains "a verdict spelled as a key is counted ($kcn)" "$BODY" "1 judgment"
 done
 
 write_report record-invisible-wrapped.json '{
   "counts": {"files": 2},
   "findings": [["llm-suspected\ufe0f", "WRAPINVISCANARY"]]
 }'
-RIW="$OUTDIR/record-invisible-wrapped.md"
-run --report "$REPORTS/record-invisible-wrapped.json" --out "$RIW" >/dev/null 2>&1
-RIW_BODY="$(cat "$RIW")"
+emit_case record-invisible-wrapped
 assert_not_contains "an invisibly spelled verdict in a wrapped record is withheld" \
-  "$RIW_BODY" "## Unparsed"
-assert_not_contains "and it leaks no payload" "$RIW_BODY" "WRAPINVISCANARY"
-assert_contains "and it is counted" "$RIW_BODY" "1 judgment"
+  "$BODY" "## Unparsed"
+assert_not_contains "and it leaks no payload" "$BODY" "WRAPINVISCANARY"
+assert_contains "and it is counted" "$BODY" "1 judgment"
 
 write_report tier-visible-space.json '{
   "counts": {"files": 2},
@@ -948,11 +898,10 @@ write_report tier-visible-accent.json '{
 }'
 for vz in "space:VISIBLESPACECANARY" "accent:VISIBLEACCENTCANARY"; do
   IFS=: read -r vzn vzk <<<"$vz"
-  VZO="$OUTDIR/tier-visible-$vzn.md"
-  run --report "$REPORTS/tier-visible-$vzn.json" --out "$VZO" >/dev/null 2>&1
-  assert_exit "a rendering character inside the name is not stripped ($vzn)" "$?" "0"
+  emit_case "tier-visible-$vzn"
+  assert_exit "a rendering character inside the name is not stripped ($vzn)" "$CASE_EXIT" "0"
   assert_contains "and the record keeps the unknown-tier appendix path ($vzn)" \
-    "$(cat "$VZO")" "$vzk"
+    "$BODY" "$vzk"
 done
 
 write_report tier-freetext.json '{
@@ -965,16 +914,14 @@ write_report tier-freetext.json '{
     "verdict": {"tier": "the llm-suspected nomination was overruled by review"}
   }]
 }'
-FT="$OUTDIR/tier-freetext.md"
-run --report "$REPORTS/tier-freetext.json" --out "$FT" >/dev/null 2>&1
-assert_exit "a review note in an allowlisted tier field exits 0" "$?" "0"
-FT_BODY="$(cat "$FT")"
+emit_case tier-freetext
+assert_exit "a review note in an allowlisted tier field exits 0" "$CASE_EXIT" "0"
 assert_eq "a review note in verdict.tier does not withhold the copy" \
-  "$(grep -c '^| [0-9]' "$FT")" "1"
+  "$ROWS" "1"
 assert_contains "the surviving copy is counted as relay-eligible" \
-  "$FT_BODY" "Relay-eligible findings: 1."
+  "$BODY" "Relay-eligible findings: 1."
 assert_not_contains "the surviving copy is not counted as a judgment finding" \
-  "$FT_BODY" "judgment findings"
+  "$BODY" "judgment findings"
 
 write_report tier-freetext-nf.json '{
   "counts": {"files": 2},
@@ -986,11 +933,10 @@ write_report tier-freetext-nf.json '{
     "verdict": {"tier": "human review: the not-found nomination was withdrawn"}
   }]
 }'
-FTN="$OUTDIR/tier-freetext-nf.md"
-run --report "$REPORTS/tier-freetext-nf.json" --out "$FTN" >/dev/null 2>&1
-assert_exit "a review note naming not-found is not a not-found finding" "$?" "0"
+emit_case tier-freetext-nf
+assert_exit "a review note naming not-found is not a not-found finding" "$CASE_EXIT" "0"
 assert_eq "and the copy it annotates still reaches the relay" \
-  "$(grep -c '^| [0-9]' "$FTN")" "1"
+  "$ROWS" "1"
 
 write_report eligible-capkey.json '{
   "counts": {"files": 2},
@@ -1012,14 +958,12 @@ write_report eligible-verdict.json '{
 }'
 for ecase in "capkey:ec.md:41" "verdict:ev.md:42"; do
   IFS=: read -r ename efile eline <<<"$ecase"
-  EOUT="$OUTDIR/eligible-$ename.md"
-  run --report "$REPORTS/eligible-$ename.json" --out "$EOUT" >/dev/null 2>&1
-  EBODY="$(cat "$EOUT")"
+  emit_case "eligible-$ename"
   assert_eq "fingerprint-confirmed declared at an allowlisted position relays ($ename)" \
-    "$(grep -c '^| [0-9]' "$EOUT")" "1"
-  assert_contains "the relayed row keeps its location ($ename)" "$EBODY" "$efile:$eline"
+    "$ROWS" "1"
+  assert_contains "the relayed row keeps its location ($ename)" "$BODY" "$efile:$eline"
   assert_not_contains "it is not counted as declaring no confirmed tier ($ename)" \
-    "$EBODY" "Not relay-eligible"
+    "$BODY" "Not relay-eligible"
 done
 
 write_report malformed-mixed.json '{
@@ -1037,17 +981,15 @@ write_report malformed-mixed.json '{
      "note": "MALFORMEDRULE"}
   ]
 }'
-MAL="$OUTDIR/malformed-mixed.md"
-run --report "$REPORTS/malformed-mixed.json" --out "$MAL" >/dev/null 2>&1
-assert_exit "a malformed record does not refuse the sidecar" "$?" "0"
-assert_file "the well-formed findings are still written" "$MAL"
-MAL_BODY="$(cat "$MAL")"
+emit_case malformed-mixed
+assert_exit "a malformed record does not refuse the sidecar" "$CASE_EXIT" "0"
+assert_file "the well-formed findings are still written" "$CASE_OUT"
 assert_contains "the well-formed stamp finding still reaches the relay" \
-  "$MAL_BODY" "good.md:7"
-assert_contains "a non-object record lands in Unparsed" "$MAL_BODY" "MALFORMEDARRAY"
-assert_contains "a scalar record lands in Unparsed" "$MAL_BODY" "MALFORMEDSTRING"
-assert_contains "a mistyped rule id lands in Unparsed" "$MAL_BODY" "MALFORMEDRULE"
-assert_contains "a mistyped span still emits its copy row" "$MAL_BODY" "| s.md |"
+  "$BODY" "good.md:7"
+assert_contains "a non-object record lands in Unparsed" "$BODY" "MALFORMEDARRAY"
+assert_contains "a scalar record lands in Unparsed" "$BODY" "MALFORMEDSTRING"
+assert_contains "a mistyped rule id lands in Unparsed" "$BODY" "MALFORMEDRULE"
+assert_contains "a mistyped span still emits its copy row" "$BODY" "| s.md |"
 
 write_report survive-nested-history.json '{
   "counts": {"files": 2},
@@ -1115,22 +1057,20 @@ for vcase in "nested-history:rule-verbatim-copy:s1.md:11" \
   "stamp-review:rule-stamp-expired:s5.md:15" \
   "xref:rule-trigger-less-stamp:s6.md:16"; do
   IFS=: read -r vname vrule vfile vline <<<"$vcase"
-  VOUT="$OUTDIR/survive-$vname.md"
-  run --report "$REPORTS/survive-$vname.json" --out "$VOUT" >/dev/null 2>&1
+  emit_case "survive-$vname"
   assert_exit "a relay-eligible finding with an unrelated nested tier exits 0 ($vname)" \
-    "$?" "0"
-  VBODY="$(cat "$VOUT")"
+    "$CASE_EXIT" "0"
   assert_eq "an unrelated nested tier still emits its relay row ($vname)" \
-    "$(grep -c '^| [0-9]' "$VOUT")" "1"
-  assert_contains "the surviving row names its rule ($vname)" "$VBODY" "$vrule"
+    "$ROWS" "1"
+  assert_contains "the surviving row names its rule ($vname)" "$BODY" "$vrule"
   assert_contains "the surviving row keeps its location ($vname)" \
-    "$VBODY" "$vfile:$vline"
+    "$BODY" "$vfile:$vline"
   assert_contains "the surviving finding is counted as relay-eligible ($vname)" \
-    "$VBODY" "Relay-eligible findings: 1."
+    "$BODY" "Relay-eligible findings: 1."
   assert_not_contains "a survivor is never counted as a withheld judgment ($vname)" \
-    "$VBODY" "judgment findings"
+    "$BODY" "judgment findings"
   assert_not_contains "a survivor opens no Unparsed section ($vname)" \
-    "$VBODY" "## Unparsed"
+    "$BODY" "## Unparsed"
 done
 
 write_report survive-ambiguous.json '{
@@ -1142,12 +1082,10 @@ write_report survive-ambiguous.json '{
     "searched": ["https://s7.example/u"]
   }]
 }'
-AMB="$OUTDIR/survive-ambiguous.md"
-run --report "$REPORTS/survive-ambiguous.json" --out "$AMB" >/dev/null 2>&1
-AMB_BODY="$(cat "$AMB")"
+emit_case survive-ambiguous
 assert_eq "a tier naming both a verdict and a relay tier emits no row" \
-  "$(grep -c '^| [0-9]' "$AMB")" "0"
-assert_contains "such a record is counted, never dropped" "$AMB_BODY" "1 judgment"
+  "$ROWS" "0"
+assert_contains "such a record is counted, never dropped" "$BODY" "1 judgment"
 
 write_report ineligible-copy.json '{
   "counts": {"files": 2},
@@ -1157,16 +1095,14 @@ write_report ineligible-copy.json '{
     "note": "INELIGIBLECANARY"
   }]
 }'
-INEL="$OUTDIR/ineligible-copy.md"
-run --report "$REPORTS/ineligible-copy.json" --out "$INEL" >/dev/null 2>&1
-INEL_BODY="$(cat "$INEL")"
+emit_case ineligible-copy
 assert_eq "a copy declaring no fingerprint-confirmed tier emits no row" \
-  "$(grep -c '^| [0-9]' "$INEL")" "0"
-assert_contains "it is counted as not relay-eligible" "$INEL_BODY" "Not relay-eligible: 1"
+  "$ROWS" "0"
+assert_contains "it is counted as not relay-eligible" "$BODY" "Not relay-eligible: 1"
 assert_not_contains "it is not miscounted as a judgment finding" \
-  "$INEL_BODY" "judgment findings"
+  "$BODY" "judgment findings"
 assert_not_contains "an ineligible copy still leaks no payload" \
-  "$INEL_BODY" "INELIGIBLECANARY"
+  "$BODY" "INELIGIBLECANARY"
 
 write_report stamp-unreadable-tier.json '{
   "counts": {"files": 2},
@@ -1174,13 +1110,11 @@ write_report stamp-unreadable-tier.json '{
                 "line": 3, "tier": "nоt-found", "stamp_date": "2020-01-01",
                 "window_days": 90, "days_over": 5}]
 }'
-SUT="$OUTDIR/stamp-unreadable-tier.md"
-run --report "$REPORTS/stamp-unreadable-tier.json" --out "$SUT" >/dev/null 2>&1
-SUT_BODY="$(cat "$SUT")"
+emit_case stamp-unreadable-tier
 assert_eq "a stamp rule declaring an unreadable tier emits no relay row" \
-  "$(grep -c '^| [0-9]' "$SUT")" "0"
+  "$ROWS" "0"
 assert_contains "and it is counted as not relay-eligible" \
-  "$SUT_BODY" "Not relay-eligible: 1"
+  "$BODY" "Not relay-eligible: 1"
 
 write_report stamp-benign-verdict.json '{
   "counts": {"files": 2},
@@ -1188,12 +1122,11 @@ write_report stamp-benign-verdict.json '{
                 "line": 4, "verdict": {"reviewed_by": "alice", "agents": 2},
                 "stamp_date": "2020-01-01", "window_days": 90, "days_over": 5}]
 }'
-SBV="$OUTDIR/stamp-benign-verdict.md"
-run --report "$REPORTS/stamp-benign-verdict.json" --out "$SBV" >/dev/null 2>&1
+emit_case stamp-benign-verdict
 assert_eq "a stamp rule with a benign verdict still relays" \
-  "$(grep -c '^| [0-9]' "$SBV")" "1"
+  "$ROWS" "1"
 assert_not_contains "and is not counted as ineligible" \
-  "$(cat "$SBV")" "Not relay-eligible"
+  "$BODY" "Not relay-eligible"
 
 write_report stamp-verdict-names-judgment.json '{
   "counts": {"files": 2},
@@ -1202,25 +1135,23 @@ write_report stamp-verdict-names-judgment.json '{
                 "stamp_date": "2020-01-01", "window_days": 90, "days_over": 5,
                 "searched": ["https://svj.example/u"]}]
 }'
-SVJ="$OUTDIR/stamp-verdict-names-judgment.md"
-run --report "$REPORTS/stamp-verdict-names-judgment.json" --out "$SVJ" >/dev/null 2>&1
-SVJ_BODY="$(cat "$SVJ")"
+emit_case stamp-verdict-names-judgment
 assert_eq "a stamp rule whose verdict names a judgment verdict emits no relay row" \
-  "$(grep -c '^| [0-9]' "$SVJ")" "0"
+  "$ROWS" "0"
 assert_contains "and it is counted as withheld, not as ineligible" \
-  "$SVJ_BODY" "Withheld from the relay: 1 judgment"
+  "$BODY" "Withheld from the relay: 1 judgment"
 assert_not_contains "and it takes the withheld path, not the unreadable-tier path" \
-  "$SVJ_BODY" "Not relay-eligible"
-assert_not_contains "and it leaks no payload" "$SVJ_BODY" "SVJCANARY"
+  "$BODY" "Not relay-eligible"
+assert_not_contains "and it leaks no payload" "$BODY" "SVJCANARY"
 
 write_report stamp-no-tier.json '{
   "counts": {"files": 2},
   "findings": [{"rule": "attribution/audit/rule-trigger-less-stamp", "file": "sn3.md",
                 "line": 5, "stamp_date": "2026-05-05"}]
 }'
-run --report "$REPORTS/stamp-no-tier.json" --out "$OUTDIR/stamp-no-tier.md" >/dev/null 2>&1
+emit_case stamp-no-tier
 assert_eq "a stamp rule declaring no tier relays" \
-  "$(grep -c '^| [0-9]' "$OUTDIR/stamp-no-tier.md")" "1"
+  "$ROWS" "1"
 
 write_report gate-searched-cased.json '{
   "counts": {"files": 2},
@@ -1232,14 +1163,13 @@ write_report gate-searched-cased.json '{
     {"tier": "not-found", "Searched": ["docs", "web"], "note": "GSCCANARY"}
   ]
 }'
-GSC="$OUTDIR/gate-searched-cased.md"
-run --report "$REPORTS/gate-searched-cased.json" --out "$GSC" >/dev/null 2>&1
-assert_exit "a differently-cased searched key still names its surfaces" "$?" "0"
+emit_case gate-searched-cased
+assert_exit "a differently-cased searched key still names its surfaces" "$CASE_EXIT" "0"
 assert_eq "and the relay-eligible finding beside it survives" \
-  "$(grep -c '^| [0-9]' "$GSC")" "1"
+  "$ROWS" "1"
 assert_contains "and the not-found finding is withheld and counted" \
-  "$(cat "$GSC")" "1 judgment"
-assert_not_contains "and its payload never reaches the file" "$(cat "$GSC")" "GSCCANARY"
+  "$BODY" "1 judgment"
+assert_not_contains "and its payload never reaches the file" "$BODY" "GSCCANARY"
 
 write_report unparsed-unknown-rule.json '{
   "counts": {"files": 2},
@@ -1248,12 +1178,10 @@ write_report unparsed-unknown-rule.json '{
      "note": "UNPARSEDCANARY"}
   ]
 }'
-UNK_RULE="$OUTDIR/unparsed-unknown-rule.md"
-run --report "$REPORTS/unparsed-unknown-rule.json" --out "$UNK_RULE" >/dev/null 2>&1
-UNK_RULE_BODY="$(cat "$UNK_RULE")"
-assert_contains "an unknown rule id still opens Unparsed" "$UNK_RULE_BODY" "## Unparsed"
-assert_contains "an unknown rule id keeps its raw text" "$UNK_RULE_BODY" "UNPARSEDCANARY"
-assert_contains "an unknown rule id is reported as unmapped" "$UNK_RULE_BODY" "Unmapped: 1"
+emit_case unparsed-unknown-rule
+assert_contains "an unknown rule id still opens Unparsed" "$BODY" "## Unparsed"
+assert_contains "an unknown rule id keeps its raw text" "$BODY" "UNPARSEDCANARY"
+assert_contains "an unknown rule id is reported as unmapped" "$BODY" "Unmapped: 1"
 
 write_report unparsed-unknown-tier.json '{
   "counts": {"files": 2},
@@ -1261,19 +1189,16 @@ write_report unparsed-unknown-tier.json '{
     {"tier": "some-future-verdict", "file": "g.md", "note": "UNKNOWNTIERCANARY"}
   ]
 }'
-UNK_TIER="$OUTDIR/unparsed-unknown-tier.md"
-run --report "$REPORTS/unparsed-unknown-tier.json" --out "$UNK_TIER" >/dev/null 2>&1
-UNK_TIER_BODY="$(cat "$UNK_TIER")"
-assert_contains "an unknown tier still opens Unparsed" "$UNK_TIER_BODY" "## Unparsed"
-assert_contains "an unknown tier keeps its raw text" "$UNK_TIER_BODY" "UNKNOWNTIERCANARY"
-assert_contains "an unknown tier is reported as unmapped" "$UNK_TIER_BODY" "Unmapped: 1"
+emit_case unparsed-unknown-tier
+assert_contains "an unknown tier still opens Unparsed" "$BODY" "## Unparsed"
+assert_contains "an unknown tier keeps its raw text" "$BODY" "UNKNOWNTIERCANARY"
+assert_contains "an unknown tier is reported as unmapped" "$BODY" "Unmapped: 1"
 
-EMPTY="$OUTDIR/empty.md"
-run --report "$REPORTS/empty.json" --out "$EMPTY" >/dev/null 2>&1
-assert_exit "a zero-finding run still exits 0" "$?" "0"
-assert_file "a zero-finding run still writes the file" "$EMPTY"
-assert_contains "coverage is reported even with no findings" "$(cat "$EMPTY")" "## Surfaces"
-assert_contains "the surfaces line names the corpus size" "$(cat "$EMPTY")" "10"
+emit_case empty
+assert_exit "a zero-finding run still exits 0" "$CASE_EXIT" "0"
+assert_file "a zero-finding run still writes the file" "$CASE_OUT"
+assert_contains "coverage is reported even with no findings" "$BODY" "## Surfaces"
+assert_contains "the surfaces line names the corpus size" "$BODY" "10"
 
 RS_BASE='{
   "rule": "attribution/audit/rule-restated-upstream-fact",
@@ -1286,61 +1211,57 @@ RS_BASE='{
 
 rs_case() {
   jq -c "$2" <<<"$RS_BASE" | jq -s '{counts: {files: 2}, findings: .}' >"$REPORTS/$1.json"
-  RS_OUT="$OUTDIR/$1.md"
-  run --report "$REPORTS/$1.json" --out "$RS_OUT" >/dev/null 2>&1
-  RS_EXIT=$?
-  RS_BODY="$(cat "$RS_OUT" 2>/dev/null)"
-  RS_ROWS="$(grep -c '^| [0-9]' "$RS_OUT" 2>/dev/null)"
+  emit_case "$1"
 }
 rs_withheld() {
   rs_case "$2" "$3"
-  assert_exit "$1: the run still exits 0" "$RS_EXIT" "0"
-  assert_eq "$1: no row" "$RS_ROWS" "0"
-  assert_contains "$1: counted as withheld" "$RS_BODY" "Withheld from the relay: 1 judgment"
-  assert_not_contains "$1: not sent to Unparsed" "$RS_BODY" "## Unparsed"
-  assert_not_contains "$1: no grade leaks" "$RS_BODY" "RSGRADECANARY"
-  assert_not_contains "$1: no review leaks" "$RS_BODY" "RSREVIEWCANARY"
+  assert_exit "$1: the run still exits 0" "$CASE_EXIT" "0"
+  assert_eq "$1: no row" "$ROWS" "0"
+  assert_contains "$1: counted as withheld" "$BODY" "Withheld from the relay: 1 judgment"
+  assert_not_contains "$1: not sent to Unparsed" "$BODY" "## Unparsed"
+  assert_not_contains "$1: no grade leaks" "$BODY" "RSGRADECANARY"
+  assert_not_contains "$1: no review leaks" "$BODY" "RSREVIEWCANARY"
 }
 
 rs_case rs-relay '.'
-assert_eq "a unanimous survived restated fact is one row" "$RS_ROWS" "1"
-assert_contains "the row leads with the qualified rule id" "$RS_BODY" \
+assert_eq "a unanimous survived restated fact is one row" "$ROWS" "1"
+assert_contains "the row leads with the qualified rule id" "$BODY" \
   "attribution/audit/rule-restated-upstream-fact: restates a fact"
-assert_contains "the fired values are the panel size and the refutation outcome" "$RS_BODY" \
+assert_contains "the fired values are the panel size and the refutation outcome" "$BODY" \
   "unanimous panel of 3 samples, refutation survived"
-assert_contains "the tier is IMPORTANT and Confidence is omitted" "$RS_BODY" \
+assert_contains "the tier is IMPORTANT and Confidence is omitted" "$BODY" \
   "| 1 | IMPORTANT |  | rs.md:7 | attribution:audit |"
-assert_contains "the excerpt pipe is escaped" "$RS_BODY" 'RSEXCERPT a\|b'
-assert_contains "the relayed count is one" "$RS_BODY" "Relay-eligible findings: 1."
-assert_not_contains "no withheld count on a clean relay" "$RS_BODY" "Withheld from the relay"
+assert_contains "the excerpt pipe is escaped" "$BODY" 'RSEXCERPT a\|b'
+assert_contains "the relayed count is one" "$BODY" "Relay-eligible findings: 1."
+assert_not_contains "no withheld count on a clean relay" "$BODY" "Withheld from the relay"
 for leaked in llm-suspected source-fetched-similar not-found fingerprint-confirmed \
   STANDS SURVIVES RSGRADECANARY RSREVIEWCANARY; do
-  assert_not_contains "the relayed file never carries $leaked" "$RS_BODY" "$leaked"
+  assert_not_contains "the relayed file never carries $leaked" "$BODY" "$leaked"
 done
 
 rs_case rs-relay-fetched '.tier = "source-fetched-similar" | .source = {"url": "https://rs.example/page"}'
-assert_eq "a survived restated fact at the fetched-source tier relays" "$RS_ROWS" "1"
-assert_contains "the source it was compared with is named" "$RS_BODY" "; source https://rs.example/page"
-assert_not_contains "and the tier name still does not appear" "$RS_BODY" "source-fetched-similar"
+assert_eq "a survived restated fact at the fetched-source tier relays" "$ROWS" "1"
+assert_contains "the source it was compared with is named" "$BODY" "; source https://rs.example/page"
+assert_not_contains "and the tier name still does not appear" "$BODY" "source-fetched-similar"
 
 rs_case rs-relay-notfound '.tier = "not-found" | .searched = ["RSSEARCHED-1", "RSSEARCHED-2"]'
-assert_eq "a survived restated fact whose source search ended not-found relays" "$RS_ROWS" "1"
-assert_not_contains "and the searched surfaces stay out of the file" "$RS_BODY" "RSSEARCHED"
+assert_eq "a survived restated fact whose source search ended not-found relays" "$ROWS" "1"
+assert_not_contains "and the searched surfaces stay out of the file" "$BODY" "RSSEARCHED"
 
 rs_case rs-notfound-unlisted '.tier = "not-found"'
-assert_exit "a not-found restated fact naming no surfaces is still refused" "$RS_EXIT" "3"
+assert_exit "a not-found restated fact naming no surfaces is still refused" "$CASE_EXIT" "3"
 
 rs_case rs-relay-no-tier 'del(.tier)'
-assert_eq "the declared tier plays no part: a record declaring none relays" "$RS_ROWS" "1"
+assert_eq "the declared tier plays no part: a record declaring none relays" "$ROWS" "1"
 rs_case rs-relay-folded '.rubric.verdict = "  stands " | .review.verdict = "Survives"'
-assert_eq "a verdict spelled in another case still reads as the name it shows" "$RS_ROWS" "1"
+assert_eq "a verdict spelled in another case still reads as the name it shows" "$ROWS" "1"
 
 rs_case rs-relay-odd-values \
   '.rubric.samples = {"x": "llm-suspected"} | .source = {"url": {"tier": "not-found"}} | .excerpt = {"tier": "source-fetched-similar"}'
-assert_eq "a record whose cell values are the wrong type still relays" "$RS_ROWS" "1"
-assert_contains "the panel size falls back to a question mark" "$RS_BODY" "unanimous panel of ? samples"
+assert_eq "a record whose cell values are the wrong type still relays" "$ROWS" "1"
+assert_contains "the panel size falls back to a question mark" "$BODY" "unanimous panel of ? samples"
 for leaked in llm-suspected source-fetched-similar not-found; do
-  assert_not_contains "a wrong-typed value never carries $leaked into the file" "$RS_BODY" "$leaked"
+  assert_not_contains "a wrong-typed value never carries $leaked into the file" "$BODY" "$leaked"
 done
 
 rs_withheld "a split panel" rs-split '.rubric.unanimous = false'
@@ -1377,20 +1298,19 @@ write_report rs-copy-with-outcome.json "{
     \"review\": {\"agents\": 1, \"verdict\": \"SURVIVES\"}
   }]
 }"
-run --report "$REPORTS/rs-copy-with-outcome.json" --out "$OUTDIR/rs-copy-with-outcome.md" >/dev/null 2>&1
+emit_case rs-copy-with-outcome
 assert_eq "a copy finding carrying a survived outcome is still withheld" \
-  "$(grep -c '^| [0-9]' "$OUTDIR/rs-copy-with-outcome.md")" "0"
-assert_contains "and is counted as withheld" "$(cat "$OUTDIR/rs-copy-with-outcome.md")" \
+  "$ROWS" "0"
+assert_contains "and is counted as withheld" "$BODY" \
   "Withheld from the relay: 1 judgment"
 
 jq --argjson rs "$RS_BASE" '.findings += [$rs]' "$REPORTS/full.json" >"$REPORTS/rs-mixed.json"
-run --report "$REPORTS/rs-mixed.json" --out "$OUTDIR/rs-mixed.md" >/dev/null 2>&1
-RS_MIXED="$(cat "$OUTDIR/rs-mixed.md")"
-assert_eq "the four relay rules give four rows" "$(grep -c '^| [0-9]' "$OUTDIR/rs-mixed.md")" "4"
-assert_contains "the withheld count is unchanged by the new rule" "$RS_MIXED" \
+emit_case rs-mixed
+assert_eq "the four relay rules give four rows" "$ROWS" "4"
+assert_contains "the withheld count is unchanged by the new rule" "$BODY" \
   "Withheld from the relay: 2 judgment"
-RS_ROW="$(grep '^| [0-9].*rule-restated-upstream-fact' "$OUTDIR/rs-mixed.md")"
-RS_COPY_ROW="$(grep '^| [0-9].*rule-verbatim-copy' "$OUTDIR/rs-mixed.md")"
+RS_ROW="$(grep '^| [0-9].*rule-restated-upstream-fact' "$CASE_OUT")"
+RS_COPY_ROW="$(grep '^| [0-9].*rule-verbatim-copy' "$CASE_OUT")"
 assert_match "the restated row ranks last" "$RS_ROW" '^\| 4 \|'
 assert_contains "the copy row keeps Confidence high" "$RS_COPY_ROW" "| high |"
 assert_contains "the copy row still names the fix flow" "$RS_COPY_ROW" '/attribution:audit fix'
@@ -1401,7 +1321,7 @@ assert_not_contains "the restated remedy never names the fix flow" "$RS_ROW" '/a
 assert_not_contains "nor the sweep flow" "$RS_ROW" '/attribution:audit sweep'
 assert_not_contains "nor a remediating invocation of any kind" "$RS_ROW" "remediated by"
 assert_not_contains "and the stamp rows do not carry the restated remedy" \
-  "$(grep '^| [0-9].*rule-stamp-expired' "$OUTDIR/rs-mixed.md")" "pointer at the point of use"
+  "$(grep '^| [0-9].*rule-stamp-expired' "$CASE_OUT")" "pointer at the point of use"
 
 DUP="$OUTDIR/dup.md"
 run --report "$REPORTS/full.json" --out "$DUP" >/dev/null 2>&1
@@ -1430,8 +1350,7 @@ write_report abs.json "{
     }
   ]
 }"
-ABS="$OUTDIR/abs.md"
-run --report "$REPORTS/abs.json" --out "$ABS" >/dev/null 2>&1
+emit_case abs
 
 attribution_root_spelling_reaches_an_anchor() {
   local top alt
@@ -1443,8 +1362,8 @@ attribution_root_spelling_reaches_an_anchor() {
 }
 
 if attribution_root_spelling_reaches_an_anchor; then
-  assert_contains "an absolute path is relativized" "$(cat "$ABS")" "| docs/page.md:7 |"
-  assert_not_contains "the repo root does not survive into Location" "$(cat "$ABS")" "$REPO/docs"
+  assert_contains "an absolute path is relativized" "$BODY" "| docs/page.md:7 |"
+  assert_not_contains "the repo root does not survive into Location" "$BODY" "$REPO/docs"
 else
   skip "an absolute path is relativized" \
     'the fixture root has a third spelling git never reports, so no anchor names it'
