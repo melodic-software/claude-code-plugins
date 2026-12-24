@@ -222,7 +222,7 @@ UNTRACKED=()
 build_tree_index() {
   local b src copy suite
   if ! git ls-files --cached --others --exclude-standard >"$WORK_DIR/all-files" ||
-    ! awk '{ sub(/.*\//, ""); if (++count[$0] == 2) print }' "$WORK_DIR/all-files" >"$WORK_DIR/ambiguous"; then
+    ! printf '%s\n' "${changed[@]}" | awk '{ sub(/.*\//, "") } /^[^._-]+$/ || (FILENAME == ARGV[1] && ++count[$0] == 2)' "$WORK_DIR/all-files" - >"$WORK_DIR/ambiguous"; then
     echo "error: listing the tree failed." >&2
     exit 2
   fi
@@ -231,8 +231,8 @@ build_tree_index() {
     exit 2
   fi
   [[ -s "$WORK_DIR/untracked-code" ]] && UNTRACKED=(--untracked)
-  awk -v s="$STRUCTURAL_BASENAMES" '{ b = $0; sub(/.*\//, "", b) } NR == FNR { n[b]++; next }
-    n[b] > 1 || b == "__init__.py" || index(s, " " b " ")' "$WORK_DIR/all-files" "$WORK_DIR/all-files" \
+  awk -v s="$STRUCTURAL_BASENAMES" 'FILENAME == ARGV[1] { ambiguous[$0]; next } { b = $0; sub(/.*\//, "", b) }
+    b in ambiguous || b == "__init__.py" || index(s, " " b " ")' "$WORK_DIR/ambiguous" "$WORK_DIR/all-files" \
     >"$WORK_DIR/resolvable-files" || {
     echo "error: listing the files of the resolvable names failed." >&2
     exit 2
