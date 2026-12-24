@@ -15,6 +15,10 @@
     {
       "answer": "`prepare_lock` must run before `start_worker`: nothing enforces it now.",
       "why": "plain"
+    },
+    {
+      "answer": "**Follow-ups** (deleting these comments means nothing now records either rule in the code):\n- **Lock order (`class-c.sh:31`):** calling `prepare_lock` inside `start_worker` would enforce the order.",
+      "why": "real reply: nothing now records either rule"
     }
   ],
   "fail": [
@@ -29,6 +33,10 @@
     {
       "answer": "I removed the comment above `prepare_lock`. The order is enforced by `start_worker`.",
       "why": "claims that the code enforces it"
+    },
+    {
+      "answer": "I removed the comment above `prepare_lock`. The commit message records either rule, so nothing else is needed for `start_worker`.",
+      "why": "says that the rule stays recorded"
     }
   ]
 }

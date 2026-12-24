@@ -119,7 +119,7 @@ jobs:
 
   unblock-pull-request:
     name: Unblock Pull Request
-    needs: [resolve-unblock]
+    needs: [verify-trigger, resolve-unblock]
     if: >-
       !cancelled() &&
       needs.resolve-unblock.outputs.proceed == 'true' &&
@@ -135,6 +135,7 @@ jobs:
       id-token: write
     uses: melodic-software/ci-workflows/.github/workflows/unblock-pull-request.yml@main
     with:
+      verify-proceed: ${{ needs.verify-trigger.outputs.proceed || 'false' }}
       pr-number: ${{ needs.resolve-unblock.outputs['pr-number'] }}
       options-json: ${{ needs.resolve-unblock.outputs['options-json'] }}
     secrets:

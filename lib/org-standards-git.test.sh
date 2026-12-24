@@ -326,7 +326,7 @@ if command -v python3 >/dev/null 2>&1 && command -v openssl >/dev/null 2>&1 && c
   )
   assert_eq "a configured host that redirects is not followed: no credential is asked for, the target host is never reached, and the reader says to name the new location" \
     "yes|0|0|1|1" \
-    "$(yn test -s "$PRIV/redirect.log")|$(wc -l <"$CRED_LOG")|$(($(wc -l <"$PRIV/server.log") - served))|$(grep -cxF 'org-standards: acme/standards answered with a redirect (for example, it was renamed or moved), which is not followed; set standards_repository to its new location' <<<"$redir_out")|$(grep -cx 'exit=4' <<<"$redir_out")"
+    "$(yn test -s "$PRIV/redirect.log")|$(wc -l <"$CRED_LOG")|$(($(wc -l <"$PRIV/server.log") - served))|$(grep -cxF 'org-standards: acme/standards answered with a redirect (for example, it was renamed or moved), which is not followed; name its new location in conventions.standardsRepository of automation.json, or in standards_repository where that names it' <<<"$redir_out")|$(grep -cx 'exit=4' <<<"$redir_out")"
   follow_live acme/handbook
   redir_sub=$(priv "$HELPER" env ORG_STANDARDS_GIT_BASE="$REDIR_BASE" bash "$SCRIPT" subscriptions --root "$tpriv" 2>&1)
   assert_eq "a subscription whose host redirects is not followed, and the reader says to name its new location" "0|1" \

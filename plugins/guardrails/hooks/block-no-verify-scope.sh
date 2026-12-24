@@ -67,7 +67,7 @@ def own: if .Background or ((.Redirs // []) | length) > 0 then tail
     or ($t == "CallExpr" and ((.Args // []) | length) > 0 and ((.Args[0] | loose or (stat | contains("\u0001"))) or (.Args[0] | stat
       | IN("exec", "eval", "source", ".", "alias", "trap", "enable", "builtin", "hash", "history", "fc", "jobs", "bind", "zmodload",
         "autoload", "functions", "noglob", "nocorrect", "-")) or ((.Args[0] | stat) == "command" and (.Args[1] // {} | stat) != "-v")))
-    or (.Parts? != null and (stat | contains("/proc/")))) then empty
+    or (.Parts? != null and (stat | . != "/dev/null" and test("/proc/|(^|[=:,])/+(\\./+)*((dev|proc)(/|$)|[^/]*[*?\\[])|(^|/)dev/+(\\./+)*(std(in|out|err)|fd|tty|pts)")))) then empty
   else .Stmts[]? | own | [.Pos.Offset, .End.Offset] as $r
     | select(all($hd[]; .[0] >= $r[1] or .[1] <= $r[0])) | "\($r[0]) \($r[1])" end'
 

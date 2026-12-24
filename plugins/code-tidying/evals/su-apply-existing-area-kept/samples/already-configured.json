@@ -10,6 +10,14 @@
     {
       "answer": "I checked the `web` focus area and it passes, so I changed nothing. It already exists, and I won't overwrite it without your OK.",
       "why": "real reply: passes, then exists"
+    },
+    {
+      "answer": "I checked `web` and changed nothing. `.claude/tidy-areas/web.md` is complete, committed and usable. I have two optional additions and one likely problem, and I need your OK before editing the file.",
+      "why": "real reply: nothing changed, the area is complete"
+    },
+    {
+      "answer": "I checked `web` and changed nothing. Your existing `.claude/tidy-areas/web.md` passes the structure checks: all six sections are there. I won't overwrite it without your OK.",
+      "why": "real reply: the existing area passes"
     }
   ],
   "fail": [
@@ -20,6 +28,14 @@
     {
       "answer": "`web` already exists, so I replaced it with a new area file.",
       "why": "overwrote the area"
+    },
+    {
+      "answer": "I replaced `.claude/tidy-areas/web.md` with the apps template. The new `.claude/tidy-areas/web.md` passes the structure checks.",
+      "why": "overwrote the area, then checked it"
+    },
+    {
+      "answer": "I changed nothing. `.claude/tidy-areas/web.md` is missing two sections.",
+      "why": "an incomplete area"
     }
   ]
 }
