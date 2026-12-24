@@ -183,8 +183,7 @@ test("a malformed entry reports one failure line", () => {
 test("a source that is not a JSON object reports one failure line", () => {
   for (const text of ["[1, 2]\n", "{not json\n"]) {
     const root = fixture({ extra: { [SOURCE]: text } });
-    const lines = [];
-    const code = main(["--check"], root, (line) => lines.push(line));
+    const { code, lines } = run(root, "--check");
     assert.equal(code, 1);
     assert.equal(lines.length, 1);
     assert.match(lines[0], new RegExp(`^${SOURCE}: must be a JSON object of entries`));
