@@ -255,13 +255,21 @@ describe("write mode", needsGit, () => {
       assert.deepEqual(parseRecord(readFileSync(out, "utf8")).globs, ["**/*.ts"]);
     });
 
-    it("verify refuses an install command that cites a malformed org record", () => {
+    it("verify refuses a command that cites a malformed org record", () => {
       const root = orgFixture(`${ORG_GLOBS}test-cmd: "npm install"\ncheck-cmd: {bad\n`);
       const record = join(root, "typescript.yaml");
       writeFileSync(record, `${ORG_GLOBS}test-cmd: "npm install"\n`);
       const { status, stderr } = run(["verify", "--record", record, "--base", "HEAD", "--repo", root], `assumed: typescript.test-cmd=npm install (${ORG}:2)\n`);
       assert.equal(status, 1);
-      assert.match(stderr, /typescript\.test-cmd.*install/);
+      assert.match(stderr, /the cited organization record does not parse/);
+    });
+
+    it("counts an org command as recorded even in a form that a draft may not propose", () => {
+      const command = "if [ -f a ]; then b; fi";
+      const root = orgFixture(`${ORG_GLOBS}build-cmd: "${command}"\n`);
+      const { status, stderr } = writeDraft(root, { lines: [`assumed: typescript.build-cmd=${command} (${ORG}:2)`, THREE[1]] });
+      assert.equal(status, 0, stderr);
+      assert.match(stderr, /already recorded, not proposed/);
     });
 
     it("reads the org globs in every list form", () => {

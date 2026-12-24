@@ -186,8 +186,7 @@ out="$(check "$eco_repo" "$fake")"
 assert_row "a record at the convention home is honored" "$out" "PASS  ecosystem rust.yaml +parses; its globs and enabled key are honored for language detection"
 assert_row "a legacy record the convention home shadows asks for its removal" "$out" "WARN  ecosystem .claude/ecosystems/rust.yaml +is not read: docs/conventions/ecosystems/rust.yaml takes its place; delete it"
 rm -r "$eco_repo/docs/conventions/ecosystems" "$eco_repo/.claude/ecosystems"
-org_dir="$(mktemp -d)" || exit 2
-trap 'rm -rf "$home" "$repo" "$fake" "$eco_repo" "$org_dir"' EXIT
+org_dir="$WORK/org"
 git init -q -b main "$eco_repo"
 printf 'fn main() {}\n' >"$eco_repo/main.rs"
 printf 'standards_repository: acme/standards\n' >"$eco_repo/docs/conventions/source-control.yaml"

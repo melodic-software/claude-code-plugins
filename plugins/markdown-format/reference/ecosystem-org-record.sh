@@ -189,7 +189,8 @@ org_record_main() {
     shift
   done
   root="$(git -C "$root" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$root")"
-  find_org_records "${root%$'\r'}" "$ref" || return
+  root="${root%$'\r'}"
+  find_org_records "$root" "$ref" || return
   if [[ "$want" == --folder ]]; then
     printf '%s\n' "$ORG_FOLDER"
   else
