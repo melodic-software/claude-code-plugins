@@ -2043,15 +2043,15 @@ def add_json(s):
     )
 
 
-def add_ledger(s):
+def add_ledger(s: argparse.ArgumentParser) -> None:
     s.add_argument("--ledger", required=True, help="ledger markdown file")
 
 
-def add_round_file(s):
+def add_round_file(s: argparse.ArgumentParser) -> None:
     s.add_argument("round_file", metavar="ROUND", help="the saved round-<N>.md")
 
 
-def add_level(s):
+def add_level(s: argparse.ArgumentParser) -> None:
     s.add_argument(
         "--level",
         required=True,
@@ -2061,12 +2061,12 @@ def add_level(s):
     )
 
 
-def add_qid(s, **kwargs):
+def add_qid(s: argparse.ArgumentParser, nargs: str | None = None) -> None:
     s.add_argument(
         "qid",
         metavar="Q",
         help="the row: Q<N>, or the [<id>] a renumbered row leads with",
-        **kwargs,
+        nargs=nargs,
     )
 
 

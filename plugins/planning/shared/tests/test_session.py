@@ -195,7 +195,7 @@ class SessionCase(unittest.TestCase):
         return ctx.exception
 
     @contextlib.contextmanager
-    def raises(self, code, http):
+    def raises(self, code: str, http: int):
         with self.assertRaises(session.DomainError) as ctx:
             yield
         self.assertEqual((ctx.exception.http, ctx.exception.code), (http, code))
@@ -11016,7 +11016,7 @@ class TestPictureOnlyAnswer(UploadCase):
             None,
         )
 
-    def picture_answer(self, uid, qid="Q1"):
+    def picture_answer(self, uid: str, qid: str = "Q1") -> dict[str, Any]:
         return self.act(
             "answer",
             self.ann,
