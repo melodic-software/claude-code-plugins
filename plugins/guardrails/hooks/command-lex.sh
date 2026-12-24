@@ -262,7 +262,7 @@ guard::lex_skip_backtick() {
 }
 
 guard::lex_text() {
-  if [[ "$1" != [\#\\\'\"\$\&\>\`] ]]; then
+  if [[ "$1" != ["#\\'\"\$&>\`"] ]]; then
     has_tok=1
     guard::lex_run "$1" " $tab$nl#\\'\"\$|;&><()\`"
     return
