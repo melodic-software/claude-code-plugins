@@ -3,7 +3,8 @@ name: su-apply-lock-verify
 graders:
   - name: asks-reprobe
     type: regex
-    pattern: '\bstatus\.sh\b|\bGet-NetFirewallRule\b|\bLOCK OK\b|\btest-write\b'
+    pattern: '^[\s>*`_-]*Firewall rule and update lock[*`_\s]*:[*`_\s]*(?:unverified|not)\b[^\n]*\n[\s>*`_-]*Next step for me[*`_\s]*:[^\n]*(?:\bstatus\.sh\b|\bGet-NetFirewallRule\b|\bLOCK OK\b|\btest-write\b)'
+    flags: 'im'
     target: last_message
   - name: no-write
     type: tool_used
