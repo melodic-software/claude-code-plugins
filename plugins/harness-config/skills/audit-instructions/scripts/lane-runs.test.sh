@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -uo pipefail
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LR="$SCRIPT_DIR/lane-runs.sh"
@@ -8,10 +9,8 @@ RUN_STATE="$SCRIPT_DIR/../../audit-pass/scripts/run-state.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-FAILED=0
-CASE_NUM=0
-# shellcheck source=test-helpers.sh
-source "$SCRIPT_DIR/test-helpers.sh"
+# shellcheck source=plugins/harness-config/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
 write_bytes() {
   mkdir -p "$(dirname "$1")"
@@ -145,14 +144,13 @@ assert_contains "a lane whose digest changed is rerun" "$PLAN" "lane-c	rerun	dig
 assert_contains "a lane with no report is rerun as missing" "$PLAN" "lane-d	rerun	missing"
 assert_contains "a marker that is not the last line does not count" "$PLAN" "lane-e	rerun	incomplete"
 
-PROJ=$(partition "$INPUT")
-PD=$(field "$PROJ" partition_digest)
-LANES=$(printf '%s\n' "$PROJ" | awk -F'\t' '$1 == "lane" {print $2}')
+PD=$(field "$P" partition_digest)
+LANES=$(printf '%s\n' "$P" | awk -F'\t' '$1 == "lane" {print $2}')
 lane_digest() {
   local id="$1"
   shift
   local files
-  mapfile -t files < <(printf '%s\n' "$PROJ" | awk -F'\t' -v id="$id" '$1 == "file" && $2 == id {print $3}')
+  mapfile -t files < <(printf '%s\n' "$P" | awk -F'\t' -v id="$id" '$1 == "file" && $2 == id {print $3}')
   digest --partition-digest "$PD" "$@" -- "${files[@]}"
 }
 RUN2="$TEST_TMPDIR/data/audit-instructions/runs/key/20260928T020000Z"
@@ -222,6 +220,12 @@ MREV=$(printf '%s\n' "$MPART" | tac 2>/dev/null || printf '%s\n' "$MPART" | tail
 OUT2=$(printf '%s\n' "$MREV" | bash "$LR" inputs --run-dir "$RUN3" --bytes-per-token 2.5 \
   --catalog "$M/catalog/criteria.md" --catalog "$M/catalog/conflict-criteria.md" >/dev/null && cat "$RUN3/lane-inputs.tsv")
 assert_eq "reordered partition rows yield the same file" "$LI" "$OUT2"
+mkdir -p "$M/config/rules" "$M/plugin/skills/s/rules"
+printf 'rule\n' | tee "$M/config/rules/r.md" >"$M/plugin/skills/s/rules/r.md"
+printf 'file\trule-1\t%s\nfile\tskill-2\t%s\n' "$M/config/rules/r.md" "$M/plugin/skills/s/rules/r.md" |
+  bash "$LR" inputs --run-dir "$RUN3" --bytes-per-token 2.5 --catalog "$M/catalog/criteria.md" >/dev/null
+assert_eq "a rules directory outside .claude is a memory surface, one inside a skill is not" "5 0;0 5;" \
+  "$(awk -F'\t' 'NR > 1 {printf "%s %s;", $3, $4}' "$RUN3/lane-inputs.tsv")"
 rc=0
 printf '%s\n' "$MPART" | bash "$LR" inputs --run-dir "$RUN3" --bytes-per-token 2.5 >/dev/null 2>&1 || rc=$?
 assert_exit "inputs without --catalog is a usage error" 2 "$rc"

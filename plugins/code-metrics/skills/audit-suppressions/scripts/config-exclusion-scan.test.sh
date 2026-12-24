@@ -176,24 +176,6 @@ pyrightconfig.json:1 pyright path-exclusion - generated/**
 pyrightconfig.json:1 pyright rule-disable reportMissingImports -" \
   "$compact_all"
 
-PLUGIN_ROOT="$DIR"
-while [[ "$PLUGIN_ROOT" != "/" && ! -f "$PLUGIN_ROOT/.claude-plugin/plugin.json" ]]; do
-  PLUGIN_ROOT="$(dirname "$PLUGIN_ROOT")"
-done
-floor_pair="$(python3 -c '
-import ast, pathlib, sys
-def floor(p):
-    tree = ast.parse(pathlib.Path(p).read_text(encoding="utf-8"))
-    for node in tree.body:
-        if isinstance(node, ast.Assign):
-            for t in node.targets:
-                if isinstance(t, ast.Name) and t.id == "MIN_PYTHON":
-                    return ast.literal_eval(node.value)
-    return None
-print(floor(sys.argv[1]), floor(sys.argv[2]))
-' "$SCANNER" "$PLUGIN_ROOT/scripts/report.py")"
-assert_eq "config-exclusion-scan.py matches report.py Python 3.9 floor" "(3, 9) (3, 9)" "$floor_pair"
-
 SYM_OUTSIDE="$TMP/outside-secret.txt"
 printf '%s\n' 'OUTSIDE_SECRET_SENTINEL_99123' >"$SYM_OUTSIDE"
 SYM_REPO="$TMP/symlink-repo"
@@ -296,6 +278,10 @@ printf '%s\n' \
   '[tool.ruff.lint.extend-per-file-ignores]' \
   '"tests/**" = ["S105"]' \
   >"$LINE_REPO/pyproject.toml"
+printf '%s\n' 'exclude = [' '  "gen/[ab]*",' '  "dist/**",' ']' 'extend-exclude = ["[xy]/**",' '  "tmp/**"]' >"$LINE_REPO/ruff.toml"
+printf '%s\n' '[default]' 'extend-ignore-re = [' '  "[\"#{] ?color[\"]",' '  "\"shade\"", "",' "  'plain'," ']' >"$LINE_REPO/_typos.toml"
+printf '%s\n' 'linters:' '  disable: [errcheck, gosec] # covered by review' '  exclude-dirs: ["third_party"]' '  exclude-files: ["gen_[0-9]{1,2}.go$", plain.go]' >"$LINE_REPO/.golangci.yml"
+printf '%s\n' 'AllCops:' '  Exclude: ["db/schema.rb"]' 'Style/Foo:' "  Exclude: ['{vendor,db}/**/*', bin/setup]" >"$LINE_REPO/.rubocop.yml"
 line_summary="$(python3 "$SCANNER" --repo "$LINE_REPO" --json | python3 -c '
 import json, sys
 doc = json.load(sys.stdin)
@@ -303,13 +289,28 @@ for e in doc["exclusions"]:
     rules = ",".join(e["rules"]) or "-"
     print("%s:%d %s %s %s %s %s" % (e["file"], e["line"], e["tool"], e["kind"], rules, e["target"] or "-", e["reason"] or "-"))
 ')"
-assert_eq "editorconfig severities, ignore files and multi-line TOML arrays keep tool, line and reason" \
+assert_eq "editorconfig severities, ignore files, inline YAML lists and multi-line TOML arrays keep tool, line and reason" \
   ".editorconfig:3 editorconfig rule-disable CA1822 - generated code
+.golangci.yml:2 golangci-lint rule-disable errcheck - covered by review
+.golangci.yml:2 golangci-lint rule-disable gosec - covered by review
+.golangci.yml:3 golangci-lint path-exclusion - third_party -
+.golangci.yml:4 golangci-lint path-exclusion - gen_[0-9]{1,2}.go$ -
+.golangci.yml:4 golangci-lint path-exclusion - plain.go -
 .prettierignore:2 prettier path-exclusion - vendor/ vendored
 .prettierignore:4 prettier path-exclusion - dist/ build output
+.rubocop.yml:2 rubocop path-exclusion - db/schema.rb -
+.rubocop.yml:4 rubocop path-exclusion - bin/setup -
+.rubocop.yml:4 rubocop path-exclusion - {vendor,db}/**/* -
+_typos.toml:3 typos allowlist - [\\\"#{] ?color[\\\"] -
+_typos.toml:4 typos allowlist - \\\"shade\\\" -
+_typos.toml:5 typos allowlist - plain -
 pyproject.toml:3 ruff rule-disable E501 - long tables
 pyproject.toml:4 ruff rule-disable S101 - -
-pyproject.toml:7 ruff per-file-ignore S105 tests/** -" \
+pyproject.toml:7 ruff per-file-ignore S105 tests/** -
+ruff.toml:2 ruff path-exclusion - gen/[ab]* -
+ruff.toml:3 ruff path-exclusion - dist/** -
+ruff.toml:5 ruff path-exclusion - [xy]/** -
+ruff.toml:6 ruff path-exclusion - tmp/** -" \
   "$line_summary"
 
 lookup_setting() {

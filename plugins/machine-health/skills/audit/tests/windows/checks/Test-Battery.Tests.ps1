@@ -147,6 +147,17 @@ Describe 'Test-Battery -- locale robustness' -Tag 'check' {
 }
 
 Describe 'Test-Battery -- failure modes' -Tag 'check' {
+    It 'says no report was written when powercfg leaves no file' {
+        Mock Get-CimInstance -ParameterFilter { $ClassName -eq 'Win32_Battery' } -MockWith {
+            @(New-MockBattery)
+        }
+        function powercfg { }
+
+        $result = Invoke-BatteryAsObject -ReportPath (Join-Path $TestDrive 'never-written.html')
+        $result.detail.report_generated | Should -BeFalse
+        $result.notes | Should -Be 'powercfg /batteryreport wrote no report; capacity analysis skipped.'
+    }
+
     It 'reports OK with note when ReportPath is missing' {
         Mock Get-CimInstance -ParameterFilter { $ClassName -eq 'Win32_Battery' } -MockWith {
             @(New-MockBattery)

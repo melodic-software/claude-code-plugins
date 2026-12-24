@@ -23,10 +23,9 @@ the repo references it. The surface facts and their verified-on record live in
 [bundled-design.md](bundled-design.md).
 
 **Boundary decision, `design`.** This skill offers `/design` to the person and never invokes it,
-because the probe found the bundled registration user-only, so the model can neither list nor run
-it. The probe is the prototype `design` record in `docs/native-surfaces/records.json`; the
-2.1.285 row of [bundled-design.md](bundled-design.md) carries its as-of date and recheck trigger,
-and that file's Artifacts pointer rows say where the canvas gates are read.
+because our probe found the bundled registration user-only, so the model can neither list nor run
+it. The probe row of [bundled-design.md](bundled-design.md) carries its as-of date and recheck
+trigger, and that file's Artifacts pointer rows say where the canvas gates are read.
 
 - **Pointer**: when a person asks how to turn `/design` off, fetch
   [`disableBundledSkills`](https://code.claude.com/docs/en/settings-reference#disablebundledskills)

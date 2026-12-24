@@ -6,7 +6,7 @@ kind: block
 path: docs/conventions/code-tidying.yaml
 match: '^(comment_(posture|keep_list|lint(_allow|_exclude|_keep_opening)?|adr_dir)|class_c_max_lines)[[:space:]]*:'
 action: migrate
-successor: "The comment lint and /code-tidying:remove-comments read the comment policy keys from comment-policy.yaml in the same convention home. Copy each top-level block this record's match finds (the key with its indented list items and their indented reason comments), unchanged, to the top level of docs/conventions/comment-policy.yaml (create the file when it is absent; keep its other keys; where both files set a key, keep the comment-policy.yaml value, which already wins). Confirm with the operator that comment-settings.sh names comment-policy.yaml for every moved key, then clean: the clean removes only those blocks and keeps every other key of code-tidying.yaml, after which comment-settings.sh prints no move warning for it. When code-tidying.yaml holds no other key, rename it to comment-policy.yaml and point its schema line at comment-policy.schema.json instead; nothing is left to clean"
+successor: "The comment lint and /code-tidying:remove-comments read the comment policy keys from comment-policy.yaml in the same convention home. Copy each top-level block this record's match finds (the key with its indented list items and their indented reason comments), unchanged, to the top level of docs/conventions/comment-policy.yaml (create the file when it is absent; keep its other keys; where both files set a key, keep the comment-policy.yaml value, which already wins). Copy no comment_adr_dir block: that key is retired, so the clean deletes it. Confirm with the operator that comment-settings.sh names comment-policy.yaml for every copied key, then clean: the clean removes every block the match finds and keeps every other key of code-tidying.yaml, after which comment-settings.sh prints no move warning for it. When code-tidying.yaml holds no other key, delete a comment_adr_dir block, rename the file to comment-policy.yaml and point its schema line at comment-policy.schema.json instead; nothing is left to clean"
 note: "the comment policy keys moved from code-tidying.yaml to comment-policy.yaml; the remover, tidy_max_open and verification keys of code-tidying.yaml stay in use. The record checks docs/conventions only; a repository with another convention home is told by comment-settings.sh's move warning"
 ---
 id: code-tidying-r002
@@ -38,3 +38,12 @@ match: '^upkeep_(cadence|backstop|spec_issue)[[:space:]]*:'
 action: migrate
 successor: "Delete retired `upkeep_cadence`, `upkeep_backstop`, and `upkeep_spec_issue` keys (along with any indented list or map lines beneath them) from `docs/conventions/code-tidying.yaml`, keeping active keys such as `tidy_max_open`. Confirm with the operator that `docs/conventions/code-tidying.yaml` validates cleanly against `code-tidying.schema.json`, then run `--clean code-tidying-r004 --i-migrated`."
 note: "`upkeep_cadence`, `upkeep_backstop`, and `upkeep_spec_issue` were retired with zero fallback (`#22292`). Leftover keys fail `code-tidying.schema.json` validation"
+---
+id: code-tidying-r005
+retired: 2026-12-23
+plugin_version: 3.0.0
+kind: line
+path: docs/conventions/comment-policy.yaml
+match: '^comment_adr_dir[[:space:]]*:'
+action: remove-line
+note: "the folder of decision records that a pointer comment could name; the comment lint passes no such pointer any more. A leftover key fails `comment-policy.schema.json` validation"

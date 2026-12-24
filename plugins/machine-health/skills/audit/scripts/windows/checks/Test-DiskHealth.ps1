@@ -147,7 +147,7 @@ $CheckBody = {
     $adminFields = @()
     $adminNote = $null
     if (-not (Test-IsElevated)) {
-        $adminFields = @('temp_c', 'wear_pct', 'read_errors', 'write_errors')
+        $adminFields = @('temperature_c', 'wear_pct', 'read_errors_total', 'write_errors_total')
         $adminNote = 'SMART temp/wear counters require admin; re-run elevated for full coverage.'
         $summary = "$summary (SMART skipped -- run elevated for wear/temp)"
     }

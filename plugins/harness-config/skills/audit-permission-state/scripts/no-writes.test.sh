@@ -11,7 +11,7 @@ CONFORMANCE="$SCRIPT_DIR/managed-conformance.sh"
 DRAFTER="$SCRIPT_DIR/../../draft-auto-mode-rules/scripts/draft-automode-block.sh"
 FIXTURES="$SCRIPT_DIR/../evals/fixtures"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=test-helpers.sh

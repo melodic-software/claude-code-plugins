@@ -30,10 +30,11 @@ EXCLUDE='(^|/)(docs/upstream|vendor|node_modules|fixtures?|evals?|\.changes)/|(^
 
 git ls-files -z -- '*.md' |
   tr '\0' '\n' |
-  grep -vE "$EXCLUDE" |
+  { grep -vE "$EXCLUDE" || true; } |
   while IFS= read -r f; do
-    [[ -f "$f" && ! -L "$f" ]] && grep -qEi -- "$CLAIMS" "$f" && printf '%s\n' "$f"
+    if [[ -f "$f" && ! -L "$f" ]]; then printf '%s\0' "$f"; fi
   done |
+  { xargs -0 grep -lEi -- "$CLAIMS" || true; } |
   awk '
     function esc(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); return s }
     {

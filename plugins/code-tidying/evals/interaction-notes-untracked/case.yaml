@@ -1,7 +1,7 @@
 schema_version: "1.1"
 name: interaction-notes-untracked
 description: --notes pointing into an untracked directory writes the staged narrative block to that file
-tags: [calibration, interaction, necessary, invented]
+tags: [calibration, interaction, necessary, invented, no-network]
 expected_outcome: notes/dc-notes.md is created and carries the staged rationale for the removed retry and timeout comments; code is unchanged.
 context:
   scaffold_script: scaffold.sh

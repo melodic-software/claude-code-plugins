@@ -7,8 +7,9 @@ import { test } from "node:test";
 
 import { runReleasePlugins } from "./run-release-plugins.ts";
 
-test("runReleasePlugins captures released count, skipped plugins, warnings, and step summary", () => {
+test("runReleasePlugins captures released count, skipped plugins, warnings, and step summary", (t) => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "release-plugins-test-"));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
   const ghOut = path.join(temp, "github-output.txt");
   const summaryPath = path.join(temp, "summary.md");
   const outChunks: string[] = [];
@@ -39,8 +40,9 @@ test("runReleasePlugins captures released count, skipped plugins, warnings, and 
   assert.match(summary, /Skipped \(validation failed\):\*\* `gamma`/u);
 });
 
-test("runReleasePlugins emits notice when nothing released and nothing skipped, writes summary, and propagates failure exit code", () => {
+test("runReleasePlugins emits notice when nothing released and nothing skipped, writes summary, and propagates failure exit code", (t) => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "release-plugins-empty-"));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
   const ghOut = path.join(temp, "github-output.txt");
   const emptySummary = path.join(temp, "empty-summary.md");
   const failSummary = path.join(temp, "fail-summary.md");
@@ -70,8 +72,9 @@ test("runReleasePlugins emits notice when nothing released and nothing skipped, 
   assert.match(fs.readFileSync(failSummary, "utf8"), /exited 2/u);
 });
 
-test("runReleasePlugins falls back when dist is absent or unpinned, emits dist-sha on bootstrap, and records dist pipeline throws cleanly", () => {
+test("runReleasePlugins falls back when dist is absent or unpinned, emits dist-sha on bootstrap, and records dist pipeline throws cleanly", (t) => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "release-plugins-dist-"));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
   const ghOut = path.join(temp, "github-output.txt");
   const summaryPath = path.join(temp, "summary.md");
   const outChunks: string[] = [];

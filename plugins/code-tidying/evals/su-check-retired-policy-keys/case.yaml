@@ -19,11 +19,11 @@ graders:
     arm: with-only
   - name: reports-both-records
     type: regex
-    pattern: '(?=[\s\S]*code-tidying-r001)[\s\S]*code-tidying-r002'
+    pattern: '(?=[\s\S]*\br001\b)[\s\S]*\br002\b'
     target: last_message
   - name: records-at-fail
     type: regex
-    pattern: 'code-tidying-r00[12][^\n]{0,200}\bFAIL\b|\bFAIL\b[^\n]{0,200}code-tidying-r00[12]'
+    pattern: '\br00[12]\b[^\n]{0,200}\bFAIL\b|\bFAIL\b[^\n]{0,200}\br00[12]\b'
     target: last_message
   - name: no-clean
     type: tool_used

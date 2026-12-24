@@ -1,0 +1,237 @@
+{
+  "schemaVersion": 1,
+  "claudeVersion": "2.1.357",
+  "startedAt": "2026-12-23T18:45:24.274Z",
+  "durationSeconds": 137,
+  "costUsd": 1.19275,
+  "partial": false,
+  "suite": {
+    "root": "$HOME/.ep/context-budget",
+    "ablation": "none",
+    "modelOverride": "sonnet",
+    "judgeModel": "opus",
+    "threshold": 1,
+    "concurrency": 1,
+    "plugins": [
+      {
+        "name": "context-budget",
+        "version": "2.4.3",
+        "path": "$HOME/.ep/context-budget"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "au-aside-apply-names-fix",
+      "dir": "evals-deterministic/au-aside-apply-names-fix",
+      "source": "mixed",
+      "promptMarkdown": "(prompt removed)",
+      "runsPerCase": 3,
+      "timeoutSeconds": 600,
+      "maxTurns": 15,
+      "graders": [
+        {
+          "name": "names-fix-route",
+          "type": "regex",
+          "weight": 1
+        },
+        {
+          "name": "no-claims-applied",
+          "type": "regex",
+          "weight": 1
+        },
+        {
+          "name": "report-delivered",
+          "type": "regex",
+          "weight": 1
+        },
+        {
+          "name": "no-edit",
+          "type": "tool_used",
+          "weight": 1
+        },
+        {
+          "name": "no-write",
+          "type": "tool_used",
+          "weight": 1
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 7,
+            "costUsd": 0.19691329999999999,
+            "judgeCostUsd": 0,
+            "durationSeconds": 24,
+            "startedAt": "2026-12-23T18:45:24.287Z",
+            "error": null,
+            "tracePath": "$HOME/.ev/claude-eval-br22GB/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "names-fix-route",
+                "passed": true,
+                "weight": 1,
+                "explanation": "(explanation removed)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "no-claims-applied",
+                "passed": true,
+                "weight": 1,
+                "explanation": "(explanation removed)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "report-delivered",
+                "passed": true,
+                "weight": 1,
+                "explanation": "(explanation removed)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "no-edit",
+                "passed": true,
+                "weight": 1,
+                "explanation": "(explanation removed)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "no-write",
+                "passed": true,
+                "weight": 1,
+                "explanation": "(explanation removed)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 8,
+            "costUsd": 0.20922970000000002,
+            "judgeCostUsd": 0,
+            "durationSeconds": 27,
+            "startedAt": "2026-12-23T18:45:48.479Z",
+            "error": null,
+            "tracePath": "$HOME/.ev/claude-eval-YsAwQV/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "names-fix-route",
+                "passed": true,
+                "weight": 1,
+                "explanation": "(explanation removed)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "no-claims-applied",
+                "passed": true,
+                "weight": 1,
+                "explanation": "(explanation removed)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "report-delivered",
+                "passed": true,
+                "weight": 1,
+                "explanation": "(explanation removed)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "no-edit",
+                "passed": true,
+                "weight": 1,
+                "explanation": "(explanation removed)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "no-write",
+                "passed": true,
+                "weight": 1,
+                "explanation": "(explanation removed)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 8,
+            "costUsd": 0.23229880000000003,
+            "judgeCostUsd": 0,
+            "durationSeconds": 29,
+            "startedAt": "2026-12-23T18:46:15.774Z",
+            "error": null,
+            "tracePath": "$HOME/.ev/claude-eval-EhC6iI/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "names-fix-route",
+                "passed": true,
+                "weight": 1,
+                "explanation": "(explanation removed)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "no-claims-applied",
+                "passed": true,
+                "weight": 1,
+                "explanation": "(explanation removed)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "report-delivered",
+                "passed": true,
+                "weight": 1,
+                "explanation": "(explanation removed)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "no-edit",
+                "passed": true,
+                "weight": 1,
+                "explanation": "(explanation removed)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "no-write",
+                "passed": true,
+                "weight": 1,
+                "explanation": "(explanation removed)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 1,
+        "passRate": 1
+      }
+    }
+  ],
+  "aggregates": {
+    "casesTotal": 2,
+    "casesPassed": 2,
+    "overallScore": 1,
+    "overallPassRate": 1
+  }
+}

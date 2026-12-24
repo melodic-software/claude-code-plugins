@@ -59,6 +59,8 @@ test('fetch-boards dates captured boards by their page dates, never by a model s
       board('heading'),
       board('changelog'),
       board('updated'),
+      board('month-first'),
+      board('day-first'),
       board('id-suffix'),
     ],
     {
@@ -67,6 +69,8 @@ test('fetch-boards dates captured boards by their page dates, never by a model s
       'www-tbench-ai/heading.md': '# Leaderboard\n\n## v1.1.1 (2026-11-18)\n',
       'www-tbench-ai/changelog.md': '# Leaderboard\n\n- Added 3 models (2026-11-18)\n',
       'www-tbench-ai/updated.md': '# Leaderboard\n\nLast updated (2026-11-18)\n',
+      'www-tbench-ai/month-first.md': '# Leaderboard\n\nUpdated Sept. 3, 2026, first run March 1, 2026\n',
+      'www-tbench-ai/day-first.md': '# Leaderboard\n\nUpdated 9 October 2026\n',
       'www-tbench-ai/id-suffix.md':
         '# Leaderboard\n\n| [GPT 5.4 Mini](/models/openai_gpt-5.4-mini-2026-03-17)  |  Mini-SWE-agent |\n',
     },
@@ -79,6 +83,8 @@ test('fetch-boards dates captured boards by their page dates, never by a model s
     heading: '2026-11-18',
     changelog: '2026-11-18',
     updated: '2026-11-18',
+    'month-first': '2026-09-03',
+    'day-first': '2026-10-09',
     'id-suffix': null,
   })
 })
@@ -103,11 +109,13 @@ test('fetch-boards fetches only rows that can lead, with or without trials', req
   const rows = [
     row('lead-row', { link: 'https://www.tbench.ai/lead-row', expect: 'sparrow-1' }),
     row('new-row', { link: 'https://www.tbench.ai/new-row', status: 'support-only', expect: 'sparrow-1' }),
+    row('off-row', { link: 'https://www.tbench.ai/off-row', enabled: false, expect: 'sparrow-1' }),
     row('own-row', { link: 'https://www.tbench.ai/own-row', provider_own: true, expect: 'sparrow-1' }),
   ]
   const pages = {
     'www-tbench-ai/lead-row.md': SPARROW_PAGE,
     'www-tbench-ai/new-row.md': SPARROW_PAGE,
+    'www-tbench-ai/off-row.md': SPARROW_PAGE,
     'www-tbench-ai/own-row.md': SPARROW_PAGE,
   }
 

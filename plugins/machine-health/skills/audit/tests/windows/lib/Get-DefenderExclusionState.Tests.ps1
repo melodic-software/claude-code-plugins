@@ -25,10 +25,23 @@ BeforeAll {
         }
     }
 
+    function New-MpPreference {
+        param($Path = $null, $Extension = $null, $Process = $null)
+        [pscustomobject]@{
+            ExclusionPath      = $Path
+            ExclusionExtension = $Extension
+            ExclusionProcess   = $Process
+        }
+    }
+
     $script:Placeholder = 'N/A: Must be an administrator to view exclusions'
 }
 
 Describe 'Get-DefenderExclusionState' -Tag 'lib' {
+    BeforeEach {
+        Mock Test-IsElevated { $true }
+    }
+
     It 'reports masked with empty lists and reads nothing when not elevated' {
         Mock Test-IsElevated { $false }
         Mock Get-CimInstance { throw 'must not be read unelevated' }
@@ -42,14 +55,7 @@ Describe 'Get-DefenderExclusionState' -Tag 'lib' {
     }
 
     It 'reports masked when an elevated read still returns the placeholder' {
-        Mock Test-IsElevated { $true }
-        Mock Get-CimInstance {
-            [pscustomobject]@{
-                ExclusionPath      = @($script:Placeholder)
-                ExclusionExtension = @($script:Placeholder)
-                ExclusionProcess   = @($script:Placeholder)
-            }
-        }
+        Mock Get-CimInstance { New-MpPreference -Path @($script:Placeholder) -Extension @($script:Placeholder) -Process @($script:Placeholder) }
 
         $state = Get-DefenderExclusionState
         $state.ReadState | Should -Be 'masked'
@@ -57,14 +63,7 @@ Describe 'Get-DefenderExclusionState' -Tag 'lib' {
     }
 
     It 'reads the native Defender CIM class elevated and drops null and blank entries' {
-        Mock Test-IsElevated { $true }
-        Mock Get-CimInstance {
-            [pscustomobject]@{
-                ExclusionPath      = @('X:\build', '', '   ')
-                ExclusionExtension = $null
-                ExclusionProcess   = @('tool.exe')
-            }
-        } -ParameterFilter { $Namespace -eq 'root/Microsoft/Windows/Defender' -and $ClassName -eq 'MSFT_MpPreference' }
+        Mock Get-CimInstance { New-MpPreference -Path @('X:\build', '', '   ') -Process @('tool.exe') } -ParameterFilter { $Namespace -eq 'root/Microsoft/Windows/Defender' -and $ClassName -eq 'MSFT_MpPreference' }
 
         $state = Get-DefenderExclusionState
         $state.ReadState | Should -Be 'ok'
@@ -74,27 +73,13 @@ Describe 'Get-DefenderExclusionState' -Tag 'lib' {
     }
 
     It 'reports masked by shape when the placeholder is in another language' {
-        Mock Test-IsElevated { $true }
-        Mock Get-CimInstance {
-            [pscustomobject]@{
-                ExclusionPath      = @('N/D: Se requieren permisos de administrador')
-                ExclusionExtension = $null
-                ExclusionProcess   = $null
-            }
-        }
+        Mock Get-CimInstance { New-MpPreference -Path @('N/D: Se requieren permisos de administrador') }
 
         (Get-DefenderExclusionState).ReadState | Should -Be 'masked'
     }
 
     It 'keeps a single real entry of each shape: rooted path, environment-variable path, extension, file name' {
-        Mock Test-IsElevated { $true }
-        Mock Get-CimInstance {
-            [pscustomobject]@{
-                ExclusionPath      = @('%ProgramData%\build')
-                ExclusionExtension = @('.tmp')
-                ExclusionProcess   = @('X:\tools\tool.exe')
-            }
-        }
+        Mock Get-CimInstance { New-MpPreference -Path @('%ProgramData%\build') -Extension @('.tmp') -Process @('X:\tools\tool.exe') }
 
         $state = Get-DefenderExclusionState
         $state.ReadState | Should -Be 'ok'
@@ -103,14 +88,7 @@ Describe 'Get-DefenderExclusionState' -Tag 'lib' {
     }
 
     It 'keeps a single wildcard or relative path pattern as a real entry' {
-        Mock Test-IsElevated { $true }
-        Mock Get-CimInstance {
-            [pscustomobject]@{
-                ExclusionPath      = @('*\node_modules')
-                ExclusionExtension = $null
-                ExclusionProcess   = @('build\tool?.exe')
-            }
-        }
+        Mock Get-CimInstance { New-MpPreference -Path @('*\node_modules') -Process @('build\tool?.exe') }
 
         $state = Get-DefenderExclusionState
         $state.ReadState | Should -Be 'ok'
@@ -119,7 +97,6 @@ Describe 'Get-DefenderExclusionState' -Tag 'lib' {
     }
 
     It 'reports error when the class returns no instance' {
-        Mock Test-IsElevated { $true }
         Mock Get-CimInstance { $null }
 
         $state = Get-DefenderExclusionState
@@ -128,14 +105,12 @@ Describe 'Get-DefenderExclusionState' -Tag 'lib' {
     }
 
     It 'reports denied on access denied' {
-        Mock Test-IsElevated { $true }
         Mock Get-CimInstance { throw [System.UnauthorizedAccessException]::new('Access denied') }
 
         (Get-DefenderExclusionState).ReadState | Should -Be 'denied'
     }
 
     It 'reports error when the class cannot be read' {
-        Mock Test-IsElevated { $true }
         Mock Get-CimInstance { throw 'Invalid namespace' }
 
         $state = Get-DefenderExclusionState

@@ -1,11 +1,11 @@
-// test-scope: .github/capabilities/merge-queue/run-escalate-pr.ts .github/capabilities/merge-queue/pr-escalation-publisher.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/scripts/lib/github-client.mjs .github/actions/log-api-budget/rate-guard.mjs lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/scripts/lib/step-runtime.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs
+// test-scope: .github/capabilities/merge-queue/run-escalate-pr.ts .github/capabilities/merge-queue/pr-escalation-publisher.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/scripts/lib/github-client.mjs .github/actions/log-api-budget/rate-guard.mjs lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/scripts/lib/step-runtime.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs .github/scripts/lib/github-repo-root.mjs
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
+import { repoPath } from "../../scripts/lib/github-repo-root.mjs";
 import type { PrEscalationPort } from "./pr-escalation-publisher.ts";
 import {
   parseEscalationPayload,
@@ -15,26 +15,7 @@ import {
 
 type EscalateRequest = Parameters<PrEscalationPort["escalatePr"]>[0];
 
-function findRepoRoot(startUrl: string): string {
-  let dir = dirname(fileURLToPath(startUrl));
-  while (true) {
-    if (existsSync(join(dir, "docs", "conventions", "pr-pipeline.yaml")) || existsSync(join(dir, ".git"))) {
-      return dir;
-    }
-    const parent = dirname(dir);
-    if (parent === dir) {
-      throw new Error(`Could not locate repository root from ${startUrl}`);
-    }
-    dir = parent;
-  }
-}
-
-const PIPELINE_YAML_PATH = join(
-  findRepoRoot(import.meta.url),
-  "docs",
-  "conventions",
-  "pr-pipeline.yaml",
-);
+const PIPELINE_YAML_PATH = repoPath("docs/conventions/pr-pipeline.yaml");
 
 test("runEscalatePrCli publishes sticky escalation comment and defaults to needs-session label from pipeline config", async () => {
   const captured: EscalateRequest[] = [];

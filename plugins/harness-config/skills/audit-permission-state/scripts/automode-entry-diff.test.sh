@@ -7,7 +7,7 @@ SCRIPT="$SCRIPT_DIR/automode-entry-diff.sh"
 STATE_SCRIPT="$SCRIPT_DIR/permission-state.sh"
 MERGE_SCRIPT="$SCRIPT_DIR/permission-merge.sh"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=test-helpers.sh

@@ -198,17 +198,12 @@ PLUGIN_HOOK_NORMALIZE_JQ='if has("hooks") then . else {hooks: .} end'
 
 ROWS=()
 emit_rows() {
-  local src="$1" input="$2" mode="${3:-file}" out
+  local src="$1" input="$2" mode="${3:-file}" out line rc=0
   if [[ "$mode" == "--inline" ]]; then
-    out="$(printf '%s' "$input" | jqs -r "$PLUGIN_HOOK_NORMALIZE_JQ | $HOOK_ROWS_JQ")"
+    out="$(printf '%s' "$input" | jqs -r "$PLUGIN_HOOK_NORMALIZE_JQ | $HOOK_ROWS_JQ")" || rc=$?
   else
-    out="$(jqs -r "$HOOK_ROWS_JQ" "$input")"
+    out="$(jqs -r "$HOOK_ROWS_JQ" "$input")" || rc=$?
   fi
-  add_rows "$src" $? "$out"
-}
-
-add_rows() {
-  local src="$1" rc="$2" out="$3" line
   if [[ $rc -ne 0 ]]; then
     UNREADABLE+=("$src: hook config did not parse")
     PARTIAL=1
@@ -218,6 +213,16 @@ add_rows() {
   while IFS= read -r line; do
     [[ -n "$line" ]] && ROWS+=("$src	$line")
   done <<<"$out"
+}
+
+emit_plugin_file() {
+  local src="$1" file="$2"
+  if [[ "$(jqs -r 'try (has("hooks") or has("modules")) catch true' "$file" 2>/dev/null)" == false ]]; then
+    UNREADABLE+=("$src: $file has no top-level hooks key, so Claude Code does not load it")
+    PARTIAL=1
+    return 0
+  fi
+  emit_rows "$src" "$file"
 }
 
 for i in "${!SCOPES[@]}"; do
@@ -492,7 +497,7 @@ for key in ${ENABLED+"${ENABLED[@]}"}; do
             UNREADABLE+=("plugin:$key declares hooks at a network path, so they were not checked")
             PARTIAL=1
           elif [[ -f "$root/./$rel" ]]; then
-            emit_rows "plugin:$key" "$root/./$rel"
+            emit_plugin_file "plugin:$key" "$root/./$rel"
             found=1
           else
             UNREADABLE+=("plugin:$key declares hooks at $rel, which does not exist")
@@ -513,8 +518,7 @@ for key in ${ENABLED+"${ENABLED[@]}"}; do
 
   if [[ $found -eq 0 && -f "$root/hooks/hooks.json" ]]; then
     if jq empty "$root/hooks/hooks.json" 2>/dev/null; then
-      out="$(jqs -r "(try ($PLUGIN_HOOK_NORMALIZE_JQ) catch empty) | $HOOK_ROWS_JQ" "$root/hooks/hooks.json")"
-      add_rows "plugin:$key" $? "$out"
+      emit_plugin_file "plugin:$key" "$root/hooks/hooks.json"
       found=1
     else
       UNREADABLE+=("plugin:$key: hooks/hooks.json is not valid JSON")
