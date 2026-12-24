@@ -126,6 +126,10 @@ def _comment(
     }
 
 
+def _maintainer(body: str, created_at: str = "2026-02-01T00:00:00Z") -> dict[str, Any]:
+    return _comment("maintainer", body, association="OWNER", created_at=created_at)
+
+
 DECISION_MARKER = _comment(
     "triage-bot[bot]",
     "Decision defaulted: use squash — veto before merge",
@@ -271,12 +275,7 @@ class TierPassesWhenEveryCriterionHolds(TierEvaluateHarness):
         self.assertEqual(tier["decisionDefaultHeldIssues"], [])
 
     def test_ratified_decision_default_marker_passes(self) -> None:
-        ratify = _comment(
-            "maintainer",
-            "Ratified — proceed.",
-            association="OWNER",
-            created_at="2026-02-01T00:00:00Z",
-        )
+        ratify = _maintainer("Ratified — proceed.")
         result = self._evaluate(_pr(), linked_issue_comments=[DECISION_MARKER, ratify])
         self.assertTrue(result["ready"], result["blockers"])
         self.assertEqual(result["autopilotMergeTier"]["decisionDefaultHeldIssues"], [])
@@ -448,47 +447,24 @@ class TierFallsBackPerCriterion(TierEvaluateHarness):
         )
 
     def test_unrelated_maintainer_comment_does_not_ratify(self) -> None:
-        chatter = _comment(
-            "maintainer",
-            "thanks, nice work here",
-            association="OWNER",
-            created_at="2026-02-01T00:00:00Z",
-        )
+        chatter = _maintainer("thanks, nice work here")
         result = self._evaluate(_pr(), linked_issue_comments=[DECISION_MARKER, chatter])
         self._assert_decision_held(result)
 
     def test_ratification_signal_before_marker_does_not_clear(self) -> None:
-        early = _comment(
-            "maintainer",
-            "approved",
-            association="OWNER",
-            created_at="2025-12-01T00:00:00Z",
-        )
+        early = _maintainer("approved", created_at="2025-12-01T00:00:00Z")
         result = self._evaluate(_pr(), linked_issue_comments=[early, DECISION_MARKER])
         self._assert_decision_held(result)
 
     def test_negated_approval_does_not_ratify(self) -> None:
-        negated = _comment(
-            "maintainer",
-            "not approved yet — hold this",
-            association="OWNER",
-            created_at="2026-02-01T00:00:00Z",
-        )
+        negated = _maintainer("not approved yet — hold this")
         result = self._evaluate(_pr(), linked_issue_comments=[DECISION_MARKER, negated])
         self.assertFalse(result["ready"])
 
     def test_ratified_then_revoked_holds(self) -> None:
-        ratify = _comment(
-            "maintainer",
-            "Ratified — proceed.",
-            association="OWNER",
-            created_at="2026-02-01T00:00:00Z",
-        )
-        revoke = _comment(
-            "maintainer",
-            "Actually, do not merge — hold this.",
-            association="OWNER",
-            created_at="2026-02-02T00:00:00Z",
+        ratify = _maintainer("Ratified — proceed.")
+        revoke = _maintainer(
+            "Actually, do not merge — hold this.", created_at="2026-02-02T00:00:00Z"
         )
         result = self._evaluate(
             _pr(), linked_issue_comments=[DECISION_MARKER, ratify, revoke]
@@ -496,17 +472,9 @@ class TierFallsBackPerCriterion(TierEvaluateHarness):
         self._assert_decision_held(result)
 
     def test_revoked_then_ratified_clears(self) -> None:
-        revoke = _comment(
-            "maintainer",
-            "not approved yet — hold this",
-            association="OWNER",
-            created_at="2026-02-01T00:00:00Z",
-        )
-        ratify = _comment(
-            "maintainer",
-            "Re-reviewed — ratified, proceed.",
-            association="OWNER",
-            created_at="2026-02-02T00:00:00Z",
+        revoke = _maintainer("not approved yet — hold this")
+        ratify = _maintainer(
+            "Re-reviewed — ratified, proceed.", created_at="2026-02-02T00:00:00Z"
         )
         result = self._evaluate(
             _pr(), linked_issue_comments=[DECISION_MARKER, revoke, ratify]
@@ -515,17 +483,9 @@ class TierFallsBackPerCriterion(TierEvaluateHarness):
         self.assertEqual(result["autopilotMergeTier"]["decisionDefaultHeldIssues"], [])
 
     def test_non_decisive_comment_after_ratification_leaves_it_standing(self) -> None:
-        ratify = _comment(
-            "maintainer",
-            "Ratified — proceed.",
-            association="OWNER",
-            created_at="2026-02-01T00:00:00Z",
-        )
-        chatter = _comment(
-            "maintainer",
-            "thanks, nice work here",
-            association="OWNER",
-            created_at="2026-02-02T00:00:00Z",
+        ratify = _maintainer("Ratified — proceed.")
+        chatter = _maintainer(
+            "thanks, nice work here", created_at="2026-02-02T00:00:00Z"
         )
         result = self._evaluate(
             _pr(), linked_issue_comments=[DECISION_MARKER, ratify, chatter]
@@ -534,30 +494,15 @@ class TierFallsBackPerCriterion(TierEvaluateHarness):
         self.assertEqual(result["autopilotMergeTier"]["decisionDefaultHeldIssues"], [])
 
     def test_same_timestamp_ratify_and_revoke_holds(self) -> None:
-        ratify = _comment(
-            "maintainer",
-            "Ratified — proceed.",
-            association="OWNER",
-            created_at="2026-02-01T00:00:00Z",
-        )
-        revoke = _comment(
-            "maintainer",
-            "do not merge",
-            association="OWNER",
-            created_at="2026-02-01T00:00:00Z",
-        )
+        ratify = _maintainer("Ratified — proceed.")
+        revoke = _maintainer("do not merge")
         result = self._evaluate(
             _pr(), linked_issue_comments=[DECISION_MARKER, ratify, revoke]
         )
         self._assert_decision_held(result)
 
     def test_dont_merge_until_i_approve_does_not_ratify(self) -> None:
-        mixed = _comment(
-            "maintainer",
-            "Don't merge until I approve the migration.",
-            association="OWNER",
-            created_at="2026-02-01T00:00:00Z",
-        )
+        mixed = _maintainer("Don't merge until I approve the migration.")
         result = self._evaluate(_pr(), linked_issue_comments=[DECISION_MARKER, mixed])
         self._assert_decision_held(result)
 
@@ -1224,6 +1169,10 @@ def _status(context: str, state: str) -> dict[str, Any]:
     return {"__typename": "StatusContext", "context": context, "state": state}
 
 
+def _lane_hold(lane: str) -> str:
+    return f"AI review check {lane!r} has not succeeded on the live head"
+
+
 class AutoMergeArming(unittest.TestCase):
     def setUp(self) -> None:
         RepoConfigFake().install(self)
@@ -1263,115 +1212,80 @@ class AutoMergeArming(unittest.TestCase):
                 False,
             )
 
+    def _with_ci_running(self, *checks: dict[str, Any]) -> dict[str, Any]:
+        return self._evaluate(
+            [_check("ci-status", None), *checks], mergeStateStatus="BLOCKED"
+        )
+
     def test_only_ci_running_with_ai_lanes_done_is_auto_ready(self) -> None:
-        result = self._evaluate(
-            [
-                _check("ci-status", None),
-                _check("claude-review-status", "SUCCESS"),
-                _check("claude-security-review-status", "SUCCESS"),
-            ],
-            mergeStateStatus="BLOCKED",
+        result = self._with_ci_running(
+            _check("claude-review-status", "SUCCESS"),
+            _check("claude-security-review-status", "SUCCESS"),
         )
         self.assertFalse(result["ready"])
         self.assertTrue(result["autoMerge"]["ready"], result["autoMerge"])
 
     def test_running_ai_lane_holds(self) -> None:
-        result = self._evaluate(
-            [
-                _check("ci-status", None),
-                _check("claude-review-status", None),
-                _check("claude-security-review-status", "SUCCESS"),
-            ],
-            mergeStateStatus="BLOCKED",
+        result = self._with_ci_running(
+            _check("claude-review-status", None),
+            _check("claude-security-review-status", "SUCCESS"),
         )
         self.assertFalse(result["autoMerge"]["ready"])
 
     def test_folded_security_lane_check_satisfies_the_security_lane(self) -> None:
-        result = self._evaluate(
-            [
-                _check("ci-status", None),
-                _check("review / claude-review-status", "SUCCESS"),
-                _check("security-review / security-review", "SUCCESS"),
-            ],
-            mergeStateStatus="BLOCKED",
+        result = self._with_ci_running(
+            _check("review / claude-review-status", "SUCCESS"),
+            _check("security-review / security-review", "SUCCESS"),
         )
         self.assertTrue(result["autoMerge"]["ready"], result["autoMerge"])
 
     def test_renamed_security_caller_check_satisfies_the_security_lane(self) -> None:
-        result = self._evaluate(
-            [
-                _check("ci-status", None),
-                _check("pr-review / claude-review-status", "SUCCESS"),
-                _check("pr-review-security / security-review", "SUCCESS"),
-            ],
-            mergeStateStatus="BLOCKED",
+        result = self._with_ci_running(
+            _check("pr-review / claude-review-status", "SUCCESS"),
+            _check("pr-review-security / security-review", "SUCCESS"),
         )
         self.assertTrue(result["autoMerge"]["ready"], result["autoMerge"])
 
     def test_failing_renamed_security_caller_check_holds(self) -> None:
-        result = self._evaluate(
-            [
-                _check("ci-status", None),
-                _check("pr-review / claude-review-status", "SUCCESS"),
-                _check("pr-review-security / security-review", "FAILURE"),
-            ],
-            mergeStateStatus="BLOCKED",
+        result = self._with_ci_running(
+            _check("pr-review / claude-review-status", "SUCCESS"),
+            _check("pr-review-security / security-review", "FAILURE"),
         )
         self.assertFalse(result["autoMerge"]["ready"], result["autoMerge"])
         self.assertIn(
-            "AI review check 'claude-security-review-status' has not "
-            "succeeded on the live head",
-            result["autoMerge"]["blockers"],
+            _lane_hold("claude-security-review-status"), result["autoMerge"]["blockers"]
         )
 
     def test_display_named_security_caller_check_satisfies_the_security_lane(
         self,
     ) -> None:
-        result = self._evaluate(
-            [
-                _check("ci-status", None),
-                _check("PR Review / claude-review-status", "SUCCESS"),
-                _check("PR Review Security / security-review", "SUCCESS"),
-            ],
-            mergeStateStatus="BLOCKED",
+        result = self._with_ci_running(
+            _check("PR Review / claude-review-status", "SUCCESS"),
+            _check("PR Review Security / security-review", "SUCCESS"),
         )
         self.assertTrue(result["autoMerge"]["ready"], result["autoMerge"])
 
     def test_failing_display_named_security_caller_check_holds(self) -> None:
-        result = self._evaluate(
-            [
-                _check("ci-status", None),
-                _check("PR Review / claude-review-status", "SUCCESS"),
-                _check("PR Review Security / security-review", "FAILURE"),
-            ],
-            mergeStateStatus="BLOCKED",
+        result = self._with_ci_running(
+            _check("PR Review / claude-review-status", "SUCCESS"),
+            _check("PR Review Security / security-review", "FAILURE"),
         )
         self.assertFalse(result["autoMerge"]["ready"], result["autoMerge"])
         self.assertIn(
-            "AI review check 'claude-security-review-status' has not "
-            "succeeded on the live head",
-            result["autoMerge"]["blockers"],
+            _lane_hold("claude-security-review-status"), result["autoMerge"]["blockers"]
         )
 
     def test_pr_review_cli_review_status_checks_satisfy_both_lanes(self) -> None:
-        result = self._evaluate(
-            [
-                _check("ci-status", None),
-                _check("PR Review / review-status", "SUCCESS"),
-                _check("PR Review Security / review-status", "SUCCESS"),
-            ],
-            mergeStateStatus="BLOCKED",
+        result = self._with_ci_running(
+            _check("PR Review / review-status", "SUCCESS"),
+            _check("PR Review Security / review-status", "SUCCESS"),
         )
         self.assertTrue(result["autoMerge"]["ready"], result["autoMerge"])
 
     def test_review_status_checks_before_the_rename_satisfy_both_lanes(self) -> None:
-        result = self._evaluate(
-            [
-                _check("ci-status", None),
-                _check("pr-review / review-status", "SUCCESS"),
-                _check("pr-review-security / review-status", "SUCCESS"),
-            ],
-            mergeStateStatus="BLOCKED",
+        result = self._with_ci_running(
+            _check("pr-review / review-status", "SUCCESS"),
+            _check("pr-review-security / review-status", "SUCCESS"),
         )
         self.assertTrue(result["autoMerge"]["ready"], result["autoMerge"])
 
@@ -1389,32 +1303,23 @@ class AutoMergeArming(unittest.TestCase):
             ),
         ):
             with self.subTest(failing=failing):
-                result = self._evaluate(
-                    [
-                        _check("ci-status", None),
-                        *(
-                            _check(name, "FAILURE" if name == failing else "SUCCESS")
-                            for name in (
-                                "PR Review / review-status",
-                                "PR Review Security / review-status",
-                            )
-                        ),
-                    ],
-                    mergeStateStatus="BLOCKED",
+                result = self._with_ci_running(
+                    *(
+                        _check(name, "FAILURE" if name == failing else "SUCCESS")
+                        for name in (
+                            "PR Review / review-status",
+                            "PR Review Security / review-status",
+                        )
+                    ),
                 )
                 blockers = result["autoMerge"]["blockers"]
-                hold = "AI review check {!r} has not succeeded on the live head"
-                self.assertIn(hold.format(held), blockers)
-                self.assertNotIn(hold.format(other), blockers)
+                self.assertIn(_lane_hold(held), blockers)
+                self.assertNotIn(_lane_hold(other), blockers)
 
     def test_another_callers_review_status_job_satisfies_no_lane(self) -> None:
-        result = self._evaluate(
-            [
-                _check("ci-status", None),
-                _check("other / review-status", "SUCCESS"),
-                _check("review-status", "SUCCESS"),
-            ],
-            mergeStateStatus="BLOCKED",
+        result = self._with_ci_running(
+            _check("other / review-status", "SUCCESS"),
+            _check("review-status", "SUCCESS"),
         )
         self.assertEqual(len(result["autoMerge"]["blockers"]), 2, result["autoMerge"])
 
@@ -1429,20 +1334,14 @@ class AutoMergeArming(unittest.TestCase):
             ("pr-review / Publish Review", "pr-review-security / Publish Review"),
         ):
             with self.subTest(code=code, security=security):
-                result = self._evaluate(
-                    [
-                        _check("ci-status", None),
-                        _check(code, "SUCCESS"),
-                        _check(security, "SUCCESS"),
-                    ],
-                    mergeStateStatus="BLOCKED",
+                result = self._with_ci_running(
+                    _check(code, "SUCCESS"), _check(security, "SUCCESS")
                 )
                 self.assertTrue(result["autoMerge"]["ready"], result["autoMerge"])
 
     def test_title_case_job_names_count_only_under_their_own_lanes_callers(
         self,
     ) -> None:
-        hold = "AI review check {!r} has not succeeded on the live head"
         for names, held in (
             (
                 ("Claude", "Status"),
@@ -1467,96 +1366,62 @@ class AutoMergeArming(unittest.TestCase):
             (("PR Review Security / Publish Review",), ("claude-review-status",)),
         ):
             with self.subTest(names=names):
-                result = self._evaluate(
-                    [
-                        _check("ci-status", None),
-                        *(_check(name, "SUCCESS") for name in names),
-                    ],
-                    mergeStateStatus="BLOCKED",
+                result = self._with_ci_running(
+                    *(_check(name, "SUCCESS") for name in names)
                 )
                 blockers = result["autoMerge"]["blockers"]
                 for lane in held:
-                    self.assertIn(hold.format(lane), blockers)
+                    self.assertIn(_lane_hold(lane), blockers)
 
     def test_a_failing_title_case_check_holds_its_lane_beside_a_green_old_name(
         self,
     ) -> None:
-        result = self._evaluate(
-            [
-                _check("ci-status", None),
-                _check("PR Review / review-status", "SUCCESS"),
-                _check("PR Review / Status", "FAILURE"),
-                _check("PR Review Security / Status", "SUCCESS"),
-            ],
-            mergeStateStatus="BLOCKED",
+        result = self._with_ci_running(
+            _check("PR Review / review-status", "SUCCESS"),
+            _check("PR Review / Status", "FAILURE"),
+            _check("PR Review Security / Status", "SUCCESS"),
         )
         blockers = result["autoMerge"]["blockers"]
-        self.assertIn(
-            "AI review check 'claude-review-status' has not succeeded on the live head",
-            blockers,
-        )
-        self.assertNotIn(
-            "AI review check 'claude-security-review-status' has not succeeded "
-            "on the live head",
-            blockers,
-        )
+        self.assertIn(_lane_hold("claude-review-status"), blockers)
+        self.assertNotIn(_lane_hold("claude-security-review-status"), blockers)
 
     def test_other_callers_security_review_job_does_not_satisfy_renamed_lane(
         self,
     ) -> None:
-        result = self._evaluate(
-            [
-                _check("ci-status", None),
-                _check("pr-review / claude-review-status", "SUCCESS"),
-                _check("other / security-review", "SUCCESS"),
-            ],
-            mergeStateStatus="BLOCKED",
+        result = self._with_ci_running(
+            _check("pr-review / claude-review-status", "SUCCESS"),
+            _check("other / security-review", "SUCCESS"),
         )
         self.assertFalse(result["autoMerge"]["ready"], result["autoMerge"])
 
     def test_another_workflows_security_review_job_does_not_satisfy_the_lane(
         self,
     ) -> None:
-        result = self._evaluate(
-            [
-                _check("ci-status", None),
-                _check("review / claude-review-status", "SUCCESS"),
-                _check("scanner / security-review", "SUCCESS"),
-                _check("security-review", "SUCCESS"),
-            ],
-            mergeStateStatus="BLOCKED",
+        result = self._with_ci_running(
+            _check("review / claude-review-status", "SUCCESS"),
+            _check("scanner / security-review", "SUCCESS"),
+            _check("security-review", "SUCCESS"),
         )
         self.assertFalse(result["autoMerge"]["ready"], result["autoMerge"])
         self.assertIn(
-            "AI review check 'claude-security-review-status' has not "
-            "succeeded on the live head",
-            result["autoMerge"]["blockers"],
+            _lane_hold("claude-security-review-status"), result["autoMerge"]["blockers"]
         )
 
     def test_old_security_status_job_still_holds_beside_a_green_review_job(
         self,
     ) -> None:
-        result = self._evaluate(
-            [
-                _check("ci-status", None),
-                _check("review / claude-review-status", "SUCCESS"),
-                _check("security-review / security-review", "SUCCESS"),
-                _check("security-review / claude-security-review-status", "FAILURE"),
-            ],
-            mergeStateStatus="BLOCKED",
+        result = self._with_ci_running(
+            _check("review / claude-review-status", "SUCCESS"),
+            _check("security-review / security-review", "SUCCESS"),
+            _check("security-review / claude-security-review-status", "FAILURE"),
         )
         self.assertFalse(result["autoMerge"]["ready"], result["autoMerge"])
         self.assertIn(
-            "AI review check 'claude-security-review-status' has not "
-            "succeeded on the live head",
-            result["autoMerge"]["blockers"],
+            _lane_hold("claude-security-review-status"), result["autoMerge"]["blockers"]
         )
 
     def test_missing_or_skipped_ai_lane_holds(self) -> None:
-        result = self._evaluate(
-            [_check("ci-status", None), _check("claude-review-status", "SKIPPED")],
-            mergeStateStatus="BLOCKED",
-        )
+        result = self._with_ci_running(_check("claude-review-status", "SKIPPED"))
         holds = result["autoMerge"]["blockers"]
         self.assertEqual(len(holds), 2, holds)
 
@@ -1624,15 +1489,13 @@ class AutoMergeArming(unittest.TestCase):
         self.assertFalse(result["autoMerge"]["ready"], result["autoMerge"])
 
     def test_unresolved_thread_holds(self) -> None:
-        rollup = [
-            _check("ci-status", None),
-            _check("claude-review-status", "SUCCESS"),
-            _check("claude-security-review-status", "SUCCESS"),
-        ]
         with mock.patch.object(
             merge, "unresolved_threads", return_value=[{"author": "reviewer"}]
         ):
-            result = self._evaluate(rollup, mergeStateStatus="BLOCKED")
+            result = self._with_ci_running(
+                _check("claude-review-status", "SUCCESS"),
+                _check("claude-security-review-status", "SUCCESS"),
+            )
         self.assertFalse(result["autoMerge"]["ready"])
 
     def _main(
