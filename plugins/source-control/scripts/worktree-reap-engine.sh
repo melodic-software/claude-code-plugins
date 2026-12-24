@@ -145,6 +145,14 @@ lib_missing() {
   printf '%s: source-control script lib/%s not found under %s; refusing\n' "$PROG" "$1" "$SCRIPT_DIR" >&2
   exit 2
 }
+load_report() {
+  local program
+  for program in worktree-reap-report.jq worktree_reap_report.py; do
+    [[ -f "$SCRIPT_DIR/lib/$program" ]] || lib_missing "$program"
+  done
+  # shellcheck source=lib/worktree-reap-report.sh
+  . "$SCRIPT_DIR/lib/worktree-reap-report.sh" 2>/dev/null || lib_missing worktree-reap-report.sh
+}
 # shellcheck source=lib/worktree-verdicts.sh
 . "$SCRIPT_DIR/lib/worktree-verdicts.sh" 2>/dev/null || lib_missing worktree-verdicts.sh
 
@@ -236,8 +244,7 @@ min_free_percent="$(resolve_option worktree_recovery_min_free_percent 10)"
 state_dir="$(dirname -- "$log")"
 runs_dir="$state_dir/runs"
 if $report_only; then
-  # shellcheck source=lib/worktree-reap-report.sh
-  . "$SCRIPT_DIR/lib/worktree-reap-report.sh" 2>/dev/null || lib_missing worktree-reap-report.sh
+  load_report
   if [[ -z "$report_file" ]]; then
     report_file="$(find "$runs_dir" -maxdepth 1 -type f -name '*.jsonl' 2>/dev/null | sort | tail -n 1)"
   fi
@@ -313,8 +320,7 @@ with_timeout() {
 # shellcheck source=lib/worktree-holders.sh
 . "$SCRIPT_DIR/lib/worktree-holders.sh" 2>/dev/null || lib_missing worktree-holders.sh
 [[ -f "$SCRIPT_DIR/lib/worktree-live-targets.pl" ]] || lib_missing worktree-live-targets.pl
-# shellcheck source=lib/worktree-reap-report.sh
-. "$SCRIPT_DIR/lib/worktree-reap-report.sh" 2>/dev/null || lib_missing worktree-reap-report.sh
+load_report
 # shellcheck source=lib/worktree-reap-cache.sh
 . "$SCRIPT_DIR/lib/worktree-reap-cache.sh" 2>/dev/null || lib_missing worktree-reap-cache.sh
 # shellcheck source=lib/worktree-reap-decide.sh
