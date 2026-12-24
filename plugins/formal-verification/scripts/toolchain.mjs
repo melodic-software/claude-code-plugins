@@ -270,7 +270,7 @@ if (isMain(import.meta.url)) {
     (code) => process.exit(code),
     (error) => {
       console.error(error.message);
-      process.exit(error.message === USAGE || error.code === "ERR_PARSE_ARGS_UNKNOWN_OPTION" ? 2 : 1);
+      process.exit(error.message === USAGE || String(error.code).startsWith("ERR_PARSE_ARGS_") ? 2 : 1);
     },
   );
 }

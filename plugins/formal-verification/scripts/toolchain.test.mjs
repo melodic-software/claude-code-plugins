@@ -213,6 +213,14 @@ test("both scripts run when reached through a symlink", () => {
   assert.match(t.stderr, /^usage: toolchain\.mjs/);
 });
 
+test("an unknown option and an option without its value both exit 2", () => {
+  for (const args of [["--bogus"], ["--jar"]]) {
+    const r = run(toolchain, ["check", ...args]);
+    assert.equal(r.status, 2, r.stderr);
+    assert.match(r.stderr, new RegExp(args[0]));
+  }
+});
+
 test("javaMajor reads both version schemes", () => {
   assert.equal(javaMajor('openjdk version "25" 2025-09-16'), 25);
   assert.equal(javaMajor('java version "1.8.0_402"'), 8);
