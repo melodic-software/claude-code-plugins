@@ -336,7 +336,7 @@ build_name_lines() {
     awk '{ sub(/.*\//, "") } $0 != ""' "$WORK_DIR/all-files"
     printf '%s\n' "${changed[@]##*/}" | awk '$0 != ""'
     printf '%s' ${SYNC_SRC_COPIES[@]+"${SYNC_SRC_COPIES[@]}"} | awk '{ sub(/.*\//, "") } $0 != ""'
-  } | sort -u >"$WORK_DIR/names" || names_rc=2
+  } | suite_references::with_js_specifiers | sort -u >"$WORK_DIR/names" || names_rc=2
   git grep ${UNTRACKED[@]+"${UNTRACKED[@]}"} -I -h -e '' -- "${CODE_SPECS[@]}" >"$WORK_DIR/code-lines" || lines_rc=$?
   git grep ${UNTRACKED[@]+"${UNTRACKED[@]}"} -I -c -e '' -- "${CODE_SPECS[@]}" >"$WORK_DIR/code-counts" || counts_rc=$?
   LC_ALL=C grep -naF -f "$WORK_DIR/names" "$WORK_DIR/code-lines" >"$WORK_DIR/named" || named_rc=$?
@@ -576,13 +576,13 @@ select_for() {
     if [[ -z "$hits" ]]; then
       matched="${GREP_CACHE[$pattern_key]:-}"
       if [[ -z "$matched" ]]; then
-        LOOKUPS=$((LOOKUPS + 1))
-        matched="$WORK_DIR/matched-lines.$LOOKUPS"
+        matched="$WORK_DIR/matched-lines.$((++LOOKUPS))"
+        suite_references::with_js_specifiers <"$WORK_DIR/patterns" >"$WORK_DIR/needles" || exit 2
         grep_rc=0
         if ((covered)); then
-          LC_ALL=C grep -aF -f "$WORK_DIR/patterns" "$WORK_DIR/name-lines" >"$matched" || grep_rc=$?
+          LC_ALL=C grep -aF -f "$WORK_DIR/needles" "$WORK_DIR/name-lines" >"$matched" || grep_rc=$?
         else
-          git grep ${UNTRACKED[@]+"${UNTRACKED[@]}"} -n -F -f "$WORK_DIR/patterns" -- "${CODE_SPECS[@]}" \
+          git grep ${UNTRACKED[@]+"${UNTRACKED[@]}"} -n -F -f "$WORK_DIR/needles" -- "${CODE_SPECS[@]}" \
             >"$matched" || grep_rc=$?
           TREE_GREPS=$((TREE_GREPS + 1))
           ((TREE_GREPS == ${AFFECTED_TESTS_TREE_GREPS:-$TREE_GREP_LIMIT})) && build_name_lines

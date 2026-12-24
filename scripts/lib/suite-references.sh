@@ -1,10 +1,20 @@
 # shellcheck shell=bash
 
-SUITE_REFERENCES_AWK="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/suite-references.awk" || exit 2
+SUITE_REFERENCES_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
+SUITE_REFERENCES_AWK="$SUITE_REFERENCES_LIB/suite-references.awk"
+JS_SPECIFIER_AWK="$SUITE_REFERENCES_LIB/js-specifier.awk"
 
 suite_references::code_specs_into() {
   local -n _sr_specs="$1"
   _sr_specs=('*.sh' '*.bash' '*.js' '*.mjs' '*.cjs' '*.ts' '*.tsx' '*.mts' '*.cts' '*.py' '*.ps1' '*.psm1')
+}
+
+suite_references::with_js_specifiers() {
+  local js_specifier
+  js_specifier="$(<"$JS_SPECIFIER_AWK")" || return 1
+  awk "$js_specifier"'
+    { print; specifier = js_specifier($0) }
+    specifier != "" { print specifier }'
 }
 
 suite_references::_index_lines() {
@@ -44,5 +54,5 @@ suite_references::find() {
   shift
   suite_references::_index_lines "$work" "$1" "$2" "$5" "$6" || return 1
   awk -v plainf="$1" -v resf="$2" -v allf="$INDEX_ALL" -v impf="$INDEX_IMP" -v blockf="$work/generated-blocks" \
-    -f "$SUITE_REFERENCES_AWK" "$1" "$2" "$INDEX_ALL" "$INDEX_IMP" "$work/generated-blocks" "$3" >"$4"
+    -f "$JS_SPECIFIER_AWK" -f "$SUITE_REFERENCES_AWK" "$1" "$2" "$INDEX_ALL" "$INDEX_IMP" "$work/generated-blocks" "$3" >"$4"
 }

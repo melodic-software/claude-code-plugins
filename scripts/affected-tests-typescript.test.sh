@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/affected-tests.sh scripts/affected-tests-no-suite.txt scripts/lib/suite-references.awk
+# test-scope: scripts/affected-tests.sh scripts/affected-tests-no-suite.txt scripts/lib/suite-references.awk scripts/lib/js-specifier.awk
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -29,6 +29,22 @@ write tool/types.d.mts 'export type Row = string;'
 write tool/rows.test.ts 'import type { Row } from "./types.d.mts";'
 write tool/documented.ts 'export const documented = 1;'
 write tool/notes.test.ts '// documented.ts is described here'
+write tool/rules.ts 'export const rules = 1;'
+write tool/panel.tsx 'export const panel = 1;'
+write tool/store.mts 'export const store = 1;'
+write tool/legacy.cts 'export const legacy = 1;'
+write tool/plain.js 'export const plain = 1;'
+write tool/plain.d.ts 'export const plain: number;'
+write tool/checks/emitted.test.ts 'import { rules } from "../rules.js";
+import { panel } from "../panel.js";
+import { store } from "../store.mjs";
+import { legacy } from "../legacy.cjs";
+import { plain } from "../plain.js";'
+write other/rules.test.ts 'import { rules } from "./rules.js";'
+write one/index.ts 'export const one = 1;'
+write one/first.test.ts 'import { one } from "./index.js";'
+write two/index.ts 'export const two = 2;'
+write two/second.test.ts 'import { two } from "./index.js";'
 git_test_config "$repo" add -A
 git_test_config "$repo" commit -q -m base
 
@@ -44,6 +60,17 @@ expect_selection() {
   fi
 }
 
+expect_only() {
+  local label="$1" want="$2" out
+  shift 2
+  out="$(cd "$repo" && bash scripts/affected-tests.sh "$@" 2>/dev/null)"
+  if [[ "$out" == "$want" ]]; then
+    ok "$label"
+  else
+    fail "$label: expected only [$want], got: $out"
+  fi
+}
+
 expect_selection "a TypeScript module selects the suite that reaches it through other TypeScript files" \
   0 tool/pipeline.test.ts tool/parse.ts
 expect_selection "a shell script selects the TypeScript suite that runs it" \
@@ -52,5 +79,13 @@ expect_selection "a declaration file selects the suite that imports it" \
   0 tool/rows.test.ts tool/types.d.mts
 expect_selection "a TypeScript comment that names a module is no coverage" \
   1 'UNMAPPED: 1 changed file(s)' tool/documented.ts
+for source in rules.ts panel.tsx store.mts legacy.cts plain.d.ts; do
+  expect_selection "a JavaScript extension in an import selects the suite that loads $source" \
+    0 tool/checks/emitted.test.ts "tool/$source"
+done
+expect_only "a JavaScript extension resolves from the importing file's own directory" \
+  tool/checks/emitted.test.ts tool/rules.ts
+expect_only "a JavaScript extension names one of two TypeScript files with the same name" \
+  one/first.test.ts one/index.ts
 
 test_harness::report
