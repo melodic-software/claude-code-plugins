@@ -260,7 +260,7 @@ rdt_ps_move_check() {
     esac
   done
   [[ "$__kind" == set ]] && ((__multi == 0)) && return 0
-  # shellcheck disable=SC2034  # rdt_ps_lvl_item belongs to rdt_ps_walk in ps-walk.sh
+  # shellcheck disable=SC2034 # false-positive: rdt_ps_lvl_item belongs to rdt_ps_walk in ps-walk.sh
   ((__multi == 2)) && rdt_ps_lvl_item=1
   for __e in ${__el[@]+"${__el[@]}"}; do rdt_ps_path_value "$__e"; done
   return 0

@@ -164,8 +164,6 @@ skill_frontmatter_name() {
     head -1
 }
 
-# Call as: skill_roots <plugin-dir> <declared-paths> -> $roots
-# shellcheck disable=SC2154  # roots is the caller's frame, per the call contract
 skill_roots() {
   local pdir="$1" declared="$2" rel
   roots=("$pdir/skills")
@@ -215,8 +213,6 @@ RECONSTRUCT_MAX_SPANS=40
 RECONSTRUCT_MAX_OCCURRENCES=40
 RECONSTRUCT_FALLBACK_SCAN_BUDGET=60000
 
-# Call as: collect_overlapping_spans <region> <hunk-start> <hunk-end>
-# shellcheck disable=SC2154  # ctx and nspan are the caller's frame, per the docblock
 collect_overlapping_spans() {
   local region="$1" hs="$2" he="$3"
   local i=0 a b rest pre after inner
@@ -241,8 +237,6 @@ collect_overlapping_spans() {
   done
 }
 
-# Call as: anchor_offsets <anchor> -> $offs
-# shellcheck disable=SC2154  # content and offs are the caller's frame, per the call contract
 anchor_offsets() {
   local anchor="$1" alen=${#1}
   local rest="$content" base=0 pre
@@ -257,8 +251,6 @@ anchor_offsets() {
   done
 }
 
-# Call as: anchor_line <offset> -> $line $hs $he
-# shellcheck disable=SC2154  # content/alen/line/hs/he are the caller's frame, per the call contract
 anchor_line() {
   local off="$1" head tail
   head="${content:0:off}"

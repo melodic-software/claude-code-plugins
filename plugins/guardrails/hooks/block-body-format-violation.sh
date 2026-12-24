@@ -444,7 +444,7 @@ _bfv_issue_kinds() {
 
 _BFV_PROBLEMS=()
 
-# shellcheck disable=SC2329  # called from _bfv_stale_seg, a hook::bash_parse_segments callback
+# shellcheck disable=SC2329 # false-positive: called from _bfv_stale_seg, a hook::bash_parse_segments callback
 _bfv_names_file() {
   local w="$1" f="$_BFV_BODY_FILE" pre post
   while [[ "$w" == *"$f"* ]]; do
@@ -457,8 +457,7 @@ _bfv_names_file() {
   return 1
 }
 
-# hook::bash_parse_segments callback: notes a segment that names the body file before the gh command that reads it.
-# shellcheck disable=SC2329  # invoked through hook::bash_parse_segments
+# shellcheck disable=SC2329 # false-positive: the parse callback, which hook::bash_parse_segments calls by name
 _bfv_stale_seg() {
   ((_BFV_STALE_END || _BFV_STALE_HIT)) && return 0
   local w first=""

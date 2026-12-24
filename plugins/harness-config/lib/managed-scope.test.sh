@@ -26,8 +26,7 @@ assert_contains "Windows base file resolves through PROGRAMFILES" \
   "$(OSTYPE=msys PROGRAMFILES='X:\PF' bash -c "source '$LIB'; mscope::base_file")" \
   'X:\PF\ClaudeCode\managed-settings.json'
 
-# Claude Code does not read the legacy ProgramData managed-settings path, so it is never emitted.
-# https://code.claude.com/docs/en/managed-settings
+# Managed settings paths: https://code.claude.com/docs/en/managed-settings
 assert_eq "legacy ProgramData path never emitted" "" \
   "$(OSTYPE=msys bash -c "source '$LIB'; mscope::base_file" | grep -i 'ProgramData' || true)"
 

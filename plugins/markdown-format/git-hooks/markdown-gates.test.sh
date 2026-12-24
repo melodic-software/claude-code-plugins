@@ -203,7 +203,6 @@ expect "a trust walk that must pass the 64-file bound refuses before reading the
   "rc=1 block=unpinnable reads=1" "$(
     cd "$DIR" || exit 1
     MD_MODULES=() MD_TRUST_BLOCK="" reads=0
-    # shellcheck disable=SC2329 # md_collect_modules calls it
     md_needs_js_check() {
       reads=$((reads + 1))
       return 1

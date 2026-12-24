@@ -1,7 +1,7 @@
 #!/bin/sh
 # shellcheck shell=bash
 
-# shellcheck disable=SC2034 # read by resolve-tool.sh
+# shellcheck disable=SC2034 # false-positive: read by resolve-tool.sh
 RT_PLUGIN=python-format
 RT_IDS=python
 RT_DRIFT_CONFIGS=".ruff.toml ruff.toml pyproject.toml"

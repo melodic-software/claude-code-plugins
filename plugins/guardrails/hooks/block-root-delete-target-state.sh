@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034  # shared constants and state read across sibling block-root-delete-target-*.sh modules
+# shellcheck disable=SC2034 # false-positive: shared constants and state read across sibling block-root-delete-target-*.sh modules
 
 [[ -n "${_RDT_STATE_LOADED:-}" ]] && return 0
 _RDT_STATE_LOADED=1

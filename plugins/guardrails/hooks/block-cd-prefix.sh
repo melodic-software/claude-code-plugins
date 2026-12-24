@@ -49,7 +49,7 @@ cdp::norm_to() {
   printf -v "$1" '%s' "$__p"
 }
 
-# shellcheck disable=SC2329  # invoked by the parse callback below
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 cdp::relative_target() {
   case "$2" in
     '' | /* | '~'* | '$'* | \\* | [A-Za-z]:*) return 1 ;;
@@ -59,8 +59,7 @@ cdp::relative_target() {
   return 0
 }
 
-# $1 is a word's text, $2 its quoting (0 = none). A ~/ path expands only unquoted.
-# shellcheck disable=SC2329  # invoked by cdp::git_pinned
+# shellcheck disable=SC2329 # false-positive: invoked by cdp::git_pinned
 cdp::abs_literal() {
   [[ "$1" == *['$`<>*?[{']* ]] && return 1
   case "$1" in
@@ -70,7 +69,7 @@ cdp::abs_literal() {
   esac
 }
 
-# shellcheck disable=SC2329  # invoked by cdp::segment
+# shellcheck disable=SC2329 # false-positive: invoked by cdp::segment
 cdp::git_pinned() {
   local i=$1 n=0
   shift
@@ -93,7 +92,7 @@ cdp::git_pinned() {
 CDP_SEG=0
 CDP_DIR=""
 CDP_HIT=""
-# shellcheck disable=SC2329  # invoked by hook::bash_parse_segments
+# shellcheck disable=SC2329 # false-positive: the parse callback, which hook::bash_parse_segments calls by name
 cdp::segment() {
   CDP_SEG=$((CDP_SEG + 1))
   if ((CDP_SEG == 1)); then

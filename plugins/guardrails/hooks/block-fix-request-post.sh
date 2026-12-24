@@ -9,7 +9,7 @@ _HOOK_SELF="${BASH_SOURCE[0]%/*}"
 [[ -n "${_GUARDRAILS_ABORT_BOUNDARY_LOADED:-}" ]] || source "$_HOOK_SELF/abort-boundary.sh"
 guard::abort_boundary block-fix-request-post PreToolUse open 0 2
 # shellcheck source=hook-json.sh
-[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-json.sh" || exit 70 # not a chosen status: the boundary reports it
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-json.sh" || exit 70
 # shellcheck source=hook-git.sh
 [[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-git.sh" || exit 70
 # shellcheck source=hook-shell-words.sh
@@ -97,7 +97,7 @@ _bfr_lines() {
   return 1
 }
 
-# shellcheck disable=SC1003  # '\' compares a literal backslash, not a quote escape
+# shellcheck disable=SC1003 # false-positive: '\' compares a literal backslash, not a quote escape
 _bfr_carries() {
   local t="${1,,}" d
   t="${t//$'\r'/}"

@@ -196,18 +196,14 @@ alias_expand() {
   done
 }
 
-# shellcheck disable=SC2329  # invoked indirectly as the hook::bash_parse_segments callback
 alias_recheck() {
   check_segment "${ALIAS_HEAD[@]}" "${@:2}" ${ALIAS_TAIL[@]+"${ALIAS_TAIL[@]}"}
 }
 
-# shellcheck disable=SC2329  # invoked indirectly as the hook::bash_parse_segments callback
 alias_recheck_shell() {
   check_segment "$@" ${ALIAS_TAIL[@]+"${ALIAS_TAIL[@]}"}
 }
 
-# shellcheck disable=SC1003  # '\' compares a literal backslash char, not a quote escape
-# shellcheck disable=SC2329  # invoked indirectly as the hook::bash_parse_segments callback
 check_segment() {
   local -a w=("$@")
   local nseg gi k x lc ch rest sub sub_idx cv

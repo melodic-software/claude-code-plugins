@@ -6,7 +6,7 @@ rdt_bounded_to() {
   __bt_out=$(
     exec 9>&1
     exec {__bt_fd}< <(
-      # shellcheck disable=SC2154 # set by the caller, or not at all
+      # shellcheck disable=SC2154 # false-positive: set by the caller, or not at all
       unset ${RDT_BOUND_UNSET[@]+"${RDT_BOUND_UNSET[@]}"}
       exec "$@" 2>/dev/null 3>&1 >&9 9>&-
     )

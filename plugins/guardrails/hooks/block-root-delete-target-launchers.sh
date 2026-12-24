@@ -131,7 +131,7 @@ rdt_su_shell_run() {
   rdt_check_segment "$prog" ${RDT_RU_ARGV[@]+"${RDT_RU_ARGV[@]:1}"}
 }
 
-# shellcheck disable=SC2034  # RDT_SC_NEXT is read by rdt_check_segment in bash-segment.sh
+# shellcheck disable=SC2034 # false-positive: RDT_SC_NEXT is read by rdt_check_segment in bash-segment.sh
 rdt_short_cluster_arg() {
   local w="$2" ops opt="" k ch
   RDT_SC_NEXT=0
@@ -180,7 +180,7 @@ rdt_long_takes_arg() {
       fls="ignore-environment null block-signal default-signal ignore-signal list-signal-handling debug help version"
       ;;
     setpriv)
-      ops="in""h-caps ambient-caps ruid euid rgid egid reuid regid groups bounding-set securebits pdeathsig ptracer selinux-label apparmor-profile landlock-access landlock-rule list-landlock-rights seccomp-filter" # spellchecker:disable-line
+      ops="in""h-caps ambient-caps ruid euid rgid egid reuid regid groups bounding-set securebits pdeathsig ptracer selinux-label apparmor-profile landlock-access landlock-rule list-landlock-rights seccomp-filter"
       fls="dump nnp no-new-privs list-caps clear-groups keep-groups init-groups landlock-support list-landlock-access help reset-env version"
       ;;
     prlimit)
@@ -247,7 +247,7 @@ rdt_long_takes_arg() {
   ((nop > 0))
 }
 
-# shellcheck disable=SC2034  # rdt_abbr is read by rdt_check_segment in bash-segment.sh
+# shellcheck disable=SC2034 # false-positive: rdt_abbr is read by rdt_check_segment in bash-segment.sh
 rdt_resolved_walk() {
   rdt_resolved=$((rdt_resolved + 1))
   ((rdt_resolved > MAX_RESOLVED_WALKS)) && rdt_block "too-many-abbreviations"
@@ -269,7 +269,7 @@ rdt_parse_words() {
   local -a ev=()
   for ((j = $1; j < n; j++)); do
     if [[ -z "${words[j]}" ]] && ((${HOOK_SEG_WORD_QUOTED[j]:-0} == 1)); then
-      # shellcheck disable=SC1003  # a literal backslash character, not a quote escape
+      # shellcheck disable=SC1003 # false-positive: a literal backslash character, not a quote escape
       ev+=('\')
     else
       ev+=("${words[j]}")

@@ -236,7 +236,6 @@ run_win "python heredoc decoy read then shutil.copy to /tmp (blocked)" \
   $'python3 - <<\'EOF\'\nd = open(\'/tmp/x\').read(); import shutil; shutil.copy(\'a\',\'/tmp/y\')\nEOF' 2
 run_win "python heredoc read then write open in the next segment (blocked)" \
   $'python3 - <<\'EOF\'\nd = open(\'/tmp/x\').read(); open(\'/tmp/y\', \'w\').write(d)\nEOF' 2
-# A shell expansion can splice a write mode into a quoted literal.
 # shellcheck disable=SC2016
 run_win "python read with \$m spliced into the literal (blocked)" \
   'm="'"'"', '"'"'w"; python3 -c "open('"'"'/tmp/x$m'"'"').read()"' 2
@@ -574,7 +573,6 @@ run_win_pwsh "PS: New-Item /c/tmp/x (blocked)" 'New-Item -Path /c/tmp/x -ItemTyp
 run_win_pwsh "PS: Add-Content C:/tmp/x (blocked)" 'Add-Content -Path C:/tmp/x -Value hi' 2
 run_win_pwsh "PS: [IO.File]::Open(C:/tmp/x, Create) (blocked)" "[IO.File]::Open('C:/tmp/x', 'Create')" 2
 
-# Literal $TEMP / $env:TEMP in fixture strings must not expand in this test process.
 # shellcheck disable=SC2016
 run_win "redirect >\$TEMP/x (allowed)" 'echo x > $TEMP/x' 0
 # shellcheck disable=SC2016
@@ -610,6 +608,12 @@ run_win "wget -O /tmp/a.html (blocked)" 'wget -O /tmp/a.html https://example.com
 run_win "wget --output-document /tmp/a.html (blocked)" \
   'wget --output-document /tmp/a.html https://example.com' 2
 run_win "curl -o /c/tmp/x (blocked)" 'curl -o /c/tmp/x https://example.com' 2
+OPTION_NAMED_FILE_DIR="$TEST_TMPDIR/option-named-file"
+mkdir "$OPTION_NAMED_FILE_DIR" && : >"$OPTION_NAMED_FILE_DIR/-o"
+for command in 'curl -T * C:/tmp/x' 'cp C:/tmp/x *'; do
+  expect "a glob is judged as written beside a file named -o: $command (allowed)" 0 \
+    --hook "$HOOK" --chdir "$OPTION_NAMED_FILE_DIR" --command "$command" -- OSTYPE=msys
+done
 run_win "curl https://example.com (allowed — no dest flag)" 'curl -sS https://example.com' 0
 run_win "curl -o ./out.html (allowed)" 'curl -o ./out.html https://example.com' 0
 run_win "curl URL containing /tmp (allowed — URL is not dest)" \

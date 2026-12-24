@@ -5,7 +5,7 @@ case "$0" in
   *) here=. ;;
 esac
 lib="$here/check-lib.sh"
-# shellcheck disable=SC2292 # still POSIX sh: no [[ ]]
+# shellcheck disable=SC2292 # outside-limit: POSIX sh reads this line before bash runs it, so no [[ ]]
 [ -f "$lib" ] || lib="$here/../lib/git-hooks/check-lib.sh"
 # shellcheck source=lib/git-hooks/check-lib.sh
 . "$lib" || exit 1

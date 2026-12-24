@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Each part sources this file, so the parts use what it defines.
-# shellcheck disable=SC2016,SC1003,SC2034,SC2329
+# shellcheck disable=SC2034,SC2329 # false-positive: used by the test parts that source this file
 
 set -uo pipefail
 

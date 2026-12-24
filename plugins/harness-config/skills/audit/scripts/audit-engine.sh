@@ -1895,7 +1895,7 @@ value_documented() {
         if [[ -n "$rest" ]]; then pat+="+([!${rest:0:1}])"; else pat+='?*'; fi
       done
       pat+="$rest"
-      # shellcheck disable=SC2053
+      # shellcheck disable=SC2053 # false-positive: the right side is a pattern
       [[ "$v" == $pat ]] && return 0
     elif [[ "$v" == "$a" ]]; then
       return 0

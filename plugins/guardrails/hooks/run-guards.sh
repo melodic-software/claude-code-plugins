@@ -38,8 +38,7 @@ if [[ "${1-}" == --batch ]]; then
   done
   exit 0
 fi
-# Abort posture: open with a notice, closed under --require-verdict or --closed, labeled PreToolUse:
-# https://code.claude.com/docs/en/hooks#preskillshellcommand-decision-control
+# PreSkillShellCommand decisions: https://code.claude.com/docs/en/hooks#preskillshellcommand-decision-control
 guard::abort_boundary run-guards PreToolUse open 0 2
 [[ -z "${EXEC_BASH_VERDICT_FILE-}" && "${1-}" != --closed ]] || guard::abort_boundary run-guards PreToolUse closed 2
 
@@ -106,10 +105,9 @@ while (($#)); do
   esac
 done
 
-# shellcheck disable=SC2034  # checked by hooks.json shell-form rows after sourcing
 RUN_GUARDS_VERDICT=0
 run_guards::verdict() {
-  # shellcheck disable=SC2034  # checked by hooks.json shell-form rows after sourcing
+  # shellcheck disable=SC2034 # false-positive: checked by hooks.json shell-form rows after sourcing
   RUN_GUARDS_VERDICT=1
   guard::abort_boundary_release
   ((RUN_GUARDS_REPORT)) || [[ -z "${EXEC_BASH_VERDICT_FILE-}" ]] || : >"$EXEC_BASH_VERDICT_FILE"
@@ -228,13 +226,11 @@ if ((RUN_GUARDS_STDIN_RC == 3)); then
   exit 0
 fi
 
-# shellcheck disable=SC2329  # invoked by every guard sourced below
 hook::buffer_stdin() {
   ((RUN_GUARDS_STDIN_RC == 0)) || return "$RUN_GUARDS_STDIN_RC"
   printf '%s' "$RUN_GUARDS_INPUT"
 }
 
-# shellcheck disable=SC2329  # invoked by every guard sourced below
 hook::buffer_stdin_to() {
   local __rg_dest="$1"
   ((RUN_GUARDS_STDIN_RC == 0)) || return "$RUN_GUARDS_STDIN_RC"
@@ -263,7 +259,7 @@ run_guards::count_subst() {
   _rg_subst=$((_rg_subst + (${#t} - ${#rest} + 1) / 2))
 }
 
-# shellcheck disable=SC2016,SC1003  # regexes and literal spellings, not expansions
+# shellcheck disable=SC1003 # false-positive: a backslash in a pattern is literal text
 run_guards::counted_text() {
   local LC_ALL=C rest="$1" out="" m d t re_end ws=1 dq=0 br=0 hd=0 n=0
   local nl=$'\n' tab=$'\t'
@@ -426,7 +422,6 @@ if ((RUN_GUARDS_MAX_SUBST && RUN_GUARDS_STDIN_RC == 0)); then
 fi
 unset _rg_text
 
-# shellcheck disable=SC2329  # invoked by every guard sourced below
 hook::jq_fields() {
   local input="$1"
   shift
@@ -458,7 +453,6 @@ hook::jq_fields() {
 RUN_GUARDS_RFP_KEY=""
 RUN_GUARDS_RFP_RC=""
 RUN_GUARDS_RFP_VAL=""
-# shellcheck disable=SC2329  # invoked by every guard sourced below
 hook::read_file_path_to() {
   local __rg_key="${CLAUDE_PROJECT_DIR-}|${HOOK_READ_FILE_PATH_UNSCOPED:-0}" __rg_val="" __rg_rc=0
   if (($# != 2)) || [[ "$2" != "$RUN_GUARDS_INPUT" ]]; then
@@ -479,7 +473,6 @@ RUN_GUARDS_RR_KEY=""
 RUN_GUARDS_RR_RC=""
 RUN_GUARDS_RR_VAL=""
 RUN_GUARDS_RR_UNRESOLVED=""
-# shellcheck disable=SC2329,SC2034  # invoked by the guards; HOOK_REPO_ROOT_UNRESOLVED is their contract
 hook::repo_root_to() {
   local __rg_hint="${2:-.}" __rg_key="$PWD|${2:-.}" __rg_val="" __rg_rc=0
   if [[ -z "$RUN_GUARDS_RR_RC" || "$__rg_key" != "$RUN_GUARDS_RR_KEY" ]]; then
@@ -508,7 +501,6 @@ RUN_GUARDS_BPS_RQ=()
 RUN_GUARDS_BPS_ROPQ=()
 RUN_GUARDS_BPS_HD=()
 
-# https://github.com/melodic-software/claude-code-plugins/issues/21217 grammar parity with hook-bash-parse.sh; security review required before widening
 run_guards::bps_plain_words() {
   local LC_ALL=C __rg_s="$1" __rg_nonprint=$'[^\t -~]' __rg_re __rg_q
   local __rg_re_ws=$'^[ \t]+'
@@ -551,7 +543,6 @@ run_guards::bps_clear_seg() {
   HOOK_SEG_REDIR_OPAQUE=()
 }
 
-# shellcheck disable=SC2329  # invoked by every guard sourced below
 hook::bash_parse_segments() {
   if ((RUN_GUARDS_BPS_HAVE)) && [[ "$1" == "$RUN_GUARDS_BPS_KEY" ]]; then
     run_guards::bps_replay "$2"
@@ -608,7 +599,6 @@ hook::bash_parse_segments() {
   RUN_GUARDS_BPS_HAVE=1
 }
 
-# shellcheck disable=SC2329  # invoked as the parse callback above
 run_guards::bps_record() {
   __rg_bps_argc+=("$#")
   __rg_bps_redc+=("${#HOOK_SEG_REDIR_OP[@]}")
@@ -667,12 +657,12 @@ RUN_GUARDS_CUR=-1
 RUN_GUARDS_PID=$BASHPID
 RUN_GUARDS_T0=""
 
-# shellcheck disable=SC2329  # invoked by every guard sourced below
+# shellcheck disable=SC2329 # false-positive: invoked by every guard sourced below
 hook::emit_document() {
   OUTS+=("$1")
 }
 
-# shellcheck disable=SC2329  # invoked by a rewriting guard sourced below
+# shellcheck disable=SC2329 # false-positive: invoked by a rewriting guard sourced below
 run_guards::rewrite() {
   local __rg_doc
   __rg_doc=$(jq -c --arg r "$2" '. + {_guardrailsRewriteRefusal: $r}' <<<"$1" 2>/dev/null)
@@ -683,14 +673,14 @@ run_guards::rewrite() {
   OUTS+=("${__rg_doc//$'\r'/}")
 }
 
-# shellcheck disable=SC2329  # invoked by every fail-closed guard sourced below
+# shellcheck disable=SC2329 # false-positive: invoked by every fail-closed guard sourced below
 hook::require_jq_blocking() {
   command -v jq >/dev/null 2>&1 && return 0
   guard::say_once jq "BLOCKED: jq is not on PATH, so guardrails denies every Bash and PowerShell call, and every file write on Windows. Ask the user to install jq (https://jqlang.org/download/)."
   exit 2
 }
 
-# shellcheck disable=SC2329  # invoked by every guard sourced below
+# shellcheck disable=SC2329 # false-positive: invoked by every guard sourced below
 exit() {
   local __rg_rc="${1:-$?}"
   [[ "$BASHPID" == "$RUN_GUARDS_PID" ]] || builtin exit "$__rg_rc"
@@ -707,7 +697,7 @@ RUN_GUARDS_EXIT_RC=0
 RUN_GUARDS_EXIT_DEPTH=0
 RUN_GUARDS_UNWOUND=0
 
-# shellcheck disable=SC2329  # invoked through _GAB_CONTINUE by the trap handler
+# shellcheck disable=SC2329 # false-positive: invoked through _GAB_CONTINUE by the trap handler
 run_guards::guard_died() {
   run_guards::guard_done "$1"
 }
@@ -736,7 +726,7 @@ run_guards::fold_rc() {
 
 RUN_GUARDS_MAX_DEPTH=64
 
-# shellcheck disable=SC2329  # invoked by run_guards::guard_died, itself invoked through _GAB_CONTINUE
+# shellcheck disable=SC2329 # false-positive: invoked by run_guards::guard_died, itself invoked through _GAB_CONTINUE
 run_guards::guard_done() {
   run_guards::record "$1"
   ((RUN_GUARDS_OVERLONG && RC == 2)) && run_guards::finish
@@ -763,7 +753,7 @@ run_guards::run_from() {
     hook::reset_analysis_state
     RUN_GUARDS_BPS_DEPTH=0
     RUN_GUARDS_T0=${EPOCHREALTIME:-}
-    # shellcheck disable=SC1090
+    # shellcheck source=/dev/null
     source "$__rg_path" </dev/null
     __rg_rc=$?
     if ((RUN_GUARDS_UNWOUND)); then
@@ -790,7 +780,7 @@ run_guards::run_rest() {
         ${RUN_GUARDS_OPTS[@]+"${RUN_GUARDS_OPTS[@]}"} "${GUARDS[@]:$1}" <<<"$RUN_GUARDS_INPUT")
     fi
   else
-    # shellcheck disable=SC2030  # the subshell's own OUTS and RC come back on its stdout
+    # shellcheck disable=SC2030 # false-positive: the subshell's own OUTS and RC come back on its stdout
     __rg_rest=$(
       RUN_GUARDS_PID=$BASHPID
       RUN_GUARDS_REPORT=1
@@ -804,7 +794,7 @@ run_guards::run_rest() {
   while [[ "$__rg_rest" == *$'\x1e'* ]]; do
     __rg_doc=${__rg_rest%%$'\x1e'*}
     __rg_rest=${__rg_rest#*$'\x1e'}
-    # shellcheck disable=SC2031  # this is the parent's OUTS, fed from the report
+    # shellcheck disable=SC2031 # false-positive: this is the parent's OUTS, fed from the report
     OUTS+=("$__rg_doc")
   done
   if [[ "$__rg_rest" =~ ^RC=([0-9]+)$ ]]; then
@@ -878,7 +868,7 @@ run_guards::finish() {
   RUN_GUARDS_CUR=-1
   _GAB_CONTINUE=""
   run_guards::reap_guard_scratch
-  # shellcheck disable=SC2031  # each process reads its own: the fork in run_guards::run_rest sets the subshell's
+  # shellcheck disable=SC2031 # false-positive: each process reads its own: the fork in run_guards::run_rest sets the subshell's
   if ((RUN_GUARDS_REPORT)); then
     local __rg_doc
     for __rg_doc in ${OUTS[@]+"${OUTS[@]}"}; do

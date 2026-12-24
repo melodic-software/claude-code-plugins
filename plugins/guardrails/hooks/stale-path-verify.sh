@@ -74,10 +74,10 @@ emit_tokens() {
     sed -E 's/^`+//; s/`+$//'
 }
 
-# shellcheck disable=SC2329 # reached through hook::_c_locale
+# shellcheck disable=SC2329 # false-positive: hook::_c_locale calls it by name
 spv__plain() { [[ "$1" != *[![:print:][:space:]]* ]]; }
 spv_plain() { hook::_c_locale spv__plain "$1"; }
-# shellcheck disable=SC2329 # reached through hook::_c_locale
+# shellcheck disable=SC2329 # false-positive: hook::_c_locale calls it by name
 spv__word_anchor() { [[ "$1" != *' '* && "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; }
 spv_word_occurrences() {
   HOOK_ANCHOR="$1" LC_ALL=C awk '
@@ -108,18 +108,17 @@ spv_anchor_occurrences() {
   printf '%s' "$n"
 }
 
-# spv__lines <text>: SPV_LINES = <text>'s non-empty lines.
-# shellcheck disable=SC2329 # reached through hook::_c_locale
+# shellcheck disable=SC2329 # false-positive: hook::_c_locale calls it by name
 spv__lines() {
   local IFS=$'\n' noglob=0
   [[ $- == *f* ]] && noglob=1
   set -f
-  # shellcheck disable=SC2206 # splitting on newlines is the intent
+  # shellcheck disable=SC2206 # false-positive: splitting on newlines is the intent
   SPV_LINES=($1)
   ((noglob)) || set +f
 }
 
-# shellcheck disable=SC2329 # reached through hook::_c_locale
+# shellcheck disable=SC2329 # false-positive: hook::_c_locale calls it by name
 spv__spans() {
   SPV_OUT=()
   local line rest tok
@@ -137,7 +136,7 @@ spv__spans() {
   done
 }
 
-# shellcheck disable=SC2329 # reached through hook::_c_locale
+# shellcheck disable=SC2329 # false-positive: hook::_c_locale calls it by name
 spv__residue_tokens() {
   SPV_OUT=()
   local line rest out w
@@ -164,8 +163,7 @@ spv__residue_tokens() {
   done
 }
 
-# `grep -vE '^[[:space:]]*$' | head -<max>`: the non-blank lines, at most <max>.
-# shellcheck disable=SC2329 # reached through hook::_c_locale
+# shellcheck disable=SC2329 # false-positive: hook::_c_locale calls it by name
 spv__nonblank() {
   SPV_OUT=()
   local line
@@ -225,8 +223,6 @@ ensure_tracked_files() {
   fi
 }
 
-# Call as: tracked_basename_matches <base> -> $matches
-# shellcheck disable=SC2154  # matches is the caller's frame, per the call contract
 tracked_basename_matches() {
   matches=()
   ensure_tracked_files
@@ -239,7 +235,7 @@ root_basename_is_ambiguous() {
   local base="$1"
   local -a matches=()
   case "$base" in
-    README.md | README | package.json | package-lock.json | LICENSE | LICENCE | CHANGELOG.md | Makefile | GNUmakefile | .gitignore | .gitattributes | .editorconfig) return 0 ;; # both license-file spellings are matched on purpose # spellchecker:disable-line
+    README.md | README | package.json | package-lock.json | LICENSE | LICENCE | CHANGELOG.md | Makefile | GNUmakefile | .gitignore | .gitattributes | .editorconfig) return 0 ;; # spellchecker:disable-line
     *) ;;
   esac
   if [[ -z "${ROOT_AMBIGUOUS[$base]:-}" ]]; then

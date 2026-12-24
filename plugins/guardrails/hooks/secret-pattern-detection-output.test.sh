@@ -121,7 +121,7 @@ telemetry_file() {
 }
 
 UNC_HOST='srv'
-# shellcheck disable=SC1003  # BS is a literal single backslash, not a quote escape
+# shellcheck disable=SC1003 # false-positive: BS is a literal single backslash, not a quote escape
 BS='\'
 UNC_FILE="${BS}${BS}${UNC_HOST}${BS}share${BS}secrets.env"
 df=$(telemetry_file "$UNC_FILE")

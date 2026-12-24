@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016,SC2013  # the dollar-brace tokens are literal text; script names hold no spaces
 # test-scope: plugins/harness-memory/skills/*
 set -uo pipefail
 
@@ -18,12 +17,12 @@ check_skills() {
       echo "plugin-root token in spoke: $spoke"
       bad=1
     fi
-    for ref in $(grep -o '<skill-dir>/scripts/[A-Za-z0-9_.-]*\.sh' "$spoke" | sed 's|<skill-dir>/||'); do
+    while IFS= read -r ref; do
       [[ -f "$skill/$ref" ]] || {
         echo "missing script $ref for spoke: $spoke"
         bad=1
       }
-    done
+    done < <(grep -o '<skill-dir>/scripts/[A-Za-z0-9_.-]*\.sh' "$spoke" | sed 's|<skill-dir>/||')
   done
   for skill in "$root"/*/; do
     if grep -qs '<skill-dir>' "$skill"context/* "$skill"reference/* && ! grep -qF '${CLAUDE_SKILL_DIR}' "$skill/SKILL.md"; then

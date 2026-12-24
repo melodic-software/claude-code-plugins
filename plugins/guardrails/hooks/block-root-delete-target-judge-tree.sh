@@ -133,7 +133,7 @@ rdt_tree_to() {
   fi
   rdt_is_unc "$o" || rdt_nearest_to d -d "$o"
   if [[ -n "$d" ]]; then
-    # shellcheck disable=SC2034  # RDT_BOUND_UNSET is read by rdt_bounded_to in resolve.sh
+    # shellcheck disable=SC2034 # false-positive: RDT_BOUND_UNSET is read by rdt_bounded_to in resolve.sh
     local left RDT_BOUND_UNSET=(GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_CEILING_DIRECTORIES GIT_DISCOVERY_ACROSS_FILESYSTEM)
     rdt_remaining_to left
     rdt_bounded_to out "$left" git --no-pager -c core.fsmonitor=false -c core.hooksPath=/dev/null \
@@ -203,7 +203,7 @@ rdt_pat_hits() {
     p="${p,,}"
   fi
   ((RDT_DOTS == 0)) && [[ "$n" == .* && "$p" != .* ]] && return 1
-  # shellcheck disable=SC2053  # the pattern is meant to glob
+  # shellcheck disable=SC2053 # false-positive: the pattern is meant to glob
   [[ "$n" == $p ]]
 }
 
@@ -232,7 +232,7 @@ rdt_read_state() {
   ! IFS= read -r -d '' -n 65537 st 2>/dev/null <"$1"
 }
 
-# shellcheck disable=SC2154  # HOOK_JQ_FIELDS and HOOK_JQ_FIELDS_NUL are hook::jq_fields', loaded by the hook
+# shellcheck disable=SC2154 # false-positive: HOOK_JQ_FIELDS and HOOK_JQ_FIELDS_NUL are hook::jq_fields', loaded by the hook
 rdt_job_session() {
   local sid st=""
   rdt_read_session_id_to sid
@@ -274,7 +274,7 @@ rdt_worktrees() {
   return 0
 }
 
-# shellcheck disable=SC2034  # RDT_PROT is read by rdt_judge_pending in judge.sh
+# shellcheck disable=SC2034 # false-positive: RDT_PROT is read by rdt_judge_pending in judge.sh
 rdt_protected() {
   local c="$1" real="$2" deep="$3" pat="$4" link="$5" p rest i t intmp free=0
   RDT_PROT=""
@@ -395,7 +395,7 @@ rdt_reaped_store() {
   return 1
 }
 
-# shellcheck disable=SC2206  # the pattern is meant to glob; IFS is empty so it cannot split
+# shellcheck disable=SC2206 # false-positive: the pattern is meant to glob; IFS is empty so it cannot split
 rdt_enum_links() {
   local dir="$1" pat="$2" m IFS=
   local -a all=()

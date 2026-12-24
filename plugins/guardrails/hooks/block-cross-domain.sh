@@ -67,8 +67,6 @@ BCD_TAB=$'\t'
 BCD_CWD_DOMAIN=""
 BCD_HOME=""
 BCD_HOME_FOLD=""
-# The folded spellings of HOME a command can write, matched as text.
-# shellcheck disable=SC2016,SC2088  # spellings matched as text, never expanded
 BCD_HOME_SPELLINGS=('~' '$home' '${home}' '$env:home' '${env:home}' '$env:userprofile' '${env:userprofile}' '%userprofile%')
 BCD_RECORDS=()
 BCD_ROOT=()
@@ -219,8 +217,6 @@ bcd::emit_tel() {
   hook::emit_telemetry "block-cross-domain" "PreToolUse" "${2:-ok}" "$start" "$data" "${CLAUDE_PROJECT_DIR:-}"
 }
 
-# bcd::malformed <reason>: tell the user once per session, then allow.
-# shellcheck disable=SC2154  # HOOK_NOTICE_TO_USER is set by hook::notice_once
 bcd::malformed() {
   bcd::emit_tel map-malformed
   if hook::notice_once guardrails-cross-domain-map "$INPUT" && [[ "$HOOK_NOTICE_TO_USER" == 1 ]]; then
@@ -437,7 +433,6 @@ bcd::deny() {
   bcd::deny_document "guardrails block-cross-domain: denied. This session's directory is in identity domain '$BCD_CWD_DOMAIN', and the command names a path the domain map gives to another domain ($others). Reading a path there is denied too. Run the command from a session in that domain. If the map is wrong, the user fixes $BCD_MAP. Only the user can turn the guard off (block_cross_domain_enabled)."
 }
 
-# shellcheck disable=SC2154  # HOOK_NOTICE_TO_USER is set by hook::notice_once
 bcd::grants_nothing() {
   local e list="" esc
   hook::notice_once guardrails-cross-domain-shared "$INPUT" || return 0
@@ -453,8 +448,7 @@ bcd::allow() {
   exit 0
 }
 
-# The parse callback: every argv word and redirection target of one segment.
-# shellcheck disable=SC2329  # invoked by hook::bash_parse_segments
+# shellcheck disable=SC2329 # false-positive: the parse callback, which hook::bash_parse_segments calls by name
 bcd::segment() {
   local __bcd_w __bcd_f
   if ((BCD_PATHS)); then
@@ -470,7 +464,7 @@ bcd::segment() {
   return 0
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::foreign_marker() {
   local t n i
   bcd::fold_to t "$1"
@@ -484,8 +478,6 @@ bcd::foreign_marker() {
   return 1
 }
 
-# bcd::add_once <array name> <value>: append the value unless the array holds it.
-# shellcheck disable=SC2329  # reached from the parse callback
 bcd::add_once() {
   local -n __bcd_list=$1
   local __bcd_v
@@ -495,13 +487,13 @@ bcd::add_once() {
   __bcd_list+=("$2")
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::check() {
   bcd::foreign_marker "$2" || return 0
   bcd::add_once BCD_IDENTITY_DENY "$1"
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::env_name_to() {
   local __bcd_u=$2
   if [[ "$__bcd_u" == \$* ]]; then
@@ -514,7 +506,7 @@ bcd::env_name_to() {
   printf -v "$1" '%s' "$__bcd_u"
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::ps_assign() {
   if [[ "$2" == *=?* ]]; then
     "$1" "${2%%=*}" "${2#*=}"
@@ -528,7 +520,7 @@ bcd::ps_assign() {
   return 0
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::identity_var() {
   local u
   bcd::env_name_to u "$1"
@@ -540,7 +532,7 @@ bcd::identity_var() {
   esac
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::git_key() {
   local k=${2,,}
   case "$k" in
@@ -551,7 +543,7 @@ bcd::git_key() {
   esac
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::git_config() {
   local j=$1 n w
   shift
@@ -577,7 +569,7 @@ bcd::git_config() {
   return 0
 }
 
-# shellcheck disable=SC2329  # also invoked by hook::bash_parse_segments
+# shellcheck disable=SC2329 # false-positive: hook::bash_parse_segments also calls it by name
 bcd::identity() {
   local -a w=("$@") g=()
   local n=$# i=0 j w1 op
@@ -645,7 +637,7 @@ bcd::identity_deny() {
   exit 0
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::config_var() {
   local u
   bcd::env_name_to u "$1"
@@ -662,7 +654,7 @@ bcd::config_var() {
   esac
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::config_check() {
   local dir="" cwd_dir="" dir_domain="" i msg
   case "$3" in
@@ -689,7 +681,7 @@ bcd::config_check() {
   [[ " ${BCD_CONFIG_DENY[*]-} " == *" $msg "* ]] || BCD_CONFIG_DENY+=("$msg")
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::tool_to() {
   local __bcd_c=${2##*/}
   __bcd_c=${__bcd_c,,}
@@ -697,7 +689,7 @@ bcd::tool_to() {
   printf -v "$1" '%s' "${__bcd_c%.cmd}"
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::config() {
   local -a w=("$@")
   local n=$# i=0 w1 cmd="" keep=1 exported=0 wrapped=0 tool
@@ -778,13 +770,12 @@ bcd::config_deny() {
   exit 0
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::auth_found() {
   bcd::add_once BCD_AUTH_DENY "$1"
 }
 
-# A value the parse cut off at a backtick or `(` arrives empty and is no removal.
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::auth_token() {
   local u
   bcd::env_name_to u "$1"
@@ -798,7 +789,7 @@ bcd::auth_token() {
   return 0
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::auth() {
   local -a w=("$@")
   local n=$# i=0 w1 cmd="" keep=1 wrapped=0 unexport=0 tool
@@ -895,7 +886,6 @@ bcd::write_prefilter() {
   return 1
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
 bcd::is_idfile() {
   local p s
   bcd::dir_to p "$1"
@@ -912,18 +902,16 @@ bcd::is_idfile() {
   return 1
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
 bcd::write_found() {
   bcd::add_once BCD_WRITE_DENY "$1"
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
 bcd::write_word() {
   bcd::is_idfile "$2" && bcd::write_found "$1 $2"
   return 0
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::identity_key() {
   case "${1,,}" in
     user.email | user.signingkey | user.useconfigonly | credential.helper | credential.*.helper | \
@@ -932,7 +920,7 @@ bcd::identity_key() {
   esac
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::identity_section() {
   case "${1,,}" in
     user | core | credential | credential.* | include | includeif.*) return 0 ;;
@@ -940,7 +928,7 @@ bcd::identity_section() {
   esac
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::inplace_flag() {
   local flag=$2 stop=efl k c
   [[ "$flag" == --in-place* ]] && return 0
@@ -962,7 +950,7 @@ bcd::text_redirs() {
   done
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::git_config_write() {
   local -a g=("${HOOK_GITINV_WORDS[@]}") pos=()
   local n=${#HOOK_GITINV_WORDS[@]} j=$((HOOK_GITINV_SUB_IDX + 1)) w scope="" action="" key
@@ -1014,7 +1002,7 @@ bcd::git_config_write() {
   return 0
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::writes() {
   local -a w=("$@")
   local n=$# i=0 k op t cmd="" dest="" named=0 inplace=0

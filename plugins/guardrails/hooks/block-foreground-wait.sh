@@ -35,7 +35,7 @@ FWG_NULL_RE="tail[[:space:]]+(-f|--follow)[[:space:]]+['\"]?/dev/null"
 if [[ "$FWG_COMMAND" =~ $FWG_NULL_RE ]]; then
   FWG_NULL_HIT=0
   FWG_SCRIPTS=()
-  # shellcheck disable=SC2329  # invoked by hook::bash_parse_segments
+  # shellcheck disable=SC2329 # false-positive: the parse callback, which hook::bash_parse_segments calls by name
   fwg::follower() {
     while (($#)) && [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do shift; done
     (($# >= 3)) || return 0
@@ -74,8 +74,7 @@ hook::jq_fields "$INPUT" '.tool_input.run_in_background // false | tostring' || 
 
 FWG_HIT=""
 IFS=',' read -ra FWG_RUNNERS <<<"${CLAUDE_PLUGIN_OPTION_BLOCK_FOREGROUND_WAIT_SCRIPT_RUNNERS-npm,pnpm,yarn,bun,npx}"
-# The parse callback: a `--watch` argument in a segment that runs a program.
-# shellcheck disable=SC2329  # invoked by hook::bash_parse_segments
+# shellcheck disable=SC2329 # false-positive: the parse callback, which hook::bash_parse_segments calls by name
 fwg::segment() {
   ((FWG_WATCH)) && [[ -z "$FWG_HIT" ]] || return 0
   local -a words=("$@")
@@ -106,7 +105,7 @@ fwg::segment() {
 
 hook::bash_parse_segments "$FWG_COMMAND" fwg::segment
 
-# shellcheck disable=SC2329  # invoked through hook::_c_locale
+# shellcheck disable=SC2329 # false-positive: hook::_c_locale calls it by name
 fwg::bare_text() {
   local e s t at=0 text="" rest out="" c
   for e in ${HOOK_HEREDOC_BODIES[@]+"${HOOK_HEREDOC_BODIES[@]}"}; do

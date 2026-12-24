@@ -542,7 +542,7 @@ idw_each deny "an &> redirection, which the parse splits" 'echo x &> ~/.gitconfi
 idw_each deny "an &>> redirection" 'echo x &>>~/.gitconfig'
 idw_each deny "a >| redirection" 'echo x >| ~/.gitconfig'
 idw_each deny "perl -pi.bak" "perl -pi.bak -e 's/a/b/' ~/.gitconfig"
-idw_each deny "sed -Ei.bak" "sed -Ei.bak 's/a/b/' ~/.gitconfig" # portability-ok: command text the guard reads, never run
+idw_each deny "sed -Ei.bak" "sed -Ei.bak 's/a/b/' ~/.gitconfig"
 idw_each deny "rsync -t is --times, the last operand is the destination" 'rsync -t /placeholder/template ~/.gitconfig'
 idw_each deny "PowerShell: Copy-Item -Dest" 'Copy-Item C:\placeholder\template -Dest ~\.gitconfig' PowerShell
 idw_each deny "PowerShell: Copy-Item -Destination:<path>" 'Copy-Item C:\placeholder\template -Destination:~\.gitconfig' PowerShell

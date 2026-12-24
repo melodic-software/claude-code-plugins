@@ -36,7 +36,7 @@ stored() {
   rm -rf "$r"
   git init -q "$r"
   printf '%s' "$ATTRS" >"$r/.gitattributes"
-  # shellcheck disable=SC2059  # the caller passes the file's bytes as a printf format
+  # shellcheck disable=SC2059 # false-positive: the caller passes the file's bytes as a printf format
   printf "$3" >"$r/$f"
   ((rewrite)) && normalize_eol_file "$r" "$r/$f" >/dev/null
   git -C "$r" add -- "$f" 2>/dev/null

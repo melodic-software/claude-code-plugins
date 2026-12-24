@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# PreToolUse hook, the merge guard: refuse a pull-request merge the PR's own
-# state does not allow (#6463, https://github.com/melodic-software/claude-code-plugins/issues/18822).
 
 set -uo pipefail
 
@@ -72,8 +70,7 @@ BUPM_LIFTS=()
 BUPM_SEG_LEN=()
 BUPM_SEG_WORDS=()
 
-# gh reads every *.github.com host but garage.github.com as github.com:
-# https://github.com/cli/go-gh/blob/v2.17.1/pkg/api/graphql_client.go (isGarage)
+# gh host names: https://github.com/cli/go-gh/blob/v2.17.1/pkg/api/graphql_client.go (isGarage)
 _bupm_norm_host() {
   _bupm_rhost="${_bupm_rhost#www.}"
   _bupm_rhost="${_bupm_rhost,,}"
@@ -81,7 +78,6 @@ _bupm_norm_host() {
   return 0
 }
 
-# shellcheck disable=SC2329  # reached from the recorders below
 _bupm_literal() { [[ "$1" != *'$'* && "$1" != *'`'* ]]; }
 _bupm_for_list() { [[ "$TOOL_NAME" != PowerShell ]] && hook::bash_binding "$1" "$COMMAND" && [[ "$HOOK_BIND_KIND" == for ]]; }
 
@@ -95,13 +91,11 @@ emit_tel() {
 
 _bupm_mutation_re='(mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest)'
 
-# _bupm_rest_path <path> <method> [<labels field>] [<host>]: record a REST merge or cloud auto-merge PUT.
-# shellcheck disable=SC2329
 _bupm_rest_path() {
   local p="$1" alt="$1" m="${2^^}" host="${4-}" full odd=0 s n=0 route_re='^repos/.+/pulls/[^/]+/(merge|ccr/auto_merge)$'
   local -a segs
   _bupm_unport "$p" && alt="$_bupm_unported"
-  # A # fragment never reaches GitHub: https://www.rfc-editor.org/rfc/rfc3986#section-3.5
+  # URL fragment: https://www.rfc-editor.org/rfc/rfc3986#section-3.5
   alt="${alt%%#*}"
   [[ "$alt" == "$p" ]] || { _bupm_rest_path "$alt" "${@:2}" && return 0; }
   if [[ "${p,,}" =~ ^https?://api\.github\.com/ ]]; then
@@ -182,8 +176,6 @@ _bupm_rest_path() {
   fi
 }
 
-# _bupm_graphql <arg>...: record a merge mutation named anywhere in the args.
-# shellcheck disable=SC2329
 _bupm_graphql() {
   local a hit="" unlabel=0 ids=" " lid var=0 clear="" document_unseen=0 has_mutation=0
   for a in "$@"; do
@@ -253,8 +245,6 @@ _bupm_graphql() {
   BUPM_NODE="$node"
 }
 
-# gh pr merge <args>
-# shellcheck disable=SC2329
 _bupm_gh_pr_merge() {
   local a sel="" repo="" auto=0 flags=1 why=""
   while (($#)); do
@@ -311,8 +301,6 @@ _bupm_gh_pr_merge() {
   BUPM_UNRESOLVED="$why"
 }
 
-# gh stack merge [<stack-number> | <pr-number>] [flags]
-# shellcheck disable=SC2329
 _bupm_gh_stack_merge() {
   local a sel="" repo="" flags=1
   while (($#)); do
@@ -346,8 +334,6 @@ _bupm_gh_stack_merge() {
   BUPM_UNRESOLVED="gh stack merge merges an entire stack of pull requests (and interprets a bare number as a stack ID first), so the single-PR merge guard cannot verify holds, verdicts, and merge-queue rules on every member PR; merge each PR individually with gh pr merge <pr> --squash"
 }
 
-# gh api <args>
-# shellcheck disable=SC2329
 _bupm_gh_api() {
   local -a all=("$@")
   local a v method="" endpoint="" lf=0 body=0
@@ -387,7 +373,6 @@ _bupm_gh_api() {
   _bupm_rest_path "$endpoint" "$method" "$lf"
 }
 
-# shellcheck disable=SC2329  # reached from _bupm_segment
 _bupm_is_cd() {
   while (($#)); do
     case "$1" in
@@ -399,7 +384,6 @@ _bupm_is_cd() {
   case "${w,,}" in cd | pushd | popd | chdir | set-location | push-location | pop-location | sl) return 0 ;; *) return 1 ;; esac
 }
 
-# shellcheck disable=SC2329  # invoked through hook::bash_parse_segments
 _bupm_segment() {
   BUPM_SEG_LEN+=("$#")
   BUPM_SEG_WORDS+=("$@")
@@ -409,8 +393,7 @@ _bupm_segment() {
   return 0
 }
 
-# zsh evaluates the argument of a numeric conversion or a * width as arithmetic, which runs a substitution in it:
-# https://zsh.sourceforge.io/Doc/Release/Shell-Builtin-Commands.html (printf)
+# zsh printf arithmetic: https://zsh.sourceforge.io/Doc/Release/Shell-Builtin-Commands.html
 # shellcheck disable=SC2016  # jq program, not a shell expansion
 _bupm_exempt_jq='def lit: (.Parts // []) | if length == 1 and .[0].Type == "Lit" then .[0].Value else null end;
 def quoted: (.Parts // []) | if length != 1 then null elif .[0].Type == "SglQuoted" then .[0].Value // ""
@@ -438,8 +421,6 @@ select(all(.. | objects; (.Dollar or .Redirs or .Assigns | not) and (.Type == nu
   elif ($other | length) == 1 then $top[] | select(harmless | not) | posted else empty end
 | select(quoted != null) | "\(.Pos.Offset) \(.End.Offset)"'
 
-# Blanks in _bupm_t each word that only prints or posts text; fails when there is none.
-# shellcheck disable=SC2329  # invoked through hook::_c_locale
 _bupm_blank_exempt() {
   local s e pad sh spans
   local -a to=()
@@ -458,7 +439,6 @@ _bupm_blank_exempt() {
   done <<<"${spans//$'\r'/}"
 }
 
-# shellcheck disable=SC2329  # reached from _bupm_segment
 _bupm_runs_shell() {
   local w lead=1
   for w in "$@"; do
@@ -485,9 +465,7 @@ _bupm_runs_shell() {
   return 1
 }
 
-# _bupm_gh_at <names> <word>...: BUPM_AT gets the index of each command word, found as gh finds it:
-# https://github.com/spf13/cobra/blob/v1.10.1/command.go (stripFlags)
-# shellcheck disable=SC2329
+# gh command words: https://github.com/spf13/cobra/blob/v1.10.1/command.go (stripFlags)
 _bupm_gh_at() {
   local names="$1" w i=-1 cmd=1 val=0 next_cmd next_val
   BUPM_AT=() BUPM_AT_VAR=""
@@ -511,8 +489,6 @@ _bupm_gh_at() {
   done
 }
 
-# gh <args>: each group and subcommand _bupm_gh_at finds is judged with every other word as its args.
-# shellcheck disable=SC2329
 _bupm_gh() {
   local g w v merges rc=1
   local -a groups kinds
@@ -532,7 +508,6 @@ _bupm_gh() {
   return "$rc"
 }
 
-# shellcheck disable=SC2329
 _bupm_gh_group() {
   local kind="$1" i v w hits merges=0 rc=1
   local -a args subs
@@ -611,7 +586,6 @@ _bupm_gh_group() {
   return "$rc"
 }
 
-# shellcheck disable=SC2329  # reached from _bupm_segment
 _bupm_command() {
   while (($#)); do
     case "$1" in
@@ -713,7 +687,6 @@ else
     done
     return 1
   }
-  # shellcheck disable=SC2329  # invoked through hook::_c_locale
   _bupm_strip_bodies() {
     local e s t q c d pre body at=0 out=""
     _bupm_text="$COMMAND"
@@ -756,7 +729,6 @@ else
     [[ "$_bupm_ps_lc" =~ $_bupm_ps_risky_re || "${_bupm_ps_lc//[\"\']/}" =~ $_bupm_ps_risky_re ]] ||
       HOOK_BPS_FAIL_OPEN=1
     guard::ps_parse_segments "$_bupm_ps" "$COMMAND" _bupm_segment
-    # shellcheck disable=SC2034  # read by hook::_bps_refuse in hook-bash-parse.sh
     HOOK_BPS_FAIL_OPEN=0
   else
     hook::bash_parse_segments "$COMMAND" _bupm_segment
@@ -972,7 +944,7 @@ if ((BUPM_ADMIN)); then
   _bupm_qerr=""
   _bupm_qrepo="${BUPM_REPO}#${BUPM_NUM}"
   if [[ "${CLAUDE_CODE_REMOTE:-}" != true ]]; then
-    # -F reads a value that starts with @ as a file: https://cli.github.com/manual/gh_api
+    # -F and @ values: https://cli.github.com/manual/gh_api
     _bupm_of=-f _bupm_rf=-f
     [[ "${BUPM_REPO%%/*}" == '{owner}' ]] && _bupm_of=-F
     [[ "${BUPM_REPO#*/}" == '{repo}' ]] && _bupm_rf=-F

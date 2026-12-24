@@ -17,8 +17,6 @@ PS_GIT_WORD_RE='(^|[[:space:];|&({}"'\''/\:=])git([.]exe)?([^[:alnum:]_/\]|$)'
 PS_COMPUTED_CALL_RE='(^|[[:space:]\;\{\}\(\|\&=])[.\&][[:space:]]*(\$\{[^}]*\}[^[:space:]]*|\$[a-z0-9_:?]+)([[:space:]]+|$)(.*)'
 PS_COMMAND_WORD_WINDOW=18
 PS_SINK_TRIGGER=""
-# Read by the sourcing guard, not within this library.
-# shellcheck disable=SC2034
 PS_SAFE_COMMAND=""
 
 ps::_chomp_to() {
@@ -370,7 +368,6 @@ ps::fold_escaped_brace_closers_to() {
 
 ps::has_special_constructs() {
   local scan="$1"
-  # The single-quoted needles are literal glob patterns, not expansions.
   # shellcheck disable=SC2016
   case "$scan" in
     *'`'*) return 0 ;;
@@ -523,7 +520,6 @@ ps::computed_call_has_positional_write_signal() {
     ps::call_site_operand_region_to rest "$rest"
     ps::_gsub_to rest "$rest" '[0-9*]*>+[^[:space:]]*' ''
     ps::_gsub_to rest "$rest" '[0-9*]*<+[^[:space:]]*' ''
-    # shellcheck disable=SC2086 # intentional word-split on PowerShell tokens
     for tok in $rest; do
       [[ -z "$tok" ]] && continue
       opens="${tok//[^\(\{]/}"
@@ -852,8 +848,6 @@ ps::classify_git_command() {
   local reduced="${PS_BLANKED//\\//}"
   ps::_gsub_to reduced "$reduced" '[Gg][Ii][Tt]\.[Ee][Xx][Ee]' git
   ps::_gsub_to reduced "$reduced" '\$[A-Za-z_][A-Za-z0-9_]*(:[A-Za-z_][A-Za-z0-9_]*)?[[:space:]]*(\+=|-=|\*=|/=|%=|=)[[:space:]]*' ' '
-  # Read by the sourcing guard, not within this library.
-  # shellcheck disable=SC2034
   ps::_bash_ready_to PS_SAFE_COMMAND "$reduced"
   return 0
 }
@@ -867,11 +861,9 @@ ps::blank_sink_opaque_regions() {
     herestring-unbalanced) ps::_blank_unbalanced_herestring_tail "$cmd" ;;
     herestring-subexpr)
       ps::blank_herestrings "$cmd"
-      # shellcheck disable=SC2034
       PS_SAFE_COMMAND="$PS_BLANKED"
       ;;
     *)
-      # shellcheck disable=SC2034
       PS_SAFE_COMMAND=""
       ;;
   esac
@@ -1023,7 +1015,6 @@ ps::_blank_cmd_statements() {
     out+="$c"
     i=$((i + 1))
   done
-  # shellcheck disable=SC2034
   PS_SAFE_COMMAND="$out"
 }
 
@@ -1076,7 +1067,6 @@ ps::_blank_special_construct_regions() {
     out+="$c"
     i=$((i + 1))
   done
-  # shellcheck disable=SC2034
   PS_SAFE_COMMAND="$out"
 }
 
@@ -1104,12 +1094,11 @@ ps::_blank_unbalanced_herestring_tail() {
     out+="${line}"$'\n'
   done
   if ((in_hs)); then
-    # Hanging opener: keep only the prefix before it; drop the opaque tail.
-    # shellcheck disable=SC2034
+    # shellcheck disable=SC2034 # false-positive: read by the guard that sources this file
     PS_SAFE_COMMAND="$out$pending"
     return 0
   fi
-  # shellcheck disable=SC2034
+  # shellcheck disable=SC2034 # false-positive: read by the guard that sources this file
   PS_SAFE_COMMAND="${out%$'\n'}"
 }
 
@@ -1229,7 +1218,7 @@ ps::write_bypass() {
       return 0
     fi
     if ps::computed_call_has_positional_write_signal "$opaque_gate" "$lcq_bt"; then
-      # shellcheck disable=SC2034 # read by the sourcing guard
+      # shellcheck disable=SC2034 # false-positive: read by the sourcing guard
       PS_WRITE_BYPASS_ARM="computed-positional"
       return 0
     fi
@@ -1269,7 +1258,6 @@ ps::write_bypass() {
   for seg in "${seg_lines[@]}"; do
     seg="${seg#"${seg%%[![:space:]]*}"}"
     [[ "$seg" == *'>'* ]] || continue
-    # Exclude the `$null` discard (PowerShell's /dev/null).
     # portability-ok: `\>` is a literal `>` in a bash [[ =~ ]] ERE, not GNU grep's word boundary.
     [[ "$seg" =~ \>\>?[[:space:]]*\$null([[:space:]]|$) ]] && continue
     seg="${seg//[()]/}"

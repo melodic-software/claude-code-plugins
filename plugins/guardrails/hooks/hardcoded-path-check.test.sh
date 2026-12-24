@@ -29,7 +29,7 @@ host_git_rewrites_worktree_path() {
 unset CLAUDE_PROJECT_DIR
 
 SL='/'
-# shellcheck disable=SC1003  # BS is a literal single backslash, not a quote escape
+# shellcheck disable=SC1003 # false-positive: BS is a literal single backslash, not a quote escape
 BS='\'
 LINUX_HOME="${SL}home${SL}jdoe${SL}project"
 MAC_HOME="${SL}Users${SL}alice${SL}dev${SL}repo"

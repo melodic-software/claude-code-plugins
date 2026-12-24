@@ -1,8 +1,8 @@
 #!/bin/sh
 # shellcheck shell=bash
-# shellcheck disable=SC2154 # the MD_* gate results come from markdown-gates.sh, sourced first
+# shellcheck disable=SC2154 # false-positive: the MD_* gate results come from markdown-gates.sh, sourced first
 
-# shellcheck disable=SC2034 # read by resolve-tool.sh
+# shellcheck disable=SC2034 # false-positive: read by resolve-tool.sh
 RT_PLUGIN=markdown-format
 RT_IDS=markdown
 RT_DRIFT_CONFIGS=".markdownlint-cli2.jsonc .markdownlint-cli2.yaml .markdownlint-cli2.cjs .markdownlint-cli2.mjs .markdownlint.jsonc .markdownlint.json .markdownlint.yaml .markdownlint.yml .markdownlint.cjs .markdownlint.mjs"

@@ -46,11 +46,10 @@ LPD_CD=0
 LPD_FOUND=0
 LPD_SHELL=0
 
-# lpd::literal <word>: true when the word holds no `$` or backtick.
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 lpd::literal() { [[ "$1" != *'$'* && "$1" != *'`'* ]]; }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 lpd::values_to() {
   local -n __lpd_out="$1"
   __lpd_out=("$2")
@@ -59,8 +58,7 @@ lpd::values_to() {
   fi
 }
 
-# lpd::cli [-R <repo> from before `merge`] <args after `merge`>
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 lpd::cli() {
   local a sel="" repo="" disable=0 flags=1
   while (($#)); do
@@ -110,8 +108,7 @@ lpd::cli() {
   done
 }
 
-# lpd::graphql_args <args after `gh api`>
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 lpd::graphql_args() {
   local a hit=0 ids=" " id
   for a in "$@"; do
@@ -143,8 +140,7 @@ lpd::graphql_args() {
   fi
 }
 
-# hook::bash_parse_segments callback: one segment's argv words.
-# shellcheck disable=SC2329  # invoked through hook::bash_parse_segments
+# shellcheck disable=SC2329 # false-positive: the parse callback, which hook::bash_parse_segments calls by name
 lpd::segment() {
   local w optarg bare
   while (($#)); do

@@ -151,7 +151,7 @@ ensure_convention_patterns() {
     CONV_CACHE="$CLAUDE_PLUGIN_DATA/convention-pattern/${REPO_ROOT//[^A-Za-z0-9]/_}"
 
   CONV_HIT=0
-  # shellcheck disable=SC2094  # the entry is only READ here; the write below is a separate branch
+  # shellcheck disable=SC2094 # false-positive: this branch only reads the entry
   if [[ -n "$CONV_CACHE" && -f "$CONV_CACHE" ]]; then
     conv_root=""
     conv_subj=""
@@ -248,7 +248,6 @@ conv_failure_notice() {
 
 emit_tel() { guard::emit_subject_tel block-convention-violation "$@"; }
 
-# shellcheck disable=SC2329  # invoked from check_segment (callback chain)
 first_heredoc_subject() {
   local cmd="$1" want="${2:-0}" line trimmed rest delim subj="" first="" n=0 body got=0 got_first=0
   local start_re='(^|[^<])<<(-?)[[:space:]]*([^[:space:]<>]+)'
@@ -297,8 +296,6 @@ first_heredoc_subject() {
   return 0
 }
 
-# First non-empty line of the FIRST PowerShell here-string body (@'…'@ / @"…"@).
-# shellcheck disable=SC2329  # invoked from check_segment (callback chain)
 first_herestring_subject() {
   local cmd="$1" line in_hs=0 hs_quote="" closer trimmed subj="" found=0 single=1
   while IFS= read -r line || [[ -n "$line" ]]; do
@@ -330,7 +327,6 @@ first_herestring_subject() {
   return 0
 }
 
-# shellcheck disable=SC2329  # invoked from check_segment (callback chain)
 block_subject() {
   echo "BLOCKED: commit subject does not match the commit convention." >&2
   echo "  subject: $1" >&2
@@ -340,7 +336,6 @@ block_subject() {
   exit 2
 }
 
-# shellcheck disable=SC2329  # invoked from check_segment (callback chain)
 block_title() {
   echo "BLOCKED: PR title does not match the team convention." >&2
   echo "  title:   $1" >&2
@@ -350,7 +345,6 @@ block_title() {
   exit 2
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 sequencer_in_progress() {
   local dir repo="$1" f
   { dir=$(hook::git_untrusted -C "$repo" rev-parse --absolute-git-dir); } 2>/dev/null || return 1
@@ -362,13 +356,11 @@ sequencer_in_progress() {
   return 1
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 ensure_seg_dir() {
   [[ -n "$seg_dir" ]] ||
     hook::git_effective_dir_to seg_dir ${wrapper_cd[@]+"${wrapper_cd[@]}"} "${w[@]:gi:sub_idx-gi}"
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 recheck_alias_expansion() {
   local exp="$1" reparse saved_base
   local -a expw=()
@@ -388,7 +380,6 @@ recheck_alias_expansion() {
   fi
 }
 
-# shellcheck disable=SC2329  # invoked indirectly as the hook::bash_parse_segments callback
 check_segment() {
   local -a w=()
   local gi sub sub_idx nseg k word next stdin_form=0 exempt=0

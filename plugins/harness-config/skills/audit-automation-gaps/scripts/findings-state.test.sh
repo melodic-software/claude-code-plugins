@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# `read` in this suite is findings-state.sh's subcommand name, never the bash builtin.
-# shellcheck disable=SC2162
+# shellcheck disable=SC2162 # false-positive: read is a subcommand of findings-state.sh here
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG

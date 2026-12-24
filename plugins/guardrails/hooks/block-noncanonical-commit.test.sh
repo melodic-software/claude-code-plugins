@@ -777,7 +777,6 @@ run_pwsh "PS: unbalanced here-string hiding a -m commit (deferred — classifier
   "$PS_UNPARSABLE_HERESTRING" 0
 run_pwsh "PS: expandable here-string -m value carrying a subexpression (blocked: read as written)" \
   "$PS_UNPARSABLE_EXPANDABLE_HERESTRING" 2
-# `""` inside a double-quoted span is an escaped quote, so the span goes on.
 # shellcheck disable=SC2016  # the PowerShell `$env:` text must reach the guard literally
 run_pwsh "PS: -m with an escaped \"\" before a \$ (blocked)" \
   'git commit -m "say ""hi"" $env:USERNAME"' 2
@@ -835,7 +834,6 @@ for command in "$PS_UNPARSABLE_BACKTICK" "$PS_UNPARSABLE_HERESTRING"; do
   done
 done
 
-# The PowerShell block message shows the here-string form, not a Bash heredoc.
 # shellcheck disable=SC2016  # literal command text the guard reads
 psout=$(bash "$HOOK" <<<"$(pwsh_command_json 'git commit -m "has $x"')" 2>&1)
 assert_contains "PS block message shows the here-string form" "$psout" "'@ | git commit -F -"
