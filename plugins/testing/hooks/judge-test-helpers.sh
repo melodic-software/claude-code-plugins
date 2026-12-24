@@ -1,6 +1,4 @@
 # shellcheck shell=bash
-# No test calls a real model: a `claude` first on PATH fails loudly.
-# shellcheck disable=SC2034 # read by the sourcing test
 
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG TEST_JUDGE_ACTIVE CLAUDE_CODE_SESSION_ATTENDED

@@ -173,7 +173,7 @@ assert_exit "PowerShell tool blocks a git global option with a separate value" 2
 parsed_words="$(
   # shellcheck source=hook-bash-parse.sh
   source "$SCRIPT_DIR/hook-bash-parse.sh"
-  # shellcheck disable=SC2329  # invoked indirectly as the parser callback
+  # shellcheck disable=SC2329 # false-positive: the parser calls it back by name
   report() { printf '%s|' "$#" "$5"; }
   hook::bash_parse_segments "gh issue comment --body 'git branch -D x'" report
 )"
@@ -218,7 +218,7 @@ assert_file_exists "stale marker: a skill-script call keeps the marker" "$LIVE_M
 
 mention_cmds=(
   "git add plugins/repo-hygiene/skills/clean/scripts/clean-batch.sh"
-  "grep -n apply clean-batch.sh" # portability-ok: a test command string, never executed
+  "grep -n apply clean-batch.sh"
   "sudo bash scripts/clean-caches.sh --dry-run"
 )
 for cmd in "${mention_cmds[@]}"; do

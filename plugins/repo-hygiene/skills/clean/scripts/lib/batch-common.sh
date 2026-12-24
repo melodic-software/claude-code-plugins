@@ -1,7 +1,7 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034 # BATCH_ARG_ERROR is read by the sourcing scripts
+# shellcheck disable=SC2034 # outside-limit: only the scripts that source this file read BATCH_ARG_ERROR
 
-# shellcheck source=clean-common.sh
+# shellcheck source=plugins/repo-hygiene/skills/clean/scripts/lib/clean-common.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/clean-common.sh"
 
 batch_normalize_input() {

@@ -403,7 +403,7 @@ sibling_proj() {
   for ref in "$@"; do
     refs+="<ProjectReference Include=\"..\\$ref\\${ref^^}.csproj\" />"
   done
-  printf '<Project Sdk="Microsoft.NET.Sdk"><ItemGroup>%s</ItemGroup></Project>\n' "$refs" >"$root/$dir/${dir^^}.csproj" # portability-ok: Windows path fixture; the backslash is a path separator, not a regex
+  printf '<Project Sdk="Microsoft.NET.Sdk"><ItemGroup>%s</ItemGroup></Project>\n' "$refs" >"$root/$dir/${dir^^}.csproj"
 }
 edge_lines() {
   printf '%s\n' "$1" | grep -c '^    {"from":'
@@ -438,6 +438,12 @@ assert_contains "blind: a single-quoted Include is an edge" "$blind_json" '"from
 assert_not_contains "blind: a commented-out reference is not an edge" "$blind_json" '"to":"ghost/Ghost.csproj"'
 assert_contains "blind: no phantom cycle from a comment" "$blind_json" '"cycles": []'
 assert_not_contains "blind: nothing was left unread" "$blind_json" "unread-reference-tags"
+
+bracket="$(make_tree bracket)"
+sibling_proj "$bracket" app '[l]ib'
+put "$bracket/[l]ib/[L]IB.csproj" "$empty_proj"
+bracket_json="$(cd "$blind" && bash "$GRAPH" "$bracket")"
+assert_contains "bracket path: a folder name is not matched against the current directory" "$bracket_json" '"from":"app/APP.csproj","to":"[l]ib/[L]IB.csproj"'
 
 props="$(make_tree props)"
 put "$props/src/app/App.csproj" "$empty_proj"

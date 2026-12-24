@@ -267,7 +267,7 @@ under_link() {
 }
 
 mode_keys() {
-  local key val src def f u raw lines allowed files=()
+  local key val src def f u raw lines allowed allowed_values=() files=()
   local -A user_val=()
   local tool_re='^[A-Za-z0-9._-]+$'
   for u in ${users[@]+"${users[@]}"}; do
@@ -312,9 +312,9 @@ mode_keys() {
       break
     done
     [[ -n "$src" || -z "$u" ]] || val="$u" src=userConfig
-    # shellcheck disable=SC2086 # allowed is a fixed word list
+    read -ra allowed_values <<<"$allowed"
     if [[ -n "$src" ]] && {
-      if [[ "$key" == browser_driver ]]; then [[ ! "$val" =~ $tool_re ]]; else ! in_list "$val" $allowed; fi
+      if [[ "$key" == browser_driver ]]; then [[ ! "$val" =~ $tool_re ]]; else ! in_list "$val" "${allowed_values[@]}"; fi
     }; then
       if [[ -n "$val$raw" ]]; then
         warn "$src: $key: unknown value '${val:-$raw}'; using the default, $def"
@@ -445,7 +445,7 @@ for g in ${consumer_globs[@]+"${consumer_globs[@]}"}; do
   [[ -z "${reported[$g]:-}" ]] || continue
   covered=0
   for h in "${hook_globs[@]}"; do
-    # shellcheck disable=SC2053 # the shipped glob is a pattern on purpose
+    # shellcheck disable=SC2053 # false-positive: the right side is a glob pattern
     if [[ "$g" == "$h" ]] || [[ "$g" != *[*?[]* && "$g" == $h ]]; then
       covered=1
       break

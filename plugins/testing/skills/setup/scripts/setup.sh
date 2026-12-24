@@ -240,7 +240,7 @@ check() {
     local g p
     for p in ${lint_files[@]+"${lint_files[@]}"}; do
       for g in "$@"; do
-        # shellcheck disable=SC2053 # the glob is a pattern on purpose
+        # shellcheck disable=SC2053 # false-positive: the right side is a glob pattern
         [[ "${p##*/}" == $g ]] && cat "$p" && echo
       done
     done
@@ -309,8 +309,7 @@ check() {
         grep -Eqi 'Include="NUnit"' <<<"$cs" && dotnet_rule NUnit2009 NUnit.Analyzers NUnit.Analyzers
         ;;
       python)
-        # shellcheck disable=SC2143 # grep -q would SIGPIPE lint_text under pipefail
-        if [[ -z "$(lint_text pyproject.toml ruff.toml .ruff.toml | grep -E '^\[(tool\.)?ruff|^(extend-)?select|^\[lint')" ]]; then
+        if ! grep -qE '^\[(tool\.)?ruff|^(extend-)?select|^\[lint' < <(lint_text pyproject.toml ruff.toml .ruff.toml); then
           report python ruff FINDING "no ruff config found; configure ruff with PLR0124, PT011 and F631"
         else
           ruff_rule PLR0124 1
@@ -332,7 +331,6 @@ check() {
   elif [[ -f "$ROOT/CLAUDE.local.md" ]]; then
     file=CLAUDE.local.md note=' (it is personal; a CLAUDE.md would share the line with the team)'
   elif [[ ! -f "$ROOT/AGENTS.md" ]]; then
-    # shellcheck disable=SC2088 # printed for the user, not expanded
     file="${CLAUDE_CONFIG_DIR:-~/.claude}/CLAUDE.md" note=' (this repository has neither; that file applies to every repository)'
   fi
   printf 'Optional. CLAUDE.md and AGENTS.md are yours; /testing:setup never edits them. Paste this into %s yourself%s:\n' "$file" "$note"

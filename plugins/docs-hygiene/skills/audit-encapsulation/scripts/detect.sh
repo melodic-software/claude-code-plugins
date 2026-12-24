@@ -124,7 +124,7 @@ while IFS= read -r -d '' f; do
     *) ;;
   esac
   RAW_IN_SCOPE=$((RAW_IN_SCOPE + 1))
-  # shellcheck disable=SC2310  # pure predicate; both branches handled
+  # shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
   exclude_paths_is_excluded "$f" && continue
   SCOPE_FILES+=("$f")
 done < <(list_candidate_files)
@@ -179,9 +179,9 @@ recover_dotdot_prefix() {
 }
 
 resolves_into_self() {
-  # shellcheck disable=SC2310  # recover miss → bare same-root short cite
+  # shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
   recover_dotdot_prefix "$1" "$2" "$3" || return 0
-  # shellcheck disable=SC2310  # resolve miss → leave as candidate
+  # shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
   resolve_from "$1" "$RECOVERED" || return 1
   [[ "$RESOLVED" == "$4"* ]]
 }
@@ -193,9 +193,9 @@ is_cross_plugin_cite() {
   own="${BASH_REMATCH[1]}"
   CROSS_TARGET="$text"
   if [[ "$text" != plugins/* ]]; then
-    # shellcheck disable=SC2310  # recover miss → unplaceable cite
+    # shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
     recover_dotdot_prefix "$file" "$line_no" "$text" || return 1
-    # shellcheck disable=SC2310  # resolve miss → unplaceable cite
+    # shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
     resolve_from "$file" "$RECOVERED" || return 1
     CROSS_TARGET="$RESOLVED"
   fi
@@ -204,7 +204,7 @@ is_cross_plugin_cite() {
 
 is_cross_plugin_surface() {
   [[ "$3" == *'#' ]] && return 1
-  # shellcheck disable=SC2310  # status 1 = no cross-plugin target
+  # shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
   is_cross_plugin_cite "$@" || return 1
   [[ "$CROSS_TARGET" =~ ^plugins/[^/]+/skills/[^/]+(/SKILL\.md)?$ ]]
 }
@@ -253,7 +253,7 @@ scan_scope() {
 
 while IFS= read -r -d '' file && IFS= read -r hit; do
   split_hit "$hit"
-  # shellcheck disable=SC2310  # pure predicate; both branches handled
+  # shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
   if [[ "$text" =~ $SCRIPTS_RE ]] && ! is_cross_plugin_cite "$file" "$line_no" "$text"; then
     continue
   fi
@@ -264,7 +264,7 @@ CROSS_PATTERN='plugins/[A-Za-z0-9_.-]+/skills/[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*
 while IFS= read -r -d '' file && IFS= read -r hit; do
   split_hit "$hit"
   text="${text%"${text##*[!.]}"}"
-  # shellcheck disable=SC2310  # pure predicate; both branches handled
+  # shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
   is_cross_plugin_surface "$file" "$line_no" "$text" || continue
   record_hit
 done < <(scan_scope "$CROSS_PATTERN")
@@ -292,9 +292,9 @@ DOTDOT_PATTERN='(\.\./)+([A-Za-z0-9_.-]+/)+([A-Za-z0-9_.-]+/|SKILL\.md#|[A-Za-z0
 while IFS= read -r -d '' file && IFS= read -r hit; do
   split_hit "$hit"
   [[ "$text" == *"/skills/"* ]] && continue
-  # shellcheck disable=SC2310  # resolve_from returns status; continue is the handled miss
+  # shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
   resolve_from "$file" "$text" || continue
-  # shellcheck disable=SC2310  # is_private_skill_path is a pure predicate; both branches handled
+  # shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
   is_private_skill_path "$RESOLVED" || continue
   record_hit
 done < <(scan_scope "$DOTDOT_PATTERN")
@@ -305,7 +305,7 @@ while IFS= read -r -d '' file && IFS= read -r hit; do
   [[ "$HIT_KEYS" == *$'\n'"$file:$line_no"$'\n'* ]] && continue
   target="${text%%#*}"
   if [[ "$target" != plugins/* && "$target" != .claude/* ]]; then
-    # shellcheck disable=SC2310  # resolve miss → unplaceable, skip
+    # shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
     resolve_from "$file" "$target" || continue
     target="$RESOLVED"
   fi
@@ -318,10 +318,10 @@ raw=0
 candidates=0
 for ((i = 0; i < ${#HIT_FILES[@]}; i++)); do
   file="${HIT_FILES[i]}" line_no="${HIT_LINES[i]}" text="${HIT_TEXTS[i]}"
-  # shellcheck disable=SC2310  # pure predicate; both branches handled
+  # shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
   is_allowlisted "$file" && continue
   raw=$((raw + 1))
-  # shellcheck disable=SC2310  # pure predicate; both branches handled
+  # shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
   if [[ "$APPLY_FILTERS" -eq 1 ]] && is_mechanically_legal "$file" "$line_no" "$text"; then
     continue
   fi

@@ -20,7 +20,7 @@ wit_make_id() {
 
 readonly WIT_REPO_REGEX='^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
 
-# shellcheck disable=SC2034  # WIT_CL_* are read by the sourcing change-link verb scripts
+# shellcheck disable=SC2034 # outside-limit: only the change-link scripts that source this file read WIT_CL_*
 wit_change_link_args() {
   WIT_CL_ID="" WIT_CL_REF="" WIT_CL_REPO=""
   while [[ $# -gt 0 ]]; do

@@ -77,7 +77,7 @@ find_first() {
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
     base="${line##*/}"
-    # shellcheck disable=SC2254
+    # shellcheck disable=SC2254 # false-positive: the right side is a glob pattern
     case "$base" in
       $pattern)
         [[ -n "$first_hit" ]] || first_hit="$line"
@@ -102,7 +102,7 @@ find_all() {
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
     base="${line##*/}"
-    # shellcheck disable=SC2254  # deliberate glob, as in find_first above
+    # shellcheck disable=SC2254 # false-positive: the right side is a glob pattern
     case "$base" in
       $pattern) printf '%s\n' "$line" ;;
       *) ;;

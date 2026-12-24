@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034,SC2154 # globals shared with the sourcing script
+# shellcheck disable=SC2034,SC2154 # outside-limit: the sourcing script sets DATA and reads the JUDGE_* values
 
 judge::num() {
   if [[ "$2" =~ ^[0-9]{1,6}$ ]]; then printf -v "$1" '%d' "$((10#$2))"; else printf -v "$1" '%d' "$3"; fi

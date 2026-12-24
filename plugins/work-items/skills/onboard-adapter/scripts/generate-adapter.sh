@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034  # the @@KEY@@ substitution values are read by name via ${!k} in render(); ShellCheck cannot see indirect expansion
+# shellcheck disable=SC2034 # false-positive: render reads these values by name through ${!k}
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

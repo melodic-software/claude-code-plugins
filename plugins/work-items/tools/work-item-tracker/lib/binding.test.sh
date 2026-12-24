@@ -226,7 +226,7 @@ assert_eq "two roles remapped to one name add it to the hold states once" '["nee
 
 write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24}}'
 ERR="$( (
-  # shellcheck disable=SC2329  # wit_read_binding calls the stub
+  # shellcheck disable=SC2329 # false-positive: wit_read_binding calls the stub
   wit_default_hold_labels_json() { return 1; }
   wit_read_binding "$BINDING"
 ) 2>&1 >/dev/null)"

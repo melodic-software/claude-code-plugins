@@ -150,7 +150,7 @@ md_links() {
         *) continue ;;
       esac
       ctx=""
-      # shellcheck disable=SC2310  # an unreadable excerpt still leaves the link to report
+      # shellcheck disable=SC2310 # false-positive: an unreadable excerpt still leaves the link to report
       [[ "${2:-}" == no-ctx ]] || ctx="$(line_ctx "$1" "$ln")" || :
       printf '%s\t%s\tlink\t%s\n' "$ln" "$target" "$ctx"
     done
@@ -175,7 +175,7 @@ backtick_paths() {
         *) continue ;;
       esac
       ctx=""
-      # shellcheck disable=SC2310  # an unreadable excerpt still leaves the link to report
+      # shellcheck disable=SC2310 # false-positive: an unreadable excerpt still leaves the link to report
       [[ "${2:-}" == no-ctx ]] || ctx="$(line_ctx "$1" "$ln")" || :
       printf '%s\t%s\ttick\t%s\n' "$ln" "$target" "$ctx"
     done
@@ -220,7 +220,7 @@ pointer_paths() {
       printf '%s\n' "$dir/$target"
       [[ "$kind" == tick ]] || return 0
       for rest in SKILL.md .claude-plugin/plugin.json .git; do
-        # shellcheck disable=SC2310  # a missing root is skipped, not fatal
+        # shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
         base="$(ancestor_with "$dir" "$rest")" && printf '%s\n' "$base/$target"
       done
       ;;
@@ -270,7 +270,7 @@ for i in "${!TARGETS[@]}"; do
     paths="$(pointer_paths "$dir" "$target" "$kind")"
     [[ -z "$paths" ]] && continue
     pointers=$((pointers + 1))
-    # shellcheck disable=SC2310  # the return code is the verdict
+    # shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
     if any_file_exists "$paths"; then
       resolved='yes'
     else
@@ -309,7 +309,7 @@ for hub in "${HUB_ROOTS[@]:-}"; do
     while IFS=$'\t' read -r cand kind; do
       [[ -z "$cand" ]] && continue
       while IFS= read -r raw; do
-        # shellcheck disable=SC2310  # lexical_resolve_to failure = unresolvable ref; skip is the handling
+        # shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
         lexical_resolve_to t "$raw" || continue
         [[ -f "$t" ]] || continue
         case "$t" in

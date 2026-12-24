@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2329 # the readers and their helpers are called as "read_$eco".
+# shellcheck disable=SC2329 # false-positive: the readers and their helpers are called as "read_$eco"
 set -uo pipefail
 
 NODE_THRESHOLD=40
@@ -83,9 +83,8 @@ if [[ -z "$raw_path" ]]; then
 fi
 
 normalize_within_root() {
-  local base="$1" raw="$2" rel combined part
-  local -a stack=()
-  rel="${raw//\\//}"
+  local base="$1" rel="${2//\\//}" combined part
+  local -a stack=() parts=()
   case "$rel" in
     [A-Za-z]:* | /*) return 1 ;;
     *) ;;
@@ -96,9 +95,8 @@ normalize_within_root() {
     combined="$base/$rel"
   fi
   local IFS=/
-  # IFS is slash so the unquoted expansion splits path segments and keeps spaces.
-  # shellcheck disable=SC2086
-  for part in $combined; do
+  read -ra parts <<<"$combined"
+  for part in ${parts[@]+"${parts[@]}"}; do
     case "$part" in
       '' | '.') ;;
       '..')

@@ -83,7 +83,7 @@ trust_context() {
     trust_fail "$EX_CONFIG" "status_trust: $actors_path on $repo is not version 1 with a positive whole id per actor"
   records="$(wit_yaml_records "$TRUST_TMP/model.yaml" 2>&1)" ||
     trust_fail "$EX_CONFIG" "status_trust: $model_path on $repo does not parse: $(tail -n 1 <<<"$records")"
-  # shellcheck disable=SC2154  # WIT_DEFAULT_READY_STATE: lib/labels.sh, sourced through common.sh
+  # shellcheck disable=SC2154 # outside-limit: the sourced lib/labels.sh sets WIT_DEFAULT_READY_STATE
   CONTEXT="$(jq -R -n -c --argjson actors "$actors" --arg lanes "$lanes" \
     --argjson bot_id "$ACTIONS_BOT_ID" --arg bot_login "$ACTIONS_BOT_LOGIN" --arg lanes_bot "$STATUS_LANES_APP" \
     --arg default_ready "$WIT_DEFAULT_READY_STATE" '
@@ -134,7 +134,6 @@ readonly TRUST_FRAGMENTS='fragment who on Actor { __typename login ... on User {
 fragment field on IssueFields { ... on IssueFieldSingleSelect { fullDatabaseId } }'
 readonly TRUST_SELECTION="issueFieldValues(first: $FIELD_VALUE_PAGE) { nodes { ... on IssueFieldSingleSelectValue { name field { ...field } } } } timelineItems(last: $FIELD_EVENT_WINDOW, itemTypes: [ISSUE_FIELD_ADDED_EVENT, ISSUE_FIELD_CHANGED_EVENT, ISSUE_FIELD_REMOVED_EVENT]) { nodes { __typename ... on IssueFieldAddedEvent { value actor { ...who } issueField { ...field } } ... on IssueFieldChangedEvent { newValue actor { ...who } issueField { ...field } } ... on IssueFieldRemovedEvent { actor { ...who } issueField { ...field } } } }"
 
-# The trusted walk over one answer: {statuses} or {error}.
 # shellcheck disable=SC2016  # jq program
 readonly TRUST_WALK_JQ='
   def listed($list): . as $x | any($list[]; . == $x);

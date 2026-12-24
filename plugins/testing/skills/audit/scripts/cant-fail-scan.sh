@@ -537,7 +537,7 @@ source_target() {
     [[ "$rel" == "$TOP_PHYSICAL"/* ]] || continue
     rel="${rel#"$TOP_PHYSICAL"/}"
     for glob in "${all_globs[@]}"; do
-      # shellcheck disable=SC2053 # the glob is a pattern on purpose
+      # shellcheck disable=SC2053 # false-positive: the right side is a glob pattern
       [[ "${rel##*/}" == $glob ]] && return 0
     done
     [[ -n "${TRACKED_FILES[$rel]:-}" ]] || continue

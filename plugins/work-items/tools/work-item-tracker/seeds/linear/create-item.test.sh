@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # test-scope: plugins/work-items/tools/work-item-tracker/seeds/linear/*.sh # the fixture adapter copies every script
-# shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced helper
 set -uo pipefail
 S="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/create-item.sh"
 D="$(dirname "$S")"
+# shellcheck source=../../lib/verb-test-helpers.sh
 source "$D/../../lib/verb-test-helpers.sh"
 # shellcheck source=mock.sh
 source "$D/mock.sh"

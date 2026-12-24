@@ -1,11 +1,4 @@
 #!/usr/bin/env node
-/**
- * Activity-ordered multi-repo targeting helper implementing docs/contracts/target-scope/README.md.
- *
- * Ranks resolved repository roots by 30-day non-merge commit count on origin/HEAD,
- * applies optional --top-active <N> truncation, and falls back cleanly on shallow
- * clones or unreadable origin/HEAD without failing the run.
- */
 
 import { spawnSync } from "node:child_process";
 import { existsSync, statSync } from "node:fs";

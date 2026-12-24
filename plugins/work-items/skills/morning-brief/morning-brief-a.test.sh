@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: plugins/work-items/skills/morning-brief/scripts/morning-brief.sh plugins/work-items/skills/morning-brief/scripts/lib/* plugins/work-items/lib/yaml-subset.awk plugins/work-items/skills/morning-brief/morning-brief-test-lib.sh plugins/work-items/skills/morning-brief/fixtures/az-rest-la-usage-query.json plugins/work-items/skills/morning-brief/fixtures/gh-issue-view-comments.json plugins/work-items/skills/morning-brief/fixtures/rest-issue-comments.json
-# shellcheck disable=SC2154  # shared fixtures and counters come from morning-brief-test-lib.sh
 # shellcheck source=morning-brief-test-lib.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/morning-brief-test-lib.sh"
 mb_init_stubs
@@ -726,8 +725,6 @@ assert_contains "false zero: a REST check that fails is count unavailable too" \
   "$(gql_queues "$FALSE0")" \
   "needs-human              count unavailable"
 
-# --- A split parent with open sub-issues is not counted beside its children ---
-# https://github.com/melodic-software/claude-code-plugins/issues/17859
 PARENTS="$TMP/gql-parents"
 cp -R "$CAPS" "$PARENTS"
 cat >"$PARENTS/issue-list-label-needs-triage.json" <<'EOF'

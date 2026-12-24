@@ -3,8 +3,6 @@
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOOK_DIR="$(cd "${HERE%/*/*/*}/hooks" && pwd -P)"
-# judge-lib.sh needs these set; neither check reads or writes its state.
-# shellcheck disable=SC2034 # read by judge-lib.sh
 DATA="" PKEY="" SID="" TPATH=""
 # shellcheck source=plugins/testing/hooks/scanner-run.sh
 source "$HOOK_DIR/scanner-run.sh"
@@ -20,7 +18,6 @@ usage() {
 case "${1:-}" in
   shape)
     (($# == 7)) || usage
-    # shellcheck disable=SC2034 # judge::rkey keys on them
     MODEL="$2" EFFORT="$3"
     judge::file_repo "$4"
     [[ -n "$FREPO" ]] || exit 0

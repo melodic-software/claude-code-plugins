@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2154
 # Exit: 0 on success; 2 on usage error; 1 if not a git repo.
 set -uo pipefail
 

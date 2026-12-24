@@ -518,7 +518,7 @@ fi
 
 DESC_WARN_DEFAULT=350
 DESC_FIELD_CAP=1024
-# shellcheck disable=SC2329  # called by name from skill_settings
+# shellcheck disable=SC2329 # false-positive: skill_settings calls it by name
 budget_note() {
   printf 'Note: %s\n' "$1" >&2
 }
