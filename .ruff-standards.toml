@@ -46,8 +46,6 @@ ignore = [
   "FIX002",
 ]
 
-external = ["S603"]
-
 [lint.mccabe]
 max-complexity = 12
 
