@@ -52,6 +52,64 @@ def _write_json(path, blob):
         json.dump(blob, handle)
 
 
+def _write_skill(directory, frontmatter, body=""):
+    Path(directory).mkdir(parents=True, exist_ok=True)
+    Path(directory, "SKILL.md").write_text(
+        f"---\n{frontmatter}\n---\n{body}", encoding="utf-8"
+    )
+
+
+def _write_installed(plugins_dir, plugins):
+    _write_json(
+        Path(plugins_dir, "installed_plugins.json"), {"version": 2, "plugins": plugins}
+    )
+
+
+def _write_directory_marketplace(checkout, plugins_dir):
+    _write_json(
+        Path(checkout, ".claude-plugin", "marketplace.json"),
+        {"plugins": [{"name": "alpha", "source": "./plugins/alpha"}]},
+    )
+    _write_json(
+        Path(plugins_dir, "known_marketplaces.json"),
+        {
+            "mkt": {
+                "source": {"source": "directory", "path": checkout},
+                "installLocation": checkout,
+            }
+        },
+    )
+    _write_installed(
+        plugins_dir,
+        {
+            "alpha@mkt": [
+                {"scope": "user", "version": "1.0.0", "installPath": "/nowhere"}
+            ]
+        },
+    )
+
+
+def _run_main(argv):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        rc = engine.main(argv)
+    return rc, out.getvalue()
+
+
+def _scoped_env(project_root, config_root):
+    unset = {
+        "CLAUDE_PLUGIN_ROOT",
+        "SLASH_COMMAND_TOOL_CHAR_BUDGET",
+        "CLAUDE_CODE_DISABLE_1M_CONTEXT",
+        "CLAUDE_CODE_MAX_CONTEXT_TOKENS",
+        "DISABLE_COMPACT",
+    }
+    env = {k: v for k, v in os.environ.items() if k not in unset}
+    env["CLAUDE_PROJECT_DIR"] = project_root
+    env["CLAUDE_CONFIG_DIR"] = config_root
+    return mock.patch.dict(os.environ, env, clear=True)
+
+
 def _fleet(count=10, chars=1000):
     return [
         {
@@ -255,9 +313,7 @@ class ReachabilityTest(unittest.TestCase):
     def test_a_checkout_entry_is_not_assessed_never_unknown(self):
         with tempfile.TemporaryDirectory() as tmp:
             skill = str(Path(tmp, "p", "skills", "s"))
-            Path(skill).mkdir(parents=True)
-            with Path(str(Path(skill, "SKILL.md"))).open("w", encoding="utf-8") as h:
-                h.write('---\ndescription: "d"\n---\n')
+            _write_skill(skill, 'description: "d"')
             model = self._classify_one(engine.collect_fleet(tmp)[0])
         reach = model["skills"][0]["reachability"]
         self.assertEqual(reach["value"], "not-assessed")
@@ -308,9 +364,7 @@ class ReachabilityTest(unittest.TestCase):
                 handle.write(text)
         cache = str(Path(tmp, "cache", "alpha"))
         skill = str(Path(cache, "skills", "one"))
-        Path(skill).mkdir(parents=True, exist_ok=True)
-        with Path(str(Path(skill, "SKILL.md"))).open("w", encoding="utf-8") as handle:
-            handle.write('---\nname: one\ndescription: "does a"\n---\n')
+        _write_skill(skill, 'name: one\ndescription: "does a"')
         plugin_manifest = {"name": "alpha", "version": "1.0.0"}
         if manifest is not self._NO_KEY:
             plugin_manifest["defaultEnabled"] = manifest
@@ -333,15 +387,12 @@ class ReachabilityTest(unittest.TestCase):
                 }
             },
         )
-        _write_json(
-            str(Path(plugins_dir, "installed_plugins.json")),
+        _write_installed(
+            plugins_dir,
             {
-                "version": 2,
-                "plugins": {
-                    "alpha@mkt": [
-                        {"scope": "user", "version": "1.0.0", "installPath": cache}
-                    ]
-                },
+                "alpha@mkt": [
+                    {"scope": "user", "version": "1.0.0", "installPath": cache}
+                ]
             },
         )
         layers = engine.settings_layers(
@@ -637,22 +688,17 @@ class NeverEnabledDemandTest(unittest.TestCase):
     def _install(tmp, plugin, description):
         root = str(Path(tmp, "cache", plugin))
         skill = str(Path(root, "skills", "one"))
-        Path(skill).mkdir(parents=True, exist_ok=True)
-        with Path(str(Path(skill, "SKILL.md"))).open("w", encoding="utf-8") as h:
-            h.write(f'---\nname: one\ndescription: "{description}"\n---\n')
+        _write_skill(skill, f'name: one\ndescription: "{description}"')
         return {"scope": "user", "version": "1.0.0", "installPath": root}
 
     def test_demand_comes_from_the_enabled_plugin_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             plugins_dir = str(Path(tmp, "cfg"))
-            _write_json(
-                str(Path(plugins_dir, "installed_plugins.json")),
+            _write_installed(
+                plugins_dir,
                 {
-                    "version": 2,
-                    "plugins": {
-                        "alpha@mkt": [self._install(tmp, "alpha", "a" * 300)],
-                        "beta@mkt": [self._install(tmp, "beta", "b" * 700)],
-                    },
+                    "alpha@mkt": [self._install(tmp, "alpha", "a" * 300)],
+                    "beta@mkt": [self._install(tmp, "beta", "b" * 700)],
                 },
             )
             merged = engine.merge_enabled_plugins(
@@ -1080,55 +1126,27 @@ class BudgetArithmeticTest(unittest.TestCase):
         )
 
     def test_bare_cli_run_reports_the_band_from_a_hermetic_settings_tree(self):
-        saved = {
-            k: os.environ.get(k)
-            for k in (
-                "CLAUDE_PROJECT_DIR",
-                "CLAUDE_CONFIG_DIR",
-                "CLAUDE_PLUGIN_ROOT",
-                "SLASH_COMMAND_TOOL_CHAR_BUDGET",
-                "CLAUDE_CODE_DISABLE_1M_CONTEXT",
-                "CLAUDE_CODE_MAX_CONTEXT_TOKENS",
-                "DISABLE_COMPACT",
+        with tempfile.TemporaryDirectory() as tmp:
+            project_root, config_root = self._scopes(
+                tmp, project={"skillListingBudgetFraction": 0.05}
             )
-        }
-        try:
-            with tempfile.TemporaryDirectory() as tmp:
-                project_root, config_root = self._scopes(
-                    tmp, project={"skillListingBudgetFraction": 0.05}
+            plugins_root = str(Path(tmp, "plugins"))
+            skill_dir = str(Path(plugins_root, "alpha", "skills", "one"))
+            _write_skill(skill_dir, 'name: one\ndescription: "does a thing"')
+            with _scoped_env(project_root, config_root):
+                rc, out = _run_main(
+                    [
+                        "--plugins-root",
+                        plugins_root,
+                        "--claude-json",
+                        str(Path(tmp, "absent.json")),
+                        "--render",
+                        "json",
+                    ]
                 )
-                plugins_root = str(Path(tmp, "plugins"))
-                skill_dir = str(Path(plugins_root, "alpha", "skills", "one"))
-                Path(skill_dir).mkdir(parents=True)
-                with Path(str(Path(skill_dir, "SKILL.md"))).open(
-                    "w", encoding="utf-8"
-                ) as handle:
-                    handle.write('---\nname: one\ndescription: "does a thing"\n---\n')
-                for key in saved:
-                    os.environ.pop(key, None)
-                os.environ["CLAUDE_PROJECT_DIR"] = project_root
-                os.environ["CLAUDE_CONFIG_DIR"] = config_root
-                out = io.StringIO()
-                with contextlib.redirect_stdout(out):
-                    rc = engine.main(
-                        [
-                            "--plugins-root",
-                            plugins_root,
-                            "--claude-json",
-                            str(Path(tmp, "absent.json")),
-                            "--render",
-                            "json",
-                        ]
-                    )
-                self.assertEqual(rc, 0)
-                listing = json.loads(out.getvalue())["listing"]
-                expected_path = str(Path(project_root, ".claude", "settings.json"))
-        finally:
-            for key, value in saved.items():
-                if value is None:
-                    os.environ.pop(key, None)
-                else:
-                    os.environ[key] = value
+            self.assertEqual(rc, 0)
+            listing = json.loads(out)["listing"]
+            expected_path = str(Path(project_root, ".claude", "settings.json"))
         self.assertEqual(listing["budget_basis"], "band")
         self.assertEqual(
             [r["label"] for r in listing["band"]], ["200k/4", "200k/3", "1M/4", "1M/3"]
@@ -2089,10 +2107,7 @@ class CollectFleetTest(unittest.TestCase):
     def test_walks_plugins_into_qualified_names(self):
         with tempfile.TemporaryDirectory() as tmp:
             skill = pathlib.Path(tmp, "myplugin", "skills", "myskill")
-            skill.mkdir(parents=True)
-            (skill / "SKILL.md").write_text(
-                '---\ndescription: "d"\n---\nbody\n', encoding="utf-8"
-            )
+            _write_skill(skill, 'description: "d"', "body\n")
             entries = engine.collect_fleet(tmp)
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0]["qualified_name"], "myplugin:myskill")
@@ -2101,10 +2116,7 @@ class CollectFleetTest(unittest.TestCase):
     def test_a_checkout_walk_is_not_assessed_never_assumed(self):
         with tempfile.TemporaryDirectory() as tmp:
             skill = pathlib.Path(tmp, "p", "skills", "s")
-            skill.mkdir(parents=True)
-            (skill / "SKILL.md").write_text(
-                '---\ndescription: "d"\n---\n', encoding="utf-8"
-            )
+            _write_skill(skill, 'description: "d"')
             entries = engine.collect_fleet(tmp)
         self.assertIsNone(entries[0]["plugin_enabled"])
         self.assertEqual(
@@ -2287,44 +2299,17 @@ class ResolveInstalledTest(unittest.TestCase):
 class CollectInstalledTest(unittest.TestCase):
     @staticmethod
     def _skill(root, plugin, leaf, description):
-        d = str(Path(root, plugin, "skills", leaf))
-        Path(d).mkdir(parents=True, exist_ok=True)
-        with Path(str(Path(d, "SKILL.md"))).open("w", encoding="utf-8") as handle:
-            handle.write(f'---\nname: {leaf}\ndescription: "{description}"\n---\n')
+        _write_skill(
+            Path(root, plugin, "skills", leaf),
+            f'name: {leaf}\ndescription: "{description}"',
+        )
 
     def test_it_reads_a_real_tree_through_the_catalog_declared_path(self):
         with tempfile.TemporaryDirectory() as tmp:
             checkout = str(Path(tmp, "repo"))
             plugins_dir = str(Path(tmp, "plugins-config"))
             self._skill(str(Path(checkout, "plugins")), "alpha", "one", "does a")
-            _write_json(
-                str(Path(checkout, ".claude-plugin", "marketplace.json")),
-                {"plugins": [{"name": "alpha", "source": "./plugins/alpha"}]},
-            )
-            _write_json(
-                str(Path(plugins_dir, "known_marketplaces.json")),
-                {
-                    "mkt": {
-                        "source": {"source": "directory", "path": checkout},
-                        "installLocation": checkout,
-                    }
-                },
-            )
-            _write_json(
-                str(Path(plugins_dir, "installed_plugins.json")),
-                {
-                    "version": 2,
-                    "plugins": {
-                        "alpha@mkt": [
-                            {
-                                "scope": "user",
-                                "version": "1.0.0",
-                                "installPath": "/nowhere",
-                            }
-                        ]
-                    },
-                },
-            )
+            _write_directory_marketplace(checkout, plugins_dir)
             denominator, resolution = engine.collect_installed(
                 plugins_dir, None, engine.merge_enabled_plugins([])
             )
@@ -2354,20 +2339,17 @@ class CollectInstalledTest(unittest.TestCase):
             plugins_dir = str(Path(tmp, "cfg"))
             cache = str(Path(tmp, "cache"))
             self._skill(cache, "beta", "two", "does b")
-            _write_json(
-                str(Path(plugins_dir, "installed_plugins.json")),
+            _write_installed(
+                plugins_dir,
                 {
-                    "version": 2,
-                    "plugins": {
-                        "beta@mkt": [
-                            {
-                                "scope": "project",
-                                "version": "1.0.0",
-                                "installPath": str(Path(cache, "beta")),
-                                "projectPath": "/some/other/repo",
-                            }
-                        ]
-                    },
+                    "beta@mkt": [
+                        {
+                            "scope": "project",
+                            "version": "1.0.0",
+                            "installPath": str(Path(cache, "beta")),
+                            "projectPath": "/some/other/repo",
+                        }
+                    ]
                 },
             )
             denominator, resolution = engine.collect_installed(
@@ -2383,9 +2365,9 @@ class CollectInstalledTest(unittest.TestCase):
 class CliInputErrorTest(unittest.TestCase):
     def _run(self, argv):
         err = io.StringIO()
-        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+        with contextlib.redirect_stderr(err):
             try:
-                rc = engine.main(argv)
+                rc, _ = _run_main(argv)
             except SystemExit as exc:
                 rc = exc.code
         return rc, err.getvalue()
@@ -2496,18 +2478,16 @@ class ListingFloorVerdictTest(unittest.TestCase):
         self.assertIn("| Floor |", rendered)
 
     def test_the_fixture_replays_as_overflowing(self):
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            rc = engine.main(
-                [
-                    "--fixture",
-                    str(Path(FIXTURES, "fleet-floor-overbudget.json")),
-                    "--render",
-                    "json",
-                ]
-            )
+        rc, out = _run_main(
+            [
+                "--fixture",
+                str(Path(FIXTURES, "fleet-floor-overbudget.json")),
+                "--render",
+                "json",
+            ]
+        )
         self.assertEqual(rc, 0)
-        listing = json.loads(out.getvalue())["listing"]
+        listing = json.loads(out)["listing"]
         self.assertEqual(listing["demand_chars"], 200)
         self.assertEqual(listing["budget_chars"], 200)
         self.assertEqual(listing["floor_chars"], 23)
@@ -2520,11 +2500,7 @@ class ListingFloorVerdictTest(unittest.TestCase):
 class NonPluginSkillTest(unittest.TestCase):
     @staticmethod
     def _skill_dir(root, leaf, frontmatter):
-        path = pathlib.Path(root, leaf)
-        path.mkdir(parents=True)
-        (path / "SKILL.md").write_text(
-            f"---\n{frontmatter}\n---\nbody\n", encoding="utf-8"
-        )
+        _write_skill(Path(root, leaf), frontmatter, "body\n")
 
     def test_user_skills_are_enumerated_with_overrides_applied(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -2654,112 +2630,64 @@ class NonPluginSkillTest(unittest.TestCase):
         self.assertEqual(merged, {"a": "off"})
 
     def test_an_installed_run_counts_user_synced_and_project_skills(self):
-        keys = (
-            "CLAUDE_PROJECT_DIR",
-            "CLAUDE_CONFIG_DIR",
-            "SLASH_COMMAND_TOOL_CHAR_BUDGET",
-            "CLAUDE_CODE_DISABLE_1M_CONTEXT",
-            "CLAUDE_CODE_MAX_CONTEXT_TOKENS",
-            "DISABLE_COMPACT",
-        )
-        saved = {k: os.environ.get(k) for k in keys}
-        try:
-            with tempfile.TemporaryDirectory() as tmp:
-                config_root = str(Path(tmp, "config"))
-                project_root = str(Path(tmp, "repo"))
-                checkout = str(Path(tmp, "checkout"))
-                plugins_dir = str(Path(config_root, "plugins"))
-                self._skill_dir(
-                    str(Path(checkout, "plugins", "alpha", "skills")),
-                    "one",
-                    'description: "does a"',
+        with tempfile.TemporaryDirectory() as tmp:
+            config_root = str(Path(tmp, "config"))
+            project_root = str(Path(tmp, "repo"))
+            checkout = str(Path(tmp, "checkout"))
+            plugins_dir = str(Path(config_root, "plugins"))
+            self._skill_dir(
+                str(Path(checkout, "plugins", "alpha", "skills")),
+                "one",
+                'description: "does a"',
+            )
+            _write_directory_marketplace(checkout, plugins_dir)
+            _write_json(
+                str(Path(config_root, "settings.json")),
+                {
+                    "enabledPlugins": {"alpha@mkt": True},
+                    "skillOverrides": {"proj": "name-only"},
+                },
+            )
+            self._skill_dir(
+                str(Path(config_root, "skills")), "mine", 'description: "abc"'
+            )
+            self._skill_dir(
+                str(Path(config_root, "skills", "synced", "org1_acct1")),
+                "pdf",
+                'description: "PDFs"',
+            )
+            claude_json = str(Path(tmp, ".claude.json"))
+            _write_json(
+                claude_json,
+                {
+                    "oauthAccount": {
+                        "organizationUuid": "org1",
+                        "accountUuid": "acct1",
+                    }
+                },
+            )
+            self._skill_dir(
+                str(Path(project_root, ".claude", "skills")),
+                "proj",
+                'description: "abcde"',
+            )
+            with _scoped_env(project_root, config_root):
+                rc, out = _run_main(
+                    [
+                        "--installed",
+                        plugins_dir,
+                        "--claude-json",
+                        claude_json,
+                        "--context-window",
+                        "200000",
+                        "--bytes-per-token",
+                        "4",
+                        "--render",
+                        "json",
+                    ]
                 )
-                _write_json(
-                    str(Path(checkout, ".claude-plugin", "marketplace.json")),
-                    {"plugins": [{"name": "alpha", "source": "./plugins/alpha"}]},
-                )
-                _write_json(
-                    str(Path(plugins_dir, "known_marketplaces.json")),
-                    {
-                        "mkt": {
-                            "source": {"source": "directory", "path": checkout},
-                            "installLocation": checkout,
-                        }
-                    },
-                )
-                _write_json(
-                    str(Path(plugins_dir, "installed_plugins.json")),
-                    {
-                        "version": 2,
-                        "plugins": {
-                            "alpha@mkt": [
-                                {
-                                    "scope": "user",
-                                    "version": "1.0.0",
-                                    "installPath": "/nowhere",
-                                }
-                            ]
-                        },
-                    },
-                )
-                _write_json(
-                    str(Path(config_root, "settings.json")),
-                    {
-                        "enabledPlugins": {"alpha@mkt": True},
-                        "skillOverrides": {"proj": "name-only"},
-                    },
-                )
-                self._skill_dir(
-                    str(Path(config_root, "skills")), "mine", 'description: "abc"'
-                )
-                self._skill_dir(
-                    str(Path(config_root, "skills", "synced", "org1_acct1")),
-                    "pdf",
-                    'description: "PDFs"',
-                )
-                claude_json = str(Path(tmp, ".claude.json"))
-                _write_json(
-                    claude_json,
-                    {
-                        "oauthAccount": {
-                            "organizationUuid": "org1",
-                            "accountUuid": "acct1",
-                        }
-                    },
-                )
-                self._skill_dir(
-                    str(Path(project_root, ".claude", "skills")),
-                    "proj",
-                    'description: "abcde"',
-                )
-                for key in keys:
-                    os.environ.pop(key, None)
-                os.environ["CLAUDE_PROJECT_DIR"] = project_root
-                os.environ["CLAUDE_CONFIG_DIR"] = config_root
-                out = io.StringIO()
-                with contextlib.redirect_stdout(out):
-                    rc = engine.main(
-                        [
-                            "--installed",
-                            plugins_dir,
-                            "--claude-json",
-                            claude_json,
-                            "--context-window",
-                            "200000",
-                            "--bytes-per-token",
-                            "4",
-                            "--render",
-                            "json",
-                        ]
-                    )
-        finally:
-            for key, value in saved.items():
-                if value is None:
-                    os.environ.pop(key, None)
-                else:
-                    os.environ[key] = value
         self.assertEqual(rc, 0)
-        model = json.loads(out.getvalue())
+        model = json.loads(out)
         listing = model["listing"]
         by_name = {r["qualified_name"]: r for r in model["skills"]}
         self.assertEqual(
@@ -2799,35 +2727,22 @@ class NonPluginSkillTest(unittest.TestCase):
     def test_a_checkout_run_names_the_local_skills_as_not_counted(self):
         with tempfile.TemporaryDirectory() as tmp:
             skill = pathlib.Path(tmp, "plugins", "p", "skills", "s")
-            skill.mkdir(parents=True)
-            (skill / "SKILL.md").write_text(
-                '---\ndescription: "d"\n---\n', encoding="utf-8"
-            )
+            _write_skill(skill, 'description: "d"')
             env = {"CLAUDE_CONFIG_DIR": tmp, "CLAUDE_PROJECT_DIR": tmp}
-            saved = {k: os.environ.get(k) for k in env}
-            os.environ.update(env)
-            out = io.StringIO()
-            try:
-                with contextlib.redirect_stdout(out):
-                    rc = engine.main(
-                        [
-                            "--plugins-root",
-                            str(Path(tmp, "plugins")),
-                            "--claude-json",
-                            str(Path(tmp, "absent.json")),
-                        ]
-                    )
-            finally:
-                for key, value in saved.items():
-                    if value is None:
-                        os.environ.pop(key, None)
-                    else:
-                        os.environ[key] = value
+            with mock.patch.dict(os.environ, env):
+                rc, out = _run_main(
+                    [
+                        "--plugins-root",
+                        str(Path(tmp, "plugins")),
+                        "--claude-json",
+                        str(Path(tmp, "absent.json")),
+                    ]
+                )
         self.assertEqual(rc, 0)
         self.assertIn(
             "Not counted: built-in and bundled skills; user, project and "
             "claude.ai-synced skills",
-            out.getvalue(),
+            out,
         )
 
     def test_plugin_commands_and_workflows_are_enumerated(self):
@@ -3314,11 +3229,8 @@ class CollectionHeaderTest(unittest.TestCase):
 
     def run_main(self, *args: str) -> tuple[int, str, str]:
         plugins = self.tmp / "plugins" / "alpha" / "skills" / "one"
-        plugins.mkdir(parents=True, exist_ok=True)
-        (plugins / "SKILL.md").write_text(
-            '---\nname: one\ndescription: "does a thing"\n---\n', encoding="utf-8"
-        )
-        out, err = io.StringIO(), io.StringIO()
+        _write_skill(plugins, 'name: one\ndescription: "does a thing"')
+        err = io.StringIO()
         argv = [
             "--plugins-root",
             str(self.tmp / "plugins"),
@@ -3330,12 +3242,11 @@ class CollectionHeaderTest(unittest.TestCase):
         ]
         with (
             mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(self.tmp)}),
-            contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(err),
         ):
-            rc = engine.main(argv)
+            rc, out = _run_main(argv)
         self.argv_used = argv
-        return rc, out.getvalue(), err.getvalue()
+        return rc, out, err.getvalue()
 
     def test_header_lookup_gap(self) -> None:
         rc, out, err = self.run_main(*self.argv)
