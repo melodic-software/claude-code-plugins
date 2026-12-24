@@ -10,10 +10,10 @@ on:
         required: true
         type: string
       command-label:
-        description: Command label to run (needs-exploration, needs-research, or needs-simplification).
+        description: Command label to run (needs-exploration or needs-research).
         required: false
         type: choice
-        options: [needs-exploration, needs-research, needs-simplification]
+        options: [needs-exploration, needs-research]
         default: needs-exploration
 
 permissions: {}
@@ -24,15 +24,14 @@ jobs:
     if: >-
       vars.AUTOMATION_LANES_ENABLED == 'true' &&
       vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
-      (github.event_name != 'issues' || contains(',needs-exploration,needs-research,needs-simplification,', format(',{0},', github.event.label.name)))
+      github.event.sender.type != 'Bot' &&
+      (github.event_name != 'issues' || contains(',needs-exploration,needs-research,', format(',{0},', github.event.label.name)))
     cache-mode: none
     permissions:
       actions: read
       contents: read
       issues: read
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
-    with:
-      options-json: '{"app-label":"needs-exploration,needs-research,needs-simplification"}'
 
   explore:
     name: Explore
@@ -76,27 +75,6 @@ jobs:
     with:
       issue-number: ${{ inputs['issue-number'] || format('{0}', github.event.issue.number) }}
       options-json: ${{ format('{{"command-label":"needs-research","role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
-    secrets:
-      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
-      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
-
-  simplify-code:
-    name: Simplify Code
-    needs: [verify-trigger]
-    if: >-
-      !cancelled() &&
-      needs.verify-trigger.outputs.proceed == 'true' &&
-      (inputs['command-label'] == 'needs-simplification' || github.event.label.name == 'needs-simplification')
-    concurrency:
-      group: on-command-label-${{ inputs['issue-number'] || github.event.issue.number || github.run_id }}-simplify
-      cancel-in-progress: false
-    cache-mode: none
-    permissions:
-      contents: read
-      id-token: write
-    uses: melodic-software/ci-workflows/.github/workflows/simplify-code.yml@main
-    with:
-      options-json: ${{ format('{{"scope":"issue","targets":{0},"role":"automations","config-path":"automation.json","broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(inputs['issue-number'] || format('{0}', github.event.issue.number)), toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
