@@ -134,9 +134,12 @@ rdt_shell_prog() {
 }
 
 rdt_names_deleter() {
+  local edge='([^a-z0-9_]|\\([abfnrtv]|x[0-9a-f]{2}|u[0-9a-f]{4}|[0-7]{1,3}))' re_del
+  re_del="(^|$edge)cmd(\\.exe)?([^a-z0-9_].*)?/[ck]($edge|[^a-z0-9_].*$edge)?(del|erase)([^a-z0-9_]|\$)"
   case "$1" in
     *rm* | *-delete* | *.delete* | *unlink* | *rsync* | *robocopy* | *worktree* | *remove* | *mv* | *truncate* | \
-      *shred* | *of=* | *base64* | *base32* | *basenc* | *xxd* | *cmd*rd* | *cmd*del* | *cmd*erase*) return 0 ;;
+      *shred* | *of=* | *base64* | *base32* | *basenc* | *xxd* | *cmd*rd*) return 0 ;;
+    *cmd*/[ck]*del* | *cmd*/[ck]*erase*) [[ "$1" =~ $re_del ]] ;;
     *) return 1 ;;
   esac
 }

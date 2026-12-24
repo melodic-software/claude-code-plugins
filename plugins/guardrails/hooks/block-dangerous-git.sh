@@ -248,10 +248,10 @@ collect_git_locating_opts() {
   for wdir in ${HOOK_GITINV_WRAPPER_DIRS[@]+"${HOOK_GITINV_WRAPPER_DIRS[@]}"}; do
     git_locating_opts+=(-C "$wdir")
   done
-  git_locating_words_to git_locating_opts 1 "$gi" "$sub_idx" "$@"
   if ((${#HOOK_GIT_INHERITED_LOCATING_OPTS[@]})); then
     git_locating_opts+=("${HOOK_GIT_INHERITED_LOCATING_OPTS[@]}")
   fi
+  git_locating_words_to git_locating_opts 1 "$gi" "$sub_idx" "$@"
 }
 
 lease_refs_equivalent() {

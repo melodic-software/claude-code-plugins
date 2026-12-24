@@ -538,11 +538,16 @@ EOF
 rdt_table 'nested cmd: ' ' blocks' 2 "${RDT_CWD[@]}" <<'EOF'
 python3 -c "import os; os.system('cmd /c del /s /q C:/Users')"
 parallel ::: 'cmd /c erase /s /q C:/Users'
+parallel ::: 'cmd.exe /d /cdel /s /q C:/Users'
+python3 -c "import subprocess; subprocess.run(['cmd', '/c', 'del', '/s', '/q', 'C:/Users'])"
 EOF
 rdt_table 'nested cmd: ' ' allowed' 0 "${RDT_CWD[@]}" <<'EOF'
 python3 -c "import os; os.system('cmd /c del build.log')"
 parallel ::: 'cmd /c erase build.log'
+parallel echo ::: "don't run cmd on model"
 EOF
+guard_invoke "${RDT_CWD[@]}" --command $'python3 - <<\'PY\'\nimport os\ncmd = "ollama run"\nmodel = "tiny"\nos.system("printf \'\\033[1mstart\\033[0m\'")\nPY'
+assert_exit 'nested cmd: a variable named cmd before the word model is allowed' 0 "$GUARD_RC"
 
 guard_invoke "${RDT_CWD[@]}" --command 'mv /opt/nonexistent-rdt/x build/rdt-out'
 assert_exit 'moves: an outside source exits 2' 2 "$GUARD_RC"
