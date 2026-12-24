@@ -421,6 +421,7 @@ fragment_hint() {
     done <<<"${copies_of[$src]}"
   done
   ((exact)) || targets=" ${stale_plugins[*]}"
+  echo "A fragment that says 'bump: none' does not count: it releases nothing, so consumers would keep the old copy." >&2
   echo "Add a patch fragment for every carrying plugin in fragment mode; the release pull request bumps its version (ADR 0048). One command covers them all:" >&2
   echo "  scripts/new-changelog-fragment.sh --stdin$targets patch <<'EOF'" >&2
   printf '### Changed\n\n- Shared %s synced where this plugin carries it (<link to the change>).\nEOF\n' "$names" >&2
@@ -460,7 +461,7 @@ check_bump() {
       if ((rc == 1)); then
         # shellcheck disable=SC2310  # false-positive: bump_delivered already read the list; rc 2 cannot recur
         if changelog_fragments::in_mode "$plugin"; then
-          echo "STALE VERSION: $src or its copy $copy changed vs $base but $plugin, in fragment mode, has no fragment for it" >&2
+          echo "STALE VERSION: $src or its copy $copy changed vs $base but $plugin, in fragment mode, has no major, minor or patch fragment for it" >&2
           [[ -n "${stale_seen[$plugin]:-}" ]] || stale_plugins+=("$plugin")
           [[ -n "${src_seen[$src]:-}" ]] || stale_srcs+=("$src")
           stale_seen["$plugin"]=1
