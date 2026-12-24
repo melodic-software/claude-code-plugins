@@ -12,7 +12,7 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 source "$HOOK_DIR/guardrails-test-helpers.sh"
 jq_crlf_free
 while IFS= read -r name; do unset "$name"; done < <(compgen -e | grep -E '^(CLAUDE_PLUGIN_OPTION_|CLAUDE_CODE_|RUN_GUARDS_|HOOK_)')
-export CLAUDE_PLUGIN_ROOT="${HOOK_DIR%/hooks}" CLAUDE_PLUGIN_OPTION_BLOCK_REMOTE_EXEC_ENABLED=true
+export CLAUDE_PLUGIN_ROOT="${HOOK_DIR%/hooks}" CLAUDE_PLUGIN_OPTION_BLOCK_REMOTE_EXEC_ENABLED=true CLAUDE_PLUGIN_OPTION_BLOCK_CREDENTIAL_READ_ENABLED=true
 git init -q "$TEST_TMPDIR/repo"
 
 ROW=$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash|PowerShell") | .hooks[0].command' "$HOOK_DIR/hooks.json")
@@ -40,6 +40,7 @@ refused_by_guard() {
 
 while IFS= read -r cmd; do allowed "$cmd"; done <<'CASES'
 f='a b'; for x in ${=f}; do echo $x; done
+echo ${#GH_TOKEN} ${(f)x}
 print -rl -- *(N)
 command git status; ls *(N)
 cat a.txt > b.txt; ls *(N)
@@ -212,6 +213,17 @@ while IFS= read -r line; do refused_by_guard "${line%% => *}" "${line#* => }"; d
 git push --force => echo ${=f}; git push --force origin main
 filesystem root => for d in *(/); do rm -rf /; done
 git reset --hard => echo ${(f)x}; git reset --hard
+prints a credential => echo ${(f)GH_TOKEN}
+prints a credential => echo ${=GITHUB_TOKEN}
+prints a credential => echo ${(U)NPM_TOKEN}
+prints a credential => printf '%s' ${^GH_TOKEN}
+prints a credential => echo $=GH_TOKEN; ls *(N)
+prints a credential => echo ${+GH_TOKEN}
+prints a credential => echo ${(k)GH_TOKEN:-a}
+prints a credential => echo ${GH_TOKEN:#x}
+prints a credential => echo ${${GH_TOKEN}}
+prints a credential => echo ${(f)"$(gh auth token)"}
+prints a credential => echo $GH_TOKEN; ls *(N)
 rm => x=/tmp/a; echo / | read -r x; rm -rf $x; ls *(N)
 rm => x=/tmp/a; echo / | while read -r x; do :; done; rm -rf $x; ls *(N)
 rm => x=/tmp/a; echo a | x=/; rm -rf $x; ls *(N)
