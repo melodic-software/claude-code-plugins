@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/session-flow/scripts/tests/test_tidy_work.py plugins/session-flow/scripts/tests/test_tidy_work_concerns.py plugins/session-flow/scripts/tests/test_tidy_work_open_chains.py plugins/session-flow/scripts/tests/test_tidy_work_over_budget.py plugins/session-flow/scripts/tests/test_tidy_work_standing_rules.py
 set -uo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")" || exit 1
