@@ -355,7 +355,7 @@
         ],
         "build-cmd": null,
         "test-cmd": null,
-        "check-cmd": "# typos also merges the root _typos.toml\nconfig=\"$(bash scripts/standards-file.sh _typos.toml)\" && typos --config \"$config\"\nconfig=\"$(bash scripts/standards-file.sh .gitleaks.toml)\" && gitleaks detect --source . --redact --no-banner --no-git --config \"$config\"\n# editorconfig-checker: binary name varies by install method (ec / editorconfig-checker / ec-windows-amd64)\nconfig=\"$(bash scripts/standards-file.sh .editorconfig-checker.json)\" && \"$EC_BIN\" -config \"$config\"\n# lychee-offline: on-disk link and anchor integrity, no network\nconfig=\"$(bash scripts/standards-file.sh lychee.toml)\" && lychee --offline --no-progress --config \"$config\" './**/*.md'\n",
+        "check-cmd": "# typos also merges the root _typos.toml\nconfig=\"$(bash scripts/standards-file.sh _typos.toml)\" && typos --config \"$config\"\nconfig=\"$(bash scripts/standards-file.sh .gitleaks.toml)\" && gitleaks detect --source . --redact --no-banner --no-git --config \"$config\"\n# editorconfig-checker: binary name varies by install method (ec / editorconfig-checker / ec-windows-amd64)\nconfig=\"$(bash scripts/standards-file.sh .editorconfig-checker.json)\" && \"$EC_BIN\" -config \"$config\"\n# lychee-offline: on-disk link and anchor integrity, no network\nconfig=\"$(bash scripts/standards-file.sh lychee.toml)\" && lychee --offline --no-progress --config \"$config\" --config lychee.toml './**/*.md'\n",
         "fix-cmd": null,
         "requires": {
           "check-cmd": [

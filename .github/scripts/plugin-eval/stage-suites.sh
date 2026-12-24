@@ -31,10 +31,24 @@ if [[ "${PROBES:-}" == true ]]; then
   fi
   from=(--from probe-evals)
 fi
+_eval_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=overlay-bundles.sh
+. "$_eval_dir/overlay-bundles.sh"
+unset _eval_dir
+
+if [[ "$ROOT" == .head || "$ROOT" == */.head ]]; then
+  BUNDLE_ROOT=".base"
+elif [[ -f "$ROOT/scripts/plugin-bundles.txt" ]]; then
+  BUNDLE_ROOT="$ROOT"
+else
+  BUNDLE_ROOT=".base"
+fi
+
 staged=""
 while IFS= read -r plugin; do
   [[ -n "$plugin" ]] || continue
   dir="$ROOT/$plugin"
+  overlay_plugin_bundles "$dir" "$(basename "$plugin")" "$BUNDLE_ROOT"
   eval_dir=$(jq -r '.experimental.evals // "evals"' "$dir/.claude-plugin/plugin.json" 2>/dev/null || echo evals)
   if [[ "${PROBES:-}" == true ]]; then
     bash .base/.github/scripts/plugin-eval/emit-probes.sh "$dir"
@@ -83,7 +97,7 @@ while IFS= read -r plugin; do
     staged+="$out"$'\t'evals$'\n'
     continue
   fi
-  dir=$(bash .base/.github/scripts/plugin-eval/copy-plugin.sh "$dir" "$eval_dir")
+  dir=$(PLUGIN_BUNDLE_ROOT="$BUNDLE_ROOT" bash .base/.github/scripts/plugin-eval/copy-plugin.sh "$dir" "$eval_dir")
   staged+="$dir"$'\t'"$eval_dir"$'\n'
 done <<<"$LIST"
 if [[ -z "$staged" ]]; then
