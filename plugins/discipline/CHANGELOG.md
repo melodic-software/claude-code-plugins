@@ -5,6 +5,24 @@ All notable changes to the `discipline` plugin are documented here. Format follo
 
 Entries below `0.9.0` were released under the plugin's former name, `re-anchor`.
 
+## [0.34.6] - 2026-12-24
+
+### Changed
+
+- **`do-your-research`** opens a check of a solution you already picked with what is unverified about it and what it rests on. It asks the few questions that decide it, including what you need the tool to do, says which answer would point to another option, and leaves the pick to you. It no longer opens by saying that the choice came before the problem.
+- **`hold-my-hand`** goes straight back to normal output when you end phasing. It no longer adds a line saying that phasing has stopped.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+- Split the shared setup writer into `lib/setup-apply.mjs`, `lib/setup-apply-schema.mjs` and `lib/setup-apply-repo.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Move the section scan of `docs-cache.sh` to `docs-cache-sections.awk` and its note query to `docs-cache-notes.jq`. Commands, output and exit codes are unchanged.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
 ## [0.34.5] - 2026-12-23
 
 ### Changed

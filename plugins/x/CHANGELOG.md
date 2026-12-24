@@ -5,6 +5,16 @@ All notable changes to the `x` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.39] - 2026-12-24
+
+### Changed
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- `/x:read` and the README say that a vxtwitter request also carries the captured handle and that an image download sends its media URL to `pbs.twimg.com`.
+
 ## [0.4.38] - 2026-12-23
 
 ### Changed

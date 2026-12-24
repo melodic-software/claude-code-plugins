@@ -1,5 +1,32 @@
 # Changelog: docs-hygiene plugin
 
+## [6.0.4] - 2026-12-24
+
+### Changed
+
+- The noise audit names the prohibition that opens the sentence and skips the frontmatter of files with Windows line endings. The encapsulation audit reports files with a colon or backslash in their name correctly and runs several times faster.
+
+- A command substitution in the `detect.sh` of `audit-progressive-disclosure` ends at its first failing step, instead of running on.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+- Split the shared setup writer into `lib/setup-apply.mjs`, `lib/setup-apply-schema.mjs` and `lib/setup-apply-repo.mjs`. Its commands, output and exit codes are unchanged.
+
+- The detector-findings page names the skill review rules as the home of the stamped-record rule.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- The larger awk, jq, Python and Node programs that shell scripts carried inside quotes now ship as files beside those scripts; what the scripts print and how they exit stays the same.
+
+### Removed
+
+- The `write-for-humans` length rule that applied only on Opus 5 is gone.
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- The detector-findings reference describes how `/code-metrics:audit-suppressions` now reads a suppression: the Gitleaks marker counts inside a string, a wildcard names no rule id, and a reason can stand after `:` or on the line above.
+
 ## [6.0.3] - 2026-12-23
 
 ### Changed

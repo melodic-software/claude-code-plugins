@@ -3,6 +3,24 @@
 All notable changes to `repo-fleet-hygiene` are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.28.65] - 2026-12-24
+
+### Changed
+
+- Audit plans stay valid JSON when a path or evidence holds a backslash, sync no longer skips a repository whose path begins another repository's path that contains a space, and the apply summary counts a removed worktree even when its branch moved.
+
+- On Bash 4.4 and later a command substitution in `apply-plan.sh` ends at its first failing step, instead of running on.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- The shared `worktree-root-legacy.sh` names its shell in a ShellCheck directive. Its behavior is the same.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
 ## [0.28.64] - 2026-12-23
 
 ### Changed

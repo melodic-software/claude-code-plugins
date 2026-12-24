@@ -3,6 +3,18 @@
 All notable changes to the `gaming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.10.53] - 2026-12-24
+
+### Changed
+
+- `dlss5` refresh runs every apply check before it removes anything, a drive root is refused as the game directory, and the runtime scan matches the exact file name.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- The DLSS 5 script is split into files by responsibility beside `Invoke-Dlss5Mod.ps1`, which keeps its path and parameters. Its commands and output stay the same.
+
 ## [0.10.52] - 2026-12-23
 
 ### Changed

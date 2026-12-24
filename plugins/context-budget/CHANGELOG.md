@@ -7,6 +7,28 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 Versions 0.6.38 and 0.6.40 were reserved by parallel changes and never published.
 
+## [2.4.5] - 2026-12-24
+
+### Changed
+
+- **`audit`**: a report that prints an edit ends with one numbered list: take a baseline, run `/context-budget:audit fix` or paste the edit yourself, then ask for a re-measure. For an edit outside the project's settings files, the middle step is only to paste it.
+
+- `measure.mjs` reports a JSON file holding only `null` as a usage error, and reports an SDK session that ends early at once instead of after the timeout.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The probe behind the `simple-system-prompt` lever ships with the skill, in `reference/lean-prompt-selector.md`, so an install can rerun it.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+### Fixed
+
+- **`audit`**: the report now always ends with `Next steps`, so it names `/context-budget:audit fix` instead of closing with the edit alone.
+
+- Reference text about built-in Claude Code surfaces states our own observation, instead of pointing to a record file outside the plugin.
+
+- The lean-prompt probe page says again that a model name Claude Code does not recognize gets the shorter prompt.
+
 ## [2.4.4] - 2026-12-23
 
 ### Changed

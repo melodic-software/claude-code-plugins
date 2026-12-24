@@ -3,6 +3,23 @@
 All notable changes to the `skill-quality` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.5.14] - 2026-12-24
+
+### Changed
+
+- `check-skill.sh` counts the listing cap in code points in every locale, finds `metadata.category` at any position and ends a code fence only at a line with the same marker, at least the opening length and no other text, and does not take a one-line code span in three backticks for a fence; `measure-invocation.sh` treats a quoted `disable-model-invocation: "true"` as true.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- The larger awk, jq, Python and Node programs that shell scripts carried inside quotes now ship as files beside those scripts; what the scripts print and how they exit stays the same.
+- `check-skill.sh` exits 2 when one of its awk programs is missing.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
 ## [1.5.13] - 2026-12-23
 
 ### Changed

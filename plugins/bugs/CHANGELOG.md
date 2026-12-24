@@ -3,6 +3,16 @@
 All notable changes to the `bugs` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.2.2] - 2026-12-24
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- `scan`: the several-repositories section now gives the full path of both helper scripts. A run looked for `concat-gotchas.sh` in `lib/`, where only the other script is.
+
 ## [3.2.1] - 2026-12-23
 
 ### Changed

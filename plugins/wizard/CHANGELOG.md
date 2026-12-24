@@ -3,6 +3,22 @@
 All notable changes to the `wizard` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.10.34] - 2026-12-24
+
+### Changed
+
+- On Bash 4.4 and later a command substitution in a generated wizard ends at its first failing step, instead of running on.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The unattended template writes its progress lines through `Write-Information`, and a verbose message says when the console encoding could not be set or the transcript could not be stopped. The lines you see stay the same.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
 ## [0.10.33] - 2026-12-23
 
 ### Changed
