@@ -337,6 +337,10 @@ assert_has "$res" "proceed=false" "unblock still skips attempt-2 run when attemp
 res="$(run_resolve resolve-unblock.sh env "${WR_REVIEW[@]}" WR_EVENT=pull_request WR_CONCLUSION=startup_failure)"
 assert_has "$res" "proceed=false" "unblock skips startup_failure on on-pull-request-review.yml"
 
+JOBS_NOOP_REUSABLE_TRIGGER="$(jq '(.jobs[].name | select(. == "Resolve Review Trigger")) |= "\(.) / \(.)"' "$FIX_DIR/jobs-50309806716-noop.json" | write_json jobs-noop-reusable-trigger.json)"
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_NOOP_REUSABLE_TRIGGER" "${WR_REVIEW[@]}" WR_EVENT=pull_request WR_CONCLUSION=success)"
+assert_has "$res" "proceed=false" "unblock skips a no-op review run whose Resolve Review Trigger job runs in a reusable workflow"
+
 res="$(run_resolve resolve-unblock.sh env "${WR_CHECKS_FAILED[@]}" WR_CONCLUSION=stale)"
 assert_has "$res" "proceed=false" "unblock skips stale conclusion on pr-require-checks.yml"
 
