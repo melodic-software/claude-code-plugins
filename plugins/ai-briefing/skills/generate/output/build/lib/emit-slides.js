@@ -43,6 +43,7 @@ function bucketKey(heading) {
   for (const [key, re] of Object.entries(SPECIAL_BUCKETS)) {
     if (re.test(h)) return key;
   }
+  if (h.startsWith("extras")) return "extras";
   for (const b of BUCKET_ORDER) {
     if (h.startsWith(b.key) || b.alias?.test(h)) return b.key;
   }
@@ -203,10 +204,9 @@ export function emitSlides(briefing, ctx) {
     for (const [tier, items] of Object.entries(tiers)) {
       const append = (k) => { bucket[k] = (bucket[k] || []).concat(items); };
       const t = tier.toLowerCase();
+      const rank = t.match(/^(?:robotics\W+)?(high|med|low)/)?.[1];
       if (t === "_items") append("_items");
-      else if (t.startsWith("high")) append("high");
-      else if (t.startsWith("med")) append("med");
-      else if (t.startsWith("low")) append("low");
+      else if (rank) append(rank);
       else if (key === "dev-tools") append(tier);
       else if (t.startsWith("rob") || t.startsWith("pattern")) append(t);
     }

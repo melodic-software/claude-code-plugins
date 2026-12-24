@@ -197,10 +197,11 @@ else
 fi
 
 OUT9="$WORK/out9"
-rm -f "$OUT9"
+SINK9="$(make_sink "cat >\"$OUT9\"")"
 (
-  unset CLAUDE_PROJECT_DIR 2>/dev/null || true
-  HOOK_TELEMETRY_SINK="relative/no/anchor/sink.sh" \
+  unset CLAUDE_PROJECT_DIR
+  cd / || exit 2
+  HOOK_TELEMETRY_SINK="${SINK9#/}" \
     hook::emit_telemetry "sample-hook" "PostToolUse" "ok" "${EPOCHREALTIME:-1.0}" '{"tool":"Write","file":"x.py","findings":[]}' 2>/dev/null
 )
 rc9=$?

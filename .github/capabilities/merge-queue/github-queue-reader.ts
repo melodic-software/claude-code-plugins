@@ -94,7 +94,7 @@ export interface MergeQueueSnapshotReader {
   ): Promise<readonly PullRequestQueueRecord[]>;
 }
 
-const PR_QUEUE_FIELDS = `
+const PR_COMMON_FIELDS = `
   id
   number
   state
@@ -117,6 +117,25 @@ const PR_QUEUE_FIELDS = `
     ... on User { databaseId }
     ... on Bot { databaseId }
   }
+`;
+
+const QUEUE_EVENT_NODES = `
+    nodes {
+      __typename
+      ... on RemovedFromMergeQueueEvent {
+        reason
+        createdAt
+        beforeCommit { oid }
+      }
+      ... on AddedToMergeQueueEvent {
+        createdAt
+        actor { __typename login }
+        enqueuer { __typename login }
+      }
+    }
+`;
+
+const PR_QUEUE_FIELDS = `${PR_COMMON_FIELDS}
   labels(first: 50) {
     pageInfo { hasNextPage }
     nodes { name }
@@ -125,65 +144,15 @@ const PR_QUEUE_FIELDS = `
     pageInfo { hasNextPage endCursor }
     nodes { path }
   }
-  timelineItems(last: 25, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT, ADDED_TO_MERGE_QUEUE_EVENT]) {
-    nodes {
-      __typename
-      ... on RemovedFromMergeQueueEvent {
-        reason
-        createdAt
-        beforeCommit { oid }
-      }
-      ... on AddedToMergeQueueEvent {
-        createdAt
-        actor { __typename login }
-        enqueuer { __typename login }
-      }
-    }
-  }
+  timelineItems(last: 25, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT, ADDED_TO_MERGE_QUEUE_EVENT]) {${QUEUE_EVENT_NODES}}
 `;
 
-const PR_QUEUE_LIST_FIELDS = `
-  id
-  number
-  state
-  isDraft
-  isCrossRepository
-  isInMergeQueue
-  headRefName
-  headRefOid
-  baseRefName
-  baseRefOid
-  mergeable
-  mergeStateStatus
-  createdAt
-  updatedAt
-  headRepository { nameWithOwner }
-  baseRepository { nameWithOwner }
-  author {
-    __typename
-    login
-    ... on User { databaseId }
-    ... on Bot { databaseId }
-  }
+const PR_QUEUE_LIST_FIELDS = `${PR_COMMON_FIELDS}
   labels(first: 25) {
     pageInfo { hasNextPage }
     nodes { name }
   }
-  timelineItems(last: 15, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT, ADDED_TO_MERGE_QUEUE_EVENT]) {
-    nodes {
-      __typename
-      ... on RemovedFromMergeQueueEvent {
-        reason
-        createdAt
-        beforeCommit { oid }
-      }
-      ... on AddedToMergeQueueEvent {
-        createdAt
-        actor { __typename login }
-        enqueuer { __typename login }
-      }
-    }
-  }
+  timelineItems(last: 15, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT, ADDED_TO_MERGE_QUEUE_EVENT]) {${QUEUE_EVENT_NODES}}
 `;
 
 const PULL_REQUEST_QUEUE_STATE_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
@@ -424,52 +393,44 @@ function normalizePullRequestNode(
   });
 }
 
-async function fetchWorkflowRunJobPage(
-  github: GitHubClient,
-  basePath: string,
-  page: number,
-): Promise<{ readonly jobs: readonly FailedJobSummary[]; readonly totalCount: number | null }> {
-  const payload = (await github("GET", `${basePath}?per_page=100&page=${page}`)) as {
-    readonly total_count?: number;
-    readonly jobs?: readonly { readonly name?: string; readonly conclusion?: string | null }[];
-  } | null;
-  const rawJobs = Array.isArray(payload?.jobs) ? payload.jobs : [];
-  const jobs = rawJobs.map((job) =>
-    Object.freeze({
-      name: String(job.name ?? ""),
-      conclusion: String(job.conclusion ?? ""),
-    }),
-  );
-  const totalCount = typeof payload?.total_count === "number" ? payload.total_count : null;
-  return { jobs, totalCount };
+interface RawCheck {
+  readonly name?: string;
+  readonly status?: string;
+  readonly conclusion?: string | null;
+  readonly details_url?: string | null;
 }
 
-async function fetchCommitCheckRunPage(
-  github: GitHubClient,
-  basePath: string,
-  page: number,
-): Promise<{ readonly runs: readonly CheckRunSummary[]; readonly totalCount: number | null }> {
-  const payload = (await github("GET", `${basePath}?per_page=100&page=${page}`)) as {
-    readonly total_count?: number;
-    readonly check_runs?: readonly {
-      readonly name?: string;
-      readonly status?: string;
-      readonly conclusion?: string | null;
-      readonly details_url?: string | null;
-    }[];
-  } | null;
-  const batch = Array.isArray(payload?.check_runs) ? payload.check_runs : [];
-  const runs = batch.map((run) =>
-    Object.freeze({
-      name: String(run.name ?? ""),
-      status: String(run.status ?? ""),
-      conclusion: run.conclusion ?? null,
-      detailsUrl: run.details_url ?? null,
-    }),
-  );
-  const totalCount = typeof payload?.total_count === "number" ? payload.total_count : null;
-  return { runs, totalCount };
+interface CountedPage {
+  readonly total_count?: number;
+  readonly jobs?: readonly RawCheck[];
+  readonly check_runs?: readonly RawCheck[];
 }
+
+async function fetchCountedPage<T>(
+  github: GitHubClient,
+  path: string,
+  key: "jobs" | "check_runs",
+  summarize: (raw: RawCheck) => T,
+): Promise<{ readonly items: readonly T[]; readonly totalCount: number | null }> {
+  const payload = (await github("GET", path)) as CountedPage | null;
+  const batch = payload?.[key];
+  return {
+    items: Array.isArray(batch) ? batch.map((raw: RawCheck) => Object.freeze(summarize(raw))) : [],
+    totalCount: typeof payload?.total_count === "number" ? payload.total_count : null,
+  };
+}
+
+const summarizeJob = (job: RawCheck): FailedJobSummary => ({
+  name: String(job.name ?? ""),
+  conclusion: String(job.conclusion ?? ""),
+});
+
+const summarizeCheckRun = (run: RawCheck): CheckRunSummary => ({
+  name: String(run.name ?? ""),
+  status: String(run.status ?? ""),
+  conclusion: run.conclusion ?? null,
+  detailsUrl: run.details_url ?? null,
+});
 
 interface OpenPullRequestsPageResult {
   readonly records: readonly PullRequestQueueRecord[];
@@ -651,12 +612,13 @@ export function createGitHubQueueReader(config: GitHubAdapterConfig): MergeQueue
       const jobs: FailedJobSummary[] = [];
       let totalCount: number | null = null;
       for (let page = 1; page <= 10; page += 1) {
-        const batch = await fetchWorkflowRunJobPage(github, basePath, page);
+        const path = `${basePath}?per_page=100&page=${page}`;
+        const batch = await fetchCountedPage(github, path, "jobs", summarizeJob);
         if (batch.totalCount !== null) {
           totalCount = batch.totalCount;
         }
-        jobs.push(...batch.jobs);
-        if (batch.jobs.length < 100 || (totalCount !== null && jobs.length >= totalCount)) {
+        jobs.push(...batch.items);
+        if (batch.items.length < 100 || (totalCount !== null && jobs.length >= totalCount)) {
           break;
         }
       }
@@ -676,10 +638,11 @@ export function createGitHubQueueReader(config: GitHubAdapterConfig): MergeQueue
       const basePath = `/repos/${owner}/${repo}/commits/${encodeURIComponent(sha)}/check-runs`;
       const results: CheckRunSummary[] = [];
       for (let page = 1; page <= 10; page += 1) {
-        const batch = await fetchCommitCheckRunPage(github, basePath, page);
-        results.push(...batch.runs);
+        const path = `${basePath}?per_page=100&page=${page}`;
+        const batch = await fetchCountedPage(github, path, "check_runs", summarizeCheckRun);
+        results.push(...batch.items);
         if (
-          batch.runs.length < 100 ||
+          batch.items.length < 100 ||
           (batch.totalCount !== null && results.length >= batch.totalCount)
         ) {
           break;

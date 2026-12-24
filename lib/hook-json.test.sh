@@ -26,7 +26,7 @@ hook::json_compact_to comp '{ "k" : "v" , "n" : 1 }'
 if [[ "$comp" == '{"k":"v","n":1}' ]]; then ok "json_compact_to compacts valid object"; else fail "json_compact_to: $comp"; fi
 
 if hook::json_compact_to bad '{bad}' 2>/dev/null; then
-  fail "json_compact_to rejected invalid JSON"
+  fail "json_compact_to accepted invalid JSON"
 else
   ok "json_compact_to rejects invalid JSON"
 fi
@@ -229,21 +229,19 @@ lc12g2_run() {
   lc12g2_check "json_compact_to" hook::json_compact_to got12g2 '{"a":"é"}'
   lc12g2_check "_json_object_proven" hook::_json_object_proven "$lc12g2_ok"
 }
-(
-  unset LC_ALL
-  lc12g2_run
-  if [[ -z "${LC_ALL+x}" ]]; then ok "C locale: unset LC_ALL stays unset"; else fail "C locale: LC_ALL left set"; fi
-)
-(
-  # shellcheck disable=SC2030
-  export LC_ALL=C.UTF-8
-  lc12g2_run
-  if [[ "${LC_ALL:-}" == C.UTF-8 && "$(declare -p LC_ALL)" == 'declare -x LC_ALL='* ]]; then
-    ok "C locale: exported LC_ALL keeps value and export flag"
-  else
-    fail "C locale: LC_ALL came back as [$(declare -p LC_ALL 2>&1)]"
-  fi
-)
+lc12g2_was=$(declare -p LC_ALL 2>/dev/null)
+unset LC_ALL
+lc12g2_run
+if [[ -z "${LC_ALL+x}" ]]; then ok "C locale: unset LC_ALL stays unset"; else fail "C locale: LC_ALL left set"; fi
+export LC_ALL=C.UTF-8
+lc12g2_run
+if [[ "${LC_ALL:-}" == C.UTF-8 && "$(declare -p LC_ALL)" == 'declare -x LC_ALL='* ]]; then
+  ok "C locale: exported LC_ALL keeps value and export flag"
+else
+  fail "C locale: LC_ALL came back as [$(declare -p LC_ALL 2>&1)]"
+fi
+unset LC_ALL
+eval "$lc12g2_was"
 
 FF_FILTERS=('.tool_input.command' '.tool_name' '.cwd' '.tool_input.file_path' '.tool_input.content' '.hook_event_name')
 fast_fields_is_jq() {

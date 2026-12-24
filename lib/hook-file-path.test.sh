@@ -31,7 +31,7 @@ CLAUDE_PROJECT_DIR="$proj" hook::read_file_path_to scoped "{\"tool_input\":{\"fi
 if [[ "$scoped" == "$proj/src/a.sh" ]]; then ok "read_file_path_to accepts file inside CLAUDE_PROJECT_DIR"; else fail "scoped: $scoped"; fi
 
 if CLAUDE_PROJECT_DIR="$proj" hook::read_file_path_to out "{\"tool_input\":{\"file_path\":\"$WORK/outside.sh\"}}" 2>/dev/null; then
-  fail "read_file_path_to rejected file outside CLAUDE_PROJECT_DIR"
+  fail "read_file_path_to accepted file outside CLAUDE_PROJECT_DIR"
 else
   ok "read_file_path_to rejects file outside CLAUDE_PROJECT_DIR"
 fi
