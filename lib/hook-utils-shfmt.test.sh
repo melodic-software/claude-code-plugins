@@ -437,29 +437,38 @@ no_find_hint 'a stray ( on a line after a find gets no find hint' $'find . -name
 no_find_hint 'a stray ( after a find substitution gets no find hint' 'echo $(find . -name a) ( x )'
 # shellcheck disable=SC2016  # the child shell expands these
 hint_setup='source "$1/lib/hook-bash-parse.sh"; c=$(cat); err=$(printf %s "$c" | shfmt -ln bash 2>&1 >/dev/null); HOOK_BPS_FAIL=' \
-  hint_call='hook::_bps_syntax_hint "$c" "${err%%"$2"*}"' hint_clock='t0=$EPOCHREALTIME' \
-  hint_result='printf "%s %s" $(((10#${EPOCHREALTIME//[!0-9]/} - 10#${t0//[!0-9]/}) / 1000)) "$HOOK_BPS_FAIL"'
-hint_to=()
-command -v timeout >/dev/null 2>&1 && hint_to=(timeout 20)
-hint_within() {
-  local out ms
-  out=$(printf %s "$2" | ${hint_to[@]+"${hint_to[@]}"} "$BASH_BIN" -c "$hint_setup; $hint_clock; $hint_call; $hint_result" -- "$_T_ROOT" $'\n' 2>&1)
-  ms=${out%% *}
-  if [[ "$ms" =~ ^[0-9]+$ ]] && ((ms < 1000)) && [[ "$out" == *"$3"* ]]; then ok "$1 ($ms ms)"; else fail "$1: [$out]"; fi
+  hint_call='hook::_bps_syntax_hint "$c" "${err%%"$2"*}"'
+hint_steps() {
+  printf %s "$1" | "$BASH_BIN" -c "$hint_setup; PS4='+step '; set -x; $hint_call" -- "$_T_ROOT" $'\n' 2>&1 | grep -c '^+step '
+}
+same_hint_steps() {
+  local small large
+  small=$(hint_steps "$2") large=$(hint_steps "$3")
+  if ((small > 10 && small == large)); then
+    ok "$1 (${#2} and ${#3} bytes: $small steps each)"
+  else
+    fail "$1: ${#2} bytes take $small steps and ${#3} bytes take $large, expected the same number above 10"
+  fi
 }
 printf -v row '%300s' ''
 row=${row// /"'' "}
+tenth=''
+for ((i = 0; i < 11; i++)); do tenth+=$row$'\n'; done
 big=''
-for ((i = 0; i < 110; i++)); do big+=$row$'\n'; done
-hint_within 'a find group under 100 KB of earlier lines gets its hint in under 1 s' "${big}find . ( -name x )" "$find_hint"
-hint_within 'a find group continued from 100 KB of lines is read in under 1 s' "${big//$'\n'/$'\\\n'}find . ( -name x )" ''
+for ((i = 0; i < 10; i++)); do big+=$tenth; done
+hint_is 'a find group under 100 KB of earlier lines names the cause' "${big}find . ( -name x )" "$find_hint"
+same_hint_steps 'earlier lines add no work to the hint for a find group' \
+  "${tenth}find . ( -name x )" "${big}find . ( -name x )"
+same_hint_steps 'continued lines past 2 KB add no work to the hint for a find group' \
+  "${tenth//$'\n'/$'\\\n'}find . ( -name x )" "${big//$'\n'/$'\\\n'}find . ( -name x )"
 line=${big//$'\n'/}
 printf -v pad '%2041s' ''
 hint_is 'a find group 2048 bytes into its line names the cause' "${pad}find . ( -name x )" "$find_hint"
 no_find_hint 'a find group past 2048 bytes into its line gets no find hint' " ${pad}find . ( -name x )"
-hint_within 'a find group after 16 KB on its own line is read in under 1 s' "${line:0:16200}find . ( -name x )" ''
+same_hint_steps 'one line past 2 KB adds no work to the hint for a find group' \
+  "${line:0:4050}find . ( -name x )" "${line:0:16200}find . ( -name x )"
 printf -v cont '%200000s' ''
-steps=$(printf %s "${cont// /$'\\\n'}find . ( -name x )" | "$BASH_BIN" -c "$hint_setup; PS4='+step '; set -x; $hint_call" -- "$_T_ROOT" $'\n' 2>&1 | grep -c '^+step ')
+steps=$(hint_steps "${cont// /$'\\\n'}find . ( -name x )")
 if ((steps > 1000 && steps < 10000)); then
   ok "a find group continued from 200,000 short lines stops its walk at 2 KB ($steps steps)"
 else
