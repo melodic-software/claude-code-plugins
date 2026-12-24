@@ -216,27 +216,18 @@ def basename_of: gsub("\\\\"; "/") | (split("/") | last) // "";
 def lc_base: basename_of | ascii_downcase | sub("\\.(cmd|exe)$"; "");
 def is_assign: test("^[A-Za-z_][A-Za-z0-9_]*=([^=]|$)");
 def shell_split: [splits("[ \t\r\n]+")] | map(select(length > 0));
-# Wrapper parsing is conservative: it never emulates shell quoting or escaping.
-# Shell builtins and command wrappers whose operands are not a program.
 def odd_programs: ["exec", "eval", "set", "export", "source", ".", "command", "builtin", "unset", "alias",
   "declare", "typeset", "local", "readonly", "let", "time", "nohup", "sudo", "doas", "xargs", "call",
   "start", "cd", "trap", "shift", "read", "test", "[", "true", "false", ":"];
 def program_ok:
   (startswith("-") | not) and (contains("=") | not) and (lc_base | IN(odd_programs[]) | not)
   and ((lc_base | IN(runners[])) or (basename_of | test("^[A-Za-z0-9._+-]+$")));
-# Assignment prefixes dropped only at the very start of a wrapper string, repeatedly:
-# POSIX NAME=value, pwsh $env:NAME=<single-quoted value>; (an unquoted pwsh value runs as a
-# command, and the ; is required), and cmd set NAME=value&& or set NAME=value &&. Every value
-# holds only VALUE_CHARS, plus space inside the pwsh single quotes; anything else (escapes,
-# comments, grouping) is unparsed.
 def VALUE_CHARS: "[A-Za-z0-9._/:+~@,-]";
 def posix_prefix: "^[A-Za-z_][A-Za-z0-9_]*=" + VALUE_CHARS + "*[ \t]+";
 def pwsh_prefix: "^\\$env:[A-Za-z_][A-Za-z0-9_]*=" + SQ + "(" + VALUE_CHARS + "| )*" + SQ + ";[ \t]*";
 def cmd_prefix: "^set[ \t]+[A-Za-z_][A-Za-z0-9_]*=" + VALUE_CHARS + "*[ \t]?&&[ \t]*";
 def drop_prefix($re; $flags): sub($re; ""; $flags) as $n | if $n == . then . else ($n | drop_prefix($re; $flags)) end;
-# wrap_tokens($kind): after the prefixes, the string may hold only [A-Za-z0-9 \t._/@:=+~,-]
-# and its first token must be a program name (for pwsh, starting with a letter, . or / and
-# holding no +, since pwsh reads 5+x as an expression); anything else is unparsed.
+# PowerShell expression mode: https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_parsing#expression-mode
 def wrap_tokens($kind):
   if length > 4096 or contains("\\") or test("[^ -~\t]") then [unparsed_mark]
   else sub("^[ \t]+"; "")
@@ -254,8 +245,6 @@ def shell_c_string:
   elif (.[0] | test("^-[A-Za-z]*c$")) then (.[1] // null)
   elif (.[0] | startswith("-")) then (.[1:] | shell_c_string)
   else null end;
-# env: options only until the first assignment or operand; after an assignment, the next
-# non-assignment token must be the program.
 def env_program: if length == 0 then . elif (.[0] | program_ok) then . else [unparsed_mark] end;
 def env_after_assign:
   if length == 0 then .
@@ -271,8 +260,6 @@ def env_rest:
   elif IN(.[0]; "-i", "--ignore-environment", "-0", "--null", "-v", "--debug", "-", "--") then (.[1:] | env_rest)
   elif (.[0] | startswith("-")) then [unparsed_mark]
   else env_program end;
-# cmd accepts only /d /s /q /v:off before /c or /k; pwsh only -NoProfile, -NonInteractive,
-# -NoLogo, and -ExecutionPolicy <word> before -Command or -c. Anything else is unparsed.
 def cmd_rest:
   if length == 0 then null
   elif (.[0] | ascii_downcase | IN(.; "/c", "/k")) then (.[1:] | join(" "))
@@ -298,16 +285,12 @@ def unwrap:
     elif $b == "env" then ($a | env_rest | unwrap)
     else . end
   end;
-# $tail is what may follow the path: a 40-hex commit for package specs, or any query or
-# fragment for remote rows, which print only scheme://host[:port].
-# Any backslash in a URL means unparsed: parsers disagree on whether it separates the host.
+# Backslash in a URL authority: https://url.spec.whatwg.org/#authority-state
 def url_parts($prefix; $schemes; $tail):
   if contains("\\") then null else
   (capture("^(?<s>" + $prefix + "(" + $schemes + ")://)([^/?#@]*@)?(?<h>[A-Za-z0-9.-]+|\\[[0-9A-Fa-f:.]+\\])(?<p>:[0-9]+)?(?<path>/[A-Za-z0-9._~/+-]*)?(?<c>" + $tail + ")?$")
    | {scheme: .s, host: .h, port: (.p // ""), path: (.path // ""), commit: (.c // "")}) // null
   end;
-# A git spec prints only its first two path segments (owner/repo); a tarball prints only its
-# file name, with "/..." standing in for any directories before it.
 def url_spec:
   url_parts("(git\\+)?"; "https?|ssh|git"; "#[0-9a-f]{40}") as $m
   | if $m == null then null
@@ -377,8 +360,6 @@ def img_spec:
                (if ($p | last | split(":") | .[1]) == "latest" then "floating-tag" else "mutable-tag" end)
              else "floating-unversioned" end)}
   else null end;
-# $strict (every package runner; not docker): an unknown flag before the package is found
-# makes the row unparsed, even before --, since "--token --" may pass -- as the flag value.
 def parse_args($pkgflags; $vals; $bools; $strict):
   def go($p):
     if length == 0 then $p
@@ -430,7 +411,6 @@ def img_of:
      "--interactive", "--tty", "--detach", "-P", "--publish-all", "--no-healthcheck", "--oom-kill-disable",
      "-q", "--quiet"]; false);
 def no_package($launcher; $pin): {launcher: $launcher, package: "-", pin: $pin, publisher: "-"};
-# pkgrow: allow maps the raw spec to {package, pin, pub} when it fits a grammar, else null.
 def pkgrow($l; $spec; allow):
   if $spec == null or $spec == "" then no_package($l; "not-a-package")
   elif ($spec | length) > 4096 then no_package($l; "unparsed")
@@ -438,9 +418,6 @@ def pkgrow($l; $spec; allow):
   | if $k == null then no_package($l; "unparsed")
     else {launcher: $l, package: $k.package, pin: $k.pin, publisher: $k.pub} end
   end;
-# py_index_url: the first custom Python index URL in a uv/uvx/pipx argument list, or null.
-# uv takes --index-url, -i, --index (optionally name=url), --extra-index-url, --default-index;
-# pipx passes an index flag inside --pip-args.
 def py_index_url:
   . as $a
   | [range(0; length) as $i | $a[$i] as $t
@@ -452,8 +429,6 @@ def py_index_url:
        else empty end
      | if test("^[A-Za-z0-9_.-]+=") then sub("^[^=]*="; "") else . end]
   | first;
-# with_index($args): a custom index replaces the pypi publisher with index:<host>, or "-" when
-# the index URL does not parse. The index userinfo, path, and query never print.
 def with_index($args):
   ($args | py_index_url) as $u
   | if $u == null or .package == "-" then .
@@ -502,8 +477,6 @@ def classify:
         else {launcher: "remote", package: ($m.scheme + $m.host + $m.port), pin: "n/a",
               publisher: $m.host} end
     else
-      # A command whose final path segment holds whitespace or any control character is a
-      # command line, not a program path; a non-string command or argument cannot be read.
       ($c.command // "") as $cmd0
       | ($c.args // []) as $args
       | ($cmd0 | if type == "string" then sub("^[[:space:]]+"; "") | sub("[[:space:]]+$"; "") else "" end) as $cmd
@@ -525,17 +498,11 @@ def secret_name:
   or test("^[A-Za-z0-9_-]+([.][A-Za-z0-9_-]+){2,}$");
 def shown_name:
   if test("^[A-Za-z0-9._ -]{1,64}$") and (secret_name | not) and vf then . else "redacted-name(\(length))" end;
-# withhold: a package or publisher that fails the value filter withholds the whole value.
 def withhold:
   if (.package != "-" and (.package | vf | not))
      or ((.publisher | IN("-", "local", "unscoped", "pypi", "library") | not) and (.publisher | vf | not))
   then . + {package: "-", pin: "unparsed", publisher: "-"} else . end;
-# Control characters (C0, DEL, C1) and the Unicode default-ignorable and format-control set:
-# U+00AD, U+034F, U+061C, U+115F-U+1160, U+17B4-U+17B5, U+180B-U+180F, U+200B-U+200F,
-# U+2028-U+202E, U+2060-U+206F, U+3164, U+FE00-U+FE0F, U+FEFF, U+FFA0, U+FFF0-U+FFF8,
-# U+1BCA0-U+1BCA3, U+1D173-U+1D17A, U+E0000-U+E0FFF. Built from decimal code points so the
-# script stays ASCII. Names and wrapper strings need no separate check: their grammars
-# admit ASCII only.
+# Default-ignorable code points: https://www.unicode.org/Public/UCD/latest/ucd/DerivedCoreProperties.txt
 def invisible_re:
   [[127, 159], [173, 173], [847, 847], [1564, 1564], [4447, 4448], [6068, 6069], [6155, 6159],
    [8203, 8207], [8232, 8238], [8288, 8303], [12644, 12644], [65024, 65039], [65279, 65279],
@@ -564,8 +531,6 @@ def approved: . as $n | $meta.enableAll or any($meta.enabledJson[]; . == $n);
 | (if $r.scope == "file" then null
    else [$rows[] | select((.rejected | not) and .name == $r.name and (.scope | rank) > $rk)] | max_by(.scope | rank)
    end) as $w
-# A "type": "sdk" row reads skipped-by-client; its shadowing is unchanged
-# (reference/checklist.md, "SDK entries").
 | (if $r.rejected then "rejected-by-client"
    elif ($r | is_sdk) then "skipped-by-client"
    elif $managed and ($r.scope | overridable) then "suppressed-by-managed"

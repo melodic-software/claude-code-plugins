@@ -2,7 +2,7 @@ import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
@@ -89,6 +89,17 @@ describe("project signals", () => {
     const bare = join(scratch, "not-a-repo");
     mkdirSync(bare, { recursive: true });
     assert.equal(detect(["--project", bare, ...seams]).project.last_commit_days, null);
+  });
+
+  test("a git binary planted in the project never runs, even when PATH searches the current directory", posixSh, () => {
+    const project = join(scratch, "planted-git");
+    const ran = join(scratch, "planted-git-ran");
+    mkdirSync(project, { recursive: true });
+    writeFileSync(join(project, "git"), `#!/bin/sh\n: >"${ran}"\n`, { mode: 0o755 });
+    const env = { ...process.env, PATH: `.${delimiter}${process.env.PATH}` };
+    const r = spawnSync(process.execPath, [DETECT, "--project", project, ...seams], { cwd: project, encoding: "utf8", env });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(existsSync(ran), false);
   });
 });
 

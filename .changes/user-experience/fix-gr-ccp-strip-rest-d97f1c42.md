@@ -2,6 +2,6 @@
 bump: none
 ---
 
-### Removed
+### Added
 
-- Removes comments that restate the plugin's own code. Nothing a user runs changes.
+- Adds a test that a `git` binary planted in the examined project never runs. Nothing a user runs changes.
