@@ -1,5 +1,7 @@
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 
+import { parseBundleManifest } from "../plugin-bundles/bundle-manifest.ts";
 import { emptyResult } from "./context.mjs";
 
 const PLUGIN_ROOT_TOKEN = "$" + "{CLAUDE_PLUGIN_ROOT}";
@@ -116,7 +118,26 @@ function checkHookEnablement(ctx, fail) {
   }
 }
 
+function loadBundledStateKeyPlugins(ctx) {
+  const manifestFull = join(ctx.root, "scripts", "plugin-bundles.txt");
+  if (!existsSync(manifestFull)) {
+    return new Set();
+  }
+  const manifest = parseBundleManifest(ctx.read(manifestFull), "scripts/plugin-bundles.txt");
+  const bundled = new Set();
+  for (const entry of manifest.entries) {
+    if (
+      entry.canonical === "lib/state-key.sh" &&
+      entry.destination === `plugins/${entry.plugin}/lib/state-key.sh`
+    ) {
+      bundled.add(entry.plugin);
+    }
+  }
+  return bundled;
+}
+
 function checkStateKeyCarriers(ctx, fail) {
+  const bundledPlugins = loadBundledStateKeyPlugins(ctx);
   for (const filePath of ctx.pluginFiles) {
     const parts = ctx.pluginPathParts(filePath);
     if (parts.length < 2) continue;
@@ -124,7 +145,7 @@ function checkStateKeyCarriers(ctx, fail) {
     if (!STATE_KEY_REF_RE.test(ctx.read(filePath))) continue;
     const plugin = parts[0];
     const carrier = join(ctx.pluginRoot, plugin, "lib", "state-key.sh");
-    if (!ctx.pluginFileSet.has(carrier)) {
+    if (!ctx.pluginFileSet.has(carrier) && !bundledPlugins.has(plugin)) {
       fail(
         filePath,
         `references \${CLAUDE_PLUGIN_ROOT}/lib/state-key.sh without shipping plugins/${plugin}/lib/state-key.sh`,

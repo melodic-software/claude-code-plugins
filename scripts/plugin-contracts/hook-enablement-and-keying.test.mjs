@@ -1,6 +1,8 @@
-// test-scope: scripts/plugin-contracts/hook-enablement-and-keying.mjs scripts/plugin-contracts/context.mjs
+// test-scope: scripts/plugin-contracts/hook-enablement-and-keying.mjs scripts/plugin-contracts/context.mjs scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
-import { sep } from "node:path";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, sep } from "node:path";
 import { describe, it } from "node:test";
 
 import { checkHookEnablementAndKeying, hasNonExemptHooks } from "./hook-enablement-and-keying.mjs";
@@ -134,5 +136,43 @@ describe("checkHookEnablementAndKeying", () => {
       res.failures[0].includes("plugins/unkeyed/skills/run/SKILL.md") &&
         res.failures[0].includes("without shipping plugins/unkeyed/lib/state-key.sh"),
     );
+  });
+
+  it("accepts plugins declaring lib/state-key.sh in scripts/plugin-bundles.txt without a committed copy", () => {
+    const root = mkdtempSync(join(tmpdir(), "hook-enablement-keying-"));
+    try {
+      mkdirSync(join(root, "scripts"), { recursive: true });
+      writeFileSync(
+        join(root, "scripts", "plugin-bundles.txt"),
+        "lib/state-key.sh plugins/bundled/lib/state-key.sh\n",
+      );
+      const pluginRoot = join(root, "plugins");
+      const bundledSkill = join(pluginRoot, "bundled", "skills", "run", "SKILL.md");
+      const missingSkill = join(pluginRoot, "unbundled", "skills", "run", "SKILL.md");
+      const contents = new Map([
+        [bundledSkill, `bash "${PLUGIN_ROOT_TOKEN}/lib/state-key.sh"\n`],
+        [missingSkill, `bash "${PLUGIN_ROOT_TOKEN}/lib/state-key.sh"\n`],
+      ]);
+      const pluginFiles = [...contents.keys()];
+      const ctx = {
+        root,
+        pluginRoot,
+        pluginFiles,
+        pluginFileSet: new Set(pluginFiles),
+        pluginManifests: [],
+        pluginPathParts: (p) => p.slice(pluginRoot.length + 1).split(sep),
+        read: (p) => contents.get(p) ?? readFileSync(p, "utf8"),
+        formatPath: (p, message) => `${p.slice(root.length + 1)}: ${message}`,
+      };
+
+      const res = checkHookEnablementAndKeying(ctx);
+      assert.equal(res.failures.length, 1);
+      assert.ok(
+        res.failures[0].includes("plugins/unbundled/skills/run/SKILL.md") &&
+          res.failures[0].includes("without shipping plugins/unbundled/lib/state-key.sh"),
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
