@@ -50,7 +50,7 @@ jobs:
     needs: [verify-trigger]
     if: ${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' }}
     concurrency:
-      group: ${{ github.workflow }}-${{ (needs.verify-trigger.outputs.proceed == 'true' || contains(',push,schedule,', format(',{0},', github.event.workflow_run.event))) && github.event.repository.default_branch || github.run_id }}
+      group: ${{ github.workflow }}-${{ github.event.workflow_run.event != 'pull_request' && github.event.repository.default_branch || github.run_id }}
       cancel-in-progress: false
     cache-mode: none
     permissions:
