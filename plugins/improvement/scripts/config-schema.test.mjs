@@ -54,18 +54,20 @@ function resolveClean(project, overrides) {
 
 const HAS_CHECK_JSONSCHEMA = spawnSync("check-jsonschema", ["--version"], { encoding: "utf8" }).status === 0;
 
-function withSchemaChecker(fn) {
-  if (!HAS_CHECK_JSONSCHEMA) return;
-  const tmp = mkdtempSync(join(tmpdir(), "improvement-jsonschema-"));
-  try {
-    fn((name, obj) => {
-      const p = join(tmp, `${name}.json`);
-      writeFileSync(p, JSON.stringify(obj), "utf8");
-      return spawnSync("check-jsonschema", ["--schemafile", SCHEMA_PATH, p], { encoding: "utf8" });
-    });
-  } finally {
-    rmSync(tmp, { recursive: true, force: true });
-  }
+function withSchemaChecker(t, fn) {
+  const skip = HAS_CHECK_JSONSCHEMA ? false : "check-jsonschema is not installed";
+  return t.test("check-jsonschema cases", { skip }, () => {
+    const tmp = mkdtempSync(join(tmpdir(), "improvement-jsonschema-"));
+    try {
+      fn((name, obj) => {
+        const p = join(tmp, `${name}.json`);
+        writeFileSync(p, JSON.stringify(obj), "utf8");
+        return spawnSync("check-jsonschema", ["--schemafile", SCHEMA_PATH, p], { encoding: "utf8" });
+      });
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
 }
 
 test("schema defines optional find_dismissal_breaker_percent with bounds and default", () => {
@@ -183,7 +185,7 @@ test("plugin.json userConfig keys stay aligned with improvement.schema.json boun
   }
 });
 
-test("schema validates shared_owners and topology_boundaries and rejects malformed owner/repo or escaping manifest_path", () => {
+test("schema validates shared_owners and topology_boundaries and rejects malformed owner/repo or escaping manifest_path", async (t) => {
   assert.ok(Object.hasOwn(schema.properties, "shared_owners"));
   assert.ok(Object.hasOwn(schema.properties, "topology_boundaries"));
 
@@ -219,7 +221,7 @@ test("schema validates shared_owners and topology_boundaries and rejects malform
     project.cleanup();
   }
 
-  withSchemaChecker((checkDoc) => {
+  await withSchemaChecker(t, (checkDoc) => {
     assert.equal(checkDoc("zero-config", {}).status, 0, "empty object is valid");
     assert.equal(
       checkDoc("valid-full", {
@@ -285,7 +287,7 @@ test("cross-repo-topology context defines 2+-repo gate, standards_repository fal
   assert.ok(findSkill.includes("context/cross-repo-topology.md"));
 });
 
-test("standards_sync opt-out forms clear inherited team repo and topology_boundaries.do_not_merge unions across team and local layers", () => {
+test("standards_sync opt-out forms clear inherited team repo and topology_boundaries.do_not_merge unions across team and local layers", async (t) => {
   const project = makeProject();
   try {
     const absent = resolveClean(project);
@@ -370,7 +372,7 @@ test("standards_sync opt-out forms clear inherited team repo and topology_bounda
     project.cleanup();
   }
 
-  withSchemaChecker((checkDoc) => {
+  await withSchemaChecker(t, (checkDoc) => {
     for (const [name, value] of [
       ["optout-null", null],
       ["optout-empty", {}],

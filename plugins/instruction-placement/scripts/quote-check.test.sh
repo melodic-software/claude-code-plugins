@@ -87,7 +87,7 @@ verified T-9
 verified T-10"
 assert_eq "one result per well-formed record, in list order" "$EXPECTED" "$OUT"
 
-assert_contains "a matching snapshot is verified" "$OUT" "verified T-1"
+assert_contains "a matching snapshot is verified" "$OUT" $'verified T-1\n'
 assert_contains "link markup and bold are dropped before matching" "$OUT" "verified T-2"
 assert_contains "a table row matches with its cells joined by ' | '" "$OUT" "verified T-3"
 assert_contains "a changed sentence is drift, with the stored wording" "$OUT" \

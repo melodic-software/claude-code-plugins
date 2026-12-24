@@ -65,6 +65,20 @@ Describe 'Restart-StoppedService -- -ServiceName parameter' -Tag 'remediation' {
         $attempts = @(Invoke-RestartAsObject -ServiceName 'BadService')
         $attempts[0].succeeded | Should -BeFalse
         $attempts[0].error | Should -Match 'Access denied'
+        $attempts[0].error_code | Should -BeNullOrEmpty
+    }
+
+    It 'reports the Win32 error code under a Start-Service failure' {
+        Mock Get-Service {
+            [pscustomobject]@{ Name = 'BadService'; Status = 'Stopped'; StartType = 'Automatic' }
+        }
+        Mock Start-Service {
+            throw [System.InvalidOperationException]::new('Cannot open service', [System.ComponentModel.Win32Exception]::new(5))
+        }
+
+        $attempts = @(Invoke-RestartAsObject -ServiceName 'BadService')
+        $attempts[0].succeeded | Should -BeFalse
+        $attempts[0].error_code | Should -Be 5
     }
 
     It 'treats already-running services as success (idempotent)' {
