@@ -227,11 +227,11 @@ deny "gh issue artifact create with home path in body" "gh issue artifact create
 deny "gh discussion create with secret in body" "gh discussion create --title t --body 'leaked $TOK'" secret
 deny "gh_pr_artifact_publish helper with secret in body-file" "gh_pr_artifact_publish --pr 42 --name verdict --body-file secret.md" secret
 deny "gh_pr_artifact_publish helper with home path in body-file" "gh_pr_artifact_publish --pr 42 --name verdict --body-file path.md" path
-deny "gh_pr_artifact_publish helper with token in attach alt" "gh_pr_artifact_publish --pr 42 --name verdict --body-file clean.md --attach '$AHP/a.png#alt $TOK'" secret
+deny "gh_pr_artifact_publish helper with token in attach alt" "gh_pr_artifact_publish --pr 42 --name verdict --body-file plain.md --attach '$AHP/a.png#alt $TOK'" secret
 deny "gh_issue_artifact_publish helper with secret in body-file" "gh_issue_artifact_publish --issue 10 --name report --body-file secret.md" secret
 quiet "gh pr-artifact publish clean body" "gh pr-artifact publish 42 --name verdict --body 'all checks passed'"
 quiet "gh issue artifact create clean body" "gh issue artifact create 42 --name report --body 'mutation summary'"
-quiet "gh_pr_artifact_publish helper clean body-file" "gh_pr_artifact_publish --pr 42 --name verdict --body-file clean.md"
+quiet "gh_pr_artifact_publish helper clean body-file" "gh_pr_artifact_publish --pr 42 --name verdict --body-file plain.md"
 
 printf '## Summary\n\n## suspectedBugs\n- race in cache\n' >"$WD/triage.md"
 printf 'Refers to org/my-private-repo#42 in notes.\n' >"$WD/priv.md"
