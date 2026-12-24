@@ -185,8 +185,12 @@ for given_site in sites:
         reject(f"an anchor is `s:` or `e:<12hex>:<8hex>`: {anchor!r}")
     pairs.append(surface + US + anchor)
 
-body = US.join([check, claim, *sorted(pairs)])
-derived = hashlib.sha256(body.encode("utf-8")).hexdigest()[:16]
+
+def digest16(*parts: str) -> str:
+    return hashlib.sha256(US.join(parts).encode("utf-8")).hexdigest()[:16]
+
+
+derived = digest16(check, claim, *sorted(pairs))
 
 stored = either(rec, "finding_id/v1", "finding_id")
 if not stored:
@@ -198,8 +202,7 @@ if stored != derived:
 
 group = rec.get("group")
 if group is not None:
-    gbody = check + US + claim
-    gderived = "g:" + hashlib.sha256(gbody.encode("utf-8")).hexdigest()[:16]
+    gderived = "g:" + digest16(check, claim)
     if group != gderived:
         reject(
             f"group disagrees with group/v1 over check and claim: {group!r} vs {gderived}"

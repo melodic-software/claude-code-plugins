@@ -46,9 +46,6 @@ _CREATE_OPTION_KEYS = frozenset(
         "owner_token",
     }
 )
-_LOAD_OPTION_KEYS = frozenset(
-    {"plugin_version", "clock", "ids", "validate_writes", "assets_dir"}
-)
 
 
 def _check_options(caller: str, options: dict, allowed: frozenset[str]) -> None:
@@ -61,21 +58,16 @@ def _check_options(caller: str, options: dict, allowed: frozenset[str]) -> None:
 class SessionCoreMixin:
     def __init__(self, path, state, **options):
         _check_options("Session.__init__", options, _INIT_OPTION_KEYS)
-        clock = options.get("clock", time.time)
-        ids = options.get("ids")
-        validate_writes = options.get("validate_writes", False)
         assets_dir = options.get("assets_dir")
-        plugin_version = options.get("plugin_version", "")
-
         self.path = Path(path)
         self.state = state
-        self.clock = clock
-        self.ids = ids or Ids()
-        self.validate_writes = validate_writes
+        self.clock = options.get("clock", time.time)
+        self.ids = options.get("ids") or Ids()
+        self.validate_writes = options.get("validate_writes", False)
         self.assets_dir = (
             Path(assets_dir) if assets_dir else self.path.parent / "assets"
         )
-        self.plugin_version = plugin_version
+        self.plugin_version = options.get("plugin_version", "")
         self._lock = threading.RLock()
         self._saved = json.dumps(state, ensure_ascii=False)
         self._presence = {}
@@ -186,13 +178,7 @@ class SessionCoreMixin:
 
     @classmethod
     def load(cls, path, **options):
-        _check_options("Session.load", options, _LOAD_OPTION_KEYS)
-        plugin_version = options.get("plugin_version", "")
-        clock = options.get("clock", time.time)
-        ids = options.get("ids")
-        validate_writes = options.get("validate_writes", False)
-        assets_dir = options.get("assets_dir")
-
+        _check_options("Session.load", options, _INIT_OPTION_KEYS)
         path = Path(path)
         raw = path.read_text(encoding="utf-8")
         try:
@@ -216,15 +202,7 @@ class SessionCoreMixin:
         err = document_error(doc)
         if err:
             raise DomainError(500, "state-invalid", f"{path.name}: {err}")
-        return cls(
-            path,
-            doc,
-            clock=clock,
-            ids=ids,
-            validate_writes=validate_writes,
-            assets_dir=assets_dir,
-            plugin_version=plugin_version,
-        )
+        return cls(path, doc, **options)
 
     def _write_current(self):
         text = json.dumps(self.state, ensure_ascii=False, allow_nan=False)

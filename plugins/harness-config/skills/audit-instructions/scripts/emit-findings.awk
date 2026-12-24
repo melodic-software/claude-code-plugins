@@ -7,30 +7,15 @@ BEGIN {
   close(idmap)
 }
 
-function esc(s,    out, i, n, c, bs) {
+function esc(s,    out, i, n, c, run) {
   out = ""
   n = length(s)
-  i = 1
-  while (i <= n) {
+  run = 0
+  for (i = 1; i <= n; i++) {
     c = substr(s, i, 1)
-    if (c == "\\") {
-      bs = 0
-      while (i <= n && substr(s, i, 1) == "\\") { bs++; i++ }
-      if (i <= n && substr(s, i, 1) == "|") {
-        if (bs % 2 == 0) bs++
-        while (bs--) out = out "\\"
-        out = out "|"
-        i++
-      } else {
-        while (bs--) out = out "\\"
-      }
-    } else if (c == "|") {
-      out = out "\\|"
-      i++
-    } else {
-      out = out c
-      i++
-    }
+    if (c == "|" && run % 2 == 0) out = out "\\"
+    out = out c
+    run = (c == "\\") ? run + 1 : 0
   }
   return out
 }
