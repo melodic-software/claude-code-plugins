@@ -8,7 +8,6 @@ _RDT_DIR="${BASH_SOURCE[0]%/*}"
 # shellcheck source=block-root-delete-target-state.sh
 [[ -n "${_RDT_STATE_LOADED:-}" ]] || source "$_RDT_DIR/block-root-delete-target-state.sh" || exit 70
 
-# shellcheck disable=SC2034  # the arrays belong to rdt_judge_pending
 rdt_add_pair() {
   local p="$1" mode="$2" last="" key
   [[ "$mode" == leaf && "${wtm:-0}" == 1 ]] && mode=whole

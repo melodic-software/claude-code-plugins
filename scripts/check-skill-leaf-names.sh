@@ -57,7 +57,6 @@ owner_set() {
 owner_set_field() {
   local -a parts=()
   IFS=',' read -ra parts <<<"$1"
-  # shellcheck disable=SC2310  # owner_set only sorts strings; nothing inside can fail
   owner_set "${parts[@]}"
 }
 
@@ -78,7 +77,6 @@ if [[ "$mode" == "discover" ]]; then
   for leaf in $(printf '%s\n' ${collision_leaves[@]+"${collision_leaves[@]}"} | sort); do
     # shellcheck disable=SC2206
     owners=(${leaf_owners[$leaf]})
-    # shellcheck disable=SC2310  # owner_set only sorts strings; nothing inside can fail
     actual="$(owner_set "${owners[@]}")"
     state="UNREGISTERED"
     if [[ -n "${registered[$leaf]+set}" ]]; then
@@ -87,7 +85,6 @@ if [[ "$mode" == "discover" ]]; then
       if [[ "$accepted" == "*" ]]; then
         state="registered(*)"
       elif [[ -n "$accepted" ]]; then
-        # shellcheck disable=SC2310  # owner_set_field only sorts strings; nothing inside can fail
         accepted="$(owner_set_field "$accepted")"
         [[ "$accepted" == "$actual" ]] && state="registered"
       fi
@@ -119,7 +116,6 @@ done
 for leaf in $(printf '%s\n' ${collision_leaves[@]+"${collision_leaves[@]}"} | sort); do
   # shellcheck disable=SC2206
   owners=(${leaf_owners[$leaf]})
-  # shellcheck disable=SC2310  # owner_set only sorts strings; nothing inside can fail
   actual="$(owner_set "${owners[@]}")"
 
   if [[ -z "${registered[$leaf]+set}" ]]; then
@@ -138,7 +134,6 @@ for leaf in $(printf '%s\n' ${collision_leaves[@]+"${collision_leaves[@]}"} | so
   [[ "$accepted" == "*" ]] && continue
 
   if [[ -n "$accepted" ]]; then
-    # shellcheck disable=SC2310  # owner_set_field only sorts strings; nothing inside can fail
     accepted="$(owner_set_field "$accepted")"
   fi
 

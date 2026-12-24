@@ -3,7 +3,6 @@
 
 # shellcheck disable=SC2034 # read by resolve-tool.sh
 RT_PLUGIN=bash-format
-# shellcheck disable=SC2034 # read by resolve-tool.sh
 RT_IDS=bash
 BF_SHFMT_INSTALL='see https://github.com/mvdan/sh#shfmt'
 BF_SC_INSTALL='see https://github.com/koalaman/shellcheck#installing'
@@ -339,7 +338,6 @@ bf__dir() {
   BF_DIR="$f"
 }
 
-# shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh and the entries
 bf__set() {
   RT_DIR="$3"
   case "$1" in
@@ -384,7 +382,6 @@ rt_adapter() {
   bf__set "$1" "$BF_REL" "$3"
 }
 
-# shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh
 rt_adapter_in_repo() {
   local f=""
   if [[ "$1" == format ]]; then

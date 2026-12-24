@@ -4,7 +4,6 @@
 
 # shellcheck disable=SC2034 # read by resolve-tool.sh
 RT_PLUGIN=go-format
-# shellcheck disable=SC2034 # read by resolve-tool.sh
 RT_IDS=go
 GF_INSTALL='go install golang.org/x/tools/cmd/goimports@latest (needs a Go toolchain: https://go.dev/dl/)'
 GF_LIST="${GF_LIST:-}"
@@ -64,7 +63,6 @@ gf__prefix() {
   GF_LOCAL="$mod"
 }
 
-# shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh and the entry
 rt_adapter() {
   [[ "$1" == format ]] || return 1
   local f="$2" dir
@@ -84,7 +82,6 @@ rt_adapter() {
   RT_SCRIPT='"$RT_BIN" -format-only '"$mode$local"' -- "$@"'
 }
 
-# shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh
 rt_adapter_in_repo() {
   [[ "$1" == format ]] || {
     RT_DETAIL="no shipped lint adapter"

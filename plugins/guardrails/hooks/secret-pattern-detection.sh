@@ -70,7 +70,6 @@ secret_path_allowlisted() {
 }
 
 # Call as: secret_scan <content> -> $scan_out $labels $scan_failed
-# shellcheck disable=SC2154  # scan_out, labels and scan_failed are the caller's frame, per the call contract
 secret_scan() {
   local line rc=0
   scan_out=""

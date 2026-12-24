@@ -61,7 +61,6 @@ for src in lib/hook-git.sh lib/parse-concern-value.sh "$standards_src"; do
     if [[ -e "$pat" ]]; then
       printf '%s\n' "$pat"
     else
-      # shellcheck disable=SC2086 # a published entry may still be a glob.
       for m in $pat; do [[ -e "$m" ]] && printf '%s\n' "$m"; done
     fi
   done | sort)"

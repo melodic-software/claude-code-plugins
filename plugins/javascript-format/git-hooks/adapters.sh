@@ -3,9 +3,7 @@
 
 # shellcheck disable=SC2034 # read by resolve-tool.sh
 RT_PLUGIN=javascript-format
-# shellcheck disable=SC2034 # read by resolve-tool.sh
 RT_IDS="typescript javascript json"
-# shellcheck disable=SC2034 # read by the entries: the config names whose drift refuses a commit
 RT_DRIFT_CONFIGS="biome.json biome.jsonc"
 JF_INSTALL='npm i -D @biomejs/biome, or another method at https://biomejs.dev/guides/getting-started/'
 JF_CONCISE='s/^[^ ][^ ]* \([^:]*:[0-9][0-9]*:[0-9][0-9]*: \)/\1/
@@ -81,7 +79,6 @@ jf__detail() {
   RT_DETAIL="config ${rel:+$rel/}$name; binary $bin"
 }
 
-# shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh and the entries
 rt_adapter() {
   jf__dir "$2" "$3"
   jf__topmost "$JF_DIR" "$3" || return 1
@@ -100,7 +97,6 @@ rt_adapter() {
   esac
 }
 
-# shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh
 rt_adapter_in_repo() {
   local f config_dir="$2"
   if ! jf__config_here "$2"; then

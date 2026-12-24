@@ -108,7 +108,6 @@ gate_changelog_fragments_release() {
   fi
 }
 
-# shellcheck disable=SC2329 # invoked by hygiene_runner::run
 run_one_gate() {
   local gate="$1"
   case "$gate" in

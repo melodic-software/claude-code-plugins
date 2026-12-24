@@ -19,7 +19,6 @@ fi
 
 GE_FLAGS=("--check-bump:ref")
 GE_BAD_REF_MSG="$self: cannot resolve base ref: ${2-}"
-# shellcheck disable=SC2310  # the non-zero return IS the handled case
 if ! gate_entry::classify "$@"; then
   echo "usage: $self --check-bump <base-ref>" >&2
   exit 2
@@ -90,11 +89,9 @@ for plugin in "${changed_plugins[@]}"; do
     rc=0
     changelog_fragments::bump_delivered "$mb" "$plugin" "$base_version" "$head_version" || rc=$?
   fi
-  # shellcheck disable=SC2310  # the non-zero return IS the answer; bump_delivered already read the list
   if ((rc == 1)) && [[ -n "$head_version" ]] && changelog_fragments::in_mode "$plugin"; then
     if [[ -z "$dependabot" ]]; then
       dependabot=no
-      # shellcheck disable=SC2310  # the non-zero return IS the answer
       changelog_fragments::dependabot_only "$base" && dependabot=yes
     fi
     if [[ "$dependabot" == yes ]]; then

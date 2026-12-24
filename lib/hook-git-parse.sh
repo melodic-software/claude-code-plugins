@@ -22,7 +22,6 @@ hook::git_is_bin() {
 }
 
 hook::wrapper_chdir_record() {
-  # shellcheck disable=SC2178  # nameref to the caller's integer slot, not a string
   local -n slot="$1"
   local dir="$2"
   [[ -n "$dir" ]] || return 0
@@ -34,7 +33,6 @@ hook::wrapper_chdir_record() {
   fi
 }
 
-# shellcheck disable=SC1003  # '\' compares a literal backslash char, not a quote escape
 # shellcheck disable=SC2034  # result globals are consumed by the sourcing guard, not this file
 hook::git_resolve_index() {
   [[ -n "${HOOK_SHELL_VARS_FROZEN:-}" ]] || hook::shell_vars_note "$@"
@@ -225,7 +223,6 @@ hook::git_resolve_index() {
   HOOK_GIT_RESOLVED_OPAQUE=1
 }
 
-# shellcheck disable=SC2034  # result globals are consumed by the sourcing guard, not this file
 hook::git_resolve_subcommand() {
   local gi="$1"
   shift
@@ -269,7 +266,6 @@ hook::git_resolve_subcommand() {
   return 1
 }
 
-# shellcheck disable=SC2034  # HOOK_GIT_ALIAS_EXPS is consumed by the sourcing guard
 hook::git_alias_expansion() {
   local sub="$1" i cv key kind
   local plain_exp="" plain_kind="" cmd_exp="" cmd_kind=""
@@ -354,7 +350,6 @@ hook::git_subcommand_ignores_alias() {
 }
 
 hook::git_effective_dir_to() {
-  # shellcheck disable=SC2178  # nameref to the caller's string variable
   local -n _ed_out="$1"
   shift
   local base="${HOOK_EFFECTIVE_BASE:-${HOOK_CWD:-${CLAUDE_PROJECT_DIR:-.}}}" i n=$# arg
@@ -369,7 +364,6 @@ hook::git_effective_dir_to() {
 }
 
 hook::git_alias_reparse_to() {
-  # shellcheck disable=SC2178  # nameref to the caller's string variable
   local -n _gar_out="$1"
   local body="${2#!}" a q
   shift 2
