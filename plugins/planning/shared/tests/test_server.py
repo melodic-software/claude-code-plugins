@@ -105,6 +105,18 @@ def text_q(qid):
     }
 
 
+def own_result(rid: str, summary: str, **extra: Any) -> dict[str, Any]:
+    return {
+        "id": rid,
+        "summary": summary,
+        "sources": [],
+        "report": "",
+        "used": [],
+        "why": "",
+        **extra,
+    }
+
+
 def port_leaks(doc, port, path="$"):
     if isinstance(doc, dict):
         return [f"{path}.{k}" for k in doc if str(port) in k] + [
@@ -192,6 +204,28 @@ class ServerCase(unittest.TestCase):
             {"ops": list(ops)},
             {"X-Shared-Token": s.token},
         )
+
+    def control_get(self, path: str, **opts: Any) -> tuple[int, dict[str, str], Any]:
+        return call(
+            self.app.control_port,
+            "GET",
+            path,
+            headers={"X-Shared-Token": self.app.hub.token},
+            **opts,
+        )
+
+    def events(self, kind: str) -> list[dict[str, Any]]:
+        return [e for e in self.app.session.state["log"]["events"] if e["kind"] == kind]
+
+    def settings(self, **changes: bool) -> None:
+        code, _, out = self.post("/api/session/settings", changes, self.owner)
+        self.assertEqual(code, 200, out)
+
+    def publish(self, xid: str) -> None:
+        code, _, out = self.post(
+            "/api/request/act", {"action": "publish", "id": xid}, self.owner
+        )
+        self.assertEqual(code, 200, out)
 
     def open_round(self, *qids):
         code, _, out = self.ops(
@@ -771,12 +805,7 @@ class TestTunnelSwitch(ServerCase):
 
     def test_status_names_the_named_tunnel(self):
         self.switch()
-        code, _, out = call(
-            self.app.control_port,
-            "GET",
-            "/api/status",
-            headers={"X-Shared-Token": self.app.hub.token},
-        )
+        code, _, out = self.control_get("/api/status")
         self.assertEqual(
             (code, out["tunnel"], out["publicUrl"]),
             (200, "named", f"https://{self.NAMED}"),
@@ -1510,20 +1539,7 @@ class TestOwnerRotation(unittest.TestCase):
         self.assertEqual(seen, [out["token"]])
 
     def test_a_restart_refuses_an_owner_token_older_than_the_last_rotation(self):
-        d = tmpdir(self)
-        app = server.App(d, watch_tunnel=False)
-        app.serve()
-        before = dict(app.secrets)
-        time.sleep(0.01)
-        code, _, _ = call(
-            app.guest_port,
-            "POST",
-            "/api/link/owner",
-            {},
-            {"X-Owner-Token": before["owner"]},
-        )
-        app.shutdown()
-        self.assertEqual(code, 200)
+        d, before, _ = self.rotated()
         detached.write_private(d / server.SECRETS, json.dumps(before) + "\n")
         with self.assertRaisesRegex(server.StartRefused, "predates"):
             server.App(d, watch_tunnel=False)
@@ -1551,6 +1567,25 @@ class TestOwnerRotation(unittest.TestCase):
         app.shutdown()
         self.assertEqual(code, 200)
         return d, before, out["token"]
+
+    def set_rotated_at(self, d: Path, at: float) -> None:
+        state = json.loads((d / "state.json").read_text(encoding="utf-8"))
+        state["credentials"]["owner"]["rotatedAt"] = at
+        detached.write_private(d / "state.json", json.dumps(state) + "\n")
+
+    def rolled_back(self) -> tuple[Path, str]:
+        """A data folder dated ahead of the clock that holds a token that is not current: (folder, that token)."""
+        d = tmpdir(self)
+        server.App(d, watch_tunnel=False).shutdown()
+        now = time.time()
+        self.set_rotated_at(d, now + 1000)
+        old = "a-token-from-before-the-rollback-0000000000000"
+        held = json.loads((d / server.SECRETS).read_text(encoding="utf-8"))
+        detached.write_private(
+            d / server.SECRETS,
+            json.dumps({**held, "owner": old, "ownerAt": now + 500}) + "\n",
+        )
+        return d, old
 
     def start(self, d):
         app = server.App(d, watch_tunnel=False)
@@ -1596,9 +1631,7 @@ class TestOwnerRotation(unittest.TestCase):
     ):
         d = tmpdir(self)
         server.App(d, watch_tunnel=False).shutdown()
-        state = json.loads((d / "state.json").read_text(encoding="utf-8"))
-        state["credentials"]["owner"]["rotatedAt"] = time.time() + 86400
-        detached.write_private(d / "state.json", json.dumps(state) + "\n")
+        self.set_rotated_at(d, time.time() + 86400)
         (d / server.SECRETS).unlink()
         app, owner, log = self.start(d)
         self.assertLessEqual(owner["rotatedAt"], time.time())
@@ -1608,18 +1641,7 @@ class TestOwnerRotation(unittest.TestCase):
     def test_after_a_clock_rollback_a_dated_token_that_is_not_current_gets_a_fresh_link(
         self,
     ):
-        d = tmpdir(self)
-        server.App(d, watch_tunnel=False).shutdown()
-        now = time.time()
-        state = json.loads((d / "state.json").read_text(encoding="utf-8"))
-        state["credentials"]["owner"]["rotatedAt"] = now + 1000
-        detached.write_private(d / "state.json", json.dumps(state) + "\n")
-        old = "a-token-from-before-the-rollback-0000000000000"
-        held = json.loads((d / server.SECRETS).read_text(encoding="utf-8"))
-        detached.write_private(
-            d / server.SECRETS,
-            json.dumps({**held, "owner": old, "ownerAt": now + 500}) + "\n",
-        )
+        d, old = self.rolled_back()
         app, owner, log = self.start(d)
         self.assertNotEqual(app.secrets["owner"], old)
         self.assertEqual(owner["tokenHash"], session.sha256(app.secrets["owner"]))
@@ -1633,18 +1655,7 @@ class TestOwnerRotation(unittest.TestCase):
     def test_a_start_that_dies_between_the_clamp_and_the_secrets_write_leaves_no_usable_stale_token(
         self,
     ):
-        d = tmpdir(self)
-        server.App(d, watch_tunnel=False).shutdown()
-        now = time.time()
-        state = json.loads((d / "state.json").read_text(encoding="utf-8"))
-        state["credentials"]["owner"]["rotatedAt"] = now + 1000
-        detached.write_private(d / "state.json", json.dumps(state) + "\n")
-        old = "a-token-from-before-the-rollback-0000000000000"
-        held = json.loads((d / server.SECRETS).read_text(encoding="utf-8"))
-        detached.write_private(
-            d / server.SECRETS,
-            json.dumps({**held, "owner": old, "ownerAt": now + 500}) + "\n",
-        )
+        d, old = self.rolled_back()
         write = detached.write_private
 
         def crash_at_the_secrets_file(path, text):
@@ -1679,9 +1690,7 @@ class TestOwnerRotation(unittest.TestCase):
         first = server.App(d, watch_tunnel=False)
         token = first.secrets["owner"]
         first.shutdown()
-        state = json.loads((d / "state.json").read_text(encoding="utf-8"))
-        state["credentials"]["owner"]["rotatedAt"] = time.time() + 1000
-        detached.write_private(d / "state.json", json.dumps(state) + "\n")
+        self.set_rotated_at(d, time.time() + 1000)
         app, owner, _ = self.start(d)
         self.assertEqual(
             (app.secrets["owner"], owner["tokenHash"]), (token, session.sha256(token))
@@ -2002,10 +2011,7 @@ class TestSnapshot(ServerCase):
         self.assertNotIn("share", self.get("/api/state", guest)[2])
 
     def test_a_result_stays_hidden_from_guests_until_the_owner_publishes_it(self):
-        self.assertEqual(
-            self.post("/api/session/settings", {"reviewAnswers": True}, self.owner)[0],
-            200,
-        )
+        self.settings(reviewAnswers=True)
         self.open_round("Q1")
         _, guest = self.join("Ann")
         code, _, req = self.post(
@@ -2080,13 +2086,13 @@ class TestSnapshot(ServerCase):
                     "/api/request", {"qid": "Q1", "kind": "ask", "text": text}, ann
                 )[2]["id"]
             )
-            time.sleep(1.05)
+            time.sleep(PAST_WRITE)
         for rid in ids:
             self.post("/api/request/act", {"action": "decline", "id": rid}, self.owner)
         self.assertEqual(self.post("/api/inbox/read", {"keys": [ids[0]]}, ann)[0], 200)
         code, _, out = self.post("/api/inbox/read", {"keys": [ids[1]]}, ann)
         self.assertEqual((code, out["error"]), (429, "slow-down"))
-        time.sleep(1.05)
+        time.sleep(PAST_WRITE)
         rev = self.app.session.state["rev"]
         self.assertEqual(
             self.post("/api/inbox/read", {"keys": [ids[0]]}, ann)[2]["read"], 0
@@ -2477,13 +2483,7 @@ class TestControl(ServerCase):
             guest,
         )
         self.post("/api/round/send", {}, self.owner)
-        code, _, out = call(
-            self.app.control_port,
-            "GET",
-            "/api/wait?after=handled&timeout=5",
-            headers={"X-Shared-Token": self.app.hub.token},
-            timeout=20,
-        )
+        code, _, out = self.control_get("/api/wait?after=handled&timeout=5", timeout=20)
         self.assertEqual(code, 200)
         self.assertEqual([e["kind"] for e in out["events"]], ["round-sent"])
         self.assertIn("DATA", out["note"])
@@ -2492,12 +2492,7 @@ class TestControl(ServerCase):
 
     def test_status_counts_people_and_the_queue(self):
         self.join("Ann")
-        code, _, out = call(
-            self.app.control_port,
-            "GET",
-            "/api/status",
-            headers={"X-Shared-Token": self.app.hub.token},
-        )
+        code, _, out = self.control_get("/api/status")
         self.assertEqual(
             (code, out["people"]["joined"], out["tunnel"]), (200, 1, "off")
         )
@@ -2616,6 +2611,10 @@ class LogCase(ServerCase):
         self.assertTrue(lines, f"no log line holds {marker!r}")
         return lines[-1]
 
+    def logged(self, who: dict[str, str], body: dict[str, Any]) -> None:
+        code, _, out = self.post("/api/client-log", body, who)
+        self.assertEqual(code, 200, out)
+
     def owner_pid(self):
         return self.get("/api/state", self.owner)[2]["me"]["pid"]
 
@@ -2721,14 +2720,7 @@ class TestRequestLog(LogCase):
         self.assertEqual(
             self.post("/api/rename", {"name": "x" * 200 + answer}, guest)[0], 400
         )
-        self.assertEqual(
-            self.post(
-                "/api/client-log",
-                {"kind": "error", "message": "TypeError: x is undefined"},
-                guest,
-            )[0],
-            200,
-        )
+        self.logged(guest, {"kind": "error", "message": "TypeError: x is undefined"})
         old_owner = self.app.secrets["owner"]
         code, _, rotated = self.post("/api/link/owner", {}, self.owner)
         self.assertEqual(code, 200, rotated)
@@ -2792,14 +2784,7 @@ class TestClientLog(LogCase):
 
     def test_a_lone_surrogate_in_a_message_still_reaches_the_log(self):
         _, guest = self.join("Ann")
-        self.assertEqual(
-            self.post(
-                "/api/client-log",
-                {"kind": "error", "message": "cut-emoji-\ud83d"},
-                guest,
-            )[0],
-            200,
-        )
+        self.logged(guest, {"kind": "error", "message": "cut-emoji-\ud83d"})
         self.assertIn("message=cut-emoji- ", self.entry_for("cut-emoji-") + " ")
 
     def test_hidden_characters_never_reach_the_log(self):
@@ -2810,7 +2795,7 @@ class TestClientLog(LogCase):
             "source": "/app\U00002066.js",
             "route": "/\U000e0041x",
         }
-        self.assertEqual(self.post("/api/client-log", body, guest)[0], 200)
+        self.logged(guest, body)
         self.assertTrue(
             self.entry_for(" client ").endswith(
                 f"client pid={pid} kind=error message=TypeError source=/app.js route=/x"
@@ -2830,14 +2815,7 @@ class TestClientLog(LogCase):
         forged = "2026-10-17 12:00:00,000 ERROR request method=POST route=/api/fake status=500 pid=host code=state-invalid"
         for sep in ("\u2028", "\u2029"):
             with self.subTest(sep=repr(sep)):
-                self.assertEqual(
-                    self.post(
-                        "/api/client-log",
-                        {"kind": "error", "message": f"boom{sep}{forged}"},
-                        guest,
-                    )[0],
-                    200,
-                )
+                self.logged(guest, {"kind": "error", "message": f"boom{sep}{forged}"})
         log = self.log_text()
         self.assertEqual(
             len([line for line in log.splitlines() if "/api/fake" in line]), 2
@@ -2889,13 +2867,16 @@ class TestClientLog(LogCase):
         self.assertEqual(codes, [200] * 20)
         code, _, out = self.post("/api/client-log", self.ENTRY, ann)
         self.assertEqual((code, out["error"]), (429, "slow-down"))
-        self.assertEqual(self.post("/api/client-log", self.ENTRY, bo)[0], 200)
+        self.logged(bo, self.ENTRY)
 
     SUMMARY: ClassVar[dict[str, Any]] = {
         "kind": "summary",
         "message": "pv=0a1b2c3d lat:/api/vote=0,2 rb:/api/vote=1 gap=900",
         "ua": "safari phone",
     }
+
+    def summary(self, who: dict[str, str], message: str, **extra: str) -> None:
+        self.logged(who, {**self.SUMMARY, "message": message, **extra})
 
     def test_a_summary_and_the_heartbeat_sent_with_it_leave_no_lines_joined_by_time(
         self,
@@ -2929,10 +2910,7 @@ class TestClientLog(LogCase):
             [[self.SUMMARY["message"], "phone"]],
         )
         self.assertNotIn("pid=", new[1])
-        self.assertEqual(
-            self.post("/api/client-log", {**self.ENTRY, "fp": "1a2b3c4d"}, guest)[0],
-            200,
-        )
+        self.logged(guest, {**self.ENTRY, "fp": "1a2b3c4d"})
         self.assertTrue(
             self.entry_for(" kind=error ").endswith(
                 f'client pid={pid} kind=error message="TypeError: x is undefined" source=/app.js:12 route=/ ua="chrome computer" fp=1a2b3c4d'
@@ -2967,29 +2945,10 @@ class TestClientLog(LogCase):
         """Arrival order is gone: Bo's summary, sent second, sorts first."""
         _, ann = self.join("Ann")
         _, bo = self.join("Bo")
-        self.assertEqual(
-            self.post(
-                "/api/client-log",
-                {**self.SUMMARY, "message": "pv=ffff0000 gap=10"},
-                ann,
-            )[0],
-            200,
-        )
-        self.assertEqual(
-            self.post(
-                "/api/client-log", {**self.SUMMARY, "message": "pv=00000000 gap=20"}, bo
-            )[0],
-            200,
-        )
+        self.summary(ann, "pv=ffff0000 gap=10")
+        self.summary(bo, "pv=00000000 gap=20")
         with mock.patch.object(server, "SUMMARY_BATCH_BYTES", 80):
-            self.assertEqual(
-                self.post(
-                    "/api/client-log",
-                    {**self.SUMMARY, "message": "pv=11111111 gap=30"},
-                    bo,
-                )[0],
-                200,
-            )
+            self.summary(bo, "pv=11111111 gap=30")
         self.app.flush_summaries()
         line = self.entry_for(" summary-batch ")
         self.assertIn(" summary-batch summaries=2 dropped=1 counts={} data=", line)
@@ -3063,38 +3022,9 @@ class TestClientLog(LogCase):
         no line holds the fingerprint or the browser that would point to the pid."""
         pid, ann = self.join("Ann")
         _, bo = self.join("Bo")
-        self.assertEqual(
-            self.post(
-                "/api/client-log",
-                {**self.ENTRY, "ua": "firefox computer", "fp": "1a2b3c4d"},
-                ann,
-            )[0],
-            200,
-        )
-        self.assertEqual(
-            self.post(
-                "/api/client-log",
-                {
-                    **self.SUMMARY,
-                    "message": "pv=aaaa0000 gap=10 rep:1a2b3c4d=2",
-                    "ua": "firefox computer",
-                },
-                ann,
-            )[0],
-            200,
-        )
-        self.assertEqual(
-            self.post(
-                "/api/client-log",
-                {
-                    **self.SUMMARY,
-                    "message": "pv=bbbb0000 gap=20",
-                    "ua": "chrome computer",
-                },
-                bo,
-            )[0],
-            200,
-        )
+        self.logged(ann, {**self.ENTRY, "ua": "firefox computer", "fp": "1a2b3c4d"})
+        self.summary(ann, "pv=aaaa0000 gap=10 rep:1a2b3c4d=2", ua="firefox computer")
+        self.summary(bo, "pv=bbbb0000 gap=20", ua="chrome computer")
         self.app.flush_summaries()
         line, counts, pairs = self.batch()
         self.assertEqual(
@@ -3117,19 +3047,9 @@ class TestClientLog(LogCase):
             "pv=0a1b2c3d gap=5 use:vf-chat=1 rage:vf-vote=1",
             "pv=0a1b2c3d gap=6 rep:1a2b3c4d=1 use:vf-chat=2 dead:vf-pencil=1",
         ):
-            self.assertEqual(
-                self.post("/api/client-log", {**self.SUMMARY, "message": msg}, ann)[0],
-                200,
-            )
+            self.summary(ann, msg)
             self.app.flush_summaries()
-        self.assertEqual(
-            self.post(
-                "/api/client-log",
-                {**self.SUMMARY, "message": "pv=cccc0000 owner=1 use:vf-gear=1"},
-                self.owner,
-            )[0],
-            200,
-        )
+        self.summary(self.owner, "pv=cccc0000 owner=1 use:vf-gear=1")
         self.assertEqual(self.summary_batches(), [])
         self.app.flush_summaries(stopping=True)
         lines = self.summary_batches()
@@ -3146,14 +3066,7 @@ class TestClientLog(LogCase):
         counts theirs alone, so at shutdown they are only counted as dropped."""
         _, ann = self.join("Ann")
         self.join("Bo")
-        self.assertEqual(
-            self.post(
-                "/api/client-log",
-                {**self.SUMMARY, "message": "pv=aaaa0000 use:vf-chat=1"},
-                ann,
-            )[0],
-            200,
-        )
+        self.summary(ann, "pv=aaaa0000 use:vf-chat=1")
         self.app.flush_summaries(stopping=True)
         lines = self.summary_batches()
         self.assertEqual(len(lines), 1, lines)
@@ -3170,19 +3083,9 @@ class TestClientLog(LogCase):
             ("pv=aaaa0000 use:vf-chat=1", ann),
             ("pv=bbbb0000 use:vf-chat=2", bo),
         ):
-            self.assertEqual(
-                self.post("/api/client-log", {**self.SUMMARY, "message": msg}, who)[0],
-                200,
-            )
+            self.summary(who, msg)
         self.app.flush_summaries()
-        self.assertEqual(
-            self.post(
-                "/api/client-log",
-                {**self.SUMMARY, "message": "pv=aaaa0000 use:vf-vote=4"},
-                ann,
-            )[0],
-            200,
-        )
+        self.summary(ann, "pv=aaaa0000 use:vf-vote=4")
         self.app.flush_summaries(stopping=True)
         lines = self.summary_batches()
         self.assertEqual(len(lines), 2, lines)
@@ -3197,20 +3100,10 @@ class TestClientLog(LogCase):
         _, ann = self.join("Ann")
         _, bo = self.join("Bo")
         for msg in ("pv=aaaa0000 gap=10", "pv=aaaa0000 use:vf-chat=1"):
-            self.assertEqual(
-                self.post("/api/client-log", {**self.SUMMARY, "message": msg}, ann)[0],
-                200,
-            )
+            self.summary(ann, msg)
         self.app.flush_summaries()
         self.assertNotIn(" summary-batch ", self.log_text())
-        self.assertEqual(
-            self.post(
-                "/api/client-log",
-                {**self.SUMMARY, "message": "pv=bbbb0000 use:vf-chat=2"},
-                bo,
-            )[0],
-            200,
-        )
+        self.summary(bo, "pv=bbbb0000 use:vf-chat=2")
         self.app.flush_summaries()
         line, counts, pairs = self.batch()
         self.assertIn(" summary-batch summaries=3 dropped=0 ", line)
@@ -3226,12 +3119,7 @@ class TestClientLog(LogCase):
 
     def test_the_owners_own_summaries_are_written_alone(self):
         """The owner's summaries are the reader's own: a batch with no guest's is written."""
-        code, _, _ = self.post(
-            "/api/client-log",
-            {**self.SUMMARY, "message": "pv=cccc0000 owner=1 use:vf-gear=1"},
-            self.owner,
-        )
-        self.assertEqual(code, 200)
+        self.summary(self.owner, "pv=cccc0000 owner=1 use:vf-gear=1")
         self.app.flush_summaries()
         self.assertEqual(
             self.batch()[1:], ({"use:vf-gear": 1}, [["pv=cccc0000 owner=1", "phone"]])
@@ -3259,28 +3147,10 @@ class TestClientLog(LogCase):
         anything but a vf- or core- component (text, a name, digits) is dropped."""
         pid, ann = self.join("Ann")
         _, bo = self.join("Bo")
-        self.assertEqual(
-            self.post(
-                "/api/client-log",
-                {
-                    **self.SUMMARY,
-                    "message": "pv=aaaa0000 use:vf-chat=2 use:vf-keysbtn=1 use:Quillon=4 use:vf-x1=1",
-                },
-                ann,
-            )[0],
-            200,
+        self.summary(
+            ann, "pv=aaaa0000 use:vf-chat=2 use:vf-keysbtn=1 use:Quillon=4 use:vf-x1=1"
         )
-        self.assertEqual(
-            self.post(
-                "/api/client-log",
-                {
-                    **self.SUMMARY,
-                    "message": "pv=bbbb0000 use:vf-chat=3 use:core-records=1",
-                },
-                bo,
-            )[0],
-            200,
-        )
+        self.summary(bo, "pv=bbbb0000 use:vf-chat=3 use:core-records=1")
         self.app.flush_summaries()
         line, counts, pairs = self.batch()
         self.assertEqual(
@@ -3295,17 +3165,8 @@ class TestClientLog(LogCase):
         _, ann = self.join("Ann")
         _, bo = self.join("Bo")
         msg = "pv=aaaa0000 rage:vf-vote=1 dead:vf-pencil=2 rage:Send_it=1 dead:vf-Hello=1 rage:vf-vote=x"
-        self.assertEqual(
-            self.post("/api/client-log", {**self.SUMMARY, "message": msg}, ann)[0], 200
-        )
-        self.assertEqual(
-            self.post(
-                "/api/client-log",
-                {**self.SUMMARY, "message": "pv=aaaa0000 rage:vf-vote=2"},
-                bo,
-            )[0],
-            200,
-        )
+        self.summary(ann, msg)
+        self.summary(bo, "pv=aaaa0000 rage:vf-vote=2")
         self.app.flush_summaries()
         line, counts, pairs = self.batch()
         self.assertEqual(counts, {"dead:vf-pencil": 2, "rage:vf-vote": 3})
@@ -3335,7 +3196,7 @@ class TestClientLog(LogCase):
             [self.post("/api/client-log", self.ENTRY, bo)[0] for _ in range(20)],
             [200] * 20,
         )
-        self.assertEqual(self.post("/api/client-log", self.SUMMARY, bo)[0], 200)
+        self.logged(bo, self.SUMMARY)
 
     def test_client_entries_rotate_with_the_log_at_its_size(self):
         d = tmpdir(self)
@@ -3386,16 +3247,10 @@ class TestFaultSpike(LogCase):
 
     def spikes(self):
         with self.app.session._lock:
-            return [
-                e
-                for e in self.app.session.state["log"]["events"]
-                if e["kind"] == "fault-spike"
-            ]
+            return self.events("fault-spike")
 
     def fault(self, headers, body=None):
-        self.assertEqual(
-            self.post("/api/client-log", body or self.PLANTED, headers)[0], 200
-        )
+        self.logged(headers, body or self.PLANTED)
 
     def test_the_constants_are_the_decided_values(self):
         self.assertEqual(
@@ -3492,13 +3347,7 @@ class TestFaultSpike(LogCase):
         _, guest = self.join("Ann")
         for _ in range(server.SPIKE_THRESHOLD):
             self.fault(guest, {**self.PLANTED, "kind": "api", "code": "network"})
-        code, _, out = call(
-            self.app.control_port,
-            "GET",
-            "/api/wait?after=handled&timeout=5",
-            headers={"X-Shared-Token": self.app.hub.token},
-            timeout=20,
-        )
+        code, _, out = self.control_get("/api/wait?after=handled&timeout=5", timeout=20)
         self.assertEqual(code, 200)
         self.assertEqual(
             [(e["kind"], e["fault"]) for e in out["events"]], [("fault-spike", "api")]
@@ -3511,17 +3360,13 @@ class TestHostHealth(LogCase):
 
     def test_the_owner_reads_the_summary_and_its_sections(self):
         _, ann = self.join("Ann")
-        self.assertEqual(
-            self.post(
-                "/api/client-log",
-                {
-                    "kind": "error",
-                    "message": "TypeError: x is undefined",
-                    "fp": "1a2b3c4d",
-                },
-                ann,
-            )[0],
-            200,
+        self.logged(
+            ann,
+            {
+                "kind": "error",
+                "message": "TypeError: x is undefined",
+                "fp": "1a2b3c4d",
+            },
         )
         code, _, out = self.get(server.HEALTH, self.owner)
         self.assertEqual(code, 200, out)
@@ -4192,15 +4037,11 @@ class TestLiveRoutes(ServerCase):
         self.assertEqual(server.ROUTES["/api/live/stop"], ("owner", "stop_live"))
 
 
-class TestConnectYourClaude(ServerCase):
-    """Phase 8 (R2-12, C18-C20): a guest's `runner: self` request runs on their own Claude through the four
-    /api/mine/requests* routes. It never reaches the owner's queue or the control channel, and only the requester's
-    own secret reads, claims, answers or fails it. Expected values come from the Design's request rules and routes."""
-
+class SelfRequestCase(ServerCase):
     def setUp(self):
         super().setUp()
         self.open_round("Q1")
-        _, self.ann = self.join("Ann")
+        self.ann_pid, self.ann = self.join("Ann")
         _, self.bo = self.join("Bo")
         code, _, out = self.post(
             "/api/request",
@@ -4215,13 +4056,21 @@ class TestConnectYourClaude(ServerCase):
         self.assertEqual(code, 200, out)
         self.rid = out["id"]
 
-    def control(self, path):
-        return call(
-            self.app.control_port,
-            "GET",
-            path,
-            headers={"X-Shared-Token": self.app.hub.token},
-        )
+    def assert_mine_routes_refuse(self, who: dict[str, str]) -> None:
+        for path, body in (
+            ("claim", {"id": self.rid}),
+            ("result", own_result(self.rid, "Bo's answer.")),
+            ("fail", {"id": self.rid, "reason": "Mine now."}),
+        ):
+            with self.subTest(path=path, who=sorted(who)):
+                code, _, out = self.post(f"/api/mine/requests/{path}", body, who)
+                self.assertEqual((code, out["error"]), (404, "no-such-request"))
+
+
+class TestConnectYourClaude(SelfRequestCase):
+    """Phase 8 (R2-12, C18-C20): a guest's `runner: self` request runs on their own Claude through the four
+    /api/mine/requests* routes. It never reaches the owner's queue or the control channel, and only the requester's
+    own secret reads, claims, answers or fails it. Expected values come from the Design's request rules and routes."""
 
     def test_a_self_request_answered_through_the_mine_routes_makes_no_control_event(
         self,
@@ -4229,16 +4078,14 @@ class TestConnectYourClaude(ServerCase):
         self.assertEqual(
             self.post("/api/mine/requests/claim", {"id": self.rid}, self.ann)[0], 200
         )
-        body = {
-            "id": self.rid,
-            "summary": "The address step.",
-            "sources": [{"title": "Notes", "url": "https://example.com/n"}],
-            "report": "",
-            "used": [],
-            "why": "Mine.",
-        }
+        body = own_result(
+            self.rid,
+            "The address step.",
+            sources=[{"title": "Notes", "url": "https://example.com/n"}],
+            why="Mine.",
+        )
         self.assertEqual(self.post("/api/mine/requests/result", body, self.ann)[0], 200)
-        code, _, status = self.control("/api/status")
+        code, _, status = self.control_get("/api/status")
         self.assertEqual(
             (code, status["unhandled"], status["queue"]["requests"]), (200, 0, 0)
         )
@@ -4254,36 +4101,16 @@ class TestConnectYourClaude(ServerCase):
         )
         self.assertNotIn("Q1", self.get("/api/state", self.bo)[2]["results"])
         (res,) = self.get("/api/state", self.ann)[2]["results"]["Q1"]
-        self.assertEqual(
-            self.post(
-                "/api/request/act", {"action": "publish", "id": res["id"]}, self.owner
-            )[0],
-            200,
-        )
+        self.publish(res["id"])
         (res,) = self.get("/api/state", self.bo)[2]["results"]["Q1"]
         self.assertEqual(
             (res["summary"], res["by"]["kind"]), ("The address step.", "guest-claude")
         )
 
     def test_another_persons_secret_cannot_read_claim_answer_or_fail_it(self):
-        body = {
-            "id": self.rid,
-            "summary": "Bo's answer.",
-            "sources": [],
-            "report": "",
-            "used": [],
-            "why": "",
-        }
         for who in (self.bo, self.owner):
             self.assertEqual(self.get("/api/mine/requests", who)[2]["requests"], [])
-            for path, b in (
-                ("claim", {"id": self.rid}),
-                ("result", body),
-                ("fail", {"id": self.rid, "reason": "Mine now."}),
-            ):
-                with self.subTest(path=path, who=sorted(who)):
-                    code, _, out = self.post(f"/api/mine/requests/{path}", b, who)
-                    self.assertEqual((code, out["error"]), (404, "no-such-request"))
+            self.assert_mine_routes_refuse(who)
         self.assertNotIn(
             "Which step drops most?", json.dumps(self.get("/api/state", self.bo)[2])
         )
@@ -4316,28 +4143,13 @@ class TestConnectYourClaude(ServerCase):
         self.assertEqual((code, out["error"]), (429, "slow-down"))
 
 
-class TestWatcherKey(ServerCase):
+class TestWatcherKey(SelfRequestCase):
     """Fix 3 of the Phase 8 security review: what a guest pastes into their own Claude is a watcher key, not their
     session secret. It works on GET /api/mine/requests and the three POST /api/mine/requests/* routes only, for its own
     person's requests, until revoked; every other route answers 401 to it. Expected values: the review's requirements."""
 
     def setUp(self):
         super().setUp()
-        self.open_round("Q1")
-        self.ann_pid, self.ann = self.join("Ann")
-        _, self.bo = self.join("Bo")
-        code, _, out = self.post(
-            "/api/request",
-            {
-                "qid": "Q1",
-                "kind": "ask",
-                "text": "Which step drops most?",
-                "runner": "self",
-            },
-            self.ann,
-        )
-        self.assertEqual(code, 200, out)
-        self.rid = out["id"]
         code, _, out = self.post("/api/watcher", {}, self.ann)
         self.assertEqual(code, 200, out)
         self.key = {"X-Watcher-Key": out["token"]}
@@ -4349,14 +4161,7 @@ class TestWatcherKey(ServerCase):
         self.assertEqual(
             self.post("/api/mine/requests/claim", {"id": self.rid}, self.key)[0], 200
         )
-        body = {
-            "id": self.rid,
-            "summary": "The address step.",
-            "sources": [],
-            "report": "",
-            "used": [],
-            "why": "",
-        }
+        body = own_result(self.rid, "The address step.")
         self.assertEqual(self.post("/api/mine/requests/result", body, self.key)[0], 200)
         self.assertNotIn(
             self.token, (self.d / "state.json").read_text(encoding="utf-8")
@@ -4432,25 +4237,10 @@ class TestWatcherKey(ServerCase):
         self.assertEqual((code, out["error"]), (403, "guests-only"))
 
     def test_another_persons_watcher_key_cannot_touch_these_requests(self):
-        code, _, out = self.post("/api/watcher", {}, self.bo)
+        out = self.post("/api/watcher", {}, self.bo)[2]
         bo_key = {"X-Watcher-Key": out["token"]}
         self.assertEqual(self.get("/api/mine/requests", bo_key)[2]["requests"], [])
-        body = {
-            "id": self.rid,
-            "summary": "Bo's answer.",
-            "sources": [],
-            "report": "",
-            "used": [],
-            "why": "",
-        }
-        for path, b in (
-            ("claim", {"id": self.rid}),
-            ("result", body),
-            ("fail", {"id": self.rid, "reason": "Mine now."}),
-        ):
-            with self.subTest(path=path):
-                code, _, out = self.post(f"/api/mine/requests/{path}", b, bo_key)
-                self.assertEqual((code, out["error"]), (404, "no-such-request"))
+        self.assert_mine_routes_refuse(bo_key)
 
 
 class TestReports(ServerCase):
@@ -4503,13 +4293,7 @@ class TestReports(ServerCase):
             "/api/report/act", {"id": "F1", "action": "ask"}, self.owner
         )
         self.assertEqual((code, out["asked"]), (200, True), out)
-        code, _, out = call(
-            self.app.control_port,
-            "GET",
-            "/api/wait?after=handled&timeout=5",
-            headers={"X-Shared-Token": self.app.hub.token},
-            timeout=20,
-        )
+        code, _, out = self.control_get("/api/wait?after=handled&timeout=5", timeout=20)
         self.assertEqual(
             [(e["kind"], e["report"], e["qid"], e["text"]) for e in out["events"]],
             [("report-filed", "F1", "Q1", "Send does nothing")],
@@ -4806,11 +4590,7 @@ class TestUploads(ServerCase):
         self.assertEqual(
             (self.d / "uploads" / "accepted" / stored).read_bytes(), self.DATA
         )
-        ev = [
-            e
-            for e in self.app.session.state["log"]["events"]
-            if e["kind"] == "upload-received"
-        ]
+        ev = self.events("upload-received")
         self.assertEqual(
             [(e["upload"], e["file"], e["stored"], e["qid"]) for e in ev],
             [(uid, "funnel.pdf", f"uploads/accepted/{stored}", "Q1")],
@@ -4835,11 +4615,7 @@ class TestUploads(ServerCase):
         self.assertEqual(self.mine(self.ann, uid)["status"]["kind"], "failed")
         self.assertEqual((self.files("pending"), self.files("accepted")), ([], []))
         self.assertEqual(
-            [
-                e
-                for e in self.app.session.state["log"]["events"]
-                if e["kind"] == "upload-received"
-            ],
+            self.events("upload-received"),
             [],
         )
 
@@ -5169,6 +4945,15 @@ class TestDiscussion(ServerCase):
         self.ann_pid, self.ann = self.join("Ann")
         self.bo_pid, self.bo = self.join("Bo")
 
+    def hide(
+        self, cid: str, on: bool = True, who: dict[str, str] | None = None
+    ) -> tuple[int, dict[str, str], Any]:
+        return self.post(
+            "/api/discussion/hide",
+            {"qid": "Q1", "id": cid, "on": on},
+            who or self.owner,
+        )
+
     def say(self, who, text, qid="Q1"):
         code, _, out = self.post("/api/discussion", {"qid": qid, "text": text}, who)
         self.assertEqual(code, 200, out)
@@ -5193,9 +4978,7 @@ class TestDiscussion(ServerCase):
             code, _, out = self.post(path, {"qid": "Q1", "id": cid, **body}, self.bo)
             self.assertEqual((code, out["error"]), (404, "not-found"), path)
         self.assertEqual(
-            self.post(
-                "/api/discussion/hide", {"qid": "Q1", "id": cid, "on": True}, self.bo
-            )[2]["error"],
+            self.hide(cid, who=self.bo)[2]["error"],
             "owner-only",
         )
         self.assertEqual(
@@ -5227,7 +5010,7 @@ class TestDiscussion(ServerCase):
         (c,) = self.comments(self.bo)
         self.assertEqual(c["text"], "Second thought")
         self.assertIn("edited", c)
-        time.sleep(1.05)
+        time.sleep(PAST_WRITE)
         rev = self.app.session.state["rev"]
         self.assertEqual(
             self.post(
@@ -5247,7 +5030,7 @@ class TestDiscussion(ServerCase):
             self.post("/api/discussion/delete", {"qid": "Q1", "id": cid}, self.ann)[0],
             429,
         )
-        time.sleep(1.05)
+        time.sleep(PAST_WRITE)
         self.assertEqual(
             self.post("/api/discussion/delete", {"qid": "Q1", "id": cid}, self.ann)[0],
             404,
@@ -5258,9 +5041,7 @@ class TestDiscussion(ServerCase):
     ):
         cid = self.say(self.ann, "Off topic")["id"]
         keep = self.say(self.bo, "On topic")["id"]
-        code, _, out = self.post(
-            "/api/discussion/hide", {"qid": "Q1", "id": cid, "on": True}, self.owner
-        )
+        code, _, out = self.hide(cid)
         self.assertEqual((code, out["hidden"]), (200, True))
         self.assertEqual([c["id"] for c in self.comments(self.bo)], [keep])
         self.assertNotIn("Off topic", json.dumps(self.get("/api/state", self.bo)[2]))
@@ -5272,19 +5053,15 @@ class TestDiscussion(ServerCase):
             [(c["id"], "hidden" in c) for c in self.comments(self.ann)],
             [(cid, True), (keep, False)],
         )
-        time.sleep(1.05)
+        time.sleep(PAST_WRITE)
         rev = self.app.session.state["rev"]
         self.assertEqual(
-            self.post(
-                "/api/discussion/hide", {"qid": "Q1", "id": cid, "on": True}, self.owner
-            )[2]["hidden"],
+            self.hide(cid)[2]["hidden"],
             True,
         )
         self.assertEqual(self.app.session.state["rev"], rev)
-        time.sleep(1.05)
-        self.post(
-            "/api/discussion/hide", {"qid": "Q1", "id": cid, "on": False}, self.owner
-        )
+        time.sleep(PAST_WRITE)
+        self.hide(cid, on=False)
         self.assertEqual([c["id"] for c in self.comments(self.bo)], [cid, keep])
 
     def test_each_route_takes_one_write_a_second_per_person(self):
@@ -5315,7 +5092,7 @@ class TestDiscussion(ServerCase):
             )[0],
             400,
         )
-        time.sleep(1.05)
+        time.sleep(PAST_WRITE)
         rev = self.app.session.state["rev"]
         self.post(
             "/api/discussion/react",
@@ -5344,7 +5121,7 @@ class TestDiscussion(ServerCase):
             self.get("/api/state", self.bo)[2]["me"]["discussionSeen"],
             {"Q1": at[first]},
         )
-        time.sleep(1.05)
+        time.sleep(PAST_WRITE)
         rev = self.app.session.state["rev"]
         self.assertEqual(
             self.post("/api/discussion/read", {"qid": "Q1", "at": at[first]}, self.bo)[
@@ -5353,7 +5130,7 @@ class TestDiscussion(ServerCase):
             False,
         )
         self.assertEqual(self.app.session.state["rev"], rev)
-        time.sleep(1.05)
+        time.sleep(PAST_WRITE)
         self.post("/api/discussion/read", {"qid": "Q1", "at": 9e12}, self.bo)
         self.assertEqual(
             self.get("/api/state", self.bo)[2]["me"]["discussionSeen"],
@@ -5425,15 +5202,9 @@ class TestDiscussion(ServerCase):
         self.say(self.ann, "Pin it on phones")
         hidden = self.say(self.bo, "Off topic")["id"]
         self.say(self.owner, "@Claude check the big shops")
-        self.post(
-            "/api/discussion/hide", {"qid": "Q1", "id": hidden, "on": True}, self.owner
-        )
+        self.hide(hidden)
         self.post("/api/round/send", {}, self.owner)
-        ev = next(
-            e
-            for e in self.app.session.state["log"]["events"]
-            if e["kind"] == "round-sent"
-        )
+        ev = self.events("round-sent")[0]
         q1 = next(q for q in ev["digest"]["questions"] if q["id"] == "Q1")
         self.assertEqual(
             q1["discussion"],
@@ -5445,10 +5216,7 @@ class TestDiscussion(ServerCase):
         self.assertNotIn(
             "discussion", next(q for q in ev["digest"]["questions"] if q["id"] == "Q2")
         )
-        self.assertEqual(
-            self.post("/api/session/settings", {"digestNames": True}, self.owner)[0],
-            200,
-        )
+        self.settings(digestNames=True)
         named = next(
             q for q in self.app.session._digest(1)["questions"] if q["id"] == "Q1"
         )["discussion"]
@@ -5461,9 +5229,7 @@ class TestDiscussion(ServerCase):
         self,
     ):
         cid = self.say(self.ann, "Off topic")["id"]
-        self.post(
-            "/api/discussion/hide", {"qid": "Q1", "id": cid, "on": True}, self.owner
-        )
+        self.hide(cid)
         self.assertEqual(
             self.post(
                 "/api/discussion/edit",
@@ -5484,13 +5250,11 @@ class TestDiscussion(ServerCase):
             mock.patch.object(session, "MAX_MY_COMMENTS", 2),
         ):
             cid = self.say(self.ann, "One")["id"]
-            self.post(
-                "/api/discussion/hide", {"qid": "Q1", "id": cid, "on": True}, self.owner
-            )
+            self.hide(cid)
             self.say(self.bo, "Bo's")
-            time.sleep(1.05)
+            time.sleep(PAST_WRITE)
             self.say(self.ann, "Two")
-            time.sleep(1.05)
+            time.sleep(PAST_WRITE)
             code, _, out = self.post(
                 "/api/discussion", {"qid": "Q1", "text": "Three"}, self.ann
             )
@@ -5499,7 +5263,7 @@ class TestDiscussion(ServerCase):
                 "/api/discussion", {"qid": "Q1", "text": "Kim's"}, self.owner
             )
             self.assertEqual((code, out["error"]), (409, "discussion-full"))
-            time.sleep(1.05)
+            time.sleep(PAST_WRITE)
             self.say(self.ann, "On Q2", qid="Q2")
 
     def test_at_claude_past_the_pending_cap_posts_the_comment_and_says_no_request_was_filed(
@@ -5514,7 +5278,7 @@ class TestDiscussion(ServerCase):
                 )[0],
                 200,
             )
-            time.sleep(1.05)
+            time.sleep(PAST_WRITE)
             out = self.say(self.ann, "@Claude and this too?")
         self.assertNotIn("request", out)
         self.assertEqual(out["requestRefused"], "too-many-pending")
@@ -5583,7 +5347,7 @@ class TestDiscussion(ServerCase):
             (out.get("requestRefused"), "request" in out), ("slow-down", False)
         )
         self.assertEqual(len(self.app.session.state["requests"]), 1)
-        time.sleep(1.05)
+        time.sleep(PAST_WRITE)
         self.assertIn("request", self.say(self.bo, "@Claude from Bo"))
         self.assertEqual(
             self.post(
@@ -5599,7 +5363,7 @@ class TestDiscussion(ServerCase):
         self.assertEqual(self.get("/api/state", self.bo)[2]["me"]["discussionSeen"], {})
         at = {c["text"]: c["at"] for c in self.app.session.state["discussions"]["Q1"]}
         self.post("/api/discussion/read", {"qid": "Q1", "at": at["Two"]}, self.bo)
-        time.sleep(1.05)
+        time.sleep(PAST_WRITE)
         self.say(self.bo, "Three")
         three = self.app.session.state["discussions"]["Q1"][-1]["at"]
         self.assertEqual(
@@ -5608,9 +5372,7 @@ class TestDiscussion(ServerCase):
 
     def test_a_hidden_comment_names_no_removed_person_in_the_snapshot(self):
         cid = self.say(self.ann, "Ask @Bo")["id"]
-        self.post(
-            "/api/discussion/hide", {"qid": "Q1", "id": cid, "on": True}, self.owner
-        )
+        self.hide(cid)
         self.assertEqual(
             self.post(
                 "/api/person/remove", {"pid": self.bo_pid, "on": True}, self.owner
@@ -5618,19 +5380,15 @@ class TestDiscussion(ServerCase):
             200,
         )
         self.assertNotIn(self.bo_pid, self.get("/api/state", self.owner)[2]["mentions"])
-        time.sleep(1.05)
-        self.post(
-            "/api/discussion/hide", {"qid": "Q1", "id": cid, "on": False}, self.owner
-        )
+        time.sleep(PAST_WRITE)
+        self.hide(cid, on=False)
         self.assertIn(self.bo_pid, self.get("/api/state", self.owner)[2]["mentions"])
 
     def test_reading_stops_at_the_newest_comment_this_viewer_sees(self):
         self.say(self.ann, "One")
         time.sleep(0.01)
         cid = self.say(self.bo, "Two")["id"]
-        self.post(
-            "/api/discussion/hide", {"qid": "Q1", "id": cid, "on": True}, self.owner
-        )
+        self.hide(cid)
         self.post("/api/discussion/read", {"qid": "Q1", "at": 9e12}, self.ann)
         one = self.app.session.state["discussions"]["Q1"][0]["at"]
         self.assertEqual(
@@ -5666,11 +5424,7 @@ class TestDiscussion(ServerCase):
 
     def test_hiding_a_comment_declines_its_waiting_request(self):
         out = self.say(self.ann, "@Claude what do shops do?")
-        self.post(
-            "/api/discussion/hide",
-            {"qid": "Q1", "id": out["id"], "on": True},
-            self.owner,
-        )
+        self.hide(out["id"])
         req = next(
             r for r in self.app.session.state["requests"] if r["id"] == out["request"]
         )
@@ -5702,7 +5456,56 @@ class TestDiscussion(ServerCase):
         self.assertIn("Q1", self.get("/api/state", self.ann)[2]["me"]["discussionSeen"])
 
 
-class TestGeneralAsk(ServerCase):
+class RequestCase(ServerCase):
+    def ask(self, who, text="How do others do it?", **extra):
+        code, _, out = self.post(
+            "/api/request", {"qid": "Q1", "kind": "ask", "text": text, **extra}, who
+        )
+        self.assertEqual(code, 200, out)
+        return out["id"]
+
+    def go(self, rid):
+        self.assertEqual(
+            self.post("/api/request/act", {"action": "run", "ids": [rid]}, self.owner)[
+                0
+            ],
+            200,
+        )
+
+    def answer(
+        self,
+        rid: str,
+        summary: str = "Most shops pin it.",
+        qid: str | None = "Q1",
+        kind: str = "ask",
+    ) -> dict[str, Any]:
+        op = {
+            "op": "result",
+            "request": rid,
+            "kind": kind,
+            "used": [],
+            "why": "",
+            "summary": summary,
+            "sources": [],
+            "report": "",
+        }
+        code, _, out = self.ops({**op, "qid": qid} if qid else op)
+        self.assertEqual(code, 200, out)
+        return out["results"][0]
+
+    def state(self, who):
+        return self.get("/api/state", who)[2]
+
+    def sees(self, who, summary, where="Q1"):
+        return summary in [
+            x["summary"] for x in self.state(who)["results"].get(where, [])
+        ]
+
+    def status(self, who, rid):
+        return next(i["status"] for i in self.state(who)["inbox"] if i["key"] == rid)
+
+
+class TestGeneralAsk(RequestCase):
     """ "@Claude" in chat, and Ask Claude's "About the whole session", file a request with no question: owner-gated as
     any guest request, answered by the `result` op with no qid, and once shared, Claude's chat message."""
 
@@ -5720,21 +5523,14 @@ class TestGeneralAsk(ServerCase):
     def req(self, rid):
         return next(r for r in self.app.session.state["requests"] if r["id"] == rid)
 
-    def answer(self, rid, summary="Most shops pin it."):
-        code, _, out = self.ops(
-            {
-                "op": "result",
-                "request": rid,
-                "kind": "ask",
-                "used": [],
-                "why": "",
-                "summary": summary,
-                "sources": [],
-                "report": "",
-            }
-        )
-        self.assertEqual(code, 200, out)
-        return out["results"][0]
+    def answer(
+        self,
+        rid: str,
+        summary: str = "Most shops pin it.",
+        qid: str | None = None,
+        kind: str = "ask",
+    ) -> dict[str, Any]:
+        return super().answer(rid, summary, qid, kind)
 
     def test_at_claude_in_chat_files_a_general_ask_that_waits_for_the_owners_run(self):
         out = self.chat(self.ann, "@Claude what have we settled so far?")
@@ -5761,21 +5557,11 @@ class TestGeneralAsk(ServerCase):
         self.assertEqual(
             (run["id"], run.get("qid"), run["scope"]), (out["request"], None, "session")
         )
-        self.assertFalse(
-            [
-                e
-                for e in self.app.session.state["log"]["events"]
-                if e["kind"] == "request-run"
-            ]
-        )
+        self.assertFalse(self.events("request-run"))
         self.post(
             "/api/request/act", {"action": "run", "ids": [out["request"]]}, self.owner
         )
-        (ev,) = [
-            e
-            for e in self.app.session.state["log"]["events"]
-            if e["kind"] == "request-run"
-        ]
+        (ev,) = self.events("request-run")
         self.assertEqual(
             ev["requests"],
             [
@@ -5792,11 +5578,7 @@ class TestGeneralAsk(ServerCase):
     def test_the_owners_own_at_claude_in_chat_runs_at_once(self):
         out = self.chat(self.owner, "@claude sum up the session")
         self.assertEqual(self.req(out["request"])["status"]["kind"], "running")
-        (ev,) = [
-            e
-            for e in self.app.session.state["log"]["events"]
-            if e["kind"] == "request-run"
-        ]
+        (ev,) = self.events("request-run")
         self.assertEqual(
             ev["requests"],
             [
@@ -5830,7 +5612,7 @@ class TestGeneralAsk(ServerCase):
             (self.bo, "Mail x@claude.ai about it"),
         ):
             self.assertNotIn("request", self.chat(who, text), text)
-        time.sleep(1.05)
+        time.sleep(PAST_WRITE)
         self.assertNotIn(
             "request", self.chat(self.ann, "@Claude can you check the copy?")
         )
@@ -5854,7 +5636,7 @@ class TestGeneralAsk(ServerCase):
             (out.get("requestRefused"), "request" in out), ("slow-down", False)
         )
         with mock.patch.object(session, "MAX_PENDING_REQUESTS", 1):
-            time.sleep(1.05)
+            time.sleep(PAST_WRITE)
             out = self.chat(self.ann, "@Claude and this too?")
         self.assertEqual(
             (out.get("requestRefused"), "request" in out), ("too-many-pending", False)
@@ -5868,10 +5650,7 @@ class TestGeneralAsk(ServerCase):
     def test_shared_answer_replies_in_the_chat_thread_and_guests_see_nothing_before_the_share(
         self,
     ):
-        self.assertEqual(
-            self.post("/api/session/settings", {"reviewAnswers": True}, self.owner)[0],
-            200,
-        )
+        self.settings(reviewAnswers=True)
         asked = self.chat(self.ann, "@Claude what have we settled?")
         self.post(
             "/api/request/act", {"action": "run", "ids": [asked["request"]]}, self.owner
@@ -5885,12 +5664,7 @@ class TestGeneralAsk(ServerCase):
         self.assertEqual([x["id"] for x in owner["results"]["session"]], [res["id"]])
         share = next(i for i in owner["inbox"] if i["kind"] == "share")
         self.assertEqual((share.get("qid"), share["scope"]), (None, "session"))
-        self.assertEqual(
-            self.post(
-                "/api/request/act", {"action": "publish", "id": res["id"]}, self.owner
-            )[0],
-            200,
-        )
+        self.publish(res["id"])
         chat = self.get("/api/state", self.bo)[2]["chat"]
         reply = chat[-1]
         self.assertEqual(
@@ -5920,11 +5694,7 @@ class TestGeneralAsk(ServerCase):
             "shared",
         )
         self.post("/api/round/send", {}, self.owner)
-        ev = next(
-            e
-            for e in self.app.session.state["log"]["events"]
-            if e["kind"] == "round-sent"
-        )
+        ev = self.events("round-sent")[0]
         self.assertEqual(
             ev["digest"]["results"],
             [
@@ -5964,7 +5734,7 @@ class TestGeneralAsk(ServerCase):
             )[2]["field"],
             "qid",
         )
-        time.sleep(1.05)
+        time.sleep(PAST_WRITE)
         self.assertEqual(
             self.post(
                 "/api/request",
@@ -5986,7 +5756,7 @@ class TestGeneralAsk(ServerCase):
 
     def test_the_result_op_keeps_a_general_answer_and_a_question_answer_apart(self):
         general = self.chat(self.ann, "@Claude what now?")["request"]
-        time.sleep(1.05)
+        time.sleep(PAST_WRITE)
         on_q1 = self.post(
             "/api/request", {"qid": "Q1", "kind": "ask", "text": "On Q1"}, self.ann
         )[2]["id"]
@@ -6012,9 +5782,7 @@ class TestGeneralAsk(ServerCase):
         self.assertEqual(self.ops({**base, "request": on_q1, "qid": "Q1"})[0], 200)
 
     def test_with_chat_off_a_shared_general_answer_stays_out_of_chat(self):
-        self.assertEqual(
-            self.post("/api/session/settings", {"chat": False}, self.owner)[0], 200
-        )
+        self.settings(chat=False)
         code, _, out = self.post(
             "/api/request",
             {"scope": "session", "kind": "ask", "text": "Where are we?"},
@@ -6047,7 +5815,7 @@ class TestGeneralAsk(ServerCase):
             )[0],
             200,
         )
-        time.sleep(1.05)
+        time.sleep(PAST_WRITE)
         self.assertEqual(
             self.post("/api/chat", {"text": "Thanks", "replyTo": mid}, self.ann)[0], 200
         )
@@ -6085,7 +5853,7 @@ class TestGeneralAsk(ServerCase):
             st["results"]["session"] = st["results"].pop("Q1")
 
 
-class TestSharingDefault(ServerCase):
+class TestSharingDefault(RequestCase):
     """Owner decision 2026-10-19: Claude's answer to a request on a question is shared there when it arrives; Ask
     offers Everyone or Just me; a Just me answer reaches only its asker and the owner until one of them shares it; the
     owner takes any shared answer down; "Review Claude's answers before they are shared" restores the owner's Share."""
@@ -6095,47 +5863,6 @@ class TestSharingDefault(ServerCase):
         self.open_round("Q1")
         self.ann_pid, self.ann = self.join("Ann")
         self.bo_pid, self.bo = self.join("Bo")
-
-    def ask(self, who, text="How do others do it?", **extra):
-        code, _, out = self.post(
-            "/api/request", {"qid": "Q1", "kind": "ask", "text": text, **extra}, who
-        )
-        self.assertEqual(code, 200, out)
-        return out["id"]
-
-    def go(self, rid):
-        self.assertEqual(
-            self.post("/api/request/act", {"action": "run", "ids": [rid]}, self.owner)[
-                0
-            ],
-            200,
-        )
-
-    def answer(self, rid, summary="Most shops pin it.", qid="Q1", kind="ask"):
-        op = {
-            "op": "result",
-            "request": rid,
-            "kind": kind,
-            "used": [],
-            "why": "",
-            "summary": summary,
-            "sources": [],
-            "report": "",
-        }
-        code, _, out = self.ops({**op, "qid": qid} if qid else op)
-        self.assertEqual(code, 200, out)
-        return out["results"][0]
-
-    def state(self, who):
-        return self.get("/api/state", who)[2]
-
-    def sees(self, who, summary, where="Q1"):
-        return summary in [
-            x["summary"] for x in self.state(who)["results"].get(where, [])
-        ]
-
-    def status(self, who, rid):
-        return next(i["status"] for i in self.state(who)["inbox"] if i["key"] == rid)
 
     def titles(self, pid):
         return [
@@ -6151,13 +5878,7 @@ class TestSharingDefault(ServerCase):
         self,
     ):
         rid = self.ask(self.ann)
-        self.assertFalse(
-            [
-                e
-                for e in self.app.session.state["log"]["events"]
-                if e["kind"] == "request-run"
-            ]
-        )
+        self.assertFalse(self.events("request-run"))
         self.go(rid)
         res = self.answer(rid)
         self.assertEqual(res["published"], True)
@@ -6195,11 +5916,7 @@ class TestSharingDefault(ServerCase):
         self.assertNotIn("share", [i["kind"] for i in self.state(self.owner)["inbox"]])
         self.assertEqual(self.app.session.summary()["queue"]["results"], 0)
         self.post("/api/round/send", {}, self.owner)
-        ev = next(
-            e
-            for e in self.app.session.state["log"]["events"]
-            if e["kind"] == "round-sent"
-        )
+        ev = self.events("round-sent")[0]
         self.assertEqual(ev["digest"]["results"], [])
 
     def test_the_asker_shares_their_just_me_answer_later(self):
@@ -6247,12 +5964,7 @@ class TestSharingDefault(ServerCase):
         xid = self.answer(rid, "For the owner.")["id"]
         self.assertTrue(self.sees(self.owner, "For the owner."))
         self.assertFalse(self.sees(self.ann, "For the owner."))
-        self.assertEqual(
-            self.post("/api/request/act", {"action": "publish", "id": xid}, self.owner)[
-                0
-            ],
-            200,
-        )
+        self.publish(xid)
         self.assertTrue(self.sees(self.ann, "For the owner."))
 
     def test_just_me_with_the_askers_own_claude_is_refused(self):
@@ -6315,12 +6027,7 @@ class TestSharingDefault(ServerCase):
             )[2]["error"],
             "wrong-status",
         )
-        self.assertEqual(
-            self.post("/api/request/act", {"action": "publish", "id": xid}, self.owner)[
-                0
-            ],
-            200,
-        )
+        self.publish(xid)
         self.assertTrue(self.sees(self.bo, "Taken down soon."))
 
     def test_taking_down_a_general_answer_takes_its_chat_message_and_quotes_of_it_down(
@@ -6330,7 +6037,7 @@ class TestSharingDefault(ServerCase):
         self.go(out["request"])
         xid = self.answer(out["request"], "Secret-ish summary.", qid=None)["id"]
         mid = self.app.session.state["chat"][-1]["id"]
-        time.sleep(1.05)
+        time.sleep(PAST_WRITE)
         self.assertEqual(
             self.post("/api/chat", {"text": "Thanks", "replyTo": mid}, self.bo)[0], 200
         )
@@ -6349,12 +6056,7 @@ class TestSharingDefault(ServerCase):
         self.assertEqual(chat[-1]["replyTo"]["excerpt"], "Taken down by the host.")
         self.assertNotIn("Secret-ish summary.", json.dumps(self.state(self.bo)))
         self.assertIn(mid, self.app.session._chat_touch)
-        self.assertEqual(
-            self.post("/api/request/act", {"action": "publish", "id": xid}, self.owner)[
-                0
-            ],
-            200,
-        )
+        self.publish(xid)
         chat = self.state(self.bo)["chat"]
         back = next(m for m in chat if m["id"] == mid)
         self.assertEqual(
@@ -6366,7 +6068,7 @@ class TestSharingDefault(ServerCase):
     def test_only_ask_and_research_answers_are_shared_on_arrival(self):
         got = {}
         for kind in ("ask", "research", "explore", "design", "prototype"):
-            time.sleep(1.05)
+            time.sleep(PAST_WRITE)
             rid = self.ask(self.ann, f"A {kind} request", kind=kind)
             self.go(rid)
             got[kind] = self.answer(rid, f"The {kind} answer.", kind=kind)["published"]
@@ -6406,10 +6108,7 @@ class TestSharingDefault(ServerCase):
         self.assertTrue(self.sees(self.ann, "Ann's to keep."))
 
     def test_the_owners_share_route_shares_a_just_me_answer_with_everyone(self):
-        self.assertEqual(
-            self.post("/api/session/settings", {"reviewAnswers": True}, self.owner)[0],
-            200,
-        )
+        self.settings(reviewAnswers=True)
         rid = self.ask(self.ann, "Just for me", audience="me")
         self.go(rid)
         xid = self.answer(rid, "Held, then for all.")["id"]
@@ -6418,10 +6117,7 @@ class TestSharingDefault(ServerCase):
         self.assertTrue(self.sees(self.bo, "Held, then for all."))
 
     def test_with_review_on_every_answer_waits_for_the_owners_share(self):
-        self.assertEqual(
-            self.post("/api/session/settings", {"reviewAnswers": True}, self.owner)[0],
-            200,
-        )
+        self.settings(reviewAnswers=True)
         rid = self.ask(self.ann)
         self.go(rid)
         xid = self.answer(rid, "Held for review.")["id"]
@@ -6431,21 +6127,13 @@ class TestSharingDefault(ServerCase):
         self.assertIn(
             "share:" + xid, [i["key"] for i in self.state(self.owner)["inbox"]]
         )
-        self.assertEqual(
-            self.post("/api/request/act", {"action": "publish", "id": xid}, self.owner)[
-                0
-            ],
-            200,
-        )
+        self.publish(xid)
         self.assertTrue(self.sees(self.bo, "Held for review."))
 
     def test_with_review_on_the_owners_share_sends_a_just_me_answer_to_its_asker_alone(
         self,
     ):
-        self.assertEqual(
-            self.post("/api/session/settings", {"reviewAnswers": True}, self.owner)[0],
-            200,
-        )
+        self.settings(reviewAnswers=True)
         rid = self.ask(self.ann, "Just for me", audience="me")
         self.go(rid)
         xid = self.answer(rid, "Reviewed, then Ann's.")["id"]
@@ -6461,18 +6149,12 @@ class TestSharingDefault(ServerCase):
         self.assertEqual(self.status(self.ann, rid), "answered")
 
     def test_review_turned_off_shares_answers_that_arrive_from_then_on(self):
-        self.assertEqual(
-            self.post("/api/session/settings", {"reviewAnswers": True}, self.owner)[0],
-            200,
-        )
+        self.settings(reviewAnswers=True)
         held = self.ask(self.ann, "first")
         self.go(held)
         self.answer(held, "Still held.")
-        self.assertEqual(
-            self.post("/api/session/settings", {"reviewAnswers": False}, self.owner)[0],
-            200,
-        )
-        time.sleep(1.05)
+        self.settings(reviewAnswers=False)
+        time.sleep(PAST_WRITE)
         later = self.ask(self.ann, "second")
         self.go(later)
         self.answer(later, "Shared at once.")
@@ -6482,18 +6164,9 @@ class TestSharingDefault(ServerCase):
         )
 
 
-class TestMoveRequest(ServerCase):
+class TestMoveRequest(RequestCase):
     """Owner decision R27: Move to puts a request and its result on another question or the whole session; only its
     asker or the owner moves it."""
-
-    ask, go, answer, state, sees, status = (
-        TestSharingDefault.ask,
-        TestSharingDefault.go,
-        TestSharingDefault.answer,
-        TestSharingDefault.state,
-        TestSharingDefault.sees,
-        TestSharingDefault.status,
-    )
 
     def setUp(self):
         super().setUp()
@@ -6515,14 +6188,7 @@ class TestMoveRequest(ServerCase):
         self.assertEqual(
             self.post("/api/mine/requests/claim", {"id": rid}, who)[0], 200
         )
-        body = {
-            "id": rid,
-            "summary": summary,
-            "sources": [],
-            "report": "",
-            "used": [],
-            "why": "",
-        }
+        body = own_result(rid, summary)
         code, _, out = self.post("/api/mine/requests/result", body, who)
         self.assertEqual(code, 200, out)
         return rid, out["id"]
@@ -6618,12 +6284,7 @@ class TestMoveRequest(ServerCase):
         self,
     ):
         rid, xid = self.own_answer(self.ann, "Approved on Q1.")
-        self.assertEqual(
-            self.post("/api/request/act", {"action": "publish", "id": xid}, self.owner)[
-                0
-            ],
-            200,
-        )
+        self.publish(xid)
         self.assertTrue(self.sees(self.bo, "Approved on Q1.", "Q1"))
         self.assertEqual(self.move(rid, self.ann, qid="Q2")[0], 200)
         self.assertFalse(self.sees(self.bo, "Approved on Q1.", "Q2"))
@@ -6632,13 +6293,8 @@ class TestMoveRequest(ServerCase):
             "share:" + xid, [i["key"] for i in self.state(self.owner)["inbox"]]
         )
         self.assertEqual(self.app.session.summary()["queue"]["results"], 1)
-        self.assertEqual(
-            self.post("/api/request/act", {"action": "publish", "id": xid}, self.owner)[
-                0
-            ],
-            200,
-        )
-        time.sleep(1.05)
+        self.publish(xid)
+        time.sleep(PAST_WRITE)
         self.assertEqual(self.move(rid, self.owner, qid="Q1")[0], 200)
         self.assertTrue(self.sees(self.bo, "Approved on Q1.", "Q1"))
         self.assertNotIn(
