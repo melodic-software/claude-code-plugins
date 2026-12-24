@@ -9,6 +9,7 @@ import contextlib
 import json
 import re
 import sys
+import textwrap
 from collections.abc import Iterator, Sequence
 from pathlib import Path, PurePath, PureWindowsPath
 from typing import Any, cast
@@ -230,6 +231,40 @@ def frontmatter(path: str | Path) -> dict[str, Any]:
     return {} if block is None else top_level_fields(block)
 
 
+def _block_scalar(text: str, key: str) -> str | None:
+    found = re.search(
+        rf"^{key}:[ \t]*([|>])([-+0-9]*)[ \t]*(?:#.*)?\n((?:[ \t]+.*\n?|\n)+)",
+        text,
+        re.MULTILINE,
+    )
+    if not found:
+        return None
+    style, header, body = found.groups()
+    lines = textwrap.dedent(body).strip("\n").splitlines()
+    end = "" if "-" in header else "\n"
+    content = "\n".join(lines)
+    if style == ">":
+        content = re.sub(r"\n(\n*)", lambda m: m.group(1) or " ", content)
+    return content + end
+
+
+def _yaml_scalar(text: str, key: str, value: str) -> str | None:
+    if value.startswith(("|", ">")):
+        return _block_scalar(text, key)
+    quoted = re.fullmatch(r"""('(?:[^']|'')*'|"(?:[^"\\]|\\.)*")(?:\s+#.*)?""", value)
+    if not quoted:
+        if value.startswith(("'", '"')):
+            return value.strip(value[0])
+        return re.split(r"(?:^|\s+)#", value, maxsplit=1)[0]
+    scalar = quoted.group(1)
+    if scalar.startswith("'"):
+        return scalar[1:-1].replace("''", "'")
+    try:
+        return str(json.loads(scalar, strict=False))
+    except ValueError:
+        return scalar[1:-1]
+
+
 def top_level_fields(text: str) -> dict[str, Any]:
     tags: list[str] = []
     fields: dict[str, Any] = {"tags": tags}
@@ -247,7 +282,7 @@ def top_level_fields(text: str) -> dict[str, Any]:
             tags = [t.strip().strip("'\"") for t in value.strip("[]").split(",")]
             fields["tags"] = tags
         elif key == "description":
-            fields["description"] = value.strip("'\"")
+            fields["description"] = _yaml_scalar(text, key, value) or ""
     return fields
 
 
@@ -266,14 +301,7 @@ def grader_input_match(
     pair = re.search(r"^input_match:\s*(.+?)\s*$", block, re.MULTILINE)
     if not pair:
         return None
-    value = pair.group(1)
-    if value.startswith('"'):
-        try:
-            loaded = json.loads(value)
-            return loaded if isinstance(loaded, str) else value.strip('"')
-        except ValueError:
-            return value.strip('"')
-    return value.strip("'")
+    return _yaml_scalar(block, CONFIG_INPUT_MATCH, pair.group(1))
 
 
 def targets_own_skills(pattern: str, root: str | None) -> bool:
