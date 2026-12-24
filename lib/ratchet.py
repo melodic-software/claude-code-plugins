@@ -114,6 +114,10 @@ COUNTED = (
     r"(?:findings?|diagnostics?|issues?|problems?|alerts?|events?|spans?|traces?|calls?"
     r"|annotations?|messages?|records?|entries|logs?|lines?|statements?)"
 )
+NOT_A_RULE = (
+    r"(?<![\w./-])(?:hooks?|checks?|scripts?|commands?|process(?:es)?|spawns?|sessions?"
+    r"|(?:one|per|each|every|an?)\s+(?!(?:rule|violation)\b)\w+)"
+)
 WARN_IN_ANOTHER_SENSE = re.compile(
     rf"""
     \b(?:{COUNTED}|(?:no|fewer|of)\ (?:(?:new|more)\ )?rules?)
@@ -125,7 +129,11 @@ WARN_IN_ANOTHER_SENSE = re.compile(
         (?:(?:at|on|to)\s+)?{WARN}
     | \b(?:was|were|previously|formerly)\s+at\s+{WARN}
     | \bmode\s*[=:]?\s*{WARN}
-    | (?<!\brule\ is\ in\ )(?<!\brule\ runs\ in\ ){WARN}\s+(?:mode|path|branch)\b
+    | {WARN}\s+(?:path|branch)\b
+    | {NOT_A_RULE}\s+(?:(?:that|which)\s+)?(?:(?:still|only|currently)\s+)?
+        (?:(?:is|are|runs?|stays?|remains?)\s+)?(?:still\s+)?
+        in\s+(?:the\s+)?{WARN}\s+mode\b
+    | (?<!["'`])(?<!\b(?:in|at|on|to)\ )(?<!\bin\ the\ )(?<![:=]\ ){WARN}\s+mode\b
     | \b(?:hooks?|checks?|scripts?|that|which|enough\ to
         |(?:blocks?|exits?|fails?|stops?)\ on)\s+{WARN}
     | (?<!\bat\ ){WARN}\s+(?:the|an?|about|that|them|users?|people|once|twice)\b
@@ -142,6 +150,7 @@ RULE_AT_WARN = re.compile(
         \s+(?:the\s+|an?\s+)?{WARN}
     | \b(?:severity|level)[\s=:]+(?:of\s+)?{WARN}
     | {WARN}[\s-](?:severity|level|only)\b
+    | \b(?:in|at|on|to)\s+(?:the\s+)?{WARN}\s+mode\b
     """,
     re.IGNORECASE | re.VERBOSE,
 )

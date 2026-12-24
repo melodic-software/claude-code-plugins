@@ -2,13 +2,19 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
-from collections.abc import Iterator
+from collections.abc import Generator
 from pathlib import Path
+
+for _git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
+    os.environ.pop(_git_var, None)
+os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
 RATCHET = Path(__file__).with_name("ratchet.py")
 NEEDS_END_DATE = (
@@ -49,6 +55,15 @@ NEEDS_END_DATE = (
     "no new no-print findings at warn for now",
     "no-print severity: warning",
     "the rule runs in warn mode",
+    "no-print runs in warn mode until the team decides",
+    "no-print is in warn mode",
+    "no-print stays in `warn` mode for now",
+    "keep no-print in warn mode",
+    "no-print set to warn mode",
+    "no-print runs in warning mode",
+    "no-script runs in warn mode",
+    "every rule runs in warn mode",
+    "no new no-print violations in warn mode",
     "no-print is warn-only until we decide",
     'no new violations (no-print = "warn" in lint.toml)',
     "no new violations - warn, date to be decided",
@@ -93,6 +108,10 @@ ALLOWED = (
     "no new Kubernetes events at warning level",
     "no new telemetry events at level warn",
     "one spawn per hook in warn mode",
+    "one spawn per edit in warn mode",
+    "one spawn when the hook runs in warn mode",
+    "one spawn per hook that is in warning mode",
+    "no extra spawn for warn mode",
     "no new warn-only rules",
     "one spawn when a hook blocks on warn",
     "the hook is warning the user once",
@@ -164,7 +183,7 @@ def per_file(goal: str) -> dict[str, object]:
 
 
 @contextlib.contextmanager
-def merged(counter: dict[str, object]) -> Iterator[Path]:
+def merged(counter: dict[str, object]) -> Generator[Path, None, None]:
     with tempfile.TemporaryDirectory() as work:
         file = Path(work, "ratchets.json")
         write(file, counter)
