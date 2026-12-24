@@ -230,6 +230,7 @@ grep -rn --include=*.md --exclude-dir=node_modules .githooks .; python3 w.py
 diff -u --recursive .githooks a; python3 w.py
 git diff --cached --name-only -- .githooks; python3 w.py
 ls -la .githooks; python3 w.py
+ls --color=never .githooks; python3 w.py
 git log --oneline --follow -5 -- .githooks/pre-commit; python3 w.py
 find . -path ./.githooks -name x; python3 w.py {a,b}.py
 if grep -q .githooks README.md; then python3 w.py; fi

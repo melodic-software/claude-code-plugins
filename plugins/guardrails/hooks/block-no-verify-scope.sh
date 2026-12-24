@@ -44,7 +44,7 @@ def quiet:
   (.[0] | stat) as $c | .[1:] as $a
   | if $c | IN("cat", "head", "tail", "wc", "cmp", "sha256sum", "shellcheck", "true", "false", ":", "pwd", "sleep", "which", "test", "[",
       "sort", "sed", "command") then true
-    elif $c | IN("ls", "du") then ($a | longs("all|almost-all|recursive|directory|human-readable|size|total|summarize|max-depth"))
+    elif $c | IN("ls", "du") then ($a | longs("all|almost-all|recursive|directory|human-readable|size|total|summarize|max-depth|colou?r"))
     elif $c | IN("grep", "egrep", "fgrep") then ($a | longs("ignore-case|line-number|recursive|include|exclude|exclude-dir|files-with-matches|files-without-match|count|only-matching|extended-regexp|fixed-strings|perl-regexp|word-regexp|line-regexp|invert-match|quiet|silent|no-messages|max-count|after-context|before-context|context|colou?r|with-filename|no-filename|text"))
     elif $c == "rg" then ($a | longs("ignore-case|smart-case|case-sensitive|line-number|no-line-number|hidden|no-ignore|glob|iglob|type|type-not|files|files-with-matches|files-without-match|count|only-matching|fixed-strings|pcre2|multiline|word-regexp|line-regexp|invert-match|quiet|no-messages|max-count|max-depth|after-context|before-context|context|colou?r|heading|no-heading|with-filename|no-filename|follow|text|sort"))
       and ($a | lacks("^-[^-]*r"))
