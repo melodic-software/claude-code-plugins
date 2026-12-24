@@ -284,8 +284,7 @@ date "+open('.git/hooks/x','w')"; python3 w.py
 basename "open('.git/hooks/x','w')"; python3 w.py
 realpath "open('.git/hooks/x','w')"; python3 w.py
 jq -n '"open(\".git/hooks/x\")"'; python3 w.py
-stat -c "open('.git/hooks/x','w')" a; python3 w.py
-stat --printf "open('.git/hooks/x','w')" a; python3 w.py
+stat -f "open('.git/hooks/x','w')" a; python3 w.py
 find . -printf "open('.git/hooks/x','w')"; python3 w.py
 ls --time-style="+open('.git/hooks/x','w')" -l; python3 w.py
 du --time --time-style="+open('.git/hooks/x','w')" a; python3 w.py
