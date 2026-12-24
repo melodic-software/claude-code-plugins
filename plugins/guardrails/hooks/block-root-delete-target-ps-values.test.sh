@@ -57,6 +57,7 @@ $x='~'; Remove-Item $x -Recurse
 $x=$env:TEMP; Remove-Item $x -Recurse
 $x="$env:TEMP\"; Remove-Item $x -Recurse
 $x="$env:TEMP\*"; Remove-Item $x -Recurse
+$x="$env:TEMP\ "; Remove-Item $x -Recurse
 $x="$env:TEMP\a\..\.."; Remove-Item $x -Recurse
 $x=''; Remove-Item $x -Recurse
 Remove-Item $x -Recurse -Force

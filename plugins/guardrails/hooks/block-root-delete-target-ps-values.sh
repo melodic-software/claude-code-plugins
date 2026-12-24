@@ -316,7 +316,7 @@ rdt_ps_known() {
   rdt_pv_name "$v" 0 || return 1
   for v in "${RDT_PV_OUT[@]}"; do
     case "${v//\\//}" in
-      '' | //* | *['$`']* | *[[:cntrl:]]*) return 1 ;;
+      '' | //* | *' ' | *' /'* | *['$`']* | *[[:cntrl:]]*) return 1 ;;
       [A-Za-z]:/* | /*) ;;
       *:*) return 1 ;;
       *) [[ ! "${COMMAND,,}" =~ $RDT_PV_MOVE_RE ]] || return 1 ;;
