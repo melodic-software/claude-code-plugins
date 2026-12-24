@@ -15,13 +15,10 @@ import { busiestMinute, failed, messageOf, note, stats } from './telemetry.js'
 import { ACCEPT } from './signals.gen.js'
 import { SECOND_STEP_MS, ask, commandScreen, commandSwitch, isDirection } from './values.js'
 
-/** The longest title each place in the room holds. The pennant's lines are capped at what its taper fits at the drawn size. */
 export const TITLE_CAPS = { console: 24, tape: 24, pennant: 12, 'pennant-top': 16 } as const satisfies Record<(typeof TITLE_KEYS)[number], number>
 export type TitleKey = keyof typeof TITLE_CAPS
-/** The most each amount of the look takes, in the numbers a person types. */
 export const MOST = { dim: 80, glass: 95, blur: 40 } as const
 
-/** The titles after /bedroom title KEY TEXT: TEXT capped to fit (the pennant's in capitals, as it is lettered); no TEXT puts the default back. */
 export function withTitle(titles: Titles, key: TitleKey, text: string): Titles {
   const next = { ...titles }
   const trimmed = text.trim()
@@ -38,7 +35,6 @@ export function withTitle(titles: Titles, key: TitleKey, text: string): Titles {
 const PIECE_WORDS = ['time', 'date', 'weather', 'signal', 'hall', 'sound']
 const WORDS = `The switches are ${SWITCHES.join(', ')}; also status, posters, dim, glass, blur, title (console, tape, pennant, pennant-top), shader, instant, sync, stats, calibrate, reset, on, off, ${PIECE_WORDS.join(', ')}, and <setting> default`
 
-/** The status line: what is on and off, the posters and the dim. */
 export function describe(ctx: Ctx): string {
   const state = ctx.saved.state
   const on = SWITCHES.filter(name => state[name])
@@ -57,13 +53,11 @@ async function sync($: EngineInterface, why: string): Promise<void> {
   await ask($, why)
 }
 
-/** Asks for a redraw that /bedroom stats times from now. */
 async function redraw($: EngineInterface, why: string): Promise<void> {
   noteAsked()
   await ask($, why)
 }
 
-/** What `/bedroom WORDS` does and answers. The settings card's buttons call it with the words a person would type, so a button and its command cannot differ. */
 export async function runCommand($: EngineInterface, args: string): Promise<string> {
   await readNow($)
   const ctx = ctxOf($)

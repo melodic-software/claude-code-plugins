@@ -13,7 +13,6 @@ export const DEFAULTS = Object.freeze({
   risk_paths: [".github/workflows/**", "**/hooks/**", "**/migrations/**"],
   opt_in_label: "explain-change",
 });
-/** The config files themselves: a change to one always fires risk-path, whatever risk_paths says. */
 export const CONFIG_PATHS = Object.freeze([
   "docs/conventions/review-digest.yaml",
   "docs/conventions/review-digest.local.yaml",
@@ -37,7 +36,6 @@ export const LEVELS = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
 
 const isCount = (v) => Number.isInteger(v) && v >= 0;
 const isStrings = (v) => Array.isArray(v) && v.every((s) => typeof s === "string" && s !== "");
-/** risk_paths caps: a layer past either bound is ignored whole, so matching cost stays small. */
 export const MAX_RISK_PATHS = 64;
 export const MAX_GLOB_LENGTH = 256;
 const isGlobs = (v) => isStrings(v) && v.length <= MAX_RISK_PATHS && v.every((s) => s.length <= MAX_GLOB_LENGTH);
@@ -72,11 +70,6 @@ export function gitOut(root, args) {
 const git = (root, args) => gitOut(root, args) !== null;
 export const isSha = (v) => typeof v === "string" && /^[0-9a-f]{40}$/.test(v);
 
-/**
- * A reader of team files at the pull request's base commit (`baseRefOid`), which
- * names the base repository's commit even for a fork. Without that commit
- * locally, the reader finds nothing and warns, so defaults apply.
- */
 export function baseReader(root, baseOid, warnings) {
   if (!isSha(baseOid)) {
     warnings.push("team: no baseRefOid in the facts; team layer ignored");
@@ -89,17 +82,10 @@ export function baseReader(root, baseOid, warnings) {
   return { ref: baseOid, root, read: (rel) => gitOut(root, ["show", `${baseOid}:${rel}`]) };
 }
 
-/** Team and personal override apply only inside a working tree that is not home or above it. */
-/** The root a team or personal override layer may come from, or null: never home, above it, or outside a working tree. */
 export function projectRootOf(root) {
   return root && !within(real(homedir()), real(root)) && git(root, ["rev-parse", "--is-inside-work-tree"]) ? root : null;
 }
 
-/**
- * The digest options as the skill passed them, keyed by convention key: an empty value or an
- * unrendered `${user_config.` placeholder is unset. A count reads as a whole number and a list as
- * JSON; anything else stays a string for the key check to name.
- */
 export function userConfigLayer(options) {
   const value = Object.create(null);
   for (const [key, name] of Object.entries(OPTION_NAMES)) {
@@ -117,7 +103,6 @@ export function userConfigLayer(options) {
   return value;
 }
 
-/** One `--setting <option>=<value>` argument into `options`; false when it names no digest option. */
 export function addSetting(options, arg) {
   const eq = typeof arg === "string" ? arg.indexOf("=") : -1;
   const name = eq > 0 ? arg.slice(0, eq) : "";
@@ -128,13 +113,6 @@ export function addSetting(options, arg) {
 
 const COUNT_KEYS = ["max_files", "max_changed_lines"];
 
-/**
- * The team YAML file as a layer object: the records of the shared YAML-subset
- * parser (`lib/yaml-subset.awk`) folded back to keys, lists and, for the count
- * keys, whole numbers. A quoted count reads as a number; the schema, not this
- * reader, is strict about that. A key holding a map reads as an empty object,
- * which no key accepts.
- */
 export function parseYamlLayer(text, label, path, warnings) {
   const parsed = spawnSync("awk", ["-f", YAML_PARSER], { input: text, encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
   if (parsed.error) {
@@ -171,7 +149,6 @@ function readTeamDigest(base, warnings) {
   return parseYamlLayer(yaml, "team", TEAM_YAML, warnings);
 }
 
-/** The review-digest surface, per-key over the shipped defaults. */
 export function resolveDigestConfig(baseOid, options = {}) {
   const warnings = [];
   const config = {};
@@ -206,19 +183,8 @@ export function resolveDigestConfig(baseOid, options = {}) {
   return { config, warnings };
 }
 
-/**
- * Glob matcher: `**` spans directories (`**` + `/` also matches no directory),
- * `*` and `?` stay inside one segment, every other character is literal.
- * It runs the glob as a set of positions over the path, one step per character,
- * so a pattern of many stars costs time linear in the path (times the pattern
- * length), never a regex's backtracking.
- * @param {string} glob
- * @param {{nocase?: boolean}} [options]
- * @returns {{test: (path: string) => boolean}}
- */
 export function globMatcher(glob, { nocase = false } = {}) {
   const fold = (s) => (nocase ? s.toLowerCase() : s);
-  /** @type {{kind: "lit" | "one" | "seg" | "any" | "dirs", ch?: string}[]} */
   const tokens = [];
   const chars = [...glob];
   for (let i = 0; i < chars.length; i += 1) {
@@ -286,13 +252,10 @@ export function globMatcher(glob, { nocase = false } = {}) {
   };
 }
 
-/** A changed path as the triggers compare it: forward slashes, no doubled slash, no leading `./`. */
 export const normPath = (p) => String(p).replace(/\\/g, "/").replace(/\/{2,}/g, "/").replace(/^(\.\/)+/, "");
 
-/** The label names of a facts object, whose labels are strings or `{name}` objects. */
 export const labelNames = (facts) => (Array.isArray(facts.labels) ? facts.labels : []).map((l) => (typeof l === "string" ? l : l?.name));
 
-/** The facts object on stdin, or null after `name` reports why it is unusable. */
 export function readFacts(name) {
   let facts;
   try {
@@ -306,12 +269,6 @@ export function readFacts(name) {
   return null;
 }
 
-/**
- * The review-digest triggers that fire for a set of facts, and the counts they read.
- * @param {{files?: {path?: string, additions?: number, deletions?: number}[], additions?: number, deletions?: number, labels?: ({name?: string}|string)[]}} facts
- * @param {string} blastRadius LOW to CRITICAL, or "" when none was assessed
- * @param {Record<string, {value: unknown}>} config
- */
 export function triggers(facts, blastRadius, config) {
   const value = (key) => config[key].value;
   const files = Array.isArray(facts.files) ? facts.files : [];
@@ -332,12 +289,6 @@ export function triggers(facts, blastRadius, config) {
   return { triggers: fired, facts: { files: paths.length, changed_lines: changed } };
 }
 
-/**
- * The digest decision: skip, offer or build.
- * @param {Parameters<typeof triggers>[0]} facts
- * @param {{policy: string, event: string, blastRadius: string, requested: boolean}} options
- * @param {Record<string, {value: unknown}>} config
- */
 export function decide(facts, options, config) {
   const { triggers: fired, facts: counts } = triggers(facts, options.blastRadius, config);
   let action;

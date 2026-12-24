@@ -11,13 +11,6 @@ const { DEFAULTS, LEVELS, MAX_GLOB_LENGTH, MAX_RISK_PATHS, POLICIES, addSetting,
   await import(pluginUrl("lib/review-digest.mjs").href);
 
 export { DEFAULTS, MAX_GLOB_LENGTH, MAX_RISK_PATHS, decide, findSecret, globMatcher, parseYamlLayer };
-/**
- * Where the digest goes, by the shared medium resolver: `option` is this plugin's `medium` option,
- * and the team file is read from the base commit only, never the working tree. `explicit` is what
- * the publish gate's `--explicit` takes: true only when the reader chose the medium, never for the
- * plugin's own default. `where` and `publishes` come from the medium registry, so the skill names
- * the destination without listing medium values itself.
- */
 export function resolveMedium(option, baseOid) {
   const teamRef = isSha(baseOid) ? baseOid : "";
   const resolution = resolveViewMedium(
@@ -35,11 +28,6 @@ export function resolveMedium(option, baseOid) {
   };
 }
 
-/**
- * Where an `artifact` page actually goes, by the shared publish gate. A pull
- * request always has a repository, so `NONE` counts as not PUBLIC here.
- * @param {{explicit: boolean, visibility: string, diff: string}} input
- */
 export function publishGate({ explicit, visibility, diff }) {
   const known = visibility === "NONE" ? "UNKNOWN" : visibility;
   return sharedGate({ explicit, visibility: known, text: diff, subject: "diff" });

@@ -54,10 +54,6 @@ const MEMBER_ASSOCIATIONS = ["OWNER", "MEMBER", "COLLABORATOR"];
 
 const BRANCH_NAME = /^[A-Za-z0-9._/-]+$/;
 
-/**
- * The remote's default branch as `origin/<name>`, resolved here and never taken from the caller:
- * the local refs/remotes/origin/HEAD, else the default branch gh reports for the repository. Throws when neither resolves.
- */
 function defaultBranch(git, root) {
   const local = git("symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD");
   const localName = local.status === 0 ? local.stdout.trim() : "";
@@ -68,11 +64,6 @@ function defaultBranch(git, root) {
   throw new Error("the default branch could not be resolved");
 }
 
-/**
- * The trusted-actor list the standards repository holds at its main commit, resolved once, as
- * [where, text]. Read only for a repository whose source-control.yaml sets
- * trusted_actors_source: standards and names that repository in standards_repository.
- */
 function standardsList(root, standards) {
   const api = (...args) => spawnSync("gh", ["api", ...args], { cwd: root, encoding: "utf8", timeout: 30000 });
   const main = api(`repos/${standards}/git/ref/heads/main`, "--jq", ".object.sha");
@@ -83,12 +74,6 @@ function standardsList(root, standards) {
   return [`${standards}@${sha}`, read.stdout];
 }
 
-/**
- * The human ids of the trusted-actor list on the default branch, schema-checked as loadTrustedList
- * does; null when the default branch has no list; throws on any other failure, and when --ref names
- * another commit, so a run pointed at a head branch never reads a list that branch edited. The list
- * comes from the standards repository instead when the default branch's source-control.yaml opts in.
- */
 function trustedHumans(opts, root) {
   const git = (...args) => spawnSync("git", ["-C", root, ...args], { encoding: "utf8" });
   const ref = defaultBranch(git, root);
@@ -141,7 +126,6 @@ function trustedHumans(opts, root) {
   return { ref: where, humans };
 }
 
-/** Whether the spec issue's text may give a loosening its reason: [counts, why]. */
 function specTrust(opts) {
   if (opts.specIssue === undefined) return [false, "no --spec-issue names the issue"];
   const root = resolve(opts.root ?? process.cwd());
@@ -249,7 +233,6 @@ function repositoryLayer(opts, notes) {
   return layer;
 }
 
-/** Resolve both keys over the named layers ([name, {verdict, patterns}] in order). */
 export function resolveLoosenedCheck(layers) {
   const setVerdict = layers.filter(([, l]) => l.verdict !== undefined);
   const failing = setVerdict.filter(([, l]) => l.verdict === "fail");
