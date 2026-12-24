@@ -245,6 +245,44 @@ function Build-MockEnvironmentKey {
     return $key
 }
 
+function Build-MockNativeResult {
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)] [string] $Name,
+        [ValidateSet('Ok', 'NonZero', 'Absent', 'Failed')] [string] $Status = 'Ok',
+        [string] $Output = ''
+    )
+    [pscustomobject]@{
+        status    = $Status
+        source    = if ($Status -eq 'Absent') { 'absent' } else { $Name }
+        exit_code = switch ($Status) { 'Ok' { 0 } 'NonZero' { 1 } default { $null } }
+        output    = $Output
+        error     = if ($Status -eq 'Failed') { "$Name failed" } else { $null }
+    }
+}
+
+function Build-MockCatalogEntry {
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param([hashtable] $Overrides = @{})
+    $entry = [ordered]@{
+        id               = 'chezmoi-drift'
+        category         = 'config'
+        os               = @('windows')
+        script           = 'scripts/windows/checks/Test-ChezmoiDrift.ps1'
+        severity_rules   = 'reference/windows/check-catalog.md#custom'
+        needs_admin      = $false
+        enabled          = $true
+        deprecated       = $false
+        added_on         = '2026-08-01'
+        crash_count      = 0
+        identical_streak = 0
+    }
+    foreach ($k in $Overrides.Keys) { $entry[$k] = $Overrides[$k] }
+    [pscustomobject]$entry
+}
+
 function Initialize-MachineHealthTempDir {
     [CmdletBinding()]
     [OutputType([string])]

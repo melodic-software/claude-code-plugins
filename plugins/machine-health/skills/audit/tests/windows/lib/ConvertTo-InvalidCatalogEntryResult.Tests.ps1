@@ -2,33 +2,14 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
 
 BeforeAll {
-    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" `
+    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -MockHelpers `
         -LibScript 'Assert-CatalogEntry.ps1', 'Assert-CheckResult.ps1', 'ConvertTo-InvalidCatalogEntryResult.ps1'
-
-    function Build-NearlyValidEntry {
-        param([hashtable] $Overrides = @{})
-        $base = [ordered]@{
-            id               = 'chezmoi-drift'
-            category         = 'config'
-            os               = @('windows')
-            script           = 'scripts/windows/checks/Test-ChezmoiDrift.ps1'
-            severity_rules   = 'reference/windows/check-catalog.md#custom'
-            needs_admin      = $false
-            enabled          = $true
-            deprecated       = $false
-            added_on         = '2026-08-01'
-            crash_count      = 0
-            identical_streak = 0
-        }
-        foreach ($k in $Overrides.Keys) { $base[$k] = $Overrides[$k] }
-        return [pscustomobject]$base
-    }
 }
 
 Describe 'ConvertTo-InvalidCatalogEntryResult' -Tag 'lib' {
     Context 'id selection' {
         It 'keeps a kebab-valid entry id' {
-            $entry = Build-NearlyValidEntry -Overrides @{ category = 'hairdryers' }
+            $entry = Build-MockCatalogEntry -Overrides @{ category = 'hairdryers' }
             $result = ConvertTo-InvalidCatalogEntryResult -Entry $entry -Index 3 `
                 -ErrorMessage "CatalogEntry 'chezmoi-drift' category 'hairdryers' not in allowed set"
             $result.id | Should -Be 'chezmoi-drift'
@@ -44,7 +25,7 @@ Describe 'ConvertTo-InvalidCatalogEntryResult' -Tag 'lib' {
         }
 
         It 'falls back to invalid-catalog-entry-N when id is not kebab-case' {
-            $entry = Build-NearlyValidEntry -Overrides @{ id = 'DiskSpace' }
+            $entry = Build-MockCatalogEntry -Overrides @{ id = 'DiskSpace' }
             $result = ConvertTo-InvalidCatalogEntryResult -Entry $entry -Index 2 `
                 -ErrorMessage "CatalogEntry.id 'DiskSpace' is not valid kebab-case"
             $result.id | Should -Be 'invalid-catalog-entry-2'
@@ -60,7 +41,7 @@ Describe 'ConvertTo-InvalidCatalogEntryResult' -Tag 'lib' {
         }
 
         It 'avoids colliding with an occupied fallback id' {
-            $entry = Build-NearlyValidEntry -Overrides @{ id = 'DiskSpace' }
+            $entry = Build-MockCatalogEntry -Overrides @{ id = 'DiskSpace' }
             $result = ConvertTo-InvalidCatalogEntryResult -Entry $entry -Index 2 `
                 -ErrorMessage "CatalogEntry.id 'DiskSpace' is not valid kebab-case" `
                 -OccupiedIds @('invalid-catalog-entry-2', 'other-check')
@@ -84,7 +65,7 @@ Describe 'ConvertTo-InvalidCatalogEntryResult' -Tag 'lib' {
 
     Context 'category fallback' {
         It 'keeps a legal declared category' {
-            $entry = Build-NearlyValidEntry -Overrides @{
+            $entry = Build-MockCatalogEntry -Overrides @{
                 category = 'security'
                 script   = 'checks/broken.ps1'
             }
@@ -95,7 +76,7 @@ Describe 'ConvertTo-InvalidCatalogEntryResult' -Tag 'lib' {
         }
 
         It 'falls back to reliability when category is outside the enum' {
-            $entry = Build-NearlyValidEntry -Overrides @{ category = 'platform' }
+            $entry = Build-MockCatalogEntry -Overrides @{ category = 'platform' }
             $result = ConvertTo-InvalidCatalogEntryResult -Entry $entry -Index 4 `
                 -ErrorMessage "CatalogEntry 'chezmoi-drift' category 'platform' not in allowed set"
             $result.category | Should -Be 'reliability'
@@ -108,7 +89,7 @@ Describe 'ConvertTo-InvalidCatalogEntryResult' -Tag 'lib' {
     Context 'summary and error contract' {
         It 'sets ran_successfully false, UNKNOWN severity, and the full error' {
             $msg = "CatalogEntry 'chezmoi-drift' category 'platform' not in allowed set (checks.jsonc)"
-            $entry = Build-NearlyValidEntry -Overrides @{ category = 'platform' }
+            $entry = Build-MockCatalogEntry -Overrides @{ category = 'platform' }
             $result = ConvertTo-InvalidCatalogEntryResult -Entry $entry -Index 0 -ErrorMessage $msg
             $result.severity | Should -Be 'UNKNOWN'
             $result.ran_successfully | Should -BeFalse
