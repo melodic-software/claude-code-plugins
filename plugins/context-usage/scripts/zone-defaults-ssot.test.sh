@@ -14,14 +14,14 @@ fail() {
 }
 
 PATTERNS=(
-  '(^|[^0-9_])(128|500|100|150)_?000([^0-9_]|$)'
-  'DEFAULT_BANDS'
-  'DEFAULT_TOKEN_BANDS'
-  'DEFAULT_LIGHT_MAX'
-  'ZONE_FROM'
-  '\[50, ?75\]'
-  "'50,75'"
-  'STALENESS_SECONDS *= *600'
+  -e '(^|[^0-9_])(128|500|100|150)_?000([^0-9_]|$)'
+  -e 'DEFAULT_BANDS'
+  -e 'DEFAULT_TOKEN_BANDS'
+  -e 'DEFAULT_LIGHT_MAX'
+  -e 'ZONE_FROM'
+  -e '\[50, ?75\]'
+  -e "'50,75'"
+  -e 'STALENESS_SECONDS *= *600'
 )
 
 files=()
@@ -50,13 +50,11 @@ for path in "${files[@]}"; do
     continue
   fi
   scanned=$((scanned + 1))
-  for pattern in "${PATTERNS[@]}"; do
-    if hits="$(grep -n -E -- "$pattern" "$path")"; then
-      while IFS= read -r hit; do
-        fail "$rel:${hit%%:*}: shipped zone default /$pattern/ outside $SSOT: ${hit#*:}"
-      done <<<"$hits"
-    fi
-  done
+  if hits="$(grep -n -E "${PATTERNS[@]}" -- "$path")"; then
+    while IFS= read -r hit; do
+      fail "$rel:${hit%%:*}: shipped zone default outside $SSOT: ${hit#*:}"
+    done <<<"$hits"
+  fi
 done
 
 if ((scanned > 0)); then
@@ -66,10 +64,8 @@ else
 fi
 
 self_check() {
-  local sample="$1" want="$2" hit=0 pattern
-  for pattern in "${PATTERNS[@]}"; do
-    if grep -q -E -- "$pattern" <<<"$sample"; then hit=1; fi
-  done
+  local sample="$1" want="$2" hit=0
+  if grep -q -E "${PATTERNS[@]}" <<<"$sample"; then hit=1; fi
   if [[ "$hit" == "$want" ]]; then
     pass "pattern self-check: [$sample] -> $want"
   else

@@ -63,12 +63,49 @@ if command -v cygpath >/dev/null 2>&1; then WORK="$(cygpath -m "$WORK")"; fi
 cleanup() { rm -rf "$WORK"; }
 trap cleanup EXIT
 
+coproc JSON { node -e '
+const { readFileSync } = require("fs");
+let buffer = "";
+process.stdin.setEncoding("utf8").on("data", (chunk) => {
+  buffer += chunk;
+  const [file, expression, rest] = buffer.split("\0");
+  if (rest === undefined) return;
+  buffer = "";
+  let value = "";
+  try {
+    const j = JSON.parse(readFileSync(file, "utf8"));
+    value = String(eval(expression));
+  } catch (error) {
+    console.error(error);
+  }
+  process.stdout.write(value + "\0");
+});
+'; }
+
 jsonget() {
-  node -e "const j=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));const v=(function(){return eval(process.argv[2])})();process.stdout.write(String(v))" "$1" "$2"
+  local value
+  printf '%s\0%s\0' "$1" "$2" >&"${JSON[1]}"
+  IFS= read -r -d '' value <&"${JSON[0]}"
+  printf '%s' "$value"
 }
 
 jsonmutate() {
   node -e "const fs=require('fs');const j=JSON.parse(fs.readFileSync(process.argv[1],'utf8'));eval(process.argv[3]);fs.writeFileSync(process.argv[2],JSON.stringify(j));" "$1" "$2" "$3"
+}
+
+write_catalogue() {
+  node -e "
+const base = {
+  category: 'removes-weight', categoryBasis: 't', posture: 'recommendable-on-fit',
+  detection: 'x', measurement: 'x', emittedConfig: null,
+  citations: ['https://example.com'], verified: '2026-01-01', recheckTrigger: 'x',
+};
+require('fs').writeFileSync(process.argv[1], JSON.stringify({
+  schema: 'context-budget.levers/1',
+  meta: { categories: { 'removes-weight': 'x' } },
+  levers: [$2].map((lever) => ({ ...base, ...lever })),
+}));
+" "$1"
 }
 
 write_snapshot() {
@@ -541,46 +578,16 @@ else
 fi
 
 minicat="$WORK/mini-levers.json"
-node -e '
-const fs = require("fs");
-fs.writeFileSync(process.argv[1], JSON.stringify({
-  schema: "context-budget.levers/1",
-  meta: { categories: { "removes-weight": "x" } },
-  levers: [
-    {
-      id: "has-key",
-      title: "disableWorkflows / CLAUDE_CODE_DISABLE_WORKFLOWS",
-      category: "removes-weight", categoryBasis: "t", posture: "recommendable-on-fit",
-      detection: "x", measurement: "x",
-      emittedConfig: "{\"disableWorkflows\": true}",
-      citations: ["https://example.com"], verified: "2026-01-01", recheckTrigger: "x",
-    },
-    {
-      id: "missing-key",
-      title: "notInThisBinaryKey",
-      category: "removes-weight", categoryBasis: "t", posture: "recommendable-on-fit",
-      detection: "x", measurement: "x",
-      emittedConfig: "{\"notInThisBinaryKey\": true}",
-      citations: ["https://example.com"], verified: "2026-01-01", recheckTrigger: "x",
-    },
-    {
-      id: "no-tokens",
-      title: "No extractable identifier here",
-      category: "removes-weight", categoryBasis: "t", posture: "recommendable-on-fit",
-      detection: "x", measurement: "x", emittedConfig: null,
-      citations: ["https://example.com"], verified: "2026-01-01", recheckTrigger: "x",
-    },
-    {
-      id: "detection-only",
-      title: "No camel here",
-      category: "removes-weight", categoryBasis: "t", posture: "recommendable-on-fit",
-      detection: "enabledMcpjsonServers across scopes", measurement: "x",
-      emittedConfig: null,
-      citations: ["https://example.com"], verified: "2026-01-01", recheckTrigger: "x",
-    },
-  ],
-}));
-' "$minicat"
+write_catalogue "$minicat" '
+  {
+    id: "has-key",
+    title: "disableWorkflows / CLAUDE_CODE_DISABLE_WORKFLOWS",
+    emittedConfig: "{\"disableWorkflows\": true}",
+  },
+  { id: "missing-key", title: "notInThisBinaryKey", emittedConfig: "{\"notInThisBinaryKey\": true}" },
+  { id: "no-tokens", title: "No extractable identifier here" },
+  { id: "detection-only", title: "No camel here", detection: "enabledMcpjsonServers across scopes" },
+'
 printf 'padding disableWorkflows CLAUDE_CODE_DISABLE_WORKFLOWS disableWorkflows padding' >"$WORK/fake-strings-bin"
 
 vcat="$WORK/verify-cat.json"
@@ -651,20 +658,7 @@ else
 fi
 
 redoscat="$WORK/redos-levers.json"
-node -e '
-const fs = require("fs");
-fs.writeFileSync(process.argv[1], JSON.stringify({
-  schema: "context-budget.levers/1",
-  meta: { categories: { "removes-weight": "x" } },
-  levers: [{
-    id: "redos",
-    title: "a" + "A".repeat(80) + "_",
-    category: "removes-weight", categoryBasis: "t", posture: "recommendable-on-fit",
-    detection: "x", measurement: "x", emittedConfig: null,
-    citations: ["https://example.com"], verified: "2026-01-01", recheckTrigger: "x",
-  }],
-}));
-' "$redoscat"
+write_catalogue "$redoscat" '{ id: "redos", title: "a" + "A".repeat(80) + "_" }'
 if node -e '
 const { spawnSync } = require("child_process");
 const r = spawnSync(process.execPath, [process.argv[1], "verify-catalogue", "--binary", process.argv[2], "--catalogue", process.argv[3]], { timeout: 2000, stdio: "ignore" });

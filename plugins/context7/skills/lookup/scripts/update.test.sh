@@ -85,11 +85,9 @@ assert_eq "ctx7 not installed: exit 0" 0 "$code"
 assert_contains "ctx7 not installed: reported" "$out" "ctx7 is not installed"
 stub ctx7 "$CTX7_STUB"
 
-FAKE_INSTALLED=1.1.0
-run
+FAKE_INSTALLED=1.1.0 run
 assert_eq "CLI behind latest: exit 1" 1 "$code"
 assert_contains "CLI behind latest: summary names it" "$out" "CLI version behind"
-FAKE_INSTALLED=1.2.0
 
 printf 'new find-docs rule\n' >>"$UPSTREAM/find-docs.md"
 run
@@ -108,27 +106,17 @@ run
 assert_eq "baseline missing: exit 1" 1 "$code"
 write_baselines
 
-FAKE_CURL_FAIL=1
-run
+FAKE_CURL_FAIL=1 run
 assert_eq "upstream fetch fails: exit 2" 2 "$code"
-FAKE_CURL_FAIL=""
 
-FAKE_SHA=""
-run
+FAKE_SHA="" run
 assert_eq "master unresolvable: exit 2" 2 "$code"
-FAKE_SHA=$SHA
 
-FAKE_LATEST=""
-run
+FAKE_LATEST="" run
 assert_eq "npm registry unreachable with ctx7 installed: exit 2" 2 "$code"
-FAKE_LATEST=1.2.0
 
-FAKE_INSTALLED=1.1.0
-FAKE_CURL_FAIL=1
-run
+FAKE_INSTALLED=1.1.0 FAKE_CURL_FAIL=1 run
 assert_eq "CLI behind and upstream unreachable: exit 1" 1 "$code"
-FAKE_INSTALLED=1.2.0
-FAKE_CURL_FAIL=""
 
 rm "$BIN/git"
 run
@@ -139,10 +127,8 @@ stub git "$GIT_STUB"
 run --bogus
 assert_eq "unknown mode: exit 2" 2 "$code"
 
-FAKE_INSTALLED=1.1.0
-run --fix
+FAKE_INSTALLED=1.1.0 run --fix
 assert_eq "--fix with a failing npm install: exit 2" 2 "$code"
-FAKE_INSTALLED=1.2.0
 
 printf 'new cli rule\n' >>"$UPSTREAM/context7-cli.md"
 run --refresh-baseline

@@ -96,8 +96,7 @@ BLOCKED="$MARK/sfail.compacted"
 mkdir -p "$BLOCKED"
 TEL="$WORK/tel-fail.json"
 SINK="$(make_sink "cat >\"$TEL\"")"
-printf '{"session_id":"sfail","hook_event_name":"PostCompact","trigger":"auto"}' |
-  HOME="$H" CLAUDE_PLUGIN_DATA="$D" HOOK_TELEMETRY_SINK="$SINK" bash "$HOOK" >/dev/null 2>&1
+run '{"session_id":"sfail","hook_event_name":"PostCompact","trigger":"auto"}' HOOK_TELEMETRY_SINK="$SINK" >/dev/null
 RC=$?
 if [[ $RC -eq 0 ]]; then ok "marker persist failure still exits 0"; else fail "marker persist failure: rc=$RC"; fi
 if wait_for_sink "$TEL" && [[ "$(jq -r '.status' "$TEL" 2>/dev/null)" == "error" ]]; then
