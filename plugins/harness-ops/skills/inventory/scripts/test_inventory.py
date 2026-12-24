@@ -9,6 +9,7 @@ Run: python3 test_inventory.py
 
 from __future__ import annotations
 
+import argparse
 import contextlib
 import io
 import json
@@ -23,7 +24,7 @@ from unittest import mock
 
 import compare_reports as cr
 import inventory as inv
-from inventory_lib import cli, disk_instructions, disk_plugins, report
+from inventory_lib import disk_instructions, disk_plugins, report
 
 for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
     os.environ.pop(_leaked_git_var, None)
@@ -38,12 +39,28 @@ def write_files(root: pathlib.Path, files: dict[str, str]) -> None:
         path.write_text(text, encoding="utf-8")
 
 
+def inv_args(**over: object) -> argparse.Namespace:
+    ns = argparse.Namespace(
+        config_dir=None,
+        project_dir=None,
+        builtins_only=False,
+        disk_only=True,
+        docs_file=None,
+        tools_docs_file=None,
+        agents_docs_file=None,
+        changelog_file=None,
+        sources_file="",
+        diagnostics_dir=None,
+        argv=[],
+    )
+    for key, value in over.items():
+        setattr(ns, key, value)
+    return ns
+
+
 def build_disk_report(**over: object) -> dict[str, Any]:
-    args = cli._build_arg_parser().parse_args(["--disk-only"])
-    args.argv = []
-    vars(args).update(over)
     with mock.patch.object(report, "managed_policy_dir", return_value=None):
-        return report.build_report(args)
+        return report.build_report(inv_args(**over))
 
 
 class TempDirCase(unittest.TestCase):
