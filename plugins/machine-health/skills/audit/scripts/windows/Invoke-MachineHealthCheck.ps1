@@ -109,6 +109,8 @@ $skillRoot = Resolve-SkillRoot
 . (Join-Path $libRoot 'ConvertTo-AppendixMarkdown.ps1')
 . (Join-Path $libRoot 'ConvertTo-DetailMarkdown.ps1')
 . (Join-Path $libRoot 'Invoke-FindingCorrelation.ps1')
+. (Join-Path $libRoot 'Merge-RemediationFailure.ps1')
+. (Join-Path $libRoot 'Get-RepeatedRestart.ps1')
 . (Join-Path $libRoot 'Invoke-CustomCheckClamp.ps1')
 . (Join-Path $libRoot 'Merge-CatalogOverlay.ps1')
 . (Join-Path $libRoot 'Get-CheckSelection.ps1')
@@ -581,15 +583,18 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
         }
 
         $diskFinding = $checkResults | Where-Object id -EQ 'disk-space' | Select-Object -First 1
+        $volumes = Get-SnapshotField (Get-SnapshotField $diskFinding 'detail') 'volumes'
+        $lowSpace = $diskFinding -and $diskFinding.severity -in @('WARN', 'CRIT') -and
+            @($volumes | Where-Object { (Get-SnapshotField $_ 'severity') -in @('WARN', 'CRIT') }).Count -gt 0
         $clearApproved = Test-ApprovalGranted -State $approvalState -RemediationId 'clear-temp-files'
-        if ($diskFinding -and $diskFinding.severity -in @('WARN', 'CRIT') -and $clearApproved) {
+        if ($lowSpace -and $clearApproved) {
             $out = Invoke-Remediation -Script 'remediations\Clear-TempFiles.ps1'
             if ($out) {
                 $remediationAttempts.Add($out)
                 Add-Content -LiteralPath $remedLog `
                     -Value ($out | ConvertTo-Json -Depth 10 -Compress) -Encoding utf8
             }
-        } elseif ($diskFinding -and $diskFinding.severity -in @('WARN', 'CRIT')) {
+        } elseif ($lowSpace) {
             $unapproved.Add('clear-temp-files')
         }
         if ($unapproved.Count -gt 0) {
@@ -597,6 +602,24 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
         }
     } else {
         Write-MachineHealthLog "remediations_skipped reason=$skipReason"
+    }
+
+    Merge-RemediationFailure -CheckResults $checkResults -Attempts @($remediationAttempts) -Elevated $elevated
+
+    $restartedServices = @($remediationAttempts |
+            Where-Object { $_.id -eq 'restart-stopped-service' -and $_.succeeded } |
+            ForEach-Object target)
+    foreach ($name in @(Get-RepeatedRestart -HistoryTail $historyTail -Restarted $restartedServices)) {
+        Write-MachineHealthLog "remediation_repeated id=restart-stopped-service target=$name consecutive_runs=3"
+        $proposalTitle = "Investigate service $name, restarted in 3 consecutive runs"
+        $proposal = "The audit restarted $name in this run and in the two runs before it. Find out why the service keeps stopping."
+        try {
+            if (Add-TodoProposal -TodoPath $todoPath -Title $proposalTitle -Body $proposal) {
+                $queuedTodoTitles.Add($proposalTitle)
+            }
+        } catch {
+            Write-MachineHealthLog "remediation_repeated_proposal_failed $($_.Exception.Message)"
+        }
     }
 
     $discoveredChecks = @()
@@ -714,6 +737,7 @@ modules. Harmless to ignore.
         elevated           = $elevated
         severity_counts    = $severityCounts
         remediation_counts = $remediationCounts
+        restarted_services = $restartedServices
         duration_seconds   = $durationSeconds
         checks_ran         = @($ranCheckIds)
         check_severities   = $checkSeverities

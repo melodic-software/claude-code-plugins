@@ -408,11 +408,14 @@ Describe 'Invoke-MachineHealthCheck with remediable findings that lack approval'
         $stub = @'
 param([switch] $Human)
 . (Join-Path $PSScriptRoot '..\lib\Write-HealthResult.ps1')
-New-HealthResult -Id '{0}' -Category '{1}' -Os 'windows' -Severity 'WARN' -Summary 'stub' | Write-HealthResult
+New-HealthResult -Id '{0}' -Category '{1}' -Os 'windows' -Severity 'WARN' -Summary 'stub' -Detail @{{ volumes = @(@{{ severity = '{2}' }}) }} |
+    Write-HealthResult
 '@
         $checks = Join-Path $copy 'scripts\windows\checks'
-        Set-Content -LiteralPath (Join-Path $checks 'Test-Services.ps1') -Encoding utf8 -Value ($stub -f 'services', 'services')
-        Set-Content -LiteralPath (Join-Path $checks 'Test-DiskHealth.ps1') -Encoding utf8 -Value ($stub -f 'disk-space', 'storage')
+        Set-Content -LiteralPath (Join-Path $checks 'Test-Services.ps1') -Encoding utf8 -Value ($stub -f 'services', 'services', 'OK')
+        $script:DiskCheck = Join-Path $checks 'Test-DiskHealth.ps1'
+        $script:DiskStub = $stub
+        Set-Content -LiteralPath $script:DiskCheck -Encoding utf8 -Value ($stub -f 'disk-space', 'storage', 'WARN')
         Set-Content -LiteralPath (Join-Path $copy 'scripts\windows\remediations\Restart-StoppedService.ps1') -Encoding utf8 `
             -Value '[CmdletBinding()] param($Finding, $ExcludedService) ''[{"id":"restart-stopped-service","target":"svc-a","succeeded":true}]'''
         $script:Orchestrate = {
@@ -440,6 +443,17 @@ New-HealthResult -Id '{0}' -Category '{1}' -Os 'windows' -Severity 'WARN' -Summa
             -Value '{"schema_version":"1.0","remediations":{"restart-stopped-service":{"approved":true}}}'
         $report = & $script:Orchestrate 'mixed'
         $report | Should -Match '- \*\*OK\*\* restart-stopped-service - svc-a\r?\n\r?\n_Not attempted \(not approved: clear-temp-files\)\._'
+    }
+
+    It 'does not consider clear-temp-files when no volume is low on space, and queues a service restarted in 3 consecutive runs' {
+        Set-Content -LiteralPath $script:DiskCheck -Encoding utf8 -Value ($script:DiskStub -f 'disk-space', 'storage', 'OK')
+        Set-Content -LiteralPath (Join-Path $script:stateBase 'state\approvals.json') -Encoding utf8 `
+            -Value '{"schema_version":"1.0","remediations":{"restart-stopped-service":{"approved":true}}}'
+        Set-Content -LiteralPath (Join-Path $script:stateBase 'state\history.jsonl') -Encoding utf8 `
+            -Value (@('{"restarted_services":["svc-a"]}') * 2)
+        $report = & $script:Orchestrate 'low-space'
+        $report | Should -Not -Match 'clear-temp-files'
+        $report | Should -Match 'Investigate service svc-a, restarted in 3 consecutive runs'
     }
 }
 

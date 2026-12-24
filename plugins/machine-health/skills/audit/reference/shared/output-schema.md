@@ -209,6 +209,7 @@ Compact. One line per run. Append-only, never rewritten.
     "security": { "OK": 3, "INFO": 0, "WARN": 0, "CRIT": 0, "UNKNOWN": 0 }
   },
   "remediation_counts": { "attempted": 1, "succeeded": 1, "failed": 0 },
+  "restarted_services": ["W32Time"],
   "duration_seconds": 247,
   "checks_ran": ["disk-space", "event-log-errors"],
   "check_severities": { "disk-space": "WARN", "event-log-errors": "OK" },
@@ -219,6 +220,8 @@ Compact. One line per run. Append-only, never rewritten.
 `checks_ran` lists the ids of the checks that produced a usable result this run. Cadence-skipped, script-missing, and failed-dispatch (timeout / no output / invalid JSON) checks are absent, so a failed run does not defer the next one. It is the authoritative per-check "when did it last run" signal for cadence selection and `trend.last_run`.
 
 `check_severities` maps each id in `checks_ran` to its final severity, after trend, correlation, and the custom-check clamp. The clamp counts a custom check's clean (OK or INFO) runs from it (`catalog-overlay.md`, "Custom checks"). Lines written before this field existed lack it, and count as no evidence.
+
+`restarted_services` lists the services this run's `restart-stopped-service` remediation restarted. The orchestrator reads it from the two lines before a run to find a service restarted in 3 consecutive runs. Lines written before this field existed lack it, and count as no restart.
 
 `top_metrics` is a small denormalization so trend queries don't rehydrate every run's full JSON. It captures every scalar detail key of every check that ran, keyed `<check.id>.<detailKey>`; the trend engine reads one well-known key per check (`Get-TrendRelevantKey`), and the `drivers` repeat rule reads `drivers.code_integrity_event_count` and `drivers.code_integrity_newest_event_unix`. A scalar that must survive into history is a number, bool, or plain string: `ConvertFrom-Json` turns an ISO-8601 string into a DateTime, which the flattener drops.
 

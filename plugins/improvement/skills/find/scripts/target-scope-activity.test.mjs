@@ -11,6 +11,9 @@ import { measureRepoActivity, parseArgs, rankRepositories, UsageError } from "./
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
+for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY"]) {
+  delete process.env[name];
+}
 
 const TARGET_SCOPE_DOC = repoPath("plugins/improvement/reference/target-scope.md");
 

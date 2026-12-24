@@ -309,6 +309,18 @@ out="$(run validate --root "$split_repo" --glob "$nine/x.ts" --glob "$nine/y.ts"
 over="$(over_budget_rows "$out")"
 assert_eq "the budget does not leak across separate --glob flags" "0" "$over"
 
+small_scripts="$TMP/small-budget"
+mkdir -p "$small_scripts"
+cp "$SCRIPT_DIR/lib/"* "$small_scripts/"
+sed 's/^MAX_BYTES=.*/MAX_BYTES=20/' "$SCRIPT" >"$small_scripts/glob-tools.sh"
+bytes_repo="$(fixture_repo "src/a.ts" "src/a.js")" || exit 2
+mkdir -p "$bytes_repo/.claude/rules"
+printf -- '---\npaths:\n  - "src/{a,b}.ts"\n  - "src/{a,b}.js"\n---\n\n# Two\n' >"$bytes_repo/.claude/rules/bytes.md"
+commit_all "$bytes_repo" bytes
+out="$(bash "$small_scripts/glob-tools.sh" rules --root "$bytes_repo" 2>&1)"
+assert_eq "the byte budget is shared across one rule's patterns" "ok over-budget" \
+  "$(row_field "$out" 'src/{a,b}.ts' 6) $(row_field "$out" 'src/{a,b}.js' 6)"
+
 eleven="src/{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}"
 out="$(run validate --root "$split_repo" --glob "$eleven.ts")"
 assert_eq "a single glob over the ceiling is still over-budget" \
@@ -381,20 +393,19 @@ a="$(run rules --root "$rules_repo")"
 b="$(run rules --root "$rules_repo")"
 assert_eq "output is byte-identical across runs" "$a" "$b"
 
-cat >"$rules_repo/.claude/rules/evil.md" <<'EOF'
+pwned="$TMP/glob-tools-pwned"
+cat >"$rules_repo/.claude/rules/evil.md" <<EOF
 ---
 paths:
-  - "$(touch /tmp/glob-tools-pwned)/**"
+  - "\$(touch $pwned)/**"
 ---
 
 Command substitution in a paths value must be inert.
 EOF
-rm -f /tmp/glob-tools-pwned
 commit_all "$rules_repo" evil
 run rules --root "$rules_repo" >/dev/null 2>&1
-if [[ -e /tmp/glob-tools-pwned ]]; then
+if [[ -e "$pwned" ]]; then
   fail "a crafted paths value does not execute" "no side effect" "command ran"
-  rm -f /tmp/glob-tools-pwned
 else
   pass "a crafted paths value does not execute"
 fi

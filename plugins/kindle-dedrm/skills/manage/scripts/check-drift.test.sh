@@ -128,6 +128,12 @@ assert_contains "a live GitHub cool-down reports the release lookup unreachable"
 assert_eq "a live GitHub cool-down: gh goes through lib/gh.sh and is not called" absent \
   "$([[ -e "${TMP}/cool/gh-called" ]] && echo present || echo absent)"
 
+mkdir -p "${TMP}/refused/bin"
+printf '#!/usr/bin/env bash\nprintf 403\n' >"${TMP}/refused/bin/curl"
+chmod +x "${TMP}/refused/bin/curl"
+refused_out="$(run_under_gh_cool_down "${TMP}/refused" env HOME="${TMP}/home" bash "${SUT}" 2>&1)"
+assert_lacks "a refused request (HTTP 403) is not reported as stale" "${refused_out}" "[STALE]   http"
+
 if ((fails > 0)); then
   printf 'FAIL: %d assertion(s) failed\n' "${fails}" >&2
   exit 1
