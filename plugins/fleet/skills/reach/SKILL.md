@@ -216,7 +216,7 @@ on-demand tasks FLEET.md lists.
   through, so give a relay only `-p` and its prompt: no permission-mode, skip-permissions,
   allowed-tools, settings, MCP-config or extra-directory flag.
   When a prompt's cause is in doubt, fetch
-  [Eliminate prompts with auto mode](https://code.claude.com/docs/en/permission-modes#eliminate-prompts-with-auto-mode)
+  [Eliminate permission prompts with auto mode](https://code.claude.com/docs/en/permission-modes#eliminate-prompts-with-auto-mode)
   live.
 - There is no `Bash(ssh ...)` allow rule anywhere in this fleet, and adding one is not the fix for a
   prompt. If asked to stop the prompting, say what the rule would cost and decline.
