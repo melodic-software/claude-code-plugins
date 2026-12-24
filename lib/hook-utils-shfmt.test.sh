@@ -421,14 +421,18 @@ no_find_hint 'a stray ( in a later command than find gets no find hint' 'ls find
 no_find_hint 'a stray ( piped into find gets no find hint' 'echo a ( x ) | find . -name y'
 no_find_hint 'a stray ( on a line after a find gets no find hint' $'find . -name x\necho a ( x )'
 no_find_hint 'a stray ( after a find substitution gets no find hint' 'echo $(find . -name a) ( x )'
-hint_setup='source "$1/lib/hook-bash-parse.sh"; c=$(cat); err=$(printf %s "$c" | shfmt -ln bash 2>&1 >/dev/null); HOOK_BPS_FAIL=' \
+parse_setup='source "$1/lib/hook-bash-parse.sh"; c=$(cat)' \
+  parse_call='hook::bash_parse_segments_shfmt "$c" :' \
+  hint_err='err=$(printf %s "$c" | shfmt -ln bash 2>&1 >/dev/null); HOOK_BPS_FAIL=' \
   hint_call='hook::_bps_syntax_hint "$c" "${err%%"$2"*}"'
-hint_steps() {
-  printf %s "$1" | "$BASH_BIN" -c "$hint_setup; PS4='+step '; set -x; $hint_call" -- "$_T_ROOT" $'\n' 2>&1 | grep -c '^+step '
+steps_of() {
+  printf %s "$3" | "$BASH_BIN" -c "$1; PS4='+step '; set -x; $2" -- "$_T_ROOT" $'\n' 2>&1 | grep -c '^+step '
 }
-same_hint_steps() {
+hint_steps() { steps_of "$parse_setup; $hint_err" "$hint_call" "$1"; }
+parse_steps() { steps_of "$parse_setup" "$parse_call" "$1"; }
+same_steps() {
   local small large
-  small=$(hint_steps "$2") large=$(hint_steps "$3")
+  small=$("$4" "$2") large=$("$4" "$3")
   if ((small > 10 && small == large)); then
     ok "$1 (${#2} and ${#3} bytes: $small steps each)"
   else
@@ -442,16 +446,16 @@ for ((i = 0; i < 11; i++)); do tenth+=$row$'\n'; done
 big=''
 for ((i = 0; i < 10; i++)); do big+=$tenth; done
 hint_is 'a find group under 100 KB of earlier lines names the cause' "${big}find . ( -name x )" "$find_hint"
-same_hint_steps 'earlier lines add no work to the hint for a find group' \
-  "${tenth}find . ( -name x )" "${big}find . ( -name x )"
-same_hint_steps 'continued lines past 2 KB add no work to the hint for a find group' \
-  "${tenth//$'\n'/$'\\\n'}find . ( -name x )" "${big//$'\n'/$'\\\n'}find . ( -name x )"
+same_steps 'earlier lines add no work to the hint for a find group' \
+  "${tenth}find . ( -name x )" "${big}find . ( -name x )" hint_steps
+same_steps 'continued lines past 2 KB add no work to the hint for a find group' \
+  "${tenth//$'\n'/$'\\\n'}find . ( -name x )" "${big//$'\n'/$'\\\n'}find . ( -name x )" hint_steps
 line=${big//$'\n'/}
 printf -v pad '%2041s' ''
 hint_is 'a find group 2048 bytes into its line names the cause' "${pad}find . ( -name x )" "$find_hint"
 no_find_hint 'a find group past 2048 bytes into its line gets no find hint' " ${pad}find . ( -name x )"
-same_hint_steps 'one line past 2 KB adds no work to the hint for a find group' \
-  "${line:0:4050}find . ( -name x )" "${line:0:16200}find . ( -name x )"
+same_steps 'one line past 2 KB adds no work to the hint for a find group' \
+  "${line:0:4050}find . ( -name x )" "${line:0:16200}find . ( -name x )" hint_steps
 printf -v cont '%200000s' ''
 steps=$(hint_steps "${cont// /$'\\\n'}find . ( -name x )")
 if ((steps > 1000 && steps < 10000)); then
@@ -540,11 +544,13 @@ extglob_refused() {
 }
 parses_with 'a command with no extglob form parses' 'ls a* b?; echo x' 'echo x'
 
-bps_nest='x'
-for ((i = 0; i < 16; i++)); do bps_nest="!(x); @($bps_nest)"; done
-bps_t0=$SECONDS
-extglob_refused 'nested extglob patterns sixteen deep are refused' "echo @($bps_nest)"
-if ((SECONDS - bps_t0 <= 20)); then ok 'the sixteen-deep nest refuses quickly'; else fail "the sixteen-deep nest took $((SECONDS - bps_t0)) s"; fi
+extglob_nest() {
+  local i nest=x
+  for ((i = 0; i < $1; i++)); do nest="!(x); @($nest)"; done
+  printf 'echo @(%s)' "$nest"
+}
+extglob_refused 'nested extglob patterns sixteen deep are refused' "$(extglob_nest 16)"
+same_steps 'a deeper extglob nest adds no work to its refusal' "$(extglob_nest 1)" "$(extglob_nest 16)" parse_steps
 bps_flat='echo'
 for ((i = 0; i < 100; i++)); do bps_flat+=" @(a$i)"; done
 extglob_refused 'a hundred extglob patterns are refused' "$bps_flat"
@@ -690,7 +696,7 @@ GD="$_T_ROOT/plugins/guardrails/hooks"
     'x[1]=2 git status' 'x=2 git status' block-dangerous-git.sh block-no-verify.sh block-cd-prefix.sh
   refuses_at 'a callback name passed to a library (worktree-path-lib)' \
     "$_T_ROOT/plugins/source-control/hooks/worktree-add-containment-gate.sh" Bash \
-    "bash -c 'x[1]=2 git worktree add ../x'" "bash -c 'x=2 git worktree add ../x'"
+    "bash -c 'x[1]=2 git worktree add $_T_TMP/x'" "bash -c 'x=2 git worktree add $_T_TMP/x'"
   printf '#!/usr/bin/env bash\nd() { if (($1)); then d $(($1 - 1)); else exit 0; fi; }\nd 100\n' >"$_T_TMP/deep0.sh"
   refuses_at 'the forked rest of the chain after a deep exit' "$GD/run-guards.sh" Bash \
     'x[1]=2 git status' 'x=2 git status' "$_T_TMP/deep0.sh" block-dangerous-git.sh
