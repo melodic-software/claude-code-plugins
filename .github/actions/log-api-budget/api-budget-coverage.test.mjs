@@ -4,7 +4,9 @@
 // test-scope: scripts/*.sh scripts/*.mjs scripts/*.py scripts/*.ts
 // test-scope: .github/scripts/*.sh .github/scripts/*.bash .github/scripts/*.mjs .github/scripts/*.ts
 // test-scope: plugins/work-items/tools/work-item-tracker/work-item-tracker.sh
-// test-scope: plugins/formal-verification/scripts/check.mjs
+// test-scope: plugins/formal-verification/scripts/check.mjs .github/scripts/plugin-bundles.ts
+// test-scope: scripts/plugin-bundles/adapters.ts scripts/plugin-bundles/assembler.ts scripts/plugin-bundles/bundle-manifest.ts
+// test-scope: scripts/plugin-bundles/cli.ts scripts/plugin-bundles/ports.ts scripts/plugin-bundles/tree-digest.ts
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path/posix";
@@ -285,25 +287,24 @@ const detector = ({ read, exists }) => {
 };
 
 const repo = detector(repoFs);
-const repoWorkflows = () =>
-  Object.fromEntries(
-    readdirSync(WORKFLOWS)
-      .filter((f) => /\.ya?ml$/.test(f))
-      .sort()
-      .map((f) => [f, parse(readFileSync(new URL(f, WORKFLOWS), "utf8"))]),
-  );
+const repoWorkflows = Object.fromEntries(
+  readdirSync(WORKFLOWS)
+    .filter((f) => /\.ya?ml$/.test(f))
+    .sort()
+    .map((f) => [f, parse(readFileSync(new URL(f, WORKFLOWS), "utf8"))]),
+);
 
 test("every job that calls the GitHub API logs its api budget", () => {
   const byLex = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
   assert.deepEqual(
-    repo.gaps(repoWorkflows()).sort(byLex),
+    repo.gaps(repoWorkflows).sort(byLex),
     [...ALLOWED].map(([key, missing]) => `${key}: ${missing}`).sort(byLex),
   );
 });
 
 test("every job runs setup-api-budget before a step that loads the API budget library", () => {
   assert.deepEqual(
-    repo.missingSetup(repoWorkflows()),
+    repo.missingSetup(repoWorkflows),
     [],
     "these steps run with the API rate guard off. Fix: run melodic-software/ci-workflows/.github/actions/setup-api-budget@main in the same job, before the step named here. Not a fix: a copy of the library, or a caller that skips it",
   );
@@ -357,10 +358,10 @@ const files = {
   "scripts/no-child.mjs": `const name = "gh";\nconsole.log(name, ["gh", 1]);\n`,
   "scripts/comment-only.mjs": `import { execFileSync } from "node:child_process";\nfunction gh(args) {\n  // api_budget_wrap_gh is not called here\n  return execFileSync("gh", args);\n}\n`,
 };
-const fixture = detector({
-  read: (path) => files[path] ?? "",
-  exists: (path) => path in files,
-});
+const detectorOf = (tree) => detector({ read: (path) => tree[path] ?? "", exists: (path) => path in tree });
+const fixture = detectorOf(files);
+const SETUP = { uses: "melodic-software/ci-workflows/.github/actions/setup-api-budget@main" };
+const lateLoads = ({ missingSetup }) => (steps) => missingSetup({ "a.yml": { jobs: { j: { steps } } } });
 const LOG = { uses: "./.base/.github/actions/log-api-budget", if: "always()" };
 const env = { API_BUDGET_TOKEN: "github-token" };
 const WRAPPED = {
@@ -552,7 +553,6 @@ test("gaps() reports each uncovered job by file and id", () => {
 });
 
 test("missingSetup() names each step that loads the library before setup-api-budget runs", () => {
-  const SETUP = { uses: "melodic-software/ci-workflows/.github/actions/setup-api-budget@main" };
   const REPORT = { ...SETUP, if: "always()", with: { mode: "report" } };
   const nested = {
     ...files,
@@ -568,8 +568,7 @@ test("missingSetup() names each step that loads the library before setup-api-bud
     ...Object.fromEntries(CALLERS_IN_PLUGINS.map((path) => [path, ""])),
     "scripts/describes.py": 'def f():\n    """Does what\n    scripts/wraps.sh does."""\n',
   };
-  const { missingSetup } = detector({ read: (path) => nested[path] ?? "", exists: (path) => path in nested });
-  const jobs = (steps) => missingSetup({ "a.yml": { jobs: { j: { steps } } } });
+  const jobs = lateLoads(detectorOf(nested));
   const loading = { name: "Load", run: "node .base/.github/capabilities/runner.ts" };
   assert.deepEqual(jobs([loading]), ['a.yml:j: "Load"']);
   assert.deepEqual(jobs([loading, SETUP]), ['a.yml:j: "Load"']);
@@ -595,13 +594,11 @@ test("missingSetup() names each step that loads the library before setup-api-bud
 });
 
 test("missingSetup() counts a conditional setup only for a step under the same conditions", () => {
-  const SETUP = { uses: "melodic-software/ci-workflows/.github/actions/setup-api-budget@main" };
   const nested = {
     ...files,
     ".github/actions/ready/action.yml": `runs:\n  steps:\n    - uses: ${SETUP.uses}\n    - name: Inner\n      run: bash scripts/wraps.sh\n`,
   };
-  const { missingSetup } = detector({ read: (path) => nested[path] ?? "", exists: (path) => path in nested });
-  const jobs = (steps) => missingSetup({ "a.yml": { jobs: { j: { steps } } } });
+  const jobs = lateLoads(detectorOf(nested));
   const loading = { name: "Load", run: "bash scripts/wraps.sh" };
   const ready = { uses: "$/.github/actions/ready" };
   const scheduled = "github.event_name == 'schedule'";
@@ -620,9 +617,8 @@ test("missingSetup() counts a conditional setup only for a step under the same c
 });
 
 test("missingSetup() counts a setup that a failed step skips only for a step that is skipped too", () => {
-  const uses = "melodic-software/ci-workflows/.github/actions/setup-api-budget@main";
-  const { missingSetup } = fixture;
-  const jobs = (steps) => missingSetup({ "a.yml": { jobs: { j: { steps } } } });
+  const { uses } = SETUP;
+  const jobs = lateLoads(fixture);
   const checkout = { uses: "actions/checkout@v7" };
   const mayFail = { run: "npm test" };
   const loading = { name: "Load", run: "bash scripts/wraps.sh" };
