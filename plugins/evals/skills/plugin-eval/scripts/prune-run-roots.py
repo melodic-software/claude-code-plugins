@@ -82,7 +82,7 @@ def _resolve_safe(path: Path) -> Path:
 def shared_dirs():
     return {
         str(_resolve_safe(Path(p)))
-        for p in ("/", "/tmp", "/var/tmp", tempfile.gettempdir())  # noqa: S108  # protected system roots refused by prune check
+        for p in ("/", "/tmp", "/var/tmp", tempfile.gettempdir())  # noqa: S108  # false-positive: these folders are refused, not written to
     }
 
 

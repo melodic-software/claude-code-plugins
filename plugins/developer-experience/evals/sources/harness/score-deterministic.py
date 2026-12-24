@@ -27,13 +27,11 @@ import sys
 from pathlib import Path
 from typing import NoReturn
 
-_HARNESS_DIR = str(Path(__file__).resolve().parent)
-if _HARNESS_DIR not in sys.path:
-    sys.path.insert(0, _HARNESS_DIR)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import score_h_scenarios  # noqa: E402
-import score_s4 as score_s4_mod  # noqa: E402
-import score_setup_and_audit  # noqa: E402
+import score_h_scenarios
+import score_s4 as score_s4_mod
+import score_setup_and_audit
 
 TIMEOUT = 120
 SCRATCH = "/scratch"
@@ -81,15 +79,11 @@ def final_text(events):
     return results[-1] if results else ""
 
 
-def item(num, label, cls, grader, passed, evidence):  # noqa: PLR0913  # 6-field rubric row constructor called positionally by sibling score_*.py
-    return {
-        "item": num,
-        "check": label,
-        "class": cls,
-        "grader": grader,
-        "pass": passed,
-        "evidence": evidence,
-    }
+ITEM_KEYS = ("item", "check", "class", "grader", "pass", "evidence")
+
+
+def item(*values):
+    return dict(zip(ITEM_KEYS, values, strict=True))
 
 
 def unscored(num, label, cls):
@@ -113,7 +107,7 @@ def _bwrap() -> str:
     bwrap = shutil.which("bwrap")
     problem = "bwrap is not on PATH"
     if bwrap is not None:
-        probe = subprocess.run(  # noqa: S603  # fixed probe of the user's bwrap
+        probe = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
             [bwrap, "--unshare-all", "--ro-bind", "/", "/", "true"],
             capture_output=True,
             text=True,
@@ -168,7 +162,7 @@ def _sandboxed(cmd, cwd, env):
 
 def _run(cmd, cwd, env, timeout, **stdin):
     try:
-        proc = subprocess.run(  # noqa: S603  # the run's own code, inside _sandboxed
+        proc = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
             _sandboxed(cmd, cwd, env),
             capture_output=True,
             text=True,
@@ -591,7 +585,7 @@ def workspace(meta):
 
 
 def file_at(ws, tree, path):
-    proc = subprocess.run(  # noqa: S603  # git reads the run's repository, inside _sandboxed
+    proc = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
         _sandboxed(["git", "show", f"{tree}:{path}"], ws, os.environ),
         capture_output=True,
     )

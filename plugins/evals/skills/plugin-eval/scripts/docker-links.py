@@ -147,6 +147,11 @@ def save(state):
     Path(tmp).replace(path)
 
 
+def link_target(link):
+    # Trailing slash: https://docs.python.org/3/library/pathlib.html#pathlib.PurePath
+    return os.readlink(link)  # noqa: PTH115  # outside-limit: pathlib drops it
+
+
 def find_links(store):
     if store.is_symlink():
         return [store]
@@ -194,7 +199,7 @@ def restore_links(state):
         try:
             remove(path.with_name(path.name + TMP_SUFFIX))
             if path.is_symlink():
-                current = os.readlink(path)  # noqa: PTH115  # preserve literal symlink spelling
+                current = link_target(path)
                 if current != target:
                     say(f"left {path}: it is now a link to {current}")
                 continue
@@ -246,7 +251,7 @@ def acquire(me):
         "links": [
             {
                 "path": str(p),
-                "target": os.readlink(p),  # noqa: PTH115  # preserve literal symlink spelling (trailing /)
+                "target": link_target(p),
                 "dangling": not p.exists(),
             }
             for p in links
@@ -342,7 +347,7 @@ def run(command):
                 try:
                     try:
                         children.append(
-                            subprocess.Popen(  # noqa: S603  # trusted sys.executable gate helper
+                            subprocess.Popen(  # noqa: S603  # false-positive: an argument list, no shell
                                 [
                                     sys.executable,
                                     "-I",

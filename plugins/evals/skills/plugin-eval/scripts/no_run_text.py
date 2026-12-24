@@ -21,11 +21,11 @@ HEADING_RENAME_TARGETS = ROUTING_HEADINGS | frozenset(["next", "related"])
 HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*$")
 
 HUNK_HEADER_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
-SKILL_TOKEN = r"(?<![\w/:.-])/?[a-z][a-z0-9-]*:[a-z][a-z0-9-]*(?![\w-])"  # noqa: S105  # regex pattern for skill reference, not a secret
-SKILL_TOKEN_RE = re.compile(SKILL_TOKEN)
+SKILL_REF = r"(?<![\w/:.-])/?[a-z][a-z0-9-]*:[a-z][a-z0-9-]*(?![\w-])"
+SKILL_REF_RE = re.compile(SKILL_REF)
 ROUTING_SEGMENT_RE = re.compile(
     r"(?:^|,\s*)(?:(?:and|or|but)\s+)?(?:not for|skip|prefer)\b[^,]*?"
-    + SKILL_TOKEN
+    + SKILL_REF
     + r"[\s.;:)]*(?=,|$)",
     re.IGNORECASE,
 )
@@ -84,7 +84,7 @@ def _is_skill_token(token, plugins):
 
 def _routing_free_text(text, plugins=frozenset()):
     def cut(match):
-        routed = re.findall(SKILL_TOKEN, match.group(0), re.IGNORECASE)[-1]
+        routed = re.findall(SKILL_REF, match.group(0), re.IGNORECASE)[-1]
         return "" if _is_skill_token(routed, plugins) else match.group(0)
 
     def form(match):
@@ -96,7 +96,7 @@ def _routing_free_text(text, plugins=frozenset()):
         clause = ROUTING_SEGMENT_RE.sub(cut, clause.rstrip(".;")).strip()
         if clause:
             kept.append(clause)
-    return SKILL_TOKEN_RE.sub(form, " ".join(kept))
+    return SKILL_REF_RE.sub(form, " ".join(kept))
 
 
 def is_routing_only_change(old, new, plugins=frozenset()):

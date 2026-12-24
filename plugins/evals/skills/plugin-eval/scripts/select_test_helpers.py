@@ -32,7 +32,7 @@ def _git(repo, *args):
         "user.email=test@example.com",
         *args,
     ]
-    return subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
+    return subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
         cmd, capture_output=True, text=True, check=True
     ).stdout
 
@@ -58,7 +58,7 @@ def _run_select(repo, diff_base="base", as_json=False):
     cmd = [sys.executable, str(SCRIPT), diff_base, "--repo", str(repo)]
     if as_json:
         cmd.append("--json")
-    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+    return subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
         cmd, capture_output=True, text=True
     )
 

@@ -122,7 +122,7 @@ def claude_version() -> str:
     if not claude_bin:
         return "unknown"
     try:
-        proc = subprocess.run(  # noqa: S603 - resolved claude binary with fixed --version flag
+        proc = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
             [claude_bin, "--version"],
             stdin=subprocess.DEVNULL,
             env=env,
@@ -169,7 +169,7 @@ def claude(
         ]
     )
     CWD.mkdir(parents=True, exist_ok=True)
-    proc = subprocess.run(  # noqa: S603
+    proc = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
         cmd,
         input=prompt,
         cwd=CWD,

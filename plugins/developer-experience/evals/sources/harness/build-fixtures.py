@@ -619,13 +619,13 @@ def write_tree(root, files):
 
 def make_sln(root):
     dotnet_bin = shutil.which("dotnet") or "dotnet"
-    subprocess.run(  # noqa: S603
+    subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
         [dotnet_bin, "new", "sln", "-n", "Tarnquill", "--format", "sln"],
         cwd=root,
         check=True,
         capture_output=True,
     )
-    subprocess.run(  # noqa: S603
+    subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
         [
             dotnet_bin,
             "sln",
@@ -643,7 +643,7 @@ def make_sln(root):
 
 def pointer(root, conv_path):
     bash_bin = shutil.which("bash") or "bash"
-    proc = subprocess.run(  # noqa: S603
+    proc = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
         [
             bash_bin,
             str(HELPER),

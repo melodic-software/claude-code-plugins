@@ -37,9 +37,8 @@ def git_env() -> dict[str, str]:
 
 
 def git(workspace: PathLike, *args: str) -> str:
-    # argv list, no shell; workspace and args come from the harness, not the agent
-    return subprocess.run(  # noqa: S603
-        ["git", *GIT_SAFETY, "-C", str(workspace), *args],  # noqa: S607
+    return subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
+        [shutil.which("git") or "git", *GIT_SAFETY, "-C", str(workspace), *args],
         capture_output=True,
         text=True,
         env=git_env(),
@@ -85,8 +84,7 @@ def run_unittests(workspace: PathLike, overlays: dict[str, Path]) -> tuple[bool,
             ".",
         ]
         try:
-            # argv list, no shell: runs the agent's code, as the agent already did
-            proc = subprocess.run(  # noqa: S603
+            proc = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
                 cmd,
                 cwd=str(copy),
                 capture_output=True,

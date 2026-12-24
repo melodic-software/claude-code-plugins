@@ -463,7 +463,7 @@ def load_all_suites(repo_root):
 
 def plugin_diff_paths(repo_root, merge_base):
     git_exe = shutil.which("git") or "git"
-    diff = subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
+    diff = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
         [
             git_exe,
             "-C",
@@ -508,7 +508,7 @@ def compare_refusals(repo_root, merge_base, diff_paths):
     node = shutil.which("node")
     if node is None:
         return None
-    done = subprocess.run(  # noqa: S603  # trusted node executable resolved via shutil.which
+    done = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
         [node, script, "--repo", repo_root, "--base", merge_base, "--head", "HEAD"],
         input="\n".join(paths) + "\n",
         capture_output=True,

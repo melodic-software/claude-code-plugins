@@ -13,16 +13,17 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import compare
+import run_arm
+import stream_metrics
+
 os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-sys.path.insert(0, str(ROOT))
-
-import compare  # noqa: E402
-import run_arm  # noqa: E402
-import stream_metrics  # noqa: E402
 
 TASK_IDS = (
     "ci-fix-three-failures",
@@ -697,7 +698,7 @@ class RunArmTest(unittest.TestCase):
         control = run_arm.prepare_workspace(task, self.out / "control" / "ws")
         self.plant_git_payloads(control, marker)
         subprocess.run(
-            ["git", "-C", str(control), "add", "-A"],  # noqa: S607
+            [shutil.which("git") or "git", "-C", str(control), "add", "-A"],
             capture_output=True,
             stdin=subprocess.DEVNULL,
             timeout=60,

@@ -106,9 +106,7 @@ ROOT="$(cd "$ROOT" && pwd)" || exit 6
 STAGED=""
 DIR_TMP=""
 RES_ERR=""
-# shellcheck disable=SC2329 # invoked by the EXIT trap
-cleanup() { rm -f "$STAGED" "$DIR_TMP" "$RES_ERR"; }
-trap cleanup EXIT
+trap 'rm -f "$STAGED" "$DIR_TMP" "$RES_ERR"' EXIT
 
 valid_path() {
   [[ "$1" =~ ^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$ ]] || return 1

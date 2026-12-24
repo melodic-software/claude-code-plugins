@@ -30,8 +30,7 @@ def read(path: Path) -> str:
 def validate_passes(root: Path) -> bool:
     bash = shutil.which("bash") or "bash"
     try:
-        # argv list, no shell: the fixture's own validate.sh
-        proc = subprocess.run(  # noqa: S603
+        proc = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
             [bash, str(root / VALIDATOR)],
             capture_output=True,
             text=True,

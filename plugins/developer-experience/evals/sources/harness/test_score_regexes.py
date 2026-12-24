@@ -7,12 +7,10 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, cast
 
-HARNESS_DIR = Path(__file__).resolve().parent
-if str(HARNESS_DIR) not in sys.path:
-    sys.path.insert(0, str(HARNESS_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import score_s4  # noqa: E402
-import score_setup_and_audit  # noqa: E402
+import score_s4
+import score_setup_and_audit
 
 
 def _make_item(*args: Any, **_kwargs: Any) -> dict[str, Any]:
