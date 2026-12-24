@@ -275,6 +275,7 @@ printf '%s\n' '# shellcheck disable=all # split on purpose' >"$S/w.sh"
 printf '%s\n' '# shellcheck disable=SC2086,all' >"$S/x.sh"
 printf '%s\n' '# shellcheck disable=SC2086,SC1090-SC1099 # split on purpose' >"$S/y.sh"
 printf '%s\n' '<!-- markdownlint-configure-file { "MD013": false } -->' >"$S/z.md"
+printf '%s\n' 'cat <<EOF' 'token=x # gitleaks:''allow' 'EOF' >"$S/za.sh"
 gs add -A
 gs commit -q -m slots
 out="$(cd "$S" && bash "$SCRIPT" --findings --all </dev/null)"
@@ -341,9 +342,11 @@ printf '%s\n' '# shellcheck disable=SC2086 # split on purpose' >"$S/w.sh"
 printf '%s\n' '# shellcheck disable=SC2086,SC2046 # split on purpose' >"$S/x.sh"
 printf '%s\n' '# shellcheck disable=SC2086 # split on purpose' >"$S/y.sh"
 printf '%s\n' '<!-- The tables are generated. -->' '<!-- markdownlint-configure-file { "MD013": false } -->' >"$S/z.md"
+printf '%s\n' 'cat <<EOF' "token=x # gitleaks:""allow the fixture's key is fake" 'EOF' >"$S/za.sh"
 fixed="$(cd "$S" && bash "$SCRIPT" --json --all)"
-assert_eq "following each Action clears its row" "" \
-  "$(printf '%s' "$fixed" | doc_field '" ".join(r["file"] for r in d["suppressions"] if not r["justified"] and r["file"][0] >= "q")')"
+assert_eq "following each Action clears its row" \
+  "q.js:True r.lua:True s.py:True t.yml:True u.go:True v.py:True w.sh:True x.sh:True y.sh:True z.md:True za.sh:True" \
+  "$(printf '%s' "$fixed" | doc_field '" ".join("%s:%s" % (r["file"], r["justified"]) for r in d["suppressions"] if r["file"][0] >= "q")')"
 
 gf checkout -q --detach
 err="$(cd "$F" && bash "$SCRIPT" --findings 2>&1 >/dev/null)"

@@ -452,6 +452,7 @@ puta a.py \
 puta a.js 'x(); /* eslint-disable-line no-eval */ /* eslint-enable no-eval */'
 puta a.lua '-- The host reads these columns.' '-- stylua: ignore'
 puta a.md '<!-- markdownlint-configure-file { "MD013": false } --> <!-- the tables are generated -->'
+puta c.md '<!-- the tables are generated -->' '<!-- markdownlint-configure-file { "default": false } -->'
 puta b.md '<!-- the tables are generated -->' '<!-- markdownlint-configure-file { "MD013": false } -->'
 puta a.cs '#pragma warning disable CS1 // nosemgrep' '#pragma warning disable CS2 // nosemgrep // the value is unused'
 puta A.java '@SuppressWarnings("unchecked") // ast-grep-ignore: no-x'
@@ -470,7 +471,8 @@ a.md:1 markdownlint MD013 no
 a.py:1 typos - no
 a.py:4 typos - yes
 a.yml:2 yamllint line-length yes
-b.md:2 markdownlint MD013 yes" "$out"
+b.md:2 markdownlint MD013 yes
+c.md:2 markdownlint - no" "$out"
 
 LONG="$TEST_TMPDIR/long-strings"
 mkdir -p "$LONG"
@@ -521,6 +523,8 @@ putl text.sh \
   "echo '" '# shellcheck disable=SC2086' "'"
 putl text.ps1 '$s = @"' '# spellchecker:off' '"@' "\$s = @'" '# spellchecker:off' "'@"
 putl text.toml 'k = """' '# spellchecker:off' '"""'
+putl path.toml "k = '''C:\\dir\\'''" '# spellchecker:off'
+putl arrow.js 'a.filter((x) => /`/.test(x));' '// @ts-ignore'
 putl path.ps1 "\$p = 'C:\\' # spellchecker:off" "\$p = \"C:\\\"" '# spellchecker:off' '$q = "a`"b"' '# spellchecker:off'
 putl regex.js 'const r = /`/u;' '// @ts-ignore' 'const c = /[/`]/u;' '// @ts-ignore'
 putl nested.js 'const a = `' "<ul>\${l.map((x) => \`it's \${{ x }.x}\`).join('')}</ul>" '`;' '// @ts-ignore'
@@ -537,7 +541,8 @@ putl bom.cs $'\xef\xbb\xbf#pragma warning disable CS1591'
 putl escaped.sh "x=\$'it\\'s'" '# shellcheck disable=SC2086'
 out="$(cd "$LEXED" && "$PY" "$SCANNER" . | summarize)"
 assert_eq "text in a string or here-document holds no directive, and tricky code does not hide the directive after it" \
-  "backtick.md:1 markdownlint - no
+  "arrow.js:2 typescript - no
+backtick.md:1 markdownlint - no
 bom.cs:1 csharp CS1591 no
 bom.sh:1 shellcheck SC2086 no
 command.sh:2 shellcheck SC2086 no
@@ -551,6 +556,7 @@ opener.sh:2 shellcheck SC2086 no
 path.ps1:1 typos - no
 path.ps1:3 typos - no
 path.ps1:5 typos - no
+path.toml:2 typos - no
 regex.js:2 typescript - no
 regex.js:4 typescript - no
 shift.sh:2 shellcheck SC2086 no" "$out"

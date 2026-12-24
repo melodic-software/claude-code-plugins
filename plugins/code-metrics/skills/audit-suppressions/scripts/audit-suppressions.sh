@@ -302,7 +302,8 @@ for r in doc.get("suppressions", []):
         "confidence": "medium-low",
         "metrics": {
             "tool": r["tool"],
-            "rules": r.get("rules") or [],
+            "rules": r["rules"],
+            "wildcards": r["wildcards"],
             "justified": False,
             "correctness": bool(r.get("correctness", False)),
             "reason": r.get("reason"),

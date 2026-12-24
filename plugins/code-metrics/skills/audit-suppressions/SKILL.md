@@ -115,8 +115,8 @@ another skill can run it. Bare invocation and `--json` write no findings file.
   reason, and asks for a rule id only where the tool can name one and the line names none.
 - **Coverage.** `## Surfaces` names the scope and how many suppressions were examined, and counts
   each rule's declined candidates by the evidence that declined them: a reason on the line, a rule
-  id on the line, or a TypeScript directive, which cannot name an error. A run whose scope holds no
-  file writes no findings file.
+  id on the line, or a directive of a tool without rule ids, or a TypeScript directive, which cannot
+  name an error. A run whose scope holds no file writes no findings file.
 
 Whether a suppression goes or gets its reason is a human's call, so no row is auto-applicable: the
 fix pass surfaces the rows rather than applying them.

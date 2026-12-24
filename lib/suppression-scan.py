@@ -245,6 +245,14 @@ def _is_directive(kind: str, segment: Segment) -> bool:
     )
 
 
+CLOSING_QUOTE = re.compile(r"[\"`]|'(?!\w)")
+
+
+def _reason_after_allow(line: str) -> str | None:
+    after = line.partition(GITLEAKS_ALLOW)[2]
+    return _reason(CLOSING_QUOTE.split(after)[0])
+
+
 def _comment_records(lineno: int, kind: str, line: str, lexed: Line) -> list[Record]:
     records: list[Record] = []
     for segment in lexed.segments:
@@ -263,7 +271,8 @@ def _comment_records(lineno: int, kind: str, line: str, lexed: Line) -> list[Rec
             reason = headed.reason if headed else _reason(after) or _reason(text)
             records.append(Record(lineno, "gitleaks", [], False, reason))
     if GITLEAKS_ALLOW in line and all(r.tool != "gitleaks" for r in records):
-        records.append(Record(lineno, "gitleaks", [], False, None))
+        reason = _reason_after_allow(line)
+        records.append(Record(lineno, "gitleaks", [], False, reason))
     trailing = _trailing_reason(kind, lexed.segments) if records else None
     for record in records:
         if not record.is_reason_above:

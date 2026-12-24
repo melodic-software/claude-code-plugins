@@ -116,7 +116,9 @@ C_BLOCK = re.compile(r"/\*")
 DOUBLE = _quote('"')
 SINGLE = _quote("'")
 RAW_SINGLE = _quote("'", escape="")
-TRIPLE = (_quote('"""', multiline=True), _quote("'''", multiline=True))
+TRIPLE_DOUBLE = _quote('"""', multiline=True)
+TRIPLE = (TRIPLE_DOUBLE, _quote("'''", multiline=True))
+RAW_TRIPLE = _quote("'''", escape="", multiline=True)
 TEMPLATE = Quote("`", "`", multiline=True, code_start=r"\$\{", code_marks="{}")
 SUBSTITUTION = r"(?!(?<=')\$\((?='))\$\("
 C_FAMILY = Language((DOUBLE, SINGLE), (SLASH,), C_BLOCK)
@@ -167,13 +169,13 @@ LANGUAGES = {
         long_string=re.compile(r"\[(?P<level>=*)\["),
     ),
     "yaml": Language((DOUBLE, RAW_SINGLE), (SPACED_HASH,), quotes_start_scalars=True),
-    "toml": Language((*TRIPLE, DOUBLE, RAW_SINGLE), (HASH,)),
+    "toml": Language((TRIPLE_DOUBLE, RAW_TRIPLE, DOUBLE, RAW_SINGLE), (HASH,)),
     "hcl": Language((DOUBLE,), (HASH, SLASH), C_BLOCK),
     "dockerfile": Language((DOUBLE, SINGLE), (SPACED_HASH,), quotes_start_scalars=True),
 }
 SCALAR_STARTERS = frozenset(":-[{,")
 REGEX_CONTEXT = 32
-REGEX_PRECEDER = re.compile(r"(?:^|[(\[,=:!?&|;{}~+-]|\b(?:return|throw|case))\s*$")
+REGEX_PRECEDER = re.compile(r"(?:^|=>|[(\[,=:!?&|;{}~+-]|\b(?:return|throw|case))\s*$")
 REGEX_LITERAL = re.compile(r"/(?:\\.|\[(?:\\.|[^\]\\])*\]|[^/\\\[])+/")
 HEREDOC = re.compile(
     r"(?<!<)<<(?P<dash>-?)[ \t]*"
@@ -430,7 +432,7 @@ def _markdown(line: str, state: LexState) -> Line:
     return _markdown_body(line, i, state, result)
 
 
-def _heredoc_end(lines: list[str], index: int, code: str) -> int:
+def _last_heredoc_line(lines: list[str], index: int, code: str) -> int:
     last = index
     for opened in HEREDOC.finditer(lines[index]):
         if not code.startswith("<<", opened.start()):
@@ -458,7 +460,7 @@ def lex_lines(lines: list[str], kind: str) -> Iterator[Line]:
             continue
         lexed = _LineLexer(line, language, state).read()
         if language.has_heredocs and "<<" in lexed.code:
-            heredoc_end = _heredoc_end(lines, index, lexed.code)
+            heredoc_end = _last_heredoc_line(lines, index, lexed.code)
         yield lexed
 
 
@@ -694,7 +696,7 @@ KIND_MARKERS = {
 }
 
 EVERY_RULE = re.compile(
-    r"all|(?:SC)?\d+-(?:SC)?\d+|(?:lint|assist)(?:/\w+)?", re.IGNORECASE
+    r"all|default|(?:SC)?\d+-(?:SC)?\d+|(?:lint|assist)(?:/\w+)?", re.IGNORECASE
 )
 
 TOOL_COMMENT = re.compile(
