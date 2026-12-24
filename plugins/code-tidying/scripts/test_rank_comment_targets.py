@@ -275,6 +275,7 @@ class Ranking(unittest.TestCase):
     def test_outside_git_exits_1(self):
         p = self.run_rank(cwd=self.tmp)
         self.assertEqual(p.returncode, 1, p.stderr)
+        self.assertIn("is not in a git repository", p.stderr)
 
     def test_repo_flag_ranks_target_directory_from_outside(self):
         p = self.run_rank("--repo", str(self.repo), cwd=self.tmp)

@@ -617,6 +617,11 @@ def _run_in_repo(args: argparse.Namespace) -> int:
         ).returncode
         != 0
     ):
+        print(
+            f"rank-comment-targets: {Path.cwd()} is not in a git repository: run it "
+            "from the repository to rank, or name that repository with --repo",
+            file=sys.stderr,
+        )
         return EXIT_NOT_GIT
 
     shallow = git("rev-parse", "--is-shallow-repository").strip() == "true"
