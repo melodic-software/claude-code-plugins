@@ -1,8 +1,16 @@
 def plain: ((.Parts // []) | length == 1) and .Parts[0].Type == "Lit" and (.Parts[0].Value | test("^[A-Za-z0-9_./:@%+,=#-]+$"));
 def lit: .Parts[0].Value;
 def cds: .Type == "CallExpr" and (.Args[0]? // {} | plain and lit == "cd");
-def sure: select(.Background | not) | ., (.Cmd | if .Type == "Block" then (.Stmts[]? | sure)
-  elif .Type == "BinaryCmd" and (.Op == "&&" or .Op == "||") then (.X | sure), (select(.Op == "&&" and (.X.Cmd | cds)) | .Y | sure) else empty end);
+# to: null when the statement always runs; else, for one that a failed cd skips, where the && chain after it ends.
+# chain: the list so far succeeds only if the statement ran. redir: a failed redirect can skip it.
+def sure: select(.Background | not) | ((.Redirs // []) | length > 0) as $r
+  | {s: ., to: null, chain: false, redir: false},
+    (.Cmd | if .Type == "Block" then (.Stmts[]? | sure | .chain = false)
+      elif .Type == "BinaryCmd" and (.Op == "&&" or .Op == "||") then .Op as $op | .Y.End.Offset as $end
+        | (.X | sure | if .chain and $op == "&&" then .to = $end else .chain = false end),
+          (select($op == "&&" and (.X.Cmd | cds)) | .Y | sure | if .to == null then .to = $end | .chain = true else . end)
+      else empty end
+      | .redir = (.redir or $r));
 def mk($tmp):
   (.Cmd.Args | map(lit)) as $a
   | select($a[0] == "mktemp" and all($a[1:][]; IN("-d", "--directory", "-q", "--quiet", "-t")
@@ -54,8 +62,9 @@ def bind:
 | ([$all[] | .Assigns? // empty | .[] | select(.Name.Value == $n)] | length) as $na
 | ([$all[] | select(.Type == "ForClause" and .Loop.Name.Value? == $n)] | length) as $nf
 | [$all[] | select(.Type == "ParamExp" and .Param.Value == $n) | .Pos.Offset] as $uses
-| [.Stmts[]? | sure | bind] as $b
+| [.Stmts[]? | sure | . as $i | .s | bind | . + {to: $i.to, redir: $i.redir}] as $b
 | if any($all[]; risky) or $nlit > 0 or ($na + $nf) != 1 or ($b | length) != 1 or any($uses[]; . <= $b[0].at)
     or (docs > 0 and ($b[0].k != "mktemp" or (docs_are_data($all) | not)))
-    or (any($all[]; cds) and ($b[0].abs | not)) then empty
+    or (any($all[]; cds) and ($b[0].abs | not))
+    or ($b[0].k == "mktemp" and ($b[0].redir or ($b[0].to != null and any($uses[]; . > $b[0].to)))) then empty
   else ($b[0].k, $b[0].v[]) end

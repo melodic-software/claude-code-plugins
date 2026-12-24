@@ -18,7 +18,7 @@ rdt_add_pair() {
     [[ -z "$p" ]] && p=/
     [[ "$p" =~ ^[A-Za-z]:$ ]] && p="$p/"
   fi
-  key="$mode|$p|$last|$3|${5:-}|${wtm:-0}|${mvs:-0}"
+  key="$mode|$p|$last|$3|${5:-}|${wtm:-0}|${mvs:-0}|${pq:-0}"
   [[ -n "${tseen[$key]+x}" ]] && return 0
   tseen["$key"]=1
   tp+=("$p")
@@ -29,6 +29,7 @@ rdt_add_pair() {
   tg+=("${5:-}")
   tx+=("${wtm:-0}")
   tf+=("${mvs:-0}")
+  tq+=("${pq:-0}")
   ((${#tp[@]} > MAX_TARGETS)) && rdt_block "too-many-targets"
   return 0
 }
@@ -64,11 +65,11 @@ rdt_named_target() {
 
 # shellcheck disable=SC2154 # false-positive: the arrays are rdt_judge_pending's
 rdt_named_temp_globs() {
-  local k n=${#tp[@]} c t m wtm=0 mvs=0
+  local k n=${#tp[@]} c t m wtm=0 mvs=0 pq=0
   for ((k = 0; k < n; k++)); do
     [[ -n "${tg[k]}" ]] || continue
     ((td[k] == 0 && tx[k] == 0)) || continue
-    rdt_fixed_start "${tg[k]}" || continue
+    rdt_fixed_start "${tg[k]}" "${tq[k]}" || continue
     rdt_canon_to c "${RDT_WMAP[${targets[k]}]}"
     rdt_named_temp_root "$c" || continue
     rdt_deadline
@@ -90,12 +91,13 @@ rdt_judge_pending() {
   local np=${#RDT_P_TEXT[@]}
   ((np)) || return 0
   ((RDT_ORIGIN_OVERFLOW)) && rdt_block "too-many-origins"
-  local k m no unk cdp t p sp c rc mode enum full slash abs glob base g t2 word lastc e gp wtm wtany=0 mvs=0
-  local -a tp=() tn=() td=() te=() tw=() tg=() tx=() tf=() gl=()
+  local k m no unk cdp t p sp c rc mode enum full slash abs glob base g t2 word lastc e gp wtm wtany=0 mvs=0 pq=0
+  local -a tp=() tn=() td=() te=() tw=() tg=() tx=() tf=() tq=() gl=()
   local -A tseen=()
   for ((k = 0; k < np; k++)); do
     rdt_deadline
     word="${RDT_P_TEXT[k]}"
+    pq=${RDT_P_Q[k]:-0}
     wtm="${RDT_P_WT[k]:-0}"
     ((wtm)) && wtany=1
     rc=0
@@ -159,6 +161,7 @@ rdt_judge_pending() {
     done
   done
   mvs=0
+  pq=0
   ((${#tp[@]} || wtany)) || return 0
 
   sp=""
@@ -267,6 +270,7 @@ rdt_judge_pending() {
       tg+=("")
       tx+=("${tx[k]}")
       tf+=(0)
+      tq+=(0)
       ((${#tp[@]} > MAX_TARGETS)) && rdt_block "too-many-targets"
     done
   done

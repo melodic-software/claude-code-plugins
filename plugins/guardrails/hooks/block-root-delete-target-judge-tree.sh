@@ -413,7 +413,7 @@ rdt_enum_links() {
 rdt_fixed_start() {
   local p="${1//\[^/[}"
   [[ "$1" != [.*?[]* && "$p" != *[\(\)\|\{\}\<\>^\#\~\$\!\`\'\"\\]* ]] || return 1 # portability-ok: a bash case-pattern bracket of escaped operators, not a GNU grep word boundary
-  [[ "$TOOL_NAME" != PowerShell || "$1" != *'['* ]]
+  [[ "$1" != *'['* ]] || { [[ "$TOOL_NAME" != PowerShell ]] && (($2 == 0)); }
 }
 
 rdt_named_temp_root() {
@@ -431,14 +431,10 @@ rdt_named_temp_root() {
 
 # shellcheck disable=SC2206 # false-positive: the pattern is meant to glob; IFS is empty so it cannot split
 rdt_enum_entries() {
-  local IFS= nocase=0
-  if [[ "$TOOL_NAME" == PowerShell || "${COMMAND,,}" == *case*glob* ]] || ((RDT_WIN)); then
-    shopt -q nocaseglob || { shopt -s nocaseglob && nocase=1; }
-  fi
+  local IFS=
   rdt_glob_on
   RDT_LINKS=("${1%/}"/$2)
   rdt_glob_off
-  ((nocase == 0)) || shopt -u nocaseglob
   ((${#RDT_LINKS[@]} > MAX_GLOB)) && rdt_block "too-many-glob-entries"
   return 0
 }

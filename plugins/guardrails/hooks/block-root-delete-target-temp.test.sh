@@ -13,8 +13,18 @@ while IFS='|' read -r rdt_want rdt_name rdt_cmd; do
 done <<'EOF'
 0|a quoted here-doc written into the folder|D=$(mktemp -d); cat > $D/scan.py <<'E'\nprint(1)\nE\nrm -r $D
 0|a python3 here-doc before mktemp|python3 - <<'E'\nprint(1)\nE\nD=$(mktemp -d)\nrm -r "$D"
-0|a cd before mktemp|cd /some/dir && D=$(mktemp -d); rm -rf "$D"
-0|a cd on a line of its own|cd /some/dir && D=$(mktemp -d)\nrm -r "$D"
+0|a cd on its own before mktemp|cd /some/dir; D=$(mktemp -d); rm -rf "$D"
+0|a cd chained up to the delete|cd /some/dir && D=$(mktemp -d) && rm -rf "$D"
+2|a cd that may skip mktemp|cd /some/dir && D=$(mktemp -d); rm -rf "$D"
+2|a cd that may skip mktemp, delete on the next line|cd /some/dir && D=$(mktemp -d)\nrm -r "$D"
+2|a delete that runs when the cd fails|cd /some/dir && D=$(mktemp -d) \0174\0174 rm -rf "$D"
+2|a group a failed redirect skips|{ D=$(mktemp -d); } > /some/dir/x; rm -rf "$D"
+2|a slash behind a name that may be empty|D=$(mktemp -d); rm -rf "$D/"
+2|a glob behind a name that may be empty|D=$(mktemp -d); rm -rf "$D"/*
+2|a path behind an unquoted name that may be empty|D=$(mktemp -d); rm -rf $D/x
+2|a slash behind an unquoted name in braces|D=$(mktemp -d); rm -rf ${D}/
+2|a slash behind a name in a chain|D=$(mktemp -d) && rm -rf "$D/"
+2|a glob behind a name beside a here-doc|D=$(mktemp -d); cat > $D/a <<'E'\nx\nE\nrm -rf "$D"/*
 2|a relative template, then a cd|D=$(mktemp -d build.XXXXXX); cd /some/dir; rm -r "$D"
 2|the name never set beside a here-doc|cat > x <<'E'\nx\nE\nrm -rf "$D"
 2|set again after the here-doc|D=$(mktemp -d); cat > $D/a <<'E'\nx\nE\nD=/\nrm -r $D
@@ -51,6 +61,16 @@ done <<'EOF'
 2~rm -rf /tmp/.rdt-probe-none-*
 2~rm -rf /tmp/[a-z]*
 2~rm -rf /tmp/**
+2~rm -rf "/tmp/a[b]"*
+2~rm -rf /tmp/a"[b]"*
+2~rm -rf '/tmp/a[b]'*
+2~rm -rf '/tmp/a[b'*
+2~rm -rf /tmp/a\[b\]*
+2~rm -rf "/tmp/a[b]"*/
+2~cd /tmp && rm -rf "a[b]"*
+0~rm -rf /tmp/rdt-probe-none[b]*
+0~rm -rf "/tmp/rdt-probe-none"*
+0~rm -rf "/tmp"/rdt-probe-none-*
 2~rm -rf /tmp/c*
 2~rm -rf /tmp/claude-*
 2~rm -rf /tmp/rdt-probe-none-* /tmp/*
@@ -81,6 +101,9 @@ rdt_tr 'a find started at a wildcard matching a clone blocks' 2 "find '$RDT_TR'/
 rdt_tr 'another case does not match a clone' 0 "rm -rf '$RDT_TR'/CLO*"
 rdt_tr 'another case matches a clone under nocaseglob' 2 "shopt -s nocaseglob; rm -rf '$RDT_TR'/CLO*"
 rdt_tr 'a wildcard matching a recovery store blocks' 2 "rm -rf '$RDT_TR'/rec*"
+mkdir -p "$RDT_TR/q[b]1/.git" "$RDT_TR/qb1"
+rdt_tr 'a quoted bracket beside a wildcard blocks' 2 "rm -rf '$RDT_TR/q[b]'*"
+rdt_tr 'an unquoted bracket is a wildcard, allowed' 0 "rm -rf $RDT_TR/q[b]*"
 rdt_tr 'the root glob blocks' 2 "rm -rf '$RDT_TR'/*"
 rdt_tr "a wildcard reaching Claude Code's temp tree blocks" 2 "rm -rf '$RDT_TR'/clau*"
 expect_both 'temp root: PS: a wildcard over plain entries allowed' 0 "${RDT_CWD[@]}" --tool PowerShell \
@@ -93,9 +116,14 @@ if MSYS=winsymlinks:lnk ln -s "$RDT_TOP" "$RDT_TR/link-top" 2>/dev/null && [[ -L
   ln -s /opt "$RDT_TR/out-1"
   rdt_tr 'a wildcard over an outward symlink removes the link, allowed' 0 "rm -rf '$RDT_TR'/out-*"
   rdt_tr 'a wildcard over an outward symlink with a trailing slash blocks' 2 "rm -rf '$RDT_TR'/out-*/"
+  rdt_tr 'another case does not match an outward symlink with a trailing slash' 0 "rm -rf '$RDT_TR'/OUT-*/"
+  rdt_tr 'another case matches an outward symlink under nocaseglob' 2 "shopt -s nocaseglob; rm -rf '$RDT_TR'/OUT-*/"
+  rdt_tr 'another case matches a path through an outward symlink under nocaseglob' 2 "shopt -s nocaseglob; rm -rf '$RDT_TR'/OUT-*/x"
+  expect_both 'temp root: PS: another case matches an outward symlink' 2 "${RDT_CWD[@]}" --tool PowerShell \
+    --command "Remove-Item -Recurse '$RDT_TR/OUT-*/'" -- "TMPDIR=$RDT_TR"
   rdt_tr 'a wildcard over a symlink to the repository with a trailing slash blocks' 2 "rm -rf '$RDT_TR'/link-*/"
 else
-  rdt_skip "ln -s makes no real symlink on this host (3 cases)"
+  rdt_skip "ln -s makes no real symlink on this host (7 cases)"
 fi
 for ((rdt_i = 0; rdt_i < 257; rdt_i++)); do : >"$RDT_TR/pad/f$rdt_i"; done
 expect_both 'temp root: a wildcard over more than 256 entries blocks' 2 "${RDT_CWD[@]}" \

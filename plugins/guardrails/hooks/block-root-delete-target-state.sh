@@ -203,8 +203,13 @@ rdt_glob_on() {
   RDT_NG_WAS=0
   shopt -q nullglob && RDT_NG_WAS=1
   shopt -s nullglob
+  RDT_NC_ON=0
+  if [[ "$TOOL_NAME" == PowerShell || "${COMMAND,,}" == *case*glob* ]] || ((RDT_WIN)); then
+    shopt -q nocaseglob || { shopt -s nocaseglob && RDT_NC_ON=1; }
+  fi
 }
 
 rdt_glob_off() {
+  ((RDT_NC_ON == 0)) || shopt -u nocaseglob
   ((RDT_NG_WAS)) || shopt -u nullglob
 }

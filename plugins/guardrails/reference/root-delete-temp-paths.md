@@ -8,7 +8,7 @@ wildcard and a `mktemp` name there.
 `rm -rf /tmp/probe-*` passes when each entry the wildcard matches would pass written out, and when
 nothing matches. So a match that holds a `.git` is refused. The first character of the name must be
 none of `*`, `?`, `[` and `.`, and the name must hold no other glob syntax, such as `@(...)`. In a
-PowerShell command it must also hold no `[`.
+PowerShell command, and in a word that holds a quote or a backslash, it must also hold no `[`.
 
 These stay refused:
 
@@ -29,5 +29,10 @@ An entry that appears between the check and the delete is not judged.
   `cat`, `tee`, `python3`, `node` or `git commit`. A pipe may lead only to such programs.
 - **`cd`:** it keeps that reading when `mktemp` has no template. A relative template
   (`mktemp -d build.XXXXXX`) with a `cd` stays refused, because the name then depends on the folder.
+- **A `cd` that can skip `mktemp`:** in `cd dir && D=$(mktemp -d); rm -r "$D"` a failed `cd` skips the
+  assignment, and the delete runs with an older `D`. So this is refused. Join the delete with `&&`
+  too, or write `cd dir || exit` first.
+- **A redirect on a group:** `{ D=$(mktemp -d); } > file` can fail before `mktemp` runs, so the name
+  keeps no reading after it.
 - **Python:** a name that Python code takes from `tempfile` is not read, so `os.unlink(f.name)` stays
   refused. Reading Python variables would add a second parser to this guard for a rare case.
