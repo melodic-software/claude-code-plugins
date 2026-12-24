@@ -5,9 +5,14 @@ import { homedir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { managedSettingsFiles, readOperatorOptions, resolveInstall } from "../lib/plugin-options.mjs";
-import { loadManifest } from "../lib/prerequisites.mjs";
+
 import { rootsFromSettings } from "../lib/enabled-plugin-roots.mjs";
+import {
+  managedSettingsFiles,
+  readOperatorOptions,
+  resolveInstall,
+} from "../lib/plugin-options.mjs";
+import { loadManifest } from "../lib/prerequisites.mjs";
 
 const CHILD_TIMEOUT_MS = 10_000;
 const OWN_ROOT = path.dirname(path.dirname(realpathSync(fileURLToPath(import.meta.url))));
@@ -23,8 +28,9 @@ function gateValue(root, install, gate, managed) {
   const set = readOperatorOptions(install, managed, [key], { booleans: true })[key];
   if (set) return set.value;
   try {
-    const fallback = JSON.parse(readFileSync(path.join(root, ".claude-plugin", "plugin.json"), "utf8")).userConfig?.[key]
-      ?.default;
+    const fallback = JSON.parse(
+      readFileSync(path.join(root, ".claude-plugin", "plugin.json"), "utf8"),
+    ).userConfig?.[key]?.default;
     return fallback === undefined ? undefined : String(fallback);
   } catch {
     return undefined;
@@ -33,7 +39,9 @@ function gateValue(root, install, gate, managed) {
 
 export function planProbes(roots, config, managed, env) {
   const base = Object.fromEntries(
-    Object.entries(env).filter(([k]) => !k.startsWith("CLAUDE_PLUGIN_OPTION_") && k !== "CLAUDE_PLUGIN_DATA"),
+    Object.entries(env).filter(
+      ([k]) => !k.startsWith("CLAUDE_PLUGIN_OPTION_") && k !== "CLAUDE_PLUGIN_DATA",
+    ),
   );
   const plan = [];
   for (const root of roots) {
@@ -55,10 +63,14 @@ export function planProbes(roots, config, managed, env) {
     try {
       const autoRefresh = gateValue(root, install, "GIT_HOOKS_AUTO_REFRESH", managed);
       if (autoRefresh === "true") childEnv.CLAUDE_PLUGIN_OPTION_GIT_HOOKS_AUTO_REFRESH = "true";
-    } catch {
-    }
+    } catch {}
     if (install.pluginId) {
-      childEnv.CLAUDE_PLUGIN_DATA = path.join(config, "plugins", "data", install.pluginId.replace(/[^A-Za-z0-9_-]/g, "-"));
+      childEnv.CLAUDE_PLUGIN_DATA = path.join(
+        config,
+        "plugins",
+        "data",
+        install.pluginId.replace(/[^A-Za-z0-9_-]/g, "-"),
+      );
     }
     plan.push({ root, env: childEnv });
   }
@@ -67,11 +79,15 @@ export function planProbes(roots, config, managed, env) {
 
 function runProbe({ root, env }, input) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [path.join(root, "lib", "prerequisites.mjs"), "probe", root], {
-      env,
-      stdio: ["pipe", "pipe", "ignore"],
-      timeout: CHILD_TIMEOUT_MS,
-    });
+    const child = spawn(
+      process.execPath,
+      [path.join(root, "lib", "prerequisites.mjs"), "probe", root],
+      {
+        env,
+        stdio: ["pipe", "pipe", "ignore"],
+        timeout: CHILD_TIMEOUT_MS,
+      },
+    );
     let out = "";
     child.stdout.on("data", (chunk) => {
       out += chunk;
@@ -83,8 +99,7 @@ function runProbe({ root, env }, input) {
         try {
           const message = JSON.parse(line).systemMessage;
           if (typeof message === "string" && message) messages.push(message);
-        } catch {
-        }
+        } catch {}
       }
       resolve(messages);
     });
@@ -117,7 +132,10 @@ export async function main({ env = process.env, input = "", ownRoot = OWN_ROOT, 
   return results.flat().join("\n");
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+if (
+  process.argv[1] &&
+  realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
+) {
   const input = process.stdin.isTTY ? "" : readFileSync(0, "utf8");
   const message = await main({ input }).catch(() => "");
   if (message) process.stdout.write(`${JSON.stringify({ systemMessage: message })}\n`);

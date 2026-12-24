@@ -4,9 +4,12 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { tempDir } from "#lib/test-tmp.mjs";
+
 import { applyBranding } from "../lib/html-branding.mjs";
 import { resolveBranding } from "../lib/view-settings.mjs";
+
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
@@ -21,23 +24,25 @@ const CHROME_RULES = extract(CHROME, /\/\* rv-chrome:begin \*\/[\s\S]*?\/\* rv-c
 const TOGGLE = extract(CHROME, /<div class="rv-theme"[\s\S]*?<\/div>/);
 const COMMENT = extract(CHROME, /<section class="rv-comment"[\s\S]*?<\/section>/);
 
-const clarifyPage = () => [
-  "<!doctype html>",
-  '<html lang="en"><head><meta charset="utf-8"><title>Decision table</title>',
-  "<style>",
-  "  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }",
-  "  body { background: var(--bg); color: var(--fg); font-family: var(--sans); }",
-  "  a:focus-visible, button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }",
-  CHROME_RULES,
-  "</style></head><body>",
-  `<div class="rv-bar">${TOGGLE}</div>`,
-  "<h1>Decision table</h1>",
-  "<table><tr><th>#</th><th>Item</th><th>Recommendation</th></tr><tr><td>1</td><td>Q1</td><td>Option A</td></tr></table>",
-  COMMENT,
-  "</body></html>",
-].join("\n");
+const clarifyPage = () =>
+  [
+    "<!doctype html>",
+    '<html lang="en"><head><meta charset="utf-8"><title>Decision table</title>',
+    "<style>",
+    "  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }",
+    "  body { background: var(--bg); color: var(--fg); font-family: var(--sans); }",
+    "  a:focus-visible, button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }",
+    CHROME_RULES,
+    "</style></head><body>",
+    `<div class="rv-bar">${TOGGLE}</div>`,
+    "<h1>Decision table</h1>",
+    "<table><tr><th>#</th><th>Item</th><th>Recommendation</th></tr><tr><td>1</td><td>Q1</td><td>Option A</td></tr></table>",
+    COMMENT,
+    "</body></html>",
+  ].join("\n");
 
-const VALID_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" role="img" aria-label="Acme"><circle cx="12" cy="12" r="10" fill="#0F766E"/></svg>';
+const VALID_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" role="img" aria-label="Acme"><circle cx="12" cy="12" r="10" fill="#0F766E"/></svg>';
 
 describe("adhd branded decision table rendering", () => {
   test("with no branding set, inlines reference/html-tokens.css and keeps toggle, comment box and bar unchanged", () => {
@@ -90,7 +95,11 @@ describe("adhd branded decision table rendering", () => {
     assert.ok(html.includes("--link: #1E40AF;"));
     assert.ok(html.includes("--serif: Georgia, serif;"));
     assert.ok(html.includes(":root[data-theme=dark] { --accent: #93C5FD; }"));
-    assert.ok(html.includes(`<div class="rv-bar"><div class="rv-brand">${VALID_SVG}<span class="rv-brand-label">Acme Clarify</span></div>${TOGGLE}</div>`));
+    assert.ok(
+      html.includes(
+        `<div class="rv-bar"><div class="rv-brand">${VALID_SVG}<span class="rv-brand-label">Acme Clarify</span></div>${TOGGLE}</div>`,
+      ),
+    );
     assert.ok(html.includes(COMMENT));
     assert.ok(html.includes(CHROME_RULES));
     assert.ok(html.includes("prefers-reduced-motion: reduce"));
