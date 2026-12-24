@@ -3,6 +3,7 @@
 
 import argparse
 import contextlib
+import functools
 import io
 import json
 import os
@@ -14,6 +15,7 @@ import sys
 import tempfile
 import unittest
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
@@ -39,6 +41,11 @@ def invoke(entry_point: str, argv: tuple[str, ...]) -> subprocess.CompletedProce
         text=True,
         cwd=tempfile.gettempdir(),
     )
+
+
+@functools.cache
+def help_output(entry_point: str) -> subprocess.CompletedProcess[str]:
+    return invoke(entry_point, ("--help",))
 
 
 def envelope(proc: subprocess.CompletedProcess[str]) -> dict[str, object]:
@@ -126,11 +133,11 @@ def write_gh_shim(directory: pathlib.Path, sentinel: pathlib.Path) -> None:
         )
 
 
-def because(row_id: str, claim: str, detail: str = "") -> str:
+def because(row: Any, detail: str = "") -> str:
     suffix = f"\n  observed: {detail}" if detail else ""
     return (
-        f"\nGUARD CONTRACT ROW `{row_id}` NO LONGER HOLDS."
-        f"\n  claim: {claim}"
+        f"\nGUARD CONTRACT ROW `{row.id}` NO LONGER HOLDS."
+        f"\n  claim: {row.claim}"
         f"\n  Fix the guard, or update the row in scripts/tests/guard_contract.py and"
         f" regenerate reference/guard-contract.md."
         f"{suffix}"
@@ -152,43 +159,37 @@ class RefusalsFireOnArgumentShape(unittest.TestCase):
                 self.assertEqual(
                     proc.returncode,
                     row.exit_code,
-                    because(
-                        row.id, row.claim, f"exit {proc.returncode}: {combined[:400]}"
-                    ),
+                    because(row, f"exit {proc.returncode}: {combined[:400]}"),
                 )
                 for token in row.error_contains:
-                    self.assertIn(
-                        token, combined, because(row.id, row.claim, combined[:400])
-                    )
+                    self.assertIn(token, combined, because(row, combined[:400]))
                 for key, value in row.envelope_fields:
                     self.assertIn(
                         key,
                         payload,
-                        because(row.id, row.claim, f"no `{key}` in the envelope"),
+                        because(row, f"no `{key}` in the envelope"),
                     )
                     self.assertEqual(
                         payload[key],
                         value,
-                        because(row.id, row.claim, f"{key}={payload[key]!r}"),
+                        because(row, f"{key}={payload[key]!r}"),
                     )
                 if row.entry_point.startswith("scripts/"):
                     if row.refused_by == contract.BASH_WRAPPER:
                         self.assertEqual(
                             payload,
                             {},
-                            because(row.id, row.claim, "a JSON envelope was emitted"),
+                            because(row, "a JSON envelope was emitted"),
                         )
                         self.assertTrue(
                             proc.stderr.strip(),
-                            because(row.id, row.claim, "no stderr from the wrapper"),
+                            because(row, "no stderr from the wrapper"),
                         )
                     else:
                         self.assertNotEqual(
                             payload,
                             {},
-                            because(
-                                row.id, row.claim, "no JSON envelope: bash refused"
-                            ),
+                            because(row, "no JSON envelope: bash refused"),
                         )
 
     def test_the_recording_shim_is_reachable(self) -> None:
@@ -245,14 +246,13 @@ class RefusalsFireOnArgumentShape(unittest.TestCase):
                     called = sentinel.exists()
                 self.assertFalse(
                     called,
-                    because(row.id, row.claim, "the gh shim was invoked"),
+                    because(row, "the gh shim was invoked"),
                 )
                 self.assertEqual(
                     proc.returncode,
                     row.exit_code,
                     because(
-                        row.id,
-                        row.claim,
+                        row,
                         f"exit {proc.returncode}: {proc.stderr[:400]}",
                     ),
                 )
@@ -261,7 +261,7 @@ class RefusalsFireOnArgumentShape(unittest.TestCase):
                     self.assertEqual(
                         payload.get(key),
                         value,
-                        because(row.id, row.claim, f"{key}={payload.get(key)!r}"),
+                        because(row, f"{key}={payload.get(key)!r}"),
                     )
 
 
@@ -276,7 +276,7 @@ class PredicatesHoldOverRuntimeData(unittest.TestCase):
                 self.assertEqual(
                     observed,
                     row.expected,
-                    because(row.id, row.claim, f"classify returned {observed!r}"),
+                    because(row, f"classify returned {observed!r}"),
                 )
 
     def test_anchor_symbol_exists(self) -> None:
@@ -286,7 +286,7 @@ class PredicatesHoldOverRuntimeData(unittest.TestCase):
                 self.assertEqual(module, "babysit_resolve_thread.py")
                 self.assertTrue(
                     hasattr(babysit_resolve_thread, symbol),
-                    because(row.id, row.claim, f"no symbol named {symbol!r}"),
+                    because(row, f"no symbol named {symbol!r}"),
                 )
 
 
@@ -306,15 +306,14 @@ class EffectsReachDiskAsClaimed(unittest.TestCase):
                     proc.returncode,
                     row.exit_code,
                     because(
-                        row.id,
-                        row.claim,
+                        row,
                         f"exit {proc.returncode}: {proc.stderr[:400]}",
                     ),
                 )
                 self.assertEqual(
                     delta,
                     row.delta,
-                    because(row.id, row.claim, f"observed {delta!r}"),
+                    because(row, f"observed {delta!r}"),
                 )
 
 
@@ -329,12 +328,10 @@ class MechanismsMatchTheSource(unittest.TestCase):
                     self.assertIn(
                         token,
                         source,
-                        because(row.id, row.claim, f"{token!r} is absent"),
+                        because(row, f"{token!r} is absent"),
                     )
                 for token in row.must_not_contain:
-                    self.assertNotIn(
-                        token, source, because(row.id, row.claim, f"{token!r} appeared")
-                    )
+                    self.assertNotIn(token, source, because(row, f"{token!r} appeared"))
 
 
 class NoParserResolvesAnAbbreviation(unittest.TestCase):
@@ -378,12 +375,7 @@ class NoParserResolvesAnAbbreviation(unittest.TestCase):
         """
         for path in self._python_entry_points():
             with self.subTest(entry_point=path):
-                proc = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-                    [sys.executable, str(contract.plugin_path(path)), "--help"],
-                    capture_output=True,
-                    text=True,
-                    cwd=tempfile.gettempdir(),
-                )
+                proc = help_output(path)
                 self.assertEqual(
                     proc.returncode,
                     0,
@@ -394,16 +386,7 @@ class NoParserResolvesAnAbbreviation(unittest.TestCase):
     def test_every_python_entry_point_refuses_an_abbreviated_flag(self) -> None:
         for path in self._python_entry_points():
             with self.subTest(entry_point=path):
-                proc = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-                    [
-                        sys.executable,
-                        str(contract.plugin_path(path)),
-                        self.ABBREVIATION_PROBE,
-                    ],
-                    capture_output=True,
-                    text=True,
-                    cwd=tempfile.gettempdir(),
-                )
+                proc = invoke(path, (self.ABBREVIATION_PROBE,))
                 self.assertNotEqual(
                     proc.returncode,
                     0,
@@ -546,11 +529,7 @@ class DocumentedCommandsMatchTheParsers(unittest.TestCase):
         `--help` is the one registered long option usage never renders, so it is
         added back on the evidence of this call itself.
         """
-        proc = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-            [sys.executable, str(contract.plugin_path(cli)), "--help"],
-            capture_output=True,
-            text=True,
-        )
+        proc = help_output(cli)
         self.assertEqual(proc.returncode, 0, f"{cli} --help failed: {proc.stderr}")
         self.assertTrue(
             proc.stdout.startswith("usage:"),
@@ -565,40 +544,34 @@ class DocumentedCommandsMatchTheParsers(unittest.TestCase):
         self.assertNotIn("--admin", self._accepted_flags(contract.MERGE_CLI))
 
     def test_every_documented_wrapper_command(self) -> None:
-        accepted: dict[str, set[str]] = {}
         for row in contract.DOC_COMMAND_SOURCES:
             text = contract.plugin_path(row.doc).read_text(encoding="utf-8")
             commands = documented_commands(text)
             self.assertTrue(
                 commands,
-                because(
-                    row.id, row.claim, f"no wrapper command lines found in {row.doc}"
-                ),
+                because(row, f"no wrapper command lines found in {row.doc}"),
             )
             for wrapper, tail in commands:
                 with self.subTest(doc=row.doc, wrapper=wrapper):
                     self.assertTrue(
                         contract.plugin_path(wrapper).is_file(),
-                        because(row.id, row.claim, f"{wrapper} does not exist"),
+                        because(row, f"{wrapper} does not exist"),
                     )
                     cli = contract.WRAPPER_BACKING_CLI[wrapper]
-                    if cli not in accepted:
-                        accepted[cli] = self._accepted_flags(cli)
+                    accepted = self._accepted_flags(cli)
                     for flag in LONG_OPTION.findall(tail):
                         self.assertIn(
                             flag,
-                            accepted[cli],
+                            accepted,
                             because(
-                                row.id,
-                                row.claim,
+                                row,
                                 f"{row.doc} spells `{flag}`, which {cli} does not accept",
                             ),
                         )
                         self.assertFalse(
                             contract.wrapper_denies(wrapper, flag),
                             because(
-                                row.id,
-                                row.claim,
+                                row,
                                 f"{row.doc} spells `{flag}` through {wrapper},"
                                 " which refuses it before Python runs",
                             ),
