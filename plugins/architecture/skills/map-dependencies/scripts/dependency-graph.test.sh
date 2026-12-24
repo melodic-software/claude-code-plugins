@@ -23,10 +23,6 @@ put() {
   printf '%s\n' "$2" >"$1"
 }
 empty_proj='<Project Sdk="Microsoft.NET.Sdk"></Project>'
-init_repo() {
-  git -C "$1" init --quiet
-  printf '[user]\n\temail = fixture@example.invalid\n\tname = Fixture\n[commit]\n\tgpgsign = false\n' >>"$1/.git/config"
-}
 render_record() {
   local record="$1" out="$TEST_TMPDIR/$2" rc
   shift 2

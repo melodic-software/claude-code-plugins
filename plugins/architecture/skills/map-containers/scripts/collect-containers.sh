@@ -712,22 +712,6 @@ if [[ "$uncharted_n" -gt 0 ]]; then
   printf '{"kind":"uncharted-projects","count":%d,"evidence":"listed but charted as no deployable, module or excluded test project: %s"}\n' "$uncharted_n" "$JSON_ESC" >>"$finding_body"
 fi
 
-emit_lines() {
-  local key="$1" file="$2" comma="$3"
-  if [[ ! -s "$file" ]]; then
-    printf '  "%s": []%s\n' "$key" "$comma"
-    return
-  fi
-  printf '  "%s": [\n' "$key"
-  awk '
-    NF { lines[++n] = $0 }
-    END {
-      for (i = 1; i <= n; i++) printf "    %s%s\n", lines[i], (i < n ? "," : "")
-    }
-  ' "$file"
-  printf '  ]%s\n' "$comma"
-}
-
 record_body="$(
   json_escape "$generated_on"
   printf '{\n  "schema_version": 1,\n  "generated_on": "%s",\n' "$JSON_ESC"
@@ -737,10 +721,10 @@ record_body="$(
   printf '  "focal": "%s",\n' "$JSON_ESC"
   json_escape "$containment"
   printf '  "containment": "%s",\n' "$JSON_ESC"
-  emit_lines containers "$container_body" ","
-  emit_lines modules "$module_body" ","
-  emit_lines edges "$edge_body" ","
-  emit_lines findings "$finding_body" ""
+  emit_lines containers "," <"$container_body"
+  emit_lines modules "," <"$module_body"
+  emit_lines edges "," <"$edge_body"
+  emit_lines findings "" <"$finding_body"
   printf '}\n'
 )"
 
