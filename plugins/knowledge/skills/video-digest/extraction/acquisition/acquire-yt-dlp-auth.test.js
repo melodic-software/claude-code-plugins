@@ -54,7 +54,10 @@ describe("isCookieProfileRetryableError", () => {
 
   it("does not advance on unrelated failures", () => {
     expect(
-      isCookieProfileRetryableError("HTTP Error 429: Too Many Requests", youtubeAdapter.errorPatterns),
+      isCookieProfileRetryableError(
+        "HTTP Error 429: Too Many Requests",
+        youtubeAdapter.errorPatterns,
+      ),
     ).toBe(false);
   });
 });
