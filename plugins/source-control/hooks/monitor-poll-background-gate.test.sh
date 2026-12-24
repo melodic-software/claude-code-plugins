@@ -35,6 +35,7 @@ assert_allow() {
 
 run Bash "$WATCH" true
 assert_exit "a background watch with no --once blocks" 2 "$RC"
+assert_exit "the kill switch's default leaves the gate on" 2 "$RC"
 assert_contains "the message names the Monitor tool" "$ERR" "Monitor tool"
 assert_contains "the message names the arming deadline" "$ERR" "timeout_ms: 1800000"
 assert_contains "the message says to re-arm on the deadline notice" "$ERR" "re-arm it on the deadline notice"
@@ -49,6 +50,7 @@ run Bash "cd /w/repo && $WATCH --no-events" true
 assert_exit "a compound command running the watch in the background blocks" 2 "$RC"
 
 assert_allow "a background watch with --once passes" Bash "$WATCH --once" true
+assert_silent "an allowed call prints nothing" "$ERR"
 assert_allow "--once before the other flags passes" Bash \
   'bash "/p/skills/pull-request/scripts/monitor-poll.sh" --once --pr 12 --checkout .' true
 assert_allow "a background watch with --until-settled passes" Bash "$WATCH --until-settled" true
@@ -79,13 +81,7 @@ assert_exit "--until-settledfoo is not the --until-settled flag, so the watch st
 assert_allow "--once just before a closing quote passes" Bash \
   "bash -c \"bash /p/monitor-poll.sh --pr 12 --once\"" true
 
-run Bash "$WATCH" true
-assert_exit "the kill switch's default leaves the gate on" 2 "$RC"
-payload=$(jq -n --arg cmd "$WATCH" '{tool_name:"Bash",tool_input:{command:$cmd,run_in_background:true}}')
-CLAUDE_PLUGIN_OPTION_MONITOR_POLL_BACKGROUND_GATE_ENABLED=false bash "$HOOK" <<<"$payload" >/dev/null 2>&1
-assert_exit "disabled by the kill switch, a background watch passes" 0 "$?"
-
-run Bash "$WATCH --once" true
-assert_silent "an allowed call prints nothing" "$ERR"
+CLAUDE_PLUGIN_OPTION_MONITOR_POLL_BACKGROUND_GATE_ENABLED=false \
+  assert_allow "disabled by the kill switch, a background watch passes" Bash "$WATCH" true
 
 [[ $FAILED -eq 0 ]] || exit 1
