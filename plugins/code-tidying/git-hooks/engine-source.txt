@@ -1,4 +1,4 @@
-commit d5631798149543205cc90bab35a3c868f2800a52
+commit 9db26feda3d030d608a34a34666106476e890bd1
 100755 8e9c8bbfa93229c4a89e3f1eb88b5743bb9e5a3a components/lefthook/comment-lint/comment-lint.sh plugins/code-tidying/git-hooks/comment-lint.sh
 100755 f40cbe38e7e734d41a79d604a64f1ee5196aea5c components/lefthook/comment-lint/comment-lint.py plugins/code-tidying/git-hooks/comment-lint.py
 100755 b30f1af309b15add9bdd47fd997d955caba4df39 components/lefthook/comment-lint/comment-lint-ci.sh plugins/code-tidying/git-hooks/comment-lint-ci.sh
@@ -17,7 +17,7 @@ commit d5631798149543205cc90bab35a3c868f2800a52
 100644 2adee5cf67266fd2bbdcb7bad0b49117e1daa08b components/lefthook/comment-lint/comment_diff.py plugins/code-tidying/scripts/comment_diff.py
 100644 ef98e7fba650497882382378e6cbadee7c48e965 components/lefthook/comment-lint/workflow_permissions.py plugins/code-tidying/scripts/workflow_permissions.py
 100644 74f7482d1e1ce5030555e27ceeed34c5752b5fb0 components/lefthook/lib/automation-conventions.sh plugins/code-tidying/lib/automation-conventions.sh
-100755 b318dc40143ce699cccfa7a8d5cc8308a6e57c30 components/lefthook/lib/automation-conventions-query.mjs plugins/code-tidying/lib/automation-conventions-query.mjs
+100755 185396a9981bf61e735793fb4b023bc1b160a129 components/lefthook/lib/automation-conventions-query.mjs plugins/code-tidying/lib/automation-conventions-query.mjs
 100644 3387709211c09f8a329781b0cd3bc7b1ed64d4ce components/lefthook/comment-lint/line_marks.py plugins/code-tidying/scripts/line_marks.py
 100644 9f296ad05555a31eb51b1b8267b2dfef34279046 components/lefthook/lib/automation-conventions-query.jq plugins/code-tidying/lib/automation-conventions-query.jq
 100644 3eb7deeeed0118d5c5583c42566df8a716ffc431 components/lefthook/comment-lint/doc_blocks.py plugins/code-tidying/scripts/doc_blocks.py
