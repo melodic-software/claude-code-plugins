@@ -81,7 +81,6 @@ class TestSkillsIndex(unittest.TestCase):
         version: str = "1.0.0",
         market: str = "mkt",
     ) -> pathlib.Path:
-        """The version directory of a cached plugin holding only its manifest."""
         path = self.root / "plugins" / "cache" / market / plugin / version
         self.write(path / ".claude-plugin" / "plugin.json", manifest)
         return path
