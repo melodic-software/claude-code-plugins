@@ -7,9 +7,6 @@ SCRIPT="$SCRIPT_DIR/audit.sh"
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
 
-export AUTOMODE_CONFIG_FIXTURE="$SCRIPT_DIR/../evals/fixtures/automode-config-rawctl.json"
-export AUTOMODE_DEFAULTS_FIXTURE="$SCRIPT_DIR/../evals/fixtures/automode-defaults.json"
-
 copy_scripts() {
   local real
   mkdir -p "$1"
