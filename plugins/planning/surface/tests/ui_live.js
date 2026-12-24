@@ -1,14 +1,9 @@
 async page => {
-  const R = [], ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail !== undefined ? "  [" + detail + "]" : ""));
-  const errors = [];
-  page.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
-  page.on("pageerror", e => errors.push(String(e)));
+  const {R, ok, errors, base, until} = prelude(page);
   const PHASE = __PHASE__;
-  const base = "http://127.0.0.1:__PORT__/";
   const text = async s => (await page.textContent(s).catch(() => "")) || "";
   const rail = async id => (await page.textContent('.rail-list .qbtn[data-q="' + id + '"]').catch(() => "")) || "";
   const alts = () => page.$$eval(".alt", els => els.map(e => e.textContent.replace(/\s+/g, " ").trim()).join(" | "));
-  const until = (fn, arg) => page.waitForFunction(fn, arg, {timeout: 6000}).then(() => true).catch(() => false);
   const recIs = (want) => until(w => (document.querySelector("#choices .choice.rec") || {}).textContent.includes(w), want);
   try {
   if (PHASE === 1) {

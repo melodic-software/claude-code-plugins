@@ -77,7 +77,7 @@ function world({ local = LOCAL_BEFORE, prerequisiteMissing = false } = {}) {
     const dir = join(home, ".claude", "plugins", "data", "plugin-profiles-inline", "records");
     return existsSync(dir) ? readdirSync(dir) : [];
   };
-  return { root, home, project, env, run, localFile, read, records: records_, calls: () => (existsSync(env.PP_STUB_CALLS) ? readFileSync(env.PP_STUB_CALLS, "utf8") : "") };
+  return { root, home, project, env, run, userFile: join(home, ".claude", "settings.json"), localFile, read, records: records_, calls: () => (existsSync(env.PP_STUB_CALLS) ? readFileSync(env.PP_STUB_CALLS, "utf8") : "") };
 }
 
 function spawnCli(args, { cwd, env, input, cli = CLI, nodeArgs = [] }) {
@@ -314,10 +314,10 @@ test("a repository profile shapes the folder but never the user settings an init
   assert.doesNotMatch(w.run(["apply", "build", "--for", "folder", "--dry-run"]).stdout, /Switches off \(\d+\):.*songwriting/);
   const r = w.run(["apply", "build", "--for", "initial", "--yes"]);
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(JSON.parse(readFileSync(join(w.home, ".claude", "settings.json"), "utf8")).enabledPlugins[`songwriting@${M}`], false);
+  assert.equal(JSON.parse(readFileSync(w.userFile, "utf8")).enabledPlugins[`songwriting@${M}`], false);
 });
 
-const settingsFiles = (w) => [join(w.home, ".claude", "settings.json"), join(w.project, ".claude", "settings.json"), w.localFile];
+const settingsFiles = (w) => [w.userFile, join(w.project, ".claude", "settings.json"), w.localFile];
 const snapshot = (files) => files.map((f) => (existsSync(f) ? readFileSync(f) : null));
 
 test("AC2: a one-session apply writes a --settings file naming the profile, says to pass it again on resume, and leaves every settings file byte-identical", () => {
@@ -517,19 +517,18 @@ test("status names the session's surface", () => {
 
 test("#16432: apply --for initial sets the initial profile in user settings, status --for initial names it, and clear --for initial puts user settings back", () => {
   const w = world({ local: null });
-  const userFile = join(w.home, ".claude", "settings.json");
-  const before = readFileSync(userFile, "utf8");
+  const before = readFileSync(w.userFile, "utf8");
   const r = w.run(["apply", "build", "--for", "initial", "--yes"]);
   assert.equal(r.status, 0, r.stderr);
-  const user = JSON.parse(readFileSync(userFile, "utf8"));
+  const user = JSON.parse(readFileSync(w.userFile, "utf8"));
   assert.equal(user.enabledPlugins[`implementation@${M}`], true, "a build member is on in user settings");
   assert.equal(user.enabledPlugins[`songwriting@${M}`], false);
   assert.equal(user.theme, "dark");
   assert.equal(existsSync(w.localFile), false, "an initial apply writes no folder file");
   const s = JSON.parse(w.run(["status", "--for", "initial", "--json"]).stdout);
-  assert.deepEqual([s.profile, s.target, s.settingsFile], ["build", "initial", userFile]);
+  assert.deepEqual([s.profile, s.target, s.settingsFile], ["build", "initial", w.userFile]);
   assert.equal(w.run(["clear", "--for", "initial", "--yes"]).status, 0);
-  assert.equal(readFileSync(userFile, "utf8"), before);
+  assert.equal(readFileSync(w.userFile, "utf8"), before);
 });
 
 test("inside Claude Code with no known entrypoint, status reads surface not detected and only a folder apply runs", () => {
@@ -624,10 +623,9 @@ test("a session started from a one-session file is named by status, with the fla
 function installedCopy(w, options, version = "0.0.0") {
   const root = join(w.home, ".claude", "plugins", "cache", M, "plugin-profiles", version);
   cpSync(join(HERE, ".."), root, { recursive: true });
-  const userFile = join(w.home, ".claude", "settings.json");
-  const doc = JSON.parse(readFileSync(userFile, "utf8"));
+  const doc = JSON.parse(readFileSync(w.userFile, "utf8"));
   doc.pluginConfigs = { [`plugin-profiles@${M}`]: { options } };
-  writeFileSync(userFile, `${JSON.stringify(doc, null, 2)}\n`);
+  writeFileSync(w.userFile, `${JSON.stringify(doc, null, 2)}\n`);
   return join(root, "scripts", "profiles.mjs");
 }
 
@@ -935,7 +933,7 @@ test("apply always-on --for initial switches on the always-on members alone in u
   const w = world({ local: null });
   const r = w.run(["apply", "always-on", "--for", "initial", "--yes"]);
   assert.equal(r.status, 0, r.stderr);
-  const user = JSON.parse(readFileSync(join(w.home, ".claude", "settings.json"), "utf8")).enabledPlugins;
+  const user = JSON.parse(readFileSync(w.userFile, "utf8")).enabledPlugins;
   assert.equal(user[`guardrails@${M}`], true);
   assert.equal(user[`implementation@${M}`], false, "a build member is not in the initial profile");
   assert.equal(user[`songwriting@${M}`], false);
@@ -1048,10 +1046,9 @@ test("apply --defer-off --dry-run --json is not up to date while an off entry is
   assert.equal(w.run(["apply", "review", "--for", "folder", "--yes"]).status, 0);
   const list = JSON.parse(readFileSync(w.env.PP_STUB_LIST, "utf8"));
   writeFileSync(w.env.PP_STUB_LIST, JSON.stringify([...list, { id: `gaming@${M}`, version: "1.0.0", scope: "user", installPath: w.root }]));
-  const userFile = join(w.home, ".claude", "settings.json");
-  const user = JSON.parse(readFileSync(userFile, "utf8"));
+  const user = JSON.parse(readFileSync(w.userFile, "utf8"));
   user.enabledPlugins[`gaming@${M}`] = true;
-  writeFileSync(userFile, JSON.stringify(user));
+  writeFileSync(w.userFile, JSON.stringify(user));
   const preview = JSON.parse(w.run(["apply", "review", "--for", "folder", "--defer-off", "--dry-run", "--json"]).stdout);
   assert.deepEqual(preview.pending, [`gaming@${M}`], "a plugin newly on at user level that review does not name");
   assert.equal(preview.upToDate, false);
@@ -1079,9 +1076,8 @@ function installWorld() {
   const w = world();
   writeTree(w.root, { "marketplaces.json": [{ name: M, source: "github" }] });
   const extra = { PP_STUB_MARKETPLACES: join(w.root, "marketplaces.json") };
-  const userFile = join(w.home, ".claude", "settings.json");
-  const user = () => JSON.parse(readFileSync(userFile, "utf8"));
-  return { ...w, install: (args, more = {}) => w.run(["install", ...args], { ...extra, ...more }), userFile, user };
+  const user = () => JSON.parse(readFileSync(w.userFile, "utf8"));
+  return { ...w, install: (args, more = {}) => w.run(["install", ...args], { ...extra, ...more }), user };
 }
 
 const installCalls = (w) => w.calls().split("\n").filter((line) => line.startsWith("plugin install"));
@@ -1307,7 +1303,7 @@ test("#18218: a finish whose settings write fails puts the unfinished record bac
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /settings write failed/);
   assert.equal(readFileSync(join(dataRecordsDir(w), name), "utf8"), pending);
-  assert.deepEqual(profilesIn(join(w.project, ".git", "plugin-profiles", "records")), ["other-apply"]);
+  assert.deepEqual(profilesIn(gitRecordsDir(w)), ["other-apply"]);
 });
 
 test("#18218: an apply that another apply finishes before it claims the record re-plans over that record, so clear still puts the file back", () => {
@@ -1321,10 +1317,8 @@ test("#18218: an apply that another apply finishes before it claims the record r
   assert.equal(w.read(), LOCAL_BEFORE);
 });
 const esc =(text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const gitRecords = (w) => {
-  const dir = join(w.project, ".git", "plugin-profiles", "records");
-  return existsSync(dir) ? readdirSync(dir) : [];
-};
+const gitRecordsDir = (w) => join(w.project, ".git", "plugin-profiles", "records");
+const gitRecords = (w) => (existsSync(gitRecordsDir(w)) ? readdirSync(gitRecordsDir(w)) : []);
 const dataRecordsDir = (w) => join(dataDir(w), "records");
 
 test("#16893: from a linked worktree and from a subdirectory, apply --for folder writes the main checkout's root file, and status there names it", () => {
@@ -1472,14 +1466,13 @@ test("#16893: with .git/plugin-profiles gone after an apply, as in a fresh clone
 
 test("#16893: the initial profile's record lands under the config folder's plugin-profiles-state, outside the data folder", () => {
   const w = world({ local: null });
-  const userFile = join(w.home, ".claude", "settings.json");
-  const before = readFileSync(userFile, "utf8");
+  const before = readFileSync(w.userFile, "utf8");
   assert.equal(w.run(["apply", "build", "--for", "initial", "--yes"]).status, 0);
   const dir = join(w.home, ".claude", "plugin-profiles-state", "records");
   assert.equal(readdirSync(dir).length, 1);
   rmSync(join(w.home, ".claude", "plugins", "data"), { recursive: true, force: true });
   assert.equal(w.run(["clear", "--for", "initial", "--yes"]).status, 0);
-  assert.equal(readFileSync(userFile, "utf8"), before);
+  assert.equal(readFileSync(w.userFile, "utf8"), before);
   assert.deepEqual(readdirSync(dir), []);
 });
 
@@ -1489,11 +1482,11 @@ test("#16893: a record an earlier version left in the data folder is still found
   assert.equal(w.run(["apply", "build", "--for", "folder", "--yes"]).status, 0);
   const [name] = gitRecords(w);
   mkdirSync(dataRecordsDir(w), { recursive: true });
-  renameSync(join(w.project, ".git", "plugin-profiles", "records", name), join(dataRecordsDir(w), name));
+  renameSync(join(gitRecordsDir(w), name), join(dataRecordsDir(w), name));
   assert.match(w.run(["status"]).stdout, /Profile build \(folder\) applied /);
   assert.equal(w.run(["apply", "review", "--for", "folder", "--yes"]).status, 0);
   assert.deepEqual([gitRecords(w), w.records()], [[name], []]);
-  renameSync(join(w.project, ".git", "plugin-profiles", "records", name), join(dataRecordsDir(w), name));
+  renameSync(join(gitRecordsDir(w), name), join(dataRecordsDir(w), name));
   assert.equal(w.run(["clear", "--yes"]).status, 0);
   assert.equal(w.read(), LOCAL_BEFORE);
   assert.deepEqual([gitRecords(w), w.records()], [[], []]);
@@ -1646,7 +1639,7 @@ test("#16893: a plugin's state follows Claude Code's order: --settings over loca
   const w = world();
   const id = "widget@vendor";
   const set = (file, value) => setPlugins(file, { [id]: value });
-  set(join(w.home, ".claude", "settings.json"), true);
+  set(w.userFile, true);
   assert.equal(launchJson(w, ["build", "--dry-run"]).enabledPlugins[id], true, "user");
   set(join(w.project, ".claude", "settings.json"), false);
   assert.equal(launchJson(w, ["build", "--dry-run"]).enabledPlugins[id], false, "project over user");
@@ -2485,26 +2478,25 @@ test("#17354: reset with nothing recorded says so and writes nothing", () => {
 
 test("#17354: reset previews two folders and the initial profile, and after one yes each folder file is back byte for byte, a file the apply created is gone, and user settings hold their earlier entries", () => {
   const w = world();
-  const userFile = join(w.home, ".claude", "settings.json");
-  const userBefore = readFileSync(userFile, "utf8");
+  const userBefore = readFileSync(w.userFile, "utf8");
   const p2 = join(w.root, "project2");
   mkdirSync(p2);
   const p2File = join(p2, ".claude", "settings.local.json");
   assert.equal(w.run(["apply", "build", "--for", "folder", "--yes"]).status, 0);
   assert.equal(runIn(w, p2, ["apply", "review", "--for", "folder", "--yes"]).status, 0);
   assert.equal(runIn(w, elsewhere(w), ["apply", "build", "--for", "initial", "--yes"]).status, 0, "from a folder with no file of its own, which would pin the plugins");
-  assert.notEqual(readFileSync(userFile, "utf8"), userBefore);
+  assert.notEqual(readFileSync(w.userFile, "utf8"), userBefore);
   const preview = resetJson(w);
-  assert.deepEqual(recordedFiles(preview), [w.localFile, p2File, userFile].sort());
+  assert.deepEqual(recordedFiles(preview), [w.localFile, p2File, w.userFile].sort());
   for (const f of preview.folders) assert.ok(f.lines.some((line) => line.includes(f.file)), JSON.stringify(f));
   assert.match(preview.lines.join("\n"), new RegExp(`${esc(p2File)}: profile review .*removes the file, which the first apply created`));
-  assert.match(preview.lines.join("\n"), new RegExp(`${esc(userFile)}: profile build \\(the initial profile\\)`));
+  assert.match(preview.lines.join("\n"), new RegExp(`${esc(w.userFile)}: profile build \\(the initial profile\\)`));
   const r = reset(w, ["--yes"]);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(w.read(), LOCAL_BEFORE);
   assert.equal(existsSync(p2File), false);
   assert.equal(existsSync(dirname(p2File)), false, "the .claude folder the apply created goes once empty");
-  assert.equal(readFileSync(userFile, "utf8"), userBefore);
+  assert.equal(readFileSync(w.userFile, "utf8"), userBefore);
   assert.deepEqual(w.records(), []);
   assert.deepEqual(readdirSync(join(w.home, ".claude", "plugin-profiles-state", "records")), []);
 });
@@ -2825,7 +2817,7 @@ test("#17354: with records in two homes, reset restores the file once and remove
   assert.equal(w.run(["apply", "build", "--for", "folder", "--yes"]).status, 0);
   const [name] = gitRecords(w);
   mkdirSync(dataRecordsDir(w), { recursive: true });
-  cpSync(join(w.project, ".git", "plugin-profiles", "records", name), join(dataRecordsDir(w), name));
+  cpSync(join(gitRecordsDir(w), name), join(dataRecordsDir(w), name));
   const r = reset(w, ["--yes"]);
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(resultLines(r.stdout), [`Restored ${rootLocal(w.project)} (profile build).`]);
@@ -2888,7 +2880,7 @@ test("#17354: a file another reset already restored is reported as already resto
 });
 
 function inForce(w, sessionFile) {
-  const docs = [sessionFile, w.localFile, join(w.project, ".claude", "settings.json"), join(w.home, ".claude", "settings.json")].map((f) => (existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : {}));
+  const docs = [sessionFile, w.localFile, join(w.project, ".claude", "settings.json"), w.userFile].map((f) => (existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : {}));
   const of = (key) => {
     const names = [...new Set(docs.flatMap((d) => Object.keys(d[key] ?? {})))].sort();
     return Object.fromEntries(names.map((n) => [n, docs.map((d) => d[key]?.[n]).find((v) => v !== undefined)]));
@@ -2896,7 +2888,7 @@ function inForce(w, sessionFile) {
   return { plugins: of("enabledPlugins"), skills: of("skillOverrides") };
 }
 const vendorProfile = (w) => writeTree(w.home, { ".claude/plugin-profiles/gadgets.yaml": "description: Vendor gadgets.\nplugins: [widget@vendor]\nhide_skills: [gadget-skill]\n" });
-const setUserPlugin = (w, id, value) => setPlugins(join(w.home, ".claude", "settings.json"), { [id]: value });
+const setUserPlugin = (w, id, value) => setPlugins(w.userFile, { [id]: value });
 
 test("#17354: a one-session file keeps every plugin and skill entry in force after a reset of the folder and the initial profile, and is left byte for byte", () => {
   const w = world();
@@ -3403,7 +3395,7 @@ test("#17354: a git-home record of a deleted subfolder or linked worktree is kep
   gitInit(w);
   const t = linkedWorktree(w, LOCAL_BEFORE);
   const sub = join(w.project, "sub", ".claude", "settings.local.json");
-  writeTree(join(w.project, ".git", "plugin-profiles", "records"), { "sub.json": handRecord(sub), "wt.json": handRecord(t.file) });
+  writeTree(gitRecordsDir(w), { "sub.json": handRecord(sub), "wt.json": handRecord(t.file) });
   rmSync(t.wt, { recursive: true });
   const r = w.run(["reset", "--dry-run", "--json"]);
   assert.equal(r.status, 0, r.stderr);
@@ -3415,13 +3407,12 @@ test("#17354: a git-home record of a deleted subfolder or linked worktree is kep
 test("#17354: a record kept in a folder that cannot hold it is listed as ignored and never written from", () => {
   const w = world();
   gitInit(w);
-  const userFile = join(w.home, ".claude", "settings.json");
-  const userBefore = readFileSync(userFile, "utf8");
+  const userBefore = readFileSync(w.userFile, "utf8");
   const p2 = join(w.root, "project2");
   writeTree(p2, { ".claude/settings.local.json": LOCAL_BEFORE });
   const p2File = join(p2, ".claude", "settings.local.json");
-  const planted = join(w.project, ".git", "plugin-profiles", "records");
-  writeTree(planted, { "user.json": handRecord(userFile, { target: "initial" }), "other.json": handRecord(p2File) });
+  const planted = gitRecordsDir(w);
+  writeTree(planted, { "user.json": handRecord(w.userFile, { target: "initial" }), "other.json": handRecord(p2File) });
   const stateRecords = join(w.home, ".claude", "plugin-profiles-state", "records");
   writeTree(stateRecords, { "folder.json": handRecord(p2File) });
   const dry = w.run(["reset", "--dry-run", "--json"]);
@@ -3432,7 +3423,7 @@ test("#17354: a record kept in a folder that cannot hold it is listed as ignored
   for (const f of ignored) assert.match(f.lines[0], new RegExp(`^Ignored the record ${esc(f.record)}: `));
   const r = w.run(["reset", "--yes"]);
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(readFileSync(userFile, "utf8"), userBefore);
+  assert.equal(readFileSync(w.userFile, "utf8"), userBefore);
   assert.equal(readFileSync(p2File, "utf8"), LOCAL_BEFORE);
   for (const path of paths) assert.ok(existsSync(path), path);
 });

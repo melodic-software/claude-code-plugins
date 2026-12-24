@@ -144,9 +144,16 @@ if command -v playwright-cli >/dev/null 2>&1; then # prereq-ok: test-only, run b
     pw run-code --filename "$(script_path "$1")" >"$2" 2>&1
     echo "$((SECONDS - start))" >"$2.secs"
   }
+  page_script() {
+    printf 'async page => { const prelude =\n'
+    cat tests/prelude.js
+    printf '; return (\n'
+    cat "tests/$1.js"
+    printf ')(page); }\n'
+  }
   run_ui() {
     local test=$1 ui_port=$2 stem=$3 phase=${4:-}
-    sed "s/__PORT__/$ui_port/; s/__PHASE__/$phase/" "tests/$test.js" >"$tmp/$stem.js"
+    page_script "$test" | sed "s/__PORT__/$ui_port/; s/__PHASE__/$phase/" >"$tmp/$stem.js"
     run_code "$tmp/$stem.js" "$tmp/$stem.out"
   }
   if [[ "$part" == journey || "$part" == main || "$part" == page ]]; then
@@ -256,7 +263,7 @@ if command -v playwright-cli >/dev/null 2>&1; then # prereq-ok: test-only, run b
 rows = [l.split(" | ") for l in open(sys.argv[1], encoding="utf-8") if l.startswith("- Q") and " | " in l]
 live = [r for r in rows if r[1] != "withdrawn"]
 print(json.dumps({"live": len(live), "answered": sum(r[1] == "answered" for r in live), **{r[4].split("]")[0].lstrip("["): r[1] for r in rows}}))' "$tmp/s3-ledger.md")
-    sed "s/__PORT__/$sport/; s/__PHASE__/8/; s/__LEDGER__/$ledger/" tests/ui_c.js >"$tmp/ui_c8.js"
+    page_script ui_c | sed "s/__PORT__/$sport/; s/__PHASE__/8/; s/__LEDGER__/$ledger/" >"$tmp/ui_c8.js"
     run_code "$tmp/ui_c8.js" "$tmp/ui_c8.out"
     leave_and_stop "$sd"
 
