@@ -80,17 +80,20 @@ def extract_markdown_urls(text: str, base_url: str) -> list:
     return urls
 
 
+class DoctypeRefusingBuilder(ET.TreeBuilder):
+    def doctype(self, _name: str, _pubid: str | None, _system: str | None) -> NoReturn:
+        fail(
+            2,
+            "sitemap XML contains <!DOCTYPE -- DTDs are not valid in sitemaps "
+            "and are refused (XXE/entity-expansion hardening).",
+        )
+
+
 def extract_sitemap_xml_urls(data: bytes) -> list:
-    for marker in (b"<!DOCTYPE", b"<!ENTITY"):
-        if marker in data:
-            fail(
-                2,
-                f"sitemap XML contains {marker.decode()} -- DTDs are not "
-                f"valid in sitemaps and are refused (XXE/entity-expansion "
-                f"hardening).",
-            )
+    parser = ET.XMLParser(target=DoctypeRefusingBuilder())  # noqa: S314  # false-positive: the builder refuses every DTD
     try:
-        root = ET.fromstring(data)  # noqa: S314  # false-positive: a DTD or entity declaration is refused above
+        parser.feed(data)
+        root = parser.close()
     except ET.ParseError as exc:
         fail(
             2,

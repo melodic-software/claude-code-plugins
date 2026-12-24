@@ -183,6 +183,19 @@ class TestParserSitemap(Base):
         proc = self.run_parser_raw(snap, "sitemap-xml", "https://x.org/", 2)
         self.assertIn(b"DOCTYPE", proc.stderr)
 
+    def test_doctype_rejected_in_utf16(self):
+        snap = write(
+            self.dir,
+            "xxe-utf16.xml",
+            (
+                '<?xml version="1.0" encoding="UTF-16"?>'
+                '<!DOCTYPE u [<!ENTITY e "https://evil.example/">]>'
+                "<urlset><url><loc>&e;</loc></url></urlset>"
+            ).encode("utf-16"),
+        )
+        proc = self.run_parser_raw(snap, "sitemap-xml", "https://x.org/", 2)
+        self.assertIn(b"DOCTYPE", proc.stderr)
+
     def test_sitemap_md(self):
         snap = write(self.dir, "sitemap.md", b"# Sitemap\n- [A](/a)\n- [B](/b)\n")
         out = self.run_parser(snap, "sitemap-md", "https://x.org/")
