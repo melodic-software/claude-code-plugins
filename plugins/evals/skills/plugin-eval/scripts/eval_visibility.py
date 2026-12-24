@@ -152,13 +152,15 @@ def _case_files(case, eval_norm):
     return select_mapping.case_suite_files(case, eval_norm, visibility=True)
 
 
-def _case_yaml_hidden(target, cases, eval_norm, deleted):
+def _case_yaml_hidden(
+    target: str, cases: list[Any], eval_norm: str, deleted: Sequence[str] | None
+) -> bool:
     if deleted is None:
         return False
     files = {}
     for case in cases:
         files.update(_case_files(case, eval_norm))
-    case_yaml_re = _name_re("case.yaml")
+    name_re = _name_re(Path(target).name)
     for fpath, (text, sites) in files.items():
         for _, refs, _, _, _, wide in sites:
             if wide or any(_covers(ref, target) for ref in refs):
@@ -166,13 +168,19 @@ def _case_yaml_hidden(target, cases, eval_norm, deleted):
         if fpath != target and _locates_itself(fpath, text or ""):
             return False
         if Path(fpath).suffix.lower() in select_mapping.SCRIPT_EXTENSIONS and any(
-            case_yaml_re.search(line.strip())
+            name_re.search(line.strip())
             for line in (text or "").splitlines()
             if not line.lstrip().startswith("#")
         ):
             return False
     return not _reads_deleted_comment(
         _comment_reader_texts(eval_norm, files.values()), deleted
+    )
+
+
+def case_file_hidden(eval_abs: str, target_abs: str, case: Any) -> bool:
+    return _case_yaml_hidden(
+        _norm_path(target_abs), [case], _norm_path(eval_abs), deleted=()
     )
 
 

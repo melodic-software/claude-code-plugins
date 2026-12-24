@@ -1749,8 +1749,7 @@ def check_js_syntax(case, path, target: RegexField, findings):
 
 
 def run_node_probe(jobs, engine="node"):
-    """Run `jobs` through `engine`'s RegExp. Returns (results, None) or
-    (None, reason), and (None, None) when the engine is not on PATH."""
+    """(results, None), (None, reason), or (None, None) when `engine` is not on PATH."""
     executable = shutil.which(engine)
     if executable is None:
         return None, None
@@ -1762,6 +1761,7 @@ def run_node_probe(jobs, engine="node"):
             text=True,
             encoding="utf-8",
             timeout=NODE_TIMEOUT_SECONDS,
+            cwd=Path(__file__).resolve().parent if engine == "bun" else None,
         )
         if done.returncode != 0:
             return None, (
