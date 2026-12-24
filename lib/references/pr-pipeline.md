@@ -97,10 +97,6 @@ OIDC broker (`azure-iac`; `ci-workflows` `.github/actions/request-lane-token`).
 
 [`automation.json`](../../automation.json) (`workAdmission`); `ci-workflows` `admit-work-items.yml`.
 
-### Attended work
-
-[loop-lane](../../docs/contracts/loop-lane/README.md).
-
 ### Patch rules
 
 Retired with `resolve-config`; active grant checks live in [`automation.json`](../../automation.json).

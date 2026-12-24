@@ -1,13 +1,11 @@
-# Owner hold labels
+# Owner hold label
 
-Three labels take work off the unattended path, and each means one thing (owner decision,
+The human-gated role label marks an owner stop, and it means one thing (part of an owner decision,
 2026-10-28):
 
 | Label | Meaning | Who lifts it |
 |---|---|---|
 | human-gated role label (`needs-human`) | An owner decision: one of the reasons in [escalation-owner-stops.md](escalation-owner-stops.md) | A listed human, by answering; on a pull request a lane escalated, also a session acting on a recorded owner decision (below the table) |
-| `attended` | The owner must be present: a manual step on external state an agent cannot safely run or test, of one of these classes: a DNS or registrar change, a cloud resource outside an IaC repository's preview and deploy flow, a new or rotated API key, token or secret, an elevated pass, or a network or IP address registration. It asks no decision | Only a listed human, once the step is done |
-| `host-run` | Work an agent run or builder session on a host takes, which the issue lane cannot make: an unattended host run, or a change to a path the lane cannot push. Builder items are worked one at a time: interview, plan, implement (owner decision Q-host-run, 2026-11-04) | Removed, with `agent-ready` added again, to hand the work back to the lane |
 
 On an issue, the holds live on its Work status field: `needs-human`, `needs-owner-decision`,
 `needs-reporter-info` and `needs-spec` are field states (`models.issue-status` in

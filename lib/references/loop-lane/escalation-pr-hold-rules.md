@@ -8,7 +8,7 @@ real-time deadline. A hold that lands after the merge is not a hold.
 - **`do-not-merge` is the only hold label lanes, sessions and people set, and automation also
   holds a merge on the other labels in `lib/merge-hold-labels.json`.** `needs-human` and
   `needs-session` take work off the unattended path and lift only as
-  [owner hold labels](escalation-owner-holds.md) says. A
+  [owner hold label](escalation-owner-holds.md) says. A
   PR held from creation opens with it (`gh pr create --label do-not-merge`). ci-status reads no
   body or comment text and no `pr-unblock/*` stop status. The label is enforced
   server-side: the org ruleset requires the `PR Check Contract` check, which fails on the

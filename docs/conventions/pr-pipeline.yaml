@@ -4,7 +4,7 @@ version: 2
 activities:
   resolve-issue:
     applies-when:
-      labels-absent: [needs-human, needs-owner-decision, needs-reporter-info, attended, host-run, "security: outside-actor"]
+      labels-absent: [needs-human, needs-owner-decision, needs-reporter-info, "security: outside-actor"]
 
 models:
   issue-dimensions:

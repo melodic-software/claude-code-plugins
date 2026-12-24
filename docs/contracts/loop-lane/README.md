@@ -40,7 +40,7 @@ workflows, labels, or sections:
 
 ### When work stops for the owner
 
-[owner stops](../../../lib/references/loop-lane/escalation-owner-stops.md), [cost & phase](../../../lib/references/loop-lane/escalation-owner-cost-and-phase.md), [hold labels](../../../lib/references/loop-lane/escalation-owner-holds.md), [admission stops](../../../lib/references/loop-lane/escalation-owner-admission.md)
+[owner stops](../../../lib/references/loop-lane/escalation-owner-stops.md), [cost & phase](../../../lib/references/loop-lane/escalation-owner-cost-and-phase.md), [hold label](../../../lib/references/loop-lane/escalation-owner-holds.md), [lane-judged PR holds](../../../lib/references/loop-lane/escalation-owner-admission.md)
 
 ### The owner's standing direction
 

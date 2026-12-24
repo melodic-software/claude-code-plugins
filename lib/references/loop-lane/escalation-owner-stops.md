@@ -21,11 +21,9 @@ that would make it matter, and nothing is asked.
 
 A choice of means or a design detail is none of these reasons: the lane doing the work decides it
 on evidence, as the owner's standing direction "Decide from evidence" says. The issue lane's pre-edit pushback reaches the owner only when the run
-names `cause: intent` (or `intent-change`), a hold code (`security-risk`, `cost-risk`,
-`design-change`, `intent-change`) in its reason or its cause, or a `host-run` or `attended` code
-followed by text naming a security risk (owner decision 2026-10-29); a pushback opening with such
-a code and no security risk takes that code's route. Any other pushback goes back through intake
-triage once, whose own intent, security and cost rules decide whether it stops
+names `cause: intent` (or `intent-change`), or a hold code (`security-risk`, `cost-risk`,
+`design-change`, `intent-change`) in its reason or its cause. Any other pushback goes back through
+intake triage once, whose own intent, security and cost rules decide whether it stops
 (`.github/scripts/work-resolve-issue/stop-routes.json`
 `pushback-means`, `retries: 1`); a second one fails. A pushback whose words (its reason, its
 summary or a not-done item) or cause name a security risk marks its intake comment `security`;
