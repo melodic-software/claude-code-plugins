@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import functools
 import hashlib
 import html
 import importlib.util
@@ -212,12 +213,9 @@ def run_quiet(cmd):
     return p.returncode, p.stdout.strip(), p.stderr.strip()
 
 
+@functools.cache
 def convention_home(repo):
-    top = (
-        run_quiet(["git", "-C", str(repo), "rev-parse", "--show-toplevel"])
-        if repo
-        else None
-    )
+    top = repo and run_quiet(["git", "-C", str(repo), "rev-parse", "--show-toplevel"])
     if not top or top[0] != 0 or not top[1]:
         return None, None, None
     root = Path(top[1])

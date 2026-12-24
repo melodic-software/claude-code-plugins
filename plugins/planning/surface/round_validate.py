@@ -7,9 +7,6 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
 
-if str(HERE := Path(__file__).resolve().parent) not in sys.path:
-    sys.path.insert(0, str(HERE))
-
 import schema as _schema
 from interview_responses import proposal_answer, rebuild_responses
 from interview_store import EMPTY_RESPONSES, load_json
