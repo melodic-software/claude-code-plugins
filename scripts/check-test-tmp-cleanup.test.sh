@@ -57,6 +57,10 @@ run_case "a JS suite with a tmpdir folder and no removal hook fails and is named
   "$(declare -f write_js_offender); write_js_offender plugins/p/bad.test.mjs" \
   "plugins/p/bad.test.mjs"
 
+run_case "a TypeScript suite with a tmpdir folder and no removal hook fails and is named" 1 \
+  "$(declare -f write_js_offender); write_js_offender plugins/p/bad.test.ts" \
+  "plugins/p/bad.test.ts"
+
 run_case "a JS suite whose folder is never bound to a name fails despite a hook" 1 \
   "$(declare -f write_js_unbound); write_js_unbound plugins/p/unbound.test.mjs" \
   "plugins/p/unbound.test.mjs"

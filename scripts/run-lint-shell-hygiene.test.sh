@@ -8,7 +8,7 @@ SCRIPT="$ROOT/scripts/run-lint-shell-hygiene.sh"
 # shellcheck source=lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 gates="$(bash "$SCRIPT" --list-gates)"

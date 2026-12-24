@@ -13,7 +13,8 @@ PLAN_SCRIPT="$ROOT/.github/capabilities/pr-checks/plan-test-lanes.ts"
 # shellcheck source=lib/ci-step.sh
 . "$ROOT/scripts/lib/ci-step.sh"
 
-TMP_ROOT="$(mktemp -d)"
+cd "$ROOT" || exit 2
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 report_step="$(awk '/^      - name: Aggregate lane results$/ { on = 1; print; next }

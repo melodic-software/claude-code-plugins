@@ -57,7 +57,7 @@ while IFS= read -r -d '' path; do
   if offends_js "$path"; then
     findings+=("$path: a folder under os.tmpdir() with no removal that runs on failure, or never bound to a name; use tempDir from lib/test-tmp.mjs")
   fi
-done < <(git ls-files -z -- '*.test.mjs' '*.test.js' '*.test.cjs')
+done < <(git ls-files -z -- '*.test.mjs' '*.test.js' '*.test.cjs' '*.test.ts')
 
 if ((${#findings[@]} == 0)); then
   printf 'check-test-tmp-cleanup: %d tracked *.test.sh and %d JS tests checked; every temp-folder user removes it.\n' "$sh_tracked" "$js_tracked"

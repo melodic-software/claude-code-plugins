@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 set -uo pipefail
 script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/run-covering-tests.sh"
-work=$(mktemp -d)
+work=$(mktemp -d) || exit 2
 trap 'rm -rf "$work"' EXIT
+unset SETUP_ENV_VENV
 pass=0 fail=0
 
 check() {
