@@ -129,10 +129,10 @@ say the meaning was not independently checked.
   rewrite that loses a decision has failed even if it halves the word count.
 - **In-flight chat and code terseness:** `discipline:tighten-your-output` when
   the `discipline` plugin is enabled.
-- **Does not restructure a dense message without shortening it** (chunking a
-  decision-heavy artifact one decision at a time), even when asked to and even
-  when no route is available. That is `adhd:clarify` when the `adhd` plugin is
-  enabled.
+- **Asked to break a dense text up without shortening it, do it** instead of the
+  reply shape above: list every decision, then take them one at a time. Drop
+  nothing and give no word counts. Say in one line that `adhd:clarify` is the
+  skill made for this; add that the `adhd` plugin has to be enabled when it is not.
 - **Does not reshape agent-facing instruction prose** (a skill body, a rules
   file, any text a model follows), even when asked to and even when no route is
   available. That is `docs-hygiene:write-for-agents` when the `docs-hygiene`
