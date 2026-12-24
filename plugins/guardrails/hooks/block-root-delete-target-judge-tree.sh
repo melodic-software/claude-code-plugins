@@ -412,7 +412,7 @@ rdt_enum_links() {
 
 rdt_fixed_start() {
   local p="${1//\[^/[}"
-  [[ "$1" != [*?[.]* && "$p" != *[\(\)\|\{\}\<\>^\#\~\$\!\`\'\"\\]* ]] || return 1 # portability-ok: a bash case-pattern bracket of escaped operators, not a GNU grep word boundary
+  [[ "$1" != [.*?[]* && "$p" != *[\(\)\|\{\}\<\>^\#\~\$\!\`\'\"\\]* ]] || return 1 # portability-ok: a bash case-pattern bracket of escaped operators, not a GNU grep word boundary
   [[ "$TOOL_NAME" != PowerShell || "$1" != *'['* ]]
 }
 
