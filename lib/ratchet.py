@@ -115,9 +115,8 @@ COUNTED = (
     r"|annotations?|messages?|records?|entries|logs?|lines?|statements?)"
 )
 NOT_A_RULE = (
-    r"(?<![\w./-])(?:hooks?|guards?|checks?|scripts?|commands?|process(?:es)?|spawns?"
-    r"|sessions?|edits?|(?:one|per|each|every|an?)\s+"
-    r"(?!(?:rules?|violations?|that|which|is|in|with|still|only|currently)\b)\w+)"
+    r"(?<![\w./-])(?:hooks?|checks?|scripts?|commands?|process(?:es)?|spawns?|sessions?"
+    r"|(?:one|per|each|every|an?)\s+(?!(?:rule|violation)\b)\w+)"
 )
 WARN_IN_ANOTHER_SENSE = re.compile(
     rf"""
@@ -129,13 +128,12 @@ WARN_IN_ANOTHER_SENSE = re.compile(
     | (?:\b(?:not|never|no\ longer)|n't)\s+(?:(?:be|stay|set|kept|left|moved)\s+)?
         (?:(?:at|on|to)\s+)?{WARN}
     | \b(?:was|were|previously|formerly)\s+at\s+{WARN}
-    | {NOT_A_RULE}\s+
-        (?:(?:that|which|is|are|runs?|stays?|remains?|still|only|currently|in|with|the)
-        \s+)*
-        (?:mode\s*[=:]\s*{WARN}|{WARN}\s+mode\b)
-    | \bfor\s+{WARN}\s+mode\b
-    | (?<!\b(?:in|at|on|to)\ )(?<!\bthe\ ){WARN}\s+mode\s+(?:adds?|costs?|needs?|starts?)\b
+    | \bmode\s*[=:]?\s*{WARN}
     | {WARN}\s+(?:path|branch|case|verdict|decision|outcome|result|output)\b
+    | {NOT_A_RULE}\s+(?:(?:that|which)\s+)?(?:(?:still|only|currently)\s+)?
+        (?:(?:is|are|runs?|stays?|remains?)\s+)?(?:still\s+)?
+        in\s+(?:the\s+)?{WARN}\s+mode\b
+    | (?<!["'`])(?<!\b(?:in|at|on|to)\ )(?<!\bin\ the\ )(?<![:=]\ ){WARN}\s+mode\b
     | \b(?:hooks?|checks?|scripts?|that|which|(?:enough|decides?|chooses?)\ to
         |(?:blocks?|exits?|fails?|stops?)\ on)\s+{WARN}
     | (?<!\bat\ ){WARN}\s+(?:the|an?|about|that|them|users?|people|once|twice)\b
@@ -151,7 +149,8 @@ RULE_AT_WARN = re.compile(
         |(?:set|moved?|changed|switched|turned|lowered|downgraded|back|down)\ to)
         \s+(?:the\s+|an?\s+)?{WARN}
     | \b(?:severity|level)[\s=:]+(?:of\s+)?{WARN}
-    | {WARN}[\s-](?:severity|level|only|mode)\b
+    | {WARN}[\s-](?:severity|level|only)\b
+    | \b(?:in|at|on|to)\s+(?:the\s+)?{WARN}\s+mode\b
     """,
     re.IGNORECASE | re.VERBOSE,
 )
