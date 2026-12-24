@@ -14,7 +14,7 @@ const SKIP_DIRS = new Set([".git", "node_modules"]);
 export function readRegistry(text) {
   const block = /^export const MEDIUMS = Object\.freeze\(\{\r?\n([\s\S]*?)^\}\);/m.exec(text);
   const mediums = block
-    ? [...block[1].matchAll(/^\s*([A-Za-z_$][\w$]*)\s*:/gm)].map((m) => m[1])
+    ? [...block[1].matchAll(/^ {2}([A-Za-z_$][\w$]*)\s*:/gm)].map((m) => m[1])
     : [];
   const producers = [...text.matchAll(/\bproducer\(\s*"([^"]+)"/g)].map((m) => m[1]);
   return { mediums, producers };
