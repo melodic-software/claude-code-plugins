@@ -12,7 +12,7 @@ if str(HERE := Path(__file__).resolve().parent) not in sys.path:
 
 import schema as _schema
 from interview_responses import proposal_answer, rebuild_responses
-from interview_store import EMPTY_RESPONSES, load_json
+from interview_store import EMPTY_RESPONSES, load_json, load_responses
 from round_inspect import effective
 from round_store import load, plugin_version, read_input
 
@@ -39,9 +39,7 @@ def cmd_doctor(d: Path, a: Any) -> None:
     ]
     has_page = (d / "questions.json").is_file()
     doc: dict[str, Any] = load(d) if has_page else {"questions": [], "meta": {}}
-    r: dict[str, Any] = cast(
-        dict[str, Any], load_json(d / "responses.json", EMPTY_RESPONSES)
-    )
+    r: dict[str, Any] = load_responses(d)
     resp: dict[str, Any] = cast(dict[str, Any], r.get("responses", {}))
     questions: list[dict[str, Any]] = cast(list[dict[str, Any]], doc["questions"])
     live = [
@@ -113,9 +111,7 @@ def cmd_validate(d: Path, a: Any) -> None:
         )
         if err:
             fail(f"{name}: {err}")
-    r: dict[str, Any] = cast(
-        dict[str, Any], load_json(d / "responses.json", EMPTY_RESPONSES)
-    )
+    r: dict[str, Any] = load_responses(d)
     responses, history = cast(
         tuple[dict[str, Any], dict[str, Any]],
         rebuild_responses(r.get("events", [])),
