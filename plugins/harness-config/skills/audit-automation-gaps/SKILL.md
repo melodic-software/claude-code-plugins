@@ -204,7 +204,7 @@ results it returns. Where the environment exposes no subagent surface, run the g
 does.
 
 **Verification level.** Before this gate, run `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin harness-config --skill audit-automation-gaps`
-and copy its line into the report ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
+and copy its line into the report ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)).
 Under `light`, and `off`, which acts as `light` here, apply the table below yourself, with the
 evidence it asks for, and save the `PASS`, `CONDITIONAL` or `REJECT` it gives: the verdict is this
 audit's product, so it is not skipped. Say in the report, in one line, that the same context proposed and

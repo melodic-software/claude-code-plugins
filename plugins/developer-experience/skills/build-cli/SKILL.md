@@ -108,7 +108,7 @@ beyond the contract is `/review:quality-gate` (if enabled); otherwise say it was
 Before that dispatch, run
 `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin developer-experience --skill build-cli`
 and copy its line into the report
-([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
+([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)).
 `standard` is the rule above; `strict` dispatches the subagent for every review, not only for a
 tool built or changed in this session. Under `light`, and `off`, which acts as `light` here,
 dispatch none and write `verification: skipped (<level>)`. The review is the product, so run it

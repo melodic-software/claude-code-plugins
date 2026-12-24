@@ -141,7 +141,7 @@ final verifier: under `light` and `off` neither runs, and cleanup deletes nothin
 Both keys
 are read from `docs/conventions/testing.yaml` on the default branch only, through
 `lib/read-verification.sh`; levels are in the marketplace's
-[verification level contract](../../docs/contracts/verification-level/README.md).
+[verification level contract](../../lib/references/verification-level.md).
 
 `/testing:write` reads two keys, `tdd_refactor_step` (`on | off`, default `on`) and `first_test`
 (`user-flow | unit`, default `user-flow`), resolved by `scripts/resolve-config.sh write`. They are

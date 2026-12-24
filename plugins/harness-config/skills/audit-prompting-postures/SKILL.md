@@ -54,7 +54,7 @@ Check substance (not phrasing) across each component and files it instructs read
 
 ## Phase D: Verify and report
 
-Resolve verification before Phase D: `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin harness-config --skill audit-prompting-postures` and copy its line into the report header ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
+Resolve verification before Phase D: `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin harness-config --skill audit-prompting-postures` and copy its line into the report header ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)).
 
 - **`standard`/`strict`:** Dispatch 1 fresh-context, non-fork verifier per surface batch:
   - **On proposals:** prompt to refute (*"argue this component's purpose does not need this posture, or already carries it"*). Refuted findings **demote to `info` and stay as a row carrying the refutation (never dropped)**, preserving evidence that Phase D disagreed.

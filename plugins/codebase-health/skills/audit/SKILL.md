@@ -279,7 +279,7 @@ text, not paths), and the confidence tags below.
 **The verification level decides the separate validator.** Run
 `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin codebase-health --skill audit` and
 copy its line into the report
-([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
+([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)).
 `standard` is the rule above. `strict` dispatches the separate validator even when Phase 1 ran
 inline. Under `light`, and `off`, which acts as `light` here, dispatch no validator and never grade
 the findings yourself in its place: report them as `unverified` with

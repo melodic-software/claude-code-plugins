@@ -31,7 +31,7 @@ Arguments: `$ARGUMENTS`
 Verification level: for the `deepening` lens, run
 `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin architecture --skill improve` and
 keep its line; Phase 1.5 says what the level does there
-([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
+([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)).
 
 Improve settings: for the `deepening` and `conventions` lenses, resolve `<home>` ("Convention home"
 in [../../reference/improvement-steps.md](../../reference/improvement-steps.md)), then run

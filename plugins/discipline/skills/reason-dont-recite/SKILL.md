@@ -64,7 +64,7 @@ inherited source says. Reason about whether it should still hold.
 
 Resolve the verification level once with
 `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin discipline --skill reason-dont-recite`
-and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)):
+and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)):
 The method doc's steps 2-4 say what `light` and `off` skip and the line the reply then carries.
 
 ## Reciprocal boundaries
