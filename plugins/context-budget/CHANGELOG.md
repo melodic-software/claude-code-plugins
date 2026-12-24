@@ -15,6 +15,9 @@ Versions 0.6.38 and 0.6.40 were reserved by parallel changes and never published
 
 - Links from this plugin to files elsewhere in the marketplace repository are now full GitHub URLs, so they open from an installed copy.
 
+- `/context-budget:audit` points to the **Not used recently** list in `/plugin` for unused plugins,
+  because the `plugin-profiles` plugin is retired.
+
 ## [2.4.5] - 2026-12-24
 
 ### Changed

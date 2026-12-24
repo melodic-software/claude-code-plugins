@@ -21,6 +21,9 @@ All notable changes to the `work-items` plugin are documented here. Format follo
 
 - `attend-queue` and the `triage` sweep cite the tracker seam's rule on lifting a hold by its current name, "Setting or lifting a status or hold".
 
+- `/work-items:work-loop` starts a background job without asking the retired `plugin-profiles` plugin
+  for its launch arguments.
+
 ### Fixed
 
 - The prerequisites check reports a Python older than 3.10 as too old, as the launchers already do.

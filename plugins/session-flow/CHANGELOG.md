@@ -33,6 +33,11 @@
 
 - The `recall` skill links straight to the plugin manifest reference for how saved option values are substituted, instead of through a redirect.
 
+- `/session-flow:handoff` and `/session-flow:continue-in-background` no longer ask the retired
+  `plugin-profiles` plugin for a launch command or a restore entry. `--settings-file` and
+  `--start-command` still take any settings file and start command, and a handoff saved earlier with a
+  profile command still opens.
+
 ## [11.16.0] - 2026-12-24
 
 ### Added

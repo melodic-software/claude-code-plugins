@@ -25,6 +25,11 @@
 
 - The bundled ecosystem-resolution reference names `automation.json#conventions.ecosystems.<ecosystem>` as the team record ahead of `docs/conventions/ecosystems/<ecosystem>.yaml`.
 
+### Removed
+
+- The turns-to-complete check no longer reads `SESSION_SETTINGS_FILE`, which only the retired
+  `plugin-profiles` plugin set.
+
 ### Fixed
 
 - A refused citation no longer cuts a rule of the organization's review criteria in half. A file pattern such as `**/REVIEW-POLICY.md` in a code span is no citation, so its line stays. A citation that leaves the standards repository now leaves out its whole list item with the items under it, its paragraph with the block that a final colon introduces, or its heading with the section. The report gives the lines and the fix.

@@ -12,20 +12,8 @@ STATE_KEY="$SCRIPT_DIR/state-key.sh"
 TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-FAILED=0
-CASES=0
-pass() {
-  CASES=$((CASES + 1))
-  printf 'PASS: %s\n' "$1"
-}
-fail() {
-  CASES=$((CASES + 1))
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  detail: %s\n' "$1" "$2" >&2
-}
-assert_eq() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected: $2, actual: $3"; fi
-}
+# shellcheck source=test-helpers.sh
+source "$SCRIPT_DIR/test-helpers.sh"
 
 REPO_A="$TEST_TMPDIR/alpha"
 REPO_B="$TEST_TMPDIR/beta"
@@ -73,7 +61,7 @@ assert_eq "the first repository's report is untouched" "$(cat "$REPORT2")" "$(ca
 expect_rejected() {
   local name="$1"
   shift
-  local case_dir="$TEST_TMPDIR/reject-$CASES"
+  local case_dir="$TEST_TMPDIR/reject-$CASE_NUM"
   local root="$case_dir/data"
   mkdir -p "$root"
   local args=("$@")
@@ -115,8 +103,4 @@ expect_rejected "empty report on stdin" \
 expect_rejected "unknown argument" \
   --plugin-data "@ROOT@" --component audit-prompting-postures --report "$REPORT1" --bogus
 
-printf '\n%d case(s), %d failed\n' "$CASES" "$FAILED"
-if [[ "$FAILED" -ne 0 ]]; then
-  exit 1
-fi
-exit 0
+report_and_exit

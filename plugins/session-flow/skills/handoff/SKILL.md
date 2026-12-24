@@ -282,9 +282,8 @@ reason stated. Never a hand-written handoff file when the script could have run.
 
 ## Delivery: `/clear`-then-paste
 
-For a forked side task, a profile phase change, or a reminder handed to a new local session at
-chain close, follow the [new-session launch](../../reference/handoff-body-sections.md#new-session-launch)
-procedure before `new`. Show its one terminal command, including on the prompt-only path.
+For a forked side task or a reminder handed to a new local session at chain close, follow the
+[new-session launch](../../reference/handoff-body-sections.md#new-session-launch) procedure before `new`. Show its one terminal command, including on the prompt-only path.
 The user pastes that command to start the session. On a launch error, show the error line.
 
 For an ordinary resume, the user types `/clear` and pastes the railed prompt. When this session

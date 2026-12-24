@@ -25,6 +25,8 @@ All notable changes to the `architecture` plugin are documented here. Format fol
 
 - The deployment map reads a repository with many JSON files much faster, because it now opens only the ones that can hold a deployment template or parameters. The map collectors share one writer for record lists and rows; their output is unchanged.
 
+- `/architecture:map-landscape` reads the owner from an origin remote with the same URL parser that recognizes GitHub remotes, so an scp-style remote with a colon later in its path keeps its owner.
+
 ## [8.0.5] - 2026-12-24
 
 ### Changed

@@ -3,7 +3,16 @@
 All notable changes to the `fleet` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
-## [0.7.14] - 2026-12-24
+## [0.8.0] - 2026-12-24
+
+### Changed
+
+- The auto mode link carries the current title of the permission modes section it opens.
+
+### Removed
+
+- **Breaking:** `/fleet:reach` no longer starts a turn or session in a plugin profile, because the
+  `plugin-profiles` plugin is retired.
 
 ### Fixed
 

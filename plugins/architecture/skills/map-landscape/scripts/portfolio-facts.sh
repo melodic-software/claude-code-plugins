@@ -111,56 +111,9 @@ find_all() {
 }
 
 remote_owner() {
-  local url="$1" rest owner had_scheme=0
-  url="${url%.git}"
-  case "$url" in
-    *://*)
-      had_scheme=1
-      url="${url#*://}"
-      case "$url" in
-        /*) return 1 ;;
-        *) ;;
-      esac
-      ;;
-    *)
-      case "$url" in
-        /* | ./* | ../* | ~*) return 1 ;;
-        */*:*) return 1 ;;
-        *:*) ;;
-        *) return 1 ;;
-      esac
-      ;;
-  esac
-  case "$url" in
-    *@*)
-      case "${url%%@*}" in
-        */*) ;;
-        *) url="${url#*@}" ;;
-      esac
-      ;;
-    *) ;;
-  esac
-  if [[ "$had_scheme" -eq 1 ]]; then
-    case "$url" in
-      *:*)
-        case "${url%%/*}" in
-          *:*) url="${url%%:*}/${url#*/}" ;;
-          *) ;;
-        esac
-        ;;
-      *) ;;
-    esac
-  else
-    case "$url" in
-      *:*) url="${url%%:*}/${url#*:}" ;;
-      *) ;;
-    esac
-  fi
-  case "$url" in
-    */*) rest="${url#*/}" ;;
-    *) return 1 ;;
-  esac
-  owner="${rest%%/*}"
+  local owner
+  split_remote_url "${1%.git}" || return 1
+  owner="${REMOTE_PATH%%/*}"
   case "$owner" in
     "" | . | ..) return 1 ;;
     *[!A-Za-z0-9._-]*) return 1 ;;

@@ -17,7 +17,6 @@ BeforeAll {
     $script:Shim = Join-Path $TestDrive 'claude-shim.ps1'
     Set-Content -LiteralPath $script:Shim -Encoding utf8 -Value @'
 $ErrorActionPreference = 'Stop'
-if ($args[0] -eq 'plugin') { $env:MH_PLUGIN_LIST; exit 0 }
 if ($args[0] -eq '--version') {
     if ($env:MH_SHIM_VERSION_FAIL -eq '1') { exit 1 }
     if ($env:MH_SHIM_VERSION) { $env:MH_SHIM_VERSION; exit 0 }
@@ -25,8 +24,6 @@ if ($args[0] -eq '--version') {
     exit 0
 }
 $args | ConvertTo-Json | Set-Content -LiteralPath 'shim-args.json'
-@{ session = $env:PLUGIN_PROFILES_SESSION; file = $env:PLUGIN_PROFILES_SESSION_FILE } | ConvertTo-Json |
-    Set-Content -LiteralPath 'shim-env.json'
 Set-Content -LiteralPath 'shim-pid.txt' -Value $PID
 $fresh = { New-Item -ItemType Directory -Force -Path 'state' | Out-Null
     @{ run_id = (Get-Date).ToString('o'); hostname = 'TESTHOST' } | ConvertTo-Json |
@@ -74,33 +71,12 @@ switch ($env:MH_SHIM_MODE) {
     $script:CmdShim = Join-Path $TestDrive 'claude-shim.cmd'
     Set-Content -LiteralPath $script:CmdShim -Value "@`"$script:Pwsh`" -NoProfile -File `"$script:Shim`" %*"
 
-    $script:ProfilesRoot = Join-Path $TestDrive 'plugin-profiles'
-    New-Item -ItemType Directory -Force -Path (Join-Path $script:ProfilesRoot 'scripts') | Out-Null
-    Set-Content -LiteralPath (Join-Path $script:ProfilesRoot 'scripts/profiles.mjs') -Encoding utf8 -Value @'
-import { appendFileSync } from "node:fs";
-const args = process.argv.slice(2);
-appendFileSync("profiles-args.log", args.join(" ") + "\n");
-if (process.env.MH_PROFILES_RC === "1") {
-  console.error("not launched: profile " + args[1] + " switches on a plugin missing a required prerequisite, " +
-    "and nobody is there to decide.");
-  process.exit(1);
-}
-const mh = process.env.MH_PROFILES_MH || "on";
-const markers = ["-u", "PLUGIN_PROFILES_SESSION", "-u", "PLUGIN_PROFILES_SESSION_FILE"];
-const result = { profile: args[1], argv: ["env", ...markers, "claude", "--settings", "session-" + args[1] + ".json"] };
-if (mh !== "nofield") result.enabledPlugins = { "other@m": true, "machine-health@m": mh === "on" };
-console.log(JSON.stringify(result));
-'@
-    $script:PluginList = ConvertTo-Json -Compress -InputObject @(
-        @{ id = 'other@m'; enabled = $true; installPath = '/nowhere' },
-        @{ id = 'plugin-profiles@m'; enabled = $true; installPath = $script:ProfilesRoot })
-
     function Get-ExpectedArgumentList {
         param([string] $Base, [string] $Effort)
         $audit = @('-p', '/machine-health:audit on-demand --scheduled', '--permission-mode', 'auto', '--output-format',
             'json')
         if ($Effort) { $audit += @('--effort', $Effort) }
-        if ($Base) { @('--settings', (Join-Path $Base 'scheduler\scheduled-settings.json')) + $audit } else { $audit }
+        @('--settings', (Join-Path $Base 'scheduler\scheduled-settings.json')) + $audit
     }
 
     function Get-ShimArgument {
@@ -110,8 +86,7 @@ console.log(JSON.stringify(result));
 
     function Invoke-Wrapper {
         param([string] $Mode, [string[]] $Command, [int] $TimeoutSeconds = 120, [int] $StreamWaitSeconds = 30,
-            [string] $Folder = 'scheduler', [string] $PluginProfile, [string] $PluginList = $script:PluginList,
-            [string] $ProfilesRc = '0', [string] $ProfilesMachineHealth = 'on', [switch] $OmitSettings,
+            [string] $Folder = 'scheduler', [switch] $OmitSettings,
             [string] $Effort, [string] $EnvEffort, [string] $EnvModel, [string] $ShimVersion, [string] $ShimVersionFail,
             [switch] $OmitModelUsage, [string] $ShimExtraModel)
         $base = Join-Path $TestDrive ([guid]::NewGuid().ToString('n'))
@@ -129,21 +104,16 @@ console.log(JSON.stringify(result));
         if (-not $Command) { $Command = @($script:Pwsh, '-NoProfile', '-File', $script:Shim) }
 
         $shimEnvironment = @{
-            MH_SHIM_MODE                 = $Mode
-            MH_SHORT_REPORT              = $script:ShortReport
-            MH_PLUGIN_LIST               = $PluginList
-            MH_PROFILES_RC               = $ProfilesRc
-            MH_PROFILES_MH               = $ProfilesMachineHealth
-            PLUGIN_PROFILES_SESSION      = 'outer'
-            PLUGIN_PROFILES_SESSION_FILE = 'outer.json'
-            CLAUDE_CODE_EFFORT_LEVEL     = $EnvEffort
-            ANTHROPIC_MODEL              = $EnvModel
-            MH_SHIM_VERSION              = $ShimVersion
-            MH_SHIM_VERSION_FAIL         = $ShimVersionFail
-            MH_CLAUDE_RESULT_FIXTURE     = $script:ClaudeResultFixture
-            MH_CLAUDE_VERSION_FIXTURE    = $script:ClaudeVersionFixture
-            MH_SHIM_OMIT_MODEL_USAGE     = $OmitModelUsage ? '1' : ''
-            MH_SHIM_EXTRA_MODEL          = $ShimExtraModel
+            MH_SHIM_MODE              = $Mode
+            MH_SHORT_REPORT           = $script:ShortReport
+            CLAUDE_CODE_EFFORT_LEVEL  = $EnvEffort
+            ANTHROPIC_MODEL           = $EnvModel
+            MH_SHIM_VERSION           = $ShimVersion
+            MH_SHIM_VERSION_FAIL      = $ShimVersionFail
+            MH_CLAUDE_RESULT_FIXTURE  = $script:ClaudeResultFixture
+            MH_CLAUDE_VERSION_FIXTURE = $script:ClaudeVersionFixture
+            MH_SHIM_OMIT_MODEL_USAGE  = $OmitModelUsage ? '1' : ''
+            MH_SHIM_EXTRA_MODEL       = $ShimExtraModel
         }
         $saved = @{}
         foreach ($name in $shimEnvironment.Keys) {
@@ -151,7 +121,6 @@ console.log(JSON.stringify(result));
             Set-Item -LiteralPath "env:$name" -Value $shimEnvironment[$name]
         }
         $extraArgs = @{}
-        if ($PluginProfile) { $extraArgs['PluginProfile'] = $PluginProfile }
         if ($PSBoundParameters.ContainsKey('Effort')) { $extraArgs['Effort'] = $Effort }
         $clock = [System.Diagnostics.Stopwatch]::StartNew()
         Push-Location $base
@@ -353,76 +322,6 @@ Describe 'monthly-run wrapper' -Tag 'lib' {
     }
 }
 
-Describe 'monthly-run wrapper in a plugin profile' -Tag 'lib' {
-    It 'puts the profile launch arguments, merged with --with, before the audit arguments and clears both markers' {
-        $r = Invoke-Wrapper 'ok' -PluginProfile 'build'
-        $r.Status.ok | Should -BeTrue
-        $settingsPath = Join-Path $r.Base 'scheduler\scheduled-settings.json'
-        Get-Content -LiteralPath (Join-Path $r.Base 'profiles-args.log') |
-            Should -Be "launch build --folder $($r.Base) --with $settingsPath --unattended --json"
-        Get-ShimArgument $r |
-            Should -Be (@('--settings', 'session-build.json') + (Get-ExpectedArgumentList))
-        $seen = Get-Content -Raw -LiteralPath (Join-Path $r.Base 'shim-env.json') | ConvertFrom-Json
-        $seen.session | Should -BeNullOrEmpty
-        $seen.file | Should -BeNullOrEmpty
-        $r.Stderr |
-            Should -Match ([regex]::Escape('monthly-run: profile build adds --settings session-build.json and clears ' +
-                    'PLUGIN_PROFILES_SESSION, PLUGIN_PROFILES_SESSION_FILE'))
-    }
-
-    It 'runs without a profile launch when none is named, with the settings file and the environment untouched' {
-        $r = Invoke-Wrapper 'ok'
-        $r.Status.ok | Should -BeTrue
-        Join-Path $r.Base 'profiles-args.log' | Should -Not -Exist
-        Get-ShimArgument $r | Should -Be (Get-ExpectedArgumentList $r.Base)
-        (Get-Content -Raw -LiteralPath (Join-Path $r.Base 'shim-env.json') | ConvertFrom-Json).session |
-            Should -Be 'outer'
-    }
-
-    It 'does not start the run when plugin-profiles is not installed and enabled' {
-        $list = ConvertTo-Json -Compress `
-            -InputObject @(@{ id = 'plugin-profiles@m'; enabled = $false; installPath = $script:ProfilesRoot })
-        $r = Invoke-Wrapper 'ok' -PluginProfile 'build' -PluginList $list
-        $r.Status.ok | Should -BeFalse
-        $r.Status.exit_code | Should -BeNullOrEmpty
-        $r.ExitCode | Should -Be 1
-        Join-Path $r.Base 'shim-args.json' | Should -Not -Exist
-        $r.Stderr |
-            Should -Match ([regex]::Escape("plugin-profiles is not installed and enabled, so profile 'build' was not " +
-                    'applied and the run did not start'))
-    }
-
-    It 'does not start the run when the profile launch refuses, and logs its reason' {
-        $r = Invoke-Wrapper 'ok' -PluginProfile 'build' -ProfilesRc '1'
-        $r.Status.ok | Should -BeFalse
-        Join-Path $r.Base 'shim-args.json' | Should -Not -Exist
-        $r.Stderr |
-            Should -Match ("profile 'build' was not applied and the run did not start: " +
-                'profiles\.mjs launch exited 1: .*missing a required prerequisite')
-    }
-
-    It 'does not start the run when the profile leaves machine-health off, and names the fix' {
-        $r = Invoke-Wrapper 'ok' -PluginProfile 'build' -ProfilesMachineHealth 'off'
-        $r.Status.ok | Should -BeFalse
-        Join-Path $r.Base 'shim-args.json' | Should -Not -Exist
-        $r.Stderr |
-            Should -Match ([regex]::Escape("profile 'build' leaves machine-health off, so the run would not reach " +
-                    '/machine-health:audit and did not start; name a profile that includes machine-health'))
-    }
-
-    It 'does not start the run when the launch result reports no enabledPlugins, and says to update plugin-profiles' {
-        $r = Invoke-Wrapper 'ok' -PluginProfile 'build' -ProfilesMachineHealth 'nofield'
-        $r.Status.ok | Should -BeFalse
-        Join-Path $r.Base 'shim-args.json' | Should -Not -Exist
-        $r.Stderr | Should -Match 'reported no enabledPlugins to check machine-health against; update plugin-profiles'
-        $r.Stderr | Should -Not -Match 'leaves machine-health off'
-    }
-
-    It 'rejects a profile name that is not a plain word' {
-        { Invoke-Wrapper 'ok' -PluginProfile 'build" /f' } | Should -Throw
-    }
-}
-
 Describe 'monthly-run wrapper effort and telemetry' -Tag 'lib' {
     It 'preserves the 5400 s TimeoutSeconds default and empty Effort default' {
         $ast = [System.Management.Automation.Language.Parser]::ParseFile($script:Template, [ref]$null, [ref]$null)
@@ -509,14 +408,6 @@ Describe 'monthly-run wrapper effort and telemetry' -Tag 'lib' {
         $r.Status.ok | Should -BeTrue
         $r.Status.cli_version | Should -BeNullOrEmpty
         $r.Status.duration_ms | Should -BeGreaterOrEqual 0
-    }
-
-    It 'combines -Effort with -PluginProfile cleanly' {
-        $r = Invoke-Wrapper 'ok' -PluginProfile 'build' -Effort 'xhigh'
-        $r.Status.ok | Should -BeTrue
-        $r.Status.effort | Should -Be 'xhigh'
-        Get-ShimArgument $r |
-            Should -Be (@('--settings', 'session-build.json') + (Get-ExpectedArgumentList '' 'xhigh'))
     }
 
     It 'records capped false and null duration_ms when pre-flight fails before starting claude' {

@@ -82,6 +82,8 @@ All notable changes to the `guardrails` plugin are documented here. Format follo
 
 - `block-pr-poller` no longer ends with an internal error on a `for` loop over a fixed list, such as `for i in 1 2 3; do …; done; gh pr checks 1`. The error let the call through unchecked, also when a polling loop followed.
 
+- The command that `merge-guard` asks for now lifts a `needs-human` hold. It accepts a failed `PR Check Contract`, which that label itself causes, and `--required`, which leaves out checks the base branch does not require. The other hold labels keep the stricter check.
+
 ## [10.3.0] - 2026-12-24
 
 ### Added

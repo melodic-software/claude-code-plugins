@@ -3,7 +3,7 @@
 All notable changes to the `machine-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
-## [0.32.10] - 2026-12-24
+## [0.33.0] - 2026-12-24
 
 ### Changed
 
@@ -14,6 +14,14 @@ All notable changes to the `machine-health` plugin are documented here. Format f
 - The disk space check reports `UNKNOWN` with the error, not `OK`, when Windows returns no volume and no physical disk because a storage query failed.
 
 - Refresh synced `plugin-reconfiguration.md` and reference links after retiring `docs/contracts/{plugin-option-naming,retired-conventions,prerequisites,hook-telemetry}/`.
+
+- The auto mode link carries the current title of the permission modes section it opens.
+
+### Removed
+
+- **Breaking:** the monthly run wrapper no longer takes `-PluginProfile`, because the `plugin-profiles`
+  plugin is retired. A scheduled task that passes it fails to start once the wrapper is refreshed. Run
+  `/machine-health:setup` to refresh the wrapper and replace the task.
 
 ## [0.32.9] - 2026-12-24
 

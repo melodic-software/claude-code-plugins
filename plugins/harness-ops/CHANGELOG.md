@@ -3,7 +3,7 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
-## [15.0.1] - 2026-12-24
+## [16.0.0] - 2026-12-24
 
 ### Changed
 
@@ -32,6 +32,14 @@ All notable changes to the `harness-ops` plugin are documented here. Format foll
 - The lanes, observability and known-issues scripts share one copy of the plugin data directory rule.
 
 - The shared hook files are copied from the current standards commit. They only restructure the code, so behavior stays the same.
+
+### Removed
+
+- **Breaking:** `lanes[].profile` is no longer read. The `plugin-profiles` plugin is retired, so a lane
+  starts with the plugins your Claude Code settings switch on. Remove the key from the lanes config. To
+  switch plugins on or off for one lane, set `enabledPlugins` in the lane's `settings`.
+- **Breaking:** `/harness-ops:prerequisites` no longer reads `SESSION_SETTINGS_FILE`, which only
+  `plugin-profiles` set.
 
 ### Fixed
 

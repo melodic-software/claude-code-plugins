@@ -29,9 +29,7 @@ matches its remote:
    no terminal, take the local delivery with the same prompt file instead of the failure
    fallback, so the work keeps moving: local steps 3 and 4 then replace cloud step 3, and the
    report adds that the cloud launch was refused and the run went local. Pointer: probe 3 in
-   [reference/goal-probe.md](goal-probe.md). A cloud launch carries no settings file, so
-   when the `plugin-profiles` plugin is enabled the report says the cloud session
-   starts without this session's plugin profile.
+   [reference/goal-probe.md](goal-probe.md).
 3. **Report** the session id and link it prints, plus the return paths: `claude --teleport <id>`
    or `/teleport` to continue it in a terminal (its requirements: Pointer below), which needs the
    same account; `claude -p "<message>" --cloud <id>` to queue a follow-up. Name

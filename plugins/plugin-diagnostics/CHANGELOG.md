@@ -11,6 +11,11 @@ All notable changes to the `plugin-diagnostics` plugin are documented here. Form
 
 - The shared hook files are copied from the current standards commit. They only restructure the code, so behavior stays the same.
 
+### Removed
+
+- The prerequisite notice no longer reads `SESSION_SETTINGS_FILE`, which only the retired
+  `plugin-profiles` plugin set.
+
 ## [1.1.8] - 2026-12-24
 
 ### Changed
