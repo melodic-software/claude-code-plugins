@@ -8,11 +8,11 @@ from pathlib import Path
 from select_test_helpers import (
     _build_fixture_repo,
     _commit_all,
-    _commit_base,
     _git,
     _parse_blocks,
     _run_select,
     _write,
+    commit_base,
 )
 
 SKILL = "plugins/alpha/skills/one/SKILL.md"
@@ -40,11 +40,11 @@ class SelectCasesNoRunTest(unittest.TestCase):
 
     def _edit_base(self, path: Path, old: str, new: str, message: str) -> None:
         self._replace_text(path, old, new)
-        _commit_base(self.repo, message)
+        commit_base(self.repo, message)
 
     def _append_base(self, path: Path, extra: str, message: str) -> None:
         path.write_text(path.read_text(encoding="utf-8") + extra, encoding="utf-8")
-        _commit_base(self.repo, message)
+        commit_base(self.repo, message)
 
     def _select_block(self) -> dict[str, str]:
         res = _run_select(self.repo)
@@ -354,7 +354,7 @@ class SelectCasesNoRunTest(unittest.TestCase):
             GRADER,
             '---\ntype: regex\n# Matches the reply.\npattern: "ok"\n---\n',
         )
-        _commit_base(self.repo, "add eval comments")
+        commit_base(self.repo, "add eval comments")
 
     def test_case_yaml_comment_deletion_is_no_run(self):
         self._base_with_eval_files()
@@ -445,7 +445,7 @@ class SelectCasesNoRunTest(unittest.TestCase):
             "# confirmed-by: pending\n" + case.read_text(encoding="utf-8"),
             encoding="utf-8",
         )
-        _commit_base(self.repo, "mark the case unconfirmed")
+        commit_base(self.repo, "mark the case unconfirmed")
         block = self._edit_and_select(case, "# confirmed-by: pending\n", "")
         self.assertEqual(
             "one-basic", block.get("cases"), "revert-cases.sh reads that comment"
@@ -516,7 +516,7 @@ class SelectCasesNoRunTest(unittest.TestCase):
     def _assert_string_line_runs(self, rel, base_text, line):
         path = self.repo / rel
         _write(self.repo, rel, base_text)
-        _commit_base(self.repo, "seed a multi-line string")
+        commit_base(self.repo, "seed a multi-line string")
         block = self._edit_and_select(path, line, "")
         self.assertEqual("control-no-fire one-basic one-trigger", block.get("cases"))
 
@@ -618,7 +618,7 @@ class SelectCasesNoRunTest(unittest.TestCase):
         _write(
             self.repo, "plugins/alpha/evals/one-basic/lane-notes.md", "Seed notes.\n"
         )
-        _commit_base(self.repo, "add notes")
+        commit_base(self.repo, "add notes")
         _git(
             self.repo,
             "mv",
@@ -638,7 +638,7 @@ class SelectCasesNoRunTest(unittest.TestCase):
             "plugins/alpha/hooks/guard.sh",
             "#!/usr/bin/env bash\n# Guards.\nexit 0\n",
         )
-        _commit_base(self.repo, "add hook")
+        commit_base(self.repo, "add hook")
         hook = self.repo / "plugins/alpha/hooks/guard.sh"
         block = self._edit_and_select(hook, "# Guards.\n", "")
         self.assertEqual("plugins/alpha/hooks/guard.sh", block.get("plugin-wide"))

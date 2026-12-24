@@ -54,7 +54,7 @@ def _commit_all(repo, message):
     _git(repo, "commit", "-q", "-m", message)
 
 
-def _commit_base(repo, message):
+def commit_base(repo: Path, message: str) -> None:
     _commit_all(repo, message)
     _git(repo, "branch", "-f", "base")
 
