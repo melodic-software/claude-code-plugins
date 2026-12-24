@@ -8,6 +8,8 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 . "$SELF_DIR/lib/test-harness.sh" || exit 2
 # shellcheck source=test-git-helpers.sh
 . "$SELF_DIR/test-git-helpers.sh" || exit 2
+# shellcheck source=lib/check-affected-harness.sh
+. "$SELF_DIR/lib/check-affected-harness.sh" || exit 2
 
 unset CI STANDARDS_DIR
 tmp="$(mktemp -d)" || exit 2
@@ -25,8 +27,7 @@ settings 'plugins/*/skills/*/vendor/** plugins/*/tools/*/vendor/**'
 printf '#!/usr/bin/env bash\necho "typos ran: $*" >&2\nexit "${STUB_TYPOS:-0}"\n' >"$tmp/bin/typos"
 chmod +x "$tmp/bin/typos"
 export PATH="$tmp/bin:$PATH"
-git_test_config "$repo" add -A
-git_test_config "$repo" commit -q -m base
+commit_all "$repo" base
 git_test_config "$repo" branch -q base
 printf 'data\n' >"$repo/notes.txt"
 git_test_config "$repo" add notes.txt
@@ -40,20 +41,7 @@ path_without() {
   done
   printf '%s' "$out"
 }
-run() {
-  local -a envs=()
-  while [[ "$1" != -- ]]; do
-    envs+=("$1")
-    shift
-  done
-  shift
-  RC=0
-  OUT="$(cd "$repo" && env ${envs[@]+"${envs[@]}"} bash scripts/check-affected.sh --no-fetch "$@" 2>"$tmp/err")" || RC=$?
-  ERR="$(cat "$tmp/err")"
-}
-check() {
-  if eval "$2"; then ok "$1"; else bad "$1" "rc=$RC out=$OUT err=$ERR"; fi
-}
+check_affected_args=(--no-fetch)
 
 run STUB_TYPOS=2 -- --base base
 check "a typos exit of 2 is a finding, not a check that could not run" \
