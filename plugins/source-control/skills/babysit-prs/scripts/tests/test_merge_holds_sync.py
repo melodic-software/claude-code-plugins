@@ -252,7 +252,7 @@ _GIT = shutil.which("git") or "git"
 def _run_node(
     script: str, *args: str, stdin: str | None = None
 ) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603
+    return subprocess.run(
         [_NODE, "--input-type=module", "-e", script, *args],
         input=stdin,
         capture_output=True,
@@ -301,7 +301,7 @@ class TheThreeMatchersHoldTheSamePaths(unittest.TestCase):
             stdin=json.dumps(paths),
         )
         line = _hold_patterns_line()
-        bash = subprocess.run(  # noqa: S603
+        bash = subprocess.run(
             [
                 BASH,
                 "-c",
@@ -495,7 +495,7 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
 
 class TheCopiesAreGenerated(unittest.TestCase):
     def test_every_copy_is_what_the_generator_writes(self) -> None:
-        proc = subprocess.run(  # noqa: S603
+        proc = subprocess.run(
             [sys.executable, "-I", str(ROOT / "scripts/sync-hold-floor.py"), "--check"],
             capture_output=True,
             text=True,
@@ -687,7 +687,7 @@ PATHSPEC_MAGIC = re.compile(r":\([a-z,]+\)\S+")
 
 
 def tracked() -> set[str]:
-    proc = subprocess.run(  # noqa: S603
+    proc = subprocess.run(
         [_GIT, "-C", str(ROOT), "ls-files"], capture_output=True, text=True, check=True
     )
     return set(proc.stdout.splitlines())

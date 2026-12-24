@@ -20,7 +20,7 @@ spec.loader.exec_module(mod)
 
 
 def run_checker(pid):
-    proc = subprocess.run(  # noqa: S603 -- test runs trusted local checker script
+    proc = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         [sys.executable, str(SCRIPT), str(pid)], capture_output=True, text=True
     )
     return proc.returncode, proc.stdout, proc.stderr
@@ -58,7 +58,7 @@ class LinuxTreeTests(unittest.TestCase):
         bash = shutil.which("bash")
         if bash is None:
             self.fail("bash not found on PATH")
-        return subprocess.Popen(  # noqa: S603 -- test spawns controlled bash child
+        return subprocess.Popen(  # noqa: S603  # false-positive: the shell script is a literal in this file, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
             [bash, "-c", script],
             stdin=subprocess.PIPE,
             stdout=subprocess.DEVNULL,
@@ -123,7 +123,7 @@ class LinuxTreeTests(unittest.TestCase):
         bash = shutil.which("bash")
         if bash is None:
             self.fail("bash not found on PATH")
-        root = subprocess.Popen(  # noqa: S603 -- test spawns controlled bash child on pty
+        root = subprocess.Popen(  # noqa: S603  # false-positive: the shell script is a literal in this file, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
             [bash, "-c", "bash -c 'read x'; true"],
             stdin=secondary,
             stdout=subprocess.DEVNULL,
@@ -154,7 +154,7 @@ class LinuxTreeTests(unittest.TestCase):
                 )
                 time.sleep(0.2)
             self.assertIsNotNone(child)
-            probe = subprocess.run(  # noqa: S603 -- test probes /proc/<child>/syscall readability
+            probe = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
                 [sys.executable, "-c", f"open('/proc/{child}/syscall').read()"],
                 capture_output=True,
             )
@@ -180,7 +180,7 @@ class LinuxTreeTests(unittest.TestCase):
         finally:
             pkill = shutil.which("pkill")
             if pkill:
-                subprocess.run([pkill, "-P", str(root.pid)])  # noqa: S603 -- test cleans up child process
+                subprocess.run([pkill, "-P", str(root.pid)])  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
             root.kill()
             root.wait()
 

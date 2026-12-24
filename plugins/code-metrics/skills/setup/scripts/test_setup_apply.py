@@ -36,7 +36,7 @@ _spec.loader.exec_module(yaml_subset)
 
 
 def run(*args: str, cwd: str | None = None) -> subprocess.CompletedProcess:
-    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,
@@ -118,9 +118,7 @@ class SetupApplyTests(unittest.TestCase):
     def test_no_dir_targets_the_repository_root_from_a_subdirectory(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             git_exe = shutil.which("git") or "git"
-            subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
-                [git_exe, "init", "-q", tmp], check=True
-            )
+            subprocess.run([git_exe, "init", "-q", tmp], check=True)
             sub = Path(tmp) / "sub"
             sub.mkdir()
             result = run("size.file_lines=500", cwd=str(sub))
@@ -167,7 +165,7 @@ class SetupApplyTests(unittest.TestCase):
             empty_user.write_text("", encoding="utf-8")
 
             def resolved(*args: str) -> dict:
-                out = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+                out = subprocess.run(
                     [sys.executable, str(RESOLVER), *args],
                     capture_output=True,
                     text=True,
@@ -302,7 +300,7 @@ class SetupApplyTests(unittest.TestCase):
             self.assertNotIn("gho_example", target.read_text(encoding="utf-8"))
 
     def test_help_prints_usage_even_with_docstrings_stripped(self) -> None:
-        result = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        result = subprocess.run(
             [sys.executable, "-OO", str(SCRIPT), "--help"],
             capture_output=True,
             text=True,

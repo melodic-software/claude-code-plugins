@@ -27,7 +27,7 @@ _spec.loader.exec_module(join)
 
 
 def run(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,
@@ -1116,7 +1116,7 @@ class ShortNameJoinTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        parsed = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        parsed = subprocess.run(
             [sys.executable, str(LCOV_PARSER), str(SHORT_NAME_FIXTURE)],
             capture_output=True,
             text=True,

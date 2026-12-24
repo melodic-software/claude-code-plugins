@@ -56,7 +56,7 @@ def document(*instance_sets: list[str]) -> dict:
 def run_text(
     payload: str, *args: str, cwd: Path | None = None
 ) -> subprocess.CompletedProcess:
-    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         input=payload,
         capture_output=True,

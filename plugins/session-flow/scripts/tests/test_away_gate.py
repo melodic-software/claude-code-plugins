@@ -45,7 +45,7 @@ def payload_for(ctx: Away, fixture: str, session: str) -> bytes:
 def run_node(
     ctx: Away, argv: list[str], payload: bytes, env: dict[str, str] | None = None
 ) -> subprocess.CompletedProcess[bytes]:
-    return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    return subprocess.run(
         [shutil.which("node") or "node", *argv],
         input=payload,
         capture_output=True,

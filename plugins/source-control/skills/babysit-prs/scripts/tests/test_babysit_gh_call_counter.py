@@ -236,7 +236,7 @@ class GhCallSummaryProcessTests(unittest.TestCase):
             )
             """
         ) + textwrap.dedent(body)
-        return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+        return subprocess.run(
             [sys.executable, "-c", code],
             capture_output=True,
             text=True,

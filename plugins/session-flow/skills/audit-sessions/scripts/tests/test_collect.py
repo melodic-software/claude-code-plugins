@@ -92,7 +92,7 @@ def stored_path(path: Path) -> str:
 
 def state_key(cwd: Path) -> str:
     bash = shutil.which("bash") or "bash"
-    return subprocess.run(  # noqa: S603 -- test runs resolved bash on local state-key.sh
+    return subprocess.run(
         [bash, str(STATE_KEY), "--root", str(cwd)],
         capture_output=True,
         text=True,
@@ -600,7 +600,7 @@ def unhashed_plugin_files(
         "--data-dir",
         str(data_dir),
     ]
-    result = subprocess.run(  # noqa: S603 -- test invokes local collect.py with sys.executable
+    result = subprocess.run(
         args,
         capture_output=True,
         text=True,
@@ -835,7 +835,7 @@ def test_concurrent_collectors_leave_valid_records(data_dir, multi):
     ]
     args += ["--force"]
     runs = [
-        subprocess.Popen(  # noqa: S603 -- test invokes local collect.py with sys.executable
+        subprocess.Popen(
             args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=config_env(root)
         )
         for _ in range(2)

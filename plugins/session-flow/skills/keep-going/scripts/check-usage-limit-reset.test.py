@@ -35,7 +35,7 @@ class CheckUsageLimitResetTests(unittest.TestCase):
         *extra: str,
         env: dict[str, str] | None = None,
     ) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(  # noqa: S603 -- test invokes local script with sys.executable
+        return subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
             [sys.executable, str(SCRIPT), *extra],
             capture_output=True,
             text=True,
@@ -235,7 +235,7 @@ class BundledTzdataDegradationTests(unittest.TestCase):
             (scripts / "vendor").mkdir(parents=True)
             shutil.copy2(SCRIPT, scripts / SCRIPT.name)
             write_bundle(scripts / "vendor" / "tzdata-zoneinfo.zip")
-            proc = subprocess.run(  # noqa: S603 -- test invokes scratch copy with sys.executable
+            proc = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
                 [
                     sys.executable,
                     str(scripts / SCRIPT.name),
