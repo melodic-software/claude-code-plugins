@@ -26,7 +26,6 @@ import babysit_merge_policy_files as policy_files  # noqa: E402
 import babysit_merge_policy_gh as policy_gh  # noqa: E402
 from babysit_merge_policy_fixtures import (  # noqa: E402
     FRESH,
-    HEAD,
     IDENTITY,
     NOW_ISH,
     OPTED_IN,
@@ -239,7 +238,7 @@ class AdoptRequeuedOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase
         return gh
 
     def test_the_head_is_last_seen_at_its_newest_check_suite_here(self) -> None:
-        pr = owner_pr(head={"sha": HEAD, "ref": "feat/x"})
+        pr = owner_pr()
         mine = {"head_branch": "feat/x", "created_at": "2026-10-11T12:40:00Z"}
         later = {"head_branch": "feat/x", "created_at": "2026-10-11T12:55:00Z"}
         elsewhere = {"head_branch": "other", "created_at": "2026-10-11T09:00:00Z"}
@@ -291,12 +290,17 @@ class AdoptRequeuedOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase
         gh.rest[f"repos/{REPO}/pulls/7/comments?per_page=100"] = []
         return gh
 
+    def requeue_eligibility(self, **kwargs: Any) -> Any:
+        args: dict[str, Any] = {
+            "adoption_human_ids": (OWNER_ID,),
+            "ejected_enqueue": self.ejected,
+            **kwargs,
+        }
+        return self.eligibility(owner_pr(created_at=FRESH), **args)
+
     def test_a_fresh_owner_pr_a_person_enqueued_is_adopted(self) -> None:
         self.requeue_fake()
-        pr = owner_pr(created_at=FRESH, head={"sha": HEAD, "ref": "feat/x"})
-        result = self.eligibility(
-            pr, adoption_human_ids=(OWNER_ID,), ejected_enqueue=self.ejected
-        )
+        result = self.requeue_eligibility()
         self.assertTrue(result.eligible, result.reason)
         self.assertEqual(result.adoption, policy.REQUEUE_ADOPTION)
         self.assertTrue(result.body_is_intent)
@@ -305,12 +309,7 @@ class AdoptRequeuedOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase
             ("no people", {"adoption_human_ids": ()}, "updated-fresh"),
         ):
             with self.subTest(label):
-                args = {
-                    "adoption_human_ids": (OWNER_ID,),
-                    "ejected_enqueue": self.ejected,
-                    **kwargs,
-                }
-                result = self.eligibility(pr, **args)
+                result = self.requeue_eligibility(**kwargs)
                 self.assertEqual(result.reason, f"not-adopted:{reason}")
                 self.assertIsNone(result.adoption)
 
@@ -322,10 +321,7 @@ class AdoptRequeuedOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase
             "updated_at": "2026-10-11T14:00:00Z",
         }
         self.requeue_fake(comments=[wait])
-        pr = owner_pr(created_at=FRESH, head={"sha": HEAD, "ref": "feat/x"})
-        result = self.eligibility(
-            pr, adoption_human_ids=(OWNER_ID,), ejected_enqueue=self.ejected
-        )
+        result = self.requeue_eligibility()
         self.assertEqual(result.reason, "not-adopted:updated-fresh")
         self.assertIsNone(result.adoption)
 
@@ -337,10 +333,7 @@ class AdoptRequeuedOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase
             "updated_at": "2026-10-11T13:15:00Z",
         }
         self.requeue_fake(comments=[wait])
-        pr = owner_pr(created_at=FRESH, head={"sha": HEAD, "ref": "feat/x"})
-        result = self.eligibility(
-            pr, adoption_human_ids=(OWNER_ID,), ejected_enqueue=self.ejected
-        )
+        result = self.requeue_eligibility()
         self.assertEqual(result.reason, "not-adopted:updated-fresh")
 
     def test_a_check_suite_after_the_enqueue_keeps_the_idle_rule(self) -> None:
@@ -352,10 +345,7 @@ class AdoptRequeuedOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase
                 {"head_branch": "feat/x", "created_at": NOW_ISH},
             ],
         }
-        pr = owner_pr(created_at=FRESH, head={"sha": HEAD, "ref": "feat/x"})
-        result = self.eligibility(
-            pr, adoption_human_ids=(OWNER_ID,), ejected_enqueue=self.ejected
-        )
+        result = self.requeue_eligibility()
         self.assertEqual(result.reason, "not-adopted:updated-fresh")
 
     def test_a_hold_or_an_idle_pr_never_reads_the_queue(self) -> None:
@@ -440,14 +430,27 @@ class AdoptRequeuedOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase
                 gh.rest[f"repos/{REPO}/contents?ref=trunk"] = []
                 self.assertEqual(policy.trusted_actors(REPO, "trunk"), expected)
 
+    OURS = f"repos/{REPO}/contents/{policy.TRUSTED_ACTORS_PATH}?ref=trunk"
+    THEIRS = (
+        f"repos/{STANDARDS_REPO}/contents/"
+        f"{policy.STANDARDS_TRUSTED_ACTORS}?ref={STANDARDS_SHA}"
+    )
+    STANDARDS_REF = f"repos/{STANDARDS_REPO}/git/ref/heads/main"
+    LISTING = json.dumps(
+        {"version": 1, "actors": [{"id": 5, "login": "p", "kind": "human"}]}
+    )
+
+    def trust_fake(self, team: str | int | None) -> GhFake:
+        standards_cleared(self)
+        policy._TRUSTED_IDS.clear()
+        gh = GhFake().install(self)
+        if team is not None:
+            gh.rest[f"repos/{REPO}/contents/{TEAM_YAML}?ref=trunk"] = (
+                file_payload(team) if isinstance(team, str) else team
+            )
+        return gh
+
     def test_an_opted_in_repository_adopts_from_the_standards_list(self) -> None:
-        listing = {"version": 1, "actors": [{"id": 5, "login": "p", "kind": "human"}]}
-        ours = f"repos/{REPO}/contents/{policy.TRUSTED_ACTORS_PATH}?ref=trunk"
-        theirs = (
-            f"repos/{STANDARDS_REPO}/contents/"
-            f"{policy.STANDARDS_TRUSTED_ACTORS}?ref={STANDARDS_SHA}"
-        )
-        head = f"repos/{STANDARDS_REPO}/git/ref/heads/main"
         none: tuple[tuple[int, ...], tuple[int, ...]] = ((), ())
         for team, main, expected in (
             (OPTED_IN, STANDARDS_HEAD, ((5,), (5,))),
@@ -463,40 +466,24 @@ class AdoptRequeuedOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase
             ('"trusted_actors_source":\n  - standards\n', STANDARDS_HEAD, none),
         ):  # fmt: skip
             with self.subTest(team=team, main=main):
-                standards_cleared(self)
-                policy._TRUSTED_IDS.clear()
-                gh = GhFake().install(self)
-                gh.rest[f"repos/{REPO}/contents/{TEAM_YAML}?ref=trunk"] = file_payload(
-                    team
-                )
-                gh.rest[ours] = 500
-                gh.rest[head] = main
-                gh.rest[theirs] = file_payload(json.dumps(listing))
+                gh = self.trust_fake(team)
+                gh.rest[self.OURS] = 500
+                gh.rest[self.STANDARDS_REF] = main
+                gh.rest[self.THEIRS] = file_payload(self.LISTING)
                 self.assertEqual(policy.trusted_actors(REPO, "trunk"), expected)
-                self.assertNotIn(["api", ours], gh.calls)
+                self.assertNotIn(["api", self.OURS], gh.calls)
 
     def test_a_failed_read_of_the_team_yaml_reads_neither_list(self) -> None:
-        standards_cleared(self)
-        policy._TRUSTED_IDS.clear()
-        gh = GhFake().install(self)
-        gh.rest[f"repos/{REPO}/contents/{TEAM_YAML}?ref=trunk"] = 502
-        listing = {"version": 1, "actors": [{"id": 5, "login": "p", "kind": "human"}]}
-        ours = f"repos/{REPO}/contents/{policy.TRUSTED_ACTORS_PATH}?ref=trunk"
-        gh.rest[ours] = file_payload(json.dumps(listing))
-        gh.rest[f"repos/{STANDARDS_REPO}/git/ref/heads/main"] = STANDARDS_HEAD
+        gh = self.trust_fake(502)
+        gh.rest[self.OURS] = file_payload(self.LISTING)
+        gh.rest[self.STANDARDS_REF] = STANDARDS_HEAD
         self.assertEqual(policy.trusted_actors(REPO, "trunk"), ((), ()))
-        self.assertNotIn(["api", ours], gh.calls)
+        self.assertNotIn(["api", self.OURS], gh.calls)
         self.assertFalse(any(STANDARDS_REPO in c[1] for c in gh.calls))
 
     def test_an_unknown_or_non_scalar_source_raises_and_reads_neither_list(
         self,
     ) -> None:
-        listing = {"version": 1, "actors": [{"id": 5, "login": "p", "kind": "human"}]}
-        ours = f"repos/{REPO}/contents/{policy.TRUSTED_ACTORS_PATH}?ref=trunk"
-        theirs = (
-            f"repos/{STANDARDS_REPO}/contents/"
-            f"{policy.STANDARDS_TRUSTED_ACTORS}?ref={STANDARDS_SHA}"
-        )
         for team in (
             "trusted_actors_source: elsewhere\n",
             f"trusted_actors_source: [standards]\n{policy.STANDARDS_REPO_KEY}: {STANDARDS_REPO}\n",
@@ -504,65 +491,45 @@ class AdoptRequeuedOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase
             f"trusted_actors_source:\n  name: standards\n{policy.STANDARDS_REPO_KEY}: {STANDARDS_REPO}\n",
         ):  # fmt: skip
             with self.subTest(team=team):
-                standards_cleared(self)
-                policy._TRUSTED_IDS.clear()
-                gh = GhFake().install(self)
-                gh.rest[f"repos/{REPO}/contents/{TEAM_YAML}?ref=trunk"] = file_payload(
-                    team
-                )
-                gh.rest[ours] = file_payload(json.dumps(listing))
-                gh.rest[f"repos/{STANDARDS_REPO}/git/ref/heads/main"] = STANDARDS_HEAD
-                gh.rest[theirs] = file_payload(json.dumps(listing))
+                gh = self.trust_fake(team)
+                gh.rest[self.OURS] = file_payload(self.LISTING)
+                gh.rest[self.STANDARDS_REF] = STANDARDS_HEAD
+                gh.rest[self.THEIRS] = file_payload(self.LISTING)
                 with self.assertRaises(policy.PolicyReadError):
                     policy.opts_in_to_standards(team)
                 with self.assertRaises(policy.PolicyReadError):
                     policy.trusted_listing(REPO, "trunk")
-                self.assertNotIn(["api", ours], gh.calls)
+                self.assertNotIn(["api", self.OURS], gh.calls)
                 self.assertFalse(any(STANDARDS_REPO in c[1] for c in gh.calls))
 
     def test_one_standards_commit_and_read_serve_every_repository(self) -> None:
-        standards_cleared(self)
-        policy._TRUSTED_IDS.clear()
-        gh = GhFake().install(self)
-        listing = {"version": 1, "actors": [{"id": 5, "login": "p", "kind": "human"}]}
-        head = f"repos/{STANDARDS_REPO}/git/ref/heads/main"
-        theirs = (
-            f"repos/{STANDARDS_REPO}/contents/"
-            f"{policy.STANDARDS_TRUSTED_ACTORS}?ref={STANDARDS_SHA}"
-        )
-        gh.rest[head] = STANDARDS_HEAD
-        gh.rest[theirs] = file_payload(json.dumps(listing))
+        gh = self.trust_fake(None)
+        gh.rest[self.STANDARDS_REF] = STANDARDS_HEAD
+        gh.rest[self.THEIRS] = file_payload(self.LISTING)
         for repo in (REPO, "owner/other"):
             gh.rest[f"repos/{repo}/contents/{TEAM_YAML}?ref=trunk"] = file_payload(
                 OPTED_IN
             )
             self.assertEqual(policy.trusted_actors(repo, "trunk"), ((5,), (5,)))
-        self.assertEqual(gh.calls.count(["api", head]), 1)
-        self.assertEqual(gh.calls.count(["api", theirs]), 1)
+        self.assertEqual(gh.calls.count(["api", self.STANDARDS_REF]), 1)
+        self.assertEqual(gh.calls.count(["api", self.THEIRS]), 1)
 
     def test_the_standards_commit_is_main_by_its_full_ref(self) -> None:
-        listing = {"version": 1, "actors": [{"id": 5, "login": "p", "kind": "human"}]}
-        branch = f"repos/{STANDARDS_REPO}/git/ref/heads/main"
         short = f"repos/{STANDARDS_REPO}/commits/main"
         theirs = f"repos/{STANDARDS_REPO}/contents/{policy.STANDARDS_TRUSTED_ACTORS}"
         tag = "6" * 40
         none: tuple[tuple[int, ...], tuple[int, ...]] = ((), ())
         for head, contents, expected in (
-            (STANDARDS_HEAD, file_payload(json.dumps(listing)), ((5,), (5,))),
-            (404, file_payload(json.dumps(listing)), none),
+            (STANDARDS_HEAD, file_payload(self.LISTING), ((5,), (5,))),
+            (404, file_payload(self.LISTING), none),
             (STANDARDS_HEAD, 502, none),
         ):
             with self.subTest(head=head, contents=contents):
-                standards_cleared(self)
-                policy._TRUSTED_IDS.clear()
-                gh = GhFake().install(self)
-                gh.rest[f"repos/{REPO}/contents/{TEAM_YAML}?ref=trunk"] = file_payload(
-                    OPTED_IN
-                )
-                gh.rest[branch] = head
+                gh = self.trust_fake(OPTED_IN)
+                gh.rest[self.STANDARDS_REF] = head
                 gh.rest[short] = {"sha": tag}
-                gh.rest[f"{theirs}?ref={STANDARDS_SHA}"] = contents
-                gh.rest[f"{theirs}?ref={tag}"] = file_payload(json.dumps(listing))
+                gh.rest[self.THEIRS] = contents
+                gh.rest[f"{theirs}?ref={tag}"] = file_payload(self.LISTING)
                 gh.rest[f"repos/{STANDARDS_REPO}/contents?ref={STANDARDS_SHA}"] = []
                 self.assertEqual(policy.trusted_actors(REPO, "trunk"), expected)
                 self.assertNotIn(["api", short], gh.calls)
@@ -576,20 +543,12 @@ class AdoptRequeuedOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase
             f"trusted_actors_source: repository\nstandards_repository: {STANDARDS_REPO}\n",
         ):
             with self.subTest(team=team):
-                standards_cleared(self)
-                policy._TRUSTED_IDS.clear()
-                gh = GhFake().install(self)
-                if team is not None:
-                    gh.rest[f"repos/{REPO}/contents/{TEAM_YAML}?ref=trunk"] = (
-                        file_payload(team)
-                    )
+                gh = self.trust_fake(team)
                 listing = {
                     "version": 1,
                     "actors": [{"id": 7, "login": "q", "kind": "bot"}],
                 }
-                gh.rest[
-                    f"repos/{REPO}/contents/{policy.TRUSTED_ACTORS_PATH}?ref=trunk"
-                ] = file_payload(json.dumps(listing))
+                gh.rest[self.OURS] = file_payload(json.dumps(listing))
                 gh.rest[f"repos/{REPO}/contents?ref=trunk"] = []
                 self.assertEqual(policy.trusted_actors(REPO, "trunk"), ((7,), ()))
                 self.assertFalse(any(STANDARDS_REPO in c[1] for c in gh.calls))

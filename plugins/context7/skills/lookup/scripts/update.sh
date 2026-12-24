@@ -148,6 +148,7 @@ check_skill_drift() {
   return 1
 }
 
+REFERENCES_RC=0
 UPSTREAM_SHA=$(git ls-remote "$UPSTREAM_REPO" refs/heads/master 2>/dev/null | cut -f1)
 if [[ "$UPSTREAM_SHA" =~ ^[0-9a-f]{40}$ ]]; then
   echo "=== Upstream commit: $UPSTREAM_SHA ==="
@@ -158,13 +159,31 @@ if [[ "$UPSTREAM_SHA" =~ ^[0-9a-f]{40}$ ]]; then
   echo ""
   check_skill_drift "context7-cli" "$UPSTREAM_RAW/$UPSTREAM_SHA/skills/context7-cli/SKILL.md" "$BASELINE_CLI_SKILL"
   CLI_SKILL_RC=$?
+  ENTRIES=("find-docs SKILL.md:$FIND_DOCS_RC" "context7-cli SKILL.md:$CLI_SKILL_RC")
+
+  REVIEWED_SHA=$(sed -n -E 's/^ *upstream-version: upstash\/context7@//p' "$SKILL_MD" | tr -d '\r')
+  for ref in references/docs.md references/setup.md; do
+    echo ""
+    rc=2
+    reviewed=$(mktemp)
+    if curl -fsSL "$UPSTREAM_RAW/$REVIEWED_SHA/skills/context7-cli/$ref" -o "$reviewed" 2>/dev/null; then
+      check_skill_drift "context7-cli $ref" "$UPSTREAM_RAW/$UPSTREAM_SHA/skills/context7-cli/$ref" "$reviewed"
+      rc=$?
+    else
+      echo "  ✖ Failed to fetch $ref at the reviewed commit $REVIEWED_SHA" >&2
+    fi
+    rm -f "$reviewed"
+    ENTRIES+=("context7-cli $ref:$rc")
+    if ((rc == 1 || REFERENCES_RC == 0)); then REFERENCES_RC=$rc; fi
+  done
 else
   echo "✖ Cannot resolve upstash/context7 master (git ls-remote failed)" >&2
   FIND_DOCS_RC=2
   CLI_SKILL_RC=2
+  ENTRIES=("find-docs SKILL.md:2" "context7-cli SKILL.md:2")
 fi
 
-if [[ "$MODE" == "--refresh-baseline" && $FIND_DOCS_RC == 0 && $CLI_SKILL_RC == 0 ]]; then
+if [[ "$MODE" == "--refresh-baseline" && $FIND_DOCS_RC == 0 && $CLI_SKILL_RC == 0 && $REFERENCES_RC == 0 ]]; then
   TODAY=$(date -u +%Y-%m-%d)
   sed -i.bak -E -e "s/^( *synced: ).*/\1$TODAY/" \
     -e "s/^( *upstream-version: ).*/\1upstash\/context7@$UPSTREAM_SHA/" "$SKILL_MD" &&
@@ -175,7 +194,7 @@ fi
 echo ""
 echo "=== Summary ==="
 CLI_DRIFT="${CLI_DRIFT:-0}"
-if [[ "$CLI_DRIFT" == 0 && $FIND_DOCS_RC == 0 && $CLI_SKILL_RC == 0 ]]; then
+if [[ "$CLI_DRIFT" == 0 && $FIND_DOCS_RC == 0 && $CLI_SKILL_RC == 0 && $REFERENCES_RC == 0 ]]; then
   echo "✓ No drift detected. Context7 is in sync with upstream."
   exit 0
 fi
@@ -185,14 +204,15 @@ case "$CLI_DRIFT" in
   2) echo "  - CLI state unverifiable (npm registry unreachable)" ;;
   *) ;;
 esac
-for entry in "find-docs:$FIND_DOCS_RC" "context7-cli:$CLI_SKILL_RC"; do
+for entry in "${ENTRIES[@]}"; do
+  name="${entry%%:*}"
   case "${entry#*:}" in
-    1) echo "  - ${entry%%:*} SKILL.md changed upstream (or baseline missing)" ;;
-    2) echo "  - ${entry%%:*} upstream unreachable or baseline write failed (state unverifiable)" ;;
+    1) echo "  - $name changed upstream (or baseline missing)" ;;
+    2) echo "  - ${name% SKILL.md} upstream unreachable or baseline write failed (state unverifiable)" ;;
     *) ;;
   esac
 done
-if [[ "$CLI_DRIFT" == 1 || $FIND_DOCS_RC == 1 || $CLI_SKILL_RC == 1 ]]; then
+if [[ "$CLI_DRIFT" == 1 || $FIND_DOCS_RC == 1 || $CLI_SKILL_RC == 1 || $REFERENCES_RC == 1 ]]; then
   if [[ "$MODE" == "report" ]]; then
     echo ""
     echo "Next: review diffs, port relevant changes, then --refresh-baseline."

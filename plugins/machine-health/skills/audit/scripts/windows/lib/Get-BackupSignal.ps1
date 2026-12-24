@@ -200,7 +200,7 @@ function Get-FileHistorySignal {
     $folder = Join-Path $env:LOCALAPPDATA $src.FileHistoryFolder
     try {
         $configs = (Test-Path -LiteralPath $folder) ?
-            @(Get-ChildItem -LiteralPath $folder -Filter $src.FileHistoryFilter -File -ErrorAction Stop) : @()
+        @(Get-ChildItem -LiteralPath $folder -Filter $src.FileHistoryFilter -File -ErrorAction Stop) : @()
     } catch {
         return New-BackupSource -Source $id -State 'unknown' -Signal 'config-folder' `
             -Basis 'File History configuration folder unreadable'

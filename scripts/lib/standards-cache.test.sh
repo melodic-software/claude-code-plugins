@@ -10,6 +10,11 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 # shellcheck source=standards-cache.sh
 . "$SELF_DIR/standards-cache.sh" || exit 2
 
+same() {
+  local what=$1 got=$2 want=$3
+  if [[ "$got" == "$want" ]]; then ok "$what"; else fail "$what: got [$got] want [$want]"; fi
+}
+
 TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
@@ -61,46 +66,23 @@ remotes:
 pre-commit:
   piped: true
 YAML
-got="$(standards_cache::remote_configs "$TMP/lefthook.yml")"
-want=$'components/lefthook/security.yaml\ncomponents/lefthook/format-grouped.yaml\ncomponents/lefthook/lint-grouped.yaml'
-if [[ "$got" == "$want" ]]; then
-  ok "remote_configs extracts only standards remote config paths without comments or quotes"
-else
-  fail "remote_configs mismatch: got [$got] want [$want]"
-fi
+same "remote_configs extracts only standards remote config paths without comments or quotes" \
+  "$(standards_cache::remote_configs "$TMP/lefthook.yml")" \
+  $'components/lefthook/security.yaml\ncomponents/lefthook/format-grouped.yaml\ncomponents/lefthook/lint-grouped.yaml'
 
 globs=$'*.{ts,js,json}\036**/*.{ts,js,json}'
 excludes=$'**/package-lock.json'
-filtered="$(printf '%s\n' "index.ts" "src/app.js" "src/package-lock.json" "README.md" "a/b/c.json" |
-  standards_cache::filter_paths "$globs" "$excludes")"
-want_filtered=$'index.ts\nsrc/app.js\na/b/c.json'
-if [[ "$filtered" == "$want_filtered" ]]; then
-  ok "filter_paths matches doublestar + brace globs and applies excludes"
-else
-  fail "filter_paths mismatch: got [$filtered] want [$want_filtered]"
-fi
+paths=$'index.ts\nsrc/app.js\nsrc/package-lock.json\nREADME.md\na/b/c.json'
+same "filter_paths matches doublestar + brace globs and applies excludes" \
+  "$(standards_cache::filter_paths "$globs" "$excludes" <<<"$paths")" $'index.ts\nsrc/app.js\na/b/c.json'
 
 paths=$'a.sh\nb/c.sh\n\nb/d.md'
-filtered="$(standards_cache::filter_paths "" "" <<<"$paths")"
-if [[ "$filtered" == $'a.sh\nb/c.sh\nb/d.md' ]]; then
-  ok "filter_paths keeps every non-empty path when both glob lists are empty"
-else
-  fail "filter_paths with no globs mismatch: got [$filtered]"
-fi
-
-filtered="$(standards_cache::filter_paths $'\036**/*.sh' "" <<<"$paths")"
-if [[ "$filtered" == $'a.sh\nb/c.sh' ]]; then
-  ok "filter_paths skips an empty list entry and applies includes without excludes"
-else
-  fail "filter_paths include-only mismatch: got [$filtered]"
-fi
-
-filtered="$(standards_cache::filter_paths "" $'*.md\036b/*.sh' <<<"$paths")"
-if [[ "$filtered" == $'a.sh\nb/d.md' ]]; then
-  ok "filter_paths applies every exclude without includes"
-else
-  fail "filter_paths exclude-only mismatch: got [$filtered]"
-fi
+same "filter_paths keeps every non-empty path when both glob lists are empty" \
+  "$(standards_cache::filter_paths "" "" <<<"$paths")" $'a.sh\nb/c.sh\nb/d.md'
+same "filter_paths skips an empty list entry and applies includes without excludes" \
+  "$(standards_cache::filter_paths $'\036**/*.sh' "" <<<"$paths")" $'a.sh\nb/c.sh'
+same "filter_paths applies every exclude without includes" \
+  "$(standards_cache::filter_paths "" $'*.md\036b/*.sh' <<<"$paths")" $'a.sh\nb/d.md'
 
 cat >"$TMP/other-remotes.yml" <<'YAML'
 remotes:
@@ -120,10 +102,6 @@ pre-commit:
   jobs:
     - run: echo git_url
 YAML
-same() {
-  local what=$1 got=$2 want=$3
-  if [[ "$got" == "$want" ]]; then ok "$what"; else fail "$what: got [$got] want [$want]"; fi
-}
 same "other_remotes prints each remote that is not standards, once" \
   "$(standards_cache::other_remotes "$TMP/other-remotes.yml")" https://example.invalid/hooks
 same "remote_configs reads configs listed before git_url" \

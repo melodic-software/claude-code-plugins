@@ -33,6 +33,19 @@ async function main() {
     const go = async (p, text) => { await p.locator(".vf-q", { hasText: text }).first().click(); return until(p, t => document.querySelector(".vf-qtext")?.textContent === t, text); };
     const openDisc = async p => { if ((await p.getAttribute(".vf-disc-head", "aria-expanded")) !== "true") await p.click(".vf-disc-head"); return until(p, () => !document.querySelector(".vf-disc-body").hidden); };
     const picker = p => p.evaluate(() => { const b = document.querySelector(".vf-mentions"); return b.hidden ? null : [...b.querySelectorAll(".vf-mopt-n")].map(x => x.textContent); });
+    const saveOther = async (p, text) => { await p.fill("#vf-other", text, { timeout: 5000 }).catch(() => {}); await p.click(".vf-other-save", { timeout: 5000 }).catch(() => {}); };
+    const useBtn = (p, answer) => p.locator(".vf-res", { hasText: answer }).locator(".vf-res-use button");
+    const useHidden = (p, answer) => until(p, t => [...document.querySelectorAll(".vf-res")].some(li => li.textContent.includes(t) && li.querySelector(".vf-res-use").hidden), answer);
+    const useHiddenStates = (p, answer) => p.evaluate(t => [...document.querySelectorAll(".vf-res")].filter(li => li.textContent.includes(t)).map(li => li.querySelector(".vf-res-use").hidden).join(), answer);
+    const answerAsk = async (qid, ask, summary) => {
+      const id = await owner.evaluate(async t => {
+        for (let i = 0; i < 50 && !(window.Core.state.requests || []).some(r => r.text === t); i++) await new Promise(r => setTimeout(r, 100));
+        return (window.Core.state.requests || []).find(r => r.text === t)?.id;
+      }, ask);
+      await owner.evaluate(i => window.Core.requestAct(i, "run"), id);
+      s.apply(A.dir, [{ op: "result", qid, request: id, kind: "ask", summary, sources: [], report: "", used: [], why: "" }]);
+      return id;
+    };
     const comments = p => p.evaluate(() => (window.Core.state.discussions.Q1 || []).map(c => c.text));
 
     await go(ann, T.q1);
@@ -172,8 +185,7 @@ async function main() {
     await ann.locator(".vf-opt-other .vf-optchoose").click({ timeout: 5000 }).catch(() => {});
     ok("on a choice, Something else opens the own option holding the comment typed before it", await until(ann, () => document.getElementById("vf-other")?.value === "Medium, if the courier takes it"),
       await ann.evaluate(() => document.getElementById("vf-other")?.value));
-    await ann.fill("#vf-other", "Medium boxes, if the courier takes them", { timeout: 5000 }).catch(() => {});
-    await ann.click(".vf-other-save", { timeout: 5000 }).catch(() => {});
+    await saveOther(ann, "Medium boxes, if the courier takes them");
     ok("  saving the edited draft makes it her own option, and the comment box no longer holds the comment", await until(owner, () => (window.Core.snapshot().cards?.Q7 || []).some(c => c.pick === "other" && c.text === "Medium boxes, if the courier takes them"))
       && await until(ann, () => document.getElementById("vf-answer").value !== "Medium, if the courier takes it"), await ann.evaluate(() => document.getElementById("vf-answer").value));
 
@@ -202,26 +214,19 @@ async function main() {
 
     const ASK = "Which carrier is cheapest for small parcels?", ANS = "Post: it is cheapest for parcels under 2 kg.";
     await ann.evaluate(t => window.Core.request("Q3", "ask", t), ASK);
-    const rid = await owner.evaluate(async t => {
-      for (let i = 0; i < 50 && !(window.Core.state.requests || []).some(r => r.text === t); i++) await new Promise(r => setTimeout(r, 100));
-      return (window.Core.state.requests || []).find(r => r.text === t)?.id;
-    }, ASK);
-    await owner.evaluate(id => window.Core.requestAct(id, "run"), rid);
-    s.apply(A.dir, [{ op: "result", qid: "Q3", request: rid, kind: "ask", summary: ANS, sources: [], report: "", used: [], why: "" }]);
+    await answerAsk("Q3", ASK, ANS);
     await go(ann, T.q3);
     await until(ann, a => (window.Core.state.research.Q3 || []).some(x => x.summary === a), ANS, 10000);
     await openClaude(ann);
-    const useBtn = p => p.locator(".vf-res", { hasText: ANS }).locator(".vf-res-use button");
     ok("the asker sees Use as my answer on Claude's answer", await until(ann, a => [...document.querySelectorAll(".vf-res")].some(li => li.textContent.includes(a) && !li.querySelector(".vf-res-use").hidden), ANS));
     await go(bo, T.q3);
     await until(bo, a => (window.Core.state.research.Q3 || []).some(x => x.summary === a), ANS, 10000);
     await openClaude(bo);
-    ok("  nobody else does", await until(bo, a => [...document.querySelectorAll(".vf-res")].some(li => li.textContent.includes(a) && li.querySelector(".vf-res-use").hidden), ANS));
-    await useBtn(ann).click({ timeout: 5000 }).catch(() => {});
+    ok("  nobody else does", await useHidden(bo, ANS));
+    await useBtn(ann, ANS).click({ timeout: 5000 }).catch(() => {});
     ok("with no pick yet, one click opens her own option holding Claude's answer, focused", await until(ann, a => { const t = document.getElementById("vf-other"); return !!t?.offsetParent && t.value === a && document.activeElement === t; }, ANS));
     ok("  and asks nothing first", !(await ann.evaluate(() => document.querySelector("dialog.vf-cdlg")?.open)));
-    await ann.fill("#vf-other", "Post, under 2 kg", { timeout: 5000 }).catch(() => {});
-    await ann.click(".vf-other-save", { timeout: 5000 }).catch(() => {});
+    await saveOther(ann, "Post, under 2 kg");
     ok("  saving makes the edited text her pick, as her own option", await until(owner, () => (window.Core.snapshot().cards?.Q3 || []).some(c => c.pick === "other" && c.text === "Post, under 2 kg")));
     await bo.locator(".vf-opt", { hasText: "Courier" }).locator(".vf-optchoose").click();
     await until(owner, () => (window.Core.snapshot().cards?.Q3 || []).some(c => c.pick === "opt-2"));
@@ -230,25 +235,19 @@ async function main() {
     const ASK2 = "Is a courier worth it?", ANS2 = "Only for same-day orders.";
     await bo.waitForTimeout(1100);
     await bo.evaluate(t => window.Core.request("Q3", "ask", t), ASK2);
-    const rid2 = await owner.evaluate(async t => {
-      for (let i = 0; i < 50 && !(window.Core.state.requests || []).some(r => r.text === t); i++) await new Promise(r => setTimeout(r, 100));
-      return (window.Core.state.requests || []).find(r => r.text === t)?.id;
-    }, ASK2);
-    await owner.evaluate(id => window.Core.requestAct(id, "run"), rid2);
-    s.apply(A.dir, [{ op: "result", qid: "Q3", request: rid2, kind: "ask", summary: ANS2, sources: [], report: "", used: [], why: "" }]);
+    const rid2 = await answerAsk("Q3", ASK2, ANS2);
     await until(bo, a => (window.Core.state.research.Q3 || []).some(x => x.summary === a), ANS2, 10000);
-    await bo.locator(".vf-res", { hasText: ANS2 }).locator(".vf-res-use button").click({ timeout: 5000 }).catch(() => {});
+    await useBtn(bo, ANS2).click({ timeout: 5000 }).catch(() => {});
     ok("with a pick already, Use as my answer asks before replacing it", await until(bo, () => document.querySelector("dialog.vf-cdlg")?.open && /Replace your pick/.test(document.querySelector("dialog.vf-cdlg").textContent)));
     await bo.click("dialog.vf-cdlg[open] .vf-btn-primary", { timeout: 5000 }).catch(() => {});
     ok("  confirming opens his own option with Claude's answer", await until(bo, a => document.getElementById("vf-other")?.value === a, ANS2));
     await bo.click(".vf-other-save", { timeout: 5000 }).catch(() => {});
     ok("  and saving moves his pick to it", await until(owner, a => (window.Core.snapshot().cards?.Q3 || []).some(c => c.pick === "other" && c.text === a), ANS2));
 
-    const useHidden = (p, a) => until(p, t => [...document.querySelectorAll(".vf-res")].some(li => li.textContent.includes(t) && li.querySelector(".vf-res-use").hidden), a);
     await owner.evaluate(id => window.Core.requestAct(id, "takedown"), rid2);
     await until(bo, a => (window.Core.state.research.Q3 || []).some(x => x.summary === a && x.takenDown), ANS2, 10000);
     ok("the asker gets no Use as my answer on an answer the host took down", await useHidden(bo, ANS2),
-      await bo.evaluate(a => [...document.querySelectorAll(".vf-res")].filter(li => li.textContent.includes(a)).map(li => li.querySelector(".vf-res-use").hidden).join(), ANS2));
+      await useHiddenStates(bo, ANS2));
     const OWN = "My own Claude says Post.";
     await ann.waitForTimeout(1100);
     const ownId = await ann.evaluate(async a => {
@@ -259,7 +258,7 @@ async function main() {
     }, OWN);
     await until(ann, a => (window.Core.state.research.Q3 || []).some(x => x.summary === a && x.own && !x.published), OWN, 10000);
     ok("  nor on her own Claude's answer the host has not shared", !!ownId && await useHidden(ann, OWN),
-      await ann.evaluate(a => [...document.querySelectorAll(".vf-res")].filter(li => li.textContent.includes(a)).map(li => li.querySelector(".vf-res-use").hidden).join(), OWN));
+      await useHiddenStates(ann, OWN));
 
     await ann.waitForTimeout(1100);
     await ann.evaluate(() => window.Core.request("Q3", "ask", "A long one for my own Claude", undefined, "self"));
@@ -311,26 +310,6 @@ async function main() {
     ok("  and the pick takes the comment with it", await until(owner, () => (window.Core.snapshot().cards?.Q4 || []).some(c => c.pick === "opt-2" && c.text === "Typed on my phone")));
 
     await owner.evaluate(() => window.Core.saveSettings({ uploads: true }));
-    const fay = await rec.open(A.localUrl, DESK);
-    await joinAs(fay, "Fay");
-    await go(fay, T.q4);
-    await until(fay, () => !!document.querySelector(".vf-composer .vf-attach")?.offsetParent);
-    await fay.fill("#vf-answer", "With a photo of the menu");
-    await fay.evaluate(async () => {
-      const c = document.createElement("canvas"); c.width = 64; c.height = 40; c.getContext("2d").fillRect(0, 0, 64, 40);
-      const blob = await new Promise(r => c.toBlob(r, "image/png")), dt = new DataTransfer();
-      dt.items.add(new File([blob], "menu.png", { type: "image/png" }));
-      document.getElementById("vf-answer").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
-    });
-    await until(fay, () => (window.Core.snapshot().myUploads || []).length === 1, null, 10000);
-    const up = await fay.evaluate(() => window.Core.snapshot().myUploads[0].id);
-    await owner.evaluate(id => window.Core.uploadAct(id, "accept"), up);
-    await until(fay, id => (window.Core.snapshot().myUploads || []).some(u => u.id === id && u.status.kind === "done"), up, 30000);
-    await fay.locator(".vf-opt", { hasText: "Sushi" }).locator(".vf-optchoose").click();
-    ok("a file attached before the pick goes in with the pick and its comment", await until(owner, id => (window.Core.snapshot().cards?.Q4 || [])
-      .some(c => c.pick === "opt-2" && c.text === "With a photo of the menu" && (c.attachments || []).includes(id)), up),
-      JSON.stringify(await myCard(fay, "Q4")));
-
     const pastePng = (p, name) => p.evaluate(async n => {
       const c = document.createElement("canvas"); c.width = 64; c.height = 40; c.getContext("2d").fillRect(0, 0, 64, 40);
       const blob = await new Promise(r => c.toBlob(r, "image/png")), dt = new DataTransfer();
@@ -344,6 +323,18 @@ async function main() {
       await until(p, u => (window.Core.snapshot().myUploads || []).some(x => x.id === u && x.status.kind === "done"), id, 30000);
       return id;
     };
+    const fay = await rec.open(A.localUrl, DESK);
+    await joinAs(fay, "Fay");
+    await go(fay, T.q4);
+    await until(fay, () => !!document.querySelector(".vf-composer .vf-attach")?.offsetParent);
+    await fay.fill("#vf-answer", "With a photo of the menu");
+    await pastePng(fay, "menu.png");
+    const up = await accepted(fay, 1);
+    await fay.locator(".vf-opt", { hasText: "Sushi" }).locator(".vf-optchoose").click();
+    ok("a file attached before the pick goes in with the pick and its comment", await until(owner, id => (window.Core.snapshot().cards?.Q4 || [])
+      .some(c => c.pick === "opt-2" && c.text === "With a photo of the menu" && (c.attachments || []).includes(id)), up),
+      JSON.stringify(await myCard(fay, "Q4")));
+
     const gil = await rec.open(A.localUrl, DESK);
     await joinAs(gil, "Gil");
     await go(gil, T.q7);
@@ -351,8 +342,7 @@ async function main() {
     await pastePng(gil, "box.png");
     const gilUp = await accepted(gil, 1);
     await gil.locator(".vf-opt-other .vf-optchoose").click({ timeout: 5000 }).catch(() => {});
-    await gil.fill("#vf-other", "A padded envelope", { timeout: 5000 }).catch(() => {});
-    await gil.click(".vf-other-save", { timeout: 5000 }).catch(() => {});
+    await saveOther(gil, "A padded envelope");
     ok("a file attached before Something else on a choice goes in with the own option", await until(owner, id => (window.Core.snapshot().cards?.Q7 || [])
       .some(c => c.pick === "other" && c.text === "A padded envelope" && (c.attachments || []).includes(id)), gilUp), JSON.stringify(await myCard(gil, "Q7")));
     await gil.waitForTimeout(1100);
@@ -371,12 +361,7 @@ async function main() {
     await go(hy, T.q5);
     await until(hy, () => !!document.querySelector(".vf-composer .vf-attach")?.offsetParent);
     await hy.fill("#vf-answer", "Card first");
-    await hy.evaluate(async () => {
-      const c = document.createElement("canvas"); c.width = 64; c.height = 40; c.getContext("2d").fillRect(0, 0, 64, 40);
-      const blob = await new Promise(r => c.toBlob(r, "image/png")), dt = new DataTransfer();
-      dt.items.add(new File([blob], "cards.png", { type: "image/png" }));
-      document.getElementById("vf-answer").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
-    });
+    await pastePng(hy, "cards.png");
     await until(hy, () => (window.Core.snapshot().myUploads || []).length === 1, null, 10000);
     for (const label of ["Card", "PayPal"]) await hy.locator(".vf-check-row", { hasText: label }).locator("input").check();
     const picksSent = [];
@@ -384,13 +369,11 @@ async function main() {
     await hy.click(".vf-fmt-save");
     const waitSaid = await until(hy, () => /is waiting for the host/.test(document.querySelector(".vf-toast.vf-on span")?.textContent || ""));
     await hy.waitForTimeout(2000);
-    const checked = () => hy.evaluate(() => [...document.querySelectorAll(".vf-check-row")].filter(r => r.querySelector("input")?.checked).map(r => r.textContent.trim()));
-    const heldPicks = await checked();
+    const checked = p => p.evaluate(() => [...document.querySelectorAll(".vf-check-row")].filter(r => r.querySelector("input")?.checked).map(r => r.textContent.trim()));
+    const heldPicks = await checked(hy);
     ok("Save my picks held back by a file waiting for the host sends nothing and keeps both picks checked", waitSaid && picksSent.length === 0
       && heldPicks.length === 2 && heldPicks.some(t => t.includes("Card")) && heldPicks.some(t => t.includes("PayPal")), JSON.stringify({ waitSaid, sent: picksSent.length, heldPicks }));
-    const hyUp = await hy.evaluate(() => window.Core.snapshot().myUploads[0].id);
-    await owner.evaluate(id => window.Core.uploadAct(id, "accept"), hyUp);
-    await until(hy, id => (window.Core.snapshot().myUploads || []).some(u => u.id === id && u.status.kind === "done"), hyUp, 30000);
+    const hyUp = await accepted(hy, 1);
     await hy.click(".vf-fmt-save");
     ok("  once the host accepts the file, Save sends those picks with the comment and the file", await until(owner, id => (window.Core.snapshot().cards?.Q5 || [])
       .some(c => JSON.stringify(c.picks) === '["opt-1","opt-2"]' && c.text === "Card first" && (c.attachments || []).includes(id)), hyUp), JSON.stringify(await myCard(hy, "Q5")));
@@ -400,17 +383,12 @@ async function main() {
     const askAndAnswer = async (qid, ask, summary) => {
       await jo.waitForTimeout(1100);
       await jo.evaluate(([qq, t]) => window.Core.request(qq, "ask", t), [qid, ask]);
-      const id = await owner.evaluate(async t => {
-        for (let i = 0; i < 50 && !(window.Core.state.requests || []).some(r => r.text === t); i++) await new Promise(r => setTimeout(r, 100));
-        return (window.Core.state.requests || []).find(r => r.text === t)?.id;
-      }, ask);
-      await owner.evaluate(i => window.Core.requestAct(i, "run"), id);
-      s.apply(A.dir, [{ op: "result", qid, request: id, kind: "ask", summary, sources: [], report: "", used: [], why: "" }]);
+      await answerAsk(qid, ask, summary);
       await until(jo, ([qq, a]) => (window.Core.state.research[qq] || []).some(x => x.summary === a), [qid, summary], 10000);
       await openClaude(jo);
     };
     const useAndReplace = async head => {
-      await jo.locator(".vf-res", { hasText: head }).locator(".vf-res-use button").click({ timeout: 5000 }).catch(() => {});
+      await useBtn(jo, head).click({ timeout: 5000 }).catch(() => {});
       await until(jo, () => document.querySelector("dialog.vf-cdlg")?.open);
       await jo.click("dialog.vf-cdlg[open] .vf-btn-primary", { timeout: 5000 }).catch(() => {});
       return until(jo, () => !!document.getElementById("vf-other")?.offsetParent);
@@ -430,7 +408,7 @@ async function main() {
       && !((await myCard(jo, "Q5"))?.picks || []).includes("other"), await jo.evaluate(() => document.querySelector(".vf-toast.vf-on span")?.textContent));
     await jo.locator(".vf-otherbox button", { hasText: "Cancel" }).click();
     await until(jo, () => document.querySelector(".vf-otherbox").hidden);
-    const multiBack = await jo.evaluate(() => [...document.querySelectorAll(".vf-check-row")].filter(r => r.querySelector("input")?.checked).map(r => r.textContent.trim()));
+    const multiBack = await checked(jo);
     ok("on a pick-many question, Cancel after Replace brings back the saved pick, with Save not live", multiBack.length === 1 && multiBack[0].includes("Card") && !(await saveLive())
       && await jo.evaluate(() => document.querySelector(".vf-otherbox").hidden), JSON.stringify({ multiBack, live: await saveLive() }));
     await go(jo, T.q6);

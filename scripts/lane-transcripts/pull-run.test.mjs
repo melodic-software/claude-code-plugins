@@ -8,8 +8,6 @@ import { generate } from "./keygen.mjs";
 import { ENTRY, TELEMETRY_ENTRY, TELEMETRY_PAYLOAD } from "./pull.mjs";
 import { artifact, fakeDeps, iso, MARKER, NOW, run, sealed, seedState, sinkDir } from "./pull-fixtures.mjs";
 import { paths, readRows, traceIdOf } from "./store.mjs";
-process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
-process.env.GIT_CONFIG_NOSYSTEM = "1";
 
 const telemetry = (publicLine, runId, jobId) => {
   const spans = [traceIdOf(runId, 1), "0".repeat(32)].map((traceId, i) => ({ traceId, spanId: `${i}`.padStart(16, "0"), name: MARKER }));

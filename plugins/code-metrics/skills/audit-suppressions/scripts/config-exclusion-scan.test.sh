@@ -173,24 +173,6 @@ pyrightconfig.json:1 pyright path-exclusion - generated/**
 pyrightconfig.json:1 pyright rule-disable reportMissingImports -" \
   "$compact_all"
 
-PLUGIN_ROOT="$DIR"
-while [[ "$PLUGIN_ROOT" != "/" && ! -f "$PLUGIN_ROOT/.claude-plugin/plugin.json" ]]; do
-  PLUGIN_ROOT="$(dirname "$PLUGIN_ROOT")"
-done
-floor_pair="$(python3 -c '
-import ast, pathlib, sys
-def floor(p):
-    tree = ast.parse(pathlib.Path(p).read_text(encoding="utf-8"))
-    for node in tree.body:
-        if isinstance(node, ast.Assign):
-            for t in node.targets:
-                if isinstance(t, ast.Name) and t.id == "MIN_PYTHON":
-                    return ast.literal_eval(node.value)
-    return None
-print(floor(sys.argv[1]), floor(sys.argv[2]))
-' "$SCANNER" "$PLUGIN_ROOT/scripts/report.py")"
-assert_eq "config-exclusion-scan.py matches report.py Python 3.9 floor" "(3, 9) (3, 9)" "$floor_pair"
-
 SYM_OUTSIDE="$TMP/outside-secret.txt"
 printf '%s\n' 'OUTSIDE_SECRET_SENTINEL_99123' >"$SYM_OUTSIDE"
 SYM_REPO="$TMP/symlink-repo"

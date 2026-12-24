@@ -60,9 +60,30 @@ def git(root: pathlib.Path, *args: str) -> str:
     ).stdout.strip()
 
 
+def clone(source: pathlib.Path, target: pathlib.Path, *flags: str) -> pathlib.Path:
+    git(source.parent, "clone", "-q", *flags, source.as_uri(), str(target))
+    return target
+
+
+def graft(root: pathlib.Path, line: str) -> None:
+    info = root / ".git" / "info"
+    info.mkdir(exist_ok=True)
+    (info / "grafts").write_text(f"{line}\n")
+
+
 def commit(root: pathlib.Path, message: str) -> str:
     git(root, "commit", "--allow-empty", "-q", "-m", message)
     return git(root, "rev-parse", "HEAD")
+
+
+def compare_status(root: pathlib.Path, base: str, head: str) -> str:
+    if base == head:
+        return "identical"
+    if base in git(root, "rev-list", head).split():
+        return "ahead"
+    if head in git(root, "rev-list", base).split():
+        return "behind"
+    return "diverged"
 
 
 class ApiCompare:
@@ -73,10 +94,6 @@ class ApiCompare:
         self.error = error
         self.calls: list[list[str]] = []
 
-    def history(self, sha: str) -> set[str]:
-        assert self.root is not None
-        return set(git(self.root, "rev-list", sha).split())
-
     def __call__(
         self, args: list[str], **_: object
     ) -> subprocess.CompletedProcess[str]:
@@ -86,18 +103,12 @@ class ApiCompare:
         base, head = args[1].split("/compare/")[1].split("...")
         if self.root is None:
             status = "diverged"
-        elif base == head:
-            status = "identical"
-        elif base in self.history(head):
-            status = "ahead"
-        elif head in self.history(base):
-            status = "behind"
         else:
-            status = "diverged"
+            status = compare_status(self.root, base, head)
         return subprocess.CompletedProcess(args, 0, json.dumps({"status": status}), "")
 
 
-class Contains(unittest.TestCase):
+class AncestryRepo(unittest.TestCase):
     """Fixture: main c1-c2-c3, side branch s1 off c1, and f1, a commit on a
     branch that was then force-moved back to c1 (unreachable, still present)."""
 
@@ -118,55 +129,26 @@ class Contains(unittest.TestCase):
         cls.c3 = commit(root, "c3")
         git(root, "branch", "old", cls.c2)
         cls.shas = [cls.c1, cls.c2, cls.c3, cls.s1, cls.f1]
-        cls.shallow = pathlib.Path(cls.tmp.name) / "shallow"
-        subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-            [
-                shutil.which("git") or "git",
-                "clone",
-                "-q",
-                "--depth",
-                "1",
-                "--no-single-branch",
-                root.as_uri(),
-                str(cls.shallow),
-            ],
-            check=True,
-            env=GIT_ENV,
+        cls.shallow = clone(
+            root,
+            pathlib.Path(cls.tmp.name) / "shallow",
+            "--depth",
+            "1",
+            "--no-single-branch",
         )
         cls.empty = pathlib.Path(cls.tmp.name) / "empty"
         cls.empty.mkdir()
-        cls.grafted = pathlib.Path(cls.tmp.name) / "grafted"
-        subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-            [
-                shutil.which("git") or "git",
-                "clone",
-                "-q",
-                root.as_uri(),
-                str(cls.grafted),
-            ],
-            check=True,
-            env=GIT_ENV,
-        )
-        (cls.grafted / ".git" / "info").mkdir(exist_ok=True)
-        (cls.grafted / ".git" / "info" / "grafts").write_text(f"{cls.c3}\n")
-        cls.replaced = pathlib.Path(cls.tmp.name) / "replaced"
-        subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-            [
-                shutil.which("git") or "git",
-                "clone",
-                "-q",
-                root.as_uri(),
-                str(cls.replaced),
-            ],
-            check=True,
-            env=GIT_ENV,
-        )
+        cls.grafted = clone(root, pathlib.Path(cls.tmp.name) / "grafted")
+        graft(cls.grafted, cls.c3)
+        cls.replaced = clone(root, pathlib.Path(cls.tmp.name) / "replaced")
         git(cls.replaced, "replace", "--graft", cls.c3)
 
     @classmethod
     def tearDownClass(cls) -> None:
         cls.tmp.cleanup()
 
+
+class Contains(AncestryRepo):
     def context(
         self, checkouts: list[pathlib.Path], api: ApiCompare | None = None
     ) -> tuple[pm._Context, ApiCompare]:
@@ -357,20 +339,8 @@ class FirstParentChain(unittest.TestCase):
         cls.second_parent = [f1, f2, h1]
         cls.unmerged = g1
         cls.shas = [*cls.chain, *cls.second_parent, g1]
-        cls.grafted = pathlib.Path(cls.tmp.name) / "grafted"
-        subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-            [
-                shutil.which("git") or "git",
-                "clone",
-                "-q",
-                root.as_uri(),
-                str(cls.grafted),
-            ],
-            check=True,
-            env=GIT_ENV,
-        )
-        (cls.grafted / ".git" / "info").mkdir(exist_ok=True)
-        (cls.grafted / ".git" / "info" / "grafts").write_text(f"{big_m2} {h1}\n")
+        cls.grafted = clone(root, pathlib.Path(cls.tmp.name) / "grafted")
+        graft(cls.grafted, f"{big_m2} {h1}")
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -505,14 +475,7 @@ class LiveRepo:
             or not (self.known(base) and self.known(head))
         ):
             return subprocess.CompletedProcess(args, 1, "", "gh: Not Found (HTTP 404)")
-        if base == head:
-            status = "identical"
-        elif base in set(git(self.root, "rev-list", head).split()):
-            status = "ahead"
-        elif head in set(git(self.root, "rev-list", base).split()):
-            status = "behind"
-        else:
-            status = "diverged"
+        status = compare_status(self.root, base, head)
         return subprocess.CompletedProcess(args, 0, json.dumps({"status": status}), "")
 
 
@@ -524,32 +487,26 @@ class TipMoved(unittest.TestCase):
     main gains n1 and n2. The verdict for each commit must equal a
     compare-only judgment."""
 
-    REPO = "example-org/example-repo"
-
-    def setUp(self) -> None:
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        live = self.live = pathlib.Path(self.tmp.name) / "live"
+    @classmethod
+    def setUpClass(cls) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        live = cls.template = pathlib.Path(tmp.name) / "live"
         live.mkdir()
         git(live, "init", "-q", "-b", "main")
-        self.mains = [commit(live, f"m{i}") for i in range(20)]
-        git(live, "checkout", "-q", "-b", "side", self.mains[3])
-        self.s1 = commit(live, "s1")
+        cls.mains = [commit(live, f"m{i}") for i in range(20)]
+        git(live, "checkout", "-q", "-b", "side", cls.mains[3])
+        cls.s1 = commit(live, "s1")
         git(live, "checkout", "-q", "main")
-        self.clone = pathlib.Path(self.tmp.name) / "clone"
-        subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-            [
-                shutil.which("git") or "git",
-                "clone",
-                "-q",
-                live.as_uri(),
-                str(self.clone),
-            ],
-            check=True,
-            env=GIT_ENV,
-        )
-        self.n1 = commit(live, "n1")
-        self.n2 = commit(live, "n2")
+        cls.clone = clone(live, pathlib.Path(tmp.name) / "clone")
+        cls.n1 = commit(live, "n1")
+        cls.n2 = commit(live, "n2")
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.live = pathlib.Path(tmp.name) / "live"
+        shutil.copytree(self.template, self.live)
 
     def judge(
         self, shas: list[str], clones: list[pathlib.Path], api: LiveRepo
@@ -577,7 +534,7 @@ class TipMoved(unittest.TestCase):
 
     def test_a_force_moved_tip_falls_back_to_one_compare_per_record(self) -> None:
         git(self.live, "reset", "-q", "--hard", self.mains[5])
-        self.x1 = commit(self.live, "x1")
+        commit(self.live, "x1")
         shas = list(self.mains)
         api = LiveRepo(self.live)
         verdicts = self.judge(shas, [self.clone], api)
@@ -608,16 +565,11 @@ class TipMoved(unittest.TestCase):
         self.assertEqual(verdicts, [True, True, True])
 
     def test_a_tip_the_clone_holds_spends_no_bridge_compare(self) -> None:
-        tmp = pathlib.Path(self.tmp.name) / "older"
-        subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-            [shutil.which("git") or "git", "clone", "-q", self.live.as_uri(), str(tmp)],
-            check=True,
-            env=GIT_ENV,
-        )
+        current = clone(self.live, self.live.parent / "current")
         api = LiveRepo(self.live)
         with (
             mock.patch.object(pm, "gh_capture", api),
-            mock.patch.object(pm.policy, "_history_checkouts", return_value=[tmp]),
+            mock.patch.object(pm.policy, "_history_checkouts", return_value=[current]),
         ):
             ctx = pm._Context(
                 owner="example-org", name="example-repo", identity="x", branch="main"
@@ -634,14 +586,11 @@ class TipMoved(unittest.TestCase):
         self.assertEqual(len(api.compares()), len(shas))
 
 
-class GreenMainAncestry(unittest.TestCase):
+class GreenMainAncestry(AncestryRepo):
     """`_GreenMain.ahead` and `on_main` (a demotion's recovery) answer from a
     local clone as the compare API would (`ahead`: the base is a strict
     ancestor), and fall back to the API for whatever the clone cannot decide.
-    Fixture: `Contains`'s repository, main c1-c2-c3 and side s1 off c1."""
-
-    setUpClass = classmethod(Contains.setUpClass.__func__)
-    tearDownClass = classmethod(Contains.tearDownClass.__func__)
+    Fixture: `AncestryRepo`'s repository, main c1-c2-c3 and side s1 off c1."""
 
     def green(
         self, checkouts: list[pathlib.Path], tip: str
@@ -707,14 +656,11 @@ class GreenMainAncestry(unittest.TestCase):
             self.assertTrue(green.ahead(self.c1, self.c3), clone.name)
 
 
-class NewestDispatchLacks(unittest.TestCase):
+class NewestDispatchLacks(AncestryRepo):
     """`newest_dispatch_lacks` (pr-merge's `--uncovered-at` pre-check) asks
     real git whether the newest dispatch run's head holds the lane merge: True
-    only when git says it does not. Fixture: `Contains`'s repository, main
+    only when git says it does not. Fixture: `AncestryRepo`'s repository, main
     c1-c2-c3 and side s1 off c1."""
-
-    setUpClass = classmethod(Contains.setUpClass.__func__)
-    tearDownClass = classmethod(Contains.tearDownClass.__func__)
 
     def lacks(self, checkouts: list[pathlib.Path], lane: str, head: str) -> bool:
         fixture = pathlib.Path(__file__).resolve().parent / "fixtures" / "postmerge"

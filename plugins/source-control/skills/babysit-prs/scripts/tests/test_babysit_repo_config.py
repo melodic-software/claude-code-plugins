@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 import contextlib
 import io
 import json
@@ -18,19 +17,10 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_repo_config as rc
-from repo_config_fake import RepoConfigFake
+from repo_config_fake import RepoConfigFake, file_response
 
 YAML_CALL = ["api", f"repos/o/r/contents/{rc.YAML_CONFIG_PATH}"]
 RETIRED_PATH = ".claude/source-control.md"
-
-
-def _ok(text: str) -> subprocess.CompletedProcess[str]:
-    body = {
-        "type": "file",
-        "encoding": "base64",
-        "content": base64.encodebytes(text.encode()).decode(),
-    }
-    return subprocess.CompletedProcess([], 0, json.dumps(body), "")
 
 
 def _fail(stderr: str, stdout: str = "") -> subprocess.CompletedProcess[str]:
@@ -226,14 +216,14 @@ class ResolveTests(unittest.TestCase):
 
     def test_a_declared_userconfig_only_key_is_noted_and_ignored(self) -> None:
         text = "babysit_review_trigger_phrase: go\nbabysit_review_settle_minutes: 1\n"
-        eff, noted = _resolve("o/r", {}, FakeGh({"o/r": _ok(text)}))
+        eff, noted = _resolve("o/r", {}, FakeGh({"o/r": file_response(text)}))
         self.assertIsNone(eff.review_trigger_phrase)
         self.assertIsNone(eff.review_settle_minutes)
         self.assertIn(rc.TRIGGER_PHRASE, noted)
         self.assertIn(rc.REVIEW_SETTLE, noted)
 
     def test_contents_call_has_no_ref_and_reads_no_local_file(self) -> None:
-        gh = FakeGh({"o/r": _ok("babysit_merge_method: rebase\n")})
+        gh = FakeGh({"o/r": file_response("babysit_merge_method: rebase\n")})
         with tempfile.TemporaryDirectory() as tmp:
             local = pathlib.Path(tmp, rc.YAML_CONFIG_PATH)
             local.parent.mkdir(parents=True)
@@ -303,7 +293,7 @@ class ResolveTests(unittest.TestCase):
                 "",
             ),
             "bad json": subprocess.CompletedProcess([], 0, "{", ""),
-            "bad parse": _ok("babysit_merge_method:\n"),
+            "bad parse": file_response("babysit_merge_method:\n"),
         }
         for name, response in cases.items():
             rc.reset_cache()
@@ -321,7 +311,7 @@ class ResolveTests(unittest.TestCase):
             rc.resolve("o/r", {}, boom)
 
     def test_fetch_is_cached_per_repo(self) -> None:
-        gh = FakeGh({"o/r": _ok("babysit_merge_method: rebase\n")})
+        gh = FakeGh({"o/r": file_response("babysit_merge_method: rebase\n")})
         _resolve("o/r", {}, gh)
         first = len(gh.calls)
         _resolve("O/R", {}, gh)
@@ -343,10 +333,10 @@ class ResolveTests(unittest.TestCase):
     def test_two_repos_resolve_independently(self) -> None:
         gh = FakeGh(
             {
-                "o/a": _ok(
+                "o/a": file_response(
                     "babysit_merge_method: rebase\nbabysit_merge_block_labels:\n  - a-hold\n"
                 ),
-                "o/b": _ok("babysit_merge_method: merge\n"),
+                "o/b": file_response("babysit_merge_method: merge\n"),
             }
         )
         fallback: dict[str, str | None] = {"babysit_merge_block_labels": "hold"}
@@ -358,12 +348,14 @@ class ResolveTests(unittest.TestCase):
         self.assertEqual((b.merge_method, b.merge_block_labels), ("merge", {"hold"}))
 
 
-class PolicyYamlTests(unittest.TestCase):
-    """The seven repository-policy keys from the YAML alone, read from the
-    default branch; the retired `.claude/source-control.md` is never read."""
-
+class YamlCase(unittest.TestCase):
     def fake(self, yaml: str | int | None = None) -> RepoConfigFake:
         return RepoConfigFake({} if yaml is None else {"o/r": yaml}).install(self)
+
+
+class PolicyYamlTests(YamlCase):
+    """The seven repository-policy keys from the YAML alone, read from the
+    default branch; the retired `.claude/source-control.md` is never read."""
 
     def resolve(self, fallback: dict[str, str | None]) -> rc.EffectiveConfig:
         with contextlib.redirect_stderr(io.StringIO()):
@@ -452,12 +444,9 @@ class PolicyYamlTests(unittest.TestCase):
                     self.resolve({})
 
 
-class LoopKeyTests(unittest.TestCase):
+class LoopKeyTests(YamlCase):
     """The four loop keys: the YAML, then the defaults, read from the default
     branch; the retired `.claude/source-control.md` is never read."""
-
-    def fake(self, yaml: str | int | None = None) -> RepoConfigFake:
-        return RepoConfigFake({} if yaml is None else {"o/r": yaml}).install(self)
 
     def test_the_yaml_sets_the_loop_keys_by_itself(self) -> None:
         gh = self.fake(

@@ -208,7 +208,7 @@ function Invoke-DriversCheck {
             unsigned_in_store          = @($unsignedInStore | Select-Object -First 20)
             code_integrity_event_count = $ciEvents.Count
             code_integrity_newest_event_unix = $ciNewest ?
-                ([datetimeoffset]$ciNewest.TimeCreated).ToUnixTimeSeconds() : $null
+            ([datetimeoffset]$ciNewest.TimeCreated).ToUnixTimeSeconds() : $null
             code_integrity_platform_excluded_count = $platformEventCount
             defender_platform_version  = $platformVersion
             code_integrity_events      = @($ciEvents | ForEach-Object {

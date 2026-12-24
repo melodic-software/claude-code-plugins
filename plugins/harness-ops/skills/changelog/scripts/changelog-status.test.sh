@@ -35,14 +35,11 @@ make_repo() {
   shift
   mkdir -p "$dir"
   git -C "$dir" init -q
-  git -C "$dir" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m "chore: seed"
+  local commit=(git -C "$dir" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty)
+  "${commit[@]}" -m "chore: seed"
   while (($#)); do
     local subject="$1" body="${2:-}"
-    if [[ -n "$body" ]]; then
-      git -C "$dir" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m "$subject" -m "$body"
-    else
-      git -C "$dir" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m "$subject"
-    fi
+    "${commit[@]}" -m "$subject" ${body:+-m "$body"}
     shift 2 || shift
   done
 }
@@ -203,10 +200,10 @@ REPO_ENV="$TMP/repo-env"
 make_repo "$REPO_ENV"
 mkdir -p "$REPO_ENV/notes"
 sed 's/2\.1\.260/2.1.259/' "$LEDGER" >"$REPO_ENV/notes/cc.md"
-OUT="$(cd "$REPO_ENV" && HARNESS_OPS_CHANGELOG_LEDGER="$REPO_ENV/notes/cc.md" bash "$SCRIPT" --changelog "$CHANGELOG" 2>/dev/null)"
+HARNESS_OPS_CHANGELOG_LEDGER="$REPO_ENV/notes/cc.md" run_in "$REPO_ENV" --changelog "$CHANGELOG"
 assert_contains "env: override path read" "$OUT" "last-applied: 2.1.259"
 assert_contains "env: source names the override" "$OUT" "source: ledger:$REPO_ENV/notes/cc.md"
-OUT="$(cd "$REPO_ENV" && HARNESS_OPS_CHANGELOG_LEDGER="$REPO_ENV/notes/cc.md" bash "$SCRIPT" --ledger "$LEDGER" --changelog "$CHANGELOG" 2>/dev/null)"
+HARNESS_OPS_CHANGELOG_LEDGER="$REPO_ENV/notes/cc.md" run_in "$REPO_ENV" --ledger "$LEDGER" --changelog "$CHANGELOG"
 assert_contains "env: --ledger wins over the env" "$OUT" "last-applied: 2.1.260"
 
 mkdir -p "$REPO_ENV/docs/upstream"
@@ -215,14 +212,14 @@ mkdir -p "$REPO_ENV/sub/dir"
 run_in "$REPO_ENV/sub/dir" --changelog "$CHANGELOG"
 assert_contains "default: found from a subdirectory via the repo root" "$OUT" "source: ledger:$REPO_ENV/docs/upstream/claude-code.md"
 
-OUT="$(cd "$EMPTY" && CLAUDE_STUB_VERSION=2.1.259 bash "$SCRIPT" --ledger "$LEDGER" --changelog "$CHANGELOG" 2>/dev/null)"
+CLAUDE_STUB_VERSION=2.1.259 run_in "$EMPTY" --ledger "$LEDGER" --changelog "$CHANGELOG"
 assert_contains "warn: installed read from claude --version" "$OUT" "installed: 2.1.259"
 assert_contains "warn: older installed warns against the newest in range" "$OUT" "warn: installed 2.1.259 is older than the newest release in the range 2.1.263"
-OUT="$(cd "$EMPTY" && CLAUDE_STUB_VERSION=2.1.270 bash "$SCRIPT" --ledger "$LEDGER" --changelog "$CHANGELOG" 2>/dev/null)"
+CLAUDE_STUB_VERSION=2.1.270 run_in "$EMPTY" --ledger "$LEDGER" --changelog "$CHANGELOG"
 assert_not_contains "warn: newer installed does not warn" "$OUT" "warn:"
-OUT="$(cd "$EMPTY" && CLAUDE_STUB_VERSION=2.1.260 bash "$SCRIPT" --ledger "$LEDGER" --changelog "$CHANGELOG" --range 2.1.259 2>/dev/null)"
+CLAUDE_STUB_VERSION=2.1.260 run_in "$EMPTY" --ledger "$LEDGER" --changelog "$CHANGELOG" --range 2.1.259
 assert_not_contains "warn: an explicit historical range within the installed version does not warn" "$OUT" "warn:"
-OUT="$(cd "$EMPTY" && CLAUDE_STUB_VERSION=2.1.260 bash "$SCRIPT" --ledger "$LEDGER" --changelog "$CHANGELOG" --range 2.1.259..2.1.261 2>/dev/null)"
+CLAUDE_STUB_VERSION=2.1.260 run_in "$EMPTY" --ledger "$LEDGER" --changelog "$CHANGELOG" --range 2.1.259..2.1.261
 assert_contains "warn: an explicit range past the installed version warns against its top" "$OUT" "warn: installed 2.1.260 is older than the newest release in the range 2.1.261"
 
 run_in "$EMPTY" --bogus

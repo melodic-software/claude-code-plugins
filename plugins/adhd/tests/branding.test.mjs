@@ -1,10 +1,10 @@
 import { strict as assert } from "node:assert";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { tempDir } from "#lib/test-tmp.mjs";
 import { applyBranding } from "../lib/html-branding.mjs";
 import { resolveBranding } from "../lib/view-settings.mjs";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
@@ -15,14 +15,6 @@ const PLUGIN = join(HERE, "..");
 const TOKENS = readFileSync(join(PLUGIN, "reference", "html-tokens.css"), "utf8");
 const CHROME = readFileSync(join(PLUGIN, "reference", "html-chrome.html"), "utf8");
 const CLI = join(PLUGIN, "lib", "html-branding.mjs");
-
-const dirs = [];
-process.on("exit", () => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })));
-const makeTemp = (prefix) => {
-  const d = mkdtempSync(join(tmpdir(), prefix));
-  dirs.push(d);
-  return d;
-};
 
 const extract = (text, re) => re.exec(text)?.[0] ?? "";
 const CHROME_RULES = extract(CHROME, /\/\* rv-chrome:begin \*\/[\s\S]*?\/\* rv-chrome:end \*\//);
@@ -49,7 +41,7 @@ const VALID_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" r
 
 describe("adhd branded decision table rendering", () => {
   test("with no branding set, inlines reference/html-tokens.css and keeps toggle, comment box and bar unchanged", () => {
-    const home = makeTemp("adhd-home-");
+    const home = tempDir("adhd-home-");
     const branding = resolveBranding({}, { userHome: home });
     const out = applyBranding(clarifyPage(), { tokensCss: TOKENS, branding });
     assert.equal((out.match(/<style>/g) ?? []).length, 1);
@@ -61,8 +53,8 @@ describe("adhd branded decision table rendering", () => {
   });
 
   test("applies branding override in the one style element and shows the logo in .rv-bar while keeping toggle, comment box and floor", () => {
-    const dir = makeTemp("adhd-repo-");
-    const home = makeTemp("adhd-home-");
+    const dir = tempDir("adhd-repo-");
+    const home = tempDir("adhd-home-");
     execFileSync("git", ["-C", dir, "init", "-q", "-b", "main"]);
     mkdirSync(join(dir, "docs/conventions"), { recursive: true });
     writeFileSync(

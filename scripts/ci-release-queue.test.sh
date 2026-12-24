@@ -21,26 +21,17 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 QUEUE_SCRIPT="$ROOT/.github/scripts/release-publish-plugins/queue-checked-head.sh"
 OPEN_SCRIPT="$ROOT/.github/scripts/release-publish-plugins/open-or-update-pr.sh"
 NOTE_SKIPPED_SCRIPT="$ROOT/.github/scripts/release-publish-plugins/note-skipped-plugins.sh"
-if grep -qF 'run: bash .github/scripts/release-publish-plugins/queue-checked-head.sh' "$WORKFLOW"; then
-  ok "the workflow invokes queue-checked-head.sh"
-else
-  fail "the workflow does not invoke queue-checked-head.sh"
-fi
-if grep -qF 'run: bash .github/scripts/release-publish-plugins/open-or-update-pr.sh' "$WORKFLOW"; then
-  ok "the workflow invokes open-or-update-pr.sh"
-else
-  fail "the workflow does not invoke open-or-update-pr.sh"
-fi
-if grep -qF 'run: bash .github/scripts/release-publish-plugins/note-skipped-plugins.sh' "$WORKFLOW"; then
-  ok "the workflow invokes note-skipped-plugins.sh"
-else
-  fail "the workflow does not invoke note-skipped-plugins.sh"
-fi
-if grep -qF 'run: node .github/capabilities/plugin-release/run-release-blocker.ts' "$WORKFLOW"; then
-  ok "the workflow invokes run-release-blocker.ts"
-else
-  fail "the workflow does not invoke run-release-blocker.ts"
-fi
+for cmd in "bash .github/scripts/release-publish-plugins/queue-checked-head.sh" \
+  "bash .github/scripts/release-publish-plugins/open-or-update-pr.sh" \
+  "bash .github/scripts/release-publish-plugins/note-skipped-plugins.sh" \
+  "node .github/capabilities/plugin-release/run-release-blocker.ts" \
+  "node .github/capabilities/plugin-release/run-release-plugins.ts"; do
+  if grep -qF "run: $cmd" "$WORKFLOW"; then
+    ok "the workflow invokes ${cmd##*/}"
+  else
+    fail "the workflow does not invoke ${cmd##*/}"
+  fi
+done
 
 for line in "    - cron: '41 6,18 * * *'" \
   "  group: release-plugins" \
@@ -142,11 +133,6 @@ else
 fi
 
 RELEASE_SCRIPT="$ROOT/.github/capabilities/plugin-release/run-release-plugins.ts"
-if grep -qF 'run: node .github/capabilities/plugin-release/run-release-plugins.ts' "$WORKFLOW"; then
-  ok "the workflow invokes run-release-plugins.ts"
-else
-  fail "the workflow does not invoke run-release-plugins.ts"
-fi
 
 REL_TREE=""
 fixture_tree::build REL_TREE --sut "$ROOT/scripts/release-plugins.sh" --git --plugins --label release-pr-body || exit 1
@@ -252,13 +238,14 @@ STORED="$TMP_ROOT/stored-body.md"
 EDIT_LOG="$TMP_ROOT/edit.log"
 printf 'Existing release body.\n' >"$STORED"
 : >"$EDIT_LOG"
-NOTE_OUT1="$(cd "$ROOT" && env -i PATH="$BIN:$PATH" HOME="$HOME" RUNNER_TEMP="$TMP_ROOT/runner-temp" \
-  GITHUB_REPOSITORY=o/r GH_TOKEN=t SKIPPED="gamma delta" STORED_BODY="$STORED" EDIT_LOG="$EDIT_LOG" \
-  bash --noprofile --norc "$NOTE_SKIPPED_SCRIPT" 2>&1)"
+note_skipped() {
+  (cd "$ROOT" && env -i PATH="$BIN:$PATH" HOME="$HOME" RUNNER_TEMP="$TMP_ROOT/runner-temp" \
+    GITHUB_REPOSITORY=o/r GH_TOKEN=t SKIPPED="gamma delta" STORED_BODY="$STORED" EDIT_LOG="$EDIT_LOG" \
+    bash --noprofile --norc "$NOTE_SKIPPED_SCRIPT" 2>&1)
+}
+NOTE_OUT1="$(note_skipped)"
 NOTE_STATUS1=$?
-NOTE_OUT2="$(cd "$ROOT" && env -i PATH="$BIN:$PATH" HOME="$HOME" RUNNER_TEMP="$TMP_ROOT/runner-temp" \
-  GITHUB_REPOSITORY=o/r GH_TOKEN=t SKIPPED="gamma delta" STORED_BODY="$STORED" EDIT_LOG="$EDIT_LOG" \
-  bash --noprofile --norc "$NOTE_SKIPPED_SCRIPT" 2>&1)"
+NOTE_OUT2="$(note_skipped)"
 NOTE_STATUS2=$?
 EXPECTED_NOTE="**Not released, a fragment failed validation:** \`gamma\` \`delta\` (each stays on \`main\` until fixed)."
 if [[ $NOTE_STATUS1 -eq 0 && $NOTE_STATUS2 -eq 0 && "$(wc -l <"$EDIT_LOG" | tr -d ' ')" -eq 1 ]] &&

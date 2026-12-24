@@ -71,50 +71,31 @@ rc=0
 rdt_bounded_to got 10 "$SHIMS/no-such-command" || rc=$?
 if ((rc == 127)); then ok 'a missing command answers 127'; else no 'a missing command answers 127' "rc=$rc"; fi
 
-shim slow 'echo $$ >"$1"; exec sleep 60'
-rc=0
-start=$SECONDS
-rdt_bounded_to got 1 "$SHIMS/slow" "$TEST_TMPDIR/slow.pid" || rc=$?
-took=$((SECONDS - start))
+bounded_expiry() {
+  shim "$1" "$2"
+  rc=0
+  start=$SECONDS
+  rdt_bounded_to got 1 "$SHIMS/$1" "$TEST_TMPDIR/$1.pid" || rc=$?
+  took=$((SECONDS - start))
+}
+gone() {
+  if alive "$(<"$2")"; then no "$1" "pid $(<"$2") alive"; else ok "$1"; fi
+}
+
+bounded_expiry slow 'echo $$ >"$1"; exec sleep 60'
 if ((rc == 124)); then ok 'expiry answers 124'; else no 'expiry answers 124' "rc=$rc"; fi
 if ((took <= 3)); then ok 'expiry returns on time'; else no 'expiry returns on time' "${took}s"; fi
-if alive "$(<"$TEST_TMPDIR/slow.pid")"; then
-  no 'expiry kills the command' "pid $(<"$TEST_TMPDIR/slow.pid") alive"
-else
-  ok 'expiry kills the command'
-fi
+gone 'expiry kills the command' "$TEST_TMPDIR/slow.pid"
 
-shim closes 'echo hi; exec >&-; echo $$ >"$1"; exec sleep 60'
-rc=0
-start=$SECONDS
-rdt_bounded_to got 1 "$SHIMS/closes" "$TEST_TMPDIR/closes.pid" || rc=$?
-took=$((SECONDS - start))
-if ((rc == 124 && took <= 3)); then
-  ok 'a closed stdout does not end the bound'
-else
-  no 'a closed stdout does not end the bound' "rc=$rc after ${took}s"
-fi
-if alive "$(<"$TEST_TMPDIR/closes.pid")"; then
-  no 'a closed stdout command is killed' "pid alive"
-else
-  ok 'a closed stdout command is killed'
-fi
-
-shim wraps 'sleep 60 & echo $! >"$1"; wait'
-rc=0
-start=$SECONDS
-rdt_bounded_to got 1 "$SHIMS/wraps" "$TEST_TMPDIR/wraps.pid" || rc=$?
-took=$((SECONDS - start))
-if ((rc == 124 && took <= 3)); then
-  ok 'a child started without exec does not outlast the bound'
-else
-  no 'a child started without exec does not outlast the bound' "rc=$rc after ${took}s"
-fi
-if alive "$(<"$TEST_TMPDIR/wraps.pid")"; then
-  no 'a child started without exec is killed' "pid alive"
-else
-  ok 'a child started without exec is killed'
-fi
+held_to_bound() {
+  bounded_expiry "$1" "$2"
+  if ((rc == 124 && took <= 3)); then ok "$3"; else no "$3" "rc=$rc after ${took}s"; fi
+  gone "$4" "$TEST_TMPDIR/$1.pid"
+}
+held_to_bound closes 'echo hi; exec >&-; echo $$ >"$1"; exec sleep 60' \
+  'a closed stdout does not end the bound' 'a closed stdout command is killed'
+held_to_bound wraps 'sleep 60 & echo $! >"$1"; wait' \
+  'a child started without exec does not outlast the bound' 'a child started without exec is killed'
 
 shim showenv 'printf "%s" "${RDT_T_VAR-unset}"'
 export RDT_T_VAR=set

@@ -33,7 +33,7 @@ runs:
         path: |
           ~/.cache/pip
           ~/.cache/pyright-python
-        key: pip-pyright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', '.github/scripts/pr-require-checks/install-ci-requirements.sh') }}
+        key: pip-pyright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', '.github/requirements-pyright.txt') }}
         restore-keys: pip-pyright-${{ runner.os }}-${{ runner.arch }}-
     - name: Restore the pinned tool downloads
       id: tools_cache

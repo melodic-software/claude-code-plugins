@@ -150,8 +150,7 @@ report_clean "$routeout" \
 _repo_root="$SCRIPT_DIR"
 while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
 RECORD="$_repo_root/docs/upstream/claude-code-lean-prompt-selector.md"
-if [[ -f "$RECORD" ]]; then
-  recordout="$(node -e '
+recordout="$(node -e '
 const text = require("fs").readFileSync(process.argv[1], "utf8").replace(/[ \t\r\n]+/g, " ");
 const problems = [];
 if (!text.includes("CLAUDE_CODE_SIMPLE_SYSTEM_PROMPT=0")) {
@@ -165,11 +164,8 @@ if (/legacy|fall(s)?[ -]?back/i.test(text)) {
 }
 console.log(problems.length ? problems.join("\n") : "CLEAN");
 ' "$RECORD")"
-  report_clean "$recordout" \
-    "lean-prompt probe record describes =0 and the unrecognized-name rule, with no legacy fallback"
-else
-  ok "lean-prompt probe record not in this copy; record check skipped"
-fi
+report_clean "$recordout" \
+  "lean-prompt probe record describes =0 and the unrecognized-name rule, with no legacy fallback"
 
 outputout="$(node -e '
 const cat = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));

@@ -91,7 +91,7 @@ failing_mypy_stubs() {
 
 missing=""
 for fixture in cm-sample.ts cm_sample.py cm-sample.sh cm-sample.go CmSample.cs; do
-  [[ -f "$SOURCES/$fixture" ]] || missing+=" $fixture"
+  [[ -f "$SOURCES/$fixture" ]] || missing+="$SOURCES/$fixture "
 done
 assert_eq "the five language fixtures are present" "" "$missing"
 

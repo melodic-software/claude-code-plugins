@@ -600,10 +600,9 @@ puts `needs-human` on the drift issue, and the owner decides it there.
 by `.github/workflows/upstream-apply-changelog.yml`: on its schedule it takes the newest unread
 release not yet done and files that release's handoff rows together in one tracking issue from the
 lanes App, with one checklist entry per row and no label. A row whose key is already on an open
-lanes App issue is not filed again. A replace row is a nomination for
-`/harness-ops:audit-native-overlap`: when the batch holds one, the whole issue carries a `Hold:`
-line, so it has no issue-lane path. A docs-lag row, an upstream docs gap, is named in the run
-summary only. A plan with a stop reason also files one stop notice, with no row and no
+lanes App issue is not filed again. A replace row waits for the owner's decision to keep or replace
+the component: when the batch holds one, the whole issue carries a `Hold:` line, so it has no
+issue-lane path. A docs-lag row, an upstream docs gap, is named in the run summary only. A plan with a stop reason also files one stop notice, with no row and no
 label, for a person. A release with no handoffs and no stop reason files no issue.
 
 ## Enforceability

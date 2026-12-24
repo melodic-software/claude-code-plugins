@@ -53,7 +53,7 @@ function Get-DefenderExclusionState {
         $pref = Get-CimInstance -Namespace $script:DefenderPreferenceNamespace -ClassName $script:DefenderPreferenceClass -ErrorAction Stop
     } catch {
         $denied = $_.Exception -is [System.UnauthorizedAccessException] -or
-            "$($_.Exception.PSObject.Properties['NativeErrorCode']?.Value)" -eq 'AccessDenied'
+        "$($_.Exception.PSObject.Properties['NativeErrorCode']?.Value)" -eq 'AccessDenied'
         $state.ReadState = $denied ? 'denied' : 'error'
         Write-Verbose "Get-DefenderExclusionState: $($_.Exception.Message)"
         return $state

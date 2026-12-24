@@ -9,6 +9,7 @@ const q = (id, text) => ({ id, text, alternatives: [], dependsOn: [], purpose: "
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 
 const badge = page => page.evaluate(() => document.querySelector(".vf-bell-n").textContent);
+const badgeIs = (page, n, timeout) => until(page, x => document.querySelector(".vf-bell-n").textContent === x, n, timeout);
 const showTab = async (page, k) => { await openInbox(page); await page.click(`.vf-ixtabs [data-k=${k}]`); return until(page, x => document.querySelector(`.vf-ixtabs [data-k=${x}]`)?.getAttribute("aria-pressed") === "true", k); };
 const items = async (page, k = "mine") => { await showTab(page, k); return page.evaluate(sel => [...document.querySelectorAll(sel)].map(li => ({
   key: li.dataset.key, stat: li.dataset.stat, chip: li.querySelector(".vf-ixchip").textContent, sub: li.querySelector(".vf-ixsub").hidden ? "" : li.querySelector(".vf-ixsub").textContent,
@@ -19,6 +20,12 @@ const reqId = (page, text) => page.evaluate(async t => {
   for (let i = 0; i < 50 && !(window.Core.state.requests || []).some(r => r.text === t); i++) await new Promise(r => setTimeout(r, 100));
   return (window.Core.state.requests || []).find(r => r.text === t)?.id;
 }, text);
+const watchToasts = page => page.evaluate(() => {
+  window.__obs?.disconnect();
+  window.__toasts = [];
+  window.__obs = new MutationObserver(() => { const t = document.querySelector(".vf-toast span")?.textContent; if (t) window.__toasts.push(t); });
+  window.__obs.observe(document.querySelector(".vf-toast"), { childList: true, characterData: true, subtree: true });
+});
 
 async function main() {
   const pw = loadPlaywright();
@@ -44,7 +51,7 @@ async function main() {
     await ann.evaluate(t => window.Core.request("Q1", "ask", t), ASK);
     ok("Ann's new request is in her Inbox as Waiting, read: her badge stays empty", await until(ann, () => window.Core.state.inbox.length === 1) && (await badge(ann)) === "");
     const rid = await reqId(owner, ASK);
-    ok("the host's badge counts the request to run", await until(owner, () => document.querySelector(".vf-bell-n").textContent === "1"), await badge(owner));
+    ok("the host's badge counts the request to run", await badgeIs(owner, "1"), await badge(owner));
     await showTab(owner, "needs");
     const wait = await owner.evaluate(() => ({ tab: document.querySelector(".vf-ixtabs [data-k=needs]").textContent, head: document.querySelector(".vf-ibrev .vf-ixgh").textContent,
       rows: [...document.querySelectorAll(".vf-ibneeds .vf-revlist > li")].map(li => [li.querySelector(".vf-revstat").textContent, !li.querySelector(".vf-ndot").hidden]) }));
@@ -54,10 +61,10 @@ async function main() {
     ok("  and opening it closes the Inbox page", await until(owner, () => document.querySelector(".vf-inboxpage").hidden && !document.querySelector(".app").classList.contains("vf-inboxon")));
     ok("opening it shows the request in Q1's Claude section, with its Run button", await until(owner, () => !document.querySelector(".vf-clbody").hidden
       && [...document.querySelectorAll(".vf-threq")].some(li => li.textContent.includes("How do the big shops") && [...li.querySelectorAll("button")].some(b => b.offsetParent && b.textContent === "Run"))));
-    ok("  and marks it read: the host's badge empties", await until(owner, () => document.querySelector(".vf-bell-n").textContent === ""), await badge(owner));
+    ok("  and marks it read: the host's badge empties", await badgeIs(owner, ""), await badge(owner));
 
     await owner.evaluate(id => window.Core.requestAct(id, "run"), rid);
-    ok("Run moves Ann's item to Running and her badge to 1", await until(ann, () => document.querySelector(".vf-bell-n").textContent === "1"), await badge(ann));
+    ok("Run moves Ann's item to Running and her badge to 1", await badgeIs(ann, "1"), await badge(ann));
     let mine = await items(ann);
     ok("  her item reads Running, unread, under My requests", mine.length === 1 && mine[0].chip === "Running" && mine[0].unread, JSON.stringify(mine));
     await ann.waitForTimeout(1200);
@@ -65,12 +72,12 @@ async function main() {
     await ann.locator(".vf-ixmine .vf-ixitem").first().click();
     ok("opening the item marks it read", await until(ann, () => document.querySelector(".vf-bell-n").textContent === "" && !window.Core.state.inbox[0].unread));
     const res = result(rid, ANSWER);
-    ok("Claude's answer makes Ann's badge 1 again", await until(ann, () => document.querySelector(".vf-bell-n").textContent === "1", null, 10000), await badge(ann));
+    ok("Claude's answer makes Ann's badge 1 again", await badgeIs(ann, "1", 10000), await badge(ann));
     mine = await items(ann);
     ok("  the item reads Answered, waiting for the host to share", mine[0].chip === "Answered" && mine[0].sub === "Waiting for the host to share" && /Answered, waiting for the host to share/.test(mine[0].label), JSON.stringify(mine));
     ok("  and the unshared answer is nowhere on Ann's page", await ann.evaluate(a => !document.body.textContent.includes(a) && !JSON.stringify(window.Core.snapshot()).includes(a), ANSWER));
     await ann.locator(".vf-ixmine .vf-ixitem").first().click();
-    await until(ann, () => document.querySelector(".vf-bell-n").textContent === "");
+    await badgeIs(ann, "");
 
     await owner.evaluate(id => window.Core.requestAct(id, "publish"), res.id);
     ok("sharing shows Ann the toast \"Claude answered your request on Q1\" with Open", await until(ann, () => document.querySelector(".vf-toast.vf-on span")?.textContent === "Claude answered your request on Q1"
@@ -78,13 +85,12 @@ async function main() {
     ok("  and her badge counts the change to Shared", (await badge(ann)) === "1");
     await ann.locator(".vf-toast-act").click();
     ok("Open shows the answer in Q1's Claude section", await until(ann, a => !document.querySelector(".vf-clbody").hidden && [...document.querySelectorAll(".vf-res")].some(li => li.textContent.includes(a)), ANSWER));
-    ok("  and marks the item read", await until(ann, () => document.querySelector(".vf-bell-n").textContent === ""));
+    ok("  and marks the item read", await badgeIs(ann, ""));
     ok("  opened, it leaves My requests for History, where it reads Shared", (await items(ann)).length === 0 && (await items(ann, "history"))[0]?.chip === "Shared",
       JSON.stringify(await items(ann, "history")));
     await ann.keyboard.press("Escape");
 
-    await owner.evaluate(() => { window.__toasts = []; window.__obs = new MutationObserver(() => { const t = document.querySelector(".vf-toast span")?.textContent; if (t) window.__toasts.push(t); });
-      window.__obs.observe(document.querySelector(".vf-toast"), { childList: true, characterData: true, subtree: true }); });
+    await watchToasts(owner);
     await owner.evaluate(t => window.Core.request("Q1", "ask", t), HOST_ASK);
     const hid = await reqId(owner, HOST_ASK);
     ok("the host's own request runs at once: its card shows Running, with no Run button", await until(owner, t => {
@@ -105,7 +111,7 @@ async function main() {
 
     await ann.evaluate(t => window.Core.request("Q2", "ask", t), ASK2);
     await bo.evaluate(t => window.Core.request("Q2", "ask", t), BO_ASK);
-    ok("the host's badge counts one unread answer and two requests to run", await until(owner, () => document.querySelector(".vf-bell-n").textContent === "3", null, 10000), await badge(owner));
+    ok("the host's badge counts one unread answer and two requests to run", await badgeIs(owner, "3", 10000), await badge(owner));
     await showTab(owner, "needs");
     ok("  Needs you lists the two requests waiting to run, beside the unread answer", await until(owner, () => document.querySelector(".vf-ixtabs [data-k=needs]").textContent === "Needs you · 3"
       && [...document.querySelectorAll(".vf-ibneeds .vf-revlist .vf-revstat")].map(c => c.textContent).join() === "Waiting,Waiting"));
@@ -130,26 +136,21 @@ async function main() {
     await owner.evaluate(p => window.Core.setLeader(p, true), leePid);
     await until(lee, () => window.Core.me.isLeader && window.Core.state.me?.notifications?.length > 0);
     for (const p of [owner, lee]) await p.evaluate(() => window.Core.readNotifications("all"));
-    ok("a leader whose notifications are read starts with an empty badge", await until(lee, () => document.querySelector(".vf-bell-n").textContent === ""), await badge(lee));
+    ok("a leader whose notifications are read starts with an empty badge", await badgeIs(lee, ""), await badge(lee));
     await owner.evaluate(() => { const w = window.Core.state.inbox.find(i => i.group === "waiting" && i.unread); return window.Core.readInbox([w.key], { [w.key]: w.status }); });
-    ok("the owner, having opened one of the two requests waiting to run, counts 2", await until(owner, () => document.querySelector(".vf-bell-n").textContent === "2"), await badge(owner));
+    ok("the owner, having opened one of the two requests waiting to run, counts 2", await badgeIs(owner, "2"), await badge(owner));
     await bo.evaluate(() => window.Core.idea("Put the order summary in a sticky right column"));
-    ok("a guest's proposal makes the leader's badge 1", await until(lee, () => document.querySelector(".vf-bell-n").textContent === "1", null, 10000), await badge(lee));
+    ok("a guest's proposal makes the leader's badge 1", await badgeIs(lee, "1", 10000), await badge(lee));
     await openInbox(lee);
     ok("  with Mark all read in the Inbox", await lee.evaluate(() => { const b = document.querySelector(".vf-iball"); return !b.hidden && b.textContent === "Mark all read"; }));
     ok("  and the proposal under Needs you, To place, for the leader to place", await until(lee, () => [...document.querySelectorAll(".vf-ibneeds .vf-ibq > li")].some(li => li.dataset.t === "proposal")
       && document.querySelector(".vf-ibneedq .vf-ixgh").textContent === "To place · 1"));
     await lee.click(".vf-iball");
-    ok("  which empties it", await until(lee, () => document.querySelector(".vf-bell-n").textContent === ""), await badge(lee));
+    ok("  which empties it", await badgeIs(lee, ""), await badge(lee));
     ok("the owner, with requests waiting to run, gets the proposal's queue line, its only one", await until(owner, () => window.Core.state.me.notifications.filter(n => n.kind === "queue" && !n.read).length === 1, null, 10000));
-    ok("  and the badge counts it: 3", await until(owner, () => document.querySelector(".vf-bell-n").textContent === "3"), await badge(owner));
+    ok("  and the badge counts it: 3", await badgeIs(owner, "3"), await badge(owner));
 
     const RUN_T = "Ann asked Claude on Q2. Run it from the Inbox.", JOIN_T = "Jib asks to join.";
-    const watchToasts = page => page.evaluate(() => {
-      window.__toasts = [];
-      new MutationObserver(() => { const t = document.querySelector(".vf-toast span")?.textContent; if (t) window.__toasts.push(t); })
-        .observe(document.querySelector(".vf-toast"), { childList: true, characterData: true, subtree: true });
-    });
     const toasts = (page, t) => page.evaluate(x => window.__toasts.filter(y => y === x).length, t);
     for (const p of [owner, lee]) await watchToasts(p);
     const quiet = async () => { if (await owner.locator(".vf-toast.vf-on .vf-toast-x:not([hidden])").isVisible()) await owner.click(".vf-toast-x"); return until(owner, () => !document.querySelector(".vf-toast.vf-on"), null, 15000); };

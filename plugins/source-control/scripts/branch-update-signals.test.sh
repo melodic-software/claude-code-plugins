@@ -120,7 +120,7 @@ advance_main() {
 }
 
 reset_fake() {
-  rm -f "$FAKE"/*
+  rm -f "${FAKE:?}"/*
   jq -cn --arg sha "$1" '{
       head: {sha: $sha, ref: "feat/x", repo: {full_name: "example-org/app"}},
       base: {ref: "main", repo: {full_name: "example-org/app"}},

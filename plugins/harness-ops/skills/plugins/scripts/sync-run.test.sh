@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/harness-ops/.claude-plugin/plugin.json
-# test-scope: plugins/harness-ops/skills/plugins/scripts/question-groups.jq plugins/harness-ops/skills/plugins/scripts/verdict.jq
-# test-scope: plugins/harness-ops/skills/plugins/scripts/version.jq
+# test-scope: plugins/harness-ops/skills/plugins/scripts/*.jq
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -12,7 +11,8 @@ SCRIPT="$SCRIPT_DIR/sync-run.sh"
 SUITE_TMPDIR="$(mktemp -d)" || exit 2
 TEST_TMPDIR="$SUITE_TMPDIR"
 trap 'rm -rf "$SUITE_TMPDIR"' EXIT
-
+mkdir "$SUITE_TMPDIR/planted" && cd "$SUITE_TMPDIR/planted" || exit 2
+for module in "$SCRIPT_DIR"/*.jq; do echo planted >"${module##*/}"; done
 FAILED=0
 CASE_NUM=0
 
@@ -742,7 +742,7 @@ case_downgrade_and_ask_fail() {
 
   CASE_NUM=$((CASE_NUM + 1))
   case_dir2=$(new_case_dir)
-  cp -r "$case_dir"/. "$case_dir2"/
+  cp -R "$case_dir"/. "$case_dir2"/
   : >"$case_dir2/claude.log"
   : >"$case_dir2/cc.log"
   write "$case_dir2/installed_plugins.json" '{
@@ -896,7 +896,7 @@ case_install_policies() {
 
   CASE_NUM=$((CASE_NUM + 1))
   case_dir2=$(new_case_dir)
-  cp -r "$case_dir"/. "$case_dir2"/
+  cp -R "$case_dir"/. "$case_dir2"/
   : >"$case_dir2/claude.log"
   : >"$case_dir2/cc.log"
   : >"$case_dir2/normalize.log"
@@ -1303,7 +1303,7 @@ case_timings() {
 
   CASE_NUM=$((CASE_NUM + 1))
   case_dir2=$(new_case_dir)
-  cp -r "$case_dir"/. "$case_dir2"/
+  cp -R "$case_dir"/. "$case_dir2"/
   : >"$case_dir2/claude.log"
   : >"$case_dir2/cc.log"
   : >"$case_dir2/normalize.log"
@@ -1318,7 +1318,7 @@ case_timings() {
 
   CASE_NUM=$((CASE_NUM + 1))
   case_dir3=$(new_case_dir)
-  cp -r "$case_dir"/. "$case_dir3"/
+  cp -R "$case_dir"/. "$case_dir3"/
   : >"$case_dir3/claude.log"
   : >"$case_dir3/cc.log"
   : >"$case_dir3/normalize.log"
@@ -1913,7 +1913,7 @@ case_render_needs_and_layout() {
         "$(grep -A1 '^Action needed ([0-9]*)$' <<<"$text" | sed -n 2p | cut -c1-4)"
     fi
     assert_contains "needs: $label names it" "$text" "$want"
-    facts=$(jq -c -L "$SCRIPT_DIR" 'include "verdict"; classify.blocks[0]' <<<"$digest")
+    facts=$(jq -c "$(<"$SCRIPT_DIR/verdict.jq")"' classify.blocks[0]' <<<"$digest")
     assert_eq "needs: $label is classified ${status%%,*} with $pending pending item(s)" "${status%%,*} $pending $pending" \
       "$(jq -r '"\(.status | sub("_"; " ")) \(.pending) \(.pending_kinds | length)"' <<<"$facts")"
     if [[ "$kind" == bullet ]]; then
@@ -1944,7 +1944,7 @@ case_render_needs_and_layout() {
   assert_eq "needs: an install enabled at user scope this run is not installed but not enabled" "[]" \
     "$(needs_digest sync '{"installed":[{"id":"b@m","rc":0,"predicted":false,"disabled_by_default":true}],
         "enabled":[{"id":"b@m","scope":"user","rc":0,"predicted":false}]}' |
-      jq -c -L "$SCRIPT_DIR" 'include "verdict"; classify.blocks[0].installed_disabled')"
+      jq -c "$(<"$SCRIPT_DIR/verdict.jq")"' classify.blocks[0].installed_disabled')"
   pending_check "delisted" sync '{"delisted":["b@m"]}' "delisted, absent from the catalog: b@m"
   pending_check "install gap under none" sync '{"install_gap":["b@m"]}' "not installed at user scope (policy none): b@m"
   needs_check "install gap under none beside a failed update" sync \
@@ -2366,7 +2366,7 @@ case_divergences_and_unset_config() {
     "$(jq -r '.verdict.reload' <<<"$REPORT_DIGEST") $(grep -c '/reload-plugins' <<<"$REPORT_TEXT")"
   CASE_NUM=$((CASE_NUM + 1))
   case_dir2=$(new_case_dir)
-  cp -r "$case_dir"/. "$case_dir2"/
+  cp -R "$case_dir"/. "$case_dir2"/
   : >"$case_dir2/claude.log"
   : >"$case_dir2/cc.log"
   : >"$case_dir2/normalize.log"
@@ -2380,7 +2380,7 @@ case_divergences_and_unset_config() {
   unset_field_case() {
     local dir
     dir=$(new_case_dir)
-    cp -r "$case_dir"/. "$dir"/
+    cp -R "$case_dir"/. "$dir"/
     : >"$dir/claude.log"
     : >"$dir/cc.log"
     : >"$dir/normalize.log"
@@ -2790,7 +2790,7 @@ case_cli_edge_cases() {
 
   CASE_NUM=$((CASE_NUM + 1))
   version_direction_of() {
-    jq -r -n -L "$SCRIPT_DIR" --arg old "$1" --arg new "$2" 'include "version"; version_direction($old; $new)'
+    jq -r -n --arg old "$1" --arg new "$2" "$(<"$SCRIPT_DIR/version.jq")"' version_direction($old; $new)'
   }
   assert_eq "version_direction: 2026.09.30 -> 2026.10.01 is forward" "forward" \
     "$(version_direction_of 2026.09.30 2026.10.01)"
@@ -2803,9 +2803,9 @@ case_cli_edge_cases() {
   assert_eq "version_direction: an unparsable old is unknown" "unknown" "$(version_direction_of main 1.2.3)"
   assert_eq "version_direction: an unparsable new is unknown" "unknown" "$(version_direction_of 1.2.3 1.2)"
   assert_eq "version_triple: 1.2.3-beta reads as 1.2.3" "[1,2,3]" \
-    "$(jq -c -n -L "$SCRIPT_DIR" 'include "version"; "1.2.3-beta" | version_triple')"
+    "$(jq -c -n "$(<"$SCRIPT_DIR/version.jq")"' "1.2.3-beta" | version_triple')"
   assert_eq "version_triple: a non-string is null" "null" \
-    "$(jq -c -n -L "$SCRIPT_DIR" 'include "version"; 123 | version_triple')"
+    "$(jq -c -n "$(<"$SCRIPT_DIR/version.jq")"' 123 | version_triple')"
 }
 
 case_disabled_installs() {
@@ -2986,7 +2986,7 @@ case_delisted_and_cache() {
     "$(grep -c 'declined@market1' <<<"$REPORT_TEXT" || true)"
   CASE_NUM=$((CASE_NUM + 1))
   case_dir2=$(new_case_dir)
-  cp -r "$case_dir"/. "$case_dir2"/
+  cp -R "$case_dir"/. "$case_dir2"/
   : >"$case_dir2/claude.log"
   : >"$case_dir2/cc.log"
   write "$case_dir2/installed_plugins.json" "{
@@ -3464,7 +3464,7 @@ case_other_paths_and_catalog_move() {
   assert_eq "snapshot ledger: an empty run directory resolves nothing" "||" "$(ledger_of "" pre)"
 
   offer_shape() {
-    jq -r -n -L "$SCRIPT_DIR" --argjson n "$1" 'include "question-groups";
+    jq -r -n --argjson n "$1" "$(<"$SCRIPT_DIR/question-groups.jq")"'
       [range(1; $n + 1)] | install_offer | map(map(length) | join("+")) | join(" | ")'
   }
   assert_eq "install offer: a gap of 1 is one call of one single-id question" "1" "$(offer_shape 1)"
@@ -3473,9 +3473,9 @@ case_other_paths_and_catalog_move() {
   assert_eq "install offer: a gap of 13 is four questions in one call" "4+4+4+1" "$(offer_shape 13)"
   assert_eq "install offer: a gap of 17 needs a further call for the 17th" "4+4+4+4 | 1" "$(offer_shape 17)"
   assert_eq "install offer: ids keep catalog order across questions and calls" '[[["a","b","c","d"],["e"]]]' \
-    "$(jq -c -n -L "$SCRIPT_DIR" 'include "question-groups"; ["a","b","c","d","e"] | install_offer')"
+    "$(jq -c -n "$(<"$SCRIPT_DIR/question-groups.jq")"' ["a","b","c","d","e"] | install_offer')"
   assert_eq "install offer: an empty gap offers nothing" "[]" \
-    "$(jq -c -n -L "$SCRIPT_DIR" 'include "question-groups"; [] | install_offer')"
+    "$(jq -c -n "$(<"$SCRIPT_DIR/question-groups.jq")"' [] | install_offer')"
 
   paths_fixture
   EXTRA_ENV=(HOME="$case_dir/home" CLAUDE_STUB_KEY_CWD=1 CC_STUB_CLEAN=1)

@@ -20,6 +20,15 @@ HERE = Path(__file__).resolve().parent
 SCRIPT = str(HERE / "pin-manifest.py")
 
 
+def run(*args: str):
+    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        [sys.executable, SCRIPT, *args],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
 class PinManifestCase(unittest.TestCase):
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="pin-manifest-")
@@ -39,12 +48,7 @@ class PinManifestCase(unittest.TestCase):
             fh.write(text)
 
     def run_script(self, *extra):
-        return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
-            [sys.executable, SCRIPT, self.root, *extra],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        return run(self.root, *extra)
 
     def manifest(self):
         with (Path(self.root) / "verification" / "pin-manifest.json").open(
@@ -106,12 +110,7 @@ class TestWrite(PinManifestCase):
 
     def test_usage_errors(self):
         self.assertEqual(self.run_script("--bogus").returncode, 2)
-        missing = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
-            [sys.executable, SCRIPT, str(Path(self.root) / "absent")],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        missing = run(str(Path(self.root) / "absent"))
         self.assertEqual(missing.returncode, 2)
 
 

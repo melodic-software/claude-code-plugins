@@ -42,12 +42,17 @@ printf 'print("bash ran: n/a")\nprint("VALID")\n' >"$WORK/.base/plugins/evals/sk
 printf 'print("noise")\n' >"$WORK/.base/plugins/evals/skills/plugin-eval/scripts/noise-report.py"
 printf 'import { writeFileSync } from "node:fs"; writeFileSync(process.argv[3], "");\n' >"$WORK/.base/.github/scripts/plugin-eval/last-messages.mjs"
 
-: >"$summary"
+okplug="$(printf 'plugins/okplug\tevals-deterministic\n')"
+run_dispatched() {
+  : >"$summary"
+  out="$(cd "$WORK" && SUITES="$1" OUT="$out_dir" REDACT="" DISPATCHED=true ADVISORY="$2" RUNS=3 \
+    RUNNER_TEMP="$3" GITHUB_STEP_SUMMARY="$summary" bash "$SCRIPT" 2>&1)"
+  rc=$?
+}
+
 runner_temp="$TMP_ROOT/runner-temp-advisory"
 mkdir -p "$runner_temp"
-out="$(cd "$WORK" && SUITES="$(printf 'plugins/okplug\tevals-deterministic\n')" OUT="$out_dir" REDACT="" \
-DISPATCHED=true ADVISORY=true RUNS=3 RUNNER_TEMP="$runner_temp" GITHUB_STEP_SUMMARY="$summary" bash "$SCRIPT" 2>&1)"
-rc=$?
+run_dispatched "$okplug" true "$runner_temp"
 if [[ $rc -eq 0 && "$out" == *"::warning title=demo::failed case"* && -f "$out_dir/okplug/validity.txt" ]] &&
   [[ "$(cat "$runner_temp/eval-verdict-failed" 2>/dev/null)" == "eval-verdict" ]]; then
   ok "downgrades dispatched advisory FAIL to warning, writes validity/noise, and still records verdict failure marker"
@@ -55,12 +60,9 @@ else
   fail "advisory dispatched path failed: rc=$rc out='$out' marker='$(cat "$runner_temp/eval-verdict-failed" 2>/dev/null || true)'"
 fi
 
-: >"$summary"
 runner_temp_non_adv="$TMP_ROOT/runner-temp-non-advisory"
 mkdir -p "$runner_temp_non_adv"
-out="$(cd "$WORK" && SUITES="$(printf 'plugins/okplug\tevals-deterministic\n')" OUT="$out_dir" REDACT="" \
-DISPATCHED=true ADVISORY=false RUNS=3 RUNNER_TEMP="$runner_temp_non_adv" GITHUB_STEP_SUMMARY="$summary" bash "$SCRIPT" 2>&1)"
-rc=$?
+run_dispatched "$okplug" false "$runner_temp_non_adv"
 if [[ $rc -eq 1 && "$out" == *"::error title=demo::failed case"* ]] &&
   [[ "$(cat "$runner_temp_non_adv/eval-verdict-failed" 2>/dev/null)" == "eval-verdict" ]]; then
   ok "fails non-advisory dispatched FAIL with exit 1, ::error annotation, and verdict failure marker"
@@ -88,10 +90,7 @@ writeFileSync(process.argv[process.argv.indexOf("--annotation") + 1], "");
 console.log(`plugin ${process.argv[process.argv.indexOf("--plugin") + 1]}`);
 JS
 printf '{}\n' >"$out_dir/evals-plugin/results.json"
-: >"$summary"
-out="$(cd "$WORK" && SUITES="$renamed" OUT="$out_dir" REDACT="" DISPATCHED=true ADVISORY=false RUNS=3 \
-  RUNNER_TEMP="$TMP_ROOT/runner-temp-renamed" GITHUB_STEP_SUMMARY="$summary" bash "$SCRIPT" 2>&1)"
-rc=$?
+run_dispatched "$renamed" false "$TMP_ROOT/runner-temp-renamed"
 if [[ $rc -eq 0 ]] && grep -qxF 'plugin evals' "$summary" && [[ -f "$out_dir/evals-plugin/validity.txt" && ! -e "$out_dir/evals" ]]; then
   ok "a renamed copy's result is read from the copy's folder and summarized under the plugin's own name"
 else
@@ -105,12 +104,9 @@ writeFileSync(process.argv[idx + 1], "");
 console.log("Result: PASS");
 process.exit(0);
 JS
-: >"$summary"
 runner_temp_pass="$TMP_ROOT/runner-temp-pass"
 mkdir -p "$runner_temp_pass"
-out="$(cd "$WORK" && SUITES="$(printf 'plugins/okplug\tevals-deterministic\n')" OUT="$out_dir" REDACT="" \
-DISPATCHED=true ADVISORY=false RUNS=3 RUNNER_TEMP="$runner_temp_pass" GITHUB_STEP_SUMMARY="$summary" bash "$SCRIPT" 2>&1)"
-rc=$?
+run_dispatched "$okplug" false "$runner_temp_pass"
 if [[ $rc -eq 0 && ! -e "$runner_temp_pass/eval-verdict-failed" ]]; then
   ok "passing dispatched suite exits 0 and writes no verdict failure marker"
 else

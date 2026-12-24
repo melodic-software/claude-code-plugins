@@ -13,8 +13,6 @@ import { tempDir } from "../../lib/test-tmp.mjs";
 import { ENTRY, PAYLOAD, REPO, RUN_WORKFLOWS, TELEMETRY_ENTRY, TELEMETRY_PAYLOAD, TRANSCRIPT_JOB_IDS, TRANSCRIPT_NAMES } from "./pull.mjs";
 import { artifact, fakeDeps, FOREVER, iso, MARKER, MESSAGES, NOW, run, sealed, seedState, sinkDir, stateOf, workflowLines } from "./pull-fixtures.mjs";
 import { appendRow, CAP_BYTES, parseArtifactName, paths, prune, query, readOutcomes, readRows, telemetrySpans, traceIdOf, transcriptMetrics, writeRows } from "./store.mjs";
-process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
-process.env.GIT_CONFIG_NOSYSTEM = "1";
 
 test("a pull opens each sealed transcript into the sink, gzipped, with a metrics row and no plaintext on stdout or stderr", () => {
   const { publicLine, privateText } = generate();
@@ -171,15 +169,22 @@ function parseCallerJobId(lines, index) {
   return withLines.map((l) => /^ {6}caller-job-id:\s*(\S+)/.exec(l)?.[1]).find(Boolean) ?? null;
 }
 
-function collectFileChildCallers(callerFile, lines, childCallers) {
+function jobsByLine(lines) {
   let inJobs = false;
   let job = null;
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i];
+  return lines.map((line) => {
     if (/^jobs:/.test(line)) inJobs = true;
     const key = inJobs && /^ {2}([A-Za-z0-9_-]+):\s*(#.*)?$/.exec(line);
     if (key) job = key[1];
-    const match = /^\s+uses:\s*(?:\.|\$)\/\.github\/workflows\/([^@\s]+)/.exec(line);
+    return job;
+  });
+}
+
+function collectFileChildCallers(callerFile, lines, childCallers) {
+  const jobs = jobsByLine(lines);
+  for (let i = 0; i < lines.length; i += 1) {
+    const job = jobs[i];
+    const match = /^\s+uses:\s*(?:\.|\$)\/\.github\/workflows\/([^@\s]+)/.exec(lines[i]);
     if (!match || !job) continue;
     const callerJobId = parseCallerJobId(lines, i);
     if (callerJobId) assert.equal(callerJobId, job, `${callerFile}:${i + 1}: caller-job-id ${callerJobId} != ${job}`);
@@ -231,14 +236,10 @@ function uploadJobIds() {
   const childCallers = collectChildCallers(allWorkflows);
   const found = {};
   for (const [file, lines] of allWorkflows) {
-    let inJobs = false;
-    let job = null;
+    const jobs = jobsByLine(lines);
     for (let i = 0; i < lines.length; i += 1) {
-      if (/^jobs:/.test(lines[i])) inJobs = true;
-      const key = inJobs && /^ {2}([A-Za-z0-9_-]+):\s*(#.*)?$/.exec(lines[i]);
-      if (key) job = key[1];
       const id = extractUploadJobId(file, lines, i);
-      if (id) recordUploadIds(found, file, job, id, childCallers.get(file));
+      if (id) recordUploadIds(found, file, jobs[i], id, childCallers.get(file));
     }
   }
   return found;
@@ -327,7 +328,7 @@ test("a pull where every transcript fails to open for the key fails, so the stal
   const result = run(["pull", "--sink", sink], { env: { LANE_TRANSCRIPT_PRIVATE_KEY: privateText }, deps });
   assert.equal(result.code, 1);
   assert.match(result.err, /pull failed: key-mismatch: 2 transcript/);
-  assert.equal(JSON.parse(readFileSync(paths(sink).state, "utf8")).last_success_at, undefined);
+  assert.equal(stateOf(sink).last_success_at, undefined);
 });
 
 test("a metrics append cut short leaves a tail the next pull drops and replaces", () => {
@@ -469,7 +470,8 @@ test("a listing page that fails past its retries fails the pull and keeps the la
   const sink = sinkDir();
   const last = iso(NOW - 3 * 86400_000);
   seedState(sink, { last_success_at: last });
-  const full = Array.from({ length: 100 }, (_, i) => artifact(6000 - i, { fork: true, record: sealed(publicLine) }));
+  const record = sealed(publicLine);
+  const full = Array.from({ length: 100 }, (_, i) => artifact(6000 - i, { fork: true, record }));
   const second = "name=lane-transcript-apply-changelog-1&per_page=100&page=2";
   const deps = fakeDeps(full, { failures: { [second]: FOREVER } });
   const result = run(["pull", "--sink", sink], { env: { LANE_TRANSCRIPT_PRIVATE_KEY: privateText }, deps });
@@ -800,10 +802,7 @@ test("a pulled row carries its run attempt's trace id, and no failure class whil
 
 test("the puller starts from an export of only its own directory", () => {
   const root = tempDir("lane-transcripts-export-");
-  const repoRoot = path.join(import.meta.dirname, "..", "..");
-  for (const dir of ["scripts/lane-transcripts"]) {
-    cpSync(path.join(repoRoot, dir), path.join(root, dir), { recursive: true });
-  }
+  cpSync(import.meta.dirname, path.join(root, "scripts/lane-transcripts"), { recursive: true });
   const out = execFileSync(process.execPath, [path.join(root, "scripts/lane-transcripts/pull.mjs"), "query", "--sink", path.join(root, "sink")], { encoding: "utf8" });
   assert.equal(out, "");
 });

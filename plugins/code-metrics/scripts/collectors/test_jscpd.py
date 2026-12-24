@@ -236,12 +236,23 @@ class JscpdAdapterTests(unittest.TestCase):
             self.assertIn("unsupported format", result.stderr)
 
     def test_the_temporary_output_directory_is_removed(self) -> None:
-        tmp_root = Path(tempfile.gettempdir())
-        before = set(tmp_root.glob("code-metrics-jscpd-*"))
-        with tempfile.TemporaryDirectory() as tmp:
-            make_stub(Path(tmp))
-            run("collect", "bash", "duplication", ALPHA, BETA, path_prefix=Path(tmp))
-        self.assertEqual(set(tmp_root.glob("code-metrics-jscpd-*")) - before, set())
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            tempfile.TemporaryDirectory() as adapter_tmp,
+        ):
+            log = Path(tmp) / "argv.log"
+            make_stub(Path(tmp), StubOptions(argv_log=log))
+            run(
+                "collect",
+                "bash",
+                "duplication",
+                ALPHA,
+                BETA,
+                path_prefix=Path(tmp),
+                env_extra={"TMPDIR": adapter_tmp},
+            )
+            self.assertIn(Path(adapter_tmp).name, log.read_text(encoding="utf-8"))
+            self.assertEqual(list(Path(adapter_tmp).iterdir()), [])
 
     def test_explicit_caps_reach_the_command_line_on_both_majors(self) -> None:
         for version in ("jscpd 4.3.0", "jscpd 5.2.0"):

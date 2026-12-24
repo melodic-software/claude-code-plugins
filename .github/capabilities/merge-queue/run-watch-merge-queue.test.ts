@@ -1,11 +1,11 @@
-// test-scope: .github/capabilities/merge-queue/run-watch-merge-queue.ts .github/capabilities/merge-queue/evaluate-queue-health.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/pr-escalation-publisher.ts .github/capabilities/merge-queue/run-classify-ejection.ts .github/capabilities/merge-queue/classify-ejection.ts .github/capabilities/merge-queue/queue-ref.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/fixtures/open-prs-queue-state-page.json .github/scripts/lib/github-client.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs .github/scripts/lib/step-runtime.mjs .github/actions/log-api-budget/rate-guard.mjs .github/scripts/pr-pipeline/dependabot-policy.mjs lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml
+// test-scope: .github/capabilities/merge-queue/run-watch-merge-queue.ts .github/capabilities/merge-queue/evaluate-queue-health.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/pr-escalation-publisher.ts .github/capabilities/merge-queue/run-classify-ejection.ts .github/capabilities/merge-queue/classify-ejection.ts .github/capabilities/merge-queue/queue-ref.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/fixtures/open-prs-queue-state-page.json .github/scripts/lib/github-client.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs .github/scripts/lib/step-runtime.mjs .github/actions/log-api-budget/rate-guard.mjs .github/scripts/pr-pipeline/dependabot-policy.mjs lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml .github/scripts/lib/github-repo-root.mjs
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
+import { repoPath } from "../../scripts/lib/github-repo-root.mjs";
 import type { BlockerIssuePort } from "./blocker-issue-publisher.ts";
 import { DEFAULT_MERGE_QUEUE_POLICY } from "./config.ts";
 import type { MergeQueueSnapshotReader, PullRequestQueueRecord } from "./github-queue-reader.ts";
@@ -22,33 +22,19 @@ type PublishBlockerRequest = Parameters<BlockerIssuePort["publishBlocker"]>[0];
 type CloseBlockerRequest = Parameters<BlockerIssuePort["closeResolvedBlocker"]>[0];
 type EscalatePrRequest = Parameters<PrEscalationPort["escalatePr"]>[0];
 
-function findRepoRoot(startUrl: string): string {
-  let dir = path.dirname(fileURLToPath(startUrl));
-  while (true) {
-    if (
-      existsSync(path.join(dir, "docs", "conventions", "pr-pipeline.yaml")) ||
-      existsSync(path.join(dir, ".git"))
-    ) {
-      return dir;
-    }
-    const parent = path.dirname(dir);
-    if (parent === dir) {
-      throw new Error(`Could not locate repository root from ${startUrl}`);
-    }
-    dir = parent;
-  }
-}
-
-const PIPELINE_YAML_PATH = path.join(
-  findRepoRoot(import.meta.url),
-  "docs",
-  "conventions",
-  "pr-pipeline.yaml",
-);
+const PIPELINE_YAML_PATH = repoPath("docs/conventions/pr-pipeline.yaml");
 
 const REPO = "melodic-software/claude-code-plugins";
 const SHA_A = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const SHA_B = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+const WATCHDOG_DISABLED_CONFIG = Object.freeze({
+  policy: Object.freeze({
+    ...DEFAULT_MERGE_QUEUE_POLICY,
+    watchdog: Object.freeze({ ...DEFAULT_MERGE_QUEUE_POLICY.watchdog, enabled: false }),
+  }),
+  issueFieldIds: Object.freeze({}),
+  selfMergingAppIds: Object.freeze([]),
+});
 
 function makeOpenPr(overrides: Partial<PullRequestQueueRecord>): PullRequestQueueRecord {
   return Object.freeze({
@@ -319,14 +305,7 @@ test("skips all GitHub reads and writes when watchdog.enabled is false", async (
   const report = await runWatchMergeQueueCli(
     { GITHUB_REPOSITORY: REPO },
     {
-      config: Object.freeze({
-        policy: Object.freeze({
-          ...DEFAULT_MERGE_QUEUE_POLICY,
-          watchdog: Object.freeze({ ...DEFAULT_MERGE_QUEUE_POLICY.watchdog, enabled: false }),
-        }),
-        issueFieldIds: Object.freeze({}),
-        selfMergingAppIds: Object.freeze([]),
-      }),
+      config: WATCHDOG_DISABLED_CONFIG,
       reader: {
         async readPullRequestQueueState() {
           readerCalled = true;
@@ -652,14 +631,7 @@ test("writes human-readable domain summary to GITHUB_STEP_SUMMARY for healthy, a
     await runWatchMergeQueueCli(
       { GITHUB_REPOSITORY: REPO, GITHUB_STEP_SUMMARY: disabledPath },
       {
-        config: Object.freeze({
-          policy: Object.freeze({
-            ...DEFAULT_MERGE_QUEUE_POLICY,
-            watchdog: Object.freeze({ ...DEFAULT_MERGE_QUEUE_POLICY.watchdog, enabled: false }),
-          }),
-          issueFieldIds: Object.freeze({}),
-          selfMergingAppIds: Object.freeze([]),
-        }),
+        config: WATCHDOG_DISABLED_CONFIG,
         writeStdout: () => {},
       },
     );

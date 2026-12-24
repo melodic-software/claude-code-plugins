@@ -11,7 +11,7 @@ CONFORMANCE="$SCRIPT_DIR/managed-conformance.sh"
 DRAFTER="$SCRIPT_DIR/../../draft-auto-mode-rules/scripts/draft-automode-block.sh"
 FIXTURES="$SCRIPT_DIR/../evals/fixtures"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=test-helpers.sh
@@ -61,13 +61,7 @@ snapshot() {
 }
 
 fixture_env() {
-  env -u CLAUDE_CONFIG_DIR \
-    HOME="$FX/home" \
-    PERMISSION_STATE_FIXTURE_DIR="$FX/proj" \
-    PERMISSION_STATE_STARTDIR="$FX/startdir" \
-    PERMISSION_STATE_MANAGED_PATH="$FX/policy/managed-settings.json" \
-    PERMISSION_STATE_REGISTRY_KEYS="" \
-    PERMISSION_STATE_PLIST_DOMAIN="" \
+  state_env "$FX/home" "$FX/proj" "$FX/startdir" "$FX/policy/managed-settings.json" \
     AUTOMODE_CONFIG_FIXTURE="$FIXTURES/automode-config-rawctl.json" \
     AUTOMODE_DEFAULTS_FIXTURE="$FIXTURES/automode-defaults.json" \
     AUTOMODE_CRITIQUE_FIXTURE="$TEST_TMPDIR/critique.txt" \
@@ -89,14 +83,8 @@ EOF
 
 before="$(snapshot "$FX")"
 
-CASE_NUM_ACTIONS=0
-run_action() {
-  local label="$1"
-  shift
-  CASE_NUM_ACTIONS=$((CASE_NUM_ACTIONS + 1))
-  "$@" >/dev/null 2>&1
-  local rc=$?
-  local after
+check_no_writes() {
+  local label="$1" rc="$2" after
   after="$(snapshot "$FX")"
   if [[ "$before" == "$after" ]]; then
     pass "no writes: $label"
@@ -104,6 +92,15 @@ run_action() {
     fail "no writes: $label" "the fixture tree or fixture HOME changed (exit was $rc)"
     before="$after"
   fi
+}
+
+CASE_NUM_ACTIONS=0
+run_action() {
+  local label="$1"
+  shift
+  CASE_NUM_ACTIONS=$((CASE_NUM_ACTIONS + 1))
+  "$@" >/dev/null 2>&1
+  check_no_writes "$label" "$?"
 }
 
 STAGE="$TEST_TMPDIR/stage"
@@ -117,14 +114,7 @@ pipe_into() {
   PIPE_OUT="$STAGE/out.$((++stage_seq))"
   fixture_env "$real_bash" "$@" <"$input" >"$PIPE_OUT" 2>/dev/null
   local rc=$?
-  local after
-  after="$(snapshot "$FX")"
-  if [[ "$before" == "$after" ]]; then
-    pass "no writes: $label"
-  else
-    fail "no writes: $label" "the fixture tree or fixture HOME changed (exit was $rc)"
-    before="$after"
-  fi
+  check_no_writes "$label" "$rc"
   [[ -s "$PIPE_OUT" ]] || fail "stage produced output: $label" "empty result file (exit was $rc)"
 }
 stage_seq=0

@@ -6,13 +6,15 @@ const NAME = "Quillon Fernsby", CHAT = "chat-line-telemetry-never-holds", COMMEN
 const TYPED = "typed-words-telemetry-never-holds", THROWN = "injected-telemetry-error";
 const PHONE = { viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true };
 
-async function watch(page, ctx, out) {
-  await ctx.route("**/*", r => {
+async function watch(page) {
+  const out = { bodies: [], foreign: [] };
+  await page.context().route("**/*", r => {
     const u = new URL(r.request().url());
     if (u.hostname !== "127.0.0.1" && u.hostname !== "localhost") { out.foreign.push(u.href); return r.abort(); }
     return r.fallback();
   });
   page.on("request", r => { if (new URL(r.url()).pathname === "/api/client-log") out.bodies.push(r.postData() || ""); });
+  return out;
 }
 const setVisibility = (page, state) => page.evaluate(st => {
   Object.defineProperty(document, "visibilityState", { configurable: true, get: () => st });
@@ -21,6 +23,11 @@ const setVisibility = (page, state) => page.evaluate(st => {
 }, state);
 const parsed = bodies => bodies.map(b => { try { return JSON.parse(b); } catch { return {}; } });
 const tokens = m => Object.fromEntries((m || "").split(" ").map(t => [t.slice(0, t.indexOf("=")), t.slice(t.indexOf("=") + 1)]));
+const summaries = async (page, out, n) => {
+  let got = [];
+  for (let i = 0; i < 40 && got.length < n; i++) { got = parsed(out.bodies).filter(b => b.kind === "summary"); if (got.length < n) await page.waitForTimeout(100); }
+  return got;
+};
 
 async function main() {
   const pw = loadPlaywright();
@@ -38,9 +45,8 @@ async function main() {
     await until(owner, () => window.Core.snapshot()?.me?.role === "owner");
     await owner.evaluate(() => window.Core.lock("Q1", "opt-1"));
 
-    const w = { bodies: [], foreign: [] };
     const guest = await rec.open(A.localUrl);
-    await watch(guest, guest.context(), w);
+    const w = await watch(guest);
     await guest.reload();
     await guest.waitForSelector("dialog.core-name[open]");
     const dlg = await guest.evaluate(() => {
@@ -123,8 +129,7 @@ async function main() {
     ok("  and an unhandled Error still sends its message", rejections().some(b => b.message === "boom"), JSON.stringify(rejections()));
 
     await setVisibility(guest, "hidden");
-    let sums = [];
-    for (let i = 0; i < 40 && !sums.length; i++) { sums = parsed(w.bodies).filter(b => b.kind === "summary"); if (!sums.length) await guest.waitForTimeout(100); }
+    let sums = await summaries(guest, w, 1);
     const t1 = tokens(sums[0]?.message);
     const lat = (t1["lat:/api/pick"] || "").split(",").reduce((a, n) => a + Number(n), 0);
     ok("hiding sends one summary: both picks timed, one rollback, no repeat count", sums.length === 1 && lat === 2 && t1["rb:/api/pick"] === "1" && !Object.keys(t1).some(k => k.startsWith("rep:")), sums[0]?.message);
@@ -141,7 +146,7 @@ async function main() {
     await setVisibility(guest, "visible");
     await guest.waitForTimeout(2500);
     await setVisibility(guest, "hidden");
-    for (let i = 0; i < 40 && sums.length < 2; i++) { sums = parsed(w.bodies).filter(b => b.kind === "summary"); if (sums.length < 2) await guest.waitForTimeout(100); }
+    sums = await summaries(guest, w, 2);
     const gap = Number(tokens(sums[1]?.message).gap);
     ok("showing the page again gives a reconnect gap in the next summary", sums.length === 2 && gap >= 0 && gap < 2500, sums[1]?.message);
     await setVisibility(guest, "visible");
@@ -184,9 +189,8 @@ async function main() {
       after.some(b => b.kind === "error" && b.message?.includes(THROWN + "-reloaded")) && after.some(b => b.kind === "summary"), w.bodies.slice(before).join(" | "));
     await setVisibility(guest, "visible");
 
-    const pw320 = { bodies: [], foreign: [] };
     const phone = await rec.open(A.localUrl, { context: PHONE });
-    await watch(phone, phone.context(), pw320);
+    const pw320 = await watch(phone);
     await joinAs(phone, "Pia");
     await phone.waitForTimeout(3000);
     const anomalies = () => parsed(pw320.bodies).filter(b => b.kind === "layout" && /^anomaly=/.test(b.message || ""));
@@ -219,21 +223,18 @@ async function main() {
     ok("a pane wider than the 320 px screen is logged once as an overflow, naming components", !!pane && found.length === 1 && t.anomaly === "overflow" && t.el === "vf-telemetry-probe"
       && t.vw === "320" && Number(t.sw) > Number(t.w) && found[0].ua === "chrome phone" && /^[0-9a-f]{8}$/.test(found[0].fp), `${pane} ${found.map(b => b.message).join(" | ")}`);
 
-    const wm = { bodies: [], foreign: [] };
     const bare = await rec.open(A.localUrl);
-    await watch(bare, bare.context(), wm);
+    const wm = await watch(bare);
     await bare.context().route("**/web-vitals.attribution.iife.js", r => r.fulfill({ status: 404, contentType: "application/json", body: "{}" }));
     await bare.reload();
     await joinAs(bare, "Bo");
     const picked = await bare.evaluate(() => window.Core.pick("Q2", "opt-1", "").then(() => "ok", e => String(e.status)));
     await setVisibility(bare, "hidden");
-    let bs = [];
-    for (let i = 0; i < 40 && !bs.length; i++) { bs = parsed(wm.bodies).filter(b => b.kind === "summary"); if (!bs.length) await bare.waitForTimeout(100); }
+    const bs = await summaries(bare, wm, 1);
     ok("without the web-vitals file the page works and its summary says vitals=missing", picked === "ok" && !(await bare.evaluate(() => !!window.webVitals)) && tokens(bs[0]?.message).vitals === "missing", `${picked} ${bs[0]?.message}`);
 
-    const ws = { bodies: [], foreign: [] };
     const stub = await rec.open(A.localUrl);
-    await watch(stub, stub.context(), ws);
+    const ws = await watch(stub);
     await stub.context().route("**/web-vitals.attribution.iife.js", r => r.fulfill({ status: 200, contentType: "text/javascript",
       body: "window.webVitals = { onINP(cb, o) { window.stubInp = [cb, o]; }, onLCP(cb, o) { window.stubLcp = [cb, o]; } };" }));
     await stub.reload();
@@ -245,9 +246,7 @@ async function main() {
     });
     const stubSummary = async n => {
       await setVisibility(stub, "hidden");
-      let got = [];
-      for (let i = 0; i < 40 && got.length < n; i++) { got = parsed(ws.bodies).filter(b => b.kind === "summary"); if (got.length < n) await stub.waitForTimeout(100); }
-      return tokens(got[n - 1]?.message);
+      return tokens((await summaries(stub, ws, n))[n - 1]?.message);
     };
     const fallback = await stubSummary(1);
     ok("a selector or an id from web-vitals is sent as \"-\"", fallback.inp === "120:pointer:-" && fallback.lcp === "900:-", JSON.stringify(fallback));

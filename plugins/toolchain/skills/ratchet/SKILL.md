@@ -142,8 +142,10 @@ first two lines, and make the counter command run that copy with `--count`, for 
 `python3 <dir>/suppression-scan.py --count`. It prints `suppressions=<n>` and `unjustified=<n>`;
 ratchet `unjustified` to stop new suppressions without a reason, or `suppressions` to stop any new
 one. With no path it reads every file git does not ignore, so a fresh checkout counts exactly what
-was committed. The vendored scanner needs Python 3.11 or later and exits 2 with a one-line message
-below it, so the CI job must provide that version.
+was committed. The vendored scanner needs Python 3.11 or later, on Windows 3.12 or later, and exits 2
+with a one-line message below that, so the CI job must provide that version.
+The scanner imports `suppression_lex.py` from its own folder: vendor that file beside it the same way,
+or the counter stops with an import error.
 
 ## 4. Record the ceiling
 

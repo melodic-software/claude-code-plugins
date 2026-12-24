@@ -29,7 +29,7 @@ def test_an_over_budget_marker_leaves_with_its_handoff_and_is_never_reported(env
     for name in (HANDOFF_STALE, HANDOFF_FRESH):
         write(handoffs / marker(name), '["brief"]\n')
         age(handoffs / marker(name), 60)
-    items = report(env)
+    items = report(env, "--offline")
     assert marker(HANDOFF_STALE) not in items
     assert marker(HANDOFF_FRESH) not in items
     dry = clean(env)
@@ -54,7 +54,7 @@ def test_a_marker_whose_handoff_is_gone_leaves_once_idle(env):
         write(path, '["brief"]\n')
     for path in (idle, slots):
         age(path, 60)
-    items = report(env)
+    items = report(env, "--offline")
     assert items[idle.name]["kind"] == "orphan-marker"
     assert items[idle.name]["keep"] is False
     assert items[recent.name]["kind"] == "orphan-marker"

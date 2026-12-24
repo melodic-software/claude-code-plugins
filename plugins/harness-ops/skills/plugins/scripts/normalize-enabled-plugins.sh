@@ -3,6 +3,7 @@
 #       1 --check found unsorted keys (would normalize; no write);
 #       2 usage / refused (parse, semantic-diff, write-denied, project write).
 set -euo pipefail
+shopt -s inherit_errexit 2>/dev/null || true
 
 FILE=""
 CHECK=0

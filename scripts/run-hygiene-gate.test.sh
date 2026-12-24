@@ -84,6 +84,7 @@ if [[ -z "$reader" ]]; then
 else
   wiring=$(
     "$reader" - "$WORKFLOW" "$ROOT/.github/actions/pr-require-checks/lint-repo/action.yml" "$ROOT/.github/actions/pr-require-checks/lint-shell/action.yml" "$ROOT/.github/actions/pr-require-checks/check-plugins/action.yml" "$ROOT/.github/actions/pr-require-checks/check-skills/action.yml" <<'PY' 2>&1
+import os
 import re
 import sys
 
@@ -92,14 +93,12 @@ import yaml
 row = re.compile(r"^\s*([A-Za-z0-9._-]+)=\$\{\{.*\bsteps\.([A-Za-z0-9_-]+)\.outcome\s*\}\}\s*$")  # portability-ok: Python re in a heredoc, not grep or sed
 problems = []
 jobs = 0
-main_doc = yaml.safe_load(open(sys.argv[1]))
-main_jobs = main_doc.get("jobs") or {}
-for wf_path in sys.argv[1:]:
-  doc = yaml.safe_load(open(wf_path))
+docs = {path: yaml.safe_load(open(path)) for path in sys.argv[1:]}
+main_jobs = docs[sys.argv[1]].get("jobs") or {}
+for wf_path, doc in docs.items():
   if "jobs" in doc:
     entries = list(doc["jobs"].items())
   else:
-    import os
     action_id = os.path.basename(os.path.dirname(wf_path))
     caller_job = main_jobs.get(action_id) or {}
     entries = [(action_id, {"steps": (doc.get("runs") or {}).get("steps") or [], "permissions": caller_job.get("permissions") or {}})]

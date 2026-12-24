@@ -11,15 +11,17 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=guardrails-test-helpers.sh
 source "$HOOK_DIR/guardrails-test-helpers.sh"
 
+init_repo() {
+  git -C "$1" init -q -b main
+  [[ -n "$2" ]] || return 0
+  mkdir -p "$1/docs/conventions"
+  printf '%s\n' "$2" >"$1/docs/conventions/source-control.yaml"
+  git -C "$1" add docs/conventions/source-control.yaml
+}
 newrepo() {
   local d
   d="$(mktemp -d "$TEST_TMPDIR/repo.XXXXXX")" || exit 2
-  git -C "$d" init -q -b main
-  if [[ -n "${1:-}" ]]; then
-    mkdir -p "$d/docs/conventions"
-    printf '%s\n' "$1" >"$d/docs/conventions/source-control.yaml"
-    git -C "$d" add docs/conventions/source-control.yaml
-  fi
+  init_repo "$d" "${1:-}"
   printf '%s' "$d"
 }
 addfolder() {
@@ -27,6 +29,18 @@ addfolder() {
   printf '%s\n' "$2" >"$1/docs/conventions/source-control/commit-convention.yml"
   git -C "$1" add docs/conventions/source-control/commit-convention.yml
 }
+
+start_merge() {
+  git -C "$1" commit -q --allow-empty -F - --cleanup=verbatim <<'EOF'
+ABC-1: seed
+EOF
+  touch "$(git -C "$1" rev-parse --absolute-git-dir)/MERGE_HEAD"
+}
+write_personal() {
+  mkdir -p "$1/docs/conventions"
+  printf '%s\n' "subject_pattern: '^[A-Z]+-[0-9]+: .+'" >"$1/docs/conventions/source-control.local.yaml"
+}
+log_lines() { wc -l <"$1" | tr -d ' '; }
 
 GUARD_UNDER_TEST="$HOOK"
 
@@ -42,6 +56,7 @@ PCRE=$'subject_pattern: \047^(?:feat|fix): .+\047'
 
 GOOD_COMMIT=$'git commit -F - --cleanup=verbatim <<\'EOF\'\nABC-123: do the thing\n\nBody line.\nEOF'
 BAD_COMMIT=$'git commit -F - --cleanup=verbatim <<\'EOF\'\njunk subject\n\nBody line.\nEOF'
+CC_COMMIT=$'git commit -F - <<\'EOF\'\nfeat: add thing\nEOF'
 
 r="$(newrepo "")" || exit 2
 run "no team file: violating subject allowed" "$r" "$BAD_COMMIT" 0
@@ -77,33 +92,31 @@ REAL_GIT="$(command -v git)"
   printf 'exec %q "$@"\n' "$REAL_GIT"
 } >"$GIT_SHIM/git"
 chmod +x "$GIT_SHIM/git"
+git_shim_run() {
+  guard_invoke --command "$1" --cwd "$r" -- "CLAUDE_PROJECT_DIR=$r" "PATH=$GIT_SHIM:$PATH"
+}
 : >"$GIT_LOG"
-json=$(jq -n --arg c "echo hello" --arg d "$r" '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}')
-CLAUDE_PROJECT_DIR="$r" PATH="$GIT_SHIM:$PATH" bash "$HOOK" <<<"$json" >/dev/null 2>&1
-assert_eq "echo hello forks git zero times" "0" "$(wc -l <"$GIT_LOG" | tr -d ' ')"
+git_shim_run "echo hello"
+assert_eq "echo hello forks git zero times" "0" "$(log_lines "$GIT_LOG")"
 : >"$GIT_LOG"
-json=$(jq -n --arg c "git status --short" --arg d "$r" '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}')
-CLAUDE_PROJECT_DIR="$r" PATH="$GIT_SHIM:$PATH" bash "$HOOK" <<<"$json" >/dev/null 2>&1
-assert_eq "git status forks git zero times" "0" "$(wc -l <"$GIT_LOG" | tr -d ' ')"
+git_shim_run "git status --short"
+assert_eq "git status forks git zero times" "0" "$(log_lines "$GIT_LOG")"
 : >"$GIT_LOG"
-json=$(jq -n --arg c "$BAD_COMMIT" --arg d "$r" '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}')
-CLAUDE_PROJECT_DIR="$r" PATH="$GIT_SHIM:$PATH" bash "$HOOK" <<<"$json" >/dev/null 2>&1 || true
-if (($(wc -l <"$GIT_LOG" | tr -d ' ') > 0)); then
+git_shim_run "$BAD_COMMIT"
+if (($(log_lines "$GIT_LOG") > 0)); then
   ok "a commit still reaches git (repo_root / sequencer)"
 else
   bad "a commit forked git zero times — the shim never ran, so the zeros above cannot discriminate"
 fi
 r="$(newrepo "$CC")" || exit 2
-run "CC keyword: conforming feat: subject allowed" "$r" \
-  $'git commit -F - <<\'EOF\'\nfeat: add thing\nEOF' 0
+run "CC keyword: conforming feat: subject allowed" "$r" "$CC_COMMIT" 0
 run "CC keyword: violating subject blocked" "$r" "$BAD_COMMIT" 2
 
 r="$(newrepo "$TICKET")" || exit 2
 addfolder "$r" "$CC"
 run "team yaml: conforming subject allowed" "$r" "$GOOD_COMMIT" 0
 run "team yaml: violating subject blocked" "$r" "$BAD_COMMIT" 2
-run "team yaml: a subject only the folder form allows is blocked" "$r" \
-  $'git commit -F - <<\'EOF\'\nfeat: add thing\nEOF' 2
+run "team yaml: a subject only the folder form allows is blocked" "$r" "$CC_COMMIT" 2
 run "team yaml: conforming PR title allowed" "$r" \
   "gh pr create --title 'ABC-9: ship it' --body-file b.md" 0
 run "team yaml: violating PR title blocked" "$r" \
@@ -111,7 +124,6 @@ run "team yaml: violating PR title blocked" "$r" \
 
 session_a="$(newrepo "$TICKET")" || exit 2
 target_b="$(newrepo "$CC")" || exit 2
-CC_COMMIT=$'git commit -F - <<\'EOF\'\nfeat: add thing\nEOF'
 run "git -C target: a subject the target's convention allows passes" "$session_a" \
   "git -C '$target_b' ${CC_COMMIT#git }" 0
 run "git -C target: a subject only the session's convention allows is blocked" "$session_a" \
@@ -138,8 +150,7 @@ personal_repo() {
   local d
   d="$(newrepo "${1:-}")" || exit 2
   git -C "$d" config core.excludesFile "$TEST_TMPDIR/no-global-excludes"
-  mkdir -p "$d/docs/conventions"
-  printf '%s\n' "subject_pattern: '^[A-Z]+-[0-9]+: .+'" >"$d/docs/conventions/source-control.local.yaml"
+  write_personal "$d"
   printf '%s\n' 'docs/conventions/**/*.local.*' >"$d/.gitignore"
   printf '%s' "$d"
 }
@@ -149,8 +160,7 @@ run "personal layer, no team pattern: violating subject blocked" "$r" "$BAD_COMM
 run "personal layer: a PR title is never gated by it" "$r" \
   "gh pr create --title 'junk title' --body-file b.md" 0
 r="$(personal_repo "$CC")" || exit 2
-run "personal layer under a team pattern: a subject only the team allows passes" "$r" \
-  $'git commit -F - <<\'EOF\'\nfeat: add thing\nEOF' 0
+run "personal layer under a team pattern: a subject only the team allows passes" "$r" "$CC_COMMIT" 0
 run "personal layer under a team pattern: a subject only the personal file allows is blocked" "$r" \
   "$GOOD_COMMIT" 2
 
@@ -163,11 +173,7 @@ run "-m form not stdin-form (mechanic gate's concern), allowed here" "$r" \
   "git commit -m 'junk subject'" 0
 
 r="$(newrepo "$TICKET")" || exit 2
-git -C "$r" commit -q --allow-empty -F - --cleanup=verbatim <<'EOF'
-ABC-1: seed
-EOF
-mkdir -p "$(git -C "$r" rev-parse --absolute-git-dir)"
-touch "$(git -C "$r" rev-parse --absolute-git-dir)/MERGE_HEAD"
+start_merge "$r"
 run "sequencer: violating subject allowed mid-merge" "$r" "$BAD_COMMIT" 0
 
 r="$(newrepo "$TICKET")" || exit 2
@@ -304,10 +310,7 @@ run "post-2.25 name alias.bugreport: conforming subject allowed" "$r" \
 subrepo() {
   local d="$1/$2"
   mkdir -p "$d"
-  git -C "$d" init -q -b main
-  mkdir -p "$d/docs/conventions"
-  printf '%s\n' "$TICKET" >"$d/docs/conventions/source-control.yaml"
-  git -C "$d" add docs/conventions/source-control.yaml
+  init_repo "$d" "$TICKET"
   printf '%s' "$d"
 }
 
@@ -343,10 +346,7 @@ run "env --chdir=<dir> git <alias>: attached long form is replayed" "$r" \
 
 r3="$(newrepo "$TICKET")" || exit 2
 d3="$(subrepo "$r3" inner)"
-git -C "$d3" commit -q --allow-empty -F - --cleanup=verbatim <<'EOF'
-ABC-1: seed
-EOF
-touch "$(git -C "$d3" rev-parse --absolute-git-dir)/MERGE_HEAD"
+start_merge "$d3"
 run "wrapper chdir reaches the sequencer probe (exempt mid-merge)" "$r3" \
   $'env --chdir=inner git commit -F - --cleanup=verbatim <<\'EOF\'\njunk subject\nEOF' 0
 r4="$(newrepo "$TICKET")" || exit 2
@@ -357,10 +357,7 @@ run "wrapper chdir, no sequencer: still content-gated" "$r4" \
 r="$(newrepo "$TICKET")" || exit 2
 d="$(subrepo "$r" inner)"
 git -C "$d" config alias.qc '!git commit -F - --cleanup=verbatim'
-git -C "$d" commit -q --allow-empty -F - --cleanup=verbatim <<'EOF'
-ABC-1: seed
-EOF
-touch "$(git -C "$d" rev-parse --absolute-git-dir)/MERGE_HEAD"
+start_merge "$d"
 run "! alias through a wrapper chdir sees the moved-to sequencer" "$r" \
   $'env -C inner git qc -F - --cleanup=verbatim <<\'EOF\'\njunk subject\nEOF' 0
 
@@ -375,10 +372,7 @@ run "! alias through a wrapper chdir, conforming subject allowed" "$r2" \
 r="$(newrepo "$TICKET")" || exit 2
 d="$(subrepo "$r" inner)"
 git -C "$d" config alias.qc commit
-git -C "$d" commit -q --allow-empty -F - --cleanup=verbatim <<'EOF'
-ABC-1: seed
-EOF
-touch "$(git -C "$d" rev-parse --absolute-git-dir)/MERGE_HEAD"
+start_merge "$d"
 run "git -C inner <alias>: sequencer in moved-to repo is exempt (#2166)" "$r" \
   $'git -C inner qc -F - --cleanup=verbatim <<\'EOF\'\njunk subject\nEOF' 0
 r5="$(newrepo "$TICKET")" || exit 2
@@ -388,16 +382,19 @@ run "git -C inner <alias>, no sequencer: still content-gated (#2166)" "$r5" \
   $'git -C inner qc -F - --cleanup=verbatim <<\'EOF\'\njunk subject\nEOF' 2
 
 r="$(newrepo "$TICKET")" || exit 2
-json=$(jq -n --arg c "$BAD_COMMIT" --arg d "$r" \
-  '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}')
-CLAUDE_PROJECT_DIR="$r" CLAUDE_PLUGIN_OPTION_BLOCK_CONVENTION_GATE_ENABLED=false \
-  bash "$HOOK" <<<"$json" >/dev/null 2>&1
-assert_exit "kill switch off: violating subject allowed" 0 $?
+guard_invoke --command "$BAD_COMMIT" --cwd "$r" \
+  -- "CLAUDE_PROJECT_DIR=$r" CLAUDE_PLUGIN_OPTION_BLOCK_CONVENTION_GATE_ENABLED=false
+assert_exit "kill switch off: violating subject allowed" 0 "$GUARD_RC"
 
 cache_run() {
-  guard_invoke --command "$3" --cwd "$1" \
-    -- "CLAUDE_PROJECT_DIR=$1" "CLAUDE_PLUGIN_DATA=$2"
+  local repo="$1" data="$2" cmd="$3"
+  shift 3
+  guard_invoke --command "$cmd" --cwd "$repo" \
+    -- "CLAUDE_PROJECT_DIR=$repo" "CLAUDE_PLUGIN_DATA=$data" "$@"
   CACHE_RC=$GUARD_RC
+}
+assert_reforked() {
+  if (($(log_lines "$CB_LOG") > 0)); then ok "$1"; else bad "$2"; fi
 }
 
 VIOLATING=$'git commit -F - <<\'EOF\'\nnot a ticket subject\nEOF\n'
@@ -405,7 +402,6 @@ CONFORMING=$'git commit -F - <<\'EOF\'\nABC-1: a conforming subject\nEOF\n'
 
 r="$(newrepo "$TICKET")" || exit 2
 pd="$TEST_TMPDIR/pdata-cache"
-rm -rf "$pd"
 
 cache_run "$r" "$pd" "$VIOLATING"
 assert_exit "cache: cold run blocks a violating subject" 2 "$CACHE_RC"
@@ -446,39 +442,27 @@ REAL_BASH="$(command -v bash)"
 chmod +x "$CB_DIR/bash"
 
 : >"$CB_LOG"
-json=$(jq -n --arg c "$VIOLATING" --arg d "$r" '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}')
-CLAUDE_PROJECT_DIR="$r" CLAUDE_PLUGIN_DATA="$pd" PATH="$CB_DIR:$PATH" \
-  bash "$HOOK" <<<"$json" >/dev/null 2>&1
-assert_eq "cache: a warm run forks the resolver zero times" 0 "$(wc -l <"$CB_LOG" | tr -d ' ')"
+cache_run "$r" "$pd" "$VIOLATING" "PATH=$CB_DIR:$PATH"
+assert_eq "cache: a warm run forks the resolver zero times" 0 "$(log_lines "$CB_LOG")"
 
 printf '%s\n' "$CC" >"$r/docs/conventions/source-control.yaml"
 touch -d '+1 minute' "$r/docs/conventions/source-control.yaml"
 : >"$CB_LOG"
 CONV_SUBJECT=$'git commit -F - <<\'EOF\'\nfeat: a conventional-commits subject\nEOF\n'
-json=$(jq -n --arg c "$CONV_SUBJECT" --arg d "$r" '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}')
-inval_rc=0
-CLAUDE_PROJECT_DIR="$r" CLAUDE_PLUGIN_DATA="$pd" PATH="$CB_DIR:$PATH" \
-  bash "$HOOK" <<<"$json" >/dev/null 2>&1 || inval_rc=$?
-assert_exit "cache: after an mtime change the NEW pattern is enforced" 0 "$inval_rc"
-if (($(wc -l <"$CB_LOG" | tr -d ' ') > 0)); then
-  ok "cache: an mtime change re-forks the resolver"
-else
-  bad "cache: stale entry served after the convention file changed"
-fi
+cache_run "$r" "$pd" "$CONV_SUBJECT" "PATH=$CB_DIR:$PATH"
+assert_exit "cache: after an mtime change the NEW pattern is enforced" 0 "$CACHE_RC"
+assert_reforked "cache: an mtime change re-forks the resolver" \
+  "cache: stale entry served after the convention file changed"
 cache_run "$r" "$pd" "$CONFORMING"
 assert_exit "cache: the superseded pattern is no longer enforced" 2 "$CACHE_RC"
 assert_contains "cache: entry now holds the new pattern" "$(sed -n '2p' "$CACHE_FILE")" "feat|fix"
 
 r2="$(newrepo "$TICKET")" || exit 2
-json=$(jq -n --arg c "$VIOLATING" --arg d "$r2" '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}')
-nodata_rc=0
-CLAUDE_PROJECT_DIR="$r2" env -u CLAUDE_PLUGIN_DATA bash "$HOOK" <<<"$json" >/dev/null 2>&1 ||
-  nodata_rc=$?
-assert_exit "cache: unset plugin data still blocks a violating subject" 2 "$nodata_rc"
+guard_invoke --command "$VIOLATING" --cwd "$r2" -- -u CLAUDE_PLUGIN_DATA "CLAUDE_PROJECT_DIR=$r2"
+assert_exit "cache: unset plugin data still blocks a violating subject" 2 "$GUARD_RC"
 
 r3="$(newrepo "$TICKET")" || exit 2
 pd3="$TEST_TMPDIR/pdata-trunc"
-rm -rf "$pd3"
 cache_run "$r3" "$pd3" "$VIOLATING"
 TRUNC_FILE="$(find "$pd3/convention-pattern" -type f 2>/dev/null | head -1)"
 printf '%s\n' "$r3" >"$TRUNC_FILE"
@@ -488,25 +472,17 @@ assert_exit "cache: a truncated entry re-resolves rather than disabling the gate
 
 r4="$(newrepo "$TICKET")" || exit 2
 pd4="$TEST_TMPDIR/pdata-gone"
-rm -rf "$pd4"
 cache_run "$r4" "$pd4" "$VIOLATING"
 assert_exit "cache: warmed while the team file exists (blocks)" 2 "$CACHE_RC"
 rm -f "$r4/docs/conventions/source-control.yaml"
 : >"$CB_LOG"
-json=$(jq -n --arg c "$VIOLATING" --arg d "$r4" '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}')
-gone_rc=0
-CLAUDE_PROJECT_DIR="$r4" CLAUDE_PLUGIN_DATA="$pd4" PATH="$CB_DIR:$PATH" \
-  bash "$HOOK" <<<"$json" >/dev/null 2>&1 || gone_rc=$?
-assert_exit "cache: team file deleted -> the removed policy is no longer enforced" 0 "$gone_rc"
-if (($(wc -l <"$CB_LOG" | tr -d ' ') > 0)); then
-  ok "cache: a deleted dependency re-forks the resolver"
-else
-  bad "cache: stale entry served after the team file was deleted"
-fi
+cache_run "$r4" "$pd4" "$VIOLATING" "PATH=$CB_DIR:$PATH"
+assert_exit "cache: team file deleted -> the removed policy is no longer enforced" 0 "$CACHE_RC"
+assert_reforked "cache: a deleted dependency re-forks the resolver" \
+  "cache: stale entry served after the team file was deleted"
 
 r5="$(newrepo "")" || exit 2
 pd5="$TEST_TMPDIR/pdata-appear"
-rm -rf "$pd5"
 cache_run "$r5" "$pd5" "$CONFORMING"
 assert_exit "cache: warmed with no pattern (ticket subject allowed)" 0 "$CACHE_RC"
 mkdir -p "$r5/docs/conventions/source-control"
@@ -514,16 +490,10 @@ printf 'subject_pattern: "^(feat|fix): .+"\n' >"$r5/docs/conventions/source-cont
 touch -d '1 minute ago' "$r5/docs/conventions/source-control/commit-convention.yml"
 git -C "$r5" add docs/conventions/source-control/commit-convention.yml
 : >"$CB_LOG"
-json=$(jq -n --arg c "$CONFORMING" --arg d "$r5" '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}')
-appear_rc=0
-CLAUDE_PROJECT_DIR="$r5" CLAUDE_PLUGIN_DATA="$pd5" PATH="$CB_DIR:$PATH" \
-  bash "$HOOK" <<<"$json" >/dev/null 2>&1 || appear_rc=$?
-assert_exit "cache: well-known YAML appeared -> its pattern now governs (ticket subject blocked)" 2 "$appear_rc"
-if (($(wc -l <"$CB_LOG" | tr -d ' ') > 0)); then
-  ok "cache: an appearing dependency re-forks the resolver"
-else
-  bad "cache: stale entry served after a higher-precedence file appeared"
-fi
+cache_run "$r5" "$pd5" "$CONFORMING" "PATH=$CB_DIR:$PATH"
+assert_exit "cache: well-known YAML appeared -> its pattern now governs (ticket subject blocked)" 2 "$CACHE_RC"
+assert_reforked "cache: an appearing dependency re-forks the resolver" \
+  "cache: stale entry served after a higher-precedence file appeared"
 cache_run "$r5" "$pd5" "$CONV_SUBJECT"
 assert_exit "cache: the appeared YAML's pattern is what is served warm" 0 "$CACHE_RC"
 
@@ -566,7 +536,6 @@ assert_exit "standards: STANDARDS_DIR replaces the cached pattern" 0 "$CACHE_RC"
 r6="$(newrepo "")" || exit 2
 addfolder "$r6" "$TICKET"
 pd6="$TEST_TMPDIR/pdata-team-yaml"
-rm -rf "$pd6"
 cache_run "$r6" "$pd6" "$CONFORMING"
 assert_exit "cache: warmed with the folder-form pattern before the team yaml exists" 0 "$CACHE_RC"
 mkdir -p "$r6/docs/conventions"
@@ -580,13 +549,11 @@ assert_exit "cache: the team yaml's pattern is what is served warm" 0 "$CACHE_RC
 
 r7="$(newrepo "")" || exit 2
 pd7="$TEST_TMPDIR/pdata-personal"
-rm -rf "$pd7"
 cache_run "$r7" "$pd7" "$VIOLATING"
 assert_exit "cache: warmed with no pattern anywhere (violating subject allowed)" 0 "$CACHE_RC"
 git -C "$r7" config core.excludesFile "$TEST_TMPDIR/no-global-excludes"
 printf '%s\n' 'docs/conventions/**/*.local.*' >"$r7/.gitignore"
-mkdir -p "$r7/docs/conventions"
-printf '%s\n' "subject_pattern: '^[A-Z]+-[0-9]+: .+'" >"$r7/docs/conventions/source-control.local.yaml"
+write_personal "$r7"
 touch -d '1 minute ago' "$r7/docs/conventions/source-control.local.yaml"
 cache_run "$r7" "$pd7" "$VIOLATING"
 assert_exit "cache: personal file appeared -> its pattern now governs (violating subject blocked)" 2 "$CACHE_RC"
@@ -594,12 +561,11 @@ assert_exit "cache: personal file appeared -> its pattern now governs (violating
 r8="$(newrepo "")" || exit 2
 pd8="$TEST_TMPDIR/pdata-main-personal"
 wt8="$TEST_TMPDIR/wt-main-personal"
-rm -rf "$pd8" "$wt8"
 git -C "$r8" config core.excludesFile "$TEST_TMPDIR/no-global-excludes"
 git -C "$r8" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m init
-mkdir -p "$r8/.git/info" "$r8/docs/conventions"
+mkdir -p "$r8/.git/info"
 printf '%s\n' "/docs/conventions/source-control.local.yaml" >>"$r8/.git/info/exclude"
-printf '%s\n' "subject_pattern: '^[A-Z]+-[0-9]+: .+'" >"$r8/docs/conventions/source-control.local.yaml"
+write_personal "$r8"
 git -C "$r8" worktree add -q "$wt8" 2>/dev/null
 touch -d '1 minute ago' "$r8/.git/info/exclude" "$r8/docs/conventions/source-control.local.yaml"
 [[ ! -e "$r8/.git/index" ]] || touch -d '1 minute ago' "$r8/.git/index"
@@ -629,7 +595,6 @@ r9="$(newrepo "")" || exit 2
 pd9="$TEST_TMPDIR/pdata-wt-config"
 wt9="$TEST_TMPDIR/wt-own-personal"
 ig9="$TEST_TMPDIR/wt9-ignore"
-rm -rf "$pd9" "$wt9"
 git -C "$r9" config core.excludesFile "$TEST_TMPDIR/no-global-excludes"
 git -C "$r9" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m init
 git -C "$r9" worktree add -q "$wt9" 2>/dev/null
@@ -638,8 +603,7 @@ if [[ -f "$wt9/.git" ]]; then
   git -C "$r9" config extensions.worktreeConfig true
   git -C "$wt9" config --worktree core.excludesFile "$ig9"
   printf '%s\n' "/docs/conventions/source-control.local.yaml" >"$ig9"
-  mkdir -p "$wt9/docs/conventions"
-  printf '%s\n' "subject_pattern: '^[A-Z]+-[0-9]+: .+'" >"$wt9/docs/conventions/source-control.local.yaml"
+  write_personal "$wt9"
   touch -d '1 minute ago' "$ig9" "$wt9/docs/conventions/source-control.local.yaml"
   wt9_index="$(git -C "$wt9" rev-parse --path-format=absolute --git-path index | tr -d '\r')"
   [[ ! -e "$wt9_index" ]] || touch -d '1 minute ago' "$wt9_index"
@@ -656,12 +620,11 @@ fi
 dh10="$TEST_TMPDIR/dot-home"
 dc10="$TEST_TMPDIR/dot-cfg"
 pd10="$TEST_TMPDIR/pdata-git-dir"
-rm -rf "$dh10" "$dc10" "$pd10"
 git init -q --bare "$dc10"
 git --git-dir="$dc10" config core.excludesFile "$TEST_TMPDIR/no-global-excludes"
-mkdir -p "$dc10/info" "$dh10/docs/conventions"
+mkdir -p "$dc10/info"
 printf '%s\n' "/docs/conventions/source-control.local.yaml" >"$dc10/info/exclude"
-printf '%s\n' "subject_pattern: '^[A-Z]+-[0-9]+: .+'" >"$dh10/docs/conventions/source-control.local.yaml"
+write_personal "$dh10"
 touch -d '1 minute ago' "$dc10/info/exclude" "$dh10/docs/conventions/source-control.local.yaml"
 guard_invoke --command "$VIOLATING" --cwd "$dh10" \
   -- "CLAUDE_PROJECT_DIR=$dh10" "CLAUDE_PLUGIN_DATA=$pd10" "GIT_DIR=$dc10" "GIT_WORK_TREE=$dh10"
@@ -756,7 +719,6 @@ assert_exit "stub resolver exit 0: a conforming subject is allowed" 0 "$GUARD_RC
 assert_eq "stub resolver exit 0: no notice" "" "$GUARD_OUT"
 
 pdn="$TEST_TMPDIR/pdata-notice"
-rm -rf "$pdn"
 payload="$(jq -n --arg c "$BAD_COMMIT" --arg d "$r" \
   '{session_id:"conv-notice",tool_name:"Bash",tool_input:{command:$c},cwd:$d}')"
 guard_invoke --hook "$STUB_HOOK" --payload "$payload" \
@@ -770,7 +732,6 @@ assert_eq "a resolver failure writes no cache entry" "" \
   "$(find "$pdn/convention-pattern" -type f 2>/dev/null | head -1)"
 
 pdx="$TEST_TMPDIR/pdata-notice-cross"
-rm -rf "$pdx"
 fail_env=(-- "CLAUDE_PROJECT_DIR=$r" "CLAUDE_PLUGIN_DATA=$pdx" STUB_RC=1
   "STUB_ERR=resolve-convention-pattern: broken pointer" STUB_OUT=)
 guard_invoke --hook "$STUB_HOOK" --payload "$(jq -n --arg c "gh pr create --title 'junk title'" --arg d "$r" \
@@ -850,7 +811,6 @@ else
 
   rt="$(newrepo "$TICKET")" || exit 2
   rt_data="$TEST_TMPDIR/pdata-budget"
-  rm -rf "$rt_data"
   trace_run commit "$rt" "$rt_data" "$GOOD_COMMIT"
   BUDGET_ROWS="$(trace_sites "$TRACE_LOG")"
   assert_site resolver "$BUDGET_ROWS"

@@ -160,13 +160,6 @@ settings and every enabled plugin's hook manifest, and `branch-protection`, `for
 `external-integrations` live on the forge or an outside service, so this sweep could only record
 them as delegated. Audit those four in a separate org- or machine-level pass.
 
-### native-overlap
-
-- skill: harness-ops:audit-native-overlap
-- args:
-- applies-when: repo ships Claude Code skills or agents
-- checked: false
-
 ### harness-config
 
 - skill: harness-config:audit

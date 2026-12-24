@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
 SCRIPT = Path(__file__).parents[1] / "parse_transcript.py"
@@ -33,6 +34,24 @@ def _run_with_event(tmp_path: Path, event: dict) -> dict:
     result = _run_events(tmp_path, [event])
     result.check_returncode()
     return json.loads(result.stdout)["data"]
+
+
+def _tool_event(
+    *calls: tuple[str, Mapping[str, object]], cwd: str | None = None
+) -> dict[str, object]:
+    content = [
+        {"type": "tool_use", "name": name, "id": f"t{n}", "input": tool_input}
+        for n, (name, tool_input) in enumerate(calls)
+    ]
+    event: dict[str, object] = {
+        "type": "assistant",
+        "timestamp": "2026-03-23T18:00:00Z",
+        "message": {
+            "content": content,
+            "usage": {"input_tokens": 0, "output_tokens": 0},
+        },
+    }
+    return event if cwd is None else {**event, "cwd": cwd}
 
 
 def test_missing_args():
@@ -121,139 +140,43 @@ def test_assistant_turn_with_null_usage(tmp_path):
 
 
 def test_write_edit_file_paths_extracted(tmp_path):
-    data = _run_with_event(
-        tmp_path,
-        {
-            "type": "assistant",
-            "timestamp": "2026-03-23T18:00:00Z",
-            "message": {
-                "content": [
-                    {
-                        "type": "tool_use",
-                        "name": "Write",
-                        "id": "w1",
-                        "input": {
-                            "file_path": "/workspace/test.py",
-                            "content": "hello",
-                        },
-                    }
-                ],
-                "usage": {"input_tokens": 0, "output_tokens": 0},
-            },
-        },
-    )
+    write = ("Write", {"file_path": "/workspace/test.py", "content": "hello"})
+    data = _run_with_event(tmp_path, _tool_event(write))
     assert "/workspace/test.py" in data["files_modified"]
 
 
 def test_files_modified_dedups_relative_and_absolute_posix(tmp_path):
     cwd = str(tmp_path)
-    data = _run_with_event(
-        tmp_path,
-        {
-            "type": "assistant",
-            "timestamp": "2026-03-23T18:00:00Z",
-            "cwd": cwd,
-            "message": {
-                "content": [
-                    {
-                        "type": "tool_use",
-                        "name": "Write",
-                        "id": "w1",
-                        "input": {"file_path": "CLAUDE.md", "content": "x"},
-                    },
-                    {
-                        "type": "tool_use",
-                        "name": "Edit",
-                        "id": "e1",
-                        "input": {
-                            "file_path": f"{cwd}/CLAUDE.md",
-                            "old_string": "a",
-                            "new_string": "b",
-                        },
-                    },
-                ],
-                "usage": {"input_tokens": 0, "output_tokens": 0},
-            },
-        },
+    write = ("Write", {"file_path": "CLAUDE.md", "content": "x"})
+    edit = (
+        "Edit",
+        {"file_path": f"{cwd}/CLAUDE.md", "old_string": "a", "new_string": "b"},
     )
+    data = _run_with_event(tmp_path, _tool_event(write, edit, cwd=cwd))
     assert data["files_modified"] == ["CLAUDE.md"]
 
 
 def test_files_modified_dedups_windows_backslash_absolute(tmp_path):
-    data = _run_with_event(
-        tmp_path,
-        {
-            "type": "assistant",
-            "timestamp": "2026-03-23T18:00:00Z",
-            "cwd": "C:\\Projects\\<example>",
-            "message": {
-                "content": [
-                    {
-                        "type": "tool_use",
-                        "name": "Write",
-                        "id": "w1",
-                        "input": {"file_path": "CLAUDE.md", "content": "x"},
-                    },
-                    {
-                        "type": "tool_use",
-                        "name": "Edit",
-                        "id": "e1",
-                        "input": {
-                            "file_path": "C:\\Projects\\<example>\\CLAUDE.md",
-                            "old_string": "a",
-                            "new_string": "b",
-                        },
-                    },
-                ],
-                "usage": {"input_tokens": 0, "output_tokens": 0},
-            },
-        },
+    cwd = "C:\\Projects\\<example>"
+    write = ("Write", {"file_path": "CLAUDE.md", "content": "x"})
+    edit = (
+        "Edit",
+        {"file_path": f"{cwd}\\CLAUDE.md", "old_string": "a", "new_string": "b"},
     )
+    data = _run_with_event(tmp_path, _tool_event(write, edit, cwd=cwd))
     assert data["files_modified"] == ["CLAUDE.md"]
 
 
 def test_files_modified_keeps_path_outside_cwd(tmp_path):
-    data = _run_with_event(
-        tmp_path,
-        {
-            "type": "assistant",
-            "timestamp": "2026-03-23T18:00:00Z",
-            "cwd": str(tmp_path),
-            "message": {
-                "content": [
-                    {
-                        "type": "tool_use",
-                        "name": "Write",
-                        "id": "w1",
-                        "input": {"file_path": "/etc/hosts", "content": "x"},
-                    },
-                ],
-                "usage": {"input_tokens": 0, "output_tokens": 0},
-            },
-        },
-    )
+    write = ("Write", {"file_path": "/etc/hosts", "content": "x"})
+    data = _run_with_event(tmp_path, _tool_event(write, cwd=str(tmp_path)))
     assert "/etc/hosts" in data["files_modified"]
 
 
 def test_files_modified_snapshot_dedups_with_write_event(tmp_path):
     cwd = str(tmp_path)
     events = [
-        {
-            "type": "assistant",
-            "timestamp": "2026-03-23T18:00:00Z",
-            "cwd": cwd,
-            "message": {
-                "content": [
-                    {
-                        "type": "tool_use",
-                        "name": "Write",
-                        "id": "w1",
-                        "input": {"file_path": "README.md", "content": "x"},
-                    }
-                ],
-                "usage": {"input_tokens": 0, "output_tokens": 0},
-            },
-        },
+        _tool_event(("Write", {"file_path": "README.md", "content": "x"}), cwd=cwd),
         {
             "type": "file-history-snapshot",
             "timestamp": "2026-03-23T18:00:01Z",
@@ -269,24 +192,8 @@ def test_files_modified_snapshot_dedups_with_write_event(tmp_path):
 
 
 def test_files_modified_no_cwd_keeps_paths_unchanged(tmp_path):
-    data = _run_with_event(
-        tmp_path,
-        {
-            "type": "assistant",
-            "timestamp": "2026-03-23T18:00:00Z",
-            "message": {
-                "content": [
-                    {
-                        "type": "tool_use",
-                        "name": "Write",
-                        "id": "w1",
-                        "input": {"file_path": "/workspace/test.py", "content": "x"},
-                    },
-                ],
-                "usage": {"input_tokens": 0, "output_tokens": 0},
-            },
-        },
-    )
+    write = ("Write", {"file_path": "/workspace/test.py", "content": "x"})
+    data = _run_with_event(tmp_path, _tool_event(write))
     assert "/workspace/test.py" in data["files_modified"]
 
 
@@ -624,47 +531,46 @@ def test_multi_session_only_separators_is_usage_error(tmp_path):
 
 
 def test_notebook_edit_counts_as_file_modification(tmp_path):
-    data = _run_with_event(
-        tmp_path,
-        {
-            "type": "assistant",
-            "timestamp": "2026-03-23T18:00:00Z",
-            "message": {
-                "content": [
-                    {
-                        "type": "tool_use",
-                        "name": "NotebookEdit",
-                        "id": "n1",
-                        "input": {"file_path": "analysis.ipynb", "new_source": "x"},
-                    }
-                ],
-                "usage": {"input_tokens": 0, "output_tokens": 0},
-            },
-        },
-    )
+    edit = ("NotebookEdit", {"file_path": "analysis.ipynb", "new_source": "x"})
+    data = _run_with_event(tmp_path, _tool_event(edit))
     assert "analysis.ipynb" in data["files_modified"]
 
 
-def test_chain_from_strips_inline_yaml_comments(tmp_path):
-    handoffs_dir = tmp_path / ".claude" / "handoffs"
-    handoffs_dir.mkdir(parents=True)
+ALPHA = "20260520T100000Z-handoff-alpha.md"
+BETA = "20260521T110000Z-handoff-beta.md"
 
-    (handoffs_dir / "20260520T100000Z-handoff-alpha.md").write_text(
-        "---\ntype: handoff\nsession_id: sid-oldest  # REQUIRED\n---\nbody\n"
-    )
-    (handoffs_dir / "20260521T110000Z-handoff-beta.md").write_text(
-        "---\ntype: handoff\nsession_id: sid-middle  # REQUIRED\n"
-        "previous_handoff: 20260520T100000Z-handoff-alpha.md  # CONDITIONAL\n"
-        "---\nbody\n"
-    )
 
+def _write_handoff(
+    directory: Path, name: str, session_id: str | None, previous: str | None = None
+) -> Path:
+    directory.mkdir(parents=True, exist_ok=True)
+    lines = ["---", "type: handoff"]
+    if session_id is not None:
+        lines.append(f"session_id: {session_id}")
+    if previous is not None:
+        lines.append(f"previous_handoff: {previous}")
+    path = directory / name
+    path.write_text("\n".join([*lines, "---", "body", ""]))
+    return path
+
+
+def _run_chain(
+    tmp_path: Path, handoff: Path, session_ids: tuple[str, ...], *extra: str
+) -> subprocess.CompletedProcess[str]:
     base = tmp_path / "session-data"
     base.mkdir()
-    _write_assistant_event(base, "sid-middle")
-    _write_assistant_event(base, "sid-oldest")
+    for sid in session_ids:
+        _write_assistant_event(base, sid)
+    return _run_multi(["--chain-from", str(handoff), *extra, "--base", str(base)])
 
-    handoff_file = handoffs_dir / "20260521T110000Z-handoff-beta.md"
-    result = _run_multi(["--chain-from", str(handoff_file), "--base", str(base)])
+
+def test_chain_from_strips_inline_yaml_comments(tmp_path):
+    handoffs = tmp_path / ".claude" / "handoffs"
+    _write_handoff(handoffs, ALPHA, "sid-oldest  # REQUIRED")
+    beta = _write_handoff(
+        handoffs, BETA, "sid-middle  # REQUIRED", f"{ALPHA}  # CONDITIONAL"
+    )
+    result = _run_chain(tmp_path, beta, ("sid-middle", "sid-oldest"))
     assert result.returncode == 0, result.stderr
     output = json.loads(result.stdout)
     sids = [s["id"] for s in output["sessions"]]
@@ -674,27 +580,10 @@ def test_chain_from_strips_inline_yaml_comments(tmp_path):
 
 
 def test_chain_from_breaks_on_pointer_cycle(tmp_path):
-    handoffs_dir = tmp_path / ".claude" / "handoffs"
-    handoffs_dir.mkdir(parents=True)
-
-    (handoffs_dir / "20260520T100000Z-handoff-alpha.md").write_text(
-        "---\ntype: handoff\nsession_id: sid-a\n"
-        "previous_handoff: 20260521T110000Z-handoff-beta.md\n"
-        "---\nbody\n"
-    )
-    (handoffs_dir / "20260521T110000Z-handoff-beta.md").write_text(
-        "---\ntype: handoff\nsession_id: sid-b\n"
-        "previous_handoff: 20260520T100000Z-handoff-alpha.md\n"
-        "---\nbody\n"
-    )
-
-    base = tmp_path / "session-data"
-    base.mkdir()
-    _write_assistant_event(base, "sid-a")
-    _write_assistant_event(base, "sid-b")
-
-    handoff_file = handoffs_dir / "20260521T110000Z-handoff-beta.md"
-    result = _run_multi(["--chain-from", str(handoff_file), "--base", str(base)])
+    handoffs = tmp_path / ".claude" / "handoffs"
+    _write_handoff(handoffs, ALPHA, "sid-a", BETA)
+    beta = _write_handoff(handoffs, BETA, "sid-b", ALPHA)
+    result = _run_chain(tmp_path, beta, ("sid-a", "sid-b"))
     assert result.returncode == 0, result.stderr
     assert "cycle" in result.stderr
     output = json.loads(result.stdout)
@@ -704,24 +593,8 @@ def test_chain_from_breaks_on_pointer_cycle(tmp_path):
 
 
 def test_multi_edit_counts_as_file_modification(tmp_path):
-    data = _run_with_event(
-        tmp_path,
-        {
-            "type": "assistant",
-            "timestamp": "2026-03-23T18:00:00Z",
-            "message": {
-                "content": [
-                    {
-                        "type": "tool_use",
-                        "name": "MultiEdit",
-                        "id": "m1",
-                        "input": {"file_path": "src/app.py", "edits": []},
-                    }
-                ],
-                "usage": {"input_tokens": 0, "output_tokens": 0},
-            },
-        },
-    )
+    edit = ("MultiEdit", {"file_path": "src/app.py", "edits": []})
+    data = _run_with_event(tmp_path, _tool_event(edit))
     assert "src/app.py" in data["files_modified"]
 
 
@@ -750,111 +623,41 @@ def test_multi_session_subagent_per_session_tagging(tmp_path):
     assert "sid-b" in sids_seen
 
 
-def test_chain_from_walks_handoff_pointers(tmp_path):
-    slug = "test-slug"
-    journal_dir = tmp_path / "work-notes" / slug / "journal"
-    journal_dir.mkdir(parents=True)
-
-    (journal_dir / "20260520T100000Z-handoff-alpha.md").write_text(
-        "---\ntype: handoff\nsession_id: sid-oldest\n---\nbody\n"
-    )
-    (journal_dir / "20260521T110000Z-handoff-beta.md").write_text(
-        "---\ntype: handoff\nsession_id: sid-middle\n"
-        "previous_handoff: journal/20260520T100000Z-handoff-alpha.md\n"
-        "---\nbody\n"
-    )
-
-    base = tmp_path / "session-data"
-    base.mkdir()
-    _write_assistant_event(base, "sid-middle")
-    _write_assistant_event(base, "sid-oldest")
-
-    handoff_file = journal_dir / "20260521T110000Z-handoff-beta.md"
-    result = _run_multi(["--chain-from", str(handoff_file), "--base", str(base)])
+def _assert_chain_walks_pointer(tmp_path: Path, directory: str, previous: str) -> None:
+    handoffs = tmp_path / directory
+    _write_handoff(handoffs, ALPHA, "sid-oldest")
+    beta = _write_handoff(handoffs, BETA, "sid-middle", previous)
+    result = _run_chain(tmp_path, beta, ("sid-middle", "sid-oldest"))
     assert result.returncode == 0, result.stderr
     output = json.loads(result.stdout)
     sids = [s["id"] for s in output["sessions"]]
     assert "sid-middle" in sids
     assert "sid-oldest" in sids
+
+
+def test_chain_from_walks_handoff_pointers(tmp_path):
+    _assert_chain_walks_pointer(
+        tmp_path, "work-notes/test-slug/journal", f"journal/{ALPHA}"
+    )
 
 
 def test_chain_from_walks_flat_layout_pointers(tmp_path):
-    handoffs_dir = tmp_path / ".claude" / "handoffs"
-    handoffs_dir.mkdir(parents=True)
-
-    (handoffs_dir / "20260520T100000Z-handoff-alpha.md").write_text(
-        "---\ntype: handoff\nsession_id: sid-oldest\n---\nbody\n"
-    )
-    (handoffs_dir / "20260521T110000Z-handoff-beta.md").write_text(
-        "---\ntype: handoff\nsession_id: sid-middle\n"
-        "previous_handoff: 20260520T100000Z-handoff-alpha.md\n"
-        "---\nbody\n"
-    )
-
-    base = tmp_path / "session-data"
-    base.mkdir()
-    _write_assistant_event(base, "sid-middle")
-    _write_assistant_event(base, "sid-oldest")
-
-    handoff_file = handoffs_dir / "20260521T110000Z-handoff-beta.md"
-    result = _run_multi(["--chain-from", str(handoff_file), "--base", str(base)])
-    assert result.returncode == 0, result.stderr
-    output = json.loads(result.stdout)
-    sids = [s["id"] for s in output["sessions"]]
-    assert "sid-middle" in sids
-    assert "sid-oldest" in sids
+    _assert_chain_walks_pointer(tmp_path, ".claude/handoffs", ALPHA)
 
 
 def test_chain_from_resolves_prefixed_pointer_by_basename(tmp_path):
-    handoffs_dir = tmp_path / ".work" / "handoffs"
-    handoffs_dir.mkdir(parents=True)
-
-    (handoffs_dir / "20260520T100000Z-handoff-alpha.md").write_text(
-        "---\ntype: handoff\nsession_id: sid-oldest\n---\nbody\n"
-    )
-    (handoffs_dir / "20260521T110000Z-handoff-beta.md").write_text(
-        "---\ntype: handoff\nsession_id: sid-middle\n"
-        "previous_handoff: .work/handoffs/20260520T100000Z-handoff-alpha.md\n"
-        "---\nbody\n"
-    )
-
-    base = tmp_path / "session-data"
-    base.mkdir()
-    _write_assistant_event(base, "sid-middle")
-    _write_assistant_event(base, "sid-oldest")
-
-    handoff_file = handoffs_dir / "20260521T110000Z-handoff-beta.md"
-    result = _run_multi(["--chain-from", str(handoff_file), "--base", str(base)])
-    assert result.returncode == 0, result.stderr
-    output = json.loads(result.stdout)
-    sids = [s["id"] for s in output["sessions"]]
-    assert "sid-middle" in sids
-    assert "sid-oldest" in sids
+    _assert_chain_walks_pointer(tmp_path, ".work/handoffs", f".work/handoffs/{ALPHA}")
 
 
 def test_chain_from_with_current_session_prepend(tmp_path):
-    slug = "test-slug"
-    journal_dir = tmp_path / "work-notes" / slug / "journal"
-    journal_dir.mkdir(parents=True)
-    (journal_dir / "20260521T110000Z-handoff-alpha.md").write_text(
-        "---\ntype: handoff\nsession_id: sid-prior\n---\nbody\n"
-    )
-
-    base = tmp_path / "session-data"
-    base.mkdir()
-    _write_assistant_event(base, "sid-current")
-    _write_assistant_event(base, "sid-prior")
-
-    handoff_file = journal_dir / "20260521T110000Z-handoff-alpha.md"
-    result = _run_multi(
-        [
-            "--chain-from",
-            str(handoff_file),
-            "--current-session",
-            "sid-current",
-            "--base",
-            str(base),
-        ]
+    journal = tmp_path / "work-notes" / "test-slug" / "journal"
+    handoff = _write_handoff(journal, "20260521T110000Z-handoff-alpha.md", "sid-prior")
+    result = _run_chain(
+        tmp_path,
+        handoff,
+        ("sid-current", "sid-prior"),
+        "--current-session",
+        "sid-current",
     )
     assert result.returncode == 0, result.stderr
     output = json.loads(result.stdout)
@@ -864,19 +667,9 @@ def test_chain_from_with_current_session_prepend(tmp_path):
 
 
 def test_chain_from_handoff_without_session_id(tmp_path):
-    slug = "test-slug"
-    journal_dir = tmp_path / "work-notes" / slug / "journal"
-    journal_dir.mkdir(parents=True)
-    (journal_dir / "20260521T110000Z-handoff-preshape.md").write_text(
-        "---\ntype: handoff\n---\nbody\n"
-    )
-
-    base = tmp_path / "session-data"
-    base.mkdir()
-
-    handoff_file = journal_dir / "20260521T110000Z-handoff-preshape.md"
-    result = _run_multi(["--chain-from", str(handoff_file), "--base", str(base)])
-    output = json.loads(result.stdout)
+    journal = tmp_path / "work-notes" / "test-slug" / "journal"
+    handoff = _write_handoff(journal, "20260521T110000Z-handoff-preshape.md", None)
+    output = json.loads(_run_chain(tmp_path, handoff, ()).stdout)
     assert output["status"] == "error"
 
 

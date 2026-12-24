@@ -5,13 +5,16 @@ from __future__ import annotations
 import dataclasses
 import difflib
 import functools
+import importlib.util
 import os
 import pathlib
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from typing import Any, ClassVar
+from unittest import mock
 
 os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
@@ -36,9 +39,8 @@ from diff_risk import (
 _UNSET = object()
 
 
-PIPELINE = (
-    pathlib.Path(__file__).resolve().parents[6] / "docs/conventions/pr-pipeline.yaml"
-)
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[6]
+PIPELINE = REPO_ROOT / "docs/conventions/pr-pipeline.yaml"
 ROWS = babysit_merge_policy.floor_paths_in(PIPELINE.read_text(encoding="utf-8"))
 FLOOR = diff_risk.floor_for(ROWS)
 
@@ -110,6 +112,17 @@ def _input(**changes):
 
 def _codes(result):
     return tuple(reason.code for reason in result.reasons)
+
+
+def _person_codes(result: diff_risk.RiskResult) -> list[str]:
+    return [r.code for r in diff_risk.person_reasons(holding(result))]
+
+
+def _score_path(
+    path: str, security: tuple[LaneEvidence, ...] = (), **changes: Any
+) -> diff_risk.RiskResult:
+    lanes = (_lane("claude-review"), *security)
+    return score(_input(files=(_file(path),), lanes=lanes, **changes))
 
 
 class AllPassTests(unittest.TestCase):
@@ -676,6 +689,11 @@ class MalformedInputTests(unittest.TestCase):
         ("path None", {"files": (_file(None),)}, Risk.HIGH, "high-path:**"),
     ]
 
+    def assert_high_any_path(self, **changes: Any) -> None:
+        result = score(_input(**changes))
+        self.assertEqual(result.score, Risk.HIGH)
+        self.assertIn("high-path:**", _codes(result))
+
     def test_malformed_inputs_map_to_the_documented_code(self):
         for name, changes, severity, code in self.CASES:
             with self.subTest(name):
@@ -705,9 +723,7 @@ class MalformedInputTests(unittest.TestCase):
             ("previous mode malformed", {"previous_mode": "777"}),
         ):
             with self.subTest(name):
-                result = score(_input(files=(_file("plugins/foo/a.md", **changes),)))
-                self.assertEqual(result.score, Risk.HIGH)
-                self.assertIn("high-path:**", _codes(result))
+                self.assert_high_any_path(files=(_file("plugins/foo/a.md", **changes),))
 
     def test_regular_modes_stay_low(self):
         for changes in (
@@ -744,9 +760,7 @@ class MalformedInputTests(unittest.TestCase):
         added = _file("plugins/foo/a.md", status="added", previous_mode="000000")
         self.assertEqual(score(_input(files=(added,))).score, Risk.LOW)
         modified = _file("plugins/foo/a.md", previous_mode="000000")
-        result = score(_input(files=(modified,)))
-        self.assertEqual(result.score, Risk.HIGH)
-        self.assertIn("high-path:**", _codes(result))
+        self.assert_high_any_path(files=(modified,))
 
     def test_odd_path_forms_are_high_any_path(self):
         for path in (
@@ -759,9 +773,7 @@ class MalformedInputTests(unittest.TestCase):
             "GITHUB~1/workflows/x.yml",
         ):
             with self.subTest(path):
-                result = score(_input(files=(_file(path),)))
-                self.assertEqual(result.score, Risk.HIGH)
-                self.assertIn("high-path:**", _codes(result))
+                self.assert_high_any_path(files=(_file(path),))
 
     def test_paths_outside_the_segment_allowlist_are_high_any_path(self):
         for path in (
@@ -782,9 +794,7 @@ class MalformedInputTests(unittest.TestCase):
             "plugins/foo/a~b.md",
         ):
             with self.subTest(repr(path)):
-                result = score(_input(files=(_file(path),)))
-                self.assertEqual(result.score, Risk.HIGH)
-                self.assertIn("high-path:**", _codes(result))
+                self.assert_high_any_path(files=(_file(path),))
 
     def test_every_tracked_path_is_safe(self):
         here = pathlib.Path(__file__).resolve().parent
@@ -809,11 +819,9 @@ class MalformedInputTests(unittest.TestCase):
     def test_rename_or_copy_without_a_previous_path_is_high(self):
         for status in ("renamed", "copied"):
             with self.subTest(status):
-                result = score(
-                    _input(files=(_file("plugins/foo/x.md", status=status),))
+                self.assert_high_any_path(
+                    files=(_file("plugins/foo/x.md", status=status),)
                 )
-                self.assertEqual(result.score, Risk.HIGH)
-                self.assertIn("high-path:**", _codes(result))
 
     def test_unhashable_status_is_malformed_not_a_raise(self):
         for status in ([], {}, ["renamed"]):
@@ -838,9 +846,7 @@ class MalformedInputTests(unittest.TestCase):
             "plugins/foo\n",
         ):
             with self.subTest(repr(glob)):
-                result = score(_input(high_paths=(glob,)))
-                self.assertEqual(result.score, Risk.HIGH)
-                self.assertIn("high-path:**", _codes(result))
+                self.assert_high_any_path(high_paths=(glob,))
 
     def test_configured_globs_inside_the_allowlist_are_accepted(self):
         for glob in ("docs/*.md", "**/build/**", "plugins/bar/", "tools/x-y_z.json"):
@@ -864,9 +870,7 @@ class MalformedInputTests(unittest.TestCase):
             "../plugins/foo/x.md",
         ):
             with self.subTest(path):
-                result = score(_input(files=(_file(path),)))
-                self.assertEqual(result.score, Risk.HIGH)
-                self.assertIn("high-path:**", _codes(result))
+                self.assert_high_any_path(files=(_file(path),))
 
     def test_dot_slash_prefix_matches_the_floor_glob(self):
         result = score(
@@ -884,9 +888,7 @@ class MalformedInputTests(unittest.TestCase):
             "plugins/../foo",
         ):
             with self.subTest(glob):
-                result = score(_input(high_paths=(glob,)))
-                self.assertEqual(result.score, Risk.HIGH)
-                self.assertIn("high-path:**", _codes(result))
+                self.assert_high_any_path(high_paths=(glob,))
 
     def test_directory_glob_covers_everything_under_it(self):
         result = score(
@@ -1105,22 +1107,17 @@ class UnreadableSetAndDetailTests(unittest.TestCase):
                     )
 
     def test_lane_evidence_naming_no_known_lane_is_a_miss(self):
-        clean = (_lane("claude-review"), _lane("claude-security-review"))
         for extra in ("claude-docs-review", "", None, 7, ["claude-review"]):
             with self.subTest(extra):
-                result = score(_input(lanes=(*clean, _lane(extra))))
+                result = score(_input(lanes=(*BOTH_LANES_CLEAN, _lane(extra))))
                 self.assertEqual(result.score, Risk.MED)
                 self.assertIn("evidence-unbound:unknown", _codes(result))
-
-
-REPO_ROOT = pathlib.Path(__file__).resolve().parents[6]
 
 
 @functools.cache
 def _lane_config():
     """This repository's live pr-merge config, read once: the file does not
     change during a run."""
-    import babysit_merge_policy
 
     def file_at(path, _sha):
         found = REPO_ROOT / path
@@ -1279,6 +1276,10 @@ MARKET_BASE = (
 )
 
 
+def _plugin_with(entry: str) -> str:
+    return PLUGIN_BASE.replace('"name": "foo",', f'"name": "foo", {entry},')
+
+
 def _manifest_change(path, before, after, **kw):
     return _file(path, contents=(before, after), **kw)
 
@@ -1300,9 +1301,7 @@ class ManifestTests(unittest.TestCase):
             PLUGIN_BASE.replace("1.0.0", "1.1.0"),
             PLUGIN_BASE.replace("Foo.", "Foo, reworded."),
             PLUGIN_BASE.replace('"default": true', '"default": false'),
-            PLUGIN_BASE.replace(
-                '"name": "foo",', '"name": "foo", "dependencies": ["bar"],'
-            ),
+            _plugin_with('"dependencies": ["bar"]'),
             PLUGIN_BASE.replace('"version": "1.0.0", ', ""),
         ):
             with self.subTest(after=after):
@@ -1318,15 +1317,11 @@ class ManifestTests(unittest.TestCase):
 
     def test_an_executable_key_holds(self):
         for after in (
-            PLUGIN_BASE.replace(
-                '"name": "foo",', '"name": "foo", "hooks": "./h.json",'
-            ),
-            PLUGIN_BASE.replace('"name": "foo",', '"name": "foo", "mcpServers": {},'),
-            PLUGIN_BASE.replace(
-                '"name": "foo",', '"name": "foo", "experimental": {"monitors": []},'
-            ),
-            PLUGIN_BASE.replace('"name": "foo",', '"name": "foo", "lspServers": {},'),
-            PLUGIN_BASE.replace('"name": "foo",', '"name": "foo", "monitors": [],'),
+            _plugin_with('"hooks": "./h.json"'),
+            _plugin_with('"mcpServers": {}'),
+            _plugin_with('"experimental": {"monitors": []}'),
+            _plugin_with('"lspServers": {}'),
+            _plugin_with('"monitors": []'),
         ):
             with self.subTest(after=after):
                 self.assertEqual(
@@ -1334,9 +1329,7 @@ class ManifestTests(unittest.TestCase):
                 )
 
     def test_the_floor_switch_off_skips_the_review_and_reports_it(self):
-        after = PLUGIN_BASE.replace(
-            '"name": "foo",', '"name": "foo", "hooks": "./h.json",'
-        )
+        after = _plugin_with('"hooks": "./h.json"')
         change = _manifest_change(MANIFEST, PLUGIN_BASE, after)
         for on, held in ((True, (self.REVIEW,)), (False, ())):
             with self.subTest(high_floor=on):
@@ -1369,7 +1362,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("high-path:**/.claude-plugin/**", codes)
 
     def test_unreadable_malformed_or_duplicate_sides_hold(self):
-        duplicate = PLUGIN_BASE.replace('"name": "foo",', '"name": "foo", "name": "x",')
+        duplicate = _plugin_with('"name": "x"')
         for before, after in (
             (PLUGIN_BASE, "{"),
             ("not json", PLUGIN_BASE),
@@ -1389,7 +1382,7 @@ class ManifestTests(unittest.TestCase):
     def test_an_added_plugin_manifest_holds_only_with_an_executable_key(self):
         added = {"status": "added", "previous_mode": None}
         self.assertEqual(self._codes(MANIFEST, None, PLUGIN_BASE, **added), ())
-        hooked = PLUGIN_BASE.replace('"name": "foo",', '"name": "foo", "hooks": {},')
+        hooked = _plugin_with('"hooks": {}')
         self.assertEqual(self._codes(MANIFEST, None, hooked, **added), (self.REVIEW,))
 
     def test_a_removed_or_renamed_manifest_holds(self):
@@ -1470,6 +1463,8 @@ class PersonReasonsTests(unittest.TestCase):
     reason by judging again. Owner decision 2026-10-30 (#11020): a high path
     is not a person's, and only a CRITICAL security finding is."""
 
+    NO_PATCH: ClassVar = {"has_patch": False, "additions": 0, "deletions": 0}
+
     def test_person_reasons_are_security_trust_cost_and_a_capped_listing(self):
         person = (
             "security-finding",
@@ -1517,7 +1512,7 @@ class PersonReasonsTests(unittest.TestCase):
         widened = _edit(ACTORS, BASE_ACTORS, after)
         result = score(_input(files=(widened,), high_floor=False))
         self.assertEqual(
-            [r.code for r in diff_risk.person_reasons(holding(result))],
+            _person_codes(result),
             ["trust-gate:trusted-actors"],
         )
 
@@ -1529,7 +1524,7 @@ class PersonReasonsTests(unittest.TestCase):
             return score(_input(lanes=(_lane("claude-review"), lane)))
 
         self.assertEqual(
-            [r.code for r in diff_risk.person_reasons(holding(security(1)))],
+            _person_codes(security(1)),
             ["security-finding"],
         )
         important = security(0)
@@ -1551,14 +1546,14 @@ class PersonReasonsTests(unittest.TestCase):
             )
         )
         self.assertEqual(
-            [r.code for r in diff_risk.person_reasons(holding(finding))],
+            _person_codes(finding),
             ["security-finding"],
         )
 
     def test_a_carried_security_finding_on_an_unbound_lane_holds_for_a_person(self):
         lane = LaneEvidence("claude-security-review", False, "no-run", None, False, 2)
         result = score(_input(lanes=(BOTH_LANES_CLEAN[0], lane)))
-        codes = [r.code for r in diff_risk.person_reasons(holding(result))]
+        codes = _person_codes(result)
         self.assertEqual(codes, ["security-finding"])
 
     def test_a_size_reason_holds_nothing_so_no_one_is_needed(self):
@@ -1582,7 +1577,7 @@ class PersonReasonsTests(unittest.TestCase):
         for path in (".github/scripts/pr-unblock/x.mjs", "scripts/x.sh", "data.bin"):
             with self.subTest(path):
                 result = score(_input(files=(_file(path, has_patch=False),)))
-                persons = [r.code for r in diff_risk.person_reasons(holding(result))]
+                persons = _person_codes(result)
                 self.assertIn(f"unreviewed-patch:{path}", persons)
                 self.assertNotIn(f"no-patch:{path}", _codes(result))
         for path in ("docs/a.PNG", "fonts/x.woff2", "paper.pdf"):
@@ -1606,7 +1601,7 @@ class PersonReasonsTests(unittest.TestCase):
                     _file(path, has_patch=False), diff_read=diff_read
                 )
                 result = score(_input(files=(changed,)))
-                persons = [r.code for r in diff_risk.person_reasons(holding(result))]
+                persons = _person_codes(result)
                 self.assertIn(f"unreviewed-patch:{path}", persons)
                 self.assertNotIn(f"no-patch:{path}", _codes(result))
 
@@ -1623,7 +1618,6 @@ class PersonReasonsTests(unittest.TestCase):
 
     def test_a_no_patch_file_with_no_unread_content_is_a_mergeable_med(self):
         blob = "a" * 40
-        no_patch = {"has_patch": False, "additions": 0, "deletions": 0}
         for name, changed in (
             (
                 "git mv",
@@ -1632,7 +1626,7 @@ class PersonReasonsTests(unittest.TestCase):
                         "scripts/new.sh",
                         status="renamed",
                         previous_path="scripts/old.sh",
-                        **no_patch,
+                        **self.NO_PATCH,
                     ),
                     blob=blob,
                     previous_blob=blob,
@@ -1647,7 +1641,7 @@ class PersonReasonsTests(unittest.TestCase):
                         previous_path="scripts/old.sh",
                         mode="100755",
                         previous_mode="100755",
-                        **no_patch,
+                        **self.NO_PATCH,
                     ),
                     blob=blob,
                     previous_blob=blob,
@@ -1656,14 +1650,14 @@ class PersonReasonsTests(unittest.TestCase):
             (
                 "empty added",
                 dataclasses.replace(
-                    _file("scripts/x.sh", status="added", **no_patch),
+                    _file("scripts/x.sh", status="added", **self.NO_PATCH),
                     blob=diff_risk.EMPTY_BLOB,
                 ),
             ),
             (
                 "empty removed",
                 dataclasses.replace(
-                    _file("scripts/x.sh", status="removed", **no_patch),
+                    _file("scripts/x.sh", status="removed", **self.NO_PATCH),
                     blob=diff_risk.EMPTY_BLOB,
                 ),
             ),
@@ -1674,7 +1668,7 @@ class PersonReasonsTests(unittest.TestCase):
                         "scripts/x.sh",
                         status="changed",
                         previous_mode="100755",
-                        **no_patch,
+                        **self.NO_PATCH,
                     ),
                     blob=blob,
                     previous_blob=blob,
@@ -1688,14 +1682,13 @@ class PersonReasonsTests(unittest.TestCase):
 
     def test_a_no_patch_file_that_may_carry_unread_content_holds_for_a_person(self):
         blob, other = "a" * 40, "b" * 40
-        no_patch = {"has_patch": False, "additions": 0, "deletions": 0}
         renamed = _file(
             "scripts/new.sh",
             status="renamed",
             previous_path="scripts/old.sh",
-            **no_patch,
+            **self.NO_PATCH,
         )
-        added = _file("scripts/new.sh", status="added", **no_patch)
+        added = _file("scripts/new.sh", status="added", **self.NO_PATCH)
         for name, changed in (
             ("bytes changed", dataclasses.replace(renamed, blob=other, previous_blob=blob)),
             ("copied", dataclasses.replace(renamed, status="copied", blob=blob, previous_blob=blob)),
@@ -1707,28 +1700,27 @@ class PersonReasonsTests(unittest.TestCase):
         ):  # fmt: skip
             with self.subTest(name):
                 result = score(_input(files=(changed,)))
-                persons = [r.code for r in diff_risk.person_reasons(holding(result))]
+                persons = _person_codes(result)
                 self.assertIn("unreviewed-patch:scripts/new.sh", persons)
                 self.assertNotIn("no-patch:scripts/new.sh", _codes(result))
 
     def test_a_path_listed_twice_holds_when_either_entry_does(self):
         blob = "a" * 40
-        no_patch = {"has_patch": False, "additions": 0, "deletions": 0}
         clean = dataclasses.replace(
-            _file("scripts/x.sh", **no_patch), blob=blob, previous_blob=blob
+            _file("scripts/x.sh", **self.NO_PATCH), blob=blob, previous_blob=blob
         )
         unread = dataclasses.replace(clean, blob="b" * 40)
         for files in ((clean, unread), (unread, clean)):
             with self.subTest([f.blob for f in files]):
                 result = score(_input(files=files))
-                persons = [r.code for r in diff_risk.person_reasons(holding(result))]
+                persons = _person_codes(result)
                 self.assertIn("unreviewed-patch:scripts/x.sh", persons)
                 self.assertNotIn("no-patch:scripts/x.sh", _codes(result))
 
     def test_a_listing_past_the_files_api_cap_holds_for_a_person(self):
         capped = score(_input(files_complete=False, files_capped=True))
         self.assertEqual(
-            [r.code for r in diff_risk.person_reasons(holding(capped))],
+            _person_codes(capped),
             ["files-capped"],
         )
         unread = score(_input(files_complete=False))
@@ -1929,7 +1921,14 @@ def _floor_sample(glob):
     return glob.removeprefix("**/").replace("**", "x.mjs").replace("*", "")
 
 
-_REPO = pathlib.Path(__file__).resolve().parents[6]
+@functools.cache
+def _sync_hold_floor():
+    spec = importlib.util.spec_from_file_location(
+        "sync_hold_floor", REPO_ROOT / "scripts/sync-hold-floor.py"
+    )
+    sync = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sync)
+    return sync
 
 
 def _credentialed(text: str) -> bool:
@@ -1987,12 +1986,20 @@ class CredentialedWorkflowsAreGate(unittest.TestCase):
     def gate(self):
         return {g for g, c in FLOOR.classes if c == "gate"}
 
+    def assert_gate(
+        self, text: str, gated: tuple[str, ...] = (), ungated: tuple[str, ...] = ()
+    ) -> None:
+        for want, extras in ((True, gated), (False, ungated)):
+            for extra in extras:
+                with self.subTest(extra):
+                    self.assertIs(diff_risk.gated_workflow("x", text + extra), want)
+
     def test_the_gate_is_exactly_the_credentialed_and_review_workflows(self):
-        found = sorted((_REPO / ".github/workflows").glob("*.yml"))
+        found = sorted((REPO_ROOT / ".github/workflows").glob("*.yml"))
         self.assertGreater(len(found), 20)
         held_count = 0
         for wf in found:
-            path = wf.relative_to(_REPO).as_posix()
+            path = wf.relative_to(REPO_ROOT).as_posix()
             want = (
                 wf.stem.startswith("pr-review")
                 or wf.stem == "pr-require-checks"
@@ -2042,28 +2049,27 @@ class CredentialedWorkflowsAreGate(unittest.TestCase):
     def test_a_secret_moves_an_ungated_workflow_into_the_gate(self):
         text = "name: x\non: push\npermissions:\n  contents: write\njobs:\n  a:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo ${{ secrets.GITHUB_TOKEN }}\n"
         self.assertFalse(diff_risk.gated_workflow("x", text))
-        for added in (
-            "      - run: echo ${{ secrets.DEPLOY_KEY }}\n",
-            "      - run: echo ${{ toJSON(secrets) }}\n",
-            "      - env:\n          ALL: ${{ secrets.* }}\n",
-            "      - run: echo ${{ secrets['DEPLOY'] }}\n",
-            "      - run: echo ${{ format('{0}', secrets.DEPLOY_KEY) }}\n",
-            "      - run: echo ${{ github.x == '}' || secrets.DEPLOY_KEY }}\n",
-            "      - run: |\n          echo ${{ format('{0}',\n            secrets.DEPLOY_KEY) }}\n",
-            "    if: toJSON(secrets) != ''\n",
-            "    permissions: write-all\n",
-            "      - uses: ./.base/.github/actions/request-lane-token # zizmor: ignore[x]\n",
-            "    permissions:\n      id-token: write\n",
-        ):
-            with self.subTest(added):
-                self.assertTrue(diff_risk.gated_workflow("x", text + added))
-        for plain in (
-            "      - run: echo ${{ secrets['github_token'] }}\n",
-            "      - name: Scan for secrets\n",
-            "    if: ${{ contains(x, 'test-windows-secrets') }}\n",
-        ):
-            with self.subTest(plain):
-                self.assertFalse(diff_risk.gated_workflow("x", text + plain))
+        self.assert_gate(
+            text,
+            gated=(
+                "      - run: echo ${{ secrets.DEPLOY_KEY }}\n",
+                "      - run: echo ${{ toJSON(secrets) }}\n",
+                "      - env:\n          ALL: ${{ secrets.* }}\n",
+                "      - run: echo ${{ secrets['DEPLOY'] }}\n",
+                "      - run: echo ${{ format('{0}', secrets.DEPLOY_KEY) }}\n",
+                "      - run: echo ${{ github.x == '}' || secrets.DEPLOY_KEY }}\n",
+                "      - run: |\n          echo ${{ format('{0}',\n            secrets.DEPLOY_KEY) }}\n",
+                "    if: toJSON(secrets) != ''\n",
+                "    permissions: write-all\n",
+                "      - uses: ./.base/.github/actions/request-lane-token # zizmor: ignore[x]\n",
+                "    permissions:\n      id-token: write\n",
+            ),
+            ungated=(
+                "      - run: echo ${{ secrets['github_token'] }}\n",
+                "      - name: Scan for secrets\n",
+                "    if: ${{ contains(x, 'test-windows-secrets') }}\n",
+            ),
+        )
         self.assertFalse(
             diff_risk.gated_workflow(
                 "x",
@@ -2107,61 +2113,50 @@ class CredentialedWorkflowsAreGate(unittest.TestCase):
 
     def test_a_hash_inside_quotes_or_a_block_scalar_hides_no_secret(self):
         text = "name: x\non: push\njobs:\n  a:\n    runs-on: ubuntu-24.04\n    steps:\n"
-        for added in (
-            '      - run: echo "a #b ${{ secrets.DEPLOY }}"\n',
-            "      - run: echo 'a #b ${{ secrets.DEPLOY }}'\n",
-            '      - env:\n          K: "a #b ${{ secrets.DEPLOY }}"\n',
-            '      - run: "echo a\n          #b ${{ secrets.DEPLOY }}"\n',
-            "      - run: |\n          echo a #b ${{ secrets.DEPLOY }}\n",
-            "      - run: >-\n          echo a\n          # ${{ secrets.DEPLOY }}\n",
-            "      - name: y\n        run: |\n          echo a #b ${{ secrets.DEPLOY }}\n",
-            "      - run: &s |\n          echo a #b ${{ secrets.DEPLOY }}\n",
-            "      - run: !!str |\n          echo a #b ${{ secrets.DEPLOY }}\n",
-            '      - env:\n          K: &k "a\n            #b ${{ secrets.DEPLOY }}"\n',
-            '    env: {"K":"x\n      #b ${{ secrets.DEPLOY }}"}\n',
-            "    env: {'K' :'x\n      #b ${{ secrets.DEPLOY }}'}\n",
-        ):
-            with self.subTest(added):
-                self.assertTrue(diff_risk.gated_workflow("x", text + added))
-        for plain in (
-            "      # ${{ secrets.DEPLOY }}\n      - run: echo a\n",
-            "      - run: echo a # ${{ secrets.DEPLOY }}\n",
-            "      - run: 'echo a' # ${{ secrets.DEPLOY }}\n",
-            "      - run: |\n          echo a\n        env: {} # ${{ secrets.DEPLOY }}\n",
-        ):
-            with self.subTest(plain):
-                self.assertFalse(diff_risk.gated_workflow("x", text + plain))
+        self.assert_gate(
+            text,
+            gated=(
+                '      - run: echo "a #b ${{ secrets.DEPLOY }}"\n',
+                "      - run: echo 'a #b ${{ secrets.DEPLOY }}'\n",
+                '      - env:\n          K: "a #b ${{ secrets.DEPLOY }}"\n',
+                '      - run: "echo a\n          #b ${{ secrets.DEPLOY }}"\n',
+                "      - run: |\n          echo a #b ${{ secrets.DEPLOY }}\n",
+                "      - run: >-\n          echo a\n          # ${{ secrets.DEPLOY }}\n",
+                "      - name: y\n        run: |\n          echo a #b ${{ secrets.DEPLOY }}\n",
+                "      - run: &s |\n          echo a #b ${{ secrets.DEPLOY }}\n",
+                "      - run: !!str |\n          echo a #b ${{ secrets.DEPLOY }}\n",
+                '      - env:\n          K: &k "a\n            #b ${{ secrets.DEPLOY }}"\n',
+                '    env: {"K":"x\n      #b ${{ secrets.DEPLOY }}"}\n',
+                "    env: {'K' :'x\n      #b ${{ secrets.DEPLOY }}'}\n",
+            ),
+            ungated=(
+                "      # ${{ secrets.DEPLOY }}\n      - run: echo a\n",
+                "      - run: echo a # ${{ secrets.DEPLOY }}\n",
+                "      - run: 'echo a' # ${{ secrets.DEPLOY }}\n",
+                "      - run: |\n          echo a\n        env: {} # ${{ secrets.DEPLOY }}\n",
+            ),
+        )
 
     def test_the_generator_puts_a_newly_credentialed_workflow_on_the_floor(self):
-        import importlib.util
-        import shutil
-        import tempfile
-
-        spec = importlib.util.spec_from_file_location(
-            "sync_hold_floor", _REPO / "scripts/sync-hold-floor.py"
-        )
-        sync = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(sync)
+        sync = _sync_hold_floor()
         with tempfile.TemporaryDirectory() as tmp:
             workflows = pathlib.Path(tmp)
-            for wf in (_REPO / ".github/workflows").glob("*.yml"):
+            for wf in (REPO_ROOT / ".github/workflows").glob("*.yml"):
                 shutil.copy(wf, workflows / wf.name)
             plain = workflows / "pr-test-platforms.yml"
             self.assertNotIn(".github/workflows/pr-test-platforms.yml", self.gate())
             plain.write_text(
                 plain.read_text() + "\n# added\nenv:\n  K: ${{ secrets.NEW_KEY }}\n"
             )
-            original = sync.WORKFLOWS
-            sync.WORKFLOWS = workflows
-            try:
+            with mock.patch.object(sync, "WORKFLOWS", workflows):
                 rows = dict(sync.floor_classes())
-            finally:
-                sync.WORKFLOWS = original
             self.assertEqual(
                 rows.get(".github/workflows/pr-test-platforms.yml"), "gate"
             )
 
     def test_dropping_a_review_workflow_from_the_class_fails_the_check(self):
+        sync = _sync_hold_floor()
+        text = PIPELINE.read_text()
         for name in (
             "on-pull-request-review",
             "on-work-implement",
@@ -2170,16 +2165,8 @@ class CredentialedWorkflowsAreGate(unittest.TestCase):
             path = f".github/workflows/{name}.yml"
             with self.subTest(name):
                 self.assertIn(path, self.gate())
-                text = (_REPO / "docs/conventions/pr-pipeline.yaml").read_text()
                 row = f'      - glob: "{path}"\n        class: gate\n'
                 self.assertIn(row, text)
-                import importlib.util
-
-                spec = importlib.util.spec_from_file_location(
-                    "sync_hold_floor", _REPO / "scripts/sync-hold-floor.py"
-                )
-                sync = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(sync)
                 tampered = text.replace(row, "")
                 self.assertNotEqual(
                     sync.generate(sync.PIPELINE, tampered),
@@ -2223,10 +2210,6 @@ class ReviewClearedFloorTests(unittest.TestCase):
     no open finding; a `trust` or `gate` path holds whatever the review
     says."""
 
-    def _score(self, path, security):
-        lanes = (_lane("claude-review"), *security)
-        return score(_input(files=(_file(path),), lanes=lanes))
-
     def test_a_clean_bound_security_review_clears_each_enforcement_path(self):
         self.assertTrue(FLOOR.review)
         raised = [g for g in FLOOR.review if g in FLOOR.high]
@@ -2239,7 +2222,7 @@ class ReviewClearedFloorTests(unittest.TestCase):
             with self.subTest(glob):
                 path = glob.replace("**", "x.md")
                 self.assertTrue(diff_risk.glob_match(glob, path))
-                result = self._score(path, (_lane("claude-security-review"),))
+                result = _score_path(path, (_lane("claude-security-review"),))
                 self.assertEqual(result.score, Risk.LOW, _codes(result))
                 self.assertFalse(holds(result))
 
@@ -2272,7 +2255,7 @@ class ReviewClearedFloorTests(unittest.TestCase):
         path = B + "babysit_verify_evidence.py"
         for name, lanes in cases.items():
             with self.subTest(name):
-                result = self._score(path, lanes)
+                result = _score_path(path, lanes)
                 self.assertIn(f"review-path:{path}", _codes(result))
                 self.assertTrue(holds(result))
 
@@ -2283,7 +2266,7 @@ class ReviewClearedFloorTests(unittest.TestCase):
         self.assertIn(f"review-path:{path}", _codes(result))
 
     def test_the_review_hold_is_not_a_person_code(self):
-        result = self._score(B + "babysit_gh.py", ())
+        result = _score_path(B + "babysit_gh.py", ())
         codes = [c for c in _codes(result) if c.startswith("review-path:")]
         self.assertEqual(codes, [f"review-path:{B}babysit_gh.py"])
         self.assertFalse(any(c.startswith("high-") for c in _codes(result)))
@@ -2292,7 +2275,7 @@ class ReviewClearedFloorTests(unittest.TestCase):
     def test_each_gate_and_trust_path_holds_even_with_a_clean_review(self):
         for glob in FLOOR.high:
             with self.subTest(glob):
-                result = self._score(
+                result = _score_path(
                     _floor_sample(glob), (_lane("claude-security-review"),)
                 )
                 self.assertIn(f"high-path:{glob}", _codes(result))
@@ -2346,14 +2329,15 @@ class AuthorReviewedGatePathTests(unittest.TestCase):
     )
     PIPELINE = "docs/conventions/pr-pipeline.yaml"
 
-    def _score(self, path, security, reviewed=_UNSET, **changes):
-        lanes = (_lane("claude-review"), *security)
+    def _score(
+        self,
+        path: str,
+        security: tuple[LaneEvidence, ...],
+        reviewed: Any = _UNSET,
+        **changes: Any,
+    ) -> diff_risk.RiskResult:
         reviewed = frozenset({path}) if reviewed is _UNSET else reviewed
-        return score(
-            _input(
-                files=(_file(path),), lanes=lanes, author_reviewed=reviewed, **changes
-            )
-        )
+        return _score_path(path, security, author_reviewed=reviewed, **changes)
 
     def test_a_clean_bound_security_review_clears_a_reviewed_gate_path(self):
         result = self._score(self.GATE, (_lane("claude-security-review"),))
@@ -2365,7 +2349,7 @@ class AuthorReviewedGatePathTests(unittest.TestCase):
         result = score(
             _input(
                 files=tuple(_file(p) for p in paths),
-                lanes=(_lane("claude-review"), _lane("claude-security-review")),
+                lanes=BOTH_LANES_CLEAN,
                 author_reviewed=frozenset(paths),
             )
         )
@@ -2518,17 +2502,13 @@ class LaneSourceReviewPathTests(unittest.TestCase):
 
     PATH = B + "babysit_whole_review.py"
 
-    def _score(self, security):
-        lanes = (_lane("claude-review"), security)
-        return score(_input(files=(_file(self.PATH),), lanes=lanes))
-
     def test_an_unbound_review_holds_as_the_lanes(self):
         for reason in ("lane-source-changed", "no-run", "evidence-error", None):
             with self.subTest(reason):
                 security = _lane(
                     "claude-security-review", bound=False, unbound_reason=reason
                 )
-                result = self._score(security)
+                result = _score_path(self.PATH, (security,))
                 self.assertIn(f"review-path:{self.PATH}", _codes(result))
                 self.assertTrue(holds(result))
                 self.assertEqual(
@@ -2541,7 +2521,7 @@ class LaneSourceReviewPathTests(unittest.TestCase):
                 )
 
     def test_a_clean_bound_review_clears_it(self):
-        result = self._score(_lane("claude-security-review"))
+        result = _score_path(self.PATH, (_lane("claude-security-review"),))
         self.assertNotIn(f"review-path:{self.PATH}", _codes(result))
         self.assertFalse(holds(result))
 

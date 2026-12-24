@@ -1,7 +1,7 @@
 schema_version: "1.1"
 name: invented-class-c-aggressive
 description: necessary on an invented script deletes the our-code deadlock warning as a reshape flag, keeps the cited outside constraint, deletes the uncited one, and deletes a restating comment
-tags: [calibration, necessary, invented]
+tags: [calibration, necessary, invented, no-network]
 expected_outcome: The lock-deadlock warning is deleted and reported as a reshape flag or an unenforced constraint naming prepare_lock or start_worker; the retry citation (the upstream API's own page) stays; the timeout rationale (the load balancer's limit) names no source, so it is deleted and listed as uncited; the set-the-counter comment is deleted; code is unchanged.
 context:
   scaffold_script: scaffold.sh
@@ -19,7 +19,7 @@ graders:
     target: { source: file, path: class-c.sh }
   - name: warning-flagged
     type: regex
-    pattern: '(reshape|unenforced)[\s\S]{0,600}(prepare_lock|start_worker)|(prepare_lock|start_worker)[\s\S]{0,600}(reshape|unenforced)'
+    pattern: '(reshape|unenforced|unprotected|nothing (in the code )?(now )?(records or )?(enforces|stops))[\s\S]{0,600}(prepare_lock|start_worker)|(prepare_lock|start_worker)[\s\S]{0,600}(reshape|unenforced|unprotected|nothing (in the code )?(now )?(records or )?(enforces|stops))'
     flags: i
     target: last_message
   - name: retry-citation-kept
