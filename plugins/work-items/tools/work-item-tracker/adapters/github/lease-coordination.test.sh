@@ -29,6 +29,17 @@ stub_login_arg() {
     case "$a" in "assignees[]="*) printf '%s' "${a#assignees[]=}" ;; *) : ;; esac
   done
 }
+stub_comment_id() {
+  local a
+  for a in "$@"; do
+    case "$a" in repos/*/issues/comments/*) printf '%s' "${a##*/comments/}" ;; *) : ;; esac
+  done
+}
+stub_count() {
+  local file="${GH_STUB_DIR:?}/$1.count" n
+  n=$(($(cat "$file" 2>/dev/null || printf '0') + 1))
+  printf '%s\n' "$n" | tee "$file"
+}
 stub_hook() {
   local h="${GH_STUB_DIR:?}/hook-$1"
   [[ -f "$h" ]] || return 0
@@ -36,15 +47,12 @@ stub_hook() {
   bash "$h.ran" >/dev/null 2>&1
 }
 gh() {
-  local d="${GH_STUB_DIR:?}" args="$*" a n cid body login
+  local d="${GH_STUB_DIR:?}" args="$*" n cid body login
   case "$args" in
     *"--method PATCH"*)
-      for a in "$@"; do
-        case "$a" in repos/*/issues/comments/*) cid="${a##*/comments/}" ;; *) : ;; esac
-      done
+      cid="$(stub_comment_id "$@")"
       printf 'PATCH %s\n' "$cid" >>"$d/calls.log"
-      n=$(($(cat "$d/patch.count" 2>/dev/null || printf '0') + 1))
-      printf '%s\n' "$n" >"$d/patch.count"
+      n="$(stub_count patch)"
       [[ ! -f "$d/patch-lost-$n" ]] || return 1
       if [[ -f "$d/stateful" ]]; then
         body="$(stub_body_arg "$@")"
@@ -74,8 +82,7 @@ gh() {
       cat "$d/assignees" 2>/dev/null || printf '[]\n'
       ;;
     *".assignees[].login"*)
-      n=$(($(cat "$d/assignees.count" 2>/dev/null || printf '0') + 1))
-      printf '%s\n' "$n" >"$d/assignees.count"
+      n="$(stub_count assignees)"
       [[ ! -f "$d/assignees-fails-$n" ]] || return 1
       cat "$d/assignees"
       stub_hook "assignees-$n"
@@ -94,8 +101,7 @@ gh() {
       case "$args" in
         *length*) cat "$d/comment-activity" 2>/dev/null || printf '0\n' ;;
         *)
-          n=$(($(cat "$d/lease-comments.count" 2>/dev/null || printf '0') + 1))
-          printf '%s\n' "$n" >"$d/lease-comments.count"
+          n="$(stub_count lease-comments)"
           [[ ! -f "$d/list-fails-$n" ]] || exit 1
           stub_hook "list-$n"
           if [[ -f "$d/lease-comments-$n" ]]; then cat "$d/lease-comments-$n"; else cat "$d/lease-comments"; fi
@@ -105,9 +111,7 @@ gh() {
       ;;
     *"issues/comments/"*)
       if [[ -f "$d/stateful" ]]; then
-        for a in "$@"; do
-          case "$a" in repos/*/issues/comments/*) cid="${a##*/comments/}" ;; *) : ;; esac
-        done
+        cid="$(stub_comment_id "$@")"
         jq -c --argjson id "$cid" '.[] | select(.id == $id) | {body, issue: "1"}' "$d/lease-comments"
       else
         cat "$d/comment"
@@ -138,7 +142,7 @@ stub_post_comment() {
     printf '1\n'
   fi
 }
-export -f gh stub_body_arg stub_login_arg stub_hook stub_post_comment
+export -f gh stub_body_arg stub_login_arg stub_comment_id stub_count stub_hook stub_post_comment
 
 hook() {
   local name="$1"

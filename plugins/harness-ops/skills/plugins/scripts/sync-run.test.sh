@@ -13,32 +13,9 @@ TEST_TMPDIR="$SUITE_TMPDIR"
 trap 'rm -rf "$SUITE_TMPDIR"' EXIT
 mkdir "$SUITE_TMPDIR/planted" && cd "$SUITE_TMPDIR/planted" || exit 2
 for module in "$SCRIPT_DIR"/*.jq; do echo planted >"${module##*/}"; done
-FAILED=0
-CASE_NUM=0
 
-pass() { printf 'PASS: %s\n' "$1"; }
-fail() {
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  detail: %s\n' "$1" "$2" >&2
-}
-assert_eq() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected: $2, actual: $3"; fi
-}
-assert_exit() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected exit $2, got $3"; fi
-}
-assert_contains() {
-  case "$2" in
-    *"$3"*) pass "$1" ;;
-    *) fail "$1" "expected to contain: $3 — got: $2" ;;
-  esac
-}
-assert_not_contains() {
-  case "$2" in
-    *"$3"*) fail "$1" "expected not to contain: $3 — got: $2" ;;
-    *) pass "$1" ;;
-  esac
-}
+# shellcheck source=plugins/harness-ops/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
 if ! command -v jq >/dev/null 2>&1; then
   echo "SKIP: jq not installed" >&2
@@ -46,9 +23,27 @@ if ! command -v jq >/dev/null 2>&1; then
 fi
 
 new_case_dir() {
-  local case_dir="$TEST_TMPDIR/case-$CASE_NUM"
-  mkdir -p "$case_dir/catalog" "$case_dir/journal" "$case_dir/stubs"
-  echo "$case_dir"
+  local n=1
+  while [[ -e "$TEST_TMPDIR/case-$n" ]]; do n=$((n + 1)); done
+  mkdir -p "$TEST_TMPDIR/case-$n"/{catalog,journal,stubs}
+  echo "$TEST_TMPDIR/case-$n"
+}
+
+clone_case() {
+  local dir
+  dir=$(new_case_dir)
+  cp -R "$1"/. "$dir"/
+  : >"$dir/claude.log"
+  : >"$dir/cc.log"
+  : >"$dir/normalize.log"
+  github_market "$dir" "${2:-}"
+  echo "$dir"
+}
+
+link_worktree() {
+  mkdir -p "$1" "$2"
+  printf 'gitdir: %s\n' "$2" >"$1/.git"
+  printf '../..\n' >"$2/commondir"
 }
 
 write() { printf '%s' "$2" >"$1"; }
@@ -385,6 +380,11 @@ run_sync() {
 
 STEPS_TABLE="$SCRIPT_DIR/steps.json"
 step_names() { jq -r --arg mode "${1:-}" '[.[] | select($mode == "" or (.modes | index($mode))) | .name] | join(" ")' "$STEPS_TABLE"; }
+assert_steps_sum() {
+  assert_eq "$1: the steps plus unattributed sum to the marketplace total" "true" \
+    "$(jq -r --slurpfile s "$STEPS_TABLE" '.marketplaces[0].timings as $t | [($s[0][].name | $t[.]), $t.unattributed]
+      | map(select(. != null)) | (add // 0) - $t.total | . < 0.0015 and . > -0.0015' <<<"$2")"
+}
 assert_steps_ran() {
   local label="$1" digest="$2" mode="$3" skipped=" ${4:-} " name expected=""
   for name in $(step_names "$mode"); do
@@ -393,9 +393,7 @@ assert_steps_ran() {
   assert_eq "$label: the timed steps are the table's $mode steps that ran" "$expected" \
     "$(jq -r --slurpfile s "$STEPS_TABLE" '.marketplaces[0].timings as $t
       | [$s[0][].name | select($t[.] != null)] | join(" ")' <<<"$digest")"
-  assert_eq "$label: the steps plus unattributed sum to the marketplace total" "true" \
-    "$(jq -r --slurpfile s "$STEPS_TABLE" '.marketplaces[0].timings as $t | [($s[0][].name | $t[.]), $t.unattributed]
-      | map(select(. != null)) | (add // 0) - $t.total | . < 0.0015 and . > -0.0015' <<<"$digest")"
+  assert_steps_sum "$label" "$digest"
 }
 
 GOLDEN_DIR="$SCRIPT_DIR/fixtures/render"
@@ -411,6 +409,7 @@ report_of() {
   REPORT_RC=$?
   REPORT_DIGEST=$(printf '%s\n' "$out" | head -n 1)
   run_dir=$(jq -r '.run_dir' <<<"$REPORT_DIGEST" 2>/dev/null)
+  REPORT_RAW=$out
   REPORT_TEXT=$(printf '%s\n' "$out" | tail -n +3 | normalize_report "$run_dir" "$case_dir")
 }
 assert_golden() {
@@ -419,13 +418,15 @@ assert_golden() {
     printf '%s\n' "$actual" >"$golden"
   fi
   if [[ ! -f "$golden" ]]; then
-    fail "$label" "no golden at $golden; actual report follows:"$'\n'"$actual"
+    printf '%s\n' "$actual" >&2
+    fail "$label" "a golden at $golden" "no such file; the actual report is above"
     return 0
   fi
   if d=$(diff -u "$golden" <(printf '%s\n' "$actual")); then
     pass "$label"
   else
-    fail "$label" "report differs from $golden:"$'\n'"$d"
+    printf '%s\n' "$d" >&2
+    fail "$label" "the report in $golden" "the diff above"
   fi
 }
 golden_fixture() {
@@ -460,7 +461,6 @@ offer_fixture() {
 }
 render_digest() { jq -r -f "$SCRIPT_DIR/render-report.jq" | tr -d '\r'; }
 
-needs_policy=none
 needs_digest() {
   jq -n --arg mode "$1" --arg policy "$needs_policy" --argjson patch "$2" \
     --slurpfile contract "$SCRIPT_DIR/digest-contract.json" '
@@ -484,12 +484,8 @@ seed_clone() {
 }
 
 case_core_sync_audit() {
-  EXTRA_ENV=()
-  needs_policy=none
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   user_alpha_fixture "$case_dir" 0.3.0 0.1.0
-  EXTRA_ENV=()
   out=$(run_sync "$case_dir" --marketplace market1 --audit --install-new sometimes)
   assert_eq "invalid policy: a real word other than all, none or ask falls back to ask and is named" \
     "ask sometimes" "$(jq -r '"\(.install_new) \(.install_new_invalid)"' <<<"$out")"
@@ -540,7 +536,6 @@ case_core_sync_audit() {
     "$(jq -r '.marketplaces[0].timings.pre_refresh_read | type' <<<"$out")"
   assert_steps_ran "audit" "$out" audit "marketplace_update install_enable"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   user_alpha_fixture "$case_dir" 0.3.0 0.1.0
   EXTRA_ENV=(CLAUDE_STUB_NEW_VERSION=0.3.0)
@@ -571,18 +566,17 @@ case_core_sync_audit() {
   assert_eq "sync: the digest is also written to the run directory" "market1" \
     "$(jq -r '.marketplaces[0].name' "$(jq -r '.run_dir' <<<"$out")/digest.json")"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   user_alpha_fixture "$case_dir" 0.3.0 0.1.0
   EXTRA_ENV=(CLAUDE_STUB_UPDATE_FAIL_ID=alpha@market1)
-  out=$(run_sync "$case_dir" --marketplace market1 --journal-root "$case_dir/journal")
+  rendered=$(run_sync "$case_dir" --marketplace market1 --journal-root "$case_dir/journal" --render)
+  out=$(head -n 1 <<<"$rendered")
   assert_eq "failed update: recorded as failed" "1" \
     "$(jq -r '.marketplaces[0].user_sweep.failed | length' <<<"$out")"
   assert_eq "failed update: NOT recorded as updated" "0" \
     "$(jq -r '.marketplaces[0].user_sweep.updated | length' <<<"$out")"
   assert_eq "failed update: the CLI's own status is kept" "1" \
     "$(jq -r '.marketplaces[0].user_sweep.failed[0].rc' <<<"$out")"
-  rendered=$(run_sync "$case_dir" --marketplace market1 --journal-root "$case_dir/journal" --render)
   bullet=$(printf '%s\n' "$rendered" | tail -n +3 | grep 'update failed' || true)
   assert_contains "failed update: the bullet carries the failure reason" "$bullet" \
     "update failed (exit 1): alpha@market1 -s user: ✘ Failed to update plugin"
@@ -591,11 +585,8 @@ case_core_sync_audit() {
 }
 
 case_parallel_sweep() {
-  EXTRA_ENV=()
-  needs_policy=none
   CAPTURED_CLI_VERSION=$(tr -d '\r' <"$SCRIPT_DIR/fixtures/claude-version.txt")
   sweep_case() {
-    CASE_NUM=$((CASE_NUM + 1))
     case_dir=$(new_case_dir)
     local n installed="" catalog="" enabled=""
     for n in alpha beta delta epsilon gamma zeta; do
@@ -692,9 +683,6 @@ STUB
 }
 
 case_downgrade_and_ask_fail() {
-  EXTRA_ENV=()
-  needs_policy=none
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   catalog_plugin "$case_dir" market1 alpha 0.3.0
   catalog_plugin "$case_dir" market1 beta 0.2.0
@@ -725,7 +713,6 @@ case_downgrade_and_ask_fail() {
     "$(jq -r '.marketplaces[0].refresh.output' <<<"$out")" \
     "$(jq -r '.marketplaces[0].refresh.output' <<<"$out2")"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   user_alpha_fixture "$case_dir" 0.1.0 0.5.0
   EXTRA_ENV=()
@@ -737,16 +724,11 @@ case_downgrade_and_ask_fail() {
   assert_eq "downgrade: both versions carried for the report" "0.5.0 0.1.0" \
     "$(jq -r '.marketplaces[0].user_sweep.withheld_downgrades[0] | "\(.installed) \(.catalog)"' <<<"$out")"
 
-  CASE_NUM=$((CASE_NUM + 1))
-  case_dir2=$(new_case_dir)
-  cp -R "$case_dir"/. "$case_dir2"/
-  : >"$case_dir2/claude.log"
-  : >"$case_dir2/cc.log"
+  case_dir2=$(clone_case "$case_dir")
   write "$case_dir2/installed_plugins.json" '{
     "version": 1,
     "plugins": {"alpha@market1": [{"scope": "user", "installPath": "y", "version": "0.5.0"}]}
   }'
-  github_market "$case_dir2"
   EXTRA_ENV=(CLAUDE_STUB_NEW_VERSION=0.1.0)
   out=$(run_sync "$case_dir2" --marketplace market1 --allow-downgrade --journal-root "$case_dir2/journal")
   assert_eq "--allow-downgrade: the rollback is issued" "1" \
@@ -778,7 +760,6 @@ case_downgrade_and_ask_fail() {
   assert_eq "--allow-downgrade: and not a downgraded one" "0" \
     "$(jq -r '.marketplaces[0].downgraded | length' <<<"$out")"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   catalog_plugin "$case_dir" market1 alpha 0.2.0
   write "$case_dir/installed_plugins.json" "{\"version\": 1, \"plugins\": {\"alpha@market1\": [
@@ -802,9 +783,6 @@ case_downgrade_and_ask_fail() {
 }
 
 case_install_policies() {
-  EXTRA_ENV=()
-  needs_policy=none
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   catalog_plugin "$case_dir" market1 alpha 0.2.0
   catalog_plugin "$case_dir" market1 beta 0.2.0
@@ -871,7 +849,6 @@ case_install_policies() {
   assert_eq "--only-install: and only INSPECTED the project-scope map" "1" \
     "$(grep -c -- '--report-project' "$case_dir/normalize.log")"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   catalog_plugin "$case_dir" market1 alpha 0.1.0
   catalog_plugin "$case_dir" market1 beta 0.2.0
@@ -891,13 +868,7 @@ case_install_policies() {
   assert_eq "none: the run did not stop before Step 4" "false" \
     "$(jq -r '.marketplaces[0].stopped_before_install' <<<"$out")"
 
-  CASE_NUM=$((CASE_NUM + 1))
-  case_dir2=$(new_case_dir)
-  cp -R "$case_dir"/. "$case_dir2"/
-  : >"$case_dir2/claude.log"
-  : >"$case_dir2/cc.log"
-  : >"$case_dir2/normalize.log"
-  github_market "$case_dir2"
+  case_dir2=$(clone_case "$case_dir")
   out=$(run_sync "$case_dir2" --marketplace market1 --install-new all --journal-root "$case_dir2/journal")
   assert_eq "all: the gap is installed" "1" "$(grep -c 'plugin install beta@market1' "$case_dir2/claude.log")"
   assert_eq "all: the normalizer heals the key order the install disturbed" "1" \
@@ -909,9 +880,6 @@ case_install_policies() {
 }
 
 case_projection_and_all() {
-  EXTRA_ENV=()
-  needs_policy=none
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   user_alpha_fixture "$case_dir" 0.1.0 0.1.0
   cat >"$case_dir/stubs/fleet-state.sh" <<STUB
@@ -954,7 +922,6 @@ STUB
   assert_steps_ran "failed mid read" "$out" sync "user_sweep pre_install_read install_enable cache_content_check post_read"
   assert_eq "failed mid read: no user-scope update ran after the stop" "0" "$(grep -c 'plugin update' "$case_dir/claude.log")"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   catalog_plugin "$case_dir" market1 alpha 0.1.0
   catalog_plugin "$case_dir" market2 gamma 0.1.0
@@ -987,7 +954,6 @@ STUB
     "$(jq -r '.marketplaces[] | select(.name == "market2") | .refresh.rc' <<<"$out")"
   assert_eq "--all: the checker ran once per marketplace" "2" "$(wc -l <"$case_dir/cc.log" | tr -d ' ')"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   catalog_plugin "$case_dir" market1 alpha 0.1.0
   catalog_plugin "$case_dir" market2 gamma 0.1.0
@@ -1018,9 +984,6 @@ STUB
 }
 
 case_noop_and_self_update() {
-  EXTRA_ENV=()
-  needs_policy=none
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   catalog_plugin "$case_dir" market1 alpha 0.1.0
   catalog_plugin "$case_dir" market1 delta 0.1.0
@@ -1077,7 +1040,6 @@ case_noop_and_self_update() {
   assert_eq "enable gap: the project-scope row is reported with its path" "$ppath" \
     "$(jq -r '.marketplaces[0].project_enable_rows[0].project_path' <<<"$out")"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   catalog_plugin "$case_dir" market1 alpha 0.2.0
   ppath=$(norm_path "$case_dir")
@@ -1123,14 +1085,11 @@ case_noop_and_self_update() {
   assert_eq "misfire, re-entry: the id is not also updated" "0" \
     "$(jq -r '[.marketplaces[0].in_repo.updated[] | select(.id == "alpha@market1")] | length' <<<"$out2")"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   catalog_plugin "$case_dir" market1 alpha 0.2.0
   catalog_plugin "$case_dir" market1 beta 0.2.0
   ppath=$(norm_path "$case_dir")
-  printf 'gitdir: %s/main/.git/worktrees/wt\n' "$case_dir" >"$case_dir/.git"
-  mkdir -p "$case_dir/main/.git/worktrees/wt"
-  printf '../..\n' >"$case_dir/main/.git/worktrees/wt/commondir"
+  link_worktree "$case_dir" "$case_dir/main/.git/worktrees/wt"
   write "$case_dir/installed_plugins.json" "{
     \"version\": 1,
     \"plugins\": {
@@ -1161,7 +1120,6 @@ case_noop_and_self_update() {
   assert_eq "no-op update: a record already at the catalog is not a failure" "0" \
     "$(jq -r '[.marketplaces[0].in_repo.failed[] | select(.id == "beta@market1")] | length' <<<"$out")"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   catalog_plugin "$case_dir" market1 delta 0.2.0
   catalog_plugin "$case_dir" market1 alpha 0.1.0
@@ -1205,7 +1163,6 @@ case_noop_and_self_update() {
   assert_eq "stale project records: they are not counted as in-repo records" "1" \
     "$(jq -r '.marketplaces[0].in_repo_records' <<<"$out")"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   catalog_plugin "$case_dir" market1 alpha 0.2.0
   write "$case_dir/installed_plugins.json" '{
@@ -1234,8 +1191,6 @@ case_noop_and_self_update() {
 }
 
 case_timings() {
-  EXTRA_ENV=()
-  needs_policy=none
   REAL_DATE=$(command -v date)
   write_date_stub() {
     local case_dir="$1" n_output="$2"
@@ -1257,9 +1212,7 @@ case_timings() {
     assert_eq "$label: the total is at least the sum of the steps" "true" \
       "$(jq -r --slurpfile s "$STEPS_TABLE" '. as $t | [$s[0][].name | $t[.]]
           | map(select(. != null)) | (add // 0) <= $t.total' <<<"$t")"
-    assert_eq "$label: the steps plus unattributed sum to the marketplace total" "true" \
-      "$(jq -r --slurpfile s "$STEPS_TABLE" '. as $t | [($s[0][].name | $t[.]), .unattributed]
-          | map(select(. != null)) | (add // 0) - $t.total | . < 0.0015 and . > -0.0015' <<<"$t")"
+    assert_steps_sum "$label" "$digest"
     assert_eq "$label: the post-read work is a named step" "number" "$(jq -r '.finalize | type' <<<"$t")"
     assert_eq "$label: the pre-install read is a named step" "number" "$(jq -r '.pre_install_read | type' <<<"$t")"
     assert_eq "$label: the run is timed at top level with the same clock" "true" \
@@ -1270,7 +1223,6 @@ case_timings() {
           | ([.marketplaces[].timings.total] | add) + .timings.outside_marketplaces - .timings.total
           | . < $tol and . > -$tol' <<<"$digest")"
   }
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   user_alpha_fixture "$case_dir" 0.2.0 0.1.0
   EXTRA_ENV=(CLAUDE_STUB_NEW_VERSION=0.2.0)
@@ -1298,13 +1250,7 @@ case_timings() {
       "$(jq -r '.marketplaces[0].timings.resolution' <<<"$out")"
   fi
 
-  CASE_NUM=$((CASE_NUM + 1))
-  case_dir2=$(new_case_dir)
-  cp -R "$case_dir"/. "$case_dir2"/
-  : >"$case_dir2/claude.log"
-  : >"$case_dir2/cc.log"
-  : >"$case_dir2/normalize.log"
-  github_market "$case_dir2"
+  case_dir2=$(clone_case "$case_dir")
   write_date_stub "$case_dir2" "1700000000.N"
   EXTRA_ENV=(CLAUDE_STUB_NEW_VERSION=0.2.0 SYNC_RUN_NO_EPOCHREALTIME=1)
   out=$(run_sync "$case_dir2" --marketplace market1 --install-new none --journal-root "$case_dir2/journal")
@@ -1313,13 +1259,7 @@ case_timings() {
     "$(jq -r '.marketplaces[0].timings.resolution' <<<"$out")"
   assert_timings_shape "literal-N date" "$out"
 
-  CASE_NUM=$((CASE_NUM + 1))
-  case_dir3=$(new_case_dir)
-  cp -R "$case_dir"/. "$case_dir3"/
-  : >"$case_dir3/claude.log"
-  : >"$case_dir3/cc.log"
-  : >"$case_dir3/normalize.log"
-  github_market "$case_dir3"
+  case_dir3=$(clone_case "$case_dir")
   if [[ "$("$REAL_DATE" +%s.%N 2>/dev/null)" =~ ^[0-9]+\.[0-9]+$ ]]; then
     expected_rung="nanoseconds"
   else
@@ -1332,7 +1272,6 @@ case_timings() {
     "$(jq -r '.marketplaces[0].timings.resolution' <<<"$out")"
   assert_timings_shape "date rung" "$out"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   catalog_plugin "$case_dir" market1 alpha 0.2.0
   mkdir -p "$case_dir/self/.claude-plugin"
@@ -1362,9 +1301,6 @@ case_timings() {
 }
 
 case_render_core() {
-  EXTRA_ENV=()
-  needs_policy=none
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   golden_fixture "$case_dir" 0.1.0 0.1.0 true
   EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir" CLAUDE_STUB_NOOP_ID=alpha@market1 CC_STUB_CLEAN=1)
@@ -1400,19 +1336,17 @@ case_render_core() {
     "$(run_sync "$case_dir" --marketplace market1 --install-new none --journal-root "$case_dir/journal" | wc -l | tr -d ' ')"
   assert_eq "render: the renderer carries no user_config placeholder token" "0" \
     "$(grep -c -F '${user_config' "$SCRIPT_DIR/render-report.jq")"
-  out=$(run_sync "$case_dir" --marketplace market1 --install-new none --journal-root "$case_dir/journal" --render)
-  run_footer=$(printf '%s\n' "$out" | sed -n '/^Run$/,/^$/p')
+  run_footer=$(printf '%s\n' "$REPORT_RAW" | sed -n '/^Run$/,/^$/p')
   assert_eq "render: the Run footer times the block, its slowest step and the rest of it" "3" \
     "$(grep -c -E '^  (marketplace block: +[0-9.]+s|slowest step: +[a-z_]+ [0-9.]+s|outside the steps: +[0-9.]+s)$' <<<"$run_footer")"
   assert_eq "render: the Run footer times the run, the part outside the blocks, and names the clock" "3" \
     "$(grep -c -E '^  (total: +[0-9.]+s|outside the blocks: +[0-9.]+s|clock resolution: +(microseconds|nanoseconds|seconds))$' <<<"$run_footer")"
   assert_eq "render: a block on the run's clock names no clock of its own" "1" "$(grep -c 'clock resolution' <<<"$run_footer")"
   assert_eq "render: a clean run opens with its verdict" "Result: clean, nothing changed and nothing under Action needed" \
-    "$(printf '%s\n' "$out" | sed -n 3p)"
+    "$(printf '%s\n' "$REPORT_RAW" | sed -n 3p)"
   assert_eq "reload: a clean run's verdict needs no reload and its report prints no reload line" "false 0" \
-    "$(jq -r '.verdict.reload' <<<"$(head -n 1 <<<"$out")") $(grep -c '/reload-plugins' <<<"$out")"
+    "$(jq -r '.verdict.reload' <<<"$REPORT_DIGEST") $(grep -c '/reload-plugins' <<<"$REPORT_RAW")"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   golden_fixture "$case_dir" 0.1.0 0.5.0 false
   EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir" CC_STUB_CLEAN=1)
@@ -1422,7 +1356,6 @@ case_render_core() {
   assert_eq "reload: a withheld downgrade loads nothing new, so no reload line" "false 0" \
     "$(jq -r '.verdict.reload' <<<"$REPORT_DIGEST") $(grep -c '/reload-plugins' <<<"$REPORT_TEXT")"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   golden_fixture "$case_dir" 0.1.0 0.1.0 false
   EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir" CLAUDE_STUB_NOOP_ID=alpha@market1 CC_STUB_CLEAN=1)
@@ -1453,7 +1386,6 @@ case_render_core() {
   assert_contains "source pull policy: the invalid value renders under Action needed" "$REPORT_TEXT" \
     $'directory_source_pull value "sometimes" is not ask or never\n    this run used ask'
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   catalog_plugin "$case_dir" market1 alpha 0.2.0
   catalog_plugin "$case_dir" market1 zeta 0.2.0
@@ -1487,9 +1419,6 @@ case_render_core() {
 }
 
 case_json_text_and_moved() {
-  EXTRA_ENV=()
-  needs_policy=none
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   golden_fixture "$case_dir" 0.2.0 0.1.0 true
   EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir" CLAUDE_STUB_NEW_VERSION=0.2.0 CC_STUB_CLEAN=1 CLAUDE_STUB_REWORD=1)
@@ -1499,7 +1428,6 @@ case_json_text_and_moved() {
     "$(grep 'plugin update' "$case_dir/claude.log")"
   assert_eq "json result: updateOutcome updated is an updated row at newVersion" "alpha@market1 0.1.0 0.2.0" \
     "$(jq -r '.marketplaces[0].user_sweep.updated[0] | "\(.id) \(.old) \(.new)"' <<<"$out")"
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   golden_fixture "$case_dir" 0.2.0 0.1.0 true
   EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir" CLAUDE_STUB_CONCURRENT_IDS=alpha@market1 CLAUDE_STUB_CONCURRENT_VERSION=0.2.0 CC_STUB_CLEAN=1 CLAUDE_STUB_REWORD=1)
@@ -1507,7 +1435,6 @@ case_json_text_and_moved() {
   assert_eq "json result: up_to_date for an id that moved is a moved-during-run row" \
     '[{"id":"alpha@market1","scope":"user","kind":"user_sweep","old":"0.1.0","new":"0.2.0","direction":"forward"}]' \
     "$(jq -c '.marketplaces[0].moved_during_run' <<<"$out")"
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   golden_fixture "$case_dir" 0.2.0 0.1.0 true
   EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir" CLAUDE_STUB_NEW_VERSION=0.2.0 CC_STUB_CLEAN=1 CLAUDE_STUB_TEXT=1)
@@ -1548,7 +1475,6 @@ case_json_text_and_moved() {
     "$(jq -r 'select(.probe == "install") | .result.message' "$SCRIPT_DIR/fixtures/cli-json-results.jsonl")" \
     "2 userConfig options not yet set (1 required)"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   golden_fixture "$case_dir" 0.2.0 0.1.0 true
   EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir" CLAUDE_STUB_CONCURRENT_IDS=alpha@market1 CLAUDE_STUB_CONCURRENT_VERSION=0.2.0 CC_STUB_CLEAN=1)
@@ -1562,7 +1488,6 @@ case_json_text_and_moved() {
   assert_eq "moved during run: it is not counted as unverified" "0" \
     "$(jq -r '.marketplaces[0].noop_unverified' <<<"$out")"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   golden_fixture "$case_dir" 0.2.0 0.1.0 true
   EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir" CLAUDE_STUB_NOOP_ID=alpha@market1 CC_STUB_CLEAN=1)
@@ -1575,7 +1500,6 @@ case_json_text_and_moved() {
   assert_eq "true noop: and nothing is updated" "0" \
     "$(jq -r '.marketplaces[0].user_sweep.updated | length' <<<"$out")"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   golden_fixture "$case_dir" 0.3.0 0.2.0 true
   EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir" CLAUDE_STUB_CONCURRENT_IDS=alpha@market1 CLAUDE_STUB_CONCURRENT_VERSION=0.1.0 CC_STUB_CLEAN=1)
@@ -1587,7 +1511,6 @@ case_json_text_and_moved() {
   assert_contains "moved backward: the report qualifies the downgrade" "$REPORT_TEXT" \
     "  - alpha@market1 (user): 0.2.0 -> 0.1.0 (moved during this run)"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   golden_fixture "$case_dir" 0.2.0 0.1.0 true
   write "$case_dir/stubs/claude-unreadable" '#!/usr/bin/env bash
@@ -1608,7 +1531,6 @@ case_json_text_and_moved() {
   assert_eq "unverified noop: the id is counted as unverified" "1" \
     "$(jq -r '.marketplaces[0].noop_unverified' <<<"$out")"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   catalog_plugin "$case_dir" market1 zeta 0.2.0
   mkdir -p "$case_dir/self/.claude-plugin" "$case_dir/other"
@@ -1650,9 +1572,6 @@ case_json_text_and_moved() {
 }
 
 case_render_stale_and_reentry() {
-  EXTRA_ENV=()
-  needs_policy=none
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   catalog_plugin "$case_dir" market1 delta 0.2.0
   catalog_plugin "$case_dir" market1 alpha 0.1.0
@@ -1684,7 +1603,6 @@ case_render_stale_and_reentry() {
   assert_exit "render stale+cache: exit 0" 0 "$REPORT_RC"
   assert_golden "render stale+cache: the report matches the golden" stale-records-cache-content.txt "$REPORT_TEXT"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   catalog_plugin "$case_dir" market1 alpha 0.1.0
   stale_rows=""
@@ -1729,7 +1647,6 @@ case_render_stale_and_reentry() {
   assert_contains "stale many audit: the render says the full list is not kept" "$REPORT_TEXT" \
     "    +1 more parent director(ies): not kept, the audit scratch directory is removed on exit"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   offer_fixture "$case_dir" 0.3.0 0.1.0
   EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir" CLAUDE_STUB_NEW_VERSION=0.3.0 CC_STUB_CLEAN=1)
@@ -1744,7 +1661,6 @@ case_render_stale_and_reentry() {
   assert_exit "render re-entry: exit 0" 0 "$REPORT_RC"
   assert_golden "render re-entry: the superseding report matches the golden" ask-reentry-installed.txt "$REPORT_TEXT"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   offer_fixture "$case_dir" 0.3.0 0.1.0
   EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir" CLAUDE_STUB_NEW_VERSION=0.3.0 CC_STUB_CLEAN=1)
@@ -1778,9 +1694,6 @@ case_render_stale_and_reentry() {
 }
 
 case_render_ask_and_hold() {
-  EXTRA_ENV=()
-  needs_policy=none
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   offer_fixture "$case_dir" 0.3.0 0.1.0
   EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir" CLAUDE_STUB_NEW_VERSION=0.3.0 CC_STUB_CLEAN=1)
@@ -1791,7 +1704,6 @@ case_render_ask_and_hold() {
   assert_eq "render ask none picked: nothing was installed" "0" "$(grep -c 'plugin install' "$case_dir/claude.log")"
   assert_golden "render ask none picked: the report names the declined gap" ask-reentry-none-picked.txt "$REPORT_TEXT"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   golden_fixture "$case_dir" 0.3.0 0.1.0 true
   catalog_plugin "$case_dir" market1 beta 0.1.0
@@ -1809,7 +1721,6 @@ case_render_ask_and_hold() {
   assert_eq "render ask partial pick: the installed plugin is not in the gap bullet" "0" \
     "$(grep -c 'offered and not installed.*beta@market1' <<<"$REPORT_TEXT")"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   offer_fixture "$case_dir" 0.3.0 0.1.0
   EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir" CLAUDE_STUB_NEW_VERSION=0.3.0 CC_STUB_CLEAN=1)
@@ -1822,7 +1733,6 @@ case_render_ask_and_hold() {
   assert_eq "render unclaimed id: the claimed id raises no error" "0" \
     "$(grep -c 'matches no marketplace.*beta@market1' <<<"$REPORT_TEXT" || true)"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   golden_fixture "$case_dir" 0.1.0 0.1.0 true
   catalog_plugin "$case_dir" market2 gamma 0.1.0
@@ -1848,7 +1758,6 @@ case_render_ask_and_hold() {
   assert_eq "render second-marketplace id: it was installed" "1" \
     "$(grep -c 'plugin install gamma@market2' "$case_dir/claude.log")"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   golden_fixture "$case_dir" 0.1.0 0.1.0 true
   catalog_plugin "$case_dir" market1 beta 0.1.0
@@ -1890,9 +1799,6 @@ case_render_ask_and_hold() {
 }
 
 case_render_needs_and_layout() {
-  EXTRA_ENV=()
-  needs_policy=none
-  CASE_NUM=$((CASE_NUM + 1))
   needs_check() {
     local label="$1" mode="$2" patch="$3" want="$4" kind="${5:-bullet}" status="${6:-needs update}" text digest facts
     local pending=0
@@ -2133,14 +2039,9 @@ case_render_needs_and_layout() {
 }
 
 case_divergences_and_unset_config() {
-  EXTRA_ENV=()
-  needs_policy=none
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
-  mkdir -p "$case_dir/plain/.git" "$case_dir/wt" "$case_dir/sub" "$case_dir/sep" "$case_dir/current"
-  printf 'gitdir: %s/main/.git/worktrees/wt\n' "$case_dir" >"$case_dir/wt/.git"
-  mkdir -p "$case_dir/main/.git/worktrees/wt"
-  printf '../..\n' >"$case_dir/main/.git/worktrees/wt/commondir"
+  mkdir -p "$case_dir/plain/.git" "$case_dir/sub" "$case_dir/sep" "$case_dir/current"
+  link_worktree "$case_dir/wt" "$case_dir/main/.git/worktrees/wt"
   printf 'gitdir: ../.git/modules/sub\n' >"$case_dir/sub/.git"
   printf 'gitdir: %s/worktrees/sep.git\n' "$case_dir" >"$case_dir/sep/.git"
   p_plain=$(norm_path "$case_dir/plain")
@@ -2221,15 +2122,9 @@ case_divergences_and_unset_config() {
   assert_eq "divergences real: one by_path entry per present project path" "4" \
     "$(jq '.marketplaces[0].divergences.by_path | length' <<<"$REPORT_DIGEST")"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   for name in alpha beta; do catalog_plugin "$case_dir" market1 "$name" 0.2.0; done
-  mkdir -p "$case_dir/wt" "$case_dir/wt2"
-  for name in wt wt2; do
-    printf 'gitdir: %s/main/.git/worktrees/%s\n' "$case_dir" "$name" >"$case_dir/$name/.git"
-    mkdir -p "$case_dir/main/.git/worktrees/$name"
-    printf '../..\n' >"$case_dir/main/.git/worktrees/$name/commondir"
-  done
+  for name in wt wt2; do link_worktree "$case_dir/$name" "$case_dir/main/.git/worktrees/$name"; done
   p_wt=$(norm_path "$case_dir/wt")
   p_wt2=$(norm_path "$case_dir/wt2")
   write "$case_dir/installed_plugins.json" "{
@@ -2254,12 +2149,10 @@ case_divergences_and_unset_config() {
     '{"post":2,"actionable_here":1,"actionable_elsewhere":0,"in_worktrees":1,"blocked":0}' \
     "$(jq -c '.marketplaces[0].divergences | {post, actionable_here, actionable_elsewhere, in_worktrees, blocked}' <<<"$REPORT_DIGEST")"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   catalog_plugin "$case_dir" market1 alpha 0.2.0
-  mkdir -p "$case_dir/bwt" "$case_dir/repo/.bare/worktrees/bwt" "$case_dir/elsewhere"
-  printf 'gitdir: %s/repo/.bare/worktrees/bwt\n' "$case_dir" >"$case_dir/bwt/.git"
-  printf '../..\n' >"$case_dir/repo/.bare/worktrees/bwt/commondir"
+  mkdir "$case_dir/elsewhere"
+  link_worktree "$case_dir/bwt" "$case_dir/repo/.bare/worktrees/bwt"
   p_bwt=$(norm_path "$case_dir/bwt")
   write "$case_dir/installed_plugins.json" "{
     \"version\": 1,
@@ -2280,7 +2173,6 @@ case_divergences_and_unset_config() {
     '{"post":1,"actionable_here":0,"actionable_elsewhere":0,"in_worktrees":1,"blocked":0}' \
     "$(jq -c '.marketplaces[0].divergences | {post, actionable_here, actionable_elsewhere, in_worktrees, blocked}' <<<"$REPORT_DIGEST")"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   for name in alpha beta; do catalog_plugin "$case_dir" market1 "$name" 0.2.0; done
   mkdir -p "$case_dir/home"
@@ -2309,7 +2201,6 @@ case_divergences_and_unset_config() {
     '{"post":1,"actionable_here":0,"actionable_elsewhere":0,"in_worktrees":0,"blocked":1}' \
     "$(jq -c '.marketplaces[0].divergences | {post, actionable_here, actionable_elsewhere, in_worktrees, blocked}' <<<"$REPORT_DIGEST")"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   offer_fixture "$case_dir" 0.1.0 0.1.0
   local captured_cli_version
@@ -2329,7 +2220,6 @@ case_divergences_and_unset_config() {
 
   install_reload_case() {
     local mode="$1" ver="$2" dir
-    CASE_NUM=$((CASE_NUM + 1))
     dir=$(new_case_dir)
     offer_fixture "$dir" 0.1.0 0.1.0
     EXTRA_ENV=(CLAUDE_PROJECT_DIR="$dir" CLAUDE_STUB_NOOP_ID=alpha@market1 CC_STUB_CLEAN=1)
@@ -2359,43 +2249,24 @@ case_divergences_and_unset_config() {
   install_reload_case audit ""
   assert_eq "reload: install-only audit on unknown CLI conservatively keeps the audit reload line" "true 2" \
     "$(jq -r '.verdict.reload' <<<"$REPORT_DIGEST") $(grep -c '/reload-plugins' <<<"$REPORT_TEXT")"
-  CASE_NUM=$((CASE_NUM + 1))
-  case_dir2=$(new_case_dir)
-  cp -R "$case_dir"/. "$case_dir2"/
-  : >"$case_dir2/claude.log"
-  : >"$case_dir2/cc.log"
-  : >"$case_dir2/normalize.log"
-  write "$case_dir2/installed_plugins.json" "{\"version\": 1, \"plugins\": {\"alpha@market1\": [{\"scope\": \"user\", \"installPath\": \"$case_dir2/cache/alpha\", \"version\": \"0.1.0\"}]}}"
-  github_market "$case_dir2" true
-  EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir2" CLAUDE_STUB_NOOP_ID=alpha@market1 CC_STUB_CLEAN=1
-    CLAUDE_STUB_INSTALL_UNSET="1 userConfig option not yet set")
-  out=$(run_sync "$case_dir2" --marketplace market1 --install-new all --journal-root "$case_dir2/journal")
-  assert_eq "render unset config: a single option with no required clause" '[{"id":"beta@market1","options_unset":1,"required":null}]' \
-    "$(jq -c '.marketplaces[0].installed_with_unset_user_config' <<<"$out")"
   unset_field_case() {
     local dir
-    dir=$(new_case_dir)
-    cp -R "$case_dir"/. "$dir"/
-    : >"$dir/claude.log"
-    : >"$dir/cc.log"
-    : >"$dir/normalize.log"
+    dir=$(clone_case "$case_dir" true)
     write "$dir/installed_plugins.json" "{\"version\": 1, \"plugins\": {\"alpha@market1\": [{\"scope\": \"user\", \"installPath\": \"$dir/cache/alpha\", \"version\": \"0.1.0\"}]}}"
-    github_market "$dir" true
     EXTRA_ENV=(CLAUDE_PROJECT_DIR="$dir" CLAUDE_STUB_NOOP_ID=alpha@market1 CC_STUB_CLEAN=1
       CLAUDE_STUB_INSTALL_UNSET_COUNT="$1" CLAUDE_STUB_INSTALL_UNSET="${2:-}")
     run_sync "$dir" --marketplace market1 --install-new all --journal-root "$dir/journal" |
       jq -c '.marketplaces[0].installed_with_unset_user_config'
   }
-  CASE_NUM=$((CASE_NUM + 1))
+  assert_eq "render unset config: a single option with no required clause" '[{"id":"beta@market1","options_unset":1,"required":null}]' \
+    "$(unset_field_case "" "1 userConfig option not yet set")"
   assert_eq "render unset config: the field alone gives the count" '[{"id":"beta@market1","options_unset":2,"required":null}]' \
     "$(unset_field_case 2)"
-  CASE_NUM=$((CASE_NUM + 1))
   assert_eq "render unset config: the field with the sentence keeps the required count" '[{"id":"beta@market1","options_unset":2,"required":1}]' \
     "$(unset_field_case 2 "2 userConfig options not yet set (1 required)")"
 }
 
 monitors_fixture() {
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   golden_fixture "$case_dir" 0.3.0 0.1.0 true
   mkdir -p "$case_dir/cache/alpha/.claude-plugin"
@@ -2405,9 +2276,6 @@ monitors_fixture() {
 }
 
 case_render_audit_and_errors() {
-  EXTRA_ENV=()
-  needs_policy=none
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   golden_fixture "$case_dir" 0.3.0 0.1.0 true
   catalog_plugin "$case_dir" market1 beta 0.1.0
@@ -2480,7 +2348,6 @@ case_render_audit_and_errors() {
       "$(jq -c '.marketplaces[0].updated_with_monitors' <<<"$out")"
   done
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   golden_fixture "$case_dir" 0.1.0 0.1.0 true
   catalog_plugin "$case_dir" market2 gamma 0.1.0
@@ -2504,7 +2371,6 @@ case_render_audit_and_errors() {
   assert_eq "render errors: a github source carries no source_checkout" "null" \
     "$(jq -c '.marketplaces[0].source_checkout' <<<"$REPORT_DIGEST")"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   big_n=1000
   big_dirs=()
@@ -2544,7 +2410,6 @@ case_render_audit_and_errors() {
   assert_not_contains "large fleet: the report does not read as if no marketplace resolved" "$REPORT_TEXT" \
     "Marketplace: none resolved for this run"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   golden_fixture "$case_dir" 0.1.0 0.1.0 true
   cat >"$case_dir/stubs/jq" <<'STUB'
@@ -2573,8 +2438,6 @@ STUB
 }
 
 case_source_checkout_and_ff() {
-  EXTRA_ENV=()
-  needs_policy=none
   ff_fixture() {
     local case_dir="$1" src_path
     golden_fixture "$case_dir" 0.1.0 0.1.0 true
@@ -2586,7 +2449,6 @@ case_source_checkout_and_ff() {
     command -v cygpath >/dev/null 2>&1 && src_path=$(cygpath -w "$src_path")
     write "$case_dir/known_marketplaces.json" "{\"market1\": {\"source\": {\"source\": \"directory\", \"path\": \"${src_path//\\/\\\\}\"}, \"installLocation\": \"${src_path//\\/\\\\}\", \"autoUpdate\": true, \"lastUpdated\": \"2026-01-01T00:00:00Z\"}}"
   }
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   ff_fixture "$case_dir"
   printf 'edited\n' >"$case_dir/mkt/f"
@@ -2620,7 +2482,6 @@ case_source_checkout_and_ff() {
 
   ff_state() { printf '%s %s %s' "$(git -C "$case_dir/mkt" rev-parse HEAD)" "$(cksum <"$case_dir/mkt/.git/index")" "$(cksum <"$case_dir/mkt/f")"; }
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   ff_fixture "$case_dir"
   ff_from=$(git -C "$case_dir/mkt" rev-parse HEAD)
@@ -2662,7 +2523,6 @@ case_source_checkout_and_ff() {
     assert_not_contains "refused $label: no pull ran" "$(cat "$journal")" "pull --ff-only"
     assert_contains "refused $label: the refresh still ran" "$(cat "$journal")" '$ claude plugin marketplace update market1'
   }
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   ff_fixture "$case_dir"
   EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir" CLAUDE_STUB_NOOP_ID=alpha@market1 CC_STUB_CLEAN=1)
@@ -2681,7 +2541,6 @@ case_source_checkout_and_ff() {
   git -C "$case_dir/mkt" checkout -q --detach
   ff_refused "detached" "detached HEAD"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   ff_fixture "$case_dir"
   EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir" CLAUDE_STUB_NOOP_ID=alpha@market1 CC_STUB_CLEAN=1)
@@ -2715,7 +2574,6 @@ case_source_checkout_and_ff() {
   assert_contains "failed pull: the refresh still ran" \
     "$(cat "$(head -n 1 <<<"$out" | jq -r '.run_dir')/journal.log")" '$ claude plugin marketplace update market1'
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   golden_fixture "$case_dir" 0.1.0 0.1.0 true
   EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir" CLAUDE_STUB_NOOP_ID=alpha@market1 CC_STUB_CLEAN=1)
@@ -2731,9 +2589,6 @@ case_source_checkout_and_ff() {
 }
 
 case_cli_edge_cases() {
-  EXTRA_ENV=()
-  needs_policy=none
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   setup_case "$case_dir"
   EXTRA_ENV=()
@@ -2742,25 +2597,15 @@ case_cli_edge_cases() {
   assert_exit "no journal root: exit 2" 2 "$rc"
   assert_contains "no journal root: names the flag" "$(cat "$case_dir/stderr.txt")" "--journal-root"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   user_alpha_fixture "$case_dir" 0.3.0 0.1.0
   EXTRA_ENV=()
   out=$(printf 'yes\n' | run_sync "$case_dir" --marketplace market1 --install-new none --journal-root "$case_dir/journal")
   rc=$?
   assert_exit "stdin: exit 0" 0 "$rc"
-  if [[ -s "$case_dir/claude.log" ]]; then
-    pass "stdin: the run issued claude calls"
-  else
-    fail "stdin: the run issued claude calls" "claude.log is empty, so the probe below is vacuous"
-  fi
-  if [[ -e "$case_dir/claude.log.stdin" ]]; then
-    fail "stdin: claude sees no caller stdin" "the stub read: $(cat "$case_dir/claude.log.stdin")"
-  else
-    pass "stdin: claude sees no caller stdin"
-  fi
+  assert_eq "stdin: the run issued claude calls" "yes" "$([[ -s "$case_dir/claude.log" ]] && echo yes || echo no)"
+  assert_eq "stdin: claude sees no caller stdin" "" "$([[ ! -e "$case_dir/claude.log.stdin" ]] || cat "$case_dir/claude.log.stdin")"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   nojq_bin="$case_dir/nojq-bin"
   mkdir -p "$nojq_bin"
@@ -2783,7 +2628,6 @@ case_cli_edge_cases() {
     printf 'SKIP: no-jq cases — ln -s cannot make a runnable link on this host (Windows without the symlink privilege)\n' >&2
   fi
 
-  CASE_NUM=$((CASE_NUM + 1))
   version_direction_of() {
     jq -r -n --arg old "$1" --arg new "$2" "$(<"$SCRIPT_DIR/version.jq")"' version_direction($old; $new)'
   }
@@ -2804,9 +2648,6 @@ case_cli_edge_cases() {
 }
 
 case_disabled_installs() {
-  EXTRA_ENV=()
-  needs_policy=none
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   offer_fixture "$case_dir" 0.1.0 0.1.0
   EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir" CLAUDE_STUB_NOOP_ID=alpha@market1 CC_STUB_CLEAN=1
@@ -2827,7 +2668,6 @@ case_disabled_installs() {
   assert_eq "disabled install: needs no reload even when CLI version is unknown" "false 0" \
     "$(jq -r '.verdict.reload' <<<"$REPORT_DIGEST") $(grep -c '/reload-plugins' <<<"$REPORT_TEXT")"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   offer_fixture "$case_dir" 0.1.0 0.1.0
   write "$case_dir/user_settings.json" '{"enabledPlugins": {"alpha@market1": true, "delta@other": true, "gamma@other": true, "beta@other": true}}'
@@ -2847,7 +2687,6 @@ case_disabled_installs() {
     "$(jq -c '.enabledPlugins | keys_unsorted' "$case_dir/user_settings.json")"
   assert_golden "normalized one key: the report matches the golden" normalized-one-key-moved.txt "$REPORT_TEXT"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   offer_fixture "$case_dir" 0.1.0 0.1.0
   write "$case_dir/stubs/refusing-normalize.sh" $'#!/usr/bin/env bash\necho "refused: write-denied (settings.json is not writable)" >&2\nexit 1\n'
@@ -2861,7 +2700,6 @@ case_disabled_installs() {
   assert_contains "normalize refused: the report names the reason under Action needed" "$REPORT_TEXT" \
     "  - user-scope enabledPlugins reorder refused: write-denied (settings.json is not writable)"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   golden_fixture "$case_dir" 0.1.0 0.1.0 true
   catalog_plugin "$case_dir" market1 beta 0.1.0
@@ -2875,7 +2713,6 @@ case_disabled_installs() {
     $'2 new catalog plugin(s): beta@market1, gamma@market1\n    policy install_new: all, so the next sync reinstalls any of these you uninstall\n      remedy: to keep one out, disable it with claude plugin disable <id> -s user instead of uninstalling\n    installed but not enabled: beta@market1' \
     "$(row_value "$REPORT_TEXT" installed)"$'\n'"$(grep -A3 '^  installed: ' <<<"$REPORT_TEXT" | tail -n 3)"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   golden_fixture "$case_dir" 0.1.0 0.1.0 true
   catalog_plugin "$case_dir" market1 beta 0.1.0
@@ -2895,7 +2732,6 @@ case_disabled_installs() {
   assert_eq "recurrence: only the uninstalled plugin is installed again" "plugin install gamma@market1 -s user --json" \
     "$(grep 'plugin install' "$case_dir/claude.log")"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   golden_fixture "$case_dir" 0.1.0 0.1.0 true
   catalog_plugin "$case_dir" market1 beta 0.1.0
@@ -2918,7 +2754,6 @@ case_disabled_installs() {
     "$(jq -c '.marketplaces[0].verdict.installed_disabled' <<<"$REPORT_DIGEST")"
   assert_golden "ask disabled pick: the report matches the golden" ask-reentry-disabled-enabled.txt "$REPORT_TEXT"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   offer_fixture "$case_dir" 0.1.0 0.1.0
   EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir" CLAUDE_STUB_NOOP_ID=alpha@market1 CC_STUB_CLEAN=1
@@ -2931,7 +2766,6 @@ case_disabled_installs() {
   assert_eq "ask failed enable: the pick stays installed but not enabled" '["beta@market1"]' \
     "$(jq -c '.marketplaces[0].verdict.installed_disabled' <<<"$REPORT_DIGEST")"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   offer_fixture "$case_dir" 0.1.0 0.1.0
   EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir" CLAUDE_STUB_NOOP_ID=alpha@market1 CC_STUB_CLEAN=1
@@ -2946,9 +2780,6 @@ case_disabled_installs() {
 }
 
 case_delisted_and_cache() {
-  EXTRA_ENV=()
-  needs_policy=none
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   catalog_plugin "$case_dir" market1 alpha 0.1.0
   write "$case_dir/installed_plugins.json" "{
@@ -2979,11 +2810,7 @@ case_delisted_and_cache() {
     $'enabled in settings, not installed, and absent from the catalog: ghost@market1\n    remedy: remove each key from enabledPlugins in the settings file that sets it'
   assert_eq "delisted sync: a false key with no install is not reported" "0" \
     "$(grep -c 'declined@market1' <<<"$REPORT_TEXT" || true)"
-  CASE_NUM=$((CASE_NUM + 1))
-  case_dir2=$(new_case_dir)
-  cp -R "$case_dir"/. "$case_dir2"/
-  : >"$case_dir2/claude.log"
-  : >"$case_dir2/cc.log"
+  case_dir2=$(clone_case "$case_dir" true)
   write "$case_dir2/installed_plugins.json" "{
     \"version\": 1,
     \"plugins\": {
@@ -2991,7 +2818,6 @@ case_delisted_and_cache() {
       \"provenance@market1\": [{\"scope\": \"user\", \"installPath\": \"$case_dir2/cache/provenance\", \"version\": \"0.4.0\"}]
     }
   }"
-  github_market "$case_dir2" true
   EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir2" CC_STUB_CLEAN=1)
   report_of "$case_dir2" --marketplace market1 --audit --install-new none
   assert_exit "delisted audit: exit 0" 0 "$REPORT_RC"
@@ -3004,7 +2830,6 @@ case_delisted_and_cache() {
   assert_eq "delisted audit: no unqualified uninstall command" "0" \
     "$(grep -c 'claude plugin uninstall' <<<"$REPORT_TEXT" || true)"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   catalog_plugin "$case_dir" market1 alpha 0.1.0
   proj=$(norm_path "$case_dir")
@@ -3038,7 +2863,6 @@ case_delisted_and_cache() {
   assert_eq "delisted in-repo audit: not a would-update" "0" \
     "$(jq -r '[.marketplaces[0].in_repo.would_update[]?.id] | map(select(. == "stale@market1")) | length' <<<"$REPORT_DIGEST")"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   offer_fixture "$case_dir" 0.1.0 0.1.0
   EXTRA_ENV=(CLAUDE_STUB_NOOP_ID=alpha@market1 CC_STUB_CLEAN=1 CLAUDE_STUB_REFRESH_STAMP=2026-02-02T00:00:00Z)
@@ -3054,7 +2878,6 @@ case_delisted_and_cache() {
   assert_eq "catalog stamp re-entry: the re-emitted digest keeps the post-refresh stamp" "2026-02-02T00:00:00Z" \
     "$(jq -r '.marketplaces[0].catalog_last_updated' <<<"$out")"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   golden_fixture "$case_dir" 0.1.0 0.1.0 true
   EXTRA_ENV=(CLAUDE_STUB_NOOP_ID=alpha@market1)
@@ -3106,7 +2929,6 @@ case_delisted_and_cache() {
   assert_not_contains "cache content: mixed, the other row is not labeled" "$cache_text" \
     "    - b@m 2.0.0: 1 file(s) differ (unreleased"
 
-  CASE_NUM=$((CASE_NUM + 1))
   remedy_text=$(needs_digest audit '{"source_checkout": {"path": "/src", "state": "tracking", "branch": "main",
     "upstream": "origin/main", "ahead": 0, "behind": 2, "dirty": false},
     "project_enable_rows": [{"id": "p@m", "project_path": "/w/repo"}]}' | render_digest)
@@ -3120,8 +2942,6 @@ case_delisted_and_cache() {
 }
 
 case_pending_enable_and_self_sourced() {
-  EXTRA_ENV=()
-  needs_policy=none
   pending_fixture() {
     local case_dir="$1"
     catalog_plugin "$case_dir" market1 alpha 0.1.0
@@ -3136,7 +2956,6 @@ case_pending_enable_and_self_sourced() {
     setup_case "$case_dir"
   }
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   pending_fixture "$case_dir"
   write "$case_dir/installed_plugins.json" '{
@@ -3157,7 +2976,6 @@ case_pending_enable_and_self_sourced() {
     "$(jq -r '.enabledPlugins["beta@market1"]' "$case_dir/user_settings.json")"
   assert_eq "pending-enable: the record is cleared" "0" "$(wc -c <"$case_dir/pending-enable.txt" | tr -d ' ')"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   pending_fixture "$case_dir"
   write "$case_dir/installed_plugins.json" '{
@@ -3174,7 +2992,6 @@ case_pending_enable_and_self_sourced() {
   assert_eq "opt-out: the user's false stays" "false" \
     "$(jq -r '.enabledPlugins["beta@market1"]' "$case_dir/user_settings.json")"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   pending_fixture "$case_dir"
   printf 'beta@market1\n' >"$case_dir/pending-enable.txt"
@@ -3183,7 +3000,6 @@ case_pending_enable_and_self_sourced() {
   assert_eq "pending-enable: an uninstalled pick is not enabled" "0" "$(grep -c 'plugin enable' "$case_dir/claude.log")"
   assert_eq "pending-enable: and its record is cleared" "0" "$(wc -c <"$case_dir/pending-enable.txt" | tr -d ' ')"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   pending_fixture "$case_dir"
   EXTRA_ENV=(CLAUDE_STUB_SETTINGS_STATE=1 CLAUDE_STUB_INSTALL_DISABLED=beta@market1 CLAUDE_STUB_ENABLE_FAIL_ID=beta@market1)
@@ -3208,7 +3024,6 @@ case_pending_enable_and_self_sourced() {
   assert_eq "interrupted: the record is cleared" "0" "$(wc -c <"$case_dir/pending-enable.txt" | tr -d ' ')"
 
   for self_source in directory github; do
-    CASE_NUM=$((CASE_NUM + 1))
     case_dir=$(new_case_dir)
     catalog_plugin "$case_dir" market1 alpha 0.2.0
     proj=$(norm_path "$case_dir")
@@ -3255,10 +3070,7 @@ case_pending_enable_and_self_sourced() {
 }
 
 case_other_paths_and_catalog_move() {
-  EXTRA_ENV=()
-  needs_policy=none
   paths_fixture() {
-    CASE_NUM=$((CASE_NUM + 1))
     case_dir=$(new_case_dir)
     catalog_plugin "$case_dir" market1 alpha 2.0.0
     catalog_plugin "$case_dir" market1 beta 2.0.0
@@ -3347,7 +3159,6 @@ case_other_paths_and_catalog_move() {
   assert_eq "other paths off: and the remedy under it" "    remedy: /harness-ops:plugins sync --update-other-paths" \
     "$(grep -A1 '^  behind in other paths: ' <<<"$report" | sed -n 2p)"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   catalog_plugin "$case_dir" market1 fpin 1.5.0
   mkdir -p "$case_dir/repoA/.claude" "$case_dir/home/.claude"
@@ -3389,7 +3200,6 @@ case_other_paths_and_catalog_move() {
     "$(jq -r '[.groups[].rows[] | select(.id == "epin@market1")] | length' <<<"$cross_plan")"
 
   catalog_move_fixture() {
-    CASE_NUM=$((CASE_NUM + 1))
     case_dir=$(new_case_dir)
     user_alpha_fixture "$case_dir" 0.3.0 0.1.0
   }
@@ -3514,9 +3324,6 @@ case_other_paths_and_catalog_move() {
 }
 
 case_in_repo_guard_and_refresh_skip() {
-  EXTRA_ENV=()
-  needs_policy=none
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   catalog_plugin "$case_dir" market1 alpha 2.0.0
   catalog_plugin "$case_dir" market1 beta 2.0.0
@@ -3547,7 +3354,6 @@ case_in_repo_guard_and_refresh_skip() {
   report=$(render_digest <<<"$out")
   assert_contains "in-repo guard: the stop is under Action needed" "$report" "update stopped in $proj"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   catalog_plugin "$case_dir" market1 alpha 2.0.0
   catalog_plugin "$case_dir" market1 beta 2.0.0
@@ -3582,7 +3388,6 @@ case_in_repo_guard_and_refresh_skip() {
   assert_eq "ignored local settings: the stop and the untried record are failures" "2" \
     "$(jq -r '[.marketplaces[0].in_repo.failed[] | select(.stopped == true)] | length' <<<"$out")"
 
-  CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   catalog_plugin "$case_dir" market1 alpha 0.3.0
   write "$case_dir/installed_plugins.json" '{
@@ -3667,10 +3472,7 @@ case_in_repo_guard_and_refresh_skip() {
 }
 
 case_fleet_state_reuse() {
-  EXTRA_ENV=()
-  needs_policy=none
   reuse_case() {
-    CASE_NUM=$((CASE_NUM + 1))
     case_dir=$(new_case_dir)
     user_alpha_fixture "$case_dir" 0.1.0 0.1.0
     mkdir -p "$case_dir/.claude"
@@ -3813,11 +3615,8 @@ case_fleet_state_reuse() {
 }
 
 case_run_record() {
-  EXTRA_ENV=()
-  needs_policy=none
   RUN_RECORD_DECL="$SCRIPT_DIR/run-record.json"
   record_case_a() {
-    CASE_NUM=$((CASE_NUM + 1))
     case_dir=$(new_case_dir)
     catalog_plugin "$case_dir" market1 alpha 0.3.0
     catalog_plugin "$case_dir" market1 beta 0.2.0
@@ -3846,7 +3645,6 @@ case_run_record() {
     run_dir=$(jq -r '.run_dir' <<<"$out")
   }
   record_case_b() {
-    CASE_NUM=$((CASE_NUM + 1))
     case_dir=$(new_case_dir)
     golden_fixture "$case_dir" 0.1.0 0.5.0 true
     seed_clone "$case_dir"
@@ -4123,29 +3921,29 @@ if [[ ! "$JOBS" =~ ^[0-9]+$ ]] || ((JOBS < 1)); then
   exit 2
 fi
 
-run_group_worker() {
-  local g="$1" g_dir="$2"
-  TEST_TMPDIR="$g_dir"
+run_group() {
+  TEST_TMPDIR="$SUITE_TMPDIR/group-$1"
+  mkdir -p "$TEST_TMPDIR"
   CASE_NUM=0
+  EXTRA_ENV=()
+  needs_policy=none
+  "case_$1"
+}
+
+run_group_worker() {
   FAILED=0
-  "case_$g"
-  printf '%d\n' "$FAILED" >"$g_dir.failed"
+  run_group "$1"
+  printf '%d\n' "$FAILED" >"$TEST_TMPDIR.failed"
 }
 
 if ((JOBS == 1 || ${#RUN_GROUPS[@]} == 1)); then
-  for g in "${RUN_GROUPS[@]}"; do
-    TEST_TMPDIR="$SUITE_TMPDIR/group-$g"
-    mkdir -p "$TEST_TMPDIR"
-    CASE_NUM=0
-    "case_$g"
-  done
+  for g in "${RUN_GROUPS[@]}"; do run_group "$g"; done
 else
   pids=()
   active=0
   for g in "${RUN_GROUPS[@]}"; do
     g_dir="$SUITE_TMPDIR/group-$g"
-    mkdir -p "$g_dir"
-    run_group_worker "$g" "$g_dir" >"$g_dir.out" 2>"$g_dir.err" &
+    run_group_worker "$g" >"$g_dir.out" 2>"$g_dir.err" &
     # shellcheck disable=SC2031  # false-positive: background worker PID belongs to this shell
     pids+=($!)
     active=$((active + 1))

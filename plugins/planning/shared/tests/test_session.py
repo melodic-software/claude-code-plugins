@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import base64
 import collections
+import contextlib
 import hashlib
 import json
 import os
@@ -193,6 +194,12 @@ class SessionCase(unittest.TestCase):
             self.assertEqual(ctx.exception.http, http)
         return ctx.exception
 
+    @contextlib.contextmanager
+    def raises(self, code: str, http: int):
+        with self.assertRaises(session.DomainError) as ctx:
+            yield
+        self.assertEqual((ctx.exception.http, ctx.exception.code), (http, code))
+
     def refused_ops(self, code, *ops):
         self.clock.tick()
         with self.assertRaises(session.DomainError) as ctx:
@@ -264,11 +271,8 @@ class TestPersistence(SessionCase):
         def corrupt(st):
             st["session"]["title"] = "x" * 81
 
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("state-invalid", 500):
             self.s._mutate(corrupt)
-        self.assertEqual(
-            (ctx.exception.http, ctx.exception.code), (500, "state-invalid")
-        )
         self.assertEqual(self.path.read_bytes(), before)
         self.assertEqual(self.s.state["session"]["title"], "Checkout redesign")
 
@@ -567,11 +571,10 @@ class TestJoin(SessionCase):
             self.s.join(
                 None, {"key": self.key(), "name": f"P{i}"}, address="203.0.113.7"
             )
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("join-rate", 429):
             self.s.join(
                 None, {"key": self.key(), "name": "Late"}, address="203.0.113.7"
             )
-        self.assertEqual((ctx.exception.http, ctx.exception.code), (429, "join-rate"))
         self.s.join(
             None, {"key": self.key(), "name": "Elsewhere"}, address="198.51.100.2"
         )
@@ -602,11 +605,8 @@ class TestJoin(SessionCase):
 class TestIdentity(SessionCase):
     def test_owner_token_resolves_to_host_and_a_wrong_one_is_refused(self):
         self.assertEqual(self.s.resolve(owner_token=self.owner_token), HOST)
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("unknown-session", 401):
             self.s.resolve(owner_token="forged")
-        self.assertEqual(
-            (ctx.exception.http, ctx.exception.code), (401, "unknown-session")
-        )
 
     def test_an_unknown_secret_is_refused(self):
         with self.assertRaises(session.DomainError) as ctx:
@@ -618,18 +618,14 @@ class TestIdentity(SessionCase):
         pids = [p["pid"] for p in self.s.snapshot(ann)["people"]]
         self.assertIn(ann, pids)
         for pid in pids:
-            with self.assertRaises(session.DomainError) as ctx:
+            with self.raises("unknown-session", 401):
                 self.s.resolve(secret=pid)
-            self.assertEqual(
-                (ctx.exception.http, ctx.exception.code), (401, "unknown-session")
-            )
 
     def test_removal_disables_the_secret_and_restore_brings_it_back(self):
         ann, secret = self.join("Ann")
         self.act("set_removed", HOST, {"pid": ann, "on": True})
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("removed", 403):
             self.s.resolve(secret=secret)
-        self.assertEqual((ctx.exception.http, ctx.exception.code), (403, "removed"))
         self.refused("removed", "propose", ann, {"text": "Still here?"})
         self.act("set_removed", HOST, {"pid": ann, "on": False})
         self.assertEqual(self.s.resolve(secret=secret), ann)
@@ -697,11 +693,8 @@ class TestIdentity(SessionCase):
         issued = self.clock.t
         self.act("rotate_owner_link", HOST, {})
         rotated = self.s.state["credentials"]["owner"]
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("owner-token-stale", 409):
             self.s.reset_owner_token(self.owner_token, issued)
-        self.assertEqual(
-            (ctx.exception.http, ctx.exception.code), (409, "owner-token-stale")
-        )
         self.assertEqual(self.disk()["credentials"]["owner"], rotated)
         newer = "tok-newer"
         self.assertTrue(self.s.reset_owner_token(newer, rotated["rotatedAt"] + 1))
@@ -978,11 +971,8 @@ class TestOwnerMerge(SessionCase):
         )
         self.assertEqual(self.s.resolve(owner_token=self.owner_token), HOST)
         self.assertNotIn(HOST, st["credentials"]["secrets"].values())
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("merged-into-owner", 401):
             self.s.resolve(secret=self.twin_secret)
-        self.assertEqual(
-            (ctx.exception.http, ctx.exception.code), (401, "merged-into-owner")
-        )
         self.assertEqual(session.cross_field_errors(st), [])
 
     def test_a_browser_merged_into_the_owner_is_told_to_open_the_owner_link_not_to_join_again(
@@ -1013,11 +1003,8 @@ class TestOwnerMerge(SessionCase):
             lambda: self.s.snapshot(pid),
             lambda: self.act("chat", pid, {"text": "Hi"}),
         ):
-            with self.assertRaises(session.DomainError) as ctx:
+            with self.raises("merged-into-owner", 401):
                 read()
-            self.assertEqual(
-                (ctx.exception.http, ctx.exception.code), (401, "merged-into-owner")
-            )
 
     def test_a_guest_merged_into_a_guest_keeps_working_as_the_kept_person(self):
         self.act("merge_people", HOST, {"from": self.twin, "to": self.ann})
@@ -2252,9 +2239,8 @@ class TestCardsAndVotes(SessionCase):
 
     def test_answers_are_throttled_to_one_write_per_second_per_route(self):
         self.s.answer(self.ann, {"qid": "Q1", "text": "One", "view": "focus"})
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("slow-down", 429):
             self.s.answer(self.ann, {"qid": "Q1", "text": "Two", "view": "focus"})
-        self.assertEqual((ctx.exception.http, ctx.exception.code), (429, "slow-down"))
         self.s.chat(self.ann, {"text": "Other route is fine"})
 
     def test_shared_test_write_interval_overrides_throttle(self) -> None:
@@ -2277,10 +2263,8 @@ class TestCardsAndVotes(SessionCase):
                     s: Any = load(self.path, clock=self.clock, ids=self.ids)
                 self.clock.tick()
                 s.chat(ann, {"text": f"first {raw}"})
-                with self.assertRaises(session.DomainError) as ctx:
+                with self.raises("slow-down", 429):
                     s.chat(ann, {"text": f"second {raw}"})
-                err: Any = ctx.exception
-                self.assertEqual((err.http, err.code), (429, "slow-down"))
 
     def test_a_removed_persons_vote_no_longer_counts(self):
         self.act("vote", self.ann, {"qid": "Q1", "card": "c:a", "on": True})
@@ -3590,9 +3574,8 @@ class TestWriteLimits(SessionCase):
     def twice(self, method, first, second):
         self.clock.tick(5)
         getattr(self.s, method)(self.ann, first)
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("slow-down", 429):
             getattr(self.s, method)(self.ann, second)
-        self.assertEqual((ctx.exception.http, ctx.exception.code), (429, "slow-down"))
 
     def test_every_persisting_person_route_takes_one_write_a_second(self):
         cases = {
@@ -4302,9 +4285,8 @@ class TestInbox(RequestCase):
         self.act("act_on_request", HOST, {"action": "decline", "id": r1})
         self.act("act_on_request", HOST, {"action": "decline", "id": r2})
         self.assertEqual(self.read(self.ann, r1), {"read": 1})
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("slow-down", 429):
             self.s.read_inbox(self.ann, {"keys": [r2]})
-        self.assertEqual((ctx.exception.http, ctx.exception.code), (429, "slow-down"))
         rev, disk = self.s.state["rev"], self.path.read_text(encoding="utf-8")
         self.assertEqual(self.read(self.ann, r1, "R99"), {"read": 0})
         self.assertEqual(
@@ -4548,9 +4530,8 @@ class TestSelfRunner(SessionCase):
             {"qid": "Q1", "kind": "ask", "text": "And the second?", "runner": "self"},
         )["id"]
         self.act("claim_my_request", self.ann, {"id": self.rid})
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("slow-down", 429):
             self.s.claim_my_request(self.ann, {"id": second})
-        self.assertEqual((ctx.exception.code, ctx.exception.http), ("slow-down", 429))
         self.s.fail_my_request(self.ann, {"id": second, "reason": "Not needed."})
         with self.assertRaises(session.DomainError) as ctx:
             self.s.fail_my_request(self.ann, {"id": self.rid, "reason": "Not needed."})
@@ -4652,11 +4633,8 @@ class TestSelfRunnerLimits(SessionCase):
         rid = self.mine(self.ann, "Q1")
         self.act("claim_my_request", self.ann, {"id": rid})
         self.clock.tick()
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("results-full", 409):
             self.post(self.ann, rid)
-        self.assertEqual(
-            (ctx.exception.code, ctx.exception.http), ("results-full", 409)
-        )
         self.answered(self.bo, "Q1")
         self.answered(self.ann, "Q2")
 
@@ -4677,11 +4655,8 @@ class TestSelfRunnerLimits(SessionCase):
             rid = self.mine(self.ann, "Q2")
             self.act("claim_my_request", self.ann, {"id": rid})
             self.clock.tick()
-            with self.assertRaises(session.DomainError) as ctx:
+            with self.raises("results-full", 409):
                 self.post(self.ann, rid)
-            self.assertEqual(
-                (ctx.exception.code, ctx.exception.http), ("results-full", 409)
-            )
         self.assertEqual(
             [r["id"] for r in self.s.state["results"]["Q1"]], [first, second]
         )
@@ -6249,6 +6224,11 @@ class ReopenCase(SessionCase):
         self.ack(1)
         self.open_round(text_q("Q4"))
 
+    def raise_it(self, pid=None, reason="Too costly"):
+        self.act(
+            "disagree", pid or self.cy, {"qid": "Q1", "card": "c:rec", "reason": reason}
+        )
+
     def reopen_rows(self, pid=HOST):
         return [i for i in self.s.snapshot(pid)["inbox"] if i["kind"] == "reopen"]
 
@@ -6260,9 +6240,7 @@ class ReopenCase(SessionCase):
 
 class TestLateDisagreeOnALock(ReopenCase):
     def test_a_late_disagree_on_a_locked_question_is_kept_and_changes_no_count(self):
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         self.assertEqual(
             self.s.state["disagreements"]["Q1"],
             [
@@ -6310,9 +6288,7 @@ class TestLateDisagreeOnALock(ReopenCase):
         )
 
     def test_a_late_disagree_is_taken_back(self):
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         self.act("disagree", self.cy, {"qid": "Q1", "card": "c:rec", "on": False})
         self.assertNotIn("Q1", self.s.state["disagreements"])
 
@@ -6347,11 +6323,7 @@ class TestDecisionLogBound(ReopenCase):
         self.act("read_inbox", HOST, {"keys": [row["key"]]})
         self.assertFalse(self.reopen_rows()[0]["unread"])
         self.act("disagree", self.cy, {"qid": "Q1", "card": "c:rec", "on": False})
-        self.act(
-            "disagree",
-            self.cy,
-            {"qid": "Q1", "card": "c:rec", "reason": "Still too costly"},
-        )
+        self.raise_it(reason="Still too costly")
         (again,) = self.reopen_rows()
         self.assertTrue(again["unread"])
         self.assertEqual(
@@ -6371,11 +6343,7 @@ class TestDecisionLogBound(ReopenCase):
         cap = 6
         with mock.patch.object(session, "MAX_DECISIONS", cap):
             self.act("lock", HOST, {"qid": "Q3", "card": "c:rec"})
-            self.act(
-                "disagree",
-                self.bo,
-                {"qid": "Q1", "card": "c:rec", "reason": "Wrong call"},
-            )
+            self.raise_it(self.bo, "Wrong call")
             row = self.reopen_rows()
             self.toggle(self.cy, "Q3", 1000, gap=session.DISAGREE_CHURN_WINDOW + 1)
             self.assertLessEqual(len(self.s.state["decisions"]), cap)
@@ -6401,24 +6369,14 @@ class TestDecisionLogBound(ReopenCase):
 class TestPossiblyReopened(ReopenCase):
     def test_one_late_disagree_raises_one_owner_row_and_flags_each_dependent_once(self):
         self.assertEqual(self.reopen_rows(), [])
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         (row,) = self.reopen_rows()
         self.assertEqual(
             (row["qid"], row["by"], row["group"], row["status"], row["unread"]),
             ("Q1", self.cy, "waiting", "open", True),
         )
-        self.act(
-            "disagree",
-            self.bo,
-            {"qid": "Q1", "card": "c:rec", "reason": "Users want it"},
-        )
-        self.act(
-            "disagree",
-            self.cy,
-            {"qid": "Q1", "card": "c:rec", "reason": "Far too costly"},
-        )
+        self.raise_it(self.bo, "Users want it")
+        self.raise_it(reason="Far too costly")
         (row,) = self.reopen_rows()
         self.assertEqual(row["n"], 2)
         for qid in ("Q2", "Q3"):
@@ -6431,9 +6389,7 @@ class TestPossiblyReopened(ReopenCase):
             json.dumps(self.s.state["votes"]),
             json.dumps(self.s.state["cards"]),
         )
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         self.assertEqual(
             (
                 json.dumps(self.s.state["locks"]),
@@ -6444,9 +6400,7 @@ class TestPossiblyReopened(ReopenCase):
         )
 
     def test_only_the_owner_sees_the_row_and_everyone_sees_the_dependents_badge(self):
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         for pid in (self.ann, self.bo, self.cy):
             snap = self.s.snapshot(pid)
             self.assertEqual(
@@ -6460,9 +6414,7 @@ class TestPossiblyReopened(ReopenCase):
             )
 
     def test_taking_a_disagree_back_raises_nothing(self):
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         self.act("keep_decision", HOST, {"qid": "Q1"})
         self.act("disagree", self.cy, {"qid": "Q1", "card": "c:rec", "on": False})
         self.assertEqual((self.reopen_rows(), self.flags("Q2")), ([], []))
@@ -6483,9 +6435,7 @@ class TestPossiblyReopened(ReopenCase):
         self.assertEqual([e["kind"] for e in self.s.state["decisions"]], ["lock"])
 
     def test_taking_back_the_only_late_disagree_ends_it_and_is_logged(self):
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         self.act("disagree", self.cy, {"qid": "Q1", "card": "c:rec", "on": False})
         self.assertEqual(
             (self.reopen_rows(), self.flags("Q2"), self.flags("Q3")), ([], [], [])
@@ -6505,14 +6455,8 @@ class TestPossiblyReopened(ReopenCase):
         self.assertEqual((d["possiblyReopened"], d["needsReview"]), ([], []))
 
     def test_taking_back_one_of_two_late_disagrees_keeps_it(self):
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
-        self.act(
-            "disagree",
-            self.bo,
-            {"qid": "Q1", "card": "c:rec", "reason": "Users want it"},
-        )
+        self.raise_it()
+        self.raise_it(self.bo, "Users want it")
         self.act("disagree", self.cy, {"qid": "Q1", "card": "c:rec", "on": False})
         (row,) = self.reopen_rows()
         self.assertEqual((row["n"], row["by"]), (1, self.bo))
@@ -6521,24 +6465,16 @@ class TestPossiblyReopened(ReopenCase):
 
     def test_a_reworded_lock_still_names_its_answer_and_a_suggestion_lock_none(self):
         self.act("edit_lock", HOST, {"qid": "Q1", "text": "Recommended, reworded."})
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         self.assertEqual(len(self.reopen_rows()), 1)
         self.act("keep_decision", HOST, {"qid": "Q1"})
         sid = self.act("suggest", self.bo, {"qid": "Q1", "text": "Collapse it"})["id"]
         self.act("act_on_suggestion", HOST, {"qid": "Q1", "id": sid, "action": "use"})
-        self.act(
-            "disagree",
-            self.ann,
-            {"qid": "Q1", "card": "c:rec", "reason": "Lost the point"},
-        )
+        self.raise_it(self.ann, "Lost the point")
         self.assertEqual(self.reopen_rows(), [])
 
     def test_the_digest_and_row_name_only_disagreements_with_the_locked_answer(self):
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         self.act(
             "disagree",
             self.cy,
@@ -6553,35 +6489,21 @@ class TestPossiblyReopened(ReopenCase):
         )
 
     def test_the_row_names_the_newest_disagree_still_held(self):
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
-        self.act(
-            "disagree",
-            self.bo,
-            {"qid": "Q1", "card": "c:rec", "reason": "Users want it"},
-        )
+        self.raise_it()
+        self.raise_it(self.bo, "Users want it")
         self.act("disagree", self.bo, {"qid": "Q1", "card": "c:rec", "on": False})
         (row,) = self.reopen_rows()
         self.assertEqual((row["n"], row["by"]), (1, self.cy))
 
     def test_a_disagree_after_a_withdrawal_raises_it_again(self):
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         self.act("disagree", self.cy, {"qid": "Q1", "card": "c:rec", "on": False})
-        self.act(
-            "disagree",
-            self.cy,
-            {"qid": "Q1", "card": "c:rec", "reason": "Too costly after all"},
-        )
+        self.raise_it(reason="Too costly after all")
         self.assertEqual(len(self.reopen_rows()), 1)
         self.assertEqual([f["because"] for f in self.flags("Q2")], ["Q1"])
 
     def test_the_row_stays_while_its_flags_do_after_the_disagreer_is_removed(self):
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         self.act("set_removed", HOST, {"pid": self.cy, "on": True})
         self.assertEqual(len(self.reopen_rows()), 1)
         self.act("keep_decision", HOST, {"qid": "Q1"})
@@ -6591,9 +6513,7 @@ class TestPossiblyReopened(ReopenCase):
         self,
     ):
         self.act("edit_lock", HOST, {"qid": "Q1", "text": "Reworded"})
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         q2 = next(q for q in self.s.snapshot(self.bo)["questions"] if q["id"] == "Q2")
         self.assertEqual(
             [f["why"]["kind"] for f in q2["needsReview"]],
@@ -6607,19 +6527,9 @@ class TestPossiblyReopened(ReopenCase):
         )
 
     def test_the_digest_reads_each_reason_as_it_is_now(self):
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
-        self.act(
-            "disagree",
-            self.cy,
-            {"qid": "Q1", "card": "c:rec", "reason": "Far too costly"},
-        )
-        self.act(
-            "disagree",
-            self.bo,
-            {"qid": "Q1", "card": "c:rec", "reason": "Users want it"},
-        )
+        self.raise_it()
+        self.raise_it(reason="Far too costly")
+        self.raise_it(self.bo, "Users want it")
         self.act("disagree", self.bo, {"qid": "Q1", "card": "c:rec", "on": False})
         self.send()
         (item,) = self.events("round-sent")[-1]["digest"]["possiblyReopened"]
@@ -6648,11 +6558,6 @@ class TestPossiblyReopened(ReopenCase):
 
 
 class TestKeepOrUnlock(ReopenCase):
-    def raise_it(self, pid=None, reason="Too costly"):
-        self.act(
-            "disagree", pid or self.cy, {"qid": "Q1", "card": "c:rec", "reason": reason}
-        )
-
     def test_keep_clears_the_row_and_only_the_flags_it_raised_and_is_logged(self):
         self.act("edit_lock", HOST, {"qid": "Q1", "text": "Recommended, reworded."})
         self.raise_it()
@@ -6728,9 +6633,7 @@ class TestKeepOrUnlock(ReopenCase):
 class TestDecisionLog(ReopenCase):
     def test_each_decision_is_logged_in_order_with_its_time_and_who(self):
         lock_at = self.lock_at
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         late_at = self.clock.t
         self.act("edit_lock", self.ann, {"qid": "Q1", "text": "Reworded"})
         change_at = self.clock.t
@@ -6814,9 +6717,7 @@ class TestDecisionLog(ReopenCase):
         )
 
     def test_only_the_owners_snapshot_carries_the_log(self):
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         self.act("keep_decision", HOST, {"qid": "Q1"})
         self.assertEqual(
             [e["kind"] for e in self.s.snapshot(HOST)["decisions"]],
@@ -6828,9 +6729,7 @@ class TestDecisionLog(ReopenCase):
             self.assertNotIn('"late-disagree"', json.dumps(snap), pid)
 
     def test_a_merge_moves_the_merged_persons_log_entries(self):
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         self.act("merge_people", HOST, {"from": self.cy, "to": self.bo})
         self.assertEqual([e["by"] for e in self.s.state["decisions"]], [HOST, self.bo])
         self.assertEqual(self.reopen_rows()[0]["by"], self.bo)
@@ -6855,9 +6754,7 @@ class TestDecisionLog(ReopenCase):
         )
 
     def test_the_digest_says_possibly_reopened_and_marks_the_dependents(self):
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         self.send()
         ev = self.events("round-sent")[-1]
         self.assertIsNone(support_event_error(ev))
@@ -6893,9 +6790,7 @@ class TestDecisionLog(ReopenCase):
         )
 
     def test_a_kept_decision_leaves_the_next_digest(self):
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         self.act("keep_decision", HOST, {"qid": "Q1"})
         self.send()
         d = self.events("round-sent")[-1]["digest"]
@@ -7063,18 +6958,16 @@ class TestPresenceStates(SessionCase):
         self.assertEqual(
             (self.state_of(self.ann)["state"], self.s.presence_rev()), ("away", rev)
         )
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("slow-down", 429):
             self.beat(self.ann, visible=False, q="Q1")
-        self.assertEqual((ctx.exception.http, ctx.exception.code), (429, "slow-down"))
 
     def test_flipping_visibility_is_limited_to_two_changes_a_second(self):
         self.beat(self.ann, visible=True)
         self.clock.tick(2)
         self.beat(self.ann, visible=False)
         self.beat(self.ann, visible=True)
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("slow-down", 429):
             self.beat(self.ann, visible=False)
-        self.assertEqual((ctx.exception.http, ctx.exception.code), (429, "slow-down"))
         self.assertEqual(self.state_of(self.ann)["state"], "active")
         self.clock.tick(1)
         self.beat(self.ann, visible=False)
@@ -7144,9 +7037,8 @@ class TestPresenceStates(SessionCase):
     def test_two_tabs_of_one_person_each_beat_once_a_second(self):
         self.beat(self.ann, tab="laptop")
         self.beat(self.ann, tab="phone")
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("slow-down", 429):
             self.beat(self.ann, tab="laptop", q="Q1")
-        self.assertEqual((ctx.exception.http, ctx.exception.code), (429, "slow-down"))
         self.beat(self.ann, tab="phone", visible=False)
         self.beat(self.ann, tab="phone", visible=True)
         with self.assertRaises(session.DomainError):
@@ -7725,9 +7617,8 @@ class TestApproveJoins(SessionCase):
             lambda: self.s.resolve(secret=out["secret"]),
             lambda: self.s.snapshot(out["pid"]),
         ):
-            with self.assertRaises(session.DomainError) as ctx:
+            with self.raises("waiting", 403):
                 read()
-            self.assertEqual((ctx.exception.http, ctx.exception.code), (403, "waiting"))
         host = self.s.snapshot(HOST)
         self.assertEqual(
             [(j["pid"], j["name"]) for j in host["joinRequests"]], [(out["pid"], "Jib")]
@@ -8239,7 +8130,7 @@ class TestAnnotations(SessionCase):
     def test_a_second_note_within_a_second_is_slowed(self):
         self.note(self.ann)
         self.clock.t += 0.5
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("slow-down", 429):
             self.s.annotate(
                 self.ann,
                 {
@@ -8249,7 +8140,6 @@ class TestAnnotations(SessionCase):
                     "anchor": {"selector": "html", "rect": self.AREA},
                 },
             )
-        self.assertEqual((ctx.exception.http, ctx.exception.code), (429, "slow-down"))
 
     def test_the_digest_names_an_element_only_when_it_is_an_element_path(self):
         self.note(self.ann)
@@ -9253,11 +9143,8 @@ class TestLiveEntries(SessionCase):
         ):
             with self.subTest(url=url):
                 self.approve("L1")
-                with self.assertRaises(session.DomainError) as ctx:
+                with self.raises("live-failed", 502):
                     self.s.live_started("L1", url)
-                self.assertEqual(
-                    (ctx.exception.http, ctx.exception.code), (502, "live-failed")
-                )
                 self.s.live_start_failed("L1")
                 self.assertEqual(self.stored("L1")["status"], {"kind": "pending"})
 
@@ -9762,9 +9649,8 @@ class TestChatReactionRate(SessionCase):
         self.clock.tick()
         self.s.react_chat(bo, {"id": m1, "emoji": "👍", "on": True})
         self.clock.tick(0.5)
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("slow-down", 429):
             self.s.react_chat(bo, {"id": m1, "emoji": "🎉", "on": True})
-        self.assertEqual((ctx.exception.http, ctx.exception.code), (429, "slow-down"))
         self.s.react_chat(bo, {"id": m2, "emoji": "🎉", "on": True})
         self.clock.tick(0.5)
         self.s.react_chat(bo, {"id": m1, "emoji": "🎉", "on": True})
@@ -10175,11 +10061,8 @@ class TestWatcherKey(SessionCase):
         token = self.act("issue_watcher", self.ann, {})["token"]
         self.act("set_removed", HOST, {"pid": self.ann, "on": True})
         self.act("set_removed", HOST, {"pid": self.ann, "on": False})
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("unknown-session", 401):
             self.s.resolve(watcher=token)
-        self.assertEqual(
-            (ctx.exception.http, ctx.exception.code), (401, "unknown-session")
-        )
         self.assertEqual(self.disk()["credentials"]["watchers"], {})
 
     def test_declining_a_join_drops_any_key_its_person_holds(self):
@@ -10265,9 +10148,8 @@ class TestOwnerDevices(SessionCase):
         code = self.act("pair_device", HOST, {})["code"]
         wrong = "22222222" if code != "22222222" else "33333333"
         self.refused_redeem(wrong, "bad-pair-code", address="203.0.113.5")
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("slow-down", 429):
             self.s.redeem_pairing(None, {"code": code}, address="203.0.113.5")
-        self.assertEqual((ctx.exception.http, ctx.exception.code), (429, "slow-down"))
         for _ in range(4):
             self.refused_redeem(wrong, "bad-pair-code", address="203.0.113.5")
         self.refused_redeem(code, "bad-pair-code", address="203.0.113.5")
@@ -10707,9 +10589,8 @@ class TestUploadLifecycle(UploadCase):
         fake = b"MZ\x90\x00" + bytes(SMALL - 4)
         uid = self.offered_and_accepted(self.ann, name="report.pdf", data=fake)
         self.clock.tick()
-        with self.assertRaises(session.DomainError) as ctx:
+        with self.raises("file-type", 415):
             self.s.upload_chunk(self.ann, piece_meta(uid, 0, 1, fake, fake), fake)
-        self.assertEqual((ctx.exception.http, ctx.exception.code), (415, "file-type"))
         self.assertEqual(self.upload(uid)["status"]["kind"], "failed")
         self.assertEqual(self.pending(), [])
 
@@ -11055,13 +10936,16 @@ class TestPictureOnlyAnswer(UploadCase):
             None,
         )
 
-    def test_empty_text_with_attachments_saves_a_card_holding_them(self):
-        uid = self.offered_and_accepted(self.ann)
-        out = self.act(
+    def picture_answer(self, uid: str, qid: str = "Q1") -> dict[str, Any]:
+        return self.act(
             "answer",
             self.ann,
-            {"qid": "Q1", "text": "", "view": "focus", "attachments": [uid]},
+            {"qid": qid, "text": "", "view": "focus", "attachments": [uid]},
         )
+
+    def test_empty_text_with_attachments_saves_a_card_holding_them(self):
+        uid = self.offered_and_accepted(self.ann)
+        out = self.picture_answer(uid)
         self.assertEqual(out, {"card": f"p:{self.ann}"})
         card = self.card("Q1", self.ann)
         self.assertEqual((card["text"], card["attachments"]), ("", [uid]))
@@ -11099,11 +10983,7 @@ class TestPictureOnlyAnswer(UploadCase):
 
     def test_a_picture_only_card_edited_to_add_text_keeps_its_pictures(self):
         uid = self.offered_and_accepted(self.ann)
-        self.act(
-            "answer",
-            self.ann,
-            {"qid": "Q1", "text": "", "view": "focus", "attachments": [uid]},
-        )
+        self.picture_answer(uid)
         self.act("vote", self.bo, {"qid": "Q1", "card": f"p:{self.ann}", "on": True})
         self.act(
             "answer",
@@ -11130,22 +11010,14 @@ class TestPictureOnlyAnswer(UploadCase):
 
     def test_a_picture_only_card_whose_picture_is_declined_is_cleared(self):
         uid = self.offered_and_accepted(self.ann)
-        self.act(
-            "answer",
-            self.ann,
-            {"qid": "Q1", "text": "", "view": "focus", "attachments": [uid]},
-        )
+        self.picture_answer(uid)
         self.act("act_on_upload", HOST, {"id": uid, "action": "decline"})
         self.assertIsNone(self.card("Q1", self.ann))
         self.assertIsNone(session.document_error(self.disk()))
 
     def test_a_locked_picture_only_answer_stays_when_its_picture_goes(self):
         uid = self.offered_and_accepted(self.ann)
-        self.act(
-            "answer",
-            self.ann,
-            {"qid": "Q1", "text": "", "view": "focus", "attachments": [uid]},
-        )
+        self.picture_answer(uid)
         self.act("lock", HOST, {"qid": "Q1", "card": f"p:{self.ann}"})
         self.act("act_on_upload", self.ann, {"id": uid, "action": "withdraw"})
         self.assertEqual(self.card("Q1", self.ann)["text"], "")
@@ -11156,11 +11028,7 @@ class TestPictureOnlyAnswer(UploadCase):
         self,
     ):
         uid = self.offered_and_accepted(self.ann)
-        self.act(
-            "answer",
-            self.ann,
-            {"qid": "Q1", "text": "", "view": "focus", "attachments": [uid]},
-        )
+        self.picture_answer(uid)
         self.act("lock", HOST, {"qid": "Q1", "card": f"p:{self.ann}"})
         self.send()
         self.ack(1)
@@ -11183,11 +11051,7 @@ class TestPictureOnlyAnswer(UploadCase):
 
     def test_a_picture_only_answer_in_a_sent_round_stays_when_its_picture_goes(self):
         uid = self.offered_and_accepted(self.ann)
-        self.act(
-            "answer",
-            self.ann,
-            {"qid": "Q1", "text": "", "view": "focus", "attachments": [uid]},
-        )
+        self.picture_answer(uid)
         self.send()
         self.act("act_on_upload", self.ann, {"id": uid, "action": "withdraw"})
         self.assertEqual(self.card("Q1", self.ann)["text"], "")
@@ -11214,11 +11078,7 @@ class TestPictureOnlyAnswer(UploadCase):
         self.send()
         self.ack(1)
         self.apply({"op": "open-round", "questions": [text_q("Q7")]})
-        self.act(
-            "answer",
-            self.ann,
-            {"qid": "Q1", "text": "", "view": "focus", "attachments": [uid]},
-        )
+        self.picture_answer(uid)
         self.assertEqual(
             digest_of(self)["late"],
             [{"id": "Q1", "round": 1, "text": "", "attachments": [uid]}],
@@ -11226,11 +11086,7 @@ class TestPictureOnlyAnswer(UploadCase):
 
     def test_a_locked_picture_only_answer_carries_its_files_to_the_digest(self):
         uid = self.offered_and_accepted(self.ann)
-        self.act(
-            "answer",
-            self.ann,
-            {"qid": "Q1", "text": "", "view": "focus", "attachments": [uid]},
-        )
+        self.picture_answer(uid)
         self.act("lock", HOST, {"qid": "Q1", "card": f"p:{self.ann}"})
         self.assertEqual(self.s.state["locks"]["Q1"]["source"]["attachments"], [uid])
         outcome = {q["id"]: q for q in digest_of(self)["questions"]}["Q1"]["outcome"]
@@ -11241,11 +11097,7 @@ class TestPictureOnlyAnswer(UploadCase):
 
     def test_a_disagreement_with_a_picture_only_answer_names_its_files(self):
         uid = self.offered_and_accepted(self.ann)
-        self.act(
-            "answer",
-            self.ann,
-            {"qid": "Q1", "text": "", "view": "focus", "attachments": [uid]},
-        )
+        self.picture_answer(uid)
         self.act(
             "disagree",
             self.bo,
@@ -11259,11 +11111,7 @@ class TestPictureOnlyAnswer(UploadCase):
 
     def test_a_late_vote_on_a_picture_only_answer_names_its_files(self):
         uid = self.offered_and_accepted(self.ann)
-        self.act(
-            "answer",
-            self.ann,
-            {"qid": "Q1", "text": "", "view": "focus", "attachments": [uid]},
-        )
+        self.picture_answer(uid)
         self.send()
         self.ack(1)
         self.apply({"op": "open-round", "questions": [text_q("Q7")]})
@@ -11278,32 +11126,16 @@ class TestPictureOnlyAnswer(UploadCase):
             self.offered_and_accepted(self.ann),
             self.offered_and_accepted(self.ann, name="back.pdf"),
         )
-        self.act(
-            "answer",
-            self.ann,
-            {"qid": "Q1", "text": "", "view": "focus", "attachments": [first]},
-        )
+        self.picture_answer(first)
         self.act("vote", self.bo, {"qid": "Q1", "card": f"p:{self.ann}", "on": True})
-        self.act(
-            "answer",
-            self.ann,
-            {"qid": "Q1", "text": "", "view": "focus", "attachments": [first]},
-        )
+        self.picture_answer(first)
         self.assertNotIn("editedAfterVotes", self.card("Q1", self.ann))
-        self.act(
-            "answer",
-            self.ann,
-            {"qid": "Q1", "text": "", "view": "focus", "attachments": [second]},
-        )
+        self.picture_answer(second)
         self.assertEqual(self.card("Q1", self.ann)["editedAfterVotes"], 1)
 
     def test_backing_an_own_option_keeps_a_picture_only_card(self):
         uid = self.offered_and_accepted(self.ann)
-        self.act(
-            "answer",
-            self.ann,
-            {"qid": "Q4", "text": "", "view": "focus", "attachments": [uid]},
-        )
+        self.picture_answer(uid, "Q4")
         self.act(
             "pick",
             self.bo,
@@ -11319,16 +11151,8 @@ class TestPictureOnlyAnswer(UploadCase):
 
     def test_the_digest_carries_a_picture_only_answer(self):
         uid = self.offered_and_accepted(self.ann)
-        self.act(
-            "answer",
-            self.ann,
-            {"qid": "Q1", "text": "", "view": "focus", "attachments": [uid]},
-        )
-        self.act(
-            "answer",
-            self.ann,
-            {"qid": "Q3", "text": "", "view": "focus", "attachments": [uid]},
-        )
+        self.picture_answer(uid)
+        self.picture_answer(uid, "Q3")
         qs = {q["id"]: q for q in digest_of(self)["questions"]}
         self.assertEqual(
             qs["Q1"]["outcome"],

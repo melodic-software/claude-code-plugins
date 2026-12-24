@@ -247,6 +247,7 @@ else
 fi
 chmod 600 "$UNREAD/hidden.test.js" 2>/dev/null || true
 
+ONE_CONFIG_READ="playwright configs: 1 examined of 1 enumerated (0 shadowed, 0 without a recognizable config object, 0 unreadable)"
 run_scan "$FIX/config/scaffold" --check
 assert_exit "scaffold config tree gates clean without --strict (exit 0)" 0 "$rc"
 assert_contains "scaffold playwright.config.ts fires flaky-passes-suite" "$out" "[testing/audit/rule-flaky-passes-suite]"
@@ -257,8 +258,7 @@ assert_contains "the projects[] spread sits below depth 1 and does not decline t
 assert_contains "smoke.spec.ts is the examined test file of the scaffold tree" "$out" "test files: 1 examined of 1 enumerated"
 assert_contains "config findings are advisory in --check" "$out" "advisory in --check (use --strict"
 assert_contains "the advisory note counts the config rules apart from mock-only-oracle" "$out" "mock-only-oracle 0, playwright config rules 1, advisory adapters (bash-bats, bash-harness) 0."
-assert_contains "coverage reports the config denominator" "$out" \
-  "playwright configs: 1 examined of 1 enumerated (0 shadowed, 0 without a recognizable config object, 0 unreadable)"
+assert_contains "coverage reports the config denominator" "$out" "$ONE_CONFIG_READ"
 assert_contains "an advisory-only config finding still passes the gate" "$out" "PASS: no gating findings"
 
 run_scan "$FIX/config/scaffold" --check --strict
@@ -272,8 +272,7 @@ assert_eq "--count over the scaffold config reports 1" 1 "$n"
 run_scan "$FIX/config/clean"
 assert_exit "clean config report completes" 0 "$rc"
 assert_not_contains "a config with both guards set yields no finding" "$out" "finding ["
-assert_contains "the clean config was examined, not skipped" "$out" \
-  "playwright configs: 1 examined of 1 enumerated (0 shadowed, 0 without a recognizable config object, 0 unreadable)"
+assert_contains "the clean config was examined, not skipped" "$out" "$ONE_CONFIG_READ"
 
 run_scan "$FIX/config/forbid-false"
 assert_exit "forbid-false config report completes" 0 "$rc"
@@ -290,14 +289,12 @@ assert_not_contains "an absent retries key does not fire flaky-passes-suite" "$o
 run_scan "$FIX/config/spread"
 assert_exit "spread config report completes" 0 "$rc"
 assert_not_contains "a top-level spread yields no finding" "$out" "finding ["
-assert_contains "the spread config is still examined and counted" "$out" \
-  "playwright configs: 1 examined of 1 enumerated (0 shadowed, 0 without a recognizable config object, 0 unreadable)"
+assert_contains "the spread config is still examined and counted" "$out" "$ONE_CONFIG_READ"
 
 run_scan "$FIX/config/variadic"
 assert_exit "variadic config report completes" 0 "$rc"
 assert_not_contains "a second defineConfig argument yields no finding" "$out" "finding ["
-assert_contains "the variadic config is still examined and counted" "$out" \
-  "playwright configs: 1 examined of 1 enumerated (0 shadowed, 0 without a recognizable config object, 0 unreadable)"
+assert_contains "the variadic config is still examined and counted" "$out" "$ONE_CONFIG_READ"
 
 run_scan "$FIX/config/reexport"
 assert_exit "reexport config report completes" 0 "$rc"
@@ -320,8 +317,7 @@ run_scan "$FIX/config/exempt-both"
 assert_exit "exempt-both config report completes" 0 "$rc"
 assert_not_contains "an annotated .cjs config emits no finding" "$out" "finding ["
 assert_contains "one annotation suppresses and counts both config rules" "$out" "exempted findings (cant-fail-ok): 2"
-assert_contains "a .cjs config is enumerated and examined" "$out" \
-  "playwright configs: 1 examined of 1 enumerated (0 shadowed, 0 without a recognizable config object, 0 unreadable)"
+assert_contains "a .cjs config is enumerated and examined" "$out" "$ONE_CONFIG_READ"
 
 run_scan "$FIX/config/project-key"
 assert_exit "project-key config report completes" 0 "$rc"
@@ -339,8 +335,7 @@ assert_not_contains "the shadowed playwright.config.js is never read" "$out" "fi
 run_scan "$FIX/config/quoted-keys"
 assert_exit "quoted-keys config report completes" 0 "$rc"
 assert_not_contains "quoted guard keys are read and satisfy both rules" "$out" "finding ["
-assert_contains "the quoted-keys config was examined" "$out" \
-  "playwright configs: 1 examined of 1 enumerated (0 shadowed, 0 without a recognizable config object, 0 unreadable)"
+assert_contains "the quoted-keys config was examined" "$out" "$ONE_CONFIG_READ"
 
 run_scan "$FIX/config/commonjs"
 assert_exit "commonjs config report completes" 0 "$rc"
@@ -353,8 +348,7 @@ assert_finding_count "commonjs yields exactly two findings" 2
 run_scan "$FIX/config/nested-retries"
 assert_exit "nested-retries config report completes" 0 "$rc"
 assert_not_contains "a retries key in reporter options does not fire" "$out" "finding ["
-assert_contains "the nested-retries config was examined" "$out" \
-  "playwright configs: 1 examined of 1 enumerated (0 shadowed, 0 without a recognizable config object, 0 unreadable)"
+assert_contains "the nested-retries config was examined" "$out" "$ONE_CONFIG_READ"
 
 run_scan "$FIX/config/projects-retries"
 assert_exit "projects-retries config report completes" 0 "$rc"
@@ -373,14 +367,12 @@ assert_finding_count "generic-anchor yields exactly two findings" 2
 run_scan "$FIX/config/nested-retries-stale"
 assert_exit "nested-retries-stale config report completes" 0 "$rc"
 assert_not_contains "a retries under a later key is not read as a projects[] entry's" "$out" "finding ["
-assert_contains "the nested-retries-stale config was examined" "$out" \
-  "playwright configs: 1 examined of 1 enumerated (0 shadowed, 0 without a recognizable config object, 0 unreadable)"
+assert_contains "the nested-retries-stale config was examined" "$out" "$ONE_CONFIG_READ"
 
 run_scan "$FIX/config/helper-define"
 assert_exit "helper-define config report completes" 0 "$rc"
 assert_not_contains "a helper defineConfig object is never the anchor" "$out" "finding ["
-assert_contains "the helper-define config was examined" "$out" \
-  "playwright configs: 1 examined of 1 enumerated (0 shadowed, 0 without a recognizable config object, 0 unreadable)"
+assert_contains "the helper-define config was examined" "$out" "$ONE_CONFIG_READ"
 
 run_scan "$FIX/config/split-value"
 assert_exit "split-value config report completes" 0 "$rc"
@@ -415,8 +407,7 @@ assert_finding_count "duplicate-guard yields exactly two findings" 2
 run_scan "$FIX/config/multiline-retries-zero"
 assert_exit "multiline-retries-zero config report completes" 0 "$rc"
 assert_not_contains "a continued retries: 0 with both guards set yields no finding" "$out" "finding ["
-assert_contains "the multiline-retries-zero config was examined" "$out" \
-  "playwright configs: 1 examined of 1 enumerated (0 shadowed, 0 without a recognizable config object, 0 unreadable)"
+assert_contains "the multiline-retries-zero config was examined" "$out" "$ONE_CONFIG_READ"
 
 CFGZERO="$TMP_ROOT/cfgzero"
 mkdir -p "$CFGZERO"
@@ -424,8 +415,7 @@ printf 'export default defineConfig({\n  forbidOnly: true,\n  retries:\n    0,\n
 run_scan "$CFGZERO"
 assert_exit "continued retries: 0 without a flaky guard scans" 0 "$rc"
 assert_not_contains "a continued retries: 0 does not fire flaky-passes-suite" "$out" "finding ["
-assert_contains "the continued-zero config was examined" "$out" \
-  "playwright configs: 1 examined of 1 enumerated (0 shadowed, 0 without a recognizable config object, 0 unreadable)"
+assert_contains "the continued-zero config was examined" "$out" "$ONE_CONFIG_READ"
 
 CFGCRLF1="$TMP_ROOT/cfgcrlf1"
 mkdir -p "$CFGCRLF1"
@@ -440,8 +430,7 @@ printf 'export default defineConfig({\r\n  forbidOnly: true,\r\n  retries: 0\r\n
 run_scan "$CFGCRLF2"
 assert_exit "CRLF config with both guards satisfied scans" 0 "$rc"
 assert_not_contains "a CRLF literal 0 and a CRLF literal true are read as such" "$out" "finding ["
-assert_contains "the CRLF config was examined" "$out" \
-  "playwright configs: 1 examined of 1 enumerated (0 shadowed, 0 without a recognizable config object, 0 unreadable)"
+assert_contains "the CRLF config was examined" "$out" "$ONE_CONFIG_READ"
 
 CFGCRLF3="$TMP_ROOT/cfgcrlf3"
 mkdir -p "$CFGCRLF3"

@@ -6,6 +6,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR%/*/*/*}/lib/github-remote.sh"
 # shellcheck source=plugins/architecture/lib/json-escape.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/json-escape.sh"
+# shellcheck source=plugins/architecture/lib/record-layout.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/record-layout.sh"
 
 usage() {
   cat <<'EOF'
@@ -78,7 +80,7 @@ fi
 
 write_record() {
   local status="$1" reason="$2" tier="$3" tool="$4"
-  local dest body key sep=""
+  local dest body key
   body="$(
     {
       printf '{\n'
@@ -89,12 +91,11 @@ write_record() {
       printf '  "reason": "%s",\n' "$(json_escaped "$reason")"
       printf '  "source_tier": "%s",\n' "$(json_escaped "$tier")"
       printf '  "source_tool": "%s",\n' "$(json_escaped "$tool")"
-      for key in mechanisms modules entities attributes relationships mismatches; do
-        printf '%s' "$sep"
-        emit_array "$key" "$TMP/$key.tsv"
-        sep=$',\n'
+      for key in mechanisms modules entities attributes relationships; do
+        emit_lines "$key" "," <"$TMP/$key.tsv"
       done
-      printf '\n}\n'
+      emit_lines mismatches "" <"$MISMATCHES"
+      printf '}\n'
     }
   )"
   if [[ -n "$out_file" ]]; then
@@ -104,25 +105,6 @@ write_record() {
   else
     printf '%s' "$body"
   fi
-}
-
-emit_array() {
-  local key="$1" file="$2" line first=1
-  if [[ ! -s "$file" ]]; then
-    printf '  "%s": []' "$key"
-    return
-  fi
-  printf '  "%s": [\n' "$key"
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    [[ -n "$line" ]] || continue
-    if [[ $first -eq 1 ]]; then
-      first=0
-    else
-      printf ',\n'
-    fi
-    printf '    %s' "$line"
-  done <"$file"
-  printf '\n  ]'
 }
 
 TMP="$(mktemp -d)"

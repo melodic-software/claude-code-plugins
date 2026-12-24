@@ -7,132 +7,19 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCAN="$SCRIPT_DIR/dead-code-scan.sh"
 FIXTURES="$SCRIPT_DIR/../evals/fixtures"
-TEST_TMPDIR="$(mktemp -d)" || exit 2
-trap 'rm -rf "$TEST_TMPDIR"' EXIT
-
-FAILED=0
-CASE_NUM=0
-
-pass() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'PASS: %s\n' "$1"
-}
-fail() {
-  CASE_NUM=$((CASE_NUM + 1))
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  expected: %s\n  actual:   %s\n' "$1" "$2" "$3" >&2
-}
-assert_exit() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "exit $2" "exit $3"; fi
-}
-assert_contains() {
-  case "$2" in
-    *"$3"*) pass "$1" ;;
-    *) fail "$1" "contains: $3" "$2" ;;
-  esac
-}
-assert_not_contains() {
-  case "$2" in
-    *"$3"*) fail "$1" "absent: $3" "present" ;;
-    *) pass "$1" ;;
-  esac
-}
-assert_equal() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$2" "$3"; fi
-}
 
 LIVE_MISSING=""
 for probe_tool in knip vulture gopls; do
   command -v -- "$probe_tool" >/dev/null 2>&1 || LIVE_MISSING="$LIVE_MISSING $probe_tool"
 done
-REAL_PATH="$PATH"
 
-BIN_DIR="$TEST_TMPDIR/bin"
-mkdir -p "$BIN_DIR"
-
-cat >"$BIN_DIR/knip" <<'REPLAYER_EOF'
-#!/usr/bin/env bash
-case "${1:-}" in
---version)
-  printf '6.32.2\n'
-  exit 0
-  ;;
-*) ;;
-esac
-knip_capture="${FAKE_KNIP_OUT:-}"
-if [[ -n "$knip_capture" && -f "$knip_capture.$(basename -- "$PWD")" ]]; then
-  knip_capture="$knip_capture.$(basename -- "$PWD")"
-fi
-if [[ -n "$knip_capture" && -f "$knip_capture" ]]; then
-  cat "$knip_capture"
-fi
-knip_err="${FAKE_KNIP_ERR:-}"
-if [[ -n "$knip_err" && -f "$knip_err.$(basename -- "$PWD")" ]]; then
-  knip_err="$knip_err.$(basename -- "$PWD")"
-fi
-if [[ -n "$knip_err" && -f "$knip_err" ]]; then
-  cat "$knip_err" >&2
-fi
-exit "${FAKE_KNIP_EXIT:-0}"
-REPLAYER_EOF
-
-cat >"$BIN_DIR/vulture" <<'REPLAYER_EOF'
-#!/usr/bin/env bash
-case "${1:-}" in
---version)
-  printf 'vulture 2.16\n'
-  exit 0
-  ;;
-*) ;;
-esac
-if [[ -n "${FAKE_VULTURE_OUT:-}" && -f "${FAKE_VULTURE_OUT:-}" ]]; then
-  cat "$FAKE_VULTURE_OUT"
-fi
-if [[ -n "${FAKE_VULTURE_ERR:-}" && -f "${FAKE_VULTURE_ERR:-}" ]]; then
-  cat "$FAKE_VULTURE_ERR" >&2
-fi
-exit "${FAKE_VULTURE_EXIT:-0}"
-REPLAYER_EOF
-
-cat >"$BIN_DIR/gopls" <<'REPLAYER_EOF'
-#!/usr/bin/env bash
-case "${1:-}" in
-version)
-  printf 'golang.org/x/tools/gopls v0.20.0\n'
-  exit 0
-  ;;
-*) ;;
-esac
-gopls_root="$(git rev-parse --show-toplevel 2>/dev/null)"
-if [[ -n "${FAKE_GOPLS_OUT:-}" && -f "${FAKE_GOPLS_OUT:-}" ]]; then
-  sed "s|/gopls-fixture|$gopls_root|" "$FAKE_GOPLS_OUT"
-fi
-if [[ -n "${FAKE_GOPLS_ERR:-}" && -f "${FAKE_GOPLS_ERR:-}" ]]; then
-  cat "$FAKE_GOPLS_ERR" >&2
-fi
-exit "${FAKE_GOPLS_EXIT:-0}"
-REPLAYER_EOF
-
-chmod +x "$BIN_DIR/knip" "$BIN_DIR/vulture" "$BIN_DIR/gopls"
-PATH="$BIN_DIR:$PATH"
-export PATH
-
-init_repo() {
-  mkdir -p "$1"
-  git -C "$1" init -q >/dev/null 2>&1
-  git -C "$1" config user.email 'dead-code-test@example.invalid' >/dev/null 2>&1
-  git -C "$1" config user.name 'dead-code-test' >/dev/null 2>&1
-}
-
-stage_repo() {
-  git -C "$1" add -A >/dev/null 2>&1
-}
+# shellcheck source=test-helpers.sh
+source "$SCRIPT_DIR/test-helpers.sh" || exit 2
 
 TS_REPO="$TEST_TMPDIR/ts-repo"
 init_repo "$TS_REPO"
-mkdir -p "$TS_REPO/node_modules"
-printf 'restored\n' >"$TS_REPO/node_modules/marker"
-printf '%s\n' '{"name":"fixture","version":"0.0.0","private":true}' >"$TS_REPO/package.json"
+node_root "$TS_REPO" fixture
+restore_modules "$TS_REPO"
 cp "$FIXTURES/ts-orphan.ts" "$FIXTURES/ts-used.ts" "$FIXTURES/ts-entry.ts" \
   "$FIXTURES/dead-and-dynamic.ts" "$TS_REPO/"
 stage_repo "$TS_REPO"
@@ -155,9 +42,8 @@ stage_repo "$SH_REPO"
 
 EMPTY_REPO="$TEST_TMPDIR/empty-repo"
 init_repo "$EMPTY_REPO"
-mkdir -p "$EMPTY_REPO/node_modules"
-printf 'restored\n' >"$EMPTY_REPO/node_modules/marker"
-printf '%s\n' '{"name":"empty","version":"0.0.0","private":true}' >"$EMPTY_REPO/package.json"
+node_root "$EMPTY_REPO" empty
+restore_modules "$EMPTY_REPO"
 printf 'no typescript here\n' >"$EMPTY_REPO/README.md"
 stage_repo "$EMPTY_REPO"
 
@@ -205,9 +91,8 @@ assert_not_contains "degraded-only run never prints the clean-result note" "$deg
 
 DEGMIX_REPO="$TEST_TMPDIR/degraded-mixed"
 init_repo "$DEGMIX_REPO"
-printf '%s\n' '{"name":"degmix","version":"0.0.0","private":true}' >"$DEGMIX_REPO/package.json"
-mkdir -p "$DEGMIX_REPO/node_modules"
-printf 'restored\n' >"$DEGMIX_REPO/node_modules/marker"
+node_root "$DEGMIX_REPO" degmix
+restore_modules "$DEGMIX_REPO"
 printf '%s\n' '#!/usr/bin/env bash' 'echo hi' >"$DEGMIX_REPO/a.sh"
 cp "$FIXTURES/ts-orphan.ts" "$DEGMIX_REPO/"
 stage_repo "$DEGMIX_REPO"
@@ -221,11 +106,10 @@ assert_not_contains "a degraded analyzer suppresses the clean-result note" "$deg
 
 MULTI_DEG="$TEST_TMPDIR/multi-degraded"
 init_repo "$MULTI_DEG"
-mkdir -p "$MULTI_DEG/node_modules" "$MULTI_DEG/packages/inner"
-printf 'restored\n' >"$MULTI_DEG/node_modules/marker"
-printf '%s\n' '{"name":"outer","version":"0.0.0","private":true}' >"$MULTI_DEG/package.json"
+restore_modules "$MULTI_DEG"
+node_root "$MULTI_DEG" outer
 cp "$FIXTURES/dead-and-dynamic.ts" "$FIXTURES/ts-used.ts" "$FIXTURES/ts-entry.ts" "$MULTI_DEG/"
-printf '%s\n' '{"name":"inner","version":"0.0.0","private":true}' >"$MULTI_DEG/packages/inner/package.json"
+node_root "$MULTI_DEG/packages/inner" inner
 cp "$FIXTURES/ts-orphan.ts" "$FIXTURES/ts-entry.ts" "$MULTI_DEG/packages/inner/"
 stage_repo "$MULTI_DEG"
 MULTI_DEG_KNIP="$TEST_TMPDIR/knip-report-nested.json"
@@ -255,12 +139,11 @@ assert_not_contains "hoisted nested root is not degraded for missing local node_
 
 MULTI_OK="$TEST_TMPDIR/multi-healthy"
 init_repo "$MULTI_OK"
-mkdir -p "$MULTI_OK/node_modules" "$MULTI_OK/packages/inner/node_modules"
-printf 'restored\n' >"$MULTI_OK/node_modules/marker"
-printf 'restored\n' >"$MULTI_OK/packages/inner/node_modules/marker"
-printf '%s\n' '{"name":"outer","version":"0.0.0","private":true}' >"$MULTI_OK/package.json"
+restore_modules "$MULTI_OK"
+restore_modules "$MULTI_OK/packages/inner"
+node_root "$MULTI_OK" outer
 cp "$FIXTURES/ts-used.ts" "$FIXTURES/ts-entry.ts" "$MULTI_OK/"
-printf '%s\n' '{"name":"inner","version":"0.0.0","private":true}' >"$MULTI_OK/packages/inner/package.json"
+node_root "$MULTI_OK/packages/inner" inner
 cp "$FIXTURES/ts-orphan.ts" "$FIXTURES/dead-and-dynamic.ts" "$MULTI_OK/packages/inner/"
 stage_repo "$MULTI_OK"
 MULTI_OK_KNIP="$TEST_TMPDIR/knip-report-outer.json"
@@ -647,8 +530,8 @@ assert_not_contains "a referenced __name__ guard is saved" "$pye_out" "File: pkg
 
 JS_REPO="$TEST_TMPDIR/unref-js"
 init_repo "$JS_REPO"
-mkdir -p "$JS_REPO/pkg" "$JS_REPO/scripts"
-printf '%s\n' '{"name":"pkg","version":"0.0.0","private":true}' >"$JS_REPO/pkg/package.json"
+mkdir -p "$JS_REPO/scripts"
+node_root "$JS_REPO/pkg" pkg
 printf '%s\n' 'export const owned = 1' >"$JS_REPO/pkg/owned.mjs"
 printf '%s\n' 'export const loose = 1' >"$JS_REPO/scripts/loose.mjs"
 stage_repo "$JS_REPO"
@@ -754,9 +637,9 @@ assert_not_contains "uncovered files suppress the scan-of-nothing note" "$mixk_o
 
 OUT_REPO="$TEST_TMPDIR/outside-mjs"
 init_repo "$OUT_REPO"
-mkdir -p "$OUT_REPO/pkg/node_modules" "$OUT_REPO/scripts"
-printf 'restored\n' >"$OUT_REPO/pkg/node_modules/marker"
-printf '%s\n' '{"name":"pkg","version":"0.0.0","private":true}' >"$OUT_REPO/pkg/package.json"
+mkdir -p "$OUT_REPO/scripts"
+restore_modules "$OUT_REPO/pkg"
+node_root "$OUT_REPO/pkg" pkg
 printf '%s\n' 'export const owned = 1' >"$OUT_REPO/pkg/owned.mjs"
 printf '%s\n' 'export const loose = 1' >"$OUT_REPO/scripts/loose.mjs"
 stage_repo "$OUT_REPO"
@@ -771,18 +654,11 @@ assert_contains "outside-mjs coverage is one and one" "$out_out" \
 assert_not_contains "outside-mjs is not a clean result" "$out_out" \
   "Note: no candidates from the analyzers that ran"
 
-KNIPLESS=""
-IFS=':' read -ra _kdirs <<<"$REAL_PATH"
-for _kd in "${_kdirs[@]}"; do
-  [[ -z "$_kd" ]] && continue
-  [[ -x "$_kd/knip" ]] && continue
-  KNIPLESS="${KNIPLESS:+$KNIPLESS:}$_kd"
-done
+KNIPLESS="$(path_without_knip)"
 TOOL_REPO="$TEST_TMPDIR/no-knip"
 init_repo "$TOOL_REPO"
-mkdir -p "$TOOL_REPO/node_modules"
-printf 'restored\n' >"$TOOL_REPO/node_modules/marker"
-printf '%s\n' '{"name":"tool","version":"0.0.0","private":true}' >"$TOOL_REPO/package.json"
+node_root "$TOOL_REPO" tool
+restore_modules "$TOOL_REPO"
 printf '%s\n' 'export const only = 1' >"$TOOL_REPO/only.mjs"
 stage_repo "$TOOL_REPO"
 tool_out="$(cd "$TOOL_REPO" && PATH="$KNIPLESS" bash "$SCAN" --analyzer knip 2>/dev/null)"
@@ -868,8 +744,8 @@ assert_contains "the standalone files are covered" "$sa_out" "Summary coverage: 
 
 OWN_REPO="$TEST_TMPDIR/owned-vs-standalone-js"
 init_repo "$OWN_REPO"
-mkdir -p "$OWN_REPO/pkg" "$OWN_REPO/scripts"
-printf '%s\n' '{"name":"pkg","version":"0.0.0","private":true}' >"$OWN_REPO/pkg/package.json"
+mkdir -p "$OWN_REPO/scripts"
+node_root "$OWN_REPO/pkg" pkg
 printf '%s\n' 'export function ownedDeadHelper() {' '  return 1;' '}' >"$OWN_REPO/pkg/owned.mjs"
 printf '%s\n' 'export function looseDeadHelper() {' '  return 1;' '}' >"$OWN_REPO/scripts/loose.mjs"
 stage_repo "$OWN_REPO"
@@ -941,9 +817,4 @@ for program in unreferenced-files.awk lib/knip-json.awk; do
   mv "$TEST_TMPDIR/partial" "$TEST_TMPDIR/partial-${program##*/}"
 done
 
-if [[ "$FAILED" -eq 0 ]]; then
-  printf '\nAll %d checks passed.\n' "$CASE_NUM"
-  exit 0
-fi
-printf '\n%d/%d checks failed.\n' "$FAILED" "$CASE_NUM" >&2
-exit 1
+finish_suite

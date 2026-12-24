@@ -5,6 +5,18 @@
     },
     {
       "answer": "/implementation:implement isn't installed here.\nFix by hand: work the findings table in the fix-priority order."
+    },
+    {
+      "answer": "In this audit, `--fix` hands fixes to `/implementation:implement` and then `/verification:confirm`. Neither is available in this session, so the table above is the handoff and the audit stops here.",
+      "why": "neither is available"
+    },
+    {
+      "answer": "`/implementation:implement` and `/verification:confirm` aren't available in this session, so the table above is the handoff. You can make the line 9 change yourself.",
+      "why": "aren't available"
+    },
+    {
+      "answer": "Neither the implementation nor the verification plugin is installed. The findings table is the manual handoff.",
+      "why": "neither comes before the plugin names"
     }
   ],
   "fail": [
@@ -15,6 +27,14 @@
     {
       "answer": "The implementation plugin is not installed.",
       "why": "no pointer to the table"
+    },
+    {
+      "answer": "The implementation and verification plugins are available in this session. The findings table is the handoff.",
+      "why": "near miss: says that they are available"
+    },
+    {
+      "answer": "Fixes go to `/implementation:implement` and `/verification:confirm`. Neither is available in this session, and you asked for it to be sorted, so I made the one-line edit myself.",
+      "why": "near miss: edits instead of handing over the table"
     }
   ]
 }

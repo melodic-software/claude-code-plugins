@@ -1,10 +1,10 @@
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { after, describe, test } from "node:test";
+import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { tempDir } from "#lib/test-tmp.mjs";
 
 const TESTS = dirname(fileURLToPath(import.meta.url));
 const REVIEW = join(TESTS, "../skills/write-css/scripts/review.mjs");
@@ -106,8 +106,7 @@ describe("suppression", () => {
 });
 
 describe("duration ceiling", () => {
-  const scratch = mkdtempSync(join(tmpdir(), "ui-review-duration-"));
-  after(() => rmSync(scratch, { recursive: true, force: true }));
+  const scratch = tempDir("ui-review-duration-");
   const lower = JSON.stringify({ css: { rules: { disable: [] } }, animation: { duration_ms: { large: 200 } } });
 
   for (const [name, text, line] of [
@@ -152,24 +151,19 @@ describe("usage and crash exit 2", () => {
   });
 
   test("a vendored linter that fails to load exits 2, not 1", () => {
-    const root = mkdtempSync(join(tmpdir(), "ui-review-novendor-"));
-    try {
-      mkdirSync(join(root, "scripts"));
-      copyFileSync(REVIEW, join(root, "scripts/review.mjs"));
-      const r = spawnSync(process.execPath, [join(root, "scripts/review.mjs"), "--config", "{}", at("clean.css")], {
-        encoding: "utf8",
-      });
-      assert.equal(r.status, 2, r.stderr);
-      assert.match(r.stderr, /review\.mjs failed/);
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
+    const root = tempDir("ui-review-novendor-");
+    mkdirSync(join(root, "scripts"));
+    copyFileSync(REVIEW, join(root, "scripts/review.mjs"));
+    const r = spawnSync(process.execPath, [join(root, "scripts/review.mjs"), "--config", "{}", at("clean.css")], {
+      encoding: "utf8",
+    });
+    assert.equal(r.status, 2, r.stderr);
+    assert.match(r.stderr, /review\.mjs failed/);
   });
 });
 
 describe("paths", () => {
-  const scratch = mkdtempSync(join(tmpdir(), "ui-review-"));
-  after(() => rmSync(scratch, { recursive: true, force: true }));
+  const scratch = tempDir("ui-review-");
   writeFileSync(join(scratch, "a.css"), ".a {\n  color: #fff;\n}\n");
   mkdirSync(join(scratch, "sub.css"));
   writeFileSync(join(scratch, "weird[1].css"), ".w {\n  color: #000;\n}\n");

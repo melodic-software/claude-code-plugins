@@ -12,8 +12,10 @@ assert_usage_error "$S" --nope
 assert_usage_error "$S" --state bogus
 assert_usage_error "$S" --repo
 
+create() { WIT_STORAGE_DIR="$STORE" bash "$(dirname "$S")/create-item.sh" "$@" >/dev/null; }
+
 STORE="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
-WIT_STORAGE_DIR="$STORE" bash "$(dirname "$S")/create-item.sh" --title "repo-parity" >/dev/null
+create --title "repo-parity"
 LISTED="$(WIT_STORAGE_DIR="$STORE" bash "$S" --repo other/repo)"
 assert_eq "--repo lists the bound store (exit 0)" "0" "$?"
 assert_eq "--repo does not re-target the store" "1" "$(jq '.items | length' <<<"$LISTED")"
@@ -29,22 +31,22 @@ jq '.limits.list_items_max = 2' "$(dirname "$S")/capabilities.json" >"$FIX/adapt
 FS="$FIX/adapters/local-markdown/list-items.sh"
 STORE="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
 for t in one two; do
-  WIT_STORAGE_DIR="$STORE" bash "$(dirname "$S")/create-item.sh" --title "$t" >/dev/null
+  create --title "$t"
 done
 LISTED="$(WIT_STORAGE_DIR="$STORE" bash "$FS")"
 assert_eq "exactly the ceiling's worth of open items: truncated is false" "false" "$(jq -c '.truncated' <<<"$LISTED")"
-WIT_STORAGE_DIR="$STORE" bash "$(dirname "$S")/create-item.sh" --title "closed" >/dev/null
+create --title "closed"
 sed 's/^state: "open"$/state: "closed"/' "$STORE/3.md" >"$STORE/3.md.new" && mv "$STORE/3.md.new" "$STORE/3.md"
 LISTED="$(WIT_STORAGE_DIR="$STORE" bash "$FS")"
 assert_eq "a closed item past the ceiling: the open listing is complete" "false" "$(jq -c '.truncated' <<<"$LISTED")"
-WIT_STORAGE_DIR="$STORE" bash "$(dirname "$S")/create-item.sh" --title "three" >/dev/null
+create --title "three"
 LISTED="$(WIT_STORAGE_DIR="$STORE" bash "$FS")"
 assert_eq "an open item past the ceiling: truncated is true" "true" "$(jq -c '.truncated' <<<"$LISTED")"
 assert_eq "past the ceiling: only the ceiling's worth of items" "2" "$(jq '.items | length' <<<"$LISTED")"
 LISTED="$(WIT_STORAGE_DIR="$STORE" bash "$FS" --state closed)"
 assert_eq "one closed item, under the ceiling: the closed listing is complete" "false" "$(jq -c '.truncated' <<<"$LISTED")"
 
-WIT_STORAGE_DIR="$STORE" bash "$(dirname "$S")/create-item.sh" --title "labeled" --labels "area: ci" >/dev/null
+create --title "labeled" --labels "area: ci"
 LISTED="$(WIT_STORAGE_DIR="$STORE" bash "$FS" --label "area: ci")"
 assert_eq "--label past an unlabeled ceiling → exit 0" "0" "$?"
 assert_eq "--label lists the labeled item only" "local-markdown:local/markdown#5" "$(jq -r '[.items[].id] | join(",")' <<<"$LISTED")"

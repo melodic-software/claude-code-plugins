@@ -12,3 +12,15 @@ record_layout_problem() {
   shift
   awk -v layout="$*" -f "$_RECORD_LAYOUT_AWK" "$record"
 }
+
+emit_lines() {
+  awk -v key="$1" -v after="$2" '
+    NF { lines[++n] = $0 }
+    END {
+      if (!n) { printf "  \"%s\": []%s\n", key, after; exit }
+      printf "  \"%s\": [\n", key
+      for (i = 1; i <= n; i++) printf "    %s%s\n", lines[i], (i < n ? "," : "")
+      printf "  ]%s\n", after
+    }
+  '
+}

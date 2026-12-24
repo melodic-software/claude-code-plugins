@@ -26,6 +26,9 @@ emit_in() {
   (cd "$dir" && bash "$EMIT" --out "$out" --branch testbranch "$@") >/dev/null 2>&1
   cat "$out" 2>/dev/null
 }
+rows_of() { grep '^| [0-9]' <<<"$1"; }
+row_count() { grep -c '^| [0-9]' <<<"$1"; }
+col() { awk -F'|' -v n="$1" '{print $n}' | tr -d ' '; }
 emit() { emit_in . "$2" --from "$1"; }
 
 rc=0
@@ -78,7 +81,7 @@ bash "$SCAN" "$FIXTURES/frontmatter-emphasis.md" >"$TEST_TMPDIR/unfenced.txt"
 assert_contains "unfenced input really does carry frontmatter rows" \
   "$(cat "$TEST_TMPDIR/unfenced.txt")" "frontmatter-emphasis.md:2:I28-a"
 OUT=$(emit "$TEST_TMPDIR/unfenced.txt" "$TEST_TMPDIR/unfenced.md")
-ROWS=$(printf '%s\n' "$OUT" | grep -c '^| [0-9]')
+ROWS=$(row_count "$OUT")
 assert_eq "unfenced input still emits only the 2 body rows" "2" "$ROWS"
 assert_not_contains "no emitted row points at the description line" "$OUT" "frontmatter-emphasis.md:2"
 assert_not_contains "no emitted row points at the when_to_use line" "$OUT" "frontmatter-emphasis.md:3"
@@ -98,7 +101,7 @@ assert_not_contains "no I28 candidate on any protected-content line" \
 grep -v '^No instruction candidates' "$TEST_TMPDIR/pc.txt" >"$TEST_TMPDIR/pc-rows.txt" || true
 printf '%s\n' "$FIXTURES/protected-content.md:1:I6" >>"$TEST_TMPDIR/pc-rows.txt"
 OUT=$(emit "$TEST_TMPDIR/pc-rows.txt" "$TEST_TMPDIR/pc.md")
-ROWS=$(printf '%s\n' "$OUT" | grep -c '^| [0-9]')
+ROWS=$(row_count "$OUT")
 assert_eq "protected content emits zero findings" "0" "$ROWS"
 assert_contains "a zero-finding run still writes coverage" "$OUT" "## Surfaces"
 assert_contains "both rules reported as returning no result" "$OUT" "Returned no result:"
@@ -110,7 +113,7 @@ MIXED="$TEST_TMPDIR/mixed.txt"
   printf '%s\n' "$FIXTURES/quoted-trigger.md:8:I23"
 } >"$MIXED"
 OUT=$(emit "$MIXED" "$TEST_TMPDIR/mixed.md")
-ROWS=$(printf '%s\n' "$OUT" | grep -c '^| [0-9]')
+ROWS=$(row_count "$OUT")
 assert_eq "only the I28 row is emitted from a mixed input" "1" "$ROWS"
 assert_contains "non-crosswalk families are declined with a reason" \
   "$OUT" "reason=no-severity-crosswalk-row"
@@ -118,7 +121,7 @@ assert_contains "non-crosswalk families are declined with a reason" \
 EOFROW="$TEST_TMPDIR/past-eof.txt"
 printf '%s\n' "$FIXTURES/frontmatter-emphasis.md:9999:I28-a" >"$EOFROW"
 EOF_OUT=$(emit "$EOFROW" "$TEST_TMPDIR/past-eof.md")
-EOF_ROWS=$(printf '%s\n' "$EOF_OUT" | grep -c '^| [0-9]')
+EOF_ROWS=$(row_count "$EOF_OUT")
 assert_eq "a scan row past EOF emits no findings row" "0" "$EOF_ROWS"
 assert_contains "the unreadable-source decline is counted, never silent" \
   "$EOF_OUT" "reason=source-line-unreadable"
@@ -133,7 +136,7 @@ UNPARSABLE="$TEST_TMPDIR/unparsable.txt"
   printf '%s\n' "$FIXTURES/quoted-trigger.md:8:I100-a"
 } >"$UNPARSABLE"
 UNP_OUT=$(emit "$UNPARSABLE" "$TEST_TMPDIR/unparsable.md")
-UNP_ROWS=$(printf '%s\n' "$UNP_OUT" | grep -c '^| [0-9]')
+UNP_ROWS=$(row_count "$UNP_OUT")
 assert_eq "I28-a still emits from a mixed unparsable input" "1" "$UNP_ROWS"
 assert_contains "I28-a is the emitted Location" "$UNP_OUT" "quoted-trigger.md:8"
 assert_contains "Scan rows read counts every considered line, including unparsable" \
@@ -179,7 +182,7 @@ assert_contains "coercive-emphasis Action allows only the forced capitalization"
   "$FM_OUT" "apart from capitalization forced by dropping a leading wrapper"
 assert_contains "blanket-default Action keeps the instruction" \
   "$FM_OUT" "do not delete the instruction"
-ACTIONS=$(printf '%s\n' "$FM_OUT" | grep '^| [0-9]' | sed 's/.*| \(Downgrade\|Replace\)/\1/')
+ACTIONS=$(rows_of "$FM_OUT" | sed 's/.*| \(Downgrade\|Replace\)/\1/')
 assert_not_contains "no Action instructs removing the instruction" "$ACTIONS" "Remove the instruction"
 assert_not_contains "no Action instructs deleting the line" "$ACTIONS" "Delete the line"
 
@@ -216,7 +219,7 @@ bash "$SCAN" --body-only "$OUTSIDE/CLAUDE.md" >"$TEST_TMPDIR/outside.txt"
 assert_contains "the scanner does mark the user-level hit" \
   "$(cat "$TEST_TMPDIR/outside.txt")" "CLAUDE.md:3:I28-a"
 OUT_SIDE=$(emit_in "$CRLFREPO" "$TEST_TMPDIR/outside-find.md" --from "$TEST_TMPDIR/outside.txt")
-ROWS=$(printf '%s\n' "$OUT_SIDE" | grep -c '^| [0-9]')
+ROWS=$(row_count "$OUT_SIDE")
 assert_eq "an out-of-repo surface emits no findings row" "0" "$ROWS"
 assert_not_contains "no absolute path reaches the findings file" "$OUT_SIDE" "$OUTSIDE"
 assert_contains "the out-of-repo decline is counted, never silent" "$OUT_SIDE" "reason=outside-repo-root"
@@ -257,9 +260,9 @@ bash "$EMIT" --from "$TEST_TMPDIR/fm.txt" --out "$TEST_TMPDIR/ru3.md" \
   --branch testbranch --declined-residency two >/dev/null 2>&1 || rc=$?
 assert_exit "a non-numeric residency count exits 2" 2 "$rc"
 
-TIERS=$(printf '%s\n' "$FM_OUT" | grep '^| [0-9]' | awk -F'|' '{print $3}' | tr -d ' ' | sort -u)
+TIERS=$(rows_of "$FM_OUT" | col 3 | sort -u)
 assert_eq "every emitted row carries the crosswalk tier" "IMPORTANT" "$TIERS"
-CONFS=$(printf '%s\n' "$FM_OUT" | grep '^| [0-9]' | awk -F'|' '{print $4}' | tr -d ' ' | sort -u)
+CONFS=$(rows_of "$FM_OUT" | col 4 | sort -u)
 assert_eq "confidence is high, never low" "high" "$CONFS"
 
 BAD=0
@@ -270,7 +273,7 @@ while IFS= read -r row; do
     "harness-config/audit-instructions/rule-"*) ;;
     *) BAD=$((BAD + 1)) ;;
   esac
-done < <(printf '%s\n' "$FM_OUT" | grep '^| [0-9]')
+done < <(rows_of "$FM_OUT")
 assert_eq "every Finding cell leads with the qualified rule id" "0" "$BAD"
 assert_contains "the fired condition carries the run's own value" "$FM_OUT" 'marker="CRITICAL:"'
 
@@ -286,7 +289,7 @@ PIPEF="$CRLFREPO/pipe.md"
 printf 'CRITICAL: run `a | b | c` before pushing.\n' >"$PIPEF"
 bash "$SCAN" --body-only "$PIPEF" >"$TEST_TMPDIR/pipe.txt"
 OUT=$(emit_in "$CRLFREPO" "$TEST_TMPDIR/pipe-out.md" --from "$TEST_TMPDIR/pipe.txt")
-ROW=$(printf '%s\n' "$OUT" | grep '^| [0-9]')
+ROW=$(rows_of "$OUT")
 assert_contains "literal pipes in the excerpt are escaped" "$ROW" '\|'
 COLS=$(printf '%s\n' "$ROW" | sed 's/\\|//g' | awk -F'|' '{print NF}')
 assert_eq "an excerpt containing pipes still parses as one 7-column row" "9" "$COLS"
@@ -341,13 +344,13 @@ assert_contains "a ./-prefixed row normalizes to a bare repo-relative Location" 
 
 (cd "$RELREPO" && bash "$SCAN" --body-only ../outside-doc.md) >"$TEST_TMPDIR/reltrav.txt"
 TRAV_OUT=$(emit_in "$RELREPO" "$TEST_TMPDIR/reltrav-find.md" --from "$TEST_TMPDIR/reltrav.txt")
-TRAV_ROWS=$(printf '%s\n' "$TRAV_OUT" | grep -c '^| [0-9]')
+TRAV_ROWS=$(row_count "$TRAV_OUT")
 assert_eq "a traversing relative row emits nothing" "0" "$TRAV_ROWS"
 assert_contains "and the refusal is counted, never silent" "$TRAV_OUT" "reason=outside-repo-root"
 
 printf '%s\n' "$RELREPO/../outside-doc.md:3:I28-a" >"$TEST_TMPDIR/abstrav.txt"
 ABSTRAV_OUT=$(emit_in "$RELREPO" "$TEST_TMPDIR/abstrav-find.md" --from "$TEST_TMPDIR/abstrav.txt")
-ABSTRAV_ROWS=$(printf '%s\n' "$ABSTRAV_OUT" | grep -c '^| [0-9]')
+ABSTRAV_ROWS=$(row_count "$ABSTRAV_OUT")
 assert_eq "an anchored path holding a .. segment emits nothing" "0" "$ABSTRAV_ROWS"
 assert_not_contains "and no traversing Location reaches the report" \
   "$ABSTRAV_OUT" "../outside-doc.md"
@@ -363,7 +366,7 @@ assert_not_contains "and is not re-anchored as a relative path" \
 printf -- '# Body\n\nCRITICAL: You MUST always do this.\n' >"$RELREPO/..\\outside-doc.md"
 printf '%s\n' '..\outside-doc.md:3:I28-a' >"$TEST_TMPDIR/reltravbs.txt"
 TRAVBS_OUT=$(emit_in "$RELREPO" "$TEST_TMPDIR/reltravbs-find.md" --from "$TEST_TMPDIR/reltravbs.txt")
-TRAVBS_ROWS=$(printf '%s\n' "$TRAVBS_OUT" | grep -c '^| [0-9]')
+TRAVBS_ROWS=$(row_count "$TRAVBS_OUT")
 assert_eq "a backslash-separated relative traversal emits nothing" "0" "$TRAVBS_ROWS"
 assert_not_contains "and no backslash-traversing Location reaches the report" \
   "$TRAVBS_OUT" '..\outside-doc.md'
@@ -372,7 +375,7 @@ assert_contains "the backslash traversal refusal is counted" \
 
 printf '%s\n' "$RELREPO/..\\outside-doc.md:3:I28-a" >"$TEST_TMPDIR/mixtrav.txt"
 MIXTRAV_OUT=$(emit_in "$RELREPO" "$TEST_TMPDIR/mixtrav-find.md" --from "$TEST_TMPDIR/mixtrav.txt")
-MIXTRAV_ROWS=$(printf '%s\n' "$MIXTRAV_OUT" | grep -c '^| [0-9]')
+MIXTRAV_ROWS=$(row_count "$MIXTRAV_OUT")
 assert_eq "a mixed-separator anchored traversal emits nothing" "0" "$MIXTRAV_ROWS"
 assert_contains "and the mixed-separator refusal is counted" \
   "$MIXTRAV_OUT" "reason=outside-repo-root"
@@ -453,7 +456,7 @@ lane_emit() {
   emit_in "$LANEREPO" "$out" --from-lane "$LANE" "$@"
 }
 LOUT="$(lane_emit "$TEST_TMPDIR/lane1.md")"
-LROWS="$(printf '%s\n' "$LOUT" | grep '^| [0-9]')"
+LROWS="$(rows_of "$LOUT")"
 assert_eq "the lane path alone writes a file with five emitted rows" "5" \
   "$(printf '%s\n' "$LROWS" | grep -c .)"
 assert_contains "I30 reaches the findings file from a lane" "$LROWS" \
@@ -479,13 +482,13 @@ assert_contains "a non-crosswalk family on the lane path is declined" "$LOUT" \
 assert_contains "the lane rows are counted as read" "$LOUT" "Lane rows read: 9. Emitted from lanes: 5."
 assert_contains "the lane rules are named in the Ran line" "$LOUT" "model lanes: I30, I31, I32, I33"
 assert_eq "a lane finding omits Confidence" "" \
-  "$(printf '%s\n' "$LROWS" | awk -F'|' '{print $4}' | tr -d ' ' | sort -u)"
+  "$(printf '%s\n' "$LROWS" | col 4 | sort -u)"
 assert_contains "I32 is CRITICAL and ranks first" "$(printf '%s\n' "$LROWS" | head -n 1)" \
   "| 1 | CRITICAL |  | $LANESKILL/SKILL.md:8 |"
 assert_eq "I33 is SUGGESTION and ranks last" "SUGGESTION" \
-  "$(printf '%s\n' "$LROWS" | tail -n 1 | awk -F'|' '{print $3}' | tr -d ' ')"
+  "$(printf '%s\n' "$LROWS" | tail -n 1 | col 3)"
 assert_eq "I30 and I31 are IMPORTANT" "IMPORTANT" \
-  "$(printf '%s\n' "$LROWS" | grep -E 'rule-(trigger-less-stamp|migration-relative-phrasing)' | awk -F'|' '{print $3}' | tr -d ' ' | sort -u)"
+  "$(printf '%s\n' "$LROWS" | grep -E 'rule-(trigger-less-stamp|migration-relative-phrasing)' | col 3 | sort -u)"
 
 I30_ROW="$(printf '%s\n' "$LROWS" | grep 'rule-trigger-less-stamp')"
 assert_contains "I30 Action adds the recheck trigger" "$I30_ROW" "Add the recheck trigger as an observable event"
@@ -509,7 +512,7 @@ assert_contains "I33 Action names the hub as the off-site remediation target" "$
 assert_eq "every emitted lane row carries a finding_id" "5" \
   "$(printf '%s\n' "$LROWS" | grep -c 'finding_id=[0-9a-f]\{16\} -- ')"
 LOUT2="$(lane_emit "$TEST_TMPDIR/lane2.md")"
-ids_of() { printf '%s\n' "$1" | grep '^| [0-9]' | grep -o 'finding_id=[0-9a-f]*' | sort; }
+ids_of() { rows_of "$1" | grep -o 'finding_id=[0-9a-f]*' | sort; }
 assert_eq "two runs over an unchanged tree yield identical finding_id values" \
   "$(ids_of "$LOUT")" "$(ids_of "$LOUT2")"
 I33_ID_BEFORE="$(printf '%s\n' "$I33_ROW" | grep -o 'finding_id=[0-9a-f]*')"
@@ -529,7 +532,7 @@ SCANMIX="$TEST_TMPDIR/scanmix.txt"
 cp "$FIXTURES/quoted-trigger.md" "$LANEREPO/qt.md"
 printf '%s\n' "qt.md:8:I28-a" "$LANESKILL/reference/spoke.md:5:I31" >"$SCANMIX"
 BOTH="$(lane_emit "$TEST_TMPDIR/both.md" --from "$SCANMIX")"
-BOTHROWS="$(printf '%s\n' "$BOTH" | grep '^| [0-9]')"
+BOTHROWS="$(rows_of "$BOTH")"
 assert_contains "the scanner row ranks above a same-tier lane row, at high confidence" \
   "$(printf '%s\n' "$BOTHROWS" | grep '| IMPORTANT |' | head -n 1)" "| 2 | IMPORTANT | high | qt.md:8 |"
 assert_contains "and a CRITICAL lane row still ranks above both" \
@@ -576,7 +579,7 @@ DUPLANE="$TEST_TMPDIR/dup-lane.txt"
 printf '%s\n' "skills/dup/SKILL.md:10:I30" "skills/dup/SKILL.md:12:I30" \
   "skills/dup/SKILL.md:14:I32" "skills/dup/SKILL.md:16:I32" >"$DUPLANE"
 DUPOUT="$(emit_in "$DUPREPO" "$TEST_TMPDIR/collide.md" --from-lane "$DUPLANE")"
-DUPROWS="$(printf '%s\n' "$DUPOUT" | grep '^| [0-9]')"
+DUPROWS="$(rows_of "$DUPOUT")"
 assert_eq "two identical sentences in one section are reported once" "1" \
   "$(printf '%s\n' "$DUPROWS" | grep -c 'rule-trigger-less-stamp')"
 DUP_ID="$(printf '%s\n' "$DUPROWS" | grep 'rule-trigger-less-stamp' | grep -o 'finding_id=[0-9a-f]*')"
@@ -644,7 +647,7 @@ printf '%s\n' \
   "$SURFSKILL/SKILL.md:10:I32" \
   ".claude/rules/route.md:3:I32" >"$SURFLANE"
 SURFOUT="$(emit_in "$SURFREPO" "$TEST_TMPDIR/surf.md" --from-lane "$SURFLANE")"
-SURFROWS="$(printf '%s\n' "$SURFOUT" | grep '^| [0-9]')"
+SURFROWS="$(rows_of "$SURFOUT")"
 assert_contains "I31 in a SKILL.md is emitted" "$SURFROWS" "| $SURFSKILL/SKILL.md:8 |"
 assert_contains "I31 in an actions/ file is emitted" "$SURFROWS" "| $SURFSKILL/actions/act.md:3 |"
 assert_contains "I33 in a root-level spoke is emitted" "$SURFROWS" "| $SURFSKILL/formats.md:3 |"
@@ -662,9 +665,9 @@ assert_contains "I31 in a file outside any skill dir is declined and counted" "$
   "Declined candidates: I31 count=1 reason=outside-rule-surfaces"
 assert_not_contains "and never emitted" "$SURFROWS" "| docs/notes.md:3 |"
 assert_eq "an I32 under plugins/ is CRITICAL" "CRITICAL" \
-  "$(printf '%s\n' "$SURFROWS" | grep "SKILL.md:10 " | awk -F'|' '{print $3}' | tr -d ' ')"
+  "$(printf '%s\n' "$SURFROWS" | grep "SKILL.md:10 " | col 3)"
 assert_eq "an I32 on a project surface is IMPORTANT" "IMPORTANT" \
-  "$(printf '%s\n' "$SURFROWS" | grep '.claude/rules/route.md:3 ' | awk -F'|' '{print $3}' | tr -d ' ')"
+  "$(printf '%s\n' "$SURFROWS" | grep '.claude/rules/route.md:3 ' | col 3)"
 assert_contains "the CRITICAL I32 ranks above the IMPORTANT one" \
   "$(printf '%s\n' "$SURFROWS" | head -n 1)" "| CRITICAL |"
 

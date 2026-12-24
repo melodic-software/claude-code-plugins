@@ -17,6 +17,7 @@ from babysit_util import (
     parse_timestamp,
 )
 
+GATE_CHECK = "CI Status"
 CHECK_ROLLUP_RULE = Path(__file__).resolve().parents[3] / "lib" / "check-rollup.jq"
 BUCKET_CATEGORY = {
     "pass": "success",
@@ -262,6 +263,13 @@ def classify_approval_held_checks(checks: list[dict[str, Any]]) -> list[dict[str
         for check in checks
         if check.get("effective_state") in APPROVAL_HELD_STATES
     ]
+
+
+def only_draft_refusal_fails(checks: list[dict[str, Any]], *, is_draft: bool) -> bool:
+    unpassed = [check for check in checks if check["category"] != "success"]
+    return is_draft and [
+        (check["type"], check["name"], check["effective_state"]) for check in unpassed
+    ] == [("CheckRun", GATE_CHECK, "FAILURE")]
 
 
 STUCK_ORPHANED_STATUS = "orphaned_status"

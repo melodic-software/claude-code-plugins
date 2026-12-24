@@ -15,6 +15,9 @@ fail() {
 assert_eq() {
   if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected [$2], got [$3]"; fi
 }
+assert_ne() {
+  if [[ "$2" != "$3" ]]; then pass "$1"; else fail "$1" "expected difference, both were [$2]"; fi
+}
 assert_exit() {
   if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected exit $2, got $3"; fi
 }
@@ -35,6 +38,13 @@ assert_file() {
 }
 assert_no_path() {
   if [[ ! -e "$2" ]]; then pass "$1"; else fail "$1" "still present: $2"; fi
+}
+ref_sha() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum | cut -d' ' -f1
+  else
+    shasum -a 256 | cut -d' ' -f1
+  fi
 }
 copy_with_edit() {
   local edited="$1" copy_dir="$2" sed_script="$3"
