@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: scripts/lib/* # fixture-tree.sh --lib copies the whole directory
-# shellcheck disable=SC2031  # false-positive: f is written by fixture_tree::build through a nameref, never in rows()'s subshell
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
