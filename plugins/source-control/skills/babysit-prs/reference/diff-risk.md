@@ -9,7 +9,8 @@ A LOW score merges. So does a MED score whose every reason is a size, a reported
 `cost-finding` or a `no-patch:<path>` (`holds`); every other reason holds. Missing or
 unrecognized data rates a holding reason, and input that cannot be read at all rates HIGH as
 `high-path:**`. A size limit that cannot be read, or a missing line limit in the local babysit lane,
-rates `limit-unreadable` and holds until the setting its text names is a count on the default branch.
+rates `limit-unreadable` and waits for a person until the setting its text names is a count on the
+default branch.
 
 ## Path floor
 

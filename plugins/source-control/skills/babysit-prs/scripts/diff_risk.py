@@ -1961,7 +1961,7 @@ def _size_reasons(inp: RiskInput, files: list[_File] | None) -> list[Reason]:
             f"{CONFIG_PATH}: {'; '.join(unreadable)}; write a whole number from 1 to"
             f" {MAX_COUNT} on the default branch, not one raised to pass this change"
         )
-        reasons.append(Reason("limit-unreadable", Risk.MED, detail))
+        reasons.append(Reason(LIMIT_UNREADABLE_CODE, Risk.MED, detail))
     return reasons + _unread_patch_reasons(files)
 
 
@@ -2106,6 +2106,7 @@ def holding(result: RiskResult) -> list[Reason]:
 
 
 FILES_CAPPED_CODE = "files-capped"
+LIMIT_UNREADABLE_CODE = "limit-unreadable"
 PERSON_CODES = frozenset(
     {
         LANES[_HOLDING_LANE][0],
@@ -2115,12 +2116,10 @@ PERSON_CODES = frozenset(
         PERMISSION_WIDENING_CODE,
         PRIVILEGED_TRIGGER_CODE,
         FILES_CAPPED_CODE,
+        LIMIT_UNREADABLE_CODE,
     }
 )
-PERSON_PREFIXES = (
-    TRUST_GATE_PREFIX,
-    UNREVIEWED_PATCH_PREFIX,
-)
+PERSON_PREFIXES = (TRUST_GATE_PREFIX, UNREVIEWED_PATCH_PREFIX)
 
 
 def person_reasons(reasons: Iterable[Reason]) -> list[Reason]:
