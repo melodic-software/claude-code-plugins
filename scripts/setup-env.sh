@@ -206,8 +206,8 @@ else
   echo "setup-env: installed .github/requirements-ci.txt into $venv"
 fi
 
-shellcheck_version=0.11.0
-shellcheck_sha256=b7af85e41cc99489dcc21d66c6d5f3685138f06d34651e6d34b42ec6d54fe6f6
+shellcheck_version=0.12.0
+shellcheck_sha256=11b3672390576d2dc9d7172d52d51a90f917100b07e0f840a1a96bcc6bc9294e
 have=""
 for candidate in "$bin/shellcheck" shellcheck; do
   if [[ "$("$candidate" --version 2>/dev/null)" == *"version: $shellcheck_version"* ]]; then
