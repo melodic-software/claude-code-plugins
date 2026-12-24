@@ -263,7 +263,7 @@ scan_commit() {
   fi
 
   local attributed file_attr enum_list floor
-  floor="$(git rev-parse --verify --quiet "$(tail -n 1 "$window_file")^1")" || floor=""
+  floor="$(git rev-list --first-parent -n 1 --skip="$WINDOW" "$parent" 2>/dev/null)" || floor=""
   attributed="$(mktemp)" || die "mktemp failed"
   file_attr="$(mktemp)" || die "mktemp failed"
   enum_list="$(mktemp)" || die "mktemp failed"
