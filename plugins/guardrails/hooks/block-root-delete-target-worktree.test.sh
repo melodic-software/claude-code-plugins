@@ -139,6 +139,10 @@ rdt_git "$RDT_G/filtered" config filter.probe.required true
 rdt_git "$RDT_G/filtered" config filter.Probe.Two.process "'$TEST_TMPDIR/filter'"
 touch -t 202001010101 "$RDT_G/filtered-wt/src/a" "$RDT_G/filtered-wt/lib/b"
 rdt_own 'an unchanged folder with filters allowed' 0 'rm -rf ../filtered-wt/src ../filtered-wt/lib' "$RDT_G/filtered"
+rdt_own 'filters allowed when GIT_CONFIG names another file' 0 'rm -rf ../filtered-wt/src' "$RDT_G/filtered" GIT_CONFIG=/dev/null
+printf 'src/a filter=\377\n' >"$RDT_G/filtered/.git/info/attributes"
+printf '[filter "\377"]\n\tclean = \047%s\047\n' "$TEST_TMPDIR/filter" >>"$RDT_G/filtered/.git/config"
+rdt_own 'a filter name that is not valid UTF-8 allowed' 0 'rm -rf ../filtered-wt/src' "$RDT_G/filtered" LC_ALL=C.UTF-8
 echo c >>"$RDT_G/filtered-wt/src/a"
 rdt_own 'a changed folder with filters blocks' 2 'rm -rf ../filtered-wt/src' "$RDT_G/filtered"
 assert_eq "own worktree: the guard runs no filter program" "" "$(cat "$TEST_TMPDIR/filter-ran" 2>/dev/null)"
