@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from typing import ClassVar
+from typing import Any, ClassVar
 
 for _leaked_git_var in (
     "GIT_DIR",
@@ -350,7 +350,7 @@ class SharedCopyParts(OriginCase):
             "lib/a.mjs plugins/x/lib/a.mjs\nlib/b.mjs plugins/x/lib/b.mjs\n",
         )
 
-    def read(self, head: str) -> dict:
+    def read(self, head: str) -> dict[str, Any]:
         git(self.tmp, "clone", "-q", str(self.origin), str(self.clone))
         return check_inputs.changed_since_merge_base(
             (REGISTRY, PARTS), head, "main", [self.clone]
