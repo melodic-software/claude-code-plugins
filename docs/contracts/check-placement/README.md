@@ -454,7 +454,7 @@ Drift line, shown to the user only:
 
 The SessionStart drift check runs inside the plugin's `prerequisites.mjs probe`, which
 plugin-diagnostics' one SessionStart runner starts for each plugin that declares `session_probe` in its
-`prerequisites.json` ([prerequisites](../prerequisites/README.md#the-checker)), so it adds no
+`prerequisites.json` ([prerequisites](../../../lib/references/prerequisites.md#the-checker)), so it adds no
 SessionStart row. A decline is recorded per clone by default, never committed; git shares
 `.git/config` and the hooks directory across every worktree of a clone, so the decline has the
 same scope as the hook it declines. A global decline (`decline --global`, or the master key

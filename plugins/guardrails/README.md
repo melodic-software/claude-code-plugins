@@ -1478,7 +1478,7 @@ core.
 These guards emit no telemetry: `block-cd-prefix`, `block-credential-read`, `block-foreground-wait`,
 `block-lane-pr-disable-auto`, `block-lefthook-content-skip`, `block-main-checkout-edit`,
 `block-pr-poller`, `connected-page-gate`, `settings-write-ask`, `subagent-shell-context` and
-`warn-plugin-cache-walk`. Every other guard emits one structured [hook-telemetry](../../docs/contracts/hook-telemetry/README.md)
+`warn-plugin-cache-walk`. Every other guard emits one structured [hook-telemetry](../../lib/references/hook-telemetry.md)
 envelope per run to whatever `HOOK_TELEMETRY_SINK` names, carrying `status`
 (`blocked` on a guard block, `ok` otherwise), `duration_ms`, and a privacy-safe
 `data` payload (category **labels** only, never a secret value, matched path,
@@ -1520,7 +1520,7 @@ guards behave exactly as before.
   load-time rows. With harness-ops enabled, its shell-form
   `SessionStart` row warns the user once per session that `node` is missing, whichever guards are
   on; without harness-ops nothing does
-  ([prerequisites convention](../../docs/contracts/prerequisites/README.md#hook-notices)). Pointer: for how an exec-form `command`
+  ([prerequisites convention](../../lib/references/prerequisites.md#hook-notices)). Pointer: for how an exec-form `command`
   resolves, see <https://code.claude.com/docs/en/hooks#exec-form-and-shell-form>; for a hook that
   cannot start, see <https://code.claude.com/docs/en/hooks#other-exit-codes>; for where
   `SessionStart` stdout goes, see <https://code.claude.com/docs/en/hooks#exit-code-0>; for

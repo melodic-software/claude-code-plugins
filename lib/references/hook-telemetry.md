@@ -185,7 +185,7 @@ additive (optional field), so it ships without breaking existing consumers.
 ## The envelope schema is executed by the test-side check
 
 `envelope.schema.json` is the single source of the envelope field list. `check_envelope` in
-[`lib/hook-test-sink.sh`](../../../lib/hook-test-sink.sh) reads its `required` keys, property types and
+[`lib/hook-test-sink.sh`](../hook-test-sink.sh) reads its `required` keys, property types and
 minimums with `jq` and validates each envelope a hook suite captures. No producer or sink validates at
 runtime, and the check covers the common envelope only: the per-hook `data` schemas and the policy rules
 above are held by review and the deprecation cycle. A suite carries no transcribed field list of its own.
@@ -258,3 +258,9 @@ through `hook::emit_telemetry` carries the payload's `session_id` on the envelop
 | `context-usage` plugin (mod) | `zone-crossing-inject` (events `tool.call`, `prompt.submit` and `turn.complete`, per the schema) | `schemas/hook-telemetry/data/zone-crossing-inject.schema.json` |
 | `context-usage` plugin | `post-compact-mark` | `schemas/hook-telemetry/data/post-compact-mark.schema.json` |
 | `session-flow` plugin | `agent-brief-check` | `schemas/hook-telemetry/data/agent-brief-check.schema.json` |
+
+## Named readers
+
+- `schemas/hook-telemetry/envelope.schema.json`, `lib/hook-telemetry.sh`, `lib/hook-test-sink.sh`
+- `docs/contracts/{ecosystem-commands,hook-config-delivery,hook-observability,mod-authoring}/README.md`, `docs/migration-playbook.md`, `docs/upstream/claude-code.md`
+- Telemetry-emitting plugins (`context-usage`, `desktop-notification`, `guardrails`, `plugin-diagnostics`, `session-flow`, `source-control`)

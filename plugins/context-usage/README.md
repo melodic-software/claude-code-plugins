@@ -199,7 +199,7 @@ come. For the lifetime rules and the settings that change them, see
 ### Telemetry
 
 With `HOOK_TELEMETRY_SINK` set, the module sends envelopes per the
-[hook-telemetry convention](../../docs/contracts/hook-telemetry/README.md) to the sink,
+[hook-telemetry convention](../../lib/references/hook-telemetry.md) to the sink,
 fire-and-forget, and only on fires that act:
 
 - `zone-crossing-inject`, status `ok`, for each fire that sends lines, with `hook_event`

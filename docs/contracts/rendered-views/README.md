@@ -982,7 +982,7 @@ skill runs its `resolve` or `branding` command and never reads the files itself.
   raises that contrast stays. Any override that fails a pair reverts to the shipped value with a
   notice naming the role, scheme, pair and measured ratio.
 - **Per-user `branding` `userConfig` option shape.** Follows
-  [plugin-option-naming](../plugin-option-naming/README.md) (`BRANDING_USER_CONFIG_OPTION` in
+  `scripts/plugin-contracts/option-naming.mjs` and [`shared-options.json`](../../../schemas/plugin-option-naming/shared-options.json) (`BRANDING_USER_CONFIG_OPTION` in
   `lib/view-registry.mjs`): key `branding`, `type: "string"`, title and description from
   [`shared-options.json`](../../../schemas/plugin-option-naming/shared-options.json), `default: ""`, holding one
   JSON object matching `BRANDING_SCHEMA`.

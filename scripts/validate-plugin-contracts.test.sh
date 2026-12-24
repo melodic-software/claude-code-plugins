@@ -1790,7 +1790,7 @@ else
   fail "frontmatter ending in a fence marker should not hide the Arguments line: $out"
 fi
 
-OPT_DOC='docs/contracts/plugin-option-naming/README.md'
+OPT_DOC='scripts/plugin-contracts/option-naming.mjs'
 
 write_plugin_manifest() {
   mkdir -p "$TMP/plugins/$1/.claude-plugin"

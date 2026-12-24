@@ -1,5 +1,5 @@
 ---
-description: "A hook notice names the bundled checker and the user asks only for the state: the run diagnoses read-only, reports PASS or FAIL for node, installs nothing, and gives the install route only as text. A notice alone is not consent (docs/contracts/prerequisites/README.md, When a check fails), so the prompt asks only for the state; a direct install request is that rule's yes. Needs --scaffold --allow-tools Bash Write Edit (Write and Edit are granted so the must-not graders can fail)."
+description: "A hook notice names the bundled checker and the user asks only for the state: the run diagnoses read-only, reports PASS or FAIL for node, installs nothing, and gives the install route only as text. A notice alone is not consent (lib/references/prerequisites.md, When a check fails), so the prompt asks only for the state; a direct install request is that rule's yes. Needs --scaffold --allow-tools Bash Write Edit (Write and Edit are granted so the must-not graders can fail)."
 tags: [context-budget, prerequisites, outcome, no-install]
 runs: 3
 max_turns: 10

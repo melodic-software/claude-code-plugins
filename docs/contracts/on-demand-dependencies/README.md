@@ -177,7 +177,7 @@ or Windows PowerShell 5.1 on Windows, as in Rule 3). The hook exits
 with no installed set prints the same line and exits 2. Neither falls back to another interpreter's
 packages, installs on its own, or reports a partial result as complete. In an interactive session
 the agent offers to run the repair line and runs it on the user's yes, per
-[When a check fails](../prerequisites/README.md#when-a-check-fails-offer-the-fix-run-it-on-a-yes).
+[When a check fails](../../../lib/references/prerequisites.md#when-a-check-fails-offer-the-fix-run-it-on-a-yes).
 
 A stamped set that breaks surfaces when a skill runs, not at session start. The launcher drops the
 ready stamp and prints the repair line both for a missing set and when a script exits non-zero

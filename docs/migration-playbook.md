@@ -186,7 +186,7 @@ one increment past the precedent). Behavioral gaps the docs leave open are resol
      repo's tracked files to one plugin's name, and plugin boundaries are the volatile axis across
      restructures. A further one-increment PRECEDENT-EXTENSION; each instance records its schema and
      resolution rules as a versioned contract under `docs/contracts/<concern>/` (template:
-     `docs/contracts/hook-telemetry/`; first instance:
+     `lib/references/hook-telemetry.md`; first instance:
      [`docs/contracts/ecosystem-commands/`](contracts/ecosystem-commands/README.md)).
    - **Profiled folder for audience/deployment variants.** When one plugin's tracked config varies by
      *audience* or *deployment*, meaning a different framing, ranking lens, or branding per team /
@@ -258,7 +258,7 @@ generated into each carrying plugin by `scripts/sync-shared-copies.sh`)
 evaluates every record against the consumer repo. Detection is one fixed step in setup `check`;
 cleanup is per-record and operator-gated in `apply`; judgment-bearing `migrate` content stays with
 the model per the record's `successor` prose. No new setup verb. The owner doc
-`docs/contracts/retired-conventions/README.md` carries the schema, the helper contract, and the
+`lib/references/retired-conventions.md` carries the schema, the helper contract, and the
 two fixed setup lines; this playbook only names the mechanism. Schema is repository-scope only:
 machine-scope files under `~/.claude/` stay outside it.
 
