@@ -140,7 +140,10 @@ def main(argv: list[str] | None = None) -> int:
         "fix the new findings in the code.\n"
         "       Not a fix: renaming a counter, or moving a finding to another file.\n"
         "       Only when the change is intended, tell the reviewer why: commit a line "
-        f"in {APPROVALS}, <counter> +<sum of its raises> <reason>",
+        f"in {APPROVALS}, <counter> +<sum of its raises> <reason>\n"
+        "       The lines that this change adds for a counter must add up to its raise. "
+        "Correct a line with a wrong sum. Remove a line for a counter that is not "
+        "raised.",
         file=sys.stderr,
     )
     return 1

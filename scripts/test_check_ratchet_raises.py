@@ -262,6 +262,21 @@ class CheckRatchetRaisesTests(unittest.TestCase):
         self.write(".github/lint-ratchets.json", before)
         self.assert_clean()
 
+    def test_the_stated_fix_clears_a_leftover_approval(self) -> None:
+        self.approve("biome-violations +2 two more findings")
+        self.assert_refused("biome-violations: raised by 0, approved 2")
+        self.assert_refused("Remove a line for a counter that is not raised")
+        self.approve()
+        self.assert_clean()
+
+    def test_the_stated_fix_clears_a_wrong_sum(self) -> None:
+        self.write_ceilings({"lib/a.js": 6})
+        self.approve("biome-violations +1 new rule")
+        self.assert_refused("biome-violations: raised by 3, approved 1")
+        self.assert_refused("Correct a line with a wrong sum")
+        self.approve("biome-violations +3 new rule")
+        self.assert_clean()
+
     def test_a_ceiling_lowered_on_main_later_is_not_a_raise(self) -> None:
         self.write("lib/b.js", "b")
         self.commit()
