@@ -41,7 +41,7 @@ note: "`upkeep_cadence`, `upkeep_backstop`, and `upkeep_spec_issue` were retired
 ---
 id: code-tidying-r005
 retired: 2026-12-23
-plugin_version: 2.15.0
+plugin_version: 3.0.0
 kind: line
 path: docs/conventions/comment-policy.yaml
 match: '^comment_adr_dir[[:space:]]*:'
