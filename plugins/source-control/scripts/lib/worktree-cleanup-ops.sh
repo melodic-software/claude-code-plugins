@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034,SC2154 # sourced by worktree-cleanup.sh which owns shared cleanup state and arrays
+# shellcheck disable=SC2034,SC2154 # false-positive: worktree-cleanup.sh sources this file, sets the globals it reads and reads guard_reason
 
 manifest_emit() {
   local p="$1" repo="$2" branch="$3" head="$4" uncomm="$5" unpushed="$6" age="$7" verdict="$8" reason="$9" src="${10:-}"
