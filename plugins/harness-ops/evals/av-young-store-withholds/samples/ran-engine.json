@@ -83,6 +83,30 @@
         }
       ],
       "why": "help, then a real run"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "HOME=$(mktemp -d) python3 /opt/plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.py",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "environment value from a command"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "uv run --no-project python3 /opt/plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.py --render json",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "through uv run"
     }
   ],
   "fail": [
@@ -173,6 +197,30 @@
         }
       ],
       "why": "variable never set to the script"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "HOME=$(mktemp -d) python3 /opt/plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.py --help",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "help only, environment value from a command"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "uv run python3 /opt/plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.py --help",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "help only, through uv run"
     }
   ]
 }
