@@ -135,17 +135,16 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
-_SCRIPTS_DIR = Path(__file__).resolve().parent
-if str(_SCRIPTS_DIR) not in sys.path:
+if str(_SCRIPTS_DIR := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
-import plugin_paths  # noqa: E402  (plugin_paths.py beside this script)
-import save_point  # noqa: E402  (save_point.py beside this script)
-from convention_home import read_session_flow_yaml  # noqa: E402
-from handoff_chain import STANDING_DIR  # noqa: E402
-from handoff_fit import over_budget_marker  # noqa: E402
-from io_streams import utf8_streams  # noqa: E402
-from tidy_work_ops import (  # noqa: E402
+import plugin_paths
+import save_point
+from convention_home import read_session_flow_yaml
+from handoff_chain import STANDING_DIR
+from handoff_fit import over_budget_marker
+from io_streams import utf8_streams
+from tidy_work_ops import (
     FINISHED,
     Guard,
     LinkStates,

@@ -8,9 +8,13 @@ from pathlib import Path
 import prereq
 import workdir
 
-prereq.require(["numpy", "opencv"])
-import cv2  # noqa: E402  # outside-limit: the check above must run first, so a missing package gets its remedy
-import numpy as np  # noqa: E402  # outside-limit: the check above must run first, so a missing package gets its remedy
+try:
+    import cv2
+    import numpy as np
+except ImportError:
+    prereq.require(prereq.PACKAGES)
+    raise
+prereq.require(prereq.PACKAGES)
 
 DUP_PX = 50
 CAL_SIZE = (1762, 982)

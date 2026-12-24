@@ -13,12 +13,12 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
+import audit_skill_visibility as engine
+
 for _v in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
     os.environ.pop(_v, None)
 os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
-
-import audit_skill_visibility as engine  # noqa: E402  (import follows the git-env clear above)
 
 
 def _utc(y, m, d):

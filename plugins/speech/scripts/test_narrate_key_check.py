@@ -13,11 +13,10 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-import key_wrapper  # noqa: E402
-import narrate as _narrate  # noqa: E402
-from test_key_wrapper import write_key_wrapper  # noqa: E402  # outside-limit: Python finds sibling modules only after the path insert above
+sys.path.insert(0, str(HERE := Path(__file__).resolve().parent))
+import key_wrapper
+import narrate as _narrate
+from test_key_wrapper import write_key_wrapper
 
 narrate: Any = _narrate
 

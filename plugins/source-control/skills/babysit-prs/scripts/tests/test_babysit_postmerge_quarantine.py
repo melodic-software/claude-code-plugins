@@ -27,30 +27,18 @@ from datetime import UTC, datetime
 from typing import Any
 from unittest import mock
 
-for _leaked_git_var in (
-    "GIT_DIR",
-    "GIT_WORK_TREE",
-    "GIT_INDEX_FILE",
-    "GIT_COMMON_DIR",
-    "GIT_PREFIX",
-    "GIT_OBJECT_DIRECTORY",
-    "GIT_CONFIG",
-):
-    os.environ.pop(_leaked_git_var, None)
-del _leaked_git_var
-
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-import babysit_merge_policy as policy  # noqa: E402  (follows the git-env clear above)
-import babysit_merge_policy_history as policy_history  # noqa: E402
-import babysit_postmerge as pm  # noqa: E402
-from babysit_postmerge_models import (  # noqa: E402
+import babysit_merge_policy as policy
+import babysit_merge_policy_history as policy_history
+import babysit_postmerge as pm
+from babysit_postmerge_models import (
     PostMergeVerdict,
     PostMergeWriteError,
     Quarantine,
 )
-from test_babysit_postmerge import (  # noqa: E402
+from test_babysit_postmerge import (
     FIXTURES,
     FORK_SHA,
     IDENTITY,
@@ -68,6 +56,18 @@ from test_babysit_postmerge import (  # noqa: E402
     setUpModule,  # noqa: F401  (run by unittest)
     tearDownModule,  # noqa: F401  (run by unittest)
 )
+
+for _leaked_git_var in (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_PREFIX",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_CONFIG",
+):
+    os.environ.pop(_leaked_git_var, None)
+del _leaked_git_var
 
 STAMP = "2026-10-12T10:20:00.1234567Z "
 FLAKY = "plugins/notes/skills/sync/sync.test.sh"

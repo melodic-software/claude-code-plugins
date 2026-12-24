@@ -6,9 +6,10 @@ import re
 import sys
 from pathlib import Path
 
-sys.dont_write_bytecode = True
+if not sys.dont_write_bytecode:
+    sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from digest_fences import (  # noqa: E402  # outside-limit: sys.dont_write_bytecode works only when it is set before the import
+from digest_fences import (
     ATX_H2,
     Failures,
     outside_fences,

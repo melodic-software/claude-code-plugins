@@ -1,4 +1,4 @@
-# test-scope: plugins/session-flow/.claude-plugin/plugin.json plugins/session-flow/skills/audit-friction/scripts/friction.py plugins/session-flow/scripts/publish.py
+# test-scope: plugins/session-flow/.claude-plugin/plugin.json plugins/session-flow/skills/audit-friction/scripts/friction.py plugins/session-flow/scripts/*.py
 
 from __future__ import annotations
 
@@ -9,12 +9,10 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-SCRIPTS = Path(__file__).resolve().parents[1]
-COLLECT = SCRIPTS.parents[2] / "scripts" / "collect.py"
-sys.path.insert(0, str(COLLECT.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from test_friction import data_of, friction, load_friction_module  # noqa: E402
+from test_friction import data_of, friction, load_friction_module
 
 
 def test_cause_hint_classifies_prompt_approved_reason_codes() -> None:

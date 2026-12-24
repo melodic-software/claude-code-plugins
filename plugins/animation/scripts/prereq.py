@@ -10,8 +10,12 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pydeps
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 HERE = Path(__file__).resolve().parent
 # -fps_mode: https://github.com/FFmpeg/FFmpeg/blob/n5.1/doc/ffmpeg.texi
@@ -213,7 +217,7 @@ def check(playwright_core=None):
     return [_row(n, playwright_core) for n in names]
 
 
-def require(names, playwright_core=None):
+def require(names: Iterable[str], playwright_core: str | None = None) -> None:
     for name in names:
         name, status, detail, remedy = _row(name, playwright_core)
         if status == "FAIL":

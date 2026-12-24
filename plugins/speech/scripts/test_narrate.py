@@ -18,9 +18,8 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-import narrate  # noqa: E402
+sys.path.insert(0, str(HERE := Path(__file__).resolve().parent))
+import narrate
 
 sys.modules.pop("pydeps", None)
 

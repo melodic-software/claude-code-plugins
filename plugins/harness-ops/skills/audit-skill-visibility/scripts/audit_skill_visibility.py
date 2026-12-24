@@ -53,11 +53,10 @@ from typing import Any, NamedTuple
 from claude_state_file import state_file
 from hidden_causes import HIDDEN_INTROS, HIDDEN_REMEDIES
 
-_LIB_DIR = Path(__file__).resolve().parents[3] / "lib"
-if str(_LIB_DIR) not in sys.path:
+if str(_LIB_DIR := Path(__file__).resolve().parents[3] / "lib") not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-import transcript_sources  # noqa: E402  (path set above; plugin-bundled module)
+import transcript_sources
 
 MIN_PYTHON = (3, 11)
 

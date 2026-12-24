@@ -7,9 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-import key_wrapper  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import key_wrapper
 
 
 def write_key_wrapper(path: Path, key: str) -> None:

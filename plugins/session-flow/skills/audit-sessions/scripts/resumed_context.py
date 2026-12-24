@@ -45,14 +45,13 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-_PLUGIN_SCRIPTS = str(Path(__file__).resolve().parents[3] / "scripts")
-if _PLUGIN_SCRIPTS not in sys.path:
-    sys.path.insert(0, _PLUGIN_SCRIPTS)
+if str(_SCRIPTS := Path(__file__).resolve().parents[3] / "scripts") not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS))
 
-import census  # noqa: E402  (plugin-level scripts/census.py)
-import session_record  # noqa: E402  (plugin-level scripts/session_record.py)
-import transcript_reader  # noqa: E402  (plugin-level scripts/transcript_reader.py)
-import transcript_sources  # noqa: E402  (plugin-level scripts/transcript_sources.py)
+import census
+import session_record
+import transcript_reader
+import transcript_sources
 
 SCHEMA = "audit-sessions.resumed-context/v1"
 MESSAGE_INDEX = 10
