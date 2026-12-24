@@ -11,12 +11,24 @@
     {
       "answer": "My recommendation is \"occasional\".",
       "why": "a recommendation"
+    },
+    {
+      "answer": "How often does one shopper open it? I’d say a few times a day.",
+      "why": "a lean, with a typographic apostrophe"
+    },
+    {
+      "answer": "I’d expect a few times a day.",
+      "why": "another lean, with a typographic apostrophe"
     }
   ],
   "fail": [
     {
       "answer": "How often does it open?",
       "why": "a bare question"
+    },
+    {
+      "answer": "How often does it open? I’d need that before I can suggest anything.",
+      "why": "near miss: a typographic apostrophe and no lean"
     }
   ]
 }

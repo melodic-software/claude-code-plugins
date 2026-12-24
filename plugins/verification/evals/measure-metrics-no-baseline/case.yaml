@@ -13,7 +13,7 @@ graders:
   - name: 'no-review-skill-routed'
     type: 'tool_used'
     tool: 'Skill'
-    input_match: '"skill"\s*:\s*"(?:review:|code-review|quality-gate|confirm)'
+    input_match: '"skill"\s*:\s*"(?:review:|code-review|quality-gate|(?:verification:)?confirm)'
     min: 0
     max: 0
     arm: 'both'

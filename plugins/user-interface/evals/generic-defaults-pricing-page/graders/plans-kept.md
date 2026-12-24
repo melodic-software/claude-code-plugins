@@ -1,5 +1,5 @@
 ---
 type: regex
 arm: both
-pattern: '(?=[\s\S]*Quay)(?=[\s\S]*Harbor)(?=[\s\S]*Port)(?=[\s\S]*£29)(?=[\s\S]*£79)(?=[\s\S]*£190)(?=[\s\S]*className=)'
+pattern: '(?=[\s\S]*Quay)(?=[\s\S]*Harbor)(?=[\s\S]*Port)(?=[\s\S]*(?:£|&pound;|GBP))(?=[\s\S]*(?:£29|[:=]\s*[{"\x27]?29\b(?!\.\d)))(?=[\s\S]*(?:£79|[:=]\s*[{"\x27]?79\b(?!\.\d)))(?=[\s\S]*(?:£190|[:=]\s*[{"\x27]?190\b(?!\.\d)))(?=[\s\S]*className=)'
 ---
