@@ -102,22 +102,50 @@ function last_line(at,    i, last, introduced) {
 }
 function flush(    i) {
   if (nb) {
-    for (i = 1; i <= nb; i++) { tokens(B0[i], N[i]); tokens(B1[i], N[i]) }
+    blank_patterns()
+    for (i = 1; i <= nb; i++) {
+      B0[i] = B1[i] = LINE[i]
+      gsub(INVISIBLE, "", B0[i]); gsub(INVISIBLE, " ", B1[i])
+      tokens(B0[i], N[i]); tokens(B1[i], N[i])
+    }
     spans(B0, S0); spans(B1, S1)
   }
-  nb = 0; code_run = 0
+  nb = 0
 }
-function without_globs(s,    out, text, run) {
-  out = text = ""
+function closing_run(s, len,    off) {
+  off = 0
   while (match(s, /`+/)) {
-    text = text substr(s, 1, RSTART - 1); run = substr(s, RSTART, RLENGTH)
-    s = substr(s, RSTART + RLENGTH)
-    if (code_run && length(run) != code_run) { text = text run; continue }
-    if (code_run && text ~ /^ ?[^ \t]+ ?$/) gsub(/\*/, "x", text)
-    out = out text run; text = ""
-    code_run = code_run ? 0 : length(run)
+    if (RLENGTH == len) return off + RSTART
+    off += RSTART + RLENGTH - 1; s = substr(s, RSTART + RLENGTH)
   }
-  return out text s
+  return 0
+}
+function pattern_blanked(span,    n, P, i, out) {
+  n = split(span, P, "\n"); out = ""
+  for (i = 1; i <= n; i++) {
+    if (P[i] ~ /^ ?[^ \t]+ ?$/) gsub(/\*/, "x", P[i])
+    out = out (i > 1 ? "\n" : "") P[i]
+  }
+  return out
+}
+function without_globs(s,    out, len, at) {
+  out = ""
+  while (match(s, /`+/)) {
+    len = RLENGTH
+    out = out substr(s, 1, RSTART + len - 1); s = substr(s, RSTART + len)
+    if (!(at = closing_run(s, len))) continue
+    out = out pattern_blanked(substr(s, 1, at - 1)) substr(s, at, len)
+    s = substr(s, at + len)
+  }
+  return out s
+}
+function blank_patterns(    i, k, n, block, P) {
+  for (i = 1; i <= nb; i++) {
+    block = STARTS[i] || i == 1 ? LINE[i] : block "\n" LINE[i]
+    if (i < nb && !STARTS[i + 1]) continue
+    n = split(without_globs(block), P, "\n")
+    for (k = 1; k <= n; k++) LINE[i - n + k] = P[k]
+  }
 }
 BEGIN {
   FENCE = "^[ \t]*(([-*+]|[0-9]+[.)])[ \t]+)*(```+[^`]*|~~~.*)$"
@@ -131,10 +159,9 @@ BEGIN {
   gsub(/<[A-Za-z0-9_-]+>/, "x", line)
   if (line ~ /^[ \t\r]*$/) { flush(); in_table = 0; alone = fence == ""; if (fence != "") UNIT[NR] = unit; next }
   TEXT[NR] = line
-  if (note_structure(line)) code_run = 0
-  line = without_globs(line)
-  N[++nb] = NR; B0[nb] = B1[nb] = line
-  gsub(INVISIBLE, "", B0[nb]); gsub(INVISIBLE, " ", B1[nb])
+  fence_before = fence
+  N[++nb] = NR; LINE[nb] = line
+  STARTS[nb] = note_structure(line) || fence != fence_before
 }
 END {
   flush()

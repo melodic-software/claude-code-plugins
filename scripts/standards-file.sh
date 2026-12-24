@@ -28,7 +28,9 @@ if rt_standards_file "$root" "$1" 2>"$noted"; then
 fi
 if [[ -s "$noted" ]]; then
   cat "$noted" >&2
+elif [[ -n "${STANDARDS_DIR:-}" ]]; then
+  printf 'standards-file: STANDARDS_DIR %q has no %q. Fix: set it to a current clone of %q. Not a fix: a copy of the file here.\n' "$STANDARDS_DIR" "$1" "$ORG_REPOSITORY" >&2
 else
-  printf 'standards-file: no clone of %q has %q. Fix: ghq get --update %q, or set STANDARDS_DIR to a clone. Not a fix: a copy of the file here.\n' "$ORG_REPOSITORY" "$1" "$ORG_REPOSITORY" >&2
+  printf 'standards-file: no clone of %q has %q. Fix: ghq get --update %q. Not a fix: a copy of the file here.\n' "$ORG_REPOSITORY" "$1" "$ORG_REPOSITORY" >&2
 fi
 exit 1

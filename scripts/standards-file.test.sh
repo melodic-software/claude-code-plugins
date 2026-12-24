@@ -33,7 +33,10 @@ expect "a file that is only checked out: exit 1 and nothing on standard output" 
 expect "and the line gives the fix" 1 "$(said 'unmerged.toml at origin/main .* Fix: merge it in the standards repository')"
 run absent.toml
 expect "a file that the clone lacks: exit 1 and nothing on standard output" "1|" "$RC|$OUT"
-expect "and the line gives the fix" 1 "$(said 'has absent.toml. Fix: ghq get --update melodic-software/standards, or set STANDARDS_DIR to a clone.')"
+expect "and the line gives the fix" 1 "$(said "^standards-file: STANDARDS_DIR $STANDARDS_DIR has no absent.toml. Fix: set it to a current clone of melodic-software/standards\. ")"
+GHQ_ROOT="$WORK/ghq" HOME="$WORK" STANDARDS_DIR="" run tool.toml
+expect "without STANDARDS_DIR and without a clone the line names the ghq root's clone" "1||1" \
+  "$RC|$OUT|$(said 'no clone of melodic-software/standards has tool.toml. Fix: ghq get --update melodic-software/standards\. ')"
 run
 expect "no path is a usage error" "2|" "$RC|$OUT"
 

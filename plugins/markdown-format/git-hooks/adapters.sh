@@ -18,12 +18,12 @@ mf__std() {
   local MD_CODE_CONFIGS=() MD_TRUST_BLOCK=""
   if md_classify "$RT_STANDARDS_FILE"; then
     if [[ -n "$MD_TRUST_BLOCK" ]]; then
-      mf__std_unused "it holds a backslash in a string, so nobody can tell whether it runs code" "write that string without a backslash"
+      mf__std_unused "it holds a backslash after a double quote on one line, so nobody can tell whether it runs code" "remove that backslash"
     else
       mf__std_unused "it names customRules, markdownItPlugins or outputFormatters, which run code" "remove them from it"
     fi
   elif [[ "$RT_STANDARDS_FILE" != "$RT__STD_DIR/.markdownlint-cli2.jsonc" ]] &&
-    grep -Eq '^[^/]*"extends"[[:space:]]*:[[:space:]]*"[^/]' "$RT_STANDARDS_FILE" 2>/dev/null; then
+    mf__extends_by_relative_name "$RT_STANDARDS_FILE"; then
     mf__std_unused "it extends another file or package, and hooks read this one file only" "replace extends by the settings it brings in"
   else
     MF_STD="$RT_STANDARDS_FILE"
@@ -31,9 +31,25 @@ mf__std() {
   return 0
 }
 
+mf__extends_by_relative_name() {
+  awk '
+    { text = text $0 "\n" }
+    END {
+      while (match(text, /"[^"]*"|\/\/[^\n]*|\/[*]([^*]|[*]+[^*\/])*[*]+\/|[^ \t\r\n]/)) {
+        token = substr(text, RSTART, RLENGTH); text = substr(text, RSTART + RLENGTH)
+        if (token !~ /^\/[\/*]/) code = code token
+      }
+      exit code !~ /"extends":"[^\/]/
+    }' "$1" 2>/dev/null
+}
+
 mf__std_unused() {
-  printf 'markdown-format: .markdownlint-cli2.jsonc of %s was not used, so this check lacks the organization configuration: %s. Fix: %s in %s, merge that, then in %s run %s. Not a fix: a copy of the file here, or an approval.\n' \
-    "$ORG_REPOSITORY" "$1" "$2" "$ORG_REPOSITORY" "$(printf '%q' "$RT__STD_DIR")" "$ORG_FETCH" >&2
+  local update
+  update="in $(printf '%q' "$RT__STD_DIR") run $ORG_FETCH"
+  [[ "$RT_STANDARDS_FILE" != "$RT__STD_DIR/.markdownlint-cli2.jsonc" ]] ||
+    update="replace $(printf '%q' "$RT_STANDARDS_FILE") by the merged file"
+  printf 'markdown-format: .markdownlint-cli2.jsonc of %s was not used, so this check lacks the organization configuration: %s. Fix: %s in %s, merge that, then %s. Not a fix: a copy of the file here, or an approval.\n' \
+    "$ORG_REPOSITORY" "$1" "$2" "$ORG_REPOSITORY" "$update" >&2
 }
 
 mf__reason() {

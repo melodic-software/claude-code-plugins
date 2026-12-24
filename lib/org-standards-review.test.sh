@@ -273,6 +273,14 @@ assert_eq "org REVIEW.md: a refused file pattern is told the form that stays, an
     STANDARDS_DIR="$o" errs review --root "$tsentence" | sed -n 's/^.*REVIEW.md:\([0-9]*\): .* Fix: \(.*\)\. Deleting.*/\1 \2/p' | paste -sd'|' -
   )|$(STANDARDS_DIR="$o" run review --root "$tsentence" | paste -sd'|' -)"
 
+structure_case "a backtick run that nothing closes hides no file pattern after it" '- Flag a stray `` in prose and read `standards/*.md` first.
+- Second rule, with ``` in it
+  and `**/A.md` on the next line.' "" ""
+structure_case "a fence line pairs with no backticks of the block it opens" '```sh
+cat `standards/*.md`
+```
+- Last rule.' "" ""
+
 o="$TEST_TMPDIR/hidden-cite-org"
 mkdir -p "$o"
 {
