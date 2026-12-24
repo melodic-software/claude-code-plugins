@@ -1,7 +1,5 @@
 # test-scope: plugins/planning/surface/tests/fixtures/*.json
 # test-scope: plugins/planning/surface/schema/*.schema.json plugins/planning/shared/schema/*.schema.json
-"""Tests for schema.py, the stdlib JSON Schema subset round.py validates with."""
-
 from __future__ import annotations
 
 import json
@@ -9,11 +7,10 @@ import sys
 import unittest
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import schema  # noqa: E402
+import schema
 
 FIXTURES = HERE / "tests" / "fixtures"
 

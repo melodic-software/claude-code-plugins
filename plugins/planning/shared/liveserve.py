@@ -1,21 +1,3 @@
-"""A live prototype's static server, and the walk that copies its build folder. Python 3 stdlib.
-
-  python liveserve.py --root DIR [--port N]   serve DIR on 127.0.0.1 (port 0 picks one); prints READY with the port
-
-The server answers GET and HEAD with a regular file under the root (a folder answers its index.html), and nothing
-else: any other method is 405, a path with a segment starting with "." is 404, and a path that resolves (symlinks
-included) outside the root, or onto a hidden name inside it, is 404. No folder is ever listed. Every answer carries
-CSP (fetches, forms and frames only to its own origin), Referrer-Policy, nosniff and Cross-Origin-Opener-Policy, so a
-guest's tab sends no referrer and the page gets no handle on the tab that opened it. CSP cannot stop a page from
-navigating itself elsewhere: a prototype is still a public page, and holds sample data only. A request with a body is
-answered and its connection closed, so a body is never read as the next request. It has no Host check, no other route, and runs as one process, so stopping its pid stops it on every OS.
-
-`scan_build` and `copy_build` are the walk `add-live` and the start run over a build folder: regular files and
-folders only, no symlink, junction or other reparse point, no hard link (a file with a second name could be one
-outside the folder), no hidden name, at most MAX_FILES files and MAX_BYTES bytes. The server only ever serves the copy (`<data_dir>/live/<id>/`), never the folder the model wrote, which sits in
-the same data folder as the session's secrets.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -31,12 +13,11 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import detached  # noqa: E402  (beside this file; sys.path is set just above)
-import session_bridge  # noqa: E402
+import detached
+import session_bridge
 
 MAX_BYTES = 50 * 1024 * 1024
 MAX_FILES = 2000
@@ -84,7 +65,7 @@ _REPARSE = 0x400
 
 
 class BuildRefusedError(ValueError):
-    """A build folder that cannot be served: it holds a link, a hidden name or a special file, or is too big."""
+    pass
 
 
 BuildRefused = BuildRefusedError
@@ -97,8 +78,6 @@ def _linked(st):
 
 
 def scan_build(src):
-    """[(path relative to src, as a tuple of names, size, (device, inode))] for every file under the folder `src`, or
-    BuildRefused naming the first thing that cannot be served."""
     root = Path(src)
     try:
         st = os.lstat(root)
@@ -141,8 +120,6 @@ def scan_build(src):
 
 
 def copy_build(src, dest):
-    """Copy the folder `src` into `dest` (replaced, made 0700) with scan_build's rules, each file opened without
-    following a link and checked to be the regular file the walk saw; the number of files copied."""
     base = Path(src).resolve()
     files = scan_build(base)
     dest = Path(dest)
@@ -160,8 +137,6 @@ def copy_build(src, dest):
 
 
 def _copy_one(base, rel, size, ident, dest):
-    """Copy one file the walk saw as `size` bytes: still under `base` once its folders' links are resolved, and opened
-    without following a link (nor waiting on a pipe swapped in)."""
     source, name = base.joinpath(*rel), "/".join(rel)
     if source.parent.resolve() != base.joinpath(*rel[:-1]):
         raise BuildRefused(f"{name} changed while it was copied")
@@ -192,8 +167,6 @@ def _copy_one(base, rel, size, ident, dest):
 
 
 def resolve(root, target):
-    """The file a request target names under `root` (already resolved), or None: no hidden segment, backslash, NUL
-    or colon, and the path resolved with its links must stay under the root on a name that is not hidden either."""
     path = urllib.parse.urlsplit(target).path
     if not path.startswith("/"):
         return None
@@ -303,8 +276,6 @@ class Server(ThreadingHTTPServer):
 
 
 def spawn(root, log, env=None):
-    """Start this server detached on a free port serving `root`; (the Popen, its port), the port None when it printed
-    no READY line in time (the process is then ended)."""
     proc = detached.spawn(
         detached.python(str(HERE / "liveserve.py"), "--root", str(root)),
         log=log,

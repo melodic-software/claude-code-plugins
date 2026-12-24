@@ -1,5 +1,3 @@
-"""File upload offers, approval/removal, detachment, and view projection."""
-
 from __future__ import annotations
 
 import contextlib
@@ -63,8 +61,6 @@ def _parse_offer_input(body):
 
 
 class UploadsMixin:
-    """Upload offers, approval/removal lifecycle, detachment, and client serialization."""
-
     def _upload(self, uid):
         u = (
             next((u for u in self.state["uploads"] if u["id"] == uid), None)
@@ -81,7 +77,6 @@ class UploadsMixin:
         return min(chunk_size, u["size"] - index * chunk_size)
 
     def _detach(self, uid):
-        """Remove upload uid from all attaching records and clear emptied editable answer cards."""
         emptied = set()
         for _, c in _attaching(self.state):
             if uid in c.get("attachments", []):
@@ -110,13 +105,11 @@ class UploadsMixin:
                 self._clear_card(qid, c)
 
     def _touch_carriers(self, uid):
-        """Mark chat messages carrying uid as touched so older pages re-read them."""
         for m in self.state["chat"]:
             if uid in m.get("attachments", ()):
                 self._touch_chat(m["id"])
 
     def _end_upload(self, u, status):
-        """Set terminal status on u, strip thumb, detach unless done, and return pending file path."""
         self._touch_carriers(u["id"])
         doomed = self._pending_file(u)
         u["status"] = status
@@ -126,7 +119,6 @@ class UploadsMixin:
         return doomed
 
     def _end_uploads_of(self, pid, now):
-        """Decline live uploads of a removed person and return pending paths to delete."""
         live = [
             u
             for u in self.state["uploads"]
@@ -143,13 +135,11 @@ class UploadsMixin:
         ]
 
     def _pending_file(self, u):
-        """Return safe pending path for an accepted upload, or None."""
         tmp = u["status"].get("tmp", "")
         return self.uploads_dir / "pending" / tmp if TMP_NAME.fullmatch(tmp) else None
 
     @staticmethod
     def _discard(path):
-        """Best-effort delete of a session-owned file."""
         with contextlib.suppress(OSError):
             Path(path).unlink(missing_ok=True)
 
@@ -208,7 +198,6 @@ class UploadsMixin:
         return owner, resolved_qid, held
 
     def offer_upload(self, pid, body):
-        """POST /api/upload/offer: register a file offer within type and byte quotas."""
         name, size, ext, thumb, qid, avatar = _parse_offer_input(body)
         doomed = []
         chunk_size = facade.CHUNK_SIZE
@@ -272,7 +261,6 @@ class UploadsMixin:
         return out
 
     def _session_upload_total(self):
-        """Total bytes across accepted, uploading, and completed session uploads."""
         return sum(
             u["size"]
             for u in self.state["uploads"]
@@ -316,7 +304,6 @@ class UploadsMixin:
         )
 
     def act_on_upload(self, pid, body):
-        """POST /api/upload/act: accept, decline, withdraw, remove, or approve an upload."""
         action = _choice(
             body, "action", ("accept", "decline", "withdraw", "remove", "approve")
         )
@@ -364,7 +351,6 @@ class UploadsMixin:
         return {"id": uid, "status": u["status"]["kind"]}
 
     def _upload_view(self, u, *, owner=False):
-        """Serialize upload record for the client without exposing local file paths."""
         out = {
             k: u[k] for k in ("id", "pid", "at", "qid", "file", "ext", "size", "chunks")
         }

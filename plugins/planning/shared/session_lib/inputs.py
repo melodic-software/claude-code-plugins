@@ -1,5 +1,3 @@
-"""Structured request input parsers, prototype tiers, and settings patching."""
-
 from __future__ import annotations
 
 import math
@@ -111,7 +109,6 @@ def _used(v):
 
 
 def prototype_tiers(settings):
-    """Return the prototype views a session offers, defaulting to screenshots and snapshots."""
     return list(settings.get("prototypeTiers", DEFAULT_PROTOTYPE_TIERS))
 
 

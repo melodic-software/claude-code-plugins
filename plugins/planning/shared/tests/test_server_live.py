@@ -1,13 +1,4 @@
 # test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/shared/schema/*.schema.json plugins/planning/surface/schema/*.schema.json plugins/planning/surface/schema.py plugins/planning/surface/question_shape.py plugins/planning/lib/config-cascade.mjs plugins/planning/lib/view-registry.mjs plugins/planning/lib/view-settings.mjs plugins/planning/lib/yaml-subset.mjs plugins/planning/shared/tests/fixtures/fake-cloudflared.sh
-"""Live prototypes on the wire: liveserve.py (the static server), the build-folder walk add-live and the start run,
-and server.py's QuickTunnelStarter with the fake cloudflared (support.FAKE): Approve starts one tunnel and one static
-server, a restart brings a new address without a new Approve, the port refusals, Stop, and the server restart.
-
-Expected values come from the design's live-tier rules: GET and HEAD only (405 otherwise), no listing, no dotfile, a
-path resolved with its links stays under the root (else 404), the CSP and Referrer-Policy below, a port that is the
-session's own or answers the session-bridge ping is refused, and an owner's server on a port is never stopped.
-"""
-
 from __future__ import annotations
 
 import http.server
@@ -20,16 +11,15 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-_SHARED = str(Path(__file__).resolve().parents[1])
-if _SHARED not in sys.path:
+if (_SHARED := str(Path(__file__).resolve().parents[1])) not in sys.path:
     sys.path.insert(0, _SHARED)
 
-import detached  # noqa: E402
-import liveserve  # noqa: E402
-import server  # noqa: E402
-import tunnel  # noqa: E402
-from support import FAKE, WINDOWS, call, tmpdir, wait_for  # noqa: E402
-from test_server import ServerCase, text_q  # noqa: E402
+import detached
+import liveserve
+import server
+import tunnel
+from support import FAKE, WINDOWS, call, tmpdir, wait_for
+from test_server import ServerCase, text_q
 
 ADDRESS = re.compile(r"^https://fake-[0-9a-f]{12}\.trycloudflare\.com$")
 CSP = "default-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
@@ -52,7 +42,6 @@ def serve_in_thread(case, httpd):
 
 
 def raw(port, method, target):
-    """(status, headers, body) for one request whose target is sent exactly as given."""
     code, headers, body = call(
         port, method, target, headers={"Host": "fake-abc.trycloudflare.com"}
     )
@@ -247,8 +236,6 @@ class TestBuildWalk(unittest.TestCase):
 
 
 class LiveCase(ServerCase):
-    """A server whose live starter is the real QuickTunnelStarter, with the fake cloudflared."""
-
     def setUp(self):
         super().setUp()
         self.args = self.d / "cf-args.txt"

@@ -1,5 +1,3 @@
-"""Question outcome summarizers for Claude round digests."""
-
 from __future__ import annotations
 
 import collections
@@ -16,8 +14,6 @@ def _card_source(ref):
 
 
 class DigestOutcomesMixin:
-    """Outcome builders for locked, poll, gather, open, multi, scale, and rank questions."""
-
     def _locked_outcome(self, qid, lk, by):
         src = lk["source"]
         out = {"kind": "locked", "text": src["text"], **_files(src)}
@@ -142,7 +138,6 @@ class DigestOutcomesMixin:
         return self._open_outcome(q, by)
 
     def _own_options(self, q):
-        """Return active people's Something else cards on q."""
         return [
             c
             for c in self.state["cards"].get(q["id"], [])
@@ -150,7 +145,6 @@ class DigestOutcomesMixin:
         ]
 
     def _format_outcome(self, q, by, *, closed):
-        """Summarize multi, scale, or rank question responses for the digest."""
         qid, fmt = q["id"], q["format"]
         cards = self._shown_people_cards(qid)
         labels = self._options(q)

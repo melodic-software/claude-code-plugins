@@ -3,8 +3,6 @@
 # test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/surface/schema/*.schema.json plugins/planning/lib/branding_helper.py plugins/planning/lib/config-cascade.mjs plugins/planning/lib/view-registry.mjs plugins/planning/lib/view-settings.mjs plugins/planning/lib/yaml-subset.mjs
 # test-scope: plugins/planning/shared/cfdns.py plugins/planning/shared/claude_config_dir.py plugins/planning/shared/detached.py plugins/planning/shared/liveserve.py plugins/planning/shared/session_bridge.py plugins/planning/shared/share.py plugins/planning/shared/share_summary.py plugins/planning/shared/tunnel.py
 # test-scope: plugins/planning/shared/web/*.js plugins/planning/shared/web/*.css plugins/planning/shared/web/index.html plugins/planning/shared/web/proto.html
-"""Answer throttling by route, reactions of removed people, and a watcher key used on another route."""
-
 from __future__ import annotations
 
 from typing import Any

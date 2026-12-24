@@ -1,5 +1,3 @@
-"""Citation linking, show, and measures commands for saved interview round files."""
-
 from __future__ import annotations
 
 import os
@@ -13,13 +11,11 @@ from pathlib import Path
 from typing import Any, cast
 from urllib.parse import quote
 
-HERE = Path(__file__).resolve().parent
-sys.dont_write_bytecode = True
-if str(HERE) not in sys.path:
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import exporters as _exporters  # noqa: E402
-from round_render import (  # noqa: E402
+import exporters as _exporters
+from round_render import (
     FenceState,
     eol_of,
     fence_step,
@@ -27,7 +23,7 @@ from round_render import (  # noqa: E402
     render_round,
     write_raw,
 )
-from round_store import read_input  # noqa: E402
+from round_store import read_input
 
 exporters: Any = _exporters
 
@@ -44,10 +40,9 @@ LOOKUP = re.compile(
 
 
 def repo_top(folder: Path) -> Path | None:
-    """The repository top `git rev-parse --show-toplevel` names for `folder`, else None."""
     git = shutil.which("git") or "git"
     try:
-        r = subprocess.run(  # noqa: S603
+        r = subprocess.run(  # noqa: S603  # false-positive: no shell, and the program is git
             [git, "-C", str(folder), "rev-parse", "--show-toplevel"],
             capture_output=True,
             text=True,
@@ -86,10 +81,6 @@ LINK_FORMATTERS: dict[str, Callable[[str, str, str, str], str]] = {
 
 
 def link_citations(text: str, form: str, round_file: str | Path) -> str:
-    """`text` with each citation label `(path:line)` that ends a line, or comes just before a
-    lightning answer line's closing `(or: ...)`, outside fences, printed
-    in `form`: a relative path resolves against the round file's repository top, else its
-    folder."""
     fmt = LINK_FORMATTERS[form]
     base: Path | None = None
     out: list[str] = []

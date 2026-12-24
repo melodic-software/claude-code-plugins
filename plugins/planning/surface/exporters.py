@@ -1,128 +1,3 @@
-"""Exporters and the ledger importer for the interview surface. Python 3 stdlib.
-
-Each exporter reads only questions.json and responses.json from a data dir and returns text:
-  export_ledger  the interview ledger: a decision-tree checklist, then the open-question register in
-                 the row shape scripts/check-open-questions.sh grades, then the deferred questions;
-                 given a ledger's text it merges into that ledger's register (merged_register)
-                 and keeps its `- gap |` lines, in range order, each right before
-                 the first row numbered past its range (after the last row when none is);
-                 it refuses a gap line the gate would read as malformed, and writes
-                 `- gap | Q<a>-Q<b> | never assigned` for ids nothing held (never_assigned);
-                 it writes the ledger's `## Problems` above the register, then after
-                 the deferred questions its `## Owner session` (moved there from the top, where
-                 round.py init writes it), `## Self-answered facts`, `## Assumption sweep`,
-                 `## Glossary lookup`, `## ADR outcomes`, `## Round counts` and
-                 `## Reopened answers`, each present one (carried_section)
-  sync_ledger    a ledger's text with only its register rows and gap lines replaced by the
-                 merged rows and those gap lines, placed as export_ledger places them; it
-                 refuses a malformed gap line and writes never-assigned lines as export_ledger does
-  export_brief   the PLAN.md `## Brief` sections and an empty `## Plan`; given a ledger's text it
-                 numbers as that ledger and carries its ledger-only rows. Problem, Goal, Work size,
-                 Constraints, Acceptance criteria and Out-of-scope come from the newest confirmed
-                 restatement rev (without one, each Problem field reads `unknown` and each Work
-                 size field `not assessed`; with no confirmed Constraints it lists the page's
-                 recorded constraints and the ledger's `## Constraint ledger` rows), as do an
-                 ADR verdicts section from its adrVerdicts bullets, a
-                 Decisions section from its decisions recap (a line taken while unticked
-                 commitments held its row open reads `answered` once they are ticked), the
-                 Deferred questions entries
-                 from its deferred and planningOwned bullets and the TLDR's opening scope
-                 bullets from its tldr. Intent, above Goal, holds its intent paragraph (else
-                 `none stated`), then the user's own words: each live ask, note and own event's
-                 text and each note typed on an accept, alternative or hedged choice, in
-                 event order, under its Q<N>. An answered row that took the
-                 recommendation adds its question basis as a `why:` line to its Constraints
-                 entry, or under the restated line that carries it. Captured assumptions holds each
-                 unconfirmed commitment as a named risk and a Notes question the user left
-                 unanswered; a confirmed
-                 commitment stays on its decision's line, or on a TLDR `confirmed so far` line
-                 for a row the Brief lists nowhere else. The TLDR's `Restatement:` line
-                 stamps it confirmed or UNCONFIRMED (`UNCONFIRMED (no restatement posted)` with
-                 no rev) beside a `Page title:` line, the Goal's fallback without a confirmed
-                 goal; the --brief gate reads both. An answered row's own Constraints line is
-                 left out when a restated constraints or decisions line names its Q<N> and
-                 holds its whole current answer; a row a newer question in the register
-                 superseded stays in the ledger, out of Out-of-scope and Captured assumptions,
-                 and the decisions line its replacement leads ends `; replaces Q<N>`
-  merge_brief    a PLAN.md's text with only its `## Brief` section replaced by export_brief's
-  export_report  one self-contained HTML file (no external resources; everything escaped); it
-                 also inlines each file visual that resolves inside the data dir
-import_ledger seeds an empty questions document from a ledger's register rows.
-round.py exposes them as export-ledger, export-brief (merge_brief behind its --into),
-export-report, import-ledger and sync-ledger.
-
-A row's round cell is read as the N of a leading `round <N>` (any case), else its first integer,
-else 1; import warns, naming the row, when the leading form is missing, and keeps each cell that
-is not the bare `round <N>` in meta.seededFrom.roundCells, which export writes back while the
-question's round still equals the cell's number, so an imported ledger round-trips byte for byte.
-
-A resolution may end, before `stale::`, in a tail of register tags (TAG_NAMES: `kind:: discovery`,
-`problem:: P<n>`, `depends:: Q<a>[, ...]`, `reopened:: round <N>`, `recheck:: Q<a>[, ...]`,
-`topic:: <plain words>` with no `;`, `|` or backslash),
-peeled from the right (split_tags) before any field is parsed. Import keeps each row's tail in
-meta.seededFrom.tags and export writes it back; a merge into a ledger keeps the ledger's tail.
-
-Register ids are never renumbered: a row the ledger merged into already holds keeps its number,
-a Q<N> id new to that ledger keeps N unless a row has it or a declared gap covers it, and any
-other id takes the next number after the highest, in natural id order (letters, then number).
-With no ledger every Q<N> id keeps N. A row whose number is not its own id leads its
-resolution with `[<id>]`, which import_ledger reads back so a re-export numbers the same way.
-
-Every row export_ledger writes has one resolution grammar: named fields in this fixed order, each
-present only when it has a value, each value escaped on its own (esc_field), joined with `; `:
-  hold:: claude|user E(waitsOn)   the hold, by Claude (waits on) or the user (awaiting user)
-  proposal:: E(new)               a plan's proposal and the answer it displaced; always a pair,
-  was[ plain|answer|named]:: E(old)  written on every row whose question the plan superseded;
-                                  `plain`, `answer` or `named` names the form the displaced
-                                  resolution had (a plain cell, an `answer` field alone, or
-                                  several named fields, which `was` then holds whole), so
-                                  restoring the row gives that form back; a bare `was::`, as
-                                  older ledgers and a reconfirmed row hold it, records no form
-  answer:: E(answer)              the decision that counts, on any status: `accepted: <rec>`,
-                                  `hedged: <rec>`, `alt <key>: <text>` (`alt <key>` for a key the
-                                  question does not list), `free-text: <text>`,
-                                  `deferred[: <text>]`, and on a withdrawn row `archived: <why>`
-                                  or `superseded by <id>`
-  note:: E(note)                  an accept's or an alternative's note; a hedged answer's
-                                  condition, which it always has; on a deferred or blocked
-                                  row, or a held row, whose answer is a bare `deferred`, the
-                                  row's text as a ledger seeded it (written even when empty);
-                                  on an open or superseded-by-plan row with no proposal, the
-                                  seeded text, but not beside a held row's accept, hedged answer or
-                                  alternative, whose note it is; beside a counted free-text answer
-                                  (not a set-aside or superseded-by-plan row's), the user's words
-                                  when the question's resolution is the answer (reply --resolution)
-  aside:: E(aside)                the newest decision a user hold set aside, when none counts,
-                                  and on an open row with no hold, an accept or hedged accept a
-                                  recommendation revision set aside, named as of the text it
-                                  accepted; import restores it still set aside
-  commitments:: M(c1)[; M(c2)...] every commitment in order, M() being `+` (confirmed) or `-`
-                                  (unconfirmed) then E(text)
-An accepted or hedged decision with an unconfirmed commitment exports `open`, keeping its answer,
-note and commitments; import restores that decision with those commitments unconfirmed.
-A superseded-by-plan row keeps that status under a defer, whose answer carries it. A deferred row
-seeded from a ledger keeps that ledger's arbiter (ARBITER_USER when its text says USER-RESERVED,
-else ARBITER_DESIGN when it names DESIGN_ROUTE, else ARBITER_PLAN); a deferral made on the page
-is ARBITER_USER. A held row keeps a seeded superseded-by-plan status and a seeded deferral. It
-does not keep a seeded blocked status (a held row reads open, so it comes back deferred, still
-USER-RESERVED), nor the seeded text of a row
-whose held accept or alternative is set aside, because that decision's note is in note.
-
-Import reads these fields by name and refuses, naming the field, an unknown field (a leading one
-too, when a named field follows it), a field out of order or repeated, an unmarked commitment, and
-a contradictory pair: answer with aside, proposal without was, hold or aside on a row the status
-settles, aside with no hold beside anything but an open row's accept or hedged accept, an answer
-the status contradicts, and a note no field above gives a meaning.
-
-Every older grammar still imports, read as it always was: a held row
-`[plan proposes: E(new); was: E(old); ]waits on:: ...` or `awaiting user:: ...` with `answer:`,
-`aside:`, `note:` and `confirmed:` fields; `confirmed:: ...`, `plan proposes:: ...` and
-`answer:: ...` rows (an `answer::` row is the older grammar when a later field is a single-colon
-`note:` or `arbiter: USER-RESERVED`, or a `; confirmed::` tail ends it); plain resolutions with
-a `; confirmed:: ...` tail; and the unescaped `waits on: ...`, `confirmed: ...` and settled
-`; confirmed: ...` rows.
-"""
-
 from __future__ import annotations
 
 import base64
@@ -204,13 +79,10 @@ TAG_TAIL = re.compile(rf"^({TAG_LIST})|((?:^|[^\\])(?:\\\\)*); ({TAG_LIST})")
 
 
 def drop_stale(res):
-    """A row's resolution without its derived stale mark."""
     return STALE_TAIL.sub(lambda m: m.group(1) or "", res).rstrip()
 
 
 def split_tags(res):
-    """(resolution, tag tail) of a stale-free register resolution, its `[<id>]` lead kept on the
-    resolution; the tail is "" when no tag ends it."""
     lead, body = split_lead(res)
     m = TAG_TAIL.search(body)
     if not m:
@@ -221,7 +93,6 @@ def split_tags(res):
 
 
 def join_tags(res, tail):
-    """`res` with the tag tail `tail` after it, as split_tags reads it back."""
     if not tail:
         return res
     lead, body = split_lead(res)
@@ -231,7 +102,6 @@ def join_tags(res, tail):
 
 
 def parse_tags(tail, row, where):
-    """{tag name: value} of the register row `row`'s tag tail; refuses a tag written twice."""
     tags = {}
     for part in split_fields(tail) if tail else ():
         name, _, value = part.partition(":: ")
@@ -242,17 +112,14 @@ def parse_tags(tail, row, where):
 
 
 def format_tags(tags):
-    """The tag tail of {tag name: value}, in TAG_NAMES order, empty values left out."""
     return "; ".join(f"{n}:: {tags[n]}" for n in TAG_NAMES if tags.get(n))
 
 
 def clean(s):
-    """One line with no register separators: pipes become slashes, all whitespace one space."""
     return " ".join(str(s or "").replace("|", "/").split())
 
 
 def para(s):
-    """A plain paragraph that cannot turn into a heading, a list item or a fence."""
     s = clean(s)
     return "\\" + s if s[:1] in "#`~->*+" and s else s
 
@@ -279,7 +146,6 @@ def unesc_field(s):
 
 
 def split_tail(res):
-    """(resolution, confirmed commitments) of a settled row; (res, None) when no tail ends it."""
     marks = list(TAIL.finditer(res))
     body = res[marks[-1].end() :] if marks else None
     if body == ";":
@@ -290,8 +156,6 @@ def split_tail(res):
 
 
 def split_fields(s):
-    """Split on each `; ` no backslash escapes; a final bare `;` also splits, since the row's
-    strip took the space before an empty last field."""
     fields, cur, i = [], [], 0
     while i < len(s):
         if s[i] == "\\" and i + 1 < len(s):
@@ -309,10 +173,6 @@ def split_fields(s):
 
 
 def decision_fields(q, rec, resolve=True):
-    """(answer, note): the decision in the resolution vocabulary, and the note an accept, a hedged
-    accept (its condition) or an alternative carries. An alternative whose key the question does
-    not list is `alt <key>`. An `own` answer the question resolved (and `resolve` allows: the held
-    row's note slot is free) is the resolution, with the user's words as its note."""
     decision, text = rec.get("decision"), rec.get("text") or ""
     if decision in ("accept", "hedged"):
         word = "accepted" if decision == "accept" else "hedged"
@@ -337,7 +197,6 @@ def decision_fields(q, rec, resolve=True):
 
 
 def resolves(resolution, rec):
-    """True when `resolution` (a question's accepted reading) was written for the decision `rec`."""
     return bool(
         resolution
         and resolution.get("decidedAt") == rec.get("updatedAt")
@@ -346,15 +205,11 @@ def resolves(resolution, rec):
 
 
 def aside_rec(q, rec):
-    """The recommendation the accept or hedged accept `rec` was given against, when a later
-    recommendation revision set it aside; else None."""
     aside = q.get("asideRecommendation")
     return aside["text"] if resolves(aside, rec) else None
 
 
 def seed_proposal(seed):
-    """(new, old) of a superseded-by-plan seeded row: its `proposal` pair, else its resolution
-    parsed; None for any other row."""
     if not seed or seed.get("status") != "superseded-by-plan":
         return None
     if seed.get("proposal"):
@@ -364,8 +219,6 @@ def seed_proposal(seed):
 
 
 def seed_text(seed):
-    """The text a seeded open or superseded-by-plan row carries beyond its proposal and its
-    commitments, or None."""
     if not seed or seed.get("status") not in UNSETTLED or seed_proposal(seed):
         return None
     res = seed.get("resolution") or ""
@@ -375,15 +228,12 @@ def seed_text(seed):
 
 
 def plain_decision(status, res):
-    """The terminal decision import_ledger restores from a plain answered, deferred or blocked
-    resolution: (decision, alt, text, recommendation)."""
     if status == "answered":
         return seeded_decision(res)
     return "defer", None, res, None
 
 
 def parse_answer(status, res, where):
-    """(answer, note) of an escaped `answer:: ...` answered or deferred resolution, or None."""
     if status not in ("answered", "deferred") or not ANSWER_MARK.match(res):
         return None
     fields = split_fields(res)
@@ -401,8 +251,6 @@ def parse_answer(status, res, where):
 
 
 def parse_proposal(res, where):
-    """(new, old, confirmed) of an escaped `plan proposes:: ...` resolution, or None for any
-    other."""
     mark = PROPOSAL_MARK.match(res)
     if not mark:
         return None
@@ -421,7 +269,6 @@ def parse_proposal(res, where):
 
 
 def parse_hold(res, where):
-    """The fields of an escaped held resolution as a dict, or None for any other resolution."""
     fields = split_fields(res)
     hold = {}
     if (
@@ -456,8 +303,6 @@ def parse_hold(res, where):
 
 
 def encode(fields, marked):
-    """A row's resolution in the named-field grammar (module docstring); a field whose value is
-    None is left out, and `wasForm` names the `was` field's form."""
     form = fields.get("wasForm")
     parts = [
         (f"was {form}" if k == "was" and form else k)
@@ -473,14 +318,10 @@ def encode(fields, marked):
 
 
 def is_choice(answer: str) -> bool:
-    """True for an answer that accepts, hedges or picks an alternative, the ones a note can
-    qualify."""
     return answer.startswith(("accepted: ", "hedged: ")) or bool(ALT.match(answer))
 
 
 def readable(status, fields, marked):
-    """A row's resolution as a reader sees it: the fields unescaped on one line. The Brief and the
-    report show it; the ledger keeps the escaped row."""
     parts = []
     if fields.get("proposal") is not None:
         parts += [f"plan proposes: {fields['proposal']}", f"was: {fields['was']}"]
@@ -506,8 +347,6 @@ def readable(status, fields, marked):
 
 
 def held_terminal(q, answer, note, at):
-    """The terminal record a held row's answer restores; an alternative's text and an accept's
-    recommendation go back on the question so a re-export writes the same answer."""
     alt = re.match(r"^alt (\S+): (.*)$", answer, re.DOTALL)
     if answer == "deferred" or answer.startswith("deferred: "):
         decision, key, text = "defer", None, answer[len("deferred: ") :]
@@ -538,10 +377,6 @@ DECLINED = "the user declined Claude's proposal"
 
 
 def read(d):
-    """(doc, responses) as the exports see them. A proposed question the user has not answered
-    is left out, so it writes no register row, Brief line or report card, and its id is listed
-    in `pendingProposals` so the register numbers the rest as if it were there; a declined one
-    reads as archived, a withdrawn row."""
     d = Path(d)
     doc = load_json(d / "questions.json", {"questions": []})
     resp = load_json(d / "responses.json", EMPTY_RESPONSES)
@@ -569,9 +404,6 @@ def hold_label(q):
 
 
 def set_aside(q, x):
-    """A `wait` with `by: user` sets aside a page decision (it has a seq) up to the question's
-    setAsideSeq, a terminal one with a rev up to its setAsideRev, and an older terminal one
-    stamped no later than its setAsideAt."""
     if "seq" in x and q.get("setAsideSeq") is not None:
         return x["seq"] <= q["setAsideSeq"]
     if "rev" in x and q.get("setAsideRev") is not None:
@@ -580,8 +412,6 @@ def set_aside(q, x):
 
 
 def newest_decision(q, responses, aside):
-    """The newer of the page answer and the terminal answer that a user hold set aside (aside
-    True) or did not (aside False), or None."""
     cands = [
         x
         for x in (responses.get(q["id"]), q.get("terminal"))
@@ -591,14 +421,10 @@ def newest_decision(q, responses, aside):
 
 
 def latest_decision(q: dict[str, Any], responses: dict[str, Any]) -> Any:
-    """The decision that counts, or None; a set-aside one does not count."""
     return newest_decision(q, responses, aside=False)
 
 
 def pending_validation(rec, events):
-    """rec, carrying the pending-validation note when it is the accept an accept-audit made:
-    the page decision it came from is an accept event with `auditSeq`. Any later decision, or a
-    terminal answer, carries another seq (or none) and reads as its own."""
     src = next((e for e in events if e.get("seq") == rec.get("seq")), None)
     if rec.get("decision") == "accept" and src and "auditSeq" in src:
         return {**rec, "text": PENDING_NOTE}
@@ -606,9 +432,6 @@ def pending_validation(rec, events):
 
 
 def marked_commits(q, events):
-    """Every commitment in order as (confirmed, text); a live `confirm` event ticks one by index,
-    and so does a `commitsConfirmed` record from the confirm-commitments op. A confirm event at
-    or below `commitsSinceSeq` was made against an earlier commitment list and does not tick."""
     ticked = {c.get("index") for c in q.get("commitsConfirmed") or []}
     since = q.get("commitsSinceSeq")
     for e in events:
@@ -629,12 +452,10 @@ CARRIES = ("accept", "hedged")
 
 
 def split_marked(marked: list[tuple[bool, str]]) -> tuple[list[str], list[str]]:
-    """(confirmed, unconfirmed) texts of marked_commits' pairs."""
     return [c for ok, c in marked if ok], [c for ok, c in marked if not ok]
 
 
 def commitments(q, events):
-    """(confirmed, unconfirmed) commitment texts."""
     return split_marked(marked_commits(q, events))
 
 
@@ -673,9 +494,6 @@ def _settle_waiting(
 
 
 def settle(q, responses, events, seed_rows):
-    """(status, fields, note, user_deferred) for one question: its row's named fields, from the
-    question's state alone; a seeded row adds only its proposal, its status when blocked or
-    deferred and the text of a row nothing decided since."""
     seed = seed_rows.get(q["id"]) or {}
     proposal = seed_proposal(seed)
     fields = dict(zip(("proposal", "was"), proposal, strict=True)) if proposal else {}
@@ -717,12 +535,6 @@ def settle(q, responses, events, seed_rows):
 
 
 def numbering(ids, held=None, gaps=()):
-    """{id: register number}, never reusing or changing a number, so a record citing one still
-    names the same question. An id `held` ({id: number} of the ledger being written) keeps its
-    ledger number. A Q<N> id new to the ledger keeps N unless a ledger row has that number or
-    one of the ledger's declared `gaps` ((low, high) ranges) covers it. Every other id, in
-    natural id order, takes the next number after the highest held, kept or declared. With no
-    ledger every Q<N> id keeps N and the rest number after the highest of them."""
     held = held or {}
     pos = {i: held[i] for i in ids if i in held}
     taken = set(held.values())
@@ -744,14 +556,10 @@ def numbering(ids, held=None, gaps=()):
 
 
 def seeded_from(doc: dict[str, Any]) -> dict[str, Any]:
-    """What the import that filled the page recorded; {} for a page no ledger seeded."""
     return (doc.get("meta") or {}).get("seededFrom") or {}
 
 
 def page_numbering(doc, extra=(), text=None):
-    """numbering() of the page's question ids, its pending proposals and the ledger-only `extra`
-    ids, against the row numbers and declared gaps of the ledger `text`; with no ledger, against
-    the numbers an import recorded for rows whose number is not their own id."""
     ids = [q["id"] for q in doc.get("questions") or []]
     ids += [*(doc.get("pendingProposals") or []), *extra]
     if text is None:
@@ -762,22 +570,16 @@ def page_numbering(doc, extra=(), text=None):
 
 
 def accepted_gaps(text: str, nums: list[int]) -> list[tuple[int, int]]:
-    """(low, high) of each gap line the gate accepts: one that covers none of `nums`, the
-    ledger's register row numbers."""
     return [
         (a, b) for a, b, _, _ in gap_lines(text) if not any(a <= n <= b for n in nums)
     ]
 
 
 def lead_of(qid, n):
-    """The `[<id>] ` a register row leads with when its number is not its own id."""
     return "" if f"Q{n}" == qid else f"[{clean(qid)}] "
 
 
 def register(doc, resp, pos=None, tails=None):
-    """One dict per question, in register order, with its Q<N> and settled status; `pos` is the
-    page_numbering() the caller already made, else the page's own. Each row carries its tag tail
-    from `tails` ({id: tail}), else the one its import kept."""
     qs = sorted(doc.get("questions") or [], key=lambda q: natural(q["id"]))
     pos = pos or page_numbering(doc)
     events = resp.get("events") or []
@@ -827,9 +629,6 @@ def row_line(r):
 
 
 def round_cell(rnd, cell, added=None):
-    """A row's round cell: `cell` (a ledger's own text, label and all) while it still names round
-    `rnd`, else `round <rnd>`, followed by `(added in round <added>)` for a question asked after
-    a later round was posted, unless the cell already carries that note."""
     note = f" (added in round {added})" if added else ""
     if cell and round_of(cell)[0] == rnd:
         return cell if not note or ADDED.search(cell) else cell + note
@@ -837,8 +636,6 @@ def round_cell(rnd, cell, added=None):
 
 
 def ledger_register(text):
-    """{question id: (status, round cell, title, resolution)} of a ledger's register rows, in
-    file order; the id is a row's `[<id>]` lead, else its Q<N>."""
     rows = {}
     for n, status, _, title, res, cell in parse_register(text):
         rows[row_id(n, res)] = (status, cell, title, res)
@@ -846,7 +643,6 @@ def ledger_register(text):
 
 
 def row_id(n, res):
-    """A register row's question id: its `[<id>]` lead, else its Q<N>."""
     lead = LEAD.match(res)
     return lead.group(1) if lead else f"Q{n}"
 
@@ -854,8 +650,6 @@ def row_id(n, res):
 def ledger_numbering(
     doc: dict[str, Any], text: str | None
 ) -> tuple[dict[str, Any], list[str], dict[str, int]]:
-    """(ledger_register's rows, the ids only the ledger has, page_numbering over both) of the
-    page and the ledger `text`, so the ledger and the Brief number each question alike."""
     old = ledger_register(text) if text is not None else {}
     page_ids = {q["id"] for q in doc.get("questions") or []}
     extra = [i for i in old if i not in page_ids]
@@ -908,19 +702,6 @@ COLUMNS = ("status", "round", "title", "resolution")
 
 
 def merged_register(d, text=None):
-    """(doc, rows, notes) of the register export_ledger writes, in id order. Each row is a dict
-    of n, status, round, title, resolution and short. With a ledger's text the page's rows merge
-    into its register: a row only the ledger has is kept as it stands; a page row keeps the
-    ledger's title and its round cell while that cell still names the page's round; and a row
-    the ledger settled that the page shows otherwise, with no decision of the page's own since
-    any import, keeps the ledger's status and resolution, a conflict (a page decision since
-    then is newer than the ledger row and is written over it). A row `reopen` set back to open
-    stays open while the page still holds the answer it reopened, unless the page answered it
-    after the round that asks it again was posted. A row the ledger holds keeps the
-    ledger's tag tail, so a tag the terminal lane wrote after an import survives the merge.
-    notes are (kind, line) pairs, one per difference between the ledger
-    and the merge or the page: kind `change` (the merge rewrites the ledger), `conflict` or
-    `kept` (the merge keeps the ledger's text the page lacks)."""
     doc, resp = read(d)
     old, extra, pos = ledger_numbering(doc, text)
     seeded = seeded_from(doc)
@@ -1000,9 +781,6 @@ def merged_register(d, text=None):
 
 
 def register_lines(rows, gaps):
-    """The register's lines: each row's, with each declared gap line (gap_lines' tuples) right
-    before the first row numbered past its range, in range order, and after the last row when
-    none is."""
     gaps = sorted(gaps, key=lambda g: (g[1], g[2]))
     out = []
     for r in rows:
@@ -1013,8 +791,6 @@ def register_lines(rows, gaps):
 
 
 def page_held(d):
-    """Every Q<N> number the data dir has recorded: its questions and the ids they name, every
-    event, every round's restate lists, the import's rows and the last ledger check's rows."""
     doc = load_json(Path(d) / "questions.json", {"questions": []})
     resp = load_json(Path(d) / "responses.json", EMPTY_RESPONSES)
     seeded = seeded_from(doc)
@@ -1036,11 +812,6 @@ def page_held(d):
 
 
 def never_assigned(d, rows, gaps, text):
-    """`- gap | Q<a>-Q<b> | never assigned` lines for each run of numbers below the highest row
-    that no row, no gap line and nothing the data dir recorded (page_held) holds, and that is
-    above the highest number the ledger's current text holds (highest_id). A row dropped from
-    below that floor still fails the gate; a row the ledger once held above it, deleted before
-    this export with no record in the data dir, is declared."""
     nums = {int(r["n"][1:]) for r in rows}
     floor = highest_id(text) if text else 0
     held = nums | page_held(d)
@@ -1091,10 +862,6 @@ CARRIED = (
 
 
 def carried_section(text, name):
-    """The lines of the ledger section headed `name` (the first one outside fences), heading
-    through its last non-blank line, then one blank line; [] with no such section. export_ledger
-    writes the ledger's `## Problems` and each CARRIED section back with it, as sync-ledger
-    leaves them."""
     lines = (text or "").splitlines()
     heads = headings(lines)
     own = [h for h, _, t in heads if t == name]
@@ -1115,8 +882,6 @@ def clip(text, n):
 
 
 def recap_answer(r):
-    """A row's answer as the recap shows it: its readable form, else its named-field resolution
-    read back through parse_named into readable(), else its resolution as the ledger wrote it."""
     if r.get("readable"):
         return r["readable"]
     body = split_tags(r["resolution"])[0]
@@ -1125,8 +890,6 @@ def recap_answer(r):
 
 
 def recap_rows(d, text=None):
-    """The register rows a recap reads: merged_register's, or with no data dir (d None, the
-    terminal lane) the ledger text's own rows, each with n, status, title and resolution."""
     if d is not None:
         return merged_register(d, text)[1]
     rows = [
@@ -1137,28 +900,14 @@ def recap_rows(d, text=None):
 
 
 def recap_state(rows):
-    """{Q<N>: `<status>: <question> (<answer>)`, uncut} of recap_rows' rows: what a recap saves
-    beside the ledger, so the next `changed` recap can tell which rows changed since."""
     return {r["n"]: f"{r['status']}: {r['title']} ({recap_answer(r)})" for r in rows}
 
 
 def first_recap_state(saved, rows):
-    """The recap state to save for the terminal lane: each row as the user first saw it, that
-    is its `saved` value (an earlier first_recap_state, or an older ledger's last recap) when
-    it has one, else its recap_state now, so Changed after you first saw it keeps comparing
-    against the first recap."""
     return {**recap_state(rows), **(saved or {})}
 
 
 def confirmation_recap(d, cap, text=None, since=None, ledger=None):
-    """(recap, fits): the confirmation gate's recap and whether it fits `cap` characters. With
-    no data dir (the terminal lane) it is plain_recap of the ledger text, never cut. With one
-    (the page lane, whose Brief reads its Decisions from this recap) it is one
-    `Q<N> <status>: <question> (<answer>)` line per live question, with every withdrawn row
-    collapsed into one closing line and the answer length stepped down until the recap fits;
-    with `since` (the recap_state an earlier recap saved) it lists only the rows whose status,
-    question or answer changed since then, and closes with one `Unchanged since the last recap
-    (N): <count> <status>, ...` line for the rest."""
     if d is None:
         out = plain_recap(text, since, ledger)
         return out, len(out) <= cap
@@ -1202,8 +951,6 @@ NO_ANSWER = "no answer yet"
 
 
 def row_tags(res):
-    """(resolution, {tag name: value}) of a register resolution, its tags peeled whether a `; `
-    or, as hand-written ledgers have it, a space sets them off."""
     body, tail = split_tags(drop_stale(res))
     if not tail:
         m = LOOSE_TAGS.search(body)
@@ -1216,7 +963,6 @@ def row_tags(res):
 
 
 def decision_words(answer):
-    """An answer without the word naming its kind: `accepted: X` is X, `alt b: X` is X."""
     alt = ALT.match(answer)
     if alt:
         return alt.group(2) or f"option {alt.group(1)}"
@@ -1240,8 +986,6 @@ def arbiter_words(m):
 
 
 def plain_answer(r, body):
-    """(a row's answer in plain words, its unconfirmed commitments): no status word, field
-    name, escape or tag; a confirmed commitment folds in as `also:`."""
     named = named_or_none(body)
     if not named:
         text = ARBITER_TEXT.sub(arbiter_words, clean(EVIDENCE.sub("", body)))
@@ -1278,15 +1022,10 @@ def plain_title(title):
 
 
 def section_body(text, name):
-    """The lines under the ledger's first section headed `name` (lowercase), blank ones left
-    out; [] with no such section."""
     return [x.strip() for x in carried_section(text, name)[1:] if x.strip()]
 
 
 def terms_and_adrs(text):
-    """`<term>: <definition>` for each agreed Terminology matrix row, then `<decision>:
-    <outcome>` for each `## ADR outcomes` entry, or one `ADRs: none recorded` line when no entry
-    carries a `record:` verdict."""
     out = []
     for line in section_body(text, "terminology matrix"):
         cells = [c.strip() for c in line.strip("|").split("|")]
@@ -1311,7 +1050,6 @@ def terms_and_adrs(text):
 
 
 def fact_count(text):
-    """How many `## Self-answered facts` rows the ledger holds."""
     return sum(
         bool(re.match(r"^-\s+F[0-9]+\s*\|", line))
         for line in section_body(text, "self-answered facts")
@@ -1326,8 +1064,6 @@ PROVENANCE = re.compile(
 
 
 def title_words(title):
-    """The topic of a row with no tag: its title up to the first comma, colon or question mark
-    within TOPIC_WORDS words, else its first TOPIC_WORDS words."""
     words = plain_title(title).split()[:TOPIC_WORDS]
     for i, word in enumerate(words):
         if word[-1] in ",:?":
@@ -1336,8 +1072,6 @@ def title_words(title):
 
 
 def bare_answer(answer, n=None):
-    """An answer without who said it when, the user's quotes or a closing `(Q<N>)` naming its
-    own row: the confirmation shows the outcome only."""
     text = (
         PROVENANCE.sub("", answer)
         .replace('"', "")
@@ -1350,9 +1084,6 @@ def bare_answer(answer, n=None):
 
 
 def first_seen_answer(saved, r):
-    """The answer in plain words that a saved recap_state line holds for row r: the text after
-    its current title, else, when the title changed, the line's trailing parenthesized group;
-    None when neither can be read, so no question text stands in for the answer."""
     rest = saved.partition(": ")[2]
     head = f"{r['title']} ("
     if rest.startswith(head) and rest.endswith(")"):
@@ -1366,8 +1097,6 @@ def first_seen_answer(saved, r):
 
 
 def joined_row(n, joins):
-    """The row whose line row n joins, following `joins` ({id: its PART_OF or CITES match}) from
-    row to row; n itself when it joins none, or when the rows join each other in a loop."""
     seen, at = {n}, n
     while (up := joins[at] and joins[at].group(1)) in joins:
         if up in seen:
@@ -1378,19 +1107,6 @@ def joined_row(n, joins):
 
 
 def plain_recap(text, since=None, ledger=None):
-    """The terminal lane's confirmation recap of a ledger, each part only when it has a line:
-    Needs your eye (open, blocked, hedged, reopened and user-reserved deferred rows, unconfirmed
-    commitments, then the ledger's `## Captured assumptions`), Decided (`<topic>: <answer>
-    (Q<N>)` per other answered row, `decided-by: agent` rows included, then one count line
-    for self-answered facts naming `ledger`), Deferred (`<topic> -> <arbiter>`), Changed after you first saw it, and Terms and ADRs. A
-    row's topic is its `topic::` tag, else title_words of its title; no line holds its question
-    text, and bare_answer drops each answer's provenance and quotes. A commitment part
-    (`(part of Q<N>)`) and a row whose answer opens by citing Q<N> (`answered through Q<N>:
-    ...`) join Q<N>'s line, withdrawn rows are left out, and no answer is cut. With `since`
-    (first_recap_state's saved rows) a line holding a row whose recap_state differs from its
-    saved one moves to Changed after you first saw it, as `Q<N> <topic>: <now> (changed from
-    <was>)`, the clause left out when the saved line cannot be read. Each line appears in one
-    part only, and two rows with the same topic and answer keep a line each."""
     rows = recap_rows(None, text)
     by_n = {r["n"]: r for r in rows if r["status"] != "withdrawn"}
     was = {}
@@ -1502,8 +1218,6 @@ def plain_recap(text, since=None, ledger=None):
 
 
 def check_ledger(text, where):
-    """(heads, rows) of scan_register over the ledger's lines, or the refusal sync_ledger makes
-    on the ledger text: a register heading count other than one."""
     heads, found = scan_register([line.rstrip("\r\n") for line in text.splitlines()])
     if len(heads) != 1:
         refuse(f"{len(heads)} open-question register headings, not one", where)
@@ -1511,11 +1225,6 @@ def check_ledger(text, where):
 
 
 def sync_ledger(d, text, where):
-    """(text, notes): the ledger's text with its live register rows and declared gap lines, and
-    nothing else, replaced by merged_register's rows and those gap lines placed as register_lines
-    places them, written where the first of them stood. A register with no rows yet gets
-    them under its heading, with a blank line before any text that follows, which would otherwise
-    read as part of the last row's list item."""
     lines = text.splitlines(keepends=True)
     heads, found = check_ledger(text, where)
     gaps = gap_lines(text, where)
@@ -1534,8 +1243,6 @@ def sync_ledger(d, text, where):
 
 
 def held_open(r):
-    """True for a row the unticked-commitment gate holds open: a decision that carries its
-    commitments, no hold, and a commitment still unconfirmed."""
     return (
         r["status"] == "open"
         and r["carries"]
@@ -1545,7 +1252,6 @@ def held_open(r):
 
 
 def named_risks(rows):
-    """(row, commitment) for each unconfirmed commitment an answered or gated row carries."""
     return [
         (r, c)
         for r in rows
@@ -1555,8 +1261,6 @@ def named_risks(rows):
 
 
 def restatement_revs(doc):
-    """Every restatement, oldest first: `restatements`, plus the mirrored `restatement` of a file
-    written before that list existed."""
     kept = list(doc.get("restatements") or [])
     latest = doc.get("restatement")
     if latest and not any(r.get("rev") == latest.get("rev") for r in kept):
@@ -1565,9 +1269,6 @@ def restatement_revs(doc):
 
 
 def confirmed_restatement(doc, events):
-    """(latest rev, newest confirmed restatement, its Confirm event); a rev counts as confirmed
-    when its newest live confirm-understanding verdict is a Confirm. Each is None when absent."""
-
     def confirm(r):
         live = [
             e
@@ -1584,7 +1285,6 @@ def confirmed_restatement(doc, events):
 
 
 def bullets(text):
-    """A restated section as plain bullets that cannot turn into a heading or a fence."""
     return [
         "- " + para(re.sub(r"^(?:[-*+]\s+)?(?:\[[ xX]\]\s*)?", "", line.strip()))
         for line in str(text or "").splitlines()
@@ -1597,9 +1297,6 @@ FINISH_LINE_ITEM = re.compile(r"^[-*+]\s+Finish line:", re.IGNORECASE)
 
 
 def goal_lines(text):
-    """The restated goal: its other lines as one paragraph, then its list items as bullets, so
-    the Goal's Intent, Vision, tiebreak and Finish line lines stay separate bullets under the
-    outcome."""
     lines = str(text or "").splitlines()
     prose = para(" ".join(x for x in lines if not LIST_ITEM.match(x)))
     items = bullets("\n".join(x for x in lines if LIST_ITEM.match(x)))
@@ -1607,8 +1304,6 @@ def goal_lines(text):
 
 
 def goal_block(lines):
-    """The Goal lines with `- Finish line: not settled yet` added when none is a Finish line item,
-    and a blank line between the outcome paragraph and its list."""
     lines = list(lines)
     if not any(FINISH_LINE_ITEM.match(x) for x in lines):
         lines.append("- Finish line: not settled yet")
@@ -1627,11 +1322,6 @@ def arbiter_for(user, design):
 
 
 def restated_deferred(sections, rows):
-    """The restated `deferred`, then `planningOwned`, bullets as Deferred questions entries, each
-    as written (the restatement leads one with its source Q<N> where it has one) and tagged
-    ARBITER_PLAN, or ARBITER_USER when its lead Q<N> is a user-reserved row or it says
-    USER-RESERVED itself, else ARBITER_DESIGN when that row or the bullet names DESIGN_ROUTE.
-    A bullet that only says `none` is no entry."""
     reserved = {r["n"] for r in rows if r["reserved"]}
     design = {r["n"] for r in rows if r.get("design")}
     out = []
@@ -1650,15 +1340,11 @@ SUPERSEDED = re.compile(r"^superseded by ([^\s;]+)")
 
 
 def carried_rows(sections, rows):
-    """The Q<N> of each row a restated constraints or decisions line names and holds the whole
-    current answer of; its own Constraints line would say it twice. A recap line cut short, or
-    written before the answer changed, carries nothing."""
     lines = bullets(sections.get("constraints")) + bullets(sections.get("decisions"))
     return {r["n"] for r in rows if any(carries(b, r) for b in lines)}
 
 
 def carries(line, r):
-    """True when a restated line names row r's Q<N> and holds its whole current answer."""
     said = r["readable"]
     return (
         bool(said)
@@ -1668,13 +1354,10 @@ def carries(line, r):
 
 
 def why_of(r):
-    """The question's basis for a row that took the recommendation, else ''."""
     return clean(r["q"].get("basis")) if r["carries"] else ""
 
 
 def with_whys(lines, rows, given):
-    """Each restated line, followed by a `why:` sub-bullet for each row it carries that has a
-    why_of, once per row across calls; `given` collects the rows that have one."""
     whys = [(r, why_of(r)) for r in rows]
     out = []
     for b in lines:
@@ -1687,9 +1370,6 @@ def with_whys(lines, rows, given):
 
 
 def replacements(rows):
-    """{Q<N>: the Q<N> that replaced it} for each row whose question a newer one in the register
-    superseded (its supersededBy, or a ledger-only row's `superseded by <id>` answer). Such a row
-    stays in the ledger and out of the Brief."""
     by_id = {r["q"]["id"]: r["n"] for r in rows}
     out = {}
     for r in rows:
@@ -1706,9 +1386,6 @@ OPEN_RECAP = re.compile(r"^(?:[-*+]\s+)?(Q[1-9][0-9]*) open: (.*)\)$")
 
 
 def recap_head(said, answer):
-    """The question part of a recap line's `<question> (<answer>` text, through the `(` and any
-    `[id] ` lead, when the answer it shows is `answer` as it read before its commitments were
-    ticked, or that answer cut short; else None."""
     base = answer.rpartition("; confirmed: ")[0]
     for m in re.finditer(r"\((\[[^\]\s]+\] )?", said) if base else ():
         shown = said[m.end() :]
@@ -1722,9 +1399,6 @@ def recap_head(said, answer):
 
 
 def ticked_recap(text, rows):
-    """The restated decisions recap, each line written while unticked commitments held its row
-    open rewritten as `answered` with the row's whole answer once they are ticked, as "Tick
-    these and confirm" does after the recap was taken. A line whose answer changed is kept."""
     by_n = {r["n"]: r for r in rows}
     out = []
     for line in str(text or "").splitlines():
@@ -1739,8 +1413,6 @@ def ticked_recap(text, rows):
 
 
 def marked_decisions(sections, replaced):
-    """The restated decisions recap, each line a replacing row leads ending `; replaces Q<N>`
-    with the rows it superseded, unless the line already says so."""
     olds_of = {}
     for old, new in replaced.items():
         olds_of.setdefault(new, []).append(old)
@@ -1761,8 +1433,6 @@ CONSTRAINT_ROW = re.compile(r"^\s*[-*+]\s+(C[0-9]+)\s*\|(.*)$")
 
 
 def ledger_constraints(text):
-    """(id, bullet) for each `- C<N> | status | constraint | source` row under a ledger's
-    `## Constraint ledger` heading, outside fenced blocks; none when the section is absent."""
     out, inside = [], False
     for _, line in unfenced((text or "").splitlines()):
         if ANY_HEADING.match(line):
@@ -1781,7 +1451,6 @@ def ledger_constraints(text):
 
 
 def ledger_row(n, qid, status, title, res):
-    """A brief row for a question only the ledger has, in the shape register() gives a page one."""
     text = split_tags(split_lead(res)[1])[0]
     body = note = clean(text)
     named = named_or_none(text)
@@ -1809,9 +1478,6 @@ def ledger_row(n, qid, status, title, res):
 
 
 def unanswered_asks(doc, events):
-    """Each Notes line Claude posted with needsAnswer that no live note from the user answers.
-    Each user note answers the oldest ask still open at or before it, so two asks need two
-    notes; the page pins the same asks as loose ends."""
     notes = doc.get("notes") or []
     thread = sorted(
         [
@@ -1835,7 +1501,6 @@ def unanswered_asks(doc, events):
 
 
 def brief_label(r):
-    """A row's Q<N>, with its own id beside it when the register numbers it differently."""
     qid = r["q"]["id"]
     return r["n"] if r["n"] == qid else f"{r['n']} [{clean(qid)}]"
 
@@ -1852,11 +1517,6 @@ CHOICE_WORDS = ("accept", "alt", "hedged")
 
 
 def user_words(rows, events, intent):
-    """One Intent bullet per live ask, note, own event and choice typed with a note, in event
-    order: its question's Q<N> (a note names none) and its text as typed, whitespace runs one
-    space. An undone or withdrawn event is left out, and so are a choice repeating a line already
-    listed and the note that gave the intent paragraph; a repeated ask, note or own answer is
-    listed again."""
     labels = {r["q"]["id"]: brief_label(r) for r in rows}
     undone = {e.get("undoSeq") for e in events if e.get("kind") == "undo"}
     said = " ".join(str(intent or "").split())
@@ -1880,9 +1540,6 @@ def user_words(rows, events, intent):
 
 
 def constraint_lines(r, carried):
-    """An answered row's Constraints line, then, when the row took the recommendation, its
-    `why:` line from the question's basis. A row a restated line carries has neither here:
-    with_whys puts its `why:` under that line."""
     if r["n"] in carried:
         return []
     basis = why_of(r)
@@ -1891,8 +1548,6 @@ def constraint_lines(r, carried):
 
 
 def export_brief(d, text=None):
-    """The Brief. With a ledger's text it numbers the questions as that ledger's register does
-    and carries the rows only the ledger has, so each Q<N> is the one the gate reads there."""
     doc, resp = read(d)
     old, extra, pos = ledger_numbering(doc, text)
     rows = register(doc, resp, pos)
@@ -2033,13 +1688,6 @@ HEADING = re.compile(r"^(#{1,6})\s")
 
 
 def merge_brief(plan, brief, where):
-    """PLAN.md's text with its `## Brief` section replaced by export_brief's. The section runs from
-    the `## Brief` heading to the next `#` or `##` heading outside a fenced block, or to the end.
-    Text between that heading and the section's first subheading, such as a start-fresh
-    scope-change note, stays as written, as does every byte outside the section; the new lines take
-    the file's line ending. A fence closes as the register gate closes one: on a run of its own
-    character at least as long, with nothing after it. Refuses a file with no `## Brief` heading,
-    more than one, or a fence that never closes, which would hide the headings after it."""
     section = brief[: brief.rindex("\n## Plan\n")].rstrip("\n").split("\n")
     lines = [x for x in re.split(r"(?<=\n)", plan) if x]
     heads, fence = [], None
@@ -2084,7 +1732,6 @@ def esc(s):
 
 
 def render_visual(v, d):
-    """One visual as HTML; a file visual inside data dir d is inlined like inline content."""
     fmt = v.get("format") or v.get("kind") or ""
     name = esc(v.get("title") or v.get("id"))
     head = f"<h4>{name} <small>({esc(fmt)})</small></h4>"
@@ -2268,8 +1915,6 @@ def export_report(d):
 
 
 def round_of(cell):
-    """(round, anchored) of a register round cell: the N of a leading `round <N>`, else the
-    cell's first integer, else 1; anchored is False unless the leading form matched."""
     m = ROUND_CELL.match(cell)
     if m:
         return int(m.group(1)), True
@@ -2278,8 +1923,6 @@ def round_of(cell):
 
 
 def round_drift(doc):
-    """[(id, stored round, round its seeded ledger cell reads as, cell)] for each seeded question
-    whose round differs from its meta.seededFrom.roundCells entry read with round_of."""
     cells = seeded_from(doc).get("roundCells") or {}
     return [
         (q["id"], q.get("round", 1), round_of(cells[q["id"]])[0], cells[q["id"]])
@@ -2289,8 +1932,6 @@ def round_drift(doc):
 
 
 def scan_register(lines, row=ROW):
-    """(heads, rows) over a ledger's lines outside fenced blocks: the index of every heading
-    naming the open-question register, and (index, `row` match) for each row under the first."""
     heads, rows, inside = [], [], False
     for i, line in unfenced(lines):
         if ANY_HEADING.match(line):
@@ -2305,17 +1946,12 @@ def scan_register(lines, row=ROW):
 
 
 def parse_gap(line):
-    """(low, high) of a `- gap | Q<a>-Q<b> | <why>` line in the grammar check-open-questions.sh
-    accepts (no leading zero, a <= b, a reason), else None."""
     m = GAP_LINE.match(line)
     ends = (int(m.group(1)), int(m.group(2))) if m else None
     return ends if ends and ends[0] <= ends[1] else None
 
 
 def gap_lines(text, where=None):
-    """[(low, high, line index, line)] of each well-formed `- gap |` line in a ledger's register
-    section outside fenced blocks, in file order. With `where` (a writer's), a gap line the gate
-    would read as malformed is refused instead of skipped."""
     lines = text.splitlines()
     found = [
         (parse_gap(lines[i]), i) for i, _ in scan_register(lines, GAP_CANDIDATE)[1]
@@ -2331,10 +1967,6 @@ def gap_lines(text, where=None):
 
 
 def highest_id(text, d=None):
-    """The highest question number a ledger holds: its register rows' Q<N>, each `[Q<N>]` lead
-    and the high end of each `- gap |` line the gate accepts (accepted_gaps: one past the last
-    row counts, one covering a row does not); with a data dir also every number its merged export
-    writes, every page question's own Q<N> and every pending proposal's. 0 for none."""
     ids = []
     rows = parse_register(text)
     for n, _, _, _, res, _ in rows:
@@ -2348,8 +1980,6 @@ def highest_id(text, d=None):
 
 
 def parse_register(text):
-    """Register rows as (n, status, round, title, resolution, round cell), skipping fenced
-    blocks."""
     rows = []
     for _, m in scan_register(text.splitlines())[1]:
         parts = [p.strip() for p in m.group(2).split("|", 3)]
@@ -2366,9 +1996,6 @@ REGISTER_LEAD = re.compile(r"^(\[[^\]\s]+\]\s*)(.*)$", re.DOTALL)
 
 
 def locate_row(lines, qid, where):
-    """(line index, offset its status cell starts at) of the register row `qid` names (`Q<N>` or
-    the `[<id>]` a renumbered row leads with); refuses a missing or ambiguous row. `lines` carry
-    no line ending."""
     found = []
     for i, m in scan_register(lines)[1]:
         cells = m.group(2).split("|", 3)
@@ -2389,7 +2016,6 @@ def locate_row(lines, qid, where):
 
 
 def edit_row(text, qid, where, change, retag=None):
-    """`text` with the register row `qid` rewritten by rewrite_row."""
     lines = text.splitlines(keepends=True)
     i, start = locate_row([x.rstrip("\r\n") for x in lines], qid, where)
     rewrite_row(lines, i, start, change, retag)
@@ -2397,13 +2023,6 @@ def edit_row(text, qid, where, change, retag=None):
 
 
 def rewrite_row(lines, i, start, change, retag=None):
-    """Rewrite the register row lines[i], whose status cell starts at `start`: change(status,
-    resolution) returns the new (status, resolution) from the row's stripped cells, its tag tail
-    peeled off. With retag, retag(tail) is the new tail and the row's `stale::` mark stays after
-    it; without, the tail stays and the stale mark is dropped, as supersede and resolve always
-    did. Each cell keeps its own surrounding whitespace and the line keeps its ending, so nothing
-    else in the ledger moves. The status is passed as written, so only the lowercase statuses
-    the exporter writes match: restore could not give back another case."""
     bare = lines[i].rstrip("\r\n")
     cells = bare[start:].split("|", 3)
     whole = cells[3].strip()
@@ -2424,7 +2043,6 @@ def rewrite_row(lines, i, start, change, retag=None):
 
 
 def split_lead(res):
-    """(`[<id>] ` lead or "", the rest) of a register resolution."""
     m = REGISTER_LEAD.match(res)
     return (m.group(1), m.group(2)) if m else ("", res)
 
@@ -2433,10 +2051,6 @@ ANSWER_FIELD = re.compile(r"\b(?:hold|answer|note|aside|commitments)::")
 
 
 def displaced_answer(old, where):
-    """(what a superseded row's `was` holds, as export_ledger writes it, and its form): `old`
-    itself and `plain` for a plain resolution, the `answer` field and `answer` for a row of that
-    field alone, `old` whole and `named` for a row carrying more (a note, an earlier
-    reconfirm's proposal and `was`)."""
     named = parse_named(old, where)
     if not named:
         return old, "plain"
@@ -2447,13 +2061,10 @@ def displaced_answer(old, where):
 
 
 def decision_shaped(old):
-    """True when `old` reads as an answer field's value (module docstring)."""
     return is_choice(old) or old.startswith(("free-text: ", "deferred"))
 
 
 def append_register_rows(text, rows, where):
-    """`text` with `rows` (whole register lines) after the register's last row or gap line, or
-    under its heading when it has none; refuses a ledger with no register heading."""
     lines = text.splitlines(keepends=True)
     bare = [x.rstrip("\r\n") for x in lines]
     heads, found = scan_register(bare)
@@ -2471,9 +2082,6 @@ def append_register_rows(text, rows, where):
 
 
 def supersede_row(text, qid, proposes, where):
-    """`text` with the answered row `qid` set to superseded-by-plan, `proposal:: E(proposes);
-    was <form>:: E(its answer)`, escaped as export_ledger escapes a superseded row. `was` keeps
-    only the answer and names the form it had, so resolve_row restore rebuilds that form."""
     if not proposes.strip():
         raise SystemExit("refused: the proposal (--proposes-file) is empty")
 
@@ -2512,13 +2120,6 @@ def _parse_superseded_pair(
 
 
 def resolve_row(text, qid, how, note, where):
-    """`text` with the superseded-by-plan row `qid` cleared: `reconfirm` writes the answered
-    `proposal:: ...; was:: ...; answer:: accepted: ...` row, `restore` the resolution the row had
-    before supersede_row, character for character, in the form its `was` names. A `was` that
-    names no form, as older ledgers wrote it, is guessed: a ledger already in the named grammar
-    (an `answer::`, `hold::`, `note::`, `aside::` or `commitments::` field in a row beside this
-    one) gets the named `answer:: E(was)` form back for an answer-shaped `was`; any other ledger
-    gets the plain cell."""
     if how not in ("reconfirm", "restore"):
         raise SystemExit(f"refused: unknown resolution {how!r} (reconfirm or restore)")
     if note and how == "restore":
@@ -2558,7 +2159,6 @@ def resolve_row(text, qid, how, note, where):
 
 
 def headings(lines):
-    """[(index, level, text lowercased, #s dropped)] of each heading outside fenced blocks."""
     out = []
     for i, line in unfenced(lines):
         if ANY_HEADING.match(line):
@@ -2568,8 +2168,6 @@ def headings(lines):
 
 
 def section_span(heads, start, total):
-    """(start, end) of the section headed at line `start`: up to the next heading at its level
-    or above (a sub-heading stays inside it), else the end of the file."""
     level = next(lv for h, lv, _ in heads if h == start)
     return start, next((h for h, lv, _ in heads if h > start and lv <= level), total)
 
@@ -2580,12 +2178,10 @@ REOPENED_ENTRY = re.compile(
 
 
 def reopened_entry(qid, rnd, was, fact):
-    """One `## Reopened answers` entry, the line REOPENED_ENTRY reads back."""
     return f"- {qid} | round {rnd} | was: {was} | fact: {fact}"
 
 
 def reopened_entries(text):
-    """[(Q<N>, round, was, fact)] of each entry under the ledger's `## Reopened answers`."""
     bare = text.splitlines()
     heads = headings(bare)
     out = []
@@ -2600,9 +2196,6 @@ def reopened_entries(text):
 
 
 def add_reopened(lines, entry):
-    """Append `entry` to the ledger's `## Reopened answers` section. A ledger with none gets it
-    where the checklist template puts it: after the register's whole level-2 section, its
-    `### Deferred questions` included. `lines` keep their endings."""
     eol = "\r\n" if lines and lines[0].endswith("\r\n") else "\n"
     bare = [x.rstrip("\r\n") for x in lines]
     heads = headings(bare)
@@ -2644,10 +2237,6 @@ def _reachable_dependents(rows: list[Any], root_id: str, where: str) -> set[str]
 
 
 def reopen_row(text, qid, rnd, fact, where):
-    """(text, marked): the answered row `qid` set back to open with `reopened:: round <rnd>`, its
-    answer and `fact` added to `## Reopened answers` as `- Q<N> | round <rnd> | was: <answer> |
-    fact: <fact>`, and `recheck:: Q<N>` added to every row whose `depends::` reaches it at any
-    depth; marked is those rows' Q<N> in register order."""
     fact = clean(fact)
     if not fact:
         raise SystemExit("refused: the fact (--fact-file) is empty")
@@ -2695,7 +2284,6 @@ def reopen_row(text, qid, rnd, fact, where):
 
 
 def clear_recheck(text, qids, where):
-    """`text` with `recheck::` removed from each named row; refuses a row that carries none."""
     for qid in qids:
 
         def cleared(tail, qid=qid):
@@ -2709,7 +2297,6 @@ def clear_recheck(text, qids, where):
 
 
 def seeded_decision(res):
-    """The terminal decision an `answered` resolution records: (decision, alt, text, recommendation)."""
     if res.startswith("free-text:"):
         return "own", None, res[len("free-text:") :].strip(), None
     m = re.match(r"^alt (\S+): (.*)$", res)
@@ -2721,7 +2308,6 @@ def seeded_decision(res):
 
 
 def seeded_question(qid, title, rnd, commits):
-    """The fields every imported question starts with."""
     return {
         "id": qid,
         "short": title if len(title) <= 60 else title[:57] + "...",
@@ -2734,25 +2320,20 @@ def seeded_question(qid, title, rnd, commits):
 
 
 def seed_confirms(indices, at):
-    """The commitsConfirmed records an import ticks each of these commitment indexes with."""
     return [{"index": i, "reason": SEED_NOTE, "at": at} for i in indices]
 
 
 def seed_wait(q: dict[str, Any], waits: str, user: bool, at: str) -> None:
-    """Hold q since `at` on `waits`: for the user, else for Claude."""
     q.update(waiting=True, waitsOn=waits, waitingSince=at)
     if user:
         q["waitingBy"] = "user"
 
 
 def seed_history(q: dict[str, Any], by: str, text: str, at: str) -> None:
-    """Start q's thread with the one entry an import writes."""
     q["history"] = [{"at": at, "by": by, "kind": "seed", "text": text}]
 
 
 def seed_superseded(q, seeded, rnd, new, old):
-    """Put the plan proposal `new` and the answer `old` it displaced on q, and record its
-    superseded-by-plan seeded row."""
     q["recommendation"] = new
     q["alternatives"] = [{"key": "was", "text": old}]
     seeded[q["id"]] = {
@@ -2780,10 +2361,6 @@ class ImportContext:
 
 
 def import_hold(row: LedgerRow, hold, ctx: ImportContext):
-    """The question an escaped held row restores: the hold, the answer or the set-aside decision
-    (stamped set aside as of `at` and `rev`, the rev the import writes), the confirmed
-    commitments, and for a superseded-by-plan row the seeded proposal. Any other held row gets no
-    seeded row, so it settles from this state alone once the hold is cleared."""
     qid, title, rnd = row.qid, row.title, row.rnd
     seeded, at, rev = ctx.seeded, ctx.at, ctx.rev
     q = seeded_question(qid, title, rnd, hold.get("confirmed") or [])
@@ -2808,9 +2385,6 @@ def refuse(what, where):
 
 
 def parse_named(res, where):
-    """(fields, marked commitments) of a named-field resolution, or None for an older grammar's
-    (module docstring). A leading `word::` that is no field is refused when a named field
-    follows it, which no older grammar wrote; alone it is older free text."""
     parts = split_fields(res)
     first = NAMED.match(parts[0])
     if not first:
@@ -2849,7 +2423,6 @@ def parse_named(res, where):
 
 
 def named_or_none(res: str) -> tuple[dict[str, Any], list[Any]] | None:
-    """parse_named's result for a reader that only shows the row: None for one it refuses."""
     try:
         return parse_named(res, "the ledger")
     except SystemExit:
@@ -2857,7 +2430,6 @@ def named_or_none(res: str) -> tuple[dict[str, Any], list[Any]] | None:
 
 
 def answer_kind(answer, where):
-    """What a named-field answer records: defer, withdraw or decide; None for no answer."""
     if answer is None:
         return None
     if answer == "deferred" or answer.startswith("deferred: "):
@@ -2997,8 +2569,6 @@ def _apply_named_decision(
 
 
 def import_named(row: LedgerRow, fields, marked, ctx: ImportContext):
-    """The question a named-field row restores (module docstring); a set-aside decision is
-    stamped set aside as of `at` and `rev`, the rev the import writes."""
     qid, title, rnd, status = row.qid, row.title, row.rnd, row.status
     seeded, at, where = ctx.seeded, ctx.at, ctx.where
     hold, note = fields.get("hold"), fields.get("note")
@@ -3149,7 +2719,6 @@ def _finalize_seeded_meta(
 
 
 def import_ledger(doc, text, ledger, at):
-    """Fill an empty questions document from a ledger: settled rows keep their decision, open rows stay open."""
     rows = parse_register(text)
     if not rows:
         refuse("no open-question register rows", ledger)

@@ -1,11 +1,5 @@
 # test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/shared/schema/*.schema.json plugins/planning/shared/tests/fixtures/fake-cloudflared.sh
 # test-scope: plugins/planning/surface/schema/*.schema.json plugins/planning/surface/question_shape.py plugins/planning/surface/schema.py plugins/planning/lib/config-cascade.mjs plugins/planning/lib/view-registry.mjs plugins/planning/lib/view-settings.mjs plugins/planning/lib/yaml-subset.mjs
-"""share.py, the CLI the skill calls: ensure-running, stop, restart, status, url, list, apply, lease.
-
-Each test runs share.py in a child process against the fake cloudflared (support.FAKE), as the
-skill runs share.sh. Expected values come from the Design's "share.sh CLI" table, its exit codes,
-and the planning amendments (the tunnel outlives a server restart; tokens never on argv).
-"""
 
 from __future__ import annotations
 
@@ -91,7 +85,7 @@ def owner_state(case: ShareCase, port: int, path: str = "/api/state?since=0") ->
 def share_sh(
     d: Path, *args: str, environ: dict[str, str] | None = None
 ) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603  # trusted bash executable resolved via shutil.which
+    return subprocess.run(
         [
             shutil.which("bash") or "bash",
             str(SHARE.with_name("share.sh")),
@@ -118,8 +112,6 @@ def text_q(qid):
 
 
 class Running(ShareCase):
-    """A session that ensure-running started."""
-
     def setUp(self):
         super().setUp()
         code, self.first, err = share(self.d, "ensure-running")
@@ -166,8 +158,6 @@ class TestEnsureRunning(Running):
         self.assertIsNotNone(detached.exe_name(before["pid"]))
 
     def test_a_slow_tunnel_behind_a_stale_record_never_holds_up_the_server_start(self):
-        """The server once restarted a dead recorded tunnel before it answered its first ping: a tunnel slower than
-        share.py's START_SECONDS failed the start and left that cloudflared running, recorded nowhere."""
         rec = tunnel.read(self.d)
         code, _, err = share(self.d, "stop")
         self.assertEqual(code, 0, err)
@@ -297,8 +287,6 @@ class TestStopStatusUrl(Running):
         )
 
     def test_stop_writes_a_one_guest_sessions_held_counts(self):
-        """#9069: a one-on-one session's counts are held until shutdown, and on Windows a TERM ends the process before
-        it runs; stop asks the server to shut down first, so they are written on every OS."""
         guest = self.join("Ann")
         summary = {
             "kind": "summary",
@@ -326,7 +314,6 @@ class TestStopStatusUrl(Running):
         return seen, mock.patch.object(share_cli.detached, "stop", side_effect=stop)
 
     def test_stop_server_lets_the_server_exit_before_any_force_end(self):
-        """The shutdown route, not a TERM: by the time the fallback runs, the server has exited of itself."""
         s = self.session_record()
         seen, spy = self.stop_spy()
         with spy:
@@ -393,7 +380,6 @@ class TestStopStatusUrl(Running):
         )
 
     def test_status_says_whether_the_intro_is_set_running_or_stopped(self):
-        """lane-shared.md Start step 5 reads `intro` from `share.sh status` to know whether to draft one."""
         self.assertIs(share(self.d, "status")[1]["intro"], False)
         self.apply({"op": "set-intro", "intro": "Why you're here: the payment step."})
         self.assertIs(share(self.d, "status")[1]["intro"], True)
@@ -442,10 +428,6 @@ class TestStopStatusUrl(Running):
 
 
 class TestLogs(unittest.TestCase):
-    """`logs [--errors] [--since MINUTES]` (README "Logs"): {"ok", "lines"}, oldest first across server.log and its
-    rotated files; --errors keeps request entries with a 4xx or 5xx status and client entries. The fixture lines are
-    written here in the format README "Logs" documents, not taken from a server."""
-
     def setUp(self):
         self.d = tmpdir(self)
         now = datetime.datetime.now().astimezone()
@@ -506,7 +488,6 @@ class TestLogs(unittest.TestCase):
         )
 
     def test_a_line_holding_a_unicode_line_separator_stays_one_line(self):
-        """A log written before entry() escaped U+2028: only a newline ends an entry."""
         line = self.client.replace(
             "TypeError",
             "boom\u2028"
@@ -519,7 +500,6 @@ class TestLogs(unittest.TestCase):
         self.assertEqual((code, out["lines"]), (0, [line]), err)
 
     def test_output_is_utf8_when_the_locale_encoding_cannot_hold_it(self):
-        """#8239: a Windows pipe takes the ANSI code page; PYTHONIOENCODING=cp1252 stands in for it on any platform."""
         text = "Pay \u2192 \U0001f389"
         (self.d / "server.log").write_text(
             self.client.replace("TypeError", text) + "\n", encoding="utf-8"
@@ -527,7 +507,7 @@ class TestLogs(unittest.TestCase):
         (self.d / "server.log.1").unlink()
 
         def run(d, *args):
-            return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+            return subprocess.run(
                 [sys.executable, str(SHARE), "--dir", str(d), *args],
                 capture_output=True,
                 timeout=60,
@@ -560,9 +540,6 @@ class TestLogs(unittest.TestCase):
 
 
 class TestLogsSummary(unittest.TestCase):
-    """`logs --summary [--json]` (README "Logs"): what the pages' telemetry adds up to. The fixture lines are written
-    here in the format README "Logs" documents; every expected count below is worked out by hand from them."""
-
     LINES = (
         'WARNING request method=POST route=/api/answer status=409 ms=2.0 pid=pidAnn001 code=locked message="Question Q1 is locked."',
         'WARNING request method=POST route=/api/answer status=409 ms=4.0 pid=pidBo0001 code=locked message="Question Q1 is locked."',
@@ -595,7 +572,6 @@ class TestLogsSummary(unittest.TestCase):
         )
 
     def at(self, i):
-        """The time of LINES[i]: one second after the line before it."""
         return (self.base + datetime.timedelta(seconds=i)).strftime("%Y-%m-%d %H:%M:%S")
 
     def test_json_gives_every_aggregate(self):
@@ -708,8 +684,6 @@ class TestLogsSummary(unittest.TestCase):
         self.assertFalse(p.stdout.startswith("{"))
 
     def test_a_batchs_counts_give_feature_use_rage_and_dead_taps_and_repeats(self):
-        """README "Logs": a batch's `counts` add up per component across batches, and a `rep:<fp>` count joins its
-        fault's count. Expected counts are the fixture's, added by hand."""
         lines = [
             '2026-10-18 11:00:00,000 WARNING client pid=pidAnn001 kind=error message=boom route=/ ua="chrome phone" fp=eeee5555',
             '2026-10-18 11:10:00,000 INFO summary-batch summaries=2 dropped=0 counts={"dead:vf-pencil":1,"rage:vf-vote":2,"rep:eeee5555":3,"use:vf-chat":4,"use:vf-vote":6}'
@@ -757,7 +731,6 @@ class TestLogsSummary(unittest.TestCase):
     def test_non_ascii_digits_in_a_summary_count_as_nothing_and_never_stop_the_summary(
         self,
     ):
-        """str.isdigit takes "²", which int() refuses: a page could send it and break `logs --summary`."""
         line = '2026-10-18 11:00:00,000 INFO summary-batch summaries=1 dropped=² data=[["pv=p1\\u0020rep:x=²\\u0020gap=²\\u0020rb:/api/vote=²\\u0020lat:/api/vote=²,1","chrome\\u0020phone"]]'
         out = share_cli.summarize([line])
         self.assertEqual(out["summaries"]["count"], 1)
@@ -772,8 +745,6 @@ class TestLogsSummary(unittest.TestCase):
         self.assertEqual(out["reconnect"]["count"], 0)
 
     def test_the_text_prints_the_sections_the_host_health_panel_shows(self):
-        """README "Logs", "Host Health": the panel shows summary_sections; the plain text is those sections, a titled
-        one's lines indented under it. Expected titles and lines are the ones test_text_reads_the_same_counts reads."""
         out = share_cli.summarize([])
         sections = share_cli.summary_sections(out)
         self.assertEqual(
@@ -1045,7 +1016,6 @@ class TestRestart(Running):
         )
 
     def _bind_after_stop(self, port, release_after=None):
-        """Return a stop_server wrapper that holds `port` open once the old server stops."""
         real = share_cli.stop_server
         held = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         if not WINDOWS:
@@ -1117,9 +1087,6 @@ class TestRestart(Running):
 
 
 class TestRestartFromE27acc5(ShareCase):
-    """A state.json written by e27acc5, rewritten to the current shape (tests/fixtures/state-written-e27acc5.json; Ann's secret is tok0003x32)
-    starts, survives `share.sh restart` as it was, and then takes an upload: its keys are all optional."""
-
     def test_a_state_e27acc5_wrote_survives_restart_and_takes_an_upload(self):
         fixture = FIXTURES / "state-written-e27acc5.json"
         detached.make_private_dir(self.d)
@@ -1184,12 +1151,11 @@ class TestTunnelRestart(Running):
 
 
 PORT_FLOOR = 20000
+LINUX_DEFAULT_EPHEMERAL_START = 32768
 PORT_TURN = itertools.count(os.getpid())
 
 
 def ephemeral_start():
-    """The lowest port the OS may pick for a bind to port 0 or a connect: Linux's ip_local_port_range, else 32768,
-    Linux's default and below Windows' 49152."""
     try:
         return int(
             Path("/proc/sys/net/ipv4/ip_local_port_range")
@@ -1197,11 +1163,10 @@ def ephemeral_start():
             .split()[0]
         )
     except (OSError, ValueError, IndexError):
-        return 32768
+        return LINUX_DEFAULT_EPHEMERAL_START
 
 
 def worker_ports():
-    """This xdist worker's share of the ports from PORT_FLOOR up to the ephemeral range; no other worker draws from it."""
     count = int(os.environ.get("PYTEST_XDIST_WORKER_COUNT") or 1)
     worker = re.fullmatch(r"gw(\d+)", os.environ.get("PYTEST_XDIST_WORKER", ""))
     index = int(worker[1]) if worker else 0
@@ -1212,10 +1177,6 @@ def worker_ports():
 
 
 def free_port():
-    """A free port for a test's server to bind later. A port the OS picked for a bind to port 0 can go to another xdist
-    worker's server between this probe's close and that bind, so the port comes from this worker's own block below the
-    ephemeral range, which the OS never hands out by itself. With no such block, or every port in it taken, it is a
-    port the OS picks, and the race is back."""
     ports = worker_ports()
     for _ in ports:
         port = ports[next(PORT_TURN) % len(ports)]
@@ -1231,9 +1192,6 @@ def free_port():
 
 
 class TestAdoptTunnel(ShareCase):
-    """ensure-running --guest-port --adopt-tunnel: a new session starts on the port a running cloudflared,
-    which share.py did not start, points at, and keeps it."""
-
     def setUp(self):
         super().setUp()
         self.port = free_port()
@@ -1241,7 +1199,6 @@ class TestAdoptTunnel(ShareCase):
         self.cf, self.url = self.outside_cloudflared(self.port)
 
     def outside_cloudflared(self, port):
-        """A fake cloudflared to `port` that share.py did not start."""
         return outside_cloudflared(
             self,
             f"http://127.0.0.1:{port}",
@@ -1395,12 +1352,8 @@ class TestAdoptTunnel(ShareCase):
 
 
 class TestNamedTunnel(ShareCase):
-    """ensure-running --tunnel-hostname H --tunnel-token-file F: the named tunnel, end to end on the fake cloudflared.
-    Expected values: the guest link is https://H/ on every start (README "A stable guest link"), the token file goes
-    only to cloudflared, and a switch from a quick tunnel moves open pages (server.py)."""
-
     HOST = "interview.example.com"
-    TOKEN_TEXT = "fake-tunnel-token-for-tests"  # noqa: S105  # synthetic test fixture token
+    TOKEN_TEXT = "fake-tunnel-token-for-tests"
 
     def setUp(self):
         super().setUp()
@@ -1434,11 +1387,10 @@ class TestNamedTunnel(ShareCase):
         return share(self.d, *args, *extra, environ=environ or self.env())
 
     def env(self, probe_port=None, **extra):
-        """The fake cloudflared, and the server's tunnel probe sent to `probe_port` (default its own guest port)."""
         probe = f"http://127.0.0.1:{probe_port or self.port}"
         return env(
             FAKE_CF_ARGS=str(self.args),
-            TUNNEL_TOKEN="inherited",  # noqa: S106  # synthetic test env var
+            TUNNEL_TOKEN="inherited",
             SHARED_PROBE_ORIGIN=probe,
             SHARED_PROBE_SECONDS="3",
             **extra,
@@ -1473,9 +1425,9 @@ class TestNamedTunnel(ShareCase):
             "--guest-port",
             str(self.port),
             environ=env(
-                CLOUDFLARE_API_TOKEN="api",  # noqa: S106  # synthetic test env var
-                CF_API_TOKEN="api",  # noqa: S106  # synthetic test env var
-                TUNNEL_TOKEN="t",  # noqa: S106  # synthetic test env var
+                CLOUDFLARE_API_TOKEN="api",
+                CF_API_TOKEN="api",
+                TUNNEL_TOKEN="t",
             ),
         )
         self.assertEqual(code, 0, err)
@@ -1660,12 +1612,6 @@ class TestNamedTunnel(ShareCase):
 
 
 class TestNamedTunnelLease(ShareCase):
-    """The lease and the route: before this machine runs the named tunnel, share.py asks https://H itself, and with
-    --tunnel-api-token-file it points the tunnel's ingress at this session's guest port (README "A stable guest link").
-    Expected values: the ingress body is the shape the configurations update reference documents
-    (https://developers.cloudflare.com/api/resources/zero_trust/subresources/tunnels/subresources/cloudflared/subresources/configurations/methods/update/),
-    and the run token is base64 of {"a", "t", "s"} (TunnelToken in cloudflared's connection/connection.go)."""
-
     HOST = TestNamedTunnel.HOST
     ACCOUNT = "fedcba9876543210fedcba9876543210"
     TUNNEL = "c0ffee00-0000-4000-8000-000000000001"
@@ -1717,8 +1663,6 @@ class TestNamedTunnelLease(ShareCase):
         )
 
     def ensure(self, cf, *, lease=None, api=True):
-        """ensure-running with no --guest-port, the lease probe sent to `lease` (default the fake Cloudflare edge) and
-        the API to the fake; a server tunnel check, which no test here makes, would stay on loopback too."""
         environ = self.cf_env(
             cf,
             SHARED_LEASE_ORIGIN=lease or cf.url,
@@ -2075,10 +2019,6 @@ class TestNamedTunnelLease(ShareCase):
 
 
 class TestLinkHolder(unittest.TestCase):
-    """share.link_holder, in this process: only Cloudflare's no-connector page (HTTP 530 saying Error 1033, the page
-    support.NO_CONNECTOR_PAGE was cut from) leaves the link free; an interview server's 404 not-found holds it for
-    certain; every other answer, and every failure to ask, holds it uncertainly (README "The lease")."""
-
     HOST = "interview.example.com"
 
     def holder(self, edge=None, origin=None):
@@ -2197,10 +2137,6 @@ class TestShareSh(ShareCase):
 
 
 class TestLives(Running):
-    """Live prototypes from share.sh: `stop` ends every one and leaves no live process, `live-stop <id>` ends one,
-    `status` lists them, ensure-running after a crash ends the records whose processes are gone, and a server the
-    owner runs on a port is never stopped (share.sh says it keeps running)."""
-
     def setUp(self):
         super().setUp()
         self.owner = {"X-Owner-Token": self.owner_token()}

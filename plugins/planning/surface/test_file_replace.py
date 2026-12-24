@@ -1,7 +1,5 @@
 # test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/surface/schema/*.schema.json plugins/planning/shared/schema/*.schema.json
 # test-scope: plugins/planning/scripts/check-open-questions.sh plugins/planning/scripts/lib/check-sweep.sh
-"""Ledger, plan and page file writes when another process holds the target or the write fails."""
-
 from __future__ import annotations
 
 import argparse
@@ -17,13 +15,12 @@ from collections.abc import Callable, Generator
 from pathlib import Path
 from unittest import mock
 
-HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import interview_server  # noqa: E402
-import round_ledger  # noqa: E402
-import round_store  # noqa: E402
+import interview_server
+import round_ledger
+import round_store
 
 LEDGER = (
     "# Interview ledger\n\n## Open-question register\n\n"
@@ -42,10 +39,6 @@ QUESTION = {
 
 @contextlib.contextmanager
 def held_open(target: Path, refusals: int) -> Generator[list[str], None, None]:
-    """Refuse the first `refusals` replaces of target, as Windows does while a reader holds it.
-
-    Yields the temp file name each attempt used.
-    """
     real = Path.replace
     sources: list[str] = []
 

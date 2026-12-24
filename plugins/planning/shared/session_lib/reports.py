@@ -1,5 +1,3 @@
-"""Problem reports, follow-up additions, screenshots, and fault spikes."""
-
 from __future__ import annotations
 
 import base64
@@ -27,11 +25,8 @@ from session_lib.text import _bad, _body, _choice, _ident, _text
 
 
 class ReportsMixin:
-    """Problem reports, additions, owner review actions, and screenshot retrieval."""
-
     @staticmethod
     def _check_open_reports(pid: str, reports: dict[str, dict[str, Any]]) -> None:
-        """Refuse when pid already has MAX_OPEN_REPORTS open reports."""
         max_open = facade.MAX_OPEN_REPORTS
         waiting = sum(
             1 for r in reports.values() if r["by"] == pid and r["status"] == "open"
@@ -44,7 +39,6 @@ class ReportsMixin:
             )
 
     def report(self, pid, body):
-        """POST /api/report: submit a bug report with context and optional screenshots."""
         body = _body(body)
         text = _text(body, "text")
         ctx = _report_ctx(body.get("ctx"))
@@ -89,7 +83,6 @@ class ReportsMixin:
         return {"id": fid}
 
     def add_to_report(self, pid, body):
-        """POST /api/report/add: reporter appends text or screenshot to an unresolved report."""
         body = _body(body)
         text = _text(body, "text", empty_ok=True)
         image = _report_image(body.get("image"))
@@ -141,7 +134,6 @@ class ReportsMixin:
         return r
 
     def act_on_report(self, pid, body):
-        """POST /api/report/act: owner marks report seen/resolved or forwards it to Claude."""
         action = _choice(body, "action", ("seen", "resolved", "ask"))
         with self._tx():
             self._owner(pid)
@@ -184,7 +176,6 @@ class ReportsMixin:
         return {"id": fid, "status": action}
 
     def fault_spike(self, fault, count, window, threshold):
-        """Emit fault-spike event with server metrics when a fault threshold trips."""
         with self._tx():
             self._event(
                 "fault-spike",
@@ -195,7 +186,6 @@ class ReportsMixin:
             )
 
     def report_image(self, pid, body):
-        """GET /api/report/image: return a report screenshot as a data URL (owner only)."""
         with self._lock:
             self._owner(pid)
             fid = _ident(_body(body), "id")
@@ -235,14 +225,12 @@ class ReportsMixin:
 
     @staticmethod
     def _adds_view(r):
-        """Render report additions with boolean image flags instead of file paths."""
         return [
             {**{k: v for k, v in a.items() if k != "image"}, "image": "image" in a}
             for a in r.get("adds", [])
         ]
 
     def _report_view(self, fid, r):
-        """Render report for owner without exposing local storage paths."""
         return {
             "id": fid,
             **{
@@ -256,7 +244,6 @@ class ReportsMixin:
         }
 
     def _my_report_view(self, fid, r):
-        """Render report for its reporter without context or file paths."""
         return {
             "id": fid,
             "text": r["text"],

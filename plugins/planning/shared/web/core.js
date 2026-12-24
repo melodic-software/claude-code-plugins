@@ -329,38 +329,27 @@
   const afterTyping = p => p.then(r => { typingUntil = 0; return r; });
   const shareBase = () => (Core.state.shareUrl || location.origin).replace(/\/$/, "");
   const Core = {
-    /** A request about the whole session has no question: the page files it, and finds its results, under this key. */
     GENERAL: "session",
     me: { cid: secret ? get("pid") || "" : ownerToken ? "host" : "", name: get("name") || "", isOwner: !!ownerToken, isLeader: false, isTrusted: false },
     state: structuredClone(DEFAULTS),
     live: false,
     errorText,
-    /** The time since ts (server seconds): "5 min", "2 h", "3 d", or "" under a minute. */
     span(ts) {
       const s = Math.max(0, Math.round((Core.state.serverTime || Date.now() / 1000) - ts));
       return s < 60 ? "" : s < 3600 ? `${Math.floor(s / 60)} min` : s < 86400 ? `${Math.floor(s / 3600)} h` : `${Math.floor(s / 86400)} d`;
     },
-    /** When ts was, as the page writes it everywhere: "just now", "5 min ago". */
     since(ts) { const d = Core.span(ts); return d ? `${d} ago` : "just now"; },
 
-    /** fn(state, Core) runs after every poll and every local change. Returns an unsubscribe function. */
     subscribe(fn) { listeners.add(fn); fn(Core.state, Core); return () => listeners.delete(fn); },
-    /** fn() runs just before the page reloads itself for a new version: save unsent text. */
     onReload(fn) { reloadHooks.add(fn); return () => reloadHooks.delete(fn); },
 
     COLORS,
-    /** The color id a person chose or was given, else one picked from their id. */
     colorIdOf: id => (COLORS.includes(Core.state.people?.[id]?.color) ? Core.state.people[id].color : COLORS[hash(id || "") % COLORS.length]),
     colorFor: id => `var(--pc-${Core.colorIdOf(id)})`,
-    /** Up to two initials, letters and digits only: "Kyle (Admin)" is KA. */
     initials: initialsOf,
-    /** Text with each <@pid> as "@Name", the way this page shows that person. */
     plain: t => (typeof t === "string" ? t.replace(TOKEN, (_, p) => "@" + MENTIONS.label(p)) : t),
-    /** How "@Name" reads for this person on this page: what the mention picker inserts and tokenize maps back. */
     mentionLabel: pid => MENTIONS.label(pid),
-    /** [[label, pid]] of everyone a mention can name here, longest first; pid "" where two people read alike. */
     mentionLabels: () => MENTIONS.all,
-    /** Written text with each "@Name" of someone here (one person reads that way) as <@pid>, as the server stores it. */
     tokenize: t => {
       const re = typeof t === "string" && t.includes("@") ? labelRe(MENTIONS.live.filter(([, p]) => p)) : null;
       if (!re) return t;
@@ -369,7 +358,6 @@
     },
     labelRe,
     el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; },
-    /** Round avatar element for a person (cid + name): their profile picture over the initials on their color. */
     avatar(personCid, name, size = 28) {
       const a = Core.el("span", "core-avatar", Core.initials(name));
       a.style.setProperty("--av", Core.colorFor(personCid));
@@ -380,16 +368,12 @@
       Core.paintAvatar(a);
       return a;
     },
-    /** The upload id of the profile picture the page shows for a person, else "" for initials: none while names are
-     *  hidden; my own once it arrived (before the owner approves it); anyone else's once the server lists it. */
     avatarOf(id) {
       const s = Core.state;
       if (!id || !s.settings?.showNames) return "";
       if (id === Core.me?.cid) return (s.myUploads || []).find(u => u.avatar && u.status === "done")?.id || "";
       return s.people?.[id]?.avatar || "";
     },
-    /** Bring one avatar element's picture in line with avatarOf: each picture is read once, and the initials show
-     *  until it arrives or when it cannot be read. */
     paintAvatar(a) {
       const id = Core.avatarOf(a.dataset.who), img = a.querySelector(":scope > img.core-avatar-img");
       if (a.dataset.avatar === id && !!img === !!id) return;
@@ -411,56 +395,36 @@
     },
 
     answersFor: qid => Core.state.answers[qid] || [],
-    /** My own answer record on qid: on a question asked once per device, this device's record only, so every read of
-     *  my pick, text, cites and attachments is about the answer this device sends. */
     myRecord: qid => { const d = scopeOf(qid).device; return Core.answersFor(qid).find(a => ownRecord(a) && (!d || a.device === d)); },
     myAnswer: qid => Core.myRecord(qid)?.text || "",
-    /** Follow-up 47: on a question asked once per device, the device kinds I answered from other than this one. */
     myOtherDevices: qid => { const d = scopeOf(qid).device; return d ? [...new Set(Core.answersFor(qid).filter(a => ownRecord(a) && a.device && a.device !== d).map(a => a.device))] : []; },
     thisDevice: () => deviceKind(),
-    /** People here right now other than me, optionally on one question. */
     others: qid => Core.state.presence.filter(p => p.cid !== Core.me.cid && (qid == null || p.q === qid)),
     owner: () => Core.state.presence.find(p => p.owner),
 
-    /** Tell everyone which question I am on. Call when a question gains focus or is shown. */
     setFocus(qid) { focusQ = qid || ""; beat(); },
-    /** Call on every keystroke in an answer or idea field. */
     setTyping() { const was = Date.now() < typingUntil; typingUntil = Date.now() + 3000; if (!was) beat(); },
     setChatTyping() { const was = Date.now() < chatTypingUntil; chatTypingUntil = Date.now() + 3000; if (!was) beat(); },
 
     canModerate: () => Core.me.isOwner || Core.me.isLeader,
     lockOf: qid => Core.state.locks[qid] || null,
     suggestionsFor: qid => Core.state.suggestions[qid] || [],
-    /** A prototype variant's views as this viewer's state holds them: {shots: [pictures], snapshot: html file or "",
-     *  live: {id, path} or null}. A variant with one picture or html file and nothing else is written as `asset` (the
-     *  shape earlier builds read), taken here by its file's kind. */
     viewsOf: v => (v?.asset ? (/\.html$/.test(v.asset) ? { shots: [], snapshot: v.asset, live: null } : { shots: [v.asset], snapshot: "", live: null })
       : { shots: v?.shots || [], snapshot: v?.snapshot || "", live: v?.live || null }),
-    /** The live entry a variant's live link names, as this viewer's state holds it, or null. */
     liveOf: v => (v?.live ? Core.state.lives.find(e => e.id === v.live.id) || null : null),
-    /** The address a running live entry's link opens: its https origin and the variant's path, or "" for any other
-     *  entry or a path that would leave that origin (the server refuses such paths; this keeps the page from trusting
-     *  that). */
     liveLink(v) {
       const e = Core.liveOf(v);
       if (!e?.url || e.status.kind !== "running" || !/^https:\/\/[a-z0-9.-]+(:[0-9]{1,5})?$/.test(e.url)) return "";
       try { const u = new URL(v.live.path, e.url); return u.origin === e.url && !u.hash && !u.pathname.startsWith("//") ? u.href : ""; } catch { return ""; }
     },
-    /** Owner: start a pending live prototype (`attest` for a server on a port), or end one. */
     approveLive: (id, attest) => act("/api/live/approve", { id, ...(attest ? { attest: true } : {}) }),
     stopLive: id => act("/api/live/stop", { id }),
-    /** Which of a prototype variant's views the session switched off (prototypeTiers), in order: "screenshot" for its
-     *  pictures, "snapshot" for its html file, "live" for its live link; ["off"] when this viewer's state holds none of
-     *  them (a guest's with them off); [] while every view shows. */
     viewsOff(v) {
       const { shots, snapshot, live } = Core.viewsOf(v), on = Core.state.settings.prototypeTiers;
       if (!shots.length && !snapshot && !live) return ["off"];
       return [...(shots.length && !on.includes("screenshot") ? ["screenshot"] : []), ...(snapshot && !on.includes("snapshot") ? ["snapshot"] : []),
         ...(live && !on.includes("live") ? ["live"] : [])];
     },
-    /** One prototype variant's versions, oldest first, along the `previous` links between prototype questions:
-     *  [{qid, variant, label, views, round, n, current}] (views as viewsOf), `current` on the newest. Empty for a variant
-     *  not in the session. */
     versionsOf(qid, vid) {
       const at = new Map(), next = new Map(), key = (q, v) => `${q}/${v}`;
       for (const q of Core.state.questions) for (const v of q.formatKind === "prototype" ? q.variants || [] : []) {
@@ -476,21 +440,13 @@
       return line.map((k, i) => { const { previous: _, ...x } = at.get(k); return { ...x, n: i + 1, current: i === line.length - 1 }; });
     },
 
-    /** My one answer to a question, citing results; empty text clears it. Carries the view and device it was made on. */
-    /** extra.attachments (C44), when given, replaces the upload ids the answer carries; left out, it keeps them. */
     answerCiting: (qid, text, cites, extra) => afterTyping(act("/api/answer", { qid, text, cites, ...(extra?.attachments ? { attachments: extra.attachments } : {}), ...where(), ...scopeOf(qid) })),
-    /** Choice, confirm, prototype or poll question: pick an option ("" clears it), with an optional comment.
-     *  Picking "other" (Something else…) needs opts.other, the person's own option, which takes the comment's place. */
     pick: (qid, option, comment, opts) => Core.pickWith(qid, { option: option || "" }, { comment, other: opts?.other }),
-    /** Any format's pick: fields is {option}, {options: [...]} (multi), {value} (scale) or {order: [...]} (rank); an
-     *  empty list or a null value clears it. `other` is the person's own option when the pick holds "other".
-     *  `attachments`, when given, replaces the upload ids the pick carries (C44); left out, it keeps them. */
     pickWith: (qid, fields, { comment, other, attachments } = {}) => {
       const body = { qid, ...contractPick(fields), ...(other != null ? { other } : { comment: comment || "" }), ...(attachments ? { attachments } : {}), ...where(), ...scopeOf(qid) };
       return afterTyping(act("/api/pick", body, { key: "pick:" + qid, patch: (s, pid) => patchPick(s, pid, qid, body) }));
     },
     idea: (text, extra) => afterTyping(act("/api/propose", { text, ...withAtt(extra) })),
-    /** A vote on an answer card (its ref, or the page's id) or on a suggestion of that question. */
     vote: (qid, target, on) => {
       if ((Core.state.suggestions[qid] || []).some(s => s.id === target)) {
         return act("/api/vote", { qid, suggestion: target, on }, { key: "svote:" + qid, patch: (s, pid) => {
@@ -503,8 +459,6 @@
       const card = refOf(qid, target), multi = qOf(Core.state.questions, qid)?.format === "multi";
       return act("/api/vote", { qid, card, on }, { key: multi ? `vote:${qid}:${card}` : "vote:" + qid, patch: (s, pid) => patchVote(s, pid, qid, card, on) });
     },
-    /** Gather questions: turn one of thumbs, down, heart or idea on or off on an answer. I may hold several at once,
-     *  but thumbs and down exclude each other: turning one on turns the other off (as the server does). */
     react: (qid, target, reaction, on = true) => {
       const card = refOf(qid, target);
       return act("/api/react", { qid, card, reaction, on }, { key: `react:${qid}:${card}:${reaction}`, patch: s => {
@@ -521,7 +475,6 @@
     },
     REACTIONS: [["thumbs", "👍", "Agree"], ["down", "👎", "Disagree"], ["heart", "❤\ufe0f", "Love it"], ["idea", "💡", "Sparks an idea"]],
     myReactions: (qid, ref) => Core.state.myReactions?.[qid]?.[ref] || [],
-    /** Decide questions: why I disagree with one answer (1..200 characters; a new reason replaces mine); on=false takes it back. */
     disagree: (qid, target, reason, on = true) => {
       const card = refOf(qid, target);
       return act("/api/disagree", { qid, card, on, ...(on ? { reason } : {}) }, { key: `disagree:${qid}:${card}`, patch: (s, pid) => {
@@ -532,17 +485,12 @@
       } });
     },
     disagreementsOn: (qid, ref) => (Core.state.disagreements[qid] || []).filter(d => d.card === ref),
-    /** Pass on a question, any purpose: no view to give. The reason is optional (0..200), required when it is asked of me;
-     *  on=false takes it back. */
     pass: (qid, reason, on = true) => act("/api/pass", { qid, on, ...(on && reason ? { reason } : {}) }, { key: "pass:" + qid, patch: s => {
       s.me.passes ||= {};
       if (on) s.me.passes[qid] = { ...(reason ? { reason } : {}), ts: s.serverTime }; else delete s.me.passes[qid];
     } }),
     myPass: qid => Core.state.me?.passes?.[qid] || null,
-    /** The people a question is asked of (its `for`), as pids; empty asks everyone. */
     askedOf: qid => qOf(Core.state.questions, qid)?.for || [],
-    /** The server's one rule for taking part (session.py _took_part): my own answer, a vote, a back, any reaction, a
-     *  Disagree or a Pass. On a question asked of me only my answer, a vote or a Pass counts. */
     tookPart: qid => {
       const me = Core.state.me, pid = Core.me.cid;
       if (!me || !pid) return false;
@@ -553,7 +501,6 @@
       if (Core.askedOf(qid).includes(pid)) return false;
       return Object.keys(me.reactions?.[qid] || {}).length > 0 || (Core.state.disagreements[qid] || []).some(d => d.cid === pid);
     },
-    /** Who owns the answer: the owner sets the people a question is asked of ([] asks everyone). */
     setFor: (qid, pids) => act("/api/question/for", { qid, for: pids }),
     goWith: (qid, target) => act("/api/go-with", { qid, card: refOf(qid, target) }),
     lock: (qid, target) => act("/api/lock", { qid, ...(target ? { card: refOf(qid, target) } : {}) }).catch(e => {
@@ -564,7 +511,6 @@
     useSuggestion: (qid, id) => act("/api/suggestion/act", { qid, id, action: "use" }),
     dismissSuggestion: (qid, id) => act("/api/suggestion/act", { qid, id, action: "dismiss" }),
     lockEdit: (qid, text, from) => act("/api/lock/edit", { qid, text, ...(from ? { from } : {}) }),
-    /** My message shows at once; the server's copy (a message of mine with this text it did not hold before) replaces it. */
     chat: (text, replyTo, extra) => {
       const before = new Set((withChat(snap)?.chat || []).map(m => m.id)), id = `sending-${++sends}`, body = { text, ...(replyTo ? { replyTo } : {}), ...withAtt(extra) };
       return act("/api/chat", body, { key: "chat:" + id, patch: (s, pid) => {
@@ -575,14 +521,12 @@
         chat.push({ id, pid, text, at: s.serverTime, ...(to ? { replyTo: { id: to.id, pid: to.pid, excerpt: to.text } } : {}), ...withAtt(extra) });
       } }).then(r => { chatTypingUntil = 0; return r; });
     },
-    /** Inbox items I opened, by key: each reads at the status in `saw` (what the page showed), else at its status now. */
     readInbox: (keys, saw) => act("/api/inbox/read", { keys, ...(saw ? { saw } : {}) }, { key: "inbox:" + keys.join(","),
       patch: s => { for (const i of s.inbox || []) if (keys.includes(i.key) && (!saw || saw[i.key] === i.status)) i.unread = false; } }),
     readNotifications: ids => act("/api/notifications/read", ids === "all" ? { all: true } : { ids }),
     addReference: (qid, reference) => act("/api/question/reference", { qid, reference }),
     removeReference: (qid, index) => act("/api/question/reference", { qid, remove: index }),
     forward: id => act("/api/chat/propose", { id }, { ok: j => patchKept(id, m => { m.proposed = j.proposal; }) }),
-    /** The Discussion under a question: add, edit or delete my comment, the owner's Hide, an emoji, and having read it up to `at`. */
     comment: (qid, text, extra) => act("/api/discussion", { qid, text, ...withAtt(extra) }),
     editComment: (qid, id, text) => act("/api/discussion/edit", { qid, id, text }),
     deleteComment: (qid, id) => act("/api/discussion/delete", { qid, id }, { key: "disc-del:" + id, patch: s => {
@@ -596,42 +540,29 @@
     readDiscussion: (qid, at) => act("/api/discussion/read", { qid, at }, { key: "discread:" + qid, patch: s => {
       if (s.me) s.me.discussionSeen = { ...s.me.discussionSeen, [qid]: Math.max(at, s.me.discussionSeen?.[qid] || 0) };
     } }),
-    /** One of my emoji on a chat message, on or off (the server takes only its fixed set). */
     chatReact: (id, emoji, on) => act("/api/chat/react", { id, emoji, on }, { key: `chatreact:${id}:${emoji}`, patch: (s, pid) => {
       const m = (s.chat || []).find(x => x.id === id);
       if (m) toggleEmoji(m, emoji, pid, on);
     }, ok: () => patchKept(id, m => toggleEmoji(m, emoji, Core.me.cid, on)) }),
-    /** Owner: hide an answer from everyone else and the digest (reversible), or replace its text. */
     hideCard: (qid, target, on, reason) => act("/api/card/hide", { qid, card: refOf(qid, target), on, ...(reason ? { reason } : {}) }),
     editCard: (qid, target, text) => act("/api/card/edit", { qid, card: refOf(qid, target), text }),
-    /** Owner: one answer's earlier versions (oldest first), or a cleared answer's last text and versions. */
     cardHistory: async (qid, target) => {
       const j = await getJson(`/api/card/history?${new URLSearchParams({ qid, card: refOf(qid, target) })}`);
       const nameOf = pid => (pid === "host" ? "Host" : Core.state.people[pid]?.name || "Someone");
       return { ...j, ...(j.text ? { text: Core.plain(j.text) } : {}), history: (j.history || []).map(v => ({ text: Core.plain(v.text), cid: v.by, name: nameOf(v.by), ts: v.at })) };
     },
-    /** Owner: what the server log adds up to, as `share.sh logs --summary` gives it: {summary, sections: [{title, lines}]}. */
     health: () => getJson("/api/owner/health"),
-    /** Report a problem: text, the page context (Core.reportContext) and up to four pictures, each a data: URL. */
     report: (text, ctx, images) => act("/api/report", { text, ctx, ...(images?.length ? { images } : {}) }),
-    /** Owner: seen | resolved tell the reporter; ask hands a report to Claude once (a report alone never reaches it). */
     reportAct: (id, action) => act("/api/report/act", { id, action }),
-    /** The reporter: a line, a screenshot (a data: URL) or both added to their own report while it is not fixed. */
     addToReport: (id, text, image) => act("/api/report/add", { id, ...(text ? { text } : {}), ...(image ? { image } : {}) }),
-    /** A received picture an answer, message, request, suggestion, proposal or comment I can see carries, as a data: URL. */
     uploadImage: async id => (await getJson(`/api/upload/image?${new URLSearchParams({ id })}`)).image,
-    /** Owner: one report's picture (its Nth sent with it, `pic`), or its Nth addition's, as a data: URL. */
     reportImage: async (id, add, pic) => (await getJson(`/api/report/image?${new URLSearchParams({ id, ...(add ? { add } : {}), ...(pic ? { pic } : {}) })}`)).image,
-    /** Owner: admit or decline one person waiting under Approve new joins. */
     joinAct: (pid, action) => act("/api/join/act", { pid, action }),
-    /** Owner: "Why you're here" (empty removes it). */
     setIntro: intro => act("/api/session/intro", { intro }),
     setColor: color => act("/api/color", { color }),
-    /** Follow-up 46: how comfortable I am with tech (low, ok, high) and an optional note; only the owner reads them. */
     setAboutYou: (techComfort, note) => act("/api/about-you", { techComfort, ...(note ? { note } : {}) }),
     setLeader: (pid, on) => act("/api/person/role", { pid, role: on ? "leader" : "guest" }),
     setTrusted: (pid, on) => act("/api/person/trust", { pid, on }),
-    /** Owner: the page's settings names (showNames, hideClaude, lightning) become the contract's. */
     saveSettings: patch => {
       const out = { ...patch };
       if ("showNames" in out) { out.names = out.showNames ? "full" : "initials"; delete out.showNames; }
@@ -641,91 +572,59 @@
     },
     setPurpose: (qid, purpose) => act("/api/question/purpose", { qid, purpose }),
     sendRound: () => act("/api/round/send", {}),
-    /** runner "self": the request runs on my own Claude (Connect your Claude); only I see it. audience "me" (Just me):
-     *  its answer shows to me and the host until one of us shares it. */
     request: (qid, kind, text, extra, runner, audience) => act("/api/request", { ...(qid === Core.GENERAL ? { scope: qid } : { qid }), kind, text,
       ...(runner === "self" ? { runner } : {}), ...(audience === "me" ? { audience } : {}), ...withAtt(extra) }),
-    /** My own Just me answer, shared with everyone (the owner may share any). */
     shareResult: id => act("/api/result/share", { id }),
-    /** My own Claude's side of a self request: claim it, post its answer ({summary, sources, report, used, why}), or give up. */
     myClaim: id => act("/api/mine/requests/claim", { id }),
     myResult: (id, body) => act("/api/mine/requests/result", { id, ...body }),
     myFail: (id, reason) => act("/api/mine/requests/fail", { id, reason }),
-    /** A new watcher key for my own Claude (it replaces any earlier one); it reads and answers my own requests and
-     *  nothing else. My session secret never leaves this page. Resolves to the key. */
     newWatcherKey: () => act("/api/watcher", {}).then(j => j.token),
     revokeWatcher: () => act("/api/watcher/revoke", {}),
     later: (id, reason) => act("/api/proposal/act", { id, action: "later", reason }),
-    /** Owner: edit | decline | fail | rerun one request, publish | discard | takedown a result; runRequests runs the given ids still pending. */
     requestAct: (id, action, text) => (action === "run" ? Core.runRequests([id])
       : act("/api/request/act", { id, action, ...(text != null ? { text } : {}) })),
-    /** My own request, or as the owner any: it and its answer move to question `to`, or Core.GENERAL for the whole session. */
     moveRequest: (id, to) => act("/api/request/act", { id, action: "move", ...(to === Core.GENERAL ? { scope: to } : { qid: to }) }),
-    /** The given ids still waiting show as running at once; a refusal puts them back. */
     runRequests: ids => act("/api/request/act", { action: "run", ids }, { key: "run:" + ids.join(), patch: s => {
       for (const r of [...(s.requests || []), ...(s.myRequests || [])]) {
         if (ids.includes(r.id) && r.status.kind === "pending") r.status = { kind: "running", since: s.serverTime };
       }
     } }),
     proposal: (id, action) => act("/api/proposal/act", { id, action }),
-    /** Owner: Approve all, the new proposals `ids` (the ones the confirm counted) each made a question in the next round. */
     approveProposals: ids => act("/api/proposal/all", { ids }),
     setTitle: title => act("/api/session/title", { title }),
     merge: (from, to) => act("/api/person/merge", { from, to }),
     clearReview: qid => act("/api/review/clear", { qid }),
-    /** Owner: keep a decision a late Disagree may have reopened; the dependents' flags it raised go. */
     keepDecision: qid => act("/api/decision/keep", { qid }),
     markReady: on => act("/api/round/ready", { on }),
     cancelRound: () => act("/api/round/cancel", {}),
-    /** Owner: a round stuck with Claude working goes back to open; Claude's late preparation is refused. */
     resetRound: () => act("/api/round/reset", {}),
     rename: name => act("/api/rename", { name }).then(j => { Core.me.name = j.name; put("name", j.name); emit(); return j; }),
-    /** Owner: give another person a new name; resolves to {pid, name}, the name made unique as a self-rename is. */
     renamePerson: (pid, name) => act("/api/rename", { pid, name }),
     removePerson: (pid, on) => act("/api/person/remove", { pid, on }),
     newGuestLink: () => act("/api/link/guest", {}),
-    /** Owner: a new owner token; this page reloads on the new owner link. */
     newOwnerLink: () => act("/api/link/owner", {}).then(j => { location.hash = "owner=" + j.token; location.reload(); return j; }),
-    /** Owner, on the device that opened the owner link: a one-time code another device signs in with; {code, expiresIn}. */
     pairDevice: () => act("/api/owner/pair", {}),
-    /** Owner: sign one device out; signing out this one makes this page a guest's. */
     revokeDevice: id => act("/api/owner/devices/revoke", { id }).then(j => { if (id === get("ownerDeviceId")) signedOut(); return j; }),
-    /** This device is one the host signed in with a code, and its id. */
     ownerDevice: () => (ownerDevice ? get("ownerDeviceId") || "" : null),
     endSession: on => act("/api/session/end", { on }),
     setGoal: goal => act("/api/session/goal", { goal }),
-    /** My own view settings ({key: value}, null clears one); resolves to {prefs, ts}. */
     savePrefs: set => act("/api/prefs", { set }).then(j => ({ ...j, ts: j.at })),
-    /** "Were you here before as <name>?" Yes asks the host to merge me into that person. */
     mergeRequest: to => act("/api/merge-request", { to }),
     mergeAct: (id, action) => act("/api/merge-request/act", { id, action }),
-    /** Owner: approve or dismiss one of Claude's merge or admit proposals. */
     claudeProposalAct: (id, action) => act("/api/claude-proposal/act", { id, action }),
-    /** Offer a file ({file, size, type, qid?, thumb?}); resolves to {id, status, chunks, chunkSize}. The bytes wait
-     *  in this browser until the owner accepts (the owner's own are accepted at once). */
     uploadOffer: body => act("/api/upload/offer", body),
-    /** Owner: accept or decline; the uploader: withdraw. `draftOnly` (an attachment chip's x): refused once something
-     *  sent carries the file. */
     uploadAct: (id, action, draftOnly) => act("/api/upload/act", { id, action, ...(draftOnly ? { draftOnly: true } : {}) }),
-    /** One piece of an accepted upload, as raw bytes; `whole` is the whole file's sha256, sent with the last piece.
-     *  Resolves to {received}; rejects with {status, error, received?} (409 chunk-gap names the next piece). */
     uploadChunk: (id, index, total, bytes, sha, whole) => spaced("/api/upload/chunk", async () => {
       const headers = { "Content-Type": "application/octet-stream", ...ident(), "X-Upload-Id": id, "X-Chunk-Index": String(index),
         "X-Chunk-Total": String(total), "X-Chunk-Sha256": sha, ...(whole ? { "X-File-Sha256": whole } : {}) };
       return answered(await fetch("/api/upload/chunk", { method: "POST", headers, body: bytes }));
     }).then(async j => { await poll(); return j; }),
-    /** A guest's link that signs them in on another device. It carries their secret: keep it private. The host signs
-     *  in elsewhere with a one-time code instead, so the owner link stays where it was opened. */
     personalLink: () => (secret && !ownerToken ? `${shareBase()}/#me=${secret}` : ""),
-    /** Q98: a note pinned to an element of one prototype variant. anchor is {selector, rect} from the pin helper. */
     annotate: (qid, variant, anchor, text) => act("/api/annotate", { qid, variant, anchor, text }),
-    /** A page of this session, `params` in the fragment. It never holds a credential: a guest's secret stays in this
-     *  browser's storage, and the owner's token joins the address only when the owner follows the link. */
     pageLink: (path, params = {}) => {
       const h = new URLSearchParams(params);
       return path + (h.toString() ? "#" + h : "");
     },
-    /** The guest link to share: the tunnel base, plus the join key once the owner made a new guest link. */
     guestLink: () => `${shareBase()}/${Core.state.guestKey ? "#join=" + Core.state.guestKey : ""}`,
   };
 
@@ -733,8 +632,6 @@
   const deviceKind = () => (matchMedia("(pointer: coarse)").matches ? (Math.min(screen.width, screen.height) < 600 ? "phone" : "tablet") : "computer");
   const browserKind = () => BROWSERS.find(([re]) => re.test(navigator.userAgent))?.[1] || "other";
   const scopeOf = qid => (qOf(Core.state.questions, qid)?.answerScope === "device" ? { device: deviceKind() } : {});
-  /** Follow-up 45: {app, open}, the social app whose built-in browser shows this page and the browser to open it in
-   *  instead; null in any other browser. */
   Core.inApp = () => {
     const ua = navigator.userAgent;
     const app = /Instagram/.test(ua) ? "Instagram" : /Messenger|FB_IAB\/MESSENGER|FB_IAB\/Orca-Android|FBAN\/MessengerForiOS/i.test(ua) ? "Messenger" : /FBAN|FBAV|FB_IAB/.test(ua) ? "Facebook" : "";
@@ -932,9 +829,6 @@
   let quiet = false;
   const changed = () => { waiting.clear(); seer.disconnect(); };
   const seer = new MutationObserver(() => quiet || changed());
-  /** Run fn, a change no tap asked for: what it changes, at once or in the animation frame callbacks it schedules (a
-   *  render measures after painting), answers no waiting tap. A frame runs its callbacks in the order they were asked
-   *  for and delivers each one's records before the next, so a pair asked for around fn brackets exactly fn's. */
   function unprompted(fn) {
     if (waiting.size && seer.takeRecords().length) changed();
     requestAnimationFrame(() => { quiet = true; });
@@ -1024,15 +918,12 @@
   document.addEventListener("focusin", layoutSoon);
   document.addEventListener("click", layoutSoon, true);
 
-  /** What a problem report says about this page: the view and tab, question, round, device, browser, viewport, build
-   *  and the last five errors this page saw, never an answer, chat, the address or its fragment, or a credential. */
   Core.reportContext = () => {
     const c = Core.context?.() || {}, w = where(), v = window.visualViewport, n = x => Math.round(x * 100) / 100;
     return { view: w.view, ...(c.tab ? { tab: c.tab } : {}), ...(c.qid ? { qid: c.qid } : {}), ...(c.round != null ? { round: c.round } : {}),
       device: w.deviceInfo.kind, browser: w.deviceInfo.browser, viewport: w.deviceInfo.screen,
       ...(v ? { visualViewport: { w: n(v.width), h: n(v.height), scale: n(v.scale) } } : {}), ...(build ? { build } : {}), errors: [...recentErrors] };
   };
-  /** A layout readout (kind layout) as one `name=value` line: numbers and CSS values only, never text anyone wrote. */
   Core.reportLayout = fields => post({ kind: "layout", message: cut(Object.entries(fields).map(([k, v]) => `${k}=${String(v).replace(/\s+/g, "")}`).join(" "), 500),
     route: cut(location.pathname, 200), ua: ua() }).catch(() => {});
   addEventListener("error", e => fault("error", e.message, e.filename ? { source: cut(`${new URL(e.filename, location.href).pathname}:${e.lineno}`, 200) } : {}));
@@ -1203,14 +1094,12 @@
     all.sort((a, b) => a.at - b.at || seqOf(a.id) - seqOf(b.id));
     return { ...s, chat: all.map(m => (held.chat.has(m.id) && !held.linked.has(m.id) ? { ...m, gapAbove: true } : m)) };
   }
-  /** Read the messages just older than message `id`; resolves how many came. */
   Core.chatEarlier = async id => {
     const j = await chatPage({ before: id });
     keepChat(j.chat, j.before, id);
     repaint();
     return j.chat.length;
   };
-  /** Make sure message `id` is loaded (a notification or a reply can point outside the window); resolves whether it is. */
   Core.chatAround = async id => {
     if (!held.chat.has(id)) {
       const j = await chatPage({ around: id }).catch(e => { if (e?.status === 404) return { chat: [] }; throw e; });
@@ -1245,11 +1134,6 @@
     lastOk = Date.now();
     if (shownAt != null) { tel.gaps.push(Math.round(performance.now() - shownAt)); tel.gaps.splice(0, tel.gaps.length - 20); shownAt = null; }
   }
-  /** The session answers at another address now (the host switched tunnels): go there, taking this browser's identity
-   *  as a personal link, or the invite key of someone who has not joined. The owner's tab stays: its token never
-   *  travels in a link. Only an https address on another origin is followed, once. While the page holds unsent text
-   *  (sessionStorage keeps it per origin) it stays, with Core.movedTo set for its notice, until Core.moveNow() or the
-   *  first poll after that text is sent or cleared. */
   let moving = false, holdsUnsent = () => false;
   Core.movedTo = "";
   Core.keepUnsent = fn => { holdsUnsent = fn; };
@@ -1341,7 +1225,6 @@
       pumpBeat();
     });
   }
-  /** Away by hand (the snooze): shown as Away to everyone until my next key, click or touch. */
   Core.setAway = on => { away = !!on; emit(); beat(); };
   Core.isAway = () => away;
   const input = () => {

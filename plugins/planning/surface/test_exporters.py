@@ -19,12 +19,11 @@ import unittest
 from pathlib import Path
 from typing import Any, ClassVar
 
-HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import exporters  # noqa: E402
-from interview_server import rebuild_responses  # noqa: E402
+import exporters
+from interview_server import rebuild_responses
 
 ROUND = HERE / "round.py"
 CHECK = HERE.parent / "scripts" / "check-open-questions.sh"
@@ -66,7 +65,6 @@ RESTATED = {
 
 
 def confirmed(events, **sections):
-    """(events plus a Confirm of rev 1, [rev 1]); rev 1 holds RESTATED and sections."""
     seq = max([e["seq"] for e in events] or [0]) + 1
     confirm = {**event(seq, None, "confirm-understanding", "confirm"), "contentRev": 1}
     rev = {"rev": 1, "at": AT, "sections": {**RESTATED, **sections}}
@@ -113,7 +111,7 @@ class SessionCase(unittest.TestCase):
         )
 
     def rp(self, *args, d=None):
-        p = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        p = subprocess.run(
             [sys.executable, str(ROUND), "--dir", str(d or self.dir), *args],
             capture_output=True,
             text=True,
@@ -129,7 +127,7 @@ class SessionCase(unittest.TestCase):
 
     def check(self, *args):
         self.assertIsNotNone(BASH, "bash not on PATH")
-        p = subprocess.run(  # noqa: S603  # trusted bash executable resolved via shutil.which
+        p = subprocess.run(
             [BASH, str(CHECK), *[str(a) for a in args]],
             capture_output=True,
             text=True,
@@ -159,7 +157,6 @@ class SessionCase(unittest.TestCase):
         return fresh
 
     def decided(self):
-        """Q1 accepted with both commitments confirmed, Q2 alt, Q3 own, Q4 archived."""
         qs = [
             question("Q1", commits=["One writer only", "No network"]),
             question("Q2"),
@@ -177,8 +174,6 @@ class SessionCase(unittest.TestCase):
 
 
 def with_records(path):
-    """The ledger at `path` with the glossary-lookup and ADR-outcome records the procedure
-    check needs under --brief appended."""
     with Path(path).open("a", encoding="utf-8") as f:
         f.write(
             "\n## Glossary lookup\n\noff (domain_docs)\n\n## ADR outcomes\n\n"
@@ -193,8 +188,6 @@ def register_rows(path):
 
 
 class TestExportLedger(SessionCase):
-    """AC27."""
-
     def test_decided_session_passes_the_gate(self):
         self.decided()
         ledger = self.export("ledger")
@@ -590,8 +583,6 @@ class TestExportLedger(SessionCase):
 
 
 class TestExportBrief(SessionCase):
-    """AC28 and the Brief's sections."""
-
     def deferred_session(self, restated=False):
         qs = [
             question("Q1", commits=["Unticked promise"]),
@@ -700,7 +691,6 @@ class TestExportBrief(SessionCase):
     )
 
     def merged_plan(self, text):
-        """(ledger, PLAN.md) after `export-brief --ledger --into` ran on a PLAN.md holding text."""
         self.deferred_session(restated=True)
         ledger = self.export("ledger")
         plan = self.tmp / "PLAN.md"
@@ -710,7 +700,6 @@ class TestExportBrief(SessionCase):
         return ledger, plan
 
     def brief_section(self, ledger, nl="\n"):
-        """The `## Brief` section of the --out export, as --into writes it before a heading."""
         out = self.tmp / "brief-section.md"
         rc, text = self.rp("export-brief", "--ledger", str(ledger), "--out", str(out))
         self.assertEqual(rc, 0, text)
@@ -811,7 +800,7 @@ class TestExportBrief(SessionCase):
             )
         _, plan = self.merged_plan(self.PLAN_HEAD + self.STALE + self.PLAN_TAIL)
         bash_exe = BASH or "bash"
-        org = subprocess.run(  # noqa: S603  # trusted bash executable resolved via shutil.which
+        org = subprocess.run(
             [
                 bash_exe,
                 str(REPO / "lib" / "org-standards.sh"),
@@ -835,7 +824,7 @@ class TestExportBrief(SessionCase):
                 "the standards org layer's .markdownlint-cli2.jsonc could not be read"
             )
         shutil.copy(config, self.tmp)
-        p = subprocess.run(  # noqa: S603  # trusted markdownlint executable resolved via shutil.which
+        p = subprocess.run(
             [MARKDOWNLINT, plan.name],
             cwd=self.tmp,
             capture_output=True,
@@ -930,12 +919,9 @@ class TestExportBrief(SessionCase):
     SECOND = "Which reader is the report for?"
 
     def ask(self, at):
-        """A second Notes line from Claude that needs an answer, posted at `at`."""
         return {"at": at, "by": "claude", "text": self.SECOND, "needsAnswer": True}
 
     def with_coverage_prompt(self, events, *asks):
-        """Q1 accepted, then the coverage prompt posted in Notes with needsAnswer, then any
-        further asks, then events."""
         self.session([question("Q1")], [event(1, "Q1", "accept"), *events])
         path = self.dir / "questions.json"
         doc = json.loads(path.read_text(encoding="utf-8"))
@@ -993,10 +979,7 @@ LEDGER_HEAD = "# Interview ledger\n\n## Open-question register\n\n"
 
 
 class TestBriefIds(SessionCase):
-    """The Brief numbers questions as the ledger does and carries the ledger's own rows."""
-
     def gapped(self):
-        """Page ids Q1, Q2 and Q5; the ledger also holds Q3 and Q4, deferred there only."""
         events, revs = confirmed(
             [
                 event(1, "Q1", "accept"),
@@ -1171,8 +1154,6 @@ class TestBriefIds(SessionCase):
 
 
 class TestBriefRestatements(SessionCase):
-    """Every restated section comes from the newest confirmed rev."""
-
     def rev(self, n, **sections):
         return {"rev": n, "at": f"2026-09-24T10:0{n}:00Z", "sections": sections}
 
@@ -1570,9 +1551,6 @@ class TestBriefRestatements(SessionCase):
 
 
 class TestBriefDecisionsOnce(SessionCase):
-    """Each decision reaches the Brief once, in its current form: a superseded row stays in the
-    ledger, and an answered row the confirmed restatement carries adds no raw Constraints line."""
-
     OLD = ("Cache builds in S3?", "S3 cache", "Use the shared S3 bucket.")
     LONG = " ".join(["Keep the build cache on the runner's local disk."] * 8)
 
@@ -1580,8 +1558,6 @@ class TestBriefDecisionsOnce(SessionCase):
         return text.split(f"### {name}")[1].split("###")[0].split("\n## ")[0]
 
     def confirmed(self, qs, events, **sections):
-        """Rewrite the session with a confirmed rev 1 of sections; events may differ from the
-        ones the recap was taken over."""
         confirm = {
             **event(len(events) + 1, None, "confirm-understanding", "confirm"),
             "contentRev": 1,
@@ -1597,9 +1573,6 @@ class TestBriefDecisionsOnce(SessionCase):
         return name, text
 
     def briefs(self, constraints=""):
-        """(name, Brief) without a restatement, then with a confirmed one whose decisions are
-        the register recap, each gated as it is exported: Q1..Q28 all accepted, Q13 then
-        superseded by Q28, Q13 with a confirmed commitment."""
         qs = [question(f"Q{i}") for i in range(1, 29)]
         title, short, rec = self.OLD
         qs[12].update(
@@ -1741,13 +1714,6 @@ class TestBriefDecisionsOnce(SessionCase):
 
 
 class TestChangedRowsRecap(SessionCase):
-    """confirmation_recap read from the ledger alone (the terminal lane) prints, in order, Needs
-    your eye, Decided, Deferred, Changed after you first saw it, and Terms and ADRs, each part
-    only when it has a line. A row's line names its topic (its topic:: tag, else its title's
-    first clause within eight words) and never its question text or who answered it, carries
-    Q<N> only where the user can change the row, and self-answered facts and agent-decided rows
-    are one count line each. A data dir keeps the page's line per row."""
-
     LEDGER = (
         "# Interview ledger\n\n## Terminology matrix\n\n"
         "| Term | Definition | Source | Status |\n|---|---|---|---|\n"
@@ -1794,7 +1760,6 @@ class TestChangedRowsRecap(SessionCase):
 
     @staticmethod
     def sections(recap):
-        """{section heading: [line without its `- `]} in print order; every line in a section."""
         out = {}
         for block in recap.rstrip("\n").split("\n\n") if recap else ():
             head, *lines = block.split("\n")
@@ -2237,8 +2202,6 @@ class TestChangedRowsRecap(SessionCase):
 
 
 class TestSupersededCommitments(SessionCase):
-    """A commitment list a later revise replaced never reaches the Brief."""
-
     def test_only_the_replacing_list_is_a_named_risk(self):
         self.session(
             [question("Q1", commits=["PR 1 ships the parser", "PR 6 ships docs"])],
@@ -2260,8 +2223,6 @@ class TestSupersededCommitments(SessionCase):
 
 
 class TestResolvedOwnAnswer(SessionCase):
-    """A resolution is the row's answer and the user's words its note, through every export."""
-
     TYPED = "YES I AGREE DAMMIT"
     READ = "2.0 s or less at p75"
 
@@ -2323,9 +2284,6 @@ class TestResolvedOwnAnswer(SessionCase):
 
 
 class TestRevisedAccept(SessionCase):
-    """A recommendation revised after an accept sets the accept aside: the row is open and names
-    the text the user accepted until they accept again."""
-
     OLD = "Recommended answer for Q1."
     NEW = "Use the lock."
 
@@ -2371,10 +2329,6 @@ class TestRevisedAccept(SessionCase):
 
 
 class TestBriefIntent(SessionCase):
-    """The Brief's Intent, above its Goal: the restated intent paragraph, then the user's own
-    words from each live ask, note and own event and each note typed on a choice; an answered
-    row's basis is its `why:` line."""
-
     INTENT = "Ship it so I stop babysitting builds."
 
     def section(self, text, name):
@@ -2573,8 +2527,6 @@ PENDING = "pending agent validation"
 
 
 class TestAcceptAuditExport(SessionCase):
-    """An accept an accept-audit made exports as accepted pending agent validation."""
-
     def audited(self, extra=(), terminal=None):
         items = [{"id": "Q1", "contentRev": 0}, {"id": "Q2", "contentRev": 0}]
         qs = [
@@ -2636,9 +2588,6 @@ class TestAcceptAuditExport(SessionCase):
 
 
 class TestCommitmentsCarriedByAnswerKind(SessionCase):
-    """Accept and hedged carry a recommendation's commitments; an own answer and an alt replace
-    the recommendation and carry none, and a defer carries none."""
-
     def test_only_accept_carries_risks(self):
         qs = [question(f"Q{i}", commits=[f"Part of Q{i}"]) for i in range(1, 5)]
         events = [
@@ -2680,8 +2629,6 @@ class TestCommitmentsCarriedByAnswerKind(SessionCase):
 
 
 class TestAutoHandledAccepts(SessionCase):
-    """A plain accept the server handled at save time exports the same as one the agent handled."""
-
     def outputs(self, auto):
         qs = [question("Q1", commits=["One writer only"]), question("Q2")]
         plain = [event(1, "Q1", "accept"), event(3, "Q2", "accept")]
@@ -2829,9 +2776,6 @@ class TestExportReport(SessionCase):
 
 
 class TestReadableResolutions(SessionCase):
-    """The Brief and the report show an escaped row's resolution unescaped, as plain text; the
-    ledger keeps the escaped row, and it still imports."""
-
     def test_brief_and_report_show_escaped_rows_as_plain_text(self):
         seeded = {
             "Q7": {
@@ -2998,8 +2942,6 @@ class TestReportFileVisuals(SessionCase):
 
 
 class TestImportLedger(SessionCase):
-    """AC29: import-ledger then export-ledger round-trips with no decision lost."""
-
     def test_round_trip(self):
         qs = [
             question("J1", commits=["Kept"]),
@@ -3744,8 +3686,6 @@ class TestImportLedger(SessionCase):
 
 
 class TestSupersededByPlan(SessionCase):
-    """AC10: the non-terminal superseded-by-plan status round-trips through the page."""
-
     RES = "plan proposes: admin only; was: any enrolled user"
     ROW = "proposal:: admin only; was:: any enrolled user"
     FIELDS: ClassVar[dict[str, str | None]] = {
@@ -3957,7 +3897,6 @@ class TestSupersededByPlan(SessionCase):
         return register_rows(self.export("ledger", d=d))
 
     def reimport(self, events):
-        """Answer the seeded page, export its ledger, and import that ledger into a fresh dir."""
         self.write_events(events)
         fresh = Path(tempfile.mkdtemp(dir=self.tmp, prefix="fresh-"))
         ledger = self.export("ledger")
@@ -4339,10 +4278,6 @@ def resumed_state(d):
 
 
 class TestHeldRowCorpus(SessionCase):
-    """Each corpus case: the ledger re-exports the same rows, the re-import holds the same state
-    (a decision a user hold set aside counts on neither side), and clearing the hold on both
-    sides still exports the same rows."""
-
     def roundtrip(self, ops, seed):
         if seed:
             ledger = self.tmp / "seed-ledger.md"
@@ -4380,12 +4315,6 @@ for _name, (_ops, _seed) in corpus_cases().items():
 
 
 class TestHeldRowProperty(SessionCase):
-    """Random held rows over every hold shape, plus never-held rows (open with confirmed
-    commitments, answered and deferred, superseded-by-plan with a proposal or another
-    resolution): export -> import -> export is identical, the imported state equals the original
-    before and after the hold is cleared, no row spans lines, and check-open-questions.sh counts
-    every row."""
-
     PIECES: ClassVar[list[str]] = [
         ";",
         ":",
@@ -4433,8 +4362,6 @@ class TestHeldRowProperty(SessionCase):
         return "".join(rnd.choice(self.PIECES) for _ in range(rnd.randint(least, 6)))
 
     def proposal(self, rnd):
-        """A proposal and prior answer: one a legacy superseded-by-plan row can carry (its
-        resolution alone), or one only an escaped held row can (kept as structured fields)."""
         if rnd.random() < 0.5:
             new = self.text(rnd, 1) + rnd.choice(["\n", "; was: ", ";was:"])
             return new + self.text(rnd), self.text(rnd), True
@@ -4559,7 +4486,7 @@ class TestHeldRowProperty(SessionCase):
         return q
 
     def build(self, seed):
-        rnd = random.Random(seed)  # noqa: S311  # deterministic seeded PRNG for property test
+        rnd = random.Random(seed)  # noqa: S311  # false-positive: a seeded generator repeats each test case
         prefix = "Q" if seed % 2 == 0 else "H"
         qs, rows = [], {}
         expect: dict[str, Any] = {
@@ -4735,11 +4662,6 @@ def legacy_state(doc):
 
 
 class TestLegacyLedgerFixtures(SessionCase):
-    """Every ledger grammar that shipped still imports. Each directory under
-    tests/fixtures/ledger-legacy/ holds one row shape as a ledger (ledger.md) and the state its
-    import leaves in questions.json (expected.json, from legacy_state); a newer grammar keeps
-    every fixture importing to the same state unless a test names the change."""
-
     _passes: ClassVar[dict[str, list[dict[str, Any]]]] = {}
 
     def test_every_legacy_ledger_imports_to_its_expected_state(self):
@@ -4753,9 +4675,6 @@ class TestLegacyLedgerFixtures(SessionCase):
                 self.assertEqual(legacy_state(got), want)
 
     def round_trip(self, shape):
-        """Import a fixture, export its ledger, import that into an empty data dir and export
-        again: per pass the state (legacy_state without the seeded bookkeeping), the ledger's
-        register rows, the Brief and the report's resolution cells."""
         if shape not in self._passes:
             self._passes[shape] = self._run_passes(shape)
         return self._passes[shape]
@@ -4898,10 +4817,6 @@ class TestLegacyLedgerFixtures(SessionCase):
 
 
 class TestResumedState(SessionCase):
-    """Export then import into an empty data dir restores the question state (resumed_state), not
-    only the row text: the issue's four losses, and every combination of seed, hold, decision and
-    commitment set."""
-
     PROPOSED = "- Q1 | superseded-by-plan | round 1 | Who? | plan proposes: Postgres; was: SQLite\n"
 
     def seed(self, row):
@@ -4918,7 +4833,6 @@ class TestResumedState(SessionCase):
         return self.import_fresh(self.export("ledger"), validate=True)
 
     def round_trip(self):
-        """The state before export, after checking the import restored all of it."""
         before = resumed_state(self.dir)
         self.assertEqual(resumed_state(self.reimport()), before)
         return before["Q1"]
@@ -5087,10 +5001,6 @@ class TestResumedState(SessionCase):
 
     @staticmethod
     def held_loss(combo):
-        """A combination whose state does not survive export and import once its hold clears,
-        because the grammar has no field for it: a seeded blocked row (a held row's status reads
-        open, so it comes back deferred), and the seed text of an open or superseded-by-plan row
-        whose set-aside accept or alternative keeps its own note in note."""
         seed, hold, decision, _ = combo
         if seed == "blocked":
             return hold in ("claude", "user") and not decision
@@ -5205,10 +5115,6 @@ class TestResumedState(SessionCase):
 
 
 class TestLedgerIgnoresConfirmsAgainstAnEarlierList(SessionCase):
-    """A confirm event at or below the question's commitsSinceSeq was made against an earlier
-    commitment list, so the ledger leaves that commitment unconfirmed and an import restores only
-    the confirm made after the list changed."""
-
     def test_only_a_confirm_after_the_list_changed_is_exported_and_imported(self):
         q = question("Q1", title="Who?", commits=["A", "B"], commitsSinceSeq=5)
         old, new = (
@@ -5227,9 +5133,6 @@ class TestLedgerIgnoresConfirmsAgainstAnEarlierList(SessionCase):
 
 
 class TestUntickedCommitmentGate(SessionCase):
-    """An accepted or hedged row with an unconfirmed commitment exports open, so the `lock` gate
-    does not pass until each commitment is confirmed."""
-
     COMMITS: ClassVar[list[str]] = ["One writer only", "No network"]
 
     def one(self, events):
@@ -5351,9 +5254,6 @@ class TestUntickedCommitmentGate(SessionCase):
 
 
 class TestLedgerRoundCellsAndMerge(SessionCase):
-    """Round cells survive import and export; export-ledger --ledger merges into a ledger's
-    register, --diff prints what that would change, and sync-ledger rewrites only its rows."""
-
     def ledger(self, rows, prose=""):
         path = self.tmp / f"ledger-{len(list(self.tmp.iterdir()))}.md"
         path.write_text(
@@ -5404,7 +5304,6 @@ class TestLedgerRoundCellsAndMerge(SessionCase):
         self.assertIn("| round 2 |", register_rows(self.export("ledger", d=fresh))[0])
 
     def three_of_four(self, accepted=("Q1", "Q2", "Q4")):
-        """Page questions Q1, Q2 and Q4, the named ones accepted; Q3 lives only in the ledger."""
         self.session(
             [question("Q1"), question("Q2"), question("Q4", round=2)],
             [event(n, qid, "accept") for n, qid in enumerate(accepted, start=1)],
@@ -5538,7 +5437,6 @@ class TestLedgerRoundCellsAndMerge(SessionCase):
     REOPENED_Q1 = "- Q1 | open | round 1 | Question Q1? | reopened:: round 2"
 
     def reopened_q1(self):
-        """Q1, Q2 and Q4 accepted on the page and exported, then Q1 reopened for round 2."""
         self.three_of_four()
         ledger = self.tmp / "checklist.md"
         ledger.write_bytes(self.export("ledger").read_bytes())
@@ -5558,7 +5456,6 @@ class TestLedgerRoundCellsAndMerge(SessionCase):
         return ledger
 
     def answer_q1_again(self, kind, alt=None, at=AT, round_2_at=None):
-        """The page's Q1 answered again by `kind` at `at`; round 2 posted at `round_2_at`."""
         doc = self.doc()
         events = [
             event(n, qid, "accept") for n, qid in enumerate(("Q1", "Q2", "Q4"), start=1)
@@ -5654,9 +5551,6 @@ class TestLedgerRoundCellsAndMerge(SessionCase):
 
 
 class TestRegisterTags(SessionCase):
-    """The five register tags form a tail after the answer that import keeps and export writes
-    back unchanged, so a page session never drops one."""
-
     ROWS: ClassVar[list[str]] = [
         "- Q1 | answered | round 1 | Who writes? | free-text: staff; then contractors; "
         "kind:: discovery; problem:: P1",
@@ -5915,8 +5809,6 @@ class TestRegisterTags(SessionCase):
 
 
 class TestNeverAssigned(SessionCase):
-    """export-ledger and sync-ledger declare ids nothing ever held, and only those."""
-
     def ledger(self, rows, name="ledger.md"):
         path = self.tmp / name
         path.write_bytes((LEDGER_HEAD + rows + "\n## Notes\n\nkept\n").encode("utf-8"))
@@ -6013,9 +5905,6 @@ class TestNeverAssigned(SessionCase):
 
 
 class TestTopicTag(SessionCase):
-    """`topic:: <plain words>` is a register tag like the rest: split off the answer, read by
-    the gate as a tag, and written back byte for byte through an import and an export."""
-
     ROWS: ClassVar[list[str]] = [
         "- Q1 | answered | round 1 | Which store? | answer:: accepted: Postgres; "
         "topic:: Data and storage",
@@ -6081,10 +5970,6 @@ class TestTopicTag(SessionCase):
 
 
 class TestLedgerSectionsCarry(SessionCase):
-    """A page export keeps the ledger's owner session, glossary lookup, ADR outcomes, round
-    counts, self-answered facts and assumption sweep, as it keeps its problems and reopened
-    answers."""
-
     SECTIONS: ClassVar[dict[str, str]] = {
         "owner session": "## Owner session\n\n- desk | s-one | 2026-12-01T10:00:00Z\n",
         "glossary lookup": "## Glossary lookup\n\noff (domain_docs)\n",

@@ -44,20 +44,19 @@ import webbrowser
 from dataclasses import dataclass
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import cfdns  # noqa: E402  (beside this file; sys.path is set just above)
-import detached  # noqa: E402
-import session_bridge as bridge  # noqa: E402
-import share_summary  # noqa: E402
-import tunnel  # noqa: E402
-from share_summary import cmd_logs as cmd_logs  # noqa: E402
-from share_summary import log_lines as log_lines  # noqa: E402
-from share_summary import summarize as summarize  # noqa: E402
-from share_summary import summary_sections as summary_sections  # noqa: E402
-from share_summary import summary_text as summary_text  # noqa: E402
+import cfdns
+import detached
+import session_bridge as bridge
+import share_summary
+import tunnel
+from share_summary import cmd_logs as cmd_logs
+from share_summary import log_lines as log_lines
+from share_summary import summarize as summarize
+from share_summary import summary_sections as summary_sections
+from share_summary import summary_text as summary_text
 
 NAME = "shared"
 SECRETS = ".shared-secrets.json"
@@ -88,7 +87,6 @@ Refused = RefusedError
 
 
 def emit(obj):
-    """One JSON line; U+2028 and U+2029 escaped, since a reader splitting with str.splitlines() ends a line there."""
     print(bridge.dumps_line(obj), flush=True)
 
 
@@ -182,10 +180,6 @@ def start_server(d, guest, control, *, defaults_file=None):
 
 
 def stop_server(d, s):
-    """End the server process s names (only when its ping still matches); True when it stopped. It asks the server to
-    shut down first (POST /api/shutdown), so its shutdown writes the usage summaries it holds (README "Logs") on every
-    OS; a server that refuses, or still runs START_SECONDS later, is ended (TerminateProcess on Windows, which skips
-    that shutdown)."""
     if not bridge.running(d, s):
         return False
     pid = int(s["pid"])
@@ -204,7 +198,6 @@ def stop_server(d, s):
 
 
 def wait_ports_free(*ports):
-    """Wait until each non-zero port is free, or refuse naming the port still busy."""
     wanted = list(dict.fromkeys(p for p in ports if p))
     deadline = time.monotonic() + PORT_FREE_SECONDS
     while busy := [p for p in wanted if not bridge.port_free(p)]:
@@ -235,10 +228,6 @@ def wait_public(s, want):
 
 
 def open_link(d, url):
-    """Open the owner's link in the default browser without putting it on a command line: the
-    browser gets a 0600 page in the data folder that redirects to `url`, and a detached helper
-    deletes the page OPEN_SECONDS after the browser is handed it. SHARED_BROWSER names another
-    opener (tests stub it)."""
     now = time.time()
     for old in d.glob(OPEN_PAGE.format("*")):
         with contextlib.suppress(OSError):
@@ -255,7 +244,7 @@ def open_link(d, url):
     try:
         if opener:
             return (
-                subprocess.run(  # noqa: S603
+                subprocess.run(  # noqa: S603  # false-positive: no shell, and the user's SHARED_BROWSER variable names the program
                     [opener, page.as_uri()],
                     check=False,
                     timeout=30,
@@ -312,7 +301,6 @@ def tunnel_check(s, url):
 
 
 def kind(rec):
-    """named or quick: which tunnel a record runs."""
     return "named" if tunnel.config(rec)[0] else "quick"
 
 
@@ -357,8 +345,6 @@ def named_config(d, a):
 
 
 def lease_target(hostname):
-    """The connection the lease probe asks https://<hostname> through. SHARED_LEASE_ORIGIN (tests) sends it to a loopback
-    http origin instead, with the same Host."""
     origin = urllib.parse.urlsplit(os.environ.get("SHARED_LEASE_ORIGIN") or "")
     if origin.scheme == "http" and origin.hostname in ("127.0.0.1", "localhost"):
         return http.client.HTTPConnection(
@@ -373,16 +359,11 @@ NO_CONNECTOR = re.compile(r"\berror(?: code)?:? 1033\b", re.IGNORECASE)
 
 
 def no_connector(status, body):
-    """True when an answer is Cloudflare's no-connector page: HTTP 530 whose text says Error 1033."""
     text = re.sub(r"\s+", " ", re.sub(r"<[^>]*>", " ", body.decode("utf-8", "replace")))
     return status == 530 and bool(NO_CONNECTOR.search(text))
 
 
 def link_holder(hostname):
-    """(why https://<hostname> is not free for this machine to serve, whether that is certain); (None, True) when nothing
-    serves it. One request to the tunnel probe route with a nonce no server holds: only Cloudflare's no-connector answer
-    (HTTP 530, Error 1033) means free. An interview server's 404 not-found means another session holds it, for certain;
-    any other answer, and any failure to ask (DNS, a refused connection, a timeout, TLS), counts as held but uncertain."""
     conn = lease_target(hostname)
     try:
         conn.request(
@@ -414,10 +395,7 @@ def link_holder(hostname):
 
 
 def run_token_ids(token_file):
-    """(account id, tunnel id) from the tunnel's run token: base64 of JSON {"a": account, "t": tunnel, "s": secret}
-    (TunnelToken in cloudflared's connection/connection.go, decoded by ParseToken in cmd/cloudflared/tunnel/subcommands.go,
-    as of 2026-10-28; recheck when a cloudflared release changes either). The secret is never kept; errors never quote
-    the token."""
+    # TunnelToken: https://github.com/cloudflare/cloudflared/blob/2026.9.3/connection/connection.go
     try:
         doc = json.loads(
             base64.b64decode(
@@ -443,7 +421,6 @@ def run_token_ids(token_file):
 
 
 def host_rules(rules, hostname):
-    """The ingress rules for <hostname> with no path."""
     return [
         r
         for r in rules
@@ -454,8 +431,6 @@ def host_rules(rules, hostname):
 
 
 def routed(config, hostname, port):
-    """The tunnel configuration with <hostname>'s rule (one with no path) sending to this port and everything else kept:
-    a missing rule goes in before the catch-all, and a catch-all 404 is added when there is none."""
     rules = [dict(r) if isinstance(r, dict) else r for r in config.get("ingress") or []]
     ours = host_rules(rules, hostname)
     for r in ours:
@@ -480,10 +455,6 @@ def tunnel_api(token_file, api_file):
 
 
 def others_up(token, base, mine, ours_up):
-    """The tunnel's connectors with an open connection that are not this session's: `mine` holds the Connector IDs its
-    cloudflared runs, or ran, as (each process logs a new one, so a list that still shows a crashed one of ours is not
-    another machine). With none known while ours runs, one connector is taken as ours. Each item's `id` and its conns'
-    `client_id` name the connector (the connections list reference, cfdns.py's docstring)."""
     result, _ = cfdns.request(token, "GET", base + "/connections")
     up = [
         c
@@ -515,7 +486,6 @@ def remote_config(token, base):
 
 
 def ours(*recs):
-    """The Connector IDs these records of this session's tunnel name."""
     return {r["connector"] for r in recs if r and r.get("connector")}
 
 
@@ -528,10 +498,6 @@ class NamedTunnel:
 
 @dataclass(frozen=True)
 class TunnelPlan:
-    """What bring_up settled about its tunnel before the server starts. `requested`: the hostname asked for, kept when
-    `fallback` (why a quick tunnel serves instead) blanks `named`; `settled`: a running tunnel stays as it is; `own`
-    and `before`: see route."""
-
     named: NamedTunnel
     fallback: str | None
     requested: str
@@ -541,10 +507,6 @@ class TunnelPlan:
 
 
 def route(named: NamedTunnel, port, own=None, before=None):
-    """Before this machine runs the named tunnel: refuse when another machine's connector is connected, then point
-    <hostname>'s ingress rule at this guest port, keeping the rest of the tunnel's configuration (GET, merge, and a PUT
-    only on a change). `own`: this session's running cloudflared record for the tunnel; `before`: its last record for
-    it, running or not. (why not, certain) or (None, True); an API failure is uncertain."""
     try:
         token, base = tunnel_api(named.token_file, named.api_file)
         others = others_up(token, base, ours(own, before), bool(own))
@@ -562,11 +524,6 @@ def route(named: NamedTunnel, port, own=None, before=None):
 
 
 def confirm(named: NamedTunnel, port, rec, before=None):
-    """After this machine started the named tunnel (`rec`): no other connector came up meanwhile and <hostname>'s rule
-    still names this port, so of two machines that started together neither keeps serving on the other's route.
-    (why not, certain) or (None, True). With no Connector ID in its log, any connector listed could be another
-    machine's, so the answer is uncertain. A machine that connects or writes the route after this check is not seen
-    (README "The lease")."""
     try:
         token, base = tunnel_api(named.token_file, named.api_file)
         mine = ours(rec, before)
@@ -593,9 +550,6 @@ def confirm(named: NamedTunnel, port, rec, before=None):
 
 
 def lease(named: NamedTunnel, port, own=None, before=None):
-    """Whether this machine may start the named tunnel to `port` now: the link probe (skipped while `own`, this session's
-    cloudflared record for it, still runs), then with an API token file the connectors and the route. (why not,
-    certain) or (None, True)."""
     if not own:
         why, sure = link_holder(named.hostname)
         if why:
@@ -604,8 +558,6 @@ def lease(named: NamedTunnel, port, own=None, before=None):
 
 
 def creation(d, a, resumed):
-    """(guest port, (pid, url) to adopt) from the command line, else from defaults.json,
-    whose keys apply only when the session is created. Refuses what cannot apply (exit 1)."""
     if resumed:
         if a.adopt_tunnel:
             raise Refused(1, "--adopt-tunnel applies only when a session is created")
@@ -770,7 +722,6 @@ def _ensure_bring_up_server(d, a, resumed, fixed):
 
 
 def _ensure_bring_up_tunnel(d, s, port, plan):
-    """(the tunnel record or None, why it is down or None, why a quick tunnel serves instead or None)."""
     nt, fallback, own = plan.named, plan.fallback, plan.own
     hostname, token_file, api_file = nt.hostname, nt.token_file, nt.api_file
     if api_file and not plan.settled and not (own and own.get("port") == port):
@@ -881,8 +832,6 @@ def cmd_stop(d, a):
 
 
 def cmd_live_stop(d, a):
-    """End one live prototype: its tunnel and the static server the plugin started; a server the owner runs keeps
-    running, and this says so."""
     if not session_live_id(a.id):
         raise Refused(1, f"a live prototype's id looks like L1, got {a.id!r}")
     with detached.locked(d / LOCK):
@@ -896,7 +845,6 @@ def session_live_id(v):
 
 
 def cmd_restart(d, _a):
-    """Restart the server only, on its ports, keeping the tunnel, the state and the control token."""
     with detached.locked(d / LOCK):
         s = live(d)
         if s is None:

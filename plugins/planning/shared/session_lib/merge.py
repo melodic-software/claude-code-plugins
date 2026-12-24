@@ -1,5 +1,3 @@
-"""Identity merging and guest merge request workflow."""
-
 from __future__ import annotations
 
 from session_lib.constants import HOST, MERGED_NOTE, DomainError
@@ -34,10 +32,7 @@ def _merge_by_voter(by, src, dst):
 
 
 class MergeMixin:
-    """Person merges and guest merge request approval."""
-
     def _merge_target(self, body, field):
-        """Validate merge target: `to` may be HOST, `from` never may."""
         target = _ident(body, field)
         if target not in self.state["people"]:
             raise DomainError(404, "not-found", "No such person.", field=field)
@@ -49,7 +44,6 @@ class MergeMixin:
         return target
 
     def merge_people(self, pid, body):
-        """POST /api/person/merge: move all state from `from` to `to`, then forget `from`."""
         with self._tx():
             self._owner(pid)
             src = self._merge_target(body, "from")
@@ -70,7 +64,6 @@ class MergeMixin:
             return {"pid": dst}
 
     def request_merge(self, pid, body):
-        """POST /api/merge-request: request owner approval to merge into an earlier identity."""
         now = self.now()
         with self._write_as(pid, "merge-request") as st:
             to = _ident(body, "to")
@@ -361,7 +354,6 @@ class MergeMixin:
         self._presence_rev += 1
 
     def _merge(self, src, dst):
-        """Merge all state owned by src into dst, then remove src."""
         if src == HOST:
             raise _bad("from", "The owner cannot be merged.")
         for k, v in self.state.items():

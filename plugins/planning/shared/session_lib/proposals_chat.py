@@ -1,5 +1,3 @@
-"""Guest question proposals, side chat, chat reactions, and guest question caching."""
-
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
@@ -34,8 +32,6 @@ from session_lib.text import (
 
 
 class ProposalsChatMixin:
-    """Question proposals, side chat messaging, emoji reactions, and asset visibility."""
-
     def _proposal(self, prop_id):
         p = next((p for p in self.state["proposals"] if p["id"] == prop_id), None)
         if p is None or not self._active(p["pid"]):
@@ -44,7 +40,6 @@ class ProposalsChatMixin:
 
     @staticmethod
     def _proposal_in(prop: dict[str, Any], allowed: Sequence[str]) -> None:
-        """Raise 409 when prop is not in one of the allowed statuses."""
         status = prop["status"]["kind"]
         if status not in allowed:
             raise DomainError(
@@ -97,7 +92,6 @@ class ProposalsChatMixin:
         return prop
 
     def act_on_proposal(self, pid, body):
-        """POST /api/proposal/act: moderator turns a proposal into a question, parks, restores, or defers."""
         action = _choice(body, "action", tuple(PROPOSAL_ACTIONS))
         reason = _text(body, "reason", optional=True)
         with self._tx():
@@ -140,7 +134,6 @@ class ProposalsChatMixin:
         origin: dict[str, Any],
         known: Iterable[str] = (),
     ) -> dict[str, Any]:
-        """Build the default text gather question for prop, with an id not in known."""
         return {
             "id": self._next_qid(known),
             "text": prop["text"],
@@ -162,7 +155,6 @@ class ProposalsChatMixin:
         n: int,
         actor: str | None = None,
     ) -> dict[str, Any]:
-        """Add q to round n from prop and notify its author unless they are actor."""
         self._add_question(q)
         prop["status"] = {"kind": "question", "question": q["id"]}
         self._notify(
@@ -175,12 +167,10 @@ class ProposalsChatMixin:
         return {"question": q["id"], "round": n}
 
     def _proposal_question(self, pid, prop, n):
-        """Create a gather question in round n from prop and notify its author."""
         origin = {"kind": "host", "proposal": prop["id"], "by": pid}
         return self._promote(prop, self._gather_question(prop, n, origin), n, pid)
 
     def approve_proposals(self, pid, body):
-        """POST /api/proposal/all: owner promotes a batch of new proposals atomically."""
         max_proposals = facade.MAX_PROPOSALS
         ids = _body(body).get("ids")
         if (
@@ -212,7 +202,6 @@ class ProposalsChatMixin:
             }
 
     def chat(self, pid, body):
-        """POST /api/chat: post a side-chat message (optional reply and @Claude ask)."""
         text = _text(body, "text")
         reply_to = _ident(body, "replyTo", optional=True)
         now = self.now()
@@ -273,7 +262,6 @@ class ProposalsChatMixin:
         return self._posted(msg, refused)
 
     def _ask_from(self, post, pid, q, now):
-        """File an @Claude ask request for a chat message or discussion comment."""
         try:
             spec = RequestSpec(
                 kind="ask",
@@ -292,7 +280,6 @@ class ProposalsChatMixin:
 
     @staticmethod
     def _posted(post, refused):
-        """Build response payload for a chat message or discussion comment."""
         if refused:
             return {
                 "id": post["id"],
@@ -305,7 +292,6 @@ class ProposalsChatMixin:
         }
 
     def react_chat(self, pid, body):
-        """POST /api/chat/react: toggle an emoji reaction on a chat message."""
         emoji = _choice(body, "emoji", CHAT_EMOJI)
         on = _bool(body, "on")
         mid = _ident(body, "id")
@@ -335,7 +321,6 @@ class ProposalsChatMixin:
         return {"id": mid, "emoji": emoji, "on": on}
 
     def _chat_message(self, mid):
-        """Return active-author chat message mid or raise 404."""
         msg = next(
             (
                 m
@@ -350,7 +335,6 @@ class ProposalsChatMixin:
 
     @staticmethod
     def _toggle_reaction(target, emoji, pid, on, noun):
-        """Toggle pid's emoji reaction on a chat message or comment within emoji caps."""
         reactions = target.setdefault("reactions", {})
         pids = reactions.get(emoji, [])
         added = on and pid not in pids
@@ -379,12 +363,10 @@ class ProposalsChatMixin:
         return added
 
     def _touch_chat(self, mid):
-        """Record a chat mutation outside the sliding window so pages re-fetch it."""
         self._chat_touches += 1
         self._chat_touch[mid] = self._chat_touches
 
     def propose_from_chat(self, pid, body):
-        """POST /api/chat/propose: moderator promotes a chat message to a proposal."""
         with self._tx():
             self._moderator(pid)
             mid = _ident(body, "id")
@@ -421,7 +403,6 @@ class ProposalsChatMixin:
             return {"proposal": prop["id"]}
 
     def _guest_questions(self):
-        """Return cached per-rev guest question views filtered by active prototype tiers."""
         st = self.state
         if not (self._guest_q_cache and self._guest_q_cache[0] == st["rev"]):
             self._guest_q_cache = (
@@ -434,7 +415,6 @@ class ProposalsChatMixin:
         return self._guest_q_cache[1]
 
     def asset_hidden(self, pid, name):
-        """Return True if an HTML prototype snapshot asset is hidden from pid."""
         with self._lock:
             return (
                 pid != HOST

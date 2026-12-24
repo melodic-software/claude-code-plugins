@@ -1,6 +1,4 @@
 # test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/lib/branding_helper.py plugins/planning/lib/view-settings.mjs plugins/planning/reference/html-tokens.css plugins/planning/shared/server.py plugins/planning/shared/web/app.css plugins/planning/shared/web/app.js plugins/planning/shared/web/app/*.js plugins/planning/shared/web/index.html plugins/planning/shared/web/proto-pin.js plugins/planning/surface/question_shape.py plugins/planning/surface/schema.py plugins/planning/lib/config-cascade.mjs plugins/planning/lib/view-registry.mjs plugins/planning/lib/yaml-subset.mjs
-"""Shared interview server branding integration tests."""
-
 from __future__ import annotations
 
 import json
@@ -12,12 +10,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-_SHARED = str(Path(__file__).resolve().parents[1])
-if _SHARED not in sys.path:
+if (_SHARED := str(Path(__file__).resolve().parents[1])) not in sys.path:
     sys.path.insert(0, _SHARED)
 
-import server  # noqa: E402
-from support import call, tmpdir  # noqa: E402
+import server
+from support import call, tmpdir
 
 for _git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
     os.environ.pop(_git_var, None)

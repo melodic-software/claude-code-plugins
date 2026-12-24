@@ -1,5 +1,3 @@
-"""Domain constants, caps, patterns, and base types for shared sessions."""
-
 from __future__ import annotations
 
 import os
@@ -431,8 +429,6 @@ REPORT_CTX = (
 
 
 class DomainError(Exception):
-    """A refusal: HTTP status, stable error code, one-sentence message, details."""
-
     def __init__(self, http, code, message, **details):
         super().__init__(message)
         self.http = http
@@ -445,8 +441,6 @@ class DomainError(Exception):
 
 
 class Ids:
-    """The production id source; tests inject a deterministic one with the same two methods."""
-
     def token(self, nbytes):
         return secrets.token_urlsafe(nbytes)
 

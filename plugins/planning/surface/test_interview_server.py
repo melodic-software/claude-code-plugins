@@ -132,8 +132,6 @@ def state_frames(resp, pick=lambda state: state):
 
 
 class ServerCase(unittest.TestCase):
-    """Starts one server per class in a temp data dir; `fixtures` seeds the bundle's sample data."""
-
     fixtures = False
     env = None
     fast_settle = True
@@ -141,7 +139,7 @@ class ServerCase(unittest.TestCase):
 
     @classmethod
     def prepare(cls):
-        """Hook: seed files (or move cls.dir) before the server starts."""
+        pass
 
     @classmethod
     def use_repo(cls):
@@ -228,7 +226,6 @@ class ServerCase(unittest.TestCase):
     rp_ops_n = 0
 
     def rp_ops(self, *ops):
-        """Run `ops` through `apply` from a fresh ops file (apply consumes it); returns (rc, out)."""
         ServerCase.rp_ops_n += 1
         f = self.tmp / f"rp-ops-{ServerCase.rp_ops_n}.json"
         f.write_text(json.dumps({"ops": list(ops)}), encoding="utf-8")
@@ -252,9 +249,6 @@ class ServerCase(unittest.TestCase):
 
 
 class TestBuild(ServerCase):
-    """The server reports the plugin version and source hash it started from, and the page carries
-    the build on disk, so a page newer than its server can tell (gap G10)."""
-
     def test_state_reports_the_plugin_version_and_source_hash(self):
         from session_bridge import plugin_build
 
@@ -284,8 +278,6 @@ class TestBuild(ServerCase):
 
 
 class TestApi(ServerCase):
-    """The prototype API suite, one check per method, in order (the checks share one server's state)."""
-
     fixtures = True
 
     def test_01_state_has_api_2(self):
@@ -556,8 +548,6 @@ class TestApi(ServerCase):
 
 
 class TestLongText(ServerCase):
-    """A long own answer and a long ask are stored whole, not cut at any length limit."""
-
     fixtures = True
 
     def test_long_own_answer_and_ask_reach_responses_json_whole(self):
@@ -580,8 +570,6 @@ class TestLongText(ServerCase):
 
 
 class TestEnsureRunning(ServerCase):
-    """AC2: a fresh data dir gets a server and its URL within 3 s; a second call reuses it."""
-
     def test_first_call_prints_url_within_3_seconds(self):
         self.assertLess(self.start_seconds, 3.0)
         self.assertRegex(self.url, rf"^http://127\.0\.0\.1:{self.port}/$")
@@ -636,8 +624,6 @@ class TestEnsureRunning(ServerCase):
 
 
 class TestFinishAndPort(unittest.TestCase):
-    """The finish event, stop's finish and the port kept across stop."""
-
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="iv-finish-"))
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
@@ -777,8 +763,6 @@ def round_sh_python():
 
 @unittest.skipUnless(os.name == "nt", "console windows exist only on Windows")
 class TestNoConsoleWindow(unittest.TestCase):
-    """The server runs without a console window, through the interpreter round.sh picks."""
-
     def test_server_has_no_console_window(self):
         d = Path(tempfile.mkdtemp(prefix="iv-console-"))
         self.addCleanup(shutil.rmtree, d, ignore_errors=True)
@@ -791,8 +775,6 @@ class TestNoConsoleWindow(unittest.TestCase):
 
 
 class TestStop(unittest.TestCase):
-    """AC3: stop ends only the recorded PID and never another process."""
-
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="iv-stop-"))
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
@@ -860,8 +842,6 @@ class TestStop(unittest.TestCase):
 
 
 class TestSecurity(ServerCase):
-    """AC4 to AC7 against one server."""
-
     fixtures = True
 
     def test_ac4_page_served_with_token_meta(self):
@@ -911,8 +891,6 @@ class TestSecurity(ServerCase):
         self.assertNotIn("http", csp.lower())
 
     def test_the_question_shape_files_come_from_the_shared_web_folder(self):
-        """The page loads the composer and viewport file the shared page serves too: one route, the bytes as written,
-        no page policy on them, and the page's policy and every other path unchanged."""
         import interview_server as server
 
         web = HERE.parent / "shared" / "web"
@@ -1004,8 +982,6 @@ class TestSecurity(ServerCase):
 
 
 class TestVisualFile(ServerCase):
-    """GET /api/visual-file serves only a file a visual names, inside the data dir."""
-
     BYTES = bytes(range(256)) * 4
     CAP = 4 * 1024 * 1024
 
@@ -1167,8 +1143,6 @@ class TestVisualFile(ServerCase):
 
 
 class TestVisualOpen(ServerCase):
-    """POST /api/visual-open mints a one-time link; GET serves the visual in an opaque origin."""
-
     BYTES, CAP = TestVisualFile.BYTES, TestVisualFile.CAP
     HTML = "<p id=m>mark</p><script>document.title = 'ran'</script>"
     PNG = b"\x89PNG\r\n\x1a\nbody"
@@ -1193,7 +1167,6 @@ class TestVisualOpen(ServerCase):
         return self.post({"id": vid}, token=token, path="/api/visual-open")
 
     def open(self, url):
-        """A tab's navigation: no token header."""
         return request_bytes(self.port, "GET", url)
 
     def minted(self, vid):
@@ -1294,8 +1267,6 @@ class TestVisualOpen(ServerCase):
 
 
 class TestVisualOpenExpiry(unittest.TestCase):
-    """A new-tab nonce stops working OPEN_SECONDS after its mint, and expired ones are dropped."""
-
     def test_nonce_expires(self):
         import interview_server as server
 
@@ -1338,8 +1309,6 @@ def seqs(events):
 
 
 class WaitCase(ServerCase):
-    """Adds a timed /api/wait and a thread helper to ServerCase."""
-
     def wait(self, query, timeout=30):
         started = time.monotonic()
         code, raw, _ = request(
@@ -1352,7 +1321,6 @@ class WaitCase(ServerCase):
         return code, json.loads(raw), time.monotonic() - started
 
     def wait_during(self, query, action, delay=0.5):
-        """Arm a wait in a thread, run action after delay, return (wait result, action result)."""
         box = {}
         th = threading.Thread(target=lambda: box.update(r=self.wait(query)))
         th.start()
@@ -1373,11 +1341,6 @@ class OpsCase(WaitCase):
 
 
 class TestReplay(WaitCase):
-    """AC8 and the bounded replay: after=handled re-delivers unhandled events once, then blocks.
-
-    One method walks the whole chain, so it passes when run alone.
-    """
-
     @classmethod
     def prepare(cls):
         seed_questions(cls.dir, question("A"))
@@ -1429,8 +1392,6 @@ class TestReplay(WaitCase):
 
 
 class TestBurst(WaitCase):
-    """AC18: saves close together reach an armed watcher as one wake."""
-
     @classmethod
     def prepare(cls):
         seed_questions(cls.dir, question("A"), question("B"), question("C"))
@@ -1454,8 +1415,6 @@ class TestBurst(WaitCase):
 
 
 class TestEventStreamPing(ServerCase):
-    """An idle event stream carries a ping frame at least every PING_SECONDS."""
-
     def test_idle_stream_gets_a_ping(self):
         from interview_server import PING_SECONDS
 
@@ -1468,8 +1427,6 @@ class TestEventStreamPing(ServerCase):
 
 
 class TestEventStreamHandle(ServerCase):
-    """A handle-only apply reaches an open tab as a new state frame carrying the handled seq."""
-
     fixtures = True
 
     def test_handle_only_apply_pushes_a_state_frame(self):
@@ -1492,10 +1449,6 @@ class TestEventStreamHandle(ServerCase):
 
 
 class TestEventStreamWaiter(WaitCase):
-    """A waiter arriving or leaving reaches an open tab as a state frame, even while the lease
-    stays held and the listener stays inside its listen grace: the header's Live needs a waiter,
-    so the page must hear of one without waiting on some other change."""
-
     def test_a_waiter_inside_the_listen_grace_pushes_frames(self):
         with self.stream() as resp:
             frames, ready = state_frames(resp, lambda state: state["listener"])
@@ -1525,12 +1478,9 @@ class TestEventStreamWaiter(WaitCase):
 
 
 class TestEventStreamPush(ServerCase):
-    """A rewrite of questions.json reaches an open stream even when the file's mtime did not move."""
-
     fixtures = True
 
     def frame(self, resp):
-        """The next state frame's questions doc."""
         while (line := resp.fp.readline()) != b"event: state\n":
             self.assertTrue(line, "the stream closed before a state frame")
         return json.loads(resp.fp.readline().split(b"data: ", 1)[1])["questions"]
@@ -1558,8 +1508,6 @@ class TestEventStreamPush(ServerCase):
 
 
 class TestStateFallback(unittest.TestCase):
-    """A state read that fails keeps the last good state and says so, so the stream retries."""
-
     def test_a_failed_read_is_marked_stale_until_a_read_succeeds(self):
         import interview_server as server
 
@@ -1575,12 +1523,8 @@ class TestStateFallback(unittest.TestCase):
 
 
 class TestAnswerOrder(unittest.TestCase):
-    """Above orderThreshold open questions the state carries a recommended answering order:
-    prerequisites first, then the most transitive dependents, then the lower id."""
-
     @staticmethod
     def fixture():
-        """A chain Q1 <- Q2 <- Q3 and a fan-out Q4 <- Q5..Q8, plus an archived Q9 on Q4."""
         qs = [
             {"id": "Q1"},
             {"id": "Q2", "dependsOn": ["Q1"]},
@@ -1647,9 +1591,6 @@ class TestAnswerOrder(unittest.TestCase):
 
 
 class TestSignatureWaiter(unittest.TestCase):
-    """A waiter arriving or leaving inside the listen grace, lease held, still changes the
-    signature, so the open page gets the frame that turns its header Live or back to working."""
-
     def test_a_waiter_inside_the_grace_changes_the_signature(self):
         import interview_server as server
 
@@ -1669,8 +1610,6 @@ class TestSignatureWaiter(unittest.TestCase):
 
 
 class TestEventStreamCap(ServerCase):
-    """At most MAX_STREAMS event streams at once: one more is 503 until a stream closes."""
-
     def open_stream(self, streams):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=TIMEOUT)
         conn.request("GET", "/events")
@@ -1704,11 +1643,6 @@ class TestEventStreamCap(ServerCase):
 
 
 class TestListener(WaitCase):
-    """listener.idleFor (AC26 server side): null before any wait, 0 while one waits, then counting.
-
-    One method walks the chain, so it passes when run alone.
-    """
-
     def listener(self):
         return self.state()["listener"]
 
@@ -1728,8 +1662,6 @@ class TestListener(WaitCase):
 
 
 class TestListenerDisconnect(WaitCase):
-    """Socket-EOF detection in Hub.wait, on its own server."""
-
     def listener(self):
         return self.state()["listener"]
 
@@ -1753,8 +1685,6 @@ class TestListenerDisconnect(WaitCase):
 
 
 class TestHedged(WaitCase):
-    """A hedged decision is an accept that carries its condition as the event text."""
-
     @classmethod
     def prepare(cls):
         seed_questions(cls.dir, question("A"))
@@ -1777,8 +1707,6 @@ class TestHedged(WaitCase):
 
 
 class TestConfirmReading(WaitCase):
-    """`confirm-reading` confirms Claude's read-back of an answer and records no decision."""
-
     @classmethod
     def prepare(cls):
         seed_questions(cls.dir, question("A"))
@@ -1826,8 +1754,6 @@ class TestConfirmReading(WaitCase):
 
 
 class TestQuestionState(OpsCase):
-    """AC19: stale direct dependents, upstream-pending descendants, archived, revising."""
-
     @classmethod
     def prepare(cls):
         seed_questions(
@@ -1907,8 +1833,6 @@ class TestQuestionState(OpsCase):
 
 
 class TestTerminalStale(OpsCase):
-    """A terminal decision takes part in the stale replay, placed by its updatedAt."""
-
     @classmethod
     def prepare(cls):
         seed_questions(cls.dir, question("A"), question("B", dependsOn=["A"]))
@@ -1926,8 +1850,6 @@ class TestTerminalStale(OpsCase):
 
 
 class TestAnswered(WaitCase):
-    """`answered` is true when a page or terminal decision counts; `state` stays dependency staleness."""
-
     @classmethod
     def prepare(cls):
         seed_questions(cls.dir, question("A"), question("B"), question("C"))
@@ -1959,9 +1881,6 @@ class TestAnswered(WaitCase):
 
 
 class TestQuestionShapeFlags(WaitCase):
-    """The page reads `withheld` and `alternatives[i].restates` from the server, which derives them
-    in memory: a file written before restating alternatives were refused still loads."""
-
     @classmethod
     def prepare(cls):
         seed_questions(
@@ -1996,9 +1915,6 @@ class TestQuestionShapeFlags(WaitCase):
 
 
 class TestSupersedeChain(WaitCase):
-    """G6: a question re-issued twice carries its whole supersede chain, derived in memory, so the
-    page can show every earlier id and count carried rounds from the first."""
-
     @classmethod
     def prepare(cls):
         seed_questions(
@@ -2038,8 +1954,6 @@ class TestSupersedeChain(WaitCase):
 
 
 class TestConfirm(WaitCase):
-    """The `confirm` event: ticks one commitment, records no decision, needs handling."""
-
     @classmethod
     def prepare(cls):
         seed_questions(cls.dir, question("A"))
@@ -2104,8 +2018,6 @@ class TestConfirm(WaitCase):
 
 
 class TestAutoHandle(OpsCase):
-    """A plain accept or confirm is handled at save time; the accept that settles the round is not."""
-
     @classmethod
     def prepare(cls):
         seed_questions(
@@ -2180,8 +2092,6 @@ def seed_restatement(d, rev):
 
 
 class TestConfirmUnderstanding(WaitCase):
-    """The `confirm-understanding` event: free, `alt` confirm or off, keyed to restatement.rev."""
-
     @classmethod
     def prepare(cls):
         seed_questions(cls.dir, question("A"))
@@ -2243,8 +2153,6 @@ class TestConfirmUnderstanding(WaitCase):
 
 
 class TestAcceptAudit(WaitCase):
-    """The `accept-audit` event: one post accepts the listed eligible questions, refuses the rest."""
-
     @classmethod
     def prepare(cls):
         seed_questions(
@@ -2382,9 +2290,6 @@ class TestAcceptAudit(WaitCase):
 
 
 class TestUpstreamStaleNamesTheCause(OpsCase):
-    """#5922: an upstream-pending question carries upstreamStale, every stale ancestor nearest
-    first and ties by id, so the page names the question to act on, not the direct parents."""
-
     @classmethod
     def prepare(cls):
         seed_questions(
@@ -2423,9 +2328,6 @@ class TestUpstreamStaleNamesTheCause(OpsCase):
 
 
 class TestRecChangeMarksUpstream(OpsCase):
-    """A recommendation change marks each question named in affects, and each direct dependent,
-    that holds a decision: stale, with the revised id as the cause, until it is answered again."""
-
     @classmethod
     def prepare(cls):
         seed_questions(
@@ -2500,9 +2402,6 @@ class TestRecChangeMarksUpstream(OpsCase):
 
 
 class TestTerminalAnswerRightAfterARecChange(OpsCase):
-    """A terminal answer recorded after a recommendation change counts as the reconfirmation even
-    when both writes land in the same second."""
-
     @classmethod
     def prepare(cls):
         earlier = {
@@ -2532,9 +2431,6 @@ class TestTerminalAnswerRightAfterARecChange(OpsCase):
 
 
 class TestRepointAndRevisedDependencies(OpsCase):
-    """The stale derivation reads dependsOn, so a repoint or a revise changes what goes stale on
-    the next decision."""
-
     @classmethod
     def prepare(cls):
         seed_questions(
@@ -2571,9 +2467,6 @@ class TestRepointAndRevisedDependencies(OpsCase):
 
 
 class TestUserHoldClearsOnTheNextAnswer(OpsCase):
-    """A `by: user` hold ends, with no further op, when the user's next accept, alt or own on the
-    question lands after the hold. The stored hold stays; every reader derives the clearing."""
-
     @classmethod
     def prepare(cls):
         seed_questions(cls.dir, *(question(x) for x in "ABCD"))
@@ -2629,8 +2522,6 @@ class TestUserHoldClearsOnTheNextAnswer(OpsCase):
 
 
 class TestImportedUserHoldClearsOnTheNextAnswer(OpsCase):
-    """An imported `by: user` hold carries no setAsideSeq; the next answer still ends it."""
-
     @classmethod
     def prepare(cls):
         hold = {
@@ -2651,8 +2542,6 @@ class TestImportedUserHoldClearsOnTheNextAnswer(OpsCase):
 
 
 class TestDecisionEventsNameTheirContentRev(OpsCase):
-    """A decision event stores the content revision it answered."""
-
     @classmethod
     def prepare(cls):
         seed_questions(
@@ -2700,9 +2589,6 @@ class TestDecisionEventsNameTheirContentRev(OpsCase):
 
 
 class TestArchivedPrerequisiteIsMet(OpsCase):
-    """A question whose prerequisite was archived or superseded is eligible for accept-audit; one
-    whose prerequisite is live and undecided still is not."""
-
     @classmethod
     def prepare(cls):
         gone = {"why": "Off the path.", "at": "2026-09-24T10:00:00Z"}
@@ -2726,10 +2612,6 @@ class TestArchivedPrerequisiteIsMet(OpsCase):
 
 
 class TestOffPathQuestionTakesNoDecision(OpsCase):
-    """#9715: a decision on a superseded question is 409 superseded, `by` naming the end of its
-    supersededBy chain, and one on an archived question is 409 archived; nothing is written. Ask
-    still saves, and accept-audit leaves a superseded question out."""
-
     @classmethod
     def prepare(cls):
         gone = {"why": "Off the path.", "at": "2026-09-24T10:00:00Z"}
@@ -2776,10 +2658,6 @@ class TestOffPathQuestionTakesNoDecision(OpsCase):
 
 
 class TestFrontierLockConfirm(OpsCase):
-    """frontierLock confirm, the default: a decision ahead of an open prerequisite saves, the
-    event keeps the outOfOrder the page sent, and the prerequisite's first decision marks the
-    dependent stale."""
-
     @classmethod
     def prepare(cls):
         seed_questions(
@@ -2815,10 +2693,6 @@ class TestFrontierLockConfirm(OpsCase):
 
 
 class TestFrontierLockHard(OpsCase):
-    """frontierLock hard: every decision ahead of an open prerequisite is 409 blocked, naming
-    the open ids; Ask, Rephrase and Research this still save, and a met prerequisite (decided,
-    archived or superseded) lets the decision through."""
-
     session_settings: ClassVar[dict[str, Any]] = {"frontierLock": "hard"}
 
     @classmethod
@@ -2880,11 +2754,6 @@ class TestFrontierLockHard(OpsCase):
 
 
 class TestChangedAnswerMarksEveryDirectDependent(OpsCase):
-    """#9714: a changed or reopened answer marks each direct dependent stale (it holds a decision)
-    or upstream-changed (it does not), one hop per value-changing answer; a repeated value marks
-    nothing. upstream-changed locks Save under frontierLock confirm, the default, until Claude
-    revises the question or posts a reconfirm op, and accept-all skips it."""
-
     @classmethod
     def prepare(cls):
         seed_questions(
@@ -3008,9 +2877,6 @@ class TestChangedAnswerMarksEveryDirectDependent(OpsCase):
 
 
 class TestUpstreamChangedUnderLockOff(OpsCase):
-    """#9714: under frontierLock off a decision on an upstream-changed question saves and clears
-    it; accepting a revised recommendation counts as a changed answer."""
-
     session_settings: ClassVar[dict[str, Any]] = {"frontierLock": "off"}
 
     @classmethod
@@ -3042,9 +2908,6 @@ class TestUpstreamChangedUnderLockOff(OpsCase):
 
 
 class TestOlderReviseLinesGoByTime(OpsCase):
-    """#9714: a revise line written before reviewSeq existed clears upstream-changed by its time,
-    so a data dir from an older version keeps the revisions Claude already made."""
-
     @classmethod
     def prepare(cls):
         def old(at):
@@ -3081,8 +2944,6 @@ class TestConfirmUnderstandingNeedsARestatement(WaitCase):
 
 
 class TestUnderstandingCheckedUnderTheLock(unittest.TestCase):
-    """confirm-understanding is checked against questions.json read inside the hub's lock."""
-
     def test_the_check_runs_under_the_lock(self):
         import interview_server as server
 
@@ -3129,8 +2990,6 @@ def write_planning(repo, text, local=False, home="docs/conventions"):
 
 
 class TestSettingsLayers(ServerCase):
-    """AC33 server side: default, team, personal, user and session layers, each value with its layer."""
-
     env = settings_env()
     fast_settle = False
 
@@ -3265,8 +3124,6 @@ class TestSettingsLayers(ServerCase):
 
 
 class TestSettingsResolver(unittest.TestCase):
-    """The resolver in-process: repo root ladder and one stderr note per problem."""
-
     def setUp(self):
         import interview_server as server
 
@@ -3373,8 +3230,6 @@ class TestSettingsResolver(unittest.TestCase):
 
 
 class TestEmojiMarkers(ServerCase):
-    """meta.emojiMarkers from ensure-running, written once through the locked path."""
-
     def meta(self):
         return self.state()["questions"]["meta"]
 
@@ -3405,8 +3260,6 @@ class TestEmojiMarkers(ServerCase):
 
 
 class TestAnswerValidation(WaitCase):
-    """`alt` names one of the question's alternative keys; `confirm` names a commitment index."""
-
     @classmethod
     def prepare(cls):
         seed_questions(cls.dir, question("A"))
@@ -3462,8 +3315,6 @@ class TestAnswerValidation(WaitCase):
 
 
 class TestBodyLimits(WaitCase):
-    """The 64 KB body cap is the only limit on text; a body that is not a JSON object is 400."""
-
     @classmethod
     def prepare(cls):
         seed_questions(cls.dir, question("A"))
@@ -3503,8 +3354,6 @@ class TestBodyLimits(WaitCase):
 
 
 class TestUndoKeepsReopenNote(WaitCase):
-    """An undo that restores a reopen keeps the note that reopen kept."""
-
     @classmethod
     def prepare(cls):
         seed_questions(cls.dir, question("A"))
@@ -3527,8 +3376,6 @@ class TestUndoKeepsReopenNote(WaitCase):
 
 
 class TestThemeMerge(ServerCase):
-    """Retired theme.json is ignored and yields an empty theme payload."""
-
     @classmethod
     def prepare(cls):
         (cls.dir / "theme.json").write_text(
@@ -3543,8 +3390,6 @@ class TestThemeMerge(ServerCase):
 
 
 class TestBrandingInjection(ServerCase):
-    """GET / injects shared branding CSS and logo slot from docs/conventions/rendered-views.yaml."""
-
     env = settings_env()
     WOFF2_STUB = b"wOF2" + b"B" * 16
 
@@ -3619,8 +3464,6 @@ class TestBrandingInjection(ServerCase):
 
 
 class TestBrandingContrastFloor(ServerCase):
-    """A below-floor palette override is omitted from served CSS and reports a contrast notice."""
-
     env = settings_env()
 
     @classmethod
@@ -3663,8 +3506,6 @@ class TestBrandingContrastFloor(ServerCase):
 
 @unittest.skipUnless(os.name == "posix", "file modes are advisory on Windows")
 class TestSessionFileMode(ServerCase):
-    """The token-bearing session files are 0600."""
-
     def test_session_files_are_owner_only(self):
         for name in (".interview-session.env", ".interview-session.json"):
             mode = (self.dir / name).stat().st_mode & 0o777
@@ -3678,8 +3519,6 @@ def free_port():
 
 
 class TestEnsureRunningSettings(unittest.TestCase):
-    """ensure-running resolves the settings layers: the port and openBrowser come from them."""
-
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="iv-ensure-"))
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
@@ -3701,7 +3540,6 @@ class TestEnsureRunningSettings(unittest.TestCase):
         )
 
     def fallback_program(self):
-        """A program webbrowser runs as [program, url]: it writes the URL to self.fallback."""
         script = self.tmp / "fallback.py"
         script.write_text(
             f"import pathlib, sys; pathlib.Path({str(self.fallback)!r}).write_text(sys.argv[1])",
@@ -3879,16 +3717,10 @@ class TestEnsureRunningSettings(unittest.TestCase):
 
 
 class TestLease(WaitCase):
-    """One watcher per data dir: the first holds a lease, a second gets 409 naming it.
-
-    `leaseTimeout` is 5 in the data dir's settings.json. The methods run in order on one server.
-    """
-
     env = settings_env()
     session_settings: ClassVar[dict[str, Any]] = {"leaseTimeout": 5}
 
     def wait_as(self, watcher, timeout=1):
-        """(status, body) of one after=handled wait; watcher None sends no watcher parameter."""
         query = f"after=handled&replayed=0&timeout={timeout}"
         if watcher is not None:
             query += f"&watcher={watcher}"
@@ -4020,8 +3852,6 @@ class TestLease(WaitCase):
 
 
 class TestReadingWindow(unittest.TestCase):
-    """readingWindow sets how long after a delivery the listener reports the session reading."""
-
     def setUp(self):
         import interview_server as server
 
@@ -4051,8 +3881,6 @@ class TestReadingWindow(unittest.TestCase):
 
 
 class TestSettleBurstCap(unittest.TestCase):
-    """Hub.settle holds found events settleQuiet past the last new one, never settleBurst in all."""
-
     def setUp(self):
         import interview_server as server
 
@@ -4118,9 +3946,6 @@ class TestSettleBurstCap(unittest.TestCase):
 
 
 class TestProposal(OpsCase):
-    """#9694: a proposed question is `proposed` until a proposal event answers it: accept or edit
-    make it `open`, decline makes it `archived`, and no decision lands on it before then."""
-
     @classmethod
     def prepare(cls):
         seed_questions(cls.dir, question("A"))

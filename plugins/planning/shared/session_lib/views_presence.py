@@ -1,5 +1,3 @@
-"""Summary, anonymous view, upload image fetch, chat paging, and presence views."""
-
 from __future__ import annotations
 
 import base64
@@ -22,10 +20,7 @@ from session_lib.validation import _approved, _shows_as_image
 
 
 class ViewsPresenceMixin:
-    """Summary, anonymous view, image fetch, chat paging, and live presence projections."""
-
     def summary(self):
-        """Return session status summary for share.sh status."""
         with self._lock:
             st = self.state
             cur = self._current_round()
@@ -90,11 +85,9 @@ class ViewsPresenceMixin:
             }
 
     def presence_rev(self):
-        """Return monotonic counter incremented on presence changes."""
         return self._presence_rev
 
     def anonymous_view(self):
-        """GET /api/state without identity: return join dialog metadata only."""
         with self._lock:
             s = self.state["session"]
             return {
@@ -104,7 +97,6 @@ class ViewsPresenceMixin:
             }
 
     def upload_image(self, pid, body):
-        """GET /api/upload/image: return a visible received image upload as a data URL."""
         uid = _ident(_body(body), "id")
         with self._lock:
             me = self._person(pid)
@@ -140,7 +132,6 @@ class ViewsPresenceMixin:
         }
 
     def _sees_upload(self, pid: str, me: dict[str, Any], u: dict[str, Any]) -> bool:
-        """Return True if viewer pid is authorized to fetch upload u."""
         self._base()
         if pid in (HOST, u["pid"]):
             return True
@@ -161,7 +152,6 @@ class ViewsPresenceMixin:
         )
 
     def chat_page(self, pid, query):
-        """GET /api/chat: page older chat messages before or around a message id."""
         before, around = query.get("before"), query.get("around")
         if (before is None) == (around is None):
             raise _bad("before", "Give before or around, a message id.")
@@ -191,7 +181,6 @@ class ViewsPresenceMixin:
             return out
 
     def _presence_view(self):
-        """Build viewer-independent time and presence payload."""
         now = self.now()
         here = self._present()
         return {
@@ -214,7 +203,6 @@ class ViewsPresenceMixin:
             return self._presence_view()
 
     def _presence_entry(self, pid, v, now):
-        """Compute one wire.schema presence entry across a participant's live tabs."""
         offline_after = facade.OFFLINE_AFTER
         live = [b for b in v["tabs"].values() if now - b["seen"] < offline_after]
         if not live:
@@ -247,7 +235,6 @@ class ViewsPresenceMixin:
         )
 
     def _behind(self) -> dict[str, int]:
-        """Return per-active-guest count of unanswered open questions in the current round."""
         st: dict[str, Any] = self.state
         cur = self._current_round()
         if cur is None or cur["status"]["kind"] != "open":

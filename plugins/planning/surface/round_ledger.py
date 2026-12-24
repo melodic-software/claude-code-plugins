@@ -1,5 +1,3 @@
-"""Ledger export, sync, check, claim, edit, and seed commands for the planning surface."""
-
 from __future__ import annotations
 
 import json
@@ -12,14 +10,12 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, cast
 
-HERE = Path(__file__).resolve().parent
-sys.dont_write_bytecode = True
-if str(HERE) not in sys.path:
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import exporters as _exporters  # noqa: E402
-from interview_store import LINE_CAP  # noqa: E402
-from round_store import (  # noqa: E402
+import exporters as _exporters
+from interview_store import LINE_CAP
+from round_store import (
     EXIT_LEDGER_DIFFERS,
     TEXT_CAP,
     capped_text,
@@ -56,7 +52,6 @@ def cmd_export(d: Path, a: Any) -> None:
 
 
 def report_notes(notes: Sequence[tuple[str, str]], kinds: Sequence[str]) -> None:
-    """Print the merge notes of the given kinds; exit 6 when any is a change or a conflict."""
     shown = [(k, line) for k, line in notes if k in kinds]
     for _, line in shown:
         print(line)
@@ -167,8 +162,6 @@ def record_ledger_sync(
 
 
 def cmd_ledger_check(d: Path, a: Any) -> None:
-    """Compare the page with --ledger, else the ledger the last sync-ledger wrote, else the one the
-    page was seeded from, and record the result in meta.ledgerSync; exit 6 when any row disagrees."""
     with sidecar_lock(d):
         doc = load(d)
         meta: dict[str, Any] = cast(dict[str, Any], doc["meta"])
@@ -226,7 +219,6 @@ def cmd_sync_ledger(d: Path, a: Any) -> None:
 def edit_ledger(
     ledger: str | Path, label: str, edit: Callable[[str, str], str]
 ) -> None:
-    """Back up `ledger`, write `edit(text, path)` over it and print `updated <label>`."""
     path = Path(ledger)
     text: str = cast(str, read_input(path, "ledger", newline=""))
     new = edit(text, str(path))
@@ -240,7 +232,7 @@ def edit_ledger(
     check = HERE.parent / "scripts" / "check-open-questions.sh"
     bash = shutil.which("bash") or "bash"
     try:
-        r = subprocess.run(  # noqa: S603
+        r = subprocess.run(  # noqa: S603  # false-positive: no shell, and bash runs this plugin's own script
             [bash, str(check), "--ledger", str(path)],
             capture_output=True,
             text=True,
@@ -331,7 +323,6 @@ def cmd_import_ledger(d: Path, a: Any) -> None:
 
 
 def cmd_repair_rounds(d: Path, _a: Any) -> None:
-    """Rewrite each seeded question's round to the one its ledger round cell reads as; nothing else changes."""
     with sidecar_lock(d):
         doc = load(d)
         drift: list[tuple[str, Any, Any, Any]] = cast(

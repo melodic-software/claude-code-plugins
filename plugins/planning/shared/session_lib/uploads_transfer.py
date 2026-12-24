@@ -1,5 +1,3 @@
-"""Chunked upload verification, atomic commit, and startup recovery."""
-
 from __future__ import annotations
 
 import contextlib
@@ -35,8 +33,6 @@ _RECEIVING = ("accepted", "uploading")
 
 @dataclass(frozen=True)
 class ChunkTransfer:
-    """Where one checked chunk goes, and what completes the file it belongs to."""
-
     uid: str
     ext: str
     offset: int
@@ -48,7 +44,6 @@ class ChunkTransfer:
 
 
 def _check_receiving(u: dict[str, Any]) -> None:
-    """Raise 409 when upload u no longer takes chunks."""
     kind = u["status"]["kind"]
     if kind not in _RECEIVING:
         raise DomainError(409, "wrong-status", f"That file is {kind}.", status=kind)
@@ -57,7 +52,6 @@ def _check_receiving(u: dict[str, Any]) -> None:
 def _verify_and_write_chunk(
     meta: dict[str, Any], data: bytes, transfer: ChunkTransfer
 ) -> tuple[tuple[DomainError, str] | None, str | None]:
-    """Validate chunk digest, file header, write bytes, and finalize archive/hash on last chunk."""
     tmp, dest, ext = transfer.tmp, transfer.dest, transfer.ext
     if hashlib.sha256(data).hexdigest() != meta["sha256"]:
         raise DomainError(
@@ -120,10 +114,7 @@ def _verify_and_write_chunk(
 
 
 class UploadsTransferMixin:
-    """Chunk transfer pipeline and startup upload reconciliation."""
-
     def _chunk_target(self, pid, m):
-        """Validate chunk ownership, accepted/uploading status, total chunks, and concurrency."""
         self._writer(pid)
         u = self._upload(m["id"])
         if u["pid"] != pid:
@@ -143,7 +134,6 @@ class UploadsTransferMixin:
     def _chunk_repeat(
         self, pid: str, u: dict[str, Any], index: int, now: float
     ) -> dict[str, int] | None:
-        """Return the received count for a repeat, or None when piece index is next."""
         received = u["status"].get("received", 0)
         if index < received:
             return {"received": received}
@@ -158,7 +148,6 @@ class UploadsTransferMixin:
         return None
 
     def chunk_plan(self, pid, meta):
-        """Return expected chunk byte length or already-received count before reading body."""
         m = _chunk_meta(meta)
         with self._lock:
             u = self._chunk_target(pid, m)
@@ -166,7 +155,6 @@ class UploadsTransferMixin:
             return repeat or {"length": self._chunk_length(u, m["index"])}
 
     def upload_chunk(self, pid, meta, data):
-        """POST /api/upload/chunk: receive one ordered chunk, verifying hashes and file type."""
         m = _chunk_meta(meta)
         now = self.now()
         try:
@@ -283,7 +271,6 @@ class UploadsTransferMixin:
         return {"received": m["index"] + 1, "status": status_kind}
 
     def recover_uploads(self):
-        """Reconcile pending and accepted upload files on server startup; return deleted file count."""
         pending, accepted = self.uploads_dir / "pending", self.uploads_dir / "accepted"
         with self._lock:
             gone = {

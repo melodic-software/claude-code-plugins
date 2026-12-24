@@ -1,5 +1,3 @@
-"""Shared storage, locking, and I/O primitives for the planning interview surface."""
-
 from __future__ import annotations
 
 import contextlib
@@ -11,14 +9,12 @@ from collections.abc import Generator, Sequence
 from pathlib import Path
 from typing import IO, Any, NoReturn, cast
 
-HERE = Path(__file__).resolve().parent
-sys.dont_write_bytecode = True
-if str(HERE) not in sys.path:
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import schema as _schema  # noqa: E402
-from file_replace import replace_file  # noqa: E402
-from interview_store import SCHEMA_VERSION, load_json, save_json  # noqa: E402
+import schema as _schema
+from file_replace import replace_file
+from interview_store import SCHEMA_VERSION, load_json, save_json
 
 LOCK_NAME = "questions.json.lock"
 LOCK_SECONDS = 10
@@ -67,7 +63,6 @@ def warn(msg: str) -> None:
 
 
 def exit_with(code: int, msg: str) -> NoReturn:
-    """Print msg to stderr and exit with code, for the outcomes that are not a refusal."""
     print(msg, file=sys.stderr)
     sys.exit(code)
 
@@ -147,7 +142,6 @@ def write_text(path: str | Path, text: str) -> None:
 
 
 def replace_text(path: Path, text: str) -> None:
-    """Replace a user's document in one step; OSError when path stays held open."""
     try:
         replace_file(path, text)
     except RuntimeError as e:
@@ -179,8 +173,6 @@ def lock_seconds() -> float:
 
 @contextlib.contextmanager
 def sidecar_lock(d: Path, name: str = LOCK_NAME) -> Generator[None, None, None]:
-    """OS lock on questions.json.lock, a file never replaced, so os.replace on questions.json stays free.
-    Held once per command: never nest it (a second lock from the same process would wait on itself)."""
     timeout = lock_seconds()
     path = d / name
     if path.is_symlink():
@@ -210,5 +202,4 @@ def sidecar_lock(d: Path, name: str = LOCK_NAME) -> Generator[None, None, None]:
 
 
 def ledger_lock(path: Path) -> contextlib.AbstractContextManager[None]:
-    """The sidecar lock on `.<ledger name>.lock` beside a ledger, so two claims never interleave."""
     return sidecar_lock(path.parent, name=f".{path.name}.lock")

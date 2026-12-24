@@ -10,7 +10,6 @@ const ANSWER = "my private answer words", CHAT = "a private chat line", TEXT = "
 const CTX_KEYS = ["view", "tab", "qid", "round", "device", "browser", "viewport", "visualViewport", "build", "errors"];
 const q = (id, text) => ({ id, text, alternatives: [], dependsOn: [], purpose: "decide", format: { kind: "text" } });
 
-/** Before the page's scripts: a visualViewport the test shrinks by a 336 px keyboard, as WebKit does. */
 function fakeViewport() {
   const t = new EventTarget();
   let kb = 0;

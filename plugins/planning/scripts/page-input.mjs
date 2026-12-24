@@ -14,7 +14,6 @@ const MAX_ENTRIES = 50;
 
 export class PageInputError extends Error {}
 
-/** The choices a view kind's template declares: {choiceId: Set(optionId)}. */
 export function templateChoices(kind, root = PLUGIN_ROOT) {
   const html = readFileSync(join(root, VIEW_KINDS[kind].template), "utf8");
   const choices = {};
@@ -58,7 +57,6 @@ function checkEntry(entry, n, recordId, choices) {
   return entry;
 }
 
-/** Parse and check a pasted block for the record of view kind `kind`. Throws PageInputError. */
 export function parsePageInput(text, kind, { choices = templateChoices(kind) } = {}) {
   const lines = blockLines(text);
   if (lines.length === 0) throw new PageInputError("the page-input block is empty");

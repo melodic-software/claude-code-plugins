@@ -1,5 +1,3 @@
-"""Answers read from the page's event log, and the rules on what an answer counts for."""
-
 from __future__ import annotations
 
 from typing import Any
@@ -10,7 +8,6 @@ DECISIONS = {"accept", "alt", "own", "defer", "hedged", "reopen"}
 
 
 def is_handled(doc: dict[str, Any], seq: int) -> bool:
-    """Legacy handledSeq covers every seq up to it; `handled` lists single seqs."""
     return seq <= (doc.get("handledSeq") or 0) or seq in set(doc.get("handled") or [])
 
 
@@ -28,8 +25,6 @@ def unhandled_events(doc: dict[str, Any], r: dict[str, Any]) -> list[dict[str, A
 def proposal_answer(
     q: dict[str, Any] | None, events: list[dict[str, Any]] | None
 ) -> Any:
-    """For a question the propose op added: the `alt` of its latest live proposal event (accept,
-    edit or decline), or `pending` while none answers it. None for any other question."""
     if not (isinstance(q, dict) and q.get("proposed")):
         return None
     alts = [
@@ -43,8 +38,6 @@ def proposal_answer(
 
 
 def chain_end(qs: dict[str, Any], q: dict[str, Any]) -> Any:
-    """The id q's supersededBy chain ends at: each hop goes to a known question until one with no
-    supersededBy, or one already passed (a cycle). A first hop to an unknown id ends at that id."""
     seen, cur = {q.get("id")}, q
     while (nxt := cur.get("supersededBy")) in qs and nxt not in seen:
         seen.add(nxt)
@@ -77,10 +70,6 @@ def clear_hold(q: dict[str, Any]) -> None:
 
 
 def release_user_holds(doc: dict[str, Any], r: dict[str, Any]) -> None:
-    """Drop, in this loaded copy only, each `by: user` hold that the user has since answered: a
-    live accept, alt or own on the question with a seq above the hold's setAsideSeq, or, on a hold
-    with none (an imported one), an event stamped after its waitingSince. Claude's
-    `wait --clear` stays valid, and an undo of that answer brings the hold back."""
     events: list[dict[str, Any]] = r.get("events") or []
     for q in objects(doc.get("questions")):
         if (
@@ -145,12 +134,6 @@ def fold_decisions(events: list[dict[str, Any]]) -> dict[str, Any] | None:
 def rebuild_responses(
     events: list[dict[str, Any]],
 ) -> tuple[dict[str, Any], dict[str, list[dict[str, Any]]]]:
-    """Derive (responses, history) from the event log alone, replaying it in seq order.
-
-    Mirrors Hub.record and Hub._undo: an undo withdraws its target and restores the decision
-    before it from that event's own text. An event flagged withdrawn with no undo naming it
-    is skipped as a decision.
-    """
     responses: dict[Any, Any] = {}
     history: dict[str, list[dict[str, Any]]] = {}
     undone = {e.get("undoSeq") for e in events if e.get("kind") == "undo"}
@@ -191,9 +174,6 @@ def rebuild_responses(
 def open_prereqs(
     doc: dict[str, Any], r: dict[str, Any], q: dict[str, Any]
 ) -> list[str]:
-    """The ids in q's dependsOn still open, in dependsOn order: on the path (not archived,
-    superseded or a declined proposal) and held, or with no decision that counts. Call
-    release_user_holds first."""
     from exporters import latest_decision
 
     qs = {x.get("id"): x for x in objects(doc.get("questions"))}
@@ -216,7 +196,6 @@ def open_prereqs(
 
 
 def check_alt(q: dict[str, Any], kind: str, alt: Any) -> None:
-    """ValueError (400) unless `alt` names one of q's alternative keys (alt) or commitments (confirm)."""
     if kind == "alt":
         keys = {a.get("key") for a in objects(q.get("alternatives"))}
         if not (isinstance(alt, str) and alt in keys):
