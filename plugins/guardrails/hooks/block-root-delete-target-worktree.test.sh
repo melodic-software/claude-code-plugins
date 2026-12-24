@@ -34,6 +34,8 @@ echo s >"$RDT_D/staged/s"
 rdt_git "$RDT_D" add staged
 rdt_git "$RDT_D" update-index --assume-unchanged lib/b
 echo c >>"$RDT_D/lib/b"
+mkdir -p "$RDT_O/build/trees"
+rdt_git "$RDT_G/repo" worktree add -q "$RDT_O/build/trees/inner" -b inner || exit 1
 mkdir -p "$RDT_O/build/clone/.git" "$RDT_O/build/clone/docs" "$RDT_G/plain"
 
 rdt_own() {
@@ -69,6 +71,13 @@ a worktree of another repository|rm -rf ../foreign/build
 a folder that is no worktree|rm -rf ../plain/x
 a clone inside the worktree|rm -rf ../other/build/clone
 a path in a clone inside the worktree|rm -rf ../other/build/clone/docs
+an ignored folder that holds a registered worktree|rm -rf ../other/build/trees
+a parent of a folder that holds a registered worktree|rm -rf ../other/build
+a glob over changed files|rm -rf ../dirty/n*
+a glob over changed files after a cd|cd ../dirty && rm -rf s*
+a glob for the folder of a changed file|rm -rf ../dirty/*/n
+a brace list with one changed folder|rm -rf ../dirty/{node_modules,src}
+one clean and one changed folder|rm -rf ../dirty/node_modules ../dirty/new
 a write before the delete|echo x > ../other/node_modules/new && rm -rf ../other/node_modules
 a write after the delete|rm -rf ../other/node_modules && echo x > ../other/node_modules/new
 a tool before the delete|touch ../other/node_modules/x && rm -rf ../other/node_modules
