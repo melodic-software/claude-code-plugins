@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # test-scope: plugins/evals/skills/plugin-eval/scripts/run-validity.py plugins/evals/skills/plugin-eval/scripts/validity_case.py plugins/evals/skills/plugin-eval/scripts/denial_sandbox.py plugins/evals/skills/plugin-eval/scripts/denial_matchers.py plugins/evals/skills/plugin-eval/scripts/denial_extract.py plugins/evals/skills/plugin-eval/scripts/denial_report.py plugins/evals/skills/plugin-eval/scripts/validity_denials.py plugins/evals/skills/plugin-eval/scripts/model_id.py
-"""Focused unit tests for the extracted denial classifiers and check_denials."""
 
 from __future__ import annotations
 
@@ -607,8 +606,6 @@ class CaseFileScalarTest(unittest.TestCase):
 
 
 class RenamedCopyTest(unittest.TestCase):
-    """A plugin its manifest names evals, run from a directory with another name."""
-
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

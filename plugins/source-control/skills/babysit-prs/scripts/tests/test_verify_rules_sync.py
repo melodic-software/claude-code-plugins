@@ -2,11 +2,6 @@
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge.py plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge_async.py plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge_unattended.py
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_review_evidence.py plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/*
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/*.py
-"""The merge-queue pass check (`merge-holds.mjs` `verdictHold`) agrees with the
-Python verifier gate (`babysit_verify_evidence`) on which runs count as a pass.
-
-The run records are the gate suite's own forgeries and unfinished runs.
-"""
 
 from __future__ import annotations
 
@@ -79,9 +74,6 @@ def queue_should_count(label: str) -> bool:
 
 @needs_node
 class TheQueueCheckAndTheGateAgree(unittest.TestCase):
-    """ci-status's merge-queue pass check (merge-holds.mjs verdictHold)
-    counts a pass from the runs the gate counts."""
-
     def test_a_pass_counts_from_the_same_runs(self) -> None:
         counted = queue_counts(
             [gate.run(1, **overrides) for overrides in RUNS.values()]

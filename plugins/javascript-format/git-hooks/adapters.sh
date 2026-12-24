@@ -1,7 +1,7 @@
 #!/bin/sh
 # shellcheck shell=bash
 
-# shellcheck disable=SC2034 # read by resolve-tool.sh
+# shellcheck disable=SC2034  # false-positive: read by resolve-tool.sh
 RT_PLUGIN=javascript-format
 RT_IDS="typescript javascript json"
 RT_DRIFT_CONFIGS="biome.json biome.jsonc"
@@ -86,7 +86,7 @@ rt_adapter() {
   jf__detail "$JF_CONFIG_DIR" "$3"
   RT_ADAPTER=biome RT_TOOL=biome RT_DIR="$JF_CONFIG_DIR" RT_INSTALL="$JF_INSTALL"
   RT_CONFIGS="biome.json biome.jsonc"
-  # shellcheck disable=SC2016 # the command text sh -c expands, with RT_BIN and the files
+  # shellcheck disable=SC2016  # false-positive: the command text sh -c expands, with RT_BIN and the files
   case "$1" in
     format)
       RT_SCRIPT='unset BIOME_CONFIG_PATH; exec "$RT_BIN" check --write --linter-enabled=false --no-errors-on-unmatched -- "$@"'
@@ -152,7 +152,7 @@ rt_lint_index() {
   sub="${RT_DIR#"$RT_ROOT"}"
   sub="${sub#/}"
   local o s
-  # shellcheck disable=SC2086 # the flags split on spaces
+  # shellcheck disable=SC2086  # false-positive: the flags split on spaces
   o="$(cd "$base${sub:+/$sub}" && unset BIOME_CONFIG_PATH && "$RT_BIN" $JF_LINT_FLAGS -- "${1#"${sub:+$sub/}"}" 2>&1)"
   s=$?
   printf '%s\n' "$o" | sed -e "$JF_CONCISE"

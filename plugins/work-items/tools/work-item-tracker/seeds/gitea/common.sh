@@ -241,7 +241,7 @@ wit_gitea_require_ok() {
   esac
 }
 
-# shellcheck disable=SC2016,SC2034  # jq program — $sv/$bbc are jq args, not bash; used by verb scripts
+# shellcheck disable=SC2016,SC2034  # false-positive: jq program — $sv/$bbc are jq args, not bash; used by verb scripts
 readonly WIT_GITEA_NORMALIZE_PROGRAM="$WIT_JQ_DEF_UTC_TS"'
   def qualify(n): "gitea:" + (.repository.full_name // "") + "#" + (n | tostring);
   {

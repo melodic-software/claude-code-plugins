@@ -1,10 +1,5 @@
 # test-scope: plugins/session-flow/scripts/tests/fixtures/* plugins/session-flow/scripts/dialect.py plugins/session-flow/scripts/handoff_chain.py plugins/session-flow/scripts/claude_cli.py plugins/session-flow/scripts/handoff_fit.py plugins/session-flow/scripts/io_streams.py plugins/session-flow/scripts/plugin_paths.py plugins/session-flow/scripts/save_point*.py plugins/session-flow/scripts/tests/fixtures/claude-auth-status.json
 # test-scope: plugins/session-flow/scripts/tests/shape4_chain.py
-"""Where a role chain's standing-rules file lives. Expected values come from
-reference/structure.md ("Role chains: the standing-rules file"): a new chain
-writes `handoffs/standing-rules/<chain-root-stem>.md`, outside `archive/` and
-outside the direct-child `*-handoff-*.md` listing, and a chain written while the
-file lived at `archive/<chain-root-stem>/standing-rules.md` keeps reading it."""
 
 from __future__ import annotations
 
@@ -24,8 +19,6 @@ def legacy_rel(path: Path) -> str:
 
 
 def to_legacy(path: Path) -> Path:
-    """Rewrite a one-hop role chain into the layout written before the
-    standing-rules file left `archive/`."""
     handoffs = path.parent
     legacy = handoffs / legacy_rel(path)
     (handoffs / new_rel(path)).rename(legacy)

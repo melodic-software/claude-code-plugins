@@ -1,7 +1,3 @@
-"""Contract tests for tidy_work.py and the over-budget marker `save_point.py fill`
-leaves beside a handoff: the marker belongs to that handoff, leaves with it, and
-is never reported on its own."""
-
 from __future__ import annotations
 
 import test_tidy_work

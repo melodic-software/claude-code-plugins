@@ -355,7 +355,7 @@ assert_eq "a zero-match glob inside an eval fixture does not fail the gate" "0" 
 
 fm_rule() {
   mkdir -p "$1/.claude/rules"
-  # shellcheck disable=SC2059
+  # shellcheck disable=SC2059  # false-positive: the callers pass the whole format
   printf -- "$3" >"$1/.claude/rules/$2.md"
 }
 fm_repo="$(fixture_repo "src/a.ts")" || exit 2

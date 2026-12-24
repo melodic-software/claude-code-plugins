@@ -269,10 +269,10 @@ def _http_json(url, method="GET"):
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme not in ("http", "https"):
         raise ValueError(f"unsupported URL scheme: {parsed.scheme!r}")
-    request = urllib.request.Request(  # noqa: S310
+    request = urllib.request.Request(  # noqa: S310  # false-positive: only http and https URLs reach this
         url, data=b"" if method != "GET" else None, method=method
     )
-    with urllib.request.urlopen(request, timeout=BROWSER_WAIT_SECONDS) as response:  # noqa: S310
+    with urllib.request.urlopen(request, timeout=BROWSER_WAIT_SECONDS) as response:  # noqa: S310  # false-positive: only http and https URLs reach this
         return json.loads(response.read().decode())
 
 
@@ -322,7 +322,6 @@ def _decode_data_url(value):
 
 
 def _mux_audio(webm, wav, seconds, work):
-    """Return webm with wav looped under it, or None when ffmpeg is absent or cannot mux it."""
     if not shutil.which("ffmpeg"):
         print(
             "capture.py: scene.webm is video-only because ffmpeg is absent",
@@ -478,7 +477,7 @@ def capture_scene(
         port = server.server_address[1]
         page = f"http://127.0.0.1:{port}/{urllib.parse.quote(scene.name)}"
         log = log_path.open("w")
-        proc = subprocess.Popen(  # noqa: S603
+        proc = subprocess.Popen(  # noqa: S603  # false-positive: an argument list, no shell
             [
                 browser,
                 "--headless=new",

@@ -221,7 +221,7 @@ def retry_delay(headers, attempt):
     if seconds is not None:
         return min(max(seconds, 0.0), RETRY_AFTER_CAP_S)
     step = BACKOFF_S * 2 ** (attempt - 1)
-    return step / 2 + random.uniform(0, step / 2)  # noqa: S311  # non-cryptographic retry backoff jitter
+    return step / 2 + random.uniform(0, step / 2)  # noqa: S311  # false-positive: the wait before a retry is no secret
 
 
 @dataclass(frozen=True)
@@ -280,7 +280,7 @@ def call(
             },
         )
         try:
-            with urllib.request.urlopen(req, timeout=left) as r:  # noqa: S310  # fixed https://api.elevenlabs.io Request
+            with urllib.request.urlopen(req, timeout=left) as r:  # noqa: S310  # false-positive: the URL is a fixed https one
                 headers = getattr(r, "headers", None) or {}
                 return json.loads(r.read()), {
                     "request_id": headers.get("request-id"),
@@ -366,8 +366,6 @@ def _entry_text(entry):
 
 
 def _alignment(reply):
-    """(characters, starts, ends) from `alignment`, or `normalized_alignment` when that is all there is. Accepts the
-    documented arrays-in-a-dict shape and a list of per-character dicts."""
     a = reply.get("alignment") or reply.get("normalized_alignment")
     if isinstance(a, list):
         return (
@@ -489,7 +487,7 @@ def write_cache(entry, reply, meta, say=print):
         )
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump({"reply": reply, "meta": meta}, f)
-        os.replace(tmp, entry)  # noqa: PTH105  # test_elevenlabs patches elevenlabs.os.replace
+        os.replace(tmp, entry)  # noqa: PTH105  # outside-limit: test_elevenlabs patches elevenlabs.os.replace
         tmp = None
     except OSError as e:
         say(
@@ -578,7 +576,7 @@ def via_wrapper(argv: list[str], wrapper_raw: str) -> int:
     if not cmd:
         return 2
     try:
-        r = subprocess.run(  # noqa: S603  # validated argv-only key_wrapper command
+        r = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
             cmd, env={**os.environ, CHILD_VAR: "1"}, stderr=subprocess.PIPE, text=True
         )
     except OSError as e:

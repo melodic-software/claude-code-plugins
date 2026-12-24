@@ -1,6 +1,3 @@
-"""Contract tests for tidy_work.py's standing-rules files: one leaves with its chain's archive,
-and one whose chain has no handoff file on disk is an archive item kept until that archive goes."""
-
 from __future__ import annotations
 
 from pathlib import Path

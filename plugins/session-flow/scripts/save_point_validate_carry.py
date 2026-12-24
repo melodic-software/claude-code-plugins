@@ -279,7 +279,6 @@ def _retire_pointers(doc: Doc) -> list[str]:
 def _check_retire_pointers(
     doc: Doc, f: Findings, pred: Doc | None, ctx: ArchiveCheckContext
 ) -> None:
-    """Verify retire pointers in Review before you continue and its index."""
     review = doc.section("Review before you continue") or []
     reach = list(review)
     held = _index_pointer(doc)

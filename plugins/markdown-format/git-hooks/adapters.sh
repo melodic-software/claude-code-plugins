@@ -155,7 +155,7 @@ rt_adapter() {
   mf__detail "$MD_NEAREST" "$croot" "$root"
   RT_ADAPTER=markdownlint-cli2 RT_TOOL=markdownlint-cli2 RT_DIR="$root" RT_INSTALL="$MF_INSTALL"
   RT_CONFIGS="$RT_DRIFT_CONFIGS"
-  # shellcheck disable=SC2016 # the command text sh -c expands, with RT_BIN and the files
+  # shellcheck disable=SC2016  # false-positive: the command text sh -c expands, with RT_BIN and the files
   case "$1" in
     format) RT_SCRIPT='for f do set -- "$@" ":$f"; shift; done; exec "$RT_BIN" --no-globs ${MF_STD:+--config "$MF_STD"} --fix "$@"' ;;
     *) RT_SCRIPT='for f do set -- "$@" ":$f"; shift; done; exec "$RT_BIN" --no-globs ${MF_STD:+--config "$MF_STD"} "$@"' ;;

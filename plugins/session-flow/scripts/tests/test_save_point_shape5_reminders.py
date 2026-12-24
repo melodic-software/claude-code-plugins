@@ -1,11 +1,4 @@
 # test-scope: plugins/session-flow/scripts/tests/fixtures/* plugins/session-flow/scripts/dialect.py plugins/session-flow/scripts/handoff_chain.py plugins/session-flow/scripts/claude_cli.py plugins/session-flow/scripts/handoff_fit.py plugins/session-flow/scripts/io_streams.py plugins/session-flow/scripts/plugin_paths.py plugins/session-flow/scripts/save_point*.py plugins/session-flow/scripts/tests/fixtures/claude-auth-status.json plugins/session-flow/scripts/tests/shape4_chain.py
-"""Shape 5: `## Reminders` takes shape 4's `## Pending commands` place. Expected
-values come from reference/reminders.md ("Shape 5: Reminders"): one entry per line,
-`- [M<n>] <actor> · <trigger> · <what to do> · added h<k> <date>`, ids floored by
-`next_reminder_id`, an entry leaving only through `retire` (listed under
-`## Retired reminders` in the archive file), a shape-4 predecessor's Pending
-commands converted to `user · when now` reminders, and a closed handoff that
-still holds reminders warned about, not failed."""
 
 from __future__ import annotations
 

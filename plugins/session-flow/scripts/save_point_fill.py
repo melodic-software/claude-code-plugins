@@ -235,7 +235,6 @@ def _substitute_slots(
     optional: set[str],
     closing: int,
 ) -> list[str]:
-    """Replace all slot markers in `lines`, splitting values on `\\n` only."""
     out: list[str] = []
     for index, line in enumerate(lines):
         content, terminator = _line_parts(line)

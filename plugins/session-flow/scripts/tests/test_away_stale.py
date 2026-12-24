@@ -1,8 +1,4 @@
 # test-scope: plugins/session-flow/scripts/away_stale.py plugins/session-flow/hooks/away-gate.mjs plugins/session-flow/hooks/run-away-hook.sh plugins/session-flow/hooks/exec-bash.mjs plugins/session-flow/lib/python-probe.sh
-"""Expired away states and the stale-entry listing: an absence whose report-by time passed more
-than a day ago is silent in the gate and in away.py, a live absence decides as before, and
-`away.py stale` clears leftover entries only with --yes. Every run uses test_away's temp HOME,
-config dir and plugin data root."""
 
 from __future__ import annotations
 
