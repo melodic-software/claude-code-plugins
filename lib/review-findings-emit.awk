@@ -1,9 +1,3 @@
-# Shared review-findings emitter helpers (POSIX awk).
-# Load ahead of a producer's .awk program: awk -f review-findings-emit.awk -f <producer>.awk
-#
-# Expected awk variables for root stripping (all optional; empty strings are ignored):
-#   repo_root_pwd, repo_root, repo_root_alt
-
 function yaml_implicit_typed(s,   l) {
   l = tolower(s)
   if (l ~ /^(true|false|yes|no|on|off|null|~)$/) return 1

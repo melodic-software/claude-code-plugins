@@ -27,7 +27,6 @@ awk_eval() {
   V="$val" LC_ALL=C awk "$@" -f "$LIB_AWK" -f <(printf 'BEGIN { printf "%%s", %s(ENVIRON["V"]) }\n' "$fn") </dev/null
 }
 
-# Extract cant-fail-scan.sh's bash esc_cell and yaml_scalar into a clean subshell.
 CFS_HELPERS="$(awk '
   /^esc_cell\(\)/ { on=1 }
   on { print }
@@ -84,7 +83,6 @@ run_yaml_case "branch with quote and backslash" '#a\q"c' '"#a\\q\"c"'
 run_yaml_case "normal branch feat/x" "feat/x" "feat/x"
 run_yaml_case "normal branch main" "main" "main"
 
-# Path helpers: strip_root, relativize, is_absolute, has_dotdot_segment
 assert_eq "strip_root prefers repo_root_pwd" "src/a.sh" \
   "$(awk_eval strip_root "/pwd/root/src/a.sh" -v repo_root_pwd="/pwd/root" -v repo_root="/real/root" -v repo_root_alt="/alt/root")"
 assert_eq "strip_root falls back to repo_root" "src/a.sh" \
