@@ -56,6 +56,7 @@ class StubReader:
         issue_labels: tuple[str, ...] = ("agent-ready",),
     ) -> None:
         self.repo = REPO
+        self.branch = "main"
         self.agent_identity = BOT
         self.refusal = refusal
         self.issues = issues

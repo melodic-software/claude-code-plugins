@@ -127,9 +127,15 @@ models:
 """
 
 
+def parsed_status(text: str) -> policy.IssueStatusConfig:
+    status = _issue_status_config(text)
+    assert status is not None
+    return status
+
+
 def live_config() -> policy.IssueStatusConfig:
-    status = _issue_status_config(LIVE)
-    assert status is not None and status.error is None, status
+    status = parsed_status(LIVE)
+    assert status.error is None, status
     return status
 
 
@@ -478,16 +484,10 @@ class TheConfigBlock(unittest.TestCase):
             "    field-id: 48484079\n    bot-setters:\n"
             '      - id: 61\n        login: "other-bot[bot]"\n',
         )
-        self.assertEqual(
-            _issue_status_config(listed).bot_setters,  # type: ignore[union-attr]
-            ((61, "other-bot[bot]"),),
-        )
-        self.assertIsNone(_issue_status_config(SMALL).bot_setters)  # type: ignore[union-attr]
-        self.assertTrue(
-            _issue_status_config(  # type: ignore[union-attr]
-                listed.replace('        login: "other-bot[bot]"\n', "")
-            ).error
-        )
+        self.assertEqual(parsed_status(listed).bot_setters, ((61, "other-bot[bot]"),))
+        self.assertIsNone(parsed_status(SMALL).bot_setters)
+        without_login = listed.replace('        login: "other-bot[bot]"\n', "")
+        self.assertTrue(parsed_status(without_login).error)
 
     def test_the_live_block_style_setters_parse(self) -> None:
         status = live_config()
@@ -620,16 +620,14 @@ class TheConfigBlock(unittest.TestCase):
         config = PipelineConfig(
             SHA, "C2", "pr-merge", IDENTITY, None, (), None, issue_status=live_config()
         )
+        read_cached = policy._cached_config
         saved = json.loads(json.dumps(dataclasses.asdict(config)))
-        self.assertEqual(policy._cached_config(saved), config)
+        self.assertEqual(read_cached(saved), config)
         saved["issue_status"]["options"][0][0] = 84879216
-        self.assertIsNone(policy._cached_config(saved))
-        none = json.loads(
-            json.dumps(
-                dataclasses.asdict(dataclasses.replace(config, issue_status=None))
-            )
-        )
-        self.assertIsNone(policy._cached_config(none).issue_status)  # type: ignore[union-attr]
+        self.assertIsNone(read_cached(saved))
+        without_status = dataclasses.replace(config, issue_status=None)
+        saved = json.loads(json.dumps(dataclasses.asdict(without_status)))
+        self.assertEqual(read_cached(saved), without_status)
 
 
 def issue_node(number: int = 41, labels: list[str] | None = None) -> dict[str, Any]:
@@ -754,8 +752,8 @@ class TheLaneGate(StatusCase):
 
 class TheStatusLabels(unittest.TestCase):
     def test_the_field_decides_as_status_labels_does(self) -> None:
-        explicit = _issue_status_config(SMALL)
-        assert explicit is not None and explicit.error is None
+        explicit = parsed_status(SMALL)
+        assert explicit.error is None
         for state, names, want in (
             (None, ["status: ready", "bug"], ["bug"]),
             ("confirmed", ["status: ready"], ["status: confirmed"]),
@@ -798,7 +796,6 @@ class TheCappedClose(unittest.TestCase):
             "repository": {"issue": {"timelineItems": {"nodes": field_events or []}}}
         }
         reader = StubReader(issue_labels=labels)
-        reader.branch = "main"  # type: ignore[attr-defined]
         main = PipelineConfig(MAIN, "C2", "pr-merge", IDENTITY, None, (), None)
         with (
             mock.patch.object(ve.merge_policy, "pull_request", return_value=world.pr),
