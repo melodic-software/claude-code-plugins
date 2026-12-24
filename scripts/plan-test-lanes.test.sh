@@ -439,8 +439,6 @@ is "$(suites bash | tr '\n' ' ')" "plugins/a/a.test.sh plugins/b/b.test.sh " &&
   is "$(key windows_jobs)" '["win-b"]' && is "$(key windows_steps)" '["plugins/b/b.test.sh"]'
 check "beside an inert path, a path the list does not name still starts its Windows step" $?
 
-# Real repo inert list covers Markdown prose (*.md) so markdown-only diffs skip Windows
-# while keeping Linux suites and non-markdown Windows triggers intact.
 grep -qx '\*\.md' "$REPO_ROOT/scripts/test-windows-inert-paths.txt"
 check "repo test-windows-inert-paths.txt marks *.md as Windows-inert" $?
 
