@@ -1195,7 +1195,7 @@ function Probe($item, $source, [scriptblock]$get) {
     catch { [pscustomobject]@{ item = $item; found = $null; source = $source; checked = $null; error = $_.Exception.Message } }
 }
 function Tool($name) { if (-not (Get-Command $name -ErrorAction SilentlyContinue)) { throw "$name not on PATH" }; $name }
-function Get-DriverVersion { $smi = Tool $script:Smi; (& $smi --query-gpu=driver_version --format=csv,noheader | Select-Object -First 1).Trim() }
+function Get-DriverVersion { $smi = Tool $script:Smi; (& $smi --query-gpu=driver_version '--format=csv,noheader' | Select-Object -First 1).Trim() }
 function GhApi($path, $jq) {
     $gh = Tool $script:Gh
     $o = & $gh api $path --jq $jq 2>&1
