@@ -2787,10 +2787,10 @@ def test_shape3_chain_is_deterministic_and_a_successor_builds_on_it(tmp_path):
 
 
 def test_shape3_history_sees_live_amendments_and_not_retired_entries(tmp_path):
-    import resume_cases
+    import resume_history
 
     spec, chain = _shape3_chain(tmp_path)
-    turns = resume_cases.seed_history(spec, chain)
+    turns = resume_history.seed_history(spec, chain)
     seen = "\n".join(t["result"] for t in turns if t["role"] == "tool")
     assert BINDING.split("\n")[1] in seen
     assert SUPERSEDED not in seen and RETIRED_DECISION not in seen

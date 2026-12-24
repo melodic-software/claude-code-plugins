@@ -43,8 +43,8 @@ look for one in a default location. Then, with the Python 3.10+ interpreter from
 "$PY" "<plugin-root>/scripts/lane_legs.py" --sink "<sink>" <the run selection, as given>
 ```
 
-Its JSON lists each run (newest first) with its legs and each leg's transcript path; `--help`
-prints every field. Exit 2 is a usage or sink error: report its stderr line and stop. Exit 1 is no
+Its JSON lists each run (newest first) with its legs and each leg's transcript path; its docstring
+has every field. Exit 2 is a usage or sink error: report its stderr line and stop. Exit 1 is no
 match: name the selection and `unmatched`, and stop. List every `unmatched` reference in the
 report. A leg whose `transcript` is null was pruned by the sink's retention: it keeps its metrics
 row and is reported as metrics only, never as a failure to read.

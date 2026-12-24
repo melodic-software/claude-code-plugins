@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""List the lost-handoff candidates in recent transcripts, for /session-flow:find-handoff."""
+"""List the lost-handoff candidates in recent transcripts, for /session-flow:find-handoff.
+
+Exit: 0 scanned (possibly no candidates); 2 usage, an unreadable listing, or redaction rules that
+do not load.
+"""
 
 from __future__ import annotations
 

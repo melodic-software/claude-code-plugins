@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 
 import plugin_paths
 
-_PARSER = Path(plugin_paths.__file__).with_name("parse_transcript.py")
+_PARSER = Path(__file__).resolve().parents[3] / "scripts" / "parse_transcript.py"
 _FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 _PARSE_TIMEOUT_SECONDS = 300
 

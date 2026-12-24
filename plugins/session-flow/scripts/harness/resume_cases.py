@@ -25,7 +25,6 @@ from hop_chain import (
     frontmatter_value,
 )
 from resume_history import _section_span
-from resume_history import seed_history as seed_history
 
 HERE = Path(__file__).resolve().parent
 CASE_FILE = "resume-eval.json"

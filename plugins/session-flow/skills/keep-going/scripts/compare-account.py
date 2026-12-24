@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Compare the Claude account at a handoff with the account active now."""
+"""Compare the Claude account at a handoff with the account active now.
+
+Exit: 0 compared (state may be unknown); 2 usage error.
+"""
 
 from __future__ import annotations
 

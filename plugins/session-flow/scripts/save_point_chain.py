@@ -218,6 +218,7 @@ class HandoffChainMeta(NamedTuple):
 
 
 def handoff_chain_meta(path: Path) -> HandoffChainMeta:
+    """Public chain-membership and closure summary for one handoff document."""
     try:
         doc = parse_doc(path)
     except (OSError, UnicodeDecodeError):
@@ -262,6 +263,7 @@ def _readable_link(file: str) -> Link:
 
 
 def _american(items: list[tuple[str, str]], path: Path) -> list[str]:
+    """Each `(value, where)` value in American spelling, through one `typos` run."""
     fixed = []
     for (_, where), (value, applied) in zip(
         items,
@@ -278,6 +280,7 @@ def _american(items: list[tuple[str, str]], path: Path) -> list[str]:
 
 
 def _roll_back(written: list[tuple[Path, bytes | None]]) -> str:
+    """Give each file its earlier bytes back, or remove it when it had none; how that went, in words."""
     failed: list[str] = []
     for path, original in written:
         exc: OSError | None = None
@@ -311,6 +314,7 @@ def _git_origin(repo_root: Path) -> str | None:
 
 
 def origin_identity(remote_url: str | None, fallback: str) -> str:
+    """The remote URL with credential userinfo stripped; fallback when unknown."""
     if not remote_url:
         return fallback
     m = re.match(r"^([A-Za-z][A-Za-z0-9+.-]*)://([^/]*)(/.*)?$", remote_url)

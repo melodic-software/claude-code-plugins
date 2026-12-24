@@ -36,6 +36,8 @@ from typing import Any, NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import resume_cases
+import resume_history
 from harness_telemetry import (
     CLI_VERSION_UNKNOWN,
     EFFORT_LEVELS,
@@ -1645,8 +1647,6 @@ def _furnish_run(case: dict, run_dir: Path, cfg: RunConfig, gh_fixture: Any) -> 
 def seed_run(
     case: dict, run_dir: Path, base_repo: Path, cfg: RunConfig, arm: str
 ) -> dict:
-    import resume_cases
-
     call = cfg.runner
     run_dir.mkdir(parents=True, exist_ok=True)
     repo, bare = run_dir / RUN_REPO, run_dir / RUN_ORIGIN
@@ -1677,7 +1677,7 @@ def seed_run(
     )
     _furnish_run(case, run_dir, cfg, gh_fixture)
     sid = str(uuid.uuid4())
-    turns = resume_cases.seed_history(case, chain, repo, head=head)
+    turns = resume_history.seed_history(case, chain, repo, head=head)
     keydir = transcript_dir(repo, env)
     keydir.mkdir(parents=True, exist_ok=True)
     (keydir / f"{sid}.jsonl").write_text(
@@ -2177,7 +2177,7 @@ def _reader_workspace(
         str(copy_dir / RUN_WORKTREES),
     )
 
-    def rebase(path):
+    def rebase(path: Path | str) -> Path:
         return Path(str(path).replace(str(run_dir), str(copy_dir), 1))
 
     return {
@@ -2448,8 +2448,6 @@ def build_base(repo_root: Path, root: Path, cfg: RunConfig) -> Path:
 
 
 def load_cases(evals_dir: Path, names: list[str]) -> list[dict[str, Any]]:
-    import resume_cases
-
     found = sorted(path.parent for path in evals_dir.glob("re-*/resume-eval.json"))
     cases = [resume_cases.load_case(path) for path in found]
     return [case for case in cases if not names or case["name"] in names]
