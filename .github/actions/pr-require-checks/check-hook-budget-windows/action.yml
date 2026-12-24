@@ -29,6 +29,10 @@ runs:
     uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
     with:
       install-only: 'true'
+  - name: Install the pinned editorconfig-checker
+    uses: melodic-software/ci-workflows/.github/actions/editorconfig-checker@main
+    with:
+      install-only: 'true'
   - name: Read the Go and goimports pins the Linux job uses
     id: go_pins
     shell: bash
