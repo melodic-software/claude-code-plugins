@@ -87,9 +87,7 @@ def role_hop(
 
 
 def in_process(*argv: str) -> int:
-    module = _save_point_module()
-    args = module.build_parser().parse_args(list(argv))
-    return int(args.func(args))
+    return _save_point_module().main(list(argv))
 
 
 def fail_replace_onto(monkeypatch, target: Path) -> None:
