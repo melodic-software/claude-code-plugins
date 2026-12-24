@@ -25,7 +25,7 @@ Refresh on a gitleaks security release:
         --source-version <tag>
 
 Exit: 0 written (or counted, with --dry-run); 1 the source yields no usable rule; 2 usage, an
-unreadable source, or Python below 3.11 (`tomllib`).
+unreadable source, or Python below 3.12.
 """
 
 from __future__ import annotations
@@ -185,7 +185,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if sys.version_info < MIN_PYTHON:
         print(
-            f"vendor_gitleaks_rules.py needs Python 3.11+ (tomllib); this is {platform.python_version()}",
+            f"vendor_gitleaks_rules.py needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later; "
+            f"this is {platform.python_version()}",
             file=sys.stderr,
         )
         return 2

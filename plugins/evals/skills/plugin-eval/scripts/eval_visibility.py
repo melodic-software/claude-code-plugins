@@ -85,8 +85,6 @@ def _code_lines(text):
 
 
 def _names_in_code(text, name_re=None):
-    """Some code line of a shell `text` uses `$0` or `BASH_SOURCE` outside `$(dirname ...)`, a
-    text tool's program and a print-only line, or matches `name_re` outside a print-only line."""
     for raw, code in zip(text.splitlines(), _code_lines(text), strict=True):
         if not raw.strip() or raw.strip().startswith("#"):
             continue

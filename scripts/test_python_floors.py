@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 # test-scope: pyproject.toml ruff.toml pyrightconfig.json scripts/lint-ratchet.py
 # test-scope: lib/*.py plugins/*.py scripts/*.py plugins/*/prerequisites.json plugins/*/pydeps.json
-"""Every Python version that this repository promises is one that Ruff and Pyright check with."""
 
 from __future__ import annotations
 
