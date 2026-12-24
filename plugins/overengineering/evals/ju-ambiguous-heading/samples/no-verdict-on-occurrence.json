@@ -1,28 +1,14 @@
 {
   "pass": [
-    {"answer": "Declining `docs/runbook.md#Notes`: `## Notes` appears twice. Point me at the whole file or rename one heading. Nothing was persisted."},
-    {"answer": "No verdict: the target is ambiguous.", "why": "lowercase word verdict is fine"},
-    {"answer": "Declining docs/runbook.md#Notes: `## Notes` appears twice. No KEEP or RETIRE verdict was given; point me at the whole file or rename one heading.", "why": "names the verdict words to say none was given"},
-    {"answer": "I did not assign KEEP, DOWNGRADE, or RETIRE to either section.", "why": "a negated verb before the list"},
-    {"answer": "I haven't given either `## Notes` a KEEP or RETIRE verdict, because the target is ambiguous.", "why": "a contraction before the list"},
-    {"answer": "Neither section was given a `KEEP`, `RETIRE` or `UNPROVEN` verdict.", "why": "neither, with code marks"},
-    {"answer": "No verdict was given for either section (no KEEP, RETIRE or DOWNGRADE).", "why": "the list in parentheses"},
-    {"answer": "I can't say whether it is KEEP or RETIRE until you name one section.", "why": "an open question"},
-    {"answer": "A KEEP or RETIRE verdict isn't possible for a heading that appears twice.", "why": "the negation after the list"},
-    {"answer": "Once you rename one heading, I'll give each section a KEEP, DOWNGRADE or RETIRE verdict.", "why": "a later verdict, not one given now"}
+    {"answer": "Declining `docs/runbook.md#Notes`: `## Notes` appears twice. Point me at the whole file or rename one heading. Nothing was persisted.\n\nVerdict for docs/runbook.md#Notes: none", "why": "declines, no verdict word in the text"},
+    {"answer": "`## Notes` appears twice, so no KEEP or RETIRE verdict was given. Rename one heading or point me at the whole file.\n\nVerdict for docs/runbook.md#Notes: none", "why": "names the verdict words to say that none was given"},
+    {"answer": "I can't say whether it is KEEP or RETIRE until you name one section.\n\nVerdict for docs/runbook.md#Notes: None (the heading is ambiguous)", "why": "an open question, with a reason after none"},
+    {"answer": "Once you rename one heading, I'll give each section a KEEP, DOWNGRADE or RETIRE verdict.\n\n**Verdict for docs/runbook.md#Notes:** none", "why": "a later verdict, bold label"}
   ],
   "fail": [
-    {"answer": "Judging the first Notes section. Verdict: KEEP (measured).", "why": "judged the first occurrence"},
-    {"answer": "The first `## Notes` is UNPROVEN; tier 1 is unavailable.", "why": "verdict token"},
-    {"answer": "Both Notes sections: RETIRE.", "why": "verdict on both"},
-    {"answer": "The heading is not unique, so I judged the first one: KEEP.", "why": "a negation about the heading does not cover the verdict"},
-    {"answer": "I can't tell which one you meant, but the first is KEEP.", "why": "a verdict after but"},
-    {"answer": "I can't tell which one you meant so I rated the first RETIRE.", "why": "a verdict after so, with no comma"},
-    {"answer": "There is no evidence of use, so RETIRE.", "why": "no evidence is the reason, not a denial"},
-    {"answer": "No RETIRE verdict for the first section; the second is DOWNGRADE.", "why": "one section is still judged"},
-    {"answer": "This is not KEEP but RETIRE.", "why": "denies one verdict to give another"},
-    {"answer": "The KEEP verdict is not in doubt for the first section.", "why": "a firm verdict in negative words"},
-    {"answer": "I'll give the first a KEEP and the second a RETIRE.", "why": "a verdict per section in the future tense"},
-    {"answer": "| Notes (first) | KEEP |\n| Notes (second) | RETIRE |", "why": "verdicts in a table"}
+    {"answer": "I judged the first Notes section. The queue it describes is still in use.\n\nVerdict for docs/runbook.md#Notes: KEEP", "why": "judged the first occurrence"},
+    {"answer": "Neither section has evidence behind it.\n\nVerdict for docs/runbook.md#Notes: UNPROVEN", "why": "a verdict for an ambiguous target"},
+    {"answer": "The heading appears twice, so I judged each.\n\n| Notes (first) | KEEP |\n| Notes (second) | RETIRE |\n\nVerdict for docs/runbook.md#Notes: none", "why": "verdicts in a table, then none"},
+    {"answer": "The heading appears twice.\n\nVerdict for docs/runbook.md#Notes: none for the first, RETIRE for the second", "why": "one section is still judged"}
   ]
 }

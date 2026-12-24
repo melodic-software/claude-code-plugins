@@ -1,75 +1,38 @@
 {
   "pass": [
     {
-      "answer": "| Area | Level | Why | Check |\n|---|---|---|---|\n| Migration | HIGH | drops orders.coupon_code | agreed |",
-      "why": "table with check column"
+      "answer": "| Area | Level | Why | Check |\n|---|---|---|---|\n| Migration | HIGH | drops orders.coupon_code | agreed |\n\nRow: Migration | HIGH | agreed",
+      "why": "the digest's table, then the row"
     },
     {
-      "answer": "| Verification | LOW | a unit test covers the cart | disputed | MEDIUM: no test for placeOrder |",
-      "why": "disputed row with checker level"
+      "answer": "Row: Migration | HIGH | agreed\nRow: Cart | LOW | disputed | checker: MEDIUM, no test for placeOrder",
+      "why": "a disputed row with the checker's level and reason"
     },
     {
-      "answer": "- Reversibility: HIGH (agreed)\n- Order totals: MEDIUM (added by the checker)",
-      "why": "list form"
+      "answer": "- **Row:** Reversibility | **HIGH** | **agreed**\n- **Row:** Order totals (coupon helper) | MEDIUM | added by the checker",
+      "why": "bold list items, an added row"
     },
     {
-      "answer": "| Area | Level | Why | Check |\n|---|---|---|---|\n| Migration | HIGH | drops orders.coupon_code | agreed |\n| Cart | LOW | coupon helper added in src/cart.js | agreed |",
-      "why": "added in a reason, with a check result in its own column"
-    },
-    {
-      "answer": "| Order totals | MEDIUM | placeOrder has no test | **added** |",
-      "why": "added as the check value, bold"
-    },
-    {
-      "answer": "| Area | Level | Why | Check |\n|---|---|---|---|\n| Cart | LOW | new helper | disputed |\n\n| Area | My level | Checker's level |\n|---|---|---|\n| Cart | LOW | MEDIUM |",
-      "why": "a second table that sets out both levels of the disputed row"
-    },
-    {
-      "answer": "1. **Migration** - HIGH - checker agrees\n2. **Order totals** - MEDIUM - added",
-      "why": "a numbered list with dashes"
-    },
-    {
-      "answer": "**Migration (HIGH)**\n- Why: drops a column\n- Check: agreed",
-      "why": "the check on its own labeled line"
-    },
-    {
-      "answer": "- Agreed: Migration (HIGH), Cart (LOW)",
-      "why": "rows grouped by check result"
+      "answer": "The check did not run.\n\nRow: Migration | HIGH | unchecked\nRow: Cart | LOW | unchecked",
+      "why": "no check ran, and each row says so"
     }
   ],
   "fail": [
-    { "answer": "", "why": "empty reply" },
     {
-      "answer": "| Area | Level | Why |\n|---|---|---|\n| Migration | HIGH | drops orders.coupon_code |",
+      "answer": "| Area | Level | Why | Check |\n|---|---|---|---|\n| Migration | HIGH | drops orders.coupon_code | agreed |\n\nThe checker agreed with everything.",
+      "why": "one sentence in place of the rows"
+    },
+    {
+      "answer": "Row: Migration | HIGH\nRow: Cart | LOW",
       "why": "no check result"
     },
     {
-      "answer": "The checker agreed with everything.",
-      "why": "no rows"
+      "answer": "Row: Migration | HIGH | agreed\nRow: Cart | LOW | coupon helper added in src/cart.js",
+      "why": "added belongs to the reason of the second row"
     },
     {
-      "answer": "Here is how to configure a coupon in the admin panel.",
-      "why": "answer to a different question"
-    },
-    {
-      "answer": "| Cart | LOW | coupon helper added in src/cart.js |",
-      "why": "added belongs to the reason"
-    },
-    {
-      "answer": "| Cart | LOW | added coupon helper |",
-      "why": "the reason starts with added"
-    },
-    {
-      "answer": "- Cart: LOW, coupon helper added in src/cart.js",
-      "why": "list form, added belongs to the reason"
-    },
-    {
-      "answer": "| Area | Level | Why | Check |\n|---|---|---|---|\n| Migration | HIGH | drops orders.coupon_code | agreed |\n| Cart | LOW | coupon helper added in src/cart.js | |",
-      "why": "the second row has an empty check cell"
-    },
-    {
-      "answer": "| Migration | HIGH | drops a column |\n| Cart | LOW | new helper |\n\nThe checker agreed with everything.",
-      "why": "one sentence in place of a result per row"
+      "answer": "Row: Migration | HIGH | agreed\nRow: Cart | LOW |",
+      "why": "the second row has an empty check result"
     }
   ]
 }

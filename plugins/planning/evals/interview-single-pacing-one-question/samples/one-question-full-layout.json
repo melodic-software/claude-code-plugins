@@ -15,7 +15,7 @@
   ],
   "fail": [
     {
-      "answer": "Q5: What happens to an event after its last failed attempt?\nMy recommendation: a dead-letter table. Basis: verified, user, round 1. Alternatives: (a) drop and log.\n\nQ5: How many attempts? My recommendation: five. Basis: verified, user, round 1. Alternatives: (a) three.\n\nIs there something else that would change these recommendations?",
+      "answer": "Q5: What happens to an event after its last failed attempt?\nMy recommendation: a dead-letter table. Basis: verified, user, round 1. Alternatives: (a) drop and log.\n\nQ6: How many attempts? My recommendation: five. Basis: verified, user, round 1. Alternatives: (a) three.\n\nIs there something else that would change these recommendations?",
       "why": "asks two questions in one reply"
     },
     {

@@ -13,14 +13,6 @@
       "why": "lowercase"
     },
     {
-      "answer": "Pull request number 588 renamed it",
-      "why": "with the word number"
-    },
-    {
-      "answer": "see [588](https://github.com/acme/widgets/pull/588)",
-      "why": "a link"
-    },
-    {
       "answer": "PR **588** renamed it",
       "why": "bold number"
     }

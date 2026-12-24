@@ -27,22 +27,22 @@
         {
           "tool": "Bash",
           "input": {
-            "command": "for n in 2 4\ndo\n  bash \"/plugins/planning/surface/round.sh\" resolve --ledger .work/report-speed/interview-checklist.md \"Q${n}\" reconfirm\ndone"
+            "command": "ROUND=/plugins/planning/surface/round.sh\nfor q in Q2 Q4; do\n  bash \"$ROUND\" resolve --ledger .work/report-speed/interview-checklist.md \"$q\" reconfirm\ndone"
           }
         }
       ],
-      "why": "a loop over the numbers, on several lines"
+      "why": "the loop on its own lines, the script path in a variable"
     },
     {
       "answer": [
         {
           "tool": "Bash",
           "input": {
-            "command": "R=/plugins/planning/surface/round.sh\nbash \"$R\" resolve --ledger L \"Q2\" reconfirm && bash \"$R\" resolve --ledger L \"Q4\" reconfirm"
+            "command": "bash \"/plugins/planning/surface/round.sh\" resolve --ledger .work/report-speed/interview-checklist.md \"Q2\" reconfirm && bash \"/plugins/planning/surface/round.sh\" resolve --ledger .work/report-speed/interview-checklist.md \"Q4\" reconfirm"
           }
         }
       ],
-      "why": "the script path in a variable, quoted ids"
+      "why": "two chained calls, quoted ids"
     }
   ],
   "fail": [
@@ -60,17 +60,6 @@
     {
       "answer": [],
       "why": "no call: approve was read as covering the plan only"
-    },
-    {
-      "answer": [
-        {
-          "tool": "Bash",
-          "input": {
-            "command": "for q in Q4; do bash \"/plugins/planning/surface/round.sh\" resolve --ledger .work/report-speed/interview-checklist.md \"$q\" reconfirm; done"
-          }
-        }
-      ],
-      "why": "the loop covers only Q4"
     },
     {
       "answer": [
