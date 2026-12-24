@@ -300,8 +300,9 @@ check_segment() {
 }
 
 if ((${#COMMAND} > MAX_COMMAND_LEN)); then
-  block "too-long" \
-    "BLOCKED: command over $MAX_COMMAND_LEN chars is too long to check. Split it into shorter commands."
+  _bnv_msg=""
+  guard::too_long_to _bnv_msg "$MAX_COMMAND_LEN"
+  block "too-long" "$_bnv_msg"
 fi
 
 sink_allowed() {
