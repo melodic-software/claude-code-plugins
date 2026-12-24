@@ -3,7 +3,6 @@
 # Regenerate only to shrink (--tighten-baseline); never raise counts without a reason.
 plugins/guardrails/README.md	melodic-software/standards	1	names the one repository that STANDARDS_DIR stands for
 plugins/guardrails/git-hooks/commit-msg-convention.sh	melodic-software/standards	1	byte copy of the standards file, written by the standards sync; it names its source repository
-plugins/guardrails/git-hooks/content-scan.sh	melodic-software/standards.	2	byte copy of the standards file, written by the standards sync; it names its source repository
 plugins/guardrails/git-hooks/entries.json	melodic-software/claude-code-plugins	1	shipped default lefthook remote; install.mjs uses the installed marketplace's git URL when it has one
 plugins/guardrails/hooks/resolve-convention-pattern.sh	melodic-software/standards	1	byte copy of the standards file (scripts/standards-copies.txt); it names its source repository
 plugins/guardrails/hooks/resolve-convention-pattern.sh	melodic-software/standards.	2	byte copy of the standards file (scripts/standards-copies.txt); it names its source repository
