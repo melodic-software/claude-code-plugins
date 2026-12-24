@@ -39,6 +39,8 @@ $x="$env:TEMP\a"; New-Item -ItemType Directory "$x\in" >$null 2>&1; Set-Content 
 $x="$env:TEMP\a"; Set-Item -Path a.txt -Value $y; cd $x; Copy-Item a.txt,b.txt "$x\c"; Remove-Item $x -Recurse
 $x="$env:TEMP\a"; Get-ChildItem $x | Copy-Item -Destination build; & 'git' status > out.txt; Remove-Item $x -Recurse
 $x="$env:TEMP\a"; [IO.Directory]::Delete($x , $true)
+$x="$env:TEMP\a"; if((Get-ChildItem -Path $x -Filter *.log -Recurse -ErrorAction SilentlyContinue 2>$null).Count -eq 0){ Remove-Item $x -Recurse }; ls build
+$x="$env:TEMP\a"; Get-ChildItem "$x\*" -Exclude 'b' | Where-Object { $_.Name -like 'c*' } | Select-Object Name; Remove-Item $x -Recurse
 EOF
 
 while IFS='|' read -r name cmd; do
@@ -165,6 +167,18 @@ $b="$env:TEMP"; Get-Item ('vari'+'able:b') | Remove-Item; $x="$b\Users"; Remove-
 $v='env'; Set-Item "${v}:TEMP" 'C:\Users'; $x="$env:TEMP\Public"; Remove-Item $x -Recurse
 $x="$env:TEMP\a"; sal q sv; q x 'C:\Users'; Remove-Item $x -Recurse
 $x="$env:TEMP\a"; Set-Item alias:q ('s'+'v'); q x 'C:\Users'; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; (Get-Item ('vari'+'able:x')).Value='C:\Users'; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; (gi ('vari'+'able:x')).set_Value('C:\Users'); Remove-Item $x -Recurse
+$x="$env:TEMP\a"; $i=Get-Item ('vari'+'able:x'); $i.Value='C:\Users'; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; Get-Item ('vari'+'able:x') | ForEach-Object { $_.Value='C:\Users' }; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; Get-Item ('vari'+'able:x') | ForEach-Object set_Value 'C:\Users'; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; ('vari'+'able:x') | Get-Item | ForEach-Object { $_.Value='C:\Users' }; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; Get-ChildItem ('vari'+'able:') | Where-Object Name -eq x | ForEach-Object { $_.Value='C:\Users' }; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; Set-Location ('vari'+'able:'); (Get-Item x).Value='C:\Users'; [IO.Directory]::Delete($x,$true)
+$x="$env:TEMP\a"; $ExecutionContext.'InvokeProvider'.Item.Set(('vari'+'able:x'),'C:\Users'); Remove-Item $x -Recurse
+$x="$env:TEMP\a"; $ExecutionContext.('Invoke'+'Provider').Item.Set(('vari'+'able:x'),'C:\Users'); Remove-Item $x -Recurse
+$x="$env:TEMP\a"; ($ExecutionContext | ForEach-Object InvokeProvider).Item.Set(('vari'+'able:x'),'C:\Users'); Remove-Item $x -Recurse
+$x="$env:TEMP\a"; $m='Name'; $o.$m='b'; Remove-Item $x -Recurse
 EOF
 
 expect_both 'PS values: a known temp folder without a cwd blocks as today' 2 --tool PowerShell \

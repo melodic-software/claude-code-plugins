@@ -15,12 +15,12 @@ RDT_PV_DEPTH=8
 RDT_PV_NAME='[A-Za-z_][A-Za-z0-9_]*'
 RDT_PV_AUTO_RE='^(_|args|consolefilename|enabledexperimentalfeatures|error|event[a-z]*|executioncontext|false|foreach|home|host|input|is(coreclr|linux|macos|windows)|lastexitcode|matches|myinvocation|nestedpromptlevel|null|ofs|pid|profile|ps[a-z]*|pwd|sender|shellid|stacktrace|switch|this|true|[a-z]*preference)$'
 RDT_PV_ENV_RE='^(TEMP|TMP|TMPDIR|HOME|USERPROFILE|LOCALAPPDATA|APPDATA|PROGRAMDATA|PUBLIC|SYSTEMROOT|WINDIR|SYSTEMDRIVE)$'
-RDT_PV_RAW_RE='-variable|variable:|alias:|function:|psvariable|sessionstate|invoke-expression|junction|symboliclink|hardlink|mklink|currentdirectory|--%'
+RDT_PV_RAW_RE='-variable|variable:|alias:|function:|psvariable|sessionstate|executioncontext|runspace|invoke-expression|junction|symboliclink|hardlink|mklink|currentdirectory|--%'
 RDT_PV_WORD_RE='(^|[^a-z0-9_$-])(iex|invoke-command|icm|set-alias|sal|new-alias|nal|sv|nv|gv|clv|rv|param|class|workflow|configuration|new-psdrive|ndr|mount|data[[:space:]]+[a-z_][a-z0-9_]*|(function|filter)[[:space:]]+[^[:space:]({]+[[:space:]]*\()([^a-z0-9_-]|$)'
 RDT_PV_PARAM_RE='[[:space:]]-((out|error|warning|information|pipeline)v[a-z]*|[a-z]*variable|va(r[a-z]*)?|ov|ev|wv|iv|pv|p|pi[a-z]*)([[:space:]:]|$)'
 RDT_PV_SOURCE_RE=$'(^|[;{}(|&=\n])[[:space:]]*\\.[[:space:]"$({]'
 RDT_PV_JOIN_RE=$'(^|[;\n])[[:space:]]*(\\||&&|\\.[a-z_]+\\()'
-RDT_PV_CALL_RE='\[ref\]|(^|[[:space:],(])@[a-z_]|scriptblock\]|\.[[:space:]]*invoke'
+RDT_PV_CALL_RE='\[ref\]|(^|[[:space:],(])@[a-z_]|scriptblock\]|\.[[:space:]]*invoke|[]a-z0-9_)}"?]\.[[:space:]]*["$({]'
 RDT_PV_ENV_WRITE_RE='(^|[^$a-z{]|[^$][{])env:|environment(::|[]"'\''])'
 RDT_PV_MOVE_RE='(^|[^a-z0-9_$-])(set-location|sl|cd|chdir|push-location|pushd|pop-location|popd)([^a-z0-9_-]|$)'
 RDT_PV_COMPUTED_CALL_RE=$'(^|[^&>])&[[:space:]]*[$(]|(^|[;{}(|&=\n])[[:space:]]*[a-z0-9_.:/\\-]+"'
@@ -175,14 +175,10 @@ rdt_pv_call_names() {
 }
 
 rdt_pv_writes_known() {
-  local code="$RDT_PV_CODE" heads="$RDT_PV_WRITE|$RDT_PV_REMOVE" pre s head re
+  local code="$RDT_PV_CODE" heads="$RDT_PV_WRITE|$RDT_PV_REMOVE|$RDT_PV_LIST|$RDT_PV_MOVE" pre s head re
   local lead='(^|[^a-z0-9_$.-])' tail='([^a-z0-9_-]|$)' pipe='\|[[:space:]]*(&[[:space:]]*)?'
   local fed=$'(^|[;{}(|=\n])[[:space:]]*('"$RDT_PV_LIST"$')[[:space:]][^;{}|\n]*'"$pipe\$"
   local named='^[[:space:]]+(-[pld]|[^-[:space:];|&)}])'
-  re="$pipe($RDT_PV_REMOVE)$tail"
-  [[ ! "$code" =~ $re ]] || heads+="|$RDT_PV_LIST"
-  re="$lead($RDT_PV_WRITE|$RDT_PV_REMOVE)$tail"
-  [[ ! "$code" =~ $re ]] || heads+="|$RDT_PV_MOVE"
   re="$lead($heads)$tail"
   s="$code"
   pre=""
@@ -193,7 +189,7 @@ rdt_pv_writes_known() {
     if [[ "$pre" =~ $pipe$ ]]; then
       if [[ "|$RDT_PV_REMOVE|" == *"|$head|"* ]]; then
         [[ "$pre" =~ $fed ]] || return 1
-      elif [[ "|$RDT_PV_WRITE|" == *"|$head|"* ]]; then
+      else
         [[ "$s" =~ $named ]] || return 1
       fi
     fi
