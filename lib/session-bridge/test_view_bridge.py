@@ -16,6 +16,7 @@ import tempfile
 import threading
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -135,6 +136,22 @@ class TestPageAndToken(ViewCase):
             "POST", "/api/lease", {"action": "release"}, headers=watch, token=False
         )
         self.assertEqual(code, 200)
+
+    def test_a_lease_answer_cut_short_reads_as_no_lease(self):
+        answer = vb.ViewHandler.do_GET
+
+        def cut(handler):
+            if handler.path != "/api/lease":
+                return answer(handler)
+            handler.send_response(200)
+            handler.send_header("Content-Length", "100")
+            handler.end_headers()
+            handler.wfile.write(b"{")
+            handler.close_connection = True
+            return None
+
+        with unittest.mock.patch.object(vb.ViewHandler, "do_GET", cut):
+            self.assertIsNone(sb.watcher_lease(self.dir, vb.NAME))
 
     def test_the_watcher_token_does_not_open_actions(self):
         watch = {"X-View-Token": self.hub.watch_token}

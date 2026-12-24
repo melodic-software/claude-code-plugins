@@ -186,20 +186,20 @@ hd_are 'a body-nested here-doc is listed in source order' \
   $'cat <<E\n$(cat <<F\nf\nF\n)\nE\nbash <<G\ngit reset --hard\nG' '8 26 0 1 E|18 22 0 1 F|35 53 0 1 G'
 hd_are 'a backslash-quoted delimiter' $'cat <<\\E\nx\nE\n' '9 13 1 1 E'
 
-(
-  # shellcheck disable=SC2030,SC2031
-  declare -x LC_ALL=C.UTF-8
-  mb='é日'
-  before=${#mb}
-  # shellcheck disable=SC2016  # the substitution is the command text under test
-  hook::bash_parse_segments_shfmt 'echo $(x) é' :
-  now=$(declare -p LC_ALL 2>/dev/null)
-  if [[ "${#mb}" == "$before" && "$now" == 'declare -x LC_ALL="C.UTF-8"' ]]; then
-    ok "the caller's LC_ALL comes back"
-  else
-    fail "the caller's LC_ALL came back as [$now], \${#mb} $before -> ${#mb}"
-  fi
-)
+lc_was=$(declare -p LC_ALL 2>/dev/null)
+export LC_ALL=C.UTF-8
+mb='é日'
+before=${#mb}
+# shellcheck disable=SC2016  # the substitution is the command text under test
+hook::bash_parse_segments_shfmt 'echo $(x) é' :
+now=$(declare -p LC_ALL 2>/dev/null)
+if [[ "${#mb}" == "$before" && "$now" == 'declare -x LC_ALL="C.UTF-8"' ]]; then
+  ok "the caller's LC_ALL comes back"
+else
+  fail "the caller's LC_ALL came back as [$now], \${#mb} $before -> ${#mb}"
+fi
+unset LC_ALL
+eval "$lc_was"
 
 # shellcheck disable=SC2016  # the child shell expands these
 reader_child='source "$1/lib/hook-bash-parse.sh"; HOOK_BPS_TIMEOUT=$2; cb() { printf "CALLED\n"; }; PATH=$3; hook::bash_parse_segments_shfmt "git status" cb; printf "RETURNED\n"'

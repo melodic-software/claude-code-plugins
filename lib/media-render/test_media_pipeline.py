@@ -36,16 +36,6 @@ def png_size(path):
     return w, h
 
 
-def needs(flag, what):
-    if flag:
-        return lambda f: f
-    if REQUIRE:
-        return lambda _f: (
-            lambda self: self.fail(f"{what} missing and MEDIA_RENDER_REQUIRE_DEPS=1")
-        )
-    return unittest.skip(f"{what} not installed")
-
-
 class PureTest(unittest.TestCase):
     def test_a_failing_stitcher_reports_its_exit_code_and_stderr(self):
         cmd = f'"{sys.executable}" -c "import sys; sys.exit(\'boom\')"'
@@ -92,10 +82,14 @@ class PureTest(unittest.TestCase):
             media_size.plan_split([0, 30], 40, 4_000, 2_000)
 
 
-@needs(HAVE_FFMPEG, "ffmpeg and ffprobe")
+@unittest.skipUnless(HAVE_FFMPEG or REQUIRE, "ffmpeg and ffprobe not installed")
 class FfmpegTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        if not HAVE_FFMPEG:
+            raise AssertionError(
+                "ffmpeg or ffprobe missing and MEDIA_RENDER_REQUIRE_DEPS=1"
+            )
         source = Path(tempfile.mkdtemp())
         cls.addClassCleanup(shutil.rmtree, source, ignore_errors=True)
         cls.source_frames = []
@@ -338,8 +332,14 @@ class CaptureContractTest(unittest.TestCase):
             media_capture.paginate([], vp)
 
 
-@needs(HAVE_PLAYWRIGHT, "Playwright for Python")
+@unittest.skipUnless(HAVE_PLAYWRIGHT or REQUIRE, "Playwright for Python not installed")
 class CaptureTest(unittest.TestCase):
+    def setUp(self):
+        self.assertTrue(
+            HAVE_PLAYWRIGHT,
+            "Playwright for Python missing and MEDIA_RENDER_REQUIRE_DEPS=1",
+        )
+
     def test_capture_is_4k_and_blocks_network(self):
         import media_capture
 

@@ -31,6 +31,14 @@ test("bucket headings and their aliases map to one section each", () => {
   assert.equal(emit({ "Unrelated": { HIGH: [item("a")] } }).some((s) => s.type === "news"), false);
 });
 
+test("an EXTRAS heading and its Robotics tiers stay in the extras section", () => {
+  const tiers = { "Robotics HIGH": [item("h")], "Robotics MED": [item("m")], "Robotics LOW": [item("l")] };
+  for (const heading of ["EXTRAS", "EXTRAS — Robotics", "EXTRAS (Robotics, science, and novel applications)"]) {
+    const extras = inSection(emit({ [heading]: tiers }), "extras");
+    assert.deepEqual(extras.map((s) => [s.tier, ...titles(s)]), [["high", "h"], ["med", "m"], ["low", "l"]], heading);
+  }
+});
+
 test("tiers are sorted newest first with undated items leading", () => {
   const slides = emit({
     OpenAI: { HIGH: [item("none"), item("old", 1), item("new", 2)], LOW: [item("l-old", 1), item("l-new", 2)] },
