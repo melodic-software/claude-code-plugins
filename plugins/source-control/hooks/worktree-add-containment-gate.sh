@@ -38,7 +38,7 @@ COMMAND="${COMMAND//$'\r'/}"
 HOOK_CWD=$(printf '%s' "$INPUT" | jq -r '.cwd // empty' 2>/dev/null)
 HOOK_CWD="${HOOK_CWD//$'\r'/}"
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
+# shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
 git_unlocated() {
   (
     unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_CEILING_DIRECTORIES \
@@ -47,7 +47,7 @@ git_unlocated() {
   ) 2>/dev/null
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
+# shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
 repo_enclosing() {
   local target="$1" probe parent top inside gitdir
   probe="${target%/*}"
@@ -73,7 +73,7 @@ repo_enclosing() {
   return 1
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
+# shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
 configured_root() {
   local hint="$1" r=""
   if [[ -n "$hint" ]]; then
@@ -91,7 +91,7 @@ configured_root() {
   printf '%s' "$r"
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
+# shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
 block() {
   local target="$1" kind="$2" detail="$3" hint="$4" root
   root=$(configured_root "$hint")
@@ -105,13 +105,11 @@ block() {
   exit 2
 }
 
-# shellcheck disable=SC2329  # invoked indirectly as the hook::bash_parse_segments callback
+# shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls this by name
 check_segment() {
   local abs verdict kind detail
-  # shellcheck disable=SC2310  # the return status IS the verdict; abs is read only on 0
   worktree_add_target_to abs check_segment "$HOOK_CWD" "$@" || return 0
 
-  # shellcheck disable=SC2310  # the return status IS the verdict; output is read only on 0
   if verdict=$(repo_enclosing "$abs"); then
     kind="${verdict%%$'\n'*}"
     detail="${verdict#*$'\n'}"

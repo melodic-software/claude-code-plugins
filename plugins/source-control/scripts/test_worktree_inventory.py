@@ -1,6 +1,5 @@
 # test-scope: plugins/source-control/scripts/worktree-root-legacy.sh
 # test-scope: plugins/source-control/scripts/worktree-root-resolve.sh
-"""Private repository fixtures for report-only worktree inventory."""
 
 import hashlib
 import json

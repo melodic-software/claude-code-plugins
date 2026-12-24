@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034 # callers read IN_USE_VERIFY_ERR
+# shellcheck disable=SC2034 # outside-limit: only the scripts that source this file read IN_USE_VERIFY_ERR
 
 IN_USE_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 

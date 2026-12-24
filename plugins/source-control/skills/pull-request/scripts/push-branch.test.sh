@@ -273,8 +273,8 @@ check "pr-worktree: --pr --dir pushed that checkout's HEAD to the PR head branch
   "$(feat_b "$WORKDIR/pr-worktree/origin.git")" \
   "$(git -C "$wt_d" rev-parse HEAD)"
 for args in "--pr 42 extra" "--pr 42 --bogus" "feat/b extra" "--pr 42 feat/b" "--pr 42 --pr 43" "--dir"; do
-  # shellcheck disable=SC2086 # word-split on purpose: each entry is an argv.
-  stub_run $args
+  read -ra argv <<<"$args"
+  stub_run "${argv[@]}"
   check "pr-worktree: '$args' exits non-zero" "$(nonzero)" "nonzero"
   check "pr-worktree: '$args' is refused before any push" \
     "$([[ $ERR == *"push-branch.sh: "*"; not pushing"* ]] && echo refused || echo "$ERR")" "refused"
@@ -601,8 +601,8 @@ sync_run "$wc" --sync-stale-base
 check "sync, --sync-stale-base: exit 0" "$RC" "0"
 check "sync, --sync-stale-base: HEAD is a merge commit" "$(parents "$wc")" "3"
 for args in "--sync-stale-base --no-sync-stale-base" "--sync-stale-base --sync-stale-base"; do
-  # shellcheck disable=SC2086 # word-split on purpose: each entry is an argv.
-  sync_run "$wc" $args
+  read -ra argv <<<"$args"
+  sync_run "$wc" "${argv[@]}"
   check "sync, '$args': refused" "$RC" "1"
 done
 

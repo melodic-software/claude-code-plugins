@@ -1,6 +1,5 @@
 # shellcheck shell=bash
-# Two worktree roots holding landed, dirty, carried and locked worktrees; sourced, never run.
-# shellcheck disable=SC2034,SC2153,SC2154 # the suites and worktree-reap-test-fixtures.sh hold the other side
+# shellcheck disable=SC2153,SC2154 # outside-limit: the suites source worktree-reap-test-fixtures.sh first, which sets these names
 IFS=$'\t' read -r REPO ORIGIN < <(mkrepo_with_origin) || exit 2
 printf '*.env\n' >"$REPO/.gitignore"
 printf '*.env' >"$REPO/.worktreeinclude"

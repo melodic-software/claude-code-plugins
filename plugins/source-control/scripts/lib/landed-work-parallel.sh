@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034,SC2154,SC2329 # sourced by landed-work.sh which owns target arrays, WORKDIR, and helpers
+# shellcheck disable=SC2034,SC2154 # outside-limit: landed-work.sh, which sources this file, sets and reads the T_* arrays and WORKDIR
 
 write_kv() {
   local out="$1"

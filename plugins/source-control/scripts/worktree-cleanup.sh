@@ -456,7 +456,7 @@ else
   plugin_records_unreadable=true
 fi
 
-# shellcheck disable=SC2034 # DETAIL and held are populated/read by sourced lib/worktree-reap-facts.sh
+# shellcheck disable=SC2034 # outside-limit: only lib/worktree-reap-facts.sh, which this script sources, uses DETAIL
 declare -A FACT=() REGISTERED_PATHS=() DETAIL=() held=()
 set_fact() { FACT["$1|$3"]="$4"; }
 
@@ -838,7 +838,7 @@ for repo in "${repo_list[@]}"; do
           local res_file="$rm_res_dir/r.$idx"
           local rec_slug="" pre_fp="" guard_reason="" cur_touch=""
           [[ -f "$res_file" ]] && return 0
-          # shellcheck disable=SC1090
+          # shellcheck source=/dev/null
           if [[ ! -s "$rm_res_dir/rec.$idx.env" ]] || ! source "$rm_res_dir/rec.$idx.env" 2>/dev/null; then
             rm_result keep recovery-failed kept
             return 0

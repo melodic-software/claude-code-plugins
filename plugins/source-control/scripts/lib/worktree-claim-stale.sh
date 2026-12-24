@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034,SC2154 # sourced by worktree-claim.sh which owns shared CLI and worktree state
+# shellcheck disable=SC2154 # outside-limit: worktree-claim.sh, which sources this file, sets the options and worktree state
 
 TRANSCRIPT_SCAN=""
 TRANSCRIPTS=""
