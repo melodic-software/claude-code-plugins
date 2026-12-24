@@ -171,6 +171,18 @@ class DriftTests(unittest.TestCase):
                     )
                     self.assertIn("generate this file again", result.stderr)
 
+    def test_an_undefined_entity_under_an_external_dtd_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            result = run(
+                write(
+                    tmp,
+                    "undefined.xml",
+                    '<!DOCTYPE coverage SYSTEM "coverage-04.dtd"><coverage>&a;</coverage>',
+                )
+            )
+        self.assertEqual((result.returncode, result.stdout), (2, ""))
+        self.assertIn("undefined entity &a;: line 1", result.stderr)
+
     def test_a_dot_source_is_not_prefixed(self) -> None:
         body = (
             "<coverage><sources><source>.</source></sources><packages><package>"

@@ -45,11 +45,13 @@ and gates in `../../../scripts/rank-comment-targets.py`; its weights and exponen
 - Nagappan and Ball, *Use of Relative Code Churn Measures to Predict System Defect Density*, ICSE
   2005: churn relative to size predicts defects far better than absolute churn (R² 0.81 against
   0.05), so churn per line weighs most.
-- Shrikanth and Menzies, *Assessing Practitioner Beliefs about Software Defect Prediction*, ICSE-SEIP
-  2020: the number of commits predicts defects only sporadically, so it is not an input; the number
-  of owners replicated, so it is.
+- Shrikanth and Menzies, [Assessing Practitioner Beliefs about Software Defect Prediction](https://arxiv.org/abs/1912.10093),
+  ICSE-SEIP 2020: the number of commits predicts defects only sporadically, so it is not an input. A
+  small share of the lines from a file's owner has strong support, so owner diffusion is an input: 1
+  minus the top author's share of the commits, our own proxy.
 - Zimmermann and Nagappan, *Predicting Defects using Network Analysis on Dependency Graphs*, ICSE
   2008: dependencies find the code that developers call critical better than complexity does, so
   fan-in is an input.
-- Spinellis et al. 2026: 53.6% of hotspots are administrative files, so changelogs, lockfiles, CI
+- Muzammil, Ur Rehman, Kotti and Spinellis, [Source Code Hotspots](https://arxiv.org/abs/2602.13170),
+  MSR 2026: administrative changes account for 53.6% of the hotspots, so changelogs, lockfiles, CI
   workflows and similar files are dropped before the ranking.
