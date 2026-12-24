@@ -15,6 +15,7 @@ import sys
 import threading
 import time
 import unittest
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
@@ -35,6 +36,9 @@ from support import (
     call,
     connector,
     free_edge,
+    raw_exchange,
+    raw_head,
+    read_to_close,
     server_log,
     share,
     tmpdir,
@@ -58,40 +62,6 @@ PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
 PAST_WRITE: float = session.WRITE_INTERVAL + 0.05
 
 
-def raw_exchange(port, data, *, wait=5.0):
-    with socket.create_connection(("127.0.0.1", port), timeout=wait) as s:
-        s.sendall(data)
-        got, closed = b"", False
-        deadline = time.monotonic() + wait
-        while time.monotonic() < deadline:
-            s.settimeout(max(0.05, deadline - time.monotonic()))
-            try:
-                chunk = s.recv(65536)
-            except TimeoutError:
-                break
-            except ConnectionResetError:
-                closed = True
-                break
-            if not chunk:
-                closed = True
-                break
-            got += chunk
-        return got, closed
-
-
-def raw_head(port, line, headers=None):
-    fields = {"Host": f"127.0.0.1:{port}", **(headers or {})}
-    head = "".join(f"{k}: {v}\r\n" for k, v in fields.items())
-    return f"{line}\r\n{head}\r\n".encode("latin-1")
-
-
-def read_to_close(s):
-    got = b""
-    while chunk := s.recv(4096):
-        got += chunk
-    return got
-
-
 def status_and_headers(raw):
     head = raw.split(b"\r\n\r\n", 1)[0].decode("latin-1").split("\r\n")
     return int(head[0].split()[1]), dict(
@@ -99,14 +69,16 @@ def status_and_headers(raw):
     )
 
 
-def serve_app(case, d):
+def serve_app(case: unittest.TestCase, d: Path) -> server.App:
     app = server.App(d, watch_tunnel=False)
     app.serve()
     case.addCleanup(app.shutdown)
     return app
 
 
-def join_app(case, app, name, ip=None):
+def join_app(
+    case: unittest.TestCase, app: server.App, name: str, ip: str | None = None
+) -> tuple[str, dict[str, str]]:
     code, _, out = call(
         app.guest_port,
         "POST",
@@ -122,7 +94,7 @@ def join_app(case, app, name, ip=None):
     return out["pid"], {"X-Session-Secret": out["secret"]}
 
 
-def log_text(app):
+def log_text(app: server.App) -> str:
     for h in app.log.handlers:
         h.flush()
     return server_log(app.dir)
@@ -206,18 +178,22 @@ class ServerCase(unittest.TestCase):
     def post(self, path, body=None, headers=None):
         return call(self.port, "POST", path, {} if body is None else body, headers)
 
-    def join(self, name, ip=None):
+    def join(self, name: str, ip: str | None = None) -> tuple[str, dict[str, str]]:
         return join_app(self, self.app, name, ip)
 
-    def past_write(self):
+    def past_write(self) -> None:
         s = self.app.session
         with s._lock:
-            for key in s._last_write:
-                s._last_write[key] -= PAST_WRITE
+            last = s._last_write
+            for key in last:
+                last[key] -= PAST_WRITE
+
+    def tx(self) -> contextlib.AbstractContextManager[dict[str, Any]]:
+        return self.app.session._tx()
 
     def claude_from_before(self):
         pid, _ = self.join("Cee")
-        with self.app.session._tx() as st:
+        with self.tx() as st:
             st["people"][pid]["name"] = "Claude"
         return pid
 
@@ -1270,10 +1246,12 @@ class TestRateKeys(ServerCase):
 
 
 class TestRawRequests(ServerCase):
-    def request(self, line, headers=None, body=b""):
+    def request(
+        self, line: str, headers: Mapping[str, object] | None = None, body: bytes = b""
+    ) -> tuple[bytes, bool]:
         return raw_exchange(self.port, raw_head(self.port, line, headers) + body)
 
-    def join_head(self, length, **headers):
+    def join_head(self, length: int, **headers: str) -> bytes:
         return raw_head(
             self.port,
             "POST /api/join HTTP/1.1",
@@ -4368,7 +4346,7 @@ class TestUploads(ServerCase):
             h["X-File-Sha256"] = whole or hashlib.sha256(data).hexdigest()
         return h
 
-    def chunk_head(self, length, headers):
+    def chunk_head(self, length: int, headers: Mapping[str, object]) -> bytes:
         return raw_head(
             self.port,
             "POST /api/upload/chunk HTTP/1.1",
@@ -5116,7 +5094,7 @@ class TestDiscussion(ServerCase):
         self,
     ):
         t = time.time()
-        with self.app.session._tx() as st:
+        with self.tx() as st:
             st["discussions"]["Q1"] = [
                 {
                     "id": f"D{i}",
@@ -5409,7 +5387,7 @@ class TestGeneralAsk(RequestCase):
     ):
         asked = self.chat(self.owner, "@Claude where are we?")
         self.assertEqual(self.req(asked["request"])["msg"], asked["id"])
-        with self.app.session._tx() as st:
+        with self.tx() as st:
             st["chat"][:] = [m for m in st["chat"] if m["id"] == asked["id"]]
             st["chat"][0].pop("request")
         self.answer(asked["request"], "Halfway.")
@@ -5657,7 +5635,7 @@ class TestGeneralAsk(RequestCase):
         self.assertEqual(
             [x["request"] for x in again.state["results"]["session"]], [rid]
         )
-        with self.app.session._tx() as st:
+        with self.tx() as st:
             st["results"]["Q1"] = st["results"].pop("session")
             self.assertIn(
                 "names another place", " ".join(session.cross_field_errors(st))

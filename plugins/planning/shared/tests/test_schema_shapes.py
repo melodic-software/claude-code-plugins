@@ -39,11 +39,11 @@ def fixture(name):
     return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
 
 
-def state_error(state):
+def state_error(state: dict[str, Any]):
     return schema.first_error(state, STATE)
 
 
-def op_error(op):
+def op_error(op: dict[str, Any]):
     return schema.first_error({"ops": [op]}, OPS)
 
 
@@ -122,7 +122,7 @@ class TestOptionCounts(unittest.TestCase):
             rows[kind] = (self.WORDS[least], self.WORDS[most])
         return rows
 
-    def bounds(self, fmt):
+    def bounds(self, fmt: dict[str, Any]) -> dict[str, tuple[int, int]]:
         return {
             b["properties"]["kind"]["enum"][0]: (
                 b["properties"]["options"]["minItems"],
