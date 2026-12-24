@@ -139,7 +139,7 @@ STOPWORDS = frozenset(
 
 WORD_RE = re.compile(r"[a-z0-9]+(?:'[a-z]+)?")
 HEADING_RE = re.compile(r"^(#{2,6})\s+(.+?)\s*$")
-FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
+FENCE_RE = re.compile(r"^\s*(`{3,}(?!.*`)|~{3,})(.*)$")
 BULLET_RE = re.compile(r"^(\s*)[-*+]\s+")
 SENTENCE_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z*\"'`])")
 

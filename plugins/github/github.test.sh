@@ -24,10 +24,10 @@ ok() {
 }
 
 sweep() {
-  local ok_msg="$1" fail_msg="$2" hits
+  local ok_msg="$1" fail_msg="$2" hits rc=0
   shift 2
-  hits=$(grep "$@" || true)
-  if [[ -z "$hits" ]]; then
+  hits=$(grep "$@" 2>&1) || rc=$?
+  if ((rc == 1)); then
     ok "$ok_msg"
   else
     fail "$fail_msg"$'\n'"$hits"
@@ -55,12 +55,8 @@ sweep "D4: no scope names in shipped prose" "scope token in shipped prose:" \
   -r -E -i -n "admin:(org|enterprise)|read:(org|user|packages)|write:(org|packages)|manage_billing|repo:status" \
   "$PLUGIN_DIR" --include='*.md'
 
-hits=$(grep -riEn "melodic|medley|github-iac|pulumi" "$PLUGIN_DIR" --include='*.md' || true)
-if [[ -z "$hits" ]]; then
-  ok "agnosticism: no publisher/org/tool assumptions in prose"
-else
-  fail "agnosticism violation:"$'\n'"$hits"
-fi
+sweep "agnosticism: no publisher/org/tool assumptions in prose" "agnosticism violation:" \
+  -riEn "melodic|medley|github-iac|pulumi" "$PLUGIN_DIR" --include='*.md'
 
 canonical_areas=(
   rulesets

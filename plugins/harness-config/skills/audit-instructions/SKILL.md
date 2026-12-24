@@ -17,6 +17,8 @@ Report-only audit of locally-owned Claude Code instruction surfaces against **cu
 
 Relative `context/`, `reference/`, and `scripts/` paths live under `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/`. Open plugin files by exact `${CLAUDE_PLUGIN_ROOT}` path with one Read each (never `cat`/`sed`/`head`, never Glob/Grep on the plugin dir: sandboxes deny plugin-dir Globs and recursive greps pin Windows CPUs).
 
+In those files `<skill-dir>` is `${CLAUDE_SKILL_DIR}`, `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`, and the plugin data directory is `${CLAUDE_PLUGIN_DATA}`.
+
 ## Read-only contract
 
 Report-only, no `--fix`; every diff is human-gated and a clean audit is valid. `disallowed-tools: Edit, NotebookEdit` narrows the accident surface but is **instruction-held, not mechanical**: `Write` stays for lane/Phase D reports under `runs/<state-key>/<run-id>/`, and `Bash` stays for pre-scans, `lane-runs.sh`, `run-state.sh`, and `persist-report.sh`; either can mutate read files, so never describe this as a guarantee. Treat the restriction as clearing on the operator's next message ([skills frontmatter reference](https://code.claude.com/docs/en/skills#frontmatter-reference)). `audit-prompting-postures` states the same contract.
