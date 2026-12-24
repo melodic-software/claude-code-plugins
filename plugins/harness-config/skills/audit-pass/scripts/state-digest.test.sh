@@ -16,12 +16,6 @@ source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 assert_ne() {
   if [[ "$2" != "$3" ]]; then pass "$1"; else fail "$1" "expected a difference, both were: $2"; fi
 }
-assert_not_contains() {
-  case "$2" in
-    *"$3"*) fail "$1" "expected NOT to contain: $3" ;;
-    *) pass "$1" ;;
-  esac
-}
 
 run() { bash "$SCRIPT" "$@"; }
 

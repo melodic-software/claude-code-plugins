@@ -272,12 +272,11 @@ for name in python3 python py; do
   printf '#!/usr/bin/env bash\nexit 1\n' >"$NO_PYTHON/$name"
   chmod +x "$NO_PYTHON/$name"
 done
-floor="$(sed -n 's/^MIN_PYTHON = (\([0-9]*\), \([0-9]*\)).*/\1.\2/p' "$PLUGIN_ROOT/scripts/report.py")"
 err="$(PATH="$NO_PYTHON:$PATH" bash "$SCRIPT" --all "$SOURCES" 2>&1 >/dev/null)"
 rc=$?
 assert_eq "no Python exits 2" 2 "$rc"
 assert_eq "no Python prints the prerequisite line" \
-  "audit-size.sh: Python ${floor}+ not found (tried python3, python, py -3); it is a required prerequisite" "$err"
+  "audit-size.sh: Python 3.9+ (3.12+ on Windows) not found (tried python3, python, py -3): install it from https://www.python.org/downloads/ and run again" "$err"
 
 provenance="$("$PY" -c '
 import json, sys

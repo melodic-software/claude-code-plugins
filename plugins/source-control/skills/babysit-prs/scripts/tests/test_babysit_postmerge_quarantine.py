@@ -45,7 +45,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import babysit_merge_policy as policy  # noqa: E402  (follows the git-env clear above)
 import babysit_merge_policy_history as policy_history  # noqa: E402
 import babysit_postmerge as pm  # noqa: E402
-from babysit_postmerge_models import Quarantine  # noqa: E402
+from babysit_postmerge_models import PostMergeVerdict, Quarantine  # noqa: E402
 from test_babysit_postmerge import (  # noqa: E402
     FIXTURES,
     FORK_SHA,
@@ -206,6 +206,10 @@ class AffectedBase(CheckCase):
     def posts(self) -> list[list[str]]:
         return [c for c in self.gh.writes() if "POST" in c]
 
+    def assert_flaky_quarantined(self, verdict: PostMergeVerdict) -> None:
+        self.assertEqual(verdict.failures, ())
+        self.assertEqual(verdict.quarantines, (Quarantine(FLAKY, SIGHTING, LATER_SHA),))
+
 
 class AffectedSet(AffectedBase):
     def test_a_newer_green_run_on_a_commit_not_on_main_is_ignored(self) -> None:
@@ -216,8 +220,7 @@ class AffectedSet(AffectedBase):
         )
         self.red_dispatch(bash_log((FLAKY, False), (TOUCHED, True)))
         verdict = self.check()
-        self.assertEqual(verdict.failures, ())
-        self.assertEqual(verdict.quarantines, (Quarantine(FLAKY, SIGHTING, LATER_SHA),))
+        self.assert_flaky_quarantined(verdict)
         self.affected_calls.assert_called_once_with(OTHER_SHA, LATER_SHA)
 
     def test_an_unrelated_red_suite_files_a_quarantine_issue_and_does_not_demote(
@@ -225,10 +228,7 @@ class AffectedSet(AffectedBase):
     ) -> None:
         self.red_dispatch(bash_log((FLAKY, False), (TOUCHED, True)))
         verdict = self.check()
-        self.assertEqual(verdict.failures, ())
-        self.assertEqual(
-            verdict.quarantines, (pm.Quarantine(FLAKY, SIGHTING, LATER_SHA),)
-        )
+        self.assert_flaky_quarantined(verdict)
         self.affected_calls.assert_called_once_with(OTHER_SHA, LATER_SHA)
 
         report = self.remediate(verdict)
@@ -269,10 +269,7 @@ class AffectedSet(AffectedBase):
             bash_log((FLAKY, False)), first=bash_log((OTHER_SUITE, False))
         )
         verdict = self.check()
-        self.assertEqual(verdict.failures, ())
-        self.assertEqual(
-            verdict.quarantines, (pm.Quarantine(FLAKY, SIGHTING, LATER_SHA),)
-        )
+        self.assert_flaky_quarantined(verdict)
 
     def test_a_leg_that_passed_outright_on_attempt_1_is_excused(self) -> None:
         self.red_dispatch(bash_log((FLAKY, False)))
@@ -281,10 +278,7 @@ class AffectedSet(AffectedBase):
             {"id": 111, "name": "Test Bash (0)", "conclusion": "success", "steps": []},
         ]
         verdict = self.check()
-        self.assertEqual(verdict.failures, ())
-        self.assertEqual(
-            verdict.quarantines, (pm.Quarantine(FLAKY, SIGHTING, LATER_SHA),)
-        )
+        self.assert_flaky_quarantined(verdict)
 
     def test_a_leg_skipped_on_attempt_1_shows_no_pass(self) -> None:
         self.red_dispatch(bash_log((FLAKY, False)))
@@ -320,10 +314,7 @@ class AffectedSet(AffectedBase):
         self.red_at_green(log)
         self.red_dispatch(log, first=log)
         verdict = self.check()
-        self.assertEqual(verdict.failures, ())
-        self.assertEqual(
-            verdict.quarantines, (pm.Quarantine(FLAKY, SIGHTING, LATER_SHA),)
-        )
+        self.assert_flaky_quarantined(verdict)
 
     def test_another_suite_red_at_the_green_commit_excuses_nothing(self) -> None:
         log = bash_log((FLAKY, False))
@@ -639,6 +630,11 @@ class JudgeRunCli(AffectedBase):
                 code = pm.main(argv)
         return code, json.loads(out.getvalue())
 
+    def judge_baseline(self) -> tuple[int, dict[str, Any]]:
+        with mock.patch.object(pm, "datetime", wraps=datetime) as clock:
+            clock.now.return_value = datetime(2026, 10, 12, 11, 0, tzinfo=UTC)
+            return self.judge(baseline=("Test Bash (0)",))
+
     def test_an_out_of_set_failure_exits_0_and_files_the_issue(self) -> None:
         code, report = self.judge("Test Bash (0)")
         self.assertEqual(code, 0)
@@ -686,16 +682,12 @@ class JudgeRunCli(AffectedBase):
 
     def test_an_expired_quarantine_on_a_baseline_check_exits_1(self) -> None:
         self.quarantine_issue(FLAKY, "2026-10-04T10:00:00Z")
-        with mock.patch.object(pm, "datetime", wraps=datetime) as clock:
-            clock.now.return_value = datetime(2026, 10, 12, 11, 0, tzinfo=UTC)
-            code, report = self.judge(baseline=("Test Bash (0)",))
+        code, report = self.judge_baseline()
         self.assertEqual((code, report["demoting"]), (1, ["Test Bash (0)"]))
 
     def test_a_live_quarantine_on_a_baseline_check_exits_0(self) -> None:
         self.quarantine_issue(FLAKY, "2026-10-10T10:00:00Z")
-        with mock.patch.object(pm, "datetime", wraps=datetime) as clock:
-            clock.now.return_value = datetime(2026, 10, 12, 11, 0, tzinfo=UTC)
-            code, report = self.judge(baseline=("Test Bash (0)",))
+        code, report = self.judge_baseline()
         self.assertEqual((code, report["demoting"]), (0, []))
 
 

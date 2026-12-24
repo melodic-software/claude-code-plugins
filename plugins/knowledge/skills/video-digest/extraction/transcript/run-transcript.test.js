@@ -84,6 +84,12 @@ function mockAcquiredEnvelope(entries, metadata = METADATA) {
   });
 }
 
+async function runToOutput(url = VIDEO_URL) {
+  const code = await runTranscriptCli(["node", "run-transcript.js", url]);
+  expect(code).toBe(0);
+  return JSON.parse(captured.stdout.join(""));
+}
+
 describe("runTranscriptCli envelope consumption", () => {
   beforeEach(async () => {
     workRoot = await fs.mkdtemp(path.join(os.tmpdir(), "transcript-envelope-root-"));
@@ -104,10 +110,7 @@ describe("runTranscriptCli envelope consumption", () => {
     const vttPath = await writeVtt("7zZy1QTvokM.en.vtt");
     mockAcquiredEnvelope([captionEntry(vttPath)]);
 
-    const code = await runTranscriptCli(["node", "run-transcript.js", VIDEO_URL]);
-    expect(code).toBe(0);
-
-    const output = JSON.parse(captured.stdout.join(""));
+    const output = await runToOutput();
     expect(output.entryCount).toBe(1);
     expect(output.videoSlug).toBe("fixture-video-7zZy1QTvokM");
     expect(output.captionRung).toBe("manual-en");
@@ -125,10 +128,7 @@ describe("runTranscriptCli envelope consumption", () => {
     const vttPath = await writeVtt("7zZy1QTvokM.en.vtt");
     mockAcquiredEnvelope([captionEntry(vttPath)]);
 
-    const code = await runTranscriptCli(["node", "run-transcript.js", VIDEO_URL]);
-    expect(code).toBe(0);
-
-    const output = JSON.parse(captured.stdout.join(""));
+    const output = await runToOutput();
     expect(output.transcripts).toHaveLength(1);
     for (const row of output.transcripts) expect(row).not.toHaveProperty("cues");
   });
@@ -147,10 +147,7 @@ describe("runTranscriptCli envelope consumption", () => {
       { id: "1001551417340022785", title: "Fixture Post", description: "" },
     );
 
-    const code = await runTranscriptCli(["node", "run-transcript.js", xUrl]);
-    expect(code).toBe(0);
-
-    const output = JSON.parse(captured.stdout.join(""));
+    const output = await runToOutput(xUrl);
     expect(output.transcriptPath).toBeNull();
     expect(output.transcriptStrategy).toBeNull();
     expect(output.transcriptDegradation).toContain("no captions were selected");
@@ -171,10 +168,7 @@ describe("runTranscriptCli envelope consumption", () => {
   it("consumes a 0-entry envelope as a well-formed metadata-only slice", async () => {
     mockAcquiredEnvelope([]);
 
-    const code = await runTranscriptCli(["node", "run-transcript.js", VIDEO_URL]);
-    expect(code).toBe(0);
-
-    const output = JSON.parse(captured.stdout.join(""));
+    const output = await runToOutput();
     expect(output.entryCount).toBe(0);
     expect(output.transcriptPath).toBeNull();
     expect(output.captionRung).toBeNull();
@@ -198,10 +192,7 @@ describe("runTranscriptCli envelope consumption", () => {
     };
     mockAcquiredEnvelope([captionEntry(first), primaryWithMedia, captionEntry(third)]);
 
-    const code = await runTranscriptCli(["node", "run-transcript.js", VIDEO_URL]);
-    expect(code).toBe(0);
-
-    const output = JSON.parse(captured.stdout.join(""));
+    const output = await runToOutput();
     expect(output.entryCount).toBe(3);
     expect(output.captionRung).toBe("manual-en");
     expect(output.captionPath).toBe(second);

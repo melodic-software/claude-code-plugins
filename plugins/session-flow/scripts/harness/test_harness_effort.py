@@ -44,7 +44,7 @@ def _make_fake_popen(
     captured_envs: list[dict[str, str]] | None = None,
     stdout: str = "",
     stderr: str = "",
-    timeout: bool = False,
+    times_out: bool = False,
 ) -> type[Any]:
     class FakePopen:
         pid = 99999
@@ -59,13 +59,48 @@ def _make_fake_popen(
             self, _prompt: str = "", timeout: float | None = None
         ) -> tuple[str, str]:
             del timeout
-            if timeout_flag:
+            if times_out:
                 raise subprocess.TimeoutExpired(cmd=captured_cmds[-1], timeout=900)
             self.returncode = 0
             return stdout, stderr
 
-    timeout_flag = timeout
     return FakePopen
+
+
+def _run_live_hop(
+    root: Path,
+    popen: type[Any],
+    argv: tuple[str, ...] = (),
+    version: tuple[int, int, int] = (2, 1, 353),
+) -> dict[str, Any]:
+    plugin = root / "plugin"
+    plugin.mkdir()
+    fixture = root / "fixture"
+    (fixture / ".work").mkdir(parents=True)
+    cfg = hop_chain.build_parser().parse_args(
+        ["--model", "claude-opus-5-5", "--plugin-dir", str(plugin), *argv]
+    )
+    with (
+        mock.patch.object(hop_chain.shutil, "which", return_value="/fake/claude"),
+        mock.patch.object(claude_cli, "_CLAUDE_VERSION_CACHE", version),
+        mock.patch.object(hop_chain, "NATIVE_WINDOWS", False),
+        mock.patch.object(hop_chain.subprocess, "Popen", popen),
+    ):
+        runner = cast(Any, hop_chain.live_runner(cfg))
+        return cast(
+            dict[str, Any],
+            runner(
+                hop_chain.HopCall(
+                    run=1,
+                    hop=1,
+                    session_id="sid-1",
+                    prompt="hello",
+                    fixture=fixture,
+                    projects_root=root / "projects",
+                    plugin_dir=plugin,
+                )
+            ),
+        )
 
 
 @dataclass(frozen=True)
@@ -199,33 +234,7 @@ class HopChainEffortTests(unittest.TestCase):
 
     def test_json_output_that_is_not_an_object_is_an_unparsable_hop(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            cfg = hop_chain.build_parser().parse_args(
-                ["--model", "claude-opus-5-5", "--plugin-dir", str(root)]
-            )
-            (root / ".work").mkdir()
-            with (
-                mock.patch.object(
-                    hop_chain.shutil, "which", return_value="/fake/claude"
-                ),
-                mock.patch.object(claude_cli, "_CLAUDE_VERSION_CACHE", (2, 1, 353)),
-                mock.patch.object(hop_chain, "NATIVE_WINDOWS", False),
-                mock.patch.object(
-                    hop_chain.subprocess, "Popen", _make_fake_popen([], stdout="[]")
-                ),
-            ):
-                runner = cast(Any, hop_chain.live_runner(cfg))
-                result = runner(
-                    hop_chain.HopCall(
-                        run=1,
-                        hop=1,
-                        session_id="sid-1",
-                        prompt="hello",
-                        fixture=root,
-                        projects_root=root / "projects",
-                        plugin_dir=root,
-                    )
-                )
+            result = _run_live_hop(Path(tmp), _make_fake_popen([], stdout="[]"))
         self.assertEqual(result["subtype"], "error_unparsable_output")
         self.assertEqual(result["session_id"], "sid-1")
 
@@ -234,6 +243,7 @@ class HopChainEffortTests(unittest.TestCase):
             ("default_medium", None, None, "medium"),
             ("env_override_high", None, "high", "high"),
             ("flag_low_over_unset_env", "low", None, "low"),
+            ("flag_low_over_env_high", "low", "high", "low"),
             ("flag_xhigh_over_env_high", "xhigh", "high", "xhigh"),
             ("flag_max_over_env_low", "max", "low", "max"),
         )
@@ -242,51 +252,22 @@ class HopChainEffortTests(unittest.TestCase):
                 self.subTest(case=label),
                 tempfile.TemporaryDirectory() as tmp,
             ):
-                root = Path(tmp)
-                plugin = root / "plugin"
-                plugin.mkdir()
-                fixture = root / "fixture"
-                (fixture / ".work").mkdir(parents=True)
-
                 captured: list[list[str]] = []
                 captured_envs: list[dict[str, str]] = []
                 fixture_result = _load_fixture_json("claude-p-result.json")
-                payload = json.dumps(fixture_result)
-                argv = ["--model", "claude-opus-5-5", "--plugin-dir", str(plugin)]
-                if flag_effort is not None:
-                    argv += ["--effort", flag_effort]
-                cfg = hop_chain.build_parser().parse_args(argv)
+                popen = _make_fake_popen(
+                    captured,
+                    captured_envs=captured_envs,
+                    stdout=json.dumps(fixture_result),
+                )
+                argv = () if flag_effort is None else ("--effort", flag_effort)
                 env_patch = dict(os.environ)
                 if env_effort is None:
                     env_patch.pop("CLAUDE_CODE_EFFORT_LEVEL", None)
                 else:
                     env_patch["CLAUDE_CODE_EFFORT_LEVEL"] = env_effort
-                with (
-                    mock.patch.dict(os.environ, env_patch, clear=True),
-                    mock.patch.object(
-                        hop_chain.shutil, "which", return_value="/fake/claude"
-                    ),
-                    mock.patch.object(claude_cli, "_CLAUDE_VERSION_CACHE", (2, 1, 353)),
-                    mock.patch.object(hop_chain, "NATIVE_WINDOWS", False),
-                    mock.patch.object(
-                        hop_chain.subprocess,
-                        "Popen",
-                        _make_fake_popen(
-                            captured, captured_envs=captured_envs, stdout=payload
-                        ),
-                    ),
-                ):
-                    runner = cast(Any, hop_chain.live_runner(cfg))
-                    call = hop_chain.HopCall(
-                        run=1,
-                        hop=1,
-                        session_id="sid-1",
-                        prompt="hello",
-                        fixture=fixture,
-                        projects_root=root / "projects",
-                        plugin_dir=plugin,
-                    )
-                    result = cast(dict[str, Any], runner(call))
+                with mock.patch.dict(os.environ, env_patch, clear=True):
+                    result = _run_live_hop(Path(tmp), popen, argv)
 
                 self.assertEqual(len(captured), 1)
                 cmd = captured[0]
@@ -299,55 +280,17 @@ class HopChainEffortTests(unittest.TestCase):
 
     def test_live_runner_wall_clock_timeout_tags_kill_tree_layer(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            plugin = root / "plugin"
-            plugin.mkdir()
-            fixture = root / "fixture"
-            (fixture / ".work").mkdir(parents=True)
-
-            captured: list[list[str]] = []
             killed: list[Any] = []
 
             def fake_kill(*procs: Any) -> None:
                 killed.extend(procs)
 
-            cfg = hop_chain.build_parser().parse_args(
-                [
-                    "--model",
-                    "claude-opus-5-5",
-                    "--plugin-dir",
-                    str(plugin),
-                    "--effort",
-                    "high",
-                ]
-            )
-            with (
-                mock.patch.object(
-                    hop_chain.shutil, "which", return_value="/fake/claude"
-                ),
-                mock.patch.object(claude_cli, "_CLAUDE_VERSION_CACHE", (2, 1, 347)),
-                mock.patch.object(hop_chain, "NATIVE_WINDOWS", False),
-                mock.patch.object(hop_chain, "kill_tree", side_effect=fake_kill),
-                mock.patch.object(
-                    hop_chain.subprocess,
-                    "Popen",
-                    _make_fake_popen(captured, timeout=True),
-                ),
-            ):
-                runner = cast(Any, hop_chain.live_runner(cfg))
-                result = cast(
-                    dict[str, Any],
-                    runner(
-                        hop_chain.HopCall(
-                            run=1,
-                            hop=1,
-                            session_id="sid-t",
-                            prompt="hello",
-                            fixture=fixture,
-                            projects_root=root / "projects",
-                            plugin_dir=plugin,
-                        )
-                    ),
+            with mock.patch.object(hop_chain, "kill_tree", side_effect=fake_kill):
+                result = _run_live_hop(
+                    Path(tmp),
+                    _make_fake_popen([], times_out=True),
+                    ("--effort", "high"),
+                    (2, 1, 347),
                 )
 
             self.assertEqual(len(killed), 1)
@@ -699,32 +642,27 @@ class ResumeEvalEffortTests(unittest.TestCase):
                 self.assertEqual(rows[0]["effort"], spec_case.want_effort)
                 self.assertEqual(rows[0]["cli_version"], spec_case.want_version)
 
-    def _run_report(self, argv: list[str]) -> tuple[int, str]:
+    def _run_report(self, graded: list[Path], out: Path, *extra: str) -> str:
+        argv = [arg for path in graded for arg in ("--graded", str(path))]
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            code = resume_eval.main(["report", *argv])
-        return code, buf.getvalue()
+            code = resume_eval.main(["report", *argv, *extra, "--out", str(out)])
+        self.assertEqual(code, 0, buf.getvalue())
+        return buf.getvalue()
 
     def test_report_flags_mismatched_efforts_across_files(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             f1 = _write_graded(root / "aa1" / "graded.jsonl", _sample_rows("unset"))
             f2 = _write_graded(root / "aa2" / "graded.jsonl", _sample_rows("high"))
-            code, out = self._run_report(
-                [
-                    "--graded",
-                    str(f1),
-                    "--graded",
-                    str(f2),
-                    "--baseline",
-                    "before.claude-code@1",
-                    "--evals-dir",
-                    str(root / "no-evals"),
-                    "--out",
-                    str(root / "rep1"),
-                ]
+            out = self._run_report(
+                [f1, f2],
+                root / "rep1",
+                "--baseline",
+                "before.claude-code@1",
+                "--evals-dir",
+                str(root / "no-evals"),
             )
-            self.assertEqual(code, 0, out)
             self.assertIn("WARNING: effort mismatch", out)
             self.assertIn("unset", out)
             self.assertIn("high", out)
@@ -734,17 +672,7 @@ class ResumeEvalEffortTests(unittest.TestCase):
             root = Path(tmp)
             f1 = _write_graded(root / "a" / "graded.jsonl", _sample_rows("high"))
             f2 = _write_graded(root / "b" / "graded.jsonl", _sample_rows(None))
-            code, out = self._run_report(
-                [
-                    "--graded",
-                    str(f1),
-                    "--graded",
-                    str(f2),
-                    "--out",
-                    str(root / "rep2"),
-                ]
-            )
-            self.assertEqual(code, 0, out)
+            out = self._run_report([f1, f2], root / "rep2")
             self.assertIn("WARNING: effort mismatch", out)
             self.assertIn("high", out)
             self.assertIn("unrecorded", out)
@@ -760,17 +688,7 @@ class ResumeEvalEffortTests(unittest.TestCase):
                     f2 = _write_graded(
                         root / tag / "2" / "graded.jsonl", _sample_rows(eff)
                     )
-                    code, out = self._run_report(
-                        [
-                            "--graded",
-                            str(f1),
-                            "--graded",
-                            str(f2),
-                            "--out",
-                            str(root / tag / "rep"),
-                        ]
-                    )
-                    self.assertEqual(code, 0, out)
+                    out = self._run_report([f1, f2], root / tag / "rep")
                     self.assertNotIn("effort mismatch", out)
 
     def test_report_flags_mixed_efforts_within_single_file(self) -> None:
@@ -780,10 +698,7 @@ class ResumeEvalEffortTests(unittest.TestCase):
                 "high", arm="after"
             )
             graded = _write_graded(root / "mixed" / "graded.jsonl", rows)
-            code, out = self._run_report(
-                ["--graded", str(graded), "--out", str(root / "rep3")]
-            )
-            self.assertEqual(code, 0, out)
+            out = self._run_report([graded], root / "rep3")
             self.assertIn("WARNING: effort mismatch", out)
             self.assertIn("medium", out)
             self.assertIn("high", out)

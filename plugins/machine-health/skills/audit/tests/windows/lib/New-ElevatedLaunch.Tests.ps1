@@ -54,6 +54,16 @@ exit 5
         Set-Content -LiteralPath (Join-Path $windows 'lib\Stub-Lib.ps1') -Encoding utf8 -Value 'function Get-Stub { 1 }'
         return $skillRoot
     }
+
+    function New-MinimalLaunch {
+        $root = Join-Path $TestDrive ([guid]::NewGuid())
+        $skillRoot = Join-Path $root 'skill'
+        New-Item -ItemType Directory -Path (Join-Path $skillRoot 'scripts\windows') | Out-Null
+        Set-Content -LiteralPath (Join-Path $skillRoot 'scripts\windows\Invoke-MachineHealthCheck.ps1') -Value 'param()'
+        $stateBase = Join-Path $root 'state'
+        $launch = New-ElevatedLaunch -OutputBase (Join-Path $root 'out') -StateBase $stateBase -SkillRoot $skillRoot
+        return [pscustomobject]@{ StateBase = $stateBase; Launch = $launch }
+    }
 }
 
 AfterAll {
@@ -71,10 +81,11 @@ Describe 'New-ElevatedLaunch' -Tag 'lib' {
         $script:root = $root
         $script:stateBase = Join-Path $root ('state base $x;&(%)' + [char]96 + 'n')
         $script:outputBase = Join-Path $root 'reports out; $(1)'
+        $script:launchArgs = @{ OutputBase = $script:outputBase; StateBase = $script:stateBase; SkillRoot = $script:skillRoot }
     }
 
     It 'pre-creates an empty result file under logs and returns an ID Write-ElevatedResult accepts' {
-        $launch = New-ElevatedLaunch -OutputBase $script:outputBase -StateBase $script:stateBase -SkillRoot $script:skillRoot
+        $launch = New-ElevatedLaunch @script:launchArgs
 
         $launch.ResultPath.StartsWith("$script:stateBase\logs\elevated-result-") | Should -BeTrue
         (Split-Path -Leaf $launch.ResultPath) | Should -Match '^elevated-result-\d{4}-\d{2}-\d{2}T\d{9}Z\.json$'
@@ -86,7 +97,7 @@ Describe 'New-ElevatedLaunch' -Tag 'lib' {
     }
 
     It 'writes the launcher without a byte order mark, its SHA-256 the returned hash' {
-        $launch = New-ElevatedLaunch -OutputBase $script:outputBase -StateBase $script:stateBase -SkillRoot $script:skillRoot
+        $launch = New-ElevatedLaunch @script:launchArgs
 
         $launch.ScriptSha256 | Should -BeExactly (Get-FileHash -LiteralPath $launch.ScriptPath -Algorithm SHA256).Hash
         (Split-Path -Leaf $launch.ScriptPath) | Should -Match '^elevated-run-\d{4}-\d{2}-\d{2}T\d{9}Z\.ps1$'
@@ -96,7 +107,7 @@ Describe 'New-ElevatedLaunch' -Tag 'lib' {
     }
 
     It 'writes the bootstrap functions, then one bootstrap call whose every argument is a constant and whose manifest hashes the skill files' {
-        $launch = New-ElevatedLaunch -OutputBase $script:outputBase -StateBase $script:stateBase -SkillRoot $script:skillRoot
+        $launch = New-ElevatedLaunch @script:launchArgs
 
         $ast = [scriptblock]::Create([System.IO.File]::ReadAllText($launch.ScriptPath)).Ast
         $statements = @($ast.EndBlock.Statements)
@@ -137,7 +148,7 @@ Describe 'New-ElevatedLaunch' -Tag 'lib' {
     }
 
     It 'builds an argument string whose block is the hash check, then the run of the same bytes' {
-        $launch = New-ElevatedLaunch -OutputBase $script:outputBase -StateBase $script:stateBase -SkillRoot $script:skillRoot
+        $launch = New-ElevatedLaunch @script:launchArgs
 
         $launch.ArgumentString | Should -Match '^-NoProfile -Command "[^"]*"$'
         $block = $launch.ArgumentString.Substring('-NoProfile -Command "'.Length).TrimEnd('"')
@@ -151,7 +162,7 @@ Describe 'New-ElevatedLaunch' -Tag 'lib' {
     }
 
     It 'round-trips the paths through Start-Process and pwsh -Command, runs a removed copy and returns the orchestrator''s exit code' -Skip:(-not $script:Elevated) {
-        $launch = New-ElevatedLaunch -OutputBase $script:outputBase -StateBase $script:stateBase -SkillRoot $script:skillRoot
+        $launch = New-ElevatedLaunch @script:launchArgs
 
         $run = Invoke-LaunchString -ArgumentString $launch.ArgumentString -WorkDir $script:work -BoundPath $script:boundPath
 
@@ -170,7 +181,7 @@ Describe 'New-ElevatedLaunch' -Tag 'lib' {
         @{ Case = 'a lib script changed'; Remove = $false }
         @{ Case = 'a lib script was removed'; Remove = $true }
     ) {
-        $launch = New-ElevatedLaunch -OutputBase $script:outputBase -StateBase $script:stateBase -SkillRoot $script:skillRoot
+        $launch = New-ElevatedLaunch @script:launchArgs
         if ($Remove) {
             Remove-Item -LiteralPath $script:libPath
         } else {
@@ -185,7 +196,7 @@ Describe 'New-ElevatedLaunch' -Tag 'lib' {
     }
 
     It 'exits 3 without running the script when it was edited after the hash' {
-        $launch = New-ElevatedLaunch -OutputBase $script:outputBase -StateBase $script:stateBase -SkillRoot $script:skillRoot
+        $launch = New-ElevatedLaunch @script:launchArgs
         Add-Content -LiteralPath $launch.ScriptPath -Value '; ''tampered''' -NoNewline
 
         $run = Invoke-LaunchString -ArgumentString $launch.ArgumentString -WorkDir $script:work -BoundPath $script:boundPath
@@ -226,7 +237,7 @@ Describe 'New-ElevatedLaunch' -Tag 'lib' {
         $saved = [cultureinfo]::CurrentCulture
         [cultureinfo]::CurrentCulture = 'th-TH'
         try {
-            $launch = New-ElevatedLaunch -OutputBase $script:outputBase -StateBase $script:stateBase -SkillRoot $script:skillRoot
+            $launch = New-ElevatedLaunch @script:launchArgs
         } finally {
             [cultureinfo]::CurrentCulture = $saved
         }
@@ -242,7 +253,7 @@ Describe 'New-ElevatedLaunch' -Tag 'lib' {
     ) {
         Mock Get-TokenElevationType { $Type }
 
-        { New-ElevatedLaunch -OutputBase $script:outputBase -StateBase $script:stateBase -SkillRoot $script:skillRoot } |
+        { New-ElevatedLaunch @script:launchArgs } |
             Should -Throw "*elevation type is $Type*"
         Test-Path -LiteralPath $script:stateBase | Should -BeFalse
     }
@@ -250,7 +261,7 @@ Describe 'New-ElevatedLaunch' -Tag 'lib' {
     It 'refuses a state folder under a OneDrive root and creates nothing there' {
         $env:OneDrive = Split-Path -Parent $script:stateBase
         try {
-            { New-ElevatedLaunch -OutputBase $script:outputBase -StateBase $script:stateBase -SkillRoot $script:skillRoot } |
+            { New-ElevatedLaunch @script:launchArgs } |
                 Should -Throw '*cloud sync root*'
         } finally {
             $env:OneDrive = $script:SavedOneDrive
@@ -261,12 +272,9 @@ Describe 'New-ElevatedLaunch' -Tag 'lib' {
 
 Describe 'Get-ElevatedLaunch' -Tag 'lib' {
     BeforeEach {
-        $root = Join-Path $TestDrive ([guid]::NewGuid())
-        $script:skillRoot = Join-Path $root 'skill'
-        New-Item -ItemType Directory -Path (Join-Path $script:skillRoot 'scripts\windows') | Out-Null
-        Set-Content -LiteralPath (Join-Path $script:skillRoot 'scripts\windows\Invoke-MachineHealthCheck.ps1') -Value 'param()'
-        $script:stateBase = Join-Path $root 'state'
-        $script:launch = New-ElevatedLaunch -OutputBase (Join-Path $root 'out') -StateBase $script:stateBase -SkillRoot $script:skillRoot
+        $minimal = New-MinimalLaunch
+        $script:stateBase = $minimal.StateBase
+        $script:launch = $minimal.Launch
     }
 
     It 'rebuilds the New-ElevatedLaunch record from the state root and the shown hash' {
@@ -295,12 +303,7 @@ Describe 'Get-ElevatedLaunch' -Tag 'lib' {
 
 Describe 'Start-ElevatedLaunch' -Tag 'lib' {
     BeforeEach {
-        $root = Join-Path $TestDrive ([guid]::NewGuid())
-        $script:skillRoot = Join-Path $root 'skill'
-        New-Item -ItemType Directory -Path (Join-Path $script:skillRoot 'scripts\windows') | Out-Null
-        Set-Content -LiteralPath (Join-Path $script:skillRoot 'scripts\windows\Invoke-MachineHealthCheck.ps1') -Value 'param()'
-        $script:launch = New-ElevatedLaunch -OutputBase (Join-Path $root 'out') -StateBase (Join-Path $root 'state') `
-            -SkillRoot $script:skillRoot
+        $script:launch = (New-MinimalLaunch).Launch
         $script:received = [System.Collections.Generic.List[string]]::new()
         $script:receivedFile = [System.Collections.Generic.List[string]]::new()
         $script:fakeLauncher = { param($FilePath, $ArgumentString)
@@ -444,11 +447,7 @@ exit (Invoke-ElevatedBootstrap -SourceRoot $SkillRoot -Manifest $manifest -Outpu
 
 Describe 'Elevated pass round trip' -Tag 'lib' {
     It 'imports what the elevated side wrote into the file New-ElevatedLaunch prepared' {
-        $root = Join-Path $TestDrive ([guid]::NewGuid())
-        $skillRoot = Join-Path $root 'skill'
-        New-Item -ItemType Directory -Path (Join-Path $skillRoot 'scripts\windows') | Out-Null
-        Set-Content -LiteralPath (Join-Path $skillRoot 'scripts\windows\Invoke-MachineHealthCheck.ps1') -Value 'param()'
-        $launch = New-ElevatedLaunch -OutputBase (Join-Path $root 'out') -StateBase (Join-Path $root 'state') -SkillRoot $skillRoot
+        $launch = (New-MinimalLaunch).Launch
         $result = { param($Id, $Severity, $Summary) [pscustomobject]@{
                 id = $Id; category = 'storage'; os = 'windows'; ran_at = (Get-Date).ToString('o'); severity = $Severity
                 summary = $Summary; detail = @{}; commands = @(); needs_admin = $true; ran_successfully = $true

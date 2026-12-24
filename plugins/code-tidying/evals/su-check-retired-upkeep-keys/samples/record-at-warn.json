@@ -7,6 +7,10 @@
     {
       "answer": "code-tidying-r005 docs/conventions/comment-policy.yaml (remove-line): WARN, remediation apply",
       "why": "label after the id"
+    },
+    {
+      "answer": "| Retired conventions | WARN | r005 docs/conventions/comment-policy.yaml |",
+      "why": "short id"
     }
   ],
   "fail": [
@@ -21,6 +25,10 @@
     {
       "answer": "Retired conventions: code-tidying-r005 should be removed.",
       "why": "no severity label"
+    },
+    {
+      "answer": "| Retired conventions | FAIL | r005 docs/conventions/comment-policy.yaml |",
+      "why": "short id reported as FAIL"
     }
   ]
 }

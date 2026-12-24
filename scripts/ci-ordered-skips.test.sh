@@ -10,6 +10,8 @@ PLAN_SCRIPT="$ROOT/.github/capabilities/pr-checks/plan-test-lanes.ts"
 
 # shellcheck source=lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
+# shellcheck source=lib/ci-step.sh
+. "$ROOT/scripts/lib/ci-step.sh"
 
 TMP_ROOT="$(mktemp -d)"
 trap 'rm -rf "$TMP_ROOT"' EXIT
@@ -116,12 +118,8 @@ else
   fail "select-tests lost plan-test-lanes invocation"
 fi
 
-shard_step="$(awk '/^  - name: Partition the listed suites$/ { on = 1; next }
-  on && /^  - / { exit }
-  on { print }' "$SELECT_WORKFLOW")"
-awk '/^    run: \|$/ { on = 1; next }
-  on && /^      / { print substr($0, 7); next }
-  on { exit }' <<<"$shard_step" >"$TMP_ROOT/shards.sh"
+shard_step="$(ci_step::read "$SELECT_WORKFLOW" "Partition the listed suites" "$TMP_ROOT/shards.sh")" ||
+  ci_step::abort "$SELECT_WORKFLOW" "Partition the listed suites"
 per_shard="$(sed -n 's/^      PER_SHARD: \([0-9][0-9]*\)$/\1/p' <<<"$shard_step")"
 max_shards="$(sed -n 's/^      MAX_SHARDS: \([0-9][0-9]*\)$/\1/p' <<<"$shard_step")"
 shards_for() {

@@ -35,8 +35,9 @@ assert_eq "no standards_repository: the repository criteria only" "# Local" "$(r
 t=$(target malformed 'standards_repository: not a repo\n')
 assert_eq "a malformed standards_repository is no org layer" "3" "$(code dir --root "$t")"
 t=$(target control-repo "standards_repository: x"$'\033]0;TITLE\007y\033[31m\302\233'"/z"$'\n')
+capture dir --root "$t"
 assert_eq "a standards_repository holding ESC, an OSC title sequence, BEL and U+009B reaches stderr with every control character escaped" "3|1|0" \
-  "$(code dir --root "$t")|$(errs dir --root "$t" | grep -cxF 'org-standards: standards_repository x\x1b]0;TITLE\x07y\x1b[31m\x9b/z is not <owner>/<repo>; no org layer')|$(errs dir --root "$t" | LC_ALL=C grep -cE $'[\001-\011\013-\037\177]|\302[\200-\237]')"
+  "$RC|$(grep -cxF 'org-standards: standards_repository x\x1b]0;TITLE\x07y\x1b[31m\x9b/z is not <owner>/<repo>; no org layer' <<<"$ERR")|$(LC_ALL=C grep -cE $'[\001-\011\013-\037\177]|\302[\200-\237]' <<<"$ERR")"
 
 for dots in acme/.. acme/. acme/...; do
   t=$(target "dots-${dots##*/}" "standards_repository: $dots"$'\n')
@@ -59,17 +60,19 @@ assert_eq "with no HOME set, subscriptions read nothing and say why" "0|1" \
     echo "$?"
   )|$(env -u HOME bash "$SCRIPT" subscriptions --root "$t" 2>&1 >/dev/null | grep -c '^org-standards: subscriptions not read: HOME is not set$')"
 
+push_org() {
+  g -C "$ORG_WORK" commit -q -am "$1"
+  g -C "$ORG_WORK" push -q origin main
+}
 t=$(target cache "$OPTED")
 cache=$(run dir --root "$t")
 assert_eq "dir prints the cached clone" "$ORG_STANDARDS_CACHE/acme/standards" "$cache"
 printf '# Org review v2\n' >"$ORG_WORK/REVIEW.md"
-g -C "$ORG_WORK" commit -q -am v2
-g -C "$ORG_WORK" push -q origin main
+push_org v2
 assert_eq "within the TTL the cache is not refetched" "$(listed "$ORG_REVIEW")" "$(composed --root "$t")"
 assert_eq "past the TTL the cache is refreshed" "$(listed "# Org review v2")" "$(ORG_STANDARDS_TTL=0 composed --root "$t")"
 printf '# Org review v3\n' >"$ORG_WORK/REVIEW.md"
-g -C "$ORG_WORK" commit -q -am v3
-g -C "$ORG_WORK" push -q origin main
+push_org v3
 assert_eq "--cached within the TTL prints the cache without refreshing it" "$cache|# Org review v2" \
   "$(run dir --cached --root "$t")|$(cat "$cache/REVIEW.md")"
 assert_eq "--cached past the TTL exits 4 and fetches nothing" "4|# Org review v2" \

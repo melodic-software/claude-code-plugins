@@ -113,7 +113,11 @@ const run = (command, args, input) => {
   return result.stdout;
 };
 
-function workflowAnswer(key, text) {
+const switchesByText = new Map();
+function workflowSwitches(text) {
+  if (switchesByText.has(text)) {
+    return switchesByText.get(text);
+  }
   const dir = tempDir("hold-switches-");
   writeFileSync(join(dir, "pr-pipeline.yaml"), text);
   const json = spawnSync("yq", ["-o=json", "-I=0", ".", join(dir, "pr-pipeline.yaml")], { encoding: "utf8" });
@@ -121,7 +125,9 @@ function workflowAnswer(key, text) {
   if (json.status === 0) {
     writeFileSync(config, json.stdout);
   }
-  return JSON.parse(run(process.execPath, [MODULE, "switches", config]))[key];
+  const switches = JSON.parse(run(process.execPath, [MODULE, "switches", config]));
+  switchesByText.set(text, switches);
+  return switches;
 }
 
 const PYTHON_FIELDS = {
@@ -172,7 +178,7 @@ test("every gate reads each hold switch the same way for true, false, absent, a 
   }
   rows.forEach(({ key, name, expected, text }, index) => {
     const label = `${key} ${name}`;
-    assert.equal(workflowAnswer(key, text), expected, `merge-holds.mjs (workflow, enable-auto-merge, report-outcome): ${label}`);
+    assert.equal(workflowSwitches(text)[key], expected, `merge-holds.mjs (workflow, enable-auto-merge, report-outcome): ${label}`);
     if (key in PYTHON_FIELDS) {
       assert.equal(python.answers[index][key], expected, `babysit_merge_policy.py read_config_at: ${label}`);
     }

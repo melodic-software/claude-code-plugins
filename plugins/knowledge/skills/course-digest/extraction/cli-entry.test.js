@@ -103,13 +103,7 @@ describe("build-course-json argv", () => {
 });
 
 describe("course-dir CLIs", () => {
-  for (const script of [
-    "analyze-code-repo.js",
-    "discover-resources.js",
-    "download-resources.js",
-    "extract-course.js",
-    "validate-extraction.js",
-  ]) {
+  for (const script of entrypoints.filter((file) => file !== "build-course-json.js")) {
     it(`${script} exits 1 when --course-dir is missing`, () => {
       const result = run(script);
       expect(result.status).toBe(1);

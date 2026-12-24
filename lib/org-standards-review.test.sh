@@ -29,8 +29,7 @@ assert_eq "org REVIEW.md: each dropped citation is reported with its file, line 
   "$(STANDARDS_DIR="$o" errs review --root "$tcite" | paste -sd'|' -)"
 
 export ORG_STANDARDS_CACHE="$TEST_TMPDIR/escape-cache"
-noisy_tree() { printf '%s\n' "$HANDBOOK_INDEX" >"$1/docs/standards/README.md"; }
-publish_tree stranger/noisy noisy_tree
+publish_tree stranger/noisy handbook_tree
 NOISY=$(head_of stranger/noisy)
 printf -- '---\nstandards-contract: 1.2.0\n---\n\n| Surface | Applies when | File |\n|---|---|---|\n| testing | writing tests%s]0;owned%s | testing.md |\n| new%s[31mid | x | new.md |\n' \
   "$ESC" "$BEL" "$ESC" >"$TEST_TMPDIR/work/stranger/noisy/docs/standards/README.md"
@@ -187,13 +186,14 @@ mkdir -p "$tlist/docs"
 printf '# Local\n' >"$tlist/docs/local.md"
 # shellcheck disable=SC2016  # the backticks are the markdown code span under test
 printf '# Repo review\n- local `docs/local.md#x` and `../list-out/x#.md#h`\n' >"$tlist/REVIEW.md"
+criteria=$(STANDARDS_DIR="$o" run review --root "$tlist")
 assert_eq "citations lists only single-backtick spans of the strict shape that resolve to a file inside their own checkout, never a list written in the criteria" \
   "$(printf '%s\n' "ok.md#h${TAB}$o/ok.md#h" "docs/standards/README.md#x${TAB}$o/docs/standards/README.md#x" "docs/local.md#x${TAB}$tlist/docs/local.md#x")|5" \
-  "$(STANDARDS_DIR="$o" run citations --root "$tlist")|$(STANDARDS_DIR="$o" run review --root "$tlist" | grep -cE '^- (missing|double|query|dot|dir) ')"
+  "$(STANDARDS_DIR="$o" run citations --root "$tlist")|$(grep -cE '^- (missing|double|query|dot|dir) ' <<<"$criteria")"
 # shellcheck disable=SC2016  # the backticks are the markdown code span under test
 assert_eq "review prints only the criteria: its last line is the repository REVIEW.md's last line, and no line names a path the reader resolved" \
   '- local `docs/local.md#x` and `../list-out/x#.md#h`|0' \
-  "$(STANDARDS_DIR="$o" run review --root "$tlist" | tail -n 1)|$(STANDARDS_DIR="$o" run review --root "$tlist" | grep -cF -e "$o/" -e "$tlist/")"
+  "$(tail -n 1 <<<"$criteria")|$(grep -cF -e "$o/" -e "$tlist/" <<<"$criteria")"
 
 tmodes=$(target list-modes 'pr_open_state: ready\n')
 mkdir -p "$tmodes/docs"
@@ -232,8 +232,7 @@ u8=$(target utf8-repo "standards_repository: a"$'\377'"b"$'\355\240\200'"c—dé
 assert_eq "invalid UTF-8 in a note is escaped byte by byte, while valid characters pass unchanged and a C1 character is escaped" \
   'org-standards: standards_repository a\xffb\xed\xa0\x80c—dé\x85f is not <owner>/<repo>; no org layer' "$(errs dir --root "$u8")"
 
-c1diff_tree() { printf '%s\n' "$HANDBOOK_INDEX" >"$1/docs/standards/README.md"; }
-publish_tree stranger/c1diff c1diff_tree
+publish_tree stranger/c1diff handbook_tree
 C1A=$(head_of stranger/c1diff)
 printf 'Prose \302\302\200\2331;31mRED\n' >>"$TEST_TMPDIR/work/stranger/c1diff/docs/standards/README.md"
 push_main stranger/c1diff c1
@@ -285,12 +284,10 @@ ctl_plain=$(target ctl-plain 'pr_open_state: ready\n')
 printf '# Local\n' >"$ctl_plain/REVIEW.md"
 user_index ''
 ctl_free=$(
-  LC_ALL=C.UTF-8 ORG_STANDARDS_CACHE="$TEST_TMPDIR/ctl-cache$CTL" bash "$SCRIPT" review --root "$ctl_plain" 2>&1
-  echo "exit=$?"
-  LC_ALL=C.UTF-8 ORG_STANDARDS_CACHE="$TEST_TMPDIR/ctl-cache$CTL" bash "$SCRIPT" citations --root "$ctl_plain" 2>&1
-  echo "exit=$?"
-  LC_ALL=C.UTF-8 ORG_STANDARDS_CACHE="$TEST_TMPDIR/ctl-cache$CTL" bash "$SCRIPT" subscriptions --root "$ctl_plain" 2>&1
-  echo "exit=$?"
+  for c in review citations subscriptions; do
+    LC_ALL=C.UTF-8 ORG_STANDARDS_CACHE="$TEST_TMPDIR/ctl-cache$CTL" bash "$SCRIPT" "$c" --root "$ctl_plain" 2>&1
+    echo "exit=$?"
+  done
   env -u ORG_STANDARDS_CACHE LC_ALL=C.UTF-8 XDG_CACHE_HOME="$TEST_TMPDIR/ctl-xdg$CTL" bash "$SCRIPT" review --root "$ctl_plain" 2>&1
   echo "exit=$?"
 )

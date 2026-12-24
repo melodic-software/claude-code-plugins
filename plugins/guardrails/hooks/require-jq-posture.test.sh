@@ -145,13 +145,9 @@ payload() {
 
 verdict() {
   local hook="$1" cmd="$2" hide="$3" errfile="${4:-/dev/null}" rc
-  if [[ "$hide" == "hide" ]]; then
-    (cd "$WORKDIR" && BASH_ENV="$HIDE_JQ" CLAUDE_PLUGIN_DATA="$TEST_TMPDIR/data-$RANDOM" \
-      bash "$HOOK_DIR/$hook" <<<"$(payload "$cmd")" >/dev/null 2>"$errfile")
-  else
-    (cd "$WORKDIR" && CLAUDE_PLUGIN_DATA="$TEST_TMPDIR/data-$RANDOM" \
-      bash "$HOOK_DIR/$hook" <<<"$(payload "$cmd")" >/dev/null 2>"$errfile")
-  fi
+  local -a envs=("CLAUDE_PLUGIN_DATA=$TEST_TMPDIR/data-$RANDOM")
+  [[ "$hide" != "hide" ]] || envs+=("BASH_ENV=$HIDE_JQ")
+  (cd "$WORKDIR" && env "${envs[@]}" bash "$HOOK_DIR/$hook" <<<"$(payload "$cmd")" >/dev/null 2>"$errfile")
   rc=$?
   if ((rc == 2)); then printf 'DENY'; else printf 'ALLOW'; fi
 }
@@ -160,27 +156,28 @@ DANGEROUS="git push --force origin main"
 SAFE="git status --short"
 BYPASS="git commit --no-verify -m x"
 
-if ((JQ_HIDING_WORKS)); then
-  echo "--- four cells: block-dangerous-git.sh ---"
-  c_dang_present="$(verdict block-dangerous-git.sh "$DANGEROUS" show)"
-  c_safe_present="$(verdict block-dangerous-git.sh "$SAFE" show)"
-  ERR_HIDDEN="$TEST_TMPDIR/dang-hidden.err"
-  c_dang_hidden="$(verdict block-dangerous-git.sh "$DANGEROUS" hide "$ERR_HIDDEN")"
-  c_safe_hidden="$(verdict block-dangerous-git.sh "$SAFE" hide)"
+four_cells() {
+  local hook="$1" cmd="$2" row="$3" denied_note="$4" cost_note="$5"
+  local cmd_present safe_present cmd_hidden safe_hidden
+  echo "--- four cells: $hook ---"
+  cmd_present="$(verdict "$hook" "$cmd" show)"
+  safe_present="$(verdict "$hook" "$SAFE" show)"
+  ERR_HIDDEN="$TEST_TMPDIR/hidden-$hook.err"
+  cmd_hidden="$(verdict "$hook" "$cmd" hide "$ERR_HIDDEN")"
+  safe_hidden="$(verdict "$hook" "$SAFE" hide)"
   printf '                       jq PRESENT   jq HIDDEN\n'
-  printf '    dangerous push     %-12s %s\n' "$c_dang_present" "$c_dang_hidden"
-  printf '    safe command       %-12s %s\n' "$c_safe_present" "$c_safe_hidden"
+  printf '    %-18s %-12s %s\n' "$row" "$cmd_present" "$cmd_hidden" "safe command" "$safe_present" "$safe_hidden"
   echo
+  assert_eq "control — jq PRESENT, safe command: ALLOW (the harness discriminates)" "ALLOW" "$safe_present"
+  assert_eq "jq PRESENT, $row: DENY" "DENY" "$cmd_present"
+  assert_eq "jq HIDDEN, $row: DENY ($denied_note)" "DENY" "$cmd_hidden"
+  assert_eq "jq HIDDEN, safe command: DENY ($cost_note)" "DENY" "$safe_hidden"
+}
 
-  assert_eq "control — jq PRESENT, safe command: ALLOW (the harness discriminates)" \
-    "ALLOW" "$c_safe_present"
-  assert_eq "jq PRESENT, dangerous push: DENY" \
-    "DENY" "$c_dang_present"
-  assert_eq "jq HIDDEN, dangerous push: DENY (was ALLOW before #2146 — the reported defect)" \
-    "DENY" "$c_dang_hidden"
-  assert_eq "jq HIDDEN, safe command: DENY (the disclosed cost — a guard that cannot read the command cannot exempt it)" \
-    "DENY" "$c_safe_hidden"
-
+if ((JQ_HIDING_WORKS)); then
+  four_cells block-dangerous-git.sh "$DANGEROUS" "dangerous push" \
+    "was ALLOW before #2146 — the reported defect" \
+    "the disclosed cost — a guard that cannot read the command cannot exempt it"
   hidden_err="$(cat "$ERR_HIDDEN" 2>/dev/null)"
   assert_contains "the jq-hidden denial names jq as the missing prerequisite" \
     "$hidden_err" "jq"
@@ -191,27 +188,9 @@ if ((JQ_HIDING_WORKS)); then
   assert_absent "the jq-hidden denial is NOT the fail-open skip notice" \
     "$hidden_err" "hook skipped for this session"
 
-  echo "--- four cells: block-no-verify.sh ---"
-  n_bypass_present="$(verdict block-no-verify.sh "$BYPASS" show)"
-  n_safe_present="$(verdict block-no-verify.sh "$SAFE" show)"
-  ERR_NV="$TEST_TMPDIR/nv-hidden.err"
-  n_bypass_hidden="$(verdict block-no-verify.sh "$BYPASS" hide "$ERR_NV")"
-  n_safe_hidden="$(verdict block-no-verify.sh "$SAFE" hide)"
-  printf '                       jq PRESENT   jq HIDDEN\n'
-  printf '    commit --no-verify %-12s %s\n' "$n_bypass_present" "$n_bypass_hidden"
-  printf '    safe command       %-12s %s\n' "$n_safe_present" "$n_safe_hidden"
-  echo
-
-  assert_eq "control — jq PRESENT, safe command: ALLOW (the harness discriminates)" \
-    "ALLOW" "$n_safe_present"
-  assert_eq "jq PRESENT, commit --no-verify: DENY" \
-    "DENY" "$n_bypass_present"
-  assert_eq "jq HIDDEN, commit --no-verify: DENY (was ALLOW before #2146)" \
-    "DENY" "$n_bypass_hidden"
-  assert_eq "jq HIDDEN, safe command: DENY (the disclosed cost)" \
-    "DENY" "$n_safe_hidden"
+  four_cells block-no-verify.sh "$BYPASS" "commit --no-verify" "was ALLOW before #2146" "the disclosed cost"
   assert_absent "block-no-verify's jq-hidden denial does not name its kill switch" \
-    "$(cat "$ERR_NV" 2>/dev/null)" "block_no_verify_enabled"
+    "$(cat "$ERR_HIDDEN" 2>/dev/null)" "block_no_verify_enabled"
 
   echo "--- posture control: the advisory hooks still fail OPEN ---"
   checked_advisory=0

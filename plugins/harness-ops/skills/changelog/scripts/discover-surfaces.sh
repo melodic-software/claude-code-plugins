@@ -68,7 +68,6 @@ if [[ "$shape" = marketplace ]]; then
   emit "conventions" "$(count_depth2 docs/conventions -name README.md)" 'docs/conventions/*/README.md'
   emit "contracts" "$(count_depth2 docs/contracts -name README.md)" 'docs/contracts/*/README.md'
   emit_tree "upstream drift ledgers" docs/upstream 'docs/upstream/*.md' -maxdepth 1 -name '*.md'
-  emit_file "native-surfaces store" docs/native-surfaces/records.json
   emit_file "official-docs index" docs/official-docs.md
   emit_tree "repo scripts" scripts 'scripts/*' -maxdepth 1
 fi

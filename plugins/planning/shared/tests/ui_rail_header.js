@@ -80,7 +80,7 @@ async function main() {
       const fresh = (window.Core.state.ideas || []).filter(i => i.status === "new"); return fresh.length === 1 && fresh[0].text === t;
     }, LATE));
     ok("a guest is never offered Approve all", await ann.evaluate(() => !document.querySelector(".vf-prop-all")?.getClientRects().length));
-    const propose = async n => { for (let i = 0; i < n; i++) { await ann.waitForTimeout(1100); await ann.evaluate(t => window.Core.idea(t), `Extra proposal ${i} of ${n}`); } };
+    const propose = async n => { for (let i = 0; i < n; i++) await ann.evaluate(t => window.Core.idea(t), `Extra proposal ${i} of ${n}`); };
     await propose(5);
     ok("with 6 new proposals and room for 6, Approve all 6 can be pressed", await until(owner, () => {
       const b = document.querySelector(".vf-prop-all"); return b?.textContent === "Approve all 6" && !b.disabled;

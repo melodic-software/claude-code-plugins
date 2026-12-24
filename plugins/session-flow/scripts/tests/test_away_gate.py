@@ -11,14 +11,16 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from test_away import HOOK_INPUTS, SCRIPTS, SESSION, Away, away, started_with_tasks
+from test_away import (
+    HOOK_EVENTS,
+    HOOK_INPUTS,
+    SCRIPTS,
+    SESSION,
+    Away,
+    away,
+    started_with_tasks,
+)
 
-HOOK_EVENTS = {
-    "PermissionRequest": "permission_request_bash",
-    "Elicitation": "elicitation_form",
-    "Stop": "stop",
-    "UserPromptSubmit": "user_prompt_typed",
-}
 OTHER_SESSION = "99999999-8888-7777-6666-555555555555"
 HOOKS = SCRIPTS.parent / "hooks"
 
@@ -59,14 +61,18 @@ def run_gate(
     return run_node(ctx, [str(HOOKS / "away-gate.mjs"), *tail], payload, env)
 
 
+def recorder_argv(recorded: Path) -> list[str]:
+    return [
+        "-e",
+        f"process.stdin.pipe(require('fs').createWriteStream({json.dumps(str(recorded))}))",
+    ]
+
+
 def test_gate_starts_nothing_for_a_session_with_no_away_state(home):
     ctx = home
     ctx.start()
     recorded = ctx.root / "recorded.bin"
-    recorder = [
-        "-e",
-        f"process.stdin.pipe(require('fs').createWriteStream({json.dumps(str(recorded))}))",
-    ]
+    recorder = recorder_argv(recorded)
     for event, fixture in HOOK_EVENTS.items():
         payload = payload_for(ctx, fixture, OTHER_SESSION)
         skipped = run_gate(ctx, [*recorder, event], payload)
@@ -98,10 +104,7 @@ def test_gate_starts_nothing_for_a_session_with_no_away_state(home):
 def recorder_ran(ctx: Away, session: str, data: str | None) -> bool:
     recorded = ctx.root / "recorded.bin"
     recorded.unlink(missing_ok=True)
-    recorder = [
-        "-e",
-        f"process.stdin.pipe(require('fs').createWriteStream({json.dumps(str(recorded))}))",
-    ]
+    recorder = recorder_argv(recorded)
     env = ctx.env()
     if data is None:
         del env["CLAUDE_PLUGIN_DATA"]

@@ -179,12 +179,14 @@ test('the driver child gets the start key and no other credential or broker sock
   assert.equal(env.ANTHROPIC_API_KEY, 'from-env', 'the broker environment is not changed');
 });
 
+const socketAt = (b) => join(b.rt, 'broker.sock');
+const startValues = (b, driver) => ({ socket: socketAt(b), driver, root: [b.root] });
 const startAt = (values, key) => startConfig(values, key, dirname(realpathSync(values.driver)));
 
 test('the broker refuses to start on a driver inside a root, an empty key, or a socket directory others can open', unprivileged, () => {
   const b = box();
   const driver = readOnlyDriver(b);
-  const base = { socket: join(b.rt, 'broker.sock'), driver, root: [b.root] };
+  const base = startValues(b, driver);
   assert.equal(startAt(base, KEY).driver, driver);
   const inRoot = join(b.root, 'driver.mjs');
   writeFileSync(inRoot, '');
@@ -198,7 +200,7 @@ test('the broker refuses to start on a driver inside a root, an empty key, or a 
 
 test('the broker starts only on a ccd-dummy- key and refuses one shaped like a real Anthropic key', unprivileged, () => {
   const b = box();
-  const base = { socket: join(b.rt, 'broker.sock'), driver: readOnlyDriver(b), root: [b.root] };
+  const base = startValues(b, readOnlyDriver(b));
   assert.throws(() => startAt(base, 'sk-ant-api03-abc'), /looks like a real Anthropic key \(sk-ant-\)/);
   assert.throws(() => startAt(base, 'sk-ant-ccd-dummy-x'), /looks like a real Anthropic key/);
   assert.throws(() => startAt(base, 'dummy'), /must be a dummy starting with ccd-dummy-/);
@@ -210,26 +212,26 @@ test('the broker starts only on a ccd-dummy- key and refuses one shaped like a r
 
 test('the broker refuses a driver dir, driver config dir or deps dir it can write, and a deps dir inside a root', unprivileged, () => {
   const b = box();
-  const base = { socket: join(b.rt, 'broker.sock'), root: [b.root] };
-  assert.throws(() => startAt({ ...base, driver: DRIVER }, KEY), new RegExp(`${dirname(realpathSync(DRIVER))} is writable by the broker`));
+  assert.throws(() => startAt(startValues(b, DRIVER), KEY), new RegExp(`${dirname(realpathSync(DRIVER))} is writable by the broker`));
   const driver = readOnlyDriver(b);
+  const base = startValues(b, driver);
   const config = join(dirname(driver), '..', 'config');
   chmodSync(config, 0o700);
-  assert.throws(() => startAt({ ...base, driver }, KEY), /config is writable by the broker/);
+  assert.throws(() => startAt(base, KEY), /config is writable by the broker/);
   chmodSync(config, 0o500);
-  assert.throws(() => startAt({ ...base, driver, 'deps-dir': b.deps }, KEY), new RegExp(`${b.deps} is writable by the broker`));
+  assert.throws(() => startAt({ ...base, 'deps-dir': b.deps }, KEY), new RegExp(`${b.deps} is writable by the broker`));
   const inRoot = join(b.root, 'deps');
   mkdirSync(inRoot);
   lock(inRoot);
-  assert.throws(() => startAt({ ...base, driver, 'deps-dir': inRoot }, KEY), /--deps-dir may not sit inside a --root/);
+  assert.throws(() => startAt({ ...base, 'deps-dir': inRoot }, KEY), /--deps-dir may not sit inside a --root/);
   lock(b.deps);
-  assert.equal(startAt({ ...base, driver, 'deps-dir': b.deps }, KEY).depsDir, b.deps);
+  assert.equal(startAt({ ...base, 'deps-dir': b.deps }, KEY).depsDir, b.deps);
 });
 
 test('the broker starts only from the --driver directory: a driver elsewhere is refused, the one beside it passes', unprivileged, () => {
   const b = box();
   const driver = readOnlyDriver(b);
-  const base = { socket: join(b.rt, 'broker.sock'), driver, root: [b.root] };
+  const base = startValues(b, driver);
   assert.throws(() => startConfig(base, KEY), new RegExp(`--driver must sit in the broker's own directory ${HERE}`));
   assert.equal(startConfig(base, KEY, dirname(driver)).driver, driver);
 });
@@ -242,7 +244,7 @@ test('a broker outside the --driver directory refuses to start before any module
   copyFileSync(BROKER, join(elsewhere, 'broker.mjs'));
   const marker = join(b.top, 'imported');
   writeFileSync(join(elsewhere, 'driver.mjs'), `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(marker)}, '');\n`);
-  const child = spawn(process.execPath, [join(elsewhere, 'broker.mjs'), '--socket', join(b.rt, 'broker.sock'), '--driver', driver, '--root', b.root], {
+  const child = spawn(process.execPath, [join(elsewhere, 'broker.mjs'), '--socket', socketAt(b), '--driver', driver, '--root', b.root], {
     stdio: ['pipe', 'ignore', 'pipe'],
   });
   children.push(child);
@@ -287,7 +289,7 @@ const brokerEnv = (b) => ({
 });
 
 function startBroker(b, key = KEY) {
-  const sock = join(b.rt, 'broker.sock');
+  const sock = socketAt(b);
   const driver = readOnlyDriver(b);
   lock(b.deps);
   const child = spawn(process.execPath, [join(dirname(driver), 'broker.mjs'), '--socket', sock, '--driver', driver, '--root', b.root, '--deps-dir', b.deps], {

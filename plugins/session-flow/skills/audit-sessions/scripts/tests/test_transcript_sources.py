@@ -206,10 +206,8 @@ def test_check_missing_file_exits_2(tmp_path):
 
 def test_local_config_dir_prints_the_default_or_the_local_sources(tmp_path):
     env = {"CLAUDE_CONFIG_DIR": "/srv/cc-config"}
-    assert (
-        cli("local-config-dir", env=env).stdout,
-        cli("local-config-dir", env=env).returncode,
-    ) == ("/srv/cc-config\n", 0)
+    result = cli("local-config-dir", env=env)
+    assert (result.stdout, result.returncode) == ("/srv/cc-config\n", 0)
     path = tmp_path / "fleet.json"
     path.write_text(json.dumps(fleet()), encoding="utf-8")
     result = cli("local-config-dir", "--sources-file", str(path), env=env)
@@ -329,17 +327,10 @@ def test_load_expands_a_home_relative_sources_path(tmp_path):
 
 def test_local_config_dir_expands_a_home_relative_sources_file(tmp_path):
     (tmp_path / "sources.json").write_text(json.dumps(fleet()), encoding="utf-8")
-    done = subprocess.run(  # noqa: S603 -- test invokes local transcript_sources.py with sys.executable
-        [
-            sys.executable,
-            str(SCRIPT),
-            "local-config-dir",
-            "--sources-file",
-            "~/sources.json",
-        ],
-        capture_output=True,
-        text=True,
-        timeout=30,
+    done = cli(
+        "local-config-dir",
+        "--sources-file",
+        "~/sources.json",
         env={**os.environ, "HOME": str(tmp_path)},
     )
     assert (done.returncode, done.stdout.splitlines()) == (
@@ -566,17 +557,10 @@ def test_local_config_dir_prints_a_home_relative_config_dir_expanded(tmp_path):
     data = fleet()
     data["sources"][0]["config_dir"] = "~/cc"
     (tmp_path / "sources.json").write_text(json.dumps(data), encoding="utf-8")
-    done = subprocess.run(  # noqa: S603 -- test invokes local transcript_sources.py with sys.executable
-        [
-            sys.executable,
-            str(SCRIPT),
-            "local-config-dir",
-            "--sources-file",
-            str(tmp_path / "sources.json"),
-        ],
-        capture_output=True,
-        text=True,
-        timeout=30,
+    done = cli(
+        "local-config-dir",
+        "--sources-file",
+        str(tmp_path / "sources.json"),
         env={**os.environ, "HOME": str(tmp_path)},
     )
     assert (done.returncode, done.stdout.splitlines()) == (
