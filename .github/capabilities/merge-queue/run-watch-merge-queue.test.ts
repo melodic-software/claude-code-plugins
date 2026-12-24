@@ -190,7 +190,7 @@ test("dry-run evaluates stale release PR, stale fragment, and stranded regular P
     makeOpenPr({
       number: 22430,
       headRefName: "release/plugins",
-      createdAt: "2026-12-17T02:00:00Z",
+      createdAt: "2026-12-16T18:00:00Z",
       author: Object.freeze({ databaseId: 337859524, login: "melodic-release[bot]", type: "Bot" }),
       removalEvents: Object.freeze([
         Object.freeze({ reason: "failed_checks", beforeCommitOid: SHA_A, createdAt: "2026-12-17T03:00:00Z" }),
@@ -218,7 +218,7 @@ test("dry-run evaluates stale release PR, stale fragment, and stranded regular P
       blockerPublisher,
       escalationPublisher,
       now: () => now,
-      oldestFragment: { path: ".changes/review/item.md", createdAt: "2026-12-16T20:00:00Z" },
+      oldestFragment: { path: ".changes/review/item.md", createdAt: "2026-12-16T06:00:00Z" },
       writeStdout: () => {},
     },
   );
@@ -273,7 +273,7 @@ test("live mode publishes blockers, escalates stranded PRs, and auto-closes frag
     makeOpenPr({
       number: 22430,
       headRefName: "release/plugins",
-      createdAt: "2026-12-17T02:00:00Z",
+      createdAt: "2026-12-16T18:00:00Z",
       author: Object.freeze({ databaseId: 337859524, login: "melodic-release[bot]", type: "Bot" }),
     }),
     makeOpenPr({
@@ -364,7 +364,7 @@ test("auto-closes stale-unconsumed-fragment when only fresh fragments remain and
   const staleReleasePr = makeOpenPr({
     number: 22430,
     headRefName: "release/plugins",
-    createdAt: "2026-12-17T01:00:00Z",
+    createdAt: "2026-12-16T18:00:00Z",
     author: Object.freeze({ databaseId: 337859524, login: "melodic-release[bot]", type: "Bot" }),
   });
 
@@ -466,7 +466,7 @@ test("watchdog evaluates stale release PR and stranded regular PR across paginat
   page1Response.data.repository.pullRequests.nodes = [
     {
       ...structuredClone(capturedReleaseNode),
-      createdAt: "2026-12-17T02:00:00Z",
+      createdAt: "2026-12-16T18:00:00Z",
       updatedAt: "2026-12-17T04:00:00Z",
       timelineItems: {
         nodes: [
@@ -611,7 +611,7 @@ test("writes human-readable domain summary to GITHUB_STEP_SUMMARY for healthy, a
           makeOpenPr({
             number: 22430,
             headRefName: "release/plugins",
-            createdAt: "2026-12-17T02:00:00Z",
+            createdAt: "2026-12-16T18:00:00Z",
           }),
         ]),
         blockerPublisher: {
@@ -668,4 +668,28 @@ test("writes human-readable domain summary to GITHUB_STEP_SUMMARY for healthy, a
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("keeps the fragment blocker open when git cannot date an actionable fragment", async (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "watch-mq-undated-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(path.join(dir, ".changes", "alpha"), { recursive: true });
+  writeFileSync(path.join(dir, ".changes", "alpha", "fix.md"), "---\nbump: patch\n---\n");
+  const refuse = async () => assert.fail("no blocker or escalation write is expected");
+
+  const report = await runWatchMergeQueueCli(
+    { GITHUB_REPOSITORY: REPO, REPO_ROOT: dir, TRUSTED_ACTOR_IDS_JSON: "[]" },
+    {
+      reader: makeReader([]),
+      blockerPublisher: { publishBlocker: refuse, closeResolvedBlocker: refuse },
+      escalationPublisher: { escalatePr: refuse },
+      readFileCommitTimestamp: () => null,
+      writeStdout: () => {},
+    },
+  );
+
+  assert.equal(report.closedFragmentBlocker, null);
+  assert.deepEqual(report.evaluation.skipped, [
+    { subject: "fragment:.changes/alpha/fix.md", reason: "invalid-timestamp" },
+  ]);
 });

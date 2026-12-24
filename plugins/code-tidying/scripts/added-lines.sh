@@ -35,40 +35,34 @@ if [[ "${records[*]-}" =~ [[:cntrl:]] ]]; then
   exit 2
 fi
 
-hunks() {
-  local path="$1" line spec start count diff
-  shift
-  diff="$(git --literal-pathspecs diff --no-ext-diff --no-textconv -U0 -M --no-color "$mb" -- "$@")" || {
-    echo "added-lines.sh: git diff failed for a changed path; no rows trusted" >&2
-    return 2
+rows="$(git -c core.quotePath=false diff --no-ext-diff --no-textconv -U0 -M --no-color \
+  --submodule=short --src-prefix=a/ --dst-prefix=b/ "$mb" | LC_ALL=C awk '
+  /^diff --git / { header = 1; next }
+  header && /^\+\+\+ / {
+    path = substr($0, 5)
+    sub(/\t$/, "", path)
+    if (path ~ /^"/) {
+      path = substr(path, 2, length(path) - 2)
+      gsub(/\\\\/, "\001", path)
+      gsub(/\\"/, "\"", path)
+      gsub(/\001/, "\\", path)
+    }
+    path = substr(path, 3)
+    next
   }
-  while IFS= read -r line; do
-    [[ "$line" == '@@ '* ]] || continue
-    spec="${line#@@ -* +}"
-    spec="${spec%% @@*}"
-    start="${spec%%,*}"
-    if [[ "$spec" == *,* ]]; then count="${spec#*,}"; else count=1; fi
-    if [[ ! "$start" =~ ^[0-9]+$ || ! "$count" =~ ^[0-9]+$ ]]; then
-      echo "added-lines.sh: a hunk header is not git's @@ form; no rows trusted" >&2
-      return 2
-    fi
-    if ((count > 0)); then printf '%s\t%s\t%s\n' "$start" "$count" "$path"; fi
-  done <<<"$diff"
+  /^@@ / {
+    header = 0
+    n = split(substr($3, 2), span, ",")
+    if ($3 !~ /^\+[0-9]+(,[0-9]+)?$/ || $4 != "@@") {
+      print "added-lines.sh: a hunk header is not git'\''s @@ form; no rows trusted" >"/dev/stderr"
+      exit 2
+    }
+    count = n > 1 ? span[2] : 1
+    if (count > 0) printf "%s\t%s\t%s\n", span[1], count, path
+  }
+')" || {
+  echo "added-lines.sh: git diff failed; no rows trusted" >&2
+  exit 2
 }
-
-i=0
-while ((i < ${#records[@]})); do
-  status="${records[i]}"
-  case "$status" in
-    R* | C*)
-      hunks "${records[i + 2]}" "${records[i + 1]}" "${records[i + 2]}"
-      i=$((i + 3))
-      ;;
-    D*) i=$((i + 2)) ;;
-    *)
-      hunks "${records[i + 1]}" "${records[i + 1]}"
-      i=$((i + 2))
-      ;;
-  esac
-done
+[[ -z "$rows" ]] || printf '%s\n' "$rows"
 exit 0

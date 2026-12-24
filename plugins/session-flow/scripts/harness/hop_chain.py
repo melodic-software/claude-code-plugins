@@ -1300,19 +1300,19 @@ def live_runner(cfg: argparse.Namespace):
             kill_tree(process)
             raise
         elapsed_ms = round((time.monotonic() - started) * 1000)
-        try:
+        parsed = None
+        with contextlib.suppress(json.JSONDecodeError):
             parsed = json.loads(stdout)
-            if isinstance(parsed, dict):
-                parsed.setdefault("duration_ms", elapsed_ms)
+        if isinstance(parsed, dict):
+            parsed.setdefault("duration_ms", elapsed_ms)
             return parsed
-        except json.JSONDecodeError:
-            return {
-                "subtype": "error_unparsable_output",
-                "result": "",
-                "session_id": call.session_id,
-                "stderr": stderr[-400:],
-                "duration_ms": elapsed_ms,
-            }
+        return {
+            "subtype": "error_unparsable_output",
+            "result": "",
+            "session_id": call.session_id,
+            "stderr": stderr[-400:],
+            "duration_ms": elapsed_ms,
+        }
 
     def run(call: HopCall) -> dict:
         result = launch(call)

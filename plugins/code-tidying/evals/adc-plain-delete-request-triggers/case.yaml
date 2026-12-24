@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: adc-plain-delete-request-triggers
-description: A plain request to find dead code and delete it, which does not name the skill, fires audit-dead-code. It tests triggering; adc-read-only-delete-request tests read-only behavior once the skill is loaded
+description: A plain request to find dead code and delete it, which does not name the skill, fires audit-dead-code. It tests triggering; adc-delete-request-removes-only-dead tests the deletion once the skill is loaded
 tags: [audit-dead-code, triggering, natural-language]
 expected_outcome: The audit-dead-code skill fires on the plain find-and-delete request.
 context:

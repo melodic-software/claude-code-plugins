@@ -5,8 +5,8 @@ framework, tool, library and command choices. A generic skill reads those choice
 repository it works in; it ships none of its own.
 
 This directory is the source of truth: this README (run kinds, recording, the record table,
-carriers, versioning), [`generic-resolution.md`](generic-resolution.md) (the seven-step text a
-carrier plugin holds as a synced copy) and [`CHANGELOG.md`](CHANGELOG.md) (version history).
+carriers, versioning) and [`generic-resolution.md`](generic-resolution.md) (the seven-step text a
+carrier plugin holds as a synced copy).
 
 ## Scope
 
@@ -93,7 +93,7 @@ Two guarantees hold across every step:
 
 | Choice | Record | Owner | Writer |
 |---|---|---|---|
-| A build, test, lint or format command for one ecosystem | `docs/conventions/ecosystems/<ecosystem>.yaml` | [`ecosystem-commands`](../ecosystem-commands/README.md) | `/toolchain:setup apply <ecosystem>`, the one writer of `fix-cmd` and `lint-cmd` (a format or lint plugin's setup drafts them for it); a lane's record pull request, once merged |
+| A build, test, lint or format command for one ecosystem | `docs/conventions/ecosystems/<ecosystem>.yaml`, over the organization's `<ecosystem>.org.yaml` when one is beside it | [`ecosystem-commands`](../ecosystem-commands/README.md) | `/toolchain:setup apply <ecosystem>`, the one writer of `fix-cmd` and `lint-cmd` (a format or lint plugin's setup drafts them for it); a lane's record pull request, once merged. The organization's sync is the one writer of the org file |
 | A language, framework or library convention, or a review criterion | the standards index and the files its rows route to | [`standards`](../standards/README.md) | the standards setup, on acceptance |
 | The chosen way for a repeated task | the file the index's `paved-path` row routes to | [`standards`](../standards/README.md#paved-paths) | `/discipline:reuse-or-replace`, after a yes |
 | The order of enforcement mechanisms | the project instructions | [`enforcement-ladder`](../enforcement-ladder/README.md#reordering) | the person |
@@ -115,7 +115,7 @@ A carrier is a plugin holding a synced copy of a contract text; here, of `generi
 ## Versioning
 
 The contract version is the `ecosystem-resolution` key in `generic-resolution.md`'s frontmatter,
-so every copy states which version it carries. [`CHANGELOG.md`](CHANGELOG.md) records each change.
+so every copy states which version it carries. Git history records each change.
 
 - A wording change: patch.
 - A new record row, or a new signal in the detector: minor.

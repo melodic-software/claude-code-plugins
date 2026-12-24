@@ -13,10 +13,10 @@ import io
 import json
 import os
 import sys
-import threading
 import unittest
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
+from typing import Any
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
@@ -25,7 +25,7 @@ if _SHARED not in sys.path:
     sys.path.insert(0, _SHARED)
 
 import cfdns  # noqa: E402
-from support import tmpdir  # noqa: E402
+from support import QuietHandler, serve_loopback, tmpdir  # noqa: E402
 
 ZONE = "0123456789abcdef0123456789abcdef"
 ACCOUNT = "fedcba9876543210fedcba9876543210"
@@ -40,27 +40,34 @@ PLANNED = {
 }
 
 
+def record_args(zone: str = ZONE, host: str = HOST, tunnel: str = TUNNEL) -> list[str]:
+    return ["--zone-id", zone, "--hostname", host, "--tunnel-id", tunnel]
+
+
 class FakeApi:
     """A Cloudflare API stand-in on 127.0.0.1: zone records in pages of the requested size, record creation, connections."""
 
     def __init__(
-        self, records=(), connectors=(), zone_name="example.com", echo_token=False
+        self,
+        case: unittest.TestCase,
+        records=(),
+        connectors=(),
+        zone_name="example.com",
+        echo_token=False,
     ):
         self.records, self.connectors, self.calls = list(records), list(connectors), []
         self.zone_name, self.echo_token = zone_name, echo_token
         api = self
 
-        class Handler(BaseHTTPRequestHandler):
-            def log_message(self, *args):
-                pass
+        class Handler(QuietHandler, BaseHTTPRequestHandler):
+            def ok(self, result: Any, **extra: Any) -> None:
+                doc = {"success": True, "errors": [], "result": result, **extra}
+                self.answer(200, json.dumps(doc).encode())
 
-            def answer(self, code, doc):
-                body = json.dumps(doc).encode()
-                self.send_response(code)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
+            def refuse(self, status: int, code: int, message: str) -> None:
+                errors = [{"code": code, "message": message}]
+                doc = {"success": False, "errors": errors, "result": None}
+                self.answer(status, json.dumps(doc).encode())
 
             def handle_one(self, method):
                 url = urlsplit(self.path)
@@ -70,77 +77,34 @@ class FakeApi:
                 )
                 api.calls.append((method, url.path, body))
                 if api.echo_token:
-                    return self.answer(
-                        400,
-                        {
-                            "success": False,
-                            "errors": [
-                                {
-                                    "code": 6003,
-                                    "message": f"Invalid header {self.headers.get('Authorization')}",
-                                }
-                            ],
-                            "result": None,
-                        },
-                    )
+                    sent = self.headers.get("Authorization")
+                    return self.refuse(400, 6003, f"Invalid header {sent}")
                 if self.headers.get("Authorization") != f"Bearer {TOKEN}":
-                    return self.answer(
-                        403,
-                        {
-                            "success": False,
-                            "errors": [
-                                {"code": 10000, "message": "Authentication error"}
-                            ],
-                            "result": None,
-                        },
-                    )
+                    return self.refuse(403, 10000, "Authentication error")
                 if url.path == f"/zones/{ZONE}" and method == "GET":
-                    return self.answer(
-                        200,
-                        {
-                            "success": True,
-                            "errors": [],
-                            "result": {"id": ZONE, "name": api.zone_name},
-                        },
-                    )
+                    return self.ok({"id": ZONE, "name": api.zone_name})
                 if url.path == f"/zones/{ZONE}/dns_records" and method == "GET":
                     q = {k: int(v[0]) for k, v in parse_qs(url.query).items()}
                     per, page = q["per_page"], q["page"]
                     pages = max(1, -(-len(api.records) // per))
-                    return self.answer(
-                        200,
-                        {
-                            "success": True,
-                            "errors": [],
-                            "result": api.records[(page - 1) * per : page * per],
-                            "result_info": {
-                                "page": page,
-                                "per_page": per,
-                                "total_pages": pages,
-                            },
+                    return self.ok(
+                        api.records[(page - 1) * per : page * per],
+                        result_info={
+                            "page": page,
+                            "per_page": per,
+                            "total_pages": pages,
                         },
                     )
                 if url.path == f"/zones/{ZONE}/dns_records" and method == "POST":
                     rec = {"id": f"r{len(api.records)}", **body}
                     api.records.append(rec)
-                    return self.answer(
-                        200, {"success": True, "errors": [], "result": rec}
-                    )
+                    return self.ok(rec)
                 if (
                     url.path == f"/accounts/{ACCOUNT}/cfd_tunnel/{TUNNEL}/connections"
                     and method == "GET"
                 ):
-                    return self.answer(
-                        200, {"success": True, "errors": [], "result": api.connectors}
-                    )
-                return self.answer(
-                    404,
-                    {
-                        "success": False,
-                        "errors": [{"code": 7003, "message": "No route for that URI"}],
-                        "result": None,
-                    },
-                )
+                    return self.ok(api.connectors)
+                return self.refuse(404, 7003, "No route for that URI")
 
             def do_GET(self):
                 self.handle_one("GET")
@@ -148,13 +112,7 @@ class FakeApi:
             def do_POST(self):
                 self.handle_one("POST")
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
-        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
-
-    def close(self):
-        self.server.shutdown()
-        self.server.server_close()
+        self.server, self.url = serve_loopback(Handler, case)
 
     def posts(self):
         return [c for c in self.calls if c[0] == "POST"]
@@ -179,21 +137,17 @@ class CfdnsCase(unittest.TestCase):
         self.token_file.write_text(TOKEN + "\n", encoding="utf-8")
 
     def api(self, **kw):
-        fake = FakeApi(**kw)
-        self.addCleanup(fake.close)
-        return fake
+        return FakeApi(self, **kw)
 
-    def run_cli(self, fake, *args, token_file=None):
+    def capture(self, environ: dict[str, str], argv: list[str]) -> tuple[int, Any, str]:
         """(exit code, the JSON line on stdout or None, stderr)."""
         out, err = io.StringIO(), io.StringIO()
         with (
-            mock.patch.dict(os.environ, {"SHARED_CF_API": fake.url}),
+            mock.patch.dict(os.environ, environ),
             contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(err),
         ):
-            code = cfdns.main(
-                [*args, "--api-token-file", str(token_file or self.token_file)]
-            )
+            code = cfdns.main(argv)
         self.assertNotIn(TOKEN, out.getvalue() + err.getvalue())
         return (
             code,
@@ -201,32 +155,21 @@ class CfdnsCase(unittest.TestCase):
             err.getvalue(),
         )
 
-    def plan(self, fake, *extra):
-        return self.run_cli(
-            fake,
-            "plan",
-            "--zone-id",
-            ZONE,
-            "--hostname",
-            HOST,
-            "--tunnel-id",
-            TUNNEL,
-            *extra,
+    def run_cli(
+        self, fake: FakeApi, *args: str, token_file: Path | None = None
+    ) -> tuple[int, Any, str]:
+        return self.capture(
+            {"SHARED_CF_API": fake.url},
+            [*args, "--api-token-file", str(token_file or self.token_file)],
         )
 
-    def write(self, fake, confirm=HOST):
-        return self.run_cli(
-            fake,
-            "write",
-            "--zone-id",
-            ZONE,
-            "--hostname",
-            HOST,
-            "--tunnel-id",
-            TUNNEL,
-            "--confirm",
-            confirm,
-        )
+    def plan(
+        self, fake: FakeApi, token_file: Path | None = None
+    ) -> tuple[int, Any, str]:
+        return self.run_cli(fake, "plan", *record_args(), token_file=token_file)
+
+    def write(self, fake: FakeApi, confirm: str = HOST) -> tuple[int, Any, str]:
+        return self.run_cli(fake, "write", *record_args(), "--confirm", confirm)
 
 
 class TestPlan(CfdnsCase):
@@ -269,36 +212,19 @@ class TestPlan(CfdnsCase):
     def test_a_refused_token_is_an_api_error_with_exit_1(self):
         wrong = tmpdir(self) / "wrong.token"
         wrong.write_text("not-the-token", encoding="utf-8")
-        code, out, err = self.run_cli(
-            self.api(),
-            "plan",
-            "--zone-id",
-            ZONE,
-            "--hostname",
-            HOST,
-            "--tunnel-id",
-            TUNNEL,
-            token_file=wrong,
-        )
+        code, out, err = self.plan(self.api(), token_file=wrong)
         self.assertEqual((code, out), (1, None))
         self.assertIn("Authentication error", err)
 
     def test_the_token_comes_only_from_the_token_file(self):
         """A CLOUDFLARE_API_TOKEN in the environment is never read: the token reaches cfdns.py only through --api-token-file."""
         fake = self.api()
-        out, err = io.StringIO(), io.StringIO()
-        with (
-            mock.patch.dict(
-                os.environ, {"SHARED_CF_API": fake.url, "CLOUDFLARE_API_TOKEN": TOKEN}
-            ),
-            contextlib.redirect_stdout(out),
-            contextlib.redirect_stderr(err),
-        ):
-            code = cfdns.main(
-                ["plan", "--zone-id", ZONE, "--hostname", HOST, "--tunnel-id", TUNNEL]
-            )
+        code, _, err = self.capture(
+            {"SHARED_CF_API": fake.url, "CLOUDFLARE_API_TOKEN": TOKEN},
+            ["plan", *record_args()],
+        )
         self.assertEqual(code, 1)
-        self.assertIn("--api-token-file", err.getvalue())
+        self.assertIn("--api-token-file", err)
         self.assertEqual(fake.calls, [])
 
     def test_an_api_error_that_quotes_the_token_prints_it_redacted(self):
@@ -308,17 +234,7 @@ class TestPlan(CfdnsCase):
 
     def test_an_unreadable_token_file_is_refused_without_a_request(self):
         fake = self.api()
-        code, _, err = self.run_cli(
-            fake,
-            "plan",
-            "--zone-id",
-            ZONE,
-            "--hostname",
-            HOST,
-            "--tunnel-id",
-            TUNNEL,
-            token_file=tmpdir(self) / "missing.token",
-        )
+        code, _, err = self.plan(fake, token_file=tmpdir(self) / "missing.token")
         self.assertEqual(code, 1)
         self.assertIn("cannot be read", err)
         self.assertEqual(fake.calls, [])
@@ -328,16 +244,7 @@ class TestPlan(CfdnsCase):
             fake = self.api()
             with self.subTest(host=host):
                 for cmd in (["plan"], ["write", "--confirm", host]):
-                    code, _, err = self.run_cli(
-                        fake,
-                        *cmd,
-                        "--zone-id",
-                        ZONE,
-                        "--hostname",
-                        host,
-                        "--tunnel-id",
-                        TUNNEL,
-                    )
+                    code, _, err = self.run_cli(fake, *cmd, *record_args(host=host))
                     self.assertEqual(code, 1, err)
                     self.assertIn("not in the zone example.com", err)
                 self.assertEqual([c[1] for c in fake.calls], [f"/zones/{ZONE}"] * 2)
@@ -365,9 +272,9 @@ class TestPlan(CfdnsCase):
     def test_bad_ids_and_hostnames_are_refused_before_any_request(self):
         fake = self.api()
         for args in (
-            ["--zone-id", "nope", "--hostname", HOST, "--tunnel-id", TUNNEL],
-            ["--zone-id", ZONE, "--hostname", f"https://{HOST}", "--tunnel-id", TUNNEL],
-            ["--zone-id", ZONE, "--hostname", HOST, "--tunnel-id", "nope"],
+            record_args(zone="nope"),
+            record_args(host=f"https://{HOST}"),
+            record_args(tunnel="nope"),
         ):
             with self.subTest(args=args):
                 self.assertEqual(self.run_cli(fake, "plan", *args)[0], 1)

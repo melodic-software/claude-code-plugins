@@ -19,7 +19,6 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
-from typing import Any
 
 import aseprite_backend
 import image_pipeline
@@ -143,18 +142,6 @@ def _run_aseprite_commands(
     return None
 
 
-def _prune_stale_gifs(out_dir: pathlib.Path, prepared: dict[str, Any]) -> None:
-    previous = out_dir / "sheet.json"
-    if not previous.is_file():
-        return
-    try:
-        old_tags = json.loads(previous.read_text()).get("meta", {}).get("frameTags", [])
-    except (ValueError, OSError):
-        old_tags = []
-    live = set(prepared.get("animations") or {"all": None})
-    render.prune_gifs(out_dir, [tag for tag in old_tags if isinstance(tag, dict)], live)
-
-
 def _run_aseprite(spec, out_dir, scale, spec_path, env):
     executable = find_aseprite(env)
     if executable is None:
@@ -205,7 +192,7 @@ def _run_aseprite(spec, out_dir, scale, spec_path, env):
         if problem:
             return fallback(f"Aseprite sheet rejected ({problem})")
         gif_dir = work / "gif"
-        _prune_stale_gifs(out_dir, prepared)
+        render.prune_gifs(out_dir, prepared.get("animations") or {"all"})
         render.render(prepared, gif_dir, scale, spec_path)
         for name in ("sheet.png", "sheet.json"):
             shutil.copyfile(work / name, out_dir / name)

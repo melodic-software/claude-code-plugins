@@ -244,11 +244,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     text = sys.stdin.read() if args.text is None else args.text
     try:
-        now = (
-            datetime.fromisoformat(args.now.replace("Z", "+00:00"))
-            if args.now
-            else None
-        )
+        now = _parse_instant(args.now, "--now") if args.now else None
         received = (
             _parse_instant(args.received, "--received") if args.received else None
         )

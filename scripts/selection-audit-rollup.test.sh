@@ -13,7 +13,7 @@ ISSUES_FIXTURE="$SELF_DIR/fixtures/selection-audit-rollup-issues.json"
 # shellcheck source=lib/test-harness.sh
 . "$SELF_DIR/lib/test-harness.sh"
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 repo="$TMP_ROOT/repo"

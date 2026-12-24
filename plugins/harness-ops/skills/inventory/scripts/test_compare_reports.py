@@ -43,9 +43,12 @@ def _report(**agent: object) -> dict:
     }
 
 
-def _classes(old: dict, new: dict, allow: list | None = None) -> dict[str, str]:
-    result = cr.compare(old, new, allow)
+def _by_pointer(result: dict) -> dict[str, str]:
     return {r["pointer"]: r["class"] for r in result["changes"]}
+
+
+def _classes(old: dict, new: dict, allow: list | None = None) -> dict[str, str]:
+    return _by_pointer(cr.compare(old, new, allow))
 
 
 AGENT = "/builtin_agents/Explore"
@@ -123,7 +126,7 @@ class TestClassification(unittest.TestCase):
     def test_a_concrete_value_that_changes_is_value_to_value_and_fails(self) -> None:
         result = cr.compare(_report(), _report(description="Slow search"))
         self.assertEqual(
-            {r["pointer"]: r["class"] for r in result["changes"]},
+            _by_pointer(result),
             {AGENT + "/description": "value->value"},
         )
         self.assertTrue(result["failed"])

@@ -13,7 +13,7 @@ SUT="$SCRIPT_DIR/check-plan-citations.sh"
 # shellcheck source=../lib/test-pass-fail.sh
 source "$SCRIPT_DIR/../lib/test-pass-fail.sh"
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 REPO="$TMP/repo"

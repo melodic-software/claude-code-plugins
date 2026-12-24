@@ -2,9 +2,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
-import { pathToFileURL } from "node:url";
 
-import { appendSummary } from "../../scripts/lib/step-runtime.mjs";
+import { appendSummary, runCli } from "../../scripts/lib/step-runtime.mjs";
 import type {
   BlockerIssuePort,
   CloseBlockerResult,
@@ -150,15 +149,9 @@ function readActionableFragmentCandidate(
     return null;
   }
   const relativePath = `.changes/${entry.subdir}/${entry.file}`;
-  const createdAt = readTimestamp(repoRoot, relativePath);
-  if (!createdAt) {
-    return null;
-  }
+  const createdAt = readTimestamp(repoRoot, relativePath) || "unknown";
   const ms = Date.parse(createdAt);
-  if (Number.isNaN(ms)) {
-    return null;
-  }
-  return { path: relativePath, createdAt, ms };
+  return { path: relativePath, createdAt, ms: Number.isNaN(ms) ? Number.POSITIVE_INFINITY : ms };
 }
 
 export function findOldestActionableFragment(
@@ -605,9 +598,9 @@ export async function runWatchMergeQueueCli(
   const openPrs = await fetchOpenPullRequestsForWatchdog(reader, options);
   const trustedActorIds = loadTrustedActorIdSet(env);
   const oldestUnconsumedFragment =
-    deps.oldestFragment !== undefined
-      ? deps.oldestFragment
-      : findOldestActionableFragment(options.repoRoot, deps.readFileCommitTimestamp);
+    deps.oldestFragment === undefined
+      ? findOldestActionableFragment(options.repoRoot, deps.readFileCommitTimestamp)
+      : deps.oldestFragment;
 
   const healthInput = buildWatchdogHealthInput(openPrs, trustedActorIds, policy, {
     repository: options.repository,
@@ -659,14 +652,4 @@ export async function runWatchMergeQueueCli(
   return report;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  runWatchMergeQueueCli()
-    .then(() => {
-      process.exitCode = 0;
-    })
-    .catch((error: unknown) => {
-      const message = error instanceof Error ? error.message : String(error);
-      process.stderr.write(`run-watch-merge-queue: ${message}\n`);
-      process.exitCode = 1;
-    });
-}
+runCli(import.meta.url, "run-watch-merge-queue", runWatchMergeQueueCli);

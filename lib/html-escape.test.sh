@@ -126,15 +126,12 @@ check(
   handVerdict.failures.join(","),
 );
 
+const checkFlagged = (name, verdict, code) => check(name, verdict.failures.includes(code), verdict.failures.join(","));
 const forged = page.replace(
   /sha256:[0-9a-f]{64}/,
   "sha256:0000000000000000000000000000000000000000000000000000000000000000",
 );
-check(
-  "a stale or zeroed marker digest is flagged",
-  validateRenderedPage(forged).failures.includes("marker-digest"),
-  validateRenderedPage(forged).failures.join(","),
-);
+checkFlagged("a stale or zeroed marker digest is flagged", validateRenderedPage(forged), "marker-digest");
 
 // Anyone can recompute the digest, so a restamped page is judged by the
 // structural scan alone.
@@ -154,6 +151,9 @@ check(
   restampedHostile.failures.join(","),
 );
 
+const handWithHead = (block) => validateRenderedPage(stampPage(hand.replace("</head>", `${block}</head>`)));
+const styledHand = (css) => handWithHead(`<style>${css}</style>`);
+
 // Style text is raw CSS: none of these carries an HTML-significant character,
 // yet each fetches a resource or runs code.
 const hostileCss = [
@@ -170,13 +170,7 @@ const hostileCss = [
   'body{background-image:src("https://evil.example/pixel.png")}',
 ];
 for (const css of hostileCss) {
-  const styled = stampPage(hand.replace("</head>", `<style>${css}</style></head>`));
-  const styledVerdict = validateRenderedPage(styled);
-  check(
-    `resource-loading CSS is flagged: ${css}`,
-    styledVerdict.failures.includes("style"),
-    styledVerdict.failures.join(","),
-  );
+  checkFlagged(`resource-loading CSS is flagged: ${css}`, styledHand(css), "style");
 }
 // A browser ends style text at `</style` followed by space, slash or `>`, and
 // runs an unclosed style element to end of file.
@@ -186,19 +180,11 @@ for (const [label, styleBlock] of [
   ["</style/>", `<style>${evilCss}</style/>`],
   ["no close tag", `<style>${evilCss}`],
 ]) {
-  const verdict = validateRenderedPage(stampPage(hand.replace("</head>", `${styleBlock}</head>`)));
-  check(
-    `resource-loading CSS is flagged with ${label}`,
-    verdict.failures.includes("style"),
-    verdict.failures.join(","),
-  );
+  checkFlagged(`resource-loading CSS is flagged with ${label}`, handWithHead(styleBlock), "style");
 }
-const plainCss = validateRenderedPage(
-  stampPage(hand.replace("</head>", "<style>body { color: #141413; }</style></head>")),
-);
+const plainCss = styledHand("body { color: #141413; }");
 check("plain CSS in a style element passes", plainCss.ok, plainCss.failures.join(","));
 
-const styledHand = (css) => validateRenderedPage(stampPage(hand.replace("</head>", `<style>${css}</style></head>`)));
 const png = "url(data:image/png;base64,iVBORw0KGgo=)";
 const jpeg = "url(data:image/jpeg;base64,/9j/4AAQ+A==)";
 const woff2 = "url(data:font/woff2;base64,d09GMgABAAA=)";
@@ -245,30 +231,22 @@ const refusedCss = {
   "a raw < inside a style body": "/* <img src=x> */ body{margin:0}",
 };
 for (const [name, css] of Object.entries(refusedCss)) {
-  check(`the validator refuses ${name}`, styledHand(css).failures.includes("style"), styledHand(css).failures.join(","));
+  checkFlagged(`the validator refuses ${name}`, styledHand(css), "style");
 }
 const dataUrl = "data:image/png;base64,iVBORw0KGgo=";
 for (const attr of ["src", "href", "srcset", "poster", "background", "action", "formaction", "data", "cite", "xlink:href", "style"]) {
   const verdict = validateRenderedPage(stampPage(hand.replace("<h1>", `<h1 ${attr}="${dataUrl}">`)));
-  check(`a data URL in a ${attr} attribute is refused`, verdict.failures.includes(`attr:${attr}`), verdict.failures.join(","));
+  checkFlagged(`a data URL in a ${attr} attribute is refused`, verdict, `attr:${attr}`);
 }
 const imgVerdict = validateRenderedPage(stampPage(hand.replace("</h1>", `</h1><img src="${dataUrl}" alt="logo">`)));
-check("an img element with a data URL is refused", imgVerdict.failures.includes("tag:img"), imgVerdict.failures.join(","));
+checkFlagged("an img element with a data URL is refused", imgVerdict, "tag:img");
 
 const tampered = page.replace("</body>", "<script>alert(1)</script></body>");
-check(
-  "editing a stamped page to add a script is flagged",
-  validateRenderedPage(tampered).failures.includes("tag:script"),
-  validateRenderedPage(tampered).failures.join(","),
-);
+checkFlagged("editing a stamped page to add a script is flagged", validateRenderedPage(tampered), "tag:script");
 const smuggled = stampPage(
   '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>t</title></head><body><!-- <style> -->unescaped "payload" & \'quotes\'</style> --></body></html>',
 );
-check(
-  "a comment-smuggled <style> cannot hide unescaped body text",
-  validateRenderedPage(smuggled).failures.includes("unescaped"),
-  validateRenderedPage(smuggled).failures.join(","),
-);
+checkFlagged("a comment-smuggled <style> cannot hide unescaped body text", validateRenderedPage(smuggled), "unescaped");
 
 const emptyVerdict = validateRenderedPage(buildPage({}));
 check(

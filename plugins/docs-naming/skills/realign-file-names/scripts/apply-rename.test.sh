@@ -12,7 +12,7 @@ INVENTORY="$AUDIT_DIR/inventory.sh"
 SWEEP="$AUDIT_DIR/sweep.sh"
 EMIT="$AUDIT_DIR/emit-findings.sh"
 BUILD="$AUDIT_DIR/fixtures/build-fixture.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/docs-naming/lib/test-helpers.sh
@@ -41,22 +41,18 @@ inplace() {
 
 TEMPLATE="$TEST_TMPDIR/template"
 
-template_tree() {
-  [[ -d "$TEMPLATE/tree" ]] || bash "$BUILD" "$TEMPLATE/tree" >/dev/null
-}
-
 template_staged() {
   [[ -d "$TEMPLATE/staged" ]] && return
-  template_tree
-  cp -R "$TEMPLATE/tree" "$TEMPLATE/staged"
+  fixture_template clean
+  cp -R "$TEMPLATE/clean" "$TEMPLATE/staged"
   stage "$TEMPLATE/staged" >/dev/null
 }
 
 template_mutated() {
   [[ -d "$TEMPLATE/mutated" ]] && return
-  template_tree
+  fixture_template clean
   m="$TEMPLATE/mutated"
-  cp -R "$TEMPLATE/tree" "$m"
+  cp -R "$TEMPLATE/clean" "$m"
   printf '# Historical\n\nStatus: accepted\n\nThe record links [Alpha](../Alpha-One.md) and names Alpha-One.md in prose.\n' \
     >"$m/docs/adr/0002-two-forms.md"
   chmod +x "$m/docs/tool.py"
@@ -69,13 +65,6 @@ template_mutated() {
   git -C "$m" update-index --chmod=+x docs/tool.py
   git -C "$m" commit -qm "two forms on a historical line, an executable site, a hyphenated sibling, a self-citing offender" >/dev/null
   stage "$m" >/dev/null
-}
-
-new_fixture() {
-  template_tree
-  d="$TEST_TMPDIR/fx-$CASES-$RANDOM"
-  cp -R "$TEMPLATE/tree" "$d"
-  printf '%s' "$d"
 }
 
 new_staged() {
@@ -131,7 +120,7 @@ case_single_accepted_rename() {
   assert_contains "a markdown link is repointed" "$readme" "[Alpha One](docs/alpha-one.md)"
   assert_contains "a forge URL is repointed" "$readme" "blob/main/docs/alpha-one.md"
   assert_contains "an unambiguous bare stem is rewritten" "$readme" "unambiguous and edited: alpha-one."
-  assert_absent "no current-tier site keeps the old basename" "$readme" "Alpha-One.md"
+  assert_lacks "no current-tier site keeps the old basename" "$readme" "Alpha-One.md"
 
   assert_eq "a released file is byte-identical after an apply" "0" \
     "$(git -C "$root" diff --quiet -- CHANGELOG.md && echo 0 || echo 1)"
@@ -152,7 +141,7 @@ case_single_accepted_rename() {
   gen="$(cat "$root/build/out.json")"
   assert_contains "the regenerator rewrote the record from the tree" "$gen" '"generated_on": "regenerated"'
   assert_contains "the rebuilt record carries the new path" "$gen" "docs/alpha-one.md"
-  assert_absent "the rebuilt record drops the old path" "$gen" "docs/Alpha-One.md"
+  assert_lacks "the rebuilt record drops the old path" "$gen" "docs/Alpha-One.md"
 }
 
 case_historical_backtick_path() {
@@ -226,7 +215,7 @@ case_mutually_citing_pair() {
     "$(cat "$root/docs/alpha-one.md")" '[Beta](beta.md)'
   assert_contains "the second file cites the first's new path" \
     "$(cat "$root/docs/beta.md")" '[Alpha One](alpha-one.md)'
-  assert_absent "the first run's output is not a no-op report" "$first" "EDITED	0"
+  assert_lacks "the first run's output is not a no-op report" "$first" "EDITED	0"
 }
 
 case_drifted_site() {
@@ -268,6 +257,28 @@ case_id_is_not_a_pattern() {
   assert_eq "an id carrying regex metacharacters is refused" "2" "$rc"
   assert_contains "the refusal names the shape it wanted" "$out" "must be a finding id of the form"
   assert_eq "and nothing was touched" "$before" "$(git -C "$root" status --porcelain)"
+}
+
+case_site_line_is_not_a_program() {
+  root="$(new_staged)"
+  plan="$root/.audit/plan.md"
+  id="$(id_for "$plan" docs/Alpha-One.md)"
+  accept "$plan" "$id"
+  marker="$TEST_TMPDIR/marker-$RANDOM"
+  inplace "$plan" "/^### $id /,/^### FN-/s@^\\(| .README.md. | \\)[0-9]* | md-link @\\11e touch $marker # | md-link @"
+  assert_contains "the record now carries a sed command for a line number" "$(cat "$plan")" "| 1e touch $marker # |"
+  before="$(git -C "$root" status --porcelain)"
+
+  for mode in "" --dry-run; do
+    out="$(run --artifact "$plan" --id "$id" --root "$root" ${mode:+"$mode"})"
+    rc=$?
+    assert_eq "a site whose line is not a number blocks the run${mode:+ under $mode}" "1" "$rc"
+    assert_contains "the refusal names the file and the remedy" "$out" \
+      "a site row for 'README.md' carries no valid line number; the fix is a re-audit"
+    assert_eq "the recorded text was never run" "no" "$([[ -e "$marker" ]] && echo yes || echo no)"
+    assert_eq "the tree is untouched" "$before" "$(git -C "$root" status --porcelain)"
+    assert_eq "and so is the record" "accepted" "$(status_of "$plan" "$id")"
+  done
 }
 
 case_self_citing_offender() {
@@ -420,7 +431,7 @@ case_regenerate_only() {
   assert_eq "--regenerate-only exits 0 with no artifact" "0" "$rc"
   assert_contains "it names what it rebuilt" "$out" "REGENERATED	build/out.json"
   assert_contains "the last rename of a run leaves the record stale" "$stale" "docs/Gamma_Three.md"
-  assert_absent "the closing pass clears it" "$(cat "$root/build/out.json")" "docs/Gamma_Three.md"
+  assert_lacks "the closing pass clears it" "$(cat "$root/build/out.json")" "docs/Gamma_Three.md"
   assert_contains "the closing pass records the final name" \
     "$(cat "$root/build/out.json")" "docs/gamma-three.md"
 }
@@ -496,6 +507,7 @@ CASE_GROUPS=(
   "2 drifted_site"
   "1 anchored_bare_stem"
   "2 id_is_not_a_pattern"
+  "1 site_line_is_not_a_program"
   "1 self_citing_offender"
   "2 generated_never_text_edited"
   "2 missing_old_path"

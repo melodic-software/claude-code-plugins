@@ -26,8 +26,8 @@ expect() {
   if [[ "$2" == "$3" ]]; then ok "$1"; else fail "$1: want [$2] got [$3]"; fi
 }
 
-WORK="$(mktemp -d)"
-UNRELATED="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
+UNRELATED="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK" "$UNRELATED"' EXIT
 
 if ! command -v jq >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1; then
@@ -56,7 +56,7 @@ else
   fail "row-gate: the script's kill-switch line was not found in $HOOK"
 fi
 
-ROWGATE="$(mktemp -d "$WORK/rowgate.XXXXXX")"
+ROWGATE="$(mktemp -d "$WORK/rowgate.XXXXXX")" || exit 2
 mkdir -p "$ROWGATE/root/hooks"
 # shellcheck disable=SC2016  # the sentinel's own lines, expanded when it runs
 printf '%s\n' '#!/usr/bin/env bash' ': >"$ROWGATE_OUT/started"' 'cat >"$ROWGATE_OUT/stdin"' 'exit 7' \
@@ -193,7 +193,9 @@ expect "CRLF arm: exit 0 and nothing printed" "0|" "$?|$OUT"
 expect "CRLF arm: LF .txt -> 2 CR" "2" "$(cr_count "$REPO/gap.txt")"
 
 printf 'line one\r\nline two\r\n' >"$REPO/already.txt"
+INODE_BEFORE="$(ls -i "$REPO/already.txt")"
 run_write "$REPO/already.txt" >/dev/null
+expect "CRLF arm: an already-CRLF file is not replaced" "$INODE_BEFORE" "$(ls -i "$REPO/already.txt")"
 expect "CRLF arm: an already-CRLF file does not become CRCRLF" "2" "$(cr_count "$REPO/already.txt")"
 
 printf 'not really binary\r\n' >"$REPO/img.png"
@@ -223,7 +225,7 @@ printf 'a\r\nb\r\n' >"$AUTOREPO/keep.dat"
 run_write "$AUTOREPO/keep.dat" >/dev/null
 expect "-text guard: CR preserved despite eol=lf" "2" "$(cr_count "$AUTOREPO/keep.dat")"
 
-printf '#!/bin/sh\r\necho hi\r\n' >"$REPO/exec.sh"
+printf '#!/bin/sh\r\necho h\ri\r\n' >"$REPO/exec.sh"
 chmod 755 "$REPO/exec.sh"
 (
   # shellcheck disable=SC2329  # invoked indirectly: the sourced lib's `command -v perl` probe hits this shadow
@@ -239,7 +241,7 @@ chmod 755 "$REPO/exec.sh"
   source "$HOOK_DIR/normalize-eol.sh"
   normalize_eol_to_lf "$REPO/exec.sh"
 ) || fail "fallback: subshell failed"
-expect "fallback: CRLF stripped without perl" "0" "$(cr_count "$REPO/exec.sh")"
+expect "fallback: only the CR before each LF is stripped without perl" $'#!/bin/sh\necho h\ri' "$(cat "$REPO/exec.sh")"
 if [[ -x "$REPO/exec.sh" ]]; then ok "fallback: executable mode preserved"; else fail "fallback: exec bit lost"; fi
 
 printf 'a\r\n' >"$REPO/b1.sh"
@@ -304,7 +306,7 @@ else
   echo "SKIP: symlinks unavailable on this filesystem -- symlinked-root case skipped"
 fi
 
-FAKEBIN="$(mktemp -d "$WORK/fakebin.XXXXXX")"
+FAKEBIN="$(mktemp -d "$WORK/fakebin.XXXXXX")" || exit 2
 for t in bash git dirname basename cat env printf mktemp mkdir find tr awk grep sed uname sleep cygpath realpath readlink node; do # portability-ok: names in a PATH shim, not an mktemp -p call
   real_t="$(command -v "$t" 2>/dev/null)" || continue
   printf '#!/bin/sh\nexec "%s" "$@"\n' "$real_t" >"$FAKEBIN/$t"

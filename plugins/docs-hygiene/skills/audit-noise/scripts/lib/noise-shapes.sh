@@ -341,23 +341,23 @@ audit_noise_sentence_opens_with_prohibition() {
 AUDIT_NOISE_FIRED_MARKER=""
 
 audit_noise_line_has_negation_without_positive() {
-  local sentences=() s lower m
+  local sentences=() s
+  local -a fired
   AUDIT_NOISE_FIRED_MARKER=""
   audit_noise_split_sentences_into sentences "$1"
   for s in "${sentences[@]}"; do
     audit_noise_sentence_opens_with_prohibition "$s" || continue
+    read -r -a fired <<<"${BASH_REMATCH[1]}"
     audit_noise_sentence_has_positive_pairing "$s" && continue
     audit_noise_clause_names_alternative "$s" && continue
     audit_noise_sentence_has_hard_guardrail "$s" && continue
     audit_noise_sentence_is_worked_example "$s" && continue
-    lower="${s,,}"
-    for m in never "do not" "must not" "should not" avoid; do
-      if [[ "$lower" == *"$m"* ]]; then
-        AUDIT_NOISE_FIRED_MARKER="$m"
-        break
-      fi
-    done
-    [[ -n "$AUDIT_NOISE_FIRED_MARKER" ]] || AUDIT_NOISE_FIRED_MARKER="dont"
+    AUDIT_NOISE_FIRED_MARKER="${fired[*]}"
+    case "$AUDIT_NOISE_FIRED_MARKER" in
+      don*t) AUDIT_NOISE_FIRED_MARKER="dont" ;;
+      shouldn*t) AUDIT_NOISE_FIRED_MARKER="should not" ;;
+      *) ;;
+    esac
     return 0
   done
   return 1

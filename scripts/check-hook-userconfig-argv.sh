@@ -77,21 +77,17 @@ for plugin in plugins/*/; do
   [[ -f "$manifest" ]] || continue
   hooks_type="$(jq -r '.hooks | type' "$manifest" 2>/dev/null || echo invalid)"
   case "${hooks_type//$'\r'/}" in
-    string)
-      rel="$(jq -r '.hooks' "$manifest")"
-      scan_manifest_path "$plugin" "$manifest" "${rel//$'\r'/}"
-      ;;
-    array)
+    string | array)
       while IFS= read -r rel; do
         rel="${rel%$'\r'}"
         scan_manifest_path "$plugin" "$manifest" "$rel"
-      done < <(jq -r '.hooks[] | select(type == "string")' "$manifest" 2>/dev/null || true)
-      ;;
-    object)
-      if grep -qF "$TOKEN" < <(jq -c '.hooks' "$manifest" 2>/dev/null); then
+      done < <(jq -r '[.hooks] | flatten(1)[] | strings' "$manifest" 2>/dev/null || true)
+      ;;&
+    array | object)
+      if grep -qF "$TOKEN" < <(jq -c '[.hooks] | flatten(1)[] | objects' "$manifest" 2>/dev/null); then
         flag "$manifest" "inline hooks object"
       fi
-      check_require_true "$manifest" .hooks
+      check_require_true "$manifest" '[.hooks] | flatten(1)[] | objects'
       ;;
     *) ;;
   esac

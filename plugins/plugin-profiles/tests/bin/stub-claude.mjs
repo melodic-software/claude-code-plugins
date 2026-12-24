@@ -3,22 +3,22 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileS
 import { join } from "node:path";
 
 const env = process.env;
-if (env.PP_STUB_DURING_LIST && existsSync(env.PP_STUB_DURING_LIST) && process.argv.slice(2).join(" ") === "plugin list --json") {
+const args = process.argv.slice(2);
+const command = args.join(" ");
+if (env.PP_STUB_DURING_LIST && existsSync(env.PP_STUB_DURING_LIST) && command === "plugin list --json") {
   const { argv, cwd } = JSON.parse(readFileSync(env.PP_STUB_DURING_LIST, "utf8"));
   rmSync(env.PP_STUB_DURING_LIST);
   spawnSync(process.execPath, argv, { cwd, env, stdio: "ignore" });
 }
-const calls = env.PP_STUB_CALLS ? (existsSync(env.PP_STUB_CALLS) ? readFileSync(env.PP_STUB_CALLS, "utf8").split("\n").filter(Boolean).length : 0) : 0;
-if (env.PP_STUB_CALLS) appendFileSync(env.PP_STUB_CALLS, `${process.argv.slice(2).join(" ")}\n`);
-if (env.PP_STUB_ENV) appendFileSync(env.PP_STUB_ENV, `${JSON.stringify({ argv: process.argv.slice(2), env })}\n`);
+const calls = env.PP_STUB_CALLS && existsSync(env.PP_STUB_CALLS) ? readFileSync(env.PP_STUB_CALLS, "utf8").split("\n").filter(Boolean).length : 0;
+if (env.PP_STUB_CALLS) appendFileSync(env.PP_STUB_CALLS, `${command}\n`);
+if (env.PP_STUB_ENV) appendFileSync(env.PP_STUB_ENV, `${JSON.stringify({ argv: args, env })}\n`);
 if (env.PP_STUB_TOUCH && calls < Number(env.PP_STUB_TOUCH_TIMES ?? 0)) {
   const doc = existsSync(env.PP_STUB_TOUCH) ? JSON.parse(readFileSync(env.PP_STUB_TOUCH, "utf8")) : {};
   doc.permissions ??= {};
   doc.permissions.allow = [...(doc.permissions.allow ?? []), `Bash(stub-writer-${calls + 1})`];
   writeFileSync(env.PP_STUB_TOUCH, `${JSON.stringify(doc, null, 2)}\n`);
 }
-const args = process.argv.slice(2);
-const command = args.join(" ");
 if (command === "plugin list --json") process.stdout.write(readFileSync(env.PP_STUB_LIST, "utf8"));
 else if (command === "plugin marketplace list --json") process.stdout.write(readFileSync(env.PP_STUB_MARKETPLACES, "utf8"));
 else if (command === "agents --json") process.stdout.write(env.PP_STUB_AGENTS ? readFileSync(env.PP_STUB_AGENTS, "utf8") : "[]");

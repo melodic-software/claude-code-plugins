@@ -27,8 +27,8 @@ check prints four sections and changes nothing:
   hook-entry    that test-quality findings come from /testing:audit, and
                 each consumer glob the shipped test-weaken rows skip
 apply writes the answer flags to the team layer in use: the whole of
-<root>/<home>/testing.yaml when it exists (its top-level run-e2e
-keys are kept), else the body of the config block in
+<root>/<home>/testing.yaml when it exists (top-level keys that no
+flag sets are kept), else the body of the config block in
 <root>/<home>/testing.md when that file holds one (its other text
 stays), else a new <root>/<home>/testing.yaml. <home> is the convention home
 the pointer region binds, else docs/conventions. It keeps the result only when
@@ -155,6 +155,11 @@ apply() {
   if [[ -f "$f" ]]; then
     bak="$(mktemp "$d/.${f##*/}.XXXXXX")" || die "cannot create a temporary file in $d"
     cp -p "$f" "$bak" || die "cannot back up $f"
+    keep="$(plain_text "$f" | awk -v from="${from:-1}" -v to="${to:-0}" '
+      NR < from || (to && NR > to) { next }
+      /^[^ \t#-]/ { k = !/^(adapters|paths|adapter_dirs|extend|rules|feature_map_dir)[ \t]*:/ }
+      k')"
+    y+="${keep:+$keep$'\n'}"
   fi
   tmp="$(mktemp "$d/.${f##*/}.XXXXXX")" || die "cannot create a temporary file in $d"
   chmod "$(printf '%o' $((0666 & ~0$(umask))))" "$tmp"
@@ -167,14 +172,12 @@ apply() {
     } >"$tmp"
   else
     if [[ -f "$f" ]]; then
-      keep="$(plain_text "$f" |
-        awk '/^[^ \t#]/ { k = /^pixel_tolerance[ \t]*:/ } k || /^(e2e_driver|reuse_running_instance|browser_driver|map_unit|map_entry_points|map_report_order|file_findings|file_findings_floor|tdd_refactor_step|first_test)[ \t]*:/')"
       plain_text "$f" | sed -n 's/^feature_map_dir[[:blank:]]*:[[:blank:]]*//p' |
         while IFS= read -r v; do
           printf 'setup: dropped the retired feature_map_dir line (%s); convert a legacy map there with /app-control:map refresh <path>\n' "$v"
         done | LC_ALL=C tr -d '\000-\010\013-\037\177' >&2
     fi
-    printf '# Test-file scope and rule levels for the testing plugin (/testing:setup).\n%s%s' "$y" "${keep:+$keep$'\n'}" >"$tmp"
+    printf '# Test-file scope and rule levels for the testing plugin (/testing:setup).\n%s' "$y" >"$tmp"
   fi
   mv -f "$tmp" "$f" || die "cannot write $f"
   if ! got="$(env -u CLAUDE_PROJECT_DIR bash "$RESOLVER" --root "$ROOT")" ||
@@ -334,8 +337,8 @@ check() {
   fi
   printf 'Optional. CLAUDE.md and AGENTS.md are yours; /testing:setup never edits them. Paste this into %s yourself%s:\n' "$file" "$note"
   printf '  Tests must be able to fail: take every expected value from a spec, a bug report or a hand-computed literal, never from running the code under test; load the testing:test-value skill before writing or reviewing tests.\n'
-  [[ ! -f "$ROOT/docs/conventions/testing.md" ]] ||
-    printf '  If testing, read docs/conventions/testing.md (the testing conventions).\n'
+  [[ ! -f "$ROOT/$HOME_REL/testing.md" ]] ||
+    printf '  If testing, read %s/testing.md (the testing conventions).\n' "$HOME_REL"
 
   printf '\n== hook-entry ==\n'
   printf 'none: test-quality findings come from /testing:audit on demand, not a per-edit hook\n'

@@ -190,14 +190,14 @@ async page => {
     await until(p => document.getElementById("pinBtn").getAttribute("aria-pressed") === String(p), pinned, 4000);
     const tag = pinned ? "pinned" : "unpinned";
     await until(() => !!document.querySelector('[data-notetoggle][aria-expanded="false"]') && !!document.querySelector("[data-notenewest]"), null, 4000);
-    ok("a long thread folds an older note to one line (" + tag + ")", await page.evaluate(() => { const b = document.querySelector('[data-notetoggle][aria-expanded="false"]'); return !!b && b.nextElementSibling.hidden && !document.querySelector("#noteNewest [data-notetoggle]"); }));
+    ok("a long thread folds an older note to one line (" + tag + ")", await page.evaluate(() => { const b = document.querySelector('[data-notetoggle][aria-expanded="false"]'); return !!b && b.nextElementSibling.getClientRects().length === 0 && !document.querySelector("#noteNewest [data-notetoggle]"); }));
     await page.evaluate(() => { document.getElementById("fbody").scrollTop = 0; });
     await page.waitForSelector("[data-notenewest]", {state: "visible", timeout: 5000});
     await page.focus("[data-notenewest]"); await page.keyboard.press("Enter"); await until(() => { const r = document.getElementById("noteNewest")?.getBoundingClientRect(), p = document.getElementById("fbody")?.getBoundingClientRect(); return !!r && !!p && r.top < p.bottom && r.bottom > p.top; }, null, 4000);
     ok("the jump control, from the keyboard, brings the newest note into the panel (" + tag + ")", await page.evaluate(() => { const r = document.getElementById("noteNewest").getBoundingClientRect(), p = document.getElementById("fbody").getBoundingClientRect(); return r.top < p.bottom && r.bottom > p.top; }));
     await page.evaluate(() => { document.getElementById("fbody").scrollTop = 0; });
     await page.click('[data-notetoggle][aria-expanded="false"]'); await until(() => document.querySelector("[data-notetoggle]")?.getAttribute("aria-expanded") === "true", null, 4000);
-    ok("clicking a folded note expands it (" + tag + ")", await page.evaluate(() => { const b = document.querySelector("[data-notetoggle]"); return b.getAttribute("aria-expanded") === "true" && !b.nextElementSibling.hidden; }));
+    ok("clicking a folded note expands it (" + tag + ")", await page.evaluate(() => { const b = document.querySelector("[data-notetoggle]"); return b.getAttribute("aria-expanded") === "true" && b.nextElementSibling.getClientRects().length > 0; }));
     await page.click("[data-notetoggle]"); await until(() => document.querySelector("[data-notetoggle]")?.getAttribute("aria-expanded") === "false", null, 4000);
   }
   await page.click("#pinBtn"); await page.waitForTimeout(150);
@@ -285,20 +285,20 @@ async page => {
   ok("with no answered question the summary has no Decisions table or heading but still renders its other sections", !sum0.table && !sum0.decisions && sum0.loose, JSON.stringify(sum0));
   await stripped.close();
 
-  const pillOf = p => p.evaluate(() => ({cls: document.getElementById("pill").className, text: document.getElementById("pill").textContent}));
-  const wake = p => p.evaluate(() => { Object.defineProperty(document, "visibilityState", {configurable: true, get: () => "visible"}); document.dispatchEvent(new Event("visibilitychange")); });
-  const hung = await page.context().newPage();
-  await hung.route("**/api/state", () => {}); await hung.route("**/events", () => {});
-  await hung.goto(base, {waitUntil: "domcontentloaded"}); await wake(hung); await hung.waitForTimeout(500);
-  const pc = await pillOf(hung);
+  const pillWhen = async handler => {
+    const p = await page.context().newPage();
+    await p.route("**/api/state", handler); await p.route("**/events", handler);
+    await p.goto(base, {waitUntil: "domcontentloaded"});
+    await p.evaluate(() => { Object.defineProperty(document, "visibilityState", {configurable: true, get: () => "visible"}); document.dispatchEvent(new Event("visibilitychange")); });
+    await p.waitForTimeout(500);
+    const pill = await p.evaluate(() => ({cls: document.getElementById("pill").className, text: document.getElementById("pill").textContent}));
+    await p.close();
+    return pill;
+  };
+  const pc = await pillWhen(() => {});
   ok("before any connection result the pill reads Connecting, not Connection lost", /\bconnecting\b/.test(pc.cls) && pc.text === "Connecting", JSON.stringify(pc));
-  await hung.close();
-  const refused = await page.context().newPage();
-  await refused.route("**/api/state", r => r.abort()); await refused.route("**/events", r => r.abort());
-  await refused.goto(base, {waitUntil: "domcontentloaded"}); await wake(refused); await refused.waitForTimeout(500);
-  const pd = await pillOf(refused);
+  const pd = await pillWhen(r => r.abort());
   ok("after a failed connection attempt the pill reads Connection lost", /\boffline\b/.test(pd.cls) && /^Connection lost/.test(pd.text), JSON.stringify(pd));
-  await refused.close();
 
   await pick("N2");
   await page.click("#note"); await page.keyboard.type("Keep this note"); await page.keyboard.press("Escape"); await page.keyboard.press("1");

@@ -85,6 +85,17 @@ describe("fetchDeckAttachments", () => {
     expect(fs.readFileSync(result.fetched[0], "utf8")).toBe("hello world");
   });
 
+  it("gives links that share a file name their own files", async () => {
+    const links = ["https://a.example/slides.pdf", "https://b.example/slides.pdf"];
+    writeLinks(links.map((url) => ({ url, type: "attachment" })));
+    stubFetch(async (url) => fakeResponse(Buffer.from(url)));
+
+    const result = await fetchDeckAttachments(sliceDir, { lookup: publicLookup, transport: fetchTransport });
+
+    expect(result.fetched.map((file) => path.basename(file))).toEqual(["slides.pdf", "slides-2.pdf"]);
+    expect(result.fetched.map((file) => fs.readFileSync(file, "utf8"))).toEqual(links);
+  });
+
   it("skips a deck whose sessionSlug would escape the slice, without fetching", async () => {
     writeLinks([
       { type: "deck", url: "https://example.com/x/.bashrc", sessionSlug: `${"../".repeat(4)}outside` },

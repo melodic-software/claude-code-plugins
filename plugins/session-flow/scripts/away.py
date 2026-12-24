@@ -801,7 +801,7 @@ class Hook(NamedTuple):
 
     @property
     def command(self) -> str:
-        return f'python3 "{SCRIPT}"'
+        return f'{plugin_paths.python_name(sys.executable)} "{SCRIPT}"'
 
     @property
     def session(self) -> str:

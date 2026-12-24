@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative, resolve as resolvePath, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -63,14 +62,8 @@ function check(value, base) {
 
 const schema = JSON.parse(readFileSync(join(ROOT, "schemas/harness-ops.schema.json"), "utf8"));
 const { home, skipped } = conventionHome();
-const scratch = mkdtempSync(join(tmpdir(), "harness-ops-registry-dir-"));
-let layers;
-try {
-  const userConfig = opts["user-registry-dir"] === undefined ? undefined : { [KEY]: opts["user-registry-dir"] };
-  ({ layers } = readLayers({ plugin: PLUGIN, projectRoot: project, home: home ?? scratch, schema, userConfig, userHome: scratch }));
-} finally {
-  rmSync(scratch, { recursive: true, force: true });
-}
+const userConfig = opts["user-registry-dir"] === undefined ? undefined : { [KEY]: opts["user-registry-dir"] };
+const { layers } = readLayers({ plugin: PLUGIN, projectRoot: home === null ? null : project, home: home ?? undefined, schema, userConfig });
 
 const DEFAULT = { registry_dir: null, layer: "default", path: null, data_dir: null };
 const errors = [];

@@ -165,16 +165,8 @@ def close_capped(*args: Any, **kwargs: Any) -> dict[str, Any]:
         return {"closed": False, "reason": f"held: {hold}"}
     head = _inputs_head(req.inputs)
     label = bm.human_gated_label(req.repo)
-    roles = bm.hold_role_labels(req.repo)
-    owner, _, name = req.repo.partition("/")
-    seam_holds = bm.postmerge._hold_labels(owner, name)
-    status = req.config.issue_status
-    admission = bm.postmerge._role_label(
-        owner,
-        name,
-        strict=True,
-        role=bm.merge_policy.ADMISSION_ROLE,
-        default=bm.verify_evidence.AGENT_READY,
+    options = bm.verify_evidence.capped_close_options(
+        req.repo, req.config, bm.hold_role_labels(req.repo), bm.hold_states
     )
     reader = bm.verify_evidence.configured_reader(
         req.repo, req.branch, req.config, agent_identity=req.identity
@@ -185,24 +177,7 @@ def close_capped(*args: Any, **kwargs: Any) -> dict[str, Any]:
         head,
         attempts=req.config.verify_cap_attempts,
         holds=("do-not-merge", label),
-        issue_holds=bm.merge_policy.issue_hold_labels(req.config, roles, seam_holds),
-        **(
-            {
-                "issue_status": bm.merge_policy.with_hold_roles(
-                    status,
-                    roles,
-                    bm.hold_states(req.repo),
-                    bm.merge_policy.seam_unset_holds(req.config, roles, seam_holds),
-                )
-            }
-            if status
-            else {}
-        ),
-        **(
-            {"admission": admission}
-            if admission != bm.verify_evidence.AGENT_READY
-            else {}
-        ),
+        **options,
     )
 
 

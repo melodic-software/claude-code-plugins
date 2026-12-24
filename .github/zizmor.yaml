@@ -1,16 +1,25 @@
 rules:
   dangerous-triggers:
     ignore:
+      # outside-limit: zizmor does not read guards; resolve-trigger accepts only runs of main in this repository: https://github.com/melodic-software/claude-code-plugins/blob/main/.github/scripts/post-merge-demotion-alert/resolve-trigger.mjs
       - file-demotion-issues.yml:4
+      # outside-limit: zizmor does not read guards; the called workflow checks out no pull request code: https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/intake-label-outside-actor-activity.yml
       - intake-label-outside-actor-activity.yml:6
+      # outside-limit: zizmor does not read guards; the called workflow checks out no pull request code: https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/intake-label-outside-actor-activity.yml
       - intake-label-outside-actor-activity.yml:12
+      # outside-limit: zizmor does not read guards; the job takes only push and schedule runs and checks out main: https://github.com/melodic-software/claude-code-plugins/blob/main/.github/workflows/maintenance-audit-test-selection.yml
       - maintenance-audit-test-selection.yml:16
+      # outside-limit: zizmor does not read guards; the job takes only runs of main in this repository: https://github.com/melodic-software/claude-code-plugins/blob/main/.github/workflows/maintenance-file-dead-links.yml
       - maintenance-file-dead-links.yml:4
+      # outside-limit: zizmor does not read guards; check-merge-trigger refuses runs of forks: https://github.com/melodic-software/claude-code-plugins/blob/main/.github/scripts/pr-pipeline/check-merge-trigger.mjs
       - on-pull-request-merge.yml:4
+      # outside-limit: zizmor does not read guards; check-merge-trigger refuses pull requests from forks: https://github.com/melodic-software/claude-code-plugins/blob/main/.github/scripts/pr-pipeline/check-merge-trigger.mjs
       - on-pull-request-merge.yml:8
-      - on-pull-request-unblock.yml:4
+      # outside-limit: zizmor does not read guards; verify-trigger accepts only runs of main in this repository: https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/check-trusted-trigger/trusted-workflow-run.mjs
       - on-simplify-code.yml:6
+      # outside-limit: zizmor does not read guards; verify-trigger accepts only runs of main in this repository: https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/check-trusted-trigger/trusted-workflow-run.mjs
       - on-triage-explore.yml:4
+      # outside-limit: zizmor does not read guards; verify-trigger accepts only runs of main in this repository: https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/check-trusted-trigger/trusted-workflow-run.mjs
       - on-work-admission.yml:6
+      # outside-limit: zizmor does not read guards; verify-trigger accepts only runs of main in this repository: https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/check-trusted-trigger/trusted-workflow-run.mjs
       - on-work-implement.yml:6
-      - release-publish-plugins.yml:9

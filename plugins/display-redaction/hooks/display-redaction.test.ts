@@ -29,6 +29,14 @@ const THEME_KEYS = [
 ]
 const FULL_COLOR = ['truecolor', '24bit']
 
+const renderReply = ($: Engine, props: RenderPropsOf['AssistantMessage'], requestId = 'm1') =>
+  $.ui.render({ surface: 'terminal', component: 'AssistantMessage', requestId, props })
+
+const mountReply = ($: Engine, text: string, surface: (typeof SURFACES)[number] = 'terminal') =>
+  $.ui.mount({ plugin: 'display-redaction', surface, component: 'AssistantMessage', props: { text, isFirstOfReply: true } })
+
+const startSession = ($: Engine) => $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+
 type Node = { type?: string; props?: Record<string, unknown>; hover?: unknown; children?: unknown[] }
 
 const barsIn = (node: unknown, keyed = false): { text: string; props: unknown; hover: unknown; keyed: boolean }[] => {
@@ -42,12 +50,7 @@ const barsIn = (node: unknown, keyed = false): { text: string; props: unknown; h
 test('block mode draws each match as a bar the color of its text, readable while hovered', async ($, on) => {
   mock.env(on, { COLORTERM: 'truecolor' })
   for (const surface of SURFACES) {
-    const ui = await $.ui.mount({
-      plugin: 'display-redaction',
-      surface,
-      component: 'AssistantMessage',
-      props: { text: `Hello **there**.\n\nWrite to ${EMAIL} today.`, isFirstOfReply: true },
-    })
+    const ui = await mountReply($, `Hello **there**.\n\nWrite to ${EMAIL} today.`, surface)
     expect(barsIn(await ui.drawn())).toEqual([{ text: ` ${EMAIL} `, props: VIDEO_MASKED, hover: VIDEO_SHOWN, keyed: true }])
     expect(JSON.stringify(await ui.drawn()).split(EMAIL).length).toBe(2)
     const markdown = await ui.findAll({ type: 'Markdown' })
@@ -58,12 +61,7 @@ test('block mode draws each match as a bar the color of its text, readable while
 
 test('block mode draws a fenced block with a match as text, the match a bar', async ($, on) => {
   mock.env(on, { COLORTERM: 'truecolor' })
-  const ui = await $.ui.mount({
-    plugin: 'display-redaction',
-    surface: 'terminal',
-    component: 'AssistantMessage',
-    props: { text: `\`\`\`\nsend ${EMAIL}\n\nthen wait\n\`\`\``, isFirstOfReply: true },
-  })
+  const ui = await mountReply($, `\`\`\`\nsend ${EMAIL}\n\nthen wait\n\`\`\``)
   expect(await ui.findAll({ type: 'Markdown' })).toEqual([])
   const spans = await ui.findAll({ type: 'Text', text: /@/ })
   expect(spans.map((s) => [s.text, s.props.color, s.props.backgroundColor])).toEqual([
@@ -93,12 +91,7 @@ test('block mode draws a bar in a typed prompt and in command output', async ($,
 })
 
 const drawBar = async ($: Engine) => {
-  const ui = await $.ui.mount({
-    plugin: 'display-redaction',
-    surface: 'terminal',
-    component: 'AssistantMessage',
-    props: { text: `Write to ${EMAIL} today.`, isFirstOfReply: true },
-  })
+  const ui = await mountReply($, `Write to ${EMAIL} today.`)
   return barsIn(await ui.drawn())
 }
 
@@ -138,12 +131,7 @@ test('block mode uses theme colors, still masked, when the environment cannot be
 test('text mode rewrites the text whatever the color support', TEXT_MODE, async ($, on) => {
   mock.env(on, { COLORTERM: 'truecolor' })
   const seen = capture(on, 'AssistantMessage')
-  await $.ui.render({
-    surface: 'terminal',
-    component: 'AssistantMessage',
-    requestId: 'm1',
-    props: { text: `Write to ${EMAIL} today.`, isFirstOfReply: true },
-  })
+  await renderReply($, { text: `Write to ${EMAIL} today.`, isFirstOfReply: true })
   expect(seen.props).toEqual({ text: `Write to ${M} today.`, isFirstOfReply: true })
 })
 
@@ -156,7 +144,7 @@ test('block mode rewrites a text whose drawing would pass the engine node limit'
   ]
   for (const [i, text] of texts.entries()) {
     seen.props = undefined
-    await $.ui.render({ surface: 'terminal', component: 'AssistantMessage', requestId: `n${i}`, props: { text, isFirstOfReply: true } })
+    await renderReply($, { text, isFirstOfReply: true }, `n${i}`)
     const drawn = (seen.props as { text?: string } | undefined)?.text ?? ''
     expect(drawn).toContain(M)
     expect(drawn).not.toContain('@example.com')
@@ -188,12 +176,7 @@ test('block mode rewrites text holding a control character a drawn Text refuses'
 
 test('masks an email in an assistant reply', TEXT_MODE, async ($, on) => {
   const seen = capture(on, 'AssistantMessage')
-  await $.ui.render({
-    surface: 'terminal',
-    component: 'AssistantMessage',
-    requestId: 'm1',
-    props: { text: `Write to ${EMAIL} today.`, isFirstOfReply: true },
-  })
+  await renderReply($, { text: `Write to ${EMAIL} today.`, isFirstOfReply: true })
   expect(seen.props).toEqual({ text: `Write to ${M} today.`, isFirstOfReply: true })
 })
 
@@ -326,12 +309,7 @@ const EXTRA_TEXT_PATTERN = { options: { mask_style: 'text', extra_patterns: ['AC
 
 test('masks an extra pattern from the options', EXTRA_TEXT_PATTERN, async ($, on) => {
   const seen = capture(on, 'AssistantMessage')
-  await $.ui.render({
-    surface: 'terminal',
-    component: 'AssistantMessage',
-    requestId: 'm1',
-    props: { text: 'Ticket ACME-1234 is open.', isFirstOfReply: false },
-  })
+  await renderReply($, { text: 'Ticket ACME-1234 is open.', isFirstOfReply: false })
   expect(seen.props).toEqual({ text: `Ticket ${M} is open.`, isFirstOfReply: false })
 })
 
@@ -345,19 +323,20 @@ test('logs the count of invalid extra patterns once, never the pattern text', IN
   })
   on('command.register', () => ({ value: { command: 'display-redaction' } }))
   on('session.start', ($, e) => ({ cwd: e.cwd }))
-  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  await startSession($)
   expect(lines).toEqual(['display-redaction: skipped 1 invalid extra_patterns entry'])
 })
 
-const twoAddresses = (a: string, b: string, header: string) => ({
-  question: `Mail ${a}?`,
+const twoOptions = (question: string, header: string, [first, second]: [string, string]) => ({
+  question,
   header,
   options: [
-    { label: `Mail ${a}`, description: 'first' },
-    { label: `Mail ${b}`, description: 'second' },
+    { label: first, description: 'first' },
+    { label: second, description: 'second' },
   ],
   multiSelect: false,
 })
+const twoAddresses = (a: string, b: string, header: string) => twoOptions(`Mail ${a}?`, header, [`Mail ${a}`, `Mail ${b}`])
 const ASKED = [twoAddresses('a@example.com', 'b@example.com', 'To'), twoAddresses('c@example.com', 'd@example.com', 'Cc')]
 
 type Drawn = { question: string; header: string; options: { label: string; description: string }[] }
@@ -437,12 +416,7 @@ test('masks the error text an errored tool result draws', async ($, on) => {
 test('/display-redaction off passes text through unmasked', async ($, on) => {
   const seen = capture(on, 'AssistantMessage')
   await $.command.run(run('off'))
-  await $.ui.render({
-    surface: 'terminal',
-    component: 'AssistantMessage',
-    requestId: 'm1',
-    props: { text: `Write to ${EMAIL}.`, isFirstOfReply: true },
-  })
+  await renderReply($, { text: `Write to ${EMAIL}.`, isFirstOfReply: true })
   expect(seen.props).toEqual({ text: `Write to ${EMAIL}.`, isFirstOfReply: true })
 })
 
@@ -450,12 +424,7 @@ test('/display-redaction on after off masks again', TEXT_MODE, async ($, on) => 
   const seen = capture(on, 'AssistantMessage')
   await $.command.run(run('off'))
   await $.command.run(run('on'))
-  await $.ui.render({
-    surface: 'terminal',
-    component: 'AssistantMessage',
-    requestId: 'm1',
-    props: { text: `Write to ${EMAIL}.`, isFirstOfReply: true },
-  })
+  await renderReply($, { text: `Write to ${EMAIL}.`, isFirstOfReply: true })
   expect(seen.props).toEqual({ text: `Write to ${M}.`, isFirstOfReply: true })
 })
 
@@ -480,12 +449,7 @@ const failState = (on: On) => on('state.get', () => ({ deny: 'state unavailable'
 test('draws the whole text as the mask when the hook fails, running no pattern', async ($, on) => {
   const seen = capture(on, 'AssistantMessage')
   failState(on)
-  await $.ui.render({
-    surface: 'terminal',
-    component: 'AssistantMessage',
-    requestId: 'm1',
-    props: { text: `Write to ${EMAIL}.`, isFirstOfReply: true, onScreen: ON_SCREEN },
-  })
+  await renderReply($, { text: `Write to ${EMAIL}.`, isFirstOfReply: true, onScreen: ON_SCREEN })
   expect(seen.props).toEqual({ text: M, isFirstOfReply: true, onScreen: ON_SCREEN })
 })
 
@@ -520,15 +484,7 @@ test('a failed tool row hook draws every string of its input and output as the m
 test('a failed question hook draws distinct masks for every question and label', async ($, on) => {
   const seen = capture(on, 'AskUserQuestion')
   failState(on)
-  const plain = (q: string) => ({
-    question: q,
-    header: 'Pick',
-    options: [
-      { label: 'Yes', description: 'first' },
-      { label: 'No', description: 'second' },
-    ],
-    multiSelect: false,
-  })
+  const plain = (question: string) => twoOptions(question, 'Pick', ['Yes', 'No'])
   await $.ui.render({
     surface: 'terminal',
     component: 'AskUserQuestion',
@@ -557,12 +513,7 @@ const visibleTexts = (node: unknown): string[] => {
 test('block mode hides an encrypted private key whose headers end in a blank line', async ($, on) => {
   mock.env(on, { COLORTERM: 'truecolor' })
   const key = '-----BEGIN RSA PRIVATE ' + 'KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,0A1B\n\nMIIsecretbody\n-----END RSA PRIVATE ' + 'KEY-----'
-  const ui = await $.ui.mount({
-    plugin: 'display-redaction',
-    surface: 'terminal',
-    component: 'AssistantMessage',
-    props: { text: `Here:\n\n${key}\n\nDone.`, isFirstOfReply: true },
-  })
+  const ui = await mountReply($, `Here:\n\n${key}\n\nDone.`)
   const visible = visibleTexts(await ui.drawn()).join('\n')
   expect(visible).toContain('Done.')
   expect(visible).not.toContain('MIIsecretbody')
@@ -573,12 +524,7 @@ const MULTILINE_EXTRA_PATTERN = { options: { extra_patterns: ['TOP\\n\\nBOTTOM']
 
 test('block mode hides an extra pattern that spans a blank line', MULTILINE_EXTRA_PATTERN, async ($, on) => {
   mock.env(on, { COLORTERM: 'truecolor' })
-  const ui = await $.ui.mount({
-    plugin: 'display-redaction',
-    surface: 'terminal',
-    component: 'AssistantMessage',
-    props: { text: 'a TOP\n\nBOTTOM b', isFirstOfReply: true },
-  })
+  const ui = await mountReply($, 'a TOP\n\nBOTTOM b')
   const visible = visibleTexts(await ui.drawn()).join('\n')
   expect(visible).not.toContain('TOP')
   expect(visible).not.toContain('BOTTOM')
@@ -587,19 +533,14 @@ test('block mode hides an extra pattern that spans a blank line', MULTILINE_EXTR
 test('block mode rewrites text holding a C1 control character a drawn Text refuses', async ($, on) => {
   mock.env(on, { COLORTERM: 'truecolor' })
   const seen = capture(on, 'AssistantMessage')
-  await $.ui.render({
-    surface: 'terminal',
-    component: 'AssistantMessage',
-    requestId: 'm-c1',
-    props: { text: `Write\u0085${EMAIL} today.`, isFirstOfReply: true },
-  })
+  await renderReply($, { text: `Write\u0085${EMAIL} today.`, isFirstOfReply: true }, 'm-c1')
   expect(seen.props).toEqual({ text: `Write\u0085${M} today.`, isFirstOfReply: true })
 })
 
 test('passes a reply with nothing to mask through unchanged', async ($, on) => {
   const seen = capture(on, 'AssistantMessage')
   const props = { text: 'Run the tests, then open the pull request.', isFirstOfReply: true, isSummary: true as const }
-  await $.ui.render({ surface: 'terminal', component: 'AssistantMessage', requestId: 'm1', props })
+  await renderReply($, props)
   expect(seen.props).toEqual(props)
 })
 
@@ -649,13 +590,8 @@ const stubRedactionLayers = (
   })
   on('session.start', ($, e) => ({ cwd: e.cwd }))
   on('settings.read', ($, e) => {
-    if (e.source === 'policy' && policyConfig) {
-      return { value: { pluginConfigs: { 'display-redaction@melodic-software': { options: policyConfig } } } }
-    }
-    if (e.source === 'user' && userConfig) {
-      return { value: { pluginConfigs: { 'display-redaction@melodic-software': { options: userConfig } } } }
-    }
-    return { value: {} }
+    const options = e.source === 'policy' ? policyConfig : e.source === 'user' ? userConfig : undefined
+    return { value: options ? { pluginConfigs: { 'display-redaction@melodic-software': { options } } } : {} }
   })
   on('fs.stat', ($, e) => {
     if (isRepoFile(e.path) && repoYaml !== undefined) {
@@ -681,13 +617,8 @@ test('enablement: user false turns masking off whatever docs/conventions/display
     repoYaml: 'display_redaction_enabled: true\n',
     userConfig: { display_redaction_enabled: false },
   })
-  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
-  await $.ui.render({
-    surface: 'terminal',
-    component: 'AssistantMessage',
-    requestId: 'm1',
-    props: { text: `Write to ${EMAIL} today.`, isFirstOfReply: true },
-  })
+  await startSession($)
+  await renderReply($, { text: `Write to ${EMAIL} today.`, isFirstOfReply: true })
   expect(registered).toEqual([])
   expect(seen.props).toEqual({ text: `Write to ${EMAIL} today.`, isFirstOfReply: true })
 })
@@ -695,14 +626,9 @@ test('enablement: user false turns masking off whatever docs/conventions/display
 test('enablement (security floor): user unset and repository false is ignored so masking stays on', TEXT_MODE, async ($, on) => {
   const seen = capture(on, 'AssistantMessage')
   const world = stubRedactionLayers(on, { repoYaml: 'display_redaction_enabled: false\n' })
-  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  await startSession($)
   expect(world.repoRead).toBe(true)
-  await $.ui.render({
-    surface: 'terminal',
-    component: 'AssistantMessage',
-    requestId: 'm1',
-    props: { text: `Write to ${EMAIL} today.`, isFirstOfReply: true },
-  })
+  await renderReply($, { text: `Write to ${EMAIL} today.`, isFirstOfReply: true })
   expect(world.registered).toEqual(['display-redaction'])
   expect(seen.props).toEqual({ text: `Write to ${M} today.`, isFirstOfReply: true })
 })
@@ -710,13 +636,8 @@ test('enablement (security floor): user unset and repository false is ignored so
 test('enablement: user unset and repository true masks normally', TEXT_MODE, async ($, on) => {
   const seen = capture(on, 'AssistantMessage')
   const { registered } = stubRedactionLayers(on, { repoYaml: 'display_redaction_enabled: true\n' })
-  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
-  await $.ui.render({
-    surface: 'terminal',
-    component: 'AssistantMessage',
-    requestId: 'm1',
-    props: { text: `Write to ${EMAIL} today.`, isFirstOfReply: true },
-  })
+  await startSession($)
+  await renderReply($, { text: `Write to ${EMAIL} today.`, isFirstOfReply: true })
   expect(registered).toEqual(['display-redaction'])
   expect(seen.props).toEqual({ text: `Write to ${M} today.`, isFirstOfReply: true })
 })
@@ -727,13 +648,8 @@ test('enablement (security floor): managed policy true overrides user false', RE
     userConfig: { display_redaction_enabled: false },
     policyConfig: { display_redaction_enabled: true },
   })
-  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
-  await $.ui.render({
-    surface: 'terminal',
-    component: 'AssistantMessage',
-    requestId: 'm1',
-    props: { text: `Write to ${EMAIL} today.`, isFirstOfReply: true },
-  })
+  await startSession($)
+  await renderReply($, { text: `Write to ${EMAIL} today.`, isFirstOfReply: true })
   expect(registered).toEqual(['display-redaction'])
   expect(seen.props).toEqual({ text: `Write to ${M} today.`, isFirstOfReply: true })
 })

@@ -230,5 +230,5 @@ why the [untrusted-input rule](#untrusted-input-worktrees) applies to cloud host
 
 ## Versioning
 
-[`CHANGELOG.md`](CHANGELOG.md) records each change. Removing or renaming a verb or a variable is a
+Git history records each change. Removing or renaming a verb or a variable is a
 major bump; a new verb, variable or reader row is a minor bump; wording alone is a patch.

@@ -52,16 +52,14 @@ default. No action → route on context (a pasted line → `meter`; a "does this
   not scansion for its own sake.
 - Stability is a tool, not a verdict: name whether a section reads stable or unstable and whether
   that serves the section's job; the writer chooses.
-- Stress-alignment failures route through `align-melody` + `prosody`. Name the frame, because the
-  scope differs:
-  - **Lyric against a model lyric** (matching verse 2 to verse 1): "greed" is one-directional: a
-    stressed syllable forced into a position the model leaves unstressed. The chapter's other
-    failure, "too cold," is **not** a mirror-image stress error and not a stress error at all: the
-    stresses land correctly and the strong positions carry filler. No stress check finds it, so do
-    not scan for it; read what stands on each strong position instead.
-  - **Lyric against a melody**: a mismatch in *either* direction is a greedy spot, a stressed
-    syllable on a weak beat or an unstressed syllable riding a strong one. Both distort the natural
-    shape of the language.
+- Stress-alignment failures route through `align-melody` + `prosody`. A greedy spot is a stressed
+  syllable in an unstressed position. Name the frame, because the other failure to check differs:
+  - **Lyric against a model lyric** (matching verse 2 to verse 1): the other failure, "too cold,"
+    is **not** a mirror-image stress error and not a stress error at all: the stresses land
+    correctly and the strong positions carry filler. No stress check finds it, so do not scan for
+    it; read what stands on each strong position instead.
+  - **Lyric against a melody**: check also for the reverse fault, an unstressed syllable riding a
+    strong beat, and do not call it greedy. Both distort the natural shape of the language.
 - Replacement lines over an already-sung melody (demo, cover, AI-generated track) get a
   **positional template** first: the sung line's syllables numbered with its stressed slots
   bracketed, per [meter](../../context/pat-pattison/research/meter.md) "fitting a replacement line
@@ -69,6 +67,10 @@ default. No action → route on context (a pasted line → `meter`; a "does this
   template, and the singer's actual phrasing outranks the inferred grid. This skill emits the
   template, never the fitted line; the line goes to `/songwriting:co-write` per the boundary table
   below.
+  When the writer asks for the finished line, still reply with the numbered, bracketed template,
+  offer `/songwriting:co-write` for the line, and end the reply there: run co-write only after the
+  writer says yes. When a skill that emits lines asked for the template, as the
+  [line gate](../../context/line-emission-gate.md) requires, return it to that skill instead.
 
 ## Persistence and template overrides
 
