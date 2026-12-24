@@ -173,7 +173,6 @@ guard_parse() {
   return 0
 }
 
-# shellcheck disable=SC2329  # reached through hook::_c_locale
 byte_slice_to() {
   if (($# > 3)); then
     printf -v "$1" '%s' "${2:$3:$4}"
@@ -182,7 +181,6 @@ byte_slice_to() {
   fi
 }
 
-# shellcheck disable=SC1003  # '\' compares a literal backslash char, not a quote escape
 substitutions_to() {
   local -n _st_out="$1"
   local cmd="$2"
@@ -215,7 +213,7 @@ substitutions_to() {
     fi
     c="${chars[i]}"
     case "$c" in
-      '\')
+      \\)
         i=$((i + 2))
         continue
         ;;
@@ -237,7 +235,7 @@ substitutions_to() {
         elif ((! dq && ! hd)) && [[ "${chars[i + 1]-}" == "'" ]]; then
           i=$((i + 2))
           while ((i < n)) && [[ "${chars[i]}" != "'" ]]; do
-            [[ "${chars[i]}" == '\' ]] && i=$((i + 1))
+            [[ "${chars[i]}" == \\ ]] && i=$((i + 1))
             i=$((i + 1))
           done
         fi
@@ -247,7 +245,7 @@ substitutions_to() {
           s=""
           for ((i++; i < n; i++)); do
             [[ "${chars[i]}" == '`' ]] && break
-            [[ "${chars[i]}" == '\' && "${chars[i + 1]-}" == [\$\`\\\"] ]] && i=$((i + 1))
+            [[ "${chars[i]}" == \\ && "${chars[i + 1]-}" == [\$\`\\\"] ]] && i=$((i + 1))
             s+="${chars[i]}"
           done
           _st_out+=("$s")
@@ -283,7 +281,6 @@ subst_end_to() {
   _se_out=$close
 }
 
-# shellcheck disable=SC1003  # '\' compares a literal backslash char, not a quote escape
 paren_close_to() {
   local -n _pc_out="$1"
   local k="$2" depth=1 hb=0
@@ -299,7 +296,7 @@ paren_close_to() {
           while ((k + 1 < n)) && [[ "${chars[k + 1]}" != $'\n' ]]; do k=$((k + 1)); done
         fi
         ;;
-      '\') k=$((k + 1)) ;;
+      \\) k=$((k + 1)) ;;
       "'")
         k=$((k + 1))
         while ((k < n)) && [[ "${chars[k]}" != "'" ]]; do k=$((k + 1)); done
@@ -307,7 +304,7 @@ paren_close_to() {
       '"')
         k=$((k + 1))
         while ((k < n)) && [[ "${chars[k]}" != '"' ]]; do
-          [[ "${chars[k]}" == '\' ]] && k=$((k + 1))
+          [[ "${chars[k]}" == \\ ]] && k=$((k + 1))
           k=$((k + 1))
         done
         ;;
@@ -399,7 +396,6 @@ stdin_script_reader() {
   esac
 }
 
-# shellcheck disable=SC2329  # invoked indirectly as the hook::bash_parse_segments callback
 argv_segment() {
   ((ARGV_HIT)) && return 0
   local -a w=("$@") prev=(${_gp_prev[@]+"${_gp_prev[@]}"})
@@ -460,7 +456,6 @@ argv_segment() {
 }
 
 SCRIPT_HIT=0
-# shellcheck disable=SC2329  # invoked indirectly as the hook::bash_parse_segments callback
 script_segment() {
   ((SCRIPT_HIT)) && return 0
   if hook::shell_c_operand "$@"; then

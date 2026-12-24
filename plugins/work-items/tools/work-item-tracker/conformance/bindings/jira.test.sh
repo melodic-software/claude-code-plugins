@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced lib
 # test-scope: plugins/work-items/tools/work-item-tracker/seeds/jira/*
 # test-scope: plugins/work-items/tools/work-item-tracker/lib/id.sh
 set -uo pipefail

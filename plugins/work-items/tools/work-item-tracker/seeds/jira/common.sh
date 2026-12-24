@@ -256,7 +256,7 @@ wit_jira_blocker_resolutions() {
   printf '%s' "$res"
 }
 
-# shellcheck disable=SC2016,SC2034  # jq program — $sv/$site/$dk/$blk/$res are jq args, not bash; used by verb scripts
+# shellcheck disable=SC2016 # false-positive: jq program text
 readonly WIT_JIRA_NORMALIZE_PROGRAM="$WIT_JQ_DEF_UTC_TS"'
   def keyparts: (capture("^(?<p>[A-Za-z][A-Za-z0-9_]*)-(?<n>[0-9]+)$")
     // error("jira: unparsable issue key: " + (. | tostring)));

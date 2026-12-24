@@ -77,8 +77,7 @@ wit_gitea_bad_elements() {
   jq -rc --arg re "$1" '[.[] | select((type != "string") or (test($re) | not))]' <<<"$2"
 }
 
-# Sets the WIT_ID_* globals.
-# shellcheck disable=SC2154  # WIT_ID_PROVIDER is exported by wit_parse_id in the seam's id.sh, sourced above through a runtime-resolved path ShellCheck cannot follow
+# shellcheck disable=SC2154 # outside-limit: the seam's id.sh sets WIT_ID_PROVIDER, and a copied adapter does not have it beside it
 wit_require_gitea_id() {
   wit_parse_id "$1" || return 1
   [[ "$WIT_ID_PROVIDER" == "gitea" ]] || return 1
@@ -186,10 +185,9 @@ wit_gitea_http() {
   fi
   WIT_GITEA_STATUS="${raw##*$'\n'}"
   WIT_GITEA_BODY="$(printf '%s' "${raw%$'\n'*}" | wit_strip_cr)"
-  # shellcheck disable=SC2034  # read by list-items.sh and create-item.sh; this file is sourced-only
   WIT_GITEA_TOTAL_COUNT=""
   if [[ -s "$hdrs" ]]; then
-    # shellcheck disable=SC2034  # ditto
+    # shellcheck disable=SC2034 # outside-limit: only the verb scripts that source this file read it
     WIT_GITEA_TOTAL_COUNT="$(wit_strip_cr <"$hdrs" |
       sed -n 's/^[Xx]-[Tt]otal-[Cc]ount:[[:space:]]*\([0-9][0-9]*\).*$/\1/p' | tail -1)"
   fi
@@ -283,7 +281,7 @@ wit_gitea_blocked_by_count() {
   printf '%s' "$total"
 }
 
-# shellcheck disable=SC2034  # WIT_GITEA_OWNER/REPO are read by the sourcing verb scripts, not within this lib
+# shellcheck disable=SC2034 # outside-limit: only the verb scripts that source this file read it
 wit_gitea_scope_parts() {
   WIT_GITEA_OWNER="${1%%/*}"
   WIT_GITEA_REPO="${1#*/}"

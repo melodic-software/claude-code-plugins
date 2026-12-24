@@ -254,7 +254,6 @@ function resolveGitRoot(repoArg) {
   return realpathSync(run.stdout.trim());
 }
 
-/** Decode a path git printed C-quoted (holding `"`, `\` or a control char). */
 function unquoteGitPath(line) {
   if (line.length < 2 || !line.startsWith('"') || !line.endsWith('"')) return line;
   const bytes = [];
@@ -275,10 +274,6 @@ function unquoteGitPath(line) {
   return Buffer.from(bytes).toString("utf8");
 }
 
-/**
- * Parse a safe `--since` window string into a UTC epoch-seconds cutoff relative to `nowMs`,
- * or null when git accepts a format JS cannot deterministically convert to a cutoff timestamp.
- */
 export function parseWindowCutoff(windowStr, nowMs = Date.now()) {
   const trimmed = windowStr.trim();
   const rel = /^(\d+)\s+(day|days|week|weeks|month|months|year|years)\s+ago$/i.exec(trimmed);
@@ -418,10 +413,6 @@ function loadConfig(opts, root, userHome) {
   return result;
 }
 
-/**
- * Compute indentation-based complexity proxy and non-blank LOC:
- * tabs expanded to 4 spaces, blank lines skipped, leading spaces divided by 4 (floored).
- */
 export function computeIndent(text) {
   let indent = 0;
   let loc = 0;

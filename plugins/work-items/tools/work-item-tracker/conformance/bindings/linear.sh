@@ -1,6 +1,6 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034  # CB_REPO is the binding contract's output — read by run-conformance.sh, which sources this file
-# shellcheck disable=SC2154  # WIT_CONFORMANCE_LINEAR_* are operator-supplied env vars; cb_setup's `:?` guards prove they are set before _cb_clean_at_start reads them
+# shellcheck disable=SC2034 # outside-limit: only run-conformance.sh, which sources this file, reads CB_REPO
+# shellcheck disable=SC2154 # outside-limit: the operator sets the WIT_CONFORMANCE_LINEAR_* environment variables
 
 CB_BINDING_TMP=""
 

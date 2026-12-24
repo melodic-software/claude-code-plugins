@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# cascade::* assigns through printf -v and namerefs, which shellcheck cannot see.
-# shellcheck disable=SC2154
+# shellcheck disable=SC2154 # false-positive: cascade:: functions assign these through namerefs and printf -v
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -50,7 +49,7 @@ assert_eq "list: a missing key keeps the inherited list" "${items[*]}" "one two 
 assert_eq "list: elements keep internal spaces" "${items[1]}" "two words"
 assert_eq "list: cascade_list_layer skips a layer without the key" "$cascade_list_layer" "$A"
 
-# shellcheck disable=SC2034  # filled through a nameref
+# shellcheck disable=SC2034 # false-positive: a nameref fills the array
 none=()
 cascade::list none absent "$A" "$B"
 assert_eq "list: cascade_list_layer is empty when no layer defines the key" "$cascade_list_layer" ""

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: plugins/work-items/tools/work-item-tracker/adapters/github/fixtures/gh-relates-to-rest.json
-# shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced helper
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG RUNNER_TEMP GITHUB_ACTIONS
 
@@ -9,6 +8,7 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 S="$SCRIPT_DIR/list-relates.sh"
 FIX_REST="$SCRIPT_DIR/fixtures/gh-relates-to-rest.json"
+# shellcheck source=../../lib/verb-test-helpers.sh
 source "$SCRIPT_DIR/../../lib/verb-test-helpers.sh"
 
 assert_help "$S"

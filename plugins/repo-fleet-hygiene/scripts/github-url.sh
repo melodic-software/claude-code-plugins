@@ -8,7 +8,7 @@ lower() {
   printf '%s' "$text"
 }
 
-# shellcheck disable=SC2034 # PARSED_KEY and PARSED_SLUG are outputs that the sourcing script reads
+# shellcheck disable=SC2034 # outside-limit: only the sourcing script reads PARSED_KEY and PARSED_SLUG
 parse_github_url() {
   local url="$1" rest authority path host
   PARSED_KEY=""

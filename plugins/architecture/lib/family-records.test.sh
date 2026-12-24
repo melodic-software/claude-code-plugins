@@ -6,7 +6,6 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILLS_DIR="$SCRIPT_DIR/../skills"
-# shellcheck disable=SC1091
 source "$SCRIPT_DIR/family-records.sh"
 
 # shellcheck source=test-helpers.sh

@@ -120,7 +120,6 @@ function readHistory(root, count, paths) {
 
 const ESCAPES = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13, '"': 34, "\\": 92 };
 
-/** A path git printed C-quoted (one holding `"`, `\` or a control character), as written on disk. */
 function unquote(line) {
   if (line.length < 2 || !line.startsWith('"') || !line.endsWith('"')) return line;
   const bytes = [];

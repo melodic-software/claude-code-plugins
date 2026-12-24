@@ -56,7 +56,6 @@ for bad in "" "a/b" "a${backslash}b" ".." "."; do
   fi
 done
 for args in "--max-depth 0" "--max-depth 13" "--max-depth x" "--root $TMP/missing" "--repo $TMP"; do
-  # shellcheck disable=SC2086
   out="$(run $args)"
   code=$?
   if [[ $code -ne 2 || "$(cat "$CONF")" != "$before" ]]; then

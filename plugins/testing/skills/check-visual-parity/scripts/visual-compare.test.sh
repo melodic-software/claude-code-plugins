@@ -275,7 +275,6 @@ run config --repo "$R"
 assert_eq "and the team layer on origin's default branch" \
   "pixel_tolerance=4 source=team (origin default branch) reason=bound home" "$out"
 
-# A repository path holding $(...) never runs it, under bash 5.1 rules too.
 # shellcheck disable=SC2016 # the command substitution is the fixture
 odd="$T/r\$(touch $T/pwned)"
 repo "$odd"
@@ -320,8 +319,8 @@ if ((pixel)); then
     mkdir -p "$d"
     shift 2
     while (($#)); do
-      # shellcheck disable=SC2086 # the spec is word-split on purpose
-      png "$d/$1" $2
+      read -ra spec <<<"$2"
+      png "$d/$1" "${spec[@]}"
       shift 2
     done
     "$BASH" "$VC" manifest --dir "$d" --browser "$browser" --viewport 4x4 --scale 1 >/dev/null

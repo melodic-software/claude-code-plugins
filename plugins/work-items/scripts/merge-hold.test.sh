@@ -94,8 +94,8 @@ check "a live GitHub cool-down refuses (11) and gh goes through lib/gh.sh, not c
   "$([[ -e "$TMP/cool/gh-called" ]] && echo present || echo absent)"
 
 for args in "" "--repo o/r" "--issue 7" "--repo bad --issue 7" "--repo o/r --issue 0" "--repo o/r --issue 7 --x 1"; do
-  # shellcheck disable=SC2086 # word splitting is the point: each string is an argument list
-  bash "$S" $args >/dev/null 2>&1
+  read -ra words <<<"$args"
+  bash "$S" ${words[@]+"${words[@]}"} >/dev/null 2>&1
   check "usage error: [$args]" 2 "" "$?" ""
 done
 

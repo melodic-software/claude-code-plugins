@@ -14,7 +14,7 @@ resolve_git_root() {
   git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1 || die "'$ROOT' is not a git repository"
 }
 
-# shellcheck disable=SC2154  # CONFIG_FILE and RESOLVER are the caller's
+# shellcheck disable=SC2154 # outside-limit: the sourcing script sets RESOLVER
 load_config() {
   if [[ -n "$CONFIG_FILE" ]]; then
     [[ -r "$CONFIG_FILE" ]] || die "cannot read the configuration at $CONFIG_FILE"

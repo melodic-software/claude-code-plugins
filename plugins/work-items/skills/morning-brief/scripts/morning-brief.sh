@@ -6,7 +6,7 @@
 #   5  every section was unreadable; the brief carries no data
 #   6  brief rendered, but at least one section was unreadable
 
-# shellcheck disable=SC2329  # the per-section fetch functions are dispatched by name through resolve_section/gql_or_rest, which ShellCheck cannot follow
+# shellcheck disable=SC2329 # false-positive: resolve_section and gql_or_rest call the fetch functions by name
 set -uo pipefail
 
 DEFAULT_QUEUE_LABELS=(

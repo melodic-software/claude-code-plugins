@@ -16,7 +16,6 @@ declare -A SECTION_PARSE_ERR=()
 declare -A SECTION_REST_MSG=()
 declare -A SECTION_DISABLED=()
 
-# shellcheck disable=SC2034  # output variable read by callers of resolve_section
 RESOLVED_SOURCE=""
 
 register_section_source() {
@@ -109,7 +108,6 @@ resolve_section() {
   local no_repo_flag="${SECTION_NO_REPO_FLAG[$section]:-}"
   local repo_only="${SECTION_REPO_ONLY[$section]:-0}"
   local src="" err="" rc=0
-  # shellcheck disable=SC2034  # output variable read by callers of resolve_section
   RESOLVED_SOURCE=""
 
   if [[ -n "$override" ]]; then
@@ -162,7 +160,7 @@ resolve_section() {
     rc=$?
     ((rc == 0)) || return "$rc"
   fi
-  # shellcheck disable=SC2034  # output variable read by callers of resolve_section
+  # shellcheck disable=SC2034 # outside-limit: only the callers of resolve_section read RESOLVED_SOURCE
   RESOLVED_SOURCE="$src"
   return 0
 }

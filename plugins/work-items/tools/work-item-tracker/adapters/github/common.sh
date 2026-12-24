@@ -60,7 +60,7 @@ readonly EX_CAPABILITY=6
 readonly EX_CONFLICT=7
 readonly EX_UNAVAILABLE=8
 
-# shellcheck disable=SC2034  # read by the sourcing verb scripts
+# shellcheck disable=SC2034 # outside-limit: only the verb scripts that source this file read it
 readonly WIT_GH_FIELDS_API_HEADER="X-GitHub-Api-Version: 2026-03-10"
 readonly WIT_JQ_DEF_NATIVE_STATUS='def wit_native_status:
   if type == "object" and (.status | type) == "object" and (.status.name | type) == "string"
@@ -230,13 +230,12 @@ wit_gh_is_native_status_unavailable() {
 
 wit_gh_try_set_native_status() {
   local owner="$1" repo="$2" number="$3" status_name="$4" applied=""
-  # shellcheck disable=SC2034  # read by sourcing verb scripts (claim.sh)
   WIT_GH_NATIVE_STATUS_WRITTEN=""
   [[ -n "$status_name" ]] || return 1
   if wit_gh_capture write api -X PATCH "repos/$owner/$repo/issues/$number" -f "status=$status_name"; then
     applied="$(jq -r "$WIT_JQ_DEF_NATIVE_STATUS wit_native_status" <<<"$WIT_GH_OUT" 2>/dev/null)" || applied=""
     if [[ -n "$applied" ]]; then
-      # shellcheck disable=SC2034  # read by sourcing verb scripts (claim.sh)
+      # shellcheck disable=SC2034 # outside-limit: only the verb scripts that source this file read it
       WIT_GH_NATIVE_STATUS_WRITTEN="$applied"
       return 0
     fi
@@ -439,7 +438,7 @@ wit_issue_url() {
   printf 'https://github.com/%s/%s/issues/%s\n' "$1" "$2" "$3"
 }
 
-# shellcheck disable=SC2034  # the WIT_EDGE_* globals are read by the sourcing verb scripts, not within this lib
+# shellcheck disable=SC2034 # outside-limit: only the verb scripts that source this file read it
 wit_parse_edge_args() {
   local usage="$1" option="$2"
   shift 2

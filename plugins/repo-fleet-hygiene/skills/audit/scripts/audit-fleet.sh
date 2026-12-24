@@ -783,7 +783,6 @@ record_fleet_worktree_root() {
   FLEET_WT_ROOT_REPOS+=(1)
 }
 
-# shellcheck disable=SC2154  # WT_* and canonical* are the collection phase's evidence, read here
 classify_worktrees() {
   local wt_index wt_path wt_branch wt_label is_main
   local status_handoff_targets="" status_handoff_count=0
@@ -917,7 +916,6 @@ classify_worktrees() {
   fi
 }
 
-# shellcheck disable=SC2154  # BRANCH_* and the repo scalars are the collection phase's evidence, read here
 classify_branches() {
   local branch_index branch tip attached is_main protected protection_reason
   local pr_match pr_any pr_num pr_oid pr_merged pr_url ancestry_status push_state ri

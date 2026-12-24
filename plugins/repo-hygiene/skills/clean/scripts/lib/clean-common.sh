@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 
-# shellcheck source=cleanup-paths.sh
+# shellcheck source=plugins/repo-hygiene/skills/clean/scripts/lib/cleanup-paths.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/cleanup-paths.sh"
 _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/repo-hygiene/lib/gh.sh
@@ -187,7 +187,7 @@ clean_pr_map() {
   fi
 }
 
-# shellcheck disable=SC2034 # the maps are read by the sourcing scripts
+# shellcheck disable=SC2034 # outside-limit: only the scripts that source this file read PR_REFOID
 clean_load_pr_map() {
   local head state num refoid known
   declare -gA PR_STATE=() PR_NUM=() PR_REFOID=()
@@ -237,7 +237,6 @@ clean_path_matches_preserved() {
   local norm="${1//\\//}" pat
   for pat in "${CLEAN_TREE_PRESERVE_SECRETS[@]}" "${CLEAN_TREE_PRESERVE_SKILLDATA[@]}" "${CLEAN_TREE_PRESERVE_DEPS[@]}"; do
     [[ "$pat" == */* ]] && pat+='*'
-    # shellcheck disable=SC2053
     [[ "$norm" == */$pat ]] && return 0
   done
   return 1
@@ -303,7 +302,7 @@ clean_path_matches_secret_class() {
     elif [[ "$pat" == */* ]]; then
       [[ "$rel" == "$pat" || "$rel" == *"/$pat" ]] && return 0
     else
-      # shellcheck disable=SC2254
+      # shellcheck disable=SC2254 # false-positive: the right side is a glob pattern
       case "$base" in
         $pat) return 0 ;;
         *) ;;
@@ -319,7 +318,7 @@ clean_path_matches_skilldata() {
   rel="${rel%/}"
   for pat in "${CLEAN_TREE_PRESERVE_SKILLDATA[@]}"; do
     pat="${pat%/}"
-    # shellcheck disable=SC2254
+    # shellcheck disable=SC2254 # false-positive: the right side is a glob pattern
     case "$rel" in
       $pat | $pat/* | */$pat | */$pat/*) return 0 ;;
       *) ;;
@@ -346,7 +345,7 @@ clean_branch_matches_protected_pattern() {
   done
 
   for pat in "${CLEAN_PROTECTED_BRANCH_GLOBS[@]}"; do
-    # shellcheck disable=SC2254
+    # shellcheck disable=SC2254 # false-positive: the right side is a glob pattern
     case "$branch" in
       $pat) return 0 ;;
       *) ;;
@@ -583,7 +582,7 @@ clean_manifest_target_valid() {
     }
   done
   for pat in "${globs[@]}"; do
-    # shellcheck disable=SC2053
+    # shellcheck disable=SC2053 # false-positive: the right side is a glob pattern
     [[ "$base" == $pat ]] && {
       clean_is_plain_file "$abs"
       return

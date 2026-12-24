@@ -147,8 +147,7 @@ message="$(record_string message)"
 generated_on="$(record_string generated_on)"
 [[ -n "$generated_on" ]] || generated_on="unknown"
 [[ -n "$ecosystem" ]] || ecosystem="unknown"
-# shellcheck disable=SC1003 # the backslash is a tr operand, not an escape
-prose() { printf '%s' "$1" | tr -d '\000-\037`"\\'; }
+prose() { printf '%s' "$1" | tr -d '\000-\037\\`"'; }
 generated_on="$(prose "$generated_on")"
 message="$(prose "$message")"
 source_name="$(prose "$source_name")"
