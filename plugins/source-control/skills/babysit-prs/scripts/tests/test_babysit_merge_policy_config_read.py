@@ -353,6 +353,16 @@ class ReadConfigAt(unittest.TestCase):
                 config_fake(self, f"{block}{indent}{key}: 1\n")
                 self.assertEqual(policy.read_config_at(REPO, SHA).notes, ())
 
+    def test_a_number_with_a_leading_zero_is_told_to_drop_it(self) -> None:
+        for setting in ("max-in-flight", "max-verify-fails"):
+            with self.subTest(setting=setting):
+                config_fake(self, f"merge:\n  {setting}: 05\n")
+                (note,) = policy.read_config_at(REPO, SHA).notes
+                self.assertIn("'05' is not a whole number ", note)
+                self.assertIn(", in digits with no leading zero. To fix it, ", note)
+                config_fake(self, f"merge:\n  {setting}: 5\n")
+                self.assertEqual(policy.read_config_at(REPO, SHA).notes, ())
+
     def test_a_hidden_file_raises(self) -> None:
         gh = config_fake(self, None)
         gh.rest[f"repos/{REPO}/contents?ref={SHA}"] = 404

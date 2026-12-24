@@ -148,10 +148,10 @@ class _ConfigParser:
 
     def note_number(self, key: str, value: str, problem: str) -> None:
         self.notes.append(
-            f"{key} {value!r} {problem}. To fix it, write such a number for {key} in "
-            f"{_types.CONFIG_PATH} on the default branch, then update the pull request "
-            "from that branch. Not a fix: removing the setting, or a number raised to "
-            "pass one change."
+            f"{key} {value!r} {problem}, in digits with no leading zero. To fix it, "
+            f"write such a number for {key} in {_types.CONFIG_PATH} on the default "
+            "branch, then update the pull request from that branch. Not a fix: "
+            "removing the setting, or a number raised to pass one change."
         )
 
     def app_ids(self, key: str, consequence: str) -> tuple[int, ...]:
