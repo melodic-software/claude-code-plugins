@@ -80,9 +80,9 @@ else from the repository the running plugin sits in.
 Pointer: lefthook's [`remotes`](https://lefthook.dev/configuration/remotes/) and
 [`extends`](https://lefthook.dev/configuration/extends/) pages; lefthook resolves a remote config's
 `extends` against that config's directory
-([`loadRemotes`](https://github.com/evilmartians/lefthook/blob/v2.2.2/internal/config/loader.go)),
-which for a root file is the remote repository's root the remotes page names. As of 2026-11-17,
-lefthook 2.2.2. Recheck on a lefthook version bump; each plugin's `git-hooks/lefthook-remote.test.sh`
+([`loadRemotes`](https://github.com/evilmartians/lefthook/blob/v2.3.3/internal/config/loader.go)),
+which for a root file is the remote repository's root the remotes page names. As of 2026-12-24,
+lefthook 2.3.3. Recheck on a lefthook version bump; each plugin's `git-hooks/lefthook-remote.test.sh`
 checks the merged jobs under the pinned version.
 
 ## When a remote job breaks
@@ -100,7 +100,7 @@ all of them, and `block-no-verify` keeps agents from `--no-verify` and hook-mana
    job prints. A skip of one of those jobs written at the top level, outside its group, fails
    every commit: lefthook adds it as a job with nothing to run, and a job with no `run`, `script`
    or `group` fails before its `skip` is read (`runJob` in
-   [`job.go`](https://github.com/evilmartians/lefthook/blob/v2.2.2/internal/run/controller/job.go)).
+   [`job.go`](https://github.com/evilmartians/lefthook/blob/v2.3.3/internal/run/controller/job.go)).
    Move such a skip under the group. Pointer: lefthook's [`lefthook-local`](https://lefthook.dev/examples/lefthook-local/),
    [`skip`](https://lefthook.dev/configuration/skip/) and
    [`group`](https://lefthook.dev/configuration/group/) pages. The secret and
@@ -112,13 +112,13 @@ all of them, and `block-no-verify` keeps agents from `--no-verify` and hook-mana
 2. **Fix main.** Revert the change that broke the job, or fix it, in this repository.
 3. **Pick up the fix.** `lefthook install` fetches every remote at once, whatever
    `refetch_frequency` says (`Install` in
-   [`install.go`](https://github.com/evilmartians/lefthook/blob/v2.2.2/internal/command/install.go));
+   [`install.go`](https://github.com/evilmartians/lefthook/blob/v2.3.3/internal/command/install.go));
    `lefthook install --force` deletes the fetched copy and clones it again. Without that, a hook run
    refetches only once `refetch_frequency` has passed since the last fetch
    ([`refetch_frequency`](https://lefthook.dev/configuration/refetch_frequency/)). Then delete the
    skip.
 
-As of 2026-11-17, lefthook 2.2.2. Recheck on a lefthook version bump.
+As of 2026-12-24, lefthook 2.3.3. Recheck on a lefthook version bump.
 
 ## See what runs at each stage
 
