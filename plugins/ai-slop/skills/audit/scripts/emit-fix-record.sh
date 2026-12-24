@@ -125,7 +125,8 @@ for f in "${CONSUMED[@]}"; do names+="${names:+, }$(basename "$f")"; done
 {
   printf -- '---\ntype: fix-pass-record\ndate: %s\nbranch: %s\nsource-findings:\n' "$DATE_UTC" "$(yaml_scalar "$BRANCH")"
   for f in "${CONSUMED[@]}"; do
-    printf -- '  - name: %s\n    sha256: %s\n' "$(basename "$f")" "$(sha12 "$f")"
+    digest="$(sha12 "$f")"
+    printf -- '  - name: %s\n    sha256: %s\n' "$(basename "$f")" "$digest"
   done
   printf -- '---\n\n## Consumed fix-pass plan\n\n'
   printf -- '- Consumed (%d files): %s\n' "${#CONSUMED[@]}" "$names"
