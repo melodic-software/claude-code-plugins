@@ -58,7 +58,7 @@ Default state: both shipped remediations start as `approved: false`. Enable one 
     "clear-temp-files": {
       "approved": true,
       "approved_at": "2026-04-22T17:30:00-04:00",
-      "approved_by": "<user>@<hostname>",
+      "approved_by": "setup apply",
       "notes": "Enabled after reviewing first dry-run report."
     },
     "restart-stopped-service": {
@@ -68,6 +68,8 @@ Default state: both shipped remediations start as `approved: false`. Enable one 
   }
 }
 ```
+
+An approval made through `/machine-health:setup picks` records `"approved_by": "setup picks <run-id>"`.
 
 The orchestrator reads this on every run. No restart, no cache invalidation: the file is re-read per invocation.
 

@@ -613,8 +613,8 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
 
         $diskFinding = $checkResults | Where-Object id -EQ 'disk-space' | Select-Object -First 1
         $volumes = Get-SnapshotField (Get-SnapshotField $diskFinding 'detail') 'volumes'
-        $lowSpace = $diskFinding -and $diskFinding.severity -in @('WARN', 'CRIT') -and
-            @($volumes | Where-Object { (Get-SnapshotField $_ 'severity') -in @('WARN', 'CRIT') }).Count -gt 0
+        $lowVolumes = @($volumes | Where-Object { (Get-SnapshotField $_ 'severity') -in @('WARN', 'CRIT') })
+        $lowSpace = $diskFinding -and $diskFinding.severity -in @('WARN', 'CRIT') -and $lowVolumes.Count -gt 0
         $clearApproved = Test-ApprovalGranted -State $approvalState -RemediationId 'clear-temp-files'
         if ($lowSpace -and $clearApproved) {
             $out = Invoke-Remediation -Script 'remediations\Clear-TempFiles.ps1'
@@ -641,7 +641,8 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
     foreach ($name in @(Get-RepeatedRestart -HistoryTail $historyTail -Restarted $restartedServices)) {
         Write-MachineHealthLog "remediation_repeated id=restart-stopped-service target=$name consecutive_runs=3"
         $proposalTitle = "Investigate service $name, restarted in 3 consecutive runs"
-        $proposal = "The audit restarted $name in this run and in the two runs before it. Find out why the service keeps stopping."
+        $proposal = ("The audit restarted $name in this run and in the two runs before it. " +
+            'Find out why the service keeps stopping.')
         try {
             if (Add-TodoProposal -TodoPath $todoPath -Title $proposalTitle -Body $proposal) {
                 $queuedTodoTitles.Add($proposalTitle)

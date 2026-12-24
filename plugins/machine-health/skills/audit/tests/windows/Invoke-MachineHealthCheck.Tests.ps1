@@ -424,7 +424,8 @@ Describe 'Invoke-MachineHealthCheck with remediable findings that lack approval'
         $stub = @'
 param([switch] $Human)
 . (Join-Path $PSScriptRoot '..\lib\Write-HealthResult.ps1')
-New-HealthResult -Id '{0}' -Category '{1}' -Os 'windows' -Severity 'WARN' -Summary 'stub' -Detail @{{ volumes = @(@{{ severity = '{2}' }}) }} |
+New-HealthResult -Id '{0}' -Category '{1}' -Os 'windows' -Severity 'WARN' -Summary 'stub' `
+    -Detail @{{ volumes = @(@{{ severity = '{2}' }}) }} |
     Write-HealthResult
 '@
         $checks = Join-Path $copy 'scripts\windows\checks'
@@ -468,8 +469,9 @@ New-HealthResult -Id '{0}' -Category '{1}' -Os 'windows' -Severity 'WARN' -Summa
             '_Not attempted \(not approved: clear-temp-files\)\._')
     }
 
-    It 'does not consider clear-temp-files when no volume is low on space, and queues a service restarted in 3 consecutive runs' {
-        Set-Content -LiteralPath $script:DiskCheck -Encoding utf8 -Value ($script:DiskStub -f 'disk-space', 'storage', 'OK')
+    It 'skips clear-temp-files when no volume is low, and queues a service restarted in 3 consecutive runs' {
+        Set-Content -LiteralPath $script:DiskCheck -Encoding utf8 `
+            -Value ($script:DiskStub -f 'disk-space', 'storage', 'OK')
         Set-Content -LiteralPath (Join-Path $script:stateBase 'state\approvals.json') -Encoding utf8 `
             -Value '{"schema_version":"1.0","remediations":{"restart-stopped-service":{"approved":true}}}'
         Set-Content -LiteralPath (Join-Path $script:stateBase 'state\history.jsonl') -Encoding utf8 `
