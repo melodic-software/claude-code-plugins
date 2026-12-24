@@ -168,6 +168,13 @@ assert_contains "and the skip is announced" "$OUT_NOREG" "'reg' is not on PATH"
 assert_contains "portable core still read: base file" "$OUT_NOREG" "managed file present"
 assert_contains "portable core still read: drop-in dir" "$OUT_NOREG" "managed dropin-dir present"
 assert_contains "other scopes unaffected" "$OUT_NOREG" "rule user settings allow Bash(python*)"
+assert_contains "configuration keys are still read" "$OUT_NOREG" "$(fx_env bash "$SCRIPT" | grep -m1 '^conf ')"
+
+cp "$SCRIPT" "$TEST_TMPDIR/permission-state.sh"
+rc=0
+OUT_INCOMPLETE=$(fx_env CLAUDE_PLUGIN_ROOT="${SCRIPT_DIR%/*/*/*}" bash "$TEST_TMPDIR/permission-state.sh" 2>&1) || rc=$?
+assert_exit "a copy without its configuration filter exits 2" 2 "$rc"
+assert_contains "and names the missing file" "$OUT_INCOMPLETE" "cannot read $TEST_TMPDIR/file-conf.jq"
 
 if command -v reg >/dev/null 2>&1; then
   EXISTING_KEY='HKCU\SOFTWARE'                           # portability-ok: a Windows registry key path, not a regex

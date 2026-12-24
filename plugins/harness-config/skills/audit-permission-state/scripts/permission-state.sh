@@ -2,7 +2,8 @@
 
 set -uo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+here="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}"
+FILE_CONF_JQ="$(cd "${here:-.}" && pwd)/file-conf.jq"
 
 usage() {
   cat <<'EOF'
@@ -54,6 +55,11 @@ if [[ ! -r "$MANAGED_SCOPE_LIB" ]]; then
 fi
 # shellcheck source=plugins/harness-config/lib/managed-scope.sh
 source "$MANAGED_SCOPE_LIB"
+
+if [[ ! -r "$FILE_CONF_JQ" ]]; then
+  echo "ERROR: cannot read $FILE_CONF_JQ, so a lock such as allowManagedPermissionRulesOnly would go unreported. This copy of harness-config is incomplete: reinstall the plugin. Changing the settings files does not fix it" >&2
+  exit 2
+fi
 
 NL_SENTINEL=$'\x01MULTILINE\x01'
 
@@ -176,7 +182,7 @@ emit_rules() {
 
 emit_file_conf() {
   local scope="$1" surface="$2"
-  jq -r -f "$SCRIPT_DIR/file-conf.jq" 2>/dev/null | tr -d '\r' | while IFS= read -r line; do
+  jq -r -f "$FILE_CONF_JQ" 2>/dev/null | tr -d '\r' | while IFS= read -r line; do
     [[ -n "$line" ]] && printf 'conf %s %s %s\n' "$scope" "$surface" "$line"
   done
   return 0
