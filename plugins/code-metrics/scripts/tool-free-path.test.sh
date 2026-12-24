@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/code-metrics/scripts/collectors/*.py
+# test-scope: plugins/code-metrics/scripts/collectors/*.py plugins/code-metrics/scripts/entity_free_xml.py
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
