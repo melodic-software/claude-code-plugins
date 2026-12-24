@@ -475,3 +475,4 @@ plugins/x/CHANGELOG.md
 plugins/x/skills/*/SKILL.md
 plugins/x/skills/read/context/*.md
 lib/references/config-cascade.md
+lib/references/loop-lane/*.md
