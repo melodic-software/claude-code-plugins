@@ -76,7 +76,8 @@ chmod +x "$BIN/git" "$BIN/gh"
 
 export PATH="$BIN:$PATH" LP_LOG="$LOG" HOME="$TMP/home"
 export XDG_CONFIG_HOME="$TMP/home/.config"
-export LP_LOGIN="example-lane[bot]"
+LANE_LOGIN="example-lane[bot]"
+export LP_LOGIN="$LANE_LOGIN"
 
 cat >"$HOME/.gitconfig" <<'EOF'
 [credential]
@@ -102,6 +103,7 @@ run() {
   RC=$?
   ERR="$(cat "$TMP/err")"
 }
+lane_push() { run "$REPO_DIR" --login "$LANE_LOGIN" --repo example-org/example-repo "$@"; }
 pushed() { [[ -f "$LOG/push.argv" ]]; }
 gh_called() { [[ -f "$LOG/gh.calls" ]]; }
 
@@ -131,7 +133,7 @@ expected_argv() {
 
 new_repo main
 
-run "$REPO_DIR" --login "$LP_LOGIN" --repo example-org/example-repo --branch feat/x-1
+lane_push --branch feat/x-1
 assert_eq "case 1: exit 0" 0 "$RC"
 assert_eq "case 1: argv is the constructed push" \
   "$(expected_argv https://github.com/example-org/example-repo.git HEAD:refs/heads/feat/x-1)" \
@@ -145,7 +147,7 @@ export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0=
 export GIT_SSH=/bin/false GIT_SSH_COMMAND=/bin/false GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false
 export GIT_PROXY_COMMAND=/bin/false GIT_TRACE=0 GIT_TRACE_CURL=0 GIT_ALLOW_PROTOCOL=ssh
 export GIT_SSL_NO_VERIFY=1 GIT_TERMINAL_PROMPT=1 BASH_ENV=/nonexistent
-run "$REPO_DIR" --login "$LP_LOGIN" --repo example-org/example-repo --branch main
+lane_push --branch main
 unset "${HOSTILE_VARS[@]}"
 assert_eq "case 2: exit 0" 0 "$RC"
 assert_eq "case 2: only the script's git variables reach git" \
@@ -176,32 +178,32 @@ for spec in \
   key=${kv%%=*} value=${kv#*=}
   new_repo "k$((++n))"
   "$REAL_GIT" -C "$REPO_DIR" config "$key" "$value"
-  run "$REPO_DIR" --login "$LP_LOGIN" --repo example-org/example-repo --branch main
+  lane_push --branch main
   expect_refused "case 3: local $key is refused" "$code"
 done
 
 new_repo wt
 "$REAL_GIT" -C "$REPO_DIR" config extensions.worktreeConfig true
 "$REAL_GIT" -C "$REPO_DIR" config --worktree url.ssh://git@github.com/.pushInsteadOf https://github.com/
-run "$REPO_DIR" --login "$LP_LOGIN" --repo example-org/example-repo --branch main
+lane_push --branch main
 expect_refused "case 4: a worktree-scoped url key is refused" local-config-url
 
 new_repo checkout
 "$REAL_GIT" -C "$REPO_DIR" remote add origin git@github.com:example-org/example-repo.git
 "$REAL_GIT" -C "$REPO_DIR" remote add fork ssh://git@evil.example/x.git
 "$REAL_GIT" -C "$REPO_DIR" config branch.main.pushRemote fork
-run "$REPO_DIR" --login "$LP_LOGIN" --repo example-org/example-repo --branch main
+lane_push --branch main
 assert_eq "case 5: remotes are ignored; the URL is constructed" \
   "https://github.com/example-org/example-repo.git" "$(tail -2 "$LOG/push.argv" 2>/dev/null | head -1)"
 
 REPO_DIR="$TMP/repo-main"
-LP_LOGIN="operator-example" run "$REPO_DIR" --login "example-lane[bot]" --repo example-org/example-repo --branch main
+LP_LOGIN="operator-example" lane_push --branch main
 expect_refused "case 6: a login mismatch is refused" login-mismatch
-LP_LOGIN="EXAMPLE-LANE[bot]" run "$REPO_DIR" --login "example-lane[bot]" --repo example-org/example-repo --branch main
+LP_LOGIN="EXAMPLE-LANE[bot]" lane_push --branch main
 assert_eq "case 6: logins compare case-insensitively" 0 "$RC"
-LP_LOGIN_FAIL=1 run "$REPO_DIR" --login "$LP_LOGIN" --repo example-org/example-repo --branch main
+LP_LOGIN_FAIL=1 lane_push --branch main
 expect_refused "case 6: an unreadable login is refused" login-unreadable
-LP_LOGIN="" run "$REPO_DIR" --login "example-lane[bot]" --repo example-org/example-repo --branch main
+LP_LOGIN="" lane_push --branch main
 expect_refused "case 6: an empty login is refused" login-unreadable
 
 for spec in \
@@ -226,7 +228,7 @@ for spec in \
 done
 
 LP_HEAD_REPO="someone/example-fork" LP_HEAD_REF="fix/y" \
-  run "$REPO_DIR" --login "$LP_LOGIN" --repo example-org/example-repo --pr 12
+  lane_push --pr 12
 assert_eq "case 8: fork head exit 0" 0 "$RC"
 assert_eq "case 8: pushes the head repository and branch" \
   "$(expected_argv https://github.com/someone/example-fork.git HEAD:refs/heads/fix/y)" \
@@ -235,12 +237,12 @@ assert_eq "case 8: the head is read from the base repository's pull request" \
   "pr view 12 -R github.com/example-org/example-repo --json headRepository,headRefName --jq .headRepository.nameWithOwner, .headRefName" \
   "$(head -1 "$LOG/gh.calls")"
 LP_HEAD_REPO="null" LP_HEAD_REF="fix/y" \
-  run "$REPO_DIR" --login "$LP_LOGIN" --repo example-org/example-repo --pr 12
+  lane_push --pr 12
 expect_refused "case 8: a deleted head repository is refused" bad-repo
 LP_HEAD_REPO="someone/example-fork" LP_HEAD_REF="x..y" \
-  run "$REPO_DIR" --login "$LP_LOGIN" --repo example-org/example-repo --pr 12
+  lane_push --pr 12
 expect_refused "case 8: a head branch outside the allowlist is refused" bad-branch
-run "$REPO_DIR" --login "$LP_LOGIN" --repo example-org/example-repo --pr 12 --branch main
+lane_push --pr 12 --branch main
 expect_refused "case 8: --pr and --branch together are refused" usage
 
 run "$REPO_DIR" --login "$LP_LOGIN" --check
@@ -257,7 +259,7 @@ RC=0
 ERR="$(cd "$REPO_DIR" && PATH="$TMP/nogh" "$BASH_BIN" "$SCRIPT" --login "$LP_LOGIN" \
   --repo example-org/example-repo --branch main 2>&1 >/dev/null)" || RC=$?
 expect_refused "case 10: a missing gh is refused" gh-missing
-LP_PUSH_EXIT=1 run "$REPO_DIR" --login "$LP_LOGIN" --repo example-org/example-repo --branch main
+LP_PUSH_EXIT=1 lane_push --branch main
 assert_eq "case 10: a failed push exits 1" 1 "$RC"
 
 run "$TMP" --dir "$REPO_DIR" --login "$LP_LOGIN" --repo example-org/example-repo --branch main
@@ -271,10 +273,10 @@ expect_refused "case 12: outside a checkout is refused" config-unreadable
 
 REPO_DIR="$TMP/repo-main"
 printf 'machine github.com login operator password leaked\n' >"$TMP/netrc-file"
-NETRC="$TMP/netrc-file" run "$REPO_DIR" --login "$LP_LOGIN" --repo example-org/example-repo --branch main
+NETRC="$TMP/netrc-file" lane_push --branch main
 assert_eq "case 13: exit 0" 0 "$RC"
 assert_eq "case 13: a caller's NETRC is replaced by /dev/null" "NETRC=/dev/null" "$(grep -E '^NETRC=' "$LOG/push.env")"
-run "$REPO_DIR" --login "$LP_LOGIN" --repo example-org/example-repo --branch main
+lane_push --branch main
 assert_eq "case 13: with no caller NETRC, git still gets /dev/null" "NETRC=/dev/null" "$(grep -E '^NETRC=' "$LOG/push.env")"
 assert_eq "case 13: the helper answers with gh's credential" \
   $'protocol=https\nhost=github.com\nusername=x-access-token\npassword=gh-token' "$(cat "$LOG/push.cred")"
@@ -302,33 +304,33 @@ else
 fi
 rm -rf "$REPO_DIR/planted"
 
-run "$REPO_DIR" --login "$LP_LOGIN" --repo example-org/example-repo --branch trunk
+lane_push --branch trunk
 expect_refused "case 15: --branch on the default branch is refused" default-branch
 assert_eq "case 15: the default branch is read from the repository" \
   1 "$(grep -c "^api --hostname github.com repos/example-org/example-repo --jq " "$LOG/gh.calls" 2>/dev/null)"
 LP_HEAD_REPO="example-org/example-repo" LP_HEAD_REF="trunk" \
-  run "$REPO_DIR" --login "$LP_LOGIN" --repo example-org/example-repo --pr 12
+  lane_push --pr 12
 expect_refused "case 15: an in-repository head on the default branch is refused" default-branch
 LP_HEAD_REPO="Example-Org/Example-Repo" LP_HEAD_REF="trunk" \
-  run "$REPO_DIR" --login "$LP_LOGIN" --repo example-org/example-repo --pr 12
+  lane_push --pr 12
 expect_refused "case 15: the repository comparison ignores case" default-branch
 LP_HEAD_REPO="someone/example-fork" LP_HEAD_REF="trunk" \
-  run "$REPO_DIR" --login "$LP_LOGIN" --repo example-org/example-repo --pr 12
+  lane_push --pr 12
 assert_eq "case 15: a fork head on the fork's default branch pushes" 0 "$RC"
-LP_DEFAULT_FAIL=1 run "$REPO_DIR" --login "$LP_LOGIN" --repo example-org/example-repo --branch main
+LP_DEFAULT_FAIL=1 lane_push --branch main
 expect_refused "case 15: an unreadable default branch is refused" default-branch-unreadable
-LP_DEFAULT_BRANCH="" run "$REPO_DIR" --login "$LP_LOGIN" --repo example-org/example-repo --branch main
+LP_DEFAULT_BRANCH="" lane_push --branch main
 expect_refused "case 15: an empty default branch is refused" default-branch-unreadable
-LP_DEFAULT_BRANCH=$'main\r' run "$REPO_DIR" --login "$LP_LOGIN" --repo example-org/example-repo --branch main
+LP_DEFAULT_BRANCH=$'main\r' lane_push --branch main
 expect_refused "case 15: a default branch outside the branch allowlist is refused" default-branch-unreadable
 LP_HEAD_REPO="example-org/example-repo" LP_HEAD_REF="trunk" \
   run "$REPO_DIR" --login "$LP_LOGIN" --repo old-org/old-repo --pr 12
 expect_refused "case 15: an in-repository default-branch head under the base's old name is refused" default-branch
 LP_PARENT="" LP_HEAD_REPO="upstream-org/upstream" LP_HEAD_REF="trunk" \
-  run "$REPO_DIR" --login "$LP_LOGIN" --repo example-org/example-repo --pr 12
+  lane_push --pr 12
 expect_refused "case 15: a non-fork head repository's default branch is refused" default-branch
 LP_HEAD_REPO="someone/example-fork" LP_HEAD_REF="fix/y" \
-  run "$REPO_DIR" --login "$LP_LOGIN" --repo example-org/example-repo --pr 12
+  lane_push --pr 12
 assert_eq "case 15: a fork head on another branch pushes" 0 "$RC"
 
 if ((FAILED)); then

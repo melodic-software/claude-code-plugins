@@ -64,8 +64,14 @@ fi
 
 SINK_POLLS=750
 
+emit_sample() { hook::emit_telemetry "sample-hook" "PostToolUse" "ok" "${EPOCHREALTIME:-1.0}" "$@"; }
+sink_at() {
+  printf '#!/usr/bin/env bash\ncat >%q\n' "$2" >"$1"
+  chmod +x "$1"
+}
+
 unset HOOK_TELEMETRY_SINK 2>/dev/null || true
-out=$(hook::emit_telemetry "sample-hook" "PostToolUse" "ok" "${EPOCHREALTIME:-1.0}" '{"tool":"Write","file":"foo.py","findings":[]}' 2>/dev/null)
+out=$(emit_sample '{"tool":"Write","file":"foo.py","findings":[]}' 2>/dev/null)
 rc=$?
 if [[ $rc -eq 0 && -z "$out" ]]; then
   ok "sink unset: returns 0 with no output"
@@ -84,7 +90,7 @@ chmod +x "$STUB2"
 # shellcheck disable=SC2030 # false-positive: the change is meant to stay in the subshell
 out_nojq=$(
   export HOOK_TELEMETRY_SINK="$STUB2"
-  PATH="$EMPTY_BIN" hook::emit_telemetry "sample-hook" "PostToolUse" "ok" "${EPOCHREALTIME:-1.0}" '{"tool":"Write","file":"foo.py","findings":[]}' 2>/dev/null
+  PATH="$EMPTY_BIN" emit_sample '{"tool":"Write","file":"foo.py","findings":[]}' 2>/dev/null
   echo $? >"$WORK/nojq.rc"
   wait
 )
@@ -105,7 +111,7 @@ fi
     return 127
   }
   export HOOK_TELEMETRY_SINK="$STUB2"
-  hook::emit_telemetry "sample-hook" "PostToolUse" "ok" "${EPOCHREALTIME:-1.0}" '{"tool":"Write","file":"foo.py","findings":[]}'
+  emit_sample '{"tool":"Write","file":"foo.py","findings":[]}'
   wait
 ) 2>"$SINK_FILE2.err"
 wait_for_sink "$SINK_FILE2" "$SINK_POLLS" || true
@@ -120,7 +126,7 @@ SINK_FILE="$WORK/envelope.jsonl"
 HOOK_TELEMETRY_SINK="$(make_sink "cat >\"$SINK_FILE\"")"
 export HOOK_TELEMETRY_SINK
 data_json='{"tool":"Write","file":"src/foo.py","findings":["src/foo.py:1:8: F401 os imported but unused"]}'
-hook::emit_telemetry "sample-hook" "PostToolUse" "ok" "${EPOCHREALTIME:-1.0}" "$data_json" 2>/dev/null
+emit_sample "$data_json" 2>/dev/null
 wait_for_sink "$SINK_FILE" "$SINK_POLLS" || true
 unset HOOK_TELEMETRY_SINK
 if [[ -s "$SINK_FILE" ]]; then
@@ -172,9 +178,8 @@ ROOT7="$WORK/root7"
 mkdir -p "$ROOT7/.claude/hooks"
 REL7=".claude/hooks/sink.sh"
 OUT7="$WORK/out7"
-printf '#!/usr/bin/env bash\ncat >%q\n' "$OUT7" >"$ROOT7/$REL7"
-chmod +x "$ROOT7/$REL7"
-HOOK_TELEMETRY_SINK="$REL7" hook::emit_telemetry "sample-hook" "PostToolUse" "ok" "${EPOCHREALTIME:-1.0}" '{"tool":"Write","file":"x.py","findings":[]}' "$ROOT7" 2>/dev/null
+sink_at "$ROOT7/$REL7" "$OUT7"
+HOOK_TELEMETRY_SINK="$REL7" emit_sample '{"tool":"Write","file":"x.py","findings":[]}' "$ROOT7" 2>/dev/null
 wait_for_sink "$OUT7" "$SINK_POLLS" || true
 if [[ -s "$OUT7" ]] && [[ "$(jq -r '.hook' "$OUT7")" == "sample-hook" ]]; then
   ok "relative sink: resolved against repo_root arg, envelope delivered"
@@ -185,10 +190,9 @@ fi
 ROOT8="$WORK/root8"
 mkdir -p "$ROOT8/.claude/hooks"
 OUT8="$WORK/out8"
-printf '#!/usr/bin/env bash\ncat >%q\n' "$OUT8" >"$ROOT8/.claude/hooks/sink.sh"
-chmod +x "$ROOT8/.claude/hooks/sink.sh"
+sink_at "$ROOT8/.claude/hooks/sink.sh" "$OUT8"
 CLAUDE_PROJECT_DIR="$ROOT8" HOOK_TELEMETRY_SINK=".claude/hooks/sink.sh" \
-  hook::emit_telemetry "sample-hook" "PostToolUse" "ok" "${EPOCHREALTIME:-1.0}" '{"tool":"Write","file":"x.py","findings":[]}' 2>/dev/null
+  emit_sample '{"tool":"Write","file":"x.py","findings":[]}' 2>/dev/null
 wait_for_sink "$OUT8" "$SINK_POLLS" || true
 if [[ -s "$OUT8" ]]; then
   ok "relative sink: resolved against CLAUDE_PROJECT_DIR fallback"
@@ -202,7 +206,7 @@ SINK9="$(make_sink "cat >\"$OUT9\"")"
   unset CLAUDE_PROJECT_DIR
   cd / || exit 2
   HOOK_TELEMETRY_SINK="${SINK9#/}" \
-    hook::emit_telemetry "sample-hook" "PostToolUse" "ok" "${EPOCHREALTIME:-1.0}" '{"tool":"Write","file":"x.py","findings":[]}' 2>/dev/null
+    emit_sample '{"tool":"Write","file":"x.py","findings":[]}' 2>/dev/null
 )
 rc9=$?
 sleep 0.2
@@ -214,7 +218,7 @@ fi
 
 OUT10="$WORK/out10"
 ABS10="$(make_sink "cat >\"$OUT10\"")"
-HOOK_TELEMETRY_SINK="$ABS10" hook::emit_telemetry "sample-hook" "PostToolUse" "ok" "${EPOCHREALTIME:-1.0}" '{"tool":"Write","file":"x.py","findings":[]}' "/some/ignored/root" 2>/dev/null
+HOOK_TELEMETRY_SINK="$ABS10" emit_sample '{"tool":"Write","file":"x.py","findings":[]}' "/some/ignored/root" 2>/dev/null
 wait_for_sink "$OUT10" "$SINK_POLLS" || true
 if [[ -s "$OUT10" ]] && [[ "$(jq -r '.hook' "$OUT10")" == "sample-hook" ]]; then
   ok "absolute sink: passes through unchanged (repo_root ignored)"
@@ -227,12 +231,9 @@ for reserved in @session-telemetry @harness-ops; do
   OUT10b="$WORK/out10b-${reserved#@}"
   CFG10b="$WORK/cfg10b-${reserved#@}"
   mkdir -p "$CFG10b/plugins/data/session-telemetry-mkt"
-  printf '#!/usr/bin/env bash\ncat >%q\n' "$OUT10b" >"$CFG10b/plugins/data/session-telemetry-mkt/hook-telemetry-sink.sh"
-  chmod +x "$CFG10b/plugins/data/session-telemetry-mkt/hook-telemetry-sink.sh"
-  printf '#!/usr/bin/env bash\ncat >%q\n' "$OUT10b" >"$WORK/repo10b/$reserved"
-  chmod +x "$WORK/repo10b/$reserved"
-  (CLAUDE_CONFIG_DIR="$CFG10b" HOOK_TELEMETRY_SINK="$reserved" hook::emit_telemetry "sample-hook" "PostToolUse" "ok" \
-    "${EPOCHREALTIME:-1.0}" '{}' "$WORK/repo10b" 2>/dev/null)
+  sink_at "$CFG10b/plugins/data/session-telemetry-mkt/hook-telemetry-sink.sh" "$OUT10b"
+  sink_at "$WORK/repo10b/$reserved" "$OUT10b"
+  (CLAUDE_CONFIG_DIR="$CFG10b" HOOK_TELEMETRY_SINK="$reserved" emit_sample '{}' "$WORK/repo10b" 2>/dev/null)
   if wait_for_sink "$OUT10b" 25; then
     fail "$reserved: leftover launcher or repo file of that name was run"
   else
@@ -240,10 +241,8 @@ for reserved in @session-telemetry @harness-ops; do
   fi
 done
 OUT10b6="$WORK/out10b6"
-printf '#!/usr/bin/env bash\ncat >%q\n' "$OUT10b6" >"$WORK/repo10b/@other"
-chmod +x "$WORK/repo10b/@other"
-(HOOK_TELEMETRY_SINK=@other hook::emit_telemetry "sample-hook" "PostToolUse" "ok" \
-  "${EPOCHREALTIME:-1.0}" '{}' "$WORK/repo10b" 2>/dev/null)
+sink_at "$WORK/repo10b/@other" "$OUT10b6"
+(HOOK_TELEMETRY_SINK=@other emit_sample '{}' "$WORK/repo10b" 2>/dev/null)
 if wait_for_sink "$OUT10b6" 25; then
   fail "an unknown @ value was joined onto the repo root and run"
 else
@@ -288,7 +287,7 @@ fi
     return 127
   }
   export HOOK_TELEMETRY_SINK="$STUB3B"
-  hook::emit_telemetry "sample-hook" "PostToolUse" "ok" "${EPOCHREALTIME:-1.0}" '{"a":"\u00e9"}' 2>/dev/null
+  emit_sample '{"a":"\u00e9"}' 2>/dev/null
   wait
 )
 if grep -q 'fallback invoked jq' "$SINK3B.err" 2>/dev/null && [[ ! -s "$SINK3B" ]]; then # portability-ok: quiet check
@@ -300,7 +299,7 @@ fi
 # shellcheck disable=SC2031 # false-positive: the change is meant to stay in the subshell
 (
   export HOOK_TELEMETRY_SINK="$STUB3B"
-  hook::emit_telemetry "sample-hook" "PostToolUse" "ok" "${EPOCHREALTIME:-1.0}" '{"a":"\u00e9"}' 2>/dev/null
+  emit_sample '{"a":"\u00e9"}' 2>/dev/null
   wait
 )
 wait_for_sink "$SINK3B" "$SINK_POLLS" || true
@@ -316,7 +315,7 @@ corr_emit() {
   local INPUT="$1"
   corr_sink="$WORK/corr$((++corr_n)).jsonl"
   HOOK_TELEMETRY_SINK="$(make_sink "cat >\"$corr_sink\"")" \
-    hook::emit_telemetry "sample-hook" "PostToolUse" "ok" "${EPOCHREALTIME:-1.0}" "$2" 2>/dev/null
+    emit_sample "$2" 2>/dev/null
   wait_for_sink "$corr_sink" "$SINK_POLLS" || true
 }
 corr_is() {
@@ -377,7 +376,7 @@ corr_sink="$WORK/corr-none.jsonl"
 (
   unset INPUT HOOK_TELEMETRY_PAYLOAD
   HOOK_TELEMETRY_SINK="$(make_sink "cat >\"$corr_sink\"")" \
-    hook::emit_telemetry "sample-hook" "PostToolUse" "ok" "${EPOCHREALTIME:-1.0}" '{"tool":"Write","file":"a.md","findings":[]}' 2>/dev/null
+    emit_sample '{"tool":"Write","file":"a.md","findings":[]}' 2>/dev/null
 )
 wait_for_sink "$corr_sink" "$SINK_POLLS" || true
 corr_is "corr: no payload, no correlation keys" 'keys_unsorted | join(",")' "schema_version,timestamp,hook,hook_event,status,duration_ms,data"

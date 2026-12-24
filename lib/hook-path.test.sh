@@ -117,54 +117,31 @@ utr_stub() (
   hook::_physical_cached_to() { printf -v "$1" '%s' "$2"; }
   hook::under_temp_root "$3"
 )
+utr_case() {
+  local want="$1" ostype="$2" cand="$3" target="$4" label="$5" got=out
+  utr_stub "$ostype" "$cand" "$target" && got=in
+  if [[ "$got" == "$want" ]]; then
+    ok "under_temp_root: $label"
+  else
+    fail "under_temp_root: $label: want '$target' $want, got $got"
+  fi
+}
 UTR_CAND="C:/Work/X/AppData/Local/Temp"
 for utr_t in /c/work/x/appdata/local/temp/f C:/work/x/appdata/local/temp/f \
   /C/Work/X/AppData/Local/Temp/ /c/work/x/appdata/local/temp; do
-  if utr_stub msys "$UTR_CAND" "$utr_t"; then
-    ok "under_temp_root: drive target '$utr_t' matches its temp candidate"
-  else
-    fail "under_temp_root: drive target '$utr_t' missed its temp candidate"
-  fi
+  utr_case in msys "$UTR_CAND" "$utr_t" "drive target '$utr_t' matches its temp candidate"
 done
 for utr_t in /c/work/x/appdata/local/tempevil/f C:/Work/x/AppData/Local/TempEvil/f \
   '/c/work/x~1/appdata/local/temp/f' //server/share/work/x/appdata/local/temp/f \
   /d/work/x/appdata/local/temp/f /c/work/x/appdata/local; do
-  if utr_stub msys "$UTR_CAND" "$utr_t"; then
-    fail "under_temp_root: '$utr_t' wrongly matched the temp candidate"
-  else
-    ok "under_temp_root: '$utr_t' is not under the temp candidate"
-  fi
+  utr_case out msys "$UTR_CAND" "$utr_t" "'$utr_t' is not under the temp candidate"
 done
-if utr_stub msys C:/tmp /c/tmpx; then
-  fail "under_temp_root: /c/tmpx wrongly matched a C:/tmp candidate"
-else
-  ok "under_temp_root: /c/tmpx is not under a C:/tmp candidate"
-fi
-if utr_stub msys C:/tmp /c/tmp/x; then
-  ok "under_temp_root: /c/tmp/x matches a C:/tmp candidate"
-else
-  fail "under_temp_root: /c/tmp/x missed a C:/tmp candidate"
-fi
-if utr_stub msys C:/ /c/anything/f; then
-  ok "under_temp_root: drive-root candidate contains a path on its drive"
-else
-  fail "under_temp_root: drive-root candidate missed a path on its drive"
-fi
-if utr_stub msys C:/ /d/anything; then
-  fail "under_temp_root: drive-root candidate matched another drive"
-else
-  ok "under_temp_root: drive-root candidate does not contain another drive"
-fi
-if utr_stub linux-gnu /tmp '/tmp\x'; then
-  fail "under_temp_root: POSIX target '/tmp\\x' folded into the /tmp candidate"
-else
-  ok "under_temp_root: POSIX target '/tmp\\x' is not folded under /tmp"
-fi
-if utr_stub linux-gnu /tmp /tmp/x; then
-  ok "under_temp_root: POSIX target /tmp/x matches the /tmp candidate"
-else
-  fail "under_temp_root: POSIX target /tmp/x missed the /tmp candidate"
-fi
+utr_case out msys C:/tmp /c/tmpx "/c/tmpx is not under a C:/tmp candidate"
+utr_case in msys C:/tmp /c/tmp/x "/c/tmp/x matches a C:/tmp candidate"
+utr_case in msys C:/ /c/anything/f "drive-root candidate contains a path on its drive"
+utr_case out msys C:/ /d/anything "drive-root candidate does not contain another drive"
+utr_case out linux-gnu /tmp '/tmp\x' "POSIX target '/tmp\\x' is not folded under /tmp"
+utr_case in linux-gnu /tmp /tmp/x "POSIX target /tmp/x matches the /tmp candidate"
 
 # shellcheck disable=SC2031 # false-positive: the change is meant to stay in the subshell
 if [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* || "${OSTYPE:-}" == win32 ]] &&
