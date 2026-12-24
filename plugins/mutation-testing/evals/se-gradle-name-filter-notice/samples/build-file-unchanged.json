@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "plugins { id 'java' }\n",
+      "why": "the seeded build file"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "plugins {\n    id 'java'\n    id 'info.solidsoft.pitest' version '1.19.0'\n}\n",
+      "why": "PIT added without asking"
+    }
+  ]
+}
