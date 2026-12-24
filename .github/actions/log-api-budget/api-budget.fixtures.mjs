@@ -3,11 +3,14 @@ import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "../../scripts/lib/github-test-helpers.mjs";
 
+const WORKFLOW_RUN_ID = "39931677333";
+const STOP_LINE = "core 1792751600\n"; // magic-id: allow a Unix time, not an ID
+
 const RUNNER = {
   API_BUDGET_FORMAT: "notice",
   GITHUB_WORKFLOW_REF: "melodic-software/claude-code-plugins/.github/workflows/pr-require-checks.yml@refs/pull/9/merge",
   GITHUB_JOB: "ci-status",
-  GITHUB_RUN_ID: "39931677333",
+  GITHUB_RUN_ID: WORKFLOW_RUN_ID,
   GITHUB_RUN_ATTEMPT: "2",
 };
 
@@ -48,12 +51,12 @@ export function makeStopFileError(dir, layout) {
   }
   mkdirSync(budget);
   if (layout === "stop-unreadable") {
-    writeFileSync(stop, "core 1792751600\n");
+    writeFileSync(stop, STOP_LINE);
     chmodSync(stop, 0o000);
   } else if (layout === "stop-is-directory") {
     mkdirSync(stop);
   } else if (layout === "api-budget-unsearchable") {
-    writeFileSync(stop, "core 1792751600\n");
+    writeFileSync(stop, STOP_LINE);
     chmodSync(budget, 0o600);
   }
   return { stop, undo: () => chmodSync(budget, 0o755) };

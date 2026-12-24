@@ -406,13 +406,13 @@ test("api_budget_classify decides every rate-guard vector", () => {
     "$API_BUDGET_CLASSIFY",
     VECTORS.vectors.map(({ input }) => ({ ...input, now: VECTORS.vector_now * 1000, pool: poolOf(input.url), floor })),
   );
-  VECTORS.vectors.forEach((vector, i) => assert.deepEqual(results[i], vector.expect, `${vector.name}: ${stderr}`));
+  for (const [i, vector] of VECTORS.vectors.entries()) assert.deepEqual(results[i], vector.expect, `${vector.name}: ${stderr}`);
 });
 
 test("api_budget's server error predicate decides every rate-guard vector's server_error", () => {
   assert.deepEqual(new Set(VECTORS.vectors.filter((v) => "server_error" in v).map((v) => v.server_error)), new Set([true, false]));
   const { results, stderr } = filterEach("$API_BUDGET_SERVER_ERROR", VECTORS.vectors.map(({ input }) => input));
-  VECTORS.vectors.forEach((vector, i) => assert.equal(results[i], vector.server_error ?? false, `${vector.name}: ${stderr}`));
+  for (const [i, vector] of VECTORS.vectors.entries()) assert.equal(results[i], vector.server_error ?? false, `${vector.name}: ${stderr}`);
 });
 
 function stubGh(dir) {

@@ -4,7 +4,9 @@
 // test-scope: scripts/*.sh scripts/*.mjs scripts/*.py
 // test-scope: .github/scripts/*.sh .github/scripts/*.bash .github/scripts/*.mjs
 // test-scope: plugins/work-items/tools/work-item-tracker/work-item-tracker.sh
-// test-scope: plugins/formal-verification/scripts/check.mjs
+// test-scope: plugins/formal-verification/scripts/check.mjs .github/scripts/plugin-bundles.ts
+// test-scope: scripts/plugin-bundles/adapters.ts scripts/plugin-bundles/assembler.ts scripts/plugin-bundles/bundle-manifest.ts
+// test-scope: scripts/plugin-bundles/cli.ts scripts/plugin-bundles/ports.ts scripts/plugin-bundles/tree-digest.ts
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path/posix";
