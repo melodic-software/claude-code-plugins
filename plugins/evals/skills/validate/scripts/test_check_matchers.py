@@ -128,7 +128,9 @@ class HarnessTests(unittest.TestCase):
             json.dumps(data), encoding="utf-8"
         )
 
-    def run_check(self, *extra, env=None):
+    def run_check(
+        self, *extra: str, env: dict[str, str] | None = None
+    ) -> subprocess.CompletedProcess[str]:
         return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [
                 sys.executable,

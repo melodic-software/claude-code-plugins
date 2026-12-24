@@ -789,7 +789,7 @@ class _CountedEntries(list[dict[str, Any]]):
 class CatalogScalingTests(unittest.TestCase):
     def test_passes_over_10k_entries_do_not_grow_with_the_findings(self) -> None:
         entries = []
-        findings = []
+        findings: list[dict[str, Any]] = []
         inode = 1
         for d in range(1000):
             dpath = f"dir_{d:04d}"
@@ -803,7 +803,7 @@ class CatalogScalingTests(unittest.TestCase):
                     )
                 )
                 inode += 1
-        passes = []
+        passes: list[int] = []
         for reported in (findings[:1], findings):
             counted = _CountedEntries(entries)
             snapshot = {"target": TARGET, "entries": counted}

@@ -863,21 +863,21 @@ def discover_cases(eval_dir):
     return sorted(cases)
 
 
-def read_text(path):
+def read_text(path: str | Path) -> str:
     try:
         return Path(path).read_text(encoding="utf-8")
     except UnicodeDecodeError as error:
         raise OSError(str(error)) from error
 
 
-def parse_case_yaml(text):
+def parse_case_yaml(text: str) -> dict[str, object]:
     """case.yaml's keys, read past a leading `---` document marker."""
     if text.lstrip().startswith("---"):
         text = text.lstrip()[3:]
     return parse_yaml(text)
 
 
-def read_case_yaml(path):
+def read_case_yaml(path: str | Path) -> dict[str, object]:
     return parse_case_yaml(read_text(path))
 
 
