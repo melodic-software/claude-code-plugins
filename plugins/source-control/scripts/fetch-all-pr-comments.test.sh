@@ -163,16 +163,8 @@ assert_eq "subset merge (INLINE empty) exits 0" "0" "$rc"
 assert_eq "subset merge emits the general comment" "1" "$(field length)"
 assert_eq "subset merge type is general" "general" "$(field '.[0].type')"
 
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GH_REPO FETCH_COMMENTS_OWNER FETCH_COMMENTS_REPO
-export GIT_CEILING_DIRECTORIES="$TEST_TMPDIR"
-CHECKOUT="$TEST_TMPDIR/checkout" FORK="$TEST_TMPDIR/fork" NOREMOTE="$TEST_TMPDIR/noremote"
-OUTSIDE="$TEST_TMPDIR/outside"
-git init -q "$CHECKOUT"
-git -C "$CHECKOUT" remote add origin https://github.com/acme/app.git
-git init -q "$FORK"
-git -C "$FORK" remote add origin https://github.com/me/app.git
-git init -q "$NOREMOTE"
-mkdir -p "$OUTSIDE"
+unset FETCH_COMMENTS_OWNER FETCH_COMMENTS_REPO
+make_dir_checkouts
 
 run_outside() {
   (

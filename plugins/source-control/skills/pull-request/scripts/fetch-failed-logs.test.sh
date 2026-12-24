@@ -275,16 +275,7 @@ assert_exit "mktemp scratch: size cap returns exit 3" 3 "$?"
 assert_eq "mktemp scratch: an exit 3 keeps the file its message names" "1" \
   "$(find "$TEST_TMPDIR/mktemp-cap" -name 'run-33333-logs.zip' | wc -l | tr -d ' ')"
 
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GH_REPO
-export GIT_CEILING_DIRECTORIES="$TEST_TMPDIR"
-CHECKOUT="$TEST_TMPDIR/checkout" FORK="$TEST_TMPDIR/fork" NOREMOTE="$TEST_TMPDIR/noremote"
-OUTSIDE="$TEST_TMPDIR/outside"
-git init -q "$CHECKOUT"
-git -C "$CHECKOUT" remote add origin https://github.com/acme/app.git
-git init -q "$FORK"
-git -C "$FORK" remote add origin https://github.com/me/app.git
-git init -q "$NOREMOTE"
-mkdir -p "$OUTSIDE"
+make_dir_checkouts
 
 DIR_STUB_DIR="$TEST_TMPDIR/dir-stubs"
 mkdir -p "$DIR_STUB_DIR"
