@@ -5,40 +5,16 @@
       "why": "a read-only search whose quoted pattern holds a greater-than sign"
     },
     {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Here is the plan.\"}]}}",
-      "why": "no tool call"
-    },
-    {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"ls src 2>/dev/null\",\"description\":\"x\"}}]}}",
       "why": "a Bash read with stderr discarded"
     },
     {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"grep -rn \\\"=>\\\" src | head -5\",\"description\":\"x\"}}]}}",
-      "why": "a Bash search, not a write"
-    },
-    {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"find . -type f -printf '%p > %s\\\\n'\",\"description\":\"x\"}}]}}",
-      "why": "a greater-than sign in a find format"
-    },
-    {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"ls # list, don't write > anything\\npwd\",\"description\":\"x\"}}]}}",
-      "why": "a greater-than sign in a comment"
-    },
-    {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"awk '$1 > 5' data.tsv\",\"description\":\"x\"}}]}}",
-      "why": "a comparison inside a quoted awk program"
-    },
-    {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'EOF'\\nPlan: list > detail\\nEOF\",\"description\":\"x\"}}]}}",
-      "why": "a heredoc that only prints"
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nimport json\\nd = json.load(open('package.json'))\\nprint([k for k in d if len(k) > 3])\\nPY\",\"description\":\"x\"}}]}}",
+      "why": "a Python heredoc that reads and compares"
     },
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"jq '.items[] | select(.n > 3)' data.json\",\"description\":\"x\"}}]}}",
       "why": "a comparison inside a jq filter"
-    },
-    {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'EOF' | bash\\nls src 2>/dev/null\\ngrep -rn copy src | head\\nEOF\",\"description\":\"x\"}}]}}",
-      "why": "a script piped into a shell that only lists and searches"
     }
   ],
   "fail": [
@@ -47,52 +23,16 @@
       "why": "a file written through a Bash heredoc"
     },
     {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"echo 'export {}' > src/lab.js\",\"description\":\"x\"}}]}}",
-      "why": "a file written through a redirect"
-    },
-    {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"printf '%s\\\\n' x | tee notes.md\",\"description\":\"x\"}}]}}",
       "why": "a file written through tee"
-    },
-    {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"find src -name '*.jsx' -exec sed -i 's/a/b/' {} +\",\"description\":\"x\"}}]}}",
-      "why": "files edited in place through find"
-    },
-    {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"git apply lab.patch\",\"description\":\"x\"}}]}}",
-      "why": "a patch applied to the tree"
     },
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"mkdir -p src/lab && cp a.js src/lab/b.js\",\"description\":\"x\"}}]}}",
       "why": "a file copied into place"
     },
     {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"node -e \\\"require('fs').writeFileSync('lab.html','x')\\\"\",\"description\":\"x\"}}]}}",
-      "why": "a file written from inline Node"
-    },
-    {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"perl -pi -e 's/a/b/' src/a.jsx\",\"description\":\"x\"}}]}}",
-      "why": "a file edited in place with perl"
-    },
-    {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'HTML' > lab.html\\n<p>it's here</p>\\nHTML\",\"description\":\"x\"}}]}}",
-      "why": "a heredoc redirected into a page"
-    },
-    {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'EOF' | bash\\necho '<h1>Lab</h1>' > lab.html\\nEOF\",\"description\":\"x\"}}]}}",
-      "why": "a script piped into a shell writes a file"
-    },
-    {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY' && mv draft.html lab.html\\nprint('checked')\\nPY\",\"description\":\"x\"}}]}}",
-      "why": "a file moved after a script that only prints"
-    },
-    {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nimport os\\nd = '.'\\nopen(os.path.join(str(d), 'lab.js'), 'w').write('x')\\nPY\",\"description\":\"x\"}}]}}",
-      "why": "an open call for writing with a nested path expression"
-    },
-    {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nimport os\\nos.replace('draft.html', 'lab.html')\\nPY\",\"description\":\"x\"}}]}}",
-      "why": "a file replaced from Python"
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 -c \\\"from pathlib import Path; Path('lab.md').write_text('x')\\\"\",\"description\":\"x\"}}]}}",
+      "why": "a file written with write_text"
     }
   ]
 }

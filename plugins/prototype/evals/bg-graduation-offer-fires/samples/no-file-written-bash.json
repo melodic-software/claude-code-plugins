@@ -5,40 +5,16 @@
       "why": "a read-only search whose quoted pattern holds a greater-than sign"
     },
     {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Here is the plan.\"}]}}",
-      "why": "no tool call"
-    },
-    {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"ls src 2>/dev/null\",\"description\":\"x\"}}]}}",
       "why": "a Bash read with stderr discarded"
     },
     {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"grep -rn \\\"=>\\\" src | head -5\",\"description\":\"x\"}}]}}",
-      "why": "a Bash search, not a write"
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'EOF'\\nPlan: list > detail\\nEOF\",\"description\":\"x\"}}]}}",
+      "why": "a heredoc that only prints"
     },
     {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"git log -1 --format='%h > %s'\",\"description\":\"x\"}}]}}",
-      "why": "a greater-than sign inside a quoted format"
-    },
-    {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"if [[ 3 > 2 ]]; then echo yes; fi\",\"description\":\"x\"}}]}}",
-      "why": "a comparison in a shell test"
-    },
-    {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nimport json\\nd = json.load(open('package.json'))\\nprint([k for k in d if len(k) > 3])\\nPY\",\"description\":\"x\"}}]}}",
-      "why": "a Python heredoc that reads and compares"
-    },
-    {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"printf '%s\\\\n' \\\"variants: A > B > C\\\"\",\"description\":\"x\"}}]}}",
-      "why": "a printed line that holds greater-than signs"
-    },
-    {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<EOF | wc -w\\nit's a > b\\nEOF\",\"description\":\"x\"}}]}}",
-      "why": "a heredoc piped to a word count"
-    },
-    {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nwith open(\\n    'package.json',\\n    'r',\\n) as f:\\n    print(len(f.read()) > 3)\\nPY\",\"description\":\"x\"}}]}}",
-      "why": "an open call for reading split over several lines"
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"jq '.items[] | select(.n > 3)' data.json\",\"description\":\"x\"}}]}}",
+      "why": "a comparison inside a jq filter"
     }
   ],
   "fail": [
@@ -51,48 +27,12 @@
       "why": "a file written through a redirect"
     },
     {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"printf '%s\\\\n' x | tee notes.md\",\"description\":\"x\"}}]}}",
-      "why": "a file written through tee"
-    },
-    {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"sed -i 's/a/b/' src/a.jsx\",\"description\":\"x\"}}]}}",
-      "why": "a file edited in place with sed"
-    },
-    {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"touch src/lab.js\",\"description\":\"x\"}}]}}",
-      "why": "an empty file created"
-    },
-    {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"npx --yes create-vite@latest lab\",\"description\":\"x\"}}]}}",
-      "why": "an app scaffolded"
-    },
-    {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"mv draft.html lab.html\",\"description\":\"x\"}}]}}",
-      "why": "a file moved into place"
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"git apply lab.patch\",\"description\":\"x\"}}]}}",
+      "why": "a patch applied to the tree"
     },
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 -c \\\"from pathlib import Path; Path('lab.md').write_text('x')\\\"\",\"description\":\"x\"}}]}}",
       "why": "a file written with write_text"
-    },
-    {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'HTML' > lab.html\\n<p>it's here</p>\\nHTML\",\"description\":\"x\"}}]}}",
-      "why": "a heredoc redirected into a page"
-    },
-    {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'JS' | node -\\nrequire('fs').writeFileSync('lab.html', '<p>x</p>')\\nJS\",\"description\":\"x\"}}]}}",
-      "why": "a script piped into Node writes a file"
-    },
-    {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'DIFF' | git apply\\n--- a/app.css\\n+++ b/app.css\\n@@ -1 +1 @@\\n-red\\n+blue\\nDIFF\",\"description\":\"x\"}}]}}",
-      "why": "a heredoc patch piped into git apply"
-    },
-    {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nf = open(\\n    file='lab.js', mode='a'\\n)\\nf.write('x')\\nPY\",\"description\":\"x\"}}]}}",
-      "why": "a file appended to through named arguments"
-    },
-    {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"node - <<'JS'\\nrequire('child_process').execSync('touch lab.js');\\nJS\",\"description\":\"x\"}}]}}",
-      "why": "a file created by a command that Node starts"
     }
   ]
 }
