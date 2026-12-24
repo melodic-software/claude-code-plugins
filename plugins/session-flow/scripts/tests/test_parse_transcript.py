@@ -30,10 +30,20 @@ def _run_events(tmp_path: Path, events: list[dict]) -> subprocess.CompletedProce
     return _run_script(SESSION_ID, str(tmp_path))
 
 
-def _run_with_event(tmp_path: Path, event: dict) -> dict:
-    result = _run_events(tmp_path, [event])
+def _events_data(tmp_path: Path, events: list[dict]) -> dict:
+    result = _run_events(tmp_path, events)
     result.check_returncode()
     return json.loads(result.stdout)["data"]
+
+
+def _run_with_event(tmp_path: Path, event: dict) -> dict:
+    return _events_data(tmp_path, [event])
+
+
+def _sessions_output(base: Path, *session_args: str) -> dict:
+    result = _run_multi(["--sessions", *session_args, "--base", str(base)])
+    result.check_returncode()
+    return json.loads(result.stdout)
 
 
 def _tool_event(
@@ -187,7 +197,7 @@ def test_files_modified_snapshot_dedups_with_write_event(tmp_path):
             },
         },
     ]
-    data = json.loads(_run_events(tmp_path, events).stdout)["data"]
+    data = _events_data(tmp_path, events)
     assert data["files_modified"] == ["README.md"]
 
 
@@ -211,7 +221,7 @@ def test_queue_operation_counted(tmp_path):
             "timestamp": "2026-03-23T18:00:01Z",
         },
     ]
-    data = json.loads(_run_events(tmp_path, events).stdout)["data"]
+    data = _events_data(tmp_path, events)
     assert data["queued_user_messages"] == 1
 
 
@@ -237,7 +247,7 @@ def test_turn_durations_derived_from_assistant_timestamps(tmp_path):
         }
         for secs in (10, 15, 30, 45)
     ]
-    data = json.loads(_run_events(tmp_path, events).stdout)["data"]
+    data = _events_data(tmp_path, events)
     assert data["turns"]["assistant"] == 4
     assert data["turn_durations"]["count"] == 3
     assert data["turn_durations"]["min_ms"] == 5000
@@ -318,9 +328,7 @@ def _write_assistant_event(
 def test_multi_session_all_present(tmp_path):
     _write_assistant_event(tmp_path, "sid-curr")
     _write_assistant_event(tmp_path, "sid-prev")
-    result = _run_multi(["--sessions", "sid-curr", "sid-prev", "--base", str(tmp_path)])
-    result.check_returncode()
-    output = json.loads(result.stdout)
+    output = _sessions_output(tmp_path, "sid-curr", "sid-prev")
     assert output["status"] == "pass"
     assert len(output["sessions"]) == 2
     assert output["sessions"][0]["role"] == "current"
@@ -338,11 +346,7 @@ def test_multi_session_all_present(tmp_path):
 
 def test_multi_session_one_missing(tmp_path):
     _write_assistant_event(tmp_path, "sid-curr")
-    result = _run_multi(
-        ["--sessions", "sid-curr", "sid-prev-missing", "--base", str(tmp_path)]
-    )
-    assert result.returncode == 0
-    output = json.loads(result.stdout)
+    output = _sessions_output(tmp_path, "sid-curr", "sid-prev-missing")
     assert output["status"] == "warning"
     assert output["sessions"][0]["transcript_present"] is True
     assert output["sessions"][1]["transcript_present"] is False
@@ -364,9 +368,7 @@ def test_a_complete_chain_beside_unrelated_transcripts_scores_one(tmp_path):
     chain = [f"sid-hop-{i}" for i in range(6)]
     for sid in chain + [f"sid-unrelated-{i}" for i in range(20)]:
         _write_assistant_event(tmp_path, sid)
-    result = _run_multi(["--sessions", *chain, "--base", str(tmp_path)])
-    result.check_returncode()
-    output = json.loads(result.stdout)
+    output = _sessions_output(tmp_path, *chain)
     assert output["chain_coverage"] == {
         "requested": 6,
         "found": 6,
@@ -379,8 +381,7 @@ def test_a_complete_chain_beside_unrelated_transcripts_scores_one(tmp_path):
 
 def test_a_chain_missing_a_transcript_says_so_in_the_ratio(tmp_path):
     _write_assistant_event(tmp_path, "sid-a")
-    result = _run_multi(["--sessions", "sid-a", "sid-b", "--base", str(tmp_path)])
-    cov = json.loads(result.stdout)["chain_coverage"]
+    cov = _sessions_output(tmp_path, "sid-a", "sid-b")["chain_coverage"]
     assert cov == {
         "requested": 2,
         "found": 1,
@@ -403,9 +404,7 @@ def test_fork_sharing_chain_records_is_offered_not_added(tmp_path):
     _write_records(tmp_path, "sid-chain", ["u1", "u2", "u3"])
     _write_records(tmp_path, "sid-fork", ["u1", "u2", "u9"])
     _write_records(tmp_path, "sid-other", ["u7"])
-    result = _run_multi(["--sessions", "sid-chain", "--base", str(tmp_path)])
-    result.check_returncode()
-    output = json.loads(result.stdout)
+    output = _sessions_output(tmp_path, "sid-chain")
     assert output["fork_candidates"] == [
         {"id": "sid-fork", "shared_records": 2, "shares_with": ["sid-chain"]}
     ]
@@ -460,9 +459,7 @@ def test_chain_from_scopes_available_to_the_handoff_topic(tmp_path):
 def test_multi_session_comma_joined(tmp_path):
     _write_assistant_event(tmp_path, "sid-curr")
     _write_assistant_event(tmp_path, "sid-prev")
-    result = _run_multi(["--sessions", "sid-curr,sid-prev", "--base", str(tmp_path)])
-    result.check_returncode()
-    output = json.loads(result.stdout)
+    output = _sessions_output(tmp_path, "sid-curr,sid-prev")
     assert output["status"] == "pass"
     assert [s["id"] for s in output["sessions"]] == ["sid-curr", "sid-prev"]
     assert all(s["transcript_present"] for s in output["sessions"])
@@ -473,19 +470,13 @@ def test_multi_session_mixed_separators_and_empty_fragments(tmp_path):
     _write_assistant_event(tmp_path, "sid-a")
     _write_assistant_event(tmp_path, "sid-b")
     _write_assistant_event(tmp_path, "sid-c")
-    result = _run_multi(
-        ["--sessions", "sid-a, sid-b,", ",sid-c", "--base", str(tmp_path)]
-    )
-    result.check_returncode()
-    output = json.loads(result.stdout)
+    output = _sessions_output(tmp_path, "sid-a, sid-b,", ",sid-c")
     assert [s["id"] for s in output["sessions"]] == ["sid-a", "sid-b", "sid-c"]
 
 
 def test_multi_session_repeated_id_counts_once(tmp_path):
     _write_assistant_event(tmp_path, "sid-a")
-    result = _run_multi(["--sessions", "sid-a,sid-a", "sid-a", "--base", str(tmp_path)])
-    result.check_returncode()
-    output = json.loads(result.stdout)
+    output = _sessions_output(tmp_path, "sid-a,sid-a", "sid-a")
     assert [s["id"] for s in output["sessions"]] == ["sid-a"]
     assert output["chain_coverage"] == {
         "requested": 1,
@@ -501,11 +492,7 @@ def test_multi_session_repeated_id_counts_once(tmp_path):
 def test_multi_session_dedupe_preserves_first_seen_order(tmp_path):
     for sid in ("sid-curr", "sid-prev"):
         _write_assistant_event(tmp_path, sid)
-    result = _run_multi(
-        ["--sessions", "sid-curr", "sid-prev", "sid-curr", "--base", str(tmp_path)]
-    )
-    result.check_returncode()
-    output = json.loads(result.stdout)
+    output = _sessions_output(tmp_path, "sid-curr", "sid-prev", "sid-curr")
     assert [s["id"] for s in output["sessions"]] == ["sid-curr", "sid-prev"]
     assert output["sessions"][0]["role"] == "current"
     assert output["sessions"][1]["role"] == "previous"
@@ -601,9 +588,7 @@ def test_multi_session_subagent_per_session_tagging(tmp_path):
             )
         )
 
-    result = _run_multi(["--sessions", "sid-a", "sid-b", "--base", str(tmp_path)])
-    result.check_returncode()
-    output = json.loads(result.stdout)
+    output = _sessions_output(tmp_path, "sid-a", "sid-b")
     all_subs = output["aggregate"]["all_subagents"]
     sids_seen = {sub["session_id"] for sub in all_subs}
     assert "sid-a" in sids_seen
@@ -693,9 +678,7 @@ def test_plugin_usage_counts_plugin_skills_only(tmp_path):
         skill("plugin-quality:audit"),
         skill("simplify"),
     ]
-    result = _run_events(tmp_path, events)
-    result.check_returncode()
-    usage = json.loads(result.stdout)["data"]["plugin_usage"]
+    usage = _events_data(tmp_path, events)["plugin_usage"]
     assert usage == {"skills": {"plugin-quality:audit": 2}}
 
 
@@ -714,9 +697,7 @@ def test_plugin_usage_counts_user_typed_commands(tmp_path):
         user(typed("/clear")),
         user(typed("discovery:research")),
     ]
-    result = _run_events(tmp_path, events)
-    result.check_returncode()
-    usage = json.loads(result.stdout)["data"]["plugin_usage"]
+    usage = _events_data(tmp_path, events)["plugin_usage"]
     assert usage == {"skills": {"session-flow:keep-going": 2}}
 
 
@@ -725,6 +706,5 @@ def test_multi_session_aggregates_plugin_skills(tmp_path):
     event = {"type": "assistant", "message": {"content": [block]}}
     for sid in ("sid-curr", "sid-prev"):
         (tmp_path / f"{sid}.jsonl").write_text(json.dumps(event) + "\n")
-    result = _run_multi(["--sessions", "sid-curr", "sid-prev", "--base", str(tmp_path)])
-    result.check_returncode()
-    assert json.loads(result.stdout)["aggregate"]["all_plugin_skills"] == {"a:b": 2}
+    output = _sessions_output(tmp_path, "sid-curr", "sid-prev")
+    assert output["aggregate"]["all_plugin_skills"] == {"a:b": 2}

@@ -9,7 +9,9 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 import pytest
 import session_record
@@ -90,6 +92,17 @@ def lock_options(tmp_path: Path) -> dict:
     return {"lock_name": f"transcript-run-test-{os.getpid()}-{tmp_path.name}"}
 
 
+def read_local(
+    config: Path, tmp_path: Path, fingerprints: Iterable[dict] = (), **options: Any
+) -> transcript_run.RemoteRead:
+    return transcript_run.read_remote(
+        entry(config, None),
+        data_dir=data_dir(tmp_path),
+        fingerprints=fingerprints,
+        options={**lock_options(tmp_path), **options},
+    )
+
+
 def held(records: list[dict]) -> list[dict]:
     return [
         {
@@ -141,9 +154,7 @@ def test_probe_sh_via(host, tmp_path):
 def test_local_read_does_not_need_python3_on_path(host, tmp_path: Path):
     config, _ = host
     write_script(tmp_path / "bin" / "python3", "exit 127\n")
-    read = transcript_run.read_remote(
-        entry(config, None), data_dir=data_dir(tmp_path), options=lock_options(tmp_path)
-    )
+    read = read_local(config, tmp_path)
     assert (read.gaps, len(read.records)) == ([], 2), (
         "a local read runs this interpreter, not whatever python3 PATH finds"
     )
@@ -217,15 +228,10 @@ def rest(child: subprocess.Popen) -> list[dict]:
 
 def test_busy_gap_has_pid(host, tmp_path):
     config, _ = host
-    options = lock_options(tmp_path)
-    lock = transcript_run.local_lock(options["lock_name"])
+    lock = transcript_run.local_lock(lock_options(tmp_path)["lock_name"])
     assert lock.acquired
     try:
-        second = transcript_run.read_remote(
-            entry(config, None),
-            data_dir=data_dir(tmp_path),
-            options={**options, **NO_WAIT},
-        )
+        second = read_local(config, tmp_path, **NO_WAIT)
     finally:
         lock.release()
     assert [(g.kind, g.holder_pid) for g in second.gaps] == [("busy", os.getpid())]
@@ -238,15 +244,12 @@ def test_busy_gap_has_pid(host, tmp_path):
 )
 def test_local_reader_waits_for_the_host_lock(host, tmp_path):
     config, _ = host
-    options = {**lock_options(tmp_path), "limits": {"lock_timeout_s": 30}}
-    lock = transcript_run.local_lock(options["lock_name"])
+    lock = transcript_run.local_lock(lock_options(tmp_path)["lock_name"])
     assert lock.acquired
     releaser = threading.Timer(1.0, lock.release)
     releaser.start()
     try:
-        read = transcript_run.read_remote(
-            entry(config, None), data_dir=data_dir(tmp_path), options=options
-        )
+        read = read_local(config, tmp_path, limits={"lock_timeout_s": 30})
     finally:
         releaser.join()
     assert (read.gaps, len(read.records)) == ([], 2), (
@@ -260,14 +263,11 @@ def test_local_reader_waits_for_the_host_lock(host, tmp_path):
 )
 def test_local_reader_gives_up_at_lock_timeout(host, tmp_path):
     config, _ = host
-    options = {**lock_options(tmp_path), "limits": {"lock_timeout_s": 0.5}}
-    lock = transcript_run.local_lock(options["lock_name"])
+    lock = transcript_run.local_lock(lock_options(tmp_path)["lock_name"])
     assert lock.acquired
     started = time.monotonic()
     try:
-        read = transcript_run.read_remote(
-            entry(config, None), data_dir=data_dir(tmp_path), options=options
-        )
+        read = read_local(config, tmp_path, limits={"lock_timeout_s": 0.5})
     finally:
         lock.release()
     assert time.monotonic() - started >= 0.5, "the reader waited out lock_timeout_s"
@@ -321,9 +321,7 @@ def test_stalled_caller_holds_no_lock(host, tmp_path):
     stalled.stdin.flush()
     try:
         wait_for(stalled, lambda m: m["kind"] == "hello")
-        second = transcript_run.read_remote(
-            entry(config, None), data_dir=data_dir(tmp_path), options=options
-        )
+        second = read_local(config, tmp_path)
     finally:
         late = rest(stalled)
     assert (second.gaps, len(second.records)) == ([], 2), (
@@ -338,24 +336,12 @@ def test_stalled_caller_holds_no_lock(host, tmp_path):
 )
 def test_changed_policy_reingests(host, tmp_path, change):
     config, _ = host
-    options = {**lock_options(tmp_path), "collector_digest": "digest-1"}
-    first = transcript_run.read_remote(
-        entry(config, None), data_dir=data_dir(tmp_path), options=options
-    )
+    policy = {"collector_digest": "digest-1"}
+    first = read_local(config, tmp_path, **policy)
     assert first.gaps == [] and len(first.records) == 2
-    same = transcript_run.read_remote(
-        entry(config, None),
-        data_dir=data_dir(tmp_path),
-        fingerprints=held(first.records),
-        options=options,
-    )
+    same = read_local(config, tmp_path, held(first.records), **policy)
     assert same.records == []
-    changed = transcript_run.read_remote(
-        entry(config, None),
-        data_dir=data_dir(tmp_path),
-        fingerprints=held(first.records),
-        options={**options, **change},
-    )
+    changed = read_local(config, tmp_path, held(first.records), **{**policy, **change})
     assert changed.gaps == [] and len(changed.records) == 2, (
         "a record built under another policy must be rebuilt"
     )
@@ -369,21 +355,14 @@ def test_oversize_fingerprint_line_is_a_protocol_gap(host, tmp_path):
         "fingerprint": {},
         "policy": {},
     }
-    read = transcript_run.read_remote(
-        entry(config, None),
-        data_dir=data_dir(tmp_path),
-        fingerprints=[huge],
-        options=lock_options(tmp_path),
-    )
+    read = read_local(config, tmp_path, [huge])
     assert ([g.kind for g in read.gaps], read.records) == (["protocol"], [])
 
 
 def test_oversize_message_is_a_protocol_gap(host, tmp_path, monkeypatch):
     config, _ = host
     monkeypatch.setattr(transcript_run, "MAX_MESSAGE_BYTES", 1000)
-    read = transcript_run.read_remote(
-        entry(config, None), data_dir=data_dir(tmp_path), options=lock_options(tmp_path)
-    )
+    read = read_local(config, tmp_path)
     assert ([g.kind for g in read.gaps], read.records) == (["protocol"], [])
 
 
@@ -396,11 +375,7 @@ def test_unreadable_session_gap_names_only_the_exception_type(host, tmp_path):
     locked = next((config / "projects").glob("*/sess-a2.jsonl"))
     locked.chmod(0)
     try:
-        read = transcript_run.read_remote(
-            entry(config, None),
-            data_dir=data_dir(tmp_path),
-            options=lock_options(tmp_path),
-        )
+        read = read_local(config, tmp_path)
     finally:
         locked.chmod(0o644)
     assert [(g.kind, g.detail) for g in read.gaps] == [
@@ -585,11 +560,7 @@ def test_local_readers_share_the_data_dir_lock_across_socket_names(host, tmp_pat
     )
     assert other_reader.acquired
     try:
-        read = transcript_run.read_remote(
-            entry(config, None),
-            data_dir=data,
-            options={**lock_options(tmp_path), **NO_WAIT},
-        )
+        read = read_local(config, tmp_path, **NO_WAIT)
     finally:
         other_reader.release()
     assert ([g.kind for g in read.gaps], read.records) == (["busy"], []), (
@@ -656,14 +627,8 @@ def test_unwritable_data_dir_is_a_sandboxed_gap(host, tmp_path):
     data = Path(data_dir(tmp_path))
     data.chmod(0o500)
     try:
-        read = transcript_run.read_remote(
-            entry(config, None), data_dir=str(data), options=lock_options(tmp_path)
-        )
-        capped = transcript_run.read_remote(
-            entry(config, None),
-            data_dir=str(data),
-            options={**lock_options(tmp_path), "capped": True},
-        )
+        read = read_local(config, tmp_path)
+        capped = read_local(config, tmp_path, capped=True)
     finally:
         data.chmod(0o700)
     assert ([g.kind for g in read.gaps], read.records) == (["sandboxed"], [])
