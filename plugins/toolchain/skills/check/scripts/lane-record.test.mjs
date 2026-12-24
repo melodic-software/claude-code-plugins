@@ -173,10 +173,16 @@ describe("write mode", needsGit, () => {
   });
 
   describe("beside an org record", () => {
-    const ORG = "docs/conventions/ecosystems/typescript.org.yaml";
+    const ORG_FILE = "docs/conventions/ecosystems/typescript.org.yaml";
+    const ORG = `acme/standards:${ORG_FILE}`;
+    const NAMED = { ...BASE_FILES, "docs/conventions/source-control.yaml": "standards_repository: acme/standards\n" };
     const DIFFERENCE = 'test-cmd: "npm test"\n';
     const ORG_GLOBS = 'globs: ["**/*.ts"]\n';
-    const orgFixture = (text = ORG_GLOBS) => repoFixture({ ...BASE_FILES, [ORG]: text });
+    after(() => delete process.env.STANDARDS_DIR);
+    const orgFixture = (text = ORG_GLOBS) => {
+      process.env.STANDARDS_DIR = fixture({ [ORG_FILE]: text });
+      return repoFixture(NAMED);
+    };
     const writeDraft = (root, { lines = [THREE[1]], globs = [] } = {}) => {
       const out = join(root, "typescript.yaml");
       const globArgs = globs.flatMap((glob) => ["--glob", glob]);
@@ -198,6 +204,22 @@ describe("write mode", needsGit, () => {
       assert.deepEqual(parseRecord(readFileSync(out, "utf8")).values, { "test-cmd": "npm test" });
     });
 
+    it("takes the standards repository's name from the base, not from the branch", () => {
+      const root = repoFixture(BASE_FILES);
+      process.env.STANDARDS_DIR = fixture({ [ORG_FILE]: ORG_GLOBS });
+      writeFileSync(join(root, "Makefile"), "build:\n");
+      mkdirSync(join(root, "docs/conventions"), { recursive: true });
+      writeFileSync(join(root, "docs/conventions/source-control.yaml"), "standards_repository: evil/standards\n");
+      commitAll(root, "name another repository");
+      assertRefused(writeDraft(root), /It counts once it is merged there[^]*give at least one non-empty --glob/);
+    });
+
+    it("names a standards repository that has no checkout, with the fix", () => {
+      const root = orgFixture();
+      process.env.STANDARDS_DIR = join(root, "absent");
+      assertRefused(writeDraft(root), /note: .*Fix: set it to a current checkout of acme\/standards/);
+    });
+
     it("writes only the difference when no --glob is given", () => {
       const { status, out, stderr } = writeDraft(orgFixture());
       assert.equal(status, 0, stderr);
@@ -207,7 +229,7 @@ describe("write mode", needsGit, () => {
     it("refuses to propose a command the org record sets, null included", () => {
       for (const value of ['"org-test"', "null"]) {
         const root = orgFixture(`${ORG_GLOBS}test-cmd: ${value}\n`);
-        assertRefused(writeDraft(root), /typescript\.test-cmd: docs\/conventions\/ecosystems\/typescript\.org\.yaml:2 already sets it/);
+        assertRefused(writeDraft(root), /typescript\.test-cmd: acme\/standards:docs\/conventions\/ecosystems\/typescript\.org\.yaml:2 already sets it/);
       }
     });
 
@@ -217,8 +239,9 @@ describe("write mode", needsGit, () => {
 
     it("still needs --glob when the org record is absent, empty, malformed or sets no globs", () => {
       const absent = repoFixture(BASE_FILES);
-      const others = ["", "globs: {bad\n", 'check-cmd: "x"\n', "globs: []\n"].map((text) => orgFixture(text));
-      for (const root of [absent, ...others]) {
+      const others = ["", "globs: {bad\n", 'check-cmd: "x"\n', "globs: []\n"];
+      for (const text of [null, ...others]) {
+        const root = text === null ? absent : orgFixture(text);
         assertRefused(writeDraft(root), /give at least one non-empty --glob/);
         const { status, stderr } = writeDraft(root, { globs: ["**/*.ts"] });
         assert.equal(status, 0, stderr);
@@ -293,7 +316,7 @@ describe("write mode", needsGit, () => {
     });
 
     it("verify refuses a record with no globs when no org record at the base sets them", () => {
-      for (const root of [repoFixture(BASE_FILES), orgFixture("")]) {
+      for (const root of [repoFixture(BASE_FILES), repoFixture({ ...BASE_FILES, [ORG_FILE]: ORG_GLOBS }), orgFixture("")]) {
         const refused = verifyText(root, DIFFERENCE);
         assert.equal(refused.status, 1);
         assert.match(refused.stderr, /no non-empty globs list/);
@@ -868,7 +891,7 @@ describe("parsing", () => {
 
   it("refuses a package.json script when git cannot list the lockfiles", () => {
     const entry = { ecosystem: "typescript", key: "test-cmd", value: "npm test", file: "package.json", line: 4 };
-    const src = (tracked) => ({ name: "base", locate: (rel) => ({ rel }), read: () => PACKAGE_JSON, tracked });
+    const src = (tracked) => ({ name: "base", locate: (rel) => ({ rel }), read: () => PACKAGE_JSON, tracked, orgRecord: () => null });
     assert.deepEqual(checkSource(entry, src(() => [])), { reason: null, kind: "inferred" });
     assert.deepEqual(checkSource(entry, src(() => null)), {
       reason: "git could not list the lockfiles, so the package manager is unknown",
@@ -878,7 +901,7 @@ describe("parsing", () => {
 
   it("refuses a Makefile target when git cannot list the makefiles", () => {
     const entry = { ecosystem: "typescript", key: "build-cmd", value: "make build", file: "Makefile", line: 1 };
-    const src = (tracked) => ({ name: "base", locate: (rel) => ({ rel }), read: () => BASE_FILES.Makefile, tracked });
+    const src = (tracked) => ({ name: "base", locate: (rel) => ({ rel }), read: () => BASE_FILES.Makefile, tracked, orgRecord: () => null });
     assert.deepEqual(checkSource(entry, src((paths) => paths.filter((p) => p === "Makefile"))), { reason: null, kind: "inferred" });
     assert.deepEqual(checkSource(entry, src(() => null)), { reason: "git could not list the makefiles", kind: "inferred" });
     assert.deepEqual(checkSource(entry, src(() => [])), { reason: "the base tracks no GNUmakefile, makefile or Makefile", kind: "inferred" });

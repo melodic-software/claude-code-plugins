@@ -410,16 +410,29 @@ export function isContainerFileName(name) {
   return /^(docker|container)file(\..+)?$/i.test(name) || isComposeFileName(name);
 }
 
+const ORG_RECORD_SCRIPT = fileURLToPath(new URL("../../../reference/ecosystem-org-record.sh", import.meta.url));
+const NAMED_BUT_UNREADABLE = 4;
+
+function organizationRecords(root) {
+  const found = spawnSync("bash", [ORG_RECORD_SCRIPT, "--root", root], { encoding: "utf8" });
+  if (found.status === NAMED_BUT_UNREADABLE) process.stderr.write(found.stderr);
+  if (found.status !== 0) return [];
+  return found.stdout.split("\n").filter(Boolean).map((row) => {
+    const [ecosystem, , rel] = row.split("\t");
+    return [ecosystem, rel];
+  });
+}
+
 export function readRecordedEcosystems(root) {
   const dir = join(root, "docs", "conventions", "ecosystems");
-  const relByEcosystem = new Map();
+  const relByEcosystem = new Map(organizationRecords(root));
   try {
     const names = readdirSync(dir, { withFileTypes: true })
-      .filter((entry) => entry.isFile() && /\.ya?ml$/i.test(entry.name))
+      .filter((entry) => entry.isFile() && /(?<!\.org)\.ya?ml$/i.test(entry.name))
       .map((entry) => entry.name)
       .sort(cmp);
     for (const name of names) {
-      const ecosystem = name.replace(/(?:\.(?:org|local))?\.ya?ml$/i, "").toLowerCase();
+      const ecosystem = name.replace(/(?:\.local)?\.ya?ml$/i, "").toLowerCase();
       relByEcosystem.set(ecosystem, `docs/conventions/ecosystems/${name}`);
     }
   } catch {

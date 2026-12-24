@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, posix, relative, resolve, sep } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { parsesAsMapping } from "./yaml-mapping.mjs";
 
@@ -16,11 +16,12 @@ export const COMMAND_KEYS = [
   "code-fix-cmd",
 ];
 
+const ORG_RECORD_SCRIPT = fileURLToPath(new URL("../../../reference/ecosystem-org-record.sh", import.meta.url));
 const ECOSYSTEM_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const ASSUMED_LINE = /^\s*assumed:\s*([a-z0-9]+(?:-[a-z0-9]+)*)\.(\S+?)=(.+) \(([^()]+):([1-9]\d*)\)\s*$/;
 const LINE_BREAK = /\r\n|\r|\n/;
 const RECORDS_FOLDER = /^(?:docs\/conventions|\.claude)\/ecosystems(?:\/|$)/i;
-const RECORD_FILE = /^(?:docs\/conventions|\.claude)\/ecosystems\/([^/]+?)(?:\.(?:org|local))?\.yaml$/;
+const RECORD_FILE = /^(?:docs\/conventions|\.claude)\/ecosystems\/([^/]+?)(?:\.local)?\.yaml$/;
 const SHELL_WORD = /^[A-Za-z0-9._:@/-]+$/;
 
 const UNSAFE_RANGES = [
@@ -431,6 +432,17 @@ function remembered(load) {
   };
 }
 
+const NAMED_BUT_UNREADABLE = 4;
+
+function readOrgRecord(root, ref, ecosystem) {
+  const found = spawnSync("bash", [ORG_RECORD_SCRIPT, "--root", root, "--ref", ref, ecosystem], { encoding: "utf8", env: GIT_ENV });
+  if (found.error) process.stderr.write(`note: the organization's record was not read: ${found.error.message}\n`);
+  if (found.status === NAMED_BUT_UNREADABLE) process.stderr.write(`note: ${found.stderr}`);
+  if (found.status !== 0) return null;
+  const [, file, rel] = found.stdout.trim().split("\t");
+  return { rel, text: readFileSync(file, "utf8") };
+}
+
 function baseRevision(root, ref, name) {
   requireCommit(root, ref);
   const listTreeOf = remembered((pathsJson) => runGit(root, ["ls-tree", "-z", ref, "--", ...JSON.parse(pathsJson)]));
@@ -462,11 +474,17 @@ function baseRevision(root, ref, name) {
       const kept = new Set(regularFiles(listed.stdout));
       return paths.filter((p) => kept.has(p));
     },
+    orgRecord: remembered((ecosystem) => readOrgRecord(root, ref, ecosystem)),
   };
 }
 
 export function checkSource(entry, src) {
   if (isAbsolute(entry.file) || entry.file.includes("\\")) return { reason: "cites an absolute or non-POSIX path" };
+  const org = src.orgRecord(entry.ecosystem);
+  if (org && entry.file === org.rel) {
+    const text = org.text.split(LINE_BREAK)[entry.line - 1] ?? "";
+    return { reason: recordedLine(entry, { text }, entry.ecosystem), kind: "recorded" };
+  }
   const located = src.locate(entry.file);
   if (located.reason) return located;
   const { rel } = located;
@@ -512,8 +530,7 @@ function quotedString(text) {
 const NON_EMPTY_LIST = /^(?:\[\s*[^\s\],][^]*\]|- +\S[^]*)$/;
 
 function orgKeyCites(ecosystem, src) {
-  const rel = `docs/conventions/ecosystems/${ecosystem}.org.yaml`;
-  const text = src.read(rel) ?? "";
+  const { rel, text } = src.orgRecord(ecosystem) ?? { text: "" };
   if (!parsesAsMapping(text)) return new Map();
   const lines = text.split(LINE_BREAK).map((line) => line.replace(/(?:^|\s)#.*$/, ""));
   const cites = new Map();
@@ -686,8 +703,8 @@ function outRefusal(repo, out) {
 const USAGE = `Usage:
   node lane-record.mjs write --ecosystem <id> [--glob <pattern>...] --out <file> [--base <ref>] [--repo <dir>] [--lines <file>]
   node lane-record.mjs verify --record <file> --base <ref> [--ecosystem <id>] [--repo <dir>] [--lines <file>]
-write needs a --glob, and verify a globs list, unless docs/conventions/ecosystems/<id>.org.yaml at --base sets globs.
-Both refuse globs and any command that the org file sets.
+write needs a --glob, and verify a globs list, unless the organization's record for <id> sets globs.
+Both refuse globs and any command that the organization's record sets; reference/ecosystem-org-record.sh finds it.
 The assumed: lines come from --lines, else standard input. --repo must be the root of a git work tree.
 Each cited file is read at --base <ref>; write mode defaults to the merge-base with the default branch.
 Exit 0: written or verified. Exit 1: refused, nothing written. Exit 2: usage or I/O error.

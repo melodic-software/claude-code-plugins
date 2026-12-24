@@ -49,8 +49,8 @@ valid. The recommended consumer `.gitignore` line for the personal override is
 `docs/conventions/**/*.local.*`; the plugin never edits your `.gitignore`.
 
 The consumer's `docs/conventions/ecosystems/<language>.yaml` files (the ecosystem-commands convention) resolve
-through that convention's own layers (`~/.claude/ecosystems/<language>.yaml`, then the repository's
-`<language>.org.yaml`, `<language>.yaml` and `<language>.local.yaml`) for their `globs` (which replace the bundled extension map for that
+through that convention's own layers (`~/.claude/ecosystems/<language>.yaml`, then the organization's
+record that `reference/ecosystem-org-record.sh` finds, then the repository's `<language>.yaml` and `<language>.local.yaml`) for their `globs` (which replace the bundled extension map for that
 language) and `enabled` (a resolved `false` opts the language out). Only a language named under `languages` reads
 its file: the bundled languages, plus any extra id a layer lists there. A record whose id is not listed
 creates no language, because a record need not describe a programming language (a lint-only

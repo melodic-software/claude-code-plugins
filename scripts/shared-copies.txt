@@ -177,7 +177,7 @@ docs/contracts/ecosystem-resolution/generic-resolution.md plugins/verification/r
 docs/contracts/ecosystem-resolution/generic-resolution.md plugins/improvement/reference/ecosystem-resolution.md
 docs/contracts/ecosystem-resolution/generic-resolution.md plugins/prototype/reference/ecosystem-resolution.md
 docs/contracts/ecosystem-resolution/generic-resolution.md plugins/toolchain/reference/ecosystem-resolution.md
-docs/contracts/ecosystem-resolution/generic-resolution.md plugins/corrections/reference/ecosystem-resolution.md
+docs/contracts/ecosystem-resolution/ecosystem-org-record.sh plugins/source-control/reference/ecosystem-org-record.sh
 docs/contracts/ecosystem-resolution/generic-resolution.md plugins/mutation-testing/reference/ecosystem-resolution.md
 docs/contracts/ecosystem-resolution/generic-resolution.md plugins/code-tidying/reference/ecosystem-resolution.md
 docs/contracts/ecosystem-resolution/generic-resolution.md plugins/harness-config/reference/ecosystem-resolution.md

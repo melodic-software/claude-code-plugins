@@ -494,19 +494,24 @@ class DiscoveredLayerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "repo"
             records = root / "docs" / "conventions" / "ecosystems"
+            org_records = Path(tmp) / "standards"
             user_global = Path(tmp) / ".claude" / "ecosystems"
             records.mkdir(parents=True)
+            org_records.mkdir()
             user_global.mkdir(parents=True)
             language = "python"
             paths = {
                 "user_global": user_global / f"{language}.yaml",
-                "org": records / f"{language}.org.yaml",
+                "org": org_records / f"{language}.org.yaml",
                 "team": records / f"{language}.yaml",
                 "personal": records / f"{language}.local.yaml",
             }
             for layer, text in layers.items():
                 paths[layer].write_text(text, encoding="utf-8")
-            return self._discover(tmp, root)[0]
+            (records / f"{language}.org.yaml").write_text(
+                'globs: ["*.copied"]\n', encoding="utf-8"
+            )
+            return self._discover(tmp, root, "--org-records", str(org_records))[0]
 
     def test_an_org_record_alone_configures_the_language(self) -> None:
         d = self._resolve_python_record(

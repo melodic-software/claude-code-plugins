@@ -38,20 +38,22 @@ plugin data directory; configuration lives in the consumer's tracked files. Also
 
 ## Org baseline
 
-`$REPO_ROOT/docs/conventions/ecosystems/<ecosystem>.org.yaml`, when present, is the organization's
-record, written by a sync (the ladder's "Org layer"). It changes both actions:
+`bash "${CLAUDE_PLUGIN_ROOT}/reference/ecosystem-org-record.sh" --root "$REPO_ROOT"` prints one row for each
+record of the organization that applies to this repository (the ladder's "Org layer"). A record it
+prints changes both actions:
 
-- **`check`** reports an ecosystem with only an org file as configured, and names the file each
-  resolved key comes from. The org file is validated as a complete record. The team file beside it
-  is validated against the contract's `ecosystem-override.schema.json`, which requires no key. INFO
-  each team key that repeats the org value, with "delete the key, and delete the file when no key is
-  left" as the remediation.
+- **`check`** reports an ecosystem with only an org record as configured, and names the file each
+  resolved key comes from. The team file over it is validated against the contract's
+  `ecosystem-override.schema.json`, which requires no key. INFO each team key that repeats the org
+  value, with "delete the key, and delete the file when no key is left" as the remediation. WARN with
+  the script's own line when it exits 4.
 - **`apply`** writes to `<ecosystem>.yaml` only the keys whose accepted value differs from the org
   record, `globs` included. When none differs, write no file and say that the org record covers the
   ecosystem. When a changed command has a `requires` entry in the org record, write that entry too,
-  `null` when the new command needs none.
-- **Never write, move or delete the org file.** The next sync undoes the edit. Say that a wrong
-  value there is corrected in the organization's standards repository.
+  `null` when the new command needs none. When the script exits 4, print its line and write nothing:
+  a file written without the org record repeats it.
+- **Never write, move or delete the org record.** It is in the organization's standards repository.
+  Say that a wrong value is corrected there.
 
 ## `check` (read-only)
 
@@ -149,7 +151,7 @@ guessing. Offer any ecosystem the repo has that inference missed.
 ### 4. Write the files
 
 Materialize one `$REPO_ROOT/docs/conventions/ecosystems/<ecosystem>.yaml` per accepted ecosystem,
-conforming to the contract's `ecosystem.schema.json`; beside an org file, write only what "Org
+conforming to the contract's `ecosystem.schema.json`; over an org record, write only what "Org
 baseline" allows, conforming to `ecosystem-override.schema.json`. Each file carries a one-line header
 comment citing the contract. A complete record also carries `globs` (required), the four command keys (`null` where a phase does not apply), and the
 optional keys that apply (`anchor`, `project-discovery`, `opt-in`, `install-hint`, `requires`, `gates`, `notes`,
@@ -165,7 +167,7 @@ record's command.
 
 Recommend the consumer validate these in their own gate, a `check-jsonschema` hook or CI lane against
 the schema each file must meet (`ecosystem.schema.json` for a complete record,
-`ecosystem-override.schema.json` for a file beside an org file and for a `.local.yaml`) catches a
+`ecosystem-override.schema.json` for a file over an org record and for a `.local.yaml`) catches a
 wrong value before a reader ignores the file.
 
 ### 5. Offer the personal override convention

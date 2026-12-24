@@ -2,7 +2,7 @@
 
 A versioned, marketplace-wide contract for how a consuming repository declares its per-ecosystem
 build/test/lint command surface, and how plugins resolve it. The consumer tracks one YAML file per
-ecosystem under `docs/conventions/ecosystems/`, over an optional organization baseline; every plugin
+ecosystem under `docs/conventions/ecosystems/`, over its organization's optional record; every plugin
 that needs to know "what command builds / tests / lints `<ecosystem>` in this repo" reads those
 files instead of baking its own table.
 
@@ -24,7 +24,7 @@ The contract covers exactly one layer and deliberately excludes the other:
 - **Canonical verb, one concern, owned here.** Which tool and flags constitute "lint Python in this
   repo" (`uv run ruff check . --no-fix`). When the verb changes, every surface that runs it must
   change together; divergence is always a bug. The verb belongs in exactly one place: the
-  organization's `<ecosystem>.org.yaml` when every repository runs it the same way, else this
+  organization's record when every repository runs it the same way, else this
   repository's `docs/conventions/ecosystems/<ecosystem>.yaml`.
 - **Context binding, several concerns, owned elsewhere.** Which file set, when, with what wrapper:
   git hooks bind verbs to staged files (`{staged_files}` templating), CI binds them to the full
@@ -44,16 +44,17 @@ identifier):
 
 ```text
 docs/conventions/ecosystems/
-  dotnet.org.yaml        # tracked, optional org baseline; a sync writes it, never edited in place
   dotnet.yaml            # tracked, team truth
   dotnet.local.yaml      # gitignored, personal override
   python.yaml
   ...
 ~/.claude/ecosystems/
   dotnet.yaml            # optional user-global defaults (all repos on a machine)
+<standards repository>/docs/conventions/ecosystems/
+  dotnet.org.yaml        # optional organization record, read from there and never copied
 ```
 
-Resolution per ecosystem, additive per key: **user-global → org file → team file → personal
+Resolution per ecosystem, additive per key: **user-global → org record → team file → personal
 override**. A later layer overrides earlier layers key-by-key and never replaces the base file
 wholesale (the same resolution the extensibility contract specifies for tracked rich config, and the
 same vendor-defaults-plus-drop-in-overrides shape the UAPI configuration-files specification
@@ -66,24 +67,39 @@ so adding one is a new file, retiring one is a deletion, and a toolchain change 
 
 ## Org layer
 
-An organization keeps one `<ecosystem>.org.yaml` per ecosystem in its standards repository, and that
-repository's sync writes a copy into each consuming repository. The file is a complete record:
-`globs` and the commands every repository of the organization runs the same way.
+An organization keeps one `docs/conventions/ecosystems/<ecosystem>.org.yaml` per ecosystem in its
+standards repository. Every reader takes it from there, so there is one source and no copy. The file
+is a complete record: `globs` and the commands every repository of the organization runs the same way.
 
-- **An org file alone configures the ecosystem.** Every reader treats it as a record of the
+**One helper finds it.** Every plugin that reads ecosystem records ships
+[`reference/ecosystem-org-record.sh`](../ecosystem-resolution/ecosystem-org-record.sh), and its `--help` holds the
+usage and the exit codes. No reader looks for the file another way.
+
+- **The repository is named by `standards_repository`** in `docs/conventions/source-control.yaml`, as
+  `<owner>/<repo>`. The records hold commands that run, so the name is read from origin's default
+  branch, or from the base commit a caller passes, and never from the work tree. A pull request
+  cannot point a run at another repository's commands.
+- **The checkout is `STANDARDS_DIR`, else the clone under the `ghq` root.** The helper fetches
+  nothing.
+- **Without a name or a checkout there is no org layer,** and the other layers resolve as they would
+  without one. The helper then prints one line. When a named repository has no checkout, that line
+  gives the command that adds one.
+- **A record covers an ecosystem only while the repository has a file its `globs` match.** With no
+  `<ecosystem>` argument, the helper lists the records that pass this test.
+
+How the layers combine:
+
+- **An org record alone configures the ecosystem.** Every reader treats it as a record of the
   repository's own, not as a missing one.
-- **The org file is never edited in place.** The next sync would undo the edit. A repository that
-  differs records the difference in `<ecosystem>.yaml`; a wrong value is corrected in the standards
-  repository.
-- **The team file beside it holds only the keys that differ.** A key repeated with the org file's
-  value is a copy that goes stale when the org file changes. A team file with no key left is
-  deleted.
+- **The team file over it holds only the keys that differ.** A key repeated with the org value is a
+  copy that goes stale when the org record changes. A team file with no key left is deleted. A wrong
+  org value is corrected in the standards repository.
 - **A changed command states its own prerequisites.** `requires` merges per command key, so a team
   file that changes a command whose org record has a `requires` entry sets that entry too, to `null`
   when the new command needs none.
 
 ```yaml
-# bash.org.yaml, written by the sync
+# bash.org.yaml, in the standards repository
 globs: ["*.sh", "*.bash"]
 check-cmd: "shellcheck <files>"
 fix-cmd: "shfmt -w <files>"
@@ -94,8 +110,7 @@ fix-cmd: "shfmt -w <files>"
 test-cmd: "bats tests"
 ```
 
-The layer is optional: with no `<ecosystem>.org.yaml`, resolution is what the other layers give. It
-has no legacy location.
+An `<ecosystem>.org.yaml` in the repository itself is not read.
 
 ## Location (recorded deviations)
 
@@ -129,17 +144,17 @@ next major version of this contract, released once that sweep is complete.
 Plugins resolve the command surface per [`ecosystem-resolution`](../ecosystem-resolution/README.md),
 which owns when a skill reads, infers, asks and records. A present
 `docs/conventions/ecosystems/<ecosystem>.yaml` (or its legacy file, per "Legacy location") or
-`<ecosystem>.org.yaml` is authoritative. The owning plugin's re-runnable `setup` action is the only
-writer of the team file, and the organization's sync of the org file.
+org record is authoritative. The owning plugin's re-runnable `setup` action is the only writer of the
+team file. No plugin writes the org record.
 
 When nothing resolves, a plugin reports the key as unresolved and runs nothing; it ships no default
 command.
 
 ## Schema
 
-A complete record, meaning an `<ecosystem>.org.yaml` or an `<ecosystem>.yaml` with no org file
-beside it, conforms to [`ecosystem.schema.json`](ecosystem.schema.json), which requires `globs`. A
-file layered over another one, meaning an `<ecosystem>.yaml` beside an org file or an
+A complete record, meaning an org record or an `<ecosystem>.yaml` with no org record beneath it,
+conforms to [`ecosystem.schema.json`](ecosystem.schema.json), which requires `globs`. A
+file layered over another one, meaning an `<ecosystem>.yaml` over an org record or an
 `<ecosystem>.local.yaml`, conforms to
 [`ecosystem-override.schema.json`](ecosystem-override.schema.json): the same keys, none required.
 Command values are **opaque shell strings**: the contract does not parse, template, or interpret
@@ -301,7 +316,7 @@ ecosystem records without running a verb:
 | Plugin | Keys | Use |
 |---|---|---|
 | `code-metrics` | `globs`, `enabled` only | `globs` replace the bundled extension map for that language; a resolved `enabled: false` opts the language out. No verb is run. An ecosystem file outside the supported YAML subset is ignored with a warning, and `/code-metrics:setup check` shows FAIL for it. |
-| `source-control` | `requires.*[].install`, `gates[].requires[].install`, and each such entry's `name` | The provisioning step (`scripts/provision-prerequisites.mjs`, run by `scripts/provision-prerequisites.sh` at worktree creation) installs each declared lockfile with scripts off, and, while no record declares one, the root lockfile with a notice. An org file's entry counts only while no team or personal file sets the key that holds it (`requires.<command>` or `gates`). No verb is run. A record with no `install` key is not parsed; one with an `install` key outside the YAML subset is named on stderr and skipped. |
+| `source-control` | `requires.*[].install`, `gates[].requires[].install`, and each such entry's `name` | The provisioning step (`scripts/provision-prerequisites.mjs`, run by `scripts/provision-prerequisites.sh` at worktree creation) installs each declared lockfile with scripts off, and, while no record declares one, the root lockfile with a notice. An org record's entry counts only while no team or personal file sets the key that holds it (`requires.<command>` or `gates`). No verb is run. A record with no `install` key is not parsed; one with an `install` key outside the YAML subset is named on stderr and skipped. |
 
 **Claim:** `code-metrics` consumes `globs` and `enabled` from the layered
 `docs/conventions/ecosystems/` record of a language and no other ecosystem-commands key. It fails soft, as the tolerant-reader paragraph above asks: an

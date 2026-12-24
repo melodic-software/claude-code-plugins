@@ -152,7 +152,16 @@ RESOLVED="$(mktemp)"
 LIVE="$(mktemp -d)"
 trap 'rm -rf "$RESOLVED" "$RESOLVED.err" "$LIVE"' EXIT
 resolved_ok=0
-"${PY[@]}" "$SCRIPTS/resolve-config.py" --ladder "$SCRIPTS/collector-ladder.tsv" --home "$HOME_DIR" --repo-root "$REPO_ROOT" --user-file "$USER_OPTION" >"$RESOLVED" 2>"$RESOLVED.err" && resolved_ok=1
+org_rc=0
+org_rows="$(bash "$PLUGIN_ROOT/reference/ecosystem-org-record.sh" --root "$REPO_ROOT" 2>&1)" || org_rc=$?
+if ((org_rc)); then
+  ((org_rc == 3)) || row WARN "ecosystem org records" "${org_rows#ecosystem-org-record: }"
+  org_rows=""
+fi
+org_folder="${org_rows%%$'\n'*}"
+org_folder="${org_folder#*$'\t'}"
+org_folder="${org_folder%%$'\t'*}"
+"${PY[@]}" "$SCRIPTS/resolve-config.py" --ladder "$SCRIPTS/collector-ladder.tsv" --home "$HOME_DIR" --repo-root "$REPO_ROOT" --org-records "${org_folder%/*}" --user-file "$USER_OPTION" >"$RESOLVED" 2>"$RESOLVED.err" && resolved_ok=1
 if [[ $resolved_ok -eq 1 ]] && "${PY[@]}" -I -c 'import json, sys; sys.exit(0 if "lanes" in json.load(open(sys.argv[1])) else 1)' "$RESOLVED"; then
   row WARN "key lanes" "a config layer sets the retired top-level lanes key, which is not read; rename it to languages"
 fi
@@ -160,11 +169,7 @@ fi
 ecos=()
 languages=()
 for eco in "$REPO_ROOT"/docs/conventions/ecosystems/*.yaml "$REPO_ROOT"/.claude/ecosystems/*.yaml; do
-  [[ -f "$eco" ]] || continue
-  if [[ "$eco" == "$REPO_ROOT/.claude/ecosystems/"*.org.yaml ]]; then
-    row WARN "ecosystem .claude/ecosystems/${eco##*/}" "is not read: an org record is read only from docs/conventions/ecosystems/, where the organization's sync writes it; delete this file"
-    continue
-  fi
+  [[ -f "$eco" && "$eco" != *.org.yaml ]] || continue
   if [[ "$eco" == "$REPO_ROOT/.claude/ecosystems/"* && -f "$REPO_ROOT/docs/conventions/ecosystems/${eco##*/}" ]]; then
     row WARN "ecosystem .claude/ecosystems/${eco##*/}" "is not read: docs/conventions/ecosystems/${eco##*/} takes its place; delete it"
     continue
@@ -172,10 +177,14 @@ for eco in "$REPO_ROOT"/docs/conventions/ecosystems/*.yaml "$REPO_ROOT"/.claude/
   language="${eco##*/}"
   language="${language%.yaml}"
   language="${language%.local}"
-  language="${language%.org}"
   ecos+=("$eco")
   languages+=("$language")
 done
+while IFS=$'\t' read -r language eco _; do
+  [[ -n "$language" ]] || continue
+  ecos+=("$eco")
+  languages+=("$language")
+done <<<"$org_rows"
 statuses=()
 if [[ ${#ecos[@]} -gt 0 ]]; then
   resolved_doc=""
@@ -211,6 +220,7 @@ for i in "${!ecos[@]}"; do
       row PASS "ecosystem ${eco##*/}" "parses; its globs and enabled key are honored for language detection"
       ;;
     unlisted)
+      [[ "$eco" != *.org.yaml ]] || continue
       row WARN "ecosystem ${eco##*/}" "parses, but no layer lists language $language under languages, so it is not used for language detection; add a languages.$language entry to a layer to use it"
       ;;
     *)

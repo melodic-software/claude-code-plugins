@@ -4,4 +4,4 @@ bump: patch
 
 ### Changed
 
-- Without the `toolchain` plugin, `/verification:confirm` reads `opt-in` and `requires` from the layered record. An ecosystem record can have an organization baseline beneath it, `docs/conventions/ecosystems/<ecosystem>.org.yaml`, written by a sync. A key in `<ecosystem>.yaml` wins over it, and a repository with only the org file has a record. With no org file nothing changes.
+- Without the `toolchain` plugin, `/verification:confirm` reads `opt-in` and `requires` from the layered record. An ecosystem record can have an organization's record beneath it. It is read from the repository that `standards_repository` names in `docs/conventions/source-control.yaml` on the default branch, in the checkout at `STANDARDS_DIR` or under the `ghq` root, and it is never copied. A key in `<ecosystem>.yaml` wins over it, and a repository whose organization has the only record is configured. Without that name nothing changes.

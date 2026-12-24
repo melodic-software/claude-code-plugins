@@ -1,5 +1,5 @@
 ---
-ecosystem-resolution: 1.2.0
+ecosystem-resolution: 1.3.0
 ---
 
 <!-- GENERATED from docs/contracts/ecosystem-resolution/generic-resolution.md by scripts/sync-shared-copies.sh. Do not edit this copy:
@@ -34,11 +34,13 @@ written with.
    | The repository's chosen way for a task it repeats | the file the `paved-path` row of that index routes to | `/discipline:reuse-or-replace`, after a yes |
    | The order of enforcement mechanisms | the project instructions: `CLAUDE.md`, an `AGENTS.md` the session reads, or a rules file | the person |
 
-   An ecosystem record can have an organization baseline beneath it,
-   `docs/conventions/ecosystems/<ecosystem>.org.yaml`, which a sync writes and nobody edits in
-   place. Read both, key by key: a key the team file sets wins, and every key it leaves out comes
-   from the org file. The org file alone is a record. A difference is recorded in the team file,
-   which holds only the keys that differ.
+   An ecosystem record can have an organization's record beneath it. To find it, run this plugin's
+   own `reference/ecosystem-org-record.sh --root <repository> <ecosystem>` with `bash`; the second
+   tab-separated column of its output is the file. Look for it no other way: the script decides
+   which repository may supply commands. Read both, key by key: a key the team file sets wins, and
+   every key it leaves out comes from the org record. The org record alone is a record. Without
+   output there is none; report the line of an exit code 4, which holds the fix. A difference is
+   recorded in the team file, which holds only the keys that differ.
 
    A recorded choice is used as recorded, with the record named as its source. It is read before
    any inference, so two runs on the same repository make the same choice.
