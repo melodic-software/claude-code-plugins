@@ -13,9 +13,10 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-sys.path.insert(0, str(SCRIPT_DIR := Path(__file__).resolve().parent))
+SCRIPT_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPT_DIR))
 
-import deep_inventory as di
+import deep_inventory as di  # noqa: E402  (path set above)
 
 NOW = 1_800_000_000.0
 

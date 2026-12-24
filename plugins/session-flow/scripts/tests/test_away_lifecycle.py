@@ -16,14 +16,8 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-for _leaked_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG", "GIT_INDEX_FILE"):
-    os.environ.pop(_leaked_var, None)
-os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
-os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
-del _leaked_var
-
-import test_away  # noqa: E402
-from test_away import (  # noqa: E402
+import test_away
+from test_away import (
     MAIN_TRANSCRIPT,
     RULES_TAIL,
     SCRIPT,

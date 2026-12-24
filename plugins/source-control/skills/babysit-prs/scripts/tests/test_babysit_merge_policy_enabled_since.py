@@ -15,32 +15,16 @@ from datetime import datetime
 from typing import Any
 from unittest import mock
 
-_TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
-_SCRIPTS_DIR = str(pathlib.Path(__file__).resolve().parent.parent)
-for _path in (_SCRIPTS_DIR, _TESTS_DIR):
-    if _path not in sys.path:
-        sys.path.insert(0, _path)
+if str(_SCRIPTS_DIR := pathlib.Path(__file__).resolve().parents[1]) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+if str(_TESTS_DIR := pathlib.Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(_TESTS_DIR))
 
-import babysit_merge_policy_fixtures as fixtures  # noqa: E402
-
-for _leaked_git_var in (
-    "GIT_DIR",
-    "GIT_WORK_TREE",
-    "GIT_INDEX_FILE",
-    "GIT_COMMON_DIR",
-    "GIT_PREFIX",
-    "GIT_OBJECT_DIRECTORY",
-    "GIT_CONFIG",
-):
-    os.environ.pop(_leaked_git_var, None)
-del _leaked_git_var
-os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
-os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
-
-import babysit_merge_policy as policy  # noqa: E402
-import babysit_merge_policy_config_read as policy_config_read  # noqa: E402
-import babysit_merge_policy_history as policy_history  # noqa: E402
-from babysit_merge_policy_fixtures import (  # noqa: E402
+import babysit_merge_policy as policy
+import babysit_merge_policy_config_read as policy_config_read
+import babysit_merge_policy_fixtures as fixtures
+import babysit_merge_policy_history as policy_history
+from babysit_merge_policy_fixtures import (
     IDENTITY,
     LANE_PIPELINE,
     PIPELINE,

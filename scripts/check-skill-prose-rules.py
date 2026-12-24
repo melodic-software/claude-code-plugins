@@ -15,10 +15,11 @@ import sys
 from pathlib import Path
 from typing import NoReturn, cast
 
-if str(REPO_ROOT := Path(__file__).resolve().parent.parent) not in sys.path:
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from scripts.lib.skill_markdown import (
+from scripts.lib.skill_markdown import (  # noqa: E402
     FENCE_RE,
     SECTION_RE,
     body_lines,

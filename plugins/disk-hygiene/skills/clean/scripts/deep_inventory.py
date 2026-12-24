@@ -59,7 +59,7 @@ from claude_projects import (  # noqa: F401  (re-exported for callers/tests)
     ProjectSlugResolver,
     TranscriptReaderCwdAdapter,
 )
-from inventory_classifiers import (  # noqa: F401  (sibling classifier module)
+from inventory_classifiers import (  # noqa: F401  (re-exported for callers/tests)
     DAY,
     TMP_MIN_AGE_DAYS,
     VERSION_RE,
