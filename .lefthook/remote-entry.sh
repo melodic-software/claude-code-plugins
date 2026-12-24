@@ -1,5 +1,4 @@
 #!/bin/sh
-# shellcheck shell=sh
 event=$1 job=$2 script=$3
 shift 3
 resolve_head_fast() {
