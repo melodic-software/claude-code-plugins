@@ -108,7 +108,7 @@ Three channels lift it, each owning one row of the config-ownership table in `do
 
 Bare token `override`, spelled the way `safe`, `docs`, and `dry-run` are. It lifts the HARD **path** list for the run's resolved target and nothing wider. Always honored when the session is interactive, because an interactive user is present to see what the run reports.
 
-Interactivity gates only `tidy`. On `remove-comments` and `batch-simplify` the token is honored in a non-interactive run as well, because the target is already the enumeration: the user typing `override <path>` named the file, so there is nothing further to enumerate and take a go-ahead on. The `tidy` gate below exists because a focus area of globs is not a named file.
+Interactivity gates only `tidy`. On `remove-comments` and `batch-simplify` the token is honored in a non-interactive run as well, because the target is a named path or a resolved diff the user chose with the token, `batch-simplify`'s repo mode has its own inventory confirmation, and the run's report names every lifted path. The `tidy` gate below exists because a focus area of globs is not a named file.
 
 Its reach is the run's target, and the three skills' targets are not the same size. On `remove-comments` and `batch-simplify` the target is a named path or a resolved diff, and the user typing the token has the file in view. On `tidy` the target is a whole focus area of globs, so the same token lifts the list across every file the focus area matches, and the run's output is an autonomous PR rather than a working-tree diff the user reads first.
 
@@ -116,7 +116,7 @@ That difference gets a gate rather than a caveat. On `tidy`, `override` **enumer
 
 The gate reaches only the paths this argument lifted. A path lifted by the repository overrides file or by `hard_exclusions=advisory` is already a standing decision the operator recorded outside the run, so it proceeds without a go-ahead in an interactive and a non-interactive run alike, and is named in the Phase H lifted table like every other lifted path. A non-interactive `tidy` therefore drops argument-lifted candidates and nothing else.
 
-The other two skills need no such gate: their target is already the enumeration.
+The other two skills need no such gate, for the reason above.
 
 To operate on a directory genuinely named `override`, spell it `./override`.
 

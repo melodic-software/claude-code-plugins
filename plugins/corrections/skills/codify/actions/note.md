@@ -41,7 +41,7 @@ first write, check that `.work/codify/` holds a `.gitignore` containing
 
 ## 3. Append
 
-Run `"${CLAUDE_PLUGIN_ROOT}/tools/findings-buffer/buffer.sh" append < <that file>` from inside the
+Run `"<plugin-root>/tools/findings-buffer/buffer.sh" append < <that file>` from inside the
 repository. The call is not pre-approved, so it asks first, as the proof does. The row reaches
 `buffer.sh` as that file, never as command-line text.
 
