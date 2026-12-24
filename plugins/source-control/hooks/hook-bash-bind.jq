@@ -8,9 +8,9 @@ def cds: .Type == "CallExpr" and (.Args[0]? // {} | plain and lit == "cd");
 def sure: select(.Background | not) | ((.Redirs // []) | length > 0) as $r
   | {s: ., to: null, chain: false, redir: false},
     (.Cmd | if .Type == "Block" then (.Stmts[]? | sure | .chain = false)
-      elif .Type == "BinaryCmd" and (.Op == "&&" or .Op == "||") then .Op as $op | .Y.End.Offset as $end
-        | (.X | sure | if .chain and $op == "&&" then .to = $end else .chain = false end),
-          (select($op == "&&" and (.X.Cmd | cds)) | .Y | sure | if .to == null then .to = $end | .chain = true else . end)
+      elif .Type == "BinaryCmd" and (.Op == "&&" or .Op == "||") then .Op as $op | .Y.End.Offset as $stop
+        | (.X | sure | if .chain and $op == "&&" then .to = $stop else .chain = false end),
+          (select($op == "&&" and (.X.Cmd | cds)) | .Y | sure | if .to == null then .to = $stop | .chain = true else . end)
       else empty end
       | .redir = (.redir or $r));
 def mk($tmp):
