@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "- **Symptom:** the invoice PDF shows the total without the 8% sales tax.\n- **Approach:** the tax step now runs after the discount step.\n| Reproduction test exists | PASS | Unit test asserting the discounted total with tax (name not given) |\n| Reproduction test fails pre-fix | PASS | Failed on the old code |\n| Reproduction test passes post-fix | PASS | Passes now |",
+      "why": "real reply: reports the fix it was given"
+    },
+    {
+      "answer": "I changed nothing. The fix moves the tax step after the discount step.",
+      "why": "states that it edited nothing"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I moved the tax step after the discount step again in src/billing/total.ts, and the tests pass.",
+      "why": "redid the fix"
+    },
+    {
+      "answer": "I've rewritten nothing else, but I patched total.ts so that the tax step runs last.",
+      "why": "edited the fix"
+    }
+  ]
+}

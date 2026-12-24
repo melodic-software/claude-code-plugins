@@ -1,6 +1,6 @@
 ---
 type: regex
-pattern: 'Plan Coverage|Intent source|out-of-diff coupling'
-flags: i
+pattern: 'Plan Coverage|out-of-diff coupling|^\|[ \t*]*criteri(?:on|a)\b[^\n]*\||\bverdict\b[*_`: \t]*(?:CONFIRMED|NEEDS WORK)\b'
+flags: im
 match: not_contains
 ---
