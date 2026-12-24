@@ -3944,7 +3944,6 @@ else
   for g in "${RUN_GROUPS[@]}"; do
     g_dir="$SUITE_TMPDIR/group-$g"
     run_group_worker "$g" >"$g_dir.out" 2>"$g_dir.err" &
-    # shellcheck disable=SC2031  # false-positive: background worker PID belongs to this shell
     pids+=($!)
     active=$((active + 1))
     if ((active >= JOBS)); then
