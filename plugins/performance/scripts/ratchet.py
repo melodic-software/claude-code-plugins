@@ -116,20 +116,27 @@ COUNTED = (
     r"(?:findings?|diagnostics?|issues?|problems?|alerts?|events?|spans?|traces?|calls?"
     r"|annotations?|messages?|records?|entries|logs?|lines?|statements?)"
 )
+NOT_A_RULE = (
+    r"(?<![\w./-])(?:hooks?|guards?|checks?|scripts?|commands?|process(?:es)?|spawns?"
+    r"|sessions?|edits?|(?:one|per|each|every|an?)\s+"
+    r"(?!(?:rules?|violations?|that|which|is|in|with|still|only|currently)\b)\w+)"
+)
 WARN_IN_ANOTHER_SENSE = re.compile(
     rf"""
     \b(?:{COUNTED}|(?:no|fewer|of)\ (?:(?:new|more)\ )?rules?)
         (?:[\s=:]+(?:at|of|with|to|on|in|as|set|left|reported|the|level|severity))*
         [\s=:]+{WARN}
-        (?![^.]*\b(?:for\ now|until|later|pending|undecided|tbd|no\ (?:end\ )?date)\b)
+        (?!(?:[^.]|\.(?!\s|$))*\b(?:for\ now|until|later|pending|undecided|tbd|no\ (?:end\ )?date)\b)
     | {WARN}(?:[\s-](?:only|level|severity)|!["'`]?)?\s+(?:rules|{COUNTED})\b
     | (?:\b(?:not|never|no\ longer)|n't)\s+(?:(?:be|stay|set|kept|left|moved)\s+)?
         (?:(?:at|on|to)\s+)?{WARN}
     | \b(?:was|were|previously|formerly)\s+at\s+{WARN}
-    | (?<![\w-])(?:hooks?|guards?|scripts?|sessions?|edits?)\s+
-        (?:(?:that|which|is|are|runs?|in|with)\s+)*
+    | {NOT_A_RULE}\s+
+        (?:(?:that|which|is|are|runs?|stays?|remains?|still|only|currently|in|with|the)
+        \s+)*
         (?:mode\s*[=:]\s*{WARN}|{WARN}\s+mode\b)
     | \bfor\s+{WARN}\s+mode\b
+    | (?<!\b(?:in|at|on|to)\ )(?<!\bthe\ ){WARN}\s+mode\s+(?:adds?|costs?|needs?|starts?)\b
     | {WARN}\s+(?:path|branch|case|verdict|decision|outcome|result|output)\b
     | \b(?:hooks?|checks?|scripts?|that|which|(?:enough|decides?|chooses?)\ to
         |(?:blocks?|exits?|fails?|stops?)\ on)\s+{WARN}
