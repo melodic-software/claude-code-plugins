@@ -297,7 +297,7 @@ def test_header_gaps_and_stale(tmp_path):
     assert "host-b" not in md and "host-a" not in md
 
 
-def test_header_is_absent_after_a_clean_recent_collection(tmp_path):
+def test_header_is_absent_after_a_clean_recent_collection(tmp_path: Path):
     data_dir = tmp_path / "data"
     write_store(data_dir, record("s-clean"))
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

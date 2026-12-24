@@ -140,7 +140,7 @@ def test_probe_sh_via(host, tmp_path):
 @pytest.mark.skipif(
     sys.platform == "win32", reason="the broken python3 is a POSIX shell script"
 )
-def test_local_read_does_not_need_python3_on_path(host, tmp_path):
+def test_local_read_does_not_need_python3_on_path(host, tmp_path: Path):
     config, _ = host
     write_script(tmp_path / "bin" / "python3", "exit 127\n")
     read = transcript_run.read_remote(
@@ -283,7 +283,7 @@ def test_local_reader_gives_up_at_lock_timeout(host, tmp_path):
 @pytest.mark.skipif(
     sys.platform == "win32", reason="the gated bash is a POSIX shell script"
 )
-def test_two_remote_readers(host, tmp_path):
+def test_two_remote_readers(host, tmp_path: Path):
     config, _ = host
     options = lock_options(tmp_path)
     gate, release = tmp_path / "gate", tmp_path / "release"
@@ -481,7 +481,7 @@ def test_imports_without_fcntl_resource(tmp_path):
 @pytest.mark.skipif(
     sys.platform == "win32", reason="the fake ssh is a POSIX shell script"
 )
-def test_via_runs_the_loader_as_one_shell_command(host, tmp_path):
+def test_via_runs_the_loader_as_one_shell_command(host, tmp_path: Path):
     config, _ = host
     fake_ssh = write_script(
         tmp_path / "bin" / "fake-ssh",
@@ -525,7 +525,7 @@ END = '{"kind": "diag", "event": "end"}'
         "no-end-line",
     ],
 )
-def test_hostile_stream_is_a_protocol_gap(tmp_path, lines, tail, kept):
+def test_hostile_stream_is_a_protocol_gap(tmp_path: Path, lines, tail, kept):
     quoted = " ".join(f"'{line}'" for line in lines)
     host = write_script(
         tmp_path / "hostile-host",

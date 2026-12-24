@@ -51,8 +51,16 @@ def denial_record(
     return record
 
 
-HOOK_DECISION = {"decision": "reject", "source": "hook", "reasonType": "hook"}
-RULE_DECISION = {"decision": "reject", "source": "config", "reasonType": "rule"}
+HOOK_DECISION: dict[str, object] = {
+    "decision": "reject",
+    "source": "hook",
+    "reasonType": "hook",
+}
+RULE_DECISION: dict[str, object] = {
+    "decision": "reject",
+    "source": "config",
+    "reasonType": "rule",
+}
 
 
 def denied_event(record: dict[str, object]) -> dict[str, object]:
@@ -421,25 +429,27 @@ def main_scan(*records: dict[str, object]) -> friction_scan.FrictionScan:
     return scan
 
 
-def hook_denial_scan(*records: dict[str, object]) -> friction_scan.FrictionScan:
-    return main_scan(
+def hook_denial() -> list[dict[str, object]]:
+    return [
         call("t1", "Bash", command="echo hi > a.txt"),
         denial_record(
             HOOK_TEXT, kind="permission-rule", decision=HOOK_DECISION, use_id="t1"
         ),
-        *records,
-    )
+    ]
 
 
 def test_hook_denial_followed_by_write_records_the_next_tool_and_its_success():
-    scan = hook_denial_scan(
-        call("t2", "Write", file_path="/w/repo/a.txt", content="hi"), result("t2")
+    scan = main_scan(
+        *hook_denial(),
+        call("t2", "Write", file_path="/w/repo/a.txt", content="hi"),
+        result("t2"),
     )
     assert [(e["next_tool"], e["next_ok"]) for e in scan.events] == [("Write", True)]
 
 
 def test_hook_denial_followed_by_the_same_shell_form_records_a_failed_retry():
-    scan = hook_denial_scan(
+    scan = main_scan(
+        *hook_denial(),
         call("t2", "Bash", command="echo hi > a.txt"),
         denial_record(
             HOOK_TEXT, kind="permission-rule", decision=HOOK_DECISION, use_id="t2"
@@ -452,7 +462,7 @@ def test_hook_denial_followed_by_the_same_shell_form_records_a_failed_retry():
 
 
 def test_hook_denial_with_no_next_call_keeps_the_fields_empty():
-    scan = hook_denial_scan()
+    scan = main_scan(*hook_denial())
     assert [(e["next_tool"], e["next_ok"]) for e in scan.events] == [(None, None)]
     block = scan.block(session_record.Scrubber(redact.load_redactor(), 200), 200)
     assert block["events"][0]["next_tool"] is None
@@ -810,7 +820,7 @@ def test_an_agents_killed_system_record_records_an_interrupt():
 
 
 def test_next_tool_is_read_per_file_and_only_for_hook_denials():
-    scan = hook_denial_scan()
+    scan = main_scan(*hook_denial())
     scan.start_file("sub", "a")
     scan.add(call("s1", "Read", file_path="/w/repo/a.txt"))
     assert scan.events[0]["next_tool"] is None

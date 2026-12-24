@@ -36,7 +36,9 @@ CAPTURE_META = json.loads(
 )
 
 
-def _split_captured_turns() -> tuple[dict, list[list[dict]], list[dict]]:
+def _split_captured_turns() -> tuple[
+    dict[str, object], list[list[dict[str, object]]], list[dict[str, object]]
+]:
     """Split the sanitized captured subagent transcript into `(prompt, tool_turns, final_turn)`."""
     prompt = CAPTURE_SUB[0]
     groups: list[list[dict]] = []
@@ -67,7 +69,7 @@ class _RetagOptions:
     stop_reason: str | None = None
 
 
-def _retag(rec: dict, **options: Any) -> dict:
+def _retag(rec: dict, **options: Any) -> dict[str, object]:
     opts = _RetagOptions(**options)
     cloned = copy.deepcopy(rec)
     cloned["sessionId"] = opts.sid
@@ -85,8 +87,8 @@ def _retag(rec: dict, **options: Any) -> dict:
 
 def _turns(
     count: int, final_stop: str, id_prefix: str, tags: dict[str, str]
-) -> list[dict[str, Any]]:
-    lines: list[dict[str, Any]] = []
+) -> list[dict[str, object]]:
+    lines: list[dict[str, object]] = []
     for i in range(count):
         is_last = i == count - 1
         template = (
@@ -103,7 +105,7 @@ def _turns(
     return lines
 
 
-def _write_jsonl(path: Path, records: list[dict[str, Any]]) -> None:
+def _write_jsonl(path: Path, records: list[dict[str, object]]) -> None:
     path.write_text(
         "".join(json.dumps(r) + "\n" for r in records), encoding="utf-8", newline="\n"
     )
@@ -132,7 +134,7 @@ def _derive_captured_session(
                 json.dumps(meta) + "\n", encoding="utf-8", newline="\n"
             )
 
-        tags = {"sid": sid, "agent_id": name, "day": day}
+        tags: dict[str, str] = {"sid": sid, "agent_id": name, "day": day}
         if spec.get("verbatim"):
             lines = [_retag(rec, **tags) for rec in CAPTURE_SUB]
         else:
