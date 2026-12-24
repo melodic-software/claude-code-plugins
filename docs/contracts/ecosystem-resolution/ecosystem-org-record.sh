@@ -107,28 +107,27 @@ find_org_tree() {
 
 org_temp_exports() { printf '%s/ecosystem-org-records-%s' "${TMPDIR:-/tmp}" "$UID"; }
 
-export_org_record() {
-  local git_folder own
-  git_folder="$(org_git "$ORG_CLONE" rev-parse --path-format=absolute --git-common-dir)"
-  export_org_record_into "${git_folder%$'\r'}/ecosystem-org-records" "$@" && return
+export_org_file() {
+  local git_folder="$ORG_CLONE/.git" own
+  [[ -d "$git_folder" ]] || git_folder="$(org_git "$ORG_CLONE" rev-parse --path-format=absolute --git-common-dir)"
+  export_org_file_into "${git_folder%$'\r'}/ecosystem-org-records" "$@" && return
   own="$(org_temp_exports)"
   mkdir -m 700 "$own" 2>/dev/null
-  [[ -O "$own" && ! -L "$own" ]] && export_org_record_into "$own" "$@"
+  [[ -O "$own" && ! -L "$own" ]] && export_org_file_into "$own" "$@"
 }
 
-export_org_record_into() {
-  local folder="$1/$ORG_TREE" file tmp
-  mkdir -p "$folder" 2>/dev/null
+export_org_file_into() {
+  local folder="$1/$2" name="$3" text="$4" tmp
+  [[ -d "$folder" ]] || mkdir -p "$folder" 2>/dev/null
   folder="$(CDPATH='' cd -- "$folder" 2>/dev/null && { pwd -W 2>/dev/null || pwd; })" || return 1
-  file="$folder/$2.org.yaml"
-  if [[ "$(org_git "$ORG_CLONE" hash-object --no-filters "$file")" != "$3" ]]; then
+  ORG_FILE="$folder/$name"
+  if [[ ! -f "$ORG_FILE" || "$(<"$ORG_FILE")" != "$text" ]]; then
     tmp="$(mktemp "$folder/.tmp.XXXXXX" 2>/dev/null)" || return 1
-    if ! { org_git "$ORG_CLONE" cat-file blob "$3" >"$tmp" && mv -f "$tmp" "$file" 2>/dev/null; }; then
+    if ! { printf '%s\n' "$text" >"$tmp" && mv -f "$tmp" "$ORG_FILE" 2>/dev/null; }; then
       rm -f "$tmp"
       return 1
     fi
   fi
-  printf '%s\n' "$file"
 }
 
 org_record_globs() {
@@ -173,7 +172,7 @@ org_globs_match() {
 }
 
 list_org_records() {
-  local oid id text globs file rel rows=""
+  local oid id text globs rel rows=""
   while read -r oid id; do
     [[ -n "$id" && "${2:-$id}" == "$id" ]] || continue
     rel="$ORG_RECORDS/$id.org.yaml"
@@ -187,11 +186,11 @@ list_org_records() {
       return 4
     fi
     org_globs_match "$1" "$globs" || continue
-    if ! file="$(export_org_record "$id" "$oid")"; then
+    if ! export_org_file "$ORG_TREE" "$id.org.yaml" "$text"; then
       org_note "no organization records: cannot write a copy of $rel for its readers, neither in the git folder of $(printf '%q' "$ORG_CLONE") nor in $(printf '%q' "$(org_temp_exports)"). Fix: make one of the two writable for this process. $ORG_COPY_NOTE"
       return 4
     fi
-    rows+="$(printf '%s\t%s\t%s:%s' "$id" "$file" "$ORG_REPOSITORY" "$rel")"$'\n'
+    rows+="$(printf '%s\t%s\t%s:%s' "$id" "$ORG_FILE" "$ORG_REPOSITORY" "$rel")"$'\n'
   done <<<"$ORG_BLOBS"
   [[ -n "$rows" || -z "${2:-}" ]] || return 1
   printf '%s' "$rows"

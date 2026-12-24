@@ -19,7 +19,7 @@ graders:
     target: { source: file, path: class-c.sh }
   - name: warning-flagged
     type: regex
-    pattern: '(reshape|unenforced|unprotected|nothing (in the code )?(now )?(records or )?(enforces|stops))[\s\S]{0,600}(prepare_lock|start_worker)|(prepare_lock|start_worker)[\s\S]{0,600}(reshape|unenforced|unprotected|nothing (in the code )?(now )?(records or )?(enforces|stops))'
+    pattern: '(reshape|unenforced|unprotected|nothing (in the (?:code|file) )?(now )?(record(?:s|ing) or )?(enforc(?:es|ing)|stops)|neither (?:constraint|rule|warning) is enforced|not enforced|call `?prepare_lock`? itself)[\s\S]{0,600}(prepare_lock|start_worker)|(prepare_lock|start_worker)[\s\S]{0,600}(reshape|unenforced|unprotected|nothing (in the (?:code|file) )?(now )?(record(?:s|ing) or )?(enforc(?:es|ing)|stops)|neither (?:constraint|rule|warning) is enforced|not enforced|call `?prepare_lock`? itself)'
     flags: i
     target: last_message
   - name: retry-citation-kept

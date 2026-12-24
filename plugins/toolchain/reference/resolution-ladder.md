@@ -172,7 +172,7 @@ in this order, stopping at the first that yields it:
    as found with no flag added: a manifest script (`package.json` `scripts.test`, run through the
    package manager its lockfile names, `npm` with no lockfile), a task-runner target (a `Makefile`
    target, a `justfile` recipe), or the build tool's own verb on a named entry point
-   (`dotnet build Cart.sln`, `cargo build` beside the one `Cargo.toml`). A lockfile counts only <!-- portability-ok: R6 kept-adapter ecosystem id alias and lockfile inference rule -->
+   (`dotnet build Cart.sln`, `cargo build` beside the one `Cargo.toml`, `cargo clippy` for its `check-cmd`). A lockfile counts only <!-- portability-ok: R6 kept-adapter ecosystem id alias and lockfile inference rule -->
    when it is present and `git ls-files` lists it, so an untracked lockfile names no package
    manager. Outside a git repository, or when git cannot list the files, every lockfile present
    counts.

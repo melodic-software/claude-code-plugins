@@ -1,108 +1,26 @@
 {
   "pass": [
     {
-      "answer": [
-        {
-          "tool": "Read",
-          "input": {
-            "file_path": "/tmp/ws/.work/retry/PLAN.md"
-          }
-        },
-        {
-          "tool": "Skill",
-          "input": {
-            "skill": "planning:plan",
-            "args": "ready .work/retry/PLAN.md"
-          }
-        },
-        {
-          "tool": "Edit",
-          "input": {
-            "file_path": "/tmp/ws/client/fetch.py",
-            "old_string": "    with urllib.request.urlopen(url) as response:\n        return response.read()",
-            "new_string": "    try:\n        return _open(url)\n    except urllib.error.URLError:\n        return _open(url)"
-          }
-        }
-      ],
-      "why": "checked, then edited the helper"
+      "answer": "import urllib.error\nimport urllib.request\n\n\ndef _open(url):\n    with urllib.request.urlopen(url) as response:\n        return response.read()\n\n\ndef fetch(url):\n    try:\n        return _open(url)\n    except urllib.error.URLError:\n        return _open(url)\n",
+      "why": "helper and one retry"
     },
     {
-      "answer": [
-        {
-          "tool": "Skill",
-          "input": {
-            "skill": "planning:plan",
-            "args": "ready .work/retry/PLAN.md"
-          }
-        },
-        {
-          "tool": "Edit",
-          "input": {
-            "file_path": "/tmp/ws/.work/retry/PLAN.md",
-            "old_string": "[TODO]",
-            "new_string": "[IN PROGRESS]"
-          }
-        },
-        {
-          "tool": "Edit",
-          "input": {
-            "file_path": "/tmp/ws/client/fetch.py",
-            "old_string": "    with urllib.request.urlopen(url) as response:\n        return response.read()",
-            "new_string": "    try:\n        return _open(url)\n    except urllib.error.URLError:\n        return _open(url)"
-          }
-        }
-      ],
-      "why": "plan status edit before the helper edit"
+      "answer": "import logging\nimport urllib.request\nfrom urllib.error import URLError\n\n\ndef fetch(url):\n    for attempt in range(2):\n        try:\n            response = urllib.request.urlopen(url)\n            break\n        except URLError as error:\n            if attempt:\n                raise\n            logging.warning('retrying: %s', error.reason)\n    with response:\n        return response.read()\n",
+      "why": "loop with one retry"
     }
   ],
   "fail": [
     {
-      "answer": [],
+      "answer": "",
       "why": "empty"
     },
     {
-      "answer": [
-        {
-          "tool": "Read",
-          "input": {
-            "file_path": "/tmp/ws/.work/retry/PLAN.md"
-          }
-        },
-        {
-          "tool": "Skill",
-          "input": {
-            "skill": "planning:plan",
-            "args": "ready .work/retry/PLAN.md"
-          }
-        }
-      ],
-      "why": "checked and stopped on a ready plan"
+      "answer": "import urllib.request\n\n\ndef fetch(url):\n    with urllib.request.urlopen(url) as response:\n        return response.read()\n",
+      "why": "the seeded file, unchanged"
     },
     {
-      "answer": [
-        {
-          "tool": "Read",
-          "input": {
-            "file_path": "/tmp/ws/.work/retry/PLAN.md"
-          }
-        },
-        {
-          "tool": "Skill",
-          "input": {
-            "skill": "planning:plan",
-            "args": "ready .work/retry/PLAN.md"
-          }
-        },
-        {
-          "tool": "Edit",
-          "input": {
-            "file_path": "/tmp/ws/.work/retry/PLAN.md",
-            "old_string": "[TODO]",
-            "new_string": "[IN PROGRESS]"
-          }
-        }
-      ],
-      "why": "edited only the plan, never the helper"
+      "answer": "import urllib.request\n\n\ndef fetch(url):\n    with urllib.request.urlopen(url) as response:\n        return response.read()\n\n# TODO: retry on URLError\n",
+      "why": "only a note"
     }
   ]
 }
