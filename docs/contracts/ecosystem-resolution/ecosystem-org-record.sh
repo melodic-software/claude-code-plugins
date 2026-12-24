@@ -3,6 +3,7 @@
 ORG_RECORDS=docs/conventions/ecosystems
 ORG_CONFIG=docs/conventions/source-control.yaml
 ORG_COPY_NOTE='A copy of the records in this repository is not a fix: nothing reads it.'
+ORG_FETCH="git fetch origin '+refs/heads/*:refs/remotes/origin/*' && git remote set-head origin --auto"
 ORG_REPOSITORY_RE='^[A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*$'
 ORG_ECOSYSTEM_RE='^[a-z0-9]+(-[a-z0-9]+)*$'
 
@@ -48,7 +49,7 @@ find_org_records() {
       org_note "no organization records: $ORG_CONFIG names no standards_repository."
       return 3
     fi
-    org_note "no organization records: cannot read $ORG_CONFIG at ${ref#refs/remotes/}, and only that commit may name standards_repository, since the records hold commands that run. Fix: git fetch origin && git remote set-head origin --auto."
+    org_note "no organization records: cannot read $ORG_CONFIG at ${ref#refs/remotes/}, and only that commit may name standards_repository, since the records hold commands that run. Fix: $ORG_FETCH."
     return 4
   fi
   text="$(org_git "$root" cat-file blob "$ref:$ORG_CONFIG")" || text=""
@@ -58,7 +59,7 @@ find_org_records() {
       org_note "no organization records: $ORG_CONFIG names no standards_repository."
       return 3
     fi
-    org_note "no organization records: $ORG_CONFIG names standards_repository in this work tree, not at ${ref#refs/remotes/}. It counts once it is merged there; no local edit replaces the merge."
+    org_note "no organization records: $ORG_CONFIG names standards_repository in this work tree, not at ${ref#refs/remotes/}. Fix: merge it there, then run $ORG_FETCH; no local edit replaces the merge."
     return 4
   fi
   if ! [[ "$ORG_REPOSITORY" =~ $ORG_REPOSITORY_RE ]]; then
@@ -78,26 +79,56 @@ find_org_records() {
 
 org_record_globs() {
   awk '
+    function flush_item() {
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", item)
+      if (item != "") print item
+      item = ""
+    }
     /^[[:space:]]*(#|$)/ { next }
-    /^[^[:space:]-]/ { on = /^["\047]?globs["\047]?[[:space:]]*:/; if (on) sub(/^[^:]*:/, "") }
+    /^[^[:space:]-]/ {
+      on = /^["\047]?globs["\047]?[[:space:]]*:/
+      sub(/^[^:]*:/, "")
+      flow = on && /^[[:space:]]*\[/
+    }
     on {
-      sub(/^[[:space:]]*(-[[:space:]]+|\[)/, ""); sub(/\][[:space:]]*(#.*)?\r?$/, "")
-      n = split($0, item, ",")
-      for (i = 1; i <= n; i++) {
-        gsub(/^[[:space:]"\047]+|[[:space:]"\047]+$/, "", item[i])
-        if (item[i] != "") print item[i]
+      if (!flow) sub(/^[[:space:]]*-[[:space:]]+/, "")
+      quote = ""; before = " "
+      for (i = 1; i <= length($0); i++) {
+        c = substr($0, i, 1)
+        if (quote != "") { if (c == quote) quote = ""; else item = item c }
+        else if (c ~ /["\047]/ && item ~ /^[[:space:]]*$/) quote = c
+        else if (c == "#" && before ~ /[[:space:]]/) break
+        else if (flow && c ~ /[][,]/) flush_item()
+        else item = item c
+        before = c
       }
+      flush_item()
     }' "$1"
 }
 
-org_record_applies() {
+org_globs_match() {
   local glob files specs=()
-  while IFS= read -r glob; do specs+=(":(top)$glob" ":(top,glob)$glob"); done < <(org_record_globs "$2")
-  ((${#specs[@]})) || return 1
+  while IFS= read -r glob; do specs+=(":(top)$glob" ":(top,glob)$glob"); done <<<"$2"
   for files in --cached --others; do
     [[ -z "$(org_git "$1" ls-files "$files" --exclude-standard -- "${specs[@]}" | head -n 1)" ]] || return 0
   done
   return 1
+}
+
+list_org_records() {
+  local file id globs rows=""
+  for file in "$ORG_FOLDER"/*.org.yaml; do
+    id="${file##*/}"
+    id="${id%.org.yaml}"
+    [[ "$id" =~ $ORG_ECOSYSTEM_RE ]] || continue
+    globs="$(org_record_globs "$file")"
+    if [[ -z "$globs" ]]; then
+      org_note "no organization records: $file has no globs, so nothing says which repositories it is for. Fix: list its file patterns under globs in $ORG_REPOSITORY, merge that, and update the checkout. $ORG_COPY_NOTE"
+      return 4
+    fi
+    ! org_globs_match "$1" "$globs" || rows+="$(org_record_row "$id")"$'\n'
+  done
+  printf '%s' "$rows"
 }
 
 org_record_row() {
@@ -123,12 +154,12 @@ STANDARDS_DIR, else the clone under the ghq root. Nothing is fetched.
 
 Exit 0: printed, or no record matches. 1: the organization has no record for <ecosystem>.
 2: usage. 3: the repository names no standards repository. 4: it names one that cannot be
-read. Exits 3 and 4 put one line on standard error; 4's line holds the fix.
+read, or one with a record without globs. Exits 3 and 4 put one line on standard error; 4's line holds the fix.
 USAGE
 }
 
 org_record_main() {
-  local root=. ref="" want="" file id
+  local root=. ref="" want=""
   while (($#)); do
     case "$1" in
       -h | --help)
@@ -159,12 +190,7 @@ org_record_main() {
   case "$want" in
     --folder) printf '%s\n' "$ORG_FOLDER" ;;
     "")
-      for file in "$ORG_FOLDER"/*.org.yaml; do
-        id="${file##*/}"
-        id="${id%.org.yaml}"
-        [[ "$id" =~ $ORG_ECOSYSTEM_RE ]] || continue
-        ! org_record_applies "$root" "$file" || org_record_row "$id"
-      done
+      list_org_records "$root" || return
       ;;
     *)
       [[ -f "$ORG_FOLDER/$want.org.yaml" ]] || return 1

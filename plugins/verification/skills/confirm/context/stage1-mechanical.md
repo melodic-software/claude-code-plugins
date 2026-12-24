@@ -17,7 +17,7 @@ missing) in the report. Apply these rules before the Stage 1 gate order in [SKIL
   the gated command.
   Read `opt-in` and `requires` from the layered record: `docs/conventions/ecosystems/<ecosystem>.yaml`
   over the organization's record, key by key, where the org record alone is a record. Find it with
-  `bash "${CLAUDE_PLUGIN_ROOT}/reference/ecosystem-org-record.sh" <ecosystem>`, which prints its path as
+  `bash "<plugin-root>/reference/ecosystem-org-record.sh" <ecosystem>`, which prints its path as
   the second tab-separated column.
 - **Skip classification and edge cases:** name every skip + reason. Missing/old tool
   (`skip (unsupported: ...)`), missing deps, or missing prerequisite = environment skip; opt-out/N/A

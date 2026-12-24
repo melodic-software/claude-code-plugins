@@ -78,6 +78,25 @@ printf 'module x\n' >"$WORK/repo/go.mod"
 run
 expect "an untracked file makes a record apply" "$(row go "$CLONE")" "$(grep '^go' <<<"$OUT")"
 
+printf 'globs:\n  - "lib/a, #1*.zig"  # Zig, "all" of it\n  - build.zig[.]zon # and its packages\n' >"$CLONE/$RECORDS/zig.org.yaml"
+printf 'globs: ["*.none", # no file\n  '"'*.nim'"'] # Nim\n' >"$CLONE/$RECORDS/nim.org.yaml"
+for file in 'lib/a, #1x.zig' build.zig.zon x.nim; do
+  mkdir -p "$WORK/repo/lib"
+  : >"$WORK/repo/$file"
+  run
+  expect "a comment beside a glob is not part of it: $file" "$([[ $file == *.nim ]] && echo nim || echo zig)" \
+    "$(cut -f1 <<<"$OUT" | grep -E '^(zig|nim)$')"
+  rm "$WORK/repo/$file"
+done
+printf 'globs: # none yet\ncheck-cmd: "zig fmt --check"\n' >"$CLONE/$RECORDS/zig.org.yaml"
+run
+expect "a record without globs: exit 4, not a shorter list" "4|" "$RC|$OUT"
+expect_error "and the line names the record and the fix" "zig.org.yaml has no globs, so nothing says which repositories it is for. Fix: list its file patterns under globs in acme/standards"
+printf 'globs: ["*.zig"]\n' >"$CLONE/$RECORDS/zig.org.yaml"
+run
+expect "after that fix the other records are listed again" "0|bash cross-cutting go" "$RC|$(cut -f1 <<<"$OUT" | xargs)"
+rm "$CLONE/$RECORDS/zig.org.yaml" "$CLONE/$RECORDS/nim.org.yaml"
+
 git config --global ghq.root "$WORK/ghq"
 standards "$WORK/ghq/github.com/acme/standards"
 run bash
@@ -104,7 +123,7 @@ repository
 printf 'standards_repository: evil/standards\n' >"$CONFIG"
 run bash
 expect "a name only the work tree holds resolves nothing" "4|" "$RC|$OUT"
-expect_error "and says that it counts once merged" "It counts once it is merged there"
+expect_error "and the line gives the fix" "Fix: merge it there, then run git fetch origin"
 
 for bad in not-a-pair ../standards acme/../standards /etc/passwd 'acme/standards/more' 'x;touch pwned/x' '-evil/x --upload-pack=x'; do
   repository "$bad"
@@ -147,7 +166,32 @@ expect_error "and the line gives the fix" "git remote set-head origin --auto"
 git -C "$WORK/repo" update-ref refs/remotes/origin/trunk HEAD
 git -C "$WORK/repo" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/trunk
 run bash
-expect "after that fix the record is found, whatever the branch's name" "0" "$RC"
+expect "a default branch with another name is read" "0" "$RC"
+
+UPSTREAM="$WORK/upstream"
+follow_the_fix() { (cd "$WORK/repo" && eval "$FETCH") >/dev/null 2>&1; }
+repository acme/standards
+mv "$WORK/repo" "$UPSTREAM"
+git -C "$UPSTREAM" branch -q topic
+git clone -q --single-branch -b topic "$UPSTREAM" "$WORK/repo"
+run bash
+expect "a clone of one branch cannot read the default branch: exit 4" "4|" "$RC|$OUT"
+FETCH="${ERR##*Fix: }"
+FETCH="${FETCH%.}"
+follow_the_fix
+run bash
+expect "after the printed command the record is found" "0|$(row bash "$CLONE")" "$RC|$OUT"
+
+git -C "$UPSTREAM" rm -q docs/conventions/source-control.yaml
+git -C "$UPSTREAM" commit -q -m "name no repository"
+follow_the_fix
+run bash
+expect "a name that is not on the default branch: exit 4" "4|" "$RC|$OUT"
+expect_error "and the line gives the merge and the same command" "Fix: merge it there, then run $FETCH; no local edit replaces the merge."
+git -C "$UPSTREAM" reset -q --hard HEAD~1
+follow_the_fix
+run bash
+expect "merged there and fetched, the name counts" "0|$(row bash "$CLONE")" "$RC|$OUT"
 
 for args in ../bash 'Bash' 'bash go' --nope; do
   # shellcheck disable=SC2086 # two ids are two arguments
