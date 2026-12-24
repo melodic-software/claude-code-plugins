@@ -3,7 +3,6 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKFILL="$SCRIPT_DIR/backfill-capability-tier-labels.sh"
-LIB_TEST="$SCRIPT_DIR/lib/legacy-frontier-tier-signal.test.sh"
 # shellcheck source=../lib/gh-seam-test-helpers.sh
 source "$SCRIPT_DIR/../lib/gh-seam-test-helpers.sh"
 
@@ -13,12 +12,6 @@ fail() {
   FAILED=$((FAILED + 1))
   printf 'FAIL: %s\n' "$1" >&2
 }
-
-if bash "$LIB_TEST"; then
-  pass "legacy signal unit tests"
-else
-  fail "legacy signal unit tests"
-fi
 
 if bash "$BACKFILL" apply --dry-run 2>/dev/null; then
   fail "apply without gh should not succeed"
