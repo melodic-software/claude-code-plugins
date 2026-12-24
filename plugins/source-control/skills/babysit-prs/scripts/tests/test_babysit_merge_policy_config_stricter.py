@@ -90,9 +90,13 @@ class LaneConfig(unittest.TestCase):
             config.notes,
             (
                 "merge.diff-check.c2-contradictions is retired and has no effect:"
-                " no work class is read",
+                " no work class is read. To fix it, delete"
+                f" merge.diff-check.c2-contradictions in {policy.CONFIG_PATH} on the"
+                " default branch, then update the pull request from that branch. Not"
+                " a fix: setting it to false, which only hides this note.",
             ),
         )
+        self.assertEqual(self.diff_check([]).notes, ())
         self.assertFalse(hasattr(config, "c2_contradictions"))
         self.assertEqual(self.diff_check(["c2-contradictions: false"]).notes, ())
 

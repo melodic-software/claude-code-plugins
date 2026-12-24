@@ -57,22 +57,48 @@ def _file_at(
         raise _types.PolicyReadError(f"{path} at {sha} is unreadable: {exc}") from exc
 
 
+def _or(names: Collection[str]) -> str:
+    *others, last = sorted(names)
+    return f"{', '.join(others)} or {last}" if others else last
+
+
+def _fix_note(found: str, fix: str, path: str, not_a_fix: str) -> str:
+    return (
+        f"{found}. To fix it, {fix} in {path} on the default branch, then update "
+        f"the pull request from that branch. Not a fix: {not_a_fix}."
+    )
+
+
+def _unread_note(key: str, path: str, error: str) -> str:
+    return (
+        f"{key} in {path} could not be read: {error}. To fix it, clear that error "
+        "and run the gate again. Not a fix: removing the setting."
+    )
+
+
 def _team_loop_merge(text: str) -> tuple[str | None, str | None]:
-    path = repo_config.YAML_CONFIG_PATH
-    values = _yaml._concern_values(text, [(_types.LOOP_MERGE_KEY, False)])
+    key, path = _types.LOOP_MERGE_KEY, repo_config.YAML_CONFIG_PATH
+    values = _yaml._concern_values(text, [(key, False)])
     if values is None:
-        return None, f"{path}: the shared YAML reader rejects it"
-    found = values[_types.LOOP_MERGE_KEY]
-    if not found:
-        if re.search(rf"^{_types.LOOP_MERGE_KEY}[ \t]*:", text, re.M):
-            return None, f"{path}: {_types.LOOP_MERGE_KEY} is not a scalar value"
-        return None, None
-    if found[0] not in _types.LOOP_MERGE_RUNG:
-        return (
-            None,
-            f"{path}: {_types.LOOP_MERGE_KEY} {found[0]!r} is not a known value",
+        return None, _fix_note(
+            f"{path} is not in the YAML subset the merge gate reads, so {key} is off",
+            "write each key once, in block style, with values on one line and no "
+            "{...}, anchor, tag, tab indentation or `---`,",
+            path,
+            f"removing {key}",
         )
-    return found[0], None
+    found = values[key]
+    if found and found[0] in _types.LOOP_MERGE_RUNG:
+        return found[0], None
+    if not found and not repo_config.yaml_writes(text, key):
+        return None, None
+    problem = f"{found[0]!r} is not a known value" if found else "is not a single value"
+    return None, _fix_note(
+        f"{key} {problem}, so it is off",
+        f"write {_or(_types.LOOP_MERGE_RUNG)} for {key}",
+        path,
+        "removing the setting, or a value picked to pass one change",
+    )
 
 
 def _resolve_loop_merge(
@@ -81,7 +107,9 @@ def _resolve_loop_merge(
     try:
         team_text = file_at(repo_config.YAML_CONFIG_PATH, base_sha)
     except _types.PolicyReadError as exc:
-        notes.append(f"{repo_config.YAML_CONFIG_PATH} unreadable: {exc}")
+        notes.append(
+            _unread_note(_types.LOOP_MERGE_KEY, repo_config.YAML_CONFIG_PATH, str(exc))
+        )
         return None
     team, note = _team_loop_merge(team_text) if team_text is not None else (None, None)
     if note:
@@ -98,11 +126,6 @@ AUTHORITY_CONFLICT = "base-and-default-branch-differ"
 
 def rung_code(value: str | None) -> str | None:
     return _types.RUNG_NAMES.get(value or "", value)
-
-
-def _or(names: Collection[str]) -> str:
-    *others, last = sorted(names)
-    return f"{', '.join(others)} or {last}" if others else last
 
 
 @dataclass
@@ -123,9 +146,12 @@ class _ConfigParser:
 
     def note(self, key: str, found: str, fix: str, not_a_fix: str) -> None:
         self.notes.append(
-            f"{key} {found}. To fix it, {fix} {key} in {_types.CONFIG_PATH} on the "
-            "default branch, then update the pull request from that branch. "
-            f"Not a fix: removing the setting, or {not_a_fix} to pass one change."
+            _fix_note(
+                f"{key} {found}",
+                f"{fix} {key}",
+                _types.CONFIG_PATH,
+                f"removing the setting, or {not_a_fix} to pass one change",
+            )
         )
 
     def note_number(self, key: str, value: str, problem: str) -> None:
@@ -329,16 +355,18 @@ def _issue_status(parser: _ConfigParser) -> IssueStatusConfig | None:
         invalid = issue_status.error.removeprefix(f"{key}: ")
         if invalid == issue_status.error:
             parser.notes.append(
-                f"{key} in {_types.CONFIG_PATH} could not be read: {invalid}; every "
-                "linked issue is held. To fix it, clear that error and run the gate "
-                "again. Not a fix: removing the setting."
+                _unread_note(
+                    key, _types.CONFIG_PATH, f"{invalid}, so every linked issue is held"
+                )
             )
         else:
             parser.note(
                 key,
                 f"is not valid ({invalid}), so every linked issue is held",
-                "correct that part of",
-                "a state renamed or dropped",
+                "correct that part (options gives each option id its own state, order "
+                "lists each of those states once, and labels, hold-states and "
+                "ready-state name no other state) of",
+                "dropping a hold state that the project field still has,",
             )
     return issue_status
 
@@ -843,7 +871,12 @@ def read_config_at(
     parser = _ConfigParser(text, values, notes)
     if parser.scalar(RETIRED_C2_KEY) not in (None, "false"):
         notes.append(
-            f"{RETIRED_C2_KEY} is retired and has no effect: no work class is read"
+            _fix_note(
+                f"{RETIRED_C2_KEY} is retired and has no effect: no work class is read",
+                f"delete {RETIRED_C2_KEY}",
+                _types.CONFIG_PATH,
+                "setting it to false, which only hides this note",
+            )
         )
     read = {row.name: row.read(parser) for row in CONFIG_FIELDS if row.read}
     return _models.PipelineConfig(

@@ -442,7 +442,7 @@ class ReadConfigAt(unittest.TestCase):
             (
                 "models.issue-status",
                 f"{status}later",
-                "correct that part of models.issue-status",
+                "correct that part (options gives each option id its own state, ",
                 f"{status}ready",
             ),
         ):
@@ -457,6 +457,32 @@ class ReadConfigAt(unittest.TestCase):
                 self.assertIn(" Not a fix: removing the setting, or ", note)
                 config_fake(self, f"{good}\n")
                 self.assertEqual(policy.read_config_at(REPO, SHA).notes, ())
+
+    def test_the_issue_status_note_states_what_clears_each_error(self) -> None:
+        valid = (
+            "models:\n  issue-status:\n    field-id: 1\n    options:\n"
+            '      "2": ready\n      "3": parked\n    order: [ready, parked]\n'
+            "    hold-states: [parked]\n"
+        )
+        config_fake(self, valid)
+        self.assertEqual(policy.read_config_at(REPO, SHA).notes, ())
+        for right, wrong, rule in (
+            ('"3": parked', '"3": ready', "options gives each option id its own state"),
+            ("[ready, parked]", "[ready]", "order lists each of those states once"),
+            ("[ready, parked]", "[ready, parked, ready]", "order lists each of those"),
+            ("states: [parked]", "states: [stuck]", "hold-states and ready-state name"),
+        ):
+            with self.subTest(wrong=wrong):
+                config_fake(self, valid.replace(right, wrong))
+                (note,) = policy.read_config_at(REPO, SHA).notes
+                self.assertIn(rule, note)
+                self.assertTrue(
+                    note.endswith(
+                        " Not a fix: removing the setting, or dropping a hold state "
+                        "that the project field still has, to pass one change."
+                    ),
+                    note,
+                )
 
     def test_a_number_with_a_leading_zero_is_told_to_drop_it(self) -> None:
         for setting in ("max-in-flight", "max-verify-fails"):
@@ -547,18 +573,28 @@ class ReadConfigAt(unittest.TestCase):
                 self.assertEqual(effective.rung, expected)
 
     def test_an_untrustworthy_team_yaml_holds_the_gate(self) -> None:
-        for team, noted in (
-            ("babysit_loop_merge: {a: b}\n", "rejects it"),
-            ("babysit_loop_merge:\n  - human-only\n", "not a scalar value"),
-            ("babysit_loop_merge: c3-this-run\n", "not a known value"),
-            (502, "unreadable"),
+        rungs = "c2-mechanical, c3-autonomous, full-autonomy or human-only"
+        write = f"To fix it, write {rungs} for babysit_loop_merge in "
+        for team, noted, fix in (
+            (
+                "babysit_loop_merge: {a: b}\n",
+                "not in the YAML subset",
+                "To fix it, write each key once, in block style, ",
+            ),
+            ("babysit_loop_merge:\n  - human-only\n", "not a single value", write),
+            ("babysit_loop_merge: c3-this-run\n", "not a known value", write),
+            (502, "could not be read", "clear that error and run the gate again"),
         ):
             with self.subTest(team=team):
                 gh = config_fake(self, PIPELINE, team)
                 self.serve_retired_file(gh, "## babysit_loop_merge\n\nc2-mechanical\n")
                 config = policy.read_config_at(REPO, SHA)
                 self.assertIsNone(config.loop_merge)
-                self.assertTrue(any(noted in n for n in config.notes), config.notes)
+                (note,) = config.notes
+                self.assertIn(noted, note)
+                self.assertIn(fix, note)
+                self.assertIn(f" in {policy.repo_config.YAML_CONFIG_PATH} ", note)
+                self.assertIn(" Not a fix: removing ", note)
 
 
 EVERY_SETTING = """\
