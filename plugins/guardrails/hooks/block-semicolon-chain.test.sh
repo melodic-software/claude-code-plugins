@@ -180,6 +180,8 @@ done
 run_case "assignment of GIT_DIR before git commit" 'GIT_DIR=/tmp/x; git commit -m x' 2
 run_case "reserved name beside a harmless one" 'W=1 GIT_DIR=/tmp/x; git push' 2
 run_case "assignment prefix on a command" 'W=1 npm test; git push' 2
+run_case "printf with an escaped percent" 'printf "%d%%\n" 5; git push' 0
+run_case "printf %n after an escaped percent" 'printf "%%%n" GIT_DIR; git push' 2
 run_case "printf -v" 'printf -v GIT_DIR x; git push' 2
 run_case "printf -v after a redirection" 'printf >&2 -v GIT_DIR x; git push' 2
 run_case "printf %n assigns a variable" 'printf "abc%n" GIT_DIR; git push' 2
@@ -190,6 +192,14 @@ run_case "date --set" 'date --set=tomorrow; git push' 2
 run_case "date with a clock operand" 'date 010100002026; git push' 2
 run_case "git -c before status" 'git -c core.fsmonitor=./x status; git push' 2
 run_case "git --git-dir before status" 'git --git-dir=/x status; git push' 2
+run_case "test before git commit" 'npm test; git commit -m x' 2
+run_case "git add -A before git commit" 'git add -A; git commit -m x' 2
+run_case "git show --check as a check" 'git show --check; git push' 2
+run_case "git log --check as a check" 'git log -1 --check; git push' 2
+run_case "git show --check abbreviated" 'git show --che; git push' 2
+run_case "git show --exit-code as a check" 'git show --exit-code; git push' 2
+run_case "git log --quiet as a check" 'git log -p --quiet; git push' 2
+run_case "git status with a format" 'git status --short; git push' 0
 run_case "git log --output" 'git log --output=f; git commit -am x' 2
 run_case "git log --output abbreviated" 'git log --outp=f; git commit -am x' 2
 run_case "git log with an option from a variable" 'git log $x; git commit -am x' 2

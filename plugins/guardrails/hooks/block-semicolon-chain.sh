@@ -319,7 +319,8 @@ bsc::is_harmless_printf() {
   while (($#)) && [[ "$1" =~ $_bsc_re_dup_token ]]; do shift; done
   [[ "${1:-}" != -- ]] || shift
   while (($#)) && [[ "$1" =~ $_bsc_re_dup_token ]]; do shift; done
-  [[ "${1:-}" != -* && "${1:-}" != *['$*?[{']* && ! "${1:-}" =~ $re_assigns_variable ]]
+  local format="${1:-}"
+  [[ "$format" != -* && "$format" != *['$*?[{']* && ! "${format//%%/}" =~ $re_assigns_variable ]]
 }
 
 bsc::is_harmless_date() {
@@ -338,9 +339,13 @@ bsc::is_harmless_date() {
 }
 
 bsc::is_harmless_git() {
-  local w shortest_output_abbreviation=--ou
+  local w
   for w in "$@"; do
-    [[ "$w" != *['$*?[{']* && "$w" != "$shortest_output_abbreviation"* ]] || return 1
+    [[ "$w" != *['$*?[{']* ]] || return 1
+    case "$w" in
+      --ou* | --ch* | --ex* | --qui*) return 1 ;;
+      *) ;;
+    esac
   done
   while [[ "${1:-}" == -C && $# -gt 2 ]]; do shift 2; done
   case "${1:-}" in
