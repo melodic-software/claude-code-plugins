@@ -65,8 +65,9 @@ errf="$WORK/guard.err"
 for guard_case in "unset|-u WORK" "a file|WORK=$WORK/plain-file" "a missing path|WORK=$WORK/missing-dir"; do
   guard_label=${guard_case%%|*}
   guard_env=${guard_case#*|}
-  # shellcheck disable=SC2016,SC2086  # $1 expands in the child; the env args are split on purpose
-  out=$(env $guard_env "$BASH" -c 'source "$1" && make_sink :' _ "$LIB_DIR/hook-test-sink.sh" 2>"$errf")
+  read -ra guard_args <<<"$guard_env"
+  # shellcheck disable=SC2016 # false-positive: $1 expands in the child
+  out=$(env "${guard_args[@]}" "$BASH" -c 'source "$1" && make_sink :' _ "$LIB_DIR/hook-test-sink.sh" 2>"$errf")
   rc=$?
   if [[ $rc -eq 2 && -z "$out" ]] && grep -q 'WORK' "$errf"; then
     ok "make_sink: WORK $guard_label -> status 2, message on stderr, no path"
@@ -74,7 +75,7 @@ for guard_case in "unset|-u WORK" "a file|WORK=$WORK/plain-file" "a missing path
     fail "make_sink: WORK $guard_label: expected status 2, a message and no path; got status $rc, out [$out], err [$(<"$errf")]"
   fi
 done
-unset guard_case guard_label guard_env out rc
+unset guard_case guard_label guard_env guard_args out rc
 
 CAP_A="$WORK/cap-a"
 sink_a=$(make_sink "cat >\"$CAP_A\"")

@@ -259,7 +259,7 @@ for ip in ips:
         out.append(a)
 print(",".join(out))
 '
-# shellcheck disable=SC2034 # read and written by name in map_get and map_put
+# shellcheck disable=SC2034 # false-positive: read and written by name in map_get and map_put
 PINS_K=() PINS_V=() SPENT_K=() SPENT_V=() HELD_K=() HELD_V=()
 
 pin() {
@@ -660,7 +660,7 @@ map_get() {
 }
 map_put() { eval "$1_K+=(\"\$2\") $1_V+=(\"\$3\")"; }
 
-# shellcheck disable=SC2034 # read and written by name in map_get and map_put
+# shellcheck disable=SC2034 # false-positive: read and written by name in map_get and map_put
 SEEN_K=() SEEN_V=() BUNDLES_K=() BUNDLES_V=()
 
 if [[ "$P_KIND" == url ]]; then

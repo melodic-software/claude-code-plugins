@@ -1,45 +1,5 @@
 # GENERATED from lib/friction_scan.py by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
-"""Per-event friction records for one session, built while session_record.py scans it.
-
-`FrictionScan` sees every record session_record.py reads, main transcript first, then each subagent,
-then each Workflow agent, and keeps one event per friction moment:
-
-- `denied`: a tool call refused by the classifier, a hook, a permission rule, the session-flow
-  observer, or the person (`cause`); a stream-json `result` record's `permission_denials` count
-  once per tool call.
-  A hook-block denial also carries `next_tool` (the next tool call in the same transcript file, `None`
-  when none follows) and `next_ok` (whether that call succeeded, `None` while unknown).
-- `prompt-approved`: a call the person approved at a permission prompt.
-- `agent-ask`: the agent asked the person something (an `AskUserQuestion` call, or a turn whose last
-  text asks), with the person's `reply` classed `approve`, `correction`, `rejected` or `other`.
-- `handoff`: the agent handed a step to the person (a command to run, text to paste, a `Needs you`
-  or `Decision needed` section, a step to do "yourself") anywhere in its last text, with `reply`;
-  when that text ends in an ask, a generic hand-off phrase outranks it only within the ask's tail.
-  A reply whose first line asks the agent to do the step itself ("do it for me") is `rejected`.
-- `user-command`: the person ran a `!` shell command.
-- `correction` and `approve-reply`: a short typed turn of that class that answered no detected ask.
-- `interrupt`: the person interrupted a main-transcript turn, or a `system` `agents_killed` record
-  stopped running agents.
-- `subagent-stop`: an interrupt marker inside a subagent or Workflow agent transcript.
-
-A Workflow agent's events carry side `sub` and `workflow`, its `wf_*` directory name.
-A `denied` or `prompt-approved` event carries the call's `tool_use_id`, and a session keeps one such
-event per call and kind: a repeated result record is skipped and counted in `duplicates_dropped`.
-
-The ask, hand-off and approve patterns are English heuristics: high precision, low recall. Events
-past `EVENT_CAP` per session are counted in `events_dropped`; `counts` always covers every event.
-Secondary performance signals are counts in `perf`.
-
-`permission_log(scrub, input_chars)` is every `denied` and `prompt-approved` event, uncapped, as
-one condensed row each: `ts`, `side` (`main`, `subagent` or `workflow`), `kind`, `cause`, `tool`,
-`input` (the call's command line or path, redacted and cut to `input_chars`; None at 0), the
-decision's `source`, `reason_type` and `reason_code`, `denial_kind`, and `category` (the
-classifier's bracketed category); a field with no value is left out. It holds no typed text.
-`block` carries it as `permission_log`, each input cut to at most `PERMISSION_INPUT_CHARS`, for a
-collector to store apart from the record under a longer retention. Stdlib only; Python 3.10+.
-"""
-
 from __future__ import annotations
 
 import posixpath
@@ -174,9 +134,6 @@ def _errored(record: dict) -> bool:
 
 
 def command_shape(command: str) -> tuple[str, list[str]]:
-    """`<program>[ <subcommand>[ <subcommand>]]` of a shell command, and the shape flags that take a
-    command off a plain-prefix rule match: cd-prefix, env-prefix, compound, redirect, heredoc,
-    substitution, multiline."""
     text = command.strip()
     flags = []
     if "\n" in text:
@@ -215,7 +172,6 @@ def command_shape(command: str) -> tuple[str, list[str]]:
 def tool_shape(
     name: str, tool_input: dict, cwd: str | None
 ) -> tuple[str | None, list[str], str | None]:
-    """(shape, flags, target text) of one tool call; the target is what an excerpt may show."""
     command = tool_input.get("command")
     if name in SHELL_TOOLS and isinstance(command, str):
         shape, flags = command_shape(command)
@@ -247,7 +203,6 @@ def tool_shape(
 
 
 def event_key(event: dict) -> str:
-    """`kind[/cause][/hook][/reason][/reply]`, the aggregation key of one event; the reason is cut to 100 characters."""
     parts = [
         event.get("kind"),
         event.get("cause"),
@@ -265,10 +220,6 @@ def _matched_line(text: str, match: re.Match) -> str:
 
 
 def handoff_line(text: str, phrases_from: int = 0) -> str | None:
-    """The line that hands the person a step anywhere in `text`, or None: a `Needs you` or
-    `Decision needed` heading outside a code fence whose section is not empty (none, nothing, or
-    the next heading), an unnegated "... yourself" or "you make the edit" phrase outside a code
-    fence, or an unnegated `HANDOFF_RE` phrase outside a code fence at or after `phrases_from`."""
     fences = [m.span() for m in FENCE_RE.finditer(text)]
     for match in HANDOFF_HEADING_RE.finditer(text):
         if any(start <= match.start() < end for start, end in fences):
@@ -296,7 +247,6 @@ def handoff_line(text: str, phrases_from: int = 0) -> str | None:
 
 
 def _negated(text: str, match: re.Match) -> bool:
-    """Whether the words just before `match`, within its clause, negate it."""
     start = max(
         match.start() - NEGATION_WINDOW_CHARS,
         *(
@@ -363,7 +313,6 @@ class FrictionScan:
         extras: dict,
         **fields: object,
     ) -> dict[str, object]:
-        """Records the event of one `call` (its id, tool name and `tool_shape`) and logs it for `permission_log`."""
         use_id, tool, (shape, flags, target) = call
         event = self._event(
             kind,
@@ -379,7 +328,6 @@ class FrictionScan:
         return event
 
     def _first(self, use_id: str | None, kind: str) -> bool:
-        """Whether this is the session's first `kind` event for the call; a repeat is counted as a duplicate."""
         if use_id is None:
             return True
         if (use_id, kind) in self.seen:
@@ -529,7 +477,6 @@ class FrictionScan:
             )
 
     def typed_turn(self, text: str, ts: float | None, correction: bool) -> None:
-        """Called by session_record.py for each typed turn of the main transcript, with its correction flag."""
         words = text.split()
         approve = (
             len(words) <= 60
@@ -641,7 +588,6 @@ class FrictionScan:
             )
 
     def permission_log(self, scrub, input_chars: int) -> list[dict]:
-        """Every `denied` and `prompt-approved` event as a condensed row, strings through `scrub`."""
         rows = []
         for event, extras in self.logged:
             fields = {
@@ -674,7 +620,6 @@ class FrictionScan:
         return rows
 
     def block(self, scrub, excerpt_chars: int) -> dict:
-        """The record's `friction` block; every transcript string goes through `scrub` (session_record.Scrubber)."""
         events = []
         for event in self.events:
             stored = {k: v for k, v in event.items() if k != "target"}

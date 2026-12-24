@@ -81,7 +81,7 @@ cat >"$STUB2" <<EOF
 while IFS= read -r line || [[ -n "\$line" ]]; do printf '%s\n' "\$line"; done >"$SINK_FILE2"
 EOF
 chmod +x "$STUB2"
-# shellcheck disable=SC2030,SC2031
+# shellcheck disable=SC2030 # false-positive: the change is meant to stay in the subshell
 out_nojq=$(
   export HOOK_TELEMETRY_SINK="$STUB2"
   PATH="$EMPTY_BIN" hook::emit_telemetry "sample-hook" "PostToolUse" "ok" "${EPOCHREALTIME:-1.0}" '{"tool":"Write","file":"foo.py","findings":[]}' 2>/dev/null
@@ -98,7 +98,7 @@ else
 fi
 
 : >"$SINK_FILE2"
-# shellcheck disable=SC2030,SC2031,SC2329  # subshell-local jq shadow test
+# shellcheck disable=SC2031,SC2329 # false-positive: subshell-local jq shadow test
 (
   jq() {
     echo "jq was invoked on the builtin path" >&2
@@ -260,7 +260,7 @@ pretty14c=$(jq -n --arg tool Bash --arg subject 'git commit -m "x"' --arg form '
 SINK3B="$WORK/sink3b.jsonl"
 STUB3B="$(make_sink "cat >\"$SINK3B\"")"
 hook_event3b=$'Post\tTool\001Use'
-# shellcheck disable=SC2030,SC2031
+# shellcheck disable=SC2030 # false-positive: the change is meant to stay in the subshell
 (
   export HOOK_TELEMETRY_SINK="$STUB3B"
   hook::emit_telemetry "sam\"ple" "$hook_event3b" 'ok é' "${EPOCHREALTIME:-1.0}" "$pretty14c" 2>/dev/null
@@ -281,7 +281,7 @@ else
   fail "envelope (3b): sink empty"
 fi
 : >"$SINK3B"
-# shellcheck disable=SC2030,SC2031,SC2329  # subshell-local jq shadow test
+# shellcheck disable=SC2030,SC2031,SC2329 # false-positive: subshell-local jq shadow test
 (
   jq() {
     echo "fallback invoked jq" >"$SINK3B.err"
@@ -297,7 +297,7 @@ else
   fail "envelope fallback: marker=$(cat "$SINK3B.err" 2>/dev/null)"
 fi
 : >"$SINK3B"
-# shellcheck disable=SC2030,SC2031
+# shellcheck disable=SC2031 # false-positive: the change is meant to stay in the subshell
 (
   export HOOK_TELEMETRY_SINK="$STUB3B"
   hook::emit_telemetry "sample-hook" "PostToolUse" "ok" "${EPOCHREALTIME:-1.0}" '{"a":"\u00e9"}' 2>/dev/null
@@ -313,7 +313,6 @@ fi
 corr_payload='{"session_id":"sess-20","prompt_id":"p-20","tool_use_id":"toolu_01ABC","agent_id":"agent-7","cwd":"/x","tool_input":{"file_path":"a.md","content":"{\"session_id\":\"decoy\"}"}}'
 corr_n=0
 corr_emit() {
-  # shellcheck disable=SC2034  # hook::emit_telemetry reads it
   local INPUT="$1"
   corr_sink="$WORK/corr$((++corr_n)).jsonl"
   HOOK_TELEMETRY_SINK="$(make_sink "cat >\"$corr_sink\"")" \

@@ -215,12 +215,7 @@ def save(path: str, data: RatchetData) -> None:
 
 
 def start(command: str) -> tuple[subprocess.Popen[str], int]:
-    """Start the command; return it with the id of what holds all it starts.
-
-    That is its session on POSIX and a job object on Windows, which the process
-    joins while suspended, so nothing can start outside the job.
-    """
-    process = subprocess.Popen(  # noqa: S602  # counter command is an explicit shell command from the ratchet file
+    process = subprocess.Popen(  # noqa: S602  # outside-limit: the ceilings file states each counter command as a shell line
         command,
         shell=True,
         stdout=subprocess.PIPE,
@@ -283,10 +278,6 @@ def merge_base(ref: str) -> str:
 
 
 def signal_session(session: int, signum: int) -> bool:
-    """Signal every process group in the session; False when none is left.
-
-    One group is not enough: a child such as `timeout` moves to its own.
-    """
     groups = {session}
     with contextlib.suppress(OSError):
         listing = run_program("ps", "-A", "-o", "pid=")
@@ -303,10 +294,6 @@ def signal_session(session: int, signum: int) -> bool:
 
 
 def stop(process: subprocess.Popen[str], holder: int) -> None:
-    """Stop the command and every process it started, then reap its shell.
-
-    On POSIX they get SIGTERM, then SIGKILL after STOP_GRACE_SECONDS.
-    """
     if sys.platform == "win32":
         KERNEL32.TerminateJobObject(holder, 1)
         process.kill()
@@ -330,11 +317,6 @@ def _communicate_step(process: subprocess.Popen[str]) -> tuple[str, str] | None:
 
 
 def run(name: str, command: str) -> str:
-    """Return the command's output, or stop all it started at the limit or on a signal.
-
-    Ctrl-C and the stop signals are only recorded while the command runs, so none
-    can cut the stop short, then raised again.
-    """
     caught: list[int] = []
     handlers = {
         signum: signal.signal(signum, lambda signum, _frame: caught.append(signum))
@@ -429,7 +411,6 @@ def exception_problem(text: str, today: datetime.date) -> str | None:
 
 
 def exceptions(name: str, path: str) -> tuple[int, list[str]]:
-    """Count the valid break-glass exceptions for counter `name` in `path`."""
     try:
         with Path(path).open(encoding="utf-8", errors="replace") as handle:
             lines = handle.read().splitlines()
@@ -453,7 +434,6 @@ def exceptions(name: str, path: str) -> tuple[int, list[str]]:
 def judge_files(
     counter: CounterEntry, counts: PerFileCounts, break_glass: bool
 ) -> list[JudgeRow]:
-    """One (path, value, ceiling, allowed, problems) row per counted or ceilinged file."""
     ceilings: PerFileCounts = counter["ceilings"]
     rows: list[JudgeRow] = []
     for path in sorted(set(counts) | set(ceilings)):

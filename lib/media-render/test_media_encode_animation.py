@@ -1,7 +1,3 @@
-"""The animation plugin's encode profiles. The argv tests pin the arguments render.py passed ffmpeg before it moved
-onto media_encode, so a released film encodes the same; the round trips check each profile yields its format's codec.
-The round trips skip without ffmpeg and ffprobe unless MEDIA_RENDER_REQUIRE_DEPS=1, which fails them instead."""
-
 import os
 import shutil
 import tempfile

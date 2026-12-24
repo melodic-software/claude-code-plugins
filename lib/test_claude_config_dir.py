@@ -1,5 +1,3 @@
-"""Conformance tests for shared CLAUDE_CONFIG_DIR resolution in lib/ Python readers."""
-
 from __future__ import annotations
 
 import importlib.util

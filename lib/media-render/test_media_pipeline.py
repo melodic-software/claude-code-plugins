@@ -1,6 +1,3 @@
-"""The ffmpeg- and Chromium-backed modules against real tools. Skips without ffmpeg/ffprobe (or Playwright for the
-capture test) unless MEDIA_RENDER_REQUIRE_DEPS=1, which fails instead."""
-
 import asyncio
 import importlib.util
 import itertools

@@ -79,7 +79,7 @@ hook::buffer_stdin_to() {
   while :; do
     __hu_chunk=""
     __hu_read_rc=0
-    # shellcheck disable=SC2162 # -r is in __hu_read_opts; shellcheck cannot see through the array
+    # shellcheck disable=SC2162 # false-positive: -r is in __hu_read_opts; shellcheck cannot see through the array
     IFS= read "${__hu_read_opts[@]}" __hu_chunk || __hu_read_rc=$?
     __hu_input+="$__hu_chunk"
     [[ -n "$__hu_chunk" ]] && __hu_idle_slices=0

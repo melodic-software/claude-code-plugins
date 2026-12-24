@@ -1,49 +1,5 @@
 # GENERATED from lib/redact.py by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
-r"""Redact secrets, emails and home paths from text before audit-sessions stores any of it, and fleet
-identifiers from text a skill publishes.
-
-Public API:
-    load_redactor(path=RULES_FILE, allow=()) -> Redactor
-    Redactor.redact(text) -> str
-    Redactor.excerpt(text, limit) -> str | None
-    Redactor.skipped: dict[str, str]   rule id -> why it was skipped
-    Redactor.fail_closed: bool         a rule was skipped or none loaded; excerpt() returns None
-    Redactor.rule_count: int           gitleaks rules in force
-    Redactor.version: str              the vendored gitleaks version, "" when unknown
-    Redactor.allow: frozenset[str]     names a gitleaks rule leaves in place when the span it would
-                                       replace is exactly one of them (a caller's report field names)
-
-    publish_redactor(sources, *, extra=(), machine=None, path=RULES_FILE, allow=()) -> PublishRedactor
-    PublishRedactor.redact(text) -> str
-    PublishRedactor.placeholders: dict[str, str]   lowercased identifier -> placeholder
-    PublishRedactor.fail_closed: bool              the secret rules failed closed
-
-`publish_redactor` is for output that leaves the machine (a report a person may commit or paste,
-issue or pull request text); stored records keep `Redactor` alone. Scripts reach it through
-`publish.publisher`, which owns the fail-closed policy. Its identifiers come from the resolved
-transcript sources (`transcript_sources.Sources`): each host name, the host of each via's last
-argument (the ssh destination; its first DNS label too, and its `user@` part as a username), each
-source name, each config dir, and a config dir's user segment (under a home directory, or the
-directory before a dot-named last one). `machine` is this machine's (host names, usernames), read
-from the system when None, and belongs to the host whose sources have no via. `extra` is more
-identifiers, a path when it holds a separator.
-
-What published text loses, and what replaces it: hosts are numbered in sorted host-name order, so
-`<host-1>` is the same host in every string of one run and never encodes the name. A host name, via
-host or machine name becomes `<host-N>` (with any private DNS suffix such as `.ts.net` or `.lan`), a
-source name `<host-N:PLATFORM>`, a config dir `<host-N:config>` (`<config>` when several hosts list
-it), a username `<user>`, an extra identifier `<identifier>`, an IP address `<ip>`, an email
-`<email>`, a home path `~`, a secret `<redacted:RULE>`. Longer identifiers are replaced first, so a
-config dir holding a host name or username goes whole. A config dir under `/mnt/<drive>` also
-matches its `X:\`, `X:/` and `/x/` spellings, with any run of either separator; paths run again
-after the home pass, so an extra `~/name` also catches it under any home directory, and an
-extra under a home directory also claims its `~/` form. Any `*.ts.net` name left becomes `<host>`. Names are matched without
-regard to case, after a non-alphanumeric or a `%2F`, `%5C`, `%40`, `\n`, `\t` or `\r` escape, and
-before anything but a lowercase letter. A host name, alias or username shorter than `MIN_NAME`
-characters is not an identifier, and the default sources' own host and source name are none.
-"""
-
 from __future__ import annotations
 
 import getpass
@@ -158,7 +114,6 @@ class Redactor:
         return text
 
     def excerpt(self, text: str, limit: int) -> str | None:
-        """Redact, then truncate to `limit` characters; None while failing closed."""
         if self.fail_closed:
             return None
         return self.redact(text)[:limit]
@@ -170,10 +125,6 @@ _TERMINATOR = re.compile(r"""[`'"\s;]|\\[nr]|""")
 def _placeholder(
     label: str, allow: frozenset[str] = frozenset()
 ) -> Callable[[re.Match[str]], str]:
-    """Replace a whole rule match, keeping each line break it held and, after the last capture group,
-    the one bare terminator gitleaks rules match after a secret. A rule whose groups mark only part
-    of the secret (jwt-base64's header markers) leaves secret text on either side of them."""
-
     def swap(match: re.Match[str]) -> str:
         groups = [
             i for i in range(1, (match.re.groups or 0) + 1) if match.start(i) >= 0
@@ -199,7 +150,6 @@ def _compile(regex: str) -> re.Pattern[str]:
 
 
 def load_redactor(path: Path = RULES_FILE, allow: Iterable[str] = ()) -> Redactor:
-    """Never raises: an unreadable file or rule lands in `skipped`, which fails closed."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         entries = list(data["rules"])

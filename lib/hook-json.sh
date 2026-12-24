@@ -48,7 +48,7 @@ hook::_json_split() {
   [[ $- == *f* ]] || __hu_glob=1
   set -f
   local IFS='"'
-  # shellcheck disable=SC2206 # splitting on IFS='"' is the whole point
+  # shellcheck disable=SC2206 # false-positive: set -f and IFS make this split exact
   _HOOK_JSON_PARTS=($__hu_t)
   ((__hu_glob)) && set +f
   ((${#_HOOK_JSON_PARTS[@]} % 2 == 1)) || return 1
@@ -445,7 +445,7 @@ hook::jq_fields() {
   hook::jq_fields_uncached "$@"
 }
 
-# shellcheck disable=SC2034  # result globals are consumed by the sourcing hook, not this file
+# shellcheck disable=SC2034 # false-positive: read by the hook that sources this file
 hook::jq_fields_uncached() {
   local input="$1"
   shift

@@ -2,7 +2,7 @@
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG CLAUDECODE AI_AGENT CLAUDE_PLUGIN_ROOT CLAUDE_PLUGIN_DATA LEFTHOOK
 unset GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT "${!GIT_CONFIG_KEY_@}" "${!GIT_CONFIG_VALUE_@}"
 
-# shellcheck disable=SC2154 # HERE is set by the suite that sources this file
+# shellcheck disable=SC2154 # false-positive: HERE is set by the suite that sources this file
 PLUGIN="$(cd "$HERE/.." && pwd)"
 NAME="${PLUGIN##*/}"
 TOP="$(cd "$PLUGIN/../.." && pwd)"
@@ -98,7 +98,7 @@ lr_static() {
   expect "entries.json's remote names this config and the root aggregate" \
     "plugins/$NAME/git-hooks/lefthook-remote.yml lefthook-remote.yml main" \
     "$(jq -r '.remote | "\(.config) \(.aggregate) \(.ref)"' "$HERE/entries.json")"
-  # shellcheck disable=SC2053 # the aggregate's extends line is a glob, matched as one
+  # shellcheck disable=SC2053 # false-positive: the aggregate's extends line is a glob, matched as one
   expect "the root lefthook-remote.yml extends this config" yes \
     "$(sed -n 's/^  - //p' "$TOP/lefthook-remote.yml" | while read -r glob; do [[ "plugins/$NAME/git-hooks/lefthook-remote.yml" == $glob ]] && echo yes; done | head -n 1)"
   guard="$(mktemp -d)" || exit 2

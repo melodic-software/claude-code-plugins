@@ -2,12 +2,6 @@
 # test-scope: lib/ui-feedback/controls.js lib/ui-feedback/controls.schema.json lib/ui-feedback/fixtures/controls.json
 # test-scope: lib/ui-feedback/fixtures/notes.json lib/ui-feedback/note.schema.json lib/ui-feedback/proto-pin.js
 # test-scope: lib/ui-feedback/node_gate.py
-"""Tests for editing and withdrawing a sent note through notes-bridge: an edit keeps the note's seq,
-a withdraw is logged as its own event, and status and the watcher drop a withdrawn note.
-
-    python3 -m unittest test_notes_edit     (from lib/ui-feedback/)
-"""
-
 import contextlib
 import io
 import json
@@ -17,8 +11,6 @@ from test_notes_bridge import FIXTURES, MOVED, NOTE, REGION, NotesCase, nb
 
 
 class TestEditAndWithdraw(NotesCase):
-    """POST /api/note/edit and /api/note/withdraw: a sent note corrected or taken back."""
-
     def edit(self, msg, **kw):
         return self.request("POST", "/api/note/edit", msg, **kw)
 

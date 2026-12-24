@@ -44,7 +44,7 @@ segs_are() {
 parses_with() {
   local out rc=0
   out=$(
-    # shellcheck disable=SC2329  # the parse callback
+    # shellcheck disable=SC2329 # false-positive: the parse callback
     pw_cb() { printf '%s\n' "$*"; }
     hook::bash_parse_segments_shfmt "$2" pw_cb 2>&1
   ) || rc=$?
@@ -344,7 +344,6 @@ reader_refuses 'a here-doc shfmt reads as empty but whose closing line comes lat
   $'cat <<E; [[ x =~ k=(<(:>w\n:)) ]]\necho HIT >&2\nE' 'a here-doc whose text bash and shfmt may start on different lines'
 reader_refuses 'a double-quoted delimiter with a backslash escape is refused' \
   $': <<"E\\$"\nE$\necho HIT >&2\nE\\$' 'a here-doc delimiter with a backslash inside double quotes'
-# Bash runs `echo HIT` in each of these, while shfmt reads that line as here-doc text.
 # shellcheck disable=SC2016  # the substitutions are the command text under test
 hd_line_split=(
   'a backslash-newline in a regex-group substitution' $'[[ x =~ ($(: <<E \\\n)) ]]\necho HIT >&2\nE'

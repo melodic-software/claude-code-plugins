@@ -307,12 +307,11 @@ committed_file() {
 AGENTS_STATE="none"
 AGENTS_TOKEN=""
 CLAUDE_STATE="none"
-# gitleaks' generic-api-key rule reads these parser TOKEN names as secrets; they hold none.
-CLAUDE_TOKEN="" # gitleaks:allow
-CLAUDE_SHIM=0   # gitleaks:allow
-CLAUDE_SAME=0   # gitleaks:allow
+CLAUDE_TOKEN="" # gitleaks:allow (false-positive: an empty parser state, no secret)
+CLAUDE_SHIM=0
+CLAUDE_SAME=0
 AGENTS_FILE=""
-CLAUDE_FILE="" # gitleaks:allow
+CLAUDE_FILE=""
 
 if [[ $STDIN_MODE -eq 1 ]]; then
   SCRATCH="$(mktemp -d)" || exit 2

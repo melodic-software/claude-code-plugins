@@ -41,7 +41,6 @@ in_guard_shell() {
 '"$1" _ "$LIB_DIR" "$target" "${2:-}"
 }
 
-# --- Source the libs under test ----------------------------------------------
 # shellcheck source=hook-output.sh
 source "$LIB_DIR/hook-output.sh"
 # shellcheck source=rewrite-guard.sh

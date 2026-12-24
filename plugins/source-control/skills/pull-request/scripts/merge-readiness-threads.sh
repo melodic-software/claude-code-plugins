@@ -1,7 +1,7 @@
 # GENERATED from lib/merge-readiness-threads.sh by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
 # shellcheck shell=bash
-# shellcheck disable=SC2034,SC2154  # MG_* globals are set and read by merge-readiness.sh
+# shellcheck disable=SC2034,SC2154 # false-positive: MG_* globals are set and read by merge-readiness.sh
 
 _mg_threads_graphql() {
   local cursor="" all="" line pages=0 next of=-f rf=-f

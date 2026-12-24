@@ -1,7 +1,7 @@
 # GENERATED from lib/docs-cache-notes.sh by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
 # shellcheck shell=bash
-# shellcheck disable=SC2016,SC2154,SC2034,SC2153 # docs-cache.sh sources this file; jq filters and backticks are literal, and docs-cache.sh sets and reads these globals
+# shellcheck disable=SC2016,SC2154,SC2034 # false-positive: docs-cache.sh sources this file; jq filters and backticks are literal, and docs-cache.sh sets and reads these globals
 
 DC_JQ_SECTION_IDS='
     ($map | split("\n") | map(select(length > 0) | split("\t"))) as $rows

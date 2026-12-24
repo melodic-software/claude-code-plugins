@@ -1,33 +1,7 @@
 #!/usr/bin/env python3
-"""A parser for the YAML subset this plugin reads (design thread T22).
-
-The standard library has no YAML parser and the plugin forbids a third-party
-one, so every surface it reads is written in this subset:
-
-- block mappings (`key: value`, nested by indentation, two or more spaces);
-- block sequences (`- item`, scalar or mapping items, a mapping item may start
-  on the dash line);
-- flow sequences of scalars (`[a, "b", 3]`), including the empty `[]`;
-- scalars: single- and double-quoted strings, plain strings, integers,
-  floats, `true`/`false`, `null`/`~`, and an empty value meaning `null`;
-- `#` comments outside quotes, and blank lines.
-
-This reader stays its own implementation instead of retiring onto the shared
-`lib/yaml-subset.mjs`: the plugin requires Python 3 and treats Node as optional
-(`prerequisites.json`), so a config read cannot depend on a node runtime. It
-follows the shared reader's quoting rules, including a backslash-escaped quote
-inside a double-quoted string, which does not end the string.
-
-Everything else is outside the subset and is reported with its line number
-rather than parsed partially: flow mappings (`{`), anchors and aliases (`&`,
-`*`), tags (`!`), block scalars (`|`, `>`), multi-document markers (`---`),
-tab indentation, and duplicate keys.
-
-Command line: `yaml_subset.py <file>` prints the parsed document as JSON and
-exits 0; exit 2 on a usage error or a construct outside the subset (the message
-names the construct and the line).
-"""
-
+# Exit codes:
+#   0  the document is printed as JSON
+#   2  usage error, unreadable file, Python too old, or a construct outside the subset
 from __future__ import annotations
 
 import json
@@ -57,7 +31,6 @@ _SCALAR_LITERALS: dict[str, bool | None] = {
 
 
 def _quote_step(text: str, i: int, quote: str) -> int:
-    """Return index increment inside a quoted string, or 0 if text[i] closes it."""
     if quote == '"' and text[i] == "\\" and i + 1 < len(text):
         return 2
     if quote == "'" and text[i] == "'" and i + 1 < len(text) and text[i + 1] == "'":
@@ -366,7 +339,6 @@ class _Parser:
 
 
 def parse(text: str) -> Any:
-    """Parse a document written in the subset; raise YamlSubsetError otherwise."""
     return _Parser(text).parse()
 
 

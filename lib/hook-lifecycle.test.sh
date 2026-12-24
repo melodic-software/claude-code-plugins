@@ -54,7 +54,6 @@ BG_DRIVER="$BG_WORK/begin-driver.sh"
 cat >"$BG_DRIVER" <<'BGEOF'
 #!/usr/bin/env bash
 set -uo pipefail
-# shellcheck disable=SC1090
 source "$BG_LIB"
 if [[ -n "${BG_STUB_FILE:-}" ]]; then
   hook::read_file_path_to() { printf -v "$1" '%s' "$BG_STUB_FILE"; }

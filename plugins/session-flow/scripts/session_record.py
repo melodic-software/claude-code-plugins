@@ -1,44 +1,5 @@
 # GENERATED from lib/session_record.py by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
-"""One session's `session-record/v2` record, built from its main transcript, subagents and Workflow agents.
-
-Public interface:
-
-- `fingerprint(main, subagents, workflow_agents=())` is the size, mtime and head hash a stored
-  record keeps, so a collector can skip a session whose files have not changed.
-- `build_record(main, subagents, fp, *, workflow_agents=(), version, digest, redactor, identity,
-  excerpt_chars, excerpt_words, meter=NO_METER)` reads the transcripts through `transcript_reader`
-  and returns the record, calling `meter.check()` before each file and `meter.tick()` after each
-  record. A Workflow agent (`transcript_reader.WorkflowAgent`) is read as side `sub`, its friction
-  events tagged with its `workflow`; it adds no `subagents.dispatches` row, since it has no meta
-  file and its records carry no timestamps, and `subagents.count` counts only subagents. Every
-  stored string from a transcript goes through `Scrubber`, which redacts with `redactor` and counts
-  text too long to redact.
-- `RepoIdentity(on_warn=...).lookup(cwd)` is `(repo_identity, worktree)` from `lib/state-key.sh --root <cwd>`,
-  run once per distinct cwd under the bash `resolve_bash` picks; `(None, None)` with one warning per
-  cause when the cwd is gone or no bash runs it.
-  A Windows-form cwd (`C:\\work\\repo`) read on a POSIX host is looked up at its path under the
-  WSL automount root (`wsl_automount_root()`, from /etc/wsl.conf).
-- `record_policy(digest, excerpt_chars, excerpt_words, fail_closed)` is what a stored record was
-  built under; `stored_policy(record)` reads it back, and `is_unchanged(stored, fp, policy)` is the
-  one skip rule: a stored `(fingerprint, policy)` pair equal to the session's current one.
-- `provenance(source, hello, declared_platform)` is the `provenance` block a stored record
-  carries: the configured source name and the reading host's own `hello` report, except that a
-  source read through another platform's mount (`mounted_platform`) is stamped with its declared
-  platform and a null `cc_version`; `stamp(record, provenance, status)`
-  sets it and the record's `status`, one of `STATUSES`.
-- `history_prompts(config_dir, sessions, *, scrub, excerpt_chars, since=None, meter=NO_METER)`
-  yields each `HISTORY_SCHEMA` prompt of `history.jsonl` whose session is not in `sessions` and
-  whose time is not before `since`, its pasted text restored from `paste-cache/` before `scrub`
-  redacts it and cuts it to `excerpt_chars` (0 keeps no text). Its `project` is scrubbed too;
-  `project_slug` is the raw project's Claude Code slug, the name its store directory already holds.
-- `project_segment(project_dir)` is a project's store directory name.
-- `SessionScan` accumulates the records; `census_keys(record)` is one record's census bucket and keys.
-
-Callers put this directory on `sys.path` and `import session_record`; `claude_projects`,
-`friction_scan`, `redact`, `transcript_reader` and `transcript_values` sit beside it. Stdlib only; Python 3.10+.
-"""
-
 from __future__ import annotations
 
 import bisect
@@ -139,8 +100,6 @@ SUPPRESSED = "<suppressed>"
 
 
 class SessionScan:
-    """Accumulates one session's records, main transcript first, then each subagent."""
-
     def __init__(self, excerpt_words: int) -> None:
         self.excerpt_words = excerpt_words
         self.ledgers = {
@@ -259,7 +218,6 @@ class SessionScan:
             self.last_kind = "assistant"
 
     def _usage_invariant(self, message: dict, side: str) -> None:
-        """Track each streamed message's peak and last input and cache usage for `usage_regressions`."""
         usage = message.get("usage")
         if not isinstance(usage, dict) or not isinstance(message.get("id"), str):
             return
@@ -278,12 +236,7 @@ class SessionScan:
         self.usage_last[group] = (self.bucket, values)
 
     def usage_regressions(self) -> None:
-        """Count each message whose last record is below an earlier one on input or cache usage.
-
-        Dedup keeps the last record's usage. Streaming may raise input and cache counts on later
-        records, since the API's message_delta usage is cumulative, so the last record is right
-        only while no earlier one exceeds it; the drift guard's invariant canary reads this count.
-        """
+        # message_delta usage is cumulative: https://platform.claude.com/docs/en/build-with-claude/streaming#event-types
         for group, (bucket, values) in self.usage_last.items():
             if any(
                 value < peak
@@ -292,13 +245,6 @@ class SessionScan:
                 self.census[bucket]["invariant:usage_regress"] += 1
 
     def subagent_gap(self, subagent_files: int) -> None:
-        """Count the session once when an Agent or Task call returned without error but no subagent file exists.
-
-        A rejected, denied or failed call writes no file, so only a call whose tool_result is not
-        an error counts. A Workflow agent's call is not counted (`in_workflow`): where its subagent's
-        transcript lands is not known. `subagents.count` counts files; the drift guard's invariant
-        canary reads this count.
-        """
         if self.agent_call_bucket is not None and not subagent_files:
             self.census[self.agent_call_bucket]["invariant:subagent_files_missing"] += 1
 
@@ -509,7 +455,6 @@ def _path_is_file(candidate: str) -> bool:
 def resolve_bash(
     env: dict, platform: str, exists: Callable[[str], bool] = _path_is_file
 ) -> str | None:
-    """The bash state-key.sh runs under, chosen exactly as hooks/exec-bash.mjs `resolveBash` does."""
     windows = platform == "win32"
     paths = ntpath if windows else posixpath
 
@@ -557,7 +502,7 @@ def resolve_bash(
 
 
 def wsl_automount_root(conf: str = "/etc/wsl.conf") -> str:
-    """The Windows drives' mount root inside WSL: `[automount] root` in /etc/wsl.conf, else /mnt/."""
+    # https://learn.microsoft.com/en-us/windows/wsl/wsl-config#automount-settings
     parser = configparser.ConfigParser()
     try:
         parser.read(conf, encoding="utf-8")
@@ -568,13 +513,6 @@ def wsl_automount_root(conf: str = "/etc/wsl.conf") -> str:
 
 
 class RepoIdentity:
-    """`state-key.sh --root <cwd>` per distinct cwd, split into (identity, worktree); one warning per cause.
-
-    With `script`, the state-key.sh text is run through `bash -s` instead of the file beside this
-    module, so a host that holds only the shipped text writes nothing to derive the key. `on_warn`
-    receives each warning.
-    """
-
     def __init__(
         self,
         *,
@@ -602,7 +540,6 @@ class RepoIdentity:
         return self.cache[cwd]
 
     def local_path(self, cwd: str) -> str:
-        """`cwd` as this host reaches it: a Windows-form cwd on a POSIX host maps under the automount root."""
         match = WINDOWS_CWD.match(cwd) if os.name == "posix" else None
         if match is None:
             return cwd
@@ -629,7 +566,7 @@ class RepoIdentity:
                 if self.script is None
                 else [self.bash, "-s", "--"]
             )
-            done = subprocess.run(  # noqa: S603  # invokes resolved bash on bundled state-key.sh
+            done = subprocess.run(  # noqa: S603  # false-positive: argument list, no shell; invokes resolved bash on bundled state-key.sh
                 [*argv, "--root", cwd],
                 input=self.script,
                 capture_output=True,
@@ -653,8 +590,6 @@ class RepoIdentity:
 
 
 class Scrubber:
-    """Redacts every transcript-derived string a record stores, and counts those too long to redact."""
-
     def __init__(self, redactor: redact.Redactor, excerpt_chars: int) -> None:
         self.redactor = redactor
         self.cap = max(TEXT_CAP_FLOOR, 16 * excerpt_chars)
@@ -691,7 +626,6 @@ class Scrubber:
         return self.keys(relative)
 
     def excerpt(self, text: str | None, limit: int | None = None) -> str | None:
-        """Redacted, then cut to `limit` (None keeps it whole); None while failing closed or too long."""
         if text is None or self.redactor.fail_closed or not self._fits(text):
             return None
         return self.redactor.excerpt(text, len(text) if limit is None else limit)
@@ -716,13 +650,10 @@ def stored_policy(record: dict) -> dict:
 
 
 def is_unchanged(stored: tuple[object, object] | None, fp: dict, policy: dict) -> bool:
-    """True when the stored `(fingerprint, policy)` pair matches the session's current one."""
     return stored is not None and tuple(stored) == (fp, policy)
 
 
 class Meter(Protocol):
-    """A reader's limits: `check()` before each file, `tick()` after each record; either may raise to stop the build."""
-
     def check(self) -> None: ...
 
     def tick(self) -> None: ...
@@ -744,13 +675,6 @@ def project_segment(project_dir: str) -> str:
 
 
 def provenance(source: str, hello: dict, declared_platform: str | None = None) -> dict:
-    """The source name and the reader's own report, except for a source read through another platform's mount.
-
-    When the reader found the configuration directory under its automount root
-    (`hello["mounted_platform"]`) and that is the source's declared platform, the declared platform
-    is stamped and `cc_version` is null: the reader cannot ask the other platform's Claude Code, and
-    each record keeps the versions its own transcript lines carry.
-    """
     stamped = {"source": source, **{key: hello.get(key) for key in PROVENANCE_FIELDS}}
     mounted = hello.get("mounted_platform")
     if (
@@ -765,7 +689,6 @@ def provenance(source: str, hello: dict, declared_platform: str | None = None) -
 def mounted_platform(
     config_dir: Path, reader_platform: str, automount_root: str | None = None
 ) -> str | None:
-    """`windows` when a WSL reader finds `config_dir` under its Windows drives' automount root, else None."""
     if reader_platform != "wsl":
         return None
     try:
@@ -791,7 +714,6 @@ def stamp(record: dict, provenance: dict, status: str) -> dict:
 
 
 def _restore_pastes(text: str, pastes: object, paste_dir: Path) -> tuple[str, int, int]:
-    """`text` with each text paste's placeholder replaced by its content; (text, restored, missing)."""
     restored = missing = 0
     for paste in pastes.values() if isinstance(pastes, dict) else ():
         if not isinstance(paste, dict) or paste.get("type", "text") != "text":

@@ -69,7 +69,6 @@ has_walk_a() { [[ "$1" == "$WORK/walk/a" ]]; }
 hook::walk_up_to hit "$WORK/walk/a/b" "$WORK/walk" has_walk_a
 if [[ "$hit" == "$WORK/walk/a" ]]; then ok "walk_up_to stops at predicate match"; else fail "walk_up_to: $hit"; fi
 
-# shellcheck disable=SC2030,SC2031
 norm_as() { (
   OSTYPE="$1"
   local __norm=""
@@ -101,7 +100,7 @@ else
 fi
 
 if (
-  # shellcheck disable=SC2030,SC2031
+  # shellcheck disable=SC2030 # false-positive: the change is meant to stay in the subshell
   export TMPDIR=/ TMP=/ TEMP=/
   hook::under_temp_root "$HOME/anywhere/at-all.py"
 ); then
@@ -111,12 +110,10 @@ else
 fi
 
 utr_stub() (
-  # shellcheck disable=SC2030,SC2031
+  # shellcheck disable=SC2030 # false-positive: the change is meant to stay in the subshell
   OSTYPE="$1"
   _utr_cand="$2"
-  # shellcheck disable=SC2329  # subshell-local stubs invoked by hook::under_temp_root
   hook::_temp_root_candidates() { _HOOK_TEMP_CANDS=("$_utr_cand"); }
-  # shellcheck disable=SC2329
   hook::_physical_cached_to() { printf -v "$1" '%s' "$2"; }
   hook::under_temp_root "$3"
 )
@@ -169,7 +166,7 @@ else
   fail "under_temp_root: POSIX target /tmp/x missed the /tmp candidate"
 fi
 
-# shellcheck disable=SC2031
+# shellcheck disable=SC2031 # false-positive: the change is meant to stay in the subshell
 if [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* || "${OSTYPE:-}" == win32 ]] &&
   command -v cygpath >/dev/null 2>&1 && [[ -d "${TEMP:-}" ]]; then
   utr_temp="$TEMP"
@@ -178,7 +175,7 @@ if [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* || "${OSTYPE:-}" == win
   utr_u=$(cygpath -u "$utr_long")
   utr_u="${utr_u,,}/probe/f"
   if (
-    # shellcheck disable=SC2030,SC2031
+    # shellcheck disable=SC2030 # false-positive: the change is meant to stay in the subshell
     export TMPDIR="" TMP="$utr_temp" TEMP="$utr_temp"
     hook::under_temp_root "$utr_u"
   ); then
@@ -322,7 +319,7 @@ chmod +x "$RRP_DIR/cyg/cygpath"
 
 rrp_case() {
   local mode="$1" label="$2" file="$3" root="$4" want="$5" want_deg="$6" probe
-  # shellcheck disable=SC2031
+  # shellcheck disable=SC2031 # false-positive: the change is meant to stay in the subshell
   local bin="$mode" ostype="$OSTYPE"
   case "$mode" in
     cyg) ostype=msys ;;
@@ -447,7 +444,6 @@ wu_case "predicate rc 2 stops without accepting" "$WU_WORK/repo/a/b/c" "$WU_WORK
 wu_case "unresolvable ceiling fails closed" "$WU_WORK/repo/a/b/c" "" wu_mark_here first "" 1
 wu_case "empty start fails closed" "" "$WU_WORK/repo" wu_mark_here first "" 1
 wu_calls=""
-# shellcheck disable=SC2034
 wu_hit=""
 hook::walk_up_to wu_hit "$WU_WORK/repo/a/b/c" "$WU_WORK/repo" wu_never first
 if [[ "$wu_calls" != *"$WU_WORK"$'\n'* ]] && [[ "$wu_calls" == *"$WU_WORK/repo"$'\n'* ]]; then
@@ -456,12 +452,11 @@ else
   fail "walk_up_to ceiling bound: ${wu_calls//$'\n'/ }"
 fi
 wu_calls=""
-# shellcheck disable=SC2034
 wu_hit=""
 hook::walk_up_to wu_hit "$WU_WORK/repo/a" "" wu_never first
 if [[ -z "$wu_calls" ]]; then ok "walk_up_to: unresolvable ceiling walks nowhere"; else fail "walk_up_to: ${wu_calls//$'\n'/ }"; fi
 wu_calls=""
-# shellcheck disable=SC2034
+# shellcheck disable=SC2034 # false-positive: the sourced library sets and reads it by name
 wu_hit=""
 hook::walk_up_to wu_hit . "$WU_WORK/repo" wu_never first
 if [[ "$wu_calls" == "."$'\n' ]]; then ok "walk_up_to: start of . asks once"; else fail "walk_up_to .: ${wu_calls//$'\n'/ }"; fi

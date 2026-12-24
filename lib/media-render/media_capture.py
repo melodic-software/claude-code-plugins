@@ -1,22 +1,3 @@
-"""HTML -> PNG at a fixed size through Playwright for Python's Chromium, several pages at once (ADR 0103).
-
-capture(pages, width=1920, height=1080, scale=2, concurrency=4) -> [Path]
-  pages: [(html text, out png)]. Each page loads with JavaScript off and no network beyond data: URIs, waits for
-  fonts, and is shot at width x height CSS pixels times scale (3840x2160 by default).
-capture_checked(pages, viewport, concurrency=4) -> [(Path, problems)]
-  capture, plus the fit check of each page (viewport.band is required): problems lists every box or line of text in
-  <main> that lies outside <main>'s box (cut off by the frame, inside the caption band, or over the <header>), every
-  header part outside the header's area, and a <main> that reaches into the bottom band share of the frame. [] when
-  the page fits.
-paginate(jobs, viewport, concurrency=4) -> [[(start, stop)]]
-  jobs: [(render, total)], render(start, stop) -> html showing entries [start, stop) of a list of total entries.
-  Per job, the ranges that cover the list in order, each the longest that passes the fit check (at least one
-  entry, so an entry too big for any frame gets a frame of its own, which the fit check then reports).
-The fit check runs the browser's own layout from outside the page; the page's scripts stay off.
-CaptureError when Playwright is missing; ChromiumMissing (a CaptureError) when its Chromium is not downloaded yet.
-Both name the install command; install() runs it (INSTALL_ARGS after the Python executable).
-"""
-
 import asyncio
 import importlib.util
 import subprocess
@@ -113,7 +94,6 @@ async def _load(browser, html, width, height, scale):
 
 
 async def _shoot(browser, html, out, viewport, gate):
-    """(png, problems); no png when out is None, and no fit check (problems None) when band is None."""
     async with gate:
         context, page = await _load(
             browser, html, viewport.width, viewport.height, viewport.scale
@@ -156,8 +136,6 @@ async def _split(browser, render, total, viewport, gate):
 
 
 async def _balance(cuts, total, fits):
-    """The same number of frames with entries spread evenly, so no frame holds a lone tail entry;
-    the greedy cuts stand when an even frame would not fit."""
     if len(cuts) < 2:
         return cuts
     k = len(cuts)
@@ -202,8 +180,7 @@ def _run(work):
 
 
 def install(timeout):
-    """Download Playwright's Chromium headless shell for this Python."""
-    subprocess.run(  # noqa: S603  # fixed playwright install arguments
+    subprocess.run(  # noqa: S603  # false-positive: argument list, no shell; fixed playwright install arguments
         [sys.executable, *INSTALL_ARGS], check=True, timeout=timeout
     )
 

@@ -564,7 +564,6 @@ assert_exit "record-argv: a success recorded with no headers exits 0" 0 "$?"
 assert_eq "record-argv: and logs it as ok" ok "$(log_field 1 5)"
 
 if [[ -r $VECTORS ]] && command -v jq >/dev/null; then
-  # Every vector through decide() with the vectors' own fallbacks: 60 s, and 3600 s for an unknown primary limit.
   # shellcheck disable=SC2016 # expanded by the child bash
   out=$("$BASH" -c '
     source "$1" || exit 1

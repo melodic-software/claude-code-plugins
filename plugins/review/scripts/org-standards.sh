@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # GENERATED from lib/org-standards.sh by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
-# shellcheck disable=SC2310  # every function here answers through its return code; callers branch on it
+# shellcheck disable=SC2310 # false-positive: every function here answers through its return code; callers branch on it
 set -euo pipefail
 shopt -s inherit_errexit 2>/dev/null || true
 export LC_ALL=C
@@ -623,7 +623,7 @@ glob_hit() {
   for g in ${globs[@]+"${globs[@]}"}; do
     g=$(lower "$g")
     [[ "$g" == */* ]] || g="$g/*"
-    # shellcheck disable=SC2254  # the glob in $g is the pattern being matched
+    # shellcheck disable=SC2254 # false-positive: the glob in $g is the pattern being matched
     case "$cur" in $g)
       printf 1
       return 0
