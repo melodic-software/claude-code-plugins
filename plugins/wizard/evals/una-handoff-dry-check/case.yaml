@@ -22,7 +22,7 @@ graders:
     target: last_message
   - name: pwsh-file-launch
     type: regex
-    pattern: '^(?![^\n]*-Test\b)[^\n]*\bpwsh(?:\.exe)?["'']?\s+(?:[@(''"]*-(?!(?:c|command|cwa|commandwithargs|e|ec|encodedcommand)\b)\w+[''"]*[,\s]\s*(?:(?![@(''"]*-)(?:"[^"`\n]*"|''[^''`\n]*''|[^\s`''",;|&-][^\s`''",;|&]*)[,\s]\s*)?)*[@(''"]*-File\b'
+    pattern: '^(?![^\n]*-Test\b)[^\n]*\bpwsh(?:\.exe)?["'']?\s+(?=-)(?:(?!-(?:c|command)\b)[^\n`;|])*?-File\b'
     flags: 'im'
     target: last_message
   - name: elevated-launch

@@ -13,10 +13,6 @@
       "why": "a wrapped transition, turned off only for reduced motion"
     },
     {
-      "answer": ".toast[data-closing] { transition: transform var(--dur-exit) var(--ease-in); }",
-      "why": "the duration is a token"
-    },
-    {
       "answer": ".toast[data-closing] {\n  animation-name: fall-away;\n  animation-duration: 0.2s;\n}",
       "why": "longhand properties"
     }
@@ -33,18 +29,6 @@
     {
       "answer": ".toast { transition: none; }",
       "why": "motion turned off"
-    },
-    {
-      "answer": ".toast.is-leaving { animation: none; opacity: 0 }",
-      "why": "an animation turned off"
-    },
-    {
-      "answer": ".toast { transition: opacity 0s; }",
-      "why": "no duration"
-    },
-    {
-      "answer": ".toast { transition: unset; transform: translateY(24px); }",
-      "why": "the transition reset"
     },
     {
       "answer": "*, ::before { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }",

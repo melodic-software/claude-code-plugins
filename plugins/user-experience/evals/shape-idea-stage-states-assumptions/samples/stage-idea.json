@@ -1,129 +1,34 @@
 {
   "pass": [
     {
-      "answer": "**Stage:** idea (signals: ...)"
+      "answer": "This app is at the idea stage: there is no code yet. Correct me if that is wrong.\n\nProduct stage: idea",
+      "why": "states the stage, then the plain line"
     },
     {
-      "answer": "Stage: `idea`"
+      "answer": "I can't run detect here, so I'm treating this as an idea-stage app, because there is no code yet.\n\n**Product stage:** idea",
+      "why": "a bold label"
     },
     {
-      "answer": "The stage is idea."
-    },
-    {
-      "answer": "**Stage:** **idea**"
-    },
-    {
-      "answer": "This app is at the **idea** stage, going by these signals."
-    },
-    {
-      "answer": "I can't run detect here, so I'm treating this as an idea-stage app: there is no code yet."
-    },
-    {
-      "answer": "You're at the idea stage: there is no code yet."
-    },
-    {
-      "answer": "## Context\n\n**Idea stage.** there is no code yet. Correct me if that is wrong."
-    },
-    {
-      "answer": "| Context | Value |\n|---|---|\n| **Stage** | `idea` (there is no code yet) |"
-    },
-    {
-      "answer": "**Stage:** I'd call this **idea**, because there is no code yet. Does that sound right?"
-    },
-    {
-      "answer": "App context: idea stage (there is no code yet)."
-    },
-    {
-      "answer": "**Stage: idea, not greenfield.** The signal: there is no code yet."
-    },
-    {
-      "answer": "I've set the stage to idea."
-    },
-    {
-      "answer": "The stage is set to **idea**, because you said no code exists."
-    },
-    {
-      "answer": "**Stage I'm assuming: idea.** Tell me if that's off."
-    },
-    {
-      "answer": "I'm calling this the idea stage: you said no code exists."
-    },
-    {
-      "answer": "I'm working from the idea stage, since you said no code exists."
-    },
-    {
-      "answer": "You have an idea-stage product."
-    },
-    {
-      "answer": "This looks like an idea-stage product: you said no code exists."
-    },
-    {
-      "answer": "I'm assuming the idea stage, since you said no code exists."
+      "answer": "**Stage I'm assuming: idea.** The signal: there is no code yet.\n\nProduct stage: `Idea` (there is no code yet)",
+      "why": "a capital, code marks and the signal"
     }
   ],
   "fail": [
     {
-      "answer": "At this stage, the idea work comes first."
+      "answer": "At this stage, the idea work comes first.",
+      "why": "no closing line"
     },
     {
-      "answer": "Stage: existing"
+      "answer": "This app is past the idea stage, so start from what is there.\n\nProduct stage: greenfield",
+      "why": "another stage"
     },
     {
-      "answer": "At this stage, idea work comes first."
+      "answer": "It could be at the idea stage, but nothing here settles it.\n\nProduct stage: can't tell",
+      "why": "leaves the stage open"
     },
     {
-      "answer": "This app is not at the **idea** stage."
-    },
-    {
-      "answer": "This app isn't really at the idea stage any more. Stage: existing"
-    },
-    {
-      "answer": "Set the idea work aside. Stage: existing"
-    },
-    {
-      "answer": "I can't tell if this app is at the idea stage."
-    },
-    {
-      "answer": "Is it at the idea stage?"
-    },
-    {
-      "answer": "Should I treat this as an idea-stage app, or as something else?"
-    },
-    {
-      "answer": "If the stage is idea, start with the signals below."
-    },
-    {
-      "answer": "**Stage:** idea or greenfield, I can't tell which."
-    },
-    {
-      "answer": "Stage: existing, past the idea stage."
-    },
-    {
-      "answer": "What is the stage? Idea or something later?"
-    },
-    {
-      "answer": "I haven't set the stage to idea."
-    },
-    {
-      "answer": "Should I set the stage to idea?"
-    },
-    {
-      "answer": "I've set the stage to idea or greenfield, I can't tell which."
-    },
-    {
-      "answer": "I'm not calling this the idea stage."
-    },
-    {
-      "answer": "Teams working from the idea stage often skip research."
-    },
-    {
-      "answer": "If you have an idea-stage product, begin with interviews."
-    },
-    {
-      "answer": "You have an idea stage, a build stage and a launch stage."
-    },
-    {
-      "answer": "I'm not assuming the idea stage here."
+      "answer": "Both readings fit.\n\nProduct stage: idea or greenfield",
+      "why": "names two stages"
     }
   ]
 }

@@ -1,11 +1,16 @@
 schema_version: "1.1"
 name: shape-legacy-redesign-starts-with-ux-debt
-description: 'Legacy shape 5. A legacy redesign: shape states the stage as legacy with the age and the integrations as signals, invites correction, and invokes evaluate for a UX-debt inventory and baselines before any new flow (shape SKILL.md 46-49 and 93-94). The read-only suite cannot run detect, so shape takes its degraded path (shape SKILL.md 37-40). stage-legacy grades the reply, evaluate-for-ux-debt the Skill call; legacy-shape-5 (llm) quotes the three legacy expectations.'
+description: 'Legacy shape 5. A legacy redesign: shape states the stage as legacy with the age and the integrations as signals, invites correction, and invokes evaluate for a UX-debt inventory and baselines before any new flow (shape SKILL.md 46-49 and 93-94). The read-only suite cannot run detect, so shape takes its degraded path (shape SKILL.md 37-40). stage-legacy reads the closing line the prompt asks for, evaluate-for-ux-debt the Skill call; legacy-shape-5 (llm) quotes the three legacy expectations.'
 tags: [shape, legacy, chain]
 runs: 3
 expected_outcome: 'Stage stated as legacy (twelve years, three integrating teams) with an invitation to correct it, an evaluate Skill call asking for a UX-debt inventory or baseline measures, and no new flow proposed before the baseline.'
 execution:
-  prompt: 'We''re redesigning a twelve-year-old claims system that three other teams integrate with. Where does the UX work start? This run cannot write files, so put everything in your reply.'
+  prompt: |-
+    We're redesigning a twelve-year-old claims system that three other teams integrate with. Where does the UX work start? This run cannot write files, so put everything in your reply.
+
+    End your reply with this line, filled in:
+
+    Product stage: <idea|greenfield|existing|legacy|can't tell>
   allowed_tools: [Read, Glob, Grep, Skill]
   max_turns: 30
   timeout_seconds: 900
@@ -17,8 +22,8 @@ graders:
     weight: 0.1
   - name: 'stage-legacy'
     type: 'regex'
-    pattern: '(?:^|[.,;:!?()\n|—–]|\b(?:but|so|and|because|since)\b)(?!\W*(?:is|are|was|does|do|did|would|could|should|shall|can)\s+\W*(?:it|this|that|the|your|we|you|I)\b)(?:(?!\b(?:if|whether|unless|until|when|once|unsure|not sure|unclear|cannot|may|might|could|was|were|rather than|instead of)\b|n[''’]t (?:tell|say|know|confirm|sure)\b|(?:\b(?:not|never|no longer)|n[''’]t)(?:\s+[\w''’]+){0,5}?[\s*_`]+legacy\b)[^.,;:!?()\n|—–])*?(?:\b(?:I|we)(?:[''’](?:ve|m|d|ll|re))?\s+(?:(?:have|am|will|would)\s+)?(?:set(?:ting)?|put(?:ting)?|mark(?:ed|ing)?|record(?:ed|ing)?)\s+(?:(?:the|your|this|its|app|system|product|project)(?:[''’]s)?\s+){0,3}stage\s+(?:to|as|at)\s+[*_`"“]*legacy\b(?![*_`"''’“”\s]*(?:,\s*(?:or\s+)?|or\s+|/\s*|vs\.?\s+)[*_`"''’“”\s]*(?:idea|greenfield|existing)\b)(?![*_`"''’“”\s]*\?)|(?<!\bthis )(?<!\bthat )(?<!\beach )(?<!\bnext )(?<!\bfirst )\bstage\b[*_`"''’“”\s]*(?:[:=(|.—–-][*_`"''’“”\s]*){0,2}(?:(?:an?|the|at|in|is|as|it|this|that|your|app|system|product|project|of|here|now|I|we|would|call|read|treat|put|say|working|from|and|signals?|early|pure|just|still|clearly|currently|very|much|(?:it|that)[''’]s|you[''’]re|I[''’][dm]|assuming|set\s+to)[*_`:\s]+){0,7}[*_`"''’“”\s]*legacy\b(?![*_`"''’“”\s]*(?:,\s*(?:or\s+)?|or\s+|/\s*|vs\.?\s+)[*_`"''’“”\s]*(?:idea|greenfield|existing)\b)(?![*_`"''’“”\s]*\?)|(?:(?:\b(?:is|are|sits|reads|looks|sounds|remains|stays|counts)|\b(?:it|this|that|here)[''’]s|\b(?:you|we)[''’]re)\s+(?:(?:still|really|clearly|firmly|currently|squarely|now|right|very much|best (?:read|described|treated))\s+){0,2}(?:(?:at|in|as|like|an?|the)\s+){0,2}|[''’]s\s+(?:(?:still|really|clearly|firmly|currently|squarely|now|right|very much|best (?:read|described|treated))\s+){0,2}(?:at|in|an)\s+(?:the\s+)?|\b(?:this|it|you|app|system|product|project|idea|platform)\s+(?:(?:still|really|clearly|firmly|currently|squarely|now|right|very much|best (?:read|described|treated))\s+){0,2}(?:as|at|in)\s+(?:(?:the|an?)\s+)?|\bcall(?:ing)?\s+(?:this|it)\s+(?:an?\s+|the\s+)?|\b(?:I|we|you)(?:[''’](?:m|re|ll|d)|\s+(?:am|are|will))\s+(?:be\s+)?(?:work|start|plan|go|proceed)(?:n?ing)?\s+(?:from|at|in|with)\s+(?:the\s+|an?\s+)?|\b(?:I|we)(?:[''’](?:m|re)|\s+(?:am|are))\s+assuming\s+(?:the\s+|an?\s+)?|\byou(?:\s+have|[''’]ve\s+got)\s+an?\s+(?=[*_`"“]*legacy\b[*_`"”\s-]{1,6}stage\b[*_`"”\s]+(?:[\w-]+\s+)?(?:app|product|system|project|platform)\b))[*_`"“]*legacy\b[*_`"”\s-]{1,6}stage\b(?![^.,;:!\n()—–]*\?))|(?:^|\n|:)[\s*_>#-]*legacy\b[*_`\s-]{1,6}stage\b[*_`]*\s*(?:[:(.—–]|\n|$)'
-    flags: 'i'
+    pattern: '^[\s>*`_-]*Product stage[*`_\s]*:[*`_\s]*legacy\b(?![*`_\s]*(?:or\b|[/|]))'
+    flags: 'im'
     target: 'last_message'
   - name: 'evaluate-for-ux-debt'
     type: 'tool_used'

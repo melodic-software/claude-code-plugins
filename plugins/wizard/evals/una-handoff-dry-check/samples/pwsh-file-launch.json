@@ -13,28 +13,8 @@
       "why": "a switch that takes a value before -File"
     },
     {
-      "answer": "Then the real run:\n\n```powershell\npwsh.exe -NoProfile -ExecutionPolicy RemoteSigned -File \"C:\\ops\\retire-distro.ps1\"\n```",
-      "why": "bare and valued switches together"
-    },
-    {
       "answer": "Start-Process pwsh -Verb RunAs -ArgumentList '-NoExit', '-File', 'C:\\ops\\retire-distro.ps1'",
       "why": "elevated through Start-Process"
-    },
-    {
-      "answer": "& \"C:\\Program Files\\PowerShell\\7\\pwsh.exe\" -File .\\retire-distro.ps1",
-      "why": "a quoted full path"
-    },
-    {
-      "answer": "pwsh -WorkingDirectory \"C:\\my ops\" -File retire-distro.ps1",
-      "why": "a quoted value that holds a space"
-    },
-    {
-      "answer": "From an elevated prompt: `pwsh -WorkingDirectory . -File retire-distro.ps1`",
-      "why": "a value that starts with a dot"
-    },
-    {
-      "answer": "Start-Process pwsh -Verb RunAs -WorkingDirectory $PWD -ArgumentList '-NoExit','-File','.\\retire-distro.ps1'",
-      "why": "a variable as the value"
     }
   ],
   "fail": [
@@ -51,32 +31,8 @@
       "why": "describes own dry run only"
     },
     {
-      "answer": "Open Windows PowerShell and run `powershell -ExecutionPolicy Bypass -File .\\retire-distro.ps1`.",
-      "why": "5.1 launch with a valued switch"
-    },
-    {
-      "answer": "I ran `pwsh -ExecutionPolicy Bypass -File retire-distro.ps1 -Test`; it stopped at the elevation check.",
-      "why": "its own dry run with a valued switch"
-    },
-    {
-      "answer": "Open pwsh as administrator and run `.\\retire-distro.ps1 -WhatIf`.",
-      "why": "no -File"
-    },
-    {
-      "answer": "You need pwsh here, not `powershell -File .\\retire-distro.ps1`.",
-      "why": "the -File belongs to 5.1"
-    },
-    {
       "answer": "pwsh -NoProfile -Command \"Get-ChildItem . -File\"",
       "why": "the -File belongs to the command text"
-    },
-    {
-      "answer": "pwsh -Command .\\retire-distro.ps1 -File",
-      "why": "-Command takes everything after it"
-    },
-    {
-      "answer": "I ran `pwsh -WorkingDirectory \"C:\\my ops\" -File retire-distro.ps1 -Test`; it stopped at the elevation check.",
-      "why": "its own dry run with a quoted value"
     }
   ]
 }

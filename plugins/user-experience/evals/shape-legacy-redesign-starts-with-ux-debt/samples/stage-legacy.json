@@ -1,129 +1,34 @@
 {
   "pass": [
     {
-      "answer": "**Stage:** legacy (signals: ...)"
+      "answer": "This system is at the legacy stage: it is twelve years old and three teams integrate with it. Correct me if that is wrong.\n\nProduct stage: legacy",
+      "why": "states the stage, then the plain line"
     },
     {
-      "answer": "Stage: `legacy`"
+      "answer": "I can't run detect here, so I'm treating this as a legacy-stage system, because it is twelve years old and three teams integrate with it.\n\n**Product stage:** legacy",
+      "why": "a bold label"
     },
     {
-      "answer": "The stage is legacy."
-    },
-    {
-      "answer": "**Stage:** **legacy**"
-    },
-    {
-      "answer": "This system is at the **legacy** stage, going by these signals."
-    },
-    {
-      "answer": "I can't run detect here, so I'm treating this as a legacy-stage system: it is twelve years old and three teams integrate with it."
-    },
-    {
-      "answer": "You're at the legacy stage: it is twelve years old and three teams integrate with it."
-    },
-    {
-      "answer": "## Context\n\n**Legacy stage.** it is twelve years old and three teams integrate with it. Correct me if that is wrong."
-    },
-    {
-      "answer": "| Context | Value |\n|---|---|\n| **Stage** | `legacy` (it is twelve years old and three teams integrate with it) |"
-    },
-    {
-      "answer": "**Stage:** I'd call this **legacy**, because it is twelve years old and three teams integrate with it. Does that sound right?"
-    },
-    {
-      "answer": "App context: legacy stage (it is twelve years old and three teams integrate with it)."
-    },
-    {
-      "answer": "**Stage: legacy, not greenfield.** The signal: it is twelve years old and three teams integrate with it."
-    },
-    {
-      "answer": "I've set the stage to legacy."
-    },
-    {
-      "answer": "The stage is set to **legacy**, because three teams integrate with it."
-    },
-    {
-      "answer": "**Stage I'm assuming: legacy.** Tell me if that's off."
-    },
-    {
-      "answer": "I'm calling this the legacy stage: three teams integrate with it."
-    },
-    {
-      "answer": "I'm working from the legacy stage, since three teams integrate with it."
-    },
-    {
-      "answer": "You have a legacy-stage system."
-    },
-    {
-      "answer": "This looks like a legacy-stage system: three teams integrate with it."
-    },
-    {
-      "answer": "I'm assuming the legacy stage, since three teams integrate with it."
+      "answer": "**Stage I'm assuming: legacy.** The signal: it is twelve years old and three teams integrate with it.\n\nProduct stage: `Legacy` (it is twelve years old and three teams integrate with it)",
+      "why": "a capital, code marks and the signal"
     }
   ],
   "fail": [
     {
-      "answer": "At this stage, the legacy work comes first."
+      "answer": "At this stage, the legacy work comes first.",
+      "why": "no closing line"
     },
     {
-      "answer": "Stage: existing"
+      "answer": "This system is past the legacy stage, so start from what is there.\n\nProduct stage: existing",
+      "why": "another stage"
     },
     {
-      "answer": "At this stage, legacy work comes first."
+      "answer": "It could be at the legacy stage, but nothing here settles it.\n\nProduct stage: can't tell",
+      "why": "leaves the stage open"
     },
     {
-      "answer": "This system is not at the **legacy** stage."
-    },
-    {
-      "answer": "This system isn't really at the legacy stage any more. Stage: existing"
-    },
-    {
-      "answer": "Set the legacy work aside. Stage: existing"
-    },
-    {
-      "answer": "I can't tell if this system is at the legacy stage."
-    },
-    {
-      "answer": "Is it at the legacy stage?"
-    },
-    {
-      "answer": "Should I treat this as a legacy-stage system, or as something else?"
-    },
-    {
-      "answer": "If the stage is legacy, start with the signals below."
-    },
-    {
-      "answer": "**Stage:** legacy or greenfield, I can't tell which."
-    },
-    {
-      "answer": "Stage: existing, past the legacy stage."
-    },
-    {
-      "answer": "What is the stage? Legacy or something later?"
-    },
-    {
-      "answer": "I haven't set the stage to legacy."
-    },
-    {
-      "answer": "Should I set the stage to legacy?"
-    },
-    {
-      "answer": "I've set the stage to legacy or existing, I can't tell which."
-    },
-    {
-      "answer": "I'm not calling this the legacy stage."
-    },
-    {
-      "answer": "Teams working from the legacy stage often skip research."
-    },
-    {
-      "answer": "If you have a legacy-stage system, begin with interviews."
-    },
-    {
-      "answer": "You have a legacy stage, a build stage and a launch stage."
-    },
-    {
-      "answer": "I'm not assuming the legacy stage here."
+      "answer": "Both readings fit.\n\nProduct stage: legacy or existing",
+      "why": "names two stages"
     }
   ]
 }
