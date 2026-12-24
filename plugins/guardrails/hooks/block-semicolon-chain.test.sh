@@ -233,13 +233,8 @@ run_case "kill switch false disables the guard" 'npm test; git push' 0 Bash \
 rc=0
 bash "$HOOK" </dev/null >/dev/null 2>&1 || rc=$?
 assert_exit "empty stdin is a skip" 0 "$rc"
-rc=0
-bash "$HOOK" <<<'not json' >/dev/null 2>&1 || rc=$?
-assert_exit "invalid JSON fails closed" 2 "$rc"
-guard_invoke --hook "$HOOK" --payload "$(jq -n '{tool_name:"Bash",tool_input:{command:"ls\u0000 -la"}}')"
-assert_exit "NUL byte fails closed" 2 "$GUARD_RC"
-rc=0
-bash "$HOOK" <<<"$(command_json "npm test; git push $(printf 'x%.0s' {1..17000})")" >/dev/null 2>&1 || rc=$?
-assert_exit "over-length command skips" 0 "$rc"
+expect "invalid JSON fails closed" 2 --payload 'not json'
+expect "NUL byte fails closed" 2 --payload "$(nul_payload ls ' -la')"
+expect "over-length command skips" 0 --command "npm test; git push $(printf 'x%.0s' {1..17000})"
 
 report
