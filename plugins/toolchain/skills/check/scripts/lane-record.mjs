@@ -712,6 +712,7 @@ const USAGE = `Usage:
   node lane-record.mjs verify --record <file> --base <ref> [--ecosystem <id>] [--repo <dir>] [--lines <file>]
 write needs a --glob, and verify a globs list, unless the organization's record for <id> sets globs.
 Both refuse globs and any command that the organization's record sets; reference/ecosystem-org-record.sh finds it.
+Where that record cannot be read, a note says so and nothing is refused on its account.
 The assumed: lines come from --lines, else standard input. --repo must be the root of a git work tree.
 Each cited file is read at --base <ref>; write mode defaults to the merge-base with the default branch.
 Exit 0: written or verified. Exit 1: refused, nothing written. Exit 2: usage or I/O error.

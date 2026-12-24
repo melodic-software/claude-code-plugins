@@ -110,7 +110,10 @@ org_record_globs() {
 
 org_globs_match() {
   local glob files specs=()
-  while IFS= read -r glob; do specs+=(":(top)$glob" ":(top,glob)$glob"); done <<<"$2"
+  while IFS= read -r glob; do
+    [[ "$glob" == */* ]] || specs+=(":(top,glob)**/$glob")
+    specs+=(":(top)${glob#/}" ":(top,glob)${glob#/}")
+  done <<<"$2"
   for files in --cached --others; do
     [[ -z "$(org_git "$1" ls-files "$files" --exclude-standard -- "${specs[@]}" | head -n 1)" ]] || return 0
   done

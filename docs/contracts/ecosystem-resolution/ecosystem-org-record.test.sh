@@ -102,6 +102,18 @@ run
 expect "after that fix the other records are listed again" "0|bash cross-cutting go" "$RC|$(cut -f1 <<<"$OUT" | xargs)"
 rm "$CLONE/$RECORDS/zig.org.yaml" "$CLONE/$RECORDS/nim.org.yaml"
 
+printf 'globs: ["build.zig"]\n' >"$CLONE/$RECORDS/zig.org.yaml"
+: >"$WORK/repo/lib/build.zig"
+run zig
+expect "a bare file name matches in a subfolder" "0" "$RC"
+printf 'globs: ["/build.zig"]\n' >"$CLONE/$RECORDS/zig.org.yaml"
+run zig
+expect "a leading slash means the root only" "1" "$RC"
+mv "$WORK/repo/lib/build.zig" "$WORK/repo/build.zig"
+run zig
+expect "and matches there" "0" "$RC"
+rm "$WORK/repo/build.zig" "$CLONE/$RECORDS/zig.org.yaml"
+
 git config --global ghq.root "$WORK/ghq"
 standards "$WORK/ghq/github.com/acme/standards"
 run bash
