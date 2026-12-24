@@ -105,7 +105,7 @@ assert_exit "attended: git reset --hard is refused" 2 "$ROW_RC"
 export CLAUDE_CODE_SESSION_ATTENDED=0
 
 event_identity_reads() {
-  grep -nE 'hook_event_name|command_name|command_source|invoked_by' "$@" || true
+  grep -HnE 'hook_event_name|command_name|command_source|invoked_by' "$@" || true
 }
 printf 'ev=$(jq -r .hook_event_name)\n' >"$TEST_TMPDIR/reads-event.sh"
 printf 'src=$(jq -r .command_source)\n' >"$TEST_TMPDIR/reads-source.sh"
@@ -118,10 +118,10 @@ for f in "$HOOK_DIR"/*.sh "$HOOK_DIR"/*.mjs "$PLUGIN_DIR"/lib/powershell/*; do
   [[ "$f" == *.test.* || "$f" == */guardrails-test-helpers.sh ]] && continue
   loaded+=("$f")
 done
-REWRITE_EVENT_READ_RE="/(block-foreground-wait|block-pr-poller)\\.sh:[0-9]+:[[:space:]]*hook::jq_fields \"\\\$INPUT\" '\\.hook_event_name'"
-assert_eq "each rewriting guard reads the event once" "2" \
-  "$(event_identity_reads "$HOOK_DIR/block-foreground-wait.sh" "$HOOK_DIR/block-pr-poller.sh" | grep -cE "$REWRITE_EVENT_READ_RE")"
-REWRITE_EVENT_DECL_RE='/guard-requires\.sh:[0-9]+:[[:space:]]*\["(block-foreground-wait|block-pr-poller)"\]='
+REWRITE_EVENT_READ_RE="/block-foreground-wait\\.sh:[0-9]+:[[:space:]]*hook::jq_fields \"\\\$INPUT\" '\\.hook_event_name'"
+assert_eq "the rewriting guard reads the event once" "1" \
+  "$(event_identity_reads "$HOOK_DIR/block-foreground-wait.sh" | grep -cE "$REWRITE_EVENT_READ_RE")"
+REWRITE_EVENT_DECL_RE='/guard-requires\.sh:[0-9]+:[[:space:]]*\["block-foreground-wait"\]='
 assert_silent "no other hook script or library reads the event or skill identity fields" \
   "$(event_identity_reads "${loaded[@]}" | grep -vE "$REWRITE_EVENT_READ_RE" | grep -vE "$REWRITE_EVENT_DECL_RE")"
 

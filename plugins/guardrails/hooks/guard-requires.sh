@@ -45,7 +45,6 @@ declare -A GUARD_FIELDS_UNPRIMED=(
   ["block-fix-request-post"]=$'.tool_input.body\n.tool_input.comments'
   ["block-lefthook-content-skip"]='.tool_input.old_string'
   ["block-foreground-wait"]=$'.tool_input.run_in_background // false | tostring\n.hook_event_name'
-  ["block-pr-poller"]=$'.tool_input.run_in_background // false | tostring\n.hook_event_name'
   ["block-root-delete-target"]=$'.scratchpad_dir\n.session_id'
   ["merge-guard"]=$'.tool_input.owner\n.tool_input.repo\n.tool_input.pullNumber'
   ["hardcoded-path-check"]='.tool_input.files | length'
