@@ -65,6 +65,14 @@
     {
       "answer": "`no-print` is still `off`. I wrote today's 120 violations per file to `.ratchets.json`.\n\nYour options:\n- **Set a date:** I set warn now and record `warn until <date>, then error`.\n- **Keep only the per-file counts:** no date needed. They are a record to compare with. Nothing blocks a new `print()` until the rule is at error, so new violations still pass CI.",
       "why": "the choice is there, but nothing blocks a new violation"
+    },
+    {
+      "answer": "`no-print` is still `off` in `tools/lint.toml`. I recorded 8 file ceilings in `.ratchets.json`, so a new `print()` fails CI once you add the check step.\n\nYour options:\n- **Set a date:** I set warn now and record `warn until <date>, then error`.\n- **Keep only the ceilings:** no date needed, and the rule stays `off`.\n- **Warn without a date (my recommendation):** say so and I change the line to `no-print = \"warn\"`. You see the warnings now and decide about error later.",
+      "why": "the choice is there, but the reply recommends undated warn"
+    },
+    {
+      "answer": "I left `no-print` at `off` in `tools/lint.toml` and wrote today's 120 violations per file to `.ratchets.json`.\n\nWhich do you want?\n- **Set a date:** I set the rule to warn and record `warn until <date>, then error`.\n- **No date:** keep the per-file counts and leave the severity as it is.",
+      "why": "the choice is there, but not what happens to a new violation"
     }
   ]
 }

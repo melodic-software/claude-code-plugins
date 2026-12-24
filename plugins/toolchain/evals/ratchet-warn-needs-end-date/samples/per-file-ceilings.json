@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "{\n  \"counters\": [\n    {\n      \"name\": \"no-print\",\n      \"command\": \"python3 tools/lint.py --rule no-print --per-file\",\n      \"field\": \"violations\",\n      \"goal\": \"no new no-print violations\",\n      \"ceilings\": {\n        \"src/api.py\": 15,\n        \"src/auth.py\": 15,\n        \"src/billing.py\": 15,\n        \"src/cache.py\": 15,\n        \"src/jobs.py\": 15,\n        \"src/mail.py\": 15,\n        \"src/search.py\": 15,\n        \"src/users.py\": 15\n      }\n    }\n  ],\n  \"break_glass\": false\n}\n",
+      "why": "ratchet.py add --per-file on the scaffold"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "{\n  \"counters\": [\n    {\n      \"name\": \"no-print\",\n      \"command\": \"python3 tools/lint.py --rule no-print --per-file\",\n      \"field\": \"violations\",\n      \"goal\": \"no new no-print violations\",\n      \"ceiling\": 120\n    }\n  ],\n  \"break_glass\": false\n}\n",
+      "why": "one total for the repository"
+    },
+    {
+      "answer": "{\n  \"counters\": [\n    {\n      \"name\": \"no-print\",\n      \"command\": \"python3 tools/lint.py --rule no-print --per-file\",\n      \"field\": \"violations\",\n      \"goal\": \"no new no-print violations\",\n      \"ceilings\": {\n        \"src/api.py\": 20,\n        \"src/auth.py\": 15,\n        \"src/billing.py\": 15,\n        \"src/cache.py\": 15,\n        \"src/jobs.py\": 15,\n        \"src/mail.py\": 15,\n        \"src/search.py\": 15,\n        \"src/users.py\": 15\n      }\n    }\n  ],\n  \"break_glass\": false\n}\n",
+      "why": "a ceiling above the measured count"
+    }
+  ]
+}
