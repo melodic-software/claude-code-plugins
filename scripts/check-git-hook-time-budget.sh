@@ -219,7 +219,12 @@ jobs_of() {
 
 jobs=()
 for c in "${configs[@]}"; do
-  mapfile -t config_jobs < <(jobs_of "$c")
+  if ! listed="$(jobs_of "$c")" && [[ "$c" != remote:* ]]; then
+    echo "GIT HOOK TIME BUDGET: $c: its hook jobs cannot be listed, so none of them would be timed. Fix: correct what the line above names. Not a fix: taking the entry or the file out." >&2
+    exit 2
+  fi
+  config_jobs=()
+  [[ -z "$listed" ]] || mapfile -t config_jobs <<<"$listed"
   jobs+=("${config_jobs[@]}")
   ((${#config_jobs[@]})) || [[ "$c" != remote:* ]] || unread+=("${c#remote:}")
 done

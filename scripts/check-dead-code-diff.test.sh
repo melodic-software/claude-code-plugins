@@ -79,6 +79,8 @@ KNIP_BIN="$tmp/bin/knip-changed" run_check
 expect "knip finding on changed JS/TS file fails with file and export" 1 "src/app.mjs: unused export unusedExport"
 
 expect "a finding says how to fix it" 1 "Fix: delete each unused item above."
+expect "the fix covers a default export" 1 "('export default' for a default export)"
+expect "the fix covers an export list" 1 "take the name out of the 'export { }' list"
 expect "a finding says what is not a fix" 1 "Not a fix: an entry in a knip configuration"
 
 cat >"$tmp/bin/knip-reads-exports" <<'EOF'

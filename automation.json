@@ -57,7 +57,7 @@
         },
         "knip": {
           "enabled": false,
-          "reason": "outside-limit: the dead-code-diff gate of this repository runs knip on every change: https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/check-dead-code-diff.sh"
+          "reason": "outside-limit: most scripts here are started by path, so knip calls them unused files; the dead-code-diff gate runs knip on the exports and types of each changed file instead: https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/check-dead-code-diff.sh"
         },
         "osv-scanner": {
           "mode": "auto"

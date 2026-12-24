@@ -171,7 +171,7 @@ else
     done <<<"$raw_findings"
     if [[ -n "$findings" ]]; then
       printf '%s' "$findings" >&2
-      echo "Fix: delete each unused item above. If its own file uses an export or type, delete only the word 'export'. If other code should use the item, import it there. For a duplicate, keep one of the names and import that one everywhere. Not a fix: an entry in a knip configuration, a knip tag such as @public, or an import that nothing needs." >&2
+      echo "Fix: delete each unused item above. If its own file still uses an export or type, keep the code and only stop exporting it: delete the word 'export' before a declaration ('export default' for a default export), or take the name out of the 'export { }' list. If other code should use the item, import it there. For a duplicate, keep one of the names and import that one everywhere. Not a fix: an entry in a knip configuration, a knip tag such as @public, or an import that nothing needs." >&2
       rc=1
     else
       echo "dead-code-diff (knip): ${#js_files[@]} JS/TS file(s) checked, 0 findings."

@@ -127,8 +127,8 @@ pre-commit:
     - name: secret-scan
       script: secrets.sh
 YAML
-cat >"$slices/nested/pipeline.yaml" <<'YAML'
-extends: [../commit-message.yaml]
+cat >"$slices/pipeline.yaml" <<'YAML'
+extends: [nested/commit-message.yaml]
 pre-commit:
   jobs:
     - name: pipeline
@@ -142,18 +142,34 @@ pre-commit:
                 - name: format-shell
                   script: format-shell.sh
 YAML
-printf '%s\n' 'pre-push:' '  jobs:' '    - name: scan' '      script: scan.sh' >"$slices/commit-message.yaml"
+printf '%s\n' 'pre-push:' '  jobs:' '    - name: scan' '      script: scan.sh' >"$slices/nested/commit-message.yaml"
 cat >"$slices/default.yaml" <<'YAML'
 extends:
   - secrets.yaml  # first
   # then the rest
-  - "nested/pipeline.yaml"
+  - "pipeline.yaml"
 YAML
 listed="$(standards_cache::hook_jobs default "$slices/default.yaml")"
 same "hook_jobs lists the same jobs for a file that extends others as for those files" "$listed" \
-  "$(for slice in secrets.yaml nested/pipeline.yaml; do standards_cache::hook_jobs default "$slices/$slice"; done)"
+  "$(for slice in secrets.yaml pipeline.yaml; do standards_cache::hook_jobs default "$slices/$slice"; done)"
 same "hook_jobs follows extends in block and flow lists, at every level" \
   "$(cut -d $'\037' -f 2,3 <<<"$listed" | tr '\037' ' ')" $'pre-commit secret-scan\npre-commit format-shell\npre-push scan'
+
+mkdir -p "$slices/plugins/one" "$slices/plugins/.two"
+printf '%s\n' 'extends: ["plugins/*/hooks.yml"]' >"$slices/by-glob.yaml"
+printf '%s\n' 'extends: [secrets.yaml]' >"$slices/plugins/one/hooks.yml"
+printf '%s\n' 'pre-push:' '  jobs:' '    - name: two' '      script: two.sh' >"$slices/plugins/.two/hooks.yml"
+same "hook_jobs reads every file that a glob in extends matches, and nested names from the folder of the first file" \
+  "$(standards_cache::hook_jobs glob "$slices/by-glob.yaml" | cut -d $'\037' -f 2,3 | tr '\037' ' ')" $'pre-push two\npre-commit secret-scan'
+
+printf '%s\n' 'extends: ["*.yaml"]' >"$slices/plugins/loop.yaml"
+if listed="$(standards_cache::hook_jobs loop "$slices/plugins/loop.yaml" 2>"$TMP/err")"; then
+  fail "hook_jobs should fail when a file extends itself, got: $listed"
+elif [[ "$(<"$TMP/err")" == *"loop.yaml more than once"*"Fix: "*"Not a fix: "* ]]; then
+  ok "hook_jobs stops and names the file when extends loads one twice"
+else
+  fail "hook_jobs on a file that extends itself said [$(<"$TMP/err")]"
+fi
 
 printf '%s\n' 'extends:' '  - secrets.yaml' '  - gone.yaml' >"$slices/broken.yaml"
 if listed="$(standards_cache::hook_jobs broken "$slices/broken.yaml" 2>"$TMP/err")"; then

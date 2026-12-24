@@ -88,19 +88,41 @@ standards_cache::_extends() {
 }
 
 standards_cache::hook_jobs() {
-  local cfg="$1" file="$2" all own extended
-  own="$(standards_cache::_own_jobs "$cfg" "$file")" || return 1
-  all="${own:+$own$'\n'}"
-  while IFS= read -r extended; do
-    if [[ ! -f "${file%/*}/$extended" ]]; then
-      echo "$file: extends names $extended, but ${file%/*} has no such file, so the hook jobs cannot be listed. Fix: correct the name if the file moved, or use a checkout that has it. Not a fix: taking a file that still exists out of extends." >&2
+  local cfg="$1" root="${2%/*}" all="" own names name file matches
+  local -a pending=("$2") matched found
+  local -A read_files=()
+  while ((${#pending[@]})); do
+    file="${pending[0]}"
+    pending=("${pending[@]:1}")
+    if [[ -n "${read_files[$file]:-}" ]]; then
+      echo "$2: extends loads $file more than once, which Lefthook refuses, so the hook jobs cannot be listed. Fix: name each file in one extends list only. Not a fix: a copy of the file under another name." >&2
       return 1
     fi
-    own="$(standards_cache::hook_jobs "$cfg" "${file%/*}/$extended")" || return 1
+    read_files[$file]=1
+    own="$(standards_cache::_own_jobs "$cfg" "$file")" || return 1
     all+="${own:+$own$'\n'}"
-  done < <(standards_cache::_extends "$file")
+    names="$(standards_cache::_extends "$file")" || return 1
+    found=()
+    while IFS= read -r name; do
+      [[ -n "$name" ]] || continue
+      if ! matches="$(standards_cache::_extended_files "$root" "$name")"; then
+        echo "$file: extends names $name, but no file under $root matches it, so the hook jobs cannot be listed. Lefthook reads every name from that folder, also in a nested file. Fix: correct the name if the file moved, or use a checkout that has it. Not a fix: taking a file that still exists out of extends." >&2
+        return 1
+      fi
+      mapfile -t matched <<<"$matches"
+      found+=("${matched[@]}")
+    done <<<"$names"
+    pending=("${found[@]}" "${pending[@]}")
+  done
   printf '%s' "$all"
 }
+
+standards_cache::_extended_files() (
+  shopt -s dotglob
+  pattern="$2"
+  [[ "$pattern" == /* ]] || pattern="$1/$pattern"
+  matches="$(compgen -G "$pattern")" && sort <<<"$matches"
+)
 
 standards_cache::_own_jobs() {
   awk -v cfg="$1" -f "$_standards_cache_dir/standards-cache-hook-jobs.awk" "$2"
