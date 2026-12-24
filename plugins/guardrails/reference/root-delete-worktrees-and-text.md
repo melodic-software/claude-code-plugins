@@ -25,7 +25,8 @@ limits.
 - The worktree and its git folder belong to the user who runs the session. The guard turns off the
   filter programs of the git configuration, so its check starts none of them. A file that a filter
   changes, such as a Git LFS file, can then count as modified when its timestamp changed, and the
-  delete is refused.
+  delete is refused. The check also fetches nothing, so the delete is refused when git needs an
+  object that a partial clone does not hold.
 - Nothing before the delete can move other files into the folder: no `mv`, `ln`, `mount`, `sudo`,
   `git stash pop`, `git mv` or `git worktree move`, and no such command in a loop or a function.
 - A path that does not exist yet passes, because the command itself then makes it.
@@ -50,7 +51,8 @@ themselves and the names that start with `claude` stay refused.
 when every way to the delete needs the name. The delete passes in a folder where a delete of the
 content would pass, even when the folder holds a `.git`. It stays refused when the name can match
 `.git`, a folder that git keeps in it (`hooks`, `objects`, `refs` and others) or the start folder,
-and when it selects anything in a `.git` below the start folder, such as a branch of that name.
+and when it selects anything in a `.git` below the start folder, such as a branch of that name, or
+in a `.work/reaped` recovery store there.
 Directly in `/tmp` or `/var/tmp`, `-maxdepth 1 -name 'x*'` is judged like `rm -rf /tmp/x*`.
 
 ## Backticks in a Python or Node program

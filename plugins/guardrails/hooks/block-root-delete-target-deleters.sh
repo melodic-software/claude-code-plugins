@@ -43,8 +43,9 @@ rdt_outside_git_folder() {
 
 # shellcheck disable=SC2034 # false-positive: RDT_FIND_PATS is read by rdt_git_match_to in own-folders.sh
 rdt_find_by_name() {
-  local j not=0 named=0 every=1 acted=0 depth=0 begun=0 group_not=0 outer_named=0 outer_every=1 deleter=0 start="${2%/}" pattern
+  local j not=0 named=0 every=1 acted=0 depth=0 begun=0 group_not=0 outer_named=0 outer_every=1 deleter=0 start="$2" pattern
   local -a pats=()
+  while [[ "$start" == ?*/ ]]; do start="${start%/}"; done
   start="${start##*/}"
   RDT_FIND_NAME=""
   for ((j = $1 + 1; j < n; j++)); do

@@ -6,7 +6,7 @@ RDT_AB=""
 trap 'rm -rf "$TEST_TMPDIR" "$RDT_AB"' EXIT
 # shellcheck source=block-root-delete-target-fixtures.sh
 source "$HOOK_DIR/block-root-delete-target-fixtures.sh"
-unset CLAUDE_CONFIG_DIR
+unset CLAUDE_CONFIG_DIR GIT_SSH GIT_SSH_COMMAND
 
 rdt_allowed_roots_fixture
 RDT_G="$RDT_AB/trees"
@@ -25,6 +25,13 @@ if ! rdt_git "$RDT_S" branch topic-one || ! rdt_repo "$RDT_S/nested/repo" || ! r
   echo "FAIL: the branches of this test could not be created"
   exit 1
 fi
+for rdt_n in .work/reaped/2026/a.tar.gz nested/repo/.work/reaped/b.zip plain/.work/reaped/c.whl; do
+  mkdir -p "$RDT_S/${rdt_n%/*}" && echo r >"$RDT_S/$rdt_n" || exit 1
+done
+rdt_git "$RDT_G/two" worktree add -q "$RDT_G/relative" -b relative && mkdir -p "$RDT_G/relative/.work/x" "$RDT_G/relative/new" &&
+  echo n >"$RDT_G/relative/new/n" || exit 1
+realpath --relative-to="$RDT_G/two/.git/worktrees/relative" "$RDT_G/relative/.git" >"$RDT_G/two/.git/worktrees/relative/gitdir" || exit 1
+printf 'gitdir: ../two/.git/worktrees/relative\n' >"$RDT_G/relative/.git"
 jq -n --arg d "$RDT_G" '{permissions: {additionalDirectories: ["relative", "/", "~", $d]}}' >"$RDT_AH/.claude/settings.json"
 
 rdt_added() { expect_both "own folders: $1" "$2" --cwd "$RDT_S" --command "${3//@/$RDT_G}" -- "HOME=$RDT_AH" "${@:4}"; }
@@ -34,6 +41,8 @@ done <<'EOF'
 0|an ignored folder after a cd|cd @/two && rm -rf .work/arms && ls
 0|an ignored folder beside other work|cd @/two; rm -rf .venv; git status --short
 0|an ignored folder in a linked worktree|rm -rf @/linked/.work/x
+0|an ignored folder in a linked worktree with relative links|rm -rf @/relative/.work/x
+2|an untracked folder in a linked worktree with relative links|rm -rf @/relative/new
 0|an unchanged tracked folder|rm -rf @/two/src
 0|a folder that the command itself makes|mkdir -p @/two/.work/b; cp a @/two/.work/b; rm -rf @/two/.work/b
 0|a path in a worktree that does not exist yet|git worktree add @/later; rm -rf @/later/.work
@@ -75,6 +84,13 @@ done <<'EOF'
 2|a branch of a repository below the start folder|find nested -name topic-two -delete
 2|a branch by name handed to xargs|find . -name topic-one \| xargs rm -rf
 0|a branch name below a folder without git data|find src -name topic-one -delete
+2|an archive of the recovery store by a pattern|find . -name '*.tar.gz' -delete
+2|an archive of the recovery store handed to xargs|find . -name '*.tar.gz' \| xargs rm -rf
+2|a folder of the recovery store by name|find .work -name 2026 -exec rm -rf {} +
+2|the recovery store of a repository below the start folder|find nested -name '*.zip' -delete
+0|a pattern that selects nothing in the recovery store|find . -name '*.rar' -delete
+0|a pattern of the recovery store below another folder|find src -name '*.tar.gz' -delete
+0|a folder named like the recovery store in no repository root|find plain -name '*.whl' -delete
 2|a git folder beside a selected file|find . -name package.json -execdir rm -rf .git \;
 2|the git folder of a selected folder|find . -name proj -exec rm -rf {}/.git \;
 2|the parent of a selected folder|find . -name x -exec rm -rf {}/.. \;
@@ -100,6 +116,8 @@ done <<'EOF'
 2|entries of the temp folder in any letter case|find /tmp -maxdepth 1 -iname 'my-round-4*' -exec rm -rf {} +
 2|a deeper name below the temp folder|find /tmp -maxdepth 2 -name 'my-round-4*' -exec rm -rf {} +
 2|a pattern that also selects the start folder|find @/two -name 'tw*' -exec rm -rf {} +
+2|a pattern that selects the start folder behind a slash|find ../session/ -name 'sess*' -exec rm -rf {} +
+2|a pattern that selects the start folder behind two slashes|find ../session// -name 'sess*' -exec rm -rf {} +
 2|a pattern that selects the current folder|find . -name '?' -exec rm -rf {} +
 0|a cache folder|rm -rf ~/.cache/mine.abc1
 0|a folder of the npx cache|rm -rf ~/.npm/_npx/b040de3f
@@ -117,6 +135,18 @@ done <<'EOF'
 EOF
 rdt_added 'a cache variable that names the home folder' 2 'rm -rf ~/notes' "XDG_CACHE_HOME=$RDT_AH"
 rdt_added 'a cache variable that names a folder' 0 "rm -rf $RDT_AB/xdg/mine" "XDG_CACHE_HOME=$RDT_AB/xdg"
+
+rdt_repo "$RDT_G/partial" || exit 1
+printf '#!/usr/bin/env bash\necho ran >>"%s"\nexit 1\n' "$TEST_TMPDIR/ssh-ran" >"$TEST_TMPDIR/ssh"
+chmod +x "$TEST_TMPDIR/ssh"
+rdt_n=$(git -C "$RDT_G/partial" rev-parse 'HEAD^{tree}') && rm -f "$RDT_G/partial/.git/objects/${rdt_n:0:2}/${rdt_n:2}" || exit 1
+for rdt_n in core.repositoryformatversion=1 extensions.partialClone=origin remote.origin.promisor=true \
+  remote.origin.url=ssh://host.invalid/x protocol.ssh.allow=always "core.sshCommand='$TEST_TMPDIR/ssh'"; do
+  git -C "$RDT_G/partial" config "${rdt_n%%=*}" "${rdt_n#*=}" || exit 1
+done
+rdt_added 'a repository whose objects are missing' 2 'rm -rf @/partial/.work/arms'
+assert_eq "own folders: the guard fetches no missing object" "" "$(cat "$TEST_TMPDIR/ssh-ran" 2>/dev/null)"
+
 printf '{' >"$RDT_AH/.claude/settings.json"
 rdt_added 'an unreadable settings file grants nothing' 2 'rm -rf @/two/.venv'
 mkdir -p "$RDT_S/.claude"

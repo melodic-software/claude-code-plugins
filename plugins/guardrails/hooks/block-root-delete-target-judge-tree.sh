@@ -373,7 +373,7 @@ rdt_filters_off() {
 # shellcheck disable=SC2034 # false-positive: RDT_BOUND_UNSET is read by rdt_bounded_to in resolve.sh
 rdt_worktree_git_to() {
   local __wg_dest="$1" __wg_gd="$2" __wg_w="$3" __wg_left __wg_rc=0
-  local -x LC_ALL=C
+  local -x LC_ALL=C GIT_NO_LAZY_FETCH=1 GIT_ALLOW_PROTOCOL=""
   local RDT_BOUND_UNSET=(GIT_CONFIG GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE
     GIT_CEILING_DIRECTORIES GIT_DISCOVERY_ACROSS_FILESYSTEM GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS)
   shift 3

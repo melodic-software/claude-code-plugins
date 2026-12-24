@@ -56,7 +56,7 @@ rdt_in_added_dir() {
 }
 
 rdt_repository_to() {
-  local __rr_d="${3%/*}" __rr_line
+  local __rr_d="${3%/*}" __rr_line __rr_gd
   printf -v "$1" ''
   while [[ -n "$__rr_d" && ! -e "$__rr_d/.git" && ! -L "$__rr_d/.git" ]]; do __rr_d="${__rr_d%/*}"; done
   [[ -n "$__rr_d" ]] || return 0
@@ -66,10 +66,12 @@ rdt_repository_to() {
     return 0
   fi
   rdt_read_line_to __rr_line "$__rr_d/.git" && [[ "$__rr_line" == "gitdir: "?* ]] || return 1
-  __rr_line="${__rr_line#gitdir: }"
-  rdt_is_abs "$__rr_line" || __rr_line="$__rr_d/$__rr_line"
-  printf -v "$2" '%s' "$__rr_line"
-  rdt_read_line_to __rr_line "$__rr_line/gitdir" && [[ "$__rr_line" -ef "$__rr_d/.git" ]]
+  __rr_gd="${__rr_line#gitdir: }"
+  rdt_is_abs "$__rr_gd" || __rr_gd="$__rr_d/$__rr_gd"
+  printf -v "$2" '%s' "$__rr_gd"
+  rdt_read_line_to __rr_line "$__rr_gd/gitdir" || return 1
+  rdt_is_abs "$__rr_line" || __rr_line="$__rr_gd/$__rr_line"
+  [[ "$__rr_line" -ef "$__rr_d/.git" ]]
 }
 
 # shellcheck disable=SC2154 # false-positive: COMMAND is set by block-root-delete-target.sh
@@ -92,16 +94,21 @@ rdt_may_move_in() {
 # shellcheck disable=SC2154 # false-positive: RDT_FIND_PATS is set by rdt_find_by_name in block-root-delete-target-deleters.sh
 rdt_git_match_to() {
   local __gm_left __gm_rc=0 __gm_p __gm_list __gm_hit __gm_part
-  local -a __gm_names=() __gm_parts=()
+  local -a __gm_names=() __gm_parts=() __gm_stores=()
   printf -v "$1" ''
   [[ -d "$2" ]] || return 1
   for __gm_p in ${RDT_FIND_PATS[@]+"${RDT_FIND_PATS[@]}"}; do __gm_names+=(${__gm_names[@]+-o} -iname "$__gm_p"); done
   ((${#__gm_names[@]})) || return 1
   rdt_remaining_to __gm_left
-  rdt_bounded_to __gm_list "$__gm_left" find "$2" \( -ipath '*/.git/*' \( "${__gm_names[@]}" \) -print -quit \) -o \( -iname .git -print \) || __gm_rc=$?
+  rdt_bounded_to __gm_list "$__gm_left" find "$2" \( -ipath '*/.git/*' \( "${__gm_names[@]}" \) -print -quit \) \
+    -o \( -iname .git -print \) -o \( -ipath '*/.work/reaped' -print \) || __gm_rc=$?
   ((__gm_rc == 124)) && rdt_block "too-slow"
   while IFS= read -r __gm_hit; do
     [[ -n "$__gm_hit" ]] || continue
+    if [[ "${__gm_hit,,}" == */.work/reaped ]]; then
+      ! rdt_reaped_store "$__gm_hit" || __gm_stores+=("$__gm_hit")
+      continue
+    fi
     __gm_part="${__gm_hit#"$2"/}"
     IFS=/ read -ra __gm_parts <<<"${__gm_part,,}"
     for __gm_part in "${__gm_parts[@]}"; do
@@ -113,7 +120,13 @@ rdt_git_match_to() {
       done
     done
   done <<<"$__gm_list"
-  return 1
+  ((${#__gm_stores[@]})) || return 1
+  rdt_remaining_to __gm_left
+  __gm_rc=0
+  rdt_bounded_to __gm_hit "$__gm_left" find "${__gm_stores[@]}" -mindepth 1 \( "${__gm_names[@]}" \) -print -quit || __gm_rc=$?
+  ((__gm_rc == 124)) && rdt_block "too-slow"
+  [[ -n "$__gm_hit" ]] || return 1
+  printf -v "$1" '%s' "$__gm_hit"
 }
 
 # shellcheck disable=SC2154 # false-positive: c, k, p, targets and tw belong to rdt_judge_pending, which calls this
