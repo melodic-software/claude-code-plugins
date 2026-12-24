@@ -94,6 +94,11 @@ $CheckBody = {
                     held_by           = $basis
                 })
         }
+        $truncatedIds = @($upgrades | ForEach-Object { "$($_.id)" } | Where-Object { $_.EndsWith([char]0x2026) })
+        $maybeHeldIds = @($truncatedIds | Where-Object {
+                $prefix = $_.TrimEnd([char]0x2026)
+                @($locked.Keys | Where-Object { $_.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
+            })
         $heldSuffix = $held.Count -gt 0 ? " $($held.Count) held by a winget pin or version lock, not counted." : ''
 
         $nonConformingCount = @($upgrades | Where-Object { $_.id -notmatch '\.' }).Count
@@ -223,8 +228,16 @@ $CheckBody = {
                 "is left out of the trend: $($lockErrors -join '; ')")
         }
 
+        if ($truncatedIds.Count -gt 0) {
+            $notes.Add("Upgrade ids truncated by winget, so a CISA KEV entry, pin or lock for the full id " +
+                "is not matched: $($truncatedIds -join ', ').")
+        }
+        if ($maybeHeldIds.Count -gt 0) {
+            $notes.Add("A pin or lock may hold $($maybeHeldIds -join ', '), so upgrades_count is left out of the trend.")
+        }
+
         $detail = @{
-            upgrades_count          = $lockErrors.Count -gt 0 ? $null : $behind.Count
+            upgrades_count          = ($lockErrors.Count + $maybeHeldIds.Count) -gt 0 ? $null : $behind.Count
             held_count              = $held.Count
             kev_match_count         = $kevMatches.Count
             kev_upgrade_count       = $kevUpgradeCount

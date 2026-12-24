@@ -2,7 +2,7 @@
 """Source-in: the one decode path for a video, a frame folder or a rotoscope work dir, the repeat-drawing rule, and
 the gray modes every measure reads.
 
-  probe(video)         -> (w, h, [pts_time, ...]) of the first video stream
+  probe(video)         -> (w, h, [pts_time, ...]) of the first video stream, w and h as displayed
   frames(film, fps)    yield (rgb, t) for every stored frame (a video, a frame folder played at fps, a work dir's
                        src/dNNN.png timed by d/index.json, or any iterable of (rgb, t) passed through)
   is_repeat(prev, rgb) a frame repeats the previous drawing when fewer than DUP_PX pixels (per_area of the frame)
@@ -14,6 +14,7 @@ the gray modes every measure reads.
                        mode_peaks adds each mode's share of the frame so a caller can say so
 """
 
+import json
 import shutil
 import subprocess
 import sys
@@ -32,8 +33,8 @@ MID = 16
 TOOLS = ["ffmpeg", "ffprobe", "ffmpeg-version"]
 
 
-def _ffprobe(video, entries):
-    """ffprobe's csv output of one -show_entries selection over the first video stream."""
+def _ffprobe(video, entries, layout="csv=p=0"):
+    """ffprobe's output, csv by default, of one -show_entries selection over the first video stream."""
     ffprobe = shutil.which("ffprobe")
     if ffprobe is None:
         sys.exit("decode: ffprobe not found on PATH")
@@ -47,7 +48,7 @@ def _ffprobe(video, entries):
             "-show_entries",
             entries,
             "-of",
-            "csv=p=0",
+            layout,
             str(video),
         ],
         capture_output=True,
@@ -58,7 +59,12 @@ def _ffprobe(video, entries):
 
 def probe(video):
     prereq.require(TOOLS)
-    w, h = map(int, _ffprobe(video, "stream=width,height").strip().split(",")[:2])
+    entries = "stream=width,height:stream_side_data=rotation"
+    stream = json.loads(_ffprobe(video, entries, "json"))["streams"][0]
+    w, h = stream["width"], stream["height"]
+    sides = stream.get("side_data_list", [])
+    if any(s.get("rotation", 0) % 180 == 90 for s in sides):
+        w, h = h, w
     pts = _ffprobe(video, "frame=pts_time")
     return w, h, [float(t) for t in pts.replace(",", " ").split()]
 

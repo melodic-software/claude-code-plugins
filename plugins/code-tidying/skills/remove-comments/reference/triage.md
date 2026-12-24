@@ -35,8 +35,9 @@ Tier 1 rows are class-A input here.
 **Carve-out for issue references.** A comment is class A on the ticket-back-reference shape only
 when the reference is its **whole content**. An issue reference that is a citation inside a
 rationale sentence stays with the sentence and takes that sentence's class. An ADR
-pointer ([keep-list.md](keep-list.md)) is not a ticket back-reference: it names a record a reader
-can open in the tree, and it is class A only when that record is missing.
+pointer ([safety.md](safety.md#adr-pointers)) is not a ticket back-reference: it names a record a
+reader can open in the tree, and it is class A only when that record is missing. With its record
+present it is class C, which `necessary` and `none` delete.
 
 ## Class B, real information the code could carry: refactor, then delete
 
@@ -76,7 +77,7 @@ A comment survives only if **all three** hold:
    clone, unreadable blame) is recorded as unavailable and the comment is kept. Note the carve-out
    in the sentence above is about *constraints*, not rationale: a silent-breakage constraint is
    restated here even when history also carries it, and rationale gets no such exception.
-   An ADR pointer ([keep-list.md](keep-list.md)) **passes**: it carries no rationale, and the
+   An ADR pointer ([safety.md](safety.md#adr-pointers)) **passes**: it carries no rationale, and the
    record it names existing is its purpose, not a reason to delete it. A comment that restates the
    record's reason is rationale and takes this test.
 3. **Within the line budget.** The exempt-surface list in [safety.md](safety.md) is checked
@@ -196,7 +197,7 @@ before the deletion is final. See [safety.md](safety.md).
 | `// this is NOT thread-safe; callers serialize`, recorded nowhere else | C | Keep (negative information, load-bearing and terse: not exempt, but it passes the test) |
 | `# Idle timeout: https://vendor.example/limits#idle`, and the source confirms it | C, cited outside constraint | Keep under `necessary` (the keep list); delete under `none`; under `explanatory` the earn-its-keep test decides |
 | `# The gateway closes idle sockets at 60s, so the keepalive is 45s`, with no link | C, uncited | Under `necessary`, stage and delete, and list it as an uncited outside constraint; under `explanatory` the earn-its-keep test decides |
-| `# See docs/adr/0042` at a module header, and `docs/adr/0042-*.md` exists | C, ADR pointer | Keep under `explanatory` and `necessary`; delete under `none` |
+| `# See docs/adr/0042` at a module header, and `docs/adr/0042-*.md` exists | C, ADR pointer | Keep under `explanatory`; delete under `necessary` and `none` |
 | `# See docs/adr/0042: retries stay at two because the upstream 502s on cold start` | C, rationale | The ordinary rules: under `explanatory`, criterion 2 fails (the ADR holds it), so stage and delete; under `necessary`, off the keep list, so stage and delete |
 | `# Exit codes:` / `#   2  usage error` in a script's opening header, and the script exits 2 on bad arguments | C, exit-code list | Keep under `necessary` (the keep list); delete under `none`; under `explanatory` the earn-its-keep test decides. The header's other prose is judged on its own |
 | 12-line comment explaining why approach X was chosen over Y | C, criterion 3 fails | Extract any durable constraint to one line; stage the narrative for the commit message; delete the rest |

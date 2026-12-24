@@ -566,4 +566,25 @@ git init -q "$EMPTYREPO" >/dev/null 2>&1
 assert_eq "a repository with no markdown is a gap" \
   "$(handoff --repo "$EMPTYREPO" | jq -r '"\(.status) \(.gaps[0].code)"')" "gap no-markdown"
 
+printf '%s\n' 'Verified 2020-01-01 against the page.' >"$TEST_TMPDIR/a=b.md"
+assert_eq "a file name shaped like an awk assignment is scanned and reported as given" \
+  "$(cd "$TEST_TMPDIR" && bash "$CHECK" --as-of "$AS_OF" a=b.md 2>&1 | jq -r '.findings[0].file')" "a=b.md"
+
+assert_eq "a window with leading zeros is printed as a JSON number" \
+  "$(bash "$CHECK" --as-of "$AS_OF" --expiry-days 030 "$DIR/dated.md" | grep -E 'expiry_days|window_days' | grep -cE '": 0')" "0"
+
+for bad_date in 2026-13-45 2026-02-29 2026-00-10; do
+  bash "$CHECK" --as-of "$bad_date" "$DIR/dated.md" >/dev/null 2>&1
+  assert_exit "--as-of $bad_date is a usage error" "$?" "2"
+done
+
+LAYERED="$TEST_TMPDIR/layered"
+mkdir -p "$LAYERED/docs/conventions"
+git init -q "$LAYERED"
+printf '%s\n' 'stamp_expiry_days: 30' 'trigger_less_stamp_check: true' >"$LAYERED/docs/conventions/attribution.yaml"
+printf '%s\n' 'stamp_expiry_days: soon' 'trigger_less_stamp_check: maybe' >"$LAYERED/docs/conventions/attribution.local.yaml"
+OUT="$(CLAUDE_PROJECT_DIR="$LAYERED" bash "$CHECK" --show-config)"
+assert_contains "an invalid personal window keeps the team window" "$OUT" "stamp_expiry_days=30 (from"
+assert_contains "an invalid personal trigger-less value keeps the team value" "$OUT" "trigger_less_stamp_check=true (from"
+
 finish

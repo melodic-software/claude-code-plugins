@@ -74,7 +74,7 @@ def _ink_over(ctx: Any, line: Any, a0: float, a1: float) -> Any:
     t = a0
     while t <= a1 + 1e-9:
         s_t = line.src_of(t)
-        keys.append((ctx.capture_at(s_t), ctx.mask_at(s_t)))
+        keys.append((ctx.shown_at(s_t), ctx.mask_at(s_t)))
         t += 0.1
     return union_ink(keys, ctx.width, ctx.height, ctx.cfg["camera"]["word_gap"])
 
@@ -94,7 +94,7 @@ def _anchor_clear(
         u = smooth((t - m0) / (m1 - m0))
         r = [p + (q - p) * u for p, q in zip(r0, r1, strict=True)]
         s_t = line.src_of(t)
-        ink = ctx.ink_at(s_t, ctx.mask_at(s_t))
+        ink = ctx.ink_shown(s_t, ctx.mask_at(s_t))
         for name in occ:
             occ[name] = max(occ[name], ink.count(*ctx.anchor_area(r, name, pw)))
         t += 0.1
@@ -359,7 +359,7 @@ def place_captions(
         while t <= c["span"][1]:
             r = rect_at(cam, t)
             s_t = line.src_of(t)
-            ink = ctx.ink_at(s_t, _caption_mask(ctx, stp, s_t))
+            ink = ctx.ink_shown(s_t, _caption_mask(ctx, stp, s_t))
             for name in cap_cfg["anchors"]:
                 x0, y0, x1, y1 = ctx.anchor_area(r, name, w)
                 hit = ink.count(x0, y0, x1, y1)
@@ -430,13 +430,10 @@ def check_edl_rules(
             if not r:
                 continue
             if key == "click_shot":
-                mask = ctx.mask_at(stp["ck"]["t"])
-            elif key == "type_rect":
-                mask = stp["type_mask"]
+                click_t = stp["ck"]["t"]
+                ink = ctx.ink_at(click_t, ctx.mask_at(click_t))
             else:
-                mask = None
-            t_ink = stp["st"]["t"] if key == "land_rect" else stp["ck"]["t"]
-            ink = ctx.ink_at(t_ink, mask)
+                ink = stp["type_ink" if key == "type_rect" else "land_ink"]
             bad = {
                 e: v
                 for e, v in edge_ink(

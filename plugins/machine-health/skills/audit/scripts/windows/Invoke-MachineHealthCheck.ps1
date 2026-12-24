@@ -532,6 +532,7 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
     $remediationAttempts = [System.Collections.Generic.List[object]]::new()
     $skipReason = if ($effectiveDry) { 'dry_run' } elseif ($userLoaded) { 'user_load' } elseif (-not $stateWritable) { 'state_location' } else { $null }
     $remediationsEnabled = $null -eq $skipReason
+    $unapproved = [System.Collections.Generic.List[string]]::new()
 
     $todoPath = Get-TodoPath -StateBase $StateBase
     $queuedTodoTitles = [System.Collections.Generic.List[string]]::new()
@@ -575,6 +576,8 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
                     Add-Content -LiteralPath $remedLog -Value ($att | ConvertTo-Json -Depth 10 -Compress) -Encoding utf8
                 }
             }
+        } elseif ($servicesFinding -and $servicesFinding.severity -eq 'WARN') {
+            $unapproved.Add('restart-stopped-service')
         }
 
         $diskFinding = $checkResults | Where-Object id -EQ 'disk-space' | Select-Object -First 1
@@ -586,6 +589,11 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
                 Add-Content -LiteralPath $remedLog `
                     -Value ($out | ConvertTo-Json -Depth 10 -Compress) -Encoding utf8
             }
+        } elseif ($diskFinding -and $diskFinding.severity -in @('WARN', 'CRIT')) {
+            $unapproved.Add('clear-temp-files')
+        }
+        if ($unapproved.Count -gt 0) {
+            Write-MachineHealthLog "remediations_skipped reason=not_approved ids=$($unapproved -join ',')"
         }
     } else {
         Write-MachineHealthLog "remediations_skipped reason=$skipReason"
@@ -788,14 +796,18 @@ $glanceRows
                 state_location = 'state folder under a cloud sync root'
             }[$skipReason]
             "_No remediations attempted ($reason)._"
+        } elseif ($unapproved.Count -gt 0) {
+            "_No remediations attempted (not approved: $($unapproved -join ', '))._"
         } else {
             '_No remediation conditions met this run._'
         }
     } else {
-        ($remediationAttempts | ForEach-Object {
-            $mark = if ($_.succeeded) { 'OK' } else { 'FAIL' }
-            "- **$mark** $($_.id) - $($_.target)"
-        }) -join "`n"
+        $lines = @($remediationAttempts | ForEach-Object {
+                $mark = if ($_.succeeded) { 'OK' } else { 'FAIL' }
+                "- **$mark** $($_.id) - $($_.target)"
+            })
+        if ($unapproved.Count -gt 0) { $lines += "`n_Not attempted (not approved: $($unapproved -join ', '))._" }
+        $lines -join "`n"
     }
 
     $discoverySection = Get-DiscoveryMarkdown -Proposals $discoveredChecks

@@ -29,3 +29,27 @@ assert_not_contains() {
     *) pass "$1" ;;
   esac
 }
+host_path() { cygpath -m "$1" 2>/dev/null || printf '%s' "$1"; }
+put() {
+  local fx="$1" rel="$2"
+  shift 2
+  mkdir -p "$(dirname "$fx/$rel")"
+  printf '%s\n' "$@" >"$fx/$rel"
+}
+row() { printf '%s\n' "$2" | awk -F'\t' -v k="$1" '$1 == k' || true; }
+row_count() { if [[ -z "$1" ]]; then echo 0; else printf '%s\n' "$1" | wc -l | tr -d ' '; fi; }
+require_python3() {
+  if ! python3 -c '' >/dev/null 2>&1; then
+    echo "SKIP: python3 not installed" >&2
+    exit 0
+  fi
+}
+finish_suite() {
+  echo
+  echo "$1: $((CASE_NUM - FAILED)) passed, $FAILED failed${SKIPPED:+, $SKIPPED skipped}"
+  if [[ "$FAILED" -gt 0 ]]; then
+    echo "$1: $FAILED of $CASE_NUM FAILED" >&2
+    exit 1
+  fi
+  echo "$1: all $CASE_NUM passed"
+}

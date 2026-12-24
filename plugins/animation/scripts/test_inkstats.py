@@ -8,10 +8,14 @@ missing, when numpy or opencv is absent.
 import itertools
 import json
 import os
+import shutil
+import struct
 import sys
 import tempfile
 import unittest
+from importlib import import_module
 from pathlib import Path
+from typing import Any, cast
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -146,6 +150,41 @@ class ShotsJsonCuts(unittest.TestCase):
             segments = inkstats.summary(rows, cuts)["segments"]
             self.assertEqual([round(g["t0"], 3) for g in segments], [0.0, 1.5])
             self.assertEqual(inkstats.parse_cuts("0,1.5"), [0.0, 1.5])
+
+
+@unittest.skipUnless(
+    not MISSING and shutil.which("ffmpeg") and shutil.which("ffprobe"),
+    f"numpy/opencv/ffmpeg missing: {MISSING}",
+)
+class VideoFiles(unittest.TestCase):
+    def test_a_rotated_video_decodes_at_its_displayed_size(self):
+        one = 1 << 16
+        upright = struct.pack(">9i", one, 0, 0, 0, one, 0, 0, 0, 1 << 30)
+        quarter_turn = struct.pack(">9i", 0, one, 0, -one, 0, 0, 0, 0, 1 << 30)
+        numpy, encoder, decoder = (
+            cast("Any", import_module(n)) for n in ("numpy", "render", "decode")
+        )
+        image = numpy.zeros((48, 96, 3), numpy.uint8)
+        image[:, :48] = 255
+        with tempfile.TemporaryDirectory() as tmp:
+            film = Path(tmp) / "film.mp4"
+            encoder.encode([image] * 3, "mp4", FPS, film)
+            head, tail = film.read_bytes().rsplit(upright, 1)
+            film.write_bytes(head + quarter_turn + tail)
+            shown = [frame[0] for frame in decoder.frames(film, None)]
+        self.assertEqual([f.shape for f in shown], [(96, 48, 3)] * 3)
+        halves = [shown[0][:40].mean(), shown[0][56:].mean()]
+        self.assertGreater(abs(halves[0] - halves[1]), 200)
+
+    def test_a_transport_stream_keeps_its_size(self):
+        numpy, encoder, decoder = (
+            cast("Any", import_module(n)) for n in ("numpy", "render", "decode")
+        )
+        noise = numpy.random.default_rng(0).integers(0, 256, (48, 90, 3), numpy.uint8)
+        with tempfile.TemporaryDirectory() as tmp:
+            film = encoder.encode([noise] * 12, "mp4", FPS, Path(tmp) / "film.ts")
+            shapes = [frame[0].shape for frame in decoder.frames(film, None)]
+        self.assertEqual(shapes, [(48, 90, 3)] * 12)
 
 
 if __name__ == "__main__":
