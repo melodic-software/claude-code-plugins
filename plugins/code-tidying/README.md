@@ -321,7 +321,9 @@ session-start probe names a missing or stale copy. It needs `python3` with pygme
 [`git-hooks/requirements.txt`](git-hooks/requirements.txt) pins the pygments version; one notice names
 an installed version that differs. A tool failure, such as a file the comment reader cannot read or an
 invalid `comment_lint_allow` pattern, exits 2 under `report` and `block`. An `automation.json` that
-cannot be read, or that holds one of these settings in the wrong form, exits 2 at every level.
+cannot be read exits 2 at every level, and so does one where a setting above, or an entry of a list, is
+not one line of text, a number, true or false. An unknown level there, such as a typo, does not: the
+organization's level applies or, when there is none, the lint does not run and says so on stderr.
 
 **CI.** CI re-runs the lint on each change, judged against the base branch's settings, so a commit
 that skipped the hook is still checked and a branch cannot lower its own level. The plugin ships

@@ -43,9 +43,9 @@ org baseline, whose posture it may only tighten, and the personal override is
 `<home>/comment-policy.local.yaml`; the others use `<home>/code-tidying.yaml` and `<home>/code-tidying.local.yaml`. `<home>` is the
 repository's bound convention home, else `docs/conventions` (the settings line above, from
 `${CLAUDE_SKILL_DIR}/scripts/settings.sh`). A policy key a comment-policy file does not set is read
-from the same layer's code-tidying file, and a `comment-settings:` line in the settings output names
-each code-tidying file still holding one: repeat it in the report's first lines, with
-`/code-tidying:setup apply` as the move. A per-run token beats every layer. A layer holding a
+from the same layer's code-tidying file. Repeat each `comment-settings:` line in the report's first
+lines: `/code-tidying:setup apply` clears `move them to` and `delete them`. If no key was read, show
+the line and stop. A per-run token beats every layer. A layer holding a
 value outside a key's set is named (file or `userConfig`, key, value) and dropped; a valid higher
 layer still wins, else the default. Report each key's value and the layer it came from once, in
 the report's first lines.
