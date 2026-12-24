@@ -1,4 +1,4 @@
-# test-scope: plugins/playwright/skills/demo-video/scripts/build_edl.py plugins/playwright/skills/demo-video/scripts/defaults.json
+# test-scope: plugins/playwright/skills/demo-video/scripts/build_edl.py plugins/playwright/skills/demo-video/scripts/crop_geometry.py plugins/playwright/skills/demo-video/scripts/defaults.json plugins/playwright/skills/demo-video/scripts/demo_common.py plugins/playwright/skills/demo-video/scripts/edl_*.py plugins/playwright/skills/demo-video/scripts/segment_cut.py
 import json
 import shutil
 import unittest
