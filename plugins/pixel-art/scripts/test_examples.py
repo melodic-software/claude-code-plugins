@@ -32,9 +32,8 @@ class CopiedWalkerTest(unittest.TestCase):
         source = ROOT / "examples/walker/blacksmith.py"
         copied = pathlib.Path(source.anchor) / "copied-walker" / source.name
         loader = importlib.machinery.SourceFileLoader("blacksmith", str(source))
-        spec = importlib.util.spec_from_file_location(
-            "blacksmith", copied, loader=loader
-        )
+        spec = importlib.machinery.ModuleSpec("blacksmith", loader, origin=str(copied))
+        spec.has_location = True
         module = importlib.util.module_from_spec(spec)
         with mock.patch.object(sys, "path", sys.path.copy()):
             loader.exec_module(module)

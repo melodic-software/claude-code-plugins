@@ -490,8 +490,8 @@ class WritesAtomically(TempDirCase):
         seen = []
         real_replace = Path.replace
 
-        def fake_replace(src, dst):
-            seen.append((Path(src), Path(dst), Path(src).exists(), Path(dst).exists()))
+        def fake_replace(src: Path, dst: Path) -> Path:
+            seen.append((src, dst, src.exists(), dst.exists()))
             return real_replace(src, dst)
 
         stdout = io.StringIO()

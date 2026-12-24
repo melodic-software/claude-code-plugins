@@ -1,3 +1,4 @@
+# test-scope: plugins/playwright/skills/demo-video/scripts/build_edl.py plugins/playwright/skills/demo-video/scripts/defaults.json
 import json
 import shutil
 import unittest
