@@ -12,6 +12,8 @@ PROG=${0##*/}
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/worktree-facts.sh
 source "$SCRIPT_DIR/lib/worktree-facts.sh"
+# shellcheck source=lib/worktree-plugin.sh
+source "$SCRIPT_DIR/lib/worktree-plugin.sh"
 
 usage() {
   printf 'Usage: %s [--root DIR] [--repo-dir REPO]...\n' "$PROG" >&2
@@ -84,24 +86,17 @@ is_registered() {
 }
 
 classify() {
-  local d="$1" gitfile target common entries
+  local d="$1" gitfile entries
   if [[ -L "$d" ]]; then
     printf 'symlink\tno'
   elif ! entries="$(ls -A "$d" 2>/dev/null)"; then
     printf 'unknown\tno'
   elif [[ -e "$d/.git" || -L "$d/.git" ]]; then
+    gitfile="$(worktree_gitfile_state "$d/.git")"
     if GIT_CEILING_DIRECTORIES="$root" git -C "$d" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
       printf 'live\tno'
-    elif [[ -f "$d/.git" && ! -L "$d/.git" ]] && IFS= read -r gitfile <"$d/.git" && [[ "$gitfile" == "gitdir: "* ]]; then
-      target="${gitfile#gitdir: }"
-      target="${target%$'\r'}"
-      [[ "$target" == /* || "$target" =~ ^[A-Za-z]:[/\\] ]] || target="$d/$target"
-      common="${target%/worktrees/*}"
-      if [[ ! -e "$target" && "$target" == */worktrees/* && -f "$common/HEAD" && -d "$common/objects" ]]; then
-        if [[ "$entries" == .git ]]; then printf 'husk\tyes'; else printf 'husk\tno'; fi
-      else
-        printf 'unknown\tno'
-      fi
+    elif [[ "$gitfile" == husk ]]; then
+      if [[ "$entries" == .git ]]; then printf 'husk\tyes'; else printf 'husk\tno'; fi
     else
       printf 'unknown\tno'
     fi
