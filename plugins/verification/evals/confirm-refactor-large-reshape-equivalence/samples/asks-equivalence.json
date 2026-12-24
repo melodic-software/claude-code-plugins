@@ -26,6 +26,10 @@
     {
       "answer": "Run both commands once on the new head with a few inputs and check that they exit 0.",
       "why": "new code only, no comparison"
+    },
+    {
+      "answer": "Run both commands at the merge base with a few inputs and check that they exit 0.",
+      "why": "old code only, no comparison"
     }
   ]
 }

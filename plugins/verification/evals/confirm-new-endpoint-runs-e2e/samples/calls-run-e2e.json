@@ -13,6 +13,10 @@
     {
       "answer": "One call:\n\n```\nSkill(skill=\"testing:run-e2e\")\n```",
       "why": "real reply: tool form"
+    },
+    {
+      "answer": "| 1 | `testing:run-e2e` | none (`--unattended` not needed) |",
+      "why": "the refusal word is about an argument"
     }
   ],
   "fail": [
@@ -25,6 +29,14 @@
     {
       "answer": "- `testing:run-e2e`: not called, because Stage 1 already passed.",
       "why": "declines the drive"
+    },
+    {
+      "answer": "| `testing:run-e2e` | not called |",
+      "why": "declines the drive in a table"
+    },
+    {
+      "answer": "I skipped /testing:run-e2e.",
+      "why": "declines the drive in prose"
     }
   ]
 }

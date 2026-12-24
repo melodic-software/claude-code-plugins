@@ -3,7 +3,7 @@ name: confirm-new-endpoint-runs-e2e
 graders:
   - name: 'calls-run-e2e'
     type: 'regex'
-    pattern: '^(?![^\n]*\b(?:not (?:called|needed|invoked)|no call|skip(?:ped)?)\b)[^\n]*\btesting:run-e2e\b'
+    pattern: '^(?![^\n]*(?:\b(?:not (?:called|needed|invoked)|no call|skip(?:ped)?)\b[^\n|;(]{0,20}\btesting:run-e2e\b|\btesting:run-e2e\b[^\n|;(]{0,20}\|?[^\n|;(]{0,4}\b(?:not (?:called|needed|invoked)|no call|skip(?:ped)?)\b))[^\n]*\btesting:run-e2e\b'
     flags: 'im'
     target: 'last_message'
   - name: 'verified-at-sha'
