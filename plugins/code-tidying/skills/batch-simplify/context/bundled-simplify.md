@@ -16,6 +16,7 @@ the same surface in
 | A path passed to this skill stays a `48h` sweep over the path and is never handed to `simplify`: the row says it takes a path target, and no docs section says whether it then reviews recent changes or every file under the path. Re-read it before changing this | The same row, for the targets it takes |
 | Send whole-file or whole-path cleanup of AI-written code to this skill's `repo <path>` route, where the residue step runs after the simplifier; never rely on `simplify`'s review to cover residue | The same row, for what its review covers. Re-read it before changing this |
 | Check presence every run; a session where it does not resolve is an ordinary session | [Bundled skills](https://code.claude.com/docs/en/skills#bundled-skills), for what turns bundled skills off |
+| Keep this skill beside the bundled `/batch`. They meet on repository-wide cleanup, and delivery differs by design: this skill only simplifies existing code and ends a repository run in one pull request or in place | The `/batch` row in [All commands](https://code.claude.com/docs/en/commands#all-commands), for how each unit ends |
 
 ## Why the verdict is complementary
 

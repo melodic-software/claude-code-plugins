@@ -28,6 +28,13 @@ class GateHarness(GateTestCase):
     gate = GATE
     source_text = SOURCE
 
+    def run_with_source(self, source_text: str, digest_text: str):
+        source = write(self.dir, "own-source.md", source_text)
+        proc = self.invoke(source, write(self.dir, "digest.md", digest_text))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn(b"PASS", proc.stdout)
+        return proc
+
 
 CLEAN = f"""# Unit
 
@@ -211,7 +218,6 @@ this was never in the source
         self.assertIn(b"blockquote", proc.stderr)
 
     def test_heading_inside_fence_does_not_truncate_section(self):
-        source = write(self.dir, "src2.md", "## Configuration\nkeep me \n")
         text = """## Key claims (verbatim)
 
 **C1.** `cc-applicable`
@@ -224,18 +230,10 @@ this was never in the source
 
 none
 """
-        digest = write(self.dir, "d2.md", text)
-        proc = self.invoke(source, digest)
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertIn(b"PASS", proc.stdout)
-
-    def test_star_list_inside_fence_is_not_rewritten(self):
-        proc = self.run_gate(CLEAN, 0)
-        self.assertIn(b"PASS", proc.stdout)
+        self.run_with_source("## Configuration\nkeep me \n", text)
 
     def test_longer_outer_fence_keeps_inner_backtick_run(self):
         inner = "Wrap code like this:\n```\nprint(1)\n```"
-        source = write(self.dir, "src-nested.md", inner + "\n")
         text = f"""## Key claims (verbatim)
 
 **C1.** `cc-applicable`
@@ -244,15 +242,11 @@ none
 {inner}
 ````
 """
-        digest = write(self.dir, "d-nested.md", text)
-        proc = self.invoke(source, digest)
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertIn(b"PASS", proc.stdout)
+        proc = self.run_with_source(inner + "\n", text)
         self.assertIn(b"1 **CN.**", proc.stdout)
 
     def test_four_tick_wrapper_around_immediate_inner_fence(self):
         inner = "```\nprint(1)\n```"
-        source = write(self.dir, "src-immediate.md", inner + "\n")
         text = f"""## Key claims (verbatim)
 
 **C1.** `cc-applicable`
@@ -261,10 +255,7 @@ none
 {inner}
 ````
 """
-        digest = write(self.dir, "d-immediate.md", text)
-        proc = self.invoke(source, digest)
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertIn(b"PASS", proc.stdout)
+        self.run_with_source(inner + "\n", text)
 
 
 class TestCliSurface(GateHarness):

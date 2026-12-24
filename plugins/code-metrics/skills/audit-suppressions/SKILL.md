@@ -258,8 +258,8 @@ The marker catalog follows each tool's own directive syntax, read from these pag
   `nosec` reads as the reason.
 - A tool not on the list (Stylelint, Clippy, SwiftLint) is not reported; nothing in the report says
   a file had none of its markers.
-- The scanner needs Python 3.11 or later, above the plugin's 3.9 floor; below it the scanner
-  exits 2 with a one-line message.
+- The scanner needs Python 3.11 or later, above the plugin's 3.9 floor, and 3.12 or later on
+  Windows; below that it exits 2 with a one-line message.
 - typos has no built-in marker: the scanner reads the `spellchecker:` spellings of its documentation,
   which work only where the typos configuration holds them.
 - File type comes from the extension, or the shebang for a file without one; a shell script named

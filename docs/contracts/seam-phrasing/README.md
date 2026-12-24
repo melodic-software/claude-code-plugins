@@ -93,7 +93,8 @@ session-provided skill. The reference then follows these rules:
 - **Say which job goes where.** For a surface the model can start, the description may carry one
   clause: `When the <class> <name> <noun> resolves in this session, prefer it for <its job>; this
   skill for <ours>.` The class is bundled, built-in, plugin-backed built-in or session-provided.
-  For an agent of ours, the routing goes on the skill that dispatches it.
+  For an agent of ours, the routing goes on the skill that dispatches it. Adding such clauses across
+  plugins needs its own go from a person, one plugin per pull request.
 - **Keep the decision in the component**, in a `## Boundary` section: each surface as a code span,
   the routing, and what each one writes. Our probes stay in a file of the same skill, because an
   installed plugin cannot read this repository.
@@ -121,7 +122,8 @@ available on the plan in use?
 - A different job: keep both, and say which job goes where.
 - The same job, and it fails the first or second test: keep ours, with that test as the reason.
 - The same job, but gated, billed or missing on some plans: prefer the native surface, and ours
-  stays as the fallback. Do not wait until everyone can use it.
+  stays as the fallback. Do not wait until everyone can use it. When only this repository uses
+  ours, ask the owner before routing to a billed one.
 - The same job, and it passes all four: prefer the native surface, and retire ours when it does
   nothing more.
 

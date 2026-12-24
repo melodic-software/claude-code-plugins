@@ -100,7 +100,7 @@ from suppression_lex import (
     lex_lines,
 )
 
-MIN_PYTHON = (3, 11)
+MIN_PYTHON = (3, 12) if sys.platform == "win32" else (3, 11)
 
 
 EXTENSIONS = {
@@ -820,7 +820,9 @@ def main(argv: list[str]) -> int:
 if __name__ == "__main__":
     if sys.version_info < MIN_PYTHON:
         print(
-            f"suppression-scan.py needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later",
+            f"suppression-scan.py needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later, "
+            f"not {sys.version_info[0]}.{sys.version_info[1]}: install it from "
+            "https://www.python.org/downloads/ and run the script with it",
             file=sys.stderr,
         )
         sys.exit(2)

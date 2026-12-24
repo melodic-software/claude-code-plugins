@@ -972,5 +972,20 @@ finally:
 }
 assert_eq "the Windows git lookup skips the working directory" "{'1'}" "$(cd "$REPO" && lookup_setting "$SCANNER" --count)"
 
+on_windows_python() {
+  { "$PY" -c '
+import concurrent.futures.process, runpy, shutil, subprocess, sys
+sys.platform, sys.version_info = "win32", (3, int(sys.argv[1]))
+sys.argv = sys.argv[2:]
+sys.path.insert(0, sys.argv[0].rpartition("/")[0])
+runpy.run_path(sys.argv[0], run_name="__main__")
+' "$@" >/dev/null; } 2>&1
+  printf '%s' "$?"
+}
+assert_eq "Python 3.11 on Windows is refused with what to install" \
+  "suppression-scan.py needs Python 3.12 or later, not 3.11: install it from https://www.python.org/downloads/ and run the script with it
+2" "$(on_windows_python 11 "$SCANNER" --help)"
+assert_eq "Python 3.12 on Windows is accepted" "0" "$(on_windows_python 12 "$SCANNER" --help)"
+
 printf '%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 exit $((FAILED > 0 ? 1 : 0))

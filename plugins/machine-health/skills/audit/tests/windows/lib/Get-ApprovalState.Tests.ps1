@@ -14,6 +14,12 @@ approved" state rather than throwing.
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Get-ApprovalState.ps1' -MockHelpers
+
+    function Write-ApprovalsFile {
+        param([string] $Text)
+        New-Item -ItemType Directory -Path $script:stateDir -Force | Out-Null
+        Set-Content -LiteralPath $script:approvalsPath -Value $Text -Encoding utf8
+    }
 }
 
 Describe 'Get-ApprovalState' -Tag 'lib' {
@@ -43,24 +49,20 @@ Describe 'Get-ApprovalState' -Tag 'lib' {
         }
 
         It 'returns defaults for an empty approvals.json' {
-            New-Item -ItemType Directory -Path $script:stateDir -Force | Out-Null
-            Set-Content -LiteralPath $script:approvalsPath -Value '' -Encoding utf8
+            Write-ApprovalsFile -Text ''
             $state = Get-ApprovalState -StateDir $script:stateDir -WarningAction SilentlyContinue
             $state.schema_version | Should -Be '1.0'
         }
 
         It 'returns defaults for malformed JSON (does not throw)' {
-            New-Item -ItemType Directory -Path $script:stateDir -Force | Out-Null
-            Set-Content -LiteralPath $script:approvalsPath -Value '{broken json' -Encoding utf8
+            Write-ApprovalsFile -Text '{broken json'
             $state = Get-ApprovalState -StateDir $script:stateDir -WarningAction SilentlyContinue
             $state.schema_version | Should -Be '1.0'
             @($state.remediations.PSObject.Properties).Count | Should -Be 0
         }
 
         It 'returns defaults for schema-violating JSON (does not throw)' {
-            New-Item -ItemType Directory -Path $script:stateDir -Force | Out-Null
-            $bad = '{"schema_version":"99","remediations":{}}'
-            Set-Content -LiteralPath $script:approvalsPath -Value $bad -Encoding utf8
+            Write-ApprovalsFile -Text '{"schema_version":"99","remediations":{}}'
             $state = Get-ApprovalState -StateDir $script:stateDir -WarningAction SilentlyContinue
             $state.schema_version | Should -Be '1.0'
         }
@@ -68,7 +70,6 @@ Describe 'Get-ApprovalState' -Tag 'lib' {
 
     Context 'reading a valid approvals.json' {
         It 'returns the parsed state with approvals intact' {
-            New-Item -ItemType Directory -Path $script:stateDir -Force | Out-Null
             $payload = @{
                 schema_version = '1.0'
                 remediations   = @{
@@ -79,7 +80,7 @@ Describe 'Get-ApprovalState' -Tag 'lib' {
                     }
                 }
             } | ConvertTo-Json -Depth 5
-            Set-Content -LiteralPath $script:approvalsPath -Value $payload -Encoding utf8
+            Write-ApprovalsFile -Text $payload
 
             $state = Get-ApprovalState -StateDir $script:stateDir
             $state.remediations.'clear-temp-files'.approved | Should -BeTrue
@@ -87,9 +88,7 @@ Describe 'Get-ApprovalState' -Tag 'lib' {
         }
 
         It 'survives a schema_version v1.0 string with valid content' {
-            New-Item -ItemType Directory -Path $script:stateDir -Force | Out-Null
-            $payload = '{"schema_version":"1.0","remediations":{}}'
-            Set-Content -LiteralPath $script:approvalsPath -Value $payload -Encoding utf8
+            Write-ApprovalsFile -Text '{"schema_version":"1.0","remediations":{}}'
             $state = Get-ApprovalState -StateDir $script:stateDir
             $state.schema_version | Should -Be '1.0'
         }
@@ -97,9 +96,7 @@ Describe 'Get-ApprovalState' -Tag 'lib' {
 
     Context 'reading while another process holds the file' {
         It 'reads while another handle holds the file with ReadWrite' {
-            New-Item -ItemType Directory -Path $script:stateDir -Force | Out-Null
-            $payload = '{"schema_version":"1.0","remediations":{"clear-temp-files":{"approved":true}}}'
-            Set-Content -LiteralPath $script:approvalsPath -Value $payload -Encoding utf8
+            Write-ApprovalsFile -Text '{"schema_version":"1.0","remediations":{"clear-temp-files":{"approved":true}}}'
             $holder = [System.IO.File]::Open($script:approvalsPath, 'Open', 'ReadWrite', 'ReadWrite')
             try {
                 $state = Get-ApprovalState -StateDir $script:stateDir -WarningVariable warned -WarningAction SilentlyContinue
@@ -125,24 +122,17 @@ Describe 'Get-ApprovalState' -Tag 'lib' {
 }
 
 Describe 'Test-ApprovalGranted' -Tag 'lib' {
-    It 'returns true for an explicitly approved remediation' {
+    It 'returns <Case> remediation' -ForEach @(
+        @{ Case = 'true for an explicitly approved'; Approved = $true }
+        @{ Case = 'false for an explicitly unapproved'; Approved = $false }
+    ) {
         $state = [pscustomobject]@{
             schema_version = '1.0'
             remediations   = [pscustomobject]@{
-                'clear-temp-files' = [pscustomobject]@{ approved = $true }
+                'clear-temp-files' = [pscustomobject]@{ approved = $Approved }
             }
         }
-        Test-ApprovalGranted -State $state -RemediationId 'clear-temp-files' | Should -BeTrue
-    }
-
-    It 'returns false for an explicitly unapproved remediation' {
-        $state = [pscustomobject]@{
-            schema_version = '1.0'
-            remediations   = [pscustomobject]@{
-                'clear-temp-files' = [pscustomobject]@{ approved = $false }
-            }
-        }
-        Test-ApprovalGranted -State $state -RemediationId 'clear-temp-files' | Should -BeFalse
+        Test-ApprovalGranted -State $state -RemediationId 'clear-temp-files' | Should -Be $Approved
     }
 
     It 'returns false for a remediation id not present in the map' {

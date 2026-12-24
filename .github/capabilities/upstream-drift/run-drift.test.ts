@@ -1,17 +1,17 @@
-// test-scope: .github/scripts/lib/step-runtime.mjs scripts/upstream-drift-vendored-report.sh scripts/upstream-drift-issues.sh
+// test-scope: .github/scripts/lib/step-runtime.mjs .github/scripts/lib/github-test-helpers.mjs .github/scripts/lib/github-repo-root.mjs lib/test-tmp.mjs scripts/upstream-drift-vendored-report.sh scripts/upstream-drift-issues.sh
 // test-scope: plugins/user-interface/scripts/check-good-css-drift.sh plugins/user-interface/skills/write-css/vendor/check-css.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
+import { tempDir } from "../../scripts/lib/github-test-helpers.mjs";
 import { checkBrokenContracts, fileDriftIssues } from "./run-drift-file.ts";
 import { runVendoredDriftReport } from "./run-drift-report.ts";
 
 test("runVendoredDriftReport forwards producer stdout annotations and writes summary", () => {
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "drift-vendored-"));
+  const temp = tempDir("drift-vendored-");
   const summary = path.join(temp, "summary.md");
   const forwarded: string[] = [];
   const warningLine =
@@ -38,7 +38,7 @@ test("runVendoredDriftReport forwards producer stdout annotations and writes sum
 });
 
 test("fileDriftIssues and guards match real upstream-drift-vendored-report.sh producer output", () => {
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "drift-file-"));
+  const temp = tempDir("drift-file-");
   const dir = path.join(temp, "drift");
   fs.mkdirSync(dir, { recursive: true });
   const okScript = path.join(temp, "ok-check.sh");
@@ -53,24 +53,27 @@ test("fileDriftIssues and guards match real upstream-drift-vendored-report.sh pr
     repoRoot,
     "scripts/upstream-drift-vendored-report.sh",
   );
-  const cleanTable = path.join(temp, "clean-table.txt");
-  fs.writeFileSync(cleanTable, `owner/vendored-ok|${okScript}|\n`, "utf8");
   const vendoredPath = path.join(dir, "vendored.txt");
   const brokenPath = path.join(dir, "broken-contract.txt");
-  const cleanRun = spawnSync(
-    "bash",
-    [
-      vendoredScript,
-      "--output",
-      vendoredPath,
-      "--broken-contract",
-      brokenPath,
-      "--table",
-      cleanTable,
-    ],
-    { encoding: "utf8" },
-  );
-  assert.equal(cleanRun.status, 0, cleanRun.stderr);
+  const runVendoredReport = (tableName: string, row: string) => {
+    const table = path.join(temp, tableName);
+    fs.writeFileSync(table, row, "utf8");
+    const run = spawnSync(
+      "bash",
+      [
+        vendoredScript,
+        "--output",
+        vendoredPath,
+        "--broken-contract",
+        brokenPath,
+        "--table",
+        table,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(run.status, 0, run.stderr);
+  };
+  runVendoredReport("clean-table.txt", `owner/vendored-ok|${okScript}|\n`);
 
   let capturedPath = "";
   const rc = fileDriftIssues({ RUNNER_TEMP: temp }, (reportPath) => {
@@ -81,28 +84,12 @@ test("fileDriftIssues and guards match real upstream-drift-vendored-report.sh pr
   assert.equal(capturedPath, vendoredPath);
   assert.equal(checkBrokenContracts({ RUNNER_TEMP: temp }).ok, true);
 
-  const brokenTable = path.join(temp, "broken-table.txt");
-  fs.writeFileSync(brokenTable, `owner/vendored-bad|${brokenScript}|\n`, "utf8");
-  const brokenRun = spawnSync(
-    "bash",
-    [
-      vendoredScript,
-      "--output",
-      vendoredPath,
-      "--broken-contract",
-      brokenPath,
-      "--table",
-      brokenTable,
-    ],
-    { encoding: "utf8" },
-  );
-  assert.equal(brokenRun.status, 0, brokenRun.stderr);
+  runVendoredReport("broken-table.txt", `owner/vendored-bad|${brokenScript}|\n`);
   assert.equal(checkBrokenContracts({ RUNNER_TEMP: temp }).ok, false);
 });
 
-test("a changed copy is reported as drift and reaches the issue filer", (t) => {
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "drift-changed-"));
-  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+test("a changed copy is reported as drift and reaches the issue filer", () => {
+  const temp = tempDir("drift-changed-");
   const repoRoot = path.resolve(import.meta.dirname, "../../..");
   const plugin = path.join(temp, "plugin");
   const vendor = "skills/write-css/vendor";
@@ -142,9 +129,8 @@ test("a changed copy is reported as drift and reaches the issue filer", (t) => {
   assert.equal(plan(), "action=create repo=vojtaholik/good-css\n");
 });
 
-test("the check-contracts mode prints the finding and exits 1, and exits 0 silently when clean", (t) => {
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "drift-cli-"));
-  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+test("the check-contracts mode prints the finding and exits 1, and exits 0 silently when clean", () => {
+  const temp = tempDir("drift-cli-");
   const broken = path.join(temp, "drift", "broken-contract.txt");
   fs.mkdirSync(path.dirname(broken));
   const runMode = () => {

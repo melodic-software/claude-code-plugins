@@ -12,14 +12,12 @@ const wf = workflowText(text);
 const unlabelCondition = wf.jobIf("apply-on-unlabel");
 const labelCondition = wf.jobIf("label-outside-actor");
 
-const runsUnlabel = (event, repository = "melodic-software/claude-code-plugins", eventName = event.pull_request ? "pull_request_target" : "issues") =>
-  admits(unlabelCondition, { github: { event, repository, event_name: eventName } });
-
-const runsLabel = (event, repository = "melodic-software/claude-code-plugins", eventName = event.pull_request ? "pull_request_target" : "issues") =>
-  admits(labelCondition, { github: { event, repository, event_name: eventName } });
-
-const runsAny = (event, repository = "melodic-software/claude-code-plugins", eventName = event.pull_request ? "pull_request_target" : "issues") =>
-  runsUnlabel(event, repository, eventName) || runsLabel(event, repository, eventName);
+const REPOSITORY = "melodic-software/claude-code-plugins";
+const runsJob = (condition) => (event, eventName = event.pull_request ? "pull_request_target" : "issues") =>
+  admits(condition, { github: { event, repository: REPOSITORY, event_name: eventName } });
+const runsUnlabel = runsJob(unlabelCondition);
+const runsLabel = runsJob(labelCondition);
+const runsAny = (event) => runsUnlabel(event) || runsLabel(event);
 
 test("the five triggers and their types, unlabeled included where the label can be removed", () => {
   const on = text.slice(text.indexOf("\non:\n"), text.indexOf("\npermissions: {}\n"));
@@ -34,7 +32,6 @@ test("the five triggers and their types, unlabeled included where the label can 
 });
 
 test("Bot activity is skipped on same-repo events, admitted on fork and deleted-fork pull requests", () => {
-  const repository = "melodic-software/claude-code-plugins";
   const fork = "stranger/claude-code-plugins";
   const app = { id: 9, type: "Bot" };
   const author = { id: 1, type: "User" };
@@ -44,20 +41,19 @@ test("Bot activity is skipped on same-repo events, admitted on fork and deleted-
     pull_request: { user: author, author_association: association, head: { repo: repo ? { full_name: repo } : null } },
   });
   for (const action of ["opened", "edited", "synchronize", "reopened"]) {
-    assert.equal(runsLabel(event(action, fork, "NONE"), repository, "pull_request_target"), true, `a Bot ${action} on an outsider's fork pull request`);
-    assert.equal(runsLabel(event(action, repository), repository, "pull_request_target"), false, `a Bot ${action} on our own branch`);
-    assert.equal(runsLabel(event(action, repository, "NONE"), repository, "pull_request_target"), false, `a Bot ${action} on our own branch, outsider author`);
+    assert.equal(runsLabel(event(action, fork, "NONE"), "pull_request_target"), true, `a Bot ${action} on an outsider's fork pull request`);
+    assert.equal(runsLabel(event(action, REPOSITORY), "pull_request_target"), false, `a Bot ${action} on our own branch`);
+    assert.equal(runsLabel(event(action, REPOSITORY, "NONE"), "pull_request_target"), false, `a Bot ${action} on our own branch, outsider author`);
   }
-  assert.equal(runsLabel(event("synchronize", null, "NONE"), repository, "pull_request_target"), true, "a deleted fork fails closed");
+  assert.equal(runsLabel(event("synchronize", null, "NONE"), "pull_request_target"), true, "a deleted fork fails closed");
   for (const eventName of ["issues", "issue_comment"]) {
-    assert.equal(runsLabel({ action: "opened", sender: app, issue: { user: author, author_association: "NONE" } }, repository, eventName), false, `a Bot on ${eventName}`);
+    assert.equal(runsLabel({ action: "opened", sender: app, issue: { user: author, author_association: "NONE" } }, eventName), false, `a Bot on ${eventName}`);
   }
 });
 
 test("removing security: outside-actor starts apply-on-unlabel for any sender; removing another label starts neither job", () => {
   assert.ok(unlabelCondition.includes(`github.event.label.name == '${OUTSIDE_ACTOR_LABEL}'`), "the unlabel gate names the label from merge-holds.mjs");
-  const repository = "melodic-software/claude-code-plugins";
-  const ownPull = (association) => ({ user: { id: 1 }, author_association: association, head: { repo: { full_name: repository } } });
+  const ownPull = (association) => ({ user: { id: 1 }, author_association: association, head: { repo: { full_name: REPOSITORY } } });
   for (const sender of [{ id: 1, type: "User" }, { id: 2, type: "User" }, { id: 9, type: "Bot" }]) {
     for (const association of ["OWNER", "MEMBER", "NONE"]) {
       const label = { name: OUTSIDE_ACTOR_LABEL };
@@ -72,16 +68,15 @@ test("removing security: outside-actor starts apply-on-unlabel for any sender; r
 });
 
 test("non-Bot events across all five triggers reach the reusable workflow, where flag.mjs filters OWNER/MEMBER same-author activity", async () => {
-  const repository = "melodic-software/claude-code-plugins";
   const owner = { id: 1, type: "User" };
   const member = { id: 2, type: "User" };
   const outsider = { id: 3, type: "User" };
-  const ownRepo = { full_name: repository };
+  const ownRepo = { full_name: REPOSITORY };
   const forkRepo = { full_name: "stranger/claude-code-plugins" };
 
   const mod = await importAtPin("main", ".github/actions/label-outside-actor/flag.mjs");
   const effective = (event, eventName) =>
-    runsLabel(event, repository, eventName) && mod.shouldProcessEvent(eventName, event, repository);
+    runsLabel(event, eventName) && mod.shouldProcessEvent(eventName, event, REPOSITORY);
 
   assert.equal(effective({ action: "opened", sender: owner, issue: { user: owner, author_association: "OWNER" } }, "issues"), false);
   assert.equal(effective({ action: "created", sender: member, issue: { user: outsider, author_association: "NONE" }, comment: { user: member, author_association: "MEMBER" } }, "issue_comment"), false);
@@ -91,7 +86,7 @@ test("non-Bot events across all five triggers reach the reusable workflow, where
   assert.equal(effective({ action: "created", sender: owner, pull_request: { user: owner, author_association: "OWNER", head: { repo: ownRepo } }, comment: { user: owner, author_association: "OWNER" } }, "pull_request_review_comment"), false);
   assert.equal(effective({ action: "created", sender: outsider, pull_request: { user: owner, author_association: "OWNER", head: { repo: ownRepo } }, comment: { user: outsider, author_association: "NONE" } }, "pull_request_review_comment"), true);
   assert.equal(effective({ action: "synchronize", sender: owner, pull_request: { user: owner, author_association: "OWNER", head: { repo: ownRepo } } }, "pull_request_target"), false);
-  assert.equal(runsLabel({ action: "opened", sender: owner, pull_request: { user: owner, author_association: "OWNER", head: { repo: forkRepo } } }, repository, "pull_request_target"), true);
+  assert.equal(runsLabel({ action: "opened", sender: owner, pull_request: { user: owner, author_association: "OWNER", head: { repo: forkRepo } } }, "pull_request_target"), true);
   assert.equal(effective({ action: "opened", sender: outsider, pull_request: { user: outsider, author_association: "NONE", head: { repo: forkRepo } } }, "pull_request_target"), true);
   assert.equal(effective({ action: "edited", sender: member, issue: { user: owner, author_association: "OWNER" } }, "issues"), true);
   assert.equal(effective({ action: "opened", sender: outsider, issue: { user: outsider, author_association: "COLLABORATOR" } }, "issues"), true);

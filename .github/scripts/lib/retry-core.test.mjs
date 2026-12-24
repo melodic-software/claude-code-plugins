@@ -3,10 +3,11 @@ import { test } from "node:test";
 
 import { createRateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
 import * as githubClient from "./github-client.mjs";
+import { droppedSocket } from "./github-test-helpers.mjs";
 import { errorLabel, isGraphQLRead, networkFailure, RESEND_ONCE, retryRequest } from "./retry-core.mjs";
 import * as retryFetchModule from "./retry-fetch.mjs";
 
-const dropped = () => Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNRESET", message: "Bearer ghs_secret" } });
+const dropped = () => droppedSocket({ message: "Bearer ghs_secret" });
 const quietLatch = () => createRateLimitLatch({ log: () => {}, fail: () => {}, limits: () => ({}), stopFile: null });
 
 test("retry-fetch and github-client import shared predicates from retry-core and retryApi is removed", () => {
@@ -60,41 +61,30 @@ function makeFirstFailureFetch(failure) {
   return { fetchImpl, count: () => calls };
 }
 
-async function runCaseThroughEntryPoint({ entry, testCase, failure }) {
-  const { fetchImpl, count } = makeFirstFailureFetch(failure);
-  const url = `https://api.example${testCase.path}`;
-  const rawInit = { method: testCase.method, body: JSON.stringify(testCase.body) };
-  const opts = { sleep: async () => {}, random: () => 0, log: () => {} };
-  if (entry === "retryRequest") {
-    const send = retryRequest(fetchImpl, opts);
-    await send(url, rawInit).catch(() => {});
-  } else if (entry === "retryFetch") {
-    const send = retryFetchModule.retryFetch(fetchImpl, opts);
-    await send(url, rawInit).catch(() => {});
-  } else if (entry === "retryServerErrors") {
-    const send = githubClient.retryServerErrors(fetchImpl, { ...opts, latch: quietLatch() });
-    await send(url, rawInit).catch(() => {});
-  } else if (entry === "createGitHub") {
-    const github = githubClient.createGitHub({ token: "t", apiUrl: "https://api.example", fetchImpl, latch: quietLatch(), ...opts });
-    await github(testCase.method, testCase.path, testCase.body).catch(() => {});
-  }
-  return count() > 1;
-}
+const OPTIONS = { sleep: async () => {}, random: () => 0, log: () => {} };
+const RAW_WRAPPERS = {
+  retryRequest: (fetchImpl) => retryRequest(fetchImpl, OPTIONS),
+  retryFetch: (fetchImpl) => retryFetchModule.retryFetch(fetchImpl, OPTIONS),
+  retryServerErrors: (fetchImpl) => githubClient.retryServerErrors(fetchImpl, { ...OPTIONS, latch: quietLatch() }),
+};
+const sendRaw = (wrap) => (fetchImpl, { method, path, body }) => wrap(fetchImpl)(`https://api.example${path}`, { method, body: JSON.stringify(body) });
+const SENDERS = {
+  ...Object.fromEntries(Object.entries(RAW_WRAPPERS).map(([entry, wrap]) => [entry, sendRaw(wrap)])),
+  createGitHub: (fetchImpl, { method, path, body }) =>
+    githubClient.createGitHub({ token: "t", apiUrl: "https://api.example", fetchImpl, latch: quietLatch(), ...OPTIONS })(method, path, body),
+};
 
 test("every client entry point makes the same resend decision across GraphQL read, mutation, operationName, and method cases", async () => {
-  const entries = ["retryRequest", "retryFetch", "retryServerErrors", "createGitHub"];
   for (const testCase of GRAPHQL_CASES) {
     const url = `https://api.example${testCase.path}`;
     const init = { method: testCase.method, body: JSON.stringify(testCase.body) };
     assert.equal(isGraphQLRead(url, init), testCase.resend, `isGraphQLRead: ${testCase.name}`);
     assert.equal(githubClient.graphqlQuery(url, init), testCase.resend, `graphqlQuery: ${testCase.name}`);
     for (const failure of ["network", "502"]) {
-      const decisions = [];
-      for (const entry of entries) {
-        decisions.push([entry, await runCaseThroughEntryPoint({ entry, testCase, failure })]);
-      }
-      for (const [entry, resent] of decisions) {
-        assert.equal(resent, testCase.resend, `${entry} (${failure}): ${testCase.name}`);
+      for (const [entry, send] of Object.entries(SENDERS)) {
+        const { fetchImpl, count } = makeFirstFailureFetch(failure);
+        await send(fetchImpl, testCase).catch(() => {});
+        assert.equal(count() > 1, testCase.resend, `${entry} (${failure}): ${testCase.name}`);
       }
     }
   }
@@ -103,11 +93,7 @@ test("every client entry point makes the same resend decision across GraphQL rea
 test("isGraphQLRead returns false for unparsable JSON bodies across raw retry entry points", async () => {
   const init = { method: "POST", body: "{not json" };
   assert.equal(isGraphQLRead("https://api.example/graphql", init), false);
-  for (const wrap of [
-    (f) => retryRequest(f, { sleep: async () => {}, random: () => 0, log: () => {} }),
-    (f) => retryFetchModule.retryFetch(f, { sleep: async () => {}, random: () => 0, log: () => {} }),
-    (f) => githubClient.retryServerErrors(f, { sleep: async () => {}, random: () => 0, log: () => {}, latch: quietLatch() }),
-  ]) {
+  for (const wrap of Object.values(RAW_WRAPPERS)) {
     const { fetchImpl, count } = makeFirstFailureFetch("502");
     const response = await wrap(fetchImpl)("https://api.example/graphql", init);
     assert.equal(response.status, 502);

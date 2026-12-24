@@ -110,7 +110,7 @@ trap 'rm -rf "$WORK"' EXIT
 # shellcheck source=plugins/code-metrics/scripts/python-resolve.sh
 source "$PLUGIN_ROOT/scripts/python-resolve.sh"
 if ! cm_resolve_python; then
-  die_usage "Python ${CM_PYTHON_FLOOR}+ not found (tried python3, python, py -3); it is a required prerequisite"
+  die_usage "$CM_PYTHON_MISSING"
 fi
 START_MS=""
 if [[ "$JSON" -eq 1 && "$UNATTENDED" -eq 1 ]]; then

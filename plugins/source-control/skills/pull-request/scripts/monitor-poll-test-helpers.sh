@@ -272,6 +272,24 @@ run_poll() {
     timeout 30 bash "$POLL" --pr 5 --interval 0 --checkout "${TEST_CHECKOUT:-$CHECKOUT}" "$@" 2>&1)
 }
 
+start_poll() {
+  local dir="$1"
+  shift
+  (cd "$OUTSIDE" && PATH="$STUB_DIR:$PATH" GH_STUB_COUNT="$dir/count" \
+    timeout "${POLL_TIMEOUT:-15}" bash "$POLL" "$@" --checkout "$CHECKOUT" >"$dir/out" 2>&1) &
+  mp_pid=$!
+}
+
+finish_poll() {
+  wait "$mp_pid"
+  rc=$?
+  out=$(cat "$1/out")
+}
+
+poll_alive() {
+  kill -0 "$mp_pid" 2>/dev/null && echo yes || echo no
+}
+
 wait_count() {
   local file="$1" target="$2"
   for _ in $(seq 100); do

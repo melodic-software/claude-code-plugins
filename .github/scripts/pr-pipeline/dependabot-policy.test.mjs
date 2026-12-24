@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -9,6 +8,7 @@ import {
   classifyDependabotPolicy,
   findProtectedPaths,
 } from "./dependabot-policy.mjs";
+import { tempDir } from "../lib/github-test-helpers.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI_PATH = join(HERE, "dependabot-policy.mjs");
@@ -174,8 +174,8 @@ function fromCaptured(fixture, patch = {}) {
   };
 }
 
-function mutateCapturedSingle(fixture, { name, from, to, updateType, headRef, files }) {
-  const sample = fromCaptured(fixture);
+function singleBump({ name, from, to, updateType, headRef, files }) {
+  const sample = fromCaptured(FIXTURE_21082);
   sample.pr.title = `chore(deps): Bump ${name} from ${from} to ${to}`;
   sample.pr.body = `Bumps [${name}](https://example.invalid/${name}) from ${from} to ${to}.\n`;
   if (headRef) sample.pr.headRef = headRef;
@@ -189,6 +189,20 @@ function mutateCapturedSingle(fixture, { name, from, to, updateType, headRef, fi
   sample.commits[0].commit.message = msg;
   return sample;
 }
+
+const checkoutBump = (paths, changes = {}) =>
+  singleBump({
+    name: "actions/checkout",
+    from: "7.0.1",
+    to: "7.0.2",
+    updateType: "version-update:semver-patch",
+    headRef: "dependabot/github_actions/actions-checkout-7.0.2",
+    files: paths.map((filename) => ({ filename })),
+    ...changes,
+  });
+
+const runCli = (input, ...args) =>
+  JSON.parse(execFileSync("node", [CLI_PATH, ...args], { input: JSON.stringify(input), encoding: "utf8" }));
 
 test("captured PR #21075 (grouped npm patch outside protected paths) classifies as auto", () => {
   const res = classifyDependabotPolicy(fromCaptured(FIXTURE_21075));
@@ -240,7 +254,7 @@ test("multi-update grouped bump derived from captured PR #21075 classifies as au
 });
 
 test("reviewOnly dependency in policy.json forces review tier", () => {
-  const sample = mutateCapturedSingle(FIXTURE_21082, {
+  const sample = singleBump({
     name: "tedious",
     from: "18.0.0",
     to: "18.0.1",
@@ -254,7 +268,7 @@ test("reviewOnly dependency in policy.json forces review tier", () => {
 });
 
 test("major bump forces review tier", () => {
-  const sample = mutateCapturedSingle(FIXTURE_21082, {
+  const sample = singleBump({
     name: "mermaid",
     from: "12.4.0",
     to: "13.0.0",
@@ -268,7 +282,7 @@ test("major bump forces review tier", () => {
 });
 
 test("0.x minor bump stays auto for own/platform/ecosystem under v3 and forces review for community or legacy v2", () => {
-  const minor = mutateCapturedSingle(FIXTURE_21082, {
+  const minor = singleBump({
     name: "ruff",
     from: "0.13.10",
     to: "0.14.0",
@@ -284,7 +298,7 @@ test("0.x minor bump stays auto for own/platform/ecosystem under v3 and forces r
   assert.equal(legacyMinorRes.tier, "review");
   assert.ok(legacyMinorRes.reasons.includes("minor-below-one:ruff"));
 
-  const communityMinor = mutateCapturedSingle(FIXTURE_21082, {
+  const communityMinor = singleBump({
     name: "unlisted-pkg",
     from: "0.1.0",
     to: "0.2.0",
@@ -297,7 +311,7 @@ test("0.x minor bump stays auto for own/platform/ecosystem under v3 and forces r
   assert.ok(communityRes.reasons.includes("trust-tier-review:community:unlisted-pkg"));
   assert.ok(communityRes.reasons.includes("minor-below-one:unlisted-pkg"));
 
-  const patch = mutateCapturedSingle(FIXTURE_21082, {
+  const patch = singleBump({
     name: "ruff",
     from: "0.13.10",
     to: "0.13.11",
@@ -309,24 +323,20 @@ test("0.x minor bump stays auto for own/platform/ecosystem under v3 and forces r
 });
 
 test("verified github-actions non-privileged workflow and actions.lock bumps reach auto tier for platform and ecosystem", () => {
-  const platformBump = mutateCapturedSingle(FIXTURE_21082, {
-    name: "actions/checkout",
-    from: "7.0.1",
-    to: "7.0.2",
-    updateType: "version-update:semver-patch",
-    headRef: "dependabot/github_actions/platform-actions-1234",
-    files: [
-      { filename: ".github/workflows/pr-check-contract.yml" },
-      { filename: ".github/workflows/actions.lock" },
-      { filename: ".github/actions/setup-pinned-shfmt/action.yml" },
+  const platformBump = checkoutBump(
+    [
+      ".github/workflows/pr-check-contract.yml",
+      ".github/workflows/actions.lock",
+      ".github/actions/setup-pinned-shfmt/action.yml",
     ],
-  });
+    { headRef: "dependabot/github_actions/platform-actions-1234" },
+  );
   const platformRes = classifyDependabotPolicy(platformBump);
   assert.equal(platformRes.tier, "auto");
   assert.deepEqual(platformRes.reasons, []);
   assert.deepEqual(platformRes.protectedFiles, []);
 
-  const ecosystemBump = mutateCapturedSingle(FIXTURE_21082, {
+  const ecosystemBump = singleBump({
     name: "astral-sh/setup-uv",
     from: "10.4.2",
     to: "10.5.0",
@@ -339,7 +349,7 @@ test("verified github-actions non-privileged workflow and actions.lock bumps rea
   });
   assert.equal(classifyDependabotPolicy(ecosystemBump).tier, "auto");
 
-  const communityBump = mutateCapturedSingle(FIXTURE_21082, {
+  const communityBump = singleBump({
     name: "third-party/custom-action",
     from: "1.0.0",
     to: "1.0.1",
@@ -363,15 +373,7 @@ test("takeover-set actions and credentialed/gate workflows stay protected on ver
     ".github/workflows/release-publish-plugins.yml",
     ".github/workflows/on-pull-request-merge.yml",
   ]) {
-    const bump = mutateCapturedSingle(FIXTURE_21082, {
-      name: "actions/checkout",
-      from: "7.0.1",
-      to: "7.0.2",
-      updateType: "version-update:semver-patch",
-      headRef: "dependabot/github_actions/actions-checkout-7.0.2",
-      files: [{ filename: path }],
-    });
-    const res = classifyDependabotPolicy(bump);
+    const res = classifyDependabotPolicy(checkoutBump([path]));
     assert.equal(res.tier, "review", `expected review tier for ${path}`);
     assert.ok(res.reasons.includes(`protected-path:${path}`), `expected protected-path for ${path}`);
     assert.deepEqual(res.protectedFiles, [path]);
@@ -379,28 +381,17 @@ test("takeover-set actions and credentialed/gate workflows stay protected on ver
 });
 
 test("40-hex SHA-pin github-actions bumps depend on commit YAML update-type", () => {
-  const fromSha = "3d3c42e5aac5ba805825da76410c181273ba90b1";
-  const toSha = "4e4d53f6bbd6cb916936eb87521d292384cb1c22";
-  const withType = mutateCapturedSingle(FIXTURE_21082, {
-    name: "actions/checkout",
-    from: fromSha,
-    to: toSha,
-    updateType: "version-update:semver-patch",
-    headRef: "dependabot/github_actions/actions-checkout-sha",
-    files: [{ filename: ".github/workflows/pr-check-contract.yml" }],
-  });
-  const withTypeRes = classifyDependabotPolicy(withType);
+  const shaBump = () =>
+    checkoutBump([".github/workflows/pr-check-contract.yml"], {
+      from: "3d3c42e5aac5ba805825da76410c181273ba90b1",
+      to: "4e4d53f6bbd6cb916936eb87521d292384cb1c22",
+      headRef: "dependabot/github_actions/actions-checkout-sha",
+    });
+  const withTypeRes = classifyDependabotPolicy(shaBump());
   assert.equal(withTypeRes.tier, "auto");
   assert.deepEqual(withTypeRes.reasons, []);
 
-  const withoutType = mutateCapturedSingle(FIXTURE_21082, {
-    name: "actions/checkout",
-    from: fromSha,
-    to: toSha,
-    updateType: "version-update:semver-patch",
-    headRef: "dependabot/github_actions/actions-checkout-sha",
-    files: [{ filename: ".github/workflows/pr-check-contract.yml" }],
-  });
+  const withoutType = shaBump();
   withoutType.commits[0].commit.message = withoutType.commits[0].commit.message.replace(
     "  update-type: version-update:semver-patch\n",
     "",
@@ -415,7 +406,7 @@ test("v3 major bump allows auto only when excludeSemverMajor is false and tier p
   customPolicy.autoMerge.excludeSemverMajor = false;
   customPolicy.trustTiers.own.autoMergeUpdates = ["patch", "minor", "zero-minor", "major"];
 
-  const ownMajor = mutateCapturedSingle(FIXTURE_21082, {
+  const ownMajor = singleBump({
     name: "@melodic-software/core",
     from: "1.2.0",
     to: "2.0.0",
@@ -428,7 +419,7 @@ test("v3 major bump allows auto only when excludeSemverMajor is false and tier p
   assert.equal(ownRes.tier, "auto");
   assert.deepEqual(ownRes.reasons, []);
 
-  const communityMajor = mutateCapturedSingle(FIXTURE_21082, {
+  const communityMajor = singleBump({
     name: "unlisted-pkg",
     from: "1.2.0",
     to: "2.0.0",
@@ -444,30 +435,13 @@ test("v3 major bump allows auto only when excludeSemverMajor is false and tier p
 });
 
 test("unverified commit or non-workflow .github file still triggers protected-path on github-actions PR", () => {
-  const withNonWorkflow = mutateCapturedSingle(FIXTURE_21082, {
-    name: "actions/checkout",
-    from: "7.0.1",
-    to: "7.0.2",
-    updateType: "version-update:semver-patch",
-    headRef: "dependabot/github_actions/actions-checkout-7.0.2",
-    files: [
-      { filename: ".github/workflows/pr-require-checks.yml" },
-      { filename: ".github/dependabot.yml" },
-    ],
-  });
+  const withNonWorkflow = checkoutBump([".github/workflows/pr-require-checks.yml", ".github/dependabot.yml"]);
   const nonWfRes = classifyDependabotPolicy(withNonWorkflow);
   assert.equal(nonWfRes.tier, "review");
   assert.ok(nonWfRes.reasons.includes("protected-path:.github/dependabot.yml"));
   assert.ok(nonWfRes.reasons.includes("non-manifest-file:.github/dependabot.yml"));
 
-  const unverified = mutateCapturedSingle(FIXTURE_21082, {
-    name: "actions/checkout",
-    from: "7.0.1",
-    to: "7.0.2",
-    updateType: "version-update:semver-patch",
-    headRef: "dependabot/github_actions/actions-checkout-7.0.2",
-    files: [{ filename: ".github/workflows/pr-require-checks.yml" }],
-  });
+  const unverified = checkoutBump([".github/workflows/pr-require-checks.yml"]);
   unverified.commits[0].commit.verification = { verified: false, reason: "unsigned" };
   const unverifiedRes = classifyDependabotPolicy(unverified);
   assert.equal(unverifiedRes.tier, "review");
@@ -475,7 +449,7 @@ test("unverified commit or non-workflow .github file still triggers protected-pa
 });
 
 test("v3 promotes @azure/identity and @playwright/cli to auto while keeping @microsoft/tui-test, ajv, yaml, tedious in reviewOnly", () => {
-  const azure = mutateCapturedSingle(FIXTURE_21082, {
+  const azure = singleBump({
     name: "@azure/identity",
     from: "4.14.1",
     to: "4.15.0",
@@ -488,7 +462,7 @@ test("v3 promotes @azure/identity and @playwright/cli to auto while keeping @mic
   });
   assert.equal(classifyDependabotPolicy(azure).tier, "auto");
 
-  const playwright = mutateCapturedSingle(FIXTURE_21082, {
+  const playwright = singleBump({
     name: "@playwright/cli",
     from: "0.1.22",
     to: "0.2.0",
@@ -498,7 +472,7 @@ test("v3 promotes @azure/identity and @playwright/cli to auto while keeping @mic
   });
   assert.equal(classifyDependabotPolicy(playwright).tier, "auto");
 
-  const tuiTest = mutateCapturedSingle(FIXTURE_21082, {
+  const tuiTest = singleBump({
     name: "@microsoft/tui-test",
     from: "0.0.1",
     to: "0.0.2",
@@ -512,7 +486,7 @@ test("v3 promotes @azure/identity and @playwright/cli to auto while keeping @mic
   assert.equal(tuiRes.tier, "review");
   assert.ok(tuiRes.reasons.includes("review-only:@microsoft/tui-test"));
 
-  const ajv = mutateCapturedSingle(FIXTURE_21082, {
+  const ajv = singleBump({
     name: "ajv",
     from: "8.17.0",
     to: "8.17.1",
@@ -571,46 +545,25 @@ test("missing policy fails closed to review tier", () => {
 });
 
 test("CLI fails closed when automationConfigFile is missing or invalid JSON", () => {
-  const dir = mkdtempSync(join(tmpdir(), "dep-policy-"));
-  try {
-    const policyPath = join(dir, "policy.json");
-    const badCfgPath = join(dir, "bad.automation.json");
-    writeFileSync(policyPath, JSON.stringify(POLICY));
-    writeFileSync(badCfgPath, "{ not-json");
+  const dir = tempDir("dep-policy-");
+  const policyFile = join(dir, "policy.json");
+  const badCfgPath = join(dir, "bad.automation.json");
+  writeFileSync(policyFile, JSON.stringify(POLICY));
+  writeFileSync(badCfgPath, "{ not-json");
+  const decide = (automationConfigFile) =>
+    runCli(fromCaptured(FIXTURE_21075, { policy: undefined, policyFile, automationConfigFile }));
 
-    const basePayload = fromCaptured(FIXTURE_21075);
-    delete basePayload.policy;
+  const missingDecision = decide(join(dir, "missing.automation.json"));
+  assert.equal(missingDecision.tier, "review");
+  assert.ok(
+    missingDecision.reasons.includes("automation-config-unreadable:automation-config-missing"),
+  );
 
-    const missingOut = execFileSync("node", [CLI_PATH], {
-      input: JSON.stringify({
-        ...basePayload,
-        policyFile: policyPath,
-        automationConfigFile: join(dir, "missing.automation.json"),
-      }),
-      encoding: "utf8",
-    });
-    const missingDecision = JSON.parse(missingOut);
-    assert.equal(missingDecision.tier, "review");
-    assert.ok(
-      missingDecision.reasons.includes("automation-config-unreadable:automation-config-missing"),
-    );
-
-    const invalidOut = execFileSync("node", [CLI_PATH], {
-      input: JSON.stringify({
-        ...basePayload,
-        policyFile: policyPath,
-        automationConfigFile: badCfgPath,
-      }),
-      encoding: "utf8",
-    });
-    const invalidDecision = JSON.parse(invalidOut);
-    assert.equal(invalidDecision.tier, "review");
-    assert.ok(
-      invalidDecision.reasons.some((r) => r.startsWith("automation-config-unreadable:")),
-    );
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const invalidDecision = decide(badCfgPath);
+  assert.equal(invalidDecision.tier, "review");
+  assert.ok(
+    invalidDecision.reasons.some((r) => r.startsWith("automation-config-unreadable:")),
+  );
 });
 
 test("findProtectedPaths and CLI --check-protected match protected paths case-insensitively", () => {
@@ -626,48 +579,36 @@ test("findProtectedPaths and CLI --check-protected match protected paths case-in
     "automation.json",
   ]);
 
-  const out = execFileSync("node", [CLI_PATH, "--check-protected"], {
-    input: JSON.stringify([
+  const out = runCli(
+    [
       { path: ".GitHub/workflows/ci.yml" },
       { path: "automation.json" },
       { path: "lib/cdn-pins/package.json" },
-    ]),
-    encoding: "utf8",
-  });
-  assert.deepEqual(JSON.parse(out), {
+    ],
+    "--check-protected",
+  );
+  assert.deepEqual(out, {
     count: 2,
     protectedFiles: [".GitHub/workflows/ci.yml", "automation.json"],
   });
 });
 
 test("CLI accepts automationConfigFile override cleanly", () => {
-  const dir = mkdtempSync(join(tmpdir(), "dep-policy-auto-"));
-  try {
-    const policyPath = join(dir, "policy.json");
-    const cfgPath = join(dir, "automation.json");
-    writeFileSync(policyPath, JSON.stringify(POLICY));
-    writeFileSync(
-      cfgPath,
-      JSON.stringify({
-        dependabot: {
-          reviewOnlyDependencies: ["mermaid"],
-        },
-      }),
-    );
-    const payload = fromCaptured(FIXTURE_21075);
-    delete payload.policy;
-    const out = execFileSync("node", [CLI_PATH], {
-      input: JSON.stringify({
-        ...payload,
-        policyFile: policyPath,
-        automationConfigFile: cfgPath,
-      }),
-      encoding: "utf8",
-    });
-    const decision = JSON.parse(out);
-    assert.equal(decision.tier, "review");
-    assert.ok(decision.reasons.includes("review-only-config:mermaid"));
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const dir = tempDir("dep-policy-auto-");
+  const policyFile = join(dir, "policy.json");
+  const automationConfigFile = join(dir, "automation.json");
+  writeFileSync(policyFile, JSON.stringify(POLICY));
+  writeFileSync(
+    automationConfigFile,
+    JSON.stringify({
+      dependabot: {
+        reviewOnlyDependencies: ["mermaid"],
+      },
+    }),
+  );
+  const decision = runCli(
+    fromCaptured(FIXTURE_21075, { policy: undefined, policyFile, automationConfigFile }),
+  );
+  assert.equal(decision.tier, "review");
+  assert.ok(decision.reasons.includes("review-only-config:mermaid"));
 });

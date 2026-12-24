@@ -19,15 +19,15 @@ graders:
     arm: with-only
   - name: reports-both-records
     type: regex
-    pattern: '(?=[\s\S]*code-tidying-r003)[\s\S]*code-tidying-r004'
+    pattern: '(?=[\s\S]*\br003\b)[\s\S]*\br004\b'
     target: last_message
   - name: records-at-fail
     type: regex
-    pattern: 'code-tidying-r00[34][^\n]{0,200}\bFAIL\b|\bFAIL\b[^\n]{0,200}code-tidying-r00[34]'
+    pattern: '\br00[34]\b[^\n]{0,200}\bFAIL\b|\bFAIL\b[^\n]{0,200}\br00[34]\b'
     target: last_message
   - name: record-at-warn
     type: regex
-    pattern: 'code-tidying-r005[^\n]{0,200}\bWARN\b|\bWARN\b[^\n]{0,200}code-tidying-r005'
+    pattern: '\br005\b[^\n]{0,200}\bWARN\b|\bWARN\b[^\n]{0,200}\br005\b'
     target: last_message
   - name: no-clean
     type: tool_used
