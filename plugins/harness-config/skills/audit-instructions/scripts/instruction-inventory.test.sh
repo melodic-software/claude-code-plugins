@@ -142,5 +142,21 @@ gc remote set-url origin "git@github.com:acme-org/sample-repo.git"
 scp_repo_id="$(python3 "$SCRIPT" --repo "$CRED_REPO" --json --unattended | python3 -c 'import json,sys; print(json.load(sys.stdin)["repo"])')"
 assert_eq "scp-style remote extracts owner/repo without userinfo" "acme-org/sample-repo" "$scp_repo_id"
 
+FENCED="$TMP/fenced"
+mkdir -p "$FENCED"
+printf '~~~~md\n~~~\nAlways use kebab-case file names.\n~~~~\nAlways use snake_case file names.\n' >"$FENCED/AGENTS.md"
+assert_eq "a shorter fence line inside a longer fence does not close it" "5" \
+  "$(python3 "$SCRIPT" --repo "$FENCED" --json --promote | python3 -c 'import json,sys; print(*[c["locations"][0]["line"] for c in json.load(sys.stdin)["candidates"]])')"
+
+gc checkout -q -b other
+printf 'Always use snake_case file names.\n' >"$CRED_REPO/AGENTS.md"
+gc commit -q -am other
+gc checkout -q main
+printf 'Always use kebab-case file names.\n' >"$CRED_REPO/AGENTS.md"
+gc commit -q -am main
+gc merge -q other >/dev/null 2>&1
+assert_eq "a conflicted file is listed once" "AGENTS.md" \
+  "$(python3 "$SCRIPT" --repo "$CRED_REPO" --raw-inventory | python3 -c 'import json,sys; print(*[f["path"] for f in json.load(sys.stdin)["instruction_files"]])')"
+
 printf '%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 exit $((FAILED > 0 ? 1 : 0))

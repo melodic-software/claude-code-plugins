@@ -1,22 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-const { execFileSync } = require("node:child_process");
-const fs = require("node:fs");
-const os = require("node:os");
-const path = require("node:path");
-const { loadPlaywright, upOnSparePort, guestKey } = require("./browser_harness");
-
-const here = __dirname, shared = path.resolve(here, "..");
-const results = [];
-const ok = (name, pass, detail) => results.push(`${pass ? "PASS" : "FAIL"} ${name}${detail !== undefined && !pass ? `  [${detail}]` : ""}`);
-
-const fake = path.join(here, "fixtures", process.platform === "win32" ? "fake_cloudflared.py" : "fake-cloudflared.sh");
-const env = { ...process.env, SHARED_CLOUDFLARED: process.env.SHARED_CLOUDFLARED || fake, WATCH_ID: "ui-journey" };
-const share = (dir, ...args) => {
-  const out = execFileSync("bash", [path.join(shared, "share.sh"), "--dir", dir, ...args], { env, encoding: "utf8", timeout: 90000 });
-  return JSON.parse(out.trim().split("\n").filter(l => l.startsWith("{")).pop());
-};
-const apply = (dir, ops) => { fs.writeFileSync(path.join(dir, "ops.json"), JSON.stringify({ ops })); return share(dir, "apply", "--file", path.join(dir, "ops.json")); };
+const { loadPlaywright, suite, until, snap } = require("./browser_harness");
 
 const textQ = (id, text, extra = {}) => ({ id, text, alternatives: [], dependsOn: [], purpose: "decide", format: { kind: "text" }, ...extra });
 
@@ -25,8 +9,7 @@ async function main() {
   if (!pw) { console.log("SKIP: ui_journey.js needs playwright-core (npm ci, or playwright-cli on PATH)"); return 0; }
   let browser;
   try { browser = await pw.chromium.launch(); } catch (e) { console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`); return 0; }
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "shared-ui-journey-"));
-  const dirs = [];
+  const s = suite("ui_journey"), { ok, share, apply, results } = s;
   const errors = [], csp = [], stateUrls = [], tooFast = [];
   async function openPage(url, init, before) {
     const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
@@ -41,27 +24,23 @@ async function main() {
     await page.goto(url);
     return page;
   }
-  const snap = page => page.evaluate(() => window.Core.snapshot());
-  const until = (page, fn, arg, timeout = 8000) => page.waitForFunction(fn, arg, { timeout }).then(() => true).catch(() => false);
   const railQ = (page, qid) => page.locator(".vf-q", { hasText: qid === "Q1" ? "Where should" : qid === "Q2" ? "Which default" : "What worries" }).first();
 
   try {
-    const dA = path.join(tmp, "topic", "shared", "po"); dirs.push(dA);
-    const up = await upOnSparePort(port => share(dA, "ensure-running", "--guest-port", String(port)));
-    ok("ensure-running answers a local URL", /^http:\/\/127\.0\.0\.1:\d+\/$/.test(up.localUrl), up.localUrl);
-    const ownerUrl = fs.readFileSync(up.ownerLinkFile, "utf8").trim();
-    apply(dA, [{ op: "set-title", title: "Checkout" }, { op: "open-round", questions: [
+    const A = await s.start("po");
+    ok("ensure-running answers a local URL", /^http:\/\/127\.0\.0\.1:\d+\/$/.test(A.localUrl), A.localUrl);
+    apply(A.dir, [{ op: "set-title", title: "Checkout" }, { op: "open-round", questions: [
       textQ("Q1", "Where should the order summary sit?", { recommendation: "In a right-hand column.", alternatives: [{ key: "a", text: "Below the form." }, { key: "b", text: "In a header bar." }] }),
       textQ("Q2", "Which default payment method?", { format: { kind: "choice", options: [{ id: "opt-1", label: "Card" }, { id: "opt-2", label: "Saved method" }] } }),
       textQ("Q3", "What worries you about the new checkout?", { purpose: "gather" }),
     ] }]);
 
-    const owner = await openPage(ownerUrl);
+    const owner = await openPage(A.ownerUrl);
     ok("the owner's page lists the round's three questions", await until(owner, () => document.querySelectorAll(".vf-q").length === 3));
     ok("the owner is not asked to join", !(await owner.$("dialog.core-name[open]")));
     ok("the title shows", (await owner.textContent(".vf-title")) === "Checkout", await owner.textContent(".vf-title"));
 
-    const guest = await openPage(`${up.localUrl}#join=${guestKey(dA)}`);
+    const guest = await openPage(`${A.localUrl}#join=${A.guestKey}`);
     ok("a new guest gets the join dialog", await until(guest, () => !!document.querySelector("dialog.core-name[open]")));
     await guest.fill("#core-n", "Gus");
     await guest.click("dialog.core-name button");
@@ -113,7 +92,7 @@ async function main() {
     const confirm = owner.locator("dialog.vf-cdlg[open] button", { hasText: "Send anyway" });
     if (await confirm.isVisible().catch(() => false)) await confirm.click();
     const sent = await until(owner, () => window.Core.snapshot()?.round?.status === "sent");
-    ok("the owner sends the round to Claude", sent && share(dA, "status").round?.status === "sent", JSON.stringify(share(dA, "status").round));
+    ok("the owner sends the round to Claude", sent && share(A.dir, "status").round?.status === "sent", JSON.stringify(share(A.dir, "status").round));
     ok("the guest's page shows the round went to Claude", await until(guest, () => { const s = document.querySelector(".vf-next .vf-steps"); return !!s && !s.hidden; }));
     ok("the guest's composer is read-only once the round is sent", await until(guest, () => document.getElementById("vf-answer").disabled));
 
@@ -123,7 +102,7 @@ async function main() {
       ["lost to the network", route => route.abort("failed")]]) {
       let beats = 0;
       const hit = async ctx => ctx.route("**/api/heartbeat", route => (++beats <= 2 ? refuse(route) : route.continue()).catch(() => {}));
-      const p = await openPage(up.localUrl, { ...seed, arg: { secret: ANN } }, hit);
+      const p = await openPage(A.localUrl, { ...seed, arg: { secret: ANN } }, hit);
       for (let i = 0; i < 60 && beats < 3; i++) await p.waitForTimeout(250);
       ok(`a first heartbeat ${what} twice: the guest keeps the stored secret and comes back as their pid`,
         await until(p, g => window.Core.me.cid === g && window.Core.me.name === "Gus", gusPid, 15000)
@@ -141,13 +120,8 @@ async function main() {
     results.push(`ERROR ${e?.stack || e}`);
   } finally {
     await browser.close().catch(() => {});
-    for (const d of dirs) { try { share(d, "stop"); } catch {} }
-    fs.rmSync(tmp, { recursive: true, force: true });
   }
-  for (const line of results) console.log(line);
-  const failed = results.filter(l => !l.startsWith("PASS")).length;
-  console.log(`ui_journey: ${results.length - failed} passed, ${failed} failed`);
-  return failed ? 1 : 0;
+  return s.finish();
 }
 
 main().then(code => process.exit(code), e => { console.error(e); process.exit(1); });

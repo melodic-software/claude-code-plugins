@@ -72,9 +72,7 @@ mkdir -p "$mg_repo/scripts/lib" \
 cp "$ROOT/scripts/run-check-skills-hygiene.sh" "$mg_repo/scripts/"
 cp "$ROOT/scripts/lib/hygiene-runner.sh" "$mg_repo/scripts/lib/"
 cp "$ROOT/scripts/aggregate-hygiene-results.sh" "$mg_repo/scripts/"
-if [[ -f "$ROOT/scripts/lib/merge-group-diff.sh" ]]; then
-  cp "$ROOT/scripts/lib/merge-group-diff.sh" "$mg_repo/scripts/lib/"
-fi
+cp "$ROOT/scripts/lib/merge-group-diff.sh" "$mg_repo/scripts/lib/"
 printf '{"name":"alpha"}\n' >"$mg_repo/plugins/alpha/.claude-plugin/plugin.json"
 printf '{"name":"beta"}\n' >"$mg_repo/plugins/beta/.claude-plugin/plugin.json"
 printf '# alpha\n' >"$mg_repo/plugins/alpha/skills/demo/SKILL.md"

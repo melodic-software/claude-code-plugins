@@ -4,7 +4,6 @@ const { loadPlaywright, suite, recorder, until } = require("./browser_harness");
 
 const GUESTS = 30;
 const PHONE = { viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
-const wait = ms => new Promise(r => setTimeout(r, ms));
 const rows = (page, sel) => page.evaluate(q => document.querySelectorAll(q).length, sel);
 
 async function main() {
@@ -132,7 +131,7 @@ async function main() {
     ok("Show more there shows all 30", await until(host, () => document.querySelectorAll(".vf-panel:not([hidden]) .vf-plist > li").length === 30));
     await host.keyboard.press("Escape");
     const props = (await host.evaluate(() => window.Core.snapshot().proposals)).slice(0, 12);
-    for (const p of props) { await api("/api/proposal/act", { id: p.id, action: "later", reason: "Off the goal" }, owner); await wait(1050); }
+    for (const p of props) await api("/api/proposal/act", { id: p.id, action: "later", reason: "Off the goal" }, owner);
     ok("Later shows 10 of 12", await until(host, () => document.querySelectorAll(".vf-laterlist > li").length === 10), String(await rows(host, ".vf-laterlist > li")));
     await host.locator(".vf-laterlist + .vf-more-foot button").click();
     ok("Show more there shows all 12", await until(host, () => document.querySelectorAll(".vf-laterlist > li").length === 12));

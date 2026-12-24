@@ -28,7 +28,6 @@ Printed in addition when `repo-shape` is `marketplace`.
 | plugin READMEs | Feature descriptions that went stale or a component list that gained an entry |
 | conventions (`docs/conventions/*/README.md`) | A repo rule that restates CC behavior the item changed |
 | upstream ledgers (`docs/upstream/*.md`) | The drift marker and rows for the release the item lands in |
-| native-surfaces store (`docs/native-surfaces/`) | A built-in command, tool, or bundled skill the item adds, renames, or removes |
 | official-docs index, repo scripts | A docs URL that moved; a script that shells out to a changed CLI flag |
 
 The vendor exclusion the script reports is deliberate: vendored upstream docs are reference material, not something to edit.

@@ -66,13 +66,10 @@ FLOOR = datetime.fromisoformat("2026-01-01T00:00:00Z")
 
 
 class InFlight(unittest.TestCase):
-    def flight(self, verified: Any = None) -> Any:
+    def flight(self, **kwargs: Any) -> Any:
+        args: dict[str, Any] = {"merged_since": FLOOR, **kwargs}
         return policy.in_flight(
-            REPO,
-            agent_identity=IDENTITY,
-            permission=HUMANS,
-            verified=verified,
-            merged_since=FLOOR,
+            REPO, agent_identity=IDENTITY, permission=HUMANS, **args
         )
 
     def test_an_unset_floor_is_not_clear_and_reads_nothing(self) -> None:
@@ -128,14 +125,7 @@ class InFlight(unittest.TestCase):
             [merged(20 + i, bot("agent-lanes"), None) for i in range(unverified)],
         )
         cap_kwargs = {} if cap is None else {"max_in_flight": cap}
-        return policy.in_flight(
-            REPO,
-            agent_identity=IDENTITY,
-            permission=HUMANS,
-            merged_since=FLOOR,
-            lane_merges_only=True,
-            **cap_kwargs,
-        )
+        return self.flight(lane_merges_only=True, **cap_kwargs)
 
     def test_a_cap_of_five_admits_four_in_flight_and_refuses_five(self) -> None:
         admitted = self.capped(5, 2, 2)
@@ -165,13 +155,7 @@ class InFlight(unittest.TestCase):
             ],
             [],
         )
-        result = policy.in_flight(
-            REPO,
-            agent_identity=IDENTITY,
-            permission=HUMANS,
-            merged_since=FLOOR,
-            max_in_flight=5,
-        )
+        result = self.flight(max_in_flight=5)
         self.assertEqual(result.reason, "entry-enqueuer-unknown:#4")
 
     def test_the_queue_read_names_every_entry_or_none(self) -> None:
@@ -229,24 +213,17 @@ class InFlight(unittest.TestCase):
     def test_an_unreadable_queue_or_truncated_history_refuses_under_a_cap_of_five(
         self,
     ) -> None:
-        def capped_flight() -> Any:
-            return policy.in_flight(
-                REPO,
-                agent_identity=IDENTITY,
-                permission=HUMANS,
-                merged_since=FLOOR,
-                max_in_flight=5,
-            )
-
         gh = queue_fake(self, [], [])
         gh.graphql["PolicyMergeQueue"] = {
             "repository": {"mergeQueue": {"entries": {"totalCount": 2, "nodes": []}}}
         }
-        self.assertEqual(capped_flight().reason, "merge-queue-unreadable")
+        self.assertEqual(self.flight(max_in_flight=5).reason, "merge-queue-unreadable")
         gh = queue_fake(self, [], [])
         human = merged(2, user(OPERATOR), user(OPERATOR))
         gh.graphql["PolicyRecentMerges"] = merge_pages([[human]], endless=True)
-        self.assertEqual(capped_flight().reason, "merged-history-truncated")
+        self.assertEqual(
+            self.flight(max_in_flight=5).reason, "merged-history-truncated"
+        )
 
     def test_the_read_stops_at_the_merged_since_floor(self) -> None:
         gh = queue_fake(self, [], [])
@@ -254,9 +231,7 @@ class InFlight(unittest.TestCase):
         older = merged(1, bot("agent-lanes"), None, "2026-09-01T09:00:00Z")
         gh.graphql["PolicyRecentMerges"] = merge_pages([[human], [older]], endless=True)
         floor = datetime.fromisoformat("2026-10-01T00:00:00Z")
-        result = policy.in_flight(
-            REPO, agent_identity=IDENTITY, permission=HUMANS, merged_since=floor
-        )
+        result = self.flight(merged_since=floor)
         self.assertTrue(result.clear, result.reason)
         reads = [c for c in gh.calls if any("PolicyRecentMerges" in a for a in c)]
         self.assertEqual(len(reads), 3)
@@ -274,13 +249,7 @@ class InFlight(unittest.TestCase):
             (gate.floor_from(policy_floor), None),
         ):
             with self.subTest(floor=floor):
-                result = policy.in_flight(
-                    REPO,
-                    agent_identity=IDENTITY,
-                    permission=HUMANS,
-                    merged_since=floor,
-                    lane_merges_only=True,
-                )
+                result = self.flight(merged_since=floor, lane_merges_only=True)
                 self.assertEqual(result.reason, reason)
         self.assertEqual(gate.floor_from(anchor + timedelta(days=1)).day, 2)
 

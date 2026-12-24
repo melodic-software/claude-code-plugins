@@ -13,6 +13,10 @@ if ! command -v jq >/dev/null 2>&1; then
   echo "SKIP: jq not installed (this suite reads the script's JSON product)" >&2
   exit 0
 fi
+if ! command -v git >/dev/null 2>&1; then
+  echo "SKIP: git not installed (this suite builds real repositories)" >&2
+  exit 0
+fi
 
 export HOME="$TEST_TMPDIR/home"
 export CLAUDE_PROJECT_DIR="$TEST_TMPDIR/noconfig"
@@ -193,5 +197,11 @@ assert_eq "precision is null rather than a divide by zero" \
 
 assert_eq "repeat runs produce identical output" "$OUT" \
   "$(run --golden "$GOLDEN" --actual "$ACTUAL" 2>/dev/null)"
+
+LARGE_GOLDEN="$TEST_TMPDIR/large-golden"
+mkdir -p "$LARGE_GOLDEN"/{a,b}
+jq -n '{findings: [], negatives: true, notes: ("x" * 100000)}' | tee "$LARGE_GOLDEN/a/expected.json" >"$LARGE_GOLDEN/b/expected.json"
+assert_eq "a golden set longer than one command-line argument may be is scored" \
+  "$(run --golden "$LARGE_GOLDEN" --actual "$NOFIND" 2>/dev/null | jq -r '.cases')" "2"
 
 finish

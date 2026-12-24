@@ -292,6 +292,12 @@ replace "$SKILL/SKILL.md" "sources: src/billing/export.py" "sources: src/billing
 assert_equals "index-glob: second of two globs" "$(run_check)" "index-glob | SKILL.md | features/billing/export/README.md: src/billing/gone.py matches no file"
 
 new_case
+mkdir -p "$ROOT/app/[id]"
+touch "$ROOT/app/[id]/page.tsx"
+replace "$SKILL/SKILL.md" "sources: src/billing/export.py" "sources: app/[id]/*.tsx, app/[id]/page.tsx, app/[xy]/*.tsx"
+assert_equals "index-glob: square brackets match themselves" "$(run_check)" "index-glob | SKILL.md | features/billing/export/README.md: app/[xy]/*.tsx matches no file"
+
+new_case
 _up="../"
 _esc="${_up}${_up}${_up}${_up}${_up}${_up}etc/pass*"
 replace "$SKILL/SKILL.md" "sources: src/billing/export.py" "sources: $_esc"

@@ -22,18 +22,20 @@ const turn = (turnId: string, text = ''): Event[] => [
   { kind: 'turn-completed', main: true, turnId, isAborted: false },
 ]
 
-const check = (turnId: string, ...found: Finding[]): Event[] => {
+const checkPending = (turnId: string, ...found: Finding[]): Event[] => {
   const req = { trigger: 'turn-end' as const, turnId, step: -1, gen: 0, open: null }
   return [
     { kind: 'check-requested', trigger: 'turn-end', turnId, step: -1, paused: false, skip: 0 },
     ...found.map(f => ({ kind: 'finding-accepted' as const, req, finding: f, ledger: '/l.md' })),
-    { kind: 'check-finished', paused: false },
   ]
 }
+const check = (turnId: string, ...found: Finding[]): Event[] => [...checkPending(turnId, ...found), { kind: 'check-finished', paused: false }]
 
 const observerTurn = (turnId: string): Event[] => [{ kind: 'prompt-submitted', byPerson: false, ours: true, paused: false, typedPast: 0 }, ...turn(turnId)]
 
 const afterObserverTurn = (o: Options) => play(initial(), [{ kind: 'session-started' }, ...turn('t1'), ...check('t1', finding('First.')), ...observerTurn('t2')], o)
+const heldAfterObserverTurn = (o: Options) => play(afterObserverTurn(o).state, checkPending('t2', finding('Second.')), o).state
+const spentFollowup = (o: Options) => play(afterObserverTurn(o).state, [...check('t2', finding('Second.')), ...observerTurn('t3')], o).state
 
 const opts = (extra: Record<string, unknown> = {}) => readOptions({ observer_auto_send: true, ...extra }).options
 
@@ -55,9 +57,8 @@ test('one finding after an observer turn starts exactly one follow-up submit onc
 test('three findings that arrive while a check is in flight go out together in one submit after it settles', () => {
   const o = opts()
   const s = afterObserverTurn(o).state
-  const req = { trigger: 'turn-end' as const, turnId: 't2', step: -1, gen: 0, open: null }
   const three = ['A one.', 'B two.', 'C three.'].map(finding)
-  const pending = play(s, [{ kind: 'check-requested', trigger: 'turn-end', turnId: 't2', step: -1, paused: false, skip: 0 }, ...three.map(f => ({ kind: 'finding-accepted' as const, req, finding: f, ledger: '/l.md' }))], o)
+  const pending = play(s, checkPending('t2', ...three), o)
   expect(deliveries(pending.effects)).toEqual([])
   const settled = step(pending.state, { kind: 'check-finished', paused: false }, o)
   const sent = deliveries(settled.effects)
@@ -69,8 +70,7 @@ test('three findings that arrive while a check is in flight go out together in o
 
 test('a finding after the follow-up turn, with the budget spent, is queued and appended at the next turn start', () => {
   const o = opts()
-  const s = afterObserverTurn(o).state
-  const spent = play(s, [...check('t2', finding('Second.')), ...observerTurn('t3')], o).state
+  const spent = spentFollowup(o)
   const r = play(spent, check('t3', finding('Third.')), o)
   expect(deliveries(r.effects)).toEqual([])
   expect(r.state.card?.queued).toBe(true)
@@ -81,8 +81,7 @@ test('a finding after the follow-up turn, with the budget spent, is queued and a
 
 test('a turn the person starts resets the follow-up budget', () => {
   const o = opts()
-  const s = afterObserverTurn(o).state
-  const spent = play(s, [...check('t2', finding('Second.')), ...observerTurn('t3')], o).state
+  const spent = spentFollowup(o)
   const later = play(spent, [...turn('t4', 'next task'), ...check('t4', finding('Fourth.')), ...observerTurn('t5')], o).state
   const r = play(later, check('t5', finding('Fifth.')), o)
   expect(deliveries(r.effects)).toEqual([expect.objectContaining({ delivery: 'submit', held: 1 })])
@@ -117,9 +116,7 @@ test('a deferred batch without a now card at an observer turn\'s end queues, and
 
 test('observer off or pause before the check settles submits nothing', () => {
   const o = opts()
-  const s = afterObserverTurn(o).state
-  const req = { trigger: 'turn-end' as const, turnId: 't2', step: -1, gen: 0, open: null }
-  const held = play(s, [{ kind: 'check-requested', trigger: 'turn-end', turnId: 't2', step: -1, paused: false, skip: 0 }, { kind: 'finding-accepted', req, finding: finding('Second.'), ledger: '/l.md' }], o).state
+  const held = heldAfterObserverTurn(o)
   expect(deliveries(play(held, [{ kind: 'command', arg: 'off' }, { kind: 'check-finished', paused: true }], o).effects)).toEqual([])
   expect(deliveries(step(held, { kind: 'check-finished', paused: true }, o).effects)).toEqual([])
   expect(deliveries(step(held, { kind: 'check-finished', paused: false }, o).effects)).toHaveLength(1)
@@ -196,9 +193,7 @@ test('a check request that backoff skips sends the waiting findings before it st
 
 test('a person turn that starts while findings are held appends them only when the observer is on and not paused', () => {
   const o = opts()
-  const s = afterObserverTurn(o).state
-  const req = { trigger: 'turn-end' as const, turnId: 't2', step: -1, gen: 0, open: null }
-  const held = play(s, [{ kind: 'check-requested', trigger: 'turn-end', turnId: 't2', step: -1, paused: false, skip: 0 }, { kind: 'finding-accepted', req, finding: finding('Second.'), ledger: '/l.md' }], o).state
+  const held = heldAfterObserverTurn(o)
   const start = (paused: boolean): Event => ({ kind: 'turn-started', main: true, turnId: 't3', text: 'next task', paused })
   expect(deliveries(step(held, start(false), o).effects)).toEqual([expect.objectContaining({ delivery: 'append', held: 1 })])
   expect(deliveries(step(held, start(true), o).effects)).toEqual([])
@@ -280,7 +275,7 @@ test('a finding with no urgency line takes its category ceiling: at idle a decis
   const queued = step(idle(), accepted(ASK), o)
   expect(deliveries(queued.effects)).toEqual([])
   expect(queued.state).toMatchObject({ submitWaiting: false, queued: [expect.objectContaining({ route: 'next' })] })
-  const running = play(initial(), [{ kind: 'session-started' }, { kind: 'turn-started', main: true, turnId: 't1', text: '', paused: false }], o).state
+  const running = midTurn(o)
   for (const f of [decision, ASK]) expect(deliveries(step(running, accepted(f, undefined, 'step'), o).effects)).toEqual([expect.objectContaining({ delivery: 'append' })])
 })
 

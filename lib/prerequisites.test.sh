@@ -116,47 +116,33 @@ for t in sed tr find mkdir cat rm; do
   chmod +x "$TOOLS/$t"
 done
 notice_sh() {
-  local payload="$1"
-  shift
-  printf '%s' "$payload" | PATH="$TOOLS" TMPDIR="$WORK/tmp" "$SH" "$LIB/prerequisites.sh" node-notice "$@"
+  local script="$1" payload="$2"
+  shift 2
+  printf '%s' "$payload" | PATH="$TOOLS" TMPDIR="$WORK/tmp" "$SH" "$script" node-notice "$@"
 }
 notice_shape() {
   node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8"));const p=process.argv[1];const want=p+": node is not on PATH, so hooks that launch through node (this plugin'"'"'s and others'"'"') do not run. Install Node.js (https://nodejs.org/en/download), restart Claude Code, then run /"+p+":check.";process.stdout.write(Object.keys(j).join()==="systemMessage"&&j.systemMessage===want?"ok":"bad")' "$1"
 }
+expect_silent() { if [[ -z "$3" ]]; then pass "$1"; else fail "$2 $3"; fi; }
+expect_notice() { if [[ "$(printf '%s' "$4" | notice_shape "$3")" == ok ]]; then pass "$1"; else fail "$2 $4"; fi; }
 s1='{"session_id":"sess-1","hook_event_name":"SessionStart"}'
 
-out="$(notice_sh "$s1" /other-plugin:check)"
-if [[ "$(printf '%s' "$out" | notice_shape other-plugin)" == ok ]]; then
-  pass "sh node-notice: node absent prints one SessionStart notice to the user naming the check skill"
-else
-  fail "sh node-notice: node absent gave $out"
-fi
-out="$(notice_sh "$s1" /demo-plugin:check)"
-if [[ -z "$out" ]]; then
-  pass "sh node-notice: a second plugin in the same session stays silent"
-else
-  fail "sh node-notice: second plugin printed $out"
-fi
-out="$(notice_sh '{"session_id":"sess-2"}' /demo-plugin:check)"
-if [[ "$(printf '%s' "$out" | notice_shape demo-plugin)" == ok ]]; then
-  pass "sh node-notice: a new session gets its own notice"
-else
-  fail "sh node-notice: new session gave $out"
-fi
-out="$(notice_sh '{"session_id":"sess-3"}' /demo-plugin:check BASH_FORMAT_ENABLED)"
+out="$(notice_sh "$LIB/prerequisites.sh" "$s1" /other-plugin:check)"
+expect_notice "sh node-notice: node absent prints one SessionStart notice to the user naming the check skill" "sh node-notice: node absent gave" other-plugin "$out"
+out="$(notice_sh "$LIB/prerequisites.sh" "$s1" /demo-plugin:check)"
+expect_silent "sh node-notice: a second plugin in the same session stays silent" "sh node-notice: second plugin printed" "$out"
+out="$(notice_sh "$LIB/prerequisites.sh" '{"session_id":"sess-2"}' /demo-plugin:check)"
+expect_notice "sh node-notice: a new session gets its own notice" "sh node-notice: new session gave" demo-plugin "$out"
+out="$(notice_sh "$LIB/prerequisites.sh" '{"session_id":"sess-3"}' /demo-plugin:check BASH_FORMAT_ENABLED)"
 if [[ "$out" == *'node is not on PATH'* ]]; then
   pass "sh node-notice: an unset kill switch leaves the notice on"
 else
   fail "sh node-notice: unset kill switch gave $out"
 fi
-out="$(CLAUDE_PLUGIN_OPTION_BASH_FORMAT_ENABLED=false notice_sh '{"session_id":"sess-4"}' /demo-plugin:check BASH_FORMAT_ENABLED)"
-if [[ -z "$out" ]]; then
-  pass "sh node-notice: a plugin kill switch set to false silences the notice"
-else
-  fail "sh node-notice: kill switch false gave $out"
-fi
-a="$(notice_sh '{}' /other-plugin:check)"
-b="$(notice_sh '{}' /demo-plugin:check)"
+out="$(CLAUDE_PLUGIN_OPTION_BASH_FORMAT_ENABLED=false notice_sh "$LIB/prerequisites.sh" '{"session_id":"sess-4"}' /demo-plugin:check BASH_FORMAT_ENABLED)"
+expect_silent "sh node-notice: a plugin kill switch set to false silences the notice" "sh node-notice: kill switch false gave" "$out"
+a="$(notice_sh "$LIB/prerequisites.sh" '{}' /other-plugin:check)"
+b="$(notice_sh "$LIB/prerequisites.sh" '{}' /demo-plugin:check)"
 if [[ -n "$a" && -n "$b" ]]; then
   pass "sh node-notice: with no session id every plugin still notifies"
 else
@@ -167,18 +153,14 @@ mkdir -p "$CARRIER/lib" "$CARRIER/.claude-plugin"
 cp "$LIB/prerequisites.sh" "$LIB/prerequisites.ps1" "$CARRIER/lib/"
 printf '{\n  "name": "plugin-diagnostics",\n  "version": "0.0.0"\n}\n' >"$CARRIER/.claude-plugin/plugin.json"
 want_carrier='{"systemMessage":"plugin-diagnostics: node is not on PATH, so hooks that launch through node (this plugin'"'"'s and others'"'"') do not run. Install Node.js (https://nodejs.org/en/download), restart Claude Code, then run /harness-ops:prerequisites when harness-ops is enabled."}'
-out="$(printf '%s' '{"session_id":"sess-carrier"}' | PATH="$TOOLS" TMPDIR="$WORK/tmp" "$SH" "$CARRIER/lib/prerequisites.sh" node-notice /harness-ops:prerequisites)"
+out="$(notice_sh "$CARRIER/lib/prerequisites.sh" '{"session_id":"sess-carrier"}' /harness-ops:prerequisites)"
 if [[ "$out" == "$want_carrier" ]]; then
   pass "sh node-notice: run from a plugin's lib/, the notice names that plugin and gates the other plugin's check skill"
 else
   fail "sh node-notice: carrier notice gave $out"
 fi
 out="$(printf '%s' '{"session_id":"sess-5"}' | TMPDIR="$WORK/tmp" "$SH" "$LIB/prerequisites.sh" node-notice /demo-plugin:check)"
-if [[ -z "$out" ]]; then
-  pass "sh node-notice: node present prints nothing"
-else
-  fail "sh node-notice: node present gave $out"
-fi
+expect_silent "sh node-notice: node present prints nothing" "sh node-notice: node present gave" "$out"
 
 notice_ps() {
   local ps1="$1" payload="$2"
@@ -190,11 +172,7 @@ for powershell in ${POWERSHELLS[@]+"${POWERSHELLS[@]}"}; do
   latches="$WORK/latches-$name"
   mkdir -p "$latches"
   out="$(notice_ps "$LIB/prerequisites.ps1" "$s1" /other-plugin:check)"
-  if [[ "$(printf '%s' "$out" | notice_shape other-plugin)" == ok ]]; then
-    pass "$name node-notice: node absent prints one SessionStart notice to the user"
-  else
-    fail "$name node-notice: node absent gave $out"
-  fi
+  expect_notice "$name node-notice: node absent prints one SessionStart notice to the user" "$name node-notice: node absent gave" other-plugin "$out"
   out="$(notice_ps "$CARRIER/lib/prerequisites.ps1" '{"session_id":"sess-carrier"}' /harness-ops:prerequisites)"
   if [[ "${out%$'\r'}" == "$want_carrier" ]]; then
     pass "$name node-notice: run from a plugin's lib/, the notice names that plugin and gates the other plugin's check skill"
@@ -202,23 +180,11 @@ for powershell in ${POWERSHELLS[@]+"${POWERSHELLS[@]}"}; do
     fail "$name node-notice: carrier notice gave $out"
   fi
   out="$(notice_ps "$LIB/prerequisites.ps1" "$s1" /demo-plugin:check)"
-  if [[ -z "$out" ]]; then
-    pass "$name node-notice: a second plugin in the same session stays silent"
-  else
-    fail "$name node-notice: second plugin printed $out"
-  fi
+  expect_silent "$name node-notice: a second plugin in the same session stays silent" "$name node-notice: second plugin printed" "$out"
   out="$(CLAUDE_PLUGIN_OPTION_BASH_FORMAT_ENABLED=false notice_ps "$LIB/prerequisites.ps1" '{"session_id":"sess-4"}' /demo-plugin:check BASH_FORMAT_ENABLED)"
-  if [[ -z "$out" ]]; then
-    pass "$name node-notice: a plugin kill switch set to false silences the notice"
-  else
-    fail "$name node-notice: kill switch false gave $out"
-  fi
+  expect_silent "$name node-notice: a plugin kill switch set to false silences the notice" "$name node-notice: kill switch false gave" "$out"
   out="$(printf '%s' "$s1" | run_ps1 "$powershell" "$LIB/prerequisites.ps1" node-notice /demo-plugin:check)"
-  if [[ -z "$out" ]]; then
-    pass "$name node-notice: node present prints nothing"
-  else
-    fail "$name node-notice: node present gave $out"
-  fi
+  expect_silent "$name node-notice: node present prints nothing" "$name node-notice: node present gave" "$out"
 done
 
 if [[ "$FAILED" -gt 0 ]]; then

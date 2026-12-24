@@ -130,12 +130,6 @@ Never merge sections into one list (different namespacing, updates, and removal 
 
 Before upstream claims, read [`${CLAUDE_SKILL_DIR}/reference/verify-upstream-claim.md`](reference/verify-upstream-claim.md) (`<plugin-root>` = `${CLAUDE_PLUGIN_ROOT}`).
 
-## Next
-
-/harness-ops:audit-native-overlap
-
-It reads this inventory's built-in lanes to find where local skills duplicate a native surface.
-
 ## Related
 
 - Installed and built-in mod posture: /harness-ops:audit-mod-posture.

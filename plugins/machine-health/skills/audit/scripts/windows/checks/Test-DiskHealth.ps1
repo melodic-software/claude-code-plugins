@@ -87,7 +87,7 @@ $CheckBody = {
         Get-PhysicalDisk -ErrorAction Stop | ForEach-Object {
             $disk = $_
             $unhealthy = $disk.HealthStatus -ne 'Healthy' -or
-                ($disk.OperationalStatus -and $disk.OperationalStatus -notin @('OK', 'Online'))
+            ($disk.OperationalStatus -and $disk.OperationalStatus -notin @('OK', 'Online'))
             $healthSev = $unhealthy ? 'CRIT' : 'OK'
 
             $counter = Get-PhysicalDiskReliability -Disk $disk
@@ -147,7 +147,7 @@ $CheckBody = {
     $adminFields = @()
     $adminNote = $null
     if (-not (Test-IsElevated)) {
-        $adminFields = @('temp_c', 'wear_pct', 'read_errors', 'write_errors')
+        $adminFields = @('temperature_c', 'wear_pct', 'read_errors_total', 'write_errors_total')
         $adminNote = 'SMART temp/wear counters require admin; re-run elevated for full coverage.'
         $summary = "$summary (SMART skipped -- run elevated for wear/temp)"
     }

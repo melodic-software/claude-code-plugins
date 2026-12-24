@@ -37,7 +37,7 @@ pointers if the page's layout later changes.
 | Decision | Recorded in |
 |---|---|
 | Correction | The owning plugin's `CHANGELOG.md`. The ledger's Corrected table points at that entry |
-| Replace candidate | Nominated into the `/harness-ops:audit-native-overlap` gate. A run never writes the verdict and never edits the component. The ledger row reads `nominated`, never `replaced` |
+| Replace candidate | The upstream ledger, in its Nominated table, as `nominated`, never `replaced`. A person decides to keep or replace the component; a run never decides and never edits it |
 | Adoption, decline, defer | The upstream ledger, in its Adopted and Declined tables |
 | Decision too large for the session | Its own issue, filed through `/work-items:track` when the work-items plugin is enabled and worked later in its own PR behind an interview-style human gate. The ledger row for its kind names the issue in its record column. With the plugin not enabled the decision is reported and nothing is filed |
 | Read marker | The upstream ledger's marker line (see [read-actions.md](read-actions.md)) |

@@ -17,6 +17,7 @@ _p: Any = _parent
 edited: Any = _p.edited
 findings_by_metric: Any = _p.findings_by_metric
 keyed: Any = _p.keyed
+md_section: Any = _p.md_section
 record: Any = _p.record
 sweep: Any = _p.sweep
 typed: Any = _p.typed
@@ -290,7 +291,7 @@ def test_judged_findings_sit_apart_and_leave_measured_findings_byte_identical(
         md.stdout.split("## Judged (unranked)", 1)[0]
         == plain_md.split("## Drift", 1)[0]
     )
-    section_md = md.stdout.split("## Judged (unranked)", 1)[1].split("## Drift", 1)[0]
+    section_md = md_section(md.stdout, "Judged (unranked)", "Drift")
     assert "no agreement figure" in section_md
     assert (
         "- `s1:0`: `no, the other branch` (reason: `redirects the agent to another branch`)"
@@ -390,11 +391,7 @@ def test_churn_sums_one_paths_edits_across_the_sessions_of_one_pr(
         if u["what"] == "edits.churn_per_pr"
     ]
     assert any(reason.startswith("review outcome not linked") for reason in reasons)
-    md = (
-        sweep(data_dir, "--format", "md")
-        .stdout.split("## Findings", 1)[1]
-        .split("## Drift", 1)[0]
-    )
+    md = md_section(sweep(data_dir, "--format", "md").stdout, "Findings", "Drift")
     line = next(
         row for row in md.splitlines() if row.startswith("- `edits.churn_per_pr`")
     )

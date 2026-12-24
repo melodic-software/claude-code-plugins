@@ -19,15 +19,17 @@ assert_contains() {
   if [[ "$hay" == *"$needle"* ]]; then ok "$name"; else bad "$name" "missing '$needle' in '$hay'"; fi
 }
 
-run_check() {
-  local dir="$1"
-  OUT=""
-  ERR=""
+run_script() {
   RC=0
   local outf="$TMP/out" errf="$TMP/err"
-  CHECK_DATA_ROOT="$dir" bash "$SCRIPT" --check >"$outf" 2>"$errf" || RC=$?
+  bash "$SCRIPT" "$@" >"$outf" 2>"$errf" || RC=$?
   OUT="$(cat "$outf")"
   ERR="$(cat "$errf")"
+}
+
+run_check() {
+  local -x CHECK_DATA_ROOT="$1"
+  run_script --check
 }
 
 t="$TMP/clean"
@@ -61,18 +63,14 @@ run_check "$t"
 assert_eq "raw parentUuid+requestId transcript exits 1" "$RC" "1"
 assert_contains "raw parentUuid+requestId transcript reported on stderr" "$ERR" "raw Claude Code session JSONL transcript markers"
 
-RC=0
-bash "$SCRIPT" --unknown >"$TMP/out" 2>"$TMP/err" || RC=$?
-ERR="$(cat "$TMP/err")"
+run_script --unknown
 assert_eq "unknown flag exits 2" "$RC" "2"
 assert_contains "unknown flag prints usage on stderr" "$ERR" "usage:"
 
-RC=0
-bash "$SCRIPT" --check --extra >"$TMP/out" 2>"$TMP/err" || RC=$?
+run_script --check --extra
 assert_eq "extra trailing argument exits 2" "$RC" "2"
 
-RC=0
-bash "$SCRIPT" "" >"$TMP/out" 2>"$TMP/err" || RC=$?
+run_script ""
 assert_eq "explicit empty argument exits 2" "$RC" "2"
 
 test_harness::report

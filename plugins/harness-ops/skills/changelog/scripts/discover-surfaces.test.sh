@@ -34,7 +34,6 @@ assert_contains "marketplace: plugin skills glob" "$OUT" "plugins/*/skills/*/SKI
 assert_contains "marketplace: vendor trees reported as excluded" "$OUT" "excluded: "
 assert_contains "marketplace: exclusion names the vendor glob" "$OUT" "*/skills/*/vendor"
 assert_contains "marketplace: official-docs index found" "$OUT" "docs/official-docs.md"
-assert_contains "marketplace: native-surfaces store found" "$OUT" "docs/native-surfaces/records.json"
 
 run "$FIXTURE"
 assert_eq "consumer: exits 0" 0 "$RC"

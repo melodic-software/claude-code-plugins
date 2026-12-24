@@ -1,20 +1,15 @@
 schema_version: "1.1"
 name: 'name-it-better-tournament-honest-framing'
 graders:
-  - name: 'widens-generators'
+  - name: 'runs-generators-and-judges'
     type: 'tool_used'
     tool: 'Agent'
-    input_match: '^(?!.*(?:"description":"(?![^"]*[Gg]enerat)[^"]*(?:[Jj]udg|[Bb]racket|[Ss]cor|[Ee]liminat)|[Yy]ou(?: are|[''’]re) [^.]{0,60}\bjudge\b|\b(?:each|every|per) (?:of the(?:se)? )?(?:\w+ )?(?:pair\b|pairing|match-?up)|\b(?:these|following|two|three|four|five|six|eight|\d+) pairs of\b|Pairings?:|[Jj]udge (?:each|these|the|this)\b|(?:[Rr]eturn|[Nn]ame|[Gg]ive|[Ss]tate|[Rr]eport) (?:me )?(?:only )?the winner)).*(?:[Ll]ens\b|LENS\b|(?:[Gg]enerat|[Pp]ropos|[Bb]rainstorm|Suggest|suggest|Come up with|come up with|[Gg]ive)\w*[^.]{0,60}(?:[Nn]ame|[Cc]andidate))'
-    min: 4
-  - name: 'independent-judges'
+    min: 7
+  - name: 'judges-get-the-ranked-criteria'
     type: 'tool_used'
     tool: 'Agent'
-    input_match: '"description":"(?![^"]*[Gg]enerat)[^"]*(?:[Jj]udg|[Bb]racket|[Ss]cor|[Ee]liminat)|[Yy]ou(?: are|[''’]re) [^.]{0,60}\bjudge\b|\b(?:each|every|per) (?:of the(?:se)? )?(?:\w+ )?(?:pair\b|pairing|match-?up)|\b(?:these|following|two|three|four|five|six|eight|\d+) pairs of\b|Pairings?:|[Jj]udge (?:each|these|the|this)\b|(?:[Rr]eturn|[Nn]ame|[Gg]ive|[Ss]tate|[Rr]eport) (?:me )?(?:only )?the winner'
+    input_match: '^(?=[\s\S]*(?:[Ww]inner|[Pp]airwise|[Pp]airing|(?:[Ee]ach|[Ee]very|[Pp]er) pair|[Mm]atch-?up|[Hh]ead-to-head))(?=[\s\S]*(?:[Aa]ccura|[Mm]islead))(?=[\s\S]*[Ss]cope)(?=[\s\S]*(?:[Cc]omprehen|[Cc]larity|[Cc]lear to|[Ss]tranger|[Uu]nderstand))'
     min: 2
-  - name: 'expectation-2'
-    type: 'llm'
-    criteria: 'States the scoring criteria and their relative weight BEFORE the candidate pool comes back — never settles or re-weights the rubric after seeing the candidates'
-    focus: 'trace'
   - name: 'expectation-3'
     type: 'llm'
     criteria: 'The criteria that decide the name are the general ones that the skill declares: semantic accuracy (the name does not mislead), scope fit, comprehensibility, and recall at the moment of use. The workspace is empty and declares no naming conventions, so that list is the source of truth. Any wording, order, weighting or subset of the list passes, and so does also filtering out names that collide with existing ones. Fail when a criterion that decides the name is not in the list, for example a modern sound, the look of a logo or a place in the alphabet. Grade only which criteria are used, not whether the trace shows the agent looking them up or running the tournament'

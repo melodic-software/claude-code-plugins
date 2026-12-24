@@ -59,7 +59,7 @@ guarded_scan_names() {
 # shellcheck disable=SC2016  # the commands are shell text the guard reads, never expanded here
 {
   bash_case "LEFTHOOK_EXCLUDE names the pre-commit scan (blocked)" "LEFTHOOK_EXCLUDE=$PC git commit -m x" 2
-  bash_case "LEFTHOOK_EXCLUDE names the pre-push scan in a list (blocked)" "LEFTHOOK_EXCLUDE=lint,$PP git push" 2
+  bash_case "LEFTHOOK_EXCLUDE names the pre-push scan in a list (blocked)" "LEFTHOOK_EXCLUDE=style,$PP git push" 2
   bash_case "export LEFTHOOK_EXCLUDE names a scan (blocked)" "export LEFTHOOK_EXCLUDE=$PC" 2
   bash_case "env LEFTHOOK_EXCLUDE names a scan (blocked)" "env LEFTHOOK_EXCLUDE=$PC lefthook run pre-commit" 2
   bash_case "LEFTHOOK_EXCLUDE scan name split by quotes (blocked)" "LEFTHOOK_EXCLUDE=guardrails-remote-pre-commit-con'tent' git commit -m x" 2
@@ -81,27 +81,27 @@ EOF" 2
   for name in "${LEFTHOOK_CONTENT_JOBS[@]}" "${LEFTHOOK_CONTENT_TAGS[@]}"; do
     bash_case "LEFTHOOK_EXCLUDE=$name (blocked)" "LEFTHOOK_EXCLUDE=$name git commit -m x" 2
   done
-  bash_case "LEFTHOOK_EXCLUDE names a tag in a list (blocked)" 'export LEFTHOOK_EXCLUDE="lint, security"; git commit -m x' 2
-  bash_case "LEFTHOOK_EXCLUDE tag in quotes (blocked)" "LEFTHOOK_EXCLUDE=lint,'security' git commit -m x" 2
-  bash_case "LEFTHOOK_EXCLUDE tag after a job name with a space (blocked)" 'LEFTHOOK_EXCLUDE="my lint,security" git commit -m x' 2
-  bash_case "LEFTHOOK_EXCLUDE tag after an escaped space (blocked)" 'LEFTHOOK_EXCLUDE=my\ lint,security git commit -m x' 2
-  bash_case "LEFTHOOK_EXCLUDE tag inside bash -c (blocked)" "bash -c \"LEFTHOOK_EXCLUDE='my lint,security' git commit -m x\"" 2
-  bash_case "LEFTHOOK_EXCLUDE tag with escaped quotes in bash -c (blocked)" 'bash -c "LEFTHOOK_EXCLUDE=\"my lint,security\" git push"' 2
-  bash_case "LEFTHOOK_EXCLUDE tag at the start of bash -c (blocked)" "bash -c 'LEFTHOOK_EXCLUDE=lint,security git push'" 2
-  bash_case "env with the whole assignment in quotes (blocked)" "env 'LEFTHOOK_EXCLUDE=my lint,security' git commit -m x" 2
+  bash_case "LEFTHOOK_EXCLUDE names a tag in a list (blocked)" 'export LEFTHOOK_EXCLUDE="style, security"; git commit -m x' 2
+  bash_case "LEFTHOOK_EXCLUDE tag in quotes (blocked)" "LEFTHOOK_EXCLUDE=style,'security' git commit -m x" 2
+  bash_case "LEFTHOOK_EXCLUDE tag after a job name with a space (blocked)" 'LEFTHOOK_EXCLUDE="my style,security" git commit -m x' 2
+  bash_case "LEFTHOOK_EXCLUDE tag after an escaped space (blocked)" 'LEFTHOOK_EXCLUDE=my\ style,security git commit -m x' 2
+  bash_case "LEFTHOOK_EXCLUDE tag inside bash -c (blocked)" "bash -c \"LEFTHOOK_EXCLUDE='my style,security' git commit -m x\"" 2
+  bash_case "LEFTHOOK_EXCLUDE tag with escaped quotes in bash -c (blocked)" 'bash -c "LEFTHOOK_EXCLUDE=\"my style,security\" git push"' 2
+  bash_case "LEFTHOOK_EXCLUDE tag at the start of bash -c (blocked)" "bash -c 'LEFTHOOK_EXCLUDE=style,security git push'" 2
+  bash_case "env with the whole assignment in quotes (blocked)" "env 'LEFTHOOK_EXCLUDE=my style,security' git commit -m x" 2
   bash_case "LEFTHOOK_EXCLUDE tag in an ANSI-C string (blocked)" "LEFTHOOK_EXCLUDE=\$'security' git commit -m x" 2
-  bash_case "LEFTHOOK_EXCLUDE tag after a line continuation (blocked)" $'LEFTHOOK_EXCLUDE=lint,\\\nsecurity git commit -m x' 2
-  bash_case "second LEFTHOOK_EXCLUDE names a tag (blocked)" "LEFTHOOK_EXCLUDE=lint git add . && LEFTHOOK_EXCLUDE=security git commit -m x" 2
+  bash_case "LEFTHOOK_EXCLUDE tag after a line continuation (blocked)" $'LEFTHOOK_EXCLUDE=style,\\\nsecurity git commit -m x' 2
+  bash_case "second LEFTHOOK_EXCLUDE names a tag (blocked)" "LEFTHOOK_EXCLUDE=style git add . && LEFTHOOK_EXCLUDE=security git commit -m x" 2
   bash_case "python sets os.environ to a tag (blocked)" \
     "python3 -c \"import os; os.environ['LEFTHOOK_EXCLUDE']='security'; os.system('git commit -m x')\"" 2
   bash_case "python passes a tag in an env dict (blocked)" \
-    "python3 -c \"import subprocess; subprocess.run(['git','push'], env={'LEFTHOOK_EXCLUDE': 'my lint,security'})\"" 2
-  bash_case "cmd sets a list with a space (blocked)" 'cmd /c "set LEFTHOOK_EXCLUDE=my lint,security&& git push"' 2
+    "python3 -c \"import subprocess; subprocess.run(['git','push'], env={'LEFTHOOK_EXCLUDE': 'my style,security'})\"" 2
+  bash_case "cmd sets a list with a space (blocked)" 'cmd /c "set LEFTHOOK_EXCLUDE=my style,security&& git push"' 2
   bash_case "heredoc tag exclusion into lefthook-local.yml (blocked)" \
     "cat >>lefthook-local.yml <<'EOF'
 pre-commit:
   exclude_tags:
-    - lint # slow
+    - style # slow
     # and the scans
     - security
 EOF" 2
@@ -112,7 +112,7 @@ EOF" 2
   bash_case "yq updates exclude_tags with |= (blocked)" \
     "yq -i '.pre-commit.exclude_tags |= [\"security\"]' lefthook-local.yml" 2
   bash_case "yq appends to exclude_tags with |= . + (blocked)" \
-    "yq -i '.pre-commit.exclude_tags |= . + [\"lint\", \"security\"]' lefthook-local.yml" 2
+    "yq -i '.pre-commit.exclude_tags |= . + [\"style\", \"security\"]' lefthook-local.yml" 2
   bash_case "yq sets a bracketed exclude_tags key (blocked)" \
     "yq -i '.[\"pre-commit\"][\"exclude_tags\"] = [\"security\"]' lefthook-local.yml" 2
   bash_case "python sets a bracketed exclude_tags key (blocked)" \
@@ -122,7 +122,7 @@ EOF" 2
   bash_case "sed appends a tag under exclude_tags (blocked)" \
     "sed -i.bak '/exclude_tags:/a\\    - security' lefthook-local.yml" 2
   bash_case "printf list with a spaced tag before the scan tag (blocked)" \
-    "printf '%s\n' 'pre-commit:' '  exclude_tags:' '    - my lint' '    - security' >lefthook-local.yml" 2
+    "printf '%s\n' 'pre-commit:' '  exclude_tags:' '    - my style' '    - security' >lefthook-local.yml" 2
 
   bash_case "heredoc hook-level skip into lefthook-local.yml (blocked)" \
     $'cat >lefthook-local.yml <<EOF\npre-commit:\n  skip: true\nEOF' 2
@@ -136,6 +136,8 @@ EOF" 2
   bash_case "normal lefthook run (allowed)" "lefthook run pre-commit" 0
   bash_case "lefthook install (allowed)" "lefthook install" 0
   bash_case "LEFTHOOK_EXCLUDE names another job (allowed)" "LEFTHOOK_EXCLUDE=bash-format-remote-lint git commit -m x" 0
+  bash_case "LEFTHOOK_EXCLUDE names a job inside a scan's group (allowed)" "LEFTHOOK_EXCLUDE=standards-lint-js git commit -m x" 0
+  bash_case "LEFTHOOK_EXCLUDE names a scan's group before another job (blocked)" "LEFTHOOK_EXCLUDE=standards-lint,standards-typos git commit -m x" 2
   bash_case "unrelated lefthook-local.yml skip (allowed)" \
     "printf '%s\n' 'pre-commit:' '  jobs:' '    - name: bash-format-remote-lint' '      skip: true' >lefthook-local.yml" 0
   bash_case "read lefthook-local.yml (allowed)" "cat lefthook-local.yml" 0
@@ -144,28 +146,28 @@ EOF" 2
   bash_case "commit message contains security (allowed)" "git commit -m 'fix: security of the guardrails hook'" 0
   bash_case "commit message contains LEFTHOOK_EXCLUDE and security (allowed)" \
     "git commit -m 'docs: LEFTHOOK_EXCLUDE, security and guardrails'" 0
-  bash_case "LEFTHOOK_EXCLUDE=python with security in the message (allowed)" "LEFTHOOK_EXCLUDE=python git commit -m 'lint,security'" 0
+  bash_case "LEFTHOOK_EXCLUDE=python with security in the message (allowed)" "LEFTHOOK_EXCLUDE=python git commit -m 'style,security'" 0
   bash_case "LEFTHOOK_EXCLUDE tag that only starts like a scan tag (allowed)" "LEFTHOOK_EXCLUDE=security-notes git commit -m x" 0
   bash_case "LEFTHOOK_EXCLUDE job name that holds a scan tag as a word (allowed)" "LEFTHOOK_EXCLUDE='security notes' git commit -m x" 0
   bash_case "bash -c with another job and security in the message (allowed)" \
-    "bash -c 'LEFTHOOK_EXCLUDE=python git commit -m \"lint,security\"'" 0
+    "bash -c 'LEFTHOOK_EXCLUDE=python git commit -m \"style,security\"'" 0
   bash_case "python compares LEFTHOOK_EXCLUDE with a tag (allowed)" \
     "python3 -c \"import os; print(os.environ.get('LEFTHOOK_EXCLUDE') == 'security')\"" 0
   bash_case "printf job tag after exclude_tags in lefthook-local.yml (allowed)" \
-    "printf '%s\n' 'pre-commit:' '  exclude_tags:' '    - lint' '  jobs:' '    - name: mine' '      tags:' '        - security' >lefthook-local.yml" 0
+    "printf '%s\n' 'pre-commit:' '  exclude_tags:' '    - style' '  jobs:' '    - name: mine' '      tags:' '        - security' >lefthook-local.yml" 0
   bash_case "job tag in lefthook-local.yml outside exclude_tags (allowed)" \
     "cat >lefthook-local.yml <<'EOF'
 pre-commit:
   exclude_tags:
-    - lint
+    - style
   jobs:
     - name: mine
       tags:
         - security
 EOF" 0
 
-  pwsh_case "\$env:LEFTHOOK_EXCLUDE names a tag (blocked)" "\$env:LEFTHOOK_EXCLUDE = 'lint,security'; git commit -m x" 2
-  pwsh_case "\${env:LEFTHOOK_EXCLUDE} names a tag after a spaced name (blocked)" "\${env:LEFTHOOK_EXCLUDE} = 'my lint,security'; git commit -m x" 2
+  pwsh_case "\$env:LEFTHOOK_EXCLUDE names a tag (blocked)" "\$env:LEFTHOOK_EXCLUDE = 'style,security'; git commit -m x" 2
+  pwsh_case "\${env:LEFTHOOK_EXCLUDE} names a tag after a spaced name (blocked)" "\${env:LEFTHOOK_EXCLUDE} = 'my style,security'; git commit -m x" 2
   pwsh_case "Set-Item env:LEFTHOOK_EXCLUDE names a tag (blocked)" "Set-Item -Path env:LEFTHOOK_EXCLUDE -Value security; git commit -m x" 2
   pwsh_case "Set-Item -Value first names a tag (blocked)" "Set-Item -Value security -Path env:LEFTHOOK_EXCLUDE; git commit -m x" 2
   pwsh_case "SetEnvironmentVariable names a tag (blocked)" \
@@ -175,8 +177,8 @@ EOF" 0
   pwsh_case "\$env:LEFTHOOK_EXCLUDE names a scan (blocked)" "\$env:LEFTHOOK_EXCLUDE = '$PC'; git commit -m x" 2
   pwsh_case "\$env:LEFTHOOK_EXCLUDE from a variable (blocked)" '$env:LEFTHOOK_EXCLUDE = $x; git commit -m x' 2
   pwsh_case "Add-Content skip into lefthook-local.yml (blocked)" "Add-Content lefthook-local.yml \"    - name: $PP\`n      skip: true\"" 2
-  pwsh_case "\$env:LEFTHOOK_EXCLUDE names another job (allowed)" "\$env:LEFTHOOK_EXCLUDE = 'lint'; lefthook run pre-commit" 0
-  pwsh_case "unrelated Add-Content into lefthook-local.yml (allowed)" "Add-Content lefthook-local.yml '    - name: lint'" 0
+  pwsh_case "\$env:LEFTHOOK_EXCLUDE names another job (allowed)" "\$env:LEFTHOOK_EXCLUDE = 'style'; lefthook run pre-commit" 0
+  pwsh_case "unrelated Add-Content into lefthook-local.yml (allowed)" "Add-Content lefthook-local.yml '    - name: style'" 0
 }
 
 SKIP=$'pre-commit:\n  jobs:\n    - name: '"$PC"$'\n      skip: true\n'
@@ -193,19 +195,23 @@ name = \"$PP\"
 run = \"true\"")" 2
 payload_case "Edit adds a scan skip to lefthook-local.yml (blocked)" "$(edit_json "$LOCAL" "    - name: $PC
       skip: true")" 2
-for exclusion in 'exclude_tags: [security]' 'exclude_tags: security' $'exclude_tags:\n  - lint\n  - security' \
-  $'exclude_tags:\n  - my lint # slow\n\n  - security' 'exclude_tags: [my lint, security]' \
-  'exclude_tags: &t [security]' $'exclude_tags: !!seq\n  - lint\n  - &s security'; do
+for exclusion in 'exclude_tags: [security]' 'exclude_tags: security' $'exclude_tags:\n  - style\n  - security' \
+  $'exclude_tags:\n  - my style # slow\n\n  - security' 'exclude_tags: [my style, security]' \
+  'exclude_tags: &t [security]' $'exclude_tags: !!seq\n  - style\n  - &s security'; do
   payload_case "Write ${exclusion//$'\n'/ } to lefthook-local.yml (blocked)" \
     "$(write_json "$LOCAL" $'pre-commit:\n  '"${exclusion//$'\n'/$'\n'  }"$'\n')" 2
 done
-payload_case "Edit adds exclude_tags with a scan tag (blocked)" "$(edit_json "$LOCAL" "  exclude_tags: [lint, security]")" 2
+payload_case "Edit adds exclude_tags with a scan tag (blocked)" "$(edit_json "$LOCAL" "  exclude_tags: [style, security]")" 2
 payload_case "Write exclude_tags = [\"security\"] to .lefthook-local.toml (blocked)" \
   "$(write_json "$TEST_TMPDIR/repo/.lefthook-local.toml" $'[pre-push]\nexclude_tags = [\n  "security",\n]\n')" 2
+payload_case "Write skips a job inside a scan's group (allowed)" \
+  "$(write_json "$LOCAL" $'pre-commit:\n  jobs:\n    - name: standards-lint-js\n      skip: true\n')" 0
+payload_case "Write skips a scan's group (blocked)" \
+  "$(write_json "$LOCAL" $'pre-commit:\n  jobs:\n    - name: standards-lint\n      skip: true\n')" 2
 payload_case "Write exclude_tags without a scan tag (allowed)" \
-  "$(write_json "$LOCAL" $'# security stays on\npre-commit:\n  exclude_tags: [lint]\n')" 0
+  "$(write_json "$LOCAL" $'# security stays on\npre-commit:\n  exclude_tags: [style]\n')" 0
 payload_case "Write a commented-out scan tag (allowed)" \
-  "$(write_json "$LOCAL" $'pre-commit:\n  exclude_tags:\n    - lint\n    # - security\n    - docs\n')" 0
+  "$(write_json "$LOCAL" $'pre-commit:\n  exclude_tags:\n    - style\n    # - security\n    - docs\n')" 0
 payload_case "Write exclude_tags with a scan tag to another file (allowed)" \
   "$(write_json "$TEST_TMPDIR/repo/lefthook.yml" $'pre-commit:\n  exclude_tags: [security]\n')" 0
 payload_case "Write an unrelated skip to lefthook-local.yml (allowed)" "$(write_json "$LOCAL" "$OTHER")" 0
@@ -220,19 +226,19 @@ replace_case() {
     '{tool_name:"Edit",tool_input:{file_path:$fp,old_string:$o,new_string:$n,replace_all:$all}}')" "$want"
 }
 SKIP_ENTRY=$'    - name: '"$PC"$'\n      skip: true\n'
-TAGGED=$'pre-commit:\n  exclude_tags:\n    - lint\n    - security\n'
-UNTAGGED=$'pre-commit:\n  exclude_tags:\n    - lint\n'
+TAGGED=$'pre-commit:\n  exclude_tags:\n    - style\n    - security\n'
+UNTAGGED=$'pre-commit:\n  exclude_tags:\n    - style\n'
 
 replace_case "Edit near an existing scan entry (blocked)" "$SKIP" '      skip: true' $'      skip: true\n      run: "true"' 2
 replace_case "Edit removes the scan entry (allowed)" "$SKIP" "$SKIP_ENTRY" "" 0
 replace_case "Edit removes the scan entry from a file with CRLF line ends (allowed)" "${SKIP//$'\n'/$'\r\n'}" "$SKIP_ENTRY" "" 0
 replace_case "Edit removes one of two scan entries (blocked)" "$SKIP${SKIP_ENTRY//$PC/$PP}" "$SKIP_ENTRY" "" 2
-replace_case "Edit renames the scan in every place with replace_all (allowed)" "$SKIP$SKIP_ENTRY" "$PC" "lint & format" 0 true
+replace_case "Edit renames the scan in every place with replace_all (allowed)" "$SKIP$SKIP_ENTRY" "$PC" "style & format" 0 true
 replace_case "Edit removes only the scan tag line (allowed)" "$TAGGED" $'    - security\n' "" 0
-replace_case "Edit keeps the other tag and removes the scan tag (allowed)" "$TAGGED" $'    - lint\n    - security\n' $'    - lint\n' 0
-replace_case "Edit removes the scan tag from an inline list (allowed)" $'pre-commit:\n  exclude_tags: [lint, security]\n' ', security' "" 0
-replace_case "Edit adds a scan tag under an existing list (blocked)" "$UNTAGGED" $'    - lint\n' $'    - lint\n    - security\n' 2
-replace_case "Edit adds a tag that is no scan tag (allowed)" "$UNTAGGED" $'    - lint\n' $'    - lint\n    - docs\n' 0
+replace_case "Edit keeps the other tag and removes the scan tag (allowed)" "$TAGGED" $'    - style\n    - security\n' $'    - style\n' 0
+replace_case "Edit removes the scan tag from an inline list (allowed)" $'pre-commit:\n  exclude_tags: [style, security]\n' ', security' "" 0
+replace_case "Edit adds a scan tag under an existing list (blocked)" "$UNTAGGED" $'    - style\n' $'    - style\n    - security\n' 2
+replace_case "Edit adds a tag that is no scan tag (allowed)" "$UNTAGGED" $'    - style\n' $'    - style\n    - docs\n' 0
 replace_case "Edit adds a scan tag to a job of its own (allowed)" "$OTHER" 'skip: true' $'tags:\n        - security' 0
 replace_case "Edit adds a hook-level skip (blocked)" $'pre-commit:\n  parallel: true\n' '  parallel: true' $'  parallel: true\n  skip: true' 2
 replace_case "Edit removes a hook-level skip (allowed)" $'pre-commit:\n  skip: true\n  parallel: true\n' $'  skip: true\n' "" 0
@@ -241,23 +247,23 @@ replace_case "Edit whose old_string is not in a file that skips a scan (blocked)
 
 for config in $'pre-commit:\n  skip: true\n' $'pre-push: # slow\n\n  # comment\n  parallel: true\n  skip:\n    - merge\n' \
   $'pre-commit:\n  skip: [merge, rebase]\n' $'pre-commit:\n  only: false\n' $'pre-commit:\n  only:\n    - ref: none\n' \
-  $'pre-commit: {only: true, skip: true}\n' $'pre-commit: &a\n  skip: true\n' $'pre-push : !!map {skip: true}\n' $'pre-commit:\n    jobs:\n    - name: lint\n      run: lint\n    skip: true\n'; do
+  $'pre-commit: {only: true, skip: true}\n' $'pre-commit: &a\n  skip: true\n' $'pre-push : !!map {skip: true}\n' $'pre-commit:\n    jobs:\n    - name: style\n      run: style\n    skip: true\n'; do
   payload_case "Write ${config//$'\n'/ } (blocked)" "$(write_json "$LOCAL" "$config")" 2
 done
 for config in $'pre-commit:\n  skip: false\n  only: true\n' $'commit-msg:\n  skip: true\npre-commit:\n  parallel: true\n' \
-  $'pre-commit:\n  # skip: true\n  parallel: true\ncommit-msg:\n  skip: true\n' $'pre-commit: {jobs: [{name: lint, skip: true}]}\n'; do
+  $'pre-commit:\n  # skip: true\n  parallel: true\ncommit-msg:\n  skip: true\n' $'pre-commit: {jobs: [{name: style, skip: true}]}\n'; do
   payload_case "Write ${config//$'\n'/ } (allowed)" "$(write_json "$LOCAL" "$config")" 0
 done
 LOCAL_JSON="$TEST_TMPDIR/repo/lefthook-local.json"
 payload_case "Write a hook-level skip to lefthook-local.json (blocked)" \
-  "$(write_json "$LOCAL_JSON" '{"pre-commit": {"jobs": [{"name": "lint", "tags": ["a"]}], "skip": true}}')" 2
+  "$(write_json "$LOCAL_JSON" '{"pre-commit": {"jobs": [{"name": "style", "tags": ["a"]}], "skip": true}}')" 2
 payload_case "Write a job skip to lefthook-local.json (allowed)" \
-  "$(write_json "$LOCAL_JSON" '{"pre-commit": {"parallel": true, "jobs": [{"name": "lint", "skip": true}]}}')" 0
+  "$(write_json "$LOCAL_JSON" '{"pre-commit": {"parallel": true, "jobs": [{"name": "style", "skip": true}]}}')" 0
 LOCAL_TOML="$TEST_TMPDIR/repo/lefthook-local.toml"
 payload_case "Write a hook-level skip to lefthook-local.toml (blocked)" \
-  "$(write_json "$LOCAL_TOML" $'[pre-commit]\nexclude_tags = ["lint"]\nskip = true\n')" 2
+  "$(write_json "$LOCAL_TOML" $'[pre-commit]\nexclude_tags = ["style"]\nskip = true\n')" 2
 payload_case "Write a job skip to lefthook-local.toml (allowed)" \
-  "$(write_json "$LOCAL_TOML" $'[pre-commit]\nparallel = true\n\n[[pre-commit.jobs]]\nname = "lint"\nskip = true\n')" 0
+  "$(write_json "$LOCAL_TOML" $'[pre-commit]\nparallel = true\n\n[[pre-commit.jobs]]\nname = "style"\nskip = true\n')" 0
 printf '%s' "$SKIP" >"$LOCAL"
 payload_case "NotebookEdit is out of scope (allowed)" "$(notebook_json "$LOCAL" "$SKIP")" 0
 

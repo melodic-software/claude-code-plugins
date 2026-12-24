@@ -375,6 +375,19 @@ class Shape7DocComment(unittest.TestCase):
             [],
         )
 
+    def test_swagger_xml_doc_on_endpoint_passes_while_restating_comment_fails(self):
+        text = (
+            "/// <summary>Returns an order.</summary>\n"
+            '/// <response code="200">The order summary.</response>\n'
+            '[HttpGet("{id:guid}")]\n'
+            "public ActionResult<OrderResponse> GetOrder(Guid id)\n"
+            "{\n"
+            "    // return the order\n"
+            "    return Ok(OrderLookup.Find(id));\n"
+            "}\n"
+        )
+        self.assertEqual(flagged("OrdersController.cs", text), [6])
+
     def test_jsdoc_block_passes(self):
         self.assertEqual(
             flagged(
@@ -516,97 +529,6 @@ class Shape8LinkOrRfc(unittest.TestCase):
             lint.CLASS_C_MAX_LINES,
             manifest["userConfig"]["class_c_max_lines"]["default"],
         )
-
-
-class AdrPointer(unittest.TestCase):
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.repo = Path(tmp.name)
-        (self.repo / "docs" / "adr").mkdir(parents=True)
-        (self.repo / "docs" / "adr" / "0042-use-postgres.md").write_text("# 42\n")
-        (self.repo / "src" / "deep").mkdir(parents=True)
-
-    def lines(self, text, path="src/deep/a.py", posture="necessary"):
-        count = text.count("\n") + 1
-        got = lint.findings(
-            path, text, [(1, count)], posture, lint.LintOptions(repo=self.repo)
-        )
-        return [int(f.split(":")[1]) for f in got]
-
-    def test_existing_id_passes(self):
-        for text in (
-            "# ADR-0042\nx = 1\n",
-            "# See ADR 42\nx = 1\n",
-            "x = 1  # adr0042\n",
-        ):
-            with self.subTest(text=text):
-                self.assertEqual(self.lines(text), [])
-
-    def test_existing_path_passes(self):
-        for pointer in (
-            "docs/adr/0042-use-postgres.md",
-            "See docs/adr/0042",
-            "../../docs/adr/0042-use-postgres.md",
-        ):
-            with self.subTest(pointer=pointer):
-                self.assertEqual(self.lines(f"# {pointer}\nx = 1\n"), [])
-
-    def test_block_comment_pointer_passes(self):
-        self.assertEqual(self.lines("/* See ADR-0042 */\nint x;\n", path="a.c"), [])
-
-    def test_missing_record_fails(self):
-        for text in ("# ADR-0043\nx = 1\n", "# See docs/adr/0043\nx = 1\n"):
-            with self.subTest(text=text):
-                self.assertEqual(self.lines(text), [1])
-
-    def test_path_outside_the_adr_folder_fails(self):
-        (self.repo / "src" / "deep" / "b.py").write_text("")
-        self.assertEqual(self.lines("# See src/deep/b.py\nx = 1\n"), [1])
-
-    def test_pointer_with_reason_fails(self):
-        self.assertEqual(
-            self.lines("# See ADR-0042: Postgres for the primary store\nx = 1\n"), [1]
-        )
-
-    def test_pointer_inside_a_longer_comment_fails(self):
-        self.assertEqual(
-            self.lines("# Postgres holds the primary store.\n# ADR-0042\nx = 1\n"),
-            [1, 2],
-        )
-
-    def test_pointer_fails_under_none(self):
-        self.assertEqual(self.lines("# ADR-0042\nx = 1\n", posture="none"), [1])
-
-    def test_configured_folder_holds_the_records(self):
-        (self.repo / "docs" / "decisions").mkdir()
-        (self.repo / "docs" / "decisions" / "0007-x.md").write_text("# 7\n")
-        text = (
-            "# ADR-0007\nx = 1\n# See docs/decisions/0007\ny = 1\n# ADR-0042\nz = 1\n"
-        )
-        got = lint.findings(
-            "a.py",
-            text,
-            [(1, 6)],
-            "necessary",
-            lint.LintOptions(repo=self.repo, adr_dir="docs/decisions"),
-        )
-        self.assertEqual([int(f.split(":")[1]) for f in got], [5])
-
-    def test_folder_outside_the_repository_falls_back_to_the_default(self):
-        for adr_dir in ("../elsewhere", "/outside/repo", "."):
-            with self.subTest(adr_dir=adr_dir):
-                got = lint.findings(
-                    "a.py",
-                    "# ADR-0042\nx = 1\n",
-                    [(1, 2)],
-                    "necessary",
-                    lint.LintOptions(repo=self.repo, adr_dir=adr_dir),
-                )
-                self.assertEqual(got, [])
-
-    def test_pointer_fails_without_a_repository(self):
-        self.assertEqual(flagged("a.py", "# ADR-0042\nx = 1\n"), [1])
 
 
 class Shape9FloorRest(unittest.TestCase):

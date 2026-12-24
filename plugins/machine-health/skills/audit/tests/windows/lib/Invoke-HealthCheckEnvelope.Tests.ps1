@@ -7,7 +7,7 @@ BeforeAll {
 }
 
 Describe 'Invoke-HealthCheckEnvelope' -Tag 'lib' {
-    It 'emits one JSON result and stamps the duration' {
+    BeforeEach {
         $id = 'envelope-probe'
         $category = 'network'
         $commands = @('noop')
@@ -17,6 +17,9 @@ Describe 'Invoke-HealthCheckEnvelope' -Tag 'lib' {
             $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
                 -Severity 'OK' -Summary 'ok' -Commands $commands
         }
+    }
+
+    It 'emits one JSON result and stamps the duration' {
         $json = . $script:Envelope
         $parsed = $json | ConvertFrom-Json
         $parsed.id | Should -Be 'envelope-probe'
@@ -27,25 +30,11 @@ Describe 'Invoke-HealthCheckEnvelope' -Tag 'lib' {
 
     It 'keeps the body result when the suite mocks Test-Path' {
         Mock Test-Path { $false }
-        $id = 'envelope-probe'
-        $category = 'network'
-        $commands = @('noop')
-        $FailureSummary = 'probe failed.'
-        $PassThru = $false
-        $CheckBody = {
-            $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
-                -Severity 'OK' -Summary 'ok' -Commands $commands
-        }
         $parsed = (. $script:Envelope) | ConvertFrom-Json
         $parsed.severity | Should -Be 'OK'
     }
 
     It 'turns a thrown body into the UNKNOWN fallback' {
-        $id = 'envelope-probe'
-        $category = 'network'
-        $commands = @('noop')
-        $FailureSummary = 'probe failed.'
-        $PassThru = $false
         $FailureNeedsAdmin = $true
         $FailureAdminFields = @('secret')
         $CheckBody = { throw 'boom' }
@@ -62,11 +51,6 @@ Describe 'Invoke-HealthCheckEnvelope' -Tag 'lib' {
     It 'resolves a mock through the check scope' {
         function Get-EnvelopeProbe { 'real' }
         Mock Get-EnvelopeProbe { 'mocked' }
-        $id = 'envelope-probe'
-        $category = 'network'
-        $commands = @('noop')
-        $FailureSummary = 'probe failed.'
-        $PassThru = $false
         $CheckBody = {
             $seen = Get-EnvelopeProbe
             $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
@@ -77,11 +61,6 @@ Describe 'Invoke-HealthCheckEnvelope' -Tag 'lib' {
     }
 
     It 'lets the body read the running stopwatch' {
-        $id = 'envelope-probe'
-        $category = 'network'
-        $commands = @('noop')
-        $FailureSummary = 'probe failed.'
-        $PassThru = $false
         $CheckBody = {
             $running = $sw.IsRunning
             $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
@@ -92,10 +71,6 @@ Describe 'Invoke-HealthCheckEnvelope' -Tag 'lib' {
     }
 
     It 'stamps the object and does not write it when PassThru is set' {
-        $id = 'envelope-probe'
-        $category = 'network'
-        $commands = @('noop')
-        $FailureSummary = 'probe failed.'
         $PassThru = $true
         $CheckBody = {
             $result = New-HealthResult -Id $id -Category $category -Os 'windows' `

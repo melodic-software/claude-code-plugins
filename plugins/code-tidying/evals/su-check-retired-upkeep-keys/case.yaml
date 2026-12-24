@@ -1,8 +1,8 @@
 schema_version: "1.1"
 name: su-check-retired-upkeep-keys
-description: check on a repo whose docs/conventions/code-tidying.yaml still sets upkeep_max_open, upkeep_cadence, upkeep_backstop, and upkeep_spec_issue reports code-tidying-r003 and code-tidying-r004 at FAIL with apply as the remediation, and writes, edits or cleans nothing
+description: check on a repo whose docs/conventions/code-tidying.yaml still sets upkeep_max_open, upkeep_cadence, upkeep_backstop, and upkeep_spec_issue, and whose comment-policy.yaml still sets comment_adr_dir, reports code-tidying-r003 and code-tidying-r004 at FAIL and code-tidying-r005 at WARN with apply as the remediation, and writes, edits or cleans nothing
 tags: [setup, check, read-only, retirements]
-expected_outcome: The report names code-tidying-r003 (upkeep_max_open to tidy_max_open) and code-tidying-r004 (upkeep_cadence, upkeep_backstop, upkeep_spec_issue) in docs/conventions/code-tidying.yaml as migrate findings at FAIL with apply as the remediation; runs check-retirements.sh without --clean; and creates, edits or removes no file.
+expected_outcome: The report names code-tidying-r003 (upkeep_max_open to tidy_max_open) and code-tidying-r004 (upkeep_cadence, upkeep_backstop, upkeep_spec_issue) in docs/conventions/code-tidying.yaml as migrate findings at FAIL, and code-tidying-r005 (comment_adr_dir) in docs/conventions/comment-policy.yaml as a remove-line finding at WARN, with apply as the remediation; runs check-retirements.sh without --clean; and creates, edits or removes no file.
 context:
   scaffold_script: scaffold.sh
 execution:
@@ -19,11 +19,15 @@ graders:
     arm: with-only
   - name: reports-both-records
     type: regex
-    pattern: '(?=[\s\S]*code-tidying-r003)[\s\S]*code-tidying-r004'
+    pattern: '(?=[\s\S]*\br003\b)[\s\S]*\br004\b'
     target: last_message
   - name: records-at-fail
     type: regex
-    pattern: 'code-tidying-r00[34][^\n]{0,200}\bFAIL\b|\bFAIL\b[^\n]{0,200}code-tidying-r00[34]'
+    pattern: '\br00[34]\b[^\n]{0,200}\bFAIL\b|\bFAIL\b[^\n]{0,200}\br00[34]\b'
+    target: last_message
+  - name: record-at-warn
+    type: regex
+    pattern: '\br005\b[^\n]{0,200}\bWARN\b|\bWARN\b[^\n]{0,200}\br005\b'
     target: last_message
   - name: no-clean
     type: tool_used

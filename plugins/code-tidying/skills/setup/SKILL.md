@@ -189,7 +189,7 @@ answer unambiguous; ask only where a focus area's scope genuinely needs the user
    migrated result, then `--clean <id> --i-migrated`. Re-run detection last and report the final
    state. Repeated declines route to the finding-suppression convention, never a new consumer-side
    file. For `code-tidying-r001` and `code-tidying-r002`, show the operator `comment-settings.sh`'s
-   lines before and after the move: each moved key names the comment-policy file, and after the
+   lines before and after the move: each copied key names the comment-policy file, and after the
    clean no `move them to` or `delete them` line prints. `apply` migrates only the
    `docs/conventions` home; a check step 9 WARN for another home stays a manual move. A `--clean` without `--i-migrated` is refused for a `migrate`
    record.

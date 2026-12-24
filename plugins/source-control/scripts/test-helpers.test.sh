@@ -54,5 +54,110 @@ in_caller "repo=\"\$(mkrepo)\" || exit 2; git -C \"\$repo\" config --local user.
 assert_exit "a fixture in the temporary folder is accepted" 0 "$RC"
 assert_contains "the fixture carries the test identity" "$OUT" "t@t.t"
 
+shared="$TEST_TMPDIR/shared"
+mkdir -p "$shared/api-budget"
+printf 'core 4102444800\n' >"$shared/api-budget/stop"
+in_suite() {
+  OUT="$(env -u RUNNER_TEMP TMPDIR="$shared" HELPERS="$SCRIPT_DIR/test-helpers.sh" "$@" 2>&1)"
+  RC=$?
+}
+left_behind() { find "$shared" -mindepth 1 -maxdepth 1 ! -name api-budget; }
+
+assert_private_folder() {
+  local suite="$TEST_TMPDIR/suite/shape.sh"
+  {
+    cat
+    cat <<'REPORT'
+[[ -d "$RUNNER_TEMP" && ! -e "$RUNNER_TEMP/api-budget/stop" ]] && echo private
+exit 7
+REPORT
+  } >"$suite"
+  in_suite bash "$suite"
+  assert_eq "$1: the suite's folder has no other process's stop file" private "$OUT"
+  assert_exit "$1: the suite keeps its exit status" 7 "$RC"
+  assert_eq "$1: nothing is left in the shared folder" "" "$(left_behind)"
+}
+
+assert_private_folder "no trap" <<'SUITE'
+source "$HELPERS"
+SUITE
+assert_private_folder "a trap set before the helpers" <<'SUITE'
+own="$(mktemp -d)" || exit 2
+trap 'rm -rf "$own"' EXIT
+source "$HELPERS"
+SUITE
+assert_private_folder "a trap set after the helpers" <<'SUITE'
+source "$HELPERS"
+own="$(mktemp -d)" || exit 2
+trap 'rm -rf "$own"' EXIT
+SUITE
+assert_private_folder "a trap set and cleared" <<'SUITE'
+source "$HELPERS"
+trap 'echo cleared traps do not run' EXIT
+trap - EXIT
+SUITE
+assert_private_folder "a trap in a subshell" <<'SUITE'
+source "$HELPERS"
+(trap : EXIT)
+SUITE
+assert_private_folder "an exit trap set again from trap -p" <<'SUITE'
+source "$HELPERS"
+eval "$(trap -p EXIT)"
+SUITE
+assert_private_folder "a trap that saves the exit status and exits with it" <<'SUITE'
+source "$HELPERS"
+trap 'status=$?; exit "$status"' EXIT
+SUITE
+assert_private_folder "a trap that saves the exit status, set before the helpers" <<'SUITE'
+trap 'status=$?; exit "$status"' EXIT
+source "$HELPERS"
+SUITE
+assert_private_folder "a trap that saves the exit status under errexit" <<'SUITE'
+set -euo pipefail
+source "$HELPERS"
+trap 'status=$?; exit "$status"' EXIT
+SUITE
+assert_private_folder "an exit trap named by number" <<'SUITE'
+source "$HELPERS"
+trap 'exit "$?"' 0
+SUITE
+assert_private_folder "a trap reset without an action" <<'SUITE'
+source "$HELPERS"
+trap 'echo reset traps do not run' EXIT
+trap EXIT
+SUITE
+assert_private_folder "traps listed under nounset" <<'SUITE'
+set -u
+source "$HELPERS"
+trap >/dev/null
+SUITE
+
+cat >"$TEST_TMPDIR/suite/signals.sh" <<'SUITE'
+source "$HELPERS"
+read -ra signals <<<"$SIGNALS"
+trap 'echo cleanup' "${signals[@]}"
+kill -TERM "$$"
+exit 7
+SUITE
+for signals in "INT TERM EXIT" "EXIT INT TERM"; do
+  in_suite SIGNALS="$signals" bash "$TEST_TMPDIR/suite/signals.sh"
+  assert_eq "trap $signals: the action runs for the signal and at exit" $'cleanup\ncleanup' "$OUT"
+  assert_exit "trap $signals: the suite keeps its exit status" 7 "$RC"
+  assert_eq "trap $signals: nothing is left in the shared folder" "" "$(left_behind)"
+done
+
+cat >"$TEST_TMPDIR/suite/names-folder.sh" <<'SUITE'
+[[ -z "${FIRST_ON_PATH:-}" ]] || PATH="$FIRST_ON_PATH:$PATH"
+source "$HELPERS"
+echo "folder: $RUNNER_TEMP"
+SUITE
+in_suite RUNNER_TEMP="$shared" bash "$TEST_TMPDIR/suite/names-folder.sh"
+assert_eq "a RUNNER_TEMP that the caller sets is kept" "folder: $shared" "$OUT"
+assert_file_exists "a RUNNER_TEMP that the caller sets is not removed" "$shared/api-budget/stop"
+
+in_suite FIRST_ON_PATH="$TEST_TMPDIR/bin" bash "$TEST_TMPDIR/suite/names-folder.sh"
+assert_exit "no private folder: the suite stops" 2 "$RC"
+assert_not_contains "no private folder: nothing runs after it" "$OUT" "folder:"
+
 printf '\n%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 [[ "$FAILED" -eq 0 ]]

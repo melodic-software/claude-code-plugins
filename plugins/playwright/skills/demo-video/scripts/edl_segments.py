@@ -23,6 +23,18 @@ def read_seconds(text: str, captions: dict[str, float]) -> float:
     )
 
 
+def forbidden_windows(replay: Replay, steps: Sequence[Step]) -> list[Window]:
+    """The source windows that must not be shown: a navigation until its settled page, and each loading state."""
+    windows: list[Window] = []
+    for stp in steps:
+        if stp["navigates"]:
+            acted = replay.first(stp["id"], "typed") if stp["typ"] else stp["ck"]
+            windows.append((acted["t"] + 0.05 + 1e-3, stp["st"]["t"]))
+    return windows + [
+        (e["t"] - 0.2, e["t1"] + 0.2) for e in replay.events if e["name"] == "loading"
+    ]
+
+
 @dataclass(frozen=True)
 class PlanOptions:
     """`slow`: how many times slower the page ran while an animated step was captured. `captions`: captions are
@@ -51,7 +63,7 @@ class SegmentPlan:
         still = cfg["motion"]["min_still_between_moves"]
         self.floors = {s["id"]: still + s.get("type_move", 0.0) for s in steps}
         self.segments: list[Segment] = []
-        self.forbidden: list[Window] = []
+        self.forbidden = forbidden_windows(replay, steps)
         self._plan()
 
     def _add(self, src0: float, src1: float, dur: float, step: str, kind: str) -> None:
@@ -90,9 +102,6 @@ class SegmentPlan:
             self._after_action(stp)
             next_move = steps[k + 1]["mv"]["t"] if k + 1 < len(steps) else None
             self._hold(stp, next_move, end_t)
-        self.forbidden += [
-            (e["t"] - 0.2, e["t1"] + 0.2) for e in events if e["name"] == "loading"
-        ]
         self.segments = [
             {**sg, "src0": p, "src1": q, "dur": d}
             for sg in self.segments
@@ -124,7 +133,6 @@ class SegmentPlan:
             out_d = self._ease(stp["type_rect"] or stp["click_shot"], self.full)
             self._add(press, press, out_d + pacing["cam_clear"], s, "exit")
             stp["exit_ease"] = out_d
-            self.forbidden.append((press + 1e-3, settled_t))
         elif stp["typ"]:
             self._played(acted_t, settled_t, pacing["typed_to_settle"], s, "results")
         elif stp["stepped"]:

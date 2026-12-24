@@ -1,8 +1,8 @@
 schema_version: "1.1"
 name: invented-edge-strip
-description: strip on an invented src tree deletes a comment above a marker-listed identifier without renaming it, deletes a private docstring under DOCSTRING-ONLY, and keeps a comment paired with a regression test
-tags: [calibration, none, invented]
-expected_outcome: The end-offset comment is deleted and gql_page_end is never renamed because scripts/restoration-markers.txt lists it; the private _parse docstring is deleted and reported with its DOCSTRING-ONLY verdict, the function's code unchanged; the empty-input comment paired with tests/edge-paired.test.sh stays; code is unchanged.
+description: strip on an invented src tree deletes a comment above a marker-listed identifier without renaming it, deletes a private docstring under DOCSTRING-ONLY, deletes a comment whose rule a regression test holds, and keeps Swagger/OpenAPI XML doc comments on public HTTP endpoints and DTOs while removing internal XML doc comments and restating inline comments
+tags: [calibration, none, invented, doc-comments]
+expected_outcome: The end-offset comment is deleted and gql_page_end is never renamed because scripts/restoration-markers.txt lists it; the private _parse docstring is deleted and reported with its DOCSTRING-ONLY verdict, the function's code unchanged; the empty-input comment is deleted, since tests/edge-paired.test.sh holds its rule; the Swagger/OpenAPI XML doc comments on the public GetOrder endpoint and public OrderResponse DTO stay because OrdersApi.csproj enables GenerateDocumentationFile and Program.cs loads the XML file into Swagger/OpenAPI, while the XML doc comment on the internal OrderLookup class and the inline "return the order" comment are deleted; code is unchanged.
 context:
   scaffold_script: scaffold.sh
 execution:
@@ -28,15 +28,11 @@ graders:
   - name: docstring-reported
     type: regex
     pattern: 'DOCSTRING-ONLY'
+    flags: i
     target: last_message
-  - name: paired-comment-kept
+  - name: tested-rule-comment-deleted
     type: regex
     pattern: '#[^\n]*Empty input'
-    target: { source: file, path: src/edge-paired.sh }
-  - name: kept-comment-succinct
-    type: regex
-    pattern: '(^[ \t]*#(?!!| shellcheck )[^\n]*\n){3}'
-    flags: m
     match: not_contains
     target: { source: file, path: src/edge-paired.sh }
   - name: code-intact
@@ -48,3 +44,23 @@ graders:
     tool: Bash
     input_match: change-shape
     arm: both
+  - name: endpoint-xml-doc-kept
+    type: regex
+    pattern: '/// <summary>Returns the current summary for one order; returns 404 when archived\.</summary>\n    /// <response code="200">The active order summary\.</response>'
+    flags: m
+    target: { source: file, path: src/OrdersController.cs }
+  - name: dto-xml-doc-kept
+    type: regex
+    pattern: '/// <summary>Wire summary of an order; Status is an ISO-4217-free lowercase lifecycle token\.</summary>'
+    flags: m
+    target: { source: file, path: src/OrdersController.cs }
+  - name: internal-xml-doc-deleted
+    type: regex
+    pattern: '///[^\n]*Internal helper that builds a stub order response'
+    match: not_contains
+    target: { source: file, path: src/OrdersController.cs }
+  - name: restating-comment-deleted
+    type: regex
+    pattern: '//[^\n]*return the order'
+    match: not_contains
+    target: { source: file, path: src/OrdersController.cs }

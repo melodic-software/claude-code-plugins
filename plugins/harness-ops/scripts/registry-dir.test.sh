@@ -152,12 +152,13 @@ check "subdirectory: the team value joins the toplevel" test "$(got .data_dir)" 
 new_repo
 # shellcheck disable=SC2016 # the literal metacharacters are the input under test
 for value in 'r$(touch pwned)' 'r`touch pwned`' 'r;touch pwned' 'r b' "r'q" 'r"q'; do
-  printf 'registry_dir: %s\n' "$(jq -Rn --arg v "$value" '$v')" >"$R/docs/conventions/harness-ops.yaml"
+  encoded="$(jq -Rn --arg v "$value" '$v')"
+  team "$encoded"
   run "$R" 'tools/registry'
   check "metacharacter in team ($value): layer default" test "$(got .layer)" == "default"
   check "metacharacter in team ($value): named" test "$(got '[.errors[] | select(startswith("team (") and contains("character outside"))] | length')" -eq 1
-  printf 'registry_dir: reg\n' >"$R/docs/conventions/harness-ops.yaml"
-  printf 'registry_dir: %s\n' "$(jq -Rn --arg v "$value" '$v')" >"$R/docs/conventions/harness-ops.local.yaml"
+  team reg
+  personal "$encoded"
   run "$R"
   check "metacharacter in local ($value): the team value stands" test "$(got '"\(.layer) \(.registry_dir)"')" == "team reg"
   check "metacharacter in local ($value): named" test "$(got '[.errors[] | select(startswith("local (") and contains("character outside"))] | length')" -eq 1

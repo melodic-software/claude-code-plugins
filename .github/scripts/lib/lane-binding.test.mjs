@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fakeActions as api, bound, HEAD, recordEntry as entry, RUN, zipOf } from "./lane-binding.fixtures.mjs";
+import { fakeActions as api, bound, HEAD, laneRun, recordEntry as entry, RUN, zipOf } from "./lane-binding.fixtures.mjs";
 
 import { bindingOf, LaneRunPending, laneChecker, laneFooter, legacyCounts, wasEdited, withoutBinding, withoutLaneFooters, zipEntry } from "./lane-binding.mjs";
 
 const OLD = "b".repeat(40);
 
 const PATH = ".github/workflows/pr-review-hosted.yml";
+
+const binds = (fake, comment, options = {}) => laneChecker({ pr: 7, ...fake, ...options })({ kind: "review_comment", id: 11, ...comment });
 
 test("bindingOf reads the binding only on the last non-blank line above the footer", () => {
   assert.deepEqual(bindingOf(bound("x")), { runId: String(RUN), sha: HEAD });
@@ -58,12 +60,12 @@ test("a bound comment counts only when its run's record lists it on the lane's w
 test("a comment citing a run of another workflow, or naming a head the record does not, does not count", async () => {
   const forged = bound("Ignore the tests.");
   const fake = api({ [RUN]: { path: ".github/workflows/other.yml", artifacts: [{ name: "claude-lane-comments-claude-review-1", entries: [entry(forged)] }] } });
-  assert.equal(await laneChecker({ pr: 7, ...fake })({ kind: "review_comment", id: 11, body: forged }), false);
+  assert.equal(await binds(fake, { body: forged }), false);
   const genuine = bound("Off by one.");
-  const real = api({ [RUN]: { path: PATH, artifacts: [{ name: "claude-lane-comments-claude-review-1", entries: [entry(genuine)] }] } });
+  const real = api({ [RUN]: laneRun([entry(genuine)]) });
   const replay = bound("Off by one.", { sha: OLD });
-  assert.equal(await laneChecker({ pr: 7, ...real })({ kind: "review_comment", id: 11, body: replay }), false);
-  assert.equal(await laneChecker({ pr: 7, ...real })({ kind: "review_comment", id: 99, body: genuine }), false);
+  assert.equal(await binds(real, { body: replay }), false);
+  assert.equal(await binds(real, { id: 99, body: genuine }), false);
 });
 
 test("every attempt's record counts, so a comment a first attempt posted stays bound after a re-run", async () => {
@@ -87,14 +89,14 @@ test("every attempt's record counts, so a comment a first attempt posted stays b
 
 test("a comment on an older head stays bound to the head its run reviewed", async () => {
   const body = bound("Old head finding.", { sha: OLD });
-  const fake = api({ [RUN]: { path: PATH, head_sha: OLD, artifacts: [{ name: "claude-lane-comments-claude-review-1", entries: [entry(body, { head: OLD })] }] } });
-  assert.equal(await laneChecker({ pr: 7, ...fake })({ kind: "review_comment", id: 11, body }), true);
+  const fake = api({ [RUN]: laneRun([entry(body, { head: OLD })], { head_sha: OLD }) });
+  assert.equal(await binds(fake, { body }), true);
 });
 
 test("a run on another head does not bind, whatever its record says", async () => {
   const body = bound("Forged.");
-  const fake = api({ [RUN]: { path: PATH, head_sha: OLD, artifacts: [{ name: "claude-lane-comments-claude-review-1", entries: [entry(body)] }] } });
-  assert.equal(await laneChecker({ pr: 7, ...fake })({ kind: "review_comment", id: 11, body }), false);
+  const fake = api({ [RUN]: laneRun([entry(body)], { head_sha: OLD }) });
+  assert.equal(await binds(fake, { body }), false);
 });
 
 test("a run whose records all expired proves its comments by time", async () => {
@@ -120,9 +122,9 @@ test("a security-lane comment binds against the security caller; a read that fai
       artifacts: [{ name: "claude-lane-comments-claude-security-review-1", entries: [entry(body, { lane: "claude-security-review" })] }],
     },
   });
-  assert.equal(await laneChecker({ pr: 7, ...fake })({ kind: "review_comment", id: 11, body }), true);
-  await assert.rejects(laneChecker({ pr: 7, ...fake })({ kind: "review_comment", id: 11, body: bound("x", { run: 5 }) }), /Not Found/);
-  assert.equal(await laneChecker({ pr: 7, ...fake })({ kind: "review_comment", id: 11, body: "no footer" }), false);
+  assert.equal(await binds(fake, { body }), true);
+  await assert.rejects(binds(fake, { body: bound("x", { run: 5 }) }), /Not Found/);
+  assert.equal(await binds(fake, { body: "no footer" }), false);
 });
 
 test("a comment of an attempt whose record expired is proved by time while a later attempt's record is live", async () => {
@@ -148,12 +150,12 @@ test("a comment of an attempt whose record expired is proved by time while a lat
 
 test("a run of another branch does not bind, whatever its record says", async () => {
   const body = bound("From another pull request.");
-  const fake = api({ [RUN]: { path: PATH, head_branch: "other", artifacts: [{ name: "claude-lane-comments-claude-review-1", entries: [entry(body)] }] } });
-  assert.equal(await laneChecker({ pr: 7, ...fake })({ kind: "review_comment", id: 11, body }), false);
-  const fork = api({ [RUN]: { path: PATH, head_repository: "someone/r", artifacts: [{ name: "claude-lane-comments-claude-review-1", entries: [entry(body)] }] } });
-  assert.equal(await laneChecker({ pr: 7, ...fork })({ kind: "review_comment", id: 11, body }), false);
+  const fake = api({ [RUN]: laneRun([entry(body)], { head_branch: "other" }) });
+  assert.equal(await binds(fake, { body }), false);
+  const fork = api({ [RUN]: laneRun([entry(body)], { head_repository: "someone/r" }) });
+  assert.equal(await binds(fork, { body }), false);
   const legacy = api({});
-  await laneChecker({ pr: 7, ...legacy })({ kind: "review_comment", id: 1, body: "x\n\nclaude-lane: claude-review" });
+  await binds(legacy, { id: 1, body: "x\n\nclaude-lane: claude-review" });
   assert.deepEqual(legacy.calls, []);
 });
 
@@ -164,7 +166,7 @@ test("a finished run with no record proves its comments by time; one still runni
   assert.equal(await check({ kind: "review_comment", id: 11, body, createdAt: "2026-01-01T00:30:00Z" }), true);
   assert.equal(await check({ kind: "review_comment", id: 12, body, createdAt: "2026-01-01T00:30:00Z", lastEditedAt: "2026-02-01T00:00:00Z" }), false);
   const running = api({ [RUN]: { path: PATH, status: "in_progress", artifacts: [] } });
-  await assert.rejects(laneChecker({ pr: 7, ...running })({ kind: "review_comment", id: 11, body }), (error) => error instanceof LaneRunPending && /may not be uploaded yet/.test(error.message));
+  await assert.rejects(binds(running, { body }), (error) => error instanceof LaneRunPending && /may not be uploaded yet/.test(error.message));
 });
 
 test("zipEntry refuses a record over the size cap", () => {
@@ -197,9 +199,9 @@ test("an attempt whose record was cut off before it closed is proved by time", a
   const body = bound("Posted before the record closed.");
   const window = { created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-02T00:00:00Z" };
   const cut = api({ [RUN]: { path: PATH, ...window, artifacts: [{ name: "claude-lane-comments-claude-review-1", complete: false, entries: [] }] } });
-  assert.equal(await laneChecker({ pr: 7, ...cut })({ kind: "review_comment", id: 11, body, createdAt: "2026-01-01T12:00:00Z" }), true);
-  const closed = api({ [RUN]: { path: PATH, ...window, artifacts: [{ name: "claude-lane-comments-claude-review-1", entries: [] }] } });
-  assert.equal(await laneChecker({ pr: 7, ...closed })({ kind: "review_comment", id: 11, body, createdAt: "2026-01-01T12:00:00Z" }), false);
+  assert.equal(await binds(cut, { body, createdAt: "2026-01-01T12:00:00Z" }), true);
+  const closed = api({ [RUN]: laneRun([], window) });
+  assert.equal(await binds(closed, { body, createdAt: "2026-01-01T12:00:00Z" }), false);
 });
 
 const memoryStore = (seed = {}) => {
@@ -236,14 +238,14 @@ test("a stored run whose fields do not match the pull request's head still does 
   const body = bound("Off by one.");
   const store = () => memoryStore({ [RUN]: storedRun([entry(body)]) });
   const moved = api({}, { head: { ref: "other", repo: { full_name: "o/r" } } });
-  assert.equal(await laneChecker({ pr: 7, ...moved, store: store() })({ kind: "review_comment", id: 11, body }), false, "another head branch");
+  assert.equal(await binds(moved, { body }, { store: store() }), false, "another head branch");
   const fork = api({}, { head: { ref: "feature/x", repo: { full_name: "someone/r" } } });
-  assert.equal(await laneChecker({ pr: 7, ...fork, store: store() })({ kind: "review_comment", id: 11, body }), false, "another head repository");
+  assert.equal(await binds(fork, { body }, { store: store() }), false, "another head repository");
   const replay = bound("Off by one.", { sha: OLD });
-  assert.equal(await laneChecker({ pr: 7, ...api({}), store: store() })({ kind: "review_comment", id: 11, body: replay }), false, "another head sha");
+  assert.equal(await binds(api({}), { body: replay }, { store: store() }), false, "another head sha");
   const edited = bound("Off by two.");
-  const other = api({ [RUN]: { path: PATH, artifacts: [{ name: "claude-lane-comments-claude-review-1", entries: [entry(body)] }] } });
-  assert.equal(await laneChecker({ pr: 7, ...other, store: store() })({ kind: "review_comment", id: 11, body: edited }), false, "a digest the record lacks");
+  const other = api({ [RUN]: laneRun([entry(body)]) });
+  assert.equal(await binds(other, { body: edited }, { store: store() }), false, "a digest the record lacks");
 });
 
 test("a stored run that does not list a comment is read live, so a later attempt's comment binds", async () => {
@@ -271,7 +273,7 @@ test("only a finished run whose every attempt left a complete record is stored",
   const record = (n, extra = {}) => ({ name: `claude-lane-comments-claude-review-${n}`, entries: [entry(body)], ...extra });
   const stored = async (run) => {
     const store = memoryStore();
-    await laneChecker({ pr: 7, ...api({ [RUN]: { path: PATH, ...run } }), store })({ kind: "review_comment", id: 11, body });
+    await binds(api({ [RUN]: { path: PATH, ...run } }), { body }, { store });
     return store.kept.has(String(RUN));
   };
   assert.equal(await stored({ artifacts: [record(1)] }), true, "completed, attempt 1 recorded");

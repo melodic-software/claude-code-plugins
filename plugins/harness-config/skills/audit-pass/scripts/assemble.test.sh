@@ -11,16 +11,6 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=plugins/harness-config/lib/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
-assert_not_contains() {
-  case "$2" in
-    *"$3"*) fail "$1" "expected NOT to contain: $3" ;;
-    *) pass "$1" ;;
-  esac
-}
-assert_file() {
-  if [[ -f "$2" ]]; then pass "$1"; else fail "$1" "no such file: $2"; fi
-}
-
 run() { bash "$SCRIPT" "$@"; }
 
 if ! command -v python3 >/dev/null 2>&1; then
@@ -37,6 +27,10 @@ fi
 
 RUN_DIR="$TEST_TMPDIR/run"
 mkdir -p "$RUN_DIR"
+
+json_eval() {
+  python3 -c "import json,sys;d=json.load(open(sys.argv[1]));print($2)" "$1"
+}
 
 cat >"$RUN_DIR/findings.partial.1.jsonl" <<'EOF'
 {"record":"start","attempt":{"lane":"skills","ordinal":1}}
@@ -91,23 +85,23 @@ assert_not_contains "an abandoned attempt's findings are discarded" "$JSON" "aba
 assert_contains "the winning attempt's derived finding is assembled" "$JSON" "aaaaaaaaaaaaaaaa"
 assert_contains "the winning attempt's judged finding is assembled" "$JSON" "bbbbbbbbbbbbbbbb"
 
-MECH=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print([r["finding_id/v1"] for r in d["sections"]["mechanical"]])' "$RUN_DIR/findings.json")
-BEHAV=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print([r["finding_id/v1"] for r in d["sections"]["behavioral"]])' "$RUN_DIR/findings.json")
-NOTES=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print([r["note_id"] for r in d["sections"]["notes"]])' "$RUN_DIR/findings.json")
+MECH=$(json_eval "$RUN_DIR/findings.json" '[r["finding_id/v1"] for r in d["sections"]["mechanical"]]')
+BEHAV=$(json_eval "$RUN_DIR/findings.json" '[r["finding_id/v1"] for r in d["sections"]["behavioral"]]')
+NOTES=$(json_eval "$RUN_DIR/findings.json" '[r["note_id"] for r in d["sections"]["notes"]]')
 assert_contains "a derived row lands in the mechanical section" "$MECH" "aaaaaaaaaaaaaaaa"
 assert_contains "a judged row lands in the behavioral section" "$BEHAV" "bbbbbbbbbbbbbbbb"
 assert_contains "a note lands in the notes section, not among the findings" "$NOTES" "n1"
 assert_not_contains "and a note is not in the mechanical section" "$MECH" "n1"
 
-CONFIG_COMPLETE=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print([l["complete"] for l in d["lanes"] if l["lane"]=="config"][0])' "$RUN_DIR/findings.json")
+CONFIG_COMPLETE=$(json_eval "$RUN_DIR/findings.json" '[l["complete"] for l in d["lanes"] if l["lane"]=="config"][0]')
 assert_eq "an open terminator renders the lane but leaves it incomplete" "False" "$CONFIG_COMPLETE"
-DOCTOR=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));s=d["sections"];print([l["complete"] for l in d["lanes"] if l["lane"]=="doctor"][0],[r["reason"] for r in s["skipped"] if r["surface"]=="/doctor prompt-audit"],[r["finding_id/v1"] for r in s["delegated"]])' "$RUN_DIR/findings.json")
+DOCTOR=$(json_eval "$RUN_DIR/findings.json" '[l["complete"] for l in d["lanes"] if l["lane"]=="doctor"][0],[r["reason"] for r in d["sections"]["skipped"] if r["surface"]=="/doctor prompt-audit"],[r["finding_id/v1"] for r in d["sections"]["delegated"]]')
 assert_eq "the /doctor handoff closes its lane, is listed as skipped, and keeps pasted output" "True ['operator handoff'] ['dddddddddddddddd']" "$DOCTOR"
-SKILLS_COMPLETE=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print([l["complete"] for l in d["lanes"] if l["lane"]=="skills"][0])' "$RUN_DIR/findings.json")
+SKILLS_COMPLETE=$(json_eval "$RUN_DIR/findings.json" '[l["complete"] for l in d["lanes"] if l["lane"]=="skills"][0]')
 assert_eq "an ordinary completion marks the lane complete" "True" "$SKILLS_COMPLETE"
 
 assert_eq "each lane has one verification entry" "config conflicts doctor skills" \
-  "$(python3 -c 'import json,sys;print(" ".join(v["lane"] for v in json.load(open(sys.argv[1]))["sections"]["verification"]))' "$RUN_DIR/findings.json")"
+  "$(json_eval "$RUN_DIR/findings.json" '" ".join(v["lane"] for v in d["sections"]["verification"])')"
 
 assert_contains "the supersession record is carried into the document" "$JSON" "supersession"
 
@@ -162,7 +156,7 @@ cat >"$ATT_RUN/findings.partial.1.jsonl" <<'EOF'
 EOF
 run assemble --run-dir "$ATT_RUN" >/dev/null
 assert_eq "assembly drops a row with no attempt, whatever its lane, and reads the other shapes" "object pair text" \
-  "$(python3 -c 'import json,sys;print(" ".join(r["finding_id"] for r in json.load(open(sys.argv[1]))["sections"]["behavioral"]))' "$ATT_RUN/findings.json")"
+  "$(json_eval "$ATT_RUN/findings.json" '" ".join(r["finding_id"] for r in d["sections"]["behavioral"])')"
 
 MARK_RUN="$TEST_TMPDIR/markup"
 mkdir -p "$MARK_RUN"
@@ -296,7 +290,7 @@ for STATE in open skipped; do
   } >"$SKIP_DIR/findings.partial.1.jsonl"
   run assemble --run-dir "$SKIP_DIR" >/dev/null 2>&1
   assert_eq "a lane recorded as skipped is not complete: $STATE" "$STATE False" \
-    "$(python3 -c 'import json,sys;l=json.load(open(sys.argv[1]))["lanes"][0];print(l["state"],l["complete"])' "$SKIP_DIR/findings.json")"
+    "$(json_eval "$SKIP_DIR/findings.json" 'd["lanes"][0]["state"],d["lanes"][0]["complete"]')"
   SKIP_REPORT=$(cat "$SKIP_DIR/report.md")
   assert_contains "the report gives the reason: $STATE" "$SKIP_REPORT" '- `lane`: `config`, `reason`: `the append was killed twice`'
   assert_contains "and counts it as skipped: $STATE" "$SKIP_REPORT" "1 skipped, across 1 lanes"
