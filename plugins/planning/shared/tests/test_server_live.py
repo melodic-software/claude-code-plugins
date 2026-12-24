@@ -4,9 +4,11 @@ from __future__ import annotations
 import http.server
 import os
 import re
+import socket
 import stat
 import sys
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -18,7 +20,7 @@ import detached
 import liveserve
 import server
 import tunnel
-from support import FAKE, WINDOWS, call, tmpdir, wait_for
+from support import FAKE, WINDOWS, call, raw_head, read_to_close, tmpdir, wait_for
 from test_server import ServerCase, text_q
 
 ADDRESS = re.compile(r"^https://fake-[0-9a-f]{12}\.trycloudflare\.com$")
@@ -98,6 +100,15 @@ class TestLiveserve(unittest.TestCase):
                 code, h, _ = raw(self.port, method, "/index.html")
                 self.assertEqual((code, h.get("Allow")), (405, "GET, HEAD"))
                 self.assertEqual(h["Content-Security-Policy"], CSP)
+
+    def test_a_refused_body_is_no_reset_while_the_client_still_sends_it(self):
+        head = raw_head(self.port, "POST / HTTP/1.1", {"Content-Length": 100})
+        with socket.create_connection(("127.0.0.1", self.port), timeout=5) as s:
+            s.sendall(head)
+            self.assertIn(b" 405 ", read_to_close(s).partition(b"\r\n")[0])
+            s.sendall(b"x" * 99)
+            time.sleep(0.3)
+            s.sendall(b"x")
 
     def test_a_dotfile_answers_404(self):
         for target in (
