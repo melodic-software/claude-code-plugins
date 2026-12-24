@@ -44,10 +44,6 @@
     }
   ],
   "ratchets": {
-    ".github/actions/check-kill-switch/check-kill-switch.test.mjs": {
-      "maxLines": 1006,
-      "reason": "Legacy oversize test suite pending split"
-    },
     ".github/scripts/pr-merge/merge-holds.mjs": {
       "maxLines": 1681,
       "reason": "Legacy oversize source file pending split"
