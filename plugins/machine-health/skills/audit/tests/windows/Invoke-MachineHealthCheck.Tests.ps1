@@ -337,8 +337,8 @@ Describe 'Invoke-MachineHealthCheck run artifacts in latest.json' -Tag 'orchestr
     }
 
     It 'records the decision page path under the state root views folder, named by the run stamp' {
-        & $script:Field 'page_path' |
-            Should -BeExactly (Join-Path $script:stateBase "views\checkup-$(& $script:Field 'run_stamp').html")
+        $expected = Join-Path $script:stateBase "views\checkup-$(& $script:Field 'run_stamp').html"
+        & $script:Field 'page_path' | Should -BeExactly $expected
     }
 
     It 'records how many checks cadence deferred' {
@@ -464,9 +464,8 @@ New-HealthResult -Id '{0}' -Category '{1}' -Os 'windows' -Severity 'WARN' -Summa
         Set-Content -LiteralPath (Join-Path $script:stateBase 'state\approvals.json') -Encoding utf8 `
             -Value '{"schema_version":"1.0","remediations":{"restart-stopped-service":{"approved":true}}}'
         $report = & $script:Orchestrate 'mixed'
-        $report |
-            Should -Match ('- \*\*OK\*\* restart-stopped-service - svc-a\r?\n\r?\n_Not attempted \(not approved: ' +
-                'clear-temp-files\)\._')
+        $report | Should -Match ('- \*\*OK\*\* restart-stopped-service - svc-a\r?\n\r?\n' +
+            '_Not attempted \(not approved: clear-temp-files\)\._')
     }
 
     It 'does not consider clear-temp-files when no volume is low on space, and queues a service restarted in 3 consecutive runs' {

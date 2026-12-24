@@ -187,15 +187,15 @@ Describe 'Resolve-CheckupPick' -Tag 'lib' {
         }
 
         It 'refuses a mute row whose check is not shipped or whose key is not a FindingKey' {
-            (Resolve-CheckupPick -ViewsDir $script:Views -Payload (Get-Payload 'areas-3-items-1-mute-1')).Refused |
-                Should -Match 'not a shipped check'
-            (Resolve-CheckupPick -ViewsDir $script:Views -Payload (Get-Payload 'areas-4-items-1-mute-1')).Refused |
-                Should -Match 'not a FindingKey'
+            $unknownCheck = Resolve-CheckupPick -ViewsDir $script:Views -Payload (Get-Payload 'areas-3-items-1-mute-1')
+            $unknownCheck.Refused | Should -Match 'not a shipped check'
+            $badKey = Resolve-CheckupPick -ViewsDir $script:Views -Payload (Get-Payload 'areas-4-items-1-mute-1')
+            $badKey.Refused | Should -Match 'not a FindingKey'
         }
 
         It 'refuses a row whose action is neither mute nor approve' {
-            (Resolve-CheckupPick -ViewsDir $script:Views -Payload (Get-Payload 'areas-5-items-1-mute-1')).Refused |
-                Should -Match 'neither mute nor approve'
+            $badAction = Resolve-CheckupPick -ViewsDir $script:Views -Payload (Get-Payload 'areas-5-items-1-mute-1')
+            $badAction.Refused | Should -Match 'neither mute nor approve'
         }
     }
 

@@ -240,10 +240,10 @@ Describe 'Test-EnvironmentHealth' -Tag 'check' {
 
         It 'keeps persisted-PATH and process-PATH findings in separate summary clauses' {
             $null = Use-EnvironmentFixture 'persisted-and-shadow'
+            $clauses = 'Persisted PATH/environment: .*DISABLE_AUTOUPDATER.*\. Process PATH: 1 shadowed'
 
             $result = Invoke-EnvironmentHealthAsObject
-            $result.summary |
-                Should -Match 'Persisted PATH/environment: .*DISABLE_AUTOUPDATER.*\. Process PATH: 1 shadowed'
+            $result.summary | Should -Match $clauses
         }
     }
 

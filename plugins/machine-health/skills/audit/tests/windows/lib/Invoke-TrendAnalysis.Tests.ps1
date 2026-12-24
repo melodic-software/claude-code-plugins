@@ -302,13 +302,12 @@ Describe 'Format-TrendCell' -Tag 'lib' {
     }
 
     It 'reads the direction of a downward-worsening metric the other way' {
-        Format-TrendCell `
-            -Result (Build-TrendResult -Id 'battery' -Delta 'full_capacity_pct: -6 vs prior' -AdjustedFrom 'WARN') |
-            Should -Be '↑ -6'
-        Format-TrendCell -Result (Build-TrendResult -Id 'battery' -Delta 'full_capacity_pct: +2 vs prior') |
-            Should -Be '↓ +2'
-        Format-TrendCell -Result (Build-TrendResult -Id 'reliability' -Delta 'stability_min_7d: -1.5 vs prior') |
-            Should -Be '↑ -1.5'
+        $raised = Build-TrendResult -Id 'battery' -Delta 'full_capacity_pct: -6 vs prior' -AdjustedFrom 'WARN'
+        $improving = Build-TrendResult -Id 'battery' -Delta 'full_capacity_pct: +2 vs prior'
+        $worsening = Build-TrendResult -Id 'reliability' -Delta 'stability_min_7d: -1.5 vs prior'
+        Format-TrendCell -Result $raised | Should -Be '↑ -6'
+        Format-TrendCell -Result $improving | Should -Be '↓ +2'
+        Format-TrendCell -Result $worsening | Should -Be '↑ -1.5'
     }
 
     It 'renders a raised row as worsening even when its delta is missing, flat, or improving' {
@@ -322,9 +321,9 @@ Describe 'Format-TrendCell' -Tag 'lib' {
     }
 
     It 'reads a delta printed in scientific notation' {
-        Format-TrendCell -Result (Build-TrendResult -Id 'disk-space' -Delta 'used_pct: -1E-05 vs prior') |
-            Should -Be '↓ -1E-05'
-        Format-TrendCell -Result (Build-TrendResult -Id 'disk-space' -Delta 'used_pct: +1.5E+03 vs prior') |
-            Should -Be '↑ +1.5E+03'
+        $falling = Build-TrendResult -Id 'disk-space' -Delta 'used_pct: -1E-05 vs prior'
+        $rising = Build-TrendResult -Id 'disk-space' -Delta 'used_pct: +1.5E+03 vs prior'
+        Format-TrendCell -Result $falling | Should -Be '↓ -1E-05'
+        Format-TrendCell -Result $rising | Should -Be '↑ +1.5E+03'
     }
 }

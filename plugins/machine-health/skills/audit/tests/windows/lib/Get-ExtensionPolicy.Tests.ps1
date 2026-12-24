@@ -85,8 +85,8 @@ Describe 'Get-ExtensionPolicy' -Tag 'lib' {
             '2' = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb;$($script:EdgeStore.ToUpperInvariant())"
             '3' = 'cccccccccccccccccccccccccccccccc'
         }
-        @((Get-Row -Result (Get-ExtensionPolicy) -Browser 'edge' -Hive 'hklm').Entries.OffStore) |
-            Should -Be @($true, $false, $false)
+        $row = Get-Row -Result (Get-ExtensionPolicy) -Browser 'edge' -Hive 'hklm'
+        @($row.Entries.OffStore) | Should -Be @($true, $false, $false)
     }
 
     It 'judges Chrome entries against the Chrome Web Store URL, not the Edge one' {
@@ -94,8 +94,8 @@ Describe 'Get-ExtensionPolicy' -Tag 'lib' {
             '1' = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;$($script:ChromeStore)"
             '2' = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb;$($script:EdgeStore)"
         }
-        @((Get-Row -Result (Get-ExtensionPolicy) -Browser 'chrome' -Hive 'hkcu').Entries.OffStore) |
-            Should -Be @($false, $true)
+        $row = Get-Row -Result (Get-ExtensionPolicy) -Browser 'chrome' -Hive 'hkcu'
+        @($row.Entries.OffStore) | Should -Be @($false, $true)
     }
 
     It 'reports domain membership, and records the failure when it cannot be read' {

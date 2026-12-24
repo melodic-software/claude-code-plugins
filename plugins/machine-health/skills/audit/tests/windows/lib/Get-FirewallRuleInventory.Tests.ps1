@@ -63,8 +63,8 @@ BeforeAll {
 
 Describe 'Get-VersionedProgramPattern' -Tag 'lib' {
     It 'replaces each dotted-version folder with *' {
-        Get-VersionedProgramPattern -Path 'X:\Apps\WebView\131.0.2903.70\host.exe' |
-            Should -Be 'X:\Apps\WebView\*\host.exe'
+        $pattern = Get-VersionedProgramPattern -Path 'X:\Apps\WebView\131.0.2903.70\host.exe'
+        $pattern | Should -Be 'X:\Apps\WebView\*\host.exe'
     }
 
     It 'returns nothing for a path with no version folder' {

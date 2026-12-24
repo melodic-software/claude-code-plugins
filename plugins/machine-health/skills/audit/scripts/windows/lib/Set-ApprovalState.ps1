@@ -1,49 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Apply one owner decision to <StateBase>/state/approvals.json or mutes.json.
-
-.DESCRIPTION
-The writer of both files under the rule in reference/shared/approvals.md,
-"Writing approvals and mutes". Actions:
-
-  mute     mutes.json: append { key, label, reason, added_at, run_id } to
-           checks.<CheckId>.muted_findings; a key already there is skipped.
-  unmute   mutes.json: remove the key under every check id.
-  approve  approvals.json: remediations.<RemediationId> = { approved: true,
-           approved_at, approved_by, notes }.
-  revoke   approvals.json: remediations.<RemediationId>.approved = false and
-           approved_at = now.
-  review-check  approvals.json: reviewed_checks.<CheckId> = { reviewed: true,
-           reviewed_at, reviewed_by: "setup apply", notes }. CheckId must be
-           one custom check registered in <StateBase>/catalog/checks.local.jsonc,
-           so a wildcard or a list is refused.
-  unreview-check  approvals.json: reviewed_checks.<CheckId>.reviewed = false
-           and reviewed_at = now; a check with no record throws.
-  exclude-service  approvals.json: append ServiceName to
-           check_overrides.services.service_exclusions; a name already there
-           (any case, as Restart-StoppedService matches) is skipped.
-  include-service  approvals.json: remove ServiceName (any case) from that list.
-
-For mute, CheckId must be a shipped check id; for review-check, a custom one.
-RemediationId must be a shipped remediation (Get-RemediationId). ServiceName follows the CreateService rule: 1 to 256
-characters, no '/' or '\', and here also no control character and no leading or
-trailing whitespace, since Restart-StoppedService compares the exact name.
-state/approvals.lock (Enter-RunLock) is held across one read, the
-change, the schema check and one Write-StateFile replace, so a second writer
-waits and applies its change to the file the first one wrote. A
-document that fails its schema is never written, which also refuses a malformed
-FindingKey; unmuting a key that is not muted, or including a service that is
-not excluded, throws. Writing under a StateBase
-a OneDrive variable names (Assert-StateBaseLocation) is refused.
-
-approved_by is "setup picks <RunId>" when a run id is given, else
-"setup apply". Timestamps keep the local offset, as the other state files do.
-
-Returns { Action, Path, Changed }; Changed is $false when nothing differed.
-#>
-
 . (Join-Path $PSScriptRoot 'Write-StateFile.ps1')
 . (Join-Path $PSScriptRoot 'Enter-RunLock.ps1')
 . (Join-Path $PSScriptRoot 'Assert-StateBaseLocation.ps1')

@@ -181,8 +181,8 @@ Describe 'Get-ChromiumExtension' -Tag 'lib' {
                 }
             }
         }
-        (Get-ChromiumExtension -Browser 'chrome' -UserDataRoot $script:Root).Extensions[0].UnderBrowserInstall |
-            Should -BeNullOrEmpty
+        $extension = (Get-ChromiumExtension -Browser 'chrome' -UserDataRoot $script:Root).Extensions[0]
+        $extension.UnderBrowserInstall | Should -BeNullOrEmpty
     }
 
     It 'reads disabled state from a reason list or a bitmask, and permissions from active_permissions' {

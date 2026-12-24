@@ -83,11 +83,10 @@ Describe 'Get-ResearchCandidate' -Tag 'lib' {
     }
 
     It 'gives each candidate its kind, check id and title' {
-        $first = ([System.Text.Json.Nodes.JsonNode]::Parse($script:DefaultRun.Json))['candidates'][0]
+        $first = ([System.Text.Json.Nodes.JsonNode]::Parse($script:DefaultRun.Json))['candidates'][0].ToJsonString()
 
-        $first.ToJsonString() |
-            Should -Be ('{"key":"' + $script:Keys.T1 +
-                '","kind":"task","check_id":"startup-items","title":"Updater task"}')
+        $first | Should -Be ('{"key":"' + $script:Keys.T1 +
+            '","kind":"task","check_id":"startup-items","title":"Updater task"}')
     }
 
     It 'moves candidates past -Max to not researched, in latest.json order' {
