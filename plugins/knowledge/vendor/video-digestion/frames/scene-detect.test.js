@@ -29,7 +29,6 @@ describe("parseShowinfoPtsTimes", () => {
   });
 });
 
-/** @type {string[]} */
 const tempDirs = [];
 
 afterEach(() => {
@@ -44,16 +43,9 @@ function makeOutputDir() {
   return dir;
 }
 
-/**
- * Fake ffmpeg: writes `count` numbered PNG files for the output pattern it is given
- * and returns stderr carrying one showinfo line per frame time.
- *
- * @param {Record<string, { times: (number|string)[] }>} byPrefix
- */
 function fakeFfmpeg(byPrefix) {
-  /** @type {{ command: string, args: string[] }[]} */
   const calls = [];
-  const spawn = async (/** @type {string} */ command, /** @type {string[]} */ args) => {
+  const spawn = async (command, args) => {
     calls.push({ command, args });
     const pattern = args.at(-1) ?? "";
     const prefix = Object.keys(byPrefix).find((key) => pattern.includes(`${key}_%04d.png`));

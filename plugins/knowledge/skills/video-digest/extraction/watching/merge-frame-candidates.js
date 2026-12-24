@@ -1,6 +1,6 @@
 import { compareTimesUntimedLast } from "./timestamp-interleave.js";
 
-/** @typedef {import('@melodic/video-digestion/frames/models').FrameCandidate} FrameCandidate */
+/** @typedef {import('./models.js').FrameCandidate} FrameCandidate */
 
 /**
  * @param {FrameCandidate[]} frames

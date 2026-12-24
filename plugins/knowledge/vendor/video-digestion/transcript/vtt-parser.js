@@ -5,38 +5,6 @@ const SENTENCE_ENDING = /[.?!]$/;
 const MIN_CUE_JOIN_OVERLAP_WORDS = 3;
 const MAX_CUE_JOIN_OVERLAP_WORDS = 24;
 
-/**
- * WebVTT segment parser and deduplicator for HLS subtitle streams.
- *
- * HLS subtitle tracks are delivered as chunked .webvtt files (~6s each).
- * Adjacent segments overlap — the same cue may appear in multiple segments
- * for smooth playback. This module:
- *
- *   1. Parses WebVTT cues from raw segment text
- *   2. Deduplicates across overlapping segments
- *   3. Formats as timestamped transcript text matching the [M:SS] format
- *
- * Provider-agnostic — usable by any adapter that receives HLS WebVTT segments.
- */
-
-/**
- * @typedef {Object} VttCue
- * @property {number} startSec - start time in seconds
- * @property {number} endSec - end time in seconds
- * @property {string} text - cue text (may span multiple lines, joined with space)
- * @property {string[]} [lines] - the cue's text lines, present only when
- *   {@link parseVttSegment} was asked to keep them
- * @property {boolean} [carriedLineDropped] - set when the line a rolling
- *   caption carried over was already removed from `text`, so the rest is new
- *   speech that no word-overlap rule may trim
- */
-
-/**
- * Parse a WebVTT timestamp to total seconds.
- * Handles both HH:MM:SS.mmm and MM:SS.mmm formats.
- * @param {string} ts - "00:01:23.456" or "01:23.456"
- * @returns {number}
- */
 export function vttTimestampToSeconds(ts) {
   const parts = ts.split(":");
   if (parts.length === 3) {
@@ -49,25 +17,12 @@ export function vttTimestampToSeconds(ts) {
   return Number.parseInt(parts[0], 10) * 60 + Number.parseFloat(parts[1]);
 }
 
-/**
- * Format seconds as M:SS timestamp.
- * @param {number} seconds
- * @returns {string}
- */
 export function formatTimestamp(seconds) {
   const mins = Math.floor(seconds / 60);
   const secs = Math.floor(seconds % 60);
   return `${mins}:${String(secs).padStart(2, "0")}`;
 }
 
-/**
- * Remove WebVTT cue tags in one left-to-right pass.
- *
- * A state machine avoids both repeated regex rescans on unterminated tags and
- * the possibility that removing an inner fragment creates a new tag.
- * @param {string} text
- * @returns {string}
- */
 export function stripVttInlineTags(text) {
   const result = [];
   let copyStart = 0;
@@ -95,15 +50,6 @@ export function stripVttInlineTags(text) {
   return result.join("");
 }
 
-/**
- * Parse a single WebVTT segment into an array of cues.
- * Skips the WEBVTT header, X-TIMESTAMP-MAP, and NOTE blocks.
- *
- * @param {string} vttText - raw WebVTT segment content
- * @param {{ keepLines?: boolean }} [options] - `keepLines` adds each cue's
- *   text lines as `lines`, for callers that need the line structure
- * @returns {VttCue[]}
- */
 export function parseVttSegment(vttText, { keepLines = false } = {}) {
   const cues = [];
   const lines = vttText.split("\n");
@@ -116,7 +62,6 @@ export function parseVttSegment(vttText, { keepLines = false } = {}) {
     if (match?.[1] && match[2]) {
       const startSec = vttTimestampToSeconds(match[1]);
       const endSec = vttTimestampToSeconds(match[2]);
-      /** @type {string[]} */
       const textLines = [];
       i++;
       while (
@@ -141,21 +86,6 @@ export function parseVttSegment(vttText, { keepLines = false } = {}) {
   return cues;
 }
 
-/**
- * Deduplicate cues from multiple overlapping HLS segments.
- *
- * HLS subtitle segments overlap by design — each ~6s segment includes
- * adjacent cues for smooth playback transitions. The same cue appears
- * in multiple segments with identical timestamps and text.
- *
- * Dedup strategy:
- *   - Key: rounded start time (to 0.1s) + normalized text
- *   - Normalized text: lowercased, whitespace-collapsed, trimmed
- *   - First occurrence wins (segments should be fed in order)
- *
- * @param {VttCue[]} cues - all cues from all segments (unsorted OK)
- * @returns {VttCue[]} deduplicated, sorted by start time
- */
 export function deduplicateCues(cues) {
   const seen = new Set();
   const unique = [];
@@ -177,23 +107,10 @@ export function deduplicateCues(cues) {
   return unique.sort((a, b) => a.startSec - b.startSec);
 }
 
-/**
- * @param {string} text
- * @returns {string[]}
- */
 function splitWords(text) {
   return text.split(WHITESPACE_RUN).filter(Boolean);
 }
 
-/**
- * Length of the longest word run that ends `previous` and starts `next`
- * (case-insensitive), or 0 when no run of at least
- * MIN_CUE_JOIN_OVERLAP_WORDS words is shared (rolling captions).
- *
- * @param {string} previous
- * @param {string} next
- * @returns {number}
- */
 export function overlapWordCount(previous, next) {
   const prevWords = splitWords(previous);
   const nextWords = splitWords(next);
@@ -211,24 +128,10 @@ export function overlapWordCount(previous, next) {
   return 0;
 }
 
-/**
- * `text` without its first `count` words.
- *
- * @param {string} text
- * @param {number} count
- * @returns {string}
- */
 function dropLeadingWords(text, count) {
   return count > 0 ? splitWords(text).slice(count).join(" ") : text;
 }
 
-/**
- * Join adjacent cue text, stripping shared suffix/prefix word runs (rolling captions).
- *
- * @param {string} previous
- * @param {string} next
- * @returns {string}
- */
 export function mergeAdjacentCueText(previous, next) {
   if (!previous) return next;
   if (!next) return previous;
@@ -240,18 +143,6 @@ export function mergeAdjacentCueText(previous, next) {
   return `${previous} ${next}`;
 }
 
-/**
- * Format deduplicated cues into transcript paragraphs with timestamps.
- *
- * Groups cues into paragraphs based on natural sentence boundaries
- * (periods, question marks, exclamation marks) or time gaps (>30s).
- * A paragraph opens without the words its first cue repeats from the
- * previous cue's tail (rolling captions), as joins inside a paragraph do.
- * Output format: "[M:SS] paragraph text"
- *
- * @param {VttCue[]} cues - deduplicated, sorted by start time
- * @returns {string} formatted transcript text (paragraphs separated by \n\n)
- */
 export function formatTranscript(cues) {
   if (cues.length === 0) return "";
 
@@ -304,12 +195,6 @@ export function formatTranscript(cues) {
   return paragraphs.join("\n\n");
 }
 
-/**
- * Parse an HLS subtitle manifest (.m3u8) to extract segment filenames.
- *
- * @param {string} manifestBody - raw m3u8 manifest content
- * @returns {string[]} segment filenames (including query params with auth tokens)
- */
 export function parseSubtitleManifest(manifestBody) {
   return manifestBody
     .split("\n")
@@ -320,12 +205,6 @@ export function parseSubtitleManifest(manifestBody) {
     .map((line) => line.trim());
 }
 
-/**
- * Full pipeline: parse segments, deduplicate, format.
- *
- * @param {string[]} segmentBodies - raw WebVTT text for each segment
- * @returns {{ transcript: string, cueCount: number, paragraphCount: number }}
- */
 export function processSubtitleSegments(segmentBodies) {
   const allCues = segmentBodies.flatMap((body) => parseVttSegment(body));
   const unique = deduplicateCues(allCues);

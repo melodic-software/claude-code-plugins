@@ -1,40 +1,4 @@
 #!/usr/bin/env node
-/**
- * Install an extraction package's node dependencies into
- * `${CLAUDE_PLUGIN_DATA}/node_modules`, the per-plugin directory we keep state in
- * (its lifetime: https://code.claude.com/docs/en/plugins/manifest-reference#environment-variables), and, for a
- * package that asks for it, provision Playwright's Chromium into
- * `${CLAUDE_PLUGIN_DATA}/ms-playwright`. The plugin ships without a committed
- * `node_modules`; this runs once on first use and again after an update whose
- * `package.json` or `vendor/` tree changed.
- *
- * Each package names its own install in the `setupDeps` field of its
- * `package.json`: `stamp` (the fingerprint file in the data directory), `label`
- * (how the messages name it), `sentinel` (a module path under `node_modules`,
- * such as `@melodic/video-digestion`, whose absence forces a reinstall; without
- * it, `node_modules` itself must exist) and `chromium` (provision the browser too).
- *
- * Idempotent: a stored fingerprint gates node reinstalls, and Chromium is
- * (re)installed only when the browsers path lacks it. Because the `file:` vendor
- * packages are installed from bundled SOURCE (not fetched by version), the
- * fingerprint hashes `package.json` AND the entire shared `vendor/` tree: a plugin
- * update that changes vendored code without touching the package manifest must
- * still trigger a reinstall. `--install-links` packs the vendored packages as real
- * installs so they resolve from the data directory rather than a symlink back
- * into the plugin cache. npm never refreshes an installed copy of such a package,
- * so each one is compared with its source: a stale copy forces a reinstall, is
- * dropped with its lockfile entries first, and the stamp is written only once
- * every copy matches. `npm install` does not download the Chromium binary;
- * `playwright install chromium` does, with `PLAYWRIGHT_BROWSERS_PATH` pinned to
- * the value the package's `run.mjs` sets at launch.
- *
- * The data directory comes from `--data-dir`, resolved like `run.mjs` resolves it
- * (`resolvePluginData`), and nothing is written until it resolves.
- *
- * Usage: node setup-deps.mjs --data-dir <dir> --package <extraction-package-dir>
- * (a package's own `setup-deps.mjs` entry passes its directory and takes only
- * `--data-dir <dir>`).
- */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -48,26 +12,11 @@ const pluginRoot = fs.realpathSync(path.resolve(vendorRoot, ".."));
 const entryUsage = "Usage: node setup-deps.mjs --data-dir <dir>\n";
 const cliUsage = "Usage: node setup-deps.mjs --data-dir <dir> --package <extraction-package-dir>\n";
 
-/**
- * @typedef {{ stamp: string, label: string, sentinel?: string, chromium?: boolean }} SetupConfig
- * @typedef {{ write: (text: string) => unknown }} Stream
- * @typedef {{ status: number | null }} SpawnResult
- * @typedef {(command: string, options: object) => SpawnResult} ShellSpawn
- */
-
-/**
- * Fingerprint the install inputs: the package's package.json and every file under
- * vendor/, named relative to the package so the hash order is fixed.
- *
- * @param {string} packageDir
- * @param {string} [vendorDir] the tree to walk, the plugin's vendor/ unless given
- * @returns {string}
- */
 export function computeStamp(packageDir, vendorDir = vendorRoot) {
   const hash = createHash("sha256");
   const files = ["package.json"];
   if (fs.existsSync(vendorDir)) {
-    const walk = (/** @type {string} */ dir) => {
+    const walk = (dir) => {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const abs = path.join(dir, entry.name);
         if (entry.isDirectory()) walk(abs);
@@ -85,12 +34,6 @@ export function computeStamp(packageDir, vendorDir = vendorRoot) {
   return hash.digest("hex");
 }
 
-/**
- * The `setupDeps` field of a package's package.json.
- *
- * @param {string} packageDir
- * @returns {SetupConfig}
- */
 export function readSetupConfig(packageDir) {
   const manifest = JSON.parse(fs.readFileSync(path.join(packageDir, "package.json"), "utf8"));
   const config = manifest.setupDeps;
@@ -107,6 +50,7 @@ export function readSetupConfig(packageDir) {
   return config;
 }
 
+// https://docs.npmjs.com/cli/v11/configuring-npm/package-json#files
 const PACK_IGNORED = new Set([
   "node_modules",
   ".git",
@@ -120,17 +64,9 @@ const PACK_IGNORED = new Set([
   "npm-debug.log",
   "package-lock.json",
 ]);
-/** @param {string} name npm-packlist's default ignores beyond PACK_IGNORED: AppleDouble, merge and swap files */
 const packIgnored = (name) =>
   PACK_IGNORED.has(name) || name.startsWith("._") || name.endsWith(".orig") || /^\..*\.swp$/.test(name);
 
-/**
- * The package's `file:` dependencies: the vendored packages `--install-links` copies
- * into node_modules.
- *
- * @param {string} packageDir
- * @returns {{ name: string, source: string }[]}
- */
 export function fileDependencies(packageDir) {
   const manifest = JSON.parse(fs.readFileSync(path.join(packageDir, "package.json"), "utf8"));
   return Object.entries(manifest.dependencies ?? {})
@@ -138,16 +74,9 @@ export function fileDependencies(packageDir) {
     .map(([name, spec]) => ({ name, source: path.resolve(packageDir, spec.slice("file:".length)) }));
 }
 
-/**
- * Relative paths of the files npm packs from `dir`, sorted.
- *
- * @param {string} dir
- * @returns {string[]}
- */
 function packedFiles(dir) {
-  /** @type {string[]} */
   const files = [];
-  const walk = (/** @type {string} */ current) => {
+  const walk = (current) => {
     for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
       if (packIgnored(entry.name)) continue;
       const abs = path.join(current, entry.name);
@@ -159,14 +88,6 @@ function packedFiles(dir) {
   return files.sort();
 }
 
-/**
- * Names of the `file:` dependencies whose installed copy under `data/node_modules`
- * is missing or differs from its source (a file added, removed or changed).
- *
- * @param {string} packageDir
- * @param {string} data
- * @returns {string[]}
- */
 export function staleFileDependencies(packageDir, data) {
   return fileDependencies(packageDir)
     .filter(({ name, source }) => {
@@ -185,15 +106,6 @@ export function staleFileDependencies(packageDir, data) {
     .map(({ name }) => name);
 }
 
-/**
- * Drop the installed copies of `names` and their lockfile entries, so npm copies them
- * again: npm keeps an installed `file:` dependency of an `--install-links` package
- * whatever its source now holds, and with only the copy gone, a lockfile entry sends
- * it to the registry by version.
- *
- * @param {string} data
- * @param {string[]} names
- */
 function forgetInstalled(data, names) {
   for (const name of names) {
     fs.rmSync(path.join(data, "node_modules", ...name.split("/")), { recursive: true, force: true });
@@ -207,20 +119,6 @@ function forgetInstalled(data, names) {
   }
 }
 
-/**
- * Install `packageDir`'s dependencies into the resolved data directory and return
- * the exit code.
- *
- * @param {object} options
- * @param {string} options.packageDir the extraction package, a plugin-owned path
- * @param {string|undefined} options.dataDir the `--data-dir` value, unresolved
- * @param {NodeJS.ProcessEnv} [options.env]
- * @param {Stream} [options.stdout]
- * @param {Stream} [options.stderr]
- * @param {ShellSpawn} [options.spawn]
- * @param {string} [options.vendorDir] the tree the stamp walks, the plugin's vendor/ unless given
- * @returns {number}
- */
 export function installPackageDeps({
   packageDir,
   dataDir,
@@ -301,15 +199,6 @@ export function installPackageDeps({
   return 0;
 }
 
-/**
- * A package's own `setup-deps.mjs` entry: argv takes only `--data-dir <dir>`.
- *
- * @param {object} options
- * @param {string} options.packageDir
- * @param {string[]} options.argv
- * @param {Stream} [options.stderr]
- * @returns {number}
- */
 export function runPackageSetup({ packageDir, argv, stderr = process.stderr }) {
   let dataDir;
   try {
@@ -326,16 +215,7 @@ export function runPackageSetup({ packageDir, argv, stderr = process.stderr }) {
   return installPackageDeps({ packageDir, dataDir, stderr });
 }
 
-/**
- * The shared CLI: `--data-dir <dir> --package <dir>` in either order, where the
- * package is a plugin directory whose package.json carries `setupDeps`.
- *
- * @param {string[]} argv
- * @param {Stream} [stderr]
- * @returns {number}
- */
 export function runCli(argv, stderr = process.stderr) {
-  /** @type {Record<string, string>} */
   const flags = {};
   const args = [...argv];
   let packageDir;

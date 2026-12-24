@@ -337,7 +337,7 @@ describe("httpsTransport", () => {
     const sockets = [];
     const server = net.createServer((socket) => sockets.push(socket));
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const { port } = (server.address());
+    const { port } = server.address();
     try {
       await expect(httpsTransport(`https://deck.invalid:${port}/a.pdf`, "127.0.0.1", 100)).rejects.toThrow(
         "request idle for 100 ms",
@@ -357,7 +357,7 @@ describe("httpsTransport headers", () => {
     let options;
     vi.spyOn(https, "request").mockImplementation((_url, opts) => {
       options = opts;
-      const request = (new EventEmitter());
+      const request = new EventEmitter();
       request.end = () => request.emit("error", new Error("stop"));
       request.destroy = () => {};
       return request;

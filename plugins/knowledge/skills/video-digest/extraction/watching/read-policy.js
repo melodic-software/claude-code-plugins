@@ -42,7 +42,7 @@ export function resolveReadResolution(timestampSec, windows) {
 }
 
 /**
- * @param {import('@melodic/video-digestion/frames/models').FrameCandidate} frame
+ * @param {import('./models.js').FrameCandidate} frame
  * @param {number} priorityScore
  * @param {DensificationWindow[]} windows
  * @returns {SelectedFrame}

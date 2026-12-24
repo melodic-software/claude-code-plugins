@@ -70,7 +70,7 @@ function recoveryTimeRange(state) {
 
 /**
  * @param {string} framesDir
- * @returns {import('@melodic/video-digestion/frames/models').FrameCandidate[]}
+ * @returns {import('../watching/models.js').FrameCandidate[]}
  */
 function loadFramesFromDir(framesDir) {
   const frameTimes = readFrameTimes(framesDir);
@@ -97,7 +97,7 @@ function loadFramesFromDir(framesDir) {
  * @param {string} contactSheetsDir
  * @param {string[]} sheetFiles
  * @param {import('../watching/models.js').SelectedFrame[][]} batches
- * @returns {import('@melodic/video-digestion/frames/models').ContactSheet[]}
+ * @returns {import('../watching/models.js').ContactSheet[]}
  */
 function loadExistingContactSheets(contactSheetsDir, sheetFiles, batches) {
   return sheetFiles.map((file, index) => {

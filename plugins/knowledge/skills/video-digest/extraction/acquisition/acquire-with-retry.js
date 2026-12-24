@@ -6,7 +6,14 @@ import {
 } from "./acquire-retry-policy.js";
 
 /**
- * @typedef {import('@melodic/video-digestion/shared/process').SpawnResult} SpawnResult
+ * @typedef {Object} SpawnResult
+ * @property {boolean} success
+ * @property {number|null} code
+ * @property {string|null} signal
+ * @property {string} stdout
+ * @property {string} stderr
+ * @property {boolean} timedOut
+ * @property {string} [error]
  */
 
 /**

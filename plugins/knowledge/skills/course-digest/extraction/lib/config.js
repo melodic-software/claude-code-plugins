@@ -7,7 +7,7 @@ const REQUIRED_FIELDS = ["videoPlayerSelector", "loginUrl", "authEnvPrefix"];
 /**
  * @param {object} platformCfg
  * @param {string} platform
- * @returns {import('@melodic/video-digestion/shared/result').Result}
+ * @returns {import('../adapters/adapter-contract.js').PipelineResult}
  */
 export function validatePlatformConfig(platformCfg, platform) {
   const missing = REQUIRED_FIELDS.filter((f) => !platformCfg[f]);

@@ -22,7 +22,7 @@ describe("classifyCaptionRung (platform-asr class)", () => {
 
   it("throws on an unknown caption class", () => {
     expect(() =>
-      classifyCaptionRung("/w/123.en.vtt", ("telepathy")),
+      classifyCaptionRung("/w/123.en.vtt", "telepathy"),
     ).toThrow(/Unknown captionClass/);
   });
 });

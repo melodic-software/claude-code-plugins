@@ -9,8 +9,8 @@ import { acquireMedia } from "../adapters/registry.js";
 import { runTranscriptCli } from "./run-transcript.js";
 
 const captured = vi.hoisted(() => ({
-  stderr: ([]),
-  stdout: ([]),
+  stderr: [],
+  stdout: [],
 }));
 
 vi.mock("@melodic/video-digestion/shared/terminal", () => ({

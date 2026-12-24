@@ -1,6 +1,24 @@
 /**
- * @typedef {import('@melodic/video-digestion/frames/models').FrameCandidate} FrameCandidate
- * @typedef {import('@melodic/video-digestion/frames/models').ContactSheet} ContactSheet
+ * @typedef {Object} FrameCandidate
+ * @property {string} path
+ * @property {string} file
+ * @property {number|null} [timestampSec]
+ * @property {'scene-detection'|'interval'|'anchor'|'estimated'|null} [timestampSource]
+ * @property {string} [timestampMethod]
+ * @property {number} [timestampErrorSec]
+ * @property {number|null} [sceneScore]
+ * @property {boolean} [isInterval]
+ * @property {string|null} [phash]
+ * @property {boolean} [likelyDuplicate]
+ */
+
+/**
+ * @typedef {Object} ContactSheet
+ * @property {string} outputPath
+ * @property {string[]} [pagePaths]
+ * @property {string[]} inputPaths
+ * @property {string} [tile]
+ * @property {number} frameCount
  */
 
 /**

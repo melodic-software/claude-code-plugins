@@ -51,7 +51,7 @@ Repo → Validate → then Synthesize.
 
 **Output:** `course.json`, with metadata + complete module/lesson tree
 
-**Optional:** `discover-resources.js --course-dir <dir>` then reports each lesson's resource types without extracting; `--sample` checks only the first, middle and last lesson of each module.
+**Optional:** `node "<skill-dir>/extraction/run.mjs" --data-dir "<plugin-data>" discover-resources.js --course-dir <path> [--sample]` reports each lesson's resource types without extracting; `--sample` checks only the first, middle and last lesson of each module. It needs the login that `extract-course.js` saves: on a platform without one, run the "Course metadata only" command from SKILL.md first.
 
 **Checkpoint:** Present course structure to user. Ask which modules to process (or confirm "all"). Only mandatory user interaction gate.
 

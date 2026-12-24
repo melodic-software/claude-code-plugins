@@ -8,7 +8,7 @@ import {
   spawnAsync,
 } from "@melodic/video-digestion/shared/process";
 
-/** @typedef {import('@melodic/video-digestion/frames/models').FrameCandidate} FrameCandidate */
+/** @typedef {import('./models.js').FrameCandidate} FrameCandidate */
 
 const DEFAULT_SCALE_FILTER = "1280:-1";
 

@@ -1,4 +1,12 @@
-/** @typedef {import('@melodic/video-digestion/shared/result').Result} PipelineResult */
+/**
+ * @typedef {Object} PipelineResult
+ * @property {boolean} success
+ * @property {any} data
+ * @property {string|null} error
+ * @property {string} operation
+ * @property {number} durationMs
+ * @property {{ label?: string }|null} [context]
+ */
 
 /**
  * @typedef {Object} CourseExtractAdapter

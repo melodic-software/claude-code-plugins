@@ -10,8 +10,8 @@ import { acquireMedia } from "../adapters/registry.js";
 import { runWatchCli } from "./run-watch.js";
 
 const captured = vi.hoisted(() => ({
-  stderr: ([]),
-  stdout: ([]),
+  stderr: [],
+  stdout: [],
 }));
 
 vi.mock("@melodic/video-digestion/shared/terminal", () => ({
