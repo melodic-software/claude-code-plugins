@@ -85,7 +85,7 @@ done
 for cmd in \
   'for d in *(/); do rm -rf build; done' \
   'echo ${(f)"$(git stash drop)"}' \
-  'ls *(N); git reset --hard' \
+  'ls *(N); git clean -fdx' \
   "ls *(e:'rm -rf build':)" \
   'cat =(rm -rf build)' \
   'rm -rf *(N)' \
