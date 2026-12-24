@@ -81,9 +81,15 @@ for (const [name, entry] of Object.entries(fixtures)) {
     const viaStdin = spawnSync(
       process.execPath,
       args.map((arg) => (arg === join(fixturesDir, entry.evidence) ? "-" : arg)),
-      { encoding: "utf8", input: readFileSync(join(fixturesDir, entry.evidence), "utf8"), timeout: 30_000 },
+      {
+        encoding: "utf8",
+        input: readFileSync(join(fixturesDir, entry.evidence), "utf8"),
+        maxBuffer: 10 * 1024 * 1024,
+        timeout: 30_000,
+      },
     );
-    if (viaStdin.status === result.status && viaStdin.stdout === result.stdout && viaStdin.stderr === result.stderr) pass(`stdin: ${name}`);
+    if (viaStdin.error) fail(`stdin: ${name}`, `could not launch checker: ${viaStdin.error.message}`);
+    else if (viaStdin.status === result.status && viaStdin.stdout === result.stdout && viaStdin.stderr === result.stderr) pass(`stdin: ${name}`);
     else fail(`stdin: ${name}`, `--evidence - printed a different verdict (exit ${viaStdin.status})\n  stdout: ${viaStdin.stdout.trim()}\n  stderr: ${viaStdin.stderr.trim()}`);
   }
 }

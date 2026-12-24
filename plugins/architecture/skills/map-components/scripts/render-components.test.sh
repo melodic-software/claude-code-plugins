@@ -583,8 +583,9 @@ sed 's/"generated_on": "2026-09-28"/"generated_on": "2026-09-29"/' "$TEST_TMPDIR
 fresh_err="$(bash "$SCRIPT" --graph "$TEST_TMPDIR/fresh.json" --out "$TEST_TMPDIR/stale-out" --root "$stale_repo" 2>&1 >/dev/null)"
 assert_equals "fresh graph: no warning" "$fresh_err" ""
 assert_not_contains "fresh graph: the artifact has no warning" "$(cat "$TEST_TMPDIR/stale-out/components.md")" 'HEAD commit date'
-bash "$SCRIPT" --graph "$TEST_TMPDIR/layers.json" --out "$TEST_TMPDIR/stale-out" --root "$TEST_TMPDIR" >/dev/null 2>&1
-assert_not_contains "no checkout: nothing to compare, no warning" "$(cat "$TEST_TMPDIR/stale-out/components.md")" 'HEAD commit date'
+render no-checkout --graph "$TEST_TMPDIR/layers.json" --root "$TEST_TMPDIR"
+assert_equals "no checkout: still exits 0" "$?" "0"
+assert_not_contains "no checkout: nothing to compare, no warning" "$(cat "$TEST_TMPDIR/no-checkout/components.md")" 'HEAD commit date'
 
 printf 'ANNOTATION\n' >"$TEST_TMPDIR/notes.md"
 render notes --graph "$TEST_TMPDIR/one.json" --notes "$TEST_TMPDIR/notes.md"

@@ -258,7 +258,7 @@ assert_eq "the escaped row still has exactly the contract's columns" \
   "$(printf '%s' "$PIPE_ROW" | sed 's/\\|//g' | tr -cd '|' | wc -c | tr -d ' ')" "8"
 assert_contains "a bare pipe is escaped" "$PIPE_ROW" '\|'
 assert_not_contains "an already-escaped pipe is not double-escaped" "$PIPE_ROW" '\\|'
-assert_not_contains "a newline inside a cell is replaced" "$PIPE_ROW" $'\n'
+assert_contains "a newline inside a cell is replaced" "$PIPE_ROW" "pipe plus a newline"
 
 write_report pipe-path.json '{
   "findings": [
@@ -809,7 +809,7 @@ DW="$OUTDIR/tier-deep-wrapper.md"
 run --report "$REPORTS/tier-deep-wrapper.json" --out "$DW" >/dev/null 2>&1
 DW_BODY="$(cat "$DW")"
 assert_not_contains "a verdict wrapped two containers deep is still withheld" \
-  "$DW_BODY" "llm-suspected"
+  "${DW_BODY,,}" "llm-suspected"
 assert_not_contains "a deeply wrapped verdict leaks no payload" "$DW_BODY" "DEEPWRAPCANARY"
 assert_contains "a deeply wrapped verdict is counted" "$DW_BODY" "1 judgment"
 
