@@ -102,8 +102,7 @@ END {
   param_only["PowerShell" SUBSEP "run_in_background"] = 1
 
   # MultiEdit stays listed: a settings file can still carry a rule for the removed tool.
-  # Pointer: https://code.claude.com/docs/en/permissions#read-and-edit
-  # As of: 2026-10-13. Recheck trigger: that section stops naming MultiEdit, or moves.
+  # https://code.claude.com/docs/en/permissions#read-and-edit
   split("Write NotebookEdit Glob Grep MultiEdit", uncovered_list, " ")
   for (i in uncovered_list) uncovered[uncovered_list[i]] = 1
 
@@ -125,13 +124,12 @@ END {
     drive = match(body, /(^|[^A-Za-z0-9])[A-Za-z]:\\/)
     unc = (index(body, "\\\\") == 1) || (index(body, "(\\\\") > 0)
     if (drive > 0)
-      finding("error", "C6-winPath", scope, text " — a Windows-style path in a rule cannot match: rule paths are normalized to POSIX form (C:\\Users\\<name> becomes /c/Users/<name>), so use the //c/** form instead")
+      finding("error", "C6-winPath", scope, text " — a Windows-style path in a rule cannot match: rule paths are normalized to POSIX form (C:\\dir\\file becomes /c/dir/file), so use the //c/** form instead")
     else if (unc)
       finding("error", "C6-winPath", scope, text " — a UNC path in a rule cannot match: rule paths are normalized to POSIX form before matching, so a UNC host/share prefix never matches. Express the target as a POSIX-form path")
 
     # A mid-pattern `:*` is a literal colon and a wildcard, and Claude Code 2.1.296 starts without a warning for it.
-    # Pointer: https://code.claude.com/docs/en/permissions#wildcard-patterns
-    # As of: 2026-10-10. Recheck trigger: that section changes how a mid-pattern `:*` matches.
+    # https://code.claude.com/docs/en/permissions#wildcard-patterns
     cs = index(body, ":*")
     before = (cs > 1) ? substr(body, cs - 1, 1) : ""
     refspec_colon = (before ~ /[ \t]/ || (before == "*" && substr(body, cs + 2, 1) == "*"))
