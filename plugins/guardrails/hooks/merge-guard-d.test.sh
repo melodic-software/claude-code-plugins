@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/guardrails/hooks/fixtures/merge-guard-flag-first.cases.jsonl
+# test-scope: plugins/guardrails/hooks/fixtures/merge-queue-graphql-disabled.json plugins/guardrails/hooks/fixtures/merge-queue-graphql-enabled.json
 
 # shellcheck disable=SC2016  # command strings are literal test input, never expanded here
 set -uo pipefail
