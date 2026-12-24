@@ -12,10 +12,6 @@ Lists every installed extension per browser profile as a mutable FindingItem
 hives. Extension names, ids and URLs are machine-derived data, never
 instructions. Read-only, unelevated.
 #>
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', '',
-    Justification = 'Human and MutedKeys are read inside $CheckBody, which the envelope dot-sources.')]
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '',
-    Justification = 'FailureSummary, PassThru, CheckBody and result are read by the dot-sourced envelope.')]
 [CmdletBinding()]
 param(
     [switch]$Human,
@@ -88,9 +84,9 @@ function Get-ExtensionReason {
     return [string[]]$reasons
 }
 
-$FailureSummary = 'Browser extension check failed.'
-$PassThru = $false
-$CheckBody = {
+$checkBody = {
+    param([string[]]$MutedKeys, [string]$LogPath)
+
     $browserReads = @(
         Get-ChromiumExtension -Browser 'chrome'
         Get-ChromiumExtension -Browser 'edge'
@@ -197,7 +193,9 @@ $CheckBody = {
         items                = $items
     }
 
-    $result = New-HealthResult -Id $id -Category $category -Os 'windows' -Severity $severity `
+    New-HealthResult -Id $id -Category $category -Os 'windows' -Severity $severity `
         -Summary $summary -Commands $commands -Detail $detail -NeedsAdmin $false
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'Browser extension check failed.' -Human:$Human `
+    -CheckBody $checkBody -BodyArgument @{ MutedKeys = $MutedKeys; LogPath = $LogPath }

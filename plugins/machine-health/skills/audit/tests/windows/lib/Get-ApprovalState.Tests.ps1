@@ -24,7 +24,7 @@ BeforeAll {
 
 Describe 'Get-ApprovalState' -Tag 'lib' {
     BeforeEach {
-        $script:tmpDir = New-MachineHealthTempDir -Prefix 'machine-health-approvals'
+        $script:tmpDir = Initialize-MachineHealthTempDir -Prefix 'machine-health-approvals'
         $script:stateDir = Join-Path $script:tmpDir 'state'
         $script:approvalsPath = Join-Path $script:stateDir 'approvals.json'
         $script:todoPath = Join-Path $script:tmpDir 'TODO.md'
@@ -156,7 +156,7 @@ Describe 'Get-ServiceExclusion' -Tag 'lib' {
     }
 
     It 'returns an empty list when check_overrides is absent' {
-        @(Get-ServiceExclusion -State (New-DefaultApprovalState)).Count | Should -Be 0
+        @(Get-ServiceExclusion -State (Get-DefaultApprovalState)).Count | Should -Be 0
     }
 
     It 'returns an empty list when the services override has no exclusions' {
@@ -179,12 +179,12 @@ Describe 'Get-ReviewedCheckId' -Tag 'lib' {
     }
 
     It 'returns an empty list when reviewed_checks is absent or the state is null' {
-        @(Get-ReviewedCheckId -State (New-DefaultApprovalState)).Count | Should -Be 0
+        @(Get-ReviewedCheckId -State (Get-DefaultApprovalState)).Count | Should -Be 0
         @(Get-ReviewedCheckId -State $null).Count | Should -Be 0
     }
 
     It 'reads a review from approvals.json through Get-ApprovalState' {
-        $tmp = New-MachineHealthTempDir -Prefix 'machine-health-reviewed'
+        $tmp = Initialize-MachineHealthTempDir -Prefix 'machine-health-reviewed'
         try {
             $stateDir = Join-Path $tmp 'state'
             New-Item -ItemType Directory -Path $stateDir -Force | Out-Null

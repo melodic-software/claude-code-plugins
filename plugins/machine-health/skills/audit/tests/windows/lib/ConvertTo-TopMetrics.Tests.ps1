@@ -4,7 +4,7 @@
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'ConvertTo-TopMetrics.ps1'
 
-    function New-CheckStub {
+    function Build-CheckStub {
         param([string] $Id, $Detail)
         [pscustomobject]@{ id = $Id; detail = $Detail }
     }
@@ -12,7 +12,7 @@ BeforeAll {
 
 Describe 'ConvertTo-TopMetric' -Tag 'lib' {
     It 'captures scalar int/bool/string/double values from a hashtable detail' {
-        $check = New-CheckStub -Id 'disk-space' -Detail @{
+        $check = Build-CheckStub -Id 'disk-space' -Detail @{
             used_pct = 87
             free_gb  = 59.4
             healthy  = $true
@@ -33,7 +33,7 @@ Describe 'ConvertTo-TopMetric' -Tag 'lib' {
     }
 
     It 'captures scalar values from a PSCustomObject detail (post-JSON shape)' {
-        $check = New-CheckStub -Id 'battery' -Detail ([pscustomobject]@{
+        $check = Build-CheckStub -Id 'battery' -Detail ([pscustomobject]@{
                 has_battery       = $true
                 full_capacity_pct = 78.2
             })

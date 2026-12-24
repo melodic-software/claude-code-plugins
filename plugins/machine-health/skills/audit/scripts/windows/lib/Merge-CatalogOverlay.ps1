@@ -19,7 +19,7 @@ Assert-CatalogEntry afterwards; a malformed overlay entry is not dispatched,
 but the orchestrator synthesizes an UNKNOWN CheckResult so the skip appears
 in the report rather than only in the run log. Overlay entries with a missing
 or blank id cannot be keyed into the merge map; they are appended unchanged so
-New-InvalidCatalogEntryResult can still surface them.
+ConvertTo-InvalidCatalogEntryResult can still surface them.
 #>
 
 function Merge-CatalogOverlay {

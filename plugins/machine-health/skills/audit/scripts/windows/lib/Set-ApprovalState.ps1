@@ -91,7 +91,7 @@ function Set-ApprovalState {
         $name = $request.ServiceName
         if ([string]::IsNullOrWhiteSpace($name) -or $name -cne $name.Trim() -or $name.Length -gt 256 -or
             $name -match '[\p{Cc}/\\]') {
-            throw ("Set-ApprovalState: -ServiceName must be a service name: 1 to 256 characters, no leading or " +
+            throw ('Set-ApprovalState: -ServiceName must be a service name: 1 to 256 characters, no leading or ' +
                 "trailing whitespace, and no control character, '/' or '\'.")
         }
     }

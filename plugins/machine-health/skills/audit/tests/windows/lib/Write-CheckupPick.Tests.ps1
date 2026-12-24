@@ -17,7 +17,7 @@ AfterAll {
 Describe 'Write-CheckupPick' -Tag 'lib' {
     BeforeEach {
         foreach ($v in $script:vars) { [Environment]::SetEnvironmentVariable($v, $null) }
-        $script:Base = New-MachineHealthTempDir -Prefix 'machine-health-writepick'
+        $script:Base = Initialize-MachineHealthTempDir -Prefix 'machine-health-writepick'
         $views = New-Item -ItemType Directory -Path (Join-Path $script:Base 'views')
         @{
             format = 'checkup-ids/1'; run_id = '2026-10-21T07:00:00.0000000-05:00'

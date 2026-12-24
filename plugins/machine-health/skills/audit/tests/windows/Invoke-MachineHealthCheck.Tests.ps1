@@ -57,7 +57,7 @@ AfterAll {
 
 Describe 'Invoke-MachineHealthCheck run lock' -Tag 'orchestrator' {
     BeforeEach {
-        $script:root = New-MachineHealthTempDir -Prefix 'machine-health-orch'
+        $script:root = Initialize-MachineHealthTempDir -Prefix 'machine-health-orch'
         $script:stateBase = Initialize-QuietStateBase (Join-Path $script:root 'state-base')
         $script:outputBase = Join-Path $script:root 'output'
         $script:stateDir = Join-Path $script:stateBase 'state'
@@ -122,7 +122,7 @@ Describe 'Invoke-MachineHealthCheck run lock' -Tag 'orchestrator' {
 
 Describe 'Invoke-MachineHealthCheck with a synced StateBase' -Tag 'orchestrator' {
     BeforeEach {
-        $script:root = New-MachineHealthTempDir -Prefix 'machine-health-orch-sync'
+        $script:root = Initialize-MachineHealthTempDir -Prefix 'machine-health-orch-sync'
         $script:sync = Join-Path $script:root 'synced'
         $script:stateBase = Initialize-QuietStateBase (Join-Path $script:sync 'mh-state')
         Set-Content -LiteralPath (Join-Path $script:stateBase 'TODO.md') -Value '- [x] Enable Clear-TempFiles' -Encoding utf8
@@ -187,7 +187,7 @@ Describe 'Invoke-MachineHealthCheck with a synced StateBase' -Tag 'orchestrator'
 
 Describe 'Invoke-MachineHealthCheck -ElevatedResultPath' -Tag 'orchestrator' {
     BeforeEach {
-        $script:root = New-MachineHealthTempDir -Prefix 'machine-health-orch-import'
+        $script:root = Initialize-MachineHealthTempDir -Prefix 'machine-health-orch-import'
         $script:stateBase = Initialize-QuietStateBase (Join-Path $script:root 'state-base')
         $script:outputBase = Join-Path $script:root 'output'
     }
@@ -229,7 +229,7 @@ Describe 'Invoke-MachineHealthCheck -ElevatedResultPath' -Tag 'orchestrator' {
 
 Describe 'Invoke-MachineHealthCheck -ResultPath' -Tag 'orchestrator' {
     BeforeEach {
-        $script:root = New-MachineHealthTempDir -Prefix 'machine-health-orch-pass'
+        $script:root = Initialize-MachineHealthTempDir -Prefix 'machine-health-orch-pass'
         $script:stateBase = Join-Path $script:root 'state-base'
         $script:marker = Join-Path $script:root 'stub-ran.txt'
         Install-StubDiskCheck $script:stateBase "Set-Content -LiteralPath '$($script:marker)' -Value 'ran'"
@@ -259,7 +259,7 @@ Describe 'Invoke-MachineHealthCheck -ResultPath' -Tag 'orchestrator' {
 
 Describe 'Invoke-MachineHealthCheck with a check that prints nothing' -Tag 'orchestrator' {
     BeforeEach {
-        $script:root = New-MachineHealthTempDir -Prefix 'machine-health-orch-silent'
+        $script:root = Initialize-MachineHealthTempDir -Prefix 'machine-health-orch-silent'
         $script:stateBase = Initialize-QuietStateBase (Join-Path $script:root 'state-base')
         Install-StubDiskCheck $script:stateBase '$null'
     }
@@ -283,7 +283,7 @@ Describe 'Invoke-MachineHealthCheck with a check that prints nothing' -Tag 'orch
 
 Describe 'Invoke-MachineHealthCheck run artifacts in latest.json' -Tag 'orchestrator' {
     BeforeAll {
-        $script:root = New-MachineHealthTempDir -Prefix 'machine-health-orch-stamp'
+        $script:root = Initialize-MachineHealthTempDir -Prefix 'machine-health-orch-stamp'
         $script:stateBase = Initialize-QuietStateBase (Join-Path $script:root 'state-base')
         $script:outputBase = Join-Path $script:root 'output'
         $deferred = @($script:QuietOverlay | ConvertFrom-Json).checks | Select-Object -First 2
@@ -339,7 +339,7 @@ Describe 'Invoke-MachineHealthCheck run artifacts in latest.json' -Tag 'orchestr
 
 Describe 'Invoke-MachineHealthCheck -Scheduled' -Tag 'orchestrator' {
     BeforeAll {
-        $script:root = New-MachineHealthTempDir -Prefix 'machine-health-orch-scheduled'
+        $script:root = Initialize-MachineHealthTempDir -Prefix 'machine-health-orch-scheduled'
         $script:stateBase = Initialize-QuietStateBase (Join-Path $script:root 'state-base')
         $script:outputBase = Join-Path $script:root 'output'
         $run = Invoke-OrchestratorProcess -OutputBase $script:outputBase -StateBase $script:stateBase -Extra @('-DryRun', '-Scheduled')
@@ -368,7 +368,7 @@ Describe 'Invoke-MachineHealthCheck -Scheduled' -Tag 'orchestrator' {
 
 Describe 'Invoke-MachineHealthCheck with a checked TODO.md and no approvals.json' -Tag 'orchestrator' {
     BeforeAll {
-        $script:root = New-MachineHealthTempDir -Prefix 'machine-health-orch-todo'
+        $script:root = Initialize-MachineHealthTempDir -Prefix 'machine-health-orch-todo'
         $script:stateBase = Initialize-QuietStateBase (Join-Path $script:root 'state-base')
         Set-Content -LiteralPath (Join-Path $script:stateBase 'TODO.md') -Encoding utf8 `
             -Value "- [x] restart-stopped-service`n- [x] Enable Clear-TempFiles"
@@ -389,7 +389,7 @@ Describe 'Invoke-MachineHealthCheck with a checked TODO.md and no approvals.json
 
 Describe 'Invoke-MachineHealthCheck with remediable findings that lack approval' -Tag 'orchestrator' {
     BeforeAll {
-        $script:root = New-MachineHealthTempDir -Prefix 'machine-health-orch-unapproved'
+        $script:root = Initialize-MachineHealthTempDir -Prefix 'machine-health-orch-unapproved'
         $script:stateBase = Initialize-QuietStateBase (Join-Path $script:root 'state-base')
         $overlay = $script:QuietOverlay | ConvertFrom-Json
         $overlay.checks | Where-Object id -In @('services', 'disk-space') | ForEach-Object { $_.enabled = $true }
@@ -454,7 +454,7 @@ New-HealthResult -Id '{0}' -Category '{1}' -Os 'windows' -Severity 'WARN' -Summa
 
 Describe 'Invoke-MachineHealthCheck without -OutputBase' -Tag 'orchestrator' {
     BeforeAll {
-        $script:root = New-MachineHealthTempDir -Prefix 'machine-health-orch-default'
+        $script:root = Initialize-MachineHealthTempDir -Prefix 'machine-health-orch-default'
         $script:stateBase = Initialize-QuietStateBase (Join-Path $script:root 'state-base')
         $script:profile = Join-Path $script:root 'profile'
         $roots = (Get-Content -LiteralPath (Join-Path $script:SkillRoot 'SKILL.md') -Raw) -match "Join-Path \`$env:USERPROFILE '([^']+)'"

@@ -7,20 +7,23 @@ BeforeAll {
     $script:Marker = 'machine-health checkup '
     $script:RunId = '2026-10-01T09:00:00.0000000-04:00'
 
-    function Get-CheckFixture([string] $Id, [string] $Category, [string] $Severity, [string] $Summary, [hashtable] $Detail = @{}) {
+    function Get-CheckFixture {
+        param([string] $Id, [string] $Category, [string] $Severity, [string] $Summary, [hashtable] $Detail = @{})
         [ordered]@{ id = $Id; category = $Category; os = 'windows'; severity = $Severity; summary = $Summary
             detail = $Detail; needs_admin = $false; ran_successfully = $true
         }
     }
 
-    function Get-FolderFixture([string] $Path, $Bytes, [bool] $Muted) {
+    function Get-FolderFixture {
+        param([string] $Path, $Bytes, [bool] $Muted)
         [ordered]@{ key = 'folder:0123456789abcdef'; severity = 'INFO'; muted = $Muted
             title = ($null -eq $Bytes ? "$Path (skipped: cloud sync root)" : "$Path ($Bytes bytes)")
             path = $Path; logical_bytes = $Bytes
         }
     }
 
-    function Get-SnapshotFixture([string] $HostName = 'TESTHOST', [string] $Summary = 'C: at 97% used', [string] $FolderPath = 'X:\Profile\Videos') {
+    function Get-SnapshotFixture {
+        param([string] $HostName = 'TESTHOST', [string] $Summary = 'C: at 97% used', [string] $FolderPath = 'X:\Profile\Videos')
         [ordered]@{
             run_id = $script:RunId; hostname = $HostName; os = 'windows'; os_version = '10.0'
             elevated = $false; run_mode = 'on-demand'; dry_run = $false
@@ -43,7 +46,8 @@ BeforeAll {
         }
     }
 
-    function Initialize-RunFolder($Snapshot, [switch] $NoArtifacts) {
+    function Initialize-RunFolder {
+        param($Snapshot, [switch] $NoArtifacts)
         $base = Join-Path $TestDrive ([guid]::NewGuid().ToString('n'))
         $state = New-Item -ItemType Directory -Path (Join-Path $base 'state')
         New-Item -ItemType Directory -Path (Join-Path $base 'views'), (Join-Path $base 'reports') | Out-Null
@@ -68,7 +72,8 @@ BeforeAll {
         [pscustomobject]@{ Base = $base; Latest = Join-Path $state 'latest.json'; Report = $report; Page = $page }
     }
 
-    function Invoke-ShortReport([string] $LatestPath) {
+    function Invoke-ShortReport {
+        param([string] $LatestPath)
         $output = & $script:ScriptPath -LatestPath $LatestPath
         $text = @($output) -join "`n"
         [pscustomobject]@{ Text = $text; Lines = @($text -split "`n"); ExitCode = $LASTEXITCODE }

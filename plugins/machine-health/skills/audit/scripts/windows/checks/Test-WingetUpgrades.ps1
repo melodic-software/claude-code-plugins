@@ -44,9 +44,9 @@ if ($null -eq $LockFile) {
     )
 }
 
-$FailureSummary = 'winget upgrade check failed.'
-$PassThru = $false
-$CheckBody = {
+$checkBody = {
+    param([string]$LogPath, [string[]]$LockFile)
+
     $wrapperResult = Get-WingetPackageUpdate
 
     if ($wrapperResult -isnot [System.Collections.IDictionary]) {
@@ -58,7 +58,7 @@ $CheckBody = {
 
     if ($null -eq $upgrades) {
         $msg = $wrapperError ? "winget unavailable: $wrapperError" : 'winget unavailable (no error detail).'
-        $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+        New-HealthResult -Id $id -Category $category -Os 'windows' `
             -Severity 'UNKNOWN' -Summary $msg `
             -Commands $commands `
             -RanSuccessfully $false `
@@ -224,12 +224,12 @@ $CheckBody = {
                 'skipped (no vendor.product structure).')
         }
         if ($lockErrors.Count -gt 0) {
-            $notes.Add("Pin or lock data not read, so those packages count as behind and upgrades_count " +
+            $notes.Add('Pin or lock data not read, so those packages count as behind and upgrades_count ' +
                 "is left out of the trend: $($lockErrors -join '; ')")
         }
 
         if ($truncatedIds.Count -gt 0) {
-            $notes.Add("Upgrade ids truncated by winget, so a CISA KEV entry, pin or lock for the full id " +
+            $notes.Add('Upgrade ids truncated by winget, so a CISA KEV entry, pin or lock for the full id ' +
                 "is not matched: $($truncatedIds -join ', ').")
         }
         if ($maybeHeldIds.Count -gt 0) {
@@ -249,10 +249,12 @@ $CheckBody = {
             kev_cache_age_days      = $kevAgeDays
         }
 
-        $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+        New-HealthResult -Id $id -Category $category -Os 'windows' `
             -Severity $severity -Summary $summary -Detail $detail -Commands $commands `
             -NeedsAdmin $false -RanSuccessfully $ranSuccessfully `
             -Notes ($notes -join ' ') -ErrorMessage $errorMessage
     }
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'winget upgrade check failed.' -Human:$Human `
+    -CheckBody $checkBody -BodyArgument @{ LogPath = $LogPath; LockFile = $LockFile }

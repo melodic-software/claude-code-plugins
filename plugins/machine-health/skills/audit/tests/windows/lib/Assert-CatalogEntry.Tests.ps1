@@ -5,7 +5,7 @@ BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" `
         -LibScript 'ConvertFrom-Jsonc.ps1', 'Assert-CatalogEntry.ps1'
 
-    function New-ValidEntry {
+    function Build-ValidEntry {
         param([hashtable] $Overrides = @{})
         $base = [ordered]@{
             id               = 'disk-space'
@@ -28,11 +28,11 @@ BeforeAll {
 Describe 'Assert-CatalogEntry' -Tag 'lib' {
     Context 'valid entries' {
         It 'accepts a minimal valid entry' {
-            Assert-CatalogEntry (New-ValidEntry) | Should -BeTrue
+            Assert-CatalogEntry (Build-ValidEntry) | Should -BeTrue
         }
 
         It 'accepts a deprecated entry with a reason' {
-            $entry = New-ValidEntry -Overrides @{
+            $entry = Build-ValidEntry -Overrides @{
                 deprecated         = $true
                 deprecation_reason = 'replaced by Foo'
             }
@@ -40,17 +40,17 @@ Describe 'Assert-CatalogEntry' -Tag 'lib' {
         }
 
         It 'accepts an entry targeting multiple operating systems' {
-            $entry = New-ValidEntry -Overrides @{ os = @('windows', 'linux') }
+            $entry = Build-ValidEntry -Overrides @{ os = @('windows', 'linux') }
             Assert-CatalogEntry $entry | Should -BeTrue
         }
 
         It 'accepts an entry with the cadence extension field' {
-            $entry = New-ValidEntry -Overrides @{ cadence = 'monthly' }
+            $entry = Build-ValidEntry -Overrides @{ cadence = 'monthly' }
             Assert-CatalogEntry $entry | Should -BeTrue
         }
 
         It 'accepts the config category (declared-configuration drift checks)' {
-            $entry = New-ValidEntry -Overrides @{ category = 'config' }
+            $entry = Build-ValidEntry -Overrides @{ category = 'config' }
             Assert-CatalogEntry $entry | Should -BeTrue
         }
     }
@@ -72,7 +72,7 @@ Describe 'Assert-CatalogEntry' -Tag 'lib' {
             @{ Case = 'negative crash_count'; Overrides = @{ crash_count = -1 }; Message = '*crash_count is negative*' }
             @{ Case = 'an unknown cadence'; Overrides = @{ cadence = 'hourly' }; Message = "*cadence 'hourly' not in allowed set*" }
         ) {
-            $entry = New-ValidEntry -Overrides $Overrides
+            $entry = Build-ValidEntry -Overrides $Overrides
             { Assert-CatalogEntry $entry } | Should -Throw -ExpectedMessage $Message
         }
     }
@@ -160,15 +160,15 @@ Describe 'Category vocabulary: schemas and validators agree' -Tag 'lib' {
         ($validatorSet | Sort-Object) | Should -Be ($script:ResultCategories | Sort-Object)
     }
 
-    It 'New-InvalidCatalogEntryResult accepts exactly the schema-declared set (both directions)' {
-        $validatorSet = Get-ValidatorCategorySet (Join-Path $script:LibRoot 'New-InvalidCatalogEntryResult.ps1')
+    It 'ConvertTo-InvalidCatalogEntryResult accepts exactly the schema-declared set (both directions)' {
+        $validatorSet = Get-ValidatorCategorySet (Join-Path $script:LibRoot 'ConvertTo-InvalidCatalogEntryResult.ps1')
         ($validatorSet | Sort-Object) | Should -Be ($script:ResultCategories | Sort-Object)
     }
 
     It 'Assert-CatalogEntry accepts every schema-declared category' {
         $script:CatalogCategories.Count | Should -BeGreaterThan 0
         foreach ($cat in $script:CatalogCategories) {
-            $entry = New-ValidEntry -Overrides @{ category = $cat }
+            $entry = Build-ValidEntry -Overrides @{ category = $cat }
             Assert-CatalogEntry $entry -Because "schema category '$cat'" | Should -BeTrue
         }
     }

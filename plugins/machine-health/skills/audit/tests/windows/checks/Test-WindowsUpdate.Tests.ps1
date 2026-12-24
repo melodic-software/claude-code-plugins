@@ -23,7 +23,7 @@ Pins the fixes landing in Phase 5f:
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-WindowsUpdate' -AsObject 'Invoke-WindowsUpdateAsObject'
 
-    function Set-QuietUpdateHost {
+    function Initialize-QuietUpdateHost {
         Mock Get-HotFix { @() }
         Mock Test-Path { $false }
         Mock Get-ItemProperty -ParameterFilter { $Name -eq 'PendingFileRenameOperations' } -MockWith {
@@ -35,7 +35,7 @@ BeforeAll {
 
 Describe 'Test-WindowsUpdate -- baseline' -Tag 'check' {
     BeforeAll {
-        Set-QuietUpdateHost
+        Initialize-QuietUpdateHost
     }
 
     It 'emits a schema-valid CheckResult' {
@@ -53,7 +53,7 @@ Describe 'Test-WindowsUpdate -- baseline' -Tag 'check' {
 
 Describe 'Test-WindowsUpdate -- PFRO value-array regression' -Tag 'check' {
     BeforeEach {
-        Set-QuietUpdateHost
+        Initialize-QuietUpdateHost
     }
 
     It 'does NOT flag reboot pending when PendingFileRenameOperations exists but value is empty' {
@@ -91,7 +91,7 @@ Describe 'Test-WindowsUpdate -- PFRO value-array regression' -Tag 'check' {
 
 Describe 'Test-WindowsUpdate -- CBS and WU reboot signals' -Tag 'check' {
     BeforeEach {
-        Set-QuietUpdateHost
+        Initialize-QuietUpdateHost
     }
 
     It 'flags INFO when CBS RebootPending is set' {
@@ -121,7 +121,7 @@ Describe 'Test-WindowsUpdate -- degraded enumeration' -Tag 'check' {
     }
 
     BeforeEach {
-        Set-QuietUpdateHost
+        Initialize-QuietUpdateHost
     }
 
     It 'reports INFO (degraded), not OK, when PSWindowsUpdate is present but Get-WUList fails' {
@@ -145,7 +145,7 @@ Describe 'Test-WindowsUpdate -- degraded enumeration' -Tag 'check' {
 
 Describe 'Test-WindowsUpdate -- failure modes' -Tag 'check' {
     BeforeEach {
-        Set-QuietUpdateHost
+        Initialize-QuietUpdateHost
     }
 
     It 'degrades gracefully when Get-HotFix fails' {

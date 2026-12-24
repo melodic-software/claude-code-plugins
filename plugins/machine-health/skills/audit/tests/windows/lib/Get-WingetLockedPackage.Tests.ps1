@@ -17,7 +17,7 @@ BeforeAll {
         'PowerShell               Microsoft.PowerShell   7.7.1.0  winget  Gating    7.7.*'
     ) -join "`r`n"
 
-    function New-NativeResult {
+    function Build-NativeResult {
         param([string] $Status = 'Ok', [string] $Output = '', $ExitCode = 0)
         [pscustomobject]@{ status = $Status; source = 'winget'; exit_code = $ExitCode; output = $Output; error = $null }
     }
@@ -88,7 +88,7 @@ Describe 'Test-AtOrPastLock' -Tag 'lib' {
 
 Describe 'Get-WingetLockedPackage' -Tag 'lib' {
     It 'holds every pinned id with no lock version, and lists pins with separate argv entries' {
-        Mock Invoke-NativeCommand { New-NativeResult -Output $script:PinTable } -ParameterFilter { $Name -eq 'winget' }
+        Mock Invoke-NativeCommand { Build-NativeResult -Output $script:PinTable } -ParameterFilter { $Name -eq 'winget' }
 
         $state = Get-WingetLockedPackage -LockFile @()
         $state.errors.Count | Should -Be 0
@@ -102,7 +102,7 @@ Describe 'Get-WingetLockedPackage' -Tag 'lib' {
     }
 
     It 'reads locked rows from each outcome file that exists and skips the missing one' {
-        Mock Invoke-NativeCommand { New-NativeResult -Output 'There are no pins configured.' }
+        Mock Invoke-NativeCommand { Build-NativeResult -Output 'There are no pins configured.' }
         $file = Join-Path $TestDrive 'user-packages.json'
         Set-Content -LiteralPath $file -Value (@{
                 schema   = 1
@@ -120,7 +120,7 @@ Describe 'Get-WingetLockedPackage' -Tag 'lib' {
     }
 
     It 'keeps a file lock alongside a Gating pin on the same id' {
-        Mock Invoke-NativeCommand { New-NativeResult -Output $script:PinTable } -ParameterFilter { $Name -eq 'winget' }
+        Mock Invoke-NativeCommand { Build-NativeResult -Output $script:PinTable } -ParameterFilter { $Name -eq 'winget' }
         $file = Join-Path $TestDrive 'gated-packages.json'
         Set-Content -LiteralPath $file -Value (@{
                 packages = @(@{ id = 'Microsoft.PowerShell'; lock = '7.7.1' })
@@ -135,7 +135,7 @@ Describe 'Get-WingetLockedPackage' -Tag 'lib' {
     }
 
     It 'names an unreadable outcome file and a failed pin list in errors' {
-        Mock Invoke-NativeCommand { New-NativeResult -Status 'NonZero' -ExitCode 5 }
+        Mock Invoke-NativeCommand { Build-NativeResult -Status 'NonZero' -ExitCode 5 }
         $file = Join-Path $TestDrive 'machine-packages.json'
         Set-Content -LiteralPath $file -Value '{ not json'
 
@@ -147,7 +147,7 @@ Describe 'Get-WingetLockedPackage' -Tag 'lib' {
     }
 
     It 'treats an absent winget as no pins, not an error' {
-        Mock Invoke-NativeCommand { New-NativeResult -Status 'Absent' -ExitCode $null }
+        Mock Invoke-NativeCommand { Build-NativeResult -Status 'Absent' -ExitCode $null }
 
         $state = Get-WingetLockedPackage -LockFile @()
         $state.errors.Count | Should -Be 0

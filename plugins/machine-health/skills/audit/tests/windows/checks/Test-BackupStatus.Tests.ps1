@@ -7,7 +7,7 @@ BeforeAll {
 
     $script:Deprecation = 'System Image Backup has been deprecated since Windows 10 version 1709.'
 
-    function New-Source {
+    function Build-Source {
         param([string] $Source, [string] $State, $Count = $null)
         [pscustomobject]@{
             Source = $Source; State = $State; LastSuccess = $null; LastResultEvent = $null
@@ -15,10 +15,10 @@ BeforeAll {
         }
     }
 
-    function New-SourceSet {
+    function Build-SourceSet {
         param([hashtable] $State, [hashtable] $Count = @{})
         foreach ($name in 'system-image', 'restore-points', 'file-history', 'windows-backup', 'onedrive-kfm') {
-            New-Source -Source $name -State ($State[$name] ?? 'absent') -Count $Count[$name]
+            Build-Source -Source $name -State ($State[$name] ?? 'absent') -Count $Count[$name]
         }
     }
 }
@@ -28,7 +28,7 @@ Describe 'Test-BackupStatus' -Tag 'check' {
         BeforeAll {
             Mock Test-IsElevated { $false }
             Mock Get-BackupSignal {
-                New-SourceSet -State @{ 'system-image' = 'unknown'; 'restore-points' = 'needs-admin'; 'windows-backup' = 'present' }
+                Build-SourceSet -State @{ 'system-image' = 'unknown'; 'restore-points' = 'needs-admin'; 'windows-backup' = 'present' }
             }
             $script:Result = Invoke-BackupStatus
         }
@@ -68,7 +68,7 @@ Describe 'Test-BackupStatus' -Tag 'check' {
 
         It 'is WARN when no source is present' {
             Mock Get-BackupSignal {
-                New-SourceSet -State @{ 'system-image' = 'unknown' } -Count @{ 'system-image' = 0; 'restore-points' = 0 }
+                Build-SourceSet -State @{ 'system-image' = 'unknown' } -Count @{ 'system-image' = 0; 'restore-points' = 0 }
             }
             $result = Invoke-BackupStatus
             $result.severity | Should -Be 'WARN'
@@ -77,7 +77,7 @@ Describe 'Test-BackupStatus' -Tag 'check' {
 
         It 'is OK with one present source and reports the elevated counts' {
             Mock Get-BackupSignal {
-                New-SourceSet -State @{ 'system-image' = 'unknown'; 'restore-points' = 'present' } -Count @{ 'system-image' = 0; 'restore-points' = 3 }
+                Build-SourceSet -State @{ 'system-image' = 'unknown'; 'restore-points' = 'present' } -Count @{ 'system-image' = 0; 'restore-points' = 3 }
             }
             $result = Invoke-BackupStatus
             $result.severity | Should -Be 'OK'
@@ -88,7 +88,7 @@ Describe 'Test-BackupStatus' -Tag 'check' {
 
         It 'is UNKNOWN for a source state outside the closed set' {
             Mock Get-BackupSignal {
-                New-SourceSet -State @{ 'system-image' = 'unknown'; 'restore-points' = 'present'; 'file-history' = 'odd' }
+                Build-SourceSet -State @{ 'system-image' = 'unknown'; 'restore-points' = 'present'; 'file-history' = 'odd' }
             }
             (Invoke-BackupStatus).severity | Should -Be 'UNKNOWN'
         }
@@ -100,7 +100,7 @@ Describe 'Test-BackupStatus' -Tag 'check' {
 
         It 'puts the deprecation in the summary when a system image is the present source' {
             Mock Get-BackupSignal {
-                New-SourceSet -State @{ 'system-image' = 'present' } -Count @{ 'system-image' = 2; 'restore-points' = 0 }
+                Build-SourceSet -State @{ 'system-image' = 'present' } -Count @{ 'system-image' = 2; 'restore-points' = 0 }
             }
             $result = Invoke-BackupStatus
             $result.severity | Should -Be 'OK'

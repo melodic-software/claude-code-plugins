@@ -10,13 +10,16 @@ BeforeAll {
     $script:D = 'task:000000000000000d'
     $script:E = 'ext:000000000000000e'
 
-    function Get-FixtureItem([string] $Key, [bool] $Muted = $false) {
+    function Get-FixtureItem {
+        param([string] $Key, [bool] $Muted = $false)
         [pscustomobject]@{ key = $Key; severity = 'INFO'; muted = $Muted; title = "item $Key" }
     }
-    function Get-FixtureCheck([string] $Id, [string] $Severity, [object[]] $Items) {
+    function Get-FixtureCheck {
+        param([string] $Id, [string] $Severity, [object[]] $Items)
         [pscustomobject]@{ id = $Id; severity = $Severity; detail = [pscustomobject]@{ items = @($Items) } }
     }
-    function Write-Previous([object[]] $Checks) {
+    function Write-Previous {
+        param([object[]] $Checks)
         $path = Join-Path $TestDrive ([guid]::NewGuid().ToString('n') + '.json')
         @{ run_id = '2026-09-01T09:00:00.0000000+00:00'; checks = @($Checks) } | ConvertTo-Json -Depth 10 |
             Set-Content -LiteralPath $path -Encoding utf8

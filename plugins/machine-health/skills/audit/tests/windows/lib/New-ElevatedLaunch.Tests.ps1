@@ -13,7 +13,7 @@ elevated; the same path runs unelevated through the bootstrap's staging-folder s
 
 BeforeDiscovery {
     $auditRoot = Split-Path -Path (Split-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -Parent) -Parent
-    . (Join-Path $auditRoot 'scripts' 'windows' 'lib' 'Test-IsElevated.ps1')
+    . (Join-Path $auditRoot 'scripts\windows\lib\Test-IsElevated.ps1')
     $script:Elevated = Test-IsElevated
 }
 
@@ -38,7 +38,7 @@ BeforeAll {
         return [pscustomobject]@{ ExitCode = $process.ExitCode; Bound = $bound; Stderr = Get-Content -LiteralPath $stderr -Raw }
     }
 
-    function New-StubSkillRoot {
+    function Initialize-StubSkillRoot {
         param([string] $Root, [string] $BoundPath)
         $skillRoot = Join-Path $Root 'skill root'
         $windows = Join-Path $skillRoot 'scripts\windows'
@@ -55,7 +55,7 @@ exit 5
         return $skillRoot
     }
 
-    function New-MinimalLaunch {
+    function Initialize-MinimalLaunch {
         $root = Join-Path $TestDrive ([guid]::NewGuid())
         $skillRoot = Join-Path $root 'skill'
         New-Item -ItemType Directory -Path (Join-Path $skillRoot 'scripts\windows') | Out-Null
@@ -76,7 +76,7 @@ Describe 'New-ElevatedLaunch' -Tag 'lib' {
         $script:work = Join-Path $root 'work'
         New-Item -ItemType Directory -Path $script:work | Out-Null
         $script:boundPath = Join-Path $script:work 'bound.json'
-        $script:skillRoot = New-StubSkillRoot -Root $root -BoundPath $script:boundPath
+        $script:skillRoot = Initialize-StubSkillRoot -Root $root -BoundPath $script:boundPath
         $script:libPath = Join-Path $script:skillRoot 'scripts\windows\lib\Stub-Lib.ps1'
         $script:root = $root
         $script:stateBase = Join-Path $root ('state base $x;&(%)' + [char]96 + 'n')
@@ -272,7 +272,7 @@ Describe 'New-ElevatedLaunch' -Tag 'lib' {
 
 Describe 'Get-ElevatedLaunch' -Tag 'lib' {
     BeforeEach {
-        $minimal = New-MinimalLaunch
+        $minimal = Initialize-MinimalLaunch
         $script:stateBase = $minimal.StateBase
         $script:launch = $minimal.Launch
     }
@@ -303,7 +303,7 @@ Describe 'Get-ElevatedLaunch' -Tag 'lib' {
 
 Describe 'Start-ElevatedLaunch' -Tag 'lib' {
     BeforeEach {
-        $script:launch = (New-MinimalLaunch).Launch
+        $script:launch = (Initialize-MinimalLaunch).Launch
         $script:received = [System.Collections.Generic.List[string]]::new()
         $script:receivedFile = [System.Collections.Generic.List[string]]::new()
         $script:fakeLauncher = { param($FilePath, $ArgumentString)
@@ -416,7 +416,7 @@ exit (Invoke-ElevatedBootstrap -SourceRoot $SkillRoot -Manifest $manifest -Outpu
         $script:staging = Join-Path $root 'staging'
         New-Item -ItemType Directory -Path $script:staging | Out-Null
         $script:boundPath = Join-Path $root 'bound.json'
-        $script:skillRoot = New-StubSkillRoot -Root $root -BoundPath $script:boundPath
+        $script:skillRoot = Initialize-StubSkillRoot -Root $root -BoundPath $script:boundPath
     }
 
     It 'runs the orchestrator from a copy, under machine-wide module folders only, and removes the copy' {
@@ -447,7 +447,7 @@ exit (Invoke-ElevatedBootstrap -SourceRoot $SkillRoot -Manifest $manifest -Outpu
 
 Describe 'Elevated pass round trip' -Tag 'lib' {
     It 'imports what the elevated side wrote into the file New-ElevatedLaunch prepared' {
-        $launch = (New-MinimalLaunch).Launch
+        $launch = (Initialize-MinimalLaunch).Launch
         $result = { param($Id, $Severity, $Summary) [pscustomobject]@{
                 id = $Id; category = 'storage'; os = 'windows'; ran_at = (Get-Date).ToString('o'); severity = $Severity
                 summary = $Summary; detail = @{}; commands = @(); needs_admin = $true; ran_successfully = $true

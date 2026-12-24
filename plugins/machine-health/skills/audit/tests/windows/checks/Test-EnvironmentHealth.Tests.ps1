@@ -7,7 +7,7 @@ Tests for scripts/windows/checks/Test-EnvironmentHealth.ps1.
 .DESCRIPTION
 The check reads persisted Environment registry keys via Get-Item. Tests
 materialize fixtures/windows/Environment/*.json into temp directories and
-mock Get-Item to return New-MockEnvironmentKey objects. $env:PATH is
+mock Get-Item to return Build-MockEnvironmentKey objects. $env:PATH is
 redirected to the fixture's process_path so shadowing uses a known order
 and the host PATH cannot leak into the result.
 #>
@@ -80,13 +80,13 @@ BeforeAll {
         }
 
         return [pscustomobject]@{
-            UserKey     = New-MockEnvironmentKey -Entries $userEntries
-            MachineKey  = New-MockEnvironmentKey -Entries $machineEntries
+            UserKey     = Build-MockEnvironmentKey -Entries $userEntries
+            MachineKey  = Build-MockEnvironmentKey -Entries $machineEntries
             ProcessPath = ($processParts -join ';')
         }
     }
 
-    function Install-EnvironmentMocks {
+    function Install-EnvironmentMock {
         param($Fixture)
         $userKey = $Fixture.UserKey
         $machineKey = $Fixture.MachineKey
@@ -102,14 +102,14 @@ BeforeAll {
         param([string] $Name)
         $fixture = Import-EnvironmentFixture -Name $Name -TempRoot $script:tmpDir
         $env:PATH = $fixture.ProcessPath
-        Install-EnvironmentMocks $fixture
+        Install-EnvironmentMock $fixture
         return $fixture
     }
 }
 
 Describe 'Test-EnvironmentHealth' -Tag 'check' {
     BeforeEach {
-        $script:tmpDir = New-MachineHealthTempDir -Prefix 'machine-health-env'
+        $script:tmpDir = Initialize-MachineHealthTempDir -Prefix 'machine-health-env'
         $script:priorPath = $env:PATH
         $script:priorPathext = $env:PATHEXT
         $env:PATHEXT = '.COM;.EXE;.BAT;.CMD'
@@ -197,9 +197,9 @@ Describe 'Test-EnvironmentHealth' -Tag 'check' {
         It 'reports a PATH entry whose name is too long to look up as missing' {
             $entry = Join-Path $script:tmpDir ('x' * 300)
             $env:PATH = $script:tmpDir
-            Install-EnvironmentMocks ([pscustomobject]@{
-                    UserKey    = New-MockEnvironmentKey -Entries @{ Path = @{ Kind = 'ExpandString'; Value = $entry } }
-                    MachineKey = New-MockEnvironmentKey -Entries @{}
+            Install-EnvironmentMock ([pscustomobject]@{
+                    UserKey    = Build-MockEnvironmentKey -Entries @{ Path = @{ Kind = 'ExpandString'; Value = $entry } }
+                    MachineKey = Build-MockEnvironmentKey -Entries @{}
                 })
 
             $result = Invoke-EnvironmentHealthAsObject
@@ -337,7 +337,7 @@ Describe 'Test-EnvironmentHealth' -Tag 'check' {
                 throw 'HKCU Environment missing'
             }
             Mock Get-Item -ParameterFilter { $LiteralPath -eq 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' } -MockWith {
-                New-MockEnvironmentKey -Entries @{}
+                Build-MockEnvironmentKey -Entries @{}
             }
 
             $result = Invoke-EnvironmentHealthAsObject

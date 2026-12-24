@@ -31,6 +31,9 @@ Output modes:
 function New-HealthResult {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+        'PSUseShouldProcessForStateChangingFunctions', '',
+        Justification = 'false-positive: builds an object in memory; custom checks call it by this name.')]
     param(
         [Parameter(Mandatory = $true)] [string] $Id,
         [Parameter(Mandatory = $true)] [string] $Category,
@@ -76,7 +79,7 @@ function New-HealthResult {
     return [pscustomobject]$ordered
 }
 
-function New-HealthFailureResult {
+function ConvertTo-HealthFailureResult {
     <#
     .SYNOPSIS
     Builds the UNKNOWN result a check's outer catch reports.

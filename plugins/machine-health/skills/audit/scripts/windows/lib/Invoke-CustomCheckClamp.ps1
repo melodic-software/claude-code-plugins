@@ -54,7 +54,7 @@ function Invoke-CustomCheckClamp {
 
         $r | Add-Member -NotePropertyName 'clamped_from' -NotePropertyValue $r.severity
         $r.severity = 'WARN'
-        $note = ("custom check clamp: CRIT capped at WARN until it reports clean in " +
+        $note = ('custom check clamp: CRIT capped at WARN until it reports clean in ' +
             "$RequiredCleanRuns runs ($cleanRuns so far)")
         $r.notes = $r.notes ? "$($r.notes); $note" : $note
         if ($r.PSObject.Properties['trend'] -and $r.trend -and $r.trend.adjusted_from -eq 'WARN') {

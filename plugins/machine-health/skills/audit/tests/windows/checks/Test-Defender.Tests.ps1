@@ -91,7 +91,7 @@ BeforeAll {
 
 Describe 'Test-Defender -- healthy baseline' -Tag 'check' {
     BeforeAll {
-        Mock Get-MpComputerStatus { New-MockDefenderComputerStatus }
+        Mock Get-MpComputerStatus { Build-MockDefenderComputerStatus }
         Mock Get-DefenderEventHistory { New-EventHistory }
     }
 
@@ -119,14 +119,14 @@ Describe 'Test-Defender -- signature age' -Tag 'check' {
     BeforeAll { Mock Get-DefenderEventHistory { New-EventHistory } }
 
     It 'WARNs when signature age is between 4 and 7 days' {
-        Mock Get-MpComputerStatus { New-MockDefenderComputerStatus -AntivirusSignatureAge 5 }
+        Mock Get-MpComputerStatus { Build-MockDefenderComputerStatus -AntivirusSignatureAge 5 }
 
         $result = Invoke-DefenderAsObject
         $result.severity | Should -Be 'WARN'
     }
 
     It 'CRITs when signature age exceeds 7 days' {
-        Mock Get-MpComputerStatus { New-MockDefenderComputerStatus -AntivirusSignatureAge 10 }
+        Mock Get-MpComputerStatus { Build-MockDefenderComputerStatus -AntivirusSignatureAge 10 }
 
         $result = Invoke-DefenderAsObject
         $result.severity | Should -Be 'CRIT'
@@ -134,7 +134,7 @@ Describe 'Test-Defender -- signature age' -Tag 'check' {
 
     It 'downgrades stale signatures to INFO when Defender is in passive mode' {
         Mock Get-MpComputerStatus {
-            New-MockDefenderComputerStatus `
+            Build-MockDefenderComputerStatus `
                 -AntivirusSignatureAge 10 `
                 -AMRunningMode 'Passive Mode' `
                 -RealTimeProtectionEnabled $false
@@ -146,7 +146,7 @@ Describe 'Test-Defender -- signature age' -Tag 'check' {
 
     It 'reports INFO at the >7 boundary in passive mode (sigAge=8)' {
         Mock Get-MpComputerStatus {
-            New-MockDefenderComputerStatus `
+            Build-MockDefenderComputerStatus `
                 -AntivirusSignatureAge 8 `
                 -AMRunningMode 'Passive Mode' `
                 -RealTimeProtectionEnabled $false
@@ -162,7 +162,7 @@ Describe 'Test-Defender -- real-time protection' -Tag 'check' {
 
     It 'CRITs when RTP is off in Normal mode' {
         Mock Get-MpComputerStatus {
-            New-MockDefenderComputerStatus -RealTimeProtectionEnabled $false -AMRunningMode 'Normal'
+            Build-MockDefenderComputerStatus -RealTimeProtectionEnabled $false -AMRunningMode 'Normal'
         }
 
         $result = Invoke-DefenderAsObject
@@ -171,7 +171,7 @@ Describe 'Test-Defender -- real-time protection' -Tag 'check' {
 
     It 'does not flag RTP off when Defender is in Passive Mode' {
         Mock Get-MpComputerStatus {
-            New-MockDefenderComputerStatus -RealTimeProtectionEnabled $false -AMRunningMode 'Passive Mode'
+            Build-MockDefenderComputerStatus -RealTimeProtectionEnabled $false -AMRunningMode 'Passive Mode'
         }
 
         $result = Invoke-DefenderAsObject
@@ -181,7 +181,7 @@ Describe 'Test-Defender -- real-time protection' -Tag 'check' {
 
     It 'recognizes SxS Passive Mode as passive (modern value)' {
         Mock Get-MpComputerStatus {
-            New-MockDefenderComputerStatus -RealTimeProtectionEnabled $false -AMRunningMode 'SxS Passive Mode'
+            Build-MockDefenderComputerStatus -RealTimeProtectionEnabled $false -AMRunningMode 'SxS Passive Mode'
         }
 
         $result = Invoke-DefenderAsObject
@@ -194,7 +194,7 @@ Describe 'Test-Defender -- tamper protection' -Tag 'check' {
 
     It 'WARNs when tamper protection is off (Normal mode)' {
         Mock Get-MpComputerStatus {
-            New-MockDefenderComputerStatus -IsTamperProtected $false
+            Build-MockDefenderComputerStatus -IsTamperProtected $false
         }
 
         $result = Invoke-DefenderAsObject
@@ -203,7 +203,7 @@ Describe 'Test-Defender -- tamper protection' -Tag 'check' {
 
     It 'still WARNs about tamper protection in passive mode (regression)' {
         Mock Get-MpComputerStatus {
-            New-MockDefenderComputerStatus `
+            Build-MockDefenderComputerStatus `
                 -RealTimeProtectionEnabled $false `
                 -IsTamperProtected $false `
                 -AMRunningMode 'Passive Mode'
@@ -219,7 +219,7 @@ Describe 'Test-Defender -- AM service disabled' -Tag 'check' {
 
     It 'CRITs when AMServiceEnabled is false (Defender not running at all)' {
         Mock Get-MpComputerStatus {
-            New-MockDefenderComputerStatus -AMServiceEnabled $false
+            Build-MockDefenderComputerStatus -AMServiceEnabled $false
         }
 
         $result = Invoke-DefenderAsObject
@@ -229,7 +229,7 @@ Describe 'Test-Defender -- AM service disabled' -Tag 'check' {
 
 Describe 'Test-Defender -- detections from events' -Tag 'check' {
     BeforeEach {
-        Mock Get-MpComputerStatus { New-MockDefenderComputerStatus }
+        Mock Get-MpComputerStatus { Build-MockDefenderComputerStatus }
     }
 
     It 'CRITs on a recent detection with no remediation recorded' {
@@ -276,7 +276,7 @@ Describe 'Test-Defender -- detections from events' -Tag 'check' {
 
     It 'CRITs on recent unremediated detections even when Defender is in passive mode' {
         Mock Get-MpComputerStatus {
-            New-MockDefenderComputerStatus -AMRunningMode 'Passive Mode' -RealTimeProtectionEnabled $false
+            Build-MockDefenderComputerStatus -AMRunningMode 'Passive Mode' -RealTimeProtectionEnabled $false
         }
         Mock Get-DefenderEventHistory { New-EventHistory -ReadState 'ok' -Detections @(New-Detection -DaysAgo 1 -ActionSucceeded $null) }
 
@@ -326,21 +326,21 @@ Describe 'Test-Defender -- detections from events' -Tag 'check' {
     }
 
     It 'keeps a system CRIT when the event history could not be read' {
-        Mock Get-MpComputerStatus { New-MockDefenderComputerStatus -RealTimeProtectionEnabled $false }
+        Mock Get-MpComputerStatus { Build-MockDefenderComputerStatus -RealTimeProtectionEnabled $false }
         Mock Get-DefenderEventHistory { New-EventHistory -ReadState 'denied' }
 
         (Invoke-DefenderAsObject).severity | Should -Be 'CRIT'
     }
 
     It 'raises an INFO reading to UNKNOWN when the event history could not be read' {
-        Mock Get-MpComputerStatus { New-MockDefenderComputerStatus -AMRunningMode 'Passive Mode' -RealTimeProtectionEnabled $false }
+        Mock Get-MpComputerStatus { Build-MockDefenderComputerStatus -AMRunningMode 'Passive Mode' -RealTimeProtectionEnabled $false }
         Mock Get-DefenderEventHistory { New-EventHistory -ReadState 'error' }
 
         (Invoke-DefenderAsObject).severity | Should -Be 'UNKNOWN'
     }
 
     It 'keeps a real WARN when the event history could not be read' {
-        Mock Get-MpComputerStatus { New-MockDefenderComputerStatus -IsTamperProtected $false }
+        Mock Get-MpComputerStatus { Build-MockDefenderComputerStatus -IsTamperProtected $false }
         Mock Get-DefenderEventHistory { New-EventHistory -ReadState 'error' }
 
         (Invoke-DefenderAsObject).severity | Should -Be 'WARN'
@@ -388,7 +388,7 @@ Describe 'Test-Defender -- detections from events' -Tag 'check' {
 
 Describe 'Test-Defender -- recent exclusion additions (5007)' -Tag 'check' {
     BeforeEach {
-        Mock Get-MpComputerStatus { New-MockDefenderComputerStatus }
+        Mock Get-MpComputerStatus { Build-MockDefenderComputerStatus }
     }
 
     It 'lists a path added long ago as INFO history' {
@@ -422,7 +422,7 @@ Describe 'Test-Defender -- exclusion change history (5007)' -Tag 'check' {
     }
 
     BeforeEach {
-        Mock Get-MpComputerStatus { New-MockDefenderComputerStatus }
+        Mock Get-MpComputerStatus { Build-MockDefenderComputerStatus }
         Mock Get-DefenderEventHistory {
             New-EventHistory -ReadState 'ok' -ExclusionChanges @(
                 [pscustomobject]@{ Type = 'path'; Value = '<drive>:\Sentinel-5007-value'; Change = 'added'; ChangedAt = (Get-Date).AddDays(-3) }

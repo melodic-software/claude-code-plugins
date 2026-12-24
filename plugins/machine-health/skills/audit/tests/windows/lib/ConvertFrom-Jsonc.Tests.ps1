@@ -5,17 +5,17 @@ BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'ConvertFrom-Jsonc.ps1'
 }
 
-Describe 'Remove-JsoncComment' -Tag 'lib' {
+Describe 'ConvertTo-PlainJson' -Tag 'lib' {
     Context 'line comments' {
         It 'strips a trailing // comment' {
             $in = '{ "x": 1 } // trailing'
-            $out = Remove-JsoncComment -Text $in
+            $out = ConvertTo-PlainJson -Text $in
             $out.Trim() | Should -Be '{ "x": 1 }'
         }
 
         It 'strips a full-line // comment' {
             $in = @('// header', '{', '  "x": 1', '}') -join "`n"
-            $out = Remove-JsoncComment -Text $in
+            $out = ConvertTo-PlainJson -Text $in
             ($out | ConvertFrom-Json).x | Should -Be 1
         }
 
@@ -24,14 +24,14 @@ Describe 'Remove-JsoncComment' -Tag 'lib' {
             @{ Case = 'preserves // inside a string and strips a trailing comment on the same line'; In = '{ "url": "https://example.com" } // docs link'; Property = 'url'; Expected = 'https://example.com' }
             @{ Case = 'preserves a // inside a string that ends near the line end'; In = '{ "pattern": "a//b" } // trailing'; Property = 'pattern'; Expected = 'a//b' }
         ) {
-            (Remove-JsoncComment -Text $In | ConvertFrom-Json).$Property | Should -Be $Expected
+            (ConvertTo-PlainJson -Text $In | ConvertFrom-Json).$Property | Should -Be $Expected
         }
     }
 
     Context 'block comments' {
         It 'strips a multi-line block comment and preserves newlines for line numbers' {
             $in = @('{', '  /*', '    hello', '  */', '  "x": 1', '}') -join "`n"
-            $out = Remove-JsoncComment -Text $in
+            $out = ConvertTo-PlainJson -Text $in
             ($out | ConvertFrom-Json).x | Should -Be 1
             ($out -split "`n").Count | Should -BeGreaterOrEqual 5
         }
@@ -40,7 +40,7 @@ Describe 'Remove-JsoncComment' -Tag 'lib' {
             @{ Case = 'strips a single-line /* */ comment'; In = '{ /* hello */ "x": 1 }'; Property = 'x'; Expected = 1 }
             @{ Case = 'preserves /* inside a string literal'; In = '{ "pattern": "/* not a comment */" }'; Property = 'pattern'; Expected = '/* not a comment */' }
         ) {
-            (Remove-JsoncComment -Text $In | ConvertFrom-Json).$Property | Should -Be $Expected
+            (ConvertTo-PlainJson -Text $In | ConvertFrom-Json).$Property | Should -Be $Expected
         }
     }
 
@@ -49,28 +49,28 @@ Describe 'Remove-JsoncComment' -Tag 'lib' {
             @{ Case = 'handles escaped quotes without ending the string early'; In = '{ "q": "he said \"hi\" // still in string" }'; Property = 'q'; Expected = 'he said "hi" // still in string' }
             @{ Case = 'handles backslash-backslash correctly (Windows paths)'; In = '{ "path": "C:\\Users\\<user>" }'; Property = 'path'; Expected = 'C:\Users\<user>' }
         ) {
-            (Remove-JsoncComment -Text $In | ConvertFrom-Json).$Property | Should -Be $Expected
+            (ConvertTo-PlainJson -Text $In | ConvertFrom-Json).$Property | Should -Be $Expected
         }
     }
 
     Context 'boundary cases' {
         It 'returns empty string for empty input' {
-            Remove-JsoncComment -Text '' | Should -Be ''
+            ConvertTo-PlainJson -Text '' | Should -Be ''
         }
 
         It 'preserves input that has no comments' {
             $in = '{ "x": 1, "y": [1, 2, 3] }'
-            (Remove-JsoncComment -Text $in).Trim() | Should -Be $in
+            (ConvertTo-PlainJson -Text $in).Trim() | Should -Be $in
         }
 
         It 'tolerates an unterminated block comment gracefully (strips to EOF)' {
             $in = "{ `"x`": 1 /* forgotten close"
-            $out = Remove-JsoncComment -Text $in
+            $out = ConvertTo-PlainJson -Text $in
             $out | Should -Not -BeNull
         }
 
         It 'accepts pipeline input' {
-            $out = '{ "x": 1 } // tail' | Remove-JsoncComment
+            $out = '{ "x": 1 } // tail' | ConvertTo-PlainJson
             ($out | ConvertFrom-Json).x | Should -Be 1
         }
     }

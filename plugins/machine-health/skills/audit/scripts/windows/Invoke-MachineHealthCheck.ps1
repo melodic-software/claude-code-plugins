@@ -94,7 +94,7 @@ $skillRoot = Resolve-SkillRoot
 . (Join-Path $libRoot 'Read-HistoryJsonl.ps1')
 . (Join-Path $libRoot 'ConvertFrom-Jsonc.ps1')
 . (Join-Path $libRoot 'Assert-CatalogEntry.ps1')
-. (Join-Path $libRoot 'New-InvalidCatalogEntryResult.ps1')
+. (Join-Path $libRoot 'ConvertTo-InvalidCatalogEntryResult.ps1')
 . (Join-Path $libRoot 'Add-TodoProposal.ps1')
 . (Join-Path $libRoot 'Invoke-AllowlistedWeb.ps1')
 . (Join-Path $libRoot 'Get-ElevationMatrix.ps1')
@@ -184,7 +184,10 @@ if ($PSCmdlet.ParameterSetName -eq 'ElevatedPass') {
     . (Join-Path $libRoot 'Write-ElevatedResult.ps1')
     $passLog = [System.Collections.Generic.List[string]]::new()
     $passResults = [System.Collections.Generic.List[object]]::new()
-    function Add-PassLog([string] $Line) { $passLog.Add("$((Get-Date).ToString('o')) $Line") }
+    function Add-PassLog {
+        param([string] $Line)
+        $passLog.Add("$((Get-Date).ToString('o')) $Line")
+    }
     if (-not (Test-FileIdFormat $ResultFileId)) {
         [Console]::Error.WriteLine("[machine-health] elevated pass wrote no result: '$ResultFileId' is not a file ID.")
         exit 1
@@ -418,7 +421,7 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
             $validatedChecks.Add($entry)
         } catch {
             Write-MachineHealthLog "catalog_entry_invalid skip $($_.Exception.Message)"
-            $invalidResult = New-InvalidCatalogEntryResult `
+            $invalidResult = ConvertTo-InvalidCatalogEntryResult `
                 -Entry $entry `
                 -Index $entryIndex `
                 -ErrorMessage $_.Exception.Message `
@@ -528,7 +531,7 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
     $approvalState = if ($stateWritable) {
         Get-ApprovalState -StateDir $stateDir -LogPath $runLog
     } else {
-        New-DefaultApprovalState
+        Get-DefaultApprovalState
     }
 
     try {

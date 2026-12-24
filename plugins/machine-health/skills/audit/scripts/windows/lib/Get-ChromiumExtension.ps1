@@ -181,7 +181,7 @@ function Get-ChromiumExtension {
     foreach ($profileDir in @($infoCache.Keys | Sort-Object)) {
         $state = 'ok'
         try {
-            if ($profileDir -match '[\\/:]' -or $profileDir -in @('.', '..')) { throw "Profile name is not a folder name." }
+            if ($profileDir -match '[\\/:]' -or $profileDir -in @('.', '..')) { throw 'Profile name is not a folder name.' }
             $merged = @{}
             foreach ($file in @('Preferences', 'Secure Preferences')) {
                 $read = Read-BrowserJsonFile -Path ([System.IO.Path]::Combine($UserDataRoot, $profileDir, $file))

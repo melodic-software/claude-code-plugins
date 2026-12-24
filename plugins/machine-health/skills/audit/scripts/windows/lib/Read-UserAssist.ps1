@@ -25,7 +25,7 @@ exist but none has the record length, which means the layout this adapter
 decodes no longer holds. Microsoft does not document the layout.
 #>
 
-. (Join-Path $PSScriptRoot 'ConvertFrom-FileTimeBytes.ps1')
+. (Join-Path $PSScriptRoot 'ConvertFrom-FileTimeBinary.ps1')
 
 $script:UserAssistRoot = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist'
 $script:UserAssistRecordLength = 72
@@ -71,7 +71,7 @@ function Read-UserAssist {
                 $entries.Add([pscustomobject]@{
                         Name    = $name
                         Path    = Resolve-UserAssistPath -Name $name
-                        LastRun = ConvertFrom-FileTimeBytes -Bytes $property.Value -Offset $script:UserAssistLastRunOffset
+                        LastRun = ConvertFrom-FileTimeBinary -Bytes $property.Value -Offset $script:UserAssistLastRunOffset
                     })
             }
         }

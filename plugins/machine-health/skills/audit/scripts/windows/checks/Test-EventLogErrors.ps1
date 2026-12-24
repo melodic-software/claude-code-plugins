@@ -35,9 +35,7 @@ function Test-IsNoiseEvent {
     return $false
 }
 
-$FailureSummary = 'Event log check failed.'
-$PassThru = $false
-$CheckBody = {
+$checkBody = {
     $cutoff = (Get-Date).AddDays(-7)
 
     $events = @()
@@ -112,8 +110,10 @@ $CheckBody = {
         top_sources             = @($grouped)
     }
 
-    $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+    New-HealthResult -Id $id -Category $category -Os 'windows' `
         -Severity $severity -Summary $summary -Detail $detail -Commands $commands `
         -NeedsAdmin $false -RanSuccessfully $true
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'Event log check failed.' -Human:$Human `
+    -CheckBody $checkBody

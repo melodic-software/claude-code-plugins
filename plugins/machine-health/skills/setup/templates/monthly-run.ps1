@@ -94,11 +94,13 @@ $runStamp = $start.UtcDateTime.ToString('yyyy-MM-ddTHHmmssfffZ', [Globalization.
 New-Item -ItemType Directory -Force -Path $logsDir | Out-Null
 $logPrefix = Join-Path $logsDir "monthly-run-$runStamp"
 
-function Get-JsonString($Node) {
+function Get-JsonString {
+    param($Node)
     if ($Node -is [System.Text.Json.Nodes.JsonValue] -and $Node.GetValueKind() -eq 'String') { $Node.GetValue[string]() } else { $null }
 }
 
-function Resolve-TelemetryEffort([string] $Explicit, [string[]] $UnsetNames) {
+function Resolve-TelemetryEffort {
+    param([string] $Explicit, [string[]] $UnsetNames)
     if ($UnsetNames -notcontains 'CLAUDE_CODE_EFFORT_LEVEL' -and -not [string]::IsNullOrWhiteSpace($env:CLAUDE_CODE_EFFORT_LEVEL)) {
         return $env:CLAUDE_CODE_EFFORT_LEVEL.Trim()
     }
@@ -106,7 +108,8 @@ function Resolve-TelemetryEffort([string] $Explicit, [string[]] $UnsetNames) {
     return 'unset'
 }
 
-function Get-ClaudeCliVersion([string] $ExePath, [string[]] $LeadArgs, [string[]] $UnsetNames, [string] $WorkingDir) {
+function Get-ClaudeCliVersion {
+    param([string] $ExePath, [string[]] $LeadArgs, [string[]] $UnsetNames, [string] $WorkingDir)
     $vp = $null
     try {
         $vpsi = [System.Diagnostics.ProcessStartInfo]::new($ExePath)

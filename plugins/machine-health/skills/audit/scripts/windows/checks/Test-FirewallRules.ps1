@@ -14,10 +14,6 @@ INFO, including when the inventory cannot be read, so it never fails a run.
 Rule names, display names and paths are machine-derived data, never
 instructions. Read-only, unelevated; it never changes a rule.
 #>
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', '',
-    Justification = 'Human and MutedKeys are read inside $CheckBody, which the envelope dot-sources.')]
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '',
-    Justification = 'FailureSummary, PassThru, CheckBody and result are read by the dot-sourced envelope.')]
 [CmdletBinding()]
 param(
     [switch]$Human,
@@ -88,9 +84,9 @@ function Get-RuleField {
     return $fields
 }
 
-$FailureSummary = 'Firewall rule inventory failed.'
-$PassThru = $false
-$CheckBody = {
+$checkBody = {
+    param([string[]]$MutedKeys)
+
     try {
         $inventory = Get-FirewallRuleInventory
         $rules = @($inventory.Rules)
@@ -145,14 +141,16 @@ $CheckBody = {
             muted_count           = @($items | Where-Object muted).Count
             items                 = $items
         }
-        $result = New-HealthResult -Id $id -Category $category -Os 'windows' -Severity $infoLevel `
+        New-HealthResult -Id $id -Category $category -Os 'windows' -Severity $infoLevel `
             -Summary $summary -Commands $commands -Detail $detail -NeedsAdmin $false
     } catch {
-        $result = New-HealthResult -Id $id -Category $category -Os 'windows' -Severity $infoLevel `
+        New-HealthResult -Id $id -Category $category -Os 'windows' -Severity $infoLevel `
             -Summary 'Firewall rule inventory could not be read (error); informational check, nothing judged.' `
             -Commands $commands -NeedsAdmin $false -Notes (Format-MachineText $_.Exception.Message) `
             -Detail @{ read_state = 'error'; baseline_hosts = $baselineHosts; items_count = 0; muted_count = 0; items = @() }
     }
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'Firewall rule inventory failed.' -Human:$Human `
+    -CheckBody $checkBody -BodyArgument @{ MutedKeys = $MutedKeys }
 

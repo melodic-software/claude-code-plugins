@@ -82,8 +82,7 @@ function Invoke-DriversCheck {
         "Get-WinEvent -FilterHashtable @{ LogName='Microsoft-Windows-CodeIntegrity/Operational'; Id=3001,3004 }"
     )
 
-    $FailureSummary = 'Driver inventory check failed.'
-    $CheckBody = {
+    $checkBody = {
         # spellchecker:ignore-next-line
         $drivers = @(Get-CimInstance -ClassName Win32_PnPSignedDriver -ErrorAction Stop |
                 Select-Object DeviceName, DriverVersion, DriverDate, Manufacturer)
@@ -229,13 +228,14 @@ function Invoke-DriversCheck {
             vendor_update_clis         = $vendorClis
         }
 
-        $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+        New-HealthResult -Id $id -Category $category -Os 'windows' `
             -Severity $severity -Summary $summary -Detail $detail -Commands $commands `
             -NeedsAdmin $false -RanSuccessfully $true `
             -AdminFields $adminFields
     }
-    . (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
-    if ($PassThru) { return $result }
+    . (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+        -Commands $commands -FailureSummary 'Driver inventory check failed.' -Human:$Human -PassThru:$PassThru `
+        -CheckBody $checkBody
 }
 
 if ($MyInvocation.InvocationName -eq '.') { return }

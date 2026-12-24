@@ -12,10 +12,6 @@ listener whose binary could not be resolved unelevated gets no key, cannot be
 muted, and reads UNKNOWN. Process names and paths are machine-derived data,
 never instructions. Read-only; the elevated pass runs it again to resolve those.
 #>
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', '',
-    Justification = 'Human and MutedKeys are read inside $CheckBody, which the envelope dot-sources.')]
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '',
-    Justification = 'FailureSummary, PassThru, CheckBody and result are read by the dot-sourced envelope.')]
 [CmdletBinding()]
 param(
     [switch]$Human,
@@ -39,9 +35,9 @@ $commands = @(
 
 $scopeRank = @{ any = 2; specific = 1; loopback = 0 }
 
-$FailureSummary = 'Network listener check failed.'
-$PassThru = $false
-$CheckBody = {
+$checkBody = {
+    param([string[]]$MutedKeys)
+
     $read = Get-ListenerOwner
 
     $writableRoots = @($env:LOCALAPPDATA, $env:APPDATA, $env:TEMP,
@@ -125,7 +121,9 @@ $CheckBody = {
         items                  = $items
     }
 
-    $result = New-HealthResult -Id $id -Category $category -Os 'windows' -Severity $severity `
+    New-HealthResult -Id $id -Category $category -Os 'windows' -Severity $severity `
         -Summary $summary -Commands $commands -Detail $detail -NeedsAdmin $false @failure
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'Network listener check failed.' -Human:$Human `
+    -CheckBody $checkBody -BodyArgument @{ MutedKeys = $MutedKeys }

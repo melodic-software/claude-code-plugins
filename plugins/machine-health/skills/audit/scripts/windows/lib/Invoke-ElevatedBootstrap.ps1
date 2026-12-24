@@ -105,7 +105,7 @@ function New-ElevatedStagingFolder {
     Create a new, randomly named folder under ProgramData that only Administrators and
     SYSTEM can open, owned by Administrators, and return its path.
     #>
-    [CmdletBinding()]
+    [CmdletBinding(SupportsShouldProcess)]
     [OutputType([string])]
     param()
 
@@ -113,6 +113,9 @@ function New-ElevatedStagingFolder {
     $parent = [Environment]::GetFolderPath([Environment+SpecialFolder]::CommonApplicationData)
     $path = [System.IO.Path]::Join($parent, "machine-health-elevated-$([guid]::NewGuid().ToString('N'))")
     if ([System.IO.Directory]::Exists($path)) { throw "Refused: '$path' already exists." }
+    if (-not $PSCmdlet.ShouldProcess($path, 'Create a folder only Administrators can open')) {
+        throw "Refused: '$path' was not created."
+    }
     $admins = [System.Security.Principal.SecurityIdentifier]::new(
         [System.Security.Principal.WellKnownSidType]::BuiltinAdministratorsSid, $null)
     $system = [System.Security.Principal.SecurityIdentifier]::new([System.Security.Principal.WellKnownSidType]::LocalSystemSid, $null)

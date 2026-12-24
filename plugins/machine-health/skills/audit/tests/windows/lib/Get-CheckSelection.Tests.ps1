@@ -6,14 +6,14 @@ BeforeAll {
 
     $script:Now = [datetime]::new(2026, 7, 12, 12, 0, 0, [System.DateTimeKind]::Utc)
 
-    function New-Check {
+    function Build-Check {
         param([string] $Id, [string] $Cadence)
         $o = [ordered]@{ id = $Id }
         if ($Cadence) { $o['cadence'] = $Cadence }
         [pscustomobject]$o
     }
 
-    function New-HistEntry {
+    function Build-HistEntry {
         param([string] $RunId, [string[]] $ChecksRan)
         [pscustomobject]@{ run_id = $RunId; checks_ran = $ChecksRan }
     }
@@ -21,8 +21,8 @@ BeforeAll {
     function Select-SingleCheck {
         param([string] $LastRun, [string] $Id = 'cert-expiry', [string] $Cadence = 'monthly',
             [string] $RanId = $Id, [string] $RunMode = 'weekly')
-        $checks = @(New-Check -Id $Id -Cadence $Cadence)
-        $hist = @(New-HistEntry -RunId $LastRun -ChecksRan @($RanId))
+        $checks = @(Build-Check -Id $Id -Cadence $Cadence)
+        $hist = @(Build-HistEntry -RunId $LastRun -ChecksRan @($RanId))
         Get-CheckSelection -Checks $checks -RunMode $RunMode -HistoryTail $hist -Now $script:Now
     }
 
@@ -76,10 +76,10 @@ Describe 'Get-CheckSelection -- weekly run cadence gating' -Tag 'lib' {
 
     It 'partitions a mixed set (weekly runs, monthly defers)' {
         $checks = @(
-            New-Check -Id 'disk-space'
-            New-Check -Id 'cert-expiry' -Cadence 'monthly'
+            Build-Check -Id 'disk-space'
+            Build-Check -Id 'cert-expiry' -Cadence 'monthly'
         )
-        $hist = @(New-HistEntry -RunId '2026-07-05T12:00:00Z' -ChecksRan @('disk-space', 'cert-expiry'))
+        $hist = @(Build-HistEntry -RunId '2026-07-05T12:00:00Z' -ChecksRan @('disk-space', 'cert-expiry'))
         $result = Get-CheckSelection -Checks $checks -RunMode 'weekly' -HistoryTail $hist -Now $script:Now
         Get-DueId $result | Should -Contain 'disk-space'
         Get-DueId $result | Should -Not -Contain 'cert-expiry'

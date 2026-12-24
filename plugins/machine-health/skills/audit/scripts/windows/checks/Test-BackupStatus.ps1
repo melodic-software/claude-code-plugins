@@ -35,9 +35,7 @@ $commands = @(
     "Get-ItemProperty $(($src.OneDrivePolicyKeys | ForEach-Object { "'$_'" }) -join ', ')"
 )
 
-$FailureSummary = 'Backup-status check failed.'
-$PassThru = $false
-$CheckBody = {
+$checkBody = {
     $elevated = [bool](Test-IsElevated)
     $sources = @(Get-BackupSignal -Elevated $elevated)
 
@@ -81,8 +79,10 @@ $CheckBody = {
         muted_count       = 0
     }
 
-    $result = New-HealthResult -Id $id -Category $category -Os 'windows' -Severity $severity -Summary $summary `
+    New-HealthResult -Id $id -Category $category -Os 'windows' -Severity $severity -Summary $summary `
         -Commands $commands -Detail $detail -NeedsAdmin $false -RanSuccessfully $true `
         -AdminFields ($elevated ? @() : @('restore_points', 'system_image'))
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'Backup-status check failed.' -Human:$Human `
+    -CheckBody $checkBody

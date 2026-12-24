@@ -25,8 +25,8 @@ Pins four behaviors of the service-restart remediation:
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Remediation 'Restart-StoppedService'
 
-    function Get-Service { param([string]$Name) }
-    function Start-Service { param([string]$Name) }
+    Mock Get-Service {}
+    Mock Start-Service {}
 
     function Get-StoppedThenRunningMock {
         param([Parameter(Mandatory)] [int] $StoppedCalls)

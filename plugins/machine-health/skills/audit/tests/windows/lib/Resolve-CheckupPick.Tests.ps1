@@ -29,7 +29,8 @@ BeforeAll {
     }
     $mapB | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $script:Views 'checkup-2026-10-20T120000000Z.ids.json')
 
-    function Get-Payload([string] $Picked, [string] $Run = '2026-10-21t120000000z', [string] $Notes) {
+    function Get-Payload {
+        param([string] $Picked, [string] $Run = '2026-10-21t120000000z', [string] $Notes)
         $lines = @('checkup-picks', "picked: $Picked", "run: $Run")
         if ($Notes) { $lines += "notes: $Notes" }
         $lines -join "`n"

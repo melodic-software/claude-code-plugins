@@ -7,7 +7,7 @@ BeforeAll {
 
 Describe 'Add-TodoProposal' -Tag 'lib' {
     BeforeEach {
-        $script:stateBase = New-MachineHealthTempDir -Prefix 'machine-health-todo'
+        $script:stateBase = Initialize-MachineHealthTempDir -Prefix 'machine-health-todo'
     }
 
     AfterEach {

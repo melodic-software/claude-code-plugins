@@ -65,7 +65,8 @@ function New-RunSnapshot {
     return $snapshot
 }
 
-function Get-SnapshotField($Object, [string] $Name) {
+function Get-SnapshotField {
+    param($Object, [string] $Name)
     if ($Object -is [System.Collections.IDictionary]) { return $Object.Contains($Name) ? $Object[$Name] : $null }
     if ($Object -isnot [pscustomobject]) { return $null }
     $prop = $Object.PSObject.Properties[$Name]

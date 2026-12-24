@@ -6,8 +6,6 @@ Check: Defender status + threats. Emits a CheckResult JSON on stdout.
 See reference/windows/check-catalog.md#5-defender-status--threats for rubric.
 #>
 [CmdletBinding()]
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'MutedKeys',
-    Justification = 'Read inside $CheckBody, which Invoke-HealthCheckEnvelope invokes.')]
 param(
     [switch]$Human,
     [string[]]$MutedKeys = @()
@@ -30,11 +28,11 @@ $commands = @(
 
 $recentDays = 30
 
-$FailureSummary = 'Defender check failed.'
-$PassThru = $false
-$CheckBody = {
+$checkBody = {
+    param([string[]]$MutedKeys)
+
     if (-not (Get-Command Get-MpComputerStatus -ErrorAction SilentlyContinue)) {
-        $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+        New-HealthResult -Id $id -Category $category -Os 'windows' `
             -Severity 'UNKNOWN' -Summary 'Defender cmdlets unavailable.' -Commands $commands `
             -RanSuccessfully $false `
             -ErrorMessage 'Get-MpComputerStatus not found. Is the Defender PowerShell module present?' `
@@ -171,10 +169,12 @@ $CheckBody = {
             items                = $items
         }
 
-        $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+        New-HealthResult -Id $id -Category $category -Os 'windows' `
             -Severity $severity -Summary $summary -Detail $detail -Commands $commands `
             -NeedsAdmin $false -RanSuccessfully $true `
             -Notes $noteAppend
     }
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'Defender check failed.' -Human:$Human `
+    -CheckBody $checkBody -BodyArgument @{ MutedKeys = $MutedKeys }

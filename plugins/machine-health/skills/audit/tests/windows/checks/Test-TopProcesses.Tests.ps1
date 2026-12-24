@@ -17,7 +17,7 @@ BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-TopProcesses' `
         -LibScript 'Get-ProcessSample.ps1'
 
-    function New-Sample {
+    function Build-Sample {
         param(
             $Cpu = 10, $Queue = 0, $Committed = 30, $Available = 8000, $Total = 16000, $Disk = 5,
             [string] $ReadState = 'ok', [object[]] $Processes = @()
@@ -46,7 +46,7 @@ BeforeAll {
 Describe 'Test-TopProcesses' -Tag 'check' {
     Context 'a quiet machine on the default window' {
         BeforeAll {
-            Mock Get-ProcessSample { New-Sample }
+            Mock Get-ProcessSample { Build-Sample }
             $script:Result = Invoke-TopProcessCheck
         }
 
@@ -82,7 +82,7 @@ Describe 'Test-TopProcesses' -Tag 'check' {
             @{ Cpu = 60; Queue = 4; Expected = 'INFO' }
             @{ Cpu = 49; Queue = 40; Expected = 'OK' }
         ) {
-            Mock Get-ProcessSample { New-Sample -Cpu $Cpu -Queue $Queue }
+            Mock Get-ProcessSample { Build-Sample -Cpu $Cpu -Queue $Queue }
             (Invoke-TopProcessCheck).severity | Should -Be $Expected
         }
 
@@ -91,7 +91,7 @@ Describe 'Test-TopProcesses' -Tag 'check' {
             @{ Available = 1200; Expected = 'INFO' }
             @{ Available = 1700; Expected = 'OK' }
         ) {
-            Mock Get-ProcessSample { New-Sample -Available $Available }
+            Mock Get-ProcessSample { Build-Sample -Available $Available }
             (Invoke-TopProcessCheck).severity | Should -Be $Expected
         }
 
@@ -99,12 +99,12 @@ Describe 'Test-TopProcesses' -Tag 'check' {
             @{ Committed = 85; Expected = 'WARN' }
             @{ Committed = 65; Expected = 'INFO' }
         ) {
-            Mock Get-ProcessSample { New-Sample -Committed $Committed }
+            Mock Get-ProcessSample { Build-Sample -Committed $Committed }
             (Invoke-TopProcessCheck).severity | Should -Be $Expected
         }
 
         It 'ignores 60 ms disk latency on a 15 s window' {
-            Mock Get-ProcessSample { New-Sample -Disk 60 }
+            Mock Get-ProcessSample { Build-Sample -Disk 60 }
             (Invoke-TopProcessCheck).severity | Should -Be 'OK'
         }
 
@@ -113,7 +113,7 @@ Describe 'Test-TopProcesses' -Tag 'check' {
             @{ Disk = 30; Expected = 'INFO' }
             @{ Disk = 20; Expected = 'OK' }
         ) {
-            Mock Get-ProcessSample { New-Sample -Disk $Disk }
+            Mock Get-ProcessSample { Build-Sample -Disk $Disk }
             $result = Invoke-TopProcessCheck -SampleSeconds 60
             $result.severity | Should -Be $Expected
             $result.detail.disk_latency_sustained | Should -BeTrue
@@ -130,7 +130,7 @@ Describe 'Test-TopProcesses' -Tag 'check' {
                     WorkingSetBytes = 1MB; PrivateBytes = 1MB; Path = $null; PathState = 'denied'
                 }
             }
-            Mock Get-ProcessSample { New-Sample -Cpu 85 -Committed 85 -Processes $long }
+            Mock Get-ProcessSample { Build-Sample -Cpu 85 -Committed 85 -Processes $long }
             $summary = (Invoke-TopProcessCheck).summary
             $summary.Length | Should -BeLessOrEqual 240
             $summary | Should -BeLike '*bands: Windows Server guidance (Microsoft Learn).'
@@ -140,7 +140,7 @@ Describe 'Test-TopProcesses' -Tag 'check' {
 
     Context 'counter read failure' {
         It 'is UNKNOWN, never OK, when the counters could not be read' {
-            Mock Get-ProcessSample { New-Sample -Cpu $null -Queue $null -Committed $null -Available $null -Disk $null -ReadState 'error' }
+            Mock Get-ProcessSample { Build-Sample -Cpu $null -Queue $null -Committed $null -Available $null -Disk $null -ReadState 'error' }
             $result = Invoke-TopProcessCheck
             $result.severity | Should -Be 'UNKNOWN'
             $result.detail.counters_state | Should -Be 'error'
@@ -149,7 +149,7 @@ Describe 'Test-TopProcesses' -Tag 'check' {
         }
 
         It 'keeps a WARN reading from the counters that did read' {
-            Mock Get-ProcessSample { New-Sample -Cpu 85 -Disk $null -ReadState 'error' }
+            Mock Get-ProcessSample { Build-Sample -Cpu 85 -Disk $null -ReadState 'error' }
             (Invoke-TopProcessCheck).severity | Should -Be 'WARN'
         }
     }
@@ -162,7 +162,7 @@ Describe 'Test-TopProcesses' -Tag 'check' {
                     PrivateBytes = 1MB * $i; Path = $null; PathState = 'denied'
                 }
             }
-            Mock Get-ProcessSample { New-Sample -Processes $processes }
+            Mock Get-ProcessSample { Build-Sample -Processes $processes }
             $script:Result = Invoke-TopProcessCheck
         }
 
@@ -189,7 +189,7 @@ Describe 'Test-TopProcesses' -Tag 'check' {
                 Name = 'Steady'; Id = 7; CpuPct = 1.0; WorkingSetBytes = 1MB; PrivateBytes = 1MB
                 Path = 'C:\app\Steady.exe'; PathState = 'ok'
             }
-            Mock Get-ProcessSample { New-Sample -Processes @($steady) }
+            Mock Get-ProcessSample { Build-Sample -Processes @($steady) }
             (Invoke-TopProcessCheck).detail.items[0].key | Should -Be 'process:d3a7acaf61ee999a'
         }
 

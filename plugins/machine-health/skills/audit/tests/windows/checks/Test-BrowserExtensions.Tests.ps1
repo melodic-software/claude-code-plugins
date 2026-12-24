@@ -14,7 +14,7 @@ BeforeAll {
         param([string] $Browser = 'chrome', [string] $ExtId = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
             [string] $Kind = 'store', $FromWebstore = $true, [string[]] $Api = @(), [string[]] $Hosts = @(),
             $Signed = $null, $Foreign = $null, $PathIsAbsolute = $false, $UnderBrowserInstall = $null,
-            [string] $Name = "Ext name")
+            [string] $Name = 'Ext name')
         $recordArgs = @{
             Browser = $Browser; ProfileDir = 'Default'; ExtId = $ExtId; Name = $Name; Version = '1.0'
             LocationKind = $Kind; FromWebstore = $FromWebstore; Enabled = $true; ApiPermissions = $Api

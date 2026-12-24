@@ -5,8 +5,12 @@ BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Publish-CheckupView.ps1'
 
     $script:Current = '2026-01-14T000000000Z'
-    function Get-Stamp([int] $N) { '2026-01-{0:D2}T000000000Z' -f $N }
-    function Get-NodeResult([string] $Status) {
+    function Get-Stamp {
+        param([int] $N)
+        '2026-01-{0:D2}T000000000Z' -f $N
+    }
+    function Get-NodeResult {
+        param([string] $Status)
         [pscustomobject]@{ status = $Status; source = 'node'; exit_code = ($Status -eq 'NonZero' ? 1 : 0); output = ''; error = $null }
     }
 }

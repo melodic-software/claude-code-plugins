@@ -2,7 +2,7 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
 <#
 .SYNOPSIS
-Tests for scripts/windows/lib/New-InvalidCatalogEntryResult.ps1.
+Tests for scripts/windows/lib/ConvertTo-InvalidCatalogEntryResult.ps1.
 
 .DESCRIPTION
 Pins the #2575 contract: an Assert-CatalogEntry failure becomes a schema-valid
@@ -11,9 +11,9 @@ UNKNOWN CheckResult that severity_counts / latest.json / the report can see.
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" `
-        -LibScript 'Assert-CatalogEntry.ps1', 'Assert-CheckResult.ps1', 'New-InvalidCatalogEntryResult.ps1'
+        -LibScript 'Assert-CatalogEntry.ps1', 'Assert-CheckResult.ps1', 'ConvertTo-InvalidCatalogEntryResult.ps1'
 
-    function New-NearlyValidEntry {
+    function Build-NearlyValidEntry {
         param([hashtable] $Overrides = @{})
         $base = [ordered]@{
             id               = 'chezmoi-drift'
@@ -33,11 +33,11 @@ BeforeAll {
     }
 }
 
-Describe 'New-InvalidCatalogEntryResult' -Tag 'lib' {
+Describe 'ConvertTo-InvalidCatalogEntryResult' -Tag 'lib' {
     Context 'id selection' {
         It 'keeps a kebab-valid entry id' {
-            $entry = New-NearlyValidEntry -Overrides @{ category = 'hairdryers' }
-            $result = New-InvalidCatalogEntryResult -Entry $entry -Index 3 `
+            $entry = Build-NearlyValidEntry -Overrides @{ category = 'hairdryers' }
+            $result = ConvertTo-InvalidCatalogEntryResult -Entry $entry -Index 3 `
                 -ErrorMessage "CatalogEntry 'chezmoi-drift' category 'hairdryers' not in allowed set"
             $result.id | Should -Be 'chezmoi-drift'
             { Assert-CheckResult $result } | Should -Not -Throw
@@ -45,22 +45,22 @@ Describe 'New-InvalidCatalogEntryResult' -Tag 'lib' {
 
         It 'falls back to invalid-catalog-entry-N when id is missing' {
             $entry = [pscustomobject]@{ category = 'storage' }
-            $result = New-InvalidCatalogEntryResult -Entry $entry -Index 7 `
+            $result = ConvertTo-InvalidCatalogEntryResult -Entry $entry -Index 7 `
                 -ErrorMessage 'CatalogEntry is missing required field id'
             $result.id | Should -Be 'invalid-catalog-entry-7'
             { Assert-CheckResult $result } | Should -Not -Throw
         }
 
         It 'falls back to invalid-catalog-entry-N when id is not kebab-case' {
-            $entry = New-NearlyValidEntry -Overrides @{ id = 'DiskSpace' }
-            $result = New-InvalidCatalogEntryResult -Entry $entry -Index 2 `
+            $entry = Build-NearlyValidEntry -Overrides @{ id = 'DiskSpace' }
+            $result = ConvertTo-InvalidCatalogEntryResult -Entry $entry -Index 2 `
                 -ErrorMessage "CatalogEntry.id 'DiskSpace' is not valid kebab-case"
             $result.id | Should -Be 'invalid-catalog-entry-2'
             { Assert-CheckResult $result } | Should -Not -Throw
         }
 
         It 'handles a null entry' {
-            $result = New-InvalidCatalogEntryResult -Entry $null -Index 0 `
+            $result = ConvertTo-InvalidCatalogEntryResult -Entry $null -Index 0 `
                 -ErrorMessage 'CatalogEntry is null.'
             $result.id | Should -Be 'invalid-catalog-entry-0'
             $result.category | Should -Be 'reliability'
@@ -68,8 +68,8 @@ Describe 'New-InvalidCatalogEntryResult' -Tag 'lib' {
         }
 
         It 'avoids colliding with an occupied fallback id' {
-            $entry = New-NearlyValidEntry -Overrides @{ id = 'DiskSpace' }
-            $result = New-InvalidCatalogEntryResult -Entry $entry -Index 2 `
+            $entry = Build-NearlyValidEntry -Overrides @{ id = 'DiskSpace' }
+            $result = ConvertTo-InvalidCatalogEntryResult -Entry $entry -Index 2 `
                 -ErrorMessage "CatalogEntry.id 'DiskSpace' is not valid kebab-case" `
                 -OccupiedIds @('invalid-catalog-entry-2', 'other-check')
             $result.id | Should -Be 'invalid-catalog-entry-2-2'
@@ -78,7 +78,7 @@ Describe 'New-InvalidCatalogEntryResult' -Tag 'lib' {
 
         It 'keeps escalating the suffix until the fallback is free' {
             $entry = [pscustomobject]@{ category = 'storage' }
-            $result = New-InvalidCatalogEntryResult -Entry $entry -Index 2 `
+            $result = ConvertTo-InvalidCatalogEntryResult -Entry $entry -Index 2 `
                 -ErrorMessage 'missing id' `
                 -OccupiedIds @(
                 'invalid-catalog-entry-2',
@@ -92,19 +92,19 @@ Describe 'New-InvalidCatalogEntryResult' -Tag 'lib' {
 
     Context 'category fallback' {
         It 'keeps a legal declared category' {
-            $entry = New-NearlyValidEntry -Overrides @{
+            $entry = Build-NearlyValidEntry -Overrides @{
                 category = 'security'
                 script   = 'checks/broken.ps1'
             }
-            $result = New-InvalidCatalogEntryResult -Entry $entry -Index 1 `
+            $result = ConvertTo-InvalidCatalogEntryResult -Entry $entry -Index 1 `
                 -ErrorMessage "CatalogEntry 'chezmoi-drift' script path is not scripts/<os>/checks/Name.ps1"
             $result.category | Should -Be 'security'
             { Assert-CheckResult $result } | Should -Not -Throw
         }
 
         It 'falls back to reliability when category is outside the enum' {
-            $entry = New-NearlyValidEntry -Overrides @{ category = 'platform' }
-            $result = New-InvalidCatalogEntryResult -Entry $entry -Index 4 `
+            $entry = Build-NearlyValidEntry -Overrides @{ category = 'platform' }
+            $result = ConvertTo-InvalidCatalogEntryResult -Entry $entry -Index 4 `
                 -ErrorMessage "CatalogEntry 'chezmoi-drift' category 'platform' not in allowed set"
             $result.category | Should -Be 'reliability'
             $result.severity | Should -Be 'UNKNOWN'
@@ -116,8 +116,8 @@ Describe 'New-InvalidCatalogEntryResult' -Tag 'lib' {
     Context 'summary and error contract' {
         It 'sets ran_successfully false, UNKNOWN severity, and the full error' {
             $msg = "CatalogEntry 'chezmoi-drift' category 'platform' not in allowed set (checks.jsonc)"
-            $entry = New-NearlyValidEntry -Overrides @{ category = 'platform' }
-            $result = New-InvalidCatalogEntryResult -Entry $entry -Index 0 -ErrorMessage $msg
+            $entry = Build-NearlyValidEntry -Overrides @{ category = 'platform' }
+            $result = ConvertTo-InvalidCatalogEntryResult -Entry $entry -Index 0 -ErrorMessage $msg
             $result.severity | Should -Be 'UNKNOWN'
             $result.ran_successfully | Should -BeFalse
             $result.error | Should -Be $msg
@@ -128,7 +128,7 @@ Describe 'New-InvalidCatalogEntryResult' -Tag 'lib' {
 
         It 'truncates summary to 240 chars when the error line is long' {
             $long = 'x' * 300
-            $result = New-InvalidCatalogEntryResult -Entry $null -Index 9 -ErrorMessage $long
+            $result = ConvertTo-InvalidCatalogEntryResult -Entry $null -Index 9 -ErrorMessage $long
             $result.summary.Length | Should -BeLessOrEqual 240
             { Assert-CheckResult $result } | Should -Not -Throw
         }
@@ -137,14 +137,14 @@ Describe 'New-InvalidCatalogEntryResult' -Tag 'lib' {
 
 Describe 'Orchestrator invalid-catalog loop contract' -Tag 'lib' {
     It 'collects UNKNOWN results for invalid entries and keeps valid ones' {
-        $valid = New-NearlyValidEntry -Overrides @{
+        $valid = Build-NearlyValidEntry -Overrides @{
             id       = 'disk-space'
             category = 'storage'
             script   = 'scripts/windows/checks/Test-DiskHealth.ps1'
         }
-        $invalidCategory = New-NearlyValidEntry -Overrides @{ category = 'platform' }
-        $invalidId = New-NearlyValidEntry -Overrides @{ id = 'NotKebab' }
-        $occupyingFallback = New-NearlyValidEntry -Overrides @{
+        $invalidCategory = Build-NearlyValidEntry -Overrides @{ category = 'platform' }
+        $invalidId = Build-NearlyValidEntry -Overrides @{ id = 'NotKebab' }
+        $occupyingFallback = Build-NearlyValidEntry -Overrides @{
             id       = 'invalid-catalog-entry-2'
             category = 'storage'
             script   = 'scripts/windows/checks/Test-DiskHealth.ps1'
@@ -167,7 +167,7 @@ Describe 'Orchestrator invalid-catalog loop contract' -Tag 'lib' {
                 [void](Assert-CatalogEntry $entry -Because 'unit-test-catalog')
                 $validatedChecks.Add($entry)
             } catch {
-                $invalidResult = New-InvalidCatalogEntryResult `
+                $invalidResult = ConvertTo-InvalidCatalogEntryResult `
                     -Entry $entry `
                     -Index $entryIndex `
                     -ErrorMessage $_.Exception.Message `
@@ -198,10 +198,10 @@ Describe 'Orchestrator invalid-catalog loop contract' -Tag 'lib' {
         $severityCounts.UNKNOWN | Should -Be 2
     }
 
-    It 'orchestrator catch block calls New-InvalidCatalogEntryResult (wiring pin)' {
+    It 'orchestrator catch block calls ConvertTo-InvalidCatalogEntryResult (wiring pin)' {
         $orchestrator = Join-Path $script:SkillRoot 'scripts\windows\Invoke-MachineHealthCheck.ps1'
         $text = Get-Content -LiteralPath $orchestrator -Raw
-        $text | Should -Match 'New-InvalidCatalogEntryResult'
+        $text | Should -Match 'ConvertTo-InvalidCatalogEntryResult'
         $text | Should -Match '\$invalidCatalogResults'
         $text | Should -Match 'catalog_entry_invalid skip'
     }

@@ -19,11 +19,9 @@ $commands = @(
     'Get-BitLockerVolume'
 )
 
-$FailureSummary = 'TPM/BitLocker check failed.'
-$PassThru = $false
-$CheckBody = {
+$checkBody = {
     if (-not (Test-IsElevated)) {
-        $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+        New-HealthResult -Id $id -Category $category -Os 'windows' `
             -Severity 'UNKNOWN' `
             -Summary 'TPM/BitLocker status requires admin (re-run elevated).' `
             -Detail @{ elevated = $false } `
@@ -66,7 +64,7 @@ $CheckBody = {
             $summary = 'TPM OK, but BitLocker not protecting system volume.'
         }
 
-        $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+        New-HealthResult -Id $id -Category $category -Os 'windows' `
             -Severity $severity -Summary $summary -Commands $commands `
             -Detail @{
             tpm_present                 = ($null -ne $tpm)
@@ -86,4 +84,6 @@ $CheckBody = {
             -NeedsAdmin $true -RanSuccessfully $true
     }
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'TPM/BitLocker check failed.' -Human:$Human `
+    -CheckBody $checkBody

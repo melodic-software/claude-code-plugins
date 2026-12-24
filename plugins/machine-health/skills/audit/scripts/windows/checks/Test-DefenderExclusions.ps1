@@ -6,10 +6,6 @@ Check: Windows Defender exclusion audit. Emits a CheckResult JSON on stdout.
 See reference/windows/check-catalog.md#11-defender-exclusions for rubric.
 #>
 [CmdletBinding()]
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'MutedKeys',
-    Justification = 'Read inside $CheckBody, which Invoke-HealthCheckEnvelope invokes.')]
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', 'result',
-    Justification = 'Set inside $CheckBody and read by Invoke-HealthCheckEnvelope.')]
 param(
     [switch]$Human,
     [string[]]$MutedKeys = @()
@@ -35,11 +31,9 @@ $adminFieldList = @(
     'unexpected_path_count'
 )
 
-$FailureSummary = 'Defender exclusion check failed.'
-$PassThru = $false
-$FailureNeedsAdmin = $true
-$FailureAdminFields = $adminFieldList
-$CheckBody = {
+$checkBody = {
+    param([string[]]$MutedKeys)
+
     $state = Get-DefenderExclusionState
     $emptyList = @{ list_state = $state.ReadState; items_count = 0; muted_count = 0; items = @() }
 
@@ -64,7 +58,7 @@ $CheckBody = {
                 $summary = "$($unexpectedPaths.Count) unexpected Defender path exclusion(s)."
             }
 
-            $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+            New-HealthResult -Id $id -Category $category -Os 'windows' `
                 -Severity $severity -Summary $summary -Commands $commands `
                 -Detail @{
                 exclusion_path_count      = @($state.Paths).Count
@@ -80,7 +74,7 @@ $CheckBody = {
                 -NeedsAdmin $true -RanSuccessfully $true
         }
         'masked' {
-            $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+            New-HealthResult -Id $id -Category $category -Os 'windows' `
                 -Severity 'UNKNOWN' `
                 -Summary 'Defender exclusion lists are masked (re-run elevated).' `
                 -Detail (@{ elevated = [bool](Test-IsElevated) } + $emptyList) `
@@ -90,7 +84,7 @@ $CheckBody = {
                 -AdminFields $adminFieldList
         }
         default {
-            $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+            New-HealthResult -Id $id -Category $category -Os 'windows' `
                 -Severity 'UNKNOWN' -Summary 'Defender exclusion lists unavailable (third-party AV?).' `
                 -Detail $emptyList `
                 -Commands $commands -RanSuccessfully $false `
@@ -100,4 +94,7 @@ $CheckBody = {
         }
     }
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'Defender exclusion check failed.' -Human:$Human `
+    -FailureNeedsAdmin -FailureAdminFields $adminFieldList `
+    -CheckBody $checkBody -BodyArgument @{ MutedKeys = $MutedKeys }

@@ -9,13 +9,13 @@ BeforeAll {
         @{ vulnerabilities = @(@{ cveID = $CveId }) } | ConvertTo-Json
     }
 
-    function Set-KevCacheFile {
+    function Initialize-KevCacheFile {
         param([Parameter(Mandatory)] [string] $CveId, [int] $AgeDays = 0)
         Set-Content -LiteralPath $script:cachePath -Value (ConvertTo-KevCacheJson -CveId $CveId) -Encoding utf8
         if ($AgeDays) { (Get-Item -LiteralPath $script:cachePath).LastWriteTime = (Get-Date).AddDays(-$AgeDays) }
     }
 
-    function Set-KevFetchMock {
+    function Initialize-KevFetchMock {
         param([Parameter(Mandatory)] [string] $CveId)
         $script:KevFetchPayload = ConvertTo-KevCacheJson -CveId $CveId
         Mock Invoke-WebRequest {
@@ -26,7 +26,7 @@ BeforeAll {
 
 Describe 'Get-CisaKevCache' -Tag 'lib' {
     BeforeEach {
-        $script:tmpDir = New-MachineHealthTempDir -Prefix 'machine-health-kev'
+        $script:tmpDir = Initialize-MachineHealthTempDir -Prefix 'machine-health-kev'
         $script:cachePath = Join-Path $script:tmpDir 'cisa-kev.json'
         $script:logPath = Join-Path $script:tmpDir 'run.log'
     }
@@ -37,7 +37,7 @@ Describe 'Get-CisaKevCache' -Tag 'lib' {
 
     Context 'refresh decisions' {
         It 'fetches when the cache file is missing' {
-            Set-KevFetchMock -CveId 'CVE-2024-0001'
+            Initialize-KevFetchMock -CveId 'CVE-2024-0001'
 
             $result = Get-CisaKevCache -CachePath $script:cachePath -LogPath $script:logPath
             $result.vulnerabilities.Count | Should -Be 1
@@ -48,7 +48,7 @@ Describe 'Get-CisaKevCache' -Tag 'lib' {
         It 'fetches when the cache file is empty or whitespace' {
             Set-Content -LiteralPath $script:cachePath -Value "   `r`n`t  " -Encoding utf8
 
-            Set-KevFetchMock -CveId 'CVE-2024-EMPTY'
+            Initialize-KevFetchMock -CveId 'CVE-2024-EMPTY'
 
             $result = Get-CisaKevCache -CachePath $script:cachePath -LogPath $script:logPath
             $result.vulnerabilities.Count | Should -Be 1
@@ -60,7 +60,7 @@ Describe 'Get-CisaKevCache' -Tag 'lib' {
             $stub = '{"_comment":"placeholder","vulnerabilities":[]}'
             Set-Content -LiteralPath $script:cachePath -Value $stub -Encoding utf8
 
-            Set-KevFetchMock -CveId 'CVE-2024-0002'
+            Initialize-KevFetchMock -CveId 'CVE-2024-0002'
 
             $result = Get-CisaKevCache -CachePath $script:cachePath -LogPath $script:logPath
             $result.vulnerabilities.Count | Should -Be 1
@@ -68,9 +68,9 @@ Describe 'Get-CisaKevCache' -Tag 'lib' {
         }
 
         It 'fetches when the cache is older than MaxAgeDays' {
-            Set-KevCacheFile -CveId 'CVE-2024-0003' -AgeDays 10
+            Initialize-KevCacheFile -CveId 'CVE-2024-0003' -AgeDays 10
 
-            Set-KevFetchMock -CveId 'CVE-2024-0099'
+            Initialize-KevFetchMock -CveId 'CVE-2024-0099'
 
             $result = Get-CisaKevCache -CachePath $script:cachePath -LogPath $script:logPath -MaxAgeDays 7
             $result.vulnerabilities[0].cveID | Should -Be 'CVE-2024-0099'
@@ -78,7 +78,7 @@ Describe 'Get-CisaKevCache' -Tag 'lib' {
         }
 
         It 'skips fetch when cache is fresh with content' {
-            Set-KevCacheFile -CveId 'CVE-2024-0004'
+            Initialize-KevCacheFile -CveId 'CVE-2024-0004'
 
             Mock Invoke-WebRequest { }
 
@@ -88,9 +88,9 @@ Describe 'Get-CisaKevCache' -Tag 'lib' {
         }
 
         It 'fetches when -ForceRefresh is passed regardless of cache state' {
-            Set-KevCacheFile -CveId 'CVE-2024-0005'
+            Initialize-KevCacheFile -CveId 'CVE-2024-0005'
 
-            Set-KevFetchMock -CveId 'CVE-2024-9999'
+            Initialize-KevFetchMock -CveId 'CVE-2024-9999'
 
             $result = Get-CisaKevCache -CachePath $script:cachePath -LogPath $script:logPath -ForceRefresh
             $result.vulnerabilities[0].cveID | Should -Be 'CVE-2024-9999'
@@ -100,7 +100,7 @@ Describe 'Get-CisaKevCache' -Tag 'lib' {
 
     Context 'fetch failure handling' {
         It 'returns the prior cache when fetch throws, without clobbering' {
-            Set-KevCacheFile -CveId 'CVE-2024-PRIOR' -AgeDays 10
+            Initialize-KevCacheFile -CveId 'CVE-2024-PRIOR' -AgeDays 10
 
             Mock Invoke-WebRequest { throw 'network down' }
 
@@ -133,7 +133,7 @@ Describe 'Get-CisaKevCache' -Tag 'lib' {
         }
 
         It 'does not overwrite a good cache when the download is unparsable' {
-            Set-KevCacheFile -CveId 'CVE-2024-KEEP'
+            Initialize-KevCacheFile -CveId 'CVE-2024-KEEP'
 
             Mock Invoke-WebRequest {
                 Set-Content -LiteralPath $OutFile -Value '{broken json' -Encoding utf8
@@ -148,7 +148,7 @@ Describe 'Get-CisaKevCache' -Tag 'lib' {
 
     Context 'cache state annotation (#6505)' {
         It 'marks a freshly fetched list fresh with no fetch error' {
-            Set-KevFetchMock -CveId 'CVE-2024-0101'
+            Initialize-KevFetchMock -CveId 'CVE-2024-0101'
 
             $result = Get-CisaKevCache -CachePath $script:cachePath -LogPath $script:logPath
             $result._cache_state | Should -Be 'fresh'
@@ -157,7 +157,7 @@ Describe 'Get-CisaKevCache' -Tag 'lib' {
         }
 
         It 'marks an in-date cache fresh without fetching' {
-            Set-KevCacheFile -CveId 'CVE-2024-0102'
+            Initialize-KevCacheFile -CveId 'CVE-2024-0102'
             Mock Invoke-WebRequest { }
 
             $result = Get-CisaKevCache -CachePath $script:cachePath -LogPath $script:logPath -MaxAgeDays 7
@@ -166,7 +166,7 @@ Describe 'Get-CisaKevCache' -Tag 'lib' {
         }
 
         It 'marks a fallback to the prior cache stale, with its age and the fetch error' {
-            Set-KevCacheFile -CveId 'CVE-2024-0103' -AgeDays 10
+            Initialize-KevCacheFile -CveId 'CVE-2024-0103' -AgeDays 10
             Mock Invoke-WebRequest { throw 'network down' }
 
             $result = Get-CisaKevCache -CachePath $script:cachePath -LogPath $script:logPath `
@@ -208,7 +208,7 @@ Describe 'Get-CisaKevCache' -Tag 'lib' {
 
     Context 'egress logging' {
         It 'appends a GET line to the log when a refresh is attempted' {
-            Set-KevFetchMock -CveId 'CVE-2024-0006'
+            Initialize-KevFetchMock -CveId 'CVE-2024-0006'
 
             Get-CisaKevCache -CachePath $script:cachePath -LogPath $script:logPath | Out-Null
 
@@ -229,7 +229,7 @@ Describe 'Get-CisaKevCache' -Tag 'lib' {
         }
 
         It 'writes a GET line Read-EgressLog can parse (single timestamp, canonical shape)' {
-            Set-KevFetchMock -CveId 'CVE-2024-0007'
+            Initialize-KevFetchMock -CveId 'CVE-2024-0007'
 
             Get-CisaKevCache -CachePath $script:cachePath -LogPath $script:logPath | Out-Null
 

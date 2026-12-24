@@ -30,7 +30,7 @@ BeforeAll {
         'BadDate'     = [pscustomobject]@{ DisplayName = 'Tool'; InstallDate = '15/01/2026' }
     }
 
-    function Set-UninstallMock {
+    function Initialize-UninstallMock {
         Mock Get-ChildItem {
             foreach ($name in $script:Entries.Keys) {
                 [pscustomobject]@{ PSChildName = $name; PSPath = "fixture::$name" }
@@ -45,7 +45,7 @@ BeforeAll {
 Describe 'Get-InstalledApp' -Tag 'lib' {
     Context 'Uninstall entries' {
         BeforeEach {
-            Set-UninstallMock
+            Initialize-UninstallMock
             Mock Get-AppxPackage { }
         }
 
@@ -91,7 +91,7 @@ Describe 'Get-InstalledApp' -Tag 'lib' {
         }
 
         It 'reports error but keeps the Uninstall apps when the package read fails' {
-            Set-UninstallMock
+            Initialize-UninstallMock
             Mock Get-AppxPackage { throw 'Appx unavailable' }
 
             $read = Get-InstalledApp

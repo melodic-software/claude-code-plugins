@@ -72,7 +72,7 @@ function Resolve-CheckupPick {
     if ($picked.Count -ne 1) { & $refuse 'it needs exactly one picked: line.' }
     if ($run.Count -ne 1) { & $refuse 'it needs exactly one run: line, naming the page it came from.' }
     $stamp = $run[0]
-    if ($stamp -cnotmatch $stampPattern) { & $refuse "the run: value is not a run stamp." }
+    if ($stamp -cnotmatch $stampPattern) { & $refuse 'the run: value is not a run stamp.' }
     if ([string]::IsNullOrEmpty($notes)) { $notes = $null }
 
     $fileStamp = $stamp.Substring(0, 10) + 'T' + $stamp.Substring(11, 9) + 'Z'

@@ -11,16 +11,20 @@ Describe 'Invoke-HealthCheckEnvelope' -Tag 'lib' {
         $id = 'envelope-probe'
         $category = 'network'
         $commands = @('noop')
-        $FailureSummary = 'probe failed.'
-        $PassThru = $false
-        $CheckBody = {
-            $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
-                -Severity 'OK' -Summary 'ok' -Commands $commands
+        $envelope = @{
+            Id             = $id
+            Category       = $category
+            Commands       = $commands
+            FailureSummary = 'probe failed.'
+            CheckBody      = {
+                New-HealthResult -Id $id -Category $category -Os 'windows' `
+                    -Severity 'OK' -Summary 'ok' -Commands $commands
+            }
         }
     }
 
     It 'emits one JSON result and stamps the duration' {
-        $json = . $script:Envelope
+        $json = . $script:Envelope @envelope
         $parsed = $json | ConvertFrom-Json
         $parsed.id | Should -Be 'envelope-probe'
         $parsed.severity | Should -Be 'OK'
@@ -30,15 +34,13 @@ Describe 'Invoke-HealthCheckEnvelope' -Tag 'lib' {
 
     It 'keeps the body result when the suite mocks Test-Path' {
         Mock Test-Path { $false }
-        $parsed = (. $script:Envelope) | ConvertFrom-Json
+        $parsed = (. $script:Envelope @envelope) | ConvertFrom-Json
         $parsed.severity | Should -Be 'OK'
     }
 
     It 'turns a thrown body into the UNKNOWN fallback' {
-        $FailureNeedsAdmin = $true
-        $FailureAdminFields = @('secret')
-        $CheckBody = { throw 'boom' }
-        $json = . $script:Envelope
+        $envelope.CheckBody = { throw 'boom' }
+        $json = . $script:Envelope @envelope -FailureNeedsAdmin -FailureAdminFields 'secret'
         $parsed = $json | ConvertFrom-Json
         $parsed.severity | Should -Be 'UNKNOWN'
         $parsed.ran_successfully | Should -BeFalse
@@ -48,38 +50,64 @@ Describe 'Invoke-HealthCheckEnvelope' -Tag 'lib' {
         $parsed.detail.admin_fields | Should -Be @('secret')
     }
 
+    It 'reports a body that returns <Count> results as UNKNOWN' -ForEach @(
+        @{ Count = 0; Body = { } }
+        @{ Count = 2; Body = { 'stray output'; 'result' } }
+    ) {
+        $envelope.CheckBody = $Body
+        $parsed = (. $script:Envelope @envelope) | ConvertFrom-Json
+        $parsed.severity | Should -Be 'UNKNOWN'
+        $parsed.error | Should -Be 'Check envelope-probe did not produce exactly one health result.'
+    }
+
     It 'resolves a mock through the check scope' {
         function Get-EnvelopeProbe { 'real' }
         Mock Get-EnvelopeProbe { 'mocked' }
-        $CheckBody = {
-            $seen = Get-EnvelopeProbe
-            $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
-                -Severity 'OK' -Summary $seen -Commands $commands
+        $envelope.CheckBody = {
+            New-HealthResult -Id $id -Category $category -Os 'windows' `
+                -Severity 'OK' -Summary (Get-EnvelopeProbe) -Commands $commands
         }
-        $json = . $script:Envelope
+        $json = . $script:Envelope @envelope
         ($json | ConvertFrom-Json).summary | Should -Be 'mocked'
     }
 
-    It 'lets the body read the running stopwatch' {
-        $CheckBody = {
-            $running = $sw.IsRunning
-            $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
-                -Severity 'OK' -Summary "$running" -Commands $commands
+    It 'passes -BodyArgument to the body, which can read the running stopwatch' {
+        $envelope.CheckBody = {
+            param([string[]] $MutedKeys)
+            New-HealthResult -Id $id -Category $category -Os 'windows' `
+                -Severity 'OK' -Summary "$($MutedKeys.Count) $($sw.IsRunning)" -Commands $commands
         }
-        $json = . $script:Envelope
-        ($json | ConvertFrom-Json).summary | Should -Be 'True'
+        $json = . $script:Envelope @envelope -BodyArgument @{ MutedKeys = 'a', 'b' }
+        ($json | ConvertFrom-Json).summary | Should -Be '2 True'
     }
 
-    It 'stamps the object and does not write it when PassThru is set' {
-        $PassThru = $true
-        $CheckBody = {
-            $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
-                -Severity 'INFO' -Summary 'passthru' -Commands $commands
-        }
-        $written = . $script:Envelope
-        $written | Should -BeNullOrEmpty
-        $result.summary | Should -Be 'passthru'
-        $result.duration_ms | Should -BeOfType [int]
+    It 'returns the stamped object and does not write JSON when PassThru is set' {
+        $returned = . $script:Envelope @envelope -PassThru
+        $returned.summary | Should -Be 'ok'
+        $returned.duration_ms | Should -BeOfType [int]
+    }
+
+    It 'still runs a custom check that sets variables instead of passing arguments' {
+        $custom = Join-Path $TestDrive 'Test-Custom.ps1'
+        @"
+param([switch] `$Human)
+Set-StrictMode -Version 3.0
+. '$(Join-Path $script:LibRoot 'Write-HealthResult.ps1')'
+`$id = 'custom-check'
+`$category = 'config'
+`$commands = @('noop')
+`$FailureSummary = 'custom failed.'
+`$PassThru = `$false
+`$CheckBody = {
+    `$result = New-HealthResult -Id `$id -Category `$category -Os 'windows' -Severity 'INFO' ``
+        -Summary 'custom ok' -Commands `$commands
+}
+. '$script:Envelope'
+"@ | Set-Content -LiteralPath $custom -Encoding utf8
+        $parsed = (& $custom) | ConvertFrom-Json
+        $parsed.id | Should -Be 'custom-check'
+        $parsed.summary | Should -Be 'custom ok'
+        & $custom -Human | Should -Be '[INFO] custom-check - custom ok'
     }
 
     It 'is the only envelope in the check family' {
@@ -89,12 +117,13 @@ Describe 'Invoke-HealthCheckEnvelope' -Tag 'lib' {
         foreach ($check in $checks) {
             $text = Get-Content -LiteralPath $check.FullName -Raw
             $text | Should -Not -Match 'Stopwatch\]::StartNew' -Because $check.Name
-            $text | Should -Not -Match 'New-HealthFailureResult' -Because $check.Name
+            $text | Should -Not -Match 'ConvertTo-HealthFailureResult' -Because $check.Name
             $text | Should -Not -Match 'Complete-HealthCheck' -Because $check.Name
             $text | Should -Not -Match 'Write-HealthResult -Human' -Because $check.Name
             $dotSource = "\. \(Join-Path \`$PSScriptRoot '\.\.\\lib\\Invoke-HealthCheckEnvelope\.ps1'\)"
-            $tail = $check.Name -eq 'Test-Drivers.ps1' ? '\s*\r?\n\s*if \(\$PassThru\) \{ return \$result \}' : '\s*\z'
-            $text | Should -Match "(?m)^\s*$dotSource$tail" -Because $check.Name
+            $tail = $check.Name -eq 'Test-Drivers.ps1' ? '\}' : '\z'
+            $text | Should -Match "(?m)^\s*$dotSource -Id [^{}]+-CheckBody \`$checkBody( [^{}]+\{[^{}]+\})?\s*$tail" `
+                -Because $check.Name
         }
     }
 }

@@ -40,7 +40,7 @@ AfterAll {
 Describe 'Set-ApprovalState' -Tag 'lib' {
     BeforeEach {
         foreach ($v in $script:vars) { [Environment]::SetEnvironmentVariable($v, $null) }
-        $script:base = New-MachineHealthTempDir -Prefix 'machine-health-setstate'
+        $script:base = Initialize-MachineHealthTempDir -Prefix 'machine-health-setstate'
         $script:stateDir = Join-Path $script:base 'state'
     }
 

@@ -22,8 +22,8 @@ BeforeAll {
     $script:ShortReport = Join-Path $script:SkillRoot 'scripts\windows\Format-ShortReport.ps1'
     $script:Pwsh = (Get-Process -Id $PID).Path
     $script:OldRunId = '2020-01-01T00:00:00.0000000+00:00'
-    $script:ClaudeResultFixture = Join-Path $PSScriptRoot 'fixtures' 'claude-p-result.json'
-    $script:ClaudeVersionFixture = Join-Path $PSScriptRoot 'fixtures' 'claude-version.txt'
+    $script:ClaudeResultFixture = Join-Path $PSScriptRoot 'fixtures\claude-p-result.json'
+    $script:ClaudeVersionFixture = Join-Path $PSScriptRoot 'fixtures\claude-version.txt'
     $script:FixtureModel = @((Get-Content -Raw -LiteralPath $script:ClaudeResultFixture | ConvertFrom-Json -AsHashtable)['modelUsage'].Keys | Sort-Object) -join ','
     $script:FixtureCliVersion = (Get-Content -Raw -LiteralPath $script:ClaudeVersionFixture).Trim()
 
@@ -101,19 +101,22 @@ console.log(JSON.stringify(result));
         @{ id = 'other@m'; enabled = $true; installPath = '/nowhere' },
         @{ id = 'plugin-profiles@m'; enabled = $true; installPath = $script:ProfilesRoot })
 
-    function Get-ExpectedArgumentList([string] $Base, [string] $Effort) {
+    function Get-ExpectedArgumentList {
+        param([string] $Base, [string] $Effort)
         $audit = @('-p', '/machine-health:audit on-demand --scheduled', '--permission-mode', 'auto', '--output-format', 'json')
         if ($Effort) { $audit += @('--effort', $Effort) }
         if ($Base) { @('--settings', (Join-Path $Base 'scheduler\scheduled-settings.json')) + $audit } else { $audit }
     }
 
-    function Get-ShimArgument($Run) {
+    function Get-ShimArgument {
+        param($Run)
         Get-Content -Raw -LiteralPath (Join-Path $Run.Base 'shim-args.json') | ConvertFrom-Json
     }
 
-    function Invoke-Wrapper([string] $Mode, [string[]] $Command, [int] $TimeoutSeconds = 120, [int] $StreamWaitSeconds = 30,
+    function Invoke-Wrapper {
+        param([string] $Mode, [string[]] $Command, [int] $TimeoutSeconds = 120, [int] $StreamWaitSeconds = 30,
         [string] $Folder = 'scheduler', [string] $PluginProfile, [string] $PluginList = $script:PluginList, [string] $ProfilesRc = '0', [string] $ProfilesMachineHealth = 'on', [switch] $OmitSettings,
-        [string] $Effort, [string] $EnvEffort, [string] $EnvModel, [string] $ShimVersion, [string] $ShimVersionFail, [switch] $OmitModelUsage, [string] $ShimExtraModel) {
+        [string] $Effort, [string] $EnvEffort, [string] $EnvModel, [string] $ShimVersion, [string] $ShimVersionFail, [switch] $OmitModelUsage, [string] $ShimExtraModel)
         $base = Join-Path $TestDrive ([guid]::NewGuid().ToString('n'))
         New-Item -ItemType Directory -Path (Join-Path $base 'state') | Out-Null
         @{ run_id = $script:OldRunId; hostname = 'TESTHOST' } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $base 'state\latest.json')

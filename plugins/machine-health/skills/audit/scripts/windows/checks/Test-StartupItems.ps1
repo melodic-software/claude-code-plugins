@@ -39,9 +39,9 @@ $locations = @(
     @{ Scope = 'common-folder'; Approved = $true }
 )
 
-$FailureSummary = 'Startup items check failed.'
-$PassThru = $false
-$CheckBody = {
+$checkBody = {
+    param([string[]]$MutedKeys)
+
     $items = [System.Collections.Generic.List[pscustomobject]]::new()
     $unreadable = [System.Collections.Generic.List[string]]::new()
 
@@ -107,7 +107,7 @@ $CheckBody = {
     if (-not $tasks.Complete) { $summary += ' Logon tasks are partial without elevation.' }
     if ($unreadable.Count -gt 0) { $summary += " Unreadable: $($unreadable -join ', ')." }
 
-    $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+    New-HealthResult -Id $id -Category $category -Os 'windows' `
         -Severity $severity -Summary $summary -Commands $commands -Detail @{
         items               = $items.ToArray()
         items_count         = $items.Count
@@ -122,4 +122,6 @@ $CheckBody = {
         -AdminFields ($tasks.Complete ? @() : @('tasks_complete')) `
         -NeedsAdmin $false -RanSuccessfully $true
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'Startup items check failed.' -Human:$Human `
+    -CheckBody $checkBody -BodyArgument @{ MutedKeys = $MutedKeys }

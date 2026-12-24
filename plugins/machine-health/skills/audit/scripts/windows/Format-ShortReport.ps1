@@ -42,7 +42,8 @@ $worstShown = 3
 $severityOrder = @('CRIT', 'WARN', 'UNKNOWN', 'INFO', 'OK')
 $readOk = @('ok', 'absent')
 
-function Get-Instant($Value) {
+function Get-Instant {
+    param($Value)
     try {
         if ($Value -is [datetime]) { return ([DateTimeOffset]$Value).UtcTicks }
         [DateTimeOffset]::Parse([string]$Value, [Globalization.CultureInfo]::InvariantCulture).UtcTicks
@@ -91,7 +92,8 @@ if ($failure) {
 
     $byId = @{}
     foreach ($c in $checks) { $byId[[string](Get-Field $c 'id')] = $c }
-    function Get-Headline([string] $Id, [string] $StateField, [string] $CountField, [string] $Noun, [string] $Subject) {
+    function Get-Headline {
+        param([string] $Id, [string] $StateField, [string] $CountField, [string] $Noun, [string] $Subject)
         if (-not $byId.ContainsKey($Id)) { return "$Subject not read (check not run)" }
         $detail = Get-Field $byId[$Id] 'detail'
         $state = Get-Field $detail $StateField

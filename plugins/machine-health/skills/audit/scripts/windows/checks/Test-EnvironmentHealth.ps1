@@ -90,13 +90,13 @@ function Get-ExpandedPathEntry {
     return $expanded
 }
 
-function Split-PathEntries {
+function Split-PathEntry {
     [CmdletBinding()]
     [OutputType([string[]])]
     param([string] $Raw)
 
-    if ([string]::IsNullOrWhiteSpace($Raw)) { return @() }
-    return @($Raw -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    if ([string]::IsNullOrWhiteSpace($Raw)) { return [string[]]@() }
+    return [string[]]@($Raw -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 }
 
 function Get-DefaultPathext {
@@ -113,7 +113,7 @@ function Get-DefaultPathext {
         $t = $e.Trim().ToLowerInvariant()
         if ($t) { $list.Add($t) }
     }
-    return , $list
+    Write-Output -NoEnumerate -InputObject $list
 }
 
 function Read-PersistentEnvironment {
@@ -154,7 +154,7 @@ function Read-PersistentEnvironment {
                 credential = $isCredential
             })
     }
-    return , $rows
+    Write-Output -NoEnumerate -InputObject $rows
 }
 
 function Get-PathScope {
@@ -199,9 +199,7 @@ function Test-ScopeLowerThanExpected {
     return $WinnerScope -in @('machine', 'unknown')
 }
 
-$FailureSummary = 'Environment and PATH health check failed.'
-$PassThru = $false
-$CheckBody = {
+$checkBody = {
     $machineVars = @()
     $machineReadable = $true
     $machineError = $null
@@ -251,8 +249,8 @@ $CheckBody = {
 
     $machinePathRaw = ''
     if ($null -ne $machinePathRow) { $machinePathRaw = [string]$machinePathRow.value }
-    $userEntries = @(Split-PathEntries $userPathRaw)
-    $machineEntries = @(Split-PathEntries $machinePathRaw)
+    $userEntries = @(Split-PathEntry $userPathRaw)
+    $machineEntries = @(Split-PathEntry $machinePathRaw)
 
     $userNorm = @{}
     $machineNorm = @{}
@@ -300,7 +298,7 @@ $CheckBody = {
     }
 
     $processEntries = [System.Collections.Generic.List[string]]::new()
-    foreach ($p in @(Split-PathEntries $env:PATH)) { $processEntries.Add($p) }
+    foreach ($p in @(Split-PathEntry $env:PATH)) { $processEntries.Add($p) }
     if ($processEntries.Count -eq 0) {
         foreach ($p in @($userEntries) + @($machineEntries)) {
             $processEntries.Add((Get-ExpandedPathEntry $p))
@@ -415,7 +413,7 @@ $CheckBody = {
         $notes = "$notes Machine Environment unreadable; User-scope findings only."
     }
 
-    $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+    New-HealthResult -Id $id -Category $category -Os 'windows' `
         -Severity $severity -Summary $summary -Commands $commands `
         -Detail @{
         disable_autoupdater      = $disableFindings
@@ -434,4 +432,6 @@ $CheckBody = {
         -NeedsAdmin $false -RanSuccessfully $true `
         -Notes $notes
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'Environment and PATH health check failed.' -Human:$Human `
+    -CheckBody $checkBody

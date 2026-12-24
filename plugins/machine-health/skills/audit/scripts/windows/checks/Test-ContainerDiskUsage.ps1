@@ -35,9 +35,7 @@ $commands = @(
     'wsl --list --verbose'
 )
 
-$FailureSummary = 'Container disk check failed.'
-$PassThru = $false
-$CheckBody = {
+$checkBody = {
     $dockerBytes = $null
     $wslBytes = $null
     $notes = [System.Collections.Generic.List[string]]::new()
@@ -104,7 +102,7 @@ $CheckBody = {
         $severity = 'WARN'
     }
 
-    $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+    New-HealthResult -Id $id -Category $category -Os 'windows' `
         -Severity $severity -Summary $summary -Commands $commands `
         -Detail @{
         docker_bytes = $dockerBytes
@@ -115,4 +113,6 @@ $CheckBody = {
         -NeedsAdmin $false -RanSuccessfully $true `
         -Notes ($notes.Count -gt 0 ? ($notes -join '; ') : $null)
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'Container disk check failed.' -Human:$Human `
+    -CheckBody $checkBody

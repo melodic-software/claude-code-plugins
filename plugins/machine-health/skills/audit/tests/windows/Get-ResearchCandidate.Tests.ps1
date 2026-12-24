@@ -12,7 +12,8 @@ BeforeAll {
         T1 = 'task:00000000000000c1'; A1 = 'app:00000000000000d1'
         S1 = 'startup:00000000000000f1'
     }
-    function Get-FixtureItem([string] $Name, [string] $Severity, [string] $Title) {
+    function Get-FixtureItem {
+        param([string] $Name, [string] $Severity, [string] $Title)
         [ordered]@{ key = $script:Keys[$Name]; severity = $Severity; muted = $false; title = $Title }
     }
     $script:Checks = @(
@@ -36,7 +37,8 @@ BeforeAll {
     )
     $script:AllNew = @('E1', 'E2', 'L1', 'L2', 'P1', 'P2', 'T1', 'A1' | ForEach-Object { $script:Keys[$_] })
 
-    function Invoke-Candidate([string[]] $NewKeys, [int] $Max = 0, [switch] $NoField) {
+    function Invoke-Candidate {
+        param([string[]] $NewKeys, [int] $Max = 0, [switch] $NoField)
         $latest = [ordered]@{ run_id = '2026-10-01T09:00:00.0000000+00:00'; checks = $script:Checks }
         if (-not $NoField) { $latest['new_finding_keys'] = @($NewKeys) }
         $path = Join-Path $TestDrive ([guid]::NewGuid().ToString('n') + '.json')

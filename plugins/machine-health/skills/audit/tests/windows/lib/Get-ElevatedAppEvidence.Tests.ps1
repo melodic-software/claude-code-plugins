@@ -9,7 +9,7 @@ BeforeAll {
     $script:Older = [datetime]::new(2026, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
     $script:Newer = [datetime]::new(2026, 2, 1, 0, 0, 0, [DateTimeKind]::Utc)
 
-    function New-BamValue {
+    function Build-BamValue {
         param([long] $FileTime)
         $bytes = [byte[]]::new(24)
         [BitConverter]::GetBytes($FileTime).CopyTo($bytes, 0)
@@ -60,8 +60,8 @@ Describe 'Get-ElevatedAppEvidence' -Tag 'lib' {
                     PSPath                                         = 'Registry::fixture'
                     Version                                        = 1
                     SequenceNumber                                 = 9
-                    '\Device\HarddiskVolume3\Apps\Editor\Editor.exe' = (New-BamValue -FileTime $script:LaunchFileTime)
-                    'Contoso.Notes_abc123'                         = (New-BamValue -FileTime $script:LaunchFileTime)
+                    '\Device\HarddiskVolume3\Apps\Editor\Editor.exe' = (Build-BamValue -FileTime $script:LaunchFileTime)
+                    'Contoso.Notes_abc123'                         = (Build-BamValue -FileTime $script:LaunchFileTime)
                 }
             }
 

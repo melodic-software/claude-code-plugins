@@ -16,7 +16,8 @@ BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'New-FindingItem.ps1'
     $script:MutesSchemaPath = Join-Path $script:SkillRoot 'catalog\schemas\mutes.schema.json'
 
-    function Test-MuteKeyAgainstSchema([string] $Key) {
+    function Test-MuteKeyAgainstSchema {
+        param([string] $Key)
         $json = [ordered]@{
             schema_version = '1.0'
             checks         = @{ 'startup-items' = @{ muted_findings = @(@{ key = $Key; added_at = '2026-10-21T12:00:00Z' }) } }
@@ -132,7 +133,8 @@ Describe 'Assert-ReadState' -Tag 'lib' {
 
 Describe 'Get-UnmutedSeverity' -Tag 'lib' {
     BeforeAll {
-        function Get-TestItem([string] $Severity, [bool] $Muted) {
+        function Get-TestItem {
+            param([string] $Severity, [bool] $Muted)
             [pscustomobject]@{ key = 'startup:fcc8fa5615ab65c8'; severity = $Severity; muted = $Muted; title = 't' }
         }
     }

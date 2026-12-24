@@ -83,13 +83,13 @@ The script being tested (e.g., `Test-DiskHealth.ps1`) is invoked directly. Only 
 
 `helpers/Mock-Helpers.psm1` provides:
 
-- `New-MockVolume -DriveLetter <char> -FileSystem <str> -SizeGB <num> -FreeGB <num>`
-- `New-MockPartition -Type <str> -DriveLetter <char>`
-- `New-MockPhysicalDisk -HealthStatus <str> -MediaType <str>`
-- `New-MockService -Name <str> -StartType <str> -Status <str>`
-- `New-MockEventLogRecord -Provider <str> -Id <int> -TimeCreated <dt>`
-- `New-MockDefenderComputerStatus`: shapes `Get-MpComputerStatus` output
-- `New-MachineHealthTempDir` / `Remove-MachineHealthTempDir`: per-test scratch dirs
+- `Build-MockVolume -DriveLetter <char> -FileSystem <str> -SizeGB <num> -FreeGB <num>`
+- `Build-MockPartition -Type <str> -DriveLetter <char>`
+- `Build-MockPhysicalDisk -HealthStatus <str> -MediaType <str>`
+- `Build-MockService -Name <str> -StartType <str> -Status <str>`
+- `Build-MockEventLogRecord -Provider <str> -Id <int> -TimeCreated <dt>`
+- `Build-MockDefenderComputerStatus`: shapes `Get-MpComputerStatus` output
+- `Initialize-MachineHealthTempDir` / `Remove-MachineHealthTempDir`: per-test scratch dirs
 
 Use these in preference to inline `[pscustomobject]@{}` for consistency.
 

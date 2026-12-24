@@ -14,7 +14,7 @@ BeforeAll {
 
     $script:T0 = [datetime]::new(2026, 10, 21, 12, 0, 0, [DateTimeKind]::Utc)
 
-    function New-MockProcess {
+    function Build-MockProcess {
         param(
             [int] $Id, [string] $Name, $CpuSeconds, $StartTime,
             [string] $Path = $null, [long] $WorkingSet = 100MB, [long] $Private = 50MB
@@ -30,7 +30,7 @@ BeforeAll {
         }
     }
 
-    function New-CounterSet {
+    function Build-CounterSet {
         param([hashtable] $Value, [int] $Status = 0)
         $names = @{
             cpu       = '\\host\processor(_total)\% processor time'
@@ -47,7 +47,7 @@ BeforeAll {
         }
     }
 
-    function Set-SampleClock {
+    function Initialize-SampleClock {
         param([double[]] $Seconds)
         $script:Clock = [System.Collections.Queue]::new()
         foreach ($s in $Seconds) { $script:Clock.Enqueue($script:T0.AddSeconds($s)) }
@@ -69,21 +69,21 @@ Describe 'Get-ProcessSample' -Tag 'lib' {
         BeforeEach {
             $started = $script:T0.AddHours(-1)
             $script:Snapshots.Enqueue(@(
-                    (New-MockProcess -Id 0 -Name 'Idle' -CpuSeconds 5000 -StartTime $null)
-                    (New-MockProcess -Id 100 -Name 'steady' -CpuSeconds 10 -StartTime $started -Path 'C:\app\steady.exe')
-                    (New-MockProcess -Id 200 -Name 'old' -CpuSeconds 100 -StartTime $started)
-                    (New-MockProcess -Id 300 -Name 'locked' -CpuSeconds $null -StartTime $null)
+                    (Build-MockProcess -Id 0 -Name 'Idle' -CpuSeconds 5000 -StartTime $null)
+                    (Build-MockProcess -Id 100 -Name 'steady' -CpuSeconds 10 -StartTime $started -Path 'C:\app\steady.exe')
+                    (Build-MockProcess -Id 200 -Name 'old' -CpuSeconds 100 -StartTime $started)
+                    (Build-MockProcess -Id 300 -Name 'locked' -CpuSeconds $null -StartTime $null)
                 ))
             $script:Snapshots.Enqueue(@(
-                    (New-MockProcess -Id 0 -Name 'Idle' -CpuSeconds 5050 -StartTime $null)
-                    (New-MockProcess -Id 100 -Name 'steady' -CpuSeconds 13 -StartTime $started -Path 'C:\app\steady.exe')
-                    (New-MockProcess -Id 200 -Name 'old' -CpuSeconds 1.2 -StartTime $script:T0.AddSeconds(5))
-                    (New-MockProcess -Id 400 -Name 'fresh' -CpuSeconds 0.6 -StartTime $script:T0.AddSeconds(3))
-                    (New-MockProcess -Id 300 -Name 'locked' -CpuSeconds $null -StartTime $null)
-                    (New-MockProcess -Id 4 -Name 'System' -CpuSeconds $null -StartTime $null)
+                    (Build-MockProcess -Id 0 -Name 'Idle' -CpuSeconds 5050 -StartTime $null)
+                    (Build-MockProcess -Id 100 -Name 'steady' -CpuSeconds 13 -StartTime $started -Path 'C:\app\steady.exe')
+                    (Build-MockProcess -Id 200 -Name 'old' -CpuSeconds 1.2 -StartTime $script:T0.AddSeconds(5))
+                    (Build-MockProcess -Id 400 -Name 'fresh' -CpuSeconds 0.6 -StartTime $script:T0.AddSeconds(3))
+                    (Build-MockProcess -Id 300 -Name 'locked' -CpuSeconds $null -StartTime $null)
+                    (Build-MockProcess -Id 4 -Name 'System' -CpuSeconds $null -StartTime $null)
                 ))
             Mock Get-Counter { }
-            Set-SampleClock -Seconds 0, 15, 15
+            Initialize-SampleClock -Seconds 0, 15, 15
             $script:Sample = Get-ProcessSample -SampleSeconds 15
             $script:ById = @{}
             foreach ($p in $script:Sample.Processes) { $script:ById[$p.Id] = $p }
@@ -136,11 +136,11 @@ Describe 'Get-ProcessSample' -Tag 'lib' {
 
         It 'averages each counter and takes the median of the slower disk direction in ms' {
             Mock Get-Counter {
-                (New-CounterSet -Value @{ cpu = 20; queue = 2; committed = 50; available = 1000; read = 0.010; write = 0.020 })
-                (New-CounterSet -Value @{ cpu = 40; queue = 4; committed = 60; available = 3000; read = 0.030; write = 0.005 })
-                (New-CounterSet -Value @{ cpu = 90; queue = 9; committed = 90; available = 9000; read = 9; write = 9 } -Status 1)
+                (Build-CounterSet -Value @{ cpu = 20; queue = 2; committed = 50; available = 1000; read = 0.010; write = 0.020 })
+                (Build-CounterSet -Value @{ cpu = 40; queue = 4; committed = 60; available = 3000; read = 0.030; write = 0.005 })
+                (Build-CounterSet -Value @{ cpu = 90; queue = 9; committed = 90; available = 9000; read = 9; write = 9 } -Status 1)
             }
-            Set-SampleClock -Seconds 0, 15, 15
+            Initialize-SampleClock -Seconds 0, 15, 15
             $sample = Get-ProcessSample -SampleSeconds 15
             $sample.Counters.CpuTotalPct | Should -Be 30
             $sample.Counters.ProcessorQueueLength | Should -Be 3
@@ -153,7 +153,7 @@ Describe 'Get-ProcessSample' -Tag 'lib' {
 
         It 'asks Get-Counter for one sample per second of the window' {
             Mock Get-Counter { }
-            Set-SampleClock -Seconds 0, 60, 60
+            Initialize-SampleClock -Seconds 0, 60, 60
             $sample = Get-ProcessSample -SampleSeconds 60
             Should -Invoke Get-Counter -Times 1 -ParameterFilter { $SampleInterval -eq 1 -and $MaxSamples -eq 60 }
             $sample.IntervalSeconds | Should -Be 60
@@ -162,7 +162,7 @@ Describe 'Get-ProcessSample' -Tag 'lib' {
 
         It 'reads error and still waits out the window when the counter read returns nothing' {
             Mock Get-Counter { }
-            Set-SampleClock -Seconds 0, 2, 15
+            Initialize-SampleClock -Seconds 0, 2, 15
             $sample = Get-ProcessSample -SampleSeconds 15
             $sample.ReadState | Should -Be 'error'
             $sample.Counters.CpuTotalPct | Should -BeNullOrEmpty
@@ -171,9 +171,9 @@ Describe 'Get-ProcessSample' -Tag 'lib' {
 
         It 'reads error when one counter has no valid sample' {
             Mock Get-Counter {
-                New-CounterSet -Value @{ cpu = 20; queue = 2; committed = 50; available = 1000; read = 0.010 }
+                Build-CounterSet -Value @{ cpu = 20; queue = 2; committed = 50; available = 1000; read = 0.010 }
             }
-            Set-SampleClock -Seconds 0, 15, 15
+            Initialize-SampleClock -Seconds 0, 15, 15
             $sample = Get-ProcessSample -SampleSeconds 15
             $sample.Counters.DiskLatencyMs | Should -BeNullOrEmpty
             $sample.ReadState | Should -Be 'error'

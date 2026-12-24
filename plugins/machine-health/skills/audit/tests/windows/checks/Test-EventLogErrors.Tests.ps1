@@ -30,13 +30,13 @@ BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-EventLogErrors' `
         -AsObject 'Invoke-EventLogAsObject' -MockHelpers
 
-    function New-NoiseEvent {
+    function Build-NoiseEvent {
         param([datetime] $When = (Get-Date).AddHours(-6))
-        New-MockEventLogRecord -ProviderName 'Microsoft-Windows-DistributedCOM' -Id 10016 -TimeCreated $When -LevelDisplayName 'Error'
+        Build-MockEventLogRecord -ProviderName 'Microsoft-Windows-DistributedCOM' -Id 10016 -TimeCreated $When -LevelDisplayName 'Error'
     }
 
-    function New-BugcheckEvent {
-        New-MockEventLogRecord -ProviderName 'Microsoft-Windows-Kernel-Power' -Id 41 `
+    function Build-BugcheckEvent {
+        Build-MockEventLogRecord -ProviderName 'Microsoft-Windows-Kernel-Power' -Id 41 `
             -TimeCreated (Get-Date).AddHours(-12) -LevelDisplayName 'Critical'
     }
 }
@@ -62,7 +62,7 @@ Describe 'Test-EventLogErrors -- benign noise allowlist' -Tag 'check' {
     It 'ignores a flood of DistributedCOM 10016 errors' {
         $when = Get-Date
         $events = 1..20 | ForEach-Object {
-            New-NoiseEvent -When ($when.AddMinutes(-$_))
+            Build-NoiseEvent -When ($when.AddMinutes(-$_))
         }
         Mock Get-WinEvent { $events }.GetNewClosure()
 
@@ -72,8 +72,8 @@ Describe 'Test-EventLogErrors -- benign noise allowlist' -Tag 'check' {
     }
 
     It 'still CRITs on bugcheck even when DCOM 10016 is also present' {
-        $bugcheck = New-BugcheckEvent
-        $noise = 1..5 | ForEach-Object { New-NoiseEvent }
+        $bugcheck = Build-BugcheckEvent
+        $noise = 1..5 | ForEach-Object { Build-NoiseEvent }
         $events = @($bugcheck) + @($noise)
         Mock Get-WinEvent { $events }.GetNewClosure()
 
@@ -85,7 +85,7 @@ Describe 'Test-EventLogErrors -- benign noise allowlist' -Tag 'check' {
 
 Describe 'Test-EventLogErrors -- real findings' -Tag 'check' {
     It 'CRITs on Kernel-Power 41 (unexpected shutdown)' {
-        $bugcheck = New-BugcheckEvent
+        $bugcheck = Build-BugcheckEvent
         Mock Get-WinEvent { @($bugcheck) }.GetNewClosure()
 
         $result = Invoke-EventLogAsObject
@@ -93,7 +93,7 @@ Describe 'Test-EventLogErrors -- real findings' -Tag 'check' {
     }
 
     It 'CRITs on disk-source Error events' {
-        $disk = New-MockEventLogRecord `
+        $disk = Build-MockEventLogRecord `
             -ProviderName 'disk' `
             -Id 51 `
             -TimeCreated (Get-Date).AddHours(-12) `
@@ -107,7 +107,7 @@ Describe 'Test-EventLogErrors -- real findings' -Tag 'check' {
     It 'WARNs when a non-noise provider/id repeats more than 5 times' {
         $when = Get-Date
         $events = 1..7 | ForEach-Object {
-            New-MockEventLogRecord `
+            Build-MockEventLogRecord `
                 -ProviderName 'Microsoft-Windows-Spam' `
                 -Id 1001 `
                 -TimeCreated ($when.AddMinutes(-$_)) `
@@ -120,12 +120,12 @@ Describe 'Test-EventLogErrors -- real findings' -Tag 'check' {
     }
 
     It 'INFOs for a handful of low-repeat errors' {
-        $e1 = New-MockEventLogRecord `
+        $e1 = Build-MockEventLogRecord `
             -ProviderName 'Microsoft-Windows-Misc' `
             -Id 1 `
             -TimeCreated (Get-Date).AddHours(-2) `
             -LevelDisplayName 'Error'
-        $e2 = New-MockEventLogRecord `
+        $e2 = Build-MockEventLogRecord `
             -ProviderName 'Microsoft-Windows-Other' `
             -Id 2 `
             -TimeCreated (Get-Date).AddHours(-3) `

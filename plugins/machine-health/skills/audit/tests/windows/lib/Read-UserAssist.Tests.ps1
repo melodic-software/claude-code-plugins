@@ -14,14 +14,14 @@ BeforeAll {
     $script:EncodedSession = 'HRZR_PGYFRFFVBA'
     # spellchecker:on
 
-    function New-LaunchRecord {
+    function Build-LaunchRecord {
         param([long] $FileTime = 0, [int] $Length = 72)
         $bytes = [byte[]]::new($Length)
         if ($Length -ge 68) { [BitConverter]::GetBytes($FileTime).CopyTo($bytes, 60) }
         return , $bytes
     }
 
-    function Set-UserAssistMock {
+    function Initialize-UserAssistMock {
         param([hashtable] $Values)
         Mock Get-ChildItem { [pscustomobject]@{ PSPath = 'Registry::HKEY_CURRENT_USER\UA\{GUID}' } }
         $object = [ordered]@{ PSPath = 'Registry::HKEY_CURRENT_USER\UA\{GUID}\Count'; PSChildName = 'Count' }
@@ -37,9 +37,9 @@ Describe 'Read-UserAssist' -Tag 'lib' {
     }
 
     It 'decodes the name, expands the known folder, and reads the last-run time' {
-        Set-UserAssistMock @{
-            $script:EncodedExe   = (New-LaunchRecord -FileTime $script:LaunchFileTime)
-            $script:EncodedAumid = (New-LaunchRecord)
+        Initialize-UserAssistMock @{
+            $script:EncodedExe   = (Build-LaunchRecord -FileTime $script:LaunchFileTime)
+            $script:EncodedAumid = (Build-LaunchRecord)
         }
 
         $read = Read-UserAssist
@@ -56,15 +56,15 @@ Describe 'Read-UserAssist' -Tag 'lib' {
     }
 
     It 'never returns the run count' {
-        Set-UserAssistMock @{ $script:EncodedExe = (New-LaunchRecord -FileTime $script:LaunchFileTime) }
+        Initialize-UserAssistMock @{ $script:EncodedExe = (Build-LaunchRecord -FileTime $script:LaunchFileTime) }
         $entry = (Read-UserAssist).Entries[0]
         @($entry.PSObject.Properties.Name) | Should -Be @('Name', 'Path', 'LastRun')
     }
 
     It 'skips values of another length without failing the read' {
-        Set-UserAssistMock @{
-            $script:EncodedSession = (New-LaunchRecord -Length 16)
-            $script:EncodedExe     = (New-LaunchRecord -FileTime $script:LaunchFileTime)
+        Initialize-UserAssistMock @{
+            $script:EncodedSession = (Build-LaunchRecord -Length 16)
+            $script:EncodedExe     = (Build-LaunchRecord -FileTime $script:LaunchFileTime)
         }
 
         $read = Read-UserAssist
@@ -74,7 +74,7 @@ Describe 'Read-UserAssist' -Tag 'lib' {
     }
 
     It 'reports error when values exist but none has the record layout' {
-        Set-UserAssistMock @{ $script:EncodedSession = (New-LaunchRecord -Length 16) }
+        Initialize-UserAssistMock @{ $script:EncodedSession = (Build-LaunchRecord -Length 16) }
 
         $read = Read-UserAssist
 
@@ -83,7 +83,7 @@ Describe 'Read-UserAssist' -Tag 'lib' {
     }
 
     It 'reports absent when the Count keys hold no values' {
-        Set-UserAssistMock @{}
+        Initialize-UserAssistMock @{}
         (Read-UserAssist).ReadState | Should -Be 'absent'
     }
 
@@ -93,7 +93,7 @@ Describe 'Read-UserAssist' -Tag 'lib' {
     }
 
     It 'leaves Path empty for a known-folder GUID it does not map' {
-        Set-UserAssistMock @{ '{00000000-0000-0000-0000-000000000000}\gbby.rkr' = (New-LaunchRecord) }
+        Initialize-UserAssistMock @{ '{00000000-0000-0000-0000-000000000000}\gbby.rkr' = (Build-LaunchRecord) }
         $entry = (Read-UserAssist).Entries[0]
         $entry.Name | Should -Be '{00000000-0000-0000-0000-000000000000}\tool.exe'
         $entry.Path | Should -BeNullOrEmpty
