@@ -1,5 +1,5 @@
 ---
-standards-contract: 2.0.6
+standards-contract: 2.0.7
 ---
 
 <!-- GENERATED from docs/contracts/standards/README.md by scripts/sync-shared-copies.sh. Do not edit this copy:
@@ -82,7 +82,7 @@ in the index itself. A short scope preamble is allowed.
 
 ```markdown
 ---
-standards-contract: 2.0.6
+standards-contract: 2.0.7
 ---
 
 # Standards index

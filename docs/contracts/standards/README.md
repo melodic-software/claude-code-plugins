@@ -1,5 +1,5 @@
 ---
-standards-contract: 2.0.6
+standards-contract: 2.0.7
 ---
 
 # Standards Convention
@@ -79,7 +79,7 @@ in the index itself. A short scope preamble is allowed.
 
 ```markdown
 ---
-standards-contract: 2.0.6
+standards-contract: 2.0.7
 ---
 
 # Standards index

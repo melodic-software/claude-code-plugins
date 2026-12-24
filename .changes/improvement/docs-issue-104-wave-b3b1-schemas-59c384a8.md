@@ -1,5 +1,7 @@
 ---
-bump: none
+bump: patch
 ---
 
-Test and reference paths updated for schemas moved to `schemas/`; no runtime plugin behavior changed.
+### Changed
+
+- Shared `README.md` synced (standards contract 2.0.7: relocated `standards.schema.json` to `schemas/standards/standards.schema.json`); updated schema path references.
