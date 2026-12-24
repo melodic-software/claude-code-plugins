@@ -223,7 +223,7 @@ run_case "semicolon in a substitution after a long quoted run" "echo \"$long_wor
 run_case "semicolon only inside a long quoted run" "echo \"$long_word; git push\"" 0
 run_case "semicolon before git push from a long bare path" "npm test; git -C /$long_word push" 2
 run_case "semicolon after a heredoc in a substitution" $'out="$(cat <<\'EOF\'\n)\nEOF\nnpm test; git push)"' 2
-run_case "gh options before and after pr" 'npm test; gh --hostname example.test pr -R o/r create' 2
+run_case "gh options before and after pr" 'npm test; gh -R o/r pr -R o/r create' 2
 run_case "semicolon carried through git add with a value option" 'npm test; git --work-tree /w add -A && git push' 2
 run_case "git.exe is git" 'npm test; git.exe push' 2 PowerShell
 
