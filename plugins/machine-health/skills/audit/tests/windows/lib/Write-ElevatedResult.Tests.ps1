@@ -135,6 +135,13 @@ Describe 'Invoke-MachineHealthCheck -ResultPath' -Tag 'orchestrator' {
         $catalog = Get-Content -LiteralPath (Join-Path $script:SkillRoot 'catalog\checks.jsonc') -Raw | ConvertFrom-Jsonc
         $script:QuietOverlay = @{ checks = @($catalog.checks | ForEach-Object { @{ id = $_.id; enabled = $false } }) } |
             ConvertTo-Json -Depth 5
+
+        function Invoke-ResultPathRun {
+            param([string] $FileId, [string[]] $Extra)
+            & pwsh -NoProfile -NonInteractive -File $script:Orchestrator -OutputBase $script:outputBase `
+                -StateBase $script:stateBase -SkipBanner -ResultPath $script:resultPath -ResultFileId $FileId @Extra 2>$null | Out-Null
+            return $LASTEXITCODE
+        }
     }
 
     BeforeEach {
@@ -152,10 +159,7 @@ Describe 'Invoke-MachineHealthCheck -ResultPath' -Tag 'orchestrator' {
     It 'fills only the result file: the listing differs only in its length, with no state folder and TODO.md untouched' {
         $before = Get-TreeListing $script:stateBase
 
-        & pwsh -NoProfile -NonInteractive -File $script:Orchestrator -OutputBase $script:outputBase `
-            -StateBase $script:stateBase -RunMode on-demand -SkipBanner -ResultPath $script:resultPath `
-            -ResultFileId $script:resultId 2>$null | Out-Null
-        $LASTEXITCODE | Should -Be 0
+        Invoke-ResultPathRun -FileId $script:resultId -Extra '-RunMode', 'on-demand' | Should -Be 0
 
         $after = Get-TreeListing $script:stateBase
         $changed = @(Compare-Object $before $after | ForEach-Object { ($_.InputObject -split '\|')[0] } | Sort-Object -Unique)
@@ -172,19 +176,13 @@ Describe 'Invoke-MachineHealthCheck -ResultPath' -Tag 'orchestrator' {
     It 'exits 1 and writes nothing when the file ID does not match' {
         $before = Get-TreeListing $script:stateBase
 
-        & pwsh -NoProfile -NonInteractive -File $script:Orchestrator -OutputBase $script:outputBase `
-            -StateBase $script:stateBase -RunMode on-demand -SkipBanner -ResultPath $script:resultPath `
-            -ResultFileId '0000000000000000-00000000000000000000000000000000' 2>$null | Out-Null
-        $LASTEXITCODE | Should -Be 1
+        Invoke-ResultPathRun -FileId '0000000000000000-00000000000000000000000000000000' -Extra '-RunMode', 'on-demand' | Should -Be 1
 
         Get-TreeListing $script:stateBase | Should -Be $before
     }
 
     It 'does not bind -DryRun together with -ResultPath' {
-        & pwsh -NoProfile -NonInteractive -File $script:Orchestrator -OutputBase $script:outputBase `
-            -StateBase $script:stateBase -SkipBanner -ResultPath $script:resultPath `
-            -ResultFileId $script:resultId -DryRun 2>$null | Out-Null
-        $LASTEXITCODE | Should -Not -Be 0
+        Invoke-ResultPathRun -FileId $script:resultId -Extra '-DryRun' | Should -Not -Be 0
         (Get-Item -LiteralPath $script:resultPath).Length | Should -Be 0
     }
 }

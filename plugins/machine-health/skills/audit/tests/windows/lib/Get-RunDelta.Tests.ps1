@@ -12,6 +12,11 @@ BeforeAll {
         }
         [pscustomobject]@{ run_id = $RunId; severity_counts = [pscustomobject]$byCategory }
     }
+
+    function New-Count {
+        param([int] $Ok = 0, [int] $Warn = 0)
+        @{ OK = $Ok; WARN = $Warn; INFO = 0; CRIT = 0; UNKNOWN = 0 }
+    }
 }
 
 Describe 'Get-RunDelta' -Tag 'lib' {
@@ -22,20 +27,20 @@ Describe 'Get-RunDelta' -Tag 'lib' {
 
     It 'reports "no change" when totals match' {
         $prior = New-PriorRun -RunId '2026-04-22T00:00:00-04:00' -SeverityCountsByCategory @{
-            storage = @{ OK = 1; WARN = 0; INFO = 0; CRIT = 0; UNKNOWN = 0 }
+            storage = (New-Count -Ok 1)
         }
-        $current = @{ storage = @{ OK = 1; WARN = 0; INFO = 0; CRIT = 0; UNKNOWN = 0 } }
+        $current = @{ storage = (New-Count -Ok 1) }
         Get-RunDelta -HistoryTail @($prior) -CurrentSeverityCounts $current | Should -Match 'no change'
     }
 
     It 'reports deltas when totals change' {
         $prior = New-PriorRun -RunId '2026-04-22T00:00:00-04:00' -SeverityCountsByCategory @{
-            storage  = @{ OK = 1; WARN = 0; INFO = 0; CRIT = 0; UNKNOWN = 0 }
-            security = @{ OK = 1; WARN = 0; INFO = 0; CRIT = 0; UNKNOWN = 0 }
+            storage  = (New-Count -Ok 1)
+            security = (New-Count -Ok 1)
         }
         $current = @{
-            storage  = @{ OK = 0; WARN = 1; INFO = 0; CRIT = 0; UNKNOWN = 0 }
-            security = @{ OK = 1; WARN = 0; INFO = 0; CRIT = 0; UNKNOWN = 0 }
+            storage  = (New-Count -Warn 1)
+            security = (New-Count -Ok 1)
         }
         $delta = Get-RunDelta -HistoryTail @($prior) -CurrentSeverityCounts $current
         $delta | Should -Match 'WARN \+1'
@@ -44,21 +49,21 @@ Describe 'Get-RunDelta' -Tag 'lib' {
 
     It 'uses the most recent (last) history entry as baseline, not the oldest (regression)' {
         $oldest = New-PriorRun -RunId '2026-04-20T00:00:00-04:00' -SeverityCountsByCategory @{
-            storage = @{ OK = 0; WARN = 2; INFO = 0; CRIT = 0; UNKNOWN = 0 }
+            storage = (New-Count -Warn 2)
         }
         $newest = New-PriorRun -RunId '2026-04-23T00:00:00-04:00' -SeverityCountsByCategory @{
-            storage = @{ OK = 2; WARN = 0; INFO = 0; CRIT = 0; UNKNOWN = 0 }
+            storage = (New-Count -Ok 2)
         }
-        $current = @{ storage = @{ OK = 2; WARN = 0; INFO = 0; CRIT = 0; UNKNOWN = 0 } }
+        $current = @{ storage = (New-Count -Ok 2) }
         $delta = Get-RunDelta -HistoryTail @($oldest, $newest) -CurrentSeverityCounts $current
         $delta | Should -Match 'no change vs 2026-04-23'
     }
 
     It 'discloses cadence-deferred checks so a skip-driven total drop is not read as a health delta' {
         $prior = New-PriorRun -RunId '2026-04-22T00:00:00-04:00' -SeverityCountsByCategory @{
-            security = @{ OK = 2; WARN = 0; INFO = 0; CRIT = 0; UNKNOWN = 0 }
+            security = (New-Count -Ok 2)
         }
-        $current = @{ security = @{ OK = 1; WARN = 0; INFO = 0; CRIT = 0; UNKNOWN = 0 } }
+        $current = @{ security = (New-Count -Ok 1) }
         $delta = Get-RunDelta -HistoryTail @($prior) -CurrentSeverityCounts $current -SkippedCount 1
         $delta | Should -Match 'OK -1'
         $delta | Should -Match '1 cadence-deferred check not compared'
@@ -66,9 +71,9 @@ Describe 'Get-RunDelta' -Tag 'lib' {
 
     It 'adds no disclosure when nothing was cadence-deferred' {
         $prior = New-PriorRun -RunId '2026-04-22T00:00:00-04:00' -SeverityCountsByCategory @{
-            storage = @{ OK = 1; WARN = 0; INFO = 0; CRIT = 0; UNKNOWN = 0 }
+            storage = (New-Count -Ok 1)
         }
-        $current = @{ storage = @{ OK = 1; WARN = 0; INFO = 0; CRIT = 0; UNKNOWN = 0 } }
+        $current = @{ storage = (New-Count -Ok 1) }
         $delta = Get-RunDelta -HistoryTail @($prior) -CurrentSeverityCounts $current -SkippedCount 0
         $delta | Should -Not -Match 'cadence-deferred'
     }
