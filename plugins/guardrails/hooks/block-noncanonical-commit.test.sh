@@ -222,7 +222,7 @@ run_guarded "traversal: divergent-spelling chain exhausts the budget (blocked, b
   "$(alias_chain 12 status diverge)" 2
 budgetout=$(timeout "$HANG_GUARD_SECS" bash "$HOOK" <<<"$(command_json "$(alias_chain 12 status diverge)")" 2>&1)
 assert_contains "traversal: budget block names the re-expansion ceiling" \
-  "$budgetout" "re-expansions"
+  "$budgetout" "over 128 re-expansions"
 
 run "config-env alias for the invoked sub (blocked by shape)" "git --config-env=alias.c=AV c" 2
 run "config-env alias, two-word --config-env form (blocked)" "git --config-env alias.c=AV c" 2
