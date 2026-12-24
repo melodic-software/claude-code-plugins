@@ -1,19 +1,3 @@
-import { existsSync as _existsSync } from "node:fs";
-import { dirname as _dirname, join as _join } from "node:path";
-import { fileURLToPath as _fileURLToPath, pathToFileURL as _pathToFileURL } from "node:url";
-
-function _findPluginRoot(fromUrl) {
-  let dir = _dirname(_fileURLToPath(fromUrl));
-  while (!_existsSync(_join(dir, ".claude-plugin", "plugin.json"))) {
-    const parent = _dirname(dir);
-    if (parent === dir) throw new Error(`Could not locate plugin root from ${fromUrl}`);
-    dir = parent;
-  }
-  return dir;
-}
-const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
-const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
-const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -21,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-const { bound, fakeActions, laneRun, RUN, recordEntry } = await import(_pluginUrl("lib/lane-binding.fixtures.mjs").href);
-const { laneChecker } = await import(_pluginUrl("lib/lane-binding.mjs").href);
+import { bound, fakeActions, laneRun, RUN, recordEntry } from "#plugins/work-items/lib/lane-binding.fixtures.mjs";
+import { laneChecker } from "#plugins/work-items/lib/lane-binding.mjs";
 import { AUTHOR_KINDS, answerBucket, authorKind, bindComments, bucketOf, compute, normalizeFirstLine, parseArgs, renderMarkdown, reviewsOf, stableStringify } from "./review-precision.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./review-precision.mjs", import.meta.url));
@@ -113,6 +97,7 @@ function fixture() {
     ],
   };
 }
+const prOf = (snap, number) => compute(snap).prs.find((pr) => pr.number === number);
 
 test("each answer shape reaches each labeled bucket", () => {
   const cases = [
@@ -237,11 +222,11 @@ test("Bot, user-marked and user-unmarked answers on one lane give separate count
 });
 
 test("the Codex thread is no finding, and a Codex finding on the same line is no repost", () => {
-  const pr102 = compute(fixture()).prs.find((pr) => pr.number === 102).lanes[CR];
+  const pr102 = prOf(fixture(), 102).lanes[CR];
   assert.equal(pr102.findings, 3);
   assert.equal(pr102.reposts, 1);
   assert.equal(pr102.outcomes["valid-fixed"], 1);
-  const pr101 = compute(fixture()).prs.find((pr) => pr.number === 101).lanes[CR];
+  const pr101 = prOf(fixture(), 101).lanes[CR];
   assert.equal(pr101.findings, 3);
 });
 
@@ -252,25 +237,25 @@ test("a repost is caught by path and first line, and by a citation of the earlie
   const snap = fixture();
   const reply = snap.prs[0].threads[3].comments[1];
   reply.body = "Acknowledged again, no change.";
-  const pr101 = compute(snap).prs.find((pr) => pr.number === 101).lanes[SR];
+  const pr101 = prOf(snap, 101).lanes[SR];
   assert.equal(pr101.reposts, 0);
   assert.equal(pr101.outcomes["answered-unlabeled"], 2);
   reply.body = "No change; see https://github.com/example/repo/pull/101#discussion_r3005";
-  assert.equal(compute(snap).prs.find((pr) => pr.number === 101).lanes[SR].reposts, 1);
+  assert.equal(prOf(snap, 101).lanes[SR].reposts, 1);
 });
 
 test("a summary-only finding takes its answer from the lane's issue-comment table", () => {
-  const pr101 = compute(fixture()).prs.find((pr) => pr.number === 101).lanes[CR];
+  const pr101 = prOf(fixture(), 101).lanes[CR];
   assert.equal(pr101.outcomes.intentional, 1);
   const snap = fixture();
   snap.prs[0].comments.shift();
-  assert.equal(compute(snap).prs.find((pr) => pr.number === 101).lanes[CR].outcomes.unanswered, 1);
+  assert.equal(prOf(snap, 101).lanes[CR].outcomes.unanswered, 1);
 });
 
 test("a D5 table answers the only lane with summary-only findings, unless its marker names another reviewer", () => {
   const d5 = (login) =>
     `| # | Finding | Classification | Evidence | Reacted |\n|---|---|---|---|---|\n| 1 | The description omits the default | INCORRECT | It is there. | 👎 |\n\n<!-- d5 finding=1 label=INCORRECT lane=${login} -->`;
-  const pr101 = (snap) => compute(snap).prs.find((pr) => pr.number === 101).lanes[CR].outcomes;
+  const pr101 = (snap) => prOf(snap, 101).lanes[CR].outcomes;
   const snap = fixture();
   snap.prs[0].comments[0].body = d5("github-actions[bot]");
   assert.deepEqual([pr101(snap).incorrect, pr101(snap).intentional, pr101(snap).unanswered], [2, 0, 0]);
@@ -281,7 +266,7 @@ test("a D5 table answers the only lane with summary-only findings, unless its ma
 });
 
 test("a round is the lanes App's comment opening with the marker, never a quote of it", () => {
-  const rounds = (snap) => compute(snap).prs.find((pr) => pr.number === 101).fix_rounds;
+  const rounds = (snap) => prOf(snap, 101).fix_rounds;
   const snap = fixture();
   snap.round_author = "melodic-lanes[bot]";
   assert.equal(rounds(snap), 1);
@@ -305,11 +290,11 @@ test("a defer's forward link: this repository's #N or URL, never another reposit
 });
 
 test("a comment or review at or after until is ignored", () => {
-  const pr103 = compute(fixture()).prs.find((pr) => pr.number === 103);
+  const pr103 = prOf(fixture(), 103);
   assert.equal(pr103.lanes[CR].outcomes.unanswered, 1);
   assert.equal(pr103.lanes[CR].heads_reviewed, 1);
   assert.equal(pr103.lane_review_rounds[CR], null);
-  assert.equal(compute(fixture()).prs.find((pr) => pr.number === 101).fix_rounds, 1);
+  assert.equal(prOf(fixture(), 101).fix_rounds, 1);
 });
 
 test("both round counts", () => {
@@ -326,9 +311,9 @@ test("both round counts", () => {
   snap.rounds_cap.value = 2;
   assert.equal(compute(snap).rounds.lane_review_rounds[CR].over_cap, 2);
   snap.prs[1].reviews = [review(CR, D, T("10"), 1, 1), review(CR, E, T("11"), 0, 0), review(CR, F, T("12"), 1, 0), review(CR, A, T("13"), 0, 0)];
-  assert.equal(compute(snap).prs.find((pr) => pr.number === 102).lane_review_rounds[CR], 4);
+  assert.equal(prOf(snap, 102).lane_review_rounds[CR], 4);
   snap.prs[1].reviews.pop();
-  assert.equal(compute(snap).prs.find((pr) => pr.number === 102).lane_review_rounds[CR], null);
+  assert.equal(prOf(snap, 102).lane_review_rounds[CR], null);
   snap.prs.push({ number: 104, createdAt: T("08"), mergedAt: T("16"), reviews: [], threads: [], comments: [] });
   const rounds104 = compute(snap).rounds.lane_review_rounds[CR];
   assert.deepEqual([rounds104.unreviewed, rounds104.never_clean], [1, 2]);

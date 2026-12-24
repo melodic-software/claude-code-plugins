@@ -1,24 +1,15 @@
 #!/usr/bin/env bash
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+unset NODEFAULTCURRENTDIRECTORYINEXEPATH
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/python-resolve.sh"
 
 FAILED=0
 CASE_NUM=0
-pass() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'PASS: %s\n' "$1"
-}
-fail() {
-  CASE_NUM=$((CASE_NUM + 1))
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  expected: %s\n  actual:   %s\n' "$1" "$2" "$3" >&2
-}
-assert_eq() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$2" "$3"; fi
-}
+# shellcheck source=test-helpers.sh
+source "$SCRIPT_DIR/test-helpers.sh"
 
 # shellcheck source=python-resolve.sh
 source "$SCRIPT"
@@ -27,6 +18,15 @@ assert_eq "resolves an interpreter" 0 "$?"
 assert_eq "floor read from report.py" "3.9" "$CM_PYTHON_FLOOR"
 "${PY[@]}" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 9) else 1)'
 assert_eq "PY runs and satisfies the floor" 0 "$?"
+
+out="$("${PY[@]}" -c 'import os; print(os.environ.get("NODEFAULTCURRENTDIRECTORYINEXEPATH"))')"
+assert_eq "the interpreter gets the setting that keeps the working directory out of the Windows tool lookup" "1" "$out"
+
+planted="$(mktemp -d)" || exit 2
+printf '@exit /b 1\r\n' >"$planted/git.bat"
+out="$(cd "$planted" && "${PY[@]}" -c 'import os, shutil, sys; print(sys.version_info >= (3, 12) and os.path.dirname(shutil.which("git")) == ".")')"
+assert_eq "a git.bat in the working directory is not the git that Python 3.12 or later finds" "False" "$out"
+rm -rf "$planted"
 
 stubs="$(mktemp -d)"
 trap 'rm -rf "$stubs"' EXIT

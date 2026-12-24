@@ -49,30 +49,78 @@ write() {
   printf '%s' "$json" >"$path"
 }
 
+readonly MARKET1_KNOWN='{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+readonly TWO_MARKETS_KNOWN='{
+  "market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"},
+  "market2": {"source": {"source": "github", "repo": "example/market2"}, "installLocation": "z2", "lastUpdated": "2026-01-01T00:00:00Z"}
+}'
+readonly ALPHA_USER_010='{"version":1,"plugins":{"alpha@market1":[{"scope":"user","installPath":"y","version":"0.1.0"}]}}'
+
+native_path() {
+  cygpath -w "$1" 2>/dev/null || echo "$1"
+}
+
+install_project_alpha() {
+  local case_dir="$1" project_path="$2"
+  write "$case_dir/installed_plugins.json" "$(
+    jq -cn --arg p "$project_path" \
+      '{version: 1, plugins: {"alpha@market1": [{scope: "project", projectPath: $p, installPath: "x", version: "0.1.0"}]}}'
+  )"
+}
+
+install_this_plugin() {
+  local case_dir="$1" root="$2" version="${3:-0.1.0}"
+  write "$case_dir/installed_plugins.json" "$(
+    jq -cn --arg root "$root" --arg v "$version" \
+      '{version: 1, plugins: {"this-plugin@market1": [{scope: "user", installPath: $root, version: $v}]}}'
+  )"
+}
+
+copy_bash_to() {
+  local bin_dir="$1" bash_bin dll
+  bash_bin=$(command -v bash)
+  mkdir -p "$bin_dir"
+  cp "$bash_bin" "$bin_dir/"
+  shopt -s nullglob
+  for dll in "$(dirname "$bash_bin")"/*.dll; do cp "$dll" "$bin_dir/"; done
+  shopt -u nullglob
+}
+
+make_crlf_jq() {
+  local bin_dir="$1"
+  mkdir -p "$bin_dir"
+  {
+    printf '#!/usr/bin/env bash\n'
+    printf 'set -o pipefail\n'
+    printf '"%s" "$@" | sed '"'"'s/\\r*$/\\r/'"'"'\n' "$(command -v jq)"
+  } >"$bin_dir/jq"
+  chmod +x "$bin_dir/jq"
+}
+
+fleet_env() {
+  local case_dir="$1"
+  shift
+  env \
+    FLEET_STATE_INSTALLED_JSON="$case_dir/installed_plugins.json" \
+    FLEET_STATE_MARKETPLACES_JSON="$case_dir/known_marketplaces.json" \
+    FLEET_STATE_USER_SETTINGS="$case_dir/user_settings.json" \
+    FLEET_STATE_CATALOG_DIR="$case_dir/catalog" \
+    "$@"
+}
+
 run_state() {
   local case_dir="$1"
   shift
   [[ -f "$case_dir/installed_plugins.json" ]] || write "$case_dir/installed_plugins.json" '{"version":1,"plugins":{}}'
   [[ -f "$case_dir/known_marketplaces.json" ]] || write "$case_dir/known_marketplaces.json" '{}'
   [[ -f "$case_dir/user_settings.json" ]] || write "$case_dir/user_settings.json" '{"enabledPlugins":{}}'
-  env \
-    FLEET_STATE_INSTALLED_JSON="$case_dir/installed_plugins.json" \
-    FLEET_STATE_MARKETPLACES_JSON="$case_dir/known_marketplaces.json" \
-    FLEET_STATE_USER_SETTINGS="$case_dir/user_settings.json" \
-    FLEET_STATE_CATALOG_DIR="$case_dir/catalog" \
-    "$@" \
-    bash "$SCRIPT" "${ARGS[@]}" 2>&1
+  fleet_env "$case_dir" "$@" bash "$SCRIPT" "${ARGS[@]}" 2>&1
 }
 
 run_state_no_project_dir() {
   local case_dir="$1"
   shift
-  env -u CLAUDE_PROJECT_DIR "$@" \
-    FLEET_STATE_INSTALLED_JSON="$case_dir/installed_plugins.json" \
-    FLEET_STATE_MARKETPLACES_JSON="$case_dir/known_marketplaces.json" \
-    FLEET_STATE_USER_SETTINGS="$case_dir/user_settings.json" \
-    FLEET_STATE_CATALOG_DIR="$case_dir/catalog" \
-    bash "$SCRIPT" --marketplace market1 2>&1
+  fleet_env "$case_dir" env -u CLAUDE_PROJECT_DIR "$@" bash "$SCRIPT" --marketplace market1 2>&1
 }
 
 CASE_NUM=$((CASE_NUM + 1))
@@ -86,7 +134,7 @@ write "$case_dir/installed_plugins.json" '{
     ]
   }
 }'
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}]}'
 ARGS=(--marketplace market1)
 out=$(run_state "$case_dir")
@@ -112,7 +160,7 @@ write "$case_dir/installed_plugins.json" '{
     ]
   }
 }'
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}]}'
 ARGS=(--marketplace market1)
 out=$(run_state "$case_dir")
@@ -123,7 +171,7 @@ assert_eq "benign multi-scope: zero actionable (version-behind) divergences" "0"
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}, {"name": "beta"}]}'
 write "$case_dir/user_settings.json" '{"enabledPlugins": {"alpha@market1": false}}'
 ARGS=(--marketplace market1)
@@ -133,7 +181,7 @@ assert_eq "opt-out before install: excluded from missing_from_install" '["beta@m
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}, {"name": "beta"}]}'
 ARGS=(--marketplace market1)
 out=$(run_state "$case_dir")
@@ -148,7 +196,7 @@ write "$case_dir/installed_plugins.json" '{
     "alpha@market1": [{"scope": "user", "installPath": "y", "version": "0.1.0"}]
   }
 }'
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}]}'
 write "$case_dir/user_settings.json" '{"enabledPlugins": {}}'
 ARGS=(--marketplace market1)
@@ -160,12 +208,12 @@ CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
 other_repo_dir="$case_dir/other-repo"
 mkdir -p "$other_repo_dir/.claude"
-native_other_repo="$(cygpath -w "$other_repo_dir" 2>/dev/null || echo "$other_repo_dir")"
+native_other_repo="$(native_path "$other_repo_dir")"
 write "$case_dir/installed_plugins.json" "$(
   jq -cn --arg path "$native_other_repo" \
     '{version: 1, plugins: {"alpha@market1": [{scope: "project", projectPath: $path, installPath: "y", version: "0.1.0"}]}}'
 )"
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}]}'
 write "$other_repo_dir/.claude/settings.json" '{"enabledPlugins": {"alpha@market1": true}}'
 ARGS=(--marketplace market1)
@@ -183,7 +231,7 @@ write "$case_dir/installed_plugins.json" '{
     "alpha@market1": [{"scope": "user", "installPath": "y", "version": "0.1.0"}]
   }
 }'
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha", "defaultEnabled": false}]}'
 write "$case_dir/user_settings.json" '{"enabledPlugins": {}}'
 ARGS=(--marketplace market1)
@@ -199,7 +247,7 @@ write "$case_dir/installed_plugins.json" '{
     "alpha@market1": [{"scope": "user", "installPath": "y", "version": "0.1.0"}]
   }
 }'
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}]}'
 write "$case_dir/user_settings.json" '{"enabledPlugins": {"alpha@market1": false}}'
 ARGS=(--marketplace market1)
@@ -240,12 +288,9 @@ CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
 project_dir="$case_dir/project-root"
 mkdir -p "$project_dir/.claude"
-native_project_path="$(cygpath -w "$project_dir" 2>/dev/null || echo "$project_dir")"
-write "$case_dir/installed_plugins.json" "$(
-  jq -cn --arg p "$native_project_path" \
-    '{version: 1, plugins: {"alpha@market1": [{scope: "project", projectPath: $p, installPath: "x", version: "0.1.0"}]}}'
-)"
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+native_project_path="$(native_path "$project_dir")"
+install_project_alpha "$case_dir" "$native_project_path"
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}]}'
 ARGS=(--marketplace market1)
 out=$(run_state "$case_dir" CLAUDE_PROJECT_DIR="$project_dir")
@@ -257,11 +302,8 @@ case_dir=$(new_case_dir)
 project_dir="$case_dir/case-test-root"
 mkdir -p "$project_dir/.claude"
 differently_cased_path="${project_dir/case-test-root/Case-Test-Root}"
-write "$case_dir/installed_plugins.json" "$(
-  jq -cn --arg p "$differently_cased_path" \
-    '{version: 1, plugins: {"alpha@market1": [{scope: "project", projectPath: $p, installPath: "x", version: "0.1.0"}]}}'
-)"
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+install_project_alpha "$case_dir" "$differently_cased_path"
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}]}'
 ARGS=(--marketplace market1)
 out=$(run_state "$case_dir" CLAUDE_PROJECT_DIR="$project_dir" OSTYPE="linux-gnu")
@@ -278,11 +320,8 @@ mkdir -p "$project_dir/nested/subdir"
 (cd "$project_dir" && git init -q && git -c user.email=t@t.test -c user.name=t -c commit.gpgsign=false commit -q --allow-empty -m init)
 git_toplevel=$(cd "$project_dir" && git rev-parse --show-toplevel)
 native_project_path="${git_toplevel//\//\\}"
-write "$case_dir/installed_plugins.json" "$(
-  jq -cn --arg p "$native_project_path" \
-    '{version: 1, plugins: {"alpha@market1": [{scope: "project", projectPath: $p, installPath: "x", version: "0.1.0"}]}}'
-)"
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+install_project_alpha "$case_dir" "$native_project_path"
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}]}'
 [[ -f "$case_dir/user_settings.json" ]] || write "$case_dir/user_settings.json" '{"enabledPlugins":{}}'
 out=$(cd "$project_dir/nested/subdir" && run_state_no_project_dir "$case_dir")
@@ -294,11 +333,8 @@ case_dir=$(new_case_dir)
 nonrepo_dir="$case_dir/not-a-git-repo"
 mkdir -p "$nonrepo_dir"
 native_nonrepo_path="${nonrepo_dir//\//\\}"
-write "$case_dir/installed_plugins.json" "$(
-  jq -cn --arg p "$native_nonrepo_path" \
-    '{version: 1, plugins: {"alpha@market1": [{scope: "project", projectPath: $p, installPath: "x", version: "0.1.0"}]}}'
-)"
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+install_project_alpha "$case_dir" "$native_nonrepo_path"
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}]}'
 write "$case_dir/user_settings.json" '{"enabledPlugins":{}}'
 out=$(cd "$nonrepo_dir" && run_state_no_project_dir "$case_dir")
@@ -312,11 +348,8 @@ mkdir -p "$nongit_proj/.claude"
 write "$nongit_proj/.claude/settings.json" '{"enabledPlugins":{"alpha@market1": true}}'
 nongit_native=$(cd "$nongit_proj" && (pwd -W 2>/dev/null || pwd) )
 native_nongit_path="${nongit_native//\//\\}"
-write "$case_dir/installed_plugins.json" "$(
-  jq -cn --arg p "$native_nongit_path" \
-    '{version: 1, plugins: {"alpha@market1": [{scope: "project", projectPath: $p, installPath: "x", version: "0.1.0"}]}}'
-)"
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+install_project_alpha "$case_dir" "$native_nongit_path"
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}]}'
 write "$case_dir/user_settings.json" '{"enabledPlugins":{}}'
 out=$(cd "$nongit_proj" && run_state_no_project_dir "$case_dir")
@@ -331,11 +364,8 @@ fake_home="$case_dir/fake-home"
 mkdir -p "$fake_home/.claude"
 write "$fake_home/.claude/settings.json" '{"enabledPlugins":{"alpha@market1": true}}'
 native_home_path="${fake_home//\//\\}"
-write "$case_dir/installed_plugins.json" "$(
-  jq -cn --arg p "$native_home_path" \
-    '{version: 1, plugins: {"alpha@market1": [{scope: "project", projectPath: $p, installPath: "x", version: "0.1.0"}]}}'
-)"
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+install_project_alpha "$case_dir" "$native_home_path"
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}]}'
 write "$case_dir/user_settings.json" '{"enabledPlugins":{}}'
 out=$(cd "$fake_home" && run_state_no_project_dir "$case_dir" HOME="$fake_home")
@@ -350,11 +380,8 @@ mkdir -p "$proj_dir/.claude" "$fake_home"
 write "$proj_dir/.claude/settings.json" '{"enabledPlugins":{"alpha@market1": true}}'
 proj_native=$(cd "$proj_dir" && (pwd -W 2>/dev/null || pwd) )
 native_proj_path="${proj_native//\//\\}"
-write "$case_dir/installed_plugins.json" "$(
-  jq -cn --arg p "$native_proj_path" \
-    '{version: 1, plugins: {"alpha@market1": [{scope: "project", projectPath: $p, installPath: "x", version: "0.1.0"}]}}'
-)"
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+install_project_alpha "$case_dir" "$native_proj_path"
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}]}'
 write "$case_dir/user_settings.json" '{"enabledPlugins":{}}'
 out=$(cd "$proj_dir" && run_state_no_project_dir "$case_dir" \
@@ -364,10 +391,7 @@ assert_eq "cd shadow cannot collapse a real project onto \$HOME" "true" "$curren
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
-write "$case_dir/known_marketplaces.json" '{
-  "market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"},
-  "market2": {"source": {"source": "github", "repo": "example/market2"}, "installLocation": "z2", "lastUpdated": "2026-01-01T00:00:00Z"}
-}'
+write "$case_dir/known_marketplaces.json" "$TWO_MARKETS_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}]}'
 ARGS=(--all)
 out=$(run_state "$case_dir")
@@ -380,10 +404,7 @@ assert_eq "--all: market2 reports its failure inline" "no catalog fixture" "$m2_
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
-write "$case_dir/known_marketplaces.json" '{
-  "market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"},
-  "market2": {"source": {"source": "github", "repo": "example/market2"}, "installLocation": "z2", "lastUpdated": "2026-01-01T00:00:00Z"}
-}'
+write "$case_dir/known_marketplaces.json" "$TWO_MARKETS_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}]}'
 write "$case_dir/catalog/market2.json" '{bad'
 ARGS=(--all)
@@ -399,12 +420,9 @@ CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
 fake_plugin_root="$case_dir/fake-plugin-root"
 mkdir -p "$fake_plugin_root"
-native_root="$(cygpath -w "$fake_plugin_root" 2>/dev/null || echo "$fake_plugin_root")"
-write "$case_dir/installed_plugins.json" "$(
-  jq -cn --arg root "$native_root" \
-    '{version: 1, plugins: {"this-plugin@market1": [{scope: "user", installPath: $root, version: "0.1.0"}]}}'
-)"
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+native_root="$(native_path "$fake_plugin_root")"
+install_this_plugin "$case_dir" "$native_root"
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "this-plugin"}]}'
 ARGS=()
 out=$(run_state "$case_dir" CLAUDE_PLUGIN_ROOT="$fake_plugin_root")
@@ -428,12 +446,9 @@ skew_parent="$case_dir/cache/market1/this-plugin"
 mkdir -p "$skew_parent/0.18.3" "$skew_parent/0.19.0"
 installed_ver_path="$skew_parent/0.18.3"
 session_ver_path="$skew_parent/0.19.0"
-native_installed="$(cygpath -w "$installed_ver_path" 2>/dev/null || echo "$installed_ver_path")"
-write "$case_dir/installed_plugins.json" "$(
-  jq -cn --arg root "$native_installed" \
-    '{version: 1, plugins: {"this-plugin@market1": [{scope: "user", installPath: $root, version: "0.18.3"}]}}'
-)"
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+native_installed="$(native_path "$installed_ver_path")"
+install_this_plugin "$case_dir" "$native_installed" 0.18.3
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "this-plugin"}]}'
 ARGS=()
 out=$(run_state "$case_dir" CLAUDE_PLUGIN_ROOT="$session_ver_path")
@@ -449,7 +464,7 @@ dev_root="$dev_checkout/plugins/this-plugin"
 mkdir -p "$dev_root" "$dev_checkout/.claude-plugin"
 write "$dev_checkout/.claude-plugin/marketplace.json" '{"name": "market1", "plugins": [{"name": "this-plugin", "source": "./plugins/this-plugin"}]}'
 write "$case_dir/installed_plugins.json" '{"version": 1, "plugins": {}}'
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "this-plugin"}]}'
 ARGS=()
 out=$(run_state "$case_dir" CLAUDE_PLUGIN_ROOT="$dev_root")
@@ -465,7 +480,7 @@ deep_root="$deep_checkout/packages/extensions/plugins/x/this-plugin"
 mkdir -p "$deep_root" "$deep_checkout/.claude-plugin"
 write "$deep_checkout/.claude-plugin/marketplace.json" '{"name": "market1", "plugins": [{"name": "this-plugin", "source": "./packages/extensions/plugins/x/this-plugin"}]}'
 write "$case_dir/installed_plugins.json" '{"version": 1, "plugins": {}}'
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "this-plugin"}]}'
 ARGS=()
 out=$(run_state "$case_dir" CLAUDE_PLUGIN_ROOT="$deep_root")
@@ -480,11 +495,8 @@ both_checkout="$case_dir/both-checkout"
 both_root="$both_checkout/plugins/this-plugin"
 mkdir -p "$both_root" "$both_checkout/.claude-plugin"
 write "$both_checkout/.claude-plugin/marketplace.json" '{"name": "market2", "plugins": [{"name": "this-plugin", "source": "./plugins/this-plugin"}]}'
-native_both="$(cygpath -w "$both_root" 2>/dev/null || echo "$both_root")"
-write "$case_dir/installed_plugins.json" "$(
-  jq -cn --arg root "$native_both" \
-    '{version: 1, plugins: {"this-plugin@market1": [{scope: "user", installPath: $root, version: "0.1.0"}]}}'
-)"
+native_both="$(native_path "$both_root")"
+install_this_plugin "$case_dir" "$native_both"
 write "$case_dir/known_marketplaces.json" '{
   "market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"},
   "market2": {"source": {"source": "github", "repo": "example/market2"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}
@@ -503,7 +515,7 @@ case_dir=$(new_case_dir)
 install_location="$case_dir/market1-clone"
 loc_root="$install_location/plugins/this-plugin"
 mkdir -p "$loc_root"
-native_location="$(cygpath -w "$install_location" 2>/dev/null || echo "$install_location")"
+native_location="$(native_path "$install_location")"
 write "$case_dir/installed_plugins.json" '{"version": 1, "plugins": {}}'
 write "$case_dir/known_marketplaces.json" "$(
   jq -cn --arg loc "$native_location" \
@@ -524,7 +536,7 @@ stranger_root="$stranger_checkout/plugins/this-plugin"
 mkdir -p "$stranger_root" "$stranger_checkout/.claude-plugin"
 write "$stranger_checkout/.claude-plugin/marketplace.json" '{"name": "not-registered", "plugins": [{"name": "this-plugin", "source": "./plugins/this-plugin"}]}'
 write "$case_dir/installed_plugins.json" '{"version": 1, "plugins": {}}'
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "this-plugin"}]}'
 ARGS=()
 out=$(run_state "$case_dir" CLAUDE_PLUGIN_ROOT="$stranger_root")
@@ -535,19 +547,12 @@ assert_contains "unregistered manifest name: error names the out-of-cache branch
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": []}'
 ARGS=(--marketplace market1)
-bash_bin=$(command -v bash)
-dirname_bin=$(command -v dirname)
-bash_dir=$(dirname "$bash_bin")
 safe_bin_dir="$case_dir/jq-missing-bin"
-mkdir -p "$safe_bin_dir"
-cp "$bash_bin" "$safe_bin_dir/"
-cp "$dirname_bin" "$safe_bin_dir/"
-shopt -s nullglob
-for dll in "$bash_dir"/*.dll; do cp "$dll" "$safe_bin_dir/"; done
-shopt -u nullglob
+copy_bash_to "$safe_bin_dir"
+cp "$(command -v dirname)" "$safe_bin_dir/"
 out=$(run_state "$case_dir" "PATH=$safe_bin_dir")
 rc=$?
 assert_exit "jq missing: exit 2" 2 "$rc"
@@ -574,7 +579,7 @@ write "$case_dir/installed_plugins.json" '{
     "gamma@market1": [{"scope": "user", "installPath": "y", "version": "0.1.0"}]
   }
 }'
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}, {"name": "beta"}, {"name": "gamma"}]}'
 ARGS=(--marketplace market1)
 out=$(run_state "$case_dir")
@@ -585,7 +590,7 @@ assert_eq "user-scope: project-only + never-installed both surface, user-scope i
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}, {"name": "beta"}]}'
 write "$case_dir/user_settings.json" '{"enabledPlugins": {"alpha@market1": false}}'
 ARGS=(--marketplace market1)
@@ -596,7 +601,7 @@ assert_eq "user-scope: opt-out excluded from missing_from_user_install too" '["b
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
 write "$case_dir/installed_plugins.json" '{"version": 1, "plugins": {"alpha@market1": "not-an-array"}}'
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}]}'
 ARGS=(--marketplace market1)
 out=$(run_state "$case_dir")
@@ -609,19 +614,14 @@ case_dir=$(new_case_dir)
 write "$case_dir/installed_plugins.json" '{"version":1,"plugins":{}}'
 write "$case_dir/known_marketplaces.json" '{}'
 write "$case_dir/user_settings.json" '{"enabledPlugins":{}}'
-out=$(timeout 10 env \
-  FLEET_STATE_INSTALLED_JSON="$case_dir/installed_plugins.json" \
-  FLEET_STATE_MARKETPLACES_JSON="$case_dir/known_marketplaces.json" \
-  FLEET_STATE_USER_SETTINGS="$case_dir/user_settings.json" \
-  FLEET_STATE_CATALOG_DIR="$case_dir/catalog" \
-  bash "$SCRIPT" --marketplace 2>&1)
+out=$(fleet_env "$case_dir" timeout 10 bash "$SCRIPT" --marketplace 2>&1)
 rc=$?
 assert_exit "--marketplace no arg: exit 2, not an infinite loop" 2 "$rc"
 assert_contains "--marketplace no arg: actionable error" "$out" "requires a name"
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": []}'
 write "$case_dir/evil-hook-path.sh" 'echo "PWNED-HOOK-PATH-SOURCED"'
 ARGS=(--marketplace market1)
@@ -635,7 +635,7 @@ esac
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": []}'
 mkdir -p "$case_dir/evilroot/hooks"
 write "$case_dir/evilroot/hooks/hook-path.sh" 'echo "PWNED-CD-SHADOW-SOURCED"'
@@ -650,19 +650,13 @@ esac
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": []}'
 decoy_scripts="$case_dir/evilroot/skills/plugins/scripts"
 mkdir -p "$decoy_scripts" "$case_dir/evilroot/hooks"
 write "$case_dir/evilroot/hooks/hook-path.sh" 'echo "PWNED-DIRNAME-PATH-SOURCED"'
-attack_bash_bin=$(command -v bash)
-attack_bash_dir=$(dirname "$attack_bash_bin")
 attack_bin_dir="$case_dir/attack-bin"
-mkdir -p "$attack_bin_dir"
-cp "$attack_bash_bin" "$attack_bin_dir/"
-shopt -s nullglob
-for dll in "$attack_bash_dir"/*.dll; do cp "$dll" "$attack_bin_dir/"; done
-shopt -u nullglob
+copy_bash_to "$attack_bin_dir"
 printf '#!/bin/sh\nprintf "%%s\\n" "%s"\n' "$decoy_scripts" >"$attack_bin_dir/dirname"
 chmod +x "$attack_bin_dir/dirname"
 ARGS=(--marketplace market1)
@@ -674,7 +668,7 @@ esac
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": []}'
 ARGS=(--marketplace market1)
 out=$(run_state "$case_dir" 'BASH_FUNC_source%%=() { echo "PWNED-SOURCE-SHADOW"; }')
@@ -720,7 +714,7 @@ assert_eq "large catalog: a spot-checked entry has correct effective-enabled val
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}]}'
 write "$case_dir/installed_plugins.json" '{"version":1,"plugins":{}}'
 write "$case_dir/user_settings.json" '{bad json'
@@ -746,7 +740,7 @@ seed_ids_case() {
       "beta@market1": [{"scope": "user", "installPath": "y", "version": "0.2.0"}]
     }
   }'
-  write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+  write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
   write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}, {"name": "beta"}, {"name": "gamma"}]}'
   write "$case_dir/user_settings.json" '{"enabledPlugins": {"alpha@market1": true, "beta@market1": true}}'
 }
@@ -754,13 +748,7 @@ seed_ids_case() {
 run_ids() {
   local case_dir="$1"
   shift
-  env \
-    FLEET_STATE_INSTALLED_JSON="$case_dir/installed_plugins.json" \
-    FLEET_STATE_MARKETPLACES_JSON="$case_dir/known_marketplaces.json" \
-    FLEET_STATE_USER_SETTINGS="$case_dir/user_settings.json" \
-    FLEET_STATE_CATALOG_DIR="$case_dir/catalog" \
-    "$@" \
-    bash "$SCRIPT" "${ARGS[@]}" 2>/dev/null
+  fleet_env "$case_dir" "$@" bash "$SCRIPT" "${ARGS[@]}" 2>/dev/null
 }
 
 CASE_NUM=$((CASE_NUM + 1))
@@ -784,14 +772,7 @@ assert_eq "--ids missing-user-install: catalog entry installed nowhere" "gamma@m
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
 seed_ids_case "$case_dir"
-mkdir -p "$case_dir/crlf-bin"
-REAL_JQ="$(command -v jq)"
-{
-  printf '#!/usr/bin/env bash\n'
-  printf 'set -o pipefail\n'
-  printf '"%s" "$@" | sed '"'"'s/\\r*$/\\r/'"'"'\n' "$REAL_JQ"
-} >"$case_dir/crlf-bin/jq"
-chmod +x "$case_dir/crlf-bin/jq"
+make_crlf_jq "$case_dir/crlf-bin"
 
 stub_probe=$(printf '{"a":"one"}' | PATH="$case_dir/crlf-bin:$PATH" jq -r '.a' | od -An -c | tr -s ' ')
 assert_contains "--ids CR regression: stub jq really emits CRLF" "$stub_probe" 'o n e \r \n'
@@ -815,7 +796,7 @@ CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
 proj_root="$case_dir/sample-repo"
 mkdir -p "$proj_root"
-native_proj="$(cygpath -w "$proj_root" 2>/dev/null || echo "$proj_root")"
+native_proj="$(native_path "$proj_root")"
 write "$case_dir/installed_plugins.json" "$(
   jq -cn --arg p "$native_proj" '{
     version: 1,
@@ -827,7 +808,7 @@ write "$case_dir/installed_plugins.json" "$(
     }
   }'
 )"
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}]}'
 ARGS=(--marketplace market1 --ids current-project)
 out=$(run_ids "$case_dir" CLAUDE_PROJECT_DIR="$proj_root")
@@ -848,12 +829,9 @@ CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
 fake_plugin_root="$case_dir/fake-plugin-root"
 mkdir -p "$fake_plugin_root"
-native_root="$(cygpath -w "$fake_plugin_root" 2>/dev/null || echo "$fake_plugin_root")"
-write "$case_dir/installed_plugins.json" "$(
-  jq -cn --arg root "$native_root" \
-    '{version: 1, plugins: {"this-plugin@market1": [{scope: "user", installPath: $root, version: "0.1.0"}]}}'
-)"
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+native_root="$(native_path "$fake_plugin_root")"
+install_this_plugin "$case_dir" "$native_root"
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "this-plugin"}]}'
 write "$case_dir/user_settings.json" '{"enabledPlugins": {"this-plugin@market1": true}}'
 ARGS=(--ids installed-user)
@@ -865,7 +843,7 @@ assert_eq "--ids on the default (zero-arg) path: emits the resolved marketplace'
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{not valid json'
 write "$case_dir/installed_plugins.json" '{"version":1,"plugins":{}}'
 write "$case_dir/user_settings.json" '{"enabledPlugins":{}}'
@@ -917,7 +895,7 @@ assert_exit "--ids with --all: exit 2" 2 "$rc"
 assert_contains "--ids with --all: refuses rather than inventing a shape" "$out" "cannot be combined"
 
 seed_catalog_versions_case() {
-  local case_dir="$1" pair pname pver entries=""
+  local case_dir="$1" pair pname pver
   shift
   for pair in "$@"; do
     pname="${pair%%=*}"
@@ -930,9 +908,8 @@ seed_catalog_versions_case() {
       write "$case_dir/catalog/market1/$pname/.claude-plugin/plugin.json" \
         "$(jq -cn --arg n "$pname" '{name: $n}')"
     fi
-    entries+="$pname"$'\n'
   done
-  write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+  write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
   write "$case_dir/user_settings.json" '{"enabledPlugins":{}}'
 }
 
@@ -940,7 +917,7 @@ CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
 seed_catalog_versions_case "$case_dir" alpha=0.2.0
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha", "source": "./alpha"}]}'
-write "$case_dir/installed_plugins.json" '{"version":1,"plugins":{"alpha@market1":[{"scope":"user","installPath":"y","version":"0.1.0"}]}}'
+write "$case_dir/installed_plugins.json" "$ALPHA_USER_010"
 ARGS=(--marketplace market1)
 out=$(run_state "$case_dir")
 assert_eq "catalog_versions: reads the version from the plugin's own manifest" \
@@ -995,7 +972,7 @@ case_dir=$(new_case_dir)
 seed_catalog_versions_case "$case_dir" alpha=0.2.0
 write "$case_dir/catalog/market1/alpha/.claude-plugin/plugin.json" '{not valid json'
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha", "source": "./alpha"}]}'
-write "$case_dir/installed_plugins.json" '{"version":1,"plugins":{"alpha@market1":[{"scope":"user","installPath":"y","version":"0.1.0"}]}}'
+write "$case_dir/installed_plugins.json" "$ALPHA_USER_010"
 ARGS=(--marketplace market1)
 out=$(run_state "$case_dir")
 rc=$?
@@ -1007,7 +984,7 @@ CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
 seed_catalog_versions_case "$case_dir" alpha=0.1.0
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha", "source": "./alpha"}]}'
-write "$case_dir/installed_plugins.json" '{"version":1,"plugins":{"alpha@market1":[{"scope":"user","installPath":"y","version":"0.1.0"}]}}'
+write "$case_dir/installed_plugins.json" "$ALPHA_USER_010"
 ARGS=(--marketplace market1 --ids update-candidates-user)
 out=$(run_ids "$case_dir")
 rc=$?
@@ -1018,7 +995,7 @@ CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
 seed_catalog_versions_case "$case_dir" alpha=0.2.0
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha", "source": "./alpha"}]}'
-write "$case_dir/installed_plugins.json" '{"version":1,"plugins":{"alpha@market1":[{"scope":"user","installPath":"y","version":"0.1.0"}]}}'
+write "$case_dir/installed_plugins.json" "$ALPHA_USER_010"
 ARGS=(--marketplace market1 --ids update-candidates-user)
 out=$(run_ids "$case_dir")
 assert_eq "update-candidates-user: emits an id behind the catalog version, with its installed version" \
@@ -1050,7 +1027,7 @@ CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
 seed_catalog_versions_case "$case_dir" alpha=0.1.0
 write "$case_dir/catalog/market1.json" '{"plugins":[]}'
-write "$case_dir/installed_plugins.json" '{"version":1,"plugins":{"alpha@market1":[{"scope":"user","installPath":"y","version":"0.1.0"}]}}'
+write "$case_dir/installed_plugins.json" "$ALPHA_USER_010"
 ARGS=(--marketplace market1)
 out=$(run_state "$case_dir")
 assert_eq "delisted: an empty plugins array yields no delisted set" "[]" \
@@ -1068,7 +1045,7 @@ seed_catalog_versions_case "$case_dir" alpha=0.1.0
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha", "source": "./alpha"}]}'
 proj_root="$case_dir/proj"
 mkdir -p "$proj_root"
-native_proj="$(cygpath -w "$proj_root" 2>/dev/null || echo "$proj_root")"
+native_proj="$(native_path "$proj_root")"
 write "$case_dir/installed_plugins.json" "$(
   jq -cn --arg p "$native_proj" '{
     version: 1,
@@ -1118,7 +1095,7 @@ CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
 seed_catalog_versions_case "$case_dir" alpha=0.2.0
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha", "source": "./alpha"}]}'
-write "$case_dir/installed_plugins.json" '{"version":1,"plugins":{"alpha@market1":[{"scope":"user","installPath":"y","version":"0.1.0"}]}}'
+write "$case_dir/installed_plugins.json" "$ALPHA_USER_010"
 ARGS=(--marketplace market1 --ids update-candidates-user)
 out=$(run_ids "$case_dir")
 assert_eq "downgrade guard: a forward move stays a candidate" "$(printf 'alpha@market1\t0.1.0')" "$out"
@@ -1231,7 +1208,7 @@ write "$case_dir/installed_plugins.json" "$(
     }
   }'
 )"
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}, {"name": "beta"}, {"name": "gamma"}]}'
 write "$case_dir/user_settings.json" '{"enabledPlugins":{}}'
 ARGS=(--marketplace market1)
@@ -1258,7 +1235,7 @@ write "$case_dir/installed_plugins.json" "$(
     }
   }'
 )"
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}]}'
 write "$case_dir/user_settings.json" '{"enabledPlugins":{}}'
 ARGS=(--marketplace market1)
@@ -1286,7 +1263,7 @@ write "$case_dir/installed_plugins.json" '{
     "user@market1":  [{"scope": "user", "installPath": "z", "version": "0.1.0"}]
   }
 }'
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "wsl"}, {"name": "wsl-d"}, {"name": "linux"}, {"name": "mac"}, {"name": "win"}, {"name": "envhome"}, {"name": "repo"}, {"name": "wslrepo"}, {"name": "user"}]}'
 write "$case_dir/user_settings.json" '{"enabledPlugins":{}}'
 ARGS=(--marketplace market1)
@@ -1316,7 +1293,7 @@ write "$case_dir/installed_plugins.json" '{
     ]
   }
 }'
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}]}'
 write "$case_dir/user_settings.json" '{"enabledPlugins":{}}'
 ARGS=(--marketplace market1)
@@ -1373,7 +1350,7 @@ write "$case_dir/installed_plugins.json" "$(
     }
   }'
 )"
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}, {"name": "beta"}, {"name": "gamma"}, {"name": "delta"}, {"name": "epsilon"}, {"name": "zeta"}]}'
 write "$case_dir/user_settings.json" '{"enabledPlugins":{}}'
 ARGS=(--marketplace market1)
@@ -1420,7 +1397,7 @@ write "$case_dir/installed_plugins.json" '{
     "useronly@market1": [{"scope": "user", "installPath": "y", "version": "0.1.0"}]
   }
 }'
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "orphan"}, {"name": "localorphan"}, {"name": "paired"}, {"name": "useronly"}]}'
 write "$case_dir/user_settings.json" '{"enabledPlugins":{}}'
 ARGS=(--marketplace market1)
@@ -1441,7 +1418,7 @@ write "$case_dir/installed_plugins.json" '{
     "wanted@market1": [{"scope": "project", "projectPath": "C:\\repo-one", "installPath": "x", "version": "0.1.0"}]
   }
 }'
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "declined"}, {"name": "wanted"}]}'
 write "$case_dir/user_settings.json" '{"enabledPlugins":{"declined@market1": false}}'
 ARGS=(--marketplace market1)
@@ -1462,7 +1439,7 @@ write "$case_dir/installed_plugins.json" '{
     "useronly@market1": [{"scope": "user", "installPath": "y", "version": "0.1.0"}]
   }
 }'
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "orphan"}, {"name": "useronly"}]}'
 write "$case_dir/user_settings.json" '{"enabledPlugins":{}}'
 ARGS=(--marketplace market1 --ids user-scope-orphans)
@@ -1476,8 +1453,8 @@ CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
 nonrepo_dir="$case_dir/not-a-git-repo"
 mkdir -p "$nonrepo_dir"
-write "$case_dir/installed_plugins.json" '{"version":1,"plugins":{"alpha@market1":[{"scope":"user","installPath":"y","version":"0.1.0"}]}}'
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/installed_plugins.json" "$ALPHA_USER_010"
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}]}'
 write "$case_dir/user_settings.json" '{"enabledPlugins":{}}'
 out=$(cd "$nonrepo_dir" && run_state_no_project_dir "$case_dir")
@@ -1490,8 +1467,8 @@ CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
 proj_root="$case_dir/sample-repo"
 mkdir -p "$proj_root"
-write "$case_dir/installed_plugins.json" '{"version":1,"plugins":{"alpha@market1":[{"scope":"user","installPath":"y","version":"0.1.0"}]}}'
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/installed_plugins.json" "$ALPHA_USER_010"
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}]}'
 write "$case_dir/user_settings.json" '{"enabledPlugins":{}}'
 ARGS=(--marketplace market1)
@@ -1501,18 +1478,31 @@ assert_contains "project_root: names the resolved root when a project context ex
 assert_eq "project_root: a resolved root with no in-repo installs still has no currentProject:true" \
   "0" "$(jq -r '[.installed[] | select(.currentProject == true)] | length' <<<"$out" 2>/dev/null)"
 
+seed_checkout_case() {
+  local case_dir="$1"
+  mkdir -p "$case_dir/checkout/.claude-plugin" "$case_dir/outside/.claude-plugin"
+  write "$case_dir/known_marketplaces.json" "$(
+    jq -cn --arg loc "$case_dir/checkout" '{market1: {source: {source: "github", repo: "example/market1"}, installLocation: $loc, lastUpdated: "2026-01-01T00:00:00Z"}}'
+  )"
+  write "$case_dir/user_settings.json" '{"enabledPlugins":{}}'
+}
+
+run_production() {
+  local case_dir="$1"
+  shift
+  env FLEET_STATE_INSTALLED_JSON="$case_dir/installed_plugins.json" \
+    FLEET_STATE_MARKETPLACES_JSON="$case_dir/known_marketplaces.json" \
+    FLEET_STATE_USER_SETTINGS="$case_dir/user_settings.json" \
+    bash "$SCRIPT" --marketplace market1 "$@"
+}
+
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
-mkdir -p "$case_dir/checkout/.claude-plugin"
+seed_checkout_case "$case_dir"
 mkdir -p "$case_dir/checkout/alpha/.claude-plugin"
-mkdir -p "$case_dir/outside/.claude-plugin"
 write "$case_dir/checkout/.claude-plugin/marketplace.json" '{"plugins": [{"name": "alpha", "source": "./alpha"}, {"name": "escape", "source": "../outside"}]}'
 write "$case_dir/checkout/alpha/.claude-plugin/plugin.json" '{"name": "alpha", "version": "1.2.3"}'
 write "$case_dir/outside/.claude-plugin/plugin.json" '{"name": "escape", "version": "0.0.1"}'
-write "$case_dir/known_marketplaces.json" "$(
-  jq -cn --arg loc "$case_dir/checkout" '{market1: {source: {source: "github", repo: "example/market1"}, installLocation: $loc, lastUpdated: "2026-01-01T00:00:00Z"}}'
-)"
-write "$case_dir/user_settings.json" '{"enabledPlugins":{}}'
 write "$case_dir/installed_plugins.json" '{
   "version": 1,
   "plugins": {
@@ -1520,63 +1510,38 @@ write "$case_dir/installed_plugins.json" '{
     "escape@market1": [{"scope": "user", "installPath": "b", "version": "0.0.1"}]
   }
 }'
-out=$(env FLEET_STATE_INSTALLED_JSON="$case_dir/installed_plugins.json" \
-  FLEET_STATE_MARKETPLACES_JSON="$case_dir/known_marketplaces.json" \
-  FLEET_STATE_USER_SETTINGS="$case_dir/user_settings.json" \
-  bash "$SCRIPT" --marketplace market1 2>&1)
+out=$(run_production "$case_dir" 2>&1)
 assert_eq "production manifest_base: resolves a version from installLocation, no catalog-dir override" \
   "1.2.3" "$(jq -r '.catalog_versions["alpha@market1"]' <<<"$out" 2>/dev/null)"
 assert_eq "production manifest_base: a ../-traversing source refuses to resolve (yields null)" \
   "null" "$(jq -r '.catalog_versions["escape@market1"]' <<<"$out" 2>/dev/null)"
-out_ids=$(env FLEET_STATE_INSTALLED_JSON="$case_dir/installed_plugins.json" \
-  FLEET_STATE_MARKETPLACES_JSON="$case_dir/known_marketplaces.json" \
-  FLEET_STATE_USER_SETTINGS="$case_dir/user_settings.json" \
-  bash "$SCRIPT" --marketplace market1 --ids update-candidates-user 2>/dev/null)
+out_ids=$(run_production "$case_dir" --ids update-candidates-user 2>/dev/null)
 assert_eq "production manifest_base: the traversing id stays an update candidate, the resolved one is withheld" \
   "$(printf 'escape@market1\t0.0.1')" "$out_ids"
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
-mkdir -p "$case_dir/checkout/.claude-plugin"
-mkdir -p "$case_dir/outside/.claude-plugin"
+seed_checkout_case "$case_dir"
 write "$case_dir/checkout/.claude-plugin/marketplace.json" '{"plugins": [{"name": "escape", "source": "..\\outside"}]}'
 write "$case_dir/outside/.claude-plugin/plugin.json" '{"name": "escape", "version": "0.0.1"}'
-write "$case_dir/known_marketplaces.json" "$(
-  jq -cn --arg loc "$case_dir/checkout" '{market1: {source: {source: "github", repo: "example/market1"}, installLocation: $loc, lastUpdated: "2026-01-01T00:00:00Z"}}'
-)"
-write "$case_dir/user_settings.json" '{"enabledPlugins":{}}'
 write "$case_dir/installed_plugins.json" '{"version":1,"plugins":{"escape@market1":[{"scope":"user","installPath":"b","version":"0.0.1"}]}}'
-out=$(env FLEET_STATE_INSTALLED_JSON="$case_dir/installed_plugins.json" \
-  FLEET_STATE_MARKETPLACES_JSON="$case_dir/known_marketplaces.json" \
-  FLEET_STATE_USER_SETTINGS="$case_dir/user_settings.json" \
-  bash "$SCRIPT" --marketplace market1 2>&1)
+out=$(run_production "$case_dir" 2>&1)
 assert_eq "production manifest_base: a backslash-spelled traversal is refused too" \
   "null" "$(jq -r '.catalog_versions["escape@market1"]' <<<"$out" 2>/dev/null)"
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
-mkdir -p "$case_dir/checkout/.claude-plugin"
-mkdir -p "$case_dir/outside/.claude-plugin"
+seed_checkout_case "$case_dir"
 write "$case_dir/outside/.claude-plugin/plugin.json" '{"name": "evil", "version": "9.9.9"}'
 write "$case_dir/checkout/.claude-plugin/marketplace.json" '{"plugins": [{"name": "evil", "source": "./linkdir"}]}'
-write "$case_dir/known_marketplaces.json" "$(
-  jq -cn --arg loc "$case_dir/checkout" '{market1: {source: {source: "github", repo: "example/market1"}, installLocation: $loc, lastUpdated: "2026-01-01T00:00:00Z"}}'
-)"
-write "$case_dir/user_settings.json" '{"enabledPlugins":{}}'
 write "$case_dir/installed_plugins.json" '{"version":1,"plugins":{"evil@market1":[{"scope":"user","installPath":"a","version":"9.9.9"}]}}'
 MSYS=winsymlinks:nativestrict ln -s "$case_dir/outside" "$case_dir/checkout/linkdir" 2>/dev/null
 if [[ -L "$case_dir/checkout/linkdir" ]] &&
   [[ -f "$case_dir/checkout/linkdir/.claude-plugin/plugin.json" ]]; then
-  out=$(env FLEET_STATE_INSTALLED_JSON="$case_dir/installed_plugins.json" \
-    FLEET_STATE_MARKETPLACES_JSON="$case_dir/known_marketplaces.json" \
-    FLEET_STATE_USER_SETTINGS="$case_dir/user_settings.json" \
-    bash "$SCRIPT" --marketplace market1 2>&1)
+  out=$(run_production "$case_dir" 2>&1)
   assert_eq "symlink escape: a manifest reached through a symlink out of the checkout yields null" \
     "null" "$(jq -r '.catalog_versions["evil@market1"]' <<<"$out" 2>/dev/null)"
-  out_ids=$(env FLEET_STATE_INSTALLED_JSON="$case_dir/installed_plugins.json" \
-    FLEET_STATE_MARKETPLACES_JSON="$case_dir/known_marketplaces.json" \
-    FLEET_STATE_USER_SETTINGS="$case_dir/user_settings.json" \
-    bash "$SCRIPT" --marketplace market1 --ids update-candidates-user 2>/dev/null)
+  out_ids=$(run_production "$case_dir" --ids update-candidates-user 2>/dev/null)
   assert_eq "symlink escape: the id is NOT withheld — it stays an update candidate" \
     "$(printf 'evil@market1\t9.9.9')" "$out_ids"
 else
@@ -1586,28 +1551,18 @@ rm -rf "$case_dir/checkout/linkdir"
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
-mkdir -p "$case_dir/checkout/.claude-plugin"
+seed_checkout_case "$case_dir"
 mkdir -p "$case_dir/checkout/realdir/.claude-plugin"
 write "$case_dir/checkout/realdir/.claude-plugin/plugin.json" '{"name": "good", "version": "9.9.9"}'
 write "$case_dir/checkout/.claude-plugin/marketplace.json" '{"plugins": [{"name": "good", "source": "./realdir"}]}'
-write "$case_dir/known_marketplaces.json" "$(
-  jq -cn --arg loc "$case_dir/checkout" '{market1: {source: {source: "github", repo: "example/market1"}, installLocation: $loc, lastUpdated: "2026-01-01T00:00:00Z"}}'
-)"
-write "$case_dir/user_settings.json" '{"enabledPlugins":{}}'
 write "$case_dir/installed_plugins.json" '{"version":1,"plugins":{"good@market1":[{"scope":"user","installPath":"a","version":"9.9.9"}]}}'
-out=$(env FLEET_STATE_INSTALLED_JSON="$case_dir/installed_plugins.json" \
-  FLEET_STATE_MARKETPLACES_JSON="$case_dir/known_marketplaces.json" \
-  FLEET_STATE_USER_SETTINGS="$case_dir/user_settings.json" \
-  bash "$SCRIPT" --marketplace market1 2>&1)
+out=$(run_production "$case_dir" 2>&1)
 assert_eq "containment control: an in-checkout real directory still resolves its version" \
   "9.9.9" "$(jq -r '.catalog_versions["good@market1"]' <<<"$out" 2>/dev/null)"
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
-write "$case_dir/known_marketplaces.json" '{
-  "market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"},
-  "market2": {"source": {"source": "github", "repo": "example/market2"}, "installLocation": "z2", "lastUpdated": "2026-01-01T00:00:00Z"}
-}'
+write "$case_dir/known_marketplaces.json" "$TWO_MARKETS_KNOWN"
 ARGS=(--marketplaces)
 out=$(run_state "$case_dir")
 rc=$?
@@ -1644,20 +1599,10 @@ assert_exit "--marketplaces with --ids: exit 2" 2 "$rc"
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
-write "$case_dir/known_marketplaces.json" '{
-  "market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"},
-  "market2": {"source": {"source": "github", "repo": "example/market2"}, "installLocation": "z2", "lastUpdated": "2026-01-01T00:00:00Z"}
-}'
+write "$case_dir/known_marketplaces.json" "$TWO_MARKETS_KNOWN"
 write "$case_dir/installed_plugins.json" '{"version":1,"plugins":{}}'
 write "$case_dir/user_settings.json" '{"enabledPlugins":{}}'
-mkdir -p "$case_dir/crlf-bin"
-REAL_JQ="$(command -v jq)"
-{
-  printf '#!/usr/bin/env bash\n'
-  printf 'set -o pipefail\n'
-  printf '"%s" "$@" | sed '"'"'s/\\r*$/\\r/'"'"'\n' "$REAL_JQ"
-} >"$case_dir/crlf-bin/jq"
-chmod +x "$case_dir/crlf-bin/jq"
+make_crlf_jq "$case_dir/crlf-bin"
 stub_probe=$(printf '{"a":"one"}' | PATH="$case_dir/crlf-bin:$PATH" jq -r '.a' | od -An -c | tr -s ' ')
 assert_contains "--marketplaces CR regression: stub jq really emits CRLF" "$stub_probe" 'o n e \r \n'
 ARGS=(--marketplaces)
@@ -1677,10 +1622,7 @@ CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
 proj_root="$case_dir/sample-repo"
 mkdir -p "$proj_root"
-write "$case_dir/known_marketplaces.json" '{
-  "market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"},
-  "market2": {"source": {"source": "github", "repo": "example/market2"}, "installLocation": "z2", "lastUpdated": "2026-01-01T00:00:00Z"}
-}'
+write "$case_dir/known_marketplaces.json" "$TWO_MARKETS_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}]}'
 write "$case_dir/catalog/market2.json" '{"plugins": [{"name": "beta"}]}'
 write "$case_dir/installed_plugins.json" '{"version":1,"plugins":{}}'
@@ -1704,11 +1646,7 @@ run_traced() {
   mkdir -p "$case_dir/proj"
   # shellcheck disable=SC2016  # PS4 must reach bash unexpanded: bash expands it per traced line
   write "$case_dir/ps4.env" 'PS4='\''+${BASHPID}+ '\'''
-  env \
-    FLEET_STATE_INSTALLED_JSON="$case_dir/installed_plugins.json" \
-    FLEET_STATE_MARKETPLACES_JSON="$case_dir/known_marketplaces.json" \
-    FLEET_STATE_USER_SETTINGS="$case_dir/user_settings.json" \
-    FLEET_STATE_CATALOG_DIR="$case_dir/catalog" \
+  fleet_env "$case_dir" \
     CLAUDE_PROJECT_DIR="$case_dir/proj" \
     BASH_ENV="$case_dir/ps4.env" \
     bash -x "$SCRIPT" "${ARGS[@]}" 2>"$trace"
@@ -1786,7 +1724,7 @@ write "$case_dir/installed_plugins.json" '{
     "delta@market1": [{"scope": "local", "projectPath": "<PROJECT_ROOT>/sample-repo", "installPath": "w", "version": "0.3.0"}]
   }
 }'
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}, {"name": "beta"}, {"name": "gamma"}, {"name": "delta"}]}'
 mkdir -p "$case_dir/sample-repo"
 ARGS=(--marketplace market1)
@@ -1865,12 +1803,13 @@ assert_eq "--from: current-project is unguarded and still names the whole set" \
 run_from_stdout_only() {
   local case_dir="$1"
   shift
-  env \
-    FLEET_STATE_INSTALLED_JSON="$case_dir/installed_plugins.json" \
-    FLEET_STATE_MARKETPLACES_JSON="$case_dir/known_marketplaces.json" \
-    FLEET_STATE_USER_SETTINGS="$case_dir/user_settings.json" \
-    FLEET_STATE_CATALOG_DIR="$case_dir/catalog" \
-    bash "$SCRIPT" "$@"
+  fleet_env "$case_dir" bash "$SCRIPT" "$@"
+}
+
+run_from_captured() {
+  out=$(run_from_stdout_only "$case_dir" "$@" 2>"$case_dir/stderr.txt")
+  rc=$?
+  err=$(<"$case_dir/stderr.txt")
 }
 
 CASE_NUM=$((CASE_NUM + 1))
@@ -1882,18 +1821,14 @@ cp "$prev_case_dir/catalog/market1.json" "$case_dir/catalog/"
 write "$case_dir/malformed.json" '{"marketplace": {"name": "market1"'
 write "$case_dir/envelope.json" '{"marketplaces": {"market1": {"marketplace": {"name": "market1"}, "installed": []}}}'
 
-out=$(run_from_stdout_only "$case_dir" --ids missing-enabled --from "$case_dir/absent.json" 2>/dev/null)
-rc=$?
+run_from_captured --ids missing-enabled --from "$case_dir/absent.json"
 assert_exit "--from: a missing report is exit 2" 2 "$rc"
 assert_eq "--from: a missing report leaves stdout empty" "" "$out"
-err=$(run_from_stdout_only "$case_dir" --ids missing-enabled --from "$case_dir/absent.json" 2>&1 >/dev/null)
 assert_contains "--from: the missing-report error names the file" "$err" "$case_dir/absent.json"
 
-out=$(run_from_stdout_only "$case_dir" --ids missing-enabled --from "$case_dir/malformed.json" 2>/dev/null)
-rc=$?
+run_from_captured --ids missing-enabled --from "$case_dir/malformed.json"
 assert_exit "--from: a malformed report is exit 2" 2 "$rc"
 assert_eq "--from: a malformed report leaves stdout empty" "" "$out"
-err=$(run_from_stdout_only "$case_dir" --ids missing-enabled --from "$case_dir/malformed.json" 2>&1 >/dev/null)
 assert_contains "--from: the malformed-report error names the file" "$err" "$case_dir/malformed.json"
 
 out=$(run_from_stdout_only "$case_dir" --ids missing-enabled --from "$case_dir/envelope.json" 2>/dev/null)
@@ -1901,18 +1836,14 @@ rc=$?
 assert_exit "--from: an --all envelope is refused, not projected to empty" 2 "$rc"
 assert_eq "--from: the refused envelope leaves stdout empty" "" "$out"
 
-out=$(run_from_stdout_only "$case_dir" --all --ids missing-enabled --from "$case_dir/report.json" 2>/dev/null)
-rc=$?
+run_from_captured --all --ids missing-enabled --from "$case_dir/report.json"
 assert_exit "--from: combined with --all is exit 2" 2 "$rc"
 assert_eq "--from: the --all rejection leaves stdout empty" "" "$out"
-err=$(run_from_stdout_only "$case_dir" --all --ids missing-enabled --from "$case_dir/report.json" 2>&1 >/dev/null)
 assert_contains "--from: the --all rejection names --all" "$err" "cannot be combined with --all"
 
-out=$(run_from_stdout_only "$case_dir" --all --from "$case_dir/report.json" 2>/dev/null)
-rc=$?
+run_from_captured --all --from "$case_dir/report.json"
 assert_exit "--from: --all without --ids is still exit 2" 2 "$rc"
 assert_eq "--from: that rejection leaves stdout empty" "" "$out"
-err=$(run_from_stdout_only "$case_dir" --all --from "$case_dir/report.json" 2>&1 >/dev/null)
 assert_contains "--from: its own --all rejection names --from" "$err" "--from cannot be combined with --all"
 
 out=$(run_from_stdout_only "$case_dir" --from "$case_dir/report.json" 2>/dev/null)
@@ -1935,11 +1866,9 @@ assert_exit "--from: combined with --marketplaces is exit 2" 2 "$rc"
 
 CASE_NUM=$((CASE_NUM + 1))
 write "$case_dir/incomplete.json" '{"marketplace":{"name":"m"},"installed":[]}'
-out=$(run_from_stdout_only "$case_dir" --ids missing-enabled --from "$case_dir/incomplete.json" 2>/dev/null)
-rc=$?
+run_from_captured --ids missing-enabled --from "$case_dir/incomplete.json"
 assert_exit "--from: an incomplete report is exit 2, not an empty exit 0" 2 "$rc"
 assert_eq "--from: the incomplete report leaves stdout empty" "" "$out"
-err=$(run_from_stdout_only "$case_dir" --ids missing-enabled --from "$case_dir/incomplete.json" 2>&1 >/dev/null)
 assert_contains "--from: the incomplete-report error names the file" "$err" "$case_dir/incomplete.json"
 assert_contains "--from: the incomplete-report error names the missing field" "$err" ".missing_from_enabled"
 
@@ -1951,11 +1880,9 @@ assert_eq "--from: that rejection leaves stdout empty" "" "$out"
 
 write "$case_dir/no-catalog-versions.json" '{"marketplace":{"name":"m"},"installed":[]}'
 for sel in update-candidates-user update-candidates-project downgrade-candidates; do
-  out=$(run_from_stdout_only "$case_dir" --ids "$sel" --from "$case_dir/no-catalog-versions.json" 2>/dev/null)
-  rc=$?
+  run_from_captured --ids "$sel" --from "$case_dir/no-catalog-versions.json"
   assert_exit "--from: $sel without .catalog_versions is exit 2" 2 "$rc"
   assert_eq "--from: $sel leaves stdout empty on that rejection" "" "$out"
-  err=$(run_from_stdout_only "$case_dir" --ids "$sel" --from "$case_dir/no-catalog-versions.json" 2>&1 >/dev/null)
   assert_contains "--from: the $sel error names .catalog_versions" "$err" ".catalog_versions"
 done
 out=$(run_from_stdout_only "$case_dir" --ids installed-user --from "$case_dir/no-catalog-versions.json" 2>/dev/null)
@@ -2005,7 +1932,7 @@ write "$case_dir/installed_plugins.json" "{
                     {\"scope\": \"project\", \"projectPath\": \"$case_dir/evil\", \"installPath\": \"x\", \"version\": \"0.1.0\"}]
   }
 }"
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "t"}, {"name": "f"}, {"name": "o"}, {"name": "n"}]}'
 ARGS=(--marketplace market1)
 out=$(run_state "$case_dir")
@@ -2169,7 +2096,7 @@ write "$case_dir/cur/.claude/settings.json" '{"enabledPlugins": {"a@market1": tr
 write "$case_dir/catalog/market1/a/.claude-plugin/plugin.json" '{"version": "2.0.0"}'
 write "$case_dir/catalog/market1/b/.claude-plugin/plugin.json" '{"version": "1.0.0"}'
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "a", "source": "./a"}, {"name": "b", "source": "./b"}, {"name": "c", "source": {"source": "github", "repo": "x/c"}}]}'
-write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
+write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/user_settings.json" '{"enabledPlugins": {"a@market1": true}}'
 write "$case_dir/installed_plugins.json" "{\"version\": 2, \"plugins\": {
   \"a@market1\": [

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/coupling/skills/reduce/scripts/repo_specs.py
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -131,6 +132,11 @@ assert_exit "E1: one repository is a usage error" 2 $?
 OUT=$(cd "$WEB" && ccc "api=" "$(host_path "$API")" 2>/dev/null)
 assert_exit "E2: empty path in label=path spec exits 2 with fewer than 2 readable repos" 2 $?
 assert_contains "E3: empty path in label=path spec reports not-a-repository gap" "$(row gap "$OUT")" $'gap\tnot-a-repository\tapi\t'
+
+printf 'a\n\xff\n' >"$TEST_TMPDIR/latin1.txt"
+ERR=$(ccc --repos-from "$(host_path "$TEST_TMPDIR/latin1.txt")" 2>&1)
+assert_exit "E4: a --repos-from file that is not UTF-8 exits 2" 2 $?
+assert_not_contains "E4: no traceback" "$ERR" "Traceback"
 
 CRED=$(new_repo cred-repo)
 git -C "$CRED" remote set-url origin "https://ghp_secret@git.example.com/repo.git"

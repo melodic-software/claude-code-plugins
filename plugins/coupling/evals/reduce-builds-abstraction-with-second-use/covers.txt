@@ -1,0 +1,3 @@
+skills/reduce/SKILL.md#The model
+skills/reduce/SKILL.md#Workflow
+skills/reduce/reference/remediations.md

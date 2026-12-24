@@ -40,6 +40,18 @@ skip_case() {
   printf 'SKIP: %s\n' "$1" >&2
 }
 
+git_test_init() {
+  local dir="$1"
+  shift
+  git init "$@" "$dir" >/dev/null 2>&1 || return
+  git -C "$dir" config user.email t@example.com
+  git -C "$dir" config user.name Test
+}
+
+assert_eq() {
+  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$2" "$3"; fi
+}
+
 assert_exit() {
   if [[ "$3" == "$2" ]]; then
     pass "$1"

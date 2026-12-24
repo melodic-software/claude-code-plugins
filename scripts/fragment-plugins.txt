@@ -76,7 +76,6 @@ plugin-diagnostics
 plugin-profiles
 plugin-quality
 powershell-format
-pr-pipeline
 prototype
 python-format
 rate-limits

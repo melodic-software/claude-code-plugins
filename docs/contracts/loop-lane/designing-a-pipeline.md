@@ -17,7 +17,7 @@ A question the plan or PR body cannot answer is a gap to close before the build 
 
 ## Versioning
 
-This contract is versioned in [`CHANGELOG.md`](CHANGELOG.md). A change to the topology, the
+This contract is versioned in git history. A change to the topology, the
 escalation contract, the tier vocabulary, or any loop-layer invariant is a major bump; additive
 guidance is a minor bump.
 

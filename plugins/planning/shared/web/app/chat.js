@@ -64,7 +64,7 @@ export function initChat(ctx) {
     requestAnimationFrame(() => { const li = mList._map?.get(id); if (li) { li.scrollIntoView({ block: "center" }); mStick = false; ring(li); } });
   }
   const mPin = new ResizeObserver(() => { if (ui.chatOpen && mStick && mGap() > 0) mScroll.scrollTop = mScroll.scrollHeight; });
-  mPin.observe(mScroll); mPin.observe(mList); ctx.offs.push(() => mPin.disconnect());
+  mPin.observe(mScroll); mPin.observe(mList);
 
   const mTyping = E("div", "vf-mtyping"), mTypingTxt = E("span");
   mTyping.append(dots(), mTypingTxt);

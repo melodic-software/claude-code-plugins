@@ -71,6 +71,14 @@ test_helpers::contract_lane() {
     fi
   }
 
+  lacks() {
+    if [[ "$last_out" != *"$1"* ]]; then
+      pass "$2"
+    else
+      fail "$2 — output was: $last_out"
+    fi
+  }
+
   contract_report() {
     echo
     if [[ $fails -eq 0 ]]; then

@@ -56,8 +56,8 @@ files that gained lines; with paths, only those of them that gained lines.
 A file whose first 10 lines hold a comment or docstring line matching a line of the plugin's
 scripts/generated-marker.ere (sync-managed, @generated, or a whole-file "do not edit"
 notice) gets a "Note: upstream" line before its summary. Exit: 0 on audit, 2 on
-unknown arguments, a missing --exclude-from file, a non-directory --repo, or a
-base added-lines.sh refuses.
+unknown arguments, a missing --paths-file or --exclude-from file, a non-directory
+--repo, or a base added-lines.sh refuses.
 EOF
 }
 
@@ -125,6 +125,10 @@ fi
 if [[ -n "$PATHS_FILE" ]]; then
   cr_resolve_arg_path "$PATHS_FILE"
   PATHS_FILE="$REPLY"
+  if [[ ! -r "$PATHS_FILE" || -d "$PATHS_FILE" ]]; then
+    echo "detect.sh: --paths-file file not found: $PATHS_FILE" >&2
+    exit 2
+  fi
 fi
 if [[ -n "$EXCLUDE_FILE" ]]; then
   cr_resolve_arg_path "$EXCLUDE_FILE"

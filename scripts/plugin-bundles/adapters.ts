@@ -190,11 +190,16 @@ interface GitExecResult {
   readonly stderr: string;
 }
 
-function execGit(rootDir: string, args: readonly string[]): GitExecResult {
+function execGit(
+  rootDir: string,
+  args: readonly string[],
+  input?: string,
+): GitExecResult {
   const result = spawnSync("git", [...args], {
     cwd: rootDir,
-    maxBuffer: 64 * 1024 * 1024,
-    stdio: ["ignore", "pipe", "pipe"],
+    input,
+    maxBuffer: 256 * 1024 * 1024,
+    stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
   });
   if (result.error) {
     throw new Error(`git ${args[0] ?? ""} failed to spawn: ${result.error.message}`);
@@ -204,6 +209,29 @@ function execGit(rootDir: string, args: readonly string[]): GitExecResult {
     stdout: result.stdout ?? Buffer.alloc(0),
     stderr: (result.stderr ?? Buffer.alloc(0)).toString("utf8").trim(),
   };
+}
+
+function parseCatFileBatchOutput(buf: Buffer, target: Map<string, Uint8Array>): void {
+  let offset = 0;
+  while (offset < buf.length) {
+    const nl = buf.indexOf(0x0a, offset);
+    if (nl === -1) {
+      break;
+    }
+    const header = buf.subarray(offset, nl).toString("utf8");
+    offset = nl + 1;
+    if (header.endsWith(" missing")) {
+      continue;
+    }
+    const parts = header.split(" ");
+    const oid = parts[0] ?? "";
+    const size = Number.parseInt(parts[2] ?? "", 10);
+    if (!oid || Number.isNaN(size) || size < 0 || offset + size > buf.length) {
+      throw new Error(`Unexpected git cat-file --batch header: "${header}"`);
+    }
+    target.set(oid, new Uint8Array(buf.subarray(offset, offset + size)));
+    offset += size + 1;
+  }
 }
 
 function parseLsTreeOutput(raw: Buffer): readonly GitTreeEntry[] {
@@ -283,6 +311,20 @@ export function createNodeGitPort(rootDir: string): GitPort {
         throw new Error(`git cat-file failed for "${ref}:${relPath}": ${res.stderr}`);
       }
       return new Uint8Array(res.stdout);
+    },
+    readBlobsByOid(oids: readonly string[]): ReadonlyMap<string, Uint8Array> {
+      const unique = [...new Set(oids.filter((oid) => oid.length > 0))];
+      const blobs = new Map<string, Uint8Array>();
+      const chunkSize = 2000;
+      for (let i = 0; i < unique.length; i += chunkSize) {
+        const chunk = unique.slice(i, i + chunkSize);
+        const res = execGit(normalizedRoot, ["cat-file", "--batch"], `${chunk.join("\n")}\n`);
+        if (res.status !== 0) {
+          throw new Error(`git cat-file --batch failed: ${res.stderr}`);
+        }
+        parseCatFileBatchOutput(res.stdout, blobs);
+      }
+      return blobs;
     },
   };
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -52,7 +52,9 @@ const skillBody = ({ name = "formal-lock", drop = [], run = RUN, head = true, de
 const syncYaml = (commit, { covers = ["src/lock.js"], extra = "", command = RUN, seeded = commit } = {}) =>
   `checks:\n  - id: one-holder\n    covers:\n${covers.map((c) => `      - ${c}\n`).join("")}    commit: ${commit}\n    command: ${command}\n    seeded_break:\n      change: the held check removed\n      caught: true\n      commit: ${seeded}\n${extra}outside_model: []\n`;
 
-const repo = ({ skill = {}, sync = {}, conventions } = {}) => {
+let base;
+const codeRepo = () => {
+  if (base) return base;
   const root = mkdtempSync(join(tmpdir(), "fv-check-"));
   temps.push(root);
   git(root, "init", "-q", "-b", "main");
@@ -60,7 +62,20 @@ const repo = ({ skill = {}, sync = {}, conventions } = {}) => {
   write(root, "src/util/a.js", "export const a = 1;\n");
   git(root, "add", "-A");
   git(root, "commit", "-q", "-m", "code");
-  const commit = git(root, "rev-parse", "HEAD");
+  base = { root, commit: git(root, "rev-parse", "HEAD") };
+  return base;
+};
+
+const commitSync = (root, body, message) => {
+  write(root, ".claude/skills/formal-lock/sync.yaml", body);
+  git(root, "commit", "-q", "-am", message);
+};
+
+const repo = ({ skill = {}, sync = {}, conventions } = {}) => {
+  const root = mkdtempSync(join(tmpdir(), "fv-check-"));
+  temps.push(root);
+  const { root: code, commit } = codeRepo();
+  cpSync(code, root, { recursive: true });
   if (skill !== null) write(root, ".claude/skills/formal-lock/SKILL.md", skillBody(skill));
   if (sync !== null) write(root, ".claude/skills/formal-lock/sync.yaml", typeof sync === "string" ? sync : syncYaml(sync.commit ?? commit, sync));
   if (skill !== null) write(root, ".claude/skills/formal-lock/model/Lock.tla", "---- MODULE Lock ----\n====\n");
@@ -118,11 +133,17 @@ test("a sync.yaml that does not parse fails", () => {
 
 test("a sync.yaml entry without seeded_break fails", () => {
   const { root, commit } = repo();
-  write(root, ".claude/skills/formal-lock/sync.yaml", `checks:\n  - id: one-holder\n    covers: [src/lock.js]\n    commit: ${commit}\n    command: ${RUN}\n`);
-  git(root, "commit", "-q", "-am", "drop the break");
+  commitSync(root, `checks:\n  - id: one-holder\n    covers: [src/lock.js]\n    commit: ${commit}\n    command: ${RUN}\n`, "drop the break");
   const r = check(root);
   assert.equal(r.code, 1, r.out);
   assert.match(r.fails.join("\n"), /seeded_break: missing/);
+});
+
+test("a sync.yaml entry whose keys are null reports each key once, as missing", () => {
+  const keys = ["id", "covers", "commit", "command", "seeded_break"];
+  const r = check(repo({ sync: `checks:\n  - ${keys.map((k) => `${k}: null`).join("\n    ")}\n` }).root);
+  assert.equal(r.code, 1, r.out);
+  assert.deepEqual(r.fails, keys.map((k) => `FAIL "formal-lock": sync.yaml: checks[0]: ${k}: missing`));
 });
 
 test("a sync.yaml commit that is not a full commit id fails", () => {
@@ -145,8 +166,7 @@ test("a sync commit that is not an ancestor of HEAD fails", () => {
   git(root, "commit", "-q", "-m", "side");
   const side = git(root, "rev-parse", "HEAD");
   git(root, "checkout", "-q", "main");
-  write(root, ".claude/skills/formal-lock/sync.yaml", syncYaml(side));
-  git(root, "commit", "-q", "-am", "point at the side branch");
+  commitSync(root, syncYaml(side), "point at the side branch");
   const r = check(root);
   assert.equal(r.code, 1, r.out);
   assert.match(r.fails.join("\n"), /is not an ancestor of HEAD/);
@@ -170,8 +190,7 @@ test("with --default-ref, sync and seeded-break commits on the default branch pa
 
 test("with --default-ref, a sync commit only on the feature branch fails", () => {
   const { root, feature } = branchOnly();
-  write(root, ".claude/skills/formal-lock/sync.yaml", syncYaml(feature));
-  git(root, "commit", "-q", "-am", "sync at the feature commit");
+  commitSync(root, syncYaml(feature), "sync at the feature commit");
   const r = check(root, "--default-ref", "main");
   assert.equal(r.code, 1, r.out);
   assert.match(r.fails.join("\n"), /sync commit [0-9a-f]{40} is not on the default branch "main"; a squash or rebase merge will discard it/);
@@ -180,8 +199,7 @@ test("with --default-ref, a sync commit only on the feature branch fails", () =>
 
 test("with --default-ref, a seeded-break commit only on the feature branch fails", () => {
   const { root, commit, feature } = branchOnly();
-  write(root, ".claude/skills/formal-lock/sync.yaml", syncYaml(commit, { seeded: feature }));
-  git(root, "commit", "-q", "-am", "break at the feature commit");
+  commitSync(root, syncYaml(commit, { seeded: feature }), "break at the feature commit");
   const r = check(root, "--default-ref", "main");
   assert.equal(r.code, 1, r.out);
   assert.deepEqual(r.fails, [`FAIL "formal-lock": check "one-holder": seeded-break commit ${feature} is not on the default branch "main"; a squash or rebase merge will discard it`]);
@@ -189,15 +207,13 @@ test("with --default-ref, a seeded-break commit only on the feature branch fails
 
 test("without --default-ref, a feature-branch sync commit still passes", () => {
   const { root, feature } = branchOnly();
-  write(root, ".claude/skills/formal-lock/sync.yaml", syncYaml(feature));
-  git(root, "commit", "-q", "-am", "sync at the feature commit");
+  commitSync(root, syncYaml(feature), "sync at the feature commit");
   assert.equal(check(root).code, 0);
 });
 
 test("a --default-ref that does not resolve warns once and skips the check", () => {
   const { root, feature } = branchOnly();
-  write(root, ".claude/skills/formal-lock/sync.yaml", syncYaml(feature));
-  git(root, "commit", "-q", "-am", "sync at the feature commit");
+  commitSync(root, syncYaml(feature), "sync at the feature commit");
   const r = check(root, "--default-ref", "refs/remotes/origin/nope");
   assert.equal(r.code, 0, r.out);
   assert.deepEqual(r.warns, ['WARN "default-ref": "refs/remotes/origin/nope" does not resolve to a commit here; the default-branch check is skipped']);
@@ -412,8 +428,7 @@ test("a folder name holding a line break prints on one line", () => {
 for (const bad of ["../escape.tla", "/abs/model.tla", "model/../../up.tla"]) {
   test(`an outside_model entry ${bad} fails`, () => {
     const { root, commit } = repo();
-    write(root, ".claude/skills/formal-lock/sync.yaml", syncYaml(commit).replace("outside_model: []", `outside_model:\n  - ${bad}`));
-    git(root, "commit", "-q", "-am", "outside model");
+    commitSync(root, syncYaml(commit).replace("outside_model: []", `outside_model:\n  - ${bad}`), "outside model");
     const r = check(root);
     assert.equal(r.code, 1, r.out);
     assert.match(r.fails.join("\n"), /outside_model: .* must be a repository-relative path/);
@@ -422,8 +437,7 @@ for (const bad of ["../escape.tla", "/abs/model.tla", "model/../../up.tla"]) {
 
 test("a repository-relative outside_model entry passes", () => {
   const { root, commit } = repo();
-  write(root, ".claude/skills/formal-lock/sync.yaml", syncYaml(commit).replace("outside_model: []", "outside_model:\n  - src/harness.js"));
-  git(root, "commit", "-q", "-am", "outside model");
+  commitSync(root, syncYaml(commit).replace("outside_model: []", "outside_model:\n  - src/harness.js"), "outside model");
   assert.equal(check(root).code, 0);
 });
 
@@ -451,6 +465,15 @@ test("frontmatter without a description fails", () => {
   const r = check(repo({ skill: { description: false } }).root);
   assert.equal(r.code, 1, r.out);
   assert.deepEqual(r.fails, ['FAIL "formal-lock": frontmatter: description: missing']);
+});
+
+test("a sync commit whose files git cannot read fails instead of passing as unchanged", () => {
+  const { root, commit } = repo();
+  const tree = git(root, "rev-parse", `${commit}^{tree}`);
+  rmSync(join(root, ".git", "objects", tree.slice(0, 2), tree.slice(2)), { force: true });
+  const r = check(root);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.fails.join("\n"), /git could not compare sync commit/);
 });
 
 test("git runs with lazy fetching off", () => {

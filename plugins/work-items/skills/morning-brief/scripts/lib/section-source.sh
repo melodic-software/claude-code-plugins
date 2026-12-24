@@ -16,7 +16,7 @@ declare -A SECTION_PARSE_ERR=()
 declare -A SECTION_REST_MSG=()
 declare -A SECTION_DISABLED=()
 
-# shellcheck disable=SC2034  # output variable read by callers of resolve_source/resolve_section
+# shellcheck disable=SC2034  # output variable read by callers of resolve_section
 RESOLVED_SOURCE=""
 
 register_section_source() {
@@ -98,15 +98,18 @@ _validate_source_json() {
   return 0
 }
 
-resolve_source() {
-  local section="$1" override="$2" gql_fn="$3" rest_fn="$4" out="$5"
+resolve_section() {
+  local section="$1" out="$2"
+  local override="${SECTION_OVERRIDE[$section]:-}"
+  local gql_fn="${SECTION_GQL_FN[$section]:-}"
+  local rest_fn="${SECTION_REST_FN[$section]:-}"
   local expected_type="${SECTION_TYPE[$section]:-array}"
   local parse_err="${SECTION_PARSE_ERR[$section]:-could not parse the $section data}"
   local rest_msg="${SECTION_REST_MSG[$section]:-$section needs GraphQL, which this session does not serve}"
   local no_repo_flag="${SECTION_NO_REPO_FLAG[$section]:-}"
   local repo_only="${SECTION_REPO_ONLY[$section]:-0}"
   local src="" err="" rc=0
-  # shellcheck disable=SC2034  # output variable read by callers of resolve_source/resolve_section
+  # shellcheck disable=SC2034  # output variable read by callers of resolve_section
   RESOLVED_SOURCE=""
 
   if [[ -n "$override" ]]; then
@@ -159,16 +162,7 @@ resolve_source() {
     rc=$?
     ((rc == 0)) || return "$rc"
   fi
-  # shellcheck disable=SC2034  # output variable read by callers of resolve_source/resolve_section
+  # shellcheck disable=SC2034  # output variable read by callers of resolve_section
   RESOLVED_SOURCE="$src"
   return 0
-}
-
-resolve_section() {
-  local section="$1" out="$2"
-  resolve_source "$section" \
-    "${SECTION_OVERRIDE[$section]:-}" \
-    "${SECTION_GQL_FN[$section]:-}" \
-    "${SECTION_REST_FN[$section]:-}" \
-    "$out"
 }

@@ -181,5 +181,4 @@ printf '%s\n' 'stamp_expiry_days: 5' >"$NONREPO/docs/conventions/attribution.yam
 cfg_layers_init "$NONREPO"
 assert_eq "a non-repo root has no team layer" "${#CFG_LAYERS[@]}" "0"
 
-printf '\nPassed: %s  Failed: %s\n' "$((CASE_NUM - FAILED))" "$FAILED"
-[[ "$FAILED" -eq 0 ]]
+finish

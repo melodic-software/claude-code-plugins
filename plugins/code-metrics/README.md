@@ -27,8 +27,8 @@ Languages are detected from file extensions (TypeScript/JavaScript, Python, Bash
 complexity language is deferred and reported as such). Every other text file, markdown, JSON, YAML,
 PowerShell, a `Makefile`, lands in the catch-all `other` language, which carries a line count and
 nothing else: `audit size` measures it, and every other measure reports it as not applicable.
-When the consuming repository tracks `docs/conventions/ecosystems/<language>.yaml` files, their `globs`
-override the bundled map for that language. Two scopes are first-class: the default is the change,
+When the consuming repository tracks `docs/conventions/ecosystems/<language>.yaml` files, or its
+organization's `<language>.org.yaml` files beneath them, their `globs` override the bundled map for that language. Two scopes are first-class: the default is the change,
 files that differ from the merge-base with the default branch plus uncommitted and untracked
 files, and `--all` is the whole tree (every tracked or untracked-but-not-ignored file); explicit
 paths narrow either. Nothing depends on a framework, a build system, or the publisher.
@@ -49,16 +49,19 @@ paths narrow either. Nothing depends on a framework, a build system, or the publ
 | `scc` | comment-aware line counts, every language | `go install github.com/boyter/scc/v4@latest`, `brew install scc`, or a release binary |
 | `lizard` | cyclomatic complexity and function ranges for TypeScript/JavaScript, Python, Go | `pip install lizard` or `pipx install lizard` |
 | `radon` | Python cyclomatic complexity, Halstead, function ranges | `pip install radon` |
-| `eslint` with the core `complexity` rule | TypeScript/JavaScript cyclomatic complexity when ESLint is wired | `npm install --save-dev eslint` |
-| `eslint-plugin-sonarjs` | TypeScript/JavaScript cognitive complexity | `npm install --save-dev eslint eslint-plugin-sonarjs` |
+| `eslint` with the core `complexity` rule | TypeScript/JavaScript cyclomatic complexity when ESLint is wired | `npm install -g eslint` |
+| `eslint-plugin-sonarjs` | TypeScript/JavaScript cognitive complexity | `npm install -g eslint`, and `npm install --save-dev eslint-plugin-sonarjs` in the repository |
 | `gocyclo`, `gocognit` | Go cyclomatic and cognitive complexity | `go install github.com/fzipp/gocyclo/cmd/gocyclo@latest`, `go install github.com/uudashr/gocognit/cmd/gocognit@latest` |
 | `shellmetrics` | Bash cyclomatic complexity | one POSIX shell script from github.com/shellspec/shellmetrics, placed on `PATH` |
 | `multimetric` | Halstead difficulty in every language; Bash cyclomatic as a labeled approximation | `pip install multimetric` |
-| `jscpd` | duplication in every language | `npm install -g jscpd`, or a devDependency |
+| `jscpd` | duplication in every language | `npm install -g jscpd` |
 | `dupl` | Go duplication | `go install github.com/mibk/dupl@latest` |
 | PMD CPD | duplication for the non-shell languages when `jscpd` is absent | the PMD 7 distribution or `brew install pmd` (needs a JVM) |
-| `type-coverage` | TypeScript type coverage; needs a resolvable `typescript` in the project | `npm install --save-dev type-coverage typescript` |
+| `type-coverage` | TypeScript type coverage; needs a resolvable `typescript` in the project | `npm install -g type-coverage typescript`, and `npm install --save-dev typescript` in the repository |
 | `mypy` | Python `Any`-expression report | `pip install mypy`, `pipx install mypy`, or `uv tool install mypy` |
+
+A copy of `eslint`, `jscpd` or `type-coverage` in the audited repository's `node_modules` runs only
+when you allow it: see [The repository's own tools](reference/config.md#the-repositorys-own-tools).
 
 Python has no maintained cognitive-complexity collector and Bash has none for cognitive
 complexity or function ranges; those rows report `unavailable` with the validation date, and the
@@ -82,8 +85,8 @@ Every key has a bundled default
 opinionated default is `scope.exclude`, which drops `node_modules`, `vendor`, `dist`, and `build`
 directories at any depth and reports what it dropped, and a team file that sets the key replaces
 the list whole. The consumer's
-`docs/conventions/ecosystems/<language>.yaml` files, when tracked, override language detection with their `globs`
-and `enabled`. References ship with their provenance: cyclomatic 20 cites ISO/IEC 5055:2021
+`docs/conventions/ecosystems/<language>.yaml` files, over its organization's `<language>.org.yaml`
+files, override language detection with their `globs` and `enabled` when tracked. References ship with their provenance: cyclomatic 20 cites ISO/IEC 5055:2021
 §8.2.117; the 1000-line file default is the plugin's own number and says so. Files are written in
 a documented YAML subset (block style, flow sequences of scalars, no flow mappings). Every key:
 `reference/config.md`; `/code-metrics:setup` writes the team layer and probes the collectors.

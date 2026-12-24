@@ -1,4 +1,4 @@
-import { KIND_REQ, RSTAT, RSTAT_SELF, newTab, sync } from "./dom-utils.js";
+import { KIND_REQ, RSTAT, RSTAT_SELF, newTab, setKids, sync } from "./dom-utils.js";
 
 export function initAskPanel(ctx) {
   const {
@@ -276,11 +276,11 @@ export function initAskPanel(ctx) {
   function fillReq(li, r) {
     const k = li._k, q = qById(r.qid), failed = r.status === "failed", running = r.status === "running" || failed, editing = ui.reqEditing.has(r.id) && !running;
     li._r = r;
-    const kindName = r.kind === "ask" ? "Ask Claude" : "Research";
+    const kindName = r.kind === "ask" ? "Ask Claude" : KIND_REQ[r.kind] || "Research";
     k.kind.textContent = kindName;
     k.kind.className = "vf-chip " + (r.kind === "ask" ? "vf-chip-quiet" : "vf-chip-accent");
     k.qref.textContent = qTitle(q) || r.qid || `${GEN_LABEL}: ${GEN_Q.text}`;
-    k.who.replaceChildren(...whoLine(r.cid, r.name, r.ts));
+    setKids(k.who, whoLine(r.cid, r.name, r.ts));
     k.status.textContent = failed ? `Failed${r.reason ? `: ${r.reason}` : ""}` : running ? `Running, ${Core.span(r.ts) ? "asked " + since(r.ts) : "just started"}` : "";
     k.status.hidden = !running;
     k.status.classList.toggle("vf-rstat-fail", failed);

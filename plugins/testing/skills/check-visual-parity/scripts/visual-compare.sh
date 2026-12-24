@@ -279,8 +279,22 @@ default_ref() {
   printf '%s' "$ref"
 }
 
+conv_home() {
+  local root="$1" rc=0
+  shift
+  CONV="$(bash "${PCV%/scripts/*}/lib/resolve-convention-home.sh" --root "$root" "$@" 2>/dev/null)" || rc=$?
+  case "$rc" in
+    0) CONV="${CONV//$'\r'/}" ;;
+    1 | 4 | 5) CONV=docs/conventions ;;
+    *)
+      warn "the convention-home pointer in $root${2:+ at $2} does not resolve (resolve-convention-home.sh exit $rc); reading no layer under it"
+      CONV=""
+      ;;
+  esac
+}
+
 cmd_config() {
-  local repo="" user="" ref team_name file personal i cap=0 v=0 n=default team_reason="" reason=""
+  local repo="" user="" ref team_name file tree_home i cap=0 v=0 n=default team_reason="" reason=""
   while (($#)); do
     case "$1" in
       --repo)
@@ -302,21 +316,23 @@ cmd_config() {
   [[ -d "$repo" ]] || err "--repo is not a directory: $repo"
   repo="$(cd -- "$repo" && pwd -P)" || err "cannot enter --repo: $repo"
 
-  file="docs/conventions/testing.yaml"
+  conv_home "$repo"
+  tree_home="$CONV"
   if git -C "$repo" remote get-url origin >/dev/null 2>&1; then
     ref="$(default_ref "$repo")"
     if [[ -n "$ref" ]]; then
       team_name="team (origin default branch)"
-      read_layer team "$team_name: $ref:$file" "$repo" "$file" --ref "$ref"
+      conv_home "$repo" --ref "$ref"
+      file="$CONV/testing.yaml"
+      [[ -z "$CONV" ]] || read_layer team "$team_name: $ref:$file" "$repo" "$file" --ref "$ref"
     else
       warn "origin has no default branch ref (run git remote set-head origin --auto); the team layer is not read"
     fi
   else
     team_name="team (working tree, no origin)"
-    read_tree_layer team "$repo/$file" "$repo"
+    [[ -z "$tree_home" ]] || read_tree_layer team "$repo/$tree_home/testing.yaml" "$repo"
   fi
-  personal="$repo/docs/conventions/testing.local.yaml"
-  read_tree_layer personal-override "$personal" "$repo"
+  [[ -z "$tree_home" ]] || read_tree_layer personal-override "$repo/$tree_home/testing.local.yaml" "$repo"
   # An unrendered ${user_config.pixel_tolerance}, or an empty one, is unset.
   # shellcheck disable=SC2016 # the placeholder's opening is literal text
   if [[ -n "$user" && "$user" != '${'* ]]; then

@@ -6,7 +6,7 @@ set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOOK="$HOOK_DIR/stale-path-verify.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=guardrails-test-helpers.sh
@@ -500,6 +500,10 @@ parity "dispatched parity: surviving path" 'See `docs/real.md` here.' 0 ""
 parity "dispatched parity: renamed-away path" 'Run `tools/legacy-emit.sh` to build.' 0 \
   "  tools/legacy-emit.sh"
 
+load_spv_functions() {
+  source "$HOOK_DIR/hook-json.sh"
+  eval "$(sed -n '/^# shellcheck disable=SC2329 # reached through/,/^spv_tokens() {/{/^spv_tokens() {/!p;}' "$HOOK")"
+}
 TWIN_CASES=(
   'See `docs/gone.md` and `a b` here' '``x`' 'a`b`c`d' '`unclosed docs/gone.md' '````' '` `'
   $'line one `x.md`\r\nline two `y.md`\r\n' $'\t`tab.md`\t\n   \n\t\n' $'v\vf\f`z.md`'
@@ -507,8 +511,7 @@ TWIN_CASES=(
   'a\b `c:\d` "q" (p) [s] {c} $v ~h' "$(printf '%s\n' {1..45} | sed 's/.*/fix `docs\/gone.md` n&/')" # portability-ok: \b is literal text in a single-quoted test string, not a grep word boundary
 )
 TWIN_OUT=$(
-  source "$HOOK_DIR/hook-json.sh"
-  eval "$(sed -n '/^# shellcheck disable=SC2329 # reached through/,/^spv_tokens() {/{/^spv_tokens() {/!p;}' "$HOOK")"
+  load_spv_functions
   SPV_OUT=()
   lines() { ((${#SPV_OUT[@]})) && printf '%s\n' "${SPV_OUT[@]}"; }
   # shellcheck disable=SC2030  # subshell-local loop variable inside $()
@@ -558,8 +561,7 @@ printf 'foo éfoo fooé foo_bar foo\r\n\xfffoo\xff 9foo foo9 _foo x.foo foo-x\n%
   "$(printf 'w%.0s ' {1..6000})" >"$OCC_FILE"
 # spellchecker:on
 OCC_OUT=$(
-  source "$HOOK_DIR/hook-json.sh"
-  eval "$(sed -n '/^# shellcheck disable=SC2329 # reached through/,/^spv_tokens() {/{/^spv_tokens() {/!p;}' "$HOOK")"
+  load_spv_functions
   for loc in C.UTF-8 C; do
     # shellcheck disable=SC2030  # subshell-local loop variable inside $()
     for a in foo foo_bar 9foo foo9 _foo x w S3MARKb; do
@@ -587,8 +589,7 @@ END { print n + 0 }'
 FIXED_FILE="$REPO/fixed-occ.txt"
 printf 'docs/docs/docs\ndocs/old.md and docs/old.md\né docs/old.md\nsee docs/docs\n' >"$FIXED_FILE"
 FIXED_OUT=$(
-  source "$HOOK_DIR/hook-json.sh"
-  eval "$(sed -n '/^# shellcheck disable=SC2329 # reached through/,/^spv_tokens() {/{/^spv_tokens() {/!p;}' "$HOOK")"
+  load_spv_functions
   for loc in C.UTF-8 C; do
     for a in 'docs/docs' 'docs/old.md' 'docs/docs/docs' 'nope'; do
       want=$(HOOK_ANCHOR="$a" LC_ALL=$loc awk "$FIXED_WALK" "$FIXED_FILE" 2>/dev/null)
@@ -611,34 +612,32 @@ mkdir -p "$SPV_GIT_SHIM"
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >>%q\nexec %q "$@"\n' \
   "$SPV_GIT_LOG" "$SPV_REAL_GIT" >"$SPV_GIT_SHIM/git"
 chmod +x "$SPV_GIT_SHIM/git"
+cache_fire() {
+  local REPO="${1:-$CACHE_REPO}"
+  : >"$SPV_GIT_LOG"
+  PATH="$SPV_GIT_SHIM:$PATH" run_payload "${2:-$CACHE_PAYLOAD}"
+  CACHE_WALKS=$(grep -c 'log HEAD' "$SPV_GIT_LOG" || true)
+}
+SPOKE_PAYLOAD=$(write_json "$TARGET" 'The shared spoke is `plugins/re-anchor/context/re-anchor-audit-correct.md` today.')
 rm -f "$REPO/.git/guardrails-deleted-paths"
-: >"$SPV_GIT_LOG"
-OUT=$(PATH="$SPV_GIT_SHIM:$PATH" CLAUDE_PROJECT_DIR="$REPO" bash "$HOOK" \
-  <<<"$(write_json "$TARGET" 'The shared spoke is `plugins/re-anchor/context/re-anchor-audit-correct.md` today.')" 2>&1)
+cache_fire "$REPO" "$SPOKE_PAYLOAD"
 assert_contains "deleted-path cache: cold fire still names the removed path" "$OUT" \
   "  plugins/re-anchor/context/re-anchor-audit-correct.md"
-COLD_LOGS=$(grep -c 'log HEAD' "$SPV_GIT_LOG" || true)
-if [[ "$COLD_LOGS" -ge 1 ]]; then
+if ((CACHE_WALKS >= 1)); then
   ok "deleted-path cache: a cold fire walks history"
 else
   bad "deleted-path cache: cold fire did not walk history"
 fi
-: >"$SPV_GIT_LOG"
-OUT=$(PATH="$SPV_GIT_SHIM:$PATH" CLAUDE_PROJECT_DIR="$REPO" bash "$HOOK" \
-  <<<"$(write_json "$TARGET" 'The shared spoke is `plugins/re-anchor/context/re-anchor-audit-correct.md` today.')" 2>&1)
+cache_fire "$REPO" "$SPOKE_PAYLOAD"
 assert_contains "deleted-path cache: a repeat fire still names the removed path" "$OUT" \
   "  plugins/re-anchor/context/re-anchor-audit-correct.md"
-WARM_LOGS=$(grep -c 'log HEAD' "$SPV_GIT_LOG" || true)
 assert_eq "deleted-path cache: a repeat fire at the same HEAD does not walk history" \
-  0 "$WARM_LOGS"
+  0 "$CACHE_WALKS"
 git_c "$REPO" commit --allow-empty -qm "cache key moves with HEAD" >/dev/null 2>&1
-: >"$SPV_GIT_LOG"
-OUT=$(PATH="$SPV_GIT_SHIM:$PATH" CLAUDE_PROJECT_DIR="$REPO" bash "$HOOK" \
-  <<<"$(write_json "$TARGET" 'The shared spoke is `plugins/re-anchor/context/re-anchor-audit-correct.md` today.')" 2>&1)
+cache_fire "$REPO" "$SPOKE_PAYLOAD"
 assert_contains "deleted-path cache: a new HEAD still names the removed path" "$OUT" \
   "  plugins/re-anchor/context/re-anchor-audit-correct.md"
-NEW_LOGS=$(grep -c 'log HEAD' "$SPV_GIT_LOG" || true)
-if [[ "$NEW_LOGS" -ge 1 ]]; then
+if ((CACHE_WALKS >= 1)); then
   ok "deleted-path cache: a new HEAD walks history again"
 else
   bad "deleted-path cache: a new HEAD reused the previous set"
@@ -661,12 +660,6 @@ CACHE_LS="$CACHE_REPO/.git/guardrails-ls-files"
 CACHE_HEAD=$(git -C "$CACHE_REPO" rev-parse HEAD | tr -d '\r')
 CACHE_PREV=$(git -C "$CACHE_REPO" rev-parse HEAD~1 | tr -d '\r')
 
-cache_fire() {
-  : >"$SPV_GIT_LOG"
-  OUT=$(PATH="$SPV_GIT_SHIM:$PATH" CLAUDE_PROJECT_DIR="$CACHE_REPO" bash "$HOOK" \
-    <<<"$CACHE_PAYLOAD" 2>&1)
-  CACHE_WALKS=$(grep -c 'log HEAD' "$SPV_GIT_LOG" || true)
-}
 cache_is_whole() {
   local -a l
   local n

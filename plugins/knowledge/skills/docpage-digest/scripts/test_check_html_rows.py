@@ -151,6 +151,21 @@ class TestEmptyPayload(TempDigest):
 
 
 class TestFenceShape(TempDigest):
+    def test_shorter_backtick_run_does_not_close_the_fence(self):
+        text = "**F1.** quoted fence\n\n````text\nNorth\n```\nNot in the page\n````\n"
+        proc = run(SOURCE, self.digest(text))
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        self.assertIn("FAIL digest.md F1 (line 1): 2 line(s) not", proc.stdout)
+
+    def test_text_after_the_last_tag_is_read(self):
+        source = Path(self.tmp.name) / "tail.html"
+        with source.open("w", encoding="utf-8") as fh:
+            fh.write("<p>North</p>Q&amp;A fish&chips")
+        proc = run(
+            str(source), self.digest("**F1.** tail\n\n```\nQ&A fish&chips\n```\n")
+        )
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+
     def test_indented_fence_is_no_fence(self):
         text = "**F1.** indented\n\n    ```text\n    North\n    ```\n"
         proc = run(SOURCE, self.digest(text))

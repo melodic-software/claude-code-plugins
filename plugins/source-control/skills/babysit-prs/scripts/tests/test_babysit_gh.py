@@ -1202,14 +1202,16 @@ class CollectLaneRunsTests(unittest.TestCase):
             ] = [[{"title": "claude-lane-review-complete"}]]
         return answers
 
-    def collect(self, answers: dict[str, Any]) -> list[dict[str, Any]]:
+    def collect(
+        self, answers: dict[str, Any], *options: gh.LaneRunOptions
+    ) -> list[dict[str, Any]]:
         def fake(args: list[str]) -> Any:
             if args[1] not in answers:
                 raise RuntimeError(f"gh: Not Found (HTTP 404) {args[1]}")
             return answers[args[1]]
 
         with mock.patch.object(gh_transport, "gh_json", side_effect=fake):
-            return gh.collect_lane_runs(self.REPO, 5, "feat/x", self.LANES)
+            return gh.collect_lane_runs(self.REPO, 5, "feat/x", self.LANES, *options)
 
     def test_keeps_the_pull_requests_runs_with_fresh_attempts(self) -> None:
         runs = self.collect(self.answers())
@@ -1254,36 +1256,16 @@ class CollectLaneRunsTests(unittest.TestCase):
             "&per_page", "&created=%3E%3D2026-10-22T01%3A02%3A03Z&per_page"
         )
         answers[bounded] = answers.pop(unbounded)
-
-        def fake(args: list[str]) -> Any:
-            if args[1] not in answers:
-                raise RuntimeError(f"gh: Not Found (HTTP 404) {args[1]}")
-            return answers[args[1]]
-
-        with mock.patch.object(gh_transport, "gh_json", side_effect=fake):
-            runs = gh.collect_lane_runs(
-                self.REPO,
-                5,
-                "feat/x",
-                self.LANES,
-                gh.LaneRunOptions(created_at="2026-10-22T01:02:03Z"),
-            )
+        runs = self.collect(
+            answers, gh.LaneRunOptions(created_at="2026-10-22T01:02:03Z")
+        )
         self.assertEqual([r["id"] for r in runs], [7])
 
     def test_a_creation_time_that_is_not_a_utc_timestamp_leaves_the_listing_unbounded(
         self,
     ) -> None:
         answers = self.answers(fresh_attempts=1)
-
-        def fake(args: list[str]) -> Any:
-            if args[1] not in answers:
-                raise RuntimeError(f"gh: Not Found (HTTP 404) {args[1]}")
-            return answers[args[1]]
-
-        with mock.patch.object(gh_transport, "gh_json", side_effect=fake):
-            runs = gh.collect_lane_runs(
-                self.REPO, 5, "feat/x", self.LANES, gh.LaneRunOptions(created_at="x&y")
-            )
+        runs = self.collect(answers, gh.LaneRunOptions(created_at="x&y"))
         self.assertEqual([r["id"] for r in runs], [7])
 
     def listing_of(self, size: int, total: int) -> dict[str, Any]:

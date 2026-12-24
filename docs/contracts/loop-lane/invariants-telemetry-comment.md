@@ -50,6 +50,7 @@ is that reader's own follow-up; emitting the field is this contract's obligation
 
 Only the *instance* is new. The other two components of the (repo, lane, instance) identity already
 hold by construction: the comment lives on one issue in one repository, and the telemetry item is
-per-lane. The **issue title is not touched**. The `Lane telemetry: <lane>` title contract that the
-drain-exit snapshot, the intake sweep, and the attention view all match on is the reason the marker
-was chosen as the partition key rather than the title.
+per-lane. The **issue marker is not touched**. The lanes and their readers find the open `recurring`
+telemetry issue by a marker in its body (`<!-- harness-ops:lane-telemetry marker=<lane> -->` as line
+1), never by its title (`Track <lane> loop-lane telemetry` when a lane creates it), so the instance
+suffix goes on the comment marker only.

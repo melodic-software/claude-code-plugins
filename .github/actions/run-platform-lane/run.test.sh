@@ -193,6 +193,21 @@ if command -v pwsh >/dev/null 2>&1; then
   pwsh_step test-windows-lib "$kindle_key" 1
   expect_pwsh "run-pwsh.ps1 plans the kindle suite" 0 \
     "::group::test-windows-lib: ${kindle_key}"$'\nDRY_RUN: ensure_pester\n'"${dry} ${PWSH_RUNNER%/*}/run-kindle-pester.ps1"$'\n::endgroup::'
+  for version in 5.99.98 6.99.0; do
+    module="$WORK/modules/Pester/$version"
+    mkdir -p "$module"
+    printf "@{ ModuleVersion = '%s'; RootModule = 'Pester.psm1'; FunctionsToExport = '*' }\n" "$version" >"$module/Pester.psd1"
+    printf '%s\n' 'function New-PesterConfiguration { @{ Run = @{}; Output = @{} } }' \
+      "function Invoke-Pester { param(\$Configuration) Write-Output 'pester $version' }" >"$module/Pester.psm1"
+  done
+  cat >"$WORK/kindle-with-fixture-modules.ps1" <<'PS1'
+param($Modules, $Script)
+$env:PSModulePath = $Modules, (Join-Path $PSHOME 'Modules') -join [IO.Path]::PathSeparator
+& $Script
+PS1
+  pwsh_rc=0
+  pwsh_out="$(cd "$ROOT" && pwsh -NoProfile -NonInteractive -File "$WORK/kindle-with-fixture-modules.ps1" "$WORK/modules" "${PWSH_RUNNER%/*}/run-kindle-pester.ps1" 2>&1 | tr -d '\r')" || pwsh_rc=$?
+  expect_pwsh "run-kindle-pester.ps1 runs the Pester inside the bounds, not the newest installed" 0 "pester 5.99.98"
   mkdir -p "$WORK/${dlss_key%/*}"
   cat >"$WORK/$dlss_key" <<'PS1'
 param($Verb)

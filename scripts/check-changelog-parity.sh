@@ -303,20 +303,19 @@ head_has() {
 }
 for path in ${diff_paths[@]+"${diff_paths[@]}"}; do
   case "$path" in
-    plugins/*/.claude-plugin/plugin.json)
-      rest="${path#plugins/}"
-      bumped_candidate["${rest%%/*}"]=1
-      if [[ "$mode" == --check-bump && "$(_cf_manifest_sans_version "$merge_base" "$path")" != "$(_cf_manifest_sans_version "$head_commit" "$path")" ]]; then
-        manifest_edited["${rest%%/*}"]=1
-      fi
-      ;;
-    plugins/*/CHANGELOG.md)
-      rest="${path#plugins/}"
-      [[ "$rest" != "${rest%%/*}/CHANGELOG.md" ]] || touched_changelogs+=("$path")
-      ;;
     plugins/*/*)
       rest="${path#plugins/}"
-      shipped_changed["${rest%%/*}"]=1
+      name="${rest%%/*}"
+      case "${rest#*/}" in
+        .claude-plugin/plugin.json)
+          bumped_candidate["$name"]=1
+          if [[ "$mode" == --check-bump && "$(_cf_manifest_sans_version "$merge_base" "$path")" != "$(_cf_manifest_sans_version "$head_commit" "$path")" ]]; then
+            manifest_edited["$name"]=1
+          fi
+          ;;
+        CHANGELOG.md) touched_changelogs+=("$path") ;;
+        *) shipped_changed["$name"]=1 ;;
+      esac
       ;;
     .changes/*/*)
       if ! head_has "$path"; then
@@ -352,7 +351,7 @@ if [[ "$mode" == "--check-preserved" ]]; then
       changelog_at_head=1
       rev_show "$head_commit" "$changelog" head_body
       mapfile -t head_versions < <(printf '%s\n' "$head_body" | changelog_versions -)
-    elif ! head_has "${changelog%/CHANGELOG.md}"; then
+    elif [[ "$changelog" == docs/contracts/*/CHANGELOG.md || "$changelog" == docs/conventions/*/CHANGELOG.md ]] || ! head_has "${changelog%/CHANGELOG.md}"; then
       continue
     fi
 

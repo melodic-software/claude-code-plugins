@@ -172,10 +172,6 @@
       "maxLines": 1201,
       "reason": "Legacy oversize source file pending split"
     },
-    "plugins/architecture/skills/map-dependencies/scripts/dependency-graph.test.sh": {
-      "maxLines": 1020,
-      "reason": "Legacy oversize test suite pending split"
-    },
     "plugins/architecture/skills/map-deployment/scripts/collect-deployment.test.sh": {
       "maxLines": 2397,
       "reason": "Legacy oversize test suite pending split"
@@ -227,10 +223,6 @@
     "plugins/code-tidying/scripts/comment-census.py": {
       "maxLines": 1109,
       "reason": "Legacy oversize source file pending split"
-    },
-    "plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh": {
-      "maxLines": 1014,
-      "reason": "Legacy oversize test suite pending split"
     },
     "plugins/codebase-health/lib/prerequisites.mjs": {
       "maxLines": 1031,
@@ -290,10 +282,6 @@
     },
     "plugins/discovery/scripts/contract.test.sh": {
       "maxLines": 1205,
-      "reason": "Legacy oversize test suite pending split"
-    },
-    "plugins/disk-hygiene/hooks/run-python-hook.test.sh": {
-      "maxLines": 1017,
       "reason": "Legacy oversize test suite pending split"
     },
     "plugins/disk-hygiene/lib/prerequisites.mjs": {
@@ -454,10 +442,6 @@
     },
     "plugins/harness-config/skills/audit/scripts/audit-engine.test.sh": {
       "maxLines": 1995,
-      "reason": "Legacy oversize test suite pending split"
-    },
-    "plugins/harness-config/skills/audit/scripts/check-plugin-drift.test.sh": {
-      "maxLines": 1059,
       "reason": "Legacy oversize test suite pending split"
     },
     "plugins/harness-config/skills/audit/scripts/fix-plugin-drift.test.sh": {
@@ -752,10 +736,6 @@
       "maxLines": 1031,
       "reason": "Legacy oversize source file pending split"
     },
-    "plugins/repo-fleet-hygiene/skills/apply/scripts/apply-plan.test.sh": {
-      "maxLines": 1007,
-      "reason": "Legacy oversize test suite pending split"
-    },
     "plugins/repo-fleet-hygiene/skills/audit/scripts/audit-fleet.sh": {
       "maxLines": 3067,
       "reason": "Legacy oversize source file pending split"
@@ -1002,10 +982,6 @@
     },
     "plugins/source-control/skills/babysit-prs/scripts/tests/guard_contract.py": {
       "maxLines": 2143,
-      "reason": "Legacy oversize test suite pending split"
-    },
-    "plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_delta.py": {
-      "maxLines": 1040,
       "reason": "Legacy oversize test suite pending split"
     },
     "plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_dependabot.py": {

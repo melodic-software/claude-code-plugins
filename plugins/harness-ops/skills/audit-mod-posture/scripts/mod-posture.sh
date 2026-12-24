@@ -126,11 +126,14 @@ note_os_store() {
     NOT_READ+=("guard: prependPlugins and guard options are read from the managed files only, not an OS policy store")
   return 0
 }
-if [[ -f "$base" ]] || compgen -G "$dropin/*.json" >/dev/null 2>&1; then
+files=()
+[[ -f "$base" ]] && files+=("$base")
+while IFS= read -r f; do files+=("$f"); done < <(
+  LC_ALL=C
+  for f in "$dropin"/*.json; do [[ -e "$f" || -L "$f" ]] && printf '%s\n' "$f"; done
+)
+if ((${#files[@]})); then
   managed="present"
-  files=()
-  [[ -f "$base" ]] && files+=("$base")
-  while IFS= read -r f; do [[ -n "$f" ]] && files+=("$f"); done < <(compgen -G "$dropin/[!.]*.json" | LC_ALL=C sort)
   if guard_keys="$(jq -rs '
       ([.[] | .prependPlugins? | arrays] | if length == 0 then "unset"
        elif (add | any(. == "sec-default@builtin" or . == "cc-plugin-sec-default@builtin")) then "guard"

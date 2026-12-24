@@ -76,7 +76,7 @@ def make_project(
 
 def run(
     *args: str, path_prefix: Path | None = None, cwd: Path | None = None
-) -> subprocess.CompletedProcess:
+) -> subprocess.CompletedProcess[str]:
     return run_adapter(
         SCRIPT, "tc", *args, env_opts=RunEnv(path_prefix=path_prefix, cwd=cwd)
     )
@@ -116,12 +116,27 @@ class TypeCoverageProbeTests(unittest.TestCase):
             empty.mkdir()
             project = Path(tmp) / "project"
             make_project(project, local_stub=True)
-            result = run("probe", path_prefix=empty, cwd=project)
+            result = run_adapter(
+                SCRIPT,
+                "tc",
+                "probe",
+                env_opts=RunEnv(
+                    path_prefix=empty,
+                    cwd=project,
+                    env_extra={"CODE_METRICS_REPOSITORY_TOOLS": "1"},
+                ),
+            )
             self.assertEqual((result.returncode, result.stdout.strip()), (0, "2.30.1"))
 
 
 class TypeCoverageCollectTests(unittest.TestCase):
-    def _collect(self, tmp: str, capture: Path = CAPTURE, exit_code: int = 0):
+    def _collect(
+        self,
+        tmp: str,
+        capture: Path = CAPTURE,
+        exit_code: int = 0,
+        cwd: Path | None = None,
+    ) -> subprocess.CompletedProcess[str]:
         stubs = Path(tmp) / "bin"
         make_stub(stubs / "type-coverage", capture=capture, exit_code=exit_code)
         make_node_stub(stubs / "node", [f"{SOURCES}/cm-sample.ts"])
@@ -131,6 +146,7 @@ class TypeCoverageCollectTests(unittest.TestCase):
             "type_coverage",
             f"{SOURCES}/cm-sample.ts",
             path_prefix=stubs,
+            cwd=cwd,
         )
 
     def test_collect_translates_the_capture_into_a_file_row_and_the_language_row(
@@ -170,6 +186,29 @@ class TypeCoverageCollectTests(unittest.TestCase):
                     "total_identifiers": 9,
                     "any_count": 4,
                 },
+            )
+
+    def test_an_error_without_counts_is_a_failure_that_names_the_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            capture = Path(tmp) / "capture.json"
+            capture.write_text(
+                json.dumps(
+                    {"succeeded": False, "error": "typescript@7.0.2\nworks from 7.1"}
+                ),
+                encoding="utf-8",
+            )
+            project = Path(tmp) / "project"
+            project.mkdir()
+            result = self._collect(tmp, capture=capture, exit_code=1, cwd=project)
+            self.assertEqual((result.returncode, result.stdout), (3, ""))
+            self.assertIn("typescript@7.0.2 works from 7.1; ", result.stderr)
+            self.assertIn("add one there that includes these files", result.stderr)
+            (project / "tsconfig.json").write_text("{}", encoding="utf-8")
+            result = self._collect(tmp, capture=capture, exit_code=1, cwd=project)
+            self.assertEqual((result.returncode, result.stdout), (3, ""))
+            self.assertTrue(
+                result.stderr.endswith("typescript@7.0.2 works from 7.1\n"),
+                result.stderr,
             )
 
     def test_file_rows_group_the_listed_occurrences_by_scope_file(self) -> None:

@@ -4,6 +4,8 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, posix, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { parsesAsMapping } from "./yaml-mapping.mjs";
+
 export const COMMAND_KEYS = [
   "build-cmd",
   "test-cmd",
@@ -18,7 +20,7 @@ const ECOSYSTEM_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const ASSUMED_LINE = /^\s*assumed:\s*([a-z0-9]+(?:-[a-z0-9]+)*)\.(\S+?)=(.+) \(([^()]+):([1-9]\d*)\)\s*$/;
 const LINE_BREAK = /\r\n|\r|\n/;
 const RECORDS_FOLDER = /^(?:docs\/conventions|\.claude)\/ecosystems(?:\/|$)/i;
-const RECORD_FILE = /^(?:docs\/conventions|\.claude)\/ecosystems\/([^/]+?)(?:\.local)?\.yaml$/;
+const RECORD_FILE = /^(?:docs\/conventions|\.claude)\/ecosystems\/([^/]+?)(?:\.(?:org|local))?\.yaml$/;
 const SHELL_WORD = /^[A-Za-z0-9._:@/-]+$/;
 
 const UNSAFE_RANGES = [
@@ -490,7 +492,7 @@ export function checkSource(entry, src) {
 }
 
 export function renderRecord(globs, values) {
-  const out = ["globs:", ...globs.map((g) => `  - ${JSON.stringify(g)}`)];
+  const out = globs.length ? ["globs:", ...globs.map((g) => `  - ${JSON.stringify(g)}`)] : [];
   for (const key of COMMAND_KEYS) {
     if (Object.hasOwn(values, key)) out.push(`${key}: ${JSON.stringify(values[key])}`);
   }
@@ -507,7 +509,42 @@ function quotedString(text) {
   }
 }
 
-export function parseRecord(text) {
+const NON_EMPTY_LIST = /^(?:\[\s*[^\s\],][^]*\]|- +\S[^]*)$/;
+
+function orgKeyCites(ecosystem, src) {
+  const rel = `docs/conventions/ecosystems/${ecosystem}.org.yaml`;
+  const text = src.read(rel) ?? "";
+  if (!parsesAsMapping(text)) return new Map();
+  const lines = text.split(LINE_BREAK).map((line) => line.replace(/(?:^|\s)#.*$/, ""));
+  const cites = new Map();
+  const globs = [];
+  let key;
+  for (const [index, line] of lines.entries()) {
+    const m = line.match(/^(["']?)([a-z-]+)\1\s*:(.*)$/);
+    if (m) {
+      key = m[2];
+      if (!cites.has(key)) cites.set(key, `${rel}:${index + 1}`);
+    }
+    if (key === "globs") globs.push(m ? m[3] : line);
+  }
+  if (!NON_EMPTY_LIST.test(globs.join("\n").trim())) cites.delete("globs");
+  return cites;
+}
+
+function orgConflicts(orgCites, ecosystem, keys, remedy) {
+  return keys
+    .filter((key) => orgCites.has(key))
+    .map((key) => `${ecosystem}.${key}: ${orgCites.get(key)} already sets it, and a lane record holds only what the org record leaves out; ${remedy(key)}`);
+}
+
+const PERSON_OVERRIDES = "only a person overrides an org value, with /toolchain:setup apply";
+const writeRemedy = (key) =>
+  key === "globs"
+    ? "leave out --glob"
+    : `rerun /toolchain:check so that the org record supplies ${key}; editing the assumed: line is not a fix, and ${PERSON_OVERRIDES}`;
+const verifyRemedy = (key) => `delete ${key} from the record; editing the assumed: lines is not a fix, and ${PERSON_OVERRIDES}`;
+
+export function parseRecord(text, { globsOptional = false } = {}) {
   const lines = text.split(LINE_BREAK);
   const values = {};
   const errors = [];
@@ -560,14 +597,17 @@ export function parseRecord(text) {
     }
     values[key] = value;
   }
-  if (!globs || globs.length === 0) errors.push("record has no non-empty globs list");
+  if (globs ? globs.length === 0 : !globsOptional) errors.push("record has no non-empty globs list");
   return { globs: globs ?? [], values, errors };
 }
 
 export function verifyRecord(recordText, assumedText, { ecosystem, src }) {
   const { entries, errors } = parseAssumed(assumedText);
-  const record = parseRecord(recordText);
+  const orgCites = orgKeyCites(ecosystem, src);
+  const record = parseRecord(recordText, { globsOptional: orgCites.has("globs") });
   errors.push(...record.errors);
+  const recordKeys = [...(record.globs.length ? ["globs"] : []), ...Object.keys(record.values)];
+  errors.push(...orgConflicts(orgCites, ecosystem, recordKeys, verifyRemedy));
   for (const [key, value] of Object.entries(record.values)) {
     const candidates = entries.filter((e) => e.ecosystem === ecosystem && e.key === key && e.value === value);
     if (!candidates.length) {
@@ -582,6 +622,7 @@ export function verifyRecord(recordText, assumedText, { ecosystem, src }) {
 
 export function buildRecord(assumedText, { ecosystem, globs, src }) {
   const { entries, errors, skipped } = parseAssumed(assumedText);
+  const orgCites = orgKeyCites(ecosystem, src);
   const notes = [...skipped];
   const values = {};
   const seen = {};
@@ -603,7 +644,8 @@ export function buildRecord(assumedText, { ecosystem, globs, src }) {
     values[entry.key] = entry.value;
   }
   if (!errors.length && !Object.keys(values).length) errors.push(`no assumed: line for ${ecosystem} to propose`);
-  if (!globs.length || globs.some((g) => !g || hasUnsafe(g))) errors.push("give at least one non-empty --glob");
+  errors.push(...orgConflicts(orgCites, ecosystem, [...(globs.length ? ["globs"] : []), ...Object.keys(values)], writeRemedy));
+  if ((!globs.length && !orgCites.has("globs")) || globs.some((g) => !g || hasUnsafe(g))) errors.push("give at least one non-empty --glob");
   if (errors.length) return { errors, notes };
   const text = renderRecord(globs, values);
   const recheck = verifyRecord(text, assumedText, { ecosystem, src });
@@ -642,8 +684,10 @@ function outRefusal(repo, out) {
 }
 
 const USAGE = `Usage:
-  node lane-record.mjs write --ecosystem <id> --glob <pattern> [--glob <pattern>...] --out <file> [--base <ref>] [--repo <dir>] [--lines <file>]
+  node lane-record.mjs write --ecosystem <id> [--glob <pattern>...] --out <file> [--base <ref>] [--repo <dir>] [--lines <file>]
   node lane-record.mjs verify --record <file> --base <ref> [--ecosystem <id>] [--repo <dir>] [--lines <file>]
+write needs a --glob, and verify a globs list, unless docs/conventions/ecosystems/<id>.org.yaml at --base sets globs.
+Both refuse globs and any command that the org file sets.
 The assumed: lines come from --lines, else standard input. --repo must be the root of a git work tree.
 Each cited file is read at --base <ref>; write mode defaults to the merge-base with the default branch.
 Exit 0: written or verified. Exit 1: refused, nothing written. Exit 2: usage or I/O error.

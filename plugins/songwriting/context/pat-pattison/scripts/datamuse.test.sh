@@ -79,11 +79,6 @@ if ! grep -q "^$STUB_BIN/curl$" < <(PATH="$STUB_BIN:$PATH" command -v curl); the
   exit 1
 fi
 
-STUB_EXIT=0
-STUB_TODAY=20261213
-API_KEY=""
-KEY_SET=0
-
 reset_stub() {
   rm -rf "$STUB_DATA"
   mkdir -p "$STUB_DATA"
@@ -414,17 +409,20 @@ assert_contains "curl runs with URL globbing off" "$(requests)" "-fsSg"
 
 NO_TOOL_BIN="$TEST_TMPDIR/no-tool-bin"
 mkdir -p "$NO_TOOL_BIN"
+run_without_tool() {
+  RC=0
+  PATH="$NO_TOOL_BIN" DATAMUSE_STUB_DATA="$STUB_DATA" "$BASH" "$SCRIPT" rhyme lonely >"$STDOUT_FILE" 2>"$STDERR_FILE" || RC=$?
+  ERR="$(cat "$STDERR_FILE")"
+}
 ln -s "$STUB_BIN/curl" "$NO_TOOL_BIN/curl"
-RC=0
-PATH="$NO_TOOL_BIN" DATAMUSE_STUB_DATA="$STUB_DATA" "$BASH" "$SCRIPT" rhyme lonely >"$STDOUT_FILE" 2>"$STDERR_FILE" || RC=$?
+run_without_tool
 assert_eq "jq missing exits 4" "4" "$RC"
-assert_contains "jq missing names jq" "$(cat "$STDERR_FILE")" "jq is not installed"
+assert_contains "jq missing names jq" "$ERR" "jq is not installed"
 rm "$NO_TOOL_BIN/curl"
 ln -s "$(command -v jq)" "$NO_TOOL_BIN/jq"
-RC=0
-PATH="$NO_TOOL_BIN" "$BASH" "$SCRIPT" rhyme lonely >"$STDOUT_FILE" 2>"$STDERR_FILE" || RC=$?
+run_without_tool
 assert_eq "curl missing exits 4" "4" "$RC"
-assert_contains "curl missing names curl" "$(cat "$STDERR_FILE")" "curl is not installed"
+assert_contains "curl missing names curl" "$ERR" "curl is not installed"
 
 reset_stub
 cp "$SCRIPT_DIR/fixtures/datamuse-near-orange.json" "$STUB_DATA/near.json"

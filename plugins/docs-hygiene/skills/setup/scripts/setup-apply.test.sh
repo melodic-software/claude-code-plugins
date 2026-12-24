@@ -44,6 +44,12 @@ run() {
   CODE=$?
 }
 one_line() { [[ "$(printf '%s\n' "$OUT" | wc -l)" -eq 1 && "$OUT" != *"    at "* ]]; }
+out_has() {
+  local s
+  for s in "$@"; do
+    [[ "$OUT" == *"$s"* ]] || return 1
+  done
+}
 
 repo="$(repo_new)" || exit 2
 f="$repo/$REL"
@@ -65,7 +71,7 @@ mkdir -p "$repo/docs/conventions"
 printf '# chosen by the docs team\nverification: light\n' >"$f"
 run "$repo" verification=standard
 expect 'a change to an existing file exits 3 without --yes' test "$CODE" -eq 3
-if [[ "$OUT" == *"-verification: light"* && "$OUT" == *"+verification: standard"* ]]; then ok 'the refusal prints the diff'; else bad 'the refusal prints the diff'; fi
+expect 'the refusal prints the diff' out_has '-verification: light' '+verification: standard'
 expect 'the file is untouched without --yes' test "$(cat "$f")" = $'# chosen by the docs team\nverification: light'
 run "$repo" --yes verification=standard
 expect 'with --yes the change is written and the comment kept' test "$CODE" -eq 0 -a "$(settings "$f")" = $'# chosen by the docs team\nverification: standard'
@@ -73,20 +79,20 @@ expect 'with --yes the change is written and the comment kept' test "$CODE" -eq 
 before="$(cat "$f")"
 run "$repo" --yes verification=light verification=standard
 expect 'a key given twice with the file present exits 1' test "$CODE" -eq 1
-if one_line; then ok 'that refusal is one line'; else bad 'that refusal is one line'; fi
+expect 'that refusal is one line' one_line
 expect 'the file is unchanged after that refusal' test "$(cat "$f")" = "$before"
 
 repo="$(repo_new)" || exit 2
 run "$repo" verification=drop
 expect 'a value outside the levels exits 1' test "$CODE" -eq 1
-if [[ "$OUT" == *"verification=drop"* ]]; then ok 'the refusal names the key and value'; else bad 'the refusal names the key and value'; fi
+expect 'the refusal names the key and value' out_has 'verification=drop'
 run "$repo" verification=
 expect 'an empty value on the command line exits 1' test "$CODE" -eq 1
 run "$repo" verbosity=high
 expect 'a key outside the schema exits 1' test "$CODE" -eq 1
 run "$repo" verification=light verification=standard
 expect 'a key given twice with no file exits 1' test "$CODE" -eq 1
-if one_line; then ok 'the no-file twice refusal is one line'; else bad 'the no-file twice refusal is one line'; fi
+expect 'the no-file twice refusal is one line' one_line
 expect 'none of the refusals created docs/' test ! -e "$repo/docs"
 
 shape() {
@@ -102,7 +108,7 @@ shape() {
   run "$r" --yes verification=standard
   if [[ "$want" == refuse ]]; then
     expect "apply refuses $label and leaves the file" test "$CODE" -eq 1 -a "$(cat "$file")" = "$before"
-    if one_line; then ok "the refusal of $label is one line"; else bad "the refusal of $label is one line"; fi
+    expect "the refusal of $label is one line" one_line
   else
     expect "apply replaces $label" test "$CODE" -eq 0 -a "$(settings "$file")" = 'verification: standard'
   fi
@@ -186,7 +192,7 @@ printf '# chosen by the docs team\r\nverification: light\n' >"$f"
 cp "$f" "$TMP/mixed-before"
 run "$repo" --yes verification=standard
 expect 'a file mixing CRLF and LF is refused' test "$CODE" -eq 1
-if one_line; then ok 'the mixed line-ending refusal is one line'; else bad 'the mixed line-ending refusal is one line'; fi
+expect 'the mixed line-ending refusal is one line' one_line
 expect 'the mixed file is unchanged' cmp -s "$f" "$TMP/mixed-before"
 
 repo="$(repo_new)" || exit 2
@@ -217,7 +223,7 @@ mkdir -p "$repo/docs/conventions"
 ln "$outside/shared.yaml" "$repo/$REL"
 run "$repo" --yes verification=standard
 expect 'a hard-linked target is refused and the other link is untouched' test "$CODE" -eq 1 -a "$(cat "$outside/shared.yaml")" = 'verification: light'
-if [[ "$OUT" == *"hard link"* ]]; then ok 'the hard-link refusal says so'; else bad 'the hard-link refusal says so'; fi
+expect 'the hard-link refusal says so' out_has 'hard link'
 
 repo="$(repo_new)" || exit 2
 outside="$(mktemp -d "$TMP/outside.XXXXXX")" || exit 2
@@ -225,7 +231,7 @@ mkdir -p "$repo/docs/conventions"
 ln -s "$outside/landed.yaml" "$repo/docs/conventions/.docs-hygiene.yaml.tmp"
 run "$repo" verification=standard
 expect 'a link at the temp path is refused' test "$CODE" -eq 1
-if one_line; then ok 'the temp-path refusal is one line'; else bad 'the temp-path refusal is one line'; fi
+expect 'the temp-path refusal is one line' one_line
 expect 'nothing lands through the temp-path link' test ! -e "$outside/landed.yaml" -a ! -e "$repo/$REL"
 expect 'the planted link is left in place' test -L "$repo/docs/conventions/.docs-hygiene.yaml.tmp"
 
@@ -233,26 +239,23 @@ repo="$(repo_new)" || exit 2
 mkdir -p "$repo/$REL"
 run "$repo" --yes verification=standard
 expect 'a directory at the target path is refused' test "$CODE" -eq 1
-if one_line; then ok 'that refusal is one line with no stack trace'; else bad 'that refusal is one line with no stack trace'; fi
+expect 'that refusal is one line with no stack trace' one_line
 run "$repo" --check
 expect '--check on a directory at the target path is refused' test "$CODE" -eq 1
-if one_line; then ok 'the --check refusal is one line'; else bad 'the --check refusal is one line'; fi
+expect 'the --check refusal is one line' one_line
 
 repo="$(repo_new)" || exit 2
 printf 'a file\n' >"$repo/docs"
 run "$repo" verification=standard
 expect 'docs as a file is refused and left as it was' test "$CODE" -eq 1 -a "$(cat "$repo/docs")" = 'a file'
-if one_line; then ok 'the docs-as-file refusal is one line'; else bad 'the docs-as-file refusal is one line'; fi
+expect 'the docs-as-file refusal is one line' one_line
 
 repo="$(repo_new)" || exit 2
-OUT="$(HOME="$repo" node "$SUT" --root "$repo" verification=standard 2>&1)"
-CODE=$?
+HOME="$repo" run "$repo" verification=standard
 expect "a root equal to \$HOME is refused" test "$CODE" -eq 1 -a ! -e "$repo/docs"
-OUT="$(HOME="$repo/sub" node "$SUT" --root "$repo" verification=standard 2>&1)"
-CODE=$?
+HOME="$repo/sub" run "$repo" verification=standard
 expect "a root above \$HOME is refused" test "$CODE" -eq 1 -a ! -e "$repo/docs"
-OUT="$(HOME="${repo}x" node "$SUT" --root "$repo" verification=standard 2>&1)"
-CODE=$?
+HOME="${repo}x" run "$repo" verification=standard
 expect "a sibling path sharing a prefix with \$HOME is not refused" test "$CODE" -eq 0 -a -f "$repo/$REL"
 
 repo="$(repo_new)" || exit 2

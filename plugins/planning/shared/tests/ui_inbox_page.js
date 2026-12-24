@@ -56,6 +56,10 @@ async function main() {
     }, FAILS));
     await owner.locator(".vf-ibneeds .vf-revlist > li", { hasText: FAILS }).locator(".vf-qref").click();
     ok("opening the failed request closes the page and shows it on Q1", await closed(owner) && await until(owner, t => [...document.querySelectorAll(".vf-threq")].some(li => li.textContent.includes(t)), FAILS));
+    await owner.evaluate(() => window.Core.saveSettings({ showNames: false }));
+    const asker = owner.locator(".vf-threq", { hasText: FAILS }).locator(".vf-pfrom");
+    ok("  turning Show names off turns the asker's name there to initials", await until(owner, t => [...document.querySelectorAll(".vf-threq")].some(li => li.textContent.includes(t) && !/Ann asked/.test(li.textContent) && /A asked/.test(li.textContent)), FAILS), await asker.textContent());
+    await owner.evaluate(() => window.Core.saveSettings({ showNames: true }));
     await showTab(owner, "needs");
     ok("  opened, it leaves Needs you, which says nothing needs the host now", await until(owner, () => !document.querySelector(".vf-ibempty").hidden && /^Nothing needs you now/.test(document.querySelector(".vf-ibneeds .vf-ibempty").textContent)));
     await showTab(owner, "history");
@@ -250,6 +254,12 @@ async function main() {
     ok("  and has no Guests start with section", await lee.evaluate(() => document.querySelector(".vf-ibgpops").hidden));
     await showTab(ann, "notes");
     ok("  a guest who set their own keeps them", JSON.stringify(await pops(ann)) === JSON.stringify({ request: true, mention: false, round: true }), JSON.stringify(await pops(ann)));
+    await lee.evaluate(() => window.Core.savePrefs({ mute: ["queue", "ready", "mention"] }));
+    const label = page => page.evaluate(() => document.querySelector(".vf-mutebtn").textContent);
+    ok("a leader who muted three kinds reads how many still notify", await until(lee, () => /· \d+ of \d+ kinds/.test(document.querySelector(".vf-mutebtn").textContent)), await label(lee));
+    const [, on, of] = /(\d+) of (\d+)/.exec(await label(lee)).map(Number);
+    await owner.evaluate(p => window.Core.setLeader(p, false), leePid);
+    ok("  made a guest again, the two kinds only a leader gets leave both counts", await until(lee, t => document.querySelector(".vf-mutebtn").textContent.endsWith(t), `· ${on} of ${of - 2} kinds notify you`), await label(lee));
     await lee.keyboard.press("Escape"); await ann.keyboard.press("Escape");
 
     ok("no page broke the server's CSP", (await rec.cspViolations()).length === 0);
