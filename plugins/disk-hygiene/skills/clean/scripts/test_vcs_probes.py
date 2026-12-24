@@ -1,6 +1,4 @@
 # test-scope: plugins/disk-hygiene/skills/clean/scripts/hygiene_lib/*.py
-"""Repository discovery and remote-head checks, under replaced and system probes."""
-
 from __future__ import annotations
 
 import dataclasses

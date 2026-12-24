@@ -1,5 +1,3 @@
-"""Tests that a run's recorded mode decides whether its report asks for replies."""
-
 from __future__ import annotations
 
 import json

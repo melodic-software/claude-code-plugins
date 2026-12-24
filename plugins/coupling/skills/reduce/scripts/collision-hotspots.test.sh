@@ -296,8 +296,8 @@ assert_eq "a live GitHub cool-down: gh goes through lib/gh.sh and is not called"
 
 W="$(fresh_clone)" || exit 2
 for args in "--prs abc" "--prs 0" "" "--prs 5 --max-pairs 0" "--prs 5 --repo bad" "--prs 5 --repo a/b/c" "--prs 5 --bogus" "--prs 5 --exclude"; do
-  # shellcheck disable=SC2086 # word splitting builds the argument list
-  run "$W" "$LISTING" $args
+  read -ra words <<<"$args"
+  run "$W" "$LISTING" ${words[@]+"${words[@]}"}
   assert_exit "usage error exits 2: '$args'" 2 "$RC"
 done
 

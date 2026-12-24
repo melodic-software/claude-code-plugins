@@ -1,5 +1,3 @@
-"""Tests for --repo-dir across local findings.py subcommands."""
-
 from __future__ import annotations
 
 import json

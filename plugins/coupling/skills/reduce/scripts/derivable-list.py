@@ -76,9 +76,8 @@ def esc(text: str) -> str:
 
 
 def tree(root: str) -> tuple[set[str], set[str]]:
-    """The tracked files, and the tracked files plus every folder holding one."""
     git_bin = shutil.which("git") or "git"
-    proc = subprocess.run(  # noqa: S603
+    proc = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         [git_bin, "-C", root, "ls-files", "-z"], capture_output=True
     )
     if proc.returncode != 0:
@@ -93,7 +92,6 @@ def tree(root: str) -> tuple[set[str], set[str]]:
 
 
 def inside(rel: str) -> str | None:
-    """The normalized relative spelling of rel, or None when it leaves the root."""
     if not rel or "\0" in rel:
         return None
     rel = rel.replace("\\", "/")
@@ -122,7 +120,6 @@ def strings(value: JsonValue) -> list[str]:
 
 
 def json_lists(value: JsonValue, pointer: str = "") -> Iterator[EntryList]:
-    """Yield (locator, entries, strings per entry) for every array and key set."""
     if isinstance(value, list):
         yield pointer, value, [strings(v) for v in value]
         for i, v in enumerate(value):

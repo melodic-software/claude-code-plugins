@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Read-only liveness adapters and entry classifiers for deep_inventory.
-
-Every adapter and classifier here is strictly read-only: no subprocess calls,
-no locks acquired, no deletions, and no filesystem mutations.
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -39,8 +33,6 @@ _UNSET: Any = object()
 
 @dataclasses.dataclass(frozen=True)
 class Classification:
-    """Category metadata for one path; sizing is owned separately by the walker."""
-
     producer: str
     category: str
     disposition: str
@@ -50,8 +42,6 @@ class Classification:
 
 @dataclasses.dataclass(frozen=True)
 class VersionUse:
-    """Read-only liveness reading for a versioned binary or directory."""
-
     status: str
     kind: str | None = None
     detail: str | None = None
@@ -59,8 +49,6 @@ class VersionUse:
 
 @runtime_checkable
 class VersionLivenessPort(Protocol):
-    """Strictly read-only probe answering whether a path or version is currently in use."""
-
     @property
     def available(self) -> bool: ...
 
@@ -71,8 +59,6 @@ class VersionLivenessPort(Protocol):
 
 @dataclasses.dataclass(frozen=True)
 class WalkContext:
-    """Immutable configuration supplied to classifiers at the start of one inventory walk."""
-
     target: Path
     home: Path
     tmp_dir: Path
@@ -84,8 +70,6 @@ class WalkContext:
 
 @runtime_checkable
 class EntryClassifierPort(Protocol):
-    """Pluggable read-only metadata classifier; never computes sizes or modifies disk."""
-
     def prepare(self, ctx: WalkContext) -> None: ...
 
     def classify_directory(
@@ -102,7 +86,6 @@ def _within(path: Path, root: Path) -> bool:
 
 
 def _overlaps(scope: Path, target: Path) -> bool:
-    """Bidirectional containment: true when scope is inside target OR target is inside scope."""
     return _within(scope, target) or _within(target, scope)
 
 
@@ -114,15 +97,6 @@ def _process_dirs(proc_root: Path) -> list[Path] | None:
 
 
 def running_paths(proc_root: Path = Path("/proc")) -> set[str] | None:
-    """Resolved executable, working-directory and open-descriptor targets of every process under ``proc_root``.
-
-    A deleted target reads ``<path> (deleted)``; the suffix is dropped so the
-    superseded directory it came from still matches. Descriptors that are not
-    paths (``socket:[1]``, ``pipe:[1]``) never match an entry. A process another
-    user owns is unreadable here and contributes nothing. None means the process
-    table could not be read (no ``/proc``, as on macOS and Windows), which is not
-    the same as an empty set: nothing was checked.
-    """
     found: set[str] = set()
     pids = _process_dirs(proc_root)
     if pids is None:
@@ -145,7 +119,6 @@ def _in_use(entry: Path, running: Iterable[str]) -> str | None:
 
 
 def _read_proc_locks(proc_root: Path) -> set[tuple[int, int, int]] | None:
-    """Parse ``<proc_root>/locks`` into ``{(major, minor, inode)}`` tuples, read-only."""
     locks_file = proc_root / "locks"
     try:
         text = locks_file.read_text(encoding="utf-8", errors="replace")
@@ -191,8 +164,6 @@ def _candidate_lock_files(version_path: Path) -> tuple[Path, ...]:
 
 
 class UnavailableLivenessAdapter:
-    """Fallback liveness adapter when no process/lock table can be inspected."""
-
     @property
     def available(self) -> bool:
         return False
@@ -220,8 +191,6 @@ class _RunningSetLiveness:
 
 
 class InMemoryLivenessAdapter(_RunningSetLiveness):
-    """Hermetic read-only liveness adapter for unit tests."""
-
     def __init__(
         self,
         running: Iterable[str] | None = (),
@@ -247,16 +216,6 @@ class InMemoryLivenessAdapter(_RunningSetLiveness):
 
 
 class ProcLivenessAdapter(_RunningSetLiveness):
-    """Strictly read-only Linux ``/proc`` + ``/proc/locks`` liveness and version-lock adapter.
-
-    Never acquires ``flock(LOCK_EX)`` or writes any file. Inspects open
-    executable/cwd/fd paths from ``/proc/<pid>`` and matches sibling version
-    lock files (``<ver>.lock``, ``locks/<ver>.lock``, ``../locks/<ver>.lock``)
-    by ``(major, minor, inode)`` against ``/proc/locks`` and open FD targets,
-    plus ``.in_use/<pid>`` liveness. Degrades gracefully to ``unknown`` when
-    ``/proc`` is unavailable.
-    """
-
     def __init__(
         self,
         proc_root: Path = Path("/proc"),
@@ -381,8 +340,6 @@ def _orphan_reason(registry: str, marker: dict[str, Any] | None, sweeping: bool)
 
 
 class _EntryClassifierBase:
-    """Default hooks for classifiers that answer through only some of the port."""
-
     def prepare(self, ctx: WalkContext) -> None:
         del ctx
 
@@ -409,8 +366,6 @@ _PROJECT_DISPOSITIONS = {"exists": "KEEP", "pinned": "KEEP", "orphan": "CANDIDAT
 
 
 class ClaudeHarnessClassifier(_PathIndexedClassifier):
-    """Classifies ``plugins/cache/`` versions, ``temp_git_*`` dirs, and ``projects/`` slugs."""
-
     def __init__(
         self,
         *,
@@ -542,8 +497,6 @@ class ClaudeHarnessClassifier(_PathIndexedClassifier):
 
 
 class TmpProducerClassifier(_PathIndexedClassifier):
-    """Classifies top-level ``/tmp`` (or OS temp root) entries by producer prefix."""
-
     def __init__(
         self,
         *,
@@ -630,8 +583,6 @@ def _collect_versions(
 
 
 class SupersededVersionClassifier(_EntryClassifierBase):
-    """Classifies sibling version entries; indexes ``launcher_dirs`` once in ``prepare``."""
-
     def __init__(self, launcher_dirs: Iterable[Path] | None = None) -> None:
         self._explicit_launchers = (
             None if launcher_dirs is None else tuple(launcher_dirs)
@@ -738,8 +689,6 @@ class SupersededVersionClassifier(_EntryClassifierBase):
 
 
 class DanglingSymlinkClassifier(_EntryClassifierBase):
-    """Classifies symlinks whose target does not exist."""
-
     def __init__(
         self,
         *,
@@ -762,8 +711,6 @@ class DanglingSymlinkClassifier(_EntryClassifierBase):
 
 
 class DictClassifierAdapter(_PathIndexedClassifier):
-    """Adapter wrapping a static ``{path: Classification | row_dict}`` map."""
-
     def __init__(
         self, mapping: Mapping[str, Classification | Mapping[str, Any]]
     ) -> None:

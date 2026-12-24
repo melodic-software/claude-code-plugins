@@ -113,8 +113,7 @@ emit_outcome() {
   fi
 }
 
-# Removes only the dir this run created, by its explicit path under the root.
-# shellcheck disable=SC2329  # invoked by the EXIT trap
+# shellcheck disable=SC2329  # false-positive: the EXIT trap calls it
 cleanup() {
   if [[ -n "$SCRATCH" && -n "$ROOT" && "$SCRATCH" == "$ROOT/$PREFIX"* && -d "$SCRATCH" ]]; then
     rm -rf -- "$SCRATCH"

@@ -19,8 +19,6 @@ SHIM="$WORK/shim"
 
 cat >"$WORK/subject.sh" <<'SUBJECT'
 #!/usr/bin/env bash
-# Two sed spawns and one cat spawn. printf is a builtin and never reaches a
-# shim, which is exactly the distinction the census measures.
 printf 'x\n' | sed 's/x/y/' >/dev/null
 printf 'z\n' | sed 's/z/w/' >/dev/null
 cat /dev/null

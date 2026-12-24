@@ -1,5 +1,3 @@
-"""Platform execution readiness, live open-handle probes, and process liveness."""
-
 from __future__ import annotations
 
 import os
@@ -72,7 +70,6 @@ def windows_handle_state(path: Path) -> tuple[str, str | None]:
 def posix_handle_state(
     path: Path, open_paths: set[Path] | None = None
 ) -> tuple[str, str | None]:
-    """Probe ``path`` (a directory's whole subtree) with one lsof run."""
     lsof = shutil.which("lsof")
     if not lsof:
         return "unverified", "lsof-not-found"
@@ -80,7 +77,7 @@ def posix_handle_state(
         ["+D", str(path)] if path.is_dir() else ["--", str(path)]
     )
     try:
-        run = subprocess.run(  # noqa: S603  # trusted lsof executable resolved via shutil.which
+        run = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
             command,
             capture_output=True,
             text=True,
@@ -136,7 +133,6 @@ def candidate_handle_state(
 def candidate_handle_skips(
     target: Path, relative: str, names: list[str]
 ) -> dict[str, dict[str, str]]:
-    """Handle skips by entry name, from one probe of the whole candidate."""
     reported: set[Path] = set()
     path = target.joinpath(*PurePosixPath(relative).parts)
     state, detail = engine.handle_state(path, open_paths=reported)
@@ -169,7 +165,6 @@ def candidate_handle_skips(
 
 
 def process_alive(pid: int) -> bool:
-    """Whether ``pid`` may still be running; an unreadable answer counts as alive."""
     if pid <= 0:
         return True
     if os.name == "nt":

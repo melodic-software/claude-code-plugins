@@ -1,9 +1,3 @@
-"""A timed-out counter leaves nothing running, on Linux, macOS and Windows.
-
-The counter's command starts a Python process that starts a long-lived child of
-its own.
-"""
-
 from __future__ import annotations
 
 import json
@@ -38,7 +32,7 @@ OWN_GROUP = "" if os.name == "nt" else ", preexec_fn=os.setpgrp"
 def running(pid: int) -> bool:
     if os.name == "nt":
         listing = subprocess.run(
-            ["tasklist", "/FI", f"PID eq {pid}", "/NH"],  # noqa: S607 - ships with Windows
+            ["tasklist", "/FI", f"PID eq {pid}", "/NH"],  # noqa: S607  # false-positive: Windows ships it, so its name is enough
             capture_output=True,
             text=True,
             check=False,
@@ -57,7 +51,7 @@ def running(pid: int) -> bool:
 def kill(pid: int) -> None:
     if os.name == "nt":
         subprocess.run(
-            ["taskkill", "/F", "/PID", str(pid)],  # noqa: S607 - ships with Windows
+            ["taskkill", "/F", "/PID", str(pid)],  # noqa: S607  # false-positive: Windows ships it, so its name is enough
             capture_output=True,
             check=False,
         )

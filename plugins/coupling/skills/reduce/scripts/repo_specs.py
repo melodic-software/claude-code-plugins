@@ -1,5 +1,3 @@
-"""Repository specs, labels and refs for the cross-repository scripts of coupling:reduce."""
-
 from __future__ import annotations
 
 import os
@@ -15,7 +13,7 @@ GIT_ENV = {**os.environ, "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"}
 
 
 def git(path: str, *args: str) -> tuple[int, bytes]:
-    r = subprocess.run(  # noqa: S603
+    r = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         [GIT, "-C", path, *args], capture_output=True, env=GIT_ENV, check=False
     )
     return r.returncode, r.stdout

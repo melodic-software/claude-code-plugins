@@ -1,5 +1,3 @@
-"""Read-only tree walker for bounded disk-hygiene snapshots."""
-
 from __future__ import annotations
 
 import datetime as dt

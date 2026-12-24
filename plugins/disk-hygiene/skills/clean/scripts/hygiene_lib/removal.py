@@ -1,5 +1,3 @@
-"""Descriptor-anchored removal primitives and the gated apply-plan lane."""
-
 from __future__ import annotations
 
 import os
@@ -37,7 +35,6 @@ from hygiene_lib.rollup import (
 
 
 def open_anchored_target(target: Path, snapshot: dict[str, Any]) -> int:
-    """Open the target root no-follow; refuse one replaced since the snapshot."""
     target_fd = os.open(target, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     if not engine.same_object_identity(
         os.fstat(target_fd), snapshot["target_identity"]
@@ -81,7 +78,6 @@ def purge_directory_contents(
     protected: Callable[[Path], bool],
     depth: int = 0,
 ) -> None:
-    """Empty an open directory fd-relative: no link is followed, no device crossed."""
     if depth > MAX_PURGE_DEPTH:
         raise HygieneError("directory contents nest too deeply to purge")
     with os.scandir(directory_fd) as iterator:
@@ -111,7 +107,6 @@ def purge_directory_contents(
 def opaque_contents_blocker(
     path: Path, target: Path, globs: list[dict[str, str]], mounts: set[Path]
 ) -> str | None:
-    """The reason a directory's uninventoried contents may not be purged, or None."""
     if any(is_within(mount, path) for mount in mounts):
         return "nested-mount-point"
 
@@ -354,7 +349,6 @@ def _apply_candidate_blockers(
 def _admitted_links(
     ctx: _ApplyContext, relative: str, selected: list[str]
 ) -> frozenset[Path]:
-    """Inner links to unlink, fixed before removal can leave a target dangling."""
     root = ctx.target.joinpath(*PurePosixPath(relative).parts)
     paths = (ctx.target.joinpath(*PurePosixPath(name).parts) for name in selected)
     return frozenset(

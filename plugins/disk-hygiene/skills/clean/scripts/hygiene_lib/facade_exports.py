@@ -1,5 +1,3 @@
-"""Public non-fenced symbol registry re-exported on the ``hygiene`` facade."""
-
 from __future__ import annotations
 
 from typing import Any

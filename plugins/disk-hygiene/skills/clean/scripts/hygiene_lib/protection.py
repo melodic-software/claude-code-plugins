@@ -1,5 +1,3 @@
-"""Protected-name matching, protection globs, and hard-protection checks."""
-
 from __future__ import annotations
 
 import stat
@@ -32,7 +30,7 @@ _LINK_REASON = "symlink-junction-or-reparse-point"
 
 
 class _CasefoldedNames(frozenset):
-    """Marker frozenset whose elements are already casefolded."""
+    pass
 
 
 def _casefold_names(exact_names: Iterable[str]) -> _CasefoldedNames:
@@ -57,7 +55,6 @@ def has_protected_name(path: Path, exact_names: Iterable[str]) -> bool:
 def has_placed_protected_name(
     path: Path, exact_names: Iterable[str], target: Path
 ) -> bool:
-    """``has_protected_name``, with shell-folder names protected only where one can live."""
     name = path.name.casefold()
     if any(
         name == known.name.casefold() and _same_directory(path, known)
@@ -93,12 +90,6 @@ def snapshot_protection_globs(snapshot: dict[str, Any]) -> list[dict[str, str]]:
 
 
 def is_unlinkable_inner_link(path: Path, candidate: Path) -> bool:
-    """Whether ``path`` is a POSIX symlink below ``candidate`` that resolves inside it.
-
-    Such a link is removed by unlinking it, never by following it. Windows
-    junctions, mount points and other reparse points never qualify, nor does a
-    dangling link or one whose target resolves outside ``candidate``.
-    """
     if path == candidate or not is_within(path, candidate):
         return False
     if engine.os_key() == "windows":
@@ -221,13 +212,6 @@ def hard_protection(
     known_linux_mounts: set[Path] | None = None,
     **options: Any,
 ) -> list[str]:
-    """Hard protections of ``path`` and of each ancestor up to ``target``.
-
-    With ``candidate``, a link below that candidate root which
-    ``is_unlinkable_inner_link`` admits is not a protection: apply unlinks it.
-    ``admitted_links`` replaces that live check with links admitted earlier,
-    so apply still unlinks a link whose in-tree target it already removed.
-    """
     known_system_roots = options.pop("known_system_roots", None)
     node_cache = options.pop("node_cache", None)
     candidate = options.pop("candidate", None)

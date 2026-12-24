@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
 # test-scope: plugins/disk-hygiene/hooks/hooks.json plugins/disk-hygiene/hooks/resume-notice.mjs plugins/disk-hygiene/hooks/run-python-hook.sh
-"""Unit and cross-language parity tests for ``lib/data_root_state.py``."""
-
 from __future__ import annotations
 
 import json

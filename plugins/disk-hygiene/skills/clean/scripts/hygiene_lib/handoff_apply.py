@@ -1,5 +1,3 @@
-"""Gated handoff-apply lane: Recycle Bin on Windows, fd-relative unlink on Linux."""
-
 from __future__ import annotations
 
 import os
@@ -61,7 +59,6 @@ class HandoffReportInputs:
 
 
 def handoff_apply_report(inputs: HandoffReportInputs) -> dict[str, Any]:
-    """A handoff-apply report: ``blocked`` when nothing was removed."""
     status = (
         "completed"
         if not inputs.skipped
@@ -160,7 +157,6 @@ def handoff_apply(
     tier: str,
     vcs_evidence: dict[str, dict[str, Any]] | None,
 ) -> dict[str, Any]:
-    """Re-verify each approved path of one tier; remove the ones that are ``clear``."""
     target = Path(snapshot["target"]).absolute()
     entries = entry_map(snapshot)
     removal, blocked_report = _handoff_preflight(target, entries, approved, tier)
@@ -236,7 +232,6 @@ def handoff_apply(
 def recycle_handoff_path(
     ctx: _HandoffPathContext,
 ) -> tuple[list[dict[str, Any]], list[dict[str, str]], bool]:
-    """Recycle one approved path whose verdict is ``clear``, whole, on Windows."""
     evidence = ctx.verdict.get("vcs_evidence", {})
     if evidence.get("status") == "verified":
         globs = snapshot_protection_globs(ctx.snapshot)
@@ -382,7 +377,6 @@ def unlink_handoff_path(
     ctx: _HandoffPathContext,
     target_fd: int,
 ) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
-    """Delete one approved path whose verdict is ``clear``, fd-relative, on Linux."""
     policy = _build_unlink_policy(ctx)
     known_mounts, mount_error = engine.linux_mount_points()
     if mount_error:

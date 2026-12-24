@@ -108,7 +108,7 @@ class BatchReader:
 
     def _ensure(self) -> subprocess.Popen[bytes]:
         if self._proc is None:
-            self._proc = subprocess.Popen(  # noqa: S603
+            self._proc = subprocess.Popen(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
                 [GIT, "-C", self.path, "cat-file", "--batch"],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
@@ -377,7 +377,9 @@ def _diverged_records(
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(add_help=True)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("--ref")
     ap.add_argument("--managed", action="append", default=[])
     ap.add_argument("--repos-from")
