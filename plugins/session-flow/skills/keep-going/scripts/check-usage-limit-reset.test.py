@@ -225,11 +225,6 @@ class BundledTzdataDegradationTests(unittest.TestCase):
     """
 
     def _run_with_bundle(self, write_bundle) -> int:
-        """Run the script against a scratch copy whose bundle is sabotaged.
-
-        Empty ``PYTHONTZPATH`` hides the system zoneinfo tree so a sabotaged
-        bundle cannot silently succeed via ``/usr/share/zoneinfo`` on Linux CI.
-        """
         with tempfile.TemporaryDirectory() as tmp:
             scripts = Path(tmp) / "scripts"
             (scripts / "vendor").mkdir(parents=True)

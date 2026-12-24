@@ -7,11 +7,12 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 
 SCRIPT = Path(__file__).with_name("comment-lint-ci-scan.py")
 
 
-def scan(files: dict[str, str]) -> dict:
+def scan(files: dict[str, str]) -> dict[str, Any]:
     with tempfile.TemporaryDirectory() as tmp:
         for name, text in files.items():
             path = Path(tmp, name)
@@ -28,11 +29,21 @@ def scan(files: dict[str, str]) -> dict:
         return json.loads(proc.stdout)
 
 
-def kinds(result: dict) -> list[str]:
+def kinds(result: dict[str, Any]) -> list[str]:
     return [d["kind"] for d in result["decisions"]]
 
 
+def decisions_of(result: dict[str, Any], kind: str) -> list[dict[str, Any]]:
+    return [d for d in result["decisions"] if d["kind"] == kind]
+
+
 CALL = "bash .githooks/code-tidying/comment-lint-ci.sh"
+MAKEFILE = f'test:\n\tpytest\n\ncomment-lint:\n\t{CALL} "$HEAD" origin/main\n'
+LINT_TASK = f'  lint-comments:\n    cmds:\n      - {CALL} "$A" "$B"\n'
+
+
+def gitlab_job(command: str) -> str:
+    return f"lint:\n  script:\n    - {command}\n"
 
 
 class Systems(unittest.TestCase):
@@ -110,7 +121,7 @@ class Callers(unittest.TestCase):
 
     def test_one_argument_is_drift(self) -> None:
         result = scan({".gitlab-ci.yml": f'  - {CALL} "$CI_COMMIT_SHA"\n'})
-        drift = [d for d in result["decisions"] if d["kind"] == "drift"]
+        drift = decisions_of(result, "drift")
         self.assertEqual(drift[0]["args"], ["$CI_COMMIT_SHA"])
         self.assertEqual(drift[0]["interface"], "comment-lint-ci.sh <head> <base>")
 
@@ -136,7 +147,7 @@ class Callers(unittest.TestCase):
     def test_a_caller_file_that_never_names_pygments_is_flagged(self) -> None:
         result = scan({".gitlab-ci.yml": f'  - python3 -V\n  - {CALL} "$A" "$B"\n'})
         self.assertEqual(
-            [d for d in result["decisions"] if d["kind"] == "missing-tool"],
+            decisions_of(result, "missing-tool"),
             [{"kind": "missing-tool", "tool": "pygments", "files": [".gitlab-ci.yml"]}],
         )
 
@@ -260,7 +271,7 @@ class SharedCallers(unittest.TestCase):
                 ".github/workflows/pr-require-checks.yml": REUSABLE_JOB.format(
                     name="pr-run-checks.yml", extra=""
                 ),
-                "Makefile": Reach.MAKEFILE,
+                "Makefile": MAKEFILE,
             }
         )
         self.assertIn("local-caller", kinds(result))
@@ -268,8 +279,6 @@ class SharedCallers(unittest.TestCase):
 
 
 class Reach(unittest.TestCase):
-    MAKEFILE = f'test:\n\tpytest\n\ncomment-lint:\n\t{CALL} "$HEAD" origin/main\n'
-
     def test_a_commented_out_call_is_no_caller(self) -> None:
         text = f'lint:\n  script:\n    # - {CALL} "$A" "$B"\n    - make test\n'
         result = scan({".gitlab-ci.yml": text})
@@ -285,10 +294,10 @@ class Reach(unittest.TestCase):
         result = scan(
             {
                 ".gitlab-ci.yml": "test:\n  script:\n    - make test\n",
-                "Makefile": self.MAKEFILE,
+                "Makefile": MAKEFILE,
             }
         )
-        unreached = [d for d in result["decisions"] if d["kind"] == "unreached-caller"]
+        unreached = decisions_of(result, "unreached-caller")
         self.assertEqual(
             unreached,
             [
@@ -307,14 +316,14 @@ class Reach(unittest.TestCase):
         ci = "lint:\n  script:\n    # - make comment-lint\n    - make test\n"
         self.assertIn(
             "unreached-caller",
-            kinds(scan({".gitlab-ci.yml": ci, "Makefile": self.MAKEFILE})),
+            kinds(scan({".gitlab-ci.yml": ci, "Makefile": MAKEFILE})),
         )
 
     def test_a_make_target_ci_runs_is_reached(self) -> None:
         result = scan(
             {
-                ".gitlab-ci.yml": "lint:\n  script:\n    - make comment-lint\n",
-                "Makefile": self.MAKEFILE,
+                ".gitlab-ci.yml": gitlab_job("make comment-lint"),
+                "Makefile": MAKEFILE,
             }
         )
         self.assertNotIn("unreached-caller", kinds(result))
@@ -327,7 +336,7 @@ class Reach(unittest.TestCase):
         self.assertNotIn("unreached-caller", kinds(result))
 
     def test_a_task_ci_runs_is_reached_and_another_is_not(self) -> None:
-        taskfile = f'version: \'3\'\ntasks:\n  lint-comments:\n    cmds:\n      - {CALL} "$A" "$B"\n'
+        taskfile = f"version: '3'\ntasks:\n{LINT_TASK}"
         reached = scan(
             {"Jenkinsfile": "sh 'task lint-comments'\n", "Taskfile.yml": taskfile}
         )
@@ -336,10 +345,10 @@ class Reach(unittest.TestCase):
         self.assertIn("unreached-caller", kinds(unreached))
 
     def test_a_make_target_ci_reaches_through_an_aggregate_is_reached(self) -> None:
-        makefile = "check: test comment-lint\n\n" + self.MAKEFILE
+        makefile = "check: test comment-lint\n\n" + MAKEFILE
         result = scan(
             {
-                ".gitlab-ci.yml": "lint:\n  script:\n    - make check\n",
+                ".gitlab-ci.yml": gitlab_job("make check"),
                 "Makefile": makefile,
             }
         )
@@ -347,17 +356,15 @@ class Reach(unittest.TestCase):
         self.assertEqual(result["callers"][0]["reached_by"], [".gitlab-ci.yml"])
 
     def test_a_bare_make_reaches_the_default_goal(self) -> None:
-        makefile = "all: test comment-lint\n\n" + self.MAKEFILE
-        result = scan(
-            {".gitlab-ci.yml": "lint:\n  script:\n    - make\n", "Makefile": makefile}
-        )
+        makefile = "all: test comment-lint\n\n" + MAKEFILE
+        result = scan({".gitlab-ci.yml": gitlab_job("make"), "Makefile": makefile})
         self.assertNotIn("unreached-caller", kinds(result))
 
     def test_a_just_aggregate_and_a_defaulted_parameter_are_reached(self) -> None:
         justfile = f'ci: test comment-lint\n\ntest:\n    true\n\ncomment-lint head base="origin/main":\n    {CALL} {{{{head}}}} {{{{base}}}}\n'
         result = scan(
             {
-                ".gitlab-ci.yml": "lint:\n  script:\n    - just ci\n",
+                ".gitlab-ci.yml": gitlab_job("just ci"),
                 "justfile": justfile,
             }
         )
@@ -365,24 +372,22 @@ class Reach(unittest.TestCase):
         self.assertNotIn("unreached-caller", kinds(result))
 
     def test_a_task_reached_through_deps_or_a_task_command_is_reached(self) -> None:
-        lint = f'  lint-comments:\n    cmds:\n      - {CALL} "$A" "$B"\n'
         for ci_task in (
             "    deps: [lint-comments]\n",
             "    cmds:\n      - task: lint-comments\n",
         ):
             with self.subTest(ci_task=ci_task):
-                taskfile = f"version: '3'\ntasks:\n  ci:\n{ci_task}{lint}"
+                taskfile = f"version: '3'\ntasks:\n  ci:\n{ci_task}{LINT_TASK}"
                 result = scan(
                     {"Jenkinsfile": "sh 'task ci'\n", "Taskfile.yml": taskfile}
                 )
                 self.assertNotIn("unreached-caller", kinds(result))
 
     def test_a_bare_task_runs_the_task_named_default(self) -> None:
-        lint = f'  lint-comments:\n    cmds:\n      - {CALL} "$A" "$B"\n'
-        unreached = (
-            f"version: '3'\ntasks:\n{lint}  default:\n    cmds:\n      - echo build\n"
+        unreached = f"version: '3'\ntasks:\n{LINT_TASK}  default:\n    cmds:\n      - echo build\n"
+        reached = (
+            f"version: '3'\ntasks:\n{LINT_TASK}  default:\n    deps: [lint-comments]\n"
         )
-        reached = f"version: '3'\ntasks:\n{lint}  default:\n    deps: [lint-comments]\n"
         ci = "sh 'task'\n"
         self.assertIn(
             "unreached-caller",
@@ -394,10 +399,10 @@ class Reach(unittest.TestCase):
         )
 
     def test_a_make_recipe_line_that_runs_the_target_reaches_it(self) -> None:
-        makefile = "check:\n\t$(MAKE) comment-lint\n\n" + self.MAKEFILE
+        makefile = "check:\n\t$(MAKE) comment-lint\n\n" + MAKEFILE
         result = scan(
             {
-                ".gitlab-ci.yml": "lint:\n  script:\n    - make check\n",
+                ".gitlab-ci.yml": gitlab_job("make check"),
                 "Makefile": makefile,
             }
         )
@@ -407,19 +412,17 @@ class Reach(unittest.TestCase):
         justfile = f"ci:\n    just comment-lint HEAD origin/main\n\ncomment-lint head base:\n    {CALL} {{{{head}}}} {{{{base}}}}\n"
         result = scan(
             {
-                ".gitlab-ci.yml": "lint:\n  script:\n    - just ci\n",
+                ".gitlab-ci.yml": gitlab_job("just ci"),
                 "justfile": justfile,
             }
         )
         self.assertNotIn("unreached-caller", kinds(result))
 
     def test_a_commented_out_recipe_or_task_line_does_not_reach(self) -> None:
-        ci = "lint:\n  script:\n    - {} check\n"
-        lint = f'  lint-comments:\n    cmds:\n      - {CALL} "$A" "$B"\n'
         cases = {
             "make": (
                 "Makefile",
-                "check:\n\t# $(MAKE) comment-lint\n\t$(MAKE) test\n\n" + self.MAKEFILE,
+                "check:\n\t# $(MAKE) comment-lint\n\t$(MAKE) test\n\n" + MAKEFILE,
             ),
             "just": (
                 "justfile",
@@ -427,20 +430,22 @@ class Reach(unittest.TestCase):
             ),
             "task": (
                 "Taskfile.yml",
-                f"version: '3'\ntasks:\n  check:\n    cmds:\n      - # task: lint-comments\n      - echo test\n{lint}",
+                f"version: '3'\ntasks:\n  check:\n    cmds:\n      - # task: lint-comments\n      - echo test\n{LINT_TASK}",
             ),
         }
         for runner, (file, text) in cases.items():
             with self.subTest(runner=runner):
-                result = scan({".gitlab-ci.yml": ci.format(runner), file: text})
+                result = scan(
+                    {".gitlab-ci.yml": gitlab_job(f"{runner} check"), file: text}
+                )
                 self.assertIn("unreached-caller", kinds(result))
 
     def test_a_local_target_beside_a_ci_caller_is_only_local(self) -> None:
-        ci = f'lint:\n  script:\n    - {CALL} "$A" "$B"\n'
-        result = scan({".gitlab-ci.yml": ci, "Makefile": self.MAKEFILE})
+        ci = gitlab_job(f'{CALL} "$A" "$B"')
+        result = scan({".gitlab-ci.yml": ci, "Makefile": MAKEFILE})
         self.assertNotIn("unreached-caller", kinds(result))
         self.assertEqual(
-            [d for d in result["decisions"] if d["kind"] == "local-caller"],
+            decisions_of(result, "local-caller"),
             [
                 {
                     "kind": "local-caller",
@@ -454,7 +459,7 @@ class Reach(unittest.TestCase):
         )
 
     def test_a_runner_caller_with_no_ci_system_is_unreached(self) -> None:
-        result = scan({"Makefile": self.MAKEFILE})
+        result = scan({"Makefile": MAKEFILE})
         self.assertEqual(kinds(result)[:2], ["no-ci-system", "unreached-caller"])
 
 

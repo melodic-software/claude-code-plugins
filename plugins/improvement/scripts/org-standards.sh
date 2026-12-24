@@ -102,6 +102,11 @@ for beside in org-standards-checkout.sh org-standards-index.awk org-standards-ci
 done
 # shellcheck source=org-standards-checkout.sh
 source "$HERE/org-standards-checkout.sh"
+NAME_READER=$HERE/../reference/ecosystem-org-record.sh
+[[ -f "$NAME_READER" ]] || NAME_READER=$HERE/../docs/contracts/ecosystem-resolution/ecosystem-org-record.sh
+[[ -f "$NAME_READER" ]] || die "reference/ecosystem-org-record.sh is missing in the plugin of $0. Fix: install the plugin again"
+# shellcheck source=docs/contracts/ecosystem-resolution/ecosystem-org-record.sh
+source "$NAME_READER"
 
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 
@@ -122,6 +127,19 @@ checkout_git() {
 
 REPO_RE='^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]*[A-Za-z0-9_-][A-Za-z0-9._-]*$'
 
+org_name() {
+  if ! read_work_tree_org_name "$root"; then
+    note "$ORG_NAMED_IN in $root was not read: $(org_unread_name_cause); no org layer this run"
+    return 4
+  fi
+  [[ -n "$ORG_REPOSITORY" ]] || return 3
+  if ! [[ "$ORG_REPOSITORY" =~ $REPO_RE ]]; then
+    note "$ORG_NAMED_IN in $root is $ORG_REPOSITORY, not <owner>/<repo>; no org layer this run. Fix: write the repository there as <owner>/<repo>, or none for no org layer. Removing the key is not a fix"
+    return 4
+  fi
+  printf '%s\n' "$ORG_REPOSITORY"
+}
+
 org_dir() {
   if [[ -n "${STANDARDS_DIR:-}" ]]; then
     as_is "$STANDARDS_DIR" || {
@@ -136,14 +154,9 @@ org_dir() {
     return 0
   fi
   local repo
-  repo=$(yaml_value "$root/docs/conventions/source-control.yaml" standards_repository)
-  [[ -n "$repo" ]] || return 3
-  if ! [[ "$repo" =~ $REPO_RE ]]; then
-    note "standards_repository $repo is not <owner>/<repo>; no org layer"
-    return 3
-  fi
+  repo=$(org_name) || return $?
   need_cache
-  local cache REDIRECT_NOTE="$repo answered with a redirect (for example, it was renamed or moved), which is not followed; set standards_repository to its new location"
+  local cache REDIRECT_NOTE="$repo answered with a redirect (for example, it was renamed or moved), which is not followed; name its new location in conventions.standardsRepository of automation.json, or in standards_repository where that names it"
   cache="$CACHE/$repo"
   clear_links "$cache" || return 4
   local stamp="$cache/.git/org-standards-fetched" ttl="${ORG_STANDARDS_TTL:-3600}" now fetched=""
@@ -387,9 +400,9 @@ surfaces() {
 
 INVISIBLE='\302[\240\255]|\330[\200-\205\234]|\333\235|\334\217|\340\242[\220\221]|\340\243\242|\341\232\200|\341\240\216|\342\200[\200-\217\250-\257]|\342\201[\237-\244\246-\257]|\343\200\200|\357\273\277|\357\277[\271-\273]|\360\221\202\275|\360\221\203\215|\360\223\220[\260-\277]|\360\233\262[\240-\243]|\360\235\205[\263-\272]|\363\240\200[\201\240-\277]|\363\240\201[\200-\277]'
 review_drops() {
-  local root=$1 file=$2 line cite path why drop=" "
-  while IFS="$US" read -r line cite path; do
-    [[ "$drop" != *" $line "* ]] || continue
+  local root=$1 file=$2 line cite path first last why fix noted=" " drop=" "
+  while IFS="$US" read -r line cite path first last; do
+    [[ "$noted" != *" $line "* ]] || continue
     if why=$(path_problem "$path"); then
       :
     elif ! within "$root" "$root/$path"; then
@@ -397,8 +410,14 @@ review_drops() {
     else
       continue
     fi
-    note "$file:$line: citation $cite $why; line dropped"
-    drop+="$line "
+    fix="cite a file of that repository by its path from the root"
+    [[ "$path" != *'*'* ]] || fix+=", or put a file pattern alone in a code span without spaces"
+    note "$file:$line: citation $cite $why; the text it belongs to (lines $first-$last) is left out. Fix: $fix. Deleting the rule is not a fix"
+    noted+="$line "
+    while [[ "$first" -le "$last" ]]; do
+      drop+="$first "
+      first=$((first + 1))
+    done
   done < <(awk -v INVISIBLE="$INVISIBLE" -f "$HERE/org-standards-citations.awk" "$file" | sort -s -n -t "$US" -k1,1)
   printf '%s' "$drop"
 }
@@ -701,7 +720,7 @@ subscriptions() {
     ignored_trust "$layerfile" "$(if [[ "$layerfile" == *.md ]]; then frontmatter "$layerfile"; else cat "$layerfile"; fi)"
   done
   local org cur team="" here="" odir status=0 dref text
-  org=$(lower "$(yaml_value "$root/docs/conventions/source-control.yaml" standards_repository)")
+  org=$(lower "$(org_name 2>/dev/null || true)")
   cur=$(origin_repo)
   if [[ -n "$org" && " $trusted " == *" ${org%%/*} "* ]]; then
     odir=$(org_dir) || status=$?
@@ -775,14 +794,17 @@ case "$cmd" in
     parts=()
     first=""
     [[ -f "$local_file" ]] && first=$(first_line "$local_file")
-    if [[ "$first" != "$REPLACE_MARKER" ]]; then
+    org_repo=$(lower "$(org_name 2>/dev/null || true)")
+    is_org=""
+    [[ -z "$org_repo" || "$org_repo" != "$(origin_repo)" ]] || is_org=1
+    if [[ -n "$is_org" || "$first" != "$REPLACE_MARKER" ]]; then
       status=0
       org=$(org_dir) || status=$?
       [[ "$status" -eq 0 ]] || [[ "$status" -eq 3 ]] || [[ "$status" -eq 4 ]] || exit "$status"
       if [[ "$status" -eq 0 ]] && [[ -f "$org/REVIEW.md" ]]; then
         if inside "$org" "$org/REVIEW.md"; then
           parts=("$org/REVIEW.md" "$org" "$(review_drops "$org" "$org/REVIEW.md")")
-          ! cmp -s "$org/REVIEW.md" "$local_file" || local_file=""
+          [[ -z "$is_org" ]] && ! cmp -s "$org/REVIEW.md" "$local_file" || local_file=""
         else
           note "$org/REVIEW.md resolves outside its checkout; not read"
         fi

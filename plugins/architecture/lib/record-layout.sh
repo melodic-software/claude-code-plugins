@@ -5,9 +5,10 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   exit 2
 fi
 
-_RECORD_LAYOUT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-RECORD_OPEN_ARRAY_AWK="$_RECORD_LAYOUT_DIR/open-array.awk"
+_RECORD_LAYOUT_AWK="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/record-layout.awk"
 
 record_layout_problem() {
-  awk -f "$RECORD_OPEN_ARRAY_AWK" -f "$_RECORD_LAYOUT_DIR/record-layout.awk" "$1"
+  local record="$1"
+  shift
+  awk -v layout="$*" -f "$_RECORD_LAYOUT_AWK" "$record"
 }

@@ -6,7 +6,7 @@ case "$0" in
 esac
 here="$(cd "$here" && pwd)"
 lib="$here/check-lib.sh"
-# shellcheck disable=SC2292 # still POSIX sh: no [[ ]]
+# shellcheck disable=SC2292 # outside-limit: POSIX sh reads this line before bash runs it, so no [[ ]]
 [ -f "$lib" ] || lib="$here/../lib/git-hooks/check-lib.sh"
 # shellcheck source=../lib/git-hooks/check-lib.sh
 . "$lib" || exit 1
@@ -306,7 +306,7 @@ else
   top="$PWD"
   tip_tree="$CHECKS_TMP/tip"
   mkdir -p "$CHECKS_TMP/no-hooks"
-  # shellcheck disable=SC2064 # expand now: the path is fixed here
+  # shellcheck disable=SC2064 # false-positive: expand $top now: the path is fixed here
   trap "checks_finish \$?; s=\$?; git -C '$top' worktree prune 2>/dev/null; ((s == 0)) || exit 1" EXIT
   mv "$CHECKS_TMP/push-ranges" "$CHECKS_TMP/all-ranges"
   remote="${CHECKS_ARGS%% *}"

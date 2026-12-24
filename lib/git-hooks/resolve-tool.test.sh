@@ -195,6 +195,17 @@ printf 'nested:\n  standards_repository: acme/standards\n' >"$SR/docs/convention
 expect "only a top-level standards_repository opts in" "none|" "$(std_case "$SR" _typos.toml)"
 git config --global --unset ghq.root
 
+printf 'standards_repository: evil/standards\n' >"$SR/docs/conventions/source-control.yaml"
+printf '{"conventions":{"standardsRepository":"acme/standards"}}\n' >"$SR/automation.json"
+expect "automation.json names the repository, before source-control.yaml" "$(exported "$GHQ1" _typos.toml)" "$(std_case "$SR" _typos.toml)"
+rm "$SR/docs/conventions/source-control.yaml"
+expect "automation.json alone names it" "$(exported "$GHQ1" _typos.toml)" "$(std_case "$SR" _typos.toml)"
+printf '{"conventions":{"standardsRepository":"acme/standards"}\n' >"$SR/automation.json"
+expect "an automation.json that does not parse names nothing" "none|" "$(std_case "$SR" _typos.toml)"
+expect "and one line gives the file and the fix" "1" \
+  "$(grep -c "^demo: conventions.standardsRepository in automation.json in $SR was not read, so this check lacks the organization configuration: .* Fix: correct it there. Removing the key is not a fix\.$" "$WORK/std-note")"
+rm "$SR/automation.json"
+
 printf 'standards_repository: acme/standards\n' >"$SR/docs/conventions/source-control.yaml"
 printf 'edited\n' >"$GHQ1/_typos.toml"
 expect "an uncommitted edit in the standards clone is not read" "x" "$(std_text "$SR" _typos.toml)"

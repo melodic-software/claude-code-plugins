@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034 # the sourcing stages read both names
+# shellcheck disable=SC2034  # false-positive: the sourcing stages read both names
 
 PERMISSION_RECORDS_AWK="$(<"${BASH_SOURCE[0]%/*}/permission-records.awk")"
 

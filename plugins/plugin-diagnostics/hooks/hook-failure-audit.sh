@@ -28,7 +28,7 @@ START=${EPOCHREALTIME:-}
 hook::buffer_stdin_to INPUT '.transcript_path' '.session_id' || exit 0
 
 if ! command -v jq >/dev/null 2>&1; then
-  # shellcheck disable=SC2034 # the model text is filled and dropped: user only on Stop
+  # shellcheck disable=SC2034  # false-positive: the model text is filled and dropped: user only on Stop
   JQ_MODEL="" JQ_USER=""
   if hook::prereq_notice_to JQ_MODEL JQ_USER jq "$INPUT" --label plugin-diagnostics --no-path; then
     hook::emit_skip_notice Stop "" "$JQ_USER"

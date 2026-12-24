@@ -154,7 +154,7 @@ else
   fail "cross-plugin competitors should give one WARN per file, the per-competitor count, and exit 0 (rc=$rc): $out"
 fi
 for args in "--verbose" "--verbose --copy-span 4" "--copy-span 4 --verbose"; do
-  # shellcheck disable=SC2086 # word-split the option list on purpose
+  # shellcheck disable=SC2086  # false-positive: word-split the option list on purpose
   out="$(run validate $args "$TMP/crossplugin/probes" 2>&1)"
   rc=$?
   if [[ $rc -eq 0 ]] &&

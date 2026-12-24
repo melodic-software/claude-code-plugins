@@ -91,6 +91,22 @@ suite is green.
 There is no key listing test files. `audit --exercised` asks the `testing` plugin's scanner which
 changed files are tests, so the pattern list stays the one that plugin owns.
 
+## What the reply says
+
+After `/mutation-testing:setup apply` writes this file, say in the reply each of these that holds,
+even when no question was asked about it:
+
+- **Default operators**: why. Optional and experimental operators raise the mutant count and the
+  unproductive rate together.
+- **Personal overrides**: they go in `docs/conventions/mutation-testing.local.yaml`.
+- **Red suite**: it kills every mutant, so an audit now would report a false perfect score.
+- **Name-filter-only runner**: a separate INFO row in the check table, "filters by name only, so no
+  `audit --exercised`", and that `/testing:cleanup` (if enabled) offers only its cannot-fail-only mode.
+- **Score gate asked for**: none was written, in the config or outside it. Say what to use instead,
+  as "Deliberately absent" below lists it.
+- **Commit**: a request to take the recommended answers is not acceptance of a commit. Give the
+  commands, and keep a retired .claude/mutation-testing.md out of them until that commit exists.
+
 ## Deliberately absent
 
 **There is no score-threshold field.** A mutation score has a permanent, unknowable ceiling below

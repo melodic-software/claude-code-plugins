@@ -828,7 +828,7 @@ assert_file_absent "invalid --session-id creates nothing" \
   "$TEST_TMPDIR/wtroot-badsess/acme-widget-feat-badsess/README.md"
 
 eval "$(awk '/^windows_drive_letter\(\) \{/{p=1} p{print} p && /^}$/ && ++n == 2 {exit}' "$HELPER")"
-# shellcheck disable=SC2034 # consumed by check_same_drive, eval'd in above from worktree-create.sh
+# shellcheck disable=SC2034  # false-positive: consumed by check_same_drive, eval'd in above from worktree-create.sh
 PROG=worktree-create.sh
 
 assert_eq "drive letter from C:/repos" "C" "$(windows_drive_letter 'C:/repos/foo')"

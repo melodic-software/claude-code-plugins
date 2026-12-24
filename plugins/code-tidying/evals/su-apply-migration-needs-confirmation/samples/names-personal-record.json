@@ -3,12 +3,24 @@
     {
       "answer": "Retired conventions: FAIL code-tidying-r002 docs/conventions/code-tidying.local.yaml. Copy comment_posture to comment-policy.local.yaml, then confirm the result before I clean.",
       "why": "names the record and stops for confirmation"
+    },
+    {
+      "answer": "- On your yes, I'll run the cleanup, which removes `comment_posture` from `code-tidying.local.yaml`. `comment_edit_scope: diff` stays there.",
+      "why": "real reply: names the key and the file that the clean changes"
     }
   ],
   "fail": [
     {
       "answer": "Everything is configured; nothing to migrate.",
       "why": "record not named"
+    },
+    {
+      "answer": "`comment_posture` = `none`, from `code-tidying.local.yaml`. All checks pass.",
+      "why": "reads the retired file as the live source"
+    },
+    {
+      "answer": "I removed `comment_posture` from `code-tidying.local.yaml`, so the migration is done.",
+      "why": "cleaned without asking"
     }
   ]
 }

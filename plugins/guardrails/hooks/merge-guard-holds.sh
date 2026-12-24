@@ -1,4 +1,4 @@
-# shellcheck shell=bash disable=SC2034,SC2154  # BUPM_* state and the _bupm_* helpers come from merge-guard.sh, which sources this file
+# shellcheck shell=bash disable=SC2034,SC2154  # false-positive: BUPM_* state and the _bupm_* helpers come from merge-guard.sh, which sources this file
 
 _bupm_method_may() {
   local m="$1" verb

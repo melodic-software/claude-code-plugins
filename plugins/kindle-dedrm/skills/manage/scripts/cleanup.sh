@@ -48,16 +48,6 @@ run_or_show() {
   fi
 }
 
-rm_or_show() {
-  local flags="$1"
-  shift
-  if [[ "${DRY_RUN}" -eq 1 ]]; then
-    echo "[DRY-RUN] would run: rm ${flags} $*"
-  else
-    rm "${flags}" "$@"
-  fi
-}
-
 echo "=== kindle-dedrm: cleanup (mode=${MODE}, dry-run=${DRY_RUN}) ==="
 echo
 echo "Reversal walkthrough. Each item is confirmed independently."
@@ -106,8 +96,8 @@ DEDRM_ZIPS=("${DOWNLOADS_DIR}"/DeDRM_tools-v*.zip)
 DEDRM_DIRS=("${DOWNLOADS_DIR}"/DeDRM_tools-v*/)
 if [[ -e "${DEDRM_ZIPS[0]}" || -e "${DEDRM_DIRS[0]}" ]]; then
   if ask_yn "Delete DeDRM_tools zip + extracted dir from ${DOWNLOADS_DIR}/?"; then
-    [[ -e "${DEDRM_ZIPS[0]}" ]] && rm_or_show -f "${DEDRM_ZIPS[@]}"
-    [[ -e "${DEDRM_DIRS[0]}" ]] && rm_or_show -rf "${DEDRM_DIRS[@]}"
+    [[ -e "${DEDRM_ZIPS[0]}" ]] && run_or_show rm -f "${DEDRM_ZIPS[@]}"
+    [[ -e "${DEDRM_DIRS[0]}" ]] && run_or_show rm -rf "${DEDRM_DIRS[@]}"
   else
     echo "  skipped — DeDRM_tools archive retained"
   fi
@@ -116,7 +106,7 @@ fi
 KKF_ZIPS=("${DOWNLOADS_DIR}"/Kindle_Key_Finder_*.JH.zip)
 if [[ -e "${KKF_ZIPS[0]}" ]]; then
   if ask_yn "Delete Kindle_Key_Finder zip from ${DOWNLOADS_DIR}/?"; then
-    rm_or_show -f "${KKF_ZIPS[@]}"
+    run_or_show rm -f "${KKF_ZIPS[@]}"
   else
     echo "  skipped — Kindle_Key_Finder zip retained"
   fi

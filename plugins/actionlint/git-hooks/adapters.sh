@@ -44,7 +44,7 @@ al__set() {
 rt_adapter() {
   [[ "$1" == lint ]] || return 1
   al__set "$3"
-  # shellcheck disable=SC2016 # the command text sh -c expands, with RT_BIN, AL_STANDARDS and the files
+  # shellcheck disable=SC2016  # false-positive: the command text sh -c expands, with RT_BIN, AL_STANDARDS and the files
   RT_SCRIPT='"$RT_BIN" '"$AL_FLAGS"' ${AL_STANDARDS:+-config-file "$AL_STANDARDS"} -- "$@"'
 }
 

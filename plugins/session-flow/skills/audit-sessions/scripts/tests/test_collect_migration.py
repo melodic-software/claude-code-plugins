@@ -29,7 +29,6 @@ def segment(project_dir: str) -> str:
 
 @pytest.fixture
 def old_record(tmp_path, multi):
-    """A realistic session-record/v1 body: a stored record with its v2-only keys removed and its schema set back."""
     root, _ = multi
     scratch = tmp_path / "scratch-data"
     scratch.mkdir()
@@ -390,7 +389,6 @@ def test_an_old_store_without_sessions_is_quarantined_only_when_empty(
 
 
 def linked_away(old_record: dict, tmp_path: Path, link: Path) -> Path:
-    """An orphan old record placed outside the old store, reached only through the directory symlink `link`; its file."""
     target = tmp_path / "elsewhere"
     (target / "sessions" / segment("proj-z")).mkdir(parents=True)
     record = target / "sessions" / segment("proj-z") / "old-0009.json"
@@ -408,8 +406,6 @@ def linked_away(old_record: dict, tmp_path: Path, link: Path) -> Path:
 def settle_as_the_link_appears(
     data_dir: Path, root: Path, monkeypatch, appear, tally: dict | None = None
 ) -> dict:
-    """settle_v1 with `tally` (an empty old store's by default) as the own source's reader account, and
-    `appear` run as the host locks are taken."""
     import collect as collect_module
     import transcript_sources
 

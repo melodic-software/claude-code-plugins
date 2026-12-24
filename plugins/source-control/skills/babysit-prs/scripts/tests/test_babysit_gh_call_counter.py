@@ -1,12 +1,4 @@
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/*.py plugins/source-control/.claude-plugin/plugin.json
-"""The per-process gh call counter in `babysit_gh._run_gh`.
-
-The method rule comes from `gh api --help`: GET by default, POST once a
-parameter or `--input` is given, `-X/--method` overriding both. The route
-template keeps only known route words and replaces every other segment with
-`{}`, so the log carries no
-identifier or branch name.
-"""
 
 from __future__ import annotations
 
@@ -148,9 +140,6 @@ class GhCallKindTests(unittest.TestCase):
 
 
 class ScriptRoutesTests(unittest.TestCase):
-    """Every REST route literal the scripts build, with each `{...}` value
-    filled by a word-shaped sentinel, logs no sentinel and only route words."""
-
     SENTINEL = "leakvalue"
     ROUTE_RE = re.compile(r'f?"((?:repos|orgs|users)/[^"?]*)')
 
@@ -219,9 +208,6 @@ class GhCallCounterTests(unittest.TestCase):
 
 
 class GhCallSummaryProcessTests(unittest.TestCase):
-    """A real process: the summary goes to stderr on exit and stdout stays
-    the script's own output, which the gate step parses as JSON."""
-
     def run_script(
         self, body: str, *, check: bool = True
     ) -> subprocess.CompletedProcess[str]:

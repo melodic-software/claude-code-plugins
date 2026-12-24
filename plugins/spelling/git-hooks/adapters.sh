@@ -135,7 +135,7 @@ rt_adapter() {
   fi
   RT_ADAPTER=typos RT_TOOL=typos RT_BIN=typos RT_DIR="$3" RT_INSTALL="$SP_INSTALL"
   RT_CONFIGS="${SP_CONFIG_NAMES[*]}"
-  # shellcheck disable=SC2016 # the command text sh -c expands, with RT_BIN, SP_CONFIG and the files
+  # shellcheck disable=SC2016  # false-positive: the command text sh -c expands, with RT_BIN, SP_CONFIG and the files
   RT_SCRIPT='"$RT_BIN" ${SP_CONFIG:+-c "$SP_CONFIG"} '"${SP_FLAGS[*]}"' -- "$@"'
 }
 

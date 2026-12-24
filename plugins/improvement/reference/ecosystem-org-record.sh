@@ -4,6 +4,7 @@
 
 ORG_RECORDS=docs/conventions/ecosystems
 ORG_CONFIG=docs/conventions/source-control.yaml
+ORG_AUTOMATION=automation.json
 ORG_COPY_NOTE='A copy of the records in this repository is not a fix, nor is one on another branch there: nothing reads it.'
 ORG_FETCH="git fetch origin '+refs/heads/*:refs/remotes/origin/*' && git remote set-head origin --auto"
 ORG_REPOSITORY_RE='^[A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*$'
@@ -42,34 +43,79 @@ org_default_branch() {
   printf '%s\n' "$ref"
 }
 
-find_org_records() {
-  local root="$1" ref="${2:-}" text here=""
-  ORG_REPOSITORY=""
-  [[ ! -f "$root/$ORG_CONFIG" ]] || here="$(convention_value standards_repository <"$root/$ORG_CONFIG")"
-  [[ -n "$ref" ]] || ref="$(org_default_branch "$root")"
-  if ! org_git "$root" rev-parse --verify --quiet "$ref^{commit}" >/dev/null; then
-    if [[ -z "$here" ]]; then
-      org_note "no organization records: $ORG_CONFIG names no standards_repository."
-      return 3
-    fi
-    org_note "no organization records: cannot read $ORG_CONFIG at ${ref#refs/remotes/}, and only that commit may name standards_repository, since the records hold commands that run. Fix: $ORG_FETCH."
-    return 4
+automation_repository() {
+  jq -r '.conventions // {} | if has("standardsRepository") then .standardsRepository | if . == "" then "\"\"" else . end else "" end' <<<"$1" 2>/dev/null ||
+    node -e 'const c = JSON.parse(require("fs").readFileSync(0, "utf8")).conventions ?? {}; console.log("standardsRepository" in c ? c.standardsRepository === "" ? "\"\"" : c.standardsRepository : "")' <<<"$1" 2>/dev/null
+}
+
+read_org_name() {
+  ORG_REPOSITORY="" ORG_NAMED_IN="conventions.standardsRepository in $ORG_AUTOMATION"
+  if [[ "$1" == *'"standardsRepository"'* ]]; then
+    ORG_REPOSITORY="$(automation_repository "$1")" || return 1
+    ORG_REPOSITORY="${ORG_REPOSITORY%$'\r'}"
   fi
-  text="$(org_git "$root" cat-file blob "$ref:$ORG_CONFIG")" || text=""
-  ORG_REPOSITORY="$(convention_value standards_repository <<<"$text")"
   if [[ -z "$ORG_REPOSITORY" ]]; then
-    if [[ -z "$here" ]]; then
-      org_note "no organization records: $ORG_CONFIG names no standards_repository."
-      return 3
+    ORG_NAMED_IN="standards_repository in $ORG_CONFIG"
+    ORG_REPOSITORY="$(convention_value standards_repository <<<"$2")"
+  fi
+  [[ ! "$ORG_REPOSITORY" =~ ^([Nn][Oo][Nn][Ee]|[Ff][Aa][Ll][Ss][Ee])$ ]] || ORG_REPOSITORY=""
+}
+
+read_work_tree_org_name() {
+  local automation="" config=""
+  {
+    [[ ! -f "$1/$ORG_AUTOMATION" ]] || automation="$(<"$1/$ORG_AUTOMATION")"
+    [[ ! -f "$1/$ORG_CONFIG" ]] || config="$(<"$1/$ORG_CONFIG")"
+  } 2>/dev/null
+  read_org_name "$automation" "$config"
+}
+
+work_tree_names_org() {
+  read_work_tree_org_name "$1" || return 0
+  [[ -n "$ORG_REPOSITORY" ]]
+}
+
+org_unread_name_cause() {
+  if command -v jq >/dev/null || command -v node >/dev/null; then
+    printf 'the file is not valid JSON with an object under conventions. Fix: correct it there. Removing the key is not a fix'
+  else
+    printf 'neither jq nor node is on PATH. Fix: install jq (https://jqlang.org/download/). Removing the key is not a fix'
+  fi
+}
+
+merged_file() {
+  local entry
+  entry="$(org_git "$1" ls-tree --full-tree "$2" -- "$3")" || return 1
+  [[ -z "$entry" ]] || org_git "$1" cat-file blob "$2:$3"
+}
+
+find_org_records() {
+  local root="$1" ref="${2:-}" at automation config
+  [[ -n "$ref" ]] || ref="$(org_default_branch "$root")"
+  at="${ref#refs/remotes/}"
+  if ! org_git "$root" rev-parse --verify --quiet "$ref^{commit}" >/dev/null; then
+    if work_tree_names_org "$root"; then
+      org_note "no organization records: cannot read $ORG_NAMED_IN at $at, and only that commit may name the repository, since the records hold commands that run. Fix: $ORG_FETCH."
+      return 4
     fi
-    org_note "no organization records: $ORG_CONFIG names standards_repository in this work tree, not at ${ref#refs/remotes/}. Fix: merge it there, then run $ORG_FETCH; no local edit replaces the merge."
+  elif ! automation="$(merged_file "$root" "$ref" "$ORG_AUTOMATION")" || ! config="$(merged_file "$root" "$ref" "$ORG_CONFIG")"; then
+    org_note "no organization records: this partial clone lacks $ORG_AUTOMATION or $ORG_CONFIG at $at. Fix: git -C $(printf '%q' "$root") grep -c '' $at -- $ORG_AUTOMATION $ORG_CONFIG, which downloads them. A name only this work tree holds is not a fix."
+    return 4
+  elif ! read_org_name "$automation" "$config"; then
+    org_note "no organization records: $ORG_NAMED_IN at $at was not read: $(org_unread_name_cause)."
+    return 4
+  elif [[ "$ORG_REPOSITORY" =~ $ORG_REPOSITORY_RE ]]; then
+    find_org_tree
+    return
+  elif [[ -n "$ORG_REPOSITORY" ]]; then
+    org_note "no organization records: $ORG_NAMED_IN at $at is $(printf '%q' "$ORG_REPOSITORY"), not <owner>/<repo>. Fix: name the repository there."
+    return 4
+  elif work_tree_names_org "$root"; then
+    org_note "no organization records: this work tree sets $ORG_NAMED_IN, $at does not. Fix: merge it there, then run $ORG_FETCH; no local edit replaces the merge."
     return 4
   fi
-  if ! [[ "$ORG_REPOSITORY" =~ $ORG_REPOSITORY_RE ]]; then
-    org_note "no organization records: standards_repository in $ORG_CONFIG at ${ref#refs/remotes/} is $(printf '%q' "$ORG_REPOSITORY"), not <owner>/<repo>. Fix: name the repository there."
-    return 4
-  fi
-  find_org_tree
+  org_note "no organization records: neither conventions.standardsRepository in $ORG_AUTOMATION nor standards_repository in $ORG_CONFIG names a repository."
+  return 3
 }
 
 org_missing_objects_note() {
@@ -210,8 +256,9 @@ Usage: ecosystem-org-record.sh [--root <dir>] [--ref <commit>] [<ecosystem>]
   --ref        the commit that names the standards repository; default: origin's default branch
 
 A row is <ecosystem><TAB><absolute path><TAB><owner>/<repo>:<path in that repository>.
-The records hold commands that run, so only merged text counts. The repository is the
-standards_repository of docs/conventions/source-control.yaml at --ref, never in the work tree.
+The records hold commands that run, so only merged text counts. The repository is the one that
+conventions.standardsRepository in automation.json names at --ref, never in the work tree. Without
+that key, standards_repository in docs/conventions/source-control.yaml names it. none names none.
 The records are those on origin's default branch in its clone, never the files checked out there.
 The clone is STANDARDS_DIR, else the one under the ghq root. Nothing is fetched. The path is an
 export of the record, in that clone's git folder or, where that is read-only, in the temporary

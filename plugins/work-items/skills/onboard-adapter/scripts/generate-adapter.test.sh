@@ -403,11 +403,11 @@ elif [[ ! -f "$SC_RC" && -n "${CI:-}${STANDARDS_DIR:-}" ]]; then
   assert_eq "the standards org layer's .shellcheckrc is readable where CI or STANDARDS_DIR says it must be" "readable" "unreadable"
 elif [[ ! -f "$SC_RC" ]]; then
   printf 'SKIP: the standards org layer could not be read — generated-shell lint case not run\n' >&2
-elif ! shellcheck --rcfile="$SC_RC" /dev/null >/dev/null 2>&1; then
+elif ! grep -q -- '--rcfile' < <(shellcheck --help 2>&1); then
   printf 'SKIP: shellcheck too old for --rcfile (needs 0.10.0+) — generated-shell lint case not run\n' >&2
 else
-  shellcheck --rcfile="$SC_RC" "$FULL_A"/*.sh "$FULL_B" >/dev/null 2>&1
-  assert_eq "generated shell is ShellCheck-clean" "0" "$?"
+  lint="$(shellcheck --rcfile="$SC_RC" "$FULL_A"/*.sh "$FULL_B" 2>&1)" && rc=0 || rc=$?
+  assert_eq "generated shell is ShellCheck-clean" "0" "$rc${lint:+ $lint}"
 fi
 
 if command -v shfmt >/dev/null 2>&1; then

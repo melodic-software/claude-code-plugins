@@ -451,8 +451,8 @@ Separate **plugin-owned** logic from **consumer-owned** extension points:
   plugin not yet on the list bumps its `version` and adds its `CHANGELOG.md` entry in the pull request.
 - **Fragment format.** Front matter holds one key, `bump: major`, `minor`, `patch` or `none`. The body
   uses `###` sections named Added, Changed, Deprecated, Removed, Fixed or Security, each with text and
-  with no `#` or `##` heading. A `bump: none` fragment needs only a line saying why no release is
-  needed. Until a release consumes a fragment, a later pull request may edit or delete it.
+  no `#` or `##` heading. A `bump: none` fragment needs only a line saying why. A plugin whose shared
+  copy changed needs a releasing bump. A later pull request may edit or delete an unreleased fragment.
 - **Consumers update deliberately** with `/plugin marketplace update <marketplace>`, which refetches
   the marketplace. Auto-update is off by default for a third-party marketplace such as this one, so
   a consumer gets no change they did not ask for unless they turned `autoUpdate` on

@@ -69,32 +69,7 @@ grep -q '"schema_version"[[:space:]]*:[[:space:]]*1' "$record" ||
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/architecture/lib/record-layout.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/record-layout.sh"
-layout_problem="$(
-  awk -f "$RECORD_OPEN_ARRAY_AWK" -f - "$record" <<'AWK'
-BEGIN {
-  shape["actors"] = "^[[:space:]]*[{]\"name\":"
-  shape["externals"] = "^[[:space:]]*[{]\"host\":"
-}
-/"focal"[[:space:]]*:[[:space:]]*\{"name":/ { saw_focal = 1 }
-open != "" {
-  if ($0 ~ /^[[:space:]]*\][[:space:]]*,?[[:space:]]*$/) { seen[open] = 1; open = ""; next }
-  if ($0 !~ shape[open]) { problem = "line " NR " is not one " open " object"; exit }
-  next
-}
-{
-  open_array("actors")
-  if (problem == "" && open == "") open_array("externals")
-  if (problem != "") exit
-}
-END {
-  if (problem == "" && open != "") problem = "the " open " array never closes"
-  if (problem == "" && !("actors" in seen)) problem = "no actors array was found"
-  if (problem == "" && !("externals" in seen)) problem = "no externals array was found"
-  if (problem == "" && !saw_focal) problem = "no focal object was found"
-  print problem
-}
-AWK
-)"
+layout_problem="$(record_layout_problem "$record" actors:name externals:host 'focal{name')"
 [[ -z "$layout_problem" ]] ||
   die "record is not in the one-object-per-line layout collect-context.sh writes ($layout_problem); regenerate it: $record" 1
 

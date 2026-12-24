@@ -107,17 +107,6 @@ def seed(fixture: str, state_dir: pathlib.Path) -> None:
 
 
 def write_gh_shim(directory: pathlib.Path, sentinel: pathlib.Path) -> None:
-    """A `gh` that records the fact it ran and then fails.
-
-    Exit 127 mimics the not-found status a caller is most likely to swallow, so
-    a guard that resolved `@me` before checking scope reaches the same refusal
-    exit code -- and is caught by the sentinel rather than by the exit code.
-
-    The interpreter is named absolutely. A `/usr/bin/env bash` shebang resolves
-    `bash` through PATH, which the replay below deliberately narrows to this
-    directory alone: the shim would fail to exec, record nothing, and every row
-    would pass without proving anything.
-    """
     posix = directory / "gh"
     posix.write_text(
         f'#!{pathlib.Path(BASH).as_posix()}\nprintf called > "{sentinel.as_posix()}"\nexit 127\n',
@@ -335,28 +324,6 @@ class MechanismsMatchTheSource(unittest.TestCase):
 
 
 class NoParserResolvesAnAbbreviation(unittest.TestCase):
-    """`allow_abbrev=False` on every catalogued Python entry point, not two of them.
-
-    A permission grant states its condition as the literal presence or absence of
-    a flag in the command text. Argparse's default prefix abbreviation lets
-    `--app` resolve to `--apply` while the text contains no such flag, so the
-    written command and the resolved behavior diverge -- which is precisely what
-    such a condition has to be able to rule out. The merge gate and the thread
-    resolver were hardened individually; the property belongs to the directory,
-    because the next entry point inherits the default unless something fails.
-
-    ABBREVIATION_PROBE is the universal one: argparse registers `--help` on every
-    parser here, so with abbreviation on it resolves and exits 0, and with
-    abbreviation off it is an unrecognized argument at exit 2. No per-CLI
-    argument shape is needed, which is what makes this a gate over the catalogue
-    rather than a hand-maintained list of cases.
-
-    Three characters, not one or two: `manage_babysit_lease.py` also registers
-    `--heartbeat-interval-seconds`, so a shorter prefix is AMBIGUOUS there and
-    exits 2 even with abbreviation on -- the probe would pass on that entry point
-    while proving nothing.
-    """
-
     ABBREVIATION_PROBE = "--hel"  # spellchecker:disable-line
 
     def _python_entry_points(self) -> list[str]:
@@ -367,12 +334,6 @@ class NoParserResolvesAnAbbreviation(unittest.TestCase):
         return catalogued
 
     def test_every_catalogued_entry_point_exposes_help(self) -> None:
-        """The abbreviation probe assumes `--help` is registered on every parser.
-
-        `add_help=False` makes the universal abbreviation probe vacuous: the flag is
-        unrecognized whatever `allow_abbrev` is, so the entry point would pass
-        the abbreviation gate while proving nothing about abbreviation policy.
-        """
         for path in self._python_entry_points():
             with self.subTest(entry_point=path):
                 proc = help_output(path)
@@ -633,16 +594,6 @@ class GeneratedDocIsCurrent(unittest.TestCase):
 
 
 class SetupReachabilityCanaryContract(unittest.TestCase):
-    """The setup skill's #787 probe invokes a real wrapper as a permission canary.
-
-    Its whole value is that a denial there is a FAILED prerequisite rather than an
-    INFO note -- which only holds if the target is provably harmless and stays
-    pinned to the form the lane actually mandates. The wrapper's own exit-0,
-    no-network behavior is exercised in bash by
-    plugins/source-control/scripts/babysit-wrapper-help.test.sh; what is pinned
-    here is that the skill still names that exact invocation.
-    """
-
     SETUP = contract.plugin_path("skills/setup/SKILL.md")
 
     def test_setup_skill_pins_the_canary_and_fails_on_denial(self):

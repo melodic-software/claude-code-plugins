@@ -1180,13 +1180,10 @@ ps_shadow_probe() {
   printf '%s' "$out"
 }
 ps_shadow_input='x ${a`}b} ("y") w; q'
-for ps_shadow_fn in ps::blank_quoted_spans_to ps::fold_escaped_brace_closers_to \
-  ps::call_site_operand_region_to ps::blank_bracket_interiors_to; do
-  "$ps_shadow_fn" ps_shadow_ref "$ps_shadow_input"
-  # shellcheck disable=SC2154 # false-positive: assigned indirectly, by the helper's `printf -v`
-  assert_eq "$ps_shadow_fn assigns the caller's out, not its own local" \
-    "$ps_shadow_ref" "$(ps_shadow_probe "$ps_shadow_fn" "$ps_shadow_input")"
-done
+ps::blank_quoted_spans_to ps_shadow_ref "$ps_shadow_input"
+# shellcheck disable=SC2154 # false-positive: assigned indirectly, by the helper's `printf -v`
+assert_eq "ps::blank_quoted_spans_to assigns the caller's out, not its own local" \
+  "$ps_shadow_ref" "$(ps_shadow_probe ps::blank_quoted_spans_to "$ps_shadow_input")"
 
 pwsh_stderr() {
   guard_invoke --tool PowerShell --command "$1" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1"

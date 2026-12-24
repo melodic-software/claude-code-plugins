@@ -1,5 +1,4 @@
 # test-scope: plugins/source-control/lib/parse-concern-value.sh
-"""Demotion reading, green-run auto-clear, and revert record tests."""
 
 from __future__ import annotations
 
@@ -249,10 +248,6 @@ SETTLED_RUNS = (
 
 
 class AutoClearOnGreen(unittest.TestCase):
-    """An open `schedule` or `dispatch` record clears once a newer attempt-1
-    green full run on main sits at a later commit; a green full run clears
-    no other record."""
-
     def fake(self, body: str = DEMOTION_BODY, runs: Any = None, **issue: Any) -> GhFake:
         issue = {"state": "OPEN", "timelineItems": {"nodes": []}} | issue
         gh = demotion_fake(self, body=body, **issue)
@@ -513,8 +508,6 @@ class AutoClearOnGreen(unittest.TestCase):
         return [c for c in gh.calls if any("/runs?" in str(a) for a in c)]
 
     def proving(self, *statuses: str) -> GhFake:
-        """A closed record's first read, the runs created up to its recovery
-        listed with `statuses`."""
         gh = self.fake(**self.closed())
         runs = [
             {"id": n, "status": s, "updated_at": "2026-10-12T11:30:00Z"}
@@ -677,10 +670,6 @@ class AutoClearOnGreen(unittest.TestCase):
 
 
 class RevertRecord(unittest.TestCase):
-    """A `revert` record, which file-demotion-issues.yml files when a
-    push to main reverts a pull request the lanes App enqueued, holds the
-    rung off until a person closes it directly or it lifts (`RecordLift`)."""
-
     def test_open_holds_the_rung_off(self) -> None:
         demotion_fake(self, body=REVERT_BODY, state="OPEN", timelineItems={"nodes": []})
         result = read_demotion()

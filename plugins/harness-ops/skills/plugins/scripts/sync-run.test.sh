@@ -1427,10 +1427,10 @@ case_render_core() {
   golden_fixture "$case_dir" 0.1.0 0.1.0 false
   EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir" CLAUDE_STUB_NOOP_ID=alpha@market1 CC_STUB_CLEAN=1)
   report_of "$case_dir" --marketplace market1 --install-new none --journal-root "$case_dir/journal" \
-    --quiet-auto-update other,market1
+    --quiet-auto-update '*,market1'
   assert_exit "quiet autoUpdate: exit 0" 0 "$REPORT_RC"
   assert_golden "quiet autoUpdate: the report matches the golden" auto-update-off-quiet.txt "$REPORT_TEXT"
-  assert_eq "quiet autoUpdate: the digest carries the names" '["other","market1"]' \
+  assert_eq "quiet autoUpdate: the digest carries the names, a glob unexpanded" '["*","market1"]' \
     "$(jq -c '.quiet_auto_update' <<<"$REPORT_DIGEST")"
   report_of "$case_dir" --marketplace market1 --install-new none --journal-root "$case_dir/journal" \
     --quiet-auto-update other
@@ -2119,7 +2119,7 @@ case_render_needs_and_layout() {
     "stale_project_records":{"total":2,"paths":2,"project":0,"local":0,"by_parent":[{"parent":"/h/u/x/","count":1,"paths":1},{"parent":"/h/ux/","count":1,"paths":1}],"more_parents":0,"list_file":"/h/u/r/s.json"}}'
   abbrev=$(needs_digest sync "$home_patch" | jq -c '.home = "/h/u" | .run_dir = "/h/u/r" | .cwd = "/h/u"' |
     render_digest)
-  # shellcheck disable=SC2088  # the literal ~ is the rendered text under test
+  # shellcheck disable=SC2088  # false-positive: the literal ~ is the rendered text under test
   assert_eq "home: a path under the digest's home prints from ~, the home itself as ~" \
     "~/r|skipped, no project context resolved from ~|directory ~/src" \
     "$(row_value "$abbrev" journal)|$(row_value "$abbrev" in-repo)|$(row_value "$abbrev" source)"
@@ -3426,7 +3426,7 @@ case_other_paths_and_catalog_move() {
   ledger_dir="$TEST_TMPDIR/ledger"
   ledger_of() {
     (
-      # shellcheck disable=SC2034
+      # shellcheck disable=SC2034  # false-positive: snapshot-ledger.sh reads it
       RUN_DIR="$ledger_dir"
       rm -rf "${ledger_dir:?}"
       mkdir -p "$ledger_dir"
@@ -4087,7 +4087,7 @@ fi
 if [[ -n "$FILTER" ]]; then
   FILTERED_GROUPS=()
   for g in "${RUN_GROUPS[@]}"; do
-    # shellcheck disable=SC2053  # FILTER is an intentional glob pattern
+    # shellcheck disable=SC2053  # false-positive: FILTER is an intentional glob pattern
     [[ "$g" == $FILTER ]] && FILTERED_GROUPS+=("$g")
   done
   RUN_GROUPS=("${FILTERED_GROUPS[@]}")
@@ -4147,7 +4147,7 @@ else
     g_dir="$SUITE_TMPDIR/group-$g"
     mkdir -p "$g_dir"
     run_group_worker "$g" "$g_dir" >"$g_dir.out" 2>"$g_dir.err" &
-    # shellcheck disable=SC2031  # background worker PID belongs to this shell
+    # shellcheck disable=SC2031  # false-positive: background worker PID belongs to this shell
     pids+=($!)
     active=$((active + 1))
     if ((active >= JOBS)); then

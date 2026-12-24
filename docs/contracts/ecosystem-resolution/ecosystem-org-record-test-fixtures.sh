@@ -69,6 +69,10 @@ CLONE="$HOME/ghq/github.com/acme/standards"
 standards "$CLONE"
 repository acme/standards
 
+NO_JSON="$WORK/no-json"
+mkdir -p "$NO_JSON"
+for tool in bash git awk cat dirname head mkdir mktemp mv rm; do ln -sf "$(command -v "$tool")" "$NO_JSON/$tool"; done
+
 report() {
   printf '%d passed, %d failed\n' "$PASS" "$FAIL"
   ((FAIL == 0))
