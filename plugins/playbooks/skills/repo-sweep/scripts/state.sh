@@ -11,6 +11,7 @@
 #      <path> <branch>, rerun there
 #   15 several open sweep PRs: listed, pick one
 set -euo pipefail
+shopt -s inherit_errexit 2>/dev/null || true
 _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/playbooks/lib/gh.sh
 . "${_sd%/*/*/*}/lib/gh.sh"

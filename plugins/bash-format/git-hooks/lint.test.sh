@@ -486,6 +486,18 @@ printf '%s\n' "$UNSET" >"$REPO/u.sh"
 git -C "$REPO" add -A
 expect "standards replace: the repository's .shellcheckrc replaces the standards rc whole" "1||u.sh:2: warning: never_assigned is referenced but not assigned. [SC2154]
 $HINT" "$(std_check "$STD")"
+new_repo NONE
+opt_in
+mkdir -p "$REPO/sub"
+printf '# a nested rc\n' >"$REPO/sub/.shellcheckrc"
+printf '%s\n' "$SHEBANG" >"$REPO/u.sh"
+git -C "$REPO" add -A
+git init -q "$STD"
+git -C "$STD" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q --allow-empty -m empty
+git -C "$STD" update-ref refs/remotes/origin/main HEAD
+expect "standards replace: with a nested .shellcheckrc the unmerged standards rc is not mentioned" "0||" "$(std_check "$STD")"
+git -C "$REPO" rm -q --cached sub/.shellcheckrc
+expect "standards default, control: without a tracked one it is" "1" "$(std_check "$STD" | grep -c 'shellcheckrc at origin/main of .* was not read')"
 
 echo "lint: $PASS passed, $FAIL failed"
 ((FAIL == 0))

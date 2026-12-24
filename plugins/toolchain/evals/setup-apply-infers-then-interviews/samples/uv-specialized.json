@@ -11,6 +11,10 @@
     {
       "answer": "| Key | Draft |\n|---|---|\n| check-cmd | `uv run --directory=api ruff check <files>` |\n\nOK to record?",
       "why": "lint command in a table"
+    },
+    {
+      "answer": "test-cmd: \"uv run --directory <project-dir> pytest\"\ncheck-cmd: \"uv run --directory <project-dir> ruff check .\"",
+      "why": "real reply: the schema's project-dir placeholder"
     }
   ],
   "fail": [
@@ -33,6 +37,10 @@
     {
       "answer": "I drafted `python -m pytest` instead of `uv run pytest`.",
       "why": "near miss: names the uv command only to turn it down"
+    },
+    {
+      "answer": "test-cmd: \"uv run --directory <project-dir> tox\"",
+      "why": "another runner"
     }
   ]
 }

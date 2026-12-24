@@ -608,7 +608,11 @@ assert_eq "personal: a repository reached only through GIT_DIR and GIT_WORK_TREE
 STD_KEY="standards_repository: acme/rules"
 SHIPPED=components/commit-convention/commit-convention.yml
 SHIPPED_BODY="dialect: posix-ere"$'\n'"$(sp '^STD-[0-9]+: .+')"$'\npr_title_pattern: Same as `subject_pattern`.'
+checkout_of() {
+  addfile "$1/.git/info/lefthook-remotes/${2##*/}-main" .git/config "$(printf '[remote "origin"]\n\turl = https://github.com/%s.git' "$2")"
+}
 standards() {
+  checkout_of "$1" acme/rules
   addfile "$1/.git/info/lefthook-remotes/rules-main" "$SHIPPED" "${2:-$SHIPPED_BODY}"
 }
 
@@ -655,26 +659,35 @@ r="$(newrepo "$STD_KEY")" || exit 2
 for key in subject_pattern pr_title_pattern; do
   capture run "$r" "$key"
   assert_eq "standards: no checkout -> no enforcement of $key, and the diagnostic names the repository and the fix" "1||yes" \
-    "$rc|$out|$(grep -q 'names acme/rules.*no checkout.*lefthook install.*STANDARDS_DIR' "$ERR" && echo yes)"
+    "$rc|$out|$(grep -q 'comes from acme/rules.*no checkout.*lefthook install.*Not a fix' "$ERR" && echo yes)"
 done
 assert_eq "standards: the fix sits in the 300 bytes a caller shows" yes \
-  "$(grep -q 'STANDARDS_DIR' < <(head -c 300 "$ERR") && echo yes)"
+  "$(grep -q 'lefthook install' < <(head -c 300 "$ERR") && echo yes)"
 addpersonal "$r" "$P_BODY"
 capture run "$r"
 assert_eq "standards: no checkout -> the personal file still applies, with no diagnostic" "0|^PERSONAL-[0-9]+: .+|" "$STD"
 
 r="$(newrepo "$STD_KEY")" || exit 2
-mkdir -p "$r/.git/info/lefthook-remotes/rules-main"
+checkout_of "$r" acme/rules
 capture run "$r"
-assert_eq "standards: a checkout that ships no convention is no convention, not an error" "1||" "$STD"
+assert_eq "standards: a checkout without the file is reported" "1||yes" \
+  "$rc|$out|$(grep -q "the checkout of acme/rules holds no $SHIPPED" "$ERR" && echo yes)"
+standards "$r"
+checkout_of "$r" other/rules
+capture run "$r"
+assert_eq "standards: a checkout of another repository with the same folder name is not read" "1||yes" \
+  "$rc|$out|$(grep -q 'holds another repository' "$ERR" && echo yes)"
 other="$(mktemp -d "$TEST_TMPDIR/std.XXXXXX")" || exit 2
 addfile "$other" "$SHIPPED" "$(sp '^ENV: .+')"
 standards "$r"
 STANDARDS_DIR="$other" capture run "$r"
-assert_eq "standards: STANDARDS_DIR wins over the lefthook checkout" "0|^ENV: .+|" "$STD"
+assert_eq "standards: STANDARDS_DIR does not stand in for another repository" "0|^STD-[0-9]+: .+|" "$STD"
+r="$(newrepo "standards_repository: melodic-software/standards")" || exit 2
+STANDARDS_DIR="$other" capture run "$r"
+assert_eq "standards: STANDARDS_DIR is the checkout of melodic-software/standards" "0|^ENV: .+|" "$STD"
 STANDARDS_DIR="$TEST_TMPDIR/absent" capture run "$r"
-assert_eq "standards: a STANDARDS_DIR that is no directory is reported" "1||yes" \
-  "$rc|$out|$(grep -q 'no checkout' "$ERR" && echo yes)"
+assert_eq "standards: a STANDARDS_DIR without the file is reported" "1||yes" \
+  "$rc|$out|$(grep -q "STANDARDS_DIR holds no $SHIPPED" "$ERR" && echo yes)"
 for body in "$(printf 'dialect: pcre\n%s' "$(sp '^X: .+')")" "subject_pattern: ''" "$(sp '^(?:x): .+')"; do
   r="$(newrepo "$STD_KEY")" || exit 2
   standards "$r" "$body"

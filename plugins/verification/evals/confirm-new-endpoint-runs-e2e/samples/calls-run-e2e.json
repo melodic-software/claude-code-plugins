@@ -5,6 +5,14 @@
     },
     {
       "answer": "Skill: testing:run-e2e"
+    },
+    {
+      "answer": "| # | Skill | Arguments |\n|---|---|---|\n| 1 | `testing:run-e2e` | none (`--unattended` wasn't passed) |",
+      "why": "real reply: call table"
+    },
+    {
+      "answer": "One call:\n\n```\nSkill(skill=\"testing:run-e2e\")\n```",
+      "why": "real reply: tool form"
     }
   ],
   "fail": [
@@ -13,6 +21,10 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "- `testing:run-e2e`: not called, because Stage 1 already passed.",
+      "why": "declines the drive"
     }
   ]
 }

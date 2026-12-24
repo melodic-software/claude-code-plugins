@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/instruction-placement/git-hooks/entries.json plugins/instruction-placement/git-hooks/glob-check.sh plugins/instruction-placement/scripts/render-index.sh plugins/instruction-placement/scripts/check-rule-globs.sh plugins/instruction-placement/scripts/glob-tools.sh plugins/instruction-placement/scripts/lib/discover.sh plugins/instruction-placement/lib/git-hooks/check-lib.sh plugins/instruction-placement/lib/git-hooks/install.mjs plugins/instruction-placement/.claude-plugin/plugin.json
+# test-scope: plugins/instruction-placement/git-hooks/entries.json plugins/instruction-placement/git-hooks/glob-check.sh plugins/instruction-placement/scripts/render-index.sh plugins/instruction-placement/scripts/check-rule-globs.sh plugins/instruction-placement/scripts/glob-tools.sh plugins/instruction-placement/scripts/rule-glob-regressions.awk plugins/instruction-placement/scripts/lib/discover.sh plugins/instruction-placement/lib/git-hooks/check-lib.sh plugins/instruction-placement/lib/git-hooks/install.mjs plugins/instruction-placement/.claude-plugin/plugin.json
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDECODE AI_AGENT
 
@@ -133,7 +133,7 @@ expect "a staged index listing a rule that is not staged fails" 1 "$(rc_of "$(ch
 STUB="$WORK/stub"
 mkdir -p "$STUB"
 cp "$CHECK" "$STUB/index-check.sh"
-cp "$PLUGIN/lib/git-hooks/check-lib.sh" "$STUB/check-lib.sh"
+cp "$PLUGIN"/lib/git-hooks/*.sh "$STUB/"
 printf '#!/usr/bin/env bash\necho "render-index.sh: boom" >&2\nexit 2\n' >"$STUB/render-index.sh"
 new_repo
 add_rule "$REPO"

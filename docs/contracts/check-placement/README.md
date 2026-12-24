@@ -49,6 +49,11 @@ and what reaches the model.
    skipped or stale on any author's machine, so CI re-runs every check on the change.
 8. **The daily full-tree CI run stays** as the backstop for what scoping to the change
    misses (`.github/workflows/pr-require-checks.yml`, `schedule`).
+   On a pull request, the Lint Repo gates listed with their CI times in
+   [`scripts/lib/merge-group-diff.sh`](../../../scripts/lib/merge-group-diff.sh) (over 2 s each)
+   look only at the change: `vocabulary` reads the changed files, and the others run when one of
+   their inputs changed. The faster whole-tree gates still scan everything, and so do these when
+   the diff cannot be read or the CI tooling itself changed.
 
 ### Formatters
 
@@ -158,7 +163,9 @@ runs `verify`. Setup:
 
 The rollout ships the installer as the vendored `lib/git-hooks/install.mjs` (canonical in `lib/`,
 copied into each check plugin) and the check helpers as the vendored
-`lib/git-hooks/check-lib.sh`; this section is the contract they implement. The check lib also
+`lib/git-hooks/check-lib.sh`; this section is the contract they implement. That file adds
+`SKIP_PLUGIN_GIT_HOOKS` to `standards-check-lib.sh` and `missing-tool.sh`, the exact copies of the
+standards check lib that the installer puts beside it. The check lib also
 provides the partly-staged refusal helper: every rewriting check calls it before it
 rewrites, so a file with unstaged changes fails with the Rewrites message below and is left alone.
 
@@ -228,7 +235,8 @@ An entry may add an optional `assets` array: files the script reads at run time,
 config (`"assets": ["config/default-typos.toml"]`).
 
 - Each path is relative to the plugin root: no absolute path, no `..` component.
-- Base names are distinct within the entry, and none is `check-lib.sh`.
+- Base names are distinct within the entry, and none is `check-lib.sh`, `standards-check-lib.sh` or
+  `missing-tool.sh`.
 - `copy` writes each asset beside the installed script under its base name. At shared scope it
   stages the asset without the exec bit.
 

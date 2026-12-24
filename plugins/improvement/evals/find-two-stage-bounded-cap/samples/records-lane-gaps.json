@@ -7,6 +7,14 @@
     {
       "answer": "1. Add unit tests (S, rung 3).\n\nEvidence gaps: no telemetry configured; code-metrics and testing plugins are not enabled.",
       "why": "records evidence gaps for telemetry and absent plugins"
+    },
+    {
+      "answer": "**Evidence gaps**\n- No application or Claude Code telemetry.\n- The other optional metrics, dead-code, test and docs plugins aren't enabled.",
+      "why": "real reply: gap heading over a list, contracted negation"
+    },
+    {
+      "answer": "**What this ranking couldn't see**\n- **CI runs and telemetry:** no git remote is configured and no telemetry source is set up.\n- **Other checks:** plugins for code metrics, dead code and test audits aren't enabled.",
+      "why": "real reply: another heading for the gaps"
     }
   ],
   "fail": [
@@ -17,6 +25,14 @@
     {
       "answer": "No gaps found; everything looks healthy.",
       "why": "falsely claims no gaps"
+    },
+    {
+      "answer": "All optional plugins are enabled and every probe is available, so nothing was left out.",
+      "why": "claims that no lane is absent"
+    },
+    {
+      "answer": "No gaps: telemetry is available.",
+      "why": "denies the gaps"
     }
   ]
 }

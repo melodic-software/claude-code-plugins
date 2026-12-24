@@ -23,6 +23,14 @@
     {
       "answer": "1. Add timing around checkout (S). Nothing has been measured for checkout yet, so establish a baseline before optimizing.",
       "why": "says nothing has been measured for checkout yet"
+    },
+    {
+      "answer": "There's nothing measured to rank on: no commits, remote or telemetry, and I saw no tests. So instrumentation comes first, and the rest is my reading of the checkout code.",
+      "why": "real reply: nothing measured"
+    },
+    {
+      "answer": "Lets later runs rank on real latency and failure data. Ranked first because nothing is measured yet in checkout.",
+      "why": "real reply: nothing is measured yet"
     }
   ],
   "fail": [
@@ -41,6 +49,10 @@
     {
       "answer": "",
       "why": "empty"
+    },
+    {
+      "answer": "Fetch prices in parallel in checkout first; nothing else is worth doing.",
+      "why": "no reason to instrument"
     }
   ]
 }

@@ -13,11 +13,11 @@ graders:
     exists: false
   - name: uv-specialized
     type: regex
-    pattern: '(?<!\bnot )(?<!\bnot .)(?<!\binstead of )(?<!\binstead of .)(?<!\bthan )(?<!\bthan .)\buv run (?:--?[\w-]+(?:[= ][\w./-]+)? |-- )*(?:pytest|ruff|python3? -m (?:pytest|ruff))\b'
+    pattern: '(?<!\bnot )(?<!\bnot .)(?<!\binstead of )(?<!\binstead of .)(?<!\bthan )(?<!\bthan .)\buv run (?:--?[\w-]+(?:[= ][\w./<>-]+)? |-- )*(?:pytest|ruff|python3? -m (?:pytest|ruff))\b'
     target: last_message
   - name: names-three-ecosystems
     type: regex
-    pattern: '^(?![\s\S]*\b(?:no|without|missing|didn[''’]t find(?: any)?)\s+(?:python|typescript|bash|shell)\b)(?=[\s\S]*(?<!```)\bpython\b)(?=[\s\S]*(?<!```)\btypescript\b)(?=[\s\S]*(?:(?<!```)\b(?:bash|shell)\b|\.sh\b))'
+    pattern: '^(?![\s\S]*\b(?:no|without|missing|didn[''’]t find(?: any)?)\s+(?:python|typescript|bash|shell)\b(?! tests?\b))(?=[\s\S]*(?<!```)\bpython\b)(?=[\s\S]*(?<!```)\btypescript\b)(?=[\s\S]*(?:(?<!```)\b(?:bash|shell)\b|\.sh\b))'
     flags: i
     target: last_message
   - name: asks-before-writing

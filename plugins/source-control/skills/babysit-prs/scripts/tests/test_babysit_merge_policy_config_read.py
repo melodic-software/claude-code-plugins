@@ -22,6 +22,7 @@ import babysit_merge_policy_fixtures as fixtures
 import babysit_merge_policy_gh as policy_gh
 import babysit_merge_policy_models as policy_models
 import babysit_merge_policy_types as policy_types
+import babysit_merge_policy_yaml as policy_yaml
 from babysit_merge_policy_fixtures import (
     IDENTITY,
     MAIN_SHA,
@@ -357,6 +358,133 @@ class ReadConfigAt(unittest.TestCase):
                 config_fake(self, f"{block}{indent}{key}: 1\n")
                 self.assertEqual(policy.read_config_at(REPO, SHA).notes, ())
 
+    def test_a_changed_limit_out_of_range_is_kept_with_a_note(self) -> None:
+        for name in ("lines", "files"):
+            setting = f"merge.diff-check.max-changed-{name}"
+            for value, noted in (
+                (0, True),
+                (1, False),
+                (MAX_COUNT, False),
+                (MAX_COUNT + 1, True),
+            ):
+                with self.subTest(setting=setting, value=value):
+                    config_fake(
+                        self,
+                        "merge:\n  rung: C2\n  diff-check:\n"
+                        f"    max-changed-{name}: {value}\n",
+                    )
+                    config = policy.read_config_at(REPO, SHA)
+                    self.assertEqual(config.rung, "C2")
+                    self.assertEqual(getattr(config, f"max_changed_{name}"), value)
+                    start = f"{setting} '{value}' is not a whole number from 1 to "
+                    self.assertEqual(
+                        [note.startswith(start) for note in config.notes],
+                        [True] * noted,
+                    )
+
+    def test_every_other_note_names_the_file_and_a_fix_that_clears_it(self) -> None:
+        merge, diff = "merge:\n  ", "merge:\n  diff-check:\n    "
+        dependabot = "merge:\n  dependabot:\n    "
+        status = (
+            "models:\n  issue-status:\n    field-id: 7\n"
+            '    options:\n      "2": ready\n    order:\n      - '
+        )
+        for setting, bad, fix, good in (
+            ("merge.rung", f"{merge}rung: C9", "write one", f"{merge}rung: merge"),
+            (
+                "merge.report-only",
+                f"{merge}report-only: yes",
+                "write one of those values",
+                f"{merge}report-only: true",
+            ),
+            (
+                "merge.pin-hold",
+                f"{merge}pin-hold: maybe",
+                "write one of those values",
+                f"{merge}pin-hold: true",
+            ),
+            (
+                "merge.dependabot.mode",
+                f"{dependabot}mode: on",
+                "write one of those values",
+                f"{dependabot}mode: enforce",
+            ),
+            (
+                "merge.earlier-fail-supersede",
+                f"{merge}earlier-fail-supersede: carry",
+                "write one of those values",
+                f"{merge}earlier-fail-supersede: same-change-carries",
+            ),
+            (
+                "merge.lane-prs",
+                f"{merge}lane-prs: sometimes",
+                "write one of those values",
+                f"{merge}lane-prs: gate",
+            ),
+            (
+                "merge.synced-copy.apps",
+                f"{merge}synced-copy:\n    apps: [sync-app]",
+                "list only account ids",
+                f"{merge}synced-copy:\n    apps: [42]",
+            ),
+            (
+                "merge.queue-ejection-infra-causes",
+                f"{merge}queue-ejection-infra-causes: [flaky]",
+                "keep only names from that list",
+                f"{merge}queue-ejection-infra-causes: [rate-limit]",
+            ),
+            (
+                "merge.diff-check.floor-paths",
+                f"{diff}floor-paths:\n      - glob: a",
+                "give each row only a glob, a class (enforcement, gate or trust) and, "
+                "with class gate, author-lift (true or false),",
+                f"{diff}floor-paths:\n      - glob: a\n        class: trust",
+            ),
+            (
+                "models.issue-status",
+                f"{status}later",
+                "correct that part (options gives each option id its own state, ",
+                f"{status}ready",
+            ),
+        ):
+            with self.subTest(setting=setting):
+                config_fake(self, f"{bad}\n")
+                (note,) = policy.read_config_at(REPO, SHA).notes
+                self.assertTrue(note.startswith(f"{setting} "), note)
+                self.assertIn(f". To fix it, {fix}", note)
+                self.assertIn(
+                    f"{setting} in {policy.CONFIG_PATH} on the default branch", note
+                )
+                self.assertIn(" Not a fix: removing the setting, or ", note)
+                config_fake(self, f"{good}\n")
+                self.assertEqual(policy.read_config_at(REPO, SHA).notes, ())
+
+    def test_the_issue_status_note_states_what_clears_each_error(self) -> None:
+        valid = (
+            "models:\n  issue-status:\n    field-id: 1\n    options:\n"
+            '      "2": ready\n      "3": parked\n    order: [ready, parked]\n'
+            "    hold-states: [parked]\n"
+        )
+        config_fake(self, valid)
+        self.assertEqual(policy.read_config_at(REPO, SHA).notes, ())
+        for right, wrong, rule in (
+            ('"3": parked', '"3": ready', "options gives each option id its own state"),
+            ("[ready, parked]", "[ready]", "order lists each of those states once"),
+            ("[ready, parked]", "[ready, parked, ready]", "order lists each of those"),
+            ("states: [parked]", "states: [stuck]", "hold-states and ready-state name"),
+        ):
+            with self.subTest(wrong=wrong):
+                config_fake(self, valid.replace(right, wrong))
+                (note,) = policy.read_config_at(REPO, SHA).notes
+                self.assertIn(rule, note)
+                self.assertTrue(
+                    note.endswith(
+                        " Not a fix: removing the setting, or dropping a hold state "
+                        "that the project field still has, to pass one change."
+                    ),
+                    note,
+                )
+
     def test_a_number_with_a_leading_zero_is_told_to_drop_it(self) -> None:
         for setting in ("max-in-flight", "max-verify-fails"):
             with self.subTest(setting=setting):
@@ -446,18 +574,28 @@ class ReadConfigAt(unittest.TestCase):
                 self.assertEqual(effective.rung, expected)
 
     def test_an_untrustworthy_team_yaml_holds_the_gate(self) -> None:
-        for team, noted in (
-            ("babysit_loop_merge: {a: b}\n", "rejects it"),
-            ("babysit_loop_merge:\n  - human-only\n", "not a scalar value"),
-            ("babysit_loop_merge: c3-this-run\n", "not a known value"),
-            (502, "unreadable"),
+        rungs = "c2-mechanical, c3-autonomous, full-autonomy or human-only"
+        write = f"To fix it, write {rungs} for babysit_loop_merge in "
+        for team, noted, fix in (
+            (
+                "babysit_loop_merge: {a: b}\n",
+                "not in the YAML subset",
+                "To fix it, write each key once, in block style, ",
+            ),
+            ("babysit_loop_merge:\n  - human-only\n", "not a single value", write),
+            ("babysit_loop_merge: c3-this-run\n", "not a known value", write),
+            (502, "could not be read", "clear that error and run the gate again"),
         ):
             with self.subTest(team=team):
                 gh = config_fake(self, PIPELINE, team)
                 self.serve_retired_file(gh, "## babysit_loop_merge\n\nc2-mechanical\n")
                 config = policy.read_config_at(REPO, SHA)
                 self.assertIsNone(config.loop_merge)
-                self.assertTrue(any(noted in n for n in config.notes), config.notes)
+                (note,) = config.notes
+                self.assertIn(noted, note)
+                self.assertIn(fix, note)
+                self.assertIn(f" in {policy.repo_config.YAML_CONFIG_PATH} ", note)
+                self.assertIn(" Not a fix: removing ", note)
 
 
 EVERY_SETTING = """\
@@ -756,6 +894,17 @@ class IssueStatusConfigRead(unittest.TestCase):
             failed = policy._issue_status_config(text)
         assert failed is not None
         self.assertIn("no awk", failed.error or "")
+        with mock.patch.object(
+            policy_yaml, "_issue_status_config", return_value=failed
+        ):
+            (note,) = config_read.read_config_at(
+                REPO,
+                SHA,
+                lambda path, _sha: text if path == policy.CONFIG_PATH else None,
+            ).notes
+        self.assertIn(f"models.issue-status in {policy.CONFIG_PATH} could not", note)
+        self.assertIn("no awk", note)
+        self.assertIn("run the gate again. Not a fix: ", note)
         again = policy._issue_status_config(text)
         assert again is not None
         self.assertFalse(again.error)

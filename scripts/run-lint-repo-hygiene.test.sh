@@ -105,6 +105,11 @@ for jobs_val in 1 2; do
         hygiene_runner::run "$1/scripts" fail-early ok-gate
       ' _ "$ROOT" 2>&1
   )" && rc=0 || rc=$?
+  if grep -qxE 'fail-early took [0-9]+ s' <<<"$out" && grep -qxE 'ok-gate took [0-9]+ s' <<<"$out"; then
+    ok "every gate's duration is printed under HYGIENE_JOBS=$jobs_val, a failing gate's included"
+  else
+    bad "every gate's duration is printed under HYGIENE_JOBS=$jobs_val, a failing gate's included" "$out"
+  fi
   if [[ "$rc" -eq 0 || "$out" != *"::error title=fail-early failed::"* || "$out" == *"::error title=ok-gate failed::"* || "$out" != *"caller-exit-trap-intact"* ]]; then
     errexit_ok=0
     bad "multi-statement gate failing before final command fails and preserves caller EXIT trap under HYGIENE_JOBS=$jobs_val" "rc=$rc out=$out"
@@ -126,6 +131,19 @@ if [[ "$rc" -eq 2 ]]; then
   ok "unknown CLI flag exits 2"
 else
   bad "unknown CLI flag exits 2" "rc=$rc out=$out"
+fi
+
+slow_gates_ok=1
+# shellcheck source=lib/merge-group-diff.sh
+. "$ROOT/scripts/lib/merge-group-diff.sh"
+known_gates="$(bash "$SCRIPT" --list-gates)"
+for gate in "${!MG_DIFF_PULL_REQUEST_GATE_SECONDS[@]}"; do
+  grep -qxF -- "$gate" <<<"$known_gates" && ((MG_DIFF_PULL_REQUEST_GATE_SECONDS[$gate] > 2)) || slow_gates_ok=0
+done
+if [[ "$slow_gates_ok" -eq 1 ]]; then
+  ok "every gate scoped on pull_request exists and took more than 2 seconds"
+else
+  bad "every gate scoped on pull_request exists and took more than 2 seconds" "$(declare -p MG_DIFF_PULL_REQUEST_GATE_SECONDS)"
 fi
 
 mg_repo="$TMP_ROOT/mg-lint-repo"
@@ -192,25 +210,93 @@ out="$(GATE_LOG="$mg_log" HYGIENE_JOBS=1 HYGIENE_OUTPUT_DIR="$TMP_ROOT/mg-lint-o
 if [[ "$rc" -eq 0 ]] &&
   ! grep -q '^eval-upload-scan' "$mg_log" &&
   ! grep -q '^lint-ratchets' "$mg_log" &&
-  grep -qxF 'vocabulary docs/readme.txt' "$mg_log"; then
+  grep -qxF 'vocabulary -- docs/readme.txt' "$mg_log"; then
   ok "merge_group diff-scopes lint-repo gates (skips eval-upload-scan/lint-ratchets, passes changed file to vocabulary)"
 else
   bad "merge_group diff-scopes lint-repo gates (skips eval-upload-scan/lint-ratchets, passes changed file to vocabulary)" "rc=$rc log=$(cat "$mg_log") out=$out"
 fi
 
+run_mg_repo_gates() {
+  local event="$1" base="$2" log="$3"
+  shift 3
+  : >"$log"
+  out="$(GATE_LOG="$log" HYGIENE_JOBS=1 HYGIENE_OUTPUT_DIR="$log.out" GITHUB_STEP_SUMMARY="$log.md" \
+    GITHUB_EVENT_NAME="$event" DIFF_BASE="$base" LINT_REPO_HYGIENE_ONLY="$*" \
+    bash "$mg_repo/scripts/run-lint-repo-hygiene.sh" 2>&1)" && rc=0 || rc=$?
+}
+
 pr_log="$TMP_ROOT/mg-lint-pr.log"
-: >"$pr_log"
-out="$(GATE_LOG="$pr_log" HYGIENE_JOBS=1 HYGIENE_OUTPUT_DIR="$TMP_ROOT/mg-lint-out-pr" \
-  GITHUB_STEP_SUMMARY="$TMP_ROOT/mg-lint-sum-pr.md" GITHUB_EVENT_NAME=pull_request DIFF_BASE="$mg_base" \
-  LINT_REPO_HYGIENE_ONLY="eval-upload-scan lint-ratchets vocabulary" \
-  bash "$mg_repo/scripts/run-lint-repo-hygiene.sh" 2>&1)" && rc=0 || rc=$?
-if [[ "$rc" -eq 0 ]] &&
-  grep -q '^eval-upload-scan' "$pr_log" &&
-  grep -q '^lint-ratchets' "$pr_log" &&
-  grep -qxF 'vocabulary ' "$pr_log"; then
-  ok "pull_request keeps whole-repo lint-repo scan"
+run_mg_repo_gates pull_request "$mg_base" "$pr_log" eval-upload-scan vocabulary
+if [[ "$rc" -eq 0 && "$(cat "$pr_log")" == 'vocabulary -- docs/readme.txt' && "$out" == *'skipping eval-upload-scan on pull_request.'* ]]; then
+  ok "pull_request scopes the slow lint-repo gates to the change and names the event"
 else
-  bad "pull_request keeps whole-repo lint-repo scan" "rc=$rc log=$(cat "$pr_log") out=$out"
+  bad "pull_request scopes the slow lint-repo gates to the change and names the event" "rc=$rc log=$(cat "$pr_log") out=$out"
+fi
+
+for full_run in "schedule $mg_base" "pull_request 0000000000000000000000000000000000000000"; do
+  run_mg_repo_gates "${full_run% *}" "${full_run#* }" "$pr_log" eval-upload-scan lint-ratchets vocabulary
+  if [[ "$rc" -eq 0 && "$(cut -d' ' -f1 "$pr_log" | tr '\n' ' ')" == 'eval-upload-scan lint-ratchets vocabulary ' ]] &&
+    grep -qxF 'vocabulary ' "$pr_log"; then
+    ok "every slow lint-repo gate scans the whole repository on ${full_run% *} from base ${full_run#* }"
+  else
+    bad "every slow lint-repo gate scans the whole repository on ${full_run% *} from base ${full_run#* }" "rc=$rc log=$(cat "$pr_log") out=$out"
+  fi
+done
+
+pattern_repo="$TMP_ROOT/pattern-repo"
+mkdir -p "$pattern_repo/scripts/lib"
+cp "$ROOT/scripts/run-lint-repo-hygiene.sh" "$ROOT/scripts/aggregate-hygiene-results.sh" "$pattern_repo/scripts/"
+cp "$ROOT/scripts/lib/hygiene-runner.sh" "$pattern_repo/scripts/lib/"
+cat >"$pattern_repo/scripts/lib/merge-group-diff.sh" <<'EOF'
+mg_diff::load() { :; }
+mg_diff::run_gate() { printf '%s\n' "$3" >"$PATTERN_FILE"; }
+EOF
+
+gate_input_pattern() {
+  local file="$TMP_ROOT/pattern"
+  : >"$file"
+  PATTERN_FILE="$file" HYGIENE_JOBS=1 HYGIENE_OUTPUT_DIR="$file.out" GITHUB_STEP_SUMMARY="$file.md" \
+    LINT_REPO_HYGIENE_ONLY="$1" bash "$pattern_repo/scripts/run-lint-repo-hygiene.sh" >/dev/null 2>&1
+  cat "$file"
+}
+
+while read -r want gate path; do
+  got=skips
+  pattern="$(gate_input_pattern "$gate")"
+  [[ -n "$pattern" ]] && grep -qE -- "$pattern" <<<"$path" && got=runs
+  if [[ -n "$pattern" && "$got" == "$want" ]]; then
+    ok "$gate $want when only $path changed"
+  else
+    bad "$gate $want when only $path changed" "got=$got pattern=$pattern"
+  fi
+done <<'EOF'
+runs no-magic-ids release.mjs
+runs no-magic-ids prompts/x.mjs
+runs no-magic-ids new-directory/x.yml
+skips no-magic-ids docs/conventions/x.md
+runs convention-yaml-schema CLAUDE.md
+runs convention-yaml-schema new-home/pr-pipeline.yaml
+skips convention-yaml-schema docs/conventions/x.md
+runs selector-live scripts/shared-copy-parts.txt
+EOF
+
+probed_paths="$TMP_ROOT/probed-paths"
+: >"$probed_paths"
+(
+  bash() {
+    [[ "$1" != scripts/affected-tests.sh || "$2" == --each-from ]] || printf '%s\n' "${!#}" >>"$probed_paths"
+    return 1
+  }
+  export -f bash
+  export probed_paths
+  command bash "$ROOT/scripts/affected-tests-live.sh" >/dev/null 2>&1
+)
+selector_pattern="$(gate_input_pattern selector-live)"
+unmatched="$(grep -vE -- "$selector_pattern" "$probed_paths")"
+if [[ -n "$selector_pattern" && -z "$unmatched" ]] && grep -q '^plugins/' "$probed_paths"; then
+  ok "selector-live runs when any path it probes changed ($(sort -u "$probed_paths" | wc -l | tr -d ' ') paths)"
+else
+  bad "selector-live runs when any path it probes changed" "paths its pattern in run-lint-repo-hygiene.sh misses: $unmatched"
 fi
 
 printf '{"updated":true}\n' >"$mg_repo/pyrightconfig.json"

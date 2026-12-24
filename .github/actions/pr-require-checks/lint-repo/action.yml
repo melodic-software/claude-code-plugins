@@ -84,7 +84,7 @@ runs:
   - name: Report docs-irrelevant checks not applicable to a docs-only diff
     if: inputs.run-full == 'false'
     shell: bash
-    run: echo "Diff is within the docs-only allowlist (scripts/docs-only-paths.txt); the path-scoped linters (actionlint, the dependabot and workflow schemas, zizmor, the runner policy) cannot be affected — reporting success for them. Exec-bit, purged-em-dashes, next-graph and vocabulary scan the whole repo and stay unconditional."
+    run: echo "Diff is within the docs-only allowlist (scripts/docs-only-paths.txt); the path-scoped linters (actionlint, the dependabot and workflow schemas, zizmor, the runner policy) cannot be affected — reporting success for them. Exec-bit and next-graph scan the whole repo and stay unconditional."
   - name: Report ai-slop findings on changed markdown
     id: ai_slop_report
     env:
