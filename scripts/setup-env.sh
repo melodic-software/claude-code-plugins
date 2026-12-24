@@ -23,7 +23,8 @@ Install what this repository's tests and lane work need: the Python venv, ShellC
   --node        run only the Node step and the git hooks step
   --root DIR    repository root (default: the current git top level)
 
-The git hooks step runs `lefthook install` when a hook is missing, and does nothing with CI=true.
+The git hooks step runs `lefthook install` when a hook is missing. With CI=true or without lefthook.yml it does nothing.
+If it cannot install the hooks, it says why on stderr and the exit code stays 0.
 Shared hooks: https://github.com/melodic-software/standards/blob/main/components/lefthook/README.md#setup-on-a-fresh-clone
 
 Exit: 0 installed; 2 an unknown argument; any other nonzero is a failed install step.
@@ -61,16 +62,26 @@ node_packages() {
 }
 
 git_hooks() {
-  local hooks search=$PATH:$root/node_modules/.bin
-  [[ "${CI:-}" != true ]] || return 0
+  local hooks hook cause fix search=$PATH:$root/node_modules/.bin
+  local -a missing=()
+  [[ "${CI:-}" != true && -f lefthook.yml ]] || return 0
   hooks=$(git rev-parse --git-path hooks 2>/dev/null) || return 0
-  if [[ -f "$hooks/pre-commit" && -f "$hooks/commit-msg" && -f "$hooks/pre-push" ]]; then
-    echo "setup-env: the git hooks are current: $hooks"
-  elif PATH=$search command -v lefthook >/dev/null; then
-    PATH=$search lefthook install
+  for hook in pre-commit commit-msg pre-push; do
+    [[ -f "$hooks/$hook" ]] || missing+=("$hook")
+  done
+  if ((${#missing[@]} == 0)); then
+    echo "setup-env: pre-commit, commit-msg and pre-push are present in $hooks"
+    return 0
+  elif ! PATH=$search command -v lefthook >/dev/null; then
+    cause="lefthook is not on PATH"
+    fix="npm install --global lefthook"
+  elif ! PATH=$search lefthook install; then
+    cause="lefthook install failed"
+    fix="clear the cause that lefthook printed above"
   else
-    echo "setup-env: git hooks are missing in $hooks and lefthook is not on PATH, so commits run no checks. Fix: npm install --global lefthook, then run this script again. Not a fix: committing without the hooks." >&2
+    return 0
   fi
+  echo "setup-env: $cause, so the checks of these git hooks do not run: ${missing[*]} ($hooks). Fix: $fix, then run bash scripts/setup-env.sh --node again. Not a fix: committing without the hooks." >&2
 }
 
 if [[ "$node_only" = 1 ]]; then

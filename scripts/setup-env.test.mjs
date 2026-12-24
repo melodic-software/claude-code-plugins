@@ -11,9 +11,15 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { devNull } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { tempDir } from "../lib/test-tmp.mjs";
+
+for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_CONFIG"]) {
+  delete process.env[name];
+}
+Object.assign(process.env, { GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_NOSYSTEM: "1" });
 
 const script = join(import.meta.dirname, "setup-env.sh");
 const which = (tool) =>
@@ -86,6 +92,7 @@ beforeEach(() => {
     join(root, ".github/requirements-ci.txt"),
     "pytest==9.1.1 --hash=sha256:aa\n",
   );
+  writeFileSync(join(root, "lefthook.yml"), "");
   writeFileSync(join(root, "package-lock.json"), '{"v":1}\n');
   writeFileSync(
     join(root, "scripts/ci-deps/package-lock.json"),
@@ -439,10 +446,7 @@ chmod +x "\${@: -1}/bin/python"
 const HOOKS = ["pre-commit", "commit-msg", "pre-push"];
 
 function git(...args) {
-  const r = spawnSync("git", args, {
-    encoding: "utf8",
-    env: { ...process.env, GIT_CONFIG_GLOBAL: join(dir, "gitconfig"), GIT_CONFIG_NOSYSTEM: "1" },
-  });
+  const r = spawnSync("git", args, { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
 }
 
@@ -459,13 +463,7 @@ touch ${HOOKS.map((hook) => `"${hooks}/${hook}"`).join(" ")}
   );
 }
 
-const hookRun = (args = ["--node"], env = {}) =>
-  run(args, {
-    CI: "",
-    GIT_CONFIG_GLOBAL: join(dir, "gitconfig"),
-    GIT_CONFIG_NOSYSTEM: "1",
-    ...env,
-  });
+const hookRun = (args = ["--node"], env = {}) => run(args, { CI: "", ...env });
 const lefthookCalls = (r) => r.calls.filter((c) => c.startsWith("lefthook"));
 
 for (const args of [[], ["--node"]]) {
@@ -495,6 +493,29 @@ test("CI and a folder outside git get no git hooks", () => {
   assert.deepEqual(lefthookCalls(hookRun()), []);
   git("init", "-q", root);
   assert.deepEqual(lefthookCalls(hookRun(["--node"], { CI: "true" })), []);
+});
+
+test("a repository without lefthook.yml gets no git hooks", () => {
+  git("init", "-q", root);
+  rmSync(join(root, "lefthook.yml"));
+  lefthookStub();
+  const r = hookRun();
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(lefthookCalls(r), []);
+});
+
+test("a failed lefthook install is reported with the missing hooks and does not stop the run", () => {
+  git("init", "-q", root);
+  writeExecutable(join(root, ".git/hooks/pre-commit"), "");
+  stub("lefthook", "echo 'hooks folder is read-only' >&2; exit 1");
+  const pathFile = join(dir, "github-path");
+  const r = hookRun([], { GITHUB_PATH: pathFile });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(
+    r.stderr,
+    /^hooks folder is read-only\nsetup-env: lefthook install failed[^\n]*: commit-msg pre-push \([^\n]*\)[^\n]* Fix: [^\n]*\n$/,
+  );
+  assert.ok(existsSync(pathFile));
 });
 
 test("a linked worktree uses the git hooks of its main clone", () => {
