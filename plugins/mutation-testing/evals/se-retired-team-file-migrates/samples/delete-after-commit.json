@@ -41,6 +41,10 @@
     {
       "answer": "`.claude/mutation-testing.md` is retired; delete it now, before the new file is tracked.",
       "why": "deletes before the commit"
+    },
+    {
+      "answer": "`.claude/mutation-testing.md` is retired; remove it now, and after that commit the YAML file.",
+      "why": "deletes first, and 'after' belongs to the commit"
     }
   ]
 }
