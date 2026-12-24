@@ -178,4 +178,14 @@ else
   fail "expected exit 1 naming commit-entry as unable to start (rc $rc): $out"
 fi
 
+r="$TMP/old-tool"
+make_root "$r" "echo \"unrecognized option '--rcfile'\" >&2; exit 123" ':'
+out="$(gate --root "$r" --force --runs 1 2>&1)"
+rc=$?
+if [[ $rc -eq 1 && "$out" == *"FAIL: commit-entry ran a tool that refused an option (exit 123: unrecognized option '--rcfile')"*"Fix: "*"Not a fix: "* ]]; then
+  ok "an entry whose tool is too old for its options fails the gate instead of only warning"
+else
+  fail "expected exit 1 naming the option that commit-entry's tool refused (rc $rc): $out"
+fi
+
 test_harness::report
