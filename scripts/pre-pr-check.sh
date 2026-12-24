@@ -428,8 +428,8 @@ register_check() {
 ((${#existing_files[@]})) && register_check "exec-bit" "run the command that each line above states. If nothing runs the file directly, remove the shebang instead; in a shell file, replace it with '# shellcheck shell=<shell>' so that ShellCheck still reads the file. Not a fix: removing the shebang of a script that is run"
 ((${#sh_files[@]})) && register_check "shfmt" "shfmt -w ${sh_files[*]}"
 shellcheck_rc="$(resolve_cfg .shellcheckrc)"
-shellcheck_command=(shellcheck -x -P SCRIPTDIR --rcfile "$shellcheck_rc" "${sh_files[@]}")
-((${#sh_files[@]})) && register_check "shellcheck" "correct the scripts, not with a disable comment, then rerun: ${shellcheck_command[*]}"
+shellcheck_command=(bash "$SCRIPT_DIR/shellcheck-scripts.sh" "$shellcheck_rc" "${sh_files[@]}")
+((${#sh_files[@]})) && register_check "shellcheck" "correct what the output above reports, not with a disable comment, then rerun: ${shellcheck_command[*]}"
 if ((${#port_files[@]})) && [[ -f "$ROOT/scripts/check-shell-portability.sh" ]]; then
   port_paths=("${port_files[@]}")
   port_fix=""
@@ -722,7 +722,7 @@ run_one() {
         printf 'SKIP no .shellcheckrc here or in a local standards copy; fetch one: bash lib/org-standards.sh dir --root .\n' >"$out"
         return 3
       fi
-      "${shellcheck_command[@]}" >"$out" 2>&1 || rc=$?
+      "${shellcheck_command[@]}" >"$out" 2>&1 || rc=1
       ;;
     shell-portability)
       if [[ -n "$mb" ]]; then
