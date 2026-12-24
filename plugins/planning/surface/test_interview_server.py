@@ -187,6 +187,16 @@ class ServerCase(unittest.TestCase):
         code, raw, _ = request(self.port, "POST", path, body=body, headers=h)
         return code, json.loads(raw) if raw else {}
 
+    def saved(self, body: dict[str, Any]) -> dict[str, Any]:
+        code, data = self.post(body)
+        self.assertEqual(code, 200, data)
+        return data
+
+    def ensured(self, *extra: str) -> subprocess.CompletedProcess[str]:
+        p = ensure_running(self.dir, *extra, env=self.env)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        return p
+
     def raw_post(self, body, length=None):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=TIMEOUT)
         try:
@@ -332,8 +342,7 @@ class TestApi(ServerCase):
             {"id": "Q5", "kind": "research", "text": "check the vendor docs"},
             {"id": "Q5", "kind": "cancel-research"},
         ):
-            code, data = self.post(body)
-            self.assertEqual(code, 200, data)
+            data = self.saved(body)
             seqs_.append(data["seq"])
         evs = {e["seq"]: e for e in self.state()["responses"]["events"]}
         self.assertEqual(
@@ -413,8 +422,7 @@ class TestApi(ServerCase):
         self.assertIn("handled", u.get("error", ""))
 
     def test_18_wrapup_event_saved(self):
-        code, data = self.post({"kind": "wrapup"})
-        self.assertEqual(code, 200)
+        data = self.saved({"kind": "wrapup"})
         self.assertGreater(data["seq"], 0)
 
     def test_19_revise_refused_when_a_newer_user_event_exists(self):
@@ -558,8 +566,7 @@ class TestLongText(ServerCase):
         )
         self.assertGreaterEqual(len(long_text), 6000)
         for qid, kind in (("Q5", "own"), ("Q6", "ask")):
-            code, _ = self.post({"id": qid, "kind": kind, "text": long_text})
-            self.assertEqual(code, 200)
+            self.saved({"id": qid, "kind": kind, "text": long_text})
         saved = json.loads((self.dir / "responses.json").read_text(encoding="utf-8"))
         texts = {
             e["kind"]: e["text"] for e in saved["events"] if e["id"] in ("Q5", "Q6")
@@ -575,8 +582,7 @@ class TestEnsureRunning(ServerCase):
         self.assertRegex(self.url, rf"^http://127\.0\.0\.1:{self.port}/$")
 
     def test_second_call_reuses_the_same_pid(self):
-        p = ensure_running(self.dir)
-        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        p = self.ensured()
         self.assertEqual(p.stdout.strip().splitlines()[-1], self.url)
         self.assertEqual(session(self.dir)["pid"], self.pid)
 
@@ -606,8 +612,7 @@ class TestEnsureRunning(ServerCase):
             json.dumps({"browserCommand": [sys.executable, "-c", code]}),
             encoding="utf-8",
         )
-        p = ensure_running(self.dir, "--open", "--user-settings", str(settings))
-        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.ensured("--open", "--user-settings", str(settings))
         opened = until(lambda: out.exists() and out.read_text(encoding="utf-8"), 5)
         self.assertEqual(opened, self.url)
         self.assertTrue(same_dir(session(self.dir)["userSettings"], settings))
@@ -1332,8 +1337,7 @@ class WaitCase(ServerCase):
 
 class OpsCase(WaitCase):
     def decide(self, qid, kind="accept", **extra):
-        code, data = self.post({"id": qid, "kind": kind, **extra})
-        self.assertEqual(code, 200, data)
+        data = self.saved({"id": qid, "kind": kind, **extra})
         return data["seq"]
 
     def states(self):
@@ -1697,8 +1701,7 @@ class TestHedged(WaitCase):
         self.assertEqual(self.state()["responses"]["events"], before)
 
     def test_a_hedged_decision_is_recorded_rebuilds_and_validates(self):
-        code, data = self.post({"id": "A", "kind": "hedged", "text": "if it is cheap"})
-        self.assertEqual(code, 200, data)
+        self.saved({"id": "A", "kind": "hedged", "text": "if it is cheap"})
         r = self.state()["responses"]
         self.assertEqual(r["responses"]["A"]["decision"], "hedged")
         self.assertEqual(r["responses"]["A"]["text"], "if it is cheap")
@@ -1712,8 +1715,7 @@ class TestConfirmReading(WaitCase):
         seed_questions(cls.dir, question("A"))
 
     def test_confirm_reading_is_kept_unhandled_and_leaves_the_decision(self):
-        code, own = self.post({"id": "A", "kind": "own", "text": "fee chair flag"})
-        self.assertEqual(code, 200, own)
+        own = self.saved({"id": "A", "kind": "own", "text": "fee chair flag"})
         seq = own["seq"]
         before = self.state()["responses"]["responses"]["A"]
         read = {"id": "A", "kind": "confirm-reading", "answerSeq": seq}
@@ -1738,8 +1740,7 @@ class TestConfirmReading(WaitCase):
         self.assertEqual((code, data.get("readRev")), (409, 2), data)
         code, data = self.post({**read, "answerSeq": seq - 1, "readRev": 2})
         self.assertEqual(code, 409, data)
-        code, data = self.post({**read, "readRev": 2})
-        self.assertEqual(code, 200, data)
+        data = self.saved({**read, "readRev": 2})
         r = self.state()["responses"]
         ev = next(e for e in r["events"] if e["seq"] == data["seq"])
         self.assertEqual(
@@ -1805,8 +1806,7 @@ class TestQuestionState(OpsCase):
         self.handle_all()
         seq = self.decide("A")
         self.assertEqual(self.states()["B"], "stale")
-        code, data = self.post({"kind": "undo", "undoSeq": seq})
-        self.assertEqual(code, 200, data)
+        self.saved({"kind": "undo", "undoSeq": seq})
         self.assertEqual(self.states()["B"], "open")
 
     def test_6_state_is_never_written_to_questions_json(self):
@@ -1838,14 +1838,12 @@ class TestTerminalStale(OpsCase):
         seed_questions(cls.dir, question("A"), question("B", dependsOn=["A"]))
 
     def test_terminal_dependent_goes_stale_when_its_prerequisite_changes(self):
-        code, data = self.post({"id": "A", "kind": "accept"})
-        self.assertEqual(code, 200, data)
+        self.saved({"id": "A", "kind": "accept"})
         time.sleep(1.1)
         self.apply_ops({"op": "record-terminal", "id": "B", "decision": "accept"})
         self.assertEqual(self.states(), {"A": "open", "B": "open"})
         time.sleep(1.1)
-        code, data = self.post({"id": "A", "kind": "alt", "alt": "b"})
-        self.assertEqual(code, 200, data)
+        self.saved({"id": "A", "kind": "alt", "alt": "b"})
         self.assertEqual(self.states(), {"A": "open", "B": "stale"})
 
 
@@ -1868,15 +1866,13 @@ class TestAnswered(WaitCase):
         self.assertEqual(self.answered()["A"], (True, "open"))
 
     def test_3_page_accept_is_answered(self):
-        code, data = self.post({"id": "B", "kind": "accept"})
-        self.assertEqual(code, 200, data)
+        self.saved({"id": "B", "kind": "accept"})
         self.assertEqual(self.answered()["B"], (True, "open"))
         self.assertEqual(self.answered()["C"], (False, "open"))
 
     def test_4_reopen_is_not_answered(self):
         for kind in ("accept", "reopen"):
-            code, data = self.post({"id": "C", "kind": kind})
-            self.assertEqual(code, 200, data)
+            self.saved({"id": "C", "kind": kind})
         self.assertEqual(self.answered()["C"], (False, "open"))
 
 
@@ -1959,10 +1955,9 @@ class TestConfirm(WaitCase):
         seed_questions(cls.dir, question("A"))
 
     def test_1_confirm_is_saved_as_a_user_line_without_a_decision(self):
-        code, data = self.post({"id": "A", "kind": "accept"})
+        data = self.saved({"id": "A", "kind": "accept"})
         crev = data["contentRev"]
-        code, data = self.post({"id": "A", "kind": "confirm", "alt": "1"})
-        self.assertEqual(code, 200, data)
+        data = self.saved({"id": "A", "kind": "confirm", "alt": "1"})
         self.assertEqual(data["contentRev"], crev)
         r = self.state()["responses"]
         self.assertEqual(r["responses"]["A"]["decision"], "accept")
@@ -1985,19 +1980,16 @@ class TestConfirm(WaitCase):
         after = self.state()["responses"]
         self.assertEqual(after["seq"], before["seq"])
         self.assertEqual(len(after["events"]), len(before["events"]))
-        code, data = self.post({**body, "alt": "0"})
-        self.assertEqual(code, 200, data)
+        data = self.saved({**body, "alt": "0"})
         self.assertEqual(data["seq"], after["seq"] + 1)
 
     def test_4_a_confirm_after_a_commitments_revise_is_a_new_event(self):
         body = {"id": "A", "kind": "confirm", "alt": "0"}
-        code, first = self.post(body)
-        self.assertEqual(code, 200, first)
+        first = self.saved(body)
         self.apply_ops(
             {"op": "revise", "id": "A", "commits": ["Third", "Fourth"], "force": True}
         )
-        code, data = self.post(body)
-        self.assertEqual(code, 200, data)
+        data = self.saved(body)
         self.assertGreater(data["seq"], first["seq"])
         code, again = self.post(body)
         self.assertEqual((code, again["seq"]), (200, data["seq"]), again)
@@ -2011,10 +2003,7 @@ class TestConfirm(WaitCase):
         )
         self.assertEqual((code, data["error"]), (409, "stale"), data)
         self.assertEqual(len(self.state()["responses"]["events"]), before)
-        code, data = self.post(
-            {"id": "A", "kind": "confirm", "alt": "0", "contentRev": rev + 1}
-        )
-        self.assertEqual(code, 200, data)
+        self.saved({"id": "A", "kind": "confirm", "alt": "0", "contentRev": rev + 1})
 
 
 class TestAutoHandle(OpsCase):
@@ -2043,8 +2032,7 @@ class TestAutoHandle(OpsCase):
         self.assertEqual(rc, 0, out)
 
     def test_3_a_plain_confirm_is_absent_from_unhandled(self):
-        code, data = self.post({"id": "A", "kind": "confirm", "alt": "1"})
-        self.assertEqual(code, 200, data)
+        self.saved({"id": "A", "kind": "confirm", "alt": "1"})
         self.assertEqual(self.woken(), [])
 
     def test_4_the_accept_that_settles_the_round_produces_a_wake(self):
@@ -2059,8 +2047,7 @@ class TestAutoHandle(OpsCase):
             for e in self.state()["responses"]["events"]
             if e["id"] == "C" and e["kind"] == "accept"
         )
-        code, data = self.post({"id": "C", "kind": "undo", "undoSeq": seq})
-        self.assertEqual(code, 200, data)
+        self.saved({"id": "C", "kind": "undo", "undoSeq": seq})
         self.assertNotIn("C", self.state()["responses"]["responses"])
 
     def test_6_undo_of_an_agent_handled_accept_is_409(self):
@@ -2073,11 +2060,9 @@ class TestAutoHandle(OpsCase):
     def test_7_undo_of_an_auto_handled_accept_is_409_once_the_agent_handles_a_later_event(
         self,
     ):
-        code, data = self.post({"id": "A", "kind": "reopen"})
-        self.assertEqual(code, 200, data)
+        self.saved({"id": "A", "kind": "reopen"})
         seq = self.decide("C")
-        code, data = self.post({"kind": "note", "text": "A later event."})
-        self.assertEqual(code, 200, data)
+        data = self.saved({"kind": "note", "text": "A later event."})
         rc, out = self.rp("handle", "--seq", str(data["seq"]))
         self.assertEqual(rc, 0, out)
         code, data = self.post({"id": "C", "kind": "undo", "undoSeq": seq})
@@ -2098,7 +2083,7 @@ class TestConfirmUnderstanding(WaitCase):
         seed_restatement(cls.dir, 2)
 
     def test_1_confirm_is_saved_free_with_its_rev_and_wakes_the_watcher(self):
-        code, data = self.post(
+        data = self.saved(
             {
                 "id": "A",
                 "kind": "confirm-understanding",
@@ -2106,7 +2091,6 @@ class TestConfirmUnderstanding(WaitCase):
                 "contentRev": 2,
             }
         )
-        self.assertEqual(code, 200, data)
         e = self.state()["responses"]["events"][-1]
         self.assertEqual(
             (e["id"], e["kind"], e["alt"], e["contentRev"]),
@@ -2121,8 +2105,7 @@ class TestConfirmUnderstanding(WaitCase):
         body = {"kind": "confirm-understanding", "alt": "off", "contentRev": 2}
         code, data = self.post(body)
         self.assertEqual(code, 400, data)
-        code, data = self.post({**body, "text": "The goal is wrong."})
-        self.assertEqual(code, 200, data)
+        self.saved({**body, "text": "The goal is wrong."})
 
     def test_3_alt_must_be_confirm_or_off(self):
         for alt in (None, "yes", "0"):
@@ -2273,15 +2256,13 @@ class TestAcceptAudit(WaitCase):
         self.assertEqual(len(self.events()), n)
 
     def test_6_content_rev_counts_the_fanned_out_accept_and_undo_restores(self):
-        code, data = self.post({"id": "A", "kind": "accept", "contentRev": 1})
-        self.assertEqual(code, 200, data)
+        self.saved({"id": "A", "kind": "accept", "contentRev": 1})
         code, data = self.audit(("A", 1))
         self.assertEqual(
             (code, data["skipped"]), (409, [{"id": "A", "reason": "changed"}])
         )
         undo = self.events()[-1]["seq"]
-        code, data = self.post({"kind": "undo", "id": "A", "undoSeq": undo})
-        self.assertEqual(code, 200, data)
+        self.saved({"kind": "undo", "id": "A", "undoSeq": undo})
         self.assertEqual(self.state()["responses"]["responses"]["A"]["seq"], 2)
 
     def test_7_the_log_rebuilds_and_validates(self):
@@ -2499,8 +2480,7 @@ class TestUserHoldClearsOnTheNextAnswer(OpsCase):
         self.assertTrue(
             next(q for q in stored["questions"] if q["id"] == "A")["waiting"]
         )
-        code, data = self.post({"kind": "undo", "id": "A", "undoSeq": seq})
-        self.assertEqual(code, 200, data)
+        self.saved({"kind": "undo", "id": "A", "undoSeq": seq})
         self.assertTrue(self.held("A"))
 
     def test_2_alt_and_own_end_it_too_and_ask_defer_and_hedged_do_not(self):
@@ -2582,8 +2562,7 @@ class TestDecisionEventsNameTheirContentRev(OpsCase):
             "alt": "1",
             "items": [{"id": "C", "contentRev": 1}],
         }
-        code, data = self.post(seed)
-        self.assertEqual(code, 200, data)
+        self.saved(seed)
         self.assertEqual(self.events()[-1]["contentRev"], 1)
         self.assert_validates()
 
@@ -2605,8 +2584,7 @@ class TestArchivedPrerequisiteIsMet(OpsCase):
 
     def test_the_audit_accepts_the_dependents_of_a_question_that_left_the_path(self):
         items = [{"id": i, "contentRev": 0} for i in "BCD"]
-        code, data = self.post({"kind": "accept-audit", "alt": "1", "items": items})
-        self.assertEqual(code, 200, data)
+        data = self.saved({"kind": "accept-audit", "alt": "1", "items": items})
         self.assertEqual(data["accepted"], ["B", "C"])
         self.assertEqual(data["skipped"], [{"id": "D", "reason": "ineligible"}])
 
@@ -2644,8 +2622,7 @@ class TestOffPathQuestionTakesNoDecision(OpsCase):
         self.assertFalse(any(e.get("id") in ("Q59", "Q62", "Q63") for e in events))
 
     def test_2_ask_still_saves_and_the_end_takes_the_decision(self):
-        code, data = self.post({"id": "Q59", "kind": "ask", "text": "Why replace it?"})
-        self.assertEqual(code, 200, data)
+        self.saved({"id": "Q59", "kind": "ask", "text": "Why replace it?"})
         self.decide("Q61")
 
     def test_3_accept_audit_leaves_a_superseded_question_out(self):
@@ -2867,8 +2844,7 @@ class TestChangedAnswerMarksEveryDirectDependent(OpsCase):
             for e in self.state()["responses"]["events"]
             if e["id"] == "F" and e["kind"] == "reopen"
         )
-        code, data = self.post({"kind": "undo", "id": "F", "undoSeq": reopen})
-        self.assertEqual(code, 200, data)
+        self.saved({"kind": "undo", "id": "F", "undoSeq": reopen})
         self.assertEqual(self.states()["H"], "open")
         doc = json.loads((self.dir / "questions.json").read_text(encoding="utf-8"))
         self.assertFalse(
@@ -3073,8 +3049,7 @@ class TestSettingsLayers(ServerCase):
             encoding="utf-8",
         )
         pid = session(self.dir)["pid"]
-        p = ensure_running(self.dir, "--user-settings", str(user), env=self.env)
-        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.ensured("--user-settings", str(user))
         self.assertEqual(session(self.dir)["pid"], pid)
         s = self.settings()
         self.assertEqual(s["undoSeconds"], {"value": 30, "layer": "user"})
@@ -3113,13 +3088,11 @@ class TestSettingsLayers(ServerCase):
             ),
             encoding="utf-8",
         )
-        p = ensure_running(self.dir, "--user-settings", str(user), env=self.env)
-        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        p = self.ensured("--user-settings", str(user))
         self.assertIn("themeTokens is retired and no longer read", p.stderr)
         self.assertIn("docs/conventions/rendered-views.yaml", p.stderr)
         self.assertEqual(self.state()["theme"], {})
-        p2 = ensure_running(self.dir, "--user-settings", str(user), env=self.env)
-        self.assertEqual(p2.returncode, 0, p2.stdout + p2.stderr)
+        p2 = self.ensured("--user-settings", str(user))
         self.assertNotIn("themeTokens is retired", p2.stderr)
 
 
@@ -3238,8 +3211,7 @@ class TestEmojiMarkers(ServerCase):
         self.assertIs(self.meta().get("emojiMarkers"), True)
 
     def test_2_false_is_recorded_and_a_repeat_does_not_bump_rev(self):
-        p = ensure_running(self.dir, "--emoji-markers", "false")
-        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.ensured("--emoji-markers", "false")
         self.assertIs(self.meta().get("emojiMarkers"), False)
         rev = self.state()["questions"]["rev"]
         ensure_running(self.dir, "--emoji-markers", "false")
@@ -3253,8 +3225,7 @@ class TestEmojiMarkers(ServerCase):
             with self.subTest(value=value):
                 ensure_running(self.dir, "--emoji-markers", value)
                 rev = self.state()["questions"]["rev"]
-                p = ensure_running(self.dir)
-                self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+                self.ensured()
                 self.assertIs(self.meta().get("emojiMarkers"), value == "true")
                 self.assertEqual(self.state()["questions"]["rev"], rev)
 
@@ -3271,8 +3242,7 @@ class TestAnswerValidation(WaitCase):
             self.assertIn("alternatives", data["error"])
 
     def test_alt_with_a_known_key_saves(self):
-        code, data = self.post({"id": "A", "kind": "alt", "alt": "b"})
-        self.assertEqual(code, 200, data)
+        self.saved({"id": "A", "kind": "alt", "alt": "b"})
 
     def test_confirm_outside_the_commitments_is_400(self):
         for alt in ("2", "-1", "x", "1.0", 0):
@@ -3281,8 +3251,7 @@ class TestAnswerValidation(WaitCase):
             self.assertIn("commitment index", data["error"])
 
     def test_confirm_inside_the_commitments_saves(self):
-        code, data = self.post({"id": "A", "kind": "confirm", "alt": "1"})
-        self.assertEqual(code, 200, data)
+        self.saved({"id": "A", "kind": "confirm", "alt": "1"})
 
     def test_non_string_id_or_kind_is_400_and_the_server_answers(self):
         for body in (
@@ -3327,8 +3296,7 @@ class TestBodyLimits(WaitCase):
         self.assertLess(
             len(json.dumps({"id": "A", "kind": "own", "text": text})), server.MAX_BODY
         )
-        code, data = self.post({"id": "A", "kind": "own", "text": text})
-        self.assertEqual(code, 200, data)
+        self.saved({"id": "A", "kind": "own", "text": text})
         r = self.state()["responses"]
         self.assertEqual(r["responses"]["A"]["text"], text)
         self.assertEqual(r["events"][-1]["text"], text)
@@ -3363,12 +3331,9 @@ class TestUndoKeepsReopenNote(WaitCase):
             {"id": "A", "kind": "accept", "text": "Keep this note."},
             {"id": "A", "kind": "reopen", "text": ""},
         ):
-            code, data = self.post(body)
-            self.assertEqual(code, 200, data)
-        code, data = self.post({"id": "A", "kind": "accept", "text": ""})
-        self.assertEqual(code, 200, data)
-        code, undo = self.post({"kind": "undo", "undoSeq": data["seq"]})
-        self.assertEqual(code, 200, undo)
+            self.saved(body)
+        data = self.saved({"id": "A", "kind": "accept", "text": ""})
+        self.saved({"kind": "undo", "undoSeq": data["seq"]})
         view = self.state()["responses"]["responses"]["A"]
         self.assertIsNone(view["decision"])
         self.assertEqual(view["text"], "Keep this note.")
@@ -3819,8 +3784,7 @@ class TestLease(WaitCase):
     def test_6_restart_starts_with_no_lease(self):
         rc, out = self.rp("stop")
         self.assertEqual(rc, 0, out)
-        p = ensure_running(self.dir, env=self.env)
-        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.ensured()
         s = session(self.dir)
         type(self).port, type(self).token = s["port"], s["token"]
         self.assertIsNone(self.lease())
@@ -3969,8 +3933,7 @@ class TestProposal(OpsCase):
         self.assertEqual(code, 400, data)
 
     def test_2_accept_makes_it_open_and_a_second_answer_is_refused(self):
-        code, data = self.post({"id": "P1", "kind": "proposal", "alt": "accept"})
-        self.assertEqual(code, 200, data)
+        self.saved({"id": "P1", "kind": "proposal", "alt": "accept"})
         self.assertEqual(self.states()["P1"], "open")
         code, data = self.post({"id": "P1", "kind": "accept"})
         self.assertEqual(code, 400, data)
@@ -3980,8 +3943,7 @@ class TestProposal(OpsCase):
         self.assertEqual(self.states()["P1"], "open")
 
     def test_3_decline_archives_it(self):
-        code, data = self.post({"id": "P2", "kind": "proposal", "alt": "decline"})
-        self.assertEqual(code, 200, data)
+        self.saved({"id": "P2", "kind": "proposal", "alt": "decline"})
         self.assertEqual(self.states()["P2"], "archived")
         code, data = self.post({"id": "P2", "kind": "accept"})
         self.assertEqual(code, 400, data)
@@ -3993,10 +3955,9 @@ class TestProposal(OpsCase):
             )
             self.assertEqual(code, 400, data)
         self.assertEqual(self.states()["P3"], "proposed")
-        code, data = self.post(
+        self.saved(
             {"id": "P3", "kind": "proposal", "alt": "edit", "text": "Every region?"}
         )
-        self.assertEqual(code, 200, data)
         self.assertEqual(self.states()["P3"], "open")
 
     def test_5_only_a_proposed_question_takes_a_proposal(self):
