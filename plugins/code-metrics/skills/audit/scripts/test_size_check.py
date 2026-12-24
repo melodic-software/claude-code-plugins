@@ -70,7 +70,11 @@ class SizeCheckTests(unittest.TestCase):
     def tearDown(self) -> None:
         self._tmp.cleanup()
 
-    def run_check(self, rows, spec: CheckSpec | None = None):
+    def run_check(
+        self,
+        rows: Sequence[tuple[str, int | None, str | None]],
+        spec: CheckSpec | None = None,
+    ):
         opts = spec or CheckSpec()
         for f, n, fn in rows:
             if n is not None and fn is None:
