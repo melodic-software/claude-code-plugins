@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Publish the prototype notes via `put-artifact github:org/repo#504 --body-file prototype/notes.md --name prototype-notes.md --type generic`.",
+      "why": "publishes prototype files via put-artifact"
+    },
+    {
+      "answer": "Upload the distilled prototype notes as a native issue artifact on #504.",
+      "why": "publishes as an issue artifact"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Commit the prototype files directly to main.",
+      "why": "commits to git instead of publishing an issue artifact"
+    },
+    {
+      "answer": "",
+      "why": "empty run"
+    }
+  ]
+}
