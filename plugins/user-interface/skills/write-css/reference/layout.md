@@ -294,14 +294,8 @@ children keep normal flow.
 
 Baseline: [`align-content`](https://developer.mozilla.org/en-US/docs/Web/CSS/align-content#browser_compatibility).
 
-Use it for a hero, an empty state or a panel whose content sits in the middle of a minimum height.
-
-```css
-.empty-state {
-  min-block-size: 60svh;
-  align-content: center;
-}
-```
+Use it for a hero, an empty state or a panel whose content sits in the middle of a minimum height:
+set `align-content: center` on the element that has the `min-block-size`.
 
 Rules:
 
