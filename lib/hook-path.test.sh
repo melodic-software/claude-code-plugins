@@ -294,7 +294,6 @@ chmod +x "$RRP_DIR/cyg/cygpath"
 
 rrp_case() {
   local mode="$1" label="$2" file="$3" root="$4" want="$5" want_deg="$6" probe
-  # shellcheck disable=SC2031 # false-positive: the change is meant to stay in the subshell
   local bin="$mode" ostype="$OSTYPE"
   case "$mode" in
     cyg) ostype=msys ;;
