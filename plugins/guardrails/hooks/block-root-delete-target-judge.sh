@@ -63,7 +63,6 @@ rdt_named_target() {
   [[ -z "$2" ]] || printf ", entries of '%s'" "$1"
 }
 
-# shellcheck disable=SC2154 # false-positive: the arrays are rdt_judge_pending's
 rdt_named_temp_globs() {
   local k n=${#tp[@]} c t m wtm=0 mvs=0 pq=0
   for ((k = 0; k < n; k++)); do
