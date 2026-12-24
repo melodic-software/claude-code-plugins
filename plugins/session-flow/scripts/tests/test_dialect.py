@@ -282,9 +282,8 @@ DONE = f'## Done\n\n- We {UK_MODELED} the {UK_COLOR} pass.\n- Kept "the {UK_COLO
 def away_with_done(tmp_path: Path) -> Away:
     ctx = Away(tmp_path)
     ctx.start("--kind", "trip", "--scope", f"the {UK_COLOR} pass")
-    report = ctx.report()
-    text = report.read_text(encoding="utf-8")
-    report.write_text(
+    text = ctx.report_text()
+    ctx.report().write_text(
         text[: text.index("## Done")] + DONE + text[text.index("## Found") :],
         encoding="utf-8",
     )
@@ -296,7 +295,7 @@ def test_away_refresh_writes_its_sections_american_and_keeps_quotes_and_header(
 ):
     ctx = away_with_done(tmp_path)
     assert ctx.cli("refresh", env=ctx.env(PATH=stub_path)).returncode == 0
-    text = ctx.report().read_text(encoding="utf-8")
+    text = ctx.report_text()
     assert "- We modeled the color pass." in text
     assert f'"the {UK_COLOR} stays"' in text and f"> keep the {UK_COLOR}" in text
     assert f"- Scope: the {UK_COLOR} pass" in text
@@ -305,4 +304,4 @@ def test_away_refresh_writes_its_sections_american_and_keeps_quotes_and_header(
 def test_away_refresh_without_typos_leaves_the_report_as_written(tmp_path, bare_path):
     ctx = away_with_done(tmp_path)
     assert ctx.cli("refresh", env=ctx.env(PATH=bare_path)).returncode == 0
-    assert DONE in ctx.report().read_text(encoding="utf-8")
+    assert DONE in ctx.report_text()

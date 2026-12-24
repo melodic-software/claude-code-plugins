@@ -11,11 +11,6 @@ readonly TAB=$'\t'
 
 # shellcheck source=plugins/harness-ops/lib/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
-fail() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'FAIL: [%d] %s — expected %q got %q\n' "$CASE_NUM" "$1" "$2" "$3" >&2
-  FAILED=$((FAILED + 1))
-}
 
 if ! command -v jq >/dev/null 2>&1; then
   printf 'SKIP: jq not found\n' >&2

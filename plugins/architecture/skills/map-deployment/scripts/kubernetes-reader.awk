@@ -1,5 +1,4 @@
 function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
-function jesc(s) { if (redact_secret_value(s)) s = "[redacted]"; gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); return s }
 function after_colon(s) { return trim(substr(s, index(s, ":") + 1)) }
 function remember_env(e) { if (e != "" && !(e in seen_env)) { seen_env[e] = 1; env_list[++env_n] = e } }
 function env_for(ns, path,    n, parts) {
@@ -26,16 +25,14 @@ function flush(    e, key, n, pairs, i) {
     n = split(pod_pairs, pairs, "\n")
     for (i = 1; i <= n; i++) if (pairs[i] != "") pod_has[key SUBSEP pairs[i]] = 1
   } else if (kind == "Service") {
-    printf "{\"id\":\"%s\",\"env\":\"%s\",\"tool\":\"kubernetes\",\"kind\":\"network\",\"name\":\"%s\",\"detail\":\"%s\",\"evidence\":\"%s\"}\n", \
-      jesc(e "/svc-" meta), jesc(e), jesc(meta), jesc(sport), jesc(path) >> nodes
+    node_row(e, "network", e "/svc-" meta, meta, sport, path)
     node_seen[e SUBSEP "network" SUBSEP meta] = sport
     svc_port[key] = sport
     svc_list[++svc_cnt] = key
     svc_sel[key] = sel
     svc_path[key] = path
   } else if (kind == "Ingress") {
-    printf "{\"id\":\"%s\",\"env\":\"%s\",\"tool\":\"kubernetes\",\"kind\":\"ingress\",\"name\":\"%s\",\"detail\":\"%s\",\"evidence\":\"%s\"}\n", \
-      jesc(e "/ing-" meta), jesc(e), jesc(meta), jesc(host), jesc(path) >> nodes
+    node_row(e, "ingress", e "/ing-" meta, meta, host, path)
     node_seen[e SUBSEP "ingress" SUBSEP meta] = host
     ing_host[key] = host
     ing_list[++ing_cnt] = key
@@ -50,10 +47,8 @@ function emit_container(e,    img, reps, wl) {
     if (reps == "") reps = "undeclared"
     wl = (meta != "" ? meta : cname)
     if (emitted == 1)
-      printf "{\"id\":\"%s\",\"env\":\"%s\",\"tool\":\"kubernetes\",\"kind\":\"compute\",\"name\":\"%s\",\"detail\":\"%s\",\"evidence\":\"%s\"}\n", \
-        jesc(e "/wl-" wl), jesc(e), jesc(wl), jesc(kind), jesc(path) >> nodes
-    printf "{\"container\":\"%s\",\"env\":\"%s\",\"tool\":\"kubernetes\",\"node\":\"%s\",\"compute\":\"%s\",\"image\":\"%s\",\"replicas\":\"%s\",\"ports\":\"%s\",\"networks\":\"%s\",\"evidence\":\"%s\"}\n", \
-      jesc(cname), jesc(e), jesc(e), jesc(e "/wl-" wl), jesc(img), jesc(reps), jesc(cports), jesc(e), jesc(path) >> places
+      node_row(e, "compute", e "/wl-" wl, wl, kind, path)
+    place_row(e, cname, e, e "/wl-" wl, img, reps, cports, e, path)
     placed[e SUBSEP cname] = 1
     if (cports != "") portjoin[e SUBSEP cname] = cports
     image[e SUBSEP cname] = img
@@ -97,8 +92,7 @@ function emit_edges(    s, w, g, b, n, be, sp, ip, wp, skey, disp) {
 }
 function put_param(val, red,    e, pk) {
   e = env_for(ns, path)
-  printf "{\"parameter\":\"%s\",\"env\":\"%s\",\"tool\":\"kubernetes\",\"container\":\"%s\",\"value\":\"%s\",\"redacted\":\"%s\",\"evidence\":\"%s\"}\n", \
-    jesc(ek), jesc(e), jesc(cname), jesc(red == "yes" ? "" : val), red, jesc(path) >> params
+  param_row(e, cname, ek, val, red, path)
   pk = e SUBSEP cname SUBSEP ek
   if (red == "yes") secret_val[pk] = val
   else plain_val[pk] = val
@@ -196,6 +190,6 @@ END {
   flush()
   emit_edges()
   for (e in seen_env)
-    printf "{\"environment\":\"%s\",\"tool\":\"kubernetes\",\"evidence\":\"%s\"}\n", jesc(e), jesc(evidence[e]) >> envs
+    env_row(e, evidence[e])
   diff_environments("kubernetes")
 }

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
-import json
 import subprocess
 import tempfile
 import unittest
@@ -11,6 +10,7 @@ from harness.stub_harness import (
     SOURCES,
     TOOL_OUTPUT,
     RunEnv,
+    rows_of,
     run_adapter,
     version_gate,
     write_stub,
@@ -32,9 +32,19 @@ def make_stub(
     )
 
 
-def run(*args: str, path_prefix: Path | None = None) -> subprocess.CompletedProcess:
+def run(
+    *args: str, path_prefix: Path | None = None
+) -> subprocess.CompletedProcess[str]:
     return run_adapter(
         SCRIPT, "multimetric", *args, env_opts=RunEnv(path_prefix=path_prefix)
+    )
+
+
+def collect(
+    tmp: str, language: str, measure: str, source: str
+) -> subprocess.CompletedProcess[str]:
+    return run(
+        "collect", language, measure, f"{SOURCES}/{source}", path_prefix=Path(tmp)
     )
 
 
@@ -97,15 +107,9 @@ class MultimetricAdapterTests(unittest.TestCase):
     def test_collect_halstead_is_file_level_with_no_function(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             make_stub(Path(tmp))
-            result = run(
-                "collect",
-                "typescript",
-                "halstead",
-                f"{SOURCES}/cm-sample.ts",
-                path_prefix=Path(tmp),
-            )
+            result = collect(tmp, "typescript", "halstead", "cm-sample.ts")
             self.assertEqual(result.returncode, 0, result.stderr)
-            rows = [json.loads(line) for line in result.stdout.splitlines()]
+            rows = rows_of(result)
             self.assertEqual(len(rows), 1)
             row = rows[0]
             self.assertEqual(row["file"], f"{SOURCES}/cm-sample.ts")
@@ -125,15 +129,9 @@ class MultimetricAdapterTests(unittest.TestCase):
     def test_collect_bash_cyclomatic_is_labeled_an_approximation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             make_stub(Path(tmp))
-            result = run(
-                "collect",
-                "bash",
-                "cyclomatic",
-                f"{SOURCES}/cm-sample.sh",
-                path_prefix=Path(tmp),
-            )
+            result = collect(tmp, "bash", "cyclomatic", "cm-sample.sh")
             self.assertEqual(result.returncode, 0, result.stderr)
-            rows = [json.loads(line) for line in result.stdout.splitlines()]
+            rows = rows_of(result)
             self.assertEqual(len(rows), 1)
             self.assertEqual(rows[0]["values"], {"cyclomatic": 4})
             self.assertEqual(rows[0]["labels"], ["multimetric-approximation"])
@@ -144,26 +142,14 @@ class MultimetricAdapterTests(unittest.TestCase):
             broken = Path(tmp) / "broken.json"
             broken.write_text("not json", encoding="utf-8")
             make_stub(Path(tmp), capture=broken)
-            result = run(
-                "collect",
-                "go",
-                "halstead",
-                f"{SOURCES}/cm-sample.go",
-                path_prefix=Path(tmp),
-            )
+            result = collect(tmp, "go", "halstead", "cm-sample.go")
             self.assertEqual(result.returncode, 3)
             self.assertIn("no parseable", result.stderr)
 
     def test_collect_reports_empty_output_as_exit_3(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             make_stub(Path(tmp), capture=None)
-            result = run(
-                "collect",
-                "go",
-                "halstead",
-                f"{SOURCES}/cm-sample.go",
-                path_prefix=Path(tmp),
-            )
+            result = collect(tmp, "go", "halstead", "cm-sample.go")
             self.assertEqual(result.returncode, 3)
 
     def test_usage_errors_exit_2(self) -> None:

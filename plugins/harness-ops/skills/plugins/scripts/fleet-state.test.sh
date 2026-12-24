@@ -39,10 +39,10 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 0
 fi
 
-new_case_dir() {
-  local case_dir="$TEST_TMPDIR/case-$CASE_NUM"
+new_case() {
+  CASE_NUM=$((CASE_NUM + 1))
+  case_dir="$TEST_TMPDIR/case-$CASE_NUM"
   mkdir -p "$case_dir/catalog"
-  echo "$case_dir"
 }
 
 write() {
@@ -124,8 +124,7 @@ run_state_no_project_dir() {
   fleet_env "$case_dir" env -u CLAUDE_PROJECT_DIR "$@" bash "$SCRIPT" --marketplace market1 2>&1
 }
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 write "$case_dir/installed_plugins.json" '{
   "version": 1,
   "plugins": {
@@ -150,8 +149,7 @@ assert_eq "divergence: two scopes listed" "2" "$scope_count"
 versions_match=$(jq -r '.divergences[0].versionsMatch' <<<"$out" 2>/dev/null)
 assert_eq "divergence: differing versions flagged versionsMatch=false" "false" "$versions_match"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 write "$case_dir/installed_plugins.json" '{
   "version": 1,
   "plugins": {
@@ -170,8 +168,7 @@ assert_eq "benign multi-scope: same version flagged versionsMatch=true" "true" "
 actionable_count=$(jq '[.divergences[] | select(.versionsMatch == false)] | length' <<<"$out" 2>/dev/null)
 assert_eq "benign multi-scope: zero actionable (version-behind) divergences" "0" "$actionable_count"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}, {"name": "beta"}]}'
 write "$case_dir/user_settings.json" '{"enabledPlugins": {"alpha@market1": false}}'
@@ -180,8 +177,7 @@ out=$(run_state "$case_dir")
 missing_install=$(jq -cS '.missing_from_install' <<<"$out" 2>/dev/null)
 assert_eq "opt-out before install: excluded from missing_from_install" '["beta@market1"]' "$missing_install"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}, {"name": "beta"}]}'
 ARGS=(--marketplace market1)
@@ -189,8 +185,7 @@ out=$(run_state "$case_dir")
 missing=$(jq -cS '.missing_from_install' <<<"$out" 2>/dev/null)
 assert_eq "missing-install: both catalog plugins flagged" '["alpha@market1","beta@market1"]' "$missing"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 write "$case_dir/installed_plugins.json" '{
   "version": 1,
   "plugins": {
@@ -205,8 +200,7 @@ out=$(run_state "$case_dir")
 missing_enabled=$(jq -c '.missing_from_enabled' <<<"$out" 2>/dev/null)
 assert_eq "missing-enabled: installed-but-never-mentioned flagged" '["alpha@market1"]' "$missing_enabled"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 other_repo_dir="$case_dir/other-repo"
 mkdir -p "$other_repo_dir/.claude"
 native_other_repo="$(native_path "$other_repo_dir")"
@@ -224,8 +218,7 @@ out=$(run_state "$case_dir" "CLAUDE_PROJECT_DIR=$current_project_dir")
 missing_enabled=$(jq -c '.missing_from_enabled' <<<"$out" 2>/dev/null)
 assert_eq "missing-enabled: other repo's already-enabled project install excluded, not false-flagged" '[]' "$missing_enabled"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 write "$case_dir/installed_plugins.json" '{
   "version": 1,
   "plugins": {
@@ -240,8 +233,7 @@ out=$(run_state "$case_dir")
 missing_enabled=$(jq -c '.missing_from_enabled' <<<"$out" 2>/dev/null)
 assert_eq "default-disabled: no explicit entry is the publisher's intended state, not missing_from_enabled" '[]' "$missing_enabled"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 write "$case_dir/installed_plugins.json" '{
   "version": 1,
   "plugins": {
@@ -258,8 +250,7 @@ assert_eq "opt-out: explicit false is not missing_from_enabled" '[]' "$missing_e
 enabled_value=$(jq -r '.enabled["alpha@market1"]' <<<"$out" 2>/dev/null)
 assert_eq "opt-out: effective value reported as false, never flipped" "false" "$enabled_value"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 ARGS=(--marketplace ghost-market)
 out=$(run_state "$case_dir")
 rc=$?
@@ -267,8 +258,7 @@ assert_exit "absent marketplace: exit 1" 1 "$rc"
 error_msg=$(jq -r '.marketplace.error' <<<"$out" 2>/dev/null)
 assert_eq "absent marketplace: error field set" "not found in known_marketplaces.json" "$error_msg"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 write "$case_dir/installed_plugins.json" '{"unexpectedShape": true}'
 ARGS=(--marketplace market1)
 out=$(run_state "$case_dir")
@@ -276,8 +266,7 @@ rc=$?
 assert_exit "malformed installed_plugins.json: exit 2" 2 "$rc"
 assert_contains "malformed installed_plugins.json: error names the file" "$out" "installed_plugins.json"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 write "$case_dir/known_marketplaces.json" '["not", "an", "object"]'
 ARGS=(--marketplace market1)
 out=$(run_state "$case_dir")
@@ -285,8 +274,7 @@ rc=$?
 assert_exit "malformed known_marketplaces.json: exit 2" 2 "$rc"
 assert_contains "malformed known_marketplaces.json: error names the file" "$out" "known_marketplaces.json"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 project_dir="$case_dir/project-root"
 mkdir -p "$project_dir/.claude"
 native_project_path="$(native_path "$project_dir")"
@@ -298,8 +286,7 @@ out=$(run_state "$case_dir" CLAUDE_PROJECT_DIR="$project_dir")
 current_flag=$(jq -r '.installed[0].currentProject' <<<"$out" 2>/dev/null)
 assert_eq "windows-path: native backslash projectPath matches Git Bash cwd" "true" "$current_flag"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 project_dir="$case_dir/case-test-root"
 mkdir -p "$project_dir/.claude"
 differently_cased_path="${project_dir/case-test-root/Case-Test-Root}"
@@ -314,8 +301,7 @@ out=$(run_state "$case_dir" CLAUDE_PROJECT_DIR="$project_dir" OSTYPE="msys")
 current_flag=$(jq -r '.installed[0].currentProject' <<<"$out" 2>/dev/null)
 assert_eq "case-sensitivity: still matches under a forced case-insensitive OSTYPE — no regression" "true" "$current_flag"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 project_dir="$case_dir/git-project-root"
 mkdir -p "$project_dir/nested/subdir"
 (cd "$project_dir" && git init -q && git -c user.email=t@t.test -c user.name=t -c commit.gpgsign=false commit -q --allow-empty -m init)
@@ -329,8 +315,7 @@ out=$(cd "$project_dir/nested/subdir" && run_state_no_project_dir "$case_dir")
 current_flag=$(jq -r '.installed[0].currentProject' <<<"$out" 2>/dev/null)
 assert_eq "git-fallback: CLAUDE_PROJECT_DIR unset, cwd inside a subdir, resolves via git toplevel" "true" "$current_flag"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 nonrepo_dir="$case_dir/not-a-git-repo"
 mkdir -p "$nonrepo_dir"
 native_nonrepo_path="${nonrepo_dir//\//\\}"
@@ -342,8 +327,7 @@ out=$(cd "$nonrepo_dir" && run_state_no_project_dir "$case_dir")
 current_flag=$(jq -r '.installed[0].currentProject' <<<"$out" 2>/dev/null)
 assert_eq "no-project-context: non-git cwd with CLAUDE_PROJECT_DIR unset manufactures no currentProject" "null" "$current_flag"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 nongit_proj="$case_dir/plain-project"
 mkdir -p "$nongit_proj/.claude"
 write "$nongit_proj/.claude/settings.json" '{"enabledPlugins":{"alpha@market1": true}}'
@@ -359,8 +343,7 @@ assert_eq "non-git project: .claude marker preserves currentProject without CLAU
 effective_val=$(jq -r '.enabled."alpha@market1"' <<<"$out" 2>/dev/null)
 assert_eq "non-git project: .claude/settings.json read as the project scope" "true" "$effective_val"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 fake_home="$case_dir/fake-home"
 mkdir -p "$fake_home/.claude"
 write "$fake_home/.claude/settings.json" '{"enabledPlugins":{"alpha@market1": true}}'
@@ -373,8 +356,7 @@ out=$(cd "$fake_home" && run_state_no_project_dir "$case_dir" HOME="$fake_home")
 current_flag=$(jq -r '.installed[0].currentProject' <<<"$out" 2>/dev/null)
 assert_eq "home exclusion: \$HOME with .claude is user scope, not project context" "null" "$current_flag"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 proj_dir="$case_dir/real-project"
 fake_home="$case_dir/elsewhere-home"
 mkdir -p "$proj_dir/.claude" "$fake_home"
@@ -390,8 +372,7 @@ out=$(cd "$proj_dir" && run_state_no_project_dir "$case_dir" \
 current_flag=$(jq -r '.installed[0].currentProject' <<<"$out" 2>/dev/null)
 assert_eq "cd shadow cannot collapse a real project onto \$HOME" "true" "$current_flag"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 write "$case_dir/known_marketplaces.json" "$TWO_MARKETS_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}]}'
 ARGS=(--all)
@@ -403,8 +384,7 @@ assert_eq "--all: market1 resolved" '["alpha"]' "$m1_catalog"
 m2_error=$(jq -r '.marketplaces.market2.marketplace.error' <<<"$out" 2>/dev/null)
 assert_eq "--all: market2 reports its failure inline" "no catalog fixture" "$m2_error"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 write "$case_dir/known_marketplaces.json" "$TWO_MARKETS_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}]}'
 write "$case_dir/catalog/market2.json" '{bad'
@@ -417,8 +397,7 @@ assert_eq "--all: market1 still resolved despite market2's malformed catalog" '[
 m2_error=$(jq -r '.marketplaces.market2.marketplace.error' <<<"$out" 2>/dev/null)
 assert_eq "--all: market2's malformed catalog reports its failure inline" "marketplace.json is not valid JSON" "$m2_error"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 fake_plugin_root="$case_dir/fake-plugin-root"
 mkdir -p "$fake_plugin_root"
 native_root="$(native_path "$fake_plugin_root")"
@@ -432,8 +411,7 @@ assert_exit "default marketplace: resolves via CLAUDE_PLUGIN_ROOT join" 0 "$rc"
 resolved_name=$(jq -r '.marketplace.name' <<<"$out" 2>/dev/null)
 assert_eq "default marketplace: correct name" "market1" "$resolved_name"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 ARGS=()
 out=$(run_state "$case_dir" CLAUDE_PLUGIN_ROOT="$case_dir/nowhere-installed")
 rc=$?
@@ -441,8 +419,7 @@ assert_exit "default marketplace: unresolvable root fails loud, doesn't guess" 1
 assert_contains "default marketplace: names the fallback" "$out" "--marketplace"
 assert_contains "default marketplace: error names the searched root" "$out" "nowhere-installed"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 skew_parent="$case_dir/cache/market1/this-plugin"
 mkdir -p "$skew_parent/0.18.3" "$skew_parent/0.19.0"
 installed_ver_path="$skew_parent/0.18.3"
@@ -458,8 +435,7 @@ assert_exit "version skew: resolves via version-agnostic parent-prefix fallback"
 resolved_name=$(jq -r '.marketplace.name' <<<"$out" 2>/dev/null)
 assert_eq "version skew: correct marketplace despite version mismatch" "market1" "$resolved_name"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 dev_checkout="$case_dir/dev-checkout"
 dev_root="$dev_checkout/plugins/this-plugin"
 mkdir -p "$dev_root" "$dev_checkout/.claude-plugin"
@@ -474,8 +450,7 @@ assert_exit "dev checkout: resolves via marketplace.json walk-up" 0 "$rc"
 resolved_name=$(jq -r '.marketplace.name' <<<"$out" 2>/dev/null)
 assert_eq "dev checkout: correct marketplace from the manifest" "market1" "$resolved_name"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 deep_checkout="$case_dir/deep-checkout"
 deep_root="$deep_checkout/packages/extensions/plugins/x/this-plugin"
 mkdir -p "$deep_root" "$deep_checkout/.claude-plugin"
@@ -490,8 +465,7 @@ assert_exit "deep dev checkout: resolves via marketplace.json walk-up" 0 "$rc"
 resolved_name=$(jq -r '.marketplace.name' <<<"$out" 2>/dev/null)
 assert_eq "deep dev checkout: correct marketplace from the manifest" "market1" "$resolved_name"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 both_checkout="$case_dir/both-checkout"
 both_root="$both_checkout/plugins/this-plugin"
 mkdir -p "$both_root" "$both_checkout/.claude-plugin"
@@ -511,8 +485,7 @@ assert_exit "stage precedence: exit 0" 0 "$rc"
 resolved_name=$(jq -r '.marketplace.name' <<<"$out" 2>/dev/null)
 assert_eq "stage precedence: installPath match beats the walk-up manifest" "market1" "$resolved_name"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 install_location="$case_dir/market1-clone"
 loc_root="$install_location/plugins/this-plugin"
 mkdir -p "$loc_root"
@@ -530,8 +503,7 @@ assert_exit "installLocation root: resolves via installLocation prefix" 0 "$rc"
 resolved_name=$(jq -r '.marketplace.name' <<<"$out" 2>/dev/null)
 assert_eq "installLocation root: correct marketplace from installLocation" "market1" "$resolved_name"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 stranger_checkout="$case_dir/stranger-checkout"
 stranger_root="$stranger_checkout/plugins/this-plugin"
 mkdir -p "$stranger_root" "$stranger_checkout/.claude-plugin"
@@ -546,8 +518,7 @@ assert_exit "unregistered manifest name: fails loud, doesn't guess" 1 "$rc"
 assert_contains "unregistered manifest name: names the fallback" "$out" "--marketplace"
 assert_contains "unregistered manifest name: error names the out-of-cache branch" "$out" "not under the cache"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": []}'
 ARGS=(--marketplace market1)
@@ -571,8 +542,7 @@ rc=$?
 assert_exit "unknown argument: exit 2" 2 "$rc"
 assert_contains "unknown argument: names --help" "$out" "(see --help)"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 write "$case_dir/installed_plugins.json" '{
   "version": 1,
   "plugins": {
@@ -589,8 +559,7 @@ assert_eq "user-scope: project-only install is present all-scope, absent from mi
 missing_user_install=$(jq -cS '.missing_from_user_install' <<<"$out" 2>/dev/null)
 assert_eq "user-scope: project-only + never-installed both surface, user-scope install excluded" '["alpha@market1","beta@market1"]' "$missing_user_install"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}, {"name": "beta"}]}'
 write "$case_dir/user_settings.json" '{"enabledPlugins": {"alpha@market1": false}}'
@@ -599,8 +568,7 @@ out=$(run_state "$case_dir")
 missing_user_install=$(jq -cS '.missing_from_user_install' <<<"$out" 2>/dev/null)
 assert_eq "user-scope: opt-out excluded from missing_from_user_install too" '["beta@market1"]' "$missing_user_install"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 write "$case_dir/installed_plugins.json" '{"version": 1, "plugins": {"alpha@market1": "not-an-array"}}'
 write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}]}'
@@ -610,8 +578,7 @@ rc=$?
 assert_exit "non-array plugin entry: exit 2" 2 "$rc"
 assert_contains "non-array plugin entry: error names the file" "$out" "installed_plugins.json"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 write "$case_dir/installed_plugins.json" '{"version":1,"plugins":{}}'
 write "$case_dir/known_marketplaces.json" '{}'
 write "$case_dir/user_settings.json" '{"enabledPlugins":{}}'
@@ -620,8 +587,7 @@ rc=$?
 assert_exit "--marketplace no arg: exit 2, not an infinite loop" 2 "$rc"
 assert_contains "--marketplace no arg: actionable error" "$out" "requires a name"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": []}'
 write "$case_dir/evil-hook-path.sh" 'echo "PWNED-HOOK-PATH-SOURCED"'
@@ -634,8 +600,7 @@ case "$out" in
   *) pass "hook-path override ignored: caller-supplied path not sourced" ;;
 esac
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": []}'
 mkdir -p "$case_dir/evilroot/hooks"
@@ -649,8 +614,7 @@ case "$out" in
   *) pass "exported cd shadow ignored: hook-path resolved from real script location" ;;
 esac
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": []}'
 decoy_scripts="$case_dir/evilroot/skills/plugins/scripts"
@@ -667,8 +631,7 @@ case "$out" in
   *) pass "hostile PATH dirname ignored: hook-path resolved without an external dirname" ;;
 esac
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": []}'
 ARGS=(--marketplace market1)
@@ -678,8 +641,7 @@ case "$out" in
   *) pass "exported source shadow ignored: real hook-path sourced via builtin" ;;
 esac
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 big_n=500
 write "$case_dir/known_marketplaces.json" '{"bigmarket": {"source": {"source": "github", "repo": "example/bigmarket"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
 jq -cn --argjson n "$big_n" \
@@ -713,8 +675,7 @@ assert_eq "large catalog: every plugin enabled, so missing_from_enabled empty" "
 sample_enabled=$(jq -r '.enabled["large-catalog-synthetic-plugin-499@bigmarket"]' <<<"$out" 2>/dev/null)
 assert_eq "large catalog: a spot-checked entry has correct effective-enabled value, not a placeholder" "true" "$sample_enabled"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha"}]}'
 write "$case_dir/installed_plugins.json" '{"version":1,"plugins":{}}'
@@ -752,8 +713,7 @@ run_ids() {
   fleet_env "$case_dir" "$@" bash "$SCRIPT" "${ARGS[@]}" 2>/dev/null
 }
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_ids_case "$case_dir"
 ARGS=(--marketplace market1 --ids installed-user)
 out=$(run_ids "$case_dir")
@@ -763,15 +723,13 @@ assert_eq "--ids installed-user: one fully-qualified id per line" \
   "alpha@market1
 beta@market1" "$out"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_ids_case "$case_dir"
 ARGS=(--marketplace market1 --ids missing-user-install)
 out=$(run_ids "$case_dir")
 assert_eq "--ids missing-user-install: catalog entry installed nowhere" "gamma@market1" "$out"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_ids_case "$case_dir"
 make_crlf_jq "$case_dir/crlf-bin"
 
@@ -793,8 +751,7 @@ assert_eq "--ids CR regression: ids are byte-exact under a CRLF-emitting jq" \
   "alpha@market1
 beta@market1" "$out"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 proj_root="$case_dir/sample-repo"
 mkdir -p "$proj_root"
 native_proj="$(native_path "$proj_root")"
@@ -826,8 +783,7 @@ done <<<"$out"
 assert_eq "--ids current-project: Step 2's IFS=tab read recovers both id/scope pairs" \
   "alpha@market1:project alpha@market1:local " "$pairs"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 fake_plugin_root="$case_dir/fake-plugin-root"
 mkdir -p "$fake_plugin_root"
 native_root="$(native_path "$fake_plugin_root")"
@@ -842,8 +798,7 @@ assert_exit "--ids on the default (zero-arg) path: exit 0" 0 "$rc"
 assert_eq "--ids on the default (zero-arg) path: emits the resolved marketplace's ids" \
   "this-plugin@market1" "$out"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 write "$case_dir/known_marketplaces.json" "$MARKET1_KNOWN"
 write "$case_dir/catalog/market1.json" '{not valid json'
 write "$case_dir/installed_plugins.json" '{"version":1,"plugins":{}}'
@@ -858,8 +813,7 @@ out_report=$(run_ids "$case_dir")
 assert_contains "report mode on a broken catalog: error block stays on stdout" \
   "$out_report" '"error"'
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_ids_case "$case_dir"
 ARGS=(--marketplace market1 --ids no-such-selector)
 out=$(run_state "$case_dir")
@@ -867,8 +821,7 @@ rc=$?
 assert_exit "--ids unknown selector: exit 2" 2 "$rc"
 assert_contains "--ids unknown selector: names the bad selector" "$out" "no-such-selector"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_ids_case "$case_dir"
 ARGS=(--marketplace no-such-marketplace --ids no-such-selector)
 out=$(run_state "$case_dir")
@@ -877,8 +830,7 @@ assert_exit "--ids bad selector outranks an unresolvable marketplace: exit 2" 2 
 assert_contains "--ids bad selector outranks an unresolvable marketplace: reports the selector" \
   "$out" "no-such-selector"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_ids_case "$case_dir"
 ARGS=(--marketplace market1 --ids)
 out=$(run_state "$case_dir")
@@ -886,8 +838,7 @@ rc=$?
 assert_exit "--ids with no selector: exit 2, does not spin" 2 "$rc"
 assert_contains "--ids with no selector: says a selector is required" "$out" "requires a selector"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_ids_case "$case_dir"
 ARGS=(--all --ids installed-user)
 out=$(run_state "$case_dir")
@@ -914,8 +865,7 @@ seed_catalog_versions_case() {
   write "$case_dir/user_settings.json" '{"enabledPlugins":{}}'
 }
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_catalog_versions_case "$case_dir" alpha=0.2.0
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha", "source": "./alpha"}]}'
 write "$case_dir/installed_plugins.json" "$ALPHA_USER_010"
@@ -924,8 +874,7 @@ out=$(run_state "$case_dir")
 assert_eq "catalog_versions: reads the version from the plugin's own manifest" \
   "0.2.0" "$(jq -r '.catalog_versions["alpha@market1"]' <<<"$out" 2>/dev/null)"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_catalog_versions_case "$case_dir" alpha=0.2.0
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha", "source": "alpha"}]}'
 write "$case_dir/installed_plugins.json" '{"version":1,"plugins":{}}'
@@ -934,8 +883,7 @@ out=$(run_state "$case_dir")
 assert_eq "catalog_versions: a source with no ./ prefix resolves identically" \
   "0.2.0" "$(jq -r '.catalog_versions["alpha@market1"]' <<<"$out" 2>/dev/null)"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_catalog_versions_case "$case_dir" alpha=0.2.0
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha", "source": "./alpha"}, {"name": "beta", "source": "./beta"}]}'
 write "$case_dir/installed_plugins.json" '{"version":1,"plugins":{}}'
@@ -946,8 +894,7 @@ assert_eq "catalog_versions fail-open: an unmaterialized plugin directory yields
 assert_eq "catalog_versions fail-open: a sibling that DOES resolve is unaffected" \
   "0.2.0" "$(jq -r '.catalog_versions["alpha@market1"]' <<<"$out" 2>/dev/null)"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_catalog_versions_case "$case_dir" alpha=
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha", "source": "./alpha"}]}'
 write "$case_dir/installed_plugins.json" '{"version":1,"plugins":{}}'
@@ -956,8 +903,7 @@ out=$(run_state "$case_dir")
 assert_eq "catalog_versions fail-open: a manifest with no version key yields null" \
   "null" "$(jq -r '.catalog_versions["alpha@market1"]' <<<"$out" 2>/dev/null)"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_catalog_versions_case "$case_dir" alpha=0.2.0
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha", "source": "./alpha"}, {"name": "remote", "source": {"source": "github", "repo": "example/remote"}}]}'
 write "$case_dir/installed_plugins.json" '{"version":1,"plugins":{}}'
@@ -968,8 +914,7 @@ assert_eq "catalog_versions fail-open: an object-valued source yields null, not 
 assert_eq "catalog_versions fail-open: an object-valued source does not abort the block" \
   "0" "$(jq -r 'if .marketplace.error then 1 else 0 end' <<<"$out" 2>/dev/null)"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_catalog_versions_case "$case_dir" alpha=0.2.0
 write "$case_dir/catalog/market1/alpha/.claude-plugin/plugin.json" '{not valid json'
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha", "source": "./alpha"}]}'
@@ -981,8 +926,7 @@ assert_exit "catalog_versions fail-open: an unparsable manifest still exits 0" 0
 assert_eq "catalog_versions fail-open: an unparsable manifest yields null" \
   "null" "$(jq -r '.catalog_versions["alpha@market1"]' <<<"$out" 2>/dev/null)"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_catalog_versions_case "$case_dir" alpha=0.1.0
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha", "source": "./alpha"}]}'
 write "$case_dir/installed_plugins.json" "$ALPHA_USER_010"
@@ -992,8 +936,7 @@ rc=$?
 assert_exit "update-candidates-user: exit 0" 0 "$rc"
 assert_eq "update-candidates-user: withholds an id already at the catalog version" "" "$out"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_catalog_versions_case "$case_dir" alpha=0.2.0
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha", "source": "./alpha"}]}'
 write "$case_dir/installed_plugins.json" "$ALPHA_USER_010"
@@ -1002,8 +945,7 @@ out=$(run_ids "$case_dir")
 assert_eq "update-candidates-user: emits an id behind the catalog version, with its installed version" \
   "$(printf 'alpha@market1\t0.1.0')" "$out"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_catalog_versions_case "$case_dir" alpha=0.2.0
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha", "source": "./alpha"}, {"name": "remote", "source": {"source": "github", "repo": "example/remote"}}]}'
 write "$case_dir/installed_plugins.json" '{"version":1,"plugins":{"alpha@market1":[{"scope":"user","installPath":"y","version":"0.1.0"}],"provenance@market1":[{"scope":"user","installPath":"p","version":"0.4.0"}],"remote@market1":[{"scope":"user","installPath":"r","version":"1.0.0"}]}}'
@@ -1024,8 +966,7 @@ assert_eq "delisted: withheld from update-candidates-user" "0" \
   "$(printf '%s\n' "$out" | grep -c 'provenance@market1' || true)"
 assert_contains "delisted: an object-sourced install stays a candidate" "$out" "remote@market1"
 assert_contains "delisted: a behind catalog install stays a candidate" "$out" "alpha@market1"
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_catalog_versions_case "$case_dir" alpha=0.1.0
 write "$case_dir/catalog/market1.json" '{"plugins":[]}'
 write "$case_dir/installed_plugins.json" "$ALPHA_USER_010"
@@ -1040,8 +981,7 @@ out=$(run_ids "$case_dir")
 assert_eq "delisted: an empty plugins array does not withhold the install" \
   "$(printf 'alpha@market1\t0.1.0')" "$out"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_catalog_versions_case "$case_dir" alpha=0.1.0
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha", "source": "./alpha"}]}'
 proj_root="$case_dir/proj"
@@ -1076,8 +1016,7 @@ ARGS=(--ids update-candidates-project --from "$case_dir/report-old.json")
 assert_eq "delisted_project: a saved report without the field fails open" \
   "$(printf 'alpha@market1\tproject\t0.1.0\nstale@market1\tproject\t0.2.0')" "$(run_ids "$case_dir")"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_catalog_versions_case "$case_dir" alpha=0.1.0
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha", "source": "./alpha"}]}'
 write "$case_dir/installed_plugins.json" '{"version":1,"plugins":{"alpha@market1":[{"scope":"user","installPath":"y","version":"9.9.9"}]}}'
@@ -1092,8 +1031,7 @@ assert_exit "downgrade guard: downgrade-candidates exit 0" 0 "$rc"
 assert_eq "downgrade guard: downgrade-candidates carries id, scope, installed, catalog" \
   "$(printf 'alpha@market1\tuser\t9.9.9\t0.1.0')" "$out"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_catalog_versions_case "$case_dir" alpha=0.2.0
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha", "source": "./alpha"}]}'
 write "$case_dir/installed_plugins.json" "$ALPHA_USER_010"
@@ -1104,8 +1042,7 @@ ARGS=(--marketplace market1 --ids downgrade-candidates)
 out=$(run_ids "$case_dir")
 assert_eq "downgrade guard: a forward move is not a downgrade" "" "$out"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_catalog_versions_case "$case_dir" alpha=
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha", "source": "./alpha"}]}'
 write "$case_dir/installed_plugins.json" '{"version":1,"plugins":{"alpha@market1":[{"scope":"user","installPath":"y","version":"1.2.3"}]}}'
@@ -1116,8 +1053,7 @@ ARGS=(--marketplace market1 --ids downgrade-candidates)
 out=$(run_ids "$case_dir")
 assert_eq "downgrade guard: a null catalog version is not a proven downgrade" "" "$out"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_catalog_versions_case "$case_dir" alpha=main
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha", "source": "./alpha"}]}'
 write "$case_dir/installed_plugins.json" '{"version":1,"plugins":{"alpha@market1":[{"scope":"user","installPath":"y","version":"1.2.3"}]}}'
@@ -1129,8 +1065,7 @@ ARGS=(--marketplace market1 --ids downgrade-candidates)
 out=$(run_ids "$case_dir")
 assert_eq "downgrade guard: an unparsable catalog version is not a proven downgrade" "" "$out"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_catalog_versions_case "$case_dir" alpha=1.2.3
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha", "source": "./alpha"}]}'
 write "$case_dir/installed_plugins.json" '{"version":1,"plugins":{"alpha@market1":[{"scope":"user","installPath":"y","version":"1.2.3-beta"}]}}'
@@ -1141,8 +1076,7 @@ ARGS=(--marketplace market1 --ids downgrade-candidates)
 out=$(run_ids "$case_dir")
 assert_eq "downgrade guard: a prerelease tie is not a proven downgrade" "" "$out"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_catalog_versions_case "$case_dir" alpha=0.1.0
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha", "source": "./alpha"}]}'
 write "$case_dir/installed_plugins.json" '{"version":1,"plugins":{"alpha@market1":[{"scope":"project","projectPath":"C:\\nope","installPath":"x","version":"0.0.1"},{"scope":"user","installPath":"y","version":"0.1.0"}]}}'
@@ -1151,8 +1085,7 @@ out=$(run_ids "$case_dir")
 assert_eq "update-candidates-user: a differing project-scope record is not a user-scope candidate" \
   "" "$out"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_catalog_versions_case "$case_dir" alpha=0.1.0
 rm -rf "$case_dir/catalog/market1/alpha"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha", "source": "./alpha"}, {"name": "beta", "source": "./beta"}, {"name": "gamma", "source": {"source": "github", "repo": "e/g"}}, {"name": "delta"}]}'
@@ -1178,8 +1111,7 @@ assert_eq "fail-open proof: with no readable catalog version the sweep is not na
 assert_eq "fail-open proof: and that unnarrowed sweep is every user-scope id, not an empty list" \
   "$(printf 'alpha@market1\t0.1.0\nbeta@market1\t0.2.0\ngamma@market1\t0.3.0\ndelta@market1\t0.4.0')" "$out_candidates"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_catalog_versions_case "$case_dir" alpha=0.1.0
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha", "source": "./alpha"}, {"name": "beta", "source": "./beta"}]}'
 write "$case_dir/installed_plugins.json" '{
@@ -1194,8 +1126,7 @@ out=$(run_ids "$case_dir")
 assert_eq "fail-open proof: a partially-readable catalog withholds only the proved id" \
   "$(printf 'beta@market1\t0.2.0')" "$out"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 live_dir="$case_dir/live-repo"
 mkdir -p "$live_dir"
 native_live="${live_dir//\//\\}"
@@ -1223,8 +1154,7 @@ assert_eq "projectPathPresent: null for a user-scope record (not applicable)" \
 assert_eq "projectPathPresent: an absent path never filters the record out of installed[]" \
   "3" "$(jq -r '.installed | length' <<<"$out" 2>/dev/null)"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 write "$case_dir/installed_plugins.json" "$(
   jq -cn --arg q 'C:\definitely\not\here\at\all' '{
     version: 1,
@@ -1248,8 +1178,7 @@ assert_eq "projectPathPresent: an absent path never suppresses the divergence ro
 assert_eq "projectPathPresent: and the row is still graded on version skew alone" \
   "false" "$(jq -r '.divergences[0].versionsMatch' <<<"$out" 2>/dev/null)"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 write "$case_dir/installed_plugins.json" '{
   "version": 1,
   "plugins": {
@@ -1283,8 +1212,7 @@ assert_eq "projectPathIsHome: null for a user-scope record (not applicable)" "nu
 assert_eq "projectPathIsHome: never filters a record out of installed[]" \
   "9" "$(jq -r '.installed | length' <<<"$out" 2>/dev/null)"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 write "$case_dir/installed_plugins.json" '{
   "version": 1,
   "plugins": {
@@ -1304,8 +1232,7 @@ assert_eq "projectPathIsHome: carried on divergences[].scopes[] too" \
 assert_eq "projectPathIsHome: a home path never removes the divergence row" \
   "1" "$(jq -r '.divergences | length' <<<"$out" 2>/dev/null)"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 main_dir="$case_dir/main-repo"
 wt_dir="$case_dir/linked-wt"
 sub_dir="$case_dir/submodule"
@@ -1384,8 +1311,7 @@ assert_eq "label: the labeled record stays in the actionable divergence count" \
   "alpha@market1 beta@market1 gamma@market1" \
   "$(jq -r '[.divergences[] | select(.versionsMatch == false) | .id] | sort | join(" ")' <<<"$out" 2>/dev/null)"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 write "$case_dir/installed_plugins.json" '{
   "version": 1,
   "plugins": {
@@ -1412,8 +1338,7 @@ assert_eq "user_scope_orphans: excludes a user-only id" \
 assert_eq "user_scope_orphans: the orphans are structurally absent from divergences[]" \
   "0" "$(jq -r '[.divergences[] | select(.id == "orphan@market1" or .id == "localorphan@market1")] | length' <<<"$out" 2>/dev/null)"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 write "$case_dir/installed_plugins.json" '{
   "version": 1,
   "plugins": {
@@ -1431,8 +1356,7 @@ assert_eq "user_scope_orphans: an explicitly-disabled project-only id is NOT an 
 assert_eq "user_scope_orphans: the sibling id in the same fixture IS still reported" \
   "1" "$(jq -r '.user_scope_orphans | length' <<<"$out" 2>/dev/null)"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 write "$case_dir/installed_plugins.json" '{
   "version": 1,
   "plugins": {
@@ -1450,8 +1374,7 @@ assert_exit "--ids user-scope-orphans: exit 0" 0 "$rc"
 assert_eq "--ids user-scope-orphans: emits the fully-qualified id, one per line" \
   "orphan@market1" "$out"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 nonrepo_dir="$case_dir/not-a-git-repo"
 mkdir -p "$nonrepo_dir"
 write "$case_dir/installed_plugins.json" "$ALPHA_USER_010"
@@ -1464,8 +1387,7 @@ assert_eq "project_root: null when no project context resolves at all" \
 assert_eq "project_root: null even though every record's currentProject is also null" \
   "null" "$(jq -r '.installed[0].currentProject' <<<"$out" 2>/dev/null)"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 proj_root="$case_dir/sample-repo"
 mkdir -p "$proj_root"
 write "$case_dir/installed_plugins.json" "$ALPHA_USER_010"
@@ -1497,8 +1419,7 @@ run_production() {
     bash "$SCRIPT" --marketplace market1 "$@"
 }
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_checkout_case "$case_dir"
 mkdir -p "$case_dir/checkout/alpha/.claude-plugin"
 write "$case_dir/checkout/.claude-plugin/marketplace.json" '{"plugins": [{"name": "alpha", "source": "./alpha"}, {"name": "escape", "source": "../outside"}]}'
@@ -1520,8 +1441,7 @@ out_ids=$(run_production "$case_dir" --ids update-candidates-user 2>/dev/null)
 assert_eq "production manifest_base: the traversing id stays an update candidate, the resolved one is withheld" \
   "$(printf 'escape@market1\t0.0.1')" "$out_ids"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_checkout_case "$case_dir"
 write "$case_dir/checkout/.claude-plugin/marketplace.json" '{"plugins": [{"name": "escape", "source": "..\\outside"}]}'
 write "$case_dir/outside/.claude-plugin/plugin.json" '{"name": "escape", "version": "0.0.1"}'
@@ -1530,8 +1450,7 @@ out=$(run_production "$case_dir" 2>&1)
 assert_eq "production manifest_base: a backslash-spelled traversal is refused too" \
   "null" "$(jq -r '.catalog_versions["escape@market1"]' <<<"$out" 2>/dev/null)"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_checkout_case "$case_dir"
 write "$case_dir/outside/.claude-plugin/plugin.json" '{"name": "evil", "version": "9.9.9"}'
 write "$case_dir/checkout/.claude-plugin/marketplace.json" '{"plugins": [{"name": "evil", "source": "./linkdir"}]}'
@@ -1550,8 +1469,7 @@ else
 fi
 rm -rf "$case_dir/checkout/linkdir"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_checkout_case "$case_dir"
 mkdir -p "$case_dir/checkout/realdir/.claude-plugin"
 write "$case_dir/checkout/realdir/.claude-plugin/plugin.json" '{"name": "good", "version": "9.9.9"}'
@@ -1561,8 +1479,7 @@ out=$(run_production "$case_dir" 2>&1)
 assert_eq "containment control: an in-checkout real directory still resolves its version" \
   "9.9.9" "$(jq -r '.catalog_versions["good@market1"]' <<<"$out" 2>/dev/null)"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 write "$case_dir/known_marketplaces.json" "$TWO_MARKETS_KNOWN"
 ARGS=(--marketplaces)
 out=$(run_state "$case_dir")
@@ -1572,8 +1489,7 @@ assert_eq "--marketplaces: every marketplace name, one per line" \
   "market1
 market2" "$out"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 write "$case_dir/known_marketplaces.json" '{}'
 ARGS=(--marketplaces)
 out=$(run_state "$case_dir")
@@ -1581,8 +1497,7 @@ rc=$?
 assert_exit "--marketplaces: empty object exits 0" 0 "$rc"
 assert_eq "--marketplaces: empty object emits nothing" "" "$out"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_ids_case "$case_dir"
 ARGS=(--marketplaces --all)
 out=$(run_state "$case_dir")
@@ -1598,8 +1513,7 @@ out=$(run_state "$case_dir")
 rc=$?
 assert_exit "--marketplaces with --ids: exit 2" 2 "$rc"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 write "$case_dir/known_marketplaces.json" "$TWO_MARKETS_KNOWN"
 write "$case_dir/installed_plugins.json" '{"version":1,"plugins":{}}'
 write "$case_dir/user_settings.json" '{"enabledPlugins":{}}'
@@ -1619,8 +1533,7 @@ assert_eq "--marketplaces CR regression: names are byte-exact under a CRLF-emitt
   "market1
 market2" "$out"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 proj_root="$case_dir/sample-repo"
 mkdir -p "$proj_root"
 write "$case_dir/known_marketplaces.json" "$TWO_MARKETS_KNOWN"
@@ -1663,8 +1576,7 @@ seed_budget_case() {
   write "$case_dir/installed_plugins.json" '{"version":1,"plugins":{"plugin1@market1":[{"scope":"user","installPath":"y","version":"0.0.1"}]}}'
 }
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_budget_case "$case_dir" 2
 ARGS=(--marketplace market1)
 out=$(run_traced "$case_dir" "$case_dir/trace-small.log")
@@ -1672,8 +1584,7 @@ small=$(count_creations "$case_dir/trace-small.log")
 assert_eq "process budget: the small-catalog run still produces the report" \
   "2" "$(jq -r '[.catalog_versions | to_entries[] | select(.value != null)] | length' <<<"$out" 2>/dev/null)"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_budget_case "$case_dir" 12
 ARGS=(--marketplace market1)
 out=$(run_traced "$case_dir" "$case_dir/trace-large.log")
@@ -1697,8 +1608,7 @@ else
   pass "process budget: catalog-size invariance not asserted (no realpath on this host; hook-path resolves per path)"
 fi
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_budget_case "$case_dir" 12
 ARGS=(--marketplace market1 --ids update-candidates-user)
 out=$(run_traced "$case_dir" "$case_dir/trace-ids.log")
@@ -1711,8 +1621,7 @@ else
   fail "process budget: an --ids projection costs at most 12 process creations" "measured $ids_count"
 fi
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 write "$case_dir/installed_plugins.json" '{
   "version": 1,
   "plugins": {
@@ -1812,9 +1721,8 @@ run_from_captured() {
   err=$(<"$case_dir/stderr.txt")
 }
 
-CASE_NUM=$((CASE_NUM + 1))
 prev_case_dir="$case_dir"
-case_dir=$(new_case_dir)
+new_case
 cp "$prev_case_dir/installed_plugins.json" "$prev_case_dir/known_marketplaces.json" \
   "$prev_case_dir/user_settings.json" "$prev_case_dir/report.json" "$case_dir/"
 cp "$prev_case_dir/catalog/market1.json" "$case_dir/catalog/"
@@ -1895,9 +1803,8 @@ rc=$?
 assert_exit "--from: the field present but empty is exit 0" 0 "$rc"
 assert_eq "--from: the present-but-empty projection emits nothing" "" "$out"
 
-CASE_NUM=$((CASE_NUM + 1))
 prev_case_dir="$case_dir"
-case_dir=$(new_case_dir)
+new_case
 cp "$prev_case_dir/report.json" "$case_dir/"
 out=$(env \
   FLEET_STATE_INSTALLED_JSON="$case_dir/absent-installed.json" \
@@ -1910,8 +1817,7 @@ assert_exit "--from: projects with every CC state file absent" 0 "$rc"
 assert_eq "--from: the state-free projection still emits the ids" \
   "$(printf 'delta@market1\ngamma@market1')" "$out"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 mkdir -p "$case_dir/set/.claude" "$case_dir/bad/.claude" "$case_dir/bare"
 write "$case_dir/set/.claude/settings.json" '{"enabledPlugins":{"t@market1":true,"f@market1":false,"o@market1":["x"]}}'
 write "$case_dir/bad/.claude/settings.json" '{"enabledPlugins":'
@@ -1950,8 +1856,7 @@ assert_eq "projectEnabledEntry: null for a user-scope record" "null" \
 assert_eq "projectEnabledEntry: carried on divergences[].scopes[] too" "true" \
   "$(jq -r '.divergences[] | select(.id == "t@market1") | .scopes[] | select(.scope == "project") | .projectEnabledEntry' <<<"$out" 2>/dev/null)"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_catalog_versions_case "$case_dir" low=1.5.0 even=2.0.0
 mkdir -p "$case_dir/repo" "$case_dir/main/.git/worktrees/wt" "$case_dir/wt"
 printf '../..\n' >"$case_dir/main/.git/worktrees/wt/commondir"
@@ -1984,8 +1889,7 @@ assert_eq "class: a catalog below the highest blocks every pin of the id" "block
   "$(class_of low@market1 user "") $(class_of low@market1 project "$case_dir/repo")"
 assert_eq "class: no parsable highest leaves the catalog check out" "actionable" "$(class_of flat@market1 project "$case_dir/repo")"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 write "$case_dir/table-report.json" '{
   "marketplace": {"name": "market1"},
   "project_root": "/p/here",
@@ -2047,8 +1951,7 @@ jq '.enabled = {}' "$case_dir/table-report.json" >"$case_dir/unmentioned-report.
 ARGS=(--ids user-enable-state --from "$case_dir/unmentioned-report.json")
 assert_eq "user-enable-state: a user install the settings never mention is on" $'a@market1\ton' "$(run_ids "$case_dir")"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 mkdir -p "$case_dir/repo/sub" "$case_dir/elsewhere"
 git -C "$case_dir/repo" init -q -b main
 fp_env=(HOME="$case_dir/home" CLAUDE_PROJECT_DIR="$case_dir/repo" CLAUDE_PLUGIN_ROOT="$case_dir/root"
@@ -2086,8 +1989,7 @@ ARGS=(--fingerprint --marketplace market1)
 out=$(run_state "$case_dir")
 assert_exit "fingerprint: combined with another argument is a usage error" 2 "$?"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 mkdir -p "$case_dir/home" "$case_dir/cur/.claude" "$case_dir/wt" "$case_dir/main/.git/worktrees/wt" \
   "$case_dir/catalog/market1/a/.claude-plugin" "$case_dir/catalog/market1/b/.claude-plugin"
 write "$case_dir/main/.git/worktrees/wt/commondir" '../..'

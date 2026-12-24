@@ -16,12 +16,8 @@ cp -R "$FIXTURE" "$FX" || exit 1
 TESTS="$FX/tests/Shop.Tests"
 SPECS="$FX/tests/Shop.Specs"
 
-fails=0
-pass() { printf 'ok   - %s\n' "$1"; }
-fail() {
-  printf 'FAIL - %s\n' "$1" >&2
-  fails=$((fails + 1))
-}
+# shellcheck source=test-helpers.sh
+source "$SCRIPT_DIR/test-helpers.sh"
 
 out=""
 code=0

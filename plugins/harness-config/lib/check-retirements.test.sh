@@ -27,8 +27,6 @@ mkrepo() {
   printf '%s' "$d"
 }
 
-manifest() { cat >"$1"; }
-
 OUT=""
 ERR=""
 RC=0
@@ -53,7 +51,7 @@ assert_exit "case 1: -h exits 0" 0 "$RC"
 
 r="$(mkrepo usage)"
 m="$TEST_TMPDIR/usage.yaml"
-good_record fx-r001 file .claude/old.json delete | manifest "$m"
+good_record fx-r001 file .claude/old.json delete >"$m"
 run
 assert_exit "case 2: no --manifest exits 2" 2 "$RC"
 run --manifest "$TEST_TMPDIR/does-not-exist.yaml" --root "$r"
@@ -73,7 +71,7 @@ r="$(mkrepo file-kind)"
 mkdir -p "$r/.claude"
 printf '{}\n' >"$r/.claude/old.json"
 m="$TEST_TMPDIR/file.yaml"
-good_record fx-r001 file .claude/old.json delete | manifest "$m"
+good_record fx-r001 file .claude/old.json delete >"$m"
 run --manifest "$m" --root "$r"
 assert_exit "case 3: present file is an active leftover (exit 1)" 1 "$RC"
 assert_eq "case 3: one TSV row" "1" "$(printf '%s\n' "$OUT" | grep -c .)"
@@ -91,7 +89,7 @@ assert_exit "case 3: a directory at a file record's path is not a hit" 0 "$RC"
 r="$(mkrepo dir-kind)"
 mkdir -p "$r/.claude/scratch"
 m="$TEST_TMPDIR/dir.yaml"
-good_record fx-r001 dir .claude/scratch delete | manifest "$m"
+good_record fx-r001 dir .claude/scratch delete >"$m"
 run --manifest "$m" --root "$r"
 assert_exit "case 4: present dir exits 1" 1 "$RC"
 assert_contains "case 4: dir row names the kind" "$OUT" "$(printf '\tdir\t')"
@@ -105,7 +103,7 @@ assert_exit "case 4: a file at a dir record's path is not a hit" 0 "$RC"
 r="$(mkrepo line-kind)"
 printf 'node_modules/\n.claude/scratch/\ndist/\n' >"$r/.gitignore"
 m="$TEST_TMPDIR/line.yaml"
-good_record fx-r001 line .gitignore remove-line 'match: "^\.claude/scratch/$"' | manifest "$m"
+good_record fx-r001 line .gitignore remove-line 'match: "^\.claude/scratch/$"' >"$m"
 run --manifest "$m" --root "$r"
 assert_exit "case 5: matching line exits 1" 1 "$RC"
 assert_contains "case 5: line row names remove-line" "$OUT" "$(printf '\tremove-line\t')"
@@ -119,7 +117,7 @@ assert_exit "case 5: missing file for a line record exits 0" 0 "$RC"
 r="$(mkrepo reused-path)"
 printf 'version: 2\nkey: new\n' >"$r/config.yaml"
 m="$TEST_TMPDIR/content.yaml"
-good_record fx-r001 file config.yaml migrate 'content_match: "^version: 1$"' 'successor: move keys into settings.yaml' | manifest "$m"
+good_record fx-r001 file config.yaml migrate 'content_match: "^version: 1$"' 'successor: move keys into settings.yaml' >"$m"
 run --manifest "$m" --root "$r"
 assert_exit "case 6: reused path with successor content is not a hit" 0 "$RC"
 printf 'version: 1\nkey: old\n' >"$r/config.yaml"
@@ -129,12 +127,12 @@ assert_exit "case 6: old content at the same path is a hit" 1 "$RC"
 r="$(mkrepo crlf)"
 printf 'node_modules/\r\n.claude/scratch/\r\ndist/\r\n' >"$r/.gitignore"
 m="$TEST_TMPDIR/crlf-line.yaml"
-good_record fx-r001 line .gitignore remove-line 'match: "^\.claude/scratch/$"' | manifest "$m"
+good_record fx-r001 line .gitignore remove-line 'match: "^\.claude/scratch/$"' >"$m"
 run --manifest "$m" --root "$r"
 assert_exit "case 7: CRLF line matches a \$-anchored ERE" 1 "$RC"
 printf 'version: 1\r\nkey: old\r\n' >"$r/config.yaml"
 m="$TEST_TMPDIR/crlf-file.yaml"
-good_record fx-r001 file config.yaml delete 'content_match: "^version: 1$"' | manifest "$m"
+good_record fx-r001 file config.yaml delete 'content_match: "^version: 1$"' >"$m"
 run --manifest "$m" --root "$r"
 assert_exit "case 7: CRLF content_match matches a \$-anchored ERE" 1 "$RC"
 
@@ -142,7 +140,7 @@ r="$(mkrepo report-only)"
 printf 'x\n' >"$r/old.txt"
 printf 'y\n' >"$r/older.txt"
 m="$TEST_TMPDIR/report-only.yaml"
-good_record fx-r001 file old.txt delete 'status: report-only' | manifest "$m"
+good_record fx-r001 file old.txt delete 'status: report-only' >"$m"
 run --manifest "$m" --root "$r"
 assert_exit "case 8: a report-only leftover exits 0" 0 "$RC"
 assert_contains "case 8: the report-only row is still listed" "$OUT" "$(printf 'fx-r001\tfile\told.txt\tdelete\treport-only\t')"
@@ -150,7 +148,7 @@ assert_contains "case 8: the report-only row is still listed" "$OUT" "$(printf '
   good_record fx-r001 file old.txt delete 'status: report-only'
   echo '---'
   good_record fx-r002 file older.txt delete 'status: active'
-} | manifest "$m"
+} >"$m"
 run --manifest "$m" --root "$r"
 assert_exit "case 8: one active among report-only exits 1" 1 "$RC"
 assert_eq "case 8: both rows listed" "2" "$(printf '%s\n' "$OUT" | grep -c .)"
@@ -170,69 +168,50 @@ bad_case() {
   fi
 }
 
+bad_record() {
+  local label="$1" field="$2"
+  shift 2
+  good_record fx-r001 "$@" >"$m"
+  bad_case "$label" "$field" fx-r001
+}
+
 backslash=$(printf '%b' '\134')
 tilde=$(printf '%b' '\176')
 
-good_record fx-r001 symlink present.txt delete >"$m"
-bad_case "bad kind" kind fx-r001
-good_record fx-r001 line present.txt remove-line >"$m"
-bad_case "line without match" match fx-r001
-good_record fx-r001 file present.txt delete 'match: x' >"$m"
-bad_case "match on kind file" match fx-r001
-good_record fx-r001 dir present.txt delete 'content_match: x' >"$m"
-bad_case "content_match on kind dir" content_match fx-r001
-good_record fx-r001 file present.txt delete 'heading: "## leftover"' >"$m"
-bad_case "heading on kind file" heading fx-r001
-good_record fx-r001 line present.txt remove-line 'match: "^X$"' 'heading: convention_source' >"$m"
-bad_case "heading that is not ATX" heading fx-r001
-good_record fx-r001 file /etc/passwd delete >"$m"
-bad_case "absolute path" path fx-r001
-good_record fx-r001 file ../outside.txt delete >"$m"
-bad_case "leading .. path" path fx-r001
-good_record fx-r001 file a/../../b delete >"$m"
-bad_case "embedded .. path" path fx-r001
-good_record fx-r001 file "${tilde}/x" delete >"$m"
-bad_case "tilde path" path fx-r001
-good_record fx-r001 file "a${backslash}b" delete >"$m"
-bad_case "backslash path" path fx-r001
-good_record fx-r001 file 'C:/x' delete >"$m"
-bad_case "drive path" path fx-r001
-good_record fx-r001 dir . delete >"$m"
-bad_case "dot path" path fx-r001
-good_record fx-r001 dir ./ delete >"$m"
-bad_case "dot-slash path" path fx-r001
-good_record fx-r001 dir sub/. delete >"$m"
-bad_case "trailing dot segment" path fx-r001
+bad_record "bad kind" kind symlink present.txt delete
+bad_record "line without match" match line present.txt remove-line
+bad_record "match on kind file" match file present.txt delete 'match: x'
+bad_record "content_match on kind dir" content_match dir present.txt delete 'content_match: x'
+bad_record "heading on kind file" heading file present.txt delete 'heading: "## leftover"'
+bad_record "heading that is not ATX" heading line present.txt remove-line 'match: "^X$"' 'heading: convention_source'
+bad_record "absolute path" path file /etc/passwd delete
+bad_record "leading .. path" path file ../outside.txt delete
+bad_record "embedded .. path" path file a/../../b delete
+bad_record "tilde path" path file "${tilde}/x" delete
+bad_record "backslash path" path file "a${backslash}b" delete
+bad_record "drive path" path file 'C:/x' delete
+bad_record "dot path" path dir . delete
+bad_record "dot-slash path" path dir ./ delete
+bad_record "trailing dot segment" path dir sub/. delete
 {
   good_record fx-r001 file present.txt delete
   echo '---'
   good_record fx-r001 file other.txt delete
 } >"$m"
 bad_case "duplicate id" id fx-r001
-good_record fx-r001 file present.txt migrate >"$m"
-bad_case "migrate without successor" successor fx-r001
-good_record fx-r001 file present.txt remove-line >"$m"
-bad_case "remove-line on kind file" action fx-r001
-good_record fx-r001 line present.txt delete 'match: x' >"$m"
-bad_case "delete on kind line" action fx-r001
-good_record fx-r001 block present.txt migrate 'successor: s' >"$m"
-bad_case "block without match" match fx-r001
-good_record fx-r001 block present.txt delete 'match: x' >"$m"
-bad_case "delete on kind block" action fx-r001
-good_record fx-r001 block present.txt remove-line 'match: x' >"$m"
-bad_case "remove-line on kind block" action fx-r001
-good_record fx-r001 block present.txt migrate 'match: x' 'successor: s' 'heading: "## h"' >"$m"
-bad_case "heading on kind block" heading fx-r001
-good_record fx-r001 file present.txt delete 'status: retired' >"$m"
-bad_case "bad status" status fx-r001
-good_record fx-r001 file present.txt shred >"$m"
-bad_case "bad action" action fx-r001
+bad_record "migrate without successor" successor file present.txt migrate
+bad_record "remove-line on kind file" action file present.txt remove-line
+bad_record "delete on kind line" action line present.txt delete 'match: x'
+bad_record "block without match" match block present.txt migrate 'successor: s'
+bad_record "delete on kind block" action block present.txt delete 'match: x'
+bad_record "remove-line on kind block" action block present.txt remove-line 'match: x'
+bad_record "heading on kind block" heading block present.txt migrate 'match: x' 'successor: s' 'heading: "## h"'
+bad_record "bad status" status file present.txt delete 'status: retired'
+bad_record "bad action" action file present.txt shred
 printf 'id: fx-r001\nretired: 2026-09-01\nplugin_version: 1.2.3\nkind: file\npath: present.txt\naction: delete\n' >"$m"
 bad_case "missing note" note fx-r001
-good_record fx-r001 file present.txt delete 'color: blue' >"$m"
-bad_case "unknown key" color fx-r001
-good_record fx-r001 line present.txt remove-line 'match: "("' >"$m"
-bad_case "invalid ERE" match fx-r001
+bad_record "unknown key" color file present.txt delete 'color: blue'
+bad_record "invalid ERE" match line present.txt remove-line 'match: "("'
 printf 'id: fx-r001\nretired: yesterday\nplugin_version: 1.2.3\nkind: file\npath: present.txt\naction: delete\nnote: n\n' >"$m"
 bad_case "bad date" retired fx-r001
 printf 'id: fx-r001\nretired: 2026-09-01\nplugin_version: v1\nkind: file\npath: present.txt\naction: delete\nnote: n\n' >"$m"
@@ -247,7 +226,7 @@ bad_case "missing id" id ""
 } >"$m"
 bad_case "field set twice" note fx-r001
 
-printf 'id: fx-r001\n  nested:\n    key: value\n' | manifest "$m"
+printf 'id: fx-r001\n  nested:\n    key: value\n' >"$m"
 run --manifest "$m" --root "$r"
 assert_exit "case 9: nesting exits 2" 2 "$RC"
 assert_contains "case 9: nesting names the line" "$ERR" "is not 'key: value'"
@@ -256,7 +235,7 @@ assert_contains "case 9: nesting names the line" "$ERR" "is not 'key: value'"
   good_record fx-r001 file present.txt delete
   echo '---'
   good_record fx-r002 teapot present.txt delete
-} | manifest "$m"
+} >"$m"
 run --manifest "$m" --root "$r"
 assert_exit "case 9: a bad record fails the whole run" 2 "$RC"
 assert_eq "case 9: no row is emitted for the valid record" "" "$OUT"
@@ -333,7 +312,7 @@ mkdir -p "$outside"
 printf 'secret\n' >"$outside/old.json"
 ln -s "$outside" "$r/.claude"
 m="$TEST_TMPDIR/symlink-parent.yaml"
-good_record fx-r001 file .claude/old.json delete | manifest "$m"
+good_record fx-r001 file .claude/old.json delete >"$m"
 run --manifest "$m" --root "$r" --clean fx-r001
 assert_exit "case 12b: clean through a symlink parent exits 2" 2 "$RC"
 assert_contains "case 12b: the refusal names the outside resolve" "$ERR" "resolves outside the repository root"
@@ -342,7 +321,7 @@ assert_file "case 12b: the external file is left untouched" "$outside/old.json"
 r="$(mkrepo clean-guard)"
 printf 'version: 2\n' >"$r/config.yaml"
 m="$TEST_TMPDIR/clean-guard.yaml"
-good_record fx-r001 file config.yaml delete 'content_match: "^version: 1$"' | manifest "$m"
+good_record fx-r001 file config.yaml delete 'content_match: "^version: 1$"' >"$m"
 run --manifest "$m" --root "$r" --clean fx-r001
 assert_exit "case 13: successor content at the path is not cleaned (exit 1)" 1 "$RC"
 assert_file "case 13: reused file preserved" "$r/config.yaml"
@@ -362,7 +341,7 @@ assert_exit "case 14: dir clean with nothing present exits 1" 1 "$RC"
 
 r="$(mkrepo clean-line)"
 m="$TEST_TMPDIR/rm-line.yaml"
-good_record fx-r001 line notes.txt remove-line 'match: "^X$"' | manifest "$m"
+good_record fx-r001 line notes.txt remove-line 'match: "^X$"' >"$m"
 
 printf 'a\nX\nb\nX\nc\n' >"$r/notes.txt"
 printf 'a\nb\nc\n' >"$TEST_TMPDIR/expected"
@@ -401,7 +380,7 @@ assert_file_eq "case 16: mixed endings — each kept line keeps its own" "$TEST_
 r="$(mkrepo clean-migrate)"
 printf 'version: 1\n' >"$r/config.yaml"
 m="$TEST_TMPDIR/migrate.yaml"
-good_record fx-r001 file config.yaml migrate 'successor: move keys into settings.yaml under tools.legacy' | manifest "$m"
+good_record fx-r001 file config.yaml migrate 'successor: move keys into settings.yaml under tools.legacy' >"$m"
 run --manifest "$m" --root "$r" --clean fx-r001
 assert_exit "case 17: migrate without --i-migrated exits 2" 2 "$RC"
 assert_contains "case 17: refusal quotes the successor prose" "$ERR" "move keys into settings.yaml under tools.legacy"
@@ -413,7 +392,7 @@ assert_no_path "case 17: artifact removed after migration" "$r/config.yaml"
 
 printf 'a\nold=1\nb\n' >"$r/.env"
 printf 'a\nb\n' >"$TEST_TMPDIR/expected"
-good_record fx-r002 line .env migrate 'match: "^old="' 'successor: set NEW in settings' | manifest "$m"
+good_record fx-r002 line .env migrate 'match: "^old="' 'successor: set NEW in settings' >"$m"
 run --manifest "$m" --root "$r" --clean fx-r002
 assert_exit "case 17: migrate line record refuses too" 2 "$RC"
 run --manifest "$m" --root "$r" --clean fx-r002 --i-migrated
@@ -423,7 +402,7 @@ assert_file_eq "case 17: migrate line record removes only the matched line" "$TE
 r="$(mkrepo clean-report-only)"
 printf 'x\n' >"$r/old.txt"
 m="$TEST_TMPDIR/clean-ro.yaml"
-good_record fx-r001 file old.txt delete 'status: report-only' | manifest "$m"
+good_record fx-r001 file old.txt delete 'status: report-only' >"$m"
 run --manifest "$m" --root "$r" --clean fx-r001
 assert_exit "case 18: report-only record is cleanable on request" 0 "$RC"
 
@@ -434,7 +413,7 @@ m="$TEST_TMPDIR/clean-bad.yaml"
   good_record fx-r001 file old.txt delete
   echo '---'
   good_record fx-r002 nope old.txt delete
-} | manifest "$m"
+} >"$m"
 run --manifest "$m" --root "$r" --clean fx-r001
 assert_exit "case 19: clean fails on an invalid manifest" 2 "$RC"
 assert_file "case 19: nothing cleaned from an invalid manifest" "$r/old.txt"
@@ -471,7 +450,7 @@ m="$TEST_TMPDIR/columns.yaml"
   good_record fx-r003 line l.txt remove-line 'match: "^X$"'
   echo '---'
   good_record fx-r004 file f.txt migrate 'successor: elsewhere' 'status: report-only'
-} | manifest "$m"
+} >"$m"
 run --manifest "$m" --root "$r"
 assert_exit "case 21: mixed manifest exits 1" 1 "$RC"
 assert_eq "case 21: four rows" "4" "$(printf '%s\n' "$OUT" | grep -c .)"
@@ -483,7 +462,7 @@ mkdir -p "$r/.claude"
 m="$TEST_TMPDIR/heading.yaml"
 good_record fx-r001 line .claude/doc.md remove-line \
   'match: "^docs/conventions/source-control/commit-convention\.yml$"' \
-  'heading: "## convention_source"' | manifest "$m"
+  'heading: "## convention_source"' >"$m"
 
 doc_fixture() {
   cat >"$1" <<'EOF'
@@ -576,7 +555,7 @@ m="$TEST_TMPDIR/user-global.yaml"
   good_record fx-r001 file .claude/old.json delete
   echo '---'
   good_record fx-r002 dir .claude/scratch delete
-} | manifest "$m"
+} >"$m"
 fake_home="$(mkrepo fake-home)"
 plain="$TEST_TMPDIR/not-a-repo"
 for r in "$fake_home" "$plain"; do
@@ -611,7 +590,7 @@ assert_contains "case 23: a .git that git rejects still reports the file row" "$
 
 r="$(mkrepo block-kind)"
 m="$TEST_TMPDIR/block.yaml"
-good_record fx-r001 block conf.yaml migrate "match: '^old[_]key:'" 'successor: move old_key to new.yaml' | manifest "$m"
+good_record fx-r001 block conf.yaml migrate "match: '^old[_]key:'" 'successor: move old_key to new.yaml' >"$m"
 printf 'registry_dir: tools/registry\n\nold_key:\n  budget: 5\n\n  nested:\n    - a\n\nverification:\n  command: make check\n' >"$r/conf.yaml"
 run --manifest "$m" --root "$r"
 assert_exit "case 24: block leftover exits 1" 1 "$RC"
@@ -672,7 +651,7 @@ m="$TEST_TMPDIR/machine.yaml"
   good_record fx-r005 dir 'D:\.work' delete 'scope: machine-ledger'
   echo '---'
   good_record fx-r006 dir marks delete 'scope: plugin-data' 'status: report-only'
-} | manifest "$m"
+} >"$m"
 
 run --manifest "$m" "${machine[@]}"
 assert_exit "case 25: report-first detect finds active machine-scope leftovers (exit 1)" 1 "$RC"
@@ -714,7 +693,7 @@ assert_contains "case 27: report-only row still reported" "$OUT" "fx-r006"
 bad_manifest_case() {
   local label="$1" scope="$2" kind="$3" path="$4"
   local bm="$TEST_TMPDIR/bad-machine.yaml"
-  good_record fx-r001 "$kind" "$path" delete "scope: $scope" | manifest "$bm"
+  good_record fx-r001 "$kind" "$path" delete "scope: $scope" >"$bm"
   run --manifest "$bm" "${machine[@]}"
   assert_exit "case 28 ($label): rejected with exit 2" 2 "$RC"
 }
@@ -740,14 +719,14 @@ mkdir -p "$outside"
 printf 'keep\n' >"$outside/precious.txt"
 ln -s "$outside" "$pdata/verdicts"
 m_pd="$TEST_TMPDIR/pd-only.yaml"
-good_record fx-r001 dir verdicts delete 'scope: plugin-data' | manifest "$m_pd"
+good_record fx-r001 dir verdicts delete 'scope: plugin-data' >"$m_pd"
 run --manifest "$m_pd" --root "$r" --plugin-data "$pdata" --clean fx-r001 --apply
 assert_exit "case 29: symlink target in plugin-data is refused (exit 2)" 2 "$RC"
 assert_file "case 29: outside target untouched" "$outside/precious.txt"
 rm -f "$pdata/verdicts"
 
 m_hl="$TEST_TMPDIR/hl-only.yaml"
-good_record fx-r001 dir "${T}/.work/running-retros" delete 'scope: machine-ledger' | manifest "$m_hl"
+good_record fx-r001 dir "${T}/.work/running-retros" delete 'scope: machine-ledger' >"$m_hl"
 symhome="$TEST_TMPDIR/sym-home"
 mkdir -p "$symhome"
 ln -s "$outside" "$symhome/.work"
@@ -762,7 +741,7 @@ assert_exit "case 29: --plugin-data equal to HOME is refused (exit 2)" 2 "$RC"
 run --manifest "$m_pd" --root "$r" --plugin-data "/" --clean fx-r001 --apply
 assert_exit "case 29: --plugin-data equal to / is refused (exit 2)" 2 "$RC"
 m_dl="$TEST_TMPDIR/dl-only.yaml"
-good_record fx-r001 dir 'D:\.work' delete 'scope: machine-ledger' | manifest "$m_dl"
+good_record fx-r001 dir 'D:\.work' delete 'scope: machine-ledger' >"$m_dl"
 run --manifest "$m_dl" --root "$r" --drive-d "/" --clean fx-r001 --apply
 assert_exit "case 29: --drive-d equal to / is refused (exit 2)" 2 "$RC"
 run --manifest "$m_dl" --root "$r" --drive-d "$mhome" --home "$mhome" --clean fx-r001 --apply
@@ -783,7 +762,7 @@ else
 fi
 printf 'live\n' >"$git_fleet_home/claude-fleet/.work/running-retros/live.md"
 m_gf="$TEST_TMPDIR/git-fleet.yaml"
-good_record fx-r001 dir "${T}/claude-fleet/.work/running-retros" delete 'scope: machine-ledger' | manifest "$m_gf"
+good_record fx-r001 dir "${T}/claude-fleet/.work/running-retros" delete 'scope: machine-ledger' >"$m_gf"
 run --manifest "$m_gf" --root "$r" --home "$git_fleet_home"
 assert_exit "case 31: machine-ledger under a Git checkout exits 0 on detect" 0 "$RC"
 assert_eq "case 31: no row emitted for live Git checkout ledger" "" "$OUT"
@@ -798,7 +777,7 @@ pd_clean="$TEST_TMPDIR/plugin-data-clean"
 mkdir -p "$pd_clean"
 printf 'current\n' >"$pd_clean/hook-telemetry-sink.sh"
 m_pc="$TEST_TMPDIR/plugin-data-clean.yaml"
-good_record fx-r001 file hook-telemetry-sink.sh migrate 'scope: plugin-data' 'content_match: ^legacy$' 'successor: s' | manifest "$m_pc"
+good_record fx-r001 file hook-telemetry-sink.sh migrate 'scope: plugin-data' 'content_match: ^legacy$' 'successor: s' >"$m_pc"
 run --manifest "$m_pc" --root "$r" --plugin-data "$pd_clean" --clean fx-r001 --apply
 assert_exit "case 32: machine-scope migrate without --i-migrated exits 2" 2 "$RC"
 assert_contains "case 32: refusal names the successor" "$ERR" "successor: s"

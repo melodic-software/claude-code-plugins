@@ -3,7 +3,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-MONITOR_POLL="${WATCH_PR_MONITOR_POLL:-$REPO_ROOT/plugins/source-control/skills/pull-request/scripts/monitor-poll.sh}"
 
 usage() {
   cat <<'EOF'
@@ -109,6 +108,15 @@ done
 if ((has_cache == 0)); then
   cache_base="${XDG_CACHE_HOME:-${HOME:-/tmp}/.cache}"
   args+=(--cache-dir "$cache_base/claude-code-plugins/monitor-poll")
+fi
+
+if [[ -n "${WATCH_PR_MONITOR_POLL:-}" ]]; then
+  MONITOR_POLL="$WATCH_PR_MONITOR_POLL"
+else
+  MONITOR_POLL="$(bash "$REPO_ROOT/scripts/ensure-assembled-plugins.sh" --resolve plugins/source-control/skills/pull-request/scripts/monitor-poll.sh)" || {
+    printf 'watch-pr: failed to resolve assembled monitor-poll.sh\n' >&2
+    exit 2
+  }
 fi
 
 exec bash "$MONITOR_POLL" "${args[@]}"

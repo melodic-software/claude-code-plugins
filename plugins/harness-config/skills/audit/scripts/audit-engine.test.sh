@@ -223,6 +223,8 @@ guard_machine() {
 }
 
 row_state() { jq -r --arg c "$1" '.rows[] | select(.claim == $c) | "\(.status) \(.severity)"' <<<"$out"; }
+row_field() { jq -r --arg c "$1" --arg f "$2" '.rows[] | select(.claim == $c) | .[$f]' <<<"$out"; }
+finding_field() { jq -r --arg c "$1" --arg f "$2" '.findings[] | select(.identity.claim == $c) | .[$f]' <<<"$out"; }
 
 m="$(make_machine clean)"
 printf '%s\n' "$CLEAN_SETTINGS" >"$m/project/.claude/settings.json"
@@ -239,11 +241,11 @@ rc=0
 out=$(run "$m" --json --out "$m/findings.json" 2>&1) || rc=$?
 assert_exit "case 2: error-severity findings exit 1" 1 "$rc"
 assert_eq "case 2: four deny patterns are errors" "4" "$(jq '[.findings[] | select(.identity.check | endswith("-deny")) | select(.severity=="error")] | length' <<<"$out")"
-assert_eq "case 2: a missing ask pattern is info" "info" "$(jq -r '.findings[] | select(.identity.claim=="missing-pattern:Bash(git push *)") | .severity' <<<"$out")"
+assert_eq "case 2: a missing ask pattern is info" "info" "$(finding_field "missing-pattern:Bash(git push *)" severity)"
 assert_eq "case 2: allow-completeness rows are info" "3" "$(jq '[.findings[] | select(.identity.check | endswith("/allow-completeness")) | select(.severity=="info")] | length' <<<"$out")"
 assert_eq "case 2: findings file written" "true" "$([[ -f "$m/findings.json" ]] && echo true || echo false)"
 assert_eq "case 2: findings file rows match the document" "$(jq '.findings | length' <<<"$out")" "$(jq '.findings | length' "$m/findings.json")"
-fid="$(jq -r '.findings[] | select(.identity.claim=="missing-pattern:Read(./.env)") | .finding_id' <<<"$out")"
+fid="$(finding_field "missing-pattern:Read(./.env)" finding_id)"
 assert_eq "case 2: finding_id is 16 hex" "16" "${#fid}"
 site_anchor="$(jq -r '.findings[] | select(.identity.claim=="missing-pattern:Read(./.env)") | .identity.sites[0]["anchor/v1"]' <<<"$out")"
 assert_contains "case 2: excerpt anchor shape" "$site_anchor" "e:"
@@ -350,8 +352,8 @@ m="$(guard_machine manifest '.' 'Bash|PowerShell' \
 rc=0
 out=$(run "$m" --json 2>&1) || rc=$?
 assert_exit "case 3: covered families leave no error" 0 "$rc"
-assert_eq "case 3: force push demoted to info" "info" "$(jq -r '.findings[] | select(.identity.claim=="missing-pattern:Bash(git push --force *)") | .severity' <<<"$out")"
-assert_contains "case 3: the manifest and lever are cited" "$(jq -r '.findings[] | select(.identity.claim=="missing-pattern:Bash(git push --force *)") | .detail' <<<"$out")" "git_enabled"
+assert_eq "case 3: force push demoted to info" "info" "$(finding_field "missing-pattern:Bash(git push --force *)" severity)"
+assert_contains "case 3: the manifest and lever are cited" "$(finding_field "missing-pattern:Bash(git push --force *)" detail)" "git_enabled"
 assert_eq "case 3: a Read pattern on a Bash matcher is not covered" "0" "$(jq '[.rows[] | select(.claim=="missing-pattern:Read(./.env)")] | length' <<<"$out")"
 assert_eq "case 3: manifest recorded" "1" "$(jq '.coverage_manifests | length' <<<"$out")"
 assert_eq "case 3: a plugin with no manifest declares no dependencies" "0" "$(jq '[.rows[] | select(.claim=="dependencies-unread:guard@mkt")] | length' <<<"$out")"
@@ -359,7 +361,7 @@ assert_eq "case 3: a plugin with no manifest declares no dependencies" "0" "$(jq
 m="$(guard_machine manifest-ask 'del(.permissions.ask)' 'Bash' \
   '{"schemaVersion":1,"coverage":[{"hook":"hooks/git.sh","event":"PreToolUse","matcher":"Bash","decision":"block","families":["destructive-bash-deny"],"patterns":["Bash(git push *)"],"levers":[]}]}')"
 out=$(run "$m" --json 2>&1)
-push_ask="$(jq -r '.findings[] | select(.identity.claim=="missing-pattern:Bash(git push *)") | .detail' <<<"$out")"
+push_ask="$(finding_field "missing-pattern:Bash(git push *)" detail)"
 assert_contains "case 3b: the live-hook row is used" "$push_ask" "a live PreToolUse hook already blocks it"
 assert_contains "case 3b: the live-hook row says an ask rule blocks unattended pushes" "$push_ask" "auto-denied under dontAsk"
 
@@ -371,36 +373,36 @@ rc=0
 out=$(run "$m" --json 2>&1) || rc=$?
 assert_exit "case 3c: an exec-form hook's coverage leaves no error" 0 "$rc"
 assert_eq "case 3c: the script in args matches the manifest entry" "0" "$(jq '[.findings[] | select(.identity.claim | startswith("manifest-hook-not-inventoried:"))] | length' <<<"$out")"
-assert_eq "case 3c: force push demoted to info" "info" "$(jq -r '.findings[] | select(.identity.claim=="missing-pattern:Bash(git push --force *)") | .severity' <<<"$out")"
-assert_contains "case 3c: the live-hook row is used" "$(jq -r '.findings[] | select(.identity.claim=="missing-pattern:Bash(git push --force *)") | .detail' <<<"$out")" "a live PreToolUse hook already blocks it"
+assert_eq "case 3c: force push demoted to info" "info" "$(finding_field "missing-pattern:Bash(git push --force *)" severity)"
+assert_contains "case 3c: the live-hook row is used" "$(finding_field "missing-pattern:Bash(git push --force *)" detail)" "a live PreToolUse hook already blocks it"
 
 m="$(guard_machine lever '.disableAllHooks = true' 'Bash' \
   '{"schemaVersion":1,"coverage":[{"hook":"hooks/git.sh","event":"PreToolUse","matcher":"Bash","decision":"block","families":["destructive-bash-deny"],"patterns":["Bash(git push --force *)","Bash(git reset --hard *)"],"levers":[]}]}')"
 rc=0
 out=$(run "$m" --json 2>&1) || rc=$?
 assert_exit "case 4: not-live coverage keeps the error" 1 "$rc"
-assert_eq "case 4: severity stays error" "error" "$(jq -r '.findings[] | select(.identity.claim=="missing-pattern:Bash(git push --force *)") | .severity' <<<"$out")"
-assert_contains "case 4: lever named in the detail" "$(jq -r '.findings[] | select(.identity.claim=="missing-pattern:Bash(git push --force *)") | .detail' <<<"$out")" "lever is set"
-assert_contains "case 4: lever row reports it set" "$(jq -r '.rows[] | select(.claim=="lever-set:disableAllHooks") | .detail' <<<"$out")" "project=true"
+assert_eq "case 4: severity stays error" "error" "$(finding_field "missing-pattern:Bash(git push --force *)" severity)"
+assert_contains "case 4: lever named in the detail" "$(finding_field "missing-pattern:Bash(git push --force *)" detail)" "lever is set"
+assert_contains "case 4: lever row reports it set" "$(row_field "lever-set:disableAllHooks" detail)" "project=true"
 
 m="$(make_machine modplane)"
 printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {pluginConfigs:{"cc-plugin-sec-default@builtin":{options:{allowManagedModsOnly:true}}}}' >"$m/project/.claude/settings.json"
 printf '%s\n' '{"prependPlugins":["acme-guard@acme","sec-default@builtin"]}' >"$m/user/settings.json"
 out=$(SETTINGS_AUDIT_MANAGED_PATH="$m/managed.json" run "$m" --json 2>&1)
 assert_contains "case 4m: a user-scope prependPlugins is reported with its scope rule" \
-  "$(jq -r '.rows[] | select(.claim=="mod-key-set:prependPlugins:user") | .detail' <<<"$out")" "no managed settings"
+  "$(row_field "mod-key-set:prependPlugins:user" detail)" "no managed settings"
 assert_eq "case 4m: a project-scope guard option is an info finding" "info" \
-  "$(jq -r '.findings[] | select(.identity.claim=="mod-key-unread-scope:allowManagedModsOnly:project") | .severity' <<<"$out")"
+  "$(finding_field "mod-key-unread-scope:allowManagedModsOnly:project" severity)"
 assert_eq "case 4m: an unset key gets an unset row" "ok" \
-  "$(jq -r '.rows[] | select(.claim=="mod-key-unset:disableSideloadFlags") | .status' <<<"$out")"
+  "$(row_field "mod-key-unset:disableSideloadFlags" status)"
 assert_eq "case 4m: the mod-plane keys never feed the lever rows" "0" \
   "$(jq -r '[.rows[] | select(.claim | startswith("lever-set:"))] | length' <<<"$out")"
 printf '%s\n' '{"pluginConfigs":{"cc-plugin-sec-default@builtin":{"options":{"allowModsToOverrideDenyRules":true}}}}' >"$m/managed.json"
 out=$(SETTINGS_AUDIT_MANAGED_PATH="$m/managed.json" run "$m" --json 2>&1)
 assert_eq "case 4m: with managed settings present, a user-scope prependPlugins is an info finding" "info" \
-  "$(jq -r '.findings[] | select(.identity.claim=="mod-key-unread-scope:prependPlugins:user") | .severity' <<<"$out")"
+  "$(finding_field "mod-key-unread-scope:prependPlugins:user" severity)"
 assert_eq "case 4m: a managed guard option gets a set row" "ok" \
-  "$(jq -r '.rows[] | select(.claim=="mod-key-set:allowModsToOverrideDenyRules:managed") | .status' <<<"$out")"
+  "$(row_field "mod-key-set:allowModsToOverrideDenyRules:managed" status)"
 out=$(SETTINGS_AUDIT_MANAGED_PATH="$m/managed.json" run "$m" --table 2>&1)
 assert_contains "case 4m: the table prints a set mod-plane key" "$out" "allowModsToOverrideDenyRules set in managed to true"
 
@@ -412,7 +414,7 @@ assert_eq "case 4f: a project env value of 0 is a warning" "warning" \
   "$(jq -r '.findings[] | select(.identity.claim=="function-hooks-flag-dead" and .identity.sites[0].surface==".claude/settings.json") | .severity' <<<"$out")"
 assert_eq "case 4f: the user scope is read too" "1" \
   "$(jq -r '[.findings[] | select(.identity.claim=="function-hooks-flag-dead" and .identity.sites[0].surface=="user:settings.json")] | length' <<<"$out")"
-fh="$(jq -r '.findings[] | select(.identity.claim=="function-hooks-flag-dead") | .detail' <<<"$out" | head -n1)"
+fh="$(finding_field "function-hooks-flag-dead" detail | head -n1)"
 assert_contains "case 4f: the detail quotes the page's sentence verbatim" "$fh" "\"${MODS_NOTE#  }\""
 assert_contains "case 4f: the detail names the page it quotes" "$fh" "plugins/mods/overview"
 assert_contains "case 4f: the detail points at the section to recheck" "$fh" "mods/overview#turn-mods-on-or-off"
@@ -435,7 +437,7 @@ out=$(run "$m" --json 2>&1)
 assert_eq "case 4g: with no lever set it is an ok row, not a finding" "ok 0" \
   "$(jq -r '"\(.rows[] | select(.claim=="builtin-mods-survive-levers") | .status) \([.findings[] | select(.identity.claim=="builtin-mods-survive-levers")] | length)"' <<<"$out")"
 assert_contains "case 4g: the ok row quotes the sentence too" \
-  "$(jq -r '.rows[] | select(.claim=="builtin-mods-survive-levers") | .detail' <<<"$out")" "\"$MODS_BUILTIN\""
+  "$(row_field "builtin-mods-survive-levers" detail)" "\"$MODS_BUILTIN\""
 
 m="$(make_machine mods-unconfirmed)"
 printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {disableAllHooks:true,env:{"CLAUDE_CODE_ENABLE_FUNCTION_HOOKS":"0"}}' >"$m/project/.claude/settings.json"
@@ -453,11 +455,11 @@ out=$(run "$m" --json --docs-dir "$d" 2>&1)
 assert_eq "case 4h: a page without the sentences makes both rows not-inspectable" "not-inspectable not-inspectable" "$(mods_rows "$out")"
 assert_eq "case 4h: and raises no finding" "0" "$(mods_findings "$out")"
 assert_contains "case 4h: the built-in row says the statement was not confirmed" \
-  "$(jq -r '.rows[] | select(.claim=="builtin-mods-survive-levers") | .detail' <<<"$out")" "could not be confirmed"
+  "$(row_field "builtin-mods-survive-levers" detail)" "could not be confirmed"
 assert_contains "case 4h: and carries the pointer" \
-  "$(jq -r '.rows[] | select(.claim=="builtin-mods-survive-levers") | .detail' <<<"$out")" "mods/overview#mods-built-into-claude-code"
+  "$(row_field "builtin-mods-survive-levers" detail)" "mods/overview#mods-built-into-claude-code"
 assert_contains "case 4h: the variable row carries its pointer" \
-  "$(jq -r '.rows[] | select(.claim=="function-hooks-flag-dead") | .detail' <<<"$out")" "mods/overview#turn-mods-on-or-off"
+  "$(row_field "function-hooks-flag-dead" detail)" "mods/overview#turn-mods-on-or-off"
 d="$m/docs-nopage"
 mkdir -p "$d"
 cp "$DOCS/llms.txt" "$DOCS/env-vars.md" "$DOCS/settings-reference.md" "$d/"
@@ -466,7 +468,7 @@ assert_eq "case 4h: the page is unread when the fetch fails" "unread" "$(jq -r '
 assert_eq "case 4h: a failed fetch makes both rows not-inspectable" "not-inspectable not-inspectable" "$(mods_rows "$out")"
 assert_eq "case 4h: and raises no finding either" "0" "$(mods_findings "$out")"
 assert_contains "case 4h: the variable row says the statement was not confirmed" \
-  "$(jq -r '.rows[] | select(.claim=="function-hooks-flag-dead") | .detail' <<<"$out")" "could not be confirmed"
+  "$(row_field "function-hooks-flag-dead" detail)" "could not be confirmed"
 
 write_surface_lock() {
   m="$(guard_machine "surface-$1" ".strictPluginOnlyCustomization = $2 | .permissions.deny = [\"Read(./.env)\"]" Bash \
@@ -474,13 +476,13 @@ write_surface_lock() {
 }
 write_surface_lock mcp '["mcp"]'
 out=$(run "$m" --json 2>&1)
-assert_eq "case 4b: force push stays info" "info" "$(jq -r '.findings[] | select(.identity.claim=="missing-pattern:Bash(git push --force *)") | .severity' <<<"$out")"
-assert_contains "case 4b: the lever row says hooks are not locked" "$(jq -r '.rows[] | select(.claim=="lever-set:strictPluginOnlyCustomization") | .detail' <<<"$out")" "hooks are not locked"
+assert_eq "case 4b: force push stays info" "info" "$(finding_field "missing-pattern:Bash(git push --force *)" severity)"
+assert_contains "case 4b: the lever row says hooks are not locked" "$(row_field "lever-set:strictPluginOnlyCustomization" detail)" "hooks are not locked"
 write_surface_lock hooks '["hooks"]'
 rc=0
 out=$(run "$m" --json 2>&1) || rc=$?
 assert_exit "case 4c: hooks lock keeps the error" 1 "$rc"
-assert_eq "case 4c: force push stays error" "error" "$(jq -r '.findings[] | select(.identity.claim=="missing-pattern:Bash(git push --force *)") | .severity' <<<"$out")"
+assert_eq "case 4c: force push stays error" "error" "$(finding_field "missing-pattern:Bash(git push --force *)" severity)"
 
 m="$(make_machine suppress)"
 printf '%s\n' '{"$schema":"https://json.schemastore.org/claude-code-settings.json","permissions":{"deny":["Read(./.env)","Read(**/*.pem)","Bash(git push --force *)","Bash(git reset --hard *)"]}}' >"$m/project/.claude/settings.json"
@@ -527,7 +529,7 @@ EOF
 rc=0
 out=$(run "$m" --json 2>&1) || rc=$?
 assert_exit "case 5: suppressed warning leaves no error" 0 "$rc"
-assert_eq "case 5: the ask finding is suppressed" "suppressed" "$(jq -r '.rows[] | select(.claim=="missing-pattern:Bash(git push *)") | .status' <<<"$out")"
+assert_eq "case 5: the ask finding is suppressed" "suppressed" "$(row_field "missing-pattern:Bash(git push *)" status)"
 assert_contains "case 5: reason carried" "$(jq -r '.suppressions.applied[0].suppressed.reason' <<<"$out")" "mandated by the harness"
 assert_eq "case 5: suppressed row is not a finding" "0" "$(jq '[.findings[] | select(.identity.claim=="missing-pattern:Bash(git push *)")] | length' <<<"$out")"
 assert_eq "case 5: two malformed entries reported" "2" "$(jq '.suppressions.malformed | length' <<<"$out")"
@@ -587,7 +589,7 @@ assert_contains "case 5c: the finding names the reason" "$(aged "$good_id" | jq 
 assert_contains "case 5c: the finding names the age" "$(aged "$good_id" | jq -r '.[0].detail')" "is 121 days old (dated 2026-07-01), past exceptions.max_days 90"
 assert_eq "case 5c: the entry inside 90 days is no finding" "0" "$(aged "$allow_id" | jq 'length')"
 assert_eq "case 5c: the entry inside 90 days is an ok row" "ok" "$(jq -r --arg c "suppression-age:$allow_id" '.rows[] | select(.claim==$c and .surface=="docs/conventions/harness-config.yaml") | .status' <<<"$out")"
-assert_eq "case 5c: the aged entry still suppresses" "suppressed" "$(jq -r '.rows[] | select(.claim=="missing-pattern:Bash(git push *)") | .status' <<<"$out")"
+assert_eq "case 5c: the aged entry still suppresses" "suppressed" "$(row_field "missing-pattern:Bash(git push *)" status)"
 write_aged_yaml $'exceptions:\n  max_days: 20\n' 1
 out=$(run "$m" --json 2>&1)
 assert_eq "case 5c: the team's max_days is read" "1" "$(aged "$allow_id" | jq 'length')"
@@ -606,11 +608,11 @@ printf '%s\n' '{"permissions":{"deny":["Bash(rm -rf *)"]},"hooks":{},"mcpServers
 rc=0
 out=$(run "$m" --json 2>&1) || rc=$?
 assert_exit "case 6: exit 1" 1 "$rc"
-assert_eq "case 6: missing schema is a warning" "warning" "$(jq -r '.findings[] | select(.identity.claim=="missing-key:$schema") | .severity' <<<"$out")"
+assert_eq "case 6: missing schema is a warning" "warning" "$(finding_field 'missing-key:$schema' severity)"
 assert_eq "case 6: mcpServers in settings is an error" "error" "$(jq -r '.findings[] | select(.identity.claim=="misplaced-key:mcpServers" and .identity.sites[0].surface==".claude/settings.json") | .severity' <<<"$out")"
 assert_eq "case 6: mcpServers in local is an error" "error" "$(jq -r '.findings[] | select(.identity.claim=="misplaced-key:mcpServers" and .identity.sites[0].surface==".claude/settings.local.json") | .severity' <<<"$out")"
-assert_eq "case 6: hooks in local is info" "info" "$(jq -r '.findings[] | select(.identity.claim=="personal-key:hooks") | .severity' <<<"$out")"
-assert_eq "case 6: deny in local is an error" "error" "$(jq -r '.findings[] | select(.identity.claim=="misplaced-rules:permissions.deny") | .severity' <<<"$out")"
+assert_eq "case 6: hooks in local is info" "info" "$(finding_field "personal-key:hooks" severity)"
+assert_eq "case 6: deny in local is an error" "error" "$(finding_field "misplaced-rules:permissions.deny" severity)"
 
 m="$(make_machine schema-url)"
 printf '%s\n' '{"$schema":"https://example.invalid/?key=EXAMPLEVALUE","permissions":{}}' >"$m/project/.claude/settings.json"
@@ -629,17 +631,17 @@ out=$(PATH="$m/EXAMPLEVALUE-bin:$PATH" run "$m" --json 2>&1) || rc=$?
 assert_exit "case 7: exit 1" 1 "$rc"
 assert_eq "case 7: a command on PATH, at a path, and on neither" "ok ok finding" \
   "$(jq -r '[.rows[] | select(.check | endswith("/server-command"))] | map({(.claim): .status}) | add | "\(.["command-resolves:onpath"]) \(.["command-resolves:atpath"]) \(.["command-missing:offpath"])"' <<<"$out")"
-assert_eq "case 7: resolvable command is ok" "ok" "$(jq -r '.rows[] | select(.claim=="command-resolves:ok") | .status' <<<"$out")"
-assert_eq "case 7: missing command is an error" "error" "$(jq -r '.findings[] | select(.identity.claim=="missing-command:nocmd") | .severity' <<<"$out")"
-assert_eq "case 7: absent path is an error" "error" "$(jq -r '.findings[] | select(.identity.claim=="command-missing:missing") | .severity' <<<"$out")"
-assert_eq "case 7: bare env reference is a warning" "warning" "$(jq -r '.findings[] | select(.identity.claim=="bare-env-reference:ok:TOKEN") | .severity' <<<"$out")"
-assert_eq "case 7: malformed url is a warning" "warning" "$(jq -r '.findings[] | select(.identity.claim=="url-malformed:web") | .severity' <<<"$out")"
+assert_eq "case 7: resolvable command is ok" "ok" "$(row_field "command-resolves:ok" status)"
+assert_eq "case 7: missing command is an error" "error" "$(finding_field "missing-command:nocmd" severity)"
+assert_eq "case 7: absent path is an error" "error" "$(finding_field "command-missing:missing" severity)"
+assert_eq "case 7: bare env reference is a warning" "warning" "$(finding_field "bare-env-reference:ok:TOKEN" severity)"
+assert_eq "case 7: malformed url is a warning" "warning" "$(finding_field "url-malformed:web" severity)"
 assert_eq "case 7: no row repeats a server's url or command" "0" "$(grep -c EXAMPLEVALUE <<<"$out")"
 assert_eq "case 7: nor an absent path" "0" "$(grep -c /definitely/not/here <<<"$out")"
-assert_contains "case 7: an http server with no url says so" "$(jq -r '.findings[] | select(.identity.claim=="url-malformed:nourl") | .detail' <<<"$out")" "declares no url"
-assert_eq "case 7: enableAllProjectMcpServers is an error" "error" "$(jq -r '.findings[] | select(.identity.claim=="enableAllProjectMcpServers:true") | .severity' <<<"$out")"
+assert_contains "case 7: an http server with no url says so" "$(finding_field "url-malformed:nourl" detail)" "declares no url"
+assert_eq "case 7: enableAllProjectMcpServers is an error" "error" "$(finding_field "enableAllProjectMcpServers:true" severity)"
 assert_eq "case 7: unlisted servers are errors" "5" "$(jq '[.findings[] | select(.identity.claim | startswith("unlisted-server:"))] | length' <<<"$out")"
-assert_eq "case 7: unknown listed server is an error" "error" "$(jq -r '.findings[] | select(.identity.claim=="unknown-server:ghost") | .severity' <<<"$out")"
+assert_eq "case 7: unknown listed server is an error" "error" "$(finding_field "unknown-server:ghost" severity)"
 
 m="$(make_machine network)"
 printf '#!/bin/sh\n' >"$m/tool"
@@ -728,9 +730,9 @@ printf '%s\n' '{"mcpServers":{"shim":{"command":"fakeshim"},"gone":{"command":"f
 shim_status() { jq -r --arg c "$1" '[.rows[] | select(.claim==$c) | .status] | first // "none"' <<<"$2"; }
 out=$(OSTYPE=msys PATH="$m/bin:$PATH" run "$m" --json 2>&1)
 assert_eq "case 7b: a .cmd shim resolves on Windows" "ok" "$(shim_status command-resolves:shim "$out")"
-assert_eq "case 7b: an absent bare command is missing on Windows" "error" "$(jq -r '.findings[] | select(.identity.claim=="command-missing:gone") | .severity' <<<"$out")"
+assert_eq "case 7b: an absent bare command is missing on Windows" "error" "$(finding_field "command-missing:gone" severity)"
 out=$(OSTYPE=linux-gnu PATH="$m/bin:$PATH" run "$m" --json 2>&1)
-assert_eq "case 7b: a .cmd shim does not resolve off Windows" "error" "$(jq -r '.findings[] | select(.identity.claim=="command-missing:shim") | .severity' <<<"$out")"
+assert_eq "case 7b: a .cmd shim does not resolve off Windows" "error" "$(finding_field "command-missing:shim" severity)"
 
 m="$(make_machine hooks)"
 printf '#!/usr/bin/env bash\nexit 0\n' >"$m/project/fmt.sh"
@@ -788,7 +790,7 @@ out=$(run "$m" --json 2>&1) || rc=$?
 assert_exit "case 9: overflow is a warning, exit 0" 0 "$rc"
 assert_eq "case 9: measured" "true" "$(jq '.skill_listing.measured' <<<"$out")"
 assert_eq "case 9: numbers parsed" "211 155730 150000 5730" "$(jq -r '.skill_listing | "\(.skills) \(.chars) \(.budget) \(.over_by)"' <<<"$out")"
-assert_eq "case 9: overflow finding" "warning" "$(jq -r '.findings[] | select(.identity.claim=="listing-over-budget") | .severity' <<<"$out")"
+assert_eq "case 9: overflow finding" "warning" "$(finding_field "listing-over-budget" severity)"
 printf '%s\n' 'no warning here' >"$m/debug/session.txt"
 out=$(run "$m" --json 2>&1) || true
 assert_eq "case 9: a discovered log that names no project is unverified, not clean" "skip" "$(jq -r '.rows[] | select(.check | endswith("/listing-budget")) | .status' <<<"$out")"
@@ -809,14 +811,14 @@ printf '%s\n' '{"enforceAvailableModels":true,"availableModels":[]}' >"$m/user/s
 rc=0
 out=$(run "$m" --json 2>&1) || rc=$?
 assert_exit "case 10: exit 1" 1 "$rc"
-assert_eq "case 10: effortLevel max is a warning" "warning" "$(jq -r '.findings[] | select(.identity.claim=="effortLevel:max") | .severity' <<<"$out")"
-assert_eq "case 10: raw fallback length is not decided from the page" "skip" "$(jq -r '.rows[] | select(.claim=="fallbackModel-raw-length:5") | .status' <<<"$out")"
+assert_eq "case 10: effortLevel max is a warning" "warning" "$(finding_field "effortLevel:max" severity)"
+assert_eq "case 10: raw fallback length is not decided from the page" "skip" "$(row_field "fallbackModel-raw-length:5" status)"
 assert_eq "case 10: raw fallback length is not a finding" "0" "$(jq '[.findings[] | select(.identity.claim=="fallbackModel-raw-length:5")] | length' <<<"$out")"
 assert_eq "case 10: dedup length under the cap not flagged" "0" "$(jq '[.findings[] | select(.identity.claim | startswith("fallbackModel-dedup-length:"))] | length' <<<"$out")"
 assert_eq "case 10: wildcard mix flagged" "1" "$(jq '[.findings[] | select(.identity.claim=="availableModels-wildcard-mix:sonnet")] | length' <<<"$out")"
 assert_eq "case 10: project enforce with a list is not flagged" "0" "$(jq '[.findings[] | select(.identity.claim=="enforceAvailableModels-without-list" and .identity.sites[0].surface==".claude/settings.json")] | length' <<<"$out")"
 assert_eq "case 10: user enforce without a list is an error" "error" "$(jq -r '.findings[] | select(.identity.claim=="enforceAvailableModels-without-list" and .identity.sites[0].surface=="user:settings.json") | .severity' <<<"$out")"
-assert_eq "case 10: deep-link boolean is a warning" "warning" "$(jq -r '.findings[] | select(.identity.claim=="disableDeepLinkRegistration:true") | .severity' <<<"$out")"
+assert_eq "case 10: deep-link boolean is a warning" "warning" "$(finding_field "disableDeepLinkRegistration:true" severity)"
 
 m="$(make_machine hpolicy)"
 printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {deniedModels:["opus"]}' >"$m/project/.claude/settings.json"
@@ -831,20 +833,20 @@ printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {env:{CLAUDE_CODE_DISABLE_AUTO_MEMORY:
 rc=0
 out=$(run "$m" --json --docs-dir "$m/docs" 2>&1) || rc=$?
 assert_exit "case 11: secret-shaped value exits 1" 1 "$rc"
-assert_eq "case 11: secret is an error" "error" "$(jq -r '.findings[] | select(.identity.claim=="secret-shaped-value") | .severity' <<<"$out")"
+assert_eq "case 11: secret is an error" "error" "$(finding_field "secret-shaped-value" severity)"
 assert_eq "case 11: a backslash path is not a finding" "0" "$(jq '[.findings[] | select(.identity.claim | startswith("backslash-path:"))] | length' <<<"$out")"
 assert_eq "case 11: no path-separators row" "0" "$(jq '[.rows[] | select(.check | endswith("/path-separators"))] | length' <<<"$out")"
-assert_eq "case 11: documented var is ok" "ok" "$(jq -r '.rows[] | select(.claim=="documented-on-env-vars:CLAUDE_CODE_DISABLE_AUTO_MEMORY") | .status' <<<"$out")"
-assert_eq "case 11: undocumented var is info" "info" "$(jq -r '.findings[] | select(.identity.claim=="not-on-env-vars-page:MY_SINK") | .severity' <<<"$out")"
+assert_eq "case 11: documented var is ok" "ok" "$(row_field "documented-on-env-vars:CLAUDE_CODE_DISABLE_AUTO_MEMORY" status)"
+assert_eq "case 11: undocumented var is info" "info" "$(finding_field "not-on-env-vars-page:MY_SINK" severity)"
 mkdir -p "$m/nodocs"
 out=$(DOCS_FIXTURE="$m/nodocs" run "$m" --json 2>&1) || true
-assert_eq "case 11: without the env-vars page the documentation row is not inspectable" "not-inspectable" "$(jq -r '.rows[] | select(.claim=="env-page-not-fetched:MY_SINK") | .status' <<<"$out")"
+assert_eq "case 11: without the env-vars page the documentation row is not inspectable" "not-inspectable" "$(row_field "env-page-not-fetched:MY_SINK" status)"
 ghs_prefix='ghs_'
 for tok in "${ghs_prefix}1234567_eyJFAKE.FAKEpayload$(printf 'A%.0s' {1..450}).FAKEsignatureNOTreal" \
   "${ghs_prefix}$(printf 'b%.0s' {1..36})" "gho""_$(printf 'c%.0s' {1..36})" "ghu""_$(printf 'd%.0s' {1..36})"; do
   printf '%s\n' "$CLEAN_SETTINGS" | jq --arg t "$tok" '. + {env:{GH:$t}}' >"$m/project/.claude/settings.json"
   out=$(run "$m" --json --docs-dir "$m/docs" 2>&1) || true
-  assert_eq "case 11: ${tok:0:12}... is a secret-shaped error" "error" "$(jq -r '.findings[] | select(.identity.claim=="secret-shaped-value") | .severity' <<<"$out")"
+  assert_eq "case 11: ${tok:0:12}... is a secret-shaped error" "error" "$(finding_field "secret-shaped-value" severity)"
 done
 b64url() { printf '%s' "$1" | base64 | tr -d '\n=' | tr '+/' '-_'; }
 jwt_tail=".$(b64url '{"sub":"FAKE-not-a-real-token","iat":0}').$(b64url "$(printf 'FAKE signature, not a real token?>%.0s' {1..10})")"
@@ -852,7 +854,7 @@ for header in "$(b64url '{"alg":"RS256","typ":"JWT"}')" "$(b64url '{"kid":"k?~>"
   for tok in "${ghs_prefix}$header$jwt_tail" "${ghs_prefix}123456_$header$jwt_tail" "line\\n${ghs_prefix}123456_$header$jwt_tail"; do
     printf '%s\n' "$CLEAN_SETTINGS" | jq --arg t "$tok" '. + {env:{GH:$t}}' >"$m/project/.claude/settings.json"
     out=$(run "$m" --json --docs-dir "$m/docs" 2>&1) || true
-    assert_eq "case 11: stateless ${tok:0:20}... is a secret-shaped error" "error" "$(jq -r '.findings[] | select(.identity.claim=="secret-shaped-value") | .severity' <<<"$out")"
+    assert_eq "case 11: stateless ${tok:0:20}... is a secret-shaped error" "error" "$(finding_field "secret-shaped-value" severity)"
   done
 done
 for placeholder in ghs_job ghs_lane 3e7fef0587433cfb07332dbeabf0d79fc0baadf3 highs_and_lows_of_the_market_over_the_year laughs_out_loud_at_the_whole_long_meeting_today; do
@@ -885,12 +887,12 @@ printf '%s\n' '{"name":"mkt","plugins":[{"name":"a"},{"name":"b"},{"name":"c"}]}
 rc=0
 out=$(RUN_SKIP_DRIFT=0 RUN_FETCH=1 SETTINGS_AUDIT_FIXTURE_DIR="$m/fixtures" run "$m" --json 2>&1) || rc=$?
 assert_exit "case 12: unknown marketplace exits 1" 1 "$rc"
-assert_eq "case 12: unknown marketplace is an error" "error" "$(jq -r '.findings[] | select(.identity.claim=="unknown-marketplace:x@nowhere") | .severity' <<<"$out")"
+assert_eq "case 12: unknown marketplace is an error" "error" "$(finding_field "unknown-marketplace:x@nowhere" severity)"
 assert_eq "case 12: a built-in mod id is not an unknown marketplace" "0" "$(jq '[.findings[] | select(.identity.claim | endswith("@builtin"))] | length' <<<"$out")"
 assert_eq "case 12: no disabled-plugin finding" "0" "$(jq '[.findings[] | select(.identity.claim | startswith("disabled-plugin:"))] | length' <<<"$out")"
 assert_eq "case 12: a false key is an inventory row" "ok none .claude/settings.json" "$(jq -r '.rows[] | select(.claim=="disabled-plugin:old@mkt") | "\(.status) \(.severity) \(.surface)"' <<<"$out")"
 assert_eq "case 12: drift ran" "ran" "$(jq -r '.drift.state' <<<"$out")"
-assert_eq "case 12: orphan disabled is info" "info" "$(jq -r '.findings[] | select(.identity.claim=="orphan-disabled:old@mkt") | .severity' <<<"$out")"
+assert_eq "case 12: orphan disabled is info" "info" "$(finding_field "orphan-disabled:old@mkt" severity)"
 assert_eq "case 12: no new-upstream finding" "0" "$(jq '[.findings[] | select(.identity.claim | startswith("new-upstream:"))] | length' <<<"$out")"
 assert_eq "case 12: one drift-new inventory row per marketplace" "ok none" "$(jq -r '[.rows[] | select(.check | endswith("/E/drift-new"))] | map("\(.status) \(.severity)") | join(",")' <<<"$out")"
 dn="$(jq -r '.rows[] | select(.check | endswith("/E/drift-new")) | .detail' <<<"$out")"
@@ -980,7 +982,7 @@ printf '%s\n' '# Baseline' '' '## Sensitive File Deny' '' '| Pattern | Why |' '|
 rc=0
 out=$(BASELINE="$m/baseline-renamed.md" RUN_FETCH=1 run "$m" --json 2>&1) || rc=$?
 assert_exit "case 17: an unparsed baseline is not an error" 0 "$rc"
-assert_eq "case 17: the reference is reported unparsed" "skip" "$(jq -r '.rows[] | select(.claim=="reference-unparsed") | .status' <<<"$out")"
+assert_eq "case 17: the reference is reported unparsed" "skip" "$(row_field "reference-unparsed" status)"
 assert_eq "case 17: no baseline pattern row is emitted" "0" "$(jq '[.rows[] | select(.check | test("/B/baseline-(sensitive|destructive|ask)"))] | length' <<<"$out")"
 
 m="$(make_machine regexmkt)"
@@ -988,14 +990,14 @@ printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {enabledPlugins:{"mine@.*":true}}' >"$
 rc=0
 out=$(run "$m" --json 2>&1) || rc=$?
 assert_exit "case 18: an unregistered marketplace exits 1" 1 "$rc"
-assert_eq "case 18: a pattern-shaped name does not match the empty registry" "error" "$(jq -r '.findings[] | select(.identity.claim=="unknown-marketplace:mine@.*") | .severity' <<<"$out")"
+assert_eq "case 18: a pattern-shaped name does not match the empty registry" "error" "$(finding_field "unknown-marketplace:mine@.*" severity)"
 
 m="$(guard_machine stale-manifest '.' 'Read' \
   '{"schemaVersion":1,"coverage":[{"hook":"hooks/git.sh","event":"PreToolUse","matcher":"Bash","decision":"block","families":["destructive-bash-deny"],"patterns":["Bash(git push --force *)"],"levers":[]}]}' read.sh)"
 rc=0
 out=$(run "$m" --json 2>&1) || rc=$?
 assert_exit "case 19: an uncorroborated manifest keeps the error" 1 "$rc"
-assert_eq "case 19: severity stays error" "error" "$(jq -r '.findings[] | select(.identity.claim=="missing-pattern:Bash(git push --force *)") | .severity' <<<"$out")"
+assert_eq "case 19: severity stays error" "error" "$(finding_field "missing-pattern:Bash(git push --force *)" severity)"
 assert_eq "case 19: the unmatched manifest entry is reported" "1" "$(jq '[.findings[] | select(.identity.claim | startswith("manifest-hook-not-inventoried:"))] | length' <<<"$out")"
 
 m="$(guard_machine lever-unknown '.' 'Bash|PowerShell' \
@@ -1004,9 +1006,9 @@ printf '%s\n' '{not json' >"$m/project/.claude/settings.local.json"
 rc=0
 out=$(run "$m" --json 2>&1) || rc=$?
 assert_exit "case 20: an unread lever keeps the error" 1 "$rc"
-assert_eq "case 20: severity stays error" "error" "$(jq -r '.findings[] | select(.identity.claim=="missing-pattern:Bash(git push --force *)") | .severity' <<<"$out")"
-assert_contains "case 20: the detail names the unread levers" "$(jq -r '.findings[] | select(.identity.claim=="missing-pattern:Bash(git push --force *)") | .detail' <<<"$out")" "could not be read"
-assert_eq "case 20: the lever state is reported not inspectable" "not-inspectable" "$(jq -r '.rows[] | select(.claim=="lever-state-unknown") | .status' <<<"$out")"
+assert_eq "case 20: severity stays error" "error" "$(finding_field "missing-pattern:Bash(git push --force *)" severity)"
+assert_contains "case 20: the detail names the unread levers" "$(finding_field "missing-pattern:Bash(git push --force *)" detail)" "could not be read"
+assert_eq "case 20: the lever state is reported not inspectable" "not-inspectable" "$(row_field "lever-state-unknown" status)"
 
 m="$(make_machine bigpayload)"
 printf '%s\n' "$CLEAN_SETTINGS" >"$m/project/.claude/settings.json"
@@ -1033,8 +1035,8 @@ assert_eq "case 21: findings file matches the document" "$(jq '.findings | lengt
 m="$(make_machine envdot)"
 printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {env:{"A.B":"1",AXB:"1"}}' >"$m/project/.claude/settings.json"
 out=$(run "$m" --json --docs-dir "$DOCS" 2>&1) || true
-assert_eq "case 22: a dot in a key does not match the page's AXB" "info" "$(jq -r '.findings[] | select(.identity.claim=="not-on-env-vars-page:A.B") | .severity' <<<"$out")"
-assert_eq "case 22: the literal key is documented" "ok" "$(jq -r '.rows[] | select(.claim=="documented-on-env-vars:AXB") | .status' <<<"$out")"
+assert_eq "case 22: a dot in a key does not match the page's AXB" "info" "$(finding_field "not-on-env-vars-page:A.B" severity)"
+assert_eq "case 22: the literal key is documented" "ok" "$(row_field "documented-on-env-vars:AXB" status)"
 
 m="$(make_machine version)"
 printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {voiceEnabled:true,laterKey:true,disableArtifact:true,noteKey:true,boldKey:true,enforceAvailableModels:true}' >"$m/project/.claude/settings.json"
@@ -1043,28 +1045,28 @@ out=$(run "$m" --json 2>&1) || rc=$?
 assert_exit "case 23: enforce without a list on a new enough CLI exits 1" 1 "$rc"
 assert_eq "case 23: version read" "read 2.1.281" "$(jq -r '.claude_version | "\(.state) \(.version)"' <<<"$out")"
 assert_eq "case 23: raw output kept" "2.1.281 (Claude Code)" "$(jq -r '.claude_version.raw' <<<"$out")"
-assert_eq "case 23: a key deprecated since an older version in a > [!WARNING] alert is a warning" "warning" "$(jq -r '.findings[] | select(.identity.claim=="deprecated-key:voiceEnabled") | .severity' <<<"$out")"
+assert_eq "case 23: a key deprecated since an older version in a > [!WARNING] alert is a warning" "warning" "$(finding_field "deprecated-key:voiceEnabled" severity)"
 assert_eq "case 23: the Deprecated line is quoted without its > marker" "true" "$(jq -r '.findings[] | select(.identity.claim=="deprecated-key:voiceEnabled") | .detail | startswith("settings-reference: \"Deprecated since v2.1.92, when the")' <<<"$out")"
-assert_eq "case 23: a key in the older <Warning> shape is a warning too" "warning" "$(jq -r '.findings[] | select(.identity.claim=="deprecated-key:laterKey") | .severity' <<<"$out")"
-assert_eq "case 23: a Deprecated line with no version is an ungated warning" "warning" "$(jq -r '.findings[] | select(.identity.claim=="deprecated-key:disableArtifact") | .severity' <<<"$out")"
-assert_eq "case 23: a Deprecated line in a > [!NOTE] alert is not a deprecation" "ok" "$(jq -r '.rows[] | select(.claim=="documented-key:noteKey") | .status' <<<"$out")"
-assert_eq "case 23: a bold **Deprecated** in a > [!WARNING] alert is a warning" "warning" "$(jq -r '.findings[] | select(.identity.claim=="deprecated-key:boldKey") | .severity' <<<"$out")"
-assert_eq "case 23: the first Requires line gates enforceAvailableModels" "error" "$(jq -r '.findings[] | select(.identity.claim=="enforceAvailableModels-without-list") | .severity' <<<"$out")"
+assert_eq "case 23: a key in the older <Warning> shape is a warning too" "warning" "$(finding_field "deprecated-key:laterKey" severity)"
+assert_eq "case 23: a Deprecated line with no version is an ungated warning" "warning" "$(finding_field "deprecated-key:disableArtifact" severity)"
+assert_eq "case 23: a Deprecated line in a > [!NOTE] alert is not a deprecation" "ok" "$(row_field "documented-key:noteKey" status)"
+assert_eq "case 23: a bold **Deprecated** in a > [!WARNING] alert is a warning" "warning" "$(finding_field "deprecated-key:boldKey" severity)"
+assert_eq "case 23: the first Requires line gates enforceAvailableModels" "error" "$(finding_field "enforceAvailableModels-without-list" severity)"
 rc=0
 out=$(CLI_BIN="$m/no-such-claude" run "$m" --json 2>&1) || rc=$?
 assert_exit "case 23: an unreadable version gates the error away" 0 "$rc"
 assert_eq "case 23: a missing CLI is unreadable, never the host claude" "unreadable null" "$(jq -r '.claude_version | "\(.state) \(.version)"' <<<"$out")"
-assert_eq "case 23: a since-gated deprecation is a skip" "skip" "$(jq -r '.rows[] | select(.claim=="deprecated-key:voiceEnabled") | .status' <<<"$out")"
-assert_eq "case 23: the ungated deprecation still stands" "warning" "$(jq -r '.findings[] | select(.identity.claim=="deprecated-key:disableArtifact") | .severity' <<<"$out")"
-assert_eq "case 23: the version-gated enforce row is a skip" "skip" "$(jq -r '.rows[] | select(.claim=="enforceAvailableModels-without-list") | .status' <<<"$out")"
+assert_eq "case 23: a since-gated deprecation is a skip" "skip" "$(row_field "deprecated-key:voiceEnabled" status)"
+assert_eq "case 23: the ungated deprecation still stands" "warning" "$(finding_field "deprecated-key:disableArtifact" severity)"
+assert_eq "case 23: the version-gated enforce row is a skip" "skip" "$(row_field "enforceAvailableModels-without-list" status)"
 make_cli "$m/claude-old" "2.1.92 (Claude Code)" enabledPlugins permissions
 rc=0
 out=$(CLI_BIN="$m/claude-old" run "$m" --json 2>&1) || rc=$?
 assert_exit "case 23: an older CLI does not read enforceAvailableModels" 0 "$rc"
-assert_eq "case 23: 2.1.92 is older than 2.1.281 (numeric compare)" "ok" "$(jq -r '.rows[] | select(.claim=="deprecated-key:laterKey") | .status' <<<"$out")"
-assert_eq "case 23: the enforce row is ok with the reason" "ok" "$(jq -r '.rows[] | select(.claim=="enforceAvailableModels-without-list") | .status' <<<"$out")"
-assert_contains "case 23: the reason names the required version" "$(jq -r '.rows[] | select(.claim=="enforceAvailableModels-without-list") | .detail' <<<"$out")" "v2.1.175"
-assert_eq "case 23: deprecated since the installed version itself is a warning" "warning" "$(jq -r '.findings[] | select(.identity.claim=="deprecated-key:voiceEnabled") | .severity' <<<"$out")"
+assert_eq "case 23: 2.1.92 is older than 2.1.281 (numeric compare)" "ok" "$(row_field "deprecated-key:laterKey" status)"
+assert_eq "case 23: the enforce row is ok with the reason" "ok" "$(row_field "enforceAvailableModels-without-list" status)"
+assert_contains "case 23: the reason names the required version" "$(row_field "enforceAvailableModels-without-list" detail)" "v2.1.175"
+assert_eq "case 23: deprecated since the installed version itself is a warning" "warning" "$(finding_field "deprecated-key:voiceEnabled" severity)"
 
 m="$(make_machine coverage)"
 printf '%s\n' "$CLEAN_SETTINGS" >"$m/project/.claude/settings.json"
@@ -1090,11 +1092,11 @@ out=$(DOCS_FIXTURE="$m/noindex" run "$m" --json 2>&1) || rc=$?
 assert_exit "case 25: no row resting on an unread page is an error" 0 "$rc"
 assert_eq "case 25: the index is unread" "unread" "$(jq -r '.docs.index.state' <<<"$out")"
 assert_eq "case 25: every page unread for that reason" "index-unread index-unread index-unread" "$(jq -r '[.docs.pages[] | select(.state=="unread") | .reason] | join(" ")' <<<"$out")"
-assert_eq "case 25: the env row is not inspectable" "not-inspectable" "$(jq -r '.rows[] | select(.claim=="env-page-not-fetched:MY_SINK") | .status' <<<"$out")"
-assert_eq "case 25: the key rows are not inspectable" "not-inspectable" "$(jq -r '.rows[] | select(.claim=="key-page-not-fetched:permissions") | .status' <<<"$out")"
-assert_eq "case 25: the effortLevel row is not inspectable" "not-inspectable" "$(jq -r '.rows[] | select(.claim=="effortLevel:max") | .status' <<<"$out")"
-assert_eq "case 25: the enforce row is not inspectable" "not-inspectable" "$(jq -r '.rows[] | select(.claim=="enforceAvailableModels-without-list") | .status' <<<"$out")"
-assert_eq "case 25: the deep-link row is not inspectable" "not-inspectable" "$(jq -r '.rows[] | select(.claim=="disableDeepLinkRegistration:true") | .status' <<<"$out")"
+assert_eq "case 25: the env row is not inspectable" "not-inspectable" "$(row_field "env-page-not-fetched:MY_SINK" status)"
+assert_eq "case 25: the key rows are not inspectable" "not-inspectable" "$(row_field "key-page-not-fetched:permissions" status)"
+assert_eq "case 25: the effortLevel row is not inspectable" "not-inspectable" "$(row_field "effortLevel:max" status)"
+assert_eq "case 25: the enforce row is not inspectable" "not-inspectable" "$(row_field "enforceAvailableModels-without-list" status)"
+assert_eq "case 25: the deep-link row is not inspectable" "not-inspectable" "$(row_field "disableDeepLinkRegistration:true" status)"
 assert_eq "case 25: no finding rests on an unread page" "0" "$(jq '[.findings[] | select(.category=="A" or .category=="H" or .category=="I" or (.identity.claim | startswith("not-on-env-vars-page:")))] | length' <<<"$out")"
 
 m="$(make_machine offorigin)"
@@ -1113,25 +1115,25 @@ out=$(run "$m" --json 2>&1) || true
 assert_eq "case 27: an empty key name raises no shell error" "0" "$(grep -c 'bad array subscript' <<<"$out")"
 assert_eq "case 27: an empty key name gets no key row" "0" "$(jq '[.rows[] | select(.check | test("/A/key-")) | select(.claim | test(":(permissions\\.)?$"))] | length' <<<"$out" 2>/dev/null || echo unparsed)"
 assert_eq "case 27: the binary was searched" "searched" "$(jq -r '.claude_version.binary.key_search' <<<"$out")"
-assert_eq "case 27: a key the binary carries is info" "info" "$(jq -r '.findings[] | select(.identity.claim=="undocumented-key:internalOnlyKey") | .severity' <<<"$out")"
-assert_contains "case 27: it says the binary carries the name standalone" "$(jq -r '.findings[] | select(.identity.claim=="undocumented-key:internalOnlyKey") | .detail' <<<"$out")" "as a standalone name"
-assert_eq "case 27: a key in neither is a warning under the same claim" "warning" "$(jq -r '.findings[] | select(.identity.claim=="undocumented-key:zzBogusKey") | .severity' <<<"$out")"
-assert_eq "case 27: a nested permissions key in neither is a warning" "warning" "$(jq -r '.findings[] | select(.identity.claim=="undocumented-key:permissions.zzBogusPerm") | .severity' <<<"$out")"
-assert_eq "case 27: a key named only in the permissions Type bullet is documented" "ok" "$(jq -r '.rows[] | select(.claim=="documented-key:permissions.disableAutoMode") | .status' <<<"$out")"
-assert_eq "case 27: a key with its own heading is documented" "ok" "$(jq -r '.rows[] | select(.claim=="documented-key:permissions.deny") | .status' <<<"$out")"
+assert_eq "case 27: a key the binary carries is info" "info" "$(finding_field "undocumented-key:internalOnlyKey" severity)"
+assert_contains "case 27: it says the binary carries the name standalone" "$(finding_field "undocumented-key:internalOnlyKey" detail)" "as a standalone name"
+assert_eq "case 27: a key in neither is a warning under the same claim" "warning" "$(finding_field "undocumented-key:zzBogusKey" severity)"
+assert_eq "case 27: a nested permissions key in neither is a warning" "warning" "$(finding_field "undocumented-key:permissions.zzBogusPerm" severity)"
+assert_eq "case 27: a key named only in the permissions Type bullet is documented" "ok" "$(row_field "documented-key:permissions.disableAutoMode" status)"
+assert_eq "case 27: a key with its own heading is documented" "ok" "$(row_field "documented-key:permissions.deny" status)"
 assert_eq "case 27: the local scope is checked too" ".claude/settings.local.json" "$(jq -r '.findings[] | select(.identity.claim=="undocumented-key:zzLocalKey") | .identity.sites[0].surface' <<<"$out")"
 assert_eq "case 27: \$schema is never a key row" "0" "$(jq '[.rows[] | select(.claim | test("key:\\$schema$"))] | length' <<<"$out")"
 printf '%s\n' '{"describedKey":1}' >"$m/project/.claude/settings.local.json"
 make_cli "$m/claude-desc" "2.1.281 (Claude Code)" enabledPlugins permissions 'describedKey:z.boolean().optional().describe("@internal Whether the user has accepted it")'
 out=$(CLI_BIN="$m/claude-desc" run "$m" --json 2>&1) || true
-assert_contains "case 27: the binary's describe string is quoted" "$(jq -r '.findings[] | select(.identity.claim=="undocumented-key:describedKey") | .detail' <<<"$out")" '"@internal Whether the user has accepted it"'
+assert_contains "case 27: the binary's describe string is quoted" "$(finding_field "undocumented-key:describedKey" detail)" '"@internal Whether the user has accepted it"'
 printf '%s\n' '{"ownKey":1,"bareKey":1}' >"$m/project/.claude/settings.local.json"
 make_cli "$m/claude-neighbor" "2.1.281 (Claude Code)" enabledPlugins permissions \
   'paths:[{path:["bareKey"]},{path:["ownKey"]}],other:z.string().describe("Elsewhere text")' \
   'ownKey:z.boolean().describe("Own text"),bareKey:z.boolean().optional(),neighborKey:z.string().describe("Neighbor text")'
 out=$(CLI_BIN="$m/claude-neighbor" run "$m" --json 2>&1) || true
-own_detail="$(jq -r '.findings[] | select(.identity.claim=="undocumented-key:ownKey") | .detail' <<<"$out")"
-bare_detail="$(jq -r '.findings[] | select(.identity.claim=="undocumented-key:bareKey") | .detail' <<<"$out")"
+own_detail="$(finding_field "undocumented-key:ownKey" detail)"
+bare_detail="$(finding_field "undocumented-key:bareKey" detail)"
 assert_contains "case 27: a key is described by its own entry" "$own_detail" '"Own text"'
 assert_eq "case 27: a key's describe is not a neighbor's or another site's string" "0" "$(grep -c -e 'Neighbor text' -e 'Elsewhere text' <<<"$own_detail")"
 assert_eq "case 27: a key with no describe of its own is quoted nothing" "0" "$(grep -c -e 'the binary describes it' -e 'Neighbor text' -e 'Elsewhere text' <<<"$bare_detail")"
@@ -1142,8 +1144,8 @@ make_cli "$m/claude-shared" "2.1.281 (Claude Code)" enabledPlugins permissions \
   'repeatKey:z.boolean().describe("Same text")' \
   'repeatKey:z.boolean().optional().describe("Same text")'
 out=$(CLI_BIN="$m/claude-shared" run "$m" --json 2>&1) || true
-shared_detail="$(jq -r '.findings[] | select(.identity.claim=="undocumented-key:sharedKey") | .detail' <<<"$out")"
-repeat_detail="$(jq -r '.findings[] | select(.identity.claim=="undocumented-key:repeatKey") | .detail' <<<"$out")"
+shared_detail="$(finding_field "undocumented-key:sharedKey" detail)"
+repeat_detail="$(finding_field "undocumented-key:repeatKey" detail)"
 assert_eq "case 27: a name declared in two schemas with different describes is quoted nothing" "0" "$(grep -c -e 'the binary describes it' -e 'A tool input text' -e 'Another schema text' <<<"$shared_detail")"
 assert_contains "case 27: a name whose declarations all carry one describe is quoted" "$repeat_detail" '"Same text"'
 make_cli "$m/claude-shim" "2.1.281 (Claude Code)" internalOnlyKey
@@ -1154,24 +1156,24 @@ assert_eq "case 27: so an absent key is info, never a warning" "info 0" "$(jq -r
 m="$(make_machine sections)"
 printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {enabledPlugins:{},fastMode:true,codeFenced:true}' >"$m/project/.claude/settings.json"
 out=$(run "$m" --json 2>&1) || true
-assert_eq "case 28: the settings index after a section does not deprecate it" "ok" "$(jq -r '.rows[] | select(.claim=="documented-key:enabledPlugins") | .status' <<<"$out")"
-assert_eq "case 28: a Deprecated line under a #### subheading is not the key's" "ok" "$(jq -r '.rows[] | select(.claim=="documented-key:fastMode") | .status' <<<"$out")"
-assert_eq "case 28: a # line inside a code fence does not end the section" "warning" "$(jq -r '.findings[] | select(.identity.claim=="deprecated-key:codeFenced") | .severity' <<<"$out")"
+assert_eq "case 28: the settings index after a section does not deprecate it" "ok" "$(row_field "documented-key:enabledPlugins" status)"
+assert_eq "case 28: a Deprecated line under a #### subheading is not the key's" "ok" "$(row_field "documented-key:fastMode" status)"
+assert_eq "case 28: a # line inside a code fence does not end the section" "warning" "$(finding_field "deprecated-key:codeFenced" severity)"
 
 m="$(make_machine typevalues)"
 printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {effortLevel:"bogus",disableDeepLinkRegistration:"disable"}' >"$m/project/.claude/settings.json"
 printf '%s\n' '{"effortLevel":"high"}' >"$m/user/settings.json"
 out=$(run "$m" --json 2>&1) || true
-assert_eq "case 29: a value outside the documented set is a warning" "warning" "$(jq -r '.findings[] | select(.identity.claim=="effortLevel:bogus") | .severity' <<<"$out")"
-assert_contains "case 29: the detail lists the documented set" "$(jq -r '.findings[] | select(.identity.claim=="effortLevel:bogus") | .detail' <<<"$out")" "low, medium, high, xhigh"
-assert_eq "case 29: a documented value is ok" "ok" "$(jq -r '.rows[] | select(.claim=="effortLevel:high") | .status' <<<"$out")"
-assert_eq "case 29: the inline string shape parses" "ok" "$(jq -r '.rows[] | select(.claim=="disableDeepLinkRegistration:disable") | .status' <<<"$out")"
+assert_eq "case 29: a value outside the documented set is a warning" "warning" "$(finding_field "effortLevel:bogus" severity)"
+assert_contains "case 29: the detail lists the documented set" "$(finding_field "effortLevel:bogus" detail)" "low, medium, high, xhigh"
+assert_eq "case 29: a documented value is ok" "ok" "$(row_field "effortLevel:high" status)"
+assert_eq "case 29: the inline string shape parses" "ok" "$(row_field "disableDeepLinkRegistration:disable" status)"
 mkdir -p "$m/oddtype"
 cp "$DOCS/llms.txt" "$DOCS/env-vars.md" "$m/oddtype/"
 sed 's/^\* \*\*Type\*\*: string, one of:$/* **Type**: string/; s/^\* \*\*Type\*\*: the string `"disable"`$/* **Type**: string/' "$DOCS/settings-reference.md" >"$m/oddtype/settings-reference.md"
 out=$(DOCS_FIXTURE="$m/oddtype" run "$m" --json 2>&1) || true
-assert_eq "case 29: an unparsable Type bullet is a skip" "skip" "$(jq -r '.rows[] | select(.claim=="effortLevel:bogus") | .status' <<<"$out")"
-assert_eq "case 29: for the deep-link key too" "skip" "$(jq -r '.rows[] | select(.claim=="disableDeepLinkRegistration:disable") | .status' <<<"$out")"
+assert_eq "case 29: an unparsable Type bullet is a skip" "skip" "$(row_field "effortLevel:bogus" status)"
+assert_eq "case 29: for the deep-link key too" "skip" "$(row_field "disableDeepLinkRegistration:disable" status)"
 
 m="$(make_machine tablecoverage)"
 printf '%s\n' "$CLEAN_SETTINGS" >"$m/project/.claude/settings.json"
@@ -1271,8 +1273,8 @@ for bad in status ctype; do
   out=$(fetch_run) || true
   assert_eq "case 31 ($bad): the page is unread with the reason" "unread $want" "$(jq -r '.docs.pages[] | select(.slug=="settings-reference") | "\(.state) \(.reason)"' <<<"$out")"
   assert_eq "case 31 ($bad): the page has no hash" "null" "$(jq -r '.docs.pages[] | select(.slug=="settings-reference") | .sha256' <<<"$out")"
-  assert_eq "case 31 ($bad): the key row is not inspectable" "not-inspectable" "$(jq -r '.rows[] | select(.claim=="key-page-not-fetched:zzBogusKey") | .status' <<<"$out")"
-  assert_eq "case 31 ($bad): the value row is not inspectable" "not-inspectable" "$(jq -r '.rows[] | select(.claim=="effortLevel:max") | .status' <<<"$out")"
+  assert_eq "case 31 ($bad): the key row is not inspectable" "not-inspectable" "$(row_field "key-page-not-fetched:zzBogusKey" status)"
+  assert_eq "case 31 ($bad): the value row is not inspectable" "not-inspectable" "$(row_field "effortLevel:max" status)"
 done
 rm -f "$m/served/settings-reference.md.status" "$m/served/settings-reference.md.ctype"
 
@@ -1294,10 +1296,10 @@ rc=0
 out=$(DOCS_FIXTURE="$m/docs" run "$m" --json 2>&1) || rc=$?
 assert_exit "case 32: nothing resting on the unparsed page is an error" 0 "$rc"
 assert_eq "case 32: the page is recorded unparsed, not read" "unparsed no-key-headings" "$(jq -r '.docs.pages[] | select(.slug=="settings-reference") | "\(.state) \(.reason)"' <<<"$out")"
-assert_eq "case 32: key rows are not inspectable" "not-inspectable" "$(jq -r '.rows[] | select(.claim=="key-page-not-fetched:zzBogusKey") | .status' <<<"$out")"
-assert_contains "case 32: the reason names the page as unparsed" "$(jq -r '.rows[] | select(.claim=="key-page-not-fetched:zzBogusKey") | .detail' <<<"$out")" "did not parse"
-assert_eq "case 32: the derived value row is not inspectable" "not-inspectable" "$(jq -r '.rows[] | select(.claim=="effortLevel:max") | .status' <<<"$out")"
-assert_eq "case 32: the gated enforce row is not inspectable" "not-inspectable" "$(jq -r '.rows[] | select(.claim=="enforceAvailableModels-without-list") | .status' <<<"$out")"
+assert_eq "case 32: key rows are not inspectable" "not-inspectable" "$(row_field "key-page-not-fetched:zzBogusKey" status)"
+assert_contains "case 32: the reason names the page as unparsed" "$(row_field "key-page-not-fetched:zzBogusKey" detail)" "did not parse"
+assert_eq "case 32: the derived value row is not inspectable" "not-inspectable" "$(row_field "effortLevel:max" status)"
+assert_eq "case 32: the gated enforce row is not inspectable" "not-inspectable" "$(row_field "enforceAvailableModels-without-list" status)"
 assert_eq "case 32: no undocumented-key finding" "0" "$(jq '[.findings[] | select(.identity.claim | startswith("undocumented-key:"))] | length' <<<"$out")"
 
 m="$(make_machine crlf)"
@@ -1308,11 +1310,11 @@ cp "$DOCS/env-vars.md" "$m/docs/"
 printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {voiceEnabled:true,effortLevel:"bogus",disableDeepLinkRegistration:"disable"} | .permissions += {disableAutoMode:"disable"}' >"$m/project/.claude/settings.json"
 out=$(DOCS_FIXTURE="$m/docs" run "$m" --json 2>&1) || true
 assert_eq "case 33: the CRLF page resolves and reads" "read read" "$(jq -r '[.docs.index.state, (.docs.pages[] | select(.slug=="settings-reference") | .state)] | join(" ")' <<<"$out")"
-assert_eq "case 33: the deprecation is found" "warning" "$(jq -r '.findings[] | select(.identity.claim=="deprecated-key:voiceEnabled") | .severity' <<<"$out")"
+assert_eq "case 33: the deprecation is found" "warning" "$(finding_field "deprecated-key:voiceEnabled" severity)"
 assert_eq "case 33: the quoted line carries no CR" "false" "$(jq -r '.findings[] | select(.identity.claim=="deprecated-key:voiceEnabled") | .detail | test("\r")' <<<"$out")"
-assert_contains "case 33: the list-shaped Type bullet parses" "$(jq -r '.findings[] | select(.identity.claim=="effortLevel:bogus") | .detail' <<<"$out")" "low, medium, high, xhigh"
-assert_eq "case 33: the inline Type bullet parses" "ok" "$(jq -r '.rows[] | select(.claim=="disableDeepLinkRegistration:disable") | .status' <<<"$out")"
-assert_eq "case 33: the permissions Type bullet parses" "ok" "$(jq -r '.rows[] | select(.claim=="documented-key:permissions.disableAutoMode") | .status' <<<"$out")"
+assert_contains "case 33: the list-shaped Type bullet parses" "$(finding_field "effortLevel:bogus" detail)" "low, medium, high, xhigh"
+assert_eq "case 33: the inline Type bullet parses" "ok" "$(row_field "disableDeepLinkRegistration:disable" status)"
+assert_eq "case 33: the permissions Type bullet parses" "ok" "$(row_field "documented-key:permissions.disableAutoMode" status)"
 
 m="$(make_machine cntrl)"
 printf '%s\n' "$CLEAN_SETTINGS" >"$m/project/.claude/settings.json"
@@ -1338,9 +1340,9 @@ assert_eq "case 36: no claim carries tab-separated escaping" "0" "$(jq '[.findin
 m="$(make_machine standalone)"
 printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {e:1,Plugins:1}' >"$m/project/.claude/settings.json"
 out=$(run "$m" --json 2>&1) || true
-assert_eq "case 37: a name that only occurs inside a longer one is absent" "warning" "$(jq -r '.findings[] | select(.identity.claim=="undocumented-key:Plugins") | .severity' <<<"$out")"
-assert_eq "case 37: a one-letter name is not settled by the binary" "info" "$(jq -r '.findings[] | select(.identity.claim=="undocumented-key:e") | .severity' <<<"$out")"
-assert_contains "case 37: and says why" "$(jq -r '.findings[] | select(.identity.claim=="undocumented-key:e") | .detail' <<<"$out")" "too short or not identifier-shaped"
+assert_eq "case 37: a name that only occurs inside a longer one is absent" "warning" "$(finding_field "undocumented-key:Plugins" severity)"
+assert_eq "case 37: a one-letter name is not settled by the binary" "info" "$(finding_field "undocumented-key:e" severity)"
+assert_contains "case 37: and says why" "$(finding_field "undocumented-key:e" detail)" "too short or not identifier-shaped"
 
 add_plugin() {
   local root="$1" reg='{"plugins":{}}' dir
@@ -1363,9 +1365,9 @@ add_plugin "$m" app '{"name":"app","dependencies":["lib"]}'
 rc=0
 out=$(run "$m" --json 2>&1) || rc=$?
 assert_exit "case 38: a disabled dependency is a warning, not an error" 0 "$rc"
-assert_eq "case 38: the dependency is a warning finding" "warning" "$(jq -r '.findings[] | select(.identity.claim=="dependency-disabled:lib@mkt") | .severity' <<<"$out")"
+assert_eq "case 38: the dependency is a warning finding" "warning" "$(finding_field "dependency-disabled:lib@mkt" severity)"
 assert_eq "case 38: its surface is the user file" "user:settings.json" "$(jq -r '.findings[] | select(.identity.claim=="dependency-disabled:lib@mkt") | .identity.sites[0].surface' <<<"$out")"
-assert_contains "case 38: the detail names the dependent" "$(jq -r '.findings[] | select(.identity.claim=="dependency-disabled:lib@mkt") | .detail' <<<"$out")" "enabled plugin(s) app@mkt declare it"
+assert_contains "case 38: the detail names the dependent" "$(finding_field "dependency-disabled:lib@mkt" detail)" "enabled plugin(s) app@mkt declare it"
 assert_eq "case 38: no inventory row for the same key" "0" "$(jq '[.rows[] | select(.claim=="disabled-plugin:lib@mkt")] | length' <<<"$out")"
 assert_eq "case 38: the check is E/dependency-disabled" "1" "$(jq '[.rows[] | select(.check=="harness-config/audit/E/dependency-disabled" and .status=="finding")] | length' <<<"$out")"
 
@@ -1378,7 +1380,7 @@ out=$(run "$m" --json 2>&1) || rc=$?
 assert_exit "case 39: a shadowed false exits 0" 0 "$rc"
 assert_eq "case 39: no dependency finding" "0" "$(jq '[.rows[] | select(.claim | startswith("dependency-disabled:"))] | length' <<<"$out")"
 assert_eq "case 39: the false is an inventory row" "ok none user:settings.json" "$(jq -r '.rows[] | select(.claim=="disabled-plugin:lib@mkt") | "\(.status) \(.severity) \(.surface)"' <<<"$out")"
-assert_contains "case 39: the row says it is shadowed" "$(jq -r '.rows[] | select(.claim=="disabled-plugin:lib@mkt") | .detail' <<<"$out")" "shadowed by true at project"
+assert_contains "case 39: the row says it is shadowed" "$(row_field "disabled-plugin:lib@mkt" detail)" "shadowed by true at project"
 
 m="$(make_machine depforms)"
 printf '%s\n' "$CLEAN_SETTINGS" | MSYS2_ARG_CONV_EXCL="*" jq --argjson d "$MKT_DECL" '. + $d + {enabledPlugins:{"app@mkt":true,"x@other":false,"y@mkt":false,"z@mkt":false,"w@mkt":false,"k=/x@mkt":false}}' >"$m/project/.claude/settings.json"
@@ -1398,10 +1400,10 @@ m="$(make_machine depunread)"
 printf '%s\n' "$CLEAN_SETTINGS" | jq --argjson d "$MKT_DECL" '. + $d + {enabledPlugins:{"app@mkt":true,"ghost@mkt":true,"bad@mkt":true,"bare@mkt":true,"strdeps@mkt":true}}' >"$m/project/.claude/settings.json"
 add_plugin "$m" app '{"name":"app"}' bad '{not json' bare - strdeps '{"name":"strdeps","dependencies":"lib"}'
 out=$(run "$m" --json 2>&1)
-assert_eq "case 41: an unresolved install path is not inspectable" "not-inspectable" "$(jq -r '.rows[] | select(.claim=="dependencies-unread:ghost@mkt") | .status' <<<"$out")"
-assert_eq "case 41: an invalid plugin.json is not inspectable" "not-inspectable" "$(jq -r '.rows[] | select(.claim=="dependencies-unread:bad@mkt") | .status' <<<"$out")"
+assert_eq "case 41: an unresolved install path is not inspectable" "not-inspectable" "$(row_field "dependencies-unread:ghost@mkt" status)"
+assert_eq "case 41: an invalid plugin.json is not inspectable" "not-inspectable" "$(row_field "dependencies-unread:bad@mkt" status)"
 assert_eq "case 41: a resolved path without plugin.json declares no dependencies" "0" "$(jq '[.rows[] | select(.claim=="dependencies-unread:bare@mkt")] | length' <<<"$out")"
-assert_eq "case 41: a non-array dependencies is not inspectable" "not-inspectable" "$(jq -r '.rows[] | select(.claim=="dependencies-unread:strdeps@mkt") | .status' <<<"$out")"
+assert_eq "case 41: a non-array dependencies is not inspectable" "not-inspectable" "$(row_field "dependencies-unread:strdeps@mkt" status)"
 assert_eq "case 41: a readable plugin.json is not reported unread" "0" "$(jq '[.rows[] | select(.claim=="dependencies-unread:app@mkt")] | length' <<<"$out")"
 assert_eq "case 41: the rows sit under E/dependency-disabled" "3" "$(jq '[.rows[] | select(.check=="harness-config/audit/E/dependency-disabled" and .status=="not-inspectable")] | length' <<<"$out")"
 
@@ -1419,7 +1421,7 @@ assert_contains "case 42: a marketplace registered only in known_marketplaces.js
 assert_eq "case 42: a declared or unregistered marketplace is not listed" "0" "$(jq '[.rows[] | select(.claim=="drift-coverage:.claude/settings.json") | select(.detail | test("b@mkt|c@nowhere"))] | length' <<<"$out")"
 assert_contains "case 42: the local file's keys are named too" "$cov_l" "skip none 3 enabledPlugins key(s) in .claude/settings.local.json"
 assert_contains "case 42: control characters display as ?" "$cov_l" "d@usr, e@reg, f?g@reg"
-assert_eq "case 42: the unregistered marketplace stays an error" "error" "$(jq -r '.findings[] | select(.identity.claim=="unknown-marketplace:c@nowhere") | .severity' <<<"$out")"
+assert_eq "case 42: the unregistered marketplace stays an error" "error" "$(finding_field "unknown-marketplace:c@nowhere" severity)"
 assert_eq "case 42: the check is E/drift" "2" "$(jq '[.rows[] | select(.check=="harness-config/audit/E/drift" and (.claim | startswith("drift-coverage:")))] | length' <<<"$out")"
 
 m="$(make_machine crkeys)"
@@ -1441,7 +1443,7 @@ printf '%s\n' '{"name":"mkt","plugins":[{"name":"ren\txy"}]}' >"$m/fixtures/mkt.
 out=$(RUN_SKIP_DRIFT=0 RUN_FETCH=1 SETTINGS_AUDIT_FIXTURE_DIR="$m/fixtures" run "$m" --json 2>&1) || true
 assert_eq "case 44: a tab in an orphan key is kept" "info" "$(jq -r '.rows[] | select(.claim=="orphan-disabled:a\tb@mkt") | .severity' <<<"$out")"
 assert_eq "case 44: a backslash in an orphan key is kept" "warning" "$(jq -r '.rows[] | select(.claim=="orphan-enabled:c\\d@mkt") | .severity' <<<"$out")"
-assert_eq "case 44: a non-boolean orphan is never removable" "warning" "$(jq -r '.rows[] | select(.claim=="orphan-nonboolean:p@mkt") | .severity' <<<"$out")"
+assert_eq "case 44: a non-boolean orphan is never removable" "warning" "$(row_field "orphan-nonboolean:p@mkt" severity)"
 assert_eq "case 44: a rename pair keeps its tab" "1" "$(jq '[.rows[] | select(.claim=="possible-rename:ren\tx->ren\txy@mkt")] | length' <<<"$out")"
 assert_eq "case 44: a skipped marketplace keeps its tab" "skip" "$(jq -r '.rows[] | select(.claim=="drift-skipped:t\tb") | .status' <<<"$out")"
 
@@ -1456,14 +1458,14 @@ printf '%s\n' '{"name":"mkt","plugins":[{"name":"unrelated"},{"name":"c"},{"name
 out=$(RUN_SKIP_DRIFT=0 RUN_FETCH=1 SETTINGS_AUDIT_FIXTURE_DIR="$m/fixtures" run "$m" --json 2>&1) || true
 assert_eq "case 44b: the map names unrelated" "1" "$(jq '[.rows[] | select(.claim=="possible-rename:old-name->unrelated@mkt")] | length' <<<"$out")"
 assert_contains "case 44b: catalog rename remediation" \
-  "$(jq -r '.rows[] | select(.claim=="possible-rename:old-name->unrelated@mkt") | .detail' <<<"$out")" \
+  "$(row_field "possible-rename:old-name->unrelated@mkt" detail)" \
   "replace the key in this file, or open a Claude Code session in this checkout and commit the rewrite it makes"
 assert_eq "case 44b: the chain names c" "1" "$(jq '[.rows[] | select(.claim=="possible-rename:a->c@mkt")] | length' <<<"$out")"
-assert_eq "case 44b: a null entry is a removed row" "warning" "$(jq -r '.rows[] | select(.claim=="removed:gone@mkt") | .severity' <<<"$out")"
+assert_eq "case 44b: a null entry is a removed row" "warning" "$(row_field "removed:gone@mkt" severity)"
 assert_eq "case 44b: a null entry is not an orphan" "0" "$(jq '[.rows[] | select(.claim=="orphan-enabled:gone@mkt")] | length' <<<"$out")"
 assert_eq "case 44b: the heuristic pair is unchanged" "1" "$(jq '[.rows[] | select(.claim=="possible-rename:frontend-design->frontend-designer@mkt")] | length' <<<"$out")"
 assert_contains "case 44b: a heuristic pair stays a guess" \
-  "$(jq -r '.rows[] | select(.claim=="possible-rename:frontend-design->frontend-designer@mkt") | .detail' <<<"$out")" \
+  "$(row_field "possible-rename:frontend-design->frontend-designer@mkt" detail)" \
   "may have been renamed"
 
 E_DEFS=""
@@ -1511,12 +1513,12 @@ printf '%s\n' '{"consentReceipt":{"own@mkt":[{"key":"ownAccepted","scopes":["pro
 printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {ownAccepted:true,disableAllHooks:false,enabledPlugins:{"own@mkt":true}}' >"$m/project/.claude/settings.json"
 printf '%s\n' '{}' >"$m/user/settings.json"
 out=$(SETTINGS_AUDIT_ENGINE_CONSENT_RECEIPTS_FILE="$m/receipts.json" run "$m" --json 2>&1) || true
-assert_eq "case 46: an enabled owner's receipt is labeled" "ok" "$(jq -r '.rows[] | select(.claim=="consent-receipt:ownAccepted") | .status' <<<"$out")"
+assert_eq "case 46: an enabled owner's receipt is labeled" "ok" "$(row_field "consent-receipt:ownAccepted" status)"
 assert_eq "case 46: a documented key is never relabeled" "ok 0" "$(jq -r '"\(.rows[] | select(.claim=="documented-key:disableAllHooks") | .status) \([.rows[] | select(.claim=="consent-receipt:disableAllHooks")] | length)"' <<<"$out")"
 printf '%s\n' '{"enabledPlugins":{"own@mkt":false}}' >"$m/project/.claude/settings.local.json"
 out=$(SETTINGS_AUDIT_ENGINE_CONSENT_RECEIPTS_FILE="$m/receipts.json" run "$m" --json 2>&1) || true
 assert_eq "case 46: a disabled owner's receipt is not labeled" "0" "$(jq '[.rows[] | select(.claim=="consent-receipt:ownAccepted")] | length' <<<"$out")"
-assert_contains "case 46: and the finding says the owner is not enabled" "$(jq -r '.findings[] | select(.identity.claim=="undocumented-key:ownAccepted") | .detail' <<<"$out")" "own@mkt is not enabled"
+assert_contains "case 46: and the finding says the owner is not enabled" "$(finding_field "undocumented-key:ownAccepted" detail)" "own@mkt is not enabled"
 printf '%s\n' '{}' >"$m/project/.claude/settings.local.json"
 printf '%s\n' '{"consentReceipt":' >"$m/receipts-invalid.json"
 for bad in missing invalid; do
@@ -1635,12 +1637,11 @@ m="$(make_machine push-ask)"
 printf '%s\n' '{"$schema":"https://json.schemastore.org/claude-code-settings.json","permissions":{"deny":["Read(./.env)","Read(**/*.pem)"]}}' >"$m/project/.claude/settings.json"
 rc=0
 out=$(run "$m" --json 2>&1) || rc=$?
-missing_row() { jq -r --arg c "missing-pattern:$1" --arg f "$2" '.findings[] | select(.identity.claim==$c) | .[$f]' <<<"$out"; }
 assert_exit "case 49: missing push and reset denies still fail the audit" 1 "$rc"
-assert_eq "case 49: the force-push deny stays an error" "error" "$(missing_row "Bash(git push --force *)" severity)"
-assert_eq "case 49: the hard-reset deny stays an error" "error" "$(missing_row "Bash(git reset --hard *)" severity)"
-assert_eq "case 49: the push ask row is info" "info" "$(missing_row "Bash(git push *)" severity)"
-assert_contains "case 49: the push ask row says it blocks unattended pushes" "$(missing_row "Bash(git push *)" detail)" "auto-denied under dontAsk"
+assert_eq "case 49: the force-push deny stays an error" "error" "$(finding_field "missing-pattern:Bash(git push --force *)" severity)"
+assert_eq "case 49: the hard-reset deny stays an error" "error" "$(finding_field "missing-pattern:Bash(git reset --hard *)" severity)"
+assert_eq "case 49: the push ask row is info" "info" "$(finding_field "missing-pattern:Bash(git push *)" severity)"
+assert_contains "case 49: the push ask row says it blocks unattended pushes" "$(finding_field "missing-pattern:Bash(git push *)" detail)" "auto-denied under dontAsk"
 
 m="$(make_machine nulkey)"
 printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {"ab\u0000cd":1} | .permissions += {"xy\u0000zw":1}' >"$m/project/.claude/settings.json"
@@ -1658,7 +1659,7 @@ cp "$DOCS/llms.txt" "$DOCS/env-vars.md" "$m/docs/"
 } >"$m/docs/settings-reference.md"
 printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {effortLevel:"bogus"}' >"$m/project/.claude/settings.json"
 out=$(DOCS_FIXTURE="$m/docs" run "$m" --json 2>&1) || true
-assert_contains "case 50: a repeated heading keeps the first value set" "$(jq -r '.findings[] | select(.identity.claim=="effortLevel:bogus") | .detail' <<<"$out")" "low, medium, high, xhigh"
+assert_contains "case 50: a repeated heading keeps the first value set" "$(finding_field "effortLevel:bogus" detail)" "low, medium, high, xhigh"
 assert_eq "case 50: and not the second" "0" "$(jq '[.findings[] | select(.identity.claim=="effortLevel:bogus") | select(.detail | contains("later"))] | length' <<<"$out")"
 
 m="$(make_machine linked)"
@@ -1711,8 +1712,8 @@ mc_dir "$m/two" 's/caps chains at three models/caps chains at two models/'
 mc_dir "$m/nine" 's/caps chains at three models/caps chains at 9 models/'
 out=$(run "$m" --json --docs-dir "$m/two" 2>&1) || true
 assert_eq "case 52: three distinct entries above a stated cap of two are flagged" "finding fallbackModel-dedup-length:3" "$(fb_rows "$out" fallbackModel-dedup)"
-assert_contains "case 52: the finding names the page's cap" "$(jq -r '.findings[] | select(.identity.claim=="fallbackModel-dedup-length:3") | .detail' <<<"$out")" "at most 2 distinct"
-assert_contains "case 52: the finding names model-config as the source" "$(jq -r '.findings[] | select(.identity.claim=="fallbackModel-dedup-length:3") | .detail' <<<"$out")" "model-config"
+assert_contains "case 52: the finding names the page's cap" "$(finding_field "fallbackModel-dedup-length:3" detail)" "at most 2 distinct"
+assert_contains "case 52: the finding names model-config as the source" "$(finding_field "fallbackModel-dedup-length:3" detail)" "model-config"
 out=$(run "$m" --json --docs-dir "$m/nine" 2>&1) || true
 assert_eq "case 52: a digit cap of nine leaves three distinct entries clean" "" "$(fb_rows "$out" fallbackModel)"
 out=$(run "$m" --json 2>&1) || true
@@ -1752,15 +1753,15 @@ printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {editorMode:"emacs",theme:"custom:mine
 printf '%s\n' '{"editorMode":"vim"}' >"$m/user/settings.json"
 printf '%s\n' '{"editorMode":"secret-value"}' >"$m/project/.claude/settings.local.json"
 out=$(run "$m" --json 2>&1) || true
-assert_eq "case 52: an enum value outside the documented set is flagged" "warning" "$(jq -r '.findings[] | select(.identity.claim=="editorMode:emacs") | .severity' <<<"$out")"
-assert_contains "case 52: the finding lists the documented values" "$(jq -r '.findings[] | select(.identity.claim=="editorMode:emacs") | .detail' <<<"$out")" "normal, vim"
-assert_eq "case 52: an in-set value in the user file is ok" "ok" "$(jq -r '.rows[] | select(.claim=="editorMode:vim") | .status' <<<"$out")"
-assert_eq "case 52: a custom:<slug> theme matches its placeholder entry" "ok" "$(jq -r '.rows[] | select(.claim=="theme:custom:mine") | .status' <<<"$out")"
+assert_eq "case 52: an enum value outside the documented set is flagged" "warning" "$(finding_field "editorMode:emacs" severity)"
+assert_contains "case 52: the finding lists the documented values" "$(finding_field "editorMode:emacs" detail)" "normal, vim"
+assert_eq "case 52: an in-set value in the user file is ok" "ok" "$(row_field "editorMode:vim" status)"
+assert_eq "case 52: a custom:<slug> theme matches its placeholder entry" "ok" "$(row_field "theme:custom:mine" status)"
 assert_eq "case 52: a key the fixture page does not document has no row" "0" "$(jq '[.rows[] | select(.claim | startswith("promptCacheTtl:"))] | length' <<<"$out")"
 assert_eq "case 52: settings.local.json values are never echoed" "0" "$(jq '[.rows[] | select(.claim=="editorMode:secret-value")] | length' <<<"$out")"
 printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {theme:"custom:"}' >"$m/project/.claude/settings.json"
 out=$(run "$m" --json 2>&1) || true
-assert_eq "case 52: an empty placeholder match is flagged" "finding" "$(jq -r '.rows[] | select(.claim=="theme:custom:") | .status' <<<"$out")"
+assert_eq "case 52: an empty placeholder match is flagged" "finding" "$(row_field "theme:custom:" status)"
 
 time_docs() {
   mkdir -p "$m/$1"
@@ -1775,7 +1776,7 @@ time_docs open '  * A strftime pattern such as `"%H:%M"`: any value that contain
 time_docs closed
 printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {timeFormat:"%H:%M"}' >"$m/project/.claude/settings.json"
 out=$(run "$m" --json --docs-dir "$m/closed" 2>&1) || true
-assert_eq "case 52: a value outside a closed list is flagged" "warning" "$(jq -r '.findings[] | select(.identity.claim=="timeFormat:%H:%M") | .severity' <<<"$out")"
+assert_eq "case 52: a value outside a closed list is flagged" "warning" "$(finding_field "timeFormat:%H:%M" severity)"
 out=$(run "$m" --json --docs-dir "$m/open" 2>&1) || true
 assert_eq "case 52: a list with a pattern bullet is open, so a pattern value has no row" "0" "$(jq '[.rows[] | select(.claim | startswith("timeFormat:"))] | length' <<<"$out")"
 
@@ -1871,8 +1872,7 @@ out="$(BASELINE="$SCRIPT_DIR/../reference/required-permissions.md" run "$m" --js
 for pat in "git push * --force" "git push * --force *" "git push * -f" "git push * -f *" "git push +*" "git push * +*" \
   "git -C * push --force *" "git -C * push * --force" "git -C * push * -f *" "git -C * push * +*"; do
   for tool in Bash PowerShell; do
-    assert_eq "case 56: the shipped baseline reports a missing $tool($pat)" "error" \
-      "$(jq -r --arg c "missing-pattern:$tool($pat)" '.findings[] | select(.identity.claim == $c) | .severity' <<<"$out")"
+    assert_eq "case 56: the shipped baseline reports a missing $tool($pat)" "error" "$(finding_field "missing-pattern:$tool($pat)" severity)"
   done
 done
 assert_eq "case 56: no baseline row names --force-with-lease" "0" \
