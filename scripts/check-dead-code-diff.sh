@@ -141,20 +141,21 @@ else
       ($changed | map({(.): true}) | add // {}) as $set |
       ((.files // [])[] | select($set[.]) | "file\t\(.)\t"),
       ((.issues // [])[] | select($set[.file]) | .file as $f |
-        ((.exports // [])[] | "export\t\($f)\t\(.name // .)"),
-        ((.types // [])[] | "type\t\($f)\t\(.name // .)"),
+        ((.exports // [])[] | "export\t\($f)\t\(.name // .)\t\(.line? // "")"),
+        ((.types // [])[] | "type\t\($f)\t\(.name // .)\t\(.line? // "")"),
         ((.duplicates // [])[] | "duplicate\t\($f)\t\(. | tostring)"))
     ' <<<"$knip_out")"
     findings=""
     base_file=""
-    while IFS=$'\t' read -r kind file sym; do
+    while IFS=$'\t' read -r kind file sym line; do
       [[ -n "$kind" ]] || continue
+      at="${file}${line:+:$line}"
       if [[ "$kind" == "file" ]]; then
         [[ -n "${added_js[$file]:-}" ]] && findings+="${file}: unused file"$'\n'
         continue
       fi
       if [[ -n "${added_js[$file]:-}" || "$kind" == "duplicate" ]]; then
-        findings+="${file}: unused ${kind} ${sym}"$'\n'
+        findings+="${at}: unused ${kind} ${sym}"$'\n'
         continue
       fi
       if [[ "$file" != "$base_file" ]]; then
@@ -165,11 +166,12 @@ else
           { printf "%s%s", $0, (in_list ? " " : "\n") }' || true)"
       fi
       if ! grep -qE "(^|[^A-Za-z0-9_\$])export([[:space:]].*)?[^A-Za-z0-9_\$]${sym//\$/\\\$}([^A-Za-z0-9_\$]|\$)" <<<"$base_src"; then
-        findings+="${file}: unused ${kind} ${sym}"$'\n'
+        findings+="${at}: unused ${kind} ${sym}"$'\n'
       fi
     done <<<"$raw_findings"
     if [[ -n "$findings" ]]; then
       printf '%s' "$findings" >&2
+      echo "Fix: delete each unused item above. If its own file uses an export or type, delete only the word 'export'. If other code should use the item, import it there. For a duplicate, keep one of the names and import that one everywhere. Not a fix: an entry in a knip configuration, a knip tag such as @public, or an import that nothing needs." >&2
       rc=1
     else
       echo "dead-code-diff (knip): ${#js_files[@]} JS/TS file(s) checked, 0 findings."
