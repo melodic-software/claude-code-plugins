@@ -363,4 +363,29 @@ for flag in --cap --seed-root; do
   assert_contains "step: $flag with no value is named" "$(cat "$TEST_TMPDIR/err-flag-last.txt")" "$flag needs a value"
 done
 
+t_auto=$(tree auto-ecosystems)
+mkdir -p "$t_auto/tools/sub"
+printf '{}\n' >"$t_auto/tools/sub/package-lock.json"
+cat >"$t_auto/automation.json" <<'JSON'
+{
+  "conventions": {
+    "ecosystems": {
+      "typescript": {
+        "requires": {
+          "check-cmd": [
+            {
+              "name": "biome",
+              "install": { "manager": "npm", "lockfile": "tools/sub/package-lock.json" }
+            }
+          ]
+        }
+      }
+    }
+  }
+}
+JSON
+out="$(node "$LISTER" list "$t_auto" 2>"$TEST_TMPDIR/err-auto.txt")"
+assert_exit "list: automation.json#conventions.ecosystems exits 0" 0 "$?"
+assert_eq "list: automation.json#conventions.ecosystems install entry is listed" "$(printf 'tools/sub\tbiome\ttools/sub/package-lock.json')" "$out"
+
 [[ $FAILED -eq 0 ]] || exit 1

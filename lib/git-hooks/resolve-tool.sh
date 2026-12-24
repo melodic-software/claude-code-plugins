@@ -238,9 +238,11 @@ rt__record_note() {
   local id
   RT__NOTE=""
   for id in $RT_IDS; do
-    [[ -f "$1/docs/conventions/ecosystems/$id.yaml" || -f "$1/docs/conventions/ecosystems/$id.local.yaml" ||
-      -f "$1/.claude/ecosystems/$id.yaml" || -f "$1/.claude/ecosystems/$id.local.yaml" ||
-      -f "${HOME:-}/.claude/ecosystems/$id.yaml" ]] ||
+    { [[ -f "$1/automation.json" ]] && command -v jq >/dev/null 2>&1 &&
+      jq -e --arg id "$id" '(.conventions.ecosystems // {}) | (type == "object") and has($id)' "$1/automation.json" >/dev/null 2>&1; } ||
+      [[ -f "$1/docs/conventions/ecosystems/$id.yaml" || -f "$1/docs/conventions/ecosystems/$id.local.yaml" ||
+        -f "$1/.claude/ecosystems/$id.yaml" || -f "$1/.claude/ecosystems/$id.local.yaml" ||
+        -f "${HOME:-}/.claude/ecosystems/$id.yaml" ]] ||
       { find_org_records "$1" && list_org_records "$1" "$id"; } >/dev/null 2>&1 || continue
     RT__NOTE+="${RT__NOTE:+; }the $id record is not run by hooks; /toolchain:lint and /toolchain:check run it"
   done

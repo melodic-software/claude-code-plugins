@@ -454,6 +454,16 @@ export function readRecordedEcosystems(root) {
     }
   } catch {
   }
+  try {
+    const parsed = JSON.parse(readFileSync(join(root, "automation.json"), "utf8"));
+    const ecosystems = parsed?.conventions?.ecosystems;
+    if (ecosystems && typeof ecosystems === "object" && !Array.isArray(ecosystems)) {
+      for (const name of Object.keys(ecosystems).sort(cmp)) {
+        relByEcosystem.set(name.toLowerCase(), `automation.json#conventions.ecosystems.${name}`);
+      }
+    }
+  } catch {
+  }
   return [...relByEcosystem]
     .map(([ecosystem, rel]) => ({ ecosystem, rel }))
     .sort((a, b) => cmp(a.ecosystem, b.ecosystem));

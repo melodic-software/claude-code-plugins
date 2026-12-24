@@ -37,14 +37,35 @@ function entriesOf(record) {
 
 const installCount = (record) => entriesOf(record).filter((entry) => "install" in entry).length;
 
-function recordFiles(root, warn) {
+function automationEcosystemRecords(root) {
+  const autoPath = path.join(root, "automation.json");
+  if (!existsSync(autoPath)) return new Map();
+  try {
+    const parsed = JSON.parse(readFileSync(autoPath, "utf8"));
+    const ecosystems = parsed?.conventions?.ecosystems;
+    if (!isObject(ecosystems)) return new Map();
+    const out = new Map();
+    for (const name of Object.keys(ecosystems).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
+      if (isObject(ecosystems[name])) {
+        out.set(name, { where: `automation.json#conventions.ecosystems.${name}`, record: ecosystems[name] });
+      }
+    }
+    return out;
+  } catch {
+    return new Map();
+  }
+}
+
+function recordFiles(root, warn, autoRecords) {
   const dirOf = new Map();
   for (const rel of RECORD_DIRS) {
     const dir = path.join(root, rel);
     if (!existsSync(dir) || !statSync(dir).isDirectory()) continue;
     for (const file of readdirSync(dir).filter((f) => f.endsWith(".yaml") && !f.endsWith(".org.yaml")).sort()) {
-      if (!dirOf.has(file)) dirOf.set(file, rel);
-      else warn(`${rel}/${file} is not read: ${dirOf.get(file)}/${file} takes its place`);
+      const baseName = file.replace(/\.yaml$/, "");
+      if (autoRecords.has(baseName)) continue;
+      if (dirOf.has(file)) warn(`${rel}/${file} is not read: ${dirOf.get(file)}/${file} takes its place`);
+      else dirOf.set(file, rel);
     }
   }
   return [...dirOf].map(([file, rel]) => ({ where: `${rel}/${file}`, file: path.join(root, rel, file) }));
@@ -69,42 +90,54 @@ function withoutOverriddenKeys(orgRecord, overrides) {
   return kept;
 }
 
-function recordsOver(org, files, warn) {
+function recordsOver(org, files, autoRecords, warn) {
+  const overrides = [];
+  const autoEntry = autoRecords.get(org.org);
+  if (autoEntry) overrides.push(autoEntry.record);
   const names = new Set([`${org.org}.yaml`, `${org.org}.local.yaml`]);
-  return files
-    .filter(({ file }) => names.has(path.basename(file)))
-    .flatMap(({ file, where }) => {
-      const text = readFileSync(file, "utf8");
-      try {
-        const record = parse(text);
-        return isObject(record) ? [record] : [];
-      } catch (err) {
-        if (!declaresInstall(text)) warn(`${where}: not read (${err.message}); it overrides nothing in ${org.where}. Correct the YAML in ${where}; an edit to the organization's record does not fix this`);
-        return [];
-      }
-    });
+  for (const { file, where } of files) {
+    if (!names.has(path.basename(file))) continue;
+    const text = readFileSync(file, "utf8");
+    try {
+      const record = parse(text);
+      if (isObject(record)) overrides.push(record);
+    } catch (err) {
+      if (!declaresInstall(text)) warn(`${where}: not read (${err.message}); it overrides nothing in ${org.where}. Correct the YAML in ${where}; an edit to the organization's record does not fix this`);
+    }
+  }
+  return overrides;
 }
 
 export function listInstalls(root, warn = () => {}, orgRows = "") {
   const byDir = new Map();
   let declared = 0;
-  const files = recordFiles(root, warn);
-  for (const source of [...orgRecordFiles(orgRows), ...files]) {
-    const { file, where } = source;
-    const text = readFileSync(file, "utf8");
-    if (!declaresInstall(text)) continue;
+  const autoRecords = automationEcosystemRecords(root);
+  const files = recordFiles(root, warn, autoRecords);
+  const sources = [
+    ...orgRecordFiles(orgRows),
+    ...[...autoRecords.values()].map(({ where, record }) => ({ where, parsedRecord: record })),
+    ...files,
+  ];
+  for (const source of sources) {
+    const { where } = source;
     let record;
-    try {
-      record = parse(text);
-    } catch (err) {
-      declared++;
-      warn(`${where}: not read (${err.message}); its install entries are skipped`);
-      continue;
-    }
-    if (source.org) {
-      const kept = withoutOverriddenKeys(record, recordsOver(source, files, warn));
-      declared += installCount(record) - installCount(kept);
-      record = kept;
+    if (source.parsedRecord) {
+      record = source.parsedRecord;
+    } else {
+      const text = readFileSync(source.file, "utf8");
+      if (!declaresInstall(text)) continue;
+      try {
+        record = parse(text);
+      } catch (err) {
+        declared++;
+        warn(`${where}: not read (${err.message}); its install entries are skipped`);
+        continue;
+      }
+      if (source.org) {
+        const kept = withoutOverriddenKeys(record, recordsOver(source, files, autoRecords, warn));
+        declared += installCount(record) - installCount(kept);
+        record = kept;
+      }
     }
     for (const entry of entriesOf(record)) {
       if (!("install" in entry)) continue;

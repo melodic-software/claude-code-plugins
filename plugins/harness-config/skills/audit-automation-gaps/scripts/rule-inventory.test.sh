@@ -374,6 +374,15 @@ printf '{"hooks":{"PreToolUse":[{"matcher":"","hooks":[{"type":"command","comman
 assert_line "empty matcher: printed as *, with its condition apart" "$(bash "$GEN" --root "$M" --rows)" \
   "$(printf 'PreToolUse * if Bash(rm *)\t.claude/settings.json hooks\taction-guard\t2')"
 
+AUTO_E="$TMP/auto-eco"
+new_repo "$AUTO_E"
+printf '{"conventions":{"ecosystems":{"python":{"check-cmd":"ruff check","test-cmd":"pytest","fix-cmd":"ruff format"}}}}\n' >"$AUTO_E/automation.json"
+commit_all "$AUTO_E"
+auto_rows="$(bash "$GEN" --root "$AUTO_E" --rows)"
+assert_line "automation.json#conventions.ecosystems check-cmd" "$auto_rows" "$(printf 'python check-cmd: ruff check\tautomation.json#conventions.ecosystems.python\tanalyzer-pack-rule\t2')"
+assert_line "automation.json#conventions.ecosystems test-cmd" "$auto_rows" "$(printf 'python test-cmd: pytest\tautomation.json#conventions.ecosystems.python\tbehavior-test\t2')"
+assert_line "automation.json#conventions.ecosystems fix-cmd" "$auto_rows" "$(printf 'python fix-cmd: ruff format\tautomation.json#conventions.ecosystems.python\tformatter\t2')"
+
 bash "$GEN" --bogus >/dev/null 2>&1
 assert_eq "unknown argument exits 2" 2 "$?"
 bash "$GEN" --root "$TMP/missing" >/dev/null 2>&1

@@ -275,5 +275,12 @@ printf 'demo_key: # unset\n' >"$SR/docs/conventions/demo.yaml"
 expect "rt_convention_value: a key holding only a comment is empty" "" "$(rt_convention_value "$SR" demo.yaml demo_key)"
 expect "rt_convention_value: a missing file is empty" "" "$(rt_convention_value "$SR" absent.yaml demo_key)"
 
+AUTO_ECO="$WORK/auto-eco"
+mkdir -p "$AUTO_ECO"
+printf '{"conventions":{"ecosystems":{"demo":{"check-cmd":"true"}}}}\n' >"$AUTO_ECO/automation.json"
+RT_IDS="demo"
+rt__record_note "$AUTO_ECO"
+expect "rt__record_note detects automation.json#conventions.ecosystems" "the demo record is not run by hooks; /toolchain:lint and /toolchain:check run it" "$RT__NOTE"
+
 echo "resolve-tool: $PASS passed, $FAIL failed"
 ((FAIL == 0))
