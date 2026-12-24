@@ -253,5 +253,245 @@
         }
       }
     }
+  },
+  "conventions": {
+    "standardsRepository": "melodic-software/standards",
+    "sourceControl": {
+      "subjectPattern": "^((build|chore|ci|docs|feat|fix|perf|refactor|revert|security|style|test)(\\(.+\\))?!?: .+|Merge .+|Revert \".+)",
+      "prTitlePattern": "Same as `subject_pattern`.",
+      "contentScanExempt": [
+        "plugins/guardrails/hooks/fixtures/write-row-parity.expected.linux.jsonl",
+        "plugins/guardrails/hooks/fixtures/write-row-parity.expected.win32.jsonl"
+      ]
+    },
+    "commentPolicy": {
+      "allow": [
+        "^(#|//)[[:space:]]*test-scope:",
+        "^(#|//)[[:space:]]*fixture-isolation-scope:[[:space:]]*[^[:space:]]",
+        "^#[[:space:]]*discriminating-skip-required:[[:space:]]*[^[:space:]]",
+        "^#[[:space:]]*discriminating-skip-ok:[[:space:]]*[^[:space:]]",
+        "^#[[:space:]]*slow-shape-ok:[[:space:]]*[^[:space:]]",
+        "^(#|//)[[:space:]]*(BEGIN|END) hold-floor[[:space:]]",
+        "^(#|//)[[:space:]]*prereq-ok:[[:space:]]*[^[:space:]]",
+        "^/\\*[[:space:]]*rv-chrome:(begin|end)[[:space:]]*\\*/$",
+        "^/\\*(EMBED|WAV):[^*]+\\*/$",
+        "^<!-- The (canonical|bundled) [^ ]+ is inlined whole here; elided from this fixture\\. -->$",
+        "^(#|//)[[:space:]]*magic-id:[[:space:]]*allow[[:space:]]+[^[:space:]]",
+        "^(#|//)[[:space:]]*literal-ban:[[:space:]]*allow[[:space:]]+[a-z0-9-]+[[:space:]]+[^[:space:]]"
+      ],
+      "exclude": [
+        "plugins/*/skills/*/vendor/**",
+        "plugins/wizard/skills/generate/template.sh",
+        "plugins/wizard/skills/unattended/template.ps1",
+        "plugins/code-metrics/scripts/fixtures/clone-classes/**",
+        "plugins/code-metrics/scripts/fixtures/sources/cluster/**",
+        "plugins/code-metrics/scripts/fixtures/sources/cm-sample.sh",
+        "plugins/code-metrics/scripts/fixtures/sources/cm-sample.ts",
+        "plugins/code-metrics/scripts/fixtures/sources/cm_sample.py",
+        "plugins/user-interface/tests/fixtures/review/all-rules.css",
+        "plugins/docs-naming/skills/generate-file-name-gate/templates/*.sh.tmpl",
+        "plugins/work-items/skills/onboard-adapter/scripts/templates/*.sh.tmpl",
+        "plugins/bugs/evals/fixtures/member-card.js",
+        "plugins/bugs/evals/fixtures/rate-limiter.js",
+        "plugins/code-tidying/skills/audit-dead-code/evals/fixtures/vulture-parse-error-input.toml",
+        "plugins/code-tidying/skills/remove-comments/evals/fixtures/residue-snippet.py",
+        "plugins/code-tidying/skills/tidy-diff/evals/fixtures/orders.ts",
+        "plugins/improvement/evals/fixtures/invoice-service/src/late-fee.js",
+        "plugins/mutation-testing/scripts/fixtures/dotnet-test-selection/tests/Shop.Tests/CalculatorTests.cs",
+        "plugins/mutation-testing/skills/audit/evals/fixtures/exercised-scope/scenarios/boundary/test_app.py",
+        "plugins/testing/skills/audit/evals/fixtures/config/scaffold/playwright.config.ts",
+        "plugins/testing/skills/audit/evals/fixtures/exempt/exempted-js.test.js",
+        "plugins/testing/skills/audit/evals/fixtures/mock-only/mock-only-js.test.js",
+        "plugins/testing/skills/audit/evals/fixtures/negative/DiscriminatingTests.cs",
+        "plugins/testing/skills/audit/evals/fixtures/negative/discriminating-js.test.js",
+        "plugins/testing/skills/audit/evals/fixtures/negative/test_discriminating_py.py",
+        "plugins/testing/skills/audit/evals/fixtures/positive/CantFailTests.cs",
+        "plugins/testing/skills/audit/evals/fixtures/positive/cant-fail-js.test.js",
+        "plugins/testing/skills/audit/evals/fixtures/positive/test_cant_fail_py.py",
+        "plugins/testing/skills/audit/evals/fixtures/sanity/one-assertion-free.test.js",
+        "plugins/evals/long-tasks/tasks/ci-fix-three-failures/fixture/tests/stats_test.py",
+        "plugins/evals/long-tasks/tasks/feature-multi-module/fixture/stockroom/cli.py",
+        "plugins/evals/long-tasks/tasks/feature-multi-module/fixture/stockroom/store.py",
+        "plugins/evals/long-tasks/tasks/feature-multi-module/solution/stockroom/cli.py",
+        "plugins/evals/long-tasks/tasks/feature-multi-module/solution/stockroom/store.py",
+        "plugins/wizard/evals/fixtures/retire-distro.ps1"
+      ],
+      "keepOpening": [
+        "plugins/testing/skills/audit/evals/judge-calibration/metrics.sh",
+        "plugins/testing/skills/audit/evals/judge-calibration/raters.sh",
+        "plugins/*/evals/*/scaffold.sh",
+        "plugins/*/evals/routing/*/*/scaffold.sh",
+        "plugins/*/evals/**/fixtures/**/*.sh",
+        "plugins/source-control/evals/fixtures/gh-forge/gh",
+        "plugins/source-control/evals/fixtures/gh-forge/git",
+        "plugins/source-control/evals/fixtures/gh-forge/git-remote-evalforge"
+      ]
+    },
+    "ecosystems": {
+      "bash": {
+        "globs": [
+          "*.sh",
+          "*.bash"
+        ],
+        "build-cmd": null,
+        "test-cmd": null,
+        "check-cmd": "config=\"$(bash scripts/standards-file.sh .shellcheckrc)\" && shellcheck --rcfile \"$config\" <files>",
+        "fix-cmd": "shfmt -w <files>",
+        "requires": {
+          "check-cmd": [
+            {
+              "name": "shellcheck",
+              "probe": "command -v shellcheck",
+              "hint": "the install-hint of this record"
+            }
+          ]
+        },
+        "opt-in": "shellcheck always applies to shell files",
+        "install-hint": "winget install ShellCheck.ShellCheck mvdan.shfmt | brew install shellcheck shfmt"
+      },
+      "cross-cutting": {
+        "globs": [
+          "**"
+        ],
+        "build-cmd": null,
+        "test-cmd": null,
+        "check-cmd": "# typos also merges the root _typos.toml\nconfig=\"$(bash scripts/standards-file.sh _typos.toml)\" && typos --config \"$config\"\nconfig=\"$(bash scripts/standards-file.sh .gitleaks.toml)\" && gitleaks detect --source . --redact --no-banner --no-git --config \"$config\"\n# editorconfig-checker: binary name varies by install method (ec / editorconfig-checker / ec-windows-amd64)\nconfig=\"$(bash scripts/standards-file.sh .editorconfig-checker.json)\" && \"$EC_BIN\" -config \"$config\"\n# lychee-offline: on-disk link and anchor integrity, no network\nconfig=\"$(bash scripts/standards-file.sh lychee.toml)\" && lychee --offline --no-progress --config \"$config\" './**/*.md'\n",
+        "fix-cmd": null,
+        "requires": {
+          "check-cmd": [
+            {
+              "name": "typos",
+              "probe": "command -v typos",
+              "hint": "the install-hint of this record"
+            }
+          ]
+        },
+        "opt-in": "the standards configs (_typos.toml, .gitleaks.toml, .editorconfig-checker.json, lychee.toml) and the repository's .editorconfig",
+        "install-hint": "typos: winget install Crate-CI.Typos | brew install typos-cli\ngitleaks: winget install Gitleaks.Gitleaks | brew install gitleaks\neditorconfig-checker: winget install EditorConfig-Checker.EditorConfig-Checker | brew install editorconfig-checker\nlychee: winget install lycheeverse.lychee | brew install lychee\n",
+        "notes": "Lint-only: run via local lint commands."
+      },
+      "dotnet": {
+        "globs": [
+          "*.cs"
+        ],
+        "build-cmd": null,
+        "test-cmd": null,
+        "check-cmd": null,
+        "fix-cmd": null,
+        "code-fix-cmd": null
+      },
+      "go": {
+        "globs": [
+          "*.go"
+        ],
+        "build-cmd": null,
+        "test-cmd": null,
+        "check-cmd": null,
+        "fix-cmd": null,
+        "code-fix-cmd": null
+      },
+      "markdown": {
+        "globs": [
+          "*.md"
+        ],
+        "build-cmd": null,
+        "test-cmd": null,
+        "check-cmd": "config=\"$(bash scripts/standards-file.sh .markdownlint-cli2.jsonc)\" && markdownlint-cli2 --config \"$config\" <files>",
+        "fix-cmd": "config=\"$(bash scripts/standards-file.sh .markdownlint-cli2.jsonc)\" && markdownlint-cli2 --config \"$config\" --fix <files>",
+        "requires": {
+          "check-cmd": [
+            {
+              "name": "markdownlint-cli2",
+              "probe": "command -v markdownlint-cli2",
+              "hint": "the install-hint of this record"
+            }
+          ],
+          "fix-cmd": [
+            {
+              "name": "markdownlint-cli2",
+              "probe": "command -v markdownlint-cli2",
+              "hint": "the install-hint of this record"
+            }
+          ]
+        },
+        "opt-in": "the standards .markdownlint-cli2.jsonc",
+        "install-hint": "npm i -g markdownlint-cli2 at the version package.json pins, so the binary is on PATH as scripts/check-affected.sh expects"
+      },
+      "powershell": {
+        "globs": [
+          "*.ps1",
+          "*.psm1"
+        ],
+        "build-cmd": null,
+        "test-cmd": null,
+        "check-cmd": "pwsh -NoProfile -Command 'Invoke-ScriptAnalyzer -Path . -Recurse'",
+        "fix-cmd": null,
+        "opt-in": "PowerShell files present and pwsh available",
+        "install-hint": "Install-Module -Name PSScriptAnalyzer (pwsh)"
+      },
+      "python": {
+        "globs": [
+          "*.py",
+          "*.pyi"
+        ],
+        "build-cmd": null,
+        "test-cmd": null,
+        "check-cmd": "$REPO_ROOT/scripts/run-ruff.sh check --force-exclude <files>",
+        "fix-cmd": "$REPO_ROOT/scripts/run-ruff.sh format --force-exclude <files>",
+        "code-fix-cmd": "$REPO_ROOT/scripts/run-ruff.sh check --force-exclude <files> --fix --no-unsafe-fixes --unfixable F401",
+        "opt-in": "ruff.toml at the repository root",
+        "install-hint": "uv (https://docs.astral.sh/uv/): scripts/run-ruff.sh runs the CI-pinned ruff through it",
+        "notes": "test-cmd is null: CI runs each selected Python suite module in its own process under the pytest pinned in .github/requirements-ci.txt, because suites in different directories import same-named helpers and a shared process hands each the first one loaded (.github/workflows/pr-require-checks.yml, the Python suites job). No single command reproduces that."
+      },
+      "typescript": {
+        "globs": [
+          "*.ts",
+          "*.tsx",
+          "*.mts",
+          "*.cts",
+          "*.js",
+          "*.jsx",
+          "*.mjs",
+          "*.cjs"
+        ],
+        "project-discovery": [
+          "package.json"
+        ],
+        "build-cmd": "test ! -f tsconfig.json || npx tsc --noEmit",
+        "test-cmd": "npm run test --if-present",
+        "check-cmd": "npx --no @biomejs/biome check .",
+        "fix-cmd": "npx --no @biomejs/biome check --write --linter-enabled=false <files>",
+        "code-fix-cmd": "npx --no @biomejs/biome check --write <files>",
+        "opt-in": "a biome.json in the project directory",
+        "install-hint": "node 24 or later; npm ci --ignore-scripts in a package with a package-lock.json installs its dependencies",
+        "requires": {
+          "check-cmd": [
+            {
+              "name": "the root npm toolchain (package-lock.json)",
+              "probe": "test -d node_modules/@biomejs/biome",
+              "hint": "npm ci --ignore-scripts --no-audit --no-fund at the repository root",
+              "install": {
+                "manager": "npm",
+                "lockfile": "package-lock.json"
+              }
+            }
+          ]
+        },
+        "notes": "build-cmd runs from each package.json directory and type-checks only where that directory has a tsconfig.json: the root, whose tsconfig.json covers the TypeScript that runs CI (.github/, scripts/ and lib/), and three packages (plugins/formal-verification/skills/chart/scripts and the two plugins/knowledge extraction packages). A plugin tsconfig.json that extends ./.claude-plugin/types/tsconfig.json is for editors only: Claude Code generates that folder and it is never committed, so CI does not type-check those files. The root tsconfig.json excludes the two lib/ files that import those generated types for the same reason. test-cmd runs a package's test script when it has one; the root package has none. Root biome.json applies the shared Biome rules to every JavaScript and TypeScript file. check-cmd lists the findings that main already has. CI compares each changed file with its merge base and fails only when a finding is new."
+      },
+      "yaml": {
+        "globs": [
+          ".github/**/*.yml",
+          ".github/**/*.yaml"
+        ],
+        "build-cmd": null,
+        "test-cmd": null,
+        "check-cmd": "actionlint\nzizmor --offline <files>\n",
+        "fix-cmd": null,
+        "opt-in": "GitHub Actions workflows present",
+        "install-hint": "actionlint: the kjanat/actionlint fork from https://github.com/kjanat/actionlint/releases, at the version and linux_amd64 SHA-256 that ci-workflows' actionlint composite sets as its version and sha256 input defaults, at the ref .github/workflows/pr-require-checks.yml pins (the unqualified actionlint package in winget and Homebrew installs upstream, which rejects $/ action references and concurrency.queue)\nzizmor: the release at the version and x86_64-unknown-linux-gnu SHA-256 that ci-workflows' zizmor composite (.github/actions/zizmor/action.yml) sets as its version and sha256 input defaults\n",
+        "notes": "Lint-only: run via local lint commands. actionlint runs from the repository root with no arguments and finds every workflow itself; CI's PR Audit Workflows job fails on any finding."
+      }
+    }
   }
 }
