@@ -82,23 +82,23 @@ have jq || {
   exit 5
 }
 
-if [[ -n "$CHECKOUT" ]]; then
-  OWNER_REPO=""
-  [[ -n "${FETCH_COMMENTS_OWNER:-}" && -n "${FETCH_COMMENTS_REPO:-}" ]] ||
+OWNER_REPO=""
+if [[ -z "${FETCH_COMMENTS_OWNER:-}" || -z "${FETCH_COMMENTS_REPO:-}" ]]; then
+  if [[ -n "$CHECKOUT" ]]; then
     OWNER_REPO=$(bash "$SCRIPT_DIR/../skills/pull-request/scripts/target-repo.sh" --dir "$CHECKOUT" | tr -d '\r\n')
-  OWNER=${FETCH_COMMENTS_OWNER:-${OWNER_REPO%%/*}}
-  REPO=${FETCH_COMMENTS_REPO:-${OWNER_REPO#*/}}
-  if [[ -z "$OWNER" || -z "$REPO" ]]; then
-    printf 'fetch-all-pr-comments: cannot resolve owner/repo for --dir %q (see target-repo above), or set FETCH_COMMENTS_OWNER + FETCH_COMMENTS_REPO.\n' "$CHECKOUT" >&2
-    exit 2
+  else
+    OWNER_REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null | tr -d '\r\n')
   fi
-else
-  OWNER=${FETCH_COMMENTS_OWNER:-$(gh repo view --json owner -q .owner.login 2>/dev/null | tr -d '\r\n')}
-  REPO=${FETCH_COMMENTS_REPO:-$(gh repo view --json name -q .name 2>/dev/null | tr -d '\r\n')}
 fi
+OWNER=${FETCH_COMMENTS_OWNER:-${OWNER_REPO%%/*}}
+REPO=${FETCH_COMMENTS_REPO:-${OWNER_REPO#*/}}
 
 if [[ -z "$OWNER" || -z "$REPO" ]]; then
-  printf 'fetch-all-pr-comments: cannot resolve owner/repo - gh repo view found no repository for the current directory (%s). Run from a checkout of the target repo, or set FETCH_COMMENTS_OWNER + FETCH_COMMENTS_REPO.\n' "$PWD" >&2
+  if [[ -n "$CHECKOUT" ]]; then
+    printf 'fetch-all-pr-comments: cannot resolve owner/repo for --dir %q (see target-repo above), or set FETCH_COMMENTS_OWNER + FETCH_COMMENTS_REPO.\n' "$CHECKOUT" >&2
+  else
+    printf 'fetch-all-pr-comments: cannot resolve owner/repo - gh repo view found no repository for the current directory (%s). Run from a checkout of the target repo, or set FETCH_COMMENTS_OWNER + FETCH_COMMENTS_REPO.\n' "$PWD" >&2
+  fi
   exit 2
 fi
 
