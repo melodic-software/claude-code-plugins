@@ -25,7 +25,6 @@ bf__severity() {
 BF_SC_RC=""
 export BF_SC_RC
 
-# shellcheck disable=SC2016  # false-positive: the command text sh -c expands, with RT_BIN, BF_SC_RC and the files
 bf_sc_script() {
   local a
   RT_SCRIPT='"$RT_BIN"'

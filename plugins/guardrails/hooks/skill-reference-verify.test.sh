@@ -356,7 +356,6 @@ for _cand in 'U+3000 IDEOGRAPHIC SPACE:\343\200\200' \
   _u=$(printf '%s' "$_probe" | LC_ALL=en_US.UTF-8 sed -nE "$SEP_SED")
   _c=$(printf '%s' "$_probe" | LC_ALL=C sed -nE "$SEP_SED")
   if [[ -n "$_u" && -z "$_c" ]]; then
-    # shellcheck disable=SC2059 # false-positive: the candidate is the format string
     SEP=$(printf "${_cand#*:}")
     SEP_NAME=${_cand%%:*}
     break

@@ -52,9 +52,7 @@ mk_tree() {
   printf '#!/usr/bin/env bash\n# GENERATED from lib/gh.sh by scripts/sync-shared-copies.sh.\ngh api user\n' >"$dir/plugins/p/lib/gh.sh"
   touch "$dir/plugins/p/lib/"{gh-reads.sh,yaml-subset.awk,resolve-convention-home.sh}
   mkdir -p "$dir/$P/lib"
-  # shellcheck disable=SC2016 # literal script text
   printf '. "${BASH_SOURCE[0]%%/*}/../../lib/gh.sh"\n' >"$dir/$P/lib/gh.sh"
-  # shellcheck disable=SC2016 # literal script text
   printf '. "${BASH_SOURCE[0]%%/*}/gh.sh"\ngh api user\n' >"$dir/$P/lib/beside-seam.sh"
   for i in "$P/x.test.sh" "$P/fixtures/x.sh" plugins/p/evals/x.sh; do
     printf '#!/usr/bin/env bash\ngh api user\n' >"$dir/$i"

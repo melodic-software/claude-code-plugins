@@ -887,7 +887,6 @@ ps::_blank_unbalanced_herestring_tail() {
     out+="${line}"$'\n'
   done
   if ((in_hs)); then
-    # shellcheck disable=SC2034 # false-positive: read by the guard that sources this file
     PS_SAFE_COMMAND="$out$pending"
     return 0
   fi

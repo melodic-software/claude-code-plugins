@@ -162,7 +162,7 @@ git -C "$root" rm -q --cached .changes/alpha/sync-esc-0123abcd.md
 rm "$root/.changes/alpha/sync-esc-0123abcd.md"
 out="$(run --check-bump "$base")"
 expect "--check-bump fails for a fragment-mode carrier with no fragment" 1 $? "$out"
-assert_output_contains "--check-bump names the fragment-mode carrier" "plugins/alpha/lib/esc.mjs changed vs $base but alpha, in fragment mode, has no fragment for it"
+assert_output_contains "--check-bump names the fragment-mode carrier" "plugins/alpha/lib/esc.mjs changed vs $base but alpha, in fragment mode, has no major, minor or patch fragment for it"
 assert_output_contains "--check-bump gives one --carriers-of command when every fragment-mode carrier is stale" "scripts/new-changelog-fragment.sh --stdin --carriers-of lib/esc.mjs patch <<'EOF'"
 assert_output_contains "--check-bump gives the fragment body" "- Shared \`esc.mjs\` synced where this plugin carries it (<link to the change>)."
 if [[ "$out" != *"no other change to this plugin"* ]]; then
@@ -176,6 +176,15 @@ if [[ "$out" != *"plugins/alpha/.claude-plugin/plugin.json is still"* ]]; then
 else
   bad "--check-bump does not tell a fragment-mode carrier to bump its manifest" "$out"
 fi
+
+mkdir -p "$root/.changes/alpha"
+none_fragment="$root/.changes/alpha/sync-esc-0123abcd.md"
+printf -- '---\nbump: none\n---\n\nNo release is needed.\n' >"$none_fragment"
+git -C "$root" add "$none_fragment"
+out="$(run --check-bump "$base")"
+expect "--check-bump fails for a carrier whose only fragment says bump: none" 1 $? "$out"
+assert_output_contains "--check-bump says why a bump: none fragment does not count" "A fragment that says 'bump: none' does not count"
+git -C "$root" rm -q -f "$none_fragment"
 
 printf 'alpha\nbeta\n' >"$root/scripts/fragment-plugins.txt"
 out="$(run --check-bump "$base")"

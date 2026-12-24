@@ -11,7 +11,6 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=guardrails-test-helpers.sh
 source "$HOOK_DIR/guardrails-test-helpers.sh"
 
-# shellcheck disable=SC2034 # false-positive: read by guard_invoke
 GUARD_UNDER_TEST="$HOOK_DIR/block-no-verify.sh"
 
 REPO="$TEST_TMPDIR/repo"
