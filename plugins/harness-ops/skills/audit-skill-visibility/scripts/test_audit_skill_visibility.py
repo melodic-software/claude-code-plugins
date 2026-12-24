@@ -52,20 +52,20 @@ def _write_json(path, blob):
         json.dump(blob, handle)
 
 
-def _write_skill(directory, frontmatter, body=""):
+def _write_skill(directory: str | Path, frontmatter: str, body: str = "") -> None:
     Path(directory).mkdir(parents=True, exist_ok=True)
     Path(directory, "SKILL.md").write_text(
         f"---\n{frontmatter}\n---\n{body}", encoding="utf-8"
     )
 
 
-def _write_installed(plugins_dir, plugins):
+def _write_installed(plugins_dir: str, plugins: dict[str, list[Any]]) -> None:
     _write_json(
         Path(plugins_dir, "installed_plugins.json"), {"version": 2, "plugins": plugins}
     )
 
 
-def _write_directory_marketplace(checkout, plugins_dir):
+def _write_directory_marketplace(checkout: str, plugins_dir: str) -> None:
     _write_json(
         Path(checkout, ".claude-plugin", "marketplace.json"),
         {"plugins": [{"name": "alpha", "source": "./plugins/alpha"}]},
@@ -89,14 +89,14 @@ def _write_directory_marketplace(checkout, plugins_dir):
     )
 
 
-def _run_main(argv):
+def _run_main(argv: list[str]) -> tuple[int, str]:
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         rc = engine.main(argv)
     return rc, out.getvalue()
 
 
-def _scoped_env(project_root, config_root):
+def _scoped_env(project_root: str, config_root: str):
     unset = {
         "CLAUDE_PLUGIN_ROOT",
         "SLASH_COMMAND_TOOL_CHAR_BUDGET",
@@ -2499,7 +2499,7 @@ class ListingFloorVerdictTest(unittest.TestCase):
 
 class NonPluginSkillTest(unittest.TestCase):
     @staticmethod
-    def _skill_dir(root, leaf, frontmatter):
+    def _skill_dir(root: str, leaf: str, frontmatter: str) -> None:
         _write_skill(Path(root, leaf), frontmatter, "body\n")
 
     def test_user_skills_are_enumerated_with_overrides_applied(self):
