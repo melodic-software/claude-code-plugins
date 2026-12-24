@@ -13,6 +13,11 @@ cd "${CHANGELOG_PARITY_ROOT:-${CHECK_DATA_ROOT:-$SCRIPT_DIR/..}}" || exit 2
 # shellcheck source=lib/changelog-fragments.sh
 . "$SCRIPT_DIR/lib/changelog-fragments.sh" || exit 2
 
+if ! awk -f "$SCRIPT_DIR/lib/changelog-rendered-lines.awk" /dev/null; then
+  echo "check-changelog-parity: scripts/lib/changelog-rendered-lines.awk does not run, so no changelog was checked. Fix the error that awk printed above." >&2
+  exit 2
+fi
+
 MIN_REPEATED_BODY=120
 
 NO_OP_BUMPS="${CHANGELOG_NO_OP_BUMPS:-scripts/changelog-no-op-bumps.txt}"

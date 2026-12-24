@@ -19,11 +19,12 @@ list_plugin_files() {
   fi
 }
 
+plugin_clusters="$(list_plugin_files | LC_ALL=C awk -f "$SCRIPT_DIR/lib/plugin-file-clusters.awk")"
 while IFS=$'\t' read -r rel plugin full; do
   full="${full%$'\r'}"
   [[ -n "$rel" && -f "$full" && ! -L "$full" ]] || continue
   cluster_entries["$rel"]+="${plugin}:${full}"$'\n'
-done < <(list_plugin_files | LC_ALL=C awk -f "$SCRIPT_DIR/lib/plugin-file-clusters.awk")
+done <<<"$plugin_clusters"
 
 load_cluster() {
   entries=()

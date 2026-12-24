@@ -27,7 +27,7 @@ mg_diff::helper_files() {
   for ((i = 0; i < ${#queue[@]}; i++)); do
     [[ -f "${queue[i]}" ]] || continue
     while IFS= read -r name; do
-      [[ -f "scripts/lib/$name" && "$seen" != *" $name "* ]] || continue
+      [[ "$seen" != *" $name "* ]] || continue
       seen+="$name "
       queue+=("scripts/lib/$name")
       printf 'scripts/lib/%s\n' "$name"

@@ -120,7 +120,7 @@ after_edit_of() (
   cd "$repo" || exit 1
   DIFF_BASE="$(git rev-parse HEAD)"
   export DIFF_BASE GITHUB_EVENT_NAME=merge_group
-  printf '2\n' >>"$1"
+  if [[ "${2:-}" == delete ]]; then rm "$1"; else printf '2\n' >>"$1"; fi
   git_test_config "$repo" commit -q -a -m "edit $1"
   mg_diff::load
   mg_diff::run_gate demo "demo input" '^docs/adr/' echo ran scripts/check-demo.sh
@@ -134,6 +134,12 @@ for helper in scan.awk rows.sh rows.jq; do
     bad "a changed $helper runs the gate of the checker that reads it" "$out"
   fi
 done
+out="$(after_edit_of scripts/lib/scan.awk delete)"
+if [[ "$out" == $'ran scripts/check-demo.sh\nchanged' ]]; then
+  ok "a deleted program runs the gate of the checker that still names it"
+else
+  bad "a deleted program runs the gate of the checker that still names it" "$out"
+fi
 out="$(after_edit_of scripts/lib/unread.awk)"
 if [[ "$out" == *"skipping demo on merge_group."*$'\nunchanged' ]]; then
   ok "a changed file that the checker does not read leaves its gate skipped"
