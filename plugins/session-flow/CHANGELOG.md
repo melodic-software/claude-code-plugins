@@ -40,6 +40,8 @@
 
 - The hook launcher `exec-bash.mjs` reads the program that lists the parts of a Bash command from its own file. The hooks of this plugin behave the same.
 
+- A collection run reads the diagnostics of earlier runs once instead of twice before it reads the sources.
+
 ## [11.16.0] - 2026-12-24
 
 ### Added

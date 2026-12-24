@@ -44,6 +44,8 @@ All notable changes to the `guardrails` plugin are documented here. Format follo
 
 - The `block-remote-exec` and `block-semicolon-chain` guards share one command reader and check long commands faster.
 
+- The recursive-delete guard reads long PowerShell commands in less time, with the largest gain on long runs of plain characters, and the check for shallow or partial local clones starts fewer git processes. What the guards allow and refuse does not change.
+
 ### Removed
 
 - `lib/powershell/ps-command.sh`: `ps::write_bypass` and the helpers only it used. No hook called them.
