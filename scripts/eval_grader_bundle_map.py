@@ -53,16 +53,56 @@ def load_bundle_map(root: Path) -> dict[str, str]:
     return dest_to_src
 
 
-def strip_generated_banner(text: str) -> str:
+def _is_banner_pair(lines: list[str], index: int) -> bool:
+    return (
+        len(lines) >= index + 2
+        and "GENERATED from " in lines[index]
+        and "edit the canonical source" in lines[index + 1]
+    )
+
+
+def _strip_markdown_banner(lines: list[str]) -> str:
+    if lines[0].rstrip("\r\n") == "---":
+        close = next(
+            (i for i in range(1, len(lines)) if lines[i].rstrip("\r\n") == "---"),
+            None,
+        )
+        if close is not None:
+            banner_at = close + 1
+            if (
+                banner_at < len(lines)
+                and lines[banner_at] in ("\n", "\r\n")
+                and _is_banner_pair(lines, banner_at + 1)
+            ):
+                return "".join(lines[:banner_at] + lines[banner_at + 3 :])
+            if _is_banner_pair(lines, banner_at):
+                return "".join(lines[:banner_at] + lines[banner_at + 2 :])
+    if _is_banner_pair(lines, 0):
+        drop = 3 if len(lines) >= 3 and lines[2] in ("\n", "\r\n") else 2
+        return "".join(lines[drop:])
+    return "".join(lines)
+
+
+def strip_generated_banner(text: str, rel_path: str = "") -> str:
     lines = text.splitlines(keepends=True)
     if not lines:
         return text
+    suffix = Path(rel_path).suffix.lower()
+    if suffix == ".json":
+        return text
+    if suffix == ".md":
+        return _strip_markdown_banner(lines)
+    if suffix == ".html":
+        start = 1 if lines[0].lower().startswith("<!doctype ") else 0
+        if _is_banner_pair(lines, start):
+            return "".join(lines[:start] + lines[start + 2 :])
+        return text
+    if suffix == ".css":
+        if _is_banner_pair(lines, 0):
+            return "".join(lines[2:])
+        return text
     start = 1 if lines[0].startswith("#!") else 0
-    if (
-        len(lines) >= start + 2
-        and "GENERATED from " in lines[start]
-        and "edit the canonical source" in lines[start + 1]
-    ):
+    if _is_banner_pair(lines, start):
         return "".join(lines[:start] + lines[start + 2 :])
     return text
 
@@ -82,11 +122,11 @@ def is_unchanged_migrated_copy(
             return False
         head_text = head_file.read_text(encoding="utf-8", errors="replace")
     else:
-        head_raw = run_git(
-            check.root, ["show", f"HEAD:{check.canonical}"], check=False
-        )
+        head_raw = run_git(check.root, ["show", f"HEAD:{check.canonical}"], check=False)
         if not head_raw:
             return False
         head_text = head_raw.decode("utf-8", errors="replace")
-    base_text = strip_generated_banner(base_raw.decode("utf-8", errors="replace"))
+    base_text = strip_generated_banner(
+        base_raw.decode("utf-8", errors="replace"), check.dest
+    )
     return base_text == head_text
