@@ -90,7 +90,7 @@ def with_restates(data):
     return data
 
 
-def page_event(seq, qid, kind, text="", **extra):
+def page_event(seq: int, qid: str | None, kind: str, text: str = "", **extra: Any):
     event = {
         "seq": seq,
         "id": qid,
@@ -160,7 +160,7 @@ class DirCase(unittest.TestCase):
     def rp(self, *args, env=None):
         return run_round(self.dir, *args, env=env)
 
-    def ok(self, *args):
+    def ok(self, *args: str) -> str:
         rc, out, err = self.rp(*args)
         self.assertEqual(rc, 0, out + err)
         return out
@@ -168,7 +168,7 @@ class DirCase(unittest.TestCase):
     def assert_valid(self):
         self.ok("validate")
 
-    def import_fresh(self, ledger):
+    def import_fresh(self, ledger: Path) -> Path:
         fresh = self.tmp / "fresh"
         fresh.mkdir()
         rc, out, err = run_round(fresh, "import-ledger", "--ledger", str(ledger))
@@ -2827,7 +2827,7 @@ class TestRecordTerminalHedged(DirCase):
 
 
 class TestReplyResolution(DirCase):
-    def answer(self, kind, seq=1, text="YES I AGREE"):
+    def answer(self, kind: str, seq: int = 1, text: str = "YES I AGREE"):
         self.write_events(
             [page_event(seq, "Q1", kind, text, at="2999-01-01T00:00:00Z")]
         )
@@ -4375,14 +4375,14 @@ class TestSupersedeResolve(DirCase):
             if x.lstrip("- ").startswith(f"Q{n}")
         )
 
-    def resolution(self, n):
+    def resolution(self, n: int):
         return self.row(n).split("|", 4)[4].strip()
 
-    def write_rows(self, *rows, tail=TAIL):
+    def write_rows(self, *rows: str, tail: str = TAIL) -> None:
         text = self.HEAD + "".join(f"- {row}\n" for row in rows) + tail
         self.ledger.write_text(text, encoding="utf-8")
 
-    def assert_restores(self, q):
+    def assert_restores(self, q: str) -> None:
         before = self.ledger.read_bytes()
         self.edit("supersede", q, "--proposes", "x")
         self.edit("resolve", q, "restore")
@@ -5718,12 +5718,12 @@ NEW_STANDARD = [
 
 
 class ShowCase(unittest.TestCase):
-    def show(self, level, path=ROUND_FULL, *links):
+    def show(self, level: str, path: Path = ROUND_FULL, *links: str) -> bytes:
         rc, out, err = run_bytes("show", "--level", level, *links, str(path))
         self.assertEqual(rc, 0, err)
         return out
 
-    def show_text(self, level, text, *links):
+    def show_text(self, level: str, text: str, *links: str) -> str:
         with tempfile.TemporaryDirectory(prefix="iv-show-") as tmp:
             path = Path(tmp) / "round-3.md"
             path.write_bytes(text.encode("utf-8"))

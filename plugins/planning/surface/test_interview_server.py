@@ -187,12 +187,12 @@ class ServerCase(unittest.TestCase):
         code, raw, _ = request(self.port, "POST", path, body=body, headers=h)
         return code, json.loads(raw) if raw else {}
 
-    def saved(self, body):
+    def saved(self, body: dict[str, Any]) -> dict[str, Any]:
         code, data = self.post(body)
         self.assertEqual(code, 200, data)
         return data
 
-    def ensured(self, *extra):
+    def ensured(self, *extra: str) -> subprocess.CompletedProcess[str]:
         p = ensure_running(self.dir, *extra, env=self.env)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         return p
