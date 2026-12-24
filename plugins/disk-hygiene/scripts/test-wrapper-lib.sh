@@ -35,7 +35,7 @@ test_wrapper::python_file_to() {
 }
 
 test_wrapper::run_unittests() {
-  local engine="$1" floor="" interpreter="" floor_check="" test_file python_file
+  local engine="$1" floor="" interpreter="" floor_check="" test_file
   shift
   test_wrapper::floor_to floor "$engine"
   if [[ -z "$floor" ]]; then
@@ -53,7 +53,6 @@ test_wrapper::run_unittests() {
     exit 0
   }
   for test_file in "$@"; do
-    test_wrapper::python_file_to python_file "$test_file"
-    "$interpreter" -m unittest -v "$python_file"
+    (cd "$(dirname "$test_file")" && "$interpreter" -m unittest -v "$(basename "$test_file")")
   done
 }

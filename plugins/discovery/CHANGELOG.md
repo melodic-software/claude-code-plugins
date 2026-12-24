@@ -25,6 +25,8 @@
 
 - The bundled ecosystem-resolution reference names `automation.json#conventions.ecosystems.<ecosystem>` as the team record ahead of `docs/conventions/ecosystems/<ecosystem>.yaml`.
 
+- Use the shared bounded stdin reader (`lib/hook-stdin-bounded.mjs`) with explicit timeout kind, timeout length, and byte cap (`#23079`).
+
 ### Removed
 
 - The turns-to-complete check no longer reads `SESSION_SETTINGS_FILE`, which only the retired

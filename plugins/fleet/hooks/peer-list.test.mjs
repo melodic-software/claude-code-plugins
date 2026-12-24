@@ -718,6 +718,8 @@ test('entry: writes one SessionStart additionalContext document, or nothing, and
     assert.match(doc.hookSpecificOutput.additionalContext, /: 0b0b0b0b background idle /)
     const garbage = spawnSync(process.execPath, [join(here, 'peer-list.mjs')], { input: 'not json', env: { ...env, CLAUDE_CODE_EXECPATH: stub }, encoding: 'utf8', timeout: 20000 })
     assert.deepEqual([garbage.status, garbage.stdout], [0, ''])
+    const oversized = spawnSync(process.execPath, [join(here, 'peer-list.mjs')], { input: ' '.repeat(2 * 1024 * 1024 + 16), env: { ...env, CLAUDE_CODE_EXECPATH: stub }, encoding: 'utf8', timeout: 20000 })
+    assert.deepEqual([oversized.status, oversized.stdout, oversized.stderr], [0, '', ''])
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

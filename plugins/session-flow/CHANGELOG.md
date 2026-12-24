@@ -42,6 +42,8 @@
 
 - A collection run reads the diagnostics of earlier runs once instead of twice before it reads the sources.
 
+- Use the shared bounded stdin reader (`lib/hook-stdin-bounded.mjs`) with explicit timeout kind, timeout length, and byte cap (`#23079`).
+
 ## [11.16.0] - 2026-12-24
 
 ### Added

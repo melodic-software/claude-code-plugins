@@ -9,6 +9,8 @@ All notable changes to the `fleet` plugin are documented here. Format follows
 
 - The auto mode link carries the current title of the permission modes section it opens.
 
+- Use the shared bounded stdin reader (`lib/hook-stdin-bounded.mjs`) with explicit timeout kind, timeout length, and byte cap (`#23079`).
+
 ### Removed
 
 - **Breaking:** `/fleet:reach` no longer starts a turn or session in a plugin profile, because the
