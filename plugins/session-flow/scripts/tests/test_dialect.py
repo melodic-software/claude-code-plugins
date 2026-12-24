@@ -104,15 +104,6 @@ def test_quoted_code_blockquote_and_path_text_keeps_its_spelling(
     assert dialect.americanize(quoted) == (quoted, [])
 
 
-def count_typos_runs(monkeypatch: pytest.MonkeyPatch) -> list[tuple]:
-    calls = []
-    real = dialect.subprocess.run
-    monkeypatch.setattr(
-        dialect.subprocess, "run", lambda *a, **k: calls.append(a) or real(*a, **k)
-    )
-    return calls
-
-
 def test_americanize_all_matches_one_call_per_text_with_one_typos_run(
     stub_path, monkeypatch
 ):
@@ -125,7 +116,11 @@ def test_americanize_all_matches_one_call_per_text_with_one_typos_run(
         f"Last {UK_COLOR}, {UK_MODELED}.",
     ]
     one_by_one = [dialect.americanize(text) for text in texts]
-    calls = count_typos_runs(monkeypatch)
+    calls = []
+    real = dialect.subprocess.run
+    monkeypatch.setattr(
+        dialect.subprocess, "run", lambda *a, **k: calls.append(a) or real(*a, **k)
+    )
     assert dialect.americanize_all(texts) == one_by_one
     assert len(calls) == 1
     assert one_by_one[1] == (
@@ -146,7 +141,11 @@ def test_americanize_all_keeps_a_directive_from_reaching_the_next_text(
 ):
     monkeypatch.setenv("PATH", stub_path)
     texts = [f"Notes\n{IGNORE_NEXT}", f"We {UK_COLOR} it."]
-    calls = count_typos_runs(monkeypatch)
+    calls = []
+    real = dialect.subprocess.run
+    monkeypatch.setattr(
+        dialect.subprocess, "run", lambda *a, **k: calls.append(a) or real(*a, **k)
+    )
     assert dialect.americanize_all(texts) == [
         (texts[0], []),
         ("We color it.", [(UK_COLOR, "color")]),

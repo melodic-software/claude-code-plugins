@@ -3,9 +3,8 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from collections.abc import Mapping
 from pathlib import Path
-
-import pytest
 
 SCRIPT = Path(__file__).parents[1] / "parse_transcript.py"
 SESSION_ID = "test-session"
@@ -37,12 +36,14 @@ def _run_with_event(tmp_path: Path, event: dict) -> dict:
     return json.loads(result.stdout)["data"]
 
 
-def _tool_event(*calls: tuple[str, dict], cwd: str | None = None) -> dict:
+def _tool_event(
+    *calls: tuple[str, Mapping[str, object]], cwd: str | None = None
+) -> dict[str, object]:
     content = [
         {"type": "tool_use", "name": name, "id": f"t{n}", "input": tool_input}
         for n, (name, tool_input) in enumerate(calls)
     ]
-    event = {
+    event: dict[str, object] = {
         "type": "assistant",
         "timestamp": "2026-03-23T18:00:00Z",
         "message": {
@@ -622,19 +623,7 @@ def test_multi_session_subagent_per_session_tagging(tmp_path):
     assert "sid-b" in sids_seen
 
 
-@pytest.mark.parametrize(
-    ("directory", "previous"),
-    [
-        pytest.param(
-            "work-notes/test-slug/journal", f"journal/{ALPHA}", id="journal-layout"
-        ),
-        pytest.param(".claude/handoffs", ALPHA, id="flat-layout"),
-        pytest.param(
-            ".work/handoffs", f".work/handoffs/{ALPHA}", id="prefixed-pointer"
-        ),
-    ],
-)
-def test_chain_from_walks_handoff_pointers(tmp_path, directory, previous):
+def _assert_chain_walks_pointer(tmp_path: Path, directory: str, previous: str) -> None:
     handoffs = tmp_path / directory
     _write_handoff(handoffs, ALPHA, "sid-oldest")
     beta = _write_handoff(handoffs, BETA, "sid-middle", previous)
@@ -644,6 +633,20 @@ def test_chain_from_walks_handoff_pointers(tmp_path, directory, previous):
     sids = [s["id"] for s in output["sessions"]]
     assert "sid-middle" in sids
     assert "sid-oldest" in sids
+
+
+def test_chain_from_walks_handoff_pointers(tmp_path):
+    _assert_chain_walks_pointer(
+        tmp_path, "work-notes/test-slug/journal", f"journal/{ALPHA}"
+    )
+
+
+def test_chain_from_walks_flat_layout_pointers(tmp_path):
+    _assert_chain_walks_pointer(tmp_path, ".claude/handoffs", ALPHA)
+
+
+def test_chain_from_resolves_prefixed_pointer_by_basename(tmp_path):
+    _assert_chain_walks_pointer(tmp_path, ".work/handoffs", f".work/handoffs/{ALPHA}")
 
 
 def test_chain_from_with_current_session_prepend(tmp_path):
