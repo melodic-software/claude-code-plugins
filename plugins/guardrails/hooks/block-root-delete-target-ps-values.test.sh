@@ -81,7 +81,7 @@ $x="$env:TEMP\a"; Get-Item C:\ -ov x; Remove-Item $x -Recurse
 $x="$env:TEMP\a"; Get-Item C:\ -OutV:x; Remove-Item $x -Recurse
 $x="$env:TEMP\a"; Write-Output C:\Users -pv x | Out-Null; Remove-Item $x -Recurse
 $x='C'; $x+=':\Users'; Remove-Item $x -Recurse -Force
-$x='sub'; $x+='\..\..\..\Documents'; Remove-Item $x -Recurse -Force
+$x='sub'; $x+='\..\..\Documents'; Remove-Item $x -Recurse -Force
 $x="$env:TEMP\a"; $global:x='C:\Users'; Remove-Item $x -Recurse -Force
 $x="$env:TEMP\a"; $script:x='C:\Users'; Remove-Item $x -Recurse -Force
 $x="$env:TEMP\a"; ${global:x}='C:\Users'; Remove-Item $x -Recurse -Force
