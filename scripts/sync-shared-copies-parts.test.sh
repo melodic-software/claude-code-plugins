@@ -55,6 +55,25 @@ LAST_OUTPUT="$(run --check)"
 expect "parts of a canonical with no copy are rejected" 2 $? "$LAST_OUTPUT"
 assert_output_contains "the rejection says to delete the rows" "Delete its rows."
 
+printf 'lib/esc.mjs lib/gone.mjs\n' >"$root/$parts"
+LAST_OUTPUT="$(run --check)"
+expect "a part that does not exist is rejected" 2 $? "$LAST_OUTPUT"
+assert_output_contains "the rejection names the parts list and the missing part" "error: $parts: part lib/gone.mjs does not exist."
+
+printf 'lib/esc.mjs lib/esc-rules.mjs\nlib/esc.mjs lib/esc-rules.mjs\n' >"$root/$parts"
+LAST_OUTPUT="$(run --check)"
+expect "a part with two rows is rejected" 2 $? "$LAST_OUTPUT"
+assert_output_contains "the rejection names the parts list and the repeated part" "error: $parts: part lib/esc-rules.mjs has two rows."
+
+printf 'export const deep = 1;\n' >"$root/lib/esc-deep.mjs"
+printf 'lib/esc.mjs lib/esc-rules.mjs\nlib/esc-rules.mjs lib/esc-deep.mjs\n' >"$root/$parts"
+LAST_OUTPUT="$(run --check)"
+expect "a part of a part is rejected" 2 $? "$LAST_OUTPUT"
+assert_output_contains "the rejection says which canonical takes the part" "List them as parts of lib/esc.mjs."
+printf 'lib/esc.mjs lib/esc-rules.mjs\nlib/esc.mjs lib/esc-deep.mjs\n' >"$root/$parts"
+out="$(run)"
+expect "listing the part under the canonical clears the rejection" 0 $? "$out"
+
 fixture_tree::build root --sut sync-shared-copies.sh --label shared-copy-parts-live || exit 2
 mkdir -p "$root/lib" "$root/plugins/fresh"
 cp "$SELF_DIR/shared-copy-parts.txt" "$root/$parts"
