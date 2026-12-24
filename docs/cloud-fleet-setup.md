@@ -30,13 +30,11 @@ Cloud environments are account-scoped and repo-agnostic, and each environment's 
 result is cached as a filesystem snapshot (the "warm boot": later sessions boot from the
 snapshot; when it rebuilds is in
 [Environment caching](https://code.claude.com/docs/en/cloud-environments#environment-caching)).
-So the fleet uses **one shared environment** whose toolchain-only setup script in
-`melodic-software/standards` (`components/cloud-environment/setup.sh`) installs the static
-toolchains the repos pin, inside the cache-build limit in the
-[script requirements](https://code.claude.com/docs/en/cloud-environments#script-requirements):
-.NET SDK and Node at whatever the checked-out repo pins, with fleet fallbacks for whichever of
-those two lanes the repo does not pin, plus `gh`, `shfmt`, PowerShell, `vault-exec`, and
-`pages-publish`. Repositories ship no `.claude/settings.json` or `.claude/cloud-bootstrap.sh`.
+So the fleet uses **one shared environment** whose toolchain-only setup script, the
+[`cloud-environment` component in standards](https://github.com/melodic-software/standards/blob/main/components/cloud-environment/README.md),
+installs the static toolchains the repos pin, inside the cache-build limit in the
+[script requirements](https://code.claude.com/docs/en/cloud-environments#script-requirements).
+Repositories ship no `.claude/settings.json` or `.claude/cloud-bootstrap.sh`.
 
 ## Fleet toolchain inventory (2026-09-14)
 
@@ -121,40 +119,11 @@ than a separate named environment (see
   and [network secrets](https://code.claude.com/docs/en/cloud-environments#add-network-secrets).
   `gh`/git auth comes from the
   [GitHub proxy](https://code.claude.com/docs/en/cloud-environments#github-proxy).
-- **Setup script**: paste only the three-line bootstrap below. The real script is the
-  [`cloud-environment` component in standards](https://github.com/melodic-software/standards/blob/main/components/cloud-environment/setup.sh)
-  (standards is the org baseline SSOT and is public, so the raw fetch needs no credentials and
-  `raw.githubusercontent.com` is on the default allowlist). Edits to what environments install
-  land there by reviewed PR, never by hand-editing this account-scoped UI field.
-
-```bash
-#!/bin/bash
-curl -fsSL https://raw.githubusercontent.com/melodic-software/standards/main/components/cloud-environment/setup.sh \
-  -o /tmp/melodic-env-setup.sh && bash /tmp/melodic-env-setup.sh
-exit 0
-```
-
-What the canonical script does (details and lifecycle in the
-[component README](https://github.com/melodic-software/standards/blob/main/components/cloud-environment/README.md)):
-parallel tracks install `gh` (the pinned, checksum-verified `linux_amd64` release tarball from
-`github.com/cli/cli`, at the same version and SHA-256 the CI runner image and dotfiles' mise pin
-carry, because Ubuntu's archive `gh` is years stale), `shfmt`, PowerShell (apt), the .NET SDK into
-`/opt/dotnet`, Node via the VM's nvm, `vault-exec`, and `pages-publish`. When the checked-out repo
-pins a version in `global.json` or `.node-version`, that pin replaces the matching fleet fallback
-for this cache build rather than unioning with it, so a repo that pins one .NET SDK does not also
-receive the other fallback SDK. The fleet pins cover whichever of those two the repo does not pin.
-The script installs zero marketplace plugins, writes no `~/.claude/settings.json`, and calls no
-per-repo bootstrap script.
-Every step logs with a timestamp to
-`/var/log/melodic-env-setup.log`, and `/opt/melodic-env-setup.done` (version + timestamp) is
-written strictly last, so a missing stamp is the signature of an interrupted cache build
-([#2654](https://github.com/melodic-software/claude-code-plugins/issues/2654) Blocker 2), fixed
-by forcing a rebuild.
-
-Lifecycle caveat: a merged component change does **not** reach existing environments on its own:
-the snapshot rebuilds only on the events in
-[Environment caching](https://code.claude.com/docs/en/cloud-environments#environment-caching), so
-after a standards bump, force a rebuild with any trivial edit to the script field.
+- **Setup script**: paste the
+  [bootstrap](https://github.com/melodic-software/standards/blob/main/components/cloud-environment/README.md#bootstrap-paste-into-the-environments-setup-script-field)
+  from the same standards page, which also says what the script installs, where it logs, what its
+  completion stamp means, and when a merged change reaches an existing environment. Edits to what
+  environments install land there by reviewed PR, never by hand-editing this account-scoped UI field.
 
 **Connectors** (account owner, once per account): add the ones listed in
 [cloud-sessions.md](cloud-sessions.md#documentation-and-search-connectors), under its cost rule.
