@@ -21,7 +21,7 @@ import threading
 import time
 import unittest
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from pathlib import Path
 from re import Pattern
 from typing import Any
@@ -1137,6 +1137,7 @@ PRODUCED_RUN: dict[str, Any] = json.loads(
     .read_text(encoding="utf-8")
 )
 COMPLETED_RUN = dict(PRODUCED_RUN, result="### Checkpoint findings\n\nok")
+FAILED_RUN = json.dumps(dict(COMPLETED_RUN, is_error=True, result="API Error"))
 MANIFEST_USER_CONFIG: dict[str, Any] = json.loads(
     (observer._PLUGIN_DIR / ".claude-plugin" / "plugin.json").read_text(
         encoding="utf-8"
@@ -1165,6 +1166,10 @@ def read_json(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def line_count(path: Path) -> int:
+    return len(path.read_text(encoding="utf-8").splitlines())
+
+
 def ready_observer(tmp: Path, lines: int = 1, **overrides: Any) -> Any:
     ob = make_observer(tmp, analysis=True, **overrides)
     ob.obs_path.write_text('{"t":"user"}\n' * lines, encoding="utf-8")
@@ -1177,7 +1182,7 @@ def without_at(run: dict) -> dict:
 
 @contextlib.contextmanager
 def fake_analysis_run(
-    captured: dict[str, Any],
+    captured: dict,
     version: tuple[int, int, int] | None = (2, 1, 259),
     stdout: str | None = None,
     on_run: Callable[[], None] | None = None,
@@ -1218,6 +1223,15 @@ def fake_analysis_run(
         finally:
             observer._find_claude, observer.subprocess.run = saved_find, saved_run
             claude_cli._CLAUDE_VERSION_CACHE = saved_version
+
+
+@contextlib.contextmanager
+def fake_uncaptured_run(
+    stdout: str | None = None,
+    on_run: Callable[[], None] | None = None,
+) -> Generator[None]:
+    with fake_analysis_run({}, stdout=stdout, on_run=on_run):
+        yield
 
 
 class LedgerAndRetention(unittest.TestCase):
@@ -1355,7 +1369,7 @@ class LedgerAndRetention(unittest.TestCase):
             ({"effort": "high"}, "high"),
         ):
             with tempfile.TemporaryDirectory() as d:
-                ob = ready_observer(Path(d), session_id="ef", **overrides)
+                ob = ready_observer(Path(d), lines=1, session_id="ef", **overrides)
                 captured: dict = {}
                 with (
                     mock.patch.dict(os.environ, {"CLAUDE_CODE_EFFORT_LEVEL": "max"}),
@@ -1593,22 +1607,16 @@ class OneShotRun(unittest.TestCase):
             captured: dict = {}
 
             def count():
-                obs_lines.append(
-                    len(ob.obs_path.read_text(encoding="utf-8").splitlines())
-                )
+                obs_lines.append(line_count(ob.obs_path))
 
             with fake_analysis_run(captured, on_run=count):
                 ob.run()
-                unchanged = make_observer(
-                    tmp, analysis=True, session_id="re", min_lines=3
-                )
-                unchanged.run()
+                make_observer(tmp, analysis=True, session_id="re", min_lines=3).run()
                 self.assertEqual(1, captured["runs"], "no growth: no second analysis")
                 self.assertEqual("analyzed", read_json(ob.status_path)["state"])
                 with ob.transcript.open("a", encoding="utf-8") as f:
                     f.write(USER_RECORD)
-                grown = make_observer(tmp, analysis=True, session_id="re", min_lines=3)
-                grown.run()
+                make_observer(tmp, analysis=True, session_id="re", min_lines=3).run()
             self.assertEqual(2, captured["runs"])
             self.assertEqual([5, 1], obs_lines, "the follow-up saw only the new line")
             text = ledger_of(ob).read_text(encoding="utf-8")
@@ -1642,7 +1650,6 @@ class OneShotRun(unittest.TestCase):
             self.assertIsNotNone(ledger_of(ob))
 
     def test_failed_analysis_of_an_unchanged_span_is_retried_once(self):
-        failed = json.dumps(dict(COMPLETED_RUN, is_error=True, result="API Error"))
         with tempfile.TemporaryDirectory() as d:
             tmp = Path(d)
             ob = make_observer(tmp, analysis=True, session_id="flaky")
@@ -1650,7 +1657,7 @@ class OneShotRun(unittest.TestCase):
             captured: dict = {}
             states = []
             for _ in range(3):
-                with fake_analysis_run(captured, stdout=failed):
+                with fake_analysis_run(captured, stdout=FAILED_RUN):
                     make_observer(tmp, analysis=True, session_id="flaky").run()
                 status = read_json(ob.status_path)
                 states.append((status["state"], status["failed_attempts"]))
@@ -1658,22 +1665,19 @@ class OneShotRun(unittest.TestCase):
             self.assertEqual(
                 [("retained", 1), ("retained", 2), ("retained", 2)], states
             )
-            self.assertEqual(
-                3, len(ob.obs_path.read_text(encoding="utf-8").splitlines())
-            )
+            self.assertEqual(3, line_count(ob.obs_path))
 
     def test_retry_over_retained_observations_can_succeed(self):
-        failed = json.dumps(dict(COMPLETED_RUN, is_error=True, result="API Error"))
         with tempfile.TemporaryDirectory() as d:
             tmp = Path(d)
             ob = make_observer(tmp, analysis=True, session_id="heal")
             ob.transcript.write_text(USER_RECORD * 3, encoding="utf-8")
-            with fake_analysis_run({}, stdout=failed):
+            with fake_analysis_run({}, stdout=FAILED_RUN):
                 ob.run()
             seen: list[int] = []
 
             def count():
-                seen.append(len(ob.obs_path.read_text(encoding="utf-8").splitlines()))
+                seen.append(line_count(ob.obs_path))
 
             with fake_analysis_run({}, on_run=count):
                 make_observer(tmp, analysis=True, session_id="heal").run()
@@ -1692,9 +1696,7 @@ class OneShotRun(unittest.TestCase):
             with fake_analysis_run(captured):
                 self.assertEqual(0, ob.run())
             self.assertNotIn("cmd", captured)
-            self.assertEqual(
-                2, len(ob.obs_path.read_text(encoding="utf-8").splitlines())
-            )
+            self.assertEqual(2, line_count(ob.obs_path))
             self.assertEqual("collected", read_json(ob.status_path)["state"])
             self.assertIsNone(ledger_of(ob))
 
@@ -1707,9 +1709,7 @@ class OneShotRun(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertTrue(ob._distill())
-            self.assertEqual(
-                2, len(ob.obs_path.read_text(encoding="utf-8").splitlines())
-            )
+            self.assertEqual(2, line_count(ob.obs_path))
             self.assertEqual(
                 ob.transcript.stat().st_size, read_json(ob.status_path)["byte_offset"]
             )

@@ -15,7 +15,7 @@ from test_observer import (
     COMPLETED_RUN,
     MANIFEST_USER_CONFIG,
     PRODUCED_RUN,
-    fake_analysis_run,
+    fake_uncaptured_run,
     make_observer,
     observer,
     read_json,
@@ -37,7 +37,7 @@ def parse_usage_log_record(log_text: str) -> dict[str, Any]:
 
 class ObserverEffortAndTimeoutTelemetry(unittest.TestCase):
     def analyze(self, ob: Any, expected: bool, **fake: Any) -> dict[str, Any]:
-        with fake_analysis_run({}, **fake):
+        with fake_uncaptured_run(**fake):
             self.assertIs(ob._run_analysis(), expected)
         (run,) = read_json(ob.status_path)["analysis_runs"]
         return run
