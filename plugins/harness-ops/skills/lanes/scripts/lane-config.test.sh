@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# test-scope: plugins/harness-ops/skills/lanes/scripts/lane-launcher.sh plugins/harness-ops/skills/lanes/scripts/lib/lane-common.sh plugins/harness-ops/skills/lanes/scripts/lib/cli-probe.sh plugins/harness-ops/lib/plugin-data.sh plugins/harness-ops/lib/gh.sh
+# test-scope: plugins/harness-ops/skills/lanes/scripts/lib/lane-config.sh plugins/harness-ops/skills/lanes/scripts/lane-launcher.sh plugins/harness-ops/skills/lanes/scripts/lib/lane-common.sh plugins/harness-ops/skills/lanes/scripts/lib/cli-probe.sh plugins/harness-ops/lib/plugin-data.sh plugins/harness-ops/lib/gh.sh
 
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-LAUNCHER="$SCRIPT_DIR/../lane-launcher.sh"
+LAUNCHER="$SCRIPT_DIR/lane-launcher.sh"
 TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 export CLAUDE_PLUGIN_DATA="$TMP/harness-ops-test-data"
 
 # shellcheck source=plugins/harness-ops/lib/test-helpers.sh
-source "${SCRIPT_DIR%/*/*/*/*}/lib/test-helpers.sh"
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 fail() {
   CASE_NUM=$((CASE_NUM + 1))
   printf 'FAIL: [%d] %s\n      expected: %q\n      got:      %q\n' "$CASE_NUM" "$1" "$2" "$3" >&2
