@@ -10,7 +10,7 @@ import sys
 import threading
 import time
 import urllib.parse
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
 if str(HERE := Path(__file__).resolve().parent) not in sys.path:
@@ -262,7 +262,7 @@ class Handler(BaseHTTPRequestHandler):
         self.do_GET()
 
 
-class Server(ThreadingHTTPServer):
+class Server(session_bridge.ControlServer):
     daemon_threads = True
     allow_reuse_address = False
 
