@@ -160,12 +160,14 @@ rt_convention_value() {
 }
 
 rt_standards_file() {
-  local repository
   if [[ "${RT__STD_FOR:-}" != "$1|$2" ]]; then
     RT__STD_FOR="$1|$2" RT__STD_FILE=""
-    repository="$(rt_convention_value "$1" source-control.yaml standards_repository)"
-    RT__STD_DIR="$(standards_checkout "$repository")" &&
-      rt__read_standards_file "$RT__STD_DIR" "$2" "$repository"
+    if ! read_work_tree_org_name "$1"; then
+      printf '%s: %s in %s was not read, so this check lacks the organization configuration: %s.\n' \
+        "${RT_PLUGIN:-lint}" "$ORG_NAMED_IN" "$(printf '%q' "$1")" "$(org_unread_name_cause)" >&2
+    elif RT__STD_DIR="$(standards_checkout "$ORG_REPOSITORY")"; then
+      rt__read_standards_file "$RT__STD_DIR" "$2" "$ORG_REPOSITORY"
+    fi
   fi
   RT_STANDARDS_FILE="$RT__STD_FILE"
   [[ -n "$RT_STANDARDS_FILE" ]]
@@ -208,7 +210,7 @@ rt__read_standards_file() {
 }
 
 rt__standards_note() {
-  printf '%s: %s at %s of %s was not read, so this check ran without the organization configuration: %s. An edited or copied file there is not a fix: only that branch is read.\n' \
+  printf '%s: %s at %s of %s was not read, so this check lacks the organization configuration: %s. An edited or copied file there is not a fix: only that branch is read.\n' \
     "${RT_PLUGIN:-lint}" "$2" "${3#refs/remotes/}" "$(printf '%q' "$1")" "$4" >&2
 }
 
