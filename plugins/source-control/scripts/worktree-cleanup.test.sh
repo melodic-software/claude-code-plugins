@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/source-control/lefthook/lib/automation-conventions-query.jq
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
@@ -825,14 +826,14 @@ python3 -I - "$SCRIPT_DIR/lib" "$TEST_TMPDIR" <<'PY'
 import errno, sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
-import worktree_in_use
+import worktree_in_use_proc
 
 tmp = Path(sys.argv[2])
 proc_hex = tmp / "proc-hex" / "42" / "fdinfo"
 proc_hex.mkdir(parents=True)
 (proc_hex / "3").write_text("inotify wd:a ino:12ab sdev:800001 mask:fff\n", encoding="utf-8")
 inodes = set()
-worktree_in_use._scan_proc_inotify(tmp / "proc-hex" / "42", inodes)
+worktree_in_use_proc._scan_proc_inotify(tmp / "proc-hex" / "42", inodes)
 assert "8:1:4779" in inodes, f"hex wd:a missed: {inodes}"
 
 class _VanishingFdDir:
@@ -844,12 +845,8 @@ class _VanishingEntry:
     __truediv__ = lambda self, _o: _VanishingFdDir()
     is_dir = lambda self: False
 
-orig_access = worktree_in_use.os.access
-try:
-    worktree_in_use.os.access = lambda *_a, **_kw: True
-    assert worktree_in_use._scan_proc_fds(_VanishingEntry(), "/proc", True, set()) is None
-finally:
-    worktree_in_use.os.access = orig_access
+ctx = ("/proc", 0, False, set.add)
+assert worktree_in_use_proc._scan_proc_fds(_VanishingEntry(), ctx, True, set()) is None
 PY
 assert_exit "inotify hex wd and vanished /proc/<pid>/fd race handled cleanly" 0 "$?"
 
@@ -955,7 +952,7 @@ pdir.mkdir(parents=True)
     + b"\0sh\0-c\0cd '" + str(wt_sp3).encode() + b"' && ls\0/\0"
 )
 sp_paths: set[str] = set()
-worktree_in_use._scan_proc_cmdline(pdir, sp_paths)
+worktree_in_use._PROC_MOD._scan_proc_cmdline(pdir, sp_paths, worktree_in_use.add_path)
 assert "/" not in sp_paths
 rpt_sp = tmp / "proc-spaces.json"
 mk_rpt(rpt_sp, proc_paths=sorted(sp_paths))

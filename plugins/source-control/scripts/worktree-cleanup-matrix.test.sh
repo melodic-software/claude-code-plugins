@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/source-control/lefthook/lib/automation-conventions-query.jq
 # test-scope: plugins/source-control/scripts/worktree-cleanup.sh plugins/source-control/scripts/lib/worktree-cleanup-ops.sh plugins/source-control/scripts/lib/worktree-recovery-unregistered.sh plugins/source-control/scripts/worktree-reap.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -395,10 +396,8 @@ for pair in "m-open-pr:keep open-pr" "m-open-pr-unknown:keep pushed-unlanded"; d
 done
 
 FAIL_LW_SCRIPTS="$TEST_TMPDIR/fail-lw-scripts"
-mkdir -p "$FAIL_LW_SCRIPTS/lib" "$TEST_TMPDIR/lib"
-cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$SCRIPT_DIR/lib/landed-work-parallel.sh" "$FAIL_LW_SCRIPTS/lib/"
-cp -p "$SCRIPT_DIR/../lib/gh.sh" "$TEST_TMPDIR/lib/"
-cp -p "$SCRIPT_DIR/worktree-claim.sh" "$SCRIPT_DIR/worktree-root-resolve.sh" "$SCRIPT_DIR/worktree-root-legacy.sh" \
+mkdir -p "$FAIL_LW_SCRIPTS"
+cp -pR "$SCRIPT_DIR/lib" "$SCRIPT_DIR/worktree-claim.sh" "$SCRIPT_DIR/worktree-root-resolve.sh" "$SCRIPT_DIR/worktree-root-legacy.sh" \
   "$SCRIPT_DIR/worktree-include.sh" "$SCRIPT_DIR/worktree-held-files.sh" "$SCRIPT_DIR/reap-stale-plugin-records.sh" "$FAIL_LW_SCRIPTS/"
 printf '#!/usr/bin/env bash\nexit 1\n' >"$FAIL_LW_SCRIPTS/landed-work.sh"
 chmod +x "$FAIL_LW_SCRIPTS/landed-work.sh"

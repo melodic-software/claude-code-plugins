@@ -25,6 +25,7 @@ PINNED_PATTERNS=(
   'sk-(proj|svcacct|admin)-[A-Za-z0-9_-]{20,}'
   'sk-[A-Za-z0-9]{20,}'
   '-----BEGIN [A-Z ]*PRIVATE KEY-----'
+  'sk-ant-(oat|ort)[0-9]{2}-[A-Za-z0-9_-]{80,}'
 )
 assert_eq "prefilter: SECRET_PATTERNS match the list SECRET_NEEDLES was checked against (recheck the needles, then update this list)" \
   "$(printf '%s\n' "${PINNED_PATTERNS[@]}")" "$(printf '%s\n' "${SECRET_PATTERNS[@]}")"
@@ -42,6 +43,7 @@ NEEDLE_SAMPLES=(
   "sk""-admin-ab_cd-$(printf 'f%.0s' {1..14})"
   "$OPENAI_BARE_KEY"
   "-----BEGIN RSA ""PRIVATE KEY-----"
+  "sk""-ant-oat01-$(printf 'h%.0s' {1..80})"
 )
 for i in "${!SECRET_PATTERNS[@]}"; do
   if LC_ALL=C grep -qE -- "${SECRET_PATTERNS[i]}" < <(printf '%s' "${NEEDLE_SAMPLES[i]-}"); then

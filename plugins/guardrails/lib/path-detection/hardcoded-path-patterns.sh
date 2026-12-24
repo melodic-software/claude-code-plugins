@@ -1,7 +1,9 @@
 # shellcheck shell=bash
 
+hpp_patterns="${BASH_SOURCE[0]%/*}/machine-path-patterns.sh"
+[[ -f "$hpp_patterns" ]] || hpp_patterns="${BASH_SOURCE[0]%/*}/../../path-detection/machine-path-patterns.sh"
 # shellcheck source=machine-path-patterns.sh
-source "${BASH_SOURCE[0]%/*}/machine-path-patterns.sh"
+source "$hpp_patterns"
 
 hpp::prefilter() {
   HPP_GATE=grep HPP_GATE_ROOT=""

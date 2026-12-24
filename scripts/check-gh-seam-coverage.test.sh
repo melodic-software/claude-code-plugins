@@ -50,6 +50,12 @@ mk_tree() {
   done
   printf '#!/usr/bin/env bash\nsource "$(dirname "$0")/../lib/gh.sh"\ngh api user | jq .login\n' >"$dir/$P/seamed.sh"
   printf '#!/usr/bin/env bash\n# GENERATED from lib/gh.sh by scripts/sync-shared-copies.sh.\ngh api user\n' >"$dir/plugins/p/lib/gh.sh"
+  touch "$dir/plugins/p/lib/"{gh-reads.sh,yaml-subset.awk,resolve-convention-home.sh}
+  mkdir -p "$dir/$P/lib"
+  # shellcheck disable=SC2016 # literal script text
+  printf '. "${BASH_SOURCE[0]%%/*}/../../lib/gh.sh"\n' >"$dir/$P/lib/gh.sh"
+  # shellcheck disable=SC2016 # literal script text
+  printf '. "${BASH_SOURCE[0]%%/*}/gh.sh"\ngh api user\n' >"$dir/$P/lib/beside-seam.sh"
   for i in "$P/x.test.sh" "$P/fixtures/x.sh" plugins/p/evals/x.sh; do
     printf '#!/usr/bin/env bash\ngh api user\n' >"$dir/$i"
   done
@@ -86,13 +92,21 @@ run_case "a baseline entry whose file is gone is stale" 1 \
   "{ ls $P/flagged-*.sh; echo $P/gone.sh; } >$BASELINE" "STALE BASELINE: " "'$P/gone.sh'"
 
 run_case "a gh-reads.sh copy names each settings helper missing beside it" 1 \
-  "rm $P/flagged-*.sh; touch plugins/p/lib/gh-reads.sh" \
+  "rm $P/flagged-*.sh plugins/p/lib/yaml-subset.awk plugins/p/lib/resolve-convention-home.sh" \
   "plugins/p/lib/yaml-subset.awk: missing beside gh-reads.sh" \
   "plugins/p/lib/resolve-convention-home.sh: missing beside gh-reads.sh"
 
 run_case "a gh-reads.sh copy with both settings helpers beside it passes" 0 \
-  "rm $P/flagged-*.sh; touch plugins/p/lib/gh-reads.sh plugins/p/lib/yaml-subset.awk plugins/p/lib/resolve-convention-home.sh" \
+  "rm $P/flagged-*.sh" \
   "every gh call goes through lib/gh.sh"
+
+run_case "a lib/gh.sh copy without gh-reads.sh beside it is named" 1 \
+  "rm $P/flagged-*.sh plugins/p/lib/gh-reads.sh" \
+  "plugins/p/lib/gh-reads.sh: missing beside a copy of lib/gh.sh"
+
+run_case "a script beside a gh.sh that does not reach lib/gh.sh is named" 1 \
+  "rm $P/flagged-*.sh; echo ':' >$P/lib/gh.sh" \
+  "$P/lib/beside-seam.sh: calls gh without sourcing"
 
 run_case "a tree with no plugin shell file exits 2" 2 "rm -rf plugins" "no plugin shell file found"
 

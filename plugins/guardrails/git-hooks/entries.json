@@ -12,7 +12,14 @@
       "script": "commit-msg-convention.sh",
       "tools": [],
       "rewrites": false,
-      "assets": ["hooks/resolve-convention-pattern.sh", "hooks/yaml-subset.awk"]
+      "assets": [
+        "hooks/resolve-convention-pattern.sh",
+        "hooks/yaml-subset.awk",
+        "hooks/standards-checkout.sh",
+        "hooks/automation-conventions.sh",
+        "hooks/automation-conventions-query.jq",
+        "hooks/automation-conventions-query.mjs"
+      ]
     },
     {
       "name": "pre-commit-content",
@@ -31,7 +38,10 @@
         "hooks/hook-path.sh",
         "lib/secret-detection/secret-patterns.sh",
         "lib/path-detection/hardcoded-path-patterns.sh",
-        "lib/path-detection/machine-path-patterns.sh"
+        "lib/path-detection/machine-path-patterns.sh",
+        "hooks/automation-conventions.sh",
+        "hooks/automation-conventions-query.jq",
+        "hooks/automation-conventions-query.mjs"
       ]
     },
     {
@@ -51,7 +61,10 @@
         "hooks/hook-path.sh",
         "lib/secret-detection/secret-patterns.sh",
         "lib/path-detection/hardcoded-path-patterns.sh",
-        "lib/path-detection/machine-path-patterns.sh"
+        "lib/path-detection/machine-path-patterns.sh",
+        "hooks/automation-conventions.sh",
+        "hooks/automation-conventions-query.jq",
+        "hooks/automation-conventions-query.mjs"
       ]
     }
   ]
