@@ -24,11 +24,12 @@ fi
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
-for module in "$SCRIPT_DIR"/*.jq; do echo planted >"$TMP/${module##*/}"; done
+mkdir "$TMP/planted" && cd "$TMP/planted" || exit 2
+for module in "$SCRIPT_DIR"/*.jq; do echo planted >"${module##*/}"; done
 printf 'Stop\tbash a.sh\n# a comment\nPreToolUse\tbash guard.sh\nPostToolUse\tbash fmt.sh\n\nSessionStart\tbash never.sh\n' >"$TMP/enabled.tsv"
 
 run() {
-  out="$(cd "$TMP" && bash "$SCRIPT" "$@" 2>&1)"
+  out="$(bash "$SCRIPT" "$@" 2>&1)"
   rc=$?
 }
 
