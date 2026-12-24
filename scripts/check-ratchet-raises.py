@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Fail when a change raises a lint ceiling without an approval line.
+"""Fail when a change loosens a lint ratchet without an approval line.
 
 Compares .github/lint-ratchets.json in the checkout with the merge base of
 <base-ref> and HEAD. A ceiling that the base does not have was 0 there, so a new
-or renamed counter or file counts in full. Switching "break_glass" on is a raise
-of 1.
+or renamed counter or file counts in full. A removed counter, a changed "command"
+or "field", and switching "break_glass" on are each a raise of 1.
 
 A raise needs one more line in .github/approved-ceiling-raises.txt than the base
 has with the same counter and sum:
@@ -33,7 +33,12 @@ APPROVALS = ".github/approved-ceiling-raises.txt"
 APPROVAL = re.compile(r"^(\S+) \+(\d+(?:\.\d+)?) \S", re.MULTILINE)
 BREAK_GLASS = "break_glass"
 
-Ceilings = dict[str, int | Decimal]
+MEASURED_BY = ("command", "field")
+
+Number = int | Decimal
+Ceilings = dict[str, Number]
+RatchetCounter = dict[str, object]
+Raises = dict[str, tuple[Number, Number]]
 
 
 def fail(message: str) -> NoReturn:
@@ -53,21 +58,37 @@ def git(*args: str) -> str:
     return result.stdout
 
 
-def ceilings_by_counter(text: str) -> dict[str, Ceilings]:
+def counters_by_name(text: str) -> dict[str, RatchetCounter]:
     data = cast(dict[str, object], json.loads(text, parse_float=Decimal))
-    counters = cast(list[dict[str, object]], data["counters"])
-    switch: dict[str, Ceilings] = {
-        BREAK_GLASS: {"(switched on)": int(data.get(BREAK_GLASS) is True)}
+    counters = cast(list[RatchetCounter], data["counters"])
+    switch: dict[str, RatchetCounter] = {
+        BREAK_GLASS: {"ceilings": {"(switched on)": int(data.get(BREAK_GLASS) is True)}}
     }
-    return switch | {
-        cast(str, counter["name"]): cast(
-            Ceilings,
-            counter["ceilings"]
-            if "ceilings" in counter
-            else {"(whole counter)": counter["ceiling"]},
-        )
-        for counter in counters
-    }
+    return switch | {cast(str, counter["name"]): counter for counter in counters}
+
+
+def ceilings_of(counter: RatchetCounter) -> Ceilings:
+    if "ceilings" in counter:
+        return cast(Ceilings, counter["ceilings"])
+    return {"(whole counter)": cast(Number, counter["ceiling"])}
+
+
+def raises_between(old: RatchetCounter | None, new: RatchetCounter | None) -> Raises:
+    if new is None:
+        return {"(counter removed)": (0, 1)}
+    raises: Raises = {}
+    before: Ceilings = {}
+    if old is not None:
+        before = ceilings_of(old)
+        raises = {
+            f"({key} changed)": (0, 1)
+            for key in MEASURED_BY
+            if old.get(key) != new.get(key)
+        }
+    for path, ceiling in sorted(ceilings_of(new).items()):
+        if ceiling > before.get(path, 0):
+            raises[path] = (before.get(path, 0), ceiling)
+    return raises
 
 
 def approvals(text: str) -> Counter[tuple[str, Decimal]]:
@@ -86,22 +107,16 @@ def approved_raises(base: str) -> defaultdict[str, Decimal]:
 
 
 def unapproved_raises(base: str) -> list[str]:
-    before = ceilings_by_counter(git("show", f"{base}:{RATCHETS}"))
-    after = ceilings_by_counter(Path(RATCHETS).read_text(encoding="utf-8"))
+    before = counters_by_name(git("show", f"{base}:{RATCHETS}"))
+    after = counters_by_name(Path(RATCHETS).read_text(encoding="utf-8"))
     approved = approved_raises(base)
     findings: list[str] = []
-    for name, ceilings in after.items():
-        old = before.get(name, {})
-        raised = {
-            path: ceiling
-            for path, ceiling in sorted(ceilings.items())
-            if ceiling > old.get(path, 0)
-        }
-        total = sum(ceiling - old.get(path, 0) for path, ceiling in raised.items())
+    for name in after | before:
+        raises = raises_between(before.get(name), after.get(name))
+        total = sum(new - old for old, new in raises.values())
         if total != approved[name]:
             findings.extend(
-                f"{name}: {path} {old.get(path, 0)} -> {ceiling}"
-                for path, ceiling in raised.items()
+                f"{name}: {what} {old} -> {new}" for what, (old, new) in raises.items()
             )
             findings.append(f"{name}: raised by {total}, approved {approved[name]}")
     return findings
@@ -121,9 +136,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     print("\n".join(findings), file=sys.stderr)
     print(
-        "check-ratchet-raises: fix the new findings and restore the ceilings. "
-        f"If the raise is intended, commit a line in {APPROVALS} for the reviewer: "
-        "<counter> +<sum of its raises> <reason>",
+        f"FIX    in {RATCHETS}, restore what the merge base with {base_ref} has, and "
+        "fix the new findings in the code.\n"
+        "       Not a fix: renaming a counter, or moving a finding to another file.\n"
+        "       Only when the change is intended, tell the reviewer why: commit a line "
+        f"in {APPROVALS}, <counter> +<sum of its raises> <reason>",
         file=sys.stderr,
     )
     return 1
