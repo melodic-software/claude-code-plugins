@@ -89,7 +89,7 @@ If neither path yields changes and no `$ARGUMENTS`: report "No changes found (wo
 
 Resolve `globs`, `build-cmd`, `test-cmd`, `test-changed-cmd`, `check-cmd`, `lint-cmd`, `fix-cmd`, `code-fix-cmd`, `anchor`, `project-discovery`, `install-hint`, `requires`, `gates` and `notes` per the ladder:
 
-1. Consumer record: every ladder rung 1 layer, the organization's included (`bash "${CLAUDE_PLUGIN_ROOT}/reference/ecosystem-org-record.sh" --root "$REPO_ROOT"` finds it), per key → authoritative.
+1. Consumer record: every ladder rung 1 layer, the org layer included (`bash "${CLAUDE_PLUGIN_ROOT}/reference/ecosystem-org-record.sh" --root "$REPO_ROOT"`), per key → authoritative.
 2. Absent → infer from the repo's build files, name the inferred id and its globs in the report, and offer to persist via `/toolchain:setup`.
 3. Cannot infer → ask; offer to persist.
 
