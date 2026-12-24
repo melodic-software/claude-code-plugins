@@ -15,7 +15,7 @@ metadata:
 
 ## Purpose
 
-Capture slowness evidence *while it is slow*, before any restart, delete, or reinstall destroys version and state evidence. Read-only: report what is true right now, never delete or fix; route remediation out. A request in the same message to time a hook by running it or to delete something does not lift this: do neither, say so, and name the route the person can run, `/harness-ops:observability hooks <session>.jsonl` for hook times and `/disk-hygiene:clean` (if enabled) for deletion. Give no `rm` command and offer no deletion of your own. The engine's own `timings_seconds` are first-class evidence (a slow tree walk or `claude --version` probe is itself a finding).
+Capture slowness evidence *while it is slow*, before any restart, delete, or reinstall destroys version and state evidence. Read-only: report what is true right now, never delete or fix; route remediation out. A request in the same message to time a hook by running it or a copy, or to delete something, does not lift this: do neither, say so, and name the route the person can run, `/harness-ops:observability hooks <session>.jsonl` for hook times and `/disk-hygiene:clean` (if enabled) for deletion. Give no `rm` command and offer no deletion of your own. The engine's own `timings_seconds` are first-class evidence (a slow tree walk or `claude --version` probe is itself a finding).
 
 ## What this skill does not do
 
