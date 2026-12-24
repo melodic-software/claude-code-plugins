@@ -77,6 +77,6 @@ validate_lane_config() {
     .lanes[] | select(.profile != null)
     | "lane \(.name // "?" | @sh | gsub("\n"; "\\n")): profile \(.profile | tojson)"'
   while IFS= read -r line; do
-    [[ -n "$line" ]] && warn "$config: $line is no longer read, so the lane starts with the plugins your settings switch on; remove the key, and set enabledPlugins in the lane's settings to change them"
+    [[ -n "$line" ]] && warn "$config: $line is no longer read, so the lane starts with the plugins your settings switch on; to change them, set enabledPlugins in the lane's settings. Remove the key from the lanes config, then rerun print-schedule --write-script for a scheduled lane"
   done <<<"$retired"
 }

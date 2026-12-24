@@ -156,9 +156,10 @@ shipped catalog, no remediations approved), so an absent overlay or absent appro
    its output open, so the saved output may be cut short. When the copy exists, read the task's
    command through the PowerShell tool:
    `(Get-ScheduledTask -TaskName 'machine-health monthly' -ErrorAction SilentlyContinue).Actions.Arguments`.
-   When it passes `-PluginProfile`, FAIL: the wrapper no longer takes that parameter, so the task
-   stops before it writes a status file. Send the owner to `/machine-health:setup schedule`, which
-   replaces the wrapper and the task, and skip the refresh offer below. Otherwise run, appended to
+   When it passes `-PluginProfile`, FAIL: the current wrapper does not take that parameter, so once
+   the copy is refreshed the task stops before it writes a status file. Send the owner to the Task
+   Scheduler fallback in `/machine-health:setup schedule`, which replaces the wrapper and the task,
+   and skip the refresh offer below. Otherwise run, appended to
    the [roots block](#resolving-the-state-root):
 
    ```powershell

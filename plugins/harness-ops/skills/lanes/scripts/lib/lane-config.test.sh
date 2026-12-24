@@ -18,11 +18,18 @@ fail() {
   FAILED=$((FAILED + 1))
 }
 
+mkdir "$TMP/bin"
+cat >"$TMP/bin/claude" <<'STUB'
+#!/usr/bin/env bash
+if [[ "$1" == --version ]]; then echo "2.1.358 (Claude Code)"; else echo "no hooks module to load"; fi
+STUB
+chmod +x "$TMP/bin/claude"
+
 CONFIG="$TMP/lanes.json"
 echo '[]' >"$TMP/agents.json"
 lane_status() {
   printf '%s\n' "$1" >"$CONFIG"
-  bash "$LAUNCHER" status --repo "$TMP" --config "$CONFIG" --agents-json "$TMP/agents.json" 2>&1
+  PATH="$TMP/bin:$PATH" bash "$LAUNCHER" status --repo "$TMP" --config "$CONFIG" --agents-json "$TMP/agents.json" 2>&1
 }
 
 out="$(lane_status '{"lanes":[
@@ -32,6 +39,7 @@ assert_eq "a leftover profile key exits 0" 0 "$?"
 assert_contains "a leftover profile key is warned about with the file, lane, key and value" "$out" \
   "WARNING: $CONFIG: lane 'work': profile \"build\" is no longer read"
 assert_contains "the profile warning names the replacement" "$out" "set enabledPlugins in the lane's settings"
+assert_contains "the profile warning covers scheduled lanes" "$out" "rerun print-schedule --write-script"
 assert_eq "only the lane with the key is warned about" 1 "$(grep -c 'is no longer read' <<<"$out")"
 
 out="$(lane_status '{"lanes":[{"name":"work","prompt":"work.md","effort":"high","profile":null}]}')"
