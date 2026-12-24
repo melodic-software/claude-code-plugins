@@ -319,8 +319,9 @@ new_root
   printf -- '- [ghost](https://github.com/acme/widgets/tree/%s/skills/ghost)\n' "$PIN"
   printf -- '- [root](https://github.com/acme/widgets/tree/%s)\n' "$PIN"
   printf -- '- [readme](https://github.com/acme/widgets/blob/%s/README.md)\n' "$PIN"
+  printf -- '- [plus](https://github.com/acme/widgets/tree/%s/skills/c++%%20x)\n' "$PIN"
 } >"$f/$PAGE"
-tree_file "$PIN" "${PIN_TREE[@]}"
+tree_file "$PIN" "${PIN_TREE[@]}" "$B4 skills/c++ x/SKILL.md"
 set_head "$PIN"
 run --links
 want_rc "bad links" 1
@@ -328,6 +329,7 @@ want_err "bad links" "$PAGE:13: wrong-sha"
 want_err "bad links" "$PAGE:14: missing-at-pin"
 want_err "bad links" "$PAGE:15: bad-form"
 if [[ "$ERR" != *"$PAGE:16:"* ]]; then ok "bad links: blob link is ok"; else fail "bad links: blob link flagged $(state)"; fi
+if [[ "$ERR" != *"$PAGE:17:"* ]]; then ok "bad links: a plus sign in a path is literal"; else fail "bad links: plus-sign path flagged $(state)"; fi
 out_lacks "bad links" "wrong-sha"
 
 setup

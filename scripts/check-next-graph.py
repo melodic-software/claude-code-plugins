@@ -93,10 +93,10 @@ def section_span(lines: list[str], heading: str) -> tuple[int, int] | None:
     for number, line in enumerate(lines):
         opener = FENCE.match(line)
         if opener:
-            marker = opener.group(1)[0]
+            run = opener.group(1)
             if fence is None:
-                fence = marker
-            elif fence == marker:
+                fence = run
+            elif run.startswith(fence) and not line[opener.end() :].strip():
                 fence = None
             continue
         if fence is None and line.startswith("## "):

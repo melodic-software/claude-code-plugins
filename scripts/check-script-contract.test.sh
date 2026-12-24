@@ -549,7 +549,7 @@ for row in "${REGISTRY[@]}"; do
   assert_env_failure "$name (no $prereq)"
 done
 
-if ((env_covered >= 11)); then
+if ((env_covered >= 35)); then
   ok "the environment dimension covered $env_covered members"
 else
   fail "the environment dimension covered only $env_covered members; a prerequisite row was dropped rather than a script"
@@ -576,7 +576,7 @@ for row in "${REGISTRY[@]}"; do
   rm -rf "$f"
 done
 
-if ((recipe_covered >= 7)); then
+if ((recipe_covered >= 21)); then
   ok "the clean and violation dimensions covered $recipe_covered members"
 else
   fail "the clean and violation dimensions covered only $recipe_covered members; a recipe was dropped rather than a script"

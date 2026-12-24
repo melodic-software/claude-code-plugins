@@ -31,5 +31,5 @@ assert_contains "the refusal names project_keys" "$ERR" "project_keys"
 jira_run "$S" --branch-ref sw2-1
 assert_eq "lower-case key names no item → exit 5" "5" "$RC"
 
-assert_eq "no request was made" "absent" "$([[ -e "$JIRA_FIX/.counter" ]] && echo present || echo absent)"
+assert_eq "no request was made" "absent" "$([[ -e "$JIRA_FIX/1.args" ]] && echo present || echo absent)"
 [[ $FAILED -eq 0 ]] || exit 1

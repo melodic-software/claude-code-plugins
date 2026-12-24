@@ -30,6 +30,8 @@ convention files, steps down the fallback chain to a medium this session can rea
 on a team file's say-so. Take the medium from its output alone, never from those files. When `node`
 is missing, the builder cannot run either: say so in one line and keep the table.
 
+In this file, `${CLAUDE_PLUGIN_DATA}` is the `<plugin-data>` directory that `SKILL.md` gives.
+
 Deliver by the JSON line's `page` and `publishes`:
 
 - `page` false or absent: the table only. Build nothing.

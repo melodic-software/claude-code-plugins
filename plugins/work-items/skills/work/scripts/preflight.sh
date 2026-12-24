@@ -367,7 +367,7 @@ for verb in "git add" "git commit" "gh pr create" "gh issue comment"; do
     emit_gap "(b) '$verb' has only a bare-exact allow rule: it covers argumentless invocations but not argument-carrying ones (the work lane's \`$verb …\`). Grant the open glob (\`$verb *\`) operator-side. See reference/permission-preflight.md."
     continue
   fi
-  emit_gap "(b) no Bash()/PowerShell() allow rule covers '$verb'. Apply the fleet permission floor operator-side (standards components/claude-permissions, composed into settings via dotfiles#233) — never a plugin self-grant. See reference/permission-preflight.md."
+  emit_gap "(b) no Bash()/PowerShell() allow rule covers '$verb'. Add one operator-side, in the permission floor that permission_floor_source names or else in your own settings, never as a plugin self-grant. See reference/permission-preflight.md."
 done
 
 if [[ -n "$worktree_root" ]]; then

@@ -252,7 +252,7 @@ for row in "${report[@]}"; do
     printf '      This is the "all but this one" idiom, so the number should be %s.\n' "$corrected" >&2
   fi
   printf '      Change it to "%s", or record a justified exception in %s as\n' "$corrected" "$exemptions_file" >&2
-  printf '      "%s|<a distinctive substring of that line>  # why it is not a count claim".\n' "$site" >&2
+  printf '      "%s|<a distinctive substring of that line>  # why it is not a count claim".\n' "${site%:*}" >&2
   failed=1
 done
 

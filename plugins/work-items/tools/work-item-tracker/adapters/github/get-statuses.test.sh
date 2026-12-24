@@ -48,7 +48,8 @@ chmod +x "$STUB/gh"
 PLAIN_BINDING="$TMP_ROOT/plain.json"
 printf '%s\n' '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24}}' >"$PLAIN_BINDING"
 trust_binding() {
-  local path="$TMP_ROOT/trust-$RANDOM.json"
+  local path
+  path="$(mktemp "$TMP_ROOT/trust.XXXXXX")" || exit 2
   jq -n --argjson t "$1" '{schema_version:"1.0",provider:"github",config:{lease_ttl_hours:24,github:{status_trust:$t}}}' >"$path"
   printf '%s\n' "$path"
 }

@@ -20,9 +20,9 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from scripts.lib.skill_markdown import (  # noqa: E402
-    FENCE_RE,
     SECTION_RE,
     body_lines,
+    open_fence,
     unguarded_mentions,
 )
 
@@ -97,13 +97,11 @@ def scan_skill(
         die(f"cannot read {skill_md}: {err}")
 
     findings: list[tuple[int, str]] = []
-    fenced = False
+    fence = ""
     section: str | None = None
     for lineno, line in body_lines(text):
-        if FENCE_RE.match(line):
-            fenced = not fenced
-            continue
-        if fenced:
+        was_open, fence = fence, open_fence(line, fence)
+        if was_open or fence:
             continue
         sec_match = SECTION_RE.match(line)
         if sec_match is not None:

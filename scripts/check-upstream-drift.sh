@@ -65,8 +65,7 @@ P_OWNER="" P_REPO="" P_PIN="" P_SCOPE=""
 L_LINE=() L_PATH=() L_REF=() L_MAP=() L_FORM=() L_URL=()
 
 url_decode() {
-  local s="${1//+/ }"
-  printf '%b' "${s//%/\\x}"
+  printf '%b' "${1//%/\\x}"
 }
 
 parse_marker() {

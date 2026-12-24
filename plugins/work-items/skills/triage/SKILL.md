@@ -126,7 +126,7 @@ Programmatically list open items (adapter: "List items", bare read):
 
 ### Board page
 
-Genre: reports and status, interactive. In interactive sessions, after the table, read [context/board.md](context/board.md) and follow it with `${user_config.medium}` (or `""` if empty/unsubstituted; never put `${user_config.*}` in a shell command). The table is the record; only `scripts/build-board.mjs` may write the page from `templates/board.html` with escaped JSON data (K2). Never hand-write HTML or script. Lane/CI runs or non-page mediums print the table only. In `context/board.md` and `context/apply-outcome.md`, replace `<plugin-root>` with `${CLAUDE_PLUGIN_ROOT}` before running commands.
+Genre: reports and status, interactive. In interactive sessions, after the table, read [context/board.md](context/board.md) and follow it with `${user_config.medium}` (or `""` if empty/unsubstituted; never put `${user_config.*}` in a shell command). The table is the record; only `scripts/build-board.mjs` may write the page from `templates/board.html` with escaped JSON data (K2). Never hand-write HTML or script. Lane/CI runs or non-page mediums print the table only. In `context/board.md` and `context/apply-outcome.md`, replace `<plugin-root>` with `${CLAUDE_PLUGIN_ROOT}` before running commands. In `context/board.md`, `<plugin-data>` is `${CLAUDE_PLUGIN_DATA}`.
 
 ### Stale reporter-info close candidates
 
