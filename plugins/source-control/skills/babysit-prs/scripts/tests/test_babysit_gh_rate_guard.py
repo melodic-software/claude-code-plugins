@@ -1,13 +1,4 @@
 # test-scope: plugins/source-control/.claude-plugin/plugin.json
-"""The GitHub API rate guard in `babysit_gh._run_gh`.
-
-Expected values come from two sources the code does not compute: the shared
-decision vectors (.github/actions/log-api-budget/rate-guard.vectors.json, run
-by the JavaScript client too) and the `limits.api` shares in
-docs/conventions/pr-pipeline.yaml with their defaults in
-.github/actions/log-api-budget/rate-limits.json. Canned gh output
-follows GitHub's documented signals and `gh api -i`'s observed shape.
-"""
 
 from __future__ import annotations
 
@@ -104,9 +95,6 @@ class SharedServerErrorVectors(unittest.TestCase):
 
 
 class SharedStopCauses(unittest.TestCase):
-    """The cause file beside the job's stop file, read by the shared
-    `stop_causes` vectors at `vector_now`."""
-
     def test_every_stop_causes_vector(self) -> None:
         table = json.loads(VECTORS.read_text(encoding="utf-8"))
         for vector in table["stop_causes"]:
@@ -127,9 +115,6 @@ class SharedStopCauses(unittest.TestCase):
 
 
 class GuardCase(unittest.TestCase):
-    """gh is faked at `babysit_gh.run_command`; each answer is consumed in
-    order, and `sent` is every argv that reached it."""
-
     def setUp(self) -> None:
         gh.reset_rate_guard()
         self.addCleanup(gh.reset_rate_guard)
@@ -264,10 +249,6 @@ RATE_LIMIT_LINE = re.compile(
 
 
 class AServerErrorWithRetryAfterIsHeldButNotARateLimit(GuardCase):
-    """GitHub documents its rate limits as 403 or 429 answers (REST) and 200
-    or 403 (GraphQL); a 5xx whose only signal is Retry-After is held for that
-    long all the same, under a server-error title."""
-
     def trip(self, args: list[str]) -> gh.RateLimitExhausted:
         with self.assertRaises(gh.RateLimitExhausted) as raised:
             gh.gh_capture(args)
@@ -381,9 +362,6 @@ class AServerErrorWithRetryAfterIsHeldButNotARateLimit(GuardCase):
 
 
 class PaginatedReads(GuardCase):
-    """`gh api --paginate --slurp` reads go one guarded page at a time, so
-    each page's headers can stop the next page and every later call."""
-
     NEXT = (
         '<https://api.github.com/repositories/1/pulls?per_page=100&page=2>; rel="next"'
     )
@@ -566,9 +544,6 @@ class HeadroomShares(GuardCase):
 
 
 class AShallowInstallPath(unittest.TestCase):
-    """A copy of the scripts too shallow for the repository root (fewer than
-    six parents) still imports, and has no margins."""
-
     def test_the_module_imports_with_no_repo_root_and_no_margins(self) -> None:
         source = SCRIPTS / "babysit_gh_rate_stops.py"
         code = textwrap.dedent(
@@ -586,7 +561,7 @@ class AShallowInstallPath(unittest.TestCase):
             print(module.pool_limits("core") == module.NO_MARGINS)
             """
         )
-        proc = subprocess.run(  # noqa: S603 -- test runs trusted local python script
+        proc = subprocess.run(
             [sys.executable, "-c", code],
             capture_output=True,
             text=True,
@@ -598,9 +573,6 @@ class AShallowInstallPath(unittest.TestCase):
 
 
 class NoRepoConfig(GuardCase):
-    """The installed-plugin layout: no pr-pipeline.yaml or rate-limits.json
-    beside it."""
-
     def setUp(self) -> None:
         super().setUp()
         for name in ("LIMITS_CONFIG", "LIMITS_DEFAULTS"):
@@ -700,7 +672,7 @@ class TheProcessExitsRed(unittest.TestCase):
             body
         )
         env = {**os.environ, "RUNNER_TEMP": runner_temp}
-        return subprocess.run(  # noqa: S603 -- test runs trusted local python script
+        return subprocess.run(
             [sys.executable, "-c", code],
             capture_output=True,
             text=True,
@@ -768,9 +740,6 @@ class TheProcessExitsRed(unittest.TestCase):
 
 
 class TheJobStopFile(GuardCase):
-    """The stop file rate-guard.mjs and api-budget.bash share: lines
-    `<pool> <reset epoch>` in $RUNNER_TEMP/api-budget/stop."""
-
     def write_stops(self, text: str) -> None:
         self.stop_file.parent.mkdir(parents=True, exist_ok=True)
         self.stop_file.write_bytes(text.encode("utf-8"))
@@ -854,8 +823,6 @@ class TheJobStopFile(GuardCase):
         self.assertEqual(len(self.sent), 1)
 
     def make_stop_error(self, layout: str) -> None:
-        """Build a shared `stop_file_errors` vector's `layout`, as
-        rate-guard.test.mjs `makeStopFileError` builds it."""
         budget = self.stop_file.parent
         if layout == "api-budget-is-file":
             budget.parent.mkdir(parents=True, exist_ok=True)

@@ -17,6 +17,7 @@ lib/git-hooks/install.mjs lib/git-hooks/retirement.mjs
 docs/contracts/ecosystem-resolution/generic-resolution.md docs/contracts/ecosystem-resolution/ecosystem-org-record.sh
 lib/docs-cache.sh lib/docs-cache-sections.awk
 lib/docs-cache-notes.sh lib/docs-cache-notes.jq
+lib/org-standards.sh lib/org-standards-checkout.sh
 lib/org-standards.sh lib/org-standards-index.awk
 lib/org-standards.sh lib/org-standards-citations.awk
 lib/org-standards.sh lib/org-standards-records.awk

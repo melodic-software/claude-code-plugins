@@ -23,7 +23,6 @@ CAMPFIRE = ROOT / "examples" / "campfire"
 
 
 def count_tunic(rows):
-    """VP8 shifts exact palette colors, so match the tunic's blue cluster."""
     found = 0
     for row in rows:
         for red, green, blue, alpha in row:
@@ -42,8 +41,6 @@ ERROR_PAGE = {
 
 
 class FakeDevTools:
-    """Answers the readiness probe, then returns the canned capture payload."""
-
     def __init__(self, payload, probes=()):
         self.payload = payload
         self.probes = list(probes)
@@ -65,7 +62,6 @@ class FakeDevTools:
 
 @contextmanager
 def fake_browser(payload=None, setup_error=None, probes=()):
-    """Patch every browser touchpoint of capture_scene; yield what the fakes saw."""
     seen = {}
     devtools = FakeDevTools(payload, probes)
     seen["devtools"] = devtools

@@ -109,7 +109,6 @@ reap_env env WORKTREE_REAP_PROC_ROOT="$PROC_OK" bash "$REAP" --root "$UNREAD_ROO
 assert_eq "an unreadable record file keeps the landed worktree" "keep extension-failed kept" "$(row "$(latest_run)" /root-unread/wt)"
 assert_dir_exists "that worktree stays on disk" "$UNREAD_ROOT/wt"
 
-# shellcheck disable=SC2016 # expanded by the inner shell
 assert_eq "the reaper's gh calls go through the budget library" "$(cd "$SCRIPT_DIR/../lib" && pwd)/gh-reads.sh" \
   "$(env -u RUNNER_TEMP bash -c '. "$1" && printf %s "$_gh_seam_reads"' _ "$SCRIPT_DIR/lib/gh.sh")"
 

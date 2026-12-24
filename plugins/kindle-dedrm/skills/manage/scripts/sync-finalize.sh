@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
-# Git Bash sets the Windows env vars at runtime.
-# shellcheck disable=SC2154
 
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-KINDLE_UPDATES_DIR="${LOCALAPPDATA}/Amazon/Kindle/updates"
+KINDLE_UPDATES_DIR="${LOCALAPPDATA:?}/Amazon/Kindle/updates"
 CACHED_INSTALLER="${KINDLE_UPDATES_DIR}/KindleForPC-installer.exe"
 EXPECTED_KINDLE_VER="2.8.0.70980"
 
@@ -70,7 +68,7 @@ After firewall is re-enabled:
    - Phase 4: KFX → EPUB conversion
 
 4. Verify new EPUBs:
-   find "${USERPROFILE}/Calibre Library" -name "*.epub" -mtime -1
+   find "${USERPROFILE:?}/Calibre Library" -name "*.epub" -mtime -1
 
 === END ===
 EOF

@@ -263,7 +263,6 @@ def _readable_link(file: str) -> Link:
 
 
 def _american(items: list[tuple[str, str]], path: Path) -> list[str]:
-    """Each `(value, where)` value in American spelling, through one `typos` run."""
     fixed = []
     for (_, where), (value, applied) in zip(
         items,
@@ -280,7 +279,6 @@ def _american(items: list[tuple[str, str]], path: Path) -> list[str]:
 
 
 def _roll_back(written: list[tuple[Path, bytes | None]]) -> str:
-    """Give each file its earlier bytes back, or remove it when it had none; how that went, in words."""
     failed: list[str] = []
     for path, original in written:
         exc: OSError | None = None

@@ -80,7 +80,7 @@ def _git_bin() -> str:
 def _run_git(root: Path, args: list[str], *, check: bool = True) -> bytes:
     cmd = [_git_bin(), "-C", str(root), *args]
     try:
-        # false-positive: fixed git executable resolved via shutil.which with list argv
+        # false-positive: an argument list, no shell
         proc = subprocess.run(  # noqa: S603
             cmd,
             capture_output=True,

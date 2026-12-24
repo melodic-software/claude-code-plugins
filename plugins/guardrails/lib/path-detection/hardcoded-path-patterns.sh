@@ -258,7 +258,7 @@ hpp::scan_files() {
     END { for (id in found) printf "%s", found[id] }'
 }
 
-# shellcheck disable=SC2034  # SCAN_ROOT is the caller's result
+# shellcheck disable=SC2034  # false-positive: SCAN_ROOT is the caller's result
 hpp::resolve_scan_root() {
   local root="$1" toplevel tl_norm="" home_norm=""
   SCAN_ROOT=""

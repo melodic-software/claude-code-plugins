@@ -164,7 +164,6 @@ def _relay_launch_command(
     *,
     goal_condition: str | None = None,
 ) -> tuple[str, str | None]:
-    """Build a sibling-relay launch command with a short pointer prompt."""
     pointer, note = _build_pointer_prompt(
         prompt.absolute().as_posix(), _resolve_shell(shell), command, goal_condition
     )

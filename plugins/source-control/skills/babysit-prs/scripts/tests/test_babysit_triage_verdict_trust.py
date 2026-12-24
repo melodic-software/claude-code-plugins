@@ -6,13 +6,6 @@
 # test-scope: .github/scripts/lib/lane-hold-marker.mjs .github/scripts/lib/retry-fetch.mjs .github/scripts/lib/stop-reason.mjs .github/scripts/lib/github-rest.mjs .github/scripts/lib/lane-branch.mjs .github/scripts/lib/lane-vocabulary.mjs
 # test-scope: .github/scripts/pr-merge/merge-holds.mjs
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/field-events-issue-20051.json
-"""The gate's triage-verdict brief (`babysit_verify_evidence.triage_briefed`,
-through `briefed_issue`): the owner's standing rule read as intake-triage's
-own verdict (#18107; architecture PR 167). The lanes App's verdict that held
-nothing, stamped with the current title and body, briefs a lanes App filing
-under the admission-record rule's vetoes. Network is stubbed at the
-`gh_capture` seam.
-"""
 
 from __future__ import annotations
 
@@ -60,9 +53,6 @@ def verdict_comment(
     body: str | None = BRIEF_BODY,
     editor: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """The lanes App's intake-triage verdict comment as GraphQL answers it,
-    its last line stamping `title` and `body` (none when `body` is None)."""
-
     def digest(text: str) -> str:
         return ve.hashlib.sha256(text.encode()).hexdigest()
 

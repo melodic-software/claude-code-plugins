@@ -29,6 +29,7 @@ const LINE_BREAK = /\r\n|\r|\n/;
 const RECORDS_FOLDER = /^(?:docs\/conventions|\.claude)\/ecosystems(?:\/|$)/i;
 const RECORD_FILE = /^(?:docs\/conventions|\.claude)\/ecosystems\/([^/]+?)(?:\.local)?\.yaml$/;
 const SHELL_WORD = /^[A-Za-z0-9._:@/-]+$/;
+const shellQuoted = (word) => (SHELL_WORD.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`);
 
 const UNSAFE_RANGES = [
   [0x0, 0x1f],
@@ -444,7 +445,7 @@ const NAMED_BUT_UNREADABLE = 4;
 function orgRecordFailure(found, args) {
   if (found.status === NAMED_BUT_UNREADABLE) return found.stderr.trim();
   const cause = found.error?.message ?? `bash ended with ${found.status ?? found.signal}: ${found.stderr.trim()}`;
-  return `the organization's record was not read: ${cause}. Fix: make this command exit 0, 1 or 3: bash ${args.join(" ")}`;
+  return `the organization's record was not read: ${cause}. Fix: make this command exit 0, 1 or 3: bash ${args.map(shellQuoted).join(" ")}`;
 }
 
 function readOrgRecord(root, ref, ecosystem) {

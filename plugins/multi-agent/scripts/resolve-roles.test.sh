@@ -317,7 +317,6 @@ pointers="$out"
 for r in orchestrator worker verifier retrieval; do
   workload_fields="$(awk -f "$SCRIPT_DIR/yaml-subset.awk" "$SCRIPT_DIR/../reference/defaults.yaml" |
     awk -F '\t' -v r="$r" 'split($1, k, ".") == 5 && k[1] == "roles" && k[2] == r && k[3] == "workloads" { print k[4] "_" k[5] }')"
-  # shellcheck disable=SC2086
   for f in model effort $workload_fields; do
     basis="$(awk -F '\t' -v r="$r" -v k="basis_$f" '$1 == r && $2 == k { print $3 }' <<<"$pointers")"
     case "$basis" in

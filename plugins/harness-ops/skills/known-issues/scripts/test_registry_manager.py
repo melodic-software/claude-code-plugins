@@ -40,8 +40,6 @@ ADD_FLAGS = [
 def check_all_results(
     tmp: str, name: str, rows: list[tuple[str, str, str, str | None]]
 ) -> str:
-    """Run check-all.sh over (number, repo, tracked_status, title) snapshot rows,
-    with gh stubbed to answer each issue with that title (None: the lookup fails)."""
     work = Path(tmp) / name
     (work / "answers").mkdir(parents=True)
     stub = work / "gh"
@@ -191,9 +189,6 @@ class TestStaleness(unittest.TestCase):
 
 
 class TestDataDirResolution(unittest.TestCase):
-    """Another plugin's SessionStart hook can export its own data dir into every
-    Bash call as CLAUDE_PLUGIN_DATA; the registry must never resolve there."""
-
     CACHED_ROOT = Path("/h/.claude/plugins/cache/acme/harness-ops/1.2.0")
 
     def setUp(self) -> None:

@@ -1,5 +1,4 @@
 # test-scope: plugins/source-control/lib/parse-concern-value.sh
-"""Dependabot config, tier routing, provenance, CI status, and main tightening tests."""
 
 from __future__ import annotations
 
@@ -47,9 +46,6 @@ NAMES_STANDARDS = f"{policy.STANDARDS_REPO_KEY}: {STANDARDS_REPO}\n"
 
 
 class DependabotConfig(unittest.TestCase):
-    """`merge.dependabot.mode`: absent or unknown is off, so a repository
-    that never set it keeps refusing every Dependabot pull request."""
-
     def test_the_mode_is_read_and_anything_else_is_off(self) -> None:
         for written, mode in (
             (None, "off"),
@@ -83,8 +79,6 @@ class DependabotConfig(unittest.TestCase):
 
 
 class DependabotEligibility(fixtures.DependabotEligibilityMixin, unittest.TestCase):
-    """The pr-merge lane's Dependabot class: auto-merge, policy, and provenance rules."""
-
     def test_a_minor_bump_whose_provenance_changed_waits_for_a_review(self) -> None:
         attested = {"dist": {"attestations": {"url": "u"}}}
         payload = {
@@ -413,11 +407,6 @@ class DependabotEligibility(fixtures.DependabotEligibilityMixin, unittest.TestCa
     def moved_main(
         self, main_config: Any = None, main_policy: Any = None, **options: Any
     ) -> GhFake:
-        """The base's fake, with main moved to MAIN_SHA, whose dependabot.yml
-        answers `main_config` (the base's when None; text, a payload or an
-        HTTP status) and whose team YAML names the base's standards
-        repository, or, with `main_policy`, another one whose policy answers
-        it."""
         gh = self.fake(**options)
         path = ".github/dependabot.yml"
         answer = main_config

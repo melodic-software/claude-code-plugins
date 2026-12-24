@@ -3,7 +3,7 @@
 For each session resumed from a handoff, `resumed` measures its context at the 10th assistant
 message after the resume, and groups the sessions by the session-flow plugin version their
 transcript names. A change to handoff or resume is judged by comparing the release before it with
-the release that carries it, so two changes merged close together stay apart. The script docstring
+the release that carries it, so two changes merged close together stay apart. The script's `--help`
 defines what counts as a resume, a message's context and a session's version.
 
 ## Run

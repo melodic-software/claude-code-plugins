@@ -1207,7 +1207,7 @@ build_audit_fixture() {
       [[ " $s " == *" $j "* ]] || s+=" $j"
     done
     fx_now
-    # shellcheck disable=SC2086
+    # shellcheck disable=SC2086  # false-positive: the options are separate words
     fx_commit "rd$i" "$NOWTS" $s
   done
   for ((k = 1; k <= 24; k++)); do
@@ -1555,7 +1555,7 @@ assert_contains "--capture-file with one repo is honored" "$one_cap_out" "TipCap
 
 for bad in "--repo" "--repos-from" "--skip two" "--repos-from $FL/no-such-list.txt"; do
   rc=0
-  # shellcheck disable=SC2086
+  # shellcheck disable=SC2086  # false-positive: the options are separate words
   PATH="$FL_BIN:$PATH" bash "$AUDIT" $bad >/dev/null 2>&1 || rc=$?
   assert_exit "usage error exits 2: $bad" 2 "$rc"
 done

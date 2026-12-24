@@ -267,12 +267,12 @@ git_test_config "$repo" reset -q --hard "$pre_paths"
 
 pin="$(grep -oE 'run-checks\.yml@main' "$SELF_DIR/../.github/workflows/_pr-run-checks.yml")"
 pin="${pin#*@}"
-composite="$tmp/composite"
-mkdir -p "$composite"
+composite="$tmp/actions/check-machine-paths"
+mkdir -p "$composite" "$tmp/actions/_shared"
 fetch_ok=1
-for f in action.yml check-machine-specific-paths.sh machine-path-patterns.sh; do
+for f in check-machine-paths/{action.yml,check-machine-specific-paths.sh,machine-path-patterns.sh} _shared/workflow-command.sh; do
   node --input-type=module -e 'const m = await import(process.argv[1]); process.stdout.write(await m.fetchAtPin(process.argv[2], process.argv[3]));' \
-    "$SELF_DIR/../.github/scripts/lib/ci-workflows-at-pin.mjs" "$pin" ".github/actions/check-machine-paths/$f" >"$composite/$f" || fetch_ok=0
+    "$SELF_DIR/../.github/scripts/lib/ci-workflows-at-pin.mjs" "$pin" ".github/actions/$f" >"$tmp/actions/$f" || fetch_ok=0
 done
 if ((fetch_ok)); then ok "the composite at the pin is fetched"; else bad "the composite at the pin is fetched" "pin=$pin"; fi
 pinned_types="$(awk '/^  extensions:/ { on = 1; next } on && /^  [a-z]/ { exit } on && /^    default: >-/ { d = 1; next } on && d && /^      / { sub(/^ +/, ""); printf "%s%s", s, $0; s = " " }' "$composite/action.yml")"
@@ -665,8 +665,9 @@ check "a copy run elsewhere takes the typos exclusions from the checked tree's a
   '[[ $ERR == *"--exclude plugins/*/tools/*/vendor/** "* ]]'
 
 if command -v markdownlint-cli2 >/dev/null 2>&1; then
-  mkdir -p "$tmp/standards" "$tools/lib"
+  mkdir -p "$tmp/standards" "$tools/lib" "$tools/docs/contracts/ecosystem-resolution"
   cp "$SELF_DIR/../lib/org-standards.sh" "$SELF_DIR/../lib/org-standards-checkout.sh" "$SELF_DIR"/../lib/org-standards-*.awk "$tools/lib/"
+  cp "$SELF_DIR/../docs/contracts/ecosystem-resolution/ecosystem-org-record.sh" "$tools/docs/contracts/ecosystem-resolution/"
   printf '{ "config": { "MD013": false, "MD047": false } }\n' >"$tmp/standards/.markdownlint-cli2.jsonc"
   printf '{ "overrides": [] }\n' >"$tools/.markdownlint-cli2.jsonc"
   export STANDARDS_DIR="$tmp/standards"
@@ -726,7 +727,8 @@ if command -v markdownlint-cli2 >/dev/null 2>&1; then
     '[[ $RC == 1 && $ERR == *"FAIL markdown"* && $ERR == *"SKIP markdown: config legacy/.markdownlint.json (refused:"*"extends"* ]]'
   git_test_config "$repo" reset -q --hard "$pre_md"
   unset STANDARDS_DIR
-  rm -f "$tools/lib/org-standards.sh" "$tools/lib/org-standards-checkout.sh" "$tools"/lib/org-standards-*.awk "$tools/.markdownlint-cli2.jsonc"
+  rm -f "$tools/lib/org-standards.sh" "$tools/lib/org-standards-checkout.sh" "$tools"/lib/org-standards-*.awk "$tools/.markdownlint-cli2.jsonc" \
+    "$tools/docs/contracts/ecosystem-resolution/ecosystem-org-record.sh"
 else
   ok "SKIP markdown copy cases (markdownlint-cli2 not installed)"
 fi

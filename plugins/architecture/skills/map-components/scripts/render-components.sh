@@ -105,30 +105,7 @@ grep -q '^[[:space:]]*"result"[[:space:]]*:' "$graph" ||
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/architecture/lib/record-layout.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/record-layout.sh"
-layout_problem="$(
-  awk -f "$RECORD_OPEN_ARRAY_AWK" -f - "$graph" <<'AWK'
-BEGIN {
-  shape["nodes"] = "^[[:space:]]*[{]\"id\":"
-  shape["edges"] = "^[[:space:]]*[{]\"from\":"
-}
-open != "" {
-  if ($0 ~ /^[[:space:]]*\][[:space:]]*,?[[:space:]]*$/) { seen[open] = 1; open = ""; next }
-  if ($0 !~ shape[open]) { problem = "line " NR " is not one " open " object"; exit }
-  next
-}
-{
-  open_array("nodes")
-  if (problem == "" && open == "") open_array("edges")
-  if (problem != "") exit
-}
-END {
-  if (problem == "" && open != "") problem = "the " open " array never closes"
-  if (problem == "" && !("nodes" in seen)) problem = "no nodes array was found"
-  if (problem == "" && !("edges" in seen)) problem = "no edges array was found"
-  print problem
-}
-AWK
-)"
+layout_problem="$(record_layout_problem "$graph" nodes:id edges:from)"
 [[ -z "$layout_problem" ]] ||
   die "record is not in the one-object-per-line layout ($layout_problem); regenerate it: $graph" 1
 

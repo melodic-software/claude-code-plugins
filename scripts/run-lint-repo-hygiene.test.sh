@@ -10,6 +10,8 @@ SCRIPT="$ROOT/scripts/run-lint-repo-hygiene.sh"
 
 # shellcheck source=lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
+# shellcheck source=test-git-helpers.sh
+. "$ROOT/scripts/test-git-helpers.sh"
 
 TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
@@ -22,10 +24,15 @@ else
   bad "--list-gates prints all 41 consolidated lint-repo hygiene gates" "got count=$count"
 fi
 
-if grep -qx 'adr-numbers' <<<"$gates" && grep -qx 'runner-policy' <<<"$gates" && grep -qx 'concurrency-policy' <<<"$gates" && grep -qx 'literal-ban-policy' <<<"$gates" && grep -qx 'dead-code-diff' <<<"$gates" && grep -qx 'lint-ratchets' <<<"$gates" && grep -qx 'vocabulary' <<<"$gates" && grep -qx 'test-plan-corpus' <<<"$gates" && grep -qx 'skill-prose-rules' <<<"$gates" && grep -qx 'eval-raw-transcripts' <<<"$gates" && grep -qx 'eval-upload-scan' <<<"$gates"; then
+missing=""
+for gate in adr-numbers runner-policy concurrency-policy literal-ban-policy dead-code-diff lint-ratchets \
+  vocabulary test-plan-corpus skill-prose-rules eval-raw-transcripts eval-upload-scan; do
+  grep -qxF -- "$gate" <<<"$gates" || missing+=" $gate"
+done
+if [[ -z "$missing" ]]; then
   ok "--list-gates includes both unconditional and workflow-gated checks"
 else
-  bad "--list-gates includes both unconditional and workflow-gated checks" "$gates"
+  bad "--list-gates includes both unconditional and workflow-gated checks" "missing:$missing"
 fi
 
 out_dir="$TMP_ROOT/hygiene"
@@ -136,9 +143,8 @@ fi
 slow_gates_ok=1
 # shellcheck source=lib/merge-group-diff.sh
 . "$ROOT/scripts/lib/merge-group-diff.sh"
-known_gates="$(bash "$SCRIPT" --list-gates)"
 for gate in "${!MG_DIFF_PULL_REQUEST_GATE_SECONDS[@]}"; do
-  grep -qxF -- "$gate" <<<"$known_gates" && ((MG_DIFF_PULL_REQUEST_GATE_SECONDS[$gate] > 2)) || slow_gates_ok=0
+  grep -qxF -- "$gate" <<<"$gates" && ((MG_DIFF_PULL_REQUEST_GATE_SECONDS[$gate] > 2)) || slow_gates_ok=0
 done
 if [[ "$slow_gates_ok" -eq 1 ]]; then
   ok "every gate scoped on pull_request exists and took more than 2 seconds"
@@ -148,13 +154,8 @@ fi
 
 mg_repo="$TMP_ROOT/mg-lint-repo"
 mkdir -p "$mg_repo/scripts/lib" "$mg_repo/lib" "$mg_repo/docs" "$mg_repo/plugins/demo/evals"
-cp "$ROOT/scripts/run-lint-repo-hygiene.sh" "$mg_repo/scripts/"
-cp "$ROOT/scripts/lib/hygiene-runner.sh" "$mg_repo/scripts/lib/"
-cp "$ROOT/scripts/aggregate-hygiene-results.sh" "$mg_repo/scripts/"
-cp "$ROOT/scripts/lib/hygiene-output-tail.awk" "$mg_repo/scripts/lib/"
-if [[ -f "$ROOT/scripts/lib/merge-group-diff.sh" ]]; then
-  cp "$ROOT/scripts/lib/merge-group-diff.sh" "$mg_repo/scripts/lib/"
-fi
+cp "$ROOT/scripts/run-lint-repo-hygiene.sh" "$ROOT/scripts/aggregate-hygiene-results.sh" "$mg_repo/scripts/"
+cp "$ROOT"/scripts/lib/{hygiene-runner.sh,hygiene-output-tail.awk,merge-group-diff.sh} "$mg_repo/scripts/lib/"
 cat >"$mg_repo/scripts/check-eval-upload-scan.sh" <<'EOF'
 #!/usr/bin/env bash
 printf 'eval-upload-scan %s\n' "$*" >>"${GATE_LOG:?}"
@@ -174,47 +175,12 @@ EOF
 printf '{}\n' >"$mg_repo/pyrightconfig.json"
 printf '{}\n' >"$mg_repo/scripts/vocabulary-senses.json"
 printf 'hello\n' >"$mg_repo/docs/readme.txt"
-git -C "$mg_repo" init -q -b main
-git -C "$mg_repo" add -A
-git -C "$mg_repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m "base"
-mg_base="$(git -C "$mg_repo" rev-parse HEAD)"
-
-pyright_gate() {
-  : >"$TMP_ROOT/pyright-gate.log"
-  GATE_LOG="$TMP_ROOT/pyright-gate.log" HYGIENE_OUTPUT_DIR="$TMP_ROOT/pyright-gate" \
-    GITHUB_STEP_SUMMARY="$TMP_ROOT/pyright-gate.md" GITHUB_EVENT_NAME=pull_request \
-    LINT_REPO_HYGIENE_ONLY=lint-ratchets DIFF_BASE="$1" PYRIGHT_RC="$2" \
-    bash "$mg_repo/scripts/run-lint-repo-hygiene.sh" >/dev/null 2>&1
+mg_commit() {
+  git_test_config "$mg_repo" add "${@:2}" && git_test_config "$mg_repo" commit -q -m "$1"
 }
-if ! pyright_gate "$mg_base" 1 && grep -qxF "lint-ratchets pyright --base-ref $mg_base" "$TMP_ROOT/pyright-gate.log"; then
-  ok "lint-ratchets fails when the Pyright comparison with the lane base fails"
-else
-  bad "lint-ratchets fails when the Pyright comparison with the lane base fails" "$(cat "$TMP_ROOT/pyright-gate.log")"
-fi
-if pyright_gate "" 0 && grep -qxF 'lint-ratchets pyright' "$TMP_ROOT/pyright-gate.log"; then
-  ok "lint-ratchets compares with nothing when the lane has no base"
-else
-  bad "lint-ratchets compares with nothing when the lane has no base" "$(cat "$TMP_ROOT/pyright-gate.log")"
-fi
-
-printf 'updated text\n' >"$mg_repo/docs/readme.txt"
-git -C "$mg_repo" add docs/readme.txt
-git -C "$mg_repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m "docs txt only"
-
-mg_log="$TMP_ROOT/mg-lint-fast.log"
-: >"$mg_log"
-out="$(GATE_LOG="$mg_log" HYGIENE_JOBS=1 HYGIENE_OUTPUT_DIR="$TMP_ROOT/mg-lint-out1" \
-  GITHUB_STEP_SUMMARY="$TMP_ROOT/mg-lint-sum1.md" GITHUB_EVENT_NAME=merge_group DIFF_BASE="$mg_base" \
-  LINT_REPO_HYGIENE_ONLY="eval-upload-scan lint-ratchets vocabulary" \
-  bash "$mg_repo/scripts/run-lint-repo-hygiene.sh" 2>&1)" && rc=0 || rc=$?
-if [[ "$rc" -eq 0 ]] &&
-  ! grep -q '^eval-upload-scan' "$mg_log" &&
-  ! grep -q '^lint-ratchets' "$mg_log" &&
-  grep -qxF 'vocabulary -- docs/readme.txt' "$mg_log"; then
-  ok "merge_group diff-scopes lint-repo gates (skips eval-upload-scan/lint-ratchets, passes changed file to vocabulary)"
-else
-  bad "merge_group diff-scopes lint-repo gates (skips eval-upload-scan/lint-ratchets, passes changed file to vocabulary)" "rc=$rc log=$(cat "$mg_log") out=$out"
-fi
+git_init_test_repo "$mg_repo" || exit 1
+mg_commit "base" -A
+mg_base="$(git -C "$mg_repo" rev-parse HEAD)"
 
 run_mg_repo_gates() {
   local event="$1" base="$2" log="$3"
@@ -224,6 +190,34 @@ run_mg_repo_gates() {
     GITHUB_EVENT_NAME="$event" DIFF_BASE="$base" LINT_REPO_HYGIENE_ONLY="$*" \
     bash "$mg_repo/scripts/run-lint-repo-hygiene.sh" 2>&1)" && rc=0 || rc=$?
 }
+
+pyright_log="$TMP_ROOT/pyright-gate.log"
+PYRIGHT_RC=1 run_mg_repo_gates pull_request "$mg_base" "$pyright_log" lint-ratchets
+if [[ "$rc" -ne 0 ]] && grep -qxF "lint-ratchets pyright --base-ref $mg_base" "$pyright_log"; then
+  ok "lint-ratchets fails when the Pyright comparison with the lane base fails"
+else
+  bad "lint-ratchets fails when the Pyright comparison with the lane base fails" "$(cat "$pyright_log")"
+fi
+run_mg_repo_gates pull_request "" "$pyright_log" lint-ratchets
+if [[ "$rc" -eq 0 ]] && grep -qxF 'lint-ratchets pyright' "$pyright_log"; then
+  ok "lint-ratchets compares with nothing when the lane has no base"
+else
+  bad "lint-ratchets compares with nothing when the lane has no base" "$(cat "$pyright_log")"
+fi
+
+printf 'updated text\n' >"$mg_repo/docs/readme.txt"
+mg_commit "docs txt only" docs/readme.txt
+
+mg_log="$TMP_ROOT/mg-lint-fast.log"
+run_mg_repo_gates merge_group "$mg_base" "$mg_log" eval-upload-scan lint-ratchets vocabulary
+if [[ "$rc" -eq 0 ]] &&
+  ! grep -q '^eval-upload-scan' "$mg_log" &&
+  ! grep -q '^lint-ratchets' "$mg_log" &&
+  grep -qxF 'vocabulary -- docs/readme.txt' "$mg_log"; then
+  ok "merge_group diff-scopes lint-repo gates (skips eval-upload-scan/lint-ratchets, passes changed file to vocabulary)"
+else
+  bad "merge_group diff-scopes lint-repo gates (skips eval-upload-scan/lint-ratchets, passes changed file to vocabulary)" "rc=$rc log=$(cat "$mg_log") out=$out"
+fi
 
 pr_log="$TMP_ROOT/mg-lint-pr.log"
 run_mg_repo_gates pull_request "$mg_base" "$pr_log" eval-upload-scan vocabulary
@@ -302,15 +296,10 @@ fi
 printf '{"updated":true}\n' >"$mg_repo/pyrightconfig.json"
 printf '{"updated":true}\n' >"$mg_repo/scripts/vocabulary-senses.json"
 printf 'eval\n' >"$mg_repo/plugins/demo/evals/case.json"
-git -C "$mg_repo" add -A
-git -C "$mg_repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m "global config and eval"
+mg_commit "global config and eval" -A
 
 fb_log="$TMP_ROOT/mg-lint-fallback.log"
-: >"$fb_log"
-out="$(GATE_LOG="$fb_log" HYGIENE_JOBS=1 HYGIENE_OUTPUT_DIR="$TMP_ROOT/mg-lint-out2" \
-  GITHUB_STEP_SUMMARY="$TMP_ROOT/mg-lint-sum2.md" GITHUB_EVENT_NAME=merge_group DIFF_BASE="$mg_base" \
-  LINT_REPO_HYGIENE_ONLY="eval-upload-scan lint-ratchets vocabulary" \
-  bash "$mg_repo/scripts/run-lint-repo-hygiene.sh" 2>&1)" && rc=0 || rc=$?
+run_mg_repo_gates merge_group "$mg_base" "$fb_log" eval-upload-scan lint-ratchets vocabulary
 if [[ "$rc" -eq 0 ]] &&
   grep -q '^eval-upload-scan' "$fb_log" &&
   grep -q '^lint-ratchets' "$fb_log" &&
@@ -326,18 +315,12 @@ cat >"$mg_repo/scripts/check-loop-lane-floor-drift.sh" <<'EOF'
 printf 'loop-lane-floor-drift %s\n' "$*" >>"${GATE_LOG:?}"
 EOF
 chmod +x "$mg_repo/scripts/check-loop-lane-floor-drift.sh"
-git -C "$mg_repo" add scripts/check-loop-lane-floor-drift.sh
-git -C "$mg_repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m "seed floor-drift stub"
+mg_commit "seed floor-drift stub" scripts/check-loop-lane-floor-drift.sh
 mg_base2="$(git -C "$mg_repo" rev-parse HEAD)"
 printf 'updated contract\n' >"$mg_repo/plugins/rate-limits/reference/reader-contract.md"
-git -C "$mg_repo" add plugins/rate-limits/reference/reader-contract.md
-git -C "$mg_repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m "edit reader-contract.md"
+mg_commit "edit reader-contract.md" plugins/rate-limits/reference/reader-contract.md
 fd_log="$TMP_ROOT/mg-floor-drift.log"
-: >"$fd_log"
-out="$(GATE_LOG="$fd_log" HYGIENE_JOBS=1 HYGIENE_OUTPUT_DIR="$TMP_ROOT/mg-floor-drift-out" \
-  GITHUB_STEP_SUMMARY="$TMP_ROOT/mg-floor-drift-sum.md" GITHUB_EVENT_NAME=merge_group DIFF_BASE="$mg_base2" \
-  LINT_REPO_HYGIENE_ONLY="loop-lane-floor-drift" \
-  bash "$mg_repo/scripts/run-lint-repo-hygiene.sh" 2>&1)" && rc=0 || rc=$?
+run_mg_repo_gates merge_group "$mg_base2" "$fd_log" loop-lane-floor-drift
 if [[ "$rc" -eq 0 ]] && grep -q '^loop-lane-floor-drift --check$' "$fd_log"; then
   ok "merge_group runs loop-lane-floor-drift when plugins/rate-limits/reference/reader-contract.md changes"
 else
@@ -349,18 +332,12 @@ import os
 with open(os.environ["GATE_LOG"], "a", encoding="utf-8") as fh:
     fh.write("line-citations\n")
 EOF
-git -C "$mg_repo" add scripts/check-line-citations.py
-git -C "$mg_repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m "seed line-citations stub"
+mg_commit "seed line-citations stub" scripts/check-line-citations.py
 mg_base3="$(git -C "$mg_repo" rev-parse HEAD)"
 printf 'echo updated\n' >"$mg_repo/lib/cited.sh"
-git -C "$mg_repo" add lib/cited.sh
-git -C "$mg_repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m "edit cited non-markdown target"
+mg_commit "edit cited non-markdown target" lib/cited.sh
 lc_log="$TMP_ROOT/mg-line-citations.log"
-: >"$lc_log"
-out="$(GATE_LOG="$lc_log" HYGIENE_JOBS=1 HYGIENE_OUTPUT_DIR="$TMP_ROOT/mg-line-citations-out" \
-  GITHUB_STEP_SUMMARY="$TMP_ROOT/mg-line-citations-sum.md" GITHUB_EVENT_NAME=merge_group DIFF_BASE="$mg_base3" \
-  LINT_REPO_HYGIENE_ONLY="line-citations" \
-  bash "$mg_repo/scripts/run-lint-repo-hygiene.sh" 2>&1)" && rc=0 || rc=$?
+run_mg_repo_gates merge_group "$mg_base3" "$lc_log" line-citations
 if [[ "$rc" -eq 0 ]] && grep -qxF 'line-citations' "$lc_log"; then
   ok "merge_group runs line-citations unconditionally when only a cited non-Markdown file changes"
 else

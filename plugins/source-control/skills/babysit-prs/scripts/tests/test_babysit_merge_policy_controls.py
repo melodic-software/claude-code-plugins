@@ -1,5 +1,4 @@
 # test-scope: plugins/source-control/lib/parse-concern-value.sh
-"""Bash resolver, rung, kill switch, rung cap, identity, and promotion tests."""
 
 from __future__ import annotations
 
@@ -38,8 +37,6 @@ from tests.node_gate import needs_node
 
 
 class ResolveBash(unittest.TestCase):
-    """`lib/exec-bash.mjs`'s candidate order and refusals, ported to Python."""
-
     def resolve(
         self, env: dict[str, str], files: set[str], platform: str = "win32"
     ) -> Any:
@@ -369,7 +366,6 @@ def _file_mentions_promotion(path: pathlib.Path) -> bool:
 
 
 def _host_configures_promotion() -> bool:
-    """Host managed settings that set these options would decide the result."""
     managed = pathlib.Path("/etc/claude-code")
     files = [managed / "managed-settings.json", *managed.glob("managed-settings.d/*")]
     return any(_file_mentions_promotion(path) for path in files)
@@ -378,15 +374,6 @@ def _host_configures_promotion() -> bool:
 @unittest.skipIf(_host_configures_promotion(), "host managed settings set the options")
 @needs_node
 class RealResolver(unittest.TestCase):
-    """`read_promotion` runs the real `resolve-promotion-evidence.mjs`, copied
-    into a marketplace install layout so it finds its user settings there. The
-    checker is the operator's program, so a recording stub stands in for it.
-
-    Every file here is the test user's own, so the resolver's own writability
-    check would refuse first; the cases run its `main()` through a seam wrapper
-    that judges every path administrator-owned, leaving the gate's
-    `writable` as the layer under test."""
-
     def setUp(self) -> None:
         import tempfile
 
@@ -479,8 +466,6 @@ class RealResolver(unittest.TestCase):
         )
 
     def bound_and_sidecar(self, age: timedelta) -> str:
-        """Set the age bound to 24 hours and write the publisher's sidecar for
-        the source, generated `age` ago; return its `generated_at`."""
         import hashlib
 
         settings = json.loads(self.settings.read_text(encoding="utf-8"))
@@ -561,8 +546,6 @@ class RealResolver(unittest.TestCase):
 
 
 class ReadPromotion(unittest.TestCase):
-    """The resolver call shape, with the resolver itself stubbed."""
-
     CELLS: ClassVar[dict[str, Any]] = {
         c: {"effective": "promoted"} for c in policy.PROMOTABLE_CELLS
     }

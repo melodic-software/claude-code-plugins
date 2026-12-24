@@ -13,6 +13,13 @@ function run(cmd: string, args: readonly string[]): void {
 export function installToolchains(): void {
   run("npm", ["ci"]);
   run("npm", ["ci", "--prefix", "scripts/ci-deps"]);
+  run("npm", [
+    "ci",
+    "--prefix",
+    "plugins/testing/evals/ui-defects/harness",
+    "--omit=peer",
+    "--ignore-scripts",
+  ]);
   run("python", [
     "-m",
     "pip",
