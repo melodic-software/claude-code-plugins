@@ -47,8 +47,7 @@ check "$ci_req"
 
 if [[ -z "${1:-}" ]]; then
   bash "$seed" --print-requirements >"$scratch/default.txt"
-  bash "$seed" --print-requirements "$ci_req" >"$scratch/named.txt"
-  cmp -s "$scratch/default.txt" "$scratch/named.txt" ||
+  cmp -s "$scratch/default.txt" "$scratch/seed.txt" ||
     fail "the seed's default requirements are not those of $ci_req"
 fi
 
@@ -60,7 +59,7 @@ awk -v h="$new_hash" '
   { print }
 ' "$ci_req" >"$moved"
 check "$moved"
-grep -qF -- "--hash=$new_hash" <(bash "$seed" --print-requirements "$moved") ||
+grep -qF -- "--hash=$new_hash" "$scratch/seed.txt" ||
   fail "a tree-sitter bump in the CI file alone does not reach the seed"
 
 copy="$scratch/copies/code-tidying"
