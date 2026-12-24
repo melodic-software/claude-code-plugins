@@ -10,9 +10,11 @@ import {
   TEAM_CONFIG_REL,
 } from "../core/dangerous-git-policy.mjs";
 import { extractBashSubject } from "../core/shell-parse.mjs";
+import { readStdinBounded } from "../lib/hook-stdin-bounded.mjs";
 import { stdinIdleMs } from "./exec-bash.mjs";
 
 const GUARD_NAME = "block-dangerous-git";
+const MAX_STDIN_BYTES = 4 * 1024 * 1024;
 const DISPLAY_UNSAFE_RE =
   /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}\p{Zl}\p{Zp}\p{Zs}\u115F\u1160\u3164\uFFA0\u{E0000}-\u{E0FFF}]|\u034F|[\u17B4\u17B5]|[\u180B-\u180F]|[\uFE00-\uFE0F]/u;
 function ownerRunTail(command, toolName) {
@@ -25,31 +27,6 @@ function ownerRunTail(command, toolName) {
 }
 const CORRELATION_KEYS = ["session_id", "prompt_id", "tool_use_id", "agent_id"];
 const CORR_VAL_RE = /^[A-Za-z0-9._-]+$/;
-
-function readStdinBounded(idleMs) {
-  return new Promise((resolve) => {
-    const chunks = [];
-    let settled = false;
-    const finish = (res) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      process.stdin.removeAllListeners();
-      process.stdin.pause();
-      resolve(res);
-    };
-    let timer = setTimeout(() => finish({ stalled: true, raw: "" }), idleMs);
-    process.stdin.on("data", (chunk) => {
-      clearTimeout(timer);
-      timer = setTimeout(() => finish({ stalled: true, raw: "" }), idleMs);
-      chunks.push(chunk);
-    });
-    process.stdin.on("end", () => {
-      finish({ stalled: false, raw: Buffer.concat(chunks).toString("utf8") });
-    });
-    process.stdin.on("error", () => finish({ stalled: false, raw: "" }));
-  });
-}
 
 function emitTelemetry(status, form, { toolName, command, payload, startMs, env }) {
   const sinkRaw = env.HOOK_TELEMETRY_SINK;
@@ -152,12 +129,21 @@ function handleInternalError(err, env) {
 }
 
 async function readHookPayload(env) {
-  const stdinResult = await readStdinBounded(stdinIdleMs(env));
-  if (stdinResult.stalled) {
+  const stdinResult = await readStdinBounded({
+    timeoutKind: "idle",
+    timeoutMs: stdinIdleMs(env),
+    maxBytes: MAX_STDIN_BYTES,
+  });
+  if (stdinResult.status === "stalled") {
     process.stderr.write("BLOCKED: hook stdin stalled before closing.\n");
     process.exit(2);
   }
-  const { raw } = stdinResult;
+  if (stdinResult.status === "oversized") {
+    process.stderr.write("BLOCKED: hook stdin exceeded the size limit.\n");
+    process.exit(2);
+  }
+  if (stdinResult.status === "error") process.exit(0);
+  const raw = stdinResult.text;
   if (!raw.trim()) process.exit(0);
   if (raw.includes("\0")) {
     process.stderr.write("BLOCKED: the payload carries a NUL byte. Reissue the call without it.\n");
