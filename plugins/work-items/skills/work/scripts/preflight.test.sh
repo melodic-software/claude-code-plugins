@@ -99,7 +99,7 @@ write_settings "$CFG_NO_PR" \
 OUT=$(run "$REPO" "$CFG_NO_PR" --worktree-root "$POSIX_CHILD")
 assert_contains "missing verb emits GAP (b)" "$OUT" "GAP (b)"
 assert_contains "GAP names the missing verb" "$OUT" "'gh pr create'"
-assert_contains "GAP points at the standards floor" "$OUT" "components/claude-permissions"
+assert_contains "GAP points at the configured permission floor" "$OUT" "permission_floor_source"
 assert_not_contains "present verbs not flagged" "$OUT" "'git commit'"
 assert_eq "one missing verb → one gap" "1" "$(run "$REPO" "$CFG_NO_PR" --count --worktree-root "$POSIX_CHILD")"
 

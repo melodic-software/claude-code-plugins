@@ -402,6 +402,16 @@ class NextGraphTest(unittest.TestCase):
         rc, _, err = self.fx.run()
         self.assertEqual(rc, 0, err)
 
+    def test_shorter_fence_does_not_close_a_longer_one(self) -> None:
+        self.fx.skill(
+            "p:interview",
+            "interview",
+            "/p:design",
+            extra="\n````text\n```\n## Next\n/p:nowhere\n```\n````\n",
+        )
+        rc, _, err = self.fx.run()
+        self.assertEqual(rc, 0, err)
+
     def test_missing_map_exits_2(self) -> None:
         (self.fx.root / gate.STAGE_MAP).unlink()
         rc, out, err = self.fx.run()

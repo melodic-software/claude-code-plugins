@@ -22,9 +22,11 @@ REAL_TOKENS="$REPO_ROOT/scripts/shell-portability-tokens.txt"
 fx="" TREE=""
 
 scan_paths() {
-  local tokens="$1"
+  local tokens="$1" rc=0
   shift
-  SHELL_PORTABILITY_TOKENS="$tokens" bash "$SCRIPT" --paths "$@"
+  SHELL_PORTABILITY_TOKENS="$tokens" bash "$SCRIPT" --paths "$@" || rc=$?
+  ((rc < 2)) || printf 'exit %s: %s\n' "$rc" "$*" >>"$TMP_ROOT/gate-errors"
+  return "$rc"
 }
 
 one_token_list() {
@@ -144,21 +146,10 @@ done
 
 tok="$(one_token_list 'grep[^\n]*[[:space:]]-[A-Za-z]*P[A-Za-z]*([[:space:]|&;()<>'"'"'"`]|$)')"
 
-f="$(tmpsh 'grep -P "\\d+" "$file"')"
-if out="$(scan_paths "$tok" "$f" 2>&1)"; then
-  fail "grep -P should fail, got success: $out"
-else
-  ok "grep -P is detected"
-fi
-rm -f "$f"
-
-f="$(tmpsh 'grep -riP "\\d+" "$file"')"
-if scan_paths "$tok" "$f" >/dev/null 2>&1; then
-  fail "grep -riP (combined flags, P last) should fail"
-else
-  ok "grep -riP (combined flags, P last) is detected"
-fi
-rm -f "$f"
+expect_all_detected "$tok" <<'CASES'
+grep -P "\\d+" "$file"
+grep -riP "\\d+" "$file"
+CASES
 
 f="$(tmpsh 'grep -Pn "\\d+" "$file"')" # spellchecker:disable-line
 if scan_paths "$tok" "$f" >/dev/null 2>&1; then
@@ -975,7 +966,7 @@ rm -f "$f"
 
 BADCLS="$(one_token_list '!no-such-class')"
 f="$(tmpsh 'v="${v//X/&}"')"
-out="$(scan_paths "$BADCLS" "$f" 2>&1)"
+out="$(SHELL_PORTABILITY_TOKENS="$BADCLS" bash "$SCRIPT" --paths "$f" 2>&1)"
 rc=$?
 if [[ $rc -eq 2 && "$out" == *"unknown script-implemented class"* ]]; then
   ok "an unknown script-implemented class fails closed"
@@ -2342,7 +2333,7 @@ rm -f "$f"
 TOK="$(mktemp "$TMP_ROOT/f.XXXXXX")"
 printf '# only a comment, no active pattern\n' >"$TOK"
 f="$(tmpsh 'grep -P x')"
-out="$(scan_paths "$TOK" "$f" 2>&1)"
+out="$(SHELL_PORTABILITY_TOKENS="$TOK" bash "$SCRIPT" --paths "$f" 2>&1)"
 rc=$?
 if [[ $rc -eq 2 && "$out" == *"no active patterns"* ]]; then
   ok "an empty pattern set fails closed instead of reporting clean"
@@ -2718,5 +2709,11 @@ else
   ok "real grep -P after a commented multi-line subshell is still flagged"
 fi
 rm -f "$f"
+
+if [[ ! -e "$TMP_ROOT/gate-errors" ]]; then
+  ok "no scan above ended in a gate error"
+else
+  fail "a gate error stood in for a verdict: $(<"$TMP_ROOT/gate-errors")"
+fi
 
 test_harness::report
