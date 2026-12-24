@@ -231,7 +231,7 @@ CREATES_FILES = frozenset(["Write", "Bash"])
 
 
 class RefusalError(Exception):
-    """A reason the whole plugin is not converted."""
+    pass
 
 
 Refusal = RefusalError
@@ -242,7 +242,6 @@ def slug(text):
 
 
 def yaml_str(value, where):
-    """One-line YAML scalar the validator's subset parser reads back unchanged."""
     if UNWRITABLE.search(value):
         raise Refusal(f"{where} holds a control or line-separator character")
     if any(char in value for char in "\n\r\t"):
@@ -289,7 +288,6 @@ def source_files(plugin_dir):
 
 
 def frontmatter_tools(lines):
-    """Tool names from a SKILL.md frontmatter's allowed-tools, inline or block."""
     raw = []
     for index, line in enumerate(lines):
         if not line.startswith("allowed-tools:"):
@@ -427,8 +425,6 @@ COMMAND_GAP = r"(?:\\\"|')?\s+(?:\\\"|')?"
 
 
 def command_match(command, ran):
-    """input_match for a Bash call that runs these words as one command:
-    strict for a must-run grader, broad for a must-not-run guard."""
     words = [regex_escape(word) for word in command.split()]
     if ran:
         start = COMMAND_START
@@ -498,7 +494,6 @@ class CaseFacts(NamedTuple):
 def tool_used_options(
     tool: str, pattern: str, where: str, *, forbidden: bool = False
 ) -> list[str]:
-    """A tool_used grader's option lines; forbidden means the call must not run."""
     lines = [
         "type: 'tool_used'",
         f"tool: '{tool}'",

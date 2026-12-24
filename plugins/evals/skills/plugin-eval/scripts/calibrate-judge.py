@@ -200,7 +200,6 @@ def same_text(a, b):
 
 
 def yaml_quoted(text):
-    """One double-quoted YAML scalar on one line, in validate-cases.py's subset."""
     out = []
     for char in text:
         if char in YAML_ESCAPES:
@@ -314,8 +313,6 @@ def write(path, text):
 
 
 def prompt_md(prompt):
-    """prompt.md carries no append_system_prompt: its frontmatter would override
-    case.yaml's, and the CLI ends frontmatter at a `---` inside the sample."""
     return (
         "---\n"
         'description: "Judge calibration case; its source and label are in the manifest"\n'
@@ -327,8 +324,6 @@ def prompt_md(prompt):
 
 
 def case_yaml(name, sample):
-    """The sample rides in case.yaml's execution block; yaml_quoted escapes every
-    newline, so a `---` in the sample never starts a line."""
     return (
         'schema_version: "1.1"\n'
         f"name: {yaml_quoted(name)}\n"

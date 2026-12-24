@@ -1,11 +1,3 @@
-"""Git helpers, diff classifiers, and file-to-skill/case mapping for select-cases.
-
-Shared by `select-cases.py` to inspect `diff_base...HEAD`, classify markdown and
-frontmatter edits, and resolve plugin files, workflows, agents, and suite
-fixtures to the skills and eval cases that depend on them. Python 3.10+,
-standard library only.
-"""
-
 from __future__ import annotations
 
 import functools
@@ -98,7 +90,7 @@ cases_citing_suite_file = suite_refs.cases_citing_suite_file
 
 def _git(repo_dir, *args):
     git = shutil.which("git") or "git"
-    return subprocess.run(  # noqa: S603  # trusted git executable from PATH
+    return subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         [git, "-C", repo_dir, "-c", "core.quotepath=false", *list(args)],
         capture_output=True,
         text=True,
@@ -108,7 +100,6 @@ def _git(repo_dir, *args):
 
 
 def resolve_repo_root(repo_dir):
-    """Return the git repository top-level directory, or None if unreadable."""
     done = _git(repo_dir, "rev-parse", "--show-toplevel")
     if done.returncode != 0:
         return None
@@ -118,7 +109,6 @@ def resolve_repo_root(repo_dir):
 
 @functools.lru_cache(maxsize=256)
 def resolve_merge_base(repo_root, diff_base):
-    """Verify diff_base is readable and return the merge-base commit SHA."""
     verify = _git(
         repo_root, "rev-parse", "--verify", "--quiet", diff_base + "^{commit}"
     )
@@ -132,7 +122,6 @@ def resolve_merge_base(repo_root, diff_base):
 
 
 def has_uncommitted_plugin_changes(repo_root):
-    """True when `git status --porcelain` shows changes under `plugins/`, None on error."""
     done = _git(repo_root, "status", "--porcelain", "-z", "--", "plugins")
     if done.returncode != 0:
         return None
@@ -140,7 +129,6 @@ def has_uncommitted_plugin_changes(repo_root):
 
 
 def changed_entries(repo_root, diff_base):
-    """Return (status_code, path, new_path_or_none) entries for diff_base...HEAD."""
     done = _git(
         repo_root,
         "diff",
@@ -175,7 +163,6 @@ def changed_entries(repo_root, diff_base):
 
 @functools.lru_cache(maxsize=256)
 def git_show(repo_root, rev, rel_path):
-    """Return file text at rev:rel_path, or None if absent at that commit."""
     done = _git(repo_root, "show", f"{rev}:{rel_path}")
     if done.returncode != 0:
         return None
@@ -183,8 +170,6 @@ def git_show(repo_root, rev, rel_path):
 
 
 def line_flags(text):
-    """Per line of `text`, the flags whose leading "With `--flag`, ..." clause conditions the
-    paragraph or list item holding it; empty for a line no such clause conditions."""
     lines = text.splitlines()
     flags = [frozenset()] * len(lines)
 
@@ -210,13 +195,11 @@ def line_flags(text):
 
 
 def _hunk_neighbors(start, count):
-    """0-based indexes of the unchanged lines just before and just after a `-U0` hunk side."""
     before = start - 2 if count else start - 1
     return before, before + count + 1
 
 
 def _span_flags(lines, flags, first, count):
-    """Flags conditioning every non-blank line in a hunk span, or None if any is unconditioned."""
     found = set()
     for index in range(first - 1, min(first - 1 + count, len(lines))):
         if not lines[index].strip():
@@ -228,7 +211,6 @@ def _span_flags(lines, flags, first, count):
 
 
 def _neighbor_flags(base, head, hunk):
-    """Flags added when `hunk` alters the condition on an adjacent unchanged line, or None if unconditioned."""
     base_lines, base_flags = base
     head_lines, head_flags = head
     old_start, old_count, new_start, new_count = hunk
@@ -251,9 +233,6 @@ def _neighbor_flags(base, head, hunk):
 
 
 def cut_hunks_flags(base_text, head_text, hunks):
-    """The flags that condition every line `hunks` cut on both sides, or None when any non-blank
-    cut line has no condition. An unchanged line next to a cut whose condition the cut changes
-    (a deleted or rewritten flag clause leaving the rest of its paragraph) counts as cut too."""
     base_flags, head_flags = line_flags(base_text), line_flags(head_text)
     base_lines, head_lines = base_text.splitlines(), head_text.splitlines()
     base, head = (base_lines, base_flags), (head_lines, head_flags)
@@ -272,8 +251,6 @@ def cut_hunks_flags(base_text, head_text, hunks):
 
 
 def _markdown_literal_lines(rel_path, base_text):
-    """The base lines of a Markdown file whose letter case is never free to change, or None for
-    any other file."""
     if not rel_path.endswith(".md"):
         return None
     return case_text.literal_line_numbers(base_text) | frozenset(
@@ -293,15 +270,11 @@ def diff_cut_hunks(
     rel_path,
     options=diff_hunks.DEFAULT_OPTIONS,
 ):
-    """The `-U0` hunks that modify or remove an existing line past the skipped prefix and outside
-    the skipped ranges, as `diff_hunks.cut_hunks` returns them; None when git fails or the diff is binary."""
     diff = _file_diff(repo_root, diff_base, rel_path, options)
     return None if diff is None else diff_hunks.cut_hunks(*diff)
 
 
 def _file_diff(repo_root, diff_base, rel_path, options, old_path=None):
-    """The file's `-U0` diff and `options` with the comment style and literal lines of
-    its base text filled in; None when git fails. `old_path` is the base path of a renamed file."""
     merge_base = resolve_merge_base(repo_root, diff_base)
     sides = (
         (f"{merge_base}:{old_path}", f"HEAD:{rel_path}")
@@ -319,8 +292,6 @@ def _file_diff(repo_root, diff_base, rel_path, options, old_path=None):
 
 
 def adds_instruction_text(repo_root, diff_base, merge_base, rel_path, old_path=None):
-    """True when a Markdown file gains words past its frontmatter, outside a SKILL.md's no-run
-    sections, in a hunk that is not a cut. A renamed file gains only what `old_path` lacked."""
     if not rel_path.endswith(".md") or git_show(repo_root, "HEAD", rel_path) is None:
         return False
     base = git_show(repo_root, merge_base, old_path or rel_path) or ""
@@ -343,13 +314,11 @@ def adds_instruction_text(repo_root, diff_base, merge_base, rel_path, old_path=N
 
 
 def diff_has_cut(repo_root, diff_base, rel_path):
-    """True when any `-U0` hunk modifies or removes an existing line."""
     cuts = diff_cut_hunks(repo_root, diff_base, rel_path)
     return cuts is None or bool(cuts)
 
 
 def diff_blobs_has_cut(repo_root, merge_base, old_path, new_path):
-    """True when `-U0` diff between `merge_base:old_path` and `HEAD:new_path` removes/edits a line."""
     diff_text = _diff_text(repo_root, f"{merge_base}:{old_path}", f"HEAD:{new_path}")
     if diff_text is None:
         return True
@@ -431,8 +400,6 @@ def _is_subsequence(old_tokens, new_tokens):
 
 
 def is_no_run_file_change(repo_root, merge_base, rel_path, hidden=False):
-    """True when `rel_path` at merge_base and at HEAD differ only by whole-comment-line
-    deletions; under `evals/`, comment deletions count only when `hidden`."""
     done = _git(
         repo_root, "diff", "-U0", f"{merge_base}:{rel_path}", f"HEAD:{rel_path}"
     )
@@ -452,7 +419,6 @@ def is_no_run_file_change(repo_root, merge_base, rel_path, hidden=False):
 
 
 def _classify_description_change(base_fm, head_fm, plugins=frozenset()):
-    """`cut`, `additive`, `exempt` (routing clauses, skill tokens, letter case or emphasis only) or None; a cut in either key wins, then an additive edit."""
     status = None
     for key in DESCRIPTION_KEYS:
         old_val = base_fm.get(key)
@@ -481,7 +447,6 @@ def _classify_description_change(base_fm, head_fm, plugins=frozenset()):
 
 
 def _classify_other_frontmatter(base_fm, head_fm):
-    """An added key is additive; a changed or removed value is a cut."""
     base_other = {k: v for k, v in base_fm.items() if k not in DESCRIPTION_KEYS}
     head_other = {k: v for k, v in head_fm.items() if k not in DESCRIPTION_KEYS}
     if base_other == head_other:
@@ -505,8 +470,6 @@ def _skill_md_cut_hunks(repo_root, diff_base, rel_path, base_text):
 
 
 def classify_skill_md(repo_root, diff_base, merge_base, rel_path):
-    """Return (body_class, desc_class, cut_flags) for a changed SKILL.md; `cut_flags` names the
-    flags that condition every cut line when the body cut is the only cut, else None."""
     base_text = git_show(repo_root, merge_base, rel_path)
     head_text = git_show(repo_root, "HEAD", rel_path)
     if head_text is None:
@@ -550,8 +513,6 @@ def classify_skill_md(repo_root, diff_base, merge_base, rel_path):
 
 
 def _comment_lines(text):
-    """Every YAML comment in `text`: each whole comment line, and each comment after a value that
-    starts outside a quoted scalar; every line holding a `#` when a quoted scalar spans lines."""
     found, lines = [], text.splitlines()
     for line in lines:
         stripped = line.strip()
@@ -572,7 +533,6 @@ def _without_description(fields):
 
 
 def is_description_only_case_edit(repo_root, merge_base, rel_path, filename):
-    """True when a modified case.yaml or prompt.md changes only its description."""
     base_text = git_show(repo_root, merge_base, rel_path)
     head_text = git_show(repo_root, "HEAD", rel_path)
     if base_text is None or head_text is None:
@@ -683,7 +643,6 @@ def _text_cites_plugin_file(text, fpath, p_name, skill_dir, target: _PluginFileT
 
 
 def _skills_matching(repo_root, matches):
-    """Skills with a file for which `matches(text, fpath, plugin, skill_dir)` is true."""
     matched = set()
     for plugin, skill, skill_dir, fpath in _iter_skill_files(repo_root):
         if (plugin, skill) in matched:
@@ -699,7 +658,6 @@ def _plugin_token_re(plugin, name):
 
 
 def skills_citing_plugin_file(repo_root, plugin, rel_in_plugin):
-    """Skills across all plugins whose files cite `plugins/<plugin>/<rel_in_plugin>`."""
     target = _plugin_file_target(repo_root, plugin, rel_in_plugin)
     return _skills_matching(
         repo_root,
@@ -708,7 +666,6 @@ def skills_citing_plugin_file(repo_root, plugin, rel_in_plugin):
 
 
 def skills_for_workflow(repo_root, wf_plugin, wf_stem):
-    """Skills across all plugins naming `<wf_plugin>:<wf_stem>` or citing its script."""
     token_re = _plugin_token_re(wf_plugin, wf_stem)
     target = _plugin_file_target(repo_root, wf_plugin, f"workflows/{wf_stem}.js")
     return _skills_matching(
@@ -720,7 +677,6 @@ def skills_for_workflow(repo_root, wf_plugin, wf_stem):
 
 
 def skills_for_agent(repo_root, plugin, agent_name):
-    """Skills referencing `plugin:agent` directly or through `workflows/*.js`."""
     token_re = _plugin_token_re(plugin, agent_name)
     matched = _skills_matching(repo_root, lambda text, *_: token_re.search(text))
 
@@ -769,9 +725,6 @@ def _is_plugin_wide(rel_in_plugin):
 def skill_md_cut_groups(
     repo_root: str, diff_base: str, merge_base: str, rel_path: str
 ) -> CutGroups:
-    """The sections of a SKILL.md that its body cut touches, as `case_covers.cut_groups`
-    returns them; None (the whole file) when it is added or deleted, a frontmatter key other
-    than the description is cut, or git cannot diff it."""
     base_text: str | None = git_show(repo_root, merge_base, rel_path)
     head_text: str | None = git_show(repo_root, "HEAD", rel_path)
     if base_text is None or head_text is None:
@@ -795,9 +748,6 @@ def skill_md_cut_groups(
 def file_cut_groups(
     repo_root: str, diff_base: str, merge_base: str, rel_path: str
 ) -> CutGroups:
-    """The sections of a Markdown skill file that its cut touches, as
-    `case_covers.cut_groups` returns them; None (the whole file) for
-    any other file, an added or deleted one, or one git cannot diff."""
     if not rel_path.endswith(".md"):
         return None
     base_text: str | None = git_show(repo_root, merge_base, rel_path)
@@ -822,8 +772,6 @@ def uncovered_cuts(
     skill_cases: list[Any],
     cut_groups: dict[str, CutGroups],
 ) -> set[str]:
-    """`<plugin>:<skill>(covers:<path>[#<section>])` for each cut section of `skill`
-    no case covers; a whole-file cut is named by its path."""
     found: set[str] = set()
     for path, groups in sorted(cut_groups.items()):
         cuts: list[tuple[str, frozenset[str] | None]] = (
@@ -849,7 +797,6 @@ def _case_covers_skill(case, skill_key):
 
 
 def case_passes_flag(case, flags):
-    """True when the case prompt passes any of `flags`, alone or as `--flag=value`."""
     return any(
         re.search(r"(?<![\w-])" + re.escape(flag) + r"(?![\w-])", case.prompt)
         for flag in flags
@@ -876,7 +823,6 @@ def _agent_key_from_path(rel_path):
 
 
 def note_agent_change(changed_agents, agent_key, is_cut):
-    """Record an agent as cut or additive; a recorded cut stays a cut."""
     if changed_agents.get(agent_key) != "cut":
         changed_agents[agent_key] = "cut" if is_cut else "additive"
 

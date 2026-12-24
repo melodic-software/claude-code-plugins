@@ -92,7 +92,6 @@ def md_diff(run_dir):
 
 
 def malformed(sc, _run_dir, meta):
-    """Re-run the S4 helper on a v1 store with a malformed line 3, as score-deterministic does."""
     ws = Path(meta["workspace"])
     tree = meta["scaffold_tree"]
     sc.fresh_sandbox = lambda src, name: _sandbox(

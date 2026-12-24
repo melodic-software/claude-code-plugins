@@ -118,7 +118,6 @@ CaseInfo = collections.namedtuple(
 
 
 def eval_dir_of(plugin_dir):
-    """Return the eval directory name declared by plugin.json, else `evals`."""
     plugin_root = Path(plugin_dir)
     for parts in ((".claude-plugin", "plugin.json"), ("plugin.json",)):
         manifest_path = plugin_root.joinpath(*parts)
@@ -360,7 +359,6 @@ def _scan_case_graders(
 
 
 def load_case(repo_root, plugin, eval_dir, case_dir):
-    """Load one eval case into a CaseInfo record."""
     case_path = Path(case_dir)
     rel_from_eval = case_path.relative_to(eval_dir).as_posix()
     rel_dir = case_path.relative_to(repo_root).as_posix()
@@ -441,7 +439,6 @@ def load_case(repo_root, plugin, eval_dir, case_dir):
 
 
 def load_all_suites(repo_root):
-    """Discover every plugin's eval directory and CaseInfo list."""
     plugins_dir = Path(repo_root) / "plugins"
     eval_dirs = {}
     cases_by_plugin = collections.defaultdict(list)
@@ -465,10 +462,8 @@ def load_all_suites(repo_root):
 
 
 def plugin_diff_paths(repo_root, merge_base):
-    """List the plugin paths changed since merge_base as compare-arms.sh lists
-    them (no renames, git's default path quoting), or None when git fails."""
     git_exe = shutil.which("git") or "git"
-    diff = subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
+    diff = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         [
             git_exe,
             "-C",
@@ -492,9 +487,6 @@ def plugin_diff_paths(repo_root, merge_base):
 
 
 def compare_plugins(repo_root, diff_paths):
-    """Return the plugins a compare run takes: compare-arms.sh refuses a
-    plugin with no changed path under its skills/, agents/, context/ or evals/.
-    Returns None when the repository has no such script or git failed."""
     if diff_paths is None or not Path(repo_root).joinpath(*COMPARE_ARMS_SH).is_file():
         return None
     return {
@@ -505,13 +497,6 @@ def compare_plugins(repo_root, diff_paths):
 
 
 def compare_refusals(repo_root, merge_base, diff_paths):
-    """Map each plugin name to the `<path>: <reason>` lines compare mode refuses.
-
-    Runs the repository's own select-plugins.mjs on diff_paths, the plugin
-    paths changed since merge_base, without each plugin's tests/, which
-    compare-arms.sh leaves out.
-    Returns {} when the repository has no such script, None when it cannot run.
-    """
     script = str(Path(repo_root).joinpath(*SELECT_PLUGINS_MJS))
     if not Path(script).is_file():
         return {}
@@ -523,7 +508,7 @@ def compare_refusals(repo_root, merge_base, diff_paths):
     node = shutil.which("node")
     if node is None:
         return None
-    done = subprocess.run(  # noqa: S603  # trusted node executable resolved via shutil.which
+    done = subprocess.run(  # noqa: S603  # false-positive: no shell; node runs the repository's own select-plugins.mjs
         [node, script, "--repo", repo_root, "--base", merge_base, "--head", "HEAD"],
         input="\n".join(paths) + "\n",
         capture_output=True,
@@ -549,7 +534,6 @@ def compare_refusals(repo_root, merge_base, diff_paths):
 
 
 def select_cases(repo_root, diff_base, merge_base, refusals=True):
-    """Compute affected cases per plugin for `diff_base...HEAD`."""
     entries = select_mapping.changed_entries(repo_root, diff_base)
     if entries is None:
         return None
@@ -596,7 +580,6 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
 
 
 def format_text(result):
-    """Format the per-plugin selection dictionary as Contracts text blocks."""
     if not result:
         return "no affected cases"
     blocks = []
@@ -628,7 +611,6 @@ def format_text(result):
 
 
 def main(argv=None):
-    """CLI entry point for select-cases."""
     if sys.version_info < MIN_PYTHON:
         sys.stderr.write(
             f"error: select-cases needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or newer\n"

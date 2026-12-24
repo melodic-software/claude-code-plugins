@@ -72,11 +72,8 @@ run() {
   ERR="$(cat "$TEST_TMPDIR/stderr")"
 }
 
-# ls is the portable way to read an inode and a mode string (stat differs on BSD).
-# shellcheck disable=SC2012
-inode() { ls -i "$1" | awk '{print $1}'; }
-# shellcheck disable=SC2012
-perms() { ls -l "$1" | cut -c1-10; }
+same_file() { if [[ "$1" -ef "$2" ]]; then echo same; else echo different; fi; }
+has_mode() { [[ -n "$(find "$1" -prune -perm "$2")" ]]; }
 
 kind() {
   if [[ -L "$1" ]]; then echo symlink; elif [[ -e "$1" ]]; then echo file; else echo absent; fi
@@ -134,11 +131,11 @@ test_old_tail_replaced() {
 }
 
 test_identical_line_no_write() {
-  local r before
+  local r
   r="$(fixture)" || exit 2
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx "$DEF")" "$END" >"$r/AGENTS.md"
   cp "$r/AGENTS.md" "$r/want"
-  before="$(inode "$r/AGENTS.md")"
+  ln "$r/AGENTS.md" "$r/first-link"
   run check --root "$r" --path "$DEF"
   assert_eq "identical: check exits 0" 0 "$RC"
   assert_contains "identical: check reports current" "$OUT" "state: current"
@@ -146,7 +143,7 @@ test_identical_line_no_write() {
   assert_eq "identical: apply exits 0" 0 "$RC"
   assert_contains "identical: apply reports unchanged" "$OUT" "result: unchanged"
   assert_file "identical: bytes unchanged" "$r/AGENTS.md" "$r/want"
-  assert_eq "identical: file not rewritten (same inode)" "$before" "$(inode "$r/AGENTS.md")"
+  assert_eq "identical: file not rewritten (same inode)" same "$(same_file "$r/first-link" "$r/AGENTS.md")"
 }
 
 test_two_dx_lines_fail() {
@@ -334,13 +331,13 @@ test_file_mode_kept() {
   r="$(fixture)" || exit 2
   printf 'Team text.\n' >"$r/AGENTS.md"
   chmod 0640 "$r/AGENTS.md"
-  if [[ "$(perms "$r/AGENTS.md")" != "-rw-r-----" ]]; then
+  if ! has_mode "$r/AGENTS.md" 0640; then
     skip "file mode kept" "host does not honor chmod 0640"
     return
   fi
   run apply --root "$r" --path "$DEF" --yes
   assert_eq "mode: apply exits 0" 0 "$RC"
-  assert_eq "mode: 0640 kept" "-rw-r-----" "$(perms "$r/AGENTS.md")"
+  assert_eq "mode: 0640 kept" "$r/AGENTS.md" "$(find "$r/AGENTS.md" -prune -perm 0640)"
 }
 
 test_other_plugin_citing_dx_skill_untouched() {

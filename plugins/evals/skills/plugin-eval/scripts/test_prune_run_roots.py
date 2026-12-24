@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Fixture suite for prune-run-roots.py, run by prune-run-roots.test.sh.
-
-Every call runs with HOME set to a temporary directory, so the real $HOME/.ev
-is never read or changed.
-"""
-
 import os
 import stat
 import subprocess

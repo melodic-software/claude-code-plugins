@@ -1,5 +1,3 @@
-"""Diff-entry classification and case-selection state for select-cases.py."""
-
 from __future__ import annotations
 
 import collections
@@ -39,8 +37,6 @@ def _add_cases(bucket: dict[str, set[Any]], cases: Iterable[Any]) -> None:
 
 
 class SelectionState:
-    """Tracks git diff entries and maps them to affected eval cases per plugin."""
-
     def __init__(
         self,
         ctx: SelectionContext,
@@ -116,10 +112,6 @@ class SelectionState:
         )
 
     def _note_added_text(self, plugin: str, rel_path: str, owner: str) -> None:
-        """Record a file that gains instruction text, unless `owner`, the skill or agent file it
-        belongs to, is new: a new one ships with its own case. A renamed file or owner is not new,
-        and a rename adds only new words. A file moved in from where no skill loads it is all new.
-        """
         select_mapping = self.deps.select_mapping
         old_path = self.renamed_from.get(rel_path)
         if old_path and not _INSTRUCTION_FILE_RE.match(old_path):

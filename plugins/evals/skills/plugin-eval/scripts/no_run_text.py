@@ -1,8 +1,3 @@
-"""Text-only classifiers for changes that run no eval case: routing clauses in a
-description and whole-comment-line deletions. Shared by `select_mapping.py`.
-Python 3.10+, standard library only.
-"""
-
 from __future__ import annotations
 
 import re
@@ -26,11 +21,11 @@ HEADING_RENAME_TARGETS = ROUTING_HEADINGS | frozenset(["next", "related"])
 HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*$")
 
 HUNK_HEADER_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
-SKILL_TOKEN = r"(?<![\w/:.-])/?[a-z][a-z0-9-]*:[a-z][a-z0-9-]*(?![\w-])"  # noqa: S105  # regex pattern for skill reference, not a secret
-SKILL_TOKEN_RE = re.compile(SKILL_TOKEN)
+SKILL_REF = r"(?<![\w/:.-])/?[a-z][a-z0-9-]*:[a-z][a-z0-9-]*(?![\w-])"
+SKILL_REF_RE = re.compile(SKILL_REF)
 ROUTING_SEGMENT_RE = re.compile(
     r"(?:^|,\s*)(?:(?:and|or|but)\s+)?(?:not for|skip|prefer)\b[^,]*?"
-    + SKILL_TOKEN
+    + SKILL_REF
     + r"[\s.;:)]*(?=,|$)",
     re.IGNORECASE,
 )
@@ -84,19 +79,12 @@ def flips_meaning(word):
 
 
 def _is_skill_token(token, plugins):
-    """A `plugin:skill` token names a skill: it carries the leading slash, or its plugin part is a
-    plugin in the repository (`mode:fast` is a value, not a skill)."""
     return token.startswith("/") or token.split(":", 1)[0] in plugins
 
 
 def _routing_free_text(text, plugins=frozenset()):
-    """The description with each routing segment (`Not for ...`, `Skip ...` or `prefer ...` at a
-    clause start or after a comma, ending with a skill token before the next comma) cut, the
-    clause-ending `.` or `;` dropped, and each skill token's leading slash dropped, so only a
-    change of form (`plugin:skill` to `/plugin:skill`) compares equal."""
-
     def cut(match):
-        routed = re.findall(SKILL_TOKEN, match.group(0), re.IGNORECASE)[-1]
+        routed = re.findall(SKILL_REF, match.group(0), re.IGNORECASE)[-1]
         return "" if _is_skill_token(routed, plugins) else match.group(0)
 
     def form(match):
@@ -108,18 +96,14 @@ def _routing_free_text(text, plugins=frozenset()):
         clause = ROUTING_SEGMENT_RE.sub(cut, clause.rstrip(".;")).strip()
         if clause:
             kept.append(clause)
-    return SKILL_TOKEN_RE.sub(form, " ".join(kept))
+    return SKILL_REF_RE.sub(form, " ".join(kept))
 
 
 def is_routing_only_change(old, new, plugins=frozenset()):
-    """True when, with routing clauses and skill-token form removed, the two texts are equal;
-    `plugins` names the repository's plugins."""
     return _routing_free_text(old, plugins) == _routing_free_text(new, plugins)
 
 
 def _shell_quote_after(line, quote):
-    """The quote still open at the end of `line`, given the one open at its start (`$'` for an
-    ANSI-C string, which a backslash escapes inside and the next unescaped `'` closes)."""
     index = 0
     while index < len(line):
         char = line[index]
@@ -164,9 +148,6 @@ def _open_block_closer(
 
 
 def _string_block_lines(ext, text):
-    """1-based numbers of the lines `text` holds inside a shell heredoc or multi-line quoted
-    string, a PowerShell here-string, a YAML block scalar or a multi-line string, where a
-    comment-shaped line is content; None when a shell file's strings do not read cleanly."""
     inside = set()
     closer: str | int | None = None
     quote = None
@@ -228,10 +209,6 @@ def _advance_shell_stack(
 
 
 def shell_comment_start(line):
-    """Index of the `#` that starts a comment after code on a shell `line` (unquoted, after an
-    unescaped blank, outside every quote, `$(`, `${`, `$[`, `[[`, `(`, `((` and backtick), or None when the
-    line has none or this reading is unsure (a comment-shaped `#` inside one of those, or a quote
-    left open)."""
     stack: list[str] = []
     blank = False
     index = 0
@@ -250,10 +227,6 @@ def shell_comment_start(line):
 
 
 def yaml_comment_scan(line):
-    """(index of the `#` that starts a comment after a value on a YAML `line`, or None; whether a
-    quoted scalar is still open at its end). A quote opens a scalar only where one can start (the
-    line start, or after `: `, `- `, `[`, `{` or `,`), `''` escapes inside single quotes and `\\`
-    inside double quotes, so an apostrophe in a plain scalar opens nothing."""
     quote, start_ok, index = None, True, 0
     while index < len(line):
         char = line[index]
@@ -280,14 +253,10 @@ def yaml_comment_scan(line):
 
 
 def _yaml_comment_start(line):
-    """Index of the `#` that starts a comment after a value on `line`, else None."""
     return yaml_comment_scan(line)[0]
 
 
 def _trailing_comments(path, text, inside, parse):
-    """{line number: the line with its trailing comment and the blanks before it cut} for each
-    shell or `case.yaml` line outside `inside` that ends in a comment after code; a `case.yaml`
-    line counts only when `parse` reads the file the same without that comment."""
     ext = Path(path).suffix.lower()
     is_yaml = Path(path).name == "case.yaml" and parse is not None
     if ext not in (".sh", ".bash", ".zsh") and not is_yaml:
@@ -323,12 +292,6 @@ def _trailing_comments(path, text, inside, parse):
 
 
 def comment_style(path, text="", hidden=False, parse=None):
-    """(`hash`, `slash` or `ini`, the lines of `text` inside a heredoc, block scalar or multi-line
-    string, the trailing comments `_trailing_comments` finds) for a code, YAML, shell or
-    `.editorconfig` file; None for markdown and any other type, whose comments a model may read as
-    instructions, for an eval file unless `hidden` (the agent under test never sees it), and for a
-    cgo file, whose preamble comment is C code. An `.editorconfig` comment holds editor settings,
-    never instructions, so its style holds under `evals/` too."""
     ext = Path(path).suffix.lower()
     kind = (
         "hash"
@@ -350,10 +313,6 @@ def comment_style(path, text="", hidden=False, parse=None):
 
 
 def _comment_line_mask(lines, style):
-    """Per line, whether a comment (or nothing) fills it; an `ini` comment starts its line with
-    `#` or `;`, and a `#` after a value is part of it. A `/*` line that does not close opens a
-    block whose lines count only when a later line in `lines` ends it with `*/`; code after a
-    comment never counts."""
     mask = []
     in_block = False
     opened = 0
@@ -397,8 +356,6 @@ def _comment_line_mask(lines, style):
 
 
 def _hunk_is_no_run(old_lines, new_lines, style, old_start=1):
-    """The hunk only deletes whole comment lines, none inside a string block, and trailing
-    comments that leave the code before them byte for byte."""
     if style is None:
         return False
     kind, inside, trailing = style
@@ -444,8 +401,6 @@ def _heading_name(line):
 
 
 def _is_routing_heading_rename(old_lines, new_lines):
-    """Every old line is a routing heading renamed, at the same level, to another routing
-    heading or to Next or Related."""
     if not old_lines or len(old_lines) != len(new_lines):
         return False
     for old, new in zip(old_lines, new_lines, strict=True):
@@ -462,9 +417,6 @@ def _is_routing_heading_rename(old_lines, new_lines):
 
 
 def _no_run_section_lines(text):
-    """1-based line ranges of each `## Next`, `## Related` and `## See also` body, heading
-    excluded. They name other skills for the person and change no tool call, so editing them
-    runs nothing."""
     lines = text.splitlines()
     ranges = []
     for index, line in enumerate(lines):

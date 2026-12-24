@@ -1,8 +1,3 @@
-"""Own-sandbox, own-copy, and own-root permission denial classifiers.
-
-Python 3.10+, standard library only.
-"""
-
 from __future__ import annotations
 
 import json
@@ -81,7 +76,6 @@ TRACE_PLUGINS, LOADED_PATH = "plugins", "path"
 
 
 def sandbox_dir(run: Any) -> str | None:
-    """The run's sandbox (<sandbox> for <sandbox>/out/trace.jsonl), else None."""
     if not run.trace_path:
         return None
     out = resolve_safe(run.trace_path).parent
@@ -94,7 +88,6 @@ def _sandbox_path(run: Any, parts: Sequence[str]) -> str | None:
 
 
 def own_data_dir(run: Any) -> str | None:
-    """The run's own plugin-data directory (<sandbox>/config/plugins/data)."""
     return _sandbox_path(run, SANDBOX_PLUGIN_DATA)
 
 
@@ -174,8 +167,6 @@ def own_input(run: Any, denial: Denial) -> dict[str, Any]:
 
 
 def recorded_inputs(run: Any, denial: Denial) -> list[dict[str, Any]]:
-    """Every copy of the denied call's input the trace holds: its tool_use
-    block's and its permission_denials entry's."""
     use_id = denial[3]
     return [
         as_dict(entry.get(DENIAL_INPUT))
@@ -278,7 +269,6 @@ def own_data_compound(run: Any, denial: Denial, data: str | None) -> bool:
 
 
 def own_data_denial(run: Any, denial: Denial) -> bool:
-    """True when denial is a non-Skill call aimed only under own plugin-data."""
     _, paths, name, _, _, _ = denial
     data = own_data_dir(run)
     return (
@@ -290,7 +280,6 @@ def own_data_denial(run: Any, denial: Denial) -> bool:
 
 
 def own_memory_denial(run: Any, denial: Denial) -> bool:
-    """True when a finished without-arm denial targets own project memory."""
     _, paths, name, _, _, _ = denial
     projects = _sandbox_path(run, SANDBOX_PROJECTS)
     if run.arm != "without" or not projects or name in (None, SKILL_TOOL) or not paths:
@@ -299,7 +288,6 @@ def own_memory_denial(run: Any, denial: Denial) -> bool:
 
 
 def own_config_read_denial(run: Any, denial: Denial) -> bool:
-    """True when a finished without-arm denial reads/globs own <sandbox>/config."""
     _, paths, name, _, _, _ = denial
     config = _sandbox_path(run, SANDBOX_CONFIG)
     if run.arm != "without" or not config or not finished(run):
@@ -326,7 +314,6 @@ def own_config_read_denial(run: Any, denial: Denial) -> bool:
 
 
 def own_results_denial(run: Any, denial: Denial) -> bool:
-    """True when denial is a read aimed only under own tool-results directory."""
     reads = denial[5]
     projects = _sandbox_path(run, SANDBOX_PROJECTS)
     if not projects or not reads:
@@ -335,7 +322,6 @@ def own_results_denial(run: Any, denial: Denial) -> bool:
 
 
 def own_transcript_denial(run: Any, denial: Denial) -> bool:
-    """True when denial is a read aimed only at the session's own transcript."""
     reads = denial[5]
     projects = _sandbox_path(run, SANDBOX_PROJECTS)
     session = init_line(run).get(TRACE_SESSION)

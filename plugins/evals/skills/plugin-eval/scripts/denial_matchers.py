@@ -1,8 +1,3 @@
-"""Grader, absent-plugin search, and recovery permission denial matchers.
-
-Python 3.10+, standard library only.
-"""
-
 from __future__ import annotations
 
 import json
@@ -84,7 +79,6 @@ CUT_TEXT = re.compile(r"\.\.\.\Z|truncated", re.IGNORECASE)
 
 
 def input_matches(pattern: str | None, encoded: str) -> bool:
-    """True when a tool_used grader's input_match matches encoded JSON input."""
     if pattern is None:
         return True
     try:
@@ -122,8 +116,6 @@ def forbidden_denial(
 def grader_settings(
     case: dict[str, Any], grader: dict[str, Any], root: str | None
 ) -> dict[str, Any] | None:
-    """Return grader config dict or parsed frontmatter from graders/<name>.md, the
-    latter without input_match, since its YAML quoting is not decoded."""
     config = as_dict(grader.get(GRADER_CONFIG))
     if config:
         return config
@@ -206,9 +198,6 @@ def _readings(tool_input: dict[str, Any]) -> list[str]:
 
 
 def misses_input(pattern: object, inputs: Sequence[dict[str, Any]]) -> bool:
-    """True only when a tool_used input_match provably matches no copy of a call's
-    input. The CLI tests a flagless JavaScript regex against the compact JSON, so
-    a pattern or input the two languages may read differently proves nothing."""
     if (
         not isinstance(pattern, str)
         or not pattern.isascii()
@@ -237,8 +226,6 @@ def reads_call(
     name: str | None,
     inputs: Sequence[dict[str, Any]] = (),
 ) -> bool:
-    """True unless this one grader provably reads no call of tool `name` whose
-    recorded input copies are `inputs`."""
     if kind == FIRE_GRADER_TYPE:
         tool = config.get(CONFIG_TOOL)
         if name is None or not isinstance(tool, str):
@@ -264,7 +251,6 @@ def reads_call(
 
 
 def grader_reads(run: Any, denial: Denial, root: str | None) -> bool:
-    """True unless no grader of the run's case can read the denied call."""
     inputs = recorded_inputs(run, denial)
     for grader in as_list(run.case.get(CASE_GRADER_DEFS)):
         config = grader_settings(run.case, grader, root)
@@ -410,8 +396,6 @@ def _later_succeeded_reads(
 def read_recovered_denial(
     run: Any, denial: Denial, roots: Sequence[str], denied_ids: AbstractSet[Any]
 ) -> bool:
-    """True when every file of a denied read-only Bash command under the plugin
-    was succeeded by a later Read in the same trace."""
     use_id, name = denial[3], denial[2]
     if run.arm != "with" or name != BASH_TOOL or not roots:
         return False

@@ -345,7 +345,6 @@ def load_result(path):
 
 
 def compare_setup(result: object, baseline: object) -> list[str]:
-    """One line in place of a comparison when the two results ran on other models."""
     reason = MODEL_ID.other_models(result, baseline)
     return [f"compare verdict: not comparable: {reason}"] if reason else []
 
