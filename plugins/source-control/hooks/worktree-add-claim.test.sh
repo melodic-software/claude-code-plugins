@@ -83,6 +83,10 @@ helped=$(wt_stanza "$REPO" wt-helped)
 assert_contains "helper reason is still the helper string" "$helped" "$HELPER_REASON"
 assert_not_contains "helper reason was not rewritten by the hook" "$helped" "worktree-claim.sh"
 
+git -C "$REPO" worktree add -q "$EXT/wt-zsh" -b feat/zsh
+run "$REPO" "git worktree add $EXT/wt-zsh -b feat/zsh; ls *(N)" "sess-zsh"
+assert_contains "an add in a zsh command is claimed" "$(wt_stanza "$REPO" wt-zsh)" "sess-zsh"
+
 git -C "$REPO" worktree add -q "$EXT/wt-off" -b feat/off
 run "$REPO" "git worktree add $EXT/wt-off -b feat/off" "sess-off" \
   CLAUDE_PLUGIN_OPTION_WORKTREE_ADD_CLAIM_ENABLED=false

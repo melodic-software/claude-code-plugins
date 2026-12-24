@@ -103,6 +103,15 @@ assert_block "env -C <repo> wrapper chdir composes into the base" "$UNRELATED" \
 assert_block "a later && segment is still judged" "$REPO" \
   "git status && git worktree add wt-seg"
 
+assert_allow "a zsh glob before an external target passes" "$REPO" \
+  "ls *(N); git worktree add $EXT/wt-zsh"
+assert_block "a zsh glob before a target inside the repo still blocks" "$REPO" \
+  "ls *(N); git worktree add $REPO/wt-zsh"
+assert_block "a worktree add inside a zsh expansion still blocks" "$REPO" \
+  "echo \${(f)\$(git worktree add $REPO/wt-zsh)}"
+assert_block "a zsh-only word as the target is refused" "$REPO" \
+  'git worktree add ${=WT}'
+
 assert_allow "a \$VAR target is dynamic — allow" "$REPO" \
   'git worktree add $WT_DIR/wt'
 assert_allow "a command-substitution target is dynamic — allow" "$REPO" \

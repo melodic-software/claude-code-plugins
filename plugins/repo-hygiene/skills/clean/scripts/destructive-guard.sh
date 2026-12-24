@@ -530,6 +530,7 @@ source "$SCRIPT_DIR/hook-bash-parse.sh" || load_failed hook-bash-parse.sh
 # shellcheck source=hook-git-parse.sh
 source "$SCRIPT_DIR/hook-git-parse.sh" || load_failed hook-git-parse.sh
 HOOK_BPS_MEMO=1
+[[ "$TOOL" == Bash ]] && hook::bps_allow_zsh "$CMD"
 
 if [[ -n "$MARKER_STATE" ]]; then
   if invokes_clean_script "$CMD"; then

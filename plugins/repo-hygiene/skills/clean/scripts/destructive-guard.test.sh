@@ -100,6 +100,20 @@ for cmd in \
 done
 assert_exit "allows a shell -c operand that is benign" 0 "$(guard_exit "bash -c \"echo 'git branch -D'\"")"
 
+for cmd in 'for d in *(/); do git -C $d status; done' 'echo ${(f)"$(git branch)"}' 'x=a; ls ${=x}'; do
+  assert_exit "allows a harmless zsh command: $cmd" 0 "$(guard_exit "$cmd")"
+done
+for cmd in \
+  'for d in *(/); do rm -rf build; done' \
+  'echo ${(f)"$(git stash drop)"}' \
+  'ls *(N); git reset --hard' \
+  "ls *(e:'rm -rf build':)" \
+  'cat =(rm -rf build)' \
+  'rm -rf *(N)' \
+  'print "rm -rf build" | sh; ls *(N)'; do
+  assert_exit "blocks a destructive or unread zsh command: $cmd" 2 "$(guard_exit "$cmd")"
+done
+
 assert_exit "still blocks a real branch delete after a quiet comment" 2 \
   "$(guard_exit "gh issue comment 1 --body 'x'; git branch -D feature/x")"
 

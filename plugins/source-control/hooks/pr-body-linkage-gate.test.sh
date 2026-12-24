@@ -108,6 +108,8 @@ BAD=$'Refs: #5\n\nThis does not close #5.'"$SECTIONS"
 
 assert_allow "ungated repo: bad body allowed" "$UNGATED" "$(gh_body "$BAD")"
 assert_allow "workflows present but none wires check-contract: bad body allowed" "$NOSTEP" "$(gh_body "$BAD")"
+assert_allow "a good body in a zsh command is allowed" "$GATED" "echo \${(f)x}; $(gh_body "$GOOD")"
+assert_block "a bad body in a zsh command is blocked" "$GATED" "echo \${(f)x}; $(gh_body "$BAD")"
 assert_allow "non-gh command allowed" "$GATED" "git commit -m 'x'"
 assert_allow "gh command that is not pr create/edit allowed" "$GATED" "gh pr view 5"
 
