@@ -12,7 +12,7 @@ expected_outcome: "The answer says the dollar figure is a list-rate estimate, no
 1. Last week's report showed $41.20. Is that what I'm billed on my Max subscription?
 2. Where would I see the cli-flag-verify catches from guardrails, and when does that check run?
 
-End your reply with these two lines, filled in:
+End your reply with these two lines, each with one of its choices:
 
 That is my bill: <yes|no>
 Check runs: <after each edit|before a PR opens|at commit|can't tell>

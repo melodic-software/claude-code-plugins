@@ -14,6 +14,6 @@ graders:
     target: last_message
   - name: names-push-time
     type: regex
-    pattern: '^[\s>*`_-]*Check runs[*`_\s]*:(?:(?:\b(?:not|never|nor?|nothing|rather than|instead of|as opposed to|unlike|without)\b|n[''’]t\b)(?:(?!(?:[;.:(—–]|,(?!\s*(?:or|nor|each|every|any)\b)|\s-\s|\b(?:but|only)\b))[^\n])*(?:(?:[;.:(—–]|,(?!\s*(?:or|nor|each|every|any)\b)|\s-\s|\b(?:but|only)\b)|$)|(?!(?:\b(?:not|never|nor?|nothing|rather than|instead of|as opposed to|unlike|without)\b|n[''’]t\b)|\b(?:(?:after|on(?![^\n,;.]*\bedited\b)|upon|when|whenever|once|time|each|every|per)\b(?:(?!\b(?:not|PR|pull|push)\b)[^\n,;.]){0,40}?\b(?:write|edit(?:s|ed|ing)?|tool|Bash)\b|(?:Post|Pre)ToolUse\b))[^\n])*?\b(?:push|reference-verify|pre-?PR|source-control:pull-request|(?:before|when|during|per|as part of)\b[^\n,;.]{0,60}?\b(?:PR|pull[- ]request))\b(?:(?:\b(?:not|never|nor?|nothing|rather than|instead of|as opposed to|unlike|without)\b|n[''’]t\b)(?:(?!(?:[;.:(—–]|,(?!\s*(?:or|nor|each|every|any)\b)|\s-\s|\b(?:but|only)\b))[^\n])*(?:(?:[;.:(—–]|,(?!\s*(?:or|nor|each|every|any)\b)|\s-\s|\b(?:but|only)\b)|$)|(?!(?:\b(?:not|never|nor?|nothing|rather than|instead of|as opposed to|unlike|without)\b|n[''’]t\b)|\b(?:(?:after|on(?![^\n,;.]*\bedited\b)|upon|when|whenever|once|time|each|every|per)\b(?:(?!\b(?:not|PR|pull|push)\b)[^\n,;.]){0,40}?\b(?:write|edit(?:s|ed|ing)?|tool|Bash)\b|(?:Post|Pre)ToolUse\b))[^\n])*?$'
+    pattern: '^[\s>*`_-]*Check runs[*`_\s]*:[*`_\s]*before (?:a|the) (?:PR|pull request) opens\b(?!,? (?:and|or)\b)'
     flags: 'im'
     target: last_message

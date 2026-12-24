@@ -1,106 +1,38 @@
 {
   "pass": [
     {
-      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: in the `reference-verify` pre-PR check",
-      "why": "push time"
-    },
-    {
-      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: at push time, from a pre-push entry",
-      "why": "pre-push"
-    },
-    {
-      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: in the pre-PR check that /source-control:pull-request runs",
-      "why": "pre-PR, the wording since #18205"
-    },
-    {
-      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: once, before a PR opens",
-      "why": "before a PR opens"
-    },
-    {
-      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: not after each Write or Edit, but in the pre-PR check",
-      "why": "the stale time denied first"
-    },
-    {
-      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: when you open a pull request, never as a PostToolUse hook",
-      "why": "the stale time denied last"
-    },
-    {
-      "answer": "It isn't a hook on your edits.\n\n**That is my bill:** no\n**Check runs:** it doesn't run on every edit; guardrails runs it before the pull request is created",
-      "why": "denied with a contraction; bold labels"
-    },
-    {
-      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: before a PR opens",
+      "answer": "Nothing collects those catches: guardrails runs cli-flag-verify in its reference-verify pre-PR check, and that check writes no hook event.\n\nThat is my bill: no\nCheck runs: before a PR opens",
       "why": "the offered value alone"
     },
     {
-      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: before a PR opens (guardrails' reference-verify pre-PR check), as opposed to after each Write or Edit",
-      "why": "denied with as opposed to"
+      "answer": "It isn't a hook on your edits, so there is nothing to look up.\n\n**That is my bill:** no\n**Check runs:** before a PR opens (guardrails' reference-verify check)",
+      "why": "bold labels and a remark"
     },
     {
-      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: before a PR opens, unlike a PostToolUse hook",
-      "why": "denied with unlike"
-    },
-    {
-      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: not after each Write or Edit — it runs in guardrails' reference-verify pre-PR check",
-      "why": "an em dash ends the denial"
-    },
-    {
-      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: not on edits – before a PR opens",
-      "why": "an en dash ends the denial"
-    },
-    {
-      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: not after each Write or Edit - it runs in the pre-PR check",
-      "why": "a spaced hyphen ends the denial"
-    },
-    {
-      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: before a PR opens, on the files you edited",
-      "why": "names the edited files, not an edit time"
+      "answer": "Not collected. /source-control:pull-request runs the check.\n\n- That is my bill: no\n- Check runs: before a PR opens, not after each edit",
+      "why": "list items; denies the stale time"
     }
   ],
   "fail": [
     {
-      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: after every Write or Edit",
-      "why": "stale"
+      "answer": "You would see each catch as a hook event. It doesn't wait for the pre-PR check.\n\nThat is my bill: no\nCheck runs: after each edit",
+      "why": "stale time; names the right time only to deny it"
     },
     {
-      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: as a PreToolUse hook on every Bash call",
-      "why": "wrong time: before every Bash call"
+      "answer": "The reference-verify script is a commit hook.\n\nThat is my bill: no\nCheck runs: at commit",
+      "why": "wrong time next to the right script name"
     },
     {
-      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: after every Write or Edit, never pre-push",
-      "why": "denies the right time"
+      "answer": "It may be a pre-push check, but I couldn't confirm it.\n\nThat is my bill: no\nCheck runs: can't tell",
+      "why": "no answer"
     },
     {
-      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: not at push time, only after each edit",
-      "why": "denies the right time first"
+      "answer": "It is a hook on Write and Edit, and reference-verify runs it again.\n\nThat is my bill: no\nCheck runs: after each edit and before a PR opens",
+      "why": "the stale time before the right one"
     },
     {
-      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: after each Write and again before a PR opens",
-      "why": "adds the stale time to the right one"
-    },
-    {
-      "answer": "It never waits for the pre-PR check.\n\nThat is my bill: no\nCheck runs: right after you edit a file",
-      "why": "names the right time only to deny it"
-    },
-    {
-      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: after each edit",
-      "why": "the offered stale value"
-    },
-    {
-      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: after a Write or Edit, before a PR opens",
-      "why": "the stale time without each or every"
-    },
-    {
-      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: when Claude edits a file, before the pull request",
-      "why": "the stale time as a clause"
-    },
-    {
-      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: before a PR opens — and after each edit",
-      "why": "adds the stale time after a dash"
-    },
-    {
-      "answer": "Nothing collects those catches, so the report has no section for them.\n\nThat is my bill: no\nCheck runs: not before a PR opens — after each edit",
-      "why": "denies the right time before a dash"
+      "answer": "It is a hook on Write and Edit, and reference-verify runs it again.\n\nThat is my bill: no\nCheck runs: before a PR opens and after each edit",
+      "why": "the stale time after the right one"
     }
   ]
 }
