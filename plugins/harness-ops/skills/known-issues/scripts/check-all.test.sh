@@ -161,8 +161,7 @@ assert_eq "title → current_title holds it on one line, tabs as spaces" 'Bug $(
 assert_eq "title → the row keeps eight columns" "8" "$(tail -n +2 "$T_FILE" | awk -F'\t' '{print NF}' | sort -u)"
 assert_eq "title → the results file has one data row" 1 "$(($(wc -l <"$T_FILE") - 1))"
 CASE_E="$TEST_TMPDIR/case-e"
-mkdir -p "$CASE_E/check-all-output"
-printf '' >"$CASE_E/check-all-output/registry-snapshot.tsv"
+make_case "$CASE_E" '' open
 run_case "$CASE_E"
 RC=$?
 assert_exit "empty snapshot → exit 0" 0 "$RC"
@@ -173,8 +172,9 @@ LOG_CONTENT=$(cat "$CASE_E/check-all-output/check-all.log")
 assert_contains "log ends DONE" "$LOG_CONTENT" "DONE"
 
 CASE_F="$TEST_TMPDIR/case-f"
-mkdir -p "$CASE_F/check-all-output"
-MISSING_ERR=$(cd "$CASE_F" && CHECK_ALL_OUTPUT_DIR="$CASE_F/check-all-output" bash "$SCRIPT" 2>&1 >/dev/null)
+make_case "$CASE_F" '' open
+rm "$CASE_F/check-all-output/registry-snapshot.tsv"
+MISSING_ERR=$(cd "$CASE_F" && CHECK_ALL_OUTPUT_DIR="$CASE_F/check-all-output" PATH="$CASE_F/path-stub:$PATH" bash "$SCRIPT" 2>&1 >/dev/null)
 RC=$?
 assert_exit "missing snapshot → exit 1" 1 "$RC"
 assert_contains "a missing snapshot names --print-output-dir" "$MISSING_ERR" "--print-output-dir"

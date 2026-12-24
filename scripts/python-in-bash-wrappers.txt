@@ -56,8 +56,8 @@ pure plugins/retro-audio/scripts/audio.test.sh plugins/retro-audio/scripts/test_
 
 # session-flow (5)
 pure plugins/session-flow/scripts/parse-transcript.test.sh plugins/session-flow/scripts/tests/test_parse_transcript.py
-pure plugins/session-flow/scripts/tidy_work.test.sh plugins/session-flow/scripts/tests/test_tidy_work.py plugins/session-flow/scripts/tests/test_tidy_work_concerns.py
-pure plugins/session-flow/skills/audit-friction/scripts/audit-friction.test.sh plugins/session-flow/skills/audit-friction/scripts/tests/test_*.py
+pure plugins/session-flow/scripts/tidy_work.test.sh plugins/session-flow/scripts/tests/test_tidy_work*.py
+pure plugins/session-flow/skills/audit-friction/scripts/audit-friction.test.sh plugins/session-flow/skills/audit-friction/scripts/tests/test_*.py plugins/session-flow/skills/audit-friction/scripts/test_friction_duplicates.py
 pure plugins/session-flow/skills/audit-sessions/scripts/audit-sessions.test.sh plugins/session-flow/skills/audit-sessions/scripts/tests/test_*.py
 pure plugins/session-flow/skills/running-retro/scripts/observer.test.sh plugins/session-flow/skills/running-retro/scripts/test_observer.py
 

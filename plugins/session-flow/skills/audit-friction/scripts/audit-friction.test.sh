@@ -26,4 +26,4 @@ if ! "$PY" -c 'import pytest' 2>/dev/null; then
   exit 0
 fi
 
-exec "$PY" -m pytest tests -q -p no:cacheprovider
+exec "$PY" -m pytest tests test_friction_duplicates.py -q -p no:cacheprovider
