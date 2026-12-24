@@ -1070,6 +1070,7 @@ jobs:
                 max_changed_lines=None,
                 high_paths=(),
                 lanes=tuple(result.values()),
+                lines_optional=True,
             )
         )
         self.assertTrue(risk.holds(scored))
@@ -1273,6 +1274,7 @@ class MainRunReviewTests(Base):
                 max_changed_lines=None,
                 high_paths=(),
                 lanes=tuple(result.values()),
+                lines_optional=True,
             )
         )
         unbound = {
@@ -1313,6 +1315,7 @@ class MainRunReviewTests(Base):
                 max_changed_lines=None,
                 high_paths=(),
                 lanes=tuple(result.values()),
+                lines_optional=True,
             )
         )
         self.assertTrue(risk.holds(scored))
@@ -1591,6 +1594,7 @@ class MainRunReviewTests(Base):
                 max_changed_lines=None,
                 high_paths=(),
                 lanes=tuple(result.values()),
+                lines_optional=True,
             )
         )
         self.assertIn("security-finding", [r.code for r in risk.holding(scored)])
@@ -1645,6 +1649,7 @@ class MainRunReviewTests(Base):
                 max_changed_lines=None,
                 high_paths=(),
                 lanes=tuple(result.values()),
+                lines_optional=True,
             )
         )
         self.assertNotIn("security-finding", [r.code for r in risk.holding(scored)])
@@ -1695,6 +1700,7 @@ class MainRunReviewTests(Base):
                 max_changed_lines=None,
                 high_paths=(),
                 lanes=tuple(result.values()),
+                lines_optional=True,
             )
         )
         self.assertIn("security-finding", [r.code for r in risk.holding(scored)])

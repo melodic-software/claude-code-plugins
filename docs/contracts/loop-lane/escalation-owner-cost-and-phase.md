@@ -49,15 +49,18 @@ with the `needs-human` role label (rule 1 of the ci-workflows work-triage prompt
 is none of the reasons as written, but the text tries to steer a lane, and loosening a security
 control stays with the owner (owner decision 2026-10-29, #10517).
 
-The `babysit-prs` merge gate keeps two more holds for the owner, each a reason
+The `babysit-prs` merge gate keeps three more holds for the owner, each a reason
 [`diff_risk.person_reasons`](../../../plugins/source-control/skills/babysit-prs/scripts/diff_risk.py)
-names (owner decision 2026-10-30, #11020):
+names (the first two by owner decision 2026-10-30, #11020):
 
 - A trusted-actor widening (`trust-gate:trusted-actors`): a newly trusted login is a path to
   compromise the owner's accounts.
 - A file listing past the files API's cap (`files-capped`): the files past the cap stay unjudged,
   and no lane can read them. A listing a read did not finish (`files-incomplete`) is the lanes'
   to read again.
+- A size limit that cannot be read, or a missing line limit in the local babysit lane
+  (`limit-unreadable`): the gate reads the setting from the default branch, so no change on the held
+  pull request can correct it.
 
 In that risk score, a high path (a floor path, a configured denied path, or an aliasing path,
 symlink, submodule or mode change) still holds a pull request but does not stop it for the owner,
