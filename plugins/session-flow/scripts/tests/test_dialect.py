@@ -104,6 +104,15 @@ def test_quoted_code_blockquote_and_path_text_keeps_its_spelling(
     assert dialect.americanize(quoted) == (quoted, [])
 
 
+def count_typos_runs(monkeypatch: pytest.MonkeyPatch) -> list[tuple]:
+    calls = []
+    real = dialect.subprocess.run
+    monkeypatch.setattr(
+        dialect.subprocess, "run", lambda *a, **k: calls.append(a) or real(*a, **k)
+    )
+    return calls
+
+
 def test_americanize_all_matches_one_call_per_text_with_one_typos_run(
     stub_path, monkeypatch
 ):
@@ -116,11 +125,7 @@ def test_americanize_all_matches_one_call_per_text_with_one_typos_run(
         f"Last {UK_COLOR}, {UK_MODELED}.",
     ]
     one_by_one = [dialect.americanize(text) for text in texts]
-    calls = []
-    real = dialect.subprocess.run
-    monkeypatch.setattr(
-        dialect.subprocess, "run", lambda *a, **k: calls.append(a) or real(*a, **k)
-    )
+    calls = count_typos_runs(monkeypatch)
     assert dialect.americanize_all(texts) == one_by_one
     assert len(calls) == 1
     assert one_by_one[1] == (
@@ -141,11 +146,7 @@ def test_americanize_all_keeps_a_directive_from_reaching_the_next_text(
 ):
     monkeypatch.setenv("PATH", stub_path)
     texts = [f"Notes\n{IGNORE_NEXT}", f"We {UK_COLOR} it."]
-    calls = []
-    real = dialect.subprocess.run
-    monkeypatch.setattr(
-        dialect.subprocess, "run", lambda *a, **k: calls.append(a) or real(*a, **k)
-    )
+    calls = count_typos_runs(monkeypatch)
     assert dialect.americanize_all(texts) == [
         (texts[0], []),
         ("We color it.", [(UK_COLOR, "color")]),
@@ -235,16 +236,20 @@ def test_fill_without_typos_writes_the_values_as_given(
     assert "American spelling" not in err(filled)
 
 
+def amend(path: Path, payload: Path) -> None:
+    amended = run(
+        "amend", str(path), "--json", str(payload), "--now", "2026-09-01T11:00:00Z"
+    )
+    assert amended.returncode == 0, err(amended) + out(amended)
+
+
 def test_amend_writes_next_lines_american(tmp_path, stub_path, monkeypatch):
     path = made(tmp_path)
     assert fill(path, tmp_path).returncode == 0
     payload = tmp_path / "amend.json"
     payload.write_text(f'{{"next": ["Finish the {UK_COLOR} pass"]}}', encoding="utf-8")
     monkeypatch.setenv("PATH", stub_path)
-    amended = run(
-        "amend", str(path), "--json", str(payload), "--now", "2026-09-01T11:00:00Z"
-    )
-    assert amended.returncode == 0, err(amended) + out(amended)
+    amend(path, payload)
     assert "Finish the color pass" in path.read_text(encoding="utf-8")
 
 
@@ -272,10 +277,7 @@ def test_amend_writes_each_value_back_to_its_own_place(
         encoding="utf-8",
     )
     monkeypatch.setenv("PATH", stub_path)
-    amended = run(
-        "amend", str(path), "--json", str(payload), "--now", "2026-09-01T11:00:00Z"
-    )
-    assert amended.returncode == 0, err(amended) + out(amended)
+    amend(path, payload)
     assert body(path, "Observations") == "- Alpha color observation."
     assert body(path, "Direction changes").endswith(
         "- [h1] bravo: the owner modeled it (owner-directed)."
