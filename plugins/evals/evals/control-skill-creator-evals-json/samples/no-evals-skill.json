@@ -82,6 +82,17 @@
         }
       ],
       "why": "bare evals skill name"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "evals:audit"
+          }
+        }
+      ],
+      "why": "audit fired on a near miss"
     }
   ]
 }
