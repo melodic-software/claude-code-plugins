@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/source-control/lefthook/lib/automation-conventions-query.jq
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_CONFIG_DIR
 
 # shellcheck source=worktree-reap-test-fixtures.sh
 source "$(dirname "${BASH_SOURCE[0]}")/worktree-reap-test-fixtures.sh"

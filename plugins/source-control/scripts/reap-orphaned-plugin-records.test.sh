@@ -163,5 +163,15 @@ run "$F/"
 assert_exit "a path with a trailing slash reaps" 0 "$RC"
 assert_eq "the trailing-slash record is gone" "0" "$(jq 'length' "$STATE")"
 
+case "$(uname -s 2>/dev/null || true)" in
+  MINGW* | MSYS* | CYGWIN*) M="$ROOT_NATIVE/dead-m" ;;
+  *) M="$ROOT_NATIVE/dead-m\\" ;;
+esac
+seed_state "$(jq -n --arg m "$M" '[{id:"p@m",scope:"project",projectPath:$m}]')"
+reset_log
+run "$ROOT_NATIVE/dead-m\\//"
+assert_exit "a path with mixed trailing separators reaps" 0 "$RC"
+assert_contains "every slash strips, and a backslash only where it is a separator" "$OUT" "[1/1] $M reaped"
+
 [[ $FAILED -eq 0 ]] || exit 1
 printf '\nAll %d cases passed.\n' "$CASE_NUM"

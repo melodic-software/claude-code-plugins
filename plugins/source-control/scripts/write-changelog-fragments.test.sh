@@ -145,6 +145,7 @@ for row in 'feat: x|minor|- x' 'fix: x|patch|- x'; do
   r=$(mkrepo_0x) || exit 2
   out=$(write "$r" "$subject")
   assert_contains "0.x, $subject: bump" "$(frag "$r" "$out")" "bump: $bump"
+  assert_contains "0.x, $subject: entry" "$(frag "$r" "$out")" "$text"
   assert_not_contains "0.x, $subject: no Breaking" "$(frag "$r" "$out")" "Breaking"
 done
 r=$(mkrepo_0x) || exit 2

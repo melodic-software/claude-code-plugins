@@ -138,17 +138,6 @@ run "$MAIN" --worktree-path "$MAIN"
 assert_exit "refuses a main working tree even when standing in it" 2 "$RC"
 assert_eq "a refused run from inside removes nothing" "1" "$(jq 'length' "$STATE")"
 
-SEPMAIN="$TEST_TMPDIR/sepmain"
-git init -q --separate-git-dir "$TEST_TMPDIR/sepmain.git" "$SEPMAIN"
-SEPMAIN_NATIVE="$(native_of "$SEPMAIN")"
-seed_state "$(jq -n --arg m "$SEPMAIN_NATIVE" '[{id:"a@m",scope:"project",projectPath:$m}]')"
-reset_log
-run "$OTHER" --worktree-path "$SEPMAIN"
-assert_exit "refuses a main working tree whose .git is a file" 2 "$RC"
-assert_contains "the .git-file refusal names the main working tree" "$OUT" "main working tree"
-assert_eq "a refused .git-file run removes nothing" "1" "$(jq 'length' "$STATE")"
-assert_not_contains "a refused .git-file run never calls the CLI" "$(cat "$LOG")" "plugin"
-
 LINKED="$TEST_TMPDIR/linked"
 mkdir -p "$LINKED"
 printf 'gitdir: %s/gone\n' "$TEST_TMPDIR" >"$LINKED/.git"
@@ -216,6 +205,17 @@ assert_eq "the user record and the other path's local record are untouched" \
 assert_not_contains "never escalates to user scope" "$(cat "$LOG")" "-s user"
 
 if command -v git >/dev/null 2>&1; then
+  SEPMAIN="$TEST_TMPDIR/sepmain"
+  git init -q --separate-git-dir "$TEST_TMPDIR/sepmain.git" "$SEPMAIN"
+  SEPMAIN_NATIVE="$(native_of "$SEPMAIN")"
+  seed_state "$(jq -n --arg m "$SEPMAIN_NATIVE" '[{id:"a@m",scope:"project",projectPath:$m}]')"
+  reset_log
+  run "$OTHER" --worktree-path "$SEPMAIN"
+  assert_exit "refuses a main working tree whose .git is a file" 2 "$RC"
+  assert_contains "the .git-file refusal names the main working tree" "$OUT" "main working tree"
+  assert_eq "a refused .git-file run removes nothing" "1" "$(jq 'length' "$STATE")"
+  assert_not_contains "a refused .git-file run never calls the CLI" "$(cat "$LOG")" "plugin"
+
   REAL_GIT="$(command -v git)"
   GIT_SHIM="$TEST_TMPDIR/gitshim"
   mkdir -p "$GIT_SHIM"
@@ -332,7 +332,7 @@ SHIM
   assert_eq "--dry-run makes no git call beyond the main-tree check" "" \
     "$(grep -v -- ' rev-parse --path-format=absolute --git-dir --git-common-dir$' "$GIT_LOG")"
 else
-  skip_case "git not available — the settings-restore cases are unpinned here"
+  skip_case "git not available — the .git-file and settings-restore cases are unpinned here"
 fi
 
 if [[ "$UNAME_S" == MINGW* || "$UNAME_S" == MSYS* || "$UNAME_S" == CYGWIN* ]]; then
@@ -424,42 +424,6 @@ assert_contains "the pass is called unverified" "$OUT" "UNVERIFIED"
 assert_contains "the survivor count is reported as unknown, not zero" "$OUT" "surviving UNKNOWN"
 assert_not_contains "never emits the clean-reap line" "$OUT" "ok: every project- and local-scope"
 assert_contains "the uninstall that did run is still reported" "$OUT" "reaped 1"
-
-LINKDIR="$TEST_TMPDIR/linkcase"
-mkdir -p "$LINKDIR/target"
-: >"$LINKDIR/target/busy.txt"
-MSYS=winsymlinks:nativestrict ln -s "$LINKDIR/target" "$LINKDIR/link" 2>/dev/null || true
-if [[ -L "$LINKDIR/link" ]]; then
-  raw="$LINKDIR/link/"
-  if [[ -L "$raw" ]]; then detected=yes; else detected=no; fi
-  assert_eq "a trailing separator defeats the raw symlink test" "no" "$detected"
-
-  normalized="${raw%/}"
-  if [[ -L "$normalized" ]]; then detected=yes; else detected=no; fi
-  assert_eq "stripping the trailing separator restores the symlink test" "yes" "$detected"
-
-  assert_eq "find does not descend a symlinked start point, so the link reads empty" \
-    "" "$(find "$LINKDIR/link" -mindepth 1 2>/dev/null | head -1)"
-else
-  skip_case "no real symlink on this platform — the trailing-separator rule is unpinned here"
-fi
-
-normalize_candidate() {
-  local path="$1"
-  case "$UNAME_S" in
-    MINGW* | MSYS* | CYGWIN*) while [[ "$path" == */ || "$path" == *\\ ]]; do path="${path%?}"; done ;;
-    *) while [[ "$path" == */ ]]; do path="${path%?}"; done ;;
-  esac
-  printf '%s' "$path"
-}
-assert_eq "normalization strips every trailing forward slash" "x/link" "$(normalize_candidate "x/link//")"
-if [[ "$UNAME_S" == MINGW* || "$UNAME_S" == MSYS* || "$UNAME_S" == CYGWIN* ]]; then
-  assert_eq "windows shell: a trailing backslash is a separator and strips" "x/link" "$(normalize_candidate "x/link\\")"
-  assert_eq "windows shell: mixed trailing separators all strip" "x/link" "$(normalize_candidate "x/link/\\")"
-else
-  assert_eq "posix: a trailing backslash is a filename byte and survives" "x/link\\" "$(normalize_candidate "x/link\\")"
-  assert_eq "posix: only the forward slash strips from a mixed tail" "x/link\\" "$(normalize_candidate "x/link\\/")"
-fi
 
 [[ $FAILED -eq 0 ]] || exit 1
 printf '\nAll %d cases passed.\n' "$CASE_NUM"

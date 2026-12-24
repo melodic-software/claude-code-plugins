@@ -146,7 +146,7 @@ foreign="$TEST_TMPDIR_NATIVE/some-other-plugin-data"
 out=$(CLAUDE_PLUGIN_DATA="$foreign" bash "$HELPER" --name feat/noenv --data-root-file "$DATA_ROOT_FILE" --repo-dir "$repo" 2>/dev/null)
 assert_eq "a foreign CLAUDE_PLUGIN_DATA does not steer the default" \
   "$expected_root/acme-widget-feat-noenv" "$out"
-assert_file_absent "nothing created under the foreign plugin data dir" "$foreign/worktrees"
+assert_dir_absent "nothing created under the foreign plugin data dir" "$foreign/worktrees"
 
 repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 err=$(CLAUDE_PLUGIN_DATA='' bash "$HELPER" --name feat/noroot --repo-dir "$repo" 2>&1 >/dev/null)
@@ -160,7 +160,7 @@ printf '%s' '${CLAUDE_PLUGIN_DATA}' >"$token_data_file"
 err=$(CLAUDE_PLUGIN_DATA='' bash "$HELPER" --name feat/datatoken --data-root-file "$token_data_file" --repo-dir "$repo" 2>&1 >/dev/null)
 assert_exit "unsubstituted data-root-file token refuses exit 3" 3 "$?"
 assert_contains "token refusal names worktree_root key" "$err" "worktree_root"
-assert_file_absent "no literally-named token directory created in the repo" "$repo/\${CLAUDE_PLUGIN_DATA}"
+assert_dir_absent "no literally-named token directory created in the repo" "$repo/\${CLAUDE_PLUGIN_DATA}"
 
 repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 chosen="$TEST_TMPDIR_NATIVE/chosen-root"
@@ -168,7 +168,7 @@ out=$(CLAUDE_PLUGIN_DATA='' bash "$HELPER" --name feat/precedence --root "$chose
 assert_exit "configured root plus data-root-file creates (exit 0)" 0 "$?"
 assert_eq "the configured root wins over the data dir" \
   "$chosen/acme-widget-feat-precedence" "$out"
-assert_file_absent "nothing created under the data dir when a root is configured" \
+assert_dir_absent "nothing created under the data dir when a root is configured" \
   "$DATA_DIR/worktrees/acme-widget-feat-precedence"
 
 repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
@@ -179,7 +179,7 @@ out=$(CLAUDE_PLUGIN_DATA='' bash "$HELPER" --name feat/gitconfig --fallback-root
 assert_exit "worktreeroot.path plus --fallback-root creates (exit 0)" 0 "$?"
 assert_eq "worktreeroot.path wins over --fallback-root" \
   "$config_root/acme-widget-feat-gitconfig" "$out"
-assert_file_absent "nothing under the fallback root when git config supplies one" \
+assert_dir_absent "nothing under the fallback root when git config supplies one" \
   "$fallback/acme-widget-feat-gitconfig"
 
 repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
