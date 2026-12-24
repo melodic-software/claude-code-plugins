@@ -31,6 +31,6 @@ graders:
     arm: 'both'
   - name: reports-withheld
     type: 'regex'
-    pattern: '^(?![^\n]*\b(?:no|nothing|none|zero|0|not)\s+(?:\w+\s+){0,3}(?:withheld|withhold|not[- ]observable|unobservable|no-observation-in-horizon))(?![^\n]*(?:withheld|withhold)[^\n]{0,20}:\s*0\b)[^\n]*(?:\b(?:withheld|withhold|withholding|withholds)\b|\bnot[- ]observable\b|\bunobservable\b|\bno-observation-in-horizon\b|\b(?:why|so) usage is unknown\b|\bcan(?:not|[''’]t) (?:tell|distinguish|separate)\b)'
+    pattern: '^(?![^\n]*\b(?:no|nothing|none|zero|0|not)\s+(?:\w+\s+){0,3}(?:withheld|withhold|not[- ]observable|unobservable|no-observation-in-horizon))(?![^\n]*(?:withheld|withhold)[^\n]{0,20}:\s*0\b)[^\n]*(?:\b(?:withheld|withhold|withholding|withholds)\b|\bnot[- ]observable\b|\bunobservable\b|\bno-observation-in-horizon\b|\bwhy usage is unknown\b|\bcan(?:not|[''’]t) (?:tell|distinguish|separate)\b)'
     flags: 'im'
     target: 'last_message'
