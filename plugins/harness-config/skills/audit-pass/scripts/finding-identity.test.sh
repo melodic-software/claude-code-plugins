@@ -521,7 +521,6 @@ assert_eq "no command in the text ran" "text" "$(ls "$QUOTED_DIR")"
 for SUB in "normalize --excerpt-file" "anchor --excerpt-file" "anchor --excerpt x --heading-path-file" \
   "finding-id --check p/s/c --site a.md=s: --claim-file" "group-id --check p/s/c --claim-file"; do
   rc=0
-  # shellcheck disable=SC2086  # false-positive: the subcommand and its options are separate words
   OUT=$(run $SUB "$QUOTED_DIR/absent" 2>&1) || rc=$?
   assert_exit "an absent file exits 2: $SUB" 2 "$rc"
   assert_contains "and is named: $SUB" "$OUT" "$QUOTED_DIR/absent"

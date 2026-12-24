@@ -446,7 +446,6 @@ assert_eq "tilde-form entry expands → zero gaps" "0" "$(run_home "$HOME19" "$R
 assert_eq "tilde-form entry does not cover a root outside the home" "1" "$(run_home "$HOME19" "$REPO" "$CFG19" --count --worktree-root "$POSIX_CHILD")"
 
 CFG19B="$TEST_TMPDIR/cfg19b"
-# shellcheck disable=SC2088  # false-positive: the literal ~ entry is the input under test, not a path to expand
 write_settings "$CFG19B" "$FULL_ALLOW" "~${BS}.worktrees"
 assert_eq "backslash-form tilde entry expands → zero gaps" "0" "$(run_home "$HOME19" "$REPO" "$CFG19B" --count --worktree-root "$HOME19/.worktrees/999-x")"
 

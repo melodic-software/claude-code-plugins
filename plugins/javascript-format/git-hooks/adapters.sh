@@ -86,7 +86,6 @@ rt_adapter() {
   jf__detail "$JF_CONFIG_DIR" "$3"
   RT_ADAPTER=biome RT_TOOL=biome RT_DIR="$JF_CONFIG_DIR" RT_INSTALL="$JF_INSTALL"
   RT_CONFIGS="biome.json biome.jsonc"
-  # shellcheck disable=SC2016  # false-positive: the command text sh -c expands, with RT_BIN and the files
   case "$1" in
     format)
       RT_SCRIPT='unset BIOME_CONFIG_PATH; exec "$RT_BIN" check --write --linter-enabled=false --no-errors-on-unmatched -- "$@"'

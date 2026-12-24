@@ -3426,7 +3426,6 @@ case_other_paths_and_catalog_move() {
   ledger_dir="$TEST_TMPDIR/ledger"
   ledger_of() {
     (
-      # shellcheck disable=SC2034  # false-positive: snapshot-ledger.sh reads it
       RUN_DIR="$ledger_dir"
       rm -rf "${ledger_dir:?}"
       mkdir -p "$ledger_dir"

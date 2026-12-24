@@ -147,7 +147,6 @@ rdt_names_deleter() {
 rdt_scan_body() {
   local b="$1" rdt_seg_feed=open rdt_dec_feed=0 rdt_text_feed=""
   [[ -n "$b" ]] || return 0
-  # shellcheck disable=SC2034 # false-positive: read by hook::_bps_refuse through dynamic scope
   local HOOK_BPS_SPAN="$RDT_BPS_SPAN"
   rdt_names_deleter "${b,,}" || return 0
   if [[ "${rdt_span_gate:-}" == word ]]; then
@@ -203,7 +202,6 @@ RDT_JS_MODS='(node:)?(fs|fs/promises|path|os|util|url|assert|crypto|querystring|
 RDT_JS_REACH='(^|[^A-Za-z0-9_$])_*(eval|Function|AsyncFunction|GeneratorFunction|constructor|child_process|exec|spawn|fork|vm|module|mainModule|binding|process|createRequire|worker_threads|Worker|cluster|global|globalThis|Reflect|Proxy|WebAssembly|getOwn[A-Za-z]*|getPrototypeOf|prototype|__[a-z]+)[A-Za-z0-9_]*'
 RDT_JS_COMPUTED='([]A-Za-z0-9_$)}"'\''`.][[:space:]]*\[[[:space:]]*([^0-9[:space:]]|[0-9]+[^]0-9]))|(\][[:space:]]*:)|([{,][[:space:]]*\[)|\\[ux]'
 
-# shellcheck disable=SC2154 # false-positive: rdt_prog, rdt_prog_lang and rdt_prog_ok belong to rdt_scan_gated
 rdt_prog_inert() {
   [[ -z "$rdt_prog_ok" ]] || return "$rdt_prog_ok"
   rdt_prog_ok=1
@@ -289,7 +287,6 @@ rdt_hd_interp() {
   RDT_HD_INTERP="$w0"
 }
 
-# shellcheck disable=SC2034 # false-positive: read by rdt_prog_inert through dynamic scope
 rdt_scan_gated() {
   local rdt_span_gate=word rdt_prog="$1" rdt_prog_lang=py rdt_prog_ok=""
   (($2 == 2)) && rdt_prog_lang=js

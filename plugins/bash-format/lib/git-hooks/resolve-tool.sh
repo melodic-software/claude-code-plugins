@@ -3,7 +3,6 @@
 # edit the canonical source, then rerun the script.
 # shellcheck shell=bash
 
-# shellcheck disable=SC2034 # false-positive: the RT_* results are read by the plugin that sources this file
 RT_PLUGIN="${RT_PLUGIN:-}"
 RT_IDS="${RT_IDS:-}"
 RT_ROOT=""
