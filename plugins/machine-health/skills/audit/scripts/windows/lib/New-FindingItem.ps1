@@ -1,27 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-FindingItem helpers for list-style checks: the FindingKey, the item shape, the
-ReadState closed set and the unmuted severity fold.
-
-.DESCRIPTION
-A FindingKey names one listed item across runs so the owner can mute it:
-<kind>:<first 16 hex of SHA-256(lower(kind + "|" + identity fields joined by "|"))>.
-The kind list and each kind's identity fields are one-way; changing either
-orphans every stored mute in state/mutes.json. Ship such a change with a
-migration of mutes.json or under a new kind name. A process key's identity is
-the lowercased image file name (msedge.exe), never the process id.
-
-A check receives its muted keys as a -MutedKeys string[] argument; it never
-reads mutes.json. A muted item stays in detail.items[] with muted = $true and
-no longer counts toward the check's severity.
-
-ReadState records how a source read went: ok | absent | masked | denied |
-false-zero | error. A field fed by a state other than ok or absent cannot make
-the check OK.
-#>
-
 . (Join-Path $PSScriptRoot 'Get-WorstSeverity.ps1')
 
 $script:ReadStates = @('ok', 'absent', 'masked', 'denied', 'false-zero', 'error')
@@ -59,21 +37,11 @@ function Format-MachineText {
 }
 
 function New-FindingItem {
-    <#
-    .SYNOPSIS
-    Builds one FindingItem. The title passes through Format-MachineText.
-
-    .DESCRIPTION
-    -NoKey builds an item with no stable identity: key is $null, the item can
-    never be muted, and -NoKeyReason is recorded as unkeyed_reason. A check
-    uses it when the identity fields could not be read, so no key is ever
-    computed from missing data.
-    #>
     [CmdletBinding(DefaultParameterSetName = 'Keyed')]
     [OutputType([pscustomobject])]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
         'PSUseShouldProcessForStateChangingFunctions', '',
-        Justification = 'Pure constructor: builds and returns an object, changes no system state.')]
+        Justification = 'false-positive: builds and returns an object, changes no system state.')]
     param(
         [Parameter(Mandatory = $true, ParameterSetName = 'Keyed')] [string] $Kind,
         [Parameter(Mandatory = $true, ParameterSetName = 'Keyed')] [string[]] $Identity,
@@ -129,11 +97,6 @@ function Get-UnmutedSeverity {
 }
 
 function Test-ReadStateUsable {
-    <#
-    .SYNOPSIS
-    True when a read state lets the fields it feeds count as a clean reading:
-    ok or absent. Any other state cannot make a check OK.
-    #>
     [CmdletBinding()]
     [OutputType([bool])]
     param(

@@ -1,5 +1,3 @@
-"""Read-only backlog inventory. No cleanup, classification, remote access or verdicts."""
-
 import hashlib
 import json
 import os
@@ -181,7 +179,7 @@ def parse_list(data: bytes) -> dict[Path, set[bytes]]:
 
 def internal_file_link(link: Path, root: Path) -> bool:
     try:
-        raw = os.readlink(link)  # noqa: PTH115 -- Path.readlink() normalizes trailing '/' and '/.'
+        raw = os.readlink(link)  # noqa: PTH115  # false-positive: Path.readlink() drops the trailing '/' and '/.' that this function checks for
         target = Path(raw)
         if target.is_absolute() or raw.endswith(("/", "/.")) or target.name == "..":
             return False
@@ -229,7 +227,7 @@ class Inventory:
         if self.bash is not None:
             cwd = os.environ["SYSTEMROOT"]
             env.update(SYSTEMROOT=cwd, USERPROFILE=os.environ["HOME"])
-        result = subprocess.run(  # noqa: S603 -- trusted internal git/bash argv
+        result = subprocess.run(  # noqa: S603  # false-positive: no shell, and the program is git, bash or the --git-bash path that main() checks, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
             args,
             cwd=cwd,
             env=env,

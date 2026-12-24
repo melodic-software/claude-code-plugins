@@ -38,7 +38,6 @@ function sectionTargets(text) {
   return targets;
 }
 
-/** Read skill sections from the same plugin roots and manifests used by the planner. */
 export function readSkillLinks(plugins, { tree = false, changed = new Set(), root } = {}) {
   const entries = [...plugins.values()].flatMap(({ id, installPath, skills }) =>
     skills.map((skill) => {

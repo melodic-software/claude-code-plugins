@@ -4,6 +4,8 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/imports.sh
 source "$SCRIPT_DIR/lib/imports.sh"
+# shellcheck source=lib/agents-md.sh
+source "$SCRIPT_DIR/lib/agents-md.sh"
 # shellcheck source=lib/handoff.sh
 source "$SCRIPT_DIR/lib/handoff.sh"
 HANDOFF_SCRIPT="skills/audit/scripts/nested-agents-check.sh"
@@ -104,17 +106,19 @@ nested_agents() {
 }
 
 is_unwired() {
-  local agents="$1" dir want entry blocked=0
-  dir="$(dirname "$agents")"
+  local agents="$1" dir parent want entry blocked=0
+  dir="$PWD/$(dirname "$agents")"
   want="$(il_realpath "$agents")"
   while :; do
     for entry in "$dir/CLAUDE.md" "$dir/.claude/CLAUDE.md" "$dir/CLAUDE.local.md"; do
       [[ -f "$entry" ]] || continue
-      blocked=1
       il_reaches "$entry" "$want" && return 1
+      [[ "$entry" == "$dir/.claude/CLAUDE.md" ]] && agents_md_is_user_root "$dir/.claude" && continue
+      blocked=1
     done
-    [[ "$dir" == "." ]] && break
-    dir="$(dirname "$dir")"
+    parent="$(dirname "$dir")"
+    [[ "$parent" == "$dir" ]] && break
+    dir="$parent"
   done
   ((blocked))
 }
@@ -146,7 +150,7 @@ fi
 
 if [[ "$mode" == "json" ]]; then
   candidates=""
-  for agents in "${findings[@]}"; do
+  for agents in ${findings[@]+"${findings[@]}"}; do
     candidates+="${candidates:+,}$(handoff_from_line "$(finding_line "$agents")")"
   done
   handoff_envelope "$HANDOFF_SCRIPT" "$(handoff_repo_identity "$repo_root")" "$candidates" "" 1

@@ -1,15 +1,4 @@
 #!/usr/bin/env python3
-"""Language-aware comment-residue detector for detect.sh.
-
-Reads NUL-delimited target paths from stdin (files or directories), expands
-directories while pruning .git, filters to code files (code-extensions.txt and
-code-shebang.ere), applies optional --exclude-from globs and --added-since
-hunks, extracts comments via lib/comment_lexer.py, classifies residue shapes,
-and emits either detect.sh's text format or one JSON object (--json).
-
-Strictly read-only.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -448,7 +437,7 @@ def _git_dir_prefix(dir_path: str) -> str | None:
     git_exe = shutil.which("git")
     if git_exe is None:
         return None
-    proc = subprocess.run(  # noqa: S603
+    proc = subprocess.run(  # noqa: S603  # false-positive: no shell, the program is git and -C holds the folder
         [git_exe, "-C", dir_path, "rev-parse", "--show-prefix"],
         capture_output=True,
         text=True,
@@ -511,10 +500,9 @@ def _expand_targets(
     prefixes: tuple[str, ...],
 ) -> tuple[list[tuple[str, str]], int]:
     kept: dict[str, str] = {}
-    excluded = 0
+    excluded: set[str] = set()
 
     def consider(display: str, fs_path: str) -> None:
-        nonlocal excluded
         posix_disp = display.replace("\\", "/")
         posix_fs = fs_path.replace("\\", "/")
         if "/.git/" in f"/{posix_disp}/" or "/.git/" in f"/{posix_fs}/":
@@ -522,7 +510,7 @@ def _expand_targets(
         if not _is_code_file(fs_path, code_exts):
             return
         if exclude_globs and _is_excluded(display, fs_path, exclude_globs, prefixes):
-            excluded += 1
+            excluded.add(display)
         elif display not in kept:
             kept[display] = fs_path
 
@@ -540,7 +528,7 @@ def _expand_targets(
         else:
             consider(display, fs_path)
 
-    return [(disp, kept[disp]) for disp in sorted(kept)], excluded
+    return [(disp, kept[disp]) for disp in sorted(kept)], len(excluded)
 
 
 def _parse_added_rows(raw: str) -> dict[str, set[int]]:

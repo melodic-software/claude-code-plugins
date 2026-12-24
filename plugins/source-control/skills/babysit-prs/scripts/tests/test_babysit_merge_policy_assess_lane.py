@@ -1,5 +1,4 @@
 # test-scope: plugins/source-control/lib/parse-concern-value.sh
-"""In-flight queue limits, credential refusal, pr-merge `assess`, and shared credential reads tests."""
 
 from __future__ import annotations
 
@@ -12,20 +11,14 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest import mock
 
-_TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
-_SCRIPTS_DIR = str(pathlib.Path(__file__).resolve().parent.parent)
-for _path in (_SCRIPTS_DIR, _TESTS_DIR):
-    if _path not in sys.path:
-        sys.path.insert(0, _path)
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-import babysit_merge_policy_fixtures as fixtures  # noqa: E402
-
-fixtures.clear_git_env()
-
-import babysit_merge_policy as policy  # noqa: E402
-import babysit_merge_policy_adoption as policy_adoption  # noqa: E402
-import babysit_merge_policy_queue as policy_queue  # noqa: E402
-from babysit_merge_policy_fixtures import (  # noqa: E402
+import babysit_merge_policy as policy
+import babysit_merge_policy_adoption as policy_adoption
+import babysit_merge_policy_fixtures as fixtures
+import babysit_merge_policy_queue as policy_queue
+from babysit_merge_policy_fixtures import (
     ENABLED_AT,
     HUMANS,
     IDENTITY,
@@ -66,13 +59,10 @@ FLOOR = datetime.fromisoformat("2026-01-01T00:00:00Z")
 
 
 class InFlight(unittest.TestCase):
-    def flight(self, verified: Any = None) -> Any:
+    def flight(self, **kwargs: Any) -> Any:
+        args: dict[str, Any] = {"merged_since": FLOOR, **kwargs}
         return policy.in_flight(
-            REPO,
-            agent_identity=IDENTITY,
-            permission=HUMANS,
-            verified=verified,
-            merged_since=FLOOR,
+            REPO, agent_identity=IDENTITY, permission=HUMANS, **args
         )
 
     def test_an_unset_floor_is_not_clear_and_reads_nothing(self) -> None:
@@ -117,8 +107,6 @@ class InFlight(unittest.TestCase):
         self.assertEqual(self.flight().reason, "identity-entry-queued:#3")
 
     def capped(self, cap: int | None, queued: int, unverified: int) -> Any:
-        """In flight: `queued` identity entries and `unverified` lane merges,
-        under `max_in_flight=cap` (None: the default)."""
         queue_fake(
             self,
             [
@@ -128,14 +116,7 @@ class InFlight(unittest.TestCase):
             [merged(20 + i, bot("agent-lanes"), None) for i in range(unverified)],
         )
         cap_kwargs = {} if cap is None else {"max_in_flight": cap}
-        return policy.in_flight(
-            REPO,
-            agent_identity=IDENTITY,
-            permission=HUMANS,
-            merged_since=FLOOR,
-            lane_merges_only=True,
-            **cap_kwargs,
-        )
+        return self.flight(lane_merges_only=True, **cap_kwargs)
 
     def test_a_cap_of_five_admits_four_in_flight_and_refuses_five(self) -> None:
         admitted = self.capped(5, 2, 2)
@@ -165,13 +146,7 @@ class InFlight(unittest.TestCase):
             ],
             [],
         )
-        result = policy.in_flight(
-            REPO,
-            agent_identity=IDENTITY,
-            permission=HUMANS,
-            merged_since=FLOOR,
-            max_in_flight=5,
-        )
+        result = self.flight(max_in_flight=5)
         self.assertEqual(result.reason, "entry-enqueuer-unknown:#4")
 
     def test_the_queue_read_names_every_entry_or_none(self) -> None:
@@ -229,24 +204,17 @@ class InFlight(unittest.TestCase):
     def test_an_unreadable_queue_or_truncated_history_refuses_under_a_cap_of_five(
         self,
     ) -> None:
-        def capped_flight() -> Any:
-            return policy.in_flight(
-                REPO,
-                agent_identity=IDENTITY,
-                permission=HUMANS,
-                merged_since=FLOOR,
-                max_in_flight=5,
-            )
-
         gh = queue_fake(self, [], [])
         gh.graphql["PolicyMergeQueue"] = {
             "repository": {"mergeQueue": {"entries": {"totalCount": 2, "nodes": []}}}
         }
-        self.assertEqual(capped_flight().reason, "merge-queue-unreadable")
+        self.assertEqual(self.flight(max_in_flight=5).reason, "merge-queue-unreadable")
         gh = queue_fake(self, [], [])
         human = merged(2, user(OPERATOR), user(OPERATOR))
         gh.graphql["PolicyRecentMerges"] = merge_pages([[human]], endless=True)
-        self.assertEqual(capped_flight().reason, "merged-history-truncated")
+        self.assertEqual(
+            self.flight(max_in_flight=5).reason, "merged-history-truncated"
+        )
 
     def test_the_read_stops_at_the_merged_since_floor(self) -> None:
         gh = queue_fake(self, [], [])
@@ -254,9 +222,7 @@ class InFlight(unittest.TestCase):
         older = merged(1, bot("agent-lanes"), None, "2026-09-01T09:00:00Z")
         gh.graphql["PolicyRecentMerges"] = merge_pages([[human], [older]], endless=True)
         floor = datetime.fromisoformat("2026-10-01T00:00:00Z")
-        result = policy.in_flight(
-            REPO, agent_identity=IDENTITY, permission=HUMANS, merged_since=floor
-        )
+        result = self.flight(merged_since=floor)
         self.assertTrue(result.clear, result.reason)
         reads = [c for c in gh.calls if any("PolicyRecentMerges" in a for a in c)]
         self.assertEqual(len(reads), 3)
@@ -274,13 +240,7 @@ class InFlight(unittest.TestCase):
             (gate.floor_from(policy_floor), None),
         ):
             with self.subTest(floor=floor):
-                result = policy.in_flight(
-                    REPO,
-                    agent_identity=IDENTITY,
-                    permission=HUMANS,
-                    merged_since=floor,
-                    lane_merges_only=True,
-                )
+                result = self.flight(merged_since=floor, lane_merges_only=True)
                 self.assertEqual(result.reason, reason)
         self.assertEqual(gate.floor_from(anchor + timedelta(days=1)).day, 2)
 
@@ -328,9 +288,6 @@ class InFlight(unittest.TestCase):
 
 
 class CredentialRefusal(unittest.TestCase):
-    """The `gh auth status` chokepoint (plan Phase 13): any account other than
-    the identity refuses, every run."""
-
     def refusal(self, hosts: Any) -> str | None:
         gh = GhFake().install(self)
         gh.rest["status"] = hosts
@@ -365,9 +322,6 @@ class CredentialRefusal(unittest.TestCase):
 
 
 class LaneAssess(fixtures.LaneAssessMixin, unittest.TestCase):
-    """`assess(authority="pr-merge")`: the lane's own authority, floor,
-    eligibility, and no local promotion read (D16)."""
-
     def test_adoption_settings_reach_the_lane_and_the_report(self) -> None:
         gh = self.unreadable_variables()
         gh.rest[f"repos/{REPO}/contents/{policy.CONFIG_PATH}?ref={SHA}"] = file_payload(
@@ -569,16 +523,9 @@ class LaneAssess(fixtures.LaneAssessMixin, unittest.TestCase):
 class TheInFlightCapIsTheDefaultBranchHeads(
     fixtures.LaneAssessMixin, unittest.TestCase
 ):
-    """`merge.max-in-flight` caps the one merge queue, so every candidate of
-    a run reads it at the default branch head, not at its own base; a failed
-    head read refuses, since the head's config tightens every other setting
-    (`TheStricterOfBaseAndMainGoverns`), and is never shared."""
-
     HEAD_CONFIG = f"repos/{REPO}/contents/{policy.CONFIG_PATH}?ref={MAIN_SHA}"
 
     def moved(self, head_config: Any) -> GhFake:
-        """Main has moved past the base (whose config has no cap) to a head
-        whose config read answers `head_config`."""
         gh = self.readable()
         gh.rest[f"repos/{REPO}/git/ref/heads/trunk"] = {"object": {"sha": MAIN_SHA}}
         gh.rest[self.HEAD_CONFIG] = head_config
@@ -660,11 +607,6 @@ class TheInFlightCapIsTheDefaultBranchHeads(
 
 
 class OneRunSharesItsCredentialReads(fixtures.AssessMixin, unittest.TestCase):
-    """A caller running one gate process per candidate and naming a file in
-    `BABYSIT_RUN_CACHE` (currently unused by workflows): the acting login, a
-    credential pass and permissions are read once for the run, never across
-    other credentials, and a refusal or failed read is never shared."""
-
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -680,7 +622,6 @@ class OneRunSharesItsCredentialReads(fixtures.AssessMixin, unittest.TestCase):
         return gh
 
     def candidate(self) -> policy.UnattendedPolicy:
-        """One candidate's gate process, with nothing passed in."""
         return policy.assess(
             REPO,
             1,

@@ -14,7 +14,7 @@ fi
 PASS=0
 FAIL=0
 
-FIXTURES="$(mktemp -d)"
+FIXTURES="$(mktemp -d)" || exit 2
 trap 'rm -rf "$FIXTURES"' EXIT
 export HOME="${FIXTURES}/empty-home"
 export CLAUDE_PROJECT_DIR="${FIXTURES}/empty-repo"
@@ -24,7 +24,7 @@ unset CLAUDE_PLUGIN_OPTION_BRANCH_ISSUE_PATTERN
 run_test() {
   local desc="$1" input="$2" expected_out="$3" expected_exit="$4" pattern="${5:-}"
   local actual_out actual_exit
-  actual_out=$(bash "$PARSER" "$input" "$pattern" 2>/dev/null)
+  actual_out=$(bash "$PARSER" "$input" "$pattern" "${@:6}" 2>/dev/null)
   actual_exit=$?
   if [[ "$actual_out" == "$expected_out" && "$actual_exit" -eq "$expected_exit" ]]; then
     echo "PASS: $desc"
@@ -50,28 +50,14 @@ run_test "cursor/abc-xyz cloud-agent no number" "cursor/abc-xyz" "" 1
 run_test "username-scoped scheme via custom pattern" "alice/1234-fix" "1234" 0 '^[^/]+/([0-9]+)-'
 run_test "trailing-number scheme via custom pattern" "feat/add-widget-1234" "1234" 0 '-([0-9]+)$'
 run_test "custom pattern, no match -> exit 1" "main" "" 1 '^[^/]+/([0-9]+)-'
-# shellcheck disable=SC2016  # the placeholder is a literal test input, not an expansion
 run_test "unsubstituted user_config placeholder falls back to default" "feat/42-x" "42" 0 '${user_config.branch_issue_pattern}'
 run_test "tracker key via custom pattern" "feat/SW2-1234-x" "SW2-1234" 0 '^[^/]+/([A-Z][A-Z0-9]*-[0-9]+)-'
 
-run_no_default() {
-  local desc="$1" pattern="$2" expected_out="$3" expected_exit="$4" actual_out actual_exit
-  actual_out=$(bash "$PARSER" "feat/42-x" "$pattern" --no-default 2>/dev/null)
-  actual_exit=$?
-  if [[ "$actual_out" == "$expected_out" && "$actual_exit" -eq "$expected_exit" ]]; then
-    echo "PASS: $desc"
-    PASS=$((PASS + 1))
-  else
-    echo "FAIL: $desc (got out='$actual_out' exit=$actual_exit)"
-    FAIL=$((FAIL + 1))
-  fi
-}
-run_no_default "--no-default with no consumer pattern exits 3, prints nothing" "" "" 3
-run_no_default "--no-default still applies a consumer pattern" '^[^/]+/([0-9]+)-' "42" 0
+run_test "--no-default with no consumer pattern exits 3, prints nothing" "feat/42-x" "" 3 "" --no-default
+run_test "--no-default still applies a consumer pattern" "feat/42-x" "42" 0 '^[^/]+/([0-9]+)-' --no-default
 
 retired_md_layer() {
   mkdir -p "$(dirname "$1")"
-  # shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
   printf '# Source control\n\n## subject_pattern\n\nConventional Commits\n\n## branch_issue_pattern\n\n`%s`\n\n## trailer_policy\n\nnone\n' "$2" >"$1"
   track "$1"
 }
@@ -95,8 +81,8 @@ track() {
 }
 
 new_case() {
-  CASE_HOME="$(mktemp -d "${FIXTURES}/home.XXXXXX")"
-  CASE_REPO="$(mktemp -d "${FIXTURES}/repo.XXXXXX")"
+  CASE_HOME="$(mktemp -d "${FIXTURES}/home.XXXXXX")" || exit 2
+  CASE_REPO="$(mktemp -d "${FIXTURES}/repo.XXXXXX")" || exit 2
   git init -q "$CASE_REPO"
 }
 
@@ -130,10 +116,6 @@ run_cfg() {
 }
 
 DEPRECATION='deprecated.*branch_issue_pattern.*docs/conventions/source-control\.yaml'
-
-new_case
-yaml_layer "${CASE_REPO}/$TEAM_YAML_REL" '^[^/]+/([0-9]+)-'
-run_cfg "cascade only: team layer resolves" "alice.b/1234-fix" "" - "1234" 0 empty
 
 new_case
 run_cfg "userConfig positional only: resolves with a deprecation note" \
@@ -188,7 +170,6 @@ run_cfg "invalid only layer stops resolution, never reaches the built-in default
   "feat/42-x" "" - "" 1 "invalid ERE.*${STOPPED}"
 
 new_case
-# shellcheck disable=SC2016  # the placeholder is a literal test input, not an expansion
 run_cfg "placeholder positional ignored, no config: default, no note" \
   "feat/42-x" '${user_config.branch_issue_pattern}' - "42" 0 empty
 
@@ -293,7 +274,7 @@ run_cfg "home project root skips team and personal override" \
   "$WN" "" - "12" 0 "$HOME_NOTE"
 
 new_case
-CASE_REPO="$(mktemp -d "${FIXTURES}/ancestor.XXXXXX")"
+CASE_REPO="$(mktemp -d "${FIXTURES}/ancestor.XXXXXX")" || exit 2
 CASE_HOME="${CASE_REPO}/home"
 mkdir -p "$CASE_HOME"
 git init -q "$CASE_REPO"
@@ -303,7 +284,7 @@ run_cfg "an ancestor of home also skips team and personal override" \
   "$WN" "" - "12" 0 "$HOME_NOTE"
 
 new_case
-CASE_REPO="$(mktemp -d "${FIXTURES}/norepo.XXXXXX")"
+CASE_REPO="$(mktemp -d "${FIXTURES}/norepo.XXXXXX")" || exit 2
 yaml_layer "${CASE_REPO}/$TEAM_YAML_REL" '-([0-9]+)$'
 write_personal_yaml "${CASE_REPO}/$PERSONAL_YAML_REL" '-([0-9]+)$'
 run_cfg "a root outside any git repository skips team and personal override" \

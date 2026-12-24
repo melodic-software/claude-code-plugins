@@ -1,14 +1,11 @@
 #!/usr/bin/env bash
 # Exit codes: 0 = success, 1 = failure, 2 = path doesn't exist
 
-# Git Bash sets the Windows env vars at runtime.
-# shellcheck disable=SC2154
-
 set -uo pipefail
 
-UPDATES_DIR_BASH="${LOCALAPPDATA}/Amazon/Kindle/updates"
+UPDATES_DIR_BASH="${LOCALAPPDATA:?}/Amazon/Kindle/updates"
 UPDATES_DIR_WIN="${LOCALAPPDATA}\\Amazon\\Kindle\\updates"
-TRUSTEE="${USERDOMAIN}\\${USERNAME}"
+TRUSTEE="${USERDOMAIN:?}\\${USERNAME:?}"
 CACHED_INSTALLER="${UPDATES_DIR_BASH}/KindleForPC-installer.exe"
 TEST_WRITE="${UPDATES_DIR_BASH}/test-write"
 

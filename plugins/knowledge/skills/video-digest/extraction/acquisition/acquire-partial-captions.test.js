@@ -22,11 +22,10 @@ const INFO_JSON = JSON.stringify({
   automatic_captions: {},
 });
 const NO_THROTTLE = {
-  withThrottle: (/** @type {() => Promise<unknown>} */ fn) => fn(),
+  withThrottle: (fn) => fn(),
   sleep: async () => {},
 };
 
-/** @param {string} stderr */
 const failed = (stderr) => ({
   success: false,
   code: 1,
@@ -37,7 +36,6 @@ const failed = (stderr) => ({
 });
 const succeeded = { success: true, code: 0, signal: null, stdout: "", stderr: "", timedOut: false };
 
-/** @type {string} */
 let workDir;
 
 beforeEach(async () => {
@@ -48,7 +46,6 @@ afterEach(async () => {
   await fs.rm(workDir, { recursive: true, force: true });
 });
 
-/** @param {Record<string, string>} files */
 async function writeFixture(files) {
   for (const [name, content] of Object.entries(files)) {
     await fs.writeFile(path.join(workDir, name), content, "utf8");
@@ -125,7 +122,6 @@ describe("acquireYouTubeMedia keeps a caption already on disk when another track
   });
 
   it("requests translated tracks only on the retry after the ladder finds no English", async () => {
-    /** @type {string[]} */
     const captionExtractorArgs = [];
     const result = await acquireYouTubeMedia(
       URL,

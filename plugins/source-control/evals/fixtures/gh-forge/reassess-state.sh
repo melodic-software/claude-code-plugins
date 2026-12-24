@@ -10,7 +10,7 @@
 # current head.
 # `worktreeroot.path` is set inside the checkout, because a run's Bash can write only under its workspace
 # and the action's unpopulated worktree otherwise goes beside the repository.
-# shellcheck disable=SC2154 # PR_* come from the state file sourced below
+# shellcheck disable=SC2154 # outside-limit: the state file sourced below sets PR_*
 set -euo pipefail
 
 number="$1"

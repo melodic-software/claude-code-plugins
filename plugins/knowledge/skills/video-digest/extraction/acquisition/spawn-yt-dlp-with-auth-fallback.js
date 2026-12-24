@@ -7,7 +7,7 @@ import {
 } from "./acquire-yt-dlp-auth.js";
 
 /**
- * @typedef {import('@melodic/video-digestion/shared/process').SpawnResult} SpawnResult
+ * @typedef {import('./acquire-with-retry.js').SpawnResult} SpawnResult
  */
 
 /**
@@ -25,21 +25,12 @@ const NO_ERROR_PATTERNS = Object.freeze({
 });
 
 /**
- * Adapter-declared spawn classification for one source.
- *
  * @typedef {Object} SourceSpawnClassification
- * @property {import('../adapters/adapter-contract.js').SourceErrorPatterns} [errorPatterns] -
- *   the adapter's declared taxonomy table; only a login-required classification
- *   gates cookie fallback
- * @property {boolean} [allowBrowserCookieProfileFallback] - whether the
- *   browser-cookie-profile loop may iterate for this source (default false)
+ * @property {import('../adapters/adapter-contract.js').SourceErrorPatterns} [errorPatterns]
+ * @property {boolean} [allowBrowserCookieProfileFallback]
  */
 
 /**
- * Invoke yt-dlp with HTTP 429 backoff, then auto-retry with local browser
- * cookies when the source classifies the failure as login-required and
- * declares the browser-cookie-fallback capability.
- *
  * @param {(command: string, args: string[], options?: object) => Promise<SpawnResult>} spawn
  * @param {BuildYtDlpArgs} buildArgs
  * @param {object} [options]

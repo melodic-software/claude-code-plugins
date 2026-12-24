@@ -4,7 +4,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/ready-wait.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/source-control/scripts/test-helpers.sh
@@ -87,18 +87,24 @@ STUB_EOF
 chmod +x "$STUB_DIR/gh" "$STUB_DIR/sleep"
 
 RUN=0
-run_wait() {
+new_state() {
   RUN=$((RUN + 1))
   STATE="$TEST_TMPDIR/state-$RUN"
   mkdir -p "$STATE"
+}
+wait_in_state() {
+  OUT=$(PATH="$STUB_DIR:$PATH" STUB_STATE="$STATE" XDG_STATE_HOME="$STATE/xdg" \
+    timeout 30 bash "$SCRIPT" "$@" 2>&1)
+  RC=$?
+}
+run_wait() {
+  new_state
   printf '%s\n' "$1" >"$STATE/heads"
   printf '%s\n' "$2" >"$STATE/runs"
   printf '%s\n' "$3" >"$STATE/queue"
   [[ "$4" == - ]] || printf '%s\n' "$4" >"$STATE/events"
   shift 4
-  OUT=$(PATH="$STUB_DIR:$PATH" STUB_STATE="$STATE" XDG_STATE_HOME="$STATE/xdg" \
-    timeout 30 bash "$SCRIPT" "$@" 2>&1)
-  RC=$?
+  wait_in_state "$@"
 }
 count() { [[ -e "$STATE/$1" ]] && cat "$STATE/$1" || echo 0; }
 slept() { [[ -e "$STATE/slept" ]] && paste -sd, "$STATE/slept" || echo none; }
@@ -218,14 +224,11 @@ assert_contains "queue: the stream listens for the full event set" "$(cat "$STAT
 assert_contains "queue: each stream lasts the 600 s safety interval" "$(cat "$STATE/listen-args")" "--timeout 600s"
 assert_eq "queue: the stream is stopped once the wait ends" gone "$(listener_gone)"
 
-RUN=$((RUN + 1))
-STATE="$TEST_TMPDIR/state-$RUN"
-mkdir -p "$STATE"
+new_state
 printf '%s\n' "OPEN true" "OPEN true" "OPEN false" >"$STATE/queue"
 printf '%s\n' ATTACH "EXIT 8" >"$STATE/events.1"
 printf '%s\n' ATTACH HANG >"$STATE/events.2"
-OUT=$(PATH="$STUB_DIR:$PATH" STUB_STATE="$STATE" XDG_STATE_HOME="$STATE/xdg" timeout 30 bash "$SCRIPT" queue --pr 5 2>&1)
-RC=$?
+wait_in_state queue --pr 5
 assert_exit "queue: leaving the queue unmerged, which sends no event, is seen by the read after the stream re-attaches" 1 "$RC"
 assert_contains "queue: leaving the queue is reported with the state read" "$OUT" "left the merge queue unmerged (OPEN false)"
 assert_eq "queue: a timed-out stream re-attaches" 2 "$(count listen.n)"

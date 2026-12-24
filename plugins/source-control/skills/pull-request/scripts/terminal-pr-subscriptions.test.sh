@@ -4,15 +4,11 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/terminal-pr-subscriptions.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-PLUGIN_ROOT="$SCRIPT_DIR"
-until [[ -d "$PLUGIN_ROOT/.claude-plugin" || "$PLUGIN_ROOT" == / ]]; do
-  PLUGIN_ROOT="$(dirname "$PLUGIN_ROOT")"
-done
-# shellcheck source=/dev/null
-source "$PLUGIN_ROOT/scripts/test-helpers.sh"
+# shellcheck source=plugins/source-control/scripts/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 
 command -v jq >/dev/null 2>&1 || skip_suite "jq not installed"
 
@@ -112,7 +108,6 @@ assert_eq "105 PRs: prints all 105, in list order" "$(jq -r '.[].id' "$TEST_TMPD
 assert_eq "105 PRs: reads their states in two queries" 2 "$(grep -c '^api graphql' "$CALLS")"
 
 mkdir -p "$TEST_TMPDIR/crlf"
-# shellcheck disable=SC2016 # the wrapper expands these
 printf '#!/usr/bin/env bash\n"%s" "$@" | sed "s/$/\\r/"\nexit "${PIPESTATUS[0]}"\n' "$(command -v jq)" >"$TEST_TMPDIR/crlf/jq"
 chmod +x "$TEST_TMPDIR/crlf/jq"
 PATH_PREFIX="$TEST_TMPDIR/crlf" run "$LIST" "$STATES"

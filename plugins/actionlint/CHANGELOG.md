@@ -3,6 +3,25 @@
 All notable changes to the `actionlint` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.1.9] - 2026-12-24
+
+### Changed
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- The shared git-hook library offers the missing-tool message as its own function, so a hook that
+  already knows a tool is missing can print it. The message and the exit status are unchanged.
+
+- The install guidance names kjanat/actionlint v1.17.1, the release that melodic-software CI pins.
+
+- The ecosystem record that `lint.sh --resolve` and setup report may be an organization's record alone. An ecosystem record can have an organization's record beneath it. It is read from the repository that `standards_repository` names in `docs/conventions/source-control.yaml` on the default branch, in the checkout at `STANDARDS_DIR` or under the `ghq` root, and it is never copied. A key in `<ecosystem>.yaml` wins over it, and a repository whose organization has the only record is configured. Without that name nothing changes. The git-hook entry still never runs a record.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
 ## [4.1.8] - 2026-12-23
 
 ### Changed

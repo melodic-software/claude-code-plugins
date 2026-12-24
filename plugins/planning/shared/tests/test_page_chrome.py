@@ -1,13 +1,8 @@
 # test-scope: plugins/planning/shared/web/index.html plugins/planning/shared/web/app.js plugins/planning/shared/web/app/*.js plugins/planning/shared/web/app.css plugins/planning/shared/web/proto.js
 # test-scope: plugins/planning/reference/html-chrome.html
-"""The shared-session page carries the canonical chrome's theme toggle, comment box and rules.
-
-Expected values come from reference/html-chrome.html, the canonical chrome. The page builds its markup in
-app.js, so these checks read the source; ui_surfaces.js checks the rendered page in a browser.
-"""
-
 from __future__ import annotations
 
+import json
 import re
 import unittest
 from pathlib import Path
@@ -34,12 +29,10 @@ GONE = (
 
 
 def flat(text):
-    """The text with each line's leading spaces and tabs dropped."""
     return re.sub(r"(?m)^[ \t]+", "", text)
 
 
 def literal(text):
-    """`text` as a JavaScript string literal in double quotes."""
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
@@ -91,8 +84,12 @@ class TestSharedPageChrome(unittest.TestCase):
         self.assertIn(
             f'g.setAttribute("aria-label", {literal(toggle.group(1))})', self.js
         )
-        modes = ", ".join(f"[{literal(c)}, {literal(label)}]" for c, label in choices)
-        self.assertIn(f"const MODES = [{modes}];", self.js)
+        self.assertIn("const MODES = ", self.js)
+        modes = self.js.split("const MODES = ", 1)[1].split(";", 1)[0]
+        self.assertEqual(
+            json.loads(re.sub(r",(\s*\])", r"\1", modes)),
+            [[choice, label] for choice, label in choices],
+        )
         self.assertIn("b.dataset.rvTheme = k", self.js)
 
     def test_toggle_opens_on_system(self):

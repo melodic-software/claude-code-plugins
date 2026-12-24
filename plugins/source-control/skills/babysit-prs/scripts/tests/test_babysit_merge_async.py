@@ -1,16 +1,3 @@
-"""The merge gate's async merge path, merge-queue enqueue, and stacked PRs.
-
-Expected request fields, statuses, and HTTP semantics come from GitHub's
-"Merge a pull request asynchronously" and "Get the result of an asynchronous
-merge" REST docs: `sha` pins the head, `merge_method` is direct-only,
-`merge_action` is `direct_merge` or `merge_queue`, 409 returns the pending
-request's UUID, and `enqueued` means queued, not merged. A merge-queue base is
-enqueued through GraphQL `enqueuePullRequest` (`pullRequestId`,
-`expectedHeadOid`), per GitHub's GraphQL "Pulls" reference. Stack membership and
-the trunk rule come from "About stacked pull requests" and the stacks REST
-endpoints. Every gh seam is stubbed; no real gh process is spawned.
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -35,9 +22,6 @@ from repo_config_fake import RepoConfigFake
 
 
 def _slurped(read: Any) -> Any:
-    """A `babysit_gh.gh_json` that answers a `--paginate --slurp` read with
-    `read(endpoint)` as its one page."""
-
     def gh_json(args: list[str], _env_overrides: Any = None) -> Any:
         if args[2:] != ["--paginate", "--slurp"]:
             raise AssertionError(f"unexpected gh_json call: {args}")
@@ -78,6 +62,20 @@ def _proc(payload: Any = None, *, returncode: int = 0, stderr: str = "") -> mock
 
 def _async(status: str, message: str = "") -> dict[str, Any]:
     return {"status": status, "details": {"message": message, "uuid": UUID}}
+
+
+def _already_merged() -> mock.Mock:
+    return _proc({"status": "merged", "details": {"message": "m", "sha": "d" * 40}})
+
+
+def _missing_endpoint() -> mock.Mock:
+    return _proc(
+        {"message": "Not Found"}, returncode=1, stderr="gh: Not Found (HTTP 404)"
+    )
+
+
+def _conflict(body: dict[str, Any]) -> mock.Mock:
+    return _proc(body, returncode=1, stderr="gh: Conflict (HTTP 409)")
 
 
 def _queue(**opts: Any) -> dict[str, Any]:
@@ -122,8 +120,6 @@ def _graphql_error(message: str) -> dict[str, Any]:
 
 
 class AsyncMergeHarness(unittest.TestCase):
-    """Runs `main --merge` over a stubbed ready verdict and records gh calls."""
-
     def setUp(self) -> None:
         RepoConfigFake().install(self)
         self.enterContext(
@@ -203,17 +199,12 @@ class AsyncMergeHarness(unittest.TestCase):
         queue: list[dict[str, Any] | Exception] | None = opts.get("queue")
         report: dict[str, Any] | None = opts.get("report")
         node: dict[str, Any] | Exception | None = opts.get("node")
-        if blockers is not None:
-            ready = not blockers
+        if blockers is None:
+            blockers = [] if ready else ["1 unresolved review thread(s) [reviewer]"]
+        ready = not blockers
         verdict = {
             "ready": ready,
-            "blockers": (
-                blockers
-                if blockers is not None
-                else []
-                if ready
-                else ["1 unresolved review thread(s) [reviewer]"]
-            ),
+            "blockers": blockers,
             "headRefOid": head,
             "baseRef": base,
             "mergeAction": merge_action,
@@ -255,16 +246,11 @@ class AsyncMergeHarness(unittest.TestCase):
             "owner/repo#1",
             "--allowed-owners",
             "owner",
-            *(("--merge",) if merge_flag else ()),
-            *(
-                ("--expected-head", HEAD)
-                if merge_flag and pinned
-                else ("--allow-unpinned-head",)
-                if merge_flag
-                else ()
-            ),
-            *extra,
         ]
+        if merge_flag:
+            pin = ("--expected-head", HEAD) if pinned else ("--allow-unpinned-head",)
+            argv += ["--merge", *pin]
+        argv += extra
         out = io.StringIO()
         with (
             mock.patch.object(sys, "argv", argv),
@@ -291,9 +277,15 @@ class AsyncMergeHarness(unittest.TestCase):
         self.output = json.loads(out.getvalue())
         return code
 
+    def _async_commands(self) -> list[list[str]]:
+        return [c for c in self.captures if "merge-async" in " ".join(c)]
+
     def _put(self) -> list[str]:
-        [cmd] = [c for c in self.captures if "merge-async" in " ".join(c)]
+        [cmd] = self._async_commands()
         return cmd
+
+    def _merge_commands(self) -> list[list[str]]:
+        return [c for c in self.captures if c[:2] == ["pr", "merge"]]
 
     def _enqueue_commands(self) -> list[list[str]]:
         return [c for c in self.captures if "enqueuePullRequest" in " ".join(c)]
@@ -301,6 +293,18 @@ class AsyncMergeHarness(unittest.TestCase):
     def _fields(self, cmd: list[str]) -> dict[str, str]:
         pairs = [cmd[i + 1] for i, arg in enumerate(cmd) if arg in ("-f", "-F")]
         return dict(pair.split("=", 1) for pair in pairs)
+
+
+class StateDirHarness(AsyncMergeHarness):
+    def setUp(self) -> None:
+        super().setUp()
+        state = tempfile.TemporaryDirectory()
+        self.addCleanup(state.cleanup)
+        self.state_args = ("--state-dir", state.name)
+        self.records_path = pathlib.Path(state.name) / merge.PENDING_MERGES_FILE
+
+    def _records(self) -> dict[str, Any]:
+        return json.loads(self.records_path.read_text(encoding="utf-8"))["requests"]
 
 
 class DirectMergeGoesThroughTheAsyncApi(AsyncMergeHarness):
@@ -327,30 +331,22 @@ class DirectMergeGoesThroughTheAsyncApi(AsyncMergeHarness):
         self.assertEqual(len(self.polls), 2)
         self.assertTrue(self.polls[0][1].endswith(f"/merge-async/{UUID}"))
         self.assertEqual(self.sleeps, [merge.ASYNC_MERGE_POLL_INTERVAL_SECONDS])
-        self.assertFalse(any(c[:2] == ["pr", "merge"] for c in self.captures))
+        self.assertEqual(self._merge_commands(), [])
 
     def test_already_merged_answer_needs_no_poll(self) -> None:
-        code = self._run(
-            _proc({"status": "merged", "details": {"message": "m", "sha": "d" * 40}})
-        )
+        code = self._run(_already_merged())
         self.assertEqual(code, 0)
         self.assertTrue(self.output["merged"])
         self.assertEqual(self.polls, [])
 
     def test_conflict_polls_the_pending_request_it_names(self) -> None:
-        conflict = _proc(
-            _async("pending"), returncode=1, stderr="gh: Conflict (HTTP 409)"
-        )
-        code = self._run(conflict, [_async("merged")])
+        code = self._run(_conflict(_async("pending")), [_async("merged")])
         self.assertEqual(code, 0)
         self.assertEqual(self.output["merge"]["httpStatus"], 409)
         self.assertTrue(self.polls[0][1].endswith(UUID))
 
     def test_already_merged_answer_at_another_head_is_not_a_success(self) -> None:
-        code = self._run(
-            _proc({"status": "merged", "details": {"message": "m", "sha": "d" * 40}}),
-            landed_head="f" * 40,
-        )
+        code = self._run(_already_merged(), landed_head="f" * 40)
         self.assertEqual(code, 10)
         self.assertTrue(self.output["merged"])
         self.assertFalse(self.output["merge"]["success"])
@@ -377,19 +373,13 @@ class DirectMergeGoesThroughTheAsyncApi(AsyncMergeHarness):
         self.assertEqual(len(self.polls), 2)
 
     def test_reported_merge_the_pull_request_contradicts_is_not_counted(self) -> None:
-        code = self._run(
-            _proc({"status": "merged", "details": {"message": "m", "sha": "d" * 40}}),
-            merged=False,
-        )
+        code = self._run(_already_merged(), merged=False)
         self.assertEqual(code, 10)
         self.assertFalse(self.output["merged"])
         self.assertFalse(self.output["merge"]["verifiedMerged"])
 
     def test_a_merge_that_cannot_be_read_back_is_unconfirmed(self) -> None:
-        code = self._run(
-            _proc({"status": "merged", "details": {"message": "m", "sha": "d" * 40}}),
-            merged=None,
-        )
+        code = self._run(_already_merged(), merged=None)
         self.assertEqual(code, 10)
         self.assertFalse(self.output["merged"])
         self.assertTrue(self.output["mergeUnconfirmed"])
@@ -405,26 +395,20 @@ class DirectMergeGoesThroughTheAsyncApi(AsyncMergeHarness):
         )
         self.assertEqual(code, 10)
         self.assertEqual(self.output["merge"]["httpStatus"], 400)
-        self.assertFalse(any(c[:2] == ["pr", "merge"] for c in self.captures))
+        self.assertEqual(self._merge_commands(), [])
 
     def test_missing_endpoint_falls_back_to_gh_pr_merge_with_the_pin(self) -> None:
-        code = self._run(
-            _proc(
-                {"message": "Not Found"},
-                returncode=1,
-                stderr="gh: Not Found (HTTP 404)",
-            )
-        )
+        code = self._run(_missing_endpoint())
         self.assertEqual(code, 0)
         self.assertTrue(self.output["merged"])
         self.assertIn("asyncFallback", self.output)
-        [legacy] = [c for c in self.captures if c[:2] == ["pr", "merge"]]
+        [legacy] = self._merge_commands()
         self.assertEqual(legacy[legacy.index("--match-head-commit") + 1], HEAD)
 
     def test_non_default_base_keeps_gh_pr_merge(self) -> None:
         code = self._run(_proc(), base="release")
         self.assertEqual(code, 0)
-        self.assertFalse(any("merge-async" in " ".join(c) for c in self.captures))
+        self.assertEqual(self._async_commands(), [])
         [legacy] = self.captures
         self.assertEqual(legacy[:2], ["pr", "merge"])
         self.assertEqual(
@@ -438,25 +422,15 @@ class DirectMergeGoesThroughTheAsyncApi(AsyncMergeHarness):
         self.assertEqual(self.captures[0][:2], ["pr", "merge"])
 
 
-def _conflict(body: dict[str, Any]) -> mock.Mock:
-    return _proc(body, returncode=1, stderr="gh: Conflict (HTTP 409)")
-
-
 def _pending_with_options(
     head: str = HEAD, action: str = "direct_merge"
 ) -> dict[str, Any]:
-    """A 409 body naming the pending request's options, per GitHub's pending
-    `details` schema (`expected_head_sha`, `merge_action`)."""
     details = {"message": "", "uuid": UUID}
     details |= {"expected_head_sha": head, "merge_action": action}
     return {"status": "pending", "details": details}
 
 
-class ConflictAdoptsOnlyTheVettedRequest(AsyncMergeHarness):
-    """A 409 names a request this run did not send; it is reported as this
-    run's merge only when it is pinned to the vetted head and action, or the
-    PR is read back merged at the vetted head."""
-
+class ConflictAdoptsOnlyTheVettedRequest(StateDirHarness):
     def test_a_pending_request_for_another_head_is_not_adopted(self) -> None:
         code = self._run(_conflict(_pending_with_options(head="f" * 40)))
         self.assertEqual(code, 10)
@@ -497,15 +471,11 @@ class ConflictAdoptsOnlyTheVettedRequest(AsyncMergeHarness):
         self.assertTrue(self.output["mergeUnconfirmed"])
 
     def test_a_request_not_adopted_is_still_recorded_as_live(self) -> None:
-        state = tempfile.TemporaryDirectory()
-        self.addCleanup(state.cleanup)
         self._run(
             _conflict(_pending_with_options(head="f" * 40)),
-            extra=("--state-dir", state.name),
+            extra=self.state_args,
         )
-        path = pathlib.Path(state.name) / merge.PENDING_MERGES_FILE
-        records = json.loads(path.read_text(encoding="utf-8"))["requests"]
-        self.assertEqual(records["owner/repo#1"]["uuid"], UUID)
+        self.assertEqual(self._records()["owner/repo#1"]["uuid"], UUID)
 
 
 class PullRequestReadBack(unittest.TestCase):
@@ -534,9 +504,6 @@ class PullRequestReadBack(unittest.TestCase):
 
 
 class UnpinnedMergeStillPinsTheEvaluatedHead(AsyncMergeHarness):
-    """`--allow-unpinned-head` waives only the `--expected-head` argument: the
-    request still pins the head the gate just evaluated."""
-
     def test_async_request_carries_the_evaluated_head(self) -> None:
         code = self._run(_proc(_async("merged")), pinned=False)
         self.assertEqual(code, 0)
@@ -555,17 +522,14 @@ class UnpinnedMergeStillPinsTheEvaluatedHead(AsyncMergeHarness):
         self.assertEqual(self.captures, [])
 
 
-class MergeQueueIsEnqueued(AsyncMergeHarness):
-    """A merge-queue base is enqueued through GraphQL `enqueuePullRequest`,
-    never REST `merge-async`."""
-
+class MergeQueueIsEnqueued(StateDirHarness):
     def test_queue_branch_enqueues_through_graphql_at_the_vetted_head(self) -> None:
         code = self._run(_proc(_enqueued(position=2)), merge_action="merge_queue")
         self.assertEqual(code, 0)
         self.assertEqual(self.output["action"], "enqueue")
         self.assertFalse(self.output["merged"])
         self.assertTrue(self.output["enqueued"])
-        self.assertFalse(any("merge-async" in " ".join(c) for c in self.captures))
+        self.assertEqual(self._async_commands(), [])
         [cmd] = self._enqueue_commands()
         self.assertEqual(cmd[:2], ["api", "graphql"])
         fields = self._fields(cmd)
@@ -589,26 +553,21 @@ class MergeQueueIsEnqueued(AsyncMergeHarness):
         self.assertFalse(self.output["enqueued"])
         self.assertIn(refusal, self.output["merge"]["message"])
         self.assertEqual(len(self._enqueue_commands()), 1)
-        self.assertFalse(any("merge-async" in " ".join(c) for c in self.captures))
-        self.assertFalse(any(c[:2] == ["pr", "merge"] for c in self.captures))
+        self.assertEqual(self._async_commands(), [])
+        self.assertEqual(self._merge_commands(), [])
 
     def test_an_entry_returned_beside_errors_is_still_enqueued_and_recorded(
         self,
     ) -> None:
-        state = tempfile.TemporaryDirectory()
-        self.addCleanup(state.cleanup)
         answer = {**_enqueued(), "errors": [{"message": "partial"}]}
         code = self._run(
             _proc(answer, returncode=1, stderr="gh: partial"),
             merge_action="merge_queue",
-            extra=("--state-dir", state.name),
+            extra=self.state_args,
         )
         self.assertEqual(code, 0)
         self.assertTrue(self.output["enqueued"])
-        path = pathlib.Path(state.name) / merge.PENDING_MERGES_FILE
-        record = json.loads(path.read_text(encoding="utf-8"))["requests"][
-            "owner/repo#1"
-        ]
+        record = self._records()["owner/repo#1"]
         self.assertEqual((record["queued"], record["head"]), (True, HEAD))
 
     def test_an_answer_without_a_queue_entry_is_not_enqueued(self) -> None:
@@ -626,30 +585,19 @@ class MergeQueueIsEnqueued(AsyncMergeHarness):
         self.assertEqual(code, 10)
         self.assertFalse(self.output["enqueued"])
         self.assertEqual(self._enqueue_commands(), [])
-        self.assertFalse(any(c[:2] == ["pr", "merge"] for c in self.captures))
+        self.assertEqual(self._merge_commands(), [])
 
     def test_a_refused_enqueue_records_nothing_for_later_runs(self) -> None:
-        state = tempfile.TemporaryDirectory()
-        self.addCleanup(state.cleanup)
         self._run(
             _proc(_graphql_error("refused"), returncode=1, stderr="gh: refused"),
             merge_action="merge_queue",
-            extra=("--state-dir", state.name),
+            extra=self.state_args,
         )
-        path = pathlib.Path(state.name) / merge.PENDING_MERGES_FILE
-        records = (
-            json.loads(path.read_text(encoding="utf-8"))["requests"]
-            if path.exists()
-            else {}
-        )
+        records = self._records() if self.records_path.exists() else {}
         self.assertEqual(records, {})
 
 
-class GhPrMergeOntoAQueueIsReportedQueued(AsyncMergeHarness):
-    """`gh pr merge` routes a merge on any base that has a merge queue into the
-    queue and exits 0, so a queue the rules read missed shows only in the PR's
-    own `isInMergeQueue` / `mergeQueueEntry` read back afterward."""
-
+class GhPrMergeOntoAQueueIsReportedQueued(StateDirHarness):
     def test_a_merge_github_put_in_the_queue_is_queued_not_merged(self) -> None:
         code = self._run(_proc(), base="release", queue=[_queue(position=2)])
         self.assertEqual(code, 0)
@@ -668,37 +616,23 @@ class GhPrMergeOntoAQueueIsReportedQueued(AsyncMergeHarness):
         self.assertIn("merge queue", self.output["merge"]["queueReadError"])
 
     def test_a_queued_merge_is_recorded_for_later_runs(self) -> None:
-        state = tempfile.TemporaryDirectory()
-        self.addCleanup(state.cleanup)
         self._run(
             _proc(),
             base="release",
             queue=[_queue(position=1)],
-            extra=("--state-dir", state.name),
+            extra=self.state_args,
         )
-        path = pathlib.Path(state.name) / merge.PENDING_MERGES_FILE
-        record = json.loads(path.read_text(encoding="utf-8"))["requests"][
-            "owner/repo#1"
-        ]
+        record = self._records()["owner/repo#1"]
         self.assertEqual((record["queued"], record["head"]), (True, HEAD))
 
 
-class AnUnseenQueueResultIsHeldUntilConfirmed(AsyncMergeHarness):
-    """A `gh pr merge` the queue base took can read back, for a moment, as
-    neither queued, armed, nor merged. That success is re-read, then recorded
-    unconfirmed, and later runs confirm it without sending another merge."""
-
-    def setUp(self) -> None:
-        super().setUp()
-        self.state = tempfile.TemporaryDirectory()
-        self.addCleanup(self.state.cleanup)
-
+class AnUnseenQueueResultIsHeldUntilConfirmed(StateDirHarness):
     def _merge(self, answers: list[dict[str, Any] | Exception]) -> int:
         return self._run(
             _proc(),
             base="release",
             queue=answers,
-            extra=("--state-dir", self.state.name),
+            extra=self.state_args,
         )
 
     def _unseen_merge(self) -> None:
@@ -712,16 +646,9 @@ class AnUnseenQueueResultIsHeldUntilConfirmed(AsyncMergeHarness):
             _proc(),
             base="release",
             queue=[answer],
-            extra=("--state-dir", self.state.name),
+            extra=self.state_args,
             **kwargs,
         )
-
-    def _records(self) -> dict[str, Any]:
-        path = pathlib.Path(self.state.name) / merge.PENDING_MERGES_FILE
-        return json.loads(path.read_text(encoding="utf-8"))["requests"]
-
-    def _merge_commands(self) -> list[list[str]]:
-        return [c for c in self.captures if c[:2] == ["pr", "merge"]]
 
     def test_an_unseen_result_is_read_once_then_held_and_recorded(self) -> None:
         code = self._merge([_queue()])
@@ -782,7 +709,7 @@ class AnUnseenQueueResultIsHeldUntilConfirmed(AsyncMergeHarness):
     def test_a_merge_that_appears_later_reports_merged(self) -> None:
         self._unseen_merge()
         code = self._later_run(
-            _queue(merged=True), ready=False, blockers=["state=MERGED (not OPEN)"]
+            _queue(merged=True), blockers=["state=MERGED (not OPEN)"]
         )
         self.assertEqual(code, 0)
         self.assertTrue(self.output["merged"])
@@ -807,20 +734,12 @@ class AnUnseenQueueResultIsHeldUntilConfirmed(AsyncMergeHarness):
         self.assertEqual(self.output["action"], "enqueue")
 
 
-class QueuedPullRequestIsConfirmedLater(AsyncMergeHarness):
-    """An enqueue is not a merge: a later run reads the queue entry back and
-    reports it still queued, merged at the vetted head, or dequeued."""
-
-    def setUp(self) -> None:
-        super().setUp()
-        self.state = tempfile.TemporaryDirectory()
-        self.addCleanup(self.state.cleanup)
-
+class QueuedPullRequestIsConfirmedLater(StateDirHarness):
     def _enqueue(self) -> None:
         code = self._run(
             _proc(_enqueued()),
             merge_action="merge_queue",
-            extra=("--state-dir", self.state.name),
+            extra=self.state_args,
         )
         self.assertEqual((code, self.output["enqueued"]), (0, True))
         self.captures.clear()
@@ -830,13 +749,9 @@ class QueuedPullRequestIsConfirmedLater(AsyncMergeHarness):
             _proc(_enqueued()),
             merge_action="merge_queue",
             queue=[answer],
-            extra=("--state-dir", self.state.name),
+            extra=self.state_args,
             **kwargs,
         )
-
-    def _records(self) -> dict[str, Any]:
-        path = pathlib.Path(self.state.name) / merge.PENDING_MERGES_FILE
-        return json.loads(path.read_text(encoding="utf-8"))["requests"]
 
     def test_an_enqueue_is_recorded(self) -> None:
         self._enqueue()
@@ -861,7 +776,7 @@ class QueuedPullRequestIsConfirmedLater(AsyncMergeHarness):
     def test_a_pr_that_left_the_queue_merged_reports_the_merge(self) -> None:
         self._enqueue()
         code = self._later_run(
-            _queue(merged=True), ready=False, blockers=["state=MERGED (not OPEN)"]
+            _queue(merged=True), blockers=["state=MERGED (not OPEN)"]
         )
         self.assertEqual(code, 0)
         self.assertTrue(self.output["merged"])
@@ -1157,25 +1072,18 @@ GATE_JOBS = [
 ]
 
 
-class RateLimitedQueueRemovalsAreNotCounted(unittest.TestCase):
-    """A merge-queue removal whose merge-group run failed only its gate, on a
-    GitHub rate limit that has since reset, does not count toward
-    `merge.max-queue-ejections`; every other failed-check removal does."""
+class QueueRemovalHarness(unittest.TestCase):
+    RUN_FIELDS: ClassVar[dict[str, Any]]
 
     def setUp(self) -> None:
-        self.runs: list[dict[str, Any]] | Exception = [self._run(9, ENTRY_SHA)]
-        self.jobs: dict[int, Any] = {9: GATE_JOBS}
-        self.annotations: dict[int, Any] = {2: RATE_LIMITED_GATE}
+        self.runs: Any = [self._run(9, ENTRY_SHA)]
+        self.jobs: dict[int, Any] = {}
+        self.annotations: dict[int, Any] = {}
+        self.main_runs: list[dict[str, Any]] = []
         self.now = AFTER_RESET
         self.paths: list[str] = []
 
-    @staticmethod
-    def _run(
-        run_id: int,
-        sha: str,
-        created: str = "2026-11-12T04:28:59Z",
-        updated: str = REMOVED_AT,
-    ) -> dict[str, Any]:
+    def _run(self, run_id: int, sha: str, **fields: Any) -> dict[str, Any]:
         return {
             "id": run_id,
             "run_attempt": 1,
@@ -1183,30 +1091,32 @@ class RateLimitedQueueRemovalsAreNotCounted(unittest.TestCase):
             "head_branch": f"gh-readonly-queue/main/pr-5-{sha}",
             "head_sha": sha,
             "html_url": f"https://github.com/owner/repo/actions/runs/{run_id}",
-            "created_at": created,
-            "updated_at": updated,
+            **self.RUN_FIELDS,
+            **fields,
         }
+
+    @staticmethod
+    def _answer(value: Any) -> Any:
+        if isinstance(value, Exception):
+            raise value
+        return value
 
     def _read(self, path: str) -> Any:
         self.paths.append(path)
+        if "actions/workflows/7/runs?" in path:
+            return {"workflow_runs": self.main_runs}
         if "actions/runs?" in path:
-            if isinstance(self.runs, Exception):
-                raise self.runs
-            return {"workflow_runs": self.runs}
+            return {"workflow_runs": self._answer(self.runs)}
         if "/jobs" in path:
-            jobs = self.jobs[int(path.split("/actions/runs/")[1].split("/")[0])]
-            if isinstance(jobs, Exception):
-                raise jobs
+            run_id = int(path.split("/actions/runs/")[1].split("/")[0])
+            jobs = self._answer(self.jobs[run_id])
             return {"total_count": len(jobs), "jobs": jobs}
-        found = self.annotations[int(path.split("/check-runs/")[1].split("/")[0])]
-        if isinstance(found, Exception):
-            raise found
-        return found
+        check_id = int(path.split("/check-runs/")[1].split("/")[0])
+        return self._answer(self.annotations[check_id])
 
-    def hold(
-        self, removals: list[str], ejections: int | None = None
+    def _gate(
+        self, removals: list[str], **options: Any
     ) -> tuple[str | None, str | None, str | None]:
-        count = len(removals) if ejections is None else ejections
         with (
             mock.patch.object(merge, "_verdict_read", side_effect=self._read),
             mock.patch.object(
@@ -1215,11 +1125,23 @@ class RateLimitedQueueRemovalsAreNotCounted(unittest.TestCase):
             mock.patch.object(merge, "_now", return_value=self.now),
         ):
             return merge.queue_ejection_hold(
-                "owner/repo", "main", 5, HEAD, count, 2, removals
+                "owner/repo", "main", 5, HEAD, len(removals), 2, removals, **options
             )
 
+
+class RateLimitedQueueRemovalsAreNotCounted(QueueRemovalHarness):
+    RUN_FIELDS: ClassVar[dict[str, Any]] = {
+        "created_at": "2026-11-12T04:28:59Z",
+        "updated_at": REMOVED_AT,
+    }
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.jobs[9] = GATE_JOBS
+        self.annotations[2] = RATE_LIMITED_GATE
+
     def assert_counted(self, removals: list[str]) -> None:
-        refusal = self.hold(removals)[0]
+        refusal = self._gate(removals)[0]
         self.assertTrue(
             refusal and refusal.startswith(f"queue-ejected:{len(removals)} "), refusal
         )
@@ -1228,10 +1150,15 @@ class RateLimitedQueueRemovalsAreNotCounted(unittest.TestCase):
         self,
     ) -> None:
         self.runs.append(
-            self._run(8, "4" * 40, "2026-11-12T02:00:00Z", "2026-11-12T02:10:00Z")
+            self._run(
+                8,
+                "4" * 40,
+                created_at="2026-11-12T02:00:00Z",
+                updated_at="2026-11-12T02:10:00Z",
+            )
         )
         self.jobs[8] = [*GATE_JOBS[1:], _job(4, "test-node")]
-        refusal, body, error = self.hold(["2026-11-12T02:10:00Z", REMOVED_AT])
+        refusal, body, error = self._gate(["2026-11-12T02:10:00Z", REMOVED_AT])
         self.assertEqual((refusal, body, error), (None, None, None))
 
     def test_a_removal_for_a_failed_lane_is_counted(self) -> None:
@@ -1279,7 +1206,7 @@ class RateLimitedQueueRemovalsAreNotCounted(unittest.TestCase):
         self,
     ) -> None:
         self.annotations[2] = self.SERVER_ERROR_GATE
-        self.assertEqual(self.hold([REMOVED_AT, REMOVED_AT]), (None, None, None))
+        self.assertEqual(self._gate([REMOVED_AT, REMOVED_AT]), (None, None, None))
 
     def test_a_removal_before_a_server_error_hold_passes_is_counted(self) -> None:
         self.annotations[2] = self.SERVER_ERROR_GATE
@@ -1307,7 +1234,7 @@ class RateLimitedQueueRemovalsAreNotCounted(unittest.TestCase):
                 2, RuntimeError("HTTP 403")
             ),
             "no run ended at the removal": lambda: self.runs.__setitem__(
-                0, self._run(9, ENTRY_SHA, updated="2026-11-12T04:30:00Z")
+                0, self._run(9, ENTRY_SHA, updated_at="2026-11-12T04:30:00Z")
             ),
             "two queue entries ended at the removal": lambda: self.runs.append(
                 self._run(7, "6" * 40)
@@ -1323,12 +1250,12 @@ class RateLimitedQueueRemovalsAreNotCounted(unittest.TestCase):
             self.assert_counted(["", ""])
 
     def test_under_the_cap_nothing_is_read(self) -> None:
-        self.assertEqual(self.hold([REMOVED_AT]), (None, None, None))
+        self.assertEqual(self._gate([REMOVED_AT]), (None, None, None))
         self.assertEqual(self.paths, [])
 
     def test_a_certain_refusal_stops_reading(self) -> None:
         self.jobs[9] = [*GATE_JOBS, _job(4, "test-node")]
-        self.hold([REMOVED_AT] * 3)
+        self._gate([REMOVED_AT] * 3)
         self.assertEqual(sum("/jobs" in p for p in self.paths), 2)
 
 
@@ -1413,57 +1340,18 @@ LANE_FAILURE = [EXIT, _annotation("failure", "AssertionError: 1 != 2")]
 INFRA_REMOVED_AT = "2026-11-19T07:51:30Z"
 
 
-class InfraQueueRemovalsAreNotCounted(unittest.TestCase):
-    """A merge-queue removal whose merge-group run failed on infra alone (a
-    rate limit, the read floor, verify:unreadable, the kill switch, a lost
-    runner, or a job main failed too) does not count toward
-    `merge.max-queue-ejections`, whichever jobs failed; a real check failure
-    does, and so does any doubt."""
+class InfraQueueRemovalsAreNotCounted(QueueRemovalHarness):
+    RUN_FIELDS: ClassVar[dict[str, Any]] = {
+        "created_at": "2026-11-19T07:43:48Z",
+        "updated_at": INFRA_REMOVED_AT,
+        "workflow_id": 7,
+    }
 
     def setUp(self) -> None:
-        self.runs: list[dict[str, Any]] = [self._run(9, ENTRY_SHA)]
-        self.jobs: dict[int, Any] = {
-            9: [_job(1, "test-python", "success"), _job(2, GATE)]
-        }
-        self.annotations: dict[int, Any] = {2: UNREADABLE_GATE}
-        self.main_runs: list[dict[str, Any]] = []
+        super().setUp()
+        self.jobs[9] = [_job(1, "test-python", "success"), _job(2, GATE)]
+        self.annotations[2] = UNREADABLE_GATE
         self.now = merge.parse_github_timestamp("2026-11-19T12:00:00Z")
-        self.paths: list[str] = []
-
-    @staticmethod
-    def _run(
-        run_id: int,
-        sha: str,
-        created: str = "2026-11-19T07:43:48Z",
-        updated: str = INFRA_REMOVED_AT,
-        **extra: Any,
-    ) -> dict[str, Any]:
-        return {
-            "id": run_id,
-            "run_attempt": 1,
-            "status": "completed",
-            "head_branch": f"gh-readonly-queue/main/pr-5-{sha}",
-            "head_sha": sha,
-            "html_url": f"https://github.com/owner/repo/actions/runs/{run_id}",
-            "created_at": created,
-            "updated_at": updated,
-            "workflow_id": 7,
-            **extra,
-        }
-
-    def _read(self, path: str) -> Any:
-        self.paths.append(path)
-        if "actions/workflows/7/runs?" in path:
-            return {"workflow_runs": self.main_runs}
-        if "actions/runs?" in path:
-            return {"workflow_runs": self.runs}
-        if "/jobs" in path:
-            jobs = self.jobs[int(path.split("/actions/runs/")[1].split("/")[0])]
-            return {"total_count": len(jobs), "jobs": jobs}
-        found = self.annotations[int(path.split("/check-runs/")[1].split("/")[0])]
-        if isinstance(found, Exception):
-            raise found
-        return found
 
     def hold(
         self,
@@ -1471,24 +1359,7 @@ class InfraQueueRemovalsAreNotCounted(unittest.TestCase):
         causes: tuple[str, ...] = merge.merge_policy.QUEUE_EJECTION_INFRA_CAUSES,
     ) -> tuple[tuple[str | None, str | None, str | None], list[dict[str, Any]]]:
         excluded: list[dict[str, Any]] = []
-        with (
-            mock.patch.object(merge, "_verdict_read", side_effect=self._read),
-            mock.patch.object(
-                gh_transport, "gh_json", side_effect=_slurped(self._read)
-            ),
-            mock.patch.object(merge, "_now", return_value=self.now),
-        ):
-            gate = merge.queue_ejection_hold(
-                "owner/repo",
-                "main",
-                5,
-                HEAD,
-                len(removals),
-                2,
-                removals,
-                causes=causes,
-                excluded=excluded,
-            )
+        gate = self._gate(removals, causes=causes, excluded=excluded)
         return gate, excluded
 
     def assert_excused(self, *causes: str) -> None:
@@ -1738,30 +1609,17 @@ class InfraQueueRemovalsAreNotCounted(unittest.TestCase):
             for i in range(100)
         ]
         pages = {1: others, 2: self.runs}
+        read_other = self._read
 
         def read(path: str) -> Any:
             if "actions/runs?" in path:
                 self.paths.append(path)
                 page = int(path.split("page=")[-1]) if "&page=" in path else 1
                 return {"workflow_runs": pages.get(page, [])}
-            return self._read(path)
+            return read_other(path)
 
-        excluded: list[dict[str, Any]] = []
-        with (
-            mock.patch.object(merge, "_verdict_read", side_effect=read),
-            mock.patch.object(gh_transport, "gh_json", side_effect=_slurped(read)),
-            mock.patch.object(merge, "_now", return_value=self.now),
-        ):
-            gate = merge.queue_ejection_hold(
-                "owner/repo",
-                "main",
-                5,
-                HEAD,
-                2,
-                2,
-                [INFRA_REMOVED_AT] * 2,
-                excluded=excluded,
-            )
+        with mock.patch.object(self, "_read", side_effect=read):
+            gate, excluded = self.hold([INFRA_REMOVED_AT] * 2)
         self.assertEqual(gate, (None, None, None))
         self.assertEqual(len(excluded), 2)
 
@@ -1829,8 +1687,6 @@ WORDINGS = {
 
 class AServerErrorHoldsWordingLeavesTheGateVerdictAsItWas(unittest.TestCase):
     def verdict(self, line: str) -> str | None:
-        """The reset a gate failing on `line` alone waits for, or None when
-        the line does not excuse it."""
         job = {
             "name": merge.merge_policy.GATE_CHECK,
             "lines": [
@@ -1882,12 +1738,9 @@ class StackLandsThroughTheAsyncApi(AsyncMergeHarness):
         )
 
     def test_stack_merge_never_falls_back_to_gh_pr_merge(self) -> None:
-        missing = _proc(
-            {"message": "Not Found"}, returncode=1, stderr="gh: Not Found (HTTP 404)"
-        )
-        code = self._stack(missing, [AS_EVALUATED])
+        code = self._stack(_missing_endpoint(), [AS_EVALUATED])
         self.assertEqual(code, 10)
-        self.assertFalse(any(c[:2] == ["pr", "merge"] for c in self.captures))
+        self.assertEqual(self._merge_commands(), [])
 
     def test_stack_merge_is_a_direct_async_merge_verified_layer_by_layer(self) -> None:
         code = self._stack(_proc(_async("merged")), [AS_EVALUATED, LANDED])
@@ -1900,13 +1753,13 @@ class StackLandsThroughTheAsyncApi(AsyncMergeHarness):
         code = self._stack(_proc(_async("merged")), [moved])
         self.assertEqual(code, 10)
         self.assertFalse(self.output["merge"]["attempted"])
-        self.assertFalse(any("merge-async" in " ".join(c) for c in self.captures))
+        self.assertEqual(self._async_commands(), [])
 
     def test_a_layer_added_below_after_evaluation_is_never_requested(self) -> None:
         grown = [_listed(3, "9" * 40), _listed(2, LAYER2), _listed(1, HEAD)]
         code = self._stack(_proc(_async("merged")), [grown])
         self.assertEqual(code, 10)
-        self.assertFalse(any("merge-async" in " ".join(c) for c in self.captures))
+        self.assertEqual(self._async_commands(), [])
 
     def test_a_layer_landing_at_another_head_is_reported(self) -> None:
         other = [_listed(2, "e" * 40, merged=True), _listed(1, HEAD, merged=True)]
@@ -1921,10 +1774,6 @@ class StackLandsThroughTheAsyncApi(AsyncMergeHarness):
 
 
 class BottomStackMemberMergesThroughTheAsyncApi(AsyncMergeHarness):
-    """GitHub documents the async API as the required API for merging a
-    stacked pull request, so the bottom layer (base == trunk) uses it even on
-    a trunk that is not the default branch."""
-
     def _bottom(self, put: mock.Mock) -> int:
         return self._run(
             put,
@@ -1937,43 +1786,26 @@ class BottomStackMemberMergesThroughTheAsyncApi(AsyncMergeHarness):
     def test_bottom_member_on_a_non_default_trunk_merges_async(self) -> None:
         code = self._bottom(_proc(_async("merged")))
         self.assertEqual(code, 0)
-        self.assertEqual(
-            len([c for c in self.captures if "merge-async" in " ".join(c)]), 1
-        )
-        self.assertFalse(any(c[:2] == ["pr", "merge"] for c in self.captures))
+        self.assertEqual(len(self._async_commands()), 1)
+        self.assertEqual(self._merge_commands(), [])
         self.assertEqual(self.stack_reads, 0)
 
     def test_bottom_member_without_the_endpoint_is_held(self) -> None:
-        missing = _proc(
-            {"message": "Not Found"}, returncode=1, stderr="gh: Not Found (HTTP 404)"
-        )
-        code = self._bottom(missing)
+        code = self._bottom(_missing_endpoint())
         self.assertEqual(code, 10)
-        self.assertFalse(any(c[:2] == ["pr", "merge"] for c in self.captures))
+        self.assertEqual(self._merge_commands(), [])
 
 
-class PendingRequestOutlivesTheRun(AsyncMergeHarness):
-    """GitHub documents no route to cancel an async merge request, so a request
-    left pending is recorded and every later run reports it."""
-
-    def setUp(self) -> None:
-        super().setUp()
-        self.state = tempfile.TemporaryDirectory()
-        self.addCleanup(self.state.cleanup)
-
+class PendingRequestOutlivesTheRun(StateDirHarness):
     def _leave_pending(self) -> None:
         bound = merge.ASYNC_MERGE_POLL_TIMEOUT_SECONDS
         code = self._run(
             _proc(_async("pending")),
             [_async("pending")],
             clock=[0.0, bound + 1],
-            extra=("--state-dir", self.state.name),
+            extra=self.state_args,
         )
         self.assertEqual((code, self.output["merge"]["status"]), (10, "pending"))
-
-    def _records(self) -> dict[str, Any]:
-        path = pathlib.Path(self.state.name) / merge.PENDING_MERGES_FILE
-        return json.loads(path.read_text(encoding="utf-8"))["requests"]
 
     def test_a_pending_request_is_recorded(self) -> None:
         self._leave_pending()
@@ -1988,7 +1820,7 @@ class PendingRequestOutlivesTheRun(AsyncMergeHarness):
             [_async("pending")],
             ready=False,
             merge_flag=False,
-            extra=("--state-dir", self.state.name),
+            extra=self.state_args,
         )
         self.assertEqual(code, 10)
         self.assertEqual(self.output["action"], "merge-pending")
@@ -2001,7 +1833,7 @@ class PendingRequestOutlivesTheRun(AsyncMergeHarness):
         code = self._run(
             _proc(_async("merged")),
             [_async("pending")],
-            extra=("--state-dir", self.state.name),
+            extra=self.state_args,
         )
         self.assertEqual((code, self.output["action"]), (10, "merge-pending"))
         self.assertEqual(self.captures, [])
@@ -2012,7 +1844,7 @@ class PendingRequestOutlivesTheRun(AsyncMergeHarness):
             _proc(),
             [RuntimeError("gh: Server Error (HTTP 502)")],
             merge_flag=False,
-            extra=("--state-dir", self.state.name),
+            extra=self.state_args,
         )
         self.assertEqual(self.output["action"], "merge-pending")
         self.assertIn("owner/repo#1", self._records())
@@ -2024,7 +1856,7 @@ class PendingRequestOutlivesTheRun(AsyncMergeHarness):
             [_async("merged")],
             ready=False,
             merge_flag=False,
-            extra=("--state-dir", self.state.name),
+            extra=self.state_args,
         )
         self.assertEqual((code, self.output["merged"]), (0, True))
         self.assertEqual(self.output["pendingMergeRequest"]["status"], "merged")
@@ -2036,7 +1868,7 @@ class PendingRequestOutlivesTheRun(AsyncMergeHarness):
             _proc(),
             [_async("merged")],
             merge_flag=False,
-            extra=("--state-dir", self.state.name),
+            extra=self.state_args,
         )
         self.assertEqual(len(self.polls), 1)
         prior = self.output["pendingMergeRequest"]
@@ -2049,13 +1881,12 @@ class PendingRequestOutlivesTheRun(AsyncMergeHarness):
             _proc(),
             [RuntimeError("gh: Not Found (HTTP 404)")],
             merge_flag=False,
-            extra=("--state-dir", self.state.name),
+            extra=self.state_args,
         )
         self.assertEqual(self.output["pendingMergeRequest"]["status"], "expired")
         self.assertEqual(self._records(), {})
 
     def _corrupt_record(self, uuid: str, *, age_hours: float = 0) -> None:
-        path = pathlib.Path(self.state.name) / merge.PENDING_MERGES_FILE
         requested = merge.datetime.now(merge.UTC) - timedelta(hours=age_hours)
         entry = {
             "uuid": uuid,
@@ -2064,7 +1895,8 @@ class PendingRequestOutlivesTheRun(AsyncMergeHarness):
             "requestedAt": requested.isoformat(),
         }
         merge.write_state(
-            path, {"schema_version": 1, "requests": {"owner/repo#1": entry}}
+            self.records_path,
+            {"schema_version": 1, "requests": {"owner/repo#1": entry}},
         )
 
     def test_a_record_with_an_unusable_request_id_is_held_and_never_read(
@@ -2082,7 +1914,7 @@ class PendingRequestOutlivesTheRun(AsyncMergeHarness):
         self._assert_corrupt_hold()
 
     def _assert_corrupt_hold(self) -> None:
-        code = self._run(_proc(), [], extra=("--state-dir", self.state.name))
+        code = self._run(_proc(), [], extra=self.state_args)
         self.assertEqual((code, self.output["action"]), (10, "merge-pending"))
         self.assertIn("corrupt", self.output["blockers"][0])
         self.assertEqual(self.polls, [])
@@ -2090,15 +1922,7 @@ class PendingRequestOutlivesTheRun(AsyncMergeHarness):
         self.assertIn("owner/repo#1", self._records())
 
 
-class PendingRequestIsVerifiedWhenItLands(AsyncMergeHarness):
-    """The request's `sha` pins only the top PR, so a request that finishes in
-    a later run is checked against every head the gate evaluated."""
-
-    def setUp(self) -> None:
-        super().setUp()
-        self.state = tempfile.TemporaryDirectory()
-        self.addCleanup(self.state.cleanup)
-
+class PendingRequestIsVerifiedWhenItLands(StateDirHarness):
     def _leave_pending(self, *, stack: bool = True) -> None:
         code = self._run(
             _proc(_async("pending")),
@@ -2107,8 +1931,7 @@ class PendingRequestIsVerifiedWhenItLands(AsyncMergeHarness):
             base="feat/b" if stack else "main",
             stack_lands=stack,
             stack_listings=[AS_EVALUATED] if stack else None,
-            extra=("--state-dir", self.state.name)
-            + (("--stacked-prs",) if stack else ()),
+            extra=self.state_args + (("--stacked-prs",) if stack else ()),
         )
         self.assertEqual((code, self.output["merge"]["status"]), (10, "pending"))
 
@@ -2119,13 +1942,9 @@ class PendingRequestIsVerifiedWhenItLands(AsyncMergeHarness):
             [_async("merged")],
             merge_flag=False,
             stack_listings=None if listing is None else [listing],
-            extra=("--state-dir", self.state.name),
+            extra=self.state_args,
             **kwargs,
         )
-
-    def _records(self) -> dict[str, Any]:
-        path = pathlib.Path(self.state.name) / merge.PENDING_MERGES_FILE
-        return json.loads(path.read_text(encoding="utf-8"))["requests"]
 
     def test_the_record_keeps_the_evaluated_lower_layers(self) -> None:
         self._leave_pending()
@@ -2193,9 +2012,6 @@ class PendingRequestIsVerifiedWhenItLands(AsyncMergeHarness):
 
 
 class GateEvaluation(unittest.TestCase):
-    """`evaluate` over a three-layer native stack: #1 (base main, head feat/a),
-    #2 (base feat/a, head feat/b), and #3 (base feat/b), the PR under test."""
-
     def setUp(self) -> None:
         RepoConfigFake().install(self)
         self.views = {

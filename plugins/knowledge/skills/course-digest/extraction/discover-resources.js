@@ -1,19 +1,3 @@
-/**
- * Resource discovery tool for course-digest.
- *
- * Navigates lesson pages and reports available resource types per lesson.
- * Does NOT extract content — discovery and reporting only.
- * Uses the adapter pattern for platform-specific resource detection.
- *
- * Usage:
- *   node discover-resources.js --course-dir <path> [options]
- *
- * Options:
- *   --course-dir       Path to directory containing course.json (required)
- *   --sample           Check a representative sample per module (default: all lessons)
- *   --no-headless      Show the browser window (default: headless)
- */
-
 import { join } from "node:path";
 
 import { createLogger } from "@melodic/video-digestion/shared/logger";
@@ -24,12 +8,12 @@ import { resolveAuthStatePath } from "./lib/auth-store.js";
 import { checkAuthAge, closeBrowser, launchBrowser } from "./lib/browser.js";
 import { openAndCheckPlayer } from "./lib/player-presence.js";
 import {
-  DEFAULT_SKIP_LESSON_TITLES,
   findFirstVideoLesson,
   formatLessonLabel,
   loadCourseDir,
   parseCliArgs,
   resolveLogLevel,
+  skipLessonTitles,
   writeJson,
 } from "./utils.js";
 
@@ -87,7 +71,7 @@ async function navigateToLesson(page, url) {
 async function inspectLesson({ module: mod, lesson }, ctx) {
   const label = formatLessonLabel(mod, lesson);
 
-  if (!lesson.duration || DEFAULT_SKIP_LESSON_TITLES.includes(lesson.title)) {
+  if (!lesson.duration || ctx.skipTitles.has(lesson.title)) {
     recordNonVideoLesson(mod, lesson, ctx.report);
     log.info(`${lessonLogPrefix(label, lesson.title)}(non-video — skipped)`);
     return;
@@ -177,7 +161,8 @@ async function main() {
 
   const videoSelector = platformCfg.videoPlayerSelector ?? "video";
 
-  const firstVideoLesson = findFirstVideoLesson(course.modules);
+  const skipTitles = skipLessonTitles(platformCfg);
+  const firstVideoLesson = findFirstVideoLesson(course.modules, skipTitles);
   if (!firstVideoLesson) {
     log.error("  ✗ No video lessons found in course.json. Cannot verify authentication.");
     await closeBrowser(context, browser);
@@ -206,7 +191,7 @@ async function main() {
   log.info(`  ${"-".repeat(80)}`);
 
   const report = [];
-  const discoveryCtx = { adapter, course, page, platformCfg, report, checked: 0 };
+  const discoveryCtx = { adapter, course, page, platformCfg, skipTitles, report, checked: 0 };
   await inspectAllLessons(lessonList, discoveryCtx);
   const { checked } = discoveryCtx;
 

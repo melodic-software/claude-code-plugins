@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Cases for gates.headings, one group per option set a caller uses.
-
-Expected values follow CommonMark's ATX heading, setext heading and fenced
-code block rules (https://spec.commonmark.org/0.31.2/), narrowed or widened by
-the option under test.
-
-Run: python test_headings.py
-"""
 
 from __future__ import annotations
 
@@ -14,9 +6,10 @@ import sys
 import unittest
 from pathlib import Path
 
-sys.dont_write_bytecode = True
+if not sys.dont_write_bytecode:
+    sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from gates import headings  # noqa: E402
+from gates import headings
 
 
 def atx(pattern, line):

@@ -1,26 +1,3 @@
-/**
- * Course extraction orchestrator.
- *
- * Delegates all platform-specific work to the adapter pattern:
- *   adapters/{platform}.js  — transcript, HLS, resources, metadata, auth
- *   lib/browser.js          — shared Playwright infrastructure
- *   lib/config.js           — platformConfig validation, adapter resolution
- *   @melodic/video-digestion/shared/result — Result type, structured logging
- *
- * Frame extraction (ffmpeg) stays here — it's provider-agnostic.
- *
- * Usage:
- *   node extract-course.js --course-dir <path> [options]
- *
- * Options:
- *   --course-dir       Path to directory containing course.json (required)
- *   --extract-frames   Also capture HLS URLs and extract video frames via ffmpeg
- *   --metadata-only    Only extract course metadata from the landing page, then exit
- *   --skip-transcripts Skip transcript extraction (useful when re-running for frames only)
- *   --no-headless      Show the browser window (default: headless)
- *   --show-browser     Force a visible browser window even when --headless is set
- */
-
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 
@@ -35,12 +12,18 @@ import { resolveAuthStatePath } from "./lib/auth-store.js";
 import { checkAuthAge, closeBrowser, launchBrowser } from "./lib/browser.js";
 import {
   courseBaseUrl,
-  DEFAULT_SKIP_LESSON_TITLES,
   loadCourseDir,
   parseCliArgs,
   resolveLogLevel,
+  skipLessonTitles,
   writeJson,
 } from "./utils.js";
+
+const PREFLIGHT_LABELS = {
+  videoPlayer: "video",
+  transcriptButton: "transcript-btn",
+  transcriptPanel: "transcript-panel",
+};
 
 let args;
 let log;
@@ -105,10 +88,11 @@ async function runPreflight({ adapter, page, platformCfg, context, browser }) {
     process.exit(1);
   }
 
-  const checks = preflightResult.data;
-  log.info(
-    `  Preflight: video=${checks.videoPlayer ? "✓" : "✗"} transcript-btn=${checks.transcriptButton ? "✓" : "✗"} transcript-panel=${checks.transcriptPanel ? "✓" : "✗"}`,
-  );
+  const checks = Object.entries(preflightResult.data).map(([name, value]) => {
+    const shown = typeof value === "boolean" ? (value ? "✓" : "✗") : value;
+    return `${PREFLIGHT_LABELS[name] ?? name}=${shown}`;
+  });
+  log.info(`  Preflight: ${checks.join(" ")}`);
   return preflightDurationMs;
 }
 
@@ -230,7 +214,7 @@ async function main() {
 
   log.info("\n  ----------------------------------------\n");
 
-  const skipTitles = new Set(platformCfg.skipLessonTitles ?? DEFAULT_SKIP_LESSON_TITLES);
+  const skipTitles = skipLessonTitles(platformCfg);
   const processable = course.modules
     .flatMap((m) => m.lessons)
     .filter((l) => l.duration && !skipTitles.has(l.title));

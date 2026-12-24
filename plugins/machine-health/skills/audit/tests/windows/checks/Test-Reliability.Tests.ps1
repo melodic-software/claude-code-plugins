@@ -2,7 +2,15 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
 
 BeforeAll {
-    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-Reliability' -AsObject 'Invoke-ReliabilityAsObject' -MockHelpers
+    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-Reliability' `
+        -AsObject 'Invoke-ReliabilityAsObject' -MockHelpers
+
+    function Build-StabilityWeek {
+        param([double] $Index)
+        1..7 | ForEach-Object {
+            Build-MockReliabilityStabilityMetric -SystemStabilityIndex $Index -TimeGenerated (Get-Date).AddDays(-$_)
+        }
+    }
 }
 
 Describe 'Test-Reliability -- baseline' -Tag 'check' {
@@ -20,9 +28,7 @@ Describe 'Test-Reliability -- severity rubric' -Tag 'check' {
     It 'reports OK when stability is high and no records' {
         Mock Get-CimInstance {
             if ($ClassName -eq 'Win32_ReliabilityStabilityMetrics') {
-                1..7 | ForEach-Object {
-                    New-MockReliabilityStabilityMetric -SystemStabilityIndex 9.8 -TimeGenerated (Get-Date).AddDays(-$_)
-                }
+                Build-StabilityWeek 9.8
             } else { @() }
         }
         $result = Invoke-ReliabilityAsObject
@@ -32,9 +38,7 @@ Describe 'Test-Reliability -- severity rubric' -Tag 'check' {
     It 'reports WARN when average stability is < 7' {
         Mock Get-CimInstance {
             if ($ClassName -eq 'Win32_ReliabilityStabilityMetrics') {
-                1..7 | ForEach-Object {
-                    New-MockReliabilityStabilityMetric -SystemStabilityIndex 6.0 -TimeGenerated (Get-Date).AddDays(-$_)
-                }
+                Build-StabilityWeek 6.0
             } else { @() }
         }
         $result = Invoke-ReliabilityAsObject
@@ -45,9 +49,9 @@ Describe 'Test-Reliability -- severity rubric' -Tag 'check' {
         Mock Get-CimInstance {
             if ($ClassName -eq 'Win32_ReliabilityStabilityMetrics') {
                 @(
-                    New-MockReliabilityStabilityMetric -SystemStabilityIndex 9.0 -TimeGenerated (Get-Date).AddDays(-1)
-                    New-MockReliabilityStabilityMetric -SystemStabilityIndex 2.1 -TimeGenerated (Get-Date).AddDays(-2)
-                    New-MockReliabilityStabilityMetric -SystemStabilityIndex 9.0 -TimeGenerated (Get-Date).AddDays(-3)
+                    Build-MockReliabilityStabilityMetric -SystemStabilityIndex 9.0 -TimeGenerated (Get-Date).AddDays(-1)
+                    Build-MockReliabilityStabilityMetric -SystemStabilityIndex 2.1 -TimeGenerated (Get-Date).AddDays(-2)
+                    Build-MockReliabilityStabilityMetric -SystemStabilityIndex 9.0 -TimeGenerated (Get-Date).AddDays(-3)
                 )
             } else { @() }
         }
@@ -56,15 +60,42 @@ Describe 'Test-Reliability -- severity rubric' -Tag 'check' {
         $result.summary | Should -Match 'dropped below 3'
     }
 
+    It 'reads seven days, not seven rows, when the metrics are hourly' {
+        Mock Get-CimInstance {
+            if ($ClassName -eq 'Win32_ReliabilityStabilityMetrics') {
+                0..239 | ForEach-Object {
+                    Build-MockReliabilityStabilityMetric -SystemStabilityIndex ($_ -lt 48 ? 9.0 : 2.1) `
+                        -TimeGenerated (Get-Date).AddHours(-$_)
+                }
+            } else { @() }
+        }
+        $result = Invoke-ReliabilityAsObject
+        $result.severity | Should -Be 'CRIT'
+        $result.detail.stability_days | Should -Be 7
+    }
+
+    It 'keeps the lowest reading of a day when the metrics are hourly' {
+        Mock Get-CimInstance {
+            if ($ClassName -eq 'Win32_ReliabilityStabilityMetrics') {
+                0..239 | ForEach-Object {
+                    Build-MockReliabilityStabilityMetric -SystemStabilityIndex ($_ -eq 27 ? 2.9 : 3.05) `
+                        -TimeGenerated (Get-Date).AddHours(-$_)
+                }
+            } else { @() }
+        }
+        $result = Invoke-ReliabilityAsObject
+        $result.severity | Should -Be 'CRIT'
+        $result.detail.stability_min_7d | Should -Be 2.9
+        $result.detail.stability_days | Should -Be 7
+    }
+
     It 'reports CRIT when a hardware-class record is present' {
         Mock Get-CimInstance {
             if ($ClassName -eq 'Win32_ReliabilityStabilityMetrics') {
-                1..7 | ForEach-Object {
-                    New-MockReliabilityStabilityMetric -SystemStabilityIndex 9.0 -TimeGenerated (Get-Date).AddDays(-$_)
-                }
+                Build-StabilityWeek 9.0
             } else {
                 @(
-                    New-MockReliabilityRecord -SourceName 'Disk' -ProductName 'Windows' -EventIdentifier 7 `
+                    Build-MockReliabilityRecord -SourceName 'Disk' -ProductName 'Windows' -EventIdentifier 7 `
                         -TimeGenerated (Get-Date).AddHours(-2) -Message 'disk failure'
                 )
             }
@@ -82,7 +113,7 @@ Describe 'Test-Reliability -- severity rubric' -Tag 'check' {
                 }
             } else {
                 @(
-                    New-MockReliabilityRecord -SourceName 'Application Error' -ProductName 'MockApp'
+                    Build-MockReliabilityRecord -SourceName 'Application Error' -ProductName 'MockApp'
                 )
             }
         }
@@ -101,12 +132,11 @@ Describe 'Test-Reliability -- severity rubric' -Tag 'check' {
         $source = $Source
         Mock Get-CimInstance {
             if ($ClassName -eq 'Win32_ReliabilityStabilityMetrics') {
-                1..7 | ForEach-Object {
-                    New-MockReliabilityStabilityMetric -SystemStabilityIndex 9.0 -TimeGenerated (Get-Date).AddDays(-$_)
-                }
+                Build-StabilityWeek 9.0
             } else {
                 1..5 | ForEach-Object {
-                    New-MockReliabilityRecord -SourceName $source -ProductName 'MockApp' -TimeGenerated (Get-Date).AddHours(-$_)
+                    Build-MockReliabilityRecord -SourceName $source -ProductName 'MockApp' `
+                        -TimeGenerated (Get-Date).AddHours(-$_)
                 }
             }
         }

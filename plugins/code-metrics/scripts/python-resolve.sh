@@ -1,24 +1,25 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 
+export NODEFAULTCURRENTDIRECTORYINEXEPATH=1
+
 cm_py_lf() {
   "${CM_PY_NATIVE[@]}" "$@" | sed $'s/\r$//'
   return "${PIPESTATUS[0]}"
 }
 
-# PY is consumed by the sourcing script, not here.
-# shellcheck disable=SC2034
+# shellcheck disable=SC2034 # outside-limit: only the scripts that source this file read CM_PYTHON_MISSING
 cm_resolve_python() {
   if ((BASH_VERSINFO[0] < 4)); then
     printf 'code-metrics needs bash 4 or later (this is %s); macOS: brew install bash; Windows: run under Git Bash\n' "$BASH_VERSION" >&2
     return 2
   fi
-  local here candidate resolved probe
-  here="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"
-  CM_PYTHON_FLOOR="$(sed -n 's/^MIN_PYTHON = (\([0-9]*\), \([0-9]*\)).*/\1.\2/p' "$here/report.py")"
-  [[ -n "$CM_PYTHON_FLOOR" ]] || CM_PYTHON_FLOOR="3.9"
+  local floor candidate resolved probe
+  floor="$(sed -n 's/^MIN_PYTHON = //p' "${BASH_SOURCE[0]%/*}/python_floor.py")"
+  CM_PYTHON_FLOOR="$(sed -E 's/^\((3), ([0-9]+)\) if .* else \((3), ([0-9]+)\)$/\3.\4+ (\1.\2+ on Windows)/' <<<"$floor")"
   export CM_PYTHON_FLOOR
-  probe="import sys; floor = tuple(int(p) for p in '$CM_PYTHON_FLOOR'.split('.')); print('ok'); raise SystemExit(0 if sys.version_info >= floor else 1)"
+  CM_PYTHON_MISSING="Python $CM_PYTHON_FLOOR not found (tried python3, python, py -3): install it from https://www.python.org/downloads/ and run again"
+  probe="import sys; print('ok'); raise SystemExit(sys.version_info < ($floor))"
   PY=()
   CM_PY_NATIVE=()
   for candidate in python3 python; do
@@ -29,12 +30,10 @@ cm_resolve_python() {
   command -v py >/dev/null 2>&1 && _cm_probe "$probe" py -3
 }
 
-# shellcheck disable=SC2034
+# shellcheck disable=SC2034 # outside-limit: only the scripts that source this file read PY
 _cm_probe() {
   local probe="$1" lines
   shift
-  # mapfile needs bash 4.0; bash 3.2 lacks it.
-  # https://cgit.git.savannah.gnu.org/cgit/bash.git/plain/NEWS
   mapfile -t lines < <(
     "$@" -I -c "$probe" 2>/dev/null
     printf '%s\n' "$?"

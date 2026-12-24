@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2088,SC2016  # the ~/ and $ strings are contract phrases and resolver code matched as data, never expanded
+# shellcheck disable=SC2088  # false-positive: the ~/ strings are contract phrases and resolver code matched as data, never expanded
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

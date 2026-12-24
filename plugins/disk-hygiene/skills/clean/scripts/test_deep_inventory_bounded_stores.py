@@ -11,16 +11,13 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-sys.path.insert(0, str(SCRIPT_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import deep_inventory as di  # noqa: E402  (path set above)
-from test_deep_inventory import TempTree  # noqa: E402  (shared fixture)
+import deep_inventory as di
+from test_deep_inventory import TempTree
 
 
 class BoundedStoreTest(TempTree):
-    """Known-large stores are one bounded row, never a per-entry walk."""
-
     def walk(
         self, target: Path, stores: list[Any], **overrides: Any
     ) -> dict[str, dict[str, Any]]:
@@ -215,8 +212,6 @@ class BoundedStoreTest(TempTree):
 
 
 class ReportRowsTest(TempTree):
-    """The report file and stdout carry the same rows and the same failures."""
-
     def report(self, *options: str) -> tuple[int, str, str]:
         rows = [{"name": "/b", "size": 1}, {"size": 2, "name": "/a"}]
         stdout, stderr = io.StringIO(), io.StringIO()

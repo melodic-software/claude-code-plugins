@@ -5,7 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { encodePng, loadPlaywright, suite, settled, until } = require("./browser_harness");
 
-const PARTS = { a: [[390, 844], [768, 1024]], b: [[1024, 768]], c: [[2560, 1440]], d: [[1440, 900]] };
+const PARTS = { a: [[390, 844]], b: [[1024, 768]], c: [[2560, 1440]], d: [[1440, 900]], e: [[768, 1024]] };
 const SIZES = Object.values(PARTS).flat();
 const THEMES = ["dark", "light"];
 const MAX_DETAIL = 6;
@@ -50,7 +50,7 @@ async function seed(s, A) {
     { op: "open-round", questions: [
       q("Q1", "Where should the order summary sit?", undefined, { references: refs, context: "The summary is in the sidebar today." }),
       q("Q2", "Which pages need the new header?"),
-      q("Q3", `Is this word too long: ${longWord}?`),
+      q("Q3", `Is this word too long: ${longWord}?`, undefined, { recommendation: "Split it.", alternatives: [{ key: "a", text: "Keep it whole." }, { key: "b", text: "Use a synonym." }] }),
       q("Q4", "Should guest checkout be the default?"),
       q("Q5", "Which reaction fits the new flow best? 🎉🚀😅👍🏽 🧑\u200d💻 or 🛒✨"),
       q("Q6", "האם עמוד התשלום צריך לתמוך בעברית? ما هي طريقة الدفع المفضلة لديك؟"),
@@ -295,7 +295,7 @@ function views(page, { clickIn, phone, more, mode, joinIfAsked }, CFG) {
       if (!(await page.evaluate(() => !!document.querySelector(".vf-opt[data-state='mine']")))) { await clickIn(".vf-optchoose", "Choose"); await W(400); }
       return page.evaluate(() => !!document.querySelector(".vf-opt[data-state='mine']"));
     },
-    "claude-hidden": () => gotoQ("Q3"),
+    "claude-hidden": async () => (await gotoQ("Q3")) && page.evaluate(() => document.querySelector(".vf-claudebar")?.getClientRects().length > 0),
     "device": async () => { await clickIn(".vf-person-me"); await W(150); return clickIn(".vf-pcard .vf-menu-item", "Sign in on another device"); },
     "msg-menu": async () => { await clickIn(".vf-fab"); await W(150); return clickIn(".vf-msgmore"); },
     "compare-formats": async () => { await mode("compare"); return page.evaluate(() => { const b = document.querySelector(".vf-board"); if (!b) return false; b.scrollLeft = b.scrollWidth; return true; }); },

@@ -1,18 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Apply correlation rules to check results: pair related findings, upgrade
-severity where warranted, cross-link via notes. Cross-OS framework.
-
-.DESCRIPTION
-Rules defined in-code (here), documented in reference/shared/correlation-rules.md.
-Only upgrades severity; never downgrades, so a severity this run raised stays
-raised for the run.
-
-Always additive to notes; never truncates existing notes.
-#>
-
 . (Join-Path $PSScriptRoot 'Get-WorstSeverity.ps1')
 
 function Get-CorrelationRule {

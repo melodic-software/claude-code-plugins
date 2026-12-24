@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# Every single-quoted `${...}` below is a jq program argument, never a shell expansion.
-# shellcheck disable=SC2016
 # Exit: 0 every check passed (WARN and INFO rows do not fail the run),
 #       1 at least one FAIL row, 2 usage or a missing prerequisite.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RESOLVER="${SCRIPT_DIR%/*/*/*}/scripts/resolve-config.sh"
+# shellcheck source=plugins/docs-naming/lib/load-config.sh
+. "${SCRIPT_DIR%/*/*/*}/lib/load-config.sh"
+# shellcheck source=plugins/docs-naming/lib/root-scopes.sh
+. "${SCRIPT_DIR%/*/*/*}/lib/root-scopes.sh"
 KNOWN_RULES=" lower-kebab "
 KNOWN_FORMS=" all links-and-paths none "
 GITIGNORE_LINE='*.local.*'
@@ -17,6 +19,8 @@ die() {
   printf 'setup-check: %s\n' "$1" >&2
   exit "${2:-2}"
 }
+
+[[ -r "$SCRIPT_DIR/shape-errors.jq" ]] || die "cannot read $SCRIPT_DIR/shape-errors.jq; reinstall the docs-naming plugin"
 
 usage() {
   cat <<'EOF'
@@ -68,11 +72,7 @@ done
 
 [[ -f "$RESOLVER" ]] || die "resolver missing at $RESOLVER"
 
-if [[ -z "$ROOT" ]]; then
-  ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || ROOT=""
-  [[ -n "$ROOT" ]] || die "not inside a git repository and no --root given"
-fi
-[[ -d "$ROOT" ]] || die "--root '$ROOT' is not a directory"
+resolve_root
 
 resolver() {
   bash "$RESOLVER" "$@" --root "$ROOT" --home "$HOME_DIR"
@@ -139,39 +139,7 @@ if ! CONFIG="$(resolver resolve 2>/dev/null)"; then
 fi
 row PASS "resolve" "every present layer parses and declares this contract's schema"
 
-get() {
-  printf '%s' "$CONFIG" | jq -r "$1" 2>/dev/null
-}
-
-shape_errors="$(printf '%s' "$CONFIG" | jq -r '
-  .file_names as $f
-  | [
-      (if ($f.roots | type) != "array" or ($f.roots | length) == 0
-         then "roots must be a non-empty array" else empty end),
-      (if ($f.roots | map(select(
-             type != "string" and
-             (type != "object"
-              or (keys - ["path", "extensions", "exempt_paths"]) != []
-              or (.path | type) != "string"
-              or ((.extensions // []) | type != "array" or any(.[]; type != "string" or (test("^[A-Za-z0-9]+$") | not)))
-              or ((.exempt_paths // []) | type != "array" or any(.[]; type != "string"))))) | length) > 0
-         then "roots must hold strings or {path, extensions, exempt_paths} objects, extensions of letters and digits" else empty end),
-      (if ($f.roots | type) == "array" and any($f.roots[];
-             [if type == "string" then . elif type == "object" then .path, (.exempt_paths // [])[] else empty end]
-             | any(.[]; type == "string" and (test("\n") or startswith("/") or test("(^|/)\\.\\.(/|$)"))))
-         then "a root path or exempt_paths entry must stay inside the repository: no newline, absolute path or .. segment" else empty end),
-      (if ($f.rule | type) != "string" then "rule must be a string" else empty end),
-      (if ($f.regex | type) != "string" then "regex must be a string" else empty end),
-      (["exempt_basenames","exempt_paths","exempt_extensions","sweep_exclude","sweep_exclude_sites"][]
-        | . as $k
-        | if ($f[$k] | type) != "array" then "\($k) must be an array" else empty end),
-      (if ($f.tiers | type) != "array" then "tiers must be an array" else empty end),
-      (if ($f.generated | type) != "array" then "generated must be an array" else empty end),
-      (if ($f.redirect_map != null and ($f.redirect_map | type) != "string")
-         then "redirect_map must be null or a string" else empty end)
-    ]
-  | .[]
-')"
+shape_errors="$(printf '%s' "$CONFIG" | jq -r -f "$SCRIPT_DIR/shape-errors.jq")"
 if [[ -n "$shape_errors" ]]; then
   while IFS= read -r line; do
     [[ -n "$line" ]] && row FAIL "key shape" "$line"
@@ -182,13 +150,13 @@ else
   row PASS "key shape" "every key carries the type this contract declares"
 fi
 
-rule="$(get '.file_names.rule')"
+rule="$(cfg '.file_names.rule')"
 case "$KNOWN_RULES" in
   *" $rule "*) row PASS "rule" "$rule" ;;
   *) row FAIL "rule" "'$rule' is not a rule this version implements (known:${KNOWN_RULES%?})" ;;
 esac
 
-regex="$(get '.file_names.regex')"
+regex="$(cfg '.file_names.regex')"
 if grep -Eq "$regex" <<<'probe.md' >/dev/null 2>&1; then
   row PASS "regex" "compiles under grep -E and accepts a lower-kebab probe"
 elif [[ $? -eq 1 ]]; then
@@ -202,7 +170,7 @@ case "$regex" in
   *) row PASS "regex quoting" "free of the single quote the gate emitter cannot inline" ;;
 esac
 
-tier_names="$(get '.file_names.tiers[].name')"
+tier_names="$(cfg '.file_names.tiers[].name')"
 dupes="$(printf '%s\n' "$tier_names" | sort | uniq -d | tr '\n' ' ')"
 if [[ -n "${dupes// /}" ]]; then
   row FAIL "tier names" "duplicated: $dupes"
@@ -218,7 +186,7 @@ while IFS= read -r form; do
     *) bad_forms="$bad_forms $form" ;;
   esac
 done <<EOF
-$(get '.file_names.tiers[].forms')
+$(cfg '.file_names.tiers[].forms')
 EOF
 if [[ -n "$bad_forms" ]]; then
   row FAIL "tier forms" "unknown:$bad_forms (known:${KNOWN_FORMS%?})"
@@ -226,7 +194,7 @@ else
   row PASS "tier forms" "every tier names a form this version applies"
 fi
 
-gen_count="$(get '.file_names.generated | length')"
+gen_count="$(cfg '.file_names.generated | length')"
 if [[ "$gen_count" == "0" ]]; then
   row INFO "generated" "no generated file declared; nothing is regenerated after a move"
 else
@@ -236,22 +204,14 @@ else
       row FAIL "generated $gpath" "no regenerate command; the realign would leave it stale"
       continue
     fi
-    first="${gcmd%% *}"
-    rest="${gcmd#* }"
-    target="$first"
-    case "$first" in
-      bash | sh | zsh | python | python3 | node | ruby | perl | pwsh)
-        [[ "$rest" != "$gcmd" ]] && target="${rest%% *}"
-        ;;
-      *) ;;
-    esac
-    if command -v "$target" >/dev/null 2>&1 || [[ -e "$ROOT/$target" ]]; then
+    target="$(regenerator_target "$gcmd")"
+    if regenerator_resolves "$target"; then
       row PASS "generated $gpath" "regenerator resolves: $target"
     else
       row FAIL "generated $gpath" "regenerator '$target' resolves to nothing on PATH or under the root"
     fi
   done <<EOF
-$(printf '%s' "$CONFIG" | jq -r '.file_names.generated[] | [.path, (.regenerate // "")] | @tsv')
+$(generated_rows)
 EOF
 fi
 

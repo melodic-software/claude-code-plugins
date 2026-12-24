@@ -39,6 +39,13 @@ class ProbeTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.settings = Path(self.tmp.name) / "settings.json"
+        managed = mock.patch.object(
+            probe.killswitch_config,
+            "managed_settings_path",
+            return_value=Path(self.tmp.name) / "absent-managed.json",
+        )
+        managed.start()
+        self.addCleanup(managed.stop)
 
     def write_settings(self, payload: object) -> None:
         self.settings.write_text(json.dumps(payload), encoding="utf-8")
@@ -46,7 +53,6 @@ class ProbeTests(unittest.TestCase):
     def write_toggle(
         self, value: object, key: str = "disk-hygiene@melodic-software"
     ) -> None:
-        """Settings whose single ``pluginConfigs`` entry carries the toggle."""
         self.write_settings(
             {"pluginConfigs": {key: {"options": {"disk_hygiene_enabled": value}}}}
         )
@@ -275,14 +281,7 @@ class ProbeTests(unittest.TestCase):
             / "disk-hygiene"
             / "1.0.0"
         )
-        with (
-            mock.patch.object(probe, "_PLUGIN_ROOT", cache_root),
-            mock.patch.object(
-                probe.killswitch_config,
-                "managed_settings_path",
-                return_value=Path(self.tmp.name) / "absent-managed.json",
-            ),
-        ):
+        with mock.patch.object(probe, "_PLUGIN_ROOT", cache_root):
             result = self.run_probe()
         self.assertFalse(result["effective"])
         self.assertEqual("configured", result["source"])
@@ -290,14 +289,6 @@ class ProbeTests(unittest.TestCase):
 
 
 class LaunchDisclosureParityTests(unittest.TestCase):
-    """The probe reports the interpreter the belt's denial names and the data
-    root the guard-values note names, run for run.
-
-    Every side runs as a subprocess of the same interpreter from the same install
-    root, the way the ``clean`` belt admits the probe, with ``CLAUDE_PLUGIN_DATA``
-    absent (it is not in the Bash tool's environment, and a skill hook gets none).
-    """
-
     _GUARD_INTERPRETER = re.compile(r'the interpreter must be "([^"]+)"')
     _NOTE_DATA_ROOT = re.compile(r'^data_root: (?:"([^"]+)"|none\b)', re.MULTILINE)
 
@@ -309,7 +300,7 @@ class LaunchDisclosureParityTests(unittest.TestCase):
         }
 
     def run_probe(self, plugin_root: Path) -> dict[str, object]:
-        completed = subprocess.run(  # noqa: S603
+        completed = subprocess.run(
             [sys.executable, os.fspath(plugin_root / PROBE_RELPATH)],
             capture_output=True,
             text=True,
@@ -319,9 +310,8 @@ class LaunchDisclosureParityTests(unittest.TestCase):
         return json.loads(completed.stdout)
 
     def run_belt_denial(self, plugin_root: Path) -> str:
-        """The belt's reason for denying the probe under a bare interpreter name."""
         command = f'python "{(plugin_root / PROBE_RELPATH).as_posix()}"'
-        completed = subprocess.run(  # noqa: S603
+        completed = subprocess.run(
             [
                 sys.executable,
                 os.fspath(plugin_root / GUARD_RELPATH),
@@ -351,8 +341,7 @@ class LaunchDisclosureParityTests(unittest.TestCase):
         return reported
 
     def run_context(self, plugin_root: Path) -> str:
-        """The guard-values note ``/disk-hygiene:clean`` expands with."""
-        completed = subprocess.run(  # noqa: S603
+        completed = subprocess.run(
             [
                 sys.executable,
                 os.fspath(plugin_root / CONTEXT_RELPATH),

@@ -1,20 +1,14 @@
 #!/usr/bin/env python3
-"""Tests for the inventory script's `--skills-index` mode.
-
-Each case builds a config dir, a project and a marketplace checkout in a
-temporary directory, so the suite never reads this machine's plugins.
-
-Run: python3 test_skills_index.py
-"""
-
 from __future__ import annotations
 
 import contextlib
 import io
 import json
+import os
 import pathlib
 import tempfile
 import unittest
+from collections.abc import Mapping
 
 import inventory as inv
 from inventory_lib import disk_plugins, skills_index
@@ -72,13 +66,19 @@ class TestSkillsIndex(unittest.TestCase):
             {"name": "mkt", "owner": {"name": "o"}, "plugins": self.entries},
         )
 
+    def cached(
+        self,
+        plugin: str,
+        manifest: Mapping[str, object],
+        version: str = "1.0.0",
+        market: str = "mkt",
+    ) -> pathlib.Path:
+        path = self.root / "plugins" / "cache" / market / plugin / version
+        self.write(path / ".claude-plugin" / "plugin.json", manifest)
+        return path
+
     def install(self, plugin: str, skill: str, manifest: dict | None = None) -> None:
-        """A cached copy of `plugin@mkt` at version 1.0.0 with one skill."""
-        version = self.root / "plugins" / "cache" / "mkt" / plugin / "1.0.0"
-        self.write(
-            version / ".claude-plugin" / "plugin.json",
-            {"name": plugin, **(manifest or {})},
-        )
+        version = self.cached(plugin, {"name": plugin, **(manifest or {})})
         _skill(version / "skills" / skill, skill, f"cached {skill}")
 
     def settings(self, scope: str, data: dict) -> None:
@@ -110,7 +110,6 @@ class TestSkillsIndex(unittest.TestCase):
         return json.loads(out.getvalue())
 
     def add_three_states(self) -> None:
-        """One installed, one disabled and one not-installed plugin skill."""
         self.add_entry({"name": "on", "source": "./plugins/on"})
         self.add_entry({"name": "off", "source": "./plugins/off"})
         self.add_entry({"name": "absent", "source": "./plugins/absent"})
@@ -144,10 +143,8 @@ class TestSkillsIndex(unittest.TestCase):
     def test_root_skill_md_without_a_name_takes_the_plugin_name(self) -> None:
         self.add_entry({"name": "solo", "source": "./plugins/solo"})
         self.add_entry({"name": "bare", "source": "./plugins/bare"})
-        cache = self.root / "plugins" / "cache" / "mkt"
         for plugin, manifest in (("solo", {"name": "solo-tool"}), ("bare", {})):
-            version = cache / plugin / "1.0.0"
-            self.write(version / ".claude-plugin" / "plugin.json", manifest)
+            version = self.cached(plugin, manifest)
             (version / "SKILL.md").write_text(
                 "---\ndescription: root skill\n---\n\nBody.\n", encoding="utf-8"
             )
@@ -161,11 +158,8 @@ class TestSkillsIndex(unittest.TestCase):
         self.assertNotIn("1.0.0", {r["skill"] for r in got.values()})
 
     def failed_clone(self) -> str:
-        """A marketplace clone Claude Code left behind in the cache, shaped
-        like a full plugin so only its directory name tells it apart."""
         name = "temp_git_1795155090173_7e1oxn"
-        version = self.root / "plugins" / "cache" / name / "leftover" / "1.0.0"
-        self.write(version / ".claude-plugin" / "plugin.json", {"name": "leftover"})
+        version = self.cached("leftover", {"name": "leftover"}, market=name)
         _skill(version / "skills" / "ghost", "ghost", "never installed")
         (self.root / "plugins" / "cache" / name / ".git").mkdir()
         return name
@@ -181,23 +175,31 @@ class TestSkillsIndex(unittest.TestCase):
         self.assertNotIn(f"leftover@{name}", {p for p, _ in self.index()})
 
     def test_only_the_cli_temp_clone_name_is_skipped(self) -> None:
-        version = self.root / "plugins" / "cache" / "temp_git" / "kept" / "1.0.0"
-        self.write(version / ".claude-plugin" / "plugin.json", {"name": "kept"})
+        self.cached("kept", {"name": "kept"}, market="temp_git")
         self.assertIn("temp_git", disk_plugins.scan_installed(self.root))
 
     def test_several_cached_versions_report_the_live_one(self) -> None:
-        cache = self.root / "plugins" / "cache" / "mkt" / "on"
         for version in ("1.0.0", "2.0.0"):
-            self.write(
-                cache / version / ".claude-plugin" / "plugin.json",
-                {"name": "on", "version": version},
-            )
-            _skill(cache / version / "skills" / "go", "go", version)
-        self.write(cache / "2.0.0" / ".orphaned_at", 1)
+            path = self.cached("on", {"name": "on", "version": version}, version)
+            _skill(path / "skills" / "go", "go", version)
+        self.write(path / ".orphaned_at", 1)
         got = disk_plugins.scan_installed(self.root)["mkt"]["on"]
         self.assertEqual(
             (got["version"], got["components"]), ("1.0.0", {"skills": ["go"]})
         )
+
+    def test_several_installed_versions_report_the_user_scope_one(self) -> None:
+        records: list[dict[str, str]] = []
+        for scope, version, mtime in (("user", "2.0.0", 1), ("project", "1.0.0", 2)):
+            path = self.cached("on", {"name": "on", "version": version}, version)
+            os.utime(path, (mtime, mtime))
+            records.append({"scope": scope, "installPath": str(path)})
+        self.write(
+            self.root / "plugins" / "installed_plugins.json",
+            {"version": 2, "plugins": {"on@mkt": records}},
+        )
+        got = disk_plugins.scan_installed(self.root)["mkt"]["on"]
+        self.assertEqual(got["version"], "2.0.0")
 
     def test_cached_copy_wins_over_checkout_copy(self) -> None:
         self.add_entry({"name": "on", "source": "./plugins/on"})

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # test-scope: plugins/docs-naming/skills/audit-file-names/scripts/fixtures/tree/* plugins/docs-naming/skills/audit-file-names/scripts/inventory.sh plugins/docs-naming/skills/audit-file-names/scripts/emit-findings.sh
-# test-scope: plugins/docs-naming/scripts/root-scopes.jq
+# test-scope: plugins/docs-naming/scripts/root-scopes.jq plugins/docs-naming/skills/audit-file-names/scripts/judge-file-names.awk plugins/docs-naming/skills/audit-file-names/scripts/file-name-candidates.jq
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_PLUGIN_OPTION_FILE_NAMES
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -58,7 +58,6 @@ template_mutated() {
   chmod +x "$m/docs/tool.py"
   inplace "$m/README.md" \
     '14s|.*|A bare stem with a hyphen, unambiguous and edited: Alpha-One, beside Alpha-One-notes.md.|'
-  # shellcheck disable=SC2016  # backticks are literal markdown in the seeded line
   inplace "$m/docs/Gamma_Three.md" \
     '4s|.*|This record cites its own path, `docs/Gamma_Three.md`, from inside itself.|'
   git -C "$m" add -A >/dev/null
@@ -151,7 +150,6 @@ case_historical_backtick_path() {
   accept "$plan2" "$idb"
   run --artifact "$plan2" --id "$idb" --root "$root2" >/dev/null
   adr2="$(cat "$root2/docs/adr/0001-historical.md")"
-  # shellcheck disable=SC2016  # backticks are literal markdown in the fixture
   assert_contains "a historical backtick path is repointed" "$adr2" '`docs/beta.md`'
   assert_contains "and the narrative bare stem beside it is not" "$adr2" \
     "the team argued about BETA for two weeks"
@@ -223,7 +221,6 @@ case_drifted_site() {
   plan="$root/.audit/plan.md"
   id="$(id_for "$plan" docs/Gamma_Three.md)"
   accept "$plan" "$id"
-  # shellcheck disable=SC2016  # the backticks are literal markdown, not a subshell
   inplace "$root/README.md" '6s|.*|- backtick path: `docs/somewhere-else.md`|'
   out="$(run --artifact "$plan" --id "$id" --root "$root")"
 
@@ -259,6 +256,37 @@ case_id_is_not_a_pattern() {
   assert_eq "and nothing was touched" "$before" "$(git -C "$root" status --porcelain)"
 }
 
+case_site_line_is_not_a_program() {
+  root="$(new_staged)"
+  plan="$root/.audit/plan.md"
+  id="$(id_for "$plan" docs/Alpha-One.md)"
+  accept "$plan" "$id"
+  marker="$TEST_TMPDIR/marker-$RANDOM"
+  inplace "$plan" "/^### $id /,/^### FN-/s@^\\(| .README.md. | \\)[0-9]* | md-link @\\11e touch $marker # | md-link @"
+  assert_contains "the record now carries a sed command for a line number" "$(cat "$plan")" "| 1e touch $marker # |"
+  before="$(git -C "$root" status --porcelain)"
+
+  for mode in "" --dry-run; do
+    out="$(run --artifact "$plan" --id "$id" --root "$root" ${mode:+"$mode"})"
+    rc=$?
+    assert_eq "a site whose line is not a number blocks the run${mode:+ under $mode}" "1" "$rc"
+    assert_contains "the refusal names the file and the remedy" "$out" \
+      "a site row for 'README.md' carries no valid line number; the fix is a re-audit"
+    assert_eq "the recorded text was never run" "no" "$([[ -e "$marker" ]] && echo yes || echo no)"
+    assert_eq "the tree is untouched" "$before" "$(git -C "$root" status --porcelain)"
+    assert_eq "and so is the record" "accepted" "$(status_of "$plan" "$id")"
+  done
+}
+
+case_missing_program() {
+  mkdir -p "$TEST_TMPDIR/partial/skills/realign-file-names/scripts"
+  ln -s "${SCRIPT_DIR%/*/*/*}/lib" "$TEST_TMPDIR/partial/"
+  cp "$SUT" "$TEST_TMPDIR/partial/skills/realign-file-names/scripts/"
+  out="$(bash "$TEST_TMPDIR/partial/skills/realign-file-names/scripts/apply-rename.sh" --help 2>&1)"
+  assert_eq "a copy without its awk program refuses to run" "2" "$?"
+  assert_contains "the refusal names the missing program" "$out" "/realign-file-names/scripts/replace-on-line.awk; reinstall"
+}
+
 case_self_citing_offender() {
   root="$(new_mutated)"
   plan="$root/.audit/plan.md"
@@ -269,7 +297,6 @@ case_self_citing_offender() {
 
   assert_eq "a self-citing offender applies in one run" "0" "$rc"
   assert_eq "the record closes applied" "applied" "$(status_of "$plan" "$id")"
-  # shellcheck disable=SC2016  # backticks are literal markdown in the expectation
   assert_contains "its own citation is repointed at the new path" \
     "$(cat "$root/docs/gamma-three.md")" '`docs/gamma-three.md`'
 }
@@ -279,7 +306,6 @@ case_generated_never_text_edited() {
   plan="$root/.audit/plan.md"
   id="$(id_for "$plan" docs/Alpha-One.md)"
   accept "$plan" "$id"
-  # shellcheck disable=SC2016  # backticks are literal markdown in the plan row
   inplace "$plan" 's#^\(| `build/out.json` .*\) regenerate |#\1 edit |#'
   assert_contains "the record now marks the generated site as an edit" \
     "$(grep 'build/out.json' "$plan")" "| edit |"
@@ -485,6 +511,8 @@ CASE_GROUPS=(
   "2 drifted_site"
   "1 anchored_bare_stem"
   "2 id_is_not_a_pattern"
+  "1 site_line_is_not_a_program"
+  "1 missing_program"
   "1 self_citing_offender"
   "2 generated_never_text_edited"
   "2 missing_old_path"

@@ -120,10 +120,6 @@ function referenceItems(source) {
     .join("")}</ol>`;
 }
 
-/**
- * @param {Record<string, unknown>} model
- * @returns {string}
- */
 export function buildReportPage(model, { brandingOption = null } = {}) {
   const source = model && typeof model === "object" ? model : {};
   const title = asText(source.title) || "Change report";

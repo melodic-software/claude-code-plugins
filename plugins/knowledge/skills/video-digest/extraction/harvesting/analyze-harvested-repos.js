@@ -21,10 +21,6 @@ export { liveCloneGroupCount, shallowCloneGitHubRepo } from "@melodic/repo-analy
  */
 
 /**
- * Sanitize an owner/repo segment for use as a filesystem path component.
- * GitHub disallows Windows-reserved chars (`: * ? " < > |`), but a crafted
- * deep link could smuggle them in and break `path.join`/`fs` on Windows.
- *
  * @param {string} segment
  * @returns {string}
  */
@@ -41,8 +37,6 @@ export function filterGitHubUrls(links) {
 }
 
 /**
- * Analyze GitHub repositories referenced in harvested links.
- *
  * @param {string} sliceDir
  * @param {object} [deps]
  * @param {typeof shallowCloneGitHubRepo} [deps.clone]
@@ -64,6 +58,7 @@ export async function analyzeHarvestedRepos(
 
   /** @type {HarvestedRepoAnalysis[]} */
   const analyses = [];
+  const seenRepos = new Set();
   const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "video-repo-analysis-"));
 
   try {
@@ -71,9 +66,13 @@ export async function analyzeHarvestedRepos(
       const parsed = parseGitHubUrl(url);
       if (!parsed) continue;
 
+      const repoKey = `${parsed.owner}/${parsed.repo}`.toLowerCase();
+      if (seenRepos.has(repoKey)) continue;
+      seenRepos.add(repoKey);
+
       const cloneDir = path.join(
         tempRoot,
-        `${sanitizePathSegment(parsed.owner)}-${sanitizePathSegment(parsed.repo)}`,
+        `${sanitizePathSegment(parsed.owner)}~${sanitizePathSegment(parsed.repo)}`,
       );
       const cloneUrl = `https://github.com/${parsed.owner}/${parsed.repo}`;
       const cloned = await clone(cloneUrl, cloneDir);

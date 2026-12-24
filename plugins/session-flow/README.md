@@ -231,7 +231,7 @@ against the consuming repo's own conventions, checks Claude Code auto-memory for
 regressions, and codifies user-approved learnings. With the `retro_lenses` option at `3`, the analysis runs as three parallel review
 passes merged into one list. The `ci-runs` target runs the same analysis over chosen CI lane runs,
 read locally from their sealed transcripts in a lane transcript sink (the
-[lane-transcripts contract](../../docs/contracts/lane-transcripts/README.md)), and keeps a score
+[lane-transcripts contract](../../lib/references/lane-transcripts.md)), and keeps a score
 history per lane, which `/session-flow:audit-sessions trends` analyzes. A session retro gives no score.
 
 ```shell
@@ -339,6 +339,8 @@ goal/why, where-we-stand, decisions-made, and direction briefing. A skill cannot
 `/recap`, so it synthesizes the conversation summary inline and adds the durable layer on top. It is
 strictly read-only: it writes nothing and routes rather than acts. Freshness verification to
 `reanchor`, off-thread recovery to `keep-going`, next-stage to `workflow`, learnings to `retro`.
+Asked to pick a job back up too, it reports the job's last recorded state, then offers `keep-going`
+and starts it only on your yes; with `--unattended` it writes the offer in its output.
 
 ```shell
 /session-flow:orient              # read-only briefing: goal/why → where-we-stand → decisions → direction
@@ -382,7 +384,7 @@ note naming them; it never denies a spawn. It skips a fork, which inherits the c
 agent (`<plugin>:<agent>`): every non-blank line a `Label: value` field, at least three. It treats
 such a prompt as a contract dispatch whose agent definition carries the outcome gate, stop rules and
 return shape, as discovery's dispatch envelopes do. Hook cost ([hook
-budget](../../docs/contracts/hook-budget/README.md)): exec form, k = 1 (`node`, no other process; a
+budget](../../lib/references/hook-budget.md)): exec form, k = 1 (`node`, no other process; a
 configured `HOOK_TELEMETRY_SINK` adds one detached sink start). Measured 2026-12-08 on Linux (WSL2)
 with `hyperfine`, 40 runs: S = 0.89 ms, the hook 29.1 ms (about 33 S), of which a bare `node -e 0`
 is 19.6 ms (about 22 S).

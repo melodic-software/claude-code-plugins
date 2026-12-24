@@ -1,16 +1,4 @@
-"""Stage 3 of the demo-video pipeline: render edl.json (plus the capture frames it points at) to an
-H.264 MP4. Every editing decision lives in the EDL; this file draws it.
-
-Layers (edl["layers"], each switchable with --off NAME[,NAME]):
-  title     title card, dipping through ink to the first page frame (the only blend)
-  camera    zoom/pan keyframes (off: full frame throughout)
-  cursor    drawn pointer          ripple   click ring
-  captions  step and outcome pills  narration  the EDL's scheduled clips
-
-usage: produce.py EDL.json OUT.mp4 [--off LAYERS] [--jobs N]
-Writes OUT.render.json beside the video: per frame, the capture shown and the overlays drawn. quality_control.py
-uses it only to know which capture a frame samples; it measures everything else from the frames.
-"""
+"""Stage 3 of the demo-video pipeline: render edl.json, with the capture frames it names, to an H.264 MP4."""
 
 import argparse
 import json
@@ -94,8 +82,6 @@ class Renderer:
         return len(self.segs) - 1
 
     def sources(self, t_out):
-        """[(source, weight)]: 'title', 'ink' (flat color) or a source time. Cuts between page
-        states are hard; the only blends are the title dipping to ink and ink fading up."""
         body_start = self.segs[0]["out0"]
         tr = self.segs[0]["transition_in"] or {}
         d = tr.get("duration", 0.0) if tr.get("from") == "title" else 0.0
@@ -120,7 +106,6 @@ class Renderer:
         return capture_index(self.ftimes, self.forbidden, st)
 
     def sprite_at(self, st):
-        """The sprite for the cursor the page itself showed under the pointer at source time `st`."""
         kind = None
         for k in self.cur.get("kinds", []):
             if k["t"] > st:
@@ -165,7 +150,6 @@ class Renderer:
     @staticmethod
     @lru_cache(maxsize=64)
     def cursor_sprite(q, kind="arrow"):
-        """(image, (x, y) of its hotspot in the image) for a sprite of size q."""
         scale = 4
         k = q / 20.0 * scale
         img = Image.new("RGBA", (int(SPRITE_W * k), int(SPRITE_H * k)), (0, 0, 0, 0))
@@ -211,8 +195,6 @@ class Renderer:
         )
 
     def ripple(self, img: Any, box: Any, age: float, z: float) -> Any:
-        """A rounded ring growing outward from the clicked element's box, never over its label,
-        clipped to the frame (geometry in ripple_geometry.ring). Returns its outer box in output px, or None."""
         if not (0 <= age <= RIPPLE):
             return None
         u = age / RIPPLE
@@ -247,7 +229,6 @@ class Renderer:
         return g.bbox
 
     def caption_layer(self, ci):
-        """Solid ink pill with a step badge (number) or outcome badge (check) and white text (~18:1)."""
         if ci in self.cap_layers:
             return self.cap_layers[ci]
         c = self.e["captions"][ci]
@@ -296,7 +277,6 @@ class Renderer:
         return layer
 
     def caption_alpha(self, t_out, c):
-        """Fade in, and fade out to exactly 0 one frame before the span end, so nothing lingers."""
         a, b = c["span"]
         f = self.e["caption_style"]["fade"]
         k = smooth((t_out - a) / f) if t_out >= a else 0.0
@@ -427,8 +407,6 @@ DRAW_CHUNK = 6
 
 
 def draw_in_windows(pool: Any, nframes: int, jobs: int) -> Iterator[tuple[bytes, Any]]:
-    """Each frame's (pixels, log) in order, one window of frames at a time. A single imap over every frame would
-    keep all the finished ones in memory while the encoder catches up; a window bounds how many can wait."""
     window = DRAW_CHUNK * jobs
     for first in range(0, nframes, window):
         batch = range(first, min(first + window, nframes))
@@ -436,7 +414,7 @@ def draw_in_windows(pool: Any, nframes: int, jobs: int) -> Iterator[tuple[bytes,
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("edl")
     ap.add_argument("out")
     ap.add_argument("--off", default="", help="comma-separated layers to switch off")
@@ -477,7 +455,7 @@ def main(argv=None):
         *video_args,
         str(video_only),
     ]
-    proc = subprocess.Popen(  # noqa: S603  # resolved ffmpeg binary with demo-video encode profile
+    proc = subprocess.Popen(  # noqa: S603  # false-positive: ffmpeg from PATH with the built-in demo-video profile
         cmd, stdin=subprocess.PIPE
     )
     logs = []

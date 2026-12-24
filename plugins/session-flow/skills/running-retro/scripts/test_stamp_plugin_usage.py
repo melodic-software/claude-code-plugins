@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
 # test-scope: plugins/session-flow/scripts/plugin_paths.py
-"""Tests for stamp_plugin_usage.py."""
-
 from __future__ import annotations
 
 import os

@@ -1,20 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Folder-size adapter for storage-top-n: sizes the folders directly under each
-root without hydrating a cloud file.
-
-.DESCRIPTION
-The rules this walk holds (the never-descend rule, the skipped attributes, the
-budget and its split across roots, the allocated pass) are stated in
-reference/windows/check-catalog.md#20-storage-top-n. The walk is a manual
-directory stack over DirectoryInfo.EnumerateFileSystemInfos with
-RecurseSubdirectories off, so every descent is decided by Test-FolderDescent.
-No link is resolved and no enumerated file is opened, except by
-GetCompressedFileSizeW in the allocated pass.
-#>
-
 if (-not ('MachineHealth.FolderSizeNative' -as [type])) {
     Add-Type -Namespace 'MachineHealth' -Name 'FolderSizeNative' -MemberDefinition @'
 [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -31,7 +16,7 @@ function New-ScanBudget {
     [OutputType([pscustomobject])]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
         'PSUseShouldProcessForStateChangingFunctions', '',
-        Justification = 'Pure constructor: builds and returns an object, changes no system state.')]
+        Justification = 'false-positive: builds and returns an object, changes no system state.')]
     param(
         [Parameter(Mandatory = $true)] [ValidateRange('NonNegative')] [long] $Milliseconds
     )
@@ -43,11 +28,6 @@ function New-ScanBudget {
 }
 
 function Test-ScanBudgetSpent {
-    <#
-    .SYNOPSIS
-    True once the budget's limit or the current root's deadline has passed.
-    Plain function: it runs once per enumerated entry.
-    #>
     [OutputType([bool])]
     param([Parameter(Mandatory = $true)] [pscustomobject] $Context)
     $elapsed = $Context.Budget.Clock.ElapsedMilliseconds
@@ -55,11 +35,6 @@ function Test-ScanBudgetSpent {
 }
 
 function Test-PathUnder {
-    <#
-    .SYNOPSIS
-    True when Path equals Parent or lies below it, case-insensitively, with
-    trailing separators ignored on both.
-    #>
     [CmdletBinding()]
     [OutputType([bool])]
     param(
@@ -69,14 +44,10 @@ function Test-PathUnder {
     $p = $Path.TrimEnd('\', '/')
     $q = $Parent.TrimEnd('\', '/')
     return $p.Equals($q, [System.StringComparison]::OrdinalIgnoreCase) -or
-        $p.StartsWith($q + '\', [System.StringComparison]::OrdinalIgnoreCase)
+    $p.StartsWith($q + '\', [System.StringComparison]::OrdinalIgnoreCase)
 }
 
 function Get-CloudSyncPrefix {
-    <#
-    .SYNOPSIS
-    The set OneDrive variables, read at call time, as full paths.
-    #>
     [CmdletBinding()]
     [OutputType([string[]])]
     param()
@@ -90,18 +61,6 @@ function Get-CloudSyncPrefix {
 }
 
 function Test-CloudSyncRoot {
-    <#
-    .SYNOPSIS
-    True when a directory is at or under a cloud sync root: a set OneDrive
-    variable prefixes its path, or it carries ReparsePoint plus a bit of
-    $script:CloudAttributeMask.
-
-    .DESCRIPTION
-    Pure: the caller passes the attributes it already holds and the prefixes
-    from Get-CloudSyncPrefix. Ancestors of a starting root are tested by
-    calling this once per ancestor; a walk never reaches below a sync root, so
-    a directory found by the walk needs only its own test.
-    #>
     [CmdletBinding()]
     [OutputType([bool])]
     param(
@@ -114,15 +73,10 @@ function Test-CloudSyncRoot {
         if (Test-PathUnder -Path $Path -Parent $p) { return $true }
     }
     return (($Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) -and
-        (($Attributes -band $script:CloudAttributeMask) -ne 0)
+    (($Attributes -band $script:CloudAttributeMask) -ne 0)
 }
 
 function Get-AllocatedSize {
-    <#
-    .SYNOPSIS
-    Allocated bytes of one file from GetCompressedFileSizeW, or $null when the
-    call fails.
-    #>
     [CmdletBinding()]
     [OutputType([long])]
     param(
@@ -139,13 +93,6 @@ function Get-AllocatedSize {
 }
 
 function Test-FolderDescent {
-    <#
-    .SYNOPSIS
-    The never-descend rule for one directory: $false for a cloud sync root
-    (recorded once against the current root) or any other reparse or
-    $script:PlaceholderSkipMask directory (counted in SkippedReparse), $true
-    otherwise. Recording is off for the allocated re-walk.
-    #>
     [CmdletBinding()]
     [OutputType([bool])]
     param(
@@ -170,19 +117,6 @@ function Test-FolderDescent {
 }
 
 function Invoke-FolderWalk {
-    <#
-    .SYNOPSIS
-    Walks one directory subtree with a manual stack and returns its byte and
-    file totals; Allocated mode sums GetCompressedFileSizeW instead of Length.
-
-    .DESCRIPTION
-    Logical mode records skipped sync roots, skipped reparse directories and
-    unlistable directories on $Context. Allocated mode re-walks a folder the
-    logical pass already counted, records nothing, skips a file that is itself
-    a reparse point (opening a file symlink would reach its target), and
-    reports Bytes = $null when the budget cuts it or any file's size cannot be
-    read.
-    #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
@@ -233,18 +167,6 @@ function Invoke-FolderWalk {
 }
 
 function Measure-FolderSize {
-    <#
-    .SYNOPSIS
-    Sizes the folders directly under each root and returns the top N per root,
-    with each skipped cloud sync root as a size-less entry.
-
-    .OUTPUTS
-    One record: roots[], folders[], scan_complete, allocated_complete,
-    inaccessible_count, skipped_reparse_dirs, skipped_sync_roots. Each root
-    record and folder entry carries `input`, the -Root string the caller
-    passed, so the caller joins its own data without re-normalizing a path. A
-    root's status is scanned, absent, inaccessible, reparse or cloud-sync-root.
-    #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
@@ -266,7 +188,8 @@ function Measure-FolderSize {
         DeadlineMs     = [long]::MaxValue
         Prefix         = [string[]]@(Get-CloudSyncPrefix)
         CurrentRoot    = $null
-        SyncRoots      = [System.Collections.Specialized.OrderedDictionary]::new([System.StringComparer]::OrdinalIgnoreCase)
+        SyncRoots      = [System.Collections.Specialized.OrderedDictionary]::new(
+            [System.StringComparer]::OrdinalIgnoreCase)
         SkippedReparse = 0
         Inaccessible   = 0
     }
@@ -283,7 +206,14 @@ function Measure-FolderSize {
         if ($path.Length -gt 3) { $path = $path.TrimEnd('\', '/') }
         if (-not $seen.Add($path)) { continue }
         $info = [System.IO.DirectoryInfo]::new($path)
-        $record = [pscustomobject]@{ input = $raw; path = $path; status = 'scanned'; logical_bytes = $null; file_count = $null; complete = $true }
+        $record = [pscustomobject]@{
+            input         = $raw
+            path          = $path
+            status        = 'scanned'
+            logical_bytes = $null
+            file_count    = $null
+            complete      = $true
+        }
         $roots.Add($record)
         $context.CurrentRoot = $record
 
@@ -335,21 +265,21 @@ function Measure-FolderSize {
         $context.DeadlineMs = $elapsed + [math]::Max(0, ($Budget.LimitMs - $elapsed)) / ($pending.Count - $i + 1)
         $context.CurrentRoot = $p.Record
         $sized = @(foreach ($child in $p.Children) {
-            $walk = Invoke-FolderWalk -Directory $child -Context $context
-            $p.Record.logical_bytes += $walk.Bytes
-            $p.Record.file_count += $walk.FileCount
-            if (-not $walk.Complete) { $p.Record.complete = $false }
-            [pscustomobject]@{
-                input           = $p.Record.input
-                root            = $p.Record.path
-                path            = $child.FullName
-                logical_bytes   = $walk.Bytes
-                allocated_bytes = $null
-                file_count      = $walk.FileCount
-                complete        = $walk.Complete
-                skip_reason     = $null
-            }
-        })
+                $walk = Invoke-FolderWalk -Directory $child -Context $context
+                $p.Record.logical_bytes += $walk.Bytes
+                $p.Record.file_count += $walk.FileCount
+                if (-not $walk.Complete) { $p.Record.complete = $false }
+                [pscustomobject]@{
+                    input           = $p.Record.input
+                    root            = $p.Record.path
+                    path            = $child.FullName
+                    logical_bytes   = $walk.Bytes
+                    allocated_bytes = $null
+                    file_count      = $walk.FileCount
+                    complete        = $walk.Complete
+                    skip_reason     = $null
+                }
+            })
         $ranked = @($sized | Sort-Object -Property @{ Expression = 'logical_bytes'; Descending = $true }, path)
         foreach ($f in @($ranked | Select-Object -First $Top)) { $folders.Add($f) }
 
@@ -363,7 +293,8 @@ function Measure-FolderSize {
             $allocatedComplete = $false
             continue
         }
-        $walk = Invoke-FolderWalk -Directory ([System.IO.DirectoryInfo]::new($f.path)) -Context $context -Mode 'Allocated'
+        $walk = Invoke-FolderWalk -Directory ([System.IO.DirectoryInfo]::new($f.path)) -Context $context `
+            -Mode 'Allocated'
         $f.allocated_bytes = $walk.Bytes
         if ($null -eq $walk.Bytes) { $allocatedComplete = $false }
     }

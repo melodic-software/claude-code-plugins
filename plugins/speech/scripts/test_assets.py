@@ -15,19 +15,24 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-import assets  # noqa: E402
-import check  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import assets
+import check
 
+HERE = Path(__file__).resolve().parent
 sys.modules.pop("pydeps", None)
 
 REVISION = "abc123abc123abc123"
 
 
-class Served(unittest.TestCase):
-    """A fixture manifest served from a file:// source."""
+def age_month(*paths: Path) -> None:
+    when = time.time() - 30 * 86400
+    for p in paths:
+        if p.exists():
+            os.utime(p, (when, when))
 
+
+class Served(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -80,7 +85,6 @@ class Fetch(Served):
             assets.fetch(self.data, self.manifest, log=io.StringIO())
 
     def _siblings(self, models: Path) -> dict[str, Path]:
-        month_ago = time.time() - 30 * 86400
         made: dict[str, Path] = {}
         for name in (
             "kokoro-000000000000",
@@ -93,9 +97,7 @@ class Fetch(Served):
             if name in ("kokoro-000000000000", "kokoro-111111111111"):
                 (d / assets.USED_MARK).touch()
             if name != "kokoro-111111111111":
-                for p in (d / assets.USED_MARK, d / "voices", d):
-                    if p.exists():
-                        os.utime(p, (month_ago, month_ago))
+                age_month(d / assets.USED_MARK, d / "voices", d)
             made[name] = d
         return made
 
@@ -130,8 +132,7 @@ class Fetch(Served):
     def test_a_pin_narration_used_this_week_stays(self):
         old = self._siblings(self.data / "models")["kokoro-000000000000"]
         assets.mark_used(old)
-        month_ago = time.time() - 30 * 86400
-        os.utime(old, (month_ago, month_ago))
+        age_month(old)
         assets.fetch(self.data, self.manifest, log=io.StringIO())
         self.assertTrue(old.exists(), "a pin marked used today should stay")
 
@@ -151,8 +152,6 @@ class Fetch(Served):
 
 
 class ModelDir(Served):
-    """The model_dir option moves the kokoro-<revision> set; unset, the path is <data>/models as before."""
-
     def test_unset_keeps_the_data_directory_path(self):
         for unset in (None, "", "   ", "${user_config.model_dir}"):
             with self.subTest(unset=unset):
@@ -183,12 +182,10 @@ class ModelDir(Served):
 
     def test_a_fetch_into_the_model_dir_option_removes_no_other_pin(self):
         shared = self.tmp / "shared-models"
-        month_ago = time.time() - 30 * 86400
         other = shared / "kokoro-000000000000"
         other.mkdir(parents=True)
         (other / assets.USED_MARK).touch()
-        for p in (other / assets.USED_MARK, other):
-            os.utime(p, (month_ago, month_ago))
+        age_month(other / assets.USED_MARK, other)
         assets.fetch(self.data, self.manifest, log=io.StringIO(), model_dir=str(shared))
         self.assertTrue(other.exists(), "a folder the user named is not pruned")
 
@@ -329,8 +326,6 @@ class Check(unittest.TestCase):
 
 
 class OpenAIModelRow(unittest.TestCase):
-    """The openai-model row against /v1/models/<id> answers captured from OpenAI (fixtures/openai-models.json)."""
-
     CAPTURED = json.loads(
         (HERE / "fixtures" / "openai-models.json").read_text(encoding="utf-8")
     )
@@ -402,13 +397,14 @@ class CheckSummary(unittest.TestCase):
         out = io.StringIO()
         row = ("WARN", "openai-model", "gpt-4o-mini-tts shuts down on 2027-01-06")
         with (
+            tempfile.TemporaryDirectory() as tmp,
             mock.patch.object(check, "declared_rows", list),
             mock.patch.object(check, "openai_model_row", lambda _model, _key: row),
             mock.patch.object(check, "package_row", lambda _data: ("PASS", "p", "")),
             mock.patch.object(check, "model_row", lambda _data, _d: ("PASS", "m", "")),
             mock.patch("sys.stdout", out),
         ):
-            code = check.main(["--data-dir", tempfile.mkdtemp()])
+            code = check.main(["--data-dir", tmp])
         self.assertEqual(code, 0)
         self.assertEqual(
             out.getvalue().splitlines()[-1],

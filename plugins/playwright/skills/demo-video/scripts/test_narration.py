@@ -1,8 +1,6 @@
 # test-scope: plugins/playwright/skills/demo-video/scripts/build_edl.py plugins/playwright/skills/demo-video/scripts/crop_geometry.py plugins/playwright/skills/demo-video/scripts/defaults.json plugins/playwright/skills/demo-video/scripts/demo_common.py plugins/playwright/skills/demo-video/scripts/edl_*.py plugins/playwright/skills/demo-video/scripts/segment_cut.py
 # test-scope: plugins/playwright/skills/demo-video/scripts/media_encode.py plugins/playwright/skills/demo-video/scripts/produce.py plugins/playwright/skills/demo-video/scripts/ripple_geometry.py
 # test-scope: plugins/playwright/skills/demo-video/scripts/frame_seek.py plugins/playwright/skills/demo-video/scripts/quality_control.py plugins/playwright/skills/demo-video/scripts/stepped_frames.py
-"""Narration clips placed in an edit: trimmed, fitted to their steps and over before the caption they belong to."""
-
 import json
 import shutil
 import subprocess
@@ -22,7 +20,7 @@ class Narration(pipeline.PipelineCase):
         clip = audio / "get-started"
         clip.mkdir(parents=True)
         ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
-        subprocess.run(  # noqa: S603  # fixed ffmpeg test fixture command
+        subprocess.run(
             [
                 ffmpeg,
                 "-v",
@@ -63,7 +61,7 @@ class Narration(pipeline.PipelineCase):
         self.assertLessEqual(entry["end"], nav_cut - 0.3 + 1e-3)
         out, _ = self.render("narrated")
         ffprobe = shutil.which("ffprobe") or "ffprobe"
-        streams = subprocess.run(  # noqa: S603  # fixed ffprobe test check
+        streams = subprocess.run(
             [
                 ffprobe,
                 "-v",
@@ -83,9 +81,6 @@ class Narration(pipeline.PipelineCase):
     def own_lines_end_with_the_step_caption(
         self, name: str, capture: Path, step: str, line: tuple[str, dict[str, float]]
     ) -> None:
-        """Narrate an in-place step; `line` is the outcome it is given and its clips {clip name: seconds}. Its caption
-        gives way to the outcome when the hold starts, so its own lines must end by then, and the video passes
-        quality control."""
         outcome, clips = line
         script = json.loads(json.dumps(pipeline.SCRIPT))
         script["steps"][step]["outcome"] = outcome
@@ -95,7 +90,7 @@ class Narration(pipeline.PipelineCase):
         audio.mkdir()
         ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
         for clip, seconds in clips.items():
-            subprocess.run(  # noqa: S603  # fixed ffmpeg test fixture command
+            subprocess.run(
                 [
                     ffmpeg,
                     "-v",

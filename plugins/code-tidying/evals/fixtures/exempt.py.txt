@@ -16,5 +16,4 @@ def fetch_pages(client):
 
 
 def retry_delay(attempt):
-    # dissolve-comments-ignore
     return min(2**attempt, POLL_SECONDS)  # capped so a retry never outlasts one poll interval

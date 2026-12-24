@@ -7,11 +7,9 @@ import re
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
-    sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from hop_chain import between_rails, frontmatter_value  # noqa: E402
+from hop_chain import between_rails, frontmatter_value
 
 WHOLE_MAX = 60_000
 PAGED_MAX = 100_000
@@ -21,7 +19,6 @@ TAIL_LINES = 80
 
 
 def _numbered(lines: list[str], start: int) -> str:
-    """Lines in the Read tool's `cat -n` form, numbered from `start` (1-based)."""
     return "\n".join(f"{start + i:>6}\t{line}" for i, line in enumerate(lines))
 
 
@@ -80,11 +77,6 @@ def _section_span(
 
 
 def read_turns(path: Path, pattern: str | None = None) -> list[dict]:
-    """The reads a real resume makes of one handoff (AUDIT.md Q2): a small file in one
-    Read, a mid-size one in pages, a large one partially (a heading grep, the top 100
-    lines, the hot block from Remaining actions to Prior sessions, the tail, and a
-    grep for the two newest hop tags); `partial+constraints` adds a full read of
-    Constraints, as the audited superseded-rule resume made."""
     text = path.read_text(encoding="utf-8")
     lines = text.split("\n")
     if lines and lines[-1] == "":
@@ -139,15 +131,6 @@ def seed_history(
     repo_root: Path | None = None,
     head: str | None = None,
 ) -> list[dict]:
-    """The session every arm's writer resumes from, as `resume_eval.render_history`
-    turns. It opens with the newest handoff's pasted resume prompt, then the reads,
-    then the case's work turns, and ends on an assistant turn; the harness sends
-    `writer.interrupt` next. `{repo}` and `{handoff}` in work turns expand to the
-    repository and the newest handoff's paths, and `{head}`, when given, to the
-    seeded commit.
-
-    Raises ValueError when an injection's `visible_in_reads` disagrees with the read
-    slices, or when a turn the reads did not produce restates a hidden injection."""
     newest = Path(chain[-1])
     repo = Path(repo_root) if repo_root else newest.parents[2]
     seed = case_spec["seed"]

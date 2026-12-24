@@ -1,13 +1,4 @@
 #!/usr/bin/env python3
-"""Harness-agnostic command-safety evaluator and portable CLI for disk-hygiene.
-
-Evaluates a shell command against disk-hygiene's fail-closed allowlist and
-returns a structured ``allow`` / ``deny`` decision with zero harness
-envelope coupling. External harnesses and CI can invoke this module directly
-via ``--command`` (or ``--command-stdin``) and consume the JSON verdict on
-stdout.
-"""
-
 from __future__ import annotations
 
 import json
@@ -22,15 +13,13 @@ from typing import TYPE_CHECKING, Literal, cast
 if TYPE_CHECKING:
     import argparse
 
-_PLUGIN_ROOT = Path(__file__).resolve().parents[3]
-_LIB_DIR = _PLUGIN_ROOT / "lib"
-if str(_LIB_DIR) not in sys.path:
+if str(_LIB_DIR := Path(__file__).resolve().parents[3] / "lib") not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-import data_root_state  # noqa: E402
-import engine_grammar  # noqa: E402
-import guard_shell_rules  # noqa: E402
-import install_authority  # noqa: E402
+import data_root_state
+import engine_grammar
+import guard_shell_rules
+import install_authority
 
 DecisionValue = Literal["allow", "deny"]
 
@@ -82,8 +71,6 @@ def default_probe_script_path() -> Path:
 
 @dataclass(frozen=True)
 class EvaluationHooks:
-    """Optional callable seams for host adapters and call-graph fault tests."""
-
     engine_gate_relevant_fn: Callable[[str, str], bool] | None = None
     is_kill_switch_probe_fn: Callable[[str], bool] | None = None
     is_readonly_supporting_fn: Callable[[str], bool] | None = None
@@ -100,8 +87,6 @@ _UNSET_CACHE_FAMILY = _UnsetType()
 
 @dataclass(frozen=True)
 class GuardContext:
-    """Explicit inputs for one harness-agnostic command evaluation."""
-
     mode: str = MODE_BELT
     tool_name: str = "Bash"
     enabled: bool = True
@@ -161,8 +146,6 @@ class GuardContext:
 
 @dataclass(frozen=True)
 class GuardDecision:
-    """Structured verdict produced by ``evaluate_command``."""
-
     decision: DecisionValue
     rule: str
     reason: str
@@ -222,7 +205,6 @@ def is_newer_cached_engine(
     code_anchor: Path | None = None,
     cwd: Path | None = None,
 ) -> bool:
-    """True when ``value`` is this plugin's engine from a newer cached version."""
     candidate = _anchored_path(Path(value), cwd)
     anchor = code_anchor if code_anchor is not None else Path(__file__).resolve()
     theirs = _cached_version(candidate, family_root)
@@ -285,7 +267,6 @@ def classify_exact_engine_command(
     *,
     context: GuardContext | None = None,
 ) -> str | None:
-    """Return the subcommand name for one canonical engine invocation, else None."""
     ctx = context or GuardContext()
     tokens = guard_shell_rules.literal_shell_words(command)
     if tokens is None:
@@ -310,7 +291,6 @@ def classify_exact_engine_command(
 def is_exact_kill_switch_probe(
     command: str, *, context: GuardContext | None = None
 ) -> bool:
-    """Return True only for the exact, argument-free bundled probe invocation."""
     ctx = context or GuardContext()
     tokens = guard_shell_rules.literal_shell_words(command)
     if (
@@ -551,7 +531,6 @@ def _snapshot_location(snapshot_path: str) -> str:
 
 
 def apply_reason(command: str) -> str:
-    """Tier, count, and every path of the plan an apply command names."""
     try:
         words = guard_shell_rules.literal_shell_words(command) or []
         flags = {
@@ -590,7 +569,6 @@ def apply_reason(command: str) -> str:
 
 
 def handoff_reason(command: str) -> str:
-    """Tier, count, and every path a handoff-apply command names."""
     try:
         words = guard_shell_rules.literal_shell_words(command) or []
         values: dict[str, list[str]] = {
@@ -777,7 +755,6 @@ def _classify_engine(command: str, context: GuardContext) -> str | None:
 def evaluate_command(
     command: str, context: GuardContext | None = None
 ) -> GuardDecision:
-    """Evaluate one shell command without harness I/O or side effects."""
     ctx = context or GuardContext()
     mode = ctx.normalized_mode()
     is_relevant = _relevance_check(ctx)

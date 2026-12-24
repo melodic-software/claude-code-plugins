@@ -78,7 +78,6 @@ if [[ "$INPUT" == *"event listen"* && "$INPUT" == */pull/* ]]; then
   hook::require jq "PreToolUse" guardrails "$INPUT"
   hook::jq_fields "$INPUT" '.tool_input.command' || exit 0
   PRP_LISTEN="${HOOK_JQ_FIELDS[0]}"
-  # shellcheck disable=SC2016  # matches the variable name as literal command text
   if [[ "$PRP_LISTEN" =~ (^|[^[:alnum:]_.-])gh[[:space:]]+event[[:space:]]+listen[[:space:]] && "$PRP_LISTEN" == */pull/* &&
     "$PRP_LISTEN" != *'$GH_PR_EVENT_TYPES'* && "$PRP_LISTEN" != *'${GH_PR_EVENT_TYPES}'* ]]; then
     PRP_GOT="$(prp::event_set "$PRP_LISTEN")"
@@ -100,8 +99,7 @@ if [[ "$INPUT" == *"event listen"* && "$INPUT" == */pull/* ]]; then
   fi
 fi
 
-# Sets PRP_HELP=1 when -h/--help appears before `--`: help never polls.
-# shellcheck disable=SC2329  # invoked by prp::segment
+# shellcheck disable=SC2329 # false-positive: invoked by prp::segment
 prp::args() {
   local word
   PRP_ARGS=()
@@ -123,7 +121,7 @@ prp::args() {
   return 0
 }
 
-# shellcheck disable=SC2329  # invoked by hook::bash_parse_segments
+# shellcheck disable=SC2329 # false-positive: the parse callback, which hook::bash_parse_segments calls by name
 prp::segment() {
   [[ -z "$PRP_WATCH_HIT" ]] || return 0
   local -a w=("$@")
@@ -301,7 +299,7 @@ _prp_strip_quotes_comments_to() {
 PRP_LOOP=0
 PRP_FG_BASH=0
 if [[ "$PRP_TOOL" == Bash ]]; then
-  hook::jq_fields "$INPUT" '.tool_input.run_in_background' || HOOK_JQ_FIELDS=("")
+  hook::jq_fields "$INPUT" '.tool_input.run_in_background // false | tostring' || HOOK_JQ_FIELDS=("")
   [[ "${HOOK_JQ_FIELDS[0]-}" == true ]] || PRP_FG_BASH=1
 fi
 PRP_SCAN="$PRP_COMMAND"

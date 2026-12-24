@@ -35,7 +35,7 @@ assert_silent() {
   fi
 }
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 cleanup() { rm -rf "$WORK"; }
 trap cleanup EXIT
 FAKEHOME="$WORK/home"
@@ -55,7 +55,7 @@ run() {
 }
 
 assert_denies "$(run Write "$REPO/.claude/settings.json")" \
-  "project settings.json write denies"
+  "project settings.json write denies with CLAUDE_CODE_SESSION_ATTENDED unset"
 
 assert_denies "$(run Edit "$REPO/.claude/settings.local.json")" \
   "settings.local.json edit denies"
@@ -129,7 +129,6 @@ assert_denies "$(run Write "$REPO/.claude/Settings.json")" \
 assert_denies "$(run Edit "$REPO/.claude/settings.LOCAL.json")" \
   "case-variant settings.local path still denies"
 
-# Windows-style path separators must still match.
 # portability-ok: the doubled backslashes are literal JSON escapes for printf, not a GNU regex class
 assert_denies "$(printf '{"tool_name":"Write","cwd":"C:\\\\repo","tool_input":{"file_path":"C:\\\\repo\\\\.claude\\\\settings.json"}}' | CLAUDE_CODE_SESSION_ATTENDED=1 bash "$HOOK")" \
   "backslash paths normalize and deny"

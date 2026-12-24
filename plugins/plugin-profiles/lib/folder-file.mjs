@@ -5,7 +5,6 @@ import { realPath } from "./record.mjs";
 
 const LOCAL = [".claude", "settings.local.json"];
 
-/** The repository of a folder whose .git is a file: a linked worktree's main checkout, else a submodule's own folder. */
 function fromGitFile(dir) {
   const gitdir = /^gitdir:\s*(.+?)\s*$/m.exec(readFileSync(join(dir, ".git"), "utf8"));
   if (!gitdir) return null;
@@ -21,7 +20,6 @@ function fromGitFile(dir) {
 
 const statOf = (path) => statSync(path, { throwIfNoEntry: false });
 
-/** {root, commonDir} of the nearest .git at or above dir, read from the files git writes without running git; null outside git. */
 export function gitRepository(dir) {
   for (let at = realPath(dir); ; at = dirname(at)) {
     const entry = statOf(join(at, ".git"));
@@ -39,10 +37,7 @@ export function gitRepository(dir) {
 
 const defaultHome = () => process.env.HOME || process.env.USERPROFILE || homedir();
 
-/**
- * The settings.local.json Claude Code reads for a folder, per https://code.claude.com/docs/en/settings#where-claude-code-keeps-the-local-file-in-a-git-repository:
- * the repository root's, or the folder's own on Windows, outside git, at the home folder, or where the root, .git or .claude is not the user's.
- */
+// Which settings.local.json Claude Code reads: https://code.claude.com/docs/en/settings#where-claude-code-keeps-the-local-file-in-a-git-repository
 export function folderLevel(projectDir, { platform = process.platform, home = defaultHome(), uid = process.getuid?.() } = {}) {
   const own = { file: join(projectDir, ...LOCAL), root: null, commonDir: null, recordInGit: false, worktrees: false };
   if (platform === "win32") return own;

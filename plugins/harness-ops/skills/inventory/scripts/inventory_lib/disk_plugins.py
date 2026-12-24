@@ -1,10 +1,8 @@
-"""Read-only disk scanning of config scopes, marketplaces, and installed plugins."""
-
 from __future__ import annotations
 
 import json
 import re
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 from inventory_lib.constants import PLUGIN_COMPONENTS
@@ -16,7 +14,6 @@ _CLI_TEMP_DIR_RE = re.compile(
 
 
 def load_object(path: Path) -> dict[str, Any]:
-    """Load a JSON object, or {} when the file is missing, invalid, or another type."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -25,7 +22,6 @@ def load_object(path: Path) -> dict[str, Any]:
 
 
 def scan_disk(root: Path) -> dict[str, Any]:
-    """Scan a Claude Code config root for settings, marketplaces, and plugins."""
     out: dict[str, Any] = {"config_dir": str(root), "exists": root.is_dir()}
 
     settings = load_object(root / "settings.json")
@@ -60,7 +56,6 @@ def scan_disk(root: Path) -> dict[str, Any]:
 
 
 def _cache_marketplaces(cache: Path) -> list[Path]:
-    """Return marketplace directories under the plugin cache, skipping CLI temps."""
     if not cache.is_dir():
         return []
     return sorted(
@@ -68,6 +63,23 @@ def _cache_marketplaces(cache: Path) -> list[Path]:
         for p in cache.iterdir()
         if p.is_dir() and not _CLI_TEMP_DIR_RE.fullmatch(p.name)
     )
+
+
+def _install_ranks(entry: Path) -> dict[str, int]:
+    plugins = load_object(entry.parents[2] / "installed_plugins.json").get("plugins")
+    records = (
+        plugins.get(f"{entry.name}@{entry.parent.name}")
+        if isinstance(plugins, dict)
+        else None
+    )
+    ranks: dict[str, int] = {}
+    for record in records if isinstance(records, list) else []:
+        path = record.get("installPath") if isinstance(record, dict) else None
+        if isinstance(path, str):
+            version = PureWindowsPath(path).name
+            rank = 2 if record.get("scope") == "user" else 1
+            ranks[version] = max(rank, ranks.get(version, 0))
+    return ranks
 
 
 def _cached_plugin_root(entry: Path) -> Path | None:
@@ -78,11 +90,15 @@ def _cached_plugin_root(entry: Path) -> Path | None:
     live = [
         d for d in entry.iterdir() if d.is_dir() and not (d / ".orphaned_at").exists()
     ]
-    return max(live, key=lambda d: (d.stat().st_mtime, d.name), default=None)
+    ranks = _install_ranks(entry) if len(live) > 1 else {}
+    return max(
+        live,
+        key=lambda d: (ranks.get(d.name, 0), d.stat().st_mtime, d.name),
+        default=None,
+    )
 
 
 def scan_installed(root: Path) -> dict[str, Any]:
-    """Scan plugins installed under `<config_dir>/plugins/cache`."""
     out: dict[str, Any] = {}
     for marketplace in _cache_marketplaces(root / "plugins" / "cache"):
         plugins: dict[str, Any] = {}
@@ -96,7 +112,6 @@ def scan_installed(root: Path) -> dict[str, Any]:
 
 
 def scan_marketplace(loc: Path) -> dict[str, Any]:
-    """Scan a marketplace checkout's `plugins/` and `external_plugins/` catalogs."""
     found: dict[str, Any] = {}
     if not loc.is_dir():
         return found
@@ -111,7 +126,6 @@ def scan_marketplace(loc: Path) -> dict[str, Any]:
 
 
 def scan_plugin(root: Path) -> dict[str, Any]:
-    """Read a plugin manifest and enumerate its shipped components."""
     manifest = load_object(root / ".claude-plugin" / "plugin.json")
     info: dict[str, Any] = {
         "version": manifest.get("version"),
@@ -129,7 +143,6 @@ def scan_plugin(root: Path) -> dict[str, Any]:
 
 
 def _manifest_paths(manifest: dict[str, Any], key: str) -> list[str] | None:
-    """Return component paths declared in a plugin manifest, or None."""
     if not key:
         return None
     node: Any = manifest
@@ -175,7 +188,6 @@ def _scan_component(
 
 
 def scan_config_scope(root: Path) -> dict[str, Any]:
-    """Scan a user or project `.claude` directory for loose components."""
     out: dict[str, Any] = {}
     skills = root / "skills"
     if skills.is_dir():

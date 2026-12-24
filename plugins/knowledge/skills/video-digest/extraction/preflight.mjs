@@ -1,16 +1,4 @@
 #!/usr/bin/env node
-/**
- * Read-only readiness report for /knowledge:video-digest: one plain command, so the skill's
- * pre-computed context and a by-hand rerun are the same call. It probes the node dependencies
- * (in the data directory `--data-dir` names), yt-dlp, ffmpeg, ImageMagick and faster-whisper,
- * prints where setup-deps.mjs would install and how to relocate that, and always exits 0: a
- * missing prerequisite is reported, never a failure, so the report survives to be read.
- *
- * The data directory resolves like run.mjs resolves it (`resolvePluginData`); an unusable
- * value is reported as a line, not thrown.
- *
- * Usage: node preflight.mjs --data-dir <dir> [--asr-python <path>]
- */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";

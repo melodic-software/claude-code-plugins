@@ -1,14 +1,4 @@
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/postmerge/merged-pr.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/postmerge/workflow-run.json
-"""Post-merge demotion by affected set (`babysit_postmerge`, owner decision
-Q645 with Q651): a red full run demotes only for a failing suite in the
-affected set of the merges since the branch's last green full run. A suite
-outside it is quarantined (an issue, no demotion, the merge verified); an
-open quarantine issue excuses its suite until `merge.quarantine-days`; the
-merge gate's own suites, an unnamed suite and an uncomputable set demote.
-
-Log shapes are those scripts/run-plugin-tests.sh and the test-python leg's
-step in pr-require-checks.yml print; network is stubbed at `gh_capture`.
-"""
 
 from __future__ import annotations
 
@@ -27,26 +17,18 @@ from datetime import UTC, datetime
 from typing import Any
 from unittest import mock
 
-for _leaked_git_var in (
-    "GIT_DIR",
-    "GIT_WORK_TREE",
-    "GIT_INDEX_FILE",
-    "GIT_COMMON_DIR",
-    "GIT_PREFIX",
-    "GIT_OBJECT_DIRECTORY",
-    "GIT_CONFIG",
-):
-    os.environ.pop(_leaked_git_var, None)
-del _leaked_git_var
-
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-import babysit_merge_policy as policy  # noqa: E402  (follows the git-env clear above)
-import babysit_merge_policy_history as policy_history  # noqa: E402
-import babysit_postmerge as pm  # noqa: E402
-from babysit_postmerge_models import Quarantine  # noqa: E402
-from test_babysit_postmerge import (  # noqa: E402
+import babysit_merge_policy as policy
+import babysit_merge_policy_history as policy_history
+import babysit_postmerge as pm
+from babysit_postmerge_models import (
+    PostMergeVerdict,
+    PostMergeWriteError,
+    Quarantine,
+)
+from test_babysit_postmerge import (
     FIXTURES,
     FORK_SHA,
     IDENTITY,
@@ -61,9 +43,21 @@ from test_babysit_postmerge import (  # noqa: E402
     dispatch_run,
     failed_job,
     schedule_run,
-    setUpModule,  # noqa: F401  (run by unittest)
-    tearDownModule,  # noqa: F401  (run by unittest)
 )
+from test_babysit_postmerge import setUpModule as setUpModule
+from test_babysit_postmerge import tearDownModule as tearDownModule
+
+for _leaked_git_var in (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_PREFIX",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_CONFIG",
+):
+    os.environ.pop(_leaked_git_var, None)
+del _leaked_git_var
 
 STAMP = "2026-10-12T10:20:00.1234567Z "
 FLAKY = "plugins/notes/skills/sync/sync.test.sh"
@@ -77,7 +71,6 @@ NONCE = "0123456789abcdef"
 
 
 def advisory(suite: str, nonce: str = NONCE) -> str:
-    """The runner's warning for a failing advisory suite."""
     return (
         f"::warning::{suite} failed (exit 1) but is advisory on this run "
         f"(nonce {nonce}; PLUGIN_TEST_ADVISORY=1, scripts/run-plugin-tests-advisory.txt)"
@@ -87,8 +80,6 @@ def advisory(suite: str, nonce: str = NONCE) -> str:
 def bash_log(
     *results: tuple[str, bool], tail: str = "", inside: dict[str, str] | None = None
 ) -> str:
-    """A test-bash leg's log: the runner's advisory nonce, then each suite's
-    block (with `inside[suite]` among its own output), then PASS or FAIL."""
     lines = ["##[group]Run jq -r --arg leg ...", "##[endgroup]"]
     lines += [f"Advisory nonce: {NONCE}"]
     for suite, ok in results:
@@ -100,8 +91,6 @@ def bash_log(
 
 
 class QuarantineGh:
-    """The base fake plus job logs."""
-
     def __init__(self, base: Any) -> None:
         self.base = base
         self.logs: dict[int, str] = {}
@@ -171,10 +160,6 @@ class AffectedBase(CheckCase):
         step: str = "Run this leg's shell suites",
         first: str | None = None,
     ) -> None:
-        """Dispatch run 11 red on attempt 1 and on the identity's re-run,
-        failing one test-bash leg with `log` (job 112) on the re-run and with
-        `first` (job 111) on attempt 1, by default another suite, so each
-        suite failing on the re-run passed on attempt 1."""
         self.gh.add_runs(
             "pr-require-checks.yml",
             "workflow_dispatch",
@@ -200,11 +185,15 @@ class AffectedBase(CheckCase):
             }
         )
 
-    def remediate(self, verdict: pm.PostMergeVerdict) -> dict[str, Any]:
+    def remediate(self, verdict: PostMergeVerdict) -> dict[str, Any]:
         return pm.remediate(REPO, verdict, agent_identity=IDENTITY)
 
     def posts(self) -> list[list[str]]:
         return [c for c in self.gh.writes() if "POST" in c]
+
+    def assert_flaky_quarantined(self, verdict: PostMergeVerdict) -> None:
+        self.assertEqual(verdict.failures, ())
+        self.assertEqual(verdict.quarantines, (Quarantine(FLAKY, SIGHTING, LATER_SHA),))
 
 
 class AffectedSet(AffectedBase):
@@ -216,8 +205,7 @@ class AffectedSet(AffectedBase):
         )
         self.red_dispatch(bash_log((FLAKY, False), (TOUCHED, True)))
         verdict = self.check()
-        self.assertEqual(verdict.failures, ())
-        self.assertEqual(verdict.quarantines, (Quarantine(FLAKY, SIGHTING, LATER_SHA),))
+        self.assert_flaky_quarantined(verdict)
         self.affected_calls.assert_called_once_with(OTHER_SHA, LATER_SHA)
 
     def test_an_unrelated_red_suite_files_a_quarantine_issue_and_does_not_demote(
@@ -225,10 +213,7 @@ class AffectedSet(AffectedBase):
     ) -> None:
         self.red_dispatch(bash_log((FLAKY, False), (TOUCHED, True)))
         verdict = self.check()
-        self.assertEqual(verdict.failures, ())
-        self.assertEqual(
-            verdict.quarantines, (pm.Quarantine(FLAKY, SIGHTING, LATER_SHA),)
-        )
+        self.assert_flaky_quarantined(verdict)
         self.affected_calls.assert_called_once_with(OTHER_SHA, LATER_SHA)
 
         report = self.remediate(verdict)
@@ -269,10 +254,7 @@ class AffectedSet(AffectedBase):
             bash_log((FLAKY, False)), first=bash_log((OTHER_SUITE, False))
         )
         verdict = self.check()
-        self.assertEqual(verdict.failures, ())
-        self.assertEqual(
-            verdict.quarantines, (pm.Quarantine(FLAKY, SIGHTING, LATER_SHA),)
-        )
+        self.assert_flaky_quarantined(verdict)
 
     def test_a_leg_that_passed_outright_on_attempt_1_is_excused(self) -> None:
         self.red_dispatch(bash_log((FLAKY, False)))
@@ -281,10 +263,7 @@ class AffectedSet(AffectedBase):
             {"id": 111, "name": "Test Bash (0)", "conclusion": "success", "steps": []},
         ]
         verdict = self.check()
-        self.assertEqual(verdict.failures, ())
-        self.assertEqual(
-            verdict.quarantines, (pm.Quarantine(FLAKY, SIGHTING, LATER_SHA),)
-        )
+        self.assert_flaky_quarantined(verdict)
 
     def test_a_leg_skipped_on_attempt_1_shows_no_pass(self) -> None:
         self.red_dispatch(bash_log((FLAKY, False)))
@@ -297,8 +276,6 @@ class AffectedSet(AffectedBase):
         self.assertEqual(verdict.quarantines, ())
 
     def red_at_green(self, log: str) -> None:
-        """The last green commit's run passed on attempt 2; attempt 1 was
-        red with `log`."""
         self.gh.add_runs(
             "pr-require-checks.yml",
             "workflow_dispatch",
@@ -320,10 +297,7 @@ class AffectedSet(AffectedBase):
         self.red_at_green(log)
         self.red_dispatch(log, first=log)
         verdict = self.check()
-        self.assertEqual(verdict.failures, ())
-        self.assertEqual(
-            verdict.quarantines, (pm.Quarantine(FLAKY, SIGHTING, LATER_SHA),)
-        )
+        self.assert_flaky_quarantined(verdict)
 
     def test_another_suite_red_at_the_green_commit_excuses_nothing(self) -> None:
         log = bash_log((FLAKY, False))
@@ -393,6 +367,16 @@ class AffectedSet(AffectedBase):
         self.assertEqual([f.signal for f in verdict.failures], ["dispatch"])
         self.assertEqual(verdict.quarantines, ())
 
+    def test_a_demotion_filed_before_a_failed_write_is_counted(self) -> None:
+        self.red_dispatch(bash_log((TOUCHED, False)))
+        verdict = self.check()
+        failed = PostMergeWriteError("type not set")
+        with mock.patch.object(pm, "_set_bug_type", side_effect=failed):
+            report = self.remediate(verdict)
+        self.assertEqual(report["issues"], [9001])
+        self.assertEqual(report["errors"], ["demotion issue: type not set"])
+        self.assertEqual(report["telemetry"], {"demotion_events": 1})
+
     def test_an_open_quarantine_takes_an_out_of_set_sighting(self) -> None:
         self.quarantine_issue(FLAKY, "2026-10-10T09:00:00Z")
         self.red_dispatch(bash_log((FLAKY, False)))
@@ -438,7 +422,6 @@ class AffectedSet(AffectedBase):
         self.assertEqual(verdict.quarantines, ())
 
     def quarantine_days_at(self, days: dict[str, int]) -> None:
-        """`merge.quarantine-days` by the SHA it is read at (default 7)."""
         self.read_config.side_effect = lambda _repo, sha, *_a, **_k: mock.Mock(
             quarantine_days=days.get(sha, policy.QUARANTINE_DAYS),
             confirm_wait_minutes=policy.CONFIRM_WAIT_MINUTES,
@@ -466,7 +449,6 @@ class AffectedSet(AffectedBase):
         self.assertEqual(self.check().failures, ())
 
     def red_baseline(self) -> None:
-        """Dispatch run 10, before the merge, red on the same leg."""
         self.gh.add_runs(
             "pr-require-checks.yml",
             "workflow_dispatch",
@@ -516,7 +498,7 @@ class AffectedSet(AffectedBase):
         self.fake.edited.add(501)
         run = pm.Run.from_api(dispatch_run(11, "failure", run_attempt=2))
         ctx = pm._Context("o", "r", IDENTITY, branch="main")
-        ctx.failing_suites = mock.Mock(return_value=frozenset({FLAKY}))  # type: ignore[method-assign]
+        ctx.failing_suites = mock.Mock(return_value=frozenset({FLAKY}))
         ctx.quarantine_days = 7
         ctx.now = datetime(2026, 10, 12, 12, tzinfo=UTC)
         with mock.patch.object(pm, "_demotion_issues", return_value=self.gh.issues):
@@ -613,8 +595,6 @@ class AffectedSet(AffectedBase):
 
 
 class JudgeRunCli(AffectedBase):
-    """`--judge-run`, as file-demotion-issues.yml calls it."""
-
     def judge(
         self,
         *checks: str,
@@ -638,6 +618,11 @@ class JudgeRunCli(AffectedBase):
             with contextlib.redirect_stdout(out):
                 code = pm.main(argv)
         return code, json.loads(out.getvalue())
+
+    def judge_baseline(self) -> tuple[int, dict[str, Any]]:
+        with mock.patch.object(pm, "datetime", wraps=datetime) as clock:
+            clock.now.return_value = datetime(2026, 10, 12, 11, 0, tzinfo=UTC)
+            return self.judge(baseline=("Test Bash (0)",))
 
     def test_an_out_of_set_failure_exits_0_and_files_the_issue(self) -> None:
         code, report = self.judge("Test Bash (0)")
@@ -686,24 +671,16 @@ class JudgeRunCli(AffectedBase):
 
     def test_an_expired_quarantine_on_a_baseline_check_exits_1(self) -> None:
         self.quarantine_issue(FLAKY, "2026-10-04T10:00:00Z")
-        with mock.patch.object(pm, "datetime", wraps=datetime) as clock:
-            clock.now.return_value = datetime(2026, 10, 12, 11, 0, tzinfo=UTC)
-            code, report = self.judge(baseline=("Test Bash (0)",))
+        code, report = self.judge_baseline()
         self.assertEqual((code, report["demoting"]), (1, ["Test Bash (0)"]))
 
     def test_a_live_quarantine_on_a_baseline_check_exits_0(self) -> None:
         self.quarantine_issue(FLAKY, "2026-10-10T10:00:00Z")
-        with mock.patch.object(pm, "datetime", wraps=datetime) as clock:
-            clock.now.return_value = datetime(2026, 10, 12, 11, 0, tzinfo=UTC)
-            code, report = self.judge(baseline=("Test Bash (0)",))
+        code, report = self.judge_baseline()
         self.assertEqual((code, report["demoting"]), (0, []))
 
 
 class AffectedSuites(unittest.TestCase):
-    """`affected_suites` runs the GREEN commit's plan script, in a worktree
-    of it, over the paths `green..red` changed, in a local clone holding
-    both; a window that changes the selector itself has no set."""
-
     PLAN = (
         "#!/usr/bin/env bash\n"
         '[[ "$1" == -- ]] || exit 2\n'
@@ -713,7 +690,7 @@ class AffectedSuites(unittest.TestCase):
     )
 
     def git(self, root: pathlib.Path, *args: str) -> str:
-        return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+        return subprocess.run(
             [shutil.which("git") or "git", "-C", str(root), *args],
             check=True,
             capture_output=True,
@@ -772,9 +749,11 @@ class AffectedSuites(unittest.TestCase):
             "scripts/affected-tests.sh",
             "scripts/affected-tests-no-suite.txt",
             "scripts/lib/read-list.sh",
+            "scripts/shared-copy-parts.txt",
             "scripts/suite-seconds.txt",
         ):
             with self.subTest(path):
+                self.git(self.root, "checkout", "-q", self.green)
                 red = self.commit({path: f"changed {path}"}, f"touch {path}")
                 self.assertIsNone(pm.affected_suites(self.green, red))
 
@@ -860,9 +839,6 @@ class SuiteFailures(unittest.TestCase):
     def pytest_log(
         self, *segments: tuple[str, int | None], inside: str = "", nonce: str = NONCE
     ) -> str:
-        """A test-python leg's log: the step's nonce, then each suite's call
-        line, its pytest output with `inside` printed in it, and its exit
-        line (None: the suite never finished)."""
         lines = [
             "Run tr '\\n' '\\0' <x | xargs -0 -r -t -n1 python -m pytest -q --",
             f"Advisory nonce: {NONCE}",
@@ -953,7 +929,10 @@ class ConfirmWaitConfig(unittest.TestCase):
 
     def test_confirm_wait_minutes_is_read_and_defaults_to_55(self) -> None:
         base = "version: 2\nmerge:\n  rung: C2\n"
-        read = lambda line: self.config(f"{base}red-main:\n{line}")  # noqa: E731
+
+        def read(line: str) -> policy.PipelineConfig:
+            return self.config(f"{base}red-main:\n{line}")
+
         self.assertEqual(read("  confirm-wait-minutes: 0\n").confirm_wait_minutes, 0)
         self.assertEqual(read("  confirm-wait-minutes: 60\n").confirm_wait_minutes, 60)
         self.assertEqual(self.config(base).confirm_wait_minutes, 55)

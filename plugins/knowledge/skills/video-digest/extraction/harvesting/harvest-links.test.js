@@ -15,9 +15,6 @@ import {
 
 const FIXTURES_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures");
 
-/**
- * @param {string} name
- */
 function loadFixture(name) {
   const raw = fs.readFileSync(path.join(FIXTURES_DIR, name), "utf8");
   return parseVideoMetadata(JSON.parse(raw));
@@ -58,6 +55,16 @@ describe("metadata harvest through the owning adapter", () => {
   });
 });
 
+describe("summarizeHeatmap", () => {
+  it("counts the points of yt-dlp's heatmap list", () => {
+    const heatmap = [
+      { start_time: 0, end_time: 5, value: 1 },
+      { start_time: 5, end_time: 10, value: 0.4 },
+    ];
+    expect(summarizeHeatmap(heatmap)).toEqual({ present: true, peakCount: 2 });
+  });
+});
+
 describe("extractUrlsFromText", () => {
   it("strips trailing punctuation from URLs", () => {
     expect(extractUrlsFromText("Visit https://example.com/page).")).toEqual([
@@ -70,9 +77,10 @@ describe("deduplicateHarvestedLinks", () => {
   it("keeps first occurrence per URL", () => {
     const unique = deduplicateHarvestedLinks([
       { url: "https://Example.com/A", source: "description" },
+      { url: "https://example.com/A", source: "chapter" },
       { url: "https://example.com/a", source: "chapter" },
     ]);
-    expect(unique).toHaveLength(1);
+    expect(unique.map((link) => link.url)).toEqual(["https://Example.com/A", "https://example.com/a"]);
     expect(unique[0].source).toBe("description");
   });
 });

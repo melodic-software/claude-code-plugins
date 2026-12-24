@@ -1,9 +1,4 @@
 # test-scope: plugins/disk-hygiene/skills/clean/scripts/hygiene.py plugins/disk-hygiene/skills/clean/scripts/hygiene_lib/*.py
-"""Static import contract for the ``hygiene_lib`` modules off the engine proxy.
-
-Add a module to ``MIGRATED`` when it stops importing ``hygiene_lib._runtime``.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -36,7 +31,6 @@ def parse(path: Path) -> ast.Module:
 
 
 def package_imports(tree: ast.Module) -> Iterator[tuple[str, str | None]]:
-    """Every (module, imported name) this tree takes from the engine's modules."""
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
@@ -67,7 +61,6 @@ def top_level_names(tree: ast.Module) -> set[str]:
 
 
 def module_attributes(tree: ast.Module, modules: set[str]) -> Iterator[tuple[str, str]]:
-    """Every ``module.name`` read on one of ``modules`` imported whole."""
     for node in ast.walk(tree):
         if (
             isinstance(node, ast.Attribute)
@@ -78,7 +71,6 @@ def module_attributes(tree: ast.Module, modules: set[str]) -> Iterator[tuple[str
 
 
 def registered_exports() -> dict[str, set[str]]:
-    """The facade registry's names by owning module, read from its source."""
     exports: dict[str, set[str]] = {}
     for node in ast.walk(parse(ENGINE_LIB / "facade_exports.py")):
         if not isinstance(node, ast.Tuple) or len(node.elts) != 2:

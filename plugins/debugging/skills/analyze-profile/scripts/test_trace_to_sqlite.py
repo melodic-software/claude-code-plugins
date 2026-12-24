@@ -4,7 +4,6 @@ import gzip
 import importlib.util
 import io
 import json
-import os
 import shutil
 import sqlite3
 import subprocess
@@ -33,7 +32,7 @@ _COUNT_SQL = {
 
 
 def run(*args, cwd=None):
-    return subprocess.run(  # noqa: S603  # invokes trace_to_sqlite.py under test with sys.executable
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *map(str, args)],
         capture_output=True,
         text=True,
@@ -50,6 +49,17 @@ def count(db, table):
 def query(db, sql, params=()):
     with contextlib.closing(sqlite3.connect(db)) as con:
         return con.execute(sql, params).fetchall()
+
+
+def heap_data():
+    return json.loads(HEAP.read_text(encoding="utf-8"))
+
+
+def load_module():
+    spec = importlib.util.spec_from_file_location("trace_to_sqlite", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 class TempDirCase(unittest.TestCase):
@@ -187,7 +197,7 @@ class RefusesBadInput(TempDirCase):
         )
 
     def test_heap_edge_pointing_outside_the_node_array(self):
-        data = json.loads(HEAP.read_text(encoding="utf-8"))
+        data = heap_data()
         data["edges"][-1] = 700
         path = self.write_json("bad-edge.heapsnapshot", data)
         out = self.tmp / "bad-edge.db"
@@ -201,14 +211,14 @@ class RefusesBadInput(TempDirCase):
             ("edge name", "edges", 7),
         ):
             with self.subTest(label):
-                data = json.loads(HEAP.read_text(encoding="utf-8"))
+                data = heap_data()
                 data[array][at] = -1
                 path = self.write_json(f"neg-{at}-{array}.heapsnapshot", data)
                 out = self.tmp / f"neg-{at}-{array}.db"
                 self.assert_refused(run("--in", path, "--out", out), out)
 
     def test_heap_edges_beyond_the_edge_counts(self):
-        data = json.loads(HEAP.read_text(encoding="utf-8"))
+        data = heap_data()
         data["edges"] += [2, 5, 7]
         path = self.write_json("extra-edge.heapsnapshot", data)
         out = self.tmp / "extra-edge.db"
@@ -274,7 +284,7 @@ class TreatsContentAsData(TempDirCase):
         github_token = "ghp_" + "Q7" * 18
         aws_key = "AKIA" + "QWERTYUIOPASDFGH"
         bearer = "Bearer " + "eyJhbGciOi.payload.sig"
-        data = json.loads(HEAP.read_text(encoding="utf-8"))
+        data = heap_data()
         data["strings"][4] = github_token
         data["strings"][5] = aws_key
         data["strings"][6] = bearer
@@ -289,10 +299,9 @@ class TreatsContentAsData(TempDirCase):
             query(out, "SELECT name FROM edges ORDER BY seq")[2:],
             [("<REDACTED>",), ("<REDACTED>",)],
         )
-        with contextlib.closing(sqlite3.connect(out)) as con:
-            dump = "\n".join(con.iterdump())
+        text = dump(out)
         for secret in (github_token, aws_key, "eyJhbGciOi"):
-            self.assertNotIn(secret, dump)
+            self.assertNotIn(secret, text)
 
 
 GITHUB_TOKEN = "ghp_" + "Zx4" * 12
@@ -396,7 +405,7 @@ class RedactsEveryStringField(TempDirCase):
         self.assertNotIn("secretpart", dump(out))
 
     def test_heap_node_type_and_element_edge_name(self):
-        data = json.loads(HEAP.read_text(encoding="utf-8"))
+        data = heap_data()
         data["snapshot"]["meta"]["node_types"][0][9] = GITHUB_TOKEN
         data["edges"][1] = AWS_KEY
         path = self.write_json("tokens.heapsnapshot", data)
@@ -435,16 +444,14 @@ class RefusesCleanly(TempDirCase):
         self.assert_one_line_refusal(path)
 
     def test_heap_with_empty_node_fields(self):
-        data = json.loads(HEAP.read_text(encoding="utf-8"))
+        data = heap_data()
         data["snapshot"]["meta"]["node_fields"] = []
         self.assert_one_line_refusal(self.write_json("no-fields.heapsnapshot", data))
 
 
 class CapsInputSize(TempDirCase):
     def run_capped(self, path, out, cap):
-        spec = importlib.util.spec_from_file_location("trace_to_sqlite", SCRIPT)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        module = load_module()
         stdout, stderr = io.StringIO(), io.StringIO()
         with (
             mock.patch.object(module, "MAX_INPUT_BYTES", cap),
@@ -477,25 +484,19 @@ class CapsInputSize(TempDirCase):
 
 
 class WritesAtomically(TempDirCase):
-    def load_module(self):
-        spec = importlib.util.spec_from_file_location("trace_to_sqlite", SCRIPT)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        return module
-
     def test_rename_is_the_last_step(self):
-        module = self.load_module()
+        module = load_module()
         out = self.tmp / "renamed.db"
         seen = []
-        real_replace = os.replace
+        real_replace = Path.replace
 
-        def fake_replace(src, dst):
-            seen.append((Path(src), Path(dst), Path(src).exists(), Path(dst).exists()))
-            real_replace(src, dst)
+        def fake_replace(src: Path, dst: Path) -> Path:
+            seen.append((src, dst, src.exists(), dst.exists()))
+            return real_replace(src, dst)
 
         stdout = io.StringIO()
         with (
-            mock.patch.object(module.os, "replace", side_effect=fake_replace),
+            mock.patch.object(Path, "replace", fake_replace),
             contextlib.redirect_stdout(stdout),
         ):
             status = module.main(["--in", str(CPUPROFILE), "--out", str(out)])
@@ -504,10 +505,10 @@ class WritesAtomically(TempDirCase):
         self.assertEqual(seen, [(Path(str(out) + ".partial"), out, True, False)])
 
     def test_run_stopped_before_the_rename_leaves_no_out(self):
-        module = self.load_module()
+        module = load_module()
         out = self.tmp / "stopped.db"
         with (
-            mock.patch.object(module.os, "replace", side_effect=KeyboardInterrupt),
+            mock.patch.object(Path, "replace", side_effect=KeyboardInterrupt),
             self.assertRaises(KeyboardInterrupt),
         ):
             module.main(["--in", str(CPUPROFILE), "--out", str(out)])
@@ -548,8 +549,6 @@ def node(node_id, name, parent=None):
 
 
 class FormatPageQueries(TempDirCase):
-    """The format pages' queries keep two profiles of one trace apart."""
-
     def two_profile_db(self):
         trace = self.write_json(
             "two.trace.json",
@@ -595,8 +594,6 @@ class FormatPageQueries(TempDirCase):
 
 
 class SamplesOnTheTraceClock(TempDirCase):
-    """samples.ts is the profile's startTime plus the deltas up to that sample."""
-
     def test_trace_samples_carry_trace_clock_ts_and_join_events(self):
         trace = self.write_json(
             "clock.trace.json",

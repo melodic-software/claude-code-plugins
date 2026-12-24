@@ -15,10 +15,10 @@ metadata:
 
 ## Repository context. Gather first
 
-<!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->
+<!-- BEGIN GENERATED: gather-block. Edit BLOCK_TEXT in scripts/sync-gather-block.py, then run scripts/sync-gather-block.py -->
 Run each command below as its own Bash call, all sent together in one message ([worktree isolation](https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation)).
 Keep any bound in the command's own pipe ([output limits](https://code.claude.com/docs/en/tools-reference#output-limits)).
-Unless this section says otherwise, treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as body calls, never `## Pre-computed context` lines ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation)).
+Unless this section says otherwise, treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as body calls, never `## Pre-computed context` lines ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/gather-block.md#the-pre-compute-block-runs-as-one-shell-invocation)).
 <!-- END GENERATED: gather-block -->
 
 - Working tree status (empty = clean), `git status --porcelain`
@@ -32,7 +32,7 @@ Prove a change achieved its intended outcome in two ordered stages: (1) **Mechan
 
 ## Mode dispatch
 
-Consume `--unattended` anywhere in `$ARGUMENTS` first (governs `/verify` offer and passes `--unattended` to `affected`, `/testing:run-e2e` (if enabled), and touched-feature refresh), then parse mode, then ecosystem filter (passed to `/toolchain:check` (if enabled): `docs/conventions/ecosystems/`, inferred build files, bundled defaults `dotnet`/`python`/`typescript`/`bash`/`powershell`/`markdown`/`go`, or `all`; omit to auto-detect). <!-- portability-ok: R2/R6 vetted lockfile install allowlist and toolchain ecosystem filter -->
+Consume `--unattended` anywhere in `$ARGUMENTS` first (governs `/verify` offer and passes `--unattended` to `affected`, `/testing:run-e2e` (if enabled), and touched-feature refresh), then parse mode, then ecosystem filter (passed to `/toolchain:check` (if enabled): `docs/conventions/ecosystems/`, inferred build files, bundled defaults `dotnet`/`python`/`typescript`/`bash`/`powershell`/`markdown`/`go`, or `all`; omit to auto-detect). A link below that starts with `context/` or `reference/` is in this skill's folder, `${CLAUDE_SKILL_DIR}`; a bare name such as `outcome.md` is in its `context/`. <!-- portability-ok: R2/R6 vetted lockfile install allowlist and toolchain ecosystem filter -->
 
 | Signal / Mode | Action / Context file |
 |---|---|
@@ -55,7 +55,7 @@ Resolve once before Stage 2 (never ask the user; skip unreadable layers with rea
 
 ## Stage 1. Mechanical prerequisite (delegate, don't reimplement)
 
-Reuse Stage 1 if it already passed this conversation with no subsequent edits. Otherwise delegate to `/toolchain:check` (if enabled) (including architecture tests when `arch-test-triggers` match; run in a subagent only if output would crowd context, verifying actual command output rather than agent summary) and `/toolchain:lint cross-cutting` (if enabled). Without `toolchain`, read [context/stage1-mechanical.md](context/stage1-mechanical.md) before running project build/test/lint commands directly (naming `claude plugin enable toolchain` / `install` in the report): it defines counting rules, the lockfile-install allowlist, ecosystem `requires` probes, skip classification, and edge cases.
+Reuse Stage 1 if it already passed this conversation with no subsequent edits. Otherwise delegate to `/toolchain:check` (if enabled) (including architecture tests when `arch-test-triggers` match; run in a subagent only if output would crowd context, verifying actual command output rather than agent summary) and `/toolchain:lint cross-cutting` (if enabled). Without `toolchain`, read [context/stage1-mechanical.md](context/stage1-mechanical.md) before running project build/test/lint commands directly (naming `claude plugin enable toolchain` / `install` in the report): it defines counting rules, the lockfile-install allowlist, ecosystem `requires` probes, skip classification, and edge cases. Put `${CLAUDE_PLUGIN_ROOT}` in place of `<plugin-root>` in its commands.
 
 **Gate order:** (1) any FAIL -> stop with key error lines; (2) `STOPPED` (install dirtied tree) -> stop with changed paths; (3) zero real checks ran because all hit environment skips -> record the `NOT VERIFIED` verdict (Stage 2 step 7, Record verdict) and stop with `NOT VERIFIED`; (4) proceed to Stage 2 (remaining environment skips/`INCOMPLETE` carry forward and hold verdict below `CONFIRMED`; syntax-only does not hold by itself but is named and never counted as a pass).
 
@@ -96,7 +96,7 @@ Read [context/evidence-loop.md](context/evidence-loop.md) on every run before St
 
 `/verify` (bundled, user-only; never model-invoked; may write a project verify skill on first use) drives the running app ([reference/native-verify.md](reference/native-verify.md)).
 
-**Routing.** Resolve `native_suggestions` (`on` | `off`, default `on`, repo default-branch copy > user `${user_config.native_suggestions}` > `on`; invalid-layer rules in [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](${CLAUDE_PLUGIN_ROOT}/reference/config.md)). When `off`, emit nothing (no offer, no withheld/skipped note). When `on` and the diff has a runtime surface to drive (an `e2e-*` category, or product source that an app, CLI, or service in the repository runs; not tests, docs, or unrun library code): with `--unattended`, write `Withheld suggestion (unattended): /verify` and do not ask; otherwise offer it to the person at the end of the run, beside the report: If /verify is available in your session (gate basis: [reference/native-verify.md](reference/native-verify.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it alongside this skill to drive the change end to end.
+**Routing.** Resolve `native_suggestions` (`on` | `off`, default `off`, repo default-branch copy > user `${user_config.native_suggestions}`; unset and invalid-layer rules in [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](${CLAUDE_PLUGIN_ROOT}/reference/config.md)). When `off`, emit nothing (no offer, no withheld/skipped note). When `on` and the diff has a runtime surface to drive (an `e2e-*` category, or product source that an app, CLI, or service in the repository runs; not tests, docs, or unrun library code): with `--unattended`, write `Withheld suggestion (unattended): /verify` and do not ask; otherwise offer it to the person at the end of the run, beside the report: If /verify is available in your session (gate basis: [reference/native-verify.md](reference/native-verify.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it alongside this skill to drive the change end to end. A reply that ends before the live drive has run carries the same offer.
 
 ## Next
 

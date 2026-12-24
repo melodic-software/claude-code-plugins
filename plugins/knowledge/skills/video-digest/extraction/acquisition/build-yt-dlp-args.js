@@ -3,7 +3,6 @@ import { resolveEnvWithLegacy } from "../lib/env-compat.js";
 export const YT_DLP_SUB_LANGS = "en-orig,en.*,-live_chat";
 export const YT_DLP_SKIP_TRANSLATED_SUBS = "skip=translated_subs";
 export const YT_DLP_SUB_FORMAT = "vtt";
-// biome-ignore lint/security/noSecrets: yt-dlp format selector string, not a credential
 export const YT_DLP_VIDEO_FORMAT = "bestvideo[height<=1080]+bestaudio/best[height<=1080]";
 export const YT_DLP_RETRIES = "3";
 export const YT_DLP_FRAGMENT_RETRIES = "3";
@@ -19,8 +18,6 @@ export const LEGACY_YT_DLP_COOKIES_FROM_BROWSER_ENV = "YOUTUBE_YT_DLP_COOKIES_FR
 export const LEGACY_YT_DLP_JS_RUNTIMES_ENV = "YOUTUBE_YT_DLP_JS_RUNTIMES";
 
 /**
- * Remove the translated-subs skip from an extractor-args value.
- *
  * @param {string|null|undefined} extractorArgs
  * @returns {string|null|undefined}
  */
@@ -37,44 +34,18 @@ export function allowTranslatedSubs(extractorArgs) {
  */
 
 /**
- * Per-source yt-dlp argument declarations (adapter-declared, closed by default:
- * omitting a field means the corresponding flag is NOT pushed).
- *
  * @typedef {Object} YtDlpSourceOptions
- * @property {boolean} [writeComments] - push `--write-comments` (comments capability)
- * @property {string|null} [extractorArgs] - push `--extractor-args <value>` when non-null
- * @property {string|null} [allowedExtractors] - push `--use-extractors <value>` when
- *   non-null: refuses any delegated foreign URL without fetching it (SSRF guard)
- * @property {string} [subLangs] - override `--sub-langs` (default {@link YT_DLP_SUB_LANGS});
- *   sources whose subtitle keys are raw track languages (e.g. `und`) declare their own selector
- * @property {boolean} [omitAutoSubs] - skip `--write-auto-subs` (sources whose
- *   automatic-caption channel is never populated)
- * @property {boolean} [ignoreNoFormatsError] - push `--ignore-no-formats-error` so a
- *   0-media post resolves as a metadata-only result instead of a fatal spawn
- * @property {string} [convertSubs] - push `--convert-subs <format>` (caption cleanup pass)
- * @property {boolean} [allowBrowserCookieProfileFallback] - permit `--cookies-from-browser`
- *   in the argv; the SAME adapter capability (`capabilities.browserCookieFallback`) that
- *   gates the automatic browser-profile fallback loop, so a cookies-file-only source
- *   never carries a browser-cookie argument — env-configured or otherwise
+ * @property {boolean} [writeComments]
+ * @property {string|null} [extractorArgs]
+ * @property {string|null} [allowedExtractors]
+ * @property {string} [subLangs]
+ * @property {boolean} [omitAutoSubs]
+ * @property {boolean} [ignoreNoFormatsError]
+ * @property {string} [convertSubs]
+ * @property {boolean} [allowBrowserCookieProfileFallback]
  */
 
 /**
- * Auth / extractor runtime flags from the child environment (never commit cookie files).
- *
- * These variables are the launcher-to-child interface, set by `run.mjs` from the
- * knowledge plugin's `yt_dlp_cookies_file` / `yt_dlp_cookies_from_browser` /
- * `yt_dlp_js_runtimes` userConfig options — not a consumer-facing env channel:
- * `VIDEO_DIGEST_YT_DLP_COOKIES_FILE` — path to Netscape cookies.txt
- * `VIDEO_DIGEST_YT_DLP_COOKIES_FROM_BROWSER` — e.g. `chrome`, `firefox`, `edge` (file wins if both set)
- * `VIDEO_DIGEST_YT_DLP_JS_RUNTIMES` — default `node`; `off` omits `--js-runtimes`
- * (deprecated `YOUTUBE_`-prefixed spellings of each still resolve, with a warning)
- *
- * Override wins over env when `authOverride` fields are set (used for automatic browser fallback).
- *
- * A cookies FILE is always allowed; `--cookies-from-browser` is emitted only when the
- * source declares the browser-cookie capability (closed by default), keeping
- * cookies-file-only sources free of browser-cookie arguments on every argv path.
- *
  * @param {NodeJS.ProcessEnv} [env]
  * @param {YtDlpAuthOverride} [authOverride]
  * @param {boolean} [allowBrowserCookieProfileFallback]
@@ -89,17 +60,17 @@ export function resolveYtDlpAuthArgs(
   const args = [];
 
   const cookiesFile =
-    authOverride.cookiesFile !== undefined
-      ? authOverride.cookiesFile
-      : resolveEnvWithLegacy(YT_DLP_COOKIES_FILE_ENV, LEGACY_YT_DLP_COOKIES_FILE_ENV, env)?.trim();
+    authOverride.cookiesFile === undefined
+      ? resolveEnvWithLegacy(YT_DLP_COOKIES_FILE_ENV, LEGACY_YT_DLP_COOKIES_FILE_ENV, env)?.trim()
+      : authOverride.cookiesFile;
   const cookiesBrowser =
-    authOverride.cookiesFromBrowser !== undefined
-      ? authOverride.cookiesFromBrowser
-      : resolveEnvWithLegacy(
+    authOverride.cookiesFromBrowser === undefined
+      ? resolveEnvWithLegacy(
           YT_DLP_COOKIES_FROM_BROWSER_ENV,
           LEGACY_YT_DLP_COOKIES_FROM_BROWSER_ENV,
           env,
-        )?.trim();
+        )?.trim()
+      : authOverride.cookiesFromBrowser;
 
   if (cookiesFile) {
     args.push("--cookies", cookiesFile);
@@ -119,19 +90,16 @@ export function resolveYtDlpAuthArgs(
 }
 
 /**
- * Build yt-dlp argument list for media acquisition.
- *
- * @param {string} url - media URL
+ * @param {string} url
  * @param {object} options
- * @param {AcquisitionMode} [options.mode='full'] - transcript mode skips video download
- * @param {string} options.outputTemplate - yt-dlp -o template (includes ext placeholders)
- * @param {string} options.workDir - OS temp working directory for downloads
- * @param {number|string} [options.sleepSubtitlesSec] - override --sleep-subtitles
- * @param {NodeJS.ProcessEnv} [options.env] - env for auth flags (defaults to process.env)
- * @param {YtDlpAuthOverride} [options.authOverride] - per-invocation cookie override
- * @param {YtDlpSourceOptions} [options.source] - adapter-declared flags; omitted fields push nothing
- * @param {string|null} [options.downloadSection] - `--download-sections` value
- *   (`*<from>-<to>`) bounding the media download; ignored when no media is downloaded
+ * @param {AcquisitionMode} [options.mode='full']
+ * @param {string} options.outputTemplate
+ * @param {string} options.workDir
+ * @param {number|string} [options.sleepSubtitlesSec]
+ * @param {NodeJS.ProcessEnv} [options.env]
+ * @param {YtDlpAuthOverride} [options.authOverride]
+ * @param {YtDlpSourceOptions} [options.source]
+ * @param {string|null} [options.downloadSection]
  * @returns {string[]}
  */
 export function buildYtDlpArgs(

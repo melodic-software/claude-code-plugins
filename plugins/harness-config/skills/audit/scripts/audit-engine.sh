@@ -3,7 +3,6 @@
 #   0  no error-severity finding
 #   1  at least one error-severity finding
 #   2  fatal (jq missing, no readable project settings, bad arguments)
-# shellcheck disable=SC2016
 
 set -uo pipefail
 
@@ -217,12 +216,12 @@ while [[ $# -gt 0 ]]; do
       }
       shift 2
       ;;
-    --docs-dir)
-      DOCS_DIR="${2:-}"
-      shift 2
-      ;;
-    --debug-log)
-      DEBUG_LOG_ARG="${2:-}"
+    --docs-dir | --debug-log)
+      [[ $# -ge 2 ]] || {
+        echo "ERROR: $1 needs a path" >&2
+        exit 2
+      }
+      if [[ "$1" == --docs-dir ]]; then DOCS_DIR="$2"; else DEBUG_LOG_ARG="$2"; fi
       shift 2
       ;;
     --user-suppressions)
@@ -1162,7 +1161,7 @@ while IFS=$'\t' read -r pkey pstatus ppath; do
     row D coverage-manifest finding warning "plugin:$pkey" "invalid-json:hooks/coverage.json" "coverage manifest is not valid JSON; no narrowing taken from it" hooks/coverage.json
     continue
   fi
-  entries="$(jqs -c --arg p "$pkey" '(.coverage // [])[] | select(.event=="PreToolUse" and (.decision // "block")=="block") | {plugin:$p,hook:.hook,matcher:(.matcher // ""),patterns:(.patterns // []),levers:(.levers // [])}' <"$manifest")"
+  entries="$(jqs -c --arg p "$pkey" '(.coverage // [])[] | select(.event=="PreToolUse" and (.decision // "block")=="block") | {plugin:$p,hook:.hook,matcher:((.matcher // "*") | if . == "" then "*" else . end),patterns:(.patterns // []),levers:(.levers // [])}' <"$manifest")"
   [[ -n "$entries" ]] || continue
   while IFS= read -r entry; do
     [[ -n "$entry" ]] || continue
@@ -1844,7 +1843,7 @@ g_overrides() {
     [[ -n "$kind" ]] || continue
     if [[ "$kind" == "plugin" ]]; then
       row G skill-override-plugin finding warning "$surface" "skill-override-plugin:$key" \
-        "skillOverrides key $key names plugin $prefix, and plugin skills are not affected by skillOverrides (skills: \"Plugin skills are not affected by \`skillOverrides\`\"; settings-reference: \"Overrides don't apply to plugin skills, which you manage through \`/plugin\`\"), so this entry never takes effect. The reachable levers are enabledPlugins or /plugin for the whole plugin, or disable-model-invocation in the skill's frontmatter, which is the plugin author's to set" \
+        "skillOverrides key $key names plugin $prefix, and plugin skills are not affected by skillOverrides (skills: \"Skills from plugins installed from a marketplace aren't affected by \`skillOverrides\`\"; settings-reference: \"Overrides don't apply to skills from plugins installed from a marketplace, which you manage through \`/plugin\`\"), so this entry never takes effect. The reachable levers are enabledPlugins or /plugin for the whole plugin, or disable-model-invocation in the skill's frontmatter, which is the plugin author's to set" \
         "$ptr"
     else
       row G skill-override-plugin skip none "$surface" "skill-override-plugin:$key" \
@@ -1895,7 +1894,7 @@ value_documented() {
         if [[ -n "$rest" ]]; then pat+="+([!${rest:0:1}])"; else pat+='?*'; fi
       done
       pat+="$rest"
-      # shellcheck disable=SC2053
+      # shellcheck disable=SC2053 # false-positive: the right side is a pattern
       [[ "$v" == $pat ]] && return 0
     elif [[ "$v" == "$a" ]]; then
       return 0

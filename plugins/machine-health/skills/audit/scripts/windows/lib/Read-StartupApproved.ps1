@@ -1,26 +1,6 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Reads the Explorer StartupApproved key that governs one startup scope: whether
-the owner turned each entry off in Task Manager or Settings.
-
-.DESCRIPTION
-Returns { ReadState, Entries }. Entries maps an entry name (a Run value name or
-a Startup-folder file name) to { State, RawByte, DisabledAt }:
-
-  State      : enabled | disabled | unknown, decoded from the value's first byte
-               through $script:StartupApprovedState
-  RawByte    : the first byte, set only when State is unknown
-  DisabledAt : the UTC FILETIME stored after the first byte, set only when
-               disabled and non-zero
-
-Microsoft does not document this encoding; a byte outside the table stays
-unknown with its raw value, so a newly understood byte is one table edit here.
-A RunOnce key has no StartupApproved counterpart, so no scope maps to it.
-#>
-
-. (Join-Path $PSScriptRoot 'ConvertFrom-FileTimeBytes.ps1')
+. (Join-Path $PSScriptRoot 'ConvertFrom-FileTimeBinary.ps1')
 
 $script:StartupApprovedRoot = 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved'
 
@@ -85,7 +65,7 @@ function ConvertFrom-StartupApprovedValue {
 
     $disabledAt = $null
     if ($state -eq 'disabled') {
-        $disabledAt = ConvertFrom-FileTimeBytes -Bytes $Bytes -Offset $script:StartupApprovedTimeOffset
+        $disabledAt = ConvertFrom-FileTimeBinary -Bytes $Bytes -Offset $script:StartupApprovedTimeOffset
     }
     return [pscustomobject]@{ State = $state; RawByte = $null; DisabledAt = $disabledAt }
 }

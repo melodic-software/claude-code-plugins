@@ -1,5 +1,3 @@
-"""Harness-agnostic shell parsing, relevance, and read-only Bash rules for disk-hygiene."""
-
 from __future__ import annotations
 
 import functools
@@ -106,8 +104,6 @@ _NT_SYSTEM_TRUSTED_BIN_SUBDIRS = (
 
 
 class PathOps(Protocol):
-    """Minimal path-operation seam matching ``os.path`` for host-portable probes."""
-
     def samefile(
         self, f1: str | os.PathLike[str], f2: str | os.PathLike[str]
     ) -> bool: ...
@@ -117,8 +113,6 @@ class PathOps(Protocol):
 
 
 class _PathlibPathOps:
-    """Default ``pathlib.Path`` implementation with zero ``os.path`` imports."""
-
     def samefile(self, f1: str | os.PathLike[str], f2: str | os.PathLike[str]) -> bool:
         return Path(f1).samefile(Path(f2))
 
@@ -142,8 +136,6 @@ DEFAULT_PATH_OPS: PathOps = _PathlibPathOps()
 
 @dataclass(frozen=True)
 class RelevanceOptions:
-    """Explicit inputs for engine-gate relevance classification."""
-
     engine_script: Path
     within_cache_family: Callable[[str], bool] | None = None
     cwd: Path | None = None
@@ -152,8 +144,6 @@ class RelevanceOptions:
 
 @dataclass(frozen=True)
 class ReadonlyHeadOptions:
-    """Explicit Windows root resolvers for read-only supporting command checks."""
-
     nt_git_roots_fn: Callable[[], tuple[Path, ...]] | None = None
     nt_trusted_roots_fn: Callable[[], tuple[Path, ...]] | None = None
     trusted_head_fn: Callable[[str], bool] | None = None
@@ -486,8 +476,6 @@ def bash_reads_only(command: str) -> bool:
 
 
 class _EngineMatcher:
-    """Path-identity probes bound to one bundled engine script and working directory."""
-
     def __init__(self, options: RelevanceOptions) -> None:
         self.bundled = options.engine_script
         self.cwd = options.cwd
@@ -676,7 +664,6 @@ def _system_root_env() -> str | None:
 
 @functools.lru_cache(maxsize=1)
 def nt_trusted_readonly_bin_roots() -> tuple[Path, ...]:
-    """Resolved absolute Windows directories whose contents the belt trusts."""
     return compute_nt_trusted_readonly_bin_roots(nt_known_git_installation_roots)
 
 
@@ -785,7 +772,6 @@ def absolute_bracket_test_words(command: str) -> tuple[str, list[str]] | None:
 def is_exact_readonly_supporting_command(
     command: str, *, options: ReadonlyHeadOptions | None = None
 ) -> bool:
-    """Return True for one literal-form read-only supporting Bash command."""
     check_head: Callable[[str], bool] = (
         options.trusted_head_fn
         if options is not None and options.trusted_head_fn is not None

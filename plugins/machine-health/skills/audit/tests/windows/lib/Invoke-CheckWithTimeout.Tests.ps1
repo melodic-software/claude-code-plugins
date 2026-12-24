@@ -1,15 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/lib/Invoke-CheckWithTimeout.ps1 -- the Start-Job
-dispatcher the orchestrator runs every check through.
-
-.DESCRIPTION
-Fixture checks are written to TestDrive at run time. The job runs in another
-process, which has no TestDrive: drive, so every path handed to it is the
-real $TestDrive path.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript @(
@@ -33,7 +23,8 @@ Describe 'Invoke-CheckWithTimeout' -Tag 'lib' {
     }
 
     It 'runs the check under this process''s PSModulePath, not the one the job''s pwsh builds' {
-        $path = Write-FixtureCheck -Name 'module-path' -Body 'ConvertTo-Json -Compress -InputObject @{ path = $env:PSModulePath }'
+        $path = Write-FixtureCheck -Name 'module-path' `
+            -Body 'ConvertTo-Json -Compress -InputObject @{ path = $env:PSModulePath }'
         $saved = $env:PSModulePath
         $env:PSModulePath = Join-Path $PSHOME 'Modules'
         try {
@@ -107,8 +98,8 @@ ConvertTo-Json -Compress -InputObject @{ count = $Names.Count; names = @($Names)
 param([string[]] `$MutedKeys = @('unset'))
 . '$libPath'
 `$items = @(
-    New-FindingItem -Kind 'startup' -Identity @('hkcu', 'Updater') -MutedKeys `$MutedKeys -Severity 'WARN' -Title 'Updater'
-    New-FindingItem -Kind 'startup' -Identity @('hkcu', 'Notes') -MutedKeys `$MutedKeys -Severity 'INFO' -Title 'Notes'
+    New-FindingItem -Kind 'startup' -Identity 'hkcu', 'Updater' -MutedKeys `$MutedKeys -Severity 'WARN' -Title 'Updater'
+    New-FindingItem -Kind 'startup' -Identity 'hkcu', 'Notes' -MutedKeys `$MutedKeys -Severity 'INFO' -Title 'Notes'
 )
 ConvertTo-Json -Depth 10 -Compress -InputObject ([ordered]@{
     id       = 'startup-items'
@@ -128,7 +119,9 @@ ConvertTo-Json -Depth 10 -Compress -InputObject ([ordered]@{
   "schema_version": "1.0",
   "checks": {
     "startup-items": {
-      "muted_findings": [ { "key": "startup:7eef5f7d094fe8c0", "label": "Updater", "added_at": "2026-10-21T12:00:00Z" } ]
+      "muted_findings": [
+        { "key": "startup:7eef5f7d094fe8c0", "label": "Updater", "added_at": "2026-10-21T12:00:00Z" }
+      ]
     },
     "browser-extensions": {
       "muted_findings": [ { "key": "startup:e32b6b01e9fa05ca", "added_at": "2026-10-21T12:00:00Z" } ]
@@ -139,9 +132,11 @@ ConvertTo-Json -Depth 10 -Compress -InputObject ([ordered]@{
 
             $muteState = Get-MuteState -StateDir $stateDir
             $muted = Get-MutedFindingKey -State $muteState -CheckId 'startup-items'
-            $checkArgs = Get-CheckArgument -CheckId 'startup-items' -ScriptPath $script:fixturePath -RunLog (Join-Path $TestDrive 'run.log') `
+            $checkArgs = Get-CheckArgument -CheckId 'startup-items' -ScriptPath $script:fixturePath `
+                -RunLog (Join-Path $TestDrive 'run.log') `
                 -BatteryReportPath (Join-Path $TestDrive 'battery.html') -MutedKeys $muted
-            $script:dispatch = Invoke-CheckWithTimeout -ScriptPath $script:fixturePath -TimeoutSec 60 -Arguments $checkArgs
+            $script:dispatch = Invoke-CheckWithTimeout -ScriptPath $script:fixturePath -TimeoutSec 60 `
+                -Arguments $checkArgs
         }
 
         It 'returns the muted item with muted: true and the other with muted: false' {

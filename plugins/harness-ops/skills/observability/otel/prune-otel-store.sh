@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+shopt -s inherit_errexit
 
 readonly DEFAULT_CC_OTEL_RETENTION_DAYS=7
 readonly DEFAULT_CC_OTEL_BODY_RETENTION_DAYS=2
@@ -90,7 +91,7 @@ filter_file() {
   local body_cutoff_seconds="${5:-0}" surgery_dst="${6:-}"
   awk -v cutoff="$cutoff_seconds" -v body_cutoff="$body_cutoff_seconds" \
     -v dst="$dst" -v ddst="$dropped_dst" -v sdst="$surgery_dst" -v tf="$(time_field "$src")" \
-    -f "$SCRIPT_DIR/prune-filter.awk" "$src"
+    -f "$SCRIPT_DIR/prune-filter.awk" -- "$src"
 }
 
 file_bytes() {
@@ -174,7 +175,7 @@ under_root() {
 
 take_lock_or_report() {
   local rc=0
-  # shellcheck disable=SC2310  # failure IS the handled branch; set -e suppression is intended
+  # shellcheck disable=SC2310  # false-positive: the caller branches on the status
   acquire_sentinel || rc=$?
   ((rc == 0)) && return 0
   if ((rc == 3)); then
@@ -212,7 +213,7 @@ expire_cold() {
     printf 'cold: would_expire_files=%s\n' "${#expired[@]}"
     return 0
   fi
-  # shellcheck disable=SC2310  # failure IS the handled branch; set -e suppression is intended
+  # shellcheck disable=SC2310  # false-positive: the caller branches on the status
   acquire_sentinel || rc=$?
   if ((rc != 0)); then
     printf 'cold: expiry deferred, another prune holds the lock\n'
@@ -261,7 +262,7 @@ main() {
   local body_retention_days="${CC_OTEL_BODY_RETENTION_DAYS:-$DEFAULT_CC_OTEL_BODY_RETENTION_DAYS}"
   local hot_max_mb="${CC_OTEL_HOT_MAX_MB:-$DEFAULT_CC_OTEL_HOT_MAX_MB}"
   local hot_total_max_mb="${CC_OTEL_HOT_TOTAL_MAX_MB:-$DEFAULT_CC_OTEL_HOT_TOTAL_MAX_MB}"
-  # shellcheck disable=SC2310  # failure IS the handled branch; set -e suppression is intended
+  # shellcheck disable=SC2310  # false-positive: the caller branches on the status
   {
     require_uint CC_OTEL_RETENTION_DAYS "$retention_days" &&
       require_uint CC_OTEL_BODY_RETENTION_DAYS "$body_retention_days" &&
@@ -273,9 +274,11 @@ main() {
     return 2
   fi
   local cold_retention_days="${CC_OTEL_COLD_RETENTION_DAYS:-$DEFAULT_CC_OTEL_COLD_RETENTION_DAYS}"
-  # shellcheck disable=SC2310  # failure IS the handled branch; set -e suppression is intended
+  # shellcheck disable=SC2310  # false-positive: the caller branches on the status
   require_uint CC_OTEL_COLD_RETENTION_DAYS "$cold_retention_days" || return 2
   cold_retention_days=$((10#$cold_retention_days))
+  retention_days=$((10#$retention_days))
+  body_retention_days=$((10#$body_retention_days))
   hot_max_mb=$((10#$hot_max_mb))
   hot_total_max_mb=$((10#$hot_total_max_mb))
   if ((body_retention_days > retention_days)); then
@@ -287,7 +290,7 @@ main() {
   repo_root="$(resolve_repo_root)"
   store_dir="${CC_OTEL_STORE:-$repo_root/.claude/observability/otel}"
   [[ "$OS_KIND" == windows ]] && store_dir="${store_dir//\\//}"
-  # shellcheck disable=SC2310  # a predicate: its status IS the branch
+  # shellcheck disable=SC2310  # false-positive: the caller branches on the status
   if [[ -n "${CC_OTEL_TEST_ROOT:-}" ]] && ! under_root "$store_dir" "$CC_OTEL_TEST_ROOT"; then
     err "store $store_dir is outside CC_OTEL_TEST_ROOT ($CC_OTEL_TEST_ROOT) — refusing"
     return 2
@@ -296,7 +299,7 @@ main() {
 
   if [[ "$scrub_cold_mode" == true ]]; then
     printf 'store_dir=%s\n' "$store_dir"
-    # shellcheck disable=SC2310  # predicates: their status IS the branch
+    # shellcheck disable=SC2310  # false-positive: the caller branches on the status
     if keep_prompts && ! scrub_content; then
       printf 'CC_OTEL_COLD_KEEP_USER_PROMPTS=1 and CC_OTEL_COLD_KEEP_CONTENT (unset or 1) keep prompts and content in cold; nothing scrubbed\n'
       printf 'action=noop-scrub-cold-keep-user-prompts\n'
@@ -313,7 +316,7 @@ main() {
       return
     fi
     mkdir -p "$store_dir"
-    # shellcheck disable=SC2310  # failure IS the handled branch; set -e suppression is intended
+    # shellcheck disable=SC2310  # false-positive: the caller branches on the status
     take_lock_or_report || return $(($? == 3))
     OWN_SENTINEL=true
     trap cleanup EXIT
@@ -398,7 +401,7 @@ main() {
   fi
 
   mkdir -p "$store_dir"
-  # shellcheck disable=SC2310  # failure IS the handled branch; set -e suppression is intended
+  # shellcheck disable=SC2310  # false-positive: the caller branches on the status
   take_lock_or_report || return $(($? == 3))
   OWN_SENTINEL=true
   trap cleanup EXIT
@@ -409,7 +412,7 @@ main() {
   stop_collector
   STOPPED=true
   local wait_rc=0
-  # shellcheck disable=SC2310  # failure IS the handled branch; set -e suppression is intended
+  # shellcheck disable=SC2310  # false-positive: the caller branches on the status
   wait_collector_gone || wait_rc=$?
   if ((wait_rc == 2)); then
     err "failed to query Collector service status — aborting before trim (store untouched)"
@@ -436,7 +439,7 @@ main() {
     [[ -f "$temp" ]] || : >"$temp"
     parse_counts "$counts"
     if [[ -s "$dropped" ]]; then
-      # shellcheck disable=SC2310  # failure IS the handled branch; set -e suppression is intended
+      # shellcheck disable=SC2310  # false-positive: the caller branches on the status
       if ! compact_dropped "$f" "$dropped" "$store_dir" "$cold_ts"; then
         rm -f "$temp" "$dropped" "$surgery_tmp"
         err "cold compaction failed for $f — aborting before trim (original untouched)"
@@ -448,7 +451,7 @@ main() {
     surgery_kept=0
     surgery_dropped=0
     if [[ -s "$surgery_tmp" ]]; then
-      # shellcheck disable=SC2310  # failure IS the handled branch; set -e suppression is intended
+      # shellcheck disable=SC2310  # false-positive: the caller branches on the status
       if ! surgery_counts="$(surgery_file "$surgery_tmp" "$temp")"; then
         rm -f "$temp" "$surgery_tmp"
         err "body-record surgery failed for $f — aborting before trim (original untouched)"
@@ -461,7 +464,7 @@ main() {
       surgery_dropped="${surgery_dropped%% *}"
     fi
     rm -f "$surgery_tmp"
-    # shellcheck disable=SC2310  # failure IS the handled branch; set -e suppression is intended
+    # shellcheck disable=SC2310  # false-positive: the caller branches on the status
     if ! verify_temp "$temp"; then
       rm -f "$temp"
       err "verification failed for $f — aborting (original untouched)"

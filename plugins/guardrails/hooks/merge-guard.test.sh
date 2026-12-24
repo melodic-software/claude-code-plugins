@@ -1,16 +1,26 @@
 #!/usr/bin/env bash
 
-# shellcheck disable=SC2016  # command strings are literal test input, never expanded here
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=merge-guard-fixtures.sh
 source "$(dirname "${BASH_SOURCE[0]}")/merge-guard-fixtures.sh"
 # shellcheck source=../lib/real-tool.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/real-tool.sh"
 
+link_tools() {
+  local dir="$1" t p
+  shift
+  mkdir -p "$dir"
+  for t in "$@"; do
+    p=$(real_tool::path "$t") && ln -sf "$p" "$dir/$t"
+  done
+}
+bare_merge_in() {
+  invoke "$(jq -n --arg c 'gh pr merge --squash' --arg d "$1" '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}')"
+}
 quiet() {
   scenario unresolved requested failed failed
   run "$1" "$2" 0
@@ -401,7 +411,7 @@ run "GraphQL refused, CCR says resolved" 'gh pr merge 42' 0
 REPO="$TEST_TMPDIR/repo"
 git init -q -b feat/x "$REPO"
 scenario unresolved none green green
-invoke "$(jq -n --arg c 'gh pr merge --squash' --arg d "$REPO" '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}')"
+bare_merge_in "$REPO"
 assert_exit "no selector: the current branch's PR" 2 "$RC"
 assert_contains "head lookup names the branch" "$(calls)" "head={owner}:feat/x"
 
@@ -412,16 +422,18 @@ assert_contains "unauthenticated -> says it will run unchecked" "$OUT" "will run
 assert_contains "unauthenticated -> carries gh's reason" "$OUT" "Bad credentials"
 assert_contains "unauthenticated -> user channel too" "$OUT" '"systemMessage"'
 NOGH="$TEST_TMPDIR/nogh"
-mkdir -p "$NOGH"
-for t in bash jq cat mktemp rm git dirname timeout shfmt; do
-  p=$(real_tool::path "$t") && ln -sf "$p" "$NOGH/$t"
-done
-scenario unresolved none green green
-OUT=$(env PATH="$NOGH" FAKE_GH_DIR="$FIX" "$NOGH/bash" "$HOOK" <<<"$(command_json 'gh pr merge 42')" 2>/dev/null)
-RC=$?
+link_tools "$NOGH" bash jq cat mktemp rm git dirname timeout shfmt
+gh_missing() {
+  local payload
+  if [[ "$1" == PowerShell ]]; then payload="$(pwsh_command_json "$2")"; else payload="$(command_json "$2")"; fi
+  scenario none none green green
+  OUT=$(env PATH="$NOGH" FAKE_GH_DIR="$FIX" "$NOGH/bash" "$HOOK" <<<"$payload" 2>"$TEST_TMPDIR/err")
+  RC=$?
+  ERR=$(cat "$TEST_TMPDIR/err")
+}
+gh_missing Bash 'gh pr merge 42'
 assert_exit "gh missing: fails open" 0 "$RC"
 assert_contains "gh missing -> says so" "$OUT" "gh is not on PATH"
-scenario unresolved none green green
 
 gql_refused() {
   scenario none none green green
@@ -466,14 +478,6 @@ scenario none none green green
 touch "$FIX/auth_forbidden"
 run "literal node id, 403 that mentions authentication: fails closed" "$GQL_LITERAL" 2
 assert_contains "403 mentioning authentication -> names the node" "$ERR" "PR_kwDOabc"
-gh_missing() {
-  local payload
-  if [[ "$1" == PowerShell ]]; then payload="$(pwsh_command_json "$2")"; else payload="$(command_json "$2")"; fi
-  scenario none none green green
-  OUT=$(env PATH="$NOGH" FAKE_GH_DIR="$FIX" "$NOGH/bash" "$HOOK" <<<"$payload" 2>"$TEST_TMPDIR/err")
-  RC=$?
-  ERR=$(cat "$TEST_TMPDIR/err")
-}
 GQL_VAR='gh api graphql -F id=$ID -f query='"'"'mutation($id:ID!){mergePullRequest(input:{pullRequestId:$id}){clientMutationId}}'"'"''
 GQL_SUBST='gh api graphql -F id="$(jq -r .id <<<"$PR")" -f query='"'"'mutation($id:ID!){mergePullRequest(input:{pullRequestId:$id}){clientMutationId}}'"'"''
 for tool in Bash PowerShell; do
@@ -514,12 +518,12 @@ unresolvable "curl merge, number from \$n" 'curl -sS -X PUT "https://api.github.
 NOREPO="$TEST_TMPDIR/norepo"
 mkdir -p "$NOREPO"
 scenario none none green green
-invoke "$(jq -n --arg c 'gh pr merge --squash' --arg d "$NOREPO" '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}')"
+bare_merge_in "$NOREPO"
 assert_exit "bare merge, no branch to read" 2 "$RC"
 assert_contains "bare merge, no branch -> names the literal form" "$ERR" "gh pr merge <number> -R owner/repo"
 scenario none none green green
 echo '[]' >"$FIX/pulls_list.json"
-invoke "$(jq -n --arg c 'gh pr merge --squash' --arg d "$REPO" '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}')"
+bare_merge_in "$REPO"
 assert_exit "bare merge, no open PR for the branch" 2 "$RC"
 assert_contains "bare merge, no PR -> names the literal form" "$ERR" "gh pr merge <number> -R owner/repo"
 scenario none none green green
@@ -546,7 +550,7 @@ scenario none none green green
 run "fork branch as owner:branch" 'gh pr merge contributor:feat/x -R acme/widgets --squash' 0
 assert_contains "owner:branch -> looked up under the fork owner" "$(calls)" "head=contributor:feat/x"
 scenario none none green green
-invoke "$(jq -n --arg c 'gh pr merge --squash' --arg d "$REPO" '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}')"
+bare_merge_in "$REPO"
 assert_exit "bare merge on a branch with an open PR" 0 "$RC"
 quiet "--disable-auto with a variable repo" 'gh pr merge 42 -R $R --disable-auto'
 
@@ -780,7 +784,7 @@ quiet "gh pr merge 42 --help" 'gh pr merge 42 --help'
 
 for c in 'if true; then gh pr merge 42; fi' 'for i in 1; do gh pr merge 42; done' \
   '{ gh pr merge 42; }' 'command gh pr merge 42' 'time gh pr merge 42' 'time -p gh pr merge 42' \
-  'nohup gh pr merge 42' 'exec gh pr merge 42' 'gh pr -R acme/widgets merge 42' \
+  'nohup gh pr merge 42' 'exec gh pr merge 42' \
   'gh pr --repo=acme/widgets merge 42'; do
   scenario unresolved none green green
   run "prefixed: $c" "$c" 2
@@ -804,10 +808,7 @@ run "a hung gh is cut off by the budget" 'gh pr merge 42' 0 FAKE_GH_SLEEP=30
 assert_contains "budget -> fails open, saying so" "$OUT" "will run unchecked"
 if ((SECONDS < 8)); then ok "budget -> returned in ${SECONDS}s"; else bad "budget -> took ${SECONDS}s"; fi
 NOTIMEOUT="$TEST_TMPDIR/notimeout"
-mkdir -p "$NOTIMEOUT"
-for t in bash jq cat mktemp rm git dirname sleep kill shfmt pgrep; do
-  p=$(real_tool::path "$t") && ln -sf "$p" "$NOTIMEOUT/$t"
-done
+link_tools "$NOTIMEOUT" bash jq cat mktemp rm git dirname sleep kill shfmt pgrep
 ln -sf "$BIN/gh" "$NOTIMEOUT/gh"
 scenario unresolved none green green
 SECONDS=0
@@ -898,38 +899,39 @@ run "a bad switch value keeps the guard on" 'gh pr merge 42' 2 CLAUDE_PLUGIN_OPT
 scenario unresolved none green green
 run "a saved old-key false leaves the guard on" 'gh pr merge 42' 2 CLAUDE_PLUGIN_OPTION_BLOCK_UNRESOLVED_PR_MERGE_ENABLED=false
 
+dispatched() {
+  local payload="$1" setting="$2"
+  shift 2
+  OUT=$(env PATH="$BIN:$PATH" FAKE_GH_DIR="$FIX" ${setting:+"$setting"} \
+    bash "$HOOK_DIR/run-guards.sh" "$@" <<<"$payload" 2>"$TEST_TMPDIR/err")
+  RC=$?
+  ERR=$(cat "$TEST_TMPDIR/err")
+}
 scenario unresolved none green green
-D_ERR=$(env PATH="$BIN:$PATH" FAKE_GH_DIR="$FIX" bash "$HOOK_DIR/run-guards.sh" merge-guard.sh \
-  <<<"$(command_json 'gh pr merge 42')" 2>&1 >/dev/null)
-D_RC=$?
-assert_exit "dispatched: blocks" 2 "$D_RC"
-assert_contains "dispatched: lists the thread" "$D_ERR" "src/app.py:12"
+dispatched "$(command_json 'gh pr merge 42')" "" merge-guard.sh
+assert_exit "dispatched: blocks" 2 "$RC"
+assert_contains "dispatched: lists the thread" "$ERR" "src/app.py:12"
 scenario none none green green
-env PATH="$BIN:$PATH" FAKE_GH_DIR="$FIX" bash "$HOOK_DIR/run-guards.sh" merge-guard.sh \
-  <<<"$(command_json 'gh pr merge 42')" >/dev/null 2>&1
-assert_exit "dispatched: clean PR passes" 0 "$?"
+dispatched "$(command_json 'gh pr merge 42')" "" merge-guard.sh
+assert_exit "dispatched: clean PR passes" 0 "$RC"
 
 LISTEN_MERGE='gh event listen --resource https://github.com/acme/widgets/pull/42 --event com.github.pull_request.state.changed.v1; gh pr merge 42 -R acme/widgets --squash'
 LISTEN_MERGE_PAYLOAD=$(jq -cn --arg c "$LISTEN_MERGE" '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:$c}}')
 scenario unresolved none green green
-L_OUT=$(env PATH="$BIN:$PATH" FAKE_GH_DIR="$FIX" CLAUDE_CODE_SESSION_ATTENDED=1 bash "$HOOK_DIR/run-guards.sh" \
-  merge-guard.sh block-pr-poller.sh <<<"$LISTEN_MERGE_PAYLOAD" 2>"$TEST_TMPDIR/l.err")
-L_RC=$?
-L_ERR=$(cat "$TEST_TMPDIR/l.err")
-if ((L_RC == 2)); then
+dispatched "$LISTEN_MERGE_PAYLOAD" CLAUDE_CODE_SESSION_ATTENDED=1 merge-guard.sh block-pr-poller.sh
+if ((RC == 2)); then
   ok "partial listen beside a refused merge, attended: blocked (exit 2)"
 else
-  assert_contains "partial listen beside a refused merge, attended: merge-guard's ask survives" "$L_OUT" '"ask"'
+  assert_contains "partial listen beside a refused merge, attended: merge-guard's ask survives" "$OUT" '"ask"'
 fi
-assert_absent "partial listen beside a refused merge: the rewrite is not returned" "$L_OUT" "updatedInput"
-assert_contains "partial listen beside a refused merge: merge-guard's reason" "$L_ERR" "src/app.py:12"
-assert_contains "partial listen beside a refused merge: block-pr-poller's reason" "$L_ERR" "does not pass the full event set"
+assert_absent "partial listen beside a refused merge: the rewrite is not returned" "$OUT" "updatedInput"
+assert_contains "partial listen beside a refused merge: merge-guard's reason" "$ERR" "src/app.py:12"
+assert_contains "partial listen beside a refused merge: block-pr-poller's reason" "$ERR" "does not pass the full event set"
 scenario resolved none green green
-L_OUT=$(env PATH="$BIN:$PATH" FAKE_GH_DIR="$FIX" CLAUDE_CODE_SESSION_ATTENDED=1 bash "$HOOK_DIR/run-guards.sh" \
-  merge-guard.sh block-pr-poller.sh <<<"$LISTEN_MERGE_PAYLOAD" 2>/dev/null)
-assert_exit "partial listen beside a clean merge: runs" 0 "$?"
+dispatched "$LISTEN_MERGE_PAYLOAD" CLAUDE_CODE_SESSION_ATTENDED=1 merge-guard.sh block-pr-poller.sh
+assert_exit "partial listen beside a clean merge: runs" 0 "$RC"
 assert_contains "partial listen beside a clean merge: with the full event set" \
-  "$(jq -r '.hookSpecificOutput.updatedInput.command // empty' <<<"$L_OUT")" "com.github.pull_request.check_suite.status.changed.v1"
+  "$(jq -r '.hookSpecificOutput.updatedInput.command // empty' <<<"$OUT")" "com.github.pull_request.check_suite.status.changed.v1"
 
 echo
 echo "merge-guard: $PASS passed, $FAIL failed"

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: plugins/work-items/tools/work-item-tracker/adapters/* docs/conventions/source-control.yaml plugins/work-items/tools/work-item-tracker/seeds/*/capabilities.json plugins/work-items/tools/work-item-tracker/seeds/*/adapter-spec.json
-# shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced lib
 set -uo pipefail
 unset RUNNER_TEMP GITHUB_ACTIONS
 
@@ -197,12 +196,10 @@ assert_eq "missing display_name → exit 3" "3" "$(gen "$(with 'del(.display_nam
 
 assert_eq "display_name with an apostrophe → exit 3" "3" \
   "$(gen "$(with '.display_name = "Bobs'\'' Tracker"')")"
-# shellcheck disable=SC2016  # the payload must reach the generator UNEXPANDED
 assert_eq "display_name with command substitution → exit 3" "3" \
   "$(gen "$(with '.display_name = "X$(id)"')")"
 assert_eq "display_name with a newline → exit 3" "3" \
   "$(gen "$(with '.display_name = "Acme\nTracker"')")"
-# shellcheck disable=SC2016  # same reason as the case above
 assert_eq "display_name with a backtick → exit 3" "3" \
   "$(gen "$(with '.display_name = "Acme `id`"')")"
 assert_eq "a slashed display_name still generates" "0" \
@@ -241,12 +238,10 @@ assert_eq "sample_scope violating its own pattern → exit 3" "3" \
 SCOPE_ANY='.api.scope_pattern = "^.*$"'
 assert_eq "sample_scope with a double quote → exit 3" "3" \
   "$(gen "$(with "$SCOPE_ANY | .api.sample_scope = \"acme/web\\\"x\" | .api.sample_id = \"acmetracker:acme/webapp#12\"")")"
-# shellcheck disable=SC2016  # the payload must reach the generator UNEXPANDED
 assert_eq "sample_scope with command substitution → exit 3" "3" \
   "$(gen "$(with "$SCOPE_ANY"' | .api.sample_scope = "acme/webapp\"; $(id); echo \"x" | .api.sample_id = "acmetracker:acme/webapp#12"')")"
 assert_eq "sample_scope with a newline → exit 3" "3" \
   "$(gen "$(with "$SCOPE_ANY"' | .api.sample_scope = "acme/webapp\nid" | .api.sample_id = "acmetracker:acme/webapp#12"')")"
-# shellcheck disable=SC2016  # same reason: the backticks are the payload under test
 assert_eq "sample_scope with a backtick → exit 3" "3" \
   "$(gen "$(with "$SCOPE_ANY"' | .api.sample_scope = "acme/`id`" | .api.sample_id = "acmetracker:acme/webapp#12"')")"
 assert_eq "sample_scope with a single quote → exit 3" "3" \
@@ -408,11 +403,11 @@ elif [[ ! -f "$SC_RC" && -n "${CI:-}${STANDARDS_DIR:-}" ]]; then
   assert_eq "the standards org layer's .shellcheckrc is readable where CI or STANDARDS_DIR says it must be" "readable" "unreadable"
 elif [[ ! -f "$SC_RC" ]]; then
   printf 'SKIP: the standards org layer could not be read — generated-shell lint case not run\n' >&2
-elif ! shellcheck --rcfile="$SC_RC" /dev/null >/dev/null 2>&1; then
+elif ! grep -q -- '--rcfile' < <(shellcheck --help 2>&1); then
   printf 'SKIP: shellcheck too old for --rcfile (needs 0.10.0+) — generated-shell lint case not run\n' >&2
 else
-  shellcheck --rcfile="$SC_RC" "$FULL_A"/*.sh "$FULL_B" >/dev/null 2>&1
-  assert_eq "generated shell is ShellCheck-clean" "0" "$?"
+  lint="$(shellcheck --rcfile="$SC_RC" "$FULL_A"/*.sh "$FULL_B" 2>&1)" && rc=0 || rc=$?
+  assert_eq "generated shell is ShellCheck-clean" "0" "$rc${lint:+ $lint}"
 fi
 
 if command -v shfmt >/dev/null 2>&1; then

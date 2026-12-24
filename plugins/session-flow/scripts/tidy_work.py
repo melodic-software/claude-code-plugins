@@ -135,17 +135,16 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
-_SCRIPTS_DIR = Path(__file__).resolve().parent
-if str(_SCRIPTS_DIR) not in sys.path:
+if str(_SCRIPTS_DIR := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
-import plugin_paths  # noqa: E402  (plugin_paths.py beside this script)
-import save_point  # noqa: E402  (save_point.py beside this script)
-from convention_home import read_session_flow_yaml  # noqa: E402
-from handoff_chain import STANDING_DIR  # noqa: E402
-from handoff_fit import over_budget_marker  # noqa: E402
-from io_streams import utf8_streams  # noqa: E402
-from tidy_work_ops import (  # noqa: E402
+import plugin_paths
+import save_point
+from convention_home import read_session_flow_yaml
+from handoff_chain import STANDING_DIR
+from handoff_fit import over_budget_marker
+from io_streams import utf8_streams
+from tidy_work_ops import (
     FINISHED,
     Guard,
     LinkStates,
@@ -261,7 +260,6 @@ def _plain_file(path: Path) -> bool:
 
 
 def _read_text(path: Path) -> str:
-    """The file's text, or "" when it cannot be read."""
     try:
         return path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
@@ -330,7 +328,6 @@ def _retro_frontmatter_repo(lines: list[str]) -> tuple[str | None, int]:
 
 
 def _retro_repo(path: Path, label: str) -> str | None:
-    """Extract a repo-qualified ``owner/repo`` slug from a running-retro file or slug."""
     lines = _read_text(path).splitlines()
     slug, idx = _retro_frontmatter_repo(lines)
     if slug:
@@ -440,9 +437,6 @@ def _slice_status(index: Path) -> str:
 
 
 def _holds_git(path: Path) -> bool:
-    """True when a `.git` file or directory sits under path: a clone or worktree
-    can hold commits that exist nowhere else, and the tracked-path guard cannot
-    see into it."""
     if not _plain_dir(path):
         return False
     return any(
@@ -779,15 +773,16 @@ def _home_path() -> Path:
 
 def resolve_roots(
     memory_dir: str | None, scope: str = "all"
-) -> tuple[list[tuple[str, Path]], list[str]]:
-    """The roots to inventory. Raises ValueError for a memory root that is the
-    repository root (every top-level `INDEX.md` directory there would be a slice),
-    and for an existing one outside the repository without the self-ignore guard
-    (`memory_dir` comes from a repo-controlled file, so `/etc` must not be walked)."""
+) -> tuple[list[tuple[str, Path]], list[str], Path | None]:
+    """The roots to inventory, notes, and the cwd's work tree. Raises ValueError for
+    a memory root that is the repository root (every top-level `INDEX.md` directory
+    there would be a slice), and for an existing one outside the repository without the
+    self-ignore guard (`memory_dir` comes from a repo-controlled file, so `/etc` must not be walked)."""
     notes: list[str] = []
     home = _home_path()
     home_work = (home / ".work").resolve()
     roots: list[tuple[str, Path]] = []
+    top: Path | None = None
 
     if scope in ("all", "repo"):
         top = plugin_paths.git_toplevel(Path.cwd())
@@ -813,14 +808,14 @@ def resolve_roots(
 
     if scope in ("all", "home") and all(home_work != path for _, path in roots):
         roots.append(("home", home_work))
-    return roots, notes
+    return roots, notes, top
 
 
 def _roots(
     args: argparse.Namespace,
 ) -> tuple[list[tuple[str, Path]], list[str]] | None:
     try:
-        return resolve_roots(args.memory_dir, scope=args.scope)
+        return resolve_roots(args.memory_dir, scope=args.scope)[:2]
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return None
@@ -831,8 +826,7 @@ def _survey(
 ) -> tuple[list[tuple[str, Path]], list[str], list[Item], float] | None:
     try:
         table = _load_link_table(args.link_state)
-        roots, notes = resolve_roots(args.memory_dir, scope=args.scope)
-        top = plugin_paths.git_toplevel(Path.cwd()) if args.scope != "home" else None
+        roots, notes, top = resolve_roots(args.memory_dir, scope=args.scope)
         concern_dirs = _resolve_concern_dirs(args.extra_concern_dir, top, _home_path())
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)

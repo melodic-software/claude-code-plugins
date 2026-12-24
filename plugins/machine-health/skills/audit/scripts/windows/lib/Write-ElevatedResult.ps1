@@ -1,20 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Write the elevated pass's result document into the pre-created result file.
-
-.DESCRIPTION
-Opens -Path through Open-NoFollowFile and refuses a reparse point or a file
-whose ID is not -FileId before writing a byte; the document is then written
-through that same handle. Mechanism: reference/windows/elevation-matrix.md,
-"How to run elevated".
-
-Document: { "format": <Get-ElevatedResultFormat>, "ran_at": "<ISO>",
-"elevated": <bool>, "user_sid": "<SID>", "results": [<CheckResult>...],
-"log": ["<line>"...] }
-#>
-
 . (Join-Path $PSScriptRoot 'Open-NoFollowFile.ps1')
 . (Join-Path $PSScriptRoot 'Get-ElevatedResultFormat.ps1')
 

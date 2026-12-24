@@ -92,22 +92,18 @@ function init_cs_file(path,    line) {
 }
 
 function reset_file_state() {
+  reset_block()
   blocks = 0; in_test = 0; pending_skip = 0; pending_attr = 0; skip_cls = -1; file_mock = 0
   prev_raw = ""; sr = 0; sr_depth = 0; sr_open = 0; last_sig = ""
   bracket_depth = 0; depth = 0; call_depth = 0; body_open = 0; expr_body = 0
   closing = 0; closed_at = 0; closed_lo = 0; block_hi = 0; block_last = 0; block_line = 0; block_code_last = 0
-  block_name = ""; block_cls = ""; block_masked = ""; block_exempt = 0; block_raw = 0; prev_code = ""; def_indent = 0
+  block_name = ""; block_cls = ""; block_exempt = 0; def_indent = 0
   S_bc = 0; S_hd = 0; S_hd_dash = 0; S_hd_next = ""; S_hd_tag = ""; S_hs = ""; S_nsub = 0
   S_q = ""; S_raw = 0; S_str = 0; S_tpl = 0; S_tq = ""; S_triple = 0; S_verb = 0; SET_E = 0
-  PEND = ""; BID = 0; DEF_N = 0; HK = 0; CLS_K = 0; ZA_N = 0; DP_N = 0; EX_N = 0
-  SH_CD = 0; SH_ACT = 0; SH_FN = 0; SOURCED = 0; PROP_PRE = 0; PROP_TEST = 0
-  BANG_LAST = 0; BANG_PEND = 0; BANG_SOLO = 0; RUN_PEND = 0; PS_PEND = 0; GO_IF = 0
-  BRK_OUT = ""; BRK_PEND = ""; SRC_PEND = ""; SRC_CD = 0; SRC_CL = 0; SRC_CM = 0; SRC_CN = ""; SRC_CR = ""
-  G8_BOUND = ""; G8_CAND = ""; SIG = ""; SIG_OPEN = 0; PM_NAME = ""; CS_SIG = ""
-  CS_HEAD = 0; CS_RET = 0; CS_WRAP = 0; PY_HEAD = 0; PY_D = 0; SP_D = 0; SP_K = 0
-  CD = 0; CR_N = 0; CR_LOOPS = 0; CR_BR = 0; CA_IN = 0; CA_OUT = 0; CA_LINE = 0; COND_NEXT = ""
-  ER_LINE = 0; ER_DONE = 0; ER_D = 0; CW_OPEN = 0; CW_IN = 0; CW_ARM = 0
-  OR_S = 0; OR_S0 = 0; OR_W = 0; OR_WLINE = 0; OR_P = 0; OR_PLINE = 0; OR_T = 0; OR_TLINE = 0
+  PEND = ""; BID = 0; DEF_N = 0; HK = 0; CLS_K = 0; ZA_N = 0
+  SH_CD = 0; SOURCED = 0; PROP_PRE = 0; PROP_TEST = 0
+  BANG_LAST = 0; BANG_SOLO = 0; OR_S0 = 0
+  BRK_OUT = ""; BRK_PEND = ""; SRC_CD = 0; SRC_CL = 0; SRC_CM = 0; SRC_CN = ""; SRC_CR = ""
   delete CLS_I; delete CLS_NAME; delete CR_K; delete CR_L
   delete DEF_ARITY; delete DEF_ASSERTS; delete DEF_CALLS; delete DEF_CLS; delete DEF_NAME; delete DEF_SELF
   delete DP_D; delete DP_K; delete DP_L; delete DV_END; delete DV_N; delete DV_RHS
@@ -1503,21 +1499,24 @@ function open_block(line, name) {
   block_line = block_last = line
   block_name = name
   block_cls = CLS_K ? CLS_NAME[CLS_K] : ""
-  block_masked = ""
+  reset_block()
   block_exempt = (raw ~ R_EXEMPT || prev_raw ~ R_EXEMPT)
-  block_raw = 0; BW1 = BW2 = ""
+  BID++
+  SIG_OPEN = PY_HEAD = LEXER == "python"
+  PROP_TEST = PROP_PRE; PROP_PRE = 0
+}
+
+function reset_block() {
+  block_masked = ""; block_raw = 0; BW1 = BW2 = ""
   prev_code = G8_CAND = G8_BOUND = ""
   RUN_PEND = BANG_PEND = GO_IF = 0
-  BID++
   OR_S = OR_W = OR_P = OR_WLINE = OR_PLINE = OR_T = OR_TLINE = EX_N = 0
   ER_LINE = ER_DONE = ER_D = CW_OPEN = CW_IN = CW_ARM = 0
   CD = CR_N = CR_LOOPS = CR_BR = CA_IN = CA_OUT = CA_LINE = 0
   COND_NEXT = SRC_PEND = SIG = PM_NAME = CS_SIG = ""
-  CS_RET = CS_WRAP = CS_HEAD = 0
-  SIG_OPEN = PY_HEAD = LEXER == "python"
+  CS_RET = CS_WRAP = CS_HEAD = SIG_OPEN = PY_HEAD = 0
   PY_D = SP_D = SP_K = 0
-  SH_ACT = SH_FN = PS_PEND = 0
-  PROP_TEST = PROP_PRE; PROP_PRE = DP_N = 0
+  SH_ACT = SH_FN = PS_PEND = DP_N = 0
 }
 
 function split_stmts(m, r,    n, i, c, from, k) {

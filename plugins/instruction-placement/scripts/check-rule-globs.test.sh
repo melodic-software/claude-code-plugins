@@ -40,7 +40,7 @@ ts_repo() {
 
 live_rule_repo() {
   local dir
-  dir="$(ts_repo)"
+  dir="$(ts_repo)" || exit 2
   write_rule "$dir" ".claude/rules/ts.md" "src/**/*.ts"
   commit_all "$dir" base
   printf '%s' "$dir"
@@ -48,7 +48,7 @@ live_rule_repo() {
 
 symfile_repo() {
   local dir
-  dir="$(ts_repo)"
+  dir="$(ts_repo)" || exit 2
   mkdir -p "$dir/.claude/rules"
   write_rule "$dir" "shared.md" "src/*.ts"
   ln -s "../../shared.md" "$dir/.claude/rules/ts.md"
@@ -58,7 +58,7 @@ symfile_repo() {
 
 mid_alias_repo() {
   local dir
-  dir="$(ts_repo)"
+  dir="$(ts_repo)" || exit 2
   mkdir -p "$dir/.claude/rules"
   write_rule "$dir" "shared/rules/ts.md" "src/*.ts"
   ln -s "shared" "$dir/alias"
@@ -106,7 +106,7 @@ assert_eq "non-integer --breadth-max exits 2" "2" "$?"
 bash "$SCRIPT" --staged --root /nonexistent-path-xyz >/dev/null 2>&1
 assert_eq "nonexistent --root exits 2" "2" "$?"
 
-r1="$(live_rule_repo)"
+r1="$(live_rule_repo)" || exit 2
 base1="$(git -C "$r1" rev-parse HEAD)"
 
 git -C "$r1" mv src/a.ts src/a.js
@@ -118,7 +118,7 @@ assert_contains "failure names the rule file" "$out" ".claude/rules/ts.md"
 assert_contains "failure names the broken pattern" "$out" "src/**/*.ts"
 assert_contains "failure reports zero-match transition" "$out" "became zero-match (was ok)"
 
-r1b="$(live_rule_repo)"
+r1b="$(live_rule_repo)" || exit 2
 base1b="$(git -C "$r1b" rev-parse HEAD)"
 
 git -C "$r1b" rm -q src/a.ts
@@ -128,7 +128,7 @@ check --base "$base1b" --root "$r1b"
 assert_eq "deleting the only matching file fails" "1" "$rc"
 assert_contains "delete failure names rule and pattern" "$out" ".claude/rules/ts.md:1: paths glob 'src/**/*.ts' became zero-match"
 
-r1c="$(live_rule_repo)"
+r1c="$(live_rule_repo)" || exit 2
 base1c="$(git -C "$r1c" rev-parse HEAD)"
 
 write_rule "$r1c" ".claude/rules/ts.md" "src/[unclosed/**/*.ts"
@@ -139,7 +139,7 @@ assert_eq "editing a rule to bad-bracket fails" "1" "$rc"
 assert_contains "bad-bracket failure names rule" "$out" ".claude/rules/ts.md"
 assert_contains "bad-bracket failure names pattern and status" "$out" "src/[unclosed/**/*.ts' is bad-bracket"
 
-r1d="$(ts_repo)"
+r1d="$(ts_repo)" || exit 2
 commit_all "$r1d" base
 base1d="$(git -C "$r1d" rev-parse HEAD)"
 
@@ -150,7 +150,7 @@ check --base "$base1d" --root "$r1d"
 assert_eq "adding a new rule with zero-match fails" "1" "$rc"
 assert_contains "new rule failure names rule and pattern" "$out" ".claude/rules/rust.md:1: paths glob 'crates/**/*.rs' is zero-match"
 
-r2="$(ts_repo)"
+r2="$(ts_repo)" || exit 2
 mkdir -p "$r2/other"
 printf 'y\n' >"$r2/other/old.txt"
 write_rule "$r2" ".claude/rules/stale.md" "nowhere/**/*.rs"
@@ -179,7 +179,7 @@ cp "$SCRIPT" "$STUB_DIR/check-rule-globs.sh"
 printf '#!/usr/bin/env bash\necho INVOKED >"%s/glob-tools.ran"\nexit 2\n' "$TMP" >"$STUB_DIR/glob-tools.sh"
 chmod +x "$STUB_DIR/glob-tools.sh"
 
-r3="$(ts_repo)"
+r3="$(ts_repo)" || exit 2
 write_rule "$r3" ".claude/rules/stale.md" "nowhere/**/*.rs"
 commit_all "$r3" base
 base3="$(git -C "$r3" rev-parse HEAD)"
@@ -213,7 +213,7 @@ check --base "$base4" --root "$r4"
 assert_eq "nested rule broken by rename fails" "1" "$rc"
 assert_contains "nested rule failure names nested path and pattern" "$out" "packages/foo/.claude/rules/pkg.md:1: paths glob 'src/*.ts' became zero-match"
 
-r5="$(live_rule_repo)"
+r5="$(live_rule_repo)" || exit 2
 
 printf 'new\n' >"$r5/src/b.ts"
 git -C "$r5" add src/b.ts
@@ -241,14 +241,14 @@ check --staged --root "$r_init"
 assert_eq "--staged on unborn HEAD fails newly staged zero-match rule" "1" "$rc"
 assert_contains "--staged unborn HEAD names rule and pattern" "$out" ".claude/rules/init.md:1: paths glob 'nowhere/**/*.rs' is zero-match"
 
-r6="$(live_rule_repo)"
+r6="$(live_rule_repo)" || exit 2
 
 rm "$r6/src/a.ts"
 check --worktree --root "$r6"
 assert_eq "--worktree catches unstaged deletion breaking rule glob" "1" "$rc"
 assert_contains "--worktree names broken rule and pattern" "$out" ".claude/rules/ts.md:1: paths glob 'src/**/*.ts' became zero-match"
 
-r_exp="$(ts_repo)"
+r_exp="$(ts_repo)" || exit 2
 mkdir -p "$r_exp/other"
 printf '.claude export-ignore\n' >"$r_exp/.gitattributes"
 printf 'y\n' >"$r_exp/other/old.txt"
@@ -267,14 +267,14 @@ check --base "$base_exp" --root "$r_exp"
 assert_eq "export-ignore does not omit rule files in --base" "1" "$rc"
 assert_contains "export-ignore failure names rule and pattern" "$out" ".claude/rules/ts.md:1: paths glob 'src/*.ts' became zero-match"
 
-r_symfile="$(symfile_repo)"
+r_symfile="$(symfile_repo)" || exit 2
 expect_delete_breaks "$r_symfile" \
   "symlinked rule file fails in --staged when matching file deleted" \
   "symlinked rule file --staged names rule and pattern" \
   "symlinked rule file fails in --base when matching file deleted" \
   "symlinked rule file --base names rule and pattern"
 
-r_symedit="$(symfile_repo)"
+r_symedit="$(symfile_repo)" || exit 2
 base_symedit="$(git -C "$r_symedit" rev-parse HEAD)"
 
 write_rule "$r_symedit" "shared.md" "src/[bad/*.ts"
@@ -283,7 +283,7 @@ check --base "$base_symedit" --root "$r_symedit"
 assert_eq "editing a symlinked rule target to bad-bracket fails" "1" "$rc"
 assert_contains "edited symlink target names rule and pattern" "$out" ".claude/rules/ts.md:1: paths glob 'src/[bad/*.ts' is bad-bracket"
 
-r_symdir="$(ts_repo)"
+r_symdir="$(ts_repo)" || exit 2
 mkdir -p "$r_symdir/.claude"
 write_rule "$r_symdir" "shared-rules/ts.md" "src/*.ts"
 ln -s "../shared-rules" "$r_symdir/.claude/rules"
@@ -294,7 +294,7 @@ expect_delete_breaks "$r_symdir" \
   "symlinked .claude/rules directory fails in --base when matching file deleted" \
   "symlinked .claude/rules dir --base names rule and pattern"
 
-r_alias="$(ts_repo)"
+r_alias="$(ts_repo)" || exit 2
 mkdir -p "$r_alias/.claude/rules" "$r_alias/packages/foo/.claude/rules"
 write_rule "$r_alias" ".claude/rules/ts.md" "src/*.ts"
 commit_all "$r_alias" base
@@ -312,7 +312,7 @@ check --base "$base_alias" --root "$r_alias"
 assert_eq "nested symlink alias to valid root rule passes in --base" "0" "$rc"
 assert_eq "nested symlink alias in --base produces no output" "" "$out"
 
-r_twolink="$(ts_repo)"
+r_twolink="$(ts_repo)" || exit 2
 mkdir -p "$r_twolink/config"
 write_rule "$r_twolink" "shared-rules/ts.md" "src/*.ts"
 ln -s "config" "$r_twolink/.claude"
@@ -324,14 +324,14 @@ expect_delete_breaks "$r_twolink" \
   "two-link .claude -> config and config/rules -> ../shared-rules fails in --base" \
   "two-link --base names rule and pattern"
 
-r_mid="$(mid_alias_repo)"
+r_mid="$(mid_alias_repo)" || exit 2
 expect_delete_breaks "$r_mid" \
   "intermediate symlinked directory alias -> shared fails in --staged when matching file deleted" \
   "intermediate symlink --staged names rule and pattern" \
   "intermediate symlinked directory alias -> shared fails in --base when matching file deleted" \
   "intermediate symlink --base names rule and pattern"
 
-r_midedit="$(mid_alias_repo)"
+r_midedit="$(mid_alias_repo)" || exit 2
 base_midedit="$(git -C "$r_midedit" rev-parse HEAD)"
 
 write_rule "$r_midedit" "shared/rules/ts.md" "src/[bad/*.ts"
@@ -345,7 +345,7 @@ check --base "$base_midedit" --root "$r_midedit"
 assert_eq "editing target through intermediate symlink fails in --base" "1" "$rc"
 assert_contains "edited target through intermediate symlink --base names rule" "$out" ".claude/rules/ts.md:1: paths glob 'src/[bad/*.ts' is bad-bracket"
 
-r_middir="$(ts_repo)"
+r_middir="$(ts_repo)" || exit 2
 mkdir -p "$r_middir/.claude"
 write_rule "$r_middir" "shared/rules/ts.md" "src/*.ts"
 ln -s "shared" "$r_middir/alias"
@@ -357,7 +357,7 @@ expect_delete_breaks "$r_middir" \
   "symlinked .claude/rules through intermediate alias -> shared fails in --base" \
   "intermediate dir symlink --base names rule and pattern"
 
-r_loop="$(ts_repo)"
+r_loop="$(ts_repo)" || exit 2
 mkdir -p "$r_loop/.claude/rules"
 ln -s "b" "$r_loop/a"
 ln -s "a" "$r_loop/b"
@@ -374,11 +374,11 @@ assert_eq "intermediate symlink loop in --base terminates cleanly" "0" "$rc"
 
 fm_write() {
   mkdir -p "$1/.claude/rules"
-  # shellcheck disable=SC2059
+  # shellcheck disable=SC2059 # false-positive: the caller passes the file text as the format
   printf -- "$3" >"$1/.claude/rules/$2.md"
 }
 
-r_fm="$(ts_repo)"
+r_fm="$(ts_repo)" || exit 2
 commit_all "$r_fm" base
 base_fm="$(git -C "$r_fm" rev-parse HEAD)"
 
@@ -404,7 +404,7 @@ check --worktree --root "$r_fms"
 assert_eq "--worktree fails a rule scoped by globs" "1" "$rc"
 assert_contains "--worktree names the globs rule and key" "$out" ".claude/rules/globs.md:2: front matter key 'globs'"
 
-r_fmb="$(ts_repo)"
+r_fmb="$(ts_repo)" || exit 2
 commit_all "$r_fmb" base
 base_fmb="$(git -C "$r_fmb" rev-parse HEAD)"
 fm_write "$r_fmb" broken '---\npaths: **/*.ts\n---\n\n# Rule\n'
@@ -415,7 +415,7 @@ assert_contains "unparsable front matter names the file" "$out" \
   ".claude/rules/broken.md:2: front matter does not parse (plain value starts with * (an undefined YAML alias)"
 assert_not_contains "an unparsable rule reports no ignored key" "$out" "ignored by Claude Code"
 
-r_fmok="$(ts_repo)"
+r_fmok="$(ts_repo)" || exit 2
 commit_all "$r_fmok" base
 base_fmok="$(git -C "$r_fmok" rev-parse HEAD)"
 fm_write "$r_fmok" scoped '---\ndescription: TypeScript rules\npaths:\n  - "src/**/*.ts"\n---\n\n# Rule\n'
@@ -427,7 +427,7 @@ check --base "$base_fmok" --root "$r_fmok"
 assert_eq "paths and description pass, as does an ignored key beside paths" "0" "$rc"
 assert_eq "readable front matter prints nothing" "" "$out"
 
-r_fmpre="$(ts_repo)"
+r_fmpre="$(ts_repo)" || exit 2
 fm_write "$r_fmpre" legacy '---\nglobs: "src/**/*.ts"\n---\n\n# Rule\n'
 commit_all "$r_fmpre" base
 base_fmpre="$(git -C "$r_fmpre" rev-parse HEAD)"

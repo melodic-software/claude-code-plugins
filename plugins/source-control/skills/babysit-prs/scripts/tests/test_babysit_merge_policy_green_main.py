@@ -1,5 +1,4 @@
 # test-scope: plugins/source-control/lib/parse-concern-value.sh
-"""Batched demotion record reads and shared green-main grid tests."""
 
 from __future__ import annotations
 
@@ -11,27 +10,24 @@ import re
 import subprocess
 import sys
 import unittest
+from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import Any, ClassVar
 from unittest import mock
 from urllib.parse import quote, unquote
 
-_TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
-_SCRIPTS_DIR = str(pathlib.Path(__file__).resolve().parent.parent)
-for _path in (_SCRIPTS_DIR, _TESTS_DIR):
-    if _path not in sys.path:
-        sys.path.insert(0, _path)
+if str(_SCRIPTS_DIR := pathlib.Path(__file__).resolve().parents[1]) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+if str(_TESTS_DIR := pathlib.Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(_TESTS_DIR))
 
-import babysit_merge_policy_fixtures as fixtures  # noqa: E402
-
-fixtures.clear_git_env()
-
-import babysit_merge_policy as policy  # noqa: E402
-import babysit_merge_policy_demotion as policy_demotion  # noqa: E402
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
-import babysit_merge_policy_history as policy_history  # noqa: E402
-import babysit_util  # noqa: E402
-from babysit_merge_policy_fixtures import (  # noqa: E402
+import babysit_merge_policy as policy
+import babysit_merge_policy_demotion as policy_demotion
+import babysit_merge_policy_fixtures as fixtures
+import babysit_merge_policy_gh as policy_gh
+import babysit_merge_policy_history as policy_history
+import babysit_util
+from babysit_merge_policy_fixtures import (
     DEMOTION_BODY,
     GREEN_RUNS_PATH,
     IDENTITY,
@@ -41,6 +37,7 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
     REPO,
     bot,
     green_run,
+    green_runs,
     ok,
     read_demotion,
     user,
@@ -48,14 +45,9 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
 
 
 class RecordsFake:
-    """`read_demotion`'s reads over many records: the identity's listing names
-    each of `records`; the batch query answers each alias it asks for, less
-    `dropped`, or fails when it asks for any of `failing`; a single read
-    answers its record, or nothing for a number with none."""
-
     ALIAS = re.compile(r"i(\d+):issue\(number:(\d+)\)")
 
-    def __init__(self, records: dict[int, dict[str, Any]]) -> None:
+    def __init__(self, records: Mapping[int, dict[str, Any] | None]) -> None:
         self.records = records
         self.dropped: set[int] = set()
         self.failing: set[int] = set()
@@ -108,9 +100,6 @@ def demotion_record(number: int, **issue: Any) -> dict[str, Any]:
 
 
 class ReadDemotionBatched(unittest.TestCase):
-    """`read_demotion` reads records `DEMOTION_BATCH` to a query and answers
-    exactly as reading each one on its own does."""
-
     def read(self, fake: RecordsFake, *, per_issue: bool = False) -> Any:
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch.object(policy_gh, "gh_capture", fake))
@@ -153,14 +142,15 @@ class ReadDemotionBatched(unittest.TestCase):
                 records = {n: demotion_record(n) for n in range(1, 31)}
                 for n, issue in overrides.items():
                     records[n] |= issue
+                answers: dict[int, dict[str, Any] | None] = {**records}
                 if name.startswith("a missing issue"):
-                    records[30] = None  # type: ignore[assignment]
+                    answers[30] = None
                 if name.startswith("a hold before"):
-                    records[22] = None  # type: ignore[assignment]
-                batched_fake = RecordsFake(records)
+                    answers[22] = None
+                batched_fake = RecordsFake(answers)
                 batched_fake.failing, batched_fake.dropped = failing, dropped
                 batched = self.read(batched_fake)
-                expected = self.read(RecordsFake(records), per_issue=True)
+                expected = self.read(RecordsFake(answers), per_issue=True)
                 self.assertEqual(batched, expected)
                 singles = batched_fake.queries.count("PolicyDemotionRecord")
                 if failing:
@@ -175,8 +165,7 @@ class ReadDemotionBatched(unittest.TestCase):
             self.read(RecordsFake(records)).reason, "#12 edit-history-incomplete"
         )
         records = {n: demotion_record(n) for n in range(1, 31)}
-        records[30] = None  # type: ignore[assignment]
-        reason = self.read(RecordsFake(records)).reason
+        reason = self.read(RecordsFake({**records, 30: None})).reason
         self.assertEqual(reason, "demotion-unreadable: issue #30 returned nothing")
 
     OPEN: ClassVar[dict[str, Any]] = {"state": "OPEN", "timelineItems": {"nodes": []}}
@@ -247,9 +236,8 @@ class ReadDemotionBatched(unittest.TestCase):
     def test_a_read_failure_after_a_hold_keeps_the_hold_with_no_clear(self) -> None:
         records = {n: demotion_record(n) for n in range(1, 31)}
         records[5] |= self.OPEN
-        records[22] = None  # type: ignore[assignment]
         self.assertEqual(
-            self.read(RecordsFake(records)),
+            self.read(RecordsFake({**records, 22: None})),
             policy.Demotion(True, "#5 open", (1, 2, 3, 4, 5)),
         )
 
@@ -270,10 +258,6 @@ class ReadDemotionBatched(unittest.TestCase):
 
 
 class GreenRunsApi:
-    """GitHub's green-run listing over `runs`: each endpoint's event and
-    `created=a..b` range, both ends included, newest first, 100 a page. A
-    compare answers ahead and main's tip is `MAIN_TIP`."""
-
     QUERY = re.compile(
         r"event=(\w+)&status=success&created=([^&]+)\.\.([^&]+)&per_page=100&page=(\d+)$"
     )
@@ -308,10 +292,6 @@ class GreenRunsApi:
 
 
 class PerRecordGreenMain(policy._GreenMain):
-    """The reference: each record's span listed by its own `created=` range,
-    as `_GreenMain._window` read it before the shared grid. A pin: it proves
-    the grid answers the same, not that either answer is right."""
-
     def _window(self, since: str, until: str) -> list[dict[str, Any]]:
         found: list[dict[str, Any]] = []
         created = quote(f"{since}..{until}", safe=":")
@@ -356,12 +336,15 @@ def minutes_from(start: str, count: int, **fields: Any) -> list[dict[str, Any]]:
     ]
 
 
-class SharedGreenGrid(unittest.TestCase):
-    """Records read main's green runs from shared `GREEN_GRID` cells, each
-    page once per `read_demotion`, and each record's recovery is the one its
-    own span listing gives; only a cell overflowing where the span would not
-    answers differently, and that holds."""
+def past_the_page_bound() -> list[dict[str, Any]]:
+    return [
+        grid_run("2026-10-14T03:30:00Z"),
+        *minutes_from("2026-10-14T04:00:00Z", 300),
+        *minutes_from("2026-10-19T10:00:00Z", 199),
+    ]
 
+
+class SharedGreenGrid(unittest.TestCase):
     def recovered(
         self, green_class: type, runs: list[dict[str, Any]], created: str = GRID_RECORD
     ) -> Any:
@@ -426,11 +409,7 @@ class SharedGreenGrid(unittest.TestCase):
                 self.assertEqual(self.recovered(policy._GreenMain, runs), expected)
 
     def test_a_span_past_the_page_bound_raises_though_no_cell_is(self) -> None:
-        runs = [
-            grid_run("2026-10-14T03:30:00Z"),
-            *minutes_from("2026-10-14T04:00:00Z", 300),
-            *minutes_from("2026-10-19T10:00:00Z", 199),
-        ]
+        runs = past_the_page_bound()
         for green_class in (PerRecordGreenMain, policy._GreenMain):
             with self.subTest(green_class.__name__):
                 got = self.recovered(green_class, runs)
@@ -445,10 +424,6 @@ class SharedGreenGrid(unittest.TestCase):
             )
 
     def test_a_cell_past_its_page_bound_raises_only_after_the_record(self) -> None:
-        """1000 runs in the cell before the record: the cell is listed from
-        the record, so it holds one run and clears, as the span does. 1000 in
-        the next cell after the span ends: the span holds none of them and
-        clears, but the shared cell cannot be read whole."""
         before = [
             *minutes_from("2026-10-12T11:00:00Z", 1000),
             grid_run("2026-10-14T05:00:00Z"),
@@ -485,8 +460,6 @@ class SharedGreenGrid(unittest.TestCase):
         )
 
     def read(self, records: dict[int, str], runs: list[dict[str, Any]]) -> Any:
-        """`read_demotion` over open red-main records filed at `records`'
-        times, with `GreenRunsApi(runs)` answering every REST read."""
         api = GreenRunsApi(runs)
         fake = RecordsFake(
             {
@@ -503,6 +476,20 @@ class SharedGreenGrid(unittest.TestCase):
         with mock.patch.object(policy_gh, "gh_capture", gh):
             return read_demotion(), api.listings
 
+    def assert_two_cells(self, listings: list[str]) -> None:
+        cells = (
+            (GRID_RECORD, "2026-10-19T10:00:00Z"),
+            ("2026-10-19T10:00:00Z", "2026-10-26T10:00:00Z"),
+        )
+        self.assertEqual(
+            sorted(listings),
+            sorted(
+                green_runs(event, since=since, until=until)
+                for since, until in cells
+                for event in ("schedule", "workflow_dispatch")
+            ),
+        )
+
     def test_records_filed_close_together_read_each_page_once(self) -> None:
         records = {
             1: GRID_RECORD,
@@ -514,50 +501,20 @@ class SharedGreenGrid(unittest.TestCase):
         self.assertEqual(
             result.cleared_at, datetime.fromisoformat("2026-10-20T00:00:00Z")
         )
-        cells = (
-            f"created={GRID_RECORD}..2026-10-19T10:00:00Z",
-            "created=2026-10-19T10:00:00Z..2026-10-26T10:00:00Z",
-        )
-        self.assertEqual(
-            sorted(listings),
-            sorted(
-                f"{GREEN_RUNS_PATH}?branch=main&event={event}&status=success"
-                f"&{cell}&per_page=100&page=1"
-                for cell in cells
-                for event in ("schedule", "workflow_dispatch")
-            ),
-        )
+        self.assert_two_cells(listings)
 
     def test_one_record_reads_its_first_cell_from_its_own_time(self) -> None:
-        """The record's span straddles two cells: the first is listed from
-        the record, not from the grid line before it; the second from its
-        start."""
         result, listings = self.read(
             {1: GRID_RECORD}, [grid_run("2026-10-14T05:00:00Z")]
         )
         self.assertEqual(
             result.cleared_at, datetime.fromisoformat("2026-10-14T05:00:00Z")
         )
-        cells = (
-            f"created={GRID_RECORD}..2026-10-19T10:00:00Z",
-            "created=2026-10-19T10:00:00Z..2026-10-26T10:00:00Z",
-        )
-        self.assertEqual(
-            sorted(listings),
-            sorted(
-                f"{GREEN_RUNS_PATH}?branch=main&event={event}&status=success"
-                f"&{cell}&per_page=100&page=1"
-                for cell in cells
-                for event in ("schedule", "workflow_dispatch")
-            ),
-        )
+        self.assert_two_cells(listings)
 
     def test_a_cell_read_from_a_later_time_is_read_again_for_an_earlier_one(
         self,
     ) -> None:
-        """An earlier record's later span can list a cell from inside it
-        before a record filed earlier in that cell is read: that record still
-        sees the green between its filing and the first listing's start."""
         at = datetime.fromisoformat
         runs = [grid_run("2026-10-13T00:00:00Z"), grid_run("2026-10-14T00:00:00Z")]
         green = policy._GreenMain("owner", "repo")
@@ -570,11 +527,7 @@ class SharedGreenGrid(unittest.TestCase):
         )
 
     def test_a_span_past_the_page_bound_holds_the_record(self) -> None:
-        runs = [
-            grid_run("2026-10-14T03:30:00Z"),
-            *minutes_from("2026-10-14T04:00:00Z", 300),
-            *minutes_from("2026-10-19T10:00:00Z", 199),
-        ]
+        runs = past_the_page_bound()
         with contextlib.redirect_stderr(io.StringIO()) as err:
             result, _ = self.read({1: GRID_RECORD}, runs)
         self.assertEqual((result.active, result.reason), (True, "#1 open"))

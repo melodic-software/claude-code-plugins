@@ -48,49 +48,41 @@ for D1_R in "$D1_ROOT\$x" "${D1_ROOT}*" "${D1_ROOT}~1" "spd-d1-rel-root" "/"; do
   assert_exit "D1 root '$D1_R' → exit 2" 2 "$(d1_rc "$D1_R" "$D1_TARGET")"
 done
 
-D1_LINKDIR=$(mktemp -d) || D1_LINKDIR=""
-if [[ -n "$D1_LINKDIR" ]]; then
-  D1_LINKBASE="$D1_LINKDIR"
-  ((D1_WIN)) && D1_LINKBASE=$(cygpath -l -m "$D1_LINKDIR")
-  if make_dir_link "$HOOK_DIR" "$D1_LINKDIR/ToHooks"; then
-    assert_exit "D1 target through a temp link to a non-temp dir → exit 2" 2 \
-      "$(d1_rc "$D1_ROOT" "$D1_LINKBASE/ToHooks/spd-d1-absent/f.txt")"
-    assert_exit "D1 genuine sibling in the same temp dir → exit 0" 0 \
-      "$(d1_rc "$D1_ROOT" "$D1_LINKBASE/genuine/f.txt")"
-  else
-    echo "SKIP: D1 temp link cases (no directory link could be made on this host)"
-  fi
-  : >"$D1_LINKDIR/hl-src.txt"
-  : >"$D1_LINKDIR/plain.txt"
-  if ln "$D1_LINKDIR/hl-src.txt" "$D1_LINKDIR/hl.txt" 2>/dev/null; then
-    assert_exit "D1 hard-linked temp file → exit 2" 2 "$(d1_rc "$D1_ROOT" "$D1_LINKBASE/hl.txt")"
-    assert_exit "D1 plain temp file beside it → exit 0" 0 "$(d1_rc "$D1_ROOT" "$D1_LINKBASE/plain.txt")"
-  else
-    echo "SKIP: D1 hard link cases (ln could not make a hard link on this host)"
-  fi
-  mkdir "$D1_LINKDIR/sub"
-  # shellcheck disable=SC2016  # the child shell's expansions are literal source text
-  D1_PROBE=$(CLAUDE_PROJECT_DIR="$D1_ROOT" bash -c 'exit() { printf "MARK|%s\n" "${_HOOK_PHYS_KEYS[*]-}"; builtin exit "$@"; }; source "$1"' _ "$HOOK" <<<"$(write_json "$D1_LINKBASE/sub/f.txt" "token = '$GH_PAT'")" 2>/dev/null)
-  D1_PROBE_RC=$?
-  assert_exit "D1 probe: sourced guard declines" 0 "$D1_PROBE_RC"
-  D1_KEYS="${D1_PROBE#*MARK|}"
-  if [[ "$D1_PROBE" == *"MARK|"* && -n "$D1_KEYS" ]]; then ok "D1 probe: resolve stage ran"; else bad "D1 probe: no cache keys ($D1_PROBE)"; fi
-  assert_absent "D1 probe: the resolved target directory is not cached" "$D1_KEYS" "$D1_LINKBASE/sub"
+D1_LINKDIR=$(mktemp -d) || exit 2
+D1_LINKBASE="$D1_LINKDIR"
+((D1_WIN)) && D1_LINKBASE=$(cygpath -l -m "$D1_LINKDIR")
+if make_dir_link "$HOOK_DIR" "$D1_LINKDIR/ToHooks"; then
+  assert_exit "D1 target through a temp link to a non-temp dir → exit 2" 2 \
+    "$(d1_rc "$D1_ROOT" "$D1_LINKBASE/ToHooks/spd-d1-absent/f.txt")"
+  assert_exit "D1 genuine sibling in the same temp dir → exit 0" 0 \
+    "$(d1_rc "$D1_ROOT" "$D1_LINKBASE/genuine/f.txt")"
 else
-  echo "SKIP: D1 temp-file cases (mktemp -d failed)"
+  echo "SKIP: D1 temp link cases (no directory link could be made on this host)"
 fi
+: >"$D1_LINKDIR/hl-src.txt"
+: >"$D1_LINKDIR/plain.txt"
+if ln "$D1_LINKDIR/hl-src.txt" "$D1_LINKDIR/hl.txt" 2>/dev/null; then
+  assert_exit "D1 hard-linked temp file → exit 2" 2 "$(d1_rc "$D1_ROOT" "$D1_LINKBASE/hl.txt")"
+  assert_exit "D1 plain temp file beside it → exit 0" 0 "$(d1_rc "$D1_ROOT" "$D1_LINKBASE/plain.txt")"
+else
+  echo "SKIP: D1 hard link cases (ln could not make a hard link on this host)"
+fi
+mkdir "$D1_LINKDIR/sub"
+D1_PROBE=$(CLAUDE_PROJECT_DIR="$D1_ROOT" bash -c 'exit() { printf "MARK|%s\n" "${_HOOK_PHYS_KEYS[*]-}"; builtin exit "$@"; }; source "$1"' _ "$HOOK" <<<"$(write_json "$D1_LINKBASE/sub/f.txt" "token = '$GH_PAT'")" 2>/dev/null)
+D1_PROBE_RC=$?
+assert_exit "D1 probe: sourced guard declines" 0 "$D1_PROBE_RC"
+D1_KEYS="${D1_PROBE#*MARK|}"
+if [[ "$D1_PROBE" == *"MARK|"* && -n "$D1_KEYS" ]]; then ok "D1 probe: resolve stage ran"; else bad "D1 probe: no cache keys ($D1_PROBE)"; fi
+assert_absent "D1 probe: the resolved target directory is not cached" "$D1_KEYS" "$D1_LINKBASE/sub"
 
-# shellcheck disable=SC2016  # the sed addresses are literal hook source text
 D1_SEAM=$(sed -n '/^spd_win=0$/,/^spd_temp_declines "\$FILE" && exit 0$/p' "$HOOK" | sed '$d')
 d1_seam_rc() {
-  # shellcheck disable=SC2016  # the child shell's expansions are literal source text
   CLAUDE_PROJECT_DIR=/spd-d1-nonrepo-root bash -c 'OSTYPE=linux-gnu; source "$1/hook-path.sh"; eval "$2"
     d1_cand="$3"
     hook::_temp_root_candidates() { _HOOK_TEMP_CANDS=("$d1_cand"); }
     spd_temp_declines "$3/spd-d1-absent/f.txt"; printf %s "$?"' _ "$HOOK_DIR" "$D1_SEAM" "$1"
 }
 d1_seam_self() {
-  # shellcheck disable=SC2016  # the child shell's expansions are literal source text
   D1_SEAM_GOT=$(bash -c 'OSTYPE=linux-gnu; source "$1/hook-path.sh"; hook::physical_path_to p "$2" && printf %s "$p"' _ "$HOOK_DIR" "$1" 2>/dev/null)
   [[ "$D1_SEAM_GOT" == "$1" ]]
 }
@@ -163,7 +155,6 @@ elif [[ -s "$D1_LOG" ]]; then ok "D1 temp target spawns a resolver"; else bad "D
 
 D1_83="/tmp/spd-d1-83-$$"
 d1_83_rc() {
-  # shellcheck disable=SC2016  # the child shell's expansions are literal source text
   (cd "$D1_83" && PATH="${2:-$PATH}" CLAUDE_PROJECT_DIR=C:/spd-d1-root bash -c 'OSTYPE=cygwin; source "$1/hook-path.sh"; eval "$2"
     hook::_temp_root_candidates() { _HOOK_TEMP_CANDS=("c:/longna~1"); }
     spd_temp_declines "$3"; printf %s "$?"' _ "$HOOK_DIR" "$D1_SEAM" "$1")
@@ -203,13 +194,11 @@ assert_exit "D1 dispatcher: root unset → exit 2" 2 "$D1_DISPATCH_RC"
 if ((! D1_WIN)); then
   CR_DIR="$TEST_TMPDIR/custom-root"
   mkdir -p "$CR_DIR/bin"
-  # shellcheck disable=SC2016 # the stub's own expressions
   printf '%s\n' '#!/bin/sh' 'echo "$*" >>"$CR_LOG"' 'for a in "$@"; do case "$a" in -*) ;; *) echo "$a" ;; esac; done' \
     >"$CR_DIR/bin/cygpath"
   chmod +x "$CR_DIR/bin/cygpath"
   cr_calls() {
     : >"$CR_DIR/log"
-    # shellcheck disable=SC2016 # $1 is the child's own positional parameter
     env TMPDIR="$1" TMP="" TEMP="" CR_LOG="$CR_DIR/log" PATH="$CR_DIR/bin:$PATH" CLAUDE_PROJECT_DIR="D:/cr-root" \
       bash -c 'OSTYPE=msys; source "$1"' _ "$HOOK" <<<"$(write_json "C:/cr-out/f.txt" "token = '$GH_PAT'")" >/dev/null 2>&1
     wc -l <"$CR_DIR/log" | tr -d ' '

@@ -1,27 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Read-only probes for Windows dimensions not yet in the catalog. Returns an
-array of probe records consumed by Invoke-Discovery.
-
-.DESCRIPTION
-Each probe is safe to call unconditionally. Probes never prompt, never
-install, never write outside RAM. When a probe's target tool isn't present
-the probe returns detected=$false.
-
-Probe record shape:
-    { dimension, detected, suggested_check_id, rationale, straightforward }
-
-"straightforward" signals whether the proposed check is read-only, needs no
-new egress, and no new elevation. Non-straightforward proposals are
-surfaced in the report but would require human approval before landing in
-the catalog (future work).
-
-Windows-specific by design. The macOS/linux equivalents will live in
-scripts/<os>/lib/Get-<Os>DiscoveryProbes.ps1.
-#>
-
 function Test-CommandAvailable {
     [CmdletBinding()]
     [OutputType([bool])]
@@ -126,7 +104,8 @@ function Get-WindowsDiscoveryProbe {
     if ($ExistingCheckId -notcontains 'reliability') {
         $reliabilityOk = $false
         try {
-            $records = @(Get-CimInstance Win32_ReliabilityRecords -ErrorAction SilentlyContinue | Select-Object -First 1)
+            $records = @(Get-CimInstance Win32_ReliabilityRecords -ErrorAction SilentlyContinue |
+                    Select-Object -First 1)
             $reliabilityOk = ($records.Count -gt 0)
         } catch {
             Write-Verbose "Win32_ReliabilityRecords probe failed: $($_.Exception.Message)"

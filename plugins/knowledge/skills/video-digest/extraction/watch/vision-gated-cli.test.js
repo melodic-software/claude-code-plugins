@@ -11,6 +11,7 @@ import { mergeTriageJson } from "./merge-triage-json.js";
 import { renderKeyFramesManifest } from "./render-key-frames-manifest.js";
 import { renderQualityAudit } from "./render-quality-audit.js";
 import { renderTriageLog } from "./render-triage-log.js";
+import { repairSynthesisPromotions } from "./repair-synthesis-promotions.js";
 import { runValidatePromotionDecisions } from "./validate-promotion-decisions.js";
 import { runValidateTriageJson } from "./validate-triage-json.js";
 import { checkContainedFrame, visionGatedPromote } from "./vision-gated-promote.js";
@@ -23,9 +24,6 @@ afterEach(() => {
   }
 });
 
-/**
- * @param {{ invalidTriage?: boolean, forbiddenDest?: boolean, sourceFile?: string }} [options]
- */
 function makeVisionSliceDir(options = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vision-gated-cli-"));
   const framesDir = fs.mkdtempSync(path.join(os.tmpdir(), "vision-frames-"));
@@ -193,6 +191,42 @@ describe("visionGatedPromote", () => {
     expect(result.promoted).toContain("demo-slide.png");
     expect(fs.existsSync(path.join(dir, "key-frames", "promotion-map.json"))).toBe(true);
     expect(fs.existsSync(path.join(dir, "key-frames", "frames", "demo-slide.png"))).toBe(true);
+  });
+
+  it("names only the surviving frames in the map and manifest, also after a repair", async () => {
+    const { dir, framesDir } = makeVisionSliceDir();
+    const decisionsPath = path.join(dir, "key-frames", "promotion-decisions.json");
+    const doc = JSON.parse(fs.readFileSync(decisionsPath, "utf8"));
+    doc.decisions.push(
+      {
+        ...doc.decisions[0],
+        sourceFile: "anchor_00000001_0001.png",
+        destName: "demo-slide-again.png",
+      },
+      { ...doc.decisions[0], sourceFile: "anchor_00000002_0001.png", destName: "other-slide.png" },
+    );
+    fs.writeFileSync(decisionsPath, JSON.stringify(doc));
+    fs.writeFileSync(path.join(framesDir, "anchor_00000002_0001.png"), "other-png");
+    const onDisk = () => fs.readdirSync(path.join(dir, "key-frames", "frames")).sort();
+    const mapped = () =>
+      Object.keys(
+        JSON.parse(fs.readFileSync(path.join(dir, "key-frames", "promotion-map.json"), "utf8")),
+      ).sort();
+    const listed = () =>
+      fs
+        .readFileSync(path.join(dir, "key-frames", "key-frames-manifest.md"), "utf8")
+        .match(/[\w-]+\.png/g)
+        .sort();
+
+    const promoted = (await visionGatedPromote(dir)).promoted.sort();
+    renderKeyFramesManifest(dir);
+
+    expect(promoted).toHaveLength(2);
+    expect([onDisk(), mapped(), listed()]).toEqual(Array(3).fill(promoted));
+
+    repairSynthesisPromotions(dir);
+
+    expect([onDisk(), mapped(), listed()]).toEqual(Array(3).fill(promoted));
   });
 
   it("refuses a sourceFile that climbs out of the frames directory and copies nothing", async () => {

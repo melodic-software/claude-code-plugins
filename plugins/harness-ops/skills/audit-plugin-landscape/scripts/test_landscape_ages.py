@@ -1,5 +1,3 @@
-"""Tests for landscape_ages.py using recorded gh api responses; no network."""
-
 import contextlib
 import io
 import json
@@ -173,6 +171,25 @@ class MainExitCodes(unittest.TestCase):
         code, out, _ = self.run_main(recorded)
         self.assertEqual(code, 0)
         self.assertTrue(json.loads(out))
+
+    def test_a_manifest_that_is_not_utf8_reads_as_empty(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(la, "run", return_value=[]) as run,
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            path = Path(tmp, la.MARKETPLACE_MANIFEST)
+            path.parent.mkdir()
+            path.write_bytes(b'{"name": "\xff"}')
+            Path(tmp, "installed_plugins.json").write_text(
+                json.dumps(INSTALLED), encoding="utf-8"
+            )
+            known = {"mk": {"installLocation": tmp}}
+            Path(tmp, "known_marketplaces.json").write_text(
+                json.dumps(known), encoding="utf-8"
+            )
+            la.main(["--plugins-dir", tmp])
+        self.assertEqual(run.call_args.args[2], {"mk": {}})
 
 
 if __name__ == "__main__":

@@ -32,7 +32,7 @@ Make a fresh directory under the OS temp directory (`mktemp -d`), never in the w
 - `--blast-radius` when a plan or `/review:quality-gate downstream` assessed one.
 - `--policy` only when the reader passed it.
 
-The output names the `action`, the `triggers` that fired, the `medium`, and the layer each value came from. The script resolves `medium` through the shared medium resolver (`lib/view-settings.mjs`): take the medium from its output, not from the rendered-views settings files. Print each line of `medium.report` as it stands: it names the medium and what decided it, then any notice. Report any `warnings` line. The keys, defaults, and layers are owned by the review-digest convention (`docs/conventions/review-digest.md` in the marketplace repository).
+The output names the `action`, the `triggers` that fired, the `medium`, and the layer each value came from. The script resolves `medium` through the shared medium resolver (`lib/view-settings.mjs`): take the medium from its output, not from the rendered-views settings files. Print each line of `medium.report` as it stands: it names the medium and what decided it, then any notice. Report any `warnings` line. The keys, defaults, and layers are owned by the review-digest convention (`lib/references/review-digest.md` in the marketplace repository).
 
 - `skip`: stop without output.
 - `offer`: offer the digest in one sentence that names each trigger that fired and where the page would go, as `medium.where` states it, and says nothing about later steps. Go on only when the reader accepts.
@@ -91,7 +91,7 @@ The gate reads the pull request `url` from `<dir>/facts.json` and scans sibling 
 
 If the publish gate exits non-zero or its result is unclear, keep the page as a file and do not publish.
 
-When `medium` is `hosted`, the page goes to the operator's shared page host through `pages-publish`, a command the operator installs; its contract is "The `pages-publish` command" in `docs/contracts/rendered-views/README.md` in the marketplace repository. Run:
+When `medium` is `hosted`, the page goes to the operator's shared page host through `pages-publish`, a command the operator installs; its contract is "The `pages-publish` command" in `lib/references/rendered-views.md` in the marketplace repository. Run:
 
 ```bash
 "${CLAUDE_SKILL_DIR}/scripts/publish-hosted.mjs" <page> --facts <dir>/facts.json --data-dir "${CLAUDE_PLUGIN_DATA}" [--source-repo <owner/repo>]...

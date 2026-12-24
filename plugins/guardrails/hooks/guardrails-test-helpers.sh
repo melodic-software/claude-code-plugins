@@ -6,11 +6,10 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 unset CLAUDE_PLUGIN_DATA HOOK_TELEMETRY_SINK CLAUDE_CODE_ENTRYPOINT "${!GHX_@}"
 export RUNNER_TEMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 
-# A native jq.exe under MSYS2 or Cygwin writes CRLF unless given --binary:
-# https://jqlang.org/manual/
+# jq --binary: https://jqlang.org/manual/
 jq_crlf_free() {
   [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* || "${OSTYPE:-}" == win32* ]] || return 0
-  # shellcheck disable=SC2329  # invoked by the suite that called jq_crlf_free
+  # shellcheck disable=SC2329 # false-positive: invoked by the suite that called jq_crlf_free
   jq() { command jq --binary "$@"; }
 }
 
@@ -62,13 +61,12 @@ assert_file_absent() {
   if [[ ! -e "$2" ]]; then ok "$1"; else bad "$1: file exists: $2"; fi
 }
 
-# shellcheck disable=SC2016  # the sed script and the needle are literal hook source text
 assert_file_dir_seam() {
   local seam fp FILE FILE_DIR
   seam=$(sed -n '/^FILE_DIR="\${FILE%\/\*}"$/,/^REPO_ROOT=/{/^REPO_ROOT=/d;p}' "$1")
   assert_contains "file-dir seam: lifted from the hook" "$seam" 'FILE_DIR="${FILE%/*}"'
   for fp in /bar.md bar.md /a/b/bar.md; do
-    # shellcheck disable=SC2034  # read by the eval below
+    # shellcheck disable=SC2034 # false-positive: read by the eval below
     FILE="$fp"
     FILE_DIR=""
     eval "$seam"
@@ -84,8 +82,7 @@ edit_json() {
   MSYS_NO_PATHCONV=1 jq -n --arg fp "$1" --arg s "$2" \
     '{tool_name:"Edit",tool_input:{file_path:$fp,new_string:$s}}'
 }
-# Claude Code's NotebookEdit input names its target notebook_path, never file_path:
-# https://code.claude.com/docs/en/agent-sdk/python
+# NotebookEdit input: https://code.claude.com/docs/en/agent-sdk/python
 notebook_json() {
   MSYS_NO_PATHCONV=1 jq -n --arg np "$1" --arg s "$2" \
     '{tool_name:"NotebookEdit",tool_input:{notebook_path:$np,new_source:$s}}'
@@ -112,7 +109,7 @@ size_filler() { head -c "$1" /dev/zero | tr '\0' b; }
 sized_write_json() {
   local n="$1" tail="${2:-}"
   [[ -n "$tail" ]] && tail=" $tail"
-  # shellcheck disable=SC2154  # FIXTURE is a caller contract (set by each test file)
+  # shellcheck disable=SC2154 # false-positive: each test file sets FIXTURE
   printf '%s%s' "$(size_filler $((n - ${#tail})))" "$tail" |
     MSYS_NO_PATHCONV=1 jq -Rs --arg fp "$FIXTURE" \
       '{tool_name:"Write",tool_input:{file_path:$fp,content:.}}'
@@ -132,7 +129,6 @@ mcp_push_json() {
   local i
   for ((i = 0; i < n; i++)); do
     ((i)) && filter+=','
-    # shellcheck disable=SC2016  # $p<i>/$c<i> are jq --arg variables, not shell expansions
     filter+='{path:$p'"$i"',content:$c'"$i"'}'
   done
   filter+=']}}'
@@ -154,11 +150,11 @@ alias_chain() {
 GUARDRAILS_HOOK_DIR="${BASH_SOURCE[0]%/*}"
 : "${GUARD_DISPATCH:=$GUARDRAILS_HOOK_DIR/run-guards.sh}"
 : "${GUARD_VIA:=direct}"
+TOOL_PAYLOAD_FILTER="{tool_name:\$t,tool_input:{command:\$c}} + (if \$d == \"\" then {} else {cwd:\$d} end)"
 GUARD_OUT=""
 GUARD_ERR=""
 GUARD_RC=0
 
-# shellcheck disable=SC2034  # GUARD_OUT/GUARD_ERR are read by the sourcing suite
 guard_invoke() {
   local _gi_via="$GUARD_VIA" _gi_hook="${GUARD_UNDER_TEST:-}" _gi_tool=Bash
   local _gi_command="" _gi_cwd="" _gi_payload="" _gi_have_payload=0
@@ -222,7 +218,7 @@ guard_invoke() {
   if ((_gi_have_payload == 0)); then
     _gi_payload=$(MSYS_NO_PATHCONV=1 jq -n \
       --arg t "$_gi_tool" --arg c "$_gi_command" --arg d "$_gi_cwd" \
-      '{tool_name:$t,tool_input:{command:$c}} + (if $d == "" then {} else {cwd:$d} end)')
+      "$TOOL_PAYLOAD_FILTER")
   fi
   local -a _gi_argv=()
   if ((${#_gi_envs[@]})); then _gi_argv=(env "${_gi_envs[@]}"); fi
@@ -285,10 +281,6 @@ expect_both() {
         _eb_args+=("$1" "$2")
         shift 2
         ;;
-      --merge-stderr)
-        _eb_args+=("$1")
-        shift
-        ;;
       --)
         _eb_args+=("$@")
         break
@@ -302,7 +294,7 @@ expect_both() {
   if ((_eb_have_payload == 0)); then
     _eb_payload=$(MSYS_NO_PATHCONV=1 jq -n \
       --arg t "$_eb_tool" --arg c "$_eb_command" --arg d "$_eb_cwd" \
-      '{tool_name:$t,tool_input:{command:$c}} + (if $d == "" then {} else {cwd:$d} end)')
+      "$TOOL_PAYLOAD_FILTER")
     _eb_args=(--payload "$_eb_payload" ${_eb_args[@]+"${_eb_args[@]}"})
   fi
   expect "$label (direct)" "$expected" --via direct ${_eb_args[@]+"${_eb_args[@]}"}
@@ -326,22 +318,19 @@ assert_bounded_exit() {
 }
 
 run_payload() {
-  # shellcheck disable=SC2154  # HOOK/REPO are a caller contract (set by each test file)
+  # shellcheck disable=SC2154 # false-positive: each test file sets HOOK/REPO
   guard_invoke --hook "${HOOK_OVERRIDE:-$HOOK}" --merge-stderr --payload "$1" \
     -- "CLAUDE_PROJECT_DIR=$REPO"
-  # shellcheck disable=SC2034  # OUT is read by the sourcing suite
+  # shellcheck disable=SC2034 # false-positive: OUT is read by the sourcing suite
   OUT="$GUARD_OUT"
   return "$GUARD_RC"
 }
-# shellcheck disable=SC2154  # TARGET is a caller contract (set by each test file)
+# shellcheck disable=SC2154 # false-positive: each test file sets TARGET
 run() { run_payload "$(write_json "$TARGET" "$1")"; }
-# run_edit <new_string> -> same, as an Edit payload.
-# shellcheck disable=SC2154  # TARGET is a caller contract (set by each test file)
 run_edit() { run_payload "$(edit_json "$TARGET" "$1")"; }
 
 assert_run_helpers_propagate_exit() {
   local stub="${TEST_TMPDIR:?assert_run_helpers_propagate_exit needs TEST_TMPDIR}/rc-stub-hook.sh"
-  # shellcheck disable=SC2034  # read by run_payload through dynamic scope
   local HOOK_OVERRIDE="$stub"
   printf '#!/usr/bin/env bash\nexit 3\n' >"$stub"
   run 'anything'
@@ -367,7 +356,6 @@ parity() {
 
 make_sink() {
   local s
-  # shellcheck disable=SC2154  # TEST_TMPDIR is a caller contract (set by each test file)
   s="$(mktemp "$TEST_TMPDIR/sink.XXXXXX")"
   printf '#!/usr/bin/env bash\n%s\n' "$1" >"$s"
   chmod +x "$s"
@@ -381,6 +369,26 @@ wait_for_sink() {
     sleep 0.02
   done
   return 1
+}
+
+fix_edit() {
+  local f="${FIX:?}/$1"
+  shift
+  jq "$@" "$f" >"$f.next" && mv "$f.next" "$f"
+}
+
+link_merge_guard() {
+  local dir="$1" f omit
+  shift
+  local -a links=("$GUARDRAILS_HOOK_DIR"/hook-*.sh)
+  for f in abort-boundary.sh merge-hold-labels.json yaml-subset.awk pr-verify-run.jq check-rollup.jq \
+    merge-readiness-checks.jq merge-readiness.sh merge-readiness-target.sh merge-readiness-threads.sh \
+    merge-readiness-binding.sh merge-guard-holds.sh gh.sh gh-reads.sh resolve-convention-home.sh merge-guard.sh; do
+    for omit in "$@"; do [[ "$f" == "$omit" ]] && continue 2; done
+    links+=("$GUARDRAILS_HOOK_DIR/$f")
+  done
+  mkdir -p "$dir"
+  ln -sf "${links[@]}" "$dir/"
 }
 
 report() {

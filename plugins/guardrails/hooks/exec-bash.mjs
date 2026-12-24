@@ -552,7 +552,6 @@ const BPS_LIST_HOLDERS = new Set([
   "CoprocClause",
 ]);
 
-/** The sha256 of the HOOK_BPS_JQ program bpsTree reproduces; a library whose program differs seeds nothing. */
 export const BPS_JQ_SHA256 = "02d93d28779d53c937a9a47417f9827c7d7431e00407118a6637adb90bf768ad";
 
 const bpsShape = (ok, what) => {
@@ -693,7 +692,6 @@ function shellQuote(v) {
   return `'${String(v).replaceAll("'", "'\\''")}'`.replaceAll("\n", () => "'$'\\n''").replaceAll("\r", () => "'$'\\r''");
 }
 
-/** HOOK_BPS_JQ (lib/hook-utils.sh) over a tree shfmt --to-json emits; a tree whose shape it checks and does not expect throws, and bpsSeed then seeds nothing. */
 export function bpsTree(tree) {
   const all = jqObjects(tree);
   const bodies = all

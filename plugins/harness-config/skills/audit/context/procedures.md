@@ -37,7 +37,7 @@ cat .claude/settings.local.json | tr -d '\r' | jq 'keys'
 
 # Permission count
 cat .claude/settings.local.json | tr -d '\r' | jq '{
-  env_keys: (.env | keys),
+  env_keys: (.env // {} | keys),
   allow_count: (.permissions.allow // [] | length),
   deny_count: (.permissions.deny // [] | length),
   ask_count: (.permissions.ask // [] | length),

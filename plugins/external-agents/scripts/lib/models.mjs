@@ -6,7 +6,6 @@ import { query } from "./process.mjs";
 import { EXIT, guardValues, noticeLines, oneLine, pickBinary, setup, Stop } from "./runner.mjs";
 import { cacheFact, factsDir, installedVersion, MODELS_FILE } from "./update.mjs";
 
-/** Output schema version of `external-agents models`; bump it on any change a consumer could notice. */
 export const MODELS_SCHEMA = 1;
 
 const PARSERS = {
@@ -33,7 +32,6 @@ const PARSERS = {
       })),
 };
 
-/** The effort choices a help text lists on the effort flag's line, as `(low|medium|high)`. */
 export function effortChoices(help, flag) {
   const line = help.split(/\r?\n/).find((l) => l.trimStart().startsWith(flag) && /[\s,]/.test(l.trimStart()[flag.length] ?? " "));
   const choices = line?.match(/\(([a-z0-9]+(?:\|[a-z0-9]+)+)\)/);
@@ -49,7 +47,6 @@ function fact(dir, name, args, ask) {
   return got.text;
 }
 
-/** The installed CLI's models and effort levels as one JSON document; never starts a model turn. */
 export async function models(opts) {
   const product = opts.product ?? "external-agents";
   const out = (code, doc) => ({ code, stdout: `${JSON.stringify({ schema: MODELS_SCHEMA, product, ...doc }, null, 2)}\n`, stderr: "" });

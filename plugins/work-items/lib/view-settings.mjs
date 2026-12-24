@@ -14,7 +14,6 @@ const TEAM_FILE = `${HOME}/${CONCERN}.yaml`;
 const PERSONAL_FILE = `${HOME}/${CONCERN}.local.yaml`;
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-/** The session's project: CLAUDE_PROJECT_DIR, else the nearest directory above the cwd holding `.git`. */
 export function findRoot() {
   if (process.env.CLAUDE_PROJECT_DIR) return resolve(process.env.CLAUDE_PROJECT_DIR);
   for (let at = process.cwd(); ; at = dirname(at)) {
@@ -50,11 +49,6 @@ function gitOut(root, args) {
   }
 }
 
-/**
- * A personal file applies only untracked, so a pull request cannot ship one. Every directory between
- * the root and the file must be a plain, untracked directory, never a submodule, a tracked file or a
- * symlink. Not gitignored, it warns, or with `requireIgnored` is ignored too.
- */
 export function personalOverrideApplies(root, path, warnings, { requireIgnored = false } = {}) {
   const rel = posixRelative(root, path);
   if (gitOut(root, ["ls-files", "--", `:(icase)${rel}`])) {
@@ -85,13 +79,10 @@ export function personalOverrideApplies(root, path, warnings, { requireIgnored =
   return true;
 }
 
-/** Repository scopes apply only inside a working tree that is not the user's home or above it. */
 const repoScopes = (root, userHome) => Boolean(root) && !within(real(userHome), real(root)) && gitOut(root, ["rev-parse", "--is-inside-work-tree"]) !== null;
 
-/** A ref name or object id: never an option, never a revision expression. */
 const REF = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 
-/** The team file as `ref` holds it, for the cascade reader; a ref naming no commit reads nothing. */
 function teamAt(root, ref, notices) {
   const sha = REF.test(ref) ? gitOut(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`])?.trim() : null;
   if (!sha) {
@@ -111,7 +102,6 @@ function repoTeam(projectRoot, teamRef, userHome, notices) {
 const checkoutOf = (personalPath) => resolve(personalPath, ...PERSONAL_FILE.split("/").map(() => ".."));
 
 const mediumIn = (text) => /^[ \t]*medium:[ \t]*["']?([a-z]+)["']?[ \t]*$/m.exec(text ?? "")?.[1] ?? null;
-/** The medium a retired source sets: for the team .md only its config block counts, not an example fence. */
 const retiredMedium = (bytes, kind) => {
   const text = bytes?.toString("utf8") ?? null;
   return mediumIn(kind === "fenced-block" && text !== null ? configBlockBody(text) : text);
@@ -124,7 +114,6 @@ const readBytes = (p) => {
   }
 };
 
-/** This project's state key (docs/contracts/plugin-data-report-keying, rule 1), or null when it cannot be derived. */
 function stateKey(root) {
   const out = spawnSync("bash", [join(HERE, "state-key.sh"), "--root", root ?? process.cwd()], { encoding: "utf8" });
   const key = out.status === 0 ? out.stdout.trim() : "";
@@ -141,7 +130,6 @@ function writeAtomic(path, text) {
 const retiredWhere = (path, root, userHome) => (within(path, join(userHome, ".claude")) ? `~/${posixRelative(userHome, path)}` : posixRelative(root, path));
 const isLocal = (value) => Boolean(mediumOf(value)) && value !== NO_PREFERENCE && !mediumOf(value).publishes;
 
-/** Highest precedence first, mirroring personal override, team, userConfig. */
 const RETIRED_LOCAL = [
   ["claude-local", `${CONCERN}.local.md`],
   ["claude-project", `${CONCERN}.md`],
@@ -150,7 +138,6 @@ const RETIRED_LOCAL = [
 ];
 const rank = ({ path, kind }) => RETIRED_LOCAL.findIndex(([k, name]) => k === kind && basename(path) === name);
 
-/** The highest-precedence terminal or file value a retired file sets, or null; read on every call, apart from the shown-once notice state. */
 function retiredLocal(legacy) {
   return (
     legacy
@@ -189,7 +176,6 @@ function buildRetiredNotice({ path, kind, shown, value, plugin, hasMediumOption 
   };
 }
 
-/** One notice per retired file, unless this plugin already showed it for this project with these bytes. */
 function retiredNotices(legacy, { plugin, hasMediumOption, root, userHome, dataDir }) {
   if (!legacy.length) return [];
   const key = dataDir ? stateKey(root) : null;
@@ -229,14 +215,8 @@ function pushLayerInvalidNotices(layers, root, notices, skipKey) {
   }
 }
 
-/** True when the reader chose a publishing medium (the argument, or a trusted scope), which the publish gate takes as explicit: never the plugin default. */
 export const gateExplicit = ({ preferred, decidedBy }) => Boolean(mediumOf(preferred)?.publishes) && ["argument", "userConfig", "personal override"].includes(decidedBy);
 
-/**
- * @param {{producer: string, argument?: string|null, userConfig?: string|null, projectRoot?: string|null, teamRef?: string|null}} request
- * @param {{userHome?: string, dataDir?: string|null, interactive?: boolean}} [options]
- * @returns {{preferred: string|null, medium: string|null, decidedBy: string, notices: {kind: string, text: string}[]}}
- */
 export function resolveMedium({ producer, argument = null, userConfig = null, projectRoot = null, teamRef = null }, { userHome = homedir(), dataDir = null, interactive = true } = {}) {
   const producerEntry = producerOf(producer);
   if (!producerEntry) throw new Error(`view-settings: unknown producer ${JSON.stringify(producer)}`);
@@ -418,7 +398,6 @@ function validateSvgTagMatch(m, stack, state) {
     : validateSvgOpenTag(tag, m[3], m[4] === "/", stack, state);
 }
 
-/** Validates inline SVG against the builder's SVG allowlist (`lib/view-builder.mjs` / rendered-views rule 6). */
 export function validateSvgLogo(raw) {
   if (typeof raw !== "string") return { ok: false, reason: "must be a string" };
   const svg = raw.replace(/\r\n?/g, "\n").trim();
@@ -609,7 +588,7 @@ function parseUserConfigBranding(raw, notices) {
   return values;
 }
 
-/** Relative luminance per W3C WCAG 2.1 for a six-digit `#RRGGBB` hex color. */
+// https://www.w3.org/TR/WCAG21/#dfn-relative-luminance
 function luminance(hex) {
   const [r, g, b] = [1, 3, 5].map((i) => {
     const s = parseInt(hex.slice(i, i + 2), 16) / 255;
@@ -618,13 +597,12 @@ function luminance(hex) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-/** WCAG 2.1 contrast ratio (1 to 21) between two six-digit `#RRGGBB` hex colors. */
+// https://www.w3.org/TR/WCAG21/#dfn-contrast-ratio
 export function contrastRatio(hexA, hexB) {
   const [hi, lo] = [luminance(hexA), luminance(hexB)].sort((a, b) => b - a);
   return (hi + 0.05) / (lo + 0.05);
 }
 
-/** A pair's floor is its WCAG minimum, or the shipped pair's own ratio when that is lower, so an override never fails for contrast the shipped look already has. */
 function contrastFloor(scheme, role, surface, min) {
   const shipped = SHIPPED_TOKENS.palette[scheme];
   return Math.min(min, contrastRatio(shipped[role], shipped[surface]));
@@ -854,12 +832,6 @@ function initBrandingState() {
   return { palette, type, logo, sources };
 }
 
-/**
- * Resolves `branding` in plain ADR 0075 order: personal override, then team, then `userConfig`,
- * then shipped defaults, validating every value per layer and enforcing the WCAG 2.1 contrast floor.
- * @param {{userConfig?: string|object|null, projectRoot?: string|null, teamRef?: string|null}} [request]
- * @param {{userHome?: string}} [options]
- */
 export function resolveBranding({ userConfig = null, projectRoot = null, teamRef = null } = {}, { userHome = homedir() } = {}) {
   const notices = [];
   const { root, team } = repoTeam(projectRoot, teamRef, userHome, notices);
@@ -895,7 +867,6 @@ export function resolveBranding({ userConfig = null, projectRoot = null, teamRef
   return { ...state, overrides, css, notices };
 }
 
-/** Human-readable lines for a resolved branding result: each overridden key with its layer, then notices. */
 export function brandingReportLines({ sources, notices = [] }) {
   const overridden = Object.entries(sources).filter(([, layer]) => layer !== "default");
   const summary = overridden.length ? overridden.map(([key, layer]) => `branding: ${key} (${layer})`) : ["branding: default (shipped tokens)"];
@@ -932,7 +903,6 @@ function attachResolveBranding(shown, report, resolution, { userConfig, projectR
   }
 }
 
-/** CLI: the argument vector after the script path; returns the exit code. */
 export function main(argv, env = process.env) {
   const [action, ...rest] = argv;
   if (action === "branding") return runBrandingCli(rest);

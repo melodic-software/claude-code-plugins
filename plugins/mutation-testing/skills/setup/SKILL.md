@@ -9,8 +9,8 @@ disable-model-invocation: true
 
 ## Purpose
 
-Establish the four things `/mutation-testing:audit` cannot infer repeatably at run time: **which tool**,
-**which diff target**, **which operators**, and **where arid-node suppressions live**.
+Establish the four things `/mutation-testing:audit` cannot infer repeatably at run time: which tool,
+which diff target, which operators, and where arid-node suppressions live.
 
 Configuration is optional: with none at any layer, the audit falls back to `tool: manual`, the diff
 target from `origin/HEAD`, the changed source files and the effort cap, and asks the user for the
@@ -52,13 +52,13 @@ above all, so they are never read from `userConfig`. Report explicitly when a pe
 team file's effect, and warn when a layer cannot be read, rather than silently presenting the team
 file as effective.
 
-The arid-node suppression record is a **separate** surface, `.claude/mutation-testing-arid.md`,
+The arid-node suppression record is a separate surface, `.claude/mutation-testing-arid.md`,
 shaped by the finding-suppression convention. Keeping it separate from the config keeps the config
 reviewable: a config diff is a policy change, a suppression diff is an accepted finding.
 
-**Its layering is not the config's, and the difference is the whole point.** The config's later
+Its layering is not the config's, and the difference is the whole point. The config's later
 layers override; the suppression record sits in the cascade's policy-floor precedence-inversion
-class, so on a conflict for the same `finding_id` the **team** layer wins, and **a personal-layer
+class, so on a conflict for the same `finding_id` the team layer wins, and **a personal-layer
 entry for an id the team layer does not carry does not suppress at all**. It is reported
 `personal-only, not applied`. A personal layer is a draft surface here. Treating it as "layered the
 same way" would let one developer silently hide a finding the team never accepted. The full
@@ -67,7 +67,7 @@ contract, including id derivation and the four dispositions, is owned by the aud
 
 ## `check` (read-only)
 
-Report a PASS / FAIL / INFO table with one remediation line per FAIL. Modify nothing, and do **not**
+Report a PASS / FAIL / INFO table with one remediation line per FAIL. Modify nothing, and do not
 run a mutation analysis. That is `/mutation-testing:audit`.
 
 1. **Ecosystem and tool resolved**. The configured `tool` key (probe 6) is this choice's record;
@@ -115,7 +115,7 @@ run a mutation analysis. That is `/mutation-testing:audit`.
    paths would merge into one argument or split wrongly. Absent `test-command` → INFO; `--exercised` needs it, and
    a manual-protocol audit in any scope asks for it before running a test.
 8. **Suppression record**. Report presence and entry count of `.claude/mutation-testing-arid.md`
-   across layers. Absent is a valid state (no suppressions) → INFO. Present → validate **every**
+   across layers. Absent is a valid state (no suppressions) → INFO. Present → validate every
    entry against the full contract in
    [`${CLAUDE_PLUGIN_ROOT}/skills/audit/context/suppression.md`](../audit/context/suppression.md), not a subset of it.
 
@@ -153,7 +153,7 @@ run a mutation analysis. That is `/mutation-testing:audit`.
    - Report the contributing layer for every entry. A malformed layer degrades soft. Report it and
      continue, never fail the whole read.
 9. **Tracked, not ignored**. Both the config and the suppression record must be committed to be
-   team-shared, and *not ignored* is only half of that. Run **both** probes per file:
+   team-shared, and *not ignored* is only half of that. Run both probes per file:
    `git ls-files --error-unmatch <path>` (is it tracked?) and `git check-ignore -v <path>`
    (is it ignored?). Untracked → FAIL, naming the `git add` that fixes it; ignored → FAIL with the
    matching pattern. Checking only `check-ignore` is the trap: immediately after `apply` writes them
@@ -190,6 +190,7 @@ unambiguous; ask only where the answer is genuinely the user's.
    experimental operators raise the mutant count and the unproductive rate together. Offer the
    narrowed set only if the user asks for a cheaper run.
 5. **Settle the timeout** from the measured baseline suite time in `check`, not from a guess.
+   A red suite gives none: omit both time keys.
 6. **Settle the mutate paths and the test command.** Propose source roots, excluding generated
    code, vendored directories, and test code itself. Mutating tests measures nothing. Then propose
    `test-command` when the repository's runner takes test file paths: the command the repository
@@ -220,10 +221,10 @@ unambiguous; ask only where the answer is genuinely the user's.
    the session open until these two files are committed and pushed. Say so when the user declines,
    so the tree they are left with is a choice rather than a surprise.
 10. **Verify after remediation.** Re-run the `check` probes on what was written, including both
-    halves of probe 9, tracked *and* not-ignored, then offer the personal override convention: personal
+    halves of probe 9, tracked and not-ignored, then offer the personal override convention: personal
     config overrides in `docs/conventions/mutation-testing.local.yaml`, and recommend the recursive
     `docs/conventions/**/*.local.*` line in `.gitignore` if not already covered, keeping
-    `.claude/**/*.local.*` for a personal arid draft. State plainly that the same personal override pattern does **not**
+    `.claude/**/*.local.*` for a personal arid draft. State plainly that the same personal override pattern does not
     give personal suppressions effect: an arid entry in a `.local.md` is a draft until promoted to
     the team layer.
 
@@ -257,7 +258,7 @@ Steps 1 to 10 are the `team` flow. The other two layers change what is written:
   leave out the verified-version record.
   Save only the keys the user settled: `operators`, plus `max_mutants` only when the user chose a
   cap (never an empty or invented cap). Never uninstall to reconfigure; that section links what an
-  uninstall deletes. A `check` in a **fresh session** shows the saved value, since a same-session
+  uninstall deletes. A `check` in a fresh session shows the saved value, since a same-session
   `check` can still show the old one; report only an observed value, never an unobserved change.
   Never write `pluginConfigs` or any settings file yourself.
 

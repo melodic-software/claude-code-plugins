@@ -4,14 +4,14 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/merged-branch-disposition.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/source-control/scripts/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 
 ERR="$TEST_TMPDIR/stderr"
-repo="$(mkrepo)"
+repo="$(mkrepo)" || exit 2
 git -C "$repo" branch feat/in-main
 git -C "$repo" worktree add -q -b feat/merged "$TEST_TMPDIR/wt" >/dev/null 2>&1
 wt="$(physical_dir "$TEST_TMPDIR/wt")"
@@ -23,7 +23,6 @@ assert_eq "off by default: a branch in a linked worktree is deleted" \
   "$(printf 'delete\tleave_merged_worktree_to_reaper is off')" "$(run --branch feat/merged)"
 assert_eq "false: a branch in a linked worktree is deleted" \
   "$(printf 'delete\tleave_merged_worktree_to_reaper is off')" "$(run --branch feat/merged --leave-for-reaper false)"
-# shellcheck disable=SC2016 # the literal, unsubstituted placeholder
 assert_eq "an unsubstituted placeholder is off" \
   "$(printf 'delete\tleave_merged_worktree_to_reaper is off')" \
   "$(run --branch feat/merged --leave-for-reaper '${user_config.leave_merged_worktree_to_reaper}')"

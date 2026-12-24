@@ -1,5 +1,3 @@
-"""Shared fixture helpers for select-cases unit test suites."""
-
 import os
 import shutil
 import subprocess
@@ -34,7 +32,7 @@ def _git(repo, *args):
         "user.email=test@example.com",
         *args,
     ]
-    return subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
+    return subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         cmd, capture_output=True, text=True, check=True
     ).stdout
 
@@ -46,7 +44,6 @@ def _write(root, rel_path, content):
 
 
 def _add_compare_arms(repo):
-    """Copy the repository's compare-arms.sh into a fixture repository."""
     target = Path(repo) / ".github/scripts/plugin-eval/compare-arms.sh"
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(COMPARE_ARMS, target)
@@ -61,12 +58,12 @@ def _run_select(repo, diff_base="base", as_json=False):
     cmd = [sys.executable, str(SCRIPT), diff_base, "--repo", str(repo)]
     if as_json:
         cmd.append("--json")
-    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+    return subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         cmd, capture_output=True, text=True
     )
 
 
-def _parse_blocks(stdout):
+def _parse_blocks(stdout: str) -> dict[str, dict[str, str]]:
     text = stdout.strip()
     if text == "no affected cases":
         return {}

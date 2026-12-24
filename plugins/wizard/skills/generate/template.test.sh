@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016  # single-quoted `$` here is literal by design: the sed replacement, the case-script prelude and the invalid-key fixtures are all bytes handed to another shell, never expansions in this one
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -1476,8 +1475,8 @@ out="$(
 $GH_PRELUDE
 _drain_tty() { :; }
 export GH_STUB_READBACK=lost
-set_secret DEPLOY_TOKEN 'top-secret-value'
-set_var REGION 'us-east-1'
+set_secret DEPLOY_TOKEN 'top-secret-value' &&
+  set_var REGION 'us-east-1'
 printf 'rc=%s\n' "\$?"
 printf 'skipped=[%s]\n' "\${SKIPPED[*]-}"
 BODY

@@ -1,18 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Check: unexpected entries at fixed-volume roots. Emits a CheckResult JSON on stdout.
-
-See reference/windows/check-catalog.md#19-drive-root-litter for rubric.
-
-.DESCRIPTION
-Lists each fixed-volume root non-recursively and diffs it against the
-expected-entry baseline in reference/windows/drive-root-baseline.jsonc.
-The system drive gets the full baseline diff; a non-system volume root
-legitimately holds arbitrary user content, so only known litter-name shapes
-are reported there. Read-only: the check never deletes, moves, or modifies
-anything it finds.
-#>
 [CmdletBinding()]
 param(
     [switch]$Human,
@@ -28,12 +14,6 @@ $ErrorActionPreference = 'Continue'
 . (Join-Path $PSScriptRoot '..\lib\Resolve-SkillRoot.ps1')
 
 function Get-BaselineList {
-    <#
-    .SYNOPSIS
-    Returns one pattern list from the parsed baseline, throwing a message that
-    names the missing piece rather than letting StrictMode produce a generic
-    property error.
-    #>
     [CmdletBinding()]
     [OutputType([string[]])]
     param(
@@ -62,19 +42,6 @@ function Test-NameMatchesAny {
 }
 
 function Get-RootResidue {
-    <#
-    .SYNOPSIS
-    Lists one volume root (non-recursive) and returns the entries the baseline
-    does not account for.
-
-    .DESCRIPTION
-    Posture depends on the volume:
-      - system:      report every entry not matching all_volumes + system_drive.
-      - non-system:  report only entries matching data_volume_litter shapes;
-                     everything else is presumed intentional user content.
-    Owner and directory-emptiness are best-effort context: either can be
-    unreadable without elevation, and a $null there never changes severity.
-    #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
@@ -138,10 +105,8 @@ $commands = @(
     "Get-Volume | Where-Object { `$_.DriveType -eq 'Fixed' -and `$_.DriveLetter }"
 )
 
-$FailureSummary = 'Drive-root litter check failed.'
-$PassThru = $false
 $CheckBoundParameters = $PSBoundParameters
-$CheckBody = {
+$checkBody = {
     if (-not $BaselinePath) {
         $BaselinePath = Join-Path (Resolve-SkillRoot) 'reference\windows\drive-root-baseline.jsonc'
     }
@@ -198,31 +163,45 @@ $CheckBody = {
     }
 
     if ($failedRoots.Count -gt 0) {
-        $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+        New-HealthResult -Id $id -Category $category -Os 'windows' `
             -Severity 'UNKNOWN' `
             -Summary ("Drive-root scan incomplete: $($failedRoots.Count) root(s) could not be " +
-                "listed; $($residueSorted.Count) unexpected entries found on the rest.") `
+            "listed; $($residueSorted.Count) unexpected entries found on the rest.") `
             -Commands $commands -Detail $detail -NeedsAdmin $false `
             -RanSuccessfully $false `
             -ErrorMessage ($failedRoots -join '; ')
     } else {
-        $severity = if ($residueSorted.Count -ge 10) { 'WARN' } elseif ($residueSorted.Count -ge 1) { 'INFO' } else { 'OK' }
+        $severity = if ($residueSorted.Count -ge 10) {
+            'WARN'
+        } elseif ($residueSorted.Count -ge 1) {
+            'INFO'
+        } else {
+            'OK'
+        }
 
         $summary = if ($residueSorted.Count -eq 0) {
             "Volume roots clean: $($volumes.Count) root(s) scanned, no unexpected entries."
         } else {
             $lead = "$($residueSorted.Count) unexpected " +
-                "entr$($residueSorted.Count -eq 1 ? 'y' : 'ies') at volume roots"
+            "entr$($residueSorted.Count -eq 1 ? 'y' : 'ies') at volume roots"
             $tail = '. Route removal to disk-hygiene:clean.'
             $examples = @($residueSorted | Select-Object -First 3)
             $withPaths = "$lead ($(@($examples | ForEach-Object { "$($_.volume)$($_.name)" }) -join ', '))$tail"
             $withNames = "$lead ($(@($examples | ForEach-Object { $_.name }) -join ', '))$tail"
-            if ($withPaths.Length -le 240) { $withPaths } elseif ($withNames.Length -le 240) { $withNames } else { "$lead$tail" }
+            if ($withPaths.Length -le 240) {
+                $withPaths
+            } elseif ($withNames.Length -le 240) {
+                $withNames
+            } else {
+                "$lead$tail"
+            }
         }
 
-        $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+        New-HealthResult -Id $id -Category $category -Os 'windows' `
             -Severity $severity -Summary $summary -Commands $commands -Detail $detail `
             -NeedsAdmin $false -RanSuccessfully $true
     }
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'Drive-root litter check failed.' -Human:$Human `
+    -CheckBody $checkBody

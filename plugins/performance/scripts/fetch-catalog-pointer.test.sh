@@ -29,7 +29,7 @@ run_in() {
     shift
   done
   shift
-  rm -f "$T/curl.calls"
+  rm -rf "$T/curl.calls" "$dir/out"
   (cd "$dir" && env -u FETCH_DOCS_FIXTURE_DIR -u DOCS_CACHE_DIR \
     -u EVAL_FETCH_DOCS_FIXTURE_DIR -u EVAL_DOCS_CACHE_DIR PATH="$STUB_PATH" "${vars[@]}" \
     bash "$FETCH" "$@" >/dev/null 2>&1)
@@ -95,7 +95,6 @@ assert_eq "the catalog pointers read every fixture page and no other" \
 assert_eq "the fixture holds the 73 pinned pages" "73" \
   "$(find "$SHARED" -type f | wc -l | tr -d ' ')"
 
-# shellcheck disable=SC2016 # the literal command text areas.md holds
 assert_contains "areas.md fetches a catalog pointer through the script" \
   'bash "$ROOT/scripts/fetch-catalog-pointer.sh" --cache --max-age 0 --profile generic' "$(cat "$AREAS")"
 

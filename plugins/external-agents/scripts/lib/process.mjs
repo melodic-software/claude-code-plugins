@@ -11,14 +11,12 @@ export const shellUnsafe = (text) => !INERT_IN_CMD.test(text) || text.endsWith("
 
 const quoted = (binary, args) => (binary.shell ? [[binary.path, ...args].map((a) => `"${a}"`).join(" "), []] : [binary.path, args]);
 
-/** Runs a short CLI query (version, login status) to completion. */
 export function query(binary, args, { env, cwd, timeout = 30_000 } = {}) {
   const [command, list] = quoted(binary, [...(binary.args ?? []), ...args]);
   const done = spawnSync(command, list, { env, cwd, shell: binary.shell, windowsHide: true, encoding: "utf8", timeout, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "pipe"] });
   return { code: done.error ? null : done.status, stdout: done.stdout ?? "", stderr: done.stderr ?? "", error: done.error ?? null };
 }
 
-/** Starts the CLI as the root of its own process tree, so the tree can be killed as one. */
 export function start(binary, args, { cwd, env, stdio }) {
   const [command, list] = quoted(binary, [...(binary.args ?? []), ...args]);
   return spawn(command, list, { cwd, env, stdio, shell: binary.shell, windowsHide: true, detached: !windows });

@@ -23,7 +23,7 @@ case "$(uname -s 2>/dev/null || true)" in
     ;;
 esac
 
-W="$(mkfixture)"
+W="$(mkfixture)" || exit 2
 WT_SQUASH="$TEST_TMPDIR/wt-squash"
 git -C "$W" worktree add -q -b feat-squash "$WT_SQUASH" main >/dev/null 2>&1
 commit_in "$WT_SQUASH" a.txt "alpha" "add a"
@@ -59,7 +59,7 @@ assert_eq "squash: still landed past an empty base commit" "yes" "$(col "$R" $C_
 assert_not_contains "and the base set is not reported incomplete" \
   "$(col "$R" $C_REASON)" "base-patchid-incomplete"
 
-W="$(mkfixture)"
+W="$(mkfixture)" || exit 2
 WT_STRANDED="$TEST_TMPDIR/wt-stranded"
 git -C "$W" worktree add -q -b feat-stranded "$WT_STRANDED" main >/dev/null 2>&1
 commit_in "$WT_STRANDED" only-here.txt "unique work" "add unique work"
@@ -91,7 +91,7 @@ assert_eq "pushed unmerged branch has zero unpushed" "0" "$(col "$R" $C_UNPUSHED
 assert_eq "pushed unmerged branch skips landed verdict" "n/a" "$(col "$R" $C_LANDED)"
 assert_eq "pushed unmerged branch is ok" "ok" "$(col "$R" $C_RISK)"
 
-W="$(mkfixture)"
+W="$(mkfixture)" || exit 2
 WT_DEL="$TEST_TMPDIR/wt-delete-only"
 commit_in "$W" doomed.txt "keep
 remove" "base adds doomed.txt"
@@ -104,7 +104,7 @@ R="$(row "$OUT" "wt-delete-only")"
 assert_eq "a delete-only branch is NOT landed" "no" "$(col "$R" $C_LANDED)"
 assert_eq "a delete-only branch is STRANDED" "STRANDED" "$(col "$R" $C_RISK)"
 
-W="$(mkfixture)"
+W="$(mkfixture)" || exit 2
 WT_BEHIND="$TEST_TMPDIR/wt-behind"
 git -C "$W" worktree add -q -b feat-behind "$WT_BEHIND" main >/dev/null 2>&1
 commit_in "$WT_BEHIND" shared.txt "line1
@@ -120,7 +120,7 @@ R="$(row "$OUT" "wt-behind")"
 assert_eq "merely-behind is not claimed landed without proof" "no" "$(col "$R" $C_LANDED)"
 assert_eq "and the method names the test that produced it" "two-dot" "$(col "$R" $C_METHOD)"
 
-W="$(mkfixture)"
+W="$(mkfixture)" || exit 2
 WT_WS="$TEST_TMPDIR/wt-whitespace"
 commit_in "$W" ws.txt "x" "base seeds ws.txt"
 git -C "$W" push -q origin main >/dev/null 2>&1
@@ -133,7 +133,7 @@ OUT="$(bash "$ENGINE" --repo-dir "$W" --no-peers)"
 R="$(row "$OUT" "wt-whitespace")"
 assert_eq "a whitespace-only difference is not landed" "no" "$(col "$R" $C_LANDED)"
 
-W="$(mkfixture)"
+W="$(mkfixture)" || exit 2
 WT_PATHS="$TEST_TMPDIR/wt-odd-paths"
 git -C "$W" worktree add -q -b feat-odd-paths "$WT_PATHS" main >/dev/null 2>&1
 printf 'unique content\n' >"$WT_PATHS/café.txt"
@@ -148,7 +148,7 @@ assert_eq "and the row is STRANDED, not landed" "STRANDED" "$(col "$R" $C_RISK)"
 assert_not_contains "the verdict is not the vacuous empty-match one" \
   "$(col "$R" $C_METHOD)" "two-dot-empty"
 
-W="$(mkfixture)"
+W="$(mkfixture)" || exit 2
 WT_EMPTY="$TEST_TMPDIR/wt-empty-commit"
 git -C "$W" worktree add -q -b feat-empty "$WT_EMPTY" main >/dev/null 2>&1
 commit_in "$WT_EMPTY" e.txt "content" "branch adds content"
@@ -163,7 +163,7 @@ assert_eq "an empty commit makes the id set incomplete, so no verdict" "?" "$(co
 assert_contains "and the reason names the incompleteness" \
   "$(col "$R" $C_REASON)" "patchid-set-incomplete"
 
-W="$(mkfixture)"
+W="$(mkfixture)" || exit 2
 git -C "$W" checkout -q -b sideA main >/dev/null 2>&1
 commit_in "$W" a.txt "a" "A"
 git -C "$W" checkout -q -b sideB main >/dev/null 2>&1
@@ -187,7 +187,7 @@ else
   pass "a criss-cross history never yields an affirmative verdict"
 fi
 
-W="$(mkfixture)"
+W="$(mkfixture)" || exit 2
 WT_EOL="$TEST_TMPDIR/wt-eol"
 git -C "$W" worktree add -q -b feat-eol "$WT_EOL" main >/dev/null 2>&1
 printf 'alpha\nbeta\n' >"$WT_EOL/eol.txt"
@@ -202,7 +202,7 @@ OUT="$(bash "$ENGINE" --repo-dir "$W" --no-peers)"
 R="$(row "$OUT" "wt-eol")"
 assert_eq "an EOL-only difference is reported unproven, not landed" "no" "$(col "$R" $C_LANDED)"
 
-W="$(mkfixture)"
+W="$(mkfixture)" || exit 2
 WT_DETACHED="$TEST_TMPDIR/wt-detached"
 git -C "$W" worktree add -q --detach "$WT_DETACHED" main >/dev/null 2>&1
 commit_in "$WT_DETACHED" detached-work.txt "no branch holds this" "detached commit"
@@ -242,7 +242,7 @@ case "$(uname -s 2>/dev/null || true)" in
     ;;
 esac
 
-BARE_HUB="$(mktemp -d "$TEST_TMPDIR/hubXXXXXX")/hub.bare"
+BARE_HUB="$(mktemp -d "$TEST_TMPDIR/hubXXXXXX")/hub.bare" || exit 2
 git init -q --bare -b main "$BARE_HUB" >/dev/null 2>&1
 OUT="$(bash "$ENGINE" --repo-dir "$BARE_HUB" --no-peers)"
 R="$(row "$OUT" "hub.bare")"
@@ -256,9 +256,8 @@ assert_eq "an absent path is notgit, never silently omitted" "notgit" "$(col "$R
 notgit_head=""
 notgit_risk=""
 notgit_reason=""
-# shellcheck disable=SC2034
-while IFS=$'\t' read -r f_path f_branch f_head f_unpushed f_landed f_method f_base \
-  f_inprogress f_staged f_unstaged f_conflicted f_untracked f_peers f_risk f_reason; do
+while IFS=$'\t' read -r f_path _branch f_head _unpushed _landed _method _base \
+  _inprogress _staged _unstaged _conflicted _untracked _peers f_risk f_reason; do
   [[ "$f_path" == *does-not-exist* ]] || continue
   notgit_head="$f_head"
   notgit_risk="$f_risk"
@@ -269,14 +268,13 @@ assert_eq "notgit risk lands in the risk column under IFS-tab read" "notgit" "$n
 assert_eq "notgit reason lands in the reason column under IFS-tab read" \
   "path-absent" "$notgit_reason"
 
-BARE_HUB2="$(mktemp -d "$TEST_TMPDIR/hub2XXXXXX")/hub2.bare"
+BARE_HUB2="$(mktemp -d "$TEST_TMPDIR/hub2XXXXXX")/hub2.bare" || exit 2
 git init -q --bare -b main "$BARE_HUB2" >/dev/null 2>&1
 OUT="$(bash "$ENGINE" --repo-dir "$BARE_HUB2" --no-peers)"
 bare_head=""
 bare_risk=""
-# shellcheck disable=SC2034  # same full-contract read as the notgit case above.
-while IFS=$'\t' read -r f_path f_branch f_head f_unpushed f_landed f_method f_base \
-  f_inprogress f_staged f_unstaged f_conflicted f_untracked f_peers f_risk f_reason; do
+while IFS=$'\t' read -r f_path _branch f_head _unpushed _landed _method _base \
+  _inprogress _staged _unstaged _conflicted _untracked _peers f_risk _reason; do
   [[ "$f_path" == *hub2.bare* ]] || continue
   bare_head="$f_head"
   bare_risk="$f_risk"
@@ -284,10 +282,9 @@ done < <(printf '%s\n' "$OUT" | tail -n +2)
 assert_eq "a bare hub's head column is '-'" "-" "$bare_head"
 assert_eq "bare risk lands in the risk column under IFS-tab read" "bare" "$bare_risk"
 
-NOREMOTE="$(mktemp -d "$TEST_TMPDIR/noremoteXXXXXX")"
+NOREMOTE="$(mktemp -d "$TEST_TMPDIR/noremoteXXXXXX")" || exit 2
 git -C "$NOREMOTE" init -q -b main >/dev/null 2>&1
-git -C "$NOREMOTE" config user.email t@t.t
-git -C "$NOREMOTE" config user.name t
+set_fixture_identity "$NOREMOTE"
 commit_in "$NOREMOTE" seed.txt "seed" "init"
 OUT="$(bash "$ENGINE" --repo-dir "$NOREMOTE" --no-peers)"
 R="$(row "$OUT" "$(basename "$NOREMOTE")")"
@@ -296,7 +293,7 @@ assert_eq "no resolvable base is UNKNOWN, which a guard treats as stranded" \
   "UNKNOWN" "$(col "$R" $C_RISK)"
 assert_contains "the degradation carries a reason" "$(col "$R" $C_REASON)" "no-base-ref"
 
-W="$(mkfixture)"
+W="$(mkfixture)" || exit 2
 WT_MERGE="$TEST_TMPDIR/wt-merge"
 git -C "$W" worktree add -q -b feat-merge "$WT_MERGE" main >/dev/null 2>&1
 commit_in "$WT_MERGE" conflict.txt "branch side" "branch edits conflict.txt"
@@ -362,7 +359,7 @@ EXPECTED_ROWS="$(git -C "$W" worktree list --porcelain | grep -c '^worktree ')"
 ACTUAL_ROWS="$(printf '%s\n' "$OUT" | tail -n +2 | grep -c .)"
 assert_eq "one row per registered worktree" "$EXPECTED_ROWS" "$ACTUAL_ROWS"
 
-W="$(mkfixture)"
+W="$(mkfixture)" || exit 2
 WT_MARKER="$TEST_TMPDIR/wt-marker"
 git -C "$W" worktree add -q -b feat-marker "$WT_MARKER" main >/dev/null 2>&1
 MARKER_GD="$(git -C "$WT_MARKER" rev-parse --absolute-git-dir)"
@@ -375,7 +372,7 @@ for marker in rebase-merge/:rebase rebase-apply/:rebase CHERRY_PICK_HEAD:cherry-
   rm -rf -- "${marker_path%/}"
 done
 
-W="$(mkfixture)"
+W="$(mkfixture)" || exit 2
 WT_BISECT="$TEST_TMPDIR/wt-bisect"
 git -C "$W" worktree add -q -b feat-bisect "$WT_BISECT" main >/dev/null 2>&1
 git -C "$WT_BISECT" bisect start >/dev/null 2>&1
@@ -386,7 +383,7 @@ assert_eq "a bisect in progress is risk=in-progress, never ok" \
   "in-progress" "$(col "$R" $C_RISK)"
 git -C "$WT_BISECT" bisect reset >/dev/null 2>&1
 
-W="$(mkfixture)"
+W="$(mkfixture)" || exit 2
 WT_OP="$TEST_TMPDIR/wt-inprog-landed"
 git -C "$W" worktree add -q -b feat-inprog "$WT_OP" main >/dev/null 2>&1
 commit_in "$WT_OP" ip.txt "landed content" "add ip.txt"

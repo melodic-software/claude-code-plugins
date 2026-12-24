@@ -1,5 +1,4 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154  # the calling plugin script sets every HR_* variable
 hook_registration_check() {
   local hook hooks script_arg node_path out failed=0
   if [[ $# -gt 0 ]]; then
@@ -23,7 +22,6 @@ hook_registration_check() {
     _hook_registration_row node FAIL "$HR_NODE_FAIL"
   fi
 
-  # shellcheck disable=SC2016  # hooks.json spells the token literally
   script_arg='${CLAUDE_PLUGIN_ROOT}/hooks/'"$HR_HOOK"
   if [[ ! -f "$hooks" ]]; then
     _hook_registration_row registration FAIL "$hooks is missing"

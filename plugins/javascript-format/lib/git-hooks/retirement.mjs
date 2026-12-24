@@ -29,7 +29,7 @@ import {
   symlinkOnPath,
   writeIfChanged,
 } from "./common.mjs";
-import { readStamp, stampHash } from "./manifest.mjs";
+import { LIB_PARTS, readStamp, stampHash } from "./manifest.mjs";
 
 function leftoverSources(plugin) {
   const out = [];
@@ -63,8 +63,10 @@ const indentOf = (line) => line.length - line.trimStart().length;
 function retiredCopyIntact(script, stamp, r) {
   const dir = path.dirname(script);
   const lib = readText(path.join(dir, LIB_NAME));
-  const assets = assetPaths(dir, r).map((f) => readText(f)).filter((t) => t !== null);
-  return lib !== null && stampHash(stamp.body, lib, assets) === stamp.hash;
+  const texts = (files) => files.map((f) => readText(f)).filter((t) => t !== null);
+  const assets = assetPaths(dir, r);
+  const assetsBeforeLibParts = assets.filter((f) => !LIB_PARTS.includes(path.basename(f)));
+  return lib !== null && [assets, assetsBeforeLibParts].some((files) => stampHash(stamp.body, lib, texts(files)) === stamp.hash);
 }
 
 export function matchesJobName(val, name) {

@@ -1,37 +1,22 @@
+# test-scope: plugins/session-flow/skills/audit-sessions/scripts/observer_extract.py
 from __future__ import annotations
 
 import json
 import re
-import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
 
 import observer_labels
+from test_observer_extract import Row, write_jsonl
+from test_observer_extract import run as run_script
 
 SCRIPT = Path(__file__).resolve().parents[1] / "observer_labels.py"
-Row = dict[str, Any]
-
-
-def write_jsonl(path: Path, rows: list[Row]) -> Path:
-    path.write_text(
-        "".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8", newline="\n"
-    )
-    return path
 
 
 def run(*args: str) -> tuple[int, Row]:
-    result = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-        [sys.executable, str(SCRIPT), *args],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        timeout=60,
-    )
-    env: Row = json.loads(result.stdout)
-    return result.returncode, env
+    return run_script(SCRIPT, *args)
 
 
 class Case(unittest.TestCase):
@@ -54,7 +39,6 @@ class Case(unittest.TestCase):
         return summary
 
     def coder_files(self, field: str, columns: list[list[str | None]]) -> list[str]:
-        """One labels file per coder; `columns[c][u]` is coder c's value for unit u, None when missing."""
         paths: list[str] = []
         for c, values in enumerate(columns):
             rows: list[Row] = [
@@ -72,10 +56,6 @@ class Case(unittest.TestCase):
 
 class AlphaTests(Case):
     def test_nominal_alpha_matches_a_hand_computed_example(self) -> None:
-        """Coincidences: valid-valid 4, invalid-invalid 4, valid-invalid 1 each way; n = 10, n_c = 5 each.
-
-        alpha = 1 - (n - 1) * 2 / (2 * 5 * 5) = 1 - 18 / 50 = 0.64; 4 of 5 units agree.
-        """
         row = self.alpha_of(
             "finding_valid",
             [
@@ -90,9 +70,6 @@ class AlphaTests(Case):
         self.assertEqual(row["tier"], "decides_nothing", "0.64 is below .667")
 
     def test_nominal_alpha_with_missing_values_matches_krippendorff_2011(self) -> None:
-        """Reliability data and nominal alpha .743 from Krippendorff (2011), "Computing Krippendorff's
-        Alpha-Reliability", the four-observer example with missing values. Unit 12 has one value.
-        """
         m = None
         row = self.alpha_of(
             "rule_family",
@@ -107,11 +84,6 @@ class AlphaTests(Case):
         self.assertEqual(row["units"], 11, "a unit with one value is not pairable")
 
     def test_value_uses_ordinal_alpha_that_weighs_near_misses_less(self) -> None:
-        """n_negative 2, n_low 2, n_medium 1, n_high 3; the one disagreement is medium-high.
-
-        Ordinal: delta(medium, high) = ((1 + 3) / 2)^2 = 4, observed 2 * 4 = 8, expected 624,
-        alpha = 1 - 7 * 8 / 624 = 0.910256. Nominal would be 1 - 7 * 2 / 46 = 0.695652.
-        """
         row = self.alpha_of(
             "value",
             [
@@ -232,8 +204,6 @@ class SampleTests(Case):
     def test_gate_unit_is_the_first_finding_per_command_with_at_most_10_per_session(
         self,
     ) -> None:
-        """s1 runs 15 distinct commands twice each, written latest first so input order is not time
-        order; s2 runs one command three times."""
         rows: list[Row] = []
         for k in reversed(range(15)):
             rows.append(
@@ -350,11 +320,6 @@ class SampleTests(Case):
 
 class ShareTests(Case):
     def test_weighted_share_reproduces_the_population_share(self) -> None:
-        """900 now_append events (5 of them under one rule key) and 100 queue events.
-
-        Every queue event and the 5 rule-key events are labeled no, the rest yes: the population share
-        of no is 105 / 1000. The minima oversample queue and the rule key, so the raw share is far off.
-        """
         rows: list[Row] = [
             {
                 "id": f"a{k}",

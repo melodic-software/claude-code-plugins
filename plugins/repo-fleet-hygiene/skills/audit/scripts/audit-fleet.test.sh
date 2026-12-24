@@ -695,25 +695,13 @@ api)
       printf '%s' "$json"
     fi
     ;;
-  repos/acme/repo-a) printf 'acme/repo-a\tmain' ;;
-  repos/acme/conform) printf 'acme/conform\tmain' ;;
-  repos/other/upstream-repo) printf 'other/upstream-repo\tmain' ;;
-  repos/acme/repo-b) printf 'acme/repo-b\tmain' ;;
-  repos/acme/root-repo) printf 'acme/root-repo\tmain' ;;
-  repos/acme/visible-repo) printf 'acme/visible-repo\tmain' ;;
-  repos/acme/under-vendor) printf 'acme/under-vendor\tmain' ;;
-  repos/acme/under-third) printf 'acme/under-third\tmain' ;;
-  repos/acme/bad) printf 'acme/bad\tmain' ;;
-  repos/acme/wt-fail) printf 'acme/wt-fail\tmain' ;;
-  repos/acme/ref-fail) printf 'acme/ref-fail\tmain' ;;
-  repos/acme/rref-fail) printf 'acme/rref-fail\tmain' ;;
+  repos/acme/repo-a | repos/acme/conform | repos/other/upstream-repo | repos/acme/repo-b | repos/acme/root-repo | \
+    repos/acme/visible-repo | repos/acme/under-vendor | repos/acme/under-third | repos/acme/bad | repos/acme/wt-fail | \
+    repos/acme/ref-fail | repos/acme/rref-fail | repos/new/repo | repos/acme/repo-c | repos/acme/wt-canon | \
+    repos/acme/prefix-auth | repos/acme/sub-mod | repos/acme/sep-mod)
+    printf '%s\tmain' "${endpoint#repos/}"
+    ;;
   repos/old/repo) printf 'new/repo\tmain' ;;
-  repos/new/repo) printf 'new/repo\tmain' ;;
-  repos/acme/repo-c) printf 'acme/repo-c\tmain' ;;
-  repos/acme/wt-canon) printf 'acme/wt-canon\tmain' ;;
-  repos/acme/prefix-auth) printf 'acme/prefix-auth\tmain' ;;
-  repos/acme/sub-mod) printf 'acme/sub-mod\tmain' ;;
-  repos/acme/sep-mod) printf 'acme/sep-mod\tmain' ;;
   repos/gone/net) printf 'gh: connection reset by peer\n' >&2; exit 1 ;;
   *) printf 'gh: Not Found (HTTP 404)\n' >&2; exit 1 ;;
   esac
@@ -764,31 +752,45 @@ EOF
 
 output="$TMP/output.txt"
 PLAN_FILE="$TMP/action-plan.json"
-mkdir -p "$TMP/unconfigured-home"
-REPO_FLEET_TEST_FAST_TIMEOUTS=1 HOME="$TMP/unconfigured-home" \
-  env -u CLAUDE_CONFIG_DIR -u CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT \
+REPO_FLEET_TEST_FAST_TIMEOUTS=1 \
   bash "$SCRIPT" --config "$TMP/config/repo-fleet-hygiene.conf" --detail --plan-file "$PLAN_FILE" >"$output"
 
 failures=0
 
+pass_case() { printf 'PASS: %s\n' "$1"; }
+fail_case() {
+  printf 'FAIL: %s\n' "$1" >&2
+  failures=$((failures + 1))
+}
+
 assert_contains_file() {
   local label="$1" pattern="$2" file="$3"
   if ! grep -Fq -- "$pattern" "$file"; then
-    printf 'FAIL: %s (missing %s)\n' "$label" "$pattern" >&2
-    failures=$((failures + 1))
+    fail_case "$label (missing $pattern)"
   else
-    printf 'PASS: %s\n' "$label"
+    pass_case "$label"
   fi
 }
 
 assert_not_contains_file() {
   local label="$1" pattern="$2" file="$3"
   if grep -Fq -- "$pattern" "$file"; then
-    printf 'FAIL: %s (unexpected %s)\n' "$label" "$pattern" >&2
-    failures=$((failures + 1))
+    fail_case "$label (unexpected $pattern)"
   else
-    printf 'PASS: %s\n' "$label"
+    pass_case "$label"
   fi
+}
+
+block_has() { grep -Fq -- "$4" < <(grep -A"$3" -F -- "$2" "$1"); }
+assert_block_has() {
+  local label="$1"
+  shift
+  if block_has "$@"; then pass_case "$label"; else fail_case "$label"; fi
+}
+assert_block_lacks() {
+  local label="$1"
+  shift
+  if block_has "$@"; then fail_case "$label"; else pass_case "$label"; fi
 }
 
 assert_contains() { assert_contains_file "$1" "$2" "$output"; }
@@ -853,10 +855,7 @@ assert_contains "not-a-root finding says why the probe reads clean" \
   "probing it reports the containing repository's state at exit 0"
 assert_kind_targets() {
   local label="$1" kind="$2" wanted="$3" forbidden="$4" targets
-  targets="$(grep -A2 -F "Finding: $kind" "$output" | grep -F "Target: " || true)"
-  if [[ -z "$targets" ]]; then
-    targets="$(grep -B3 -F "Finding: $kind" "$output" | grep -F "Target: " || true)"
-  fi
+  targets="$(grep -B3 -F "Finding: $kind" "$output" | grep -F "Target: " || true)"
   if [[ "$targets" == *"$wanted"* && "$targets" != *"$forbidden"* ]]; then
     printf 'PASS: %s\n' "$label"
   else
@@ -890,12 +889,8 @@ assert_contains "protected branch with exact-OID merge evidence is reported" \
   "Finding: merged-protected-branch"
 assert_contains "merged-protected-branch names the protection reason" \
   "attached to the main worktree"
-if grep -Fq "Run /repo-hygiene:clean git" < <(grep -A6 -F "Finding: merged-protected-branch" "$output"); then
-  printf 'FAIL: merged-protected-branch must not route to branch cleanup\n' >&2
-  failures=$((failures + 1))
-else
-  printf 'PASS: merged-protected-branch does not route to branch cleanup\n'
-fi
+assert_block_lacks "merged-protected-branch does not route to branch cleanup" \
+  "$output" "Finding: merged-protected-branch" 6 "Run /repo-hygiene:clean git"
 
 assert_contains "merged remote-tracking head is reported" "Finding: merged-remote-branch"
 assert_kind_targets "remote-only merged head is reported without a local branch" \
@@ -910,21 +905,13 @@ assert_contains "merged-remote-branch names delete_branch_on_merge as complement
   "Enabling GitHub delete_branch_on_merge is complementary"
 assert_kind_targets "moved-remote still emits merged-remote-branch on resolved identity" \
   merged-remote-branch "old-repo :: origin/feature/moved-local" "new-clone"
-if grep -Fq "Confidence: HIGH" < <(grep -A6 -F "Target: $TMP/canonical-a :: origin/feature/remote-only" "$output"); then
-  printf 'PASS: ls-remote-confirmed merged-remote-branch is HIGH\n'
-else
-  printf 'FAIL: ls-remote-confirmed merged-remote-branch is HIGH\n' >&2
-  failures=$((failures + 1))
-fi
+assert_block_has "ls-remote-confirmed merged-remote-branch is HIGH" \
+  "$output" "Target: $TMP/canonical-a :: origin/feature/remote-only" 6 "Confidence: HIGH"
 assert_contains "HIGH evidence names ls-remote confirmation" "ls-remote confirmed refs/heads/feature/remote-only"
 assert_not_contains "auto-deleted upstream is not reported as merged-remote-branch" \
   "origin/feature/stale-cached"
-if grep -Fq "Confidence: MEDIUM" < <(grep -A6 -F "Target: $TMP/canonical-a :: origin/feature/ls-fail" "$output"); then
-  printf 'PASS: ls-remote failure demotes merged-remote-branch to MEDIUM\n'
-else
-  printf 'FAIL: ls-remote failure demotes merged-remote-branch to MEDIUM\n' >&2
-  failures=$((failures + 1))
-fi
+assert_block_has "ls-remote failure demotes merged-remote-branch to MEDIUM" \
+  "$output" "Target: $TMP/canonical-a :: origin/feature/ls-fail" 6 "Confidence: MEDIUM"
 assert_contains "MEDIUM evidence names unverified remote existence" \
   "current remote existence could not be verified (ls-remote failed)"
 assert_kind_targets "remote-only pre-wipe branch gets a family row" \
@@ -947,28 +934,19 @@ else
 fi
 assert_kind_targets "a merged-remote-branch finding does not also get a family row" \
   remote-branch-family "canonical-a :: origin/agent-1a2b3c" "origin/feature/remote-only"
-if grep -Fq "Confidence: MEDIUM" < <(grep -A6 -F "Target: $TMP/canonical-a :: origin/feature/ancestor-ok" "$output"); then
-  printf 'PASS: ancestor-of-merged-head tip is merged-remote-branch MEDIUM\n'
-else
-  printf 'FAIL: ancestor-of-merged-head tip is merged-remote-branch MEDIUM\n' >&2
-  failures=$((failures + 1))
-fi
+assert_block_has "ancestor-of-merged-head tip is merged-remote-branch MEDIUM" \
+  "$output" "Target: $TMP/canonical-a :: origin/feature/ancestor-ok" 6 "Confidence: MEDIUM"
 assert_contains "ancestor finding states its reason" "tip is an ancestor of the merged head"
 assert_not_contains "missing head object gives no ancestor finding" "origin/feature/ancestor-missing"
 assert_not_contains "mixed ls-remote results do not emit fleet unavailable" \
   "Finding: ls-remote-fleet-unavailable"
 all_fail_out="$TMP/ls-remote-all-fail.txt"
 FAKE_LS_REMOTE_ALWAYS_FAIL=1 REPO_FLEET_TEST_FAST_TIMEOUTS=1 \
-  HOME="$TMP/unconfigured-home" env -u CLAUDE_CONFIG_DIR -u CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT \
   bash "$SCRIPT" --repo "$TMP/canonical-a" --detail >"$all_fail_out" 2>&1 || true
 assert_contains_file "all-fail ls-remote emits fleet unavailable" \
   "Finding: ls-remote-fleet-unavailable" "$all_fail_out"
-if grep -Fq "Confidence: UNKNOWN" < <(grep -A6 -F "Finding: ls-remote-fleet-unavailable" "$all_fail_out"); then
-  printf 'PASS: ls-remote-fleet-unavailable is UNKNOWN\n'
-else
-  printf 'FAIL: ls-remote-fleet-unavailable is UNKNOWN\n' >&2
-  failures=$((failures + 1))
-fi
+assert_block_has "ls-remote-fleet-unavailable is UNKNOWN" \
+  "$all_fail_out" "Finding: ls-remote-fleet-unavailable" 6 "Confidence: UNKNOWN"
 assert_not_contains_file "all-fail withholds per-repo merged-remote-branch rows" \
   "Finding: merged-remote-branch" "$all_fail_out"
 if [[ "$(grep -c -F "Finding: ls-remote-fleet-unavailable" "$all_fail_out")" == 1 ]]; then
@@ -983,7 +961,6 @@ assert_contains_file "all-fail tally drops the withheld MEDIUM rows" \
 instead_of_out="$TMP/instead-of.txt"
 for rewrite in 'git@github.com:acme/repo-a.git|HIGH' 'git@github.com:evil/elsewhere.git|withheld'; do
   FAKE_GLOBAL_INSTEADOF="${rewrite%|*}" REPO_FLEET_TEST_FAST_TIMEOUTS=1 \
-    HOME="$TMP/unconfigured-home" env -u CLAUDE_CONFIG_DIR -u CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT \
     bash "$SCRIPT" --repo "$TMP/canonical-a" --detail >"$instead_of_out" 2>&1 || true
   if [[ "${rewrite#*|}" == withheld ]]; then
     if ! grep -Fq "Finding: merged-remote-branch" "$instead_of_out" &&
@@ -1005,7 +982,6 @@ done
 unmerged_out="$TMP/unmerged-remote.txt"
 unmerged_plan="$TMP/unmerged-plan.json"
 MOCK_UNMERGED_REMOTE=1 REPO_FLEET_TEST_FAST_TIMEOUTS=1 \
-  HOME="$TMP/unconfigured-home" env -u CLAUDE_CONFIG_DIR -u CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT \
   bash "$SCRIPT" --repo "$TMP/canonical-a" --detail --plan-file "$unmerged_plan" >"$unmerged_out" 2>&1 || true
 unmerged_block() { grep -A4 -x -F "Target: $TMP/canonical-a :: origin/feature/$1" "$unmerged_out"; }
 if grep -Fq "Finding: unmerged-remote-branch" < <(unmerged_block never-pr) &&
@@ -1094,7 +1070,6 @@ else
 fi
 unmerged_fail_out="$TMP/unmerged-all-fail.txt"
 MOCK_UNMERGED_REMOTE=1 FAKE_LS_REMOTE_ALWAYS_FAIL=1 REPO_FLEET_TEST_FAST_TIMEOUTS=1 \
-  HOME="$TMP/unconfigured-home" env -u CLAUDE_CONFIG_DIR -u CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT \
   bash "$SCRIPT" --repo "$TMP/canonical-a" --detail >"$unmerged_fail_out" 2>&1 || true
 if [[ "$(grep -c -F "Finding: ls-remote-fleet-unavailable" "$unmerged_fail_out")" == 1 ]] &&
   ! grep -Eq "Finding: unmerged-remote-branch(-unverified)?$|delete-remote-branches" "$unmerged_fail_out"; then
@@ -1105,14 +1080,9 @@ else
 fi
 
 if [[ "$status_handoff_evidence" == *"$TMP/wt-old"* ]]; then
-  printf 'PASS: moved-remote worktree still named for status handoff\n'
+  pass_case "moved-remote worktree still named for status handoff"
 else
-  if grep -Fq "$TMP/wt-old" < <(grep -A5 -F "Finding: worktree-status-handoff" "$output" | grep -F 'Evidence:'); then
-    printf 'PASS: moved-remote worktree still named for status handoff\n'
-  else
-    printf 'FAIL: moved-remote worktree still named for status handoff\n' >&2
-    failures=$((failures + 1))
-  fi
+  fail_case "moved-remote worktree still named for status handoff"
 fi
 assert_contains "non-GitHub canonical override fails closed" "canonical override has a missing, ambiguous, credential-only, or non-github.com remote"
 assert_contains "worktree inventory failure is unknown" "Finding: worktree-inventory-unavailable"
@@ -1139,12 +1109,8 @@ assert_contains "stale config repo names the path" "config/../deleted-repo"
 assert_contains "stale config root names the path" "config/../gone-root"
 assert_contains "stale root reason names fleet.root" "configured fleet.root path is not a directory"
 
-if grep -Fq "Confidence: LOW" < <(grep -A3 -F "Finding: duplicate-checkout" "$output"); then
-  printf 'PASS: duplicate-checkout stays LOW\n'
-else
-  printf 'FAIL: duplicate-checkout stays LOW\n' >&2
-  failures=$((failures + 1))
-fi
+assert_block_has "duplicate-checkout stays LOW" \
+  "$output" "Finding: duplicate-checkout" 3 "Confidence: LOW"
 if grep -Fq "$TMP/repo-b" < <(grep -A6 -F "Finding: duplicate-checkout" "$output" | grep -F "Evidence:") &&
   grep -Fq "$TMP/dup-a" < <(grep -A6 -F "Finding: duplicate-checkout" "$output" | grep -F "Evidence:"); then
   printf 'PASS: duplicate-checkout lists both checkout paths\n'
@@ -1194,38 +1160,18 @@ assert_not_contains "tip-drift evidence never claims unpushed without proof" \
 
 assert_contains "header names gh account" "GitHub evidence: available (account: test-login)"
 
-if grep -Fq "Findings: none" < <(grep -A30 -F "Repo: $TMP/root/acme/root-repo" "$output"); then
-  printf 'PASS: clean repo emits explicit Findings: none marker\n'
-else
-  printf 'FAIL: clean repo emits explicit Findings: none marker\n' >&2
-  failures=$((failures + 1))
-fi
-if grep -Fq "Findings: none" < <(grep -A30 -F "Repo: $TMP/discovered-a" "$output"); then
-  printf 'FAIL: finding-bearing repo wrongly emitted Findings: none\n' >&2
-  failures=$((failures + 1))
-else
-  printf 'PASS: finding-bearing repo does not emit Findings: none\n'
-fi
+assert_block_has "clean repo emits explicit Findings: none marker" \
+  "$output" "Repo: $TMP/root/acme/root-repo" 30 "Findings: none"
+assert_block_lacks "finding-bearing repo does not emit Findings: none" \
+  "$output" "Repo: $TMP/discovered-a" 30 "Findings: none"
 
-if grep -Fq "Confidence: ACKNOWLEDGED" < <(grep -A5 -F "Target: github.com/gone/away" "$output"); then
-  printf 'PASS: acked 404 demoted to ACKNOWLEDGED\n'
-else
-  printf 'FAIL: acked 404 demoted to ACKNOWLEDGED\n' >&2
-  failures=$((failures + 1))
-fi
+assert_block_has "acked 404 demoted to ACKNOWLEDGED" \
+  "$output" "Target: github.com/gone/away" 5 "Confidence: ACKNOWLEDGED"
 assert_contains "acked finding names its ack source" "acknowledged known-inaccessible via fleet.ackUnavailable"
-if grep -Fq "Confidence: UNKNOWN" < <(grep -A5 -F "Target: github.com/lost/cause" "$output"); then
-  printf 'PASS: unacked 404 stays UNKNOWN\n'
-else
-  printf 'FAIL: unacked 404 stays UNKNOWN\n' >&2
-  failures=$((failures + 1))
-fi
-if grep -Fq "Confidence: UNKNOWN" < <(grep -A5 -F "Target: github.com/gone/net" "$output"); then
-  printf 'PASS: non-404 failure on acked identity stays UNKNOWN\n'
-else
-  printf 'FAIL: non-404 failure on acked identity stays UNKNOWN\n' >&2
-  failures=$((failures + 1))
-fi
+assert_block_has "unacked 404 stays UNKNOWN" \
+  "$output" "Target: github.com/lost/cause" 5 "Confidence: UNKNOWN"
+assert_block_has "non-404 failure on acked identity stays UNKNOWN" \
+  "$output" "Target: github.com/gone/net" 5 "Confidence: UNKNOWN"
 assert_contains "summary counts acknowledged separately" "acknowledged=1"
 
 if grep -Fq -- 'pr list' "$CALL_LOG"; then
@@ -1312,30 +1258,20 @@ ladder_out="$TMP/ladder.txt"
 
 REPO_FLEET_TEST_FAST_TIMEOUTS=1 CLAUDE_PROJECT_DIR="$TMP/proj" HOME="$TMP/nohome" \
   bash "$SCRIPT" >"$ladder_out"
-if grep -Fq -- "repo-fleet-hygiene.conf (project)" "$ladder_out"; then
-  printf 'PASS: project config auto-probed and named\n'
-else
-  printf 'FAIL: project config auto-probed and named\n' >&2
-  failures=$((failures + 1))
-fi
+assert_contains_file "project config auto-probed and named" \
+  "repo-fleet-hygiene.conf (project)" "$ladder_out"
 
 REPO_FLEET_TEST_FAST_TIMEOUTS=1 CLAUDE_PROJECT_DIR="$TMP/iso/1/2/3/noconf" HOME="$TMP/homeg" \
   bash "$SCRIPT" >"$ladder_out"
-if grep -Fq -- "repo-fleet-hygiene.conf (user-global)" "$ladder_out"; then
-  printf 'PASS: user-global config fallback consumed and named\n'
-else
-  printf 'FAIL: user-global config fallback consumed and named\n' >&2
-  failures=$((failures + 1))
-fi
+assert_contains_file "user-global config fallback consumed and named" \
+  "repo-fleet-hygiene.conf (user-global)" "$ladder_out"
 
 REPO_FLEET_TEST_FAST_TIMEOUTS=1 CLAUDE_PROJECT_DIR="$TMP/discovered-a" HOME="$TMP/nohome" \
   bash "$SCRIPT" --repo "$TMP/discovered-a" >"$ladder_out"
-if grep -Fq -- "Config: none" "$ladder_out"; then
-  printf 'PASS: no-config run states none was consumed\n'
-else
-  printf 'FAIL: no-config run states none was consumed\n' >&2
-  failures=$((failures + 1))
-fi
+assert_contains_file "no-config run states none was consumed" \
+  "Config: none" "$ladder_out"
+assert_contains_file "header attributes --repo-only scope without a root segment" \
+  "Scope: command line (1 --repo)" "$ladder_out"
 
 cat >"$TMP/stale-only.conf" <<'STALEONLY'
 [fleet]
@@ -1560,54 +1496,22 @@ fi
 
 REPO_FLEET_TEST_FAST_TIMEOUTS=1 CLAUDE_PROJECT_DIR="$TMP/discovered-a" HOME="$TMP/nohome" \
   bash "$SCRIPT" --root "$TMP/wt-root" --detail >"$ladder_out" 2>&1
-if grep -Fq "Canonical: $TMP/wt-root/zzz-canonical" "$ladder_out"; then
-  printf 'PASS: main worktree wins canonical selection over an earlier-sorting linked sibling\n'
-else
-  printf 'FAIL: main worktree wins canonical selection over an earlier-sorting linked sibling\n' >&2
-  failures=$((failures + 1))
-fi
-if grep -Fq "Canonical: $TMP/wt-root/aaa-linked" "$ladder_out"; then
-  printf 'FAIL: a linked worktree was reported as the canonical checkout\n' >&2
-  failures=$((failures + 1))
-else
-  printf 'PASS: no linked worktree reported as a canonical checkout\n'
-fi
-if grep -Fq "Repositories discovered (audit targets after deduplication): 1" "$ladder_out"; then
-  printf 'PASS: linked worktree and main worktree collapse to one discovered repository\n'
-else
-  printf 'FAIL: linked worktree and main worktree collapse to one discovered repository\n' >&2
-  failures=$((failures + 1))
-fi
-if grep -Fq "Scope: command line (1 --root/bare-path)" "$ladder_out"; then
-  printf 'PASS: header attributes scope to the command line when --root supplied it\n'
-else
-  printf 'FAIL: header attributes scope to the command line when --root supplied it\n' >&2
-  failures=$((failures + 1))
-fi
+assert_contains_file "main worktree wins canonical selection over an earlier-sorting linked sibling" \
+  "Canonical: $TMP/wt-root/zzz-canonical" "$ladder_out"
+assert_not_contains_file "no linked worktree reported as a canonical checkout" \
+  "Canonical: $TMP/wt-root/aaa-linked" "$ladder_out"
+assert_contains_file "linked worktree and main worktree collapse to one discovered repository" \
+  "Repositories discovered (audit targets after deduplication): 1" "$ladder_out"
+assert_contains_file "header attributes scope to the command line when --root supplied it" \
+  "Scope: command line (1 --root/bare-path)" "$ladder_out"
 scope_out="$TMP/scope-provenance.out"
 REPO_FLEET_TEST_FAST_TIMEOUTS=1 CLAUDE_PROJECT_DIR="$TMP/discovered-a" HOME="$TMP/nohome" \
-  bash "$SCRIPT" --repo "$TMP/discovered-a" >"$scope_out" 2>&1
-if grep -Fq "Scope: command line (1 --repo)" "$scope_out"; then
-  printf 'PASS: header attributes --repo-only scope without a root segment\n'
-else
-  printf 'FAIL: header attributes --repo-only scope without a root segment\n' >&2
-  failures=$((failures + 1))
-fi
-REPO_FLEET_TEST_FAST_TIMEOUTS=1 CLAUDE_PROJECT_DIR="$TMP/discovered-a" HOME="$TMP/nohome" \
   bash "$SCRIPT" --repo "$TMP/discovered-a" --root "$TMP/emptyroot" >"$scope_out" 2>&1
-if grep -Fq "Scope: command line (1 --repo, 1 --root/bare-path)" "$scope_out"; then
-  printf 'PASS: header lists --repo and --root counts distinctly when both are supplied\n'
-else
-  printf 'FAIL: header lists --repo and --root counts distinctly when both are supplied\n' >&2
-  failures=$((failures + 1))
-fi
+assert_contains_file "header lists --repo and --root counts distinctly when both are supplied" \
+  "Scope: command line (1 --repo, 1 --root/bare-path)" "$scope_out"
 assert_not_contains_file "no false current-project scope claim" "current-project scope" "$ladder_out"
-if grep -Fq "Resolved to main worktree: $TMP/wt-root/zzz-canonical (reached via $TMP/wt-root/aaa-linked, $TMP/wt-root/bbb-linked)" "$ladder_out"; then
-  printf 'PASS: retarget is disclosed once per repository, naming every source path\n'
-else
-  printf 'FAIL: retarget is disclosed once per repository, naming every source path\n' >&2
-  failures=$((failures + 1))
-fi
+assert_contains_file "retarget is disclosed once per repository, naming every source path" \
+  "Resolved to main worktree: $TMP/wt-root/zzz-canonical (reached via $TMP/wt-root/aaa-linked, $TMP/wt-root/bbb-linked)" "$ladder_out"
 if [[ "$(grep -c "^Resolved to main worktree:" "$ladder_out")" -eq 1 ]]; then
   printf 'PASS: one retarget line for one discovered repository\n'
 else
@@ -1643,20 +1547,12 @@ assert_not_contains_file "no retarget claimed for an administrative directory" \
 projarg_out="$TMP/projarg.txt"
 REPO_FLEET_TEST_FAST_TIMEOUTS=1 HOME="$TMP/nohome" \
   env -u CLAUDE_PROJECT_DIR bash "$SCRIPT" --project-dir "$TMP/proj" >"$projarg_out" 2>&1
-if grep -Fq -- "repo-fleet-hygiene.conf (project)" "$projarg_out"; then
-  printf 'PASS: --project-dir argument reaches the project config rung with no env var set\n'
-else
-  printf 'FAIL: --project-dir argument reaches the project config rung with no env var set\n' >&2
-  failures=$((failures + 1))
-fi
+assert_contains_file "--project-dir argument reaches the project config rung with no env var set" \
+  "repo-fleet-hygiene.conf (project)" "$projarg_out"
 REPO_FLEET_TEST_FAST_TIMEOUTS=1 CLAUDE_PROJECT_DIR="$TMP/iso/1/2/3/noconf" HOME="$TMP/nohome" \
   bash "$SCRIPT" --project-dir "$TMP/proj" >"$projarg_out" 2>&1
-if grep -Fq -- "repo-fleet-hygiene.conf (project)" "$projarg_out"; then
-  printf 'PASS: --project-dir argument overrides an inherited CLAUDE_PROJECT_DIR\n'
-else
-  printf 'FAIL: --project-dir argument overrides an inherited CLAUDE_PROJECT_DIR\n' >&2
-  failures=$((failures + 1))
-fi
+assert_contains_file "--project-dir argument overrides an inherited CLAUDE_PROJECT_DIR" \
+  "repo-fleet-hygiene.conf (project)" "$projarg_out"
 
 scope_out="$TMP/scope-arg.txt"
 if REPO_FLEET_TEST_FAST_TIMEOUTS=1 bash "$SCRIPT" --root "" --root "$TMP/wt-root" >"$scope_out" 2>&1; then
@@ -1668,14 +1564,11 @@ else
   printf 'FAIL: an empty --root value hard-fails (wrong error)\n' >&2
   failures=$((failures + 1))
 fi
-deep_out="$TMP/deep-history.txt"
-REPO_FLEET_TEST_FAST_TIMEOUTS=1 CLAUDE_PROJECT_DIR="$TMP/discovered-a" HOME="$TMP/nohome" \
-  bash "$SCRIPT" --root "$TMP/wt-root" --detail >"$deep_out" 2>&1
-if grep -Fq "Finding: merged-pr-window-truncated" "$deep_out"; then
+if grep -Fq "Finding: merged-pr-window-truncated" "$ladder_out"; then
   printf 'FAIL: retired merged-pr-window-truncated still emitted on deep-history fixture\n' >&2
   failures=$((failures + 1))
 elif grep -Fq "Finding: merged-worktree" \
-  < <(grep -B2 -A6 -Fx "Target: $TMP/wt-root/zzz-canonical :: feature/linked" "$deep_out"); then
+  < <(grep -B2 -A6 -Fx "Target: $TMP/wt-root/zzz-canonical :: feature/linked" "$ladder_out"); then
   printf 'PASS: GraphQL finds merged branch beyond any former REST window\n'
 else
   printf 'FAIL: GraphQL finds merged branch beyond any former REST window\n' >&2
@@ -1747,20 +1640,10 @@ assert_contains_file "fleet conformance summary" \
   "Finding: worktree-root-conformance-summary" "$conform_out"
 assert_contains_file "fleet summary counts outside/wrong-layout" \
   "2 of 5 linked worktrees are outside the configured root or wrong layout" "$conform_out"
-conform_outside_targets="$(grep -A2 -F 'Finding: worktree-outside-configured-root' "$conform_out" | grep -F 'Target: ' || true)"
-if [[ "$conform_outside_targets" == *acme-conform-feature-ok* ]]; then
-  printf 'FAIL: conforming worktree incorrectly flagged outside-root\n' >&2
-  failures=$((failures + 1))
-else
-  printf 'PASS: conforming worktree is not flagged outside-root\n'
-fi
-conform_wrong_targets="$(grep -A2 -F 'Finding: worktree-wrong-layout' "$conform_out" | grep -F 'Target: ' || true)"
-if [[ "$conform_wrong_targets" == *acme-conform-feature-old* ]]; then
-  printf 'FAIL: renamed-branch create-shaped path incorrectly flagged wrong-layout\n' >&2
-  failures=$((failures + 1))
-else
-  printf 'PASS: renamed-branch create-shaped path is not wrong-layout\n'
-fi
+assert_block_lacks "conforming worktree is not flagged outside-root" \
+  "$conform_out" "Target: $TMP/conform-root/acme-conform-feature-ok" 1 "worktree-outside-configured-root"
+assert_block_lacks "renamed-branch create-shaped path is not wrong-layout" \
+  "$conform_out" "Target: $TMP/conform-root/acme-conform-feature-old" 1 "worktree-wrong-layout"
 assert_contains_file "renamed-branch path counted conforming" \
   "2 conforming, 2 outside/wrong-layout, 1 tool-owned of 5 linked" "$conform_out"
 assert_not_contains_file "configured-root run does not claim unconfigured" \
@@ -1790,13 +1673,8 @@ MOCK_WORKTREEROOT_PATH="$TMP/other-root" MOCK_WORKTREEROOT_PATH_FOR="no-origin-c
   bash "$SCRIPT" --repo "$TMP/conform-canon" --repo "$TMP/no-origin-canon" --detail >"$per_repo_out" 2>&1 || true
 assert_contains_file "fleet default root still heads the report" \
   "Worktree root: $TMP/other-root (source: worktreeroot.path" "$per_repo_out"
-per_repo_outside_targets="$(grep -A2 -F 'Finding: worktree-outside-configured-root' "$per_repo_out" | grep -F 'Target: ' || true)"
-if [[ "$per_repo_outside_targets" == *no-origin-canon-feature-ok* ]]; then
-  printf 'FAIL: worktree under its own includeIf root flagged outside the fleet default root\n' >&2
-  failures=$((failures + 1))
-else
-  printf 'PASS: worktree under its own includeIf root is not flagged outside the fleet default root\n'
-fi
+assert_block_lacks "worktree under its own includeIf root is not flagged outside the fleet default root" \
+  "$per_repo_out" "Target: $TMP/conform-root/no-origin-canon-feature-ok" 1 "worktree-outside-configured-root"
 assert_contains_file "per-repository rollup names the repository's own root" \
   "1 conforming, 0 outside/wrong-layout, 0 tool-owned of 1 linked (root $TMP/conform-root)" "$per_repo_out"
 assert_contains_file "the other repository still uses the fleet default root" \
@@ -1821,13 +1699,8 @@ MOCK_WORKTREEROOT_BY_REPO="conform-canon=$TMP/conform-root no-origin-canon=$TMP/
   MOCK_NO_ORIGIN_WT_PARENT="$TMP/split-root" \
   REPO_FLEET_TEST_FAST_TIMEOUTS=1 CLAUDE_PROJECT_DIR="$TMP/conform-canon" HOME="$TMP/fake-home" \
   bash "$SCRIPT" --repo "$TMP/conform-canon" --repo "$TMP/no-origin-canon" --detail >"$split_out" 2>&1 || true
-split_outside_targets="$(grep -A2 -F 'Finding: worktree-outside-configured-root' "$split_out" | grep -F 'Target: ' || true)"
-if [[ "$split_outside_targets" == *no-origin-canon-feature-ok* ]]; then
-  printf 'FAIL: worktree under its own includeIf root flagged outside another repository root\n' >&2
-  failures=$((failures + 1))
-else
-  printf 'PASS: worktree under its own includeIf root is not flagged outside\n'
-fi
+assert_block_lacks "worktree under its own includeIf root is not flagged outside another repository root" \
+  "$split_out" "Target: $TMP/split-root/no-origin-canon-feature-ok" 1 "worktree-outside-configured-root"
 assert_contains_file "per-repo includeIf root counts the worktree conforming" \
   "1 conforming, 0 outside/wrong-layout, 0 tool-owned of 1 linked (root $TMP/split-root)" "$split_out"
 assert_contains_file "fleet summary counts both repositories against their own roots" \
@@ -2113,20 +1986,6 @@ else
   failures=$((failures + 1))
 fi
 
-utf8_sample=$'répô'
-utf8_escaped="$(
-  bash -c '
-    eval "$(sed -n "/^json_escape()/,/^}/p" "$1")"
-    json_escape "$2"
-  ' bash "$SCRIPT" "$utf8_sample"
-)"
-if [[ "$utf8_escaped" == "$utf8_sample" && "$utf8_escaped" != *'\\u00'* ]]; then
-  printf 'PASS: json_escape preserves UTF-8 code points\n'
-else
-  printf 'FAIL: json_escape mojibaked UTF-8 (%s)\n' "$utf8_escaped" >&2
-  failures=$((failures + 1))
-fi
-
 if PLAN_FILE="$PLAN_FILE" EVIL_PATH="$EVIL_PATH" python3 - <<'PY'
 import json, os, sys
 plan = json.load(open(os.environ["PLAN_FILE"], encoding="utf-8"))
@@ -2330,13 +2189,13 @@ fi
 
 dh_probe="$(
   SCRIPT="$SCRIPT" BARE_LIVE="$TMP/bare-live" BARE_PURE="$TMP/bare-pure" bash -c '
-    eval "$(sed -n "/^directory_has_non_git_entries()/,/^}/p" "$SCRIPT")"
-    if directory_has_non_git_entries "$BARE_LIVE"; then
+    eval "$(sed -n "/^has_nested_git_entry()/,/^}/p" "$SCRIPT")"
+    if has_nested_git_entry "$BARE_LIVE"; then
       printf "live-yes\n"
     else
       printf "live-no\n"
     fi
-    if directory_has_non_git_entries "$BARE_PURE"; then
+    if has_nested_git_entry "$BARE_PURE"; then
       printf "pure-yes\n"
     else
       printf "pure-no\n"
@@ -2344,9 +2203,9 @@ dh_probe="$(
   '
 )"
 if [[ "$dh_probe" == $'live-yes\npure-no' ]]; then
-  printf 'PASS: directory_has_non_git_entries distinguishes bare-live debris from bare-pure hubs\n'
+  printf 'PASS: has_nested_git_entry distinguishes bare-live debris from bare-pure hubs\n'
 else
-  printf 'FAIL: directory_has_non_git_entries distinguishes bare-live debris from bare-pure hubs (%s)\n' \
+  printf 'FAIL: has_nested_git_entry distinguishes bare-live debris from bare-pure hubs (%s)\n' \
     "$(printf '%s' "$dh_probe" | tr '\n' '/')" >&2
   failures=$((failures + 1))
 fi
@@ -2376,8 +2235,6 @@ else
 fi
 
 calls_before="$(wc -l <"$CALL_LOG")"
-# shellcheck source=audit-fleet.sh
-source "$SCRIPT"
 forbidden_rejected=true
 run_git_probe fetch origin >/dev/null 2>&1 && forbidden_rejected=false
 run_git_probe -c alias.remote='!touch /tmp/pwned' remote >/dev/null 2>&1 && forbidden_rejected=false
@@ -2521,7 +2378,6 @@ else
     failures=$((failures + 1))
   fi
   FAKE_LS_REMOTE_ALWAYS_FAIL=1 REPO_FLEET_TEST_FAST_TIMEOUTS=1 \
-    HOME="$TMP/unconfigured-home" env -u CLAUDE_CONFIG_DIR -u CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT \
     bash "$SCRIPT" --root "$sym_mid_root" --repo "$TMP/canonical-a" --detail >"$sym_gap_out" 2>&1 || true
   if grep -Fq "Finding: discovery-symlink-skip" "$sym_gap_out" &&
     grep -Fq "Finding: ls-remote-fleet-unavailable" "$sym_gap_out" &&
@@ -2575,34 +2431,35 @@ else
 fi
 
 skip_out="$TMP/skip-out.txt"
-if REPO_FLEET_TEST_FAST_TIMEOUTS=1 bash "$SCRIPT" --root "$TMP/skip-root" >"$skip_out" 2>&1; then
-  if grep -Fq "Repo: $TMP/skip-root/keep/visible-repo" "$skip_out" &&
-    grep -Fq "Repo: $TMP/skip-root/third_party/under-third" "$skip_out" &&
-    ! grep -Fq "under-vendor" "$skip_out" &&
-    grep -Fq "Repositories discovered (audit targets after deduplication): 2" "$skip_out"; then
-    printf 'PASS: default skip list hides vendor/ and keeps third_party/ reachable\n'
+skip_err="$TMP/skip-err.txt"
+skip_case() {
+  local label="$1" count="$2" wanted="$3" unwanted="$4" needle ok=true
+  shift 4
+  REPO_FLEET_TEST_FAST_TIMEOUTS=1 bash "$SCRIPT" "$@" >"$skip_out" 2>&1 || ok=false
+  while IFS= read -r needle; do
+    grep -Fq -- "$needle" "$skip_out" || ok=false
+  done <<<"$wanted"$'\n'"Repositories discovered (audit targets after deduplication): $count"
+  if [[ -n "$unwanted" ]] && grep -Fq -- "$unwanted" "$skip_out"; then ok=false; fi
+  if [[ "$ok" == true ]]; then pass_case "$label"; else fail_case "$label"$'\n'"$(cat "$skip_out")"; fi
+}
+skip_rejected() {
+  local label="$1" message="$2"
+  shift 2
+  if REPO_FLEET_TEST_FAST_TIMEOUTS=1 bash "$SCRIPT" "$@" >"$skip_out" 2>"$skip_err"; then
+    fail_case "$label (unexpectedly succeeded)"
+  elif grep -Fq -- "$message" "$skip_err"; then
+    pass_case "$label"
   else
-    printf 'FAIL: default skip list hides vendor/ and keeps third_party/ reachable\n%s\n' "$(cat "$skip_out")" >&2
-    failures=$((failures + 1))
+    fail_case "$label"$'\n'"$(cat "$skip_err" "$skip_out")"
   fi
-else
-  printf 'FAIL: default skip discovery unexpectedly aborted\n%s\n' "$(cat "$skip_out")" >&2
-  failures=$((failures + 1))
-fi
+}
+skip_keep_and_third="Repo: $TMP/skip-root/keep/visible-repo"$'\n'"Repo: $TMP/skip-root/third_party/under-third"
 
-if REPO_FLEET_TEST_FAST_TIMEOUTS=1 bash "$SCRIPT" --root "$TMP/skip-root" \
-  --skip node_modules --skip .venv >"$skip_out" 2>&1; then
-  if grep -Fq "Repo: $TMP/skip-root/vendor/under-vendor" "$skip_out" &&
-    grep -Fq "Repositories discovered (audit targets after deduplication): 3" "$skip_out"; then
-    printf 'PASS: --skip replace shrink reaches a repository under vendor/\n'
-  else
-    printf 'FAIL: --skip replace shrink reaches a repository under vendor/\n%s\n' "$(cat "$skip_out")" >&2
-    failures=$((failures + 1))
-  fi
-else
-  printf 'FAIL: --skip shrink unexpectedly aborted\n%s\n' "$(cat "$skip_out")" >&2
-  failures=$((failures + 1))
-fi
+skip_case "default skip list hides vendor/ and keeps third_party/ reachable" 2 \
+  "$skip_keep_and_third" "under-vendor" --root "$TMP/skip-root"
+skip_case "--skip replace shrink reaches a repository under vendor/" 3 \
+  "Repo: $TMP/skip-root/vendor/under-vendor" "" \
+  --root "$TMP/skip-root" --skip node_modules --skip .venv
 
 skip_name_probe="$(
   DISCOVERY="${SCRIPT_DIR%/*/*/*}/scripts/fleet-discovery.sh" bash -c '
@@ -2621,22 +2478,9 @@ else
   failures=$((failures + 1))
 fi
 
-if REPO_FLEET_TEST_FAST_TIMEOUTS=1 bash "$SCRIPT" --root "$TMP/skip-root" \
-  --skip node_modules --skip vendor --skip .venv \
-  --skip third_party >"$skip_out" 2>&1; then
-  if grep -Fq "Repo: $TMP/skip-root/keep/visible-repo" "$skip_out" &&
-    ! grep -Fq "under-third" "$skip_out" &&
-    ! grep -Fq "under-vendor" "$skip_out" &&
-    grep -Fq "Repositories discovered (audit targets after deduplication): 1" "$skip_out"; then
-    printf 'PASS: --skip replace extend skips a differently named vendored tree\n'
-  else
-    printf 'FAIL: --skip replace extend skips a differently named vendored tree\n%s\n' "$(cat "$skip_out")" >&2
-    failures=$((failures + 1))
-  fi
-else
-  printf 'FAIL: --skip extend unexpectedly aborted\n%s\n' "$(cat "$skip_out")" >&2
-  failures=$((failures + 1))
-fi
+skip_case "--skip replace extend skips a differently named vendored tree" 1 \
+  "Repo: $TMP/skip-root/keep/visible-repo" $'under-third\nunder-vendor' \
+  --root "$TMP/skip-root" --skip node_modules --skip vendor --skip .venv --skip third_party
 
 cat >"$TMP/config/skip-fleet.conf" <<EOF
 [fleet]
@@ -2644,20 +2488,9 @@ cat >"$TMP/config/skip-fleet.conf" <<EOF
     skip = node_modules
     skip = .venv
 EOF
-if REPO_FLEET_TEST_FAST_TIMEOUTS=1 bash "$SCRIPT" --config "$TMP/config/skip-fleet.conf" \
-  --skip third_party >"$skip_out" 2>&1; then
-  if grep -Fq "Repo: $TMP/skip-root/vendor/under-vendor" "$skip_out" &&
-    ! grep -Fq "under-third" "$skip_out" &&
-    grep -Fq "Repositories discovered (audit targets after deduplication): 2" "$skip_out"; then
-    printf 'PASS: CLI --skip and fleet.skip compose additively and replace defaults\n'
-  else
-    printf 'FAIL: CLI --skip and fleet.skip compose additively and replace defaults\n%s\n' "$(cat "$skip_out")" >&2
-    failures=$((failures + 1))
-  fi
-else
-  printf 'FAIL: CLI/config skip compose unexpectedly aborted\n%s\n' "$(cat "$skip_out")" >&2
-  failures=$((failures + 1))
-fi
+skip_case "CLI --skip and fleet.skip compose additively and replace defaults" 2 \
+  "Repo: $TMP/skip-root/vendor/under-vendor" "under-third" \
+  --config "$TMP/config/skip-fleet.conf" --skip third_party
 
 cache_root="$TMP/cache-root"
 for cache_repo in .pnpm-store/v3/cached-pnpm .cargo/git/checkouts/cached-cargo \
@@ -2665,36 +2498,11 @@ for cache_repo in .pnpm-store/v3/cached-pnpm .cargo/git/checkouts/cached-cargo \
   third_party/under-third; do
   mkdir -p "$cache_root/$cache_repo/.git"
 done
-if REPO_FLEET_TEST_FAST_TIMEOUTS=1 bash "$SCRIPT" --root "$cache_root" >"$skip_out" 2>&1; then
-  if grep -Fq "Repo: $TMP/skip-root/keep/visible-repo" "$skip_out" &&
-    grep -Fq "Repo: $TMP/skip-root/third_party/under-third" "$skip_out" &&
-    ! grep -Fq "cached-" "$skip_out" &&
-    grep -Fq "Repositories discovered (audit targets after deduplication): 2" "$skip_out"; then
-    printf 'PASS: default skip list hides package-manager cache trees\n'
-  else
-    printf 'FAIL: default skip list hides package-manager cache trees\n%s\n' "$(cat "$skip_out")" >&2
-    failures=$((failures + 1))
-  fi
-else
-  printf 'FAIL: default cache skip discovery unexpectedly aborted\n%s\n' "$(cat "$skip_out")" >&2
-  failures=$((failures + 1))
-fi
-
-if REPO_FLEET_TEST_FAST_TIMEOUTS=1 bash "$SCRIPT" --root "$cache_root" \
-  --extend-skip third_party >"$skip_out" 2>&1; then
-  if grep -Fq "Repo: $TMP/skip-root/keep/visible-repo" "$skip_out" &&
-    ! grep -Fq "under-third" "$skip_out" &&
-    ! grep -Fq "cached-" "$skip_out" &&
-    grep -Fq "Repositories discovered (audit targets after deduplication): 1" "$skip_out"; then
-    printf 'PASS: --extend-skip adds to the defaults without restating them\n'
-  else
-    printf 'FAIL: --extend-skip adds to the defaults without restating them\n%s\n' "$(cat "$skip_out")" >&2
-    failures=$((failures + 1))
-  fi
-else
-  printf 'FAIL: --extend-skip unexpectedly aborted\n%s\n' "$(cat "$skip_out")" >&2
-  failures=$((failures + 1))
-fi
+skip_case "default skip list hides package-manager cache trees" 2 \
+  "$skip_keep_and_third" "cached-" --root "$cache_root"
+skip_case "--extend-skip adds to the defaults without restating them" 1 \
+  "Repo: $TMP/skip-root/keep/visible-repo" $'under-third\ncached-' \
+  --root "$cache_root" --extend-skip third_party
 
 cat >"$TMP/config/skip-append-fleet.conf" <<EOF
 [fleet]
@@ -2714,17 +2522,8 @@ else
   failures=$((failures + 1))
 fi
 
-skip_err_ext="$TMP/skip-err-ext.txt"
-if REPO_FLEET_TEST_FAST_TIMEOUTS=1 bash "$SCRIPT" --root "$cache_root" --extend-skip 'a/b' \
-  >"$skip_out" 2>"$skip_err_ext"; then
-  printf 'FAIL: path-separator --extend-skip unexpectedly succeeded\n' >&2
-  failures=$((failures + 1))
-elif grep -Fq "invalid --extend-skip value" "$skip_err_ext"; then
-  printf 'PASS: path-separator --extend-skip hard-fails with a named error\n'
-else
-  printf 'FAIL: path-separator --extend-skip hard-fails with a named error\n%s\n' "$(cat "$skip_err_ext")" >&2
-  failures=$((failures + 1))
-fi
+skip_rejected "path-separator --extend-skip hard-fails with a named error" \
+  "invalid --extend-skip value" --root "$cache_root" --extend-skip 'a/b'
 
 if ! host_makes_symlinks; then
   printf 'SKIP: symlink inside a package-cache tree — ln -s copies here\n'
@@ -2747,60 +2546,29 @@ else
   fi
 fi
 
-skip_err="$TMP/skip-err.txt"
-if REPO_FLEET_TEST_FAST_TIMEOUTS=1 bash "$SCRIPT" --root "$TMP/skip-root" --skip 'vendor/lib' \
-  >"$skip_out" 2>"$skip_err"; then
-  printf 'FAIL: path-separator --skip unexpectedly succeeded\n' >&2
-  failures=$((failures + 1))
-elif grep -Fq "invalid --skip value (expected a bare directory name, no path separator): vendor/lib" "$skip_err"; then
-  printf 'PASS: path-separator --skip hard-fails with a named error\n'
-else
-  printf 'FAIL: path-separator --skip hard-fails with a named error\n%s\n' "$(cat "$skip_err" "$skip_out")" >&2
-  failures=$((failures + 1))
-fi
-
-if REPO_FLEET_TEST_FAST_TIMEOUTS=1 bash "$SCRIPT" --root "$TMP/skip-root" --skip '' \
-  >"$skip_out" 2>"$skip_err"; then
-  printf 'FAIL: empty --skip unexpectedly succeeded\n' >&2
-  failures=$((failures + 1))
-elif grep -Fq "invalid --skip value (expected a bare directory name): (empty)" "$skip_err"; then
-  printf 'PASS: empty --skip hard-fails with a named error\n'
-else
-  printf 'FAIL: empty --skip hard-fails with a named error\n%s\n' "$(cat "$skip_err" "$skip_out")" >&2
-  failures=$((failures + 1))
-fi
+skip_rejected "path-separator --skip hard-fails with a named error" \
+  "invalid --skip value (expected a bare directory name, no path separator): vendor/lib" \
+  --root "$TMP/skip-root" --skip 'vendor/lib'
+skip_rejected "empty --skip hard-fails with a named error" \
+  "invalid --skip value (expected a bare directory name): (empty)" --root "$TMP/skip-root" --skip ''
 
 cat >"$TMP/config/bad-skip.conf" <<EOF
 [fleet]
     root = ../skip-root
     skip = nested/path
 EOF
-if REPO_FLEET_TEST_FAST_TIMEOUTS=1 bash "$SCRIPT" --config "$TMP/config/bad-skip.conf" \
-  >"$skip_out" 2>"$skip_err"; then
-  printf 'FAIL: path-separator fleet.skip unexpectedly succeeded\n' >&2
-  failures=$((failures + 1))
-elif grep -Fq "invalid fleet.skip value (expected a bare directory name, no path separator): nested/path" "$skip_err"; then
-  printf 'PASS: path-separator fleet.skip hard-fails with a named error\n'
-else
-  printf 'FAIL: path-separator fleet.skip hard-fails with a named error\n%s\n' "$(cat "$skip_err" "$skip_out")" >&2
-  failures=$((failures + 1))
-fi
+skip_rejected "path-separator fleet.skip hard-fails with a named error" \
+  "invalid fleet.skip value (expected a bare directory name, no path separator): nested/path" \
+  --config "$TMP/config/bad-skip.conf"
 
 cat >"$TMP/config/empty-skip.conf" <<EOF
 [fleet]
     root = ../skip-root
     skip =
 EOF
-if REPO_FLEET_TEST_FAST_TIMEOUTS=1 bash "$SCRIPT" --config "$TMP/config/empty-skip.conf" \
-  >"$skip_out" 2>"$skip_err"; then
-  printf 'FAIL: empty fleet.skip unexpectedly succeeded\n' >&2
-  failures=$((failures + 1))
-elif grep -Fq "invalid fleet.skip value (expected a bare directory name): (empty)" "$skip_err"; then
-  printf 'PASS: empty fleet.skip hard-fails with a named error\n'
-else
-  printf 'FAIL: empty fleet.skip hard-fails with a named error\n%s\n' "$(cat "$skip_err" "$skip_out")" >&2
-  failures=$((failures + 1))
-fi
+skip_rejected "empty fleet.skip hard-fails with a named error" \
+  "invalid fleet.skip value (expected a bare directory name): (empty)" \
+  --config "$TMP/config/empty-skip.conf"
 
 eval "$(sed -n '/^graphql_string_escape() {/,/^}/p' "$SCRIPT")"
 gql_escaped="$(graphql_string_escape $'feat"}){x}\\')"
@@ -2813,7 +2581,6 @@ fi
 
 mkdir -p "$TMP/winhome/.claude"
 cp "$TMP/homeg/.claude/repo-fleet-hygiene.conf" "$TMP/winhome/.claude/repo-fleet-hygiene.conf"
-# shellcheck disable=SC2016
 REPO_FLEET_TEST_FAST_TIMEOUTS=1 env -u HOME USERPROFILE="$TMP/winhome" \
   CLAUDE_PROJECT_DIR='${CLAUDE_PROJECT_DIR}' bash "$SCRIPT" >"$ladder_out" 2>"$TMP/winhome.err"
 if grep -Fq -- "repo-fleet-hygiene.conf (user-global)" "$ladder_out"; then

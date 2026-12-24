@@ -659,7 +659,7 @@ assert_contains "case-20: displayed pair shows the CR as ?" "$out" "frontend-des
 assert_jq "case-20: JSON pair keeps the CR and is labeled heuristic" "$OUTPUT_JSON_PATH" \
   '.[0].renames == [{from: "frontend-design\r", to: "frontend-designer", marketplace: "mk", source: "heuristic"}]'
 
-defs=$(sed -n "/^JQ_DEFS='/,/'\$/p" "$SCRIPT")
+defs=$(<"$SCRIPT_DIR/plugin-catalog.jq")
 unbound=""
 while IFS= read -r var; do
   [[ -z "$var" ]] && continue
@@ -667,7 +667,7 @@ while IFS= read -r var; do
     unbound+="$var "
   fi
 done < <(grep -oE '\$[A-Za-z_]+' <<<"$defs" | sort -u)
-assert_eq "case-21: JQ_DEFS names no unbound variable" "" "$unbound"
+assert_eq "case-21: plugin-catalog.jq names no unbound variable" "" "$unbound"
 
 case_dir=$(make_fixture_dir)
 write_settings "$case_dir/settings.json" '{"enabledPlugins": {"a@mk": true}}'
@@ -788,7 +788,6 @@ write_fixture "$case_dir/fixtures" mkt '{
 }'
 OUTPUT_JSON_PATH="$case_dir/findings.json"
 exit_code=0
-# shellcheck disable=SC2016 # $1..$4 belong to the inner bash -c, not this shell
 out=$(timeout 15 bash -c 'NO_COLOR=1 CLAUDE_SETTINGS_FILE="$1" SETTINGS_AUDIT_FIXTURE_DIR="$2" SETTINGS_AUDIT_OUTPUT_JSON="$3" bash "$4"' \
   _ "$case_dir/settings.json" "$case_dir/fixtures" "$OUTPUT_JSON_PATH" "$SCRIPT" 2>&1) || exit_code=$?
 assert_exit "case-28: a cycle finishes with the orphan exit" 1 "$exit_code"

@@ -4,7 +4,7 @@ How `/toolchain:check` and `/toolchain:lint` resolve the per-ecosystem build/tes
 command surface. Both skills read this one document; neither bakes its own table.
 
 Implements the ecosystem-commands contract "Resolution ladder (plugin behavior)":
-<https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/ecosystem-commands/README.md>.
+<https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/lib/references/ecosystem-commands.md>.
 
 ## The command surface
 
@@ -36,18 +36,42 @@ needs beyond its tool on `PATH`, each entry a `name`, a read-only `probe`, an op
 `anchor`), `<project-dir>` (each root from `project-discovery`), `$REPO_ROOT`
 (`git rev-parse --show-toplevel`).
 
+## Org layer
+
+The organization's record is a rung-1 layer between user-global and team. This plugin's
+`reference/ecosystem-org-record.sh` finds it. Run it with `bash`, before the first resolution, as
+`reference/ecosystem-org-record.sh --root "$REPO_ROOT"`: it prints one row for each record that applies to
+the repository, `<ecosystem>`, the file to read, and the name to cite, separated by tabs. A key the
+team file or the personal override sets wins over the org record, a list is replaced whole, and every
+key they leave out comes from the org record. `notes` is the exception, because it is prose that a
+later layer would hide: read the `notes` of every layer, and where two contradict, follow the later one.
+
+- **Look for the record no other way.** The script decides which repository may supply commands. An
+  `<ecosystem>.org.yaml` in the consuming repository is not read.
+- **Exit 3 is no org layer:** say nothing. Exit 4 means that the repository names a standards
+  repository that cannot be read: put the printed line below the table and go on without the layer.
+- **An `assumed:` line cites the row's third column** and the line number in that file.
+
+- A layer that does not parse is reported and read as absent; the layers that parse still resolve.
+- Nothing here writes the org record. A difference goes in `<ecosystem>.yaml`, which then holds only
+  the keys that differ.
+- For `/toolchain:check --propose-records`, an org record alone does not stop a draft. The draft holds
+  only the keys the org record leaves out, and the script refuses any other: pass `write` no
+  `--glob` when the org record sets `globs`.
+  An ecosystem whose `assumed:` lines all cite the org record needs no draft.
+
 ## Covered ecosystems
 
 No closed list decides which ecosystem ids a run accepts. An id is **covered** when any of these
 holds:
 
-- **Recorded.** A `<id>.yaml` or `<id>.local.yaml` exists at any rung-1 layer (user-global, team
-  or personal override), whatever the id.
+- **Recorded.** A `<id>.yaml` or `<id>.local.yaml` exists at a rung-1 layer (user-global, team or
+  personal override), or the "Org layer" script printed a row for the id, whatever the id.
 - **Stated.** The repository's own instructions (the files "Unattended runs" lists under
   Stated) name a command for the id. Its globs are the file types that command checks.
 - **Inferred this run.** Rung 2 inferred a command surface for the id from the repo's build files
-  in this run. In a repository with no ecosystem record of its own (none at the team or personal
-  layer; a user-global record does not count), a changed file's own language or format, read from
+  in this run. In a repository with no ecosystem record of its own (none at the org, team or
+  personal layer; a user-global record does not count), a changed file's own language or format, read from
   its extension, also infers its id, with that type's extensions as its globs. The report names each inferred id with the globs inferred for it, on one line per
   id: `Inferred <id>: globs <glob>, <glob>`.
 
@@ -55,14 +79,14 @@ Name a stated or inferred id by the id the skills' aliases resolve to where one 
 `python`, `typescript` for a JavaScript or TypeScript package, `bash` for shell, `powershell`,
 `markdown`, `go`), else by the language or format's lowercase kebab-case name. The plugin ships no
 ecosystem file, so no id is covered unless it is recorded, stated or inferred. Once a repository
-records any ecosystem of its own (at the team or personal layer), a file type no layer records,
+records any ecosystem of its own (at the org, team or personal layer), a file type no layer records,
 nothing states and no build file implies is outside every ecosystem.
 
 Before detection, `all` or an ecosystem filter, look for build files of ecosystems that are not
 recorded (a `Cargo.toml`, a `pyproject.toml`, a `package.json`) and run rung 2 for each id they
 point to. Add each stated id, and in a repository with no ecosystem record of its own (none at
-the team or personal layer), each id a changed file's type infers. So a stated or inferred id joins the set before any glob is matched or any filter is
-checked.
+the org, team or personal layer), each id a changed file's type infers. So a stated or inferred id
+joins the set before any glob is matched or any filter is checked.
 Detection, `all`, an ecosystem filter and the files-outside-every-ecosystem rule all read this set.
 An unattended run takes only the id and its globs from this pass, offers nothing, and resolves the
 id's commands by "Unattended runs" below.
@@ -80,6 +104,7 @@ order; stop at the first rung that yields it:
    in the consuming repo. Layer additively, **per key**, in this order. A later layer overrides
    earlier layers key-by-key and never replaces the base wholesale:
    `~/.claude/ecosystems/<ecosystem>.yaml` (user-global) →
+   the org record (when "Org layer" finds one) →
    `docs/conventions/ecosystems/<ecosystem>.yaml` (team) →
    `docs/conventions/ecosystems/<ecosystem>.local.yaml` (personal override). Use the resolved
    values. A team or personal file absent there is read from the legacy `.claude/ecosystems/`;
@@ -148,7 +173,7 @@ in this order, stopping at the first that yields it:
    as found with no flag added: a manifest script (`package.json` `scripts.test`, run through the
    package manager its lockfile names, `npm` with no lockfile), a task-runner target (a `Makefile`
    target, a `justfile` recipe), or the build tool's own verb on a named entry point
-   (`dotnet build Cart.sln`, `cargo build` beside the one `Cargo.toml`). A lockfile counts only <!-- portability-ok: R6 kept-adapter ecosystem id alias and lockfile inference rule -->
+   (`dotnet build Cart.sln`, `cargo build` beside the one `Cargo.toml`, `cargo clippy` for its `check-cmd`). A lockfile counts only <!-- portability-ok: R6 kept-adapter ecosystem id alias and lockfile inference rule -->
    when it is present and `git ls-files` lists it, so an untracked lockfile names no package
    manager. Outside a git repository, or when git cannot list the files, every lockfile present
    counts.

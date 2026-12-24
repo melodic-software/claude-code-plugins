@@ -7,7 +7,7 @@ BeforeAll {
 
 Describe 'Read-HistoryJsonl' -Tag 'lib' {
     BeforeEach {
-        $script:tmpDir = New-MachineHealthTempDir -Prefix 'machine-health-history'
+        $script:tmpDir = Initialize-MachineHealthTempDir -Prefix 'machine-health-history'
         $script:historyPath = Join-Path $script:tmpDir 'history.jsonl'
     }
 
@@ -27,9 +27,12 @@ Describe 'Read-HistoryJsonl' -Tag 'lib' {
             @($result).Count | Should -Be 0
         }
 
-        It 'does not throw when the path is unreadable-shaped' {
-            { Read-HistoryJsonl -Path (Join-Path $script:tmpDir 'does-not-exist.jsonl') } |
-                Should -Not -Throw
+        It 'warns and returns nothing when the path is a directory' {
+            New-Item -ItemType Directory -Path $script:historyPath -Force | Out-Null
+            $result = Read-HistoryJsonl -Path $script:historyPath `
+                -WarningVariable warnings -WarningAction SilentlyContinue
+            @($result).Count | Should -Be 0
+            "$warnings" | Should -Match 'unable to read'
         }
     }
 

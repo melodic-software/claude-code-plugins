@@ -12,7 +12,7 @@ Each `Baseline:` line links the live compat entry; never copy version numbers fr
 Contents: `content-grid-with-breakouts`, `intrinsic-grid`, `subgrid-rows-shared-across-cards`,
 `sidebar-that-wraps-on-its-own`, `container-queries-with-container-units`,
 `stack-layers-with-grid`, `table-with-fixed-columns`, `safe-alignment`,
-`overflow-clip-over-hidden`.
+`vertical-centering-with-align-content`, `overflow-clip-over-hidden`.
 
 ## Content grid with breakouts: `content-grid-with-breakouts`
 
@@ -286,6 +286,21 @@ Rules:
 - It works on every `align-*`, `justify-*` and `place-*` property.
 - Auto margins on the item center it the same way and are safe wherever flexbox works:
   `push-one-item-away-with-an-auto-margin` (`spacing-and-shape.md`).
+
+## Vertical centering with `align-content`: `vertical-centering-with-align-content`
+
+Why: `align-content` works on a block container, so its content centers without a wrapper and its
+children keep normal flow.
+
+Baseline: [`align-content`](https://developer.mozilla.org/en-US/docs/Web/CSS/align-content#browser_compatibility).
+
+Use it for a hero, an empty state or a panel whose content sits in the middle of a minimum height:
+set `align-content: center` on the element that has the `min-block-size`.
+
+Rules:
+
+- It needs block size to spare; without `min-block-size` nothing moves.
+- It makes the block a block formatting context, so child margins no longer collapse through it.
 
 ## `overflow: clip` over `hidden`: `overflow-clip-over-hidden`
 

@@ -1,5 +1,3 @@
-"""Comment body renderers and text normalization helpers for merge escalations."""
-
 from __future__ import annotations
 
 from typing import Any
@@ -20,10 +18,6 @@ def _first_line(text: Any) -> str:
 
 
 def _floor_held(risk: diff_risk.RiskResult) -> bool:
-    """Whether the HIGH floor or a trust gate holds the pull request: a
-    `high-path:` reason for a floor or configured path, or a `trust-gate:`
-    one. An unsafe path scores HIGH with the floor off, so it is not a floor
-    hold."""
     return any(
         r.severity is diff_risk.Risk.HIGH
         and r.code.startswith(("high-", diff_risk.TRUST_GATE_PREFIX))
@@ -33,25 +27,25 @@ def _floor_held(risk: diff_risk.RiskResult) -> bool:
 
 
 def _marker_lines(text: Any) -> list[str]:
-    """The first two lines, where a lane comment carries its markers."""
     return [line.rstrip() for line in str(text or "").split("\n", 2)[:2]]
 
 
 def _normalized(text: Any) -> str:
-    """A comment body as compared for "unchanged": GitHub can return it with
-    CRLF endings or trailing whitespace, which must not read as a change."""
     lines = str(text or "").replace("\r\n", "\n").split("\n")
     return "\n".join(line.rstrip() for line in lines).rstrip()
 
 
 def risk_comment_body(risk: diff_risk.RiskResult, head: str) -> str:
-    """The reasons comment: a function of the score, the reasons and the head
-    only, so an unchanged assessment renders the same body."""
+    held = diff_risk.holding(risk)
     wait = (
         "A floor path holds it: a human merges it in person, never an agent or a lane."
         if _floor_held(risk)
         else "This pull request waits for one."
-        if diff_risk.person_reasons(diff_risk.holding(risk))
+        if diff_risk.person_reasons(held)
+        else f"No lane clears `{diff_risk.LIMIT_UNREADABLE_CODE}`: correct the setting "
+        "it names in a separate pull request. The lanes clear any other holding "
+        "reason (a size reason holds nothing); pr-merge judges it again each run."
+        if any(r.code == diff_risk.LIMIT_UNREADABLE_CODE for r in held)
         else "The lanes clear its holding reasons (a size reason holds nothing); "
         "pr-merge judges it again each run."
     )
@@ -71,8 +65,6 @@ def risk_comment_body(risk: diff_risk.RiskResult, head: str) -> str:
 
 
 def risk_cleared_body(head: str) -> str:
-    """The reasons comment once the head's score no longer holds it: a refusal there later
-    renders a different body, so its time starts then, not at the old one."""
     return "\n".join(
         [
             RISK_MARKER,
@@ -83,8 +75,6 @@ def risk_cleared_body(head: str) -> str:
 
 
 def verify_escalation_body(refusal: str, head: str) -> str:
-    """The needs-human comment for a verifier refusal: a function of the
-    refusal and the head only, so a rerun renders the same body."""
     return "\n".join(
         [
             VERIFY_ESCALATION_MARKER,
@@ -96,9 +86,6 @@ def verify_escalation_body(refusal: str, head: str) -> str:
 
 
 def major_escalation_body(majors: str, head: str) -> str:
-    """The needs-human comment for a Dependabot major update held under
-    `merge.dependabot.majors: hold`: a function of the updates and the head
-    only, so a rerun renders the same body."""
     return "\n".join(
         [
             ATTEND_QUEUE_MARKER,
@@ -117,9 +104,6 @@ def major_escalation_body(majors: str, head: str) -> str:
 def shared_copy_escalation_body(
     reason: str, sources: list[str], branch: str, merge_base: str, head: str
 ) -> str:
-    """The needs-human comment for a pull request whose carried shared-copy
-    canonicals changed on the base: a function of its arguments only, so a
-    rerun at the same head renders the same body."""
     names = ", ".join("`" + s.replace("`", "'") + "`" for s in sources)
     return "\n".join(
         [

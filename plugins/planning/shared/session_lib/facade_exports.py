@@ -1,5 +1,3 @@
-"""Export table populating the session.py compatibility facade."""
-
 from __future__ import annotations
 
 import hashlib
@@ -62,7 +60,6 @@ _PUBLIC_VALIDATION_NAMES = (
 
 
 def build_public_exports() -> dict[str, Any]:
-    """Assemble every constant, helper, and module reference re-exported by session.py."""
     exports: dict[str, Any] = {
         "hashlib": hashlib,
         "zipfile": zipfile,

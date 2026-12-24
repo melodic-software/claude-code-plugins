@@ -8,7 +8,7 @@ import {
   spawnAsync,
 } from "@melodic/video-digestion/shared/process";
 
-/** @typedef {import('@melodic/video-digestion/frames/models').FrameCandidate} FrameCandidate */
+/** @typedef {import('./models.js').FrameCandidate} FrameCandidate */
 
 const DEFAULT_SCALE_FILTER = "1280:-1";
 
@@ -36,8 +36,6 @@ export function formatElapsedMinutes(sec) {
 }
 
 /**
- * Extract PNG frames at explicit timestamps.
- *
  * @param {string} videoPath
  * @param {string} outputDir
  * @param {number[]} timestampsSec

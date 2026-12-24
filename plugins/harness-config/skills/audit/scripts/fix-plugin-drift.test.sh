@@ -412,7 +412,6 @@ jq_shim() {
   local dir="$1" action="$2" real
   real=$(command -v jq)
   mkdir -p "$dir"
-  # shellcheck disable=SC2016  # the shim's own source: these must stay literal
   {
     printf '#!/usr/bin/env bash\n'
     printf 'case "$*" in\n'
@@ -438,8 +437,7 @@ if [[ "$(trap -p INT)" == "trap -- '' SIGINT" ]]; then
   fi
 fi
 
-# run_signalled <case-dir> <signal> - an apply interrupted at that point.  # identifier, not prose # spellchecker:disable-line
-run_signalled() { # identifier, not prose # spellchecker:disable-line
+run_interrupted() {
   local case_dir="$1" sig="$2"
   guard_apply "$case_dir/settings.json"
   jq_shim "$case_dir/shim" "kill -$sig \"\$PPID\" 2>/dev/null"
@@ -451,8 +449,8 @@ run_signalled() { # identifier, not prose # spellchecker:disable-line
 }
 
 for sig_case in "15 TERM 143" "16 INT 130"; do
-  # shellcheck disable=SC2086  # three fixed fields, split on purpose
-  set -- $sig_case
+  read -ra sig_fields <<<"$sig_case"
+  set -- "${sig_fields[@]}"
   sig_name="$2"
   sig_rc="$3"
 
@@ -465,7 +463,7 @@ for sig_case in "15 TERM 143" "16 INT 130"; do
   seed_case "$case_dir"
 
   exit_code=0
-  out=$(run_signalled "$case_dir" "$sig_name") || exit_code=$? # identifier, not prose # spellchecker:disable-line
+  out=$(run_interrupted "$case_dir" "$sig_name") || exit_code=$?
 
   if [[ ! -e "$case_dir/fired" ]]; then
     skip "case-$1: SIG$sig_name during the apply" "the shim never fired, so the signal was never delivered"
@@ -587,7 +585,6 @@ case_dir=$(make_case)
 seed_case "$case_dir"
 printf '{"enabledPlugins":{"alpha@market1":true,"removed@market1":false,"other@market9":true}}\n' \
   >"$case_dir/concurrent.json"
-# shellcheck disable=SC2016  # the shim's own source: these must stay literal
 jq_shim "$case_dir/shim" 'cat "$SHIM_WRITE" >"$SHIM_TARGET"'
 
 exit_code=0
@@ -683,7 +680,6 @@ assert_contains "case-28: missing reason is named" "$out" "  - market4 (no reaso
 date_shim() {
   local dir="$1"
   mkdir -p "$dir"
-  # shellcheck disable=SC2016  # the shim's own source: these must stay literal
   {
     printf '#!/usr/bin/env bash\n'
     printf 'if [[ -n "${SHIM_SETTINGS:-}" ]]; then\n'
@@ -707,8 +703,8 @@ old_backup_intact() {
 }
 
 for backup_case in "29 quiet" "30 concurrent"; do
-  # shellcheck disable=SC2086  # two fixed fields, split on purpose
-  set -- $backup_case
+  read -ra backup_fields <<<"$backup_case"
+  set -- "${backup_fields[@]}"
   case_no="$1"
   run_kind="$2"
   for kind in file dir link; do

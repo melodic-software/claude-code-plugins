@@ -42,7 +42,7 @@ Remotes:
 
 Exit status:
   0  finished with no failed removal, or another cleanup/reap run holds the host lock
-  1  a removal, discovery self-check, or plugin-record verification failed
+  1  a removal, discovery self-check, plugin-record verification or the final summary failed
   2  bad arguments or a missing helper script
   3  refused because the 4-source in-use check (claude_code, codex, antigravity, processes) was incomplete
 EOF
@@ -53,6 +53,8 @@ lib_missing() {
   exit 2
 }
 
+# shellcheck source=lib/worktree-plugin.sh
+. "$SCRIPT_DIR/lib/worktree-plugin.sh" 2>/dev/null || lib_missing worktree-plugin.sh
 # shellcheck source=lib/worktree-verdicts.sh
 . "$SCRIPT_DIR/lib/worktree-verdicts.sh" 2>/dev/null || lib_missing worktree-verdicts.sh
 # shellcheck source=lib/worktree-facts.sh
@@ -61,8 +63,6 @@ lib_missing() {
 . "$SCRIPT_DIR/lib/worktree-holders.sh" 2>/dev/null || lib_missing worktree-holders.sh
 # shellcheck source=lib/worktree-reap-decide.sh
 . "$SCRIPT_DIR/lib/worktree-reap-decide.sh" 2>/dev/null || lib_missing worktree-reap-decide.sh
-# shellcheck source=lib/worktree-reap-facts.sh
-. "$SCRIPT_DIR/lib/worktree-reap-facts.sh" 2>/dev/null || lib_missing worktree-reap-facts.sh
 # shellcheck source=lib/worktree-recovery.sh
 . "$SCRIPT_DIR/lib/worktree-recovery.sh" 2>/dev/null || lib_missing worktree-recovery.sh
 # shellcheck source=lib/worktree-recovery-unregistered.sh
@@ -290,7 +290,7 @@ elif $use_log; then
 fi
 
 scripts="${WORKTREE_REAP_SCRIPTS:-$SCRIPT_DIR}"
-for s in lib/worktree-facts.sh ../lib/gh.sh landed-work.sh worktree-claim.sh worktree-root-resolve.sh worktree-include.sh worktree-held-files.sh; do
+for s in lib/worktree-facts.sh lib/gh.sh landed-work.sh worktree-claim.sh worktree-root-resolve.sh worktree-include.sh worktree-held-files.sh; do
   [[ -f "$scripts/$s" ]] || {
     printf '%s: source-control script %s not found under %s; refusing\n' "$PROG" "$s" "$scripts" >&2
     exit 2
@@ -456,7 +456,7 @@ else
   plugin_records_unreadable=true
 fi
 
-# shellcheck disable=SC2034 # DETAIL and held are populated/read by sourced lib/worktree-reap-facts.sh
+# shellcheck disable=SC2034 # outside-limit: only lib/worktree-reap-decide.sh, which this script sources, uses DETAIL
 declare -A FACT=() REGISTERED_PATHS=() DETAIL=() held=()
 set_fact() { FACT["$1|$3"]="$4"; }
 
@@ -539,14 +539,14 @@ for repo in "${repo_list[@]}"; do
   fi
 
   base="$(lane_repo_base "$repo")" || base=""
-  if [[ -n "$base" ]] && grep -qw down < <("${git_repo_cmd[@]}" show "$base:docs/conventions/workspace-environment.md" 2>/dev/null); then
+  if [[ -n "$base" ]] && lane_workspace_environment_down "$repo" "$base"; then
     keep_repo_worktrees workspace-down
     continue
   fi
 
   recovery_dir="$(recovery_dir "$repo" "$state_dir")"
   $dry_run || recovery_expire "$repo" "$recovery_dir" "$now"
-  lane_regen_args "$repo" "$base" "$SCRIPT_DIR/../lib/yaml-subset.awk"
+  lane_regen_args "$repo" "$base" "$SCRIPT_DIR/lib/yaml-subset.awk"
 
   declare -A gone=() own=() open_prs=()
   if $has_origin; then
@@ -838,7 +838,7 @@ for repo in "${repo_list[@]}"; do
           local res_file="$rm_res_dir/r.$idx"
           local rec_slug="" pre_fp="" guard_reason="" cur_touch=""
           [[ -f "$res_file" ]] && return 0
-          # shellcheck disable=SC1090
+          # shellcheck source=/dev/null
           if [[ ! -s "$rm_res_dir/rec.$idx.env" ]] || ! source "$rm_res_dir/rec.$idx.env" 2>/dev/null; then
             rm_result keep recovery-failed kept
             return 0

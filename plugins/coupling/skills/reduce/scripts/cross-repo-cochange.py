@@ -212,7 +212,9 @@ def candidate(row: dict[str, object], a: argparse.Namespace) -> dict[str, object
 
 
 def parse_args() -> argparse.Namespace:
-    ap = argparse.ArgumentParser(add_help=True)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("--ref")
     ap.add_argument("--repos-from")
     ap.add_argument("--since", default="90 days ago")

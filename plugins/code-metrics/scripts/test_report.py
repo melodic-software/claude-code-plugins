@@ -19,7 +19,7 @@ DEFAULTS = SCRIPT_DIR / "config-defaults.json"
 def run(
     *args: str, stdin: str | None = None, cwd: str | None = None
 ) -> subprocess.CompletedProcess:
-    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,
@@ -37,6 +37,41 @@ def write(directory: Path, name: str, content: str) -> str:
 
 def jsonl(rows: list[dict]) -> str:
     return "".join(json.dumps(row) + "\n" for row in rows)
+
+
+def assemble(run_rows, measure_rows, thresholds_, scope=None, excluded=None):
+    with tempfile.TemporaryDirectory() as tmp:
+        d = Path(tmp)
+        args = [
+            "assemble",
+            "--skill",
+            "audit-size",
+            "--scope",
+            write(
+                d,
+                "scope.json",
+                json.dumps(
+                    scope or {"mode": "paths", "base": None, "files": 2, "excluded": 0}
+                ),
+            ),
+            "--run",
+            write(d, "run.jsonl", jsonl(run_rows)),
+            "--measures",
+            write(d, "m.jsonl", jsonl(measure_rows)),
+            "--thresholds",
+            write(d, "t.json", json.dumps(thresholds_)),
+        ]
+        if excluded is not None:
+            args += ["--excluded", write(d, "x.jsonl", jsonl(excluded))]
+        result = run(*args)
+        assert result.returncode == 0, result.stderr
+        return json.loads(result.stdout)
+
+
+def rendered(doc: dict, *args: str) -> str:
+    result = run("render", *args, stdin=json.dumps(doc))
+    assert result.returncode == 0, result.stderr
+    return result.stdout
 
 
 class ThresholdsTests(unittest.TestCase):
@@ -69,35 +104,6 @@ class ThresholdsTests(unittest.TestCase):
 
 
 class AssembleTests(unittest.TestCase):
-    def assemble(self, run_rows, measure_rows, thresholds_, scope=None, excluded=None):
-        with tempfile.TemporaryDirectory() as tmp:
-            d = Path(tmp)
-            args = [
-                "assemble",
-                "--skill",
-                "audit-size",
-                "--scope",
-                write(
-                    d,
-                    "scope.json",
-                    json.dumps(
-                        scope
-                        or {"mode": "paths", "base": None, "files": 2, "excluded": 0}
-                    ),
-                ),
-                "--run",
-                write(d, "run.jsonl", jsonl(run_rows)),
-                "--measures",
-                write(d, "m.jsonl", jsonl(measure_rows)),
-                "--thresholds",
-                write(d, "t.json", json.dumps(thresholds_)),
-            ]
-            if excluded is not None:
-                args += ["--excluded", write(d, "x.jsonl", jsonl(excluded))]
-            result = run(*args)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            return json.loads(result.stdout)
-
     THRESHOLD: ClassVar[dict[str, object]] = {
         "measure": "file_lines",
         "value_key": "lines_non_blank",
@@ -108,7 +114,7 @@ class AssembleTests(unittest.TestCase):
     }
 
     def test_complete_document_with_over_reference_counts(self) -> None:
-        doc = self.assemble(
+        doc = assemble(
             [
                 {
                     "language": "python",
@@ -148,7 +154,7 @@ class AssembleTests(unittest.TestCase):
 
     def test_null_reference_counts_nothing_and_null_value_never_counts(self) -> None:
         threshold = dict(self.THRESHOLD, reference=None)
-        doc = self.assemble(
+        doc = assemble(
             [
                 {
                     "language": "python",
@@ -169,7 +175,7 @@ class AssembleTests(unittest.TestCase):
             [threshold],
         )
         self.assertEqual(doc["measures"][0]["over_reference"], [])
-        doc = self.assemble(
+        doc = assemble(
             [
                 {
                     "language": "python",
@@ -200,7 +206,7 @@ class AssembleTests(unittest.TestCase):
             "provenance": "t",
             "layer": "team",
         }
-        doc = self.assemble(
+        doc = assemble(
             [
                 {
                     "language": "python",
@@ -232,7 +238,7 @@ class AssembleTests(unittest.TestCase):
         self.assertEqual(doc["summary"]["functions"], 2)
 
     def test_functions_counts_distinct_functions_not_rows(self) -> None:
-        doc = self.assemble(
+        doc = assemble(
             [
                 {
                     "language": "python",
@@ -281,7 +287,7 @@ class AssembleTests(unittest.TestCase):
         self.assertEqual(doc["summary"]["files"], 2)
 
     def test_two_same_named_methods_count_as_two_functions(self) -> None:
-        doc = self.assemble(
+        doc = assemble(
             [
                 {
                     "language": "python",
@@ -342,7 +348,7 @@ class AssembleTests(unittest.TestCase):
                 "reason": "deferred",
             },
         ]
-        doc = self.assemble(
+        doc = assemble(
             run_rows,
             [
                 {
@@ -356,7 +362,7 @@ class AssembleTests(unittest.TestCase):
         )
         self.assertEqual(doc["status"], "partial")
         self.assertEqual(doc["unavailable"], ["bash/file_lines"])
-        doc = self.assemble(run_rows[1:], [], [])
+        doc = assemble(run_rows[1:], [], [])
         self.assertEqual(doc["status"], "empty")
 
     def test_a_run_whose_only_producing_row_is_partial_is_partial_not_empty(
@@ -378,7 +384,7 @@ class AssembleTests(unittest.TestCase):
                 "reason": "no function-level cyclomatic rows in scope for this language",
             },
         ]
-        doc = self.assemble(
+        doc = assemble(
             run_rows,
             [
                 {
@@ -395,7 +401,7 @@ class AssembleTests(unittest.TestCase):
         self.assertEqual(doc["unavailable"], [])
 
     def test_a_non_numeric_reference_never_compares_and_never_crashes(self) -> None:
-        doc = self.assemble(
+        doc = assemble(
             [
                 {
                     "language": "python",
@@ -428,7 +434,7 @@ class AssembleTests(unittest.TestCase):
         self.assertEqual(doc["measures"][0]["over_reference"], [])
 
     def test_not_applicable_rows_do_not_withhold_complete(self) -> None:
-        doc = self.assemble(
+        doc = assemble(
             [
                 {
                     "language": "python",
@@ -456,7 +462,7 @@ class AssembleTests(unittest.TestCase):
             [],
         )
         self.assertEqual(doc["status"], "complete")
-        doc = self.assemble(
+        doc = assemble(
             [
                 {
                     "language": "python",
@@ -540,18 +546,17 @@ class RenderTests(unittest.TestCase):
             "excluded": [],
             "unavailable": [],
         }
-        result = run("render", stdin=json.dumps(doc))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Measured nothing", result.stdout)
-        self.assertIn("## Coverage of this run", result.stdout)
+        out = rendered(doc)
+        self.assertIn("Measured nothing", out)
+        self.assertIn("## Coverage of this run", out)
         self.assertIn(
             "| * | * |  | not-applicable | no measurable files in scope |",
-            result.stdout,
+            out,
         )
-        headline = result.stdout.splitlines()[2]
+        headline = out.splitlines()[2]
         self.assertIn("against `abc`", headline)
         self.assertIn("pass paths or `--all` to widen the scope", headline)
-        self.assertNotIn("Functions:", result.stdout)
+        self.assertNotIn("Functions:", out)
 
     def test_an_empty_all_scope_carries_no_widening_hint(self) -> None:
         doc = {
@@ -566,8 +571,8 @@ class RenderTests(unittest.TestCase):
             "excluded": [],
             "unavailable": [],
         }
-        result = run("render", stdin=json.dumps(doc))
-        self.assertNotIn("widen the scope", result.stdout)
+        out = rendered(doc)
+        self.assertNotIn("widen the scope", out)
 
     def _size_doc(self, rows: list[dict]) -> dict:
         return {
@@ -623,8 +628,8 @@ class RenderTests(unittest.TestCase):
                 "over_reference": [],
             },
         ]
-        result = run("render", stdin=json.dumps(self._size_doc(rows)))
-        measures_section = result.stdout.split("## Measures", 1)[1]
+        out = rendered(self._size_doc(rows))
+        measures_section = out.split("## Measures", 1)[1]
         table = [
             line for line in measures_section.splitlines() if line.startswith("| ")
         ]
@@ -662,54 +667,41 @@ class RenderTests(unittest.TestCase):
             },
         ]
         doc["summary"] = {"files": 2, "functions": 2, "over_reference": {}}
-        result = run("render", stdin=json.dumps(doc))
-        self.assertLess(
-            result.stdout.index("| b.py |"), result.stdout.index("| a.py |")
-        )
-        self.assertIn("Files: 2. Functions: 2. Over reference: none.", result.stdout)
+        out = rendered(doc)
+        self.assertLess(out.index("| b.py |"), out.index("| a.py |"))
+        self.assertIn("Files: 2. Functions: 2. Over reference: none.", out)
 
     def test_a_language_row_sorts_among_file_rows_that_tie_on_the_value(self) -> None:
-        doc = self._size_doc([])
-        doc["skill"] = "audit-type-debt"
-        doc["thresholds"] = [
-            {
-                "measure": "type_coverage",
-                "value_key": "type_coverage_pct",
-                "direction": "below",
-                "reference": None,
-                "provenance": "p",
-                "layer": "bundled default",
-            }
-        ]
         values = {
             "any_expressions": 0,
             "expressions_total": 13,
             "type_coverage_pct": 100.0,
         }
-        doc["measures"] = [
-            {
-                "file": None,
-                "function": None,
-                "language": "python",
-                "values": values,
-                "labels": ["language-total"],
-                "over_reference": [],
-            },
-            {
-                "file": "a.py",
-                "function": None,
-                "language": "python",
-                "values": values,
-                "labels": [],
-                "over_reference": [],
-            },
-        ]
+        doc = self._type_debt_doc(
+            [
+                {
+                    "file": None,
+                    "function": None,
+                    "language": "python",
+                    "values": values,
+                    "labels": ["language-total"],
+                    "over_reference": [],
+                },
+                {
+                    "file": "a.py",
+                    "function": None,
+                    "language": "python",
+                    "values": values,
+                    "labels": [],
+                    "over_reference": [],
+                },
+            ]
+        )
         doc["summary"] = {"files": 1, "functions": 0, "over_reference": {}}
-        result = run("render", stdin=json.dumps(doc))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("| a.py |", result.stdout)
-        self.assertIn("language-total", result.stdout)
-        self.assertIn("Files: 1. Over reference: none.", result.stdout)
+        out = rendered(doc)
+        self.assertIn("| a.py |", out)
+        self.assertIn("language-total", out)
+        self.assertIn("Files: 1. Over reference: none.", out)
 
     def _type_debt_doc(self, measures: list[dict]) -> dict:
         doc = self._size_doc([])
@@ -746,10 +738,9 @@ class RenderTests(unittest.TestCase):
                 )
             ]
         )
-        result = run("render", stdin=json.dumps(doc))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.count("| language-total |"), 2)
-        self.assertNotIn("mypy-report, type-coverage", result.stdout)
+        out = rendered(doc)
+        self.assertEqual(out.count("| language-total |"), 2)
+        self.assertNotIn("mypy-report, type-coverage", out)
 
     def test_the_language_row_leads_and_survives_the_row_cap(self) -> None:
         rows = [
@@ -774,13 +765,10 @@ class RenderTests(unittest.TestCase):
             }
         )
         doc = self._type_debt_doc(rows)
-        result = run("render", stdin=json.dumps(doc))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("| language-total |", result.stdout)
-        self.assertIn("more rows", result.stdout)
-        table_lines = [
-            line for line in result.stdout.splitlines() if "| python |" in line
-        ]
+        out = rendered(doc)
+        self.assertIn("| language-total |", out)
+        self.assertIn("more rows", out)
+        table_lines = [line for line in out.splitlines() if "| python |" in line]
         self.assertIn("language-total", table_lines[0])
 
     def test_the_row_cap_names_the_key_it_kept_the_top_rows_by(self) -> None:
@@ -794,15 +782,15 @@ class RenderTests(unittest.TestCase):
             }
             for i in range(250)
         ]
-        result = run("render", stdin=json.dumps(self._size_doc(rows)))
+        out = rendered(self._size_doc(rows))
         self.assertIn(
             "230 more rows; re-run with --json for the full document; the 20 shown "
             "are those over a reference first, then the top by lines_non_blank",
-            result.stdout,
+            out,
         )
-        self.assertIn("| f0249.md |", result.stdout)
-        self.assertNotIn("| f0229.md |", result.stdout)
-        self.assertIn("Files: 250. Over reference: none.", result.stdout)
+        self.assertIn("| f0249.md |", out)
+        self.assertNotIn("| f0229.md |", out)
+        self.assertIn("Files: 250. Over reference: none.", out)
 
     def test_measures_table_lists_value_keys_and_over_reference(self) -> None:
         doc = {
@@ -844,20 +832,16 @@ class RenderTests(unittest.TestCase):
             "excluded": [],
             "unavailable": [],
         }
-        result = run("render", stdin=json.dumps(doc))
+        out = rendered(doc)
         self.assertIn(
             "| File | Function | Language | Labels | lines_total | lines_non_blank | Over reference |",
-            result.stdout,
+            out,
         )
-        self.assertIn("| a.py |  | python |  | 12 | 11 | file_lines |", result.stdout)
-        self.assertIn("never a bar", result.stdout)
-        self.assertIn("Over reference: file_lines 1.", result.stdout)
+        self.assertIn("| a.py |  | python |  | 12 | 11 | file_lines |", out)
+        self.assertIn("never a bar", out)
+        self.assertIn("Over reference: file_lines 1.", out)
 
     def test_capped_coverage_table_leads_with_the_highest_crap_function(self) -> None:
-        """In the capped table the first function row is the highest CRAP in scope,
-        function rows with a null CRAP follow, and file rows come after them, least
-        covered first with a null percentage last, whatever the file names sort to."""
-
         def function_row(file: str, name: str, crap, cov, line: int = 1) -> dict:
             return {
                 "file": file,
@@ -910,11 +894,10 @@ class RenderTests(unittest.TestCase):
             "excluded": [],
             "unavailable": [],
         }
-        result = run("render", stdin=json.dumps(doc))
-        self.assertEqual(result.returncode, 0, result.stderr)
+        out = rendered(doc)
         table = [
             line
-            for line in result.stdout.splitlines()
+            for line in out.splitlines()
             if line.startswith("| ") and not line.startswith("| File |")
         ]
         measure_rows = [line for line in table if line.startswith(("| zzz/", "| a/"))]
@@ -926,17 +909,15 @@ class RenderTests(unittest.TestCase):
             measure_rows[0],
         )
         self.assertIn(
-            "| 235 more rows; re-run with --json for the full document |", result.stdout
+            "| 235 more rows; re-run with --json for the full document |", out
         )
         self.assertIn("| 9 |", measure_rows[1])
-        self.assertNotIn("| zzz/join.py | empty |", result.stdout)
-        self.assertNotIn("| zzz/c.py |", result.stdout)
+        self.assertNotIn("| zzz/join.py | empty |", out)
+        self.assertNotIn("| zzz/c.py |", out)
 
         doc["measures"] = [*files, null_crap, top]
-        result = run("render", stdin=json.dumps(doc))
-        rows = [
-            line for line in result.stdout.splitlines() if line.startswith("| zzz/")
-        ]
+        out = rendered(doc)
+        rows = [line for line in out.splitlines() if line.startswith("| zzz/")]
         self.assertEqual(
             [row.split(" | ")[0] + " | " + row.split(" | ")[1] for row in rows],
             [
@@ -973,12 +954,11 @@ class RenderTests(unittest.TestCase):
             ],
             unavailable=["typescript/cyclomatic"],
         )
-        result = run("render", stdin=json.dumps(complexity))
-        self.assertEqual(result.returncode, 0, result.stderr)
+        out = rendered(complexity)
         self.assertIn(
             "Exit 3: a collector ran and produced nothing parseable: "
             "typescript/cyclomatic (eslint-complexity 10.1.0).",
-            result.stdout,
+            out,
         )
         coverage = dict(
             base,
@@ -1004,17 +984,16 @@ class RenderTests(unittest.TestCase):
             ],
             unavailable=["typescript/crap"],
         )
-        result = run("render", stdin=json.dumps(coverage))
-        self.assertEqual(result.returncode, 0, result.stderr)
+        out = rendered(coverage)
         self.assertIn(
             "Exit 3: a collector ran and produced nothing parseable: "
             "typescript/crap (cyclomatic collector eslint-complexity 10.1.0 "
             "unavailable).",
-            result.stdout,
+            out,
         )
         clean = dict(base, skill="audit-size", status="empty", run=[], unavailable=[])
-        result = run("render", stdin=json.dumps(clean))
-        self.assertNotIn("Exit 3", result.stdout)
+        out = rendered(clean)
+        self.assertNotIn("Exit 3", out)
 
     def test_a_no_artifact_run_ends_with_the_first_artifact_pointer(self) -> None:
         base = {
@@ -1051,9 +1030,8 @@ class RenderTests(unittest.TestCase):
             ],
             unavailable=["python/coverage", "python/crap"],
         )
-        result = run("render", stdin=json.dumps(missing))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        last = result.stdout.rstrip("\n").splitlines()[-1]
+        out = rendered(missing)
+        last = out.rstrip("\n").splitlines()[-1]
         self.assertIn("No coverage artifact was found", last)
         self.assertIn('"Getting a first artifact" table', last)
         self.assertIn("this skill runs none of them", last)
@@ -1078,27 +1056,32 @@ class RenderTests(unittest.TestCase):
             ],
             unavailable=["python/coverage", "python/crap"],
         )
-        result = run("render", stdin=json.dumps(partial))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertNotIn("Getting a first artifact", result.stdout)
+        out = rendered(partial)
+        self.assertNotIn("Getting a first artifact", out)
 
 
-CLONE_ROW = {
-    "file": None,
-    "function": None,
-    "language": "bash",
-    "instances": [
-        {"file": "alpha/shared/u.sh", "start_line": 1, "end_line": 20},
-        {"file": "beta/shared/u.sh", "start_line": 1, "end_line": 20},
-    ],
-    "values": {"lines": 20, "tokens": 90},
-    "over_reference": [],
-}
+def clone_row(
+    language: str, first: str, second: str, lines: int, tokens: int = 90
+) -> dict:
+    return {
+        "file": None,
+        "function": None,
+        "language": language,
+        "instances": [
+            {"file": first, "start_line": 1, "end_line": lines},
+            {"file": second, "start_line": 1, "end_line": lines},
+        ],
+        "values": {"lines": lines, "tokens": tokens},
+        "over_reference": [],
+    }
+
+
+CLONE_ROW = clone_row("bash", "alpha/shared/u.sh", "beta/shared/u.sh", 20)
 
 
 class CloneGroupRowTests(unittest.TestCase):
     def test_assemble_sums_duplicated_lines_and_counts_instance_files(self) -> None:
-        doc = AssembleTests().assemble(
+        doc = assemble(
             [
                 {
                     "language": "bash",
@@ -1116,7 +1099,7 @@ class CloneGroupRowTests(unittest.TestCase):
         self.assertEqual(doc["summary"]["files"], 2)
 
     def test_summary_has_no_duplication_keys_without_clone_rows(self) -> None:
-        doc = AssembleTests().assemble([], [], [])
+        doc = assemble([], [], [])
         self.assertNotIn("duplicated_lines", doc["summary"])
 
     def test_render_shows_instances_and_the_duplicated_total(self) -> None:
@@ -1138,15 +1121,15 @@ class CloneGroupRowTests(unittest.TestCase):
             "excluded": [],
             "unavailable": [],
         }
-        result = run("render", stdin=json.dumps(doc))
+        out = rendered(doc)
         self.assertIn(
             "| alpha/shared/u.sh:1-20, beta/shared/u.sh:1-20 |  | bash |  | 20 | 90 |",
-            result.stdout,
+            out,
         )
-        self.assertIn("Duplicated lines: 20 in 1 clone group(s).", result.stdout)
+        self.assertIn("Duplicated lines: 20 in 1 clone group(s).", out)
 
     def test_resummarize_counts_every_file_a_replica_row_stands_for(self) -> None:
-        doc = AssembleTests().assemble(
+        doc = assemble(
             [],
             [
                 {
@@ -1173,7 +1156,7 @@ class CloneGroupRowTests(unittest.TestCase):
         self.assertEqual(out["summary"]["functions"], 1)
 
     def test_resummarize_recomputes_the_summary_after_rows_are_dropped(self) -> None:
-        doc = AssembleTests().assemble(
+        doc = assemble(
             [
                 {
                     "language": "bash",
@@ -1200,7 +1183,7 @@ class CloneGroupRowTests(unittest.TestCase):
     def test_excluded_only_files_are_counted_on_the_summary(self) -> None:
         kept = clone_row("bash", "alpha/live.sh", "beta/live.sh", 4)
         dropped = clone_row("bash", "alpha/shared/u.sh", "beta/shared/u.sh", 9)
-        doc = AssembleTests().assemble([], [kept], [])
+        doc = assemble([], [kept], [])
         doc["measures"] = [kept]
         doc["excluded"] = [
             {
@@ -1215,8 +1198,8 @@ class CloneGroupRowTests(unittest.TestCase):
         summary = json.loads(result.stdout)["summary"]
         self.assertEqual(summary["files"], 2)
         self.assertEqual(summary["files_excluded_only"], 2)
-        rendered = run("render", stdin=json.dumps(json.loads(result.stdout)))
-        self.assertIn("summary.files_excluded_only", rendered.stdout)
+        out = rendered(json.loads(result.stdout))
+        self.assertIn("summary.files_excluded_only", out)
 
     def test_render_counts_excluded_only_files_without_the_summary_field(self) -> None:
         kept = clone_row("bash", "alpha/live.sh", "beta/live.sh", 4)
@@ -1232,25 +1215,8 @@ class CloneGroupRowTests(unittest.TestCase):
             }
         ]
         self.assertNotIn("files_excluded_only", doc["summary"])
-        rendered = run("render", stdin=json.dumps(doc))
-        self.assertEqual(rendered.returncode, 0, rendered.stderr)
-        self.assertIn("so the 2 file(s) holding nothing but excluded", rendered.stdout)
-
-
-def clone_row(
-    language: str, first: str, second: str, lines: int, tokens: int = 90
-) -> dict:
-    return {
-        "file": None,
-        "function": None,
-        "language": language,
-        "instances": [
-            {"file": first, "start_line": 1, "end_line": lines},
-            {"file": second, "start_line": 1, "end_line": lines},
-        ],
-        "values": {"lines": lines, "tokens": tokens},
-        "over_reference": [],
-    }
+        out = rendered(doc)
+        self.assertIn("so the 2 file(s) holding nothing but excluded", out)
 
 
 def duplication_doc(measures: list[dict], **overrides: object) -> dict:
@@ -1345,18 +1311,13 @@ class DuplicationRollupTests(unittest.TestCase):
 
 
 class DuplicationRenderTests(unittest.TestCase):
-    def rendered(self, doc: dict, *args: str) -> str:
-        result = run("render", *args, stdin=json.dumps(doc))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        return result.stdout
-
     def test_clone_groups_render_largest_first(self) -> None:
         rows = [
             clone_row("bash", "a/small.sh", "b/small.sh", 5, 12),
             clone_row("bash", "a/big.sh", "b/big.sh", 20),
             clone_row("bash", "a/mid.sh", "b/mid.sh", 5, 40),
         ]
-        out = self.rendered(resummarized(duplication_doc(rows)))
+        out = rendered(resummarized(duplication_doc(rows)))
         self.assertLess(out.index("a/big.sh"), out.index("a/mid.sh"))
         self.assertLess(out.index("a/mid.sh"), out.index("a/small.sh"))
 
@@ -1364,23 +1325,23 @@ class DuplicationRenderTests(unittest.TestCase):
         rows = [clone_row("bash", "a/x/z/u.sh", "b/u.sh", 20)]
         doc = resummarized(duplication_doc(rows))
         self.assertIn("a/x/z", doc["summary"]["by_directory"])
-        out = self.rendered(doc)
+        out = rendered(doc)
         self.assertIn("## Rollup", out)
         self.assertIn("| bash | 1 | 20 |", out)
         self.assertIn("| . | 1 | 20 |", out)
         self.assertIn("| a/x | 1 | 20 |", out)
         self.assertNotIn("| a/x/z |", out)
-        self.assertIn("| a/x/z | 1 | 20 |", self.rendered(doc, "--rollup-depth", "3"))
+        self.assertIn("| a/x/z | 1 | 20 |", rendered(doc, "--rollup-depth", "3"))
 
     def test_the_summary_line_counts_files_with_clones(self) -> None:
         rows = [clone_row("bash", "a/u.sh", "b/u.sh", 20)]
-        out = self.rendered(resummarized(duplication_doc(rows)))
+        out = rendered(resummarized(duplication_doc(rows)))
         self.assertIn("\nFiles with clones: 2.\n", out)
         self.assertNotIn("Functions:", out)
 
     def test_an_empty_excluded_list_is_stated_with_its_reason(self) -> None:
         rows = [clone_row("bash", "a/u.sh", "b/u.sh", 20)]
-        out = self.rendered(resummarized(duplication_doc(rows)))
+        out = rendered(resummarized(duplication_doc(rows)))
         self.assertIn(
             "Excluded by a sanctioned-replication registry: 0 (no registry configured, or "
             "none matched).",
@@ -1389,7 +1350,7 @@ class DuplicationRenderTests(unittest.TestCase):
         doc = resummarized(duplication_doc(rows))
         doc["excluded"] = [{"registry": "r.txt", "line": 3, "path": "u.sh"}]
         self.assertIn(
-            "Excluded by a sanctioned-replication registry: 1.", self.rendered(doc)
+            "Excluded by a sanctioned-replication registry: 1.", rendered(doc)
         )
 
     def test_a_total_exclusion_labels_the_two_file_counts(self) -> None:
@@ -1404,7 +1365,7 @@ class DuplicationRenderTests(unittest.TestCase):
             }
         ]
         self.assertEqual(doc["summary"]["files"], 0)
-        out = self.rendered(doc)
+        out = rendered(doc)
         self.assertIn("Scope: all, 4 file(s).", out)
         self.assertIn("\nFiles with clones: 0.\n", out)
         self.assertIn(
@@ -1429,7 +1390,7 @@ class DuplicationRenderTests(unittest.TestCase):
                 ],
             }
         ]
-        out = self.rendered(doc)
+        out = rendered(doc)
         self.assertIn("\nFiles with clones: 2.\n", out)
         self.assertIn("so the 1 file(s) holding nothing but excluded groups", out)
 
@@ -1451,7 +1412,7 @@ class DuplicationRenderTests(unittest.TestCase):
             ],
             unavailable=["bash/duplication", "python/duplication"],
         )
-        out = self.rendered(doc)
+        out = rendered(doc)
         self.assertEqual(out.count("No clone detector ran in any language"), 1)
         self.assertEqual(out.count("npm install -g jscpd"), 1)
         self.assertIn("/code-metrics:setup", out)
@@ -1485,7 +1446,7 @@ class DuplicationRenderTests(unittest.TestCase):
             ],
             unavailable=["bash/duplication"],
         )
-        out = self.rendered(doc)
+        out = rendered(doc)
         self.assertEqual(out.count("No clone detector ran in any language"), 1)
         self.assertEqual(out.count("npm install -g jscpd"), 1)
 
@@ -1504,7 +1465,7 @@ class DuplicationRenderTests(unittest.TestCase):
                 }
             ],
         )
-        self.assertNotIn("No clone detector ran", self.rendered(doc))
+        self.assertNotIn("No clone detector ran", rendered(doc))
 
     def test_a_language_that_skipped_every_file_is_partial_not_empty(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -1540,7 +1501,7 @@ class DuplicationRenderTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         doc = json.loads(result.stdout)
         self.assertEqual(doc["status"], "partial")
-        out = self.rendered(doc)
+        out = rendered(doc)
         self.assertNotIn("Measured nothing", out)
         self.assertIn("Status: partial", out)
         self.assertIn("\nPartial: bash/duplication.\n", out)
@@ -1579,7 +1540,7 @@ class DuplicationRenderTests(unittest.TestCase):
             "excluded": [],
             "unavailable": [],
         }
-        out = self.rendered(doc)
+        out = rendered(doc)
         self.assertEqual(
             out,
             "# code-metrics: audit-size\n"
@@ -1644,8 +1605,6 @@ def function_row(**fields) -> dict:
 
 
 class JoinedRenderTests(unittest.TestCase):
-    """The table joins one function's rows; the JSON keeps one row per collector."""
-
     def test_a_cyclomatic_row_and_a_halstead_row_render_as_one_line(self) -> None:
         rows = [
             function_row(values={"cyclomatic": 4}),
@@ -1657,7 +1616,7 @@ class JoinedRenderTests(unittest.TestCase):
                 values={"halstead_difficulty": 1.5},
             ),
         ]
-        out = run("render", stdin=json.dumps(render_doc(rows))).stdout
+        out = rendered(render_doc(rows))
         self.assertEqual(out.count("| a.py | f |"), 1)
         self.assertIn("| a.py | f | python | no-line-range | 4 | 1.5 |  |", out)
 
@@ -1674,7 +1633,7 @@ class JoinedRenderTests(unittest.TestCase):
                 values={"halstead_difficulty": 1.5},
             ),
         ]
-        out = run("render", stdin=json.dumps(render_doc(rows))).stdout
+        out = rendered(render_doc(rows))
         self.assertEqual(out.count("| a.py | f |"), 3)
 
     def test_disagreeing_values_are_never_merged(self) -> None:
@@ -1682,7 +1641,7 @@ class JoinedRenderTests(unittest.TestCase):
             function_row(values={"cyclomatic": 4}),
             function_row(collector="radon", values={"cyclomatic": 5}),
         ]
-        out = run("render", stdin=json.dumps(render_doc(rows))).stdout
+        out = rendered(render_doc(rows))
         self.assertEqual(out.count("| a.py | f |"), 2)
 
     def test_over_reference_rows_come_first_furthest_past_the_reference(self) -> None:
@@ -1699,7 +1658,7 @@ class JoinedRenderTests(unittest.TestCase):
                 over_reference=["cyclomatic"],
             ),
         ]
-        out = run("render", stdin=json.dumps(render_doc(rows))).stdout
+        out = rendered(render_doc(rows))
         self.assertLess(out.index("| wild |"), out.index("| mild |"))
         self.assertLess(out.index("| mild |"), out.index("| calm |"))
 
@@ -1714,15 +1673,15 @@ class JoinedRenderTests(unittest.TestCase):
                 values={"halstead_difficulty": 12.5},
             )
         ]
-        out = run("render", stdin=json.dumps(render_doc(rows))).stdout
+        out = rendered(render_doc(rows))
         self.assertIn("| a.py |  | python | file-level | 12.5 |  |", out)
 
     def test_a_halstead_zero_gets_the_measurement_footnote(self) -> None:
         rows = [function_row(values={"halstead_difficulty": 0})]
-        out = run("render", stdin=json.dumps(render_doc(rows))).stdout
+        out = rendered(render_doc(rows))
         self.assertIn("A Halstead value of 0 is a measurement", out)
         rows = [function_row(values={"halstead_difficulty": 2})]
-        out = run("render", stdin=json.dumps(render_doc(rows))).stdout
+        out = rendered(render_doc(rows))
         self.assertNotIn("A Halstead value of 0", out)
 
     def test_the_cap_line_names_the_persisted_document_or_says_to_rerun(self) -> None:
@@ -1731,10 +1690,10 @@ class JoinedRenderTests(unittest.TestCase):
             for i in range(205)
         ]
         doc = render_doc(rows)
-        out = run("render", stdin=json.dumps(doc)).stdout
+        out = rendered(doc)
         self.assertIn("5 more rows; re-run with --json for the full document", out)
         doc_path = "/var/reports/r.json"
-        out = run("render", "--document", doc_path, stdin=json.dumps(doc)).stdout
+        out = rendered(doc, "--document", doc_path)
         self.assertIn(f"5 more rows in the JSON document at {doc_path}", out)
         self.assertIn(f"Full document: {doc_path}", out)
 
@@ -1764,7 +1723,7 @@ class JoinedRenderTests(unittest.TestCase):
             excluded=4,
             exclusions=[{"pattern": "**/build/**", "files": 4}],
         )
-        out = run("render", stdin=json.dumps(doc)).stdout
+        out = rendered(doc)
         self.assertIn(
             "| plugins/a/hooks/u.sh (+2 replicas) | f | bash | replicated | 22 | cyclomatic |",
             out,
@@ -1841,8 +1800,6 @@ def cwd_relative_doc() -> dict:
 
 
 class AnchorTests(unittest.TestCase):
-    """`anchor` makes measured paths relative to a recorded root."""
-
     def anchor(self, doc: dict, root: str, cwd: str, kind: str = "repository") -> dict:
         result = run(
             "anchor", "--root", root, "--kind", kind, stdin=json.dumps(doc), cwd=cwd
@@ -2025,7 +1982,7 @@ class AnchorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root, sub = self.layout(tmp)
             doc = self.anchor(cwd_relative_doc(), root, sub)
-        out = run("render", stdin=json.dumps(doc)).stdout
+        out = rendered(doc)
         self.assertIn(f"Paths are relative to the repository root `{root}`.", out)
 
     def test_an_unknown_kind_is_a_usage_error(self) -> None:

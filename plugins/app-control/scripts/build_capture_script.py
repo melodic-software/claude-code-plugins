@@ -1,36 +1,4 @@
 #!/usr/bin/env python3
-"""Build the shown script that binds one recorder to one checked process.
-
-    python3 -I build_capture_script.py --write <script> --capture <file> [--elevate sudo|doas]
-        (--pid N --uid N --start-time N --sha256 HEX [--child] | --attach-pid N)
-        -- <recorder> [<arg>...]
-
-Implements the shown script of skills/drive/reference/pid-binding.md; that file is the rule.
-Launch mode takes the launch record's values, checks their format, checks them against /proc and
-the caller's own uid, and with --child resolves the one process whose parent pid is the recorded
-pid. Attach mode reads the named pid's uid, start time and command line hash from /proc. In the
-recorder, <pid> becomes the target pid (the child's when one resolved) and <file> the capture path;
-with no <file>, the recorder's stdout is the capture. The recorder carries no elevation prefix:
---elevate puts one before it. An elevated recorder never writes the capture path itself: its <file>
-is a path in a new directory the elevated user makes, and the script copies that file to the
-capture path through its own redirect, as the user running it, then removes the directory.
-
-The script is written to a new file at --write: mode 0700 without --elevate, to be run from that
-file; mode 0600 with --elevate, as a record nothing runs. Stdout carries one comment line per
-process (pid, uid, start time, live command line with NULs as spaces and control characters
-escaped) and then the script, for the person to read before the yes. Stdout is itself the script:
-an elevated run feeds that printed text to sh on stdin, never the file, which a process of the same
-uid could rewrite between the display and the run. The script body is one group read whole before
-any of it runs, with stdin /dev/null, so nothing it runs can read the rest of the script.
-
-The script rechecks every process, runs the recorder once, and rechecks again; a difference after
-the recorder deletes the capture. Script exit 3: a process no longer matches. A recorder exit of 3
-becomes 4; any other exit is the recorder's.
-
-Exit 0: written. Exit 2: usage. Exit 3: a process does not match, or a launch record value fails
-its format check. Exit 4: the host is not Linux, which pid binding does not cover.
-"""
-
 import argparse
 import hashlib
 import os
@@ -74,7 +42,7 @@ fields() {
     *) return 1 ;;
   esac
   set -f
-  # shellcheck disable=SC2086 # split into fields on purpose
+  # shellcheck disable=SC2086 # false-positive: each field is its own argument
   set -- ${f_stat##*)}
   set +f
   [ "$#" -ge 20 ] || return 1
@@ -143,7 +111,6 @@ def read(path):
 
 
 def stat_fields(pid):
-    """The parent pid and start time of pid, from the fields after the last ')' of its stat."""
     raw = read(f"/proc/{pid}/stat")
     rest = raw[raw.rindex(b")") + 1 :].split()
     if len(rest) < 20:
@@ -210,8 +177,6 @@ def display(cmdline):
 
 
 def unprintable(text):
-    """True when text holds a character that would not print as itself: a control character, a
-    line or paragraph separator, or a bidi override that could make the shown script misread."""
     return not all(c.isprintable() for c in text)
 
 

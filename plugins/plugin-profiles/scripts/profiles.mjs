@@ -123,7 +123,6 @@ const SESSION_ID = /^[A-Za-z0-9-]+$/;
 const validId = (id) => typeof id === "string" && SESSION_ID.test(id);
 const byIdDir = (dataDir) => join(dataDir, "sessions", "by-id");
 const byFolderDir = (dataDir) => join(dataDir, "sessions", "by-folder");
-/** A folder's record of its last session, keyed by its real path; Windows drive letters are lowercased, since C: and c: name one folder. */
 const byFolderFile = (dataDir, folder) => {
   const key = process.platform === "win32" ? realPath(folder).replace(/^[A-Z]:/, (drive) => drive.toLowerCase()) : realPath(folder);
   return join(byFolderDir(dataDir), `${createHash("sha256").update(key).digest("hex")}.json`);
@@ -367,7 +366,6 @@ function alwaysOnLines(r) {
   ];
 }
 
-/** How to turn on a dependency apply leaves off, by the settings level that keeps it off. */
 export function dependencyFix(d, target) {
   if (d.offAt === "managed") return "managed settings keep it off, so ask whoever manages them";
   const scope = d.offAt === "local" || d.offAt === "project" ? " --scope local" : "";
@@ -618,7 +616,6 @@ function profileGate(name, opts, where, env, verb) {
   return { p, gate, lines };
 }
 
-/** Writes the session file for name, or for inline --with JSON, which Windows PowerShell 5.1 would strip the quotes from, and returns what claude is started with; launch and start share it. */
 function launchSettings(name, opts, where, env, io) {
   const own = launcherSettings(opts.with);
   const result = { profile: name, folder: where.projectDir, file: null, prerequisitesMissing: [], settingsArgs: [] };
@@ -660,7 +657,6 @@ function launchSettings(name, opts, where, env, io) {
 
 const psQuoted = (word) => (/^[A-Za-z0-9_%+=:./\\-]+$/.test(word) ? word : `'${word.replace(/'/g, "''")}'`);
 
-/** The line a person runs to start claude with argv's settings and without the cleared variables: env -u on POSIX, Remove-Item in PowerShell on Windows, which has no env. */
 export function launchCommand(argv, platform = process.platform) {
   if (platform !== "win32") return argv.map(quoted).join(" ");
   const claude = argv.slice(argv.indexOf("claude"));
@@ -719,7 +715,6 @@ function resumeOf(args) {
 
 const profileLine = (p) => `${p.name}${p.description ? `: ${p.description}` : ""}`;
 
-/** Asks for one profile by number: its name, null for no profile, undefined when the person gives no answer. */
 export function pickProfile(rows, marked, { input = process.stdin, output = process.stdout } = {}) {
   const write = (line) => output.write(`${line}\n`);
   rows.forEach((p, i) => write(`${i + 1}. ${profileLine({ ...p, name: p.name === marked ? `${p.name} (this folder's)` : p.name })}`));
@@ -770,7 +765,6 @@ function lineAsker({ input = process.stdin, output = process.stdout } = {}) {
   };
 }
 
-/** Asks one [y/N] per row, in order; resolves to the files answered yes. No answer, or input that ends, is a no. */
 export async function askPerFolder(rows, streams = {}) {
   const yes = new Set();
   if (!rows.length) return yes;
@@ -783,7 +777,6 @@ export async function askPerFolder(rows, streams = {}) {
   return yes;
 }
 
-/** Runs claude with stdio inherited and without the cleared variables; resolves to its exit status, 128 plus the signal number when a signal ended it. */
 function runClaude(args, env, io) {
   const childEnv = { ...env };
   for (const name of CLEARED) delete childEnv[name];
@@ -962,7 +955,6 @@ function statusOf(opts, where, env) {
   return { ...base, ...recorded, launchCommand: inForce ? launchCommandOf(inForce, where) : null, startCommand: inForce ? `claude --profile ${inForce}` : null };
 }
 
-/** A profile an earlier version applied to the folder's own file, which Claude Code still reads below the folder file; else null. */
 function earlierProfile(where) {
   const file = where.paths.earlier;
   if (!file) return null;
@@ -1069,16 +1061,12 @@ function hookInput(io) {
   return doc && typeof doc === "object" ? doc : {};
 }
 
-/**
- * Records this session as the folder's last, with its profile or none, unless it is a claude -p or Agent SDK session (an sdk-*
- * entrypoint: sdk-cli, sdk-ts, sdk-py), which claude -c skips (https://code.claude.com/docs/en/cli-reference); and the profile it runs in under its id; returns the line
- * for a resumed session whose profile changed: to another, to one from none, or to none.
- */
 function sessionStartRecord(where, env, input) {
   if (doesNotApply(where.surface) || !validId(input.session_id)) return null;
   const name = sessionProfile(env);
   const profiled = Boolean(name && env[SESSION_FILE_VAR]);
   const at = new Date().toISOString();
+  // Sessions claude -c skips: https://code.claude.com/docs/en/cli-reference
   if (!headless(env)) {
     const folderFile = byFolderFile(where.dataDir, where.projectDir);
     replaceFile(folderFile, `${JSON.stringify({ sessionId: input.session_id, profile: profiled ? name : null, at }, null, 2)}\n`);

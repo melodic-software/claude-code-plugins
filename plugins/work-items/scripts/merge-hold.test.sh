@@ -59,17 +59,12 @@ printf '{"permission":"admin","role_name":"admin"}' >"$TMP/perms/mona-cat_octo.j
 OWNER_SAYS="Owner ratified this: put 'Hold: a human merges this' in the PR body."
 comment() { jq -nc --arg u "$1" --arg b "$2" '{user: {login: $u}, body: $b}'; }
 
-run() {
+verdict() {
   local out rc
-  out="$(env PATH="$TMP/bin:$PATH" GH_STUB_PERM_DIR="$TMP/perms" GH_STUB_COMMENTS="$1" "${@:2}" \
+  out="$(env PATH="$TMP/bin:$PATH" GH_STUB_PERM_DIR="$TMP/perms" GH_STUB_COMMENTS="$4" "${@:5}" \
     bash "$S" --repo o/r --issue 7 2>/dev/null)"
   rc=$?
-  printf '%s|%s' "$rc" "$out"
-}
-verdict() {
-  local r
-  r="$(run "${@:4}")"
-  check "$1" "$2" "$3" "${r%%|*}" "${r#*|}"
+  check "$1" "$2" "$3" "$rc" "$out"
 }
 
 HOLD="Hold: a human merges this"
@@ -99,8 +94,8 @@ check "a live GitHub cool-down refuses (11) and gh goes through lib/gh.sh, not c
   "$([[ -e "$TMP/cool/gh-called" ]] && echo present || echo absent)"
 
 for args in "" "--repo o/r" "--issue 7" "--repo bad --issue 7" "--repo o/r --issue 0" "--repo o/r --issue 7 --x 1"; do
-  # shellcheck disable=SC2086 # word splitting is the point: each string is an argument list
-  bash "$S" $args >/dev/null 2>&1
+  read -ra words <<<"$args"
+  bash "$S" ${words[@]+"${words[@]}"} >/dev/null 2>&1
   check "usage error: [$args]" 2 "" "$?" ""
 done
 

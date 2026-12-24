@@ -457,7 +457,7 @@ fi
 if (
   # shellcheck source=/dev/null
   source "$STAGED_DIR/lane-stop-gate-lib.sh"
-  # shellcheck disable=SC2329 # invoked indirectly by gate_managed_settings_files
+  # shellcheck disable=SC2329 # false-positive: gate_managed_settings_files calls it by name
   uname() { printf '%s\n' "${STUB_UNAME:-Linux}"; }
   export OSTYPE=msys
   for plat in Linux Darwin MINGW64_NT CYGWIN_NT bogus-platform; do
@@ -601,7 +601,6 @@ else
   FIFO_INPUT=$(build_input Stop "no token" false "" "sess-fifo")
   FIFO_OUT="$WORK/fifo-out"
   FIFO_RC=0
-  # shellcheck disable=SC2016 # bash -c program is single-quoted; \$1..\$4 expand in the child
   if timeout 5 bash -c '
   cd "$1" && printf "%s" "$2" |
     "${@:5}" \
@@ -726,8 +725,7 @@ if (
   # shellcheck source=lane-stop-gate-lib.sh
   source "$STAGED_DIR/lane-stop-gate-lib.sh"
   gate_epochseconds_is_clock() { return 1; }
-  # The spoof is confined to this subshell; the Bash 5+ case below runs in another.
-  # shellcheck disable=SC2030
+  # shellcheck disable=SC2030 # false-positive: only this subshell may see the inherited value
   EPOCHSECONDS=1
   export EPOCHSECONDS
   got=""
@@ -748,7 +746,7 @@ if ((BASH_VERSINFO[0] >= 5)); then
     got=""
     gate_epoch_seconds_to got
     [[ "$got" =~ ^[0-9]+$ ]] || exit 1
-    # shellcheck disable=SC2031  # independent subshell; parent clock is the contract
+    # shellcheck disable=SC2031 # false-positive: this subshell must read the shell's own clock
     [[ "$got" == "$EPOCHSECONDS" ]] || exit 1
     exit 0
   ); then
@@ -906,7 +904,6 @@ fi
 NOSPAWN="$(mktemp -d "$WORK/nospawn.XXXXXX")" || exit 2
 NOSPAWN_MARK="$WORK/nospawn-launched.txt"
 for t in uname realpath readlink cygpath dirname basename jq grep sed tr cat awk date cksum find wc; do # portability-ok: a list of stub NAMES, not a date -d invocation
-  # shellcheck disable=SC2016 # $0 is the STUB's own argument, expanded when it runs
   printf '#!/bin/sh\nprintf "%%s\\n" "$0" >>"%s"\nexit 99\n' "$NOSPAWN_MARK" >"$NOSPAWN/$t"
   chmod +x "$NOSPAWN/$t"
 done

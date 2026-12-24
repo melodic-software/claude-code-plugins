@@ -1,15 +1,11 @@
 #!/usr/bin/env bash
-# Command strings are literals the guard reads as written: $HOME stays text (SC2016), \\ is two backslashes (SC1003).
-# shellcheck disable=SC2016,SC1003
+# shellcheck disable=SC1003 # false-positive: a backslash in a command string is literal text
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TEST_TMPDIR="$(mktemp -d)"
-RDT_AB=""
-trap 'rm -rf "$TEST_TMPDIR" "$RDT_AB"' EXIT
+TEST_TMPDIR="$(mktemp -d)" || exit 2
+trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=block-root-delete-target-fixtures.sh
 source "$HOOK_DIR/block-root-delete-target-fixtures.sh"
-rdt_allowed_roots_fixture
-rdt_worktree_fixture
 
 rc=0
 bash "$HOOK" </dev/null >/dev/null 2>&1 || rc=$?

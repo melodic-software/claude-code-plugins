@@ -35,7 +35,7 @@ skipped it would prove only the Python half.
 Exit codes: 0 clean; 1 at least one FAIL; 2 usage error, node missing, or an
 eval dir missing.
 
-Python 3.8+, standard library only.
+Python 3.10+, standard library only.
 """
 
 from __future__ import annotations
@@ -55,6 +55,7 @@ FRAGMENTS = str((HERE / ".." / ".." / ".." / "matchers").resolve())
 MATCHERS = "matchers.json"
 SLOT = re.compile(r"\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}")
 FIELD = {"regex": "pattern", "tool_used": "input_match"}
+FIELD_TYPES = tuple(FIELD)
 FRAGMENT_KEYS = frozenset(["summary", "params", "text", "probe", "samples"])
 
 
@@ -122,7 +123,7 @@ def fragment_problem(fragment):
             ", ".join(slots) or "none"
         )
     probe = fragment["probe"]
-    if not isinstance(probe, dict) or probe.get("type") not in FIELD:
+    if not isinstance(probe, dict) or probe.get("type") not in FIELD_TYPES:
         return "probe must be a regex or tool_used grader"
     if FIELD[probe["type"]] not in probe:
         return "probe needs {} parts".format(FIELD[probe["type"]])
@@ -264,7 +265,7 @@ def _sync_case_matchers(
     drift: list = []
     for attempt in (1, 2):
         try:
-            data = vc.parse_yaml(vc.read_text(case_yaml)) or {}
+            data = vc.read_case_yaml(case_yaml)
         except (OSError, vc.ParseError) as error:
             state.findings.append(
                 vc.Finding("FAIL", case, "case.yaml", f"not parsed ({error})")
@@ -279,7 +280,7 @@ def _sync_case_matchers(
         drift = []
         for name in sorted(matchers):
             options = graders.get(name)
-            if not isinstance(options, dict) or options.get("type") not in FIELD:
+            if not isinstance(options, dict) or options.get("type") not in FIELD_TYPES:
                 drift.append(
                     vc.Finding(
                         "FAIL",
@@ -359,7 +360,7 @@ def check_case(case_dir, case, state: CheckState):
             )
     listed = [(name, options, "case.yaml") for name, options in sorted(graders.items())]
     for name, options, _path in listed:
-        if name in samples and options.get("type") in FIELD:
+        if name in samples and options.get("type") in FIELD_TYPES:
             grade_python(
                 case,
                 samples[name][0],

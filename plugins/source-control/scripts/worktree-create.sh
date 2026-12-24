@@ -30,6 +30,11 @@ source "$HELPER_DIR/lib/worktree-facts.sh" || {
   echo "error: cannot load lib/worktree-facts.sh" >&2
   exit 4
 }
+# shellcheck source=lib/run-capped.sh
+source "$HELPER_DIR/lib/run-capped.sh" || {
+  echo "error: cannot load lib/run-capped.sh" >&2
+  exit 4
+}
 
 PROG=${0##*/}
 
@@ -38,9 +43,9 @@ source "$HELPER_DIR/worktree-root-resolve.sh" || {
   echo "error: cannot load worktree-root-resolve.sh" >&2
   exit 4
 }
-# shellcheck source=../hooks/worktree-path-lib.sh
-source "$HELPER_DIR/../hooks/worktree-path-lib.sh" || {
-  echo "error: cannot load hooks/worktree-path-lib.sh" >&2
+# shellcheck source=lib/worktree-path-lib.sh
+source "$HELPER_DIR/lib/worktree-path-lib.sh" || {
+  echo "error: cannot load lib/worktree-path-lib.sh" >&2
   exit 4
 }
 
@@ -81,25 +86,6 @@ is the per-repository remedy:
   git config worktreeroot.path <same-drive-root>
 EOF
   return 3
-}
-
-run_capped() {
-  local cap="$1" pid ticks=0
-  shift
-  set -m
-  "$@" &
-  pid=$!
-  set +m
-  while kill -0 "$pid" 2>/dev/null; do
-    if ((ticks >= cap * 10)); then
-      kill -- -"$pid" 2>/dev/null
-      wait "$pid" 2>/dev/null
-      return 124
-    fi
-    sleep 0.1
-    ticks=$((ticks + 1))
-  done
-  wait "$pid"
 }
 
 usage() {
@@ -428,8 +414,6 @@ if [[ -n "$session_id" ]] && [[ ! "$session_id" =~ ^[A-Za-z0-9._:-]{1,128}$ ]]; 
   exit 2
 fi
 
-# The ${user_config token is matched literally: the unexpanded placeholder is what is detected.
-# shellcheck disable=SC2016
 root_is_unset() {
   [[ -z "$1" || "$1" == *'${user_config'* ]]
 }
@@ -506,8 +490,6 @@ if ((root_unset)); then
   if ((data_root_file_given)); then
     read_path_file --data-root-file "$data_root_file"
     data_root="$PATH_FILE_VALUE"
-    # A caller whose substitution did not fire hands over this literal token, matched as text.
-    # shellcheck disable=SC2016
     [[ "$data_root" == *'${CLAUDE_PLUGIN_DATA'* ]] && data_root=""
   fi
 
@@ -535,8 +517,6 @@ EOF
 
   root="${data_root%/}/worktrees"
   printf '%s: worktree_root is not configured; defaulting to %s\n' "$PROG" "$root" >&2
-  # The backticks are literal markdown in guidance text, not a command substitution.
-  # shellcheck disable=SC2016
   printf '%s: set the plugin'\''s `worktree_root` directory key to place worktrees elsewhere.\n' "$PROG" >&2
 fi
 
@@ -910,12 +890,12 @@ if git -C "$toplevel" grep -q -E -e '^[^#]*[[:space:]]filter=lfs([[:space:]]|$)'
 fi
 
 if ((branch_exists)); then
-  env ${checkout_env[@]+"${checkout_env[@]}"} git -C "$toplevel" worktree add "$worktree_path" "$branch" >&2
-elif [[ "$base_ref" == fresh ]]; then
-  env ${checkout_env[@]+"${checkout_env[@]}"} git -C "$toplevel" worktree add --no-track -b "$branch" "$worktree_path" "$base_commit" >&2
+  add_args=("$worktree_path" "$branch")
 else
-  env ${checkout_env[@]+"${checkout_env[@]}"} git -C "$toplevel" worktree add -b "$branch" "$worktree_path" "$base_commit" >&2
-fi || {
+  add_args=(-b "$branch" "$worktree_path" "$base_commit")
+  [[ "$base_ref" != fresh ]] || add_args=(--no-track "${add_args[@]}")
+fi
+env ${checkout_env[@]+"${checkout_env[@]}"} git -C "$toplevel" worktree add "${add_args[@]}" >&2 || {
   if [[ -e "$worktree_path" ]]; then
     printf '%s: another process created %s while this one was creating it; rerun to reuse it if this session may claim it\n' \
       "$PROG" "$worktree_path" >&2
@@ -951,10 +931,7 @@ if [[ -f "$include_file" ]]; then
   fi
 fi
 
-common_dir="$(git -C "$toplevel" rev-parse --git-common-dir)"
-if [[ "$common_dir" != /* ]]; then
-  common_dir="$toplevel/$common_dir"
-fi
+common_dir="$(git -C "$toplevel" rev-parse --path-format=absolute --git-common-dir)"
 main_worktree="$(dirname "$common_dir")"
 settings_src="$main_worktree/.claude/settings.local.json"
 if [[ -f "$settings_src" ]]; then

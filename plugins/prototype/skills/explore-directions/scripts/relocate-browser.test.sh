@@ -2,6 +2,7 @@
 # test-scope: plugins/prototype/.claude-plugin/plugin.json
 # test-scope: plugins/prototype/notes-bridge/* plugins/prototype/skills/explore-directions/assets/variant-switcher.html
 set -euo pipefail
+shopt -s inherit_errexit
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 skill=$(cd "$here/.." && pwd)
@@ -68,7 +69,6 @@ while IFS= read -r line; do
 done < <(code "$tmp/take.js" | result | tr -d '\r')
 
 status=$(bash "$bridge/notes-bridge.sh" --dir "$d" status)
-# shellcheck disable=SC2016  # ${1} is the note's literal text, not a shell expansion
 if python3 -c '
 import json, sys
 e, inner = json.loads(sys.argv[1])["events"]

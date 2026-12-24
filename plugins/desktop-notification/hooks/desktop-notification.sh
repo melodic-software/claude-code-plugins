@@ -14,8 +14,7 @@ source "$HOOK_DIR/hook-stdin.sh"
 # shellcheck source=hook-telemetry.sh
 source "$HOOK_DIR/hook-telemetry.sh"
 
-# EPOCHREALTIME needs bash 5.0; it is unset on older bash.
-# https://cgit.git.savannah.gnu.org/cgit/bash.git/plain/NEWS
+# EPOCHREALTIME: https://cgit.git.savannah.gnu.org/cgit/bash.git/plain/NEWS
 start=${EPOCHREALTIME:-}
 
 hook::buffer_stdin_to INPUT \
@@ -96,8 +95,7 @@ OSA
     Linux)
       if command -v notify-send >/dev/null 2>&1; then
         toast_body_to BODY
-        # An unredirected background child keeps the hook running up to 10 seconds after it exits.
-        # https://code.claude.com/docs/en/hooks
+        # Background children of a hook: https://code.claude.com/docs/en/hooks
         notify-send -- "$HEADLINE" "$BODY" >/dev/null 2>&1 &
         CHANNELS+=("os_toast")
       elif [[ -n "${WSL_DISTRO_NAME:-}" ]] && command -v powershell.exe >/dev/null 2>&1; then

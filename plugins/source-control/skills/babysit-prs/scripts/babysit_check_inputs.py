@@ -1,36 +1,8 @@
-"""Whether the base branch changed what a pull request's checks read.
-
-A pull request whose checks went green on an old base can still fail in the
-merge queue once its merge with the base tip is checked: the base registered a
-new shared copy, a gate's allowlist or schema changed. Every queue entry built
-behind it fails with it. `merge.check-inputs` in
-docs/conventions/pr-pipeline.yaml lists the paths those checks read; when the
-base changed one of them since the pull request's merge base, the gate updates
-the branch from the base instead of enqueuing it.
-
-The answer comes from a local clone of the base branch with its whole history
-(the pr-merge lane runs from one, `.base`), never the API. A head commit the
-clone lacks is fetched into it by SHA over git, with no ref written; its code
-is never checked out. Any doubt (no such clone, a failed fetch or merge-base)
-answers `unknown`, and the gate enqueues as it would without this check.
-
-An input in `SCOPED_INPUTS` counts as changed only for a pull request whose
-own changes since the merge base touch it or a path it registers, read at
-the base tip: the shared-copy check compares each registered copy with its canonical,
-so a pull request touching neither merges cleanly whatever the base
-registered. Every other input counts for every pull request.
-
-The registry also makes each canonical source a pull request carries an input:
-one whose canonical or a registered copy it touches, or whose copy it
-registers. When the base changed such a canonical, `regenerate` names it:
-updating the branch merges the base's canonical but not the copies the pull
-request generated from its own, so they need `scripts/sync-shared-copies.sh`.
-"""
-
 from __future__ import annotations
 
+import posixpath
 import re
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -40,31 +12,26 @@ from babysit_util import CommandOptions, run_command
 SHA_RE = re.compile(r"[0-9a-f]{40}")
 BRANCH_RE = re.compile(r"[A-Za-z0-9._/-]+")
 FETCH_TIMEOUT_SECONDS = 60.0
-REGISTRY = "scripts/shared-copies.txt"
+REGISTRY = "scripts/plugin-bundles.txt"
+LEGACY_REGISTRY = "scripts/shared-copies.txt"
+PARTS = "scripts/plugin-bundle-parts.txt"
+LEGACY_PARTS = "scripts/shared-copy-parts.txt"
+REGISTRIES = (REGISTRY, LEGACY_REGISTRY)
+PART_REGISTRIES = (PARTS, LEGACY_PARTS)
+SCOPED_INPUTS = frozenset({REGISTRY, LEGACY_REGISTRY, PARTS, LEGACY_PARTS})
 
 
 def _git(root: Path, *args: str) -> str | None:
     return merge_policy._git(root, *args)
 
 
-def _pairs(text: str) -> set[tuple[str, str]]:
-    """Every `<canonical> <copy>` pair in a `scripts/shared-copies.txt` text."""
-    pairs: set[tuple[str, str]] = set()
+def _rows(text: str) -> set[tuple[str, str]]:
+    rows: set[tuple[str, str]] = set()
     for line in text.splitlines():
         fields = line.split("#", 1)[0].split()
         if len(fields) == 2:
-            pairs.add((fields[0], fields[1]))
-    return pairs
-
-
-def _registered_paths(text: str) -> set[str]:
-    """Every canonical and copy path in a `scripts/shared-copies.txt` text."""
-    return {path for pair in _pairs(text) for path in pair}
-
-
-SCOPED_INPUTS: dict[str, Callable[[str], set[str]]] = {
-    REGISTRY: _registered_paths,
-}
+            rows.add((fields[0], fields[1]))
+    return rows
 
 
 def _diff_names(
@@ -122,8 +89,6 @@ def _fetch_commit(root: Path, sha: str) -> bool:
 
 
 def _matches_at(root: Path, rev: str, path: str, pathspecs: Sequence[str]) -> bool:
-    """Whether `path` exists at `rev` and git matches it to `pathspecs`, read
-    as a diff from the empty tree so every pathspec form git takes counts."""
     empty = (_git(root, "hash-object", "-t", "tree", "/dev/null") or "").strip()
     if not empty:
         return False
@@ -135,16 +100,31 @@ def _blob(root: Path, rev: str, path: str) -> str:
     return _git(root, "cat-file", "blob", f"{rev}:{path}") or ""
 
 
+def _pairs_at(root: Path, rev: str) -> set[tuple[str, str]]:
+    pairs: set[tuple[str, str]] = set()
+    for reg in REGISTRIES:
+        pairs |= _rows(_blob(root, rev, reg))
+    parts: set[tuple[str, str]] = set()
+    for part_file in PART_REGISTRIES:
+        parts |= _rows(_blob(root, rev, part_file))
+    return pairs | {
+        (part, posixpath.join(posixpath.dirname(copy), posixpath.basename(part)))
+        for canonical, copy in pairs
+        for owner, part in parts
+        if owner == canonical
+    }
+
+
 def _carried_sources(
     root: Path, base: str, head: str, tip: str, touched: set[str]
 ) -> list[str] | None:
     added = (
-        _pairs(_blob(root, head, REGISTRY)) - _pairs(_blob(root, base, REGISTRY))
-        if REGISTRY in touched
+        _pairs_at(root, head) - _pairs_at(root, base)
+        if SCOPED_INPUTS & touched
         else set()
     )
     carried = {src for src, _ in added} | {
-        src for src, copy in _pairs(_blob(root, tip, REGISTRY)) if {src, copy} & touched
+        src for src, copy in _pairs_at(root, tip) if {src, copy} & touched
     }
     return _diff_names(root, base, tip, carried) if carried else []
 
@@ -180,20 +160,6 @@ def changed_since_merge_base(
     *,
     extra: Sequence[str] = (),
 ) -> dict[str, Any]:
-    """Which of `paths` (git pathspecs) the base branch changed since its
-    merge base with `head`.
-
-    `state` is `off` (no paths), `stale` (`changed` lists them, and
-    `regenerate` any carried canonical among them), `current`, or `unknown`
-    (`reason` says why). The base tip is the clone's
-    `origin/<branch>`, which the pr-merge lane's checkout fetched at the start
-    of its run.
-
-    `extra` (the default branch head's own list) is listed in a diff of its
-    own and its paths joined to `paths`', so neither list's excludes or bad
-    entries reach the other's; when only its diff fails, `paths`' result
-    stands and `headInputsError` says so.
-    """
     if not paths and not extra:
         return {"state": "off"}
     resolved = _resolve_merge_base(head, branch, roots)
@@ -217,7 +183,7 @@ def changed_since_merge_base(
         changed = [*changed, *(p for p in head_changed if p not in changed)]
     scoped = [p for p in changed if p in SCOPED_INPUTS]
     registry = any(
-        lists and _matches_at(root, tip, REGISTRY, lists)
+        lists and any(_matches_at(root, tip, reg, lists) for reg in REGISTRIES)
         for lists in (paths, () if head_changed is None else extra)
     )
     touched: set[str] = set()
@@ -230,11 +196,8 @@ def changed_since_merge_base(
             }
         touched = set(own)
     if scoped:
-        skipped = [
-            p
-            for p in scoped
-            if p not in touched and not touched & SCOPED_INPUTS[p](_blob(root, tip, p))
-        ]
+        registered = {path for pair in _pairs_at(root, tip) for path in pair}
+        skipped = [] if touched & (SCOPED_INPUTS | registered) else scoped
         changed = [p for p in changed if p not in skipped]
         report["notApplicable"] = skipped
     if registry:

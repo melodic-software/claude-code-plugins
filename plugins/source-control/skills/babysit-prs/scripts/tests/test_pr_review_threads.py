@@ -10,7 +10,10 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
+import babysit_gh_reviews as gh_reviews
 import babysit_gh_transport as gh_transport
+import babysit_merge as merge
+import babysit_merge_queue as merge_queue
 import pr_review_threads as gate
 
 
@@ -108,8 +111,6 @@ class UnresolvedThreadsHoldReadiness(unittest.TestCase):
 
 
 class UnreadableThreadsNeverReadAsClean(unittest.TestCase):
-    """Zero threads must be proven: a read that did not happen is not a pass."""
-
     def test_graphql_refused_is_unproven(self) -> None:
         refusal = RuntimeError(
             "gh api graphql failed: gh: GitHub GraphQL is not available from "
@@ -135,6 +136,19 @@ class UnreadableThreadsNeverReadAsClean(unittest.TestCase):
         self.assertEqual(
             out.splitlines()[0], "THREADS_UNPROVEN reason=bad-args pr=unknown"
         )
+
+
+class NumericNames(unittest.TestCase):
+    def test_owner_and_name_are_raw_string_variables(self) -> None:
+        with mock.patch.object(merge, "gh_json", return_value={}) as queue:
+            merge_queue.read_merge_queue("123/2048", 7)
+        with mock.patch.object(
+            gh_transport, "gh_json_graphql", return_value=_response([])
+        ) as threads:
+            gh_reviews.fetch_review_threads("123/2048", 7)
+        for args in (queue.call_args.args[0], threads.call_args.args[0]):
+            for value in ("o=123", "r=2048"):
+                self.assertEqual(args[args.index(value) - 1], "-f")
 
 
 if __name__ == "__main__":

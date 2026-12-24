@@ -1,13 +1,4 @@
 #!/usr/bin/env node
-/**
- * CLI: harvest links from acquisition info JSON metadata.
- *
- * Usage: node harvesting/run-harvest.js <info-json-path> [--url <source-url>]
- *
- * Harvest composition is adapter-owned; the owning adapter resolves from
- * `--url` when given, otherwise from the info JSON's `webpage_url`. Neither
- * present (or an unowned host) fails closed listing the supported sources.
- */
 
 import fs from "node:fs/promises";
 

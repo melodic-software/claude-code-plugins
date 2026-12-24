@@ -4,7 +4,7 @@ description: "Reviews one instruction-placement finding on either the loading or
 tools: "Read, Grep, Glob"
 # order: https://code.claude.com/docs/en/sub-agents#choose-a-model
 model: inherit # reason: caller may pass a per-call model, which ranks above this field
-# effort: calibrated in docs/conventions/effort-calibration.md
+# effort: calibrated in lib/references/effort-calibration.md
 effort: medium
 ---
 

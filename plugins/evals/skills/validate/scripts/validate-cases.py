@@ -174,13 +174,14 @@ cases it found, where an unchained transcript resumed only its last record. AS
 OF: 2026-11-06. Recheck when the page documents the history file's record
 shape, or a release resumes an unchained file whole.
 
-Python 3.8+, standard library only: these scripts run from a consumer checkout
+Python 3.10+, standard library only: these scripts run from a consumer checkout
 where no third-party package is provisioned.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import importlib.util
 import json
 import os
@@ -192,7 +193,7 @@ from glob import escape as glob_escape
 from pathlib import Path, PurePath
 from typing import Any, NamedTuple, cast
 
-MIN_PYTHON = (3, 8)
+MIN_PYTHON = (3, 10)
 
 CASE_SKILLS_PY = str(Path(__file__).resolve().parents[3] / "scripts" / "case_skills.py")
 
@@ -213,6 +214,7 @@ case_covers = _load_shared(
 )
 REFERENCE_KINDS = case_skills.REFERENCE_KINDS
 
+EXECUTION_KEYS = ("max_turns", "timeout_seconds", "allowed_tools", "env")
 PROMPT_KEYS = frozenset(
     [
         "schema_version",
@@ -223,17 +225,13 @@ PROMPT_KEYS = frozenset(
         "runs",
         "expected_outcome",
         "model",
-        "max_turns",
-        "timeout_seconds",
-        "allowed_tools",
+        "disallowed_tools",
         "append_system_prompt",
-        "env",
+        *EXECUTION_KEYS,
     ]
 )
 
 UNDOCUMENTED_PROMPT_KEYS = frozenset(["artifact_publish", "growthbook_overrides"])
-
-EXECUTION_KEYS = ("max_turns", "timeout_seconds", "allowed_tools", "env")
 
 GRADER_TYPES = ("regex", "tool_order", "tool_used", "file_exists", "llm", "baseline")
 TYPE_MESSAGE = 'frontmatter must include "type:" ({})'.format(" | ".join(GRADER_TYPES))
@@ -247,7 +245,7 @@ GRADER_FIELDS = {
     "llm": frozenset(["criteria", "focus"]),
     "baseline": frozenset(["baseline_file", "criteria"]),
 }
-JUDGE_TYPES = frozenset(["llm", "baseline"])
+JUDGE_TYPES = ("llm", "baseline")
 ARMS = ("with-only", "both")
 
 LOOK_AT_FIELD = {"regex": "target", "llm": "focus"}
@@ -389,8 +387,6 @@ Unmirrored = UnmirroredError
 
 
 def _prepare(text):
-    """Indented lines with comments and blanks dropped, each block scalar
-    folded into its header line as the double-quoted scalar it reads as."""
     raw_lines = text.splitlines()
     prepared = []
     index = 0
@@ -418,8 +414,6 @@ def _prepare(text):
 
 
 def _block_header(indent, stripped):
-    """(text before the indicator, header match, parent indent) for a line
-    whose value is a block scalar, else None."""
     head, rest, parent = "", stripped, indent
     if stripped == "-" or stripped.startswith("- "):
         rest = stripped[1:].lstrip(" ")
@@ -480,8 +474,7 @@ def _format_block_scalar(texts: list[str | None], style: str, chomp: str) -> str
 
 
 def _read_block_scalar(lines, index, parent, header):
-    """The value of the block scalar whose content starts at lines[index], and
-    the index of the first line after it, per YAML 1.2.2 chapter 8.1."""
+    # https://yaml.org/spec/1.2.2/#81-block-scalar-styles
     digit = header.group("indent_a") or header.group("indent_b")
     chomp = header.group("chomp_a") or header.group("chomp_b") or ""
     initial_indent = parent + int(digit) if digit else None
@@ -570,12 +563,7 @@ def _read_quoted(text, start):
 
 
 def _is_key_separator(text, index):
-    """True when the colon at `index` ends a flow-mapping key.
-
-    A colon inside a plain scalar is content, not a delimiter: YAML makes it a
-    separator only where what follows ends the scalar, which is what keeps
-    `{ EVAL_URL: https://example.com }` and `{ EVAL_AT: 12:30 }` intact.
-    """
+    # https://yaml.org/spec/1.2.2/#733-plain-style
     return text[index + 1 : index + 2] in ("", " ", "\t", ",", "]", "}")
 
 
@@ -865,17 +853,22 @@ def discover_cases(eval_dir):
     return sorted(cases)
 
 
-def read_text(path):
-    with Path(path).open("r", encoding="utf-8") as handle:
-        return handle.read()
+def read_text(path: str | Path) -> str:
+    try:
+        return Path(path).read_text(encoding="utf-8")
+    except UnicodeDecodeError as error:
+        raise OSError(str(error)) from error
 
 
-def read_case_yaml(path):
+def parse_case_yaml(text: str) -> dict[str, object]:
     """case.yaml's keys, read past a leading `---` document marker."""
-    text = read_text(path)
     if text.lstrip().startswith("---"):
         text = text.lstrip()[3:]
     return parse_yaml(text)
+
+
+def read_case_yaml(path: str | Path) -> dict[str, object]:
+    return parse_case_yaml(read_text(path))
 
 
 def check_bounds(fields, case, findings):
@@ -1067,16 +1060,7 @@ def sibling_root(eval_dir):
 
 
 def sibling_plugin(root, case_dir, entry):
-    """The resolved directory of the sibling plugin a `plugins` entry names, or
-    None. The binary loads a plugin beside the root (sibling_root) only when
-    the suite runs from their shared parent: claude plugin eval <parent>
-    --eval-dir <plugin>/<eval dir>. That parent often holds copies of the two
-    side by side, so the entry must still name the sibling there: a relative
-    path that, read from the case's directory, climbs to the parent and no
-    further through no symlink, ending in a plain directory name (letters,
-    digits, '_', '-') that holds .claude-plugin/plugin.json and reaches it
-    through no symlink. An absolute entry, a symlink, or a climb through the
-    parent's own name names the sibling only in this checkout."""
+    """The sibling plugin directory a `plugins` entry names, or None."""
     if root is None or PurePath(entry).anchor:
         return None
     real_root, real_case = Path(root).resolve(), Path(case_dir).resolve()
@@ -1113,17 +1097,13 @@ def case_siblings(root: Path | None, case_dir: str) -> set[Path]:
     yaml_data = prompt_fm = None
     yaml_path = Path(case_dir) / "case.yaml"
     prompt_path = Path(case_dir) / "prompt.md"
-    try:
+    with contextlib.suppress(ParseError, OSError):
         if yaml_path.is_file() and "plugins" in read_text(yaml_path):
             yaml_data = read_case_yaml(yaml_path)
-    except (ParseError, OSError):
-        pass
-    try:
+    with contextlib.suppress(ParseError, OSError):
         if prompt_path.is_file():
             block = split_frontmatter(read_text(prompt_path))
             prompt_fm = parse_yaml(block) if block and "plugins" in block else None
-    except (ParseError, OSError):
-        pass
     plugins = case_plugins(yaml_data, prompt_fm)
     value: object = plugins[0] if plugins else None
     found: set[Path] = set()
@@ -1167,17 +1147,11 @@ class RegexField(NamedTuple):
 
 
 def check_plugins(case_dir, suite: SuiteContext, value, case, path):
-    """FAIL a `plugins` entry the binary refuses at load: one outside the
-    containment root that is not a sibling plugin (sibling_plugin), or one
-    inside the eval directory or covering the case that is neither the root
-    itself nor a subdirectory of the case. An entry elsewhere under the root,
-    such as a nested plugin, loads. Containment
-    rule source: the "Run the plugin eval" step log of
+    """FAIL a `plugins` entry the binary refuses at load.
+
+    The "Run the plugin eval" log states the containment rule:
     https://github.com/melodic-software/claude-code-plugins/actions/runs/41894661524
-    (as of 2026-11-04), and the case loader of Claude Code 2.1.332, which
-    refuses only entries under the eval directory that do not sit in their
-    own case subdirectory (as of 2026-11-29); recheck when the CLI's
-    containment-root message changes."""
+    """
     if not isinstance(value, list):
         return
     real_root = Path(suite.containment).resolve()
@@ -1425,7 +1399,7 @@ def check_covers(
         if heading is None:
             continue
         try:
-            text = target.read_text(encoding="utf-8")
+            text = read_text(target)
         except OSError:
             text = ""
         names: frozenset[str] = case_covers.headings(text)
@@ -1781,7 +1755,7 @@ def run_node_probe(jobs, engine="node"):
     if executable is None:
         return None, None
     try:
-        done = subprocess.run(  # noqa: S603  # trusted JS engine executable resolved via shutil.which
+        done = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
             [executable, "-e", NODE_PROBE],
             input=json.dumps(jobs),
             capture_output=True,
@@ -1799,8 +1773,7 @@ def run_node_probe(jobs, engine="node"):
     if not isinstance(results, list) or len(results) != len(jobs):
         return None, "unexpected output"
     if not all(
-        _probe_result_ok(job, result)
-        for job, result in zip(jobs, results)  # noqa: B905  # Python 3.8 minimum (MIN_PYTHON)
+        _probe_result_ok(job, result) for job, result in zip(jobs, results, strict=True)
     ):
         return None, "unexpected output"
     return results, None
@@ -1983,12 +1956,7 @@ def judge_js_engines(jobs, runs, findings):
 
 
 def check_js_engine(jobs, findings):
-    """Compile each regex grader and tool_used `input_match` with JavaScript's
-    RegExp and grade its samples there, under node (V8) and bun
-    (JavaScriptCore, the engine of the Bun-built `claude` binary that runs
-    `claude plugin eval`), one process per engine for the whole suite. An
-    engine not on PATH is skipped; with bun absent the findings are node's
-    alone, worded as before."""
+    """Grade each regex and `input_match` sample under node and bun, skipping an absent engine."""
     runs = {}
     for engine in JS_ENGINES:
         results, problem = run_js_jobs(jobs, engine)

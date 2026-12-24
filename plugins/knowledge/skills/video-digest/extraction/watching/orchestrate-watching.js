@@ -24,21 +24,14 @@ import {
 
 /**
  * @typedef {Object} OrchestrateWatchingOptions
- * @property {string} videoPath - Local video file path
- * @property {string} framesDir - Temp dir for extracted frames
- * @property {string} contactSheetsDir - Temp dir for contact sheets
- * @property {TranscriptCue[]} cues - Parsed transcript cues for densification
- * @property {number} [maxFrameGapSec] - Overrides the coverage plan's maximum gap between timed frames
+ * @property {string} videoPath
+ * @property {string} framesDir
+ * @property {string} contactSheetsDir
+ * @property {TranscriptCue[]} cues
+ * @property {number} [maxFrameGapSec]
  */
 
 /**
- * Run the deterministic two-pass watching pipeline.
- *
- * Frames keep the times scene detection measured or estimated and the exact
- * times anchors were extracted at; a frame with neither stays untimed (`null`).
- * After the second dedup, every stretch longer than the plan's `maxFrameGapSec`
- * between timed frames gets anchor frames; untimed frames never count as coverage.
- *
  * @param {OrchestrateWatchingOptions} options
  * @param {object} [deps]
  * @param {typeof extractSceneFrames} [deps.extractSceneFrames]
@@ -47,7 +40,7 @@ import {
  * @param {typeof createContactSheet} [deps.createContactSheet]
  * @param {typeof probeVideoDuration} [deps.probeVideoDuration]
  * @param {typeof extractAnchorFrames} [deps.extractAnchorFrames]
- * @param {import('@melodic/video-digestion/shared/logger').PipelineLogger} [deps.log]
+ * @param {ReturnType<typeof createLogger>} [deps.log]
  * @returns {Promise<WatchingSelectionState>}
  */
 export async function orchestrateWatching(
@@ -111,7 +104,7 @@ export async function orchestrateWatching(
     durationSec,
     coveragePlan.maxFrameGapSec,
   );
-  /** @type {import('@melodic/video-digestion/frames/models').FrameCandidate[]} */
+  /** @type {import('./models.js').FrameCandidate[]} */
   let uniqueFrames = dedupResult.unique;
   if (fillTimestamps.length > 0) {
     log.info(`watching: gap-fill extraction starting count=${fillTimestamps.length}`);
@@ -132,7 +125,7 @@ export async function orchestrateWatching(
   log.info("watching: pass-2 starting (contact sheets + interleave)");
 
   const batches = batchFramesForContactSheets(selection.selected);
-  /** @type {import('@melodic/video-digestion/frames/models').ContactSheet[]} */
+  /** @type {import('./models.js').ContactSheet[]} */
   const contactSheets = [];
 
   for (const [i, batch] of batches.entries()) {

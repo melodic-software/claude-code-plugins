@@ -1,25 +1,17 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/lib/New-FindingItem.ps1 -- FindingKey, the
-FindingItem shape, the ReadState closed set and the unmuted severity fold.
-
-.DESCRIPTION
-The golden keys are one-way: a stored mute names an item by its key, so a key
-that changes orphans the mute. Each expected key was computed outside this
-code with sha256sum over the lowercased "kind|identity|..." text, keeping its
-first 16 hex characters.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'New-FindingItem.ps1'
     $script:MutesSchemaPath = Join-Path $script:SkillRoot 'catalog\schemas\mutes.schema.json'
 
-    function Test-MuteKeyAgainstSchema([string] $Key) {
+    function Test-MuteKeyAgainstSchema {
+        param([string] $Key)
         $json = [ordered]@{
             schema_version = '1.0'
-            checks         = @{ 'startup-items' = @{ muted_findings = @(@{ key = $Key; added_at = '2026-10-21T12:00:00Z' }) } }
+            checks         = @{
+                'startup-items' = @{ muted_findings = @(@{ key = $Key; added_at = '2026-10-21T12:00:00Z' }) }
+            }
         } | ConvertTo-Json -Depth 6
         Test-Json -Json $json -SchemaFile $script:MutesSchemaPath -ErrorAction SilentlyContinue
     }
@@ -28,14 +20,34 @@ BeforeAll {
 Describe 'Get-FindingKey' -Tag 'lib' {
     It 'gives the golden key for kind <Kind>' -ForEach @(
         @{ Kind = 'startup'; Identity = @('hkcu', 'onedrive'); Expected = 'startup:fcc8fa5615ab65c8' }
-        @{ Kind = 'task'; Identity = @('\microsoft\office\', 'officetelemetryagentlogon'); Expected = 'task:9a27d2507f423245' }
+        @{
+            Kind     = 'task'
+            Identity = @('\microsoft\office\', 'officetelemetryagentlogon')
+            Expected = 'task:9a27d2507f423245'
+        }
         @{ Kind = 'folder'; Identity = @('c:\users\example\appdata\local\temp'); Expected = 'folder:bfdb67d05f9288e4' }
         @{ Kind = 'app'; Identity = @('microsoft.windowsterminal_8wekyb3d8bbwe'); Expected = 'app:8768b91e77945758' }
-        @{ Kind = 'ext'; Identity = @('chrome', 'default', 'nmmhkkegccagdldgiimedpiccmgmieda'); Expected = 'ext:dfe36cc7950bcbf3' }
-        @{ Kind = 'listener'; Identity = @('c:\program files\example\server.exe', 'tcp', '8080'); Expected = 'listener:7dd0accad0ed96bf' }
+        @{
+            Kind     = 'ext'
+            Identity = @('chrome', 'default', 'nmmhkkegccagdldgiimedpiccmgmieda')
+            Expected = 'ext:dfe36cc7950bcbf3'
+        }
+        @{
+            Kind     = 'listener'
+            Identity = @('c:\program files\example\server.exe', 'tcp', '8080')
+            Expected = 'listener:7dd0accad0ed96bf'
+        }
         @{ Kind = 'exclusion'; Identity = @('path', 'c:\dev'); Expected = 'exclusion:d77aa3a2d460b8f4' }
-        @{ Kind = 'detection'; Identity = @('2147735505', 'file:_c:\users\example\downloads\tool.exe'); Expected = 'detection:085a185a736c71d6' }
-        @{ Kind = 'firewall'; Identity = @('{2b6a2c4e-0000-4000-8000-000000000001}'); Expected = 'firewall:20ec02ae1e9457e3' }
+        @{
+            Kind     = 'detection'
+            Identity = @('2147735505', 'file:_c:\users\example\downloads\tool.exe')
+            Expected = 'detection:085a185a736c71d6'
+        }
+        @{
+            Kind     = 'firewall'
+            Identity = @('{2b6a2c4e-0000-4000-8000-000000000001}')
+            Expected = 'firewall:20ec02ae1e9457e3'
+        }
         @{ Kind = 'process'; Identity = @('msedge.exe'); Expected = 'process:c35c0053dbcf9f6b' }
     ) {
         $key = Get-FindingKey -Kind $Kind -Identity $Identity
@@ -132,7 +144,8 @@ Describe 'Assert-ReadState' -Tag 'lib' {
 
 Describe 'Get-UnmutedSeverity' -Tag 'lib' {
     BeforeAll {
-        function Get-TestItem([string] $Severity, [bool] $Muted) {
+        function Get-TestItem {
+            param([string] $Severity, [bool] $Muted)
             [pscustomobject]@{ key = 'startup:fcc8fa5615ab65c8'; severity = $Severity; muted = $Muted; title = 't' }
         }
     }
@@ -143,7 +156,8 @@ Describe 'Get-UnmutedSeverity' -Tag 'lib' {
     }
 
     It 'folds to the worst unmuted severity' {
-        $severity = Get-UnmutedSeverity -Items @((Get-TestItem 'INFO' $false), (Get-TestItem 'CRIT' $false), (Get-TestItem 'WARN' $false))
+        $severity = Get-UnmutedSeverity `
+            -Items @((Get-TestItem 'INFO' $false), (Get-TestItem 'CRIT' $false), (Get-TestItem 'WARN' $false))
         $severity | Should -BeExactly 'CRIT'
     }
 

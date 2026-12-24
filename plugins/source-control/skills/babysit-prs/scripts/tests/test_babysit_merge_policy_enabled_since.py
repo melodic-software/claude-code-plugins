@@ -1,5 +1,4 @@
 # test-scope: plugins/source-control/lib/parse-concern-value.sh
-"""Post-merge floor enabling commit (`enabled_since`) API, local clone, and lane tests."""
 
 from __future__ import annotations
 
@@ -15,32 +14,16 @@ from datetime import datetime
 from typing import Any
 from unittest import mock
 
-_TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
-_SCRIPTS_DIR = str(pathlib.Path(__file__).resolve().parent.parent)
-for _path in (_SCRIPTS_DIR, _TESTS_DIR):
-    if _path not in sys.path:
-        sys.path.insert(0, _path)
+if str(_SCRIPTS_DIR := pathlib.Path(__file__).resolve().parents[1]) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+if str(_TESTS_DIR := pathlib.Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(_TESTS_DIR))
 
-import babysit_merge_policy_fixtures as fixtures  # noqa: E402
-
-for _leaked_git_var in (
-    "GIT_DIR",
-    "GIT_WORK_TREE",
-    "GIT_INDEX_FILE",
-    "GIT_COMMON_DIR",
-    "GIT_PREFIX",
-    "GIT_OBJECT_DIRECTORY",
-    "GIT_CONFIG",
-):
-    os.environ.pop(_leaked_git_var, None)
-del _leaked_git_var
-os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
-os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
-
-import babysit_merge_policy as policy  # noqa: E402
-import babysit_merge_policy_config_read as policy_config_read  # noqa: E402
-import babysit_merge_policy_history as policy_history  # noqa: E402
-from babysit_merge_policy_fixtures import (  # noqa: E402
+import babysit_merge_policy as policy
+import babysit_merge_policy_config_read as policy_config_read
+import babysit_merge_policy_fixtures as fixtures
+import babysit_merge_policy_history as policy_history
+from babysit_merge_policy_fixtures import (
     IDENTITY,
     LANE_PIPELINE,
     PIPELINE,
@@ -52,7 +35,14 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
     file_payload,
 )
 
+for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
+    os.environ.pop(_leaked_git_var, None)
+os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
+del _leaked_git_var
+
 DISABLED = "merge:\n  rung: C2\n"
+ENABLED = policy.PipelineConfig(SHA, "C2", "local-babysit", IDENTITY, 200, (), None)
 
 
 class _EnabledSinceMixin:
@@ -66,13 +56,11 @@ class _EnabledSinceMixin:
 
     def fake(
         self,
-        history: list[dict[str, Any]],
+        history: list[dict[str, Any]] | int,
         configs: dict[str, str],
         base: str = SHA,
         clones: tuple[pathlib.Path, ...] = (),
     ) -> GhFake:
-        """The commits and contents APIs answering for `base`; `clones` are
-        the local clones `enabled_since` may read instead (none by default)."""
         checkouts = mock.patch.object(
             policy_history, "_history_checkouts", return_value=list(clones)
         )
@@ -92,9 +80,6 @@ class _EnabledSinceMixin:
 
 
 class EnabledSince(_EnabledSinceMixin, unittest.TestCase):
-    """The post-merge floor's enabling commit: the oldest commit in the run of
-    pipeline-file commits that enable the path."""
-
     def test_a_later_edit_that_keeps_it_enabled_does_not_move_the_floor(self) -> None:
         older, oldest = "b" * 40, "c" * 40
         self.fake(
@@ -103,7 +88,7 @@ class EnabledSince(_EnabledSinceMixin, unittest.TestCase):
                 self.commit(older, "2026-10-11T00:00:00Z"),
                 self.commit(oldest, "2026-10-01T00:00:00Z"),
             ],
-            {SHA: PIPELINE, older: PIPELINE, oldest: "merge:\n  rung: C2\n"},
+            {SHA: PIPELINE, older: PIPELINE, oldest: DISABLED},
         )
         self.assertEqual(
             policy.enabled_since(REPO, SHA),
@@ -111,9 +96,7 @@ class EnabledSince(_EnabledSinceMixin, unittest.TestCase):
         )
 
     def test_a_base_that_does_not_enable_the_path_has_no_floor(self) -> None:
-        self.fake(
-            [self.commit(SHA, "2026-10-12T00:00:00Z")], {SHA: "merge:\n  rung: C2\n"}
-        )
+        self.fake([self.commit(SHA, "2026-10-12T00:00:00Z")], {SHA: DISABLED})
         with self.assertRaises(policy.PolicyReadError):
             policy.enabled_since(REPO, SHA)
 
@@ -128,11 +111,8 @@ class EnabledSince(_EnabledSinceMixin, unittest.TestCase):
             self.commit(oldest, "2026-10-02T00:00:00Z"),
             self.commit(disabled, "2026-10-01T00:00:00Z"),
         ]
-        enabled = policy.PipelineConfig(
-            SHA, "C2", "local-babysit", IDENTITY, 200, (), None
-        )
-        off = dataclasses.replace(enabled, authority=None, agent_identity=None)
-        configs = {SHA: enabled, oldest: enabled, disabled: off}
+        off = dataclasses.replace(ENABLED, authority=None, agent_identity=None)
+        configs = {SHA: ENABLED, oldest: ENABLED, disabled: off}
         with mock.patch.object(
             policy_config_read,
             "read_config_at",
@@ -160,12 +140,9 @@ class EnabledSince(_EnabledSinceMixin, unittest.TestCase):
         gh = self.fake([self.commit(SHA, "2026-10-12T00:00:00Z")] * 100, {})
         for n in range(2, policy.CONFIG_HISTORY_PAGES + 1):
             gh.rest[self.page(n)] = gh.rest[self.HISTORY]
-        enabled = policy.PipelineConfig(
-            SHA, "C2", "local-babysit", IDENTITY, 200, (), None
-        )
         with (
             mock.patch.object(
-                policy_config_read, "read_config_at", return_value=enabled
+                policy_config_read, "read_config_at", return_value=ENABLED
             ),
             self.assertRaisesRegex(policy.PolicyReadError, "more than 5000"),
         ):
@@ -176,29 +153,21 @@ class EnabledSince(_EnabledSinceMixin, unittest.TestCase):
     def test_an_unreadable_later_page_has_no_floor(self) -> None:
         gh = self.fake([self.commit(SHA, "2026-10-12T00:00:00Z")] * 100, {})
         gh.rest[self.page(2)] = 502
-        enabled = policy.PipelineConfig(
-            SHA, "C2", "local-babysit", IDENTITY, 200, (), None
-        )
         with (
             mock.patch.object(
-                policy_config_read, "read_config_at", return_value=enabled
+                policy_config_read, "read_config_at", return_value=ENABLED
             ),
             self.assertRaisesRegex(policy.PolicyReadError, "could not be read"),
         ):
             policy.enabled_since(REPO, SHA)
 
     def test_an_unreadable_history_has_no_floor(self) -> None:
-        self.fake(502, {})  # type: ignore[arg-type]
+        self.fake(502, {})
         with self.assertRaises(policy.PolicyReadError):
             policy.enabled_since(REPO, SHA)
 
 
 class LocalEnabledSince(_EnabledSinceMixin, unittest.TestCase):
-    """`enabled_since` read from a real local clone holding the base SHA:
-    the floor the contents API gives for the same history, with no gh call
-    and no 100-commit limit. A clone that is shallow or lacks the base SHA
-    leaves the read to the API."""
-
     commit_record = _EnabledSinceMixin.commit
 
     def setUp(self) -> None:
@@ -208,16 +177,17 @@ class LocalEnabledSince(_EnabledSinceMixin, unittest.TestCase):
         self.scripts = self.clone / "scripts"
         self.scripts.mkdir()
 
-    def git(self, root: pathlib.Path, *args: str, date: str = "") -> str:
+    def git(
+        self, root: pathlib.Path, *args: str, date: str = "", stdin: bytes | None = None
+    ) -> str:
         env = {"GIT_COMMITTER_DATE": date, "GIT_AUTHOR_DATE": date} if date else {}
-        return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+        return subprocess.run(
             [shutil.which("git") or "git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t",
              "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args],
-            check=True, capture_output=True, text=True, env={**os.environ, **env},
-        ).stdout.strip()  # fmt: skip
+            check=True, capture_output=True, input=stdin, env={**os.environ, **env},
+        ).stdout.decode().strip()  # fmt: skip
 
     def commit(self, path: str, text: str | None, date: str) -> str:
-        """Commit `text` at `path` (None deletes it) with this committer date."""
         if text is None:
             self.git(self.clone, "rm", "-q", path)
         else:
@@ -230,8 +200,20 @@ class LocalEnabledSince(_EnabledSinceMixin, unittest.TestCase):
     def pipeline(self, text: str | None, date: str) -> str:
         return self.commit(policy.CONFIG_PATH, text, date)
 
+    def pipelines(self, series: list[tuple[str, str]]) -> list[str]:
+        ref = self.git(self.clone, "symbolic-ref", "HEAD")
+        stream = "".join(
+            f"commit {ref}\n"
+            f"committer t <t@t> {datetime.fromisoformat(date).timestamp():.0f} +0000\n"
+            f"data {len(date) + 1}\n{date}\n\n"
+            f"M 100644 inline {policy.CONFIG_PATH}\n"
+            f"data {len(text.encode())}\n{text}\n"
+            for text, date in series
+        )
+        self.git(self.clone, "fast-import", "--quiet", stdin=stream.encode())
+        return self.git(self.clone, "rev-list", "--reverse", "HEAD").splitlines()
+
     def local(self) -> GhFake:
-        """No API answers: any gh call fails the test."""
         return self.fake(
             [], {}, base="0" * 40, clones=(self.tmp / "none", self.scripts)
         )
@@ -262,12 +244,11 @@ class LocalEnabledSince(_EnabledSinceMixin, unittest.TestCase):
 
     def test_a_run_longer_than_a_page_matches_the_paged_api(self) -> None:
         limit = policy.CONFIG_HISTORY_LIMIT
-        disabled_date = "2026-09-01T00:00:00Z"
-        configs = {self.pipeline(DISABLED, disabled_date): (DISABLED, disabled_date)}
-        for n in range(limit + 5):
-            text = PIPELINE + f"# {n}\n"
-            date = f"2026-10-01T{n // 60:02}:{n % 60:02}:00Z"
-            configs[self.pipeline(text, date)] = (text, date)
+        series = [(DISABLED, "2026-09-01T00:00:00Z")] + [
+            (PIPELINE + f"# {n}\n", f"2026-10-01T{n // 60:02}:{n % 60:02}:00Z")
+            for n in range(limit + 5)
+        ]
+        configs = dict(zip(self.pipelines(series), series, strict=True))
         base = next(reversed(configs))
         expected = datetime.fromisoformat("2026-10-01T00:00:00Z")
         gh = self.local()
@@ -300,10 +281,15 @@ class LocalEnabledSince(_EnabledSinceMixin, unittest.TestCase):
         )
 
     def test_more_than_100_enabled_commits_still_have_a_floor(self) -> None:
-        for n in range(101):
-            base = self.pipeline(
-                f"{PIPELINE}# {n % 2}\n", f"2026-02-01T00:{n // 60:02d}:{n % 60:02d}Z"
-            )
+        *_, base = self.pipelines(
+            [
+                (
+                    f"{PIPELINE}# {n % 2}\n",
+                    f"2026-02-01T00:{n // 60:02d}:{n % 60:02d}Z",
+                )
+                for n in range(101)
+            ]
+        )
         gh = self.local()
         self.assertEqual(
             policy.enabled_since(REPO, base),
@@ -355,8 +341,6 @@ class LocalEnabledSince(_EnabledSinceMixin, unittest.TestCase):
         )
 
     def cut_history(self) -> tuple[str, Any]:
-        """Three pipeline commits and a base; returns the middle commit and
-        `_local_history` of the base before anything cuts the history."""
         self.pipeline(PIPELINE, "2026-10-01T00:00:00Z")
         middle = self.pipeline(PIPELINE + "# a\n", "2026-10-11T00:00:00Z")
         self.pipeline(PIPELINE + "# b\n", "2026-10-12T00:00:00Z")
@@ -513,8 +497,6 @@ class LocalEnabledSince(_EnabledSinceMixin, unittest.TestCase):
 
 
 class LaneEnabledSince(_EnabledSinceMixin, unittest.TestCase):
-    """Authority pr-merge reads its own enabled run (plan Design "Lane mode")."""
-
     def test_authority_pr_merge_reads_its_own_enabled_since(self) -> None:
         older, oldest = "b" * 40, "c" * 40
         self.fake(

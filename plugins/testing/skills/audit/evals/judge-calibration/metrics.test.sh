@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/testing/skills/audit/adapters/*.yaml
+# test-scope: plugins/testing/skills/audit/adapters/*.yaml plugins/testing/skills/audit/evals/judge-calibration/metrics/*.awk
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/testing/hooks/judge-test-helpers.sh
 source "${HERE%/*/*/*/*}/hooks/judge-test-helpers.sh"
@@ -233,15 +233,11 @@ printf '0.03\t10\n0.03\t20\n' >"$TB/sweep/sonnet-high.runs.tsv"
 printf '0.1\t5\n0.1\t6\n' >"$TB/sweep/sonnet-xhigh.runs.tsv"
 out="$(bash "$METRICS" --table "$TB/labels.tsv" 2>&1)"
 check "--table exits 0 (output: ${out:0:300})" "[[ $? -eq 0 ]]"
-# shellcheck disable=SC2016 # literal dollar amounts
 assert_contains "the most accurate arm's row" "$out" \
   '| opus | high | 0.9167 (11/12) | 0.8000 [0.3755, 0.9638] (4/5) | 1.0000 [0.5101, 1.0000] (4/4) | 1.0000 (12/12) | $0.0083 | 45.0 s | 50.0 s | 90.0 s | 1.0000 |'
-# sonnet medium: precision 2/2, recall 2/4 (Wilson 0.1500-0.8500).
-# shellcheck disable=SC2016
 assert_contains "a tied arm's row" "$out" \
   '| sonnet | medium | 0.8333 (10/12) | 1.0000 [0.3424, 1.0000] (2/2) | 0.5000 [0.1500, 0.8500] (2/4) | 1.0000 (12/12) | $0.0025 | 15.0 s | 20.0 s | 30.0 s | 1.0000 |'
 assert_contains "an UNKNOWN on a PASS row costs coverage" "$out" '| opus | medium | 0.8333 (10/12) |'
-# shellcheck disable=SC2016
 assert_contains "opus medium's coverage" "$out" '| 0.9167 (11/12) | $0.0083 | 35.0 s | 40.0 s | 70.0 s | 1.0000 |'
 check "exact McNemar, b=1 c=9" "grep -qE '^\\| opus \\| low \\|.*\\| 0\\.0215 \\|\$' <<<\"\$out\""
 check "exact McNemar, b=1 c=6" "grep -qE '^\\| sonnet \\| low \\|.*\\| 0\\.1250 \\|\$' <<<\"\$out\""
@@ -271,7 +267,6 @@ for i in $(seq 1 12); do
   printf 'r%d\t%s\tsonnet\tmedium\treason\n' "$i" "$v"
 done >"$TC/sweep/sonnet-medium.tsv"
 out="$(bash "$METRICS" --table "$TC/labels.tsv" 2>&1)"
-# shellcheck disable=SC2016 # a literal dollar amount
 assert_contains "cost per row counts every judged row" "$out" '| 1.0000 (11/11) | $0.0025 |'
 
 SW="$TMP/sweep"
@@ -279,7 +274,6 @@ mkdir -p "$SW/cases/case-1/test" "$SW/cases/case-1/src" "$SW/cases/case-2"
 printf 'it("adds", () => {\n  expect(add(1, 2)).toBe(3);\n});\n\nit("flag restates", () => {\n  expect(add(1, 2)).toBe(1 + 2);\n});\n' \
   >"$SW/cases/case-1/test/add.test.ts.fixture"
 printf 'export const add = (a, b) => a + b;\n' >"$SW/cases/case-1/src/add.ts.fixture"
-# shellcheck disable=SC2016 # the case file holds a literal $(...)
 printf 'fail() { exit 1; }\n[[ "$(echo a)" == a ]] || fail\n' >"$SW/cases/case-2/flag.test.sh.fixture"
 {
   header
@@ -302,7 +296,6 @@ check "--sweep exits 0 (output: ${out:0:300})" "[[ $rc -eq 0 ]]"
 check "the sweep table has the seven rows calibration.md greps for" \
   "[[ \$(grep -cE '^\\| (sonnet \\| (low|medium|high|xhigh)|opus \\| (low|medium|high)) \\|' <<<\"\$out\") -eq 7 ]]"
 check "seven distinct arms" "[[ \$(grep -E '^\\| (sonnet|opus) \\| (low|medium|high|xhigh) \\|' <<<\"\$out\" | cut -d'|' -f2,3 | sort -u | wc -l) -eq 7 ]]"
-# shellcheck disable=SC2016 # a literal dollar amount
 assert_contains "a row reports accuracy, precision, recall, coverage and cost" "$out" \
   '| sonnet | low | 1.0000 (3/3) | 1.0000 [0.3424, 1.0000] (2/2) | 1.0000 [0.3424, 1.0000] (2/2) | 1.0000 (3/3) | $0.0067 |'
 check "every arm ties, so sonnet is chosen" "grep -q '^chosen: sonnet ' <<<\"\$out\""
@@ -502,6 +495,10 @@ cp "$HERE/sample.sh" "$SP/"
 awk -F'\t' -v OFS='\t' '{ print $14, $13, $12, $11, $10, $9, $8, $7, $6, $5, $4, $3, $2, $1 }' "$RW/labels.tsv" >"$SP/labels.tsv"
 cp "$SP/labels.tsv" "$SP/before.tsv"
 out="$(bash "$SP/sample.sh" "$TMP/no-repos" 2>&1)"
+check "sample.sh refuses to run without its program" "[[ $? -eq 2 ]]"
+assert_contains "without its program sample.sh names the missing file" "$out" "sample.sh: cannot read $SP/code-under-test.awk"
+cp "$HERE/code-under-test.awk" "$SP/"
+out="$(bash "$SP/sample.sh" "$TMP/no-repos" 2>&1)"
 check "sample.sh passes an unlabeled set in any column order to the repository check" "[[ $? -eq 2 ]]"
 assert_contains "it then looks for the repositories" "$out" "lacks"
 check "a missing repository leaves labels.tsv as it was" "cmp -s \"\$SP/before.tsv\" \"\$SP/labels.tsv\""
@@ -522,6 +519,7 @@ sha="$(git -C "$SE/root/r" rev-parse HEAD)"
 sed -i "s|^SEED=|REPOS=(\"r $sha\")\nSEED=|" "$SE/a/b/sample.sh"
 printf '%s\n' '#!/usr/bin/env bash' 'echo "  adapter: bash"' 'echo "block foo.test.sh:1-2 1 t1"' >"$SE/scripts/cant-fail-scan.sh"
 printf 'id\tsource\tlanguage\tfile\ttest\tnote\tstratum\tsplit\n' >"$SE/a/b/labels.tsv"
+cp "$HERE/code-under-test.awk" "$SE/a/b/"
 bash "$SE/a/b/sample.sh" "$SE/root" >/dev/null 2>&1
 check "a shebang-first fixture is executable" "[[ -x \"\$SE/a/b/cases/u01/foo.test.sh.fixture\" ]]"
 check "a fixture without a shebang is not" "[[ -f \"\$SE/a/b/cases/u01/foo.sh.fixture\" && ! -x \"\$SE/a/b/cases/u01/foo.sh.fixture\" ]]"

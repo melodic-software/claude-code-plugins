@@ -9,7 +9,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { LANES, lanePath } from "../lib/slice-lanes.js";
 import { listPromotionCandidates } from "./list-promotion-candidates.js";
 
-/** @type {string[]} */
 const tempDirs = [];
 
 afterEach(() => {
@@ -18,12 +17,6 @@ afterEach(() => {
   }
 });
 
-/**
- * @param {string} sliceDir
- * @param {string} lane
- * @param {string} name
- * @param {string} body
- */
 function writeLaneFile(sliceDir, lane, name, body) {
   const filePath = lanePath(sliceDir, lane, name);
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
@@ -111,7 +104,6 @@ describe("listPromotionCandidates", () => {
 describe("list-promotion-candidates CLI", () => {
   const script = fileURLToPath(new URL("./list-promotion-candidates.js", import.meta.url));
 
-  /** @param {string} sliceDir */
   function runCli(sliceDir) {
     return spawnSync(process.execPath, [script, sliceDir], { encoding: "utf8" });
   }

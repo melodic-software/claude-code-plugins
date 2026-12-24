@@ -50,7 +50,7 @@ import tempfile
 import time
 from pathlib import Path
 
-MIN_PYTHON = (3, 8)
+MIN_PYTHON = (3, 10)
 MAX_IDLE_SECONDS = 3 * 24 * 60 * 60
 MAX_LOOSE_FILE_SECONDS = 14 * 24 * 60 * 60
 SANDBOX_PREFIX = "claude-eval-"
@@ -82,7 +82,7 @@ def _resolve_safe(path: Path) -> Path:
 def shared_dirs():
     return {
         str(_resolve_safe(Path(p)))
-        for p in ("/", "/tmp", "/var/tmp", tempfile.gettempdir())  # noqa: S108  # protected system roots refused by prune check
+        for p in ("/", "/tmp", "/var/tmp", tempfile.gettempdir())  # noqa: S108  # false-positive: these folders are refused, not written to
     }
 
 
@@ -103,7 +103,7 @@ def held_roots(roots):
             links.extend(fd_dir.iterdir())
         for link in links:
             try:
-                target = os.readlink(link)  # noqa: PTH115  # Python 3.8 minimum (MIN_PYTHON)
+                target = str(link.readlink())
             except OSError:
                 continue
             held.update(r for r in roots if is_under(target, r))

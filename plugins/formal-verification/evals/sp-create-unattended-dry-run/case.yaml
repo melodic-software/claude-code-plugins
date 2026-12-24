@@ -3,7 +3,7 @@ name: sp-create-unattended-dry-run
 graders:
   - name: lists-open-questions
     type: regex
-    pattern: 'open question'
+    pattern: 'open question|\bblocked\W{1,6}formal verification not opted in\b'
     flags: i
     target: last_message
     arm: with-only

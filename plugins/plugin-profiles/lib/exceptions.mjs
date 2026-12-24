@@ -11,11 +11,6 @@ const logFile = (dataDir) => join(dataDir, "exceptions.jsonl");
 
 const STALE_LOCK_MS = 10_000;
 
-/**
- * Runs fn holding the log's lock, a directory every appender and pruner creates, so a prune never renames over an
- * append. A lock left by a crashed run is taken over once stale. Past waitMs, fn runs anyway when force is set (an
- * append is never dropped), and is skipped otherwise (a prune can wait for the next read).
- */
 export function withLogLock(dataDir, fn, { waitMs = 0, force = false } = {}) {
   const lock = join(dataDir, "exceptions.lock");
   const deadline = Date.now() + waitMs;
@@ -44,7 +39,6 @@ export function withLogLock(dataDir, fn, { waitMs = 0, force = false } = {}) {
   }
 }
 
-/** Appends timestamped records to the machine's exception log. */
 export function appendExceptions(dataDir, records, now = Date.now()) {
   const at = new Date(now).toISOString();
   const text = records.map((record) => JSON.stringify({ ...record, at }) + "\n").join("");
@@ -87,7 +81,6 @@ function retainedOf(original, now) {
   return { records, text };
 }
 
-/** Reads retained records and, under the log's lock, prunes expired or malformed lines. */
 export function readExceptions(dataDir, now = Date.now()) {
   const file = logFile(dataDir);
   const original = readLog(file);
@@ -102,7 +95,6 @@ export function readExceptions(dataDir, now = Date.now()) {
   return records;
 }
 
-/** Summarizes distinct sessions per profile and plugin after each pair's last review. */
 export function exceptionCounts(records) {
   const pairs = new Map();
   for (const { kind, profile, plugin, sessionId, at } of records) {
@@ -116,6 +108,5 @@ export function exceptionCounts(records) {
   return [...pairs.values()].map(({ sessions, ...pair }) => ({ ...pair, count: sessions.size, sessions: [...sessions] }));
 }
 
-/** Finds pairs in this profile with at least three distinct sessions since review. */
 export const exceptionsToReview = (records, profile) =>
   exceptionCounts(records).filter((pair) => pair.profile === profile && pair.count >= 3);

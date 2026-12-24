@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""Negative-control suite for check-sources-parity.py.
-
-PASS is not believed until the known-bad slices fail. Each case writes a small
-synthetic slice (source.md, SOURCES.md, digests/) into a temp dir.
-
-Run: python test_check_sources_parity.py
-"""
 
 from __future__ import annotations
 
@@ -44,9 +37,9 @@ STATUS = "\n## Status\n\n- [x] 01-intro.md\n- [x] 02-first.md\n- [ ] 03-second.m
 FILES = ("01-intro.md", "02-first.md", "03-second.md")
 
 
-def run(slice_dir: str):
-    return subprocess.run(  # noqa: S603  # trusted local gate script via sys.executable
-        [sys.executable, GATE, slice_dir],
+def run(*args: str):
+    return subprocess.run(
+        [sys.executable, GATE, *args],
         capture_output=True,
         encoding="utf-8",
         check=False,
@@ -222,16 +215,12 @@ class TestUnparsed(Slice):
 
 class TestCliSurface(Slice):
     def test_help_exits_zero(self):
-        proc = subprocess.run(  # noqa: S603  # trusted local gate script via sys.executable
-            [sys.executable, GATE, "--help"], capture_output=True, encoding="utf-8"
-        )
+        proc = run("--help")
         self.assertEqual(proc.returncode, 0)
         self.assertIn("exit codes:", proc.stdout)
 
     def test_missing_argument_is_usage_error(self):
-        proc = subprocess.run(  # noqa: S603  # trusted local gate script via sys.executable
-            [sys.executable, GATE], capture_output=True, encoding="utf-8"
-        )
+        proc = run()
         self.assertEqual(proc.returncode, 2)
 
     def test_missing_source_exits_two_without_traceback(self):

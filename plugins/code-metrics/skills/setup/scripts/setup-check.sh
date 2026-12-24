@@ -78,7 +78,7 @@ source "$SCRIPTS/python-resolve.sh"
 if cm_resolve_python; then
   row PASS "python" "$("${PY[@]}" -I -c 'import sys; print("%d.%d.%d" % sys.version_info[:3])') (floor $CM_PYTHON_FLOOR) via ${CM_PY_NATIVE[*]}"
 else
-  row FAIL "python" "no interpreter at or above ${CM_PYTHON_FLOOR} (tried python3, python, py -3); required for every skill"
+  row FAIL "python" "$CM_PYTHON_MISSING; required for every skill"
   printf '\n%d FAIL\n' "$FAILS"
   exit 1
 fi
@@ -152,7 +152,13 @@ RESOLVED="$(mktemp)"
 LIVE="$(mktemp -d)"
 trap 'rm -rf "$RESOLVED" "$RESOLVED.err" "$LIVE"' EXIT
 resolved_ok=0
-"${PY[@]}" "$SCRIPTS/resolve-config.py" --ladder "$SCRIPTS/collector-ladder.tsv" --home "$HOME_DIR" --repo-root "$REPO_ROOT" --user-file "$USER_OPTION" >"$RESOLVED" 2>"$RESOLVED.err" && resolved_ok=1
+org_rc=0
+org_rows="$(bash "$PLUGIN_ROOT/reference/ecosystem-org-record.sh" --root "$REPO_ROOT" 2>/dev/null)" || org_rc=$?
+if ((org_rc != 0 && org_rc != 3)); then
+  org_note="$(bash "$PLUGIN_ROOT/reference/ecosystem-org-record.sh" --root "$REPO_ROOT" 2>&1 >/dev/null)"
+  row WARN "ecosystem org records" "${org_note#ecosystem-org-record: }"
+fi
+"${PY[@]}" "$SCRIPTS/resolve-config.py" --ladder "$SCRIPTS/collector-ladder.tsv" --home "$HOME_DIR" --repo-root "$REPO_ROOT" --org-records "$org_rows" --user-file "$USER_OPTION" >"$RESOLVED" 2>"$RESOLVED.err" && resolved_ok=1
 if [[ $resolved_ok -eq 1 ]] && "${PY[@]}" -I -c 'import json, sys; sys.exit(0 if "lanes" in json.load(open(sys.argv[1])) else 1)' "$RESOLVED"; then
   row WARN "key lanes" "a config layer sets the retired top-level lanes key, which is not read; rename it to languages"
 fi
@@ -160,7 +166,7 @@ fi
 ecos=()
 languages=()
 for eco in "$REPO_ROOT"/docs/conventions/ecosystems/*.yaml "$REPO_ROOT"/.claude/ecosystems/*.yaml; do
-  [[ -f "$eco" ]] || continue
+  [[ -f "$eco" && "$eco" != *.org.yaml ]] || continue
   if [[ "$eco" == "$REPO_ROOT/.claude/ecosystems/"* && -f "$REPO_ROOT/docs/conventions/ecosystems/${eco##*/}" ]]; then
     row WARN "ecosystem .claude/ecosystems/${eco##*/}" "is not read: docs/conventions/ecosystems/${eco##*/} takes its place; delete it"
     continue
@@ -171,6 +177,11 @@ for eco in "$REPO_ROOT"/docs/conventions/ecosystems/*.yaml "$REPO_ROOT"/.claude/
   ecos+=("$eco")
   languages+=("$language")
 done
+while IFS=$'\t' read -r language eco _; do
+  [[ -n "$language" ]] || continue
+  ecos+=("$eco")
+  languages+=("$language")
+done <<<"$org_rows"
 statuses=()
 if [[ ${#ecos[@]} -gt 0 ]]; then
   resolved_doc=""
@@ -206,6 +217,7 @@ for i in "${!ecos[@]}"; do
       row PASS "ecosystem ${eco##*/}" "parses; its globs and enabled key are honored for language detection"
       ;;
     unlisted)
+      [[ "$eco" != *.org.yaml ]] || continue
       row WARN "ecosystem ${eco##*/}" "parses, but no layer lists language $language under languages, so it is not used for language detection; add a languages.$language entry to a layer to use it"
       ;;
     *)
@@ -266,7 +278,7 @@ check_collector() {
     return
   fi
   if [[ "$PROJECT_BOUND" == *" $name "* ]]; then
-    row WARN "collector $name" "$version; probe only: resolves from the project's node_modules and needs its configuration, which a bundled fixture cannot supply"
+    row WARN "collector $name" "$version; probe only: needs the project's configuration, which a bundled fixture cannot supply"
     return
   fi
   if [[ -z "$files" ]]; then
@@ -275,14 +287,15 @@ check_collector() {
   fi
   local -a fx
   read -ra fx <<<"$files"
-  local work="$LIVE/$name" proj="$PWD" f rc rows err on="${fx[0]}"
+  local work="$LIVE/$name" search="$PATH" f rc rows err on="${fx[0]}"
+  [[ "${CODE_METRICS_REPOSITORY_TOOLS:-}" == 1 ]] && search+=":$PWD/node_modules/.bin"
   [[ ${#fx[@]} -gt 1 ]] && on+=" +$((${#fx[@]} - 1))"
   mkdir -p "$work"
   for f in "${fx[@]}"; do
     mkdir -p "$work/$(dirname "$f")"
     cp "$FIXTURES/$f" "$work/$f"
   done
-  (cd "$work" && PATH="$proj/node_modules/.bin:$PATH" "${PY[@]}" "$adapter" collect "$language" "$measure" "${fx[@]}" >"$LIVE/$name.out" 2>"$LIVE/$name.err")
+  (cd "$work" && PATH="$search" "${PY[@]}" "$adapter" collect "$language" "$measure" "${fx[@]}" >"$LIVE/$name.out" 2>"$LIVE/$name.err")
   rc=$?
   rows="$(grep -c '^{' "$LIVE/$name.out" || true)"
   err="$(head -n 1 "$LIVE/$name.err" | tr -d '\r')"

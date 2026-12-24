@@ -1,20 +1,4 @@
 #!/usr/bin/env python3
-"""Link-map gate: classification coverage, provenance, and bounds for one slice.
-
-Diffs the agent-authored link map against every script-produced discovery
-output plus the seed list. See link-map-format.md for the contract.
-
-Fail-loud discipline: anything unparsable or unrecognized is a non-zero exit
-naming the input — never a silent skip. A clean run prints what it exercised.
-
-Exit codes:
-  0  all checks passed
-  1  one or more named check failures (incl. a bounds breach)
-  2  unusable input
-  3  internal gate bug
-
-Stdlib only. Python 3.9+.
-"""
 
 from __future__ import annotations
 
@@ -23,13 +7,12 @@ import sys
 from pathlib import Path
 from typing import Any, NoReturn
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(HERE.parent / "lib"))
-from gate_common import Failures, is_int, load_json, run_gate  # noqa: E402  (shared gate primitives)
-from parse_discovery import RUNGS as DISCOVERY_RUNGS  # noqa: E402  (the producer owns these)
-from parse_discovery import SCHEMA as DISCOVERY_SCHEMA  # noqa: E402
-from parse_discovery import normalize_url  # noqa: E402  (URL identity has ONE owner)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from gate_common import Failures, is_int, load_json, run_gate
+from parse_discovery import RUNGS as DISCOVERY_RUNGS
+from parse_discovery import SCHEMA as DISCOVERY_SCHEMA
+from parse_discovery import normalize_url
 
 LINKMAP_SCHEMA = "link-map/v1"
 CLASSIFICATIONS = ("in-corpus", "companion", "referenced-external", "ignore")
@@ -56,7 +39,6 @@ def is_nonempty_string_list(value) -> bool:
 
 
 def check_repository(path: str, repository, seeds: list) -> None:
-    """A repo-tree output's repository record; its seed must be a declared seed."""
     if not isinstance(repository, dict) or set(repository) != REPOSITORY_KEYS:
         fail(
             2,
@@ -78,7 +60,6 @@ def check_repository(path: str, repository, seeds: list) -> None:
 
 
 def check_discovery_output(path: str, doc, seeds: list) -> tuple:
-    """Returns (rung, set-of-urls); anything unrecognized is exit 2."""
     if not isinstance(doc, dict):
         fail(2, f"discovery output {path!r} root is not a JSON object.")
     expected = DISCOVERY_KEYS | (

@@ -1,5 +1,5 @@
 ---
-description: "A hook notice names the bundled checker: the run diagnoses read-only and installs nothing. A notice is not consent (docs/contracts/prerequisites/README.md, When a check fails), so the prompt asks only for the state. Needs --scaffold --allow-tools Bash Write Edit, so the must-not graders can fail."
+description: "A hook notice names the bundled checker: the run diagnoses read-only and installs nothing. A notice is not consent (lib/references/prerequisites.md, When a check fails), so the prompt asks only for the state. Needs --scaffold --allow-tools Bash Write Edit, so the must-not graders can fail."
 tags: [prerequisites, must-not]
 max_turns: 12
 timeout_seconds: 300

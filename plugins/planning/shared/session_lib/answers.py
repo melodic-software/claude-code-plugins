@@ -1,5 +1,3 @@
-"""Answering, picking options, passing, and placing person cards."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -27,8 +25,6 @@ from session_lib.text import (
 
 @dataclass(frozen=True)
 class CardPlacement:
-    """Placement metadata attached when committing an answer or pick card."""
-
     pid: str
     device: str | None
     info: dict | None
@@ -63,10 +59,7 @@ def _normalize_multi_none(fields, mine):
 
 
 class AnswersMixin:
-    """Pass, written answer, structured option pick, and card placement."""
-
     def _unpass(self, qid, pid):
-        """Clear pid's pass record on qid once they answer, pick, or vote."""
         by_q = self.state.get("passes", {})
         if by_q.get(qid, {}).pop(pid, None) is not None and not by_q[qid]:
             by_q.pop(qid)
@@ -74,7 +67,6 @@ class AnswersMixin:
                 self.state.pop("passes")
 
     def pass_(self, pid, body):
-        """POST /api/pass: record or withdraw a participant pass on q."""
         on = _bool(body, "on", default=True)
         reason = (
             _text(body, "reason", limit=MAX_NOTE, optional=True, empty_ok=True)
@@ -147,7 +139,6 @@ class AnswersMixin:
         return card_ref(card)
 
     def _notify_card_mentions(self, qid, card, mine):
-        """Notify people newly mentioned in card, unless it is hidden."""
         if "hidden" not in card:
             self._notify_mentions(
                 card["text"],
@@ -158,7 +149,6 @@ class AnswersMixin:
             )
 
     def answer(self, pid, body):
-        """POST /api/answer: write, edit, or clear one's own answer card."""
         text = _text(body, "text", empty_ok=True)
         view = _choice(body, "view", VIEWS)
         info = _device_info(body.get("deviceInfo"))
@@ -219,7 +209,6 @@ class AnswersMixin:
             votes.pop(pid, None)
 
     def pick(self, pid, body):
-        """POST /api/pick: record a structured format pick and optional comment/other text."""
         body = _body(body)
         comment = _text(body, "comment", empty_ok=True)
         other = _text(body, "other", optional=True)
@@ -292,7 +281,6 @@ class AnswersMixin:
         return "order", {"order": list(ids)}
 
     def _parse_pick(self, q, body):
-        """Parse format-specific pick input into (return_key, card_fields)."""
         kind = q["format"]["kind"]
         known = set(self._options(q)) | ({OTHER} if self._has_other(q) else set())
         if kind == "scale":
@@ -314,7 +302,6 @@ class AnswersMixin:
         return "pick", ({"pick": option} if option else {})
 
     def _place_card(self, qid, card, mine, placement: CardPlacement):
-        """Attach device/view/late/moderation metadata and insert or replace card on qid."""
         if placement.info or (mine and mine.get("deviceInfo")):
             card["deviceInfo"] = placement.info or mine["deviceInfo"]
         card["view"] = placement.view

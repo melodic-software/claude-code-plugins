@@ -1,19 +1,5 @@
 # test-scope: .github/workflows/*.yml
 # test-scope: plugins/source-control/lib/parse-concern-value.sh
-"""The post-merge check and its remediation (`babysit_postmerge`).
-
-Expected values come from the plan's Design: "Enqueuer" (a null or non-human
-`actor` or `enqueuer` is an auto-merge; no queue event is `unqueued-merge`),
-"Post-merge" (verified = a green identity dispatch run on a main SHA that
-contains the merge, a green canary run, and a matching `headRefOid` read-back;
-a red full run is attributed after one wrapper re-run; the issue carries
-`git revert <merge-sha>`), T10 (six hours without a dispatch run is a
-failure), and T11 (dequeue, then the demotion issue, then telemetry).
-
-The response shapes come from the recorded fixtures in fixtures/postmerge/,
-with identifying details changed. Network is stubbed at the `gh_capture`
-seam; no real gh process runs.
-"""
 
 from __future__ import annotations
 
@@ -36,6 +22,13 @@ from typing import Any
 from unittest import mock
 from urllib.parse import parse_qsl
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+
+import babysit_merge_policy_gh as policy_gh
+import babysit_merge_policy_history as policy_history
+import babysit_postmerge as pm
+from babysit_postmerge_models import PostMergeVerdict
+
 for _leaked_git_var in (
     "GIT_DIR",
     "GIT_WORK_TREE",
@@ -47,13 +40,6 @@ for _leaked_git_var in (
 ):
     os.environ.pop(_leaked_git_var, None)
 del _leaked_git_var
-
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
-import babysit_merge_policy_history as policy_history  # noqa: E402
-import babysit_postmerge as pm  # noqa: E402  (follows the git-env clear above)
-from babysit_postmerge_models import PostMergeVerdict  # noqa: E402
 
 FIXTURES = pathlib.Path(__file__).resolve().parent / "fixtures" / "postmerge"
 REPO = "example-org/example-repo"
@@ -86,7 +72,6 @@ def tearDownModule() -> None:
 
 
 def human(actor: Any) -> bool:
-    """Design "Human", for a repository whose only writer is `maintainer`."""
     if not isinstance(actor, dict) or actor.get("__typename") != "User":
         return False
     login = str(actor.get("login") or "")
@@ -110,7 +95,6 @@ def enqueued_by(actor: Any, enqueuer: Any) -> dict[str, Any]:
 
 
 def identity_merge(**overrides: Any) -> dict[str, Any]:
-    """A merge the agent identity enqueued (an App `actor`, null `enqueuer`)."""
     return merged_pr(timelineItems=enqueued_by(APP_ACTOR, None), **overrides)
 
 
@@ -171,19 +155,16 @@ def schedule_run(
 
 
 def commit_on_main(sha: str, committed: str) -> dict[str, Any]:
-    """A commit as the commits API lists it."""
     return {"sha": sha, "commit": {"committer": {"date": committed}}}
 
 
 def failed_job(job_id: int, name: str, *failed_steps: str) -> dict[str, Any]:
-    """A failed job of the jobs API, its named steps failed."""
     steps = [{"name": "Set up job", "conclusion": "success"}]
     steps += [{"name": step, "conclusion": "failure"} for step in failed_steps]
     return {"id": job_id, "name": name, "conclusion": "failure", "steps": steps}
 
 
 def failure_annotation(title: str = "") -> dict[str, Any]:
-    """A check-run annotation; the aggregator titles one per failed gate."""
     return {
         "annotation_level": "failure",
         "title": title,
@@ -196,8 +177,6 @@ def failure_annotation(title: str = "") -> dict[str, Any]:
 def armed_pull(
     pr_id: str, number: int, *, author: dict[str, str], armer: dict[str, str] | None
 ) -> dict[str, Any]:
-    """An open pull request as the armed read returns it; `armer` None is one
-    with auto-merge off."""
     request = None if armer is None else {"enabledBy": armer}
     return {
         "id": pr_id,
@@ -215,9 +194,6 @@ def completed(
 
 
 def created_in(created_at: str, query: str) -> bool:
-    """Whether a run created at `created_at` matches a `created` qualifier
-    `_runs` sends, `>=start` or the inclusive `start..end`; any other form
-    matches every run."""
     if query.startswith(">="):
         return created_at >= query[2:]
     if ".." in query:
@@ -227,8 +203,6 @@ def created_in(created_at: str, query: str) -> bool:
 
 
 class FakeGh:
-    """Serves the GitHub reads and records every call, writes included."""
-
     def __init__(self) -> None:
         self.calls: list[list[str]] = []
         self.tokens: list[str | None] = []
@@ -976,15 +950,10 @@ def auto_merge_event(
     kind: str = "AutoMergeEnabledEvent",
     at: str = "2026-10-12T09:40:00Z",
 ) -> dict[str, Any]:
-    """The `autoMerge` connection: the newest auto-merge enable or disable."""
     return {"nodes": [{"__typename": kind, "createdAt": at, "actor": actor}]}
 
 
 class NativeAutoMerge(CheckCase):
-    """Native auto-merge arms a pull request with the App
-    token, so GitHub enqueues it under the identity with no pin comment: the
-    merge is the identity's and verifies on the dispatch and canary runs."""
-
     LATE = datetime(2026, 10, 12, 17, 0, tzinfo=UTC)
 
     def setUp(self) -> None:
@@ -1143,9 +1112,6 @@ def enqueue(actor: Any, enqueuer: Any, at: str = "2026-10-12T09:50:00Z") -> dict
 def immediate_enqueue(
     *enqueues: dict[str, Any], earlier: bool = False, **overrides: Any
 ) -> dict[str, Any]:
-    """The identity's pull request armed while already mergeable, shaped like
-    #9554: GitHub enqueued it at once, so the timeline holds only the
-    identity's `AddedToMergeQueueEvent` and no auto-merge event."""
     fields: dict[str, Any] = {
         "timelineItems": {
             "pageInfo": {"hasPreviousPage": earlier},
@@ -1160,10 +1126,6 @@ def immediate_enqueue(
 
 
 class ImmediateEnqueueNativeArm(CheckCase):
-    """Under `merge.lane-prs: native` the gate never enqueues the lanes App's
-    pull requests, so an identity enqueue with no auto-merge event is the
-    native arm's immediate enqueue (#9554) and has no pin to read back."""
-
     LATE = NativeAutoMerge.LATE
 
     def setUp(self) -> None:
@@ -1180,8 +1142,6 @@ class ImmediateEnqueueNativeArm(CheckCase):
     def check_unpinned(
         self, now: datetime | None = None, pin: str | None = None
     ) -> pm.PostMergeVerdict:
-        """The check with `pin` as every pin read's answer (None: no pin),
-        recording which merges' pins it read in `self.pin_reads`."""
         self.pin_reads: list[int] = []
 
         def pin_read(merge: Any) -> str | None:
@@ -1248,8 +1208,6 @@ class ImmediateEnqueueNativeArm(CheckCase):
     def assert_pin_required(
         self, value: str | None, *enqueues: dict[str, Any], **fields: Any
     ) -> None:
-        """Each case changes one condition of the #9554 shape, so removing
-        only that condition's guard makes the merge native and the test red."""
         self.all_green()
         self.lane_prs(value)
         self.gh.merged = [immediate_enqueue(*enqueues, **fields)]
@@ -1359,10 +1317,6 @@ class LanePrsConfig(unittest.TestCase):
 
 
 class RunsOffTheBranch(CheckCase):
-    """A run on a tag named like the branch reports the branch as its
-    `head_branch`. Its commit may descend from the merge, yet it is not on
-    `refs/heads/main`, so it is neither the merge's evidence nor its failure."""
-
     def setUp(self) -> None:
         super().setUp()
         self.gh.descendants.add(FORK_SHA)
@@ -1401,11 +1355,6 @@ class RunsOffTheBranch(CheckCase):
 
 
 class DroppedDispatchListing(CheckCase):
-    """A listing that answers without runs it holds (a degraded API) must
-    not read as "no dispatch run": past the deadline, a read by the merge
-    commit that finds a run the listing lacked leaves the verdict unreadable,
-    and only a read that also finds none lets the failure stand."""
-
     LATE = datetime(2026, 10, 12, 16, 1, tzinfo=UTC)
 
     def setUp(self) -> None:
@@ -1413,8 +1362,6 @@ class DroppedDispatchListing(CheckCase):
         self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
 
     def unlisted_lane_dispatch(self) -> None:
-        """A green run dispatched by the agent identity at the merge commit,
-        which the dispatch listing drops."""
         self.gh.unlisted[("pr-require-checks.yml", "workflow_dispatch")] = [
             dispatch_run(11, head_sha=MERGE_SHA)
         ]
@@ -1463,8 +1410,6 @@ class DroppedDispatchListing(CheckCase):
         )
 
     def descendant_merge(self, committed: str) -> None:
-        """A second merge at LATER_SHA, a descendant of the first, committed
-        at `committed`, with the only lane dispatch at it dropped."""
         self.gh.merged = [
             merged_pr(),
             merged_pr(
@@ -1598,8 +1543,6 @@ class DroppedDispatchListing(CheckCase):
         self.assertTrue(self.check().merges[0].verified)
 
     def red_canary_listing(self, size: int, total: int | None = None) -> None:
-        """A canary listing of `size` runs, the first red, and a green
-        dispatch run: read as complete, the merge fails on the canary."""
         self.gh.runs[("pr-require-checks.yml", "workflow_dispatch")] = [
             dispatch_run(11)
         ]
@@ -1618,8 +1561,6 @@ class DroppedDispatchListing(CheckCase):
         self.assertEqual([f.signal for f in verdict.failures], ["canary"])
 
     def spread_canary_listing(self, size: int) -> None:
-        """A canary listing of `size` runs one second apart, the oldest red:
-        past the cap, one search serves only the newest 1,000, without it."""
         self.gh.runs[("pr-require-checks.yml", "workflow_dispatch")] = [
             dispatch_run(11)
         ]
@@ -1860,12 +1801,6 @@ class Attribution(CheckCase):
 
 
 class Baseline(CheckCase):
-    """The owner's rule (#7767): a red full run counts against a merge only for
-    a check that was not failing on the newest completed run of the same event
-    before the merge; with no such run it counts, as before. The gitleaks gate
-    scans every branch on these events, so it counts against no merge. The
-    job and annotation shapes are those of pr-require-checks run 39049428637."""
-
     BEFORE = "2026-10-12T09:30:00Z"
     SIGHTING = f"{RUN_URL}/31/attempts/2"
 
@@ -1874,7 +1809,6 @@ class Baseline(CheckCase):
         self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
 
     def red_after_merge(self, *jobs: dict[str, Any]) -> None:
-        """Schedule run 31 after the merge, red again on the wrapper's re-run."""
         after = "2026-10-12T10:30:00Z"
         self.gh.add_runs(
             "pr-require-checks.yml",
@@ -1916,9 +1850,6 @@ class Baseline(CheckCase):
         self.assertEqual(verdict.report()["unattributed"], [self.SIGHTING])
 
     def red_in_window(self, *, baseline: str = "failure") -> None:
-        """Schedule run 31 (10:02Z, on LATER_SHA), red again on the identity's
-        re-run inside the window that green dispatch run 11 (10:05Z, also on
-        LATER_SHA) closes; `baseline` is run 30's conclusion before the merge."""
         bash = failed_job(301, "Test Bash", "Run the bash tests")
         self.before_merge(baseline, *([bash] if baseline == "failure" else []))
         at = "2026-10-12T10:02:00Z"
@@ -1934,8 +1865,6 @@ class Baseline(CheckCase):
         self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
 
     def passed_on_newer_commit(self) -> None:
-        """Dispatch run 12 by the identity passed at 10:10Z on TIP_SHA, a
-        commit on main that descends from run 31's LATER_SHA."""
         self.gh.descendants.add(TIP_SHA)
         self.gh.add_runs(
             "pr-require-checks.yml",
@@ -1944,8 +1873,6 @@ class Baseline(CheckCase):
         )
 
     def idle_report_refusal(self, verdict: pm.PostMergeVerdict) -> str | None:
-        """What the idle rule says of the report with nothing else changed:
-        computed now, so it is not stale."""
         now = datetime(2026, 10, 12, 11, 0, tzinfo=UTC)
         shared = pm.policy.SharedPostMerge(
             main_sha=TIP_SHA,
@@ -2042,8 +1969,6 @@ class Baseline(CheckCase):
         self.assertEqual([f.signal for f in self.check().failures], ["dispatch"])
 
     def gitleaks_red(self, job_id: int, *more: dict[str, Any]) -> list[dict[str, Any]]:
-        """Lint Repo red through its aggregator step, and the ci-status job
-        it turns red; the aggregator titles each failed gate."""
         self.gh.annotations[job_id] = [
             failure_annotation(),
             failure_annotation("gitleaks failed"),
@@ -2148,11 +2073,6 @@ class Baseline(CheckCase):
 
 
 class AlertRerun(CheckCase):
-    """file-demotion-issues.yml re-runs a red full run once under
-    GITHUB_TOKEN, so attempt 2's triggering actor is github-actions[bot]. That
-    one re-run is judged like the wrapper's; a re-run of a run the bot itself
-    started, like a person's, still cannot clear attempt 1."""
-
     BOT = by("github-actions[bot]")
 
     def setUp(self) -> None:
@@ -2217,10 +2137,6 @@ class AlertRerun(CheckCase):
 
 
 class NoFailedJobs(CheckCase):
-    """A red full run with no failed job (a workflow file that no longer
-    loads) is a check of its own: charged, unless the run before the merge
-    was red the same way."""
-
     def setUp(self) -> None:
         super().setUp()
         self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
@@ -2280,13 +2196,6 @@ class NoFailedJobs(CheckCase):
 
 
 class ReplacedRuns(CheckCase):
-    """pr-require-checks.yml's main-dispatch concurrency group keeps one run
-    pending and cancels it when a newer dispatch takes its place
-    (https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).
-    Such a run never starts: GitHub lists it cancelled with no job, as runs
-    40192695442 and 40112740615 of work-resolve-issue.yml read on 2026-10-27.
-    It is no signal; a run cancelled once its jobs started is still red."""
-
     REPLACED = 10
 
     def setUp(self) -> None:
@@ -2444,9 +2353,6 @@ class ReplacedRuns(CheckCase):
 
 
 class SettleBudget(CheckCase):
-    """`_Context.superseded` spends at most SETTLE_COMPARE_BUDGET compare
-    reads per check; a red run it cannot afford to read stays RERUN."""
-
     def test_a_failed_compare_leaves_the_run_awaiting_its_rerun(self) -> None:
         red, green = f"{0xAA00:040x}", f"{0xBB00:040x}"
         self.gh.descendants.add(red)
@@ -2504,10 +2410,6 @@ class SettleBudget(CheckCase):
 
 
 class SharedCompare(CheckCase):
-    """A compare between two full SHAs never changes its answer, so a run's
-    gate processes share it through the run cache file; the branch tip moves,
-    so each process reads it again. Each `_Context` stands for one process."""
-
     def setUp(self) -> None:
         super().setUp()
         tmp = tempfile.TemporaryDirectory()
@@ -2588,10 +2490,6 @@ class SharedCompare(CheckCase):
 
 
 class DispatchCoverage(CheckCase):
-    """Design "Post-merge" plus the accepted deadlock rule: an unverified
-    auto-merge with no identity dispatch run on a SHA containing it needs one;
-    one run on main's tip covers every earlier merge."""
-
     def setUp(self) -> None:
         super().setUp()
         self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
@@ -2667,10 +2565,6 @@ class DispatchCoverage(CheckCase):
 
 
 class StopUncovered(CheckCase):
-    """`stop_uncovered` ends the check early only for a verdict
-    `idle_report_refusal` refuses (`needs-dispatch` or `not-passing`); any
-    other verdict is judged in full, with the same reads."""
-
     def setUp(self) -> None:
         super().setUp()
         self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
@@ -2689,8 +2583,6 @@ class StopUncovered(CheckCase):
         )
 
     def both(self) -> tuple[pm.PostMergeVerdict, int, int | None, int]:
-        """The full verdict and its call count, then the stopped merge (None:
-        no stop) and the stopped check's call count, from equal fakes."""
         verdict = self.lane_check()
         full = len(self.gh.calls)
         self.gh.calls.clear()
@@ -2838,14 +2730,6 @@ class StopUncovered(CheckCase):
 
 
 class UncoveredAt(CheckCase):
-    """`--uncovered-at`, a pr-merge wake's pre-check: one listing read of the
-    newest full dispatch run, 6 only when its head commit lacks the newest
-    lane merge (git's `merge-base --is-ancestor` exits 1; `_stop_uncovered`
-    would stop), anything else so the wake runs today's check. The ancestry
-    itself is `_Context._local_contains`, checked against real git in
-    test_babysit_postmerge_contains.py; here it is stubbed to each of its
-    three answers."""
-
     LANE = MERGE_SHA
 
     def setUp(self) -> None:
@@ -2992,10 +2876,6 @@ class UncoveredAt(CheckCase):
 
 
 class LaneMergesOnly(CheckCase):
-    """#7481: the pr-merge lane's check counts only merges the agent identity
-    enqueued. A release App's own enqueue (the fixture's `example-sync`, as
-    #7468 was) is not the lane's, so it is neither judged nor dispatched for."""
-
     def lane_check(self) -> pm.PostMergeVerdict:
         return pm.check(
             REPO,
@@ -3663,7 +3543,9 @@ class Cli(CheckCase):
         self.assertEqual(self.gh.writes(), [])
 
     def test_the_default_branch_is_read_once_per_process(self) -> None:
-        repo_reads = lambda: [c for c in self.gh.calls if c[-1] == f"repos/{REPO}"]  # noqa: E731
+        def repo_reads() -> list[Any]:
+            return [c for c in self.gh.calls if c[-1] == f"repos/{REPO}"]
+
         self.assertEqual(pm._default_branch(*REPO.split("/")), "main")
         self.gh.default_branch = "trunk"
         self.assertEqual(pm._default_branch(*REPO.split("/")), "main")
@@ -3780,9 +3662,6 @@ class Cli(CheckCase):
 
 
 class DefaultIsHuman(CheckCase):
-    """The CLI's human test calls the real policy function and reads real
-    permissions through gh, with no stand-in."""
-
     def setUp(self) -> None:
         super().setUp()
         self.gh.permissions.update(
@@ -3923,9 +3802,6 @@ class IdentityRefusal(CheckCase):
 
 
 class IdentityPreflight(CheckCase):
-    """The lane-start preflight (plan Phase 14, Design T23): the merge gate's
-    identity and credential rules, run alone; exit 2 refuses every lane write."""
-
     def preflight(self, *argv: str) -> tuple[int, dict[str, Any]]:
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
@@ -3964,8 +3840,6 @@ class IdentityPreflight(CheckCase):
         self.assertEqual((code, report["error"]), (2, "acting-login-unreadable"))
 
     def configured(self, identity: str | None = None, error: str | None = None):
-        """push-branch.sh's call: --preflight with no --agent-identity reads the
-        identity the repository configures on its default branch."""
         resolve = mock.patch.object(
             pm.policy,
             "resolve",
@@ -4050,9 +3924,6 @@ def said(author: Any, at: str = "2026-10-12T10:05:00Z") -> Any:
 
 
 class PinnedHead(CheckCase):
-    """The read-back source (carried from #7327): the identity's pin comment,
-    posted before the enqueue."""
-
     def test_the_identitys_newest_unedited_pin_is_the_pinned_head(self) -> None:
         self.gh.pin_comments = [pin(OTHER_SHA), pin(HEAD_SHA)]
         self.assertEqual(pm.read_pin(REPO, 7001, IDENTITY), HEAD_SHA)
@@ -4240,9 +4111,6 @@ class PinnedHead(CheckCase):
 
 
 class ExitCodes(CheckCase):
-    """Exit 5 holds the merge while any auto-merge is unverified (carried from
-    #7327: code, not docs, gates the merge)."""
-
     def run_cli(self) -> int:
         out = io.StringIO()
         with (
@@ -4322,10 +4190,6 @@ BINDING = {
 
 
 class SharedAnswer(CheckCase):
-    """The report the pr-merge run writes once and every candidate's gate
-    reads back (`read_shared`, `--postmerge-result`): the same answer as the
-    gate's own check, bound to the head and config it was read at."""
-
     def write_report(self, *extra: str) -> pathlib.Path:
         out = io.StringIO()
         with (
@@ -4661,16 +4525,11 @@ class DequeueIdentityEntries(CheckCase):
 
 
 class RoleLabelRead(unittest.TestCase):
-    """`_role_label`: an absent tracker config (404) is the default label; any
-    other failed read raises when `strict`, so a merge gate never holds on a
-    label the tracker may have remapped, and stays the default otherwise."""
-
     def _read(self, proc: subprocess.CompletedProcess[str], **kw: Any) -> str:
         with mock.patch.object(pm, "gh_capture", return_value=proc):
             return pm._role_label("o", "r", **kw)
 
     def _read_files(self, files: dict[str, str], **kw: Any) -> str:
-        """`_role_label` against a default branch holding only `files`."""
         missing = completed(returncode=1, stderr="gh: Not Found (HTTP 404)")
 
         def answer(args: list[str]) -> subprocess.CompletedProcess[str]:
@@ -4729,11 +4588,6 @@ class RoleLabelRead(unittest.TestCase):
 
 
 class DefaultBranchFilesFromTheBaseCheckout(unittest.TestCase):
-    """`_default_branch_text` takes a file from the checkout
-    `CONFIG_CHECKOUT_ENV` names when its HEAD is main's tip the workflow step
-    resolved (`MAIN_TIP_SHA`); any other commit, and a file the checkout lacks,
-    read through the contents API."""
-
     PIPELINE = "merge:\n  rung: C2\n"
 
     def setUp(self) -> None:
@@ -4754,7 +4608,7 @@ class DefaultBranchFilesFromTheBaseCheckout(unittest.TestCase):
     def git(self, *args: str) -> str:
         git_bin = shutil.which("git")
         assert git_bin is not None
-        return subprocess.run(  # noqa: S603 -- test fixture runs resolved git binary
+        return subprocess.run(
             [git_bin, "-c", "user.name=t", "-c", "user.email=t@t",
              "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args],
             check=True, capture_output=True, text=True,
@@ -4770,8 +4624,6 @@ class DefaultBranchFilesFromTheBaseCheckout(unittest.TestCase):
         return self.git("-C", str(self.checkout), "rev-parse", "HEAD")
 
     def answer(self, args: list[str]) -> subprocess.CompletedProcess[str]:
-        """The contents API: the tracker binding maps `from-api`, and every
-        other path is absent."""
         path = args[-1].removeprefix("repos/o/r/contents/")
         self.api_paths.append(path)
         if path == pm.tracker_binding.YAML_PATH:
@@ -4829,9 +4681,6 @@ def binding(label: str) -> str:
 
 
 class SeveralInFlight(CheckCase):
-    """`merge.max-in-flight` above 1: several lane merges land unverified, and
-    one red full run on a head containing them all charges every one."""
-
     def test_a_red_run_charges_every_unverified_lane_merge_and_demotes(
         self,
     ) -> None:

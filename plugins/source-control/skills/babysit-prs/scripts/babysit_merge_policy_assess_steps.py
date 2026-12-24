@@ -1,5 +1,3 @@
-"""Assessment state model and precheck/post-merge phase helpers."""
-
 from __future__ import annotations
 
 import contextlib
@@ -233,12 +231,14 @@ def _resolve_shared_reuse(
         authority=opts.authority,
     )
     if _room._kept_unverified(
-        state.repo,
-        state.default,
-        state.login,
-        opts.shared,
-        unusable,
-        opts.runs_unchanged,
+        _room._KeptUnverifiedRequest(
+            state.repo,
+            state.default,
+            state.login,
+            opts.shared,
+            unusable,
+            opts.runs_unchanged,
+        )
     ):
         unusable = None
         state.details["postMergeShared"] = "kept:unverified-stale"

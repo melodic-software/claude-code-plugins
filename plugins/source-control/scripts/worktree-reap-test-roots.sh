@@ -1,7 +1,6 @@
 # shellcheck shell=bash
-# Two worktree roots holding landed, dirty, carried and locked worktrees; sourced, never run.
-# shellcheck disable=SC2034,SC2153,SC2154 # the suites and worktree-reap-test-fixtures.sh hold the other side
-IFS=$'\t' read -r REPO ORIGIN <<<"$(mkrepo_with_origin)"
+# shellcheck disable=SC2153,SC2154 # outside-limit: the suites source worktree-reap-test-fixtures.sh first, which sets these names
+IFS=$'\t' read -r REPO ORIGIN < <(mkrepo_with_origin) || exit 2
 printf '*.env\n' >"$REPO/.gitignore"
 printf '*.env' >"$REPO/.worktreeinclude"
 git -C "$REPO" add .gitignore .worktreeinclude
@@ -52,7 +51,7 @@ git -C "$REPO" worktree add -q --no-track -b feat/reasonless "$ROOT1/wt-reasonle
 touch -d "@$OLD_TS" "$ROOT1/wt-reasonless/.git"
 git -C "$REPO" worktree lock "$ROOT1/wt-reasonless"
 
-IFS=$'\t' read -r REPO2 _ORIGIN2 <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO2 _ORIGIN2 < <(mkrepo_with_origin) || exit 2
 git -C "$REPO2" worktree add -q --no-track -b feat/chez-landed "$ROOT2/wt-chez" origin/main >/dev/null 2>&1
 touch -d "@$OLD_TS" "$ROOT2/wt-chez/.git"
 

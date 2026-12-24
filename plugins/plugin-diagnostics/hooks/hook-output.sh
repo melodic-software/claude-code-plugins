@@ -67,8 +67,7 @@ hook::stdin_cut_short_notice() {
   hook::emit_channels "" "" "$msg"
 }
 
-# systemMessage-only variant for a hook with nothing for the model. Notification
-# hooks do not use it, per https://code.claude.com/docs/en/hooks#notification.
+# A Notification hook prints no systemMessage: https://code.claude.com/docs/en/hooks#notification
 hook::emit_system_message() {
   hook::emit_channels "" "" "$1"
 }
@@ -119,7 +118,7 @@ HOOK_NOTICE_TO_MODEL=1
 HOOK_NOTICE_TO_USER=1
 HOOK_NOTICE_KIND=full
 
-# shellcheck disable=SC2034 # HOOK_NOTICE_KIND is read by callers, not here
+# shellcheck disable=SC2034 # false-positive: HOOK_NOTICE_KIND is read by callers, not here
 hook::notice_once() {
   local key="$1" session agent dir
   HOOK_NOTICE_TO_MODEL=1

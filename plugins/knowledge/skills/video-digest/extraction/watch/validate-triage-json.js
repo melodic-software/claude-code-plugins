@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-/**
- * Validate key-frames/triage/manifest.json against sheet-frame-index.
- *
- * Usage: node watch/validate-triage-json.js <slice-dir>
- */
 
 import { isMainModule } from "@melodic/video-digestion/shared/main-module";
 import { writeStderr } from "@melodic/video-digestion/shared/terminal";

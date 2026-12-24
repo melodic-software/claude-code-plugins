@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
 
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
-export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
-
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 RESOLVER="${SCRIPT_DIR}/resolve-remote.sh"
 
@@ -11,9 +8,10 @@ if [[ ! -x "$RESOLVER" ]]; then
   exit 1
 fi
 
-PASS=0
-FAIL=0
-WORKDIR="$(mktemp -d)"
+# shellcheck source=plugins/source-control/scripts/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
+
+WORKDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORKDIR"' EXIT
 
 make_repo() {
@@ -31,21 +29,15 @@ make_repo() {
   echo "$repo"
 }
 
+resolve_case() {
+  local desc="$1" cwd="$2" want="out='$3' exit=$4" out
+  shift 4
+  out=$(cd "$cwd" && bash "$RESOLVER" "$@" 2>/dev/null)
+  assert_eq "$desc" "$want" "out='$out' exit=$?"
+}
+
 run_test() {
-  local desc="$1" repo="$2" branch="$3" expected_out="$4" expected_exit="$5"
-  shift 5
-  local actual_out actual_exit
-  actual_out=$(cd "$repo" && bash "$RESOLVER" "$@" "$branch" 2>/dev/null)
-  actual_exit=$?
-  if [[ "$actual_out" == "$expected_out" && "$actual_exit" -eq "$expected_exit" ]]; then
-    echo "PASS: $desc"
-    PASS=$((PASS + 1))
-  else
-    echo "FAIL: $desc"
-    echo "       got     out='$actual_out' exit=$actual_exit"
-    echo "       wanted  out='$expected_out' exit=$expected_exit"
-    FAIL=$((FAIL + 1))
-  fi
+  resolve_case "$1" "$2" "$4" "$5" "${@:6}" "$3"
 }
 
 run_push_test() {
@@ -112,22 +104,7 @@ run_push_test "push mode fails loudly on ambiguous fallback" "$repo" "main" "" 1
 OUTSIDE="$WORKDIR/outside"
 mkdir -p "$OUTSIDE"
 export GIT_CEILING_DIRECTORIES="$WORKDIR"
-run_dir_test() {
-  local desc="$1" expected_out="$2" expected_exit="$3"
-  shift 3
-  local actual_out actual_exit
-  actual_out=$(cd "$OUTSIDE" && bash "$RESOLVER" "$@" 2>/dev/null)
-  actual_exit=$?
-  if [[ "$actual_out" == "$expected_out" && "$actual_exit" -eq "$expected_exit" ]]; then
-    echo "PASS: $desc"
-    PASS=$((PASS + 1))
-  else
-    echo "FAIL: $desc"
-    echo "       got     out='$actual_out' exit=$actual_exit"
-    echo "       wanted  out='$expected_out' exit=$expected_exit"
-    FAIL=$((FAIL + 1))
-  fi
-}
+run_dir_test() { resolve_case "$1" "$OUTSIDE" "${@:2}"; }
 
 repo=$(make_repo "dir-tri" origin=/dev/null upstream=/dev/null)
 git -C "$repo" config branch.main.remote upstream
@@ -141,6 +118,4 @@ run_dir_test "an empty --dir is a usage error" "" 1 --dir ''
 run_dir_test "--dir naming no directory is a usage error" "" 1 --dir "$WORKDIR/missing" main
 run_dir_test "--dir given twice is a usage error" "" 1 --dir "$repo" --dir "$repo" main
 
-echo
-echo "Results: ${PASS} passed, ${FAIL} failed"
-[[ $FAIL -eq 0 ]]
+[[ $FAILED -eq 0 ]] || exit 1

@@ -126,7 +126,7 @@ describe("shallowCloneGitHubRepo hardening", () => {
     ].join("\n");
     const forkingSpawn = (_command, _args, options) =>
       spawn(process.execPath, ["-e", forkingChild, pidFile], options);
-    const isAlive = (/** @type {number} */ pid) => {
+    const isAlive = (pid) => {
       try {
         process.kill(pid, 0);
         return true;
@@ -156,7 +156,7 @@ describe("shallowCloneGitHubRepo hardening", () => {
 });
 
 describe.skipIf(process.platform === "win32")("clone groups and an abnormal parent exit", () => {
-  const isAlive = (/** @type {number} */ pid) => {
+  const isAlive = (pid) => {
     try {
       process.kill(pid, 0);
       return true;
@@ -235,7 +235,6 @@ describe.skipIf(process.platform === "win32")("clone groups and an abnormal pare
 });
 
 describe("analyzeHarvestedRepos clone target", () => {
-  /** @type {string} */
   let sliceDir;
 
   beforeEach(() => {
@@ -257,7 +256,6 @@ describe("analyzeHarvestedRepos clone target", () => {
       ]),
     );
 
-    /** @type {string[]} */
     const clonedUrls = [];
     await analyzeHarvestedRepos(sliceDir, {
       clone: async (url) => {
@@ -267,6 +265,24 @@ describe("analyzeHarvestedRepos clone target", () => {
     });
 
     expect(clonedUrls).toEqual(["https://github.com/melodic-software/standards"]);
+  });
+
+  it("clones each repository once, into its own directory", async () => {
+    const urls = [
+      "https://github.com/a-b/c",
+      "https://github.com/A-B/c/issues/1",
+      "https://github.com/a/b-c",
+    ];
+    fs.writeFileSync(
+      path.join(sliceDir, "source", "harvested-links.json"),
+      JSON.stringify(urls.map((url) => ({ url }))),
+    );
+
+    const analyses = await analyzeHarvestedRepos(sliceDir, {
+      clone: async (_url, dir) => !fs.existsSync(dir) && Boolean(fs.mkdirSync(dir, { recursive: true })),
+    });
+
+    expect(analyses.map((a) => a.url)).toEqual([urls[0], urls[2]]);
   });
 });
 

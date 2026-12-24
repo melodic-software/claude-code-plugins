@@ -25,12 +25,6 @@ const baselineOnlyFor = (author, files, login, baselineFile) =>
   isSingleBaselineFile(author, files, baselineFile) &&
   loginKey(login) !== "" &&
   loginKey(author.login) === loginKey(login);
-/**
- * A pull request `merge.synced-copy` exempts: a Bot `apps` lists, from its
- * `branch` in this repository. Check Plugins' managed-files guard runs its
- * sync mode on such a pull request and fails it unless every file is what the
- * standards sync manifest writes, so its content was reviewed at the source.
- */
 export const syncedCopy = (pull, config) =>
   pull?.user?.type === "Bot" &&
   Array.isArray(config?.apps) &&
@@ -61,25 +55,12 @@ const JUDGED_AUTHOR_HOLDS = Object.freeze(["verify:fail", "verify:earlier-fail",
 export const judgedAuthorHolds = (refusal) => JUDGED_AUTHOR_HOLDS.includes(refusal);
 export const baselineNote = (baselineFile) =>
   `the lanes App's pull request changes only ${baselineFile} (merge.baseline-file), which merges with no linked issue or pr-verify verdict`;
-/**
- * ci-status's hold for a pr-verify pass: its step name and its one error line
- * for the head's `pr-verify` state ("" when it has none). ci-status writes the
- * line from the hold config's copy of this module, the default branch's, which
- * pr-verify's resolver (resolve-pr.mjs heldOnly) reads it with.
- */
 export const VERIFY_HOLD_STEP = "Require a pr-verify pass on this head";
 export const VERIFY_STATES = Object.freeze(["error", "failure", "pending"]);
 export const verifyMissingLine = (number, head) =>
   `#${number}: pr-verify has no verdict on ${head} yet; pr-verify judges this head when this run ends, and its verdict re-runs ci-status.`;
 export const verifyNotPassedLine = (number, head, state) =>
   `#${number}: pr-verify's status on ${head} is ${state}; a pass at a new head, a re-judgment after a trusted person edits the body, or an approving review of this head by a person on the trusted-actor list lifts it, and ci-status re-runs then.`;
-/**
- * Pull request `number`'s `pr-verify` state in a head's combined commit status:
- * the latest `pr-verify` status's state when its description starts
- * `#<number>: `, as pr-verify's writers start it, else "". A commit status
- * belongs to the commit, so another pull request's status at the same head is
- * none for this one, and so is a status no verdict wrote. Throws on a list cut short.
- */
 export function verifyState(combined, number) {
   const statuses = combined?.statuses;
   if (!Array.isArray(statuses) || !Number.isSafeInteger(combined.total_count) || combined.total_count > statuses.length) {
@@ -88,7 +69,6 @@ export function verifyState(combined, number) {
   const status = statuses.find((entry) => entry?.context === "pr-verify");
   return String(status?.description ?? "").startsWith(`#${number}: `) ? String(status.state) : "";
 }
-/** ci-status's hold line for pull request `number` at `head` from the head's combined status, or null once its pr-verify state is success. */
 export function verifyHold(combined, number, head) {
   const state = verifyState(combined, number);
   if (state === "success") return null;
@@ -270,11 +250,6 @@ export const HOLD_SWITCHES = Object.freeze({
 
 const YAML_TRUE = new Set(["true", "True", "TRUE"]);
 const YAML_FALSE = new Set(["false", "False", "FALSE"]);
-/**
- * A hold switch is on only when it reads true and off only when it reads false,
- * as a boolean or as YAML's core spellings in a string. Quoted or not, the
- * babysit and merge-guard readers see the same unquoted text.
- */
 export const switchOn = (value, fallback = false) => {
   if (Object.is(value, true) || YAML_TRUE.has(value)) {
     return true;
@@ -282,7 +257,6 @@ export const switchOn = (value, fallback = false) => {
   return Object.is(value, false) || YAML_FALSE.has(value) ? false : fallback;
 };
 
-/** Each HOLD_SWITCHES key's decided boolean in a parsed pr-pipeline.yaml. */
 export const holdSwitches = (config) =>
   Object.fromEntries(
     Object.entries(HOLD_SWITCHES).map(([key, fallback]) => [
@@ -1237,7 +1211,6 @@ function checkMappings(entries) {
   }
 }
 
-/** The binding's human-gated label, trimmed, or needs-human when it is absent or null. Throws, naming the setting, on what the tracker seam's `wit_role_label` (binding.sh) refuses. */
 export function humanGatedLabel(tracker) {
   const roles = tracker?.config?.role_labels;
   checkMappings([["tracker", tracker], ["tracker.config", tracker?.config], ["tracker.config.role_labels", roles]]);
@@ -1269,7 +1242,6 @@ export function heldLabels(labels, holds) {
 
 const isListLabel = (label) => typeof label === "string" && !["", "null", "Null", "NULL", "~"].includes(label.trim()) && !/\p{Cc}/u.test(label);
 
-/** The tracker binding's `config.merge_hold_labels` joined to MERGE_HOLD_LABELS: the binding adds labels, never removes one. Throws, naming the setting, when it is not a list of labels. */
 export function mergeHoldLabels(tracker) {
   checkMappings([["tracker", tracker], ["tracker.config", tracker?.config]]);
   const listed = tracker?.config?.merge_hold_labels ?? [];
@@ -1485,7 +1457,7 @@ function evaluateVerifierHolds({ number, head, body, repo, env, verdictsFile, li
   const records = lines(verdictsFile).map((line) => JSON.parse(line));
   const evidence = readEvidenceFile(evidenceFile);
   const unverified = resolveUnverifiedReason(records, evidence, head, env.GITHUB_REPOSITORY);
-  const lift = verifyLifters.length ? `, or ${APPROVAL_LIFTS}` : "";
+  const lift = switchOn(env.VERIFY_APPROVAL_LIFT) ? `, or ${APPROVAL_LIFTS}` : "";
   const relinked = unverified || verifyLifters.length ? null : linkFile ? linkOf(linkFile, body, repo) : "its issue link could not be checked against its verifier pass";
   recordVerifierPassOutcome({ number, unverified, relinked, verifyLifters, lift, unlifted, verifier });
   recordVerifierFailOutcome({ number, evidence, head, verifyLifters, lift, unlifted, verifier });

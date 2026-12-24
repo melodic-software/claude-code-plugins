@@ -131,6 +131,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import os
 import re
@@ -416,7 +417,6 @@ HEADINGS = {
 
 
 def one_line(text: str) -> str:
-    """A finding's report line: text from outside (titles, reasons) cannot open a heading."""
     return " ".join(p for line in text.splitlines() if (p := line.strip()))
 
 
@@ -479,13 +479,11 @@ def render(doc: dict) -> str:
 
 
 def use_plugin_lib() -> None:
-    """Make the generated shared copies in ../lib importable, without bytecode files."""
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
     sys.dont_write_bytecode = True
 
 
 def publisher(args: argparse.Namespace) -> Callable[[str], str]:
-    """The publish redactor (the generated shared copy in ../lib); exits 2 when it fails closed."""
     use_plugin_lib()
     import publish
 
@@ -502,7 +500,6 @@ def cmd_render(args: argparse.Namespace) -> int:
 
 
 def now() -> float:
-    """Epoch seconds; GO_FASTER_NOW pins the clock for tests."""
     pinned = os.environ.get("GO_FASTER_NOW")
     return float(pinned) if pinned else time.time()
 
@@ -529,7 +526,6 @@ def write_denied(path: Path, reason: object) -> NoReturn:
 
 @contextmanager
 def writing(path: Path) -> Iterator[None]:
-    """Every write or delete in the data folder runs inside this, so a refusal exits WRITE_DENIED."""
     try:
         yield
     except OSError as exc:
@@ -537,13 +533,6 @@ def writing(path: Path) -> Iterator[None]:
 
 
 def write_json(path: Path, data: dict, exclusive: bool = False) -> bool:
-    """Write data as JSON; with exclusive, only when the file does not exist yet.
-
-    The JSON goes to a sibling temp file first and is published whole: replaced over the old file,
-    or, with exclusive, hard-linked into place so an existing file (a held lock) is never
-    overwritten. A reader never sees a half-written or empty file. A failed mkdir is checked on its
-    own: through a regular file it can raise FileExistsError, which is not a held lock.
-    """
     with writing(path):
         path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
@@ -699,7 +688,6 @@ CATALOG_COLUMNS = (
 
 
 def cells(line: str) -> list[str]:
-    """A markdown table row's cells, honoring escaped pipes."""
     parts = re.split(r"(?<!\\)\|", line.strip())
     return [p.strip().replace("\\|", "|") for p in parts[1:-1]]
 
@@ -819,7 +807,6 @@ UNCHANGED = "file_unchanged"
 
 
 def read_key(args: dict) -> str:
-    """A Read as repeats key it: the path and its window, kept apart so no path can pose as one."""
     window = ", ".join(
         f"{name} {args[name]}"
         for name in ("offset", "limit", "pages")
@@ -872,9 +859,7 @@ def parse_ts(value: object) -> float | None:
 
 SHOWN_MAX = 60
 VALUE = r"""("[^"]*"|'[^']*'|\S+)"""
-SECRET_WORD = (  # regex fragment matching secret-like key names
-    r"(?:key|token|secret|passw(?:or)?d|cookie|auth\w{0,16}|credential)"  # noqa: S105
-)
+SECRET_WORD = r"(?:key|token|secret|passw(?:or)?d|cookie|auth\w{0,16}|credential)"  # noqa: S105  # false-positive: the pattern that finds secrets, not a secret
 SECRETS = (
     (
         re.compile(rf"(?i)\b([\w-]{{0,32}}{SECRET_WORD}[\w-]{{0,32}}:\s*)[^\"'\n]*"),
@@ -917,7 +902,6 @@ def cut(text: str) -> str:
 
 
 def inert(text: str) -> str:
-    """Outside text for a report: one line, and no backtick to break a code span."""
     return one_line(text).replace("`", "'")
 
 
@@ -928,10 +912,6 @@ def redacted(command: str) -> str:
 
 
 def tagged(command: str, clean: str) -> str:
-    """The redacted text cut, tagged whenever it differs from the command.
-
-    The tag hashes the redacted text, so it cannot confirm a guess at a secret.
-    """
     shown = cut(clean)
     if shown == command:
         return command
@@ -939,7 +919,6 @@ def tagged(command: str, clean: str) -> str:
 
 
 def shown_command(command: str) -> str:
-    """A repeated command as reports show it: redacted, cut, and tagged when either applied."""
     return tagged(command, redacted(command))
 
 
@@ -953,7 +932,6 @@ def merged(counts: dict[str, int], show: Callable[[str], str]) -> dict[str, int]
 
 
 def code_span(name: object) -> str:
-    """Outside text (a CI job or step name) as one inert code span."""
     return f"`{cut(' '.join(inert(str(name)).split()))}`"
 
 
@@ -997,7 +975,6 @@ def content_blocks(record: dict[str, Any]) -> Iterator[dict[str, Any]]:
 def open_call(
     calls: dict[str, dict[str, Any]], block: dict[str, Any], stamp: float | None
 ) -> dict[str, Any] | None:
-    """The call a tool_use block adds to calls; None for any other block or a repeated id."""
     call_id = str(block.get("id"))
     if block.get("type") != "tool_use" or call_id in calls:
         return None
@@ -1013,7 +990,6 @@ def open_call(
 def close_call(
     calls: dict[str, dict[str, Any]], block: dict[str, Any], stamp: float | None
 ) -> dict[str, Any] | None:
-    """The call a tool_result block finishes; None for any other block or a later result."""
     if block.get("type") != "tool_result":
         return None
     call = calls.get(str(block.get("tool_use_id")))
@@ -1036,8 +1012,6 @@ def agent_calls(records: list[dict]) -> list[dict]:
 
 
 class ToolTally:
-    """Per-tool calls, errors, and wait_ms: the union of the tool's use-to-result spans."""
-
     def __init__(self) -> None:
         self._tools: dict[str, dict[str, int]] = {}
         self._waits: dict[str, list[tuple[float, float]]] = {}
@@ -1129,7 +1103,6 @@ def _workflow_summaries(
 
 
 def workflow_counts(tr, path: Path, cut_at: float | None) -> dict | None:
-    """The Workflow tool's agents that started before cut_at; None when there are none."""
     runs: dict[str, dict[str, Any]] = {}
     totals = _WorkflowTotals(tools=ToolTally(), commands={})
     for agent in tr.iter_workflow_agents(path):
@@ -1303,7 +1276,6 @@ HOOK_INPUT_MAX = 4096
 
 
 def hook_label(command: str) -> str:
-    """shown_command's contract with URL paths also redacted: tagged whenever it differs."""
     return tagged(command, redacted(URL_PATH.sub(r"\1/***", command[:HOOK_INPUT_MAX])))
 
 
@@ -1451,7 +1423,7 @@ def git_env_for(repo_dir: Path | None) -> dict[str, str] | None:
 
 def repo_toplevel(repo_dir: Path | None) -> str | None:
     git_bin = shutil.which("git") or "git"
-    top = subprocess.run(  # noqa: S603  # fixed git rev-parse over repo_dir
+    top = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         [git_bin, "rev-parse", "--show-toplevel"],
         cwd=repo_dir,
         env=git_env_for(repo_dir),
@@ -1462,7 +1434,6 @@ def repo_toplevel(repo_dir: Path | None) -> str | None:
 
 
 def cmd_status_timing(args: argparse.Namespace) -> int:
-    """Time `git status` with no index refresh, from git's own trace2 perf stream (R6)."""
     repo_dir = resolve_repo_dir(args.repo_dir)
     base_env = git_env_for(repo_dir)
     git_bin = shutil.which("git") or "git"
@@ -1478,7 +1449,7 @@ def cmd_status_timing(args: argparse.Namespace) -> int:
         "GIT_TRACE2_PERF_BRIEF": "0",
     }
     for _ in range(args.runs):
-        result = subprocess.run(  # noqa: S603  # fixed git status timing probe
+        result = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
             [git_bin, "--no-optional-locks", "status", "--porcelain"],
             cwd=repo_dir,
             env=env,
@@ -1531,13 +1502,12 @@ class GhError(Exception):
 
 
 def gh_list(args: list[str], cwd: Path | None = None) -> tuple[list[dict], str]:
-    """Run gh with the caller's environment; return the JSON array it printed and the line run."""
     line = shlex.join(["gh", *args])
     exe = shutil.which("gh")
     if exe is None:
         raise GhError(f"{line}: gh not found on PATH")
     try:
-        result = subprocess.run(  # noqa: S603  # invokes resolved gh executable with caller args
+        result = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
             [exe, *args],
             cwd=cwd,
             env=git_env_for(cwd),
@@ -1583,7 +1553,6 @@ def span_ms(start: object, end: object) -> int | None:
 def stat(
     samples: Sequence[float | None], unit: str, command: str, excluded: int = 0
 ) -> dict:
-    """Statistics over the known samples; each None counts as excluded."""
     known = [s for s in samples if s is not None]
     return {
         "value": median(known),
@@ -1601,7 +1570,6 @@ Declared = list[tuple[re.Pattern[str], int]]
 
 
 def job_name_pattern(name: str) -> re.Pattern[str] | None:
-    """The run-time job names a declared name can produce, or None when it has no literal text."""
     parts = re.split(r"\$\{\{.*?\}\}", name)
     if not "".join(parts).strip():
         return None
@@ -1611,7 +1579,6 @@ def job_name_pattern(name: str) -> re.Pattern[str] | None:
 
 
 def declared_timeouts(text: str) -> Declared:
-    """(job name pattern, minutes) per job with a literal job-level timeout-minutes."""
     jobs: list[dict] = []
     in_jobs, job_indent, prop_indent = False, None, None
     for raw in text.splitlines():
@@ -1647,7 +1614,6 @@ def declared_timeouts(text: str) -> Declared:
 
 
 def workflow_timeouts(repo_dir: Path | None = None) -> dict[str, tuple[str, Declared]]:
-    """Workflow name and path to (path, declared timeouts), from this checkout's workflow files."""
     top = repo_toplevel(repo_dir)
     if top is None:
         return {}
@@ -1668,7 +1634,6 @@ def workflow_timeouts(repo_dir: Path | None = None) -> dict[str, tuple[str, Decl
 
 
 def job_timeout(job: str, declared: Declared) -> int | None:
-    """The timeout of the one declared job this name fits; None when none or several differ."""
     matches = {minutes for pattern, minutes in declared if pattern.fullmatch(job)}
     return matches.pop() if len(matches) == 1 else None
 
@@ -2032,8 +1997,9 @@ def cmd_permission_counts(args: argparse.Namespace) -> int:
 
 
 def main() -> int:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(newline="\n", encoding="utf-8")  # type: ignore[union-attr]
+    stdout = sys.stdout
+    if isinstance(stdout, io.TextIOWrapper):
+        stdout.reconfigure(newline="\n", encoding="utf-8")
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
     for name, fn in (

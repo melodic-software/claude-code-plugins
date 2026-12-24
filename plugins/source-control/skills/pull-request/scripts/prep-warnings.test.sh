@@ -14,7 +14,7 @@ source "$SCRIPT_DIR/../../babysit-prs/scripts/babysit-python.sh"
 _babysit_probe_python py -3 || _babysit_probe_python python3 || _babysit_probe_python python ||
   skip_suite "no Python 3.11+ interpreter"
 
-TEST_TMPDIR="$(native_mktemp_dir)"
+TEST_TMPDIR="$(native_mktemp_dir)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 REPO="$TEST_TMPDIR/repo"
 
@@ -106,6 +106,9 @@ write .github/capabilities/pr-checks/fixtures/run-50739154248-needs.json "{}"
 write .python-version "3.12"
 write package.json '{"name":"repo"}'
 commit corpus-triggers
+assert_not_contains "a repository without the lane planner gets no corpus-trigger" "$(run)" "corpus-trigger"
+write scripts/plan-test-lanes.sh "plan"
+commit lane-planner
 out=$(run)
 assert_exit "corpus triggers still exit 0" 0 "$?"
 assert_contains "pr-require-checks workflow edit emits corpus-trigger" "$out" "corpus-trigger .github/workflows/pr-require-checks.yml:"
@@ -146,7 +149,7 @@ print(f"OK {len(actual)}")
 PY
   )
   assert_exit "CORPUS_TRIGGER_PATTERNS matches scripts/plan-test-lanes.sh case arms" 0 "$?"
-  assert_contains "parity reports matching pattern count" "$parity_out" "OK 21"
+  assert_contains "parity reports matching pattern count" "$parity_out" "OK 22"
 fi
 
 branch skill-add

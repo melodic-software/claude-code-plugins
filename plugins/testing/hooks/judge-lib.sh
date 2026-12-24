@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034,SC2154 # globals shared with the sourcing script
+# shellcheck disable=SC2034,SC2154 # outside-limit: the sourcing script sets DATA and reads the JUDGE_* values
 
 judge::num() {
   if [[ "$2" =~ ^[0-9]{1,6}$ ]]; then printf -v "$1" '%d' "$((10#$2))"; else printf -v "$1" '%d' "$3"; fi
@@ -221,37 +221,7 @@ judge::harvest() {
   JUDGE_MUTED=0
   [[ -f "$raw.keys" ]] || return 1
   [[ -n "${2:-}" || -s "$raw" ]] || return 1
-  out="$(jq -rn --slurpfile meta "$raw.keys" --rawfile raw "$raw" --arg forced "${2:-}" --arg fkind "${3:-}" '
-    $meta[0] as $m
-    | (if $forced != "" then {reason: $forced, kind: $fkind}
-       else ($raw | fromjson? // {}) as $e
-       | if ($e | type) != "object" then null
-         elif $e.subtype == "error_max_budget_usd" then {reason: "the judge hit its $\($m.budget) malfunction budget", kind: "budget"}
-         elif ($e.result | type) == "string" then
-           ($e.result | (index("{") // -1) as $i | (rindex("}") // -1) as $j
-             | if $i < 0 or $j < $i then null else .[$i:$j + 1] | fromjson? end) as $v
-           | if ($v | type) == "object" then {verdicts: [$v.verdicts[]? | objects],
-               denied: (($e.permission_denials | arrays | length > 0) // false)} else null end
-         else null end end) as $r
-    | if $r == null then empty else
-      [$m.keys[] as $k
-       | (if $r.reason then {verdict: "UNKNOWN", reason: $r.reason}
-          else [$r.verdicts[] | select(.name == $k.name and ((.ordinal // $k.ordinal) | tostring) == ($k.ordinal | tostring))][0] end)
-       | select(. != null) | {k: $k, v: .}] as $kv
-      | if $r.denied == true and all($kv[]; .v.verdict | IN("FLAG", "PASS") | not) then "! muted" else
-      $kv[] | .k as $k | .v as $v
-      | ($v.verdict | IN("FLAG", "PASS", "UNKNOWN")) as $ok
-      | (if $ok then $v.verdict else "UNKNOWN" end) as $verdict
-      | "\($k.kh) \({file: $m.file, repo: $m.repo, name: $k.name, ordinal: $k.ordinal, start: $k.start, end: $k.end,
-          verdict: $verdict,
-          evidence: [$v.evidence[]? | strings], source: ($v.source // "" | tostring), diff: ($v.diff // "" | tostring),
-          reason: (if $ok then ($v.reason // "" | tostring) else "the judge returned no valid verdict" end),
-          model: $m.model, effort: $m.effort, blob: ($m.blob // ""), judged_at: (now | todate)}
-        + (if $verdict != "UNKNOWN" then {}
-           elif $r.reason then {reason_kind: $r.kind, origin: ""}
-           elif $ok then {reason_kind: "judge", origin: "UNKNOWN"}
-           else {reason_kind: "invalid", origin: ""} end) | tojson)"
-      end end' 2>/dev/null)" || return 1
+  out="$(jq -rn --slurpfile meta "$raw.keys" --rawfile raw "$raw" --arg forced "${2:-}" --arg fkind "${3:-}" -f "$HOOK_DIR/judge-verdicts.jq" 2>/dev/null)" || return 1
   [[ -n "$out" ]] || return 1
   while read -r kh json; do
     [[ "$kh" == '!' ]] && JUDGE_MUTED=1 && continue
@@ -364,6 +334,8 @@ judge::run() {
   [[ -z "$hint" ]] || prompt+=$'\n'"Changed lines in this file, a hint to where the new tests are: $hint"
   if [[ "$sys" != *"## 1. "* ]]; then
     rc="the judge prompt or test-value section 1 is missing"
+  elif [[ ! -r "$HOOK_DIR/judge-verdicts.jq" ]]; then
+    rc="cannot read $HOOK_DIR/judge-verdicts.jq, so the judge did not run; reinstall the testing plugin"
   else
     here="$PWD"
     cd "$repo" || {

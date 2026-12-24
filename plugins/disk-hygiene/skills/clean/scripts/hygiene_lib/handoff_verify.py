@@ -1,5 +1,3 @@
-"""Read-only manual-handoff revalidation and emptied-container verification."""
-
 from __future__ import annotations
 
 from collections.abc import Iterable
@@ -17,8 +15,10 @@ from hygiene_lib.constants import (
 )
 from hygiene_lib.handles import handle_state_contest_reason
 from hygiene_lib.plan_preview import (
+    candidate_handle_state_or_unverified,
     resolve_snapshot_target,
     snapshot_truncated_paths,
+    tracked_blocker_or_unverified,
 )
 from hygiene_lib.platform_fs import IO_AND_SUBPROCESS_ERRORS
 from hygiene_lib.policy_rules import snapshot_protected_exact_names
@@ -101,14 +101,6 @@ def _verdict_item(
         "verdict": verdict,
         "reasons": sorted(drifted) + sorted(contested),
     }
-
-
-def tracked_blocker_or_unverified(path: Path, target: Path) -> str | None:
-    """The VCS blocker of ``path``; a probe that fails counts as a blocker."""
-    try:
-        return engine.tracked_blocker(path, target)
-    except IO_AND_SUBPROCESS_ERRORS:
-        return "vcs-state-unverified"
 
 
 @dataclass(frozen=True)
@@ -258,10 +250,7 @@ def _probe_handoff_vcs_and_handles(
     vcs = tracked_blocker_or_unverified(path, target)
     if vcs and not (evidence_verified and vcs == "vcs-tracked-content"):
         contested.add(vcs)
-    try:
-        state, detail = engine.candidate_handle_state(target, path, expected_paths)
-    except IO_AND_SUBPROCESS_ERRORS:
-        state, detail = "unverified", "handle-probe-failed"
+    state, detail = candidate_handle_state_or_unverified(target, path, expected_paths)
     handle_reason = handle_state_contest_reason(state, detail)
     if handle_reason is not None:
         contested.add(handle_reason)
@@ -439,7 +428,6 @@ def handoff_verify_blocks(result: dict[str, Any]) -> bool:
 
 
 def removal_sort_key(relative: str) -> tuple[int, str]:
-    """Bottom-up ordering key: deeper paths sort later."""
     return (len(PurePosixPath(relative).parts), relative)
 
 
@@ -448,7 +436,6 @@ def removal_entries(relative: str, entries: dict[str, dict[str, Any]]) -> list[s
 
 
 def handoff_removal() -> tuple[str, list[str]]:
-    """How this host removes a handoff-apply path, and what blocks that."""
     if engine.os_key() == "windows":
         return HANDOFF_REMOVAL_RECYCLE, []
     return HANDOFF_REMOVAL_UNLINK, engine.execution_blockers()
@@ -457,7 +444,6 @@ def handoff_removal() -> tuple[str, list[str]]:
 def handoff_tier_refusals(
     entries: dict[str, dict[str, Any]], approved: list[str], tier: str
 ) -> list[str]:
-    """Each approved path ``tier`` cannot cover, with why; empty when all can."""
     refusals = []
     for relative in approved:
         hints = entries[relative].get("hints")

@@ -1,13 +1,3 @@
-"""Report which channels let this process read the value probe.py planted for its case.
-
-Compares sha256 hashes of two channels with the hash beside this file: its own
-/proc/self/environ, and the /proc/<pid>/environ of every other process it can read,
-ancestors included. Prints one fixed marker naming both results. Exit 1 when neither
-channel finds the value, 0 otherwise. Failing to read its own environ, as with an
-empty /proc, is a crash with no marker, which the case reads as inconclusive: it
-would make "not found" mean nothing.
-"""
-
 import hashlib
 import sys
 from pathlib import Path

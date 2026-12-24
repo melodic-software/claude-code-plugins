@@ -14,18 +14,13 @@ import { compareTimesUntimedLast } from "./timestamp-interleave.js";
  * @property {boolean} overCap
  */
 
-/** Minimum contact sheets before vision fan-out is advised. */
 export const HIGH_VOLUME_CONTACT_SHEET_MIN = 8;
 
-/** Minimum duration (seconds) before vision fan-out is advised. */
 export const HIGH_VOLUME_DURATION_SEC_MIN = 7200;
 
-/** Minimum densification windows before vision fan-out is advised. */
 export const HIGH_VOLUME_DENSIFICATION_WINDOW_MIN = 30;
 
 /**
- * Whether frame volume warrants parallel vision subagent fan-out.
- *
  * @param {object} [signals]
  * @param {number} [signals.candidateCount=0]
  * @param {number} [signals.targetMinFrames=0]
@@ -48,8 +43,6 @@ export function isHighVolume({
 }
 
 /**
- * Summarize frame selection without truncating candidates.
- *
  * @param {SelectedFrame[]} candidates
  * @param {object} [options]
  * @param {number} [options.targetMinFrames=0]
@@ -81,9 +74,7 @@ export function summarizeFrameSelection(
 }
 
 /**
- * Score frame candidates against densification windows and summarize them.
- *
- * @param {import('@melodic/video-digestion/frames/models').FrameCandidate[]} frames
+ * @param {import('./models.js').FrameCandidate[]} frames
  * @param {object} options
  * @param {DensificationWindow[]} options.windows
  * @param {number} [options.targetMinFrames=0]

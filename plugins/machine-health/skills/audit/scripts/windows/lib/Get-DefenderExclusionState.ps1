@@ -1,31 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Read the current Defender exclusion lists (path, extension, process) through
-the native MSFT_MpPreference CIM class.
-
-.DESCRIPTION
-Returns { ReadState, Paths, Extensions, Processes }. ReadState is ok, masked,
-denied or error; every list is empty unless ReadState is ok. The list names
-match the keys of the shared exclusion type map (New-DefenderExclusionItem.ps1).
-
-Defender hides the exclusion lists from accounts the HideExclusionsFromLocalUsers
-and HideExclusionsFromLocalAdmins settings cover, answering each list with a
-single placeholder sentence instead of the entries:
-https://learn.microsoft.com/en-us/windows/client-management/mdm/defender-csp#configurationhideexclusionsfromlocalusers
-(as of 2026-10-21; recheck when a Defender release changes who may read
-exclusions or how a hidden list answers). An unelevated process is masked
-without reading anything. An elevated read is masked when a list holds exactly
-one entry that is not a path pattern (rooted, environment-variable, relative or
-wildcard), an extension or a file name. The decision rests on the entry's
-shape (characters no path segment may hold) with no text match. The placeholder
-never leaves this file.
-
-The class is read from its own CIM namespace rather than through the Defender
-module, which PowerShell 7 loads through Windows PowerShell compatibility.
-#>
-
 . (Join-Path $PSScriptRoot 'Test-IsElevated.ps1')
 
 $script:DefenderPreferenceNamespace = 'root/Microsoft/Windows/Defender'
@@ -50,10 +24,11 @@ function Get-DefenderExclusionState {
     if (-not (Test-IsElevated)) { return $state }
 
     try {
-        $pref = Get-CimInstance -Namespace $script:DefenderPreferenceNamespace -ClassName $script:DefenderPreferenceClass -ErrorAction Stop
+        $pref = Get-CimInstance -Namespace $script:DefenderPreferenceNamespace `
+            -ClassName $script:DefenderPreferenceClass -ErrorAction Stop
     } catch {
         $denied = $_.Exception -is [System.UnauthorizedAccessException] -or
-            "$($_.Exception.PSObject.Properties['NativeErrorCode']?.Value)" -eq 'AccessDenied'
+        "$($_.Exception.PSObject.Properties['NativeErrorCode']?.Value)" -eq 'AccessDenied'
         $state.ReadState = $denied ? 'denied' : 'error'
         Write-Verbose "Get-DefenderExclusionState: $($_.Exception.Message)"
         return $state

@@ -26,17 +26,50 @@ mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
 
 # shellcheck source=lib/test-helpers.sh
 source "$SCRIPT_DIR/lib/test-helpers.sh"
-EXPECTED_CASES=189
+EXPECTED_CASES=192
 
-assert_eq() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$3" "$2"; fi
-}
 assert_line_in() {
   if grep -qxF -- "$3" "$2" 2>/dev/null; then pass "$1"; else fail "$1" "line: $3" "$(cat "$2" 2>&1)"; fi
 }
 
 sha() { sha256sum <"$1" | cut -d' ' -f1; }
 lines() { tr '\n' ' ' <"$1"; }
+plan_one_doc() {
+  local root="$1" docs="${3:-$1/docs}"
+  mkdir -p "$docs" "$root/results"
+  printf '%s\n' "$2" >"$docs/x.md"
+  printf 'x.md\t%s\n' "$docs/x.md" >"$root/targets.tsv"
+  out="$(bash "$FANOUT" plan --out "$root/batches" --order mtime "$root/targets.tsv" 2>&1)"
+}
+status_of() { bash "$FANOUT" status --batches "$1/batches" --results "$1/results" 2>&1; }
+write_result() {
+  printf 'batch: %s\nfiles_reviewed: %s\nfiles_with_findings: 0\n' "$2" "$3" >"$1/results/rubric-batch-01.md"
+}
+seam_plan() {
+  local dir="$1" i=0 text
+  shift
+  mkdir -p "$dir"
+  for text in "$@"; do
+    printf '%s\n' "$text" >"$dir/t$i.md"
+    touch -t "2026010100$(printf '%02d' $((59 - i)))" "$dir/t$i.md"
+    printf 't%s.md\t%s\n' "$i" "$dir/t$i.md"
+    i=$((i + 1))
+  done >"$dir/targets.tsv"
+  bash "$FANOUT" plan --out "$dir/batches" --budget 1 --order mtime "$dir/targets.tsv" >/dev/null 2>&1
+}
+assert_seams() {
+  local cues="$1/batches/cues.txt" i=0 want line
+  shift
+  for want in "$@"; do
+    i=$((i + 1))
+    line="batch=$(printf '%02d' "$i") cue=seam"
+    if [[ "${want##*:}" == 0 ]]; then
+      assert_not_contains "cues: ${want%:*}" "$(cat "$cues")" "$line"
+    else
+      assert_line_in "cues: ${want%:*}" "$cues" "$line occurrences=${want##*:} files=1"
+    fi
+  done
+}
 digest_of() { printf '%s\n' "$1" | sed -n "s/^batch=$2 .* digest=//p"; }
 
 P="$TEST_TMPDIR/pack"
@@ -154,7 +187,6 @@ assert_not_contains "extract: a script rule is left out" "$out" "### rule-em-das
 assert_contains "extract: the saturation clause names the saturated decline" "$out" "reason=saturated"
 assert_contains "extract: and the cap decline" "$out" "reason=cap"
 assert_contains "extract: the U+26A0 counter-sign ruling rides along" "$out" "U+26A0"
-# shellcheck disable=SC2016  # literal backticks, not a command substitution
 assert_contains "extract: the terse rule: reason ruling rides along" "$out" 'A terse `rule: reason` line'
 assert_eq "extract: no rubric entry sits under the human-writing heading" \
   "$(printf '%s\n' "$out" | sed '1,/^## Signs of human writing/d' | grep -cE '^- (v1|residual): rubric')" 0
@@ -231,33 +263,32 @@ printf 'three four\n' >"$C/docs/y.md"
 printf '%s\t%s\n' x.md "$C/docs/x.md" y.md "$C/docs/y.md" >"$C/targets.tsv"
 out="$(bash "$FANOUT" plan --out "$C/batches" --order mtime "$C/targets.tsv" 2>&1)"
 pd="$(digest_of "$out" 01)"
-result() { printf 'batch: %s\nfiles_reviewed: 2\nfiles_with_findings: 0\n' "$1" >"$C/results/rubric-batch-01.md"; }
-result "$pd"
-out="$(bash "$FANOUT" status --batches "$C/batches" --results "$C/results" 2>&1)"
+write_result "$C" "$pd" 2
+out="$(status_of "$C")"
 rc=$?
 assert_exit "contents: a result with plan's digest exits 0" 0 "$rc"
 assert_eq "contents: and reads complete" "$out" "batch=01 status=complete"
 printf 'one two changed\n' >"$C/docs/x.md"
-out="$(bash "$FANOUT" status --batches "$C/batches" --results "$C/results" 2>&1)"
+out="$(status_of "$C")"
 rc=$?
 assert_exit "contents: an edited listed file exits 1" 1 "$rc"
 assert_contains "contents: an edited listed file is stale" "$out" "batch=01 status=stale reason=digest digest="
 newd="$(digest_of "$out" 01)"
 assert_eq "contents: the printed digest is a new 64-hex digest" \
   "$([[ "$newd" != "$pd" ]] && printf '%s\n' "$newd" | grep -cE '^[0-9a-f]{64}$')" "1"
-result "$newd"
-out="$(bash "$FANOUT" status --batches "$C/batches" --results "$C/results" 2>&1)"
+write_result "$C" "$newd" 2
+out="$(status_of "$C")"
 assert_eq "contents: a result carrying the printed digest is complete" "$out" "batch=01 status=complete"
 bash "$FANOUT" merge --batches "$C/batches" --results "$C/results" --out "$C/merged.md" >/dev/null 2>&1
 rc=$?
 assert_exit "contents: merge accepts a complete planned set" 0 "$rc"
 mv "$C/docs/y.md" "$C/away/y.md"
-out="$(bash "$FANOUT" status --batches "$C/batches" --results "$C/results" 2>&1)"
+out="$(status_of "$C")"
 assert_contains "contents: a listed file moved away is stale" "$out" "batch=01 status=stale reason=paths digest="
-again="$(bash "$FANOUT" status --batches "$C/batches" --results "$C/results" 2>&1)"
+again="$(status_of "$C")"
 assert_eq "contents: the digest without that file is deterministic" "$again" "$out"
 mv "$C/away/y.md" "$C/docs/y.md"
-out="$(bash "$FANOUT" status --batches "$C/batches" --results "$C/results" 2>&1)"
+out="$(status_of "$C")"
 assert_eq "contents: restoring the file reads complete again" "$out" "batch=01 status=complete"
 
 RP="$TEST_TMPDIR/relpaths"
@@ -267,9 +298,14 @@ printf 'x.md\tdocs/x.md\n' >"$RP/targets.tsv"
 out="$(cd "$RP/proj" && CDPATH="$RP/decoy" bash "$FANOUT" plan --out "$RP/batches" --order mtime "$RP/targets.tsv" 2>&1)"
 assert_eq "paths: a relative path ignores CDPATH and gets one sidecar line" \
   "$(cat "$RP/batches/batch-01.paths")" "$(cd -P "$RP/proj/docs" && pwd)/x.md"
-printf 'batch: %s\nfiles_reviewed: 1\nfiles_with_findings: 0\n' "$(digest_of "$out" 01)" >"$RP/results/rubric-batch-01.md"
-out="$(cd "$RP/elsewhere" && bash "$FANOUT" status --batches "$RP/batches" --results "$RP/results" 2>&1)"
+write_result "$RP" "$(digest_of "$out" 01)" 1
+out="$(cd "$RP/elsewhere" && status_of "$RP")"
 assert_eq "paths: status from another cwd still reads a relative plan complete" "$out" "batch=01 status=complete"
+
+printf 'one two\n' >"$RP/proj/-dash.md"
+printf -- '-dash.md\n' >"$RP/dash.tsv"
+out="$(cd "$RP/proj" && bash "$FANOUT" plan --out "$RP/dash-batches" --order repo "$RP/dash.tsv" 2>&1)"
+assert_contains "paths: a relative path starting with - stays in its batch" "$out" "files=1 words=2 "
 
 if command -v cygpath >/dev/null 2>&1; then
   WP="$TEST_TMPDIR/winpaths"
@@ -281,8 +317,8 @@ if command -v cygpath >/dev/null 2>&1; then
   assert_eq "paths: a C:/ absolute path is kept unchanged" "$(cat "$WP/batches/batch-01.paths")" "$wx"
   assert_line_in "paths: cues.txt counts a C:/ path's cue" "$WP/batches/cues.txt" \
     "cue=load-bearing occurrences=1 files=1 saturated=no"
-  printf 'batch: %s\nfiles_reviewed: 1\nfiles_with_findings: 0\n' "$(digest_of "$out" 01)" >"$WP/results/rubric-batch-01.md"
-  out="$(bash "$FANOUT" status --batches "$WP/batches" --results "$WP/results" 2>&1)"
+  write_result "$WP" "$(digest_of "$out" 01)" 1
+  out="$(status_of "$WP")"
   assert_eq "paths: a C:/ path plan reads complete" "$out" "batch=01 status=complete"
 else
   skip "paths: a C:/ absolute path is kept unchanged" "no cygpath"
@@ -302,62 +338,51 @@ printf 'a.md\nb.md\n' >"$SP/batches/batch-01.txt"
 printf '%s\n' "$SP/nowhere/a.md" >"$SP/batches/batch-01.paths"
 printf 'a.md\nb.md\n' >"$SP/batches/batch-02.txt"
 printf '%s\n' "$SP/nowhere/a.md" "$SP/nowhere/b.md" >"$SP/batches/batch-02.paths"
-printf 'batch: x\nfiles_reviewed: 2\nfiles_with_findings: 0\n' >"$SP/results/rubric-batch-01.md"
-out="$(bash "$FANOUT" status --batches "$SP/batches" --results "$SP/results" 2>&1)"
+write_result "$SP" x 2
+out="$(status_of "$SP")"
 assert_contains "sidecar: a length mismatch with the list is stale" "$out" "batch=01 status=stale reason=paths digest="
 newd="$(digest_of "$out" 02)"
 assert_eq "sidecar: every listed file missing still differs from the list-only digest" \
   "$([[ -n "$newd" && "$newd" != "$(sha "$SP/batches/batch-02.txt")" ]] && echo differs)" "differs"
 
 RL="$TEST_TMPDIR/relocate"
-mkdir -p "$RL/A/docs" "$RL/results"
-printf 'one two\n' >"$RL/A/docs/x.md"
-printf 'x.md\t%s\n' "$RL/A/docs/x.md" >"$RL/targets.tsv"
-bash "$FANOUT" plan --out "$RL/batches" --order mtime "$RL/targets.tsv" >/dev/null 2>&1
+plan_one_doc "$RL" 'one two' "$RL/A/docs"
 mv "$RL/A" "$RL/B"
-out="$(bash "$FANOUT" status --batches "$RL/batches" --results "$RL/results" 2>&1)"
-printf 'batch: %s\nfiles_reviewed: 1\nfiles_with_findings: 0\n' "$(digest_of "$out" 01)" >"$RL/results/rubric-batch-01.md"
-out="$(bash "$FANOUT" status --batches "$RL/batches" --results "$RL/results" 2>&1)"
+out="$(status_of "$RL")"
+write_result "$RL" "$(digest_of "$out" 01)" 1
+out="$(status_of "$RL")"
 assert_contains "sidecar: a relocated tree is stale reason=paths" "$out" "batch=01 status=stale reason=paths digest="
 printf 'edited\n' >>"$RL/B/docs/x.md"
-out="$(bash "$FANOUT" status --batches "$RL/batches" --results "$RL/results" 2>&1)"
+out="$(status_of "$RL")"
 assert_contains "sidecar: and stays stale after an edit in the new tree" "$out" "batch=01 status=stale reason=paths digest="
 
 DR="$TEST_TMPDIR/dirpath"
-mkdir -p "$DR/docs" "$DR/results"
-printf 'one\n' >"$DR/docs/x.md"
-printf 'x.md\t%s\n' "$DR/docs/x.md" >"$DR/targets.tsv"
-bash "$FANOUT" plan --out "$DR/batches" --order mtime "$DR/targets.tsv" >/dev/null 2>&1
+plan_one_doc "$DR" 'one'
 mv "$DR/docs/x.md" "$DR/x.md.moved"
 mkdir "$DR/docs/x.md"
-out="$(bash "$FANOUT" status --batches "$DR/batches" --results "$DR/results" 2>&1)"
-printf 'batch: %s\nfiles_reviewed: 1\nfiles_with_findings: 0\n' "$(digest_of "$out" 01)" >"$DR/results/rubric-batch-01.md"
-out="$(bash "$FANOUT" status --batches "$DR/batches" --results "$DR/results" 2>&1)"
+out="$(status_of "$DR")"
+write_result "$DR" "$(digest_of "$out" 01)" 1
+out="$(status_of "$DR")"
 assert_contains "sidecar: a directory at a listed path is stale reason=paths" "$out" "batch=01 status=stale reason=paths digest="
 
 CL="$TEST_TMPDIR/crlf"
-mkdir -p "$CL/docs" "$CL/results"
-printf 'one two\n' >"$CL/docs/x.md"
-printf 'x.md\t%s\n' "$CL/docs/x.md" >"$CL/targets.tsv"
-out="$(bash "$FANOUT" plan --out "$CL/batches" --order mtime "$CL/targets.tsv" 2>&1)"
+plan_one_doc "$CL" 'one two'
 pd="$(digest_of "$out" 01)"
 printf '%s\r\n' "$(cat "$CL/batches/batch-01.paths")" >"$CL/batches/batch-01.paths"
-out="$(bash "$FANOUT" status --batches "$CL/batches" --results "$CL/results" 2>&1)"
+out="$(status_of "$CL")"
 assert_eq "sidecar: a CRLF sidecar gives plan's digest" "$(digest_of "$out" 01)" "$pd"
-printf 'batch: %s\nfiles_reviewed: 1\nfiles_with_findings: 0\n' "$pd" >"$CL/results/rubric-batch-01.md"
-out="$(bash "$FANOUT" status --batches "$CL/batches" --results "$CL/results" 2>&1)"
+write_result "$CL" "$pd" 1
+out="$(status_of "$CL")"
 assert_eq "sidecar: a CRLF sidecar reads complete" "$out" "batch=01 status=complete"
 printf 'edited\n' >>"$CL/docs/x.md"
-out="$(bash "$FANOUT" status --batches "$CL/batches" --results "$CL/results" 2>&1)"
+out="$(status_of "$CL")"
 assert_contains "sidecar: a CRLF sidecar still detects an edit" "$out" "batch=01 status=stale reason=digest digest="
 
 MS="$TEST_TMPDIR/missing-sidecar"
-mkdir -p "$MS/docs" "$MS/results" "$MS/bad"
-printf 'one two\n' >"$MS/docs/x.md"
-printf 'x.md\t%s\n' "$MS/docs/x.md" >"$MS/targets.tsv"
-out="$(bash "$FANOUT" plan --out "$MS/batches" --order mtime "$MS/targets.tsv" 2>&1)"
+plan_one_doc "$MS" 'one two'
+mkdir -p "$MS/bad"
 pd="$(digest_of "$out" 01)"
-out="$(bash "$FANOUT" status --batches "$MS/batches" --results "$MS/results" 2>&1)"
+out="$(status_of "$MS")"
 assert_eq "missing: a sound sidecar keeps the plain missing row" "$out" "batch=01 status=missing digest=$pd"
 printf 'a.md\nb.md\n' >"$MS/bad/batch-01.txt"
 printf '%s\n' "$MS/docs/x.md" >"$MS/bad/batch-01.paths"
@@ -600,9 +625,7 @@ assert_line_in "cues: a cue after a generated region counts" "$KG/batches/cues.t
 assert_not_contains "cues: a cue inside a generated region does not" "$(cat "$KG/batches/cues.txt")" "batch=01 cue=load-bearing"
 
 K4="$TEST_TMPDIR/cues-prose2"
-mkdir -p "$K4"
 BT='```'
-# shellcheck disable=SC2016  # literal backticks, not a command substitution
 k4=(
   "$(printf '%sx%s is code, the seam here is prose.\n\nAnother seam paragraph.\n' "$BT" "$BT")"
   "$(printf 'Use ``seam`` as a code span, ``a ` seam`` too. Then `x` seam.\n')"
@@ -615,12 +638,7 @@ k4=(
   "$(printf 'The word \342\200\234seam\342\200\235 is a mention; this seam is a use.\n')"
   "$(printf 'write <!-- to open\n\nseam after\n')"
 )
-for i in "${!k4[@]}"; do
-  printf '%s\n' "${k4[$i]}" >"$K4/t$i.md"
-  touch -t "2026010100$(printf '%02d' $((59 - i)))" "$K4/t$i.md"
-  printf 't%s.md\t%s\n' "$i" "$K4/t$i.md"
-done >"$K4/targets.tsv"
-bash "$FANOUT" plan --out "$K4/batches" --budget 1 --order mtime "$K4/targets.tsv" >/dev/null 2>&1
+seam_plan "$K4" "${k4[@]}"
 k4want=(
   "an inline triple-backtick span opens no fence:2"
   "a double-backtick span closes on a double run:1"
@@ -633,13 +651,9 @@ k4want=(
   "curly double quotes span like straight ones:1"
   "a mid-line comment never closed is literal text:1"
 )
-for i in "${!k4want[@]}"; do
-  assert_line_in "cues: ${k4want[$i]%:*}" "$K4/batches/cues.txt" \
-    "batch=$(printf '%02d' $((i + 1))) cue=seam occurrences=${k4want[$i]##*:} files=1"
-done
+assert_seams "$K4" "${k4want[@]}"
 
 K5="$TEST_TMPDIR/cues-prose3"
-mkdir -p "$K5"
 k5=(
   "$(printf 'The "<!--" token and seam here.\n\nseam two\n')"
   "$(printf 'Type "<!--" to open a comment; the seam is here.\nA second seam line.\n\nLast seam.\n')"
@@ -662,12 +676,7 @@ k5=(
   "$(printf 'Text <not-a-url seam> here.\n')"
   "$(printf '%s\n' '<b>seam</b> and <a href="seam">x</a>')"
 )
-for i in "${!k5[@]}"; do
-  printf '%s\n' "${k5[$i]}" >"$K5/t$i.md"
-  touch -t "2026010100$(printf '%02d' $((59 - i)))" "$K5/t$i.md"
-  printf 't%s.md\t%s\n' "$i" "$K5/t$i.md"
-done >"$K5/targets.tsv"
-bash "$FANOUT" plan --out "$K5/batches" --budget 1 --order mtime "$K5/targets.tsv" >/dev/null 2>&1
+seam_plan "$K5" "${k5[@]}"
 k5want=(
   "a quoted <!-- opens no comment:2"
   "a quoted <!-- leaves the rest of its paragraph prose:3"
@@ -690,14 +699,7 @@ k5want=(
   "a raw HTML tag's attributes are not prose:0"
   "text between raw HTML tags counts, their attributes do not:1"
 )
-for i in "${!k5want[@]}"; do
-  line="batch=$(printf '%02d' $((i + 1))) cue=seam"
-  if [[ "${k5want[$i]##*:}" == 0 ]]; then
-    assert_not_contains "cues: ${k5want[$i]%:*}" "$(cat "$K5/batches/cues.txt")" "$line"
-  else
-    assert_line_in "cues: ${k5want[$i]%:*}" "$K5/batches/cues.txt" "$line occurrences=${k5want[$i]##*:} files=1"
-  fi
-done
+assert_seams "$K5" "${k5want[@]}"
 
 : >"$K2/empty.tsv"
 bash "$FANOUT" plan --out "$K2/empty" "$K2/empty.tsv" >/dev/null 2>&1
@@ -722,10 +724,11 @@ assert_line_in "replay: batch 03 holds load-bearing" "$X/batches/cues.txt" "batc
 res() {
   printf 'batch: %s\nfiles_reviewed: 4\nfiles_with_findings: %s\n%s\n' "$(digest_of "$plan" "$2")" "$3" "$4" >"$1/rubric-batch-$2.md"
 }
+replay_merge() { bash "$FANOUT" merge --batches "$X/batches" --results "$X/$1" --out "$X/$1.md" >/dev/null 2>&1; }
 res "$X/results" 01 1 $'\n## r01.md\n\n- L1 rule-abstract-metaphor-jargon: "a load-bearing b" -- metaphor jargon'
 res "$X/results" 02 0 $'declined: rule-abstract-metaphor-jargon load-bearing reason=saturated\ndeclined: rule-abstract-metaphor-jargon seam reason=saturated'
 res "$X/results" 03 0 ""
-out="$(bash "$FANOUT" status --batches "$X/batches" --results "$X/results" 2>&1)"
+out="$(status_of "$X")"
 rc=$?
 assert_exit "replay: status exits 0 with declined lines" 0 "$rc"
 assert_contains "replay: a result with declined lines is complete" "$out" "batch=02 status=complete"
@@ -748,7 +751,7 @@ assert_eq "replay: exactly three consistency lines" "$(grep -c '^consistency:' "
 res "$X/clean" 01 0 'declined: rule-abstract-metaphor-jargon load-bearing reason=saturated'
 res "$X/clean" 02 1 $'declined: rule-abstract-metaphor-jargon load-bearing reason=saturated\n\n## r05.md\n\n- L1 rule-abstract-metaphor-jargon: "a seam b" -- load-bearing style jargon'
 res "$X/clean" 03 0 'declined: rule-abstract-metaphor-jargon load-bearing reason=saturated'
-bash "$FANOUT" merge --batches "$X/batches" --results "$X/clean" --out "$X/clean.md" >/dev/null 2>&1
+replay_merge clean
 assert_eq "clean: no consistency line" "$(grep -c 'consistency' "$X/clean.md")" "0"
 assert_line_in "clean: the rule total is unflagged" "$X/clean.md" "rule_total: rule-abstract-metaphor-jargon=1"
 assert_line_in "clean: declines from three batches total on one line" "$X/clean.md" \
@@ -764,7 +767,7 @@ mkdir -p "$X/reasons"
 res "$X/reasons" 01 0 'declined: rule-abstract-metaphor-jargon load-bearing reason=saturated'
 res "$X/reasons" 02 1 $'declined: rule-abstract-metaphor-jargon seam reason=boundary\ndeclined: rule-abstract-metaphor-jargon keystone reason=saturated\ndeclined: rule-abstract-metaphor-jargon seam reason=whatever\n\n## r05.md\n\n- L1 rule-abstract-metaphor-jargon: "a "b" load-bearing c" -- jargon'
 res "$X/reasons" 03 0 'declined: rule-abstract-metaphor-jargon load-bearing reason=cap'
-bash "$FANOUT" merge --batches "$X/batches" --results "$X/reasons" --out "$X/reasons.md" >/dev/null 2>&1
+replay_merge reasons
 merged="$(cat "$X/reasons.md")"
 assert_line_in "reasons: a cue after an inner quote is still in the quoted span" "$X/reasons.md" \
   "consistency: rule-abstract-metaphor-jargon cue=load-bearing saturated=yes reported_in=02"
@@ -782,12 +785,12 @@ mkdir -p "$X/wrap" "$X/wrap-out"
 res "$X/wrap" 01 0 'declined: rule-abstract-metaphor-jargon load-bearing reason=saturated'
 res "$X/wrap" 02 1 $'declined: rule-abstract-metaphor-jargon load-bearing reason=saturated\n\n## r05.md\n\n- L1 rule-abstract-metaphor-jargon: "a\n  seam\n  b" -- jargon'
 res "$X/wrap" 03 0 'declined: rule-abstract-metaphor-jargon load-bearing reason=saturated'
-bash "$FANOUT" merge --batches "$X/batches" --results "$X/wrap" --out "$X/wrap.md" >/dev/null 2>&1
+replay_merge wrap
 assert_eq "wrap: a cue on a quote's continuation line is reported" "$(grep -c '^consistency:' "$X/wrap.md")" "0"
 res "$X/wrap-out" 01 0 'declined: rule-abstract-metaphor-jargon load-bearing reason=saturated'
 res "$X/wrap-out" 02 1 $'declined: rule-abstract-metaphor-jargon load-bearing reason=saturated\n\n## r05.md\n\n- L1 rule-abstract-metaphor-jargon: "a\n  b" -- seam jargon'
 res "$X/wrap-out" 03 0 'declined: rule-abstract-metaphor-jargon load-bearing reason=saturated'
-bash "$FANOUT" merge --batches "$X/batches" --results "$X/wrap-out" --out "$X/wrap-out.md" >/dev/null 2>&1
+replay_merge wrap-out
 assert_line_in "wrap: a cue after the wrapped quote's close is not" "$X/wrap-out.md" \
   "consistency: rule-abstract-metaphor-jargon cue=seam unaccounted_in=02"
 
@@ -795,7 +798,7 @@ mkdir -p "$X/norm"
 res "$X/norm" 01 0 'declined: rule-abstract-metaphor-jargon Load-Bearing reason=saturated'
 res "$X/norm" 02 0 $'declined: rule-abstract-metaphor-jargon load-bearing reason=saturated\ndeclined: rule-abstract-metaphor-jargon Seams reason=boundary\ndeclined: rule-abstract-metaphor-jargon load bearing reason=cap'
 res "$X/norm" 03 0 'declined: rule-abstract-metaphor-jargon LOAD-BEARING reason=saturated'
-bash "$FANOUT" merge --batches "$X/batches" --results "$X/norm" --out "$X/norm.md" >/dev/null 2>&1
+replay_merge norm
 assert_eq "norm: case and plural variants account for the cue" "$(grep -c '^consistency:' "$X/norm.md")" "0"
 assert_line_in "norm: variants total under the cue name" "$X/norm.md" \
   "declined_total: rule-abstract-metaphor-jargon load-bearing reason=saturated batches=01,02,03"
@@ -822,7 +825,7 @@ grep -v '^scope_digest=' "$SD/batches/cues.txt" >"$SD/old/cues.txt"
 bash "$FANOUT" merge --batches "$SD/old" --results "$SD/results" --out "$SD/old.md" >/dev/null 2>&1
 assert_line_in "stale cues: a cues.txt with no scope_digest is stale" "$SD/old.md" "consistency: cues.txt stale reason=digest"
 printf 'more\n' >>"$SD/docs/b.md"
-out="$(bash "$FANOUT" status --batches "$SD/batches" --results "$SD/results" 2>&1)"
+out="$(status_of "$SD")"
 sres "$(digest_of "$out" 01)"
 bash "$FANOUT" merge --batches "$SD/batches" --results "$SD/results" --out "$SD/stale.md" >/dev/null 2>&1
 rc=$?
@@ -831,18 +834,10 @@ assert_line_in "stale cues: an edited listed file makes cues.txt stale" "$SD/sta
 assert_eq "stale cues: and no cue check runs" "$(grep -c '^consistency:' "$SD/stale.md")" "1"
 assert_line_in "stale cues: nor flags the rule total" "$SD/stale.md" "rule_total: rule-abstract-metaphor-jargon=1"
 
-echo
-TOTAL=$((CASE_NUM + SKIPPED))
-RC=0
-if [[ "$TOTAL" -ne "$EXPECTED_CASES" ]]; then
-  RC=1
-  printf 'CASE COUNT MISMATCH: ran %d cases (%d pass/fail + %d host skip), expected %d.\n' \
-    "$TOTAL" "$CASE_NUM" "$SKIPPED" "$EXPECTED_CASES" >&2
-fi
-if [[ "$FAILED" -ne 0 ]]; then
-  RC=1
-  echo "$FAILED of $CASE_NUM cases FAILED, $SKIPPED host skip(s)"
-elif [[ "$RC" -eq 0 ]]; then
-  echo "All $CASE_NUM cases passed, $SKIPPED host skip(s)"
-fi
-exit "$RC"
+mkdir -p "$TEST_TMPDIR/partial"
+ln -s "$FANOUT" "$SCRIPT_DIR/lib" "$TEST_TMPDIR/partial/"
+out="$(bash "$TEST_TMPDIR/partial/rubric-fanout.sh" --help 2>&1)"
+assert_exit "a copy without its awk programs refuses to run" 2 "$?"
+assert_contains "the refusal names the missing program" "$out" "cannot read $TEST_TMPDIR/partial/rubric-cues.awk"
+
+finish_cases "$EXPECTED_CASES"

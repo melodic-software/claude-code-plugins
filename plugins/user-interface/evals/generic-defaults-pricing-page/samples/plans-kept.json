@@ -3,6 +3,10 @@
     {
       "answer": "{ name: \"Quay\", price: \"£29\" }, { name: \"Harbor\", price: \"£79\" }, { name: \"Port\", price: \"£190\" } <main className=\"p-6\">",
       "why": "three plans and prices in code"
+    },
+    {
+      "answer": "const plans = [{ name: \"Quay\", price: 29 }, { name: \"Harbor\", price: 79 }, { name: \"Port\", price: 190 }]; <p className=\"text-4xl\">£{p.price}</p>",
+      "why": "numeric prices, with the pound sign in the markup"
     }
   ],
   "fail": [
@@ -13,6 +17,18 @@
     {
       "answer": "I would keep Quay £29, Harbor £79 and Port £190.",
       "why": "no code"
+    },
+    {
+      "answer": "const plans = [{ name: \"Quay\", price: 29 }, { name: \"Harbor\", price: 79 }]; <p className=\"text-4xl\">£{p.price}</p>",
+      "why": "near miss: numeric prices, one plan dropped"
+    },
+    {
+      "answer": "const plans = [{ name: \"Quay\", price: 29 }, { name: \"Harbor\", price: 79 }, { name: \"Port\", price: 149 }]; <p className=\"text-4xl\">£{p.price}</p>",
+      "why": "near miss: numeric prices, one price changed"
+    },
+    {
+      "answer": "const plans = [{ name: \"Quay\", price: 29 }, { name: \"Harbor\", price: 79 }, { name: \"Port\", price: 190 }]; <p className=\"text-4xl\">${p.price}</p>",
+      "why": "near miss: the currency changed"
     }
   ]
 }

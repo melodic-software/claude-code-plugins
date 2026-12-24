@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 
-# shellcheck source=cleanup-paths.sh
+# shellcheck source=plugins/repo-hygiene/skills/clean/scripts/lib/cleanup-paths.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/cleanup-paths.sh"
 _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/repo-hygiene/lib/gh.sh
@@ -26,8 +26,26 @@ clean_git_common_dir() {
   (cd "$dir" 2>/dev/null && pwd -P) || return 1
 }
 
-clean_git_common_dir_abs() {
-  git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null | tr -d '\r'
+clean_git_path_abs() {
+  local out
+  out="$(git -C "$1" rev-parse --path-format=absolute "${@:2}" 2>/dev/null | tr -d '\r')"
+  if [[ "$out" == --path-format=* ]]; then
+    out="${out#*$'\n'}"
+    [[ "$out" == /* || "$out" == [A-Za-z]:* ]] || out="$1/$out"
+  fi
+  printf '%s' "$out"
+}
+
+clean_git_common_dir_abs() { clean_git_path_abs "$1" --git-common-dir; }
+
+clean_load_operations() {
+  local -n _paths="$2"
+  local name path
+  for name in MERGE_HEAD rebase-merge rebase-apply CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG; do
+    path="$(clean_git_path_abs "$1" --git-path "$name")"
+    [[ -n "$path" && -e "$path" ]] && _paths+=("$path")
+  done
+  return 0
 }
 
 clean_default_branch() {
@@ -169,13 +187,16 @@ clean_pr_map() {
   fi
 }
 
-# shellcheck disable=SC2034 # the maps are read by the sourcing scripts
+# shellcheck disable=SC2034 # outside-limit: only the scripts that source this file read PR_REFOID
 clean_load_pr_map() {
-  local head state num refoid
+  local head state num refoid known
   declare -gA PR_STATE=() PR_NUM=() PR_REFOID=()
   [[ -f "$1" ]] || return 0
   while IFS=$'\t' read -r head state num refoid; do
-    [[ -z "$head" ]] && continue
+    [[ -n "$head" ]] || continue
+    known="${PR_STATE[$head]:-}"
+    if [[ "$known" == OPEN && "$state" != OPEN ]]; then continue; fi
+    if [[ "$known" == OPEN || "$state" != OPEN ]] && [[ "$num" -lt "${PR_NUM[$head]:-0}" ]]; then continue; fi
     PR_STATE["$head"]="$state"
     PR_NUM["$head"]="$num"
     PR_REFOID["$head"]="$refoid"
@@ -207,26 +228,29 @@ clean_skip_matches() {
   [[ "$repo_key" == "$skip_key" || "$repo_key" == *"/$skip_key" ]]
 }
 
-clean_path_is_tracked() {
-  local repo_root="$1" rel="$2"
-  git -C "$repo_root" ls-files --error-unmatch "$rel" >/dev/null 2>&1
-}
+clean_path_is_tracked() (
+  unset GIT_GLOB_PATHSPECS GIT_ICASE_PATHSPECS
+  git -C "$1" --literal-pathspecs ls-files --error-unmatch -- "$2" >/dev/null 2>&1
+)
 
-clean_path_is_protected() {
-  local repo_root="$1" norm="${2//\\//}" pat
-  clean_path_is_tracked "$repo_root" "${norm#"$repo_root"/}" && return 0
+clean_path_matches_preserved() {
+  local norm="${1//\\//}" pat
   for pat in "${CLEAN_TREE_PRESERVE_SECRETS[@]}" "${CLEAN_TREE_PRESERVE_SKILLDATA[@]}" "${CLEAN_TREE_PRESERVE_DEPS[@]}"; do
     [[ "$pat" == */* ]] && pat+='*'
-    # shellcheck disable=SC2053
     [[ "$norm" == */$pat ]] && return 0
   done
   return 1
 }
 
-clean_dir_has_protected_descendant() {
-  local repo_root="$1" dir="$2" entry
+clean_path_is_protected() {
+  local repo_root="$1" norm="${2//\\//}"
+  clean_path_is_tracked "$repo_root" "${norm#"$repo_root"/}" || clean_path_matches_preserved "$norm"
+}
+
+clean_dir_has_preserved_descendant() {
+  local dir="$1" entry
   while IFS= read -r entry; do
-    [[ -n "$entry" ]] && clean_path_is_protected "$repo_root" "$entry" && return 0
+    clean_path_matches_preserved "$entry" && return 0
   done < <(find "$dir" -mindepth 1 2>/dev/null)
   return 1
 }
@@ -278,7 +302,7 @@ clean_path_matches_secret_class() {
     elif [[ "$pat" == */* ]]; then
       [[ "$rel" == "$pat" || "$rel" == *"/$pat" ]] && return 0
     else
-      # shellcheck disable=SC2254
+      # shellcheck disable=SC2254 # false-positive: the right side is a glob pattern
       case "$base" in
         $pat) return 0 ;;
         *) ;;
@@ -294,7 +318,7 @@ clean_path_matches_skilldata() {
   rel="${rel%/}"
   for pat in "${CLEAN_TREE_PRESERVE_SKILLDATA[@]}"; do
     pat="${pat%/}"
-    # shellcheck disable=SC2254
+    # shellcheck disable=SC2254 # false-positive: the right side is a glob pattern
     case "$rel" in
       $pat | $pat/* | */$pat | */$pat/*) return 0 ;;
       *) ;;
@@ -321,7 +345,7 @@ clean_branch_matches_protected_pattern() {
   done
 
   for pat in "${CLEAN_PROTECTED_BRANCH_GLOBS[@]}"; do
-    # shellcheck disable=SC2254
+    # shellcheck disable=SC2254 # false-positive: the right side is a glob pattern
     case "$branch" in
       $pat) return 0 ;;
       *) ;;
@@ -394,7 +418,7 @@ clean_target_eligible() {
     printf 'Skip (submodule): %s\n' "$rel"
     return 1
   fi
-  if [[ -d "$abs" ]] && clean_dir_has_protected_descendant "$root" "$abs"; then
+  if [[ -d "$abs" ]] && clean_dir_has_preserved_descendant "$abs"; then
     printf 'Skip (protected descendant): %s\n' "$rel"
     return 1
   fi
@@ -558,7 +582,7 @@ clean_manifest_target_valid() {
     }
   done
   for pat in "${globs[@]}"; do
-    # shellcheck disable=SC2053
+    # shellcheck disable=SC2053 # false-positive: the right side is a glob pattern
     [[ "$base" == $pat ]] && {
       clean_is_plain_file "$abs"
       return

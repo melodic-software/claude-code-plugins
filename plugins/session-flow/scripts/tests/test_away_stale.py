@@ -1,8 +1,4 @@
 # test-scope: plugins/session-flow/scripts/away_stale.py plugins/session-flow/hooks/away-gate.mjs plugins/session-flow/hooks/run-away-hook.sh plugins/session-flow/hooks/exec-bash.mjs plugins/session-flow/lib/python-probe.sh
-"""Expired away states and the stale-entry listing: an absence whose report-by time passed more
-than a day ago is silent in the gate and in away.py, a live absence decides as before, and
-`away.py stale` clears leftover entries only with --yes. Every run uses test_away's temp HOME,
-config dir and plugin data root."""
 
 from __future__ import annotations
 
@@ -16,12 +12,19 @@ from pathlib import Path
 
 import pytest
 from test_away import SESSION, Away, started_with_tasks
-from test_away_gate import HOOK_EVENTS, HOOKS, OTHER_SESSION, payload_for, run_gate
+from test_away_gate import (
+    HOOK_EVENTS,
+    HOOKS,
+    OTHER_SESSION,
+    payload_for,
+    recorder_argv,
+    run_gate,
+    run_node,
+)
 
-SCRIPTS = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(SCRIPTS))
-import away  # noqa: E402
-import away_stale  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import away
+import away_stale
 
 DAY = 24 * 3600
 
@@ -50,10 +53,7 @@ def age_dir(directory: Path, seconds: float) -> None:
 def gate_started_hook(ctx: Away, event: str) -> bool:
     recorded = ctx.root / "recorded.bin"
     recorded.unlink(missing_ok=True)
-    recorder = [
-        "-e",
-        f"process.stdin.pipe(require('fs').createWriteStream({json.dumps(str(recorded))}))",
-    ]
+    recorder = recorder_argv(recorded)
     result = run_gate(
         ctx, [*recorder, event], payload_for(ctx, HOOK_EVENTS[event], SESSION)
     )
@@ -99,13 +99,13 @@ def test_live_absence_decides_the_same_through_the_gate(ctx):
     set_report_by(ctx, datetime.now(timezone.utc) - timedelta(hours=2))
     tail = [str(HOOKS / "exec-bash.mjs"), str(HOOKS / "run-away-hook.sh")]
     for event in ("UserPromptSubmit", "Stop"):
-        direct = ctx.hook(event, HOOK_EVENTS[event])
-        gated = run_gate(
-            ctx, [*tail, event], payload_for(ctx, HOOK_EVENTS[event], SESSION)
-        )
+        payload = payload_for(ctx, HOOK_EVENTS[event], SESSION)
+        direct = run_node(ctx, [*tail, event], payload)
+        gated = run_gate(ctx, [*tail, event], payload)
+        assert direct.returncode == 0, direct.stderr
         assert gated.returncode == 0, gated.stderr
-        assert direct.strip(), f"{event}: the live absence decides"
-        assert json.loads(gated.stdout) == json.loads(direct), (
+        assert direct.stdout.strip(), f"{event}: the live absence decides"
+        assert json.loads(gated.stdout) == json.loads(direct.stdout), (
             f"{event}: the gate relays the same decision"
         )
 

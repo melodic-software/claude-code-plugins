@@ -1,13 +1,3 @@
-"""Convert a documentation HTML page to markdown with the standard library only.
-
-Keeps what a section map and a fact check need: ATX headings, fenced code with its language,
-GFM tables, lists, inline code and links. The page is cropped to its first <main>, else its
-first <article>; when that crop holds no H1, the page's own H1 (or its <title>) leads the output.
-
-usage: html2md.py [IN.html]   reads stdin when no file is given; writes UTF-8 markdown with
-                              LF newlines to stdout
-"""
-
 from __future__ import annotations
 
 import re
@@ -225,7 +215,6 @@ class Conv(HTMLParser):
 
 
 def markdown(html):
-    """Markdown for an HTML fragment, and the text of each H1 it emitted."""
     c = Conv()
     c.feed(html)
     c.close()
@@ -233,7 +222,6 @@ def markdown(html):
 
 
 def page_title(html):
-    """The page's first H1, else its og:title, else its <title>, as one line of text."""
     m = re.search(r"<h1\b.*?</h1>", html, re.S | re.I)
     h1 = markdown(m.group(0))[1] if m else []
     if h1:

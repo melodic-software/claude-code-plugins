@@ -13,13 +13,14 @@ from handoff_chain import (
     HANDOFF_NAME_RE,
     HOP_FILE_SHAPES,
     NEWEST_SHAPE,
+    Link,
     fm_value,
     hop_file_path,
     read_link,
 )
 from save_point_doc import (
     Doc,
-    _die,
+    RefusedError,
     _fm_int,
     _norm_resolved,
     _posix,
@@ -180,11 +181,11 @@ def _fork_sibling(path: Path, doc: Doc) -> Path | None:
     return None
 
 
-def _forked(path: Path, doc: Doc) -> int | None:
+def _refuse_fork(path: Path, doc: Doc) -> None:
     sibling = _fork_sibling(path, doc)
     if sibling is None:
-        return None
-    return _die(
+        return
+    raise RefusedError(
         1,
         f"{sibling.name} also follows {doc.frontmatter.get('previous_handoff')}: a role chain keeps one standing-rules file, so it continues from one tip only; nothing written",
     )
@@ -230,42 +231,38 @@ def handoff_chain_meta(path: Path) -> HandoffChainMeta:
     return HandoffChainMeta(root, closed, frozenset(n for n in names if n), shape)
 
 
-def load_handoff(file: str) -> tuple[Doc, bytes] | int:
+def load_handoff(file: str) -> tuple[Doc, bytes]:
     path = Path(file)
     if not path.is_file():
-        return _die(2, f"not a file: {path}")
+        raise RefusedError(2, f"not a file: {path}")
     try:
         raw = path.read_bytes()
         doc = doc_from_bytes(path, raw)
     except (OSError, UnicodeDecodeError) as exc:
-        return _die(2, f"cannot read {path}: {exc}")
+        raise RefusedError(2, f"cannot read {path}: {exc}") from exc
     if not doc.has_frontmatter or doc.frontmatter.get("type") != "handoff":
-        return _die(2, f"not a handoff file (no 'type: handoff' frontmatter): {path}")
+        raise RefusedError(
+            2, f"not a handoff file (no 'type: handoff' frontmatter): {path}"
+        )
     return doc, raw
 
 
-def _open_handoff(file: str) -> tuple[Doc | None, int]:
-    loaded = load_handoff(file)
-    return (None, loaded) if isinstance(loaded, int) else (loaded[0], 0)
-
-
-def _readable_link(file: str):
+def _readable_link(file: str) -> Link:
     path = Path(file)
     if not path.is_file():
-        return None, _die(2, f"not a file: {path}")
+        raise RefusedError(2, f"not a file: {path}")
     link = read_link(path)
     if link.status == "unreadable":
-        return None, _die(2, f"cannot read {path}")
+        raise RefusedError(2, f"cannot read {path}")
     if link.status == "unsupported_shape":
-        return None, _die(
+        raise RefusedError(
             3,
             f"handoff_shape {link.shape} is newer than this script knows ({NEWEST_SHAPE}): read the file itself, or update session-flow: {_posix(path)}",
         )
-    return link, 0
+    return link
 
 
 def _american(items: list[tuple[str, str]], path: Path) -> list[str]:
-    """Each `(value, where)` value in American spelling, through one `typos` run."""
     fixed = []
     for (_, where), (value, applied) in zip(
         items,
@@ -282,7 +279,6 @@ def _american(items: list[tuple[str, str]], path: Path) -> list[str]:
 
 
 def _roll_back(written: list[tuple[Path, bytes | None]]) -> str:
-    """Give each file its earlier bytes back, or remove it when it had none; how that went, in words."""
     failed: list[str] = []
     for path, original in written:
         exc: OSError | None = None

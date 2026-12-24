@@ -134,8 +134,8 @@ run "$R"
 check "empty buffer: exits 0 and says no rows" test "$RC" -eq 0 -a "$(tail -n 1 <<<"$OUT")" == "no rows"
 
 for args in "--by a,b,c,d,e,f,g,h,i" "--by a.b" "--by a,a" "--by" "--since yesterday" "--bogus" "extra"; do
-  # shellcheck disable=SC2086 # each case is a word list
-  run "$R" $args
+  read -ra words <<<"$args"
+  run "$R" "${words[@]}"
   DETAIL="exit $RC; stderr: $ERR"
   check "usage ($args): exits 2" test "$RC" -eq 2
 done

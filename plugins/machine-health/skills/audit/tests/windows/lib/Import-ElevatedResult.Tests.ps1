@@ -1,13 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/lib/Import-ElevatedResult.ps1. The acceptance rules
-(format 'elevated-result/1', elevated true, the importing user's SID, ran_at
-after the file's creation time, Assert-CheckResult, elevation-matrix ids only)
-and the elevated-pass notes come from reference/windows/elevation-matrix.md,
-"How to run elevated".
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Import-ElevatedResult.ps1'
@@ -55,10 +47,12 @@ BeforeAll {
 Describe 'Import-ElevatedResult' -Tag 'lib' {
     BeforeEach {
         $script:standard = @(
-            (Get-CheckResultFixture -Id 'disk-space' -Category 'storage' -Severity 'UNKNOWN' -Summary 'standard reading')
+            (Get-CheckResultFixture -Id 'disk-space' -Category 'storage' -Severity 'UNKNOWN' `
+                -Summary 'standard reading')
             (Get-CheckResultFixture -Id 'services' -Category 'services' -Severity 'OK' -Summary 'services fine')
         )
-        $script:elevatedDisk = Get-CheckResultFixture -Id 'disk-space' -Category 'storage' -Severity 'WARN' -Summary 'elevated reading'
+        $script:elevatedDisk = Get-CheckResultFixture -Id 'disk-space' -Category 'storage' -Severity 'WARN' `
+            -Summary 'elevated reading'
     }
 
     It 'replaces the standard result per check id and lists the replaced ids' {
@@ -76,7 +70,8 @@ Describe 'Import-ElevatedResult' -Tag 'lib' {
     }
 
     It 'appends an elevated result for a matrix check the standard run did not dispatch and lists it' {
-        $extra = Get-CheckResultFixture -Id 'tpm-bitlocker' -Category 'security' -Severity 'OK' -Summary 'not in this run'
+        $extra = Get-CheckResultFixture -Id 'tpm-bitlocker' -Category 'security' -Severity 'OK' `
+            -Summary 'not in this run'
         $path = Write-ElevatedResultFixture -Results @($extra, $script:elevatedDisk)
 
         $import = Import-ElevatedResult -Path $path -CheckResults $script:standard
@@ -99,7 +94,8 @@ Describe 'Import-ElevatedResult' -Tag 'lib' {
     }
 
     It 'drops a result for a check with no elevation-matrix row and counts it in one INFO note' {
-        $elevatedServices = Get-CheckResultFixture -Id 'services' -Category 'services' -Severity 'CRIT' -Summary 'from the file'
+        $elevatedServices = Get-CheckResultFixture -Id 'services' -Category 'services' -Severity 'CRIT' `
+            -Summary 'from the file'
         $path = Write-ElevatedResultFixture -Results @($script:elevatedDisk, $elevatedServices)
 
         $import = Import-ElevatedResult -Path $path -CheckResults $script:standard
@@ -128,16 +124,65 @@ Describe 'Import-ElevatedResult' -Tag 'lib' {
 
     Context 'a refused file' {
         It 'gives one UNKNOWN elevated-pass note for <Case> and changes no result' -ForEach @(
-            @{ Case = 'a wrong format'; Format = 'elevated-result/2'; OffsetSeconds = 5; Elevated = $true; Sid = 'current'; Bad = $false; Reason = '*format*' }
-            @{ Case = 'a ran_at before the file was created'; Format = 'elevated-result/1'; OffsetSeconds = -5; Elevated = $true; Sid = 'current'; Bad = $false; Reason = '*ran_at*' }
-            @{ Case = 'a result failing Assert-CheckResult'; Format = 'elevated-result/1'; OffsetSeconds = 5; Elevated = $true; Sid = 'current'; Bad = $true; Reason = '*severity*' }
-            @{ Case = 'elevated false'; Format = 'elevated-result/1'; OffsetSeconds = 5; Elevated = $false; Sid = 'current'; Bad = $false; Reason = '*elevated is not true*' }
-            @{ Case = 'elevated as the string true'; Format = 'elevated-result/1'; OffsetSeconds = 5; Elevated = 'true'; Sid = 'current'; Bad = $false; Reason = '*elevated is not true*' }
-            @{ Case = 'another user''s SID'; Format = 'elevated-result/1'; OffsetSeconds = 5; Elevated = $true; Sid = 'S-1-5-18'; Bad = $false; Reason = '*written by another account*describe that account*' }
+            @{
+                Case          = 'a wrong format'
+                Format        = 'elevated-result/2'
+                OffsetSeconds = 5
+                Elevated      = $true
+                Sid           = 'current'
+                Bad           = $false
+                Reason        = '*format*'
+            }
+            @{
+                Case          = 'a ran_at before the file was created'
+                Format        = 'elevated-result/1'
+                OffsetSeconds = -5
+                Elevated      = $true
+                Sid           = 'current'
+                Bad           = $false
+                Reason        = '*ran_at*'
+            }
+            @{
+                Case          = 'a result failing Assert-CheckResult'
+                Format        = 'elevated-result/1'
+                OffsetSeconds = 5
+                Elevated      = $true
+                Sid           = 'current'
+                Bad           = $true
+                Reason        = '*severity*'
+            }
+            @{
+                Case          = 'elevated false'
+                Format        = 'elevated-result/1'
+                OffsetSeconds = 5
+                Elevated      = $false
+                Sid           = 'current'
+                Bad           = $false
+                Reason        = '*elevated is not true*'
+            }
+            @{
+                Case          = 'elevated as the string true'
+                Format        = 'elevated-result/1'
+                OffsetSeconds = 5
+                Elevated      = 'true'
+                Sid           = 'current'
+                Bad           = $false
+                Reason        = '*elevated is not true*'
+            }
+            @{
+                Case          = 'another user''s SID'
+                Format        = 'elevated-result/1'
+                OffsetSeconds = 5
+                Elevated      = $true
+                Sid           = 'S-1-5-18'
+                Bad           = $false
+                Reason        = '*written by another account*describe that account*'
+            }
         ) {
             $results = @($script:elevatedDisk)
             if ($Bad) {
-                $results = @(Get-CheckResultFixture -Id 'disk-space' -Category 'storage' -Severity 'SEVERE' -Summary 'bad')
+                $results = @(Get-CheckResultFixture -Id 'disk-space' -Category 'storage' -Severity 'SEVERE' `
+                        -Summary 'bad')
             }
             $userSid = if ($Sid -eq 'current') { $script:Sid } else { $Sid }
             $path = Write-ElevatedResultFixture -Results $results -Format $Format -OffsetSeconds $OffsetSeconds `

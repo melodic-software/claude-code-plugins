@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/harness-ops/skills/observability/SKILL.md
 # test-scope: plugins/harness-ops/skills/observability/otel/handoff.sh
-# test-scope: docs/contracts/candidate-handoff/candidate-handoff.schema.json
+# test-scope: schemas/candidate-handoff/candidate-handoff.schema.json
 
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CC_OTEL_STORE
@@ -197,12 +197,10 @@ OSTYPE="$HOST_OSTYPE"
 
 SKILL_MD="$SCRIPT_DIR/../SKILL.md"
 PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
-# shellcheck disable=SC2016  # the literal placeholder text is the thing matched
 assert_eq "SKILL.md pre-compute lines reference no user_config placeholder" "0" \
   "$(grep -cE '!`[^`]*\$\{user_config\.' "$SKILL_MD")"
 export STUB_GIT_TOPLEVEL="$WIRED"
 probe_lines=0
-# shellcheck disable=SC2016  # a literal backtick pattern, no expansion wanted
 while IFS= read -r line; do
   probe_lines=$((probe_lines + 1))
   cmd="${line#*!\`}"
@@ -237,21 +235,8 @@ assert_eq "an extra argument exits 3" "3" "$?"
 bash "$SCRIPT" --help >/dev/null 2>&1
 assert_eq "--help exits 0" "0" "$?"
 
-REPO_ROOT="${SCRIPT_DIR%/*/*/*/*/*}"
-SCHEMA="$REPO_ROOT/docs/contracts/candidate-handoff/candidate-handoff.schema.json"
-validate_schema() {
-  local label="$1" payload="$2"
-  if ! command -v check-jsonschema >/dev/null 2>&1 || [[ ! -f "$SCHEMA" ]]; then
-    return 0
-  fi
-  local tf="$TMP/schema-check.json"
-  printf '%s\n' "$payload" >"$tf"
-  if check-jsonschema --schemafile "$SCHEMA" "$tf" >/dev/null 2>&1; then
-    pass "$label (candidate-handoff/v1 schema valid)"
-  else
-    fail "$label (candidate-handoff/v1 schema valid)" "schema valid" "$(check-jsonschema --schemafile "$SCHEMA" "$tf" 2>&1)"
-  fi
-}
+# shellcheck source=plugins/harness-ops/skills/observability/scripts/handoff-schema-test-helpers.sh
+source "$SCRIPT_DIR/handoff-schema-test-helpers.sh"
 
 unset CC_OTEL_STORE STUB_GIT_TOPLEVEL
 out="$(bash "$SCRIPT" --repo "$WIRED" --json 2>/dev/null)"

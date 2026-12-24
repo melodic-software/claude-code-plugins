@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: docs/contracts/candidate-handoff/candidate-handoff.schema.json
+# test-scope: schemas/candidate-handoff/candidate-handoff.schema.json
 # test-scope: plugins/harness-memory/skills/audit/scripts/*  # the spy fixture copies the whole scripts dir
 set -uo pipefail
 
@@ -32,6 +32,9 @@ assert_contains "header: RD1 count" "$OUT" "Orphan always-loaded rules (RD1): 1"
 assert_contains "header: M2 count" "$OUT" "MEMORY.md index issues (M2): 0"
 assert_contains "findings: N1 line folded in" "$OUT" "FAIL [N1]: sub/AGENTS.md"
 assert_contains "findings: RD1 line folded in" "$OUT" "WARN [RD1]: .claude/rules/anonymous.md"
+
+OUT=$(cd "$REPO/sub" && bash "$SCRIPT")
+assert_contains "header from a subdirectory reads the repository's rules" "$OUT" "Rules files: 2 (always-loaded: 1, path-scoped: 1)"
 
 OUT=$(cd "$REPO" && bash "$SCRIPT" --summary)
 assert_contains "--summary keeps the header" "$OUT" "Nested AGENTS.md unwired (N1): 1"

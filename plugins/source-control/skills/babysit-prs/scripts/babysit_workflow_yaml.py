@@ -1,8 +1,3 @@
-"""GitHub workflow YAML text scanners and strict loader for `diff_risk`.
-
-Pure workflow-text readers with no policy rules and no imports from `diff_risk`.
-"""
-
 from __future__ import annotations
 
 from functools import lru_cache
@@ -20,7 +15,6 @@ UNREADABLE_YAML = object()
 
 
 def opens_block_scalar(line: str) -> bool:
-    """Whether `line` ends with a YAML block-scalar header (`|`, `>`, etc.)."""
     body = line.rstrip()
     pos = len(body)
     while pos and ("0" <= body[pos - 1] <= "9" or body[pos - 1] in "+-"):
@@ -51,7 +45,6 @@ def _rstripped_end(text: str, end: int) -> int:
 
 
 def node_properties_start(text: str, end: int) -> int:
-    """Where the tag and anchor a YAML node may end `text[:end]` with start."""
     cut = pos = end
     for _ in range(2):
         pos = _rstripped_end(text, pos)
@@ -99,11 +92,6 @@ def _open_quote_carry(
 
 
 def uncommented(line: str, quote: str) -> tuple[str, str]:
-    """Return `line` up to any unquoted `#` comment and any quote still open.
-
-    `quote` carries an open quoted scalar in from the previous line; quotes
-    inside plain scalars stay closed at line end so ` #` never hides the rest.
-    """
     carry = bool(quote)
     i = word = 0
     word_carry = (-1, False)
@@ -123,7 +111,6 @@ def uncommented(line: str, quote: str) -> tuple[str, str]:
 
 
 def scalar_parent(line: str) -> int:
-    """Indentation column of the parent owning a block scalar opened on `line`."""
     end = len(line)
     pos = dash = end - len(line.lstrip())
     while line[pos : pos + 1] == "-" and line[pos + 1 : pos + 2] in ("", " "):
@@ -135,7 +122,6 @@ def scalar_parent(line: str) -> int:
 
 
 def code_lines(lines: list[str]) -> list[str]:
-    """Return workflow YAML lines with non-scalar comments stripped."""
     code: list[str] = []
     scalar_at: int | None = None
     quote = ""
@@ -158,12 +144,10 @@ def code_lines(lines: list[str]) -> list[str]:
 
 @lru_cache(maxsize=16)
 def text_code_lines(text: str) -> tuple[str, ...]:
-    """Cached `code_lines` over a full workflow text."""
     return tuple(code_lines(text.split("\n")))
 
 
 def yaml_module() -> Any:
-    """Import and return PyYAML (`yaml`) when available, else None."""
     try:
         import yaml
     except ImportError:
@@ -182,7 +166,6 @@ def _strict_mapping(loader: Any, node: Any) -> dict[Any, Any]:
 
 
 def load_strict_workflow(text: str) -> Any:
-    """Parse workflow YAML with PyYAML, rejecting duplicate keys, anchors, and aliases."""
     yaml = yaml_module()
     if yaml is None:
         return UNREADABLE_YAML

@@ -14,7 +14,7 @@ source "$SCRIPT_DIR/test-helpers.sh"
 
 command -v jq >/dev/null 2>&1 || skip_suite "jq not installed"
 
-WORKDIR="$(mktemp -d)"
+WORKDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORKDIR"' EXIT
 FAKE="$WORKDIR/fake"
 SHIM="$WORKDIR/shim"
@@ -34,7 +34,7 @@ slurp() { [[ -f "$FAKE/$1" ]] && printf '[%s]\n' "$(cat "$FAKE/$1")" || echo '[[
 case "$*" in
   "api repos/{owner}/{repo} --jq .full_name") echo "${GH_REPO:-upstream-org/app}" ;;
   "repo set-default --view") echo "No default remote repository has been set." >&2 ;;
-  "api repos/"*"/app --jq "*) ;; # target-repo.sh's fork read: no repository here is a fork
+  "api repos/"*"/app --jq "*) ;;
   "repo view "*) cat "$FAKE/repo" ;;
   "pr list "*) cat "$FAKE/dependents" ;;
   *"/protection/required_status_checks")
@@ -47,7 +47,6 @@ case "$*" in
     fi
     ;;
   "api -i "*)
-    # The file is served by ref: `config` at the base, `config_at_head` at the head.
     args="$*"
     ref="${args##*ref=}"
     ref="${ref%% *}"
@@ -120,7 +119,7 @@ advance_main() {
 }
 
 reset_fake() {
-  rm -f "$FAKE"/*
+  rm -f "${FAKE:?}"/*
   jq -cn --arg sha "$1" '{
       head: {sha: $sha, ref: "feat/x", repo: {full_name: "example-org/app"}},
       base: {ref: "main", repo: {full_name: "example-org/app"}},
@@ -671,8 +670,6 @@ expect "setting: non-default base value ignored" setting auto
 assert_not_contains "setting: non-default base level" "$(sig setting_level)" "repository"
 assert_contains "setting: non-default base notice" "$ERR" "not the default branch"
 
-########################################################################
-# shellcheck disable=SC2016 # False positive: the literal text is the fixture's branch name.
 EVIL='feat/$(touch${IFS}evil-marker)'
 reset_fake "$SHA"
 patch pull ".head.ref = \"$EVIL\""

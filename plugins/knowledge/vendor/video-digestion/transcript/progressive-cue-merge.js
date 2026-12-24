@@ -1,46 +1,23 @@
 import { parseVttSegment } from "./vtt-parser.js";
 
-/** @typedef {import('./vtt-parser.js').VttCue} VttCue */
-
 const WHITESPACE_RUN = /\s+/g;
 
-/**
- * @param {string} text
- * @returns {string}
- */
 export function normalizeProgressiveText(text) {
   return text.toLowerCase().replace(WHITESPACE_RUN, " ").trim();
 }
 
 const ADJACENT_CUE_EPSILON_SEC = 0.02;
 
-/**
- * @param {VttCue} a
- * @param {VttCue} b
- * @returns {boolean}
- */
 export function cuesOverlap(a, b) {
   return a.startSec < b.endSec && b.startSec < a.endSec;
 }
 
-/**
- * Whether cues are back-to-back or overlapping (YouTube manual-EN uses touching timestamps).
- *
- * @param {VttCue} a
- * @param {VttCue} b
- * @returns {boolean}
- */
 export function cuesTouchOrOverlap(a, b) {
   if (cuesOverlap(a, b)) return true;
   const gap = b.startSec - a.endSec;
   return gap >= 0 && gap <= ADJACENT_CUE_EPSILON_SEC;
 }
 
-/**
- * @param {string} earlier
- * @param {string} later
- * @returns {boolean}
- */
 export function isProgressiveExtension(earlier, later) {
   const normEarlier = normalizeProgressiveText(earlier);
   const normLater = normalizeProgressiveText(later);
@@ -48,12 +25,6 @@ export function isProgressiveExtension(earlier, later) {
   return normLater.startsWith(normEarlier) || normLater.includes(normEarlier);
 }
 
-/**
- * @param {VttCue[]} cues
- * @param {object} [options]
- * @param {number} [options.overlapToleranceSec=0.05]
- * @returns {VttCue[]}
- */
 export function deduplicateOverlappingCues(
   cues,
   { overlapToleranceSec: _overlapToleranceSec = 0.05 } = {},
@@ -61,7 +32,6 @@ export function deduplicateOverlappingCues(
   if (cues.length === 0) return [];
 
   const sorted = [...cues].sort((a, b) => a.startSec - b.startSec || a.endSec - b.endSec);
-  /** @type {VttCue[]} */
   const kept = [];
 
   for (const cue of sorted) {
@@ -94,16 +64,9 @@ export function deduplicateOverlappingCues(
   return kept;
 }
 
-/**
- * @param {VttCue[]} cues
- * @param {object} [options]
- * @param {number} [options.maxGapSec=0.5]
- * @returns {VttCue[]}
- */
 export function mergeProgressiveCues(cues, { maxGapSec = 0.5 } = {}) {
   if (cues.length === 0) return [];
 
-  /** @type {VttCue[]} */
   const merged = [{ ...cues[0] }];
 
   for (let i = 1; i < cues.length; i++) {
@@ -125,20 +88,11 @@ export function mergeProgressiveCues(cues, { maxGapSec = 0.5 } = {}) {
   return merged;
 }
 
-/**
- * @param {VttCue[]} cues
- * @param {object} [options]
- * @returns {VttCue[]}
- */
 export function mergeProgressiveCaptionCues(cues, options = {}) {
   const deduped = deduplicateOverlappingCues(cues, options);
   return mergeProgressiveCues(deduped, options);
 }
 
-/**
- * @param {string} vttText
- * @returns {boolean}
- */
 export function shouldCleanProgressiveCaptions(vttText) {
   const cues = parseVttSegment(vttText);
   if (cues.length < 2) return false;

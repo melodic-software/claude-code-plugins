@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: plugins/testing/skills/audit/adapters/*.yaml
-# shellcheck disable=SC2016 # fence lines in fixtures are literal text
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_PROJECT_DIR
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
@@ -84,7 +83,7 @@ run
 assert_eq "and takes only off, warn or error" 2 "$rc"
 printf 'rules:\n  rule-weak-oracle: loud\n' >"$TY"
 run
-assert_contains "a rule level other than off, warn or error is refused" "$rc $out" "2 "
+assert_eq "a rule level other than off, warn or error is refused" 2 "$rc"
 printf 'adapters:\n  disable: [js-nope]\n' >"$TY"
 run
 assert_eq "an unknown adapter id exits 2" 2 "$rc"

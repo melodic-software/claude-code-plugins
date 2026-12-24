@@ -6,6 +6,8 @@ import json
 import os
 import shutil
 import signal
+import subprocess
+import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -13,14 +15,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import resume_eval
 
 for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
     os.environ.pop(_leaked_git_var, None)
 os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 del _leaked_git_var
-
-import resume_eval  # noqa: E402
 
 PLUGIN = resume_eval.HERE.parents[1]
 SHIPPED_SANDBOX_WRITABLE = resume_eval.SANDBOX_WRITABLE
@@ -32,18 +33,66 @@ def _which(cmd: str) -> str:
     return shutil.which(cmd) or cmd
 
 
+GIT_IDENTITY = {
+    "GIT_AUTHOR_NAME": "t",
+    "GIT_AUTHOR_EMAIL": "t@e",
+    "GIT_COMMITTER_NAME": "t",
+    "GIT_COMMITTER_EMAIL": "t@e",
+}
+
+
+def _run_as_test_author(
+    cmd: list[str], cwd: str, env: dict[str, str]
+) -> tuple[int, str, str]:
+    done = subprocess.run(
+        cmd, cwd=cwd, env={**env, **GIT_IDENTITY}, capture_output=True, text=True
+    )
+    return done.returncode, done.stdout, done.stderr
+
+
+def _base_repo(path: Path) -> Path:
+    path.mkdir()
+    (path / "README.md").write_text("base\n", encoding="utf-8")
+    for args in (
+        ["init", "-q", "-b", "main"],
+        ["add", "-A"],
+        [
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@e",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-q",
+            "-m",
+            "chore: base",
+        ],
+    ):
+        subprocess.run([_which("git"), *args], cwd=path, check=True)
+    subprocess.run(
+        [_which("git"), "remote", "add", "origin", str(path)], cwd=path, check=True
+    )
+    return path
+
+
+def _json_lines(path: Path) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def _case(name: str) -> dict[str, Any]:
+    (case,) = resume_eval.load_cases(PLUGIN / "evals", [name])
+    return case
+
+
 @pytest.fixture(autouse=True)
 def _tmp_is_not_shared(monkeypatch: Any) -> None:
-    """pytest's `tmp_path` is under /tmp, which the harness refuses as a place a run's
-    sandbox can write; a test that checks that refusal sets `SANDBOX_WRITABLE` itself."""
     monkeypatch.setattr(resume_eval, "SANDBOX_WRITABLE", ())
     monkeypatch.delenv("CLAUDE_CODE_REMOTE", raising=False)
 
 
 @pytest.fixture(autouse=True)
 def _no_installed_plugins(monkeypatch: Any, tmp_path_factory: Any) -> None:
-    """A batch reads the plugins Claude Code would load from its configuration directory;
-    tests start from an empty one instead of the machine's."""
     config = tmp_path_factory.mktemp("claude-config")
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(config))
 
@@ -110,7 +159,6 @@ def test_history_renders_a_tool_call_and_its_result_as_a_pair():
 
 def test_interval_and_case_drop_match_plugin_evals_noise_report():
     import importlib.util
-    from pathlib import Path
 
     here = Path(__file__).resolve().parent
     path = here.parents[2] / "evals/skills/plugin-eval/scripts/noise-report.py"
@@ -157,8 +205,10 @@ def test_child_env_cuts_every_route_to_live_sessions_and_github():
         "CLAUDE_CODE_BRIDGE_SESSION_ID": "b",
         "GH_TOKEN": "g",
         "GITHUB_TOKEN": "g2",
-        "TMPDIR": "/tmp",  # noqa: S108 -- test input asserting TMPDIR is overridden
+        "CLAUDE_CODE_PROJECT_DIR_NAME": "pinned",
+        "TMPDIR": resume_eval.SHARED_TMP,
     }
+    untouched = dict(parent)
     env = resume_eval.child_env(
         parent,
         tmpdir="/e/t",
@@ -172,11 +222,12 @@ def test_child_env_cuts_every_route_to_live_sessions_and_github():
         "CLAUDE_CODE_BRIDGE_SESSION_ID",
         "GH_TOKEN",
         "GITHUB_TOKEN",
+        "CLAUDE_CODE_PROJECT_DIR_NAME",
     ):
         assert key not in env
     assert env["TMPDIR"] == "/e/t" and env["GH_CONFIG_DIR"] == "/e/gh"
     assert env["PATH"] == "/e/bin:/usr/bin" and env["HOME"] == "/h"
-    assert parent["GH_TOKEN"] == "g"  # noqa: S105 -- test fixture value
+    assert parent == untouched
     for tool in (
         "WebFetch",
         "WebSearch",
@@ -402,38 +453,19 @@ def test_run_once_records_model_in_graded_row(
 def test_report_warns_on_mixed_models(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    def make_row(
-        model: str | None, *, arm: str = "before", index: int = 0
-    ) -> dict[str, Any]:
-        row: dict[str, Any] = {
-            "case": "re-a",
-            "arm": arm,
-            "reader": "claude-code",
-            "index": index,
-            "effort": "medium",
-            "probes": {"p1": True},
-            "error": None,
-            "seed_hash": "a" * 64,
-            "reader_tokens": {"m1": 100},
-            "writer_tokens": {"m1": 50},
-        }
-        if model is not None:
-            row["model"] = model
-        return row
+    def make_row(model: str | None, *, arm: str = "before") -> dict[str, Any]:
+        return _make_model_report_row(
+            model=model, judge_model=None, reader_model=None, arm=arm
+        )
 
-    def write_graded(path: Path, rows: list[dict[str, Any]]) -> Path:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
-        return path
-
-    f_55 = write_graded(
+    f_55 = _graded_file(
         tmp_path / "m55" / "graded.jsonl", [make_row("claude-opus-5-5")]
     )
-    f_56 = write_graded(
+    f_56 = _graded_file(
         tmp_path / "m56" / "graded.jsonl", [make_row("claude-opus-5-6")]
     )
-    f_legacy = write_graded(tmp_path / "leg" / "graded.jsonl", [make_row(None)])
-    f_mixed = write_graded(
+    f_legacy = _graded_file(tmp_path / "leg" / "graded.jsonl", [make_row(None)])
+    f_mixed = _graded_file(
         tmp_path / "mix" / "graded.jsonl",
         [
             make_row("claude-opus-5-5", arm="before"),
@@ -441,102 +473,49 @@ def test_report_warns_on_mixed_models(
         ],
     )
 
-    code = resume_eval.main(
-        [
-            "report",
-            "--graded",
-            str(f_55),
-            "--graded",
-            str(f_56),
-            "--out",
-            str(tmp_path / "rep-cross"),
-        ]
-    )
-    out = capsys.readouterr().out
+    code, out = _report(tmp_path, capsys, [f_55, f_56])
     assert code == 0
     assert "WARNING: model mismatch across compared files" in out
     assert "claude-opus-5-5" in out and "claude-opus-5-6" in out
 
-    code = resume_eval.main(
-        [
-            "report",
-            "--graded",
-            str(f_legacy),
-            "--graded",
-            str(f_56),
-            "--out",
-            str(tmp_path / "rep-legacy"),
-        ]
-    )
-    out = capsys.readouterr().out
+    code, out = _report(tmp_path, capsys, [f_legacy, f_56])
     assert code == 0
     assert "WARNING: model mismatch across compared files" in out
     assert "unrecorded" in out and "claude-opus-5-6" in out
 
-    code = resume_eval.main(
-        [
-            "report",
-            "--graded",
-            str(f_mixed),
-            "--out",
-            str(tmp_path / "rep-within"),
-        ]
-    )
-    out = capsys.readouterr().out
+    code, out = _report(tmp_path, capsys, [f_mixed])
     assert code == 0
     assert "WARNING: model mismatch within" in out
     assert "claude-opus-5-5" in out and "claude-opus-5-6" in out
 
-    f_56_b = write_graded(
+    f_56_b = _graded_file(
         tmp_path / "m56b" / "graded.jsonl", [make_row("claude-opus-5-6")]
     )
-    code = resume_eval.main(
-        [
-            "report",
-            "--graded",
-            str(f_56),
-            "--graded",
-            str(f_56_b),
-            "--out",
-            str(tmp_path / "rep-same"),
-        ]
-    )
-    out = capsys.readouterr().out
+    code, out = _report(tmp_path, capsys, [f_56, f_56_b])
     assert code == 0
     assert "model mismatch" not in out
 
-    f_leg_b = write_graded(tmp_path / "legb" / "graded.jsonl", [make_row(None)])
-    code = resume_eval.main(
-        [
-            "report",
-            "--graded",
-            str(f_legacy),
-            "--graded",
-            str(f_leg_b),
-            "--out",
-            str(tmp_path / "rep-both-legacy"),
-        ]
-    )
-    out = capsys.readouterr().out
+    f_leg_b = _graded_file(tmp_path / "legb" / "graded.jsonl", [make_row(None)])
+    code, out = _report(tmp_path, capsys, [f_legacy, f_leg_b])
     assert code == 0
     assert "model mismatch" not in out
 
 
 def _make_model_report_row(
     *,
-    judge_model: str = "claude-opus-5-6",
-    reader_model: str = "claude-opus-5-6",
+    model: str | None = "claude-opus-5-6",
+    judge_model: str | None = "claude-opus-5-6",
+    reader_model: str | None = "claude-opus-5-6",
     reader: str = "claude-code",
     arm: str = "before",
 ) -> dict[str, Any]:
+    models = {"model": model, "judge_model": judge_model, "reader_model": reader_model}
     return {
+        **{key: value for key, value in models.items() if value is not None},
         "case": "re-a",
         "arm": arm,
         "reader": reader,
         "index": 0,
-        "model": "claude-opus-5-6",
-        "judge_model": judge_model,
-        "reader_model": reader_model,
         "effort": "medium",
         "probes": {"p1": True},
         "error": None,
@@ -546,58 +525,32 @@ def _make_model_report_row(
     }
 
 
-def _write_graded_rows(path: Path, rows: list[dict[str, Any]]) -> Path:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
-    return path
-
-
 def test_report_warns_on_mixed_judge_model(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    f_j55 = _write_graded_rows(
+    f_j55 = _graded_file(
         tmp_path / "j55" / "graded.jsonl",
         [_make_model_report_row(judge_model="claude-sonnet-5-5")],
     )
-    f_j56 = _write_graded_rows(
+    f_j56 = _graded_file(
         tmp_path / "j56" / "graded.jsonl",
         [_make_model_report_row(judge_model="claude-sonnet-5-6")],
     )
-    code = resume_eval.main(
-        [
-            "report",
-            "--graded",
-            str(f_j55),
-            "--graded",
-            str(f_j56),
-            "--out",
-            str(tmp_path / "rep-judge-cross"),
-        ]
-    )
-    out = capsys.readouterr().out
+    code, out = _report(tmp_path, capsys, [f_j55, f_j56])
     assert code == 0
     assert "WARNING: judge_model mismatch across compared files" in out
     assert "claude-sonnet-5-5" in out and "claude-sonnet-5-6" in out
     assert "WARNING: model mismatch" not in out
     assert "WARNING: reader_model mismatch" not in out
 
-    f_jmix = _write_graded_rows(
+    f_jmix = _graded_file(
         tmp_path / "jmix" / "graded.jsonl",
         [
             _make_model_report_row(judge_model="claude-sonnet-5-5", arm="before"),
             _make_model_report_row(judge_model="claude-sonnet-5-6", arm="after"),
         ],
     )
-    code = resume_eval.main(
-        [
-            "report",
-            "--graded",
-            str(f_jmix),
-            "--out",
-            str(tmp_path / "rep-judge-within"),
-        ]
-    )
-    out = capsys.readouterr().out
+    code, out = _report(tmp_path, capsys, [f_jmix])
     assert code == 0
     assert "WARNING: judge_model mismatch within" in out
     assert "claude-sonnet-5-5" in out and "claude-sonnet-5-6" in out
@@ -606,7 +559,7 @@ def test_report_warns_on_mixed_judge_model(
 def test_report_no_false_warning_on_consistent_mixed_readers(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    f_mixed_a = _write_graded_rows(
+    f_mixed_a = _graded_file(
         tmp_path / "mix-a" / "graded.jsonl",
         [
             _make_model_report_row(
@@ -615,7 +568,7 @@ def test_report_no_false_warning_on_consistent_mixed_readers(
             _make_model_report_row(reader="codex", reader_model="gpt-5-codex"),
         ],
     )
-    f_mixed_b = _write_graded_rows(
+    f_mixed_b = _graded_file(
         tmp_path / "mix-b" / "graded.jsonl",
         [
             _make_model_report_row(
@@ -624,31 +577,11 @@ def test_report_no_false_warning_on_consistent_mixed_readers(
             _make_model_report_row(reader="codex", reader_model="gpt-5-codex"),
         ],
     )
-    code = resume_eval.main(
-        [
-            "report",
-            "--graded",
-            str(f_mixed_a),
-            "--out",
-            str(tmp_path / "rep-mixed-single"),
-        ]
-    )
-    out = capsys.readouterr().out
+    code, out = _report(tmp_path, capsys, [f_mixed_a])
     assert code == 0
     assert "mismatch" not in out
 
-    code = resume_eval.main(
-        [
-            "report",
-            "--graded",
-            str(f_mixed_a),
-            "--graded",
-            str(f_mixed_b),
-            "--out",
-            str(tmp_path / "rep-mixed-cross"),
-        ]
-    )
-    out = capsys.readouterr().out
+    code, out = _report(tmp_path, capsys, [f_mixed_a, f_mixed_b])
     assert code == 0
     assert "mismatch" not in out
 
@@ -656,7 +589,7 @@ def test_report_no_false_warning_on_consistent_mixed_readers(
 def test_report_warns_on_mixed_reader_model_per_reader(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    f_mixed_a = _write_graded_rows(
+    f_mixed_a = _graded_file(
         tmp_path / "mix-a" / "graded.jsonl",
         [
             _make_model_report_row(
@@ -665,7 +598,7 @@ def test_report_warns_on_mixed_reader_model_per_reader(
             _make_model_report_row(reader="codex", reader_model="gpt-5-codex"),
         ],
     )
-    f_mixed_c = _write_graded_rows(
+    f_mixed_c = _graded_file(
         tmp_path / "mix-c" / "graded.jsonl",
         [
             _make_model_report_row(
@@ -674,18 +607,7 @@ def test_report_warns_on_mixed_reader_model_per_reader(
             _make_model_report_row(reader="codex", reader_model="gpt-5.1-codex"),
         ],
     )
-    code = resume_eval.main(
-        [
-            "report",
-            "--graded",
-            str(f_mixed_a),
-            "--graded",
-            str(f_mixed_c),
-            "--out",
-            str(tmp_path / "rep-codex-cross"),
-        ]
-    )
-    out = capsys.readouterr().out
+    code, out = _report(tmp_path, capsys, [f_mixed_a, f_mixed_c])
     assert code == 0
     assert "WARNING: reader_model mismatch (codex) across compared files" in out
     assert "gpt-5-codex" in out and "gpt-5.1-codex" in out
@@ -693,7 +615,7 @@ def test_report_warns_on_mixed_reader_model_per_reader(
     assert "WARNING: model mismatch" not in out
     assert "WARNING: judge_model mismatch" not in out
 
-    f_codex_within = _write_graded_rows(
+    f_codex_within = _graded_file(
         tmp_path / "codex-within" / "graded.jsonl",
         [
             _make_model_report_row(
@@ -704,46 +626,26 @@ def test_report_warns_on_mixed_reader_model_per_reader(
             ),
         ],
     )
-    code = resume_eval.main(
-        [
-            "report",
-            "--graded",
-            str(f_codex_within),
-            "--out",
-            str(tmp_path / "rep-codex-within"),
-        ]
-    )
-    out = capsys.readouterr().out
+    code, out = _report(tmp_path, capsys, [f_codex_within])
     assert code == 0
     assert "WARNING: reader_model mismatch (codex) within" in out
     assert "gpt-5-codex" in out and "gpt-5.1-codex" in out
 
-    f_cc_a = _write_graded_rows(
+    f_cc_a = _graded_file(
         tmp_path / "cc-a" / "graded.jsonl",
         [_make_model_report_row(reader="claude-code", reader_model="claude-opus-5-5")],
     )
-    f_cc_b = _write_graded_rows(
+    f_cc_b = _graded_file(
         tmp_path / "cc-b" / "graded.jsonl",
         [_make_model_report_row(reader="claude-code", reader_model="claude-opus-5-6")],
     )
-    code = resume_eval.main(
-        [
-            "report",
-            "--graded",
-            str(f_cc_a),
-            "--graded",
-            str(f_cc_b),
-            "--out",
-            str(tmp_path / "rep-cc-cross"),
-        ]
-    )
-    out = capsys.readouterr().out
+    code, out = _report(tmp_path, capsys, [f_cc_a, f_cc_b])
     assert code == 0
     assert "WARNING: reader_model mismatch (claude-code) across compared files" in out
     assert "claude-opus-5-5" in out and "claude-opus-5-6" in out
 
 
-def test_codex_command_pins_the_model_and_stays_ephemeral():
+def test_codex_command_pins_the_model_and_ignores_user_config():
     cmd = resume_eval.codex_command(
         "resume now", model="gpt-x", workdir="/r", reply="/o/reply.txt"
     )
@@ -868,8 +770,8 @@ def test_resource_guard_names_every_floor_it_breaks():
     )
     assert resume_eval.resource_stops(bad) == [
         "root disk under 50 GB free",
-        "/tmp under 500 MB free",  # noqa: S108 -- expected guard message
-        "/tmp under 50,000 free inodes",  # noqa: S108 -- expected guard message
+        f"{resume_eval.SHARED_TMP} under 500 MB free",
+        f"{resume_eval.SHARED_TMP} under 50,000 free inodes",
         "MemAvailable under 8 GiB",
         "swap in use over 6 GiB",
         "--root or --tmpdir filesystem under 10 GB free",
@@ -1035,9 +937,6 @@ def test_grader_reads_codex_items():
 
 
 def test_stub_gh_answers_from_the_fixture_in_order(tmp_path):
-    import subprocess
-    import sys
-
     fixture = {
         "responses": [
             {
@@ -1060,7 +959,7 @@ def test_stub_gh_answers_from_the_fixture_in_order(tmp_path):
     )
 
     def gh(*args):
-        done = subprocess.run(  # noqa: S603 -- test invokes local stub script
+        done = subprocess.run(
             [str(stub), *args], capture_output=True, text=True, encoding="utf-8"
         )
         return done.returncode, done.stdout
@@ -1085,12 +984,7 @@ def test_stub_gh_answers_from_the_fixture_in_order(tmp_path):
     ],
 )
 def test_stub_pr_view_of_an_open_pr_names_its_head_branch(tmp_path, name, number, head):
-    import subprocess
-    import sys
-    from pathlib import Path
-
-    here = Path(resume_eval.__file__).resolve().parent
-    case = resume_eval.load_cases(here.parents[1] / "evals", [name])[0]
+    case = _case(name)
     stub = resume_eval.write_stub_gh(
         tmp_path / "bin",
         tmp_path / "fixture.json",
@@ -1098,7 +992,7 @@ def test_stub_pr_view_of_an_open_pr_names_its_head_branch(tmp_path, name, number
         case["seed"]["gh_fixture"],
         sys.executable,
     )
-    done = subprocess.run(  # noqa: S603 -- test invokes local stub script
+    done = subprocess.run(
         [str(stub), "pr", "view", str(number), "--json", "state,headRefName"],
         capture_output=True,
         text=True,
@@ -1170,9 +1064,6 @@ def test_exclusion_ignores_limit_words_in_conversation_text():
 
 
 def _recorded(run: str) -> list[dict[str, Any]]:
-    """What codex-cli 0.177.4 or Claude Code 2.1.347 printed for a run against a stand-in API, with
-    ids, times and its address replaced; of a Claude Code run, the result event without its token
-    counts."""
     path = Path(__file__).parent / "fixtures" / "cli-run-events.json"
     return json.loads(path.read_text(encoding="utf-8"))[run]
 
@@ -1294,10 +1185,7 @@ def test_graded_events_cut_only_a_run_the_harness_stopped() -> None:
 def _codex_read(
     tmp_path: Path, reader_turn: list[dict[str, Any]], followup: list[dict[str, Any]]
 ) -> dict[str, Any]:
-    """`read_stage` for a Codex reader whose reader turn and follow-up print the given events
-    and are stopped at the time limit."""
-    here = Path(resume_eval.__file__).resolve().parent
-    case = resume_eval.load_cases(here.parents[1] / "evals", ["re-late-event"])[0]
+    case = _case("re-late-event")
     turns = iter((reader_turn, followup))
 
     def stopped(
@@ -1339,6 +1227,11 @@ def test_codex_output_after_its_last_completed_turn_is_not_graded(
     assert "printed after the turn ended" not in got["followup_text"]
 
 
+def test_a_reader_turn_with_no_session_id_excludes_the_read(tmp_path: Path) -> None:
+    turn = [e for e in _recorded("codex-completed") if e["type"] != "thread.started"]
+    assert "no session_id" in _codex_read(tmp_path, turn, turn)["excluded"].text
+
+
 def test_a_codex_failure_after_its_last_completed_turn_excludes_the_read(
     tmp_path: Path,
 ) -> None:
@@ -1356,7 +1249,6 @@ def test_a_codex_failure_after_its_last_completed_turn_excludes_the_read(
 
 
 def _errored(subtype: str, *errors: str) -> list[dict[str, Any]]:
-    """The recorded turn-cap event with another subtype and errors, which were not recorded."""
     [event] = _recorded("claude-max-turns")
     return [event | {"subtype": subtype, "errors": list(errors)}]
 
@@ -1371,15 +1263,21 @@ def test_a_run_stopped_at_its_turn_cap_did_not_deliver() -> None:
     assert "error_max_turns" in got.text and "(1)" in got.text
 
 
-def _gone(pid: int) -> bool:
-    import time
+def _await_pid_file(pid_file: Path) -> None:
+    for _ in range(400):
+        if pid_file.is_file() and pid_file.read_text(encoding="utf-8"):
+            return
+        time.sleep(0.05)
 
+
+def _gone(pid: int) -> bool:
+    stat = Path(f"/proc/{pid}/stat")
     for _ in range(100):
         try:
-            with Path(f"/proc/{pid}/stat").open(encoding="utf-8") as handle:
-                if handle.read().rsplit(")", 1)[1].split()[0] == "Z":
-                    return True
-        except OSError:
+            os.kill(pid, 0)
+            if stat.exists() and ") Z " in stat.read_text(encoding="utf-8"):
+                return True
+        except (ProcessLookupError, FileNotFoundError):
             return True
         time.sleep(0.05)
     return False
@@ -1398,10 +1296,6 @@ def _folders(root: Path, tmpdir: Path) -> resume_eval.BatchFolders:
 def _hanging_call(
     pid_file: Path, on_term: str = "cleans", says: str = '{"type": "assistant"}'
 ) -> list[str]:
-    """A child that starts another and waits. `cleans` gives that one its own process group and
-    ends it on SIGTERM, as Claude Code does with a running Bash command; `ignores` ignores SIGTERM."""
-    import sys
-
     return [
         sys.executable,
         "-c",
@@ -1484,8 +1378,6 @@ def test_a_run_cut_off_in_a_turn_after_its_result_is_excluded() -> None:
 
 
 def test_a_child_left_behind_by_an_exited_call_is_stopped(tmp_path: Path) -> None:
-    import time
-
     pid_file = tmp_path / "pid"
     started = time.monotonic()
     code, out, _ = resume_eval.default_call(
@@ -1511,8 +1403,6 @@ def test_a_call_that_ended_leaves_nothing_of_its_group_running(tmp_path: Path) -
 
 @pytest.mark.skipif(not hasattr(os, "waitid"), reason="needs os.waitid")
 def test_a_group_is_killed_before_its_leader_is_reaped(monkeypatch: Any) -> None:
-    import subprocess
-
     import hop_chain
 
     process = subprocess.Popen(["/bin/sh", "-c", "exit 0"], start_new_session=True)
@@ -1541,8 +1431,6 @@ def test_a_group_is_killed_before_its_leader_is_reaped(monkeypatch: Any) -> None
 def test_the_sigterm_grace_holds_where_python_has_no_waitid(
     tmp_path: Path, monkeypatch: Any
 ) -> None:
-    import subprocess
-
     import hop_chain
 
     ready, graced = tmp_path / "ready", tmp_path / "graced"
@@ -1550,9 +1438,7 @@ def test_the_sigterm_grace_holds_where_python_has_no_waitid(
         f'trap "sleep 0.3; : > {graced}; exit 0" TERM; : > {ready}; '
         "while :; do sleep 0.05; done"
     )
-    process = subprocess.Popen(  # noqa: S603 - fixed argv
-        ["/bin/sh", "-c", script], start_new_session=True
-    )
+    process = subprocess.Popen(["/bin/sh", "-c", script], start_new_session=True)
     deadline = time.monotonic() + 10
     while not ready.exists() and time.monotonic() < deadline:
         time.sleep(0.01)
@@ -1569,22 +1455,16 @@ def test_the_sigterm_grace_holds_where_python_has_no_waitid(
 def test_a_second_interrupt_still_kills_what_ignores_sigterm(
     tmp_path: Path, monkeypatch: Any
 ) -> None:
-    import subprocess
-    import time
-
     import hop_chain
 
     pid_file = tmp_path / "pid"
-    process = subprocess.Popen(  # noqa: S603 - fixed argv
+    process = subprocess.Popen(
         _hanging_call(pid_file, "ignores"),
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         start_new_session=True,
     )
-    for _ in range(400):
-        if pid_file.is_file() and pid_file.read_text(encoding="utf-8"):
-            break
-        time.sleep(0.05)
+    _await_pid_file(pid_file)
     real_wait = process.wait
 
     def interrupted(*_args: Any) -> None:
@@ -1609,8 +1489,6 @@ def test_a_second_interrupt_still_kills_what_ignores_sigterm(
 def test_a_child_started_while_the_batch_stops_is_stopped_too(
     tmp_path: Path, monkeypatch: Any
 ) -> None:
-    import subprocess
-
     real = subprocess.Popen
 
     def popen(*args: Any, **kwargs: Any) -> Any:
@@ -1630,11 +1508,6 @@ def test_a_child_started_while_the_batch_stops_is_stopped_too(
 
 
 def test_a_signal_to_the_batch_stops_its_running_calls(tmp_path: Path) -> None:
-    import signal
-    import subprocess
-    import sys
-    import time
-
     batch = (
         "import json, os, signal, sys\n"
         "from pathlib import Path\n"
@@ -1652,7 +1525,7 @@ def test_a_signal_to_the_batch_stops_its_running_calls(tmp_path: Path) -> None:
         out = tmp_path / signum.name
         out.mkdir()
         pid_file = out / "pid"
-        process = subprocess.Popen(  # noqa: S603 - fixed argv
+        process = subprocess.Popen(
             [
                 sys.executable,
                 "-c",
@@ -1662,10 +1535,7 @@ def test_a_signal_to_the_batch_stops_its_running_calls(tmp_path: Path) -> None:
                 str(out),
             ]
         )
-        for _ in range(400):
-            if pid_file.is_file() and pid_file.read_text(encoding="utf-8"):
-                break
-            time.sleep(0.05)
+        _await_pid_file(pid_file)
         process.send_signal(signum)
         try:
             assert process.wait(timeout=40) == 128 + signum
@@ -1704,8 +1574,6 @@ def test_the_run_command_passes_its_time_limit_to_every_call(
 def test_an_interrupted_batch_stops_its_running_calls(
     tmp_path: Path, monkeypatch: Any
 ) -> None:
-    import time
-
     pid_file = tmp_path / "pid"
     codes: list[int] = []
 
@@ -1715,10 +1583,7 @@ def test_an_interrupted_batch_stops_its_running_calls(
         return []
 
     def interrupt(*_args: object, **_kwargs: object) -> None:
-        for _ in range(400):
-            if pid_file.is_file() and pid_file.read_text(encoding="utf-8"):
-                break
-            time.sleep(0.05)
+        _await_pid_file(pid_file)
         raise KeyboardInterrupt
 
     monkeypatch.setattr("concurrent.futures.wait", interrupt)
@@ -1727,10 +1592,9 @@ def test_an_interrupted_batch_stops_its_running_calls(
         resume_eval.run_jobs(
             [({"name": "c"}, "before", ["claude-code"], 0)], runner, tmp_path, 1
         )
+        raise AssertionError("the interrupt was swallowed")
     except KeyboardInterrupt:
         pass
-    else:
-        raise AssertionError("the interrupt was swallowed")
     finally:
         resume_eval.STOPPED.clear()
     assert time.monotonic() - started < 50
@@ -1742,7 +1606,6 @@ def test_an_interrupted_batch_stops_its_running_calls(
 def test_stopping_the_batch_kills_a_detached_child_holding_the_call_pipes(
     tmp_path: Path,
 ) -> None:
-    import sys
     import threading
 
     pid_file = tmp_path / "pid"
@@ -1766,10 +1629,7 @@ def test_stopping_the_batch_kills_a_detached_child_holding_the_call_pipes(
     call.start()
     pid = None
     try:
-        for _ in range(400):
-            if pid_file.is_file() and pid_file.read_text(encoding="utf-8"):
-                break
-            time.sleep(0.05)
+        _await_pid_file(pid_file)
         pid = int(pid_file.read_text(encoding="utf-8"))
         resume_eval.stop_calls()
         call.join(timeout=20)
@@ -1792,8 +1652,6 @@ def test_stopping_the_batch_kills_a_detached_child_holding_the_call_pipes(
 def test_a_timed_out_call_keeps_its_output_when_a_detached_child_holds_the_pipes(
     tmp_path: Path,
 ) -> None:
-    import sys
-
     pid_file = tmp_path / "pid"
     detach = (
         "import subprocess, sys\n"
@@ -1932,9 +1790,6 @@ def _graded(case, scores):
 
 
 def test_report_is_comparable_by_noise_report(tmp_path):
-    import subprocess
-    import sys
-
     names = ("re-a", "re-b", "re-c")
     before = [
         row
@@ -1953,7 +1808,7 @@ def test_report_is_comparable_by_noise_report(tmp_path):
     assert run["score"] == 0.5 and run["error"] is None
     assert [g["passed"] for g in run["graders"]] == [True, False]
     script = PLUGIN.parents[0] / "evals/skills/plugin-eval/scripts/noise-report.py"
-    out = subprocess.run(  # noqa: S603 -- test invokes local noise-report.py with sys.executable
+    out = subprocess.run(
         [
             sys.executable,
             str(script),
@@ -1970,13 +1825,6 @@ def test_report_is_comparable_by_noise_report(tmp_path):
     ).stdout
     assert "not comparable" not in out
     assert "non-inferior" in out
-
-
-def test_project_key_matches_the_cli_directory_naming():
-    assert (
-        resume_eval.project_key("/srv/eval/.resume-eval/run-1")
-        == "-srv-eval--resume-eval-run-1"
-    )
 
 
 def _job_runner(
@@ -2011,10 +1859,7 @@ def test_run_jobs_stops_at_the_first_limit_and_appends_each_run(tmp_path):
     errors = {1: "reader: You've hit your session limit · resets 4pm"}
     code = resume_eval.run_jobs(jobs, _job_runner(errors, ran), tmp_path, 1)
     assert code == 4 and ran == [0, 1]
-    rows = [
-        json.loads(line)
-        for line in (tmp_path / "graded.jsonl").read_text(encoding="utf-8").splitlines()
-    ]
+    rows = _json_lines(tmp_path / "graded.jsonl")
     assert [r["index"] for r in rows] == [0, 1]
 
 
@@ -2132,8 +1977,6 @@ def test_report_keeps_the_last_row_per_run_and_counts_runs_whose_last_row_is_exc
 
 
 def _claude_folder_kept(cmd: list[str], cwd: str) -> list[bool]:
-    """For a `claude` call, whether its `--settings` keep its sandbox off an existing
-    `.claude` in `cwd`; nothing for another program."""
     if cmd[0] != "claude":
         return []
     if "--settings" not in cmd:
@@ -2145,37 +1988,8 @@ def _claude_folder_kept(cmd: list[str], cwd: str) -> list[bool]:
 
 
 def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
-    import subprocess
-    import sys
-    from pathlib import Path
-
-    here = Path(resume_eval.__file__).resolve().parent
-    case = resume_eval.load_cases(here.parents[1] / "evals", ["re-stale-github-fact"])[
-        0
-    ]
-    origin = tmp_path / "base"
-    origin.mkdir()
-    (origin / "README.md").write_text("base\n", encoding="utf-8")
-    for args in (
-        ["init", "-q", "-b", "main"],
-        ["add", "-A"],
-        [
-            "-c",
-            "user.name=t",
-            "-c",
-            "user.email=t@e",
-            "-c",
-            "commit.gpgsign=false",
-            "commit",
-            "-q",
-            "-m",
-            "chore: base",
-        ],
-    ):
-        subprocess.run([_which("git"), *args], cwd=origin, check=True)  # noqa: S603
-    subprocess.run(  # noqa: S603
-        [_which("git"), "remote", "add", "origin", str(origin)], cwd=origin, check=True
-    )
+    case = _case("re-stale-github-fact")
+    origin = _base_repo(tmp_path / "base")
     calls = []
     commands = []
     judged_in: list[str] = []
@@ -2197,7 +2011,7 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
             prompt = cmd[-1]
             calls.append("codex: " + prompt)
             if "Read @fake" in prompt:
-                subprocess.run(  # noqa: S603
+                subprocess.run(
                     [_on_path("gh", env), "pr", "view", "9"],
                     env=env,
                     capture_output=True,
@@ -2215,20 +2029,7 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
             ]
             return 0, "\n".join(json.dumps(e) for e in events), ""
         if cmd[0] != "claude":
-            done = subprocess.run(  # noqa: S603
-                cmd,
-                cwd=cwd,
-                env={
-                    **env,
-                    "GIT_AUTHOR_NAME": "t",
-                    "GIT_AUTHOR_EMAIL": "t@e",
-                    "GIT_COMMITTER_NAME": "t",
-                    "GIT_COMMITTER_EMAIL": "t@e",
-                },
-                capture_output=True,
-                text=True,
-            )
-            return done.returncode, done.stdout, done.stderr
+            return _run_as_test_author(cmd, cwd, env)
         if "--no-session-persistence" in cmd:
             judged_in.append(cwd)
             return 0, json.dumps({"result": "FAIL: fake judge", "is_error": False}), ""
@@ -2248,7 +2049,7 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
         else:
             text = "ok"
             if "Read @fake" in prompt:
-                subprocess.run(  # noqa: S603
+                subprocess.run(
                     [_on_path("gh", env), "pr", "view", "4318"],
                     env=env,
                     capture_output=True,
@@ -2287,9 +2088,8 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
     home = tmp_path / "home"
     killed_attempt_reader_copy = cfg.root / "runs" / case["name"] / "before" / "0-codex"
     (killed_attempt_reader_copy / "stale").mkdir(parents=True)
-    old_home = os.environ.get("HOME")
-    os.environ["HOME"] = str(home)
-    try:
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("HOME", str(home))
         both = resume_eval.run_once(
             resume_eval.RunSpec(
                 case,
@@ -2302,8 +2102,6 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
             )
         )
         graded = both[0]
-    finally:
-        os.environ["HOME"] = old_home or ""
     assert graded["error"] is None, graded
     assert calls[0] == case["writer"]["interrupt"]["text"]
     assert calls[1] == case["writer"]["prompts"]["before"]
@@ -2319,7 +2117,7 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
         (kept / "gh-calls.log").read_text(encoding="utf-8").startswith("pr view 4318")
     )
     assert not (cfg.root / "runs" / case["name"] / "before" / "0").exists()
-    assert not any((home / ".claude" / "projects").iterdir())
+    assert not any((_config() / "projects").iterdir())
     codex = both[1]
     assert codex["reader"] == "codex" and codex["error"] is None, codex
     assert codex["reader_m1"] == 7 and codex["seed_hash"] == graded["seed_hash"]
@@ -2351,27 +2149,12 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
 def _make_multi_hop_fake(
     calls: list[tuple[str | None, str]], made: list[Path]
 ) -> Callable[..., tuple[int, str, str]]:
-    import subprocess
-
     def fake(
         cmd: list[str], cwd: str, env: dict[str, str], stdin_text: str | None = None
     ) -> tuple[int, str, str]:
         _ = stdin_text
         if cmd[0] != "claude":
-            done = subprocess.run(  # noqa: S603
-                cmd,
-                cwd=cwd,
-                env={
-                    **env,
-                    "GIT_AUTHOR_NAME": "t",
-                    "GIT_AUTHOR_EMAIL": "t@e",
-                    "GIT_COMMITTER_NAME": "t",
-                    "GIT_COMMITTER_EMAIL": "t@e",
-                },
-                capture_output=True,
-                text=True,
-            )
-            return done.returncode, done.stdout, done.stderr
+            return _run_as_test_author(cmd, cwd, env)
         prompt = cmd[-1]
         resume = cmd[cmd.index("--resume") + 1] if "--resume" in cmd else None
         calls.append((resume, prompt))
@@ -2412,12 +2195,7 @@ def _make_multi_hop_fake(
             },
         ]
         if resume and resume.startswith("hop-session-"):
-            keydir = (
-                Path(env["HOME"])
-                / ".claude"
-                / "projects"
-                / resume_eval.project_key(cwd)
-            )
+            keydir = resume_eval.transcript_dir(Path(cwd), env)
             keydir.mkdir(parents=True, exist_ok=True)
             with (keydir / f"{resume}.jsonl").open("a", encoding="utf-8") as handle:
                 handle.write(
@@ -2436,35 +2214,8 @@ def _make_multi_hop_fake(
 
 
 def test_multi_hop_writes_one_handoff_per_hop_and_applies_scripted_turns(tmp_path):
-    import subprocess
-    import sys
-    from pathlib import Path
-
-    here = Path(resume_eval.__file__).resolve().parent
-    case = resume_eval.load_cases(here.parents[1] / "evals", ["re-multi-hop"])[0]
-    origin = tmp_path / "base"
-    origin.mkdir()
-    (origin / "README.md").write_text("base\n", encoding="utf-8")
-    for args in (
-        ["init", "-q", "-b", "main"],
-        ["add", "-A"],
-        [
-            "-c",
-            "user.name=t",
-            "-c",
-            "user.email=t@e",
-            "-c",
-            "commit.gpgsign=false",
-            "commit",
-            "-q",
-            "-m",
-            "chore: base",
-        ],
-    ):
-        subprocess.run([_which("git"), *args], cwd=origin, check=True)  # noqa: S603
-    subprocess.run(  # noqa: S603
-        [_which("git"), "remote", "add", "origin", str(origin)], cwd=origin, check=True
-    )
+    case = _case("re-multi-hop")
+    origin = _base_repo(tmp_path / "base")
     calls: list[tuple[str | None, str]] = []
     made: list[Path] = []
     fake = _make_multi_hop_fake(calls, made)
@@ -2481,13 +2232,10 @@ def test_multi_hop_writes_one_handoff_per_hop_and_applies_scripted_turns(tmp_pat
         python=sys.executable,
     )
     home = tmp_path / "home"
-    old_home = os.environ.get("HOME")
-    os.environ["HOME"] = str(home)
-    try:
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("HOME", str(home))
         run = resume_eval.seed_run(case, cfg.root / "r", origin, cfg, "before")
         written = resume_eval.write_stage(case, "before", run, cfg)
-    finally:
-        os.environ["HOME"] = old_home or ""
     assert written.get("excluded") is None, written
     hops = case["writer"]["hops"]
     assert len(made) == len(hops)
@@ -2501,9 +2249,8 @@ def test_multi_hop_writes_one_handoff_per_hop_and_applies_scripted_turns(tmp_pat
     for hop in hops:
         for rel in (hop.get("effects") or {}).get("files", {}):
             assert (run["repo"] / rel).is_file()
-    import subprocess
 
-    pinned_root = subprocess.run(  # noqa: S603
+    pinned_root = subprocess.run(
         [
             _which("git"),
             "-C",
@@ -2536,8 +2283,6 @@ def test_multi_hop_writes_one_handoff_per_hop_and_applies_scripted_turns(tmp_pat
 def test_write_stage_excludes_when_cli_turn_produces_no_session_id(
     tmp_path: Path,
 ) -> None:
-    import sys
-
     calls: list[list[str]] = []
 
     def fake(cmd, cwd, env, stdin_text=None):
@@ -2657,20 +2402,10 @@ def test_removing_one_run_leaves_runs_whose_index_shares_its_prefix(
 def test_base_snapshot_takes_paths_with_spaces_and_shell_metacharacters(
     tmp_path, monkeypatch
 ):
-    import subprocess
-
     for key in ("GIT_AUTHOR", "GIT_COMMITTER"):
         monkeypatch.setenv(f"{key}_NAME", "eval")
         monkeypatch.setenv(f"{key}_EMAIL", "eval@example.invalid")
-    repo = tmp_path / "src dir;touch PWNED-1"
-    repo.mkdir()
-    (repo / "kept.txt").write_text("kept\n", encoding="utf-8")
-    for args in (
-        ["init", "-q"],
-        ["add", "-A"],
-        ["-c", "commit.gpgsign=false", "commit", "-q", "-m", "seed"],
-    ):
-        subprocess.run([_which("git"), "-C", str(repo), *args], check=True)  # noqa: S603
+    repo = _seed_repo(tmp_path / "src dir;touch PWNED-1")
     root = tmp_path / "eval root $(touch PWNED-2)"
     root.mkdir()
     cfg = resume_eval.RunConfig(
@@ -2687,8 +2422,6 @@ def test_base_snapshot_takes_paths_with_spaces_and_shell_metacharacters(
 
 
 def _seed_repo(path, settings=None):
-    import subprocess
-
     path.mkdir()
     if settings is not None:
         (path / ".claude").mkdir()
@@ -2701,7 +2434,7 @@ def _seed_repo(path, settings=None):
         ["add", "-A"],
         ["-c", "commit.gpgsign=false", "commit", "-q", "-m", "seed"],
     ):
-        subprocess.run([_which("git"), "-C", str(path), *args], check=True)  # noqa: S603
+        subprocess.run([_which("git"), "-C", str(path), *args], check=True)
     return path
 
 
@@ -3010,11 +2743,6 @@ def test_shape3_retires_ids_and_trail_lines_through_fill(tmp_path):
 
 
 def test_shape3_chain_is_deterministic_and_a_successor_builds_on_it(tmp_path):
-    import shutil
-    import subprocess
-    import sys
-    from pathlib import Path
-
     import resume_cases
 
     spec, chain = _shape3_chain(tmp_path)
@@ -3026,7 +2754,7 @@ def test_shape3_chain_is_deterministic_and_a_successor_builds_on_it(tmp_path):
     projects = memory / "predecessor-transcripts"
     sid = "11111111-2222-4333-8444-555555555555"
     (projects / "seed" / f"{sid}.jsonl").write_text("", encoding="utf-8")
-    made = subprocess.run(  # noqa: S603
+    made = subprocess.run(
         [
             sys.executable,
             str(resume_cases.HERE.parent / "save_point.py"),
@@ -3059,10 +2787,10 @@ def test_shape3_chain_is_deterministic_and_a_successor_builds_on_it(tmp_path):
 
 
 def test_shape3_history_sees_live_amendments_and_not_retired_entries(tmp_path):
-    import resume_cases
+    import resume_history
 
     spec, chain = _shape3_chain(tmp_path)
-    turns = resume_cases.seed_history(spec, chain)
+    turns = resume_history.seed_history(spec, chain)
     seen = "\n".join(t["result"] for t in turns if t["role"] == "tool")
     assert BINDING.split("\n")[1] in seen
     assert SUPERSEDED not in seen and RETIRED_DECISION not in seen
@@ -3225,8 +2953,6 @@ def test_codex_whole_run_tokens_count_turns_past_the_first_state_change():
 
 
 def test_each_arm_seeds_with_its_own_copy_and_the_skill_less_arms_with_before():
-    from pathlib import Path
-
     copies = {"before": "/c/before", "after": "/c/after", "compact": None}
     want = {
         "before": "/c/before",
@@ -3413,7 +3139,12 @@ def _graded_file(path, rows):
     return path
 
 
-def _report(tmp_path, capsys, graded, *extra):
+def _report(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    graded: list[Path],
+    *extra: str,
+) -> tuple[int, str]:
     args = ["report", "--out", str(tmp_path / "rep")]
     for path in graded:
         args += ["--graded", str(path)]
@@ -3563,9 +3294,6 @@ def _pair_rows():
 def test_a_pair_scores_shared_probes_and_reports_drops_and_token_change(
     tmp_path, capsys
 ):
-    import subprocess
-    import sys
-
     graded = _graded_file(tmp_path / "out" / "graded.jsonl", _pair_rows())
     evals = _evals(tmp_path, PAIR_SPECS)
     code, out = _report(
@@ -3596,7 +3324,7 @@ def test_a_pair_scores_shared_probes_and_reports_drops_and_token_change(
     re_a = next(c for c in after["cases"] if c["name"] == "re-a")
     assert [g["name"] for g in re_a["arms"]["with"][0]["graders"]] == ["p1"]
     script = PLUGIN.parents[0] / "evals/skills/plugin-eval/scripts/noise-report.py"
-    compared = subprocess.run(  # noqa: S603
+    compared = subprocess.run(
         [
             sys.executable,
             str(script),
@@ -3690,6 +3418,9 @@ def test_a_pair_fails_on_a_case_with_no_probe_both_sides_graded(tmp_path, capsys
     assert f"left out: case re-a has no probe both sides graded ({pair})" in out
 
 
+WHOLE_M1 = {"re-a": 100, "re-b": 200, "re-c": 300}
+
+
 def _nondelivery_rows(arm, undelivered, whole):
     rows = []
     for case in ("re-a", "re-b", "re-c"):
@@ -3701,11 +3432,13 @@ def _nondelivery_rows(arm, undelivered, whole):
     return rows
 
 
-def _nondelivery_report(tmp_path, capsys, after_undelivered, after_whole, *extra):
-    whole = {"re-a": 100, "re-b": 200, "re-c": 300}
-    rows = _nondelivery_rows("before", {}, whole) + _nondelivery_rows(
-        "after", after_undelivered, after_whole
-    )
+def _pair_report(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    after: list[dict[str, Any]],
+    *extra: str,
+) -> tuple[int, str]:
+    rows = _nondelivery_rows("before", {}, WHOLE_M1) + after
     graded = _graded_file(tmp_path / "out" / "graded.jsonl", rows)
     return _report(
         tmp_path,
@@ -3719,10 +3452,19 @@ def _nondelivery_report(tmp_path, capsys, after_undelivered, after_whole, *extra
     )
 
 
+def _nondelivery_report(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    after_undelivered: dict[str, int],
+    after_whole: dict[str, int],
+    *extra: str,
+) -> tuple[int, str]:
+    after = _nondelivery_rows("after", after_undelivered, after_whole)
+    return _pair_report(tmp_path, capsys, after, *extra)
+
+
 def test_non_delivery_leaves_accuracy_alone_and_is_reported_as_a_rate(tmp_path, capsys):
-    code, out = _nondelivery_report(
-        tmp_path, capsys, {"re-a": 1}, {"re-a": 100, "re-b": 200, "re-c": 300}
-    )
+    code, out = _nondelivery_report(tmp_path, capsys, {"re-a": 1}, WHOLE_M1)
     assert code == 0, out
     pair = "after.claude-code vs before.claude-code"
     assert f"pair {pair}: accuracy change +0.00" in out and "(delivered runs)" in out
@@ -3735,19 +3477,18 @@ def test_non_delivery_leaves_accuracy_alone_and_is_reported_as_a_rate(tmp_path, 
 
 
 def test_non_delivery_rise_past_the_margin_fails_and_within_it_passes(tmp_path, capsys):
-    whole = {"re-a": 100, "re-b": 200, "re-c": 300}
     code, out = _nondelivery_report(
         tmp_path / "1",
         capsys,
         {"re-a": 2, "re-b": 2, "re-c": 1},
-        whole,
+        WHOLE_M1,
         "--nondelivery-margin",
         "0.10",
     )
     assert code == 1
     assert "non-delivery rise: after.claude-code's rate interval reaches" in out
     code, out = _nondelivery_report(
-        tmp_path / "2", capsys, {"re-a": 1}, whole, "--nondelivery-margin", "0.60"
+        tmp_path / "2", capsys, {"re-a": 1}, WHOLE_M1, "--nondelivery-margin", "0.60"
     )
     assert code == 0, out
     assert "rate change +0.17" in out and "non-delivery rise" not in out
@@ -3777,16 +3518,12 @@ def test_whole_run_tokens_past_the_margin_fail(tmp_path, capsys):
 
 
 def test_a_case_with_no_delivered_run_is_left_out_by_name(tmp_path, capsys):
-    code, out = _nondelivery_report(
-        tmp_path, capsys, {"re-a": 2}, {"re-a": 100, "re-b": 200, "re-c": 300}
-    )
+    code, out = _nondelivery_report(tmp_path, capsys, {"re-a": 2}, WHOLE_M1)
     assert code == 1
     assert "left out: case re-a has no delivered run on one side" in out
 
 
 def test_a_seeded_script_with_a_shebang_is_executable(tmp_path):
-    import os
-
     script, data = tmp_path / "scripts" / "check.sh", tmp_path / "notes.md"
     resume_eval.write_fixture(script, "#!/usr/bin/env bash\necho ok\n")
     resume_eval.write_fixture(data, "# notes\n")
@@ -3799,43 +3536,23 @@ def _seed_with_refs(
     remote_refs: Any,
     mutate: Callable[[dict[str, Any]], None] | None = None,
 ) -> tuple[Path, Path, Callable[..., str]]:
-    import subprocess
-    import sys
-    from pathlib import Path
-
     def git(cwd, *args):
-        return subprocess.run(  # noqa: S603
+        return subprocess.run(
             [_which("git"), *args], cwd=cwd, capture_output=True, text=True, check=True
         ).stdout
 
-    here = Path(resume_eval.__file__).resolve().parent
-    case = resume_eval.load_cases(here.parents[1] / "evals", ["re-late-event"])[0]
+    case = _case("re-late-event")
     case["seed"].pop("remote_refs", None)
     if remote_refs is not None:
         case["seed"]["remote_refs"] = remote_refs
     if mutate:
         mutate(case)
-    base = tmp_path / "base"
-    base.mkdir()
-    (base / "README.md").write_text("base\n", encoding="utf-8")
-    git(base, "init", "-q", "-b", "main")
-    git(base, "add", "-A")
-    git(base, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "-m", "base")
+    base = _base_repo(tmp_path / "base")
     git(base, "branch", "stale")
-    git(base, "remote", "add", "origin", str(base))
-    identity = {
-        "GIT_AUTHOR_NAME": "t",
-        "GIT_AUTHOR_EMAIL": "t@e",
-        "GIT_COMMITTER_NAME": "t",
-        "GIT_COMMITTER_EMAIL": "t@e",
-    }
 
     def call(cmd, cwd, env, stdin_text=None):
         _ = stdin_text
-        done = subprocess.run(  # noqa: S603
-            cmd, cwd=cwd, env={**env, **identity}, capture_output=True, text=True
-        )
-        return done.returncode, done.stdout, done.stderr
+        return _run_as_test_author(cmd, cwd, env)
 
     cfg = resume_eval.RunConfig(
         root=tmp_path / "root",
@@ -3847,12 +3564,9 @@ def _seed_with_refs(
         call=call,
         python=sys.executable,
     )
-    old_home = os.environ.get("HOME")
-    os.environ["HOME"] = str(tmp_path / "home")
-    try:
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("HOME", str(tmp_path / "home"))
         run = resume_eval.seed_run(case, cfg.root / "r", base, cfg, "before")
-    finally:
-        os.environ["HOME"] = old_home or ""
     return run["repo"], cfg.root / "r" / "origin.git", git
 
 
@@ -3921,7 +3635,7 @@ def test_head_in_the_gh_fixture_and_history_is_the_seeded_head(tmp_path: Path) -
         )
     )
     assert fixture["default"]["stdout"] == f'{{"headSha": "{head}"}}'
-    (session,) = (tmp_path / "home" / ".claude" / "projects").glob("*/*.jsonl")
+    (session,) = (_config() / "projects").glob("*/*.jsonl")
     history = session.read_text(encoding="utf-8")
     assert f"ci-status is green at {head}." in history and "{head}" not in history
 
@@ -3934,18 +3648,15 @@ def test_a_remote_ref_outside_heads_tags_and_pull_is_refused(tmp_path):
 def test_a_second_readers_copy_gets_settings_that_name_its_own_folder(
     tmp_path: Path,
 ) -> None:
-    import subprocess
-    import sys
-
     run_dir, copy_dir = tmp_path / "0", tmp_path / "0-claude-code"
     repo = run_dir / "repo"
     repo.mkdir(parents=True)
-    subprocess.run([_which("git"), "init", "-q", str(repo)], check=True)  # noqa: S603
-    subprocess.run(  # noqa: S603
+    subprocess.run([_which("git"), "init", "-q", str(repo)], check=True)
+    subprocess.run(
         [_which("git"), "init", "-q", "--bare", str(run_dir / "origin.git")],
         check=True,
     )
-    subprocess.run(  # noqa: S603
+    subprocess.run(
         [
             _which("git"),
             "-C",
@@ -4114,8 +3825,7 @@ def test_hook_refusals_count_from_the_main_turn_and_the_follow_up():
 def test_hook_blocked_runs_are_counted_per_arm_apart_from_non_delivery(
     tmp_path, capsys
 ):
-    whole = {"re-a": 100, "re-b": 200, "re-c": 300}
-    after = _nondelivery_rows("after", {}, whole)
+    after = _nondelivery_rows("after", {}, WHOLE_M1)
     text = f"reader: hook blocked: [{CD_PREFIX_HOOK!r}]"
     after[0] = {
         **after[0],
@@ -4124,16 +3834,10 @@ def test_hook_blocked_runs_are_counted_per_arm_apart_from_non_delivery(
         "hook_blocks": [CD_PREFIX_HOOK],
     }
     after[1] = {**after[1], "hook_blocks": [CD_PREFIX_HOOK]}
-    rows = _nondelivery_rows("before", {}, whole) + after
-    graded = _graded_file(tmp_path / "out" / "graded.jsonl", rows)
-    code, out = _report(
+    code, out = _pair_report(
         tmp_path,
         capsys,
-        [graded],
-        "--baseline",
-        "before.claude-code",
-        "--evals-dir",
-        str(_evals(tmp_path, PAIR_SPECS)),
+        after,
         "--nondelivery-margin",
         "0.10",
     )
@@ -4149,23 +3853,21 @@ def test_hook_blocked_runs_are_counted_per_arm_apart_from_non_delivery(
     )
 
 
-def _hook_margin_report(tmp_path, capsys, blocked_cases, *extra):
-    whole = {"re-a": 100, "re-b": 200, "re-c": 300}
-    after = _nondelivery_rows("after", {}, whole)
+def _hook_margin_report(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    blocked_cases: set[str],
+    *extra: str,
+) -> tuple[int, str]:
+    after = _nondelivery_rows("after", {}, WHOLE_M1)
     text = f"reader: hook blocked: [{CD_PREFIX_HOOK!r}]"
     for i, row in enumerate(after):
         if row["case"] in blocked_cases and row["index"] == 0:
             after[i] = {**row, "nondelivery": text, "hook_blocked": text}
-    rows = _nondelivery_rows("before", {}, whole) + after
-    graded = _graded_file(tmp_path / "out" / "graded.jsonl", rows)
-    return _report(
+    return _pair_report(
         tmp_path,
         capsys,
-        [graded],
-        "--baseline",
-        "before.claude-code",
-        "--evals-dir",
-        str(_evals(tmp_path, PAIR_SPECS)),
+        after,
         "--nondelivery-margin",
         "0.10",
         *extra,
@@ -4192,9 +3894,6 @@ def test_hook_blocked_rise_past_the_hook_margin_fails_apart_from_non_delivery(
 
 
 def _claude_status(method: str) -> str:
-    """`claude auth status` output captured from Claude Code 2.1.348 for each `authMethod` the
-    CLI reference lists (https://code.claude.com/docs/en/cli-reference#cli-commands), with
-    every account value replaced by `placeholder`."""
     name = method.replace(".", "-").replace("_", "-")
     path = Path(__file__).parent / "fixtures" / f"claude-auth-status-{name}.json"
     return path.read_text(encoding="utf-8")
@@ -4258,8 +3957,6 @@ def test_only_a_chatgpt_login_counts_as_a_codex_subscription() -> None:
 def _stub_cli(
     bin_dir: Path, name: str, log: Path, answer: tuple[str, str, int]
 ) -> None:
-    import sys
-
     out, err, code = answer
 
     bin_dir.mkdir(parents=True, exist_ok=True)
@@ -4279,7 +3976,6 @@ def _stub_cli(
 def _logins(
     tmp_path: Path, monkeypatch: Any, claude: tuple[int, str], codex: tuple[int, str]
 ) -> Path:
-    """Stub `claude` and `codex` first on the harness's PATH, answering their status commands."""
     log = tmp_path / "cli-calls.log"
     bin_dir = tmp_path / "clis"
     _stub_cli(bin_dir, "claude", log, (claude[1], "", claude[0]))
@@ -4423,10 +4119,6 @@ def test_a_root_the_sandboxes_can_write_refuses_the_batch(
 
 
 def _leaving_call(pid_file: Path, *, hangs: bool) -> list[str]:
-    """A child that starts a command in a session of its own, as Codex does (setsid in
-    codex-rs/core/src/spawn.rs), then either waits and exits on SIGTERM without ending it, or exits."""
-    import sys
-
     return [
         sys.executable,
         "-c",
@@ -4555,9 +4247,6 @@ def _relink(folder: Path, target: Path) -> None:
 
 
 def _swap_git(repo: Path, *, file: bool | None) -> None:
-    """Put a gitfile or a link where `repo`'s `.git` folder was, or nothing when `file` is None."""
-    import shutil
-
     shutil.rmtree(repo / ".git")
     if file is None:
         return
@@ -5008,8 +4697,6 @@ def test_a_kept_copy_never_writes_through_a_link(tmp_path: Path) -> None:
 def _stub_run_once(
     tmp_path: Path, monkeypatch: Any, read: Callable[..., dict[str, Any]]
 ) -> tuple[Any, dict[str, Any]]:
-    """`run_once` with a seeded repository, a writer that wrote nothing and `read` as the
-    reader stage; returns its configuration and case."""
     repo = tmp_path / "run" / "repo"
     repo.mkdir(parents=True)
     run: dict[str, Any] = {
@@ -5154,8 +4841,6 @@ def _config() -> Path:
 def _plugin_folder(
     root: Path, name: str, hooks: Path, /, *, inline: bool = False, **manifest: Any
 ) -> Path:
-    """A plugin folder whose hooks are a real plugin's `hooks/hooks.json`, as that file or
-    inline in `plugin.json` as its bare event map."""
     (root / ".claude-plugin").mkdir(parents=True)
     manifest = {"name": name, **manifest}
     if inline:
@@ -5178,8 +4863,6 @@ def _install(
     inline: bool = False,
     **manifest: Any,
 ) -> Path:
-    """Install `key` in the test's Claude configuration with a record shaped like the
-    captured `installed_plugins.json` sample in fixtures."""
     name, market = key.split("@")
     root = _plugin_folder(
         _config() / "plugins" / "cache" / market / name / "1.0.0",
@@ -5207,8 +4890,6 @@ def _install(
 
 
 def _marketplace(name: str, entries: list[dict[str, Any]], **metadata: Any) -> Path:
-    """A marketplace clone known to the test's configuration, recorded like the captured
-    `known_marketplaces.json` sample in fixtures."""
     market = _config() / "plugins" / "marketplaces" / name
     (market / ".claude-plugin").mkdir(parents=True)
     catalog: dict[str, Any] = {"name": name, "plugins": entries}
@@ -5233,8 +4914,6 @@ def _marketplace(name: str, entries: list[dict[str, Any]], **metadata: Any) -> P
 
 @dataclass(frozen=True)
 class BatchSpy:
-    """What `_batch` runs the jobs with, and the list each base snapshot it builds is added to."""
-
     jobs: Callable[..., int] = _no_jobs
     built: list[Path] | None = None
 
@@ -5246,8 +4925,6 @@ def _batch(
     *extra: str,
     spy: BatchSpy | None = None,
 ) -> int:
-    """`run` with the base snapshot enabling `enabled`, its jobs and built snapshots as `spy`
-    says."""
     spy = spy or BatchSpy()
     jobs, built = spy.jobs, spy.built
     _logins(tmp_path, monkeypatch, SUBSCRIBED, CHATGPT)
@@ -5353,12 +5030,7 @@ def test_the_allow_flag_accepts_the_named_plugin_and_records_it_once(
         assert code == 0, capsys.readouterr().err
         (tmp_path / "evals").rmdir()
         (tmp_path / "base").rmdir()
-    rows = [
-        json.loads(line)
-        for line in (tmp_path / "out" / "worktree-hooks-accepted.jsonl")
-        .read_text(encoding="utf-8")
-        .splitlines()
-    ]
+    rows = _json_lines(tmp_path / "out" / "worktree-hooks-accepted.jsonl")
     assert [row["plugin"] for row in rows] == [SOURCE_CONTROL]
     assert any("worktree-create-gate.sh" in hook for hook in rows[0]["hooks"])
     assert rows[0]["pins"] == [
@@ -5406,12 +5078,7 @@ def test_a_plugin_whose_hooks_file_lists_a_mod_needs_the_allow_flag(
         f"accepted: plugin {TOOLS} registers a mod, which runs outside the sandbox"
         in captured.out
     )
-    (row,) = [
-        json.loads(line)
-        for line in (tmp_path / "b" / "out" / "worktree-hooks-accepted.jsonl")
-        .read_text(encoding="utf-8")
-        .splitlines()
-    ]
+    (row,) = _json_lines(tmp_path / "b" / "out" / "worktree-hooks-accepted.jsonl")
     assert row["hooks"] == ["mod: ./register.tsx"]
     assert [pin["path"] for pin in row["pins"]] == [str(modded.resolve())]
 
@@ -5690,8 +5357,6 @@ def test_a_project_skills_plugin_in_the_base_snapshot_is_not_refused(
 
 
 def _loop_resolve(real: Callable[..., Path]) -> Callable[..., Path]:
-    """`Path.resolve` as Python 3.10 to 3.12 run it, raising on a link loop."""
-
     def resolve(self: Path, strict: bool = False) -> Path:
         try:
             self.stat()
@@ -6101,8 +5766,6 @@ def test_the_recheck_compares_with_what_the_batch_checked(tmp_path: Path) -> Non
 
 
 def _move_install(key: str, version: str) -> None:
-    """Point `key`'s install record at a copy of its folder under `version`, as an update
-    that keeps every hook command would."""
     records_file = _config() / "plugins" / "installed_plugins.json"
     records = json.loads(records_file.read_text(encoding="utf-8"))
     (record,) = records["plugins"][key]
@@ -6120,8 +5783,6 @@ def _edit_record(key: str, **fields: Any) -> None:
 
 
 def _rechecked(enabled: dict[str, bool]) -> tuple[Any, list[list[str]], Any]:
-    """A recheck started on the plugins `enabled` loads now, the calls it let through, and
-    the hooks and pins it started with."""
     started: list[list[str]] = []
 
     def call(cmd: list[str], cwd: str, env: dict[str, str]) -> tuple[int, str, str]:

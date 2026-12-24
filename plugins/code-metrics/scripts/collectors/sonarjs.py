@@ -1,43 +1,8 @@
 #!/usr/bin/env python3
-"""Adapter for the `eslint-plugin-sonarjs` cognitive-complexity rule (TS/JS).
-
-Adapter contract (design/contracts.md section 3): `probe`, `measures`,
-`collect <language> <measure> <file>...`, `install_hint`.
-
-`probe` needs both halves and never installs either (design T14):
-
-  1. `eslint`, on PATH first, then `node_modules/.bin/eslint` under the
-     current working directory.
-  2. `eslint-plugin-sonarjs`, looked up as
-     `node_modules/eslint-plugin-sonarjs/package.json` in the working
-     directory and then in each ancestor directory. That is the same walk
-     ESLint's flat-config `--plugin` option uses to resolve a plugin name
-     relative to the working directory, now that `--resolve-plugins-relative-to`
-     is gone.
-
-`collect` runs
-
-    eslint --format json --plugin sonarjs
-           --rule {"sonarjs/cognitive-complexity": ["error", 0]} <files>
-
-so every function reports, and reads `Cognitive Complexity from N` out of the
-message with its `line`. ESLint exits 1 whenever it reports, which is the
-success path (design T1). The rule reports no end line, so rows carry
-`end_line: null` and the label `start-line-only` (design T7).
-
-Cognitive complexity is Campbell's measure (SonarSource); no standard sets a
-threshold for it, which is why the bundled reference is `null`.
-
-The capture in fixtures/tool-output/sonarjs.json is written to ESLint's
-documented JSON shape with the rule's documented message text; the sandbox
-had no `eslint-plugin-sonarjs`, so the file is labeled unverified.
-"""
-
 from __future__ import annotations
 
 import json
 import re
-import subprocess
 import sys
 from pathlib import Path
 
@@ -46,9 +11,11 @@ from adapter_paths import (
     dispatch,
     emit_parsed,
     eslint_results,
+    no_tool,
     print_version,
     require_python,
     resolve_eslint,
+    run_captured,
 )
 
 NAME = "sonarjs"
@@ -75,7 +42,7 @@ def resolve_plugin() -> str | None:
 def probe() -> int:
     exe = resolve_eslint()
     if not exe:
-        print("eslint not on PATH or in ./node_modules/.bin", file=sys.stderr)
+        print(no_tool("eslint"), file=sys.stderr)
         return 1
     if not resolve_plugin():
         print(
@@ -111,10 +78,6 @@ def translate(raw: str, language: str, wanted: list[str]) -> list[dict]:
 
 
 def function_name(lines: list[str], line: object) -> str | None:
-    """The rule's message names no function, so read a declared name off the
-    reported line when ESLint included the file's `source`, and report `null`
-    otherwise: an anonymous function has no name to print, and inventing one
-    would be worse than none."""
     if not isinstance(line, int) or not 1 <= line <= len(lines):
         return None
     declared = DECLARED_NAME.search(lines[line - 1])
@@ -129,7 +92,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     if not exe or not resolve_plugin():
         print(f"eslint with {PLUGIN} did not resolve", file=sys.stderr)
         return 3
-    result = subprocess.run(  # noqa: S603 - resolved eslint binary argv
+    result = run_captured(
         [
             exe,
             "--format",
@@ -138,11 +101,8 @@ def collect(language: str, measure: str, files: list[str]) -> int:
             "sonarjs",
             "--rule",
             json.dumps({RULE: ["error", 0]}),
-            *files,
         ],
-        capture_output=True,
-        text=True,
-        check=False,
+        files,
     )
     return emit_parsed(
         NAME,
@@ -159,7 +119,7 @@ def measures() -> None:
 
 INSTALL_HINT = (
     "eslint-plugin-sonarjs: https://github.com/SonarSource/eslint-plugin-sonarjs "
-    "(npm install --save-dev eslint eslint-plugin-sonarjs)"
+    "(npm install -g eslint; npm install --save-dev eslint-plugin-sonarjs in the repository)"
 )
 
 

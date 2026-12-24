@@ -1,5 +1,3 @@
-"""Read-only tree walker for bounded disk-hygiene snapshots."""
-
 from __future__ import annotations
 
 import datetime as dt
@@ -76,6 +74,7 @@ class _ScanWalkState:
     reclaimable_total: int = 0
     empty_files: int = 0
     not_walked_paths: set[str] = field(default_factory=set)
+    parents_of_unread: set[str] = field(default_factory=set)
     errors: list[dict[str, str]] = field(default_factory=list)
     truncated: list[str] = field(default_factory=list)
     unwalked_reasons: dict[str, str] = field(default_factory=dict)
@@ -127,6 +126,7 @@ def _record_scanned_entry(state: _ScanWalkState, item: _ScannedEntry) -> None:
             state.empty_files += 1
         is_empty_dir = (
             item.descendants == 0
+            and item.relative not in state.parents_of_unread
             and item.kind == "directory"
             and entry_is_empty_directory(record, parents_with_children=set())
         )
@@ -252,6 +252,7 @@ def _visit_directory(
         except OSError as exc:
             state.errors.append({"path": relative, "error": str(exc)})
             state.unwalked_reasons[relative] = "scan-error"
+            state.parents_of_unread.add(directory.relative_to(state.target).as_posix())
             continue
         finally:
             state.node_cache.pop((path, None), None)
@@ -287,7 +288,7 @@ def _assemble_scan_rollup(
             ),
         )
     all_empty_directories = empty_directory_paths(
-        state.entries, error_paths=error_paths
+        state.entries, error_paths=error_paths | state.parents_of_unread
     )
     return (
         reclaimable_local_bytes(state.entries),

@@ -1,28 +1,6 @@
 #!/usr/bin/env python3
 # test-scope: plugins/evals/evals/*
 # test-scope: plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/*
-"""Fixture suite for calibrate-judge.py.
-
-fixtures/calibrate-judge/ holds:
-
-    suite/capital-city/   one case with one llm grader (names-paris, two
-                          must-pass and three must-fail samples, one of them
-                          empty and so skipped) and one tool_used grader that
-                          build must ignore
-    result.json           a hand-written aggregate-result.json for the suite
-                          build writes from it: agreement, a false negative, a
-                          split vote, a reply that is not the sample (read from
-                          a kept trace), a run that skipped its paid graders,
-                          and a run whose reproduction cannot be checked
-    traces/               the two kept traces result.json points at
-
-result.json uses the case names build derives, so it also pins the naming.
-Other tests copy a fixture into a temporary directory and change one thing.
-
-The suite is executed by calibrate-judge.test.sh, which run-plugin-tests.sh
-discovers. Run it directly with: python3 test_calibrate_judge.py
-"""
-
 from __future__ import annotations
 
 import importlib.util
@@ -63,7 +41,7 @@ def run(
     run_env = dict(os.environ if env is None else env)
     if env is None:
         run_env.pop("CLAUDE_CODE_EFFORT_LEVEL", None)
-    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *map(str, args)],
         capture_output=True,
         text=True,
@@ -78,7 +56,6 @@ def frontmatter_and_body(path):
 
 
 def system_prompt_of(case_dir):
-    """execution.append_system_prompt as the validator's parser reads case.yaml."""
     data = validate_cases.parse_yaml((case_dir / "case.yaml").read_text("utf-8"))
     return data["execution"]["append_system_prompt"]
 
@@ -158,7 +135,7 @@ class BuildTest(SharedBuild):
         self.assertEqual(names, fixture)
 
     def test_generated_suite_passes_validate_cases(self):
-        proc = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        proc = subprocess.run(
             [sys.executable, str(VALIDATOR), str(self.out / "evals")],
             capture_output=True,
             text=True,
@@ -355,6 +332,21 @@ class BuildTest(SharedBuild):
         ).read_text()
         self.assertEqual(
             grader, "---\ntype: llm\n---\n\nPASS if the answer names Paris.\n"
+        )
+
+    def test_the_cases_are_the_ones_the_validator_reads(self):
+        suite = self.copy_suite()
+        case = suite / "capital-city"
+        case_yaml = f'---\nexecution:\n  prompt: "{PROMPT}"\n'
+        (case / "case.yaml").write_text(case_yaml, encoding="utf-8")
+        shutil.copytree(case, suite / "node_modules" / "vendored")
+        shutil.copytree(case, suite / "samples" / "grouped")
+        proc, out = self.build(suite)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertNotIn("not parsed", proc.stderr)
+        self.assertEqual(
+            {c["sourceCase"] for c in self.manifest(out)["cases"]},
+            {"capital-city", "samples/grouped"},
         )
 
     def test_a_case_yaml_grader_name_that_is_not_one_path_segment_is_skipped(self):

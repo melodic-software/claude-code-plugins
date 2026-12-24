@@ -1,5 +1,3 @@
-"""Camera track assembly, stillness-drift synthesis, caption placement, and EDL rule checks."""
-
 from __future__ import annotations
 
 import itertools
@@ -69,12 +67,11 @@ def build_base_camera(
 
 
 def _ink_over(ctx: Any, line: Any, a0: float, a1: float) -> Any:
-    """Union of the content ink of every capture shown in output span [a0, a1]."""
     keys: list[tuple[Any, Any]] = []
     t = a0
     while t <= a1 + 1e-9:
         s_t = line.src_of(t)
-        keys.append((ctx.capture_at(s_t), ctx.mask_at(s_t)))
+        keys.append((ctx.shown_at(s_t), ctx.mask_at(s_t)))
         t += 0.1
     return union_ink(keys, ctx.width, ctx.height, ctx.cfg["camera"]["word_gap"])
 
@@ -85,7 +82,6 @@ def _anchor_clear(
     spans: tuple[tuple[Any, Any], tuple[float, float], tuple[float, float]],
     pw: int,
 ) -> bool:
-    """Whether one caption anchor stays on empty page across [a0, a1]."""
     (r0, r1), (m0, m1), (a0, a1) = spans
     cam_cfg, cap_cfg = ctx.cfg["camera"], ctx.cfg["captions"]
     occ: dict[str, float] = dict.fromkeys(cap_cfg["anchors"], 0.0)
@@ -94,7 +90,7 @@ def _anchor_clear(
         u = smooth((t - m0) / (m1 - m0))
         r = [p + (q - p) * u for p, q in zip(r0, r1, strict=True)]
         s_t = line.src_of(t)
-        ink = ctx.ink_at(s_t, ctx.mask_at(s_t))
+        ink = ctx.ink_shown(s_t, ctx.mask_at(s_t))
         for name in occ:
             occ[name] = max(occ[name], ink.count(*ctx.anchor_area(r, name, pw)))
         t += 0.1
@@ -111,8 +107,6 @@ def _try_move_span(line: Any, m: dict[str, Any]) -> tuple[float, float] | None:
 
 
 def _keeps_direction(rb: list[float], r: list[float], cand: list[float]) -> bool:
-    """A drift continues the move that brought the camera to r (rb -> r)."""
-
     def center(q: list[float]) -> tuple[float, float]:
         return q[0] + q[2] / 2, q[1] + q[3] / 2
 
@@ -149,7 +143,6 @@ def _longest_still(travel: list[tuple[float, float]], a0: float, a1: float) -> f
 
 
 def _widest_pill(ctx: Any, captions: list[dict[str, Any]], t0: float, t1: float) -> int:
-    """Width of the widest caption shown in output span (t0, t1), 0 without one."""
     return max(
         (
             pill_width(c["text"], ctx.cfg, ctx.args.font)
@@ -167,8 +160,6 @@ def _shots_near(
     ranges: list[tuple[float, float]],
     pw: int,
 ) -> Iterator[list[float]]:
-    """Shots around the held rect `r`, one per zoom range, that differ from it in zoom, suit the content of
-    output span [a0, a1] and keep every click up to `t_end` in shot."""
     r, a0, a1, t_end = hold
     ink = _ink_over(ctx, line, a0, a1)
     z = ctx.width / r[2]
@@ -191,7 +182,6 @@ def _breathe(
     timeline_data: tuple[Any, list[dict[str, Any]]],
     spec: tuple[list[float], float, float, list[tuple[float, float]]],
 ) -> None:
-    """Push in and ease back before the next caption starts on a cut-anchored hold."""
     line, captions = timeline_data
     r, a0, a1, ranges = spec
     mot_cfg = ctx.cfg["motion"]
@@ -359,7 +349,7 @@ def place_captions(
         while t <= c["span"][1]:
             r = rect_at(cam, t)
             s_t = line.src_of(t)
-            ink = ctx.ink_at(s_t, _caption_mask(ctx, stp, s_t))
+            ink = ctx.ink_shown(s_t, _caption_mask(ctx, stp, s_t))
             for name in cap_cfg["anchors"]:
                 x0, y0, x1, y1 = ctx.anchor_area(r, name, w)
                 hit = ink.count(x0, y0, x1, y1)
@@ -430,13 +420,10 @@ def check_edl_rules(
             if not r:
                 continue
             if key == "click_shot":
-                mask = ctx.mask_at(stp["ck"]["t"])
-            elif key == "type_rect":
-                mask = stp["type_mask"]
+                click_t = stp["ck"]["t"]
+                ink = ctx.ink_at(click_t, ctx.mask_at(click_t))
             else:
-                mask = None
-            t_ink = stp["st"]["t"] if key == "land_rect" else stp["ck"]["t"]
-            ink = ctx.ink_at(t_ink, mask)
+                ink = stp["type_ink" if key == "type_rect" else "land_ink"]
             bad = {
                 e: v
                 for e, v in edge_ink(

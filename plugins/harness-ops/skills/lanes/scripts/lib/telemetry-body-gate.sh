@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034 # TBG_* results are read by the sourcing script
+# shellcheck disable=SC2034 # false-positive: TBG_* results are read by the sourcing script
 unset CDPATH
 
 tbg_has_name() { [[ "$2" == "$1" || "$2" == "$1"-* ]]; }
@@ -137,7 +137,6 @@ tbg_check_instance() {
 }
 
 tbg_scan() {
-  # shellcheck disable=SC2016 # JavaScript, not shell
   node --input-type=module -e 'const { pathToFileURL } = await import("node:url");
 const { readFileSync } = await import("node:fs");
 const gate = await import(pathToFileURL(process.argv[2]).href);

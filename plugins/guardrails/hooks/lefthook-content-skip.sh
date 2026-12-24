@@ -9,14 +9,17 @@ LEFTHOOK_CONTENT_JOBS=(
   standards-pre-push-content
   standards-pre-push-identity
   standards-gitleaks
+  standards-lint
+  standards-pipeline
+  standards-zizmor
   guardrails-remote-pre-commit-content
   guardrails-remote-pre-push-content
 )
-LEFTHOOK_CONTENT_TAGS=(commit-identity content-scan gitleaks guardrails security)
+LEFTHOOK_CONTENT_TAGS=(actions commit-identity content-scan gitleaks guardrails lint security zizmor)
 
 printf -v _LF_JOBS '|%s' "${LEFTHOOK_CONTENT_JOBS[@]}"
 _LF_JOBS="${_LF_JOBS#|}"
-LEFTHOOK_CONTENT_JOB_ERE="($_LF_JOBS)"
+LEFTHOOK_CONTENT_JOB_ERE="($_LF_JOBS)([^[:alnum:]_-]|$)"
 printf -v _LF_TAGS '|%s' "${LEFTHOOK_CONTENT_TAGS[@]}"
 _LF_TAGS="${_LF_TAGS#|}"
 
@@ -44,7 +47,7 @@ LEFTHOOK_SKIP_ENTRY_ERE="(^|[,[:space:]])${_LF_SKIP_KEY}[[:space:]]*[:=][[:space
 
 LEFTHOOK_LOCAL_ERE='(^|[^[:alnum:]_-])\.?lefthook-local\.(ya?ml|jsonc?|toml)([^[:alnum:]_]|$)'
 
-# shellcheck disable=SC2034  # read by block-no-verify.sh and block-lefthook-content-skip.sh
+# shellcheck disable=SC2034 # false-positive: read by block-no-verify.sh and block-lefthook-content-skip.sh
 LEFTHOOK_CONTENT_SKIP_MSG="The content scans ${_LF_JOBS//|/, } look for secrets, machine paths and a wrong commit identity, so no clone may skip them by job name, by tag (${_LF_TAGS//|/, }) or by skipping all of pre-commit or pre-push. Fix: keep every such entry out of LEFTHOOK_EXCLUDE and lefthook-local, remove the ones that are there in one edit, and fix what the scan reports. If the command only mentions a scan job, as a search or a commit message does, run that part in a separate call that does not hold LEFTHOOK_EXCLUDE or lefthook-local. If the scan itself is broken, fix or revert it on main. Not a fix: skipping the hook another way."
 
 lefthook::flatten_to() {
@@ -123,7 +126,7 @@ lefthook::config_skips_content() {
   lefthook::flatten_to flat "${text//[\'\"] [\'\"]/$'\n'}"
   LEFTHOOK_CONTENT_FOUND=""
   if [[ "$flat" =~ $LEFTHOOK_CONTENT_JOB_ERE ]]; then
-    LEFTHOOK_CONTENT_FOUND="the job name ${BASH_REMATCH[0]}"
+    LEFTHOOK_CONTENT_FOUND="the job name ${BASH_REMATCH[1]}"
   elif [[ "$flat" =~ $LEFTHOOK_CONFIG_TAG_ERE && "${BASH_REMATCH[0]}" =~ ($_LF_TAGS)[^[:alnum:]_-]?$ ]]; then
     LEFTHOOK_CONTENT_FOUND="the tag ${BASH_REMATCH[1]} in exclude_tags"
   elif lefthook::skips_scan_hook "$flat"; then

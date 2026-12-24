@@ -58,14 +58,7 @@ done
 
 PS_HM_ENV_DISABLED=0
 
-emit_tel() {
-  [[ -n "$start" ]] || return 0
-  hook::telemetry_enabled || return 0
-  local data subject
-  hook::extract_bash_subject_to subject "$TOOL_NAME" "$COMMAND"
-  hook::json_str_object_to data tool "$TOOL_NAME" subject "$subject" form "$2"
-  hook::emit_telemetry "block-no-verify" "PreToolUse" "$1" "$start" "$data" "${CLAUDE_PROJECT_DIR:-}"
-}
+emit_tel() { guard::emit_subject_tel block-no-verify "$@"; }
 
 block() {
   local form="$1"
@@ -203,18 +196,14 @@ alias_expand() {
   done
 }
 
-# shellcheck disable=SC2329  # invoked indirectly as the hook::bash_parse_segments callback
 alias_recheck() {
   check_segment "${ALIAS_HEAD[@]}" "${@:2}" ${ALIAS_TAIL[@]+"${ALIAS_TAIL[@]}"}
 }
 
-# shellcheck disable=SC2329  # invoked indirectly as the hook::bash_parse_segments callback
 alias_recheck_shell() {
   check_segment "$@" ${ALIAS_TAIL[@]+"${ALIAS_TAIL[@]}"}
 }
 
-# shellcheck disable=SC1003  # '\' compares a literal backslash char, not a quote escape
-# shellcheck disable=SC2329  # invoked indirectly as the hook::bash_parse_segments callback
 check_segment() {
   local -a w=("$@")
   local nseg gi k x lc ch rest sub sub_idx cv
@@ -311,8 +300,9 @@ check_segment() {
 }
 
 if ((${#COMMAND} > MAX_COMMAND_LEN)); then
-  block "too-long" \
-    "BLOCKED: command over $MAX_COMMAND_LEN chars is too long to check. Split it into shorter commands."
+  _bnv_msg=""
+  guard::too_long_to _bnv_msg "$MAX_COMMAND_LEN"
+  block "too-long" "$_bnv_msg"
 fi
 
 sink_allowed() {
@@ -392,7 +382,6 @@ ps_item_sets_plugin_skip() {
   [[ "$1" =~ ^env:[\\/]?skip_plugin_git_hooks$ ]] && ! ps_is_falsy_skip_val "$2"
 }
 
-# shellcheck disable=SC2016  # regex text matching a literal PowerShell $env: name, not an expansion
 ps_env_sets_plugin_hook_skip() {
   local lc="${1,,}" scan head val_re rest matched_any=0
   [[ "$lc" == *skip_plugin_git_hooks* ]] || return 1
@@ -419,7 +408,7 @@ ps_env_sets_plugin_hook_skip() {
 }
 
 lefthook::command_skips_content "$COMMAND" && block "lefthook-content-skip" \
-  "BLOCKED: this command writes a lefthook-local skip or passes LEFTHOOK_EXCLUDE that names a guardrails content scan. $LEFTHOOK_CONTENT_SKIP_MSG"
+  "BLOCKED: this command holds a content scan's job name, tag or whole-hook skip beside LEFTHOOK_EXCLUDE or lefthook-local. $LEFTHOOK_CONTENT_SKIP_MSG"
 [[ "$TOOL_NAME" == "PowerShell" && "${COMMAND,,}" =~ env:\{?lefthook_exclude\}?[[:space:]]*=[^\;\|\&]*[\$\`] ]] &&
   block "lefthook-content-skip" \
     "BLOCKED: this command sets LEFTHOOK_EXCLUDE from a value this hook cannot read, so it may drop a guardrails content scan. Spell the excluded jobs out. $LEFTHOOK_CONTENT_SKIP_MSG"
@@ -434,41 +423,7 @@ if [[ "$TOOL_NAME" == "PowerShell" ]]; then
   ps_env_sets_hook_config "$COMMAND" && block "config-env" \
     "BLOCKED: this command hands git a hook key or another config file through GIT_CONFIG_* environment variables, or repoints HOME, XDG_CONFIG_HOME, GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM or GIT_TEMPLATE_DIR around git, so git runs hooks this hook never saw. $HOOK_INSTALL_FIX"
   ps_write_check "$COMMAND"
-  ps::classify_git_command "$TOOL_NAME" "$COMMAND" "readonly-ok"
-  _ps_rc=$?
-  _ps_sink_attempts=0
-  while ((_ps_rc == 2)); do
-    if ((PS_REDUCTION_UNTRUSTED)); then
-      PS_SINK_TRIGGER="${PS_REDUCTION_UNTRUSTED_REASON:-herestring-comment-char}"
-      ps::print_unparsable_block_message "$COMMAND"
-      emit_tel "blocked" "powershell-unparsable-${PS_SINK_TRIGGER}"
-      exit 2
-    fi
-    if ((_ps_sink_attempts > 4)); then
-      ps::print_sink_budget_message
-      emit_tel "blocked" "powershell-unparsable-budget-exhausted"
-      exit 2
-    fi
-    sink_allow="ps-unparsable-${PS_SINK_TRIGGER:-unknown}"
-    if ! sink_allowed "$sink_allow"; then
-      ps::print_unparsable_block_message "$COMMAND"
-      emit_tel "blocked" "powershell-unparsable-${PS_SINK_TRIGGER:-unknown}"
-      exit 2
-    fi
-    ps::blank_sink_opaque_regions "$COMMAND" "${PS_SINK_TRIGGER:-unknown}"
-    COMMAND="$PS_SAFE_COMMAND"
-    if [[ -z "${COMMAND//[[:space:]]/}" ]]; then
-      emit_tel "ok" ""
-      exit 0
-    fi
-    _ps_sink_attempts=$((_ps_sink_attempts + 1))
-    ps::classify_git_command "$TOOL_NAME" "$COMMAND" "readonly-ok"
-    _ps_rc=$?
-  done
-  case $_ps_rc in
-    1) exit 0 ;;
-    *) COMMAND="$PS_SAFE_COMMAND" ;;
-  esac
+  guard::ps_reduce_command readonly-ok sink_allowed ps::print_unparsable_block_message
 fi
 
 hook::bash_parse_segments "$COMMAND" check_segment

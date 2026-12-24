@@ -46,8 +46,6 @@ def _call(uses: str, key: str, value: str) -> str:
 
 
 class RunnerInputs(unittest.TestCase):
-    """A runner handed to a reusable workflow through `with:`."""
-
     def _change(
         self, base: str, head: str, *also: Any, public: bool = True, **kw: Any
     ) -> tuple[str, ...]:

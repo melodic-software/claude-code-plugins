@@ -6,6 +6,11 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT_PATH="$SCRIPT_DIR/$(basename -- "${BASH_SOURCE[0]}")"
+for program in bullet-shapes completion-criteria fence-line fresh-eyes frontmatter-field history-phrases phrase-coverage settings-tokens skill-prose strip-yaml-comment; do
+  [[ -r "$SCRIPT_DIR/awk/$program.awk" ]] && continue
+  printf 'Error: cannot read %s, so no skill was checked. Restore the skill-quality plugin folder with its scripts/awk files, then run this again.\n' "$SCRIPT_DIR/awk/$program.awk" >&2
+  exit 2
+done
 
 usage() {
   cat <<'EOF'
@@ -209,11 +214,9 @@ fi
 SKILL_DIR="$SKILLS_ROOT/$SKILL_NAME"
 SKILL_MD="$SKILL_DIR/SKILL.md"
 
-SKILL_REL=""
-if [[ "$HAVE_GIT" == 1 ]]; then
-  SKILL_REL="$(git -C "$SKILL_DIR" rev-parse --show-prefix 2>/dev/null | tr -d '\r')"
-  SKILL_REL="${SKILL_REL%/}"
-fi
+SKILL_REL="${CHECK_SKILL_REL_OVERRIDE:-}"
+[[ -z "$SKILL_REL" && "$HAVE_GIT" == 1 ]] && SKILL_REL="$(git -C "$SKILL_DIR" rev-parse --show-prefix 2>/dev/null | tr -d '\r')"
+SKILL_REL="${SKILL_REL%/}"
 
 DESC_CHAR_CAP=1536
 DESC_FIELD_CAP=1024
@@ -312,40 +315,7 @@ base_ref_fm() {
 
 phrase_lexically_covered() {
   local phrase="$1" listing="$2"
-  PHRASE="$phrase" LISTING="$listing" awk '
-    BEGIN {
-      stop_str = "the and for with when use this that from into not your our are was were has have had its but nor any all can may per via than then also just only each both same such over under after before about to of in on at by an as is be or if do it my me we us so no up"
-      sn = split(stop_str, sw, " ")
-      for (i = 1; i <= sn; i++) stop[sw[i]] = 1
-
-      p = tolower(ENVIRON["PHRASE"])
-      gsub(/^\047|\047$/, "", p)
-      gsub(/\047/, "", p)
-
-      text = tolower(ENVIRON["LISTING"])
-      sub(/(^|[.!?;][[:space:]]+)(not for|skip when)([^a-z0-9]|$).*$/, "", text)
-      gsub(/\047/, "", text)
-      gsub(/[^a-z0-9-]+/, " ", text)
-      n = split(text, tw, " ")
-      for (i = 1; i <= n; i++) {
-        tok = tw[i]
-        gsub(/^-+|-+$/, "", tok)
-        if (length(tok) >= 2 && !(tok in stop)) have[tok] = 1
-      }
-
-      gsub(/[^a-z0-9-]+/, " ", p)
-      m = split(p, pw, " ")
-      checked = 0
-      for (i = 1; i <= m; i++) {
-        tok = pw[i]
-        gsub(/^-+|-+$/, "", tok)
-        if (length(tok) < 2 || (tok in stop)) continue
-        checked++
-        if (!(tok in have)) exit 1
-      }
-      exit (checked > 0 ? 0 : 1)
-    }
-  '
+  PHRASE="$phrase" LISTING="$listing" awk -f "$SCRIPT_DIR/awk/phrase-coverage.awk"
 }
 
 if [[ ! -d "$SKILL_DIR" ]]; then
@@ -432,17 +402,7 @@ vc_body_never_mutate() {
 
 check_25() {
   local VC_BODY VC_LEAF VC_LEAD VC_LEAD_LC VC_ALL_LC VC_HIT
-  VC_BODY="$(awk '
-    NR == 1 && /^---[ \t]*$/ { fm = 1; next }
-    fm { if (/^---[ \t]*$/) fm = 0; next }
-    /^[[:space:]]*(```|~~~)/ {
-      m = ($0 ~ /```/) ? "b" : "t"
-      if (!fence) { fence = 1; ch = m } else if (m == ch) fence = 0
-      next
-    }
-    fence { next }
-    { print }
-  ' "$SKILL_MD")"
+  VC_BODY="$(awk -f "$SCRIPT_DIR/awk/fence-line.awk" -f "$SCRIPT_DIR/awk/skill-prose.awk" -- "$SKILL_MD")"
 
   VC_LEAF="${SKILL_NAME%%-*}"
   VC_LEAD="$(printf '%s' "$CUR_DESC" | sed -E 's/[Uu]se[[:space:]]+[Ww]hen:.*//')"
@@ -555,19 +515,17 @@ DMI_BOOL="$(skill_frontmatter::bool "$DMI_TRIMMED")"
 
 JOINER_LEN=0
 CUR_TRIG="$(listing_triggers "$CUR_DESC" "$CUR_WTU")"
-DESC_LEN=${#CUR_DESC}
-WTU_LEN=${#CUR_WTU}
+DESC_CP_LEN="$(skill_frontmatter::codepoint_len "$CUR_DESC")"
+WTU_LEN="$(skill_frontmatter::codepoint_len "$CUR_WTU")"
 ((WTU_LEN > 0)) && JOINER_LEN=3
-COMBINED_LEN=$((DESC_LEN + JOINER_LEN + WTU_LEN))
+COMBINED_LEN=$((DESC_CP_LEN + JOINER_LEN + WTU_LEN))
 if ((COMBINED_LEN > DESC_CHAR_CAP)); then
   err "description+when_to_use is $COMBINED_LEN chars (cap $DESC_CHAR_CAP — overflow truncates the listing)"
 elif ((WTU_LEN > 0)); then
-  note "description+when_to_use $COMBINED_LEN/$DESC_CHAR_CAP chars (desc $DESC_LEN + joiner $JOINER_LEN + when_to_use $WTU_LEN)"
+  note "description+when_to_use $COMBINED_LEN/$DESC_CHAR_CAP chars (desc $DESC_CP_LEN + joiner $JOINER_LEN + when_to_use $WTU_LEN)"
 else
-  note "description length $DESC_LEN/$DESC_CHAR_CAP chars"
+  note "description length $DESC_CP_LEN/$DESC_CHAR_CAP chars"
 fi
-
-DESC_CP_LEN="$(skill_frontmatter::codepoint_len "$CUR_DESC")"
 
 DESC_FIELD_BASELINED=0
 if [[ -n "$DESC_FIELD_BASELINE" ]]; then
@@ -666,9 +624,7 @@ while IFS= read -r ref; do
   [[ -z "$ref" ]] && continue
   resolve_base="$SKILL_DIR"
   check_ref="$ref"
-  # shellcheck disable=SC2016  # single quotes deliberate: ${CLAUDE_PLUGIN_ROOT} is a literal placeholder prefix
   if [[ "$ref" == '${CLAUDE_PLUGIN_ROOT}/'* ]]; then
-    # shellcheck disable=SC2016
     check_ref="${ref#'${CLAUDE_PLUGIN_ROOT}/'}"
     if [[ "$IS_PLUGIN_SKILL" != 1 || -z "$PLUGIN_DIR" ]]; then
       note "check-5 skip (plugin-root placeholder outside a plugin): $ref"
@@ -985,7 +941,7 @@ for spoke_dir in context reference references templates lanes actions; do
     warn "orphan spoke: $spoke_dir/ exists but SKILL.md never references it (progressive-disclosure routing gap)"
 done
 
-if [[ -n "$FRONTMATTER" ]] && ! grep -q 'category:' < <(grep -A8 '^metadata:' <<<"$FRONTMATTER"); then
+if [[ -n "$FRONTMATTER" ]] && ! skill_frontmatter::has_metadata_field category <<<"$FRONTMATTER"; then
   note "no metadata.category in frontmatter (optional — category not machine-readable)"
 fi
 
@@ -1007,17 +963,14 @@ precompute_readonly_line() {
   line="${line#"${line%%[![:space:]]*}"}"
   line="${line#\$ }"
 
-  # shellcheck disable=SC2016  # single quotes are deliberate: '$(' is a literal glob, not a shell expansion
   case "$line" in
     *'>'* | *'<'* | *';'* | *'&'* | *'$('* | *'`'*) return 1 ;;
     *) ;;
   esac
-  # shellcheck disable=SC2016  # single quotes deliberate: \|\| and $ are literal regex, not a shell expansion
   local sanitized
   sanitized="$(sed -E 's/\|\|[[:space:]]*echo([[:space:]]|$)/ /g' <<<"$line")"
   case "$sanitized" in *'|'*) return 1 ;; *) ;; esac
 
-  # shellcheck disable=SC2016  # single quotes are deliberate: $ is an ERE end anchor, not a shell expansion
   grep -qE '(^|[[:space:]])(-exec|-execdir|-ok|-okdir|-delete|-fprintf|-fprint0|-fprint|-fls|--output|--ext-diff|--textconv|rm|mv|cp|tee|sed|mkdir|touch)([[:space:]=]|$)' <<<"$line" && return 1
 
   local cmd="${line%%[[:space:]]*}"
@@ -1043,7 +996,6 @@ precompute_readonly_line() {
   esac
 }
 
-# shellcheck disable=SC2016  # single quotes are deliberate: backticks and $ are literal regex, not shell expansion
 FENCE_RE='^(```+)([^`]*)$'
 fence_step() {
   local ticks
@@ -1063,7 +1015,6 @@ fence_step() {
 }
 
 PRECOMPUTE_CANDIDATE=0
-# shellcheck disable=SC2016  # single quotes are deliberate: the backticks are literal regex
 if ! grep -qE '(^|[[:space:]])!`|^[[:space:]]*```+!' "$SKILL_MD"; then
   FENCE_LEN=0
   is_shell=0
@@ -1099,7 +1050,6 @@ if ! grep -qE '(^|[[:space:]])!`|^[[:space:]]*```+!' "$SKILL_MD"; then
 fi
 
 if ((PRECOMPUTE_CANDIDATE == 1)); then
-  # shellcheck disable=SC2016  # single quotes are deliberate: the backticks and ! in the advisory text are literal, not shell expansion
   warn 'precompute opportunity: a fenced shell block runs read-only context-gathering commands the skill could inline at load time via `!`command`` / ```! dynamic-context injection (preprocessed once at load, no per-invocation tool call). If the block runs on every invocation to gather context, convert it; if it is an illustrative example, ignore. Heuristic over fenced shell blocks — see https://code.claude.com/docs/en/skills#inject-dynamic-context'
 fi
 
@@ -1122,7 +1072,6 @@ while IFS= read -r il || [[ -n "$il" ]]; do
     continue
   fi
   [[ "$il" == *'!`'* ]] || continue
-  # shellcheck disable=SC2016  # single quotes deliberate: the backticks are literal delimiters, not shell expansion
   while IFS= read -r inj_match; do
     inj_match="${inj_match#*'!`'}"
     inj_match="${inj_match%'`'}"
@@ -1131,17 +1080,14 @@ while IFS= read -r il || [[ -n "$il" ]]; do
 done <"$SKILL_MD"
 
 if ((${#INJECTIONS[@]} > 0)); then
-  # shellcheck disable=SC2016  # single quotes deliberate: \| and $ are literal ERE, not shell expansion
   bash_only_re='/dev/null|(^|[[:space:]])command[[:space:]]+-v([[:space:]]|$)|\|[[:space:]]*(head|tail|grep|sed|awk|cut|tr|wc|xargs|rev|nl|fold|paste|comm|join|column|uniq)([[:space:]]|$)'
   if grep -qE '^shell:[[:space:]]*[^[:space:]]' <<<"$FRONTMATTER"; then
     note "shell: declared — dynamic-context injection portability is the author's explicit choice"
   else
     bash_only_hit="$(printf '%s\n' "${INJECTIONS[@]}" | grep -oE "$bash_only_re" | head -1 || true)"
     if [[ -n "$bash_only_hit" ]]; then
-      # shellcheck disable=SC2016  # single quotes deliberate: the backticked tokens in the message are literal
       err "\`!\` dynamic-context injection uses bash-only syntax ('$bash_only_hit') with no \`shell:\` frontmatter — on a host without Git Bash the injection falls through to the PowerShell tool and breaks. Declare \`shell: bash\` (or write portable commands). See https://code.claude.com/docs/en/skills#inject-dynamic-context"
     else
-      # shellcheck disable=SC2016  # single quotes deliberate: the backticked tokens in the message are literal
       warn "\`!\` dynamic-context injection present with no \`shell:\` frontmatter — the commands look portable but static analysis can't prove it. Declare \`shell:\` explicitly, or confirm the commands run under the host's default shell"
     fi
   fi
@@ -1151,7 +1097,6 @@ if ((${#INJECTIONS[@]} > 0)); then
     [[ "$inj" == *'||'* ]] || missing_fallback=$((missing_fallback + 1))
   done
   if ((missing_fallback > 0)); then
-    # shellcheck disable=SC2016  # single quotes deliberate: the backticked tokens in the message are literal
     warn "$missing_fallback \`!\`-injected command(s) carry no \`|| <fallback>\` — an unguarded command can inline an error string into the prompt (see https://code.claude.com/docs/en/skills#when-an-injected-command-fails). Add a \`|| echo \"<fallback>\"\` (or shell-appropriate) continuation"
   fi
 fi
@@ -1199,233 +1144,7 @@ for fe_file in "${FRESH_EYES_FILES[@]}"; do
         err "check 21 internal error: unknown scan record '$fe_kind' ($fe_rel)"
         ;;
     esac
-  done < <(awk -v P="$FRESH_EYES_PROXIMITY_LINES" -v JR="$FRESH_EYES_JUDGE_RE" '
-    # Start of file counts as a paragraph break, so an indented block opening on
-    # line one is recognized as one.
-    BEGIN { fe_blank = 1; cm_in_comment = 0 }
-    # NO ERE INTERVALS IN THIS PROGRAM. The three-space indent cap is written as
-    # three optional spaces (" ? ? ?") and the ordered-marker digit cap as one
-    # digit plus eight optional ones, never as {0,3} / {1,9}. Two mawk failures
-    # motivate the rule, and both are silent: mawk 1.3.4 PANICS ("REcompile() -
-    # panic: values still on machine stack") when an interval is immediately
-    # followed by a group, killing the program before it emits a record, so every
-    # malformed directive PASSes; mawk 1.3.3 does not implement intervals at all
-    # and matches them as literal characters, so the same scan quietly never
-    # fires. Both leave check 21 reporting a clean run over a file it never read.
-    # Same portability intent as the [[:space:]] note above, one layer deeper.
-    # Blockquote nesting depth of a raw line: the number of leading `>` markers,
-    # each optionally followed by one space, under the three-space indent cap.
-    function fe_depth_of(s,   d) {
-      d = 0
-      while (match(s, /^ ? ? ?> ?/)) { d++; s = substr(s, RSTART + RLENGTH) }
-      return d
-    }
-    { sub(/\r$/, "") }
-    # YAML frontmatter is not markdown, so nothing in it is a fence, a span, or a
-    # directive. Parsing it as markdown let a block-scalar description containing
-    # an example fence open `fe_fence` that the closing `---` never ended, which
-    # suppressed the whole body and passed the file silently. Skip the region and
-    # reset every structural carry at its terminator.
-    NR == 1 && /^---[ \t]*$/ { fe_fm = 1; next }
-    fe_fm {
-      if (/^---[ \t]*$/) {
-        fe_fm = 0
-        fe_fence = 0; fe_open_pre = 0; fe_icode = 0; fe_blank = 1; cm_in_comment = 0
-      }
-      next
-    }
-    # Block-container prefixes come off before anything else looks at the line, so
-    # container content parses exactly like top-level content. Markers interleave
-    # (`> - ```), so strip until neither form matches.
-    #
-    # Inside a fence the strip applies only when the OPENER itself carried a
-    # prefix — otherwise a nested `> ``` ` in the quoted example a fence itself
-    # contains becomes a closer and leaks the block.
-    #
-    # NOTE: this awk program is a single-quoted shell string. An apostrophe in a
-    # comment here terminates it and breaks the script — keep prose apostrophe-free.
-    {
-      fe_raw = $0
-      # A container-nested fence dies with its container. CommonMark ends a fence
-      # inside a blockquote or list item when that container ends, but this fence
-      # state is a single global flag: without the reset an unclosed
-      # `> ```markdown` swallows every following top-level line, and a malformed
-      # directive in later prose silently PASSes.
-      if (fe_fence && fe_open_pre) {
-        if (fe_open_bq) {
-          # A blockquote marker must repeat on every line — a fenced block inside
-          # a quote takes no lazy continuation, and a blank line ends the quote.
-          # DEPTH matters, not mere presence: a fence opened at "> > " lives in the
-          # inner quote, so a later depth-1 line has left that quote and ends the
-          # fence even though it still carries a marker.
-          if (fe_depth_of(fe_raw) < fe_open_depth) { fe_fence = 0; fe_open_pre = 0 }
-        } else {
-          # A list item continues by indentation to its content column: a blank
-          # line stays inside the item, a dedent ends it.
-          fe_ind = 0
-          while (substr(fe_raw, fe_ind + 1, 1) == " ") fe_ind++
-          if (fe_raw !~ /^[ \t]*$/ && fe_ind < fe_open_ind) { fe_fence = 0; fe_open_pre = 0 }
-        }
-      }
-      if (!fe_fence || fe_open_pre) {
-        do {
-          fe_pre = $0
-          sub(/^ ? ? ?> ?/, "", $0)
-          sub(/^ ? ? ?([-*+]|[0-9][0-9]?[0-9]?[0-9]?[0-9]?[0-9]?[0-9]?[0-9]?[0-9]?[.)])[ \t]+/, "", $0)
-        } while ($0 != fe_pre)
-      }
-      fe_stripped = ($0 != fe_raw)
-      fe_bq_depth = fe_depth_of(fe_raw)
-      fe_strip_len = length(fe_raw) - length($0)
-    }
-    # Fence matching. What this scanner models, what it does not attempt, and what
-    # it does when it cannot tell are stated once in the Parsing contract section
-    # of skills/check/reference/fresh-eyes-declarations.md — that doc is the claim
-    # this code implements; do not restate it here.
-    /^ ? ? ?(```+|~~~+)/ {
-      fe_run = $0
-      sub(/^ */, "", fe_run)
-      fe_char = substr(fe_run, 1, 1)
-      fe_len = 0
-      while (substr(fe_run, fe_len + 1, 1) == fe_char) fe_len++
-      fe_info = substr(fe_run, fe_len + 1)
-      # A fence line is markdown structure, never the blank line or indented run
-      # an indented code block needs, so it resets that tracking either way.
-      fe_icode = 0; fe_blank = 0
-      if (fe_fence) {
-        if (fe_char == fe_open_char && fe_len >= fe_open_len \
-            && fe_info ~ /^[ \t]*$/) fe_fence = 0
-        next
-      }
-      # A backtick fence opener cannot carry backticks in its info string —
-      # such a line is ordinary prose, so it falls through to the scanners
-      # instead of opening a fence.
-      if (!(fe_char == "`" && index(fe_info, "`"))) {
-        fe_fence = 1; fe_open_char = fe_char; fe_open_len = fe_len; fe_open_pre = fe_stripped; fe_open_depth = fe_bq_depth
-        fe_open_bq = (fe_bq_depth > 0); fe_open_ind = fe_strip_len
-        next
-      }
-    }
-    fe_fence { next }
-    {
-      line = $0
-      # Structural ambiguity: a four-space-indented line here is either an
-      # indented code block or a list-item continuation, and telling those
-      # apart needs a block parser this scanner does not have. Rather than
-      # guess, it declines its HARD verdicts on such a line — see the parsing
-      # contract in skills/check/reference/fresh-eyes-declarations.md for the
-      # asymmetry that makes declining the safe direction.
-      if (line ~ /^[ \t]*$/) fe_blank = 1
-      else {
-        fe_ind2 = 0
-        if (line ~ /^\t/) fe_ind2 = 4
-        else while (substr(line, fe_ind2 + 1, 1) == " ") fe_ind2++
-        fe_icode = (fe_ind2 >= 4 && (fe_icode || fe_blank))
-        fe_blank = 0
-      }
-      # Inline code spans and backslash escapes are not reconstructed — a line
-      # that carries either is ambiguous for directive hard verdicts and is
-      # skipped by the Form 1 and judgment detectors. See the parsing contract.
-      fe_bt_ambig = (index(line, "`") > 0)
-      fe_esc_ambig = (index(line, "\\<") > 0) # portability-ok: index() for literal backslash+less-than, not a GNU grep word boundary
-      fe_line_ambig = (fe_icode || fe_bt_ambig || fe_esc_ambig)
-      # Classify each directive on the line independently, bounded at its own
-      # `-->`. Testing the whole line let a valid directive elsewhere on it lend
-      # its class and reason to a malformed neighbor, so an unknown-class
-      # suppression could hide beside a well-formed one and never FAIL.
-      dir_rest = line
-      # The directive name needs a terminator after it, or a prefix-only match
-      # reads an ordinary comment about `fresh-eyes-exemption` as a directive and
-      # FAILs the skill on prose.
-      while (match(dir_rest, /<!--[ \t]*fresh-eyes-exempt([ \t]|:|-->)/)) {
-        dir_one = substr(dir_rest, RSTART)
-        dir_rest = substr(dir_rest, RSTART + RLENGTH)
-        dir_end = index(dir_one, "-->")
-        if (dir_end) dir_one = substr(dir_one, 1, dir_end + 2)
-        dir_n++
-        d[dir_n] = NR
-        damb[dir_n] = fe_line_ambig
-        if (dir_one ~ /<!--[ \t]*fresh-eyes-exempt:[ \t]*(deterministic-gate|external-input|deferred)[ \t]+--[ \t]+[^ \t].*-->/) {
-          dt[dir_n] = "valid"
-        } else if (dir_one ~ /<!--[ \t]*fresh-eyes-exempt:[ \t]*(deterministic-gate|external-input|deferred)[ \t]*(--[ \t]*)?-->/) {
-          dt[dir_n] = "noreason"
-        } else {
-          dt[dir_n] = "malformed"
-        }
-      }
-      # Form 1 is VISIBLE PROSE by contract, so an HTML comment cannot carry it:
-      # a hidden `<!-- dispatch this to a fresh-context agent -->` would be exactly
-      # the parallel marker Form 1 exists to rule out, and it was satisfying the
-      # delegation detector. Comments come off only AFTER the directives above are
-      # classified, since a directive IS a comment. Comment state carries across
-      # lines until the closing `-->`, so delegation wording split across a
-      # multi-line comment does not satisfy Form 1.
-      if (cm_in_comment) {
-        cm_e = index(line, "-->")
-        if (cm_e) {
-          line = substr(line, cm_e + 3)
-          cm_in_comment = 0
-        } else {
-          line = ""
-        }
-      }
-      cm_keep = ""
-      while ((cm_p = index(line, "<!--")) > 0) {
-        cm_keep = cm_keep substr(line, 1, cm_p - 1) " "
-        line = substr(line, cm_p + 4)
-        cm_e = index(line, "-->")
-        if (!cm_e) {
-          if (!fe_bt_ambig && !fe_esc_ambig) cm_in_comment = 1
-          line = ""
-          break
-        }
-        line = substr(line, cm_e + 3)
-      }
-      line = cm_keep line
-      if (fe_bt_ambig || fe_esc_ambig) next
-      low = tolower(line)
-      # Delegation wording needs a worker actually named on the line — bare
-      # "in a fresh context" prose assigns no one and does not declare. Both
-      # halves match as whole words with their inflections, so embedded stems
-      # cannot satisfy the requirement: "agentless" is not a worker, and
-      # "Refresh context" is not the fresh-context wording.
-      if (low ~ /(^|[^a-z0-9_])fresh[- ]context([^a-z0-9_]|$)/ \
-          && low ~ /(^|[^a-z0-9_])((sub-?)?agents?|workers?|advisors?|reviewers?|verifiers?|dispatch(es|ed|ing)?|delegat(e|es|ed|ing|ion|ions))([^a-z0-9_]|$)/) {
-        word_n++; w[word_n] = NR
-      }
-      if (low ~ JR) { judge_n++; j[judge_n] = NR }
-    }
-    END {
-      # A directive whose structural context was ambiguous yields no hard
-      # verdict: both of these FAIL the skill, and failing an author on a
-      # parser artifact is worse than missing one malformed directive.
-      for (i = 1; i <= dir_n; i++) {
-        if (damb[i]) continue
-        if (dt[i] == "noreason") printf "DIRECTIVE_NOREASON %d\n", d[i]
-        else if (dt[i] == "malformed") printf "DIRECTIVE_MALFORMED %d\n", d[i]
-      }
-      for (i = 1; i <= judge_n; i++) {
-        hasw = 0; hasd = 0
-        for (k = 1; k <= word_n; k++) if (w[k] >= j[i] - P && w[k] <= j[i] + P) hasw = 1
-        # An ambiguous directive cannot satisfy a judgment step either: if the
-        # scanner is not confident it is live markdown, a literal example inside
-        # an indented code block would otherwise silence the WARN it deserves.
-        for (k = 1; k <= dir_n; k++) if (dt[k] == "valid" && !damb[k] && d[k] >= j[i] - P && d[k] <= j[i] + P) hasd = 1
-        if (hasw && hasd) printf "HIT_BOTH %d\n", j[i]
-        else if (hasw) printf "HIT_WORDING %d\n", j[i]
-        else if (hasd) printf "HIT_DIRECTIVE %d\n", j[i]
-        else printf "HIT_NONE %d\n", j[i]
-      }
-      for (i = 1; i <= dir_n; i++) {
-        # Ambiguous placement also withholds the stale WARN: the scanner is not
-        # confident the directive is live markdown, so it makes no claim either way.
-        if (dt[i] != "valid" || damb[i]) continue
-        used = 0
-        for (k = 1; k <= judge_n; k++) if (j[k] >= d[i] - P && j[k] <= d[i] + P) used = 1
-        if (!used) printf "DIRECTIVE_STALE %d\n", d[i]
-      }
-    }
-  ' "$fe_file")
+  done < <(awk -v P="$FRESH_EYES_PROXIMITY_LINES" -v JR="$FRESH_EYES_JUDGE_RE" -f "$SCRIPT_DIR/awk/fresh-eyes.awk" -- "$fe_file")
 done
 
 if skill_frontmatter::has_metadata_field summary <<<"$FRONTMATTER"; then
@@ -1438,46 +1157,14 @@ if skill_frontmatter::has_metadata_field summary <<<"$FRONTMATTER"; then
 fi
 
 CC_SIGNAL='done|complete|verified|verify|confirm|assert|exit|pass|green|criteria|criterion|until|settle|expect|observable|observed|succeed|fail'
-CC_BLOCKS="$(awk -v sigre="$CC_SIGNAL" '
-  function close_block() {
-    if (steps >= 3 && !sig) bad = bad (bad ? "," : "") start "-" last
-    steps = 0; sig = 0; had_blank = 0
-  }
-  /^[[:space:]]*(```|~~~)/ {
-    m = ($0 ~ /^[[:space:]]*```/) ? "b" : "t"
-    if (!fence) { fence = 1; fence_ch = m } else if (m == fence_ch) fence = 0
-    next
-  }
-  fence { next }
-  {
-    lower = tolower($0)
-    if ($0 ~ /^[[:space:]]*[0-9]+[.)][[:space:]]/) {
-      n = $0
-      sub(/^[[:space:]]*/, "", n)
-      sub(/[.)].*$/, "", n)
-      n = n + 0
-      if (steps > 0 && had_blank && n <= last_n) close_block()
-      if (steps == 0) start = NR
-      steps++; last = NR; last_n = n; had_blank = 0
-      if (lower ~ sigre) sig = 1
-    } else if ($0 ~ /^[[:space:]]*$/) {
-      had_blank = 1
-    } else if (steps > 0 && $0 ~ /^[[:space:]]+[^[:space:]]/) {
-      last = NR; had_blank = 0
-      if (lower ~ sigre) sig = 1
-    } else {
-      close_block()
-    }
-  }
-  END { close_block(); print bad }
-' "$SKILL_MD")"
+CC_BLOCKS="$(awk -v sigre="$CC_SIGNAL" -f "$SCRIPT_DIR/awk/fence-line.awk" -f "$SCRIPT_DIR/awk/completion-criteria.awk" -- "$SKILL_MD")"
 if [[ -n "$CC_BLOCKS" ]]; then
   warn "numbered procedure(s) at lines $CC_BLOCKS carry no completion-criteria signal — steps risk premature completion; give each step an observable done-condition (write-side doctrine: docs-hygiene:write-for-agents)"
 else
   note "completion-criteria signal present (or no 3+-step numbered procedure)"
 fi
 
-INVOCATION_RUBRIC='docs/contracts/invocation-mode/README.md'
+INVOCATION_RUBRIC='lib/references/invocation-mode.md'
 if [[ -z "$DMI_TRIMMED" ]]; then
   if [[ "$SKILL_REL" == plugins/*/skills/* ]]; then
     err "frontmatter has no explicit disable-model-invocation key — every skill in this marketplace states its invocation mode (the absent-key default is false; write it out so the choice is auditable). Rubric: $INVOCATION_RUBRIC"
@@ -1524,29 +1211,7 @@ section_block() {
 }
 
 bullet_shapes() {
-  awk -v tok="$SKILL_TOKEN" '
-    function flush(   rest, n, lead, t) {
-      if (b == "") return
-      n = 0; rest = b; lead = ""; split("", seen)
-      while (match(rest, tok)) {
-        t = substr(rest, RSTART, RLENGTH)
-        if (n == 0 && !(t in seen)) lead = substr(rest, 1, RSTART - 1)
-        if (!(t in seen)) { seen[t] = 1; n++ }
-        rest = substr(rest, RSTART + RLENGTH)
-      }
-      if (n == 0) notoken++
-      else {
-        if (n > 1) multi++
-        sub(/^- /, "", lead)
-        if (lead !~ /[[:alnum:]][^:]*:[[:space:]]/) nolead++
-      }
-      if (tolower(b) ~ /unsure/ && b ~ /\/session-flow:workflow/) filler++
-      b = ""
-    }
-    /^- / { flush(); b = $0; next }
-    /^[[:space:]]+[^[:space:]]/ { if (b != "") b = b " " $0; next }
-    { flush() }
-    END { flush(); print notoken + 0, multi + 0, nolead + 0, filler + 0 }'
+  awk -v tok="$SKILL_TOKEN" -f "$SCRIPT_DIR/awk/bullet-shapes.awk"
 }
 
 next_hit() {
@@ -1663,44 +1328,7 @@ else
   ((META_UNKNOWN == 0)) && note "every metadata key is in the registry"
 fi
 
-HIST_HITS="$(awk '
-  function cited(num, lower) {
-    return lower ~ ("[a-z0-9_.-]+/[a-z0-9_.-]+#" num "([^0-9]|$)") ||
-      lower ~ ("/(issues|pull)/" num "([^0-9]|$)")
-  }
-  # 1 when the line holds a bare #N the block does not cite upstream.
-  function own_ref(s, lower,   m) {
-    while (match(s, /(^|[^A-Za-z0-9_\/.&#-])#[0-9]+([^A-Za-z0-9_-]|$)/)) {
-      m = substr(s, RSTART, RLENGTH)
-      gsub(/[^0-9]/, "", m)
-      if (!cited(m, lower)) return 1
-      s = substr(s, RSTART + RLENGTH)
-    }
-    return 0
-  }
-  function flush(   i, s, lower) {
-    if (n == 0) return
-    lower = tolower(blk)
-    if (!(lower ~ /as of[^0-9]*[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/ && lower ~ /recheck/)) {
-      for (i = 1; i <= n; i++) {
-        s = txt[i]
-        gsub(/`[^`]*`/, "", s)
-        gsub(/\]\([^)]*\)/, "]", s)
-        gsub(/<[^>]*>/, "", s)
-        gsub(/https?:\/\/[^[:space:]]*/, "", s)
-        if (own_ref(s, lower)) print num[i]
-      }
-    }
-    n = 0
-    blk = ""
-  }
-  NR == 1 && /^---[[:space:]]*$/ { infm = 1; next }
-  infm { if (/^---[[:space:]]*$/) infm = 0; next }
-  /^[[:space:]]*(```|~~~)/ { flush(); fence = !fence; next }
-  fence { next }
-  /^[[:space:]]*$/ { flush(); next }
-  { n++; txt[n] = $0; num[n] = NR; blk = blk " " $0 }
-  END { flush() }' "$SKILL_MD")"
+HIST_HITS="$(awk -f "$SCRIPT_DIR/awk/fence-line.awk" -f "$SCRIPT_DIR/awk/history-phrases.awk" -- "$SKILL_MD")"
 if [[ -n "$HIST_HITS" ]]; then
   HIST_COUNT="$(grep -c . <<<"$HIST_HITS")"
   HIST_LINES="$(head -5 <<<"$HIST_HITS" | paste -sd, - | sed 's/,/, /g')"
@@ -1779,107 +1407,7 @@ fi
 
 SETTINGS_TOKEN_BASELINE="${CHECK_SKILL_SETTINGS_TOKEN_BASELINE:-$SCRIPT_DIR/settings-token-baseline.txt}"
 settings_token_hits() {
-  awk '
-    function mask(t, re,   out, r) {
-      out = ""
-      while (match(t, re)) {
-        r = substr(t, RSTART, RLENGTH)
-        gsub(/./, "x", r)
-        out = out substr(t, 1, RSTART - 1) r
-        t = substr(t, RSTART + RLENGTH)
-      }
-      return out t
-    }
-    function spans(t,   out, r) {
-      out = ""
-      while (match(t, /`[^`]*`/)) {
-        r = substr(t, RSTART, RLENGTH)
-        if (r ~ /[$][{]user_config[.]/ || r ~ /^`(true|on|false)`$/) gsub(/`/, " ", r)
-        else gsub(/./, "x", r)
-        out = out substr(t, 1, RSTART - 1) r
-        t = substr(t, RSTART + RLENGTH)
-      }
-      return out t
-    }
-    function judge(s, off,   low, rest, pos, tok, key, k, line) {
-      low = tolower(s)
-      if (low ~ /(unexpanded|unset).*means/ || (low ~ /substitut/ && low ~ /token|placeholder/)) return
-      pos = 0
-      rest = s
-      while (match(rest, /[$][{]user_config[.][A-Za-z0-9_]+[}]/)) {
-        tok = substr(rest, RSTART, RLENGTH)
-        if (tolower(substr(s, 1, pos + RSTART - 1)) ~ /(^|[^a-z])(when|if|unless)[^a-z]/ &&
-          tolower(substr(rest, RSTART + RLENGTH)) ~ /^[`)*_[:space:]]*is[[:space:]]+(true|on|false)([^a-z]|$)/) {
-          key = tok
-          sub(/^[$][{]user_config[.]/, "", key)
-          sub(/[}]$/, "", key)
-          line = lnum[1]
-          for (k = 1; k <= nl; k++) if (lstart[k] <= off + pos + RSTART - 1) line = lnum[k]
-          printf "%d\t%s\n", line, key
-        }
-        pos += RSTART + RLENGTH - 1
-        rest = substr(rest, RSTART + RLENGTH)
-      }
-    }
-    function flush(   t, i, start, c, nx) {
-      if (nl == 0) return
-      t = spans(para)
-      t = mask(t, "[]][(][^)]*[)]")
-      t = mask(t, "<[a-z]+:[^>]*>")
-      t = mask(t, "https?:[^[:space:]]*")
-      t = mask(t, "(e[.]g|i[.]e|[Ee]tc|vs|cf)[.]")
-      start = 1
-      for (i = 1; i <= length(t); i++) {
-        c = substr(t, i, 1)
-        nx = substr(t, i + 1, 1)
-        if ((c == "." || c == "!" || c == "?") && (nx == "" || nx == " ")) {
-          judge(substr(t, start, i - start + 1), start)
-          start = i + 1
-        }
-      }
-      if (start <= length(t)) judge(substr(t, start), start)
-      para = ""
-      nl = 0
-    }
-    NR == 1 && /^---[[:space:]]*$/ { infm = 1; next }
-    infm { if (/^---[[:space:]]*$/) infm = 0; next }
-    # CommonMark fences: a run of 3 or more backticks or tildes opens one, and
-    # only a bare run of the same character at least as long closes it. A fence
-    # opened inside a blockquote ends when that quote does. No ERE intervals.
-    {
-      fl = $0
-      fd = 0
-      while (match(fl, /^ ? ? ?> ?/)) { fd++; fl = substr(fl, RSTART + RLENGTH) }
-    }
-    fence && fd < fdepth { fence = 0 }
-    fence {
-      if (match(fl, /^[[:space:]]*(`+|~+)[[:space:]]*$/)) {
-        m = fl
-        gsub(/[[:space:]]/, "", m)
-        if (substr(m, 1, 1) == fch && length(m) >= flen) fence = 0
-      }
-      next
-    }
-    match(fl, /^[[:space:]]*(```+|~~~+)/) {
-      m = substr(fl, RSTART, RLENGTH)
-      gsub(/[[:space:]]/, "", m)
-      flush()
-      fence = 1
-      fch = substr(m, 1, 1)
-      flen = length(m)
-      fdepth = fd
-      next
-    }
-    /^[[:space:]]*$/ { flush(); next }
-    /^[[:space:]]*(#|[-*+][[:space:]]|[0-9]+[.)][[:space:]]|[|>])/ { flush() }
-    {
-      if (nl > 0) para = para " "
-      nl++
-      lstart[nl] = length(para) + 1
-      lnum[nl] = NR
-      para = para $0
-    }
-    END { flush() }' "$1"
+  awk -f "$SCRIPT_DIR/awk/settings-tokens.awk" -- "$1"
 }
 settings_token_row_count() {
   awk -v want="$2" '{ sub(/#.*/, "") } NF >= 2 && $1 == want { print $2; exit }' "$1"
@@ -1905,7 +1433,6 @@ elif [[ -f "$SETTINGS_TOKEN_BASELINE" && -n "$SKILL_REL" ]]; then
 fi
 ST_SEEN=""
 ST_ANY=0
-# shellcheck disable=SC2016  # backticks are literal Markdown in the message
 st_fix='state the fallback in the same sentence, e.g. "(unexpanded, empty, or any other value means `false`)", as `/code-tidying:tidy` does for `hard_exclusions`'
 while IFS= read -r st_md; do
   st_file="${st_md#"$SKILL_DIR"/}"

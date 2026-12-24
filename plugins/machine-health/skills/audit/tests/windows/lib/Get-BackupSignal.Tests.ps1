@@ -1,24 +1,16 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
 
-<#
-.SYNOPSIS
-Tests for scripts/windows/lib/Get-BackupSignal.ps1. Event ids and the version
-id shape come from the lib docblock and check-catalog.md section 27; the error ids are
-the ones Get-WinEvent raised on a host with no Backup events and no such log.
-wbadmin fixtures hold identifier-shaped lines only, never label text.
-#>
-
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Get-BackupSignal.ps1'
 
-    function New-WinEventError {
+    function Build-WinEventError {
         param([string] $Id)
         [System.Management.Automation.ErrorRecord]::new([Exception]::new('none'),
             "$Id,Microsoft.PowerShell.Commands.GetWinEventCommand", 'ObjectNotFound', $null)
     }
 
-    function New-BackupEvent {
+    function Build-BackupEvent {
         param([int] $Id, [datetime] $Time, [string] $BackupTime = $null)
         $data = $BackupTime ? '<Data Name="BackupTime">' + $BackupTime + '</Data>' : ''
         $xml = "<Event><EventData>$data</EventData></Event>"
@@ -35,7 +27,7 @@ BeforeAll {
 
 Describe 'Get-BackupSignal' -Tag 'lib' {
     BeforeEach {
-        Mock Get-WinEvent { throw (New-WinEventError 'NoMatchingEventsFound') } -ParameterFilter { $FilterHashtable }
+        Mock Get-WinEvent { throw (Build-WinEventError 'NoMatchingEventsFound') } -ParameterFilter { $FilterHashtable }
         Mock Get-WinEvent { [pscustomobject]@{ RecordCount = 0 } } -ParameterFilter { $ListLog }
         Mock Invoke-NativeCommand { throw 'wbadmin must not run unelevated' }
         Mock Get-CimInstance { throw 'restore points must not be read unelevated' }
@@ -71,8 +63,9 @@ Describe 'Get-BackupSignal' -Tag 'lib' {
 
         It 'is present with the newest event 4 BackupTime as last success' {
             Mock Get-WinEvent {
-                (New-BackupEvent -Id 4 -Time ([datetime]'2026-10-01T10:00:00Z') -BackupTime '2026-10-01T09:58:00.000Z')
-                (New-BackupEvent -Id 5 -Time ([datetime]'2026-10-08T10:00:00Z'))
+                (Build-BackupEvent -Id 4 -Time ([datetime]'2026-10-01T10:00:00Z') `
+                    -BackupTime '2026-10-01T09:58:00.000Z')
+                (Build-BackupEvent -Id 5 -Time ([datetime]'2026-10-08T10:00:00Z'))
             } -ParameterFilter { $FilterHashtable }
             $s = Get-Source (Get-BackupSignal -Elevated $false) 'system-image'
             $s.State | Should -Be 'present'
@@ -82,7 +75,7 @@ Describe 'Get-BackupSignal' -Tag 'lib' {
 
         It 'is absent when the channel holds only failed runs' {
             Mock Get-WinEvent {
-                New-BackupEvent -Id 9 -Time ([datetime]'2026-10-08T10:00:00Z')
+                Build-BackupEvent -Id 9 -Time ([datetime]'2026-10-08T10:00:00Z')
             } -ParameterFilter { $FilterHashtable }
             $s = Get-Source (Get-BackupSignal -Elevated $false) 'system-image'
             $s.State | Should -Be 'absent'
@@ -91,7 +84,7 @@ Describe 'Get-BackupSignal' -Tag 'lib' {
         }
 
         It 'is unknown, not absent, when the channel read fails' {
-            Mock Get-WinEvent { throw (New-WinEventError 'AccessDenied') } -ParameterFilter { $FilterHashtable }
+            Mock Get-WinEvent { throw (Build-WinEventError 'AccessDenied') } -ParameterFilter { $FilterHashtable }
             (Get-Source (Get-BackupSignal -Elevated $false) 'system-image').State | Should -Be 'unknown'
         }
 
@@ -111,7 +104,7 @@ Describe 'Get-BackupSignal' -Tag 'lib' {
 
         It 'is present from wbadmin versions even when the channel holds only failed runs' {
             Mock Get-WinEvent {
-                New-BackupEvent -Id 9 -Time ([datetime]'2026-10-08T10:00:00Z')
+                Build-BackupEvent -Id 9 -Time ([datetime]'2026-10-08T10:00:00Z')
             } -ParameterFilter { $FilterHashtable }
             Mock Invoke-NativeCommand {
                 [pscustomobject]@{ status = 'Ok'; exit_code = 0; output = '01/06/2022-09:02' }
@@ -184,7 +177,7 @@ Describe 'Get-BackupSignal' -Tag 'lib' {
         }
 
         It 'reads Windows Backup as absent when its log does not exist' {
-            Mock Get-WinEvent { throw (New-WinEventError 'NoMatchingLogsFound') } -ParameterFilter { $ListLog }
+            Mock Get-WinEvent { throw (Build-WinEventError 'NoMatchingLogsFound') } -ParameterFilter { $ListLog }
             (Get-Source (Get-BackupSignal -Elevated $false) 'windows-backup').State | Should -Be 'absent'
         }
 
@@ -211,15 +204,33 @@ Describe 'Get-BackupSignal' -Tag 'lib' {
         }
 
         It 'reads a Known Folder Move policy as <Expected> for <Case>' -ForEach @(
-            @{ Case = 'a tenant id with no folder selection'; Values = @{ KFMSilentOptIn = 'tenant' }; Expected = 'present' }
-            @{ Case = 'a tenant id selecting Desktop'; Values = @{ KFMSilentOptIn = 'tenant'; KFMSilentOptInDesktop = 1; KFMSilentOptInDocuments = 0 }; Expected = 'present' }
-            @{ Case = 'a tenant id with every folder value 0'; Values = @{ KFMSilentOptIn = 'tenant'; KFMSilentOptInDesktop = 0; KFMSilentOptInWithNotification = 1 }; Expected = 'absent' }
-            @{ Case = 'notification and prompt values without a tenant id'; Values = @{ KFMSilentOptInWithNotification = 1; KFMOptInWithWizard = 'tenant' }; Expected = 'absent' }
+            @{
+                Case     = 'a tenant id with no folder selection'
+                Values   = @{ KFMSilentOptIn = 'tenant' }
+                Expected = 'present'
+            }
+            @{
+                Case     = 'a tenant id selecting Desktop'
+                Values   = @{ KFMSilentOptIn = 'tenant'; KFMSilentOptInDesktop = 1; KFMSilentOptInDocuments = 0 }
+                Expected = 'present'
+            }
+            @{
+                Case     = 'a tenant id with every folder value 0'
+                Values   = @{ KFMSilentOptIn = 'tenant'; KFMSilentOptInDesktop = 0; KFMSilentOptInWithNotification = 1 }
+                Expected = 'absent'
+            }
+            @{
+                Case     = 'notification and prompt values without a tenant id'
+                Values   = @{ KFMSilentOptInWithNotification = 1; KFMOptInWithWizard = 'tenant' }
+                Expected = 'absent'
+            }
             @{ Case = 'a block-opt-in value'; Values = @{ KFMBlockOptIn = 1 }; Expected = 'absent' }
         ) {
             $policy = [pscustomobject]$Values
             Mock Test-Path { $true } -ParameterFilter { $LiteralPath -eq 'HKLM:\SOFTWARE\Policies\Microsoft\OneDrive' }
-            Mock Get-ItemProperty { $policy } -ParameterFilter { $LiteralPath -eq 'HKLM:\SOFTWARE\Policies\Microsoft\OneDrive' }
+            Mock Get-ItemProperty { $policy } -ParameterFilter {
+                $LiteralPath -eq 'HKLM:\SOFTWARE\Policies\Microsoft\OneDrive'
+            }
             $s = Get-Source (Get-BackupSignal -Elevated $false) 'onedrive-kfm'
             $s.State | Should -Be $Expected
             if ($Expected -eq 'present') { $s.Signal | Should -Be 'policy-key' }

@@ -1,10 +1,3 @@
-/**
- * Declarative check functions for extraction artifact validation.
- *
- * Each check returns { passed, severity, message, details }.
- * Inspired by Great Expectations / dbt / Soda patterns — zero dependencies.
- */
-
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -31,8 +24,7 @@ function allLessons(course) {
 }
 
 /**
- * Validate course-level metadata completeness.
- * @param {import('./types.js').Course} course — parsed course.json
+ * @param {import('./types.js').Course} course
  * @returns {Array<{passed, severity, message, details}>}
  */
 export function checkMetadata(course) {
@@ -83,7 +75,6 @@ export function checkMetadata(course) {
 }
 
 /**
- * Validate transcript files for extracted lessons.
  * @param {import('./types.js').Course} course
  * @param {string} modulesDir
  * @returns {Array}
@@ -159,7 +150,6 @@ export function checkTranscripts(course, modulesDir) {
 }
 
 /**
- * Validate schema consistency across lessons.
  * @param {import('./types.js').Course} course
  * @returns {Array}
  */
@@ -217,7 +207,6 @@ export function checkSchema(course) {
 }
 
 /**
- * Validate resource flags match filesystem state.
  * @param {import('./types.js').Course} course
  * @param {string} modulesDir
  * @returns {Array}
@@ -270,7 +259,6 @@ export function checkResourceFlags(course, modulesDir) {
 }
 
 /**
- * Compare current validation against a previous report for regressions.
  * @param {{ summary: { passed: number }, checks: Array<{ passed: boolean, severity: string, message: string }> }} current
  * @param {{ summary: { passed: number }, checks: Array<{ passed: boolean, severity: string, message: string }> }|null} previous
  * @returns {Array}

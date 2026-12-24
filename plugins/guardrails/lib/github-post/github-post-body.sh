@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034,SC2154  # GHPOST_* results are read by the sourcing guard; HOOK_* globals come from hook-bash-parse.sh / hook-shell-words.sh
+# shellcheck disable=SC2034,SC2154 # false-positive: GHPOST_* results are read by the sourcing guard; HOOK_* globals come from hook-bash-parse.sh / hook-shell-words.sh
 
 [[ -n "${_GUARDRAILS_GHPOST_LOADED:-}" ]] && return 0
 _GUARDRAILS_GHPOST_LOADED=1
@@ -343,8 +343,6 @@ ghpost::_literal_operand() {
   [[ "$1" != *[\$\`\{*?[]* ]]
 }
 
-# hook::bash_parse_segments callback: one segment's argv words.
-# shellcheck disable=SC2329  # invoked through hook::bash_parse_segments
 ghpost::segment() {
   local j cmd form="" seg_repo=""
   ghpost::_heredoc_tie "$@"
@@ -463,7 +461,6 @@ ghpost::segment() {
   [[ -n "$form" ]] || return 0
   [[ -n "$GHPOST_POST" ]] || GHPOST_POST="$form"
   local w rest skip=0 attach=0 prev="" before cap=0 seg_start=${#GHPOST_TEXTS[@]}
-  # shellcheck disable=SC2016  # a regex: `$(` is matched, not expanded
   local re_sub='(\$\(|`)(cat[[:space:]]+|<[[:space:]]*)([^)`]*)'
   [[ "$GHPOST_TOOL" != PowerShell ]] && [[ "$form" == gh-pr-* || "$form" == gh-issue-* || "$form" == gh-discussion-* ]] && cap=1
   for w in "$@"; do
@@ -577,7 +574,6 @@ ghpost::heredocs() {
   ((${GHPOST_WHOLE:-0})) || return 0
   hook::_c_locale ghpost::_heredocs_c
 }
-# shellcheck disable=SC2329  # invoked through hook::_c_locale
 ghpost::_heredocs_c() {
   local e s t
   for e in ${HOOK_HEREDOC_BODIES[@]+"${HOOK_HEREDOC_BODIES[@]}"}; do

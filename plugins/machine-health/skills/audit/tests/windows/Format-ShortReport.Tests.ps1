@@ -7,40 +7,57 @@ BeforeAll {
     $script:Marker = 'machine-health checkup '
     $script:RunId = '2026-10-01T09:00:00.0000000-04:00'
 
-    function Get-CheckFixture([string] $Id, [string] $Category, [string] $Severity, [string] $Summary, [hashtable] $Detail = @{}) {
+    function Get-CheckFixture {
+        param([string] $Id, [string] $Category, [string] $Severity, [string] $Summary, [hashtable] $Detail = @{})
         [ordered]@{ id = $Id; category = $Category; os = 'windows'; severity = $Severity; summary = $Summary
-            detail = $Detail; needs_admin = $false; ran_successfully = $true }
+            detail = $Detail; needs_admin = $false; ran_successfully = $true
+        }
     }
 
-    function Get-FolderFixture([string] $Path, $Bytes, [bool] $Muted) {
+    function Get-FolderFixture {
+        param([string] $Path, $Bytes, [bool] $Muted)
         [ordered]@{ key = 'folder:0123456789abcdef'; severity = 'INFO'; muted = $Muted
             title = ($null -eq $Bytes ? "$Path (skipped: cloud sync root)" : "$Path ($Bytes bytes)")
-            path = $Path; logical_bytes = $Bytes }
+            path = $Path; logical_bytes = $Bytes
+        }
     }
 
-    function Get-SnapshotFixture([string] $HostName = 'TESTHOST', [string] $Summary = 'C: at 97% used', [string] $FolderPath = 'X:\Profile\Videos') {
+    function Get-SnapshotFixture {
+        param(
+            [string] $HostName = 'TESTHOST',
+            [string] $Summary = 'C: at 97% used',
+            [string] $FolderPath = 'X:\Profile\Videos'
+        )
         [ordered]@{
             run_id = $script:RunId; hostname = $HostName; os = 'windows'; os_version = '10.0'
             elevated = $false; run_mode = 'on-demand'; dry_run = $false
             checks = @(
                 Get-CheckFixture -Id 'disk-space' -Category 'storage' -Severity 'CRIT' -Summary $Summary
                 Get-CheckFixture -Id 'os-updates' -Category 'updates' -Severity 'WARN' -Summary '3 updates pending'
-                Get-CheckFixture -Id 'winget-upgrades' -Category 'updates' -Severity 'WARN' -Summary '5 upgrades available'
-                Get-CheckFixture -Id 'services' -Category 'services' -Severity 'WARN' -Summary '1 automatic service stopped'
-                Get-CheckFixture -Id 'defender' -Category 'security' -Severity 'OK' -Summary 'Defender healthy.' -Detail @{ recent_threat_count = 2; events_read_state = 'ok' }
-                Get-CheckFixture -Id 'network-listeners' -Category 'security' -Severity 'INFO' -Summary 'listeners' -Detail @{ exposed_unsigned_count = 1; read_state = 'ok' }
-                Get-CheckFixture -Id 'defender-exclusions' -Category 'security' -Severity 'UNKNOWN' -Summary 'needs admin' -Detail @{ list_state = 'masked' }
-                Get-CheckFixture -Id 'storage-top-n' -Category 'storage' -Severity 'INFO' -Summary 'top folders' -Detail @{ items = @(
+                Get-CheckFixture -Id 'winget-upgrades' -Category 'updates' -Severity 'WARN' `
+                    -Summary '5 upgrades available'
+                Get-CheckFixture -Id 'services' -Category 'services' -Severity 'WARN' `
+                    -Summary '1 automatic service stopped'
+                Get-CheckFixture -Id 'defender' -Category 'security' -Severity 'OK' -Summary 'Defender healthy.' `
+                    -Detail @{ recent_threat_count = 2; events_read_state = 'ok' }
+                Get-CheckFixture -Id 'network-listeners' -Category 'security' -Severity 'INFO' -Summary 'listeners' `
+                    -Detail @{ exposed_unsigned_count = 1; read_state = 'ok' }
+                Get-CheckFixture -Id 'defender-exclusions' -Category 'security' -Severity 'UNKNOWN' `
+                    -Summary 'needs admin' -Detail @{ list_state = 'masked' }
+                Get-CheckFixture -Id 'storage-top-n' -Category 'storage' -Severity 'INFO' -Summary 'top folders' `
+                    -Detail @{ items = @(
                         Get-FolderFixture -Path 'X:\Profile\Huge' -Bytes 9000000000 -Muted $true
                         Get-FolderFixture -Path $FolderPath -Bytes 5000000000 -Muted $false
                         Get-FolderFixture -Path 'X:\Profile\OneDrive' -Bytes $null -Muted $false
-                    ) }
+                    )
+                }
             )
             remediations = @(); discovered_checks = @(); duration_seconds = 42; cadence_deferred_count = 2
         }
     }
 
-    function Initialize-RunFolder($Snapshot, [switch] $NoArtifacts) {
+    function Initialize-RunFolder {
+        param($Snapshot, [switch] $NoArtifacts)
         $base = Join-Path $TestDrive ([guid]::NewGuid().ToString('n'))
         $state = New-Item -ItemType Directory -Path (Join-Path $base 'state')
         New-Item -ItemType Directory -Path (Join-Path $base 'views'), (Join-Path $base 'reports') | Out-Null
@@ -55,15 +72,27 @@ BeforeAll {
         $Snapshot | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath (Join-Path $state 'latest.json') -Encoding utf8
         $older = @{ run_id = '2026-08-01T09:00:00.0000000-04:00'; severity_counts = @{ storage = @{ CRIT = 1 } } }
         $prior = @{ run_id = '2026-09-01T09:00:00.0000000-04:00'
-            severity_counts = @{ storage = @{ CRIT = 1; INFO = 1 }; updates = @{ WARN = 2 }; security = @{ OK = 1; INFO = 1; UNKNOWN = 1 } } }
+            severity_counts = @{
+                storage  = @{ CRIT = 1; INFO = 1 }
+                updates  = @{ WARN = 2 }
+                security = @{ OK = 1; INFO = 1; UNKNOWN = 1 }
+            }
+        }
         $self = @{ run_id = $script:RunId
-            severity_counts = @{ storage = @{ CRIT = 1; INFO = 1 }; updates = @{ WARN = 2 }; services = @{ WARN = 1 }; security = @{ OK = 1; INFO = 1; UNKNOWN = 1 } } }
+            severity_counts = @{
+                storage  = @{ CRIT = 1; INFO = 1 }
+                updates  = @{ WARN = 2 }
+                services = @{ WARN = 1 }
+                security = @{ OK = 1; INFO = 1; UNKNOWN = 1 }
+            }
+        }
         Set-Content -LiteralPath (Join-Path $state 'history.jsonl') -Encoding utf8 -Value @(
             $older, $prior, $self | ForEach-Object { $_ | ConvertTo-Json -Depth 5 -Compress })
         [pscustomobject]@{ Base = $base; Latest = Join-Path $state 'latest.json'; Report = $report; Page = $page }
     }
 
-    function Invoke-ShortReport([string] $LatestPath) {
+    function Invoke-ShortReport {
+        param([string] $LatestPath)
         $output = & $script:ScriptPath -LatestPath $LatestPath
         $text = @($output) -join "`n"
         [pscustomobject]@{ Text = $text; Lines = @($text -split "`n"); ExitCode = $LASTEXITCODE }
@@ -81,11 +110,13 @@ Describe 'Format-ShortReport' -Tag 'lib' {
             $script:Out.Lines | Should -Be @(
                 "machine-health checkup TESTHOST $script:RunId"
                 'elevated: no, mode: on-demand'
-                'severity: CRIT 1, WARN 3, UNKNOWN 1, INFO 2, OK 1 (delta: WARN +1 (2 cadence-deferred checks not compared))'
+                ('severity: CRIT 1, WARN 3, UNKNOWN 1, INFO 2, OK 1 (delta: WARN +1 (2 cadence-deferred checks ' +
+                'not compared))')
                 '[CRIT] disk-space: C: at 97% used'
                 '[WARN] os-updates: 3 updates pending'
                 '[WARN] winget-upgrades: 5 upgrades available'
-                'intruder: 2 Defender detections; 1 exposed listeners unsigned or user-writable; exclusions not read (masked)'
+                ('intruder: 2 Defender detections; 1 exposed listeners unsigned or user-writable; exclusions not ' +
+                'read (masked)')
                 'largest folder: X:\Profile\Videos (5000000000 bytes)'
                 "report: $($script:Run.Report)"
                 "page: $($script:Run.Page)")

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: docs/conventions/work-items.yaml
-# shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced lib
 set -uo pipefail
 unset RUNNER_TEMP GITHUB_ACTIONS "${!GHX_@}"
 
@@ -23,14 +22,12 @@ assert_eq "404 → not-found (5)" "5" "$(wit_map_gh_error 'HTTP 404 Not Found')"
 assert_eq "rate limit → unavailable (8)" "8" "$(wit_map_gh_error 'API rate limit exceeded')"
 
 PAUSE_DEFAULT="$(
-  # shellcheck disable=SC2329  # invoked indirectly by wit_write_pause
   sleep() { printf '%s\n' "$*"; }
   unset WIT_WRITE_SPACING_S
   wit_write_pause
 )"
 assert_eq "wit_write_pause defaults to 1s spacing when WIT_WRITE_SPACING_S is unset" "1" "$PAUSE_DEFAULT"
 PAUSE_ZERO="$(
-  # shellcheck disable=SC2329  # invoked indirectly by wit_write_pause
   sleep() { printf '%s\n' "$*"; }
   WIT_WRITE_SPACING_S=0 wit_write_pause
 )"
@@ -399,6 +396,7 @@ fi
 README="$(dirname "${BASH_SOURCE[0]}")/README.md"
 FILTER="$(sed -n "/rest-search-filter:start/,/rest-search-filter:end/{s/^FILTER='\(.*\)'\$/\1/p}" "$README")"
 assert_eq "README carries the REST search filter" "1" "$([[ -n "$FILTER" ]] && echo 1 || echo 0)"
+command -v jq >/dev/null 2>&1 || skip_suite "jq not on PATH"
 ISSUES='[{"number":1,"title":"Fix Login Bug","state":"open"},{"number":2,"title":"Fix login bug","state":"closed","pull_request":{}},{"number":3,"title":"Other","state":"open"}]'
 assert_eq "REST search filter drops PRs, matches case-insensitively" $'1\tFix Login Bug\topen' \
   "$(jq -r --arg q "LOGIN fix" "$FILTER" <<<"$ISSUES")"

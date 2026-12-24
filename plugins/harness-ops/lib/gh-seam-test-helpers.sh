@@ -10,7 +10,6 @@ run_under_gh_cool_down() {
   for p in core graphql search code_search; do
     printf '%s test\n' "$(($(date -u +%s) + 600))" >"$d/state/source-control/cooldown-$p"
   done
-  # shellcheck disable=SC2016 # literal stub text
   printf '#!/bin/sh\necho "$*" >>"%s/gh-called"\n' "$d" >"$d/bin/gh"
   chmod +x "$d/bin/gh"
   (

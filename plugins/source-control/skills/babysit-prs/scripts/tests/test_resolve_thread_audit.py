@@ -65,10 +65,6 @@ class ResolveThreadAuditTests(unittest.TestCase):
 
 
 class ResolveThreadAuditPathTests(unittest.TestCase):
-    """Another plugin's SessionStart hook can export its own data dir into every
-    Bash call as CLAUDE_PLUGIN_DATA; the audit log must never land there, and
-    never outside the plugin data directory."""
-
     def path_with(
         self, plugin_data: str, config: str, script: Path | None = None
     ) -> Path | None:

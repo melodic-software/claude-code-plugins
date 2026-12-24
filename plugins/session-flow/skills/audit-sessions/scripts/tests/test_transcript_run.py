@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 import session_record
 import transcript_run
-from conftest import FIXTURES, PLUGIN_SCRIPTS
+from conftest import FAKE_CC_VERSION, FIXTURES, PLUGIN_SCRIPTS
 from transcript_sources import SourceEntry
 
 for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
@@ -24,12 +24,16 @@ os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 del _leaked_git_var
 
 STATE_KEY = PLUGIN_SCRIPTS.parent / "lib" / "state-key.sh"
-FAKE_CC_VERSION = "9.9.9"
 SH_VIA = ("sh", "-c")
 
 
+def write_script(path: Path, body: str) -> Path:
+    path.write_text(f"#!/bin/sh\n{body}", encoding="utf-8")
+    path.chmod(0o755)
+    return path
+
+
 def make_host(tmp_path, monkeypatch):
-    """An invented host's configuration directory holding the multi fixture's two proj-a sessions."""
     work = tmp_path / "work" / "repo"
     work.mkdir(parents=True)
     config = tmp_path / "host-a" / "config"
@@ -45,10 +49,7 @@ def make_host(tmp_path, monkeypatch):
     )
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    (bin_dir / "claude").write_text(
-        f"#!/bin/sh\necho '{FAKE_CC_VERSION} (Claude Code)'\n", encoding="utf-8"
-    )
-    (bin_dir / "claude").chmod(0o755)
+    write_script(bin_dir / "claude", f"echo '{FAKE_CC_VERSION} (Claude Code)'\n")
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
     return config, work
 
@@ -90,7 +91,6 @@ def lock_options(tmp_path: Path) -> dict:
 
 
 def held(records: list[dict]) -> list[dict]:
-    """What a caller that stored these records sends back: each fingerprint with its stored policy."""
     return [
         {
             "project": r["project"],
@@ -138,11 +138,9 @@ def test_probe_sh_via(host, tmp_path):
 @pytest.mark.skipif(
     sys.platform == "win32", reason="the broken python3 is a POSIX shell script"
 )
-def test_local_read_does_not_need_python3_on_path(host, tmp_path):
+def test_local_read_does_not_need_python3_on_path(host, tmp_path: Path):
     config, _ = host
-    broken = tmp_path / "bin" / "python3"
-    broken.write_text("#!/bin/sh\nexit 127\n", encoding="utf-8")
-    broken.chmod(0o755)
+    write_script(tmp_path / "bin" / "python3", "exit 127\n")
     read = transcript_run.read_remote(
         entry(config, None), data_dir=data_dir(tmp_path), options=lock_options(tmp_path)
     )
@@ -153,8 +151,8 @@ def test_local_read_does_not_need_python3_on_path(host, tmp_path):
 
 def test_remote_repo_identity(host, tmp_path):
     config, work = host
-    subprocess.run([shutil.which("git") or "git", "init", "-q", str(work)], check=True)  # noqa: S603 -- test fixture runs trusted subprocess argv
-    local = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    subprocess.run([shutil.which("git") or "git", "init", "-q", str(work)], check=True)
+    local = subprocess.run(
         [shutil.which("bash") or "bash", str(STATE_KEY), "--root", str(work)],
         capture_output=True,
         text=True,
@@ -194,7 +192,6 @@ def test_redaction_rules_shipped(host, tmp_path):
 
 
 def wait_for(child: subprocess.Popen, predicate) -> list[dict]:
-    """The child's messages up to the first one `predicate` accepts; the child is killed after 30 s."""
     deadline = threading.Timer(30, child.kill)
     deadline.start()
     seen: list[dict] = []
@@ -283,18 +280,17 @@ def test_local_reader_gives_up_at_lock_timeout(host, tmp_path):
 @pytest.mark.skipif(
     sys.platform == "win32", reason="the gated bash is a POSIX shell script"
 )
-def test_two_remote_readers(host, tmp_path):
+def test_two_remote_readers(host, tmp_path: Path):
     config, _ = host
     options = lock_options(tmp_path)
     gate, release = tmp_path / "gate", tmp_path / "release"
     gate.mkdir()
-    (gate / "bash").write_text(
-        f'#!/bin/sh\nwhile [ ! -e "{release}" ]; do sleep 0.05; done\nexec {shutil.which("bash")} "$@"\n',
-        encoding="utf-8",
+    write_script(
+        gate / "bash",
+        f'while [ ! -e "{release}" ]; do sleep 0.05; done\nexec {shutil.which("bash")} "$@"\n',
     )
-    (gate / "bash").chmod(0o755)
     env = {**os.environ, "PATH": f"{gate}{os.pathsep}{os.environ['PATH']}"}
-    first = subprocess.Popen(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    first = subprocess.Popen(
         transcript_run.command(None),
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
@@ -318,7 +314,7 @@ def test_two_remote_readers(host, tmp_path):
 def test_stalled_caller_holds_no_lock(host, tmp_path):
     config, _ = host
     options = lock_options(tmp_path)
-    stalled = subprocess.Popen(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    stalled = subprocess.Popen(
         transcript_run.command(None), stdin=subprocess.PIPE, stdout=subprocess.PIPE
     )
     stalled.stdin.write(transcript_run.manifest({"config_dir": str(config), **options}))
@@ -430,12 +426,10 @@ def test_planted_module_in_the_child_cwd_is_not_imported(
     if via_kind == "empty":
         monkeypatch.chdir(plant)
     else:
-        cd_via = tmp_path / "bin" / "cd-via"
-        cd_via.write_text(
-            f'#!/bin/sh\nshift\ncd "{plant}" || exit 255\nexec sh -c "$1"\n',
-            encoding="utf-8",
+        cd_via = write_script(
+            tmp_path / "bin" / "cd-via",
+            f'shift\ncd "{plant}" || exit 255\nexec sh -c "$1"\n',
         )
-        cd_via.chmod(0o755)
         via = (str(cd_via), "host-a")
     read = transcript_run.read_remote(
         entry(config, via), data_dir=data_dir(tmp_path), options=lock_options(tmp_path)
@@ -465,7 +459,7 @@ def test_imports_without_fcntl_resource(tmp_path):
         f"lock = transcript_run.local_lock({lock_options(tmp_path)['lock_name']!r}, platform='win32')\n"
         "print(lock.mechanism, lock.acquired, transcript_run.peak_rss_bytes())\n"
     )
-    done = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    done = subprocess.run(
         [sys.executable, "-c", probe], capture_output=True, text=True, timeout=60
     )
     assert done.returncode == 0, done.stderr
@@ -484,14 +478,12 @@ def test_imports_without_fcntl_resource(tmp_path):
 @pytest.mark.skipif(
     sys.platform == "win32", reason="the fake ssh is a POSIX shell script"
 )
-def test_via_runs_the_loader_as_one_shell_command(host, tmp_path):
+def test_via_runs_the_loader_as_one_shell_command(host, tmp_path: Path):
     config, _ = host
-    fake_ssh = tmp_path / "bin" / "fake-ssh"
-    fake_ssh.write_text(
-        '#!/bin/sh\nshift\n[ "$#" -eq 1 ] || exit 255\ntouch "$0.ran"\nexec sh -c "$1"\n',
-        encoding="utf-8",
+    fake_ssh = write_script(
+        tmp_path / "bin" / "fake-ssh",
+        'shift\n[ "$#" -eq 1 ] || exit 255\ntouch "$0.ran"\nexec sh -c "$1"\n',
     )
-    fake_ssh.chmod(0o755)
     read = transcript_run.read_remote(
         entry(config, (str(fake_ssh), "host-a")), options=lock_options(tmp_path)
     )
@@ -530,14 +522,12 @@ END = '{"kind": "diag", "event": "end"}'
         "no-end-line",
     ],
 )
-def test_hostile_stream_is_a_protocol_gap(tmp_path, lines, tail, kept):
-    host = tmp_path / "hostile-host"
+def test_hostile_stream_is_a_protocol_gap(tmp_path: Path, lines, tail, kept):
     quoted = " ".join(f"'{line}'" for line in lines)
-    host.write_text(
-        f"#!/bin/sh\ncat >/dev/null\nprintf '%s\\n' {quoted}\nprintf '%s' '{tail}'\n",
-        encoding="utf-8",
+    host = write_script(
+        tmp_path / "hostile-host",
+        f"cat >/dev/null\nprintf '%s\\n' {quoted}\nprintf '%s' '{tail}'\n",
     )
-    host.chmod(0o755)
     read = transcript_run.read_remote(entry(tmp_path, (str(host), "host-b")))
     assert [g.kind for g in read.gaps] == ["protocol"]
     assert len(read.records) == kept
@@ -612,7 +602,7 @@ def _unshare_net_works() -> bool:
     if unshare is None:
         return False
     return (
-        subprocess.run(  # noqa: S603 -- test fixture checks resolved unshare binary
+        subprocess.run(
             [unshare, "-rn", "true"],
             capture_output=True,
             timeout=30,
@@ -621,11 +611,9 @@ def _unshare_net_works() -> bool:
     )
 
 
-@pytest.mark.skipif(
-    not _unshare_net_works(),
-    reason="unshare -rn (a user and network namespace) is not available here",
-)
 def test_local_reader_in_another_network_namespace_sees_the_file_lock(host, tmp_path):
+    if not _unshare_net_works():
+        pytest.skip("unshare -rn (a user and network namespace) is not available here")
     config, _ = host
     data = data_dir(tmp_path)
     holder = transcript_run.data_dir_lock(
@@ -639,7 +627,7 @@ def test_local_reader_in_another_network_namespace_sees_the_file_lock(host, tmp_
         "data_lock": str(Path(data) / transcript_run.DATA_LOCK_FILE),
     }
     try:
-        done = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+        done = subprocess.run(
             [
                 shutil.which("unshare") or "unshare",
                 "-rn",

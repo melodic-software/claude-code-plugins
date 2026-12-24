@@ -75,7 +75,7 @@ class RerunRateLimitedReview(unittest.TestCase):
         )
         now: str = opts.get("now", "2026-10-09T15:00:00Z")
         check: dict[str, Any] = opts.get("check", CHECK)
-        attempt_conclusion: str = opts.get("attempt_conclusion", "failure")
+        attempt_conclusion: str | None = opts.get("attempt_conclusion", "failure")
         comments: list[dict[str, Any]] = opts.get("comments", ())
         number: int | None = opts.get("number", 7)
         reads: list[list[str]] = []
@@ -146,7 +146,7 @@ class RerunRateLimitedReview(unittest.TestCase):
                 self.assertEqual(posts, [])
 
     def test_an_attempt_still_running_is_read_again_by_the_next_gate(self) -> None:
-        report, posts = self._run(attempt_conclusion=None)  # type: ignore[arg-type]
+        report, posts = self._run(attempt_conclusion=None)
         self.assertFalse(report["rerun"])
         self.assertEqual(posts, [])
         self.assertFalse(report["reason"].startswith(skip.STABLE_RERUNS), report)
@@ -397,8 +397,6 @@ def _marker(
     at: str = "2026-10-09T09:55:00Z",
     edited: str | None = None,
 ) -> dict[str, Any]:
-    """A REST issue comment, whose `updated_at` equals `created_at` until an
-    edit."""
     return {
         "id": 1,
         "user": {"login": "github-actions[bot]", "type": "Bot"},
@@ -409,9 +407,6 @@ def _marker(
 
 
 class LostReviewRerun(unittest.TestCase):
-    """A review run an outage lost (cancelled, timed out) is re-run at once,
-    once, only while nothing shows its lane posted on the head."""
-
     _run = RerunRateLimitedReview._run
 
     def _lost(self, conclusion: str = "cancelled", **kwargs: Any) -> Any:

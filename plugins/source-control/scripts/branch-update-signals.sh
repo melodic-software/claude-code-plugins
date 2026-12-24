@@ -195,7 +195,6 @@ signal_managed_head() {
     answer ""
     return
   }
-  # shellcheck disable=SC2016 # False positive: each $name is a jq variable.
   answer "$(jq -r --arg managers "$DEPENDENCY_MANAGERS" "$NORM"'
     (.user.login | norm) as $l
     | if ($managers | split(" ") | index($l)) then "yes" else "no" end' <<<"$PULL" 2>/dev/null | tr -d '\r')"

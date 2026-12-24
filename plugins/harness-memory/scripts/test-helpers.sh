@@ -49,7 +49,7 @@ assert_help() {
   assert_contains "--help prints usage" "$out" "Usage:"
 }
 
-HANDOFF_SCHEMA="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)/docs/contracts/candidate-handoff/candidate-handoff.schema.json"
+HANDOFF_SCHEMA="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)/schemas/candidate-handoff/candidate-handoff.schema.json"
 HANDOFF_VALIDATOR=""
 assert_handoff_valid() {
   local file="$TEST_TMPDIR/handoff-$CASE_NUM.json" out
@@ -106,7 +106,7 @@ commit_all() {
   }
 }
 
-path_slug() { (cygpath -w "$1" 2>/dev/null || printf '%s' "$1") | sed 's/[:\\/.]/-/g'; }
+path_slug() { (cygpath -w "$1" 2>/dev/null || printf '%s' "$1") | sed 's/[^a-zA-Z0-9]/-/g'; }
 
 mem_dir_for() {
   local root dir

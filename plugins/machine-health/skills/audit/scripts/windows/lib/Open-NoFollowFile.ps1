@@ -1,25 +1,8 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Open a file without following a reparse point, and read its identity from the
-open handle.
-
-.DESCRIPTION
-Open-NoFollowFile calls CreateFileW with OPEN_EXISTING (never creates),
-FILE_FLAG_OPEN_REPARSE_POINT (a link at the path opens as itself) and
-SECURITY_SQOS_PRESENT with anonymous impersonation (a named pipe server at
-the path cannot impersonate the caller), without FILE_FLAG_BACKUP_SEMANTICS
-(a directory fails to open). A handle whose GetFileType is not
-FILE_TYPE_DISK is closed and refused.
-
-Get-FileIdentity reads GetFileInformationByHandleEx: FileIdInfo gives the
-64-bit volume serial and 128-bit file ID, formatted as the pattern
-Test-FileIdFormat holds; FileAttributeTagInfo gives the reparse-point bit.
-#>
-
 if (-not ('MachineHealth.NoFollowFileNative' -as [type])) {
-    Add-Type -Namespace 'MachineHealth' -Name 'NoFollowFileNative' -UsingNamespace 'Microsoft.Win32.SafeHandles' -MemberDefinition @'
+    Add-Type -Namespace 'MachineHealth' -Name 'NoFollowFileNative' -UsingNamespace 'Microsoft.Win32.SafeHandles' `
+        -MemberDefinition @'
 [StructLayout(LayoutKind.Sequential)]
 public struct FileIdInfo {
     public ulong VolumeSerialNumber;
@@ -53,11 +36,6 @@ public static extern bool GetFileInformationByHandleEx(SafeFileHandle hFile, int
 $script:NoFollowOpenFlags = [uint32](0x00200000 -bor 0x00100000)
 
 function Test-FileIdFormat {
-    <#
-    .SYNOPSIS
-    True when -Value is a file ID as Get-FileIdentity formats it: 16 uppercase
-    hex digits of volume serial, a hyphen, 32 of file ID.
-    #>
     [CmdletBinding()]
     [OutputType([bool])]
     param([Parameter(Mandatory = $true)] [AllowEmptyString()] [string] $Value)
@@ -73,7 +51,8 @@ function Open-NoFollowFile {
         [ValidateSet('Attributes', 'ReadWrite')] [string] $Access = 'Attributes'
     )
 
-    $fullPath = [System.IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path))
+    $fullPath = [System.IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath(
+            $Path))
     $nativePath = if ($fullPath.StartsWith('\\?\') -or $fullPath.StartsWith('\\.\')) {
         $fullPath
     } elseif ($fullPath.StartsWith('\\')) {
@@ -95,7 +74,8 @@ function Open-NoFollowFile {
     if ($handle.IsInvalid) {
         $code = [System.Runtime.InteropServices.Marshal]::GetLastPInvokeError()
         $handle.Dispose()
-        throw [System.ComponentModel.Win32Exception]::new($code, "Cannot open '$fullPath' without following reparse points (Win32 error $code).")
+        throw [System.ComponentModel.Win32Exception]::new($code,
+            "Cannot open '$fullPath' without following reparse points (Win32 error $code).")
     }
     $fileTypeDisk = 1
     if ([MachineHealth.NoFollowFileNative]::GetFileType($handle) -ne $fileTypeDisk) {
@@ -116,10 +96,13 @@ function Get-FileIdentity {
     $attributeTagInfoClass = 9
     $id = [MachineHealth.NoFollowFileNative+FileIdInfo]::new()
     $tag = [MachineHealth.NoFollowFileNative+FileAttributeTagInfo]::new()
-    if (-not [MachineHealth.NoFollowFileNative]::GetFileInformationByHandleEx($Handle, $fileIdInfoClass, [ref]$id, 24) -or
-        -not [MachineHealth.NoFollowFileNative]::GetFileInformationByHandleEx($Handle, $attributeTagInfoClass, [ref]$tag, 8)) {
+    if (-not [MachineHealth.NoFollowFileNative]::GetFileInformationByHandleEx($Handle, $fileIdInfoClass, [ref]$id,
+            24) -or
+        -not [MachineHealth.NoFollowFileNative]::GetFileInformationByHandleEx($Handle, $attributeTagInfoClass,
+            [ref]$tag, 8)) {
         $code = [System.Runtime.InteropServices.Marshal]::GetLastPInvokeError()
-        throw [System.ComponentModel.Win32Exception]::new($code, "Cannot read the file information (Win32 error $code).")
+        throw [System.ComponentModel.Win32Exception]::new($code,
+            "Cannot read the file information (Win32 error $code).")
     }
     return [pscustomobject]@{
         FileId         = '{0:X16}-{1:X16}{2:X16}' -f $id.VolumeSerialNumber, $id.FileIdHigh, $id.FileIdLow

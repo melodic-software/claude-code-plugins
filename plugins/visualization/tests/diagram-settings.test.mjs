@@ -19,7 +19,6 @@ const git = (cwd, ...args) => {
   assert.equal(r.status, 0, r.stderr);
 };
 let repos = 0;
-/** A repository whose origin's default branch holds `committed`, with `team` and `local` in the working tree. */
 function repo({ committed, team = committed, local, origin = true } = {}) {
   const dir = join(scratch, `repo-${++repos}`);
   const conventions = join(dir, "docs/conventions");

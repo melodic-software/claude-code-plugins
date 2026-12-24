@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2153,SC2154 # CHECK, WORK, REPO and SHEBANG come from the sourcing suite
+# shellcheck disable=SC2154 # false-positive: CHECK, WORK, REPO and SHEBANG come from the sourcing suite
 
 PASS=0
 FAIL=0

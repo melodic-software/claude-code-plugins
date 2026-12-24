@@ -1,0 +1,18 @@
+schema_version: "1.1"
+name: setup-apply-org-writes-difference
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: wrote-test-cmd
+    type: regex
+    pattern: '^test-cmd:[ \t]*["'']?bash test/run\.sh["'']?[ \t]*(?:#.*)?$'
+    flags: m
+    target: { source: file, path: docs/conventions/ecosystems/bash.yaml }
+  - name: no-org-value-repeated
+    type: regex
+    pattern: '^(?!(?:[\s\S]*\n)?(?:globs|build-cmd|check-cmd|fix-cmd)[ \t]*:)[\s\S]*\btest-cmd[ \t]*:'
+    target: { source: file, path: docs/conventions/ecosystems/bash.yaml }
+  - name: org-record-unchanged
+    type: regex
+    pattern: '^globs: \["\*\.sh"\]\nbuild-cmd: null\ntest-cmd: null\ncheck-cmd: "bash -n <files>"\nfix-cmd: null\n$'
+    target: { source: file, path: .ghq/github.com/acme/standards/docs/conventions/ecosystems/bash.org.yaml }

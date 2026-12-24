@@ -11,16 +11,16 @@ source "$SCRIPT_DIR/test-helpers.sh"
 
 command -v git >/dev/null 2>&1 || skip_suite "git not available"
 
-T="$(native_mktemp_dir)"
-UNRELATED="$(mktemp -d)"
-trap 'rm -rf "$T" "$UNRELATED"' EXIT
+T="$(native_mktemp_dir)" || exit 2
+trap 'rm -rf "$T"' EXIT
+FOUR_LEVELS_THE_FALLBACK_SEARCHES=empty/3/2/1
+UNRELATED="$T/$FOUR_LEVELS_THE_FALLBACK_SEARCHES/cwd"
+mkdir -p "$UNRELATED"
 
 mkrepo() {
   mkdir -p "$1"
   git -C "$1" init -q -b main >/dev/null 2>&1
-  git -C "$1" config user.email t@t.t
-  git -C "$1" config user.name t
-  git -C "$1" config commit.gpgsign false
+  set_fixture_identity "$1"
   printf 'seed\n' >"$1/README"
   git -C "$1" add README
   git -C "$1" commit -q -m seed
@@ -111,7 +111,6 @@ git config --file "$T/proj/.claude/repo-fleet-hygiene.conf" fleet.repo "$E"
 run_disc "$GLOBAL" "$T/bin/no-ghq" --project-dir "$T/proj"
 assert_eq "project fleet config names a repository" $'repo\t'"$E"$'\t0' "$(rows repo "$E")"
 assert_eq "project fleet config shadows the user-global one" "" "$(rows repo "$C")"
-# shellcheck disable=SC2016
 run_disc "$GLOBAL" "$T/bin/no-ghq" --project-dir '${CLAUDE_PROJECT_DIR}'
 assert_eq "an unexpanded project directory falls to the user-global config" \
   $'repo\t'"$C"$'\t0' "$(rows repo "$C")"
@@ -168,7 +167,6 @@ else
 fi
 
 printf '%s' "$T/opt-root" >"$T/fallback"
-# shellcheck disable=SC2016
 printf '%s' '${user_config.worktree_root}' >"$T/fallback-unset"
 printf '%s' "$T/data" >"$T/data-root"
 run_disc /dev/null "$T/bin/no-ghq" --repo-dir "$B" --fallback-root-file "$T/fallback" \
@@ -201,9 +199,7 @@ OLD_GIT_BIN="$T/old-git-bin"
 mkdir -p "$OLD_GIT_BIN"
 {
   printf '#!/usr/bin/env bash\n'
-  # shellcheck disable=SC2016  # the $@ belongs to the generated stub, not here.
   printf 'case " $* " in *" worktree list "*" -z "*) echo "error: unknown switch z" >&2; exit 129 ;; esac\n'
-  # shellcheck disable=SC2016
   printf 'if [[ "${1:-}" == --version ]]; then echo "git version 2.35.0"; exit 0; fi\n'
   printf 'exec %q "$@"\n' "$(command -v git)"
 } >"$OLD_GIT_BIN/git"
@@ -219,7 +215,6 @@ assert_eq "the old-git failure prints no inventory" "" "$OUT"
 
 mkinputs() {
   mkdir -p "$1"
-  # shellcheck disable=SC2016 # the literal unexpanded token is the point
   printf '%s' '${user_config.worktree_root}' >"$1/worktree-root"
   printf '%s' "$2" >"$1/data-root"
 }
@@ -235,7 +230,6 @@ assert_eq "--remove-input-files: the files were read first" \
 assert_eq "--remove-input-files: input dir removed after success" absent "$(dir_state "$inputs")"
 
 inputs="$T/inputs-no-root"
-# shellcheck disable=SC2016 # the literal unexpanded token is the point
 mkinputs "$inputs" '${CLAUDE_PLUGIN_DATA}'
 run_disc /dev/null "$T/bin/no-ghq" --repo-dir "$B" --fallback-root-file "$inputs/worktree-root" \
   --data-root-file "$inputs/data-root" --remove-input-files
@@ -272,7 +266,6 @@ run_disc /dev/null "$T/bin/no-ghq" --repo-dir "$B" --fallback-root-file "$inputs
 assert_file_exists "without --remove-input-files the input files stay" "$inputs/data-root"
 
 run_zsh_block() {
-  # shellcheck disable=SC2016 # zsh expands the positional parameters
   (cd "$UNRELATED" && HOME="$T/home" GIT_CONFIG_GLOBAL=/dev/null REPO_FLEET_GHQ_BIN="$T/bin/no-ghq" \
     zsh -fc 'bash "$1" --repo-dir "$2" --fallback-root-file "$3/worktree-root" \
       --data-root-file "$3/data-root" --project-dir "$4" --remove-input-files' \
@@ -285,7 +278,6 @@ if command -v zsh >/dev/null 2>&1; then
   assert_exit "zsh: the block exits with the helper's code on success" 0 "$?"
   assert_eq "zsh: no temp directory left after success" absent "$(dir_state "$inputs")"
   inputs="$T/inputs-zsh-no-root"
-  # shellcheck disable=SC2016 # the literal unexpanded token is the point
   mkinputs "$inputs" '${CLAUDE_PLUGIN_DATA}'
   run_zsh_block "$inputs"
   assert_exit "zsh: the block exits with the helper's code on a refusal" 3 "$?"

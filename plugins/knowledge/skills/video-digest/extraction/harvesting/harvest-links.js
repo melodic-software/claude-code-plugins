@@ -3,11 +3,10 @@
 
 const URL_PATTERN =
   /https?:\/\/(?:www\.)?[-a-zA-Z0-9@:%._+~#=]{1,256}\.[a-zA-Z]{2,}\b(?:[-a-zA-Z0-9@:%._+~#?&/=]*)/gi;
+const URL_ORIGIN_PATTERN = /^[^/?#]+\/\/[^/?#]+/;
 const TRAILING_URL_PUNCTUATION_PATTERN = /[),.;]+$/;
 
 /**
- * Extract unique URLs from free text.
- *
  * @param {string} text
  * @returns {string[]}
  */
@@ -18,8 +17,6 @@ export function extractUrlsFromText(text) {
 }
 
 /**
- * Build HarvestedLink entries from a text block.
- *
  * @param {string} text
  * @param {HarvestSource} source
  * @param {object} [meta]
@@ -39,8 +36,6 @@ export function linksFromText(text, source, { context = "", timestampSec = null 
 }
 
 /**
- * Optional heatmap context — null-tolerant, returns empty when absent.
- *
  * @param {object|null} heatmap
  * @returns {{ present: boolean, peakCount: number }}
  */
@@ -49,13 +44,13 @@ export function summarizeHeatmap(heatmap) {
     return { present: false, peakCount: 0 };
   }
 
-  const values = /** @type {Record<string, unknown>} */ (heatmap).values;
+  const values = Array.isArray(heatmap)
+    ? heatmap
+    : /** @type {Record<string, unknown>} */ (heatmap).values;
   return { present: true, peakCount: Array.isArray(values) ? values.length : 0 };
 }
 
 /**
- * Deduplicate harvested links by normalized URL, keeping first occurrence.
- *
  * @param {HarvestedLink[]} links
  * @returns {HarvestedLink[]}
  */
@@ -65,7 +60,7 @@ export function deduplicateHarvestedLinks(links) {
   const unique = [];
 
   for (const link of links) {
-    const key = link.url.toLowerCase();
+    const key = link.url.replace(URL_ORIGIN_PATTERN, (origin) => origin.toLowerCase());
     if (seen.has(key)) continue;
     seen.add(key);
     unique.push(link);
@@ -75,8 +70,6 @@ export function deduplicateHarvestedLinks(links) {
 }
 
 /**
- * Merge metadata-harvested links with on-screen URLs from vision reads.
- *
  * @param {HarvestedLink[]} metadataLinks
  * @param {HarvestedLink[]} onScreenLinks
  * @returns {HarvestedLink[]}

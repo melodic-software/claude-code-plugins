@@ -127,7 +127,6 @@ test('green after one round: fixers, a re-run and the single final verifier (no 
   assert.equal(result.rounds, 1)
   assert.equal(result.stoppedBecause, 'green')
   assert.deepEqual(calls.map(c => c.opts.label), ['run:0', 'fix:1:1', 'fix:1:2', 'run:1', 'verify'])
-  assert.equal(by(calls, 'check:').length, 0)
   assert.equal(result.changes.length, 1)
   assert.equal(result.changes[0].failuresBefore, 2)
   assert.equal(result.changes[0].failuresAfter, 0)
@@ -264,15 +263,14 @@ test('a fixer that throws twice is null; one that throws once is retried', async
 test('every fixer returning null still re-runs and the no-progress stop catches it', async () => {
   const stuck = red(fail('a.test.js', 2))
   const { result, calls } = await run({ command: 'npm test' }, makeReply([stuck], { 'fix:1:1': null, 'fix:2:1': null }))
-  assert.equal(by(calls, 'check:').length, 0)
+  assert.deepEqual(calls.map(c => c.opts.label), ['run:0', 'fix:1:1', 'run:1', 'fix:2:1', 'run:2', 'verify:weakening'])
   assert.equal(result.stoppedBecause, 'no-progress')
   assert.deepEqual(result.stalledRootCauses, [])
 })
 
 test('a null fixer before a green re-run still gets the final verifier', async () => {
   const { result, calls } = await run({ command: 'x' }, makeReply([red(fail('a.test.js')), GREEN], { 'fix:1:1': null }))
-  assert.equal(one(calls, 'check:1'), undefined)
-  assert.ok(one(calls, 'verify'))
+  assert.deepEqual(calls.map(c => c.opts.label), ['run:0', 'fix:1:1', 'run:1', 'verify'])
   assert.equal(result.green, true)
 })
 
@@ -358,13 +356,15 @@ test('a group with no file in scope is not dispatched, and a round with none sto
 })
 
 test('a fixer that needs an editable in-scope file gets it next round without a re-run', async () => {
-  const runs = [red([...fail('test/a.test.js')]), GREEN]
-  const ask = { status: 'out-of-scope', rootCause: 'bug in src/a.js', filesChanged: [], outsideFile: 'src/a.js' }
-  const { result, calls } = await run({ command: 'x' }, makeReply(runs, { 'fix:1:1': ask }))
-  assert.deepEqual(calls.map(c => c.opts.label), ['run:0', 'fix:1:1', 'git:1', 'fix:2:1', 'run:2', 'verify'])
-  assert.deepEqual(allowed(one(calls, 'fix:2:1').prompt), ['src/a.js', 'test/a.test.js'])
-  assert.deepEqual(result.changes[0].widened, ['src/a.js'])
-  assert.equal(result.green, true)
+  const runs = [{ ...red([...fail('test/a.test.js')]), root: '/srv/repo' }, GREEN]
+  for (const outsideFile of ['src/a.js', '/srv/repo/src/a.js']) {
+    const ask = { status: 'out-of-scope', rootCause: 'bug in src/a.js', filesChanged: [], outsideFile }
+    const { result, calls } = await run({ command: 'x' }, makeReply(runs, { 'fix:1:1': ask }))
+    assert.deepEqual(calls.map(c => c.opts.label), ['run:0', 'fix:1:1', 'git:1', 'fix:2:1', 'run:2', 'verify'])
+    assert.deepEqual(allowed(one(calls, 'fix:2:1').prompt), ['src/a.js', 'test/a.test.js'])
+    assert.deepEqual(result.changes[0].widened, ['src/a.js'])
+    assert.equal(result.green, true)
+  }
 })
 
 test('a requested file that is out of scope, protected or unsafe stops the run', async () => {
@@ -408,8 +408,8 @@ test('protected paths match case-insensitively and cover hook, manifest and venv
 })
 
 test('an absolute filesChanged path under the runner\'s repository root counts as relative to it', async () => {
-  const runs = TWO_FILES.map(r => ({ ...r, root: '/home/u/repo' }))
-  const abs = { status: 'fixed', rootCause: 'r', filesChanged: ['/home/u/repo/a.test.js'] }
+  const runs = TWO_FILES.map(r => ({ ...r, root: '/srv/repo' }))
+  const abs = { status: 'fixed', rootCause: 'r', filesChanged: ['/srv/repo/a.test.js'] }
   const { result } = await run({ command: 'x' }, makeReply(runs, { 'fix:1:1': abs }))
   assert.deepEqual(result.changes[0].fixers[0].filesChanged, ['a.test.js'])
   assert.deepEqual(result.changes[0].fixers[0].strayEdits, [])
@@ -417,8 +417,8 @@ test('an absolute filesChanged path under the runner\'s repository root counts a
 })
 
 test('an absolute filesChanged path in another checkout stays a stray edit', async () => {
-  const runs = TWO_FILES.map(r => ({ ...r, root: '/home/u/repo' }))
-  const abs = { status: 'fixed', rootCause: 'r', filesChanged: ['/home/u/other/a.test.js'] }
+  const runs = TWO_FILES.map(r => ({ ...r, root: '/srv/repo' }))
+  const abs = { status: 'fixed', rootCause: 'r', filesChanged: ['/srv/other/a.test.js'] }
   const { result } = await run({ command: 'x' }, makeReply(runs, { 'fix:1:1': abs }))
   assert.equal(result.stoppedBecause, 'outside-edit')
 })
@@ -502,8 +502,7 @@ test('the final verifier\'s tree is judged too', async () => {
 test('re-run still checks the tree when every fixer reports no changed file', async () => {
   const none = { status: 'not-fixed', rootCause: 'r', filesChanged: [] }
   const { calls } = await run({ command: 'x', maxRounds: 1 }, makeReply(TWO_FILES, { 'fix:1:1': none, 'fix:1:2': none }))
-  assert.ok(one(calls, 'run:1'))
-  assert.equal(one(calls, 'check:1'), undefined)
+  assert.deepEqual(calls.map(c => c.opts.label), ['run:0', 'fix:1:1', 'fix:1:2', 'run:1', 'verify'])
 })
 
 test('a red first run with no commit id stops before any fixer', async () => {

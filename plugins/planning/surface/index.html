@@ -109,16 +109,14 @@ header.top{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;border-botto
 .cline.old #clText{color:var(--faint)}
 .wline{flex:0 1 auto;white-space:normal;overflow-wrap:anywhere;overflow:visible;text-overflow:clip}
 .notice{display:flex;gap:8px;align-items:center;margin-left:auto;border:1px solid var(--chg);background:var(--chg-soft);border-radius:6px;padding:3px 8px;max-width:55%;white-space:nowrap}
-.notice[hidden]{display:none}
 .notice span{overflow:hidden;text-overflow:ellipsis}
 #reBanner{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px}
-#reBanner[hidden],#oldServer[hidden],.ntoast[hidden],.ctx[hidden],.handoff[hidden]{display:none}
+.notice[hidden],.cons[hidden],.nfull[hidden],#reBanner[hidden],#oldServer[hidden],.ntoast[hidden],.ctx[hidden],.handoff[hidden]{display:none}
 #ledgerLine.synced{border-color:var(--line-strong);color:var(--muted);background:var(--panel)}
 .ctx{font:500 12.5px/1 var(--mono);font-variant-numeric:tabular-nums;padding:6px 10px;border-radius:999px;border:1px solid var(--accent);color:var(--link);background:var(--accent-soft);white-space:nowrap}
 abbr.term{text-decoration:underline dotted;text-underline-offset:2px;cursor:help}
 dl.terms{margin:8px 0}dl.terms dt{font-weight:600;margin-top:8px}dl.terms dd{margin:2px 0 0}
 .cons{margin-top:6px;font-size:13.5px;overflow-wrap:anywhere}
-.cons[hidden]{display:none}
 .cons summary{cursor:pointer;font-weight:600;color:var(--muted)}
 .cons ul,.cons ol{margin:4px 0 0;padding-left:20px}
 .cons li > b{font:600 12.5px var(--mono);margin-right:6px}
@@ -657,6 +655,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
   const NOTE_FOLD_AT = 5;
   const trunc = (s, n) => { s = String(s || ""); return s.length > n ? s.slice(0, n - 1) + "..." : s; };
   const LABEL = {open: "Open", accept: "Accepted", hedged: "Hedged", alt: "Alternative", own: "Own answer", defer: "Deferred", wait: "Pending research", need: "Needs your answer", sup: "Superseded", arch: "Archived", prop: "Proposed"};
+  const decisionLabel = d => (LABEL[d.decision] || "") + (d.decision === "alt" ? " (" + d.alt + ")" : "");
   const DEC = new Set(["accept", "alt", "own", "defer", "hedged", "reopen"]);
   const SUMMARY = "__summary";
   const DEFAULTS = {shortcuts: true, undoSeconds: 5, checkpoint: 0, density: "compact", minText: 14, displayName: "You", waitTimeout: 90, staleDepth: "direct", port: 0, openBrowser: true, leaseTimeout: 600, settleQuiet: 10, settleBurst: 30, readingWindow: 180, frontierLock: "confirm", requireDepends: false, orderThreshold: 25};
@@ -694,7 +693,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     listener: {state: "idle"}, online: false, session: "", sel: null, pick: new Set(), busy: false, toast: "", toastBad: false,
     view: "groups", filter: "all", search: "", fly: null, pinned: null, railHidden: false, vtab: null, api: 1, settings: {}, watchSeq: 0, stateAt: 0,
     instance: "", restarted: false, finished: null, need: null, actKeys: null,
-    armed: null, snap: {}, conflict: null, undo: null, propEdit: null, propDraft: null, propMsg: null, revs: null, loaded: false, replies: {}, noteSeen: 0, noteToast: "", noteQueued: [], noteOpen: new Set(), moreShut: new Set(), liteOpen: new Set(), hiddenBase: null, vfiles: {}, gal: {a: null, b: null, on: false}};
+    armed: null, snap: {}, conflict: null, undo: null, propEdit: null, propDraft: null, propMsg: null, revs: null, loaded: false, replies: {}, noteSeen: 0, noteToast: "", noteQueued: [], actNew: new Set(), noteOpen: new Set(), moreShut: new Set(), liteOpen: new Set(), hiddenBase: null, vfiles: {}, gal: {a: null, b: null, on: false}};
   let Q = {};
 
   const storeGet = (name, d) => { try { const v = localStorage.getItem("iv2:" + name); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
@@ -916,7 +915,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
   }
   const waitingReply = q => events().some(e => e.id === q.id && (e.kind === "ask" || e.kind === "rephrase") && !e.withdrawn && !answered(q, e.seq));
   const afterText = h => h.kind === "revise" ? "Revised after your answer - review" : "Replied after your answer " + fmtT(h.at);
-  const answerLine = q => { const d = counted(q); return d ? "You answered " + LABEL[d.decision] + (d.decision === "alt" ? " (" + d.alt + ")" : "") + " at " + fmtT(d.updatedAt) : ""; };
+  const answerLine = q => { const d = counted(q); return d ? "You answered " + decisionLabel(d) + " at " + fmtT(d.updatedAt) : ""; };
   const needsYou = q => (isOpen(stateOf(q)) && !upLock(q).length) || isStale(q) || (live(q) && (unansweredReply(q) || !!afterAnswer(q)));
   const parentMet = p => { const st = stateOf(Q[p]); return isAnswered(st) || st === "arch"; };
   const blocked = q => stateOf(q) === "need" || upOf(q).some(p => !parentMet(p));
@@ -949,7 +948,6 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
   const basisLabel = q => { const m = String(q.basis || "").match(/^\s*(?:basis\s*:\s*)?\**(verified|judgment)\b|(?:^|[.!?;(\n]|\s-)\s*\**(?:basis\s*:\s*)?(verified|judgment)\**(?:\s*:[^\n]*)?[.)]*\s*$/i); return m ? (m[1] || m[2]).toLowerCase() : ""; };
   const withheld = q => Object.is(q.withheld, true);
   const lightningOn = () => (S.doc.meta || {}).style === "lightning";
-  /** The lightning card's summary: the answer in a few words, its basis, the other options' letters and the labeled lines. */
   function liteHtml(q){
     const L = QuestionShape.lightning(q);
     let line = (L.major ? '<span class="lite-major">(major)</span> ' : "") + "<b>" + esc(L.status === "rec" ? L.rec : L.status === "withheld" ? "Withheld" : "No recommendation") + "</b>";
@@ -1451,7 +1449,6 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     const a = S.armed;
     return a ? cs.find(c => c.kind === a.kind && (c.alt ?? null) === a.alt && !!c.re === a.re && !!c.wn === !!a.wn && !!c.who === !!a.who) : undefined;
   }
-  /** A proposed question's detail: head, card and thread; key is the card without its edit box's text. */
   function proposalParts(q){
     const g = groupById(q.group), from = (q.proposed || {}).fromSeq, edit = S.propEdit === q.id, msg = S.propMsg && S.propMsg.id === q.id ? S.propMsg.text : "";
     const head = '<div class="dhead"><div class="dids"><b>' + esc(q.id) + "</b><span>" + esc(roundLabel(q)) + "</span>" + groupSpan(q, g) + '<span class="chip s-prop">' + LABEL.prop + "</span></div></div>";
@@ -1598,10 +1595,10 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     let curHtml = was
       ? '<span class="aside-why" id="reconfirm">Needs your reconfirmation: Claude revised the recommendation after you chose ' + LABEL[d.decision] + ". You accepted: <q>" + esc(trunc(was, 120)) + "</q>" + (d.text ? ", with the note <q>" + esc(trunc(d.text, 80)) + "</q>" : "") + ". It no longer counts until you accept again.</span>" + (off ? "" : '<button class="act primary" data-again="1">Answer again</button>')
       : d && d.decision && d.aside
-      ? '<span class="aside-why">Claude set your earlier answer (' + LABEL[d.decision] + (d.decision === "alt" ? " (" + esc(d.alt) + ")" : "") + (d.text ? ": <q>" + esc(trunc(d.text, 80)) + "</q>" : "") + ") aside" +
+      ? '<span class="aside-why">Claude set your earlier answer (' + esc(decisionLabel(d)) + (d.text ? ": <q>" + esc(trunc(d.text, 80)) + "</q>" : "") + ") aside" +
         (st === "need" ? " because it needs your decision." : ". It no longer counts.") + "</span>" + (off ? "" : '<button class="act primary" data-again="1">Answer again</button>')
       : d && d.decision
-      ? '<span class="chip s-' + esc(d.decision) + '">' + LABEL[d.decision] + (d.decision === "alt" ? " (" + esc(d.alt) + ")" : "") + "</span>" +
+      ? '<span class="chip s-' + esc(d.decision) + '">' + esc(decisionLabel(d)) + "</span>" +
         '<span class="when">' + esc(fmt(d.updatedAt)) + (d.src === "terminal" ? ", in the terminal" : "") + "</span>" + (d.src === "page" && d.seq ? receipts(d.seq) : "") +
         (st === "wait" ? '<span class="kbd">Counts once Claude\'s research on ' + esc(q.id) + " returns.</span>" : "")
       : '<span class="kbd">No decision yet.' + (setting("shortcuts") ? " Number keys pick; Ctrl+Enter saves." : " Ctrl+Enter saves.") + "</span>" + (last ? receipts(last) : "");
@@ -1806,7 +1803,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     const ta = $("offText"); if (ta && document.activeElement !== ta && ta.value !== (S.offDraft || "")) ta.value = S.offDraft || "";
     const answered = l.filter(q => isAnswered(stateOf(q)));
     h = !answered.length ? "" : '<section class="blk"><h4>Decisions</h4><div class="sumwrap"><table class="sum"><thead><tr><th>Question</th><th>Decision</th><th>Decided</th></tr></thead><tbody>' +
-      answered.map(q => { const d = decisionOf(q) || {}, [what, note] = decidedText(q, d); return "<tr><td>" + refHtml(q.id) + '</td><td class="dec">' + esc(LABEL[d.decision] || "") + (d.decision === "alt" ? " (" + esc(d.alt) + ")" : "") + (d.src === "terminal" ? ", terminal" : "") + "</td><td>" + esc(trunc(what, 200)) + (note ? '<span class="kbd">Note: ' + esc(trunc(note, 160)) + "</span>" : "") + "</td></tr>"; }).join("") +
+      answered.map(q => { const d = decisionOf(q) || {}, [what, note] = decidedText(q, d); return "<tr><td>" + refHtml(q.id) + '</td><td class="dec">' + esc(decisionLabel(d)) + (d.src === "terminal" ? ", terminal" : "") + "</td><td>" + esc(trunc(what, 200)) + (note ? '<span class="kbd">Note: ' + esc(trunc(note, 160)) + "</span>" : "") + "</td></tr>"; }).join("") +
       "</tbody></table></div></section>";
     const le = looseEnds();
     h += '<section class="blk"><h4>Loose ends</h4>' + (le.length ? '<ul class="loose">' + le.map(x => "<li>" + x + "</li>").join("") + "</ul>" : '<p class="empty">None.</p>') + "</section>";
@@ -1933,14 +1930,15 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
   }
   const linkIds = e => { const w = new Set(String(e.text).split(/\W+/)); return (e.ids || []).filter(id => Q[id] && !w.has(id)); };
   function renderActivity(body){
-    const un = new Set(unseenActs().map(actKey)), list = acts().slice().reverse(), need = list.filter(needsAct), log = list.filter(e => !needsAct(e));
+    const fresh = unseenActs(); if (fresh.length) S.actNew = new Set(fresh.map(actKey));
+    const un = S.actNew, list = acts().slice().reverse(), need = list.filter(needsAct), log = list.filter(e => !needsAct(e));
     const rows = es => '<ol class="act-list">' + es.map(e => '<li class="' + (un.has(actKey(e)) ? "unseen" : "") + '"><div class="hl"><time>' + esc(fmt(e.at)) + "</time>" + (un.has(actKey(e)) ? '<span class="kbd">new</span>' : "") + "</div><div>" + lineHtml(e.text) + "</div>" +
       (linkIds(e).length ? '<div class="links">' + linkIds(e).map(refHtml).join(" ") + "</div>" : "") + (e.notes ? '<div><button type="button" class="ref" data-panel="notes">Notes</button></div>' : "") + "</li>").join("") + "</ol>";
     const open = body.querySelector("#actLog") ? body.querySelector("#actLog").open : false;
     body.innerHTML = '<div class="fscope">What Claude did, newest first. Question ids open the question.</div>' +
       '<h4 class="act-h" id="actNeeds">Needs you (' + need.length + ")</h4>" + (need.length ? rows(need) : '<p class="empty">Nothing needs you.</p>') +
       (log.length ? '<details id="actLog"' + (open ? " open" : "") + '><summary>Log (' + log.length + ")</summary>" + rows(log) + "</details>" : "");
-    if (un.size) { markSeen(); renderHeader(); renderRail(); }
+    if (fresh.length) { markSeen(); renderHeader(); renderRail(); }
   }
   const noteToastText = () => S.noteToast + (S.noteQueued.some(s => !isHandled(s)) ? queued() : "");
   function renderNotes(body){
@@ -2002,7 +2000,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     $("keysBody").innerHTML = KEYS.map(([k, t]) => "<kbd>" + esc(k) + "</kbd><span>" + esc(t) + "</span>").join("");
     $("keysDlg").showModal();
   }
-  function showFly(p){ if (p !== "notes") { S.noteToast = ""; S.noteQueued = []; } S.fly = p; lsSet("fly", p); renderFly(); renderHeader(); }
+  function showFly(p){ if (p !== "activity") S.actNew = new Set(); if (p !== "notes") { S.noteToast = ""; S.noteQueued = []; } S.fly = p; lsSet("fly", p); renderFly(); renderHeader(); }
   const openPanel = p => showFly(S.fly === p ? null : p);
   function focusHead(){ const h = $("qhead"); if (h) { h.tabIndex = -1; h.focus(); } }
 
@@ -2035,7 +2033,6 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
   $("fsView").addEventListener("pointermove", e => { if (!FS.drag) return; FS.x = e.clientX - FS.drag.x; FS.y = e.clientY - FS.drag.y; fsApply(); });
   $("fsView").addEventListener("pointerup", () => { FS.drag = null; $("fsView").classList.remove("drag"); });
 
-  /** The header's System, Light and Dark toggle is the page's only theme choice. Nothing stores it, so a reload opens on System. */
   function setTheme(choice){
     if (choice === "system") document.documentElement.removeAttribute("data-theme");
     else if (choice === "light" || choice === "dark") document.documentElement.setAttribute("data-theme", choice);
@@ -2180,7 +2177,6 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     alts.forEach(a => { if (new RegExp("(?:^|[\\s,;])\\(" + reEsc(a.key) + "\\)", "i").test(t)) hits.set(a.key, {label: "(" + a.key + ")", kind: "alt", alt: a.key}); });
     return hits.size === 1 ? [...hits.values()][0] : null;
   }
-  /** Opens the shared dialog and resolves to "ok", "alt", "cancel" or, after Escape, "". */
   function askDlg({title, body, ok, alt, focus = "dlgCancel"}){
     const dlg = $("dlg"), other = $("dlgAlt");
     $("dlgTitle").textContent = title; $("dlgBody").innerHTML = body;
@@ -2717,8 +2713,6 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     e.preventDefault(); e.stopPropagation(); showFly(all[j].dataset.panel);
     const sel = document.querySelector('#tabs [role="tab"][aria-selected="true"]'); if (sel) sel.focus();
   }, true);
-  /** Ctrl or Cmd + Enter: send the Notes panel's note from there, else save the armed choice (with Shift, ask Claude);
-   *  never behind a dialog or a full-screen visual. */
   function ctrlEnter(target, shift){
     if (dialogOpen() || !$("fs").hidden) return;
     if (target.id === "rv-comment-text") sendNote();
@@ -2727,7 +2721,6 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     else if (shift) { if ($("note").value.trim()) send("ask"); else toast("Write your question in the note first.", true); }
     else submitArmed();
   }
-  /** Escape in a note box: close a full-screen visual first, else leave the box and keep its draft. */
   const dialogOpen = () => !!document.querySelector("dialog[open]");
   function escText(ta){ if (!$("fs").hidden) fsClose(); else ta.blur(); }
   document.addEventListener("keydown", e => {

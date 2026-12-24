@@ -117,7 +117,6 @@ assert_contains "invalid value falls to the default" "$out" "Throttle active: no
 assert_contains "invalid value is named" "$out" "docs/conventions/code-tidying.yaml tidy_max_open: 0 is not valid"
 
 repo="$(new_repo bound team/rules)"
-# shellcheck disable=SC2016 # literal backticks: the pointer line's grammar.
 printf '<!-- BEGIN GENERATED: convention-home -->\nConventions live in `team/rules`.\n<!-- END GENERATED: convention-home -->\n' >"$repo/AGENTS.md"
 printf 'tidy_max_open: 1\n' >"$repo/team/rules/code-tidying.yaml"
 out="$(run_at "$repo" count1)"

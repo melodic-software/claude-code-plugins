@@ -1,37 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/checks/Test-WingetUpgrades.ps1.
-
-.DESCRIPTION
-Pins the Batch 1 hotfix landing:
-
-1. The check reads upgrades via the Get-WingetPackageUpdate lib wrapper.
-   The wrapper returns a tuple @{ upgrades; error } (new contract). The
-   module path calls Get-WinGetPackage | Where IsUpdateAvailable (the
-   previous Get-WinGetPackageUpdate cmdlet does not exist).
-
-2. KEV correlation is ID-based. Matching on display-name substrings was
-   flagging "Windows Subsystem for Linux" against every Microsoft/Windows
-   CVE -- 170 false positives. The fix matches on the winget Id
-   (case-insensitive "<vendor>.<product>$" or prefix).
-
-3. Wrapper returning upgrades=$null surfaces the specific wrapper error
-   (not a generic "winget not available").
-
-4. The check forwards its -LogPath to Get-CisaKevCache so the CISA fetch
-   lands in the run's egress audit trail (urls_called).
-
-5. A KEV match is name-only (the feed carries no affected-version range), so it
-   reports WARN with the CVE list, never CRIT, and the summary counts distinct
-   upgrades separately from matched CVE rows.
-
-6. A KEV gap with upgrades pending (fetch failed with no cache, empty feed,
-   lookup threw) reports UNKNOWN with ran_successfully false, never a
-   count-only severity; a stale fallback list keeps its severity but is named
-   in the summary, notes and detail.kev_cache_state.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-WingetUpgrades' `
@@ -40,7 +8,7 @@ BeforeAll {
 
     Mock Get-WingetLockedPackage { @{ locked = @{}; errors = @() } }
 
-    function New-UpgradeRecord {
+    function Build-UpgradeRecord {
         param(
             [string] $Name = 'Some App',
             [string] $Id = 'Some.App',
@@ -57,7 +25,7 @@ BeforeAll {
         }
     }
 
-    function New-WingetResult {
+    function Build-WingetResult {
         param(
             [object[]] $Upgrades = @(),
             [string] $ErrorMessage = $null
@@ -65,7 +33,18 @@ BeforeAll {
         return @{ upgrades = $Upgrades; error = $ErrorMessage }
     }
 
-    function New-KevRecord {
+    $script:FifteenBehind = {
+        Build-WingetResult -Upgrades @(1..15 | ForEach-Object { Build-UpgradeRecord -Name "App$_" -Id "Pub.App$_" })
+    }
+
+    function Build-LockResult {
+        param([int] $Count, [string] $Basis, $Lock = $null)
+        $locked = @{}
+        1..$Count | ForEach-Object { $locked["pub.app$_"] = @{ basis = $Basis; lock = $Lock } }
+        return @{ locked = $locked; errors = @() }
+    }
+
+    function Build-KevRecord {
         param(
             [string] $CveId = 'CVE-2025-00001',
             [string] $VendorProject = 'Mock',
@@ -78,9 +57,10 @@ BeforeAll {
         }
     }
 
-    function New-KevCache {
+    function Build-KevCache {
         param(
-            [object[]] $Vulnerabilities = @(New-KevRecord -CveId 'CVE-2000-0000' -VendorProject 'Unrelated' -Product 'Thing'),
+            [object[]] $Vulnerabilities = @(
+                Build-KevRecord -CveId 'CVE-2000-0000' -VendorProject 'Unrelated' -Product 'Thing'),
             [string] $State = 'fresh',
             $AgeDays = 1,
             [string] $FetchError = $null
@@ -96,8 +76,8 @@ BeforeAll {
 
 Describe 'Test-WingetUpgrades -- baseline' -Tag 'check' {
     BeforeAll {
-        Mock Get-WingetPackageUpdate { New-WingetResult -Upgrades @() }
-        Mock Get-CisaKevCache { New-KevCache }
+        Mock Get-WingetPackageUpdate { Build-WingetResult -Upgrades @() }
+        Mock Get-CisaKevCache { Build-KevCache }
     }
 
     It 'emits a schema-valid CheckResult' {
@@ -115,12 +95,12 @@ Describe 'Test-WingetUpgrades -- baseline' -Tag 'check' {
 Describe 'Test-WingetUpgrades -- upgrade count severity' -Tag 'check' {
     It 'reports INFO for a small number of upgrades' {
         Mock Get-WingetPackageUpdate {
-            New-WingetResult -Upgrades @(
-                New-UpgradeRecord -Name 'Git' -Id 'Git.Git'
-                New-UpgradeRecord -Name 'Node' -Id 'OpenJS.NodeJS'
+            Build-WingetResult -Upgrades @(
+                Build-UpgradeRecord -Name 'Git' -Id 'Git.Git'
+                Build-UpgradeRecord -Name 'Node' -Id 'OpenJS.NodeJS'
             )
         }
-        Mock Get-CisaKevCache { New-KevCache }
+        Mock Get-CisaKevCache { Build-KevCache }
 
         $result = Invoke-WingetUpgradesAsObject
         $result.severity | Should -Be 'INFO'
@@ -128,13 +108,8 @@ Describe 'Test-WingetUpgrades -- upgrade count severity' -Tag 'check' {
     }
 
     It 'reports WARN when more than 10 apps are behind' {
-        Mock Get-WingetPackageUpdate {
-            $upgrades = 1..15 | ForEach-Object {
-                New-UpgradeRecord -Name "App$_" -Id "Pub.App$_"
-            }
-            New-WingetResult -Upgrades @($upgrades)
-        }
-        Mock Get-CisaKevCache { New-KevCache }
+        Mock Get-WingetPackageUpdate $script:FifteenBehind
+        Mock Get-CisaKevCache { Build-KevCache }
 
         $result = Invoke-WingetUpgradesAsObject
         $result.severity | Should -Be 'WARN'
@@ -143,19 +118,12 @@ Describe 'Test-WingetUpgrades -- upgrade count severity' -Tag 'check' {
 
 Describe 'Test-WingetUpgrades -- pinned and locked packages' -Tag 'check' {
     BeforeAll {
-        Mock Get-CisaKevCache { New-KevCache }
-        $script:FifteenBehind = {
-            New-WingetResult -Upgrades @(1..15 | ForEach-Object { New-UpgradeRecord -Name "App$_" -Id "Pub.App$_" })
-        }
+        Mock Get-CisaKevCache { Build-KevCache }
     }
 
     It 'leaves 12 pinned packages out of the count, so 3 behind is INFO' {
         Mock Get-WingetPackageUpdate $script:FifteenBehind
-        Mock Get-WingetLockedPackage {
-            $locked = @{}
-            1..12 | ForEach-Object { $locked["pub.app$_"] = @{ basis = 'winget pin (Pinning)'; lock = $null } }
-            @{ locked = $locked; errors = @() }
-        }
+        Mock Get-WingetLockedPackage { Build-LockResult -Count 12 -Basis 'winget pin (Pinning)' }
 
         $result = Invoke-WingetUpgradesAsObject
         { Assert-CheckResult $result } | Should -Not -Throw
@@ -164,16 +132,13 @@ Describe 'Test-WingetUpgrades -- pinned and locked packages' -Tag 'check' {
         $result.detail.held_count | Should -Be 12
         @($result.detail.upgrades).id | Should -Be @('Pub.App13', 'Pub.App14', 'Pub.App15')
         $result.detail.held_upgrades[0].held_by | Should -Be 'winget pin (Pinning)'
-        $result.summary | Should -Be '3 apps behind on winget upgrades. 12 held by a winget pin or version lock, not counted.'
+        $result.summary |
+            Should -Be '3 apps behind on winget upgrades. 12 held by a winget pin or version lock, not counted.'
     }
 
     It 'reports INFO when every upgrade is held' {
         Mock Get-WingetPackageUpdate $script:FifteenBehind
-        Mock Get-WingetLockedPackage {
-            $locked = @{}
-            1..15 | ForEach-Object { $locked["pub.app$_"] = @{ basis = 'lock 1.0 in user-packages.json'; lock = '1.0' } }
-            @{ locked = $locked; errors = @() }
-        }
+        Mock Get-WingetLockedPackage { Build-LockResult -Count 15 -Basis 'lock 1.0 in user-packages.json' -Lock '1.0' }
 
         $result = Invoke-WingetUpgradesAsObject
         $result.severity | Should -Be 'INFO'
@@ -183,11 +148,7 @@ Describe 'Test-WingetUpgrades -- pinned and locked packages' -Tag 'check' {
 
     It 'counts a locked package a sync left below its lock' {
         Mock Get-WingetPackageUpdate $script:FifteenBehind
-        Mock Get-WingetLockedPackage {
-            $locked = @{}
-            1..15 | ForEach-Object { $locked["pub.app$_"] = @{ basis = 'lock 2.0 in user-packages.json'; lock = '2.0' } }
-            @{ locked = $locked; errors = @() }
-        }
+        Mock Get-WingetLockedPackage { Build-LockResult -Count 15 -Basis 'lock 2.0 in user-packages.json' -Lock '2.0' }
 
         $result = Invoke-WingetUpgradesAsObject
         $result.severity | Should -Be 'WARN'
@@ -197,11 +158,14 @@ Describe 'Test-WingetUpgrades -- pinned and locked packages' -Tag 'check' {
 
     It 'still WARNs on a KEV name-match for a pinned package' {
         Mock Get-WingetPackageUpdate {
-            New-WingetResult -Upgrades @(New-UpgradeRecord -Name 'Mock App' -Id 'Mock.App')
+            Build-WingetResult -Upgrades @(Build-UpgradeRecord -Name 'Mock App' -Id 'Mock.App')
         }
-        Mock Get-WingetLockedPackage { @{ locked = @{ 'mock.app' = @{ basis = 'winget pin (Pinning)'; lock = $null } }; errors = @() } }
+        Mock Get-WingetLockedPackage {
+            @{ locked = @{ 'mock.app' = @{ basis = 'winget pin (Pinning)'; lock = $null } }; errors = @() }
+        }
         Mock Get-CisaKevCache {
-            New-KevCache -Vulnerabilities @(New-KevRecord -CveId 'CVE-2025-12345' -VendorProject 'Mock' -Product 'App')
+            Build-KevCache `
+                -Vulnerabilities @(Build-KevRecord -CveId 'CVE-2025-12345' -VendorProject 'Mock' -Product 'App')
         }
 
         $result = Invoke-WingetUpgradesAsObject
@@ -210,7 +174,7 @@ Describe 'Test-WingetUpgrades -- pinned and locked packages' -Tag 'check' {
         $result.detail.held_count | Should -Be 1
     }
 
-    It 'counts every upgrade, says why, and leaves upgrades_count out of the trend when pin and lock data cannot be read' {
+    It 'counts every upgrade and leaves upgrades_count out of the trend when pin and lock data cannot be read' {
         Mock Get-WingetPackageUpdate $script:FifteenBehind
         Mock Get-WingetLockedPackage { @{ locked = @{}; errors = @('winget pin list failed: exit code 5') } }
 
@@ -224,7 +188,9 @@ Describe 'Test-WingetUpgrades -- pinned and locked packages' -Tag 'check' {
 
     It 'keeps the other holds when one upgrade cannot be judged' {
         Mock Get-WingetPackageUpdate $script:FifteenBehind
-        Mock Get-WingetLockedPackage { @{ locked = @{ 'pub.app1' = @{ basis = 'winget pin (Pinning)'; lock = $null } }; errors = @() } }
+        Mock Get-WingetLockedPackage {
+            @{ locked = @{ 'pub.app1' = @{ basis = 'winget pin (Pinning)'; lock = $null } }; errors = @() }
+        }
         Mock Get-WingetLockBasis { 'winget pin (Pinning)' } -ParameterFilter { $Upgrade.id -ne 'Pub.App2' }
         Mock Get-WingetLockBasis { throw 'bad record' } -ParameterFilter { $Upgrade.id -eq 'Pub.App2' }
 
@@ -237,21 +203,41 @@ Describe 'Test-WingetUpgrades -- pinned and locked packages' -Tag 'check' {
 
     It 'counts only unheld upgrades in the summary when the KEV list is unusable' {
         Mock Get-WingetPackageUpdate $script:FifteenBehind
-        Mock Get-WingetLockedPackage {
-            $locked = @{}
-            1..12 | ForEach-Object { $locked["pub.app$_"] = @{ basis = 'winget pin (Pinning)'; lock = $null } }
-            @{ locked = $locked; errors = @() }
+        Mock Get-WingetLockedPackage { Build-LockResult -Count 12 -Basis 'winget pin (Pinning)' }
+        Mock Get-CisaKevCache {
+            Build-KevCache -Vulnerabilities @() -State 'unavailable' -AgeDays $null -FetchError 'timeout'
         }
-        Mock Get-CisaKevCache { New-KevCache -Vulnerabilities @() -State 'unavailable' -AgeDays $null -FetchError 'timeout' }
 
         $result = Invoke-WingetUpgradesAsObject
         $result.severity | Should -Be 'UNKNOWN'
         $result.detail.upgrades_count | Should -Be 3
-        $result.summary | Should -Match '^3 apps behind on winget upgrades; .* 12 held by a winget pin or version lock, not counted\.$'
+        $result.summary |
+            Should -Match ('^3 apps behind on winget upgrades; ' +
+                '.* 12 held by a winget pin or version lock, not counted\.$')
+    }
+
+    It 'names an upgrade id winget truncated and <Case>' -ForEach @(
+        @{ Case = 'keeps the count when nothing is held'; Held = @(); Count = 1 }
+        @{ Case = 'keeps the count when no held id starts like it'; Held = @('vendor.other'); Count = 1 }
+        @{ Case = 'leaves out the count when a held id starts like it'; Held = @('vendor.longproduct'); Count = $null }
+    ) {
+        $heldEntries = @{}
+        $Held | ForEach-Object { $heldEntries[$_] = @{ basis = 'winget pin (Pinning)'; lock = $null } }
+        Mock Get-WingetLockedPackage { @{ locked = $heldEntries; errors = @() } }
+        Mock Get-WingetPackageUpdate {
+            Build-WingetResult -Upgrades @(Build-UpgradeRecord -Name 'Cut' -Id "Vendor.LongProd$([char]0x2026)")
+        }
+
+        $result = Invoke-WingetUpgradesAsObject
+        $result.severity | Should -Be 'INFO'
+        $result.notes | Should -BeLike "*truncated by winget*Vendor.LongProd$([char]0x2026)*"
+        $result.notes | Should -Not -Match 'data not read'
+        $result.notes -match 'may hold' | Should -Be ($null -eq $Count)
+        $result.detail.upgrades_count | Should -Be $Count
     }
 
     It 'passes -LockFile through to the lock lookup' {
-        Mock Get-WingetPackageUpdate { New-WingetResult -Upgrades @(New-UpgradeRecord) }
+        Mock Get-WingetPackageUpdate { Build-WingetResult -Upgrades @(Build-UpgradeRecord) }
 
         $result = ConvertFrom-CheckOutput (& $script:ScriptPath -LockFile 'C:\locks\user-packages.json')
 
@@ -267,14 +253,14 @@ Describe 'Test-WingetUpgrades -- pinned and locked packages' -Tag 'check' {
 Describe 'Test-WingetUpgrades -- CISA KEV correlation (ID-based match)' -Tag 'check' {
     It 'WARNs, never CRITs, on a single name-only ID match, listing the CVE' {
         Mock Get-WingetPackageUpdate {
-            New-WingetResult -Upgrades @(
-                New-UpgradeRecord -Name 'Mock App' -Id 'Mock.App'
-                New-UpgradeRecord -Name 'Other' -Id 'Other.Other'
+            Build-WingetResult -Upgrades @(
+                Build-UpgradeRecord -Name 'Mock App' -Id 'Mock.App'
+                Build-UpgradeRecord -Name 'Other' -Id 'Other.Other'
             )
         }
         Mock Get-CisaKevCache {
-            New-KevCache -Vulnerabilities @(
-                New-KevRecord -CveId 'CVE-2025-12345' -VendorProject 'Mock' -Product 'App'
+            Build-KevCache -Vulnerabilities @(
+                Build-KevRecord -CveId 'CVE-2025-12345' -VendorProject 'Mock' -Product 'App'
             )
         }
 
@@ -289,15 +275,15 @@ Describe 'Test-WingetUpgrades -- CISA KEV correlation (ID-based match)' -Tag 'ch
 
     It 'counts one upgrade matched against three KEV rows as one upgrade and three CVE entries' {
         Mock Get-WingetPackageUpdate {
-            New-WingetResult -Upgrades @(
-                New-UpgradeRecord -Name 'Google Chrome' -Id 'Google.Chrome'
+            Build-WingetResult -Upgrades @(
+                Build-UpgradeRecord -Name 'Google Chrome' -Id 'Google.Chrome'
             )
         }
         Mock Get-CisaKevCache {
-            New-KevCache -Vulnerabilities @(
-                New-KevRecord -CveId 'CVE-2020-16017' -VendorProject 'Google' -Product 'Chrome'
-                New-KevRecord -CveId 'CVE-2021-21166' -VendorProject 'Google' -Product 'Chrome'
-                New-KevRecord -CveId 'CVE-2022-0609' -VendorProject 'Google' -Product 'Chrome'
+            Build-KevCache -Vulnerabilities @(
+                Build-KevRecord -CveId 'CVE-2020-16017' -VendorProject 'Google' -Product 'Chrome'
+                Build-KevRecord -CveId 'CVE-2021-21166' -VendorProject 'Google' -Product 'Chrome'
+                Build-KevRecord -CveId 'CVE-2022-0609' -VendorProject 'Google' -Product 'Chrome'
             )
         }
 
@@ -309,103 +295,63 @@ Describe 'Test-WingetUpgrades -- CISA KEV correlation (ID-based match)' -Tag 'ch
         $result.summary | Should -Not -Match '3 upgrade'
     }
 
-    It 'does NOT match "WSL" against Microsoft/Windows KEV (regression for the 170-false-positive bug)' {
+    It '<Case>' -ForEach @(
+        @{
+            Case = 'does NOT match "WSL" against Microsoft/Windows KEV (regression for the 170-false-positive bug)'
+            AppName = 'Windows Subsystem for Linux'; AppId = 'Microsoft.WSL'
+            KevVendor = 'Microsoft'; KevProduct = 'Windows'; KevCveIds = 'CVE-2025-60710', 'CVE-2023-36424',
+            'CVE-2008-0015'
+            Severity = 'INFO'; MatchCount = 0
+        }
+        @{
+            Case = 'matches Microsoft.Teams against Microsoft/Teams KEV'
+            AppName = 'Microsoft Teams'; AppId = 'Microsoft.Teams'
+            KevVendor = 'Microsoft'; KevProduct = 'Teams'; KevCveIds = 'CVE-2025-TEAMS'
+            Severity = 'WARN'; MatchCount = 1
+        }
+        @{
+            Case = 'matches Microsoft.Teams.Free against Microsoft/Teams KEV (prefix case)'
+            AppName = 'Microsoft Teams (personal)'; AppId = 'Microsoft.Teams.Free'
+            KevVendor = 'Microsoft'; KevProduct = 'Teams'; KevCveIds = 'CVE-2025-TEAMS'
+            Severity = 'WARN'; MatchCount = 1
+        }
+        @{
+            Case = 'matches case-insensitively (GitHub.cli vs GitHub/CLI)'
+            AppName = 'GitHub CLI'; AppId = 'GitHub.cli'
+            KevVendor = 'GitHub'; KevProduct = 'CLI'; KevCveIds = 'CVE-2025-GHCLI'
+            Severity = 'WARN'; MatchCount = 1
+        }
+        @{
+            Case = 'does not match a prefix-collision (Microsoft.TeamsExtra vs Microsoft/Teams)'
+            AppName = 'Teams Extra'; AppId = 'Microsoft.TeamsExtra'
+            KevVendor = 'Microsoft'; KevProduct = 'Teams'; KevCveIds = 'CVE-X'
+            Severity = 'INFO'; MatchCount = 0
+        }
+    ) {
         Mock Get-WingetPackageUpdate {
-            New-WingetResult -Upgrades @(
-                New-UpgradeRecord -Name 'Windows Subsystem for Linux' -Id 'Microsoft.WSL'
-            )
+            Build-WingetResult -Upgrades @(Build-UpgradeRecord -Name $AppName -Id $AppId)
         }
         Mock Get-CisaKevCache {
-            New-KevCache -Vulnerabilities @(
-                New-KevRecord -CveId 'CVE-2025-60710' -VendorProject 'Microsoft' -Product 'Windows'
-                New-KevRecord -CveId 'CVE-2023-36424' -VendorProject 'Microsoft' -Product 'Windows'
-                New-KevRecord -CveId 'CVE-2008-0015' -VendorProject 'Microsoft' -Product 'Windows'
+            Build-KevCache -Vulnerabilities @(
+                $KevCveIds | ForEach-Object { Build-KevRecord -CveId $_ -VendorProject $KevVendor -Product $KevProduct }
             )
         }
 
         $result = Invoke-WingetUpgradesAsObject
-        $result.severity | Should -Be 'INFO'
-        $result.detail.kev_match_count | Should -Be 0
+        $result.severity | Should -Be $Severity
+        $result.detail.kev_match_count | Should -Be $MatchCount
         $result.detail.upgrades_count | Should -Be 1
-    }
-
-    It 'matches Microsoft.Teams against Microsoft/Teams KEV' {
-        Mock Get-WingetPackageUpdate {
-            New-WingetResult -Upgrades @(
-                New-UpgradeRecord -Name 'Microsoft Teams' -Id 'Microsoft.Teams'
-            )
-        }
-        Mock Get-CisaKevCache {
-            New-KevCache -Vulnerabilities @(
-                New-KevRecord -CveId 'CVE-2025-TEAMS' -VendorProject 'Microsoft' -Product 'Teams'
-            )
-        }
-
-        $result = Invoke-WingetUpgradesAsObject
-        $result.severity | Should -Be 'WARN'
-        $result.detail.kev_match_count | Should -Be 1
-    }
-
-    It 'matches Microsoft.Teams.Free against Microsoft/Teams KEV (prefix case)' {
-        Mock Get-WingetPackageUpdate {
-            New-WingetResult -Upgrades @(
-                New-UpgradeRecord -Name 'Microsoft Teams (personal)' -Id 'Microsoft.Teams.Free'
-            )
-        }
-        Mock Get-CisaKevCache {
-            New-KevCache -Vulnerabilities @(
-                New-KevRecord -CveId 'CVE-2025-TEAMS' -VendorProject 'Microsoft' -Product 'Teams'
-            )
-        }
-
-        $result = Invoke-WingetUpgradesAsObject
-        $result.severity | Should -Be 'WARN'
-        $result.detail.kev_match_count | Should -Be 1
-    }
-
-    It 'matches case-insensitively (GitHub.cli vs GitHub/CLI)' {
-        Mock Get-WingetPackageUpdate {
-            New-WingetResult -Upgrades @(
-                New-UpgradeRecord -Name 'GitHub CLI' -Id 'GitHub.cli'
-            )
-        }
-        Mock Get-CisaKevCache {
-            New-KevCache -Vulnerabilities @(
-                New-KevRecord -CveId 'CVE-2025-GHCLI' -VendorProject 'GitHub' -Product 'CLI'
-            )
-        }
-
-        $result = Invoke-WingetUpgradesAsObject
-        $result.severity | Should -Be 'WARN'
-        $result.detail.kev_match_count | Should -Be 1
-    }
-
-    It 'does not match a prefix-collision (Microsoft.TeamsExtra vs Microsoft/Teams)' {
-        Mock Get-WingetPackageUpdate {
-            New-WingetResult -Upgrades @(
-                New-UpgradeRecord -Name 'Teams Extra' -Id 'Microsoft.TeamsExtra'
-            )
-        }
-        Mock Get-CisaKevCache {
-            New-KevCache -Vulnerabilities @(
-                New-KevRecord -CveId 'CVE-X' -VendorProject 'Microsoft' -Product 'Teams'
-            )
-        }
-
-        $result = Invoke-WingetUpgradesAsObject
-        $result.severity | Should -Be 'INFO'
-        $result.detail.kev_match_count | Should -Be 0
     }
 
     It 'flags non-conforming IDs (no dot) in notes and skips KEV for them' {
         Mock Get-WingetPackageUpdate {
-            New-WingetResult -Upgrades @(
-                New-UpgradeRecord -Name 'Legacy' -Id 'SingleToken'
+            Build-WingetResult -Upgrades @(
+                Build-UpgradeRecord -Name 'Legacy' -Id 'SingleToken'
             )
         }
         Mock Get-CisaKevCache {
-            New-KevCache -Vulnerabilities @(
-                New-KevRecord -CveId 'CVE-Y' -VendorProject 'Single' -Product 'Token'
+            Build-KevCache -Vulnerabilities @(
+                Build-KevRecord -CveId 'CVE-Y' -VendorProject 'Single' -Product 'Token'
             )
         }
 
@@ -420,12 +366,9 @@ Describe 'Test-WingetUpgrades -- CISA KEV correlation (ID-based match)' -Tag 'ch
 
 Describe 'Test-WingetUpgrades -- KEV data gaps never read as a clean KEV check (#6505)' -Tag 'check' {
     It 'emits UNKNOWN, not the count-based WARN, when the KEV fetch failed with no cached list' {
-        Mock Get-WingetPackageUpdate {
-            $upgrades = 1..15 | ForEach-Object { New-UpgradeRecord -Name "App$_" -Id "Pub.App$_" }
-            New-WingetResult -Upgrades @($upgrades)
-        }
+        Mock Get-WingetPackageUpdate $script:FifteenBehind
         Mock Get-CisaKevCache {
-            New-KevCache -Vulnerabilities @() -State 'unavailable' -AgeDays $null `
+            Build-KevCache -Vulnerabilities @() -State 'unavailable' -AgeDays $null `
                 -FetchError 'No such host is known.'
         }
 
@@ -440,8 +383,8 @@ Describe 'Test-WingetUpgrades -- KEV data gaps never read as a clean KEV check (
     }
 
     It 'emits UNKNOWN when the KEV feed came back empty' {
-        Mock Get-WingetPackageUpdate { New-WingetResult -Upgrades @(New-UpgradeRecord) }
-        Mock Get-CisaKevCache { New-KevCache -Vulnerabilities @() -State 'empty' -AgeDays $null }
+        Mock Get-WingetPackageUpdate { Build-WingetResult -Upgrades @(Build-UpgradeRecord) }
+        Mock Get-CisaKevCache { Build-KevCache -Vulnerabilities @() -State 'empty' -AgeDays $null }
 
         $result = Invoke-WingetUpgradesAsObject
         $result.severity | Should -Be 'UNKNOWN'
@@ -450,7 +393,7 @@ Describe 'Test-WingetUpgrades -- KEV data gaps never read as a clean KEV check (
     }
 
     It 'emits UNKNOWN when the KEV lookup returns nothing at all' {
-        Mock Get-WingetPackageUpdate { New-WingetResult -Upgrades @(New-UpgradeRecord) }
+        Mock Get-WingetPackageUpdate { Build-WingetResult -Upgrades @(Build-UpgradeRecord) }
         Mock Get-CisaKevCache { $null }
 
         $result = Invoke-WingetUpgradesAsObject
@@ -462,7 +405,7 @@ Describe 'Test-WingetUpgrades -- KEV data gaps never read as a clean KEV check (
     }
 
     It 'emits UNKNOWN when the KEV lookup throws' {
-        Mock Get-WingetPackageUpdate { New-WingetResult -Upgrades @(New-UpgradeRecord) }
+        Mock Get-WingetPackageUpdate { Build-WingetResult -Upgrades @(Build-UpgradeRecord) }
         Mock Get-CisaKevCache { throw 'cache dir access denied' }
 
         $result = Invoke-WingetUpgradesAsObject
@@ -472,9 +415,9 @@ Describe 'Test-WingetUpgrades -- KEV data gaps never read as a clean KEV check (
     }
 
     It 'stays OK with no upgrades even when KEV is unavailable, and notes the skip' {
-        Mock Get-WingetPackageUpdate { New-WingetResult -Upgrades @() }
+        Mock Get-WingetPackageUpdate { Build-WingetResult -Upgrades @() }
         Mock Get-CisaKevCache {
-            New-KevCache -Vulnerabilities @() -State 'unavailable' -AgeDays $null -FetchError 'timeout'
+            Build-KevCache -Vulnerabilities @() -State 'unavailable' -AgeDays $null -FetchError 'timeout'
         }
 
         $result = Invoke-WingetUpgradesAsObject
@@ -484,8 +427,8 @@ Describe 'Test-WingetUpgrades -- KEV data gaps never read as a clean KEV check (
     }
 
     It 'keeps the severity on a stale fallback list but marks the summary, notes and detail' {
-        Mock Get-WingetPackageUpdate { New-WingetResult -Upgrades @(New-UpgradeRecord) }
-        Mock Get-CisaKevCache { New-KevCache -State 'stale' -AgeDays 12.5 -FetchError 'TLS handshake failed' }
+        Mock Get-WingetPackageUpdate { Build-WingetResult -Upgrades @(Build-UpgradeRecord) }
+        Mock Get-CisaKevCache { Build-KevCache -State 'stale' -AgeDays 12.5 -FetchError 'TLS handshake failed' }
 
         $result = Invoke-WingetUpgradesAsObject
         { Assert-CheckResult $result } | Should -Not -Throw
@@ -499,8 +442,8 @@ Describe 'Test-WingetUpgrades -- KEV data gaps never read as a clean KEV check (
     }
 
     It 'reports a fresh list without a stale caveat' {
-        Mock Get-WingetPackageUpdate { New-WingetResult -Upgrades @(New-UpgradeRecord) }
-        Mock Get-CisaKevCache { New-KevCache }
+        Mock Get-WingetPackageUpdate { Build-WingetResult -Upgrades @(Build-UpgradeRecord) }
+        Mock Get-CisaKevCache { Build-KevCache }
 
         $result = Invoke-WingetUpgradesAsObject
         $result.detail.kev_cache_state | Should -Be 'fresh'
@@ -511,8 +454,8 @@ Describe 'Test-WingetUpgrades -- KEV data gaps never read as a clean KEV check (
 
 Describe 'Test-WingetUpgrades -- egress log threading' -Tag 'check' {
     It 'forwards its -LogPath to Get-CisaKevCache so the KEV fetch is logged' {
-        Mock Get-WingetPackageUpdate { New-WingetResult -Upgrades @(New-UpgradeRecord) }
-        Mock Get-CisaKevCache { New-KevCache }
+        Mock Get-WingetPackageUpdate { Build-WingetResult -Upgrades @(Build-UpgradeRecord) }
+        Mock Get-CisaKevCache { Build-KevCache }
 
         $result = ConvertFrom-CheckOutput (& $script:ScriptPath -LogPath 'C:\run\run-2026-07-12.log')
 
@@ -528,9 +471,9 @@ Describe 'Test-WingetUpgrades -- egress log threading' -Tag 'check' {
 Describe 'Test-WingetUpgrades -- failure modes' -Tag 'check' {
     It 'emits UNKNOWN when the wrapper returns upgrades=$null with an error' {
         Mock Get-WingetPackageUpdate {
-            New-WingetResult -Upgrades $null -ErrorMessage 'module import failed: FOO'
+            Build-WingetResult -Upgrades $null -ErrorMessage 'module import failed: FOO'
         }
-        Mock Get-CisaKevCache { New-KevCache }
+        Mock Get-CisaKevCache { Build-KevCache }
 
         $result = Invoke-WingetUpgradesAsObject
         { Assert-CheckResult $result } | Should -Not -Throw
@@ -542,7 +485,7 @@ Describe 'Test-WingetUpgrades -- failure modes' -Tag 'check' {
 
     It 'emits UNKNOWN when the wrapper violates its hashtable contract (returns $null)' {
         Mock Get-WingetPackageUpdate { $null }
-        Mock Get-CisaKevCache { New-KevCache }
+        Mock Get-CisaKevCache { Build-KevCache }
 
         $result = Invoke-WingetUpgradesAsObject
         { Assert-CheckResult $result } | Should -Not -Throw

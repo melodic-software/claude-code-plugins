@@ -1,24 +1,4 @@
 #!/usr/bin/env python3
-"""Deterministic node extractor: immutable snapshot in, node manifest out.
-
-Decomposes a snapshot file into a NON-OVERLAPPING byte partition of outline
-nodes. Every byte of the snapshot belongs to exactly one node, so a coverage
-claim over the manifest is a coverage claim over the whole snapshot — the
-denominator is this script's output, never an agent's.
-
-Manifest contract: see node-manifest-format.md beside this script.
-
-Determinism contract: running this script twice over one snapshot produces
-byte-identical manifests. Nothing time-, locale-, machine-, or path-dependent
-enters the output (snapshot is recorded by basename only).
-
-Exit codes:
-  0  manifest written
-  2  input error (missing/empty/unreadable snapshot, unknown format)
-  3  internal invariant violation (partition self-check failed)
-
-Stdlib only. Python 3.9+.
-"""
 
 from __future__ import annotations
 
@@ -28,11 +8,12 @@ import sys
 from pathlib import Path
 from typing import NoReturn
 
-sys.dont_write_bytecode = True
+if not sys.dont_write_bytecode:
+    sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
-from gate_common import sha256_hex, write_json  # noqa: E402
-from gates import headings  # noqa: E402  (the plugin's shared gate primitives)
+from gate_common import sha256_hex, write_json
+from gates import headings
 
 SCHEMA = "node-manifest/v1"
 EXTRACTOR_NAME = "extract_nodes.py"
@@ -86,14 +67,6 @@ def decode_title(raw: bytes) -> str:
 
 
 def markdown_boundaries(data: bytes):
-    """Return (frontmatter_end, [(offset, level, title), ...]) for a markdown snapshot.
-
-    Deterministic simplifications, documented in node-manifest-format.md:
-    - a setext heading claims only its immediately preceding line as heading
-      text (CommonMark would claim the whole paragraph);
-    - setext-vs-thematic-break ambiguity for `---` resolves to setext whenever
-      the previous line is non-blank and not itself a boundary.
-    """
     base = len(UTF8_BOM) if data.startswith(UTF8_BOM) else 0
     if b"\n" not in data[base:] and b"\r" in data[base:]:
         fail(
@@ -163,13 +136,6 @@ WS_RUN_RE = re.compile(r"\s+")
 
 
 def html_boundaries(data: bytes):
-    """Return [(offset, level, title), ...] for an HTML snapshot.
-
-    Byte-regex based, not a DOM parse: heading open tags found after masking
-    comments, script, style, pre, and textarea regions (masking preserves
-    length, so offsets are raw-snapshot offsets). An unclosed masked region
-    masks through EOF. Limitation stated in node-manifest-format.md.
-    """
     masked = data
     for rx in HTML_MASK_RES:
         masked = rx.sub(lambda m: b" " * len(m.group()), masked)

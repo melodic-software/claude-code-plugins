@@ -1,36 +1,11 @@
-"""Census aggregate and drift classifier over the audit-sessions store.
-
-Reads stored `session-record/v2` files only, never a transcript, so `collect.py` (the `census`
-and `drift` subcommands) and `sweep.py` share it. The store is partitioned by transcript source:
-`store_dir(data_dir)/<source>/p-<project>/<session>.json`, with that source's history-only
-prompts (`history-prompt/v1`, read by `load_history` alone, so no census, drift or friction
-figure counts them) under `<source>/history/`. Each record carries its session's census:
-`census["<version>|<model or *>"]["<section>:<key>"] = count`. The aggregate sums those rows;
-the classifier compares Claude Code versions:
-
-- `new`: a key at `min_count` or more in the newest version, absent from every earlier version
-  of a model already seen before it.
-- `vanished`: a key at `min_count` or more over the baseline versions and absent in each of the
-  last `versions` versions in which its model has `min_count` records.
-- `canary-lost`: a canary from `reference/canaries.json` missing from the newest version (or,
-  with `expect: absent`, counted `min_count` times or more in it) while that version holds
-  `min_count` records of the canary's population (default `record_type:<record_type>`) across
-  at least `session_floor` sessions.
-- `unknown-record-type`: a record type the collector's reader does not know, with its count.
-
-Only versions holding `min_count` records take part, and the `unknown` version bucket (records
-without a `version`) never does. The drift defaults, `session_class` (a record's stored
-`entrypoints` read as automated, interactive or unknown), `write_atomic` and the `_positive`
-argparse type live here too, with `epoch` and `version_key` from `transcript_values`, so both
-scripts share one store layer without `sweep.py` importing `collect.py` and its reader.
-Stdlib only; Python 3.10+.
-"""
+"""Census aggregate and drift classifier over the audit-sessions store."""
 
 from __future__ import annotations
 
 import argparse
 import json
 from collections import Counter
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -73,6 +48,16 @@ def _positive(value: str) -> int:
     if number < 1:
         raise argparse.ArgumentTypeError("must be 1 or more")
     return number
+
+
+def in_window(start: object, since: date | None, until: date | None) -> bool:
+    if since is None and until is None:
+        return True
+    try:
+        day = date.fromisoformat(start[:10] if isinstance(start, str) else "")
+    except ValueError:
+        return False
+    return (since is None or day >= since) and (until is None or day <= until)
 
 
 def write_atomic(path: Path, payload: dict | str) -> bool:

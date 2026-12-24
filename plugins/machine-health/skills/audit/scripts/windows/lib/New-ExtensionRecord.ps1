@@ -1,23 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-The ExtensionRecord constructor both browser adapters return, and the one
-size-capped reader they use for browser files.
-
-.DESCRIPTION
-An ExtensionRecord is plain data: no pref key, location integer or JSON
-object crosses into the check. LocationKind is one of the set declared here.
-PathIsAbsolute and UnderBrowserInstall are Chromium facts ($null for
-Firefox): whether the settings entry's install path is absolute, and whether
-it lies under the browser's own install folder ($null when that folder could
-not be read).
-
-Read-BrowserFile refuses a file above the held size before reading it, and
-Read-BrowserJsonFile also requires the JSON root to be an object, so one
-oversized or malformed profile file is a ReadState, not a crash.
-#>
-
 $script:ExtensionLocationKinds = @('store', 'policy', 'unpacked', 'command-line', 'external', 'component', 'unknown')
 $script:BrowserFileMaxBytes = 64MB
 
@@ -26,7 +8,7 @@ function New-ExtensionRecord {
     [OutputType([pscustomobject])]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
         'PSUseShouldProcessForStateChangingFunctions', '',
-        Justification = 'Pure constructor: builds and returns an object, changes no system state.')]
+        Justification = 'false-positive: builds and returns an object, changes no system state.')]
     param(
         [Parameter(Mandatory = $true)] [ValidateSet('chrome', 'edge', 'firefox')] [string] $Browser,
         [Parameter(Mandatory = $true)] [ValidateNotNullOrEmpty()] [string] $ProfileDir,
@@ -47,7 +29,8 @@ function New-ExtensionRecord {
     )
 
     if ($LocationKind -cnotin $script:ExtensionLocationKinds) {
-        throw "New-ExtensionRecord: LocationKind '$LocationKind' is not one of $($script:ExtensionLocationKinds -join ', ')."
+        throw ("New-ExtensionRecord: LocationKind '$LocationKind' is not one of " +
+            "$($script:ExtensionLocationKinds -join ', ').")
     }
     [pscustomobject]@{
         Browser             = $Browser
@@ -82,10 +65,6 @@ function Get-BrowserReadState {
 }
 
 function Read-BrowserFile {
-    <#
-    .SYNOPSIS
-    Reads one browser file's text after checking its size; names how the read went.
-    #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param([Parameter(Mandatory = $true)] [string] $Path)
@@ -102,10 +81,6 @@ function Read-BrowserFile {
 }
 
 function Read-BrowserJsonFile {
-    <#
-    .SYNOPSIS
-    Reads one browser JSON file whose root must be an object.
-    #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param([Parameter(Mandatory = $true)] [string] $Path)

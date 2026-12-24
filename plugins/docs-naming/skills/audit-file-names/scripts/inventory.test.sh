@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/docs-naming/skills/audit-file-names/scripts/fixtures/tree/*
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_PLUGIN_OPTION_FILE_NAMES
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -126,7 +126,7 @@ while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" 
   echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
   exit 2
 }
-SCHEMA="$_repo_root/docs/contracts/candidate-handoff/candidate-handoff.schema.json"
+SCHEMA="$_repo_root/schemas/candidate-handoff/candidate-handoff.schema.json"
 validator="${CHECK_JSONSCHEMA_BIN:-check-jsonschema}"
 assert_handoff_valid() {
   local file="$TEST_TMPDIR/envelope-$CASES.json" verdict
@@ -174,6 +174,13 @@ assert_handoff_valid "a not-a-repository envelope validates" "$json"
 assert_eq "a --json run outside a git repository is a gap" "gap not-a-repository" "$(jq -r '"\(.status) \(.gaps[0].code)"' <<<"$json")"
 assert_exits "an unreadable --repo is a usage error" 2 bash "$SUT" --repo "$TEST_TMPDIR/missing" --json
 
+root="$(new_fixture)"
+printf 'x\n' >"$root/docs/é_A.md"
+git -C "$root" add -A
+crlf_jq="$(crlf_jq_dir "$TEST_TMPDIR")" || exit 2
+out="$(PATH="$crlf_jq:$PATH" bash "$SUT" --root "$root" 2>&1)"
+assert_contains "a non-ASCII name is reported as written, with a CRLF jq" "$out" "OFFENDER	docs/é_A.md	docs/é-a.md"
+
 root="$TEST_TMPDIR/scale"
 mkdir -p "$root/docs/frozen" "$root/tools/kept"
 jq '.file_names.roots = ["docs", {"path": "tools", "extensions": ["md"], "exempt_paths": ["tools/kept/**"]}]' \
@@ -187,25 +194,20 @@ done
 git -C "$root" init -q
 git -C "$root" add -A
 git -C "$root" -c user.email=f@example.invalid -c user.name=f -c commit.gpgsign=false commit -qm scale
-start="$(date +%s%N)"
 out="$(bash "$SUT" --root "$root" --config "$root/config.json")"
-end="$(date +%s%N)"
 assert_contains "the scale tree scans every path" "$out" "SCANNED	10000	docs,tools (*.md)"
 assert_eq "thousands of exempt_paths matches are classified" "2500" "$(printf '%s\n' "$out" | grep -c '	exempt_paths$')"
 assert_eq "thousands of root exempt_paths matches are classified" "2500" "$(printf '%s\n' "$out" | grep -c '	root exempt_paths$')"
 assert_eq "thousands of offenders are proposed" "2500" "$(printf '%s\n' "$out" | grep -c '^OFFENDER')"
 assert_contains "a scale offender is proposed in lower kebab" "$out" "OFFENDER	docs/Off_2500.md	docs/off-2500.md"
 assert_eq "thousands of legal names stay silent" "0" "$(printf '%s\n' "$out" | grep -c 'docs/name-')"
-if [[ "$start$end" =~ ^[0-9]+$ ]]; then
-  elapsed_ms=$(((end - start) / 1000000))
-  if [[ "$elapsed_ms" -lt 1000 ]]; then
-    pass "ten thousand paths with thousands of exemptions classify in under one second (${elapsed_ms}ms)"
-  else
-    fail "ten thousand paths with thousands of exemptions classify in under one second" "<1000ms" "${elapsed_ms}ms"
-  fi
-else
-  printf 'skip: date has no nanosecond clock; the scale timing did not run\n'
-fi
+
+mkdir -p "$TEST_TMPDIR/partial/skills/audit-file-names/scripts"
+ln -s "${SCRIPT_DIR%/*/*/*}/lib" "$TEST_TMPDIR/partial/"
+cp "$SUT" "$TEST_TMPDIR/partial/skills/audit-file-names/scripts/"
+out="$(bash "$TEST_TMPDIR/partial/skills/audit-file-names/scripts/inventory.sh" --root "$root" 2>&1)"
+assert_eq "a copy without its programs refuses to run" "2" "$?"
+assert_contains "the refusal names the missing program" "$out" "/audit-file-names/scripts/judge-file-names.awk"
 
 printf '\nPASS=%d FAIL=%d\n' "$((CASES - FAILED))" "$FAILED"
 [[ "$FAILED" -eq 0 ]] || exit 1

@@ -1,10 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Check: disk space + SMART health. Emits a CheckResult JSON on stdout.
-
-See reference/windows/check-catalog.md#2-disk-space--smart-health for rubric.
-#>
 [CmdletBinding()]
 param([switch]$Human)
 
@@ -49,12 +43,11 @@ function Get-WearSeverity {
     return 'OK'
 }
 
-$FailureSummary = 'Disk health check failed.'
-$PassThru = $false
-$CheckBody = {
+$checkBody = {
     $volumes = [System.Collections.Generic.List[pscustomobject]]::new()
     $allSeverities = [System.Collections.Generic.List[string]]::new()
     $allSeverities.Add('OK')
+    $readErrors = [System.Collections.Generic.List[string]]::new()
 
     try {
         Get-Volume -ErrorAction Stop |
@@ -79,7 +72,7 @@ $CheckBody = {
                     })
             }
     } catch {
-        Write-Verbose "Test-DiskHealth: Get-Volume failed. $($_.Exception.Message)"
+        $readErrors.Add("Get-Volume failed: $($_.Exception.Message)")
     }
 
     $disks = [System.Collections.Generic.List[pscustomobject]]::new()
@@ -87,7 +80,7 @@ $CheckBody = {
         Get-PhysicalDisk -ErrorAction Stop | ForEach-Object {
             $disk = $_
             $unhealthy = $disk.HealthStatus -ne 'Healthy' -or
-                ($disk.OperationalStatus -and $disk.OperationalStatus -notin @('OK', 'Online'))
+            ($disk.OperationalStatus -and $disk.OperationalStatus -notin @('OK', 'Online'))
             $healthSev = $unhealthy ? 'CRIT' : 'OK'
 
             $counter = Get-PhysicalDiskReliability -Disk $disk
@@ -121,10 +114,17 @@ $CheckBody = {
                 })
         }
     } catch {
-        Write-Verbose "Test-DiskHealth: Get-PhysicalDisk failed. $($_.Exception.Message)"
+        $readErrors.Add("Get-PhysicalDisk failed: $($_.Exception.Message)")
     }
 
+    $readErrors | ForEach-Object { Write-Verbose "Test-DiskHealth: $_" }
+
     $overallSev = Get-WorstSeverity $allSeverities.ToArray()
+    $readOutcome = @{ RanSuccessfully = $true }
+    if ($readErrors.Count -gt 0 -and $volumes.Count -eq 0 -and $disks.Count -eq 0) {
+        $overallSev = 'UNKNOWN'
+        $readOutcome = @{ RanSuccessfully = $false; ErrorMessage = $readErrors -join '; ' }
+    }
 
     $worstVolumeUsedPct = $null
     $summary = if ($volumes.Count -gt 0) {
@@ -147,15 +147,17 @@ $CheckBody = {
     $adminFields = @()
     $adminNote = $null
     if (-not (Test-IsElevated)) {
-        $adminFields = @('temp_c', 'wear_pct', 'read_errors', 'write_errors')
+        $adminFields = @('temperature_c', 'wear_pct', 'read_errors_total', 'write_errors_total')
         $adminNote = 'SMART temp/wear counters require admin; re-run elevated for full coverage.'
         $summary = "$summary (SMART skipped -- run elevated for wear/temp)"
     }
 
-    $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+    New-HealthResult -Id $id -Category $category -Os 'windows' `
         -Severity $overallSev -Summary $summary -Detail $detail -Commands $commands `
-        -NeedsAdmin $false -RanSuccessfully $true `
+        -NeedsAdmin $false @readOutcome `
         -AdminFields $adminFields `
         -Notes $adminNote
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'Disk health check failed.' -Human:$Human `
+    -CheckBody $checkBody

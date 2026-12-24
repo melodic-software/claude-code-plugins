@@ -1,5 +1,3 @@
-"""Structural validation for deletion plans and manual-handoff approved path lists."""
-
 from __future__ import annotations
 
 from pathlib import Path, PurePosixPath
@@ -121,7 +119,6 @@ def validate_plan(
 def validate_handoff_paths(
     payload: dict[str, Any], entries: dict[str, dict[str, Any]]
 ) -> list[str]:
-    """Structurally validate a manual-handoff approved-path list."""
     if payload.get("version") != SCHEMA_VERSION:
         raise HygieneError("paths file version must be 1")
     paths = payload.get("paths")

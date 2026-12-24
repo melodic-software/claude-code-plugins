@@ -4,7 +4,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/verify-gate.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/source-control/scripts/test-helpers.sh
@@ -296,9 +296,7 @@ assert_contains "the refusal says the command could not run" "$PROBE_OUT" "exit 
 
 REF="$SCRIPT_DIR/../reference/ready-for-review-publish.md"
 RUNNER=$(grep -oE 'rc=0; step\(\) \{ .*rc=1; \}; \};' "$REF" | head -n 1)
-# shellcheck disable=SC2016 # the literal runner text, not an expansion
 assert_contains "the ready reference prescribes the step runner" "$RUNNER" 'echo "FAIL $n (exit $r)"'
-# shellcheck disable=SC2016 # literal script text for the probe repository
 probe and-chain 'case $1 in env) echo "FAILED tests/t.py::test_env - mise"; exit 1 ;; *) exit 0 ;; esac' \
   'case $1 in env) echo "FAILED tests/t.py::test_env - mise"; exit 1 ;; *) echo "lint error: new"; exit 1 ;; esac' \
   bash -c "$RUNNER step env bash t.sh env; step lint bash t.sh lint; exit \$rc"
@@ -318,7 +316,6 @@ probe unrecognized-format 'echo "FAILED tests/t.py::test_env - mise"; exit 1' \
 assert_exit "a new failure in an unread form beside a shared named one is not caught" 0 "$PROBE_RC"
 assert_contains "the ready reference states that only the listed forms are compared" "$(tr '\n' ' ' <"$REF" | tr -s ' ')" "A failure printed in any other form is not compared"
 
-# shellcheck disable=SC2016 # literal script text for the probe repository
 probe osc-noise 'printf "not ok 1 - \033]8;;file://%s/a\033\\\\a\033]8;;\033\\\\\n" "$PWD"; exit 1' \
   'printf "not ok 1 - \033]8;;file://%s/a\033\\\\a\033]8;;\033\\\\\n" "$PWD"; true; exit 1' bash t.sh
 assert_exit "an OSC 8 hyperlink around a name is stripped before comparing" 0 "$PROBE_RC"
@@ -328,7 +325,6 @@ probe step-crash-masked 'echo "not ok 1 - a"; exit 1' 'echo "not ok 1 - a"; exit
 assert_exit "a step that crashes where the base's step fails records fail" 3 "$PROBE_RC"
 assert_contains "the crashed step is refused" "$PROBE_OUT" "a step was killed by a signal"
 
-# shellcheck disable=SC2016 # literal script text for the probe repository
 probe names-signal-both 'echo "not ok 1 - a"; kill -SEGV $$' 'echo "not ok 1 - a"; echo more; kill -SEGV $$' bash t.sh
 assert_exit "named failures under a signal exit on both runs record fail" 3 "$PROBE_RC"
 assert_contains "the refusal names the signal exit" "$PROBE_OUT" "killed by a signal"
@@ -359,12 +355,22 @@ assert_exit "a number followed by a spaced unit is not normalized as a duration"
 probe duration-in-word 'echo "error in case_1s: config"; exit 1' 'echo "error in case_7s: config"; exit 1' bash t.sh
 assert_exit "a number inside a word is not normalized as a duration" 3 "$PROBE_RC"
 
-# shellcheck disable=SC2016 # literal script text for the probe repository
 probe step-signal-both 'echo "not ok 1 - a"; echo "ok 2 - b"; kill -SEGV $$' 'echo "not ok 1 - a"; kill -SEGV $$' \
   bash -c "$RUNNER step tests bash t.sh; exit \$rc"
 assert_exit "a step killed by a signal on both runs records fail" 3 "$PROBE_RC"
 assert_contains "the refusal says a step was killed" "$PROBE_OUT" "a step was killed by a signal"
 assert_contains "the ready reference warns against fail-fast steps" "$(tr '\n' ' ' <"$REF" | tr -s ' ')" "Give no step a fail-fast flag"
+
+mkdir -p "$TEST_TMPDIR/shim"
+cat >"$TEST_TMPDIR/shim/awk" <<EOF
+#!/usr/bin/env bash
+[[ "\$*" == *failing-checks.awk* ]] && exit 2
+exec "$(command -v awk)" "\$@"
+EOF
+chmod +x "$TEST_TMPDIR/shim/awk"
+PATH="$TEST_TMPDIR/shim:$PATH" probe unlisted 'echo "not ok 1 - a"; exit 1' 'echo "not ok 1 - a"; echo "ok 2 - b"; exit 1' bash t.sh
+assert_exit "failing tests that cannot be listed record fail" 3 "$PROBE_RC"
+assert_contains "the refusal says that the tests cannot be listed" "$PROBE_OUT" "cannot list the failing tests of the head"
 
 bash "$SCRIPT" check --head "$C2" --dir "$RT" -- true >/dev/null 2>&1
 assert_exit "a command on check is a usage error" 1 "$?"

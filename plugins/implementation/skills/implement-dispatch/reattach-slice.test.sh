@@ -15,10 +15,7 @@ ok() {
 }
 
 slice="$(head -c 20000 "$HUB")"
-tail=""
-if [[ "$(wc -c <"$HUB" | tr -d ' ')" -gt 20000 ]]; then
-  tail="$(tail -c +20001 "$HUB")"
-fi
+tail="$(tail -c +20001 "$HUB")"
 
 assert_gate() {
   local phrase="$1"
@@ -31,7 +28,6 @@ assert_gate() {
 
 assert_gate 'One git writer per worktree, under either authority.'
 assert_gate 'Verify the run once at completion; per-phase verification is opt-in.'
-# shellcheck disable=SC2016  # intentional literal phrase with backticks
 assert_gate 'An `INCONCLUSIVE` return'
 assert_gate 'Major divergence (fundamental assumption wrong) still STOPS'
 assert_gate 'Never accept a worker'"'"'s green claim as the build signal'

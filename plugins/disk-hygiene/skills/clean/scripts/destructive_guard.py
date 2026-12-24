@@ -1,15 +1,4 @@
 #!/usr/bin/env python3
-"""Fail-closed Claude Code PreToolUse adapter for the disk-hygiene guard.
-
-Delegates command-safety evaluation to ``destructive_guard_core`` and wraps its
-verdict in Claude Code's ``hookSpecificOutput`` / ``permissionDecision``
-envelope, watchdog deadline, telemetry, decision log, and clean-run markers.
-
-Exit-code contract (see ``main`` / ``_decide`` / ``_watchdog_fire``): only ``0``
-(a deliberate JSON allow/deny decision on stdout, or a deliberate defer)
-and ``2`` (a blocking deny, one-line diagnostic on stderr) are reachable.
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -22,20 +11,19 @@ import threading
 import time
 from pathlib import Path
 
-_SCRIPT_DIR = Path(__file__).resolve().parent
-_LIB_DIR = Path(__file__).resolve().parents[3] / "lib"
-for _extra in (_LIB_DIR, _SCRIPT_DIR):
-    if str(_extra) not in sys.path:
-        sys.path.insert(0, str(_extra))
+if str(_LIB_DIR := Path(__file__).resolve().parents[3] / "lib") not in sys.path:
+    sys.path.insert(0, str(_LIB_DIR))
+if str(_SCRIPT_DIR := Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(_SCRIPT_DIR))
 
-import data_root_state  # noqa: E402  (path set above; plugin-bundled module)
-import destructive_guard_core  # noqa: E402  (path set above; plugin-bundled module)
-import engine_grammar  # noqa: E402  (path set above; plugin-bundled module)
-import guard_decision_log  # noqa: E402  (path set above; plugin-bundled module)
-import guard_shell_rules  # noqa: E402  (path set above; plugin-bundled module)
-import hook_telemetry  # noqa: E402  (path set above; plugin-bundled module)
-import install_authority  # noqa: E402  (path set above; plugin-bundled module)
-import killswitch_config  # noqa: E402  (path set above; plugin-bundled module)
+import data_root_state
+import destructive_guard_core
+import engine_grammar
+import guard_decision_log
+import guard_shell_rules
+import hook_telemetry
+import install_authority
+import killswitch_config
 
 _SHELL_EXPANSION_OR_OPERATOR_CHARS = guard_shell_rules.SHELL_EXPANSION_OR_OPERATOR_CHARS
 _OPERATOR_LABELS = guard_shell_rules.OPERATOR_LABELS
@@ -192,7 +180,6 @@ def _directory_install_for(plugin_root: str) -> _DirectoryInstall | None:
 
 @functools.lru_cache(maxsize=1)
 def _plugin_cache_family_root() -> str | None:
-    """Tree holding every cached version of this plugin, derived from ``__file__``."""
     return install_authority.plugin_cache_family_root(__file__)
 
 
@@ -256,7 +243,7 @@ def _engine_gate_relevant(command: str, tool_name: str = "Bash") -> bool:
     options = guard_shell_rules.RelevanceOptions(
         engine_script=_engine_script_path(),
         within_cache_family=_within_plugin_cache_family,
-        path_ops=os.path,  # noqa: TID251  # seam patched by test_hygiene.py via guard.os.path
+        path_ops=os.path,  # noqa: TID251  # false-positive: hands over the path functions, computes no path
     )
     return guard_shell_rules.engine_gate_relevant(command, tool_name, options=options)
 
@@ -280,7 +267,7 @@ def _guard_context(
         cache_family_root=_plugin_cache_family_root(),
         code_anchor=Path(__file__).resolve(),
         run_idle_timeout_seconds=_RUN_IDLE_TIMEOUT_SECONDS,
-        path_ops=os.path,  # noqa: TID251  # seam patched by test_hygiene.py via guard.os.path
+        path_ops=os.path,  # noqa: TID251  # false-positive: hands over the path functions, computes no path
         readonly_head_options=_readonly_head_options(include_trusted_head=True),
         hooks=destructive_guard_core.EvaluationHooks(
             engine_gate_relevant_fn=_engine_gate_relevant,
@@ -496,7 +483,6 @@ def _watchdog_seconds() -> float:
 
 
 def _write_diagnostic(message: str) -> None:
-    """Write a deny diagnostic to stderr without ever preempting exit 2."""
     try:
         print(message, file=sys.stderr, flush=True)
     except BaseException:
@@ -523,8 +509,7 @@ def _watchdog_marker_present(command: str | None) -> bool:
         return True
 
 
-def _watchdog_fire(deadline: float) -> None:
-    """Hard-exit watchdog: fail closed unless engine-gate sees a marker-free command."""
+def _watchdog_fire(deadline: float, token: object) -> None:
     deny_diagnostic = (
         f"destructive_guard: internal deadline of {deadline:g}s exceeded; "
         f"denying by default. Raise {_WATCHDOG_ENV_VAR} (up to "
@@ -539,9 +524,6 @@ def _watchdog_fire(deadline: float) -> None:
 
     global _DECISION_EMITTED
     try:
-        token = getattr(
-            threading.current_thread(), "guard_invocation_token", _INVOCATION_TOKEN
-        )
         if token is not _INVOCATION_TOKEN:
             with contextlib.suppress(BaseException):
                 sys.stdout.flush()
@@ -652,8 +634,7 @@ def main() -> int:
     with _EMIT_LOCK:
         _INVOCATION_TOKEN = token
     try:
-        watchdog = threading.Timer(deadline, _watchdog_fire, args=(deadline,))
-        watchdog.guard_invocation_token = token  # type: ignore[attr-defined]
+        watchdog = threading.Timer(deadline, _watchdog_fire, args=(deadline, token))
         watchdog.daemon = True
         watchdog.start()
         tool_name = ""
@@ -715,5 +696,5 @@ if __name__ == "__main__":
         _exit_code = 2
     with contextlib.suppress(BaseException):
         sys.stderr.flush()
-    # os._exit, not SystemExit: a failed shutdown flush would turn a blocking 2 into 120.
+    # Exit status 120: https://docs.python.org/3/library/sys.html#sys.exit
     os._exit(_exit_code)

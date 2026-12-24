@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/harness-config/skills/audit-permission-state/scripts/*.sh  # the terminal cases copy every script in the dir
+# test-scope: plugins/harness-config/skills/audit-permission-state/scripts/*.sh plugins/harness-config/skills/audit-permission-state/scripts/*.awk  # the terminal cases copy every script in the dir
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -139,6 +139,8 @@ assert_eq "every effective record carries a precedence_basis" \
 assert_eq "four distinct rule texts, four effective records" 4 "$(count_matching "$OUT" '^effective ')"
 assert_not_contains "inert records never carry a basis they did not earn" \
   "$(printf '%s\n' "$OUT" | grep '^inert ')" "precedence_basis"
+assert_contains "the invisible command-line scope is stated" "$OUT" "CAVEAT: the command-line scope"
+assert_contains "the exact-text limitation states its error direction" "$OUT" "over-reporting allow"
 
 DUP_SURFACE=$(
   cat <<'EOF'
@@ -176,10 +178,6 @@ assert_contains "a skipped surface is named" "$OUT" "managed registry (skipped)"
 assert_contains "invalid JSON is not an empty scope" "$OUT" "project settings (invalid-json)"
 assert_not_contains "an absent scope raises no caveat" "$OUT" "user settings (absent)"
 assert_not_contains "a not-applicable scope raises no caveat" "$OUT" "not-applicable"
-
-OUT=$(merge "$MIXED")
-assert_contains "the invisible command-line scope is stated" "$OUT" "CAVEAT: the command-line scope"
-assert_contains "the exact-text limitation states its error direction" "$OUT" "over-reporting allow"
 
 NO_MANAGED=$(
   cat <<'EOF'
@@ -293,14 +291,11 @@ if command -v jq >/dev/null 2>&1; then
   jq -n '{permissions:{deny:["Read(./.env)"]}}' >"$FX/policy/managed-settings.json"
   jq -n '{permissions:{allow:["Bash(ls)"]}}' >"$FX/startdir/.claude/settings.local.json"
 
-  E2E=$(env -u CLAUDE_CONFIG_DIR \
-    HOME="$FX/home" \
-    PERMISSION_STATE_FIXTURE_DIR="$FX/proj" \
-    PERMISSION_STATE_STARTDIR="$FX/startdir" \
-    PERMISSION_STATE_MANAGED_PATH="$FX/policy/managed-settings.json" \
-    PERMISSION_STATE_REGISTRY_KEYS="" \
-    PERMISSION_STATE_PLIST_DOMAIN="" \
-    bash "$STATE_SCRIPT" | bash "$SCRIPT" --merge-only)
+  read_and_merge() {
+    state_env "$FX/home" "$FX/proj" "$FX/startdir" "$FX/policy/managed-settings.json" \
+      bash "$STATE_SCRIPT" | bash "$SCRIPT" --merge-only
+  }
+  E2E=$(read_and_merge)
 
   assert_contains "the project deny beats both allows of the same tool" "$E2E" "effective deny scopes=project precedence_basis=evaluation-order WebFetch"
   assert_contains "the user allow of that tool is inert" "$E2E" "inert allow scopes=user outranked_by=deny WebFetch"
@@ -313,10 +308,7 @@ if command -v jq >/dev/null 2>&1; then
 
   guard_e2e() {
     jq -n "$1" >"$FX/policy/managed-settings.json"
-    env -u CLAUDE_CONFIG_DIR HOME="$FX/home" PERMISSION_STATE_FIXTURE_DIR="$FX/proj" \
-      PERMISSION_STATE_STARTDIR="$FX/startdir" PERMISSION_STATE_MANAGED_PATH="$FX/policy/managed-settings.json" \
-      PERMISSION_STATE_REGISTRY_KEYS="" PERMISSION_STATE_PLIST_DOMAIN="" \
-      bash "$STATE_SCRIPT" | bash "$SCRIPT" --merge-only
+    read_and_merge
   }
   assert_contains "the reader carries a prependPlugins that omits the guard" \
     "$(guard_e2e '{prependPlugins:["acme-guard@acme"]}')" "Guard on this machine: not seated (managed prependPlugins"
@@ -405,6 +397,31 @@ assert_contains "the user allow is ignored" "$OUT" "ignored_by=allowManagedPermi
 assert_contains "a user whole-tool deny is ignored too" "$OUT" "ignored_by=allowManagedPermissionRulesOnly Bash"
 assert_not_contains "a user whole-tool deny does not remove the tool" "$OUT" "removes Bash from the model context"
 
+OUT=$(merge "$LOCKED
+conf managed dropin-file:50-b.json allowManagedPermissionRulesOnly false")
+assert_not_contains "a later drop-in that turns the lock off is followed" "$OUT" "ignored_by=allowManagedPermissionRulesOnly"
+OUT=$(merge "$LOCKED
+conf managed dropin-file:50-b.json allowManagedPermissionRulesOnly \"false\"")
+assert_not_contains "a quoted false is read as false" "$OUT" "ignored_by=allowManagedPermissionRulesOnly"
+OUT=$(merge "$LOCKED
+conf managed dropin-file:50-b.json allowManagedPermissionRulesOnly \"yes\"")
+assert_contains "an unreadable lock value is read as on" "$OUT" "ignored_by=allowManagedPermissionRulesOnly"
+for value in '"true"' '"yes"' 1; do
+  OUT=$(merge "${LOCKED/RulesOnly true/RulesOnly $value}")
+  assert_contains "$value as the only lock value turns the lock on" "$OUT" "ignored_by=allowManagedPermissionRulesOnly Bash(npm test)"
+done
+
+OUT=$(merge "$LOCKED
+rule managed file ask WebFetch
+rule user settings ask WebFetch
+rule managed file allow WebFetch(domain:example.com)
+rule user settings ask Bash
+rule managed file allow Bash(ls)")
+assert_contains "a managed whole-tool ask keeps its note under the lock" "$OUT" "NOTE: ask WebFetch names the whole tool"
+assert_contains "and still outranks a scoped managed allow" "$OUT" "inert allow scopes=managed outranked_by=ask@WebFetch WebFetch(domain:example.com)"
+assert_not_contains "a user whole-tool ask has no note under the lock" "$OUT" "NOTE: ask Bash"
+assert_contains "and leaves a scoped managed allow effective" "$OUT" "effective allow scopes=managed precedence_basis=uncontested Bash(ls)"
+
 if script -qec true /dev/null </dev/null >/dev/null 2>&1; then
   on_terminal() {
     local cmd
@@ -414,7 +431,7 @@ if script -qec true /dev/null </dev/null >/dev/null 2>&1; then
   }
   LONE="$TEST_TMPDIR/lone"
   mkdir -p "$LONE"
-  cp "$SCRIPT_DIR"/*.sh "$LONE/"
+  cp "$SCRIPT_DIR"/*.{sh,awk} "$LONE/"
   rm "$LONE/permission-state.sh"
   for stage in "permission-merge merge" "permission-plane-lint lint" "managed-conformance report on"; do
     rc=0

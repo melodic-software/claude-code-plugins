@@ -1,32 +1,9 @@
 #!/usr/bin/env python3
-"""Compare two arms of the long-task set, paired by (task, rep), with a stated noise margin.
-
-    compare.py <arm-a dir> <arm-b dir> [--min-effect METRIC=VALUE ...] [--json]
-               [--grade-metric NAME ...] [--allow-load-mismatch]
-
-For each metric, every (task, rep) present with status ok in both arms is one
-pair. Token, cost and time metrics compare the log ratio B/A and print it back
-as a ratio; counts compare the raw difference B - A. Each line gives the mean,
-the 95% normal interval (the same normal_interval /evals:plugin-eval's
-noise-report.py uses), and its half-width as the noise margin, then a verdict.
---grade-metric NAME adds grade.NAME, a numeric field of check.py's grade (a
-list counts its items), compared as B - A:
-
-    n too small to call   fewer than 3 pairs, or every pair has the same value
-    within noise          the interval contains no change
-    differs               the interval excludes no change; with --min-effect,
-                          also whether the change clears the pre-written effect
-
-Runs that are capped, timed out, or missing from either arm are listed and
-left out of the metrics. Pass rate is a guard, printed per arm with a Wilson
-interval, plus the discordant pairs; it counts a capped or timed-out run as a
-failed attempt. When the runs did not all load the same set (the `loaded`
-fields and claude_code_version), a WARNING lists what varies.
-
-Exit codes: 0 the report printed, 1 one model name ran on more than one model,
-or load mismatch (unless --allow-load-mismatch), 2 usage error or unreadable
-input.
-"""
+# Exit codes:
+#   0  the report printed
+#   1  one model name ran on more than one model, or load mismatch without --allow-load-mismatch
+#   2  usage error or unreadable input
+"""Compare two arms of the long-task set, paired by (task, rep), with a stated noise margin."""
 
 from __future__ import annotations
 
@@ -94,10 +71,16 @@ def load_rows(arm_dir: str | Path) -> dict[Key, Json]:
     if not path.is_file():
         raise ValueError(f"{arm_dir} has no results.jsonl")
     rows: dict[Key, Json] = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if line.strip():
             row = cast(Json, json.loads(line))
-            rows[(str(row["prompt_id"]), int(row["rep"]))] = row
+            try:
+                key = (str(row["prompt_id"]), int(row["rep"]))
+            except (KeyError, TypeError) as exc:
+                raise ValueError(
+                    f"{path} line {number} is not a row with prompt_id and rep"
+                ) from exc
+            rows[key] = row
     return rows
 
 
@@ -118,8 +101,6 @@ def passed(row: Json) -> bool:
 
 
 def attempts(a_rows: dict[Key, Json], b_rows: dict[Key, Json]) -> list[Pair]:
-    """Pairs both arms ran to an agent outcome. A capped or timed-out run is an attempt that
-    the pass rate counts; only a harness error or a missing row leaves the pair out."""
     return [
         (key, a_rows[key], b_rows[key])
         for key in sorted(set(a_rows) & set(b_rows))
@@ -146,7 +127,6 @@ def pairs(
 
 
 def _values(paired: list[Pair], metric: str, ratio: bool) -> list[float]:
-    """Per-pair effects, leaving out pairs with no usable value (absent, or 0 on a ratio)."""
     values: list[float] = []
     for _, a, b in paired:
         va, vb = metric_value(a, metric), metric_value(b, metric)
@@ -251,7 +231,6 @@ def _load_items(row: Json, field: str, value: Any) -> Any:
 
 
 def load_signature(row: Json) -> Json:
-    """What a run loaded, with the per-run workspace path taken out of instruction files."""
     loaded = cast(Json, row.get("loaded") or {})
     signature: Json = {
         field: _load_items(row, field, loaded.get(field)) for field in LOAD_FIELDS
@@ -261,7 +240,6 @@ def load_signature(row: Json) -> Json:
 
 
 def load_mismatch(a_rows: dict[Key, Json], b_rows: dict[Key, Json]) -> Json | None:
-    """None when every run of both arms loaded the same set; else the differing fields."""
     groups: dict[str, list[str]] = {}
     for side, rows in (("A", a_rows), ("B", b_rows)):
         for (task, rep), row in sorted(rows.items()):
@@ -286,9 +264,6 @@ def load_mismatch(a_rows: dict[Key, Json], b_rows: dict[Key, Json]) -> Json | No
 
 
 def models_by_name(*arms: dict[Key, Json]) -> dict[str, list[str]]:
-    """Every exact model that answered for each model name the arm files give. Left out:
-    rows recorded before `model_requested` existed, which cannot tell the name, and runs
-    that ended before a model answered."""
     found: dict[str, set[str]] = {}
     for row in (row for rows in arms for row in rows.values()):
         name, answered = row.get("model_requested"), row.get("model")

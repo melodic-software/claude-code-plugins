@@ -106,7 +106,6 @@ fi
 
 payload='{"model":{"display_name":"Opus"},"prompt_cache":{"warm":false,"recache_tokens_if_cold":82340}}'
 want=$'model Opus\ncache ○ cold · next message re-caches ~82k'
-# shellcheck disable=SC2016 # the command is expanded by the shell --after starts
 out="$(printf '%s' "$payload" | TZ=UTC NO_COLOR=1 node "$SUT" --after 'printf "model %s" "$(node -e "let s=\"\";process.stdin.on(\"data\",d=>s+=d).on(\"end\",()=>process.stdout.write(JSON.parse(s).model.display_name))")"')"
 if [[ "$out" == "$want" ]]; then
   pass "--after keeps the existing command's output and adds the segment on its own line"
@@ -114,7 +113,6 @@ else
   fail "--after: got [$out] want [$want]"
 fi
 
-# shellcheck disable=SC2016 # the command is expanded by the shell --after starts
 out="$(printf '%s' '{}' | NO_COLOR=1 node "$SUT" --after 'a=(x y); [[ ${#a[@]} -eq 2 ]] && echo bash-syntax')"
 if [[ "$out" == "bash-syntax" ]]; then
   pass "--after runs the existing command under bash"

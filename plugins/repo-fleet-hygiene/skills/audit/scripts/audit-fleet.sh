@@ -382,7 +382,6 @@ graphql_string_escape() {
 }
 
 ANY_STATE_PR_GRAPHQL_FIRST=100
-# shellcheck disable=SC2016 # $k is a jq variable, not a shell expansion.
 ANY_STATE_PR_GRAPHQL_JQ='.data|to_entries[]|select(.key|test("^h[0-9]+$"))|.key as $k|([$k,"TOTAL",(.value.pullRequests.totalCount//""|tostring)]|@tsv),(.value.pullRequests.nodes[]?|[$k,.state,.headRefOid,(.number|tostring),.url]|@tsv)'
 
 graphql_query_admitted() {
@@ -783,7 +782,6 @@ record_fleet_worktree_root() {
   FLEET_WT_ROOT_REPOS+=(1)
 }
 
-# shellcheck disable=SC2154  # WT_* and canonical* are the collection phase's evidence, read here
 classify_worktrees() {
   local wt_index wt_path wt_branch wt_label is_main
   local status_handoff_targets="" status_handoff_count=0
@@ -917,7 +915,6 @@ classify_worktrees() {
   fi
 }
 
-# shellcheck disable=SC2154  # BRANCH_* and the repo scalars are the collection phase's evidence, read here
 classify_branches() {
   local branch_index branch tip attached is_main protected protection_reason
   local pr_match pr_any pr_num pr_oid pr_merged pr_url ancestry_status push_state ri
@@ -1115,89 +1112,7 @@ if [[ -n "$APPLY_PLAN" ]]; then
   if ! command -v python3 >/dev/null 2>&1; then
     fail "python3 is required to read an action plan"
   fi
-  APPLY_PLAN_PATH="$APPLY_PLAN" python3 - <<'PY'
-import json, os, sys
-path = os.environ["APPLY_PLAN_PATH"]
-try:
-    with open(path, encoding="utf-8") as f:
-        plan = json.load(f)
-except (OSError, json.JSONDecodeError) as e:
-    print(f"Error: invalid action plan JSON: {e}", file=sys.stderr)
-    sys.exit(2)
-if not isinstance(plan, dict) or plan.get("schema_version") != 1:
-    print("Error: action plan schema_version must be 1", file=sys.stderr)
-    sys.exit(2)
-actions = plan.get("actions")
-if not isinstance(actions, list):
-    print("Error: action plan missing actions list", file=sys.stderr)
-    sys.exit(2)
-
-def phase(op: str) -> int:
-    if op == "delete-merged-local-branches":
-        return 1
-    if op == "cleanup-worktrees":
-        return 2
-    if op == "delete-remote-branches":
-        return 3
-    return 9
-
-ordered = sorted(
-    enumerate(actions),
-    key=lambda it: (
-        phase(str(it[1].get("operation", ""))),
-        str(it[1].get("canonical", "")),
-        it[0],
-    ),
-)
-print("Repo Fleet Hygiene — apply-plan dry-run (no mutations)")
-print("Mode: read-only approval artifact; re-derive OIDs at execution time")
-print("Confirmation model: ONE gate for this entire plan (not per repository)")
-print("Order rule: delete/clean branches before pruning worktrees")
-print(f"Plan: {path}")
-summary = plan.get("summary") if isinstance(plan.get("summary"), dict) else {}
-if summary:
-    print(
-        "Summary: repositories_audited={ra} high={h} medium={m} low={l} unknown={u} acknowledged={a}".format(
-            ra=summary.get("repositories_audited", "?"),
-            h=summary.get("high", "?"),
-            m=summary.get("medium", "?"),
-            l=summary.get("low", "?"),
-            u=summary.get("unknown", "?"),
-            a=summary.get("acknowledged", "?"),
-        )
-    )
-print()
-if not ordered:
-    print("Actions: none")
-else:
-    print(f"Actions: {len(ordered)}")
-    for step, (_idx, action) in enumerate(ordered, 1):
-        skill = action.get("skill", "?")
-        canonical = action.get("canonical", "?")
-        operation = action.get("operation", "?")
-        kinds = action.get("kinds") or []
-        targets = action.get("targets") or []
-        print(f"{step}. {skill}")
-        print(f"   repository: {canonical}")
-        print(f"   operation: {operation}")
-        if kinds:
-            print(f"   kinds: {', '.join(map(str, kinds))}")
-        if targets:
-            print(f"   targets ({len(targets)}):")
-            for t in targets:
-                print(f"     - {t}")
-        for rb in action.get("remote_branches") or []:
-            if isinstance(rb, dict):
-                print(
-                    f"   remote branch: {rb.get('remote')}/{rb.get('branch')} "
-                    f"class={rb.get('class')} expected_oid={rb.get('expected_oid')}"
-                )
-        print("   note: re-derive OIDs at execution time; do not trust plan tips")
-        print()
-if any(a.get("remote_branches") for _i, a in ordered):
-    print("Remote branch rows are outside that gate: apply-plan.sh --remote-branches prompts once per branch in an interactive terminal and --yes does not answer it.")
-print("Mutations: none; this invocation only renders the approval artifact.")
-PY
+  python3 -I "$(dirname "${BASH_SOURCE[0]}")/print_action_plan.py" "$APPLY_PLAN"
   exit $?
 fi
 
@@ -1396,18 +1311,8 @@ resolve_repo_worktree_root() {
   [[ -n "$CONFIGURED_WORKTREE_ROOT" ]]
 }
 
-directory_has_non_git_entries() {
-  local dir="$1" child name
-  [[ -e "$dir/.git" || -L "$dir/.git" ]] || return 1
-  for child in "$dir"/* "$dir"/.[!.]* "$dir"/..?*; do
-    [[ -e "$child" || -L "$child" ]] || continue
-    name="${child##*/}"
-    case "$name" in
-      . | .. | .git) continue ;;
-      *) return 0 ;;
-    esac
-  done
-  return 0
+has_nested_git_entry() {
+  [[ -e "$1/.git" || -L "$1/.git" ]]
 }
 
 count_worktree_registrations() {
@@ -1424,7 +1329,7 @@ classify_bare_live_tree() {
   capture_text bare run_git_probe -C "$dir" rev-parse --is-bare-repository || return 1
   [[ "$bare" == "true" ]] || return 1
   wt_count="$(count_worktree_registrations "$dir")"
-  directory_has_non_git_entries "$dir" && has_content="true"
+  has_nested_git_entry "$dir" && has_content="true"
   if [[ "$has_content" != "true" && "$wt_count" -le 1 ]]; then
     return 1
   fi
@@ -1745,7 +1650,7 @@ json_escape() {
     c="${s:i:1}"
     case "$c" in
       '"') out+='\"' ;;
-      $'\\') out+=$'\\' ;;
+      $'\\') out+=$'\\\\' ;;
       $'\b') out+='\b' ;; # portability-ok: bash ANSI-C quoted backspace byte for JSON escape, not GNU grep \\b word-boundary
       $'\f') out+='\f' ;;
       $'\n') out+='\n' ;;

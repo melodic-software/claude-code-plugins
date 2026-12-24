@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# The jq programs below are single-quoted on purpose: $name is a jq variable.
-# shellcheck disable=SC2016
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -113,7 +111,7 @@ TMP_EOL=""
 SNAPSHOT=""
 LOWER_JSON=""
 
-# shellcheck disable=SC2329  # invoked by the traps installed immediately below
+# shellcheck disable=SC2329 # false-positive: invoked by the traps installed immediately below
 cleanup_temps() {
   rm -f "${TMP_JSON:-}" "${TMP_SETTINGS:-}" "${TMP_EOL:-}" "${SNAPSHOT:-}" "${LOWER_JSON:-}"
 }

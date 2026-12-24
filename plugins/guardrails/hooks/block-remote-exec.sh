@@ -249,7 +249,6 @@ rex::check_npx() {
     if ((! has_call && ! allow_unsafe_flag)) && rex::npx_pkgs_allowed ${pkgs[@]+"${pkgs[@]}"}; then
       return 0
     fi
-    # shellcheck disable=SC2016  # literal backticks in refusal text; single-quoted so prerequisite scanner does not see a command
     rex::block "npx-auto-install" \
       'BLOCKED: `npx` without `--no-install` (or `--no`) downloads and executes remote packages on the fly. Pass `npx --no-install <cmd>` or `npx --no <cmd>` to run only a locally installed binary, install a pinned dependency first, or allow the package in `block_remote_exec_allow`.'
   fi

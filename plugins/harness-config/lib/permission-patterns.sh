@@ -1,6 +1,5 @@
 # shellcheck shell=bash
-# The sourcing drivers read these bodies, so SC2034 "appears unused" is a false positive here.
-# shellcheck disable=SC2034
+# shellcheck disable=SC2034 # false-positive: read by the scripts that source this file
 
 CCPERM_INTERP_BODY='python[0-9.]*|node|deno|bun|ruby|perl|php|bash|sh|zsh|pwsh|osascript|Rscript'
 CCPERM_RUNNER_BODY='npx|bunx|uvx|pnpm dlx|yarn dlx|pipx run|uv run|npm|pnpm|yarn'

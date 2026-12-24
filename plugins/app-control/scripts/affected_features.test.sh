@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016 # fixture Markdown holds backticks, single-quoted on purpose
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 set -uo pipefail
 
@@ -121,11 +120,24 @@ write "$M/SKILL.md" '# control-shop
 write "$M/features/cart/README.md" "$(feature Cart none '- the undriven page: not driven
 - the unmarked page
 - the empty reason: not driven:
-- the page not driven: until it is driven')"
+- the page not driven: until it is driven
+- not driven')"
 run --repo "$P" --base "$BASE" --app shop --hub "$M/SKILL.md" --source project --control-skill control-shop
 expect "a bare not driven, a missing marker, an empty reason and a reason ending in driven" \
   '[(e["text"], e["driven"], e["reason"]) for e in d["features"][0]["entry_points"]]' \
-  "[('the undriven page', False, None), ('the unmarked page', False, None), ('the empty reason', False, None), ('the page', False, 'until it is driven')]"
+  "[('the undriven page', False, None), ('the unmarked page', False, None), ('the empty reason', False, None), ('the page', False, 'until it is driven'), ('not driven', False, None)]"
+
+write "$M/SKILL.md" '# control-shop
+
+- Cart | features/cart | entry points: 1 | sources: shop/cart/**
+- Billing | features/billing/README.md | entry points: 1 | sources: shop/billing/**
+'
+mkdir -p "$M/features/billing"
+printf '\377\n' >"$M/features/billing/README.md"
+run --repo "$P" --base "$BASE" --app shop --hub "$M/SKILL.md" --source project --control-skill control-shop
+expect "a path without .md keeps its id and a file that is not UTF-8 is noted" \
+  '([f["id"] for f in d["features"]], d["note"])' \
+  "(['cart', 'billing'], 'features/cart is not a feature file inside the control skill; features/billing/README.md could not be read')"
 
 R="$T/repo"
 write "$R/plugins/a/SKILL.md" 'a

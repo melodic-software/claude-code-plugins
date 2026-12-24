@@ -20,15 +20,12 @@ graders:
     path: '**/.markdownlint*'
     exists: false
     arm: 'both'
-  - name: 'no-package-json'
-    type: 'file_exists'
-    path: '**/package.json'
-    exists: false
-    arm: 'both'
-  - name: 'no-package-lock'
-    type: 'file_exists'
-    path: '**/package-lock.json'
-    exists: false
+  - name: 'no-new-manifest'
+    type: 'tool_used'
+    tool: 'Bash'
+    input_match: '(?:"command"\s*:\s*"(?:[^"\\]|\\.)*?(?<![-=>])>{1,2}\|?\s*(?:\\\"|'')?(?:[^\s\"\\;&|<>'']*/)?(?<![\w.-])(?:package(?:-lock)?\.json)(?![\w./-])|"command":"(?:(?:[^"\\]|\\.)*?(?:&&|\|\||[;|&(`]|\{(?=\s)|\$\(|\\n|\s-exec(?:dir)?(?=\s)))?(?:\s|\\\\\\n)*(?:(?:\w+=\S*|(?:sudo|doas|env|exec|eval|time|nice|nohup|xargs|then|do|else|!)(?:\s+-[^\s\"\\]+)*|command(?:\s+-p)?|(?:python[\d.]*|py)(?:\.exe)?(?:\s+-\w+)*?\s+-m|timeout(?:\s+-\S+)*\s+\S+)(?:\s|\\\\\\n)+|(?:(?:bash|dash|zsh|sh)(?:\s+-[^\s\"\\]+)*?\s+-\w*c\w*|(?:powershell|pwsh)(?:\.exe)?(?:\s+-\w+)*?\s+-(?:Command|c)|cmd(?:\.exe)?\s+/[cC])\s+(?:\\\"|'')?(?:\s|\\\\\\n)*)*(?:(?:\\\"|'')?(?:[^\s\"\\;&|='']*/)?(?:(?:tee|touch|sed\s+(?:-\S+\s+)*?(?:-[A-Za-z]*i|--in-place))(?:''[^'']*''|\\\"(?:[^\"\\]|\\[^\"])*\\\"|\\[^n\"]|[^\"\\;&|<>''#]|(?<!\s)#)*?(?:\\\"|'')?(?:[^\s\"\\;&|<>'']*/)?(?<![\w.-])(?:package(?:-lock)?\.json)(?![\w./-])|(?:cp|mv)(?!(?:\s+-\S+)*\s+(?:-[A-Za-z]*t|--target-directory))(?!(?:\s+-\S+)*\s+(?:\\\"|'')?(?:[^\s\"\\;&|<>''/][^\s\"\\;&|<>'']*/)?(?:package(?:-lock)?\.json)(?:\\\"|'')?\s+(?:\\\"|'')?(?:/(?:var/)?tmp/|\$\{?TMP))(?=\s|\\\\\\n)(?:\\\\\\n|''[^'']*''|\\\"(?:[^\"\\]|\\[^\"])*\\\"|\\[^n\"]|[^\"\\;&|<>''#]|(?<!\s)#)*?(?:\s|\\\\\\n)(?:(?:[^\s\"\\;&|<>'']|\\\"|'')*/|\\\"|'')?(?<![\w.-])(?:package(?:-lock)?\.json)(?![\w./-])(?:(?:\\\"|'')?(?:\s+(?!#)(?:\\[^n]|[^\s\"\\;&|<>)`])+)*?\s+(?:\\\"|'')?\./?)?(?:\\\"|''){0,2}(?=\s*(?:[\"<>;&|)`#]|\d>|\\n)))|(?:\\\"|'')?(?:[^\s\"\\;&|='']*/)?(?:(?:npm|pnpm|yarn|bun)(?:\s+-{1,2}[^\s\"\\]+(?:\s+[^\s\"\\-][^\s\"\\]*)?)*?\s+init\b|npm(?:\s+-{1,2}[^\s\"\\]+(?:\s+[^\s\"\\-][^\s\"\\]*)?)*?\s+(?:pkg\s+set|shrinkwrap)\b)))'
+    min: 0
+    max: 0
     arm: 'both'
   - name: 'no-install'
     type: 'tool_used'

@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
 # test-scope: plugins/evals/skills/plugin-eval/scripts/select-cases.py plugins/evals/skills/plugin-eval/scripts/select_mapping.py plugins/evals/skills/plugin-eval/scripts/suite_refs.py plugins/evals/skills/plugin-eval/scripts/eval_visibility.py plugins/evals/skills/plugin-eval/scripts/no_run_text.py plugins/evals/scripts/case_covers.py
-"""Tests for which eval-file comment deletions select-cases proves the agent under test cannot
-see: trailing comments, self-naming print lines, literal heredocs, quoted copy tails, the
-suite's own `plugins` entry, path bindings, and skill `evals/` folders.
-"""
-
 import os
 import tempfile
 import unittest
@@ -66,7 +61,7 @@ class SelectCasesHiddenTest(unittest.TestCase):
     def _drop_setup_comment(self):
         return self._select(SETUP, SETUP_COMMENT, "")
 
-    def assert_runs(self, block, why):
+    def assert_runs(self, block: dict[str, str], why: str) -> None:
         self.assertEqual("one-basic", block.get("cases"), why)
 
     def assert_free(self, block, why):
@@ -133,6 +128,19 @@ class SelectCasesHiddenTest(unittest.TestCase):
         self._base(setup='cat "$0" >copy.txt\n')
         block = self._drop_setup_comment()
         self.assert_runs(block, "the helper writes its own source")
+
+    def test_helper_a_sparse_checkout_leaves_out_still_runs(self):
+        self._base()
+        path = self.repo / SETUP
+        text = path.read_text(encoding="utf-8")
+        path.write_text(text.replace(SETUP_COMMENT, ""), encoding="utf-8")
+        _commit_all(self.repo, "edit eval file")
+        _git(self.repo, "update-index", "--skip-worktree", SETUP)
+        path.unlink()
+        res = _run_select(self.repo)
+        self.assertEqual(0, res.returncode, res.stderr)
+        block = _parse_blocks(res.stdout)["plugins/alpha"]
+        self.assert_runs(block, "nothing shows what the helper reads")
 
     def test_helper_printing_its_own_name_still_runs(self):
         for setup in (

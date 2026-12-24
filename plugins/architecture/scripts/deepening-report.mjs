@@ -176,7 +176,6 @@ function candidateOf(value, at) {
   };
 }
 
-/** The record, read strictly: every part present and non-empty, no unknown key, every reference resolved. */
 export function parseDeepening(record) {
   keys(record, "record", ["schema_version", "repo", "scope", "commit", "date", "verification", "counts", "top", "top_why", "candidates"], ["kept"]);
   if (record.schema_version !== 2) fail("record", "schema_version must be 2");
@@ -209,7 +208,6 @@ export function parseDeepening(record) {
   };
 }
 
-/** Mermaid flowchart source for a graph panel: builder ids, quoted labels, leak edges styled by position. */
 export function mermaidSource({ direction, nodes, edges }) {
   const id = new Map(nodes.map((node, index) => [node.id, `n${index}`]));
   const arrow = (edge) => `${edge.dashed ? "-.->" : "-->"}${!edge.label ? "" : `|"${edge.label}"|`}`;
@@ -413,7 +411,6 @@ const cardId = (id) => `c-${id}`;
 const bandOf = (recommendation) => BANDS.find(([word]) => word === recommendation);
 const part = (name, heading, body, extra = "") => `<div class="part${extra}" data-part="${name}"><h4>${esc(heading)}</h4>${body}</div>`;
 
-/** The graph as text lines, for a reader the diagram library never reached. */
 export function edgeList({ nodes, edges }) {
   const name = new Map(nodes.map((node) => [node.id, node.label]));
   const linked = new Set(edges.flatMap((edge) => [edge.from, edge.to]));
@@ -474,7 +471,6 @@ const verifiedWord = (verified) => verified.split(":")[0];
 const sizeBadge = (candidate) => `<span class="badge">Size ${esc(candidate.size.band)}</span>`;
 const shortId = (id) => id.toUpperCase();
 
-/** One line per drawing style, badge and term the page uses, and none it does not. */
 export function legendLines(report) {
   const panels = report.candidates.flatMap((candidate) => [candidate.diagram.before, candidate.diagram.after]);
   const graphs = panels.filter((panelData) => panelData.pattern === "graph");
@@ -501,7 +497,6 @@ export function legendLines(report) {
   ];
 }
 
-/** The report page for a record parseDeepening read, optionally styled with resolved branding. */
 export function renderDeepening(report, { branding = null } = {}) {
   const titles = new Map(report.candidates.map((candidate) => [candidate.id, candidate.title]));
   const top = report.candidates.find((candidate) => candidate.id === report.top);
@@ -622,7 +617,6 @@ const URL_FRAGMENT = /^url\(#[a-z0-9-]{1,32}\)$/;
 const MERMAID_TEXT = /^[A-Za-z0-9 _./:\-"\n[\]|>;,#]*$/;
 const unescape = (value) => value.replaceAll("&quot;", '"').replaceAll("&#x27;", "'").replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
 
-/** @returns {{ ok: boolean, failures: string[] }} */
 export function validateDeepeningPage(html) {
   const failures = [];
   const page = html.replace(/\r\n?/g, "\n");

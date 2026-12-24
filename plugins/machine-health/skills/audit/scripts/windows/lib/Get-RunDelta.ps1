@@ -1,24 +1,6 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Compute the one-line "delta vs prior run" summary rendered in the report
-header. Cross-OS.
-
-.DESCRIPTION
-Compares the current severity counts (per category) to the most recent
-history entry. Produces strings like:
-
-    "WARN +1, INFO -1"
-    "no prior runs"
-    "no change vs 2026-04-22"
-    "WARN +1 (2 cadence-deferred checks not compared)"
-
-Best-effort: history stores severity_counts by category, not by check-id, so
-the delta message is category-level rather than per-check. The report's
-at-a-glance table is still per-check and carries per-check trend arrows
-from Invoke-TrendAnalysis.
-#>
+. (Join-Path $PSScriptRoot 'ConvertTo-DetailMarkdown.ps1')
 
 function Get-RunDelta {
     [CmdletBinding()]
@@ -37,7 +19,7 @@ function Get-RunDelta {
 
     $prior = $HistoryTail[-1]
     if (-not $prior.PSObject.Properties['severity_counts']) {
-        return "no comparable data in prior run $($prior.run_id)"
+        return "no comparable data in prior run $(Format-MarkdownCell $prior.run_id)"
     }
 
     $deltas = [System.Collections.Generic.List[string]]::new()
@@ -67,7 +49,7 @@ function Get-RunDelta {
     }
 
     if ($deltas.Count -eq 0) {
-        $priorDate = $prior.run_id ? ($prior.run_id -split 'T')[0] : 'prior run'
+        $priorDate = $prior.run_id ? ((Format-MarkdownCell $prior.run_id) -split 'T')[0] : 'prior run'
         $base = "no change vs $priorDate"
     } else {
         $base = ($deltas -join ', ')

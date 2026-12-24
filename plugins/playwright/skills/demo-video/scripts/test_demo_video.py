@@ -320,14 +320,14 @@ SCRIPT = {
 
 
 def run(*args: object) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603  # test invokes local demo-video script via sys.executable
+    return subprocess.run(
         [sys.executable, *map(str, args)], capture_output=True, text=True, cwd=HERE
     )
 
 
 def rewrite(src: Path, dst: Path, fn: Any) -> None:
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
-    dec = subprocess.Popen(  # noqa: S603  # fixed ffmpeg decoder over test video
+    dec = subprocess.Popen(
         [
             ffmpeg,
             "-v",
@@ -342,7 +342,7 @@ def rewrite(src: Path, dst: Path, fn: Any) -> None:
         ],
         stdout=subprocess.PIPE,
     )
-    enc = subprocess.Popen(  # noqa: S603  # fixed ffmpeg encoder for test video
+    enc = subprocess.Popen(
         [
             ffmpeg,
             "-v",
@@ -397,7 +397,6 @@ def rewrite(src: Path, dst: Path, fn: Any) -> None:
 
 @functools.cache
 def base_plan() -> Path:
-    """A directory holding the drawn capture, its script and the plan built from them, made once per process."""
     base = Path(tempfile.mkdtemp(prefix="demo-video-base-"))
     if not os.environ.get("DEMO_VIDEO_KEEP"):
         atexit.register(shutil.rmtree, base, ignore_errors=True)
@@ -410,8 +409,6 @@ def base_plan() -> Path:
 
 
 class PipelineCase(unittest.TestCase):
-    """A drawn capture, its script and the plan built from them, with the pipeline's stages as helpers."""
-
     tmp: Path
     edl: Path
 
@@ -448,7 +445,6 @@ class PipelineCase(unittest.TestCase):
         return {c["check"] for c in report["checks"] if c["status"] == "FAIL"}
 
     def variant_capture(self, name: str, edit: Any, **top: object) -> Path:
-        """A copy of the fixture capture whose events pass through edit(events), with `top` keys set beside them."""
         dst = self.tmp / name
         shutil.copytree(self.tmp / "capture", dst)
         tl = json.loads((dst / "timeline.json").read_text())
@@ -460,14 +456,12 @@ class PipelineCase(unittest.TestCase):
     def build(
         self, capture: Path, name: str, *args: object, script: Path | None = None
     ) -> tuple[subprocess.CompletedProcess[str], Any]:
-        """(result, the written EDL or None) of build_edl.py over `capture`."""
         path = self.tmp / f"edl-{name}.json"
         script = script or self.tmp / "script.json"
         r = run("build_edl.py", capture, script, path, *args)
         return r, json.loads(path.read_text()) if path.exists() else None
 
     def render(self, name: str, *args: str) -> tuple[Path, Any]:
-        """(the video, its render log's frames) of produce.py over the EDL build() wrote for `name`."""
         out = self.tmp / f"{name}.mp4"
         r = run(
             "produce.py",
@@ -482,7 +476,7 @@ class PipelineCase(unittest.TestCase):
 
     def frame_size(self, video: Path) -> list[int]:
         ffprobe = shutil.which("ffprobe") or "ffprobe"
-        out = subprocess.run(  # noqa: S603  # fixed ffprobe check on test video
+        out = subprocess.run(
             [
                 ffprobe,
                 "-v",
@@ -843,9 +837,6 @@ class RenderedVideo(PipelineCase):
     "needs numpy, Pillow, ffmpeg and ffprobe (set DEMO_VIDEO_REQUIRE_DEPS=1 to fail instead)",
 )
 class FrameSeekVideo(unittest.TestCase):
-    """quality_control.py's frame grab on a real 339-frame, 30 fps H.264 video, whose last frame, 338, is one the
-    old fi / fps seek missed: each grabbed frame is byte-identical to the frame ffmpeg selects by index."""
-
     N, FW, FH = 339, 320, 180
 
     @classmethod
@@ -858,7 +849,7 @@ class FrameSeekVideo(unittest.TestCase):
         cls.addClassCleanup(shutil.rmtree, cls.tmp, ignore_errors=True)
         cls.video = cls.tmp / "testsrc.mp4"
         ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
-        subprocess.run(  # noqa: S603  # fixed ffmpeg test fixture command
+        subprocess.run(
             [
                 ffmpeg,
                 "-v",
@@ -881,7 +872,7 @@ class FrameSeekVideo(unittest.TestCase):
 
     def selected(self, fi):
         ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
-        return subprocess.run(  # noqa: S603  # fixed ffmpeg frame-select check
+        return subprocess.run(
             [
                 ffmpeg,
                 "-v",
@@ -904,7 +895,7 @@ class FrameSeekVideo(unittest.TestCase):
 
     def test_the_fixture_has_339_frames(self):
         ffprobe = shutil.which("ffprobe") or "ffprobe"
-        r = subprocess.run(  # noqa: S603  # fixed ffprobe frame-count check
+        r = subprocess.run(
             [
                 ffprobe,
                 "-v",

@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Every single-quoted `${...}` below is a jq program argument, never a shell expansion.
-# shellcheck disable=SC2016
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -173,81 +171,43 @@ if [[ "$ACTION" = resolve && "$USER_STATE" == invalid ]]; then
   printf "resolve-config: WARN: the docs-naming plugin's file_names userConfig option is not one JSON object and is ignored: %s\n" "$USER_CONFIG" >&2
 fi
 
-layer_has() {
-  [[ -n "$2" ]] || return 1
-  printf '%s' "$2" | jqr -e --arg k "$1" '.file_names | has($k)' >/dev/null 2>&1
-}
-
-layer_value() {
-  printf '%s' "$2" | jqr -c --arg k "$1" '.file_names[$k]'
-}
-
-append_new() {
-  jqr -n -c --argjson a "$1" --argjson b "$2" '
-    ($a + $b)
-    | reduce .[] as $x ([]; if (map(tojson) | index($x | tojson)) then . else . + [$x] end)
-  '
-}
-
-stamp_layer() {
-  case "$1" in
-    \[*) jqr -n -c --argjson a "$1" --arg l "$2" '$a | map(if type == "object" then . + {_layer: $l} else . end)' ;;
-    *) printf '%s' "$1" ;;
-  esac
-}
-
-merged='{}'
-prov_lines=''
-inert_lines=''
-
-for key in $KEY_ORDER; do
-  value="$(layer_value "$key" "$BUNDLED_JSON")"
-  [[ "$key" = tiers ]] && value="$(stamp_layer "$value" bundled)"
-  contributors='bundled'
-
-  case "$NEAREST_WINS" in
-    *" $key "*) layer_order='userConfig team personal-override' ;;
-    *) layer_order='team userConfig personal-override' ;;
-  esac
-
-  for layer in $layer_order; do
-    case "$layer" in
-      userConfig) layer_json="$USER_JSON" ;;
-      team) layer_json="$TEAM_JSON" ;;
-      personal-override) layer_json="$PERSONAL_JSON" ;;
-      *) layer_json='' ;;
-    esac
-    layer_has "$key" "$layer_json" || continue
-
-    if [[ "$TEAM_ONLY" == *" $key "* && "$layer" != team ]]; then
-      inert_lines="$inert_lines!inert:$key	$layer	team-layer-only
-"
-      continue
-    fi
-
-    incoming="$(layer_value "$key" "$layer_json")"
-    [[ "$key" = tiers ]] && incoming="$(stamp_layer "$incoming" "$layer")"
-    if [[ "$NEAREST_WINS" == *" $key "* || "$layer" = team || "$value" = "null" ]]; then
-      value="$incoming"
-    else
-      value="$(append_new "$value" "$incoming")" || die "cannot merge key '$key' from the $layer layer"
-    fi
-    contributors="$contributors,$layer"
-  done
-
-  merged="$(jqr -n -c --argjson m "$merged" --arg k "$key" --argjson v "$value" '$m + {($k): $v}')" ||
-    die "cannot assemble key '$key'"
-  prov_lines="$prov_lines$key	$contributors
-"
-done
+MERGED="$(
+  printf '%s\n' "$BUNDLED_JSON" "${USER_JSON:-null}" "${TEAM_JSON:-null}" "${PERSONAL_JSON:-null}" |
+    jqr -s -c --argjson schema "$SCHEMA" --arg nearest "$NEAREST_WINS" --arg team_only "$TEAM_ONLY" --arg order "$KEY_ORDER" '
+      def listed($words): . as $k | $words | split(" ") | index([$k]) != null;
+      def stamp($key; $layer):
+        if $key == "tiers" and type == "array"
+        then map(if type == "object" then . + {_layer: $layer} else . end) else . end;
+      def append_new($more):
+        . + $more | reduce .[] as $x ([]; if (map(tojson) | index($x | tojson)) then . else . + [$x] end);
+      .[0].file_names as $bundled
+      | {userConfig: .[1], team: .[2], "personal-override": .[3]} as $layers
+      | reduce ($order | split(" "))[] as $k ({doc: {schema: $schema, file_names: {}}, provenance: "", inert: ""};
+          ($k | listed($nearest)) as $near
+          | (reduce ((if $near then ["userConfig", "team"] else ["team", "userConfig"] end) + ["personal-override"])[] as $l
+              ({value: ($bundled[$k] | stamp($k; "bundled")), from: "bundled", inert: ""};
+                $layers[$l].file_names as $f
+                | if ($f | type) != "object" or ($f | has($k) | not) then .
+                  elif $l != "team" and ($k | listed($team_only)) then .inert += "!inert:\($k)\t\($l)\tteam-layer-only\n"
+                  else
+                    ($f[$k] | stamp($k; $l)) as $incoming
+                    | .value as $value
+                    | .value = (if $near or $l == "team" or $value == null then $incoming
+                        else try ($value | append_new($incoming))
+                          catch ("jq: error: \(.)\nresolve-config: cannot merge key \u0027\($k)\u0027 from the \($l) layer\n" | halt_error(2)) end)
+                    | .from += ",\($l)"
+                  end)) as $r
+          | .doc.file_names[$k] = $r.value
+          | .provenance += "\($k)\t\($r.from)\n"
+          | .inert += $r.inert)'
+)" || exit 2
 
 case "$ACTION" in
   resolve)
-    jqr -n --argjson s "$SCHEMA" --argjson m "$merged" '{schema: $s, file_names: $m}'
+    printf '%s' "$MERGED" | jqr .doc
     ;;
   layers)
-    printf '%s' "$prov_lines"
-    printf '%s' "$inert_lines"
+    printf '%s' "$MERGED" | jqr -j '.provenance, .inert'
     ;;
   *)
     die "unreachable action '$ACTION'"

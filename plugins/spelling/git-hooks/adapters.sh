@@ -1,9 +1,8 @@
 #!/bin/sh
 # shellcheck shell=bash
 
-# shellcheck disable=SC2034 # read by resolve-tool.sh
+# shellcheck disable=SC2034 # false-positive: read by resolve-tool.sh
 RT_PLUGIN=spelling
-# shellcheck disable=SC2034 # read by resolve-tool.sh
 RT_IDS=spelling
 SP_PYPROJECT='^[[:space:]]*\[tool\.typos(\]|[.])'
 SP_CARGO='^[[:space:]]*\[(workspace|package)\.metadata\.typos(\]|[.])'
@@ -21,7 +20,7 @@ fi
 SP_CONFIG="$SP_BUNDLED" SP_BASE_NOTE=""
 export SP_CONFIG
 
-# shellcheck disable=SC2154 # RT_STANDARDS_FILE is set by resolve-tool.sh's rt_standards_file
+# shellcheck disable=SC2154 # false-positive: RT_STANDARDS_FILE is set by resolve-tool.sh's rt_standards_file
 sp__base() {
   if rt_standards_file "$1" _typos.toml; then
     SP_CONFIG="$RT_STANDARDS_FILE" SP_BASE_NOTE=" over the standards config"
@@ -43,6 +42,18 @@ sp__markers() {
   SP_MARKERS_READ=1
 }
 
+sp__head() {
+  if [[ "${CHECKS_MODE:-}" != pre-commit || -n "${SP_WANT_DETAIL:-}" || ! -f "$1" || -L "$1" ]] || checks_partly_staged "$1"; then
+    checks_file_text "$1" 2>/dev/null | LC_ALL=C sed -e 's/^\(.\{512\}\).*/\1/' -e 5q | LC_ALL=C tr -d '\000'
+    return
+  fi
+  local LC_ALL=C i text
+  for ((i = 0; i < 5; i++)); do
+    IFS= read -r text || [[ -n "$text" ]] || return 0
+    printf '%s\n' "${text:0:512}"
+  done <"$1"
+}
+
 sp__generated() {
   local line pat
   SP_MARKER=""
@@ -55,7 +66,7 @@ sp__generated() {
         return 0
       fi
     done
-  done < <(checks_file_text "$1" 2>/dev/null | LC_ALL=C sed -e 's/^\(.\{512\}\).*/\1/' -e 5q | LC_ALL=C tr -d '\000')
+  done < <(sp__head "$1")
   return 1
 }
 
@@ -107,7 +118,6 @@ sp__detail_none() {
   fi
 }
 
-# shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh and the entry
 rt_adapter() {
   [[ "$1" == lint ]] || return 1
   sp__repo_path "$2" "$3"
@@ -125,11 +135,9 @@ rt_adapter() {
   fi
   RT_ADAPTER=typos RT_TOOL=typos RT_BIN=typos RT_DIR="$3" RT_INSTALL="$SP_INSTALL"
   RT_CONFIGS="${SP_CONFIG_NAMES[*]}"
-  # shellcheck disable=SC2016 # the command text sh -c expands, with RT_BIN, SP_CONFIG and the files
   RT_SCRIPT='"$RT_BIN" ${SP_CONFIG:+-c "$SP_CONFIG"} '"${SP_FLAGS[*]}"' -- "$@"'
 }
 
-# shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh
 rt_adapter_in_repo() {
   local f found=1 config_dir="$2" name
   local -a globs=()
@@ -157,7 +165,7 @@ rt_adapter_in_repo() {
   fi
 }
 
-# shellcheck disable=SC2154 # CHECKS_TMP is set by check-lib.sh's checks_init
+# shellcheck disable=SC2154 # false-positive: CHECKS_TMP is set by check-lib.sh's checks_init
 sp_mirror() {
   local f="$1" root="$CHECKS_TMP/mirror" rel="." rest="$1" name
   rm -rf "${root:?}"

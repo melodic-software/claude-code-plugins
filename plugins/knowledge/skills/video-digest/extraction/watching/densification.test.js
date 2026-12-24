@@ -99,7 +99,7 @@ describe("scoreFramePriority", () => {
       path: "/e.png",
       file: "e.png",
       timestampSec: 60,
-      timestampSource: /** @type {const} */ ("estimated"),
+      timestampSource: "estimated",
       isInterval: false,
     };
     expect(scoreFramePriority(estimated, windows)).toBe(3);

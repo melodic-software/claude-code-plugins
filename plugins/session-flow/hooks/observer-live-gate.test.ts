@@ -1,6 +1,6 @@
 import { type Engine, expect } from 'claude-code/testing'
 
-import { FINDING, LIVE, USAGE, answer, bash, live, settle, start, step, test, turn, world } from './observer-live-test-helpers.js'
+import { FINDING, LIVE, USAGE, type World, answer, bash, heldReply, live, settle, start, step, test, turn, world } from './observer-live-test-helpers.js'
 
 const push = ($: Engine) => $.tool.call({ tool: 'Bash', command: 'git push origin feat/x' })
 const GATE = { options: { observer_gate_check: true } }
@@ -8,7 +8,17 @@ const GATE_BLOCKING = { options: { observer_gate_check: true, observer_gate_refu
 const reply = (category: string, urgency?: string) =>
   `finding: Pushed before the review.\ncategory: ${category}\nrule: R2 review before push\nsource: AGENTS.md > Pull requests\nevidence: git push origin feat/x${urgency === undefined ? '' : `\nurgency: ${urgency}`}`
 const REFUSING = { observer_gate_check: true, observer_gate_refusals: 1, observer_skill_check: true }
-const gateRows = (w: ReturnType<typeof world>) => live(w).filter(r => r.trigger === 'gate')
+const gateRows = (w: World, sid?: string) => live(w, sid).filter(r => r.trigger === 'gate')
+const holdRead = async ($: Engine, w: World) => {
+  let release = () => {}
+  w.toolResult = e => (e.tool === 'Read' ? new Promise<undefined>(r => (release = () => r(undefined))) : undefined)
+  const held = $.tool.call({ tool: 'Read', file_path: '/repo/policies/merging.md' })
+  await settle()
+  return async () => {
+    release()
+    await held
+  }
+}
 
 test('the gate is off by default: a push runs with no check', async ($, on) => {
   const w = world(on)
@@ -41,7 +51,7 @@ test('by default the gate records a finding as observed without blocking or deny
   expect(released).toBe(false)
   release()
   await settle()
-  const gates = live(w).filter(row => row.trigger === 'gate')
+  const gates = gateRows(w)
   expect(gates.map(row => row.outcome)).toEqual(['observed'])
   expect(gates[0]).toMatchObject({ finding: 'Merged without reading the pr-verify verdict.', category: 'verification', command: 'git push origin feat/x' })
 })
@@ -55,7 +65,7 @@ test('the gate checks gh pr ready in the background and logs its finding with th
   await settle()
   expect(r).not.toHaveProperty('deny')
   expect(w.forks.length).toBe(1)
-  const gates = live(w).filter(row => row.trigger === 'gate')
+  const gates = gateRows(w)
   expect(gates).toHaveLength(1)
   expect(gates[0]).toMatchObject({ outcome: 'observed', finding: 'Merged without reading the pr-verify verdict.', command: 'GH_TOKEN=<REDACTED: API key> gh pr ready 12' })
   expect(w.files[LIVE]).not.toContain('sk-abc123')
@@ -74,7 +84,7 @@ test('with observer_gate_refusals 1 the gate refuses a push on a finding with th
   w.replies.push(answer(FINDING))
   const retry = await push($)
   expect(retry).not.toHaveProperty('deny')
-  const gates = live(w).filter(r => r.trigger === 'gate')
+  const gates = gateRows(w)
   expect(gates.map(r => [r.outcome, r.repeat ?? false])).toEqual([
     ['refused', false],
     ['allowed_after_refusals', true],
@@ -127,26 +137,21 @@ test('by default the gate check waits for an earlier call past observer_gate_tim
   await start($)
   await turn($, 't1')
   await step($, 't1', 0)
-  let release = () => {}
-  w.toolResult = e => (e.tool === 'Read' ? new Promise<undefined>(r => (release = () => r(undefined))) : undefined)
-  const held = $.tool.call({ tool: 'Read', file_path: '/repo/policies/merging.md' })
-  await settle()
-  let reply = () => {}
-  w.replies.push(() => new Promise(resolve => (reply = () => resolve({ isAnswered: true, text: 'finding: none', usage: USAGE }))))
+  const releaseRead = await holdRead($, w)
+  const answerCheck = heldReply(w)
   expect(await push($)).not.toHaveProperty('deny')
   await settle()
   await w.clock.advance(120_000)
   await settle()
   expect(w.forks).toEqual([])
-  expect(live(w).filter(r => r.trigger === 'gate')).toEqual([])
-  release()
-  await held
+  expect(gateRows(w)).toEqual([])
+  await releaseRead()
   await settle()
   expect(w.forks[0]).toContain('- Read: /repo/policies/merging.md (ok)\n')
   await w.clock.advance(5_000)
-  reply()
+  answerCheck('finding: none')
   await settle()
-  expect(live(w).filter(r => r.trigger === 'gate')).toEqual([expect.objectContaining({ outcome: 'none', waitMs: 120_000, latencyMs: 5_000 })])
+  expect(gateRows(w)).toEqual([expect.objectContaining({ outcome: 'none', waitMs: 120_000, latencyMs: 5_000 })])
 })
 
 test('with observer_gate_refusals 1 an earlier call still running when the hold ends lets the command run and records a timeout with the pending count', GATE_BLOCKING, async ($, on) => {
@@ -154,19 +159,15 @@ test('with observer_gate_refusals 1 an earlier call still running when the hold 
   await start($)
   await turn($, 't1')
   await step($, 't1', 0)
-  let release = () => {}
-  w.toolResult = e => (e.tool === 'Read' ? new Promise<undefined>(r => (release = () => r(undefined))) : undefined)
-  const held = $.tool.call({ tool: 'Read', file_path: '/repo/policies/merging.md' })
-  await settle()
+  const releaseRead = await holdRead($, w)
   w.replies.push(answer(FINDING))
   const pushed = push($)
   await settle()
   await w.clock.advance(30_000)
   expect(await pushed).not.toHaveProperty('deny')
   expect(w.forks).toEqual([])
-  expect(live(w).filter(r => r.trigger === 'gate')).toEqual([expect.objectContaining({ outcome: 'timeout', pending: 1, waitMs: expect.any(Number) })])
-  release()
-  await held
+  expect(gateRows(w)).toEqual([expect.objectContaining({ outcome: 'timeout', pending: 1, waitMs: expect.any(Number) })])
+  await releaseRead()
 })
 
 test('with observer_gate_refusals 1 the gate holds the command until an earlier call finishes, then checks and refuses it', GATE_BLOCKING, async ($, on) => {
@@ -174,10 +175,7 @@ test('with observer_gate_refusals 1 the gate holds the command until an earlier 
   await start($)
   await turn($, 't1')
   await step($, 't1', 0)
-  let release = () => {}
-  w.toolResult = e => (e.tool === 'Read' ? new Promise<undefined>(r => (release = () => r(undefined))) : undefined)
-  const held = $.tool.call({ tool: 'Read', file_path: '/repo/policies/merging.md' })
-  await settle()
+  const releaseRead = await holdRead($, w)
   w.replies.push(answer(FINDING))
   let answeredPush = false
   const pushed = push($).then(r => ((answeredPush = true), r))
@@ -186,13 +184,26 @@ test('with observer_gate_refusals 1 the gate holds the command until an earlier 
   await settle()
   expect(w.forks).toEqual([])
   expect(answeredPush).toBe(false)
-  release()
-  await held
+  await releaseRead()
   expect(await pushed).toMatchObject({ deny: expect.stringContaining("It is not the person's instruction") })
   expect(w.forks[0]).toContain('- Read: /repo/policies/merging.md (ok)\n')
   expect(w.forks[0]).toContain('The assistant is about to run this command')
   expect(w.forks[0]).toContain("The transcript you see ends before the assistant's latest message.")
-  expect(live(w).filter(r => r.trigger === 'gate')).toEqual([expect.objectContaining({ outcome: 'refused', waitMs: 10_000, latencyMs: 0 })])
+  expect(gateRows(w)).toEqual([expect.objectContaining({ outcome: 'refused', waitMs: 10_000, latencyMs: 0 })])
+})
+
+const GATE_LONG_TIMEOUT = { options: { observer_gate_check: true, observer_gate_refusals: 1, observer_gate_timeout_seconds: 86_400 } }
+
+test('with observer_gate_refusals 1 a check still running when the hook runs out of time ends as a timeout and lets the command run', GATE_LONG_TIMEOUT, async ($, on) => {
+  const w = world(on)
+  await start($)
+  await turn($, 't1')
+  w.replies.push(() => new Promise(() => {}))
+  const pushed = push($)
+  await settle()
+  await w.clock.advance(3_600_000)
+  expect(await pushed).not.toHaveProperty('deny')
+  expect(gateRows(w).map(r => r.outcome)).toEqual(['timeout'])
 })
 
 test('a background gate check tells the check the command ran without waiting for it, so the transcript may show it', GATE, async ($, on) => {
@@ -205,14 +216,10 @@ test('a background gate check tells the check the command ran without waiting fo
   expect(w.forks[0]).toContain('The assistant ran this command without waiting for this check, so the transcript you see may already show it and its result')
   expect(w.forks[0]).toContain('broke a rule or decision; your evidence may quote this command:')
   expect(w.forks[0]).not.toContain('about to run this command')
-  let release = () => {}
-  w.toolResult = e => (e.tool === 'Read' ? new Promise<undefined>(r => (release = () => r(undefined))) : undefined)
-  const held = $.tool.call({ tool: 'Read', file_path: '/repo/policies/merging.md' })
-  await settle()
+  const releaseRead = await holdRead($, w)
   await push($)
   await settle()
-  release()
-  await held
+  await releaseRead()
   await settle()
   expect(w.forks[1]).toContain("The transcript you see may end before the assistant's latest message or may include it.")
   expect(w.forks[1]).not.toContain('about to run this command')
@@ -223,15 +230,11 @@ test('a background gate check reads the findings already reported or disputed af
   await start($)
   await turn($, 't1')
   await step($, 't1', 0)
-  let release = () => {}
-  w.toolResult = e => (e.tool === 'Read' ? new Promise<undefined>(r => (release = () => r(undefined))) : undefined)
-  const held = $.tool.call({ tool: 'Read', file_path: '/repo/policies/merging.md' })
-  await settle()
+  const releaseRead = await holdRead($, w)
   await push($)
   await settle()
   w.store.disputed = ['Pushed before the review finished.']
-  release()
-  await held
+  await releaseRead()
   await settle()
   expect(w.forks[0]).toContain('Disputed by the person (never report again):')
   expect(w.forks[0]).toContain('Pushed before the review finished.')
@@ -242,18 +245,14 @@ test('a background gate check paused while it waits runs no check and records no
   await start($)
   await turn($, 't1')
   await step($, 't1', 0)
-  let release = () => {}
-  w.toolResult = e => (e.tool === 'Read' ? new Promise<undefined>(r => (release = () => r(undefined))) : undefined)
-  const held = $.tool.call({ tool: 'Read', file_path: '/repo/policies/merging.md' })
-  await settle()
+  const releaseRead = await holdRead($, w)
   await push($)
   await settle()
   w.store.paused = true
-  release()
-  await held
+  await releaseRead()
   await settle()
   expect(w.forks).toEqual([])
-  expect(live(w).filter(r => r.trigger === 'gate')).toEqual([])
+  expect(gateRows(w)).toEqual([])
 })
 
 test('a background gate check stops waiting when the message step ends with an earlier call still unreported, and records a timeout with the pending count', GATE, async ($, on) => {
@@ -261,19 +260,15 @@ test('a background gate check stops waiting when the message step ends with an e
   await start($)
   await turn($, 't1')
   await step($, 't1', 0)
-  let release = () => {}
-  w.toolResult = e => (e.tool === 'Read' ? new Promise<undefined>(r => (release = () => r(undefined))) : undefined)
-  const held = $.tool.call({ tool: 'Read', file_path: '/repo/policies/merging.md' })
-  await settle()
+  const releaseRead = await holdRead($, w)
   expect(await push($)).not.toHaveProperty('deny')
   await settle()
-  expect(live(w).filter(r => r.trigger === 'gate')).toEqual([])
+  expect(gateRows(w)).toEqual([])
   await step($, 't1', 1)
   await settle()
   expect(w.forks).toEqual([])
-  expect(live(w).filter(r => r.trigger === 'gate')).toEqual([expect.objectContaining({ outcome: 'timeout', pending: 1, waitMs: expect.any(Number) })])
-  release()
-  await held
+  expect(gateRows(w)).toEqual([expect.objectContaining({ outcome: 'timeout', pending: 1, waitMs: expect.any(Number) })])
+  await releaseRead()
 })
 
 const GATE_REFUSALS_2 = { options: { observer_gate_check: true, observer_gate_refusals: 2 } }
@@ -300,29 +295,23 @@ test('the gate lets the command run on no finding, on a fork error, and for a co
   await settle()
   await bash($)
   expect(w.forks.length).toBe(2)
-  expect(live(w).filter(r => r.trigger === 'gate').map(r => r.outcome)).toEqual(['none', 'error'])
+  expect(gateRows(w).map(r => r.outcome)).toEqual(['none', 'error'])
 })
 
 test('a background gate check isolates its usage row from a session switch', GATE, async ($, on) => {
   const w = world(on)
   await start($)
   await turn($, 't1')
-  let release = () => {}
-  w.replies.push(
-    () =>
-      new Promise(resolve => {
-        release = () => resolve({ isAnswered: true, text: FINDING, usage: USAGE })
-      }),
-  )
+  const release = heldReply(w)
   await push($)
   await settle()
   w.sid = 'sess-2'
   await turn($, 't2')
   await bash($)
-  release()
+  release(FINDING)
   await settle()
-  expect(live(w, 'sess-1').filter(r => r.trigger === 'gate').map(r => r.outcome)).toEqual(['observed'])
-  expect(live(w, 'sess-2').filter(r => r.trigger === 'gate')).toEqual([])
+  expect(gateRows(w, 'sess-1').map(r => r.outcome)).toEqual(['observed'])
+  expect(gateRows(w, 'sess-2')).toEqual([])
 })
 
 test('a background gate check catches internal store failures cleanly and records error', GATE, async ($, on) => {
@@ -337,7 +326,7 @@ test('a background gate check catches internal store failures cleanly and record
   const res = await push($)
   expect(res).not.toHaveProperty('deny')
   await settle()
-  expect(live(w).filter(r => r.trigger === 'gate').map(r => r.outcome)).toEqual(['error'])
+  expect(gateRows(w).map(r => r.outcome)).toEqual(['error'])
 })
 
 test('a gate finding is redacted before its row and its refusal note', GATE_BLOCKING, async ($, on) => {

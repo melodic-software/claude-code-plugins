@@ -3,44 +3,47 @@
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-StartupItems' `
-        -LibScript 'New-FindingItem.ps1', 'Read-StartupApproved.ps1', 'Get-RunKeyEntry.ps1', 'Get-LogonTaskInventory.ps1'
+        -LibScript 'New-FindingItem.ps1', 'Read-StartupApproved.ps1', 'Get-RunKeyEntry.ps1',
+    'Get-LogonTaskInventory.ps1'
 
     function Invoke-StartupCheck {
         param([string[]] $MutedKeys = @())
         ConvertFrom-CheckOutput (& $script:ScriptPath -MutedKeys $MutedKeys)
     }
 
-    function New-Read {
+    function Build-Read {
         param([string] $State = 'ok', [object[]] $Entries = @())
         [pscustomobject]@{ ReadState = $State; Entries = $Entries }
     }
 
-    function New-Entry {
+    function Build-Entry {
         param([string] $Kind, [string] $Scope, [string] $Name)
         [pscustomobject]@{ Kind = $Kind; Scope = $Scope; Name = $Name; Command = "X:\Apps\$Name.exe" }
     }
 
-    function Set-EmptyHost {
-        Mock Get-RunKeyEntry { New-Read -State 'absent' }
+    function Initialize-EmptyHost {
+        Mock Get-RunKeyEntry { Build-Read -State 'absent' }
         Mock Read-StartupApproved { [pscustomobject]@{ ReadState = 'absent'; Entries = @{} } }
         Mock Get-LogonTaskInventory { [pscustomobject]@{ ReadState = 'ok'; Complete = $true; Tasks = @() } }
     }
 
     $script:DisabledAt = [datetime]::new(2026, 1, 2, 3, 4, 5, [DateTimeKind]::Utc)
 
-    function Set-PopulatedHost {
-        Set-EmptyHost
+    function Initialize-PopulatedHost {
+        Initialize-EmptyHost
         Mock Get-RunKeyEntry -ParameterFilter { $Scope -eq 'hkcu' -and $Key -eq 'Run' } {
-            New-Read -Entries @(
-                (New-Entry -Kind 'run' -Scope 'hkcu' -Name 'Updater'), (New-Entry -Kind 'run' -Scope 'hkcu' -Name 'Paused'),
-                (New-Entry -Kind 'run' -Scope 'hkcu' -Name 'Odd'), (New-Entry -Kind 'run' -Scope 'hkcu' -Name 'Fresh')
+            Build-Read -Entries @(
+                (Build-Entry -Kind 'run' -Scope 'hkcu' -Name 'Updater'),
+                (Build-Entry -Kind 'run' -Scope 'hkcu' -Name 'Paused'),
+                (Build-Entry -Kind 'run' -Scope 'hkcu' -Name 'Odd'),
+                (Build-Entry -Kind 'run' -Scope 'hkcu' -Name 'Fresh')
             )
         }
         Mock Get-RunKeyEntry -ParameterFilter { $Scope -eq 'hklm' -and $Key -eq 'RunOnce' } {
-            New-Read -Entries @(New-Entry -Kind 'runonce' -Scope 'hklm' -Name 'Setup')
+            Build-Read -Entries @(Build-Entry -Kind 'runonce' -Scope 'hklm' -Name 'Setup')
         }
         Mock Get-RunKeyEntry -ParameterFilter { $Scope -eq 'user-folder' } {
-            New-Read -Entries @(New-Entry -Kind 'startup-folder' -Scope 'user-folder' -Name 'Notes.lnk')
+            Build-Read -Entries @(Build-Entry -Kind 'startup-folder' -Scope 'user-folder' -Name 'Notes.lnk')
         }
         $hkcuApproved = [pscustomobject]@{ ReadState = 'ok'; Entries = @{
                 Updater = [pscustomobject]@{ State = 'enabled'; RawByte = $null; DisabledAt = $null }
@@ -67,7 +70,7 @@ BeforeAll {
 
 Describe 'Test-StartupItems' -Tag 'check' {
     It 'emits a schema-valid OK result when nothing starts at logon' {
-        Set-EmptyHost
+        Initialize-EmptyHost
 
         $result = Invoke-StartupCheck
 
@@ -80,7 +83,7 @@ Describe 'Test-StartupItems' -Tag 'check' {
     }
 
     Context 'a populated host' {
-        BeforeEach { Set-PopulatedHost }
+        BeforeEach { Initialize-PopulatedHost }
 
         It 'lists every Run, RunOnce, Startup-folder and logon-task entry with its approved state' {
             $result = Invoke-StartupCheck
@@ -125,7 +128,9 @@ Describe 'Test-StartupItems' -Tag 'check' {
         }
 
         It 'reads UNKNOWN beside listed items when a location cannot be read' {
-            Mock Get-RunKeyEntry -ParameterFilter { $Scope -eq 'hklm' -and $Key -eq 'Run' } { New-Read -State 'denied' }
+            Mock Get-RunKeyEntry -ParameterFilter { $Scope -eq 'hklm' -and $Key -eq 'Run' } {
+                Build-Read -State 'denied'
+            }
             $key = Get-FindingKey -Kind 'startup' -Identity @('hkcu', 'run', 'Odd')
 
             $result = Invoke-StartupCheck -MutedKeys @($key)
@@ -147,12 +152,12 @@ Describe 'Test-StartupItems' -Tag 'check' {
     }
 
     It 'keys a Run and a RunOnce value of the same name apart, so muting one leaves the other' {
-        Set-EmptyHost
+        Initialize-EmptyHost
         Mock Get-RunKeyEntry -ParameterFilter { $Scope -eq 'hkcu' -and $Key -eq 'Run' } {
-            New-Read -Entries @(New-Entry -Kind 'run' -Scope 'hkcu' -Name 'Setup')
+            Build-Read -Entries @(Build-Entry -Kind 'run' -Scope 'hkcu' -Name 'Setup')
         }
         Mock Get-RunKeyEntry -ParameterFilter { $Scope -eq 'hkcu' -and $Key -eq 'RunOnce' } {
-            New-Read -Entries @(New-Entry -Kind 'runonce' -Scope 'hkcu' -Name 'Setup')
+            Build-Read -Entries @(Build-Entry -Kind 'runonce' -Scope 'hkcu' -Name 'Setup')
         }
         $runKey = Get-FindingKey -Kind 'startup' -Identity @('hkcu', 'run', 'Setup')
 
@@ -165,8 +170,8 @@ Describe 'Test-StartupItems' -Tag 'check' {
     }
 
     It 'never reads OK when a location cannot be read' {
-        Set-EmptyHost
-        Mock Get-RunKeyEntry -ParameterFilter { $Scope -eq 'hklm' -and $Key -eq 'Run' } { New-Read -State 'denied' }
+        Initialize-EmptyHost
+        Mock Get-RunKeyEntry -ParameterFilter { $Scope -eq 'hklm' -and $Key -eq 'Run' } { Build-Read -State 'denied' }
 
         $result = Invoke-StartupCheck
 
@@ -175,7 +180,7 @@ Describe 'Test-StartupItems' -Tag 'check' {
     }
 
     It 'marks tasks_complete as an admin field without elevation' {
-        Set-EmptyHost
+        Initialize-EmptyHost
         Mock Get-LogonTaskInventory { [pscustomobject]@{ ReadState = 'ok'; Complete = $false; Tasks = @() } }
 
         $result = Invoke-StartupCheck
@@ -186,7 +191,7 @@ Describe 'Test-StartupItems' -Tag 'check' {
     }
 
     It 'names no admin field when elevated' {
-        Set-EmptyHost
+        Initialize-EmptyHost
         (Invoke-StartupCheck).detail.PSObject.Properties['admin_fields'] | Should -BeNullOrEmpty
     }
 }

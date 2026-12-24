@@ -1,31 +1,16 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/checks/Test-StorageTopN.ps1.
-
-.DESCRIPTION
-Measure-FolderSize is mocked, so no test walks the real disk; the adapter's own
-walk is covered by tests/windows/lib/Measure-FolderSize.Tests.ps1. Each mocked
-record is built from literal sizes, and every expected total below is summed by
-hand from those literals.
-
-Mock bodies run in the check script's scope, where this file's $script:
-variables are not visible, so each mock spells its paths out.
-#>
 
 BeforeAll {
-    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-StorageTopN' -LibScript 'New-FindingItem.ps1', 'Measure-FolderSize.ps1'
+    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-StorageTopN' `
+        -LibScript 'New-FindingItem.ps1', 'Measure-FolderSize.ps1'
 
     function Invoke-StorageTopNAsObject {
         param([string[]] $MutedKeys = @())
         return ConvertFrom-CheckOutput (& $script:ScriptPath -MutedKeys $MutedKeys)
     }
 
-    function New-Folder {
-        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
-            'PSUseShouldProcessForStateChangingFunctions', '',
-            Justification = 'Pure constructor: builds and returns an object, changes no system state.')]
+    function Build-Folder {
         param([string] $Root, [string] $Path, [long] $Bytes, [Nullable[long]] $Allocated = $null)
         return [pscustomobject]@{
             input = $Root; root = $Root; path = $Path; logical_bytes = $Bytes; allocated_bytes = $Allocated
@@ -33,10 +18,7 @@ BeforeAll {
         }
     }
 
-    function New-SyncRootFolder {
-        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
-            'PSUseShouldProcessForStateChangingFunctions', '',
-            Justification = 'Pure constructor: builds and returns an object, changes no system state.')]
+    function Build-SyncRootFolder {
         param([string] $Root, [string] $Path)
         return [pscustomobject]@{
             input = $Root; root = $Root; path = $Path; logical_bytes = $null; allocated_bytes = $null
@@ -44,10 +26,7 @@ BeforeAll {
         }
     }
 
-    function New-ScanRecord {
-        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
-            'PSUseShouldProcessForStateChangingFunctions', '',
-            Justification = 'Pure constructor: builds and returns an object, changes no system state.')]
+    function Build-ScanRecord {
         param(
             [object[]] $Roots = @(),
             [object[]] $Folders = @(),
@@ -65,22 +44,24 @@ BeforeAll {
         }
     }
 
-    function New-RootRecord {
-        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
-            'PSUseShouldProcessForStateChangingFunctions', '',
-            Justification = 'Pure constructor: builds and returns an object, changes no system state.')]
+    function Build-RootRecord {
         param([string] $Path, [long] $Bytes, [string] $Status = 'scanned')
-        return [pscustomobject]@{ input = $Path; path = $Path; status = $Status; logical_bytes = $Bytes; file_count = 10; complete = $true }
+        return [pscustomobject]@{
+            input         = $Path
+            path          = $Path
+            status        = $Status
+            logical_bytes = $Bytes
+            file_count    = 10
+            complete      = $true
+        }
     }
 
-    function New-MutesScan {
-        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
-            'PSUseShouldProcessForStateChangingFunctions', '',
-            Justification = 'Pure constructor: builds and returns an object, changes no system state.')]
+    function Build-MutesScan {
         param([bool] $Complete)
-        return New-ScanRecord -ScanComplete $Complete -Roots @(New-RootRecord -Path 'X:\Profile' -Bytes 300) -Folders @(
-            New-Folder -Root 'X:\Profile' -Path 'X:\Profile\A' -Bytes 200
-            New-Folder -Root 'X:\Profile' -Path 'X:\Profile\B' -Bytes 100
+        $roots = @(Build-RootRecord -Path 'X:\Profile' -Bytes 300)
+        return Build-ScanRecord -ScanComplete $Complete -Roots $roots -Folders @(
+            Build-Folder -Root 'X:\Profile' -Path 'X:\Profile\A' -Bytes 200
+            Build-Folder -Root 'X:\Profile' -Path 'X:\Profile\B' -Bytes 100
         )
     }
 }
@@ -88,9 +69,9 @@ BeforeAll {
 Describe 'Test-StorageTopN' -Tag 'check' {
     It 'emits a schema-valid INFO result with one folder item per listed folder' {
         Mock Measure-FolderSize {
-            New-ScanRecord -Roots @(New-RootRecord -Path 'X:\Profile' -Bytes 5000) -Folders @(
-                New-Folder -Root 'X:\Profile' -Path 'X:\Profile\AppData' -Bytes 3000 -Allocated 3072
-                New-Folder -Root 'X:\Profile' -Path 'X:\Profile\Downloads' -Bytes 1500
+            Build-ScanRecord -Roots @(Build-RootRecord -Path 'X:\Profile' -Bytes 5000) -Folders @(
+                Build-Folder -Root 'X:\Profile' -Path 'X:\Profile\AppData' -Bytes 3000 -Allocated 3072
+                Build-Folder -Root 'X:\Profile' -Path 'X:\Profile\Downloads' -Bytes 1500
             )
         }
 
@@ -118,7 +99,7 @@ Describe 'Test-StorageTopN' -Tag 'check' {
     }
 
     It 'sizes the profile and the reclaim locations with the catalog limits' {
-        Mock Measure-FolderSize { New-ScanRecord }
+        Mock Measure-FolderSize { Build-ScanRecord }
 
         $result = Invoke-StorageTopNAsObject
 
@@ -136,23 +117,25 @@ Describe 'Test-StorageTopN' -Tag 'check' {
 
     It 'tags a folder under the temp root with reclaim_hint temp and a profile folder with none' {
         Mock Measure-FolderSize {
-            New-ScanRecord -Roots @(New-RootRecord -Path $env:TEMP -Bytes 100) -Folders @(
-                New-Folder -Root $env:TEMP -Path 'C:\Example\Temp\setup-cache' -Bytes 100
-                New-Folder -Root $env:USERPROFILE -Path 'C:\Example\Profile\Videos' -Bytes 50
+            Build-ScanRecord -Roots @(Build-RootRecord -Path $env:TEMP -Bytes 100) -Folders @(
+                Build-Folder -Root $env:TEMP -Path 'C:\Example\Temp\setup-cache' -Bytes 100
+                Build-Folder -Root $env:USERPROFILE -Path 'C:\Example\Profile\Videos' -Bytes 50
             )
         }
 
         $result = Invoke-StorageTopNAsObject
 
-        ($result.detail.items | Where-Object { $_.path -eq 'C:\Example\Temp\setup-cache' }).reclaim_hint | Should -Be 'temp'
-        ($result.detail.items | Where-Object { $_.path -eq 'C:\Example\Profile\Videos' }).reclaim_hint | Should -BeNullOrEmpty
+        ($result.detail.items | Where-Object { $_.path -eq 'C:\Example\Temp\setup-cache' }).reclaim_hint |
+            Should -Be 'temp'
+        ($result.detail.items | Where-Object { $_.path -eq 'C:\Example\Profile\Videos' }).reclaim_hint |
+            Should -BeNullOrEmpty
         $result.detail.roots[0].reclaim_hint | Should -Be 'temp'
     }
 
     It 'lists a skipped sync root as a size-less item titled "skipped: cloud sync root"' {
         Mock Measure-FolderSize {
-            New-ScanRecord -SyncRoots 1 -Roots @(New-RootRecord -Path 'X:\Profile' -Bytes 10) -Folders @(
-                New-SyncRootFolder -Root 'X:\Profile' -Path 'X:\Profile\OneDrive'
+            Build-ScanRecord -SyncRoots 1 -Roots @(Build-RootRecord -Path 'X:\Profile' -Bytes 10) -Folders @(
+                Build-SyncRootFolder -Root 'X:\Profile' -Path 'X:\Profile\OneDrive'
             )
         }
 
@@ -169,11 +152,11 @@ Describe 'Test-StorageTopN' -Tag 'check' {
 
     It 'counts a nested root once in scanned_bytes' {
         Mock Measure-FolderSize {
-            New-ScanRecord -Roots @(
-                New-RootRecord -Path 'X:\Profile\AppData\Local\Temp' -Bytes 300
-                New-RootRecord -Path 'C:\Windows.old' -Bytes 50
-                New-RootRecord -Path 'C:\$Recycle.Bin\S-1-5-21-0' -Bytes 0 -Status 'absent'
-                New-RootRecord -Path 'X:\Profile' -Bytes 1000
+            Build-ScanRecord -Roots @(
+                Build-RootRecord -Path 'X:\Profile\AppData\Local\Temp' -Bytes 300
+                Build-RootRecord -Path 'C:\Windows.old' -Bytes 50
+                Build-RootRecord -Path 'C:\$Recycle.Bin\S-1-5-21-0' -Bytes 0 -Status 'absent'
+                Build-RootRecord -Path 'X:\Profile' -Bytes 1000
             )
         }
 
@@ -189,7 +172,7 @@ Describe 'Test-StorageTopN' -Tag 'check' {
         }
 
         It 'marks a muted item and keeps it in items' {
-            Mock Measure-FolderSize { New-MutesScan -Complete $true }
+            Mock Measure-FolderSize { Build-MutesScan -Complete $true }
 
             $result = Invoke-StorageTopNAsObject -MutedKeys @($script:keyA)
 
@@ -201,7 +184,7 @@ Describe 'Test-StorageTopN' -Tag 'check' {
         }
 
         It 'reports OK when every item is muted and the scan completed' {
-            Mock Measure-FolderSize { New-MutesScan -Complete $true }
+            Mock Measure-FolderSize { Build-MutesScan -Complete $true }
 
             $result = Invoke-StorageTopNAsObject -MutedKeys @($script:keyA, $script:keyB)
 
@@ -209,7 +192,7 @@ Describe 'Test-StorageTopN' -Tag 'check' {
         }
 
         It 'reports UNKNOWN when every item is muted and the budget cut the scan' {
-            Mock Measure-FolderSize { New-MutesScan -Complete $false }
+            Mock Measure-FolderSize { Build-MutesScan -Complete $false }
 
             $result = Invoke-StorageTopNAsObject -MutedKeys @($script:keyA, $script:keyB)
 

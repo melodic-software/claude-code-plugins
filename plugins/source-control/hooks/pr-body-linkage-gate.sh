@@ -59,7 +59,7 @@ emit_tel() {
 # shellcheck source=pr-linkage-validator.sh
 source "$HOOK_DIR/pr-linkage-validator.sh"
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
+# shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
 sole_heredoc_body_to() {
   local __pbl_dest="$1" text="$2" line delim="" in_hd=0 t out="" count=0 li=0
   local start_re='(^|[^<])<<-?[[:space:]]*([^[:space:]<>]+)'
@@ -94,21 +94,20 @@ sole_heredoc_body_to() {
   linkage::chomp_to "$__pbl_dest" "$out"
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
+# shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
 is_dynamic() {
   [[ "$1" == *'$'* || "$1" == *'`'* ]]
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
+# shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
 validate_body() {
-  # shellcheck disable=SC2310  # the return status IS the verdict
   linkage::blocking_problems "$1" && return 0
   linkage::block_message "${GATE_FILE#"$REPO_ROOT/"}"
   emit_tel "blocked"
   exit 2
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
+# shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
 takes_value() {
   case "$1" in
     --assignee | --base | --body | --body-file | --head | --label | --milestone | \
@@ -121,8 +120,7 @@ takes_value() {
   esac
 }
 
-# Sets SHORT_KIND (body|file|repo|other|unknown), SHORT_VAL, SHORT_ATE_NEXT.
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
+# shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
 parse_short_cluster() {
   local word="$1" next="$2" have_next="$3"
   local rest="${word#-}" c
@@ -161,7 +159,7 @@ parse_short_cluster() {
   return 0
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
+# shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
 parse_wrapper_flag() {
   local wrapper="$1" word="$2" next="$3" have_next="$4"
   local rest c
@@ -255,7 +253,7 @@ parse_wrapper_flag() {
   return 0
 }
 
-# shellcheck disable=SC2329  # invoked indirectly as the hook::bash_parse_segments callback
+# shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls this by name
 check_segment() {
   local -a w=("$@")
   local n=$# i=0 d k word next have_next bin wrapper split_from reparse qword
@@ -374,7 +372,6 @@ check_segment() {
         body_val="${word#--body-file=}"
         ;;
       --*)
-        # shellcheck disable=SC2310  # takes_value is a pure classifier; a false return is the "no value" case
         if takes_value "$word"; then ((i++)); fi
         ;;
       -?*)
@@ -407,7 +404,6 @@ check_segment() {
       FORM="body-file"
     fi
   else
-    # shellcheck disable=SC2310  # is_dynamic is a pure predicate; both branches are handled
     if is_dynamic "$body_val"; then
       sole_heredoc_body_to body "$body_val" || return 0
       FORM="body-substitution"
@@ -421,6 +417,7 @@ check_segment() {
   return 0
 }
 
+hook::bps_user_shell_runs "$COMMAND"
 hook::bash_parse_segments "$COMMAND" check_segment
 
 emit_tel "ok"

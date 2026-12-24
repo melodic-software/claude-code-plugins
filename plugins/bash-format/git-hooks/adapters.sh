@@ -1,14 +1,14 @@
 #!/bin/sh
 # shellcheck shell=bash
 
-# shellcheck disable=SC2034 # read by resolve-tool.sh
+# shellcheck disable=SC2034  # false-positive: read by resolve-tool.sh
 RT_PLUGIN=bash-format
-# shellcheck disable=SC2034 # read by resolve-tool.sh
 RT_IDS=bash
 BF_SHFMT_INSTALL='see https://github.com/mvdan/sh#shfmt'
 BF_SC_INSTALL='see https://github.com/koalaman/shellcheck#installing'
 BF_SC_ARGS=(-x -f gcc)
 BF_SC_LARGE_LINES=2000
+BF_UNITS_AWK="$(cd -- "${BASH_SOURCE[0]%/*}" && pwd)/units.awk"
 
 bf__severity() {
   local v
@@ -25,7 +25,6 @@ bf__severity() {
 BF_SC_RC=""
 export BF_SC_RC
 
-# shellcheck disable=SC2016 # the command text sh -c expands, with RT_BIN, BF_SC_RC and the files
 bf_sc_script() {
   local a
   RT_SCRIPT='"$RT_BIN"'
@@ -36,10 +35,10 @@ bf_sc_script() {
 bf__standards_rc() {
   [[ "${BF_SC_RC_FOR:-}" == "$1" ]] && return 0
   BF_SC_RC_FOR="$1" BF_SC_RC=""
-  rt_standards_file "$1" .shellcheckrc || return 0
   bf__shellcheckrc_here "$1" && return 0
   [[ -z "$(rt_git -C "$1" ls-files -- ':(glob)**/.shellcheckrc' ':(glob)**/shellcheckrc' 2>/dev/null)" ]] || return 0
-  # shellcheck disable=SC2154 # set by resolve-tool.sh's rt_standards_file
+  rt_standards_file "$1" .shellcheckrc || return 0
+  # shellcheck disable=SC2154  # false-positive: set by resolve-tool.sh's rt_standards_file
   BF_SC_RC="$RT_STANDARDS_FILE"
   return 0
 }
@@ -56,67 +55,7 @@ bf_units() {
     text="$2"
     shift 2
   fi
-  awk -v cwd="${RT_DIR:-.}" -v text="$text" '
-    function norm(p,   n, i, a, o, k, r) {
-      n = split(p, a, "/"); k = 0
-      for (i = 1; i <= n; i++) {
-        if (a[i] == "." || (a[i] == "" && i > 1)) continue
-        if (a[i] == ".." && k > 0 && o[k] != ".." && o[k] != "") { k--; continue }
-        o[++k] = a[i]
-      }
-      r = ""
-      for (i = 1; i <= k; i++) r = r (i > 1 ? "/" : "") o[i]
-      return r == "" ? "." : r
-    }
-    function cands(dir, v) {
-      if (v == "" || v == "/dev/null") return ""
-      if (v ~ /^\// || v ~ /^[A-Za-z]:[\\\/]/) return norm(v)
-      return norm(dir "/" v) "\t" norm(cwd "/" v)
-    }
-    function scan(p, from,   line, got, n, dir, v, t, list) {
-      dir = p
-      if (!sub(/\/[^\/]*$/, "", dir)) dir = "."
-      if (dir == "") dir = "/"
-      n = 0; list = ""
-      while ((got = (getline line < from)) > 0) {
-        n++; v = ""
-        if (line ~ /^[ \t]*#[ \t]*shellcheck[ \t]/) {
-          if (match(line, /[ \t]source=[^ \t]+/)) v = substr(line, RSTART + 8, RLENGTH - 8)
-        } else if (match(line, /^[ \t]*(source|\.)[ \t]+[^ \t;&|)]+/)) {
-          t = substr(line, RSTART, RLENGTH)
-          sub(/^[ \t]*(source|\.)[ \t]+/, "", t)
-          if (t !~ /[$`]/) { gsub(/["\047]/, "", t); v = t }
-        }
-        v = cands(dir, v)
-        if (v != "") list = list (list == "" ? "" : "\n") v
-      }
-      close(from)
-      lines[p] = got < 0 && n == 0 ? -1 : n
-      srcs[p] = list
-    }
-    function unit(p, from,   t, ng, g, i, nc, c, j) {
-      if (p in seen) return 0
-      seen[p] = 1
-      if (from != p || !(p in lines)) scan(p, from)
-      if (lines[p] < 0) return 0
-      t = lines[p]
-      ng = split(srcs[p], g, "\n")
-      for (i = 1; i <= ng; i++) {
-        nc = split(g[i], c, "\t")
-        for (j = 1; j <= nc; j++) {
-          if (!(c[j] in lines)) scan(c[j], c[j])
-          if (lines[c[j]] >= 0) { t += unit(c[j], c[j]); break }
-        }
-      }
-      return t
-    }
-    BEGIN {
-      for (a = 1; a < ARGC; a++) {
-        split("", seen)
-        p = norm(ARGV[a])
-        print unit(p, a == 1 && text != "" ? text : p)
-      }
-    }' "$@"
+  awk -v cwd="${RT_DIR:-.}" -v text="$text" -f "$BF_UNITS_AWK" -- "$@"
 }
 
 bf_large() {
@@ -339,7 +278,6 @@ bf__dir() {
   BF_DIR="$f"
 }
 
-# shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh and the entries
 bf__set() {
   RT_DIR="$3"
   case "$1" in
@@ -384,7 +322,6 @@ rt_adapter() {
   bf__set "$1" "$BF_REL" "$3"
 }
 
-# shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh
 rt_adapter_in_repo() {
   local f=""
   if [[ "$1" == format ]]; then

@@ -2,7 +2,6 @@
 # test-scope: plugins/bash-format/.claude-plugin/plugin.json
 # test-scope: plugins/bash-format/git-hooks/entries.json plugins/bash-format/git-hooks/adapters.sh
 # test-scope: plugins/bash-format/lib/git-hooks/check-lib.sh plugins/bash-format/lib/git-hooks/resolve-tool.sh
-# shellcheck disable=SC2016 # fixtures hold literal shell text, not expansions
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDECODE AI_AGENT
 
@@ -198,6 +197,13 @@ printf '%s\necho d\n' "$SHEBANG" >"$REPO/-x-finding.sh"
 git -C "$REPO" add -- -x-finding.sh
 expect "a leading-dash name is passed as a path and its finding names it" "1|-x-finding.sh:2: warning: stub finding [SC2154]
 $HINT" "$(sc_stub "$REPO")"
+
+new_repo
+printf 'BEGIN { system("touch %s") }\n' "$WORK/ran" >"$REPO/x.sh"
+printf '%s\necho d\n' "$SHEBANG" >"$REPO/-fx.sh"
+git -C "$REPO" add -- -fx.sh x.sh
+sc_stub "$REPO" >/dev/null
+expect "a file name that reads as an awk option does not run a file of the repository" no "$([[ -e "$WORK/ran" ]] && echo yes || echo no)"
 
 new_repo
 printf '%s\n: stub: finding\necho before\n' "$SHEBANG" >"$REPO/b-copy.sh"
@@ -480,6 +486,18 @@ printf '%s\n' "$UNSET" >"$REPO/u.sh"
 git -C "$REPO" add -A
 expect "standards replace: the repository's .shellcheckrc replaces the standards rc whole" "1||u.sh:2: warning: never_assigned is referenced but not assigned. [SC2154]
 $HINT" "$(std_check "$STD")"
+new_repo NONE
+opt_in
+mkdir -p "$REPO/sub"
+printf '# a nested rc\n' >"$REPO/sub/.shellcheckrc"
+printf '%s\n' "$SHEBANG" >"$REPO/u.sh"
+git -C "$REPO" add -A
+git init -q "$STD"
+git -C "$STD" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q --allow-empty -m empty
+git -C "$STD" update-ref refs/remotes/origin/main HEAD
+expect "standards replace: with a nested .shellcheckrc the unmerged standards rc is not mentioned" "0||" "$(std_check "$STD")"
+git -C "$REPO" rm -q --cached sub/.shellcheckrc
+expect "standards default, control: without a tracked one it is" "1" "$(std_check "$STD" | grep -c 'shellcheckrc at origin/main of .* was not read')"
 
 echo "lint: $PASS passed, $FAIL failed"
 ((FAIL == 0))

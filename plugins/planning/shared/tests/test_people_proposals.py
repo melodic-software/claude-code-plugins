@@ -1,14 +1,5 @@
 # test-scope: plugins/planning/shared/session.py plugins/planning/shared/session_lib/*.py plugins/planning/shared/schema/ops.schema.json plugins/planning/shared/schema/state.schema.json plugins/planning/shared/schema/event.schema.json plugins/planning/shared/schema/question-shape.schema.json plugins/planning/shared/schema/wire.schema.json plugins/planning/surface/schema/*.schema.json
 # test-scope: plugins/planning/shared/claude_config_dir.py plugins/planning/shared/detached.py plugins/planning/shared/liveserve.py plugins/planning/shared/session_bridge.py plugins/planning/shared/tests/support.py plugins/planning/surface/question_shape.py plugins/planning/surface/schema.py
-"""Claude proposes a duplicate-person merge or a join admit; only the owner's tap carries it out.
-
-Expected values come from issue #8697 and the owner's decision on it (Claude proposes with its
-reasons, the host approves with one tap, nothing merges or admits without that tap, the owner is
-never a merge source and never a proposal's target), from the existing merge's contract in
-test_session.TestMerge (the merged person's secret resolves to the kept one), and from the
-error codes the owner routes already use (owner-only, wrong-status, not-found, bad-field).
-"""
-
 from __future__ import annotations
 
 import json
@@ -349,8 +340,6 @@ class TestApprove(ProposalCase):
 
 
 class TestStale(ProposalCase):
-    """A proposal names the people as Claude saw them; once they change, the tap merges nothing."""
-
     def setUp(self):
         super().setUp()
         self.join_twin()
@@ -408,7 +397,7 @@ class TestAdmit(ProposalCase):
         self.assertEqual(self.s.state["people"][self.jib]["status"]["kind"], "removed")
 
 
-class TestOldStates(ts.SessionCase):
+class TestOldStates(ProposalCase):
     def test_a_state_without_claude_proposals_loads_and_takes_one(self):
         st = self.disk()
         self.assertNotIn("claudeProposals", st)
@@ -417,6 +406,10 @@ class TestOldStates(ts.SessionCase):
         )
         self.assertIsNone(session.document_error(loaded.state))
         self.assertEqual(loaded.snapshot(HOST)["claudeProposals"], [])
+        self.s = loaded
+        self.join_twin()
+        kid = self.propose(self.merge_op(self.twin, self.ann))
+        self.assertEqual(self.owner_items(), [kid])
 
     def proposal_state(self, **rec):
         st = self.disk()

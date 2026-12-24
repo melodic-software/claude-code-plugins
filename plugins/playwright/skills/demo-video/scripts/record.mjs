@@ -127,14 +127,12 @@ function addFrame(buf, t, t0, extra = {}) {
 
 const shoot = () => page.screenshot({ type: 'png', scale: 'device', animations: 'allow', caret: 'initial', timeout: 3000 });
 
-/** A screenshot of a page held still, so a slow one is simply taken again. */
 async function shootHeld() {
   for (let left = 2; ; left--) {
     try { return await shoot(); } catch (e) { if (!left) throw e; }
   }
 }
 
-/** Waits until two frames were captured after `t`. */
 async function twoFramesAfter(step, t) {
   const asked = now();
   if (!capturing) throw new Error(`step ${step}: nothing is being captured; open the page with demo.goto`);
@@ -149,8 +147,6 @@ async function stopCapture() {
   await grabber;
 }
 
-/** Slows the page's animations by animSlow from here to the step's settle: declarative ones by playback rate,
- *  script-driven ones by stepping the page clock, when the first goto installed it. */
 async function openSpan(step) {
   span = { step, t: now(), stepping: null, live: true };
   await setPlaybackRate(1 / animSlow);
@@ -230,7 +226,6 @@ async function settle(step, extra = {}) {
   }
 }
 
-/** Moves the cursor onto the target and waits there, as every acting step starts. */
 async function approach(step, target, block) {
   const box = await boxOf(target);
   const at = centerOf(box);

@@ -14,8 +14,8 @@ brackets are resolved per repo by `plan` before the step runs.
 
 #### Notes
 
-Authorize the candidate-count consent gate for the whole repo. Tag any `alive` notes it adds with
-`remove-comments-ignore` so the residue-dissolve step keeps them.
+Authorize the candidate-count consent gate for the whole repo. Keep its `alive`
+verdicts in the step's report: the residue-dissolve step deletes an `alive` comment.
 
 ### batch-simplify
 
@@ -159,13 +159,6 @@ The args are the layers the repository owns. `agent-hooks` also walks user- and 
 settings and every enabled plugin's hook manifest, and `branch-protection`, `forge-apps`, and
 `external-integrations` live on the forge or an outside service, so this sweep could only record
 them as delegated. Audit those four in a separate org- or machine-level pass.
-
-### native-overlap
-
-- skill: harness-ops:audit-native-overlap
-- args:
-- applies-when: repo ships Claude Code skills or agents
-- checked: false
 
 ### harness-config
 

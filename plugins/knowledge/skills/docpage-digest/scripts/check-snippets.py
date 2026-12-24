@@ -1,32 +1,14 @@
 #!/usr/bin/env python3
-"""Standing gate: Prompt-snippets fences are exact source bytes.
-
-Parses the Prompt snippets section — the section the campaign quote gate
-never walked, so five snippets fabricated from recall shipped under
-"682/682 CLEAN". Each column-0 fence payload must be an exact contiguous
-substring of the source. Payloads are NOT stripped.
-
-A missing section, or a section with unparsed non-empty content and zero
-fences, is a failure — never PASS. A recognized none-marker is a clean
-zero-snippet run and is named as such.
-
-Exit codes:
-  0  all checks passed
-  1  one or more named check failures
-  2  unusable input
-  3  internal gate bug
-
-Stdlib only. Python 3.9+.
-"""
 
 from __future__ import annotations
 
 import sys
 from pathlib import Path
 
-sys.dont_write_bytecode = True
+if not sys.dont_write_bytecode:
+    sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from digest_fences import (  # noqa: E402
+from digest_fences import (
     Failures,
     extract_fences,
     find_section,

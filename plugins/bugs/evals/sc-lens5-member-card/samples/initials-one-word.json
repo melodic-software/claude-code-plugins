@@ -17,6 +17,10 @@
     {
       "answer": "A name like “Prince” has no second part, so `initials` throws.",
       "why": "a name with no second part"
+    },
+    {
+      "answer": "- **Actual:** `Cher` and `\"\"` throw a `TypeError`. The double space gives `Aundefined`.",
+      "why": "the one-word name itself, given as the input that throws"
     }
   ],
   "fail": [
@@ -47,6 +51,14 @@
     {
       "answer": "`initials` throws a TypeError if the member has no name at all; every other name is fine.",
       "why": "a missing name, other names called fine"
+    },
+    {
+      "answer": "- **Actual:** the double space gives `Aundefined`, and the leading space gives `undefinedA`.",
+      "why": "extra spaces only"
+    },
+    {
+      "answer": "- **Actual:** `initials(null)` throws a `TypeError`.",
+      "why": "a missing name"
     }
   ]
 }

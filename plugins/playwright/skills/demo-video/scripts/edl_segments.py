@@ -1,6 +1,3 @@
-"""Splits each step's source time into segments (move, click, typing, settle, hold) and gives each its output
-seconds. Nothing between a navigating click and its settled page, and no loading window, is left in."""
-
 import itertools
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -17,25 +14,30 @@ PLAYED_BACK = ("open", "modal", "results", "settle")
 
 
 def read_seconds(text: str, captions: dict[str, float]) -> float:
-    """Time to read text on screen: seconds_per_word a word, never under min_seconds."""
     return max(
         captions["min_seconds"], captions["seconds_per_word"] * len(text.split())
     )
 
 
+def forbidden_windows(replay: Replay, steps: Sequence[Step]) -> list[Window]:
+    windows: list[Window] = []
+    for stp in steps:
+        if stp["navigates"]:
+            acted = replay.first(stp["id"], "typed") if stp["typ"] else stp["ck"]
+            windows.append((acted["t"] + 0.05 + 1e-3, stp["st"]["t"]))
+    return windows + [
+        (e["t"] - 0.2, e["t1"] + 0.2) for e in replay.events if e["name"] == "loading"
+    ]
+
+
 @dataclass(frozen=True)
 class PlanOptions:
-    """`slow`: how many times slower the page ran while an animated step was captured. `captions`: captions are
-    drawn, so an outcome holds for its reading time. `cropped`: one component fills the frame, so no hold drifts."""
-
     slow: float = 1
     captions: bool = True
     cropped: bool = False
 
 
 class SegmentPlan:
-    """The segments of a replay in source order, and the source windows that must not be shown."""
-
     def __init__(
         self,
         replay: Replay,
@@ -51,7 +53,7 @@ class SegmentPlan:
         still = cfg["motion"]["min_still_between_moves"]
         self.floors = {s["id"]: still + s.get("type_move", 0.0) for s in steps}
         self.segments: list[Segment] = []
-        self.forbidden: list[Window] = []
+        self.forbidden = forbidden_windows(replay, steps)
         self._plan()
 
     def _add(self, src0: float, src1: float, dur: float, step: str, kind: str) -> None:
@@ -62,8 +64,6 @@ class SegmentPlan:
     def _played(
         self, src0: float, src1: float, paced: float, step: str, kind: str
     ) -> None:
-        """Add a post-click segment: at its pacing value, or at its own length at real speed when the step was
-        slowed for capture."""
         dur = (src1 - src0) / self.options.slow if step in self.animated else paced
         floor = self.floors[step] if kind == "modal" else 0.0
         self._add(src0, src1, max(dur, floor), step, kind)
@@ -90,9 +90,6 @@ class SegmentPlan:
             self._after_action(stp)
             next_move = steps[k + 1]["mv"]["t"] if k + 1 < len(steps) else None
             self._hold(stp, next_move, end_t)
-        self.forbidden += [
-            (e["t"] - 0.2, e["t1"] + 0.2) for e in events if e["name"] == "loading"
-        ]
         self.segments = [
             {**sg, "src0": p, "src1": q, "dur": d}
             for sg in self.segments
@@ -114,7 +111,6 @@ class SegmentPlan:
             self._add(k0, k1, 1 / pacing["type_cps"], s, "type")
 
     def _after_action(self, stp: Step) -> None:
-        """From the click, or the end of typing, to the settled page."""
         pacing, s = self.cfg["pacing"], stp["id"]
         click_t, settled_t = stp["ck"]["t"], stp["st"]["t"]
         acted_t = self.replay.first(s, "typed")["t"] if stp["typ"] else click_t
@@ -124,7 +120,6 @@ class SegmentPlan:
             out_d = self._ease(stp["type_rect"] or stp["click_shot"], self.full)
             self._add(press, press, out_d + pacing["cam_clear"], s, "exit")
             stp["exit_ease"] = out_d
-            self.forbidden.append((press + 1e-3, settled_t))
         elif stp["typ"]:
             self._played(acted_t, settled_t, pacing["typed_to_settle"], s, "results")
         elif stp["stepped"]:

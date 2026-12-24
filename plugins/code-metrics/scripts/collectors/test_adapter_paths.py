@@ -68,6 +68,24 @@ class MatchPathTests(unittest.TestCase):
         self.assertEqual(adapter_paths.match_path(location, {**short, **long}), "short")
         self.assertEqual(adapter_paths.match_path(location, {**long, **short}), "long")
 
+    def test_a_root_file_does_not_claim_a_nested_file_of_the_same_name(self) -> None:
+        wanted = {"index.js": "index.js", "src/index.js": "src/index.js"}
+        nested = (Path.cwd() / "src" / "index.js").as_posix()
+        self.assertEqual(adapter_paths.match_path(nested, wanted), "src/index.js")
+
+
+class RunCapturedTests(unittest.TestCase):
+    def test_a_file_name_never_reaches_the_tool_as_an_option(self) -> None:
+        show = "import sys; print(sys.argv[1:])"
+        command = [sys.executable, "-c", show, "-j"]
+        for given, received in (
+            (command, "['-j', './--output=x', '/a.py']"),
+            ([*command, "--"], "['-j', '--', '--output=x', '/a.py']"),
+        ):
+            with self.subTest(command=given[3:]):
+                result = adapter_paths.run_captured(given, ["--output=x", "/a.py"])
+                self.assertEqual(result.stdout.strip(), received)
+
 
 class AdapterCommandLineTests(unittest.TestCase):
     def test_the_line_counter_reads_its_files_from_the_listing(self) -> None:
@@ -76,7 +94,7 @@ class AdapterCommandLineTests(unittest.TestCase):
             (Path(tmp) / "b.txt").write_text("x\n", encoding="utf-8")
             listing = Path(tmp) / "files"
             listing.write_text(f"{tmp}/a.md\n{tmp}/b.txt\n", encoding="utf-8")
-            result = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+            result = subprocess.run(
                 [
                     sys.executable,
                     str(LINE_COUNTER),

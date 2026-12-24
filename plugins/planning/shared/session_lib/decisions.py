@@ -1,5 +1,3 @@
-"""Locking, unlocking, suggestions, decision log trimming, and review flags."""
-
 from __future__ import annotations
 
 from typing import Any
@@ -10,15 +8,11 @@ from session_lib.text import _body, _choice, _files, _ident, _text
 
 
 class DecisionsMixin:
-    """Lock/unlock lifecycle, suggestions, decision log retention, and review flag clearing."""
-
     @staticmethod
     def _next_seq(log):
-        """Return one past the highest decision log seq so far."""
         return 1 + max((e.get("seq", i) for i, e in enumerate(log)), default=-1)
 
     def _undo_take_back(self, qid, pid, reason):
-        """Fold a rapid re-disagree back into the prior late-disagree within churn window."""
         log = self.state.get("decisions", [])
         last = next(
             (i for i in range(len(log) - 1, -1, -1) if log[i]["qid"] == qid), None
@@ -39,7 +33,6 @@ class DecisionsMixin:
         return True
 
     def _trim_decisions(self):
-        """Cap the decision log at MAX_DECISIONS while preserving active lock/reopen records."""
         log: list[dict[str, Any]] = self.state["decisions"]
         over = len(log) - facade.MAX_DECISIONS
         if over <= 0:
@@ -57,11 +50,9 @@ class DecisionsMixin:
         log[:] = [e for i, e in enumerate(log) if i not in drop]
 
     def _reopened(self, qid):
-        """Return (log_index, entry) pairs for active late-disagrees since the last lock action."""
         return self._reopened_by_question().get(qid, [])
 
     def _reopened_by_question(self) -> dict[str, list[tuple[int, dict[str, Any]]]]:
-        """Map each question to its `_reopened` pairs in one pass; one with none is left out."""
         log: list[dict[str, Any]] = self.state.get("decisions", [])
         out: dict[str, list[tuple[int, dict[str, Any]]]] = {}
         for i, e in enumerate(log):
@@ -115,7 +106,6 @@ class DecisionsMixin:
         return target
 
     def lock(self, pid, body):
-        """POST /api/lock: lock top/specified answer on decide, or close a poll."""
         ref = _ident(body, "card", optional=True)
         now = self.now()
         with self._tx() as st:
@@ -162,7 +152,6 @@ class DecisionsMixin:
             return {"text": text, "flagged": flagged}
 
     def unlock(self, pid, body):
-        """POST /api/unlock: remove lock, close open suggestions, and flag dependents."""
         now = self.now()
         with self._tx() as st:
             self._moderator(pid)
@@ -192,7 +181,6 @@ class DecisionsMixin:
         return s
 
     def suggest(self, pid, body):
-        """POST /api/suggest: propose a change on a locked or non-open-round question."""
         text = _text(body, "text")
         note = _text(body, "note", limit=MAX_NOTE, empty_ok=True)
         now = self.now()
@@ -240,7 +228,6 @@ class DecisionsMixin:
             return {"id": sid}
 
     def act_on_suggestion(self, pid, body):
-        """POST /api/suggestion/act: adopt a suggestion into the lock or dismiss it."""
         action = _choice(body, "action", ("use", "dismiss"))
         sid = _ident(body, "id")
         now = self.now()
@@ -286,7 +273,6 @@ class DecisionsMixin:
             return {"status": s["status"]["kind"], "flagged": flagged}
 
     def edit_lock(self, pid, body):
-        """POST /api/lock/edit: replace locked answer text, optionally citing source card/suggestion."""
         text = _text(body, "text")
         source = _ident(body, "from", optional=True)
         now = self.now()
@@ -326,7 +312,6 @@ class DecisionsMixin:
             return {"flagged": self._lock_changed(q, text)}
 
     def keep_decision(self, pid, body):
-        """POST /api/decision/keep: owner reaffirms a decision flagged by late disagreements."""
         with self._tx() as st:
             self._owner(pid)
             q = self._question(_body(body).get("qid"))
@@ -337,7 +322,6 @@ class DecisionsMixin:
             return {"cleared": self._decided(q["id"], "kept", pid)}
 
     def clear_review(self, pid, body):
-        """POST /api/review/clear: drop Needs review flags on a question."""
         because = _ident(body, "because", optional=True)
         with self._tx():
             self._moderator(pid)

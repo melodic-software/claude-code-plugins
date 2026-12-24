@@ -1,17 +1,5 @@
 # test-scope: plugins/source-control/lib/parse-concern-value.sh
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/postmerge/merged-pr.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/postmerge/workflow-run.json
-"""The attempt carry of the post-merge check (`babysit_postmerge`).
-
-A completed attempt of a workflow run never changes, so a check answers an
-earlier attempt of a re-run full run from the file named in
-`BABYSIT_POSTMERGE_ATTEMPTS` (currently unused by workflows) with no read, for the same run, attempt and head
-SHA, and writes back the completed attempts it used. The reports are pins:
-the check with no file (the code before the carry) is the source, and a
-carried check must report the same. Request counts come from the
-`babysit-gh-calls` counter (`babysit_gh._run_gh`), with gh stubbed at
-`run_command` by the same fake as the check's tests; each run at attempt 2
-costs one read of its attempt 1 (`_Context._outcome`: attempt 1 decides).
-"""
 
 from __future__ import annotations
 
@@ -43,18 +31,15 @@ from test_babysit_postmerge import (
     dispatch_run,
     human,
     schedule_run,
-    setUpModule,  # noqa: F401  (run by unittest)
-    tearDownModule,  # noqa: F401  (run by unittest)
 )
+from test_babysit_postmerge import setUpModule as setUpModule
+from test_babysit_postmerge import tearDownModule as tearDownModule
 
 NOW = datetime(2026, 10, 12, 11, 0, tzinfo=UTC)
 ATTEMPT_READS = "default GET repos/{}/{}/actions/runs/{}/attempts/{}"
 
 
 class AttemptCase(unittest.TestCase):
-    """Dispatch run 11 failed attempt 1 and passed its re-run (a flake), and
-    schedule run 31 failed both attempts (a failure): two attempt-1 reads."""
-
     def setUp(self) -> None:
         self.gh = FakeGh()
         tmp = tempfile.TemporaryDirectory(prefix="attempts-")
@@ -89,8 +74,6 @@ class AttemptCase(unittest.TestCase):
         self.gh.attempts[(31, 1)] = schedule_run(31, created_at=after)
 
     def check(self, path: pathlib.Path | str | None = None) -> pm.PostMergeVerdict:
-        """One check, with the attempts file at `path` (None: no file named,
-        the check as it was before the carry)."""
         gh.reset_gh_call_counts()
         env = {pm.ATTEMPTS_ENV: "" if path is None else str(path)}
         with (
@@ -113,7 +96,6 @@ class AttemptCase(unittest.TestCase):
         return json.loads(self.path.read_text(encoding="utf-8"))
 
     def baseline(self) -> dict[str, Any]:
-        """The report of the check with no file: the pin's source."""
         report = self.check().report()
         self.assertEqual(self.reads(), 2)
         return report

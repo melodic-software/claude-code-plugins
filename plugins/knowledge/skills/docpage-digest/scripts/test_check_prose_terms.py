@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Negative-control suite for check-prose-terms.py.
-
-Pipeline vocabulary leaked into digest prose and only a verifier caught it.
-These cases show the gate fails that class, names file, section and term, and
-leaves fence payloads alone. The temp-dir fixture comes from gate_harness.py.
-
-Run: python test_check_prose_terms.py
-"""
 
 from __future__ import annotations
 
@@ -14,9 +6,10 @@ import sys
 import unittest
 from pathlib import Path
 
-sys.dont_write_bytecode = True
+if not sys.dont_write_bytecode:
+    sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from gate_harness import GateTestCase, gate_path, write  # noqa: E402
+from gate_harness import GateTestCase, gate_path, write
 
 GATE = gate_path("check-prose-terms.py")
 

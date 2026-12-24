@@ -1,7 +1,4 @@
 #!/usr/bin/env python3
-"""GitHub read helpers for the babysit-prs engine: public facade over
-transport, rate-guard, API budget, pull-request, review, and lane modules."""
-
 from __future__ import annotations
 
 from babysit_gh_budget import _ROUTE_WORDS as _ROUTE_WORDS
@@ -108,8 +105,8 @@ from babysit_gh_rate_stops import SECONDARY_MESSAGE as SECONDARY_MESSAGE
 from babysit_gh_rate_stops import TOKEN_POOLS as TOKEN_POOLS
 from babysit_gh_rate_stops import URL_POOLS as URL_POOLS
 from babysit_gh_rate_stops import RateLimitExhausted as RateLimitExhausted
-from babysit_gh_rate_stops import ReadsFloored as ReadsFloored
-from babysit_gh_rate_stops import WritesPaused as WritesPaused
+from babysit_gh_rate_stops import ReadsFlooredError as ReadsFlooredError
+from babysit_gh_rate_stops import WritesPausedError as WritesPausedError
 from babysit_gh_rate_stops import _reader_run as _reader_run
 from babysit_gh_rate_stops import reset_job_stops as reset_job_stops
 from babysit_gh_rate_stops import server_error_hold as server_error_hold

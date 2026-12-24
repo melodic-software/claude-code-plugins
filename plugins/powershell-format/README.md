@@ -121,7 +121,7 @@ run stays skipped. A settings file without
 
 ### Hook budget accounting
 
-Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md),
+Per [`lib/references/hook-budget.md`](../../lib/references/hook-budget.md),
 this plugin registers no Claude Code hooks (k = 0). Formatting runs at git pre-commit and
 linting runs in CI.
 

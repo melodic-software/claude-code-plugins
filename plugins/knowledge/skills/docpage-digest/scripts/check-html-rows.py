@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""Check F-labeled digest rows against source.html.
-
-A row passes EXACT when its fence payload is a contiguous substring of the raw
-source.html bytes. Otherwise it passes JOIN when every payload line equals one
-text node or one attribute value of source.html (HTML entities decoded, no
-whitespace forgiveness); a line that is only "..." or "…" is a declared
-truncation and is counted. Anything else fails.
-
-Stdlib only. Python 3.9+.
-"""
 
 from __future__ import annotations
 
@@ -41,7 +31,7 @@ class Pieces(HTMLParser):
                 self.pieces.add(value)
 
 
-def f_rows(text):
+def f_rows(text: str):
     lines = text.split("\n")
     rows = []
     for i, line in enumerate(lines):
@@ -56,9 +46,11 @@ def f_rows(text):
         if j >= len(lines) or not lines[j].startswith("```"):
             rows.append((m.group(1), i + 1, None))
             continue
+        ticks = len(lines[j]) - len(lines[j].lstrip("`"))
+        closer = re.compile(rf"`{{{ticks},}}[ \t]*")
         k = j + 1
         body = []
-        while k < len(lines) and not lines[k].startswith("```"):
+        while k < len(lines) and not closer.fullmatch(lines[k]):
             body.append(lines[k])
             k += 1
         rows.append((m.group(1), i + 1, "\n".join(body)))
@@ -91,6 +83,7 @@ def main(argv=None):
     texts = [(path, read(path)) for path in args.digests]
     parser = Pieces()
     parser.feed(raw)
+    parser.close()
     failures = total = 0
     for path, text in texts:
         for num, line, payload in f_rows(text):

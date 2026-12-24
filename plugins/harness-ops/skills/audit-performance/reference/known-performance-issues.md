@@ -16,7 +16,7 @@ Companion spoke: [windows-token-leak.md](windows-token-leak.md) covers Suspect 5
 
 Distilled evidence base for the four-suspect model this skill's report is read against.
 Compiled 2026-08-12 from the upstream issue tracker, release notes, and a source-level analysis
-of Claude Code v2.1.228. Per the upstream-drift convention: re-verify a row against the linked
+of Claude Code v2.1.228. Re-verify a row against the linked
 source before resting a conclusion on it. The platform moves, and absence from this file is not
 evidence of absence. `/harness-ops:known-issues` is the live-search complement.
 

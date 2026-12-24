@@ -1,5 +1,3 @@
-"""Pull request eligibility evaluation and linked-issue/Refs parsing."""
-
 from __future__ import annotations
 
 from collections.abc import Callable, Collection
@@ -45,26 +43,11 @@ class _EligibilityOptions:
 
 
 def _pull_request_node(owner: str, name: str, number: int) -> dict[str, Any]:
-    """The pull request as `ELIGIBILITY` reads it, empty when it names none."""
     data = _gh._graphql(ELIGIBILITY, f"#{number}", o=owner, r=name, n=number)
     return json_object(json_object(data.get("repository")).get("pullRequest"))
 
 
 def eligibility(repo: str, number: int, **kwargs: Any) -> Eligibility:
-    """Whether a pull request may be considered for an unattended merge at all.
-
-    In order: not a fork; not a dependency manager's; authored by the agent
-    identity, or carrying `merge: agent-allowed` from a human; exactly one
-    linked issue, in this repository (`_linked_issue`: its closing issue, else
-    its one `Refs:` issue); that issue's labels readable, with no
-    untrusted-provenance label and none ever removed by a non-human or
-    through an App (the trust hold; no work class is read); an issue a human
-    vouched for (`_vouch_refusal`: a write-access human wrote it, or one
-    applied the admission label in person with no body edit after); and, for
-    a lane-authored PR, the identity's claim on that issue predating the PR.
-    `admission` overrides the admission label read (`admission_label` at the
-    pull request's base branch).
-    """
     opts = _EligibilityOptions(**kwargs)
     owner, name = _gh._split_repo(repo)
     human = _gh.human_reader(
@@ -115,9 +98,6 @@ def eligibility(repo: str, number: int, **kwargs: Any) -> Eligibility:
 
 
 def no_issue_here(refusal: str | None) -> bool:
-    """A `_linked_issue` refusal that means no single issue in this
-    repository: no link, another repository's, or `Refs:` lines that name none
-    or several (`refs_issue`)."""
     return refusal in (
         "linked-issues:0",
         "linked-issue-other-repository",
@@ -136,9 +116,6 @@ REFS_NOT_AN_ISSUE = "refs-not-an-issue"
 
 
 def refs_issue(body: Any) -> tuple[int | None, str | None]:
-    """(the issue number, None) when the visible `Refs:` lines of a pull
-    request body name one issue, each as a plain `Refs: #<n>`, else (None,
-    the refusal) (merge-holds.mjs `refsNumbers`)."""
     numbers = _cli.merge_holds_eval("refs-numbers", {"body": body})
     if numbers is None:
         return None, REFS_NOT_PLAIN
@@ -158,11 +135,6 @@ REFS_ISSUE = (
 
 
 def _linked_issue(pr: dict[str, Any], repo: str) -> tuple[dict[str, Any], str | None]:
-    """The pull request's issue: its one closing issue (`_closing_issue`),
-    or, when it has no closing issue at all, the one issue its `Refs:` lines
-    name (`refs_issue`), read with the closing issue's fields so every check
-    reads it the same way. A closing issue always wins. GitHub never closes a
-    `Refs:` issue on merge, and nothing here does."""
     issue, refusal = _closing_issue(pr, repo)
     if refusal != "linked-issues:0":
         return issue, refusal
@@ -189,8 +161,6 @@ def _linked_issue(pr: dict[str, Any], repo: str) -> tuple[dict[str, Any], str | 
 
 
 def _closing_issue(pr: dict[str, Any], repo: str) -> tuple[dict[str, Any], str | None]:
-    """(the issue, None) for a pull request with exactly one closing issue in
-    this repository, else ({}, the refusal)."""
     linked = json_object(pr.get("closingIssuesReferences"))
     issues = [json_object(n) for n in json_array(linked.get("nodes"))]
     if linked.get("totalCount") != 1 or len(issues) != 1:

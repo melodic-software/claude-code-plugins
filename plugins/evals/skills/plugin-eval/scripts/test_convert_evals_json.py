@@ -1,14 +1,4 @@
 # test-scope: plugins/evals/skills/validate/scripts/validate-cases.py plugins/evals/scripts/case_covers.py .github/standards/tsconfig/tsconfig.json tsconfig.json
-"""Fixture suite for convert-evals-json.py.
-
-Every fixture plugin is built in a temporary directory from the inline data
-here, so no evals.json is tracked for it. The converted suite is checked with
-the validate skill's validate-cases.py, the same check /evals:validate runs.
-
-The suite is executed by convert-evals-json.test.sh, which run-plugin-tests.sh
-discovers. Run it directly with: python3 test_convert_evals_json.py
-"""
-
 import importlib.util
 import json
 import shutil
@@ -74,7 +64,7 @@ BETA_CASES = [
 
 
 def run(*args):
-    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *(str(arg) for arg in args)],
         capture_output=True,
         text=True,
@@ -109,7 +99,7 @@ class ConverterTestCase(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
 
     def assert_validates(self) -> subprocess.CompletedProcess[str]:
-        checked = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        checked = subprocess.run(
             [sys.executable, str(VALIDATOR), str(self.plugin / "evals")],
             capture_output=True,
             text=True,
@@ -203,42 +193,25 @@ class ConvertTest(ConverterTestCase):
         self.assertIn("source keys not carried over: extra_key", done.stdout)
         self.assertIn("note alpha-natural-trigger: lists fixtures", done.stdout)
 
-    def test_expectation_graders_get_samples_from_expected_output(self):
+    def test_llm_graders_get_a_note_and_no_samples(self):
         self.sample_plugin()
-        self.assertEqual(run(self.plugin).returncode, 0)
-        for case, source, first in (
-            ("alpha-slash-start", ALPHA_CASES[0], 1),
-            ("alpha-natural-trigger", ALPHA_CASES[1], 1),
-            ("beta-stays-quiet", BETA_CASES[0], 2),
-        ):
-            samples = self.plugin / "evals" / case / "samples"
-            for number in range(first, len(source["expectations"]) + 1):
-                path = samples / f"expectation-{number}.json"
-                data = json.loads(path.read_text(encoding="utf-8"))
-                self.assertEqual(list(data), ["pass"], case)
-                answers = [item["answer"] for item in data["pass"]]
-                self.assertEqual(answers, [source["expected_output"]], case)
-        minimal = self.plugin / "evals" / "alpha-minimal-form" / "samples"
-        self.assertFalse(
-            (minimal / "expected-output.json").exists(),
-            "expected-output is its own criteria",
-        )
-
-    def test_expectations_without_expected_output_get_a_note(self):
-        case = {
-            "id": 1,
-            "name": "no-output",
-            "prompt": "Hi",
-            "expectations": ["Greets"],
-        }
-        self.source("alpha", [case])
         done = run(self.plugin)
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn(
-            "note alpha-no-output: has expectations but no expected_output", done.stdout
-        )
-        samples = self.plugin / "evals" / "alpha-no-output" / "samples"
-        self.assertEqual([p.name for p in samples.iterdir()], ["skill-fired.json"])
+        for case, graders in (
+            ("alpha-slash-start", ALPHA_CASES[0]["expectations"]),
+            ("alpha-minimal-form", None),
+        ):
+            names = (
+                [f"expectation-{n}" for n in range(1, len(graders) + 1)]
+                if graders
+                else ["expected-output"]
+            )
+            samples = self.plugin / "evals" / case / "samples"
+            for name in names:
+                self.assertFalse((samples / f"{name}.json").exists(), case)
+            self.assertIn(
+                f"note {case}: {', '.join(names)}: no sample answers", done.stdout
+            )
 
     def test_narration_is_carried_into_the_case(self):
         self.source("alpha", [dict(ALPHA_CASES[2], narration=True)])
@@ -285,6 +258,17 @@ class ConvertTest(ConverterTestCase):
             "---\ndescription: Check node.\n---\n\n- `node`: !`command -v node`\n",
         )
         self.assertEqual(tools, ["Read", "Glob", "Grep", "Skill", "Bash"])
+
+    def test_only_a_command_the_skill_runs_at_load_grants_bash(self):
+        for skill, body, granted in (
+            ("fenced", "```!\nnode --version\n```", ["Bash"]),
+            ("inline", "Set KEY=!`node --version` in the file.", []),
+        ):
+            with self.subTest(skill=skill):
+                tools = self.converted_tools(
+                    skill, f"---\ndescription: Check.\n---\n\n{body}\n"
+                )
+                self.assertEqual(tools, ["Read", "Glob", "Grep", "Skill", *granted])
 
     def test_frontmatter_allowed_tools_are_granted_by_name(self):
         tools = self.converted_tools(
@@ -380,9 +364,6 @@ class ConvertTest(ConverterTestCase):
 
 
 class DeterministicTest(ConverterTestCase):
-    """An expectation whose whole wording is a mechanical check gets a
-    deterministic grader with samples the validator grades offline."""
-
     def case_source(self, skill: str, expectations: list[str], **fields: str) -> None:
         case: dict[str, Any] = {
             "id": 1,

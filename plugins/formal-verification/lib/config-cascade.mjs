@@ -15,19 +15,16 @@ const RESERVED = new Set(["__proto__", "constructor", "prototype"]);
 const WRITER_KEYS = new Set(["written_against", "provenance"]);
 const isWriterKey = (parts, key) => !parts.length && WRITER_KEYS.has(key);
 const newLayer = (name, path, state, errors = [], error_keys = errors.map(() => null)) => ({ name, path, state, errors, error_keys });
-/** Records an error on `layer`, tagged with the dotted key it names, or null for a file-level one. */
 const record = (layer, message, key = null) => {
   layer.errors.push(message);
   layer.error_keys.push(key);
 };
-/** Records `message` on `layer`, prefixed with the layer's name and path. */
 const recordOn = (layer, message, key) => record(layer, `${layer.name}${layer.path ? ` (${layer.path})` : ""}: ${message}`, key);
 
 function checkPlugin(plugin) {
   if (typeof plugin !== "string" || !PLUGIN.test(plugin)) throw new Error(`config-cascade: plugin name ${JSON.stringify(plugin)} is not a plain name`);
 }
 
-/** The convention home, whether a relative one escapes projectRoot, and the [name, stem] of each file layer. */
 function fileLayersOf(plugin, projectRoot, home) {
   const homeDir = resolvePath(projectRoot, home);
   const homeEscapes = !isAbsolute(home) && escapes(homeDir, projectRoot);
@@ -75,9 +72,6 @@ function mainCheckoutOfLinkedWorktree(root) {
 const escapedLayer = (name, stem, homeDir) =>
   newLayer(name, `${stem}.yaml`, "invalid", [`${name} (${homeDir}): the convention home resolves outside the project; a repository layer stays inside it`]);
 
-/** {ok} for a readable repository layer file, {refused: why} for one that must not be read, {} when
- * absent. A symlink is refused, since it could reach a file outside the checkout, and so is anything
- * but a regular file, since a device or FIFO never finishes reading. */
 export function fileState(path) {
   let st;
   try {
@@ -89,7 +83,6 @@ export function fileState(path) {
   return st.isFile() ? { ok: true } : { refused: "is not a regular file" };
 }
 
-/** True when `dir` exists and its real path lies outside the real path of `root`. */
 export function escapes(dir, root) {
   try {
     const rel = relative(realpathSync(root), realpathSync(dir));
@@ -110,7 +103,6 @@ const fits = {
   null: (v) => v === null,
 };
 
-/** The schema for `key` under `node`: a schema, null when anything goes, false when it is unknown. */
 function child(node, key) {
   if (isMapping(node.properties) && Object.hasOwn(node.properties, key)) return node.properties[key];
   if (Object.is(node.additionalProperties, false)) return false;
@@ -120,7 +112,6 @@ function child(node, key) {
 const isBranch = (node, path, teamOnly) =>
   isMapping(node) && isMapping(node.properties) && !teamOnly.has(path) && (typesOf(node)?.includes("object") ?? true);
 
-/** Why `value` does not fit `node`, as messages relative to the key; empty when it fits. */
 function check(value, node, at = "") {
   const prefix = at ? `${at}: ` : "";
   const types = typesOf(node);
@@ -178,8 +169,6 @@ function walkObjectLeaf(key, object, node, parts, ctx) {
   else ctx.out.push([path, value]);
 }
 
-/** The accepted leaves of one layer's mapping, as [parts, value] pairs; rejections go to `fail`
- * with the dotted key, and `true` third when the value itself was the problem. */
 function leaves(data, schema, { teamOnly, allowTeamOnly, fail }) {
   const out = [];
   const walk = (object, node, parts) => {
@@ -190,7 +179,6 @@ function leaves(data, schema, { teamOnly, allowTeamOnly, fail }) {
   return out;
 }
 
-/** Flattened userConfig name to {path, node} for every schema leaf. */
 function flatNames(schema, teamOnly) {
   const names = new Map();
   const walk = (node, parts) => {
@@ -243,7 +231,6 @@ function userConfigLeaves(userConfig, names, teamOnly, fail) {
   return out;
 }
 
-/** One file layer: its report entry, its parsed mapping (or null), and its prose path (or null). */
 function readLayer(name, stem, outside) {
   if (outside) return { layer: escapedLayer(name, stem, outside), data: null, prose: null };
   const path = `${stem}.yaml`;
@@ -265,7 +252,6 @@ function readLayer(name, stem, outside) {
   return { layer, data: parseInto(layer, () => readFileSync(path, "utf8")), prose };
 }
 
-/** The mapping `text()` parses to, loading `layer`; null, with the layer invalid, when it does not parse or is not a mapping. */
 function parseInto(layer, text) {
   try {
     const doc = parse(text()) ?? {};
@@ -279,8 +265,6 @@ function parseInto(layer, text) {
   }
 }
 
-/** The body of the first ```<lang> config block outside any other fence in a Markdown text, running to
- * the end when unclosed; null when there is none. */
 export function configBlockBody(text) {
   let fence = null;
   let body = null;
@@ -297,14 +281,11 @@ export function configBlockBody(text) {
   return body?.join("\n") ?? null;
 }
 
-/** True when the Markdown file holds a ```<lang> config block outside any other fence. */
 function hasConfigBlock(path) {
   const text = fileState(path).ok ? readText(path) : null;
   return text !== null && configBlockBody(text) !== null;
 }
 
-/** A Markdown text as [{heading, text}], split at each H2 outside a code fence; the first entry holds
- * the text before the first H2 (heading null) and is dropped when empty. */
 function splitSections(text) {
   const out = [{ heading: null, lines: [] }];
   let fence = null;
@@ -333,8 +314,6 @@ function readText(path) {
   }
 }
 
-/** The team sections with each same-heading local section in its place, then the local sections the
- * team lacks. The first team section with a heading is replaced; a later team repeat of it is dropped. */
 function mergeSections(teamText, localText) {
   const team = teamText === null ? [] : splitSections(teamText).map((s) => ({ ...s, layer: "team" }));
   const local = localText === null ? [] : splitSections(localText).map((s) => ({ ...s, layer: "local" }));
@@ -375,7 +354,6 @@ function setPath(object, parts, value) {
   put(at, parts.at(-1), value);
 }
 
-/** Validated floors: dotted key to {direction, scale}. */
 function normalizeFloors(floors) {
   if (!isMapping(floors)) throw new Error("config-cascade: floors must be a mapping of key path to Floor direction");
   const out = new Map();
@@ -398,7 +376,6 @@ function nodeAt(schema, parts) {
 
 const tightening = (v) => Object.is(v, true) || v === "report";
 
-/** Why `personal` loosens `team` in the floor's direction, or null when it does not. */
 function looser(floor, personal, team, node) {
   if (JSON.stringify(personal) === JSON.stringify(team)) return null;
   switch (floor.direction) {
@@ -534,7 +511,6 @@ export function resolve({ plugin, projectRoot, home = "docs/conventions", schema
   return { values, provenance, prose, sections, layers, legacy };
 }
 
-/** The legacy locations that exist; `teamMd` (or false) is the team .md checked for a fenced config block. */
 function legacyOf(plugin, userHome, projectRoot, teamMd) {
   const found = [
     ...legacyFiles(join(userHome, ".claude"), plugin, () => "claude-user"),
@@ -544,16 +520,6 @@ function legacyOf(plugin, userHome, projectRoot, teamMd) {
   return found.filter((entry, i) => found.findIndex((e) => e.path === entry.path) === i);
 }
 
-/**
- * Each layer's own accepted values, unmerged, for a caller that weighs the layers itself (the
- * rendered-views publish rule reads every layer separately: lib/view-settings.mjs). The same reader,
- * refusals and schema check as resolve(), with no precedence, floors or invalid-value fallback: an
- * invalid value leaves only its own layer. Layers: "userConfig", then "team" and "local" when
- * projectRoot is set. `team`, as {path, text}, replaces the working-tree team file (text null:
- * absent), for a caller reading it from a git ref.
- *   readLayers({plugin, projectRoot, home, schema, userConfig, teamOnly, team, userHome})
- *     -> {layers: [{name, path, state, errors, error_keys, values: {"a.b": value}}], legacy}
- */
 export function readLayers({ plugin, projectRoot = null, home = "docs/conventions", schema, userConfig, teamOnly = [], team, userHome = homedir() }) {
   checkPlugin(plugin);
   const only = new Set(teamOnly);

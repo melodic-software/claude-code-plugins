@@ -5,12 +5,9 @@ import { lookupAdapter } from "../adapters/registry.js";
 const REQUIRED_FIELDS = ["videoPlayerSelector", "loginUrl", "authEnvPrefix"];
 
 /**
- * Validate that platformConfig contains all required fields.
- * Returns a Result — fail-fast at startup, not mid-extraction.
- *
  * @param {object} platformCfg
  * @param {string} platform
- * @returns {import('@melodic/video-digestion/shared/result').Result}
+ * @returns {import('../adapters/adapter-contract.js').PipelineResult}
  */
 export function validatePlatformConfig(platformCfg, platform) {
   const missing = REQUIRED_FIELDS.filter((f) => !platformCfg[f]);
@@ -26,10 +23,7 @@ export function validatePlatformConfig(platformCfg, platform) {
 }
 
 /**
- * Look up the registered adapter module for a platform name.
- * Returns the adapter module or null when the registry has no such platform.
- *
- * @param {string} platform - e.g., "dometrain"
+ * @param {string} platform
  * @returns {Promise<object|null>}
  */
 export async function resolveAdapter(platform) {

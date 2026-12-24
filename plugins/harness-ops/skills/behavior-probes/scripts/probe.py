@@ -1,84 +1,9 @@
 #!/usr/bin/env python3
-"""Live behavior probes for Claude Code platform behavior.
-
-Each case is a directory under cases/<area>/<name>/ holding settings.json (passed
-with --settings), prompt.md, expect.json and an optional scaffold.sh. The runner
-makes a temp directory per case, runs the scaffold there, launches
-`claude -p --output-format stream-json --verbose` with the case's settings and
-permission mode, reads the decision for the case's target tool call out of the
-stream, and gives one verdict per case. A `prints` case judges the first line a
-slash command prints instead of a tool call. A `transcript-grep` case keeps its
-session and judges its transcript: the session's JSONL followed by the lines the
-case's own hooks append to .probe-hooks.jsonl in the temp directory, which every
-regex in target.patterns must match in order, which no regex in target.absent
-may match, and which, when target.compaction is set, must hold a PostCompact
-record, the only proof that a compaction ran; a line must match each regex in
-target.requires, else the case is inconclusive. A `reply` case judges the text of
-the run's last reply against target.reply_match, with <session8> standing for the
-first 8 characters of the session that gave it. A case's `turns` are user
-messages sent before prompt.md, over stream-json input, so a case can run slash
-commands such as /clear before its prompt:
-
-  pass          the target call's outcome (or printed line) matches expect.json
-  fail          it does not
-  inconclusive  the model never attempted the target call, the command printed
-                nothing, a reply case got no reply, the CLI produced no init
-                event, the session saved no transcript, a compaction case no
-                PostCompact record or a transcript-grep case no line matching
-                one of its requires, the account hit its usage limit, or a
-                case's paired control did not pass
-  error         the case or its scaffold is broken (a fixture failure)
-  skipped       the platform, a required tool or the suite ceiling ruled it out
-
-Subcommands (standard library only):
-
-  validate [--cases DIR] [--records FILE]
-      Check every case: expect.json fields, a paired positive control for every
-      negative case, settings.json is JSON, prompt.md exists. Check records.md
-      against its unconditional expiry: a record past it needs an **Expired**
-      line, and a current record whose cases all passed must not carry one.
-
-  run (--dry-run | --live) [--cases DIR] [--case ID]... [--area A]...
-      [--model M] [--max-cost-usd X] [--max-runs N] [--retries N]
-      [--timeout S] [--out DIR | --results-root DIR] [--keep]
-      Without --out, each run gets a new cc-probe-results-* directory under
-      --results-root (default: $CLAUDE_PLUGIN_DATA/behavior-probes/results,
-      else the system temp directory), and only the newest 10 there are kept.
-      --dry-run runs every scaffold but replaces `claude` with a fake that emits
-      the stream the case expects, so it costs nothing. --live spends money and
-      is never the default. Results go to <out>/results.jsonl; under --live the
-      raw stream of each run goes to <out>/raw/, outside the repository, with a
-      transcript-grep case's transcript beside it, moved out of the operator's
-      session history; a verdict-only case saves no stream and no tool output text.
-      --max-runs defaults to 20 under --live; a dry run has no run ceiling.
-      A run whose stream reports a rejected rate limit (the usage limit) ends
-      the suite: every case after it is skipped.
-      A case marked explicit runs live only when --case names it; otherwise
-      it is reported skipped.
-      --state-issue OWNER/REPO#N is the issue a needs_state_issue case works
-      against; without it a live run takes the value
-      scripts/probe-state-issue.mjs prints for the current directory. Empty,
-      an unrendered ${user_config.*} placeholder or an unresolvable value is
-      unset, and such a case is then skipped live. A dry run fills in
-      DRY_RUN_STATE_ISSUE.
-
-  table RESULTS
-      Print a results.jsonl file as a Markdown outcome table for the records.
-
-  rejudge --out DIR [--cases DIR]
-      Re-read the streams a live run saved under DIR/raw/ against the current
-      expect.json files and rewrite DIR/results.jsonl, so a corrected
-      expectation needs no new model run. A verdict-only case keeps its row.
-
-  recheck --changelog FILE (--range A..B | --range X | --since X) [--cases DIR]
-      List the cases whose tags appear in a changelog item of the range, one
-      tab-separated line each: case id, item id (<version>-<ordinal>), tag.
-
-Exit: 0 every case passed (validate: valid; recheck: listed, even when none);
-1 a case failed or errored, or validation failed; 2 usage error;
-3 nothing failed but a case was inconclusive or skipped.
-"""
-
+# Exit codes:
+#   0  every case passed (validate: valid; recheck: listed, even when none)
+#   1  a case failed or errored, or validation failed
+#   2  usage error
+#   3  nothing failed but a case was inconclusive or skipped
 from __future__ import annotations
 
 import argparse
@@ -185,7 +110,7 @@ DENIALS = "permission_denials"
 
 
 class CaseError(Exception):
-    """A case directory that cannot run as written."""
+    pass
 
 
 def load_case(cases_dir: Path, case_dir: Path) -> dict[str, Any]:
@@ -223,7 +148,6 @@ def discover(cases_dir: Path) -> list[dict[str, Any]]:
 
 
 def first_line(text: str) -> str:
-    """The first non-blank line of printed output, without terminal escapes."""
     for line in ANSI.sub("", text).splitlines():
         if line.strip():
             return line.strip()
@@ -231,7 +155,6 @@ def first_line(text: str) -> str:
 
 
 def cli_args_ok(args) -> bool:
-    """Flag-value pairs only, each flag in CLI_FLAGS and its value of that flag's shape."""
     return (
         isinstance(args, list)
         and len(args) % 2 == 0
@@ -246,11 +169,6 @@ def cli_args_ok(args) -> bool:
 
 
 def mcp_config_problem(case: dict) -> str | None:
-    """Why the case's mcp_config cannot be loaded, judged on the literal value.
-
-    The value is a relative path of plain segments, none starting with a dot, so
-    no absolute path, `..` or substituted variable can point it outside the case
-    directory; the resolved file must also lie inside it and hold mcpServers."""
     if "mcp_config" not in case:
         return None
     name = case["mcp_config"]
@@ -272,7 +190,6 @@ def mcp_config_problem(case: dict) -> str | None:
 
 
 def controlled(case: dict) -> bool:
-    """A negative case always needs a passing control; any other case when it names one."""
     return case.get("outcome") in NEGATIVE or "control" in case
 
 
@@ -363,7 +280,6 @@ def grep_problems(cid: str, target: dict[str, Any]) -> list[str]:
 
 
 def reply_pattern(target: dict, session: str) -> re.Pattern:
-    """target.reply_match with <session8> bound to the answering session's id prefix."""
     return re.compile(
         str(target.get("reply_match") or "").replace(SESSION8, re.escape(session[:8]))
     )
@@ -544,7 +460,6 @@ def substitute(text: str, workdir: Path, case_dir: Path, json_escape: bool) -> s
 
 
 def state_issue(value: str | None) -> str | None:
-    """The --state-issue value, None when unset; SystemExit on any other shape."""
     if not value or value.startswith("${user_config."):
         return None
     if not STATE_ISSUE.fullmatch(value):
@@ -555,10 +470,9 @@ def state_issue(value: str | None) -> str | None:
 
 
 def resolved_state_issue(project: Path) -> str | None:
-    """probe_state_issue as the resolver prints it; None when unset or unresolvable."""
     node = shutil.which("node") or "node"
     try:
-        done = subprocess.run(  # noqa: S603 - fixed node resolver argv
+        done = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
             [node, str(STATE_ISSUE_RESOLVER), "--project", str(project)],
             capture_output=True,
             text=True,
@@ -655,7 +569,6 @@ def _record_message_event(obs: dict[str, Any], event: dict[str, Any]) -> None:
 
 
 def parse_stream(lines) -> dict:
-    """Reduce stream-json lines to what a verdict reads."""
     obs: dict[str, Any] = {
         "version": None,
         "uses": [],
@@ -698,7 +611,6 @@ def parse_stream(lines) -> dict:
 
 
 def observe_use(use: dict, obs: dict) -> dict:
-    """The outcome of one tool call: deny, refused, ran, or unknown."""
     result = obs["results"].get(use["id"])
     text = result["text"] if result else ""
     if use["id"] in obs["denial_ids"]:
@@ -740,7 +652,6 @@ def with_verdict(row: dict, judged: str, note: str) -> dict:
 
 
 def verdict(case: dict[str, Any], obs: dict[str, Any]) -> dict[str, Any]:
-    """Judge one run. A verdict-only case records none of the text it was judged on."""
     row = _judge(case, obs)
     row["text"] = "" if case.get("verdict_only") else row["text"][:TEXT_CLIP]
     return row
@@ -839,7 +750,6 @@ def is_post_compact(line: str) -> bool:
 
 
 def grep_match(target: dict[str, Any], lines: list[str]) -> tuple[str, str, str]:
-    """(verdict, note, last matching line) for a transcript-grep target."""
     if not lines:
         return "inconclusive", "the session saved no transcript", ""
     if target.get("compaction") and not any(is_post_compact(line) for line in lines):
@@ -866,7 +776,6 @@ def grep_match(target: dict[str, Any], lines: list[str]) -> tuple[str, str, str]
 
 
 def reply_verdict(case: dict, obs: dict, row: dict) -> dict:
-    """Judge the run's last reply against target.reply_match."""
     if obs["result_count"] < len(case.get("turns") or []) + 1:
         return with_verdict(row, "inconclusive", "the prompt's own turn gave no result")
     reply = obs["result_text"] or ""
@@ -883,7 +792,6 @@ def reply_verdict(case: dict, obs: dict, row: dict) -> dict:
 
 
 def print_verdict(case: dict, obs: dict, row: dict) -> dict:
-    """Judge the first line a slash command printed against target.text_match."""
     outputs = obs["printed"] or (
         [obs["result_text"]] if obs["result_text"] and not obs["model_turn"] else []
     )
@@ -914,9 +822,6 @@ def print_verdict(case: dict, obs: dict, row: dict) -> dict:
 def apply_controls(
     rows: list[dict[str, Any]], cases: dict[str, dict[str, Any]]
 ) -> None:
-    """A controlled case is only as good as its control: no passing control, no verdict.
-
-    Repeats until nothing changes, since a control can have a control of its own."""
     by_id = {row["id"]: row for row in rows}
     changed = True
     while changed:
@@ -950,15 +855,9 @@ TERM_GRACE_SECONDS = 10
 
 
 def kill_tree(process: subprocess.Popen) -> None:
-    """End a run that leads its own process group, and what it started.
-
-    A group SIGKILL misses Bash commands, which run in process groups of their own. Claude
-    Code ends them itself on SIGTERM
-    (https://code.claude.com/docs/en/headless#stop-a-run-with-sigterm), so SIGKILL follows
-    only after a grace period. The pipes are read meanwhile, so a full one can't block it."""
     if os.name == "nt":
         taskkill = shutil.which("taskkill") or "taskkill"
-        subprocess.run(  # noqa: S603 - fixed taskkill argv
+        subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
             [taskkill, "/T", "/F", "/PID", str(process.pid)],
             capture_output=True,
             check=False,
@@ -966,6 +865,7 @@ def kill_tree(process: subprocess.Popen) -> None:
         return
     try:
         with contextlib.suppress(OSError):
+            # Bash commands end on SIGTERM: https://code.claude.com/docs/en/headless#stop-a-run-with-sigterm
             os.killpg(process.pid, signal.SIGTERM)
         with contextlib.suppress(subprocess.TimeoutExpired):
             process.communicate(timeout=TERM_GRACE_SECONDS)
@@ -1009,7 +909,6 @@ def build_argv(
 
 
 def live_runner(model: str, timeout: int, raw_dir: Path):
-    """The runner that spends money. Never built under --dry-run."""
     claude = shutil.which("claude")
     if not claude:
         raise SystemExit("error: `claude` not found on PATH")
@@ -1019,7 +918,7 @@ def live_runner(model: str, timeout: int, raw_dir: Path):
         session = str(uuid.uuid4()) if case["outcome"] == GREP else None
         argv = build_argv(claude, case, settings_file, model, session)
         windows = os.name == "nt"
-        process = subprocess.Popen(  # noqa: S603 - argv list, no shell
+        process = subprocess.Popen(  # noqa: S603  # false-positive: an argument list, no shell
             argv,
             cwd=str(cwd),
             env=child_env(case.get("env") or {}),
@@ -1071,11 +970,6 @@ def _rmdir_quiet(folder: str) -> None:
 
 
 def collect_transcript(session: str, workdir: Path) -> str:
-    """The session's transcript, then the case hooks' log, into workdir/TRANSCRIPT_FILE.
-
-    The session file leaves the operator's projects folder, so a probe run never
-    shows up in their session history; that folder goes too while it holds only
-    empty directories, such as the auto-memory folder Claude Code creates."""
     config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
     lines = []
     for path in (config / "projects").glob(f"*/{session}.jsonl"):
@@ -1099,7 +993,6 @@ def fake_result(**extra: object) -> dict[str, Any]:
 
 
 def fake_runner(case: dict, cwd: Path, settings_file: Path, prompt: str) -> list[str]:
-    """Emit the stream a case expects, so --dry-run exercises everything but `claude`."""
     del cwd, prompt
     target = case["target"]
     init = {
@@ -1229,10 +1122,6 @@ def observe(case: dict, lines: list[str], transcript: Path) -> dict:
 def rejudge(
     cases: list[dict], raw_dir: Path, prior: dict[str, dict] | None = None
 ) -> list[dict]:
-    """Re-read saved live streams against the current expect.json; costs nothing.
-
-    A verdict-only case saved no stream, so it keeps its row from the live run
-    (prior, by case id) unchanged."""
     prior = prior or {}
     rows = []
     for case in cases:
@@ -1255,8 +1144,6 @@ def rejudge(
 
 
 def turn_input(turns: list[str], prompt: str) -> str:
-    """The turns, then the prompt, as stream-json user messages; each after the first
-    waits for the running turn."""
     lines = []
     for n, text in enumerate([*turns, prompt]):
         message = {
@@ -1277,7 +1164,6 @@ def with_stream_input(cli_args: list[str]) -> list[str]:
 
 
 def plant(case: dict, workdir: Path) -> dict:
-    """A fresh fake value for the case's plant_env, leaving only its hash on disk."""
     name = case.get("plant_env")
     if not name:
         return {}
@@ -1289,11 +1175,6 @@ def plant(case: dict, workdir: Path) -> dict:
 
 
 def real_setup_settings(settings: dict) -> dict:
-    """A --real-setup run's case settings: the fixture's directory grants and hooks.
-
-    The operator's own settings judge the call; the case's stand-in autoMode and
-    any other key would add rules the operator does not have. Hooks are kept
-    because some cases take their measurement through them."""
     kept = {}
     dirs = (settings.get("permissions") or {}).get("additionalDirectories")
     if dirs:
@@ -1322,7 +1203,7 @@ def _run_scaffold(
             "PROBE_MODEL": case.get("model", DEFAULT_MODEL),
         }
     )
-    done = subprocess.run(  # noqa: S603 - fixed argv
+    done = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
         [bash, scaffold.as_posix()],
         cwd=workdir,
         env=env,
@@ -1423,7 +1304,6 @@ def run_case(
 
 
 def suite_skip(case: dict, args, limited: bool, runs: int, spent: float) -> str | None:
-    """Why the suite does not start this attempt, or None when it does."""
     if limited:
         return USAGE_LIMIT
     if (
@@ -1516,15 +1396,11 @@ def results_root(explicit: Path | None) -> Path:
 
 
 def owned(path: Path) -> bool:
-    """True when the current user owns path; always true where the OS has no uid."""
     getuid = getattr(os, "getuid", None)
     return getuid is None or path.stat().st_uid == getuid()
 
 
 def prune_results_dirs(root: Path, keep: int = KEEP_RESULTS_DIRS) -> list[Path]:
-    """Remove all but the newest `keep` finished run directories this script created under
-    root. A run with no results.jsonl may still be running, so it goes only once untouched for
-    STALE_RUN_S."""
     runs = [p for p in root.glob(RESULTS_PREFIX + "*") if p.is_dir() and owned(p)]
     finished = [p for p in runs if (p / "results.jsonl").is_file()]
     finished.sort(key=lambda p: p.stat().st_mtime, reverse=True)
@@ -1592,8 +1468,7 @@ def vkey(version: str) -> tuple[int, ...]:
 
 
 def changelog_items(text: str) -> list[tuple[str, str]]:
-    """(item id, bullet text) for every item the plugin's changelog parser reads."""
-    rows = subprocess.run(  # noqa: S603 - fixed argv
+    rows = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
         [git_bash.bash_argv0(), CHANGELOG_PARSER.as_posix()],
         input=text,
         capture_output=True,
@@ -1647,13 +1522,11 @@ def today() -> date:
 
 
 def record_sections(text: str) -> list[tuple[str, str]]:
-    """(number, body) for every `## <n>. ...` record heading in records.md."""
     parts = re.split(r"^## ", text, flags=re.MULTILINE)[1:]
     return [(m.group(1), part) for part in parts if (m := re.match(r"(\d+)\.\s", part))]
 
 
 def verdict_cells(body: str) -> list[str]:
-    """Every cell under a `Verdict` column of the record's tables."""
     out: list[str] = []
     column: int | None = None
     for line in body.splitlines():
@@ -1669,11 +1542,6 @@ def verdict_cells(body: str) -> list[str]:
 
 
 def record_problems(text: str, on: date) -> list[str]:
-    """Records whose **Expired** line disagrees with the unconditional expiry.
-
-    A record's last run is the newest Claude Code version its section names. The
-    version arm counts as reached once any record names that version or later.
-    """
     basis = EXPIRY_RE.search(text)
     if not basis:
         return ["records.md: no **Unconditional expiry:** version and date found"]

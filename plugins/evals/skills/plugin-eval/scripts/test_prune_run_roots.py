@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Fixture suite for prune-run-roots.py, run by prune-run-roots.test.sh.
-
-Every call runs with HOME set to a temporary directory, so the real $HOME/.ev
-is never read or changed.
-"""
-
 import os
 import stat
 import subprocess
@@ -70,7 +64,7 @@ class PruneRunRootsTest(unittest.TestCase):
     def cli(
         self, *args: str, env: dict[str, str] | None = None
     ) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        return subprocess.run(
             [sys.executable, str(SCRIPT), *args],
             env=env or self.env,
             capture_output=True,

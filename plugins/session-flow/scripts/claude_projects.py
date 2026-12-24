@@ -1,18 +1,4 @@
 #!/usr/bin/env python3
-"""Shared Claude Code ``projects/`` slug encoder, resolver, and orphan detector.
-
-Claude Code stores session transcripts under
-``${CLAUDE_CONFIG_DIR:-~/.claude}/projects/<slug>``. A directory name encodes the
-session's working directory by replacing every UTF-16 code unit that is not an
-ASCII letter or digit with ``-``; past 200 characters the name keeps its first
-200 characters and appends a hash. ``CLAUDE_CODE_PROJECT_DIR_NAME`` (active only
-when ``CLAUDE_CONFIG_DIR`` is set too, and excluding Windows reserved device
-names) pins one directory name for every session.
-
-Read-only, Python 3.10+, standard library only, zero cross-imports. The plugin
-copies are generated from lib/claude_projects.py (scripts/shared-copies.txt).
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -44,13 +30,6 @@ _WIN_DRIVE_PATH_RE = re.compile(r"^([A-Za-z]):(.*)$")
 
 
 def encode_project_slug(path: str) -> str:
-    """Encode ``path`` using Claude Code's UTF-16 code-unit rule.
-
-    Every UTF-16 code unit that is not an ASCII letter or digit becomes ``-``.
-    A BMP non-ASCII character (U+0080..U+FFFF) is one code unit (``-``); a
-    supplementary-plane character (> U+FFFF) is a surrogate pair, so two code
-    units (``--``).
-    """
     out: list[str] = []
     for ch in path:
         code = ord(ch)
@@ -69,17 +48,10 @@ def resolve_projects_dir(
     env: Mapping[str, str] | None = None,
     home: Path | None = None,
 ) -> Path:
-    """Return ``<claude_dir>/projects`` honoring ``CLAUDE_CONFIG_DIR``."""
     return resolve_claude_config_dir(claude_dir, env=env, home=home) / "projects"
 
 
 def validated_pinned_dir_name(env: Mapping[str, str] | None = None) -> str | None:
-    """Return the validated ``CLAUDE_CODE_PROJECT_DIR_NAME`` when active, else None.
-
-    Active only when ``CLAUDE_CONFIG_DIR`` is set and non-empty. Rejects names
-    outside ``^[A-Za-z0-9_-]{1,64}$`` and Windows reserved device names
-    (``con``, ``prn``, ``aux``, ``nul``, ``com0``-``com9``, ``lpt0``-``lpt9``).
-    """
     mapping = os.environ if env is None else env
     if not mapping.get("CLAUDE_CONFIG_DIR"):
         return None
@@ -92,7 +64,6 @@ def validated_pinned_dir_name(env: Mapping[str, str] | None = None) -> str | Non
 
 
 def normalize_path_for_compare(path: str) -> str:
-    """Normalize slashes and leading Windows drive letter case for prefix comparison."""
     p = path.replace("\\", "/")
     match = _WIN_DRIVE_PATH_RE.match(p)
     if match:
@@ -114,7 +85,6 @@ def _path_is_root_or_child(candidate: str, root: str) -> bool:
 
 
 def newest_transcript(project_dir: Path) -> Path | None:
-    """Return the newest ``*.jsonl`` regular file inside ``project_dir``, or None."""
     newest_path: Path | None = None
     newest_mtime = -1
     try:
@@ -156,7 +126,6 @@ def _cwd_from_json_line(stripped: str) -> str | None:
 
 
 def first_cwd_from_jsonl(path: Path) -> str | None:
-    """Return the ``cwd`` of the first JSON object carrying a non-empty string one."""
     try:
         with (
             gzip.open(path, "rt", encoding="utf-8", errors="replace")
@@ -177,14 +146,10 @@ def first_cwd_from_jsonl(path: Path) -> str | None:
 
 @runtime_checkable
 class TranscriptCwdPort(Protocol):
-    """Read-only port returning the recorded ``cwd`` for a project transcript directory."""
-
     def read_cwd(self, project_dir: Path) -> str | None: ...
 
 
 class TranscriptReaderCwdAdapter:
-    """Read ``cwd`` from the newest ``*.jsonl`` file in ``project_dir``."""
-
     def __init__(
         self, first_cwd_fn: Callable[[Path], str | None] | None = None
     ) -> None:
@@ -202,16 +167,12 @@ class TranscriptReaderCwdAdapter:
 
 
 class NullTranscriptCwdAdapter:
-    """Stat-only adapter that never opens any transcript file."""
-
     def read_cwd(self, project_dir: Path) -> str | None:
         del project_dir
         return None
 
 
 class InMemoryTranscriptCwdAdapter:
-    """Hermetic test adapter mapping project directory paths or names to recorded ``cwd``."""
-
     def __init__(self, cwds: Mapping[Path | str, str | None]) -> None:
         self._by_str: dict[str, str | None] = {str(k): v for k, v in cwds.items()}
 
@@ -223,8 +184,6 @@ class InMemoryTranscriptCwdAdapter:
 
 @dataclasses.dataclass(frozen=True)
 class ProjectResolution:
-    """Outcome of resolving one ``projects/<slug>`` directory."""
-
     slug: str
     path: Path
     status: str
@@ -254,13 +213,6 @@ def _default_drive_roots() -> dict[str, Path]:
 
 
 class ProjectSlugResolver:
-    """Cached resolver for Claude Code ``projects/`` slug directories.
-
-    Caches ``os.scandir`` listings per parent directory for the lifetime of the
-    resolver instance so resolving N sibling project slugs walks shared
-    ancestors once instead of N times.
-    """
-
     def __init__(
         self,
         *,
@@ -326,12 +278,6 @@ class ProjectSlugResolver:
             return None
 
     def _source_exists(self, source_path: str) -> bool | None:
-        """Check whether ``source_path`` exists, respecting ``fs_root`` and ``drive_roots``.
-
-        Returns None when the path belongs to a drive root that is unavailable
-        on this host or when ``stat`` raises an ``OSError`` (e.g. ``EACCES``,
-        ``ESTALE``, ``ENOTCONN``).
-        """
         win_match = _WIN_DRIVE_PATH_RE.match(source_path)
         if win_match:
             drive = win_match.group(1).upper()
@@ -347,7 +293,6 @@ class ProjectSlugResolver:
         return self._safe_exists(Path(source_path))
 
     def decode_slug(self, slug: str) -> str | None:
-        """Return the existing source path decoded from ``slug`` via cached walk, or None."""
         if not slug or len(slug) > PROJECT_NAME_CAP:
             return None
         if slug.startswith("-"):
@@ -383,7 +328,6 @@ class ProjectSlugResolver:
         return len(enc) >= PROJECT_NAME_CAP and slug.startswith(enc[:PROJECT_NAME_CAP])
 
     def resolve_dir(self, project_dir: Path) -> ProjectResolution:
-        """Resolve one ``projects/<slug>`` directory to ``exists``, ``orphan``, ``pinned``, or ``unknown``."""
         slug = project_dir.name
         pinned = validated_pinned_dir_name(self.env)
 
@@ -475,7 +419,6 @@ class ProjectSlugResolver:
         )
 
     def resolve_all(self, projects_dir: Path) -> list[ProjectResolution]:
-        """Resolve every child directory under ``projects_dir`` sharing one directory cache."""
         try:
             with os.scandir(projects_dir) as entries:
                 children = sorted(
@@ -512,7 +455,6 @@ class ProjectSlugResolver:
         *,
         scope: str = "worktree",
     ) -> list[Path]:
-        """Return matching project directories for ``scope`` (``worktree`` | ``repo`` | ``all``)."""
         pinned = validated_pinned_dir_name(self.env)
         if pinned is not None:
             candidate = projects_dir / pinned

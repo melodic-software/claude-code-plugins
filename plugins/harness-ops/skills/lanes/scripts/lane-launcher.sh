@@ -363,7 +363,6 @@ resolve_config() {
     err "  (a name must not contain '/' or '\\', or be '.' or '..'): $CONFIG"
     exit 3
   }
-  # shellcheck disable=SC2016 # $i is a jq variable, not shell
   config_query mistyped "lane field typing" '
     [ .lanes
       | to_entries[]
@@ -1560,7 +1559,6 @@ if [[ "${got%% *}" != "$want" ]]; then
   exit 1
 fi
 CHECK
-    # shellcheck disable=SC2016 # "$snapshot" expands when the generated script runs
     printf 'exec bash %q run-once %q --repo %q --config "$snapshot" --data-dir %q\n' \
       "$self" "$name" "$REPO" "$data_base"
   } >"$tmp" 2>/dev/null && chmod +x "$tmp" 2>/dev/null && mv -f "$tmp" "$script" 2>/dev/null; then

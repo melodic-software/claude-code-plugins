@@ -6,7 +6,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/reassess-limits.sh"
 BABYSIT="$SCRIPT_DIR/../../babysit-prs/scripts"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/source-control/scripts/test-helpers.sh
@@ -37,13 +37,7 @@ if [[ -n "\$filter" ]]; then jq -r "\$filter" "$F/\$file"; else cat "$F/\$file";
 STUB_EOF
 chmod +x "$STUB_DIR/gh"
 
-REPO_DIR="$TEST_TMPDIR/repo"
-export GIT_CONFIG_GLOBAL="$TEST_TMPDIR/gitconfig" GIT_CONFIG_NOSYSTEM=1
-: >"$GIT_CONFIG_GLOBAL"
-git init -q -b main "$REPO_DIR"
-git -C "$REPO_DIR" config user.email t@example.invalid
-git -C "$REPO_DIR" config user.name t
-git -C "$REPO_DIR" commit -q --allow-empty -m seed
+REPO_DIR="$(mkrepo)" || exit 2
 git -C "$REPO_DIR" branch feat/x
 STATE="$TEST_TMPDIR/state"
 mkdir -p "$STATE/active-workers"
@@ -221,12 +215,15 @@ out=$(run)
 assert_exit "an unclaimed worktree on the head is a limit" 3 "$?"
 assert_contains "an unclaimed worktree reads as held" "$out" "unclaimed"
 
-git -C "$REPO_DIR" worktree lock --reason "worktree-create.sh: lane active on $(hostname) session other-session since 2026-01-01T00:00:00Z; unlock when the owning lane is done" "$TEST_TMPDIR/linked"
+claim() {
+  git -C "$REPO_DIR" worktree lock --reason "worktree-create.sh: lane active on $(hostname) session $1 since 2026-01-01T00:00:00Z; unlock when the owning lane is done" "$TEST_TMPDIR/linked"
+}
+claim other-session
 out=$(run)
 assert_contains "another session's claim holds" "$out" "another live session"
 git -C "$REPO_DIR" worktree unlock "$TEST_TMPDIR/linked"
 
-git -C "$REPO_DIR" worktree lock --reason "worktree-create.sh: lane active on $(hostname) session this-session since 2026-01-01T00:00:00Z; unlock when the owning lane is done" "$TEST_TMPDIR/linked"
+claim this-session
 out=$(run)
 assert_exit "this session's own claim holds nothing" 0 "$?"
 git -C "$REPO_DIR" worktree unlock "$TEST_TMPDIR/linked"

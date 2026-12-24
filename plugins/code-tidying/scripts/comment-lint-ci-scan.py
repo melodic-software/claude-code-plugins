@@ -1,44 +1,4 @@
 #!/usr/bin/env python3
-"""Find a repository's CI systems and the jobs that run the comment lint.
-
-  comment-lint-ci-scan.py [--repo <dir>]
-
-Prints one JSON object for /code-tidying:setup to reason over; it decides
-nothing and writes nothing:
-
-  interface  the call the shipped script takes
-  systems    [{system, files}], CI systems whose configuration files are present
-  runners    [{runner, files}], task-runner files a CI job may call
-  tools      {python3: [files], pygments: [files]}, scanned files naming each
-  callers    [{file, line, form, text, args?, runner?, target?, reached_by?}],
-             form `script` for a call of comment-lint-ci.sh, `recipe` for
-             comment-lint.sh run directly or the older check-comment-lint.sh
-             wrapper, `action` for a GitHub Actions step using an action
-             directory named check-comment-lint, `reusable` for a job calling
-             a reusable pr-run-checks.yml or pr-run-checks-go.yml (both run
-             that action) whose `with:` does not set `comment-lint: false`;
-             neither form takes arguments or needs the tools named in the
-             caller's file; a caller in a task-runner file
-             names its target and the CI files whose uncommented lines run
-             that target
-  decisions  [{kind, ...}]: no-ci-system, several-systems, no-caller,
-             recipe-caller, drift, unparsed, unreached-caller, local-caller,
-             missing-tool
-
-A commented-out line is never a caller. A task-runner target counts as run
-when an uncommented CI line runs it, a target that depends on it or names it
-in its recipe or task body, or the runner's default with no target named (the
-first make or just target, the task named `default`). A task-runner
-caller no CI file runs is `unreached-caller` (not installed) when no other
-caller is reached from CI, else `local-caller` (a local convenience). Whether a reaching job runs on a
-change is the setup agent's to read. Only configuration files at the paths
-below are read, from disk, so a file written moments ago counts before it is
-committed. A job that reaches the lint through another script is not followed:
-the setup agent reads that script.
-
-Exit 0 with the JSON; 2 on a usage error.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -96,7 +56,6 @@ ACTION = re.compile(
 )
 REUSABLE = (
     "pr-run-checks.yml",
-    "pr-run-checks-go.yml",
     "run-checks.yml",
 )
 REUSABLE_CALL = re.compile(

@@ -40,6 +40,12 @@ assert_contains "flags M2-orphan" "$OUT" "M2-orphan"
 assert_contains "names the orphan file" "$OUT" "loose.md"
 assert_eq "orphan count == 1" "1" "$(run "$H4" --count)"
 
+H8="$TEST_TMPDIR/h8"
+M8=$(mem_dir_for "$H8" "$REPO")
+printf '# Index\n- [docs](https://example.com/page.md)\n- [a](./a.md)\n' >"$M8/MEMORY.md"
+printf 'a\n' >"$M8/a.md"
+assert_eq "a web link is not a topic file and ./ names one in the memory dir" "0" "$(run "$H8" --count)"
+
 H5="$TEST_TMPDIR/h5"
 M5DIR=$(mem_dir_for "$H5" "$REPO")
 printf '# Index\n- [a.md](a.md)\n' >"$M5DIR/MEMORY.md"

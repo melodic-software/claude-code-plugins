@@ -63,7 +63,7 @@ emit_tel() {
 hook::buffer_stdin_to INPUT || exit 0
 
 if ! command -v jq >/dev/null 2>&1; then
-  # shellcheck disable=SC2034 # the model text is filled and dropped: user only on Stop
+  # shellcheck disable=SC2034 # outside-limit: the notice helper fills both, and a Stop hook shows only the user text
   JQ_MODEL="" JQ_USER=""
   if hook::prereq_notice_to JQ_MODEL JQ_USER jq "$INPUT" --label autonomy --no-path; then
     hook::emit_skip_notice "Stop" "" "$JQ_USER"
@@ -250,7 +250,7 @@ fi
 
 marker_identity_to() {
   local __id=""
-  # portability-ok: GNU-first of a dual-dialect ladder — the BSD `-f` spelling is
+  # portability-ok: GNU-first of a dual-dialect ladder; the BSD `-f` spelling is the next rung
   { __id=$(stat -c '%Y %s' -- "$2"); } 2>/dev/null ||
     # portability-ok: BSD ladder rung paired with GNU `stat -c` above (#1784)
     { __id=$(stat -f '%m %z' -- "$2"); } 2>/dev/null ||

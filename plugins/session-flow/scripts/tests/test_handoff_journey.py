@@ -1,11 +1,4 @@
 # test-scope: plugins/session-flow/scripts/tests/fixtures/*
-"""Contract tests for reading a chain's journey: retro gets
-every hop's Direction changes, This session and Observations from a shape-4 chain
-whose sections moved to archive files, and a finished chain shrunk by `clean --apply`
-keeps its newest handoff file, every archive file and every shape-2 handoff file, so every
-session id comes back.
-Expected values are the per-hop slot values `shape4_chain.hop_values` writes."""
-
 from __future__ import annotations
 
 import json
@@ -17,10 +10,10 @@ from pathlib import Path
 from shape4_chain import SIDS, hop_values, s4_chain
 from test_save_point import edit, make_repo
 
-SCRIPTS = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(SCRIPTS))
-import parse_transcript  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import parse_transcript
 
+SCRIPTS = Path(__file__).resolve().parents[1]
 CLOSED = "Next: none (closed)"
 
 
@@ -54,7 +47,7 @@ def test_chain_from_output_carries_the_journey(tmp_path):
     paths = s4_chain(make_repo(tmp_path), tmp_path, 3)
     base = tmp_path / "base"
     base.mkdir()
-    result = subprocess.run(  # noqa: S603 -- test invokes local parse_transcript.py with sys.executable
+    result = subprocess.run(
         [
             sys.executable,
             str(SCRIPTS / "parse_transcript.py"),
@@ -72,8 +65,6 @@ def test_chain_from_output_carries_the_journey(tmp_path):
 
 
 def shrink(tmp_path: Path, paths: list[Path]) -> subprocess.CompletedProcess[str]:
-    """Close the chain at its newest handoff file, age every file past the window,
-    give each handoff file a merged PR, and run `clean --apply`."""
     edit(paths[-1], "Next:\nDo the next thing\n", f"{CLOSED}\n")
     stamp = 1_700_000_000
     for path in paths:
@@ -88,7 +79,7 @@ def shrink(tmp_path: Path, paths: list[Path]) -> subprocess.CompletedProcess[str
     state.write_text(json.dumps({"#7": "merged"}), encoding="utf-8")
     home = tmp_path / "home"
     home.mkdir(exist_ok=True)
-    return subprocess.run(  # noqa: S603 -- test invokes local tidy_work.py with sys.executable
+    return subprocess.run(
         [
             sys.executable,
             str(SCRIPTS / "tidy_work.py"),
@@ -121,8 +112,6 @@ def test_a_shrunk_finished_chain_gives_back_every_session_id(tmp_path):
 
 
 def test_a_shrunk_2_to_3_to_4_chain_keeps_its_shape2_hot_files(tmp_path):
-    """No archive file holds a shape-2 hop's sections, so the shrink keeps every
-    shape-2 handoff file and the journey still reaches each session id."""
     from test_save_point import model_fill
     from test_save_point_shape4_writer import hop, new
 

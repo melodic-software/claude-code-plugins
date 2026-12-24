@@ -1,45 +1,23 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/checks/Test-DiskHealth.ps1.
-
-.DESCRIPTION
-Pins these fixes:
-
-1. The original-report regression: unlettered volumes (e.g., the Windows
-   Recovery Environment partition) must not bleed into the user-visible
-   severity computation. The old filter took Fixed+NTFS/ReFS regardless of
-   DriveLetter, which caused "at 84.8% used / blank drive" findings.
-
-2. SMART temperature thresholds use the drive's self-reported
-   TemperatureMax (from Get-StorageReliabilityCounter). The previous
-   hardcoded 55/65 C was too warm for some consumer SSDs and too cold for
-   server-grade NVMe. Fallback to the old thresholds only when the drive
-   does not expose TemperatureMax.
-
-3. The worst-volume used_pct is emitted as a top-level scalar in detail so
-   the history flattener (scalars only) persists it for disk trend deltas.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-DiskHealth' `
-        -AsObject 'Invoke-DiskHealthAsObject' -LibScript 'Get-PhysicalDiskReliability.ps1' -MockHelpers
+        -AsObject 'Invoke-DiskHealthAsObject' -LibScript 'Get-PhysicalDiskReliability.ps1', 'Test-IsElevated.ps1' `
+        -MockHelpers
+
+    function Initialize-HealthyDiskMock {
+        Mock Get-Volume { @(Build-MockVolume -DriveLetter C -SizeGB 500 -FreeGB 250) }
+        Mock Get-PhysicalDisk -RemoveParameterType Usage, HealthStatus {
+            @(Build-MockPhysicalDisk -HealthStatus Healthy)
+        }
+        Mock Get-PhysicalDiskReliability { Build-MockReliabilityCounter -Temperature 40 -TemperatureMax 70 }
+    }
 }
 
 Describe 'Test-DiskHealth -- volume filter' -Tag 'check' {
     Context 'healthy single-drive laptop' {
-        BeforeAll {
-            Mock Get-Volume {
-                @(New-MockVolume -DriveLetter C -SizeGB 500 -FreeGB 250)
-            }
-            Mock Get-PhysicalDisk -RemoveParameterType Usage, HealthStatus {
-                @(New-MockPhysicalDisk -HealthStatus Healthy)
-            }
-            Mock Get-PhysicalDiskReliability {
-                New-MockReliabilityCounter -Temperature 40 -TemperatureMax 70
-            }
-        }
+        BeforeAll { Initialize-HealthyDiskMock }
 
         It 'emits a schema-valid CheckResult' {
             $result = Invoke-DiskHealthAsObject
@@ -61,18 +39,13 @@ Describe 'Test-DiskHealth -- volume filter' -Tag 'check' {
 
     Context 'unlettered recovery partition present (regression)' {
         BeforeAll {
+            Initialize-HealthyDiskMock
             Mock Get-Volume {
                 @(
-                    (New-MockVolume -DriveLetter C -SizeGB 500 -FreeGB 250)
-                    (New-MockVolume -SizeGB 1 -FreeGB 0.2)
-                    (New-MockVolume -DriveLetter D -SizeGB 1000 -FreeGB 800)
+                    (Build-MockVolume -DriveLetter C -SizeGB 500 -FreeGB 250)
+                    (Build-MockVolume -SizeGB 1 -FreeGB 0.2)
+                    (Build-MockVolume -DriveLetter D -SizeGB 1000 -FreeGB 800)
                 )
-            }
-            Mock Get-PhysicalDisk -RemoveParameterType Usage, HealthStatus {
-                @(New-MockPhysicalDisk -HealthStatus Healthy)
-            }
-            Mock Get-PhysicalDiskReliability {
-                New-MockReliabilityCounter -Temperature 40 -TemperatureMax 70
             }
         }
 
@@ -99,27 +72,17 @@ Describe 'Test-DiskHealth -- volume filter' -Tag 'check' {
     }
 
     Context 'low-free-space thresholds' {
+        BeforeAll { Initialize-HealthyDiskMock }
+
         It 'flags a volume under 15% free as WARN' {
-            Mock Get-Volume { @(New-MockVolume -DriveLetter C -SizeGB 500 -FreeGB 50) }
-            Mock Get-PhysicalDisk -RemoveParameterType Usage, HealthStatus {
-                @(New-MockPhysicalDisk -HealthStatus Healthy)
-            }
-            Mock Get-PhysicalDiskReliability {
-                New-MockReliabilityCounter -Temperature 40 -TemperatureMax 70
-            }
+            Mock Get-Volume { @(Build-MockVolume -DriveLetter C -SizeGB 500 -FreeGB 50) }
 
             $result = Invoke-DiskHealthAsObject
             $result.severity | Should -Be 'WARN'
         }
 
         It 'flags a volume under 5% free as CRIT' {
-            Mock Get-Volume { @(New-MockVolume -DriveLetter C -SizeGB 500 -FreeGB 10) }
-            Mock Get-PhysicalDisk -RemoveParameterType Usage, HealthStatus {
-                @(New-MockPhysicalDisk -HealthStatus Healthy)
-            }
-            Mock Get-PhysicalDiskReliability {
-                New-MockReliabilityCounter -Temperature 40 -TemperatureMax 70
-            }
+            Mock Get-Volume { @(Build-MockVolume -DriveLetter C -SizeGB 500 -FreeGB 10) }
 
             $result = Invoke-DiskHealthAsObject
             $result.severity | Should -Be 'CRIT'
@@ -128,18 +91,13 @@ Describe 'Test-DiskHealth -- volume filter' -Tag 'check' {
 }
 
 Describe 'Test-DiskHealth -- trend scalar' -Tag 'check' {
-    BeforeAll {
-        Mock Get-PhysicalDisk -RemoveParameterType Usage, HealthStatus {
-            @(New-MockPhysicalDisk -HealthStatus Healthy)
-        }
-        Mock Get-PhysicalDiskReliability { New-MockReliabilityCounter -Temperature 40 -TemperatureMax 70 }
-    }
+    BeforeAll { Initialize-HealthyDiskMock }
 
     It 'hoists the worst-volume used_pct to a top-level scalar for history flattening' {
         Mock Get-Volume {
             @(
-                (New-MockVolume -DriveLetter C -SizeGB 500 -FreeGB 50)
-                (New-MockVolume -DriveLetter D -SizeGB 1000 -FreeGB 800)
+                (Build-MockVolume -DriveLetter C -SizeGB 500 -FreeGB 50)
+                (Build-MockVolume -DriveLetter D -SizeGB 1000 -FreeGB 800)
             )
         }
         $result = Invoke-DiskHealthAsObject
@@ -155,13 +113,11 @@ Describe 'Test-DiskHealth -- trend scalar' -Tag 'check' {
 
 Describe 'Test-DiskHealth -- physical disk severity' -Tag 'check' {
     Context 'unhealthy physical disk' {
+        BeforeAll { Initialize-HealthyDiskMock }
+
         It 'maps HealthStatus=Warning to CRIT' {
-            Mock Get-Volume { @(New-MockVolume -DriveLetter C -SizeGB 500 -FreeGB 250) }
             Mock Get-PhysicalDisk -RemoveParameterType Usage, HealthStatus {
-                @(New-MockPhysicalDisk -HealthStatus Warning)
-            }
-            Mock Get-PhysicalDiskReliability {
-                New-MockReliabilityCounter -Temperature 40 -TemperatureMax 70
+                @(Build-MockPhysicalDisk -HealthStatus Warning)
             }
 
             $result = Invoke-DiskHealthAsObject
@@ -171,16 +127,11 @@ Describe 'Test-DiskHealth -- physical disk severity' -Tag 'check' {
 }
 
 Describe 'Test-DiskHealth -- device-relative temperature thresholds' -Tag 'check' {
-    BeforeAll {
-        Mock Get-Volume { @(New-MockVolume -DriveLetter C -SizeGB 500 -FreeGB 250) }
-        Mock Get-PhysicalDisk -RemoveParameterType Usage, HealthStatus {
-            @(New-MockPhysicalDisk -HealthStatus Healthy)
-        }
-    }
+    BeforeAll { Initialize-HealthyDiskMock }
 
     It 'uses TemperatureMax when exposed (cool SSD at 60 C with max 85)' {
         Mock Get-PhysicalDiskReliability {
-            New-MockReliabilityCounter -Temperature 60 -TemperatureMax 85
+            Build-MockReliabilityCounter -Temperature 60 -TemperatureMax 85
         }
         $result = Invoke-DiskHealthAsObject
         $result.severity | Should -Be 'OK'
@@ -188,7 +139,7 @@ Describe 'Test-DiskHealth -- device-relative temperature thresholds' -Tag 'check
 
     It 'WARNs above 90% of TemperatureMax' {
         Mock Get-PhysicalDiskReliability {
-            New-MockReliabilityCounter -Temperature 80 -TemperatureMax 85
+            Build-MockReliabilityCounter -Temperature 80 -TemperatureMax 85
         }
         $result = Invoke-DiskHealthAsObject
         $result.severity | Should -Be 'WARN'
@@ -196,7 +147,7 @@ Describe 'Test-DiskHealth -- device-relative temperature thresholds' -Tag 'check
 
     It 'CRITs above TemperatureMax' {
         Mock Get-PhysicalDiskReliability {
-            New-MockReliabilityCounter -Temperature 90 -TemperatureMax 85
+            Build-MockReliabilityCounter -Temperature 90 -TemperatureMax 85
         }
         $result = Invoke-DiskHealthAsObject
         $result.severity | Should -Be 'CRIT'
@@ -217,6 +168,18 @@ Describe 'Test-DiskHealth -- device-relative temperature thresholds' -Tag 'check
     }
 }
 
+Describe 'Test-DiskHealth -- without elevation' -Tag 'check' {
+    It 'names the admin-only fields as the disk detail does' {
+        Initialize-HealthyDiskMock
+        Mock Test-IsElevated { $false }
+
+        $detail = (Invoke-DiskHealthAsObject).detail
+        $diskFields = @($detail.physical_disks[0].PSObject.Properties.Name)
+        @($detail.admin_fields).Count | Should -Be 4
+        $detail.admin_fields | ForEach-Object { $diskFields | Should -Contain $_ }
+    }
+}
+
 Describe 'Test-DiskHealth -- failure modes' -Tag 'check' {
     It 'emits UNKNOWN with error when Get-Volume and Get-PhysicalDisk both fail' {
         Mock Get-Volume { throw 'WMI unavailable' }
@@ -226,6 +189,9 @@ Describe 'Test-DiskHealth -- failure modes' -Tag 'check' {
 
         $result = Invoke-DiskHealthAsObject
         { Assert-CheckResult $result } | Should -Not -Throw
+        $result.severity | Should -Be 'UNKNOWN'
+        $result.ran_successfully | Should -BeFalse
+        $result.error | Should -Match 'WMI unavailable.*Storage service stopped'
         @($result.detail.volumes).Count | Should -Be 0
         @($result.detail.physical_disks).Count | Should -Be 0
     }

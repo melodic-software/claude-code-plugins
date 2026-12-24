@@ -1,9 +1,3 @@
-"""Build the fixture wheel for install-python-deps.test.sh: a pure-python wheel providing the numpy and PIL
-modules pydeps.py probes, so the hook's install runs end to end with no package index.
-
-usage: python fixture_wheel.py DIR   -> writes the wheel into DIR, prints its sha256
-"""
-
 import base64
 import hashlib
 import sys

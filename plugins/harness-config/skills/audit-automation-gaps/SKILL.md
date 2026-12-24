@@ -39,7 +39,7 @@ earns a PASS verdict.
 
 ## Boundary: no machine-readable hook enumerator
 
-This skill ships no hook-enumeration mode, by decision. The native `/hooks` menu already reports the harness's resolved set, with each hook's source; a script here would restate that set from the settings files instead of the harness's own resolution, the weaker source. Revisiting the decision first requires recording a native-surface verdict for `/hooks` in whatever registry the repository keeps for native-overlap decisions, because whether such a reference should exist is a human's call. This paragraph is a boundary, not a routing verdict.
+This skill ships no hook-enumeration mode, by decision. The native `/hooks` menu already reports the harness's resolved set, with each hook's source; a script here would restate that set from the settings files instead of the harness's own resolution, the weaker source. Revisiting the decision is a human's call. This paragraph is a boundary, not a routing verdict.
 
 - **Pointer**: when you need what `/hooks` lists, or what it shows for a selected hook, fetch
   [the /hooks menu](https://code.claude.com/docs/en/hooks#the-/hooks-menu) live.

@@ -1,24 +1,10 @@
 /*
-  html-tokens.css: the shipped token layer for the marketplace's rendered HTML
-  views. It holds the palette, the type stacks (--serif, --sans, --mono), the
-  border and radii, and the per-scheme palette roles (--bg, --fg, --panel,
-  --muted, --accent, --link, --focus) for the light scheme and for the dark
-  scheme, which applies under prefers-color-scheme unless data-theme pins light,
-  and whenever data-theme pins dark.
-
   Provenance: token values are derived from the "Unreasonable Effectiveness of
   HTML" example gallery pages (Copyright 2026 Anthropic PBC, published under
   Apache-2.0 SPDX headers); the official anthropics/html-effectiveness template
   repo mirrors the same templates under MIT with no per-file headers. This
   derived file is distributed under this repository's MIT license with that
   attribution.
-
-  Sharing contract: this is the canonical copy of the token values.
-  lib/html-chrome.html opens its style element with the rules below,
-  re-indented and otherwise verbatim, and lib/html-tokens.test.sh fails when
-  the two differ. Edit the values here,
-  copy them into the chrome, then rerun scripts/sync-shared-copies.sh. The
-  design is ADR 0133 (docs/adr/0133-let-a-consumer-brand-rendered-pages-through-one-shared-token-layer.md).
 */
 :root {
   --ivory: #FAF9F5;

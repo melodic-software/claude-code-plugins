@@ -94,7 +94,7 @@ $skillRoot = Resolve-SkillRoot
 . (Join-Path $libRoot 'Read-HistoryJsonl.ps1')
 . (Join-Path $libRoot 'ConvertFrom-Jsonc.ps1')
 . (Join-Path $libRoot 'Assert-CatalogEntry.ps1')
-. (Join-Path $libRoot 'New-InvalidCatalogEntryResult.ps1')
+. (Join-Path $libRoot 'Split-CatalogEntry.ps1')
 . (Join-Path $libRoot 'Add-TodoProposal.ps1')
 . (Join-Path $libRoot 'Invoke-AllowlistedWeb.ps1')
 . (Join-Path $libRoot 'Get-ElevationMatrix.ps1')
@@ -109,6 +109,8 @@ $skillRoot = Resolve-SkillRoot
 . (Join-Path $libRoot 'ConvertTo-AppendixMarkdown.ps1')
 . (Join-Path $libRoot 'ConvertTo-DetailMarkdown.ps1')
 . (Join-Path $libRoot 'Invoke-FindingCorrelation.ps1')
+. (Join-Path $libRoot 'Merge-RemediationFailure.ps1')
+. (Join-Path $libRoot 'Get-RepeatedRestart.ps1')
 . (Join-Path $libRoot 'Invoke-CustomCheckClamp.ps1')
 . (Join-Path $libRoot 'Merge-CatalogOverlay.ps1')
 . (Join-Path $libRoot 'Get-CheckSelection.ps1')
@@ -138,11 +140,16 @@ function Invoke-CatalogCheck {
     param(
         [Parameter(Mandatory = $true)] $Entry,
         [Parameter(Mandatory = $true)] [string] $ScriptPath,
-        [Parameter(Mandatory = $true)] [hashtable] $Arguments
+        [Parameter(Mandatory = $true)] [hashtable] $Arguments,
+        [double] $ElapsedSec = 0
     )
 
-    $dispatch = Invoke-CheckWithTimeout -ScriptPath $ScriptPath -TimeoutSec (Get-CheckTimeoutSec -Arguments $Arguments) `
-        -Arguments $Arguments
+    $timeoutSec = Get-CheckTimeoutSec -Arguments $Arguments -ElapsedSec $ElapsedSec
+    $dispatch = if ($timeoutSec -gt 0) {
+        Invoke-CheckWithTimeout -ScriptPath $ScriptPath -TimeoutSec $timeoutSec -Arguments $Arguments
+    } else {
+        @{ ok = $false; reason = 'timeout'; elapsed_ms = 0 }
+    }
     if (-not $dispatch.ok) {
         $dispatch.result = New-UnknownCheckResult -Entry $Entry `
             -Summary "Check did not produce a valid result ($($dispatch.reason))." `
@@ -177,7 +184,10 @@ if ($PSCmdlet.ParameterSetName -eq 'ElevatedPass') {
     . (Join-Path $libRoot 'Write-ElevatedResult.ps1')
     $passLog = [System.Collections.Generic.List[string]]::new()
     $passResults = [System.Collections.Generic.List[object]]::new()
-    function Add-PassLog([string] $Line) { $passLog.Add("$((Get-Date).ToString('o')) $Line") }
+    function Add-PassLog {
+        param([string] $Line)
+        $passLog.Add("$((Get-Date).ToString('o')) $Line")
+    }
     if (-not (Test-FileIdFormat $ResultFileId)) {
         [Console]::Error.WriteLine("[machine-health] elevated pass wrote no result: '$ResultFileId' is not a file ID.")
         exit 1
@@ -210,7 +220,8 @@ if ($PSCmdlet.ParameterSetName -eq 'ElevatedPass') {
                 Add-PassLog "check_skipped id=$id reason=invalid_entry"
                 continue
             }
-            if (-not ($effective -and ($effective.os -contains 'windows') -and $effective.enabled -and -not $effective.deprecated)) {
+            if (-not ($effective -and ($effective.os -contains 'windows') -and $effective.enabled -and
+                    -not $effective.deprecated)) {
                 Add-PassLog "check_skipped id=$id reason=disabled"
                 continue
             }
@@ -247,8 +258,10 @@ if ($PSCmdlet.ParameterSetName -eq 'ElevatedPass') {
 $osVersion = try { (Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).Version } catch { 'unknown' }
 
 $guardWarnings = @()
-$stateLocation = Assert-StateBaseLocation -Path $StateBase -WarningVariable +guardWarnings -WarningAction SilentlyContinue
-$outputLocation = Assert-StateBaseLocation -Path $OutputBase -WarningVariable +guardWarnings -WarningAction SilentlyContinue
+$stateLocation = Assert-StateBaseLocation -Path $StateBase -WarningVariable +guardWarnings `
+    -WarningAction SilentlyContinue
+$outputLocation = Assert-StateBaseLocation -Path $OutputBase -WarningVariable +guardWarnings `
+    -WarningAction SilentlyContinue
 $stateWritable = -not $stateLocation.Synced
 foreach ($w in $guardWarnings) { [Console]::Error.WriteLine("[machine-health] WARNING: $w") }
 if (-not $stateWritable) {
@@ -277,7 +290,8 @@ if ($stateWritable) {
     $runLock = Enter-RunLock -StateDir $stateDir -Name 'run' -TimeoutSeconds 2
     if ($null -eq $runLock) {
         $lockPath = Join-Path $stateDir 'run.lock'
-        $lockResult = New-UnknownCheckResult -Entry ([pscustomobject]@{ id = 'run-lock'; category = 'config'; needs_admin = $false }) `
+        $lockResult = New-UnknownCheckResult `
+            -Entry ([pscustomobject]@{ id = 'run-lock'; category = 'config'; needs_admin = $false }) `
             -Summary "Another machine-health run holds '$lockPath'; this run did nothing." -ErrorReason 'run_locked'
         [Console]::Error.WriteLine("[machine-health] $($lockResult.summary)")
         if ($Human) {
@@ -376,7 +390,8 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
         Write-MachineHealthLog "catalog_load_failed $($_.Exception.Message)"
         $catalog = [pscustomobject]@{ checks = @() }
     }
-    $shippedIds = @($catalog.checks | Where-Object { $_ -and $_.PSObject.Properties['id'] } | ForEach-Object { [string]$_.id })
+    $shippedIds = @($catalog.checks | Where-Object { $_ -and $_.PSObject.Properties['id'] } |
+            ForEach-Object { [string]$_.id })
     $customIds = @()
 
     $overlayPath = Join-Path $StateBase 'catalog\checks.local.jsonc'
@@ -388,38 +403,18 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
             $customIds = @($mergedChecks |
                     Where-Object { $_ -and $_.PSObject.Properties['id'] -and $shippedIds -notcontains [string]$_.id } |
                     ForEach-Object { [string]$_.id })
-            Write-MachineHealthLog "catalog_overlay_merged path=$overlayPath entries=$($mergedChecks.Count) custom=$($customIds.Count)"
+            Write-MachineHealthLog ("catalog_overlay_merged path=$overlayPath entries=$($mergedChecks.Count) " +
+                "custom=$($customIds.Count)")
         } catch {
             Write-MachineHealthLog "catalog_overlay_failed $($_.Exception.Message)"
         }
     }
 
-    $validatedChecks = [System.Collections.Generic.List[object]]::new()
-    $invalidCatalogResults = [System.Collections.Generic.List[object]]::new()
-    $occupiedResultIds = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-    foreach ($seedEntry in @($catalog.checks)) {
-        if ($null -eq $seedEntry -or -not $seedEntry.PSObject.Properties['id']) { continue }
-        $seedId = [string]$seedEntry.id
-        if ($seedId -cmatch '^[a-z][a-z0-9-]*[a-z0-9]$') {
-            [void]$occupiedResultIds.Add($seedId)
-        }
-    }
-    $entryIndex = 0
-    foreach ($entry in @($catalog.checks)) {
-        try {
-            [void](Assert-CatalogEntry $entry -Because $catalogPath)
-            $validatedChecks.Add($entry)
-        } catch {
-            Write-MachineHealthLog "catalog_entry_invalid skip $($_.Exception.Message)"
-            $invalidResult = New-InvalidCatalogEntryResult `
-                -Entry $entry `
-                -Index $entryIndex `
-                -ErrorMessage $_.Exception.Message `
-                -OccupiedIds @($occupiedResultIds)
-            $invalidCatalogResults.Add($invalidResult)
-            [void]$occupiedResultIds.Add([string]$invalidResult.id)
-        }
-        $entryIndex++
+    $split = Split-CatalogEntry -Checks @($catalog.checks) -Because $catalogPath
+    $validatedChecks = $split.Valid
+    $invalidCatalogResults = $split.InvalidResults
+    foreach ($invalidResult in $invalidCatalogResults) {
+        Write-MachineHealthLog "catalog_entry_invalid skip $($invalidResult.error)"
     }
 
     $windowsChecks = @($validatedChecks | Where-Object {
@@ -458,10 +453,11 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
         $checkResults.Add((New-UnknownCheckResult `
                     -Entry ([pscustomobject]@{ id = 'state-location'; category = 'config'; needs_admin = $false }) `
                     -Summary ("State folder '$StateBase' is under a cloud sync root ($($stateLocation.Rule): " +
-                        "'$($stateLocation.Folder)'); no state was written and no remediation ran.") `
+                    "'$($stateLocation.Folder)'); no state was written and no remediation ran.") `
                     -ErrorReason 'state_under_sync_root'))
     }
     $muteState = Get-MuteState -StateDir $stateDir
+    $checkClock = [System.Diagnostics.Stopwatch]::StartNew()
     foreach ($entry in $windowsChecks) {
         $scriptPath = Join-Path $skillRoot $entry.script
         if (-not (Test-Path -LiteralPath $scriptPath)) {
@@ -480,7 +476,8 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
         $checkArgs = Get-CheckArgument -CheckId $entry.id -ScriptPath $scriptPath -RunLog $runLog `
             -BatteryReportPath $batteryReportPath -MutedKeys $muted -SampleSeconds $SampleSeconds
         Write-MachineHealthLog "check_dispatch id=$($entry.id) script=$($entry.script)"
-        $dispatch = Invoke-CatalogCheck -Entry $entry -ScriptPath $scriptPath -Arguments $checkArgs
+        $dispatch = Invoke-CatalogCheck -Entry $entry -ScriptPath $scriptPath -Arguments $checkArgs `
+            -ElapsedSec $checkClock.Elapsed.TotalSeconds
         $checkResults.Add($dispatch.result)
         if (-not $dispatch.ok) {
             Write-MachineHealthLog ("check_failed id=$($entry.id) reason=$($dispatch.reason) " +
@@ -493,10 +490,15 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
 
     $elevatedChecks = @()
     if ($ElevatedResultPath) {
-        $import = Import-ElevatedResult -Path $ElevatedResultPath -CheckResults $checkResults.ToArray() -RunStart $runStart
+        $import = Import-ElevatedResult -Path $ElevatedResultPath -CheckResults $checkResults.ToArray() `
+            -RunStart $runStart
         $checkResults = [System.Collections.Generic.List[object]]::new([object[]]$import.Results)
         $elevatedChecks = @($import.ElevatedChecks)
-        $importOutcome = if ($import.Rejected) { "rejected reason=$($import.Rejected)" } else { "imported checks=$($elevatedChecks -join ',')" }
+        $importOutcome = if ($import.Rejected) {
+            "rejected reason=$($import.Rejected)"
+        } else {
+            "imported checks=$($elevatedChecks -join ',')"
+        }
         Write-MachineHealthLog "elevated_result path=$ElevatedResultPath $importOutcome"
         foreach ($line in $import.Log) { Write-MachineHealthLog "elevated: $line" }
     }
@@ -519,7 +521,7 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
     $approvalState = if ($stateWritable) {
         Get-ApprovalState -StateDir $stateDir -LogPath $runLog
     } else {
-        New-DefaultApprovalState
+        Get-DefaultApprovalState
     }
 
     try {
@@ -530,8 +532,17 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
     }
 
     $remediationAttempts = [System.Collections.Generic.List[object]]::new()
-    $skipReason = if ($effectiveDry) { 'dry_run' } elseif ($userLoaded) { 'user_load' } elseif (-not $stateWritable) { 'state_location' } else { $null }
+    $skipReason = if ($effectiveDry) {
+        'dry_run'
+    } elseif ($userLoaded) {
+        'user_load'
+    } elseif (-not $stateWritable) {
+        'state_location'
+    } else {
+        $null
+    }
     $remediationsEnabled = $null -eq $skipReason
+    $unapproved = [System.Collections.Generic.List[string]]::new()
 
     $todoPath = Get-TodoPath -StateBase $StateBase
     $queuedTodoTitles = [System.Collections.Generic.List[string]]::new()
@@ -575,20 +586,49 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
                     Add-Content -LiteralPath $remedLog -Value ($att | ConvertTo-Json -Depth 10 -Compress) -Encoding utf8
                 }
             }
+        } elseif ($servicesFinding -and $servicesFinding.severity -eq 'WARN') {
+            $unapproved.Add('restart-stopped-service')
         }
 
         $diskFinding = $checkResults | Where-Object id -EQ 'disk-space' | Select-Object -First 1
+        $volumes = Get-SnapshotField (Get-SnapshotField $diskFinding 'detail') 'volumes'
+        $lowVolumes = @($volumes | Where-Object { (Get-SnapshotField $_ 'severity') -in @('WARN', 'CRIT') })
+        $lowSpace = $diskFinding -and $diskFinding.severity -in @('WARN', 'CRIT') -and $lowVolumes.Count -gt 0
         $clearApproved = Test-ApprovalGranted -State $approvalState -RemediationId 'clear-temp-files'
-        if ($diskFinding -and $diskFinding.severity -in @('WARN', 'CRIT') -and $clearApproved) {
+        if ($lowSpace -and $clearApproved) {
             $out = Invoke-Remediation -Script 'remediations\Clear-TempFiles.ps1'
             if ($out) {
                 $remediationAttempts.Add($out)
                 Add-Content -LiteralPath $remedLog `
                     -Value ($out | ConvertTo-Json -Depth 10 -Compress) -Encoding utf8
             }
+        } elseif ($lowSpace) {
+            $unapproved.Add('clear-temp-files')
+        }
+        if ($unapproved.Count -gt 0) {
+            Write-MachineHealthLog "remediations_skipped reason=not_approved ids=$($unapproved -join ',')"
         }
     } else {
         Write-MachineHealthLog "remediations_skipped reason=$skipReason"
+    }
+
+    Merge-RemediationFailure -CheckResults $checkResults -Attempts @($remediationAttempts) -Elevated $elevated
+
+    $restartedServices = @($remediationAttempts |
+            Where-Object { $_.id -eq 'restart-stopped-service' -and $_.succeeded } |
+            ForEach-Object target)
+    foreach ($name in @(Get-RepeatedRestart -HistoryTail $historyTail -Restarted $restartedServices)) {
+        Write-MachineHealthLog "remediation_repeated id=restart-stopped-service target=$name consecutive_runs=3"
+        $proposalTitle = "Investigate service $name, restarted in 3 consecutive runs"
+        $proposal = ("The audit restarted $name in this run and in the two runs before it. " +
+            'Find out why the service keeps stopping.')
+        try {
+            if (Add-TodoProposal -TodoPath $todoPath -Title $proposalTitle -Body $proposal) {
+                $queuedTodoTitles.Add($proposalTitle)
+            }
+        } catch {
+            Write-MachineHealthLog "remediation_repeated_proposal_failed $($_.Exception.Message)"
+        }
     }
 
     $discoveredChecks = @()
@@ -601,7 +641,8 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
 
     if ($RunMode -eq 'first-run' -and $stateWritable) {
         try {
-            $hasWingetModule = $null -ne (Get-Module -ListAvailable Microsoft.WinGet.Client -ErrorAction SilentlyContinue)
+            $hasWingetModule = $null -ne (Get-Module -ListAvailable Microsoft.WinGet.Client `
+                    -ErrorAction SilentlyContinue)
             if (-not $hasWingetModule) {
                 $proposalTitle = 'First-run proposal: install Microsoft.WinGet.Client module'
                 $proposal = @'
@@ -684,7 +725,8 @@ modules. Harmless to ignore.
     $snapshot = New-RunSnapshot @discovery -RunId $runId -HostName $hostname -OsVersion $osVersion -Elevated $elevated `
         -RunMode $RunMode -DryRun $effectiveDry -Checks @($checkResults) -Remediations @($remediationAttempts) `
         -DiscoveredChecks @($discoveredChecks) -UrlsCalled @($urlsCalled) -DurationSeconds $durationSeconds `
-        -RunStamp $runStamp -ReportPath $reportPath -PagePath (Get-CheckupViewPath -StateBase $StateBase -RunStamp $runStamp) `
+        -RunStamp $runStamp -ReportPath $reportPath `
+        -PagePath (Get-CheckupViewPath -StateBase $StateBase -RunStamp $runStamp) `
         -CadenceDeferredCount @($selection.skipped).Count
     if ($ElevatedResultPath) { $snapshot['elevated_checks'] = $elevatedChecks }
 
@@ -706,6 +748,7 @@ modules. Harmless to ignore.
         elevated           = $elevated
         severity_counts    = $severityCounts
         remediation_counts = $remediationCounts
+        restarted_services = $restartedServices
         duration_seconds   = $durationSeconds
         checks_ran         = @($ranCheckIds)
         check_severities   = $checkSeverities
@@ -772,7 +815,8 @@ modules. Harmless to ignore.
     if (-not $okList) { $okList = '_none_' }
 
     $glanceRows = @($checkResults | ForEach-Object {
-            "| $($_.category) | $(Format-CheckLabel -Id $_.id -CustomIds $customIds) | **$($_.severity)** | $($_.summary) | $(Format-TrendCell -Result $_) |"
+            ("| $($_.category) | $(Format-CheckLabel -Id $_.id -CustomIds $customIds) | **$($_.severity)** | " +
+            "$($_.summary) | $(Format-TrendCell -Result $_) |")
         }) -join "`n"
     $glanceTable = @"
 | Category | Check | Severity | Summary | Trend |
@@ -788,14 +832,18 @@ $glanceRows
                 state_location = 'state folder under a cloud sync root'
             }[$skipReason]
             "_No remediations attempted ($reason)._"
+        } elseif ($unapproved.Count -gt 0) {
+            "_No remediations attempted (not approved: $($unapproved -join ', '))._"
         } else {
             '_No remediation conditions met this run._'
         }
     } else {
-        ($remediationAttempts | ForEach-Object {
-            $mark = if ($_.succeeded) { 'OK' } else { 'FAIL' }
-            "- **$mark** $($_.id) - $($_.target)"
-        }) -join "`n"
+        $lines = @($remediationAttempts | ForEach-Object {
+                $mark = if ($_.succeeded) { 'OK' } else { 'FAIL' }
+                "- **$mark** $($_.id) - $($_.target)"
+            })
+        if ($unapproved.Count -gt 0) { $lines += "`n_Not attempted (not approved: $($unapproved -join ', '))._" }
+        $lines -join "`n"
     }
 
     $discoverySection = Get-DiscoveryMarkdown -Proposals $discoveredChecks
@@ -888,7 +936,8 @@ $glanceRows
         Write-Output "machine-health report: $reportPath"
         Write-Output "  severity: $oneLine"
         Write-Output "  duration: $durationHuman"
-        Write-Output ($stateWritable ? "  snapshot: $latestPath" : '  snapshot: not written (state folder under a cloud sync root)')
+        Write-Output ($stateWritable ? "  snapshot: $latestPath" : ('  snapshot: not written (state folder under a ' +
+                'cloud sync root)'))
         if ($pagePath) { Write-Output "  page: $pagePath" }
     } else {
         $snapshot | ConvertTo-Json -Depth 20

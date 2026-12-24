@@ -1,16 +1,4 @@
 #!/usr/bin/env python3
-"""Fixture suite for noise-report.py.
-
-Every fixture is a small synthetic aggregate-result.json built in a temporary
-directory, in the shape a real `claude plugin eval` result file carries: a
-per-run `score`, a per-run `graders` list joined by name to the case-level
-`graders` definitions, and `with` and `without` arms. No real result file is
-tracked.
-
-The suite is executed by noise-report.test.sh, which run-plugin-tests.sh
-discovers. Run it directly with: python3 test_noise_report.py
-"""
-
 import json
 import subprocess
 import sys
@@ -103,7 +91,7 @@ class NoiseReportTest(unittest.TestCase):
         ]
 
     def run_report(self, path: Path, *args: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        return subprocess.run(
             [sys.executable, str(SCRIPT), str(path), *args],
             capture_output=True,
             text=True,
@@ -350,8 +338,8 @@ class NoiseReportTest(unittest.TestCase):
         proc = self.run_report(Path(self.tmp.name) / "missing.json")
         self.assertEqual(proc.returncode, 2)
 
-    def voted_case(self, votes):
-        case = self.weighted_case()
+    def voted_case(self, votes: list[Any]) -> dict[str, Any]:
+        case: dict[str, Any] = self.weighted_case()
         for run, run_votes in zip(case["arms"]["with"], votes, strict=True):
             run["graders"][0]["judgeVotes"] = run_votes
         return case
@@ -375,6 +363,13 @@ class NoiseReportTest(unittest.TestCase):
             make_result([self.voted_case(verdicts)]), "--grader-agreement"
         )
         self.assertIn("unanimous in 0 of 3 runs (6 of 9 votes", proc.stdout)
+
+    def test_a_run_whose_graders_are_not_a_list_has_no_votes(self):
+        case = self.voted_case([[True, True, True]] * 3)
+        case["arms"]["with"][0]["graders"] = 7
+        proc = self.report(make_result([case]), "--grader-agreement")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("unanimous in 2 of 2 runs", proc.stdout)
 
     def test_agreement_line_is_off_without_the_flag(self):
         case = self.voted_case([[True, True, True]] * 3)

@@ -8,16 +8,14 @@ import unittest
 from pathlib import Path
 from typing import ClassVar
 
-LIB_DIR = Path(__file__).resolve().parent
-if str(LIB_DIR) not in sys.path:
-    sys.path.insert(0, str(LIB_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import spawn_noise  # noqa: E402  (path set above)
+import spawn_noise
+
+LIB_DIR = Path(__file__).resolve().parent
 
 
 class TestModuleStandsAlone(unittest.TestCase):
-    """The promotion is pointless if the lib still needs the engine to work."""
-
     def test_the_lib_imports_without_the_engine_on_the_path(self):
         engine_dir = LIB_DIR.parent / "skills" / "audit-performance" / "scripts"
         self.assertTrue(
@@ -33,7 +31,7 @@ class TestModuleStandsAlone(unittest.TestCase):
             "assert callable(spawn_noise.spawn_probe)\n"
             "print('stands-alone')\n"
         )
-        result = subprocess.run(  # noqa: S603  # trusted inline probe via sys.executable
+        result = subprocess.run(
             [sys.executable, "-I", "-c", probe],
             capture_output=True,
             text=True,
@@ -48,8 +46,6 @@ class TestModuleStandsAlone(unittest.TestCase):
 
 
 class TestBimodalPredicateIsTwoPart(unittest.TestCase):
-    """A wide ratio alone is not the contention signature; the slow mode must be slow too."""
-
     FAST_WIDE_SPREAD: ClassVar[list[float]] = [18.0, 120.0, 140.0]
     SLOW_WIDE_SPREAD: ClassVar[list[float]] = [180.0, 1200.0, 1400.0]
 
@@ -80,8 +76,6 @@ class TestBimodalPredicateIsTwoPart(unittest.TestCase):
 
 
 class TestMeasurabilityVerdict(unittest.TestCase):
-    """The refusal must discriminate, and must never be a dead end."""
-
     QUIET: ClassVar[list[float]] = [120.0, 130.0, 125.0]
     CONTENDED: ClassVar[list[float]] = [180.0, 1200.0, 1400.0]
 
@@ -128,8 +122,6 @@ class TestMeasurabilityVerdict(unittest.TestCase):
 
 
 class TestPercentileFloor(unittest.TestCase):
-    """`1/(1-p)` is the only sample-count rule this repo can actually ground."""
-
     def test_the_documented_floors(self):
         self.assertEqual(spawn_noise.percentile_floor(0.5), 2)
         self.assertEqual(spawn_noise.percentile_floor(0.95), 20)

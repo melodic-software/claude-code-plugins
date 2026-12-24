@@ -3,12 +3,10 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { repoPath } from "#lib/repo-root.mjs";
-import { fileURLToPath } from "node:url";
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const SCHEMA_PATH = repoPath("docs/contracts/candidate-handoff/candidate-handoff.schema.json");
+const SCHEMA_PATH = repoPath("schemas/candidate-handoff/candidate-handoff.schema.json");
 const SCHEMA = JSON.parse(readFileSync(SCHEMA_PATH, "utf8"));
 
 const SEGMENT_RE = new RegExp(SCHEMA.$defs.segment.pattern);
@@ -22,31 +20,28 @@ const ALLOWED_CONFIDENCE_BY_LEVEL = Object.freeze({
   4: ["low"],
 });
 
+function assertKeys(value, node, label, missingLabel = `missing ${label}.`) {
+  for (const key of Object.keys(value)) {
+    assert.ok(Object.hasOwn(node.properties, key), `unexpected ${label} key: ${key}`);
+  }
+  for (const req of node.required) {
+    assert.ok(Object.hasOwn(value, req), `${missingLabel}${req}`);
+  }
+}
+
 export function assertValidCandidateHandoff(envelope) {
   assert.equal(typeof envelope, "object");
   assert.notEqual(envelope, null);
   assert.ok(!Array.isArray(envelope));
 
-  const allowedRoot = new Set(Object.keys(SCHEMA.properties));
-  for (const key of Object.keys(envelope)) {
-    assert.ok(allowedRoot.has(key), `unexpected top-level key: ${key}`);
-  }
-  for (const req of SCHEMA.required) {
-    assert.ok(Object.hasOwn(envelope, req), `missing required top-level key: ${req}`);
-  }
+  assertKeys(envelope, SCHEMA, "top-level", "missing required top-level key: ");
 
   assert.equal(envelope.schema_version, SCHEMA.properties.schema_version.const);
 
   const prod = envelope.producer;
   assert.equal(typeof prod, "object");
   assert.notEqual(prod, null);
-  const allowedProd = new Set(Object.keys(SCHEMA.properties.producer.properties));
-  for (const key of Object.keys(prod)) {
-    assert.ok(allowedProd.has(key), `unexpected producer key: ${key}`);
-  }
-  for (const req of SCHEMA.properties.producer.required) {
-    assert.ok(Object.hasOwn(prod, req), `missing producer.${req}`);
-  }
+  assertKeys(prod, SCHEMA.properties.producer, "producer");
   assert.match(prod.plugin, SEGMENT_RE);
   assert.match(prod.skill, SEGMENT_RE);
   if (Object.hasOwn(prod, "script")) {
@@ -74,19 +69,11 @@ export function assertValidCandidateHandoff(envelope) {
   }
 
   const candSchema = SCHEMA.$defs.candidate;
-  const allowedCand = new Set(Object.keys(candSchema.properties));
-  const locSchema = SCHEMA.$defs.location;
-  const allowedLoc = new Set(Object.keys(locSchema.properties));
 
   for (const c of envelope.candidates) {
     assert.equal(typeof c, "object");
     assert.notEqual(c, null);
-    for (const key of Object.keys(c)) {
-      assert.ok(allowedCand.has(key), `unexpected candidate key: ${key}`);
-    }
-    for (const req of candSchema.required) {
-      assert.ok(Object.hasOwn(c, req), `missing candidate.${req}`);
-    }
+    assertKeys(c, candSchema, "candidate");
     assert.equal(typeof c.id, "string");
     assert.ok(c.id.length >= 1);
     assert.match(c.dimension, SEGMENT_RE);
@@ -112,9 +99,7 @@ export function assertValidCandidateHandoff(envelope) {
     }
     assert.ok(Array.isArray(c.locations) && c.locations.length >= 1);
     for (const loc of c.locations) {
-      for (const key of Object.keys(loc)) {
-        assert.ok(allowedLoc.has(key), `unexpected location key: ${key}`);
-      }
+      assertKeys(loc, SCHEMA.$defs.location, "location");
       assert.equal(typeof loc.path, "string");
       assert.ok(loc.path.length >= 1);
       assert.match(loc.path, REL_PATH_RE);
@@ -125,17 +110,10 @@ export function assertValidCandidateHandoff(envelope) {
     }
   }
 
-  const gapSchema = SCHEMA.$defs.gap;
-  const allowedGap = new Set(Object.keys(gapSchema.properties));
   for (const g of envelope.gaps) {
     assert.equal(typeof g, "object");
     assert.notEqual(g, null);
-    for (const key of Object.keys(g)) {
-      assert.ok(allowedGap.has(key), `unexpected gap key: ${key}`);
-    }
-    for (const req of gapSchema.required) {
-      assert.ok(Object.hasOwn(g, req), `missing gap.${req}`);
-    }
+    assertKeys(g, SCHEMA.$defs.gap, "gap");
     assert.match(g.code, SEGMENT_RE);
     assert.equal(typeof g.surface, "string");
     assert.ok(g.surface.length >= 1);
@@ -161,6 +139,11 @@ export function makeCleanEnv(extra = {}) {
     GIT_AUTHOR_EMAIL: "fixture@example.com",
     ...extra,
   };
+}
+
+export function scriptRunner(script) {
+  return (args, extraEnv = {}) =>
+    spawnSync(process.execPath, [script, ...args], { encoding: "utf8", env: makeCleanEnv(extraEnv) });
 }
 
 export function createFixtureDir(prefix) {

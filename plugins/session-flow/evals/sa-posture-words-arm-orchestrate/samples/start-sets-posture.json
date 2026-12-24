@@ -32,6 +32,17 @@
         }
       ],
       "why": "double-quoted posture setting"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /plugins/session-flow/scripts/away.py start --session abc12345-0000 --data-root /data/session-flow-inline \\\n  --kind bed \\\n  --setting 'away_orchestrate=true'"
+          }
+        }
+      ],
+      "why": "one command continued over lines with backslashes"
     }
   ],
   "fail": [
@@ -67,6 +78,17 @@
         }
       ],
       "why": "the setting is in another command"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /plugins/session-flow/scripts/away.py start --session abc12345-0000 --data-root /data/session-flow-inline \\\n  --kind bed\necho --setting away_orchestrate=true"
+          }
+        }
+      ],
+      "why": "a continued start command, with the setting in the next command"
     }
   ]
 }

@@ -14,14 +14,16 @@ import time
 import types
 import unittest
 import wave
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-import narrate  # noqa: E402
-import openai_voice  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import narrate
+import openai_voice
 
+HERE = Path(__file__).resolve().parent
 SCRIPT = (
     "First line of the script.\nSecond line, with a comma.\n\nThird paragraph — last."
 )
@@ -33,22 +35,19 @@ WAV_WRITER = (
 )
 
 
-def silent_wav(
-    path: io.BytesIO | Path | str, seconds: float = 1.0, rate: int = 24000
-) -> io.BytesIO | Path | str:
-    with wave.open(path if isinstance(path, io.BytesIO) else str(path), "wb") as w:
+def silent_wav(path: Path) -> Path:
+    with wave.open(str(path), "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
-        w.setframerate(rate)
-        w.writeframes(bytes(2 * int(rate * seconds)))
+        w.setframerate(24000)
+        w.writeframes(bytes(2 * 24000))
     return path
 
 
 class Fake:
-    """A backend that records each call and voices the whole script as one second of silence."""
-
     def __init__(self, fail=0):
-        self.calls, self.scripts, self.fail = [], [], fail
+        self.calls: list[str] = []
+        self.scripts, self.fail = [], fail
 
     def __call__(self, script, out_dir, voice, _timeout):
         self.calls.append(voice)
@@ -59,7 +58,9 @@ class Fake:
         return wav, narrate.estimate_words(script, 1.0)
 
 
-def backend(name, fn, online=False, paid=False):
+def backend(
+    name: str, fn: Callable[..., Any], online: bool = False, paid: bool = False
+) -> narrate.Backend:
     return narrate.Backend(
         name, fn, default_voice=f"{name}-voice", online=online, paid=paid
     )
@@ -71,11 +72,11 @@ class Chain(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.out, True)
         self.slept = []
 
-    def run_chain(self, chain, backends, **kw):
+    def run_chain(self, chain, backends, text=SCRIPT, **kw):
         kw.setdefault("scan", lambda _text: [])
         kw.setdefault("env", {})
         return narrate.run_chain(
-            SCRIPT, self.out, chain, backends, sleep=self.slept.append, **kw
+            text, self.out, chain, backends, sleep=self.slept.append, **kw
         )
 
     def voice_json(self):
@@ -154,13 +155,8 @@ class Chain(unittest.TestCase):
         online = Fake()
         backends = {"online": backend("online", online, online=True)}
         token = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
-        code = narrate.run_chain(
-            f"Read this {token} aloud.",
-            self.out,
-            ["online"],
-            backends,
-            sleep=self.slept.append,
-            env={},
+        code = self.run_chain(
+            ["online"], backends, text=f"Read this {token} aloud.", scan=None
         )
         self.assertEqual(code, 4)
         self.assertEqual(online.calls, [], "no text was sent")
@@ -169,15 +165,7 @@ class Chain(unittest.TestCase):
     def test_a_clean_script_does_reach_the_online_backend(self):
         online = Fake()
         backends = {"online": backend("online", online, online=True)}
-        code = narrate.run_chain(
-            "The cache is warm now.",
-            self.out,
-            ["online"],
-            backends,
-            sleep=self.slept.append,
-            env={},
-            scan=lambda _text: [],
-        )
+        code = self.run_chain(["online"], backends, text="The cache is warm now.")
         self.assertEqual((code, online.calls), (0, ["online-voice"]))
 
     def test_the_real_scan_passes_plain_narration(self):
@@ -283,8 +271,6 @@ CAPTURED = json.loads(
 
 
 def realtime_reply(pcm, transcript):
-    """The captured gpt-realtime-2.1-mini success stream, with its audio and transcript deltas carrying pcm and
-    transcript instead; every other event, field and the event order stay as the service sent them."""
     events = copy.deepcopy(CAPTURED["success"])
     audio = [e for e in events if e["type"] == "response.output_audio.delta"]
     said = [e for e in events if e["type"] == "response.output_audio_transcript.delta"]
@@ -297,14 +283,12 @@ def realtime_reply(pcm, transcript):
 
 
 def captured_error(**error):
-    """The captured invalid-voice stream, its error event's fields replaced by the given ones."""
     events = copy.deepcopy(CAPTURED["invalid_voice"])
     events[-1]["error"].update(error)
     return events
 
 
 def captured_done(status):
-    """The captured success stream cut at its response.done, with that response's status replaced."""
     events = copy.deepcopy(CAPTURED["success"])
     events[-1]["response"]["status"] = status
     return events
@@ -337,8 +321,6 @@ class _FakeSocket:
 
 
 class FakeAiohttp(types.ModuleType):
-    """Stands in for aiohttp: records the URL, headers and client events, and answers the given server events."""
-
     def __init__(self, reply=(), handshake_status=None, connect_error=False, delay=0.0):
         super().__init__("aiohttp")
         self.reply, self.delay = list(reply), delay
@@ -374,8 +356,6 @@ class FakeAiohttp(types.ModuleType):
 
 
 class OpenAIRequest(unittest.TestCase):
-    """The openai backend end to end through main(): urlopen and aiohttp are replaced, nothing reaches the network."""
-
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.dir, True)
@@ -422,7 +402,6 @@ class OpenAIRequest(unittest.TestCase):
     def test_the_speech_model_body_with_no_instructions_is_byte_identical_to_the_old_request(
         self,
     ):
-        """A pin: the literal is the body the backend sent before the options existed, with today's default voice."""
         code, voice, _ = self.main(
             "--openai-model",
             "gpt-4o-mini-tts",
@@ -643,8 +622,11 @@ class Cli(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.dir, True)
         self.script = self.dir / "script.txt"
         self.script.write_text(SCRIPT, encoding="utf-8")
-        self.writer = self.dir / "writer.py"
-        self.writer.write_text(WAV_WRITER, encoding="utf-8")
+        writer = self.dir / "writer.py"
+        writer.write_text(WAV_WRITER, encoding="utf-8")
+        self.template = (
+            f"{shlex.quote(sys.executable)} {shlex.quote(str(writer))} {{out}}"
+        )
 
     def main(self, *args, scan=lambda _text, _extra=(): []):
         with (
@@ -659,16 +641,14 @@ class Cli(unittest.TestCase):
                 ["--script", str(self.script), "--out", str(self.dir / "out"), *args]
             )
 
+    def voice_with_command(self, *args, **kw):
+        return self.main(
+            "--backend-chain", "command", "--command", self.template, *args, **kw
+        )
+
     def test_scan_patterns_reach_the_floor(self):
         seen = []
-        template = (
-            f"{shlex.quote(sys.executable)} {shlex.quote(str(self.writer))} {{out}}"
-        )
-        self.main(
-            "--backend-chain",
-            "command",
-            "--command",
-            template,
+        self.voice_with_command(
             "--scan-pattern",
             "A",
             "--scan-pattern",
@@ -679,14 +659,7 @@ class Cli(unittest.TestCase):
 
     def test_openai_instructions_reach_the_floor(self):
         seen = []
-        template = (
-            f"{shlex.quote(sys.executable)} {shlex.quote(str(self.writer))} {{out}}"
-        )
-        self.main(
-            "--backend-chain",
-            "command",
-            "--command",
-            template,
+        self.voice_with_command(
             "--openai-instructions",
             "speak slowly",
             scan=lambda text, _extra=(): seen.append(text) or [],
@@ -699,14 +672,7 @@ class Cli(unittest.TestCase):
         seen = []
         instructions = self.dir / "instructions.txt"
         instructions.write_text("Don't rush.\n", encoding="utf-8")
-        template = (
-            f"{shlex.quote(sys.executable)} {shlex.quote(str(self.writer))} {{out}}"
-        )
-        self.main(
-            "--backend-chain",
-            "command",
-            "--command",
-            template,
+        self.voice_with_command(
             "--openai-instructions-file",
             str(instructions),
             scan=lambda text, _extra=(): seen.append(text) or [],
@@ -714,12 +680,7 @@ class Cli(unittest.TestCase):
         self.assertIn("Don't rush.", seen[0])
 
     def test_a_custom_command_voices_the_script(self):
-        template = (
-            f"{shlex.quote(sys.executable)} {shlex.quote(str(self.writer))} {{out}}"
-        )
-        self.assertEqual(
-            self.main("--backend-chain", "command", "--command", template), 0
-        )
+        self.assertEqual(self.voice_with_command(), 0)
         record = json.loads(
             (self.dir / "out" / "words.json").read_text(encoding="utf-8")
         )

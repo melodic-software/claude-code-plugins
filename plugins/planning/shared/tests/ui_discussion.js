@@ -28,6 +28,9 @@ const acts = async (page, text) => {
   return a;
 };
 const pick = async (page, text, label) => { await cm(page, text).locator(".vf-cm-more").click(); await page.locator(".vf-msgmenu [role=menuitem]", { hasText: label }).click(); };
+const commentHidden = (page, text) => until(page, t => [...document.querySelectorAll(".vf-cm")].some(li => li.textContent.includes(t) && !li.querySelector(".vf-cm-hidden").hidden), text);
+const commentGone = (page, text) => until(page, t => ![...document.querySelectorAll(".vf-cm")].some(li => li.textContent.includes(t)), text);
+const commentBecame = (page, text, want) => until(page, ([t, w]) => [...document.querySelectorAll(".vf-cm")].some(li => li.textContent.includes(t) && li.querySelector(".vf-cm-became-t").textContent === w), [text, want]);
 const railQ = (page, qid) => page.locator(".vf-q", { hasText: qid === "Q1" ? "Where should" : "Which default" }).first();
 const DRAFT = "@Claude a draft typed on Q1", ANN_ASK = "@Claude is a sticky bar common?";
 
@@ -99,13 +102,13 @@ async function main() {
     ok("the host's menu has Hide on every comment", ownerActs.every(a => a.includes("Hide")), JSON.stringify(ownerActs));
     await pick(owner, OFF, "Hide");
     ok("hiding it takes it out of Bo's Discussion and his page's data", await until(bo, t => document.querySelectorAll(".vf-disc-list > .vf-cm").length === 1 && !JSON.stringify(window.Core.snapshot()).includes(t), OFF));
-    ok("  Ann still sees it, marked Hidden", await until(ann, t => [...document.querySelectorAll(".vf-cm")].some(li => li.textContent.includes(t) && !li.querySelector(".vf-cm-hidden").hidden), OFF));
-    ok("  and the host sees it marked Hidden with Show", await until(owner, t => [...document.querySelectorAll(".vf-cm")].some(li => li.textContent.includes(t) && !li.querySelector(".vf-cm-hidden").hidden), OFF)
+    ok("  Ann still sees it, marked Hidden", await commentHidden(ann, OFF));
+    ok("  and the host sees it marked Hidden with Show", await commentHidden(owner, OFF)
       && (await acts(owner, OFF)).includes("Show"));
     await ann.waitForTimeout(1100);
     await pick(ann, OFF, "Delete");
     await ann.click("dialog.vf-cdlg[open] .vf-btn-danger-solid");
-    ok("Ann deletes her own comment after confirming", await until(ann, t => ![...document.querySelectorAll(".vf-cm")].some(li => li.textContent.includes(t)), OFF));
+    ok("Ann deletes her own comment after confirming", await commentGone(ann, OFF));
     ok("  and it is gone for the host too", await until(owner, () => document.querySelector(".vf-disc-count").textContent === "1 comment"));
 
     await bo.waitForTimeout(1100);
@@ -113,7 +116,7 @@ async function main() {
     ok("Bo's @Claude comment reads Sent to Claude, waiting", await until(bo, t => [...document.querySelectorAll(".vf-cm")].some(li => li.textContent.includes(t) && li.querySelector(".vf-cm-became-t").textContent.startsWith("Sent to Claude")), BO_ASK), JSON.stringify(await shown(bo)));
     const askActs = await acts(bo, BO_ASK);
     ok("  and offers Delete but no Edit on it", askActs.join() === "Delete", JSON.stringify(askActs));
-    ok("Ann, who sees neither the request nor its answer, reads Sent to Claude with no status", await until(ann, t => [...document.querySelectorAll(".vf-cm")].some(li => li.textContent.includes(t) && li.querySelector(".vf-cm-became-t").textContent === "Sent to Claude"), BO_ASK), JSON.stringify(await shown(ann)));
+    ok("Ann, who sees neither the request nor its answer, reads Sent to Claude with no status", await commentBecame(ann, BO_ASK, "Sent to Claude"), JSON.stringify(await shown(ann)));
     const rid = await owner.evaluate(async t => {
       for (let i = 0; i < 50 && !(window.Core.state.requests || []).some(r => r.text === t); i++) await new Promise(r => setTimeout(r, 100));
       return (window.Core.state.requests || []).find(r => r.text === t);
@@ -128,7 +131,7 @@ async function main() {
     await until(bo, a => (window.Core.state.research.Q1 || []).some(x => x.summary === a), ANSWER, 10000);
     await openClaude(bo);
     ok("Claude's shared answer shows Bo from Discussion on its card", await until(bo, a => [...document.querySelectorAll(".vf-res")].some(li => li.textContent.includes(a) && !li.querySelector(".vf-fromdisc").hidden), ANSWER));
-    ok("  and the comment now reads Sent to Claude · Answered", await until(bo, t => [...document.querySelectorAll(".vf-cm")].some(li => li.textContent.includes(t) && li.querySelector(".vf-cm-became-t").textContent === "Sent to Claude · Answered"), BO_ASK));
+    ok("  and the comment now reads Sent to Claude · Answered", await commentBecame(bo, BO_ASK, "Sent to Claude · Answered"));
 
     await bo.evaluate(async () => { for (let i = 0; i < 10; i++) await window.Core.request("Q1", "ask", "filler " + i).catch(() => {}); });
     await bo.waitForTimeout(1100);
@@ -140,7 +143,7 @@ async function main() {
     await openDisc(ann);
     await ann.fill(".vf-disc-ta", DRAFT);
     await railQ(ann, "Q2").click();
-    await until(ann, () => window.Core.state && document.querySelector(".vf-disc-head") && window.Core.snapshot());
+    await until(ann, () => document.querySelector(".vf-qtext")?.textContent === "Which default should the cart use?");
     await openDisc(ann);
     ok("on Q2 the comment box is empty", await until(ann, () => document.querySelector(".vf-disc-ta").value === ""), await ann.inputValue(".vf-disc-ta"));
     await ann.click(".vf-disc-post");
@@ -155,11 +158,11 @@ async function main() {
     await openDisc(owner);
     await until(owner, t => [...document.querySelectorAll(".vf-cm")].some(li => li.textContent.includes(t)), ANN_ASK);
     await pick(owner, ANN_ASK, "Hide");
-    ok("hidden, Ann still sees Delete on it", await until(ann, t => [...document.querySelectorAll(".vf-cm")].some(li => li.textContent.includes(t) && !li.querySelector(".vf-cm-hidden").hidden), ANN_ASK)
+    ok("hidden, Ann still sees Delete on it", await commentHidden(ann, ANN_ASK)
       && (await acts(ann, ANN_ASK)).includes("Delete"), JSON.stringify(await shown(ann)));
     await pick(ann, ANN_ASK, "Delete");
     await ann.click("dialog.vf-cdlg[open] .vf-btn-danger-solid");
-    ok("  and deletes it", await until(ann, t => ![...document.querySelectorAll(".vf-cm")].some(li => li.textContent.includes(t)), ANN_ASK));
+    ok("  and deletes it", await commentGone(ann, ANN_ASK));
 
     const still = await settled(bo, { rects: true });
     const fit = await bo.evaluate(() => {

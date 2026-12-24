@@ -17,7 +17,7 @@ value to count against, not a bar.
 | `/code-metrics:audit-duplication` | Clone classes (the detector's pairs merged; duplicated lines and tokens, every instance's range) from `jscpd`, `dupl`, or PMD CPD, rolled up per language and per directory, minus the replication the repository declares in a sanctioned-replication registry (a path-within-plugin, or a `canonical -> copies` cluster line), which is an exclusion, not a suppression. A file over the size cap is reported as skipped, never silently dropped. |
 | `/code-metrics:audit-coverage` | Line coverage per file and per function read from the artifacts a build already produced (lcov 1.x and 2.2, Cobertura, coverage.py JSON, Go cover profile), plus CRAP per function from the complexity rows; it never runs a test, a missing artifact is a visible warning, and a function with no executable lines reports `null`, never zero. |
 | `/code-metrics:audit type-debt` | The typed-code percentage per file and per language: `type-coverage` for TypeScript, mypy's `--any-exprs-report` for Python; no standard or CWE anchors the measure, so the reference is `null` by design. C# is reported as not applicable. |
-| `/code-metrics:audit-suppressions` | Every lint and type-checker suppression (ESLint, TypeScript, `noqa`, mypy, pylint, Pyright, Ruff, ShellCheck, C# pragmas and attributes, `nolint`, PowerShell attributes, markdownlint, RuboCop, Java `@SuppressWarnings`) in the change's added lines, a path, or the tree, each with its rule ids and reason and whether it is justified (a reason, plus a rule id where the tool can name one); rule ids listed in `suppressions.correctness_rules` are marked. The bundled scanner's `--count` prints the counts for a CI ceiling. |
+| `/code-metrics:audit-suppressions` | Every lint and type-checker suppression (ESLint, TypeScript, `noqa`, mypy, pylint, Pyright, Ruff, ShellCheck, C# pragmas and attributes, `nolint`, PowerShell attributes, markdownlint, RuboCop, Java `@SuppressWarnings` and the other tools its skill page links) in the change's added lines, a path, or the tree, each with its rule ids and reason and whether it is justified (a reason, plus a rule id where the tool can name one); rule ids listed in `suppressions.correctness_rules` are marked. The bundled scanner's `--count` prints the counts for a CI ceiling. |
 | `/code-metrics:principles` | Metric literacy: what each measure can and cannot tell you, where every reference value came from, CRAP's corrected provenance, the cross-metric caveats (carried once, here), and gated pointers to the plugins that own mutation score, tautological tests, dead code, coupling, and lint. |
 | `/code-metrics:setup` | `check` probes the interpreter and every configuration layer, and runs one measure per collector on a bundled fixture; `apply` writes the tracked team configuration per key, idempotently, and never installs a tool. |
 
@@ -27,20 +27,22 @@ Languages are detected from file extensions (TypeScript/JavaScript, Python, Bash
 complexity language is deferred and reported as such). Every other text file, markdown, JSON, YAML,
 PowerShell, a `Makefile`, lands in the catch-all `other` language, which carries a line count and
 nothing else: `audit size` measures it, and every other measure reports it as not applicable.
-When the consuming repository tracks `docs/conventions/ecosystems/<language>.yaml` files, their `globs`
-override the bundled map for that language. Two scopes are first-class: the default is the change,
+When the consuming repository tracks `docs/conventions/ecosystems/<language>.yaml` files, or its
+organization has records beneath them in its standards repository, their `globs` override the bundled map for that language. Two scopes are first-class: the default is the change,
 files that differ from the merge-base with the default branch plus uncommitted and untracked
 files, and `--all` is the whole tree (every tracked or untracked-but-not-ignored file); explicit
 paths narrow either. Nothing depends on a framework, a build system, or the publisher.
 
 ## Requirements
 
-- **Bash 4 or later and Python 3.9 or later** (`python3`, `python`, or `py -3`), plus `git` for
-  change scope. macOS ships bash 3.2, so install a current bash (`brew install bash`); Windows
-  needs Git Bash. Every entry point checks the bash version and stops with that remediation.
-  Python is required for correctness: every entry point stops with a remediation message when it
-  is absent. `/code-metrics:audit-suppressions` needs Python 3.11 or later and exits 2 with a
-  one-line message below it.
+- **Bash 4 or later and Python 3.10 or later, on Windows 3.12 or later** (`python3`, `python`, or
+  `py -3`), plus `git` for change scope. On Windows an older Python
+  [looks for programs in the working directory first](https://docs.python.org/3/library/shutil.html#shutil.which),
+  so it could run a program of the audited repository. macOS ships bash 3.2, so install a current
+  bash (`brew install bash`); Windows needs Git Bash. Every entry point checks the bash version and
+  stops with that remediation. Python is required for correctness: every entry point stops with a
+  remediation message when it is absent. `/code-metrics:audit-suppressions` needs Python 3.11 or
+  later and exits 2 with a one-line message below it.
 - **Collectors, all optional.** A language whose collector is absent reports `unavailable` with the
   install hint and the run continues; nothing is installed on your behalf.
 
@@ -49,16 +51,19 @@ paths narrow either. Nothing depends on a framework, a build system, or the publ
 | `scc` | comment-aware line counts, every language | `go install github.com/boyter/scc/v4@latest`, `brew install scc`, or a release binary |
 | `lizard` | cyclomatic complexity and function ranges for TypeScript/JavaScript, Python, Go | `pip install lizard` or `pipx install lizard` |
 | `radon` | Python cyclomatic complexity, Halstead, function ranges | `pip install radon` |
-| `eslint` with the core `complexity` rule | TypeScript/JavaScript cyclomatic complexity when ESLint is wired | `npm install --save-dev eslint` |
-| `eslint-plugin-sonarjs` | TypeScript/JavaScript cognitive complexity | `npm install --save-dev eslint eslint-plugin-sonarjs` |
+| `eslint` with the core `complexity` rule | TypeScript/JavaScript cyclomatic complexity when ESLint is wired | `npm install -g eslint` |
+| `eslint-plugin-sonarjs` | TypeScript/JavaScript cognitive complexity | `npm install -g eslint`, and `npm install --save-dev eslint-plugin-sonarjs` in the repository |
 | `gocyclo`, `gocognit` | Go cyclomatic and cognitive complexity | `go install github.com/fzipp/gocyclo/cmd/gocyclo@latest`, `go install github.com/uudashr/gocognit/cmd/gocognit@latest` |
 | `shellmetrics` | Bash cyclomatic complexity | one POSIX shell script from github.com/shellspec/shellmetrics, placed on `PATH` |
 | `multimetric` | Halstead difficulty in every language; Bash cyclomatic as a labeled approximation | `pip install multimetric` |
-| `jscpd` | duplication in every language | `npm install -g jscpd`, or a devDependency |
+| `jscpd` | duplication in every language | `npm install -g jscpd` |
 | `dupl` | Go duplication | `go install github.com/mibk/dupl@latest` |
 | PMD CPD | duplication for the non-shell languages when `jscpd` is absent | the PMD 7 distribution or `brew install pmd` (needs a JVM) |
-| `type-coverage` | TypeScript type coverage; needs a resolvable `typescript` in the project | `npm install --save-dev type-coverage typescript` |
+| `type-coverage` | TypeScript type coverage; needs a resolvable `typescript` in the project | `npm install -g type-coverage typescript`, and `npm install --save-dev typescript` in the repository |
 | `mypy` | Python `Any`-expression report | `pip install mypy`, `pipx install mypy`, or `uv tool install mypy` |
+
+A copy of `eslint`, `jscpd` or `type-coverage` in the audited repository's `node_modules` runs only
+when you allow it: see [The repository's own tools](reference/config.md#the-repositorys-own-tools).
 
 Python has no maintained cognitive-complexity collector and Bash has none for cognitive
 complexity or function ranges; those rows report `unavailable` with the validation date, and the
@@ -82,8 +87,8 @@ Every key has a bundled default
 opinionated default is `scope.exclude`, which drops `node_modules`, `vendor`, `dist`, and `build`
 directories at any depth and reports what it dropped, and a team file that sets the key replaces
 the list whole. The consumer's
-`docs/conventions/ecosystems/<language>.yaml` files, when tracked, override language detection with their `globs`
-and `enabled`. References ship with their provenance: cyclomatic 20 cites ISO/IEC 5055:2021
+`docs/conventions/ecosystems/<language>.yaml` files, over its organization's
+records, override language detection with their `globs` and `enabled` when tracked. References ship with their provenance: cyclomatic 20 cites ISO/IEC 5055:2021
 §8.2.117; the 1000-line file default is the plugin's own number and says so. Files are written in
 a documented YAML subset (block style, flow sequences of scalars, no flow mappings). Every key:
 `reference/config.md`; `/code-metrics:setup` writes the team layer and probes the collectors.

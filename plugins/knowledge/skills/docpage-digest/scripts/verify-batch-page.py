@@ -29,7 +29,7 @@ Slice files are read as data; the only commands run are this directory's standin
 pin-manifest.py, over them.
 
 Exit codes: 0 verified, 1 any other status, 2 usage error (nothing written).
-Stdlib only. Python 3.9+.
+Stdlib only. Python 3.10+.
 """
 
 from __future__ import annotations
@@ -152,7 +152,7 @@ def read_pin(slice_dir: Path, started_at: float):
         return "missing", 0.0, set()
     if pinned_at < started_at:
         return "before-run", pinned_at, hashes
-    check = subprocess.run(  # noqa: S603  # trusted local gate script via sys.executable
+    check = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         [
             sys.executable,
             "-I",
@@ -228,7 +228,7 @@ def first_failed_gate(slice_dir: Path) -> str | None:
     for gate, args in gate_commands(slice_dir).items():
         try:
             passed = (
-                subprocess.run(  # noqa: S603  # trusted local gate script via sys.executable
+                subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
                     [sys.executable, "-I", "-B", str(SCRIPTS / f"{gate}.py"), *args],
                     capture_output=True,
                     check=False,
@@ -291,7 +291,6 @@ def rewrite_status(text: str, status: str, first_line: bool) -> str:
 
 
 def replace_file(path: Path, text: str) -> None:
-    """Swap the new text in, so a link at this path is replaced and its target left alone."""
     handle, temp = tempfile.mkstemp(dir=path.parent, prefix=".status-")
     try:
         with os.fdopen(

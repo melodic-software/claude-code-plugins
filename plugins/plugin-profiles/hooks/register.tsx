@@ -55,7 +55,6 @@ const cli = async ($: EngineInterface, args: readonly string[]) =>
     env: { CLAUDE_CODE_SESSION_ID: await $.session.id() },
   })
 
-/** Whether the picker pane is up, from the engine's record, which outlives a reload of this module. */
 const pickerOpen = async ($: EngineInterface) => (await $.ui.panes()).some(pane => pane.id === PICKER)
 
 const failure = (r: { stdout: string; stderr: string }) => (r.stderr || r.stdout).trim()

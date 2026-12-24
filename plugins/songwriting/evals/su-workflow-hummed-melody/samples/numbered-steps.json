@@ -5,11 +5,23 @@
     },
     {
       "answer": "Step 1: upload the memo."
+    },
+    {
+      "answer": "### Step 1: Upload the voice memo\nAdd it as audio.\n\n### Step 2: Cover it",
+      "why": "steps as headings"
+    },
+    {
+      "answer": "## 1. Upload the voice memo\n## 2. Cover it",
+      "why": "numbered headings"
     }
   ],
   "fail": [
     {
       "answer": "Upload the memo, make a cover, extend it, and you're done."
+    },
+    {
+      "answer": "## Upload the voice memo\n## Cover it",
+      "why": "headings with no order"
     }
   ]
 }

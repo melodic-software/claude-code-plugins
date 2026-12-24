@@ -3,14 +3,22 @@ import {
   callTargetIsInterpolatingString,
   chompTrailingNewlines,
   GIT_WORD_RE,
+  hasDynamicInvocation,
+  hasLauncher,
+  IEX_WORD_RE,
   isGitInterrogationOnly,
   isReadonlyCmdletPipeline,
+  LAUNCHER_PATTERN,
   walkQuotedSpans,
 } from "./ps-env-check.mjs";
 
 const PS_HERESTRING_PLACEHOLDER = "__GUARDRAILS_PS_HERESTRING__";
 const TOKEN_SEPARATING_SPACES_RE =
   /[\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/g;
+const LAUNCHER_COMPUTED_RE = new RegExp(
+  String.raw`(^|[\s;|&(=])${LAUNCHER_PATTERN}\s+(?:-[a-z]+\s+)?[($]`,
+);
+const LAUNCHER_START_RE = new RegExp(`^${LAUNCHER_PATTERN}(?:[^a-z0-9_-]|$)`);
 const UNTRUSTED_TRIGGERS = new Set([
   "herestring-comment-char",
   "herestring-opener-untrusted",
@@ -122,35 +130,6 @@ function hasSpecialConstructs(scan) {
   return scan.includes("`") || scan.includes("--%") || /[(){}]/.test(scan);
 }
 
-function hasDynamicInvocation(cmd) {
-  const recovered = cmd.replaceAll("`", "");
-  const lc = recovered.toLowerCase();
-  if (/(^|[^a-z0-9_-])(?:iex|invoke-expression)([^a-z0-9_-]|$)/.test(lc)) return true;
-  if (/(^|[\s;{}()|&])[.&]\s*["']/.test(recovered)) return true;
-  if (
-    !/(^|[\s;{}()|&])\$[A-Za-z_][A-Za-z0-9_]*(?::[A-Za-z_][A-Za-z0-9_]*)?\s*=\s*[.&]\s*["']/.test(
-      recovered,
-    )
-  ) {
-    return false;
-  }
-  const blanked = walkQuotedSpans(recovered, "blank").text;
-  return /\$[A-Za-z_][A-Za-z0-9_]*(?::[A-Za-z_][A-Za-z0-9_]*)?\s*=\s*[.&]/.test(blanked);
-}
-
-function hasLauncher(cmd) {
-  const lc = cmd.replaceAll("`", "").toLowerCase();
-  if (
-    /(^|[\s;|&(])(?:start-process|saps|start|pwsh|powershell|cmd|wsl)(?:\.exe)?(?:\s|$)/.test(lc)
-  ) {
-    return true;
-  }
-  const blanked = walkQuotedSpans(lc, "blank").text;
-  return /(^|[\s;|&(])\$[a-z_][a-z0-9_]*(?::[a-z_][a-z0-9_]*)?\s*=\s*(?:start-process|saps|start|pwsh|powershell|cmd|wsl)(?:\.exe)?(?:\s|$)/.test(
-    blanked,
-  );
-}
-
 function mightInvokeGit(cmd) {
   const recovered = cmd.replaceAll("`", "");
   const lc = recovered.toLowerCase();
@@ -159,13 +138,11 @@ function mightInvokeGit(cmd) {
     const narrowed = walkQuotedSpans(lc, "cmpoperand").text;
     if (GIT_WORD_RE.test(narrowed)) return true;
   }
-  if (/(^|[^a-z0-9_-])(?:iex|invoke-expression)([^a-z0-9_-]|$)/.test(lc)) return true;
+  if (IEX_WORD_RE.test(lc)) return true;
   if (callTargetIsBareSubexpression(recovered) || callTargetIsInterpolatingString(recovered)) {
     return true;
   }
-  return /(^|[\s;|&(=])(?:start-process|saps|start|pwsh|powershell|cmd|wsl)(?:\.exe)?\s+(?:-[a-z]+\s+)?[($]/.test(
-    lc,
-  );
+  return LAUNCHER_COMPUTED_RE.test(lc);
 }
 
 function skipDoubleQuote(cmd, idx) {
@@ -186,18 +163,18 @@ function skipSingleQuote(cmd, idx) {
   return next >= 0 ? next + 1 : cmd.length;
 }
 
+function skipQuoted(cmd, idx) {
+  return cmd[idx] === "'" ? skipSingleQuote(cmd, idx) : skipDoubleQuote(cmd, idx);
+}
+
 function skipStatementTail(cmd, idx) {
   let i = idx;
   let depth = 0;
   while (i < cmd.length) {
     const c = cmd[i];
     if (depth === 0) {
-      if (c === "'") {
-        i = skipSingleQuote(cmd, i);
-        continue;
-      }
-      if (c === '"') {
-        i = skipDoubleQuote(cmd, i);
+      if (c === "'" || c === '"') {
+        i = skipQuoted(cmd, i);
         continue;
       }
       if (c === ";" || c === "\n" || c === "|" || (c === "&" && cmd[i + 1] === "&")) return i;
@@ -232,7 +209,7 @@ function toBashReady(cmd) {
   while (i < cmd.length) {
     const c = cmd[i];
     if (c === "'" || c === '"') {
-      const end = c === "'" ? skipSingleQuote(cmd, i) : skipDoubleQuote(cmd, i);
+      const end = skipQuoted(cmd, i);
       state.out += cmd.slice(i, end);
       state.word = true;
       i = end;
@@ -286,7 +263,7 @@ export function classifyPowerShellGitCommand(cmd, options = {}) {
     const cannotReachGit =
       !mightInvokeGit(hs.blanked) ||
       (trigger === "special-construct" &&
-        isGitInterrogationOnly(hs.blanked, hasDynamicInvocation, hasLauncher));
+        isGitInterrogationOnly(hs.blanked));
     return result(cannotReachGit ? "skip" : "block", trigger);
   }
   if (hs.untrusted) return result("block", hs.untrustedReason || "herestring-comment-char");
@@ -313,11 +290,7 @@ function findCommandStatementBlankStart(cmd, i, kind) {
       if (j < cmd.length && (cmd[j] === "'" || cmd[j] === '"')) return i;
     }
   } else if (kind === "launcher") {
-    if (
-      /^(?:start-process|saps|start|pwsh|powershell|cmd|wsl)(?:\.exe)?(?:[^a-z0-9_-]|$)/.test(lc)
-    ) {
-      return i;
-    }
+    if (LAUNCHER_START_RE.test(lc)) return i;
   }
   return -1;
 }
@@ -328,7 +301,7 @@ function blankCommandStatements(cmd, kind) {
   while (i < cmd.length) {
     const c = cmd[i];
     if (c === "'" || c === '"') {
-      const end = c === "'" ? skipSingleQuote(cmd, i) : skipDoubleQuote(cmd, i);
+      const end = skipQuoted(cmd, i);
       out += cmd.slice(i, end);
       i = end;
       continue;
@@ -352,8 +325,7 @@ function skipBalancedGroup(cmd, startIdx) {
   let i = startIdx + 1;
   while (i < cmd.length && depth > 0) {
     const c = cmd[i];
-    if (c === "'") i = skipSingleQuote(cmd, i);
-    else if (c === '"') i = skipDoubleQuote(cmd, i);
+    if (c === "'" || c === '"') i = skipQuoted(cmd, i);
     else if (c === "`") i += 2;
     else {
       if (c === open) depth++;
@@ -370,7 +342,7 @@ function blankSpecialConstructRegions(cmd) {
   while (i < cmd.length) {
     const c = cmd[i];
     if (c === "'" || c === '"') {
-      const end = c === "'" ? skipSingleQuote(cmd, i) : skipDoubleQuote(cmd, i);
+      const end = skipQuoted(cmd, i);
       out += cmd.slice(i, end);
       i = end;
     } else if (c === "`") {

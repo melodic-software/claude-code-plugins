@@ -418,6 +418,12 @@ describe("pure dangerous-git policy evaluation (DI, zero git spawn)", () => {
     assert.equal(evalPure("git -c alias.fp='push --force' fp origin main").ruleId, "push-force");
     assert.equal(evalPure("git -c alias.nuke='!git reset --hard' nuke").ruleId, "reset-hard");
     assert.equal(evalPure("git --config-env=alias.fp=FP fp").ruleId, "config-env-alias");
+    const deepChain = evalPure(
+      "git -c alias.a=b -c alias.b=c -c alias.c=d -c alias.d=status a",
+      { aliasDepthMax: 3 },
+    );
+    assert.equal(deepChain.ruleId, "alias-depth-cap");
+    assert.match(deepChain.reason, /needs over 3 re-expansions/);
     assert.equal(evalPure('echo "git push --force is banned"').decision, "allow");
   });
 
@@ -451,7 +457,9 @@ describe("pure dangerous-git policy evaluation (DI, zero git spawn)", () => {
     assert.equal(denied.findings.length, 2);
     assert.match(denied.reason, /git clean with a force flag/);
     assert.equal(evalPure("git status\0").ruleId, "nul-byte");
-    assert.equal(evalPure(`git status ${"a".repeat(MAX_COMMAND_LEN)}`).ruleId, "too-long");
+    const long = evalPure(`git status ${"a".repeat(MAX_COMMAND_LEN)}`);
+    assert.equal(long.ruleId, "too-long");
+    assert.match(long.reason, /Write file content with the Write tool/);
   });
 
   test("classifies PowerShell commands fail-closed before Bash parsing", () => {

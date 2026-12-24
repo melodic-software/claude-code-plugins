@@ -1,16 +1,12 @@
 import { hexToRgb, rgbToHex } from './lib.js'
 
-/** The time of day and the weather the hand-drawn room shows: `sun` is the row of the day, 0 to 7; `weather` 0 (clear) to 4 (storm). */
 export type Look = { sun: number; weather: number }
-/** A gradient stop: offset, color, opacity. */
 export type Stop = readonly [number, string, number?]
 
-/** The dusk sky as the room has always drawn it, top (y 234) to the field (y 563). */
 export const DUSK_SKY: Stop[] = [
   [0, '#08112c'], [0.18, '#0c1638'], [0.38, '#161d48'], [0.55, '#241f50'], [0.68, '#3a2853'],
   [0.78, '#563354'], [0.86, '#7a4650'], [0.93, '#8b5541'], [0.97, '#955e43'], [1, '#8a5844'],
 ]
-/** The dusk clouds, lit from below. */
 export const DUSK_CLOUD: Stop[] = [[0, '#2a2650', 0.35], [0.55, '#6a4462', 0.55], [1, '#d08a6c', 0.9]]
 
 type Land = [string, string, string, string, string, string]
@@ -58,21 +54,14 @@ export type Outside = {
   cloud: Stop[]
   glow: number
   land: Land
-  /** Stars and the meteor: a clear night's. */
   stars: boolean
-  /** Fireflies: a dry evening's and night's. */
   flies: boolean
-  /** The yard light: on from dusk to dawn. */
   yard: boolean
-  /** 0 dry, 1 rain, 2 a downpour or a storm. */
   rain: number
-  /** The row's share of daylight, 0 to 1. */
   day: number
-  /** How much light the rain catches: little at night, where bright drops would read as stars. */
   drops: number
 }
 
-/** The outside for a look: sun 0 to 7 and weather 0 to 4, anything else read as 0. Sun 0 in clear weather is the dusk as drawn. */
 export function outside(look: Look): Outside {
   const sun = Number.isInteger(look.sun) && look.sun >= 0 && look.sun <= 7 ? look.sun : 0
   const weather = Number.isInteger(look.weather) && look.weather >= 0 && look.weather <= 4 ? look.weather : 0

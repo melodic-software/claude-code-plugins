@@ -1,8 +1,3 @@
-"""Permission denial classification facade and check_denials orchestration.
-
-Python 3.8+, standard library only.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -23,6 +18,7 @@ from denial_matchers import (
     grader_reads,
     grader_settings,
     input_matches,
+    misses_input,
     names_absent,
     order_tools,
     plugin_part,
@@ -87,6 +83,7 @@ __all__ = [
     "in_tool_results",
     "input_matches",
     "load_redactor",
+    "misses_input",
     "named_calls",
     "names_absent",
     "network_denials",

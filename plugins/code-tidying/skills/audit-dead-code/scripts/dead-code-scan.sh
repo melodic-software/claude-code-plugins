@@ -14,6 +14,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/dead-code-shapes.sh
 source "$SCRIPT_DIR/lib/dead-code-shapes.sh"
 
+for program in unreferenced-files.awk lib/knip-json.awk; do
+  [[ -r "$SCRIPT_DIR/$program" ]] && continue
+  echo "dead-code-scan.sh: cannot read $SCRIPT_DIR/$program, so nothing was scanned" >&2
+  exit 2
+done
+
 INVOCATION_CWD="$PWD"
 TAB=$'\t'
 
@@ -183,7 +189,10 @@ NOTES_TSV="$WORK/notes.tsv"
 
 NOW="$(date -u +%s 2>/dev/null || echo 0)"
 
+declare -A ANALYZER_STATES=()
+
 analyzer_line() {
+  ANALYZER_STATES["$3"]=$((${ANALYZER_STATES["$3"]:-0} + 1))
   printf 'Analyzer: %s | root=%s | state=%s | files=%s | detail=%s\n' \
     "$1" "$2" "$3" "$4" "$5" >>"$ANALYZERS"
   printf '%s\t%s\t%s\t%s\t%s\n' \
@@ -248,13 +257,9 @@ repo_relative_reply() {
 
 add_candidate() {
   local raw_file="$1" line="${2:-0}" shape="$3" raw_excerpt="$4"
-  local analyzer="${5:-unknown}" root="${6:-.}" symbol="${7-}"
+  local analyzer="$5" root="$6" symbol="$7"
   repo_relative_reply "$raw_file"
   dc_trim_excerpt_reply "$raw_excerpt"
-  if [[ $# -lt 7 ]]; then
-    dc_extract_symbol_reply "$shape" "$DC_EXCERPT" "$DC_REL"
-    symbol="$DC_SYMBOL"
-  fi
   [[ -n "$symbol" ]] || symbol='-'
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
     "$DC_REL" "$line" "$shape" "$analyzer" "$root" "$symbol" "$DC_EXCERPT" >>"$CAND"
@@ -263,7 +268,7 @@ add_candidate() {
 list_repo_files() {
   local pattern="$1" f
   if [[ "$GIT_OK" == '1' ]]; then
-    git ls-files -- "$pattern" 2>/dev/null
+    git -c core.quotePath=false ls-files -- "$pattern" 2>/dev/null
     return 0
   fi
   while IFS= read -r f; do
@@ -285,7 +290,7 @@ list_scope_files() {
   [[ ${#TARGETS[@]} -eq 0 ]] || scan_roots=("${TARGETS[@]}")
   for t in "${scan_roots[@]}"; do
     if [[ "$GIT_OK" == '1' ]]; then
-      git ls-files -- "$t" 2>/dev/null
+      git -c core.quotePath=false ls-files -- "$t" 2>/dev/null
     else
       while IFS= read -r f; do printf '%s\n' "${f#./}"; done < <(find "$t" -type f 2>/dev/null)
     fi
@@ -306,7 +311,6 @@ STANDALONE_TS_FILES=()
 FILE_REF_EMITTED=0
 
 while IFS= read -r scope_line; do
-  scope_line="${scope_line//$'\r'/}"
   [[ -n "$scope_line" ]] || continue
   dc_is_excluded_path "$scope_line" && continue
   dc_lang_of_path_reply "$scope_line"
@@ -322,7 +326,7 @@ while IFS= read -r scope_line; do
     nolane) NOLANE_FILES+=("$scope_line") NOLANE_IN_SCOPE["$scope_line"]=1 ;;
     *) ;;
   esac
-done < <(list_scope_files | LC_ALL=C sort -u)
+done < <(list_scope_files | tr -d '\r' | LC_ALL=C sort -u)
 
 nested_roots() {
   local root="$1" arr_name="$2" dst_name="$3"
@@ -393,8 +397,6 @@ project_roots() {
 
 analyzer_knip() {
   local root_rel root_abs bin cfg nfiles rows foreign detail k_path k_file k_line k_shape k_name
-  # root_nested is read through a nameref, which shellcheck cannot see.
-  # shellcheck disable=SC2034
   local -a roots=() root_nested=() repo_owned=()
   mapfile -t roots < <(project_roots package.json)
   if [[ ${#roots[@]} -eq 0 ]]; then
@@ -486,7 +488,7 @@ analyzer_knip() {
 
 analyzer_vulture() {
   local bin rc=0 v_line row parsed=0 drift=0 unparsed=0
-  local p_file p_line p_shape p_excerpt
+  local p_file p_line p_shape p_symbol p_excerpt
   local ignore_decorators='@app.route,@*.route,@pytest.fixture,@property,@*.setter,@*.command,@*.task'
   if [[ ${#PY_FILES[@]} -eq 0 ]]; then
     analyzer_line vulture '.' scanned-zero-files 0 \
@@ -533,11 +535,11 @@ analyzer_vulture() {
     v_line="${v_line//$'\r'/}"
     [[ -n "$v_line" ]] || continue
     if dc_parse_vulture_line "$v_line" row; then
-      IFS="$TAB" read -r p_file p_line p_shape p_excerpt <<<"$row"
+      IFS="$TAB" read -r p_file p_line p_shape p_symbol p_excerpt <<<"$row"
       repo_relative_reply "$p_file"
       dc_is_excluded_path "$DC_REL" && continue
       parsed=$((parsed + 1))
-      add_candidate "$p_file" "$p_line" "$p_shape" "$p_excerpt" vulture '.'
+      add_candidate "$p_file" "$p_line" "$p_shape" "$p_excerpt" vulture '.' "$p_symbol"
     else
       drift=$((drift + 1))
       add_candidate '-' 0 detector-drift "vulture line not in the finding grammar: $v_line" vulture '.' '-'
@@ -551,10 +553,9 @@ analyzer_vulture() {
 analyzer_gopls() {
   local root_rel root_abs bin nfiles g_line row parsed=0 drift=0 degraded=0
   local foreign=0 detail g_path prefix
-  local p_file p_line p_shape p_excerpt
-  # root_nested is read through a nameref (SC2034); mod_files is expanded below.
-  # shellcheck disable=SC2034
-  local -a roots=() mod_files=() root_nested=() repo_owned=()
+  local p_file p_line p_shape p_symbol p_excerpt
+  # shellcheck disable=SC2034 # false-positive: files_owned and owns_path read root_nested through a nameref
+  local -a roots=() root_nested=() repo_owned=()
   mapfile -t roots < <(project_roots go.mod)
   if [[ ${#roots[@]} -eq 0 ]]; then
     analyzer_files gopls '-' no-manifest 'no go.mod module root in this repository' \
@@ -589,8 +590,7 @@ analyzer_gopls() {
         "${repo_owned[@]}"
       continue
     fi
-    mod_files=("${repo_owned[@]#"$prefix"}")
-    (cd "$root_abs" && "$bin" check -severity=hint -- "${mod_files[@]}") \
+    (cd "$root_abs" && "$bin" check -severity=hint -- "${repo_owned[@]#"$prefix"}") \
       >"$WORK/gopls.out" 2>"$WORK/gopls.err" || true
     if [[ -s "$WORK/gopls.err" ]]; then
       degraded=1
@@ -616,7 +616,7 @@ analyzer_gopls() {
       dc_parse_gopls_line "$g_line" row
       case "$?" in
         0)
-          IFS="$TAB" read -r p_file p_line p_shape p_excerpt <<<"$row"
+          IFS="$TAB" read -r p_file p_line p_shape p_symbol p_excerpt <<<"$row"
           rebase_path_reply "$root_rel" "$p_file"
           repo_relative_reply "$DC_REBASED"
           g_path="$DC_REL"
@@ -625,7 +625,7 @@ analyzer_gopls() {
             continue
           fi
           parsed=$((parsed + 1))
-          add_candidate "$g_path" "$p_line" "$p_shape" "$p_excerpt" gopls "$root_rel"
+          add_candidate "$g_path" "$p_line" "$p_shape" "$p_excerpt" gopls "$root_rel" "$p_symbol"
           ;;
         1) drift=$((drift + 1)) ;;
         *) ;;
@@ -658,7 +658,7 @@ collect_file_ref_files() {
   local -a PKG_ROOTS=()
   FILE_REF_FILES=(${SYM_FILES[@]+"${SYM_FILES[@]}"})
   STANDALONE_TS_FILES=()
-  # shellcheck disable=SC2034  # read by dc_path_owned_by_package through a nameref
+  # shellcheck disable=SC2034 # false-positive: dc_path_owned_by_package reads PKG_ROOTS through a nameref
   mapfile -t PKG_ROOTS < <(project_roots package.json)
   for f in ${PY_FILES[@]+"${PY_FILES[@]}"}; do
     dc_is_py_entry "$f" || continue
@@ -706,37 +706,7 @@ emit_unreferenced_files() {
   : >"$WORK/refhits.txt"
   list_search_files_z |
     xargs -0 grep -I -H -o -w -F -f "$WORK/filekeys.txt" -- >>"$WORK/refhits.txt" 2>/dev/null || true
-  awk -F '\t' '
-    NR == FNR {
-      key = $1
-      path = $2
-      if (key == "" || path == "") next
-      owners[key, ++nowners[key]] = path
-      want[path] = 1
-      next
-    }
-    {
-      line = $0
-      sub(/\r$/, "", line)
-      best = ""
-      n = length(line)
-      for (i = 1; i <= n; i++) {
-        if (substr(line, i, 1) != ":") continue
-        cand = substr(line, i + 1)
-        if ((cand in nowners) && length(cand) > length(best)) best = cand
-      }
-      if (best == "") next
-      file = substr(line, 1, length(line) - length(best) - 1)
-      sub(/^\.\//, "", file)
-      for (j = 1; j <= nowners[best]; j++) {
-        path = owners[best, j]
-        if (path != file) saved[path] = 1
-      }
-    }
-    END {
-      for (path in want) if (!(path in saved)) print path
-    }
-  ' "$WORK/owners.tsv" "$WORK/refhits.txt" | LC_ALL=C sort -u >"$WORK/unreferenced.txt"
+  awk -F '\t' -f "$SCRIPT_DIR/unreferenced-files.awk" -- "$WORK/owners.tsv" "$WORK/refhits.txt" | LC_ALL=C sort -u >"$WORK/unreferenced.txt"
   while IFS= read -r f; do
     [[ -n "$f" ]] || continue
     add_candidate "$f" 1 'unreferenced-file' \
@@ -747,20 +717,14 @@ emit_unreferenced_files() {
 }
 
 analyzer_grep() {
-  local f lang d_line d_name d_shape d_text cnt nm defs hits
-  local inspected_n=0 emitted=0 sym_detail names_n cs_detail=''
-  local -A INSPECTED=()
+  local f d_line d_name d_shape d_text cnt nm defs hits
+  local inspected_n emitted=0 sym_detail names_n cs_detail=''
   declare -A DEFS=()
   declare -A HITS=()
   local -a DEF_FILES=()
   collect_file_ref_files
   DEF_FILES=(${SYM_FILES[@]+"${SYM_FILES[@]}"} ${STANDALONE_TS_FILES[@]+"${STANDALONE_TS_FILES[@]}"} ${CS_FILES[@]+"${CS_FILES[@]}"})
-  for f in ${SYM_FILES[@]+"${SYM_FILES[@]}"} ${FILE_REF_FILES[@]+"${FILE_REF_FILES[@]}"}; do
-    [[ -n "$f" ]] || continue
-    [[ -n "${INSPECTED[$f]:-}" ]] && continue
-    INSPECTED["$f"]=1
-    inspected_n=$((inspected_n + 1))
-  done
+  inspected_n="${#FILE_REF_FILES[@]}"
   if [[ "$inspected_n" -eq 0 ]]; then
     analyzer_line grep '.' scanned-zero-files 0 \
       'no shell, PowerShell, C#, or other unreferenced-file input in candidate scope — a scan of nothing, not a clean bill'
@@ -775,13 +739,11 @@ analyzer_grep() {
   fi
   exec 3>"$WORK/defs.tsv"
   for f in ${DEF_FILES[@]+"${DEF_FILES[@]}"}; do
-    dc_lang_of_path_reply "$f"
-    lang="$DC_LANG"
     while IFS="$TAB" read -r d_line d_name d_shape d_text; do
       [[ -n "$d_name" ]] || continue
       printf '%s\t%s\t%s\t%s\t%s\n' "$f" "$d_line" "$d_name" "$d_shape" "$d_text" >&3
       DEFS["$d_name"]=$((${DEFS["$d_name"]:-0} + 1))
-    done < <(dc_symbol_defs "$f" "$lang")
+    done < <(dc_symbol_defs "$f")
   done
   exec 3>&-
   if [[ -s "$WORK/defs.tsv" ]]; then
@@ -828,23 +790,32 @@ analyzer_grep() {
 [[ "$ANALYZER_SEL" == 'all' || "$ANALYZER_SEL" == 'gopls' ]] && analyzer_gopls
 [[ "$ANALYZER_SEL" == 'all' || "$ANALYZER_SEL" == 'grep' ]] && analyzer_grep
 
-declare -A FILE_TS=()
+print_file_age() {
+  local ts
+  [[ -f "$1" ]] || return 0
+  ts="$(git log -1 --no-show-signature --format=%ct -- "$1" 2>/dev/null | tr -d '\r')"
+  [[ -z "$ts" ]] || printf '%s\t%s\n' "$ts" "$1"
+}
 
-{
-  while IFS="$TAB" read -r c_file c_line c_shape c_analyzer c_root c_symbol c_excerpt; do
-    [[ -n "$c_shape" ]] || continue
-    ts="${FILE_TS[$c_file]:-}"
-    if [[ -z "$ts" ]]; then
-      if [[ "$GIT_OK" == '1' && -f "$c_file" ]]; then
-        ts="$(git log -1 --format=%ct -- "$c_file" 2>/dev/null | tr -d '\r')"
-      fi
-      [[ -n "$ts" ]] || ts="$NOW"
-      FILE_TS["$c_file"]="$ts"
-    fi
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
-      "$ts" "$c_file" "$c_line" "$c_shape" "$c_analyzer" "$c_root" "$c_symbol" "$c_excerpt"
-  done <"$CAND"
-} >"$WORK/keyed.tsv"
+print_file_ages() {
+  local c_file jobs_n=0
+  while IFS= read -r c_file; do
+    print_file_age "$c_file" &
+    ((++jobs_n % 8)) || wait
+  done
+  wait
+}
+
+declare -A FILE_TS=()
+if [[ "$GIT_OK" == '1' ]]; then
+  while IFS="$TAB" read -r ts c_file; do
+    FILE_TS["$c_file"]="$ts"
+  done < <(cut -f1 "$CAND" | LC_ALL=C sort -u | print_file_ages)
+fi
+
+while IFS="$TAB" read -r c_file c_rest; do
+  printf '%s\t%s\t%s\n' "${FILE_TS[$c_file]:-$NOW}" "$c_file" "$c_rest"
+done <"$CAND" >"$WORK/keyed.tsv"
 
 LC_ALL=C sort -t"$TAB" -k1,1n -k2,2 -k3,3n "$WORK/keyed.tsv" >"$WORK/sorted.tsv"
 TOTAL_CAND="$(wc -l <"$WORK/sorted.tsv" | tr -d ' ')"
@@ -853,21 +824,11 @@ awk -F"$TAB" -v m="$MAX" 'm <= 0 || $4 == "detector-drift" || ++n <= m' "$WORK/s
 EMITTED="$(wc -l <"$WORK/emitted.tsv" | tr -d ' ')"
 DROPPED=$((TOTAL_CAND - EMITTED))
 
-analyzers_ran=0
-analyzers_skipped=0
-analyzers_degraded=0
-analyzers_zero=0
-analyzers_nomanifest=0
-while IFS= read -r l_line; do
-  case "$l_line" in
-    *'state=ran '*) analyzers_ran=$((analyzers_ran + 1)) ;;
-    *'state=skipped '*) analyzers_skipped=$((analyzers_skipped + 1)) ;;
-    *'state=degraded '*) analyzers_degraded=$((analyzers_degraded + 1)) ;;
-    *'state=scanned-zero-files '*) analyzers_zero=$((analyzers_zero + 1)) ;;
-    *'state=no-manifest '*) analyzers_nomanifest=$((analyzers_nomanifest + 1)) ;;
-    *) ;;
-  esac
-done <"$ANALYZERS"
+analyzers_ran="${ANALYZER_STATES[ran]:-0}"
+analyzers_skipped="${ANALYZER_STATES[skipped]:-0}"
+analyzers_degraded="${ANALYZER_STATES[degraded]:-0}"
+analyzers_zero="${ANALYZER_STATES['scanned-zero-files']:-0}"
+analyzers_nomanifest="${ANALYZER_STATES['no-manifest']:-0}"
 
 total_t1=0
 total_t2=0
@@ -895,12 +856,15 @@ while IFS="$TAB" read -r e_file e_line e_shape e_analyzer e_root e_symbol e_exce
     t2=0
     t3=0
   fi
-  dc_shape_tier_reply "$e_shape"
-  tier="$DC_TIER"
-  case "$tier" in
-    1) t1=$((t1 + 1)) total_t1=$((total_t1 + 1)) ;;
-    2) t2=$((t2 + 1)) total_t2=$((total_t2 + 1)) ;;
-    *) t3=$((t3 + 1)) total_t3=$((total_t3 + 1)) ;;
+  case "$e_shape" in
+    py-unreachable | go-unused-unexported | unreferenced-symbol)
+      tier=1 t1=$((t1 + 1)) total_t1=$((total_t1 + 1))
+      ;;
+    ts-unused-file | ts-unused-export | ts-unused-type | ts-unused-enum-member | py-unused-symbol | \
+      ts-unreferenced-symbol | unreferenced-file | cs-unreferenced-private | cs-unreferenced-symbol)
+      tier=2 t2=$((t2 + 1)) total_t2=$((total_t2 + 1))
+      ;;
+    *) tier=3 t3=$((t3 + 1)) total_t3=$((total_t3 + 1)) ;;
   esac
   if [[ "$JSON_OUT" == '1' ]]; then
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
@@ -939,9 +903,11 @@ fi
 
 if [[ "$JSON_OUT" == '1' ]]; then
   dc_emit_json "$ANALYZERS_TSV" "$WORK/emitted_tiered.tsv" "$WORK/uncovered.tsv" "$NOTES_TSV" \
-    "$analyzers_ran" "$analyzers_skipped" "$analyzers_degraded" "$analyzers_zero" "$analyzers_nomanifest" \
-    "$covered_n" "$uncovered_n" "$TOTAL_CAND" "$EMITTED" "$DROPPED" "$MAX" \
-    "$files_audited" "$total_t1" "$total_t2" "$total_t3"
+    -v a_ran="$analyzers_ran" -v a_skip="$analyzers_skipped" -v a_deg="$analyzers_degraded" \
+    -v a_zero="$analyzers_zero" -v a_noman="$analyzers_nomanifest" \
+    -v cov_n="$covered_n" -v uncov_n="$uncovered_n" \
+    -v cand_tot="$TOTAL_CAND" -v cand_emit="$EMITTED" -v cand_drop="$DROPPED" -v cand_cap="$MAX" \
+    -v tot_files="$files_audited" -v tot_t1="$total_t1" -v tot_t2="$total_t2" -v tot_t3="$total_t3"
   exit 0
 fi
 

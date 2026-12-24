@@ -20,7 +20,6 @@ HEAD = "a" * 40
 def _entered(
     patches: Iterable[contextlib.AbstractContextManager[object]],
 ) -> Iterator[None]:
-    """Enter every patch in `patches` for the duration of the block."""
     with contextlib.ExitStack() as stack:
         for patch in patches:
             stack.enter_context(patch)
@@ -31,11 +30,6 @@ def _candidate_patches(
     pr: dict[str, object],
     reactions: list[dict[str, str]] | None = None,
 ) -> tuple[contextlib.AbstractContextManager[object], ...]:
-    """The six seams `validate_current_candidate` reads, stubbed.
-
-    Ordered from the outermost read inward, so a caller that wants only the
-    first N (the freshness guard rejects before it reads the rest) can slice.
-    """
     return (
         mock.patch.object(request_review, "view_pr", return_value=pr),
         mock.patch.object(
@@ -183,9 +177,6 @@ class ReviewGateStateTests(unittest.TestCase):
 
 
 class FailingGateIsNotAnEngagementSignalTests(unittest.TestCase):
-    """A failing `<review-gate-context>` never becomes a trigger candidate; it
-    is passed through as its own reported state for the operator to act on."""
-
     def _rollup(self) -> list[dict[str, object]]:
         return [
             {
@@ -278,8 +269,6 @@ class ReviewBotItemTests(unittest.TestCase):
 
 
 class UserTypedReviewerConsumerTests(unittest.TestCase):
-    """Every `is_review_bot_item` consumer honors a declared `User`-typed reviewer."""
-
     def _reviews(self) -> list[dict[str, object]]:
         return [
             {
@@ -559,8 +548,6 @@ class ClassifyReviewRequestTests(unittest.TestCase):
 
 
 class ValidateCurrentCandidateFreshnessTests(unittest.TestCase):
-    """F7: the pre-POST freshness guard must reject a BLOCKED-masked BEHIND head."""
-
     def test_blocked_head_masking_behind_is_rejected(self) -> None:
         pr = {
             "state": "OPEN",
@@ -606,10 +593,6 @@ class ValidateCurrentCandidateFreshnessTests(unittest.TestCase):
 
 
 class ValidateCurrentCandidateReactionScopingTests(unittest.TestCase):
-    """F8 follow-on (Codex P2): the posting guard must apply the same
-    current-head reaction scoping as the state-machine candidate predicate,
-    not gate on the raw `fetch_reaction_signals` result."""
-
     def _pr(self) -> dict[str, object]:
         return {
             "state": "OPEN",

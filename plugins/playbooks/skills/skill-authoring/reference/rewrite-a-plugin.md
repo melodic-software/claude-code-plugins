@@ -98,7 +98,7 @@ passed.
   `git update-index --chmod=+x <file>`.
 - Every file under `evals/fixtures/` must be named by a scaffold, or by a seed script a scaffold
   runs, or the orphaned-fixtures check fails it.
-- Scaffolds and seed scripts pass shellcheck with the repository's rc file.
+- Scaffolds and seed scripts pass ShellCheck with the rc file that the repository's lint uses.
 - The spelling check reads grader regexes too: write `behav(?:ior|iour)`, not a truncated stem.
 - A `file_exists` grader with `exists: false` fails on every run in which the skill runs git,
   because the harness counts git's own index files as created. Use must-not-call `Write` and `Edit`

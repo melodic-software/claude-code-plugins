@@ -1,28 +1,10 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/remediations/Clear-TempFiles.ps1.
-
-.DESCRIPTION
-Pins three safety behaviors of the temp-file remediation:
-
-1. Reparse-point safety. A malicious or misconfigured junction or
-   symlink under %TEMP% can point outside the temp tree (or at
-   critical system paths), so any file or directory carrying the
-   ReparsePoint attribute is skipped instead of scanned through.
-
-2. Age filter: only files older than -AgeDays are eligible; newer
-   files are preserved regardless of location.
-
-3. Locked-file handling: Remove-Item failures don't break the whole
-   remediation -- they're counted and reported.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Remediation 'Clear-TempFiles'
 
-    function New-MockTempFile {
+    function Build-MockTempFile {
         param(
             [Parameter(Mandatory)] [string] $FullName,
             [Parameter(Mandatory)] [datetime] $LastWriteTime,
@@ -54,7 +36,7 @@ Describe 'Clear-TempFiles -- core delete loop' -Tag 'remediation' {
     }
 
     It 'deletes files older than the age cutoff' {
-        $old = New-MockTempFile -FullName 'C:\temp\old.log' `
+        $old = Build-MockTempFile -FullName 'C:\temp\old.log' `
             -LastWriteTime (Get-Date).AddDays(-30) -Length 5000
         Mock Get-ChildItem { @($old) }.GetNewClosure()
 
@@ -66,7 +48,7 @@ Describe 'Clear-TempFiles -- core delete loop' -Tag 'remediation' {
     }
 
     It 'preserves files newer than the age cutoff' {
-        $new = New-MockTempFile -FullName 'C:\temp\recent.log' `
+        $new = Build-MockTempFile -FullName 'C:\temp\recent.log' `
             -LastWriteTime (Get-Date).AddDays(-1) -Length 5000
         Mock Get-ChildItem { @($new) }.GetNewClosure()
 
@@ -85,9 +67,9 @@ Describe 'Clear-TempFiles -- reparse-point safety' -Tag 'remediation' {
     }
 
     It 'skips files marked as reparse points (symlinks)' {
-        $symlink = New-MockTempFile -FullName 'C:\temp\evil-symlink.txt' `
+        $symlink = Build-MockTempFile -FullName 'C:\temp\evil-symlink.txt' `
             -LastWriteTime (Get-Date).AddDays(-30) -Length 1000 -IsReparsePoint
-        $normal = New-MockTempFile -FullName 'C:\temp\normal.log' `
+        $normal = Build-MockTempFile -FullName 'C:\temp\normal.log' `
             -LastWriteTime (Get-Date).AddDays(-30) -Length 2000
         Mock Get-ChildItem { @($symlink, $normal) }.GetNewClosure()
 
@@ -102,6 +84,30 @@ Describe 'Clear-TempFiles -- reparse-point safety' -Tag 'remediation' {
         $result.after.deleted_count | Should -Be $result.after.skipped_reparse
         $result.bytes_freed | Should -Be ($result.after.deleted_count * 2000)
     }
+
+    It 'does not descend a junction, so files behind it are never candidates' {
+        $tempRoot = Join-Path $TestDrive 'temp'
+        $outside = Join-Path $TestDrive 'outside'
+        New-Item -ItemType Directory -Path $tempRoot, $outside | Out-Null
+        foreach ($file in (Join-Path $tempRoot 'inside.log'), (Join-Path $outside 'target.log')) {
+            Set-Content -LiteralPath $file -Value 'x'
+            (Get-Item -LiteralPath $file).LastWriteTime = (Get-Date).AddDays(-30)
+        }
+        New-Item -ItemType Junction -Path (Join-Path $tempRoot 'link') -Target $outside | Out-Null
+        Mock Test-Path { $false }
+        Mock Test-Path { $true } -ParameterFilter { $LiteralPath -eq $env:TEMP }
+        $savedTemp = $env:TEMP
+        try {
+            $env:TEMP = $tempRoot
+            $result = Invoke-ClearTempFilesAsObject
+        } finally {
+            $env:TEMP = $savedTemp
+        }
+
+        Should -Invoke Remove-Item -Times 1 -Exactly
+        Should -Invoke Remove-Item -Times 1 -Exactly -ParameterFilter { $LiteralPath -like '*inside.log' }
+        $result.after.skipped_reparse | Should -Be 1
+    }
 }
 
 Describe 'Clear-TempFiles -- failure handling' -Tag 'remediation' {
@@ -111,9 +117,9 @@ Describe 'Clear-TempFiles -- failure handling' -Tag 'remediation' {
     }
 
     It 'counts locked files separately from successful deletes' {
-        $locked = New-MockTempFile -FullName 'C:\temp\locked.dat' `
+        $locked = Build-MockTempFile -FullName 'C:\temp\locked.dat' `
             -LastWriteTime (Get-Date).AddDays(-30) -Length 500
-        $ok = New-MockTempFile -FullName 'C:\temp\ok.log' `
+        $ok = Build-MockTempFile -FullName 'C:\temp\ok.log' `
             -LastWriteTime (Get-Date).AddDays(-30) -Length 1000
         Mock Get-ChildItem { @($locked, $ok) }.GetNewClosure()
         Mock Remove-Item {

@@ -1,14 +1,4 @@
 # test-scope: plugins/session-flow/scripts/focus.py plugins/session-flow/scripts/plugin_paths.py plugins/session-flow/reference/resume.md
-"""Contract tests for resume_hook.py, the UserPromptSubmit hook that injects the resume
-procedure when a pasted resume prompt starts with its `Read @<handoff file>` directive.
-
-Expected behavior comes from the plan's decision D10 (anchored match on the first line, or on a
-`/goal` paste's directive line; the file must exist; one injection per session through a focus.py
-marker) and from the hook-enablement contract's precedence for `resume_context_enabled`
-(docs/contracts/hook-enablement/README.md, "Precedence"). Every case runs the CLI as a subprocess
-with a temp HOME and plugin data root.
-"""
-
 from __future__ import annotations
 
 import json
@@ -62,7 +52,7 @@ def fire(
         "hook_event_name": "UserPromptSubmit",
         "prompt": prompt,
     }
-    return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    return subprocess.run(
         [sys.executable, "-I", str(SCRIPT), "hook", "UserPromptSubmit"],
         input=json.dumps(payload),
         capture_output=True,
@@ -184,7 +174,7 @@ def test_invalid_user_value_is_named_and_dropped(env, handoff):
 
 
 def test_malformed_payload_exit0(env):
-    result = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    result = subprocess.run(
         [sys.executable, "-I", str(SCRIPT), "hook", "UserPromptSubmit"],
         input="{not json",
         capture_output=True,

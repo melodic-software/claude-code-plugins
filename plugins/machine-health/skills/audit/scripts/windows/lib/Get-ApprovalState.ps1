@@ -1,22 +1,10 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Load the per-user ApprovalState from $StateDir/approvals.json.
-
-.DESCRIPTION
-Fail-safe posture: any error (missing file, permission denied, malformed
-JSON, schema violation) logs a warning and returns defaults (nothing
-approved). A single broken approvals.json must not prevent the rest of
-the audit from running. No other file is read: an approval exists only
-where Set-ApprovalState wrote it.
-#>
-
 . (Join-Path $PSScriptRoot 'Assert-ApprovalState.ps1')
 . (Join-Path $PSScriptRoot 'Read-SharedText.ps1')
 . (Join-Path $PSScriptRoot 'Write-MachineHealthLog.ps1')
 
-function New-DefaultApprovalState {
+function Get-DefaultApprovalState {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param()
@@ -40,23 +28,23 @@ function Get-ApprovalState {
             New-Item -ItemType Directory -Path $StateDir -Force -ErrorAction Stop | Out-Null
         } catch {
             Write-Warning "Get-ApprovalState: unable to create state dir '$StateDir'. $($_.Exception.Message)"
-            return (New-DefaultApprovalState)
+            return (Get-DefaultApprovalState)
         }
     }
 
     $approvalsPath = Join-Path $StateDir 'approvals.json'
-    if (-not (Test-Path -LiteralPath $approvalsPath)) { return (New-DefaultApprovalState) }
+    if (-not (Test-Path -LiteralPath $approvalsPath)) { return (Get-DefaultApprovalState) }
 
     try {
         $raw = Read-SharedText -Path $approvalsPath
-        if ([string]::IsNullOrWhiteSpace($raw)) { return (New-DefaultApprovalState) }
+        if ([string]::IsNullOrWhiteSpace($raw)) { return (Get-DefaultApprovalState) }
         $parsed = $raw | ConvertFrom-Json -ErrorAction Stop
         [void](Assert-ApprovalState $parsed -Because $approvalsPath)
         return $parsed
     } catch {
         Write-Warning "Get-ApprovalState: '$approvalsPath' invalid, using defaults. $($_.Exception.Message)"
         Write-MachineHealthLog -LogPath $LogPath -Message "approvals_invalid $approvalsPath $($_.Exception.Message)"
-        return (New-DefaultApprovalState)
+        return (Get-DefaultApprovalState)
     }
 }
 
@@ -82,7 +70,10 @@ function Get-ReviewedCheckId {
     $prop = $State.PSObject.Properties['reviewed_checks']
     if ($null -eq $prop -or $null -eq $prop.Value) { return [string[]]@() }
     return [string[]]@($prop.Value.PSObject.Properties |
-            Where-Object { $_.Value -and $_.Value.PSObject.Properties['reviewed'] -and $_.Value.reviewed -is [bool] -and $_.Value.reviewed } |
+            Where-Object {
+                $_.Value -and $_.Value.PSObject.Properties['reviewed'] -and $_.Value.reviewed -is [bool] -and
+                $_.Value.reviewed
+            } |
             ForEach-Object { $_.Name })
 }
 

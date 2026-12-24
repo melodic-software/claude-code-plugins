@@ -1,10 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/lib/Get-WingetLockedPackage.ps1: which winget
-packages a pin or a version lock holds.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Get-WingetLockedPackage.ps1'
@@ -17,9 +12,9 @@ BeforeAll {
         'PowerShell               Microsoft.PowerShell   7.7.1.0  winget  Gating    7.7.*'
     ) -join "`r`n"
 
-    function New-NativeResult {
-        param([string] $Status = 'Ok', [string] $Output = '', $ExitCode = 0, [string] $ErrorText = $null)
-        [pscustomobject]@{ status = $Status; source = 'winget'; exit_code = $ExitCode; output = $Output; error = $ErrorText }
+    function Build-NativeResult {
+        param([string] $Status = 'Ok', [string] $Output = '', $ExitCode = 0)
+        [pscustomobject]@{ status = $Status; source = 'winget'; exit_code = $ExitCode; output = $Output; error = $null }
     }
 }
 
@@ -88,7 +83,9 @@ Describe 'Test-AtOrPastLock' -Tag 'lib' {
 
 Describe 'Get-WingetLockedPackage' -Tag 'lib' {
     It 'holds every pinned id with no lock version, and lists pins with separate argv entries' {
-        Mock Invoke-NativeCommand { New-NativeResult -Output $script:PinTable } -ParameterFilter { $Name -eq 'winget' }
+        Mock Invoke-NativeCommand { Build-NativeResult -Output $script:PinTable } -ParameterFilter {
+            $Name -eq 'winget'
+        }
 
         $state = Get-WingetLockedPackage -LockFile @()
         $state.errors.Count | Should -Be 0
@@ -102,7 +99,7 @@ Describe 'Get-WingetLockedPackage' -Tag 'lib' {
     }
 
     It 'reads locked rows from each outcome file that exists and skips the missing one' {
-        Mock Invoke-NativeCommand { New-NativeResult -Output 'There are no pins configured.' }
+        Mock Invoke-NativeCommand { Build-NativeResult -Output 'There are no pins configured.' }
         $file = Join-Path $TestDrive 'user-packages.json'
         Set-Content -LiteralPath $file -Value (@{
                 schema   = 1
@@ -120,7 +117,9 @@ Describe 'Get-WingetLockedPackage' -Tag 'lib' {
     }
 
     It 'keeps a file lock alongside a Gating pin on the same id' {
-        Mock Invoke-NativeCommand { New-NativeResult -Output $script:PinTable } -ParameterFilter { $Name -eq 'winget' }
+        Mock Invoke-NativeCommand { Build-NativeResult -Output $script:PinTable } -ParameterFilter {
+            $Name -eq 'winget'
+        }
         $file = Join-Path $TestDrive 'gated-packages.json'
         Set-Content -LiteralPath $file -Value (@{
                 packages = @(@{ id = 'Microsoft.PowerShell'; lock = '7.7.1' })
@@ -135,7 +134,7 @@ Describe 'Get-WingetLockedPackage' -Tag 'lib' {
     }
 
     It 'names an unreadable outcome file and a failed pin list in errors' {
-        Mock Invoke-NativeCommand { New-NativeResult -Status 'NonZero' -ExitCode 5 }
+        Mock Invoke-NativeCommand { Build-NativeResult -Status 'NonZero' -ExitCode 5 }
         $file = Join-Path $TestDrive 'machine-packages.json'
         Set-Content -LiteralPath $file -Value '{ not json'
 
@@ -147,7 +146,7 @@ Describe 'Get-WingetLockedPackage' -Tag 'lib' {
     }
 
     It 'treats an absent winget as no pins, not an error' {
-        Mock Invoke-NativeCommand { New-NativeResult -Status 'Absent' -ExitCode $null }
+        Mock Invoke-NativeCommand { Build-NativeResult -Status 'Absent' -ExitCode $null }
 
         $state = Get-WingetLockedPackage -LockFile @()
         $state.errors.Count | Should -Be 0
@@ -162,20 +161,25 @@ Describe 'Get-WingetLockBasis' -Tag 'lib' {
             'microsoft.powershell' = @{ basis = 'winget pin (Gating 7.7.*)'; lock = $null; gate = '7.7.*' }
             'github.cli'           = @{ basis = 'lock 2.106.1 in user-packages.json'; lock = '2.106.1'; gate = $null }
         }
+
+        function Get-Basis {
+            param([hashtable] $Upgrade, [hashtable] $Locked = $script:Locked)
+            Get-WingetLockBasis -Upgrade ([pscustomobject]$Upgrade) -Locked $Locked
+        }
     }
 
     It 'holds a pinned package at any installed version' {
-        $basis = Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'Docker.DockerDesktop'; current_version = '1.0' }) -Locked $script:Locked
+        $basis = Get-Basis @{ id = 'Docker.DockerDesktop'; current_version = '1.0' }
         $basis | Should -Be 'winget pin (Pinning)'
     }
 
     It 'does not hold an upgrade a Gating pin allows' {
-        $basis = Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'Microsoft.PowerShell'; current_version = '7.7.1'; available_version = '7.7.2' }) -Locked $script:Locked
+        $basis = Get-Basis @{ id = 'Microsoft.PowerShell'; current_version = '7.7.1'; available_version = '7.7.2' }
         $basis | Should -BeNullOrEmpty
     }
 
     It 'holds an upgrade outside a Gating pin''s range' {
-        $basis = Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'Microsoft.PowerShell'; current_version = '7.7.1'; available_version = '7.8.0' }) -Locked $script:Locked
+        $basis = Get-Basis @{ id = 'Microsoft.PowerShell'; current_version = '7.7.1'; available_version = '7.8.0' }
         $basis | Should -Be 'winget pin (Gating 7.7.*)'
     }
 
@@ -186,26 +190,35 @@ Describe 'Get-WingetLockBasis' -Tag 'lib' {
                 lock = '7.7.1'; lock_basis = 'lock 7.7.1 in user-packages.json'
             }
         }
-        $atLock = Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'Microsoft.PowerShell'; current_version = '7.7.1'; available_version = '7.7.2' }) -Locked $locked
+        $atLock = Get-Basis @{ id = 'Microsoft.PowerShell'; current_version = '7.7.1'; available_version = '7.7.2' } `
+            -Locked $locked
         $atLock | Should -Be 'lock 7.7.1 in user-packages.json'
-        $belowLock = Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'Microsoft.PowerShell'; current_version = '7.7.0'; available_version = '7.7.2' }) -Locked $locked
+        $belowLock = Get-Basis @{
+            id                = 'Microsoft.PowerShell'
+            current_version   = '7.7.0'
+            available_version = '7.7.2'
+        } -Locked $locked
         $belowLock | Should -BeNullOrEmpty
-        $outsideGate = Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'Microsoft.PowerShell'; current_version = '7.7.0'; available_version = '7.8.0' }) -Locked $locked
+        $outsideGate = Get-Basis @{
+            id                = 'Microsoft.PowerShell'
+            current_version   = '7.7.0'
+            available_version = '7.8.0'
+        } -Locked $locked
         $outsideGate | Should -Be 'winget pin (Gating 7.7.*)'
     }
 
     It 'holds a locked package at its lock' {
-        $basis = Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'GitHub.cli'; current_version = '2.106.1' }) -Locked $script:Locked
+        $basis = Get-Basis @{ id = 'GitHub.cli'; current_version = '2.106.1' }
         $basis | Should -Be 'lock 2.106.1 in user-packages.json'
     }
 
     It 'does not hold a locked package still below its lock' {
-        $basis = Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'GitHub.cli'; current_version = '2.105.0' }) -Locked $script:Locked
+        $basis = Get-Basis @{ id = 'GitHub.cli'; current_version = '2.105.0' }
         $basis | Should -BeNullOrEmpty
     }
 
     It 'does not hold a package with no pin or lock' {
-        $basis = Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'Git.Git'; current_version = '2.45.1' }) -Locked $script:Locked
+        $basis = Get-Basis @{ id = 'Git.Git'; current_version = '2.45.1' }
         $basis | Should -BeNullOrEmpty
     }
 }

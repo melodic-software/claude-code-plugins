@@ -23,9 +23,8 @@ if [[ $# -lt 1 ]]; then
   exit 2
 fi
 
-_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-_ARCH_LIB="$(cd "${_sd%/*/*/*}/lib" && pwd)"
-unset _sd
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+_ARCH_LIB="$(cd "${SCRIPT_DIR%/*/*/*}/lib" && pwd)"
 # shellcheck source=plugins/architecture/lib/dotnet-references.sh
 source "$_ARCH_LIB/dotnet-references.sh"
 # shellcheck source=plugins/architecture/lib/github-remote.sh
@@ -78,7 +77,7 @@ find_first() {
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
     base="${line##*/}"
-    # shellcheck disable=SC2254
+    # shellcheck disable=SC2254 # false-positive: the right side is a glob pattern
     case "$base" in
       $pattern)
         [[ -n "$first_hit" ]] || first_hit="$line"
@@ -103,7 +102,7 @@ find_all() {
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
     base="${line##*/}"
-    # shellcheck disable=SC2254  # deliberate glob, as in find_first above
+    # shellcheck disable=SC2254 # false-positive: the right side is a glob pattern
     case "$base" in
       $pattern) printf '%s\n' "$line" ;;
       *) ;;
@@ -180,47 +179,7 @@ codeowners_default() {
 }
 
 json_object_keys() {
-  awk -v want="$2" '
-    { buf = buf $0 "\n" }
-    END {
-      n = length(buf)
-      depth = 0; instr = 0; esc = 0
-      expectkey = 0; collecting = 0; key = ""; target = 0; done = 0
-      for (i = 1; i <= n; i++) {
-        c = substr(buf, i, 1)
-        if (instr) {
-          if (esc) { esc = 0 }
-          else if (c == "\\") { esc = 1 }
-          else if (c == "\"") {
-            instr = 0
-            if (collecting) {
-              collecting = 0
-              # The last key seen at this depth names the value about to open.
-              keyat[depth] = key
-              if (target != 0 && depth == target) print key
-            }
-          } else if (collecting) { key = key c }
-          continue
-        }
-        if (c == "\"") {
-          instr = 1
-          if (expectkey) { collecting = 1; key = "" }
-        } else if (c == "{") {
-          depth++; isobj[depth] = 1; expectkey = 1
-          if (!done && target == 0 && depth == 2 && keyat[1] == want) target = 2
-        } else if (c == "[") {
-          depth++; isobj[depth] = 0; expectkey = 0
-        } else if (c == "}" || c == "]") {
-          if (target != 0 && depth == target) { target = 0; done = 1 }
-          depth--; expectkey = 0
-        } else if (c == ":") {
-          expectkey = 0
-        } else if (c == ",") {
-          expectkey = (depth >= 1 && isobj[depth] == 1) ? 1 : 0
-        }
-      }
-    }
-  ' "$1"
+  awk -v want="$2" -f "$SCRIPT_DIR/json-object-keys.awk" "$1"
 }
 
 toml_table_keys() {
@@ -295,37 +254,7 @@ effective_scope() {
 }
 
 pyproject_group_names() {
-  awk '
-    { sub(/\r$/, "") }
-    /^[[:space:]]*\[/ && !grab {
-      sec = $0; sub(/^[[:space:]]*\[/, "", sec); sub(/\].*$/, "", sec)
-      insec = (sec == "dependency-groups"); next
-    }
-    !insec { next }
-    {
-      line = $0
-      sub(/#.*$/, "", line)
-      if (!grab) {
-        if (line !~ /=/) next
-        sub(/^[^=]*=/, "", line)
-        depth = 0
-        grab = 1
-      }
-      buf = buf line
-      depth += gsub(/\[/, "[", line) - gsub(/\]/, "]", line)
-      if (depth <= 0) grab = 0
-    }
-    END {
-      gsub(/\{[^}]*\}/, "", buf)
-      while (match(buf, /"[^"]*"/)) {
-        s = substr(buf, RSTART + 1, RLENGTH - 2)
-        sub(/[[<>=!~;[].*$/, "", s)
-        gsub(/[[:space:]]/, "", s)
-        if (s != "") print s
-        buf = substr(buf, RSTART + RLENGTH)
-      }
-    }
-  ' "$1"
+  awk -f "$SCRIPT_DIR/dependency-group-names.awk" "$1"
 }
 
 pyproject_scope() {

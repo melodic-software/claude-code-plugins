@@ -4,7 +4,7 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 # shellcheck source=./version.sh
 . "$SCRIPT_DIR/version.sh"
@@ -25,7 +25,6 @@ assert_eq "the comparison is numeric, not lexical" "0" "$(status_of ip_ver_gt 2.
 assert_eq "a newer minor beats a larger third component" "0" "$(status_of ip_ver_gt 2.2.0 2.1.999)"
 assert_eq "a leading zero is decimal, not octal" "0" "$(status_of ip_ver_ge 2.1.09 2.1.8)"
 assert_eq "a missing component counts as 0" "0" "$(status_of ip_ver_ge 2.1 2.1.0)"
-# shellcheck disable=SC2016 # the payload must reach the comparator unexpanded
 payload='1+a[$(touch "$TMP/ran")]'
 assert_eq "a non-numeric component returns 2" "2" "$(status_of ip_ver_ge "2.1.$payload" 2.1.0)"
 assert_eq "and is not evaluated as arithmetic" "absent" \

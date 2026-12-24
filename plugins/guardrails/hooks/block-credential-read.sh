@@ -197,4 +197,15 @@ interpreter_reads() {
 }
 
 match_shapes
+
+if [[ -n "${HOOK_BPS_ZSH_FOR:-}" && "$COMMAND" == "$HOOK_BPS_ZSH_FOR" ]]; then
+  _bcr_zsh_mark='\$\{#?[^A-Za-z0-9_#!?@*$}-]|\$\{#?\$[{(]|\$[=^~+]'
+  [[ -n "$HOOK_BPS_ZSH_AS" || ! "${COMMAND//$'\\\n'/}" =~ $_bcr_zsh_mark ]] ||
+    hook::bash_parse_segments_shfmt "$COMMAND" : 1 || :
+  if [[ -n "$HOOK_BPS_ZSH_AS" ]]; then
+    COMMAND=$HOOK_BPS_ZSH_AS
+    SUBJECT="${COMMAND,,}"
+    match_shapes
+  fi
+fi
 exit 0

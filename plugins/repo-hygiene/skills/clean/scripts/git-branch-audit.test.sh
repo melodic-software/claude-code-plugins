@@ -69,19 +69,21 @@ assert_not_contains "no deletion" "$out" "Deleted:"
 
 assert_not_contains "no placeholder owner/repo" "$out" "{owner}"
 
-if command -v jq >/dev/null 2>&1; then
-  fake_bin="$TEST_TMPDIR/fake-bin"
-  mkdir -p "$fake_bin"
-  cat >"$fake_bin/gh" <<'FAKEGH'
+write_pr_list_gh() {
+  mkdir -p "$1"
+  cat >"$1/gh" <<GH
 #!/usr/bin/env bash
-case "$*" in
-  *pr\ list*)
-    printf '%s\n' '[{"headRefName":"feat/closed","state":"CLOSED","number":99,"headRefOid":"abc"}]'
-    ;;
+case "\$*" in
+  *pr\ list*) printf '%s\n' '$2' ;;
   *) exit 1 ;;
 esac
-FAKEGH
-  chmod +x "$fake_bin/gh"
+GH
+  chmod +x "$1/gh"
+}
+
+if command -v jq >/dev/null 2>&1; then
+  fake_bin="$TEST_TMPDIR/fake-bin"
+  write_pr_list_gh "$fake_bin" '[{"headRefName":"feat/closed","state":"CLOSED","number":99,"headRefOid":"abc"}]'
   git -C "$TEST_TMPDIR/repo" checkout -b feat/closed >/dev/null 2>&1 || true
   git -C "$TEST_TMPDIR/repo" checkout main >/dev/null 2>&1 || git -C "$TEST_TMPDIR/repo" checkout -b main >/dev/null 2>&1
   closed_out="$(PATH="$fake_bin:$PATH" GIT_DIR="$TEST_TMPDIR/repo/.git" GIT_WORK_TREE="$TEST_TMPDIR/repo" bash -c "cd '$TEST_TMPDIR/repo' && bash '$AUDIT'")"
@@ -100,29 +102,13 @@ FAKEGH
   assert_file_absent "a live GitHub cool-down: the default-branch and PR-map reads go through lib/gh.sh and gh is not called" "$TEST_TMPDIR/cool/gh-called"
 
   empty_bin="$TEST_TMPDIR/empty-pr-bin"
-  mkdir -p "$empty_bin"
-  cat >"$empty_bin/gh" <<'EMPTYGH'
-#!/usr/bin/env bash
-case "$*" in
-  *pr\ list*) printf '%s\n' '[]' ;;
-  *) exit 1 ;;
-esac
-EMPTYGH
-  chmod +x "$empty_bin/gh"
+  write_pr_list_gh "$empty_bin" '[]'
   empty_pr_out="$(PATH="$empty_bin:$PATH" GIT_DIR="$TEST_TMPDIR/repo/.git" GIT_WORK_TREE="$TEST_TMPDIR/repo" bash -c "cd '$TEST_TMPDIR/repo' && bash '$AUDIT'")"
   assert_contains "a repo with no PRs reports a real count" "$empty_pr_out" "PRCount: 0"
   assert_not_contains "a repo with no PRs is not called unavailable" "$empty_pr_out" "PRDataUnavailable:"
 
   junk_bin="$TEST_TMPDIR/junk-pr-bin"
-  mkdir -p "$junk_bin"
-  cat >"$junk_bin/gh" <<'JUNKGH'
-#!/usr/bin/env bash
-case "$*" in
-  *pr\ list*) printf '%s\n' 'not json at all' ;;
-  *) exit 1 ;;
-esac
-JUNKGH
-  chmod +x "$junk_bin/gh"
+  write_pr_list_gh "$junk_bin" 'not json at all'
   junk_out="$(PATH="$junk_bin:$PATH" GIT_DIR="$TEST_TMPDIR/repo/.git" GIT_WORK_TREE="$TEST_TMPDIR/repo" bash -c "cd '$TEST_TMPDIR/repo' && bash '$AUDIT'")"
   assert_contains "unparsable gh output is unavailable" "$junk_out" "PRDataUnavailable:"
   assert_not_contains "unparsable gh output fabricates no count" "$junk_out" "PRCount:"
@@ -143,6 +129,8 @@ JUNKGH
   )"
   assert_contains "unwritable TMPDIR is unavailable" "$mapfail_out" "PRDataUnavailable:"
   assert_not_contains "unwritable TMPDIR reports no count" "$mapfail_out" "PRCount:"
+else
+  skip_case "PR-map cases need jq"
 fi
 
 FAILGH_BIN="$TEST_TMPDIR/failgh-bin"
@@ -190,7 +178,7 @@ git -C "$NU_REPO" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
 git -C "$NU_REPO" checkout -q -b feat/never-pushed
 echo b >"$NU_REPO/b"
 git -C "$NU_REPO" add b
-git -C "$NU_REPO" commit -qm b
+git -C "$NU_REPO" commit -qm "explain [origin/x: gone] in the output"
 git -C "$NU_REPO" checkout -q main
 nu_out="$(PATH="$STUB_BIN:$PATH" bash -c "cd '$NU_REPO' && bash '$AUDIT'")"
 check_facts "no-upstream repo" "$NU_REPO" "$nu_out"
@@ -1219,7 +1207,7 @@ build_audit_fixture() {
       [[ " $s " == *" $j "* ]] || s+=" $j"
     done
     fx_now
-    # shellcheck disable=SC2086
+    # shellcheck disable=SC2086  # false-positive: the options are separate words
     fx_commit "rd$i" "$NOWTS" $s
   done
   for ((k = 1; k <= 24; k++)); do
@@ -1327,19 +1315,15 @@ else
   skip_case "big fixture tallies need jq"
 fi
 
-assert_contains "ambiguous short name: no tip, loss undetermined" "$big_out" "Branch: heads/v1
-Tip: unresolved
-Tier: REVIEW
-Age days: 0
-PR: none
-Unpushed: no upstream (no origin/main to compare)
-Loss: undetermined (tip unresolved)"
+assert_contains "a branch that shares a tag's name is reported by its own name and tip" "$big_out" "Branch: v1
+Tip: $(git -C "$FIXTURES/big/repo" rev-parse refs/heads/v1)
+Tier: REVIEW"
 unresolved="$(grep -c '^Tip: unresolved$' <<<"$big_out")"
 capture_rows="$(awk -F'\t' 'NF == 10 && $2 ~ /^[0-9a-f]+$/ && length($2) >= 40 { n++ } END { print n + 0 }' "$FIXTURES/big.tsv")"
-if [[ "$unresolved" == 3 && "$capture_rows" == $((big_heads - 3)) ]]; then
-  pass "ambiguous short names: 3 unresolved tips, and they alone have no capture row"
+if [[ "$unresolved" == 0 && "$capture_rows" == "$big_heads" ]]; then
+  pass "big fixture: every branch has a tip and a capture row"
 else
-  fail "ambiguous short names: 3 unresolved tips, and they alone have no capture row" "3 and $((big_heads - 3))" "$unresolved and $capture_rows"
+  fail "big fixture: every branch has a tip and a capture row" "0 and $big_heads" "$unresolved and $capture_rows"
 fi
 assert_contains "an upstream that exists but is no commit is still an upstream" "$(awk '/^Branch: feat\/nc$/ { p = 1 } p { print } /^Reason: / { if (p) exit }' <<<"$big_out")" "ahead of origin/feat/nc"
 
@@ -1571,7 +1555,7 @@ assert_contains "--capture-file with one repo is honored" "$one_cap_out" "TipCap
 
 for bad in "--repo" "--repos-from" "--skip two" "--repos-from $FL/no-such-list.txt"; do
   rc=0
-  # shellcheck disable=SC2086
+  # shellcheck disable=SC2086  # false-positive: the options are separate words
   PATH="$FL_BIN:$PATH" bash "$AUDIT" $bad >/dev/null 2>&1 || rc=$?
   assert_exit "usage error exits 2: $bad" 2 "$rc"
 done

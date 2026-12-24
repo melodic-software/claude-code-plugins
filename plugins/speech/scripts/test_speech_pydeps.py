@@ -1,6 +1,7 @@
 # test-scope: plugins/speech/skills/*/SKILL.md plugins/speech/scripts/* plugins/speech/hooks/*.sh
 import base64
 import contextlib
+import functools
 import hashlib
 import importlib.util
 import io
@@ -61,6 +62,7 @@ def lock_text(digest):
     return f"{NAME}=={VERSION} \\\n    --hash=sha256:{digest}\n"
 
 
+@functools.cache
 def have_pip():
     return (
         subprocess.run(
@@ -94,13 +96,15 @@ class OnDemandInstall(unittest.TestCase):
     def pydeps(
         self, action: str, *args: str, env: dict[str, str] | None = None
     ) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(  # noqa: S603
+        return subprocess.run(
             [
                 sys.executable,
                 str(SCRIPT),
                 action,
                 "--requirements",
                 str(self.lock),
+                "--data-dir",
+                str(self.data),
                 *args,
             ],
             capture_output=True,
@@ -108,15 +112,16 @@ class OnDemandInstall(unittest.TestCase):
             env=env or self.env,
         )
 
-    def installs(self):
-        return (
-            sorted(p.name for p in (self.data / "python").glob("*"))
-            if (self.data / "python").is_dir()
-            else []
+    def bump_lock(self) -> None:
+        self.lock.write_text(
+            self.lock.read_text(encoding="utf-8") + "# bumped\n", encoding="utf-8"
         )
 
+    def installs(self):
+        return sorted(p.name for p in (self.data / "python").glob("*"))
+
     def test_first_install_then_run_against_it(self):
-        r = self.pydeps("install", "--data-dir", str(self.data))
+        r = self.pydeps("install")
         self.assertEqual((r.returncode, r.stdout.strip()), (0, "installed"), r.stderr)
         self.assertEqual(len(self.installs()), 1)
         script = self.tmp / "use.py"
@@ -126,8 +131,6 @@ class OnDemandInstall(unittest.TestCase):
         )
         r = self.pydeps(
             "run",
-            "--data-dir",
-            str(self.data),
             "--",
             str(script),
             env={**self.env, "PYTHONPATH": ""},
@@ -136,7 +139,7 @@ class OnDemandInstall(unittest.TestCase):
 
     def test_second_session_is_a_no_op(self):
         self.assertEqual(
-            self.pydeps("install", "--data-dir", str(self.data)).stdout.strip(),
+            self.pydeps("install").stdout.strip(),
             "installed",
         )
         before = self.installs()
@@ -144,19 +147,15 @@ class OnDemandInstall(unittest.TestCase):
         empty.mkdir()
         r = self.pydeps(
             "install",
-            "--data-dir",
-            str(self.data),
             env={**self.env, "PIP_FIND_LINKS": str(empty)},
         )
         self.assertEqual((r.returncode, r.stdout.strip()), (0, "ready"), r.stderr)
         self.assertEqual(self.installs(), before)
 
     def test_changed_lock_installs_beside_the_old_set(self):
-        self.pydeps("install", "--data-dir", str(self.data))
-        self.lock.write_text(
-            self.lock.read_text(encoding="utf-8") + "# bumped\n", encoding="utf-8"
-        )
-        r = self.pydeps("install", "--data-dir", str(self.data))
+        self.pydeps("install")
+        self.bump_lock()
+        r = self.pydeps("install")
         self.assertEqual(r.stdout.strip(), "installed", r.stderr)
         self.assertEqual(len(self.installs()), 2)
 
@@ -166,7 +165,7 @@ class OnDemandInstall(unittest.TestCase):
             os.utime(p, (when, when))
 
     def test_an_install_removes_sibling_sets_unused_for_over_a_week(self):
-        self.pydeps("install", "--data-dir", str(self.data))
+        self.pydeps("install")
         (old,) = self.installs()
         self.age(self.data / "python" / old, 30)
         tag = sys.implementation.cache_tag
@@ -180,10 +179,8 @@ class OnDemandInstall(unittest.TestCase):
         (stale / ".pydeps-used").touch()
         for d in (stale, dead_partial, unmarked, unrelated):
             self.age(d, 30)
-        self.lock.write_text(
-            self.lock.read_text(encoding="utf-8") + "# bumped\n", encoding="utf-8"
-        )
-        r = self.pydeps("install", "--data-dir", str(self.data))
+        self.bump_lock()
+        r = self.pydeps("install")
         self.assertEqual((r.returncode, r.stdout.strip()), (0, "installed"), r.stderr)
         left = set(self.installs())
         self.assertNotIn(old, left, "the set unused for 30 days should be removed")
@@ -203,17 +200,15 @@ class OnDemandInstall(unittest.TestCase):
         self.assertEqual(len(left), 4, left)
 
     def test_a_run_keeps_its_set_from_being_removed(self):
-        self.pydeps("install", "--data-dir", str(self.data))
+        self.pydeps("install")
         (old,) = self.installs()
         self.age(self.data / "python" / old, 30)
         script = self.tmp / "use.py"
         script.write_text("import numpy\n", encoding="utf-8")
-        r = self.pydeps("run", "--data-dir", str(self.data), "--", str(script))
+        r = self.pydeps("run", "--", str(script))
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.lock.write_text(
-            self.lock.read_text(encoding="utf-8") + "# bumped\n", encoding="utf-8"
-        )
-        self.pydeps("install", "--data-dir", str(self.data))
+        self.bump_lock()
+        self.pydeps("install")
         self.assertIn(old, self.installs(), "a set a run just used should stay")
         self.assertEqual(len(self.installs()), 2)
 
@@ -239,7 +234,7 @@ class OnDemandInstall(unittest.TestCase):
         self,
     ):
         self.lock.write_text(lock_text("0" * 64), encoding="utf-8")
-        r = self.pydeps("install", "--data-dir", str(self.data))
+        r = self.pydeps("install")
         self.assertEqual(r.returncode, 1)
         self.assertIn("speech: pip install --require-hashes failed", r.stderr)
         self.assertRegex(
@@ -249,21 +244,21 @@ class OnDemandInstall(unittest.TestCase):
 
     def test_a_lock_without_hashes_is_refused(self):
         self.lock.write_text(f"{NAME}=={VERSION}\n", encoding="utf-8")
-        r = self.pydeps("install", "--data-dir", str(self.data))
+        r = self.pydeps("install")
         self.assertEqual(r.returncode, 1)
         self.assertEqual(self.installs(), [])
 
     def test_a_set_that_stops_loading_is_rebuilt(self):
-        self.pydeps("install", "--data-dir", str(self.data))
+        self.pydeps("install")
         (installed,) = (self.data / "python").glob("*")
         (installed / "onnxruntime" / "__init__.py").write_text(
             'raise ImportError("broken")\n', encoding="utf-8"
         )
-        r = self.pydeps("install", "--data-dir", str(self.data))
+        r = self.pydeps("install")
         self.assertEqual((r.returncode, r.stdout.strip()), (0, "installed"), r.stderr)
 
     def test_ambient_packages_do_not_satisfy_the_probe(self):
-        self.pydeps("install", "--data-dir", str(self.data))
+        self.pydeps("install")
         (installed,) = (self.data / "python").glob("*")
         shutil.rmtree(installed / "onnxruntime")
         ambient = self.tmp / "ambient"
@@ -272,8 +267,6 @@ class OnDemandInstall(unittest.TestCase):
             (ambient / name / "__init__.py").write_text("", encoding="utf-8")
         r = self.pydeps(
             "install",
-            "--data-dir",
-            str(self.data),
             env={**self.env, "PYTHONPATH": str(ambient)},
         )
         self.assertEqual((r.returncode, r.stdout.strip()), (0, "installed"), r.stderr)
@@ -281,7 +274,7 @@ class OnDemandInstall(unittest.TestCase):
     def test_run_never_installs(self):
         script = self.tmp / "use.py"
         script.write_text('print("ran")\n', encoding="utf-8")
-        r = self.pydeps("run", "--data-dir", str(self.data), "--", str(script))
+        r = self.pydeps("run", "--", str(script))
         self.assertEqual(r.returncode, 2)
         self.assertIn("install_python_deps_enabled", r.stderr)
         self.assertRegex(r.stderr, r"'?install'? '?--data-dir")
@@ -289,15 +282,15 @@ class OnDemandInstall(unittest.TestCase):
         self.assertEqual(self.installs(), [])
 
     def test_check_reports_the_install_and_never_installs(self):
-        r = self.pydeps("check", "--data-dir", str(self.data))
+        r = self.pydeps("check")
         self.assertEqual(r.returncode, 1)
         self.assertRegex(
             r.stdout,
             r"(?m)^FAIL  Python packages  not installed .*'?install'? '?--data-dir",
         )
         self.assertEqual(self.installs(), [])
-        self.pydeps("install", "--data-dir", str(self.data))
-        r = self.pydeps("check", "--data-dir", str(self.data))
+        self.pydeps("install")
+        r = self.pydeps("check")
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertRegex(r.stdout, r"(?m)^PASS  Python packages  ")
 
@@ -312,9 +305,7 @@ class DataDir(unittest.TestCase):
                 "CLAUDE_CONFIG_DIR": str(config),
                 "CLAUDE_PLUGIN_DATA": str(config / "plugins/data/other-market"),
             }
-            old = {k: os.environ.get(k) for k in env}
-            os.environ.update(env)
-            try:
+            with mock.patch.dict(os.environ, env):
                 self.assertEqual(pydeps.data_dir("/explicit"), Path("/explicit"))
                 self.assertEqual(
                     pydeps.data_dir("${CLAUDE_PLUGIN_DATA}"),
@@ -326,22 +317,13 @@ class DataDir(unittest.TestCase):
                 self.assertEqual(
                     pydeps.data_dir(None), config / "plugins/data/speech-elsewhere"
                 )
-            finally:
-                for k, v in old.items():
-                    os.environ.pop(k, None) if v is None else os.environ.__setitem__(
-                        k, v
-                    )
 
 
 class RepairLine(unittest.TestCase):
     def test_on_windows_it_is_a_powershell_5_1_command(self):
         pydeps = load_pydeps()
-        real = sys.platform
-        sys.platform = "win32"
-        try:
+        with mock.patch.object(sys, "platform", "win32"):
             line = pydeps.repair_line("D:\\data\\o'brien\\data")
-        finally:
-            sys.platform = real
         self.assertTrue(line.startswith("& '"), line)
         self.assertTrue(line.endswith("'--data-dir' 'D:\\data\\o''brien\\data'"), line)
         self.assertNotIn("&&", line)
@@ -362,7 +344,7 @@ class Launcher(unittest.TestCase):
                 f.chmod(0o755)
             code = 'import sys, pydeps; pydeps.MIN_PYTHON = (99, 0); sys.exit(pydeps.main(["run", "--", "x.py"]))'
             env = {**os.environ, "PATH": f"{fake}{os.pathsep}/usr/bin{os.pathsep}/bin"}
-            r = subprocess.run(  # noqa: S603
+            r = subprocess.run(
                 [sys.executable, "-c", code],
                 cwd=HERE,
                 env=env,
@@ -377,8 +359,6 @@ class Launcher(unittest.TestCase):
 
 
 class NoRuntimeFetch(unittest.TestCase):
-    """Nothing the skills or scripts run fetches a package; the install hook, through pydeps.py, is the only fetch."""
-
     FETCH = re.compile(
         r"\buv\s+(run|pip|tool|sync)\b|\buvx\b|\bpip3?\s+install\b|-m\s+pip\b|--with-requirements"
     )
@@ -409,9 +389,6 @@ class NoRuntimeFetch(unittest.TestCase):
     "needs a POSIX Python 3.12 or later with pip: the PATH candidate is a symlink",
 )
 class ReadyStamp(unittest.TestCase):
-    """The ready stamp lets the SessionStart hook skip starting Python. Only an install through an interpreter the
-    hook can see on PATH writes it; a run or check that finds the set broken drops it."""
-
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -433,8 +410,7 @@ class ReadyStamp(unittest.TestCase):
         self.pydeps = load_pydeps()
 
     def install_as(self, chosen):
-        """pydeps.py install in the plugin copy, as the child handed over to `chosen`, with only self.bin on PATH."""
-        r = subprocess.run(  # noqa: S603
+        r = subprocess.run(
             [
                 sys.executable,
                 str(self.root / "scripts" / "pydeps.py"),

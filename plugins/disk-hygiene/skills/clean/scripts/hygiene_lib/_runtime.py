@@ -1,5 +1,3 @@
-"""Runtime facade binding so monkeypatches on ``hygiene`` reach slice modules."""
-
 from __future__ import annotations
 
 import contextlib
@@ -16,8 +14,6 @@ _active_facade: contextvars.ContextVar[dict[str, Any] | None] = contextvars.Cont
 
 
 class EngineFacadeProxy:
-    """Resolve engine symbols through the active ``hygiene`` facade when present."""
-
     def __init__(self) -> None:
         self._namespace: dict[str, Any] = {}
 
@@ -73,7 +69,6 @@ def _bind_callable(
 
 
 def bind_facade(namespace: dict[str, Any]) -> None:
-    """Bind ``namespace`` and scope every exported function to its owning module."""
     engine.bind(namespace)
     skip = {"bind_facade", "activate_facade", "build_public_exports"}
     for name, value in list(namespace.items()):

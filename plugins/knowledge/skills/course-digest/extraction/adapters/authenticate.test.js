@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { authenticate as authenticateDometrain } from "./dometrain.js";
 import { authenticate as authenticateTeachable } from "./teachable.js";
 
-/** Page stand-in on which the player is present and both load waits reject. */
 function makeAuthenticatedPage() {
   const calls = [];
   const record =

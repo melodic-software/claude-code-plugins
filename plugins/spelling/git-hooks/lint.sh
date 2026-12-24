@@ -1,12 +1,11 @@
 #!/bin/sh
-# POSIX sh until check-lib.sh, sourced first, has it running under bash.
 # shellcheck shell=bash
 case "$0" in
   */*) here="${0%/*}" ;;
   *) here=. ;;
 esac
 lib="$here/check-lib.sh"
-# shellcheck disable=SC2292 # still POSIX sh: no [[ ]]
+# shellcheck disable=SC2292 # outside-limit: POSIX sh reads this line before bash runs it, so no [[ ]]
 [ -f "$lib" ] || lib="$here/../lib/git-hooks/check-lib.sh"
 # shellcheck source=lib/git-hooks/check-lib.sh
 . "$lib" || exit 1
@@ -29,7 +28,6 @@ if [[ "${1:-}" == --resolve ]]; then
 fi
 checks_init pre-commit "$@" || exit 0
 if [[ " $CHECKS_ARGS " == *" --resolve "* ]]; then
-  # shellcheck disable=SC2034 # read by adapters.sh
   SP_WANT_DETAIL=1
   rt_print lint "$PWD" ${resolve[@]+"${resolve[@]}"}
   exit 0

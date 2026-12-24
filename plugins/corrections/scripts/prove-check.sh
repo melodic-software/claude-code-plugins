@@ -122,7 +122,7 @@ if ((have_old == 1)); then
 fi
 
 work="$(mktemp -d)" || exit 2
-# shellcheck disable=SC2329  # invoked through the EXIT trap below
+# shellcheck disable=SC2329 # false-positive: the EXIT trap calls it
 cleanup() {
   local d
   for d in "$work/old" "$work/new"; do

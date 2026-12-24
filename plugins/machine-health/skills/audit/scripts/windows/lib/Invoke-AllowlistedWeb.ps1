@@ -1,27 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Wrapper around Invoke-WebRequest that enforces a host allowlist and logs every
-call to the run log. Used by any check/lib that needs outbound HTTP.
-
-.DESCRIPTION
-SKILL.md mandates an egress allowlist: every outbound URL must be logged and
-must match one of a small set of authoritative hosts. This wrapper centralizes
-both concerns so individual check authors don't have to reimplement the
-policy. Callers that ship egress but don't route through this wrapper are a
-review red flag.
-
-Allowlist is host-pattern based. Exact host match wins; leading-wildcard
-patterns (e.g. '*.update.microsoft.com') match any subdomain.
-
-Return: the Invoke-WebRequest response object. On failure the wrapper logs a
-FAIL line and re-throws so callers can decide whether to fall back.
-
-Neutrally named for future port to scripts/macos/lib/ (the Invoke-WebRequest
-cmdlet is cross-platform in PowerShell 7).
-#>
-
 $script:EgressAllowlist = @(
     'cisa.gov'
     'www.cisa.gov'
@@ -115,12 +93,6 @@ function Write-EgressLogLine {
 }
 
 function Read-EgressLog {
-    <#
-    .SYNOPSIS
-    Parse the run log for egress GET/FAIL/DENY lines emitted via
-    Write-EgressLogLine. Returns an array of {timestamp, kind, uri, message}
-    for the orchestrator to populate `urls_called` in the run snapshot.
-    #>
     [CmdletBinding()]
     [OutputType([object[]])]
     param(

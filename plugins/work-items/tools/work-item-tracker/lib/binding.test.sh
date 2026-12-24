@@ -226,7 +226,7 @@ assert_eq "two roles remapped to one name add it to the hold states once" '["nee
 
 write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24}}'
 ERR="$( (
-  # shellcheck disable=SC2329  # wit_read_binding calls the stub
+  # shellcheck disable=SC2329 # false-positive: wit_read_binding calls the stub
   wit_default_hold_labels_json() { return 1; }
   wit_read_binding "$BINDING"
 ) 2>&1 >/dev/null)"
@@ -481,7 +481,6 @@ assert_contains "a parse error after an empty flow sequence names the file's own
 
 PREPO="$(yaml_repo pointer-repo)"
 mkdir -p "$PREPO/team/conf"
-# shellcheck disable=SC2016 # the backticks are the pointer grammar, not a command substitution
 printf '%s\n' '<!-- BEGIN GENERATED: convention-home -->' 'Conventions live in `team/conf`.' '<!-- END GENERATED: convention-home -->' >"$PREPO/AGENTS.md"
 write_binding "$PREPO/team/conf/work-items.yaml" "$YAML_BINDING"
 OUT="$(find_binding_at "$PREPO")"
@@ -556,7 +555,6 @@ ERR="$(no_binding_reason_at "$DREPO")"
 assert_contains "declined home → the reason says no home applies" "$ERR" "no convention home applies under $DREPO"
 
 PREPO="$(yaml_repo broken-pointer-repo)"
-# shellcheck disable=SC2016 # the backticks are markdown, not an expansion
 write_binding "$PREPO/AGENTS.md" '<!-- BEGIN GENERATED: convention-home -->
 Team conventions live in `docs/missing`.
 <!-- END GENERATED: convention-home -->'
@@ -633,7 +631,6 @@ assert_eq "wayfind-labels, a binding without the keys → defaults" \
 
 WPREPO="$(yaml_repo wayfind-relocated-home)"
 mkdir -p "$WPREPO/config/team"
-# shellcheck disable=SC2016 # the backticks are the pointer grammar, not a command substitution
 printf '%s\n' '<!-- BEGIN GENERATED: convention-home -->' 'Conventions live in `config/team`.' '<!-- END GENERATED: convention-home -->' >"$WPREPO/AGENTS.md"
 write_binding "$WPREPO/config/team/work-items.yaml" "$WAYFIND_YAML"
 run_wayfind_labels "$WPREPO"
@@ -682,7 +679,6 @@ assert_wayfind_refuses() {
 
 WBROKEN="$(yaml_repo wayfind-broken-pointer)"
 write_binding "$WBROKEN/$HOME_YAML" "$WAYFIND_YAML"
-# shellcheck disable=SC2016 # the backticks are markdown, not an expansion
 write_binding "$WBROKEN/AGENTS.md" '<!-- BEGIN GENERATED: convention-home -->
 Team conventions live in `docs/missing`.
 <!-- END GENERATED: convention-home -->'

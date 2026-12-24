@@ -27,8 +27,7 @@ resolves the default.
 `described_problem` decides what happens when the user describes a problem without asking for a
 change. `report` assesses, reports and offers the fix. `fix` makes the change and presents the
 result. Under either value, a question or thinking out loud gets an assessment only, and a
-destructive or outward-visible step waits for the user's consent. The model-adaptation chapters do
-not read this key.
+destructive or outward-visible step waits for the user's consent.
 
 `verification` takes the other path: it has no user config option, and `lib/read-verification.sh`
 reads it from the committed copy of `docs/conventions/playbooks.yaml` on the default branch only.

@@ -1,31 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Lists installed apps from the three Uninstall keys and the user's packaged apps.
-
-.DESCRIPTION
-Returns { ReadState, Apps }, each app
-{ Key, Name, Kind, InstallDate, InstallDir, ExePath, PackageFamilyName }:
-
-  Key         : the Uninstall subkey name, or the package family name
-  Kind        : win32 | store
-  InstallDate : the recorded install date, or $null
-  InstallDir  : InstallLocation without quotes or a trailing separator, or $null
-  ExePath     : the .exe that DisplayIcon names, without quotes or an icon index,
-                or $null
-
-An Uninstall entry counts when it has a DisplayName, is not a SystemComponent,
-and is not an update to another entry. A package counts when it is not a
-framework, resource or system-signed package. The Windows Installer's WMI
-product class is never queried: its class page warns that enumerating it starts
-a consistency check that verifies and repairs installed packages (Remarks of
-https://learn.microsoft.com/en-us/previous-versions/windows/desktop/legacy/aa394378(v=vs.85)#remarks).
-
-ReadState is ok when every source read; otherwise the first failing source's
-state, with the apps the other sources returned.
-#>
-
 . (Join-Path $PSScriptRoot 'New-FindingItem.ps1')
 
 $script:UninstallKey = @(
@@ -102,7 +76,8 @@ function ConvertFrom-UninstallEntry {
     if (& $get 'ParentKeyName') { return $null }
 
     $parsed = [datetime]::MinValue
-    $installDate = [datetime]::TryParseExact([string](& $get 'InstallDate'), 'yyyyMMdd', [cultureinfo]::InvariantCulture,
+    $installDate = [datetime]::TryParseExact([string](& $get 'InstallDate'), 'yyyyMMdd',
+        [cultureinfo]::InvariantCulture,
         [System.Globalization.DateTimeStyles]::None, [ref]$parsed) ? $parsed : $null
 
     $installDir = ([string](& $get 'InstallLocation')).Trim().Trim('"').TrimEnd('\')

@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016  # backticks and $vars are literal fixture text
 
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/feedback-thread.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/source-control/scripts/test-helpers.sh
@@ -36,7 +35,7 @@ fixture_git() {
 }
 
 setup() {
-  STUB=$(mktemp -d "$TEST_TMPDIR/case.XXXXXX")
+  STUB=$(mktemp -d "$TEST_TMPDIR/case.XXXXXX") || exit 2
   export STUB
   mkdir -p "$STUB/scratch" "$STUB/ws/src" "$STUB/ws/docs" "$STUB/ws/.github"
   : >"$STUB/calls"
@@ -56,6 +55,10 @@ setup() {
   {"id":"PRRT_b","path":"docs/b.md","line":1,"review_commit":"$OLD","is_outdated":true,"root_comment_id":200,"comments":[{"id":200,"body":"typo"}]}
  ]}
 EOF
+}
+
+edit_threads() {
+  jq "$@" "$STUB/threads.json" >"$STUB/t2" && mv "$STUB/t2" "$STUB/threads.json"
 }
 
 disposition() {
@@ -83,10 +86,9 @@ run check-paths src/a.js docs/b.md >/dev/null 2>&1
 assert_exit "check-paths allows paths kept threads name" 0 "$?"
 run check-paths src/a.js src/other.js >/dev/null 2>&1
 assert_exit "check-paths refuses a path no kept thread names" 1 "$?"
-jq '.threads += [{"id":"PRRT_g","path":".github/workflows/ci.yml","root_comment_id":300,"comments":[]},
+edit_threads '.threads += [{"id":"PRRT_g","path":".github/workflows/ci.yml","root_comment_id":300,"comments":[]},
   {"id":"PRRT_G","path":".GITHUB/WORKFLOWS/x.yml","root_comment_id":301,"comments":[]},
-  {"id":"PRRT_s","path":".github/scripts/x.mjs","root_comment_id":302,"comments":[]}]' "$STUB/threads.json" >"$STUB/t2" &&
-  mv "$STUB/t2" "$STUB/threads.json"
+  {"id":"PRRT_s","path":".github/scripts/x.mjs","root_comment_id":302,"comments":[]}]'
 run check-paths .github/workflows/ci.yml >/dev/null 2>&1
 assert_exit "check-paths refuses .github/workflows/ even when a thread names it" 1 "$?"
 run check-paths .GITHUB/WORKFLOWS/x.yml >/dev/null 2>&1
@@ -97,9 +99,8 @@ run check-paths .github/scripts/x.mjs .github/scripts/x.test.mjs >/dev/null 2>&1
 assert_exit "check-paths allows a .github/scripts/ thread path and a test file beside it" 0 "$?"
 
 setup
-jq '.threads += [{"id":"PRRT_e","path":"plugins/p/evals/c/case.yaml","root_comment_id":400,"comments":[]},
-  {"id":"PRRT_s","path":"plugins/planning/surface/round.py","root_comment_id":401,"comments":[]}]' \
-  "$STUB/threads.json" >"$STUB/t2" && mv "$STUB/t2" "$STUB/threads.json"
+edit_threads '.threads += [{"id":"PRRT_e","path":"plugins/p/evals/c/case.yaml","root_comment_id":400,"comments":[]},
+  {"id":"PRRT_s","path":"plugins/planning/surface/round.py","root_comment_id":401,"comments":[]}]'
 for path in plugins/p/evals/c/samples/y.json plugins/p/evals/c/samples/deep/z.json \
   plugins/p/evals/other/samples/y.json plugins/p/skills/s/SKILL.md plugins/p/evals/x.json \
   plugins/planning/README.md plugins/planning/surface/test_round.py plugins/planning/surface/round_test.py src/a.test.js src/a.spec.ts \
@@ -126,14 +127,13 @@ fixture_git add -A
 fixture_git commit -q -m more
 run check-paths src/other.js >/dev/null 2>&1
 assert_exit "check-paths refuses a file the pull request changes when pr_paths does not list it" 1 "$?"
-jq '.pr_paths = ["src/other.js", "src/new.js", ".github/workflows/ci.yml"]' \
-  "$STUB/threads.json" >"$STUB/t2" && mv "$STUB/t2" "$STUB/threads.json"
+edit_threads '.pr_paths = ["src/other.js", "src/new.js", ".github/workflows/ci.yml"]'
 run check-paths src/other.js >/dev/null 2>&1
 assert_exit "check-paths allows a file pr_paths lists, outside every thread's own scope" 0 "$?"
 ln -s a.js "$STUB/ws/src/link.js"
 fixture_git add -A
 fixture_git commit -q -m link
-jq '.pr_paths += ["src/link.js"]' "$STUB/threads.json" >"$STUB/t2" && mv "$STUB/t2" "$STUB/threads.json"
+edit_threads '.pr_paths += ["src/link.js"]'
 for path in src/new.js .github/workflows/ci.yml src/helper.js src/link.js; do
   run check-paths "$path" >/dev/null 2>&1
   assert_exit "check-paths refuses $path with pr_paths set" 1 "$?"
@@ -150,8 +150,7 @@ echo 'r' >"$STUB/ws/plugins/a/README.md"
 echo 'h' >"$STUB/ws/lib/hook-utils.sh"
 echo 'c' >"$STUB/ws/.github/workflows/ci.yml"
 fixture_git add -A && fixture_git commit -q -m copies
-jq '.pr_paths = ["lib/hook-utils.sh", "plugins/t/skills/s/SKILL.md"] | .copy_paths = ["plugins/a/hooks/hook-utils.sh", ".github/workflows/ci.yml"]' \
-  "$STUB/threads.json" >"$STUB/t2" && mv "$STUB/t2" "$STUB/threads.json"
+edit_threads '.pr_paths = ["lib/hook-utils.sh", "plugins/t/skills/s/SKILL.md"] | .copy_paths = ["plugins/a/hooks/hook-utils.sh", ".github/workflows/ci.yml"]'
 for path in plugins/a/hooks/hook-utils.sh plugins/t/hooks/hooks.json plugins/t/skills/u/scripts/new.py; do
   run check-paths "$path" >/dev/null 2>&1
   assert_exit "check-paths allows $path through pr_paths or copy_paths" 0 "$?"
@@ -160,7 +159,7 @@ for path in plugins/a/README.md plugins/a/hooks/other.sh plugins/t/package.json 
   run check-paths "$path" >/dev/null 2>&1
   assert_exit "check-paths refuses $path with pr_paths and copy_paths set" 1 "$?"
 done
-jq '.copy_paths = []' "$STUB/threads.json" >"$STUB/t2" && mv "$STUB/t2" "$STUB/threads.json"
+edit_threads '.copy_paths = []'
 run check-paths plugins/a/hooks/hook-utils.sh >/dev/null 2>&1
 assert_exit "check-paths refuses a shared copy copy_paths does not list" 1 "$?"
 
@@ -168,12 +167,11 @@ setup
 T=plugins/knowledge/skills/video-digest/extraction/transcript
 run check-paths "$T/run-transcript.js" >/dev/null 2>&1
 assert_exit "check-paths refuses a .js file no thread names" 1 "$?"
-jq --arg t "$T" '.threads += [{"id":"PRRT_n","path":($t + "/write-transcript.js"),"root_comment_id":500,"comments":[],
+edit_threads --arg t "$T" '.threads += [{"id":"PRRT_n","path":($t + "/write-transcript.js"),"root_comment_id":500,"comments":[],
   "named_paths":[($t + "/run-transcript.js"), "plugins/other/x.js", ".github/workflows/x.yml",
     "plugins/knowledge/AGENTS.md", "plugins/knowledge/hooks/guard.sh", "plugins/knowledge/.claude-plugin/plugin.json",
     "plugins/knowledge/.mcp.json", "plugins/knowledge/skills/s/CLAUDE.md", "plugins/knowledge/.claude/settings.json",
-    "plugins/knowledge/../other/x.js", "plugins/knowledge/a b.js"]}]' \
-  "$STUB/threads.json" >"$STUB/t2" && mv "$STUB/t2" "$STUB/threads.json"
+    "plugins/knowledge/../other/x.js", "plugins/knowledge/a b.js"]}]'
 run check-paths "$T/run-transcript.js" >/dev/null 2>&1
 assert_exit "check-paths allows a same-plugin file a fix request named" 0 "$?"
 for path in plugins/knowledge/AGENTS.md plugins/knowledge/hooks/guard.sh plugins/knowledge/.claude-plugin/plugin.json \
@@ -207,9 +205,8 @@ fixture_git add -- .changes/p/staged.md
 echo 'new' >"$STUB/ws/.changes/p/untracked.md"
 mkdir "$STUB/ws/.changes/p/dir.md"
 ln -s old.md "$STUB/ws/.changes/p/link.md"
-jq '.threads += [{"id":"PRRT_p","path":"plugins/p/x.sh","root_comment_id":600,"comments":[]}]
-  | .pr_paths = ["plugins/t/README.md"] | .copy_paths = ["plugins/c/hooks/u.sh"]' \
-  "$STUB/threads.json" >"$STUB/t2" && mv "$STUB/t2" "$STUB/threads.json"
+edit_threads '.threads += [{"id":"PRRT_p","path":"plugins/p/x.sh","root_comment_id":600,"comments":[]}]
+  | .pr_paths = ["plugins/t/README.md"] | .copy_paths = ["plugins/c/hooks/u.sh"]'
 for path in .changes/p/new.md .changes/p/untracked.md .changes/t/fix-a.md .changes/c/fix-b.md; do
   run check-paths "$path" >/dev/null 2>&1
   assert_exit "check-paths allows the new in-scope fragment $path" 0 "$?"
@@ -271,7 +268,7 @@ echo '{}' >"$STUB/ws/plugins/p/hooks/hooks.json"
 echo 'a' >"$STUB/ws/plugins/p/AGENTS.md"
 echo 'n' >"$STUB/ws/plugins/p/notes.md"
 fixture_git add -A && fixture_git commit -q -m plugin
-jq '.threads = [{"id":"PRRT_p","path":"plugins/p/README.md","line":1,"review_commit":.head_sha,"root_comment_id":300,"comments":[{"id":300,"body":"x"}]}]' "$STUB/threads.json" >"$STUB/t2.json" && mv "$STUB/t2.json" "$STUB/threads.json"
+edit_threads '.threads = [{"id":"PRRT_p","path":"plugins/p/README.md","line":1,"review_commit":.head_sha,"root_comment_id":300,"comments":[{"id":300,"body":"x"}]}]'
 for path in plugins/p/.claude-plugin/plugin.json plugins/p/hooks/hooks.json plugins/p/AGENTS.md; do
   run check-paths "$path" >/dev/null 2>&1
   assert_exit "check-paths allows $path through the plugin-wide scope" 0 "$?"
@@ -438,8 +435,7 @@ assert_eq "issues prints [] when the thread file holds no closing issue" "[]" "$
 disposition '{"disposition":"follow-up","evidence":["src/a.js:3"],"note":"Out of scope for the issue."}'
 run record PRRT_a "$STUB/scratch/d.json" >/dev/null 2>&1
 assert_exit "a thread not marked may_follow_up refuses follow-up" 1 "$?"
-jq '.threads[0].may_follow_up = true | .closing_issues = [{"number":7,"url":"https://github.com/o/r/issues/7","body":"## Out of scope\n- new tests","comments":[]}]' \
-  "$STUB/threads.json" >"$STUB/t2" && mv "$STUB/t2" "$STUB/threads.json"
+edit_threads '.threads[0].may_follow_up = true | .closing_issues = [{"number":7,"url":"https://github.com/o/r/issues/7","body":"## Out of scope\n- new tests","comments":[]}]'
 assert_eq "issues prints each closing issue's number" "7" "$(run issues | jq -r 'map(.number) | join(" ")')"
 run record PRRT_a "$STUB/scratch/d.json" >/dev/null 2>&1
 assert_exit "a thread marked may_follow_up records follow-up" 0 "$?"
@@ -455,12 +451,10 @@ assert_eq "sections prints [] when the round offers none" "[]" "$(run sections |
 body_file '{"sections":[{"heading":"Verification","text":"Ran the suite."}]}'
 run record-body "$STUB/scratch/body.json" >/dev/null 2>&1
 assert_exit "record-body is refused when the round offers no section" 1 "$?"
-jq '.body_sections = [{"heading":"Summary","text":"Old."},{"heading":"Verification","text":"Old run."}]' \
-  "$STUB/threads.json" >"$STUB/t2" && mv "$STUB/t2" "$STUB/threads.json"
+edit_threads '.body_sections = [{"heading":"Summary","text":"Old."},{"heading":"Verification","text":"Old run."}]'
 assert_eq "sections prints the offered headings" "Summary Verification" "$(run sections | jq -r 'map(.heading) | join(" ")')"
 assert_eq "body prints [] when the thread file holds no view" "[]" "$(run body | jq -c .)"
-jq '.body_view = [{"heading":"Summary","text":"Old.","truncated":false},{"heading":"Verification","text":"Old run.","truncated":false},{"heading":"Related","text":"None.","truncated":false}]' \
-  "$STUB/threads.json" >"$STUB/t2" && mv "$STUB/t2" "$STUB/threads.json"
+edit_threads '.body_view = [{"heading":"Summary","text":"Old.","truncated":false},{"heading":"Verification","text":"Old run.","truncated":false},{"heading":"Related","text":"None.","truncated":false}]'
 assert_eq "body prints every section, the last one sections leaves out included" "Summary Verification Related" "$(run body | jq -r 'map(.heading) | join(" ")')"
 for bad in \
   '{"sections":[{"heading":"Related","text":"x"}]}' \
@@ -491,14 +485,14 @@ filler() {
   jq -nc --arg note "$(printf 'n%.0s' $(seq 1 "$1"))" '{thread:"PRRT_fill",disposition:"UNCERTAIN",evidence:[],fix_sha:"",note:$note}' >>"$STUB/replies.jsonl"
 }
 setup
-jq '.body_sections = [{"heading":"Verification","text":"Old run."}]' "$STUB/threads.json" >"$STUB/t2" && mv "$STUB/t2" "$STUB/threads.json"
+edit_threads '.body_sections = [{"heading":"Verification","text":"Old run."}]'
 filler $((REPLIES_CAP - 200))
 body_file "{\"sections\":[{\"heading\":\"Verification\",\"text\":\"$(printf 'v%.0s' {1..300})\"}]}"
 run record-body "$STUB/scratch/body.json" >/dev/null 2>&1
 assert_exit "record-body refuses a record that would pass the replies cap" 1 "$?"
 assert_eq "the refused body record leaves the replies file as it was" 1 "$(recorded)"
 setup
-jq '.body_sections = [{"heading":"Verification","text":"Old run."}]' "$STUB/threads.json" >"$STUB/t2" && mv "$STUB/t2" "$STUB/threads.json"
+edit_threads '.body_sections = [{"heading":"Verification","text":"Old run."}]'
 body_file "{\"sections\":[{\"heading\":\"Verification\",\"text\":\"$(printf 'v%.0s' {1..3000})\"}]}"
 run record-body "$STUB/scratch/body.json" >/dev/null 2>&1
 filler $((REPLIES_CAP - $(wc -c <"$STUB/replies.jsonl") - 120))
@@ -518,14 +512,14 @@ assert_exit "a reply that would pass the cap with no body record to yield is ref
 
 setup
 assert_eq "comments prints [] when the round has no comment item" "[]" "$(run comments | jq -c .)"
-jq '.pr_comments = [{"id":"PRC_500","comment_id":500,"author":"kyle-sexton","body":"PR-fix lane: why?"}]' "$STUB/threads.json" >"$STUB/t2" && mv "$STUB/t2" "$STUB/threads.json"
+edit_threads '.pr_comments = [{"id":"PRC_500","comment_id":500,"author":"kyle-sexton","body":"PR-fix lane: why?"}]'
 assert_eq "comments prints the round's comment items" "PRC_500" "$(run comments | jq -r 'map(.id) | join(" ")')"
 disposition '{"disposition":"answered","evidence":[],"note":"The cache is skipped on a cold start."}'
 run record PRC_500 "$STUB/scratch/d.json" >/dev/null 2>&1
 assert_exit "record takes answered for a comment item" 0 "$?"
 assert_eq "the answer is recorded under the comment item's id" "PRC_500 answered" "$(jq -r '"\(.thread) \(.disposition)"' "$STUB/replies.jsonl")"
 setup
-jq '.pr_comments = [{"id":"PRC_500","comment_id":500}]' "$STUB/threads.json" >"$STUB/t2" && mv "$STUB/t2" "$STUB/threads.json"
+edit_threads '.pr_comments = [{"id":"PRC_500","comment_id":500}]'
 disposition '{"disposition":"VALID","evidence":["src/a.js:3"],"note":"Fixed."}'
 run record PRC_500 "$STUB/scratch/d.json" >/dev/null 2>&1
 assert_exit "record refuses VALID for a comment item" 1 "$?"

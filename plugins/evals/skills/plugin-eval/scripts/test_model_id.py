@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
 # test-scope: plugins/evals/skills/plugin-eval/scripts/run-validity.py plugins/evals/skills/plugin-eval/scripts/shell_words.py plugins/evals/skills/plugin-eval/scripts/bash_reads.py plugins/evals/skills/plugin-eval/scripts/bash_paths.py plugins/evals/skills/plugin-eval/scripts/validity_case.py plugins/evals/skills/plugin-eval/scripts/denial_sandbox.py plugins/evals/skills/plugin-eval/scripts/denial_matchers.py plugins/evals/skills/plugin-eval/scripts/denial_extract.py plugins/evals/skills/plugin-eval/scripts/denial_report.py plugins/evals/skills/plugin-eval/scripts/validity_denials.py plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/* plugins/evals/skills/plugin-eval/scripts/fixtures/model-pairs.json plugins/evals/scripts/redact.py plugins/evals/vendor/gitleaks/*
-"""Tests for model_id.py and for the scripts that decide with it. Python 3.8+, standard library only."""
-
 from __future__ import annotations
 
 import importlib.util
@@ -141,7 +139,7 @@ class CommandTest(unittest.TestCase):
         self.bin = Path(tmp.name)
 
     def run_command(self, *args: str) -> tuple[int, str, str]:
-        done = subprocess.run(  # noqa: S603 -- a script of this repository
+        done = subprocess.run(
             [sys.executable, str(SCRIPTS / "model_id.py"), *args],
             env={"PATH": str(self.bin)},
             capture_output=True,
@@ -185,8 +183,6 @@ class CommandTest(unittest.TestCase):
 
 
 def scored(model: str, judge: str, version: str = "2.1.357") -> dict[str, Any]:
-    """Three cases below the ceiling, which every score rule of the scripts lets pass."""
-
     def runs(score: float) -> list[dict[str, Any]]:
         return [{"score": score, "error": None, "skippedPaidGraders": False}] * 3
 
@@ -207,7 +203,7 @@ class ScriptsTest(unittest.TestCase):
         return str(path)
 
     def run_script(self, name: str, *args: str) -> tuple[int, str]:
-        done = subprocess.run(  # noqa: S603 -- a script of this repository
+        done = subprocess.run(
             [sys.executable, str(SCRIPTS / name), *args],
             capture_output=True,
             text=True,
@@ -216,7 +212,6 @@ class ScriptsTest(unittest.TestCase):
         return done.returncode, done.stdout + done.stderr
 
     def compared(self, other: dict[str, Any]) -> tuple[str, tuple[int, str]]:
-        """What noise-report and win-test say of one result against another."""
         first = self.write("a.json", json.dumps(scored(NEW, NEW)))
         second = self.write("b.json", json.dumps(other))
         _, report = self.run_script("noise-report.py", first, "--baseline", second)
@@ -253,7 +248,6 @@ class ScriptsTest(unittest.TestCase):
         self.assertNotIn("note:", same + same_win)
 
     def models_check(self, trace: list[dict[str, Any]], asked: str = "") -> str:
-        """run-validity's line on a clean result whose first run has this trace."""
         data: dict[str, Any] = json.loads(CLEAN.read_text(encoding="utf-8"))
         runs = [run for c in data["cases"] for arm in c["arms"].values() for run in arm]
         for run in runs:

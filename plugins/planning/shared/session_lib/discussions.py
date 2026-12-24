@@ -1,5 +1,3 @@
-"""Per-question discussion comments, edits, moderation, reactions, and read marks."""
-
 from __future__ import annotations
 
 import math
@@ -16,10 +14,7 @@ from session_lib.text import _bad, _body, _bool, _choice, _flat, _ident, _text
 
 
 class DiscussionsMixin:
-    """Question discussion comments, moderation, emoji reactions, and read watermarks."""
-
     def _comment_target(self, body):
-        """Return (question, comment) for an existing active-author comment."""
         q = self._question(_body(body).get("qid"))
         cid = _ident(body, "id")
         c = next(
@@ -35,7 +30,6 @@ class DiscussionsMixin:
         return q, c
 
     def _own_comment(self, pid, body):
-        """Return (question, comment) owned by pid, else 404."""
         q, c = self._comment_target(body)
         if c["pid"] != pid:
             raise DomainError(404, "not-found", "No such comment.")
@@ -77,7 +71,6 @@ class DiscussionsMixin:
             )
 
     def comment(self, pid, body):
-        """POST /api/discussion: add a comment on a question and notify participants."""
         text = _text(body, "text")
         with self._write_as(pid, "discussion") as st:
             q = self._question(body.get("qid"))
@@ -131,11 +124,9 @@ class DiscussionsMixin:
         return "hidden" not in c and self._active(c["pid"])
 
     def _comment_visible(self, pid, c):
-        """Return True if pid can read comment c."""
         return self._active(c["pid"]) and ("hidden" not in c or pid in (HOST, c["pid"]))
 
     def edit_comment(self, pid, body):
-        """POST /api/discussion/edit: author edits a comment that has not filed a request."""
         text = _text(body, "text")
         with self._lock:
             self._writer(pid)
@@ -166,7 +157,6 @@ class DiscussionsMixin:
             return {"id": c["id"], "edited": True}
 
     def delete_comment(self, pid, body):
-        """POST /api/discussion/delete: author deletes their comment."""
         with self._write_as(pid, "discussion-delete") as st:
             q, c = self._own_comment(pid, body)
             st["discussions"][q["id"]].remove(c)
@@ -176,7 +166,6 @@ class DiscussionsMixin:
             return {"id": c["id"], "deleted": True}
 
     def hide_comment(self, pid, body):
-        """POST /api/discussion/hide: owner hides or restores a discussion comment."""
         on = _bool(body, "on")
         with self._lock:
             self._owner(pid)
@@ -205,7 +194,6 @@ class DiscussionsMixin:
             return {"id": c["id"], "hidden": on}
 
     def react_comment(self, pid, body):
-        """POST /api/discussion/react: toggle an emoji reaction on a visible comment."""
         emoji = _choice(body, "emoji", CHAT_EMOJI)
         on = _bool(body, "on")
         cid = _ident(body, "id")
@@ -227,7 +215,6 @@ class DiscussionsMixin:
         return {"id": cid, "emoji": emoji, "on": on}
 
     def read_discussion(self, pid, body):
-        """POST /api/discussion/read: advance pid's read watermark on a question discussion."""
         at = _body(body).get("at")
         if not (
             isinstance(at, (int, float))
@@ -257,7 +244,6 @@ class DiscussionsMixin:
             return {"qid": q["id"], "read": True}
 
     def _discussions_for(self, pid, active):
-        """Return visible discussion comments per question for viewer pid."""
         out = {}
         for qid, lst in self.state["discussions"].items():
             shown = [

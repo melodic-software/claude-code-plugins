@@ -15,7 +15,7 @@ left. Run references and filters do not mix.
 
 A metrics line with no newline is an append cut short, not a row.
 
-The sink layout and every row field are in docs/contracts/lane-transcripts/README.md. A row written
+The sink layout and every row field are in lib/references/lane-transcripts.md. A row written
 before the provider-neutral fields reads them from the GitHub ones (`run_id`, `job_id`), with no
 `run_url`. A leg's `kind` is the row's `leg_kind` when set, else `subscription` or `fallback` when
 its key names one, else `key`; its `chunk` is the row's `leg_chunk` when set, else on a review leg
@@ -24,7 +24,6 @@ its trailing number, 1 when it has none, and null on any other leg.
 Output: JSON on stdout, `{sink, runs, unmatched, pruned_legs}`, runs newest first, each with its
 legs oldest first and each leg's transcript as an absolute path, null once pruned. Nothing here
 opens a transcript. Exit 0 with at least one run, 1 with none, 2 on a usage or sink error.
-Stdlib only; Python 3.10+.
 """
 
 from __future__ import annotations
@@ -163,7 +162,9 @@ def group_runs(rows: list[dict], sink: Path) -> list[dict]:
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
-        prog="lane_legs.py", description=__doc__.splitlines()[0]
+        prog="lane_legs.py",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--sink", required=True, type=Path)
     parser.add_argument("runs", nargs="*")

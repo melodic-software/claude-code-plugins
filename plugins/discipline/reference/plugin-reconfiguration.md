@@ -159,4 +159,4 @@ Human-facing text cites the published URL:
 
 The setup contract's other fixed step, retired-conventions detection in `check` and gated cleanup
 in `apply`, is conditional on the plugin shipping `retirements.yaml`, and its canonical text lives
-in the [retired-conventions convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/retired-conventions/README.md#the-two-fixed-setup-lines).
+in the [retired-conventions convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/retired-conventions.md#the-two-fixed-setup-lines).

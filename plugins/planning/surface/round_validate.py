@@ -1,5 +1,3 @@
-"""Read-only doctor and schema/rebuild validation commands for the planning surface."""
-
 from __future__ import annotations
 
 import json
@@ -9,16 +7,14 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
 
-HERE = Path(__file__).resolve().parent
-sys.dont_write_bytecode = True
-if str(HERE) not in sys.path:
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import schema as _schema  # noqa: E402
-from interview_responses import proposal_answer, rebuild_responses  # noqa: E402
-from interview_store import EMPTY_RESPONSES, load_json  # noqa: E402
-from round_inspect import effective  # noqa: E402
-from round_store import load, plugin_version, read_input  # noqa: E402
+import schema as _schema
+from interview_responses import proposal_answer, rebuild_responses
+from interview_store import EMPTY_RESPONSES, load_json
+from round_inspect import effective
+from round_store import load, plugin_version, read_input
 
 _schema_mod: Any = _schema
 
@@ -34,7 +30,6 @@ def _missing_checked_against(q: dict[str, Any]) -> bool:
 
 
 def cmd_doctor(d: Path, a: Any) -> None:
-    """Report what the running version needs and the ledger or page lacks; write nothing. Exit 1 on any missing element."""
     running = plugin_version() or "unknown"
     text: str = cast(str, read_input(a.ledger, "ledger"))
     missing = [
@@ -100,7 +95,6 @@ def cmd_doctor(d: Path, a: Any) -> None:
 
 
 def cmd_validate(d: Path, a: Any) -> None:
-    """Both files against the shipped schemas, then the event-log rebuild check; exit 1 on the first error."""
     checks: tuple[tuple[str, str, dict[str, Any]], ...] = (
         ("questions.json", "questions", {"questions": []}),
         ("responses.json", "responses", EMPTY_RESPONSES),

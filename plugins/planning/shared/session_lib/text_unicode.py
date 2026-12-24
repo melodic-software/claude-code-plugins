@@ -1,5 +1,3 @@
-"""Unicode sanitization, name canonicalization, and Claude lookalike detection."""
-
 from __future__ import annotations
 
 import re
@@ -139,7 +137,6 @@ def _bare(name):
 
 
 def _name_key(name):
-    """Canonical comparison key for person names after dropping joiners, selectors, and blanks."""
     return _bare(name).casefold()
 
 

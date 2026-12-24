@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -uo pipefail
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/restatement-scan.py"
@@ -11,10 +12,8 @@ FIXTURES="$(host_path "$(cd "$SCRIPT_DIR/../evals/fixtures" && pwd)")"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-FAILED=0
-CASE_NUM=0
-# shellcheck source=test-helpers.sh
-source "$SCRIPT_DIR/test-helpers.sh"
+# shellcheck source=plugins/harness-config/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
 if ! command -v python3 >/dev/null 2>&1; then
   echo "SKIP: python3 not installed" >&2
@@ -83,6 +82,18 @@ assert_eq "missing file --count is 0" "0" "$(scan --count "$TEST_TMPDIR/no-such.
 
 assert_eq "--body-only does not change the description fixture count" \
   "1" "$(scan --count --body-only "$DESC")"
+
+NESTED="$TEST_TMPDIR/nested-fence.md"
+awk '{ print } /^Sweep source/ { print "\n````text\n```\nRotate the signing keys before each release.\n````" }' "$DESC" >"$NESTED"
+assert_eq "code after a shorter fence inside a longer one is not read as prose" "1" "$(scan --count "$NESTED")"
+
+INLINE_CODE="$TEST_TMPDIR/inline-code.md"
+awk '{ print } /^Sweep source/ { print "\n```x``` marks code.\nRotate the signing keys before each release." }' "$DESC" >"$INLINE_CODE"
+assert_eq "prose after a line that opens with inline code in triple backticks is read" "0" "$(scan --count "$INLINE_CODE")"
+
+printf 'x\351\n' >"$TEST_TMPDIR/latin1.md"
+assert_eq "a file that is not UTF-8 does not end the scan" \
+  "$(scan --count "$DESC")" "$(scan --count "$TEST_TMPDIR/latin1.md" "$DESC")"
 
 if ((FAILED > 0)); then
   printf '%s\n' "FAILED: $FAILED/$CASE_NUM" >&2

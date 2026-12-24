@@ -1,19 +1,9 @@
 #!/usr/bin/env python3
-"""Run the long-task set for one arm (or two, interleaved) and write results.jsonl.
-
-    run_arm.py --arm arms/opus-medium.json [--pair arms/opus-high.json]
-               --out .work/long-tasks/<stamp> [--reps N] [--tasks id,id]
-               [--order interleave|blocked] [--concurrency N]
-               [--claude claude] [--keep-workspaces] [--no-usage-text] [--dry-run]
-
-Each (task, rep, arm) runs `claude -p` in a fresh git workspace under the system
-temp directory, then the task's check.py. Rows go to <out>/<arm>/results.jsonl
-(ok, capped, timeout) or errors.jsonl; a rerun skips the (task, rep) rows
-results.jsonl already holds. The arm's model name is looked up once at the
-start, and arm.json records the full ID. The README documents every field.
-
-Exit codes: 0 every planned run recorded, 1 a run errored, 2 usage or preflight.
-"""
+# Exit codes:
+#   0  every planned run recorded
+#   1  a run errored
+#   2  usage or preflight
+"""Run the long-task set for one arm (or two, interleaved) and write results.jsonl."""
 
 from __future__ import annotations
 
@@ -36,11 +26,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, cast
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE := Path(__file__).resolve().parent))
 
-import checklib  # noqa: E402
-import stream_metrics  # noqa: E402
+import checklib
+import stream_metrics
 
 Json = dict[str, Any]
 Job = tuple[Json, Json, int]
@@ -107,7 +96,7 @@ RECORD_FIELDS = (
 
 
 class UsageError(Exception):
-    """Bad arguments, arm file, or machine prerequisites."""
+    pass
 
 
 @dataclass
@@ -176,7 +165,7 @@ def user_config_dir() -> Path:
     return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
 
 
-# dontAsk approves an unsandboxed retry that matches the Bash allow rule, so every arm gets these:
+# Unsandboxed retries under dontAsk:
 # https://code.claude.com/docs/en/sandbox-reference#new-hosts-and-unsandboxed-commands-by-permission-mode
 CONTAINMENT: dict[str, Json] = {
     "sandbox": {
@@ -192,8 +181,6 @@ CONTAINMENT: dict[str, Json] = {
 
 
 def isolation_settings(arm: Json, instructions_log: Path | None = None) -> Json:
-    """Settings every run gets: user-scope instruction files excluded, auto memory off,
-    and an InstructionsLoaded hook that records each instruction file that does load."""
     config = user_config_dir()
     merged = dict(cast(Json, arm["settings"]))
     merged["claudeMdExcludes"] = [
@@ -235,9 +222,6 @@ def claude_command(
 
 
 def run_env(arm: Json, timeout_s: int) -> dict[str, str]:
-    """Only what the CLI needs to start and authenticate, so the agent's commands never see
-    other tokens or this session's own variables; CLAUDE_CODE_EFFORT_LEVEL, which outranks
-    --effort, stays out with the rest."""
     env = {
         k: v
         for k, v in os.environ.items()
@@ -250,7 +234,6 @@ def run_env(arm: Json, timeout_s: int) -> dict[str, str]:
 
 
 def instruction_ancestors(path: Path) -> list[str]:
-    """Instruction files above path that would load into the run (memory.md, CLAUDE.md lookup)."""
     home = Path.home().resolve()
     found: list[str] = []
     for parent in path.resolve().parents:
@@ -265,7 +248,6 @@ def instruction_ancestors(path: Path) -> list[str]:
 def prepare_workspace(
     task: Json, dest: Path, agents_md_append: str | None = None
 ) -> Path:
-    """Copy the fixture into dest and commit it; tag the state the agent starts from."""
     task_dir = cast(Path, task["_dir"])
     shutil.copytree(str(task_dir / "fixture"), str(dest))
     if agents_md_append:
@@ -315,9 +297,6 @@ def _system_binds() -> list[str]:
 
 
 def sandbox_command(task: Json, workspace: Path, argv: list[str]) -> list[str]:
-    """argv under bubblewrap: no network, an empty environment, and no view of the host
-    beyond system files, the Python install, the task's grading inputs and the workspace.
-    Every command that touches the workspace after the agent ran goes through here."""
     bwrap = shutil.which("bwrap")
     if platform.system() != "Linux" or bwrap is None:
         raise RuntimeError(
@@ -355,8 +334,7 @@ def grading_command(task: Json, workspace: Path) -> list[str]:
 
 
 def _run_sandboxed(cmd: list[str]) -> subprocess.CompletedProcess[str]:
-    # argv list, no shell: every caller passes a sandbox_command result
-    return subprocess.run(  # noqa: S603
+    return subprocess.run(  # noqa: S603  # false-positive: running the agent's code is the purpose, and sandbox_command holds it in bubblewrap
         cmd,
         capture_output=True,
         text=True,
@@ -367,8 +345,6 @@ def _run_sandboxed(cmd: list[str]) -> subprocess.CompletedProcess[str]:
 
 
 def workspace_diff(task: Json, workspace: Path) -> str:
-    """The agent's change against the scaffold, from git run inside the sandbox, since the
-    workspace's .git/config is the agent's to edit."""
     output = ""
     for args in (
         ["add", "-A"],
@@ -430,7 +406,6 @@ def _stamped(line: str, stamp: float) -> Json | None:
 def stream_run(
     cmd: list[str], cwd: Path, env: dict[str, str], timeout_s: int, run_dir: Path
 ) -> RunOutput:
-    """Run cmd, stamping each stdout line with its arrival time."""
     events: list[Json] = []
     timed_out = threading.Event()
     with contextlib.ExitStack() as files:
@@ -439,8 +414,7 @@ def stream_run(
             (run_dir / "stream.jsonl").open("w", encoding="utf-8")
         )
         start = time.monotonic()
-        # argv list, no shell: the claude CLI with harness-built flags
-        proc = subprocess.Popen(  # noqa: S603
+        proc = subprocess.Popen(  # noqa: S603  # false-positive: no shell; the operator's --claude program, with arguments built in this file
             cmd,
             cwd=str(cwd),
             env=env,
@@ -470,20 +444,16 @@ USAGE_SETTINGS = {"disableAllHooks": True}
 
 
 def usage_command(claude: str, session_id: str) -> list[str]:
-    """/usage for the finished session, loading no settings file at all: the call runs from
-    an empty directory, so nothing the agent wrote in its workspace can configure it."""
     cmd = [claude, "-p", "/usage", "--resume", session_id, "--output-format", "json"]
     cmd += ["--setting-sources", "", "--strict-mcp-config"]
     return [*cmd, "--settings", json.dumps(USAGE_SETTINGS)]
 
 
 def usage_text(claude: str, session_id: str, env: dict[str, str]) -> str:
-    """The /usage output (advisory: other sessions share the plan)."""
     cmd = usage_command(claude, session_id)
     scratch = Path(tempfile.mkdtemp(prefix="lt-usage-"))
     try:
-        # argv list, no shell: the claude CLI with harness-built flags
-        proc = subprocess.run(  # noqa: S603
+        proc = subprocess.run(  # noqa: S603  # false-positive: no shell; the operator's --claude program, with arguments built in this file
             cmd,
             cwd=str(scratch),
             env=env,
@@ -721,7 +691,7 @@ def preflight(args: argparse.Namespace) -> None:
                 ", ".join(missing)
             )
         )
-    probe = subprocess.run(  # noqa: S603
+    probe = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         [str(shutil.which("bwrap")), "--unshare-all", "--ro-bind", "/", "/", "true"],
         capture_output=True,
         text=True,

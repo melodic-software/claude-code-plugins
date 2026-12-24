@@ -302,6 +302,7 @@ if [[ "$SUBCOMMAND" == "validate" ]]; then
     PATTERNS+=("$pat")
   done
 else
+  ip_require_rule_parser || exit 2
   while IFS= read -r rule; do
     [[ -z "$rule" ]] && continue
     while IFS= read -r pat; do
@@ -324,6 +325,7 @@ OVERBROAD=0
 
 PREV_SOURCE=""
 RUNNING_EXPANDED=0
+RUNNING_BYTES=0
 
 for idx in "${!PATTERNS[@]}"; do
   pattern="${PATTERNS[$idx]}"
@@ -336,6 +338,7 @@ for idx in "${!PATTERNS[@]}"; do
   if [[ "$SUBCOMMAND" == "validate" || "$source" != "$PREV_SOURCE" ]]; then
     PREV_SOURCE="$source"
     RUNNING_EXPANDED=0
+    RUNNING_BYTES=0
 
     UNIVERSE="$TRACKED_FILE"
     UNIVERSE_TOTAL="$TRACKED_TOTAL"
@@ -360,7 +363,8 @@ for idx in "${!PATTERNS[@]}"; do
 
     if ((expanded_count > 1)); then
       RUNNING_EXPANDED=$((RUNNING_EXPANDED + expanded_count))
-      if ((RUNNING_EXPANDED > MAX_EXPANDED)); then
+      RUNNING_BYTES=$((RUNNING_BYTES + ${#expansions_raw} - expanded_count + 1))
+      if ((RUNNING_EXPANDED > MAX_EXPANDED || RUNNING_BYTES > MAX_BYTES)); then
         status="over-budget"
       fi
     fi

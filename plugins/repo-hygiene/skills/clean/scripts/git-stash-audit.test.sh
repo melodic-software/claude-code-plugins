@@ -109,6 +109,8 @@ EMPTYGH
   )"
   assert_contains "unwritable TMPDIR is unavailable here too" "$mapfail_out" "PRDataUnavailable:"
   assert_not_contains "unwritable TMPDIR reports no count here too" "$mapfail_out" "PRCount:"
+else
+  skip_case "PR-map cases need jq"
 fi
 
 FL="$TEST_TMPDIR/fleet"
@@ -167,7 +169,7 @@ assert_contains "the fleet continues past blocked repos" "$bad_out" "audited=1 s
 
 for bad in "--repo" "--repos-from" "--skip two" "--repos-from $FL/no-such-list.txt" "--capture-file x" "--bogus"; do
   rc=0
-  # shellcheck disable=SC2086
+  # shellcheck disable=SC2086  # false-positive: the options are separate words
   PATH="$STUB_BIN:$PATH" bash "$AUDIT" $bad >/dev/null 2>&1 || rc=$?
   assert_exit "usage error exits 2: $bad" 2 "$rc"
 done

@@ -1,18 +1,9 @@
-"""The repository settings session-flow reads from its convention home.
-
-- `resolve_convention_home(repo_top, home)` is the folder a repository keeps its conventions in: the
-  one its `AGENTS.md` or `CLAUDE.md` names, else `docs/conventions`, else None.
-- `read_session_flow_yaml(repo_top, home)` is that folder's `session-flow.yaml` as a dict, empty
-  when there is none.
-
-Stdlib only; Python 3.10+.
-"""
-
 from __future__ import annotations
 
 import re
 from pathlib import Path
 
+DEFAULT_HOME = Path("docs") / "conventions"
 _CONVENTION_BEGIN = "<!-- BEGIN GENERATED: convention-home -->"
 _CONVENTION_END = "<!-- END GENERATED: convention-home -->"
 _CONVENTION_SEG_RE = re.compile(r"^[A-Za-z0-9._-]+$")
@@ -21,7 +12,6 @@ _YAML_KEY_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*):[ \t]*(.*)$")
 
 
 def _parse_convention_home_region(text: str) -> str | None:
-    """Return the bound repo-relative home path, ``'declined'``, or None when absent/invalid."""
     in_region = False
     found: str | None = None
     saw_declined = False
@@ -89,10 +79,20 @@ def _convention_binding_in_doc(top: Path, candidate_name: str) -> str | None:
     return _parse_convention_home_region(text)
 
 
+def convention_home_dir(top: Path, when_declined: Path | None = None) -> Path | None:
+    for candidate_name in ("AGENTS.md", "CLAUDE.md"):
+        binding = _convention_binding_in_doc(top, candidate_name)
+        if binding == "declined":
+            return when_declined
+        if binding is not None:
+            rel = _valid_convention_relpath(binding)
+            return _resolve_dir_within(top / rel, top) if rel is not None else None
+    return top / DEFAULT_HOME
+
+
 def resolve_convention_home(
     repo_top: Path | None, home: Path | None = None
 ) -> Path | None:
-    """Resolve a repository's ADR 0075 convention home, or fallback ``docs/conventions``."""
     if repo_top is None:
         return None
     top = repo_top.resolve()
@@ -100,15 +100,8 @@ def resolve_convention_home(
     if top == user_home or top in user_home.parents:
         return None
 
-    for candidate_name in ("AGENTS.md", "CLAUDE.md"):
-        binding = _convention_binding_in_doc(top, candidate_name)
-        if binding == "declined":
-            return None
-        if binding is not None:
-            rel = _valid_convention_relpath(binding)
-            return _resolve_dir_within(top / rel, top) if rel is not None else None
-
-    return _resolve_dir_within(top / "docs" / "conventions", top)
+    folder = convention_home_dir(top)
+    return _resolve_dir_within(folder, top) if folder is not None else None
 
 
 def _strip_yaml_comment(raw: str) -> str:
@@ -174,7 +167,6 @@ def _parse_session_flow_yaml_lines(lines: list[str]) -> dict[str, object]:
 def read_session_flow_yaml(
     repo_top: Path | None, home: Path | None = None
 ) -> dict[str, object]:
-    """Read top-level scalars and string lists from ``<convention_home>/session-flow.yaml``."""
     conv_home = resolve_convention_home(repo_top, home)
     if conv_home is None:
         return {}

@@ -1,10 +1,4 @@
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/*.py
-"""Agent-side babysit reads go through lib/gh-reads.sh, the seam gh.sh uses.
-
-Expected values come from lib/gh.sh (the seam runs for every call outside CI, so
-a job with RUNNER_TEMP never runs it; GHX_BIN names the CLI) and lib/gh-reads.sh
-(exit 75 and its `until epoch <n>` message).
-"""
 
 from __future__ import annotations
 
@@ -82,8 +76,6 @@ class SeamPath(SeamCase):
         self.assertTrue(env_overrides["GHX_BIN"].startswith(str(pathlib.Path.cwd())))
 
     def test_ghx_bin_follows_gh_sh(self) -> None:
-        """A bare name or a rooted path stays as given; a relative path gets the
-        starting directory; on Windows a drive-less rooted path gets its drive."""
         cases = {
             False: {
                 "ghx-cli": "ghx-cli",
@@ -174,7 +166,6 @@ class SeamBash(SeamCase):
                 self.assertEqual(self.calls[-1][0][0], "gh")
 
     def test_windows_seam_paths_use_forward_slashes(self) -> None:
-        """Git Bash splits a path only at `/`, so the seam and GHX_BIN reach it that way."""
         with (
             mock.patch.object(gh_seam, "_WINDOWS", True),
             mock.patch.object(gh_seam, "_seam_bash", return_value="bash.exe"),

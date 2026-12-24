@@ -5,7 +5,7 @@ Usage: python3 extract_blog_body.py <source.html> [<out.md>]
 
 The body runs from the element carrying id="body" to the first
 <div class="more-sec">, or to the end of the file when there is none. Without
-<out.md> the markdown goes to stdout. Stdlib only. Python 3.9+.
+<out.md> the markdown goes to stdout. Stdlib only. Python 3.10+.
 """
 
 from __future__ import annotations
@@ -30,6 +30,8 @@ VOID = {
 }
 HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
 FLUSH_ON_START = HEADINGS | {"p", "figcaption", "blockquote"}
+TEXT_BLOCKS = FLUSH_ON_START | {"li"}
+CONTAINERS = {"div", "figure", "ol", "pre", "section", "table", "ul"}
 INLINE_MARKS = {"code": "`", "strong": "**", "b": "**", "em": "_", "i": "_"}
 
 
@@ -40,13 +42,15 @@ def classes(attrs: dict) -> list:
 class BodyExtractor(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.blocks = []
-        self.buf = []
+        self.blocks: list[str] = []
+        self.buf: list[str] = []
         self.pre = None
         self.fence_lang = ""
         self.lists = []
         self.table = None
+        self.table_depth = 0
         self.cells = None
+        self.in_text = False
         self.href = None
         self.skip = 0
         self.lang_capture = False
@@ -70,6 +74,16 @@ class BodyExtractor(HTMLParser):
         if len(self.blocks) > before:
             entry[2] = " " * len(entry[2])
 
+    def follows_text(self) -> bool:
+        return (
+            self.in_text
+            and self.table_depth == 0
+            and any(c.isalnum() for c in "".join(self.buf))
+        )
+
+    def add_media(self, text: str) -> None:
+        (self.buf if self.follows_text() else self.blocks).append(text)
+
     def start_skip(self, a):
         self.skip = 1
         self.buf.append(" ")
@@ -87,21 +101,23 @@ class BodyExtractor(HTMLParser):
         if tag == "table":
             self.flush_item()
             self.table = []
+            self.table_depth += 1
         if tag == "tr":
             self.cells = []
         if tag in ("td", "th"):
             self.buf = []
         if tag == "img":
-            self.blocks.append(f"[IMG alt={a.get('alt')!r} src={a.get('src')!r}]")
+            self.add_media(f"[IMG alt={a.get('alt')!r} src={a.get('src')!r}]")
         if tag in ("video", "source"):
-            self.blocks.append(
+            self.add_media(
                 f"[{tag.upper()} " + " ".join(f"{k}={v!r}" for k, v in attrs) + "]"
             )
         if tag == "svg":
             kept = " ".join(
                 f"{k}={v!r}" for k, v in attrs if k in ("aria-label", "role", "viewBox")
             )
-            self.blocks.append("[SVG " + kept + "]")
+            self.in_text = self.follows_text()
+            self.add_media("[SVG " + kept + "]")
         if tag == "br":
             self.buf.append(" ")
 
@@ -137,6 +153,7 @@ class BodyExtractor(HTMLParser):
             self.flush()
             self.pre = []
             self.fence_lang = (a.get("data-lang") or self.fence_lang).lower()
+        self.in_text = tag in TEXT_BLOCKS or (self.in_text and tag not in CONTAINERS)
         self._start_media_or_inline(tag, a, attrs)
 
     def _end_table_tag(self, tag: str) -> None:
@@ -149,6 +166,8 @@ class BodyExtractor(HTMLParser):
                 if len(self.table) == 1:
                     self.table.append("|" + "---|" * len(self.cells))
             self.cells = None
+        if tag == "table":
+            self.table_depth -= 1
         if tag == "table" and self.table is not None:
             if self.table:
                 if self.lists:
@@ -201,6 +220,8 @@ class BodyExtractor(HTMLParser):
             self.buf.append(INLINE_MARKS[tag])
         self._end_table_tag(tag)
         self._end_block_tag(tag)
+        if tag in TEXT_BLOCKS | CONTAINERS:
+            self.in_text = False
 
     def handle_data(self, data):
         if self.skip:

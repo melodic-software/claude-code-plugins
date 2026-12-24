@@ -1,9 +1,3 @@
-"""Primitives shared by the map-corpus gates and the scripts that feed them.
-
-Imported via a sys.path insert by each script; all stay standalone-runnable
-scripts with no third-party dependency. Stdlib only. Python 3.9+.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -13,9 +7,10 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NoReturn
 
-sys.dont_write_bytecode = True
+if not sys.dont_write_bytecode:
+    sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
-from gates.failures import Failures  # noqa: E402  (the plugin's shared gate primitives)
+from gates.failures import Failures
 
 __all__ = [
     "Failures",
@@ -31,14 +26,10 @@ Fail = Callable[[int, str], NoReturn]
 
 
 def is_int(value: object) -> bool:
-    """True for a real int; JSON booleans are ints in Python and are not."""
     return isinstance(value, int) and not isinstance(value, bool)
 
 
 def reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    """object_pairs_hook: json.loads is last-wins on duplicate keys, so a
-    duplicated field would let unvalidated bytes ride under a validated name
-    (parser-differential fail-open). Reject at any depth instead."""
     seen: dict[str, Any] = {}
     for key, value in pairs:
         if key in seen:
@@ -52,7 +43,6 @@ def sha256_hex(data: bytes) -> str:
 
 
 def load_json(path: str, what: str, fail: Fail, parse_hint: str = "") -> Any:
-    """Parse a JSON input strictly; unreadable or unparsable is exit 2."""
     try:
         with Path(path).open("rb") as fh:
             raw = fh.read()
@@ -65,7 +55,6 @@ def load_json(path: str, what: str, fail: Fail, parse_hint: str = "") -> Any:
 
 
 def write_json(doc: Any, out: str, what: str, fail: Fail) -> None:
-    """Write `doc` as canonical JSON bytes to the path `out`, or stdout for "-"."""
     payload = (json.dumps(doc, indent=2, sort_keys=True) + "\n").encode("utf-8")
     if out == "-":
         sys.stdout.buffer.write(payload)
@@ -78,7 +67,6 @@ def write_json(doc: Any, out: str, what: str, fail: Fail) -> None:
 
 
 def run_gate(prog: str, main: Callable[[], int]) -> NoReturn:
-    """Exit with the gate's code; an unexpected exception is a gate bug, exit 3."""
     try:
         sys.exit(main())
     except Exception as exc:

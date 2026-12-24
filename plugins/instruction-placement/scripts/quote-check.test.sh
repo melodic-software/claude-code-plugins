@@ -7,7 +7,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/quote-check.sh"
-SCRATCH="$(mktemp -d)"
+SCRATCH="$(mktemp -d)" || exit 2
 trap 'rm -rf "$SCRATCH"' EXIT
 
 # shellcheck source=../lib/test-helpers.sh
@@ -44,7 +44,6 @@ EOF
 
 URL=https://code.claude.com/docs/en
 SOURCES="$SCRATCH/sources.tsv"
-# shellcheck disable=SC2016 # the backticks are markdown code spans in the quotes
 {
   printf 'id\turl\tquote\tas_of\n'
   printf 'T-1\t%s/memory#how-claude-md-files-load\t%s\t2026-10-27\n' "$URL" \
@@ -87,7 +86,7 @@ verified T-9
 verified T-10"
 assert_eq "one result per well-formed record, in list order" "$EXPECTED" "$OUT"
 
-assert_contains "a matching snapshot is verified" "$OUT" "verified T-1"
+assert_contains "a matching snapshot is verified" "$OUT" $'verified T-1\n'
 assert_contains "link markup and bold are dropped before matching" "$OUT" "verified T-2"
 assert_contains "a table row matches with its cells joined by ' | '" "$OUT" "verified T-3"
 assert_contains "a changed sentence is drift, with the stored wording" "$OUT" \

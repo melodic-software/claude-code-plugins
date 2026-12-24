@@ -1,5 +1,4 @@
 # test-scope: plugins/source-control/lib/parse-concern-value.sh
-"""Demotion reading, green-run auto-clear, and revert record tests."""
 
 from __future__ import annotations
 
@@ -16,18 +15,14 @@ from datetime import datetime
 from typing import Any
 from unittest import mock
 
-_TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
-_SCRIPTS_DIR = str(pathlib.Path(__file__).resolve().parent.parent)
-for _path in (_SCRIPTS_DIR, _TESTS_DIR):
-    if _path not in sys.path:
-        sys.path.insert(0, _path)
+if str(_SCRIPTS_DIR := pathlib.Path(__file__).resolve().parents[1]) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+if str(_TESTS_DIR := pathlib.Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(_TESTS_DIR))
 
-import babysit_merge_policy_fixtures as fixtures  # noqa: E402
-
-fixtures.clear_git_env()
-
-import babysit_merge_policy as policy  # noqa: E402
-from babysit_merge_policy_fixtures import (  # noqa: E402
+import babysit_merge_policy as policy
+import babysit_merge_policy_fixtures as fixtures
+from babysit_merge_policy_fixtures import (
     DEMOTION_BODY,
     DISPATCH_RUNS,
     GREEN_HEAD,
@@ -54,6 +49,16 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
 )
 
 FAILED_HEAD = "b" * 40
+
+
+def edit_history(*revisions: tuple[str, Any, str]) -> dict[str, Any]:
+    return {
+        "totalCount": len(revisions),
+        "nodes": [
+            {"editedAt": at, "deletedAt": None, "editor": editor, "diff": diff}
+            for at, editor, diff in revisions
+        ],
+    }
 
 
 class ReadDemotion(unittest.TestCase):
@@ -135,23 +140,10 @@ class ReadDemotion(unittest.TestCase):
         self.assertEqual(result.reason, "#9 edit-history-incomplete")
 
     def test_marker_edited_away_by_the_identity_is_still_found_and_off(self) -> None:
-        edits = {
-            "totalCount": 2,
-            "nodes": [
-                {
-                    "editedAt": "2026-10-12T11:00:00Z",
-                    "deletedAt": None,
-                    "editor": bot("agent-lanes"),
-                    "diff": "PR #5",
-                },
-                {
-                    "editedAt": "2026-10-12T10:00:00Z",
-                    "deletedAt": None,
-                    "editor": bot("agent-lanes"),
-                    "diff": DEMOTION_BODY,
-                },
-            ],
-        }
+        edits = edit_history(
+            ("2026-10-12T11:00:00Z", bot("agent-lanes"), "PR #5"),
+            ("2026-10-12T10:00:00Z", bot("agent-lanes"), DEMOTION_BODY),
+        )
         demotion_fake(
             self,
             body="PR #5",
@@ -175,93 +167,43 @@ class ReadDemotion(unittest.TestCase):
             self.assertNotIn("labels", query)
 
     def test_only_the_earliest_revision_at_creation_is_the_original(self) -> None:
-        edits = {
-            "totalCount": 3,
-            "nodes": [
-                {
-                    "editedAt": "2026-10-12T11:00:00Z",
-                    "deletedAt": None,
-                    "editor": user(OPERATOR),
-                    "diff": DEMOTION_BODY + " note",
-                },
-                {
-                    "editedAt": "2026-10-12T10:00:00Z",
-                    "deletedAt": None,
-                    "editor": bot("agent-lanes"),
-                    "diff": DEMOTION_BODY + " rewritten",
-                },
-                {
-                    "editedAt": "2026-10-12T10:00:00Z",
-                    "deletedAt": None,
-                    "editor": bot("agent-lanes"),
-                    "diff": DEMOTION_BODY,
-                },
-            ],
-        }
+        edits = edit_history(
+            ("2026-10-12T11:00:00Z", user(OPERATOR), DEMOTION_BODY + " note"),
+            ("2026-10-12T10:00:00Z", bot("agent-lanes"), DEMOTION_BODY + " rewritten"),
+            ("2026-10-12T10:00:00Z", bot("agent-lanes"), DEMOTION_BODY),
+        )
         demotion_fake(self, lastEditedAt="2026-10-12T11:00:00Z", userContentEdits=edits)
         result = read_demotion()
         self.assertEqual(result.reason, "#9 edited-by-non-human")
 
     def test_a_null_author_or_editor_is_never_the_original(self) -> None:
-        original = {
-            "editedAt": "2026-10-12T10:00:00Z",
-            "deletedAt": None,
-            "editor": None,
-            "diff": DEMOTION_BODY,
-        }
         for name, author, editor in (
             ("both null", None, None),
             ("null editor", bot("agent-lanes"), None),
             ("null author", None, bot("agent-lanes")),
         ):
             with self.subTest(name):
-                edits = {"totalCount": 1, "nodes": [original | {"editor": editor}]}
+                edits = edit_history(("2026-10-12T10:00:00Z", editor, DEMOTION_BODY))
                 demotion_fake(self, author=author, userContentEdits=edits)
                 self.assertEqual(read_demotion().reason, "#9 edited-by-non-human")
 
     def test_any_non_human_edit_is_off(self) -> None:
         for editor in (bot("renovate"), user("reader"), None):
             with self.subTest(editor):
-                edits = {
-                    "totalCount": 2,
-                    "nodes": [
-                        {
-                            "editedAt": "2026-10-12T11:00:00Z",
-                            "deletedAt": None,
-                            "editor": editor,
-                            "diff": DEMOTION_BODY + " x",
-                        },
-                        {
-                            "editedAt": "2026-10-12T10:00:00Z",
-                            "deletedAt": None,
-                            "editor": bot("agent-lanes"),
-                            "diff": DEMOTION_BODY,
-                        },
-                    ],
-                }
+                edits = edit_history(
+                    ("2026-10-12T11:00:00Z", editor, DEMOTION_BODY + " x"),
+                    ("2026-10-12T10:00:00Z", bot("agent-lanes"), DEMOTION_BODY),
+                )
                 demotion_fake(
                     self, lastEditedAt="2026-10-12T11:00:00Z", userContentEdits=edits
                 )
                 self.assertTrue(read_demotion().active)
 
     def test_a_human_edit_keeps_it_clear(self) -> None:
-        edits = {
-            "totalCount": 2,
-            "nodes": [
-                {
-                    "editedAt": "2026-10-12T11:00:00Z",
-                    "deletedAt": None,
-                    "editor": user(OPERATOR),
-                    "diff": DEMOTION_BODY + " note",
-                },
-                {
-                    "editedAt": "2026-10-12T10:00:00Z",
-                    "deletedAt": None,
-                    "editor": bot("agent-lanes"),
-                    "diff": DEMOTION_BODY,
-                },
-            ],
-        }
+        edits = edit_history(
+            ("2026-10-12T11:00:00Z", user(OPERATOR), DEMOTION_BODY + " note"),
+            ("2026-10-12T10:00:00Z", bot("agent-lanes"), DEMOTION_BODY),
+        )
         demotion_fake(self, lastEditedAt="2026-10-12T11:00:00Z", userContentEdits=edits)
         self.assertFalse(read_demotion().active)
 
@@ -284,23 +226,10 @@ class ReadDemotion(unittest.TestCase):
         self.assertTrue(result.reason.startswith("demotion-unreadable"), result.reason)
 
     def test_a_timestamp_without_an_offset_is_off(self) -> None:
-        edits = {
-            "totalCount": 2,
-            "nodes": [
-                {
-                    "editedAt": "2026-10-12T11:00:00Z",
-                    "deletedAt": None,
-                    "editor": user(OPERATOR),
-                    "diff": DEMOTION_BODY + " note",
-                },
-                {
-                    "editedAt": "2026-10-12T10:00:00",
-                    "deletedAt": None,
-                    "editor": bot("agent-lanes"),
-                    "diff": DEMOTION_BODY,
-                },
-            ],
-        }
+        edits = edit_history(
+            ("2026-10-12T11:00:00Z", user(OPERATOR), DEMOTION_BODY + " note"),
+            ("2026-10-12T10:00:00", bot("agent-lanes"), DEMOTION_BODY),
+        )
         demotion_fake(
             self,
             createdAt="2026-10-12T10:00:00",
@@ -319,10 +248,6 @@ SETTLED_RUNS = (
 
 
 class AutoClearOnGreen(unittest.TestCase):
-    """An open `schedule` or `dispatch` record clears once a newer attempt-1
-    green full run on main sits at a later commit; a green full run clears
-    no other record."""
-
     def fake(self, body: str = DEMOTION_BODY, runs: Any = None, **issue: Any) -> GhFake:
         issue = {"state": "OPEN", "timelineItems": {"nodes": []}} | issue
         gh = demotion_fake(self, body=body, **issue)
@@ -479,40 +404,20 @@ class AutoClearOnGreen(unittest.TestCase):
                 self.assertFalse([c for c in gh.calls if c[:2] != ["api", "graphql"]])
 
     def test_a_record_a_non_human_edited_stays(self) -> None:
-        edits = {
-            "totalCount": 2,
-            "nodes": [
-                {
-                    "editedAt": "2026-10-12T10:30:00Z",
-                    "deletedAt": None,
-                    "editor": bot("renovate"),
-                    "diff": DEMOTION_BODY,
-                },
-                {
-                    "editedAt": "2026-10-12T10:00:00Z",
-                    "deletedAt": None,
-                    "editor": bot("agent-lanes"),
-                    "diff": DEMOTION_BODY.replace("b" * 40, "e" * 40),
-                },
-            ],
-        }
+        edits = edit_history(
+            ("2026-10-12T10:30:00Z", bot("renovate"), DEMOTION_BODY),
+            (
+                "2026-10-12T10:00:00Z",
+                bot("agent-lanes"),
+                DEMOTION_BODY.replace("b" * 40, "e" * 40),
+            ),
+        )
         self.fake(lastEditedAt="2026-10-12T10:30:00Z", userContentEdits=edits)
         result = read_demotion()
         self.assertEqual((result.active, result.reason), (True, "#9 open"))
 
     def test_a_bot_closed_record_clears_on_the_same_evidence(self) -> None:
-        self.fake(
-            state="CLOSED",
-            timelineItems={
-                "nodes": [
-                    {
-                        "createdAt": "2026-10-12T10:30:00Z",
-                        "actor": bot("github-actions"),
-                        "closer": None,
-                    }
-                ]
-            },
-        )
+        self.fake(**self.closed())
         result = read_demotion()
         self.assertFalse(result.active, result.reason)
         self.assertEqual(
@@ -541,18 +446,7 @@ class AutoClearOnGreen(unittest.TestCase):
             ),
         ):
             with self.subTest(name):
-                issue = (
-                    {}
-                    if actor is None
-                    else {
-                        "state": "CLOSED",
-                        "timelineItems": {
-                            "nodes": [
-                                {"createdAt": closed_at, "actor": actor, "closer": None}
-                            ]
-                        },
-                    }
-                )
+                issue = {} if actor is None else self.closed(closed_at, actor)
                 self.fake(**issue)
                 result = policy.read_demotion(
                     REPO,
@@ -585,12 +479,18 @@ class AutoClearOnGreen(unittest.TestCase):
             result.cleared_at, datetime.fromisoformat("2026-10-20T11:00:00Z")
         )
 
-    def closed(self, at: str = "2026-10-12T10:30:00Z") -> dict[str, Any]:
+    def closed(
+        self, at: str = "2026-10-12T10:30:00Z", actor: dict[str, str] | None = None
+    ) -> dict[str, Any]:
         return {
             "state": "CLOSED",
             "timelineItems": {
                 "nodes": [
-                    {"createdAt": at, "actor": bot("github-actions"), "closer": None}
+                    {
+                        "createdAt": at,
+                        "actor": actor or bot("github-actions"),
+                        "closer": None,
+                    }
                 ]
             },
         }
@@ -608,8 +508,6 @@ class AutoClearOnGreen(unittest.TestCase):
         return [c for c in gh.calls if any("/runs?" in str(a) for a in c)]
 
     def proving(self, *statuses: str) -> GhFake:
-        """A closed record's first read, the runs created up to its recovery
-        listed with `statuses`."""
         gh = self.fake(**self.closed())
         runs = [
             {"id": n, "status": s, "updated_at": "2026-10-12T11:30:00Z"}
@@ -707,19 +605,7 @@ class AutoClearOnGreen(unittest.TestCase):
                 self.assertTrue(self.run_listings(gh))
 
     def test_a_lane_closed_record_holds_while_main_is_still_red(self) -> None:
-        self.fake(
-            runs={"workflow_runs": []},
-            state="CLOSED",
-            timelineItems={
-                "nodes": [
-                    {
-                        "createdAt": "2026-10-12T10:30:00Z",
-                        "actor": bot("agent-lanes"),
-                        "closer": None,
-                    }
-                ]
-            },
-        )
+        self.fake(runs={"workflow_runs": []}, **self.closed(actor=bot("agent-lanes")))
         result = read_demotion()
         self.assertEqual(
             (result.active, result.reason), (True, "#9 closed-by-non-human")
@@ -784,10 +670,6 @@ class AutoClearOnGreen(unittest.TestCase):
 
 
 class RevertRecord(unittest.TestCase):
-    """A `revert` record, which file-demotion-issues.yml files when a
-    push to main reverts a pull request the lanes App enqueued, holds the
-    rung off until a person closes it directly or it lifts (`RecordLift`)."""
-
     def test_open_holds_the_rung_off(self) -> None:
         demotion_fake(self, body=REVERT_BODY, state="OPEN", timelineItems={"nodes": []})
         result = read_demotion()

@@ -91,74 +91,40 @@ ol.choices { list-style: upper-alpha; }
 summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
 `.trim();
 
-/**
- * @param {unknown} value
- * @returns {string}
- */
 export function asText(value) {
   if (typeof value === "string") return value;
   if (typeof value === "number" || typeof value === "boolean") return String(value);
   return "";
 }
 
-/**
- * @param {unknown} value
- * @returns {unknown[]}
- */
 export function asList(value) {
   return Array.isArray(value) ? value : [];
 }
 
-/**
- * @param {unknown} value
- * @returns {string[]}
- */
 export function textList(value) {
   return (Array.isArray(value) ? value : [value]).map(asText).filter((item) => item !== "");
 }
 
-/**
- * @param {unknown} value
- * @returns {Record<string, unknown>[]}
- */
 export function rows(value) {
   return asList(value).filter((row) => row && typeof row === "object");
 }
 
-/**
- * @param {unknown} value
- * @returns {string}
- */
 export function e(value) {
   return escapeHtml(asText(value));
 }
 
-/**
- * @param {unknown} value a string or a list of strings
- * @returns {string}
- */
 export function paragraphs(value) {
   return textList(value)
     .map((item) => `<p>${e(item)}</p>`)
     .join("\n");
 }
 
-/**
- * @param {unknown} value a string or a list of strings, each a code snippet
- * @returns {string}
- */
 export function codeBlocks(value) {
   return textList(value)
     .map((item) => `<p><code class="block">${e(item)}</code></p>`)
     .join("\n");
 }
 
-/**
- * @param {string} title
- * @param {string} body markup built from e() calls
- * @param {string} [head] extra head markup built from e() calls
- * @returns {string}
- */
 export function pageShell(title, body, head = "", { brandingOption = null } = {}) {
   const { tokens, extraCss, barHtml } = reportBranding({ brandingOption });
   const style = [tokens, CSS, extraCss].filter(Boolean).join("\n");
@@ -190,16 +156,6 @@ export function invokedDirectly(metaUrl) {
   }
 }
 
-/**
- * Run a builder as a command: a JSON object on stdin becomes a page on stdout,
- * and `--check <file>` validates a page that already exists. Runs only when the
- * calling module is the process entry point.
- *
- * @param {string} metaUrl import.meta.url of the calling builder
- * @param {string} name builder file name, for messages
- * @param {(model: Record<string, unknown>) => string} build
- * @param {string} [command] program name shown in the usage text
- */
 export function runCli(metaUrl, name, build, command = name) {
   if (!invokedDirectly(metaUrl)) return;
   const fail = (message, code) => {

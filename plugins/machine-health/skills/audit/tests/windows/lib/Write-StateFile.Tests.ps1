@@ -1,17 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/lib/Write-StateFile.ps1 -- the atomic replace recipe
-that is the only writer of approvals.json and mutes.json.
-
-.DESCRIPTION
-Pins the plan's contract: first write into an empty directory, a replace that
-succeeds while a reader shares ReadWrite | Delete, 5 retries at 100 ms doubling
-against a reader that does not share Delete (then an error naming the file with
-the temp file left), and one re-read and re-apply when the destination appears
-between the existence test and the first-write move.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Write-StateFile.ps1' -MockHelpers
@@ -19,7 +7,7 @@ BeforeAll {
 
 Describe 'Write-StateFile' -Tag 'lib' {
     BeforeEach {
-        $script:dir = New-MachineHealthTempDir -Prefix 'machine-health-statefile'
+        $script:dir = Initialize-MachineHealthTempDir -Prefix 'machine-health-statefile'
         $script:path = Join-Path $script:dir 'approvals.json'
     }
 

@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# SC2016 is disabled file-wide: the single-quoted backticks are literal Markdown fences written into fixtures.
-# shellcheck disable=SC2016
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_PROJECT_DIR
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
@@ -191,6 +189,22 @@ assert_contains "a leading ~/ expands against the home" "$out" "wrote: $T/user/h
 run user apply --layer user --write --user-file role-map.yaml fanout.model=sonnet >/dev/null
 assert_eq "a relative option is refused" 2 "$?"
 assert_contains "the refusal asks for an absolute path in /config" "$(cat "$T/user.err")" 'set an absolute path in /config'
+
+fixture drive
+case "$OSTYPE" in
+  msys* | cygwin*) drive_file="$(cygpath -m "$T/drive/user.yaml")" ;;
+  *)
+    drive_file='C:/user.yaml'
+    mkdir "$T/drive/C:"
+    (cd "$T/drive" && run drive apply --layer user --write --user-file "$drive_file" fanout.model=sonnet) >/dev/null
+    assert_eq "drive path: refused outside Windows" 2 "$?"
+    assert_absent "drive path: nothing is written outside Windows" "$T/drive/C:/user.yaml"
+    ;;
+esac
+out="$(cd "$T/drive" && OSTYPE=msys run drive apply --layer user --write --user-file "$drive_file" fanout.model=sonnet)"
+assert_contains "drive path: written on Windows" "$out" "wrote: $drive_file (user layer)"
+out="$(cd "$T/drive" && OSTYPE=msys run drive check --user-file "$drive_file" session=opus)"
+assert_contains "drive path: check reads it on Windows" "$out" '"layer":"user-config","path":"'"$drive_file"'","state":"read"'
 
 fixture oldignored
 mkdir -p "$T/oldignored/home/.claude" "$T/oldignored/repo/.claude"

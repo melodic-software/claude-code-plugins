@@ -1,5 +1,4 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2310  # every function here answers through its return code; callers branch on it
 
 CACHE="${ORG_STANDARDS_CACHE:-${XDG_CACHE_HOME:-${HOME:+$HOME/.cache}}}"
 [[ -z "$CACHE" ]] || [[ -n "${ORG_STANDARDS_CACHE:-}" ]] || CACHE="$CACHE/claude-code-plugins/org-standards"

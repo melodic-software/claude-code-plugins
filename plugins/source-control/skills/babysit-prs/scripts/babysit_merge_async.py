@@ -1,5 +1,3 @@
-"""Async merge API, polling, merge-method lookup, and GraphQL enqueue operations."""
-
 from __future__ import annotations
 
 import importlib
@@ -64,14 +62,6 @@ def request_async_merge(
     sha: str,
     method: str | None,
 ) -> dict[str, Any]:
-    """PUT one async merge request; never sets `bypass_rules`.
-
-    `sha` is the vetted head, the server-side equivalent of
-    `--match-head-commit`: GitHub cancels the merge if the head moved. A 409
-    means a request is already pending for this PR and carries its UUID. The
-    HTTP status of a failure comes from `gh`'s own message, since `gh api`
-    exits 1 for every non-2xx response.
-    """
     bm = _bm()
     cmd = [
         "api",
@@ -106,7 +96,6 @@ def request_async_merge(
 
 
 def poll_async_merge(repo: str, number: int, uuid: str) -> dict[str, Any]:
-    """Poll one async merge request until it is terminal or the bound elapses."""
     bm = _bm()
     deadline = bm._poll_clock() + ASYNC_MERGE_POLL_TIMEOUT_SECONDS
     while True:
@@ -121,12 +110,6 @@ def poll_async_merge(repo: str, number: int, uuid: str) -> dict[str, Any]:
 
 
 def read_async_merge(repo: str, number: int, uuid: str) -> dict[str, Any]:
-    """One read of an async merge request. `expired` is a 404: GitHub keeps a
-    result for 24 hours after its last update and then forgets the UUID.
-
-    A UUID that is not GitHub's shape never reaches the API path: it reads as
-    `corrupt`, which keeps a recorded request held.
-    """
     bm = _bm()
     if not ASYNC_UUID_RE.fullmatch(uuid):
         return {
@@ -156,11 +139,6 @@ def read_async_merge(repo: str, number: int, uuid: str) -> dict[str, Any]:
 
 
 def pull_request_landed(repo: str, number: int) -> dict[str, Any]:
-    """Whether GitHub reads the PR as merged, and its head SHA.
-
-    `merged` is None, and `head` with it, when the PR cannot be read or reads
-    merged with no head: the head a merge landed cannot then be confirmed.
-    """
     try:
         data = json_object(
             _bm().gh_json(
@@ -182,15 +160,6 @@ def pull_request_landed(repo: str, number: int) -> dict[str, Any]:
 
 
 def enqueue_pull_request(repo: str, number: int, *, sha: str) -> dict[str, Any]:
-    """Add the PR to its base's merge queue at the vetted head.
-
-    GraphQL `enqueuePullRequest`, which enqueues for an App installation token
-    where REST `merge-async` with `merge_action=merge_queue` answers "Enqueuer
-    is not authorized to merge". `expectedHeadOid` is the server-side pin.
-    Returns the `merge` record; `success` only when GitHub answers with the new
-    queue entry. The call returns before the queue lands the PR: a later run
-    reads the recorded entry back as merged and dispatches the verifying run.
-    """
     bm = _bm()
     record: dict[str, Any] = {
         "attempted": True,
@@ -291,14 +260,6 @@ def async_merge(
     merge_action: str,
     method: str | None,
 ) -> dict[str, Any]:
-    """Request an async merge or enqueue, poll it, and verify a reported merge.
-
-    Returns the `merge` record. An enqueue goes through
-    `enqueue_pull_request`; only a direct merge uses `merge-async`.
-    `endpointMissing` marks a 404 on the request itself (a host without the
-    endpoint, such as an older GitHub Enterprise Server): the PR was just read,
-    so the 404 is the endpoint's, not the PR's.
-    """
     if merge_action == "merge_queue":
         return enqueue_pull_request(repo, number, sha=sha)
     request = request_async_merge(repo, number, sha=sha, method=method)

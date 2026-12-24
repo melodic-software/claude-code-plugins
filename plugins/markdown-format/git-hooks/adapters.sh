@@ -1,12 +1,10 @@
 #!/bin/sh
 # shellcheck shell=bash
-# shellcheck disable=SC2154 # the MD_* gate results come from markdown-gates.sh, sourced first
+# shellcheck disable=SC2154 # false-positive: the MD_* gate results come from markdown-gates.sh, sourced first
 
-# shellcheck disable=SC2034 # read by resolve-tool.sh
+# shellcheck disable=SC2034 # false-positive: read by resolve-tool.sh
 RT_PLUGIN=markdown-format
-# shellcheck disable=SC2034 # read by resolve-tool.sh
 RT_IDS=markdown
-# shellcheck disable=SC2034 # read by the entries: the config names whose drift refuses a commit
 RT_DRIFT_CONFIGS=".markdownlint-cli2.jsonc .markdownlint-cli2.yaml .markdownlint-cli2.cjs .markdownlint-cli2.mjs .markdownlint.jsonc .markdownlint.json .markdownlint.yaml .markdownlint.yml .markdownlint.cjs .markdownlint.mjs"
 MF_INSTALL='npm i -D markdownlint-cli2, or another method at https://github.com/DavidAnson/markdownlint-cli2'
 MF_HELD=()
@@ -18,8 +16,40 @@ mf__std() {
   MF_STD_FOR="$1" MF_STD=""
   rt_standards_file "$1" .markdownlint-cli2.jsonc || return 0
   local MD_CODE_CONFIGS=() MD_TRUST_BLOCK=""
-  md_classify "$RT_STANDARDS_FILE" || MF_STD="$RT_STANDARDS_FILE"
+  if md_classify "$RT_STANDARDS_FILE"; then
+    if [[ -n "$MD_TRUST_BLOCK" ]]; then
+      mf__std_unused "it holds a backslash after a double quote on one line, so nobody can tell whether it runs code" "remove that backslash"
+    else
+      mf__std_unused "it names customRules, markdownItPlugins or outputFormatters, which run code" "remove them from it"
+    fi
+  elif [[ "$RT_STANDARDS_FILE" != "$RT__STD_DIR/.markdownlint-cli2.jsonc" ]] &&
+    mf__extends_by_relative_name "$RT_STANDARDS_FILE"; then
+    mf__std_unused "it extends another file or package, and hooks read this one file only" "replace extends by the settings it brings in"
+  else
+    MF_STD="$RT_STANDARDS_FILE"
+  fi
   return 0
+}
+
+mf__extends_by_relative_name() {
+  awk '
+    { text = text $0 "\n" }
+    END {
+      while (match(text, /"[^"]*"|\/\/[^\n]*|\/[*]([^*]|[*]+[^*\/])*[*]+\/|[^ \t\r\n]/)) {
+        token = substr(text, RSTART, RLENGTH); text = substr(text, RSTART + RLENGTH)
+        if (token !~ /^\/[\/*]/) code = code token
+      }
+      exit code !~ /"extends":"[^\/]/
+    }' "$1" 2>/dev/null
+}
+
+mf__std_unused() {
+  local update
+  update="in $(printf '%q' "$RT__STD_DIR") run $ORG_FETCH"
+  [[ "$RT_STANDARDS_FILE" != "$RT__STD_DIR/.markdownlint-cli2.jsonc" ]] ||
+    update="replace $(printf '%q' "$RT_STANDARDS_FILE") by the merged file"
+  printf 'markdown-format: .markdownlint-cli2.jsonc of %s was not used, so this check lacks the organization configuration: %s. Fix: %s in %s, merge that, then %s. Not a fix: a copy of the file here, or an approval.\n' \
+    "$ORG_REPOSITORY" "$1" "$2" "$ORG_REPOSITORY" "$update" >&2
 }
 
 mf__reason() {
@@ -118,7 +148,6 @@ mf__hold() {
   MF_HELD+=("$entry")
 }
 
-# shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh and the entries
 rt_adapter() {
   local f="$2" root="$3" dir name croot
   if [[ "$f" != /* && "$f" != [A-Za-z]:[\\/]* && "$root" == "$PWD" ]]; then
@@ -158,14 +187,12 @@ rt_adapter() {
   mf__detail "$MD_NEAREST" "$croot" "$root"
   RT_ADAPTER=markdownlint-cli2 RT_TOOL=markdownlint-cli2 RT_DIR="$root" RT_INSTALL="$MF_INSTALL"
   RT_CONFIGS="$RT_DRIFT_CONFIGS"
-  # shellcheck disable=SC2016 # the command text sh -c expands, with RT_BIN and the files
   case "$1" in
     format) RT_SCRIPT='for f do set -- "$@" ":$f"; shift; done; exec "$RT_BIN" --no-globs ${MF_STD:+--config "$MF_STD"} --fix "$@"' ;;
     *) RT_SCRIPT='for f do set -- "$@" ":$f"; shift; done; exec "$RT_BIN" --no-globs ${MF_STD:+--config "$MF_STD"} "$@"' ;;
   esac
 }
 
-# shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh
 rt_adapter_in_repo() {
   local c found=""
   for c in $RT_DRIFT_CONFIGS; do

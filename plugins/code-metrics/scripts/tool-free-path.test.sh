@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/code-metrics/scripts/collectors/*.py
+# test-scope: plugins/code-metrics/scripts/collectors/*.py plugins/code-metrics/scripts/entity_free_xml.py
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
@@ -9,32 +9,19 @@ source "$SCRIPT_DIR/tool-free-path.sh"
 
 FAILED=0
 CASE_NUM=0
-pass() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'PASS: %s\n' "$1"
-}
-fail() {
-  CASE_NUM=$((CASE_NUM + 1))
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  expected: %s\n  actual:   %s\n' "$1" "$2" "$3" >&2
-}
-assert_eq() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$2" "$3"; fi
-}
+# shellcheck source=test-helpers.sh
+source "$SCRIPT_DIR/test-helpers.sh"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 ladder_tools="$(cm_ladder_tools | tr '\n' ' ')"
 ladder_tools="${ladder_tools% }"
-case " $ladder_tools " in
-  *" lizard "* | *" type-coverage "* | *" mypy-report "* | *" cpd "* | *" line-counter "*)
-    pass "the ladder lists shipped collectors"
-    ;;
-  *)
-    fail "the ladder lists shipped collectors" "lizard type-coverage mypy-report cpd line-counter" "$ladder_tools"
-    ;;
-esac
+missing=""
+for tool in lizard type-coverage mypy-report cpd line-counter; do
+  [[ " $ladder_tools " == *" $tool "* ]] || missing+="$tool "
+done
+assert_eq "the ladder lists shipped collectors" "" "$missing"
 case " $ladder_tools " in
   *" none "* | *" n/a "* | *" deferred "*)
     fail "reserved rungs are not collectors" "no none/n/a/deferred" "$ladder_tools"
@@ -46,21 +33,14 @@ esac
 
 bins="$(cm_ladder_path_bins | tr '\n' ' ')"
 bins="${bins% }"
-case " $bins " in
-  *" mypy "* | *" pmd "* | *" eslint "*)
-    pass "adapter PATH names that differ from the ladder tool are excluded"
-    ;;
-  *)
-    fail "adapter PATH names that differ from the ladder tool are excluded" \
-      "mypy pmd eslint among the bins" "$bins"
-    ;;
-esac
+missing=""
+for tool in mypy pmd eslint; do
+  [[ " $bins " == *" $tool "* ]] || missing+="$tool "
+done
+assert_eq "adapter PATH names that differ from the ladder tool are excluded" "" "$missing"
 
 EMPTY="$WORK/empty"
-cm_fill_tool_free_path "$EMPTY"
-leftover="$(cm_resolvable_ladder_collectors "$EMPTY" | sort -u | tr '\n' ' ')"
-leftover="${leftover% }"
-assert_eq "no ladder collector is resolvable on the tool-free PATH" "" "$leftover"
+cm_assert_tool_free_path "$EMPTY"
 
 mkdir -p "$WORK/leak"
 cp -a "$EMPTY/." "$WORK/leak/"

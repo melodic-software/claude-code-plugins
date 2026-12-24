@@ -1,5 +1,4 @@
 # test-scope: plugins/source-control/lib/parse-concern-value.sh
-"""Demotion lift recording and shared post-merge demotion change tests."""
 
 from __future__ import annotations
 
@@ -11,20 +10,16 @@ from datetime import datetime
 from typing import Any
 from unittest import mock
 
-_TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
-_SCRIPTS_DIR = str(pathlib.Path(__file__).resolve().parent.parent)
-for _path in (_SCRIPTS_DIR, _TESTS_DIR):
-    if _path not in sys.path:
-        sys.path.insert(0, _path)
+if str(_SCRIPTS_DIR := pathlib.Path(__file__).resolve().parents[1]) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+if str(_TESTS_DIR := pathlib.Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(_TESTS_DIR))
 
-import babysit_merge_policy_fixtures as fixtures  # noqa: E402
-
-fixtures.clear_git_env()
-
-import babysit_merge_policy as policy  # noqa: E402
-import babysit_merge_policy_config as policy_config  # noqa: E402
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
-from babysit_merge_policy_fixtures import (  # noqa: E402
+import babysit_merge_policy as policy
+import babysit_merge_policy_config as policy_config
+import babysit_merge_policy_fixtures as fixtures
+import babysit_merge_policy_gh as policy_gh
+from babysit_merge_policy_fixtures import (
     CONFIG_SHA,
     DEMOTION_BODY,
     ENABLED_AT,
@@ -67,8 +62,20 @@ FIX_MERGE = "e" * 40
 PULL_HEAD = "f" * 40
 
 
+CANARY_GREEN = {
+    "conclusion": "success",
+    "event": "push",
+    "head_sha": FIX_MERGE,
+    "head_branch": "main",
+    "head_repository": {"full_name": REPO},
+}
+CANARY_LISTING = (
+    f"repos/{REPO}/actions/workflows/post-merge-detect-silent-revert.yml/runs"
+    f"?head_sha={FIX_MERGE}&event=push&status=success&per_page=100"
+)
+
+
 def pin(sha: str = PULL_HEAD, **fields: Any) -> dict[str, Any]:
-    """The agent identity's unedited pin comment, posted before the merge."""
     return {
         "author": bot("agent-lanes"),
         "body": f"<!-- babysit-merge-pin sha={sha} -->\nThe unattended merge path enqueued it.",
@@ -115,16 +122,6 @@ def lift_answer(
 
 
 class RecordLift(unittest.TestCase):
-    """A revert or read-back record lifts on its own evidence (#11022's
-    decision of 2026-11-02): (1) a read-back record's pull request reads back
-    after all (the identity's unedited pin, posted no later than the merge,
-    names the head that merged); (2) a pull request that references the
-    record merges into main after it, and for a read-back record that pull
-    request's own read-back holds. A canary or revert record also lifts once
-    the content its lift block names is back on main, and a canary record on
-    a referencing merge holding that content (or, when nothing was deleted, a
-    green canary run there). Until then it holds."""
-
     def setUp(self) -> None:
         patcher = mock.patch.object(policy_config, "pin_holds", return_value=True)
         patcher.start()
@@ -176,17 +173,6 @@ class RecordLift(unittest.TestCase):
         self.lifted(read_demotion(), "2026-10-13T09:00:00Z")
 
     def test_only_a_trusted_reference_made_before_the_merge_lifts(self) -> None:
-        green = {
-            "conclusion": "success",
-            "event": "push",
-            "head_sha": FIX_MERGE,
-            "head_branch": "main",
-            "head_repository": {"full_name": REPO},
-        }
-        canary_runs = (
-            f"repos/{REPO}/actions/workflows/post-merge-detect-silent-revert.yml/runs"
-            f"?head_sha={FIX_MERGE}&event=push&status=success&per_page=100"
-        )
         empty_canary = CANARY_BODY + "\n" + policy.lift_block([])
         for body in (REVERT_BODY, empty_canary):
             for name, reference, lifts in (
@@ -206,7 +192,7 @@ class RecordLift(unittest.TestCase):
                     gh = self.fake(
                         body, lift_answer([merged_pull()], reference=reference)
                     )
-                    gh.rest[canary_runs] = {"workflow_runs": [green]}
+                    gh.rest[CANARY_LISTING] = {"workflow_runs": [CANARY_GREEN]}
                     self.assertEqual(not read_demotion().active, lifts)
 
     def test_the_earliest_qualifying_merge_is_the_clear(self) -> None:
@@ -347,7 +333,6 @@ class RecordLift(unittest.TestCase):
         self.assertFalse([c for c in gh.calls if c[:2] != ["api", "graphql"]])
 
     def content(self, gh: GhFake, ref: str, text: Any) -> None:
-        """`f.py` at `ref`, read raw: its text, or an HTTP status."""
         gh.rest[f"repos/{REPO}/contents/f.py?ref={ref}"] = (
             text if isinstance(text, int) else RawText(text)
         )
@@ -404,30 +389,19 @@ class RecordLift(unittest.TestCase):
 
     def test_a_canary_record_that_deleted_nothing_lifts_on_a_green_canary(self) -> None:
         body = CANARY_BODY + "\n" + policy.lift_block([])
-        runs = (
-            f"repos/{REPO}/actions/workflows/post-merge-detect-silent-revert.yml/runs"
-        )
-        listing = f"{runs}?head_sha={FIX_MERGE}&event=push&status=success&per_page=100"
-        green = {
-            "conclusion": "success",
-            "event": "push",
-            "head_sha": FIX_MERGE,
-            "head_branch": "main",
-            "head_repository": {"full_name": REPO},
-        }
         for name, answer, lifts in (
-            ("a green canary at the merge", {"workflow_runs": [green]}, True),
+            ("a green canary at the merge", {"workflow_runs": [CANARY_GREEN]}, True),
             ("none", {"workflow_runs": []}, False),
             (
                 "a failed one",
-                {"workflow_runs": [green | {"conclusion": "failure"}]},
+                {"workflow_runs": [CANARY_GREEN | {"conclusion": "failure"}]},
                 False,
             ),
             ("unreadable", 502, False),
         ):
             with self.subTest(name):
                 gh = self.fake(body, lift_answer([merged_pull()]))
-                gh.rest[listing] = answer
+                gh.rest[CANARY_LISTING] = answer
                 self.assertEqual(not read_demotion().active, lifts)
         with self.subTest("no referencing merge"):
             self.fake(body, lift_answer())
@@ -546,9 +520,6 @@ class RecordLift(unittest.TestCase):
     )
 
     def acknowledged(self, gh: GhFake, at_tip: Any, at_record: Any = 404) -> None:
-        """The ack file at main's tip and at main when the record was filed:
-        its text, or an HTTP status. main when the record was filed is the
-        captured commits answer naming `BEFORE_RECORD`."""
         gh.rest[
             f"repos/{REPO}/commits?sha={FIX_MERGE}&until=2026-10-12T09:59:59Z&per_page=1"
         ] = [self.COMMITS_ANSWER[0] | {"sha": self.BEFORE_RECORD}]
@@ -632,12 +603,6 @@ class RecordLift(unittest.TestCase):
 
 
 class DemotionChanged(unittest.TestCase):
-    """`_demotion_changed`: an issue updated since the answer counts only
-    when `read_demotion` could count it as a record. That is a known record,
-    or a record filer's issue whose body carries the marker now, or that may
-    have been edited since it was opened (`updated_at` differs from
-    `created_at`, or either is unreadable), so an earlier revision could."""
-
     OPENED = "2026-10-24T07:00:33Z"
 
     def changed(self, issue: dict[str, Any], records: tuple[int, ...] = ()) -> bool:
@@ -656,7 +621,6 @@ class DemotionChanged(unittest.TestCase):
             return policy._demotion_changed("owner", "repo", answer, IDENTITY)
 
     def filed(self, **fields: Any) -> dict[str, Any]:
-        """A fresh, unedited issue `github-actions[bot]` opened, no marker."""
         issue = {
             "number": 93,
             "user": {"login": "github-actions[bot]"},

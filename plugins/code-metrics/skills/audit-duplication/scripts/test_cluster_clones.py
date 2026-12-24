@@ -44,12 +44,15 @@ def document(*rows: dict) -> dict:
     }
 
 
-def run(doc: dict | str, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+def run(
+    doc: dict | str, *args: str, cwd: Path | None = None
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         input=doc if isinstance(doc, str) else json.dumps(doc),
         capture_output=True,
         text=True,
+        cwd=cwd,
         check=False,
     )
 
@@ -194,14 +197,7 @@ class ClusterClonesTests(unittest.TestCase):
                     ("hook-utils.sh", 1, 41),
                 ),
             )
-            result = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
-                [sys.executable, str(SCRIPT), "--root", tmp],
-                input=json.dumps(doc),
-                capture_output=True,
-                text=True,
-                cwd=lib,
-                check=False,
-            )
+            result = run(doc, "--root", tmp, cwd=lib)
         self.assertEqual(result.returncode, 0, result.stderr)
         rows = measures(result)
         self.assertEqual(len(rows), 1)

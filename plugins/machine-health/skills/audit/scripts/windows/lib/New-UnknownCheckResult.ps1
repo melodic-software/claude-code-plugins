@@ -1,20 +1,8 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Build the UNKNOWN CheckResult the orchestrator and the elevated-pass import
-report when a check, or a step standing in for one, produced no reading.
-
-.DESCRIPTION
--Entry supplies id, category and needs_admin (a catalog entry or a small
-object with those three). The result has ran_successfully false and the
--ErrorReason as error, so it passes Assert-CheckResult. -Detail defaults to
-an empty object.
-#>
-
 function New-UnknownCheckResult {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
-        Justification = 'Builds an in-memory result object; changes no system state.')]
+        Justification = 'false-positive: builds an in-memory result object; changes no system state.')]
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(

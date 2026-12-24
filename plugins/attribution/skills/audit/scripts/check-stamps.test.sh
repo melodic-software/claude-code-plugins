@@ -13,6 +13,10 @@ if ! command -v jq >/dev/null 2>&1; then
   echo "SKIP: jq not installed (this suite reads the script's JSON product)" >&2
   exit 0
 fi
+if ! command -v git >/dev/null 2>&1; then
+  echo "SKIP: git not installed (this suite builds real repositories)" >&2
+  exit 0
+fi
 
 PIP_USER_SITE_HOME="${HOME:-}"
 export HOME="$TEST_TMPDIR/home"
@@ -470,7 +474,7 @@ validate_envelope() {
       echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
       exit 2
     }
-    HOME="$PIP_USER_SITE_HOME" "$validator" --schemafile "$_repo_root/docs/contracts/candidate-handoff/candidate-handoff.schema.json" "$f" >/dev/null 2>&1
+    HOME="$PIP_USER_SITE_HOME" "$validator" --schemafile "$_repo_root/schemas/candidate-handoff/candidate-handoff.schema.json" "$f" >/dev/null 2>&1
     assert_exit "$1 validates against the candidate-handoff schema" "$?" "0"
   fi
   jq -e '
@@ -565,5 +569,37 @@ mkdir -p "$EMPTYREPO"
 git init -q "$EMPTYREPO" >/dev/null 2>&1
 assert_eq "a repository with no markdown is a gap" \
   "$(handoff --repo "$EMPTYREPO" | jq -r '"\(.status) \(.gaps[0].code)"')" "gap no-markdown"
+
+printf '%s\n' 'Verified 2020-01-01 against the page.' >"$TEST_TMPDIR/a=b.md"
+assert_eq "a file name shaped like an awk assignment is scanned and reported as given" \
+  "$(cd "$TEST_TMPDIR" && bash "$CHECK" --as-of "$AS_OF" a=b.md 2>&1 | jq -r '.findings[0].file')" "a=b.md"
+
+assert_eq "a window with leading zeros is printed as a JSON number" \
+  "$(bash "$CHECK" --as-of "$AS_OF" --expiry-days 030 "$DIR/dated.md" | grep -E 'expiry_days|window_days' | grep -cE '": 0')" "0"
+
+for bad_date in 2026-13-45 2026-02-29 2026-00-10; do
+  bash "$CHECK" --as-of "$bad_date" "$DIR/dated.md" >/dev/null 2>&1
+  assert_exit "--as-of $bad_date is a usage error" "$?" "2"
+done
+
+LAYERED="$TEST_TMPDIR/layered"
+mkdir -p "$LAYERED/docs/conventions"
+git init -q "$LAYERED"
+printf '%s\n' 'stamp_expiry_days: 30' 'trigger_less_stamp_check: true' >"$LAYERED/docs/conventions/attribution.yaml"
+printf '%s\n' 'stamp_expiry_days: soon' 'trigger_less_stamp_check: maybe' >"$LAYERED/docs/conventions/attribution.local.yaml"
+OUT="$(CLAUDE_PROJECT_DIR="$LAYERED" bash "$CHECK" --show-config)"
+assert_contains "an invalid personal window keeps the team window" "$OUT" "stamp_expiry_days=30 (from"
+assert_contains "an invalid personal trigger-less value keeps the team value" "$OUT" "trigger_less_stamp_check=true (from"
+
+PARTIAL="$TEST_TMPDIR/partial"
+mkdir -p "$PARTIAL"
+cp "$SCRIPT_DIR/lib.sh" "$CHECK" "$PARTIAL/"
+OUT="$(bash "$PARTIAL/check-stamps.sh" --as-of "$AS_OF" "$DIR/dated.md" 2>&1)"
+assert_exit "a copy without its awk program refuses to report" "$?" "2"
+assert_contains "the refusal names the missing program" "$OUT" "cannot read $PARTIAL/check-stamps.awk"
+
+INTERVALS="$(grep -nE '[{][0-9]+(,[0-9]*)?[}]' "$SCRIPT_DIR/check-stamps.awk" "$SCRIPT_DIR/stamp-lines.awk")"
+assert_eq "no {n,m} in the stamp programs: some mawk versions stop or match nothing on it, so stamps go unread. Fix: repeat the element instead" \
+  "$INTERVALS" ""
 
 finish

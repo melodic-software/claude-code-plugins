@@ -15,7 +15,6 @@ BEGIN='<!-- BEGIN GENERATED: plugin-conventions -->'
 END='<!-- END GENERATED: plugin-conventions -->'
 DEF='docs/conventions/developer-experience.md'
 BOM=$'\xef\xbb\xbf'
-# shellcheck disable=SC2016 # backticks are Markdown, not command substitution
 OTHER='- Before editing hooks, read `docs/conventions/hooks.md` and use /hooks:check.'
 CITER='- Run /developer-experience:build-cli before adding a release script (release plugin).'
 
@@ -72,11 +71,8 @@ run() {
   ERR="$(cat "$TEST_TMPDIR/stderr")"
 }
 
-# ls is the portable way to read an inode and a mode string (stat differs on BSD).
-# shellcheck disable=SC2012
-inode() { ls -i "$1" | awk '{print $1}'; }
-# shellcheck disable=SC2012
-perms() { ls -l "$1" | cut -c1-10; }
+same_file() { if [[ "$1" -ef "$2" ]]; then echo same; else echo different; fi; }
+has_mode() { [[ -n "$(find "$1" -prune -perm "$2")" ]]; }
 
 kind() {
   if [[ -L "$1" ]]; then echo symlink; elif [[ -e "$1" ]]; then echo file; else echo absent; fi
@@ -122,7 +118,6 @@ test_stale_path_replaced() {
 test_old_tail_replaced() {
   local r old
   r="$(fixture)" || exit 2
-  # shellcheck disable=SC2016 # backticks are Markdown, not command substitution
   old='- Before creating, changing or cleaning up CLIs, scripts or other developer tools, read `'"$DEF"'` and use /developer-experience:build-cli or /developer-experience:audit-tools.'
   printf '%s\n%s\n%s\n%s\n' "$BEGIN" "$OTHER" "$old" "$END" >"$r/AGENTS.md"
   printf '%s\n%s\n%s\n%s\n' "$BEGIN" "$OTHER" "$(dx "$DEF")" "$END" >"$r/want"
@@ -134,11 +129,11 @@ test_old_tail_replaced() {
 }
 
 test_identical_line_no_write() {
-  local r before
+  local r
   r="$(fixture)" || exit 2
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx "$DEF")" "$END" >"$r/AGENTS.md"
   cp "$r/AGENTS.md" "$r/want"
-  before="$(inode "$r/AGENTS.md")"
+  ln "$r/AGENTS.md" "$r/first-link"
   run check --root "$r" --path "$DEF"
   assert_eq "identical: check exits 0" 0 "$RC"
   assert_contains "identical: check reports current" "$OUT" "state: current"
@@ -146,7 +141,7 @@ test_identical_line_no_write() {
   assert_eq "identical: apply exits 0" 0 "$RC"
   assert_contains "identical: apply reports unchanged" "$OUT" "result: unchanged"
   assert_file "identical: bytes unchanged" "$r/AGENTS.md" "$r/want"
-  assert_eq "identical: file not rewritten (same inode)" "$before" "$(inode "$r/AGENTS.md")"
+  assert_eq "identical: file not rewritten (same inode)" same "$(same_file "$r/first-link" "$r/AGENTS.md")"
 }
 
 test_two_dx_lines_fail() {
@@ -186,10 +181,8 @@ test_unbalanced_end_only_fails() {
 test_outside_text_and_other_lines_identical() {
   local r
   r="$(fixture)" || exit 2
-  # shellcheck disable=SC2016 # backticks and $ are fixture text
   printf '# Rules\n\n  indented `code` & $vars\n\n%s\n%s\n%s\n%s\n%s\nTrailing *user* text.\n\n' \
     "$BEGIN" "$OTHER" "$(dx old.md)" "$CITER" "$END" >"$r/AGENTS.md"
-  # shellcheck disable=SC2016 # backticks and $ are fixture text
   printf '# Rules\n\n  indented `code` & $vars\n\n%s\n%s\n%s\n%s\n%s\nTrailing *user* text.\n\n' \
     "$BEGIN" "$OTHER" "$(dx "$DEF")" "$CITER" "$END" >"$r/want"
   run apply --root "$r" --path "$DEF" --yes
@@ -334,13 +327,13 @@ test_file_mode_kept() {
   r="$(fixture)" || exit 2
   printf 'Team text.\n' >"$r/AGENTS.md"
   chmod 0640 "$r/AGENTS.md"
-  if [[ "$(perms "$r/AGENTS.md")" != "-rw-r-----" ]]; then
+  if ! has_mode "$r/AGENTS.md" 0640; then
     skip "file mode kept" "host does not honor chmod 0640"
     return
   fi
   run apply --root "$r" --path "$DEF" --yes
   assert_eq "mode: apply exits 0" 0 "$RC"
-  assert_eq "mode: 0640 kept" "-rw-r-----" "$(perms "$r/AGENTS.md")"
+  assert_eq "mode: 0640 kept" "$r/AGENTS.md" "$(find "$r/AGENTS.md" -prune -perm 0640)"
 }
 
 test_other_plugin_citing_dx_skill_untouched() {
@@ -394,7 +387,6 @@ test_load_claude_md_with_import_ok() {
   assert_absent "load import: no load finding" "$OUT" "load:"
 }
 
-# shellcheck disable=SC2016 # backticks are Markdown fences, not command substitution
 test_load_import_inside_fenced_block_ignored() {
   local r
   r="$(fixture)" || exit 2
@@ -473,7 +465,7 @@ test_load_claude_md_symlink_counts_as_loading() {
 
 stub() {
   local s
-  s="$(mktemp "$TEST_TMPDIR/resolver.XXXXXX")"
+  s="$(mktemp "$TEST_TMPDIR/resolver.XXXXXX")" || exit 2
   printf '#!/usr/bin/env bash\nprintf %%s %q\nprintf %%s %q >&2\nexit %s\n' "$2" "$3" "$1" >"$s"
   printf '%s' "$s"
 }
@@ -483,10 +475,7 @@ test_resolver_bound_home_used() {
   r="$(fixture)" || exit 2
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx old.md)" "$END" >"$r/AGENTS.md"
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx team/conv/developer-experience.md)" "$END" >"$r/want"
-  POINTER_LINE_RESOLVER="$(stub 0 $'team/conv\n' '')"
-  export POINTER_LINE_RESOLVER
-  run apply --root "$r" --yes
-  unset POINTER_LINE_RESOLVER
+  POINTER_LINE_RESOLVER="$(stub 0 $'team/conv\n' '')" run apply --root "$r" --yes
   assert_eq "resolver 0: apply exits 0" 0 "$RC"
   assert_contains "resolver 0: source bound" "$OUT" "source: bound"
   assert_file "resolver 0: bound home used" "$r/AGENTS.md" "$r/want"
@@ -497,10 +486,7 @@ test_resolver_unbound_uses_default() {
   r="$(fixture)" || exit 2
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx old.md)" "$END" >"$r/AGENTS.md"
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx "$DEF")" "$END" >"$r/want"
-  POINTER_LINE_RESOLVER="$(stub 1 '' '')"
-  export POINTER_LINE_RESOLVER
-  run apply --root "$r" --yes
-  unset POINTER_LINE_RESOLVER
+  POINTER_LINE_RESOLVER="$(stub 1 '' '')" run apply --root "$r" --yes
   assert_eq "resolver 1: apply exits 0" 0 "$RC"
   assert_contains "resolver 1: source default" "$OUT" "source: default"
   assert_file "resolver 1: default path used" "$r/AGENTS.md" "$r/want"
@@ -511,10 +497,7 @@ test_resolver_fail_stops_without_fallback() {
   r="$(fixture)" || exit 2
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx old.md)" "$END" >"$r/AGENTS.md"
   cp "$r/AGENTS.md" "$r/want"
-  POINTER_LINE_RESOLVER="$(stub 3 '' 'FAIL: two pointer lines in one region')"
-  export POINTER_LINE_RESOLVER
-  run apply --root "$r" --yes
-  unset POINTER_LINE_RESOLVER
+  POINTER_LINE_RESOLVER="$(stub 3 '' 'FAIL: two pointer lines in one region')" run apply --root "$r" --yes
   assert_eq "resolver 3: apply exits 5" 5 "$RC"
   assert_contains "resolver 3: resolver stderr relayed" "$ERR" "FAIL: two pointer lines in one region"
   assert_absent "resolver 3: no default fallback" "$OUT" "$DEF"
@@ -526,27 +509,22 @@ test_resolver_internal_error_stops() {
   r="$(fixture)" || exit 2
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx old.md)" "$END" >"$r/AGENTS.md"
   cp "$r/AGENTS.md" "$r/want"
-  POINTER_LINE_RESOLVER="$(stub 2 '' 'ERROR: unusable --root')"
-  export POINTER_LINE_RESOLVER
-  run apply --root "$r" --yes
-  unset POINTER_LINE_RESOLVER
+  POINTER_LINE_RESOLVER="$(stub 2 '' 'ERROR: unusable --root')" run apply --root "$r" --yes
   assert_eq "resolver 2: apply exits 6" 6 "$RC"
   assert_contains "resolver 2: reports internal error" "$ERR" "internal error"
   assert_file "resolver 2: nothing written" "$r/AGENTS.md" "$r/want"
 }
 
 test_resolver_declined_nothing_to_point() {
-  local r
+  local r resolver
   r="$(fixture)" || exit 2
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx old.md)" "$END" >"$r/AGENTS.md"
   cp "$r/AGENTS.md" "$r/want"
-  POINTER_LINE_RESOLVER="$(stub 4 '' 'declined: the repository declined a home')"
-  export POINTER_LINE_RESOLVER
-  run check --root "$r"
+  resolver="$(stub 4 '' 'declined: the repository declined a home')"
+  POINTER_LINE_RESOLVER="$resolver" run check --root "$r"
   assert_eq "resolver 4: check exits 0" 0 "$RC"
   assert_contains "resolver 4: check reports source declined" "$OUT" "source: declined"
-  run apply --root "$r" --yes
-  unset POINTER_LINE_RESOLVER
+  POINTER_LINE_RESOLVER="$resolver" run apply --root "$r" --yes
   assert_eq "resolver 4: apply exits 0" 0 "$RC"
   assert_contains "resolver 4: apply reports source declined" "$OUT" "source: declined"
   assert_contains "resolver 4: apply leaves it unchanged" "$OUT" "result: unchanged"
@@ -559,10 +537,7 @@ test_resolver_not_applicable_uses_default() {
   r="$(fixture)" || exit 2
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx old.md)" "$END" >"$r/AGENTS.md"
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx "$DEF")" "$END" >"$r/want"
-  POINTER_LINE_RESOLVER="$(stub 5 '' 'not applicable: the root is not inside a git work tree')"
-  export POINTER_LINE_RESOLVER
-  run apply --root "$r" --yes
-  unset POINTER_LINE_RESOLVER
+  POINTER_LINE_RESOLVER="$(stub 5 '' 'not applicable: the root is not inside a git work tree')" run apply --root "$r" --yes
   assert_eq "resolver 5: apply exits 0" 0 "$RC"
   assert_contains "resolver 5: source default" "$OUT" "source: default"
   assert_file "resolver 5: default path used" "$r/AGENTS.md" "$r/want"
@@ -690,7 +665,6 @@ test_import_forms_recognized() {
   assert_absent ".claude/CLAUDE.md import: no load finding" "$OUT" "load:"
 }
 
-# shellcheck disable=SC2016 # backticks are Markdown fences, not command substitution
 test_fence_edge_cases() {
   local r
   r="$(fixture)" || exit 2
@@ -805,13 +779,9 @@ test_resolver_trailing_slash_and_invalid_path() {
   local r
   r="$(fixture)" || exit 2
   printf '%s\n%s\n%s\n' "$BEGIN" "$(dx team/developer-experience.md)" "$END" >"$r/AGENTS.md"
-  POINTER_LINE_RESOLVER="$(stub 0 'team/' '')"
-  export POINTER_LINE_RESOLVER
-  run check --root "$r"
+  POINTER_LINE_RESOLVER="$(stub 0 'team/' '')" run check --root "$r"
   assert_contains "resolver trailing slash: one separator" "$OUT" "path: team/developer-experience.md"
-  POINTER_LINE_RESOLVER="$(stub 0 '../up' '')"
-  run check --root "$r"
-  unset POINTER_LINE_RESOLVER
+  POINTER_LINE_RESOLVER="$(stub 0 '../up' '')" run check --root "$r"
   assert_eq "resolver invalid home: exits 2" 2 "$RC"
 }
 
@@ -835,7 +805,7 @@ test_unwritable_root_reports_write_error() {
 
 test_unreadable_agents_reports_internal_error() {
   local r
-  r="$(fixture)"
+  r="$(fixture)" || exit 2
   printf 'Team text.\n' >"$r/AGENTS.md"
   chmod 000 "$r/AGENTS.md"
   if [[ -r "$r/AGENTS.md" ]]; then

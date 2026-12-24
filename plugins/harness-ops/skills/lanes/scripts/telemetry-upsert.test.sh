@@ -45,8 +45,6 @@ if [[ "$url" == "user" ]]; then
   fi
   exit 0
 fi
-# The installation-token probe: answers as an App installation token unless
-# STUB_NOT_INSTALLATION is set, which models a personal token.
 if [[ "$url" == installation/* ]]; then
   if [[ -n "${STUB_NOT_INSTALLATION:-}" ]]; then
     printf 'gh: Forbidden (HTTP 403)\n' >&2
@@ -56,7 +54,6 @@ if [[ "$url" == installation/* ]]; then
   exit 0
 fi
 if [[ -n "$method" ]]; then
-  # Mutation: log it, echo a synthetic response.
   printf 'CALL method=%s url=%s\n' "$method" "$url" >>"$STUB_LOG"
   if [[ -n "${STUB_NO_ID:-}" ]]; then
     printf '{"html_url":"https://github.com/o/r/issues/1#c0"}\n'
@@ -74,13 +71,8 @@ if [[ -n "$method" ]]; then
   fi
   exit 0
 fi
-# Read-back (GET one comment by id). Only `--jq .body` yields the raw body text
-# — real `gh` without it emits the whole comment JSON, so a regression that drops
-# the projection must not keep passing here.
 if [[ "$url" == */issues/comments/* ]]; then
   printf 'CALL method=GET url=%s\n' "$url" >>"$STUB_LOG"
-  # Failure knobs write to STDERR the way real gh does, so the script's capture
-  # of that text (and the 404-vs-rate-limit verdict it derives) is exercised.
   if [[ -n "${STUB_READBACK_404:-}" ]]; then
     printf 'gh: Not Found (HTTP 404)\n' >&2
     exit 1
@@ -93,15 +85,6 @@ if [[ "$url" == */issues/comments/* ]]; then
     printf '{"id":999,"body":"a JSON object, not the raw body"}\n'
     exit 0
   fi
-  # GitHub stores comment bodies with CRLF line endings, so the stub emits them:
-  # without the script's `tr -d '\r'` the `@`-prefix assertion below the sentinel
-  # silently stops matching, and the guard would go inert against the real API
-  # while a LF-only stub kept the suite green.
-  #
-  # Emitted in pure bash rather than `sed 's/$/\r/'`: `\r` in a sed REPLACEMENT is
-  # a GNU extension that BSD/macOS sed renders as a literal `r`, which would make
-  # this stub emit the wrong bytes on the one platform the repo's portability
-  # check does not cover (its token list scans patterns, not replacements).
   emit_crlf() {
     local line
     while IFS= read -r line; do printf '%s\r\n' "$line"; done
@@ -113,10 +96,6 @@ if [[ "$url" == */issues/comments/* ]]; then
   fi
   exit 0
 fi
-# List comments (GET, --paginate): serve the fixture verbatim. Logged like every
-# other call so a pre-write rejection can assert an EMPTY log — proving zero API
-# calls, not merely zero mutations. The query string is matched explicitly rather
-# than with a bare `?` glob, which would also swallow `/commentsX`.
 if [[ "$url" == */comments || "$url" == */comments'?'* ]]; then
   printf 'CALL method=GET url=%s\n' "$url" >>"$STUB_LOG"
   cat "${STUB_COMMENTS_FILE:-/dev/null}"
@@ -228,8 +207,7 @@ cat >"$TMP/instance-superstring.json" <<'JSON'
 ]
 JSON
 : >"$LOG"
-out="$(STUB_ME="octocat" STUB_SENTINEL="$INST_SENT" STUB_COMMENTS_FILE="$TMP/instance-superstring.json" \
-  bash "$SCRIPT" --repo "$REPO" --issue 502 --marker "lane:triage@a" --body-file "$BODY" --body-dir "$SAFE_DIR" 2>&1)"
+out="$(STUB_ME="octocat" STUB_SENTINEL="$INST_SENT" run "$TMP/instance-superstring.json" --marker "lane:triage@a" 2>&1)"
 log="$(cat "$LOG")"
 assert_contains "instance marker does not adopt a longer instance marker — creates" "$out" "created comment 999"
 assert_not_contains "never PATCHes the longer instance's comment" "$log" "method=PATCH url=repos/$REPO/issues/comments/888"
@@ -268,7 +246,6 @@ assert_contains "a Bot report without --app-slug reads the login plus [bot]" "$o
 out="$(STUB_ME="octocat" run "$TMP/two-authors.json" --app-slug lanes-app --dry-run 2>&1)"
 assert_contains "a User login wins over --app-slug" "$out" "would update comment 701"
 
-# shellcheck disable=SC2016 # the literal, unexpanded placeholder is the input
 PLACEHOLDER_SLUG='${user_config.lane_app_slug}'
 for unset_slug in "$PLACEHOLDER_SLUG" ''; do
   out="$(STUB_ME="other-app" STUB_ME_TYPE=Bot run "$TMP/two-authors.json" --app-slug "$unset_slug" --dry-run 2>&1)"
@@ -417,7 +394,7 @@ fi
 assert_eq "trailing value-option with no value rejected exit 3 (no hang)" 3 "$rc"
 assert_contains "missing option-value message" "$out" "--issue requires a value"
 
-out="$(bash "$SCRIPT" --repo 'foo/bar/../../org2/target' --issue 502 --marker "lane:triage" --body-file "$BODY" --body-dir "$SAFE_DIR" 2>&1)"
+out="$(run /dev/null --repo 'foo/bar/../../org2/target' 2>&1)"
 rc=$?
 assert_eq "traversal --repo rejected exit 3" 3 "$rc"
 assert_contains "traversal --repo message" "$out" "--repo must be owner/repo"
@@ -425,19 +402,19 @@ assert_contains "traversal --repo message" "$out" "--repo must be owner/repo"
 mkdir -p "$TMP/outside"
 SECRET="$TMP/outside/secret.txt"
 printf 'PRIVATE-KEY-MATERIAL\n' >"$SECRET"
-out="$(bash "$SCRIPT" --repo "$REPO" --issue 502 --marker "lane:triage" --body-file "$SECRET" --body-dir "$SAFE_DIR" 2>&1)"
+out="$(run /dev/null --body-file "$SECRET" 2>&1)"
 rc=$?
 assert_eq "body-file outside the safe dir rejected exit 3" 3 "$rc"
 assert_contains "containment message names the safe dir" "$out" "must resolve under the safe body dir"
 assert_not_contains "the secret's content is never read or echoed" "$out" "PRIVATE-KEY-MATERIAL"
 
-out="$(bash "$SCRIPT" --repo "$REPO" --issue 502 --marker "lane:triage" --body-file "$SAFE_DIR/../outside/secret.txt" --body-dir "$SAFE_DIR" 2>&1)"
+out="$(run /dev/null --body-file "$SAFE_DIR/../outside/secret.txt" 2>&1)"
 rc=$?
 assert_eq "traversal body-file escaping the safe dir rejected exit 3" 3 "$rc"
 
 LINK="$SAFE_DIR/link-to-secret.txt"
 if ln -s "$SECRET" "$LINK" 2>/dev/null && [[ -L "$LINK" ]]; then
-  out="$(bash "$SCRIPT" --repo "$REPO" --issue 502 --marker "lane:triage" --body-file "$LINK" --body-dir "$SAFE_DIR" 2>&1)"
+  out="$(run /dev/null --body-file "$LINK" 2>&1)"
   rc=$?
   assert_eq "symlinked body-file leaf rejected exit 3" 3 "$rc"
   assert_contains "symlink rejection message" "$out" "must not be a symlink"
@@ -463,7 +440,7 @@ FAKE_TOKEN="ghp""_$(printf 'Z%.0s' {1..36})"
 LEAKY="$SAFE_DIR/leaky.txt"
 printf 'lane: triage\nnote: %s\n' "$FAKE_TOKEN" >"$LEAKY"
 : >"$LOG"
-out="$(bash "$SCRIPT" --repo "$REPO" --issue 502 --marker "lane:triage" --body-file "$LEAKY" --body-dir "$SAFE_DIR" 2>&1)"
+out="$(run /dev/null --body-file "$LEAKY" 2>&1)"
 rc=$?
 assert_eq "a credential-shaped body file is withheld (exit 3)" 3 "$rc"
 assert_contains "the leak refusal names the rule and asks for rotation" "$out" "leak-scan rule 'GitHub token'; a real credential must be rotated"
@@ -479,9 +456,9 @@ rm -f "$LEAKY"
 mkdir -p "$TMP/elsewhere"
 cp "$BODY" "$TMP/elsewhere/body.txt"
 : >"$LOG"
-out="$(bash "$SCRIPT" --repo "$REPO" --issue 502 --marker "lane:triage" --body-file "$TMP/elsewhere/body.txt" --body-dir "$TMP/elsewhere" 2>&1)"
+out="$(run /dev/null --body-file "$TMP/elsewhere/body.txt" --body-dir "$TMP/elsewhere" 2>&1)"
 assert_eq "a --body-dir not naming harness-ops is refused (exit 4)" 4 "$?"
-out="$(STUB_PASSWD_HOME="$SAFE_DIR/user" HOME=/nonexistent-other bash "$SCRIPT" --repo "$REPO" --issue 502 --marker "lane:triage" --body-file "$BODY" --body-dir "$SAFE_DIR" 2>&1)"
+out="$(STUB_PASSWD_HOME="$SAFE_DIR/user" HOME=/nonexistent-other run /dev/null 2>&1)"
 assert_eq "a --body-dir that is an ancestor of the home dir is refused (exit 4)" 4 "$?"
 assert_contains "the home-ancestor refusal names the rule" "$out" "home dir"
 assert_eq "the body-dir refusals make no API call" "" "$(cat "$LOG")"
@@ -489,13 +466,13 @@ assert_eq "the body-dir refusals make no API call" "" "$(cat "$LOG")"
 mkdir -p "$TMP/cwd/sub" "$SAFE_DIR/sub"
 cp "$BODY" "$TMP/cwd/sub/body.txt"
 cp "$BODY" "$SAFE_DIR/sub/body.txt"
-out="$(cd "$TMP/cwd" && CDPATH="$SAFE_DIR" bash "$SCRIPT" --repo "$REPO" --issue 502 --marker "lane:triage" --body-file sub/body.txt --body-dir "$SAFE_DIR" 2>&1)"
+out="$(cd "$TMP/cwd" && CDPATH="$SAFE_DIR" run /dev/null --body-file sub/body.txt 2>&1)"
 assert_eq "CDPATH cannot make an outside relative body path pass (exit 3)" 3 "$?"
 rm -rf "$SAFE_DIR/sub"
 
 FAKE_HOME="/ho""me/alice"
 printf 'lane: triage\nworktree: %s/worktrees/app\n' "$FAKE_HOME" >"$SAFE_DIR/homepath.txt"
-out="$(bash "$SCRIPT" --repo "$REPO" --issue 502 --marker "lane:triage" --body-file "$SAFE_DIR/homepath.txt" --body-dir "$SAFE_DIR" 2>&1)"
+out="$(run /dev/null --body-file "$SAFE_DIR/homepath.txt" 2>&1)"
 assert_eq "a body naming a home path is withheld (exit 3)" 3 "$?"
 assert_contains "the home-path refusal names the rule" "$out" "names a machine path or hostname (home path); remove it"
 assert_not_contains "the home-path refusal gives no rotation advice" "$out" "rotate"
@@ -503,7 +480,7 @@ assert_not_contains "the home-path refusal never prints the path" "$out" "$FAKE_
 rm -f "$SAFE_DIR/homepath.txt"
 
 FLEET_MARKER="lane:triage@melo-""lap-001"
-out="$(bash "$SCRIPT" --repo "$REPO" --issue 502 --marker "$FLEET_MARKER" --body-file "$BODY" --body-dir "$SAFE_DIR" 2>&1)"
+out="$(run /dev/null --marker "$FLEET_MARKER" 2>&1)"
 assert_eq "a hostname-shaped marker instance is refused (exit 3)" 3 "$?"
 assert_contains "the hostname-marker refusal names the instance" "$out" "withheld from the public marker"
 assert_not_contains "the hostname-marker refusal does not blame the body" "$out" "body withheld"
@@ -511,19 +488,19 @@ assert_not_contains "the hostname-marker refusal never prints the hostname" "$ou
 
 printf 'lane: triage\nlog: /ho''me/runner/work/app/app/run.log\n' >"$SAFE_DIR/runner.txt"
 printf '[]\n' >"$TMP/no-comments.json"
-out="$(STUB_COMMENTS_FILE="$TMP/no-comments.json" bash "$SCRIPT" --repo "$REPO" --issue 502 --marker "lane:triage" --body-file "$SAFE_DIR/runner.txt" --body-dir "$SAFE_DIR" --dry-run 2>&1)"
+out="$(run "$TMP/no-comments.json" --body-file "$SAFE_DIR/runner.txt" --dry-run 2>&1)"
 assert_eq "a hosted-runner home path is not withheld (dry run exits 0)" 0 "$?"
 rm -f "$SAFE_DIR/runner.txt"
 
 mkdir -p "$TMP/config"
 cp "$BODY" "$TMP/config/body.txt"
 ln -s "$TMP/config" "$TMP/harness-ops-x"
-out="$(bash "$SCRIPT" --repo "$REPO" --issue 502 --marker "lane:triage" --body-file "$TMP/harness-ops-x/body.txt" --body-dir "$TMP/harness-ops-x" 2>&1)"
+out="$(run /dev/null --body-file "$TMP/harness-ops-x/body.txt" --body-dir "$TMP/harness-ops-x" 2>&1)"
 assert_eq "a --body-dir symlink named for the plugin but resolving elsewhere is refused (exit 4)" 4 "$?"
 
 BIG="$SAFE_DIR/big.txt"
 head -c 70000 /dev/zero | tr '\0' 'x' >"$BIG"
-out="$(bash "$SCRIPT" --repo "$REPO" --issue 502 --marker "lane:triage" --body-file "$BIG" --body-dir "$SAFE_DIR" 2>&1)"
+out="$(run /dev/null --body-file "$BIG" 2>&1)"
 rc=$?
 assert_eq "oversized body rejected exit 3" 3 "$rc"
 assert_contains "oversized body message" "$out" "over the"
@@ -547,8 +524,7 @@ assert_eq "--help answers with no gh or jq binary" 0 "$rc"
 ATPATH="$SAFE_DIR/atpath.txt"
 printf '@/tmp/telemetry_combined.txt\n' >"$ATPATH"
 : >"$LOG"
-out="$(STUB_COMMENTS_FILE="$TMP/empty.json" bash "$SCRIPT" --repo "$REPO" --issue 502 \
-  --marker "lane:triage" --body-file "$ATPATH" --body-dir "$SAFE_DIR" 2>&1)"
+out="$(run "$TMP/empty.json" --body-file "$ATPATH" 2>&1)"
 rc=$?
 log="$(cat "$LOG")"
 assert_eq "@path body rejected pre-write exit 3" 3 "$rc"
@@ -568,8 +544,7 @@ assert_eq "@path stdin body reaches no API call at all" "" "$log"
 TINY="$SAFE_DIR/tiny.txt"
 printf 'ok\n' >"$TINY"
 : >"$LOG"
-out="$(STUB_COMMENTS_FILE="$TMP/empty.json" bash "$SCRIPT" --repo "$REPO" --issue 502 \
-  --marker "lane:triage" --body-file "$TINY" --body-dir "$SAFE_DIR" 2>&1)"
+out="$(run "$TMP/empty.json" --body-file "$TINY" 2>&1)"
 rc=$?
 log="$(cat "$LOG")"
 assert_eq "under-floor body rejected pre-write exit 3" 3 "$rc"
@@ -677,7 +652,7 @@ log="$(cat "$LOG")"
 assert_eq "dry-run exits 0" 0 "$rc"
 assert_not_contains "dry-run performs no read-back" "$log" "url=repos/$REPO/issues/comments/"
 
-out="$(run_under_gh_cool_down "$TMP/cool" bash "$SCRIPT" --repo "$REPO" --issue 502 --marker "lane:triage" --body-file "$BODY" --body-dir "$SAFE_DIR" 2>&1)"
+out="$(run_under_gh_cool_down "$TMP/cool" run /dev/null 2>&1)"
 rc=$?
 assert_eq "a live GitHub cool-down fails the identity read (exit 4)" 4 "$rc"
 assert_contains "a live GitHub cool-down names the unresolved write identity" "$out" "cannot resolve the lanes' write identity"

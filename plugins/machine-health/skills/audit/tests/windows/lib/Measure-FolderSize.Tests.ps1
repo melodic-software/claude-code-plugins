@@ -1,18 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/lib/Measure-FolderSize.ps1 -- the storage-top-n
-folder walk, its never-descend rules, its budget and the allocated pass.
-
-.DESCRIPTION
-Every tree is built under TestDrive with files of known byte counts, so each
-expected size is the sum of the bytes the test wrote. The three OneDrive
-variables are cleared for each test and restored after it, since they are
-process-wide and the host may set them; a test that needs one sets it to a
-TestDrive folder. Paths are compared in their long form (Get-Item FullName),
-because TestDrive sits under %TEMP%, which can carry an 8.3 short name.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Measure-FolderSize.ps1'
@@ -43,31 +30,37 @@ BeforeAll {
 
 Describe 'Test-CloudSyncRoot' -Tag 'lib' {
     It 'matches a path equal to or under a OneDrive prefix, case-insensitively' {
-        $exactMatch = Test-CloudSyncRoot -Path 'X:\Profile\OneDrive' -Attributes 'Directory' -Prefix @('x:\profile\onedrive')
+        $exactMatch = Test-CloudSyncRoot -Path 'X:\Profile\OneDrive' -Attributes 'Directory' `
+            -Prefix @('x:\profile\onedrive')
         $exactMatch | Should -BeTrue
-        $childMatch = Test-CloudSyncRoot -Path 'X:\Profile\OneDrive\Docs\' -Attributes 'Directory' -Prefix @('X:\Profile\OneDrive')
+        $childMatch = Test-CloudSyncRoot -Path 'X:\Profile\OneDrive\Docs\' -Attributes 'Directory' `
+            -Prefix @('X:\Profile\OneDrive')
         $childMatch | Should -BeTrue
     }
 
     It 'does not match a sibling that only shares the prefix text' {
-        $matched = Test-CloudSyncRoot -Path 'X:\Profile\OneDriveX' -Attributes 'Directory' -Prefix @('X:\Profile\OneDrive')
+        $matched = Test-CloudSyncRoot -Path 'X:\Profile\OneDriveX' -Attributes 'Directory' `
+            -Prefix @('X:\Profile\OneDrive')
         $matched | Should -BeFalse
     }
 
     It 'matches ReparsePoint plus a cloud bit <Bit> with no prefix set' -ForEach @(
         @{ Bit = 0x40000 }, @{ Bit = 0x80000 }, @{ Bit = 0x100000 }, @{ Bit = 0x400000 }
     ) {
-        Test-CloudSyncRoot -Path 'D:\Elsewhere\Synced' -Attributes ([System.Enum]::ToObject([System.IO.FileAttributes], 0x410 -bor $Bit)) -Prefix @() |
+        Test-CloudSyncRoot -Path 'D:\Elsewhere\Synced' `
+            -Attributes ([System.Enum]::ToObject([System.IO.FileAttributes], 0x410 -bor $Bit)) -Prefix @() |
             Should -BeTrue
     }
 
     It 'does not match a plain junction (ReparsePoint without a cloud bit)' {
-        $matched = Test-CloudSyncRoot -Path 'D:\Elsewhere\Junction' -Attributes ([System.Enum]::ToObject([System.IO.FileAttributes], 0x410)) -Prefix @()
+        $matched = Test-CloudSyncRoot -Path 'D:\Elsewhere\Junction' `
+            -Attributes ([System.Enum]::ToObject([System.IO.FileAttributes], 0x410)) -Prefix @()
         $matched | Should -BeFalse
     }
 
     It 'does not match a cloud bit without ReparsePoint' {
-        $matched = Test-CloudSyncRoot -Path 'D:\Elsewhere\Plain' -Attributes ([System.Enum]::ToObject([System.IO.FileAttributes], 0x400010)) -Prefix @()
+        $matched = Test-CloudSyncRoot -Path 'D:\Elsewhere\Plain' `
+            -Attributes ([System.Enum]::ToObject([System.IO.FileAttributes], 0x400010)) -Prefix @()
         $matched | Should -BeFalse
     }
 }
@@ -124,7 +117,8 @@ Describe 'Measure-FolderSize' -Tag 'lib' {
     It 'does not descend a junction and counts it once in skipped_reparse_dirs' {
         Write-SizedFile -Path (Join-Path $TestDrive 'outside\target.bin') -Bytes 1000
         Write-SizedFile -Path (Join-Path $script:root 'real\a.bin') -Bytes 10
-        New-Item -ItemType Junction -Path (Join-Path $script:root 'real\link') -Target (Join-Path $TestDrive 'outside') | Out-Null
+        New-Item -ItemType Junction -Path (Join-Path $script:root 'real\link') `
+            -Target (Join-Path $TestDrive 'outside') | Out-Null
 
         $r = Measure-TestRoot -Root $script:root
 
@@ -228,7 +222,8 @@ Describe 'Measure-FolderSize' -Tag 'lib' {
             [pscustomobject]@{ Bytes = [long]0; FileCount = 0; Complete = $false }
         }
 
-        $r = Measure-TestRoot -Root (Join-Path $script:root 'first'), (Join-Path $script:root 'second') -Budget $script:budget
+        $r = Measure-TestRoot -Root (Join-Path $script:root 'first'), (Join-Path $script:root 'second') `
+            -Budget $script:budget
 
         $r.scan_complete | Should -BeFalse
         $r.skipped_sync_roots | Should -Be 1

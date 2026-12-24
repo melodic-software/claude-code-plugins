@@ -1,8 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Check: .NET / Node / Python SDK versions vs EOL table. Emits a CheckResult JSON on stdout.
-#>
 [CmdletBinding()]
 param([switch]$Human)
 
@@ -64,9 +60,7 @@ function Add-SdkFinding {
         })
 }
 
-$FailureSummary = 'SDK version check failed.'
-$PassThru = $false
-$CheckBody = {
+$checkBody = {
     $eolPath = Join-Path (Resolve-SkillRoot) 'reference\shared\sdk-eol-table.json'
     $eol = @{}
     if (Test-Path -LiteralPath $eolPath) {
@@ -142,7 +136,7 @@ $CheckBody = {
         $summary = "$($findings.Count) SDK(s) detected; oldest: $($oldest.runtime) $($oldest.version)."
     }
 
-    $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+    New-HealthResult -Id $id -Category $category -Os 'windows' `
         -Severity $severity -Summary $summary -Commands $commands `
         -Detail @{
         runtimes_detected = $findings.Count
@@ -152,4 +146,6 @@ $CheckBody = {
     } `
         -NeedsAdmin $false -RanSuccessfully $true
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'SDK version check failed.' -Human:$Human `
+    -CheckBody $checkBody

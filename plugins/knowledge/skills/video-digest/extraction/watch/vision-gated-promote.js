@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-/**
- * Apply vision-gated promotion decisions to the key-frames/frames/ lane.
- *
- * Usage: node watch/vision-gated-promote.js <slice-dir> [--dry-run]
- */
 
 import fs from "node:fs";
 import fsp from "node:fs/promises";
@@ -28,11 +23,6 @@ import { promoteKeyFrames } from "./promote-key-frames.js";
 import { watchStatePath } from "./watch-state.js";
 
 /**
- * Resolve a promotion `sourceFile` to the real path of a regular file directly inside `framesDir`,
- * plus that file's identity, so the copy can prove it reads the same file the check passed.
- * Throws when the name is not a bare file name, when the file is missing or cannot be resolved, or
- * when it resolves (through `..` or a symlink) to anywhere other than `framesDir` itself.
- *
  * @param {string} framesDir
  * @param {string} sourceFile
  * @returns {{ path: string, dev: number, ino: number }}
@@ -67,11 +57,6 @@ export function checkContainedFrame(framesDir, sourceFile) {
 }
 
 /**
- * Copy a checked frame without following a symlink swapped in after the check. The source is
- * opened with O_NOFOLLOW where the platform defines it, and the open descriptor must be a regular
- * file with the checked dev/ino, which refuses a swap on every platform.
- * A hard link to an outside file made before the check passes, since it IS the checked file.
- *
  * @param {string} sourcePath
  * @param {string} destPath
  * @param {{ dev: number, ino: number }} expected
@@ -158,13 +143,14 @@ export async function visionGatedPromote(sliceDir, { dryRun = false } = {}) {
       return copyCheckedFrame(source, String(dest), expected);
     },
   });
-  dedupeSynthesisDir(lanePath(absSlice, LANES.keyFrames, "frames"));
+  const { removed } = dedupeSynthesisDir(lanePath(absSlice, LANES.keyFrames, "frames"));
+  for (const name of removed) delete promotionMap[name];
 
   const mapPath = lanePath(absSlice, LANES.keyFrames, "promotion-map.json");
   writeJsonFile(mapPath, promotionMap);
 
   return {
-    promoted: promotedPaths.map((p) => path.basename(p)),
+    promoted: promotedPaths.map((p) => path.basename(p)).filter((name) => !removed.includes(name)),
     skipped,
   };
 }

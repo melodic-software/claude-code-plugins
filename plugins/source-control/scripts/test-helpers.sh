@@ -9,7 +9,43 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_OBJECT_
 _REAL_WORKTREE_ROOT="$(git config --global --includes --type=path --get worktreeroot.path 2>/dev/null || true)"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 unset CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT
-export RUNNER_TEMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
+if [[ -z "${RUNNER_TEMP:-}" ]]; then
+  RUNNER_TEMP="$(mktemp -d)" || exit 2
+  _PRIVATE_RUNNER_TEMP="$RUNNER_TEMP"
+  _SUITE_EXIT_TRAP=''
+
+  trap() {
+    if ((BASH_SUBSHELL > 0)) || [[ $# -eq 0 || "$1" == -[lpP]* ]]; then
+      set -- trap "$@"
+      builtin "$@"
+      return
+    fi
+    [[ "$1" != -- ]] || shift
+    (($# > 1)) || set -- - "$@"
+    local action="$1" signal
+    local -a other_signals=()
+    shift
+    for signal in "$@"; do
+      case "$signal" in
+        0 | EXIT | exit) _SUITE_EXIT_TRAP="${action#-}" ;;
+        *) other_signals+=("$signal") ;;
+      esac
+    done
+    ((${#other_signals[@]} == 0)) || builtin trap -- "$action" "${other_signals[@]}"
+  }
+
+  _leave_suite() {
+    local _suite_status=$? _suite_exit_trap="$_SUITE_EXIT_TRAP"
+    _SUITE_EXIT_TRAP=''
+    rm -rf -- "${_PRIVATE_RUNNER_TEMP:?}"
+    if (exit "$_suite_status"); then eval "$_suite_exit_trap"; else eval "$_suite_exit_trap"; fi
+  }
+
+  _earlier_exit_trap="$(builtin trap -p EXIT)"
+  eval "$_earlier_exit_trap"
+  builtin trap _leave_suite EXIT
+fi
+export RUNNER_TEMP
 unset GHX_BIN
 
 : "${FAILED:=0}"
@@ -19,7 +55,7 @@ unset GHX_BIN
 
 native_mktemp_dir() {
   local d
-  d="$(mktemp -d)"
+  d="$(mktemp -d)" || exit 2
   if command -v cygpath >/dev/null 2>&1; then cygpath -m "$d"; else printf '%s' "$d"; fi
 }
 
@@ -29,13 +65,29 @@ physical_dir() {
   (cd "$d" && pwd -P)
 }
 
-mkrepo() {
-  local repo
-  repo="$(mktemp -d "${TEST_TMPDIR:?}/repoXXXXXX")"
-  git -C "$repo" init -q -b main >/dev/null 2>&1
+refuse_fixture_repo() {
+  printf 'set_fixture_identity: refusing %s: it is %s.\nFix: create the repository with mktemp -d under %s and stop the suite when mktemp fails. Calling git config directly is not a fix.\n' \
+    "${1:-<empty>}" "$2" "$3" >&2
+  exit 2
+}
+
+set_fixture_identity() {
+  local repo="$1" root="${TEST_TMPDIR:-${TMPDIR:-/tmp}}" root_physical
+  [[ -n "$repo" ]] || refuse_fixture_repo "$repo" "an empty path" "$root"
+  [[ -d "$repo" ]] || refuse_fixture_repo "$repo" "not a folder" "$root"
+  root_physical="$(physical_dir "$root")" || exit 2
+  [[ "$(physical_dir "$repo")" == "$root_physical"/* ]] ||
+    refuse_fixture_repo "$repo" "outside the suite's temporary folder" "$root"
   git -C "$repo" config user.email t@t.t
   git -C "$repo" config user.name t
   git -C "$repo" config commit.gpgsign false
+}
+
+mkrepo() {
+  local repo
+  repo="$(mktemp -d "${TEST_TMPDIR:?}/repoXXXXXX")" || exit 2
+  git -C "$repo" init -q -b main >/dev/null 2>&1
+  set_fixture_identity "$repo"
   printf 'seed\n' >"$repo/README"
   git -C "$repo" add README
   git -C "$repo" commit -q -m seed

@@ -3,8 +3,9 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if [[ ! -r "$SCRIPT_DIR/lib.sh" ]]; then
-  echo "check-stamps.sh: cannot read $SCRIPT_DIR/lib.sh" >&2
+for needed in lib.sh check-stamps.awk stamp-lines.awk operands.awk; do
+  [[ -r "$SCRIPT_DIR/$needed" ]] && continue
+  echo "check-stamps.sh: cannot read $SCRIPT_DIR/$needed" >&2
   for arg in "$@"; do
     if [[ "$arg" == "--show-config" ]]; then
       echo "detector unavailable"
@@ -12,7 +13,7 @@ if [[ ! -r "$SCRIPT_DIR/lib.sh" ]]; then
     fi
   done
   exit 2
-fi
+done
 # shellcheck source=lib.sh
 source "$SCRIPT_DIR/lib.sh"
 
@@ -44,7 +45,7 @@ Usage:
   --as-of DATE    the reference date (default: today), so a run is reproducible
   --show-config   print the effective config per layer, then exit
 
-  Read-only flags (docs/contracts/candidate-handoff/README.md):
+  Read-only flags (lib/references/candidate-handoff.md):
   --repo DIR      read root: its tracked markdown is the default corpus, its
                   config applies, and relative files resolve against it
   --json          print one candidate-handoff/v1 envelope instead: one
@@ -117,7 +118,17 @@ if [[ -n "$EXPIRY_OVERRIDE" && ! "$EXPIRY_OVERRIDE" =~ ^[0-9]+$ ]]; then
   echo "check-stamps.sh: --expiry-days takes a whole number of days" >&2
   exit 2
 fi
-if [[ -n "$AS_OF" && ! "$AS_OF" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+is_iso_date() {
+  [[ "$1" =~ ^([0-9]{4})-([0-9]{2})-([0-9]{2})$ ]] || return 1
+  local y=$((10#${BASH_REMATCH[1]})) m=$((10#${BASH_REMATCH[2]})) d=$((10#${BASH_REMATCH[3]})) last=31
+  case "$m" in
+    4 | 6 | 9 | 11) last=30 ;;
+    2) last=$((y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) ? 29 : 28)) ;;
+    *) ;;
+  esac
+  ((m >= 1 && m <= 12 && d >= 1 && d <= last))
+}
+if [[ -n "$AS_OF" ]] && ! is_iso_date "$AS_OF"; then
   echo "check-stamps.sh: --as-of takes an ISO 8601 date (YYYY-MM-DD)" >&2
   exit 2
 fi
@@ -192,25 +203,19 @@ cfg_layers_init "$CONFIG_ROOT"
 
 DEFAULT_EXPIRY_DAYS=180
 EXPIRY_DAYS="" TRIGGER_LESS=""
-cfg_scalar EXPIRY_DAYS stamp_expiry_days
+cfg_scalar EXPIRY_DAYS stamp_expiry_days '^[0-9]+$' "$DEFAULT_EXPIRY_DAYS"
 EXPIRY_FROM="$CFG_SOURCE"
-if [[ ! "$EXPIRY_DAYS" =~ ^[0-9]+$ ]]; then
-  EXPIRY_DAYS="$DEFAULT_EXPIRY_DAYS"
-  EXPIRY_FROM=""
-fi
 if [[ -n "$EXPIRY_OVERRIDE" ]]; then
   EXPIRY_DAYS="$EXPIRY_OVERRIDE"
   EXPIRY_FROM="--expiry-days"
 fi
+[[ "$EXPIRY_DAYS" =~ ^0*([0-9]+)$ ]] && EXPIRY_DAYS="${BASH_REMATCH[1]}"
 
-cfg_scalar TRIGGER_LESS trigger_less_stamp_check
+cfg_scalar TRIGGER_LESS trigger_less_stamp_check '^(true|false)$' false
 TRIGGER_LESS_FROM="$CFG_SOURCE"
 if [[ "$TRIGGER_LESS_FLAG" -eq 1 ]]; then
   TRIGGER_LESS=true
   TRIGGER_LESS_FROM="--trigger-less"
-elif [[ "$TRIGGER_LESS" != "true" && "$TRIGGER_LESS" != "false" ]]; then
-  TRIGGER_LESS=false
-  TRIGGER_LESS_FROM=""
 fi
 
 if [[ "$SHOW_CONFIG" -eq 1 ]]; then
@@ -255,131 +260,8 @@ if [[ "${#FILES[@]}" -eq 0 ]]; then
 fi
 
 RECORDS="$(LC_ALL=C awk \
-  -v as_of="$AS_OF" -v window="$EXPIRY_DAYS" "$STAMP_AWK"'
-function days_from_civil(y, m, d,   era, yoe, doy, doe) {
-  if (m <= 2) y -= 1
-  era = int((y >= 0 ? y : y - 399) / 400)
-  yoe = y - era * 400
-  doy = int((153 * (m + (m > 2 ? -3 : 9)) + 2) / 5) + d - 1
-  doe = yoe * 365 + int(yoe / 4) - int(yoe / 100) + doy
-  return era * 146097 + doe - 719468
-}
-
-function valid_date(y, m, d,   md) {
-  if (m < 1 || m > 12 || d < 1) return 0
-  md = 31
-  if (m == 4 || m == 6 || m == 9 || m == 11) md = 30
-  if (m == 2) md = ((y % 4 == 0 && y % 100 != 0) || y % 400 == 0) ? 29 : 28
-  return d <= md
-}
-
-function tsv(s) {
-  gsub(/[\t\r]/, " ", s)
-  return s
-}
-
-function flush(   i) {
-  if (current == "") return
-  for (i = 1; i <= n_par; i++)
-    printf("P\t%s\t%d\t%s\t%d\t%d\n", current, p_line[i], p_date[i], p_days[i], has_trigger)
-  for (i = 1; i <= n_dec; i++)
-    printf("D\t%s\t%d\t%s\t%s\n", current, d_line[i], d_reason[i], d_text[i])
-}
-
-function reset(name) {
-  current = name
-  n_par = 0; n_dec = 0; has_trigger = 0
-  delete p_line; delete p_date; delete p_days
-  delete d_line; delete d_reason; delete d_text
-}
-
-# stamp_iso(line): the date of the stamp on a line that may carry several. Every
-# valid ISO date starting inside the window of any stamp keyword is read, and the
-# latest one on or before --as-of wins: "Verified the 2025-01-01 fix; as of
-# 2026-08-01 current" is stamped 2026-08-01, and the future deadline in
-# "Verified 2026-01-01 that the 2027-06-01 deadline holds" cannot hide an
-# expired stamp. A line whose every valid date is in the future takes the
-# latest of those, which never expires. "" when the line has no valid date.
-function stamp_iso(line,   low, pos, w, off, s, d, p, best, future) {
-  low = tolower(line)
-  pos = 0; best = ""; future = ""
-  while ((pos = next_keyword(low, pos)) > 0) {
-    w = substr(low, pos, kwlen + 9)
-    off = 0
-    while (bmatch(substr(w, off + 1), ISO_RE, ISO_EDGE) && off + RSTART <= kwlen) {
-      s = off + RSTART
-      # bmatch() accepts a date at the start of the substring, but past the
-      # first pass that start is mid-window: the character before it in w
-      # must still be an edge, so "2026-01-012026-02-01" yields one date.
-      if (s > 1 && substr(w, s - 1, 1) !~ ("^" ISO_EDGE "$")) { off = s; continue }
-      d = substr(w, s, 10)
-      split(d, p, "-")
-      if (valid_date(p[1] + 0, p[2] + 0, p[3] + 0)) {
-        if (d <= as_of) { if (d > best) best = d }
-        else if (d > future) future = d
-      }
-      off = s + 9
-    }
-  }
-  return (best != "") ? best : future
-}
-
-BEGIN {
-  split(as_of, a, "-")
-  today = days_from_civil(a[1] + 0, a[2] + 0, a[3] + 0)
-  max_year = a[1] + 0
-  stamp_init()
-  current = ""
-}
-
-FNR == 1 { flush(); reset(FILENAME) }
-
-# A recheck trigger anywhere on the surface clears every stamp in it.
-# Interval expressions ({0,4}) are avoided throughout this program: mawk panics
-# on them at compile time, and the panic is silent enough that the scan just
-# returns nothing. `[^a-z]*` carries the same intent portably.
-tolower($0) ~ /((recheck|re-check|revisit|re-derivation|reopening|re-trigger)[^a-z]*trigger)|(trigger[^a-z]*(for|is|:))|(what would reopen)/ {
-  has_trigger = 1
-}
-
-# The inline clause `recheck when <condition>` and the `Recheck:` label (bold or
-# plain) also state a trigger, but only with a condition after them: a bare
-# `recheck` does not.
-tolower($0) ~ /recheck[ \t]+when[ \t]+[^ \t]|recheck\**:\**[ \t]*[^ \t*]/ {
-  has_trigger = 1
-}
-
-{
-  win = keyword_window($0)
-  if (win == "") next
-
-  iso = stamp_iso($0)
-  if (iso != "") {
-    split(iso, p, "-")
-    n_par++
-    p_line[n_par] = FNR
-    p_date[n_par] = iso
-    p_days[n_par] = today - days_from_civil(p[1] + 0, p[2] + 0, p[3] + 0) - window
-    next
-  }
-
-  n_dec++
-  d_line[n_dec] = FNR
-  d_text[n_dec] = tsv($0)
-  if (bmatch(win, ISO_RE, ISO_EDGE)) d_reason[n_dec] = "invalid"
-  else if (bmatch(win, SLASH_RE, SLASH_EDGE)) d_reason[n_dec] = "slash"
-  else if (bmatch(win, MONTH_RE, WORD_EDGE)) d_reason[n_dec] = "month"
-  # The same may_form() the window test used, on win_orig re-cut to the length
-  # of the accepted window, so a capital May in the slack cannot relabel a
-  # bare-year decline as a month.
-  else if (may_form(win, substr(win_orig, 1, length(win)))) d_reason[n_dec] = "month"
-  else if (bmatch(win, ABBR_RE, WORD_EDGE)) d_reason[n_dec] = "month"
-  else if (win ~ /(19|20)[0-9][0-9]-[0-9][0-9]$/) d_reason[n_dec] = "yearmonth"
-  else d_reason[n_dec] = "year"
-}
-
-END { flush() }
-' ${FILES[@]+"${FILES[@]}"})"
+  -v as_of="$AS_OF" -v window="$EXPIRY_DAYS" -f "$SCRIPT_DIR/stamp-lines.awk" \
+  -f "$SCRIPT_DIR/operands.awk" -f "$SCRIPT_DIR/check-stamps.awk" -- ${FILES[@]+"${FILES[@]}"})"
 
 reason_text() {
   case "$1" in

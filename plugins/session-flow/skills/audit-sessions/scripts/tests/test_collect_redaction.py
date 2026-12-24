@@ -1,6 +1,4 @@
 # test-scope: plugins/session-flow/.claude-plugin/plugin.json plugins/session-flow/skills/audit-sessions/scripts/tests/fixtures/**
-"""Redaction, excerpt-cap, retention, entrypoint, and timing tests split from test_collect.py."""
-
 from __future__ import annotations
 
 import json
@@ -15,8 +13,6 @@ import test_collect as _parent
 
 _c: Any = _conftest
 FIXTURES: Any = _c.FIXTURES
-PLUGIN_SCRIPTS: Any = _c.PLUGIN_SCRIPTS
-config_env: Any = _c.config_env
 envelope: Any = _c.envelope
 _p: Any = _parent
 append_record: Any = _p.append_record
@@ -26,6 +22,30 @@ reply: Any = _p.reply
 turn: Any = _p.turn
 write_records: Any = _p.write_records
 write_session: Any = _p.write_session
+EMAIL = "".join(("dev.person", "@", "example", ".com"))
+
+
+def append_write(path: Path, file_path: str) -> None:
+    append_record(
+        path,
+        {
+            "type": "assistant",
+            "uuid": "b-a9",
+            "timestamp": "2026-09-21T09:03:00Z",
+            "message": {
+                "id": "msg_z",
+                "model": "claude-sonnet-5-5",
+                "content": [
+                    {
+                        "type": "tool_use",
+                        "id": "toolu_z",
+                        "name": "Write",
+                        "input": {"file_path": file_path},
+                    }
+                ],
+            },
+        },
+    )
 
 
 def test_session_and_since_filters(data_dir: Any, multi: Any) -> None:
@@ -62,13 +82,12 @@ def test_clear_after_the_first_turn_does_not_start_the_session(
 
 def test_excerpts_are_redacted_then_capped(data_dir: Any, tmp_path: Any) -> None:
     root = tmp_path / "projects"
-    email = "".join(("dev.person", "@", "example", ".com"))
     home = "/".join(("", "home", "someone", "repo"))
     key = "".join(("AKIA", "IOSFODNN7", "EXAMPLE"))
     write_session(
         root,
         "sess-r",
-        [f"mail {email} now", f"open {home}/a.py", f"use {key} here", "x" * 50],
+        [f"mail {EMAIL} now", f"open {home}/a.py", f"use {key} here", "x" * 50],
     )
 
     assert collect(data_dir, root, "--excerpt-chars", "20").returncode == 0
@@ -146,10 +165,9 @@ def test_ignored_record_types_change_no_metric(
 
 def test_ai_title_is_a_redacted_link_key(data_dir: Any, multi: Any) -> None:
     root, _ = multi
-    email = "".join(("dev.person", "@", "example", ".com"))
     append_record(
         root / "proj-a" / "sess-a1.jsonl",
-        {"type": "ai-title", "aiTitle": f"Ask {email}", "sessionId": "sess-a1"},
+        {"type": "ai-title", "aiTitle": f"Ask {EMAIL}", "sessionId": "sess-a1"},
     )
     assert collect(data_dir, root).returncode == 0
     rec = records(data_dir)
@@ -183,26 +201,7 @@ def test_overlong_title_agent_name_and_edit_path_are_skipped(
     path = root / "proj-a" / "sess-a2.jsonl"
     append_record(path, {"type": "custom-title", "customTitle": "t" * 5000})
     append_record(path, {"type": "agent-name", "agentName": "n" * 5000})
-    append_record(
-        path,
-        {
-            "type": "assistant",
-            "uuid": "b-a9",
-            "timestamp": "2026-09-21T09:03:00Z",
-            "message": {
-                "id": "msg_z",
-                "model": "claude-sonnet-5-5",
-                "content": [
-                    {
-                        "type": "tool_use",
-                        "id": "toolu_z",
-                        "name": "Write",
-                        "input": {"file_path": "/elsewhere/" + "p" * 5000},
-                    }
-                ],
-            },
-        },
-    )
+    append_write(path, "/elsewhere/" + "p" * 5000)
     assert collect(data_dir, root).returncode == 0
     rec = records(data_dir)["sess-a2"]
     assert (rec["link_keys"]["custom_title"], rec["link_keys"]["agent_name"]) == (
@@ -217,13 +216,12 @@ def test_transcript_strings_are_redacted_before_they_are_stored(
     data_dir: Any, tmp_path: Any
 ) -> None:
     root = tmp_path / "projects"
-    email = "".join(("dev.person", "@", "example", ".com"))
     home = "/".join(("", "home", "someone"))
     base = {
         "sessionId": "sess-s",
         "version": "2.1.287",
         "cwd": f"{home}/gone-repo",
-        "gitBranch": f"feat/{email}",
+        "gitBranch": f"feat/{EMAIL}",
     }
     lines = [
         {
@@ -233,7 +231,7 @@ def test_transcript_strings_are_redacted_before_they_are_stored(
             "timestamp": "2026-09-25T10:00:00Z",
             "message": {
                 "role": "user",
-                "content": f"<command-name>/run:{email}</command-name>",
+                "content": f"<command-name>/run:{EMAIL}</command-name>",
             },
         },
         {
@@ -250,7 +248,7 @@ def test_transcript_strings_are_redacted_before_they_are_stored(
                         "type": "tool_use",
                         "id": "toolu_s",
                         "name": "Skill",
-                        "input": {"skill": f"ask {email}"},
+                        "input": {"skill": f"ask {EMAIL}"},
                     }
                 ],
             },
@@ -264,14 +262,10 @@ def test_transcript_strings_are_redacted_before_they_are_stored(
         {
             "type": "attachment",
             "sessionId": "sess-s",
-            "attachment": f"pasted note from {email}",
+            "attachment": f"pasted note from {EMAIL}",
         },
     ]
-    project = root / "proj-s"
-    project.mkdir(parents=True)
-    (project / "sess-s.jsonl").write_text(
-        "".join(json.dumps(r) + "\n" for r in lines), encoding="utf-8", newline="\n"
-    )
+    write_records(root / "proj-s", "sess-s", lines)
 
     assert collect(data_dir, root).returncode == 0
     rec = records(data_dir)["sess-s"]
@@ -286,7 +280,7 @@ def test_transcript_strings_are_redacted_before_they_are_stored(
     assert rec["errors"] == {"failed in ~/x": 1}
     assert rec["census"]["unknown|*"]["attachment_type:<other>"] == 1
     stored = json.dumps(rec)
-    assert email not in stored
+    assert EMAIL not in stored
     assert home not in stored
 
 
@@ -326,14 +320,8 @@ def test_subagent_branch_and_pr_link_are_stored_apart_from_the_main_session(
             "prRepository": "o/r",
         },
     ]
-    subagents = root / "proj-o" / "sess-o" / "subagents"
-    subagents.mkdir(parents=True)
-    (root / "proj-o" / "sess-o.jsonl").write_text(
-        "".join(json.dumps(r) + "\n" for r in main), encoding="utf-8", newline="\n"
-    )
-    (subagents / "agent-w1.jsonl").write_text(
-        "".join(json.dumps(r) + "\n" for r in sub), encoding="utf-8", newline="\n"
-    )
+    write_records(root / "proj-o", "sess-o", main)
+    write_records(root / "proj-o" / "sess-o" / "subagents", "agent-w1", sub)
 
     assert collect(data_dir, root).returncode in (0, 1)
     rec = records(data_dir)["sess-o"]
@@ -396,30 +384,10 @@ def test_removed_cwd_gives_null_identity_and_one_warning(
 
 def test_titles_and_paths_outside_cwd_are_redacted(data_dir: Any, multi: Any) -> None:
     root, _ = multi
-    email = "".join(("dev.person", "@", "example", ".com"))
     outside = "/".join(("", "home", "someone", "notes.md"))
     path = root / "proj-a" / "sess-a2.jsonl"
-    append_record(path, {"type": "custom-title", "customTitle": f"ask {email}"})
-    append_record(
-        path,
-        {
-            "type": "assistant",
-            "uuid": "b-a9",
-            "timestamp": "2026-09-21T09:03:00Z",
-            "message": {
-                "id": "msg_z",
-                "model": "claude-sonnet-5-5",
-                "content": [
-                    {
-                        "type": "tool_use",
-                        "id": "toolu_z",
-                        "name": "Write",
-                        "input": {"file_path": outside},
-                    }
-                ],
-            },
-        },
-    )
+    append_record(path, {"type": "custom-title", "customTitle": f"ask {EMAIL}"})
+    append_write(path, outside)
     assert collect(data_dir, root).returncode == 0
     rec = records(data_dir)["sess-a2"]
     assert rec["link_keys"]["custom_title"] == "ask <email>"
@@ -555,10 +523,7 @@ def _collect_one(
     data_dir: Path, tmp_path: Path, lines: list[dict[str, Any]]
 ) -> dict[str, Any]:
     root = tmp_path / "projects"
-    (root / "proj").mkdir(parents=True)
-    (root / "proj" / "s1.jsonl").write_text(
-        "\n".join(json.dumps(x) for x in lines) + "\n", encoding="utf-8"
-    )
+    write_records(root / "proj", "s1", lines)
     result = collect(data_dir, root)
     assert result.returncode == 0, result.stdout + result.stderr
     return records(data_dir)["s1"]

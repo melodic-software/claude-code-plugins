@@ -1,6 +1,5 @@
-# test-scope: docs/conventions/pr-pipeline.yaml plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_lane_reviews.py
+# test-scope: docs/conventions/pr-pipeline.yaml plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_lane_reviews.py plugins/source-control/lib/hold-path-classes.json
 # test-scope: plugins/source-control/lib/merge-holds.mjs
-"""How a trusted-approval lift carries over a base merge (`carried_lifters`)."""
 
 from __future__ import annotations
 
@@ -84,8 +83,6 @@ STALE = {
 
 
 def tree(*paths: str, flipped: str = "", truncated: bool = False) -> dict[str, object]:
-    """A recursive git/trees answer: each path a blob at mode 100644, but
-    `flipped` at 100755."""
     return {
         "truncated": truncated,
         "tree": [
@@ -297,8 +294,6 @@ class ALiftCarriesOverABaseMerge(unittest.TestCase):
         )
 
     def test_a_stale_dismissed_approval_carries(self) -> None:
-        """The owner's decision of 2026-10-28 (part a): an approval GitHub
-        dismissed as stale on the base merge's push counts through the carry."""
         reads: list[str] = []
         self.assertEqual(
             carried(
@@ -399,7 +394,6 @@ class ALiftCarriesOverABaseMerge(unittest.TestCase):
     def test_a_push_past_300_files_lifts_on_its_diff_and_not_when_it_does_not_read(
         self,
     ) -> None:
-        """The owner's decision Q10 of 2026-10-28, at any size (row L445)."""
         docs = [
             {"filename": f"docs/{i}.md", "status": "modified", "patch": "+x"}
             for i in range(300)
@@ -449,7 +443,6 @@ class ALiftCarriesOverABaseMerge(unittest.TestCase):
     def test_10224s_shape_carries_when_the_merges_brought_exactly_mains_changes(
         self,
     ) -> None:
-        """The owner's decision of 2026-10-28 (part b)."""
         reads: list[str] = []
         replay = {
             "old_files": [HELD_PATCH, SHARED_OLD],
@@ -609,8 +602,6 @@ class ALiftCarriesOverABaseMerge(unittest.TestCase):
                 )
 
     def test_a_label_removal_lifts_nothing(self) -> None:
-        """The owner's decision on #10596: no issue event, push history or
-        tracker config is read, so a label removal cannot lift a hold path."""
         with (
             mock.patch.object(policy_gh, "_paginated", side_effect=AssertionError),
             mock.patch.object(

@@ -33,7 +33,6 @@ def test_no_file_without_config_dir_reads_home_dot_claude():
 
 
 def fleet(**extra) -> dict:
-    """Two invented hosts: host-a is the reading host (Windows side through its WSL), host-b is reached over ssh."""
     return {
         "schema": "transcript-sources/v1",
         "sources": [
@@ -171,7 +170,7 @@ SCRIPT = PLUGIN_SCRIPTS / "transcript_sources.py"
 def cli(
     *args: str, stdin: str = "", env: dict | None = None
 ) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603 -- test invokes local transcript_sources.py with sys.executable
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         input=stdin,
         capture_output=True,
@@ -206,10 +205,8 @@ def test_check_missing_file_exits_2(tmp_path):
 
 def test_local_config_dir_prints_the_default_or_the_local_sources(tmp_path):
     env = {"CLAUDE_CONFIG_DIR": "/srv/cc-config"}
-    assert (
-        cli("local-config-dir", env=env).stdout,
-        cli("local-config-dir", env=env).returncode,
-    ) == ("/srv/cc-config\n", 0)
+    result = cli("local-config-dir", env=env)
+    assert (result.stdout, result.returncode) == ("/srv/cc-config\n", 0)
     path = tmp_path / "fleet.json"
     path.write_text(json.dumps(fleet()), encoding="utf-8")
     result = cli("local-config-dir", "--sources-file", str(path), env=env)
@@ -329,17 +326,10 @@ def test_load_expands_a_home_relative_sources_path(tmp_path):
 
 def test_local_config_dir_expands_a_home_relative_sources_file(tmp_path):
     (tmp_path / "sources.json").write_text(json.dumps(fleet()), encoding="utf-8")
-    done = subprocess.run(  # noqa: S603 -- test invokes local transcript_sources.py with sys.executable
-        [
-            sys.executable,
-            str(SCRIPT),
-            "local-config-dir",
-            "--sources-file",
-            "~/sources.json",
-        ],
-        capture_output=True,
-        text=True,
-        timeout=30,
+    done = cli(
+        "local-config-dir",
+        "--sources-file",
+        "~/sources.json",
         env={**os.environ, "HOME": str(tmp_path)},
     )
     assert (done.returncode, done.stdout.splitlines()) == (
@@ -355,7 +345,6 @@ def diag_record(
     gaps: list[dict],
     kind: str = "ingest",
 ) -> None:
-    """One diagnostics record finished at `finished`, each source given as (name, gap count, cleanupPeriodDays)."""
     path.write_text(
         json.dumps(
             {
@@ -566,17 +555,10 @@ def test_local_config_dir_prints_a_home_relative_config_dir_expanded(tmp_path):
     data = fleet()
     data["sources"][0]["config_dir"] = "~/cc"
     (tmp_path / "sources.json").write_text(json.dumps(data), encoding="utf-8")
-    done = subprocess.run(  # noqa: S603 -- test invokes local transcript_sources.py with sys.executable
-        [
-            sys.executable,
-            str(SCRIPT),
-            "local-config-dir",
-            "--sources-file",
-            str(tmp_path / "sources.json"),
-        ],
-        capture_output=True,
-        text=True,
-        timeout=30,
+    done = cli(
+        "local-config-dir",
+        "--sources-file",
+        str(tmp_path / "sources.json"),
         env={**os.environ, "HOME": str(tmp_path)},
     )
     assert (done.returncode, done.stdout.splitlines()) == (

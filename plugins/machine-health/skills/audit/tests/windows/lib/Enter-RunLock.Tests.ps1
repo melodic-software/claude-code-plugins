@@ -7,7 +7,7 @@ BeforeAll {
 
 Describe 'Enter-RunLock' -Tag 'lib' {
     BeforeEach {
-        $script:dir = New-MachineHealthTempDir -Prefix 'machine-health-lock'
+        $script:dir = Initialize-MachineHealthTempDir -Prefix 'machine-health-lock'
         $script:held = [System.Collections.Generic.List[System.IDisposable]]::new()
     }
 

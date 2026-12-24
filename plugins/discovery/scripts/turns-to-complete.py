@@ -62,11 +62,12 @@ from pathlib import Path
 from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
-sys.dont_write_bytecode = True
+if not sys.dont_write_bytecode:
+    sys.dont_write_bytecode = True
 
-import publish  # noqa: E402  (the generated shared copy in ../lib)
-import transcript_reader  # noqa: E402  (the generated shared copy in ../lib)
-import transcript_sources  # noqa: E402  (the generated shared copy in ../lib)
+import publish
+import transcript_reader
+import transcript_sources
 
 DEFAULT_TYPES = (
     "discovery:researcher,discovery:explorer,"
@@ -84,7 +85,6 @@ def _is_tool_result(content: object) -> bool:
 
 
 def analyze(jsonl: Path, ceiling: int) -> dict | None:
-    """Return date, turns, hit_ceiling and resumed for one transcript, or None if unreadable."""
     ids: set[str] = set()
     first_ts = None
     stopped = False
@@ -132,7 +132,6 @@ def _plugin_data_dir(plugins_dir: Path, plugin_id: str) -> Path:
 
 
 def _derive_data_dir(plugin_root: Path) -> Path | None:
-    """`<config>/plugins/data/<plugin@marketplace>` from an installed cache root, else None."""
     plugin_dir = plugin_root.parent
     marketplace_dir = plugin_dir.parent
     cache_dir = marketplace_dir.parent
@@ -151,11 +150,18 @@ _MANAGED_DIRS = {
 }
 
 
+def _expand(raw: str) -> Path:
+    try:
+        return Path(raw).expanduser()
+    except RuntimeError:
+        return Path(raw)
+
+
 def _same_dir(a: str, b: Path | None) -> bool:
     if not a or b is None:
         return False
     try:
-        return Path(a).expanduser().resolve() == Path(b).resolve()
+        return _expand(a).resolve() == Path(b).resolve()
     except OSError:
         return False
 
@@ -163,15 +169,16 @@ def _same_dir(a: str, b: Path | None) -> bool:
 def _project_dir() -> Path | None:
     env_dir = os.environ.get("CLAUDE_PROJECT_DIR", "").strip()
     if env_dir:
-        return Path(env_dir).expanduser()
+        return _expand(env_dir)
     git = shutil.which("git")
     if git is not None:
         try:
-            done = subprocess.run(  # noqa: S603
+            done = subprocess.run(  # noqa: S603  # false-positive: git from PATH with fixed arguments
                 [git, "rev-parse", "--show-toplevel"],
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
+                errors="surrogateescape",
                 timeout=5,
             )
             if done.returncode == 0 and done.stdout.strip():
@@ -205,7 +212,6 @@ def _managed_settings_files() -> list[Path]:
 def _enabled_plugins(
     config_dir: Path, project_dir: Path | None
 ) -> tuple[bool, dict[str, bool]]:
-    """Read `enabledPlugins` across Claude Code's settings layers; `(found, state)`."""
     files = [config_dir / "settings.json", config_dir / "settings.local.json"]
     if project_dir is not None:
         files.extend(
@@ -216,7 +222,7 @@ def _enabled_plugins(
         )
     session_file = os.environ.get("SESSION_SETTINGS_FILE", "").strip()
     if session_file:
-        files.append(Path(session_file).expanduser().resolve())
+        files.append(_expand(session_file).resolve())
     files.extend(_managed_settings_files())
     found = False
     state: dict[str, bool] = {}
@@ -247,7 +253,7 @@ def _best_session_flow_script(raw_entries: object, project: Path | None) -> Path
             str(entry.get("projectPath") or ""), project
         ):
             continue
-        script = Path(entry["installPath"]).expanduser() / "scripts" / "dispatches.py"
+        script = _expand(entry["installPath"]) / "scripts" / "dispatches.py"
         if not script.is_file():
             continue
         if _SCOPE_RANK[scope] >= best_rank:
@@ -263,13 +269,12 @@ def find_session_flow(
     data_dir_override: str = "",
     project_dir: Path | None = None,
 ) -> tuple[Path, Path] | None:
-    """Locate `(scripts/dispatches.py, plugin_data_dir)` for an installed session-flow plugin, else None."""
     if script_override:
-        script = Path(script_override).expanduser()
+        script = _expand(script_override)
         if not script.is_file():
             return None
         data_dir = (
-            Path(data_dir_override).expanduser()
+            _expand(data_dir_override)
             if data_dir_override
             else _derive_data_dir(script.resolve().parents[1])
         )
@@ -279,20 +284,21 @@ def find_session_flow(
     plugins = registry.get("plugins") if registry is not None else None
     if not isinstance(plugins, dict):
         return None
+    plugin_ids = sorted(
+        p for p in plugins if p == "session-flow" or p.startswith("session-flow@")
+    )
+    if not plugin_ids:
+        return None
 
     project = project_dir if project_dir is not None else _project_dir()
     has_enabled, enabled = _enabled_plugins(config_dir, project)
-    for plugin_id in sorted(plugins):
-        if not isinstance(plugin_id, str):
-            continue
-        if plugin_id != "session-flow" and not plugin_id.startswith("session-flow@"):
-            continue
+    for plugin_id in plugin_ids:
         if has_enabled and enabled.get(plugin_id) is not True:
             continue
         best_script = _best_session_flow_script(plugins[plugin_id], project)
         if best_script is not None:
             data_dir = (
-                Path(data_dir_override).expanduser()
+                _expand(data_dir_override)
                 if data_dir_override
                 else _plugin_data_dir(config_dir / "plugins", plugin_id)
             )
@@ -312,7 +318,6 @@ def read_store(
     data_dir: Path,
     query: StoreQuery,
 ) -> tuple[dict | None, str, str | None]:
-    """Invoke session-flow's dispatches.py; `(data, fallback_reason, error)`."""
     argv = [
         sys.executable or "python3",
         "-I",
@@ -329,7 +334,7 @@ def read_store(
     if query.since:
         argv += ["--since", query.since]
     try:
-        done = subprocess.run(  # noqa: S603
+        done = subprocess.run(  # noqa: S603  # false-positive: this Python runs session-flow's store reader
             argv, capture_output=True, text=True, encoding="utf-8", timeout=120
         )
     except (OSError, subprocess.SubprocessError) as exc:
@@ -468,7 +473,7 @@ def main() -> int:
     unfinished = 0
 
     if args.root:
-        roots = [Path(args.root).expanduser()]
+        roots = [_expand(args.root)]
         try:
             list(os.scandir(roots[0]))
         except OSError as exc:

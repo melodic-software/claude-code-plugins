@@ -54,4 +54,4 @@ order (stop at the first rung that can decide the rule without violating check-p
   to delete from the instruction file once the deterministic check lands.
 - The mode is strictly **read-only**: it never edits instruction files, linter configs, or hooks.
 - Emit candidates in `candidate-handoff/v1` shape (`dimension: "deterministic-promotion"`,
-  `human_gated: true`) validated against `docs/contracts/candidate-handoff/candidate-handoff.schema.json`.
+  `human_gated: true`) validated against `schemas/candidate-handoff/candidate-handoff.schema.json`.

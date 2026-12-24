@@ -3,13 +3,13 @@
 The runtime behind the interview skill's shared lane (`skills/interview/context/lane-shared.md`):
 one person, the owner, runs a multi-person interview from their own machine. Guests open a
 Cloudflare tunnel link (a quick tunnel, or a [named tunnel](#a-stable-guest-link-the-named-tunnel)); the owner's Claude session drives the session through `share.sh`
-and the session-bridge watcher. Python 3 standard library only.
+and the session-bridge watcher. Python 3.10 or later, standard library only.
 
 ## Files
 
 | File | Job |
 |---|---|
-| `share.sh` | Launcher: runs `share.py` with the first Python 3 that runs. The session-bridge `CONTROL` script and the only file the skill calls |
+| `share.sh` | Launcher: runs `share.py` with the first of `python3` and `python` that is Python 3.10 or later. The session-bridge `CONTROL` script and the only file the skill calls |
 | `share.py` | The CLI: `ensure-running`, `stop`, `live-stop`, `restart`, `status`, `url`, `list`, `apply`, `lease`, `logs`. `share_summary.py` holds its argument parser, log parsing and the `logs --summary` text |
 | `server.py` | One process, two 127.0.0.1 listeners: the guest listener (the page and `/api/*`) and the control listener (session-bridge). Routes, auth, caps, headers and the snapshot; no domain rules |
 | `session.py` | Facade composing `session_lib/`, the domain rules over `state.json` (people, rounds, questions, votes, locks, proposals, requests, results, uploads, digest, ops); the limits are in `session_lib/constants.py` |
@@ -22,7 +22,7 @@ and the session-bridge watcher. Python 3 standard library only.
 | `schema/*.schema.json` | The persisted and wire shapes: `state`, `ops`, `event`, `question-shape`, and `wire` (the heartbeat body and a presence entry, kept only in memory) |
 | `snapshot-map.md` | Each state name the page reads and the `/api/state` field it comes from |
 | `web/` | The page, served from a fixed allowlist (`/`, `/core.js`, `/app.js`, the page modules `/app/*.js` that `APP_MODULES` in `server.py` names, `/connect.js`, `/question-shape.js`, `/core.css`, `/app.css`, `/question-shape.css`, `/proto.js`, `/web-vitals.attribution.iife.js`), plus `/proto/<qid>` (`proto.html`) for a prototype question; `proto-pin.js` is served only inside an html variant (see [Prototype page](#prototype-page)). `core.js` is the only code that talks to the server: it polls `/api/state?since=<rev>`, reloads the page when the build changes, builds the state `app.js` reads, and words errors by their code. `question-shape.js` and `question-shape.css` hold what the 1:1 page (`surface/interview_server.py` serves both) shares with this one: the markdown renderer, the composer kit, the visual-viewport fit, and the own-option id. The guest secret stays under the prototype's `localStorage` key, `secret`. `web-vitals.attribution.iife.js` is the web-vitals 6.2.3 attribution build, copied unedited from its npm package, with that package's Apache-2.0 license beside it as `web-vitals.LICENSE` (not served). `web/harness.html` is test-only and off the allowlist: `ui_inputs.js` serves it into the page's origin from the browser |
-| `tests/` | Python suites (`test_*.py`, with `support.py`); browser suites (`ui_*.js`; `ui_inputs.js` with `harness-open.js`), run in parts by `ui-run.sh` through `ui-a.test.sh` to `ui-d.test.sh` as `ui-parts.txt` assigns them; `tracer.test.sh`, `tracer-live.test.sh`; `align-a.test.sh` to `align-d.test.sh` (with `align-run.sh` and `align.js`); `bench_snapshot.py`, `browser_harness.js`, and `fixtures/` (incl. `fake-cloudflared.sh` and `fake_cloudflared.py`) |
+| `tests/` | Python suites (`test_*.py`, with `support.py`); browser suites (`ui_*.js`; `ui_inputs.js` with `harness-open.js`), run in parts by `ui-run.sh` through `ui-a.test.sh` to `ui-d.test.sh` as `ui-parts.txt` assigns them; `tracer.test.sh`, `tracer-live.test.sh`; `align-a.test.sh` to `align-e.test.sh` (with `align-run.sh` and `align.js`); `bench_snapshot.py`, `browser_harness.js`, and `fixtures/` (incl. `fake-cloudflared.sh` and `fake_cloudflared.py`) |
 
 ## Run
 
@@ -49,7 +49,7 @@ Every command prints one JSON line on stdout (`logs --summary` prints plain text
 Exit codes: 0 done; 1 refused (bad arguments, a state file that does not load, a `--guest-port`
 or `--adopt-tunnel` on an existing session, an adopted pid
 that is not a running cloudflared to the guest port, a tunnel hostname or token file that cannot
-serve); 2 a prerequisite is missing (Python 3, curl,
+serve); 2 a prerequisite is missing (Python 3.10 or later, curl,
 cloudflared) or the server cannot start or be reached, a busy `--guest-port` or named-tunnel port included; 3 no tunnel
 address in time (the server keeps running on `localUrl`, `tunnel: "down"`).
 
@@ -1377,7 +1377,7 @@ suite drives in a browser: the join note and a refused join, Claude's take, the 
 Reconnecting, the new guest link, the ended session, the Host view per role, the phone header and height, and
 the views sharing data.
 `align.js` (about 3 minutes) is the pixel pass over every view it lists; `ALIGN_VIEWS` and
-`ALIGN_SIZES` narrow it. CI runs it in four parts by size, `align-a.test.sh` to `align-d.test.sh`, each
+`ALIGN_SIZES` narrow it. CI runs it in five parts by size, `align-a.test.sh` to `align-e.test.sh`, each
 the sizes its `PARTS` puts in that part.
 
 `ui_journey.js` drives the page in Chromium against `ensure-running` on spare ports with the fake

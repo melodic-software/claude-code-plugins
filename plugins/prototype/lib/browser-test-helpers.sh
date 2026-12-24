@@ -22,7 +22,6 @@ browser_setup() {
 }
 pw() { (cd "$tmp" && TMPDIR="$tmp/b" playwright-cli -s="$session" "$@"); }
 finish() {
-  # shellcheck disable=SC2310  # cleanup on exit: a browser that is already gone is fine
   pw close >/dev/null 2>&1 || true
   bash "${bridge:?}/notes-bridge.sh" --dir "$d" stop >/dev/null 2>&1 || true
   case "$tmp" in

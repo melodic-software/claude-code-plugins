@@ -182,14 +182,17 @@ run() {
   RC=$?
 }
 
+seed_comment() {
+  printf '%s\n%s\n' "$SENT" "$2" >"$FAKE_GH_STATE/c-$1.body"
+  [[ -z "${3:-}" ]] || printf '%s' "$3" >"$FAKE_GH_STATE/c-$1.author"
+}
+
+export FAKE_GH_STATE="$WORK/state" FAKE_GH_ARGV="$WORK/argv.log"
 fresh_state() {
-  FAKE_GH_STATE="$WORK/state"
-  FAKE_GH_ARGV="$WORK/argv.log"
   rm -rf "$FAKE_GH_STATE"
   mkdir -p "$FAKE_GH_STATE"
   : >"$FAKE_GH_ARGV"
-  unset FAKE_GH_FAIL FAKE_GH_BAD_JSON FAKE_GH_POST_DROP FAKE_GH_PATCH_MANGLE FAKE_GH_PATCH_STALE FAKE_GH_PATCH_LF FAKE_GH_LOGIN FAKE_GH_TYPE FAKE_GH_POST_AS
-  export FAKE_GH_STATE FAKE_GH_ARGV
+  export FAKE_GH_FAIL='' FAKE_GH_BAD_JSON='' FAKE_GH_POST_DROP='' FAKE_GH_PATCH_MANGLE='' FAKE_GH_PATCH_STALE='' FAKE_GH_PATCH_LF='' FAKE_GH_LOGIN='' FAKE_GH_TYPE='' FAKE_GH_POST_AS=''
 }
 
 write_body() {
@@ -219,7 +222,7 @@ else
 fi
 
 fresh_state
-printf '%s\nold cycle body here\n' "$SENT" >"$FAKE_GH_STATE/c-77.body"
+seed_comment 77 'old cycle body here'
 run "$GOOD"
 check_rc 0 "$RC" "update of an existing row exits 0"
 if grep -q 'clean_streak=1' "$FAKE_GH_STATE/c-77.body"; then
@@ -239,8 +242,8 @@ else
 fi
 
 fresh_state
-printf '%s\nracer one body\n' "$SENT" >"$FAKE_GH_STATE/c-9.body"
-printf '%s\nracer two body\n' "$SENT" >"$FAKE_GH_STATE/c-31.body"
+seed_comment 9 'racer one body'
+seed_comment 31 'racer two body'
 run "$GOOD"
 check_rc 0 "$RC" "duplicate reconcile exits 0"
 if grep -q 'clean_streak=1' "$FAKE_GH_STATE/c-9.body"; then
@@ -281,9 +284,8 @@ else
 fi
 
 fresh_state
-printf '%s\nforged durable state\n' "$SENT" >"$FAKE_GH_STATE/c-3.body"
-printf 'mallory' >"$FAKE_GH_STATE/c-3.author"
-printf '%s\nold cycle body here\n' "$SENT" >"$FAKE_GH_STATE/c-77.body"
+seed_comment 3 'forged durable state' 'mallory'
+seed_comment 77 'old cycle body here'
 run "$GOOD"
 check_rc 0 "$RC" "a foreign sentinel comment beside the lane's own still exits 0"
 if grep -q 'clean_streak=1' "$FAKE_GH_STATE/c-77.body"; then
@@ -298,8 +300,7 @@ else
 fi
 
 fresh_state
-printf '%s\nforged durable state\n' "$SENT" >"$FAKE_GH_STATE/c-3.body"
-printf 'mallory' >"$FAKE_GH_STATE/c-3.author"
+seed_comment 3 'forged durable state' 'mallory'
 run "$GOOD"
 check_rc 0 "$RC" "a foreign sentinel comment alone still exits 0"
 if grep -q -- '--method POST' "$FAKE_GH_ARGV" && grep -q 'forged durable state' "$FAKE_GH_STATE/c-3.body"; then
@@ -309,10 +310,8 @@ else
 fi
 
 fresh_state
-printf '%s\nold cycle body here\n' "$SENT" >"$FAKE_GH_STATE/c-77.body"
-printf 'lane-app[bot]' >"$FAKE_GH_STATE/c-77.author"
+seed_comment 77 'old cycle body here' 'lane-app[bot]'
 FAKE_GH_FAIL=user
-export FAKE_GH_FAIL
 run "$GOOD" --app-slug lane-app
 check_rc 0 "$RC" "--app-slug resolves the identity when gh api user is refused"
 if grep -q 'clean_streak=1' "$FAKE_GH_STATE/c-77.body"; then
@@ -322,10 +321,8 @@ else
 fi
 
 fresh_state
-printf '%s\nold cycle body here\n' "$SENT" >"$FAKE_GH_STATE/c-77.body"
-printf 'lane-app[bot]' >"$FAKE_GH_STATE/c-77.author"
+seed_comment 77 'old cycle body here' 'lane-app[bot]'
 FAKE_GH_LOGIN=lane-app FAKE_GH_TYPE=Bot
-export FAKE_GH_LOGIN FAKE_GH_TYPE
 run "$GOOD"
 check_rc 0 "$RC" "a Bot reported by gh api user resolves to its [bot] login"
 if grep -q 'clean_streak=1' "$FAKE_GH_STATE/c-77.body"; then
@@ -335,10 +332,8 @@ else
 fi
 
 fresh_state
-printf '%s\nold cycle body here\n' "$SENT" >"$FAKE_GH_STATE/c-77.body"
-printf 'kyle_corp' >"$FAKE_GH_STATE/c-77.author"
+seed_comment 77 'old cycle body here' 'kyle_corp'
 FAKE_GH_LOGIN=kyle_corp
-export FAKE_GH_LOGIN
 run "$GOOD"
 check_rc 0 "$RC" "a login with an underscore resolves"
 if grep -q 'clean_streak=1' "$FAKE_GH_STATE/c-77.body" && ! grep -q -- '--method POST' "$FAKE_GH_ARGV"; then
@@ -348,7 +343,7 @@ else
 fi
 
 fresh_state
-printf '%s\nold cycle body here\n' "$SENT" >"$FAKE_GH_STATE/c-77.body"
+seed_comment 77 'old cycle body here'
 run "$GOOD" --app-slug lane-app
 check_rc 0 "$RC" "a User login with --app-slug still exits 0"
 if grep -q 'clean_streak=1' "$FAKE_GH_STATE/c-77.body"; then
@@ -357,10 +352,8 @@ else
   fail "--app-slug overrode a User login"
 fi
 fresh_state
-printf '%s\nold cycle body here\n' "$SENT" >"$FAKE_GH_STATE/c-77.body"
-printf 'lane-app[bot]' >"$FAKE_GH_STATE/c-77.author"
+seed_comment 77 'old cycle body here' 'lane-app[bot]'
 FAKE_GH_LOGIN=other-app FAKE_GH_TYPE=Bot
-export FAKE_GH_LOGIN FAKE_GH_TYPE
 run "$GOOD" --app-slug lane-app
 if grep -q 'clean_streak=1' "$FAKE_GH_STATE/c-77.body"; then
   pass "--app-slug wins over a reported Bot login"
@@ -370,7 +363,6 @@ fi
 
 fresh_state
 FAKE_GH_FAIL=user
-export FAKE_GH_FAIL
 run "$GOOD"
 check_rc 15 "$RC" "an unresolved write identity exits 15"
 if grep -qE -- '--method (POST|PATCH)' "$FAKE_GH_ARGV"; then
@@ -384,8 +376,6 @@ check_rc 15 "$RC" "a malformed --app-slug exits 15"
 
 fresh_state
 FAKE_GH_FAIL=user
-export FAKE_GH_FAIL
-# shellcheck disable=SC2016 # the literal placeholder is the input under test
 run "$GOOD" --app-slug '${user_config.lane_app_slug}'
 check_rc 15 "$RC" "a placeholder --app-slug resolves as absent (unresolved identity, exit 15)"
 if grep -q 'must be a GitHub App slug' "$STDERR"; then
@@ -395,14 +385,11 @@ else
 fi
 fresh_state
 FAKE_GH_FAIL="" FAKE_GH_LOGIN=lane-bot FAKE_GH_TYPE=User
-export FAKE_GH_FAIL FAKE_GH_LOGIN FAKE_GH_TYPE
-# shellcheck disable=SC2016 # the literal placeholder is the input under test
 run "$GOOD" --app-slug '${user_config.lane_app_slug}'
 check_rc 0 "$RC" "a placeholder --app-slug with a User login exits 0 as if no slug were given"
 
 fresh_state
 FAKE_GH_FAIL=user FAKE_GH_POST_AS='real-app[bot]'
-export FAKE_GH_FAIL FAKE_GH_POST_AS
 run "$GOOD" --app-slug wrong-app
 check_rc 15 "$RC" "a create posted under another login exits 15"
 if grep -q -- '--method PATCH' "$FAKE_GH_ARGV"; then
@@ -412,9 +399,8 @@ else
 fi
 
 fresh_state
-bash "$UPSERT" --lane "$LANE" --instance "$INSTANCE" --repo "$REPO" --issue "$ISSUE" \
-  --body-file "$GOOD" --body-dir "$WORK" --bogus >/dev/null 2>"$WORK/e.txt"
-check_rc 2 "$?" "an unknown argument exits 2"
+run "$GOOD" --bogus
+check_rc 2 "$RC" "an unknown argument exits 2"
 bash "$UPSERT" --lane "$LANE" --instance "$INSTANCE" --repo "$REPO" --issue "$ISSUE" \
   >/dev/null 2>"$WORK/e.txt"
 check_rc 2 "$?" "a missing --body-file exits 2"
@@ -429,35 +415,31 @@ else
   fail "--help printed no usage block: $help_out"
 fi
 
-bash "$UPSERT" --lane babysit --instance "$INSTANCE" --repo "$REPO" --issue "$ISSUE" \
-  --body-file "$GOOD" --body-dir "$WORK" >/dev/null 2>"$WORK/e.txt"
-check_rc 3 "$?" "an unknown lane exits 3"
+run "$GOOD" --lane babysit
+check_rc 3 "$RC" "an unknown lane exits 3"
 
 for bad in "Laptop-A" "-leading" "has_underscore" "has.dot"; do
-  bash "$UPSERT" --lane "$LANE" --instance "$bad" --repo "$REPO" --issue "$ISSUE" \
-    --body-file "$GOOD" --body-dir "$WORK" >/dev/null 2>"$WORK/e.txt"
-  check_rc 4 "$?" "lane instance '$bad' is rejected, never sanitized (exit 4)"
+  run "$GOOD" --instance "$bad"
+  check_rc 4 "$RC" "lane instance '$bad' is rejected, never sanitized (exit 4)"
 done
-if grep -q 'refusing to build a marker' "$WORK/e.txt"; then
+if grep -q 'refusing to build a marker' "$STDERR"; then
   pass "the instance refusal names what it refused to build"
 else
-  fail "instance refusal stderr: $(cat "$WORK/e.txt")"
+  fail "instance refusal stderr: $(cat "$STDERR")"
 fi
-bash "$UPSERT" --lane "$LANE" --instance "aaaaaaaaaabbbbbbbbbbccccccccccddd" --repo "$REPO" \
-  --issue "$ISSUE" --body-file "$GOOD" --body-dir "$WORK" >/dev/null 2>"$WORK/e.txt"
-check_rc 5 "$?" "a 33-character lane instance exits 5"
+run "$GOOD" --instance "aaaaaaaaaabbbbbbbbbbccccccccccddd"
+check_rc 5 "$RC" "a 33-character lane instance exits 5"
 
 fresh_state
 IDDIR="$WORK/iddir/work-items"
 mkdir -p "$IDDIR"
 write_body "$IDDIR/body.md" "$SENT"
-bash "$UPSERT" --lane "$LANE" --instance '${user_config.lane_instance}' --repo "$REPO" \
-  --issue "$ISSUE" --body-file "$IDDIR/body.md" --body-dir "$IDDIR" >/dev/null 2>"$WORK/e.txt"
+run "$IDDIR/body.md" --instance "\${user_config.lane_instance}" --body-dir "$IDDIR"
 STORED="$(cat "$IDDIR/lane-instance" 2>/dev/null)"
-if [[ "$STORED" =~ ^lane-[0-9a-f]{8}$ ]] && grep -q "using the stored random id '$STORED'" "$WORK/e.txt"; then
+if [[ "$STORED" =~ ^lane-[0-9a-f]{8}$ ]] && grep -q "using the stored random id '$STORED'" "$STDERR"; then
   pass "a surviving userConfig placeholder falls back to a stored random id and logs it"
 else
-  fail "placeholder handling: stored '$STORED', stderr: $(cat "$WORK/e.txt")"
+  fail "placeholder handling: stored '$STORED', stderr: $(cat "$STDERR")"
 fi
 HOST="$(hostname 2>/dev/null || uname -n)"
 HOST_SANITIZED="$(printf '%s' "$HOST" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9-' '-')"
@@ -467,24 +449,20 @@ else
   fail "the fallback instance id equals the hostname"
 fi
 write_body "$IDDIR/body.md" "<!-- harness-ops:lane-telemetry marker=work-items:$LANE@$STORED -->"
-bash "$UPSERT" --lane "$LANE" --instance "" --repo "$REPO" \
-  --issue "$ISSUE" --body-file "$IDDIR/body.md" --body-dir "$IDDIR" >/dev/null 2>"$WORK/e.txt"
-check_rc 0 "$?" "a second unset-instance run reuses the stored id and upserts"
+run "$IDDIR/body.md" --instance "" --body-dir "$IDDIR"
+check_rc 0 "$RC" "a second unset-instance run reuses the stored id and upserts"
 if [[ "$(cat "$IDDIR/lane-instance")" == "$STORED" ]] && ! grep -rqF -- "$HOST_SANITIZED" "$FAKE_GH_STATE" "$FAKE_GH_ARGV"; then
   pass "the stored id is stable across runs and the hostname reaches no API call"
 else
   fail "the stored id changed or the hostname reached the API"
 fi
 
-bash "$UPSERT" --lane "$LANE" --instance "$INSTANCE" --repo "owner/repo/../../other/target" \
-  --issue "$ISSUE" --body-file "$GOOD" --body-dir "$WORK" >/dev/null 2>"$WORK/e.txt"
-check_rc 6 "$?" "a traversal-shaped --repo exits 6 before any API call"
-bash "$UPSERT" --lane "$LANE" --instance "$INSTANCE" --repo "../.." \
-  --issue "$ISSUE" --body-file "$GOOD" --body-dir "$WORK" >/dev/null 2>"$WORK/e.txt"
-check_rc 6 "$?" "a dot-segment --repo exits 6 before any API call"
-bash "$UPSERT" --lane "$LANE" --instance "$INSTANCE" --repo "$REPO" --issue "4a2" \
-  --body-file "$GOOD" --body-dir "$WORK" >/dev/null 2>"$WORK/e.txt"
-check_rc 7 "$?" "a non-numeric --issue exits 7"
+run "$GOOD" --repo "owner/repo/../../other/target"
+check_rc 6 "$RC" "a traversal-shaped --repo exits 6 before any API call"
+run "$GOOD" --repo "../.."
+check_rc 6 "$RC" "a dot-segment --repo exits 6 before any API call"
+run "$GOOD" --issue "4a2"
+check_rc 7 "$RC" "a non-numeric --issue exits 7"
 
 MINBIN="$WORK/minbin"
 mkdir -p "$MINBIN"
@@ -498,20 +476,14 @@ minbin_add() {
   done
 }
 minbin_add bash cat head tail wc tr sort grep awk jq
-if PATH="$MINBIN" bash "$UPSERT" --lane "$LANE" --instance "$INSTANCE" --repo "$REPO" \
-  --issue "$ISSUE" --body-file "$GOOD" --body-dir "$WORK" >/dev/null 2>"$WORK/e.txt"; then
-  fail "gh absent should not succeed"
-else
-  check_rc 8 "$?" "gh absent from PATH exits 8"
-fi
+PATH="$MINBIN" bash "$UPSERT" --lane "$LANE" --instance "$INSTANCE" --repo "$REPO" \
+  --issue "$ISSUE" --body-file "$GOOD" --body-dir "$WORK" >/dev/null 2>"$WORK/e.txt"
+check_rc 8 "$?" "gh absent from PATH exits 8"
 rm -f "$MINBIN/jq"
 minbin_add gh
-if PATH="$MINBIN" bash "$UPSERT" --lane "$LANE" --instance "$INSTANCE" --repo "$REPO" \
-  --issue "$ISSUE" --body-file "$GOOD" --body-dir "$WORK" >/dev/null 2>"$WORK/e.txt"; then
-  fail "jq absent should not succeed"
-else
-  check_rc 8 "$?" "jq absent from PATH exits 8"
-fi
+PATH="$MINBIN" bash "$UPSERT" --lane "$LANE" --instance "$INSTANCE" --repo "$REPO" \
+  --issue "$ISSUE" --body-file "$GOOD" --body-dir "$WORK" >/dev/null 2>"$WORK/e.txt"
+check_rc 8 "$?" "jq absent from PATH exits 8"
 
 fresh_state
 run "$WORK/does-not-exist.md"
@@ -536,7 +508,7 @@ check_rc 10 "$RC" "a body carrying under 16 payload bytes exits 10"
 printf '\x00\x01garbage not markdown at all\n' >"$WORK/binary.md"
 run "$WORK/binary.md"
 check_rc 10 "$RC" "a binary-garbage body exits 10"
-if [[ -z "$(grep -c . "$FAKE_GH_ARGV" 2>/dev/null | tr -d '0')" ]]; then
+if [[ ! -s "$FAKE_GH_ARGV" ]]; then
   pass "every body refusal made zero API calls"
 else
   fail "a body refusal reached the API: $(cat "$FAKE_GH_ARGV")"
@@ -548,7 +520,6 @@ check_rc 0 "$RC" "a CRLF body clears the sentinel gate"
 
 fresh_state
 FAKE_GH_FAIL=list
-export FAKE_GH_FAIL
 run "$GOOD"
 check_rc 11 "$RC" "a failed comment lookup exits 11"
 if grep -q -- '--method POST' "$FAKE_GH_ARGV"; then
@@ -559,7 +530,6 @@ fi
 
 fresh_state
 FAKE_GH_BAD_JSON=1
-export FAKE_GH_BAD_JSON
 run "$GOOD"
 check_rc 11 "$RC" "an unparsable comment list exits 11 rather than reading as empty"
 if grep -q -- '--method POST' "$FAKE_GH_ARGV"; then
@@ -570,7 +540,6 @@ fi
 
 fresh_state
 FAKE_GH_POST_DROP=1
-export FAKE_GH_POST_DROP
 run "$GOOD"
 check_rc 12 "$RC" "a create that is not re-found exits 12"
 if grep -q 'UNREPORTED' "$STDERR"; then
@@ -580,9 +549,8 @@ else
 fi
 
 fresh_state
-printf '%s\nold cycle body here\n' "$SENT" >"$FAKE_GH_STATE/c-77.body"
+seed_comment 77 'old cycle body here'
 FAKE_GH_FAIL="patch"
-export FAKE_GH_FAIL
 run "$GOOD"
 check_rc 13 "$RC" "a failed PATCH exits 13"
 if grep -q 'old cycle body here' "$FAKE_GH_STATE/c-77.body"; then
@@ -592,10 +560,9 @@ else
 fi
 
 fresh_state
-printf '%s\nold cycle body here\n' "$SENT" >"$FAKE_GH_STATE/c-77.body"
-printf '%s\nsibling duplicate body\n' "$SENT" >"$FAKE_GH_STATE/c-88.body"
+seed_comment 77 'old cycle body here'
+seed_comment 88 'sibling duplicate body'
 FAKE_GH_PATCH_MANGLE=1
-export FAKE_GH_PATCH_MANGLE
 run "$GOOD"
 check_rc 14 "$RC" "a write whose read-back is not well-formed exits 14"
 if grep -q 'sibling duplicate body' "$FAKE_GH_STATE/c-88.body"; then
@@ -605,10 +572,9 @@ else
 fi
 
 fresh_state
-printf '%s\nold cycle body here\n' "$SENT" >"$FAKE_GH_STATE/c-77.body"
-printf '%s\nsibling duplicate body\n' "$SENT" >"$FAKE_GH_STATE/c-88.body"
+seed_comment 77 'old cycle body here'
+seed_comment 88 'sibling duplicate body'
 FAKE_GH_PATCH_STALE=1
-export FAKE_GH_PATCH_STALE
 run "$GOOD"
 check_rc 14 "$RC" "a write that leaves the previous cycle's well-formed body in place exits 14"
 if grep -q 'sibling duplicate body' "$FAKE_GH_STATE/c-88.body"; then
@@ -618,17 +584,15 @@ else
 fi
 
 fresh_state
-printf '%s\nold cycle body here\n' "$SENT" >"$FAKE_GH_STATE/c-77.body"
+seed_comment 77 'old cycle body here'
 printf '%s\r\ncycle=7 clean_streak=1 item_cap=2\r\n' "$SENT" >"$WORK/crlf2.md"
 FAKE_GH_PATCH_LF=1
-export FAKE_GH_PATCH_LF
 run "$WORK/crlf2.md"
 check_rc 0 "$RC" "a CRLF body stored with LF line endings still verifies"
 
 fresh_state
-printf '%s\nold cycle body here\n' "$SENT" >"$FAKE_GH_STATE/c-77.body"
+seed_comment 77 'old cycle body here'
 FAKE_GH_FAIL="get"
-export FAKE_GH_FAIL
 run "$GOOD"
 check_rc 14 "$RC" "a read-back that cannot be performed exits 14"
 
@@ -656,7 +620,6 @@ else
   fail "symlink refusal reached content or the API"
 fi
 rm -f "$WORK/link.md"
-STDERR="$WORK/stderr.txt"
 env -u CLAUDE_PLUGIN_DATA bash "$UPSERT" --lane "$LANE" --instance "$INSTANCE" --repo "$REPO" \
   --issue "$ISSUE" --body-file "$GOOD" >/dev/null 2>"$STDERR"
 check_rc 16 "$?" "no --body-dir and no work-items CLAUDE_PLUGIN_DATA exits 16"
@@ -684,9 +647,8 @@ check_rc 17 "$RC" "a body carrying a plain secret assignment is withheld too (ex
 fresh_state
 mkdir -p "$ROOT/elsewhere"
 cp "$GOOD" "$ROOT/elsewhere/body.md"
-bash "$UPSERT" --lane "$LANE" --instance "$INSTANCE" --repo "$REPO" --issue "$ISSUE" \
-  --body-file "$ROOT/elsewhere/body.md" --body-dir "$ROOT/elsewhere" >/dev/null 2>"$STDERR"
-check_rc 16 "$?" "a --body-dir that is not the work-items data dir is refused (exit 16)"
+run "$ROOT/elsewhere/body.md" --body-dir "$ROOT/elsewhere"
+check_rc 16 "$RC" "a --body-dir that is not the work-items data dir is refused (exit 16)"
 STUB_PASSWD_HOME="$WORK/user" HOME=/nonexistent-other bash "$UPSERT" --lane "$LANE" --instance "$INSTANCE" --repo "$REPO" \
   --issue "$ISSUE" --body-file "$GOOD" --body-dir "$WORK" >/dev/null 2>"$STDERR"
 check_rc 16 "$?" "a --body-dir that is an ancestor of the home dir is refused (exit 16)"
@@ -710,14 +672,12 @@ mkdir -p "$LIDIR"
 write_body "$LIDIR/body.md" "$SENT"
 printf 'lane-0000beef\n' >"$ROOT/lid/elsewhere-id"
 ln -s "$ROOT/lid/elsewhere-id" "$LIDIR/lane-instance"
-bash "$UPSERT" --lane "$LANE" --instance "" --repo "$REPO" --issue "$ISSUE" \
-  --body-file "$LIDIR/body.md" --body-dir "$LIDIR" >/dev/null 2>"$STDERR"
-check_rc 4 "$?" "a symlinked stored lane-instance is refused (exit 4)"
+run "$LIDIR/body.md" --instance "" --body-dir "$LIDIR"
+check_rc 4 "$RC" "a symlinked stored lane-instance is refused (exit 4)"
 rm -f "$LIDIR/lane-instance"
 printf 'Not_A-Valid.ID-sentinel-text\n' >"$LIDIR/lane-instance"
-bash "$UPSERT" --lane "$LANE" --instance "" --repo "$REPO" --issue "$ISSUE" \
-  --body-file "$LIDIR/body.md" --body-dir "$LIDIR" >/dev/null 2>"$STDERR"
-check_rc 4 "$?" "a malformed stored lane-instance is refused (exit 4)"
+run "$LIDIR/body.md" --instance "" --body-dir "$LIDIR"
+check_rc 4 "$RC" "a malformed stored lane-instance is refused (exit 4)"
 if grep -q 'stored lane-instance is malformed' "$STDERR" && ! grep -q 'Not_A-Valid' "$STDERR" && [[ ! -s "$FAKE_GH_ARGV" ]]; then
   pass "the malformed-id refusal never echoes the stored value and makes no API call"
 else
@@ -739,10 +699,7 @@ fresh_state
 FLEET_INSTANCE="melo-""lap-001"
 FLEET_SENT="<!-- harness-ops:lane-telemetry marker=work-items:$LANE@$FLEET_INSTANCE -->"
 write_body "$WORK/fleet.md" "$FLEET_SENT"
-SAVED_INSTANCE="$INSTANCE"
-INSTANCE="$FLEET_INSTANCE"
-run "$WORK/fleet.md"
-INSTANCE="$SAVED_INSTANCE"
+run "$WORK/fleet.md" --instance "$FLEET_INSTANCE"
 check_rc 18 "$RC" "a fleet-hostname-shaped instance is refused (exit 18)"
 if grep -q "withheld from the public marker" "$STDERR" && ! grep -q "body withheld" "$STDERR" && ! grep -qF -- "$FLEET_INSTANCE" "$STDERR" && [[ ! -s "$FAKE_GH_ARGV" ]]; then
   pass "the hostname-instance refusal blames the instance, not the body, never echoes it, and makes no API call"
@@ -759,9 +716,8 @@ fresh_state
 mkdir -p "$ROOT/config"
 cp "$GOOD" "$ROOT/config/body.md"
 ln -s "$ROOT/config" "$ROOT/work-items-x"
-bash "$UPSERT" --lane "$LANE" --instance "$INSTANCE" --repo "$REPO" --issue "$ISSUE" \
-  --body-file "$ROOT/work-items-x/body.md" --body-dir "$ROOT/work-items-x" >/dev/null 2>"$STDERR"
-check_rc 16 "$?" "a --body-dir symlink named for the plugin but resolving elsewhere is refused (exit 16)"
+run "$ROOT/work-items-x/body.md" --body-dir "$ROOT/work-items-x"
+check_rc 16 "$RC" "a --body-dir symlink named for the plugin but resolving elsewhere is refused (exit 16)"
 
 fresh_state
 run_under_gh_cool_down "$ROOT/cool" bash "$UPSERT" --lane "$LANE" --instance "$INSTANCE" \

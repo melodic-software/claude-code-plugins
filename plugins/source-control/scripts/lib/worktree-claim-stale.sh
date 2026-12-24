@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034,SC2154 # sourced by worktree-claim.sh which owns shared CLI and worktree state
+# shellcheck disable=SC2154 # outside-limit: worktree-claim.sh, which sources this file, sets the options and worktree state
 
 TRANSCRIPT_SCAN=""
 TRANSCRIPTS=""
@@ -36,7 +36,6 @@ load_session_registry() {
     return 0
   fi
   local rows row count=0
-  # shellcheck disable=SC2016  # jq program, not a shell expansion.
   if ! rows="$(jq -r '
     if (.pid | type) == "number" and .pid > 0 and .pid == (.pid | floor)
       and (.sessionId | type) == "string" and (.sessionId | length) > 0

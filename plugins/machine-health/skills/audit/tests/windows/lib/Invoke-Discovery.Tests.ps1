@@ -4,7 +4,7 @@
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Invoke-Discovery.ps1'
 
-    function New-Probe {
+    function Build-Probe {
         param(
             [string] $Dimension,
             [bool] $Detected,
@@ -21,7 +21,7 @@ BeforeAll {
         }
     }
 
-    function New-CatalogEntry {
+    function Build-CatalogEntry {
         param([string] $Id)
         [pscustomobject]@{ id = $Id }
     }
@@ -29,8 +29,9 @@ BeforeAll {
 
 Describe 'Invoke-Discovery' -Tag 'lib' {
     It 'returns no proposals when catalog already covers every detection' {
-        $catalog = @(New-CatalogEntry 'container-disk-usage')
-        $probes = @(New-Probe -Dimension 'Container runtimes' -Detected $true -SuggestedCheckId 'container-disk-usage')
+        $catalog = @(Build-CatalogEntry 'container-disk-usage')
+        $probes = @(Build-Probe -Dimension 'Container runtimes' -Detected $true `
+                -SuggestedCheckId 'container-disk-usage')
 
         $out = @(Invoke-Discovery -Catalog $catalog -ProbeResults $probes)
         $out.Count | Should -Be 0
@@ -38,7 +39,8 @@ Describe 'Invoke-Discovery' -Tag 'lib' {
 
     It 'returns a proposal when detection is not in catalog' {
         $catalog = @()
-        $probes = @(New-Probe -Dimension 'Container runtimes' -Detected $true -SuggestedCheckId 'container-disk-usage')
+        $probes = @(Build-Probe -Dimension 'Container runtimes' -Detected $true `
+                -SuggestedCheckId 'container-disk-usage')
 
         $out = @(Invoke-Discovery -Catalog $catalog -ProbeResults $probes)
         $out.Count | Should -Be 1
@@ -46,18 +48,19 @@ Describe 'Invoke-Discovery' -Tag 'lib' {
     }
 
     It 'skips probes where nothing is detected' {
-        $probes = @(New-Probe -Dimension 'Container runtimes' -Detected $false -SuggestedCheckId 'container-disk-usage')
+        $probes = @(Build-Probe -Dimension 'Container runtimes' -Detected $false `
+                -SuggestedCheckId 'container-disk-usage')
         $out = @(Invoke-Discovery -Catalog @() -ProbeResults $probes)
         $out.Count | Should -Be 0
     }
 
     It 'caps proposals at MaxProposals' {
         $probes = @(
-            New-Probe -Dimension 'A' -Detected $true -SuggestedCheckId 'a'
-            New-Probe -Dimension 'B' -Detected $true -SuggestedCheckId 'b'
-            New-Probe -Dimension 'C' -Detected $true -SuggestedCheckId 'c'
-            New-Probe -Dimension 'D' -Detected $true -SuggestedCheckId 'd'
-            New-Probe -Dimension 'E' -Detected $true -SuggestedCheckId 'e'
+            Build-Probe -Dimension 'A' -Detected $true -SuggestedCheckId 'a'
+            Build-Probe -Dimension 'B' -Detected $true -SuggestedCheckId 'b'
+            Build-Probe -Dimension 'C' -Detected $true -SuggestedCheckId 'c'
+            Build-Probe -Dimension 'D' -Detected $true -SuggestedCheckId 'd'
+            Build-Probe -Dimension 'E' -Detected $true -SuggestedCheckId 'e'
         )
         $out = @(Invoke-Discovery -Catalog @() -ProbeResults $probes -MaxProposals 3)
         $out.Count | Should -Be 3

@@ -7,7 +7,7 @@ BeforeAll {
     $script:DisabledFileTime = [long]134117966450000000
     $script:DisabledAt = [datetime]::new(2026, 1, 2, 3, 4, 5, [DateTimeKind]::Utc)
 
-    function New-ApprovedValue {
+    function Build-ApprovedValue {
         param([byte] $First, [long] $FileTime = 0)
         $bytes = [byte[]]::new(12)
         $bytes[0] = $First
@@ -15,7 +15,7 @@ BeforeAll {
         return , $bytes
     }
 
-    function New-RegistryValueSet {
+    function Build-RegistryValueSet {
         param([hashtable] $Values)
         $object = [ordered]@{ PSPath = 'Registry::fixture'; PSChildName = 'Run' }
         foreach ($name in $Values.Keys) { $object[$name] = $Values[$name] }
@@ -26,11 +26,11 @@ BeforeAll {
 Describe 'Read-StartupApproved' -Tag 'lib' {
     It 'decodes 0x02 and 0x04 as enabled, 0x03 as disabled with its time, and any other byte as unknown' {
         Mock Get-ItemProperty {
-            New-RegistryValueSet @{
-                Enabled  = (New-ApprovedValue -First 2)
-                Enabled4 = (New-ApprovedValue -First 4)
-                Disabled = (New-ApprovedValue -First 3 -FileTime $script:DisabledFileTime)
-                Other    = (New-ApprovedValue -First 1)
+            Build-RegistryValueSet @{
+                Enabled  = (Build-ApprovedValue -First 2)
+                Enabled4 = (Build-ApprovedValue -First 4)
+                Disabled = (Build-ApprovedValue -First 3 -FileTime $script:DisabledFileTime)
+                Other    = (Build-ApprovedValue -First 1)
             }
         }
 
@@ -49,12 +49,12 @@ Describe 'Read-StartupApproved' -Tag 'lib' {
     }
 
     It 'leaves DisabledAt empty when a disabled value carries a zero time' {
-        Mock Get-ItemProperty { New-RegistryValueSet @{ Off = (New-ApprovedValue -First 3) } }
+        Mock Get-ItemProperty { Build-RegistryValueSet @{ Off = (Build-ApprovedValue -First 3) } }
         (Read-StartupApproved -Scope 'hklm').Entries['Off'].DisabledAt | Should -BeNullOrEmpty
     }
 
     It 'never returns the provider properties as entries' {
-        Mock Get-ItemProperty { New-RegistryValueSet @{} }
+        Mock Get-ItemProperty { Build-RegistryValueSet @{} }
         (Read-StartupApproved -Scope 'hkcu').Entries.Count | Should -Be 0
     }
 
@@ -65,22 +65,25 @@ Describe 'Read-StartupApproved' -Tag 'lib' {
         @{ Scope = 'user-folder'; Expected = 'HKCU:\*\StartupApproved\StartupFolder' }
         @{ Scope = 'common-folder'; Expected = 'HKLM:\*\StartupApproved\StartupFolder' }
     ) {
-        Mock Get-ItemProperty { New-RegistryValueSet @{} }
+        Mock Get-ItemProperty { Build-RegistryValueSet @{} }
         [void](Read-StartupApproved -Scope $Scope)
         Should -Invoke Get-ItemProperty -Times 1 -Exactly -ParameterFilter { $LiteralPath -like $Expected }
     }
 
     It 'reports <State> when the read throws <Exception>' -ForEach @(
-        @{ Exception = 'ItemNotFoundException'; State = 'absent' }
-        @{ Exception = 'SecurityException'; State = 'denied' }
-        @{ Exception = 'IOException'; State = 'error' }
-    ) {
-        $thrown = switch ($Exception) {
-            'ItemNotFoundException' { [System.Management.Automation.ItemNotFoundException]::new('missing') }
-            'SecurityException' { [System.Security.SecurityException]::new('denied') }
-            default { [System.IO.IOException]::new('broken') }
+        @{
+            Exception = 'ItemNotFoundException'
+            Thrown    = [System.Management.Automation.ItemNotFoundException]::new('missing')
+            State     = 'absent'
         }
-        Mock Get-ItemProperty ({ throw $thrown }.GetNewClosure())
+        @{
+            Exception = 'SecurityException'
+            Thrown    = [System.Security.SecurityException]::new('denied')
+            State     = 'denied'
+        }
+        @{ Exception = 'IOException'; Thrown = [System.IO.IOException]::new('broken'); State = 'error' }
+    ) {
+        Mock Get-ItemProperty { throw $Thrown }
 
         $read = Read-StartupApproved -Scope 'hkcu'
 

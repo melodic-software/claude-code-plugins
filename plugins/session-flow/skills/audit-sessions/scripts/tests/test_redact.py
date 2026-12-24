@@ -1,11 +1,6 @@
-"""Tests for redact.py over vendor/gitleaks/gitleaks-rules.json (beside LICENSE-gitleaks).
-
-No secret, email, or home path is written literally here: each is assembled at run time, through
-`"".join` so the compiler cannot fold the fragments into a whole token inside the .pyc.
-"""
-
 from __future__ import annotations
 
+import functools
 import json
 import time
 from pathlib import Path
@@ -18,6 +13,15 @@ RULES_FILE = (
     Path(__file__).resolve().parents[4] / "vendor" / "gitleaks" / "gitleaks-rules.json"
 )
 AWS_EXAMPLE_KEY = "".join(("AKIA", "IOSFODNN7", "EXAMPLE"))
+
+
+@functools.cache
+def default_redactor() -> redact.Redactor:
+    return redact.load_redactor()
+
+
+def scrub(text: str) -> str:
+    return default_redactor().redact(text)
 
 
 def test_every_shipped_rule_compiles() -> None:
@@ -35,7 +39,7 @@ def test_version_is_the_vendored_source_version() -> None:
 
 def test_documented_example_token_is_replaced_with_its_rule_id() -> None:
     text = f"export AWS_ACCESS_KEY_ID={AWS_EXAMPLE_KEY} then deploy"
-    assert redact.load_redactor().redact(text) == (
+    assert scrub(text) == (
         "export AWS_ACCESS_KEY_ID=<redacted:aws-access-token> then deploy"
     )
 
@@ -45,7 +49,7 @@ def test_a_match_ending_a_line_keeps_the_line_break_and_what_follows() -> None:
         ("ke", "y path: message.usage.cache_creation.ephemeral_5m_input_tokens")
     )
     text = f"drift {matched}\nnext line\n"
-    redacted = redact.load_redactor().redact(text)
+    redacted = scrub(text)
     assert redacted == "drift <redacted:generic-api-key>\nnext line\n"
     assert redacted.count("\n") == text.count("\n"), "a redaction never joins two lines"
 
@@ -85,7 +89,7 @@ K8S_LATER = "".join(("c2Vjb25k", "c2VjcmV0dmFs"))
 def test_text_after_the_last_capture_group_is_kept_only_when_it_is_a_bare_terminator(
     text: str, secrets: list[str], expected: str
 ) -> None:
-    redacted = redact.load_redactor().redact(text)
+    redacted = scrub(text)
     assert [s for s in secrets if s in redacted] == [], (
         "no secret text survives the redaction"
     )
@@ -94,23 +98,20 @@ def test_text_after_the_last_capture_group_is_kept_only_when_it_is_a_bare_termin
 
 def test_mid_pattern_case_flag_survives_vendoring() -> None:
     token = "".join(("lin_", "api_", "Ab3" * 13, "Z"))
-    assert (
-        redact.load_redactor().redact(f"key {token} here")
-        == "key <redacted:linear-api-key> here"
-    )
+    assert scrub(f"key {token} here") == "key <redacted:linear-api-key> here"
 
 
 @pytest.mark.parametrize("prefix", ["oat01-", "oat02-"])
 def test_bare_anthropic_oauth_token_is_redacted(prefix: str) -> None:
     token = "".join(("sk-ant-", prefix, "Qx7_-" * 19, "AA"))
-    assert redact.load_redactor().redact(f"saw {token} successfully") == (
+    assert scrub(f"saw {token} successfully") == (
         "saw <redacted:anthropic-oauth-token> successfully"
     )
 
 
 def test_stateless_github_app_token_with_a_dot_is_redacted_whole() -> None:
     token = "".join(("ghs_", "Ab3" * 14, ".", "eyJ", "x9_-Qz"))
-    assert redact.load_redactor().redact(f"use {token} successfully") == (
+    assert scrub(f"use {token} successfully") == (
         "use <redacted:github-app-token> successfully"
     )
 
@@ -135,28 +136,24 @@ BS = "\\"
     ],
 )
 def test_home_prefix_becomes_tilde(raw: str, expected: str) -> None:
-    assert redact.load_redactor().redact(f"open {raw} now") == f"open {expected} now"
+    assert scrub(f"open {raw} now") == f"open {expected} now"
 
 
 def test_bare_home_dir_ending_a_phrase_keeps_the_prose() -> None:
     raw = "/" + "home/" + USER
-    assert (
-        redact.load_redactor().redact(f"cd {raw} first, then '{raw}'")
-        == "cd ~ first, then '~'"
-    )
+    assert scrub(f"cd {raw} first, then '{raw}'") == "cd ~ first, then '~'"
+
+
+SHORT = "hun" + "ter2"
 
 
 @pytest.mark.parametrize("name", ["password", "API_KEY", "Secret", "token"])
 def test_short_assigned_value_is_caught_by_the_generic_assignment_pass(
     name: str,
 ) -> None:
-    value = "hun" + "ter2"
-    assert redact.load_redactor().redact(f"set {name}: {value} now") == (
+    assert scrub(f"set {name}: {SHORT} now") == (
         f"set {name}: <redacted:generic-assignment> now"
     )
-
-
-SHORT = "hun" + "ter2"
 
 
 @pytest.mark.parametrize(
@@ -178,7 +175,7 @@ SHORT = "hun" + "ter2"
 def test_generic_assignment_covers_quoted_keys_and_values(
     raw: str, expected: str
 ) -> None:
-    assert redact.load_redactor().redact(raw) == expected
+    assert scrub(raw) == expected
 
 
 @pytest.mark.parametrize(
@@ -195,7 +192,7 @@ def test_generic_assignment_covers_quoted_keys_and_values(
     ],
 )
 def test_generic_assignment_separators_and_keywords(raw: str, expected: str) -> None:
-    assert redact.load_redactor().redact(raw) == expected
+    assert scrub(raw) == expected
 
 
 @pytest.mark.parametrize(
@@ -209,7 +206,7 @@ def test_generic_assignment_separators_and_keywords(raw: str, expected: str) -> 
 )
 def test_url_credentials_are_redacted(scheme: str, host: str) -> None:
     raw = f"{scheme}://admin:{SHORT}@{host}"
-    assert redact.load_redactor().redact(f"use {raw} now") == (
+    assert scrub(f"use {raw} now") == (
         f"use {scheme}://admin:<redacted:url-credential>@{host} now"
     )
 
@@ -223,7 +220,7 @@ def test_url_credential_password_runs_to_the_last_at_before_the_host(
     password: str,
 ) -> None:
     raw = f"postgres://app:{password}@db:5432/x"
-    assert redact.load_redactor().redact(f"use {raw} now") == (
+    assert scrub(f"use {raw} now") == (
         "use postgres://app:<redacted:url-credential>@db:5432/x now"
     )
 
@@ -255,7 +252,7 @@ def test_url_credential_pass_stays_fast_on_long_tokens(text: str) -> None:
 def test_prose_credential_with_digit_or_symbol_is_redacted(
     raw: str, expected: str
 ) -> None:
-    assert redact.load_redactor().redact(raw) == expected
+    assert scrub(raw) == expected
 
 
 def test_url_credential_pass_stays_fast_on_a_long_hyphenated_token() -> None:
@@ -294,7 +291,7 @@ PEM_BODY = "\n".join(["Q" * 64] * 3)
 def test_private_key_block_is_redacted_with_or_without_its_end(
     raw: str, expected: str
 ) -> None:
-    assert redact.load_redactor().redact(raw) == expected
+    assert scrub(raw) == expected
 
 
 @pytest.mark.parametrize(
@@ -320,7 +317,7 @@ def test_private_key_block_is_redacted_with_or_without_its_end(
     ],
 )
 def test_attached_database_client_password_is_redacted(raw: str, expected: str) -> None:
-    assert redact.load_redactor().redact(raw) == expected
+    assert scrub(raw) == expected
 
 
 @pytest.mark.parametrize(
@@ -334,24 +331,21 @@ def test_attached_database_client_password_is_redacted(raw: str, expected: str) 
 )
 def test_basic_auth_header_is_redacted(template: str) -> None:
     credential = "".join(("YWRtaW46", "c2VjcmV0MTI", "z"))
-    assert redact.load_redactor().redact(
-        template.format(credential)
-    ) == template.format("<redacted:basic-auth>")
+    assert scrub(template.format(credential)) == template.format(
+        "<redacted:basic-auth>"
+    )
 
 
 def test_bearer_credential_is_redacted() -> None:
     credential = "".join(("abcd", "EFGH", "1234", ".xyz"))
-    assert redact.load_redactor().redact(
-        f"Authorization: Bearer {credential} sent"
-    ) == ("Authorization: Bearer <redacted:bearer> sent")
+    assert scrub(f"Authorization: Bearer {credential} sent") == (
+        "Authorization: Bearer <redacted:bearer> sent"
+    )
 
 
 def test_email_becomes_placeholder() -> None:
     address = "jane.doe+ci" + "@" + "mail.example.co.uk"
-    assert (
-        redact.load_redactor().redact(f"mail {address}, thanks")
-        == "mail <email>, thanks"
-    )
+    assert scrub(f"mail {address}, thanks") == "mail <email>, thanks"
 
 
 def write_rules(path: Path, *rules: dict) -> Path:
@@ -432,46 +426,41 @@ def test_unusable_rules_file_fails_closed(tmp_path: Path, content: str | None) -
 
 def test_url_path_segment_named_users_is_not_a_home() -> None:
     text = "see example.org/api/users/" + USER
-    assert redact.load_redactor().redact(text) == text
+    assert scrub(text) == text
+
+
+def sources_of(*entries: dict):
+    envelope = {"schema": "transcript-sources/v1", "sources": list(entries)}
+    return transcript_sources.resolve(json.dumps(envelope), {})
 
 
 HOME_A = "/" + "home/user-a"
-FLEET = transcript_sources.resolve(
-    json.dumps(
-        {
-            "schema": "transcript-sources/v1",
-            "sources": [
-                {
-                    "name": "host-a-wsl",
-                    "host": "host-a",
-                    "platform": "wsl",
-                    "config_dir": HOME_A + "/.claude",
-                },
-                {
-                    "name": "host-a-win",
-                    "host": "host-a",
-                    "platform": "windows",
-                    "config_dir": "/mnt/c/" + "Users" + "/user-a/.claude",
-                },
-                {
-                    "name": "host-b-wsl",
-                    "host": "host-b",
-                    "platform": "wsl",
-                    "config_dir": "/srv/user-b/.claude",
-                    "via": ["ssh", "-p", "2222", "user-b@host-b.tailnet-x.ts.net"],
-                },
-            ],
-        }
-    ),
-    {},
+FLEET = sources_of(
+    {
+        "name": "host-a-wsl",
+        "host": "host-a",
+        "platform": "wsl",
+        "config_dir": HOME_A + "/.claude",
+    },
+    {
+        "name": "host-a-win",
+        "host": "host-a",
+        "platform": "windows",
+        "config_dir": "/mnt/c/" + "Users" + "/user-a/.claude",
+    },
+    {
+        "name": "host-b-wsl",
+        "host": "host-b",
+        "platform": "wsl",
+        "config_dir": "/srv/user-b/.claude",
+        "via": ["ssh", "-p", "2222", "user-b@host-b.tailnet-x.ts.net"],
+    },
 )
 NO_MACHINE: tuple[tuple[str, ...], tuple[str, ...]] = ((), ())
 
 
-def publisher(**kwargs):
-    kwargs.setdefault("machine", NO_MACHINE)
-    kwargs.setdefault("extra", ())
-    return redact.publish_redactor(FLEET, **kwargs)
+def publisher(sources=FLEET, *, machine=NO_MACHINE, **kwargs):
+    return redact.publish_redactor(sources, machine=machine, **kwargs)
 
 
 def test_same_host_maps_to_the_same_placeholder_across_two_strings() -> None:
@@ -550,30 +539,22 @@ def test_typed_placeholders_for_ip_email_and_secret(raw: str, expected: str) -> 
 
 
 def test_a_config_dir_two_hosts_share_gets_a_typed_placeholder() -> None:
-    shared = transcript_sources.resolve(
-        json.dumps(
-            {
-                "schema": "transcript-sources/v1",
-                "sources": [
-                    {
-                        "name": "a",
-                        "host": "host-a",
-                        "platform": "linux",
-                        "config_dir": "/srv/shared/.claude",
-                    },
-                    {
-                        "name": "b",
-                        "host": "host-b",
-                        "platform": "linux",
-                        "config_dir": "/srv/shared/.claude",
-                        "via": ["ssh", "host-b"],
-                    },
-                ],
-            }
-        ),
-        {},
+    shared = sources_of(
+        {
+            "name": "a",
+            "host": "host-a",
+            "platform": "linux",
+            "config_dir": "/srv/shared/.claude",
+        },
+        {
+            "name": "b",
+            "host": "host-b",
+            "platform": "linux",
+            "config_dir": "/srv/shared/.claude",
+            "via": ["ssh", "host-b"],
+        },
     )
-    p = redact.publish_redactor(shared, machine=NO_MACHINE, extra=())
+    p = publisher(shared)
     assert p.redact("open /srv/shared/.claude/x") == "open <config>/x"
 
 
@@ -581,7 +562,7 @@ def test_default_sources_redact_the_local_config_dir_but_not_the_word_local() ->
     default = transcript_sources.resolve(
         None, {"CLAUDE_CONFIG_DIR": "/srv/user-c/.claude"}, platform="linux"
     )
-    p = redact.publish_redactor(default, machine=NO_MACHINE, extra=())
+    p = publisher(default)
     assert (
         p.redact("local copy in /srv/user-c/.claude/x")
         == "local copy in <host-1:config>/x"
@@ -630,23 +611,15 @@ def test_escaped_and_alternate_spellings_are_replaced(raw: str, expected: str) -
 def test_a_config_dir_outside_home_drops_its_trailing_separator_and_names_its_user() -> (
     None
 ):
-    sources = transcript_sources.resolve(
-        json.dumps(
-            {
-                "schema": "transcript-sources/v1",
-                "sources": [
-                    {
-                        "name": "d",
-                        "host": "host-d",
-                        "platform": "linux",
-                        "config_dir": "/srv/user-d/.claude/",
-                    }
-                ],
-            }
-        ),
-        {},
+    sources = sources_of(
+        {
+            "name": "d",
+            "host": "host-d",
+            "platform": "linux",
+            "config_dir": "/srv/user-d/.claude/",
+        },
     )
-    p = redact.publish_redactor(sources, machine=NO_MACHINE)
+    p = publisher(sources)
     assert (
         p.redact("open /srv/user-d/.claude as user-d")
         == "open <host-1:config> as <user>"

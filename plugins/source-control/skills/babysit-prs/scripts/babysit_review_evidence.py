@@ -1,42 +1,3 @@
-"""Per-lane AI review evidence, bound to the lane's workflow runs and the
-pinned head SHA.
-
-A green review check alone proves nothing: a lane has concluded success
-with no review done. `bind()` counts a lane as reviewed only when its newest
-workflow run on the pinned head succeeded on an allowed attempt, the lane
-job left exactly one completion record for that head, an incremental or
-no-change record leads back to a whole review, and the lane's
-reviewed-head marker names the head. Anything doubtful is unbound; the
-function never raises.
-
-Inputs are raw GitHub API shapes the caller collects for one pull request:
-
-- `runs`: the caller workflow runs of both lanes on this pull request (the
-  `actions/workflows/{file}/runs` listing), each with an `attempts` list
-  (`actions/runs/{id}/attempts/{n}`), each attempt with its `jobs`
-  (`.../attempts/{n}/jobs`), each job with its check run's `annotations`
-  (`check-runs/{job id}/annotations`). Each run's `head_commit.tree_id`
-  names its head's tree, which finding closure keys on (`_open_findings`).
-- `comments`: the pull request's issue comments (REST), each by
-  github-actions[bot] or the Claude App carrying an `edit` record: GraphQL's
-  `lastEditedAt` and `editor{__typename login}` for it (`_edited_by_another`),
-  and for an edited comment its `userContentEdits` as `history`
-  (`_marker_revisions`). A github-actions[bot] comment, or a thread's first
-  comment, that ends in a lane footer and carries a binding line also
-  carries the lane-binding verdict (`babysit_lane_binding.VERDICT`,
-  babysit_merge._attach_lane_bindings); one without it is not the lane's.
-- `threads`: `babysit_gh.fetch_review_threads(..., include_resolved=True)`,
-  whose comments carry `lastEditedAt` and `editor`, or None when they could
-  not be read.
-- `is_human`: the merge policy's test of one GraphQL actor (or None).
-- `head_file`: reads a file at the pinned head, given its path and the
-  commit a thread was raised on: its text, None when that file was deleted
-  since, raising when neither is proven.
-
-The record format is the lane producer's (ci-workflows
-`.github/workflows/pr-review-cli.yml`, and `pr-review.yml` for older runs).
-"""
-
 from __future__ import annotations
 
 import json
@@ -52,8 +13,6 @@ from diff_risk import LONG_LINE_BYTES, Floor, LaneEvidence, glob_match
 
 _time = lane_binding._time
 
-# Lane id -> (caller workflow path, status job names), read only from the
-# operator's settings: https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/hook-config-delivery/README.md
 LANES: dict[str, tuple[str, tuple[str, ...]]] = {
     lane: (caller, status)
     for lane, (caller, status, _) in settings.load().review_lane_checks.items()
@@ -67,7 +26,6 @@ CALLER_JOBS: dict[str, frozenset[str]] = {
 
 
 def lane_of_job(name: Any) -> str:
-    """The lane whose status job `name` is, else ''."""
     return next((lane for lane, (_, jobs) in LANES.items() if name in jobs), "")
 
 
@@ -77,8 +35,6 @@ LANE_SOURCE_PREFIXES = (
     "docs/review/",
     "docs/contracts/instruction-exception-register/",
     "docs/contracts/untrusted-content/",
-    "docs/conventions/instruction-exception-register/",
-    "docs/conventions/untrusted-content/",
     ".claude-lane/",
 )
 LANE_SOURCE_SEGMENT = ".claude"
@@ -100,19 +56,10 @@ REQUIRE_CHECKS_WORKFLOW = ".github/workflows/pr-require-checks.yml"
 
 
 def main_review_title(pr: int, head: str) -> str:
-    """The `run-name` pr-review-main.yml renders for the pull request and
-    head its upstream run names, the shape pr-rate-merge-risk.yml uses."""
     return f"{MAIN_REVIEW_TITLE} #{pr} {head}"
 
 
 def main_review_pending(head: str, context: Mapping[str, Any] | None) -> bool:
-    """Whether a main-run review of `head` may still come: the head's newest
-    `REQUIRE_CHECKS_WORKFLOW` pull_request run (`context["require_runs"]`),
-    whose completion starts that review, has not completed, or a
-    `MAIN_REVIEW_WORKFLOW` run from the default branch titled
-    `main_review_title` for this pull request and head
-    (`context["review_runs"]`) has not. A listing that did not read is
-    nothing pending."""
     if not isinstance(context, Mapping):
         return False
     pr, branch = context.get("pr"), context.get("branch")
@@ -145,15 +92,10 @@ def main_review_pending(head: str, context: Mapping[str, Any] | None) -> bool:
 
 
 def main_review_check(lane: str) -> str:
-    """The check run pr-review-main.yml's report-review-counts job posts for `lane` on each
-    head it reviewed, titled `findings=<n> critical=<m>`."""
     return f"{MAIN_REVIEW_PREFIX}: {lane}"
 
 
 def main_review_name(lane: str, pr: int, tree: str) -> str:
-    """The artifact a main-run review of `lane` uploads for a pull request
-    head whose tree is `tree`: every review of one tree shares the name, so
-    one exact-name listing returns them all."""
     return f"{MAIN_REVIEW_PREFIX}-{lane}-{pr}-{tree}"
 
 
@@ -213,9 +155,6 @@ RATE_LIMIT_FAILURE_RE = re.compile(r"(?<![\w-])failure-class=rate-limit(?![\w-])
 
 
 def record_class(message: str) -> str | None:
-    """The `class` of the first v1 lane-outcome record in `message`, or None
-    when it has none, the JSON after the marker does not parse, or `v` is not 1.
-    """
     at = message.find(LANE_OUTCOME_MARKER)
     if at < 0:
         return None
@@ -285,18 +224,12 @@ def _marker(body: str) -> re.Match[str] | None:
 
 
 def _footer_lane(body: str) -> str | None:
-    """The lane a body's last non-blank line names as its `claude-lane:`
-    footer, None when that line is no footer."""
     lines = [line for line in body.splitlines() if line.strip()]
     tag = LANE_TAG_RE.fullmatch(lines[-1]) if lines else None
     return tag[1] if tag else None
 
 
 def _actions_verdict(record: Mapping[str, Any], view: Mapping[str, Any]) -> bool | None:
-    """Whether a footed github-actions[bot] comment is its lane's own: the
-    verdict the caller attached (`babysit_lane_binding.VERDICT`), else, for
-    a comment with no binding, the legacy rule. A bound comment no check
-    has judged is None: unknown."""
     verdict = record.get(lane_binding.VERDICT)
     if isinstance(verdict, bool):
         return verdict
@@ -312,13 +245,6 @@ def _lane_comment(
     view: Mapping[str, Any],
     posted: bool = False,
 ) -> bool:
-    """A Claude App comment untagged or tagged for `lane`, or a
-    github-actions[bot] comment whose footer names `lane` and that the
-    lane-binding check accepts (`_actions_verdict`). With `posted` (whether
-    the lane may have posted it, `lane_posted`), the footer alone will do:
-    a run lost before it uploaded its records leaves its comments unproven,
-    and reading them as not posted could trade that run's verdict away.
-    `record` is the comment as read and `view` its lane-binding view."""
     body = str(view.get("body") or "")
     if login in CLAUDE_APP_LOGINS:
         tag = LANE_TAG_RE.search(body)
@@ -347,7 +273,7 @@ SKIP_HOPS = 10
 class _Record:
     sha: str
     findings: int | None = None
-    inline: int | None = None
+    inline: int = 0
     whole: bool = False
     since: str | None = None
     through: str | None = None
@@ -434,44 +360,6 @@ class _FindingsInput:
 
 
 def bind(request: BindRequest) -> tuple[LaneEvidence, ...]:
-    """Evidence for every lane in `LANES`, in that order.
-
-    Caller contract (`babysit_gh.collect_lane_runs` meets it): list each lane
-    workflow's runs by branch, with no `head_sha` filter, and keep those whose
-    `pull_requests` name this pull request, so the earlier whole reviews an
-    incremental chain leads back to are included. Read each run's attempt
-    numbers from a fresh `GET actions/runs/{id}` taken after the listing, not
-    from the listing's `run_attempt`, so a re-run that starts in between is
-    seen; except that a run the listing shows completed may be taken from a
-    saved read of that same completed attempt, whose listing record then
-    stands in for the fresh read. `is_human` takes one actor and must return False for the agent
-    identity, the pull request's author and its head pushers.
-    `retargeted_at` is the time of the pull request's newest base change, or
-    None when it was never retargeted: a review from a run created at or
-    before it read a diff against another base, so a lane binds only on runs
-    created after it, every link of its review chain included, and unbinds
-    as `base-retargeted` otherwise; an unreadable time binds no lane. A
-    blocking finding an older review left open still carries
-    (`_carried_blocking`). `changed_paths` holds every
-    path the pull request changes (both sides of a rename), or None when the
-    list is unread or incomplete: no lane binds then, nor when one is a lane
-    source (`lane_source`) that `readonly_workflow` does not clear through
-    `head_file`, with `base_sha` (the pull request's base commit) proving a
-    deletion.
-
-    A lane binds only when every head its reviewed-head markers name still
-    has a listed run: a deleted or expired run would drop its findings from
-    the count, so it unbinds the lane rather than lowering the count.
-
-    A pull request that changes such a lane source binds a lane only on a
-    main-run review (`main_reviews`, `_main_bound`): its pull_request runs,
-    threads and comments, a reviewed-head marker included, come from a
-    workflow the head can rewrite, so none of them counts. `main_context`
-    holds what those records are checked against: `repo`, `pr` (the pull
-    request number), `tree` (the pinned head's tree) and `branch` (the
-    default branch). With either missing, a lane source unbinds as
-    `lane-source-changed`.
-    """
     head_sha = request.head_sha
     changed_paths = request.changed_paths
     retargeted_at = request.retargeted_at
@@ -512,9 +400,6 @@ def needs_main_review(
     base_sha: str | None,
     floor: Floor,
 ) -> bool:
-    """Whether `bind()` would read only a main-run review for these changed
-    paths: some lane source that `readonly_workflow` does not clear. An
-    unread list is True, so the caller collects rather than guesses."""
     if not isinstance(changed_paths, list | tuple):
         return True
     sources = [path for path in changed_paths if lane_source(path)]
@@ -529,22 +414,6 @@ def _main_lane(
     context: Mapping[str, Any] | None,
     scope: _EvidenceScope,
 ) -> LaneEvidence:
-    """The lane's evidence for a pull request that changes a lane source:
-    bound when a counted main-run review created after `scope.after` names the
-    pinned head (`_main_bound`) and the recorded counts were read, else unbound as
-    `lane-source-changed`, or as `main-review-stop:<reason>` when no verdict
-    binds and the report-review-counts job posted a designed stop on the head,
-    or as `MAIN_REVIEW_PENDING`, holding no blocking count, when no verdict
-    binds and the head's review may still come (`main_review_pending`): the
-    merge waits for that review rather than going to a person on an earlier
-    head's count. Bound, the security lane's blocking count is the
-    most of the main-run reviews' CRITICAL findings at this tree and any its
-    pull_request review left open (`_carried_blocking`): a CRITICAL an
-    earlier head's main-run review recorded clears once this head's own
-    review records none, since a main-run finding has no thread to resolve.
-    Unbound, it also holds the most any main-run review recorded on any
-    head (`_recorded_critical`), so an unreviewed head, a whitespace push
-    included, never clears one."""
     head = scope.head
     try:
         found = _main_bound(lane, head, records, context, scope.after)
@@ -578,11 +447,6 @@ def _head_stop(lane: str, context: Mapping[str, Any] | None) -> str | None:
 
 
 def _recorded_critical(lane: str, context: Mapping[str, Any] | None) -> int | None:
-    """The most CRITICAL findings a main-run review recorded for `lane` on any
-    head of this pull request (`main_context["carried_critical"]`). It holds
-    the lane until a main-run review binds the pinned head, so a push no
-    review has covered never clears one an earlier tree's review found.
-    None when it was not read: the lane then does not bind."""
     found = context.get("carried_critical") if isinstance(context, Mapping) else None
     value = found.get(lane) if isinstance(found, Mapping) else None
     return value if _count(value) else None
@@ -595,20 +459,6 @@ def _main_bound(
     context: Mapping[str, Any] | None,
     after: datetime | None = None,
 ) -> tuple[int, int] | None:
-    """(findings, CRITICAL findings) for `lane` at `head` from main-run
-    reviews, or None when none binds. A record counts only when
-    `_main_review_counted` proves its origin. As for pr-verify's FAIL, a
-    finding counts from a run of that origin whatever its status or
-    conclusion, since the upload comes before the run's later steps and the
-    other lane's job; the lane binds only when a counted verdict from a
-    completed, successful run created after `after` (`_created_after`) names
-    `head`. It then counts the most findings,
-    and the most CRITICAL ones, any counted review of the head's tree
-    reported, so a re-run, a failed run, or an empty commit with the same
-    tree never clears one. The binding verdict also needs the report-review-counts job's
-    check run on `head` with the same counts (`context["head_records"]`), so
-    a run cancelled before it recorded, whose CRITICAL would not carry,
-    binds nothing."""
     if not isinstance(records, list | tuple) or not isinstance(context, Mapping):
         return None
     found = [
@@ -644,16 +494,6 @@ def _count(value: Any) -> TypeGuard[int]:
 def _main_review_counted(
     lane: str, record: Any, context: Mapping[str, Any]
 ) -> tuple[Mapping[str, Any], bool] | None:
-    """A main-run review's verdict, when its record proves it: the artifact
-    is the one `main_review_name` names for this lane, pull request and
-    tree, uploaded by its listed run; that run is `MAIN_REVIEW_WORKFLOW`,
-    event `workflow_run`, on the default branch of this repository with a
-    head in this repository that the branch holds (the caller's
-    `on_branch`); and `verdict.json` names this lane, pull request and
-    tree, a full head SHA, well-formed counts and a longest diff line within
-    `LONG_LINE_BYTES`. With it, whether the run
-    completed with success, the one kind that binds. Anything else, a
-    head's forged artifact included, is None."""
     repo, pr, tree, branch = (context.get(k) for k in ("repo", "pr", "tree", "branch"))
     if not (
         isinstance(repo, str)
@@ -720,8 +560,6 @@ def _full_name(repository: Any) -> Any:
 
 
 def lane_source(path: Any) -> bool:
-    """Whether a changed path is one the pull request's checkout feeds its
-    own review; a path that is not a string counts as one."""
     if not isinstance(path, str):
         return True
     parts = path.split("/")
@@ -733,9 +571,6 @@ def lane_source(path: Any) -> bool:
 
 
 def _readonly_candidate(path: Any, floor: Floor) -> bool:
-    """A lane source `readonly_workflow` may clear by its content: a workflow
-    that is neither a review caller nor on the merge floor (`floor`), whose
-    text no rewrite may clear."""
     return (
         isinstance(path, str)
         and bool(WORKFLOW_PATH_RE.match(path))
@@ -750,11 +585,6 @@ def readonly_workflow(
     base_sha: str | None,
     floor: Floor,
 ) -> bool:
-    """Whether a changed workflow file cannot post as github-actions[bot] with
-    write access, nor reach a credential that could: a head copy that passes
-    `_readonly_workflow_text`. A deleted workflow is not cleared, since what it
-    enforced goes with it; nor is a review caller, a floor workflow, any other
-    lane source, or any doubt (no reader, no base, a read that fails)."""
     if not _readonly_candidate(path, floor) or head_file is None:
         return False
     if not isinstance(base_sha, str) or not SHA_RE.match(base_sha):
@@ -763,10 +593,10 @@ def readonly_workflow(
         text = head_file(path, base_sha)
     except Exception:
         return False
-    if text is None:
+    named = WORKFLOW_PATH_RE.match(path)
+    if text is None or named is None:
         return False
-    stem = WORKFLOW_PATH_RE.match(path)[1]  # type: ignore[index]
-    return isinstance(text, str) and _readonly_workflow_text(text, stem)
+    return isinstance(text, str) and _readonly_workflow_text(text, named[1])
 
 
 WORKFLOW_NAME_WORDS = {
@@ -787,9 +617,6 @@ WORKFLOW_NAME_WORDS = {
 
 
 def workflow_display_name(stem: str) -> str:
-    """A lowercase file stem's workflow `name:`: hyphens to spaces, Title
-    Case, listed words as `WORKFLOW_NAME_WORDS` spells them, the rule a
-    workflow naming lint can enforce on a repository's workflow files."""
     return " ".join(
         WORKFLOW_NAME_WORDS.get(word, word.capitalize()) for word in stem.split("-")
     )
@@ -827,27 +654,6 @@ def _readonly_jobs_ok(job_map: dict[str, Any], default: Any, yaml: Any) -> bool:
 
 
 def _readonly_workflow_text(text: str, stem: str) -> bool:
-    """Whether workflow text, read as GitHub would, grants its token no write
-    scope and reaches no secret:
-
-    - one plain YAML document: no anchor, alias, explicit tag, directive,
-      `<<` merge key or repeated key (PyYAML and GitHub's parser could read
-      those differently), and only known top-level and job keys;
-    - `name:` equal to the file stem or `workflow_display_name` of it, two
-      forms per stem and neither another stem's, so no `workflow_run`
-      listener that names another workflow fires on it (its `workflows`
-      filter matches names, and an omitted name is the file path);
-    - no `pull_request_target`, `workflow_run` or `workflow_call` trigger;
-    - every job's token set by a `permissions:` of its own or the top level,
-      each scope `read` or `none` (`read-all` or `{}` too): a scope set
-      leaves every other `none`, while a job with neither inherits the
-      repository default, which the pull request cannot show;
-    - no `secrets` reference but `secrets.GITHUB_TOKEN`, the job's own
-      token, which also rules out `secrets: inherit` on a reusable call (a
-      called workflow's permissions can only be kept or reduced);
-    - none of `WORKFLOW_DENIED_TEXT_RE` anywhere in the raw text.
-
-    Without PyYAML nothing clears."""
     try:
         import yaml
     except ImportError:
@@ -878,10 +684,6 @@ def _mentions_secrets(text: str) -> bool:
 
 
 def _yaml_mapping(node: Any, yaml: Any) -> dict[str, Any] | None:
-    """A mapping node's values by key, after checking every node under it:
-    each mapping key a plain string scalar, not `<<`, and unique even
-    ignoring case; each decoded scalar free of `secrets`. None when `node`
-    is not a mapping; raises on a check that fails."""
     if not isinstance(node, yaml.MappingNode):
         return None
     _check_yaml_tree(node, yaml)
@@ -925,8 +727,6 @@ def _yaml_names(node: Any, yaml: Any) -> list[str]:
 
 
 def _readonly_permissions(node: Any, yaml: Any) -> bool:
-    """`read-all`, or a mapping whose every scope is `read` or `none` and
-    whose `id-token`, which has no read level, is `none`."""
     if isinstance(node, yaml.ScalarNode):
         return node.value == "read-all"
     if not isinstance(node, yaml.MappingNode):
@@ -949,8 +749,6 @@ def _lane_findings(
     claimed: set[str],
     newest_only: bool = True,
 ) -> tuple[int, bool, int]:
-    """`_open_findings` of the lane's review of `scope.head`, once its records
-    and its reviewed-head marker prove that review."""
     reviewed, chain = _resolve(
         lane,
         scope.head,
@@ -993,9 +791,6 @@ def _unbound(
     reason: str,
     scope: _EvidenceScope,
 ) -> LaneEvidence:
-    """The unbound evidence for `lane`, carrying for the security lane the
-    blocking findings its last bound review on this pull request still
-    leaves open (`_carried_blocking`), so an unbind never hides one."""
     carried = _carried_blocking(scope) if lane == SEVERITY_LANE else None
     return LaneEvidence(lane, False, reason, None, False, carried or None)
 
@@ -1033,7 +828,6 @@ def _carried_blocking(scope: _EvidenceScope) -> int | None:
 
 
 def _run_order(item: Mapping[str, Any]) -> tuple[str, int]:
-    """A run's place in creation order, newest last."""
     return str(item.get("created_at") or ""), item["id"]
 
 
@@ -1076,7 +870,9 @@ def _resolve(
     for _ in range(MAX_CHAIN):
         if rec.whole:
             return reviewed, chain
-        rec = _link(rec.since, ctx)  # type: ignore[arg-type]
+        if rec.since is None:
+            raise Unbound("incremental-gap")
+        rec = _link(rec.since, ctx)
         if rec.skip is not None:
             raise Unbound("incremental-gap")
         if rec.through is not None:
@@ -1114,9 +910,6 @@ def _link(sha: str, ctx: _ChainContext) -> _Record:
 
 
 def _created_after(run: Mapping[str, Any], after: datetime | None) -> bool:
-    """Whether `run` was created after `after`, the newest retarget; True
-    when there was none. A re-run keeps its run's creation time and its
-    event's base, so it never counts as later."""
     if after is None:
         return True
     created = _time(run.get("created_at"))
@@ -1174,7 +967,7 @@ def _bound_record(
     rec = _record(lane, sha, job)
     if rec is None:
         raise Unbound("no-record")
-    if rec.findings is not None and rec.findings < rec.inline:  # type: ignore[operator]
+    if rec.findings is not None and rec.findings < rec.inline:
         raise Unbound("count-inconsistent")
     return rec
 
@@ -1252,7 +1045,6 @@ GATE_RERUN_CLASSES = frozenset(
 
 
 def rerun_classes(lane: str, job: Mapping[str, Any]) -> frozenset[str]:
-    """The `RERUN_CLASSES` a failure annotation of the lane's job names."""
     failures = _failures(job)
     return frozenset(
         name
@@ -1266,12 +1058,6 @@ def rerun_binds(
     run_id: int,
     pair: RerunPair,
 ) -> bool:
-    """Whether attempt 1 (`pair.first`) left no verdict, so attempt 2 (`pair.second`, at
-    `pair.sha`) binds: it failed on one of `RERUN_CLASSES`, a kill switch or the
-    upstream-status gate stopped it (`_kill_switch_stopped`,
-    `_upstream_stopped`), a leg held on a GitHub API rate limit (`_rate_held`),
-    or an outage lost it, or its lane job ended with `NO_OUTCOME`, before its
-    lane posted (`_lost_unposted`, `_unposted`)."""
     first = pair.first
     if first.get("conclusion") == "success":
         return _kill_switch_stopped(lane, run_id, first) or _rate_held(
@@ -1294,7 +1080,6 @@ def rerun_binds(
 
 
 def recorded(job: Mapping[str, Any]) -> bool:
-    """Whether a job's annotations hold a completion record, well formed or not."""
     return any(
         isinstance(a, Mapping) and a.get("title") == RECORD_TITLE
         for a in job.get("annotations") or ()
@@ -1306,11 +1091,6 @@ def _lost_unposted(
     run_id: int,
     pair: RerunPair,
 ) -> bool:
-    """Whether lost attempt 1 reached no side effect: its lane job, when it
-    has one, was lost too and left no completion record, and the lane posted
-    nothing on the head (`_unposted`). A lane job that ended on its own judged
-    the head unless it failed on a class `rerun_binds` accepts, so a re-run
-    could trade its verdict away."""
     if pair.sha is None or pair.second is None or pair.posted is None:
         return False
     jobs = pair.first.get("jobs")
@@ -1324,9 +1104,6 @@ def _lost_unposted(
 
 
 def _unposted(lane: str, pair: RerunPair) -> bool:
-    """Whether the lane posted nothing on `pair.sha` from attempt 1's start to
-    attempt 2's (`lane_posted`), a marker rewrite included; unknown inputs
-    read as posted."""
     if pair.sha is None or pair.second is None or pair.posted is None:
         return False
     return not pair.posted(
@@ -1370,11 +1147,6 @@ def lane_posted(
     comments: Any,
     threads: Any,
 ) -> bool:
-    """Whether the lane posted on `head` from `window.since` to before `window.until` (both
-    timestamps; `window.until` None is now): its reviewed-head marker created or
-    rewritten naming `head` then (`_marker_rewritten`), another lane comment,
-    or a lane thread opened then. An unreadable `since`, time or input counts
-    as posted; an unreadable `until` reads as now."""
     start = _time(window.since)
     if start is None or not isinstance(comments, list | tuple):
         return True
@@ -1402,8 +1174,6 @@ def lane_posted(
 
 
 def _history_nodes(edit: Mapping[str, Any]) -> Sequence[Any] | None:
-    """Every revision of an `edit` record's history, or None when the history
-    is missing, incomplete or empty."""
     history = edit.get("history")
     nodes = history.get("nodes") if isinstance(history, Mapping) else None
     if (
@@ -1422,16 +1192,6 @@ def _marker_rewritten(
     within: Callable[[Any], bool],
     open_ended: bool,
 ) -> bool:
-    """Whether the lane's marker `comment` was rewritten naming `head` at a
-    time `within` accepts. The producer edits one marker in place per review
-    (ci-workflows publish.cjs `writeMarker`), so its creation time misses a
-    later review, and a still later rewrite hides it from `lastEditedAt`:
-    each revision in the `edit` record's history (`_marker_revisions`)
-    counts. With no `edit` record, REST's `updated_at` serves only for a
-    window open to now (`open_ended`), where no later rewrite can hide one:
-    unedited when it equals `created_at`, else rewritten when `within`. A
-    record or history that is missing, incomplete or empty, or a revision
-    that is deleted or unreadable, counts as rewritten."""
     edit = comment.get("edit")
     if not isinstance(edit, Mapping) or "lastEditedAt" not in edit:
         created, updated = comment.get("created_at"), comment.get("updated_at")
@@ -1466,8 +1226,6 @@ def _has_lane_job(lane: str, jobs: Sequence[Any]) -> bool:
 
 
 def _jobs_without_lane(lane: str, attempt: Mapping[str, Any]) -> Sequence[Any] | None:
-    """The attempt's jobs, an empty list included, when they were read and none
-    is the lane's, else None."""
     jobs = attempt.get("jobs")
     if not isinstance(jobs, list | tuple) or _has_lane_job(lane, jobs):
         return None
@@ -1496,9 +1254,6 @@ def _kill_switch_failed(lane: str, attempt: Mapping[str, Any]) -> bool:
 
 
 def _caller_skipped(lane: str, attempt: Mapping[str, Any]) -> bool:
-    """Whether this attempt succeeded with the lane's caller job skipped and
-    no lane job: the caller job never ran, so the attempt has no record. Wait
-    Refine skips it, for one, when the head moved while it waited."""
     jobs = _jobs_without_lane(lane, attempt)
     return (
         attempt.get("conclusion") == "success"
@@ -1671,14 +1426,6 @@ def _summary_comments(
 def _marker_revisions(
     lane: str, comments: Sequence[Mapping[str, Any]]
 ) -> list[tuple[datetime, str]]:
-    """Every body the lane's reviewed-head marker comments have held, with
-    when it was written: the lane producer edits one marker in place per head
-    (ci-workflows publish.cjs `writeMarker`), so an earlier review's summary
-    survives only in the comment's edit history (GraphQL `userContentEdits`,
-    each node's `diff` the whole body after that edit). An unedited marker's
-    one body counts at its creation. A comment whose history is missing,
-    incomplete, has a deleted revision or one written by anyone but its
-    author yields nothing, so the summaries it held stay unread."""
     found: list[tuple[datetime, str]] = []
     for comment in comments:
         user = comment.get("user")
@@ -1726,8 +1473,6 @@ def _require_marked_runs(
     lane_runs: list[Mapping[str, Any]],
     comments: Sequence[Mapping[str, Any]],
 ) -> None:
-    """Every head a reviewed-head marker of the lane names has a listed run, so
-    no reviewed run's findings are missing from the count."""
     listed = {item["head_sha"] for item in lane_runs}
     for comment in comments:
         user = comment.get("user")
@@ -1791,13 +1536,13 @@ def _collect_run_windows(
             rec = _record(lane, item["head_sha"], job)
             if rec is None or rec.findings is None:
                 continue
-            if rec.findings < rec.inline:  # type: ignore[operator]
+            if rec.findings < rec.inline:
                 raise Unbound("count-inconsistent")
             tree = _tree(item)
             if trees.setdefault(rec.sha, tree) != tree:
                 raise Unbound("evidence-error")
             head_max[tree] = max(head_max.get(tree, 0), rec.findings)
-            in_summary = rec.findings - rec.inline  # type: ignore[operator]
+            in_summary = rec.findings - rec.inline
             summary_max[tree] = max(summary_max.get(tree, 0), in_summary)
             started = _time(job.get("started_at"))
             if in_summary > 0:
@@ -1805,7 +1550,7 @@ def _collect_run_windows(
                 reporter[tree] = (rec.sha, started, rec.completed, in_summary)
             if rec == chain_head:
                 span = (started, rec.completed)
-            windows.append((started, rec.completed, rec.inline, tree))  # type: ignore[arg-type]
+            windows.append((started, rec.completed, rec.inline, tree))
             if rec.whole or rec.findings > 0:
                 spent.add(tree)
             if (
@@ -1888,7 +1633,10 @@ def _adjust_critical_summary(
     summary_max = run_info.summary_max
     summary_reviews = run_info.summary_reviews
     reporter = run_info.reporter
-    own = data.chain[0].findings - data.chain[0].inline  # type: ignore[operator]
+    newest = data.chain[0]
+    if newest.findings is None:
+        raise TypeError("a record in the chain has no findings count")
+    own = newest.findings - newest.inline
     start, end = run_info.span or (None, None)
     lines = [
         line
@@ -1929,57 +1677,6 @@ def _adjust_critical_summary(
 
 
 def _open_findings(data: _FindingsInput) -> tuple[int, bool, int]:
-    """Summary findings of the review chain covering the pinned head
-    (`data.chain`, from `_resolve`), plus inline threads still open, plus inline
-    findings of the chain whose thread is gone. A summary or thread-less
-    inline finding from a review of an earlier head outside that chain is
-    closed: the covering review no longer reports it. Reviews of one head
-    never supersede each other, whatever their kind: each link counts the
-    most summary findings, and the most inline findings left without a
-    thread, that any completed review of its head (whole or incremental)
-    reported. A head here is its tree (the run's `head_commit.tree_id`), so
-    commits with one tree are one head. So a finding any review of a head
-    reported clears only by a new head (a fix that changes the tree) or a
-    human resolution; re-running the review of the same head, or of an
-    empty commit on it, until it comes back clean never clears it. A
-    reviewed run with no readable tree unbinds the lane.
-
-    A resolved thread is closed when:
-    - a human resolved it;
-    - no completed review of a chain link's head (whole or incremental)
-      reported a finding, and the thread was opened before the covering
-      review's job completed, so that review read past it. A whole review of
-      the head is a chain of one, so a clean whole review closes a thread
-      whoever resolved it, unless another review of that head reported a
-      finding. An incremental review reads only what changed and never closes
-      an unchanged thread this way. Closure is per lane: a security-lane
-      (HIGH) thread needs the security lane's own clean whole review;
-    - or GitHub marks it outdated, it was opened before the first review at
-      `reviewed` (the head whose review covers the pinned head) started, and
-      no line of its flagged range is left at the pinned head
-      (`_line_changed`): a later review read the changed lines.
-    Otherwise it stays open until a human resolves it: resolving a thread
-    alone never closes it, so the reviewer clears a finding, not the agent
-    that resolved it. A thread stands for a recorded inline finding only when
-    it was opened inside that lane job's run, and it stands for one finding
-    across both lanes (`claimed`), so neither an unrecorded review's thread
-    nor the other lane's untagged thread hides a missing one.
-
-    Also returns whether a clean whole review of `reviewed` would close every
-    open finding: none is an unresolved thread, no completed review of
-    `reviewed`'s tree reported a finding, and none of them was a whole
-    review; and how many open findings are CRITICAL (`SEVERITY_RE`): open
-    threads whose comment is not marked IMPORTANT or SUGGESTION, every inline
-    finding whose thread is gone, and the summary findings. A chain tree's
-    summary findings count fewer only when one review of that tree alone
-    reported any: by its one `critical-findings:` line. For the covering
-    review that line is read from `summaries` (the reviewed-head marker,
-    which carries the summary, and each Claude App summary comment posted
-    inside that review's job). For an earlier link's tree it is read from the
-    marker bodies in `revisions` (`_marker_revisions`) that name the
-    reporting review's head and were written inside its job, and from the
-    summary comments posted inside it; with no such line, or more than one,
-    all its findings count."""
     if data.scope.threads is None:
         raise Unbound("threads-unread")
     run_info = _collect_run_windows(
@@ -2012,8 +1709,6 @@ def _open_findings(data: _FindingsInput) -> tuple[int, bool, int]:
 
 
 def _tree(item: Mapping[str, Any]) -> str:
-    """The tree of a run's head commit (`head_commit.tree_id`, which GitHub
-    may leave null); unreadable unbinds."""
     commit = item.get("head_commit")
     tree = commit.get("tree_id") if isinstance(commit, Mapping) else None
     if not isinstance(tree, str) or not SHA_RE.match(tree):
@@ -2024,11 +1719,6 @@ def _tree(item: Mapping[str, Any]) -> str:
 def _line_changed(
     thread: Mapping[str, Any], head_file: Callable[[str, str], str | None] | None
 ) -> bool:
-    """Whether every non-blank line of the range a thread flagged
-    (`originalStartLine`..`originalLine` on the new side, read from the end of
-    its diff hunk) is absent from its file at the pinned head, or the file was
-    deleted. No reader, a range the hunk does not end on, an all-blank range
-    or anything unreadable is no evidence."""
     if head_file is None:
         return False
     try:
@@ -2076,15 +1766,6 @@ def _line_changed(
 
 
 def _edited_by_another(author: Mapping[str, Any], record: Any) -> bool:
-    """Whether a lane comment's text may not be its author's: anyone with
-    write access can edit a comment, and the last editor wrote the whole body
-    (GraphQL `editor`, "The actor who edited the comment", and
-    `lastEditedAt`, "The moment the editor made the last edit"). `record`
-    holds those two fields: a thread comment itself, or the `edit` record the
-    caller attaches to an issue comment. The lane producer edits its own
-    reviewed-head marker on each review (ci-workflows publish.cjs
-    `writeMarker`), so an edit by the author, a Bot, is its own text. A
-    record that is missing or unreadable is not proven unedited."""
     if not isinstance(record, Mapping) or "lastEditedAt" not in record:
         return True
     if record["lastEditedAt"] is None:
@@ -2104,9 +1785,6 @@ def _bare_login(login: Any) -> str | None:
 
 
 def _lane_thread(lane: str, thread: Mapping[str, Any], posted: bool = False) -> bool:
-    """A thread the Claude App opened, untagged or tagged for `lane`, or
-    github-actions[bot] opened with `lane`'s footer last and accepted
-    (`_lane_comment`, whose `posted` this passes)."""
     comments = thread.get("comments")
     if not isinstance(comments, list | tuple):
         raise Unbound("evidence-error")

@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2016  # every single-quoted `$name` in this file is a GraphQL or jq variable, never a shell one — that is exactly why the documents are single-quoted, so the shell cannot touch them
+# shellcheck disable=SC2016  # false-positive: every single-quoted `$name` in this file is a GraphQL or jq variable, not a shell one
 
 [[ -n "${_WIT_LINEAR_COMMON_LOADED:-}" ]] && return 0
 readonly _WIT_LINEAR_COMMON_LOADED=1
@@ -18,16 +18,16 @@ wit_linear_require_seam_lib() {
 }
 
 wit_linear_require_seam_lib "$WIT_LINEAR_SEAM_LIB/id.sh"
-# shellcheck source=../../lib/id.sh disable=SC1091
+# shellcheck source=../../lib/id.sh disable=SC1091 # outside-limit: a copied adapter does not have it beside it
 source "$WIT_LINEAR_SEAM_LIB/id.sh"
 wit_linear_require_seam_lib "$WIT_LINEAR_SEAM_LIB/json.sh"
-# shellcheck source=../../lib/json.sh disable=SC1091
+# shellcheck source=../../lib/json.sh disable=SC1091 # outside-limit: a copied adapter does not have it beside it
 source "$WIT_LINEAR_SEAM_LIB/json.sh"
 wit_linear_require_seam_lib "$WIT_LINEAR_SEAM_LIB/verb-cli.sh"
-# shellcheck source=../../lib/verb-cli.sh disable=SC1091
+# shellcheck source=../../lib/verb-cli.sh disable=SC1091 # outside-limit: a copied adapter does not have it beside it
 source "$WIT_LINEAR_SEAM_LIB/verb-cli.sh"
 wit_linear_require_seam_lib "$WIT_LINEAR_SEAM_LIB/binding.sh"
-# shellcheck source=../../lib/binding.sh disable=SC1091
+# shellcheck source=../../lib/binding.sh disable=SC1091 # outside-limit: a copied adapter does not have it beside it
 source "$WIT_LINEAR_SEAM_LIB/binding.sh"
 
 readonly EX_INTERNAL=1
@@ -61,7 +61,6 @@ if [[ ! "$WIT_LINEAR_LIST_ITEMS_MAX" =~ ^[1-9][0-9]*$ ]]; then
     "$WIT_LINEAR_ADAPTER_DIR" "${WIT_LINEAR_LIST_ITEMS_MAX:-<unreadable>}" >&2
   exit "$EX_CONFIG"
 fi
-# shellcheck disable=SC2034  # read by list-items.sh, list-sub-items.sh and create-item.sh; this file is sourced-only
 readonly WIT_LINEAR_LIST_ITEMS_MAX
 
 readonly WIT_LINEAR_LEASE_PREFIX='<!-- work-item-lease v1 '
@@ -85,8 +84,7 @@ wit_linear_bad_elements() {
   jq -rc --arg re "$1" '[.[] | select((type != "string") or (test($re) | not))]' <<<"$2"
 }
 
-# Sets the WIT_ID_* globals.
-# shellcheck disable=SC2154  # WIT_ID_PROVIDER is exported by wit_parse_id in the seam's id.sh, sourced above through a runtime-resolved path ShellCheck cannot follow
+# shellcheck disable=SC2154 # outside-limit: the seam's id.sh sets WIT_ID_PROVIDER, and a copied adapter does not have it beside it
 wit_require_linear_id() {
   wit_parse_id "$1" || return 1
   [[ "$WIT_ID_PROVIDER" == "linear" ]] || return 1
@@ -248,7 +246,6 @@ wit_linear_require_ok() {
   esac
 }
 
-# shellcheck disable=SC2034  # consumed by the verb scripts; this file is sourced-only
 readonly WIT_LINEAR_ISSUE_FIELDS='
   id
   identifier
@@ -264,8 +261,6 @@ readonly WIT_LINEAR_ISSUE_FIELDS='
   inverseRelations(first: 100) { nodes { type issue { state { type } } } }
 '
 
-# Read by the verb scripts, which is why ShellCheck cannot see it used from inside this sourced lib.
-# shellcheck disable=SC2034
 WIT_LINEAR_DATA=""
 
 wit_linear_gql() {
@@ -290,41 +285,15 @@ wit_linear_gql() {
     esac
   fi
 
-  # shellcheck disable=SC2034  # read by the verb scripts that call this helper
   WIT_LINEAR_DATA="$(jq -c '.data // {}' <<<"$WIT_LINEAR_BODY" 2>/dev/null)" || {
     printf 'linear: %s — response carried no JSON data object\n' "$ctx" >&2
     exit "$EX_INTERNAL"
   }
 }
 
-# shellcheck disable=SC2016,SC2034  # jq program — $sv/$ws/$dt are jq args, not bash; used by verb scripts
-readonly WIT_LINEAR_NORMALIZE_PROGRAM="$WIT_JQ_DEF_UTC_TS"'
-  def is_done($t): ($dt | index($t)) != null;
-  def qualify(team; num): "linear:" + $ws + "/" + team + "#" + (num | tostring);
-  {
-    schema_version: $sv,
-    id: qualify(.team.key // ""; .number),
-    title: (.title // ""),
-    state: (if is_done(.state.type // "") then "closed" else "open" end),
-    assignees: [ (.assignee.displayName // .assignee.email // empty) ],
-    labels: [ (.labels.nodes // [])[] | .name // empty ],
-    type: null,
-    blocked_by_count: ([ (.inverseRelations.nodes // [])[]
-      | select(.type == "blocks")
-      | (.issue.state.type // "") as $t
-      | select((is_done($t) and $t == "completed") | not) ] | length),
-    blocked_by_wont_do_count: ([ (.inverseRelations.nodes // [])[]
-      | select(.type == "blocks")
-      | (.issue.state.type // "") as $t
-      | select(is_done($t) and $t != "completed") ] | length),
-    parent_id: (if (.parent // null) == null then null
-                else qualify(.parent.team.key // ""; .parent.number) end),
-    url: (.url // ""),
-    created_at: (.createdAt | wit_utc_ts),
-    milestone: null
-  }'
+WIT_LINEAR_NORMALIZE_PROGRAM="$WIT_JQ_DEF_UTC_TS$(<"$WIT_LINEAR_ADAPTER_DIR/item.jq")" || exit "$EX_INTERNAL"
+readonly WIT_LINEAR_NORMALIZE_PROGRAM
 
-# shellcheck disable=SC2034  # WIT_LINEAR_TEAM is read by the verb scripts
 wit_linear_scope_parts() {
   WIT_LINEAR_TEAM="${1#*/}"
 }
@@ -356,7 +325,6 @@ wit_linear_next_cursor() {
   [[ -n "$WIT_LINEAR_CURSOR" ]]
 }
 
-# shellcheck disable=SC2034  # WIT_LINEAR_ISSUE is read by the verb scripts
 wit_linear_fetch_issue() {
   local team="$1" number="$2" q
   q="query(\$team: String!, \$num: Float!) {
@@ -381,8 +349,7 @@ wit_linear_require_scoped_id() {
   wit_linear_scope_parts "$WIT_ID_OWNER/$WIT_ID_REPO"
 }
 
-# Sets WIT_LINEAR_ISSUE and WIT_LINEAR_ISSUE_UUID; exits on failure, so never call it in $(...).
-# shellcheck disable=SC2034  # WIT_LINEAR_ISSUE_UUID is read by the verb scripts
+# shellcheck disable=SC2034 # outside-limit: only the verb scripts that source this file read it
 wit_linear_fetch_scoped_issue() {
   wit_linear_require_scoped_id "$1"
   wit_linear_fetch_issue "$WIT_LINEAR_TEAM" "$WIT_ID_NUMBER"

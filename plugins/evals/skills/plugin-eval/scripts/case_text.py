@@ -1,9 +1,3 @@
-"""Text checks for letter-case and emphasis edits, which run no eval case. LITERAL_TEXT_RE matches
-text whose exact form a reader can copy or run: code spans, text in straight or curly double
-quotes, link targets, angle-bracket placeholders and `$` references. Shared by `diff_hunks.py` and `select_mapping.py`.
-Python 3.8+, standard library only.
-"""
-
 from __future__ import annotations
 
 import re
@@ -27,8 +21,6 @@ FENCE_LINE_RE = re.compile(r"^[ \t>]*(?:[-*+][ \t]+|\d+[.)][ \t]+)*(`{3,}|~{3,})
 
 
 def _plain_word(token: str) -> bool:
-    """A prose word whose letter case carries no meaning: all lower case, all capitals or
-    capitalized. A flag (`--Force`), a slash command and a camel-case name are not."""
     match = PLAIN_WORD_RE.fullmatch(token)
     return match is not None and all(
         part in (part.lower(), part.upper(), part.capitalize())
@@ -37,8 +29,6 @@ def _plain_word(token: str) -> bool:
 
 
 def _case_free_words(text: str) -> tuple[list[str], list[str]]:
-    """The words of `text` with emphasis marks dropped and plain words lowercased, then its
-    literals (LITERAL_TEXT_RE) and every token that is not a plain word byte for byte."""
     literals = [match.group(0) for match in LITERAL_TEXT_RE.finditer(text)]
     prose = LITERAL_TEXT_RE.sub(LITERAL_MARK, text)
     unmarked = ""
@@ -49,15 +39,10 @@ def _case_free_words(text: str) -> tuple[list[str], list[str]]:
 
 
 def is_case_or_emphasis_only(old: str, new: str) -> bool:
-    """True when the texts differ only in the letter case of plain words, in `*` emphasis marks,
-    or in wrapping. `_` stays, since it can be part of a name (`__init__`). A code span, quoted text, link target, placeholder, path or
-    identifier must stay byte for byte."""
     return old != new and _case_free_words(old) == _case_free_words(new)
 
 
 def _wrapped_literal_lines(first: int, lines: list[str]) -> set[int]:
-    """The lines of one paragraph, numbered from `first`, that a literal wrapped over a line break
-    touches. An unpaired quote or backtick hides where the literals end, so it takes them all."""
     text = "\n".join(lines)
     if UNPAIRED_RE.search(LITERAL_TEXT_RE.sub("", text)):
         return set(range(first, first + len(lines)))
@@ -70,8 +55,6 @@ def _wrapped_literal_lines(first: int, lines: list[str]) -> set[int]:
 
 
 def literal_line_numbers(text: str) -> frozenset[int]:
-    """1-based numbers of the lines whose letter case is not free to change on their own: fenced
-    code, and each line of a code span, quoted text or link target that wraps."""
     lines = text.splitlines()
     found = set(_fenced_line_numbers(text))
     first = 1
@@ -88,7 +71,6 @@ def literal_line_numbers(text: str) -> frozenset[int]:
 
 
 def _fenced_line_numbers(text: str) -> frozenset[int]:
-    """1-based numbers of the lines in a fenced code block, its fence lines included."""
     found: set[int] = set()
     fence: str | None = None
     for number, line in enumerate(text.splitlines(), 1):

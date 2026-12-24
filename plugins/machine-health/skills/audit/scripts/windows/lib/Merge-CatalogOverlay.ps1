@@ -1,27 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Merge a machine-local catalog overlay into the shipped check catalog.
-
-.DESCRIPTION
-The shipped catalog (catalog/checks.jsonc inside the plugin) is read-only at
-runtime -- a plugin update replaces it. Machine-specific catalog changes
-(disable, deprecate, cadence demotion, custom checks) live in an overlay file
-under the state base: catalog/checks.local.jsonc. Merge semantics:
-
-    overlay id matches a shipped id -> overlay properties override that entry's
-    overlay id is new               -> entry appended as a custom check
-
-Entries are never deleted by an overlay -- set "enabled": false or
-"deprecated": true instead. Callers validate each merged entry with
-Assert-CatalogEntry afterwards; a malformed overlay entry is not dispatched,
-but the orchestrator synthesizes an UNKNOWN CheckResult so the skip appears
-in the report rather than only in the run log. Overlay entries with a missing
-or blank id cannot be keyed into the merge map; they are appended unchanged so
-New-InvalidCatalogEntryResult can still surface them.
-#>
-
 function Merge-CatalogOverlay {
     [CmdletBinding()]
     [OutputType([object[]])]

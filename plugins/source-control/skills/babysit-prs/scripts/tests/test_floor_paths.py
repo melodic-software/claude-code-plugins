@@ -1,4 +1,4 @@
-# test-scope: scripts/sync-hold-floor.py .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/hold-path-classes.json .github/workflows/* docs/conventions/pr-pipeline.yaml docs/conventions/lifecycle-map/README.md
+# test-scope: scripts/sync-hold-floor.py .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/hold-path-classes.json .github/workflows/* docs/conventions/pr-pipeline.yaml lib/references/lifecycle-map.md
 
 from __future__ import annotations
 
@@ -22,7 +22,12 @@ import babysit_review_evidence as evidence
 import diff_risk as risk
 from diff_risk import ChangedFile, FloorRowError, LaneEvidence, floor_for, floor_rows
 
-ROOT = pathlib.Path(__file__).resolve().parents[6]
+_RAW_ROOT = pathlib.Path(__file__).resolve().parents[6]
+ROOT = (
+    _RAW_ROOT.parent.parent
+    if _RAW_ROOT.name == "test-root" and _RAW_ROOT.parent.name == ".dist"
+    else _RAW_ROOT
+)
 PIPELINE = (ROOT / "docs/conventions/pr-pipeline.yaml").read_text(encoding="utf-8")
 ROWS = policy.floor_paths_in(PIPELINE)
 FLOOR = floor_for(ROWS)
@@ -47,8 +52,8 @@ SHARED = {
     "docs/conventions/source-control.yaml",
 }
 REVIEW_SURFACE = (
-    "docs/conventions/instruction-exception-register/**",
-    "docs/conventions/untrusted-content/**",
+    "docs/contracts/instruction-exception-register/**",
+    "docs/contracts/untrusted-content/**",
     "docs/standards/**",
     "docs/review/**",
 )
@@ -122,21 +127,21 @@ class TheEffectiveFloorDidNotMove(unittest.TestCase):
     change updates these pins in the pull request that makes it."""
 
     def test_each_glob_keeps_its_class(self):
-        self.assertEqual(len(FLOOR.classes), 268)
+        self.assertEqual(len(FLOOR.classes), 269)
         self.assertEqual(
             digest(f"{g}\t{c}" for g, c in FLOOR.classes),
-            "fd54c196c10f72ad84a5e4b479ce26d958745b8a594242d3d6640f05a0ef2e78",
+            "ea5f6a233bac3e053ea8047cdc2309699830ab119d138023db09179180fa01e4",
         )
 
     def test_each_clearing_route_keeps_its_globs(self):
         pins = {
-            FLOOR.high: "f1ffe9f0ebe6ceffdc86067a3f2b1f944d427c78f5260113aec17becf723f50a",
+            FLOOR.high: "094126ee78171ce3cca900c7798c4f7bfb6d6c6bc5cfc878ec17736d45da364f",
             FLOOR.review: "4fd67a77cbdd82283cc224d5094a92c0a3d8cc00a13f01423e0eb81d319d3b49",
             FLOOR.author_review: "5e51b2753131e8823bccc414fb040481c3b23d24275c9ce1412144e9102db90c",
         }
         self.assertEqual(
             (len(FLOOR.high), len(FLOOR.review), len(FLOOR.author_review)),
-            (167, 101, 11),
+            (168, 101, 11),
         )
         for globs, pin in pins.items():
             self.assertEqual(digest(globs), pin)
@@ -211,7 +216,7 @@ class TheBuiltInFloorIsShared(unittest.TestCase):
         self.assertEqual(len(risk.FLOOR_CLASSES), 146)
 
     def test_every_other_row_sits_in_the_config(self):
-        self.assertEqual(len(ROWS), 268 - 146)
+        self.assertEqual(len(ROWS), 269 - 146)
         self.assertFalse(table(ROWS) & set(risk.FLOOR_CLASSES))
 
     def test_the_config_every_consumer_reads_is_held_by_a_built_in_row(self):
@@ -248,8 +253,8 @@ class ReviewSurfaceRowsNeverTakeTheLift(unittest.TestCase):
         for glob, sample in zip(
             LIFT_EXEMPT_ROWS,
             (
-                "docs/conventions/instruction-exception-register/README.md",
-                "docs/conventions/untrusted-content/README.md",
+                "docs/contracts/instruction-exception-register/README.md",
+                "docs/contracts/untrusted-content/README.md",
                 "docs/standards/REVIEW.md",
                 "docs/review/README.md",
                 *PROMPT_TEXT,
@@ -410,10 +415,10 @@ class TheEffectiveFloorReachesEveryReader(unittest.TestCase):
         self.assertFalse(evidence._readonly_candidate(path, FLOOR))
         self.assertTrue(evidence.needs_main_review([path], None, None, FLOOR))
 
+    @mock.patch.object(
+        policy_files, "foreign_paths", new=mock.Mock(return_value=frozenset[str]())
+    )
     def test_own_lines_on_a_config_row_stay_held(self):
-        original = policy_files.foreign_paths
-        policy_files.foreign_paths = lambda *_: frozenset()
-        self.addCleanup(setattr, policy_files, "foreign_paths", original)
         path = ".github/scripts/pr-merge/rotation.mjs"
         self.assertEqual(
             policy.own_paths("o/r", {}, frozenset({path}), floor=FLOOR), frozenset()
@@ -423,10 +428,10 @@ class TheEffectiveFloorReachesEveryReader(unittest.TestCase):
             frozenset({path}),
         )
 
+    @mock.patch.object(
+        policy_files, "foreign_paths", new=mock.Mock(return_value=frozenset[str]())
+    )
     def test_the_author_lift_reads_config_rows(self):
-        original = policy_files.foreign_paths
-        policy_files.foreign_paths = lambda *_: frozenset()
-        self.addCleanup(setattr, policy_files, "foreign_paths", original)
         pr = {"user": {"id": 7, "type": "User"}}
         lifted = ".github/scripts/pr-merge/rotation.mjs"
         held = "docs/standards/REVIEW.md"

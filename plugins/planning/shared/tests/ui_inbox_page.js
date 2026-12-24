@@ -10,6 +10,12 @@ const openInbox = async page => { if (await page.evaluate(() => document.querySe
 const showTab = async (page, k) => { await openInbox(page); await page.click(`.vf-ixtabs [data-k=${k}]`); return until(page, x => document.querySelector(`.vf-ixtabs [data-k=${x}]`)?.getAttribute("aria-pressed") === "true", k); };
 const closed = page => until(page, () => document.querySelector(".vf-inboxpage").hidden);
 const shown = page => page.evaluate(() => [...document.querySelectorAll(".vf-ibtab:not([hidden]) li")].filter(li => !li.closest("[hidden]") && !li.parentElement.closest("li")).map(li => li.textContent));
+const watchToasts = page => page.evaluate(() => {
+  window.__obs?.disconnect();
+  window.__toasts = [];
+  window.__obs = new MutationObserver(() => { const t = document.querySelector(".vf-toast span")?.textContent; if (t) window.__toasts.push(t); });
+  window.__obs.observe(document.querySelector(".vf-toast"), { childList: true, characterData: true, subtree: true });
+});
 
 async function main() {
   const pw = loadPlaywright();
@@ -30,8 +36,7 @@ async function main() {
 
     for (const t of [DISCARD, CANCEL, FAILS]) { await ann.evaluate(x => window.Core.request("Q1", "ask", x), t); await ann.waitForTimeout(1100); }
     await until(owner, () => (window.Core.state.requests || []).length === 3);
-    const id = t => owner.evaluate(x => window.Core.state.requests.find(r => r.text === x).id, t);
-    const [rd, rc, rf] = [await id(DISCARD), await id(CANCEL), await id(FAILS)];
+    const [rd, rc, rf] = await owner.evaluate(ts => ts.map(t => window.Core.state.requests.find(r => r.text === t).id), [DISCARD, CANCEL, FAILS]);
     await owner.evaluate(ids => window.Core.runRequests(ids), [rd, rc, rf]);
     await until(owner, () => window.Core.state.requests.every(r => r.status === "running"));
     const x = s.apply(A.dir, [{ op: "result", qid: "Q1", request: rd, kind: "ask", summary: "An answer the host discards.", sources: [], report: "", used: [], why: "" }]).results[0];
@@ -56,6 +61,10 @@ async function main() {
     }, FAILS));
     await owner.locator(".vf-ibneeds .vf-revlist > li", { hasText: FAILS }).locator(".vf-qref").click();
     ok("opening the failed request closes the page and shows it on Q1", await closed(owner) && await until(owner, t => [...document.querySelectorAll(".vf-threq")].some(li => li.textContent.includes(t)), FAILS));
+    await owner.evaluate(() => window.Core.saveSettings({ showNames: false }));
+    const asker = owner.locator(".vf-threq", { hasText: FAILS }).locator(".vf-pfrom");
+    ok("  turning Show names off turns the asker's name there to initials", await until(owner, t => [...document.querySelectorAll(".vf-threq")].some(li => li.textContent.includes(t) && !/Ann asked/.test(li.textContent) && /A asked/.test(li.textContent)), FAILS), await asker.textContent());
+    await owner.evaluate(() => window.Core.saveSettings({ showNames: true }));
     await showTab(owner, "needs");
     ok("  opened, it leaves Needs you, which says nothing needs the host now", await until(owner, () => !document.querySelector(".vf-ibempty").hidden && /^Nothing needs you now/.test(document.querySelector(".vf-ibneeds .vf-ibempty").textContent)));
     await showTab(owner, "history");
@@ -99,7 +108,7 @@ async function main() {
     await owner.click(".vf-ibchips [data-stat=proposal]");
 
     const REPORT2 = "The Next button skips Q2.";
-    await owner.evaluate(() => { window.__toasts = []; new MutationObserver(() => { const t = document.querySelector(".vf-toast span")?.textContent; if (t) window.__toasts.push(t); }).observe(document.querySelector(".vf-toast"), { childList: true, characterData: true, subtree: true }); });
+    await watchToasts(owner);
     await lee.evaluate(([t, c]) => window.Core.report(t, c), [REPORT2, CTX]);
     ok("a report pops up for the owner over the open Inbox page", await until(owner, () => document.querySelector(".vf-toast.vf-on span")?.textContent === "Lee reported a problem.", null, 10000));
     ok("  its Close is named Close this pop-up", await owner.evaluate(() => document.querySelector(".vf-toast-x").getAttribute("aria-label") === "Close this pop-up"));
@@ -173,7 +182,7 @@ async function main() {
     await owner.click(".vf-ibpops [data-k=run]");
     ok("  turning Run off saves it for the owner", await until(owner, () => JSON.stringify(window.Core.state.me.prefs.popups) === JSON.stringify(["join", "report"]), null, 8000));
     await owner.keyboard.press("Escape");
-    await owner.evaluate(() => { window.__toasts = []; new MutationObserver(() => { const t = document.querySelector(".vf-toast span")?.textContent; if (t) window.__toasts.push(t); }).observe(document.querySelector(".vf-toast"), { childList: true, characterData: true, subtree: true }); });
+    await watchToasts(owner);
     await ann.evaluate(() => window.Core.request("Q2", "ask", "Ann asks with Run's pop-up off"));
     await until(owner, () => window.Core.state.inbox.some(i => i.kind === "run"), null, 10000);
     await owner.waitForTimeout(2500);
@@ -214,7 +223,7 @@ async function main() {
     ok("a guest's Pop-ups: Claude answered my request, named or mentioned, and a new round, all on", await until(ann, () => !document.querySelector(".vf-ibpops").hidden)
       && JSON.stringify(await pops(ann)) === JSON.stringify({ request: true, mention: true, round: true }), JSON.stringify(await pops(ann)));
     await ann.keyboard.press("Escape");
-    await ann.evaluate(() => { window.__toasts = []; new MutationObserver(() => { const t = document.querySelector(".vf-toast span")?.textContent; if (t) window.__toasts.push(t); }).observe(document.querySelector(".vf-toast"), { childList: true, characterData: true, subtree: true }); });
+    await watchToasts(ann);
     await lee.evaluate(() => window.Core.chat("@Ann can you look at Q1?"));
     ok("  a mention pops up for her", await until(ann, () => window.__toasts.some(t => /^Lee mentioned you/.test(t)), null, 10000), JSON.stringify(await ann.evaluate(() => window.__toasts)));
     await showTab(ann, "notes");
@@ -250,6 +259,12 @@ async function main() {
     ok("  and has no Guests start with section", await lee.evaluate(() => document.querySelector(".vf-ibgpops").hidden));
     await showTab(ann, "notes");
     ok("  a guest who set their own keeps them", JSON.stringify(await pops(ann)) === JSON.stringify({ request: true, mention: false, round: true }), JSON.stringify(await pops(ann)));
+    await lee.evaluate(() => window.Core.savePrefs({ mute: ["queue", "ready", "mention"] }));
+    const label = page => page.evaluate(() => document.querySelector(".vf-mutebtn").textContent);
+    ok("a leader who muted three kinds reads how many still notify", await until(lee, () => /· \d+ of \d+ kinds/.test(document.querySelector(".vf-mutebtn").textContent)), await label(lee));
+    const [, on, of] = /(\d+) of (\d+)/.exec(await label(lee)).map(Number);
+    await owner.evaluate(p => window.Core.setLeader(p, false), leePid);
+    ok("  made a guest again, the two kinds only a leader gets leave both counts", await until(lee, t => document.querySelector(".vf-mutebtn").textContent.endsWith(t), `· ${on} of ${of - 2} kinds notify you`), await label(lee));
     await lee.keyboard.press("Escape"); await ann.keyboard.press("Escape");
 
     ok("no page broke the server's CSP", (await rec.cspViolations()).length === 0);

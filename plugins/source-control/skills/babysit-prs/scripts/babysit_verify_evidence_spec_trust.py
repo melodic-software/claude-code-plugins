@@ -1,5 +1,3 @@
-"""Briefed, drift, skill-text, and spec-trust verification mixin for Reader."""
-
 from __future__ import annotations
 
 import base64
@@ -26,8 +24,6 @@ def _ve() -> ModuleType:
 
 
 def _contents_text(answer: Any, path: str, missing: str) -> str:
-    """The text a GET contents answer holds; `missing` says why it holds
-    none."""
     file = json_object(answer)
     if file.get("encoding") != "base64" or not isinstance(file.get("content"), str):
         raise _UnreadableError(f"{path}: {missing}")
@@ -48,9 +44,6 @@ class _ReaderSpecTrustMixin:
     _dated_once: Callable[..., Any]
 
     def _briefed(self, issue: dict[str, Any]) -> bool:
-        """Whether recorded linked issue `issue`, which the lanes App wrote,
-        is one intake briefed and no one holds (`briefed_issue`), read live
-        once per Reader under the Actions token with every comment page."""
         ve = _ve()
         rc = ve.run_cache
         number = issue.get("number")
@@ -90,9 +83,6 @@ class _ReaderSpecTrustMixin:
         return self._dated_once(self._briefed_issues, number, read)
 
     def _read_hold_names(self, number: int) -> tuple[tuple[str, ...], tuple[str, ...]]:
-        """`hold_roles` and `binding_hold_labels` for the repository, read once
-        per Reader and noted with their read time (`run_cache.note`); a failed
-        binding read raises `_UnreadableError`."""
         ve = _ve()
         dated = self._hold_names
         if dated is None:
@@ -107,13 +97,6 @@ class _ReaderSpecTrustMixin:
         return roles, labels
 
     def _work_status_holds(self, number: int, roles: tuple[str, ...]) -> bool:
-        """Whether issue `number`'s Work status holds it: a hold state of the
-        default branch's `models.issue-status` (`with_hold_roles` over `roles`
-        and the binding's `hold_states`),
-        read as the lane's merge check reads it (`issue_status`). False with no
-        such block or an unset status, where its labels decide
-        (`briefed_issue`); a failed read, or no pipeline config on the
-        default branch, raises `_UnreadableError`."""
         ve = _ve()
         mp = ve.merge_policy
         text, at = self._default_branch_file(
@@ -141,23 +124,17 @@ class _ReaderSpecTrustMixin:
         return state is not None and state in status.hold_states
 
     def _drift(self, issue: dict[str, Any], pr: Any, head: Any) -> bool:
-        """Whether recorded linked issue `issue`, which github-actions[bot]
-        wrote, is the upstream-drift workflow's (`drift_issue`) and the pull
-        request `pr` at `head` stays inside its kind's scope."""
         ve = _ve()
         node = self._actions_issue(issue)
-        drift = ve.drift_issue(node) if node is not None else None
-        if drift is None:
+        upstream = ve.drift_issue(node) if node is not None else None
+        if upstream is None:
             return False
-        upstream, kind = drift
-        plugin = None
-        if kind == "vendored":
-            plugin = ve.vendored_plugin(
-                self._default_text(VENDORED_REPORT_PATH, self._default_branch_name()),
-                upstream,
-            )
-            if plugin is None:
-                return False
+        plugin = ve.vendored_plugin(
+            self._default_text(VENDORED_REPORT_PATH, self._default_branch_name()),
+            upstream,
+        )
+        if plugin is None:
+            return False
         base = json_object(json_object(pr).get("base")).get("sha")
         if not isinstance(base, str) or not isinstance(head, str):
             raise _UnreadableError(
@@ -167,14 +144,9 @@ class _ReaderSpecTrustMixin:
             ["api", f"repos/{self.repo}/compare/{base}...{head}"], "changed files"
         )
         files = json_object(compared).get("files")
-        if plugin is not None:
-            return ve.vendored_scope(files, plugin, self._skill_texts(compared, head))
-        return ve.drift_scope(files, upstream, self._page_pin)
+        return ve.vendored_scope(files, plugin, self._skill_texts(compared, head))
 
     def _skill_texts(self, compared: Any, head: str) -> dict[str, tuple[str, str]]:
-        """resolve-pr.mjs compareFiles's reads: each modified skill_file of
-        GET compare answer `compared` as text at its merge base and at `head`,
-        none past SKILL_READS_MAX."""
         ve = _ve()
         answer = json_object(compared)
         files = answer.get("files")
@@ -196,8 +168,6 @@ class _ReaderSpecTrustMixin:
         }
 
     def _text_at(self, path: str, ref: str) -> str:
-        """File `path` as text at commit `ref`. A failed read raises
-        `_Unreadable`."""
         answer = _ve()._read(
             [
                 "api",
@@ -207,41 +177,17 @@ class _ReaderSpecTrustMixin:
         )
         return _contents_text(answer, path, f"no content at {ref}")
 
-    def _page_pin(self, path: str) -> str | None:
-        """The upstream id docs/upstream page `path` pins at the default
-        branch's tip (`page_pin`), shared by the run's gate processes for
-        `run_cache.MAX_AGE`."""
-        ve = _ve()
-        rc = ve.run_cache
-        default = self._default_branch_name()
-        key = f"{self.repo}@{default}:{path}"
-        shared = rc.get_dated("upstream-page", key, rc.MAX_AGE)
-        if shared is None:
-            at = rc.now()
-            value = ve.page_pin(self._default_text(path, default))
-            rc.put("upstream-page", key, value, at)
-        else:
-            value, at = shared
-        rc.note(at)
-        return value
-
     def _default_text(self, path: str, default: str) -> str:
-        """File `path` as text at the tip of the default branch `default`. A
-        failed read raises `_Unreadable`."""
         answer = _ve()._read(
             ["api", f"repos/{self.repo}/contents/{path}?ref={self._tip(default)}"],
-            "upstream page",
+            "vendored rows",
         )
-        return _contents_text(answer, path, "no page content")
+        return _contents_text(answer, path, "no content")
 
     def _trusted_actor(self, kind: Any, actor_id: Any) -> bool:
-        """The one spec-author filter (resolve-pr.mjs `trusted` is its
-        twin): a User on the trusted list's humans, the PR author included."""
         return kind == "User" and actor_id in self._trusted_humans()
 
     def _spec_comments(self, comments: list[Any]) -> set[tuple[Any, Any]]:
-        """The trusted comments, by id and update time: written, and last
-        edited if ever, by a trusted actor (`_trusted_actor`)."""
 
         def by(actor: Any) -> bool:
             actor = json_object(actor)
@@ -269,9 +215,6 @@ class _ReaderSpecTrustMixin:
     def _trusted_spec(
         self, record: dict[str, Any], pr: Any = None, head: Any = None
     ) -> bool:
-        """Every linked issue was written, and its body last edited if ever,
-        by a User on the trusted list's humans (`_trusted_actor`), or matches
-        one of the admitted automated spec trust rules."""
 
         def trusted(issue: dict[str, Any], role: str) -> bool:
             return self._trusted_actor(

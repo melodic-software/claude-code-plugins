@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # test-scope: plugins/toolchain/hooks/hooks.json plugins/toolchain/lib/hook-enabled.mjs plugins/toolchain/lib/tree-result.mjs plugins/toolchain/scripts/record-result.mjs plugins/toolchain/.claude-plugin/plugin.json
-# test-scope: plugins/toolchain/lib/prerequisites.mjs plugins/toolchain/lib/prerequisites.ps1 plugins/toolchain/lib/prerequisites.sh
+# test-scope: plugins/toolchain/lib/prerequisites*
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDE_PLUGIN_OPTION_TURN_END_RESULT_GATE \
   CLAUDE_PLUGIN_OPTION_RESULT_GATE_ENABLED CLAUDE_PROJECT_DIR
@@ -30,7 +30,6 @@ expect() {
   fi
 }
 
-# shellcheck disable=SC2016 # the want is hooks.json's literal placeholder text
 expect "enforce runs on the turn-end wait and advisory in the background" \
   'node ${CLAUDE_PLUGIN_ROOT}/hooks/result-gate.mjs enforce async=false|node ${CLAUDE_PLUGIN_ROOT}/hooks/result-gate.mjs advisory async=true' \
   "$(jq -r '[.hooks.Stop[].hooks[] | "\(.command) \(.args | join(" ")) async=\(.async // false)"] | join("|")' "$PLUGIN/hooks/hooks.json")"
@@ -221,6 +220,7 @@ layered() { stop false CLAUDE_PROJECT_DIR="$R" "$@"; }
 for repo in true false; do
   set_options '{"result_gate_enabled": false}'
   set_repo "$repo"
+  record check "Overall: FAIL (1 of 1 ecosystems failed)"
   expect "user layer false keeps the hook quiet with repository $repo" "0|" "$(layered)"
 done
 rm -f "$CONFIG/settings.json"

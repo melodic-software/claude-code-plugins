@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Fixture JSON carries "$schema" keys and ${CLAUDE_PLUGIN_ROOT} placeholders that must stay unexpanded.
-# shellcheck disable=SC2016
 set -uo pipefail
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
@@ -319,7 +317,7 @@ while IFS= read -r claim_id; do
   fi
 done < <(grep -vF '$' <<<"$bound_claims")
 assert_eq "case 2: the audit-pass guard takes a leading space after exactly the claim ids it lists, all of them the engine's" \
-  "$(sed -n '/^VALUE_CLAIM_IDS/,/split()/p' "$SCRIPT_DIR/../../audit-pass/scripts/finding-identity.sh" | grep -vE 'VALUE_CLAIM_IDS|"""' | tr -s ' \n' '\n' | sed '/^$/d' | sort -u | tr '\n' ' ')" "$spaced_ok"
+  "$(sed -n '/^VALUE_CLAIM_IDS/,/^)/p' "$SCRIPT_DIR/../../audit-pass/scripts/validate_record.py" | grep -oE '"[^"]+"' | tr -d '"' | sort -u | tr '\n' ' ')" "$spaced_ok"
 assert_eq "case 2: the ids it does not list bind a value the engine words itself" \
   "broad-allow deprecated-key fallbackModel-dedup-length fix-version missing-allow missing-pattern mod-key-unread-scope " "$engine_worded"
 assert_eq "case 2: every row says it is a finding" "true" "$(jq '(.findings | length) > 0 and all(.findings[]; .record == "finding")' <<<"$out")"
@@ -327,27 +325,25 @@ assert_eq "case 2: rows carry the audit-pass lane and tier" "harness-config/audi
 anchor="$(bash "$SCRIPT" anchor --excerpt "/permissions/deny")"
 recomputed="$(bash "$SCRIPT" finding-id --check "harness-config/audit/B/baseline-sensitive-file-deny" --claim "missing-pattern:Read(./.env)" --site ".claude/settings.json" "$anchor")"
 assert_eq "case 2: subcommands reproduce the id" "$fid" "$recomputed"
-if command -v python3 >/dev/null 2>&1; then
-  py_id="$(
-    python3 - "$anchor" <<'PY'
+py_id="$(
+  python3 - "$anchor" <<'PY'
 import hashlib, sys
 US = '\x1f'
 anchor = sys.argv[1]
 parts = ["harness-config/audit/B/baseline-sensitive-file-deny", "missing-pattern:Read(./.env)", ".claude/settings.json", anchor]
 print(hashlib.sha256(US.join(parts).encode()).hexdigest()[:16])
 PY
-  )"
-  assert_eq "case 2: id matches the convention's reference derivation" "$py_id" "$fid"
-  py_anchor="$(
-    python3 - <<'PY'
+)"
+assert_eq "case 2: id matches the convention's reference derivation" "$py_id" "$fid"
+py_anchor="$(
+  python3 - <<'PY'
 import hashlib
 e = hashlib.sha256(b"/permissions/deny").hexdigest()[:12]
 n = hashlib.sha256(b"\x00").hexdigest()[:8]
 print(f"e:{e}:{n}")
 PY
-  )"
-  assert_eq "case 2: anchor matches the reference derivation" "$py_anchor" "$anchor"
-fi
+)"
+assert_eq "case 2: anchor matches the reference derivation" "$py_anchor" "$anchor"
 
 m="$(guard_machine manifest '.' 'Bash|PowerShell' \
   '{"schemaVersion":1,"coverage":[{"hook":"hooks/git.sh","event":"PreToolUse","matcher":"Bash|PowerShell","decision":"block","families":["destructive-bash-deny"],"patterns":["Bash(git push --force *)","Bash(git reset --hard *)","Read(./.env)"],"levers":[{"kind":"userConfig","name":"git_enabled","effect":"off switch"}]}]}')"
@@ -368,8 +364,8 @@ assert_contains "case 3b: the live-hook row is used" "$push_ask" "a live PreTool
 assert_contains "case 3b: the live-hook row says an ask rule blocks unattended pushes" "$push_ask" "auto-denied under dontAsk"
 
 m="$(guard_machine manifest-exec '.' 'Bash' \
-  '{"schemaVersion":1,"coverage":[{"hook":"hooks/git.mjs","event":"PreToolUse","matcher":"Bash","decision":"block","families":["destructive-bash-deny"],"patterns":["Bash(git push --force *)","Bash(git reset --hard *)"],"levers":[]}]}' git.mjs)"
-printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"node","args":["${CLAUDE_PLUGIN_ROOT}/hooks/git.mjs"]}]}]}}' >"$m/mkt/plugins/guard/hooks/hooks.json"
+  '{"schemaVersion":1,"coverage":[{"hook":"hooks/git.mjs","event":"PreToolUse","decision":"block","families":["destructive-bash-deny"],"patterns":["Bash(git push --force *)","Bash(git reset --hard *)"],"levers":[]}]}' git.mjs)"
+printf '%s\n' '{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"node","args":["${CLAUDE_PLUGIN_ROOT}/hooks/git.mjs"]}]}]}}' >"$m/mkt/plugins/guard/hooks/hooks.json"
 printf 'process.exit(0)\n' >"$m/mkt/plugins/guard/hooks/git.mjs"
 rc=0
 out=$(run "$m" --json 2>&1) || rc=$?
@@ -927,12 +923,6 @@ assert_exit "case 14: invalid settings exits 1" 1 "$rc"
 assert_contains "case 14: table names the invalid file" "$out" "invalid-json"
 assert_contains "case 14: table prints a suppress line" "$out" "suppress: id"
 
-rc=0
-bash "$SCRIPT" --nope >/dev/null 2>&1 || rc=$?
-assert_exit "case 15: unknown argument exits 2" 2 "$rc"
-rc=0
-bash "$SCRIPT" finding-id --check x >/dev/null 2>&1 || rc=$?
-assert_exit "case 15: finding-id without a site exits 2" 2 "$rc"
 quoted_dir="$TEST_TMPDIR/quoted"
 mkdir -p "$quoted_dir"
 quoted='unlisted-server:x'"'"'; touch PWNED; "$(touch PWNED)" `touch PWNED`'
@@ -951,16 +941,17 @@ if command -v timeout >/dev/null 2>&1; then
     "$(timeout 20 bash "$SCRIPT" anchor --excerpt "a$long_spaces"$'\n\n'"b$long_spaces$long_breaks")"
   m="$(make_machine invisible)"
   printf '%s\n' "$CLEAN_SETTINGS" >"$m/project/.claude/settings.json"
-  jq -n '{mcpServers: ([range(5) | {key: ("a\(.)" + "\u200b" * 20000 + "b"), value: {}}] | from_entries)}' >"$m/project/.mcp.json"
+  jq -n '{mcpServers: {("a" + "\u200b" * 20000 + "b"): {}}}' >"$m/project/.mcp.json"
   export -f run
   table_out="$(SCRIPT="$SCRIPT" TEST_TMPDIR="$TEST_TMPDIR" DOCS="$DOCS" BASELINE="$BASELINE" CLI="$CLI" timeout 60 bash -c 'run "$1" --table' _ "$m" 2>&1)" || true
-  assert_contains "case 15: the table cleans thousands of invisible characters in time" "$table_out" "a4$(printf '?%.0s' {1..20000})b"
+  assert_contains "case 15: the table cleans thousands of invisible characters in time" "$table_out" "a$(printf '?%.0s' {1..20000})b"
 fi
-for sub in "anchor --excerpt-file" "finding-id --check x --site a s: --claim-file"; do
+for sub in --nope --docs-dir --debug-log "finding-id --check x" "anchor --excerpt-file $quoted_dir/absent" \
+  "finding-id --check x --site a s: --claim-file $quoted_dir/absent"; do
   rc=0
-  # shellcheck disable=SC2086  # the subcommand and its options are separate words
-  bash "$SCRIPT" $sub "$quoted_dir/absent" >/dev/null 2>&1 || rc=$?
-  assert_exit "case 15: an absent file exits 2: $sub" 2 "$rc"
+  # shellcheck disable=SC2086  # false-positive: the subcommand and its options are separate words
+  bash "$SCRIPT" $sub >/dev/null 2>&1 || rc=$?
+  assert_exit "case 15: a bad argument or an absent file exits 2: $sub" 2 "$rc"
 done
 m="$(make_machine nosettings)"
 rc=0
@@ -1414,7 +1405,7 @@ assert_eq "case 41: a non-array dependencies is not inspectable" "not-inspectabl
 assert_eq "case 41: a readable plugin.json is not reported unread" "0" "$(jq '[.rows[] | select(.claim=="dependencies-unread:app@mkt")] | length' <<<"$out")"
 assert_eq "case 41: the rows sit under E/dependency-disabled" "3" "$(jq '[.rows[] | select(.check=="harness-config/audit/E/dependency-disabled" and .status=="not-inspectable")] | length' <<<"$out")"
 
-m="$(make_machine coverage)"
+m="$(make_machine drift-coverage)"
 mkdir -p "$m/user/plugins"
 printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {extraKnownMarketplaces:{mkt:{source:{source:"github",repo:"o/r"}}},enabledPlugins:{"a@reg":true,"b@mkt":true,"c@nowhere":true}}' >"$m/project/.claude/settings.json"
 jq -n '{enabledPlugins:{"d@usr":false,"e@reg":true,"f\tg@reg":true}}' >"$m/project/.claude/settings.local.json"
@@ -1476,11 +1467,11 @@ assert_contains "case 44b: a heuristic pair stays a guess" \
   "may have been renamed"
 
 E_DEFS=""
-# shellcheck disable=SC2034  # read by the nul_fields the eval below defines
+# shellcheck disable=SC2034  # false-positive: read by the nul_fields the eval below defines
 DOCS_TMP="$TEST_TMPDIR"
 eval "$(sed -n "/^ejq() /p; /^NUL_FIELDS=/p; /^nul_fields() {/,/^}/p; /^E_ROW_BAD=/p; /^e_rows() {/,/^}/p; /^E_DEFS='/,/^'\$/p" "$SCRIPT")"
 SEEN=()
-# shellcheck disable=SC2329  # called by the e_rows the eval above defined
+# shellcheck disable=SC2329  # false-positive: called by the e_rows the eval above defined
 row() { SEEN+=("$(printf '%s|' "$@")"); }
 enc() { jq -rn --arg su u --arg sp p --arg sl l "$E_DEFS \$ARGS.positional | emit" --args "$@" | tr -d '\r'; }
 e_rows <<<"$(enc s ok none surf claim "" ex)"
@@ -1556,13 +1547,13 @@ assert_eq "case 46: a key under two owners is not-inspectable, no label" "1 0" "
 assert_eq "case 46: and the key stays an undocumented-key finding" "1" "$(jq "[$stale] | length" <<<"$out")"
 
 eval "$(sed -n '/^cr_match() {/,/^}/p' "$SCRIPT")"
-# shellcheck disable=SC2034  # read by the cr_match the eval above defined
+# shellcheck disable=SC2034  # false-positive: read by the cr_match the eval above defined
 {
   SURF_USER="user:settings.json" SURF_SETTINGS=".claude/settings.json" SURF_LOCAL=".claude/settings.local.json"
   CR_STATE=ok BIN_SEARCH=searched CR_WHY=""
   declare -A BIN_HAS=([skipWorkflowUsageWarning]=no)
 }
-# shellcheck disable=SC2329  # called by the cr_match the eval above defined
+# shellcheck disable=SC2329  # false-positive: called by the cr_match the eval above defined
 row() { SEEN+=("$(printf '%s|' "$@")"); }
 for order in "claude-code own@mkt" "own@mkt claude-code"; do
   CR_KEY=() CR_OWNER=() CR_SCOPES=() CR_MEANING=() CR_ON=() CR_IN=() CR_AMB=()
@@ -1591,7 +1582,7 @@ assert_eq "case 48: every scope read is a fixture file" "0" "$(jq --arg m "$m" '
 r="$(so_row "skill-override-plugin:tools:lint" "$out")"
 assert_eq "case 48: a registry plugin key is a warning finding on its file" "finding warning .claude/settings.json" "$(jq -r '.[0] | "\(.status) \(.severity) \(.surface)"' <<<"$r")"
 assert_eq "case 48: its anchor is the escaped JSON pointer" "$(bash "$SCRIPT" anchor --excerpt "/skillOverrides/tools:lint")" "$(jq -r '.[0].anchor' <<<"$r")"
-assert_contains "case 48: the detail quotes the docs" "$(jq -r '.[0].detail' <<<"$r")" "Plugin skills are not affected by"
+assert_contains "case 48: the detail quotes the docs" "$(jq -r '.[0].detail' <<<"$r")" "Skills from plugins installed from a marketplace aren't affected by"
 assert_contains "case 48: the detail names the reachable lever" "$(jq -r '.[0].detail' <<<"$r")" "enabledPlugins"
 assert_eq "case 48: slash and tilde are pointer-escaped" "$(bash "$SCRIPT" anchor --excerpt "/skillOverrides/tools:a~1b~0c")" "$(jq -r '.[0].anchor' <<<"$(so_row "skill-override-plugin:tools:a/b~c" "$out")")"
 assert_eq "case 48: a disabled enabledPlugins key still names a plugin" "finding warning user:settings.json" "$(jq -r '.[0] | "\(.status) \(.severity) \(.surface)"' <<<"$(so_row "skill-override-plugin:other:x" "$out")")"

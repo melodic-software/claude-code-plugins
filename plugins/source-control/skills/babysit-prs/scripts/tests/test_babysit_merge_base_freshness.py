@@ -1,16 +1,3 @@
-"""The merge gate's hold on a head behind its base (#5955).
-
-Under loose required status checks GitHub reports a behind head `CLEAN`, so
-`mergeStateStatus` alone lets the gate merge it, and a squash of a behind head
-can drop base commits. The gate compares the head against the live base once
-the PR is otherwise ready, unless the base requires up-to-date branches
-(GitHub then reports BEHIND itself) or a merge queue (which tests the merged
-result itself).
-
-Network is stubbed by monkeypatching `babysit_merge`'s gh seams; no real gh
-process is spawned.
-"""
-
 from __future__ import annotations
 
 import pathlib
@@ -42,11 +29,15 @@ def tearDownModule() -> None:
     _merge_hold_labels.stop()
 
 
-def _status_checks(*, strict: bool) -> dict[str, Any]:
+def _status_checks(
+    *, strict: bool, checks: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
+    if checks is None:
+        checks = [{"context": "ci-status"}]
     return {
         "type": "required_status_checks",
         "parameters": {
-            "required_status_checks": [{"context": "ci-status"}],
+            "required_status_checks": checks,
             "strict_required_status_checks_policy": strict,
         },
     }
@@ -180,13 +171,7 @@ class LooseBaseHoldsABehindCleanHead(BaseFreshnessHarness):
         self.assertTrue(result["baseFreshness"]["behind"])
 
     def test_a_strict_rule_that_lists_no_check_compares(self) -> None:
-        strict_without_checks = {
-            "type": "required_status_checks",
-            "parameters": {
-                "required_status_checks": [],
-                "strict_required_status_checks_policy": True,
-            },
-        }
+        strict_without_checks = _status_checks(strict=True, checks=[])
         result = self._evaluate(
             [strict_without_checks],
             BEHIND,
@@ -246,13 +231,9 @@ class StrictRequiredChecksFold(unittest.TestCase):
         self.assertFalse(summary["requireUpToDate"])
 
     def test_a_strict_rule_needs_a_required_check_of_its_own(self) -> None:
-        strict_without_checks = {
-            "type": "required_status_checks",
-            "parameters": {
-                "required_status_checks": [{"integration_id": 1}],
-                "strict_required_status_checks_policy": True,
-            },
-        }
+        strict_without_checks = _status_checks(
+            strict=True, checks=[{"integration_id": 1}]
+        )
         with mock.patch.object(
             merge, "gh_json", return_value=[*LOOSE, strict_without_checks]
         ):

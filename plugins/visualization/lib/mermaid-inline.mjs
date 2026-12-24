@@ -1,20 +1,4 @@
 #!/usr/bin/env node
-/**
- * Renders Mermaid in a local page without mmdc: one pinned Mermaid browser bundle, stored in
- * the plugin data directory and checked against its recorded hash every time it is embedded.
- *
- *   mermaid-inline.mjs install --data-dir <dir>   fetch the pinned bundle once; refuse bytes
- *                                                 whose hash is not the pinned one
- *   mermaid-inline.mjs status --data-dir <dir>    JSON: ready, version, integrity; exit 1 if not
- *   mermaid-inline.mjs embed --data-dir <dir> --in <draft> --out <page>
- *                                                 replace each `<!-- mermaid: <file> -->` marker
- *                                                 with that diagram, inline the verified bundle,
- *                                                 write <page>; on any refusal write nothing
- *
- * PIN copies the mermaid entry of the marketplace's lib/cdn-pins/pins.json, whose sync refuses a
- * bump unless the file equals the one in the npm tarball package-lock.json pins; a test fails
- * while the two differ. The bundle is fetched only by `install`; a page loads nothing remote.
- */
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -77,7 +61,7 @@ export function status(dataDir, { pin = PIN } = {}) {
 
 const escapeHtml = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-// Base64, since raw `</script` or `<!--` in the bundle would end or swallow the element:
+// Script element content restrictions:
 // https://html.spec.whatwg.org/multipage/scripting.html#restrictions-for-contents-of-script-elements
 function runtime(bytes, pin) {
   return [

@@ -37,7 +37,7 @@ pointers if the page's layout later changes.
 | Decision | Recorded in |
 |---|---|
 | Correction | The owning plugin's `CHANGELOG.md`. The ledger's Corrected table points at that entry |
-| Replace candidate | Nominated into the `/harness-ops:audit-native-overlap` gate. A run never writes the verdict and never edits the component. The ledger row reads `nominated`, never `replaced` |
+| Replace candidate | The upstream ledger, in its Nominated table, as `nominated`, never `replaced`. A person decides to keep or replace the component; a run never decides and never edits it |
 | Adoption, decline, defer | The upstream ledger, in its Adopted and Declined tables |
 | Decision too large for the session | Its own issue, filed through `/work-items:track` when the work-items plugin is enabled and worked later in its own PR behind an interview-style human gate. The ledger row for its kind names the issue in its record column. With the plugin not enabled the decision is reported and nothing is filed |
 | Read marker | The upstream ledger's marker line (see [read-actions.md](read-actions.md)) |
@@ -48,9 +48,7 @@ ids, its owner surface or component, and its record; a Declined row also carries
 condition. A release that produced no decision leaves no row, and the ledger never restates a
 changelog item: the id column is the pointer.
 
-The harness facts a skill states, with their verification stamps and recheck triggers, follow the
-[upstream-drift convention](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/upstream-drift/README.md).
-This skill does not restate it; the fetch route is in [read-actions.md](read-actions.md).
+The fetch route is in [read-actions.md](read-actions.md).
 
 ## Fan-out shape
 

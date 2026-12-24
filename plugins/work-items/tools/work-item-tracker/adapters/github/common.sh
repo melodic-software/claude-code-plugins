@@ -60,7 +60,7 @@ readonly EX_CAPABILITY=6
 readonly EX_CONFLICT=7
 readonly EX_UNAVAILABLE=8
 
-# shellcheck disable=SC2034  # read by the sourcing verb scripts
+# shellcheck disable=SC2034 # outside-limit: only the verb scripts that source this file read it
 readonly WIT_GH_FIELDS_API_HEADER="X-GitHub-Api-Version: 2026-03-10"
 readonly WIT_JQ_DEF_NATIVE_STATUS='def wit_native_status:
   if type == "object" and (.status | type) == "object" and (.status.name | type) == "string"
@@ -230,13 +230,12 @@ wit_gh_is_native_status_unavailable() {
 
 wit_gh_try_set_native_status() {
   local owner="$1" repo="$2" number="$3" status_name="$4" applied=""
-  # shellcheck disable=SC2034  # read by sourcing verb scripts (claim.sh)
   WIT_GH_NATIVE_STATUS_WRITTEN=""
   [[ -n "$status_name" ]] || return 1
   if wit_gh_capture write api -X PATCH "repos/$owner/$repo/issues/$number" -f "status=$status_name"; then
     applied="$(jq -r "$WIT_JQ_DEF_NATIVE_STATUS wit_native_status" <<<"$WIT_GH_OUT" 2>/dev/null)" || applied=""
     if [[ -n "$applied" ]]; then
-      # shellcheck disable=SC2034  # read by sourcing verb scripts (claim.sh)
+      # shellcheck disable=SC2034 # outside-limit: only the verb scripts that source this file read it
       WIT_GH_NATIVE_STATUS_WRITTEN="$applied"
       return 0
     fi
@@ -326,7 +325,6 @@ wit_gh_mutate_relates() {
     wit_gh_emit_unavailable "$verb" "$id" "refs-comment" \
       "${mutation} requires GraphQL, unavailable in this Claude Code cloud session" "$extra_unavail"
   fi
-  # shellcheck disable=SC2016  # GraphQL variables, not bash expansions
   if ! wit_gh_capture read api graphql \
     -f query='query($o1:String!,$r1:String!,$n1:Int!,$o2:String!,$r2:String!,$n2:Int!){a:repository(owner:$o1,name:$r1){issue(number:$n1){id}} b:repository(owner:$o2,name:$r2){issue(number:$n2){id}}}' \
     -f o1="$o1" -f r1="$r1" -F n1="$n1" \
@@ -343,7 +341,6 @@ wit_gh_mutate_relates() {
     printf '%s: related issue not found: %s\n' "$verb" "$other" >&2
     exit "$EX_NOT_FOUND"
   fi
-  # shellcheck disable=SC2016  # GraphQL variables, not bash expansions
   case "$mutation" in
     addRelatesTo)
       mutation_query='mutation($issueId:ID!,$relatedIssueId:ID!){addRelatesTo(input:{issueId:$issueId,relatedIssueId:$relatedIssueId}){issue{number} relatedIssue{number}}}'
@@ -439,7 +436,7 @@ wit_issue_url() {
   printf 'https://github.com/%s/%s/issues/%s\n' "$1" "$2" "$3"
 }
 
-# shellcheck disable=SC2034  # the WIT_EDGE_* globals are read by the sourcing verb scripts, not within this lib
+# shellcheck disable=SC2034 # outside-limit: only the verb scripts that source this file read it
 wit_parse_edge_args() {
   local usage="$1" option="$2"
   shift 2
@@ -471,34 +468,8 @@ wit_parse_edge_args() {
   WIT_EDGE_OTHER_URL="$(wit_issue_url "$WIT_ID_OWNER" "$WIT_ID_REPO" "$WIT_ID_NUMBER")"
 }
 
-# shellcheck disable=SC2016  # jq program — $sv/$or are jq variables, not bash expansions
-readonly WIT_ITEM_JQ="$WIT_JQ_DEF_UTC_TS"'{
-  schema_version: $sv,
-  id: ("github:" + $or + "#" + (.number | tostring)),
-  title: .title,
-  state: (.state | ascii_downcase),
-  assignees: [(.assignees // [])[] | .login],
-  labels: [(.labels // [])[] | .name],
-  type: (.issueType.name // null),
-  blocked_by_count: ([(.blockedBy.nodes // [])[] | select(.state != "CLOSED" or .reasonRead == false
-    or .stateReason == "NOT_PLANNED" or .stateReason == "DUPLICATE" or .wontDoLabel == true)] | length),
-  blocked_by_wont_do_count: ([(.blockedBy.nodes // [])[] | select(.state == "CLOSED"
-    and (.stateReason == "NOT_PLANNED" or .stateReason == "DUPLICATE" or .wontDoLabel == true))] | length),
-  parent_id: (
-    if (.parent // null) != null and (.parent.url // null) != null
-    then (.parent.url
-          | capture("github.com/(?<o>[^/]+)/(?<r>[^/]+)/issues/(?<n>[0-9]+)")
-          | "github:" + .o + "/" + .r + "#" + .n)
-    else null
-    end),
-  url: .url,
-  created_at: (.createdAt | wit_utc_ts),
-  milestone: (.milestone.title // null),
-  native_status: (if (.nativeStatus // null) != null then .nativeStatus
-                  elif (.status | type) == "object" then (.status.name // null)
-                  elif (.status | type) == "string" and (.status | length) > 0 then .status
-                  else null end)
-}'
+WIT_ITEM_JQ="$WIT_JQ_DEF_UTC_TS$(<"$WIT_GH_ADAPTER_DIR/item.jq")" || exit "$EX_INTERNAL"
+readonly WIT_ITEM_JQ
 
 _wit_gh_read_binding() {
   local binding
@@ -557,7 +528,6 @@ wit_gh_annotate_blocker_reasons() {
     while IFS= read -r id; do
       args+=(-f "ids[]=$id")
     done <<<"$(jq -r --argjson i "$i" '.[$i:$i + 100][]' <<<"$ids")"
-    # shellcheck disable=SC2016  # GraphQL query — $ids is a GraphQL variable, not a bash expansion
     if out="$(wit_gh_read api graphql -f query='query($ids:[ID!]!){nodes(ids:$ids){... on Issue{id stateReason labels(first:100){nodes{name}}}}}' \
       "${args[@]}" 2>/dev/null)" &&
       page="$(jq -ce '[(.data.nodes // [])[] | select(. != null)]' <<<"$out" 2>/dev/null)"; then

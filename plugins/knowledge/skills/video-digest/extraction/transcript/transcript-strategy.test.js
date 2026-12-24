@@ -6,9 +6,6 @@ import {
   resolveTranscriptStrategy,
 } from "./transcript-strategy.js";
 
-/**
- * @param {Partial<Parameters<typeof resolveTranscriptStrategy>[0]>} overrides
- */
 function resolve(overrides = {}) {
   return resolveTranscriptStrategy({
     adapterDefault: "captions",
@@ -99,13 +96,13 @@ describe("resolveTranscriptStrategy", () => {
   it("rejects unknown strategy values loudly", () => {
     expect(() =>
       resolveTranscriptStrategy({
-        adapterDefault: /** @type {never} */ ("telepathy"),
+        adapterDefault: "telepathy",
         captionPresent: true,
         mediaAvailable: true,
         asrAvailable: false,
       }),
     ).toThrow(/adapterDefault/);
-    expect(() => resolve({ override: /** @type {never} */ ("telepathy") })).toThrow(
+    expect(() => resolve({ override: "telepathy" })).toThrow(
       /override/,
     );
   });

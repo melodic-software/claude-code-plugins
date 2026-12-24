@@ -63,6 +63,8 @@ THREADS_WRAPPER = "scripts/source-control-review-threads"
 BASH_WRAPPER = "bash-wrapper"
 PYTHON_CLI = "python-cli"
 
+CLASSIFY_ANCHOR = "babysit_resolve_thread.py::classify"
+
 
 def plugin_path(relative: str) -> pathlib.Path:
     return PLUGIN_ROOT / relative
@@ -70,8 +72,6 @@ def plugin_path(relative: str) -> pathlib.Path:
 
 @dataclass(frozen=True)
 class Refusal:
-    """A guard that rejects on argument shape alone, before any network call."""
-
     id: str
     claim: str
     entry_point: str
@@ -86,30 +86,16 @@ class Refusal:
 
 @dataclass(frozen=True)
 class Predicate:
-    """A guard whose condition is a boolean over runtime API data, not flags.
-
-    No argument shape can reach these -- they decide per fetched thread -- so
-    they are asserted by calling the classifier directly with a projected
-    thread record.
-    """
-
     id: str
     claim: str
-    enforced_at: str
     thread: dict[str, object]
     flags: dict[str, bool]
     expected: str
+    enforced_at: str = CLASSIFY_ANCHOR
 
 
 @dataclass(frozen=True)
 class Effect:
-    """An observable filesystem effect, run offline against a temp state dir.
-
-    These exist because a flag's name does not say whether an invocation
-    mutates: `manage_babysit_lease.py --apply` reads "reap only", yet `acquire`
-    writes a lease file with no `--apply` at all.
-    """
-
     id: str
     claim: str
     entry_point: str
@@ -121,13 +107,6 @@ class Effect:
 
 @dataclass(frozen=True)
 class Mechanism:
-    """A source-level claim about HOW an entry point mutates.
-
-    A consumer reasoning about the wrong mechanism writes the wrong permission
-    rule -- `refresh_pr_branch.py` never pushes, so a push guard is irrelevant
-    to it.
-    """
-
     id: str
     claim: str
     entry_point: str
@@ -137,8 +116,6 @@ class Mechanism:
 
 @dataclass(frozen=True)
 class EntryPoint:
-    """The mutating / read-only classification a permission rule may assume."""
-
     path: str
     wrapper: str | None
     mutation: str
@@ -150,13 +127,6 @@ class EntryPoint:
 
 @dataclass(frozen=True)
 class DocCommandSource:
-    """A document that spells out wrapper command lines a reader may copy.
-
-    Every `scripts/`-path wrapper command fenced in these files is validated: the
-    wrapper file exists, and every flag it names is a flag the backing CLI's
-    parser actually accepts.
-    """
-
     id: str
     claim: str
     doc: str
@@ -879,9 +849,6 @@ REFUSALS: tuple[Refusal, ...] = (
 )
 
 
-CLASSIFY_ANCHOR = "babysit_resolve_thread.py::classify"
-
-
 _OMITTED = object()
 
 
@@ -913,6 +880,10 @@ def _thread(**kwargs: Any) -> dict[str, object]:
     return thread
 
 
+def _flags(**on: bool) -> dict[str, bool]:
+    return {"autonomous": False, "only_outdated": False, "include_human": False, **on}
+
+
 PREDICATES: tuple[Predicate, ...] = (
     Predicate(
         id="classify.human-thread-refused-by-default",
@@ -921,9 +892,8 @@ PREDICATES: tuple[Predicate, ...] = (
             "participant is skipped whenever --include-human is absent, regardless of "
             "every other flag."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(resolved=False, bot_only=False, outdated=True),
-        flags={"autonomous": False, "only_outdated": False, "include_human": False},
+        flags=_flags(),
         expected="skipped-human-thread",
     ),
     Predicate(
@@ -932,9 +902,8 @@ PREDICATES: tuple[Predicate, ...] = (
             "--include-human is the ONLY thing that lifts the bot-only line. A permission "
             "rule asserting 'bot threads only' is false for any invocation carrying it."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(resolved=False, bot_only=False, outdated=True),
-        flags={"autonomous": False, "only_outdated": False, "include_human": True},
+        flags=_flags(include_human=True),
         expected="eligible",
     ),
     Predicate(
@@ -944,12 +913,10 @@ PREDICATES: tuple[Predicate, ...] = (
             "explicitly parks the finding. A pinned --thread-id call is an "
             "explicit per-thread vet and may still proceed."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
-        thread={
-            **_thread(resolved=False, bot_only=False, outdated=True),
-            "humanDeferred": True,
-        },
-        flags={"autonomous": False, "only_outdated": False, "include_human": True},
+        thread=_thread(
+            resolved=False, bot_only=False, outdated=True, human_deferred=True
+        ),
+        flags=_flags(include_human=True),
         expected="skipped-human-deferred",
     ),
     Predicate(
@@ -958,17 +925,10 @@ PREDICATES: tuple[Predicate, ...] = (
             "A pinned --thread-id call may still resolve a human-deferred thread because "
             "the caller explicitly vetted that thread."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
-        thread={
-            **_thread(resolved=False, bot_only=False, outdated=True),
-            "humanDeferred": True,
-        },
-        flags={
-            "autonomous": False,
-            "only_outdated": False,
-            "include_human": True,
-            "pinned_thread": True,
-        },
+        thread=_thread(
+            resolved=False, bot_only=False, outdated=True, human_deferred=True
+        ),
+        flags=_flags(include_human=True, pinned_thread=True),
         expected="eligible",
     ),
     Predicate(
@@ -978,9 +938,8 @@ PREDICATES: tuple[Predicate, ...] = (
             "still-current bot thread is skipped so an unattended worker cannot resolve "
             "a live finding and self-satisfy the merge gate."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(resolved=False, bot_only=True, outdated=False),
-        flags={"autonomous": True, "only_outdated": False, "include_human": False},
+        flags=_flags(autonomous=True),
         expected="skipped-not-outdated",
     ),
     Predicate(
@@ -989,9 +948,8 @@ PREDICATES: tuple[Predicate, ...] = (
             "--only-outdated imposes the same isOutdated requirement as --autonomous, "
             "independently of it."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(resolved=False, bot_only=True, outdated=False),
-        flags={"autonomous": False, "only_outdated": True, "include_human": False},
+        flags=_flags(only_outdated=True),
         expected="skipped-not-outdated",
     ),
     Predicate(
@@ -1001,9 +959,8 @@ PREDICATES: tuple[Predicate, ...] = (
             "ONLY under --autonomous or --only-outdated. With neither flag, a current "
             "(not outdated) bot thread is eligible."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(resolved=False, bot_only=True, outdated=False),
-        flags={"autonomous": False, "only_outdated": False, "include_human": False},
+        flags=_flags(),
         expected="eligible",
     ),
     Predicate(
@@ -1013,9 +970,8 @@ PREDICATES: tuple[Predicate, ...] = (
             "isOutdated requirement still applies, so the two guards are independent and "
             "neither flag opens the other."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(resolved=False, bot_only=False, outdated=False),
-        flags={"autonomous": True, "only_outdated": False, "include_human": True},
+        flags=_flags(autonomous=True, include_human=True),
         expected="skipped-not-outdated",
     ),
     Predicate(
@@ -1026,7 +982,6 @@ PREDICATES: tuple[Predicate, ...] = (
             "validated in main. A permission rule reading 'only outdated threads' is "
             "false for any invocation carrying this flag."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(
             resolved=False,
             bot_only=True,
@@ -1034,12 +989,7 @@ PREDICATES: tuple[Predicate, ...] = (
             severity_flagged=False,
             finding_count=1,
         ),
-        flags={
-            "autonomous": False,
-            "only_outdated": False,
-            "include_human": False,
-            "independent": True,
-        },
+        flags=_flags(independent=True),
         expected="eligible",
     ),
     Predicate(
@@ -1049,16 +999,10 @@ PREDICATES: tuple[Predicate, ...] = (
             "skipped under --independent-resolver, which additionally refuses "
             "--include-human at the argument layer so nothing can lift it."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(
             resolved=False, bot_only=False, outdated=False, severity_flagged=False
         ),
-        flags={
-            "autonomous": False,
-            "only_outdated": False,
-            "include_human": False,
-            "independent": True,
-        },
+        flags=_flags(independent=True),
         expected="skipped-human-thread",
     ),
     Predicate(
@@ -1068,16 +1012,10 @@ PREDICATES: tuple[Predicate, ...] = (
             "'never a security or P1 thread' holds unconditionally: no evidence buys "
             "past a severity-marked thread."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(
             resolved=False, bot_only=True, outdated=True, severity_flagged=True
         ),
-        flags={
-            "autonomous": False,
-            "only_outdated": False,
-            "include_human": False,
-            "independent": True,
-        },
+        flags=_flags(independent=True),
         expected="skipped-severity-marked",
     ),
     Predicate(
@@ -1089,7 +1027,6 @@ PREDICATES: tuple[Predicate, ...] = (
             "whole thread, so evidence for finding A would drop an unaddressed finding "
             "B out of the readiness denominator and let the merge gate pass over it."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(
             resolved=False,
             bot_only=True,
@@ -1097,12 +1034,7 @@ PREDICATES: tuple[Predicate, ...] = (
             severity_flagged=False,
             finding_count=2,
         ),
-        flags={
-            "autonomous": False,
-            "only_outdated": False,
-            "include_human": False,
-            "independent": True,
-        },
+        flags=_flags(independent=True),
         expected="skipped-multi-finding-thread",
     ),
     Predicate(
@@ -1113,7 +1045,6 @@ PREDICATES: tuple[Predicate, ...] = (
             "finding, and an unknown count refuses exactly as a known multi-finding "
             "count does."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(
             resolved=False,
             bot_only=True,
@@ -1121,12 +1052,7 @@ PREDICATES: tuple[Predicate, ...] = (
             severity_flagged=False,
             finding_count=None,
         ),
-        flags={
-            "autonomous": False,
-            "only_outdated": False,
-            "include_human": False,
-            "independent": True,
-        },
+        flags=_flags(independent=True),
         expected="skipped-multi-finding-thread",
     ),
     Predicate(
@@ -1137,7 +1063,6 @@ PREDICATES: tuple[Predicate, ...] = (
             "rather than per finding, so there is no per-finding claim there to "
             "under-cover: a multi-finding outdated bot thread stays eligible."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(
             resolved=False,
             bot_only=True,
@@ -1145,7 +1070,7 @@ PREDICATES: tuple[Predicate, ...] = (
             severity_flagged=False,
             finding_count=4,
         ),
-        flags={"autonomous": True, "only_outdated": False, "include_human": False},
+        flags=_flags(autonomous=True),
         expected="eligible",
     ),
     Predicate(
@@ -1156,16 +1081,10 @@ PREDICATES: tuple[Predicate, ...] = (
             "author, so the 'handled' claim must come from another actor. An absent "
             "signal fails closed."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(
             resolved=False, bot_only=True, outdated=True, severity_flagged=False
         ),
-        flags={
-            "autonomous": True,
-            "only_outdated": False,
-            "include_human": False,
-            "own_pr": True,
-        },
+        flags=_flags(autonomous=True, own_pr=True),
         expected="skipped-own-pr-not-lane-answered",
     ),
     Predicate(
@@ -1174,7 +1093,6 @@ PREDICATES: tuple[Predicate, ...] = (
             "A lane answer never buys past the severity line: a CRITICAL or security "
             "thread on an own PR stays with a person."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(
             resolved=False,
             bot_only=True,
@@ -1182,12 +1100,7 @@ PREDICATES: tuple[Predicate, ...] = (
             severity_flagged=True,
             lane_answered=True,
         ),
-        flags={
-            "autonomous": True,
-            "only_outdated": False,
-            "include_human": False,
-            "own_pr": True,
-        },
+        flags=_flags(autonomous=True, own_pr=True),
         expected="skipped-severity-marked",
     ),
     Predicate(
@@ -1196,7 +1109,6 @@ PREDICATES: tuple[Predicate, ...] = (
             "The own-PR exception admits exactly an outdated, bot-opened, unflagged "
             "thread a lane already answered."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(
             resolved=False,
             bot_only=True,
@@ -1204,12 +1116,7 @@ PREDICATES: tuple[Predicate, ...] = (
             severity_flagged=False,
             lane_answered=True,
         ),
-        flags={
-            "autonomous": True,
-            "only_outdated": False,
-            "include_human": False,
-            "own_pr": True,
-        },
+        flags=_flags(autonomous=True, own_pr=True),
         expected="eligible",
     ),
     Predicate(
@@ -1220,7 +1127,6 @@ PREDICATES: tuple[Predicate, ...] = (
             "answer is eligible, and the mode's evidence check in main still applies. "
             "Independence comes from the dispatch, not from who opened the PR."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(
             resolved=False,
             bot_only=True,
@@ -1228,13 +1134,7 @@ PREDICATES: tuple[Predicate, ...] = (
             severity_flagged=False,
             finding_count=1,
         ),
-        flags={
-            "autonomous": False,
-            "only_outdated": False,
-            "include_human": False,
-            "independent": True,
-            "own_pr": True,
-        },
+        flags=_flags(independent=True, own_pr=True),
         expected="eligible",
     ),
     Predicate(
@@ -1243,9 +1143,8 @@ PREDICATES: tuple[Predicate, ...] = (
             "An already-resolved thread is skipped before any other guard is consulted, "
             "so a re-run never re-resolves and never reports a human thread it declined."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(resolved=True, bot_only=False, outdated=False),
-        flags={"autonomous": True, "only_outdated": False, "include_human": False},
+        flags=_flags(autonomous=True),
         expected="skipped-already-resolved",
     ),
 )
@@ -1498,8 +1397,8 @@ ENTRY_POINTS: tuple[EntryPoint, ...] = (
             "it also keeps a local pending-merge record. With --unattended --merge, "
             "under the agent identity only: enqueues at the pinned head after a pin "
             "comment, dequeues the identity's queue entries, disarms an armed "
-            "auto-merge, upserts the reasons comment, and dispatches the full run "
-            "once a queued entry reads back merged"
+            "auto-merge, upserts the reasons comment, toggles a held PR's draft state, "
+            "and dispatches the full run once a queued entry reads back merged"
         ),
         gate="--merge (absent: readiness check only, exit 0 ready / 10 not ready)",
         claim=(
@@ -1695,8 +1594,8 @@ ENTRY_POINTS: tuple[EntryPoint, ...] = (
         mutation=MUTATING,
         mutates_what="a pull request's draft state",
         gate=(
-            "no automated workflow invokes `recover`, `request`, or `toggle`; "
-            "manual CLI invocation with a write token only, live mode only"
+            "a write token; no GitHub Actions workflow runs this script or its caller, "
+            "`babysit_merge.py --unattended --merge` (`request` and `toggle` only)"
         ),
         claim=(
             "`recover` reads each listed draft's comments and newest "
@@ -1890,13 +1789,6 @@ WRAPPER_DENIED_FLAGS: dict[str, tuple[str, ...]] = {
 
 
 def wrapper_denies(wrapper: str, flag: str) -> bool:
-    """Whether `flag`, as spelled, cannot survive `wrapper`'s argument filter.
-
-    Strips an `=value` tail before the prefix check, mirroring the wrapper's
-    own bash filter (#1522): `--allow-unpinned-head=true` is refused because
-    its STEM `--allow-unpinned-head` is a denied prefix, even though the full
-    `=value` string is not itself a prefix of any denied entry.
-    """
     stem = flag.split("=", 1)[0]
     return any(denied.startswith(stem) for denied in WRAPPER_DENIED_FLAGS[wrapper])
 

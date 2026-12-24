@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 # test-scope: plugins/*/evals/*/case.yaml plugins/*/evals/*/matchers.json plugins/*/evals/*/samples/*
 # test-scope: plugins/evals/matchers/*
-"""Tests for check-matchers.py: rendering, drift, sample registration, both
-regex engines, and the live fragment files with every suite in the repository."""
 
 import importlib.util
 import json
@@ -128,8 +126,10 @@ class HarnessTests(unittest.TestCase):
             json.dumps(data), encoding="utf-8"
         )
 
-    def run_check(self, *extra, env=None):
-        return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+    def run_check(
+        self, *extra: str, env: dict[str, str] | None = None
+    ) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
             [
                 sys.executable,
                 str(SCRIPT),
@@ -148,6 +148,24 @@ class HarnessTests(unittest.TestCase):
         result = self.run_check()
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertIn("2 fragments, 1 cases with matchers", result.stdout)
+
+    def test_a_case_yaml_that_opens_with_a_document_marker_passes(self):
+        path = self.case_dir / "case.yaml"
+        path.write_text("---\n" + path.read_text(encoding="utf-8"), encoding="utf-8")
+        result = self.run_check()
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+    def test_a_grader_whose_type_is_a_list_is_reported(self):
+        path = self.case_dir / "case.yaml"
+        text = path.read_text(encoding="utf-8")
+        path.write_text(
+            text.replace("type: tool_used", "type: [tool_used]"), encoding="utf-8"
+        )
+        result = self.run_check()
+        self.assertEqual(1, result.returncode, result.stderr)
+        self.assertIn(
+            'no regex or tool_used grader "no-force" in case.yaml', result.stdout
+        )
 
     def test_drift_fails_and_write_rewrites_the_line(self):
         self.write_case(ANYWHERE + "-Force\\b")
@@ -245,7 +263,7 @@ class LiveRepository(unittest.TestCase):
         eval_dirs = sorted(
             str(p) for p in (REPO / "plugins").glob("*/evals") if p.is_dir()
         )
-        result = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        result = subprocess.run(
             [sys.executable, str(SCRIPT), *eval_dirs],
             capture_output=True,
             text=True,

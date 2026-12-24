@@ -144,5 +144,24 @@ assert_eq "working-tree-encoding=UTF-16 checkout is dropped at repo root" $'othe
 enc_sub_scope="$(CODE_METRICS_HOME="$TMP" print_scope "$ENC_REPO/src" --all)"
 assert_eq "working-tree-encoding=UTF-16 checkout is dropped from subdirectory" $'other\t../.gitattributes\npython\tok.py' "$enc_sub_scope"
 
+ORG_REPO="$TMP/org-record-repo"
+STANDARDS="$TMP/standards"
+mkdir -p "$ORG_REPO/docs/conventions" "$STANDARDS/docs/conventions/ecosystems"
+printf 'standards_repository: acme/standards\n' >"$ORG_REPO/docs/conventions/source-control.yaml"
+printf 'x = 1\n' >"$ORG_REPO/a.pyx"
+printf 'globs: ["*.pyx"]\n' >"$STANDARDS/docs/conventions/ecosystems/python.org.yaml"
+merge_repo() {
+  commit_repo "$1"
+  git -C "$1" update-ref refs/remotes/origin/main HEAD
+}
+merge_repo "$ORG_REPO"
+merge_repo "$STANDARDS"
+org_scope="$(CODE_METRICS_HOME="$TMP" STANDARDS_DIR="$STANDARDS" print_scope "$ORG_REPO" a.pyx)"
+assert_eq "an audit reads the globs of the organization's record" $'python\ta.pyx' "$org_scope"
+printf 'check-cmd: "go vet"\n' >"$STANDARDS/docs/conventions/ecosystems/go.org.yaml"
+merge_repo "$STANDARDS"
+org_scope="$(CODE_METRICS_HOME="$TMP" STANDARDS_DIR="$STANDARDS" print_scope "$ORG_REPO" a.pyx)"
+assert_eq "an audit reads no organization record while one of them has no globs, as setup check says" $'other\ta.pyx' "$org_scope"
+
 printf '%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 exit "$FAILED"

@@ -1,27 +1,6 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Reads the two launch records only an elevated token can see: Prefetch and the
-Background Activity Moderator (BAM).
-
-.DESCRIPTION
-Returns two records, { Source, ReadState, Entries }:
-
-  prefetch : Entries { ExeName, LastRun }, the latest LastWriteTimeUtc per
-             executable over the Prefetch folder's .pf files. The folder is
-             listed unfiltered first: a standard token gets an empty filtered
-             listing with no error, which would read as no launches. No .pf
-             file is opened.
-  bam      : Entries { ExeName, Path, LastRun } from the current user's BAM
-             values; Path drops the \Device\HarddiskVolumeN prefix, so it is
-             rooted at the volume without a drive letter.
-
-Without elevation both report denied; why is the app-last-use row of
-Get-ElevationMatrix.ps1.
-#>
-
-. (Join-Path $PSScriptRoot 'ConvertFrom-FileTimeBytes.ps1')
+. (Join-Path $PSScriptRoot 'ConvertFrom-FileTimeBinary.ps1')
 
 $script:BamUserSettings = 'HKLM:\SYSTEM\CurrentControlSet\Services\bam\State\UserSettings'
 $script:BamDevicePrefix = '^\\Device\\HarddiskVolume\d+'
@@ -90,7 +69,7 @@ function Read-BamEvidence {
     $entries = foreach ($property in @($values | ForEach-Object { $_.PSObject.Properties })) {
         if ($property.Name -notmatch $script:BamDevicePrefix) { continue }
         if ($property.Value -isnot [byte[]]) { continue }
-        $lastRun = ConvertFrom-FileTimeBytes -Bytes $property.Value -Offset 0
+        $lastRun = ConvertFrom-FileTimeBinary -Bytes $property.Value -Offset 0
         if (-not $lastRun) { continue }
         $path = $property.Name -replace $script:BamDevicePrefix, ''
         [pscustomobject]@{

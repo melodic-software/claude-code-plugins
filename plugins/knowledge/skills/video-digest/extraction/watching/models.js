@@ -1,13 +1,27 @@
 /**
- * Domain models for the watching capability slice.
- *
- * @typedef {import('@melodic/video-digestion/frames/models').FrameCandidate} FrameCandidate
- * @typedef {import('@melodic/video-digestion/frames/models').ContactSheet} ContactSheet
+ * @typedef {Object} FrameCandidate
+ * @property {string} path
+ * @property {string} file
+ * @property {number|null} [timestampSec]
+ * @property {'scene-detection'|'interval'|'anchor'|'estimated'|null} [timestampSource]
+ * @property {string} [timestampMethod]
+ * @property {number} [timestampErrorSec]
+ * @property {number|null} [sceneScore]
+ * @property {boolean} [isInterval]
+ * @property {string|null} [phash]
+ * @property {boolean} [likelyDuplicate]
  */
 
 /**
- * Transcript cue used for densification window detection.
- *
+ * @typedef {Object} ContactSheet
+ * @property {string} outputPath
+ * @property {string[]} [pagePaths]
+ * @property {string[]} inputPaths
+ * @property {string} [tile]
+ * @property {number} frameCount
+ */
+
+/**
  * @typedef {Object} TranscriptCue
  * @property {number} startSec
  * @property {number} endSec
@@ -15,18 +29,14 @@
  */
 
 /**
- * High-signal transcript window where frame sampling should densify.
- *
  * @typedef {Object} DensificationWindow
  * @property {number} startSec
  * @property {number} endSec
- * @property {number} densityMultiplier - Sampling weight multiplier (e.g. 3 for code/demo)
- * @property {string} reason - Keyword or phrase that triggered the window
+ * @property {number} densityMultiplier
+ * @property {string} reason
  */
 
 /**
- * Frame selected for vision absorption with read policy metadata.
- *
  * @typedef {Object} SelectedFrame
  * @property {string} path
  * @property {string} file
@@ -34,41 +44,36 @@
  * @property {FrameCandidate['timestampSource']} [timestampSource]
  * @property {FrameCandidate['timestampMethod']} [timestampMethod]
  * @property {FrameCandidate['timestampErrorSec']} [timestampErrorSec]
- * @property {number} priorityScore - Higher = more likely to keep under budget
- * @property {boolean} textDense - Escalate detail read to native 1080p when true
- * @property {'1280x720'|'1920x1080'} readResolution - Per design-threads T3
+ * @property {number} priorityScore
+ * @property {boolean} textDense
+ * @property {'1280x720'|'1920x1080'} readResolution
  * @property {boolean} [likelyDuplicate]
  * @property {boolean} [isInterval]
  */
 
 /**
- * Interleaved vision-read item mixing transcript and frame detail reads.
- *
  * @typedef {Object} InterleavedReadItem
  * @property {'transcript'|'frame'} kind
- * @property {number|null} timestampSec - `null` for an untimed frame, which sorts last
+ * @property {number|null} timestampSec
  * @property {string} [transcriptText]
  * @property {SelectedFrame} [frame]
  */
 
 /**
- * Two-pass watching selection state after deterministic pipeline stages.
- *
  * @typedef {Object} WatchingSelectionState
- * @property {FrameCandidate[]} sceneFrames - Raw scene-detected frames
- * @property {FrameCandidate[]} uniqueFrames - After phash dedup
+ * @property {FrameCandidate[]} sceneFrames
+ * @property {FrameCandidate[]} uniqueFrames
  * @property {DensificationWindow[]} densificationWindows
- * @property {SelectedFrame[]} selectedFrames - Full scored selection (no hard cap)
- * @property {ContactSheet[]} contactSheets - Triage contact sheets (1280x720)
- * @property {InterleavedReadItem[]} interleavedTimeline - Vision absorption order
+ * @property {SelectedFrame[]} selectedFrames
+ * @property {ContactSheet[]} contactSheets
+ * @property {InterleavedReadItem[]} interleavedTimeline
  * @property {import('./compute-coverage-plan.js').CoveragePlan} [coveragePlan]
  * @property {number} [targetMinFrames]
- * @property {boolean} [highVolume] - Advisory when frame count far exceeds plan target
+ * @property {boolean} [highVolume]
  * @property {number} [durationSec]
- * @property {number|null} [probedDurationSec] - the media probe's duration; null when the
- *   probe gave none and `durationSec` fell back to the last cue's end
- * @property {boolean} overCap - Legacy field; always false (no truncation)
- * @property {number} candidateCount - Unique frame count after dedup
+ * @property {number|null} [probedDurationSec]
+ * @property {boolean} overCap
+ * @property {number} candidateCount
  */
 
 export {};

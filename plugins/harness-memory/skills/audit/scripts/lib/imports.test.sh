@@ -49,4 +49,12 @@ assert_eq "il_walk lists the file as an import" \
   "import	$(il_realpath "$DIR/Design Docs/a.md")" \
   "$(il_walk "$FILE" | grep -v '^root')"
 
+printf '%s\n' '@x|BASH_VERSINFO[$(touch\ "$PWNED")]' '@x' >"$FILE"
+PWNED="$DIR/pwned" il_walk "$FILE" >/dev/null 2>&1
+if [[ ! -e "$DIR/pwned" ]]; then
+  pass "il_walk runs no command that an import path contains"
+else
+  fail "il_walk runs no command that an import path contains" "the command ran"
+fi
+
 report_and_exit

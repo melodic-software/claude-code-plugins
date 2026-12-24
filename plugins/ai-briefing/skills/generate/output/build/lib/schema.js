@@ -128,6 +128,7 @@ const Meta = z.object({
   window: z.string(),
   logoColor: z.string(),
   logoWhite: z.string(),
+  footerTemplate: z.string().optional(),
 });
 
 export const THEME_COLOR_KEYS = [
@@ -159,9 +160,6 @@ const Deck = z.object({
   slides: z.array(Slide).min(10),
 });
 
-/**
- * Throws a friendly error if the data doesn't match. Returns the parsed value.
- */
 export function validateDeck(input) {
   const result = Deck.safeParse(input);
   if (!result.success) {

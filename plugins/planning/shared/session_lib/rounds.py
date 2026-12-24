@@ -1,5 +1,3 @@
-"""Round transitions, question lookup, option helpers, targets, and references."""
-
 from __future__ import annotations
 
 import copy
@@ -21,8 +19,6 @@ from session_lib.text import _bad, _body, _bool, _choice
 
 
 class RoundsMixin:
-    """Round lifecycle transitions, question registration, targets, and reference edits."""
-
     def _current_round(self):
         rounds = self.state["rounds"]
         return rounds[-1] if rounds else None
@@ -32,7 +28,6 @@ class RoundsMixin:
         return rounds[n - 1] if 1 <= n <= len(rounds) else None
 
     def _opened_round(self, q: dict[str, Any]) -> dict[str, Any]:
-        """Return the round of question q, else 409 while it has not opened."""
         r = self._round(q["round"])
         if r is None:
             raise DomainError(
@@ -41,7 +36,6 @@ class RoundsMixin:
         return r
 
     def _step(self, action, actor):
-        """Validate action against ROUND_TRANSITIONS and actor role, returning current round."""
         r = self._current_round()
         status = r["status"]["kind"] if r else "none"
         if (status, action) not in ROUND_TRANSITIONS:
@@ -75,7 +69,6 @@ class RoundsMixin:
             return {"round": r["n"], "ready": on}
 
     def send_round(self, pid, body):
-        """POST /api/round/send: owner sends digest and emits round-sent event."""
         _body(body)
         with self._tx():
             r = self._step("send", pid)
@@ -88,7 +81,6 @@ class RoundsMixin:
         return self._reopen_round(pid, body, "cancel", "round-cancelled")
 
     def reset_round(self, pid, body):
-        """POST /api/round/reset: move working back to open and emit round-reset."""
         return self._reopen_round(pid, body, "reset", "round-reset")
 
     def _reopen_round(self, pid, body, action, event):
@@ -106,7 +98,6 @@ class RoundsMixin:
         return sum(1 for q in self.state["questions"] if q["round"] == n)
 
     def _check_question_slot(self, n: int) -> None:
-        """Refuse one more question in round n when it is at round_max."""
         if self._round_size(n) >= self.round_max:
             raise DomainError(
                 409,
@@ -116,7 +107,6 @@ class RoundsMixin:
 
     @property
     def round_max(self):
-        """Maximum questions per round: roundCap setting, capped by MAX_ROUND (MAX_ROUND in lightning)."""
         max_round = facade.MAX_ROUND
         settings = self.state["session"]["settings"]
         if settings.get("style") == "lightning":
@@ -132,7 +122,6 @@ class RoundsMixin:
         return q
 
     def _answerable(self, q, *, late_on_lock=False):
-        """Verify question is open for answering/voting; return late marker on closed rounds."""
         r = self._round(q["round"])
         kind = r["status"]["kind"] if r else None
         if q["id"] in self.state["locks"] and not (late_on_lock and kind == "closed"):
@@ -154,7 +143,6 @@ class RoundsMixin:
         return {"round": q["round"]} if kind == "closed" else None
 
     def _options(self, q):
-        """Map option id -> label for non-text question option cards."""
         fmt = q["format"]
         if fmt["kind"] in OPTION_COUNTS:
             return {o["id"]: o["label"] for o in fmt["options"] if not o.get("other")}
@@ -186,7 +174,6 @@ class RoundsMixin:
 
     @staticmethod
     def _is_other(card):
-        """Return True when a person card holds a custom Something else option."""
         return card["kind"] == "person" and OTHER in (
             card.get("pick"),
             *card.get("picks", ()),
@@ -219,7 +206,6 @@ class RoundsMixin:
         return f"Q{max(nums, default=0) + 1}"
 
     def set_purpose(self, pid, body):
-        """POST /api/question/purpose: owner overrides question purpose."""
         _choice(body, "purpose", PURPOSES)
         with self._tx():
             self._owner(pid)
@@ -246,7 +232,6 @@ class RoundsMixin:
         return {"qid": q["id"], "purpose": purpose}
 
     def set_for(self, pid, body):
-        """POST /api/question/for: owner overrides which participants a question targets."""
         with self._tx():
             self._owner(pid)
             return self._set_for(body)
@@ -261,7 +246,6 @@ class RoundsMixin:
         return {"qid": q["id"], "for": targets}
 
     def _targets(self, v, field):
-        """Resolve `for` list of active pids or names (casefolded) into unique pids."""
         if not isinstance(v, list) or not all(isinstance(t, str) for t in v):
             raise _bad(field, f"{field} must list people, by name or id.")
         out = []
@@ -291,7 +275,6 @@ class RoundsMixin:
         return out
 
     def edit_reference(self, pid, body):
-        """POST /api/question/reference: add or remove a question reference."""
         with self._tx():
             self._owner(pid)
             return self._edit_reference(body)

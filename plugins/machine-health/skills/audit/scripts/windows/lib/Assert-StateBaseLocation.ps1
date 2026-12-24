@@ -1,28 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Report whether a folder is under a cloud sync root, where plugin state must not
-be written.
-
-.DESCRIPTION
-A path is flagged (Synced = $true) when one of $env:OneDrive,
-$env:OneDriveConsumer or $env:OneDriveCommercial is the path or one of its
-ancestors. Only this rule refuses state writes.
-
-The path or an existing ancestor carrying ReparsePoint plus a cloud attribute
-bit (0x40000 RECALL_ON_OPEN, 0x80000 PINNED, 0x100000 UNPINNED, 0x400000
-RECALL_ON_DATA_ACCESS) gets one warning naming that folder and bit, and is not
-flagged: a real OneDrive folder has been observed carrying ReparsePoint with no
-cloud bit, so the attribute signal is not reliable enough to refuse on. A path
-under a reparse point with no cloud bit (an ordinary junction or symlink) gets
-one warning too.
-
-Returns { Path, Synced, Rule, Folder }: Rule names the matching variable,
-Folder the sync root. Never throws for a path that does not exist yet; callers
-decide what a synced path refuses.
-#>
-
 function Assert-StateBaseLocation {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -32,7 +9,10 @@ function Assert-StateBaseLocation {
 
     $separators = [char[]]@('\', '/')
     $full = [System.IO.Path]::GetFullPath($Path).TrimEnd($separators)
-    $result = { param($Rule, $Folder) [pscustomobject]@{ Path = $full; Synced = $null -ne $Rule; Rule = $Rule; Folder = $Folder } }
+    $result = {
+        param($Rule, $Folder)
+        [pscustomobject]@{ Path = $full; Synced = $null -ne $Rule; Rule = $Rule; Folder = $Folder }
+    }
 
     foreach ($name in @('OneDrive', 'OneDriveConsumer', 'OneDriveCommercial')) {
         $root = [Environment]::GetEnvironmentVariable($name)

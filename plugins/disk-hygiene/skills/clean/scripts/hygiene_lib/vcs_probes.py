@@ -1,5 +1,3 @@
-"""Read-only Git and GitHub subprocess probes for VCS safety checks."""
-
 from __future__ import annotations
 
 import os
@@ -22,7 +20,7 @@ from hygiene_lib.platform_probes import SYSTEM_PROBES, PlatformProbes
 
 
 def _worktree_toplevel(git: str, directory: Path) -> Path | None:
-    run = subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
+    run = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         [git, "-C", str(directory), "rev-parse", "--show-toplevel"],
         capture_output=True,
         text=True,
@@ -109,7 +107,7 @@ def annotate_tracked(
     for repo in repositories:
         pathspecs = _repo_pathspecs(repo, target, truncated)
         try:
-            run = subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
+            run = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
                 [
                     git,
                     "-C",
@@ -238,7 +236,7 @@ def tracked_blocker(
             pathspec = "."
         else:
             continue
-        run = subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
+        run = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
             [git, "-C", str(repo), "ls-files", "-z", "--cached", "--", pathspec],
             capture_output=True,
             timeout=SUBPROCESS_TIMEOUT_DEFAULT_SECONDS,
@@ -257,7 +255,7 @@ def run_git(repo: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
         raise HygieneError("git-not-found")
     environment = os.environ.copy()
     environment["GIT_OPTIONAL_LOCKS"] = "0"
-    return subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
+    return subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         [git, "-C", str(repo), *arguments],
         capture_output=True,
         text=True,
@@ -282,7 +280,6 @@ def github_remote_repository(url: str) -> tuple[str, str] | None:
 def verify_github_remote_head(
     repo: Path, remote: str, sha: str
 ) -> tuple[bool, dict[str, str]]:
-    """Confirm one local head through the GitHub commits API, never by ref name."""
     remote_url = run_git(repo, "config", "--get", f"remote.{remote}.url")
     if remote_url.returncode != 0 or not remote_url.stdout.strip():
         return False, {"sha": sha, "error": "remote-url-unverified"}
@@ -294,7 +291,7 @@ def verify_github_remote_head(
         return False, {"sha": sha, "error": "gh-not-found"}
     owner, repository = coordinates
     try:
-        checked = subprocess.run(  # noqa: S603  # trusted gh executable resolved via shutil.which
+        checked = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
             [
                 gh,
                 "api",
@@ -325,7 +322,6 @@ def verify_github_remote_head(
 
 
 def local_head_shas(repo: Path) -> tuple[list[dict[str, str]], str | None]:
-    """Return every local branch head, plus a detached HEAD when present."""
     branches = run_git(
         repo, "for-each-ref", "--format=%(refname:short)%09%(objectname)", "refs/heads"
     )

@@ -108,7 +108,6 @@ has 'outside 5 src\..\..\outside\hidden.py' "a backslash path is outside"
 has "outside 6 ~/secret.py" "a home-relative path is outside"
 has "outside 7 " "an empty line is outside"
 has "missing 8 src/missing.py" "a path naming no file is reported missing"
-# shellcheck disable=SC2016 # the literal, unexpanded text is the expected output
 has 'missing 9 src/$(touch ran).py' "a path is read as data, not expanded"
 has "missing 10 ." "the checkout root itself names no file"
 has "missing 11 ./." "a path of only . segments names no file"

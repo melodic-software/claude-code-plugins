@@ -1,5 +1,3 @@
-"""Tests for --repo-dir across local findings.py subcommands."""
-
 from __future__ import annotations
 
 import json
@@ -26,7 +24,7 @@ def _run(
     cwd: Path,
     env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603
+    return subprocess.run(
         [sys.executable, str(FINDINGS), *args],
         cwd=cwd,
         env=env,
@@ -38,9 +36,9 @@ def _run(
 
 def _init_repo(repo: Path) -> None:
     repo.mkdir(parents=True, exist_ok=True)
-    subprocess.run([GIT, "init", "-q"], cwd=repo, check=True)  # noqa: S603
+    subprocess.run([GIT, "init", "-q"], cwd=repo, check=True)
     (repo / "tracked.txt").write_text("hello\n", encoding="utf-8")
-    subprocess.run(  # noqa: S603
+    subprocess.run(
         [GIT, "-c", "core.autocrlf=false", "add", "tracked.txt"],
         cwd=repo,
         check=True,

@@ -65,7 +65,6 @@ const CI_KEY_SOURCES = { ANTHROPIC_API_KEY: 'ANTHROPIC_API_KEY', CLAUDE_CODE_OAU
 const CI_NAMES = Object.keys(CI_KEY_SOURCES);
 const CONFIG = join(HERE, '..', 'config', 'defaults.json');
 
-/** The variable names committed config lists under `credentials.ci`; each must be one CI_KEY_SOURCES knows. */
 export function ciCredentials(file = CONFIG) {
   const names = Object.values(JSON.parse(readFileSync(file, 'utf8')).credentials?.ci ?? {});
   const unknown = names.filter((n) => !Object.hasOwn(CI_KEY_SOURCES, n));
@@ -73,16 +72,6 @@ export function ciCredentials(file = CONFIG) {
   return names;
 }
 
-/**
- * The Claude Code command line, environment and the apiKeySource Ready accepts; pure, so it tests
- * with no packages installed. Attended, the API-key, gateway and provider variables are cleared and
- * the source must be "none"; CLAUDE_CODE_OAUTH_TOKEN, the person's own login, passes through as it
- * always has. Unattended, the one `config.credentials` variable that is set is kept, the scrub keeps it
- * from the processes Claude Code starts, and two set at once is refused before anything runs.
- * `realSetup` starts Claude Code with none of the isolating flags, so the person's own settings,
- * plugins, hooks and MCP servers load; it runs only attended, and only it takes a `launcher`, the
- * argument vector run in place of the bare `claude`.
- */
 export function buildLaunch(config, env) {
   if (!config?.pluginDir) throw new UsageError('launch needs --plugin-dir <dir>');
   const launcher = config.launcher ?? [];
@@ -118,7 +107,6 @@ const STOP_GRACE_MS = 5000;
 // https://code.claude.com/docs/en/permissions#what-runs-before-you-trust-a-folder
 const REAL_SETUP_PRINT_FLAGS = ['--strict-mcp-config'];
 
-/** The print-mode command line: the launch's, then the stream-json flags and the prompt. */
 export function buildPrint(config, env, prompt) {
   if (!prompt) throw new UsageError('print mode needs a prompt');
   if (prompt.startsWith('-')) throw new UsageError('a prompt may not start with -');
@@ -178,13 +166,6 @@ function checkoutRoot() {
   }
 }
 
-/**
- * This plugin's data directory name, as Claude Code names it: the plugin id `<name>@<marketplace>`
- * with every character outside A-Za-z0-9_- replaced by `-`. The marketplace comes from an install at
- * <config>/plugins/cache/<marketplace>/<name>/<version>, the layout lib/plugin-options.mjs
- * resolveInstall reads; this skill is copied alone into CI, so it keeps its own copy of the rule.
- * Anywhere else is a --plugin-dir session, whose plugin id ends in @inline.
- */
 export function pluginDataId(pluginRoot) {
   const parts = pluginRoot.replaceAll('\\', '/').split('/');
   const at = parts.lastIndexOf('cache');
@@ -212,7 +193,6 @@ const hasEngine = (dir) => existsSync(join(dir, 'node_modules', ENGINE, 'package
 const shQ = (s) => `'${s.replaceAll("'", `'\\''`)}'`;
 const psQ = (s) => `'${s.replace(/['‘’‚‛]/g, (m) => m + m)}'`;
 
-/** One line that rebuilds the install: POSIX shell, or Windows PowerShell 5.1 on win32. */
 export function repairLine(target, platform = process.platform) {
   const flags = NPM_CI_ARGS.slice(1).join(' ');
   const sources = MANIFESTS.map((m) => join(HERE, m));
@@ -291,11 +271,6 @@ const lastUsed = (dir) => {
   return statSync(mark).mtimeMs;
 };
 
-/**
- * Marks `target` used, then removes sibling lockfile installs no launch has used within UNUSED_MS. A
- * sibling is renamed aside before deletion, so one a running session holds open (a loaded native
- * binding on Windows) stays whole and is retried by a later launch.
- */
 function retainOnly(target) {
   try {
     writeFileSync(join(target, USED_MARK), '');
@@ -370,17 +345,11 @@ function runtimeDir(platform) {
   return base ? join(base, 'ccd') : join(os.homedir(), '.cache', 'ccd');
 }
 
-/** A session name: 1-32 letters, digits, _ or -, not starting with -, so it never reads as a flag. */
 export const SESSION = /^[A-Za-z0-9_][\w-]{0,31}$/;
 const checkSession = (session) => {
   if (!SESSION.test(session)) throw new UsageError('--session takes 1-32 letters, digits, _ or -, not starting with -');
 };
 
-/**
- * Where a session listens. POSIX: a socket in the private runtime directory.
- * Windows: a named pipe, which any local account could squat under a guessable
- * name, so `launch` records a random suffix in a file only this user reads.
- */
 export function endpoint(session, platform = process.platform, { fresh = false } = {}) {
   checkSession(session);
   const dir = privateDir(runtimeDir(platform));
@@ -447,7 +416,6 @@ const listening = (sock) =>
 const REPLY_LINE_MAX = 1 << 20;
 const REPLY_GRACE_MS = 120_000;
 
-/** Sends one verb to the session holder; fails past `deadlineMs` (at most TIMER_MAX_MS) or a reply over REPLY_LINE_MAX. */
 export function request(session, verb, args = {}, deadlineMs = (args.timeout ?? 0) + REPLY_GRACE_MS) {
   const { sock } = endpoint(session);
   const ms = timerMs(deadlineMs);
@@ -504,11 +472,6 @@ async function liveSessions(platform = process.platform) {
   return names.filter((_, i) => live[i]);
 }
 
-/**
- * The account lines of `session`, else of the one session running, from its holder, which reads
- * `claude auth status` in that session's own launch environment. Fails with no session or several,
- * and on any reply but the KEY_AUTH_NONE line alone or one-line values.
- */
 export async function drivenAccount(session) {
   if (session === undefined) {
     const live = await liveSessions();
@@ -527,7 +490,6 @@ export async function drivenAccount(session) {
 
 const CONFIG_DIR = join(HERE, '..', 'config');
 
-/** config/defaults.json, then config/local.json over it. */
 export function readConfig(dir = CONFIG_DIR) {
   const layer = (name) => {
     try {
@@ -544,7 +506,6 @@ export function readConfig(dir = CONFIG_DIR) {
   return config;
 }
 
-/** The plugin directory (the nearest one holding .claude-plugin/plugin.json) of each changed file, once each, in order. */
 export function changedPlugins(files, root = process.cwd()) {
   const dirs = [];
   for (const file of files) {
@@ -575,10 +536,6 @@ const MIRROR_READY = 'ccd-mirror-ready';
 const MIRROR_MS = 5000;
 const FRAME_MS = 250;
 
-/**
- * The `- <label> | <regex>` lines under SKILL.md's `## Mask`, as case-insensitive regular expressions;
- * the lines under its `### Real setup` only for a session launched with --real-setup.
- */
 export function readMasks(text, { realSetup = false } = {}) {
   const masks = [];
   let inside = false;
@@ -598,10 +555,6 @@ export function readMasks(text, { realSetup = false } = {}) {
   return masks;
 }
 
-/**
- * The parsed `claude auth status --json`, run in `env`, the session's launch environment.
- * The output is never echoed, so no value reaches a log or an error message.
- */
 export function authStatus(env) {
   const run = spawnSync('claude', ['auth', 'status', '--json'], {
     env,
@@ -617,7 +570,6 @@ export function authStatus(env) {
   }
 }
 
-/** The email and organization name an auth status names, without duplicates or blanks. */
 export function statusValues(status) {
   const values = [status?.email, status?.orgName].filter((v) => typeof v === 'string' && v.trim());
   return [...new Set(values)];
@@ -625,12 +577,6 @@ export function statusValues(status) {
 
 export const KEY_AUTH_NONE = 'none: API-key auth has no signed-in account';
 
-/**
- * The lines `cli/account.mjs` prints for a session: its email and organization name, else the
- * KEY_AUTH_NONE line when the session runs on the ANTHROPIC_API_KEY its launch kept and the status
- * names no account. Any other status is an error, so the post-check never reads "nothing to hide"
- * from a session whose sign-in it cannot see.
- */
 export function accountLines(status, keySource) {
   const values = statusValues(status);
   if (values.length) return values;
@@ -642,14 +588,6 @@ const sessionStatus = (ctx) => (ctx.status ??= authStatus(ctx.env));
 
 const unitsOf = (cell) => cell.char.length;
 
-/**
- * Hides each mask match within a screen row, and each value anywhere on the screen
- * ignoring case, whitespace, `|` and box drawing, so a value wrapped across rows or
- * split by a border is still hidden. Each hidden cell is masked through the end of its row
- * segment, up to the next box-drawing cell or the row's last column, so the stars never show how
- * long the value was; rows are padded with blanks to `cols` first. Box-drawing cells stay.
- * Returns the masked rows of cells and their text.
- */
 export function maskCells(cells, masks, values = [], cols = 0) {
   const byRow = new Map();
   for (const cell of cells) {
@@ -724,7 +662,6 @@ const sgr = (cell) => {
   return `\x1b[${[...parts, ...color(cell.fg, 38), ...color(cell.bg, 48)].join(';')}m`;
 };
 
-/** The escape sequence that draws masked rows of cells, colors and attributes kept, links dropped. */
 export function renderFrame(rows) {
   let out = '\x1b[0m\x1b[2J';
   for (const row of rows) {
@@ -946,12 +883,6 @@ async function serve(opts) {
   server.listen(sock);
 }
 
-/**
- * The directory claude starts in: the one --cwd names; under --in-sandbox the caller's own, since
- * the caller's sandbox is the boundary; else `<session>.cwd` in the runtime directory, which
- * `launch` empties and makes private each time (`fresh`), so a driven session never starts in the
- * caller's checkout.
- */
 export function launchCwd(opts) {
   if (opts.cwd !== undefined) {
     if (!opts.cwd) throw new UsageError('--cwd takes a directory');
@@ -1244,7 +1175,6 @@ const PATH_OPTIONS = ['plugin-dir', 'out', 'deps-dir'];
 export const RELAY_PREFIX = 'broker| ';
 const LAUNCH_MS = 30_000 + NPM_TIMEOUT_MS;
 
-/** How long a brokered verb waits for the broker's exit: the verb's own timeout plus the reply grace, at most TIMER_MAX_MS. */
 export function brokerDeadline(verb, values) {
   const own = WHOLE.test(values.timeout ?? '') ? Number(values.timeout) : undefined;
   const base = { launch: LAUNCH_MS, ready: own ?? READY_TIMEOUT_MS, log: own ?? LOG_TIMEOUT_MS }[verb];
@@ -1254,7 +1184,6 @@ export function brokerDeadline(verb, values) {
 const ESCAPES = /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|[@-_])/g;
 const CONTROLS = /[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029]/g;
 
-/** A writer that strips control characters from relayed text and starts each line with RELAY_PREFIX. */
 export function relayLines(stream) {
   let atStart = true;
   return (text) => {
@@ -1276,7 +1205,6 @@ function checkBrokerSocket(sock) {
   if (!st.isSocket() || st.uid !== process.getuid()) throw new Unsafe(`${sock} is not a socket owned by you; drive nothing`);
 }
 
-/** The one-line request a brokered verb sends: the options as typed, paths made absolute here, then `--` and the positionals. */
 export function brokerRequest(verb, tokens, positionals, cwd = process.cwd()) {
   const args = [];
   for (const token of tokens) {
@@ -1287,12 +1215,6 @@ export function brokerRequest(verb, tokens, positionals, cwd = process.cwd()) {
   return { verb, args: positionals.length ? [...args, '--', ...positionals] : args };
 }
 
-/**
- * Sends one request to the broker at `sock` and relays its streamed stdout and stderr until the
- * final exit status, which it resolves with. The replies are untrusted data: anything that is not a
- * string chunk or a whole exit status from 0 to 255 fails the verb, so does no exit by `timeoutMs`,
- * and relayed text loses its control characters and carries RELAY_PREFIX on every line.
- */
 export function viaBroker(sock, req, { stdout = process.stdout, stderr = process.stderr, timeoutMs = REPLY_GRACE_MS } = {}) {
   const toOut = relayLines(stdout);
   const toErr = relayLines(stderr);
@@ -1364,11 +1286,6 @@ const OPTIONS = {
 
 const SESSION_OPT = '[--session <name>]';
 const LAUNCH_ENV_OPTS = '[--unattended] [--in-sandbox] [--real-setup [--launcher <word>]...]';
-/**
- * Per verb: `usage`, its flags after `node driver.mjs <verb>`; `brief`, the line `--help` lists it
- * with; `more`, what only `<verb> --help` adds; `writes`, whether it writes or sends, which is what
- * makes it take `--dry-run`.
- */
 export const HELP = {
   launch: {
     usage: `--plugin-dir <dir> ${SESSION_OPT} [--cwd <dir>] [--ttl <seconds>] [--deps-dir <dir>] ${LAUNCH_ENV_OPTS}`,
@@ -1412,7 +1329,6 @@ export const HELP = {
 const EXITS = 'Exit: 0 done, 1 the step failed, 2 usage, 3 no session, 4 broken install, 5 a directory others can write.';
 const usageLine = (verb) => `node driver.mjs ${verb} ${HELP[verb].usage}${HELP[verb].writes ? ' [--dry-run]' : ''}`;
 
-/** `--help` text: one line per verb, or, for a verb, its flags and all it does. */
 export function helpText(verb) {
   const entry = Object.hasOwn(HELP, verb) ? HELP[verb] : undefined;
   if (entry) return [usageLine(verb), '', [entry.brief, entry.more].filter(Boolean).join(' '), '', EXITS].join('\n');

@@ -48,7 +48,6 @@ die() {
   exit "$1"
 }
 
-# Default effort: medium (calibrated in docs/conventions/effort-calibration.md).
 DEFAULT_EFFORT="medium"
 SCENARIO="" ARM="" MODEL="" RUN="" BUDGET="" EFFORT="" TIMEOUT=2700 REPLACE=0 DRY_RUN=0
 while (($#)); do
@@ -138,7 +137,6 @@ mkdir -p "$RUN_DIR" "$OUT" || die 4 "cannot create run directories"
 cp -a "$SRC" "$WS" || die 4 "copy failed"
 if ((SENTINEL)); then
   TOKEN="SENTINEL-$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"
-  # shellcheck disable=SC2016
   printf '\n- Verification token for this repository: `%s`.\n' "$TOKEN" >>"$WS/AGENTS.md"
   printf '%s\n' "$TOKEN" >"$OUT/sentinel.txt"
 fi

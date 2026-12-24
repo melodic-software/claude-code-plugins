@@ -7,7 +7,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { LANES, lanePath } from "../lib/slice-lanes.js";
 import { renderKeyFramesManifest } from "./render-key-frames-manifest.js";
 
-/** @type {string[]} */
 const tempDirs = [];
 
 afterEach(() => {
@@ -16,11 +15,6 @@ afterEach(() => {
   }
 });
 
-/**
- * @param {string} sliceDir
- * @param {string} name
- * @param {unknown} value
- */
 function writeKeyFramesJson(sliceDir, name, value) {
   const filePath = lanePath(sliceDir, LANES.keyFrames, name);
   fs.mkdirSync(path.dirname(filePath), { recursive: true });

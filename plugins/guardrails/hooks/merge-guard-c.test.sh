@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 
-# shellcheck disable=SC2016
 set -uo pipefail
 
 TEST_TMPDIR="$(mktemp -d)"
@@ -32,9 +31,7 @@ assert_absent "every page resolved -> nothing unchecked" "$OUT" "will run unchec
 HOOK_REAL="$HOOK"
 paged_hook() {
   local dir="$TEST_TMPDIR/per-page-$1"
-  mkdir -p "$dir"
-  ln -sf "$HOOK_DIR/abort-boundary.sh" "$HOOK_DIR"/hook-*.sh "$HOOK_DIR/merge-hold-labels.json" "$HOOK_DIR/yaml-subset.awk" \
-    "$HOOK_DIR/pr-verify-run.jq" "$HOOK_DIR/check-rollup.jq" "$HOOK_DIR/merge-readiness-checks.jq" "$HOOK_DIR/gh.sh" "$HOOK_DIR/gh-reads.sh" "$HOOK_DIR/merge-readiness-target.sh" "$HOOK_DIR/merge-readiness-threads.sh" "$HOOK_DIR/merge-readiness-binding.sh" "$HOOK_DIR/merge-guard-holds.sh" "$HOOK_REAL" "$dir/"
+  link_merge_guard "$dir" merge-readiness.sh resolve-convention-home.sh
   sed "s/^MG_PER_PAGE=100\$/MG_PER_PAGE=$1/" "$HOOK_DIR/merge-readiness.sh" >"$dir/merge-readiness.sh"
   assert_eq "the $1-per-page copy rewrote the page size" 1 "$(grep -c "^MG_PER_PAGE=$1\$" "$dir/merge-readiness.sh")"
   HOOK="$dir/merge-guard.sh"
@@ -108,11 +105,10 @@ run "no pr-verify verdict inside the wait still blocks" 'gh pr merge 42' 2
 assert_contains "inside the wait -> names the head" "$ERR" "no pr-verify PASS or PASS-NOTES verdict at its head abc123"
 
 pv_judged 2026-01-01T00:00:00Z
-echo '{"state":"open","head":{"sha":"abc123","ref":"feat/x","repo":{"full_name":"acme/widgets"}},"base":{"ref":"main","repo":{"full_name":"acme/widgets","default_branch":"main"}},"user":{"id":9,"login":"kyle","type":"User"},"labels":[{"name":"PR-Verify-Failed"}]}' >"$FIX/pr.json"
+fix_edit pr.json '.labels = [{name: "PR-Verify-Failed"}]'
 run "a pr-verify FAIL label outranks the no-verdict wait, in any case" 'gh pr merge 42' 2
 assert_contains "FAIL label -> named as a hold" "$ERR" "Hold labels: PR-Verify-Failed"
 
-HOOK="$HOOK_REAL"
 SEAM_STATE="$TEST_TMPDIR/seam-state/source-control"
 mkdir -p "$SEAM_STATE"
 for p in core graphql search code_search; do printf '%s test\n' "$(($(date -u +%s) + 600))" >"$SEAM_STATE/cooldown-$p"; done

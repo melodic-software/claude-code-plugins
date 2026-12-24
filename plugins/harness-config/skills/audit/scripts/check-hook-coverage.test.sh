@@ -83,7 +83,6 @@ json_field() {
 m="$(make_machine plugin-hooks)"
 enable_guard "$m"
 mkdir -p "$m/plugins/guard/hooks"
-# shellcheck disable=SC2016  # ${CLAUDE_PLUGIN_ROOT} is the literal placeholder a plugin hook ships; it must stay unexpanded
 printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"${CLAUDE_PLUGIN_ROOT}/hooks/block-force-push.sh"}]}]}}' \
   >"$m/plugins/guard/hooks/hooks.json"
 reg "$m" "guard@mkt" "$m/plugins/guard"
@@ -147,6 +146,21 @@ reg "$m" "custom@mkt" "$m/plugins/custom"
 capture "$m"
 assert_exit "case 6: exit 0" 0 "$rc"
 assert_contains "case 6: custom-path hook enumerated" "$out" "custom-path-hook.sh"
+
+printf '%s\n' '{"PostToolUse":[{"matcher":"Edit","hooks":[{"type":"command","command":"bare-map.sh"}]}]}' \
+  >"$m/plugins/custom/config/hooks.json"
+rc=0
+out=$(run "$m" 2>&1) || rc=$?
+assert_exit "case 6: a hooks file without its hooks key is partial" 1 "$rc"
+assert_contains "case 6: and is named" "$out" "config/hooks.json has no top-level hooks key"
+rm "$m/plugins/custom/.claude-plugin/plugin.json"
+mkdir -p "$m/plugins/custom/hooks"
+cp "$m/plugins/custom/config/hooks.json" "$m/plugins/custom/hooks/hooks.json"
+assert_not_contains "case 6: the default file gets the same reading" "$(run "$m" 2>&1)" "bare-map.sh"
+printf '%s\n' '{"description":"a mod","modules":["./mod.js"]}' >"$m/plugins/custom/hooks/hooks.json"
+rc=0
+run "$m" >/dev/null 2>&1 || rc=$?
+assert_exit "case 6: a hooks file that only loads modules is complete" 0 "$rc"
 
 m="$(make_machine missing-path)"
 printf '{"enabledPlugins":{"broken@mkt":true}}\n' >"$m/project/.claude/settings.json"
@@ -463,13 +477,11 @@ assert_contains "case 21: inventory declared complete" "$out" "INVENTORY: comple
 m="$(make_machine msys-argconv)"
 enable_guard "$m"
 mkdir -p "$m/plugins/guard/hooks"
-# shellcheck disable=SC2016  # ${CLAUDE_PLUGIN_ROOT} is the literal placeholder a plugin hook ships; it must stay unexpanded
 printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"\"${CLAUDE_PLUGIN_ROOT}\"/hooks/msys-guard.sh"}]}]}}' \
   >"$m/plugins/guard/hooks/hooks.json"
 reg "$m" "guard@mkt" "$m/plugins/guard"
 capture "$m" --json
 assert_exit "case 22: exit 0" 0 "$rc"
-# shellcheck disable=SC2016  # the expected value is the literal placeholder, not a shell expansion
 assert_eq "case 22: the placeholder command is emitted byte for byte" \
   '"${CLAUDE_PLUGIN_ROOT}"/hooks/msys-guard.sh' "$(json_field "$out" '.hooks[0].command' | tr -d '\r')"
 assert_not_contains "case 22: no MSYS-injected interpreter prefix" "$out" "Program Files"
@@ -507,7 +519,6 @@ capture "$m"
 assert_exit "case 25: the inventory is complete when the table prints" 0 "$rc"
 stub="$m/bin"
 mkdir -p "$stub"
-# shellcheck disable=SC2016  # the stub's own script text; its expansions run inside the stub
 printf '#!/usr/bin/env bash\n[[ "${1:-}" == -Rr ]] && exit 1\nexec %q "$@"\n' "$(command -v jq)" >"$stub/jq"
 chmod +x "$stub/jq"
 stub_path="$stub"
@@ -544,7 +555,6 @@ assert_exit "case 28: an early reader still leaves the complete exit code when S
 m="$(make_machine table-build-crash)"
 hook_file "$m/project/.claude/settings.json" PreToolUse Bash plain.sh
 crash_env="$m/crash-env.sh"
-# shellcheck disable=SC2016  # the stub's own script text; its expansions run inside the stub
 printf '%s\n' 'printf() { [[ "${1:-}" == "  %-28s %-22s %-12s %s\n" ]] && exit 3; builtin printf "$@"; }' >"$crash_env"
 BASH_ENV="$crash_env" capture "$m"
 assert_exit "case 29: a crash while building the table exits fatal" 2 "$rc"

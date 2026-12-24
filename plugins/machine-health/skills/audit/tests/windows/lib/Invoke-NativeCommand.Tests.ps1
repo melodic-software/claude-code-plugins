@@ -1,12 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/lib/Invoke-NativeCommand.ps1.
-
-The recording stub is pwsh itself: one child process records the argv it
-actually received. Every other native-tool suite mocks this command.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Invoke-NativeCommand.ps1' -MockHelpers
@@ -26,7 +19,7 @@ BeforeAll {
 
 Describe 'Invoke-NativeCommand' -Tag 'lib' {
     BeforeEach {
-        $script:tmpDir = New-MachineHealthTempDir -Prefix 'machine-health-native'
+        $script:tmpDir = Initialize-MachineHealthTempDir -Prefix 'machine-health-native'
         $env:NATIVE_ARGV_LOG = Join-Path $script:tmpDir 'argv.txt'
         $env:NATIVE_ARGV_EXIT = '0'
     }

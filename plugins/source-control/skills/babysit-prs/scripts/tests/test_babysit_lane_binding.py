@@ -1,7 +1,3 @@
-"""Whether a github-actions[bot] lane comment is its lane's own: the binding
-line, the run's comment records and the legacy rule (lib/lane-binding.mjs,
-whose cases these port)."""
-
 from __future__ import annotations
 
 import io
@@ -41,7 +37,6 @@ REPOSITORY = "o/r"
 def bound(
     text: str, *, run: int = RUN, sha: str = HEAD, lane: str = "claude-review"
 ) -> str:
-    """A body as the lane posts it: text, the binding, a blank line, the footer."""
     return f"{text}\n<!-- claude-lane-run id={run} sha={sha} -->\n\nclaude-lane: {lane}"
 
 
@@ -82,8 +77,6 @@ def lane_run(
 
 
 class FakeActions:
-    """Runs by id, each with artifacts {name, expired, entries}; records calls."""
-
     def __init__(self, runs: Mapping[int, Mapping[str, Any]]) -> None:
         self.runs = runs
         self.calls: list[tuple[str, int]] = []
@@ -261,6 +254,13 @@ class ParsingTests(unittest.TestCase):
         self.assertIsNone(lb.zip_entry(archive, "missing"))
         with self.assertRaises(ValueError):
             lb.zip_entry(b"not a zip", "comments.jsonl")
+
+    def test_zip_entry_raises_value_error_for_a_corrupt_deflate_stream(self) -> None:
+        archive = zip_of({"comments.jsonl": "{}\n" * 50})
+        header = 30 + len("comments.jsonl")
+        corrupt = archive[:header] + b"\xff" * 4 + archive[header + 4 :]
+        with self.assertRaisesRegex(ValueError, "zip archive unread"):
+            lb.zip_entry(corrupt, "comments.jsonl")
 
     def test_record_entries_skip_lines_that_are_not_objects(self) -> None:
         self.assertEqual(

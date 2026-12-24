@@ -18,19 +18,9 @@ const GOLDENS_PATH = path.join(
   "x-status-goldens.json",
 );
 
-/** @type {any} */
 let goldens;
-/** @type {string} */
 let workDir;
 
-/**
- * Spawn double honoring the fixture's pass table: call N applies pass N's
- * files to the REAL working directory and returns its exit disposition, so
- * everything else (listing, info-JSON parsing, artifact matching) runs the
- * production fs code paths.
- *
- * @param {any[]} passes
- */
 function fixtureSpawn(passes) {
   const spawn = vi.fn(async () => {
     const pass = passes[spawn.mock.calls.length - 1] ?? {};
@@ -81,7 +71,7 @@ describe("x status golden eval fixture", () => {
           deps: {
             spawn,
             sleep: async () => {},
-            withThrottle: (/** @type {() => Promise<unknown>} */ fn) => fn(),
+            withThrottle: (fn) => fn(),
           },
         });
 

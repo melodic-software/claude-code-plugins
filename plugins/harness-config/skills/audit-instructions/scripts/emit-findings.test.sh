@@ -183,27 +183,7 @@ ACTIONS=$(printf '%s\n' "$FM_OUT" | grep '^| [0-9]' | sed 's/.*| \(Downgrade\|Re
 assert_not_contains "no Action instructs removing the instruction" "$ACTIONS" "Remove the instruction"
 assert_not_contains "no Action instructs deleting the line" "$ACTIONS" "Delete the line"
 
-DG="$TEST_TMPDIR/downgrade.md"
-cat >"$DG" <<'EOF'
----
-description: "Fixture. Use when: 'downgrade demo'."
----
-
-CRITICAL: You MUST resolve the item id before calling the seam.
-EOF
-ORIG_FM=$(sed -n '1,3p' "$DG")
-REMEDIATED="Resolve the item id before calling the seam."
-NEW_FM=$(sed -n '1,3p' "$DG")
-assert_eq "frontmatter is untouched by a body remediation" "$ORIG_FM" "$NEW_FM"
-ORIG_DIRECTIVE="resolve the item id before calling the seam."
-assert_not_contains "the coercive wrapper is gone" "$REMEDIATED" "CRITICAL: You MUST"
-if [[ "$(printf '%s' "$REMEDIATED" | tr '[:upper:]' '[:lower:]')" == "$ORIG_DIRECTIVE" ]]; then
-  pass "the directive survives verbatim apart from forced capitalization"
-else
-  fail "the directive survives verbatim apart from forced capitalization" \
-    "expected '$ORIG_DIRECTIVE', got '$(printf '%s' "$REMEDIATED" | tr '[:upper:]' '[:lower:]')'"
-fi
-printf '%s\n' "$REMEDIATED" >"$TEST_TMPDIR/remediated.md"
+printf '%s\n' "Resolve the item id before calling the seam." >"$TEST_TMPDIR/remediated.md"
 POST=$(bash "$SCAN" --body-only "$TEST_TMPDIR/remediated.md")
 assert_contains "the remediated line is no longer a candidate" "$POST" "No instruction candidates found."
 
@@ -303,7 +283,6 @@ else
 fi
 
 PIPEF="$CRLFREPO/pipe.md"
-# shellcheck disable=SC2016  # the backticks are literal markdown in the fixture, not a subshell
 printf 'CRITICAL: run `a | b | c` before pushing.\n' >"$PIPEF"
 bash "$SCAN" --body-only "$PIPEF" >"$TEST_TMPDIR/pipe.txt"
 OUT=$(emit_in "$CRLFREPO" "$TEST_TMPDIR/pipe-out.md" --from "$TEST_TMPDIR/pipe.txt")
@@ -313,7 +292,6 @@ COLS=$(printf '%s\n' "$ROW" | sed 's/\\|//g' | awk -F'|' '{print NF}')
 assert_eq "an excerpt containing pipes still parses as one 7-column row" "9" "$COLS"
 
 PIPEF2="$CRLFREPO/already-pipe.md"
-# shellcheck disable=SC2016  # backticks and \| are fixture content, not a subshell
 printf 'CRITICAL: run `a \| b` before pushing.\n' >"$PIPEF2"
 printf '%s\n' "$PIPEF2:1:I28-a" >"$TEST_TMPDIR/already-pipe.txt"
 ALREADY_OUT=$(emit_in "$CRLFREPO" "$TEST_TMPDIR/already-pipe-out.md" --from "$TEST_TMPDIR/already-pipe.txt")
@@ -655,7 +633,6 @@ printf '%s\n' '# Act' '' 'The retry no longer counts toward the budget.' >"$SURF
 printf '%s\n' '# Formats' '' 'This file is loaded by the hub when the skill writes output.' >"$SURFREPO/$SURFSKILL/formats.md"
 printf '%s\n' '# Slice' '' 'This file is loaded by the hub for the slice.' >"$SURFREPO/$SURFSKILL/slice/README.md"
 printf '%s\n' '# Notes' '' 'The retry no longer counts toward the budget.' >"$SURFREPO/docs/notes.md"
-# shellcheck disable=SC2016 # the backticks are fixture text, not a command substitution
 printf '%s\n' '# Rule' '' 'Use `/fleet:reachx` to probe a host that does not answer.' >"$SURFREPO/.claude/rules/route.md"
 SURFLANE="$TEST_TMPDIR/surf-lane.txt"
 printf '%s\n' \
@@ -700,7 +677,6 @@ else
   mkdir -p "$CYGBIN" "$CYGCWD"
   printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >>"%s"\n' "$CYGLOG" >"$CYGBIN/cygpath"
   chmod +x "$CYGBIN/cygpath"
-  # shellcheck disable=SC2016  # the $( and backticks are hostile fixture text, not a subshell
   CYGFILE='C:/w/x'"'"'$(touch PWNED_SUB)`touch PWNED_TICK`.md'
   mkdir -p "$CYGCWD/C:/w"
   printf 'CRITICAL: run it.\n' >"$CYGCWD/$CYGFILE"

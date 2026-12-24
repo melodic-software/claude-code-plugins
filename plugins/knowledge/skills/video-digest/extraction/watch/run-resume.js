@@ -1,13 +1,4 @@
 #!/usr/bin/env node
-/**
- * CLI: resume interrupted `/video-digest watch` from phase-map state.
- *
- * Usage: node watch/run-resume.js <slice-slug>
- *
- * A video id, or a ranged row's `<id>-r<from>-<to>` key, in place of the slug resumes
- * the one slice that matches; when a bare id matches several slices (one per range),
- * it fails and lists their slugs.
- */
 
 import fs from "node:fs";
 import path from "node:path";
@@ -34,8 +25,6 @@ import {
 const VISION_TEMP_KEYS = /** @type {const} */ (["framesDir", "contactSheetsDir"]);
 
 /**
- * Recorded vision temp dirs that no longer exist, in portable `{tmp}` form.
- *
  * @param {{ workDir?: string, framesDir?: string, contactSheetsDir?: string }|undefined} tempSession
  * @returns {string[]}
  */
@@ -49,10 +38,6 @@ function missingTempSessionDirs(tempSession) {
 }
 
 /**
- * Slugs of the slices whose watch.json records `key` as its video id, or as its video id
- * plus range suffix (a ranged `QUEUE.md` row's `video-id` cell), sorted. One video can
- * have several slices, one per range.
- *
  * @param {string} workRoot
  * @param {string} key
  * @returns {Promise<string[]>}

@@ -11,25 +11,6 @@ dc_trim_excerpt_reply() {
   DC_EXCERPT="$line"
 }
 
-dc_trim_excerpt() {
-  dc_trim_excerpt_reply "$1"
-  printf '%s' "$DC_EXCERPT"
-}
-
-dc_shape_tier_reply() {
-  case "$1" in
-    py-unreachable | go-unused-unexported | unreferenced-symbol) DC_TIER='1' ;;
-    ts-unused-file | ts-unused-export | ts-unused-type | ts-unused-enum-member | py-unused-symbol | \
-      ts-unreferenced-symbol | unreferenced-file | cs-unreferenced-private | cs-unreferenced-symbol) DC_TIER='2' ;;
-    *) DC_TIER='3' ;;
-  esac
-}
-
-dc_shape_tier() {
-  dc_shape_tier_reply "$1"
-  printf '%s' "$DC_TIER"
-}
-
 dc_is_excluded_path() {
   case "/$1" in
     */fixtures/* | */__fixtures__/* | */testdata/* | \
@@ -85,50 +66,6 @@ dc_lang_of_path_reply() {
       fi
       ;;
   esac
-}
-
-dc_lang_of_path() {
-  dc_lang_of_path_reply "$1"
-  printf '%s' "$DC_LANG"
-}
-
-dc_extract_symbol_reply() {
-  local shape="$1" excerpt="$2" file="$3" rest
-  case "$shape" in
-    ts-unused-file | ts-unused-export | ts-unused-type | ts-unused-enum-member)
-      DC_SYMBOL="$excerpt"
-      ;;
-    py-unused-symbol)
-      if [[ "$excerpt" == *"'"*"'"* ]]; then
-        rest="${excerpt#*\'}"
-        DC_SYMBOL="${rest%%\'*}"
-      else
-        DC_SYMBOL="$excerpt"
-      fi
-      ;;
-    go-unused-unexported)
-      if [[ "$excerpt" == *'"'*'"'* ]]; then
-        rest="${excerpt#*\"}"
-        DC_SYMBOL="${rest%%\"*}"
-      else
-        DC_SYMBOL="$excerpt"
-      fi
-      ;;
-    unreferenced-file)
-      DC_SYMBOL="${file##*/}"
-      ;;
-    detector-drift)
-      DC_SYMBOL=''
-      ;;
-    *)
-      DC_SYMBOL="$excerpt"
-      ;;
-  esac
-}
-
-dc_extract_symbol() {
-  dc_extract_symbol_reply "$@"
-  printf '%s' "$DC_SYMBOL"
 }
 
 dc_is_py_entry() {
@@ -248,21 +185,25 @@ dc_binary_invocable() {
 dc_parse_vulture_line() {
   local line="${1//$'\r'/}" out_var="$2"
   local re='^(.+):([0-9]+):[[:space:]](unused|unreachable|unsatisfiable)[[:space:]](.*)$'
-  local shape
+  local shape='py-unreachable' symbol
   [[ $line =~ $re ]] || return 1
-  case "${BASH_REMATCH[3]}" in
-    unused) shape='py-unused-symbol' ;;
-    *) shape='py-unreachable' ;;
-  esac
   dc_trim_excerpt_reply "${BASH_REMATCH[3]} ${BASH_REMATCH[4]}"
-  printf -v "$out_var" '%s\t%s\t%s\t%s' \
-    "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "$shape" "$DC_EXCERPT"
+  symbol="$DC_EXCERPT"
+  if [[ "${BASH_REMATCH[3]}" == unused ]]; then
+    shape='py-unused-symbol'
+    if [[ "$symbol" == *"'"*"'"* ]]; then
+      symbol="${symbol#*\'}"
+      symbol="${symbol%%\'*}"
+    fi
+  fi
+  printf -v "$out_var" '%s\t%s\t%s\t%s\t%s' \
+    "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "$shape" "${symbol:--}" "$DC_EXCERPT"
 }
 
 dc_parse_gopls_line() {
   local line="${1//$'\r'/}" out_var="$2"
   local re='^(.+):([0-9]+):([0-9]+)(-[0-9]+)?:[[:space:]](.*)$'
-  local rest name
+  local rest name symbol
   [[ $line =~ $re ]] || return 1
   rest="${BASH_REMATCH[5]}"
   case "$rest" in
@@ -278,8 +219,13 @@ dc_parse_gopls_line() {
     *) ;;
   esac
   dc_trim_excerpt_reply "$rest"
-  printf -v "$out_var" '%s\t%s\t%s\t%s' \
-    "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" 'go-unused-unexported' "$DC_EXCERPT"
+  symbol="$DC_EXCERPT"
+  if [[ "$symbol" == *'"'*'"'* ]]; then
+    symbol="${symbol#*\"}"
+    symbol="${symbol%%\"*}"
+  fi
+  printf -v "$out_var" '%s\t%s\t%s\t%s\t%s' \
+    "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" 'go-unused-unexported' "${symbol:--}" "$DC_EXCERPT"
 }
 
 dc_vulture_line_is_input_error() {
@@ -321,78 +267,7 @@ dc_gopls_stdout_is_degraded() {
 }
 
 dc_parse_knip_json() {
-  awk '
-  function shape_for(k) {
-    if (k == "files") return "ts-unused-file"
-    if (k == "exports") return "ts-unused-export"
-    if (k == "types") return "ts-unused-type"
-    if (k == "enumMembers") return "ts-unused-enum-member"
-    return ""
-  }
-  function emit(k, nm, ln,   sh, f) {
-    sh = shape_for(k)
-    if (sh == "" || nm == "") return
-    f = (k == "files") ? nm : (curfile == "" ? "-" : curfile)
-    if (ln == "") ln = "0"
-    printf "%s\t%s\t%s\t%s\n", f, ln, sh, nm
-    emitted++
-  }
-  function elemstr(k, s) {
-    if (k == "types") return
-    emit(k, s, "")
-  }
-  function setfield(k, s) {
-    if (k == "file") curfile = s
-    else if (k == "name" || k == "symbol") oname[depth] = s
-  }
-  {
-    L = length($0)
-    for (i = 1; i <= L; i++) {
-      c = substr($0, i, 1)
-      if (instr) {
-        if (esc) { buf = buf c; esc = 0; continue }
-        if (c == "\\") { esc = 1; continue }
-        if (c == "\"") { instr = 0; str = buf; have = 1; continue }
-        buf = buf c
-        continue
-      }
-      if (c ~ /^[0-9]$/) { num = num c; continue }
-      if (num != "") {
-        if (stack[depth] == "o" && key == "line") oline[depth] = num
-        num = ""
-      }
-      if (c == "\"") { instr = 1; buf = ""; continue }
-      if (c == ":") { if (have) { key = str; have = 0 } ; continue }
-      if (c == "[") { have = 0; depth++; stack[depth] = "a"; skey[depth] = key; key = ""; continue }
-      if (c == "]") {
-        if (have) { if (stack[depth] == "a") elemstr(skey[depth], str); have = 0 }
-        if (depth > 0) depth--
-        continue
-      }
-      if (c == "{") {
-        depth++; stack[depth] = "o"; skey[depth] = key; key = ""
-        oname[depth] = ""; oline[depth] = ""
-        continue
-      }
-      if (c == "}") {
-        if (have) { setfield(key, str); have = 0 }
-        if (depth > 1 && stack[depth] == "o" && stack[depth - 1] == "a" && oname[depth] != "")
-          emit(skey[depth - 1], oname[depth], oline[depth])
-        if (depth > 0) depth--
-        continue
-      }
-      if (c == ",") {
-        if (have) {
-          if (stack[depth] == "a") elemstr(skey[depth], str)
-          else setfield(key, str)
-          have = 0
-        }
-        continue
-      }
-    }
-  }
-  END { exit(emitted > 0 ? 0 : 1) }
-  '
+  awk -f "${BASH_SOURCE[0]%/*}/knip-json.awk"
 }
 
 dc_knip_stderr_is_degraded() {
@@ -420,7 +295,7 @@ dc_knip_config_module() {
 }
 
 dc_symbol_defs() {
-  local file="$1" lang="$2"
+  local file="$1"
   local line name shape rest head num=0
   local sh_paren='^[[:space:]]*(function[[:space:]]+)?([A-Za-z_][A-Za-z0-9_:.-]*)[[:space:]]*\(\)[[:space:]]*\{'
   local sh_kw='^[[:space:]]*function[[:space:]]+([A-Za-z_][A-Za-z0-9_:.-]*)'
@@ -432,12 +307,13 @@ dc_symbol_defs() {
   local cs_modifier='^(internal|protected|static|readonly|const|volatile|virtual|abstract|sealed|new|async|extern|unsafe|partial|required|event)[[:space:]]+(.*)$'
   local cs_cut='[(=;{]*'
   local cs_name='[[:space:]]([A-Za-z_][A-Za-z0-9_]*)$'
+  dc_lang_of_path_reply "$file"
   while IFS= read -r line || [[ -n "$line" ]]; do
     num=$((num + 1))
     line="${line//$'\r'/}"
     name=""
     shape='unreferenced-symbol'
-    case "$lang" in
+    case "$DC_LANG" in
       shell)
         if [[ $line =~ $sh_paren ]]; then
           name="${BASH_REMATCH[2]}"
@@ -469,7 +345,7 @@ dc_symbol_defs() {
             [[ "${BASH_REMATCH[1]}" == protected ]] && shape='cs-unreferenced-symbol'
             rest="${BASH_REMATCH[2]}"
           done
-          # shellcheck disable=SC2295  # cs_cut is a glob pattern on purpose
+          # shellcheck disable=SC2295 # false-positive: cs_cut is a glob pattern
           head="${rest%%$cs_cut}"
           head="${head%"${head##*[![:space:]]}"}"
           [[ "$head" == *'>' ]] && head="${head%<*}"
@@ -489,16 +365,9 @@ dc_symbol_defs() {
 
 dc_emit_json() {
   local analyzers_tsv="$1" emitted_tsv="$2" uncovered_tsv="$3" notes_tsv="$4"
-  local a_ran="$5" a_skip="$6" a_deg="$7" a_zero="$8" a_noman="$9"
-  local cov_n="${10}" uncov_n="${11}"
-  local cand_tot="${12}" cand_emit="${13}" cand_drop="${14}" cand_cap="${15}"
-  local tot_files="${16}" tot_t1="${17}" tot_t2="${18}" tot_t3="${19}"
+  shift 4
   awk -F '\t' \
-    -v f1="$analyzers_tsv" -v f2="$emitted_tsv" -v f3="$uncovered_tsv" -v f4="$notes_tsv" \
-    -v a_ran="$a_ran" -v a_skip="$a_skip" -v a_deg="$a_deg" -v a_zero="$a_zero" -v a_noman="$a_noman" \
-    -v cov_n="$cov_n" -v uncov_n="$uncov_n" \
-    -v cand_tot="$cand_tot" -v cand_emit="$cand_emit" -v cand_drop="$cand_drop" -v cand_cap="$cand_cap" \
-    -v tot_files="$tot_files" -v tot_t1="$tot_t1" -v tot_t2="$tot_t2" -v tot_t3="$tot_t3" '
+    -v f1="$analyzers_tsv" -v f2="$emitted_tsv" -v f3="$uncovered_tsv" -v f4="$notes_tsv" "$@" '
     function jstr(s,   out, i, n, c, code) {
       out = "\""
       n = length(s)

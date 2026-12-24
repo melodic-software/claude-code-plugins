@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/harness-ops/skills/observability/otel/handoff.sh
-# test-scope: docs/contracts/candidate-handoff/candidate-handoff.schema.json
+# test-scope: schemas/candidate-handoff/candidate-handoff.schema.json
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -161,21 +161,8 @@ else
   skip_case "duckdb not found: skipping fixture-store cases"
 fi
 
-REPO_ROOT="${SCRIPT_DIR%/*/*/*/*/*}"
-SCHEMA="$REPO_ROOT/docs/contracts/candidate-handoff/candidate-handoff.schema.json"
-validate_schema() {
-  local label="$1" payload="$2"
-  if ! command -v check-jsonschema >/dev/null 2>&1 || [[ ! -f "$SCHEMA" ]]; then
-    return 0
-  fi
-  local tf="$TMP/schema-check.json"
-  printf '%s\n' "$payload" >"$tf"
-  if check-jsonschema --schemafile "$SCHEMA" "$tf" >/dev/null 2>&1; then
-    pass "$label (candidate-handoff/v1 schema valid)"
-  else
-    fail "$label (candidate-handoff/v1 schema valid)" "schema valid" "$(check-jsonschema --schemafile "$SCHEMA" "$tf" 2>&1)"
-  fi
-}
+# shellcheck source=plugins/harness-ops/skills/observability/scripts/handoff-schema-test-helpers.sh
+source "$SCRIPT_DIR/handoff-schema-test-helpers.sh"
 
 REPO_FIX="$TMP/repo-fix"
 mkdir -p "$REPO_FIX"

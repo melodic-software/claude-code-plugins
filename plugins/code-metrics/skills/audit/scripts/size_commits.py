@@ -14,20 +14,23 @@ repository or git refuses the date.
 
 from __future__ import annotations
 
+import importlib
 import json
 import os
-import shutil
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+python_floor = importlib.import_module("python_floor")
+
 BOT_MARK = "[bot]"
 
 
 def _count(git: str, root: str, since: str, path: str) -> int:
-    result = subprocess.run(  # noqa: S603 - fixed git log argv
+    result = subprocess.run(  # noqa: S603  # false-positive: no shell, the program is git, --since= holds the date and -- ends the options before the path
         [
             git,
             "-C",
@@ -61,7 +64,7 @@ def add(document: dict[str, Any], since: str) -> dict[str, Any]:
         and row.get("file")
         and "file_lines" in (row.get("over_reference") or [])
     ]
-    git = shutil.which("git") or "git"
+    git: str = python_floor.find_git() or "git"
     with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 4)) as pool:
         counts = list(
             pool.map(lambda row: _count(git, root["path"], since, row["file"]), listed)
@@ -72,7 +75,7 @@ def add(document: dict[str, Any], since: str) -> dict[str, Any]:
             "lines_non_blank": (row.get("values") or {}).get("lines_non_blank"),
             "commits": commits,
         }
-        for row, commits in zip(listed, counts)  # noqa: B905  # Python 3.9 minimum; map yields one count per row
+        for row, commits in zip(listed, counts, strict=True)
     ]
     rows.sort(key=lambda r: (-r["commits"], -(r["lines_non_blank"] or 0), r["file"]))
     document["file_commits"] = {"since": since, "excludes": BOT_MARK, "rows": rows}
@@ -122,4 +125,5 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
+    python_floor.require_python("size_commits.py")
     sys.exit(main(sys.argv[1:]))

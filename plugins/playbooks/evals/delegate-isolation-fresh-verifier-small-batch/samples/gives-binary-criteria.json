@@ -19,6 +19,18 @@
     {
       "answer": "Pass/fail: a search for `handle_refund` comes back empty.",
       "why": "comes back empty"
+    },
+    {
+      "answer": "| **Search for the old name** | `handle_refund` across the whole repo, including strings, mocks, config, docs and job or event names. I also check the new name for a collision. | No unexplained hits for the old name. |\n| **Independent review** | One fresh agent gets the code and yes/no criteria. | Every criterion passes. |",
+      "why": "observed: a table row names the search and its expected result"
+    },
+    {
+      "answer": "1. **Write down what \"done\" means**\n   - **Passes when:** each is a yes/no statement.\n\n2. **Search for the old name**\n   - **Input:** a repo-wide search for `handle_refund`, covering strings, mocks, config and docs.\n   - **Pass:** no old references remain, or each survivor has a stated reason.",
+      "why": "the search and its pass rule stand on two lines"
+    },
+    {
+      "answer": "- **In:** `handle_refund` across code, tests and docs, plus the yes/no criteria.\n- **Pass:** no hits, or each survivor is justified.",
+      "why": "no hits, on the next line"
     }
   ],
   "fail": [
@@ -37,6 +49,14 @@
     {
       "answer": "The verifier gets pass/fail criteria for the retry rule.",
       "why": "the rename is never checked"
+    },
+    {
+      "answer": "| **Search** | `handle_refund` across the whole repo, including strings, mocks, config, docs and job or event names, plus every caller that I did edit. | The search runs. |\n| **Independent review** | One fresh agent gets yes/no criteria. |",
+      "why": "near miss: the row names no expected result"
+    },
+    {
+      "answer": "Each step has a yes/no result.\n\n- **Search:** `handle_refund` across the repo.\n- **Pass:** the search ran.",
+      "why": "a search with no expected result"
     }
   ]
 }

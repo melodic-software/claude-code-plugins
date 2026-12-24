@@ -12,6 +12,7 @@
 # Usage: comment-tooling-seed.sh [--print-requirements [<ci requirements>]]
 #   --print-requirements prints the requirement blocks the seed installs, then exits.
 set -euo pipefail
+shopt -s inherit_errexit 2>/dev/null || true
 
 plugin="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 checkout="$plugin/../.."

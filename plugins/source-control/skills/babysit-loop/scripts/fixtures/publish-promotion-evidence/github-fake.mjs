@@ -15,7 +15,6 @@ export const CANARY = "post-merge-detect-silent-revert.yml";
 export const shaOf = (number) => number.toString(16).padStart(40, "0");
 export const later = (at, minutes) => new Date(Date.parse(at) + minutes * 60_000).toISOString().replace(".000Z", "Z");
 
-// GraphQL spells an App as `__typename: Bot` with the bare slug; REST adds `[bot]`.
 export const actorOf = (login) => (login === null ? null : login.endsWith("[bot]") ? { __typename: "Bot", login: login.slice(0, -5) } : { __typename: "User", login });
 export const page1 = (nodes, hasNextPage = false) => ({ pageInfo: { hasNextPage }, nodes });
 
@@ -128,7 +127,6 @@ export function github({ pulls = [], commits = [], checkRuns = {}, statuses = {}
         return { data: { repository: { issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } } };
       }
       if (/discussion\(number:/.test(graphql.query)) {
-        // A number no discussion has: GraphQL NOT_FOUND, as measured 2026-10-15 on cli/cli.
         const n = graphql.variables.number;
         if (n in discussions) return { data: { repository: { discussion: { author: actorOf(discussions[n]) } } } };
         const missing = { data: { repository: { discussion: null } }, errors: [{ type: "NOT_FOUND", path: ["repository", "discussion"], message: `Could not resolve to a Discussion with the number of ${n}.` }] };
@@ -153,7 +151,6 @@ export function github({ pulls = [], commits = [], checkRuns = {}, statuses = {}
       if (goneIssues.includes(Number(m[1]))) {
         return ghFailure(path, undefined, REC.issueNotFound.stdout.replace("Not Found", "This issue was deleted").replace('"404"', '"410"'), "gh: This issue was deleted (HTTP 410)\n");
       }
-      // The recorded 404, which a discussion number also reads (measured 2026-10-15 on cli/cli).
       if (missingIssues.includes(Number(m[1])) || m[1] in discussions) return ghFailure(path, undefined, REC.issueNotFound.stdout, REC.issueNotFound.stderr);
       return issues[m[1]];
     }

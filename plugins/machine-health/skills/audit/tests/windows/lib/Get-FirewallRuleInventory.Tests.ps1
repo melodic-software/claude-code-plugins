@@ -1,14 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.DESCRIPTION
-The fixtures are synthetic shapes from a 2026-10-21 unelevated read of a
-Windows 11 host's firewall stores, with every value redacted: SystemDefaults
-names mark built-in rules, Test-Path writes an access-denied record for an
-existing file under an untraversable folder, and the bulk port-filter read
-stops partway with a PermissionDenied error. The rules themselves are in
-check-catalog.md section 25 and Get-FirewallRuleInventory.ps1.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Get-FirewallRuleInventory.ps1'
@@ -27,7 +18,8 @@ BeforeAll {
             Profile = 'Any'; DisplayGroup = 'Vendor'
         }
         foreach ($k in $props.Keys) { $rule | Add-Member -NotePropertyName $k -NotePropertyValue $props[$k] }
-        $rule.PSObject.TypeNames.Insert(0, 'Microsoft.Management.Infrastructure.CimInstance#root/standardcimv2/MSFT_NetFirewallRule')
+        $rule.PSObject.TypeNames.Insert(0,
+            'Microsoft.Management.Infrastructure.CimInstance#root/standardcimv2/MSFT_NetFirewallRule')
         $rule
     }
 
@@ -47,8 +39,12 @@ BeforeAll {
             [string[]] $Existing = @(), [string[]] $Denied = @())
         $script:Fake['rules'] = $Rules
         $script:Fake['defaults'] = @($Defaults | ForEach-Object { [pscustomobject]@{ Name = $_ } })
-        $script:Fake['apps'] = @($Programs.Keys | ForEach-Object { [pscustomobject]@{ InstanceID = $_; Program = $Programs[$_] } })
-        $script:Fake['ports'] = @($Ports.Keys | ForEach-Object { [pscustomobject]@{ InstanceID = $_; Protocol = $Ports[$_][0]; LocalPort = $Ports[$_][1] } })
+        $script:Fake['apps'] = @($Programs.Keys |
+                ForEach-Object { [pscustomobject]@{ InstanceID = $_; Program = $Programs[$_] } })
+        $script:Fake['ports'] = @($Ports.Keys |
+                ForEach-Object {
+                    [pscustomobject]@{ InstanceID = $_; Protocol = $Ports[$_][0]; LocalPort = $Ports[$_][1] }
+                })
         $script:Fake['perRule'] = $PerRulePorts
         $script:Fake['portDenied'] = [bool]$PortBulkDenied
         $script:Fake['existing'] = $Existing
@@ -58,7 +54,8 @@ BeforeAll {
 
 Describe 'Get-VersionedProgramPattern' -Tag 'lib' {
     It 'replaces each dotted-version folder with *' {
-        Get-VersionedProgramPattern -Path 'X:\Apps\WebView\131.0.2903.70\host.exe' | Should -Be 'X:\Apps\WebView\*\host.exe'
+        $pattern = Get-VersionedProgramPattern -Path 'X:\Apps\WebView\131.0.2903.70\host.exe'
+        $pattern | Should -Be 'X:\Apps\WebView\*\host.exe'
     }
 
     It 'returns nothing for a path with no version folder' {

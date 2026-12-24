@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Unit tests for the harness-agnostic destructive guard core and portable CLI."""
-
 from __future__ import annotations
 
 import ast
@@ -15,17 +13,16 @@ from pathlib import Path
 from types import ModuleType
 from typing import cast
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-PLUGIN_ROOT = SCRIPT_DIR.parents[2]
-LIB_DIR = PLUGIN_ROOT / "lib"
+if str(LIB_DIR := Path(__file__).resolve().parents[3] / "lib") not in sys.path:
+    sys.path.insert(0, str(LIB_DIR))
+if str(SCRIPT_DIR := Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
 
-for _path in (LIB_DIR, SCRIPT_DIR):
-    if str(_path) not in sys.path:
-        sys.path.insert(0, str(_path))
+import destructive_guard_core as core
+import guard_powershell_rules
+import guard_shell_rules
 
-import destructive_guard_core as core  # noqa: E402
-import guard_powershell_rules  # noqa: E402
-import guard_shell_rules  # noqa: E402
+PLUGIN_ROOT = LIB_DIR.parent
 
 
 def _load_module(name: str, path: Path) -> ModuleType:
@@ -57,8 +54,6 @@ _FORBIDDEN_HARNESS_TOKENS = (
 
 
 class CoreIsolationTests(unittest.TestCase):
-    """Verify core evaluation modules carry zero Claude Code hook coupling."""
-
     def test_core_modules_contain_no_claude_hook_envelope_tokens(self) -> None:
         for path in _CORE_MODULES:
             text = path.read_text(encoding="utf-8")
@@ -334,7 +329,7 @@ class PortableCliAndParityTests(unittest.TestCase):
     def _run_core_cli(
         self, *args: str, stdin_text: str | None = None
     ) -> dict[str, object]:
-        completed = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        completed = subprocess.run(
             [sys.executable, self.core_cli, *args],
             input=stdin_text,
             capture_output=True,
@@ -365,7 +360,7 @@ class PortableCliAndParityTests(unittest.TestCase):
             "--authorized-data-root",
             self.data_root.as_posix(),
         ]
-        completed = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        completed = subprocess.run(
             argv,
             input=json.dumps(
                 {"tool_name": tool_name, "tool_input": {"command": command}}

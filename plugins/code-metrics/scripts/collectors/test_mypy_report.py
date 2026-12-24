@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""Output-based tests for the mypy-report adapter at its command line.
-
-mypy is an unmanaged out-of-process dependency, so it is stubbed: each test
-generates a fake `mypy` in a temporary directory prepended to PATH that copies
-the committed capture fixtures/tool-output/mypy-any-exprs.txt into the report
-directory the adapter asked for (design T13; no executable is committed). The
-table parser is also driven directly, because a capture with zero `Any`
-expressions cannot show that a non-zero count is read from the right column.
-"""
-
 from __future__ import annotations
 
 import importlib.util
@@ -64,17 +54,6 @@ class StubOptions(NamedTuple):
 
 
 def make_stub(directory: Path, opts: StubOptions | None = None) -> None:
-    """Write a `mypy` stub that replays the capture into the report directory.
-
-    With `opts.argv_log` the stub also records every argument it received, one
-    per line and one run after another, so a test can assert on the flags the
-    adapter passes. With `opts.reject_explicit_bases` the stub answers a run
-    carrying `--explicit-package-bases` the way mypy does when the config
-    turns namespace packages off: the usage error on stderr and exit 2,
-    before any report is written. With `opts.refuse=(path, line)` a run given
-    `path` prints `line` to stdout and exits 2 before writing a report, the
-    way mypy stops on a duplicate module name.
-    """
     spec = opts or StubOptions()
     copy = (
         f'cp "{spec.capture}" "$dir/any-exprs.txt"\n'
@@ -106,7 +85,7 @@ def make_stub(directory: Path, opts: StubOptions | None = None) -> None:
         )
         duplicate = (
             'for arg in "$@"; do\n'
-            f'  if [[ "$arg" == "{spec.refuse[0]}" ]]; then\n'
+            f'  if [[ "$arg" == "./{spec.refuse[0]}" ]]; then\n'
             + refuse_emit
             + "    exit 2\n"
             "  fi\n"
@@ -311,16 +290,15 @@ class MypyReportCollectTests(unittest.TestCase):
             )
 
     def test_collect_removes_the_report_directory_it_asked_mypy_for(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            make_stub(Path(tmp))
-            before = set(Path(tempfile.gettempdir()).glob("*"))
-            collect(tmp)
-            leaked = [
-                p
-                for p in set(Path(tempfile.gettempdir()).glob("*")) - before
-                if (p / "any-exprs.txt").exists()
-            ]
-            self.assertEqual(leaked, [])
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            tempfile.TemporaryDirectory() as adapter_tmp,
+        ):
+            log = Path(tmp) / "argv.log"
+            make_stub(Path(tmp), StubOptions(argv_log=log))
+            collect(tmp, env_extra={"TMPDIR": adapter_tmp})
+            self.assertIn(Path(adapter_tmp).name, log.read_text(encoding="utf-8"))
+            self.assertEqual(list(Path(adapter_tmp).iterdir()), [])
 
     def test_a_reporting_exit_code_still_yields_a_row_and_a_label(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -403,7 +381,7 @@ class MypyReportCollectTests(unittest.TestCase):
             self.assertIn("--no-pretty", argv)
             self.assertIn("--cache-dir", argv)
             self.assertEqual(argv[argv.index("--cache-dir") + 1], os.devnull)
-            self.assertEqual(argv[-1], SAMPLE)
+            self.assertEqual(argv[-1], f"./{SAMPLE}")
 
     def test_a_config_without_namespace_packages_reruns_in_mypys_own_naming(
         self,
@@ -484,7 +462,7 @@ class MypyReportCollectTests(unittest.TestCase):
             )
             argv = argv_log.read_text(encoding="utf-8").splitlines()
             self.assertEqual(argv.count("--any-exprs-report"), 1)
-            self.assertNotIn("b-dir/mod.py", argv)
+            self.assertNotIn("./b-dir/mod.py", argv)
 
     def test_a_duplicate_only_mypys_own_naming_gives_is_held_out_from_its_message(
         self,
@@ -644,8 +622,6 @@ def _normcase_resolved(path: str | Path) -> str:
 
 
 class MypyReportModuleNameTests(unittest.TestCase):
-    """`module_name` re-derives mypy's crawl with the cwd as the only base."""
-
     def test_names_follow_mypy_under_explicit_package_bases(self) -> None:
         module = load_module()
         with tempfile.TemporaryDirectory() as tmp:

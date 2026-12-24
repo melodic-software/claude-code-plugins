@@ -1,45 +1,23 @@
 #!/usr/bin/env python3
-"""Find commented-out code by reparsing each comment with the file's own grammar.
-
-A comment is commented-out code when its body, markers stripped, parses
-cleanly in the language of the file it sits in AND shows structure that prose
-does not: an assignment, a call, a block, an expansion, a mapping. The second
-condition is what keeps this precise, because a bare word parses as an
-identifier in most grammars and any sentence parses as a command in Bash.
-
-This is the cross-language class-A input beside Ruff's Python-only ERA001.
-Findings are advisory: rows are printed and the exit code is 0 either way, so
-the caller decides. Consecutive single-line comments are grouped into one
-block before reparsing, since commented-out code usually spans lines.
-
-Directive comments (shellcheck, noqa, type:, pragma, eslint, region markers,
-`#Requires`, PowerShell comment-based-help keywords) are skipped before
-reparsing: they are machine input, not candidates.
-
-`.ps1` and `.psm1` are read by PowerShell's own parser through `ps-tokens.ps1`
-under `pwsh`; those files are skipped when no host resolves.
-
-Usage: commented-out-code.py [--json] FILE ...
-Exit: 0 ran (findings or none); 3 tree-sitter or the grammar unavailable; 2 usage.
-"""
+"""Find commented-out code by reparsing each comment with the file's own grammar."""
 
 from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
-import shutil
-import subprocess
 import sys
 import tempfile
 from importlib import import_module
 from itertools import groupby
 from pathlib import Path
 
+from ps_tokens import PowerShellUnavailableError, run_ps_tokens
+
 EXIT_NO_TOOLING = 3
 EXIT_USAGE = 2
 
+POWERSHELL = ("powershell", None, None)
 EXT_LANG = {
     ".py": ("python", "tree_sitter_python", "language"),
     ".ts": ("typescript", "tree_sitter_typescript", "language_typescript"),
@@ -53,8 +31,8 @@ EXT_LANG = {
     ".yml": ("yaml", "tree_sitter_yaml", "language"),
     ".yaml": ("yaml", "tree_sitter_yaml", "language"),
     ".toml": ("toml", "tree_sitter_toml", "language"),
-    ".ps1": ("powershell", None, None),
-    ".psm1": ("powershell", None, None),
+    ".ps1": POWERSHELL,
+    ".psm1": POWERSHELL,
 }
 
 EVIDENCE = {
@@ -155,57 +133,23 @@ EVIDENCE["typescript"] = EVIDENCE["javascript"] | {
 }
 EVIDENCE["tsx"] = EVIDENCE["typescript"]
 
+HELP_KEYWORDS = (
+    "SYNOPSIS|DESCRIPTION|PARAMETER|EXAMPLE|INPUTS|OUTPUTS|NOTES|LINK|COMPONENT|ROLE|"
+    "FUNCTIONALITY|EXTERNALHELP|FORWARDHELPTARGETNAME|FORWARDHELPCATEGORY|REMOTEHELPRUNSPACE"
+)
 DIRECTIVE = re.compile(
     r"^\s*(?:#!|shellcheck\b|noqa\b|type:|pragma\b|eslint|prettier|ruff:|pylint:|fmt:|nolint\b|"
     r"region\b|endregion\b|yaml-language-server|mypy:|pyright:|@ts-|TODO\b|FIXME\b|XXX\b|"
-    r"requires\b|"
-    r"\.(?:SYNOPSIS|DESCRIPTION|PARAMETER|EXAMPLE|INPUTS|OUTPUTS|NOTES|LINK|COMPONENT|ROLE|"
-    r"FUNCTIONALITY|EXTERNALHELP|FORWARDHELPTARGETNAME|FORWARDHELPCATEGORY|REMOTEHELPRUNSPACE)\b)",
+    rf"requires\b|\.(?:{HELP_KEYWORDS})\b)",
     re.IGNORECASE,
 )
 MARKER = re.compile(r"^\s*(?:///?|<#|#+|/\*+|\*+/?|<!--|-->)\s?")
 BLOCK_END = re.compile(r"\s*#>\s*$")
 
-PS_SCRIPT = Path(__file__).with_name("ps-tokens.ps1")
 PS_HELP = re.compile(
-    r"^[ \t]*#?[ \t]*\.(?:SYNOPSIS|DESCRIPTION|PARAMETER|EXAMPLE|INPUTS|OUTPUTS|NOTES|LINK|"
-    r"COMPONENT|ROLE|FUNCTIONALITY|EXTERNALHELP|FORWARDHELPTARGETNAME|FORWARDHELPCATEGORY|"
-    r"REMOTEHELPRUNSPACE)(?:[ \t]+\S+)?[ \t]*\r?$",
+    rf"^[ \t]*#?[ \t]*\.(?:{HELP_KEYWORDS})(?:[ \t]+\S+)?[ \t]*\r?$",
     re.IGNORECASE | re.MULTILINE,
 )
-
-
-class PowerShellUnavailableError(Exception):
-    """No usable PowerShell host, so `.ps1`/`.psm1` cannot be read."""
-
-
-def run_ps_tokens(*args: str) -> list[dict]:
-    """Run ps-tokens.ps1 under pwsh; one JSON object per output line."""
-    host = shutil.which("pwsh")
-    if host is None:
-        raise PowerShellUnavailableError("no PowerShell host: pwsh is not on PATH")
-    cmd = [host, "-NoProfile", "-NonInteractive"]
-    if os.name == "nt":
-        cmd += ["-ExecutionPolicy", "Bypass"]
-    proc = subprocess.run(  # noqa: S603
-        # With no policy set, Windows clients default to Restricted, which blocks script files.
-        # https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies
-        [*cmd, "-File", str(PS_SCRIPT), *args],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        check=False,
-    )
-    if proc.returncode != 0:
-        raise PowerShellUnavailableError(
-            f"ps-tokens.ps1 exited {proc.returncode}: {proc.stderr.strip()[:300]}"
-        )
-    try:
-        return [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
-    except json.JSONDecodeError as exc:
-        raise PowerShellUnavailableError(
-            f"ps-tokens.ps1 output is not JSON: {exc}"
-        ) from exc
 
 
 def powershell_code_like(bodies: list[str]) -> list[bool]:
@@ -247,8 +191,8 @@ def merge_comment_runs(comments):
             blocks[-1][2] += "\n" + text
         else:
             blocks.append([row, end_row, text, col, single_line])
-    for start, end, text, _, _ in blocks:
-        yield start + 1, end + 1, text
+    for start, _, text, _, _ in blocks:
+        yield start + 1, text
 
 
 def comment_blocks(src: bytes, lang):
@@ -310,36 +254,48 @@ def directive_free_runs(lines: list[str]) -> list[list[int]]:
     return [list(run) for is_directive, run in grouped if not is_directive]
 
 
+def scan_powershell(paths: list[Path]) -> dict[Path, tuple[list | None, str]]:
+    if not paths:
+        return {}
+    try:
+        records = run_ps_tokens(*map(str, paths))
+        if len(records) != len(paths):
+            raise PowerShellUnavailableError(
+                f"ps-tokens.ps1 returned {len(records)} records, expected {len(paths)}"
+            )
+        blocks = {
+            path: [
+                b
+                for b in merge_comment_runs(
+                    (s - 1, e - 1, c - 1, text) for s, e, c, text in record["comments"]
+                )
+                if not PS_HELP.search(b[1])
+            ]
+            for path, record in zip(paths, records, strict=True)
+        }
+        bodies: list[str] = []
+
+        def collect(body: str) -> bool:
+            bodies.append(body)
+            return False
+
+        for path in paths:
+            findings_for(path, blocks[path], collect)
+        table = dict(zip(bodies, powershell_code_like(bodies), strict=True))
+    except (OSError, PowerShellUnavailableError) as exc:
+        if len(paths) == 1:
+            return {paths[0]: (None, str(exc))}
+        return {path: scan_powershell([path])[path] for path in paths}
+    return {
+        path: (findings_for(path, blocks[path], table.__getitem__), "pwsh")
+        for path in paths
+    }
+
+
 def scan(path: Path):
     entry = EXT_LANG.get(path.suffix.lower())
     if entry is None:
         return None, f"no grammar mapping for {path.suffix!r}"
-    if entry[1] is None:
-        try:
-            records = run_ps_tokens(str(path))
-            if len(records) != 1:
-                raise PowerShellUnavailableError(
-                    f"ps-tokens.ps1 returned {len(records)} records, expected 1"
-                )
-            blocks = [
-                b
-                for b in merge_comment_runs(
-                    (s - 1, e - 1, c - 1, text)
-                    for s, e, c, text in records[0]["comments"]
-                )
-                if not PS_HELP.search(b[2])
-            ]
-            bodies: list[str] = []
-
-            def collect(body: str) -> bool:
-                bodies.append(body)
-                return False
-
-            findings_for(path, blocks, collect)
-            table = dict(zip(bodies, powershell_code_like(bodies), strict=True))
-        except PowerShellUnavailableError as exc:
-            return None, str(exc)
-        return findings_for(path, blocks, table.__getitem__), "pwsh"
     lang, source = load_language(entry)
     if lang is None:
         return None, source
@@ -351,7 +307,7 @@ def scan(path: Path):
 
 def findings_for(path: Path, blocks, is_code):
     findings = []
-    for start, _end, text in blocks:
+    for start, text in blocks:
         stripped_lines = strip_markers(text).split("\n")
         raw_lines = text.split("\n")
         hits: list[int] = []
@@ -388,7 +344,15 @@ def main(argv: list[str] | None = None) -> int:
         if not f.is_file():
             print(f"commented-out-code: not a file: {f}", file=sys.stderr)
             return EXIT_USAGE
-        findings, note = scan(f)
+    powershell = scan_powershell(
+        [
+            f
+            for f in dict.fromkeys(args.files)
+            if EXT_LANG.get(f.suffix.lower()) == POWERSHELL
+        ]
+    )
+    for f in args.files:
+        findings, note = powershell.get(f) or scan(f)
         if findings is None:
             unavailable.append(f"{f}: {note}")
             continue

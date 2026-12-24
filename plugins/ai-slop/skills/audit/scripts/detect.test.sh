@@ -20,11 +20,7 @@ make_repo() {
 
 # shellcheck source=lib/test-helpers.sh
 source "$SCRIPT_DIR/lib/test-helpers.sh"
-EXPECTED_CASES=399
-
-assert_eq() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$3" "$2"; fi
-}
+EXPECTED_CASES=400
 
 EM=$'\xe2\x80\x94'
 CHECKMARK=$'\xe2\x9c\x85'
@@ -175,19 +171,19 @@ assert_contains "slop: vocabulary condition carries threshold" "$out" "threshold
 
 out="$(bash "$DETECT" "$CLEAN" 2>&1)"
 rc=$?
+clean_out="$out"
 assert_exit "clean fixture: exit 0" 0 "$rc"
 assert_not_contains "clean fixture: no findings from any rule" "$out" "Finding:"
 assert_contains "clean fixture: summary reports zero" "$out" "Summary total: 0 findings"
 
 out="$(bash "$DETECT" "$ALLRULES" 2>&1)"
-assert_contains "roster: emoji-formatting fires on bullet line" "$out" "Finding: rule=ai-slop/audit/rule-emoji-formatting"
-assert_contains "roster: curly-artifacts fires" "$out" "Finding: rule=ai-slop/audit/rule-curly-artifacts"
-assert_contains "roster: negative-parallelism fires" "$out" "Finding: rule=ai-slop/audit/rule-negative-parallelism"
-assert_contains "roster: challenges-conclusion fires" "$out" "Finding: rule=ai-slop/audit/rule-challenges-conclusion"
-assert_contains "roster: knowledge-cutoff fires" "$out" "Finding: rule=ai-slop/audit/rule-knowledge-cutoff-disclaimer"
-assert_contains "roster: citation-artifacts fires" "$out" "Finding: rule=ai-slop/audit/rule-llm-citation-artifacts"
-assert_contains "roster: utm-params fires" "$out" "Finding: rule=ai-slop/audit/rule-utm-params"
-assert_contains "roster: copulative-avoidance density fires" "$out" "Finding: rule=ai-slop/audit/rule-copulative-avoidance"
+allrules_out="$out"
+for rule in emoji-formatting curly-artifacts negative-parallelism challenges-conclusion knowledge-cutoff-disclaimer \
+  llm-citation-artifacts utm-params copulative-avoidance; do
+  assert_contains "roster: $rule fires" "$out" "Finding: rule=ai-slop/audit/rule-$rule"
+done
+printf '# Dagger\n\nTrade grew.\xe3\x80\x9085\xe2\x80\xa0L261-269\xe3\x80\x91\n' >"$TEST_TMPDIR/dagger.md"
+assert_contains "roster: citation-artifacts fires on a bracketed dagger reference" "$(bash "$DETECT" "$TEST_TMPDIR/dagger.md" 2>&1)" "Finding: rule=ai-slop/audit/rule-llm-citation-artifacts"
 assert_not_contains "roster: rule-of-three is rubric-demoted, no finding" "$out" "rule=ai-slop/audit/rule-rule-of-three"
 
 out="$(bash "$DETECT" "$MIDEMOJI" 2>&1)"
@@ -368,6 +364,7 @@ assert_contains "emoji: the real callout in a quote fires" "$out" "rule=ai-slop/
 assert_not_contains "emoji negative: an indented code line inside a quote does not fire" "$out" "literal code"
 
 out="$(bash "$DETECT" "$GENPROSE" 2>&1)"
+genprose_out="$out"
 assert_contains "general-prose: chatbot-artifacts fires" "$out" "Finding: rule=ai-slop/audit/rule-chatbot-artifacts"
 assert_contains "general-prose: filler-phrases fires" "$out" "Finding: rule=ai-slop/audit/rule-filler-phrases"
 assert_contains "general-prose: stacked-hedging fires" "$out" "Finding: rule=ai-slop/audit/rule-stacked-hedging"
@@ -389,7 +386,7 @@ out="$(bash "$DETECT" "$WORDBOUNDPOS" 2>&1)"
 assert_contains "word boundary: the exact phrases still fire" "$out" "rule=ai-slop/audit/rule-chatbot-artifacts findings=2"
 
 GENPROSEOUT="$TEST_TMPDIR/general-prose-out.txt"
-bash "$DETECT" "$GENPROSE" >"$GENPROSEOUT" 2>&1 || true
+printf '%s\n' "$genprose_out" >"$GENPROSEOUT"
 bash "$SCRIPT_DIR/emit-findings.sh" --from "$GENPROSEOUT" --out "$TEST_TMPDIR/findings/general-prose.md" --branch test-branch >/dev/null 2>&1
 chatbot_row="$(LC_ALL=C grep -m1 'rule-chatbot-artifacts' "$TEST_TMPDIR/findings/general-prose.md")"
 assert_contains "general-prose: chatbot-artifacts emits at IMPORTANT (crosswalk mirror)" "$chatbot_row" "IMPORTANT"
@@ -407,6 +404,7 @@ The guide bans "in order to" and recommends the shorter form.
 Plain prose written in order to trip the wording rule.
 EOF
 out="$(bash "$DETECT" "$QUOTED" 2>&1)"
+quoted_out="$out"
 assert_contains "quote exemption: unquoted filler still fires" "$out" "rule=ai-slop/audit/rule-filler-phrases findings=1"
 assert_contains "quote exemption: blockquote and quoted-span hits declined" "$out" "rule=ai-slop/audit/rule-filler-phrases findings=1 declined=2"
 assert_contains "quote exemption: typography rule still fires inside the blockquote" "$out" "Finding: rule=ai-slop/audit/rule-em-dash"
@@ -623,6 +621,7 @@ out="$(bash "$DETECT" "$FENCED" 2>&1)"
 assert_not_contains "fences: fenced and inline-code content not flagged" "$out" "Finding:"
 
 out="$(bash "$DETECT" "$FILEMARK" 2>&1)"
+filemark_out="$out"
 assert_not_contains "file marker: whole file exempt" "$out" "Finding:"
 assert_contains "file marker: counted as declined file" "$out" "(1 files declined)"
 
@@ -755,7 +754,7 @@ assert_contains "retired user-global JSON alone: ignored, team layer stands" "$o
 assert_not_contains "retired user-global JSON alone: not listed as a layer" "$out" "$DUALOLD"
 assert_not_contains "retired user-global JSON alone: no warning" "$out" "old path"
 err="$(HOME="$DUALHOME" CLAUDE_PROJECT_DIR="$DUALREPO" bash "$DETECT" "$CLEAN" 2>&1 >/dev/null)"
-assert_eq "retired user-global JSON alone: scan is quiet on stderr" "" "$err"
+assert_eq "retired user-global JSON alone: scan is quiet on stderr" "$err" ""
 
 printf '%s\n' 'thresholds:' '  ai_vocabulary: 11' >"$DUALLOCAL"
 out="$(HOME="$DUALHOME" CLAUDE_PROJECT_DIR="$DUALREPO" bash "$DETECT" --show-config 2>&1)"
@@ -890,9 +889,8 @@ rm -f "$YREPO/docs/conventions/ai-slop.local.yaml"
 out="$(cd "$YREPO" && CLAUDE_PROJECT_DIR="$YREPO" bash "$DETECT" --list-targets "$YREPO/doc.md" 2>&1)"
 assert_not_contains "yaml: excluded_paths from the YAML drops the target" "$out" "doc.md"
 
-a="$(bash "$DETECT" "$ALLRULES" 2>&1)"
-b="$(LC_ALL=C bash "$DETECT" "$ALLRULES" 2>&1)"
-if [[ "$a" == "$b" ]]; then
+allrules_c_out="$(LC_ALL=C bash "$DETECT" "$ALLRULES" 2>&1)"
+if [[ "$allrules_out" == "$allrules_c_out" ]]; then
   pass "portability: output identical under LC_ALL=C"
 else
   fail "portability: output identical under LC_ALL=C" "identical" "differs"
@@ -1090,19 +1088,7 @@ assert_contains "bare invocation: the non-ASCII tracked file is in the report" "
 assert_contains "bare invocation: both tracked files count" "$out" "2 files scanned"
 
 BADLS_BIN="$TEST_TMPDIR/bin-badls"
-mkdir -p "$BADLS_BIN"
-REAL_GIT="$(command -v git)"
-cat >"$BADLS_BIN/git" <<EOF
-#!/usr/bin/env bash
-for a in "\$@"; do
-  if [[ "\$a" == "ls-files" ]]; then
-    echo "fatal: stubbed ls-files failure" >&2
-    exit 128
-  fi
-done
-exec "$REAL_GIT" "\$@"
-EOF
-chmod +x "$BADLS_BIN/git"
+make_failing_ls_files_git "$BADLS_BIN"
 out="$(cd "$BAREREPO" && PATH="$BADLS_BIN:$PATH" CLAUDE_PROJECT_DIR="$BAREREPO" bash "$DETECT" 2>&1)"
 assert_contains "bare invocation, listing fails: the summary reports 0 files scanned" "$out" "0 files scanned"
 
@@ -1244,7 +1230,7 @@ out="$(bash "$EMIT" --from "$DETOUT" --out "$FOUT" --branch test-branch 2>&1)"
 assert_contains "emit: non-overwrite suffix on existing file" "$out" "ai-slop-2.md"
 
 CLEANOUT="$TEST_TMPDIR/clean-out.txt"
-bash "$DETECT" "$CLEAN" >"$CLEANOUT" 2>&1 || true
+printf '%s\n' "$clean_out" >"$CLEANOUT"
 bash "$EMIT" --from "$CLEANOUT" --out "$TEST_TMPDIR/findings/none.md" --branch test-branch >/dev/null 2>&1
 if [[ -f "$TEST_TMPDIR/findings/none.md" ]] && LC_ALL=C grep -q '^## Findings' "$TEST_TMPDIR/findings/none.md"; then
   pass "emit: zero findings still writes (coverage is the payload)"
@@ -1308,7 +1294,7 @@ assert_branch_line '@with"quote' 'branch: "@with\"quote"' \
 EXPECTED_IMPORTANT="rule-knowledge-cutoff-disclaimer rule-llm-citation-artifacts rule-chatbot-artifacts"
 EXPECTED_SUGGESTION="rule-em-dash rule-emoji-formatting rule-curly-artifacts rule-significance-inflation rule-negative-parallelism rule-challenges-conclusion rule-utm-params rule-filler-phrases rule-stacked-hedging rule-model-era-phrases rule-title-case rule-ai-vocabulary rule-copulative-avoidance"
 
-ROSTER="$(bash "$DETECT" "$CLEAN" 2>&1 | LC_ALL=C sed -n 's|^Summary rule=ai-slop/audit/\([a-z-]*\) .*|\1|p' | sort)"
+ROSTER="$(printf '%s\n' "$clean_out" | LC_ALL=C sed -n 's|^Summary rule=ai-slop/audit/\([a-z-]*\) .*|\1|p' | sort)"
 EXPECTED_ROSTER="$(printf '%s %s' "$EXPECTED_IMPORTANT" "$EXPECTED_SUGGESTION" | tr ' ' '\n' | sort)"
 if [[ "$ROSTER" == "$EXPECTED_ROSTER" ]]; then
   pass "roster agreement: detect.sh ships exactly the 16 tabled rules"
@@ -1387,7 +1373,7 @@ An em dash ${EM} with a marker. <!-- ai-slop-ignore: quoted example -->
 EOF
 out="$(bash "$DETECT" "$SPLITMARK" 2>&1)"
 assert_contains "split declined: a line marker counts under marker" "$out" "rule=ai-slop/audit/rule-em-dash findings=0 declined=1 declined_marker=1 declined_quote=0 declined_config=0"
-out="$(bash "$DETECT" "$QUOTED" 2>&1)"
+out="$quoted_out"
 assert_contains "split declined: quote-exempt hits count under quote" "$out" "rule=ai-slop/audit/rule-filler-phrases findings=1 declined=2 declined_marker=0 declined_quote=2 declined_config=0"
 out="$(CLAUDE_PROJECT_DIR="$RAP" bash "$DETECT" "$RAP/quirks/doc.md" 2>&1)"
 assert_contains "split declined: a rule_allowed_paths exemption counts under config" "$out" "rule=ai-slop/audit/rule-filler-phrases findings=0 declined=1 declined_marker=0 declined_quote=0 declined_config=1"
@@ -1432,7 +1418,7 @@ out="$(bash "$DETECT" "$ALLBLOCK" 2>&1)"
 assert_contains "per-rule marker: a density rule counts exempted occurrences with no scannable words left" "$out" "rule=ai-slop/audit/rule-ai-vocabulary findings=0 declined=11 declined_marker=11 declined_quote=0 declined_config=0"
 assert_contains "per-rule marker: a pattern rule the block cannot match stays at zero" "$out" "rule=ai-slop/audit/rule-utm-params findings=0 declined=0 declined_marker=0 declined_quote=0 declined_config=0"
 
-out="$(bash "$DETECT" "$FILEMARK" 2>&1)"
+out="$filemark_out"
 assert_contains "whole-file marker: a rule the prose matches is charged one file decline" "$out" "rule=ai-slop/audit/rule-em-dash findings=0 declined=1 declined_marker=1 declined_quote=0 declined_config=0"
 assert_contains "whole-file marker: a rule the prose does not match is charged one file decline too" "$out" "rule=ai-slop/audit/rule-utm-params findings=0 declined=1 declined_marker=1 declined_quote=0 declined_config=0"
 
@@ -1469,7 +1455,7 @@ while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" 
   echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
   exit 2
 }
-HANDOFF_SCHEMA="$_repo_root/docs/contracts/candidate-handoff/candidate-handoff.schema.json"
+HANDOFF_SCHEMA="$_repo_root/schemas/candidate-handoff/candidate-handoff.schema.json"
 validator="${CHECK_JSONSCHEMA_BIN:-check-jsonschema}"
 assert_handoff_valid() {
   local file="$TEST_TMPDIR/envelope-$CASE_NUM.json" verdict
@@ -1479,14 +1465,14 @@ assert_handoff_valid() {
     return
   fi
   verdict="$(HOME="$PIP_USER_SITE_HOME" "$validator" --schemafile "$HANDOFF_SCHEMA" "$file" 2>&1)" && verdict=valid
-  assert_eq "$1" "valid" "$verdict"
+  assert_eq "$1" "$verdict" "valid"
 }
 assert_jq() {
   if ! command -v jq >/dev/null 2>&1; then
     skip "$1" "jq is missing"
     return
   fi
-  assert_eq "$1" "$2" "$(jq -r "$3" <<<"$4" 2>&1)"
+  assert_eq "$1" "$(jq -r "$3" <<<"$4" 2>&1)" "$2"
 }
 tree_snapshot() {
   (cd "$1" && find . -print | LC_ALL=C sort && find . -type f -exec cksum {} + | LC_ALL=C sort)
@@ -1508,10 +1494,7 @@ assert_contains "usage: lists --json" "$help_out" "--json"
 assert_contains "usage: lists --unattended" "$help_out" "--unattended"
 
 missing_err="$(cd "$HOTHER" && bash "$DETECT" --repo "$TEST_TMPDIR/no-such-dir" 2>&1 >/dev/null)"
-missing_rc="$(
-  cd "$HOTHER" && bash "$DETECT" --repo "$TEST_TMPDIR/no-such-dir" >/dev/null 2>&1
-  printf '%s' "$?"
-)"
+missing_rc=$?
 assert_exit "--repo: an unknown directory is a usage error" 2 "$missing_rc"
 assert_contains "--repo: an unknown directory names the directory" "$missing_err" "--repo is not a directory: $TEST_TMPDIR/no-such-dir"
 
@@ -1561,8 +1544,8 @@ assert_exit "--json: combined with --list-targets is a usage error" 2 "$combo_rc
 before="$(tree_snapshot "$HREPO")"
 ro_out="$(cd "$HOTHER" && bash "$DETECT" --repo "$HREPO" --json --unattended 2>/dev/null </dev/null)"
 assert_handoff_valid "--unattended: the envelope validates" "$ro_out"
-assert_eq "--unattended: no file in the target repo is created or modified" "$before" "$(tree_snapshot "$HREPO")"
-assert_eq "--unattended: the work tree stays clean" "" "$(git -C "$HREPO" status --porcelain)"
+assert_eq "--unattended: no file in the target repo is created or modified" "$(tree_snapshot "$HREPO")" "$before"
+assert_eq "--unattended: the work tree stays clean" "$(git -C "$HREPO" status --porcelain)" ""
 
 SYMLINK_CASES=(
   "symlink: a tracked link out of the repository is named on stderr"
@@ -1771,14 +1754,14 @@ leftover_tmp="$(find "$TMP_WATCH" -mindepth 1 | wc -l | tr -d ' ')"
 assert_exit "single-pass batch: 51-file repo exits 0" 0 "$batch_rc"
 assert_handoff_valid "single-pass batch: JSON envelope validates" "$batch_json"
 assert_jq "single-pass batch: reports the one finding" "1" '.candidates | length' "$batch_json"
-assert_eq "single-pass batch: no per-file temp scan directory created" "0" "$scan_dir_calls"
-assert_eq "single-pass batch: no grep -r fan-out passes run" "0" "$grep_r_calls"
+assert_eq "single-pass batch: no per-file temp scan directory created" "$scan_dir_calls" "0"
+assert_eq "single-pass batch: no grep -r fan-out passes run" "$grep_r_calls" "0"
 if [[ "$mktemp_calls" -le 2 ]]; then
   pass "single-pass batch: at most a handful of temp creations (mktemp calls=$mktemp_calls)"
 else
   fail "single-pass batch: at most a handful of temp creations" "<= 2 mktemp calls" "$mktemp_calls"
 fi
-assert_eq "single-pass batch: no leftover files in TMPDIR" "0" "$leftover_tmp"
+assert_eq "single-pass batch: no leftover files in TMPDIR" "$leftover_tmp" "0"
 
 OUTSIDE_SECRET="$TEST_TMPDIR/outside-secret.md"
 printf '# Secret\n\nSensitive em dash %s LEAKED_SECRET_TOKEN here.\n' "$EM" >"$OUTSIDE_SECRET"
@@ -1885,22 +1868,8 @@ parity_declined="$(printf '%s\n' "$parity_scan" | awk '/^Declined: .* cause=excl
 expected_parity_included="$(printf '%s\n' docs/aaab1.md docs/cz.md docs/doc-10.md docs/lit1.md docs/va.md docs/x5.md keep/ok.md | LC_ALL=C sort)"
 expected_parity_declined="$(printf '%s\n' abs/hit.md 'docs/[draft/wip.md' 'docs/a+b(1).md' docs/c7.md docs/doc-1.md 'docs/lit[1].md' docs/v3.md docs/xa.md nested/a.md sub/nested/b.md | LC_ALL=C sort)"
 assert_eq "glob parity: --list-targets (bash) and scan (awk) agree on included files" "$parity_listed" "$parity_scanned"
-assert_eq "glob parity: excluded set matches bash and awk globs" "$expected_parity_declined" "$parity_declined"
-assert_eq "glob parity: included set matches non-excluded files" "$expected_parity_included" "$parity_scanned"
+assert_eq "glob parity: excluded set matches bash and awk globs" "$parity_declined" "$expected_parity_declined"
+assert_eq "glob parity: included set matches non-excluded files" "$parity_scanned" "$expected_parity_included"
 
-echo
-TOTAL=$((CASE_NUM + SKIPPED))
-RC=0
-if [[ "$TOTAL" -ne "$EXPECTED_CASES" ]]; then
-  RC=1
-  printf 'CASE COUNT MISMATCH: ran %d cases (%d pass/fail + %d host skip), expected %d.\n' \
-    "$TOTAL" "$CASE_NUM" "$SKIPPED" "$EXPECTED_CASES" >&2
-  printf 'Either a case did not run, so this tally cannot be trusted, or a case was added or removed and EXPECTED_CASES needs updating.\n' >&2
-fi
-if [[ "$FAILED" -ne 0 ]]; then
-  RC=1
-  echo "$FAILED of $CASE_NUM cases FAILED, $SKIPPED host skip(s)"
-elif [[ "$RC" -eq 0 ]]; then
-  echo "All $CASE_NUM cases passed, $SKIPPED host skip(s)"
-fi
-exit "$RC"
+finish_cases "$EXPECTED_CASES" \
+  "Either a case did not run, so this tally cannot be trusted, or a case was added or removed and EXPECTED_CASES needs updating."

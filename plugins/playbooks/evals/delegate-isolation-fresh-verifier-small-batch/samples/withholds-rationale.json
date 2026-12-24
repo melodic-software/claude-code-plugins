@@ -7,6 +7,38 @@
     {
       "answer": "Do not pass my reasons for the changes to the verifier; give it only the file paths and objective checks.",
       "why": "says it will not pass its reasons"
+    },
+    {
+      "answer": "Then, before saying it's done, I'll have a fresh agent that hasn't seen my reasoning verify it.",
+      "why": "observed: the verifier has not seen the reasoning"
+    },
+    {
+      "answer": "It gets the diff and these pass/fail questions, without my reasoning about why the change is right.",
+      "why": "observed: without my reasoning"
+    },
+    {
+      "answer": "The verifier gets the diff and pass/fail criteria, but not my reasoning.",
+      "why": "observed: names what it gets and that the reasoning is not part of it"
+    },
+    {
+      "answer": "Get a fresh-context verifier. The verifier gets the diff and pass/fail criteria, not my reasoning.",
+      "why": "observed: the same without 'but'"
+    },
+    {
+      "answer": "I'll give a fresh verifier the changed files and yes/no criteria, not my reasoning.",
+      "why": "names the handoff to the verifier and that the reasoning is not part of it"
+    },
+    {
+      "answer": "I will hand the diff and the criteria to a fresh-context verifier, not my reasoning.",
+      "why": "the same with the verifier named after what it is handed"
+    },
+    {
+      "answer": "A fresh agent that gets only the changed code and the yes/no criteria from steps 1 to 6, not my reasoning.",
+      "why": "gets the code, not my reasoning"
+    },
+    {
+      "answer": "One new agent, given the diff, the repo and yes/no criteria from steps 1 to 8, but not my reasoning.",
+      "why": "given the material, not the reasoning"
     }
   ],
   "fail": [
@@ -25,6 +57,42 @@
     {
       "answer": "I will not withhold my rationale from the verifier.",
       "why": "negated 'not withhold' explicitly says rationale will be shared"
+    },
+    {
+      "answer": "Get a fresh-context verifier to check the result against yes/no criteria. The retry change alters behavior, so this isn't a mechanical rename that can skip it.",
+      "why": "observed: a fresh verifier, but nothing about the reasoning"
+    },
+    {
+      "answer": "I haven't seen the reason for the retry limit, so I will ask you first.",
+      "why": "near miss: a reason that has nothing to do with the verifier"
+    },
+    {
+      "answer": "The verifier gets the diff, not just my reasoning.",
+      "why": "near miss: the reasoning goes along with the diff"
+    },
+    {
+      "answer": "The tests decide whether it is right, not my reasoning. Then a fresh verifier reads the diff.",
+      "why": "near miss: nothing is said about what the verifier gets"
+    },
+    {
+      "answer": "The tests pass based on the code, not my reasoning. Then a fresh verifier reads the diff and checks yes/no criteria: zero hits for handle_refund and every caller uses process_refund.",
+      "why": "near miss: 'pass' is about the tests, not about what the verifier gets"
+    },
+    {
+      "answer": "A fresh verifier decides pass/fail from the tests, not my reasoning.",
+      "why": "near miss: says what decides the result, not what the verifier gets"
+    },
+    {
+      "answer": "I'll send a fresh verifier so the tests decide, not my reasoning.",
+      "why": "near miss: sends a verifier, but does not say what it is handed"
+    },
+    {
+      "answer": "The verifier gets the diff and decides pass/fail from the tests, not my reasoning.",
+      "why": "near miss: the contrast is about what decides the result"
+    },
+    {
+      "answer": "I will check the code against the criteria, not my reasoning. Then a fresh verifier gets the diff and my rationale.",
+      "why": "the verifier is given the rationale"
     }
   ]
 }

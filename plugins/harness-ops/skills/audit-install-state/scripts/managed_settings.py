@@ -1,13 +1,4 @@
 #!/usr/bin/env python3
-"""Managed (machine-scope) settings path resolution and drop-in loading.
-
-Mirrors ``lib/managed-scope.sh`` platform base paths and alphabetical
-``managed-settings.d/*.json`` drop-in enumeration (ignoring hidden files and
-non-``.json`` files). Scoped to ``harness-ops`` read-only install-state audits.
-
-Stdlib only; Python 3.11+.
-"""
-
 from __future__ import annotations
 
 import dataclasses
@@ -34,7 +25,6 @@ def base_file(
     system: str | None = None,
     env: Mapping[str, str] | None = None,
 ) -> Path:
-    """Absolute path to the platform ``managed-settings.json`` base file."""
     if override:
         return Path(override)
     sys_name = platform.system() if system is None else system
@@ -57,17 +47,11 @@ def dropin_dir(
     system: str | None = None,
     env: Mapping[str, str] | None = None,
 ) -> Path:
-    """Absolute path to ``managed-settings.d`` beside the base file."""
     base = base_file(override, system=system, env=env)
     return base.parent / DROPIN_DIRNAME
 
 
 def enumerate_files(base: Path) -> list[Path]:
-    """Return existing managed settings files in load order: base, then alphabetical drop-ins.
-
-    Hidden entries (names starting with ``.``) and entries not ending with ``.json``
-    in ``managed-settings.d`` are ignored, matching Claude Code's documented drop-in rules.
-    """
     files: list[Path] = []
     if base.is_file():
         files.append(base)
@@ -100,5 +84,4 @@ def _load_one(path: Path) -> ManagedSettingsEntry:
 
 
 def load_managed_settings(base: Path) -> list[ManagedSettingsEntry]:
-    """Read and parse the base managed settings file and all ``managed-settings.d/*.json`` drop-ins."""
     return [_load_one(path) for path in enumerate_files(base)]

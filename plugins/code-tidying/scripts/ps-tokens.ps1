@@ -1,19 +1,4 @@
 #Requires -Version 7.0
-<#
-.SYNOPSIS
-    Read PowerShell files with the language's own parser, for change-shape.py and
-    commented-out-code.py.
-.DESCRIPTION
-    Default: one record per input path: the parse-error count, every token as
-    [Kind, Text], every comment as [startLine, endLine, startColumn, text], the
-    text the parser decoded, and each comment's [startOffset, endOffset] into
-    that text in UTF-16 code units. The Python side owns the
-    Comment/NewLine/#Requires filtering so both backends share one filter.
-
-    -Bodies <path>: that file holds a JSON array of comment bodies; emits one
-    boolean per body, true when the body parses cleanly and carries structure that
-    prose cannot produce.
-#>
 [CmdletBinding(DefaultParameterSetName = 'Tokens')]
 param(
     [Parameter(ParameterSetName = 'Bodies', Mandatory)][string]$Bodies,
@@ -65,7 +50,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Bodies') {
     exit 0
 }
 
-function Add-NestedTokens {
+function Add-NestedToken {
     param([System.Collections.Generic.List[string]]$Out, [int]$Index, $Token)
     foreach ($n in $Token.NestedTokens) {
         if ($null -eq $n) { continue }
@@ -73,13 +58,12 @@ function Add-NestedTokens {
         if ($n -is [System.Management.Automation.Language.VariableToken]) {
             $Out.Add('InterpolatedVariable')
             $Out.Add('$' + $n.VariablePath.UserPath)
-        }
-        else {
+        } else {
             $Out.Add($n.Kind.ToString())
             $Out.Add($n.Text)
         }
         if ($n -is [System.Management.Automation.Language.StringExpandableToken]) {
-            Add-NestedTokens $Out $Index $n
+            Add-NestedToken $Out $Index -Token $n
         }
     }
 }
@@ -103,9 +87,8 @@ foreach ($p in $Path) {
                     $t.Extent.StartLineNumber, $t.Extent.EndLineNumber,
                     $t.Extent.StartColumnNumber, $t.Text))
             $sp.Add([int[]]@($t.Extent.StartOffset, $t.Extent.EndOffset))
-        }
-        elseif ($t -is [System.Management.Automation.Language.StringExpandableToken]) {
-            Add-NestedTokens $nested (($i - 2) / 2) $t
+        } elseif ($t -is [System.Management.Automation.Language.StringExpandableToken]) {
+            Add-NestedToken $nested (($i - 2) / 2) -Token $t
         }
     }
     Write-Json @{

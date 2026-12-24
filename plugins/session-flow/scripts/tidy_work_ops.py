@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Formatting, GitHub link lookup, and filesystem guards for tidy_work.py."""
-
 from __future__ import annotations
 
 import json
@@ -114,11 +112,9 @@ def _load_link_table(path: str | None) -> dict[str, str] | None:
 
 
 def _gh_api(path: str, jq: str, cwd: Path | None, *flags: str) -> str | None:
-    """Output of `gh api` for a repos/{owner}/{repo}/issues path (`{owner}/{repo}`
-    comes from cwd), or None when gh fails."""
     gh_bin = shutil.which("gh") or "gh"
     try:
-        result = subprocess.run(  # noqa: S603 -- runs resolved gh CLI with explicit argv
+        result = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
             [gh_bin, "api", path, *flags, "--jq", jq],
             capture_output=True,
             text=True,
@@ -176,7 +172,6 @@ def _plain_dir(path: Path) -> bool:
 
 
 def _escapes(path: Path, root: Path) -> bool:
-    """True when path, or a symlink inside it, resolves outside root."""
     try:
         if not path.resolve().is_relative_to(root):
             return True
@@ -193,8 +188,6 @@ def _escapes(path: Path, root: Path) -> bool:
 
 @dataclass
 class Guard:
-    """Whether a root may be modified: git-tracked content never is."""
-
     root: Path
     refusal: str | None = None
     tracked: list[str] | None = None
@@ -221,7 +214,7 @@ def _guard(label: str, root: Path) -> Guard:
     elif plugin_paths.git_toplevel(root) is not None:
         git_bin = shutil.which("git") or "git"
         try:
-            result = subprocess.run(  # noqa: S603 -- runs resolved git with fixed ls-files args
+            result = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
                 [git_bin, "-C", str(root), "ls-files", "-z"],
                 capture_output=True,
                 text=True,

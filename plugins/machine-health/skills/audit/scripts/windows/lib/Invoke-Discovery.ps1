@@ -1,28 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Minimal discovery pass: inventory host dimensions, compare against the
-catalog, and propose up to 3 new check candidates. Shared framework; the
-Windows-specific probes live in Get-WindowsDiscoveryProbes.ps1.
-
-.DESCRIPTION
-Per reference/shared/discovery-guide.md, discovery runs every invocation
-and surfaces proposals in the report. v1 is probe-and-report only -- no
-catalog mutations, no TODO.md writes. Catalog mutation is a v2 feature once
-probes and classifications are proven stable.
-
-For each probed dimension:
- - If a related check exists in the catalog, emit nothing (already covered).
- - Otherwise, emit a proposal record with { dimension, detected, suggested_check_id, rationale, straightforward }.
-
-The orchestrator renders these in the report's "Newly discovered checks"
-section. Capped at 3 proposals per run to avoid floods.
-
-Neutrally named. OS-specific probes come from Get-WindowsDiscoveryProbes.ps1
-(dot-sourced separately).
-#>
-
 function Invoke-Discovery {
     [CmdletBinding()]
     [OutputType([object[]])]

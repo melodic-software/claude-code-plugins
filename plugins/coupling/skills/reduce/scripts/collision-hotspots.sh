@@ -126,13 +126,13 @@ excluded=""
 while IFS= read -r path; do
   base="${path##*/}" hit=0
   for glob in "${BUMP_GLOBS[@]}"; do
-    # shellcheck disable=SC2053 # the right side is a glob by design
+    # shellcheck disable=SC2053 # false-positive: the right side is a glob
     [[ "$base" == $glob ]] && hit=1
   done
   for glob in "${excludes[@]}"; do
     target="$base"
     [[ "$glob" == */* ]] && target="$path"
-    # shellcheck disable=SC2053 # the right side is a glob by design
+    # shellcheck disable=SC2053 # false-positive: the right side is a glob
     [[ "$target" == $glob ]] && hit=1
   done
   ((hit)) && excluded+="$path"$'\n'

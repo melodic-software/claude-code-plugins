@@ -30,7 +30,6 @@ function repoFlagValue(host, repo) {
   return host && host.toLowerCase() !== "github.com" ? `${host.toLowerCase()}/${repo}` : repo;
 }
 
-/** @returns {{exit: number, result: object}} */
 export function publishPrArtifact({
   page,
   host = "github.com",

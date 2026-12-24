@@ -258,6 +258,7 @@ exec "$REAL_GIT" "\$@"
 SHIMEOF
 rc=0
 out="$(PATH="$UNMAPPED_SHIM:$PATH" bash "$BATCH" --apply --repo "$UNMAPPED_REPO" 2>&1)" || rc=$?
+assert_exit "an unmapped child exit still exits 0" 0 "$rc"
 assert_contains "unmapped child exit recorded blocked" "$out" "Outcome: blocked"
 assert_contains "unmapped child exit says the tree state is unverified" "$out" "tree state unverified"
 assert_contains "unmapped child exit prints the child output" "$out" "not a git repository"

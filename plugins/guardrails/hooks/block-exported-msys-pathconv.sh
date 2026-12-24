@@ -49,14 +49,7 @@ fi
 
 MAX_COMMAND_LEN=16384
 
-emit_tel() {
-  [[ -n "$start" ]] || return 0
-  hook::telemetry_enabled || return 0
-  local subject data
-  hook::extract_bash_subject_to subject "$TOOL_NAME" "$COMMAND"
-  hook::json_str_object_to data tool "$TOOL_NAME" subject "$subject" form "$2"
-  hook::emit_telemetry "block-exported-msys-pathconv" "PreToolUse" "$1" "$start" "$data" "${CLAUDE_PROJECT_DIR:-}"
-}
+emit_tel() { guard::emit_subject_tel block-exported-msys-pathconv "$@"; }
 
 block() {
   local form="$1"
@@ -68,7 +61,11 @@ block() {
 }
 
 if ((${#COMMAND} > MAX_COMMAND_LEN)); then
-  block "too-long"
+  _bemp_msg=""
+  guard::too_long_to _bemp_msg "$MAX_COMMAND_LEN"
+  printf '%s\n' "$_bemp_msg" >&2
+  emit_tel "blocked" "too-long"
+  exit 2
 fi
 
 unquote_token_to() {
@@ -89,8 +86,9 @@ token_basename_to() {
 contains_shell_word() {
   local s="$1" tok base
   local -a tokens=()
-  # Intentional word-split of the static matcher subject into tokens.
-  # shellcheck disable=SC2206
+  local -
+  set -f
+  # shellcheck disable=SC2206 # false-positive: the split into words is wanted and set -f stops file name expansion
   tokens=($s)
   for tok in "${tokens[@]}"; do
     unquote_token_to tok "$tok"
@@ -125,8 +123,9 @@ is_exported_suppressor() {
 leaks_into_child_shell() {
   local s="$1" tok base seen=0
   local -a tokens=()
-  # Intentional word-split of the static matcher subject into tokens.
-  # shellcheck disable=SC2206
+  local -
+  set -f
+  # shellcheck disable=SC2206 # false-positive: the split into words is wanted and set -f stops file name expansion
   tokens=($s)
   for tok in "${tokens[@]}"; do
     unquote_token_to tok "$tok"

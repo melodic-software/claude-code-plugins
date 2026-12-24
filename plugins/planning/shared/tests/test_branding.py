@@ -1,6 +1,4 @@
-# test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/lib/branding_helper.py plugins/planning/lib/view-settings.mjs plugins/planning/reference/html-tokens.css plugins/planning/shared/server.py plugins/planning/shared/web/app.css plugins/planning/shared/web/app.js plugins/planning/shared/web/app/*.js plugins/planning/shared/web/index.html plugins/planning/shared/web/proto-pin.js plugins/planning/surface/question_shape.py plugins/planning/surface/schema.py plugins/planning/lib/config-cascade.mjs plugins/planning/lib/view-registry.mjs plugins/planning/lib/yaml-subset.mjs
-"""Shared interview server branding integration tests."""
-
+# test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/lib/branding_helper.py plugins/planning/lib/view-settings.mjs plugins/planning/reference/html-tokens.css plugins/planning/shared/server.py plugins/planning/shared/web/app.css plugins/planning/shared/web/app.js plugins/planning/shared/web/app/*.js plugins/planning/shared/web/index.html plugins/planning/shared/web/proto-pin.js lib/ui-feedback/proto-pin.js plugins/planning/surface/question_shape.py plugins/planning/surface/schema.py plugins/planning/lib/config-cascade.mjs plugins/planning/lib/view-registry.mjs plugins/planning/lib/yaml-subset.mjs lib/claude_config_dir.py
 from __future__ import annotations
 
 import json
@@ -12,12 +10,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-_SHARED = str(Path(__file__).resolve().parents[1])
-if _SHARED not in sys.path:
+if (_SHARED := str(Path(__file__).resolve().parents[1])) not in sys.path:
     sys.path.insert(0, _SHARED)
 
-import server  # noqa: E402
-from support import call, tmpdir  # noqa: E402
+import server
+from support import call, tmpdir
 
 for _git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
     os.environ.pop(_git_var, None)
@@ -32,7 +29,7 @@ def init_branded_repo(
     root.mkdir(parents=True, exist_ok=True)
 
     def run_git(*args: str) -> None:
-        subprocess.run([git, "-C", str(root), *args], check=True)  # noqa: S603
+        subprocess.run([git, "-C", str(root), *args], check=True)
 
     run_git("init", "-q", "-b", "main")
     run_git("config", "user.email", "test@example.com")
@@ -178,10 +175,23 @@ class TestSharedServerBranding(unittest.TestCase):
 
     def test_proto_pin_is_generated_ui_feedback_harness_copy(self):
         pin_js = (server.WEB / "proto-pin.js").read_text(encoding="utf-8")
-        self.assertTrue(
-            pin_js.startswith("// GENERATED from lib/ui-feedback/proto-pin.js"),
-            pin_js.splitlines()[0] if pin_js else "",
+        lines = pin_js.splitlines(keepends=True)
+        if (
+            len(lines) >= 2
+            and "GENERATED from " in lines[0]
+            and "edit the canonical source" in lines[1]
+        ):
+            pin_js = "".join(lines[2:])
+        raw_root = Path(__file__).resolve().parents[4]
+        repo_root = (
+            raw_root.parents[1]
+            if raw_root.name == "test-root" and raw_root.parent.name == ".dist"
+            else raw_root
         )
+        canonical_js = (repo_root / "lib/ui-feedback/proto-pin.js").read_text(
+            encoding="utf-8"
+        )
+        self.assertEqual(pin_js, canonical_js)
         self.assertIn("#4433cc", pin_js)
         self.assertIn("#a99bff", pin_js)
 
@@ -246,6 +256,27 @@ class TestSharedServerBranding(unittest.TestCase):
                 managed_dir=managed_dir
             )
             self.assertEqual(json.loads(got_base), {"logo": {"label": "Managed Base"}})
+
+    def test_a_broken_settings_file_drops_the_option_and_is_named_in_a_notice(self):
+        base = tmpdir(self)
+        option = {"branding": json.dumps({"logo": {"label": "Managed Brand"}})}
+        good = {"pluginConfigs": {"planning@melodic-software": {"options": option}}}
+        (base / "managed-settings.json").write_text(json.dumps(good), encoding="utf-8")
+        user = base / "settings.json"
+        env = {"CLAUDE_CONFIG_DIR": str(base), "CLAUDE_PLUGIN_OPTION_BRANDING": ""}
+        helper = server._BRANDING_MOD
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.dict(helper.MANAGED_DIRS, {sys.platform: base}),
+        ):
+            self.assertIn("Managed Brand", helper.resolve_branding(base)["slot_html"])
+            for text in ("{", "[]", '{"pluginConfigs": {"planning": {"options": 1}}}'):
+                with self.subTest(text):
+                    user.write_text(text, encoding="utf-8")
+                    got = helper.resolve_branding(base)
+                    self.assertEqual(got["slot_html"], "")
+                    self.assertEqual(len(got["notices"]), 1, got["notices"])
+                    self.assertIn(str(user), got["notices"][0]["text"])
 
 
 if __name__ == "__main__":

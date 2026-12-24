@@ -1,54 +1,5 @@
 #!/usr/bin/env python3
-"""Rank files for a repo-wide comment pass: exposure times payload.
-
-The output is a READING ORDER, not evidence. A high rank says a file is worth
-looking at first; it never says a comment in it is wrong. The formula follows
-what the defect-prediction literature actually supports and avoids what it
-refutes:
-
-  exposure = 0.45 r(churn/size) + 0.30 r(fan-in) + 0.15 r(churn) + 0.10 r(owner diffusion)
-  payload  = r(residual comment volume)         comments beyond what size predicts
-  score    = exposure^0.65 * payload^0.35        multiplicative: needs both
-
-  r() is rank-normalization to [0,1]; every input here is power-law shaped,
-  so a z-score would be owned by a handful of outliers.
-
-Why these inputs: size-normalized churn is the one input with a hard result
-behind it (Nagappan & Ball 2005, absolute churn R2 0.05 vs relative 0.81);
-raw commit COUNT is deliberately not an input (Shrikanth & Menzies 2020 found
-it replicates only sporadically); fan-in beat complexity at finding the code
-developers call critical (Zimmermann & Nagappan 2008); owner diffusion is
-one of the two practitioner beliefs that replicated.
-
-Gates run before scoring, because a naive churn head is CHANGELOGs, manifests
-and CI config (Spinellis et al. 2026 put 53.6% of hotspots in administrative
-files; this repository reproduced that exactly): untracked, generated
-(.gitattributes linguist-generated), vendored, lockfiles, CI workflow and
-.claude trees, changelogs, files under the size floor, and bot-authored
-commits are all dropped first. Byte-identical files collapse to one row
-carrying an `instances` count, so a vendored copy kept in sync by a gate is
-one target, not eighteen.
-
-Optional drift column, bounded to the top N: how much older a file's comment
-lines are than its code lines by git blame author-time. A comment whose code
-has been rewritten under it is the highest-value candidate and no tool sells
-this signal. git blame is O(file x history), so it never runs repo-wide.
-
-Reading layers come from comment-census.py (scc, pygments). A shallow clone
-cannot rank by history: the run says so and ranks by fan-in and payload only.
-
-The administrative gate is the one gate a caller can lift. --allow-path GLOB
-(repeatable) ranks matching administrative paths; --override-exclusions ranks
-every administrative path, for a run whose HARD-exclusion posture is advisory.
-The other gates stay (an untracked, generated, or sub-floor file is not a target
-whatever the exclusions say).
-
-Usage: rank-comment-targets.py [--repo DIR] [--top N] [--window-months M]
-                               [--half-life-days D] [--min-lines L]
-                               [--drift-top K] [--allow-path GLOB]
-                               [--override-exclusions] [--json]
-Exit: 0 ranked; 1 not a git repository; 3 no reading layer; 2 usage.
-"""
+"""Rank files for a repo-wide comment pass: exposure times payload."""
 
 from __future__ import annotations
 
@@ -106,8 +57,13 @@ def _git_bin() -> str:
 
 
 def git(*args: str, input: str | None = None) -> str:
-    return subprocess.run(  # noqa: S603
-        [_git_bin(), *args], input=input, capture_output=True, text=True, check=False
+    return subprocess.run(  # noqa: S603  # false-positive: no shell, the program is git and only this file names its subcommands
+        [_git_bin(), *args],
+        input=input,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
     ).stdout
 
 
@@ -144,37 +100,29 @@ def generated_paths(paths: list[str]) -> set[str]:
     }
 
 
-def census_records() -> tuple[dict[str, dict], dict]:
-    if shutil.which("scc") is not None:
-        proc = subprocess.run(  # noqa: S603
-            [
-                sys.executable,
-                str(CENSUS),
-                ".",
-                "--json",
-                "--top",
-                "0",
-                "--layer",
-                "scc",
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if proc.returncode == 0:
-            rep = json.loads(proc.stdout)
-            if not rep["files"] or rep["sources"].get("lines") == "scc":
-                return {str(Path(r["path"])): r for r in rep["files"]}, rep["sources"]
-    proc = subprocess.run(  # noqa: S603
-        [sys.executable, str(CENSUS), ".", "--json", "--top", "0"],
+def _run_census(*extra: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(  # noqa: S603  # false-positive: no shell, sys.executable runs the census beside this file
+        [sys.executable, str(CENSUS), ".", "--json", "--top", "0", *extra],
         capture_output=True,
         text=True,
         check=False,
     )
-    if proc.returncode != 0:
-        print(proc.stderr, file=sys.stderr, end="")
-        raise SystemExit(proc.returncode)
-    rep = json.loads(proc.stdout)
+
+
+def census_records() -> tuple[dict[str, dict], dict]:
+    rep = None
+    if shutil.which("scc") is not None:
+        proc = _run_census("--layer", "scc")
+        if proc.returncode == 0:
+            rep = json.loads(proc.stdout)
+            if rep["files"] and rep["sources"].get("lines") != "scc":
+                rep = None
+    if rep is None:
+        proc = _run_census()
+        if proc.returncode != 0:
+            print(proc.stderr, file=sys.stderr, end="")
+            raise SystemExit(proc.returncode)
+        rep = json.loads(proc.stdout)
     return {str(Path(r["path"])): r for r in rep["files"]}, rep["sources"]
 
 
@@ -186,16 +134,14 @@ def _parse_numstat(
     authors: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
     w = 0.0
     author = ""
-    skip = False
     ln2 = math.log(2)
     for line in log.splitlines():
         if line.startswith("@"):
             ct, _, author = line[1:].partition("\t")
-            skip = bool(BOT.search(author))
             age_days = max(0.0, (now - float(ct)) / 86400)
             w = math.exp(-ln2 * age_days / half_life_days)
             continue
-        if skip or not line.strip():
+        if not line.strip():
             continue
         parts = line.split("\t")
         if len(parts) != 3 or parts[0] == "-":
@@ -249,8 +195,9 @@ def churn_inputs(
     if not revs:
         return {}, {}, {}
 
-    base_cmd = [
-        _git_bin(),
+    base_args = [
+        "-c",
+        "core.quotePath=false",
         "diff-tree",
         "-r",
         "--stdin",
@@ -262,16 +209,10 @@ def churn_inputs(
         "--pretty=format:@%ct\t%aN",
     ]
     if pathspecs:
-        base_cmd.extend(["--", *pathspecs])
+        base_args.extend(["--", *pathspecs])
 
     def run_slice(commit_slice: list[str]) -> str:
-        return subprocess.run(  # noqa: S603
-            base_cmd,
-            input="\n".join(commit_slice) + "\n",
-            capture_output=True,
-            text=True,
-            check=False,
-        ).stdout
+        return git(*base_args, input="\n".join(commit_slice) + "\n")
 
     if len(revs) <= 200:
         return _parse_numstat(run_slice(revs), half_life_days, now)
@@ -305,6 +246,24 @@ def _match_dotted(
             out[sub] += 1
 
 
+def _git_grep_words(*pattern: str, input: str | None = None) -> list[str]:
+    return git(
+        "-c",
+        "color.ui=false",
+        "-c",
+        "color.grep=false",
+        "grep",
+        "-I",
+        "-o",
+        "-z",
+        "-w",
+        *pattern,
+        "--",
+        *FAN_IN_GLOBS,
+        input=input,
+    ).splitlines()
+
+
 def _grep_fan_in_tokens(exts: set[str], fixed: set[str]) -> list[str]:
     branches: list[str] = []
     if exts:
@@ -315,35 +274,11 @@ def _grep_fan_in_tokens(exts: set[str], fixed: set[str]) -> list[str]:
     if not branches:
         return []
     pattern = "(" + "|".join(branches) + ")" if len(branches) > 1 else branches[0]
-    proc = subprocess.run(  # noqa: S603
-        [
-            _git_bin(),
-            "-c",
-            "color.ui=false",
-            "-c",
-            "color.grep=false",
-            "grep",
-            "-I",
-            "-o",
-            "-z",
-            "-w",
-            "-E",
-            pattern,
-            "--",
-            *FAN_IN_GLOBS,
-        ],
-        capture_output=True,
-        text=True,
-        errors="replace",
-        check=False,
-    )
-    return proc.stdout.splitlines()
+    return _git_grep_words("-E", pattern)
 
 
 def fan_in(
-    paths: list[str],
-    *,
-    prefetched: tuple[set[str], set[str], list[str]] | None = None,
+    paths: list[str], prefetched: tuple[set[str], set[str], list[str]]
 ) -> dict[str, int]:
     names = sorted({Path(p).name for p in paths})
     if not names:
@@ -356,16 +291,10 @@ def fan_in(
     ere_fixed = {n for n in fixed_names if "." not in n and n[0].isalnum()}
     other_fixed = fixed_names - ere_fixed
 
-    lines: list[str] = []
-    if prefetched is not None:
-        prefetched_exts, prefetched_fixed, prefetched_lines = prefetched
-        lines.extend(prefetched_lines)
-        missing_exts = needed_exts - prefetched_exts
-        missing_fixed = ere_fixed - prefetched_fixed
-        if missing_exts or missing_fixed:
-            lines.extend(_grep_fan_in_tokens(missing_exts, missing_fixed))
-    elif needed_exts or ere_fixed:
-        lines = _grep_fan_in_tokens(needed_exts, ere_fixed)
+    prefetched_exts, prefetched_fixed, prefetched_lines = prefetched
+    lines = prefetched_lines + _grep_fan_in_tokens(
+        needed_exts - prefetched_exts, ere_fixed - prefetched_fixed
+    )
 
     counts: Counter[str] = Counter()
     for line in lines:
@@ -379,31 +308,8 @@ def fan_in(
             counts[tok] += 1
 
     if other_fixed:
-        proc = subprocess.run(  # noqa: S603
-            [
-                _git_bin(),
-                "-c",
-                "color.ui=false",
-                "-c",
-                "color.grep=false",
-                "grep",
-                "-I",
-                "-o",
-                "-z",
-                "-w",
-                "-F",
-                "-f",
-                "-",
-                "--",
-                *FAN_IN_GLOBS,
-            ],
-            input="\n".join(sorted(other_fixed)) + "\n",
-            capture_output=True,
-            text=True,
-            errors="replace",
-            check=False,
-        )
-        for line in proc.stdout.splitlines():
+        fixed_input = "\n".join(sorted(other_fixed)) + "\n"
+        for line in _git_grep_words("-F", "-f", "-", input=fixed_input):
             path, sep, tok = line.partition("\0")
             if sep and tok != self_name_by_posix.get(path):
                 counts[tok] += 1
@@ -413,7 +319,6 @@ def fan_in(
 
 @cache
 def _census():
-    """Load comment-census once so drift lines match the census."""
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("_comment_census", CENSUS)
@@ -444,7 +349,7 @@ def comment_line_numbers(path: str) -> set[int]:
         return set()
     for tok, text in stream:
         if census.is_comment_token(tok) and text.strip():
-            out.update(range(line, line + text.count("\n") + 1))
+            out.update(range(line, line + text.rstrip("\n").count("\n") + 1))
         line += text.count("\n")
     return out
 
@@ -470,9 +375,9 @@ def drift_days(path: str) -> float | None:
 def admin_gate_lifted(path: str, allow: list[str], lift_all: bool) -> bool:
     if lift_all:
         return True
-    posix = path.replace(os.sep, "/").lstrip("./")
+    posix = path.replace(os.sep, "/")
     for raw in allow:
-        pat = raw.replace(os.sep, "/").lstrip("./")
+        pat = re.sub(r"^(?:\./|/)+", "", raw.replace(os.sep, "/"))
         if posix == pat or fnmatch.fnmatch(posix, pat):
             return True
         if pat.endswith("/**") and (posix == pat[:-3] or posix.startswith(pat[:-2])):
@@ -663,13 +568,8 @@ def _score_inputs(
 
 def _attach_drift(top: list[dict[str, Any]], drift_top: int) -> None:
     drift_rows = top[:drift_top]
-    if len(drift_rows) <= 1:
-        for row in drift_rows:
-            d = drift_days(row["path"])
-            row["comment_age_vs_code_days"] = None if d is None else round(d, 1)
-    else:
-        with ThreadPoolExecutor(max_workers=min(8, len(drift_rows))) as pool:
-            drifts = list(pool.map(drift_days, [r["path"] for r in drift_rows]))
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        drifts = pool.map(drift_days, [r["path"] for r in drift_rows])
         for row, d in zip(drift_rows, drifts, strict=True):
             row["comment_age_vs_code_days"] = None if d is None else round(d, 1)
 
@@ -710,13 +610,18 @@ def _print_table(
 
 def _run_in_repo(args: argparse.Namespace) -> int:
     if (
-        subprocess.run(  # noqa: S603
+        subprocess.run(  # noqa: S603  # false-positive: no shell, the arguments are fixed and the program is git
             [_git_bin(), "rev-parse", "--is-inside-work-tree"],
             capture_output=True,
             check=False,
         ).returncode
         != 0
     ):
+        print(
+            f"rank-comment-targets: {Path.cwd()} is not in a git repository: run it "
+            "from the repository to rank, or name that repository with --repo",
+            file=sys.stderr,
+        )
         return EXIT_NOT_GIT
 
     shallow = git("rev-parse", "--is-shallow-repository").strip() == "true"
@@ -744,9 +649,7 @@ def _run_in_repo(args: argparse.Namespace) -> int:
             args.override_exclusions,
             args.min_lines,
         )
-        fin = fan_in(
-            rows, prefetched=(prefetch_exts, prefetch_fixed, grep_fut.result())
-        )
+        fin = fan_in(rows, (prefetch_exts, prefetch_fixed, grep_fut.result()))
         weighted, raw, authors = (
             ({}, {}, {}) if churn_fut is None else churn_fut.result()
         )

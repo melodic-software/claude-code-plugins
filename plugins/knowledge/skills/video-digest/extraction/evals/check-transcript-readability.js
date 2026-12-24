@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-/**
- * Host verify script: transcript readability — size and repetition guards.
- *
- * Usage: node evals/check-transcript-readability.js <transcript.txt> [--max-bytes N]
- */
 
 import fs from "node:fs";
 

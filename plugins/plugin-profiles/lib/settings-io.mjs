@@ -13,7 +13,6 @@ const KEYS = ["enabledPlugins", "skillOverrides", "env"];
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 export const hashOf = (text) => (text === null ? ABSENT : createHash("sha256").update(text).digest("hex"));
 
-/** local is the folder file lib/folder-file.mjs resolves; earlier is the folder's own file when that differs, which Claude Code still reads below local; project is null when it is the user file, as in the home folder. */
 export function settingsPaths({ configDir, projectDir, home }) {
   const local = folderLevel(projectDir, home ? { home } : {}).file;
   const own = join(projectDir, ".claude", "settings.local.json");
@@ -55,7 +54,6 @@ export function readSettings(path) {
 
 const layerOf = (doc) => ({ enabledPlugins: { ...doc.enabledPlugins }, skillOverrides: { ...doc.skillOverrides } });
 
-/** The plugin and skill entries of each level; local holds earlier's entries with local's over them. */
 export function readLayers({ paths, managedFiles }) {
   const managed = { enabledPlugins: {}, skillOverrides: {} };
   for (const file of managedFiles) {

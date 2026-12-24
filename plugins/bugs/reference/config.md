@@ -83,7 +83,7 @@ model should see when `/bugs:scan` or `/bugs:write` loads. Layers concatenate in
 the bundled gotchas. Each line records a failure the model actually hit in this repository, the
 same failure-driven rule the bundled gotchas follow. Generalizable lines belong in the shipped
 skill via an issue to this marketplace; see
-[`docs/contracts/config-cascade/consumer-gotchas.md`](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/config-cascade/consumer-gotchas.md).
+[`lib/references/config-cascade-consumer-gotchas.md`](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/config-cascade-consumer-gotchas.md).
 
 ## Filing posture
 

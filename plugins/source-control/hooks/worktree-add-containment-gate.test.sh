@@ -12,19 +12,19 @@ source "$SCRIPT_DIR/../scripts/test-helpers.sh"
 command -v git >/dev/null 2>&1 || skip_suite "git not available"
 command -v jq >/dev/null 2>&1 || skip_suite "jq not available (the hook itself fails open without it)"
 
-TEST_TMPDIR="$(native_mktemp_dir)"
-UNRELATED="$(mktemp -d)"
+TEST_TMPDIR="$(native_mktemp_dir)" || exit 2
+UNRELATED="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR" "$UNRELATED"' EXIT
 [[ "$TEST_TMPDIR" != *[[:space:]]* ]] || skip_suite "temp root contains whitespace; fixture commands interpolate paths unquoted"
 
 mkrepo() {
   local repo
-  repo="$(mktemp -d "$TEST_TMPDIR/repoXXXXXX")"
+  repo="$(mktemp -d "$TEST_TMPDIR/repoXXXXXX")" || exit 2
   git -C "$repo" init -q -b main >/dev/null 2>&1
   printf '%s' "$repo"
 }
 
-REPO="$(mkrepo)"
+REPO="$(mkrepo)" || exit 2
 EXT="$TEST_TMPDIR/external"
 mkdir -p "$EXT"
 
@@ -103,13 +103,19 @@ assert_block "env -C <repo> wrapper chdir composes into the base" "$UNRELATED" \
 assert_block "a later && segment is still judged" "$REPO" \
   "git status && git worktree add wt-seg"
 
-# shellcheck disable=SC2016  # unexpanded expansions ARE the fixture
+assert_allow "a zsh glob before an external target passes" "$REPO" \
+  "ls *(N); git worktree add $EXT/wt-zsh"
+assert_block "a zsh glob before a target inside the repo still blocks" "$REPO" \
+  "ls *(N); git worktree add $REPO/wt-zsh"
+assert_block "a worktree add inside a zsh expansion still blocks" "$REPO" \
+  "echo \${(f)\$(git worktree add $REPO/wt-zsh)}"
+assert_block "a zsh-only word as the target is refused" "$REPO" \
+  'git worktree add ${=WT}'
+
 assert_allow "a \$VAR target is dynamic — allow" "$REPO" \
   'git worktree add $WT_DIR/wt'
-# shellcheck disable=SC2016
 assert_allow "a command-substitution target is dynamic — allow" "$REPO" \
   'git worktree add $(mktemp -d)/wt'
-# shellcheck disable=SC2016
 assert_allow "a dynamic -C value poisons the base — allow" "$REPO" \
   'git -C $SOMEWHERE worktree add wt'
 assert_allow "a segment after cd is unjudgeable — allow" "$REPO" \
@@ -135,7 +141,7 @@ assert_not_contains "the block message does not offer the model its kill switch"
 assert_contains "with nothing configured, the remedy is the git config key" "$ERR" \
   "git config --global worktreeroot.path"
 
-KEYREPO="$(mkrepo)"
+KEYREPO="$(mkrepo)" || exit 2
 git -C "$KEYREPO" config worktreeroot.path "$TEST_TMPDIR/key-root"
 run "$KEYREPO" "git worktree add $KEYREPO/wt-keyed"
 assert_exit "a keyed repo still blocks the nested target" 2 "$RC"
@@ -152,7 +158,7 @@ assert_contains "the key outranks the plugin option in the message" "$ERR" \
 assert_not_contains "the outranked option root is not the named remedy" "$ERR" \
   "$TEST_TMPDIR/option-root"
 
-LEGACYREPO="$(mkrepo)"
+LEGACYREPO="$(mkrepo)" || exit 2
 git -C "$LEGACYREPO" config melodic.worktreeroot "$TEST_TMPDIR/legacy-root"
 run "$LEGACYREPO" "git worktree add $LEGACYREPO/wt-legacy"
 assert_exit "a retired-alias repo still blocks the nested target" 2 "$RC"
@@ -165,7 +171,7 @@ legacy_left_rc=0
 git -C "$LEGACYREPO" config --get melodic.worktreeroot >/dev/null 2>&1 || legacy_left_rc=$?
 assert_exit "the containment gate unset the retired alias" 1 "$legacy_left_rc"
 
-EMPTYLAST="$(mkrepo)"
+EMPTYLAST="$(mkrepo)" || exit 2
 git -C "$EMPTYLAST" config --add worktreeroot.path "$TEST_TMPDIR/first-root"
 git -C "$EMPTYLAST" config --add worktreeroot.path ""
 run "$EMPTYLAST" "git worktree add $EMPTYLAST/wt-empty-last" \
@@ -176,7 +182,6 @@ assert_not_contains "an empty last worktreeroot value is not the preceding path"
 assert_contains "an empty last worktreeroot value falls through to the plugin option" \
   "$ERR" "$TEST_TMPDIR/option-root"
 
-# shellcheck disable=SC2016
 run "$REPO" "git worktree add $REPO/wt-token" \
   CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT='${user_config.worktree_root}'
 assert_exit "an unexpanded option placeholder still blocks" 2 "$RC"

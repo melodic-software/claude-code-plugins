@@ -4,7 +4,6 @@ set -u
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/clean-common.sh
 source "$SCRIPT_DIR/lib/clean-common.sh"
-# clean-common.sh re-sources this; preflight reads CLEAN_FIND_EXCLUDE_GIT directly.
 # shellcheck source=lib/cleanup-paths.sh
 source "$SCRIPT_DIR/lib/cleanup-paths.sh"
 

@@ -1,13 +1,4 @@
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/*.py
-"""The bounded retry of a read in `babysit_gh._send`.
-
-Expected values come from the outage posture's element 1 in
-docs/conventions/pr-pipeline/README.md ("Each call gets at most 3 attempts",
-"capped exponential backoff with full jitter", "Non-idempotent writes are never
-retried"). The stderr shapes are the ones the pr-merge job logged:
-`gh: Server Error (HTTP 502)` and `gh: HTTP 502`. A subcommand's shape is
-go-gh's `HTTPError.Error()`, `HTTP %d: %s (%s)` (cli/go-gh pkg/api/errors.go).
-"""
 
 from __future__ import annotations
 
@@ -45,9 +36,6 @@ def head(status: int, **headers: str) -> str:
 
 
 class RetryCase(unittest.TestCase):
-    """gh is faked at `babysit_gh.run_command`; each answer is consumed in
-    order, `sent` is every argv that reached it and `waits` every sleep."""
-
     def setUp(self) -> None:
         gh.reset_rate_guard()
         gh.reset_gh_call_counts()
@@ -260,8 +248,6 @@ class TheAttemptsAreBounded(RetryCase):
 
 
 class TheProcessHasTenRetriesToSpend(RetryCase):
-    """One process sends at most ten retries, across all of its reads."""
-
     def spend(self, retries: int) -> None:
         for _ in range(retries):
             self.bad_gateway()
@@ -428,7 +414,7 @@ class EveryAttemptPassesTheGuards(RetryCase):
         self.answer(1, head(502, **low) + "{}", BAD_GATEWAY)
         with (
             mock.patch.dict(os.environ, {gh.READ_FLOOR_STOP_ENV: "1"}),
-            self.assertRaises(gh.ReadsFloored),
+            self.assertRaises(gh.ReadsFlooredError),
         ):
             gh.gh_capture(READ)
         self.assertEqual(len(self.sent), 1)
@@ -455,9 +441,6 @@ class EveryAttemptPassesTheGuards(RetryCase):
 
 
 class AnOuterRetryDoesNotMultiply(RetryCase):
-    """`verify_evidence.Reader` reads a listing again after each of
-    `LISTING_WAITS`, so each of its reads goes out once."""
-
     def reader(self) -> verify_evidence.Reader:
         return verify_evidence.Reader("o/r", "main")
 
@@ -532,8 +515,6 @@ class AnOuterRetryDoesNotMultiply(RetryCase):
     def carried_run_state(
         self, carried_head: str, live: dict[str, Any], *later: str
     ) -> str:
-        """`_run_state` for a carried record whose compare answers 502 on all
-        three attempts, then `live` for the run read, then each of `later`."""
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         cache = {"BABYSIT_RUN_CACHE": str(pathlib.Path(temp.name, "run.json"))}

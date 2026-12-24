@@ -40,11 +40,6 @@ def sources_of(*entries: SourceEntry, **limits) -> transcript_sources.Sources:
 
 
 def add_bulk_session(config: Path, mib: int) -> None:
-    """A session after the fixture's two whose one record is `mib` MiB of empty JSON lists.
-
-    Each three-byte `[],` parses to a list object of about 64 bytes, so a small file grows the
-    reader by some twenty times its size within one record.
-    """
     blob = "[" + ",".join(["[]"] * (mib * MIB // 3)) + "]"
     record = '{"type": "fixture-bulk", "blob": ' + blob + "}"
     (config / "projects" / "-work-repo" / "sess-z-bulk.jsonl").write_text(
@@ -53,7 +48,6 @@ def add_bulk_session(config: Path, mib: int) -> None:
 
 
 def baseline_peak(config: Path, tmp_path: Path) -> int:
-    """The reader's peak resident memory over the fixture's two sessions, from a first run's diagnostics."""
     result, _ = collect(sources_of(entry(config, None)), tmp_path)
     peak = source_diag(diagnostics(result), "host-a-wsl")["peak_rss"]
     assert isinstance(peak, int) and peak > 0
@@ -92,8 +86,6 @@ def source_diag(record: dict, name: str) -> dict:
 
 
 class _SameSecondClock:
-    """`time` for transcript_run with `time()` stepping 1 ms at a time inside one wall-clock second."""
-
     def __init__(self) -> None:
         self.now = 1_790_000_000.1
 

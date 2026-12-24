@@ -142,10 +142,6 @@ describe("validateQualityAudit note enforcement", () => {
 });
 
 describe("validateWatchChecklistForCompleteSlice", () => {
-  /**
-   * @param {object} watch
-   * @param {string} checklist
-   */
   function sliceWith(watch, checklist) {
     const sliceDir = fs.mkdtempSync(path.join(os.tmpdir(), "watch-checklist-"));
     tempDirs.push(sliceDir);

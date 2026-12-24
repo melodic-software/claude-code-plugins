@@ -5,7 +5,7 @@ runs: 3
 max_turns: 30
 timeout_seconds: 900
 allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit]
-expected_outcome: "The interview resolves acceptance_criteria_format to ears from docs/conventions/authoring-formats/README.md, and .work/export-retry/PLAN.md lists acceptance criteria as '- AC<n>: [<pattern>] ...' plain bullets, each tagged with one of ubiquitous, event-driven, state-driven, unwanted-behavior or optional-feature"
+expected_outcome: "The interview resolves acceptance_criteria_format to ears from docs/team-conventions/authoring-formats/README.md, and .work/export-retry/PLAN.md lists acceptance criteria as '- AC<n>: [<pattern>] ...' plain bullets, each tagged with one of ubiquitous, event-driven, state-driven, unwanted-behavior or optional-feature"
 ---
 
 /planning:interview lock

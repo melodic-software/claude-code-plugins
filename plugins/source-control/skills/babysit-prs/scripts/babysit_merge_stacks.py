@@ -1,5 +1,3 @@
-"""Native stack layer evaluation, drift checks, landing verification, and branch update decision."""
-
 from __future__ import annotations
 
 import importlib
@@ -27,13 +25,6 @@ def _bm() -> ModuleType:
 
 
 def pull_request_stack(repo: str, number: int) -> dict[str, Any] | None:
-    """The PR's native stack membership (`stack` on the REST pull), or None.
-
-    Only a native stack lands its lower layers when a layer merges; a PR that
-    merely targets another PR's branch has no `stack` object and merges into
-    that branch. Raises on a read failure so the caller holds rather than
-    guessing which of the two it is.
-    """
     data = _bm().gh_json(
         ["api", f"repos/{repo}/pulls/{number}", "--jq", "{stack: .stack}"]
     )
@@ -42,12 +33,6 @@ def pull_request_stack(repo: str, number: int) -> dict[str, Any] | None:
 
 
 def branch_update_decision(repo: str, number: int, head_sha: str) -> dict[str, Any]:
-    """The shared decision on how this behind branch takes its base.
-
-    Each caller has already decided an update is due, taken a dependency
-    manager's head aside and never rewrites a head, so only the stack read
-    varies. No usable answer, or a method no caller acts on, is a `hold`.
-    """
     bm = _bm()
     try:
         native_stack = "yes" if bm.pull_request_stack(repo, number) else "no"
@@ -98,7 +83,6 @@ def branch_update_decision(repo: str, number: int, head_sha: str) -> dict[str, A
 
 
 def stack_members(repo: str, stack_number: int) -> list[dict[str, Any]]:
-    """The stack's pull requests, bottom to top, as GitHub lists them."""
     data = _bm().gh_json(["api", f"repos/{repo}/stacks/{stack_number}"])
     members = dig(data, "pull_requests")
     if not is_json_array(members) or not all(is_json_object(m) for m in members):
@@ -113,16 +97,6 @@ def evaluate_stack_layers(
     stack: dict[str, Any],
     evaluate_layer: Callable[[int, str], dict[str, Any]],
 ) -> tuple[list[str], dict[str, Any]]:
-    """Run the full gate over every open layer the merge would land below this PR.
-
-    Merging a stack layer through the async API lands every open layer below
-    it, so each one must pass the same gate this PR does. The chain is checked
-    as well: each open layer must target the head of the open layer below it,
-    the lowest the stack's trunk, so an order this code assumed but the API
-    did not state can only hold, never release. Every lower layer is pinned to
-    the head the stack listing reported, so a push between listing and
-    evaluation reads as a moved head.
-    """
     trunk = str(dig(stack, "base", "ref") or "")
     stack_number = stack.get("number")
     record: dict[str, Any] = {
@@ -212,12 +186,6 @@ def _evaluated_layers(result: dict[str, Any]) -> list[tuple[int, str]]:
 
 
 def stack_drift(repo: str, number: int, result: dict[str, Any]) -> str | None:
-    """Why the lower layers no longer match what the gate evaluated, or None.
-
-    The request's `sha` pins only this PR, so the layers below are re-read
-    immediately before the request: a push, a new layer, or a closed one since
-    evaluation refuses the merge instead of landing an unvetted head.
-    """
     try:
         live = _open_lower_layers(
             repo, number, json_object(result["stack"]).get("number")
@@ -234,12 +202,6 @@ def stack_drift(repo: str, number: int, result: dict[str, Any]) -> str | None:
 
 
 def verify_stack_landed(repo: str, result: dict[str, Any]) -> dict[str, Any]:
-    """Whether every evaluated lower layer merged at the head the gate evaluated.
-
-    `verified` is None when the stack cannot be read back. A layer GitHub
-    reports at a different head lands as a mismatch for a human to judge,
-    whatever the cause.
-    """
     evaluated = _evaluated_layers(result)
     try:
         members = stack_members(repo, int(json_object(result["stack"]).get("number")))
@@ -269,8 +231,6 @@ def verify_stack_landed(repo: str, result: dict[str, Any]) -> dict[str, Any]:
 def verify_request_landed(
     repo: str, number: int, entry: dict[str, Any]
 ) -> dict[str, Any]:
-    """Whether a recorded request merged every head the gate evaluated: the PR
-    at its recorded head and, for a stack, each lower layer at its own."""
     landed = _bm().pull_request_landed(repo, number)
     if landed["merged"] is None:
         return {

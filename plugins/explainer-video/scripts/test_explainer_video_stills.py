@@ -1,8 +1,4 @@
 # test-scope: plugins/explainer-video/vendor/gitleaks/gitleaks-rules.json
-"""stills.py end to end on fixtures/storyboard.json. The refusals need only the standard library; the renders need
-ffmpeg, ffprobe and Playwright for Python with its Chromium, and skip without them unless
-EXPLAINER_VIDEO_REQUIRE_DEPS=1 or MEDIA_RENDER_REQUIRE_DEPS=1, which fails instead."""
-
 import contextlib
 import hashlib
 import importlib.util
@@ -35,15 +31,12 @@ REQUIRE = "1" in (
 
 
 def run(*args):
-    return subprocess.run(  # noqa: S603
+    return subprocess.run(
         [sys.executable, str(STILLS), *map(str, args)], capture_output=True, text=True
     )
 
 
 def run_1080p(*args):
-    """stills.py's main in this process with frames captured at scale 1, 1920x1080 (the min_height floor) instead of
-    3840x2160: the encode and the SSIM check, most of a render's time, handle a quarter of the pixels. Pagination and
-    the fit check work in CSS pixels, which scale does not change. Only the narrated render asserts 4K."""
     import stills
 
     out, err = io.StringIO(), io.StringIO()
@@ -57,8 +50,6 @@ def run_1080p(*args):
 
 
 def board_of(folder, ids, extra=()):
-    """storyboard.json in folder holding only the fixture moments named in ids, then extra: a shorter video, so a
-    render that checks structure and not the full fixture encodes fewer frames."""
     data = json.loads(BOARD.read_text(encoding="utf-8"))
     data["moments"] = [m for m in data["moments"] if m["id"] in ids] + list(extra)
     folder.mkdir(exist_ok=True)
@@ -68,7 +59,7 @@ def board_of(folder, ids, extra=()):
 
 def streams(video):
     ffprobe_bin = shutil.which("ffprobe") or "ffprobe"
-    out = subprocess.run(  # noqa: S603
+    out = subprocess.run(
         [
             ffprobe_bin,
             "-v",
@@ -87,7 +78,7 @@ def streams(video):
 
 
 def ffmpeg(*args: object) -> bytes:
-    return subprocess.run(  # noqa: S603
+    return subprocess.run(
         [shutil.which("ffmpeg") or "ffmpeg", "-v", "error", *map(str, args)],
         stdout=subprocess.PIPE,
         check=True,
@@ -108,7 +99,6 @@ def screenshot_moment(
 
 
 def tone_narration(folder, script):
-    """narrate.py's output shape for script, over a tone: words 0.35 s apart, paragraphs 0.6 s apart."""
     folder.mkdir()
     words, t = [], 0.2
     for para in [p.split() for p in script.split("\n\n") if p.split()]:
@@ -138,8 +128,6 @@ def tone_narration(folder, script):
 
 
 def srt_cues(path):
-    """[(start s, end s, text)] from an SRT file."""
-
     def seconds(stamp):
         h, m, rest = stamp.split(":")
         return int(h) * 3600 + int(m) * 60 + float(rest.replace(",", "."))
@@ -479,8 +467,6 @@ class Renders(unittest.TestCase):
         self.assertNotEqual(shots[0]["sidecar"], shots[1]["sidecar"])
 
     def list_board(self, folder, follow=False):
-        """One also-changed moment of LONG_LIST long paths with a short paragraph; follow adds a narrated moment
-        after it, whose frames and captions must move by the list's padding."""
         files = [
             {
                 "path": f"plugins/example/scripts/a-long-directory-name/entry-{i:02d}/case.json",
@@ -612,8 +598,6 @@ class Renders(unittest.TestCase):
     def test_a_frame_that_overflows_or_is_held_under_its_reading_minimum_fails_the_render(
         self,
     ):
-        """One cheap render covers both checks: with pagination and the hold minimums both switched off, the
-        list lands on one frame too small for it, held only as long as its paragraph."""
         import stills
 
         out = self.dir / "forced"

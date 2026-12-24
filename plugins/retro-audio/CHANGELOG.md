@@ -3,6 +3,16 @@
 All notable changes to the `retro-audio` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.2.38] - 2026-12-24
+
+### Changed
+
+- `sfx.py` and `mml.py` exit 2 with a message when `--rate` is below 1.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
 ## [0.2.37] - 2026-12-23
 
 ### Changed

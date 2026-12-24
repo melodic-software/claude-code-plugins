@@ -225,11 +225,11 @@ def _validate_shape3_chain(
                     CheckKind.POINTER,
                 )
                 held = ctx.pred
-        _check_carry_3(doc, f, hop_ctx(pred=held, report=report))
+        _check_carry_3(doc, f, held, hop_ctx(report=report))
         _check_hop_path(f, ctx.pred, start)
-    archive_ctx = hop_ctx(pred=ctx.pred, report=report)
-    _check_retire_pointers(doc, f, archive_ctx)
-    _check_prior_rows_3(doc, f, ctx.previous, archive_ctx)
+    archive_ctx = hop_ctx(report=report)
+    _check_retire_pointers(doc, f, ctx.pred, archive_ctx)
+    _check_prior_rows_3(doc, f, ctx.previous, ctx.pred, archive_ctx)
     return rel
 
 

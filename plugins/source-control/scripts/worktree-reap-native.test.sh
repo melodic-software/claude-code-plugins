@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# test-scope: plugins/source-control/scripts/worktree-reap.sh plugins/source-control/scripts/lib/worktree-cleanup-ops.sh plugins/source-control/scripts/lib/worktree-recovery-unregistered.sh
+# test-scope: plugins/source-control/lefthook/lib/automation-conventions-query.jq
+# test-scope: plugins/source-control/scripts/worktree-reap.sh plugins/source-control/scripts/worktree-reap-engine.sh plugins/source-control/scripts/worktree-reap-plugin-records.sh plugins/source-control/scripts/lib/*
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
@@ -48,14 +49,9 @@ win_held_case() {
   assert_dir_exists "native Windows ($what): the held worktree stays on disk" "$root/wt"
 }
 if $is_windows; then
-  # The holders read the worktree path from the environment, so their command lines do not name it.
-  # shellcheck disable=SC2016 # PowerShell variables, not shell expansions
   win_held_case win-cwd "current directory at the worktree root" '[IO.Directory]::SetCurrentDirectory($env:HOLD_WT)'
-  # shellcheck disable=SC2016
   win_held_case win-cwd-sub "current directory in a subdirectory" \
     '[IO.Directory]::SetCurrentDirectory((Join-Path $env:HOLD_WT "sub"))'
-  # The open handle can fail the recovery write before the rename; either step keeps the worktree.
-  # shellcheck disable=SC2016
   win_held_case win-handle "an open file handle" \
     '$held = [IO.File]::Open((Join-Path $env:HOLD_WT "README.md"), "Open", "Read", "ReadWrite")' \
     "keep recovery-failed kept"
@@ -76,6 +72,12 @@ if $is_windows; then
   reap_env bash "$REAP" --root "$TEST_TMPDIR/root-win-free" --no-log --no-pr-proof >/dev/null 2>&1
   assert_eq "native Windows: a landed worktree no process holds is removed" "remove landed removed" \
     "$(row "$(latest_run)" /root-win-free/wt)"
+
+  landed_root root-win-no-proc >/dev/null
+  mkdir -p "$TEST_TMPDIR/proc-empty"
+  reap_env env WORKTREE_REAP_PROC_ROOT="$TEST_TMPDIR/proc-empty" bash "$REAP" --root "$TEST_TMPDIR/root-win-no-proc" --no-log --no-pr-proof >/dev/null 2>&1
+  assert_eq "native Windows: an empty process list keeps the worktree" "keep process-scan kept" \
+    "$(row "$(latest_run)" /root-win-no-proc/wt)"
 fi
 assert_contains "--help keeps 'Windows bash', which the provisioning Windows runner checks before it runs the reap" "$(bash "$REAP" --help 2>&1)" "Windows bash"
 

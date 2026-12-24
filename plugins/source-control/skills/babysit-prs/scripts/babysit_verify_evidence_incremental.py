@@ -1,5 +1,3 @@
-"""Incremental artifact listing and near-expiry verification mixin for Reader."""
-
 from __future__ import annotations
 
 import importlib
@@ -123,10 +121,6 @@ class _ReaderIncrementalMixin:
         deadline: float,
         stage: str,
     ) -> list[dict[str, Any]] | _CountMissed | None:
-        """Every repository artifact, as the base (`_incremental_base`) and
-        the newest pages read now show them; when the pages read but the
-        result does not hold the live count, `COUNT_MISSED` for fewer and
-        `COUNT_OVER` for more; else None."""
         ve = _ve()
         self._page_transient = self._near_expiry_spent = False
         spent = (self._near_expiry_reads, self._artifact_reads)
@@ -295,10 +289,6 @@ class _ReaderIncrementalMixin:
         server_now: datetime,
         deadline: float,
     ) -> tuple[list[dict[str, Any]], int, str | None] | None:
-        """`listing` with the ids around its entries from `start` on that
-        expire within `EARLY_DELETION_LEAD` of `server_now` decided by the
-        pages that hold them now, the pages read, and None when every such
-        entry was decided, else why not."""
         groups = self._near_expiry_groups(listing, start, server_now)
         decided: dict[int, dict[str, Any]] = {}
         spans: list[tuple[int, int]] = []
@@ -325,8 +315,6 @@ class _ReaderIncrementalMixin:
     def _near_expiry_out_of_time(
         self, deadline: float | None, stage: str, reads: int
     ) -> bool:
-        """Whether a whole listing or top-up page that failed did so for want
-        of time after this listing's near-expiry reads began."""
         if (
             deadline is None
             or deadline - _ve()._listing_clock() > 0
@@ -343,8 +331,6 @@ class _ReaderIncrementalMixin:
         return True
 
     def _artifact_gone(self, artifact_id: int, deadline: float) -> bool | None:
-        """Whether GitHub no longer holds the artifact: True on a 404 or an
-        expired record, False on a live one, None for any other answer."""
         read = self._api_object(
             f"repos/{self.repo}/actions/artifacts/{artifact_id}", deadline
         )
@@ -360,8 +346,6 @@ class _ReaderIncrementalMixin:
     def _incremental_page(
         self, page: int, deadline: float
     ) -> tuple[dict[str, Any], dict[str, str]] | None:
-        """One incremental page's body and headers (`_api_object`); None for
-        any failure."""
         read = self._api_object(
             f"repos/{self.repo}/actions/artifacts"
             f"?per_page={_ve().LISTING_PAGE_SIZE}&page={page}",

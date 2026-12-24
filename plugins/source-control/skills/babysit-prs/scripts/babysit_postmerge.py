@@ -1,25 +1,4 @@
 #!/usr/bin/env python3
-"""Post-merge check for the unattended merge path of the babysit merge gate.
-
-`check()` derives every auto-merge since a floor from GitHub and judges it on
-four signals: the scheduled full `pr-require-checks` run, the full run the
-agent identity dispatches after a merge, the silent-revert canary, and a
-read-back that the merged head equals the SHA the wrapper pinned. Nothing is
-stored on the host, so every host reaches the same verdict.
-
-`remediate()` acts on failures in order: disarm native auto-merge armed by the
-identity on its own open pull requests, dequeue the identity's merge-queue
-entries, file or comment on the demotion issue, then record telemetry.
-`attribute()` triggers the one attribution re-run, and `dispatch_full_run()`
-dispatches a full run. The CLI is read-only unless `--remediate` (or
-`--file-quarantine` with `--judge-run`, or `--settle-from`) is given.
-
-Exit codes: 0 no failure and every auto-merge verified, 1 a failure, 2 usage
-or a refused identity, 3 unreadable, 4 a write failed, 5 no failure but an
-auto-merge not yet verified, 6 uncovered merge stop. Only 0 lets a merge
-proceed.
-"""
-
 from __future__ import annotations
 
 import argparse

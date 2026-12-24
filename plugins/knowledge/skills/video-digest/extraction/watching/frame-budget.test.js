@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import { isHighVolume, summarizeFrameSelection } from "./frame-budget.js";
 
-/** @param {number} n */
 function makeFrames(n) {
   return Array.from({ length: n }, (_, i) => ({
     path: `/frame_${i}.png`,
@@ -10,7 +9,7 @@ function makeFrames(n) {
     timestampSec: i,
     priorityScore: n - i,
     textDense: false,
-    readResolution: /** @type {'1280x720'} */ ("1280x720"),
+    readResolution: "1280x720",
   }));
 }
 
@@ -64,7 +63,7 @@ describe("summarizeFrameSelection", () => {
         timestampSec: 100,
         priorityScore: 10,
         textDense: false,
-        readResolution: /** @type {'1280x720'} */ ("1280x720"),
+        readResolution: "1280x720",
       },
       {
         path: "/early.png",
@@ -72,7 +71,7 @@ describe("summarizeFrameSelection", () => {
         timestampSec: 5,
         priorityScore: 1,
         textDense: false,
-        readResolution: /** @type {'1280x720'} */ ("1280x720"),
+        readResolution: "1280x720",
       },
     ];
     const result = summarizeFrameSelection(frames);

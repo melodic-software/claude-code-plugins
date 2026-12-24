@@ -1,33 +1,3 @@
-"""storyboard.json v1 (ADR 0102): parse it, write its narration script, and lay its moments out as held frames.
-
-The contract a caller writes to. It holds plain data, never markup; the frame templates escape every string.
-  {version: 1, title, chapters: [{id, title}], moments: [{id, chapter, template, data, narration, covers}]}
-  A moment is one held frame (a long list continues over more) and at most one narration paragraph.
-  template  a name in media_templates.TEMPLATES; data is the object that template reads, and covers lists the
-            changed files the moment shows. scripts/fixtures/storyboard.json in explainer-video has a working example.
-parse refuses:
-  a version other than 1, no moments, or a chapter without a string id and title;
-  a moment with a missing or repeated id, an unknown template, a chapter not in chapters, data that is not an
-  object, or narration that is not a string;
-  empty or missing narration on any template but title;
-  an also-changed moment with empty covers;
-  a screenshot moment whose data.image or data.sidecar (a file with the text the image shows, for the scan) is
-  missing or is not a relative path inside the storyboard folder.
-
-parse(data) -> board, or StoryboardError naming the moment and the rule it breaks.
-script(board) -> narration script: one paragraph per narrated moment, for speech's narrate.py.
-timeline(board, words, hold, cue, minimum=None) -> {'holds', 'chapters', 'audio', 'words', 'beats', 'duration'}:
-  holds    [{'id', 'start', 'end'}] in video time, one per moment, each at least minimum[i] seconds when given;
-  audio    the narration rebuilt in video time: ('narration', from_s, to_s) slices of narration.wav and
-           ('silence', seconds) for a moment with no narration, or after a paragraph shorter than its minimum,
-           or [] with no narration at all;
-  words    words.json re-timed to video time (synthetic with no narration, so captions still show);
-  beats    [(first word, count)] per narrated moment, for media_captions.captions.
-With no narration (words None) every moment holds max(min_seconds, words * seconds_per_word + extra_seconds), longer
-when cue (the caption limits: max_words, min_seconds) gives each caption run its minimum time on screen.
-Standard library plus media_templates and media_captions beside this file.
-"""
-
 from __future__ import annotations
 
 import math
@@ -43,7 +13,6 @@ class StoryboardError(ValueError):
 
 
 def _inside(path):
-    """A relative path with no parent step, read as POSIX and as Windows (a storyboard may come from either)."""
     if not isinstance(path, str) or not path:
         return False
     return not any(
@@ -136,7 +105,6 @@ def _chapters(board, holds):
 
 
 def _synthetic(para, t, cue, per_word):
-    """Made-up word timings from t: each caption run stays up for at least cue['min_seconds']."""
     out = []
     for run in (
         media_captions.cue_runs([{"word": w} for w in para], cue["max_words"])

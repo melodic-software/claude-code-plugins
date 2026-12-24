@@ -1,14 +1,3 @@
-"""Reads one pr-merge run shares across its gate processes.
-
-The merge workflow runs babysit_merge.py once per candidate and names a file in
-`ENV`. A reader looks a value up here before asking GitHub and saves what it
-read; with no file named, nothing is shared and every read happens as before.
-A caller passes the oldest value it accepts (`MAX_AGE` for anything that can
-change during a run, None for a value that cannot). A missing, malformed or
-unwritable file, or an entry too old or dated in the future, is a miss, so
-the reader asks GitHub: the file never refuses or allows anything itself.
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -44,11 +33,9 @@ def _path() -> Path | None:
 
 def _load(path: Path) -> dict[str, Any] | None:
     try:
-        text = path.read_text(encoding="utf-8")
+        data = json.loads(path.read_text(encoding="utf-8"))
     except OSError:
         return None
-    try:
-        data = json.loads(text)
     except ValueError:
         return {}
     return data if isinstance(data, dict) else {}
@@ -84,8 +71,6 @@ _trackers: list[list[datetime]] = []
 
 @contextlib.contextmanager
 def track() -> Iterator[list[datetime]]:
-    """Collect, while open, when each read a reader serves was taken
-    (`note`), so a judgment can be dated by its oldest input."""
     taken: list[datetime] = []
     _trackers.append(taken)
     try:
@@ -95,14 +80,11 @@ def track() -> Iterator[list[datetime]]:
 
 
 def note(at: datetime) -> None:
-    """Record that a value read at `at` was just served."""
     for taken in _trackers:
         taken.append(at)
 
 
 def get(section: str, key: str, max_age: timedelta | None) -> Any:
-    """The value saved under `section` and `key` at most `max_age` ago (None:
-    any time this run), or None."""
     dated = get_dated(section, key, max_age)
     return None if dated is None else dated[0]
 
@@ -110,7 +92,6 @@ def get(section: str, key: str, max_age: timedelta | None) -> Any:
 def get_dated(
     section: str, key: str, max_age: timedelta | None
 ) -> tuple[Any, datetime] | None:
-    """`get`, with when the value was saved."""
     path = _path()
     if path is None:
         return None
@@ -131,10 +112,6 @@ def get_dated(
 
 
 def put(section: str, key: str, value: Any, at: datetime | None = None) -> None:
-    """Save `value`, read at `at` (now by default), replacing the file whole.
-    Best effort: a failed write leaves the next process to read GitHub, and a
-    file that could not be read is left as it is rather than replaced by this
-    entry alone."""
     path = _path()
     if path is None:
         return
@@ -160,8 +137,6 @@ def put(section: str, key: str, value: Any, at: datetime | None = None) -> None:
 
 
 def credentials() -> str:
-    """A digest of everything gh reads its credentials from, so a value read
-    with one set of credentials is never reused under another."""
     digest = hashlib.sha256()
     for name in CREDENTIAL_ENV:
         digest.update(f"{name}={os.environ.get(name, '')}\0".encode())

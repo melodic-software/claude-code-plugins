@@ -9,12 +9,12 @@ resolve_root() {
   [[ -d "$ROOT" ]] || die "--root '$ROOT' is not a directory"
 }
 
-# shellcheck disable=SC2154  # CONFIG and ROOT_SCOPES are the caller's
+# shellcheck disable=SC2154 # outside-limit: the sourcing script sets CONFIG and ROOT_SCOPES
 root_scopes() {
   printf '%s' "$CONFIG" | jq -c -f "$ROOT_SCOPES" 2>/dev/null | tr -d '\r'
 }
 
-# shellcheck disable=SC2154  # SCOPES is the caller's
+# shellcheck disable=SC2154 # outside-limit: the sourcing script sets SCOPES
 unsafe_scope() {
   printf '%s' "$SCOPES" | jq -r '[.[].unsafe | values][0] // empty' | tr -d '\r'
 }

@@ -319,9 +319,7 @@ cat >"$TEST_TMPDIR/adapters/bodyfake/create-item.sh" <<'EOF'
 jq -cn '$ARGS.positional' --args -- "$@"
 EOF
 BODY_SRC="$TEST_TMPDIR/item-body.md"
-# shellcheck disable=SC2016 # the backticks and $(id) are the literal text under test
 printf '%s\n' '## What to build' 'run `git status` and $(id) literally' >"$BODY_SRC"
-# shellcheck disable=SC2016 # same literal text, expected verbatim
 assert_eq "--body-file becomes one literal --body argument" \
   '["--title","t","--labels","a,b","--body","## What to build\nrun `git status` and $(id) literally"]' \
   "$(run_provider bodyfake create-item --title t --body-file "$BODY_SRC" --labels a,b)"
@@ -607,43 +605,6 @@ stub_gh_version "1.0.0 (2020-01-01)"
 PATH="$STUB_BIN:$PATH" run_dispatcher get-item "fake:o/r#1" >/dev/null 2>&1
 assert_eq "non-github provider is not version-gated" "0" "$?"
 
-NOGH_BIN=""
-IFS=: read -ra _path_dirs <<<"$PATH"
-for _d in "${_path_dirs[@]}"; do
-  if [[ ! -e "$_d/gh" && ! -e "$_d/gh.exe" ]]; then
-    NOGH_BIN+="${NOGH_BIN:+:}$_d"
-    continue
-  fi
-  _m="$(mktemp -d "$TEST_TMPDIR/nogh-bin.XXXXXX")" || exit 2
-  _links=()
-  for _f in "$_d"/*; do
-    _b="${_f##*/}"
-    [[ -f "$_f" && "$_b" != gh && "$_b" != gh.exe ]] || continue
-    _links+=("$_f")
-  done
-  for ((_i = 0; _i < ${#_links[@]}; _i += 200)); do
-    MSYS=winsymlinks:nativestrict ln -s "${_links[@]:_i:200}" "$_m/"
-  done
-  NOGH_BIN+="${NOGH_BIN:+:}$_m"
-done
-[[ -z "$(PATH="$NOGH_BIN" command -v gh 2>/dev/null)" ]] ||
-  skip_suite "could not build a gh-free PATH for the presence-gate cases"
-
-run_gh_verb_no_gh() {
-  gh_dispatch "$NOGH_BIN" "$@" >/dev/null 2>&1
-  printf '%s\n' "$?"
-}
-
-for v in claim renew-lease release reclaim get-item add-sub-item; do
-  assert_eq "no gh: $v → exit 3" "3" "$(run_gh_verb_no_gh "$v" "github:o/r#1")"
-done
-assert_eq "no gh: capabilities still answers" "0" "$(run_gh_verb_no_gh capabilities)"
-assert_eq "no gh: change-link still answers (offline)" "0" "$(run_gh_verb_no_gh change-link "github:o/r#1")"
-
-ERR="$(gh_dispatch "$NOGH_BIN" claim "github:o/r#1" 2>&1 >/dev/null)"
-assert_contains "no gh: message names the missing binary" "$ERR" "prerequisite missing: gh"
-assert_not_contains "no gh: presence error quotes no version floor" "$ERR" "2.94"
-
 ERR="$(run_dispatcher set-labels "fake:o/r#1" --add needs-human 2>&1 >/dev/null)"
 assert_eq "undeclared set-labels verb → exit 6" "6" "$?"
 assert_contains "exit-6 stderr names set-labels" "$ERR" "set-labels"
@@ -671,7 +632,7 @@ assert_eq "set-status local-markdown maps human-gated via role_labels" "await-hu
 assert_eq "set-status local-markdown marks held:true" "true" "$(jq -r '.held' <<<"$OUT")"
 assert_eq "set-status local-markdown removes conflicting agent-ready" '["agent-ready"]' "$(jq -c '.removed_labels' <<<"$OUT")"
 FRONTIER_HELD="$(run_ss_local list-frontier --autonomous | jq -c '[.items[].id]')"
-assert_not_contains "held local-markdown item drops off autonomous frontier" "$FRONTIER_HELD" "$LM_ID"
+assert_eq "held local-markdown item drops off autonomous frontier" "[]" "$FRONTIER_HELD"
 
 OUT="$(run_ss_local set-status "$LM_ID" agent-ready)"
 assert_eq "set-status local-markdown release → exit 0" "0" "$?"
@@ -767,5 +728,42 @@ assert_eq "set-status github labels fallback marks held:true" "true" "$(jq -r '.
 assert_eq "set-status github labels fallback applies needs-human" "needs-human" "$(jq -r '.label' <<<"$OUT")"
 assert_eq "set-status github labels fallback removes agent-ready" '["agent-ready"]' "$(jq -c '.removed_labels' <<<"$OUT")"
 assert_not_contains "set-status github labels fallback never calls issue-field-values" "$(<"$SS_GH_LOG")" "issue-field-values"
+
+NOGH_BIN=""
+IFS=: read -ra _path_dirs <<<"$PATH"
+for _d in "${_path_dirs[@]}"; do
+  if [[ ! -e "$_d/gh" && ! -e "$_d/gh.exe" ]]; then
+    NOGH_BIN+="${NOGH_BIN:+:}$_d"
+    continue
+  fi
+  _m="$(mktemp -d "$TEST_TMPDIR/nogh-bin.XXXXXX")" || exit 2
+  _links=()
+  for _f in "$_d"/*; do
+    _b="${_f##*/}"
+    [[ -f "$_f" && "$_b" != gh && "$_b" != gh.exe ]] || continue
+    _links+=("$_f")
+  done
+  for ((_i = 0; _i < ${#_links[@]}; _i += 200)); do
+    MSYS=winsymlinks:nativestrict ln -s "${_links[@]:_i:200}" "$_m/"
+  done
+  NOGH_BIN+="${NOGH_BIN:+:}$_m"
+done
+[[ -z "$(PATH="$NOGH_BIN" command -v gh 2>/dev/null)" ]] ||
+  skip_suite "could not build a gh-free PATH for the presence-gate cases"
+
+run_gh_verb_no_gh() {
+  gh_dispatch "$NOGH_BIN" "$@" >/dev/null 2>&1
+  printf '%s\n' "$?"
+}
+
+for v in claim renew-lease release reclaim get-item add-sub-item; do
+  assert_eq "no gh: $v → exit 3" "3" "$(run_gh_verb_no_gh "$v" "github:o/r#1")"
+done
+assert_eq "no gh: capabilities still answers" "0" "$(run_gh_verb_no_gh capabilities)"
+assert_eq "no gh: change-link still answers (offline)" "0" "$(run_gh_verb_no_gh change-link "github:o/r#1")"
+
+ERR="$(gh_dispatch "$NOGH_BIN" claim "github:o/r#1" 2>&1 >/dev/null)"
+assert_contains "no gh: message names the missing binary" "$ERR" "prerequisite missing: gh"
+assert_not_contains "no gh: presence error quotes no version floor" "$ERR" "2.94"
 
 [[ $FAILED -eq 0 ]] || exit 1

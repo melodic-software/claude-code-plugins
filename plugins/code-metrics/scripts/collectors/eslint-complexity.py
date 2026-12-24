@@ -1,40 +1,4 @@
 #!/usr/bin/env python3
-"""Adapter for ESLint's core `complexity` rule, the TypeScript/JavaScript language.
-
-Adapter contract (design/contracts.md section 3): `probe`, `measures`,
-`collect <language> <measure> <file>...`, `install_hint`.
-
-`probe` resolves `eslint` on PATH first, then `node_modules/.bin/eslint`
-under the current working directory, and never installs anything (design
-T14). `collect` runs
-
-    eslint --format json --rule {"complexity": ["error", 0]} <files>
-
-so every function reports its own number, and reads the `has a complexity of
-N` message with its `line`. ESLint exits 1 whenever it reports, which at a
-maximum of 0 is every run: that exit code is the success path, because a
-collector succeeds when it produced parseable output (design T1).
-
-ESLint runs only under a configuration it resolves for the target files, and
-refuses the run (exit 2, no report) when it finds none. `collect` recognizes
-that refusal and exits 4, the adapter contract's "resolved but cannot run
-here": the dispatcher writes an `unavailable` row carrying ESLint's own
-reason and the run is not a failure. The probe does not predict the
-refusal, because which file ESLint loads depends on its version, its
-environment, and each target file's directory; ESLint itself decides.
-
-The rule reports the line a function starts on and no end line, so rows carry
-`end_line: null` and the label `start-line-only`; `audit-coverage` reads that
-label and reports `crap: not-applicable` for the language rather than a null
-(design T7). The consumer's own ESLint configuration still applies, so
-messages from other rules appear in the same document and are ignored here.
-
-The capture in fixtures/tool-output/eslint.json is the reference shape: the
-envelope and the message text come from a live ESLint 10.1.0 run, on a
-JavaScript equivalent of the TypeScript fixture because the sandbox has no
-TypeScript parser for ESLint, so the file is labeled unverified.
-"""
-
 from __future__ import annotations
 
 import json
@@ -47,9 +11,11 @@ from adapter_paths import (
     dispatch,
     emit_parsed,
     eslint_results,
+    no_tool,
     print_version,
     require_python,
     resolve_eslint,
+    run_captured,
 )
 
 NAME = "eslint-complexity"
@@ -67,19 +33,12 @@ NO_CONFIGURATION = re.compile(
 def probe() -> int:
     exe = resolve_eslint()
     if not exe:
-        print("eslint not on PATH or in ./node_modules/.bin", file=sys.stderr)
+        print(no_tool("eslint"), file=sys.stderr)
         return 1
     return print_version(exe, "eslint")
 
 
 def no_configuration(result: subprocess.CompletedProcess) -> bool:
-    """True when ESLint refused the run for want of a configuration.
-
-    Which file ESLint loads depends on its version, its environment, and the
-    directory of each target file, so the adapter does not predict it: it
-    lets ESLint resolve configuration for the actual files, and reads the
-    refusal from its output.
-    """
     return result.returncode == 2 and bool(
         NO_CONFIGURATION.search(result.stderr + result.stdout)
     )
@@ -115,20 +74,17 @@ def collect(language: str, measure: str, files: list[str]) -> int:
         return 2
     exe = resolve_eslint()
     if not exe:
-        print("eslint not on PATH or in ./node_modules/.bin", file=sys.stderr)
+        print(no_tool("eslint"), file=sys.stderr)
         return 3
-    result = subprocess.run(  # noqa: S603 - resolved eslint binary argv
+    result = run_captured(
         [
             exe,
             "--format",
             "json",
             "--rule",
             json.dumps({RULE: ["error", 0]}),
-            *files,
         ],
-        capture_output=True,
-        text=True,
-        check=False,
+        files,
     )
     if no_configuration(result):
         said = next(
@@ -158,7 +114,7 @@ def measures() -> None:
     print(f"{LANGUAGE}/{MEASURE}")
 
 
-INSTALL_HINT = "eslint: https://eslint.org (npm install --save-dev eslint; the core complexity rule needs no plugin)"
+INSTALL_HINT = "eslint: https://eslint.org (npm install -g eslint; the core complexity rule needs no plugin)"
 
 
 def main(argv: list[str]) -> int:

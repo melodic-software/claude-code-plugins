@@ -2,6 +2,9 @@
 
 [[ -n "${_HOOK_UTILS_LOADED:-}" || -n "${_HOOK_BASH_PARSE_LOADED:-}" ]] && return 0
 readonly _HOOK_BASH_PARSE_LOADED=1
+_HOOK_BASH_PARSE_DIR="${BASH_SOURCE[0]%/*}"
+[[ "$_HOOK_BASH_PARSE_DIR" == "${BASH_SOURCE[0]}" ]] && _HOOK_BASH_PARSE_DIR=.
+[[ "$_HOOK_BASH_PARSE_DIR" == /* || "$_HOOK_BASH_PARSE_DIR" =~ ^[A-Za-z]: ]] || _HOOK_BASH_PARSE_DIR="$PWD/$_HOOK_BASH_PARSE_DIR"
 
 if ! declare -F hook::_c_locale >/dev/null 2>&1; then
   hook::_c_locale() {
@@ -15,7 +18,7 @@ fi
 
 hook::ansi_c_decode_to() {
   local __hu_acd_b="${2//%/%%}"
-  # shellcheck disable=SC2059  # the body IS the format — that is how ANSI-C escapes decode; %-escaped above so it cannot inject a specifier
+  # shellcheck disable=SC2059 # false-positive: the body IS the format — that is how ANSI-C escapes decode; %-escaped above so it cannot inject a specifier
   printf -v "$1" -- "$__hu_acd_b" 2>/dev/null || printf -v "$1" '%s' ""
 }
 
@@ -40,57 +43,6 @@ hook::_bps_chars() {
 }
 
 HOOK_BIND_SPECIAL_RE='^(_.*|.*PATH|BASH.*|COMP.*|READLINE.*|HIST.*|IFS|HOME|PWD|OLDPWD|ENV|SHELL.*|SHLVL|TMPDIR|DIRSTACK|FUNCNAME|GROUPS|UID|EUID|PPID|RANDOM|SRANDOM|SECONDS|LINENO|EPOCHSECONDS|EPOCHREALTIME|OPTARG|OPTIND|REPLY|MAPFILE|PIPESTATUS|GLOBIGNORE|POSIXLY_CORRECT|LANG|LC_.*|TERM|TMOUT)$'
-# shellcheck disable=SC2016  # jq program, not a shell expansion
-HOOK_BIND_JQ='
-def plain: ((.Parts // []) | length == 1) and .Parts[0].Type == "Lit" and (.Parts[0].Value | test("^[A-Za-z0-9_./:@%+,=#-]+$"));
-def lit: .Parts[0].Value;
-def sure: select(.Background | not) | ., (.Cmd | if .Type == "Block" then (.Stmts[]? | sure)
-  elif .Type == "BinaryCmd" and (.Op == "&&" or .Op == "||") then (.X | sure) else empty end);
-def mk($tmp):
-  (.Cmd.Args | map(lit)) as $a
-  | select($a[0] == "mktemp" and all($a[1:][]; IN("-d", "--directory", "-q", "--quiet", "-t")
-      or ((startswith("-") | not) and contains("XXX") and (contains("/") | not))))
-  | [$a[1:][] | select(startswith("-") | not)] as $t
-  | select(($t | length) <= 1)
-  | if ($t | length) == 0 or ($a | index("-t")) then "\($tmp)/\($t[0] // "tmp.XXXXXXXXXX")" else $t[0] end;
-def risky:
-  ((.Type | type) == "string" and (.Type | IN("File", "Word", "Lit", "SglQuoted", "DblQuoted", "ParamExp", "CallExpr",
-    "BinaryCmd", "Block", "ForClause", "WordIter", "CmdSubst") | not))
-  or (.Type == "ForClause" and .Select)
-  or (.Hdoc? != null)
-  or (.Type == "ParamExp" and .Param.Value == $n and (.Exp.Op? // "" | IN("=", ":=")))
-  or ((.Assigns? // []) | any(.[]; .Name.Value | IN("IFS", "PATH", "TMPDIR", "BASH_ENV", "ENV")))
-  or (.Type == "CallExpr" and ((.Args // []) | length) > 0 and (.Args[0] as $w
-    | ($w | plain | not)
-      or ($w | lit | IN("eval", "source", ".", "read", "mapfile", "readarray", "getopts", "unset", "let", "declare", "typeset",
-        "local", "export", "readonly", "alias", "hash", "enable", "builtin", "command", "trap", "wait", "shopt", "compgen", "exec",
-        "cd", "pushd", "popd"))
-      or (($w | lit) == "printf" and any(.Args[1:][]; (plain | not) or (lit | startswith("-v"))))));
-def bind:
-  if .Cmd.Type == "ForClause" and .Cmd.Loop.Type == "WordIter" and .Cmd.Loop.Name.Value == $n
-    and ((.Cmd.Loop.Items // []) | length > 0 and all(.[]; plain))
-  then {k: "for", at: .Pos.Offset, v: [.Cmd.Loop.Items[] | lit]}
-  elif .Cmd.Type == "CallExpr" and ((.Cmd.Args // []) | length) == 0 and ((.Redirs // []) | length) == 0
-    and ((.Cmd.Assigns // []) | length) == 1
-    and (.Cmd.Assigns[0] | .Name.Value == $n and (.Append | not) and (.Naked | not) and .Index == null and .Array == null
-      and ((.Value.Parts // []) | length) == 1 and .Value.Parts[0].Type == "CmdSubst" and (.Value.Parts[0].Stmts | length) == 1)
-    and (.Cmd.Assigns[0].Value.Parts[0].Stmts[0] | (.Background | not) and (.Negated | not)
-      and ((.Redirs // []) | length) == 0 and .Cmd.Type == "CallExpr" and ((.Cmd.Assigns // []) | length) == 0
-      and (.Cmd.Args | all(.[]; plain)))
-  then .Pos.Offset as $at | [.Cmd.Assigns[0].Value.Parts[0].Stmts[0] | mk($tmp)] | select(length == 1) | {k: "mktemp", at: $at, v: .}
-  else empty end;
-[.. | objects] as $all
-| ("(^|[^A-Za-z0-9_])" + $n + "([^A-Za-z0-9_]|$)") as $tok
-| ([paths(objects and .Type? == "Lit") as $p | select(($p[-1] | IN("Param", "Name")) | not)
-    | select(($p | length) >= 5 and $p[-4] == "Args" and ($p[-3] | IN(1, 2)) and $p[-2] == "Parts" and $p[-1] == 0
-        and (getpath($p[:-2]) | plain) and (getpath($p[:-4]) | .Args[0] | plain and lit == "gh") | not)
-    | getpath($p).Value | select(test($tok))] | length) as $nlit
-| ([$all[] | .Assigns? // empty | .[] | select(.Name.Value == $n)] | length) as $na
-| ([$all[] | select(.Type == "ForClause" and .Loop.Name.Value? == $n)] | length) as $nf
-| [$all[] | select(.Type == "ParamExp" and .Param.Value == $n) | .Pos.Offset] as $uses
-| [.Stmts[]? | sure | bind] as $b
-| if any($all[]; risky) or $nlit > 0 or ($na + $nf) != 1 or ($b | length) != 1 or any($uses[]; . <= $b[0].at) then empty
-  else ($b[0].k, $b[0].v[]) end'
 
 hook::_bps_find_shfmt() {
   hash shfmt 2>/dev/null || { [[ -x "${HOME:-}/.local/bin/shfmt" ]] && hash -p "$HOME/.local/bin/shfmt" shfmt; }
@@ -99,7 +51,6 @@ hook::_bps_find_shfmt() {
 hook::bash_binding() {
   HOOK_BIND_KIND=""
   HOOK_BIND_VALUES=()
-  # shellcheck disable=SC2016  # a regex that matches a literal $
   local __hb_re='^\$([A-Za-z_][A-Za-z0-9_]*)$|^\$\{([A-Za-z_][A-Za-z0-9_]*)(:\?[^}]*)?\}$' __hb_n __hb_out __hb_sh
   local -a __hb_to=()
   [[ "$1" =~ $__hb_re ]] || return 1
@@ -112,12 +63,12 @@ hook::bash_binding() {
   __hb_out=$(
     set -o pipefail
     printf '%s' "$2" | ${__hb_to[@]+"${__hb_to[@]}"} "$__hb_sh" -ln bash --to-json 2>/dev/null |
-      MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' jq -r --arg n "$__hb_n" --arg tmp "${TMPDIR:-/tmp}" "$HOOK_BIND_JQ" 2>/dev/null
+      { cd "$_HOOK_BASH_PARSE_DIR" && MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' jq -r --arg n "$__hb_n" --arg tmp "${TMPDIR:-/tmp}" -f hook-bash-bind.jq 2>/dev/null; }
   ) || return 1
   __hb_out=${__hb_out//$'\r'/}
   [[ -n "$__hb_out" ]] || return 1
   mapfile -t HOOK_BIND_VALUES <<<"$__hb_out"
-  # shellcheck disable=SC2034  # read by the guards that source this file
+  # shellcheck disable=SC2034 # false-positive: read by the guards that source this file
   HOOK_BIND_KIND=${HOOK_BIND_VALUES[0]}
   HOOK_BIND_VALUES=("${HOOK_BIND_VALUES[@]:1}")
   ((${#HOOK_BIND_VALUES[@]} > 0))
@@ -131,7 +82,6 @@ hook::bash_parse_segments_uncached() {
   hook::bash_parse_segments_shfmt "$1" "$2"
 }
 
-# shellcheck disable=SC2016  # jq program, not a shell expansion
 HOOK_BPS_JQ='
 def q: @sh | gsub("\n"; "\u0027$\u0027\\n\u0027\u0027") | gsub("\r"; "\u0027$\u0027\\r\u0027\u0027");
 def span: ["S", "\(.Pos.Offset):\(.End.Offset)"];
@@ -225,6 +175,8 @@ def dq_esc: any(.Parts[]?; .Type == "DblQuoted" and any(.Parts[]?; .Type == "Lit
          (if any(.. | objects; .Op == "<<" or .Op == "<<-") then 1 else 0 end)]] | add // [])
 | map(tostring | q) | join(" ")'
 
+HOOK_BPS_ZSH_RULE="${BASH_SOURCE[0]%/*}/hook-bash-parse-zsh.jq"
+
 HOOK_BPS_TIMEOUT_MAX=15
 HOOK_BPS_TIMEOUT=5
 case "${OSTYPE:-}" in
@@ -246,10 +198,78 @@ HOOK_BPS_FAIL_OPEN=0
 
 HOOK_BPS_BACKQUOTES=0
 
+HOOK_BPS_ZSH_FOR=""
+HOOK_BPS_ZSH_AS=""
+HOOK_BPS_ZSH_WHY=""
+
+hook::bps_user_shell_runs() {
+  HOOK_BPS_ZSH_FOR=$1
+  HOOK_BPS_ZSH_AS=""
+}
+
+hook::_bps_json() {
+  {
+    printf '%s' "$2" | {
+      shfmt -ln "$1" --to-json <&0 2>/dev/null >&3 &
+      printf '%s\n' "$!"
+      wait "$!"
+      printf '%s\n' "$?"
+    } 2>/dev/null | {
+      read -r __hu_bs_p
+      read -r -t "$3" __hu_bs_rc && exit "$__hu_bs_rc"
+      kill "$__hu_bs_p" 2>/dev/null
+      exit 142
+    }
+  } 3>&1
+}
+
+hook::_bps_zsh_edit_to() {
+  local __hu_ze_t=$2 __hu_ze_s __hu_ze_e __hu_ze_i
+  while read -r __hu_ze_s __hu_ze_e __hu_ze_i; do
+    __hu_ze_t=${__hu_ze_t:0:__hu_ze_s}$__hu_ze_i${__hu_ze_t:__hu_ze_e}
+  done <<<"$3"
+  printf -v "$1" '%s' "$__hu_ze_t"
+}
+
+hook::_bps_zsh_to() {
+  local __hu_zt_left __hu_zt_out __hu_zt_as
+  HOOK_BPS_ZSH_WHY=""
+  hook::_bps_budget_left __hu_zt_left "$3" "$4" || return 1
+  __hu_zt_out=$(
+    set -o pipefail
+    hook::_bps_json zsh "$2" "$__hu_zt_left" | jq -r -f "$HOOK_BPS_ZSH_RULE" 2>/dev/null
+  ) || return 1
+  __hu_zt_out=${__hu_zt_out//$'\r'/}
+  if [[ "$__hu_zt_out" == '!'* ]]; then
+    HOOK_BPS_ZSH_WHY=${__hu_zt_out#!}
+    return 1
+  fi
+  HOOK_BPS_ZSH_WHY="a part that bash and zsh read differently"
+  [[ -n "$__hu_zt_out" ]] || return 1
+  hook::_c_locale hook::_bps_zsh_edit_to __hu_zt_as "$2" "$__hu_zt_out"
+  __hu_zt_out=$(
+    set -o pipefail
+    for __hu_zt_lang in bash zsh; do
+      hook::_bps_budget_left __hu_zt_left "$3" "$4" && hook::_bps_json "$__hu_zt_lang" "$__hu_zt_as" "$__hu_zt_left" || exit 1
+    done | jq -sj "if length == 2 and .[0] == .[1] and all(.. | objects; .Type != \"ExtGlob\") then .[0] else error end | $HOOK_BPS_JQ" 2>/dev/null
+  ) || return 1
+  __hu_zt_out=${__hu_zt_out%$'\r'}
+  HOOK_BPS_ZSH_AS=$__hu_zt_as
+  HOOK_BPS_ZSH_WHY=""
+  if ((HOOK_BPS_MEMO)); then
+    HOOK_BPS_MEMO_KEY+=("$__hu_zt_as")
+    HOOK_BPS_MEMO_VAL+=("$__hu_zt_out")
+  fi
+  printf -v "$1" '%s' "$__hu_zt_out"
+}
+
+hook::_bps_zsh_why() {
+  HOOK_BPS_FAIL+="; it parses as zsh, which the Bash tool may run, but the guards do not read $HOOK_BPS_ZSH_WHY there. Write that part in bash syntax"
+}
+
 HOOK_BPS_MEMO=0
 HOOK_BPS_MEMO_KEY=()
 HOOK_BPS_MEMO_VAL=()
-# shellcheck disable=SC2030,SC2031  # pipefail belongs to this subshell
 hook::_bps_shfmt_to() {
   local __hu_bs_out __hu_bs_st __hu_bs_i __hu_bs_t0 __hu_bs_s0 __hu_bs_ms=unknown __hu_bs_rr __hu_bs_left __hu_bs_sh
   HOOK_BPS_FAIL=""
@@ -302,6 +322,10 @@ hook::_bps_shfmt_to() {
       HOOK_BPS_FAIL="shfmt or jq ended on signal $((__hu_bs_st - 128)) after $__hu_bs_ms ms, not on the ${HOOK_BPS_TIMEOUT:-5} s bound (status $__hu_bs_st)"
     else
       local -a __hu_bs_to=()
+      HOOK_BPS_ZSH_WHY=""
+      if ((__hu_bs_st == 1)) && [[ -n "$HOOK_BPS_ZSH_FOR" && "$2" == "$HOOK_BPS_ZSH_FOR" ]]; then
+        hook::_bps_zsh_to "$1" "$2" "$__hu_bs_t0" "$__hu_bs_s0" && return 0
+      fi
       if ! hook::_bps_budget_left __hu_bs_left "$__hu_bs_t0" "$__hu_bs_s0"; then
         HOOK_BPS_FAIL="shfmt rejected it but the parse used the whole ${HOOK_BPS_TIMEOUT:-5} s bound, leaving no time to read why (status $__hu_bs_st after $__hu_bs_ms ms)"
         return 1
@@ -315,6 +339,10 @@ hook::_bps_shfmt_to() {
         HOOK_BPS_FAIL="shfmt's bash re-read ran past ${HOOK_BPS_TIMEOUT:-5} s, the bound it shares with the parse (status 124)"
       elif [[ -n "$__hu_bs_out" ]]; then
         HOOK_BPS_FAIL="shfmt rejects it as bash: $__hu_bs_out"
+        if [[ -n "$HOOK_BPS_ZSH_WHY" ]]; then
+          hook::_bps_zsh_why
+          return 1
+        fi
         hook::_bps_syntax_hint "$2" "$__hu_bs_out" || {
           hook::_bps_budget_left __hu_bs_left "$__hu_bs_t0" "$__hu_bs_s0" && {
             ((${#__hu_bs_to[@]} == 0)) || __hu_bs_to=(timeout "$__hu_bs_left")
@@ -346,8 +374,6 @@ hook::_bps_budget_left() {
   printf -v "$1" '%d.%03d' $((__hu_bl_ms / 1000)) $((__hu_bl_ms % 1000))
 }
 
-# Appends the usual cause of shfmt error $2 for command $1; returns 1 when it knows none.
-# shellcheck disable=SC2016  # the backticks are shfmt's own message text, not substitutions
 hook::_bps_syntax_hint() {
   local LC_ALL=C __hu_sh_l __hu_sh_c __hu_sh_i __hu_sh_n __hu_sh_pre __hu_sh_cmd=''
   local __hu_sh_find='(^|[[:space:];&|(])find[[:space:]][^;&|)]*$' __hu_sh_tok="^([^\\'\"]*)(\\\\.|'[^']*'|\"([^\"\\]|\\\\.)*\")"
@@ -384,7 +410,6 @@ hook::_bps_syntax_hint() {
   esac
 }
 
-# shellcheck disable=SC2016  # the `$` spellings are literal advice and regex text, not expansions
 hook::_bps_zsh_hint() {
   local __hu_zh="a zsh-only construct: write it in bash syntax"
   local __hu_split='[$][{]=[A-Za-z_]' __hu_flags='[$][{][(][^)]*[)]' __hu_sw='[$][{][~^][A-Za-z_]'
@@ -415,7 +440,6 @@ hook::_bps_install_note() {
   return 0
 }
 
-# shellcheck disable=SC2154  # __hu_bcmd and __hu_bspan are hook::bash_parse_segments_shfmt's
 hook::_bps_refuse() {
   ((${HOOK_BPS_FAIL_OPEN:-0})) && exit 0
   local __hu_br_m="BLOCKED: the guard reads a command through shfmt and got no parse (${HOOK_BPS_FAIL:-no reason recorded}), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."
@@ -443,7 +467,6 @@ hook::_bps_refuse() {
   exit 2
 }
 
-# shellcheck disable=SC2154  # __hu_bt, __hu_bi and __hu_bcmd are hook::_bps_tree_decode's
 hook::_bps_tree_word() {
   local __hu_bn __hu_bv __hu_btag __hu_bansi
   __hu_bq=${__hu_bt[__hu_bi++]}
@@ -463,7 +486,6 @@ hook::_bps_tree_word() {
   done
 }
 
-# shellcheck disable=SC2154,SC2034  # the __hu_b* names are hook::bash_parse_segments_shfmt's
 hook::_bps_tree_decode() {
   local __hu_bi=0 __hu_bo __hu_bq __hu_bw __hu_bk __hu_bn=${#__hu_bt[@]} __hu_br __hu_bj __hu_bs __hu_bl __hu_bd __hu_be __hu_bc __hu_bp __hu_bps __hu_bnl __hu_bstrip __hu_bquoted __hu_bsub __hu_bempty __hu_bfirst __hu_bwin
   local __hu_bcn=${#__hu_bcmd}
@@ -610,7 +632,6 @@ hook::_bps_tree_decode() {
   done
 }
 
-# shellcheck disable=SC2154  # __hu_bsoft is hook::bash_parse_segments_shfmt's
 hook::_bps_give_up() {
   ((__hu_bsoft)) && return 1
   hook::_bps_refuse
@@ -651,7 +672,7 @@ hook::_bps_hd_check() {
   hook::_bps_give_up
 }
 
-# shellcheck disable=SC2034  # HOOK_SEG_* are read by the callback's caller
+# shellcheck disable=SC2034 # false-positive: HOOK_SEG_* are read by the callback's caller
 hook::bash_parse_segments_shfmt() {
   local __hu_bcmd=$1 __hu_bcb=$2 __hu_bsoft=${3:-0} __hu_bspan=${4:-} __hu_bout=""
   local __hu_sp="" __hu_bsshift=0 __hu_bext=0
@@ -667,12 +688,26 @@ hook::bash_parse_segments_shfmt() {
     hook::_bps_give_up || return 1
   fi
   local -a __hu_bt=() __hu_ac=() __hu_rc=() __hu_wd=() __hu_wq=() __hu_rop=() __hu_rfd=() __hu_rtg=() __hu_rq=() __hu_ro=() __hu_hb=() __hu_hs=() __hu_bt_more=()
+  local __hu_bz=0 __hu_bt0=${EPOCHREALTIME:-} __hu_bs0=$SECONDS
+  [[ -n "$HOOK_BPS_ZSH_FOR" && "$__hu_bcmd" == "$HOOK_BPS_ZSH_FOR" ]] && __hu_bz=1
+  ((__hu_bz)) && [[ -n "$HOOK_BPS_ZSH_AS" ]] && __hu_bcmd=$HOOK_BPS_ZSH_AS
   hook::_bps_shfmt_to __hu_bout "$__hu_bcmd" || hook::_bps_give_up || return 1
+  ((__hu_bz)) && [[ -n "$HOOK_BPS_ZSH_AS" ]] && __hu_bcmd=$HOOK_BPS_ZSH_AS
   eval "__hu_bt=($__hu_bout)"
   hook::_c_locale hook::_bps_tree_decode || hook::_bps_give_up || return 1
   if ((__hu_bext)); then
     HOOK_BPS_FAIL="an extglob pattern, which shfmt and bash do not read the same way"
-    hook::_bps_give_up || return 1
+    HOOK_BPS_ZSH_WHY=""
+    if ((__hu_bz)) && hook::_bps_zsh_to __hu_bout "$__hu_bcmd" "$__hu_bt0" "$__hu_bs0"; then
+      __hu_bcmd=$HOOK_BPS_ZSH_AS
+      __hu_bt=() __hu_ac=() __hu_rc=() __hu_wd=() __hu_wq=() __hu_rop=() __hu_rfd=() __hu_rtg=() __hu_rq=() __hu_ro=() __hu_hb=() __hu_hs=() __hu_bt_more=()
+      __hu_sp="" __hu_bsshift=0 __hu_spins=()
+      eval "__hu_bt=($__hu_bout)"
+      hook::_c_locale hook::_bps_tree_decode || hook::_bps_give_up || return 1
+    else
+      [[ -z "$HOOK_BPS_ZSH_WHY" ]] || hook::_bps_zsh_why
+      hook::_bps_give_up || return 1
+    fi
   fi
   local __hu_s __hu_w=0 __hu_r=0 __hu_a __hu_c __hu_x __hu_hm __hu_hl
   local -a __hu_argv=()
@@ -712,8 +747,6 @@ hook::bash_parse_segments_shfmt() {
     hook::bash_parse_segments_shfmt "$__hu_x" "$__hu_bcb" "$__hu_bsoft" "$__hu_hl" || return 1
     hook::_bps_hd_check "$__hu_hm" || return 1
   done
-  # Set last: a callback's own parse would overwrite it.
-  # shellcheck disable=SC2034  # result global is consumed by the sourcing guard
   HOOK_HEREDOC_BODIES=(${__hu_hb[@]+"${__hu_hb[@]}"})
   return 0
 }

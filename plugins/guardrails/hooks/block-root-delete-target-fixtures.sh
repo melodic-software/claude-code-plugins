@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Each part sources this file, so the parts use what it defines.
-# shellcheck disable=SC2016,SC1003,SC2034,SC2329
+# shellcheck disable=SC2034,SC2329 # false-positive: used by the test parts that source this file
 
 set -uo pipefail
 
@@ -55,7 +54,7 @@ rdt_pspl() {
 
 rdt_allowed_roots_fixture() {
   mkdir -p "$RDT_TOP/.work"
-  RDT_AB=$(mktemp -d "$RDT_TOP/.work/rdt-allowed-roots.XXXXXX")
+  RDT_AB=$(mktemp -d "$RDT_TOP/.work/rdt-allowed-roots.XXXXXX") || exit 2
   RDT_AR="$RDT_AB/root"
   RDT_AR2="$RDT_AB/root2"
   RDT_AL="$RDT_AB/linkroot"

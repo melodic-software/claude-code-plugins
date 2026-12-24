@@ -135,10 +135,6 @@ function menuRows(items) {
     .join("\n");
 }
 
-/**
- * @param {Record<string, unknown>} model
- * @returns {string}
- */
 export function buildMenuPage(model, { brandingOption = null } = {}) {
   const source = model && typeof model === "object" ? model : {};
   const title = asText(source.title) || "Video digest menu";

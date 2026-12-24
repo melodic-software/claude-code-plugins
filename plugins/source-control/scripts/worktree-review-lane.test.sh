@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/source-control/lefthook/lib/automation-conventions-query.jq
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
@@ -126,10 +127,9 @@ esac
 EOF
 chmod +x "$STUB/gitleaks" "$STUB/gh" "$STUB/push" "$STUB/pre-ready" "$STUB/venue"
 lane_sha() { sha256sum 2>/dev/null || shasum -a 256; }
-export RUNNER_TEMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 unset GHX_BIN
 
-IFS=$'\t' read -r REPO _ORIGIN <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO _ORIGIN < <(mkrepo_with_origin) || exit 2
 printf '.work/\ndrafts/\n' >"$REPO/.gitignore"
 git -C "$REPO" add .gitignore
 GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" git -C "$REPO" commit -qm ignore
@@ -595,7 +595,6 @@ assert_eq "publish: for a foreign owner, a commit already in an open PR keeps fo
 OCFG="$TEST_TMPDIR/owners-cfg"
 mkdir -p "$OCFG"
 printf '{"pluginConfigs":{"source-control@melodic-software":{"options":{"worktree_review_publish_owners":["Acme","b-c","not an-owner"]}}}}\n' >"$OCFG/settings.json"
-# shellcheck disable=SC2016
 assert_eq "publish: owners from a settings.json list are lowercased and an invalid entry is dropped whole" "acme b-c" \
   "$(env -u CLAUDE_PLUGIN_OPTION_WORKTREE_REVIEW_PUBLISH_OWNERS CLAUDE_CONFIG_DIR="$OCFG" \
     bash -c '. "$1/lib/worktree-verdicts.sh"; resolve_owner_list worktree_review_publish_owners' _ "$SCRIPT_DIR")"
@@ -659,5 +658,30 @@ assert_eq "lane: env effort outranks --effort in verdict" "low" "$(verdict_of st
 assert_eq "lane: env effort outranks --effort in status line" \
   'low|2.1.353 (Claude Code)' \
   "$(lane_line '"\(.effort // "MISSING")|\(.cli_version // "MISSING")"' | tr -d '"')"
+
+mkwt seq "$OLD_TS"
+mkdir "$(git -C "$ROOT/seq" rev-parse --absolute-git-dir)/sequencer"
+write_run seq
+reset_stub keep
+lane --cap 1
+assert_eq "lane: a worktree partway through a multi-commit cherry-pick is skipped" '{"dirty":1}' "$(lane_line .skipped)"
+
+NO_TOOLS="$TEST_TMPDIR/path-no-tools"
+path_without "$NO_TOOLS" timeout gtimeout flock
+write_run st-old
+reset_stub keep
+(
+  exec 8>"$STATE/lane.lock"
+  lock_fd8
+  PATH="$NO_TOOLS" lane --cap 1
+)
+assert_contains "lane: without flock a held lane lock still ends the run" "$(cat "$STUB/out")" "another lane run holds"
+PATH="$NO_TOOLS" lane --cap 1
+assert_contains "lane: without a timeout tool the judge still reads the prompt" "$(cat "$STUB/prompt.1" 2>/dev/null)" "## Lane verdicts"
+git -C "$REPO" remote set-url origin https://github.com/acme/demo.git
+reset_stub keep
+lane --cap 1
+assert_contains "lane: the prompt carries the pull requests GHX_BIN lists" "$(cat "$STUB/prompt.1")" \
+  $'gh pr list --head feat/st-old --state all\n[]\n</evidence>'
 
 [[ $FAILED -eq 0 ]] || exit 1

@@ -1,5 +1,3 @@
-"""Diff-entry classification and case-selection state for select-cases.py."""
-
 from __future__ import annotations
 
 import collections
@@ -39,8 +37,6 @@ def _add_cases(bucket: dict[str, set[Any]], cases: Iterable[Any]) -> None:
 
 
 class SelectionState:
-    """Tracks git diff entries and maps them to affected eval cases per plugin."""
-
     def __init__(
         self,
         ctx: SelectionContext,
@@ -110,20 +106,13 @@ class SelectionState:
         self.added_agents: list[tuple[tuple[str, str], str]] = []
         self.modified_dispatchers: list[str] = []
         self.skill_or_agent_plugins: set[str] = set()
-        self.no_run_paths: set[str] = set()
         self.renamed_from: dict[str, str] = {}
         self.added_text: collections.defaultdict[str, set[str]] = (
             collections.defaultdict(set)
         )
 
     def _note_added_text(self, plugin: str, rel_path: str, owner: str) -> None:
-        """Record a file that gains instruction text, unless `owner`, the skill or agent file it
-        belongs to, is new: a new one ships with its own case. A renamed file or owner is not new,
-        and a rename adds only new words. A file moved in from where no skill loads it is all new.
-        """
         select_mapping = self.deps.select_mapping
-        if rel_path in self.no_run_paths:
-            return
         old_path = self.renamed_from.get(rel_path)
         if old_path and not _INSTRUCTION_FILE_RE.match(old_path):
             old_path = None
@@ -146,8 +135,6 @@ class SelectionState:
         cases: Any = (),
         owning_case: Any = None,
     ) -> bool:
-        if rel_path in self.no_run_paths:
-            return True
         if code != "M":
             return False
         deleted: Any = ()
@@ -164,25 +151,18 @@ class SelectionState:
         )
         return bool(
             self.deps.select_mapping.is_no_run_file_change(
-                self.repo_root, self.merge_base, rel_path, rel_path, hidden
+                self.repo_root, self.merge_base, rel_path, hidden
             )
         )
 
     def expand_entries(
         self, entries: list[tuple[str, str, str | None]]
     ) -> list[tuple[str, str]]:
-        select_mapping = self.deps.select_mapping
         expanded: list[tuple[str, str]] = []
         for code, path_a, path_b in entries:
             if code == "R" and path_b is not None:
                 self.renamed_from[path_b] = path_a
                 if self._handle_agent_rename(path_a, path_b):
-                    continue
-                if select_mapping.is_no_run_file_change(
-                    self.repo_root, self.merge_base, path_a, path_b
-                ):
-                    self.no_run_paths.add(path_b)
-                    expanded.append(("M", path_b))
                     continue
                 expanded.append(("D", path_a))
                 expanded.append(("A", path_b))
@@ -190,16 +170,6 @@ class SelectionState:
                 expanded.append(("A", path_b))
             else:
                 expanded.append((code, path_a))
-        for old_path, new_path in select_mapping.swap_rename_pairs(
-            self.repo_root,
-            self.merge_base,
-            [p for c, p in expanded if c == "D" and p.startswith("plugins/")],
-            [p for c, p in expanded if c == "A" and p.startswith("plugins/")],
-        ):
-            expanded.remove(("D", old_path))
-            expanded[expanded.index(("A", new_path))] = ("M", new_path)
-            self.no_run_paths.add(new_path)
-            self.renamed_from[new_path] = old_path
         return expanded
 
     def _handle_agent_rename(self, path_a: str, path_b: str) -> bool:

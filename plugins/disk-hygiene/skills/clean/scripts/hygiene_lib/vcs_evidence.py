@@ -1,5 +1,3 @@
-"""VCS checkout evidence validation, verification, and protection adjustment."""
-
 from __future__ import annotations
 
 from collections.abc import Iterable
@@ -113,7 +111,6 @@ def _validate_vcs_repository_item(
 def validate_vcs_evidence(
     payload: dict[str, Any], approved: list[str]
 ) -> dict[str, dict[str, Any]]:
-    """Validate proof-source locations; live commands establish every fact."""
     if set(payload) != {"version", "repositories"}:
         raise HygieneError("VCS evidence must contain exactly version/repositories")
     if payload.get("version") != SCHEMA_VERSION:
@@ -241,7 +238,6 @@ def verify_vcs_checkout_evidence(
     configurations: dict[str, dict[str, Any]],
     approved: list[str],
 ) -> dict[str, Any]:
-    """Verify the complete live evidence bundle before relaxing Git blockers."""
     gates: dict[str, dict[str, Any]] = {
         name: {"status": "failed"} for name in VCS_EVIDENCE_GATE_NAMES
     }
@@ -360,7 +356,6 @@ def evidence_adjusted_protections(
     repository_paths: Iterable[Path],
     exact_names: Iterable[str],
 ) -> list[str]:
-    """Relax only Git-marker protections, never another protected-name class."""
     adjusted = set(protections)
     metadata_roots = [repo / GIT_METADATA_NAME for repo in repository_paths]
     if not any(is_within(path, metadata) for metadata in metadata_roots):

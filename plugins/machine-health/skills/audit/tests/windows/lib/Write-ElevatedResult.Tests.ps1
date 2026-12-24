@@ -54,7 +54,8 @@ Describe 'Write-ElevatedResult' -Tag 'lib' {
         @($doc.log) | Should -Be @('line one')
         ([DateTimeOffset]$doc.ran_at).UtcDateTime | Should -BeGreaterThan $created
         [System.IO.File]::GetCreationTimeUtc($script:path) | Should -Be $created
-        @(Get-ChildItem -LiteralPath $TestDrive -Recurse -Force | ForEach-Object FullName | Sort-Object) | Should -Be $names
+        @(Get-ChildItem -LiteralPath $TestDrive -Recurse -Force | ForEach-Object FullName | Sort-Object) |
+            Should -Be $names
     }
 
     It 'replaces longer earlier content instead of leaving a tail of it' {
@@ -132,37 +133,48 @@ Describe 'Write-ElevatedResult' -Tag 'lib' {
 Describe 'Invoke-MachineHealthCheck -ResultPath' -Tag 'orchestrator' {
     BeforeAll {
         $script:Orchestrator = Join-Path $script:SkillRoot 'scripts\windows\Invoke-MachineHealthCheck.ps1'
-        $catalog = Get-Content -LiteralPath (Join-Path $script:SkillRoot 'catalog\checks.jsonc') -Raw | ConvertFrom-Jsonc
+        $catalog = Get-Content -LiteralPath (Join-Path $script:SkillRoot 'catalog\checks.jsonc') -Raw |
+            ConvertFrom-Jsonc
         $script:QuietOverlay = @{ checks = @($catalog.checks | ForEach-Object { @{ id = $_.id; enabled = $false } }) } |
             ConvertTo-Json -Depth 5
+
+        function Invoke-ResultPathRun {
+            param([string] $FileId, [string[]] $Extra)
+            & pwsh -NoProfile -NonInteractive -File $script:Orchestrator -OutputBase $script:outputBase `
+                -StateBase $script:stateBase -SkipBanner -ResultPath $script:resultPath -ResultFileId $FileId `
+                @Extra 2>$null | Out-Null
+            return $LASTEXITCODE
+        }
     }
 
     BeforeEach {
         $script:root = Join-Path $TestDrive ([guid]::NewGuid())
         $script:stateBase = Join-Path $script:root 'state-base'
         $script:outputBase = Join-Path $script:root 'output'
-        New-Item -ItemType Directory -Path (Join-Path $script:stateBase 'catalog'), (Join-Path $script:stateBase 'logs') | Out-Null
-        Set-Content -LiteralPath (Join-Path $script:stateBase 'catalog\checks.local.jsonc') -Value $script:QuietOverlay -Encoding utf8
-        Set-Content -LiteralPath (Join-Path $script:stateBase 'TODO.md') -Value '- [x] Enable Clear-TempFiles' -Encoding utf8
+        New-Item -ItemType Directory `
+            -Path (Join-Path $script:stateBase 'catalog'), (Join-Path $script:stateBase 'logs') | Out-Null
+        Set-Content -LiteralPath (Join-Path $script:stateBase 'catalog\checks.local.jsonc') `
+            -Value $script:QuietOverlay -Encoding utf8
+        Set-Content -LiteralPath (Join-Path $script:stateBase 'TODO.md') -Value '- [x] Enable Clear-TempFiles' `
+            -Encoding utf8
         $script:resultPath = Join-Path $script:stateBase 'logs\elevated-result-test.json'
         [System.IO.File]::Create($script:resultPath).Dispose()
         $script:resultId = Get-IdOf $script:resultPath
     }
 
-    It 'fills only the result file: the listing differs only in its length, with no state folder and TODO.md untouched' {
+    It 'fills only the result file: only its length changes, with no state folder and TODO.md untouched' {
         $before = Get-TreeListing $script:stateBase
 
-        & pwsh -NoProfile -NonInteractive -File $script:Orchestrator -OutputBase $script:outputBase `
-            -StateBase $script:stateBase -RunMode on-demand -SkipBanner -ResultPath $script:resultPath `
-            -ResultFileId $script:resultId 2>$null | Out-Null
-        $LASTEXITCODE | Should -Be 0
+        Invoke-ResultPathRun -FileId $script:resultId -Extra '-RunMode', 'on-demand' | Should -Be 0
 
         $after = Get-TreeListing $script:stateBase
-        $changed = @(Compare-Object $before $after | ForEach-Object { ($_.InputObject -split '\|')[0] } | Sort-Object -Unique)
+        $changed = @(Compare-Object $before $after | ForEach-Object { ($_.InputObject -split '\|')[0] } |
+                Sort-Object -Unique)
         $changed | Should -Be @('\logs\elevated-result-test.json')
         ($before | Where-Object { $_ -like '\logs\elevated-result-test.json|*' }) | Should -BeLike '*|0|*'
         Test-Path -LiteralPath (Join-Path $script:stateBase 'state') | Should -BeFalse
-        Get-Content -LiteralPath (Join-Path $script:stateBase 'TODO.md') -Raw | Should -BeLike '- `[x`] Enable Clear-TempFiles*'
+        Get-Content -LiteralPath (Join-Path $script:stateBase 'TODO.md') -Raw |
+            Should -BeLike '- `[x`] Enable Clear-TempFiles*'
         Test-Path -LiteralPath $script:outputBase | Should -BeFalse
         $doc = Get-Content -LiteralPath $script:resultPath -Raw | ConvertFrom-Json
         $doc.format | Should -BeExactly 'elevated-result/1'
@@ -172,19 +184,14 @@ Describe 'Invoke-MachineHealthCheck -ResultPath' -Tag 'orchestrator' {
     It 'exits 1 and writes nothing when the file ID does not match' {
         $before = Get-TreeListing $script:stateBase
 
-        & pwsh -NoProfile -NonInteractive -File $script:Orchestrator -OutputBase $script:outputBase `
-            -StateBase $script:stateBase -RunMode on-demand -SkipBanner -ResultPath $script:resultPath `
-            -ResultFileId '0000000000000000-00000000000000000000000000000000' 2>$null | Out-Null
-        $LASTEXITCODE | Should -Be 1
+        Invoke-ResultPathRun -FileId '0000000000000000-00000000000000000000000000000000' `
+            -Extra '-RunMode', 'on-demand' | Should -Be 1
 
         Get-TreeListing $script:stateBase | Should -Be $before
     }
 
     It 'does not bind -DryRun together with -ResultPath' {
-        & pwsh -NoProfile -NonInteractive -File $script:Orchestrator -OutputBase $script:outputBase `
-            -StateBase $script:stateBase -SkipBanner -ResultPath $script:resultPath `
-            -ResultFileId $script:resultId -DryRun 2>$null | Out-Null
-        $LASTEXITCODE | Should -Not -Be 0
+        Invoke-ResultPathRun -FileId $script:resultId -Extra '-DryRun' | Should -Not -Be 0
         (Get-Item -LiteralPath $script:resultPath).Length | Should -Be 0
     }
 }

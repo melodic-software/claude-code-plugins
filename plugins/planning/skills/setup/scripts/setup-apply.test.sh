@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Labels and one fixture path hold a literal $HOME or $(...) on purpose.
-# shellcheck disable=SC2016
 # test-scope: plugins/planning/lib/resolve-convention-home.sh plugins/planning/.claude-plugin/plugin.json
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -34,6 +32,13 @@ new_repo() {
   printf '%s\n' "$dir"
 }
 
+repo_with() {
+  repo="$(new_repo)" || exit 2
+  f="$repo/docs/conventions/planning.yaml"
+  mkdir -p "${f%/*}"
+  printf '%s' "$1" >"$f"
+}
+
 OUT=""
 CODE=0
 run() {
@@ -58,10 +63,7 @@ run "$repo" phase_order=riskiest-first
 check 'an unchanged value reports already configured and leaves the file' \
   test "$CODE" -eq 0 -a "$(cat "$f")" = "$before" -a -n "$(grep -F 'already configured' <<<"$OUT")"
 
-repo="$(new_repo)" || exit 2
-f="$repo/docs/conventions/planning.yaml"
-mkdir -p "$repo/docs/conventions"
-printf '# team pick\nplan_store: local\nphase_order: composed\n' >"$f"
+repo_with $'# team pick\nplan_store: local\nphase_order: composed\n'
 before="$(cat "$f")"
 run "$repo" phase_order=subtraction-first
 check 'an existing file that would change exits 3 without --yes' test "$CODE" -eq 3
@@ -73,10 +75,7 @@ check 'with --yes the change is written' test "$CODE" -eq 0
 check 'the written file keeps the comment and plan_store' \
   test "$(settings "$f")" = $'# team pick\nplan_store: local\nphase_order: subtraction-first'
 
-repo="$(new_repo)" || exit 2
-f="$repo/docs/conventions/planning.yaml"
-mkdir -p "$repo/docs/conventions"
-printf 'plan_store: tracker\n' >"$f"
+repo_with $'plan_store: tracker\n'
 run "$repo" --yes phase_order=composed
 check 'a new key is appended to an existing file' test "$CODE" -eq 0 -a "$(settings "$f")" = $'plan_store: tracker\nphase_order: composed'
 
@@ -89,10 +88,7 @@ check 'a key outside the schema exits 1 and writes nothing' test "$CODE" -eq 1 -
 run "$repo" 'phase_order='
 check 'an empty value argument exits 1 and writes nothing' test "$CODE" -eq 1 -a ! -e "$repo/docs"
 
-repo="$(new_repo)" || exit 2
-f="$repo/docs/conventions/planning.yaml"
-mkdir -p "$repo/docs/conventions"
-printf 'phase_order: composed\nverbosity: high\n' >"$f"
+repo_with $'phase_order: composed\nverbosity: high\n'
 run "$repo" --check
 if [[ "$CODE" -eq 1 && "$(grep -c 'WARN.*key verbosity is not in the schema' <<<"$OUT")" -eq 1 && "$OUT" == *"PASS phase_order: composed"* ]]; then pass '--check warns on an existing unknown key and keeps the valid key'; else fail '--check warns on an existing unknown key and keeps the valid key'; fi
 run "$repo" --yes phase_order=riskiest-first
@@ -104,42 +100,40 @@ check 'an invalid existing value is replaced by a valid one' \
   test "$CODE" -eq 0 -a "$(bash "$READER" "$f" phase_order)" = composed
 
 shape_case() {
-  local label="$1" want="$2" warning="$3" content="$4" repo f before
-  repo="$(new_repo)" || exit 2
-  f="$repo/docs/conventions/planning.yaml"
-  mkdir -p "$repo/docs/conventions"
-  printf '%s' "$content" >"$f"
+  local key="$1" label="$2" want="$3" warning="$4" content="$5" value=riskiest-first noun='the given value' repo f before
+  [[ "$key" == scaffold_stubs ]] && value=true noun=true
+  repo_with "$content"
   before="$(cat "$f")"
   run "$repo" --check
   if [[ "$CODE" -eq 1 && "$OUT" == *"WARN"*"$warning"* && "$OUT" != *PASS* ]]; then pass "--check warns on $label"; else fail "--check warns on $label"; fi
-  run "$repo" --yes phase_order=riskiest-first
+  run "$repo" --yes "$key=$value"
   if [[ "$want" == refuse ]]; then
     if one_line_refusal && [[ "$(cat "$f")" == "$before" ]]; then pass "apply refuses $label in one line and leaves the file"; else fail "apply refuses $label in one line and leaves the file"; fi
-  elif [[ "$CODE" -eq 0 && "$(settings "$f")" == "phase_order: riskiest-first" ]]; then
-    pass "apply replaces $label with the given value"
+  elif [[ "$CODE" -eq 0 && "$(settings "$f")" == "$key: $value" ]]; then
+    pass "apply replaces $label with $noun"
   else
-    fail "apply replaces $label with the given value"
+    fail "apply replaces $label with $noun"
   fi
 }
-shape_case 'a duplicate key' refuse 'duplicate key "phase_order"' $'phase_order: composed\nphase_order: riskiest-first\n'
-shape_case 'a duplicate key that differs only by spaces' refuse 'set more than once' $'phase_order: composed\n"phase_order ": riskiest-first\n'
-shape_case 'a key with spaces around its name' refuse 'spaces around its name' $'" phase_order": composed\n'
-shape_case 'a block map' refuse 'map or a list' $'phase_order:\n  mode: composed\n'
-shape_case 'a block list' refuse 'map or a list' $'phase_order:\n  - composed\n'
-shape_case 'a flow list' refuse 'map or a list' $'phase_order: [composed]\n'
-shape_case 'a flow map' refuse 'flow mapping ({...}) is outside the subset; use block style' $'phase_order: {mode: composed}\n'
-shape_case 'an empty flow list' refuse 'map or a list' $'phase_order: []\n'
-shape_case 'an empty value' replace 'is empty' $'phase_order:\n'
-shape_case 'an empty double-quoted value' refuse 'empty string' $'phase_order: ""\n'
-shape_case 'an empty single-quoted value' refuse 'empty string' $'phase_order: \'\'\n'
-shape_case 'a null value' replace 'phase_order=null is not one of' $'phase_order: null\n'
-shape_case 'a ~ value' replace 'phase_order=~ is not one of' $'phase_order: ~\n'
-shape_case 'an out-of-list value' replace 'phase_order=risky-first is not one of' $'phase_order: risky-first\n'
-shape_case 'an anchor on the target line' refuse 'anchors and aliases are outside the subset' $'phase_order: &a composed\n'
-shape_case 'an unclosed quote on the target line' refuse 'unterminated quoted string' $'phase_order: "composed\n'
-shape_case 'an unknown key set twice' refuse 'duplicate key "stray"' $'stray: a\nstray: b\n'
-shape_case 'an unknown key holding a map' refuse 'stray is not in the schema and holds a map or a list' $'stray:\n  a: 1\n'
-shape_case 'an out-of-list value on a key not being written' refuse 'plan_store=bogus is not one of' $'plan_store: bogus\n'
+shape_case phase_order 'a duplicate key' refuse 'duplicate key "phase_order"' $'phase_order: composed\nphase_order: riskiest-first\n'
+shape_case phase_order 'a duplicate key that differs only by spaces' refuse 'set more than once' $'phase_order: composed\n"phase_order ": riskiest-first\n'
+shape_case phase_order 'a key with spaces around its name' refuse 'spaces around its name' $'" phase_order": composed\n'
+shape_case phase_order 'a block map' refuse 'map or a list' $'phase_order:\n  mode: composed\n'
+shape_case phase_order 'a block list' refuse 'map or a list' $'phase_order:\n  - composed\n'
+shape_case phase_order 'a flow list' refuse 'map or a list' $'phase_order: [composed]\n'
+shape_case phase_order 'a flow map' refuse 'flow mapping ({...}) is outside the subset; use block style' $'phase_order: {mode: composed}\n'
+shape_case phase_order 'an empty flow list' refuse 'map or a list' $'phase_order: []\n'
+shape_case phase_order 'an empty value' replace 'is empty' $'phase_order:\n'
+shape_case phase_order 'an empty double-quoted value' refuse 'empty string' $'phase_order: ""\n'
+shape_case phase_order 'an empty single-quoted value' refuse 'empty string' $'phase_order: \'\'\n'
+shape_case phase_order 'a null value' replace 'phase_order=null is not one of' $'phase_order: null\n'
+shape_case phase_order 'a ~ value' replace 'phase_order=~ is not one of' $'phase_order: ~\n'
+shape_case phase_order 'an out-of-list value' replace 'phase_order=risky-first is not one of' $'phase_order: risky-first\n'
+shape_case phase_order 'an anchor on the target line' refuse 'anchors and aliases are outside the subset' $'phase_order: &a composed\n'
+shape_case phase_order 'an unclosed quote on the target line' refuse 'unterminated quoted string' $'phase_order: "composed\n'
+shape_case phase_order 'an unknown key set twice' refuse 'duplicate key "stray"' $'stray: a\nstray: b\n'
+shape_case phase_order 'an unknown key holding a map' refuse 'stray is not in the schema and holds a map or a list' $'stray:\n  a: 1\n'
+shape_case phase_order 'an out-of-list value on a key not being written' refuse 'plan_store=bogus is not one of' $'plan_store: bogus\n'
 
 repo="$(new_repo)" || exit 2
 f="$repo/docs/conventions/planning.yaml"
@@ -154,41 +148,18 @@ for v in yes on True 1 '"true"'; do
   run "$repo" "scaffold_stubs=$v"
   if [[ "$CODE" -eq 1 && "$OUT" == *"scaffold_stubs="* && ! -e "$repo/docs" ]]; then pass "scaffold_stubs=$v is refused and nothing written"; else fail "scaffold_stubs=$v is refused and nothing written"; fi
 done
-bool_case() {
-  local label="$1" want="$2" warning="$3" content="$4" repo f before
-  repo="$(new_repo)" || exit 2
-  f="$repo/docs/conventions/planning.yaml"
-  mkdir -p "$repo/docs/conventions"
-  printf '%s' "$content" >"$f"
-  before="$(cat "$f")"
-  run "$repo" --check
-  if [[ "$CODE" -eq 1 && "$OUT" == *"WARN"*"$warning"* && "$OUT" != *PASS* ]]; then pass "--check warns on $label"; else fail "--check warns on $label"; fi
-  run "$repo" --yes scaffold_stubs=true
-  if [[ "$want" == refuse ]]; then
-    if one_line_refusal && [[ "$(cat "$f")" == "$before" ]]; then pass "apply refuses $label in one line and leaves the file"; else fail "apply refuses $label in one line and leaves the file"; fi
-  elif [[ "$CODE" -eq 0 && "$(settings "$f")" == "scaffold_stubs: true" ]]; then
-    pass "apply replaces $label with true"
-  else
-    fail "apply replaces $label with true"
-  fi
-}
-bool_case 'a double-quoted boolean' replace 'scaffold_stubs="true" is not one of true, false' $'scaffold_stubs: "true"\n'
-bool_case 'a single-quoted boolean' replace "scaffold_stubs='false' is not one of true, false" $'scaffold_stubs: \'false\'\n'
-bool_case 'a yes value' replace 'scaffold_stubs=yes is not one of true, false' $'scaffold_stubs: yes\n'
-bool_case 'an empty boolean' replace 'scaffold_stubs is empty' $'scaffold_stubs:\n'
-bool_case 'an empty quoted boolean' refuse 'scaffold_stubs is an empty string' $'scaffold_stubs: ""\n'
-bool_case 'a boolean in a flow list' refuse 'scaffold_stubs holds a map or a list' $'scaffold_stubs: [true]\n'
-shape_case 'a quoted boolean on a key not being written' refuse 'scaffold_stubs="false" is not one of true, false' $'scaffold_stubs: "false"\n'
-repo="$(new_repo)" || exit 2
-mkdir -p "$repo/docs/conventions"
-printf 'scaffold_stubs: false # team default\nphase_order: composed\n' >"$repo/docs/conventions/planning.yaml"
+shape_case scaffold_stubs 'a double-quoted boolean' replace 'scaffold_stubs="true" is not one of true, false' $'scaffold_stubs: "true"\n'
+shape_case scaffold_stubs 'a single-quoted boolean' replace "scaffold_stubs='false' is not one of true, false" $'scaffold_stubs: \'false\'\n'
+shape_case scaffold_stubs 'a yes value' replace 'scaffold_stubs=yes is not one of true, false' $'scaffold_stubs: yes\n'
+shape_case scaffold_stubs 'an empty boolean' replace 'scaffold_stubs is empty' $'scaffold_stubs:\n'
+shape_case scaffold_stubs 'an empty quoted boolean' refuse 'scaffold_stubs is an empty string' $'scaffold_stubs: ""\n'
+shape_case scaffold_stubs 'a boolean in a flow list' refuse 'scaffold_stubs holds a map or a list' $'scaffold_stubs: [true]\n'
+shape_case phase_order 'a quoted boolean on a key not being written' refuse 'scaffold_stubs="false" is not one of true, false' $'scaffold_stubs: "false"\n'
+repo_with $'scaffold_stubs: false # team default\nphase_order: composed\n'
 run "$repo" --check
 if [[ "$CODE" -eq 0 && "$OUT" == *"PASS scaffold_stubs: false"* ]]; then pass '--check prints a valid boolean'; else fail '--check prints a valid boolean'; fi
 
-repo="$(new_repo)" || exit 2
-f="$repo/docs/conventions/planning.yaml"
-mkdir -p "$repo/docs/conventions"
-printf 'phase_order: composed\n' >"$f"
+repo_with $'phase_order: composed\n'
 run "$repo" --yes phase_order=riskiest-first phase_order=subtraction-first
 if one_line_refusal && [[ "$(cat "$f")" == 'phase_order: composed' ]]; then pass 'a key given twice is a one-line refusal and the file is unchanged'; else fail 'a key given twice is a one-line refusal and the file is unchanged'; fi
 repo="$(new_repo)" || exit 2
@@ -290,19 +261,16 @@ outside="$(mktemp -d "$WORKROOT/outside.XXXXXX")" || exit 2
 preload swap-docs 'const mk = fs.mkdirSync;' \
   'fs.mkdirSync = (p, ...r) => { const out = mk(p, ...r); if (String(p).endsWith("/docs")) { fs.rmdirSync(p); fs.symlinkSync(process.env.SWAP_TO, p); } return out; };'
 repo="$(new_repo)" || exit 2
-OUT="$(SWAP_TO="$outside" HOME="$FAKE_HOME" node --require "$WORKROOT/swap-docs.cjs" "$SUT" --root "$repo" phase_order=composed 2>&1)"
-CODE=$?
+SWAP_TO="$outside" run_preloaded swap-docs "$repo" phase_order=composed
 check 'a docs symlink swap between mkdirs is a one-line refusal' one_line_refusal
 check 'a docs symlink swap between mkdirs creates nothing outside' test -z "$(ls -A "$outside")"
 
 repo="$(new_repo)" || exit 2
-OUT="$(HOME="$repo" node "$SUT" --root "$repo" phase_order=composed 2>&1)"
-CODE=$?
+FAKE_HOME="$repo" run "$repo" phase_order=composed
 check 'a root equal to $HOME is a one-line refusal' one_line_refusal
 check 'a root equal to $HOME writes nothing' test ! -e "$repo/docs"
 mkdir -p "$repo/inner-home"
-OUT="$(HOME="$repo/inner-home" node "$SUT" --root "$repo" phase_order=composed 2>&1)"
-CODE=$?
+FAKE_HOME="$repo/inner-home" run "$repo" phase_order=composed
 check 'a root above $HOME is a one-line refusal' one_line_refusal
 
 weird="$WORKROOT/"'repo-$(touch PWNED)'

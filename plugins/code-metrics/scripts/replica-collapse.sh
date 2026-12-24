@@ -1,6 +1,5 @@
 # shellcheck shell=bash
-# The caller supplies `PY` (from python-resolve.sh).
-# shellcheck disable=SC2154
+# shellcheck disable=SC2154 # outside-limit: the script that sources this file sets PY through python-resolve.sh
 
 CM_REPLICA_LIB_DIR="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"
 

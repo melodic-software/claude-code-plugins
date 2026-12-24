@@ -48,7 +48,7 @@ session name.
 
 An async (`"async": true`, notify-only background) SessionStart hook adds the live Claude Code sessions on every fleet lane to the session's
 context on startup, resume, `/clear`, compaction and fork, at no model-turn cost and without blocking session startup. It reads
-`~/.config/fleet/fleet.json` (contract: [fleet-manifest](../../docs/contracts/fleet-manifest/README.md))
+`~/.config/fleet/fleet.json` (contract: [fleet-manifest](../../lib/references/fleet-manifest.md))
 and runs each lane's `claude agents --json`: on this lane directly, through WSL interop or
 `wsl.exe -d <distro> --exec`, or over ssh in batch mode with strict host keys and no forwarding. The ssh client is the one
 `ssh_client` names, else the platform's own; on WSL that is the Windows OpenSSH client.
@@ -71,7 +71,7 @@ To see what the hook would print, run it yourself; `--manifest <file>` reads ano
 node <plugin root>/hooks/peer-list.mjs --preview [--manifest <file>]
 ```
 
-The SessionStart hook is off by default (`peer_list_enabled: false`) because it queries other lanes over WSL or SSH on session start. Turn it on in your user plugin options (`pluginConfigs`) or per repository in `docs/conventions/fleet.yaml` (schema: `schemas/fleet.schema.json`); an explicit user value wins over the repository layer per the [hook-enablement contract](../../docs/contracts/hook-enablement/README.md).
+The SessionStart hook is off by default (`peer_list_enabled: false`) because it queries other lanes over WSL or SSH on session start. Turn it on in your user plugin options (`pluginConfigs`) or per repository in `docs/conventions/fleet.yaml` (schema: `schemas/fleet.schema.json`); an explicit user value wins over the repository layer (resolved by `lib/hook-enabled.mjs`).
 
 ## Posture
 

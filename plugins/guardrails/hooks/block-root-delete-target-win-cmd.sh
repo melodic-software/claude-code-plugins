@@ -51,7 +51,7 @@ rdt_robocopy_scan() {
   return 0
 }
 
-# shellcheck disable=SC2034,SC2154  # words and n come from rdt_check_segment; rdt_deleter is read by rdt_segment
+# shellcheck disable=SC2034,SC2154 # false-positive: words and n come from rdt_check_segment; rdt_deleter is read by rdt_segment
 rdt_robocopy_check() {
   local k w msys=1 excl='' unknown=0 envw=0
   local -a op=() tg=()
@@ -103,7 +103,7 @@ rdt_robocopy_check() {
   return 0
 }
 
-# shellcheck disable=SC2154  # words and n come from rdt_check_segment's dynamic scope
+# shellcheck disable=SC2154 # false-positive: words and n come from rdt_check_segment's dynamic scope
 rdt_cmd_check() {
   local k o w j s
   local -a cw=() st=() q0=(${HOOK_SEG_WORD_QUOTED[@]+"${HOOK_SEG_WORD_QUOTED[@]}"})
@@ -293,7 +293,6 @@ rdt_ps_robocopy_check() {
   fi
   for __p in ${__tg[@]+"${__tg[@]}"}; do
     [[ -z "$__p" ]] && rdt_block "empty-operand"
-    # shellcheck disable=SC2016  # a literal `$(` grouping
     case "$__p" in
       '(' | '{' | '('* | '$('* | '@('*) rdt_block "pipeline-target" "$__p" ;;
       *) ;;
@@ -353,7 +352,7 @@ rdt_ps_quote_gap() {
     [[ ("$COMMAND" == *\$\(* || "$COMMAND" == *\$\{*) && "$COMMAND" == *'"'* ]]
 }
 
-# shellcheck disable=SC2034  # rdt_ps_piped is read by ps-cmdlets.sh and ps-shells.sh
+# shellcheck disable=SC2034 # false-positive: rdt_ps_piped is read by ps-cmdlets.sh and ps-shells.sh
 rdt_init_ps_lit() {
   local rdt_b
   rdt_ps_piped=0

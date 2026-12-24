@@ -1,5 +1,4 @@
 # test-scope: plugins/source-control/lib/parse-concern-value.sh
-"""Dependabot config, tier routing, provenance, CI status, and main tightening tests."""
 
 from __future__ import annotations
 
@@ -11,20 +10,16 @@ import unittest
 from typing import Any
 from unittest import mock
 
-_TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
-_SCRIPTS_DIR = str(pathlib.Path(__file__).resolve().parent.parent)
-for _path in (_SCRIPTS_DIR, _TESTS_DIR):
-    if _path not in sys.path:
-        sys.path.insert(0, _path)
+if str(_SCRIPTS_DIR := pathlib.Path(__file__).resolve().parents[1]) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+if str(_TESTS_DIR := pathlib.Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(_TESTS_DIR))
 
-import babysit_merge_policy_fixtures as fixtures  # noqa: E402
-
-fixtures.clear_git_env()
-
-import babysit_gh  # noqa: E402
-import babysit_merge_policy as policy  # noqa: E402
-import babysit_merge_policy_config as policy_config  # noqa: E402
-from babysit_merge_policy_fixtures import (  # noqa: E402
+import babysit_gh
+import babysit_merge_policy as policy
+import babysit_merge_policy_config as policy_config
+import babysit_merge_policy_fixtures as fixtures
+from babysit_merge_policy_fixtures import (
     LANE_PIPELINE,
     MAIN_SHA,
     NEXT_STANDARDS_REPO,
@@ -42,7 +37,6 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
     dependabot_commit,
     file_payload,
     serve_policy,
-    standards_cleared,
 )
 
 RETIRED_POLICY_COPY = ".github/standards/dependabot-policy/policy.json"
@@ -52,9 +46,6 @@ NAMES_STANDARDS = f"{policy.STANDARDS_REPO_KEY}: {STANDARDS_REPO}\n"
 
 
 class DependabotConfig(unittest.TestCase):
-    """`merge.dependabot.mode`: absent or unknown is off, so a repository
-    that never set it keeps refusing every Dependabot pull request."""
-
     def test_the_mode_is_read_and_anything_else_is_off(self) -> None:
         for written, mode in (
             (None, "off"),
@@ -88,8 +79,6 @@ class DependabotConfig(unittest.TestCase):
 
 
 class DependabotEligibility(fixtures.DependabotEligibilityMixin, unittest.TestCase):
-    """The pr-merge lane's Dependabot class: auto-merge, policy, and provenance rules."""
-
     def test_a_minor_bump_whose_provenance_changed_waits_for_a_review(self) -> None:
         attested = {"dist": {"attestations": {"url": "u"}}}
         payload = {
@@ -371,7 +360,6 @@ class DependabotEligibility(fixtures.DependabotEligibilityMixin, unittest.TestCa
             ("trusted_actors_source: repository\nstandards_repository: nope\n", STANDARDS_HEAD, valid, False),
         ):  # fmt: skip
             with self.subTest(team=team, head=head, theirs=theirs):
-                standards_cleared(self)
                 gh = self.fake()
                 ours = f"repos/{REPO}/contents/{RETIRED_POLICY_COPY}?ref={SHA}"
                 gh.rest[ours] = 500
@@ -391,7 +379,6 @@ class DependabotEligibility(fixtures.DependabotEligibilityMixin, unittest.TestCa
         for team in ("trusted_actors_source: repository\n", "", 404):
             with self.subTest(team=team):
                 gh = self.fake()
-                standards_cleared(self)
                 ours = f"repos/{REPO}/contents/{RETIRED_POLICY_COPY}?ref={SHA}"
                 gh.rest[ours] = valid
                 gh.rest[f"repos/{REPO}/contents/{TEAM_YAML}?ref={SHA}"] = (
@@ -408,7 +395,6 @@ class DependabotEligibility(fixtures.DependabotEligibilityMixin, unittest.TestCa
                 self.assertFalse(any(STANDARDS_REPO in c[1] for c in gh.calls))
 
     def test_a_failed_read_of_the_team_yaml_reads_neither_policy(self) -> None:
-        standards_cleared(self)
         gh = self.fake()
         ours = f"repos/{REPO}/contents/{RETIRED_POLICY_COPY}?ref={SHA}"
         gh.rest[f"repos/{REPO}/contents/{TEAM_YAML}?ref={SHA}"] = 502
@@ -421,11 +407,6 @@ class DependabotEligibility(fixtures.DependabotEligibilityMixin, unittest.TestCa
     def moved_main(
         self, main_config: Any = None, main_policy: Any = None, **options: Any
     ) -> GhFake:
-        """The base's fake, with main moved to MAIN_SHA, whose dependabot.yml
-        answers `main_config` (the base's when None; text, a payload or an
-        HTTP status) and whose team YAML names the base's standards
-        repository, or, with `main_policy`, another one whose policy answers
-        it."""
         gh = self.fake(**options)
         path = ".github/dependabot.yml"
         answer = main_config

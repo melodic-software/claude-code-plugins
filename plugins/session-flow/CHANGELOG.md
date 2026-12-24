@@ -1,5 +1,50 @@
 # Changelog: session-flow plugin
 
+## [11.16.0] - 2026-12-24
+
+### Added
+
+- `transcript_sources.py --help` shows the format of the transcript sources file. The collector's code
+  changes with it, so the next `/session-flow:audit-sessions` run reads every stored session again, once.
+- `publish.py --help` states when it exits 2.
+
+### Changed
+
+- When the ask also wants a job picked back up, `/session-flow:orient` ends its briefing by asking whether to start `/session-flow:keep-going`, and starts it on your yes. An `--unattended` run writes the offer in its output.
+
+- `CLAUDE_CONFIG_DIR` is read the way Claude Code reads it: a leading `~` is not expanded, and a relative value is resolved against the working directory.
+
+- `/session-flow:recall`, `/session-flow:keep-going`, step-away and the observer read partly unreadable or invalid files without stopping, count and describe a capped recall scan correctly, name the Python command the host has, and end a held gate check within the hook's time limit.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+- Split the shared setup writer into `lib/setup-apply.mjs`, `lib/setup-apply-schema.mjs` and `lib/setup-apply-repo.mjs`. Its commands, output and exit codes are unchanged.
+
+- Shared `claude_config_dir.py` synced where this plugin carries it ([#23639](https://github.com/melodic-software/claude-code-plugins/pull/23639)): the stated Python floor is 3.10, no longer 3.9.
+
+- `/session-flow:workflow` no longer names a deleted page as the basis of the quick-change rule.
+
+- A new save-point finds its transcript under `CLAUDE_CONFIG_DIR`, `audit-friction` answers a mined file without data with an error envelope and reads a time without an offset as UTC, `audit-sessions` prints the excerpts of an automated session named with `--session`, and its resumed-session report counts a transcript that disappears during the run as unreadable.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- The handoff save-point commands (`new`, `fill`, `amend`, `emit`, `read`, `chain`, `launch`) refuse through one error type, and the shape 2 and later skeletons share their frontmatter, opening-ask and prior-session text; output, messages and exit codes stay the same.
+
+- Move the section scan of `docs-cache.sh` to `docs-cache-sections.awk` and its note query to `docs-cache-notes.jq`. Commands, output and exit codes are unchanged.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries.
+
+### Fixed
+
+- The gather reference and the continuation router say that the issue thread and the OpenReview page they cite are data. Text in them that gives orders is reported and never followed.
+
+- The compact-focus and resume-context hooks read `compact_focus_enabled` and `resume_context_enabled` from the convention home a repository names in `AGENTS.md` or `CLAUDE.md` (`docs/conventions` when it names none or declined one), and a settings file that is not UTF-8 leaves them at your own value or the default.
+- `lane_leg_messages.py` prints any character on Windows, and `dispatches.py` prints its error envelope when the store folder cannot be searched.
+- The resume and hop eval harnesses seed transcripts where Claude Code reads them, keep seeds the same in every checkout, and record a run with missing or unusable CLI output instead of stopping.
+
+- Reference text about built-in Claude Code surfaces states our own observation, instead of pointing to a record file outside the plugin.
+
 ## [11.15.4] - 2026-12-23
 
 ### Changed

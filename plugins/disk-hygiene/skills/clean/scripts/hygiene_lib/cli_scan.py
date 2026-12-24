@@ -1,5 +1,3 @@
-"""CLI handler for the ``scan`` subcommand and its root-children lane."""
-
 from __future__ import annotations
 
 import argparse

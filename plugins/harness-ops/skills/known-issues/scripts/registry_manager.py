@@ -1,26 +1,8 @@
 #!/usr/bin/env python3
-"""Manage registry.json for the /known-issues skill.
-
-Zero external dependencies — stdlib only.
-
-Usage:
-    python registry_manager.py [--data-dir DIR] [--dry-run] <action> [args] [--flags]
-
-Actions:
-    list      List issues, optionally filtered
-    get       Find issue by number or fuzzy query
-    add       Add new issue to registry
-    update    Update fields on existing issue
-    remove    Remove issue by number
-    validate  Schema validation of registry.json
-    stats     Summary dashboard
-
-Exit codes:
-    0 = success
-    1 = not found
-    2 = validation / input error
-"""
-
+# Exit codes:
+#   0  success
+#   1  not found
+#   2  validation or input error
 from __future__ import annotations
 
 import argparse
@@ -118,11 +100,6 @@ def find_by_key(
     number: int,
     repo: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Match by issue number, narrowed by repo when given.
-
-    GitHub issue numbers are only unique within a repo, so identity is
-    (repo, number); a bare number may legitimately match several entries.
-    """
     matches = [i for i in issues if i.get("number") == number]
     if repo is not None:
         matches = [i for i in matches if i.get("repo") == repo]
@@ -155,7 +132,6 @@ def _sole_match(
     number: int,
     repo: str | None,
 ) -> tuple[dict[str, Any] | None, dict[str, Any]]:
-    """The one issue the key names, else None and the error reply."""
     matches = find_by_key(issues, number, repo)
     if not matches:
         return None, _not_found(action, f"No issue with number {number}")
@@ -172,12 +148,10 @@ def _is_stale(
     issue: dict[str, Any],
     today: date,
     days: int,
-    *,
-    missing_is_stale: bool,
 ) -> bool:
     checked = issue.get("last_checked")
     if not checked:
-        return missing_is_stale
+        return True
     try:
         return (today - date.fromisoformat(checked)).days >= days
     except (ValueError, TypeError):
@@ -290,11 +264,7 @@ def action_list(
         filtered = [i for i in filtered if feat in (i.get("feature", "")).lower()]
     if stale_days is not None:
         today = _today()
-        filtered = [
-            i
-            for i in filtered
-            if _is_stale(i, today, stale_days, missing_is_stale=True)
-        ]
+        filtered = [i for i in filtered if _is_stale(i, today, stale_days)]
 
     return _ok(
         "list",
@@ -467,7 +437,7 @@ def action_stats(
     by_category: Counter[str] = Counter(i.get("category", "unknown") for i in issues)
     by_status: Counter[str] = Counter(i.get("status", "unknown") for i in issues)
     today = _today()
-    stale_count = sum(_is_stale(i, today, 8, missing_is_stale=False) for i in issues)
+    stale_count = sum(_is_stale(i, today, 14) for i in issues)
 
     blocking = [
         {
@@ -479,7 +449,7 @@ def action_stats(
         if i.get("category") == "blocking" and i.get("status") == "open"
     ]
 
-    parts = [f"{len(issues)} issues", f"{stale_count} stale (>7d)"]
+    parts = [f"{len(issues)} issues", f"{stale_count} stale (14d+)"]
     if blocking:
         parts.append(f"{len(blocking)} open blocking")
 
@@ -497,13 +467,6 @@ def action_stats(
 
 
 def _data_dir_option(value: str) -> Path | None:
-    """argparse type for --data-dir.
-
-    pathlib.Path("") normalizes to Path("."), and Path(".").resolve() is the
-    current directory. An empty argument is "not given", matching the shell
-    guards' [[ -n ]] check, so it falls through to the inherited-or-default
-    chain instead of landing on the working directory.
-    """
     if value == "":
         return None
     return Path(value)
@@ -644,11 +607,6 @@ def _parse_csv_ints(raw: str | None) -> list[int] | None:
 
 
 def _results_title(results: Path, number: int, repo: str | None) -> str:
-    """The current_title check-all.sh recorded for repo#number.
-
-    Read from the results file so an issue title, which anyone who can edit
-    the issue controls, never passes through a shell command line.
-    """
     title = ""
     if repo:
         try:
@@ -683,14 +641,6 @@ PLUGIN_ROOT = Path(__file__).resolve().parents[3]
 
 
 def plugin_data_id(plugin_root: str | Path) -> str:
-    """This plugin's data directory name, as Claude Code names it.
-
-    The plugin id `<name>@<marketplace>` with every character outside
-    A-Za-z0-9_- replaced by `-`. The marketplace comes from an install at
-    <config>/plugins/cache/<marketplace>/<name>/<version>, the layout
-    lib/plugin-options.mjs resolveInstall reads; anywhere else is a
-    --plugin-dir session, whose plugin id ends in @inline.
-    """
     parts = str(plugin_root).replace("\\", "/").split("/")
     tail = parts[-4:]
     cached = (
@@ -701,16 +651,6 @@ def plugin_data_id(plugin_root: str | Path) -> str:
 
 
 def resolve_data_dir(cli_data_dir: Path | None) -> Path:
-    """Resolve the registry directory.
-
-    Precedence: --data-dir flag, then an inherited CLAUDE_PLUGIN_DATA whose
-    last path segment names this plugin, then its conventional location under
-    plugins/data/ in CLAUDE_CONFIG_DIR, else ~/.claude (plugin_data_id). The Bash tool does not carry this plugin's
-    CLAUDE_PLUGIN_DATA, and another plugin's SessionStart hook can export its
-    own data directory under that name, so any other inherited value is
-    ignored. Never the plugin's own install directory: that is replaced on
-    every update.
-    """
     if cli_data_dir:
         if "${" in str(cli_data_dir) or "<plugin-data>" in str(cli_data_dir):
             sys.exit(f"--data-dir got an unsubstituted placeholder: {cli_data_dir}")

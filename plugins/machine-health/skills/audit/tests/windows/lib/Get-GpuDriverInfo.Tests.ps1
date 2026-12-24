@@ -8,13 +8,13 @@ BeforeAll {
         function Get-CimInstance {
             [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
                 'PSAvoidOverwritingBuiltInCmdlets', '',
-                Justification = 'Defined only when the Cim cmdlets are absent so Pester can mock the call.')]
+                Justification = 'false-positive: defined only where the cmdlet is absent, so that Pester can mock it.')]
             param([string] $ClassName)
             throw "Get-CimInstance is not available ($ClassName)"
         }
     }
 
-    function New-NativeResult {
+    function Build-NativeResult {
         param(
             [string] $Status = 'Ok',
             [string] $Output = ''
@@ -39,7 +39,7 @@ BeforeAll {
 Describe 'Get-GpuDriverInfo' -Tag 'lib' {
     Context 'Win32_VideoController fallback' {
         BeforeEach {
-            Mock Invoke-NativeCommand { New-NativeResult -Status 'Absent' } -ParameterFilter {
+            Mock Invoke-NativeCommand { Build-NativeResult -Status 'Absent' } -ParameterFilter {
                 $Name -eq 'nvidia-smi'
             }
         }
@@ -94,7 +94,7 @@ Describe 'Get-GpuDriverInfo' -Tag 'lib' {
     Context 'nvidia-smi invocation' {
         BeforeEach {
             Mock Invoke-NativeCommand {
-                New-NativeResult -Output 'NVIDIA GeForce RTX 4090, 551.23'
+                Build-NativeResult -Output 'NVIDIA GeForce RTX 4090, 551.23'
             } -ParameterFilter { $Name -eq 'nvidia-smi' }
             Mock Get-CimInstance { @() } -ParameterFilter {
                 $ClassName -eq 'Win32_VideoController'
@@ -124,7 +124,7 @@ Describe 'Get-GpuDriverInfo' -Tag 'lib' {
         }
 
         It 'takes the WMI fallback when nvidia-smi exits non-zero' {
-            Mock Invoke-NativeCommand { New-NativeResult -Status 'NonZero' -Output 'ignored' } -ParameterFilter {
+            Mock Invoke-NativeCommand { Build-NativeResult -Status 'NonZero' -Output 'ignored' } -ParameterFilter {
                 $Name -eq 'nvidia-smi'
             }
             Mock Get-CimInstance {

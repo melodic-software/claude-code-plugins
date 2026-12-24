@@ -34,7 +34,7 @@ import sys
 
 sys.path.insert(0, r"${CLAUDE_PLUGIN_ROOT}/lib")
 
-from spawn_noise import spawn_probe, is_measurable  # noqa: E402
+from spawn_noise import spawn_probe, is_measurable
 
 summary = spawn_probe()
 measurable, why = is_measurable(summary)

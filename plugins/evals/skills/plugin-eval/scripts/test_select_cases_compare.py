@@ -1,12 +1,6 @@
 #!/usr/bin/env python3
 # test-scope: plugins/evals/skills/plugin-eval/scripts/select-cases.py .github/scripts/plugin-eval/select-plugins.mjs plugins/evals/scripts/case_covers.py
 # test-scope: .github/actions/log-api-budget/rate-guard.mjs .github/scripts/lib/github-client.mjs .github/scripts/lib/trusted-actors.mjs .github/scripts/pr-merge/merge-holds.mjs
-"""Tests for the compare-refused line of select-cases.py.
-
-Copies the repository's own select-plugins.mjs into a throwaway fixture
-repository, so the refusal rules come from that one script.
-"""
-
 import json
 import shutil
 import subprocess
@@ -83,7 +77,7 @@ class CompareRefusedTest(unittest.TestCase):
         )
         _commit_all(self.repo, "skill, hooks and a script that marks a run")
 
-        res = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        res = subprocess.run(
             [
                 sys.executable,
                 str(SCRIPT),
@@ -173,7 +167,7 @@ class CompareRefusedTest(unittest.TestCase):
         _commit_all(self.repo, "skill edit beside files that mark a run")
 
         python3_exe = shutil.which("python3") or sys.executable
-        res = subprocess.run(  # noqa: S603  # trusted python3 executable resolved via shutil.which
+        res = subprocess.run(
             [
                 python3_exe,
                 "-I",
@@ -199,16 +193,10 @@ class CompareRefusedTest(unittest.TestCase):
         self.assertIn("hostile", cases, "the tagged case.yaml was read")
 
         for rel in python_plants:
-            subprocess.run(  # noqa: S603  # trusted planted test script via sys.executable
-                [sys.executable, "-I", str(self.repo / rel)], check=True
-            )
+            subprocess.run([sys.executable, "-I", str(self.repo / rel)], check=True)
         node_exe = shutil.which("node") or "node"
-        subprocess.run(  # noqa: S603  # trusted node executable resolved via shutil.which
-            [node_exe, str(self.repo / select_plugins)], check=True
-        )
-        subprocess.run(  # noqa: S603  # trusted planted test script
-            [str(self.repo / compare_arms)], check=True
-        )
+        subprocess.run([node_exe, str(self.repo / select_plugins)], check=True)
+        subprocess.run([str(self.repo / compare_arms)], check=True)
         self.assertEqual(
             len(python_plants) + 2,
             len(list(markers.iterdir())),

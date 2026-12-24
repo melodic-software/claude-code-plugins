@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 rdt_bounded_to() {
-  local __bt_dest="$1" __bt_limit="$2" __bt_out __bt_rc=0
+  local __bt_dest="$1" __bt_limit="$2" __bt_out __bt_rc=0 __bt_start=$SECONDS
   shift 2
   command -v "$1" >/dev/null 2>&1 || return 127
   __bt_out=$(
     exec 9>&1
     exec {__bt_fd}< <(
-      # shellcheck disable=SC2154 # set by the caller, or not at all
+      # shellcheck disable=SC2154 # false-positive: set by the caller, or not at all
       unset ${RDT_BOUND_UNSET[@]+"${RDT_BOUND_UNSET[@]}"}
       exec "$@" 2>/dev/null 3>&1 >&9 9>&-
     )
@@ -20,6 +20,13 @@ rdt_bounded_to() {
     }
     wait "$__bt_pid" || exit "$(($? == 127 ? 124 : $?))"
   ) || __bt_rc=$?
+  if ((__bt_rc == 255)) && [[ -z "${__bt_retried_lost_status:-}" ]]; then
+    local __bt_retried_lost_status=1
+    __bt_limit=$((__bt_limit - (SECONDS - __bt_start)))
+    ((__bt_limit > 0)) || return 124
+    rdt_bounded_to "$__bt_dest" "$__bt_limit" "$@"
+    return
+  fi
   printf -v "$__bt_dest" '%s' "${__bt_out//$'\r'/}"
   return "$__bt_rc"
 }

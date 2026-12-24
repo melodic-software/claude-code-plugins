@@ -40,7 +40,7 @@ split_lines_to() {
   local -
   set -f
   local IFS=$'\n'
-  # shellcheck disable=SC2206  # splitting on newline with globbing off is the point
+  # shellcheck disable=SC2206  # false-positive: the split is intended, and globbing is off
   __sl_out=($2)
 }
 
@@ -190,7 +190,6 @@ if ((fs_rc > 1)) || [[ -z "$fs_report" ]]; then
   exit 2
 fi
 FS_LINES=""
-# shellcheck disable=SC2016  # a jq program: every $var is a jq variable
 jq_to FS_LINES -r --arg scope "$SCOPE" '
   (if has("marketplaces") then .marketplaces | to_entries | map({name: .key, b: .value})
    else [{name: .marketplace.name, b: .}] end)[]

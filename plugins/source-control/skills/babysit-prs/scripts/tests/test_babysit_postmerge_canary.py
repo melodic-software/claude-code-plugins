@@ -1,9 +1,4 @@
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/postmerge/*.json
-"""The post-merge check in a repository without a silent-revert canary.
-
-Expected values come from GitHub's Actions API: a workflow that never existed
-answers 404, and a deleted one keeps its runs and answers 200.
-"""
 
 from __future__ import annotations
 
@@ -41,14 +36,6 @@ tearDownModule = postmerge.tearDownModule
 
 
 class NoCanaryWorkflow(CheckCase):
-    """A repository without the canary workflow (#14059: the sandbox's canary
-    listing answered `gh: Not Found (HTTP 404)` and every merge was refused as
-    unreadable). A 404 with the file absent on the default branch is no
-    canary signal; any other failed canary read stays unreadable, and the
-    full-run reads are unchanged. The listing of a deleted workflow with old
-    runs answers 200, so a merge with no canary run also asks whether the
-    file is still there."""
-
     def setUp(self) -> None:
         super().setUp()
         self.gh.files.clear()

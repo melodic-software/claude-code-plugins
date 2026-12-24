@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2311 # gh is the one-command wrapper from lib/gh.sh, so its status still reaches set -e
 set -euo pipefail
+shopt -s inherit_errexit 2>/dev/null || true
 _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/playbooks/lib/gh.sh
 . "${_sd%/*/*/*}/lib/gh.sh"

@@ -76,7 +76,7 @@ Resolve at runtime, never hardcode machine-specific paths:
 - **Lane transcript sink** (`ci-runs` only): `--sink <dir>`, else the `lane_transcript_sink`
   option under "Session settings". Neither set: stop and ask for `--sink`. There is no default
   location. Its layout is the lane-transcripts contract
-  (`docs/contracts/lane-transcripts/README.md` in this plugin's marketplace repository); the
+  (`lib/references/lane-transcripts.md` in this plugin's marketplace repository); the
   resolver is `${CLAUDE_PLUGIN_ROOT}/scripts/lane_legs.py`
 - **Lane score history** (`ci-runs` only): `${CLAUDE_PLUGIN_DATA}/scores/lanes/<lane>.md`, one
   file per lane. Survives plugin updates, never lands in the consumer's repo
@@ -190,7 +190,7 @@ If /export is available in your session (gate basis: **Verification record: `/ex
 ## Verification record: `/export`
 
 - **Decision.** Suggest `/export` to the person and never run it: it is a built-in interactive command the Skill tool does not list and headless runs refuse. A command that is not available to the person is left out of the menu.
-- **Probe record.** The `export` → `session-flow:retro` entry of `docs/native-surfaces.md` in this plugin's marketplace repository holds the headless refusal, the invocation mode, and the trigger that reopens this decision.
+- **Probe.** Our headless run of `/export <path>` was refused and wrote no file (2026-08-24), and the command is not a prompt, so the Skill tool never lists it. Reopen the decision when a release gives `/export` a headless form or a format or redaction option, or Claude Code gains a surface for sharing a conversation.
 - **Pointer.** When deciding whether `/export` can run headless or take a format or redaction flag, fetch the `/export` row of [Commands § All commands](https://code.claude.com/docs/en/commands#all-commands) live.
 
 ## Boundary, the built-in `/insights` command

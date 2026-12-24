@@ -1,5 +1,3 @@
-"""Capped-close comment rendering, marker parsing, and label/event helpers."""
-
 from __future__ import annotations
 
 import re
@@ -25,8 +23,6 @@ STATUS_FIELD_CONFIRMED = "confirmed"
 
 
 def _inert(text: str) -> str:
-    """Model text as a fenced block keeps it: no control character and no
-    fence of its own, so nothing in it renders or reads as a command."""
     return _CONTROL.sub("?", text).replace("```", "'''")
 
 
@@ -36,7 +32,6 @@ def capped_close_marker(
     attempt: tuple[int, int] | None = None,
     parked: bool = False,
 ) -> str:
-    """The capped-close record's first line (`CAPPED_CLOSE_RE`)."""
     tail = (
         f" attempt={attempt[0]} of={attempt[1]}{' parked' if parked else ''}"
         if attempt
@@ -46,8 +41,6 @@ def capped_close_marker(
 
 
 def findings_text(findings: list[dict[str, Any]]) -> str:
-    """Each FAILed head's verdict summary and notes as one fenced block,
-    the verifier's words quoted as data."""
     if not findings:
         return "No FAIL findings were counted for this pull request."
     lines: list[str] = []
@@ -80,9 +73,6 @@ class _CappedCloseBodiesRequest:
 
 
 def capped_close_bodies(req: _CappedCloseBodiesRequest) -> tuple[str, str | None]:
-    """The comment on the closed pull request and, with an issue, the one on
-    that issue: the marker first, then what happened and every FAIL's
-    findings."""
     heads = sorted({str(e["head"]) for e in req.findings})
     why = f" ({_inert(req.detail)})" if req.detail else ""
     stop = (
@@ -153,8 +143,6 @@ def capped_close_bodies(req: _CappedCloseBodiesRequest) -> tuple[str, str | None
 
 
 def _gh_write(args: list[str], what: str, *, missing_ok: bool = False) -> None:
-    """One write under the job's GH_TOKEN, the lanes App token; a 404 is
-    fine for a label removal (`missing_ok`). Raises `RuntimeError`."""
     proc = _ve().postmerge.gh_capture(args)
     if proc.returncode != 0 and not (missing_ok and "HTTP 404" in proc.stderr):
         raise RuntimeError(f"{what}: {proc.stderr.strip()}")
@@ -198,9 +186,6 @@ def _lane_removals(
     since: datetime,
     admission: str = AGENT_READY,
 ) -> tuple[bool, bool]:
-    """Among the issue's REST `events`, whether the lanes App removed
-    the `admission` label at or after its record (`since`), and whether the
-    newest removal is such a one."""
     pm = _ve().postmerge
     removals = sorted(
         (
@@ -232,8 +217,6 @@ def _spent(comments: list[dict[str, Any]], identity: str, number: int) -> int:
 def not_converging_stop(
     comments: list[dict[str, Any]], identity: str, head: str
 ) -> dict[str, Any] | None:
-    """The lanes App's (`identity`) lane-stopped comment for address-feedback
-    among REST `comments` naming `NOT_CONVERGING` and `head`, or None."""
     for comment in comments:
         if not _login_is(comment.get("user"), identity):
             continue

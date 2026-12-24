@@ -63,7 +63,6 @@ if command -v jq >/dev/null 2>&1; then
   git -C "$REPO" add plugins
   lr_commit "ABC-3: plugin"
   git -C "$REPO" push -q origin main >/dev/null 2>&1
-  # shellcheck disable=SC2016 # the backticks are Markdown, not a substitution
   printf 'Run `/alpha:missing`.\n' >"$REPO/NOTES.md"
   git -C "$REPO" add NOTES.md
   lr_commit "ABC-4: cite"

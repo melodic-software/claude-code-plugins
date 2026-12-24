@@ -47,7 +47,7 @@ def find_aseprite(env):
     if not candidate:
         return None
     try:
-        proc = subprocess.run(  # noqa: S603
+        proc = subprocess.run(  # noqa: S603  # false-positive: Aseprite from the user's own ASEPRITE setting or PATH, asked only for its version
             [candidate, "--version"],
             capture_output=True,
             text=True,
@@ -88,12 +88,6 @@ def _read_checked_sheet(sheet_path, palette):
 
 
 def _normalize_sheet_json(data_path, plan):
-    """Rewrite Aseprite's json-hash into the contract shape; return why it cannot, or None.
-
-    Aseprite emits one frame per sheet slot (null cells are empty frames) in sheet order, keyed by
-    a filename pattern, and records the absolute --sheet path as meta.image. The frames map back to
-    spec names by position, so the result does not depend on the key format.
-    """
     try:
         data = json.loads(data_path.read_text())
     except (ValueError, OSError):
@@ -125,7 +119,7 @@ def _run_aseprite_commands(
 ) -> str | None:
     for argv in commands:
         try:
-            proc = subprocess.run(  # noqa: S603
+            proc = subprocess.run(  # noqa: S603  # false-positive: Aseprite from the user's own ASEPRITE setting or PATH, with arguments built by aseprite_backend
                 argv,
                 capture_output=True,
                 text=True,

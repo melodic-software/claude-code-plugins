@@ -28,7 +28,8 @@ Sources, one adapter each:
               .claude/ecosystems/*.yaml of a name not there: each command line
               of check-cmd is an analyzer-pack-rule, of test-cmd a
               behavior-test, of build-cmd a compiler-setting, of fix-cmd a
-              formatter
+              formatter. A command of the organization's record counts only
+              while the team's <ecosystem>.yaml does not set its key
   test files  tracked files named *.test.*, *.spec.*, *_test.*, test_*.* or
               *Tests.*, outside fixtures and testdata directories, one
               behavior-test row per file (a unit of files, not of test cases)
@@ -279,7 +280,7 @@ case "$(read_status "$settings")" in
       while IFS=$'\t' read -r ev m cond; do
         emit "$ev $m${cond:+ if $cond}" "$settings hooks" action-guard "$m${cond:+ $cond}"
       done < <(jq -r '(.hooks // {}) | to_entries[] | select(.key == "PreToolUse" or .key == "PermissionRequest")
-        | .key as $ev | (.value // [])[] | (.matcher // "*") as $m | (.hooks // [])[]
+        | .key as $ev | (.value // [])[] | ((.matcher // "*") | if . == "" then "*" else . end) as $m | (.hooks // [])[]
         | [$ev, $m, (.if // "")] | map(tostring | gsub("[\t\r\n]"; " ")) | join("\t")' "$settings")
       note "settings: $settings read"
     fi
@@ -287,20 +288,39 @@ case "$(read_status "$settings")" in
 esac
 
 eco_n=0
+eco_files=()
 for f in docs/conventions/ecosystems/*.yaml .claude/ecosystems/*.yaml; do
-  [[ -e "$f" ]] || continue
+  [[ -e "$f" && "$f" != *.org.yaml ]] || continue
   if [[ "$f" == .claude/* && -e "docs/conventions/ecosystems/${f##*/}" ]]; then
     note "ecosystems: $f is not read: docs/conventions/ecosystems/${f##*/} takes its place; delete it"
     continue
   fi
+  name="${f##*/}"
+  eco_files+=("${name%.yaml}"$'\t'"$f"$'\t'"$f")
+done
+org_rc=0
+org_rows="$(bash "$plugin_root/reference/ecosystem-org-record.sh" --root "$root" 2>/dev/null)" || org_rc=$?
+if [[ "$org_rc" -eq 0 ]]; then
+  while IFS= read -r row; do [[ -z "$row" ]] || eco_files+=("$row"); done <<<"$org_rows"
+elif [[ "$org_rc" -ne 3 ]]; then
+  org_note="$(bash "$plugin_root/reference/ecosystem-org-record.sh" --root "$root" 2>&1 >/dev/null)"
+  note "ecosystems: ${org_note#ecosystem-org-record: }"
+fi
+for row in ${eco_files[@]+"${eco_files[@]}"}; do
+  IFS=$'\t' read -r name f from <<<"$row"
   if [[ ! -r "$f" ]]; then
     note "ecosystems: $f unreadable"
     continue
   fi
   eco_n=$((eco_n + 1))
-  name="${f##*/}"
-  name="${name%.yaml}"
+  team=""
+  if [[ "$f" == *.org.yaml ]]; then
+    for team in "docs/conventions/ecosystems/$name.yaml" ".claude/ecosystems/$name.yaml" ""; do
+      [[ -r "$team" ]] && break
+    done
+  fi
   while IFS=$'\t' read -r key cmd; do
+    [[ -n "$team" ]] && grep -qE "^[\"']?${key}[\"']?[[:space:]]*:" "$team" && continue
     case "$key" in
       check-cmd) rung=analyzer-pack-rule ;;
       test-cmd) rung=behavior-test ;;
@@ -308,13 +328,13 @@ for f in docs/conventions/ecosystems/*.yaml .claude/ecosystems/*.yaml; do
       fix-cmd) rung=formatter ;;
       *) continue ;;
     esac
-    emit "$name $key: $cmd" "$f" "$rung" "$cmd"
+    emit "$name $key: $cmd" "$from" "$rung" "$cmd"
   done < <(awk '
     function val(v) { sub(/^[[:space:]]+/, "", v); sub(/[[:space:]]+$/, "", v); return v }
     block && /^[^[:space:]#]/ { block = "" }
     block { l = val($0); if (l != "" && l !~ /^#/) print block "\t" l; next }
-    /^(check|test|build|fix)-cmd:/ {
-      k = $0; sub(/:.*/, "", k); v = $0; sub(/^[^:]*:/, "", v); v = val(v)
+    /^["\047]?(check|test|build|fix)-cmd["\047]?[[:space:]]*:/ {
+      k = $0; sub(/:.*/, "", k); gsub(/["\047[:space:]]/, "", k); v = $0; sub(/^[^:]*:/, "", v); v = val(v)
       if (v ~ /^#/) v = ""
       else if (v !~ /^["\047]/) sub(/[[:space:]]+#.*$/, "", v)
       if (v == "|" || v == ">" || v == "|-" || v == ">-") { block = k; next }
@@ -327,7 +347,7 @@ for f in docs/conventions/ecosystems/*.yaml .claude/ecosystems/*.yaml; do
   ' "$f")
 done
 if [[ "$eco_n" -eq 0 ]]; then
-  note "ecosystems: no docs/conventions/ecosystems/*.yaml or .claude/ecosystems/*.yaml record, so no recorded build, test, check or format command"
+  note "ecosystems: no docs/conventions/ecosystems/*.yaml, .claude/ecosystems/*.yaml or organization record, so no recorded build, test, check or format command"
 else
   note "ecosystems: $eco_n record(s) read"
 fi
@@ -459,7 +479,6 @@ covered() {
 }
 lower="$work/lower.txt"
 : >"$lower"
-# shellcheck disable=SC2016 # the backticks are Markdown code-span delimiters
 forbid_re='(^|[^[:alpha:]])([Nn]ever|NEVER|[Dd]o not|[Dd]on'"'"'t|[Mm]ust not)(([[:space:]]+[^[:space:]`.,;:]+){0,6})[[:space:]]+`([^`]+)`'
 while IFS=$'\t' read -r rule enforcer rung tier; do
   [[ "$tier" -ge 4 ]] || continue

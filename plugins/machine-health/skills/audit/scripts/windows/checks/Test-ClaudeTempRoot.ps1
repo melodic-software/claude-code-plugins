@@ -1,10 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Check: Claude Code temp-root footprint. Emits a CheckResult JSON on stdout.
-
-See reference/windows/check-catalog.md#17-claude-code-temp-root for rubric.
-#>
 [CmdletBinding()]
 param(
     [switch]$Human,
@@ -20,26 +14,6 @@ $ErrorActionPreference = 'Continue'
 $taskOutputTopCount = 5
 
 function Resolve-ClaudeTempRoot {
-    <#
-    .SYNOPSIS
-    Returns the Claude Code temp root plus how it was resolved.
-
-    .DESCRIPTION
-    Candidates in precedence order; the first that exists wins. When none exists
-    the first candidate is returned as the expected root so the caller can report
-    "not present" against a concrete path.
-
-    Every candidate ends in the literal `claude` segment. Claude Code appends
-    `claude` on Windows to whatever temp base it resolves, so the base itself is
-    never a candidate: a base with no `claude` child means Claude Code has not
-    written there, and measuring the bare base would report an unrelated temp
-    directory's size as this check's finding. The winning candidate is recorded
-    in detail.root_source.
-
-    Bases, in the order the documented default resolution implies:
-    CLAUDE_CODE_TMPDIR when set, then the system temp directory (%TEMP%), then
-    %LOCALAPPDATA%\Temp as the derivation of last resort when %TEMP% is unset.
-    #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param()
@@ -69,32 +43,6 @@ function Resolve-ClaudeTempRoot {
 }
 
 function Measure-SessionTree {
-    <#
-    .SYNOPSIS
-    Accumulates size and file count under one session directory, yielding as soon
-    as the shared walk budget is spent.
-
-    .DESCRIPTION
-    An explicit queue rather than `Get-ChildItem -Recurse`. The recursive form
-    blocks until the whole subtree is enumerated, so the budget could only be
-    tested after it returned -- and a single session directory holding tens of
-    thousands of files can outlast the budget on its own, reaching the
-    orchestrator's 90s kill. That kill emits nothing at all, losing even the
-    partial figures the budget exists to preserve. Here the budget is tested per
-    directory and per entry, so the walk always yields in time to report.
-
-    Each directory is streamed from the .NET enumerator for the same reason:
-    `Get-ChildItem` hands a directory back only once all of it is listed, so one
-    directory with millions of entries, or on a slow share, would hold the walk
-    past its budget before the first per-entry test ran.
-
-    Reparse points are skipped rather than followed. `Get-ChildItem -Recurse`
-    does not follow them absent -FollowSymlink, so skipping preserves the
-    behavior this replaces; a junction under the temp root would otherwise let
-    the walk wander outside the tree or cycle forever.
-
-    Stopwatch is read only through .Elapsed, so a test can pass a stand-in clock.
-    #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
@@ -142,25 +90,6 @@ function Measure-SessionTree {
 }
 
 function Measure-TempRootTree {
-    <#
-    .SYNOPSIS
-    Walks `<root>/<project-key>/<session-id>/...` and returns the tree's totals,
-    yielding as soon as the walk budget is spent.
-
-    .DESCRIPTION
-    Age is measured at the session level: a project-key directory is reused
-    across sessions, so its creation time reports when the key was first seen,
-    not how long the oldest unreclaimed content has survived.
-
-    The project-key and session levels are streamed and the budget is tested per
-    entry, as in Measure-SessionTree, so a root or project key with a huge number
-    of children cannot hold the walk past its budget either. These two levels
-    list every directory `Get-ChildItem -Directory -Force` did, reparse points
-    included; only the walk below a session skips them. ProjectKeyCount is the
-    number of project keys seen, so on a cut-off walk it is a floor like the rest.
-
-    Stopwatch is read only through .Elapsed, so a test can pass a stand-in clock.
-    #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
@@ -227,26 +156,6 @@ function Measure-TempRootTree {
 }
 
 function Find-LargestTaskOutput {
-    <#
-    .SYNOPSIS
-    Lists `<root>/<project-key>/<session-id>/tasks/*.output` by size, largest
-    first, from directory listings alone.
-
-    .DESCRIPTION
-    Exactly three levels are listed, never a recursive walk, so the cost scales
-    with the number of sessions rather than the number of files under them. Only
-    file metadata is read: task output can hold secrets, so its contents are
-    never opened. Reparse points are skipped for the same reason the walk skips
-    them.
-
-    Every level is streamed from the .NET enumerators and the budget is tested
-    per entry. `Get-ChildItem` hands back a directory only once all of it is
-    listed, so one tasks directory with millions of entries, or on a slow share,
-    would hold the listing past its cap and toward the orchestrator's 90s kill.
-    Only the Top largest are kept; Count and OverCount cover every match seen.
-
-    Stopwatch is read only through .Elapsed, so a test can pass a stand-in clock.
-    #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
@@ -311,20 +220,6 @@ function Find-LargestTaskOutput {
 }
 
 function Format-TaskOutputFinding {
-    <#
-    .SYNOPSIS
-    Sentence naming the largest task output at or above the threshold, or $null
-    when none is.
-
-    .DESCRIPTION
-    The schema caps the summary at 240 characters and a real task-output path
-    can approach that alone, so the file is named by the longest form that fits
-    in MaxLength: the full path, then the path under the root, then the file
-    name. The full path is always in detail.largest_task_outputs.
-
-    OverCount comes from the listing, not from Largest: Largest keeps only the
-    top few, so counting it would cap the "more" figure.
-    #>
     [CmdletBinding()]
     [OutputType([string])]
     param(
@@ -353,19 +248,22 @@ function Format-TaskOutputFinding {
 $id = 'claude-temp-root'
 $category = 'storage'
 $commands = @(
-    '$root = if ($env:CLAUDE_CODE_TMPDIR) { Join-Path $env:CLAUDE_CODE_TMPDIR ''claude'' } else { Join-Path $env:TEMP ''claude'' }'
+    ('$root = if ($env:CLAUDE_CODE_TMPDIR) { Join-Path $env:CLAUDE_CODE_TMPDIR ''claude'' } else { Join-Path ' +
+    '$env:TEMP ''claude'' }')
     'Get-ChildItem -LiteralPath $root -Recurse -File -Force | Measure-Object -Property Length -Sum'
-    'Get-ChildItem -LiteralPath $root -Directory -Force | ForEach-Object { Get-ChildItem -LiteralPath $_.FullName -Directory -Force } | Measure-Object'
-    'Get-ChildItem -Path (Join-Path $root ''*\*\tasks\*.output'') -File -Force | Sort-Object Length -Descending | Select-Object -First 5 FullName, Length, LastWriteTimeUtc'
+    ('Get-ChildItem -LiteralPath $root -Directory -Force | ForEach-Object { Get-ChildItem -LiteralPath $_.FullName ' +
+    '-Directory -Force } | Measure-Object')
+    ('Get-ChildItem -Path (Join-Path $root ''*\*\tasks\*.output'') -File -Force | Sort-Object Length -Descending | ' +
+    'Select-Object -First 5 FullName, Length, LastWriteTimeUtc')
 )
 
-$FailureSummary = 'Claude Code temp-root check failed.'
-$PassThru = $false
-$CheckBody = {
+$checkBody = {
+    param([long]$TaskOutputWarnBytes, [int]$BudgetSeconds, [int]$TaskOutputBudgetSeconds)
+
     $root = Resolve-ClaudeTempRoot
 
     if (-not $root.Exists) {
-        $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+        New-HealthResult -Id $id -Category $category -Os 'windows' `
             -Severity 'OK' -Summary 'Claude Code temp root not present.' -Commands $commands `
             -Detail @{
             root_path               = $root.Path
@@ -467,9 +365,16 @@ $CheckBody = {
         }
         $summary += $tail
 
-        $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+        New-HealthResult -Id $id -Category $category -Os 'windows' `
             -Severity $severity -Summary $summary -Commands $commands -Detail $detail `
             -NeedsAdmin $false @outcome
     }
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+$bodyArgument = @{
+    TaskOutputWarnBytes     = $TaskOutputWarnBytes
+    BudgetSeconds           = $BudgetSeconds
+    TaskOutputBudgetSeconds = $TaskOutputBudgetSeconds
+}
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'Claude Code temp-root check failed.' -Human:$Human `
+    -CheckBody $checkBody -BodyArgument $bodyArgument

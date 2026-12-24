@@ -35,8 +35,6 @@ import {
   isSecretEnvFile,
 } from "./disconnected-config.mjs";
 
-export { extractConfigKeysOnly, extractFlagsFromFile };
-
 const SCRIPT_REL = "skills/find/scripts/disconnected.mjs";
 const DIMENSION = "disconnected";
 const DEFAULT_MAX_FILES = 2000;
@@ -281,7 +279,7 @@ function readPackageEntryPoints(root) {
   return entries;
 }
 
-export function extractJsSymbols(relPath, content) {
+export function extractJsSymbols(content) {
   const clean = stripJsComments(content);
   const exportsList = [];
   const unusedImports = [];
@@ -364,7 +362,7 @@ export function extractPySymbols(relPath, content) {
   return { exportsList, unusedImports };
 }
 
-export function extractGoSymbols(relPath, content) {
+export function extractGoSymbols(content) {
   const clean = stripJsComments(content);
   const exportsList = [];
   if (/^\s*package\s+main\b/m.test(clean)) return { exportsList, unusedImports: [] };
@@ -375,7 +373,7 @@ export function extractGoSymbols(relPath, content) {
   return { exportsList, unusedImports: [] };
 }
 
-export function extractRustSymbols(relPath, content) {
+export function extractRustSymbols(content) {
   const clean = stripJsComments(content);
   const exportsList = [];
   const re = /^\s*pub\s+(?:async\s+)?(?:fn|struct|enum|trait)\s+([A-Za-z_][A-Za-z0-9_]{2,})\b/gm;
@@ -387,7 +385,7 @@ export function extractRustSymbols(relPath, content) {
   return { exportsList, unusedImports: [] };
 }
 
-export function extractStoreActivity(relPath, content) {
+export function extractStoreActivity(content) {
   const tableWrites = [];
   const tableReads = new Set();
   const keyWrites = [];
@@ -533,13 +531,13 @@ export function runDisconnected(opts) {
     if (cf.isTest) continue;
     let extracted = { exportsList: [], unusedImports: [] };
     if (cf.lang === "javascript" || cf.lang === "typescript") {
-      extracted = extractJsSymbols(cf.rel, cf.text);
+      extracted = extractJsSymbols(cf.text);
     } else if (cf.lang === "python") {
       extracted = extractPySymbols(cf.rel, cf.text);
     } else if (cf.lang === "go") {
-      extracted = extractGoSymbols(cf.rel, cf.text);
+      extracted = extractGoSymbols(cf.text);
     } else if (cf.lang === "rust") {
-      extracted = extractRustSymbols(cf.rel, cf.text);
+      extracted = extractRustSymbols(cf.text);
     }
 
     for (const imp of extracted.unusedImports) {
@@ -608,7 +606,7 @@ export function runDisconnected(opts) {
   const allKeyReads = new Set();
 
   for (const cf of codeFiles) {
-    const act = extractStoreActivity(cf.rel, cf.text);
+    const act = extractStoreActivity(cf.text);
     for (const r of act.tableReads) allTableReads.add(r);
     for (const r of act.keyReads) allKeyReads.add(r);
     if (cf.isTest) continue;

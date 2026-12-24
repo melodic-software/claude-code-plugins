@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/planning/scripts/lib/fence.sh
-# shellcheck disable=SC2016 # backtick spans are literal fixture text, not expansions
+# test-scope: plugins/planning/scripts/lib/fence.awk
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -60,8 +59,8 @@ nox() {
   local label="$1" ledger="$TMP/$2" file="$TMP/$3" pattern="$4" out
   shift 4
   out="$(bash "$SUT" --ledger "$ledger" "$@" "$file" 2>&1)"
-  if grep -qE -- "$pattern" <<<"$out"; then
-    fail "$label (/$pattern/ printed)"
+  if ! grep -qE '^codes=[0-9]+ ' <<<"$out" || grep -qE -- "$pattern" <<<"$out"; then
+    fail "$label (/$pattern/ printed, or no codes= line)"
     printf '%s\n' "$out" | sed 's/^/       /' >&2
     return
   fi

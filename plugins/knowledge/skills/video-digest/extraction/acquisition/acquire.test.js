@@ -27,7 +27,7 @@ describe("resolveMediaArtifacts", () => {
   });
 });
 
-const NO_THROTTLE = { withThrottle: (/** @type {() => Promise<unknown>} */ fn) => fn() };
+const NO_THROTTLE = { withThrottle: (fn) => fn() };
 
 const spawnOk = async () => ({
   success: true,
@@ -76,7 +76,6 @@ describe("acquireYouTubeMedia", () => {
 
   it("reclassifies a bare .en.vtt as auto when info.json has no English manual subtitles", async () => {
     const workDir = "/tmp/fake-work";
-    /** @param {object} infoFields */
     const acquireWith = (infoFields) =>
       acquireYouTubeMedia(
         DRIVER_WATCH_URL,
@@ -155,7 +154,6 @@ describe("acquireYouTubeMedia", () => {
 
   it("bounds only the video-only pass to the download section in full mode", async () => {
     const workDir = "/tmp/fake-work";
-    /** @type {string[][]} */
     const spawnedArgs = [];
     const result = await acquireYouTubeMedia(
       DRIVER_WATCH_URL,
@@ -168,7 +166,7 @@ describe("acquireYouTubeMedia", () => {
       {
         ...NO_THROTTLE,
         sleep: async () => {},
-        spawn: async (/** @type {string} */ _command, /** @type {string[]} */ args) => {
+        spawn: async (_command, args) => {
           spawnedArgs.push(args);
           return spawnOk();
         },
@@ -225,12 +223,6 @@ describe("acquireYouTubeMedia", () => {
       duration: 2 * 3600,
     };
 
-    /**
-     * @param {"full" | "transcript"} mode
-     * @param {object} infoFields
-     * @param {string | null} [captionWaitDeadline]
-     * @param {boolean} [skipCaptionWait]
-     */
     const acquireUncaptioned = (
       mode,
       infoFields,

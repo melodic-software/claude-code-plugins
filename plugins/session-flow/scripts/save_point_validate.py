@@ -6,11 +6,11 @@ from pathlib import Path
 
 from handoff_chain import HANDOFF_NAME_RE, HOP_FILE_SHAPES, NEWEST_SHAPE, SHAPES
 from save_point_chain import (
-    _open_handoff,
     _readable,
     _resolve_transcript,
     _starts_afresh,
     legacy_chain,
+    load_handoff,
 )
 from save_point_doc import (
     CheckKind,
@@ -414,9 +414,7 @@ def _print_verdict(doc: Doc, findings: Findings, code: int) -> None:
 
 
 def cmd_validate(args: argparse.Namespace) -> int:
-    doc, code = _open_handoff(args.file)
-    if doc is None:
-        return code
+    doc, _ = load_handoff(args.file)
     projects_root = (
         Path(args.projects_root).expanduser() if args.projects_root else None
     )

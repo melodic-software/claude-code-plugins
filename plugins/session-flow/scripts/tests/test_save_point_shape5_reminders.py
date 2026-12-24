@@ -1,30 +1,16 @@
-# test-scope: plugins/session-flow/scripts/tests/fixtures/* plugins/session-flow/scripts/dialect.py plugins/session-flow/scripts/handoff_chain.py plugins/session-flow/scripts/claude_cli.py plugins/session-flow/scripts/handoff_fit.py plugins/session-flow/scripts/io_streams.py plugins/session-flow/scripts/plugin_paths.py plugins/session-flow/scripts/save_point*.py plugins/session-flow/scripts/tests/fixtures/claude-auth-status.json plugins/session-flow/scripts/tests/shape4_chain.py
-"""Shape 5: `## Reminders` takes shape 4's `## Pending commands` place. Expected
-values come from reference/reminders.md ("Shape 5: Reminders"): one entry per line,
-`- [M<n>] <actor> · <trigger> · <what to do> · added h<k> <date>`, ids floored by
-`next_reminder_id`, an entry leaving only through `retire` (listed under
-`## Retired reminders` in the archive file), a shape-4 predecessor's Pending
-commands converted to `user · when now` reminders, and a closed handoff that
-still holds reminders warned about, not failed."""
+# test-scope: plugins/session-flow/scripts/tests/fixtures/* plugins/session-flow/scripts/dialect.py plugins/session-flow/scripts/handoff_chain.py plugins/session-flow/scripts/claude_cli.py plugins/session-flow/scripts/handoff_fit.py plugins/session-flow/scripts/io_streams.py plugins/session-flow/scripts/plugin_paths.py plugins/session-flow/scripts/save_point*.py plugins/session-flow/scripts/tests/fixtures/claude-auth-status.json plugins/session-flow/scripts/tests/shape4_chain.py plugins/session-flow/scripts/claude_config_dir.py plugins/session-flow/scripts/claude_projects.py
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
 from shape4_chain import SHAPE4_SECTIONS, SIDS
-from test_save_point import (
-    FILL_RE,
-    SHAPE3_VALUES,
-    err,
-    hop_file,
-    make_repo,
-    new_args,
-    out,
-    run,
-)
-from test_save_point_shape4_writer import CLOSED, body, headings, validate
+from test_save_point import err, hop_file, make_repo, out, run
+from test_save_point_shape4 import fails
+from test_save_point_shape4_moved import amend
+from test_save_point_shape4_writer import CLOSED, body, headings, new, validate
+from test_save_point_standing_decisions import slots_for
 
 M1 = "- [M1] user · when the v1 tag exists · run `gh release view v1` · added h1 2026-09-01"
 M2 = "- [M2] agent · at close · delete the scratch branch · added h2 2026-09-02"
@@ -43,32 +29,13 @@ def hop5(
     shape: str | None = opts.get("shape")
     values: dict[str, str] | None = opts.get("values")
     retire: list[dict[str, str]] | None = opts.get("retire")
-    made = run(
-        *new_args(
-            repo,
-            tmp_path,
-            *(["--previous", str(previous)] if previous else ["--no-previous"]),
-            sid=SIDS[k - 1],
-            now=f"2026-09-0{k}T10:00:00Z",
-            shape=shape,
-        )
-    )
+    made = new(repo, tmp_path, previous, k=k, shape=shape)
     assert made.returncode == 0, err(made)
     path = Path(out(made).strip())
-    held = {name for name, _ in FILL_RE.findall(path.read_text(encoding="utf-8"))}
-    merged = {**SHAPE3_VALUES, "reminders": M1, **(values or {})}
-    payload: dict[str, object] = {n: v for n, v in merged.items() if n in held}
-    if retire:
-        payload["retire"] = retire
-    slots = tmp_path / f"{path.stem}.slots.json"
-    slots.write_text(json.dumps(payload), encoding="utf-8")
+    slots = slots_for(path, tmp_path, {"reminders": M1, **(values or {})}, retire)
     filled = run("fill", str(path), "--slots", str(slots))
     assert filled.returncode == 0, err(filled) + out(filled)
     return path
-
-
-def fails(result) -> list[str]:
-    return [line for line in out(result).splitlines() if line.startswith("FAIL: ")]
 
 
 def test_shape5_is_the_default_and_holds_reminders_where_pending_commands_was(
@@ -144,18 +111,13 @@ def test_shape5_reminder_retired_with_a_reason_lands_in_the_archive_file(tmp_pat
 
 def test_shape5_amend_retires_a_reminder(tmp_path):
     path = hop5(make_repo(tmp_path), tmp_path)
-    payload = tmp_path / "amend.json"
-    payload.write_text(
-        json.dumps(
-            {
-                "sections": {"Reminders": "None. Raised to the owner."},
-                "retire": [{"ref": "[M1]", "reason": "raised h1"}],
-            }
-        ),
-        encoding="utf-8",
-    )
-    result = run(
-        "amend", str(path), "--json", str(payload), "--now", "2026-09-01T11:00:00Z"
+    result = amend(
+        path,
+        tmp_path,
+        {
+            "sections": {"Reminders": "None. Raised to the owner."},
+            "retire": [{"ref": "[M1]", "reason": "raised h1"}],
+        },
     )
     assert result.returncode == 0, err(result)
     assert "[M1]" not in body(path, "Reminders")
@@ -172,17 +134,7 @@ def test_shape5_converts_a_shape4_predecessors_pending_commands(tmp_path):
         shape="4",
         values={"commands": "- Run `make release` once CI is green."},
     )
-    made = run(
-        *new_args(
-            repo,
-            tmp_path,
-            "--previous",
-            str(first),
-            sid=SIDS[1],
-            now="2026-09-02T10:00:00Z",
-            shape=None,
-        )
-    )
+    made = new(repo, tmp_path, first, k=2, shape=None)
     assert made.returncode == 0, err(made)
     second = Path(out(made).strip())
     text = second.read_text(encoding="utf-8")
@@ -258,16 +210,6 @@ def test_shape5_a_newer_shape_names_the_session_flow_update(tmp_path):
     result = validate(path)
     assert result.returncode == 3, out(result) + err(result)
     assert "update session-flow" in out(result) + err(result)
-    made = run(
-        *new_args(
-            path.parent.parent.parent,
-            tmp_path,
-            "--previous",
-            str(path),
-            sid=SIDS[1],
-            now="2026-09-02T10:00:00Z",
-            shape=None,
-        )
-    )
+    made = new(path.parent.parent.parent, tmp_path, path, k=2, shape=None)
     assert made.returncode == 1, err(made)
     assert "update session-flow" in err(made)

@@ -82,7 +82,7 @@ describe("downloadSectionSpec / describeTimeRange", () => {
 describe("keyframeOffsetErrorSec", () => {
   it("is the media's length beyond the range", () => {
     const range = { fromSec: 3600, toSec: 4800 };
-    const errorFor = (/** @type {number} */ probedDurationSec) =>
+    const errorFor = (probedDurationSec) =>
       keyframeOffsetErrorSec(range, { probedDurationSec, videoDurationSec: 32300 });
     expect(errorFor(1207.25)).toBe(7.25);
     expect(errorFor(1199)).toBe(0);
@@ -159,7 +159,7 @@ describe("cue time moves", () => {
 describe("watchingInVideoTime", () => {
   const timed = { path: "/f/a.png", file: "a.png", timestampSec: 10, timestampErrorSec: 1 };
   const untimed = { path: "/f/b.png", file: "b.png", timestampSec: null };
-  const watching = /** @type {any} */ ({
+  const watching = {
     sceneFrames: [timed, untimed],
     uniqueFrames: [timed],
     selectedFrames: [timed, untimed],
@@ -173,7 +173,7 @@ describe("watchingInVideoTime", () => {
     durationSec: 1200,
     overCap: false,
     candidateCount: 1,
-  });
+  };
 
   it("shifts every stamp and widens timed frames' error by the offset error", () => {
     const shifted = watchingInVideoTime(watching, { offsetSec: 3600, offsetErrorSec: 2 });

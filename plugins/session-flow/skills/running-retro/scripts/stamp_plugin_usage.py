@@ -21,21 +21,18 @@ import sys
 from pathlib import Path
 from typing import cast
 
-_PLUGIN_SCRIPTS = Path(__file__).resolve().parents[3] / "scripts"
-if str(_PLUGIN_SCRIPTS) not in sys.path:
-    sys.path.insert(0, str(_PLUGIN_SCRIPTS))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 
-import plugin_paths  # noqa: E402  (plugin-level scripts/plugin_paths.py)
+import plugin_paths
 
-_PARSER = _PLUGIN_SCRIPTS / "parse_transcript.py"
+_PARSER = Path(__file__).resolve().parents[3] / "scripts" / "parse_transcript.py"
 _FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 _PARSE_TIMEOUT_SECONDS = 300
 
 
 def read_usage(session_id: str, session_data_dir: str) -> dict[str, object] | None:
-    """The parser's `plugin_usage` for one session, or None when it has none."""
     try:
-        run = subprocess.run(  # noqa: S603 -- runs local parse_transcript.py with sys.executable
+        run = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
             [sys.executable, str(_PARSER), session_id, session_data_dir],
             capture_output=True,
             encoding="utf-8",
@@ -50,7 +47,6 @@ def read_usage(session_id: str, session_data_dir: str) -> dict[str, object] | No
 
 
 def stamp(ledger: Path, usage: dict[str, object]) -> bool:
-    """Replace the ledger's `plugin_usage` frontmatter line with `usage`."""
     try:
         text = ledger.read_text(encoding="utf-8")
     except OSError:

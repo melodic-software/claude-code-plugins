@@ -11,7 +11,7 @@ import { ctxOf, usePieces } from './core/context.js'
 import { SCENE, colorProblems, draw, holdShader, isThemeOn, markCovered, markStarted, setLook } from './core/render.js'
 import { load } from './core/saved.js'
 import { isModEnabled, useEnabled, useOptions } from './core/settings.js'
-import { failed, flush, note } from './core/telemetry.js'
+import { failed, failedOnce, flush, note } from './core/telemetry.js'
 import { ask, sendMinute, want } from './core/values.js'
 import { PIECES, addHooks, startPieces, tickPieces } from './pieces/index.js'
 
@@ -19,7 +19,6 @@ export { CHANGE_MS } from './card.js'
 export { aspectFrom, hitAt, hitsAt, switchesAt, toViewBox } from './core/clicks.js'
 export { TITLE_CAPS, withTitle } from './core/commands.js'
 
-/** Whether session.start has run: a desktop attaching before it leaves the start to session.start. */
 let isSessionUp = false
 let started = false
 let desktopGone = false
@@ -27,13 +26,18 @@ let desktopGone = false
 async function start($: EngineInterface): Promise<void> {
   if (started) return
   started = true
-  await $.command.register({
-    name: 'bedroom',
-    description:
-      'The bedroom theme of the themes plugin: alone it shows the settings card in the desktop app; status, tv, tape, console, pc, light, lamp, lava (on or off), time, date, weather, signal, hall, shader, sound, posters, dim, glass, blur, title (console, tape, pennant, pennant-top), sync, stats, calibrate, reset, on, off',
-  })
-  await load($)
-  await readNow($)
+  try {
+    await $.command.register({
+      name: 'bedroom',
+      description:
+        'The bedroom theme of the themes plugin: alone it shows the settings card in the desktop app; status, tv, tape, console, pc, light, lamp, lava (on or off), time, date, weather, signal, hall, shader, sound, posters, dim, glass, blur, title (console, tape, pennant, pennant-top), sync, stats, calibrate, reset, on, off',
+    })
+    await load($)
+    await readNow($)
+  } catch (error) {
+    started = false
+    throw error
+  }
   markStarted()
   const unpainted = colorProblems.find(line => line.startsWith("Desktop won't paint"))
   if (unpainted !== undefined) $.ui.toast(unpainted)
@@ -60,7 +64,6 @@ async function start($: EngineInterface): Promise<void> {
   await ask($, 'the session starting')
 }
 
-/** The bedroom theme: wires the hooks to core/, the settings card and the pieces of this build (pieces/index.ts). */
 export const register = (on: On, options: PluginOptions, gate?: ModEnablement): void => {
   useOptions(options)
   useEnabled(() => (gate ? gate.isEnabled() : true))
@@ -166,7 +169,7 @@ export const register = (on: On, options: PluginOptions, gate?: ModEnablement): 
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (!isModEnabled() || e.surface !== 'desktop') return next(e)
-    if (!started && isSessionUp) void start($).catch(error => failed('bedroom', 'start on a desktop render', error))
+    if (!started && isSessionUp) void start($).catch(error => failedOnce('bedroom', 'start on a desktop render', error))
     const now = await shownIn($, undefined, true)
     if (now === undefined) return next(e)
     return settingsCard($, $.ui.resolve(e), now)

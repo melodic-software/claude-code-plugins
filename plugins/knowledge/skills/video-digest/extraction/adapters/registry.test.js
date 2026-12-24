@@ -16,7 +16,7 @@ describe("registry static-import conformance", () => {
     for (const value of values) {
       expect(typeof value).toBe("object");
       expect(typeof value).not.toBe("string");
-      expect(typeof (/** @type {{then?: unknown}} */ (value).then)).not.toBe("function");
+      expect(typeof value.then).not.toBe("function");
       expect(Object.prototype.toString.call(value)).toBe("[object Module]");
       expect(typeof value.adapter).toBe("object");
       expect(typeof value.adapter.matchUrl).toBe("function");

@@ -15,7 +15,7 @@ SCRIPT = SCRIPT_DIR / "replica-collapse.py"
 
 
 def run(*args: str, stdin: str) -> subprocess.CompletedProcess:
-    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,
@@ -75,7 +75,7 @@ class ReplicaCollapseTests(unittest.TestCase):
 
     def test_copies_under_distinct_carriers_collapse_to_one_labeled_row(
         self,
-    ) -> None:  # identifier, not prose # spellchecker:disable-line
+    ) -> None:
         rows = [
             row("plugins/b/hooks/hook-utils.sh"),
             row("plugins/a/hooks/hook-utils.sh"),

@@ -31,6 +31,7 @@ const RUNTIME = mkdtempSync(join(tmpdir(), 'ccd-rt-'));
 process.env.XDG_RUNTIME_DIR = RUNTIME;
 delete process.env.CCD_RUNTIME_DIR;
 delete process.env.CCD_BROKER_SOCK;
+delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
 after(() => rmSync(RUNTIME, { recursive: true, force: true }));
 const CCD_DIR =
   process.platform === 'win32' ? join(process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), 'ccd') : join(RUNTIME, 'ccd');
@@ -139,7 +140,6 @@ test('launch --dry-run prints the claude command line and reserves no session', 
     assert.ok(!existsSync(join(CCD_DIR, `${s}.lock`)), 'no lock file');
     assert.ok(!existsSync(cwd), 'no launch directory');
     const named = await printed(['launch', '--plugin-dir', plugin, '--session', s, '--cwd', plugin, '--dry-run']);
-    // startsWith, not a RegExp: a win32 path's backslashes would read as escapes.
     // Separators by platform: https://nodejs.org/api/path.html#windows-vs-posix
     assert.ok(named.text.startsWith(`dry run: would launch session '${s}' in ${plugin} running `), named.text);
     await assert.rejects(main(['launch', '--plugin-dir', plugin, '--cwd', join(plugin, 'absent'), '--dry-run']), {
@@ -605,15 +605,10 @@ test('session sockets live in $XDG_RUNTIME_DIR/ccd, created private', posixOnly,
 
 test('without $XDG_RUNTIME_DIR, session sockets live under the home cache directory', posixOnly, async () => {
   const home = mkdtempSync(join(tmpdir(), 'ccd-home-'));
-  const saved = { HOME: process.env.HOME, XDG: process.env.XDG_RUNTIME_DIR };
-  process.env.HOME = home;
-  delete process.env.XDG_RUNTIME_DIR;
   try {
-    await assert.rejects(main(['stop', '--session', session()]), { code: 3 });
+    await withEnv({ HOME: home, XDG_RUNTIME_DIR: undefined }, () => assert.rejects(main(['stop', '--session', session()]), { code: 3 }));
     assert.equal(statSync(join(home, '.cache', 'ccd')).mode & 0o777, 0o700);
   } finally {
-    process.env.HOME = saved.HOME;
-    process.env.XDG_RUNTIME_DIR = saved.XDG;
     rmSync(home, { recursive: true, force: true });
   }
 });

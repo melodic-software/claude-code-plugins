@@ -89,8 +89,6 @@ is_skipped() {
 
 emit_fragments() {
   if [[ "$IS_MD" == "true" ]]; then
-    # Inline-code spans (strip the delimiting backticks).
-    # shellcheck disable=SC2016  # backticks are literal ERE/sed data, not expansions
     printf '%s' "$SCAN_CONTENT" | grep -oE '`[^`]+`' 2>/dev/null | sed -E 's/^`+//; s/`+$//'
     printf '%s' "$SCAN_CONTENT" | awk '
       /^[[:space:]]*```/ { f = !f; next }

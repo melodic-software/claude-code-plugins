@@ -1,18 +1,3 @@
-"""Worktree-pruner resolution and reporting, hermetically.
-
-`repo_path` and `remove_worktree` are exercised against a real on-disk git
-repository with a linked worktree, so the whole path is hermetic -- no `gh`, and
-notably no `ghq`: it is absent from the module's executable allowlist, so any
-lingering call would raise "not in the caller's allowlist" and fail these tests.
-This is the regression guard for #438, where a consumer without ghq hit a hard
-RuntimeError instead of resolving the checkout from the worktree's own gitdir
-pointer.
-
-Also covers #816: a worktree entry orphaned by a lock-blocked removal
-(residual empty directory, stale lease record) must self-heal on the next
-prune run instead of erroring every run.
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -29,6 +14,11 @@ from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from unittest import mock
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+
+import babysit_lease as leases
+import prune_babysit_worktrees as prune
+
 for _leaked_git_var in (
     "GIT_DIR",
     "GIT_WORK_TREE",
@@ -43,21 +33,15 @@ os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 del _leaked_git_var
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-
-import babysit_lease as leases  # noqa: E402
-import prune_babysit_worktrees as prune  # noqa: E402
-
 
 @contextlib.contextmanager
 def scratch_dir() -> Iterator[pathlib.Path]:
-    """A throwaway directory as a `Path`; teardown never fails the test."""
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
         yield pathlib.Path(td)
 
 
 def git(*args: str) -> str:
-    proc = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    proc = subprocess.run(
         [shutil.which("git") or "git", *args],
         check=True,
         capture_output=True,
@@ -79,7 +63,6 @@ def make_repo(tmp: pathlib.Path) -> pathlib.Path:
 
 
 def make_bare_hub(tmp: pathlib.Path) -> pathlib.Path:
-    """A bare-clone hub: no working tree, so `--git-common-dir` is the repo dir."""
     source = make_repo(tmp)
     bare = tmp / "hub.git"
     git("clone", "-q", "--bare", str(source), str(bare))
@@ -108,6 +91,23 @@ def run_main(
     with mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(out):
         code = prune.main()
     return code, json.loads(out.getvalue())
+
+
+class BadArguments(unittest.TestCase):
+    def test_a_malformed_pr_is_an_error_with_exit_2(self) -> None:
+        with (
+            scratch_dir() as tmp,
+            mock.patch("sys.stderr", new_callable=io.StringIO) as err,
+            mock.patch.object(prune, "iter_worktrees") as listed,
+            mock.patch.object(
+                sys,
+                "argv",
+                ["prune", "--root", str(tmp), "--state-dir", str(tmp), "--pr", "bad"],
+            ),
+        ):
+            self.assertEqual(prune.main(), 2)
+        self.assertRegex(err.getvalue(), r"^ERROR: ")
+        listed.assert_not_called()
 
 
 class RepoPathResolvesFromGitMetadata(unittest.TestCase):
@@ -298,16 +298,7 @@ class RemoveEmptyOrphanDirectoryTests(unittest.TestCase):
 
 
 class StaleWorktreeRegistrationTests(unittest.TestCase):
-    """A worktree orphaned by a corrupted `.git` pointer leaves the owning
-    repository's `$GIT_DIR/worktrees/` record behind, so removing the directory
-    alone is not a self-heal: `git worktree add` at the same deterministic path
-    then fails as "missing but already registered". The record path is readable
-    off the entry's own pointer, which is what makes the prune possible."""
-
     def test_self_heals_a_registered_orphan_end_to_end(self) -> None:
-        """The whole recoverable path: an entry whose contents are gone but
-        whose `.git` pointer survives must lose its directory AND its record,
-        so the deterministic path is genuinely reusable afterwards."""
         with scratch_dir() as tmp:
             main = make_repo(tmp)
             root = tmp / "root"
@@ -547,8 +538,6 @@ class DropOrphanedWorktreeTests(unittest.TestCase):
     def _orphan(
         self, tmp: pathlib.Path, number: int, *, parent: str = "root"
     ) -> tuple[pathlib.Path, pathlib.Path, prune.Worktree]:
-        """A root plus a directory under `parent` that matches the naming
-        convention but isn't a git repo, with its `Worktree` identity."""
         root = tmp / "root"
         root.mkdir()
         orphan_dir = tmp / parent / f"owner__repo__pr-{number}"
@@ -652,10 +641,6 @@ class DropOrphanedWorktreeTests(unittest.TestCase):
 
 
 class MainSelfHealsAnOrphanedWorktreeEntry(unittest.TestCase):
-    """End-to-end: an orphaned directory plus its stale lease record must be
-    dropped without flipping the run's exit code, so the same orphan does not
-    keep erroring every subsequent prune (#816)."""
-
     def run_orphan_prune(
         self, tmp: pathlib.Path, *extra_argv: str
     ) -> tuple[int, dict[str, object], pathlib.Path, pathlib.Path]:
@@ -689,10 +674,6 @@ class MainSelfHealsAnOrphanedWorktreeEntry(unittest.TestCase):
     def test_scoped_cleanup_leaves_the_authorizing_lease_for_its_caller(
         self,
     ) -> None:
-        """The documented scoped form (`--pr … --lease-token … --apply`) runs
-        while the caller still holds the lease and releases it in the next
-        step (`reference/orchestration.md` "Cleanup"). Dropping the record
-        here would make that release fail on a lease that no longer exists."""
         with scratch_dir() as tmp:
             root = tmp / "root"
             root.mkdir()
@@ -734,11 +715,6 @@ class MainSelfHealsAnOrphanedWorktreeEntry(unittest.TestCase):
         self.assertTrue(row["directory_removed"])
 
     def test_a_non_empty_orphan_is_reported_unfinished_not_dropped(self) -> None:
-        """`remove_empty_orphan_directory` deliberately never force-deletes a
-        non-empty orphan, so the entry survives at its deterministic
-        one-per-PR path and a replacement worktree cannot be created there.
-        Reporting `dropped: true` there would claim a cleanup that did not
-        happen."""
         with scratch_dir() as tmp:
             root = tmp / "root"
             root.mkdir()
@@ -762,9 +738,6 @@ class MainSelfHealsAnOrphanedWorktreeEntry(unittest.TestCase):
         self.assertIn(str(orphan_dir), warnings.getvalue())
 
     def test_dry_run_reports_the_orphan_without_mutating_it(self) -> None:
-        """Without --apply the run is a report: the documented dry-run contract
-        promises it never mutates, so the orphan directory and its stale lease
-        record must both survive."""
         with scratch_dir() as tmp:
             exit_code, report, orphan_dir, lease_path = self.run_orphan_prune(tmp)
             self.assertTrue(orphan_dir.exists())
@@ -777,14 +750,6 @@ class MainSelfHealsAnOrphanedWorktreeEntry(unittest.TestCase):
 
 
 class NonConformingDirectoriesAreReported(unittest.TestCase):
-    """#555: a directory the tool cannot map to a PR must never vanish.
-
-    An unmappable directory reaches no git or gh call, so the whole report is
-    assertable hermetically -- which is exactly the failure: before the fix a
-    root holding only such a directory produced an empty `worktrees` list, a
-    false all-clear for a worktree the caller then had to find by hand.
-    """
-
     def test_iter_worktrees_pairs_recognized_and_unrecognized_directories(self) -> None:
         with scratch_dir() as tmp:
             root = tmp / "root"

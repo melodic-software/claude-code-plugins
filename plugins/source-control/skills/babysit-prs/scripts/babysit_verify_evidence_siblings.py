@@ -1,5 +1,3 @@
-"""Cross-PR FAIL aggregation and sibling-PR counting mixin for Reader."""
-
 from __future__ import annotations
 
 import importlib
@@ -82,8 +80,6 @@ class _ReaderSiblingsMixin:
         return heads, for_issues
 
     def _elsewhere(self, scan: _ScanState) -> tuple[dict[Any, Any], set[str]]:
-        """The live issues (`_closing_issues`) and the heads of counted FAILs
-        of the other pull requests for them that still count (`_counts`)."""
         live = self._live_issues.pop(scan.number, None)
         if live is None:
             live = self._closing_issues(scan.number)
@@ -109,8 +105,6 @@ class _ReaderSiblingsMixin:
         return live, set().union(*(heads.get(n, set()) for n in others))
 
     def _finished(self, number: int) -> bool:
-        """Whether pull request `number`, whose FAIL ties to the one judged
-        only by recording its head branch, merged."""
         mp = _ve().merge_policy
         try:
             pull = json_object(self._pull(number))
@@ -119,15 +113,11 @@ class _ReaderSiblingsMixin:
         return bool(pull.get("merged_at"))
 
     def _counts(self, state: Any, author: Any) -> bool:
-        """Whether a pull request in `state` (`OPEN`, `CLOSED` or `MERGED`)
-        by `author` still counts toward another's cap."""
         return state == "OPEN" or (
             state == "CLOSED" and not _by_lane(author, self.agent_identity)
         )
 
     def _closers(self, issue: Any) -> dict[int, bool]:
-        """Each pull request in this repository that closes `issue`, and
-        whether it still counts (`_counts`)."""
         return {
             node["number"]: self._counts(node.get("state"), node.get("author"))
             for node in map(
@@ -146,8 +136,6 @@ class _ReaderSiblingsMixin:
             return None
 
     def _attempt_floor(self, issue: Any) -> datetime | None:
-        """The newest capped-close record on `issue` the lanes App wrote and
-        nobody else edited (`_capped_records`)."""
         times = [
             parsed
             for stamp in _capped_records(issue, self.agent_identity)
@@ -156,8 +144,6 @@ class _ReaderSiblingsMixin:
         return max(times, default=None)
 
     def _newest(self, passes: list[tuple[int, str, Any]]) -> list[tuple[int, str, Any]]:
-        """The passes whose runs started last (`run_started_at`). When any
-        start time is missing or unreadable, every pass decides."""
         pm = _ve().postmerge
         try:
             started = [pm._time(self._started.get(r)) for r, _, _ in passes]

@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Fixture rows carry backticked spans that must reach the file unexpanded.
-# shellcheck disable=SC2016
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -229,5 +227,12 @@ out=$(PATH="$crjq:$PATH" DOCS_CACHE_DIR="$fx.crlf-cache" SETTINGS_AUDIT_DOCS_FIX
 assert_exit "case 12: CR-terminated reason still skips" 0 "$rc"
 assert_contains "case 12: SKIP reason closes without a CR" "$out" "SKIP  gamma: page could not be read this run (not-in-index)"
 assert_not_contains "case 12: no CR reaches the output" "$out" $'\r'
+
+for flag in --docs-dir --manifest; do
+  rc=0
+  out=$(timeout 10 bash "$SCRIPT" "$flag" 2>&1) || rc=$?
+  assert_exit "case 13: $flag without a value exits 2" 2 "$rc"
+  assert_contains "case 13: and names $flag" "$out" "$flag needs a path"
+done
 
 report_and_exit

@@ -1,15 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Check: whether anything backs this machine up. Emits a CheckResult JSON on stdout.
-
-See reference/windows/check-catalog.md#27-backup-status for rubric.
-
-.DESCRIPTION
-Reads every backup signal through Get-BackupSignal and reports one source row
-each; the source list and the rubric are in the catalog section above.
-Read-only: the check never starts or configures a backup.
-#>
 [CmdletBinding()]
 param(
     [switch]$Human
@@ -35,9 +24,7 @@ $commands = @(
     "Get-ItemProperty $(($src.OneDrivePolicyKeys | ForEach-Object { "'$_'" }) -join ', ')"
 )
 
-$FailureSummary = 'Backup-status check failed.'
-$PassThru = $false
-$CheckBody = {
+$checkBody = {
     $elevated = [bool](Test-IsElevated)
     $sources = @(Get-BackupSignal -Elevated $elevated)
 
@@ -54,7 +41,7 @@ $CheckBody = {
     if ($severity -eq 'OK' -and $present.Count -eq 0) { $severity = 'WARN' }
 
     $lead = $present.Count -gt 0 ? "Backup sources present: $($present -join ', ')" :
-        "No backup source present among $($sources.Count) checked"
+    "No backup source present among $($sources.Count) checked"
     $adminNote = $needsAdmin.Count -gt 0 ? "; $($needsAdmin -join ', ') readable elevated only" : ''
     $byName = @{}
     foreach ($s in $sources) { $byName[$s.Source] = $s }
@@ -81,8 +68,10 @@ $CheckBody = {
         muted_count       = 0
     }
 
-    $result = New-HealthResult -Id $id -Category $category -Os 'windows' -Severity $severity -Summary $summary `
+    New-HealthResult -Id $id -Category $category -Os 'windows' -Severity $severity -Summary $summary `
         -Commands $commands -Detail $detail -NeedsAdmin $false -RanSuccessfully $true `
         -AdminFields ($elevated ? @() : @('restore_points', 'system_image'))
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'Backup-status check failed.' -Human:$Human `
+    -CheckBody $checkBody

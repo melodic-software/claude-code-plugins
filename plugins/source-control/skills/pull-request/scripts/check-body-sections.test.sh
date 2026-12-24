@@ -27,7 +27,7 @@ trap 'rm -f "$body_file"' EXIT
 skill_verdict() {
   printf '%s' "$1" >"$body_file"
   shift
-  # shellcheck disable=SC2034  # read by the evaluated create.md block
+  # shellcheck disable=SC2034  # false-positive: the evaluated create.md block reads them
   (
     BODY_FILE="$body_file"
     REQUIRED_SECTIONS=("$@")
@@ -40,22 +40,30 @@ tail_ok=$'## Fix\nfix\n\n## Verification\nran it\n\n## Related\nN/A'
 mk() { printf 'Closes #1\n\n## Summary\n%s\n\n%s' "$1" "$tail_ok"; }
 head_ok=$'Closes #1\n\n## Summary\nx\n\n## Fix\nx\n\n## Verification\nx\n\n'
 
-check() {
-  local name="$1" want="$2" body="$3" skill
-  skill=$(skill_verdict "$body" Summary Fix Verification Related)
-  if [[ "$skill" == "$want" ]]; then
+report() {
+  local name="$1" want="$2" got="$3" said="$4"
+  if [[ "$got" == "$want" ]]; then
     echo "PASS: $name ($want)"
     PASS=$((PASS + 1))
   else
-    echo "FAIL: $name: want $want, create.md gate $skill"
+    echo "FAIL: $name: want $want, $said $got"
     FAIL=$((FAIL + 1))
   fi
+}
+
+check_configured() {
+  local name="$1" want="$2" body="$3"
+  shift 3
+  report "$name" "$want" "$(skill_verdict "$body" "$@")" "create.md gate"
+}
+
+check() {
+  check_configured "$1" "$2" "$3" Summary Fix Verification Related
 }
 
 check "Summary is only a backtick fence" FAIL "$(mk $'```\nonly code\n```')"
 check "Summary is only a tilde fence" FAIL "$(mk $'~~~\nonly code\n~~~')"
 check "Summary is only indented code" FAIL "$(mk '    only indented code')"
-# shellcheck disable=SC2016  # a literal backtick span is the case under test
 check "Summary is only an inline code span" FAIL "$(mk '`only inline`')"
 check "Summary holds an h1 and nothing else" FAIL "$(mk '# Not prose, an h1')"
 check "Summary holds prose" PASS "$(mk 'Real prose.')"
@@ -67,18 +75,6 @@ check "a same-level heading terminates Related, leaving it empty" FAIL "${head_o
 check "Related is matched case-insensitively" PASS "${head_ok}"$'##   RELATED\n\n- x'
 check "a Related heading with trailing text is not the section" FAIL "${head_ok}"$'## Related work\n\n- x'
 
-check_configured() {
-  local name="$1" want="$2" body="$3" got
-  shift 3
-  got=$(skill_verdict "$body" "$@")
-  if [[ "$got" == "$want" ]]; then
-    echo "PASS: $name ($want)"
-    PASS=$((PASS + 1))
-  else
-    echo "FAIL: $name: want $want, create.md gate $got"
-    FAIL=$((FAIL + 1))
-  fi
-}
 check_configured "configured heading present" PASS $'## Notes\nwritten' Notes
 check_configured "configured heading only in a fence" FAIL $'```\n## Notes\nwritten\n```' Notes
 check_configured "resolved none checks nothing" PASS ""
@@ -93,13 +89,7 @@ check_contract() {
   else
     got=FAIL
   fi
-  if [[ "$got" == "$want" ]]; then
-    echo "PASS: --contract $name ($want)"
-    PASS=$((PASS + 1))
-  else
-    echo "FAIL: --contract $name: want $want, got $got"
-    FAIL=$((FAIL + 1))
-  fi
+  report "--contract $name" "$want" "$got" got
 }
 
 check_contract "valid body with Closes #1" PASS "$(mk 'Real prose.')"

@@ -1,5 +1,3 @@
-"""Carried approval lifter evaluation across heads and base merges."""
-
 from __future__ import annotations
 
 import contextlib
@@ -23,8 +21,6 @@ def lifts_of(
     humans: Collection[int],
     dismissed: Mapping[str, str] | None = None,
 ) -> list[tuple[str, str, str | None]]:
-    """Each trusted person's standing approval, as (login, sha, dismissal)
-    (merge-holds.mjs `liftsOf`)."""
     rows = _cli.merge_holds_eval(
         "lifts-of",
         {
@@ -186,17 +182,6 @@ def _lift_carries(ctx: _LiftEvalContext, lifted: str, dismissal: str | None) -> 
 
 
 def carried_lifters(*args: Any, **kwargs: Any) -> list[str]:
-    """The trusted people whose approval (`lifts_of` over the REST `reviews`)
-    is of the pull request's head or carries to it over merges of its base
-    branch (`approval_carry` against the base's tip, `base_tip`, with
-    `base_parents`), sorted (merge-holds.mjs `liftersOf`). An approval GitHub
-    dismissed as stale (`auto_dismissed`, from the issue timeline, read only
-    when a trusted person's review was dismissed; a timeline that does not
-    read restores none) counts only through the carry, which runs only into
-    the repository's default branch. When the net change differs, the
-    compares H...H' and between the two merge bases, and the trees of H' and
-    M', decide (`exact_base_carry`). A fork head, at the call or on the
-    re-read, or a read that fails lifts nothing."""
     req = _CarriedLiftersRequest(*args, **kwargs)
     head = json_object(req.pr.get("head"))
     if json_object(head.get("repo")).get("full_name") != req.repo:

@@ -1,5 +1,3 @@
-"""Constants, regular expressions, GraphQL queries, and type aliases for post-merge checks."""
-
 from __future__ import annotations
 
 import re
@@ -63,8 +61,13 @@ SELECTOR_PATHS = (
     "scripts/outside-node-",
     "scripts/test-windows-",
     "scripts/run-plugin-tests",
+    "scripts/assemble-plugins.sh",
+    "scripts/plugin-bundles/",
+    "scripts/plugin-bundles.txt",
+    "scripts/plugin-bundle-parts.txt",
     "scripts/sync-shared-copies.sh",
     "scripts/shared-copies.txt",
+    "scripts/shared-copy-parts.txt",
 )
 PLAN_TIMEOUT_SECONDS = 600
 GATE_SUITE_PREFIXES = (

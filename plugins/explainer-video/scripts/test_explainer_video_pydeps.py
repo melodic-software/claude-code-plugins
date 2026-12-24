@@ -1,12 +1,4 @@
 # test-scope: plugins/explainer-video/skills/*/SKILL.md plugins/explainer-video/scripts/* plugins/explainer-video/hooks/*.sh plugins/explainer-video/requirements.txt
-"""pydeps.py: the hash-locked on-demand install (first install, no-op rerun, a failed install), the run launcher, and
-the hand-over to a supported interpreter.
-
-The lock is a local wheel that provides the playwright module, installed with pip's own PIP_NO_INDEX and PIP_FIND_LINKS,
-so no test reaches a package index. Each run pins pydeps.PYTHONS to the Python running the test, so the suite runs
-under any Python with pip.
-"""
-
 import base64
 import builtins
 import contextlib
@@ -42,7 +34,6 @@ AS_SUPPORTED = (
 
 
 def make_wheel(folder):
-    """A pure-python wheel providing the playwright module; returns (wheel path, sha256 hex)."""
     dist = f"{NAME}-{VERSION}.dist-info"
     files = {
         **MODULES,
@@ -80,7 +71,7 @@ HAVE_PIP = have_pip()
 
 
 def run_snippet(code, **env):
-    return subprocess.run(  # noqa: S603  # test invokes sys.executable with fixed snippet
+    return subprocess.run(
         [sys.executable, "-c", code],
         cwd=HERE,
         capture_output=True,
@@ -112,7 +103,7 @@ class OnDemandInstall(unittest.TestCase):
         }
 
     def pydeps(self, action, *args, env=None):
-        return subprocess.run(  # noqa: S603  # test invokes sys.executable with fixed harness
+        return subprocess.run(
             [
                 sys.executable,
                 "-c",
@@ -363,9 +354,6 @@ class Launcher(unittest.TestCase):
 
 
 class PyLauncher(unittest.TestCase):
-    """Windows cannot run here, so shutil.which, subprocess.run and sys.platform are stubbed: a python.org install
-    registers with the py launcher and puts no python3.13.exe on PATH."""
-
     PY = r"C:\Windows\py.exe"
     PY313 = r"C:\Program Files\Python313\python.exe"
     PY314 = r"C:\Users\<user>\AppData\Roaming\uv\python\cpython-3.14-windows-x86_64-none\python.exe"
@@ -378,8 +366,6 @@ class PyLauncher(unittest.TestCase):
         platform: str = "win32",
         listing_rc: int = 0,
     ) -> tuple[str | None, list[tuple[list[str], dict[str, str] | None]]]:
-        """supported: the paths whose probe passes, or {path: (version_info, Py_GIL_DISABLED)} to run the probe's
-        own code against that interpreter's sys and sysconfig."""
         calls = []
 
         def which(name):
@@ -398,7 +384,7 @@ class PyLauncher(unittest.TestCase):
                 ),
             }
             try:
-                exec(  # noqa: S102  # runs pydeps probe snippet under fake builtins
+                exec(  # noqa: S102  # false-positive: the source is pydeps.py's own probe
                     cmd[-1],
                     {
                         "__builtins__": {
@@ -561,8 +547,6 @@ class ForeignEnv(unittest.TestCase):
 
 
 class NoRuntimeFetch(unittest.TestCase):
-    """Nothing the skills or scripts run fetches a package; the install hook, through pydeps.py, is the only fetch."""
-
     FETCH = re.compile(
         r"\buv\s+(run|pip|tool|sync)\b|\buvx\b|\bpip3?\s+install\b|-m\s+pip\b|--with-requirements"
     )
@@ -593,9 +577,6 @@ class NoRuntimeFetch(unittest.TestCase):
     "needs a POSIX Python with pip: the PATH candidate is a symlink",
 )
 class ReadyStamp(unittest.TestCase):
-    """The ready stamp lets the SessionStart hook skip starting Python. Only an install through an interpreter the
-    hook can see on PATH writes it; a run or check that finds the set broken drops it."""
-
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -616,8 +597,7 @@ class ReadyStamp(unittest.TestCase):
         self.stamp = self.data / "python" / ".hook-ready"
 
     def install_as(self, chosen):
-        """pydeps.py install in the plugin copy, as the child handed over to `chosen`, with only self.bin on PATH."""
-        r = subprocess.run(  # noqa: S603  # test invokes sys.executable with fixed harness
+        r = subprocess.run(
             [
                 sys.executable,
                 "-c",

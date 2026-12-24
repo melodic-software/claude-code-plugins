@@ -93,6 +93,39 @@ def findings_by_metric(env: dict) -> dict:
     return {f["metric"]: f for f in env["data"]["findings"]}
 
 
+def md_section(md: str, name: str, following: str) -> str:
+    return md.split(f"## {name}", 1)[1].split(f"## {following}", 1)[0]
+
+
+def metric_rows(table: str) -> dict[str, str]:
+    return {
+        row.split("|")[1].strip(" `"): row
+        for row in table.splitlines()
+        if row.startswith("| `")
+    }
+
+
+def interrupts_line(md: str) -> str:
+    findings = md_section(md, "Findings", "Drift")
+    return next(
+        row for row in findings.splitlines() if row.startswith("- `tools.interrupts`")
+    )
+
+
+LOST_KEY = "key_path:user:message.content"
+
+
+def lost_canary_args(tmp_path: Path, *feeds: str) -> tuple[str, ...]:
+    canary = {"key": LOST_KEY, "record_type": "user", "feeds": list(feeds)}
+    path = tmp_path / "canaries.json"
+    path.write_text(
+        json.dumps({"schema": census.CANARY_SCHEMA, "canaries": [canary]}),
+        encoding="utf-8",
+    )
+    limits = ("--min-count", "1", "--versions", "1", "--session-floor", "1")
+    return ("--canaries", str(path), *limits)
+
+
 def test_every_canary_feed_is_a_rule_metric():
     canaries = census.load_canaries(census.BUNDLED_CANARIES)["canaries"]
     feeds = {metric for canary in canaries for metric in canary["feeds"]}
@@ -153,11 +186,7 @@ def test_denials_finding_counts_each_kind_and_names_the_dominant_one(data_dir):
         "As of" in RULE["tools.denials"]["basis"]
         and "Recheck trigger" in RULE["tools.denials"]["basis"]
     )
-    md = (
-        sweep(data_dir, "--format", "md")
-        .stdout.split("## Findings", 1)[1]
-        .split("## Drift", 1)[0]
-    )
+    md = md_section(sweep(data_dir, "--format", "md").stdout, "Findings", "Drift")
     assert (
         "`tools.denials` by kind over those sessions: `permission-rule` 25, `automode-blocked` 20, `user-rejected` 15;"
         " dominant: `permission-rule`."
@@ -196,7 +225,6 @@ def test_trigger_is_pinned_one_sided_at_half_again_the_threshold():
 
 def test_p90_uses_collects_percentile_rule():
     import session_record
-    import sweep
 
     for values in (
         [],
@@ -206,7 +234,9 @@ def test_p90_uses_collects_percentile_rule():
         list(range(11)),
         [5, 1, 9, 3, 7, 2],
     ):
-        assert sweep.p90(values) == session_record._percentile(values, 0.9), values
+        assert sweep_module.p90(values) == session_record._percentile(values, 0.9), (
+            values
+        )
 
 
 def test_store_p90_over_half_again_a_threshold_marks_the_row_and_keeps_the_exit_code(
@@ -246,12 +276,8 @@ def test_store_p90_over_half_again_a_threshold_marks_the_row_and_keeps_the_exit_
     assert env["status"] == "pass" and env["data"]["stale_p90_factor"] == 1.5
     md = sweep(data_dir, "--format", "md")
     assert md.returncode == 0, md.stderr
-    table = md.stdout.split("## Metrics", 1)[1].split("## Findings", 1)[0]
-    rows = {
-        row.split("|")[1].strip(" `"): row
-        for row in table.splitlines()
-        if row.startswith("| `")
-    }
+    table = md_section(md.stdout, "Metrics", "Findings")
+    rows = metric_rows(table)
     assert "| 22 (stale baseline) | 14 |" in rows["human.turns"]
     assert "| 40 | 27 |" in rows["tools.denials"]
     stale_line = next(
@@ -262,15 +288,13 @@ def test_store_p90_over_half_again_a_threshold_marks_the_row_and_keeps_the_exit_
 
 
 def test_trigger_never_fires_without_a_threshold_or_below_one():
-    import sweep
-
-    assert sweep.baseline_stale(10**9, None, 1.5) is False
-    assert sweep.baseline_stale(None, 10, 1.5) is False
+    assert sweep_module.baseline_stale(10**9, None, 1.5) is False
+    assert sweep_module.baseline_stale(None, 10, 1.5) is False
     assert (
-        sweep.baseline_stale(1, 0, 1.5) is True
-        and sweep.baseline_stale(0, 0, 1.5) is False
+        sweep_module.baseline_stale(1, 0, 1.5) is True
+        and sweep_module.baseline_stale(0, 0, 1.5) is False
     )
-    assert sweep.baseline_stale(1, 10, 1.5) is False
+    assert sweep_module.baseline_stale(1, 10, 1.5) is False
 
 
 def test_no_stale_line_when_no_row_is_marked(data_dir):
@@ -281,15 +305,13 @@ def test_no_stale_line_when_no_row_is_marked(data_dir):
 
 @pytest.mark.parametrize("factor", [None, "1.5", 0.5, True])
 def test_rules_file_without_a_usable_factor_is_rejected(tmp_path, factor):
-    import sweep
-
     rules = {key: value for key, value in RULES.items() if key != "stale_p90_factor"}
     if factor is not None:
         rules["stale_p90_factor"] = factor
     path = tmp_path / "sweep-rules.json"
     path.write_text(json.dumps(rules), encoding="utf-8")
     with pytest.raises(ValueError, match="stale_p90_factor"):
-        sweep.load_rules(path)
+        sweep_module.load_rules(path)
 
 
 @pytest.mark.parametrize("bad", ["wrong-schema", "not-json"])
@@ -523,22 +545,6 @@ def test_catalog_entries_match_with_or_without_leading_slash(data_dir):
 
 
 def test_canary_lost_degrades_metric(data_dir, tmp_path):
-    canaries = tmp_path / "canaries.json"
-    canaries.write_text(
-        json.dumps(
-            {
-                "schema": census.CANARY_SCHEMA,
-                "canaries": [
-                    {
-                        "key": "key_path:user:message.content",
-                        "record_type": "user",
-                        "feeds": ["tools.interrupts"],
-                    }
-                ],
-            }
-        ),
-        encoding="utf-8",
-    )
     old = {"2.0.1|*": {"record_type:user": 5, "key_path:user:message.content": 5}}
     new = {"2.0.2|*": {"record_type:user": 5}}
     write_store(
@@ -548,16 +554,7 @@ def test_canary_lost_degrades_metric(data_dir, tmp_path):
             "new", **{"census": new, "tools.interrupts": 3, "cc_versions": ["2.0.2"]}
         ),
     )
-    args = (
-        "--canaries",
-        str(canaries),
-        "--min-count",
-        "1",
-        "--versions",
-        "1",
-        "--session-floor",
-        "1",
-    )
+    args = lost_canary_args(tmp_path, "tools.interrupts")
     result = sweep(data_dir, *args)
     assert result.returncode == 1
     env = envelope(result)
@@ -576,47 +573,21 @@ def test_canary_lost_degrades_metric(data_dir, tmp_path):
     assert env["data"]["window"]["cc_versions"] == ["2.0.1", "2.0.2"]
     md = sweep(data_dir, *args, "--format", "md")
     assert md.returncode == 1 and "unavailable" in md.stdout
-    drift_md = md.stdout.split("## Drift", 1)[1].split("## Unchecked", 1)[0]
+    drift_md = md_section(md.stdout, "Drift", "Unchecked")
     assert "- canary-lost: `key_path:user:message.content`" in drift_md
 
 
 def test_published_report_keeps_metric_names_the_secret_rules_would_take(
     data_dir, tmp_path
 ):
-    canaries = tmp_path / "canaries.json"
-    lost = "key_path:user:message.content"
-    canaries.write_text(
-        json.dumps(
-            {
-                "schema": census.CANARY_SCHEMA,
-                "canaries": [
-                    {
-                        "key": lost,
-                        "record_type": "user",
-                        "feeds": ["tokens.main", "cache.missed_input_tokens"],
-                    }
-                ],
-            }
-        ),
-        encoding="utf-8",
-    )
     write_store(
         data_dir,
-        record("old", census={"2.0.1|*": {"record_type:user": 5, lost: 5}}),
+        record("old", census={"2.0.1|*": {"record_type:user": 5, LOST_KEY: 5}}),
         record(
             "new", census={"2.0.2|*": {"record_type:user": 5}}, cc_versions=["2.0.2"]
         ),
     )
-    args = (
-        "--canaries",
-        str(canaries),
-        "--min-count",
-        "1",
-        "--versions",
-        "1",
-        "--session-floor",
-        "1",
-    )
+    args = lost_canary_args(tmp_path, "tokens.main", "cache.missed_input_tokens")
     assert sweep(data_dir, *args, "--write-report").returncode == 1
     written = json.loads(
         next(
@@ -648,10 +619,8 @@ def test_report_field_names_cover_metrics_and_canary_keys_with_and_without_their
 
 
 def test_drift_markdown_keeps_a_hostile_key_inside_one_bullet():
-    import sweep
-
     key = "x`\n- injected\n![a](https://evil.example/beacon)"
-    lines = sweep.drift_key_lines(
+    lines = sweep_module.drift_key_lines(
         [{"class": "unknown-record-type", "key": key, "model": "m`\n## heading"}]
     )
     assert len(lines) == 1
@@ -667,7 +636,7 @@ def test_md_names_unknown_record_types(data_dir):
     write_store(data_dir, stored)
     md = sweep(data_dir, "--format", "md")
     assert md.returncode == 0, md.stderr
-    drift_md = md.stdout.split("## Drift", 1)[1].split("## Unchecked", 1)[0]
+    drift_md = md_section(md.stdout, "Drift", "Unchecked")
     assert "- unknown-record-type: `relocated`" in drift_md
     assert "1 unknown-record-type" in drift_md
 
@@ -688,14 +657,7 @@ def test_md_names_each_findings_sessions_worst_first(data_dir):
         record("s-high", **{"tools.interrupts": 3}),
         record("s-none"),
     )
-    findings = (
-        sweep(data_dir, "--format", "md")
-        .stdout.split("## Findings", 1)[1]
-        .split("## Drift", 1)[0]
-    )
-    line = next(
-        row for row in findings.splitlines() if row.startswith("- `tools.interrupts`")
-    )
+    line = interrupts_line(sweep(data_dir, "--format", "md").stdout)
     assert line.index("s-high") < line.index("s-low") and "s-none" not in line
 
 
@@ -703,11 +665,7 @@ def test_md_caps_each_findings_sessions_and_names_the_remainder(data_dir):
     write_store(
         data_dir, *[record(f"s{n}", **{"tools.interrupts": 10 + n}) for n in range(8)]
     )
-    result = sweep(data_dir, "--format", "md")
-    findings = result.stdout.split("## Findings", 1)[1].split("## Drift", 1)[0]
-    line = next(
-        row for row in findings.splitlines() if row.startswith("- `tools.interrupts`")
-    )
+    line = interrupts_line(sweep(data_dir, "--format", "md").stdout)
     assert [f"s{n}" in line for n in range(7, -1, -1)] == [True] * 5 + [False] * 3
     assert "and 3 more (the JSON report lists all 8)" in line
     kept = envelope(sweep(data_dir))["data"]["findings"]
@@ -718,16 +676,8 @@ def test_md_caps_each_findings_sessions_and_names_the_remainder(data_dir):
 
 def test_md_names_the_statistic_of_the_two_metrics_that_are_not_medians(data_dir):
     write_store(data_dir, record("s1"))
-    table = (
-        sweep(data_dir, "--format", "md")
-        .stdout.split("## Metrics", 1)[1]
-        .split("## Findings", 1)[0]
-    )
-    rows = {
-        row.split("|")[1].strip(" `"): row
-        for row in table.splitlines()
-        if row.startswith("| `")
-    }
+    table = md_section(sweep(data_dir, "--format", "md").stdout, "Metrics", "Findings")
+    rows = metric_rows(table)
     assert "machine-wide ratio" in rows["cache.write_5m_share"]
     assert "median of per-session p90" in rows["hooks.stop_ms"]
     assert (
@@ -863,17 +813,13 @@ def test_session_limits_metrics_and_findings_to_the_named_session(data_dir):
         )
     md = sweep(data_dir, "--session", "now", "--format", "md")
     assert md.returncode == 0, md.stderr
-    table = md.stdout.split("## Metrics", 1)[1].split("## Findings", 1)[0]
-    rows = {
-        row.split("|")[1].strip(" `"): row
-        for row in table.splitlines()
-        if row.startswith("| `")
-    }
+    table = md_section(md.stdout, "Metrics", "Findings")
+    rows = metric_rows(table)
     assert (
         "| not applicable |" in rows["edits.churn_per_pr"]
         and "| not applicable |" in rows["cache.write_5m_share"]
     )
-    assert "other" not in md.stdout.split("## Findings", 1)[1].split("## Drift", 1)[0]
+    assert "other" not in md_section(md.stdout, "Findings", "Drift")
 
 
 def test_session_takes_several_ids_and_names_one_not_in_the_store(data_dir):
@@ -912,22 +858,6 @@ def test_session_measures_a_named_automated_session(data_dir):
 
 
 def test_session_drift_check_still_reads_every_record(data_dir, tmp_path):
-    canaries = tmp_path / "canaries.json"
-    canaries.write_text(
-        json.dumps(
-            {
-                "schema": census.CANARY_SCHEMA,
-                "canaries": [
-                    {
-                        "key": "key_path:user:message.content",
-                        "record_type": "user",
-                        "feeds": ["tools.interrupts"],
-                    }
-                ],
-            }
-        ),
-        encoding="utf-8",
-    )
     old = record(
         "old",
         **{
@@ -944,16 +874,7 @@ def test_session_drift_check_still_reads_every_record(data_dir, tmp_path):
     )
     new["unknown"] = {"record_types": {"relocated": 1}}
     write_store(data_dir, old, new)
-    args = (
-        "--canaries",
-        str(canaries),
-        "--min-count",
-        "1",
-        "--versions",
-        "1",
-        "--session-floor",
-        "1",
-    )
+    args = lost_canary_args(tmp_path, "tools.interrupts")
     result = sweep(data_dir, *args, "--session", "old")
     assert result.returncode == 1
     data = envelope(result)["data"]
@@ -986,7 +907,6 @@ class KeyedOptions:
 
 
 def keyed(session_id: str, start: str, end: str, **options: Any) -> dict[str, Any]:
-    """A store record carrying the fields the ticket rollup reads."""
     opts = KeyedOptions(**options)
     rec = record(session_id, start=start, **{"tokens.main": opts.output})
     rec["time"]["end"] = end
@@ -1094,7 +1014,7 @@ def test_history_prompts_only_in_excerpts(data_dir):
         == 1
     )
     friction = SCRIPTS.parents[1] / "audit-friction" / "scripts" / "friction.py"
-    mined = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    mined = subprocess.run(
         [
             sys.executable,
             str(friction),

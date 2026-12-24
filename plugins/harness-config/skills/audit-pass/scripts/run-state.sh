@@ -2,11 +2,8 @@
 # Exit codes:
 #   0  the operation succeeded (for `classify`, the verdict is on stdout)
 #   2  usage error, rejected argument, or a missing environment prerequisite
-#   3  `partial append` only — FENCED. The record WAS written, to the writer's own
-#      epoch file so nothing interleaves, but the lease has moved on: this run has
-#      been superseded and must stop dispatching. Carried in the exit code rather
-#      than only in a stderr string, because a control that announces an abort
-#      nobody enforces is the defect this file exists to remove.
+#   3  `partial append` only: the record is written to the writer's own epoch
+#      file, but another run holds the lease, so this run must stop dispatching
 
 set -uo pipefail
 
@@ -373,6 +370,8 @@ cmd_lease_heartbeat() {
   [[ -f "$run_dir/lease" ]] || die "no lease to refresh at: $run_dir/lease"
 
   local previous now next
+  [[ "$(lease_field "$run_dir/lease" state)" != "released" ]] ||
+    die "the lease is released; run lease acquire before refreshing it: $run_dir/lease"
   read_lease "$run_dir"
   previous="$LEASE_HEARTBEAT"
   now=$(now_epoch)

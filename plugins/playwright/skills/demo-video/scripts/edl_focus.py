@@ -1,5 +1,3 @@
-"""Layer toggles, focus data types, and box geometry helpers for demo-video EDL planning."""
-
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -17,9 +15,6 @@ CROP_OFF = ("title", "camera", "captions")
 def parse_layers(
     style: str, spec: str | None, audio_dir: Any = None
 ) -> dict[str, bool]:
-    """The style decides which layers exist (plain has no title, camera or captions); a toggle set to
-    off or false removes its layer in either style, and on or true keeps the style's choice.
-    Narration exists when there is an audio directory to play."""
     layers = {k: k not in STYLE_OFF[style] for k in LAYERS}
     layers["narration"] = bool(audio_dir)
     for item in filter(None, (spec or "").split(",")):
@@ -55,8 +50,6 @@ class FocusRequest:
 def in_shot(
     r: Sequence[float], tb: Sequence[float], width: int, height: int, margin: float
 ) -> bool:
-    """quality_control.py's target-headroom test: the box is inside rect r with `margin` on every side that is
-    not the page boundary."""
     return (
         (tb[0] >= r[0] + margin or r[0] < 1)
         and (tb[1] >= r[1] + margin or r[1] < 1)

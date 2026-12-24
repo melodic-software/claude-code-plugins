@@ -327,7 +327,7 @@ suite() {
   slotted() {
     local expected="$1" label="$2" dir
     dir="$(slice "$3")"
-    # shellcheck disable=SC2059
+    # shellcheck disable=SC2059  # false-positive: each caller passes the format
     printf -- "$4" "$PREFIX" "$PREFIX" >"$dir/$INDEX_NAME"
     sidecar "$dir" "$PREFIX-codebase.md" 'a'
     run "$expected" "$label" "$dir"
@@ -338,10 +338,8 @@ suite() {
 
   slotted 0 "no marker, the in-progress line quoted in the restated task, is usable" \
     quoted-no-marker '# %s\n\nTask: the agent writes\nRun status: in progress\n%s-codebase.md\n'
-  # shellcheck disable=SC2016
   slotted 0 "no marker, the in-progress line inside a fence, is usable" \
     fenced-no-marker '# %s\n\n```text\nRun status: in progress\n```\n%s-codebase.md\n'
-  # shellcheck disable=SC2016
   slotted 0 "a hash line inside a backtick fence is not the title" \
     fenced-hash-backtick '```sh\n# %s\nRun status: in progress\n```\n%s-codebase.md\n'
   slotted 0 "a hash line inside a tilde fence is not the title" \
@@ -369,10 +367,8 @@ suite() {
   slotted 1 "the marker spelled in_progress is unusable" \
     drift-underscore '# %s\nRun status: in_progress\n%s-codebase.md\n'
 
-  # shellcheck disable=SC2016
   slotted 1 "a tilde line does not close a backtick fence" \
     fence-mixed-close '```\n~~~\n```\n# %s\nRun status: in progress\n%s-codebase.md\n'
-  # shellcheck disable=SC2016
   slotted 1 "a shorter backtick line does not close a longer fence" \
     fence-short-close '````\n```\n# not a title\n````\n# %s\nRun status: in progress\n%s-codebase.md\n'
 
@@ -469,6 +465,17 @@ if [[ "$out" != *verification=* ]]; then
   pass "an unusable verdict prints no verification= line"
 else
   fail "an unusable verdict prints no verification= line: $out"
+fi
+
+mkdir -p "$WORK/partial/scripts" "$WORK/partial/lib"
+cp "$SUT" "$WORK/partial/scripts/"
+cp "$SCRIPT_DIR/../lib/opt-value.sh" "$WORK/partial/lib/"
+out="$(bash "$WORK/partial/scripts/check-dispatch-artifact.sh" "$ledgered" --index-name RESEARCH.md 2>&1)"
+rc=$?
+if [[ $rc -eq 2 && "$out" == *"cannot read the run status of"* ]]; then
+  pass "a copy without its awk program cannot grade"
+else
+  fail "a copy without its awk program cannot grade: exit $rc, $out"
 fi
 
 run_raw 0 "--help exits 0" --help

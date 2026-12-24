@@ -234,7 +234,6 @@ class Media:
 
 
 def _listed(base: Path, entry: object, kinds: set[str], what: str) -> Path:
-    """A manifest path as a regular file inside the manifest's directory, of an attachable kind."""
     rel = entry.get("path") if isinstance(entry, dict) else entry
     if not isinstance(rel, str) or not rel:
         raise RefusalError(2, "manifest", f"{what} names no path")
@@ -264,7 +263,6 @@ def _bound(base: Path, entry: object, kinds: set[str], what: str) -> tuple[Path,
 
 
 def _frame_text(base: Path, entry: dict, what: str, taken: set[Path]) -> str:
-    """The text of the sidecar the screenshot entry names, checked against its digest."""
     sidecar = (base / entry["sidecar"]).resolve()
     if base not in sidecar.parents or not sidecar.is_file():
         raise RefusalError(
@@ -444,7 +442,7 @@ class Forge:
     ) -> subprocess.CompletedProcess[str]:
         gh_bin = shutil.which("gh") or "gh"
         try:
-            proc = subprocess.run(  # noqa: S603 -- invokes resolved gh CLI with explicit argv
+            proc = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
                 [gh_bin, *args],
                 capture_output=True,
                 encoding="utf-8",
@@ -565,8 +563,7 @@ def _editor(edit: dict) -> str | None:
     return (edit.get("editor") or {}).get("login")
 
 
-def _same(a: str | None, b: str | None) -> bool:
-    """GraphQL `viewer` names an App or Actions token `name[bot]`, but an edit's Bot editor `name`."""
+def _same_account(a: str | None, b: str | None) -> bool:
     return (
         a is not None
         and b is not None
@@ -587,10 +584,10 @@ def keep_their_edit(
     """
     viewer, edits = forge.edits()
     new = [e for e in edits if e["id"] not in seen]
-    theirs = _newest([e for e in new if not _same(_editor(e), viewer)])
+    theirs = _newest([e for e in new if not _same_account(_editor(e), viewer)])
     if theirs is None:
         return after, None
-    ours = _newest([e for e in new if _same(_editor(e), viewer)])
+    ours = _newest([e for e in new if _same_account(_editor(e), viewer)])
     block = split(
         ours["diff"] if ours and isinstance(ours.get("diff"), str) else after["body"]
     ).block
@@ -610,7 +607,9 @@ def keep_their_edit(
         seen = {e["id"] for e in forge.edits()[1]}
         forge.write_body(repaired)
         _, again = forge.edits()
-        if any(e["id"] not in seen and not _same(_editor(e), viewer) for e in again):
+        if any(
+            e["id"] not in seen and not _same_account(_editor(e), viewer) for e in again
+        ):
             raise RefusalError(
                 3,
                 "changed",
@@ -926,7 +925,6 @@ def cmd_fail(a: argparse.Namespace, forge: Forge) -> int:
 
 
 def _broken(refusal: RefusalError | None) -> int:
-    """fail's exit: 0, or the markers refusal after the labels and comment went ahead without a body edit."""
     if refusal is None:
         return 0
     print(
@@ -937,7 +935,6 @@ def _broken(refusal: RefusalError | None) -> int:
 
 
 def _json_values(text: str) -> list[object]:
-    """Every JSON value in gh's --jq output, one per object however it is laid out."""
     decoder, values, at = json.JSONDecoder(), [], 0
     while (at := len(text) - len(text[at:].lstrip())) < len(text):
         try:

@@ -374,7 +374,7 @@ have stopped this bug from being written. If the answer lies in the design (a mi
 two modules coupled in a way neither shows, callers tangled together, or no seam where a test could
 reach the bug), write a recommendation:
 
-- State its `Basis:`, `verified` with the `file:line` or loop output it rests on, or `judgment` (only when it is not consequential: cross-repo, shared infrastructure, irreversible, or security). A consequential one is grounded in its consumers first; one that cannot be settled is withheld and filed as an open question naming the evidence that would settle it. Contract: [`${CLAUDE_PLUGIN_ROOT}/context/recommendation-basis.md`](../../context/recommendation-basis.md); full convention: [recommendation-basis](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/recommendation-basis/README.md#grounding-bar)
+- State its `Basis:`, `verified` with the `file:line` or loop output it rests on, or `judgment` (only when it is not consequential: cross-repo, shared infrastructure, irreversible, or security). A consequential one is grounded in its consumers first; one that cannot be settled is withheld and filed as an open question naming the evidence that would settle it. Contract: [`${CLAUDE_PLUGIN_ROOT}/context/recommendation-basis.md`](../../context/recommendation-basis.md); full convention: [recommendation-basis](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/recommendation-basis.md#grounding-bar)
 - Draft it as a tracker issue for an architectural finding, under the drafting rule at the start of Phase 6
 - If your environment has an architecture-audit agent or a module-deepening review, suggest a focused audit of the affected module
 
@@ -424,7 +424,7 @@ four-part records live in [reference/native-debug.md](reference/native-debug.md)
 - **Does not fix the symptom**. A null check at the call site is fixing the symptom when the value should never be null: the guard hides the bug, and finding why the value is null is fixing the cause. Handling a state is the fix when the system can legitimately be in it (an optional field left blank, a lookup with no match), so the test is whether that state is legitimate, not whether the change adds a guard
 - **Does not refactor mid-fix**. Keep the diff focused. Architectural findings go to Phase 6
 - **Does not re-derive a known classification**. When the symptom matches a shape your environment already classifies (a known-error taxonomy, a test-investigation routine), lean on that instead of re-deriving it
-- **Does not ship a workaround in place of the cause**. A workaround that ships carries a tracking link or a removal condition in its comment, and the code-tidying comment-residue audit flags one with neither as `unjustified-workaround`. Before shipping one, go back to Phase 3 if the diff's odd behavior cannot be followed without that explanatory comment: the cause is still unfound
+- **Does not ship a workaround in place of the cause**. A workaround you cannot avoid now is open work: a `TODO(#issue)` marker or a report item, never an explanatory comment. Before shipping one, go back to Phase 3 if the diff's odd behavior cannot be followed without an explanation: the cause is still unfound
 - **Does not fix when the user asked only for a diagnosis**. That request runs [Action: diagnose](#action-diagnose). Without it, fixing is the default
 
 ## Next

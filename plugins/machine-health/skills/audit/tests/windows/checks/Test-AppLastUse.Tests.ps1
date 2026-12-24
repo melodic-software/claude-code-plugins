@@ -3,14 +3,15 @@
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-AppLastUse' `
-        -LibScript 'New-FindingItem.ps1', 'Get-InstalledApp.ps1', 'Read-UserAssist.ps1', 'Get-EvidenceWindow.ps1', 'Get-ElevatedAppEvidence.ps1'
+        -LibScript 'New-FindingItem.ps1', 'Get-InstalledApp.ps1', 'Read-UserAssist.ps1', 'Get-EvidenceWindow.ps1',
+    'Get-ElevatedAppEvidence.ps1'
 
     function Invoke-AppLastUse {
         param([string[]] $MutedKeys = @())
         ConvertFrom-CheckOutput (& $script:ScriptPath -MutedKeys $MutedKeys)
     }
 
-    function New-App {
+    function Build-App {
         param([string] $Key, [string] $Kind = 'win32', [string] $InstallDir, [string] $ExePath, [string] $Family)
         [pscustomobject]@{
             Key = $Key; Name = $Key; Kind = $Kind; InstallDate = $null
@@ -19,7 +20,7 @@ BeforeAll {
         }
     }
 
-    function New-Launch {
+    function Build-Launch {
         param([string] $Name, [string] $Path, [Nullable[datetime]] $LastRun)
         [pscustomobject]@{ Name = $Name; Path = $Path; LastRun = $LastRun }
     }
@@ -27,7 +28,7 @@ BeforeAll {
     $script:Start = [datetime]::new(2026, 6, 27, 1, 52, 48, [DateTimeKind]::Utc)
     $script:Launched = [datetime]::new(2026, 9, 1, 12, 0, 0, [DateTimeKind]::Utc)
 
-    function Set-Host {
+    function Initialize-Host {
         param(
             [string] $UserAssistState = 'ok',
             [string] $ElevatedState = 'denied',
@@ -41,19 +42,19 @@ BeforeAll {
             }.GetNewClosure())
         Mock Get-InstalledApp {
             [pscustomobject]@{ ReadState = 'ok'; Apps = @(
-                    New-App -Key 'Notes' -Kind 'store' -Family 'Contoso.Notes_abc123'
-                    New-App -Key 'Paint' -Kind 'store' -Family 'Contoso.Paint_abc123'
-                    New-App -Key 'Editor' -InstallDir 'X:\Apps\Editor' -ExePath 'X:\Apps\Editor\editor.exe'
-                    New-App -Key 'Viewer' -InstallDir 'X:\Apps\Viewer'
-                    New-App -Key 'Driver'
-                    New-App -Key 'Shared' -InstallDir 'X:\Apps'
+                    Build-App -Key 'Notes' -Kind 'store' -Family 'Contoso.Notes_abc123'
+                    Build-App -Key 'Paint' -Kind 'store' -Family 'Contoso.Paint_abc123'
+                    Build-App -Key 'Editor' -InstallDir 'X:\Apps\Editor' -ExePath 'X:\Apps\Editor\editor.exe'
+                    Build-App -Key 'Viewer' -InstallDir 'X:\Apps\Viewer'
+                    Build-App -Key 'Driver'
+                    Build-App -Key 'Shared' -InstallDir 'X:\Apps'
                 )
             }
         }
         $ua = @(
-            New-Launch -Name 'Contoso.Notes_abc123!App' -LastRun $launched
-            New-Launch -Name '{GUID}\Apps\Editor\editor.exe' -Path 'X:\Apps\Editor\editor.exe' -LastRun $launched
-            New-Launch -Name 'X:\Apps\Other\other.exe' -Path 'X:\Apps\Other\other.exe' -LastRun $launched
+            Build-Launch -Name 'Contoso.Notes_abc123!App' -LastRun $launched
+            Build-Launch -Name '{GUID}\Apps\Editor\editor.exe' -Path 'X:\Apps\Editor\editor.exe' -LastRun $launched
+            Build-Launch -Name 'X:\Apps\Other\other.exe' -Path 'X:\Apps\Other\other.exe' -LastRun $launched
         )
         $uaState = $UserAssistState
         Mock Read-UserAssist ({
@@ -76,7 +77,7 @@ BeforeAll {
 
 Describe 'Test-AppLastUse' -Tag 'check' {
     Context 'standard token' {
-        BeforeEach { Set-Host }
+        BeforeEach { Initialize-Host }
 
         It 'emits a schema-valid result in the config category' {
             $result = Invoke-AppLastUse
@@ -128,7 +129,7 @@ Describe 'Test-AppLastUse' -Tag 'check' {
     }
 
     It 'finds no launch anywhere and reads UNKNOWN when UserAssist cannot be decoded' {
-        Set-Host -UserAssistState 'error'
+        Initialize-Host -UserAssistState 'error'
 
         $result = Invoke-AppLastUse
 
@@ -139,7 +140,7 @@ Describe 'Test-AppLastUse' -Tag 'check' {
     }
 
     It 'reads OK once every INFO app is muted and every source reads' {
-        Set-Host -ElevatedState 'absent'
+        Initialize-Host -ElevatedState 'absent'
         $keys = 'Viewer', 'Paint', 'Driver', 'Shared' | ForEach-Object { Get-FindingKey -Kind 'app' -Identity @($_) }
 
         $result = Invoke-AppLastUse -MutedKeys $keys
@@ -151,13 +152,16 @@ Describe 'Test-AppLastUse' -Tag 'check' {
     }
 
     It 'credits no Prefetch launch to apps whose executables share a file name' {
-        Set-Host -ElevatedState 'ok' -Prefetch @(
-            [pscustomobject]@{ ExeName = 'unins000.exe'; LastRun = [datetime]::new(2026, 10, 1, 0, 0, 0, [DateTimeKind]::Utc) }
+        Initialize-Host -ElevatedState 'ok' -Prefetch @(
+            [pscustomobject]@{
+                ExeName = 'unins000.exe'
+                LastRun = [datetime]::new(2026, 10, 1, 0, 0, 0, [DateTimeKind]::Utc)
+            }
         )
         Mock Get-InstalledApp {
             [pscustomobject]@{ ReadState = 'ok'; Apps = @(
-                    New-App -Key 'First' -ExePath 'X:\Apps\First\unins000.exe'
-                    New-App -Key 'Second' -ExePath 'X:\Apps\Second\unins000.exe'
+                    Build-App -Key 'First' -ExePath 'X:\Apps\First\unins000.exe'
+                    Build-App -Key 'Second' -ExePath 'X:\Apps\Second\unins000.exe'
                 )
             }
         }
@@ -169,11 +173,11 @@ Describe 'Test-AppLastUse' -Tag 'check' {
     }
 
     It 'lists installs that share an Uninstall subkey name once, crediting a launch from either path' {
-        Set-Host
+        Initialize-Host
         Mock Get-InstalledApp {
             [pscustomobject]@{ ReadState = 'ok'; Apps = @(
-                    New-App -Key 'Tool' -InstallDir 'X:\Apps\Tool' -ExePath 'X:\Apps\Tool\tool.exe'
-                    New-App -Key 'Tool' -InstallDir 'X:\Apps\Other' -ExePath 'X:\Apps\Other\other.exe'
+                    Build-App -Key 'Tool' -InstallDir 'X:\Apps\Tool' -ExePath 'X:\Apps\Tool\tool.exe'
+                    Build-App -Key 'Tool' -InstallDir 'X:\Apps\Other' -ExePath 'X:\Apps\Other\other.exe'
                 )
             }
         }
@@ -186,10 +190,17 @@ Describe 'Test-AppLastUse' -Tag 'check' {
     }
 
     It 'takes a launch from Prefetch by executable name and from BAM by volume path when elevated' {
-        Set-Host -ElevatedState 'ok' -Prefetch @(
-            [pscustomobject]@{ ExeName = 'editor.exe'; LastRun = [datetime]::new(2026, 10, 1, 0, 0, 0, [DateTimeKind]::Utc) }
+        Initialize-Host -ElevatedState 'ok' -Prefetch @(
+            [pscustomobject]@{
+                ExeName = 'editor.exe'
+                LastRun = [datetime]::new(2026, 10, 1, 0, 0, 0, [DateTimeKind]::Utc)
+            }
         ) -Bam @(
-            [pscustomobject]@{ ExeName = 'viewer.exe'; Path = '\Apps\Viewer\viewer.exe'; LastRun = [datetime]::new(2026, 8, 1, 0, 0, 0, [DateTimeKind]::Utc) }
+            [pscustomobject]@{
+                ExeName = 'viewer.exe'
+                Path    = '\Apps\Viewer\viewer.exe'
+                LastRun = [datetime]::new(2026, 8, 1, 0, 0, 0, [DateTimeKind]::Utc)
+            }
         )
 
         $result = Invoke-AppLastUse

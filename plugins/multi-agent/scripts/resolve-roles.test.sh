@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# SC2016 is disabled file-wide: the single-quoted backticks are literal Markdown fences written into fixtures.
-# shellcheck disable=SC2016
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_PROJECT_DIR
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
@@ -190,6 +188,18 @@ out="$(run tilde worker --session-model opus --user-file user.yaml)"
 assert_eq "relative: the resolver still exits 0" 0 "$?"
 assert_contains "relative: the note asks for an absolute path" "$out" "user-config layer skipped: the role_map_file option 'user.yaml' is not an absolute path; set an absolute path in /config"
 assert_contains "relative: the user layer is absent" "$out" '"layer":"user-config","path":"","state":"absent"'
+case "$OSTYPE" in
+  msys* | cygwin*) drive_file="$(cygpath -m "$T/tilde/home/user.yaml")" ;;
+  *)
+    drive_file='C:/user.yaml'
+    mkdir "$T/tilde/C:"
+    cp "$T/tilde/home/user.yaml" "$T/tilde/C:/user.yaml"
+    out="$(cd "$T/tilde" && run tilde worker --session-model opus --user-file "$drive_file")"
+    assert_contains "drive path: relative outside Windows" "$out" "'C:/user.yaml' is not an absolute path"
+    ;;
+esac
+out="$(cd "$T/tilde" && OSTYPE=msys run tilde worker --session-model opus --user-file "$drive_file")"
+assert_contains "drive path: absolute on Windows" "$out" '"layer":"user-config","path":"'"$drive_file"'","state":"read"'
 
 fixture oldonly
 printf 'schema: 1\nroles:\n  worker:\n    effort: high\n' >"$T/oldonly/home/.claude/multi-agent.yaml"
@@ -217,7 +227,7 @@ printf 'schema: 1\nroles:\n  worker:\n    effort: low\n' >"$T/malformed/repo/doc
 out="$(run malformed worker --session-model opus)"
 assert_eq "malformed layer still exits 0" 0 "$?"
 assert_contains "malformed layer is named with its line" "$out" 'team layer skipped:'
-assert_contains "malformed layer state is skipped" "$out" '"layer":"team"'
+assert_contains "malformed layer state is skipped" "$out" '"layer":"team","path":"'"$T/malformed/repo/docs/conventions/multi-agent.yaml"'","state":"skipped"'
 assert_contains "the personal override still applies" "$out" '"effort":"low"'
 
 fixture schema
@@ -307,7 +317,6 @@ pointers="$out"
 for r in orchestrator worker verifier retrieval; do
   workload_fields="$(awk -f "$SCRIPT_DIR/yaml-subset.awk" "$SCRIPT_DIR/../reference/defaults.yaml" |
     awk -F '\t' -v r="$r" 'split($1, k, ".") == 5 && k[1] == "roles" && k[2] == r && k[3] == "workloads" { print k[4] "_" k[5] }')"
-  # shellcheck disable=SC2086
   for f in model effort $workload_fields; do
     basis="$(awk -F '\t' -v r="$r" -v k="basis_$f" '$1 == r && $2 == k { print $3 }' <<<"$pointers")"
     case "$basis" in

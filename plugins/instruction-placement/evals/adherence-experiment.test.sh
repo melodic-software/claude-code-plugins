@@ -228,7 +228,6 @@ rule_body="$(cat "$treatment_rule" 2>/dev/null)"
 assert_contains "the rule is scoped to the file type the task edits" "$rule_body" '**/*.cs'
 assert_contains "the rule carries the identical convention text" "$rule_body" \
   '## C# class conventions'
-# shellcheck disable=SC2016 # markdown code span; the backticks are literal
 assert_contains "the rule carries the sealed clause verbatim" "$rule_body" 'declared `sealed`'
 assert_contains "the rule carries the underscore clause verbatim" "$rule_body" '_camelCase'
 

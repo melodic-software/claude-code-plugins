@@ -1,14 +1,4 @@
 # test-scope: plugins/session-flow/skills/audit-sessions/scripts/tests/fixtures/golden/*
-"""Golden-output seam for retro's parse_transcript.py on the shared transcript reader.
-
-`fixtures/golden/expected/*.json` hold the parser's output over `fixtures/golden/proj/` captured
-before it moved onto transcript_reader. Every field, exit code and CLI form must still match,
-except the #5818 values: tokens counted once per message and `human_messages` counting only typed
-turns. Those are hand-computed below from `gold-0001.jsonl` and `gold-0002.jsonl`. Full-output
-equality also pins `data.plugin_usage`, which counts the typed `/session-flow:retro` command (an
-injected record, not a typed turn) beside the model's Skill call.
-"""
-
 from __future__ import annotations
 
 import copy
@@ -76,7 +66,7 @@ def test_parser_matches_golden_except_5818_values(case):
     golden = json.loads(
         (GOLDEN / "expected" / f"{case}.json").read_text(encoding="utf-8")
     )
-    run = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    run = subprocess.run(
         [sys.executable, str(PARSER), *golden["argv"]],
         cwd=GOLDEN,
         capture_output=True,

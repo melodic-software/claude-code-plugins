@@ -36,6 +36,10 @@ run_hook() {
 
 T1="$TEST_TMPDIR/t1.jsonl"
 make_transcript "$T1"
+mkdir -p "$TEST_TMPDIR/partial"
+cp "$HOOK" "$HOOK_DIR"/hook-{json,output,stdin,telemetry}.sh "$TEST_TMPDIR/partial/"
+assert_contains "a copy without its jq program says that it did not run" \
+  "$(HOOK="$TEST_TMPDIR/partial/hook-failure-audit.sh" run_hook "$T1" "$TEST_TMPDIR/data-partial")" "did not run"
 DATA1="$TEST_TMPDIR/data1"
 OUT=$(run_hook "$T1" "$DATA1")
 RC=$?
@@ -120,7 +124,6 @@ assert_contains "execvpe keeps the restart remedy" "$OUT_EXECVPE" "restart"
 assert_absent "execvpe at exit 1 is not called ambiguous" "$OUT_EXECVPE" "ambiguous"
 
 T_NOTFOUND="$TEST_TMPDIR/notfound.jsonl"
-# shellcheck disable=SC2016 # literal $PATH and ${CLAUDE_PROJECT_DIR} must not expand
 custom_record "PreToolUse:Bash" 'node ${CLAUDE_PROJECT_DIR}/probe-hook.mjs' \
   'Failed with non-blocking status code: Error occurred while executing hook command: Executable not found in $PATH: "node"' 1 8 >"$T_NOTFOUND"
 OUT_NOTFOUND=$(run_hook "$T_NOTFOUND" "$TEST_TMPDIR/data-notfound")
@@ -130,7 +133,6 @@ assert_absent "missing executable is not a completed non-zero exit" "$OUT_NOTFOU
 assert_absent "missing executable is not called ambiguous" "$OUT_NOTFOUND" "ambiguous"
 
 T_RELAY="$TEST_TMPDIR/relay.jsonl"
-# shellcheck disable=SC2016 # literal $PATH must not expand
 custom_record "PreToolUse:Bash" 'bash ${CLAUDE_PROJECT_DIR}/wrapper.sh' \
   'wrapper: Executable not found in $PATH: "jq"' 1 8 >"$T_RELAY"
 OUT_RELAY=$(run_hook "$T_RELAY" "$TEST_TMPDIR/data-relay")
@@ -199,7 +201,6 @@ assert_stale "backslash-only Windows path" "$OUT_S"
 OUT_S=$(stale_case msys "$STATUS_MSG" \
   "${PFX}/usr/bin/bash: /c/code/plugins/context-usage/hooks/zone-gate.sh: No such file or directory")
 assert_stale "MSYS /c/ path" "$OUT_S"
-# shellcheck disable=SC2016 # literal ${CLAUDE_PLUGIN_ROOT} must not expand
 OUT_S=$(stale_case literal-root 'node ${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs ${CLAUDE_PLUGIN_ROOT}/hooks/zone-gate.sh' \
   "${PFX}/usr/bin/bash: C:\\\\code\\\\plugins\\\\context-usage/hooks/zone-gate.sh: No such file or directory")
 assert_stale "command with literal CLAUDE_PLUGIN_ROOT" "$OUT_S"
@@ -214,7 +215,6 @@ assert_contains "missing child inside a running hook stays ambiguous" "$OUT_S" \
 assert_absent "missing child inside a running hook is not stale config" "$OUT_S" "$STALE_LABEL"
 OUT_S=$(stale_case bash-c-line "$STATUS_MSG" "${PFX}bash: line 1: helper.sh: No such file or directory")
 assert_absent "bash -c line-numbered error is not stale config" "$OUT_S" "$STALE_LABEL"
-# shellcheck disable=SC2016 # literal ${CLAUDE_PLUGIN_ROOT} must not expand
 OUT_S=$(stale_case other-basename 'bash ${CLAUDE_PLUGIN_ROOT}/hooks/wrapper.sh' \
   "${PFX}bash: C:/code/plugins/x/hooks/child-helper.sh: No such file or directory")
 assert_contains "missing path not in the registered command stays ambiguous" "$OUT_S" \
@@ -343,7 +343,7 @@ assert_eq "cursor: advances to the end of the final complete line" \
 failure_record "SessionStart" "second-registration.mjs" >>"$T_CUR"
 DATA_FULL="$TEST_TMPDIR/data-cursor-full"
 rm -rf "$DATA_FULL"
-cp -r "$DATA_CUR" "$DATA_FULL"
+cp -R "$DATA_CUR" "$DATA_FULL"
 rm -f "$DATA_FULL/hook-failure-audit/test-session.cursor"
 OUT_INC=$(run_hook "$T_CUR" "$DATA_CUR")
 OUT_FULL=$(run_hook "$T_CUR" "$DATA_FULL")

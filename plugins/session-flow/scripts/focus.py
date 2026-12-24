@@ -1,27 +1,5 @@
 #!/usr/bin/env python3
-"""The per-session focus file the PreCompact hook prints to steer compaction.
-
-One file per Claude Code session, `<plugin data>/focus/<session>.md`: a fixed lead line and up to
-five `## ` sections (Goal, Handoff, Task file, Posture, Note), each replaced only by its own flag.
-This script is the only code that opens `focus/`.
-
-CLI, every command keyed by `--session <id>`:
-
-    set [--goal TEXT] [--handoff PATH] [--task-file PATH] [--posture orchestrator|off] [--note TEXT]
-        [--enabled VALUE]
-    clear (--goal | --handoff | --task-file | --posture | --note | --all)
-    print
-    hook PreCompact|UserPromptSubmit   (hook input on stdin)
-
-The data root is `--data-root` when given (the Bash tool lacks `CLAUDE_PLUGIN_DATA`), else
-`plugin_paths.data_root`. `compact_focus_enabled` gates every write and every print to the
-PreCompact hook: the user's own value (`--enabled`, else `CLAUDE_PLUGIN_OPTION_COMPACT_FOCUS_ENABLED`)
-wins when set, else the repository's `docs/conventions/session-flow.yaml`, else on
-(docs/contracts/hook-enablement/README.md, "Precedence"). `print` is read-only and exits 0.
-`hook` always exits 0, prints only the focus file on PreCompact, and logs to stderr only.
-Exit codes elsewhere: 0 done or skipped, 2 usage, invalid session id or no data root.
-Stdlib only; Python 3.10+.
-"""
+"""The per-session focus file the PreCompact hook prints to steer compaction."""
 
 from __future__ import annotations
 
@@ -33,27 +11,24 @@ import re
 import sys
 import time
 import traceback
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve()
-sys.path.insert(0, str(SCRIPT.parent))
-import plugin_paths  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import plugin_paths
+from convention_home import DEFAULT_HOME, convention_home_dir
 
+SCRIPT = Path(__file__).resolve()
 PLUGIN_ROOT = SCRIPT.parent.parent
 FOLDER = "focus"
 SESSION_RE = re.compile(r"[A-Za-z0-9_-]{1,128}")
 SETTING = "compact_focus_enabled"
 OPTION_ENV = "CLAUDE_PLUGIN_OPTION_COMPACT_FOCUS_ENABLED"
-REPO_FILE = Path("docs") / "conventions" / "session-flow.yaml"
-REPO_LINE = re.compile(
-    rf"^{SETTING}:[ \t]*(?P<value>[^#\r\n]*?)[ \t]*(?:#.*)?$", re.MULTILINE
-)
 CAP = 9000
 LOCK_WAIT_SECONDS = 2.0
 SWEEP_AGE_SECONDS = 14 * 86400
 GOAL_CUT = " (cut; full condition in the handoff file)"
-# Pointer: https://code.claude.com/docs/en/goal#clear-a-goal
+# https://code.claude.com/docs/en/goal#clear-a-goal
 GOAL_CLEAR_ALIASES = frozenset({"clear", "stop", "off", "reset", "none", "cancel"})
 GOAL_DIRECTIVE = re.compile(r"/goal\s+(?P<argument>.*)", re.DOTALL)
 
@@ -120,16 +95,11 @@ def focus_paths(root: Path, session: str) -> tuple[Path, Path]:
     return folder / f"{session}.md", folder / f"{session}.lock"
 
 
-def _boolean(value: str | None) -> bool | None:
-    return {"true": True, "false": False}.get(value) if value is not None else None
+def _boolean(value: str) -> bool | None:
+    return {"true": True, "false": False}.get(value)
 
 
 def _user_value(given: str | None, env: Mapping[str, str]) -> str | None:
-    """The user layer, or None when unset. From a skill's `${user_config.<key>}`, the literal
-    placeholder and a value equal to the default `true` both count as unset, since a rendered
-    default cannot be told from no choice (reference/config.md, Resolution). Claude Code exports
-    `CLAUDE_PLUGIN_OPTION_<KEY>` only for an option the user set
-    (docs/contracts/hook-config-delivery/README.md, fact 3)."""
     if given is not None:
         return None if given in ("", "true") or given.startswith("${") else given
     return env.get(OPTION_ENV) or None
@@ -142,37 +112,51 @@ def _git_root(start: Path) -> Path | None:
     return None
 
 
-def _repo_value(project_dir: Path, home: Path) -> str | None:
+def _repo_value(setting: str, project_dir: Path, home: Path) -> tuple[str, str] | None:
     root = _git_root(project_dir)
     if root is None or root == home or root in home.parents:
         return None
-    try:
-        text = (root / REPO_FILE).read_text(encoding="utf-8")
-    except OSError:
+    folder = convention_home_dir(root, when_declined=root / DEFAULT_HOME)
+    if folder is None:
         return None
-    match = REPO_LINE.search(text)
-    return match.group("value") if match else None
+    path = folder / "session-flow.yaml"
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    match = re.search(
+        rf"^{setting}:[ \t]*(?P<value>[^#\r\n]*?)[ \t]*(?:#.*)?$", text, re.MULTILINE
+    )
+    return (match.group("value"), str(path.relative_to(root))) if match else None
+
+
+def setting_enabled(
+    setting: str,
+    user: str | None,
+    env: Mapping[str, str],
+    project_dir: Path,
+    log: Callable[..., None],
+) -> bool:
+    if user is not None:
+        decided = _boolean(user)
+        if decided is not None:
+            return decided
+        log("invalid_setting", key=setting, layer="user_option", value=json.dumps(user))
+    home = Path(env.get("HOME") or Path.home()).resolve()
+    repo = _repo_value(setting, project_dir.resolve(), home)
+    if repo is not None:
+        value, layer = repo
+        decided = _boolean(value)
+        if decided is not None:
+            return decided
+        log("invalid_setting", key=setting, layer=layer, value=json.dumps(value))
+    return True
 
 
 def enabled(
     env: Mapping[str, str], project_dir: Path, user_given: str | None = None
 ) -> bool:
-    user = _user_value(user_given, env)
-    if user is not None:
-        decided = _boolean(user)
-        if decided is not None:
-            return decided
-        log("invalid_setting", key=SETTING, layer="user_option", value=json.dumps(user))
-    home = Path(env.get("HOME") or Path.home()).resolve()
-    repo = _repo_value(project_dir.resolve(), home)
-    if repo is not None:
-        decided = _boolean(repo)
-        if decided is not None:
-            return decided
-        log(
-            "invalid_setting", key=SETTING, layer=str(REPO_FILE), value=json.dumps(repo)
-        )
-    return True
+    return setting_enabled(SETTING, _user_value(user_given, env), env, project_dir, log)
 
 
 def parse(text: str) -> dict[str, str]:
@@ -244,8 +228,6 @@ def read_sections(path: Path) -> dict[str, str]:
 
 
 def update(root: Path, session: str, changes: Mapping[str, str | None]) -> bool:
-    """Apply `changes` (section name to rendered text, or None to remove) under the lock; False
-    when the lock wait ran out and nothing was written."""
     path, lock = focus_paths(root, session)
     with locked(lock) as held:
         if not held:
@@ -331,8 +313,6 @@ def cmd_print(args: argparse.Namespace, root: Path) -> int:
 
 
 def goal_change(prompt: str) -> str | bool | None:
-    """The Goal text a typed prompt sets, None when it clears the goal, False when it is no
-    `/goal <argument>` directive."""
     match = GOAL_DIRECTIVE.match(prompt)
     if match is None:
         return False
@@ -390,7 +370,7 @@ def posture_text(value: str) -> str:
 
 
 def parser() -> argparse.ArgumentParser:
-    top = argparse.ArgumentParser(prog="focus.py", description=__doc__.split("\n\n")[0])
+    top = argparse.ArgumentParser(prog="focus.py", description=__doc__)
     commands = top.add_subparsers(dest="command", required=True)
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--session", required=True)

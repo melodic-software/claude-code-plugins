@@ -4,11 +4,11 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const stderr = vi.hoisted(() => /** @type {string[]} */ ([]));
+const stderr = vi.hoisted(() => []);
 
 vi.mock("@melodic/video-digestion/shared/terminal", () => ({
   writeStdout: () => {},
-  writeStderr: (/** @type {unknown[]} */ ...args) => stderr.push(args.join(" ")),
+  writeStderr: (...args) => stderr.push(args.join(" ")),
 }));
 
 import { buildSheetCheckboxes, formatSheetId, initWatchChecklist } from "./init-watch-checklist.js";
@@ -307,14 +307,8 @@ describe("initWatchChecklist", () => {
   });
 
   describe("generated ticks", () => {
-    /**
-     * A slice whose watch.json records a complete CLI bootstrap and whose selection.json
-     * agrees with it: 2 frames, 3 sheets, 2 densification windows, 8h, highVolume true.
-     *
-     * @param {{ selection?: object, withTempDirs?: boolean }} [options]
-     */
     function makeBootstrappedSlice({ selection = {}, withTempDirs = true } = {}) {
-      const done = (/** @type {object} */ metrics = {}) => ({
+      const done = (metrics = {}) => ({
         completedAt: "2026-10-01T00:00:00.000Z",
         metrics,
       });
@@ -346,18 +340,13 @@ describe("initWatchChecklist", () => {
       return base;
     }
 
-    /**
-     * @param {string[]} lines
-     * @param {string} id
-     * @returns {{ ticked: boolean, next: string | undefined }}
-     */
     function row(lines, id) {
       const index = lines.findIndex((line) => line.includes(`] **${id}**`));
       expect(index).toBeGreaterThan(-1);
       return { ticked: lines[index].startsWith("- [x]"), next: lines[index + 1] };
     }
 
-    const readLines = (/** @type {string} */ sliceDir) =>
+    const readLines = (sliceDir) =>
       fs.readFileSync(initWatchChecklist(sliceDir, { force: true }), "utf8").split("\n");
 
     it("ticks 1.1, 1.3, 1.4, 1.5 and 1.6 from a complete watch.json and matching selection.json", () => {
@@ -453,13 +442,6 @@ describe("initWatchChecklist", () => {
       expect(lines.filter((line) => line.includes("evidence (generated): n/a"))).toHaveLength(5);
     });
 
-    /**
-     * Write the checklist back with `extra` inserted right after row `id`'s generated line.
-     *
-     * @param {string} sliceDir
-     * @param {string} id
-     * @param {string} extra
-     */
     function addAgentEvidence(sliceDir, id, extra) {
       const outPath = path.join(sliceDir, "run-state", "watch-checklist.md");
       const lines = fs.readFileSync(outPath, "utf8").split("\n");

@@ -10,10 +10,9 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-sys.path.insert(0, str(SCRIPT_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import audit_performance  # noqa: E402  (path set above)
+import audit_performance
 
 engine: Any = audit_performance
 
@@ -32,8 +31,6 @@ ROW_KEYS = [
 
 
 class HandoffRowTest(unittest.TestCase):
-    """Each candidate row is pinned whole, because consumers read the printed JSON."""
-
     def rows(self, report: dict[str, Any]) -> list[dict[str, Any]]:
         rows = engine.build_handoff_candidates(report)
         for row in rows:
@@ -88,7 +85,7 @@ class HandoffGapTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             sources = Path(tmp) / "sources.json"
             sources.write_text("{", encoding="utf-8")
-            done = subprocess.run(  # noqa: S603
+            done = subprocess.run(
                 [
                     sys.executable,
                     engine.__file__,
@@ -132,6 +129,26 @@ class DrainingPopulationTest(unittest.TestCase):
                 first, second, 3.0, engine.KernelFilterOptions(platform="darwin")
             )
             self.assertEqual(result["most_active"][0]["verdict"], "draining")
+
+
+class SweepHealthTest(unittest.TestCase):
+    def test_settings_that_are_not_utf8_pause_the_sweep(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "settings.json").write_bytes(b'{"model": "\xff"}')
+            health = engine.sweep_health(Path(tmp))
+        self.assertIs(health["settings_parse_ok"], False)
+        self.assertIn("settings-unparsable-pauses-sweep", health["findings"])
+
+
+class WinningInstallTest(unittest.TestCase):
+    def test_the_most_specific_record_of_this_project_wins(self) -> None:
+        installs = [
+            {"scope": "user", "installPath": "/u"},
+            {"scope": "local", "installPath": "/l", "projectPath": "/repo"},
+            {"scope": "project", "installPath": "/p", "projectPath": "/repo"},
+        ]
+        for project, path in ((Path("/repo"), "/l"), (Path("/x"), "/u"), (None, "/u")):
+            self.assertEqual(engine.winning_install_path(installs, project), path)
 
 
 if __name__ == "__main__":

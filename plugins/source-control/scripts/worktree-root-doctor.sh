@@ -62,17 +62,24 @@ err() {
 
 canon() { worktree_root_canon "$1"; }
 
+common_of() {
+  local c
+  c=$(git -C "$1" rev-parse --git-common-dir 2>/dev/null | tr -d '\r') || return 1
+  [[ -n "$c" ]] || return 1
+  if [[ "$c" != /* && ! "$c" =~ ^[A-Za-z]:/ ]]; then
+    c="$1/$c"
+  fi
+  canon "$c"
+}
+
 if ! git -C "$repo_dir" rev-parse --git-dir >/dev/null 2>&1; then
   err "repository unreadable at $repo_dir — not a git repository, or dubious ownership (safe.directory). Until this resolves, any 'git -C <here> config --get worktreeroot.path' silently returns the GLOBAL value as if it were this repository's answer (rc=0, no stderr). Fix: run from a repository, or 'git config --global --add safe.directory <path>'."
   exit 1
 fi
 
 git_dir=$(git -C "$repo_dir" rev-parse --absolute-git-dir 2>/dev/null | tr -d '\r')
-common_dir=$(git -C "$repo_dir" rev-parse --git-common-dir 2>/dev/null | tr -d '\r')
-if [[ -n "$common_dir" && "$common_dir" != /* && ! "$common_dir" =~ ^[A-Za-z]:/ ]]; then
-  common_dir="$(git -C "$repo_dir" rev-parse --show-toplevel 2>/dev/null | tr -d '\r')/$common_dir"
-fi
-if [[ -n "$git_dir" && -n "$common_dir" && "$(canon "$git_dir")" != "$(canon "$common_dir")" ]]; then
+own_common="$(common_of "$repo_dir")"
+if [[ -n "$git_dir" && -n "$own_common" && "$(canon "$git_dir")" != "$own_common" ]]; then
   note "linked worktree: gitdir is $git_dir (under the main repository), so gitdir-anchored includeIf conditions classify this worktree WITH its repository — and a pattern anchored at this worktree's own tree path matches nothing, ever."
 fi
 
@@ -167,7 +174,6 @@ else
   win_origin="${val_origins[win_idx]}"
   supplied_by="$win_origin"
   win_from_include=0
-  # shellcheck disable=SC2310  # pure predicate; both branches are handled
   if is_include_file "$win_origin"; then
     supplied_by="includeIf \"${inc_conds[INC_IDX]}\" via $win_origin"
     win_from_include=1
@@ -177,7 +183,6 @@ else
   if ((nvals > 1)); then
     losing_include=0
     for ((idx = 0; idx < win_idx; idx++)); do
-      # shellcheck disable=SC2310  # pure predicate; both branches are handled
       if is_include_file "${val_origins[idx]}"; then
         losing_include=1
         break
@@ -201,17 +206,6 @@ else
   fi
 fi
 
-common_of() {
-  local c
-  c=$(git -C "$1" rev-parse --git-common-dir 2>/dev/null | tr -d '\r') || return 1
-  [[ -n "$c" ]] || return 1
-  if [[ "$c" != /* && ! "$c" =~ ^[A-Za-z]:/ ]]; then
-    c="$1/$c"
-  fi
-  canon "$c"
-}
-
-own_common="$(canon "$common_dir")"
 nested_porcelain="$(mktemp)" || nested_porcelain=""
 if [[ -n "$nested_porcelain" ]] && git -C "$repo_dir" worktree list --porcelain -z >"$nested_porcelain" 2>/dev/null; then
   worktree_facts_parse_z "$nested_porcelain"

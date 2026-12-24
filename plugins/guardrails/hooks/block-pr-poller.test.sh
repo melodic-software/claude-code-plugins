@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 
-# shellcheck disable=SC2016  # command strings are literal test input, never expanded here
 # test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/.claude-plugin/plugin.json
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GUARD_UNDER_TEST="$HOOK_DIR/block-pr-poller.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=guardrails-test-helpers.sh
@@ -24,6 +23,11 @@ bg() {
   jq -cn --arg c "$1" '{tool_name:"Bash",tool_input:{command:$c,run_in_background:true}}'
 }
 
+assert_shared_notes() {
+  assert_contains "$1: stale-event note" "$GUARD_ERR" "$STALE_EVENT_REASON"
+  assert_contains "$1: event-set reason" "$GUARD_ERR" "$EVENT_SET_REASON"
+  assert_contains "$1: no-preview fallback" "$GUARD_ERR" "$NO_PREVIEW_REASON"
+}
 deny() {
   local label="$1" via
   shift
@@ -31,9 +35,7 @@ deny() {
     guard_invoke --via "$via" "$@"
     assert_exit "$label ($via)" 2 "$GUARD_RC"
     assert_contains "$label ($via): reason" "$GUARD_ERR" "$REASON"
-    assert_contains "$label ($via): stale-event note" "$GUARD_ERR" "$STALE_EVENT_REASON"
-    assert_contains "$label ($via): event-set reason" "$GUARD_ERR" "$EVENT_SET_REASON"
-    assert_contains "$label ($via): no-preview fallback" "$GUARD_ERR" "$NO_PREVIEW_REASON"
+    assert_shared_notes "$label ($via)"
   done
 }
 deny_monitor() { deny "$1 (Monitor)" --tool Monitor --command "$2"; }
@@ -46,9 +48,7 @@ deny_listen() {
     assert_exit "$label ($via)" 2 "$GUARD_RC"
     assert_contains "$label ($via): reason" "$GUARD_ERR" "$LISTEN_REASON"
     assert_contains "$label ($via): names the check-suite event" "$GUARD_ERR" "com.github.pull_request.check_suite.status.changed.v1"
-    assert_contains "$label ($via): stale-event note" "$GUARD_ERR" "$STALE_EVENT_REASON"
-    assert_contains "$label ($via): event-set reason" "$GUARD_ERR" "$EVENT_SET_REASON"
-    assert_contains "$label ($via): no-preview fallback" "$GUARD_ERR" "$NO_PREVIEW_REASON"
+    assert_shared_notes "$label ($via)"
   done
 }
 deny_bg() { deny "$1 (background Bash)" --payload "$(bg "$2")"; }
@@ -159,14 +159,17 @@ STATE_EVENT='com.github.pull_request.state.changed.v1'
 REWRITE_CTX="guardrails replaced this gh event listen's --event list with the full set the pull-request monitor uses"
 listen_rewrite() {
   local label="$1" command="$2" want="$3" bg="${4:-false}" via
+  local -a fields
   shift 4 2>/dev/null || shift $#
   for via in direct dispatched; do
     guard_invoke --via "$via" --payload "$(pre "$command" "$bg")" "$@"
     assert_exit "$label ($via): rewritten, not refused" 0 "$GUARD_RC" "$GUARD_ERR"
-    assert_eq "$label ($via): one JSON document" "1" "$(jq -s 'length' <<<"$GUARD_OUT")"
-    assert_eq "$label ($via): the command carries the full set" "$want" "$(jq -r '.hookSpecificOutput.updatedInput.command' <<<"$GUARD_OUT" | tr -d '\r')"
-    assert_eq "$label ($via): the other input fields are carried" "$bg listen" "$(jq -r '.hookSpecificOutput.updatedInput | "\(.run_in_background) \(.description)"' <<<"$GUARD_OUT" | tr -d '\r')"
-    assert_eq "$label ($via): no permissionDecision" "null" "$(jq -r '.hookSpecificOutput.permissionDecision' <<<"$GUARD_OUT" | tr -d '\r')"
+    mapfile -t fields < <(jq -rs 'length, (.[0].hookSpecificOutput
+      | .updatedInput.command, (.updatedInput | "\(.run_in_background) \(.description)"), .permissionDecision)' <<<"$GUARD_OUT")
+    assert_eq "$label ($via): one JSON document" "1" "${fields[0]-}"
+    assert_eq "$label ($via): the command carries the full set" "$want" "${fields[1]-}"
+    assert_eq "$label ($via): the other input fields are carried" "$bg listen" "${fields[2]-}"
+    assert_eq "$label ($via): no permissionDecision" "null" "${fields[3]-}"
     assert_contains "$label ($via): tells Claude what changed" "$GUARD_OUT" "$REWRITE_CTX"
     assert_absent "$label ($via): no refusal field" "$GUARD_OUT" "_guardrailsRewriteRefusal"
     assert_silent "$label ($via): nothing on stderr" "$GUARD_ERR"
@@ -223,10 +226,8 @@ for via in direct dispatched; do
   assert_exit "a partial listen beside a sleep-poll loop: the loop is still refused ($via)" 2 "$GUARD_RC"
   assert_contains "a partial listen beside a sleep-poll loop: the loop's reason ($via)" "$GUARD_ERR" "$REASON"
 done
-for via in direct dispatched; do
-  guard_invoke --via "$via" --payload "$(pre "gh event listen --resource $LISTEN_URL --event $STATE_EVENT; gh run watch 1")"
-  assert_exit "a partial listen beside a fast gh run watch: still refused ($via)" 2 "$GUARD_RC"
-done
+expect_both "a partial listen beside a fast gh run watch: still refused" 2 \
+  --payload "$(pre "gh event listen --resource $LISTEN_URL --event $STATE_EVENT; gh run watch 1")"
 
 CO_NOTICE="$TEST_TMPDIR/co-notice.sh"
 printf '%s\n' '#!/usr/bin/env bash' "source \"$HOOK_DIR/hook-output.sh\"" \
@@ -234,7 +235,7 @@ printf '%s\n' '#!/usr/bin/env bash' "source \"$HOOK_DIR/hook-output.sh\"" \
 guard_invoke --via dispatched --hook "$CO_NOTICE" --also "$GUARD_UNDER_TEST" --payload "$(pre "gh event listen --resource $LISTEN_URL --event $STATE_EVENT")"
 if ((GUARD_RC == 0)); then
   assert_eq "beside a co-row notice: the run carries the rewrite" "gh event listen --resource $LISTEN_URL --event $FULL_EVENTS" \
-    "$(jq -r '.hookSpecificOutput.updatedInput.command // empty' <<<"$GUARD_OUT" | tr -d '\r')"
+    "$(jq -r '.hookSpecificOutput.updatedInput.command // empty' <<<"$GUARD_OUT")"
   assert_contains "beside a co-row notice: the notice is kept" "$GUARD_OUT" "a co-row notice"
   assert_contains "beside a co-row notice: the system message is kept" "$GUARD_OUT" "a co-row system message"
 else
@@ -244,13 +245,14 @@ fi
 CHECKS_WATCH_REASON='BLOCKED: `gh pr checks --watch` re-reads every check every 10 seconds'
 RUN_WATCH_REASON='BLOCKED: `gh run watch` re-reads the run every 3 seconds unless `-i` (`--interval`) sets 90 or more'
 deny_watch_in() {
-  local reason="$1" label="$2" payload via
-  shift 2
-  for payload in "$(bg "$1")" "$(jq -cn --arg c "$1" '{tool_name:"Bash",tool_input:{command:$c}}')" \
-    "$(jq -cn --arg c "$1" '{tool_name:"Monitor",tool_input:{command:$c}}')"; do
+  local reason="$1" label="$2" command="$3" source via
+  local -a input
+  for source in "Bash background" Bash Monitor; do
+    input=(--tool "$source" --command "$command")
+    [[ "$source" != "Bash background" ]] || input=(--payload "$(bg "$command")")
     for via in direct dispatched; do
-      guard_invoke --via "$via" --payload "$payload"
-      assert_exit "$label ($(jq -r '.tool_name + (if .tool_input.run_in_background then " background" else "" end)' <<<"$payload"), $via)" 2 "$GUARD_RC"
+      guard_invoke --via "$via" "${input[@]}"
+      assert_exit "$label ($source, $via)" 2 "$GUARD_RC"
       assert_contains "$label ($via): reason" "$GUARD_ERR" "$reason"
       assert_contains "$label ($via): names the monitor or event listen" "$GUARD_ERR" "/source-control:pull-request monitor"
       assert_contains "$label ($via): names the full event set" "$GUARD_ERR" "com.github.pull_request.check_suite.status.changed.v1"

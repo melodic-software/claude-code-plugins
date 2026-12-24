@@ -14,20 +14,19 @@ import unittest
 from pathlib import Path
 from typing import Any, ClassVar
 
-HERE = Path(__file__).resolve().parent
-SHARED = HERE.parent
-SCHEMA_DIR = SHARED / "schema"
-FIXTURES = HERE / "fixtures"
-SURFACE = SHARED.parent / "surface"
-OPTION_TABLE_DOC = SHARED.parent / "skills" / "interview" / "context" / "lane-shared.md"
-if str(SURFACE) not in sys.path:
+if str(SURFACE := Path(__file__).resolve().parents[2] / "surface") not in sys.path:
     sys.path.append(str(SURFACE))
 
-import schema  # noqa: E402
+import schema
 
-if str(SHARED) not in sys.path:
+if str(SHARED := Path(__file__).resolve().parents[1]) not in sys.path:
     sys.path.insert(0, str(SHARED))
-import session  # noqa: E402
+
+import session
+
+SCHEMA_DIR = SHARED / "schema"
+FIXTURES = SHARED / "tests" / "fixtures"
+OPTION_TABLE_DOC = SHARED.parent / "skills" / "interview" / "context" / "lane-shared.md"
 
 STATE = schema.load("state", SCHEMA_DIR)
 OPS = schema.load("ops", SCHEMA_DIR)
@@ -95,10 +94,6 @@ class TestValidSamples(unittest.TestCase):
 
 
 class TestOptionCounts(unittest.TestCase):
-    """lane-shared.md's format table, session.py OPTION_COUNTS, the ops input bounds and the
-    stored bounds state one option count per format: stored adds Something else, and on a multi
-    question None of these."""
-
     WORDS: ClassVar[dict[str, int]] = {
         "two": 2,
         "three": 3,
@@ -228,8 +223,6 @@ class TestRefusedShapes(unittest.TestCase):
 
 
 class TestFormatsReactionsPresence(unittest.TestCase):
-    """The amendment's shapes (Reactions and formats; Presence), each with a sample and a refusal."""
-
     def test_down_is_a_reaction_and_the_digest_counts_all_four(self):
         state = fixture("state-full.json")
         self.assertEqual(

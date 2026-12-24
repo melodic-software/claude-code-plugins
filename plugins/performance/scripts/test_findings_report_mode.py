@@ -1,5 +1,3 @@
-"""Tests that a run's recorded mode decides whether its report asks for replies."""
-
 from __future__ import annotations
 
 import json
@@ -53,7 +51,7 @@ NOW_FINDING = {
 
 
 def _run(*args: str) -> str:
-    done = subprocess.run(  # noqa: S603
+    done = subprocess.run(
         [sys.executable, str(FINDINGS), *args],
         capture_output=True,
         text=True,

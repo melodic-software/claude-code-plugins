@@ -1,5 +1,3 @@
-"""CLI argument parsing and main entrypoint for babysit_postmerge."""
-
 from __future__ import annotations
 
 import argparse

@@ -1,22 +1,4 @@
 #!/usr/bin/env python3
-"""Standing gate: Key-claims fences are exact source bytes.
-
-Parses bold ``**CN.**`` labels under a Key claims heading and diffs each
-following column-0 fence payload against the immutable source. Payloads are
-NOT stripped — a per-line ``.strip()`` is how indented-fence corruption and a
-load-bearing trailing space earned a clean quote-gate result.
-
-A clean run prints exactly what it exercised. Zero parsed claims is a failure,
-never PASS. Unrecognized input is exit 2.
-
-Exit codes:
-  0  all checks passed
-  1  one or more named check failures
-  2  unusable input
-  3  internal gate bug
-
-Stdlib only. Python 3.9+.
-"""
 
 from __future__ import annotations
 
@@ -24,9 +6,10 @@ import sys
 from pathlib import Path
 from typing import Any
 
-sys.dont_write_bytecode = True
+if not sys.dont_write_bytecode:
+    sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from digest_fences import (  # noqa: E402
+from digest_fences import (
     Failures,
     extract_fences,
     find_section,

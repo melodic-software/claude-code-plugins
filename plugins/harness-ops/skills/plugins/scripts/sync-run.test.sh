@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/harness-ops/.claude-plugin/plugin.json
-# test-scope: plugins/harness-ops/skills/plugins/scripts/question-groups.jq plugins/harness-ops/skills/plugins/scripts/verdict.jq
-# test-scope: plugins/harness-ops/skills/plugins/scripts/version.jq
+# test-scope: plugins/harness-ops/skills/plugins/scripts/*.jq
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -12,7 +11,8 @@ SCRIPT="$SCRIPT_DIR/sync-run.sh"
 SUITE_TMPDIR="$(mktemp -d)" || exit 2
 TEST_TMPDIR="$SUITE_TMPDIR"
 trap 'rm -rf "$SUITE_TMPDIR"' EXIT
-
+mkdir "$SUITE_TMPDIR/planted" && cd "$SUITE_TMPDIR/planted" || exit 2
+for module in "$SCRIPT_DIR"/*.jq; do echo planted >"${module##*/}"; done
 FAILED=0
 CASE_NUM=0
 
@@ -192,9 +192,9 @@ case "$verb" in
       "$(jq -c -n --arg n "$new" '{updateOutcome: "updated", oldVersion: "0.1.0", newVersion: $n}')"
     exit 0
   fi
-  # The registry rewrite below is not safe under the concurrent sweep.
-  until mkdir "$CLAUDE_STUB_LOG.lock" 2>/dev/null; do sleep 0.05; done
-  trap 'rmdir "$CLAUDE_STUB_LOG.lock"' EXIT
+  # https://github.com/uutils/coreutils/blob/0.10.0/src/uu/mkdir/src/mkdir.rs#L342-L359: two racing mkdir calls both exit 0.
+  until (set -C && : >"$CLAUDE_STUB_LOG.lock") 2>/dev/null; do sleep 0.05; done
+  trap 'rm -f "$CLAUDE_STUB_LOG.lock"' EXIT
   # CLAUDE_STUB_MOVE_CATALOG: the catalog moves during the run: this manifest changes,
   # to CLAUDE_STUB_MOVE_CATALOG_VERSION when set.
   [[ -z "${CLAUDE_STUB_MOVE_CATALOG:-}" ]] ||
@@ -493,7 +493,6 @@ case_core_sync_audit() {
   out=$(run_sync "$case_dir" --marketplace market1 --audit --install-new sometimes)
   assert_eq "invalid policy: a real word other than all, none or ask falls back to ask and is named" \
     "ask sometimes" "$(jq -r '"\(.install_new) \(.install_new_invalid)"' <<<"$out")"
-  # shellcheck disable=SC2016  # the unrendered placeholder token is the literal input under test
   out=$(run_sync "$case_dir" --marketplace market1 --audit --install-new '${user_config.install_new}' \
     --source-pull '${user_config.directory_source_pull}' \
     --quiet-auto-update '${user_config.quiet_auto_update_marketplaces}')
@@ -509,9 +508,7 @@ case_core_sync_audit() {
   assert_eq "substituted defaults: install_new and source_pull run as ask, empty quiet_auto_update is empty list" \
     'ask null ask null []' \
     "$(jq -c -r '"\(.install_new) \(.install_new_invalid) \(.source_pull) \(.source_pull_invalid) \(.quiet_auto_update)"' <<<"$out_def")"
-  # shellcheck disable=SC2016  # another key's placeholder token is not this option's unset state
   out2=$(run_sync "$case_dir" --marketplace market1 --audit --install-new '${user_config.directory_source_pull}')
-  # shellcheck disable=SC2016  # the unrendered placeholder token is the literal expected value
   assert_eq "unset placeholders: another key's token is still an invalid policy, named back" \
     'ask ${user_config.directory_source_pull}' \
     "$(jq -r '"\(.install_new) \(.install_new_invalid)"' <<<"$out2")"
@@ -742,7 +739,7 @@ case_downgrade_and_ask_fail() {
 
   CASE_NUM=$((CASE_NUM + 1))
   case_dir2=$(new_case_dir)
-  cp -r "$case_dir"/. "$case_dir2"/
+  cp -R "$case_dir"/. "$case_dir2"/
   : >"$case_dir2/claude.log"
   : >"$case_dir2/cc.log"
   write "$case_dir2/installed_plugins.json" '{
@@ -896,7 +893,7 @@ case_install_policies() {
 
   CASE_NUM=$((CASE_NUM + 1))
   case_dir2=$(new_case_dir)
-  cp -r "$case_dir"/. "$case_dir2"/
+  cp -R "$case_dir"/. "$case_dir2"/
   : >"$case_dir2/claude.log"
   : >"$case_dir2/cc.log"
   : >"$case_dir2/normalize.log"
@@ -1303,7 +1300,7 @@ case_timings() {
 
   CASE_NUM=$((CASE_NUM + 1))
   case_dir2=$(new_case_dir)
-  cp -r "$case_dir"/. "$case_dir2"/
+  cp -R "$case_dir"/. "$case_dir2"/
   : >"$case_dir2/claude.log"
   : >"$case_dir2/cc.log"
   : >"$case_dir2/normalize.log"
@@ -1318,7 +1315,7 @@ case_timings() {
 
   CASE_NUM=$((CASE_NUM + 1))
   case_dir3=$(new_case_dir)
-  cp -r "$case_dir"/. "$case_dir3"/
+  cp -R "$case_dir"/. "$case_dir3"/
   : >"$case_dir3/claude.log"
   : >"$case_dir3/cc.log"
   : >"$case_dir3/normalize.log"
@@ -1401,7 +1398,6 @@ case_render_core() {
     "$(normalize_report "$(jq -r '.run_dir' <<<"$REPORT_DIGEST")" "$case_dir" <"$(jq -r '.run_dir' <<<"$REPORT_DIGEST")/report.txt")"
   assert_eq "render: a run without --render prints only the digest line" "1" \
     "$(run_sync "$case_dir" --marketplace market1 --install-new none --journal-root "$case_dir/journal" | wc -l | tr -d ' ')"
-  # shellcheck disable=SC2016  # the literal placeholder token is the thing searched for
   assert_eq "render: the renderer carries no user_config placeholder token" "0" \
     "$(grep -c -F '${user_config' "$SCRIPT_DIR/render-report.jq")"
   out=$(run_sync "$case_dir" --marketplace market1 --install-new none --journal-root "$case_dir/journal" --render)
@@ -1431,10 +1427,10 @@ case_render_core() {
   golden_fixture "$case_dir" 0.1.0 0.1.0 false
   EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir" CLAUDE_STUB_NOOP_ID=alpha@market1 CC_STUB_CLEAN=1)
   report_of "$case_dir" --marketplace market1 --install-new none --journal-root "$case_dir/journal" \
-    --quiet-auto-update other,market1
+    --quiet-auto-update '*,market1'
   assert_exit "quiet autoUpdate: exit 0" 0 "$REPORT_RC"
   assert_golden "quiet autoUpdate: the report matches the golden" auto-update-off-quiet.txt "$REPORT_TEXT"
-  assert_eq "quiet autoUpdate: the digest carries the names" '["other","market1"]' \
+  assert_eq "quiet autoUpdate: the digest carries the names, a glob unexpanded" '["*","market1"]' \
     "$(jq -c '.quiet_auto_update' <<<"$REPORT_DIGEST")"
   report_of "$case_dir" --marketplace market1 --install-new none --journal-root "$case_dir/journal" \
     --quiet-auto-update other
@@ -1594,7 +1590,6 @@ case_json_text_and_moved() {
   CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   golden_fixture "$case_dir" 0.2.0 0.1.0 true
-  # shellcheck disable=SC2016  # the stub body is literal script text, expanded when the stub runs
   write "$case_dir/stubs/claude-unreadable" '#!/usr/bin/env bash
   if [[ "${1:-} ${2:-}" == "plugin update" ]]; then
     echo "alpha is already at the latest version (0.2.0)."
@@ -1913,7 +1908,7 @@ case_render_needs_and_layout() {
         "$(grep -A1 '^Action needed ([0-9]*)$' <<<"$text" | sed -n 2p | cut -c1-4)"
     fi
     assert_contains "needs: $label names it" "$text" "$want"
-    facts=$(jq -c -L "$SCRIPT_DIR" 'include "verdict"; classify.blocks[0]' <<<"$digest")
+    facts=$(jq -c "$(<"$SCRIPT_DIR/verdict.jq")"' classify.blocks[0]' <<<"$digest")
     assert_eq "needs: $label is classified ${status%%,*} with $pending pending item(s)" "${status%%,*} $pending $pending" \
       "$(jq -r '"\(.status | sub("_"; " ")) \(.pending) \(.pending_kinds | length)"' <<<"$facts")"
     if [[ "$kind" == bullet ]]; then
@@ -1944,7 +1939,7 @@ case_render_needs_and_layout() {
   assert_eq "needs: an install enabled at user scope this run is not installed but not enabled" "[]" \
     "$(needs_digest sync '{"installed":[{"id":"b@m","rc":0,"predicted":false,"disabled_by_default":true}],
         "enabled":[{"id":"b@m","scope":"user","rc":0,"predicted":false}]}' |
-      jq -c -L "$SCRIPT_DIR" 'include "verdict"; classify.blocks[0].installed_disabled')"
+      jq -c "$(<"$SCRIPT_DIR/verdict.jq")"' classify.blocks[0].installed_disabled')"
   pending_check "delisted" sync '{"delisted":["b@m"]}' "delisted, absent from the catalog: b@m"
   pending_check "install gap under none" sync '{"install_gap":["b@m"]}' "not installed at user scope (policy none): b@m"
   needs_check "install gap under none beside a failed update" sync \
@@ -2124,7 +2119,7 @@ case_render_needs_and_layout() {
     "stale_project_records":{"total":2,"paths":2,"project":0,"local":0,"by_parent":[{"parent":"/h/u/x/","count":1,"paths":1},{"parent":"/h/ux/","count":1,"paths":1}],"more_parents":0,"list_file":"/h/u/r/s.json"}}'
   abbrev=$(needs_digest sync "$home_patch" | jq -c '.home = "/h/u" | .run_dir = "/h/u/r" | .cwd = "/h/u"' |
     render_digest)
-  # shellcheck disable=SC2088  # the literal ~ is the rendered text under test
+  # shellcheck disable=SC2088  # false-positive: the literal ~ is the rendered text under test
   assert_eq "home: a path under the digest's home prints from ~, the home itself as ~" \
     "~/r|skipped, no project context resolved from ~|directory ~/src" \
     "$(row_value "$abbrev" journal)|$(row_value "$abbrev" in-repo)|$(row_value "$abbrev" source)"
@@ -2366,7 +2361,7 @@ case_divergences_and_unset_config() {
     "$(jq -r '.verdict.reload' <<<"$REPORT_DIGEST") $(grep -c '/reload-plugins' <<<"$REPORT_TEXT")"
   CASE_NUM=$((CASE_NUM + 1))
   case_dir2=$(new_case_dir)
-  cp -r "$case_dir"/. "$case_dir2"/
+  cp -R "$case_dir"/. "$case_dir2"/
   : >"$case_dir2/claude.log"
   : >"$case_dir2/cc.log"
   : >"$case_dir2/normalize.log"
@@ -2380,7 +2375,7 @@ case_divergences_and_unset_config() {
   unset_field_case() {
     local dir
     dir=$(new_case_dir)
-    cp -r "$case_dir"/. "$dir"/
+    cp -R "$case_dir"/. "$dir"/
     : >"$dir/claude.log"
     : >"$dir/cc.log"
     : >"$dir/normalize.log"
@@ -2790,7 +2785,7 @@ case_cli_edge_cases() {
 
   CASE_NUM=$((CASE_NUM + 1))
   version_direction_of() {
-    jq -r -n -L "$SCRIPT_DIR" --arg old "$1" --arg new "$2" 'include "version"; version_direction($old; $new)'
+    jq -r -n --arg old "$1" --arg new "$2" "$(<"$SCRIPT_DIR/version.jq")"' version_direction($old; $new)'
   }
   assert_eq "version_direction: 2026.09.30 -> 2026.10.01 is forward" "forward" \
     "$(version_direction_of 2026.09.30 2026.10.01)"
@@ -2803,9 +2798,9 @@ case_cli_edge_cases() {
   assert_eq "version_direction: an unparsable old is unknown" "unknown" "$(version_direction_of main 1.2.3)"
   assert_eq "version_direction: an unparsable new is unknown" "unknown" "$(version_direction_of 1.2.3 1.2)"
   assert_eq "version_triple: 1.2.3-beta reads as 1.2.3" "[1,2,3]" \
-    "$(jq -c -n -L "$SCRIPT_DIR" 'include "version"; "1.2.3-beta" | version_triple')"
+    "$(jq -c -n "$(<"$SCRIPT_DIR/version.jq")"' "1.2.3-beta" | version_triple')"
   assert_eq "version_triple: a non-string is null" "null" \
-    "$(jq -c -n -L "$SCRIPT_DIR" 'include "version"; 123 | version_triple')"
+    "$(jq -c -n "$(<"$SCRIPT_DIR/version.jq")"' 123 | version_triple')"
 }
 
 case_disabled_installs() {
@@ -2986,7 +2981,7 @@ case_delisted_and_cache() {
     "$(grep -c 'declined@market1' <<<"$REPORT_TEXT" || true)"
   CASE_NUM=$((CASE_NUM + 1))
   case_dir2=$(new_case_dir)
-  cp -r "$case_dir"/. "$case_dir2"/
+  cp -R "$case_dir"/. "$case_dir2"/
   : >"$case_dir2/claude.log"
   : >"$case_dir2/cc.log"
   write "$case_dir2/installed_plugins.json" "{
@@ -3394,6 +3389,7 @@ case_other_paths_and_catalog_move() {
     "$(jq -r '[.groups[].rows[] | select(.id == "epin@market1")] | length' <<<"$cross_plan")"
 
   catalog_move_fixture() {
+    CASE_NUM=$((CASE_NUM + 1))
     case_dir=$(new_case_dir)
     user_alpha_fixture "$case_dir" 0.3.0 0.1.0
   }
@@ -3430,7 +3426,6 @@ case_other_paths_and_catalog_move() {
   ledger_dir="$TEST_TMPDIR/ledger"
   ledger_of() {
     (
-      # shellcheck disable=SC2034
       RUN_DIR="$ledger_dir"
       rm -rf "${ledger_dir:?}"
       mkdir -p "$ledger_dir"
@@ -3464,7 +3459,7 @@ case_other_paths_and_catalog_move() {
   assert_eq "snapshot ledger: an empty run directory resolves nothing" "||" "$(ledger_of "" pre)"
 
   offer_shape() {
-    jq -r -n -L "$SCRIPT_DIR" --argjson n "$1" 'include "question-groups";
+    jq -r -n --argjson n "$1" "$(<"$SCRIPT_DIR/question-groups.jq")"'
       [range(1; $n + 1)] | install_offer | map(map(length) | join("+")) | join(" | ")'
   }
   assert_eq "install offer: a gap of 1 is one call of one single-id question" "1" "$(offer_shape 1)"
@@ -3473,9 +3468,9 @@ case_other_paths_and_catalog_move() {
   assert_eq "install offer: a gap of 13 is four questions in one call" "4+4+4+1" "$(offer_shape 13)"
   assert_eq "install offer: a gap of 17 needs a further call for the 17th" "4+4+4+4 | 1" "$(offer_shape 17)"
   assert_eq "install offer: ids keep catalog order across questions and calls" '[[["a","b","c","d"],["e"]]]' \
-    "$(jq -c -n -L "$SCRIPT_DIR" 'include "question-groups"; ["a","b","c","d","e"] | install_offer')"
+    "$(jq -c -n "$(<"$SCRIPT_DIR/question-groups.jq")"' ["a","b","c","d","e"] | install_offer')"
   assert_eq "install offer: an empty gap offers nothing" "[]" \
-    "$(jq -c -n -L "$SCRIPT_DIR" 'include "question-groups"; [] | install_offer')"
+    "$(jq -c -n "$(<"$SCRIPT_DIR/question-groups.jq")"' [] | install_offer')"
 
   paths_fixture
   EXTRA_ENV=(HOME="$case_dir/home" CLAUDE_STUB_KEY_CWD=1 CC_STUB_CLEAN=1)
@@ -4091,7 +4086,7 @@ fi
 if [[ -n "$FILTER" ]]; then
   FILTERED_GROUPS=()
   for g in "${RUN_GROUPS[@]}"; do
-    # shellcheck disable=SC2053  # FILTER is an intentional glob pattern
+    # shellcheck disable=SC2053  # false-positive: FILTER is an intentional glob pattern
     [[ "$g" == $FILTER ]] && FILTERED_GROUPS+=("$g")
   done
   RUN_GROUPS=("${FILTERED_GROUPS[@]}")
@@ -4135,7 +4130,6 @@ run_group_worker() {
   FAILED=0
   "case_$g"
   printf '%d\n' "$FAILED" >"$g_dir.failed"
-  ((FAILED == 0))
 }
 
 if ((JOBS == 1 || ${#RUN_GROUPS[@]} == 1)); then
@@ -4152,7 +4146,7 @@ else
     g_dir="$SUITE_TMPDIR/group-$g"
     mkdir -p "$g_dir"
     run_group_worker "$g" "$g_dir" >"$g_dir.out" 2>"$g_dir.err" &
-    # shellcheck disable=SC2031  # background worker PID belongs to this shell
+    # shellcheck disable=SC2031  # false-positive: background worker PID belongs to this shell
     pids+=($!)
     active=$((active + 1))
     if ((active >= JOBS)); then

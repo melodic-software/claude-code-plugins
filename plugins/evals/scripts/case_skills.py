@@ -1,18 +1,4 @@
 #!/usr/bin/env python3
-"""case_skills - extract skill and agent references from an eval case.
-
-Shared between `validate-cases.py` and other eval tooling so every caller
-reads a case's skill-under-test and reference signals by one rule:
-
-  - leading `/plugin:skill` or bare `/skill` at the start of the prompt
-  - `plugin:skill` or bare `skill` tags
-  - `tool_used` graders on `Skill` or `Agent` whose `input_match` holds a
-    literal `plugin:name` token, an optional-prefix `(?:plugin:)?name` form,
-    or (for `Skill`) a bare `"skill":"name"` JSON-ish value
-
-Python 3.8+, standard library only.
-"""
-
 from __future__ import annotations
 
 import collections
@@ -22,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-MIN_PYTHON = (3, 8)
+MIN_PYTHON = (3, 10)
 
 LEADING_REFERENCE = re.compile(r"^\s*/([A-Za-z][\w-]*):([A-Za-z][\w-]*)(?=[\s:,.;]|$)")
 LEADING_BARE_REFERENCE = re.compile(r"^\s*/([A-Za-z][\w-]*)(?=[\s,.;]|:(?![\w-])|$)")
@@ -77,7 +63,6 @@ def _class_end(pattern: str, start: int) -> int:
 
 
 def _structural(pattern: str, start: int = 0) -> Iterator[tuple[int, str]]:
-    """Yield (index, char) for each character outside escapes and classes."""
     index = start
     while index < len(pattern):
         char = pattern[index]
@@ -91,7 +76,6 @@ def _structural(pattern: str, start: int = 0) -> Iterator[tuple[int, str]]:
 
 
 def _enclosing_close(pattern: str, start: int) -> int | None:
-    """The index of the `)` closing the group that holds `start`, or None."""
     depth = 0
     for index, char in _structural(pattern, start):
         if char == "(":
@@ -104,17 +88,11 @@ def _enclosing_close(pattern: str, start: int) -> int | None:
 
 
 def _group_end(pattern: str, start: int) -> int:
-    """The index just past the group opened by the `(` at `start`."""
     close = _enclosing_close(pattern, start + 1)
     return len(pattern) if close is None else close + 1
 
 
 def literal_text(pattern):
-    """The pattern with only the characters it matches literally, and for
-    each output character the source index just past it: an escaped symbol
-    becomes itself, `\\b` and `\\B` a space, a group's parentheses nothing
-    unless a quantifier follows the close, and any other escape, a character
-    class, a quantified group's close or a lookaround or flag group a HOLE."""
     out = []
     starts = []
     ends = []
@@ -159,7 +137,6 @@ def literal_text(pattern):
 
 
 def alternation_groups(pattern):
-    """The (open, close) source indices of each group holding a top-level `|`."""
     spans = []
     stack = []
     for index, char in _structural(pattern):
@@ -175,10 +152,6 @@ def alternation_groups(pattern):
 
 
 def reference_reach(pattern, start, end):
-    """For a token spanning source [start, end): None when it is not one
-    literal name (it crosses a group with alternatives, or such a group it
-    ends in is followed by more of a name), else whether it is open on the
-    right, so a prefix of a real name resolves it."""
     for opened, closed in alternation_groups(pattern):
         if start < opened < end or start < closed < end:
             return None
@@ -263,7 +236,6 @@ def _named_references(
     qualified: re.Pattern[str],
     bare: re.Pattern[str],
 ) -> list[Reference]:
-    """The one skill reference `text` makes, as a list: qualified, else bare, else none."""
     match = qualified.match(text)
     if match:
         plugin, name = match.groups()
@@ -275,7 +247,6 @@ def _named_references(
 
 
 def references(prompt, prompt_file, tag_sources, graders):
-    """Extract Reference items from a case in order: prompt, tags, graders."""
     result = []
     if isinstance(prompt, str):
         result += _named_references(
@@ -298,7 +269,6 @@ def references(prompt, prompt_file, tag_sources, graders):
 
 
 def resolve(reference, suite_plugin):
-    """Resolve a Reference to (plugin, name), defaulting bare names to suite_plugin."""
     return (
         suite_plugin if reference.plugin is None else reference.plugin,
         reference.name,
@@ -306,7 +276,6 @@ def resolve(reference, suite_plugin):
 
 
 def skills_under_test(prompt, prompt_file, tag_sources, graders, suite_plugin):
-    """Set of resolved (plugin, name) pairs for every skill reference in a case."""
     return {
         resolve(ref, suite_plugin)
         for ref in references(prompt, prompt_file, tag_sources, graders)

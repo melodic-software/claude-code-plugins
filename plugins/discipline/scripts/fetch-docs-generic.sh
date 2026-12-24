@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154,SC2034,SC2153  # fetch-docs.sh sources this file; it sets these globals and reads the G_ results
+# shellcheck disable=SC2154,SC2034,SC2153 # false-positive: fetch-docs.sh sources this file; it sets these globals and reads the G_ results
 generic_slug() {
   local LC_ALL=C s
   url_parts "$1" || return 1
@@ -133,7 +133,6 @@ render_fallback() {
     with_timeout 120 firecrawl scrape "$url" --format markdown --json -o out.json </dev/null >/dev/null 2>&1
   ) || rc=$?
   [[ $rc -eq 0 && -s "$rdir/out.json" ]] || return 1
-  # shellcheck disable=SC2016 # jq expression, not shell
   meta="$(jq -r '
     if type != "object" or (has("success") and .success == false) then empty
     else (if (.data | type) == "object" then .data else . end)

@@ -16,6 +16,7 @@ and print one code-metrics/v3 document.
   --scope-file <file>        read the file list from a file, one path per line
   --print-scope              print the scope as language<TAB>path rows and stop
   --scope-json <file>        write scope metadata JSON alongside --print-scope
+  --scope-list <file>        write the --print-scope rows to <file> and keep measuring
   --repo <dir>               anchor the scan inside <dir>
   --no-collapse              keep sanctioned replicas as separate rows
   --no-anchor                leave paths cwd-relative
@@ -57,6 +58,7 @@ MODE_SET=0
 BASE_SET=0
 PRINT_SCOPE=0
 SCOPE_JSON_OUT=""
+SCOPE_LIST_OUT=""
 REPO_DIR=""
 NO_COLLAPSE=0
 NO_ANCHOR=0
@@ -88,6 +90,11 @@ while [[ $# -gt 0 ]]; do
     --scope-json)
       [[ $# -ge 2 ]] || die_usage "--scope-json needs a value"
       SCOPE_JSON_OUT="$2"
+      shift 2
+      ;;
+    --scope-list)
+      [[ $# -ge 2 ]] || die_usage "--scope-list needs a value"
+      SCOPE_LIST_OUT="$2"
       shift 2
       ;;
     --repo)
@@ -164,6 +171,7 @@ if [[ -n "$REPO_DIR" ]]; then
   [[ -z "$CONFIG" ]] || CONFIG="$(cm_abs_path "$CONFIG")"
   [[ -z "$SCOPE_FILE" ]] || SCOPE_FILE="$(cm_abs_path "$SCOPE_FILE")"
   [[ -z "$SCOPE_JSON_OUT" ]] || SCOPE_JSON_OUT="$(cm_abs_path "$SCOPE_JSON_OUT")"
+  [[ -z "$SCOPE_LIST_OUT" ]] || SCOPE_LIST_OUT="$(cm_abs_path "$SCOPE_LIST_OUT")"
   cm_enter_repo "$REPO_DIR"
 fi
 [[ ${#PATHS[@]} -gt 0 && "$MODE" == "change" ]] && MODE="paths"
@@ -240,8 +248,7 @@ inside_repo() {
 git_listing() {
   local out="$1"
   shift
-  # core.quotePath=false stops git quoting bytes above 0x80 in output paths.
-  # https://git-scm.com/docs/git-config
+  # core.quotePath: https://git-scm.com/docs/git-config#Documentation/git-config.txt-corequotePath
   if ! git -c core.quotePath=false "$@" >"$out"; then
     die_usage "the repository file listing failed: git $1 (see the message above)"
   fi
@@ -330,15 +337,7 @@ case "$MODE" in
   change)
     [[ "$in_git" == "true" ]] || die_usage "change scope needs a git repository; pass paths or --all"
     if [[ "$BASE" == "auto" ]]; then
-      default_ref="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)"
-      if [[ -z "$default_ref" ]]; then
-        for candidate in origin/main origin/master main master; do
-          if git rev-parse --verify --quiet "$candidate" >/dev/null; then
-            default_ref="$candidate"
-            break
-          fi
-        done
-      fi
+      default_ref="$(cm_default_branch)"
       [[ -n "$default_ref" ]] || die_usage "cannot find a default branch for the merge-base; pass --base <ref>"
       BASE_SHA="$(git merge-base HEAD "$default_ref" 2>/dev/null || true)"
       [[ -n "$BASE_SHA" ]] || die_usage "no merge-base between HEAD and $default_ref; pass --base <ref>"
@@ -433,6 +432,7 @@ if [[ "$FILE_COUNT" -gt 0 ]]; then
 else
   : >"$LANGUAGES_TSV"
 fi
+[[ -z "$SCOPE_LIST_OUT" ]] || cp "$LANGUAGES_TSV" "$SCOPE_LIST_OUT" || exit 2
 
 write_scope_json() {
   local target="$1" base_json=null classified
@@ -505,8 +505,7 @@ S_VERSION=()
 
 reap_one() {
   if ((BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 3))); then
-    # wait -n needs bash 4.3.
-    # https://cgit.git.savannah.gnu.org/cgit/bash.git/plain/NEWS
+    # wait -n: https://cgit.git.savannah.gnu.org/cgit/bash.git/plain/NEWS
     wait -n
   else
     wait "${PIDS[0]}"

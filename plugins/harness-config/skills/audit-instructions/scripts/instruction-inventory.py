@@ -112,6 +112,7 @@ MECHANICAL_LINT_FORMAT_RULE = re.compile(
 COMMIT_MSG_RULE = re.compile(
     r"\b(?:commit\s+messages?|conventional\s+commits?)\b", re.IGNORECASE
 )
+FENCE_RE = re.compile(r"(`{3,}(?!.*`)|~{3,})(.*)")
 
 
 class UsageError(Exception):
@@ -123,7 +124,7 @@ def _list_repo_files(root: Path) -> tuple[list[str], bool]:
     if not git_bin:
         return [], False
     try:
-        done = subprocess.run(  # noqa: S603
+        done = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
             [
                 git_bin,
                 "-C",
@@ -143,7 +144,7 @@ def _list_repo_files(root: Path) -> tuple[list[str], bool]:
                 for p in done.stdout.decode("utf-8", "surrogateescape").split("\0")
                 if p
             ]
-            return sorted(files), True
+            return sorted(set(files)), True
     except OSError:
         pass
 
@@ -305,13 +306,17 @@ def _extract_promotion_candidates(
         except OSError:
             continue
 
-        in_fence = False
+        fence = ""
         for lineno, raw in enumerate(lines, 1):
             stripped = raw.strip()
-            if stripped.startswith(("```", "~~~")):
-                in_fence = not in_fence
+            if marker := FENCE_RE.match(stripped):
+                run, rest = marker.groups()
+                if not fence:
+                    fence = run
+                elif run.startswith(fence) and not rest:
+                    fence = ""
                 continue
-            if in_fence or not stripped or stripped.startswith("#"):
+            if fence or not stripped or stripped.startswith("#"):
                 continue
             if JUDGMENT_SIGNALS.search(stripped):
                 continue
@@ -380,7 +385,7 @@ def _repo_identity(root: Path) -> str:
     git_bin = shutil.which("git")
     if git_bin:
         try:
-            done = subprocess.run(  # noqa: S603
+            done = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
                 [git_bin, "-C", str(root), "remote", "get-url", "origin"],
                 capture_output=True,
                 text=True,

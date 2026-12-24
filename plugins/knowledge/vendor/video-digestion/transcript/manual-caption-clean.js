@@ -4,8 +4,6 @@ import {
 } from "./progressive-cue-merge.js";
 import { deduplicateCues, parseVttSegment } from "./vtt-parser.js";
 
-/** @typedef {import('./vtt-parser.js').VttCue} VttCue */
-
 const WHITESPACE_RUN = /\s+/g;
 const HTML_ENTITY = /&(?:nbsp|amp|lt|gt|quot|#39);/gi;
 const HTML_ENTITY_REPLACEMENTS = new Map([
@@ -17,10 +15,6 @@ const HTML_ENTITY_REPLACEMENTS = new Map([
   ["&#39;", "'"],
 ]);
 
-/**
- * @param {string} text
- * @returns {string}
- */
 export function stripCaptionHtmlEntities(text) {
   return text
     .replace(
@@ -31,15 +25,10 @@ export function stripCaptionHtmlEntities(text) {
     .trim();
 }
 
-/**
- * @param {string} text
- * @returns {string}
- */
 export function collapseConsecutiveDuplicateWords(text) {
   const words = text.split(WHITESPACE_RUN).filter(Boolean);
   if (words.length === 0) return "";
 
-  /** @type {string[]} */
   const collapsed = [];
   for (const word of words) {
     if (collapsed.length === 0 || collapsed[collapsed.length - 1] !== word) {
@@ -49,10 +38,6 @@ export function collapseConsecutiveDuplicateWords(text) {
   return collapsed.join(" ");
 }
 
-/**
- * @param {string} text
- * @returns {string}
- */
 export function collapseRollingDuplicatePhrases(text) {
   const normalized = collapseConsecutiveDuplicateWords(
     stripCaptionHtmlEntities(text),
@@ -85,10 +70,6 @@ export function collapseRollingDuplicatePhrases(text) {
   return normalized;
 }
 
-/**
- * @param {VttCue[]} cues
- * @returns {VttCue[]}
- */
 function applyPhraseCollapse(cues) {
   return cues.map((cue) => ({
     ...cue,
@@ -96,10 +77,6 @@ function applyPhraseCollapse(cues) {
   }));
 }
 
-/**
- * @param {string} vttText
- * @returns {{ cues: VttCue[], cleanedManualCaptions: boolean, progressiveMergeApplied: boolean }}
- */
 export function cleanManualCaptions(vttText) {
   const inputCues = parseVttSegment(vttText);
   const progressiveMergeApplied = shouldCleanProgressiveCaptions(vttText);

@@ -1,6 +1,6 @@
 import { execFile, spawnSync } from "node:child_process";
-import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { basename, join, relative, resolve as resolvePath } from "node:path";
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { basename, dirname, join, relative, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const SCHEMA_VERSION = "candidate-handoff/v1";
@@ -410,21 +410,53 @@ export function isContainerFileName(name) {
   return /^(docker|container)file(\..+)?$/i.test(name) || isComposeFileName(name);
 }
 
+function shippedFile(rel) {
+  let dir = import.meta.dirname;
+  while (!existsSync(join(dir, rel)) && dirname(dir) !== dir) dir = dirname(dir);
+  return join(dir, rel);
+}
+
+const ORG_RECORD_SCRIPT = shippedFile("reference/ecosystem-org-record.sh");
+const NO_STANDARDS_REPOSITORY = 3;
+const NAMED_BUT_UNREADABLE = 4;
+const shellQuoted = (word) => (/^[A-Za-z0-9._:@/-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`);
+
+function organizationRecordsFailure(found, args) {
+  if (found.status === NAMED_BUT_UNREADABLE) return found.stderr.trim();
+  const cause = found.error?.message ?? `bash ended with ${found.status ?? found.signal}: ${found.stderr.trim()}`;
+  return `the organization's records were not read, so this report lacks them: ${cause}. Fix: make this command exit 0 or 3: bash ${args.map(shellQuoted).join(" ")}`;
+}
+
+function organizationRecords(root) {
+  const args = [ORG_RECORD_SCRIPT, "--root", root];
+  const found = spawnSync("bash", args, { encoding: "utf8" });
+  if (found.status !== 0) {
+    if (found.status !== NO_STANDARDS_REPOSITORY) process.stderr.write(`note: ${organizationRecordsFailure(found, args)}\n`);
+    return [];
+  }
+  return found.stdout.split("\n").filter(Boolean).map((row) => {
+    const [ecosystem, , rel] = row.split("\t");
+    return [ecosystem, rel];
+  });
+}
+
 export function readRecordedEcosystems(root) {
   const dir = join(root, "docs", "conventions", "ecosystems");
-  const found = [];
+  const relByEcosystem = new Map(organizationRecords(root));
   try {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (!entry.isFile()) continue;
-      if (!/\.ya?ml$/i.test(entry.name)) continue;
-      found.push({
-        ecosystem: entry.name.replace(/\.ya?ml$/i, "").toLowerCase(),
-        rel: `docs/conventions/ecosystems/${entry.name}`,
-      });
+    const names = readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && /(?<!\.org)\.ya?ml$/i.test(entry.name))
+      .map((entry) => entry.name)
+      .sort(cmp);
+    for (const name of names) {
+      const ecosystem = name.replace(/(?:\.local)?\.ya?ml$/i, "").toLowerCase();
+      relByEcosystem.set(ecosystem, `docs/conventions/ecosystems/${name}`);
     }
   } catch {
   }
-  return found.sort((a, b) => cmp(a.ecosystem, b.ecosystem));
+  return [...relByEcosystem]
+    .map(([ecosystem, rel]) => ({ ecosystem, rel }))
+    .sort((a, b) => cmp(a.ecosystem, b.ecosystem));
 }
 
 export function classifyRepoFiles(files) {

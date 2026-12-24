@@ -31,7 +31,6 @@ export function replaceFile(path, text, { beforeRename = () => {} } = {}) {
   }
 }
 
-/** A file's text, or null when it cannot be read. */
 export function readText(path) {
   try {
     return readFileSync(path, "utf8");
@@ -40,7 +39,6 @@ export function readText(path) {
   }
 }
 
-/** A JSON file's value, or null when it cannot be read or parsed. */
 export function readJson(path) {
   try {
     return JSON.parse(readFileSync(path, "utf8"));

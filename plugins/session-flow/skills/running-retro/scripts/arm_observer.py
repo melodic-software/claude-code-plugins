@@ -1,24 +1,5 @@
 #!/usr/bin/env python3
-"""Session-start catch-up launcher for the running-retro post-session analysis.
-
-Given the current session's transcript, picks up to two ended sibling sessions
-that got no live checks and no analysis, newest first, and spawns observer.py
-once for each in a process detached from every Claude Code session's process
-tree, so the run outlives the session that launched it. Returns at once.
-
-A sibling is a candidate when its transcript:
-  - is not the current session's;
-  - has been idle at least --idle-seconds (it counts as ended) and changed
-    within the last three days;
-  - has no `live-<sid>.jsonl` marker in the work dir (the mod ran live checks);
-  - has grown past the byte offset its status file records, or its last
-    analysis failed and may run once more (observer.retry_due);
-  - has no running-retro ledger naming it, when it has no status file (an
-    in-session checkpoint covered it); with a status file the offset decides.
-
-Prints one line per launch (or why none ran) and exits 0: callers
-fire-and-forget and never block on it.
-"""
+"""Session-start catch-up launcher for the running-retro post-session analysis."""
 
 from __future__ import annotations
 
@@ -49,13 +30,12 @@ def spawn_detached(cmd: list[str], cwd: str) -> int:
     else:
         kwargs["start_new_session"] = True
         kwargs["close_fds"] = True
-    proc = subprocess.Popen(cmd, **kwargs)  # noqa: S603 -- args are constructed, not shell
+    proc = subprocess.Popen(cmd, **kwargs)  # noqa: S603  # false-positive: an argument list, no shell
     return proc.pid
 
 
 @functools.cache
 def _observer_mod():
-    """Load the sibling observer.py once, to share its status and ledger readers."""
     path = Path(__file__).with_name("observer.py")
     spec = importlib.util.spec_from_file_location("observer_mod", str(path))
     mod = importlib.util.module_from_spec(spec)
@@ -76,7 +56,7 @@ def catch_up_candidates(request: CatchUpRequest) -> list[Path]:
     """Ended sibling transcripts still owed an analysis, newest first, at most two."""
     obs = _observer_mod()
     now = time.time() if request.now is None else request.now
-    found: list[tuple[float, Path]] = []
+    ended: list[tuple[float, Path, int]] = []
     for path in request.transcript.parent.glob("*.jsonl"):
         sid = path.stem
         if sid == request.session_id:
@@ -89,14 +69,21 @@ def catch_up_candidates(request: CatchUpRequest) -> list[Path]:
             continue
         if (request.work_dir / f"live-{sid}.jsonl").exists():
             continue
-        status = obs.read_status(request.work_dir, sid)
-        if obs.stored_offset(status) >= st.st_size and not obs.retry_due(status):
+        ended.append((st.st_mtime, path, st.st_size))
+    owed: list[Path] = []
+    for _, path, size in sorted(ended, reverse=True):
+        status = obs.read_status(request.work_dir, path.stem)
+        if obs.stored_offset(status) >= size and not obs.retry_due(status):
             continue
-        if not status and obs.find_session_ledger(request.ledger_dir, sid) is not None:
+        if (
+            not status
+            and obs.find_session_ledger(request.ledger_dir, path.stem) is not None
+        ):
             continue
-        found.append((st.st_mtime, path))
-    found.sort(reverse=True)
-    return [path for _, path in found[:MAX_LAUNCHES]]
+        owed.append(path)
+        if len(owed) == MAX_LAUNCHES:
+            break
+    return owed
 
 
 def main() -> int:

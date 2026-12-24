@@ -51,7 +51,7 @@ param(
 Set-StrictMode -Version 3.0
 $ErrorActionPreference = 'Stop'
 
-function New-DirectoryIfMissing {
+function Initialize-ParentDirectory {
     param([Parameter(Mandatory)] [string] $Path)
     $dir = Split-Path -Parent $Path
     if (-not (Test-Path -LiteralPath $dir)) {
@@ -159,7 +159,7 @@ if (-not $repoRoot) {
 
 $testResultPath = Join-Path $repoRoot $configHash.TestResult.OutputPath
 $config.TestResult.OutputPath = $testResultPath
-New-DirectoryIfMissing -Path $testResultPath
+Initialize-ParentDirectory -Path $testResultPath
 
 if ($Coverage) {
     $config.CodeCoverage.Enabled = $true
@@ -171,16 +171,17 @@ if ($Coverage) {
     )
     $covPath = Join-Path $repoRoot $configHash.CodeCoverage.OutputPath
     $config.CodeCoverage.OutputPath = $covPath
-    New-DirectoryIfMissing -Path $covPath
+    Initialize-ParentDirectory -Path $covPath
 }
 
 $result = Invoke-Pester -Configuration $config
+$failedTotal = $result.FailedCount + $result.FailedBlocksCount + $result.FailedContainersCount
 
-if ($env:GITHUB_ACTIONS -eq 'true' -and $result.FailedCount -gt 0) {
+if ($env:GITHUB_ACTIONS -eq 'true' -and $failedTotal -gt 0) {
     Write-Output('')
-    Write-Output("::group::Pester failure summary ($($result.FailedCount) failed)")
-    foreach ($t in $result.Failed) {
-        $info = Get-FailedTestInfo -Test $t
+    Write-Output("::group::Pester failure summary ($failedTotal failed)")
+    $failures = @($result.Failed | ForEach-Object { Get-FailedTestInfo -Test $_ })
+    foreach ($info in $failures) {
         Write-WorkflowError -Title ('Pester: ' + $info.Path) -Message $info.Message
     }
     Write-Output('::endgroup::')
@@ -206,8 +207,7 @@ if ($env:GITHUB_ACTIONS -eq 'true' -and $result.FailedCount -gt 0) {
         if ($result.Failed.Count -gt 0) {
             $lines.Add('### Failed tests')
             $lines.Add('')
-            foreach ($t in $result.Failed) {
-                $info = Get-FailedTestInfo -Test $t
+            foreach ($info in $failures) {
                 $lines.Add("- **$($info.Path)**")
                 Add-FencedBlock -Lines $lines -Text $info.Message
             }
@@ -226,4 +226,4 @@ if ($env:GITHUB_ACTIONS -eq 'true' -and $result.FailedCount -gt 0) {
     }
 }
 
-exit $result.FailedCount
+exit $failedTotal

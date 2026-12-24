@@ -1,5 +1,3 @@
-"""People join, admission queue, name disambiguation, and room eviction."""
-
 from __future__ import annotations
 
 import collections
@@ -29,8 +27,6 @@ from session_lib.text import (
 
 
 class PeopleMixin:
-    """Guest joining, admission queue, unique names, and idle-participant eviction."""
-
     def _check_join_limits(self, st, key, address, now):
         if self._ended():
             raise DomainError(403, "ended", "This session has ended.")
@@ -99,7 +95,6 @@ class PeopleMixin:
         )
 
     def join(self, pid, body, *, address=""):
-        """POST /api/join: HOST updates owner name; guests receive a secret and pid."""
         body = _body(body)
         name = _person_name(body, empty_ok=True)
         key = body.get("key") if isinstance(body.get("key"), str) else ""
@@ -178,7 +173,6 @@ class PeopleMixin:
         }
 
     def act_on_join(self, pid, body):
-        """POST /api/join/act: owner admits or declines a waiting guest."""
         action = _choice(body, "action", ("admit", "decline"))
         doomed = []
         with self._tx() as st:
@@ -208,7 +202,6 @@ class PeopleMixin:
         self._presence_rev += 1
 
     def _prune_joins(self, now):
-        """Evict join-rate records whose rate windows have expired."""
         join_window = facade.JOIN_WINDOW
         key_window = facade.JOIN_KEY_WINDOW
         while self._joins:
@@ -221,7 +214,6 @@ class PeopleMixin:
             self._key_joins.pop(key)
 
     def _same_name(self, name, new, here):
-        """Return absent active guests sharing name (ignoring numeric disambiguation suffix)."""
         if not name:
             return []
         key = _name_key(name)
@@ -254,7 +246,6 @@ class PeopleMixin:
         return out
 
     def _names_hidden_from(self, pid):
-        """Return True when initials/someone mode hides names from pid."""
         role = self.state["people"].get(pid, {}).get("role")
         return self.state["session"]["settings"]["names"] != "full" and role not in (
             "owner",
@@ -262,7 +253,6 @@ class PeopleMixin:
         )
 
     def _unique_name(self, name, pid):
-        """Disambiguate duplicate names with ' 2', ' 3', ... when full names are visible."""
         if self.state["session"]["settings"]["names"] != "full" and pid != HOST:
             return name
         taken = {
@@ -275,7 +265,6 @@ class PeopleMixin:
         return out
 
     def _guest_name(self):
-        """Assign 'Guest N' for nameless joins without leaking typed names when hidden."""
         n = sum(1 for p in self.state["people"] if p != HOST) + 1
         if self.state["session"]["settings"]["names"] != "full":
             return f"Guest {n}"
@@ -294,7 +283,6 @@ class PeopleMixin:
         return free[0] if free else min(COLORS, key=used.count)
 
     def _kept_people(self) -> set[str]:
-        """Return pids eviction must keep, by role, presence or stored content."""
         st = self.state
         records = [
             *_answers(st["cards"]),

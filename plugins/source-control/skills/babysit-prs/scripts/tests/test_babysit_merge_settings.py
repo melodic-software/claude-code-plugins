@@ -1,13 +1,4 @@
 # test-scope: plugins/source-control/.claude-plugin/plugin.json
-"""The trust and cost settings (babysit_merge_settings): read only from the
-operator's user and managed settings, fail closed when unset, and never widened
-by anything in a checkout or the environment.
-
-Expected values come from the contract the module header states and
-docs/contracts/hook-config-delivery channel F: the user settings file sits at
-the config root above `plugins/cache/<marketplace>/<name>/<version>`, managed
-files win, and an install outside the cache sees managed settings only.
-"""
 
 from __future__ import annotations
 
@@ -151,9 +142,6 @@ class ReadsOnlyTheOperatorsSettings(unittest.TestCase):
 
 
 class ReadsTheCiDropIn(unittest.TestCase):
-    """The CI shape: a checkout run by path, with the default branch's
-    settings file written as a managed-settings.d drop-in."""
-
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.root = pathlib.Path(self.tmp.name)
@@ -228,7 +216,7 @@ class ReadsTheCiDropIn(unittest.TestCase):
             f"import sys; sys.path.insert(0, {str(SCRIPTS)!r})\n"
             "import babysit_merge_settings as s; s._files = s.managed_settings_files\n"
         )
-        out = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+        out = subprocess.run(
             [sys.executable, "-I", "-c", prelude + code],
             cwd=work,
             env=env,
@@ -240,9 +228,6 @@ class ReadsTheCiDropIn(unittest.TestCase):
 
 
 class APullRequestCannotWidenASetting(unittest.TestCase):
-    """What a pull request controls: files in the checkout, a project
-    `.claude/settings.json` and, through it, the environment. None is read."""
-
     def test_checkout_files_and_the_environment_are_not_sources(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
@@ -268,7 +253,7 @@ class APullRequestCannotWidenASetting(unittest.TestCase):
                 CLAUDE_CONFIG_DIR=str(root / ".claude"),
                 HOME=str(root),
             )
-            out = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+            out = subprocess.run(
                 [
                     sys.executable,
                     "-I",
@@ -298,7 +283,7 @@ class EveryConsumerFailsClosedWhenUnset(unittest.TestCase):
             " 'hint': k._decision_record_hint()}))\n"
         )
         env = dict(os.environ, BABYSIT_VERIFY_LEGACY_FAILS="")
-        out = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+        out = subprocess.run(
             [sys.executable, "-c", code],
             cwd=SCRIPTS,
             env=env,

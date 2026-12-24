@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034,SC2154 # sourced by worktree-reap.sh which owns shared reap state and arrays
+# shellcheck disable=SC2034,SC2154 # outside-limit: worktree-reap.sh, which sources this file, sets and reads the reap state and arrays
 
 relock() {
   [[ "${cand_locked[$1]:-no}" == yes ]] || return 0

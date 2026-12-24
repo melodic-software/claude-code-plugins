@@ -1,10 +1,3 @@
-/**
- * Free-space check before a watch downloads media. yt-dlp stages the separate streams, the
- * merged file and the remuxed mp4 in the run's temp work dir (`--paths temp:`), so a long video
- * on a small temp filesystem fails mid-merge. One metadata-only probe reads the size of the
- * formats the download would select, and the check compares twice that size to the free space.
- */
-
 import fs from "node:fs/promises";
 
 import { spawnAsync } from "@melodic/video-digestion/shared/process";
@@ -18,25 +11,23 @@ import {
 } from "../acquisition/build-yt-dlp-args.js";
 import { spawnYtDlpWithAuthFallback } from "../acquisition/spawn-yt-dlp-with-auth-fallback.js";
 
-/** The merge writes a copy beside the streams, and the remux one beside the merged file. */
 export const STAGING_SIZE_FACTOR = 2;
 
 const FIELD_SEP = String.fromCharCode(0x1f);
 
-/** A merged format's `filesize_approx` is the sum of its streams' sizes. */
 const SIZE_PRINT_TEMPLATE = ["%(filesize,filesize_approx)s", "%(duration)s"].join(FIELD_SEP);
 
 /**
  * @typedef {Object} MediaSize
- * @property {number|null} bytes - selected formats' size; null when yt-dlp reports none
+ * @property {number|null} bytes
  * @property {number|null} durationSec
- * @property {string} [error] - why the probe failed, when it did
+ * @property {string} [error]
  */
 
 /**
  * @typedef {Object} TempSpaceResult
  * @property {'enough'|'short'|'unknown'} state
- * @property {string} message - empty for `enough`
+ * @property {string} message
  */
 
 /**
@@ -74,10 +65,6 @@ function positiveNumber(field) {
 }
 
 /**
- * Parse the probe's output: one line per media entry (an X post can carry several), each
- * `<size><SEP><duration>`, with `NA` for a missing field. The size is the entries' sum, unknown
- * when any entry has none; the duration is read only from a single entry.
- *
  * @param {string} stdout
  * @returns {MediaSize}
  */
@@ -95,7 +82,7 @@ export function parseSizeProbe(stdout) {
 }
 
 /**
- * @param {string} url - a URL the adapter claimed
+ * @param {string} url
  * @param {import('../adapters/adapter-contract.js').SourceAdapter} adapter
  * @param {{ spawn?: typeof spawnAsync, env?: NodeJS.ProcessEnv }} [deps]
  * @returns {Promise<MediaSize>}
@@ -115,10 +102,6 @@ export async function probeMediaSize(url, adapter, { spawn = spawnAsync, env = p
 }
 
 /**
- * Bytes the download stages: the media size times {@link STAGING_SIZE_FACTOR}, scaled to the
- * range's share of the video for a ranged run. Null when the size, or a ranged run's duration,
- * is unknown.
- *
  * @param {MediaSize} size
  * @param {import('../lib/time-range.js').TimeRange|null} timeRange
  * @returns {number|null}
@@ -168,8 +151,6 @@ function tmpdirAdvice(tempDir) {
 }
 
 /**
- * Compare the staging estimate to the free space in `tempDir`.
- *
  * @param {{ url: string, adapter: import('../adapters/adapter-contract.js').SourceAdapter, tempDir: string, timeRange: import('../lib/time-range.js').TimeRange|null }} options
  * @param {{ probe?: typeof probeMediaSize, freeBytes?: (dir: string) => Promise<number> }} [deps]
  * @returns {Promise<TempSpaceResult>}

@@ -166,42 +166,8 @@ Output (stdout, greppable):
 EOF
 }
 
-fence_awk='
-  function fence_line(line,    run, ch, n) {
-    if (match(line, /^[[:space:]]*(```+|~~~+)/) == 0) { return 0 }
-    run = substr(line, RSTART, RLENGTH)
-    sub(/^[[:space:]]*/, "", run)
-    ch = substr(run, 1, 1)
-    n = length(run)
-    if (!fenced) { fenced = 1; fence_ch = ch; fence_len = n; return 1 }
-    if (ch == fence_ch && n >= fence_len && substr(line, RSTART + RLENGTH) ~ /^[[:space:]]*$/) {
-      fenced = 0
-      return 1
-    }
-    return 0
-  }
-'
-
-squash_awk='
-  function squash(s) {
-    gsub(/[[:space:]]+/, " ", s)
-    sub(/^ /, "", s)
-    sub(/ $/, "", s)
-    return s
-  }
-'
-
 heading_matches() {
-  awk -v pattern="$1" "$fence_awk"'
-    fence_line($0) { next }
-    fenced { next }
-    /^#+[[:space:]]/ && tolower($0) ~ pattern {
-      heading = $0
-      sub(/\r$/, "", heading)
-      print NR "\t" heading
-    }
-    END { if (fenced) { exit 4 } }
-  ' "$2"
+  awk -v pattern="$1" -f "$fence_program" -f "$programs/headings.awk" -- "$2"
 }
 
 match_count() {
@@ -211,25 +177,11 @@ match_count() {
 match_lines() { printf '%s\n' "$1" | cut -f1 | paste -sd, - | sed 's/,/, /g'; }
 
 extract_section() {
-  awk -v start="$1" "$fence_awk"'
-    NR <= start { next }
-    fence_line($0) { print "f\t" $0; next }
-    fenced { print "f\t" $0; next }
-    /^#+[[:space:]]/ { exit }
-    { print ".\t" $0 }
-    END { if (fenced) { exit 4 } }
-  ' "$2"
+  awk -v start="$1" -f "$fence_program" -f "$programs/section.awk" -- "$2"
 }
 
 rows_outside() {
-  awk -v lo="$1" -v hi="$2" "$fence_awk"'
-    fence_line($0) { next }
-    fenced { next }
-    /^#+[[:space:]]/ { reopened = (tolower($0) ~ /^#+[[:space:]]+reopened answers[[:space:]]*$/) }
-    NR >= lo && NR <= hi { next }
-    reopened && /^[[:space:]]*-[[:space:]]+[Qq][1-9][0-9]*[[:space:]]*[|][[:space:]]*round[[:space:]]+[1-9][0-9]*[[:space:]]*[|][[:space:]]*was:.*[|][[:space:]]*fact:/ { next }
-    /^[[:space:]]*-[[:space:]]+[Qq][0-9]+[[:space:]]*[|]/ { print NR }
-  ' "$3"
+  awk -v lo="$1" -v hi="$2" -f "$fence_program" -f "$programs/rows-outside.awk" -- "$3"
 }
 
 readonly no_line_limit=$((1000000000 - 1))
@@ -254,59 +206,16 @@ brief_bounds() {
 }
 
 brief_fields() {
-  awk -v lo="$1" -v hi="$2" "$fence_awk$squash_awk"'
-    NR <= lo || NR >= hi { next }
-    fence_line($0) { next }
-    fenced { next }
-    { text = squash($0) }
-    /^#+[[:space:]]/ {
-      section = tolower(text)
-      sub(/^#+ /, "", section)
-      goal_state = 0
-      next
-    }
-    !titled && text ~ /^- Page title: / {
-      titled = 1
-      print "title\t" substr(text, 15)
-      next
-    }
-    section == "goal" && goal_state < 2 {
-      if (text ~ /^[-*+] /) { goal_state = 2; next }
-      if (text == "") { if (goal_state == 1) { goal_state = 2 }; next }
-      goal_state = 1
-      print "goal\t" text
-      next
-    }
-    section == "acceptance criteria" && text != "" { print "criteria\t" text }
-  ' "$3"
+  awk -v lo="$1" -v hi="$2" -f "$fence_program" -f "$programs/squash.awk" -f "$programs/brief-fields.awk" -- "$3"
 }
 
 heading_texts() {
-  awk -v lo="$1" -v hi="$2" "$fence_awk$squash_awk"'
-    NR <= lo || NR >= hi { next }
-    fence_line($0) { next }
-    fenced { next }
-    /^#+[[:space:]]/ {
-      text = tolower($0)
-      sub(/^#+/, "", text)
-      print squash(text)
-    }
-  ' "$3"
+  awk -v lo="$1" -v hi="$2" -f "$fence_program" -f "$programs/squash.awk" -f "$programs/heading-texts.awk" -- "$3"
 }
 
 section_lines() {
-  awk -v name="$1" -v lo="$2" -v hi="$3" "$fence_awk$squash_awk"'
-    NR <= lo || NR >= hi { next }
-    fence_line($0) { next }
-    fenced { next }
-    { text = squash($0) }
-    /^#+[[:space:]]/ {
-      section = tolower(text)
-      sub(/^#+ /, "", section)
-      next
-    }
-    section ~ ("^(" name ")$") && text != "" { print text }
-  ' "$4"
+  awk -v name="$1" -v lo="$2" -v hi="$3" -f "$fence_program" -f "$programs/squash.awk" \
+    -f "$programs/section-lines.awk" -- "$4"
 }
 
 need_export_lines() {
@@ -419,8 +328,14 @@ headings_or_die() {
   esac
 }
 
+script_dir="$(dirname "${BASH_SOURCE[0]}")"
+fence_program="$script_dir/lib/fence.awk"
+programs="$script_dir/open-questions"
+for program in "$fence_program" "$programs"/{brief-fields,heading-texts,headings,restatement-stamp,rows-outside,section,section-lines,squash,step-exits,sweep-row-gaps,sweep-rows-outside}.awk; do
+  [[ -r "$program" ]] || die_ungradeable "cannot read $program; reinstall the planning plugin"
+done
 # shellcheck source=lib/check-sweep.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib/check-sweep.sh" ||
+source "$script_dir/lib/check-sweep.sh" ||
   die_ungradeable "could not load lib/check-sweep.sh beside this script"
 
 while [[ $# -gt 0 ]]; do
@@ -682,8 +597,7 @@ report_gap() {
 sorted_gaps=""
 [[ -z "$declared_gaps" ]] || sorted_gaps="$(printf '%s' "$declared_gaps" | sort -n -k1,1)"
 prev=0
-# shellcheck disable=SC2086 # deliberate: one id per word
-for n in $(printf '%s\n' $ids_in_order | sort -n); do
+for n in $(tr -s '[:space:]' '\n' <<<"$ids_in_order" | sort -n); do
   [[ "$n" -gt $((prev + 1)) ]] && report_gap $((prev + 1)) $((n - 1))
   prev="$n"
 done
@@ -753,11 +667,7 @@ elif [[ "$brief_named" -eq 1 ]]; then
 fi
 
 if [[ "$brief_named" -eq 1 ]]; then
-  restatement_stamp="$(awk "$fence_awk"'
-    fence_line($0) { next }
-    fenced { next }
-    /^- Restatement: / { sub(/\r$/, ""); print; exit }
-  ' "$brief")"
+  restatement_stamp="$(awk -f "$fence_program" -f "$programs/restatement-stamp.awk" -- "$brief")"
   if [[ "$restatement_stamp" =~ ^-\ Restatement:\ UNCONFIRMED\ \(no\ restatement\ posted\) ]]; then
     brief_state="unconfirmed"
     printf 'brief: the restatement is unconfirmed (%s in %s); restate on the page, the user confirms it, then the Brief is exported again\n' "${restatement_stamp#- Restatement: }" "$brief" >&2

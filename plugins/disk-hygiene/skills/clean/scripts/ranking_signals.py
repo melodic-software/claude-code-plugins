@@ -1,21 +1,3 @@
-"""Review-order signals for disk-hygiene scan entries.
-
-Each signal reads fields the walk already recorded on every entry
-(``SIGNAL_READS`` names them); none opens, stats or reads a path, so ranking
-adds no collection pass and cannot turn a bounded scan into an unbounded one.
-
-A signal is evidence about where an entry came from, never proof that it is
-disposable. The rank orders what the operator reviews and nothing else: no
-eligibility, tick or blocker decision reads ``review_rank`` or
-``review_ranking``, so a rank cannot make an entry eligible, ineligible, ticked
-or approved. Like every snapshot field, both are covered by the approval
-token's snapshot digest.
-
-Every ranked entry carries the signals that placed it. An entry no signal
-reached is ``unranked`` with a null position, never a middle one, so missing
-evidence stays visible as missing.
-"""
-
 from __future__ import annotations
 
 from collections import defaultdict
@@ -41,12 +23,10 @@ RANKING_BASIS = (
 
 
 def parent_of(relative: str) -> str:
-    """The snapshot-relative parent directory; ``.`` for the target's own children."""
     return PurePosixPath(relative).parent.as_posix()
 
 
 def hint_groups(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """One group per discovery hint id, holding every entry that hint matched."""
     members: dict[str, list[str]] = defaultdict(list)
     for entry in entries:
         for hint in entry.get("hints") or ():
@@ -65,12 +45,6 @@ def hint_groups(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def mtime_cluster_groups(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Siblings whose modification times chain within ``MTIME_CLUSTER_WINDOW_NS``.
-
-    Files and directories that share a parent and were last written within
-    seconds of each other were most likely written by one operation, so they
-    are presented as one group. A cluster needs two or more members.
-    """
     by_parent: dict[str, list[tuple[int, str]]] = defaultdict(list)
     for entry in entries:
         mtime = entry.get("mtime_ns")
@@ -106,14 +80,6 @@ def mtime_cluster_groups(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def size_collision_groups(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Non-empty files of one byte size in one directory or in sibling directories.
-
-    A file's scope is its directory together with that directory's siblings,
-    written ``<grandparent>/*``, so ``a/x`` and ``b/y`` collide while ``a/x``
-    and ``a/sub/y`` do not. The target's own files have no sibling directories
-    and collide only among themselves, scope ``.``. Hard-linked names of one
-    object do not collide with each other: a group needs two distinct objects.
-    """
     by_key: dict[tuple[str, int], list[dict[str, Any]]] = defaultdict(list)
     for entry in entries:
         size = entry.get("stat_size")
@@ -148,16 +114,6 @@ def size_collision_groups(entries: list[dict[str, Any]]) -> list[dict[str, Any]]
 
 
 def annotate(entries: list[dict[str, Any]]) -> dict[str, Any]:
-    """Give every entry a ``review_rank`` and return the snapshot's ``review_ranking``.
-
-    Entries reached by more distinct signals come first. Within one signal
-    count, entries sharing their first group sit together, then path order
-    breaks ties; an entry in two groups appears once, so a group's members are
-    adjacent only within one signal count. Each entry lists ``signal`` and
-    ``group`` per signal; the group's member count and detail are in the
-    returned ``groups``, said once rather than on every member. Nothing about
-    an entry is read or written beyond its ``review_rank`` field.
-    """
     groups = [
         *hint_groups(entries),
         *mtime_cluster_groups(entries),

@@ -1,12 +1,4 @@
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/*.py plugins/source-control/.claude-plugin/plugin.json
-"""The per-process gh call counter in `babysit_gh._run_gh`.
-
-The method rule comes from `gh api --help`: GET by default, POST once a
-parameter or `--input` is given, `-X/--method` overriding both. The route
-template keeps only known route words and replaces every other segment with
-`{}`, so the log carries no
-identifier or branch name.
-"""
 
 from __future__ import annotations
 
@@ -148,9 +140,6 @@ class GhCallKindTests(unittest.TestCase):
 
 
 class ScriptRoutesTests(unittest.TestCase):
-    """Every REST route literal the scripts build, with each `{...}` value
-    filled by a word-shaped sentinel, logs no sentinel and only route words."""
-
     SENTINEL = "leakvalue"
     ROUTE_RE = re.compile(r'f?"((?:repos|orgs|users)/[^"?]*)')
 
@@ -219,10 +208,9 @@ class GhCallCounterTests(unittest.TestCase):
 
 
 class GhCallSummaryProcessTests(unittest.TestCase):
-    """A real process: the summary goes to stderr on exit and stdout stays
-    the script's own output, which the gate step parses as JSON."""
-
-    def run_script(self, body: str) -> subprocess.CompletedProcess[str]:
+    def run_script(
+        self, body: str, *, check: bool = True
+    ) -> subprocess.CompletedProcess[str]:
         code = textwrap.dedent(
             f"""
             import subprocess, sys
@@ -234,11 +222,11 @@ class GhCallSummaryProcessTests(unittest.TestCase):
             )
             """
         ) + textwrap.dedent(body)
-        return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+        return subprocess.run(
             [sys.executable, "-c", code],
             capture_output=True,
             text=True,
-            check=True,
+            check=check,
             timeout=60,
         )
 
@@ -269,25 +257,12 @@ class GhCallSummaryProcessTests(unittest.TestCase):
         self.assertEqual((proc.stdout, proc.stderr), ("done\n", ""))
 
     def test_counts_still_print_once_when_rate_guard_trips(self) -> None:
-        code = textwrap.dedent(
-            f"""
-            import subprocess, sys
-            sys.path.insert(0, {str(SCRIPTS)!r})
-            import babysit_gh as gh
-            import babysit_gh_transport as gh_transport
-            gh_transport.run_command = lambda *a, **k: subprocess.CompletedProcess(
-                ["gh"], 0, "{{}}", ""
-            )
+        proc = self.run_script(
+            """
             gh.gh_json(["api", "repos/acme/widgets/pulls/9"])
             gh._trip("core", 1700000000, "primary limit exhausted")
-            """
-        )
-        proc = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-            [sys.executable, "-c", code],
-            capture_output=True,
-            text=True,
+            """,
             check=False,
-            timeout=60,
         )
         self.assertEqual(proc.returncode, gh.RATE_LIMIT_EXIT)
         summary_lines = [

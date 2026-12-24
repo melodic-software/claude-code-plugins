@@ -1,34 +1,4 @@
-"""view-bridge: the session-bridge app that makes a built view Claude-interactive. Python 3 stdlib.
-
-Usage: python view_bridge.py --dir DATA_DIR <command>
-  ensure-running [--port P] [--idle-seconds S]
-                             start the server on the data dir (or reuse it, unless it started
-                             from another plugin build: then restart it); print its JSON
-  serve --port P --nonce N [--idle-seconds S]
-                             run the server in the foreground (ensure-running spawns this)
-  apply --file F             merge the session's replies from F into replies.json, then remove F
-  stop                       stop the server and its watcher
-  lease [--release]          show (or clear) the watcher lease
-  status --record-id K       list the unhandled actions as PageInput; needs no server or watcher
-
-The page is `<data_dir>/page.html`, built by lib/view-builder.mjs with `--connect` naming the origin
-ensure-running prints. The server serves it at `/`, hands the page its token at `/api/token`, takes
-page actions at `POST /api/action` into `actions.json` (the event log), and streams `state` frames
-on `/events`. `replies.json` is the session's file: the seqs it handled and its reply to each.
-
-A page action holds only builder keys, builder row ids and the reader's own notes. Anything else is
-refused. Nothing here acts on an action: the watcher prints it under session_bridge.DATA_NOTE and the
-session decides (rendered-views README, rule 9).
-
-`status` reads the same two files, so it finds what the reader sent while no watcher ran. It lists
-each unhandled action by seq with only PageInput fields: a `lock` or `unlock` action gives one entry
-per choice, and every note gives a `comment` entry. Ticked rows and the choices of any other action
-are not reader input to the record, so it leaves them out.
-
-The token lives only while the session listens: the server exits once no watcher has waited for
-IDLE_SECONDS, and the next ensure-running starts a server with a new token. A session that ends takes
-its background watcher with it, so its token stops working within IDLE_SECONDS of its last wait.
-"""
+"""view-bridge: the session-bridge app that makes a built view Claude-interactive. Python 3 stdlib."""
 
 import argparse
 import json
@@ -84,7 +54,6 @@ def append_event(log: dict[str, Any], fields: dict[str, Any]) -> int:
 
 
 def keyed(value, field, check):
-    """A {key: value} map of at most MAX_KEYED builder keys, each value passing check."""
     if not isinstance(value, dict) or len(value) > MAX_KEYED:
         raise ValueError(f"{field} must be an object of at most {MAX_KEYED} entries")
     for k, v in value.items():
@@ -94,7 +63,6 @@ def keyed(value, field, check):
 
 
 def parse_action(msg):
-    """The action a page sent, or ValueError. Only builder keys, row ids and the reader's notes pass."""
     extra = sorted(set(msg) - FIELDS)
     if extra:
         raise ValueError(f"unknown field: {extra[0]}")
@@ -146,7 +114,6 @@ class ViewHub(bridge.LoopbackWatcher):
         self.started = time.time()
 
     def expired(self):
-        """True once no watcher wait is in flight and none has ended for `idle` seconds."""
         with self.cond:
             quiet = time.time() - max(self.last_wait, self.started)
             return self.waiters == 0 and quiet > self.idle
@@ -172,7 +139,6 @@ class ViewHub(bridge.LoopbackWatcher):
         return mtime(self.actions), mtime(self.replies), self.listener()["state"]
 
     def read_state(self):
-        """The page's frame: whether the session listens, and each action's progress and reply."""
         try:
             log = self.read_log()
             handled, replies = self.read_replies()
@@ -212,8 +178,6 @@ class ViewHub(bridge.LoopbackWatcher):
 
 
 class ViewHandler(bridge.LoopbackHandler):
-    """The built page, its token, and its actions; session_bridge serves the rest."""
-
     hub: ViewHub
     page_csp = "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 
@@ -247,7 +211,6 @@ class ViewHandler(bridge.LoopbackHandler):
 
 
 def parse_ops(raw, seqs):
-    """{handled: [seq], replies: [{seq, text}]} checked against the log's seqs, or ValueError."""
     if not isinstance(raw, dict) or set(raw) - {"handled", "replies"}:
         raise ValueError("ops must be an object with handled and replies only")
     handled = raw.get("handled", [])
@@ -293,7 +256,6 @@ def cmd_apply(d, a):
 
 
 def page_input(event, record_id):
-    """The PageInput entries one logged action carries: locks or unlocks, then comments."""
     at = event.get("at")
     kind = event.get("action")
     locks = event.get("choices", {}) if kind in ("lock", "unlock") else {}
@@ -351,7 +313,6 @@ def serve_until_idle(d: Path, httpd: Any, hub: Any) -> None:
 
 
 def private_dir(d):
-    """Create the data dir, or refuse one that is a symlink, someone else's, or open to group/other."""
     d.mkdir(mode=0o700, parents=True, exist_ok=True)
     if os.name != "posix":
         return
@@ -433,7 +394,6 @@ def cmd_stop(d: Path, _a: object, name: str = NAME) -> None:
 
 
 def end_server(d: Path, s: Any, name: str = NAME) -> None:
-    """End the running server `s` records and its watcher, then clear the session files."""
     bridge.end_watcher(d, (bridge.watcher_lease(d, name) or {}).get("pid"))
     os.kill(s["pid"], signal.SIGTERM)
     deadline = time.monotonic() + START_SECONDS

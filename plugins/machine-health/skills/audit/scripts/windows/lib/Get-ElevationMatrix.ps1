@@ -1,30 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Returns the structured elevation-awareness matrix for Windows: which
-operations require admin and what fields they populate.
-
-.DESCRIPTION
-Data is the source of truth for the pre-run elevation banner and the report
-header coverage block. Each entry describes one capability that degrades
-when the skill runs non-elevated:
-
-  Feature       : human-readable name of the capability
-  CheckId       : catalog check that consumes this capability (for cross-ref)
-  AdminRequired : always $true for Windows entries
-  Fields        : detail-key names the check populates only when elevated
-  Reason        : why elevation is required (API/permission note)
-
-When a new admin-gated check lands, it MUST add an entry here. The banner
-surfaces these; the report `{{elevation_coverage}}` token renders them.
-
-Windows-specific by design. Parallel macos/elevation-matrix.ps1 and
-linux/elevation-matrix.ps1 files will appear when those OS implementations
-land. The banner renderer (Write-ElevationBanner.ps1) is OS-agnostic and
-consumes whichever matrix file the orchestrator loads.
-#>
-
 function Get-ElevationMatrix {
     [CmdletBinding()]
     [OutputType([object[]])]
@@ -35,7 +10,7 @@ function Get-ElevationMatrix {
             Feature       = 'SMART disk reliability counters (temp / wear)'
             CheckId       = 'disk-space'
             AdminRequired = $true
-            Fields        = @('temp_c', 'wear_pct', 'read_errors', 'write_errors')
+            Fields        = @('temperature_c', 'wear_pct', 'read_errors_total', 'write_errors_total')
             Reason        = 'Get-StorageReliabilityCounter requires admin on most drives.'
         }
         [pscustomobject]@{

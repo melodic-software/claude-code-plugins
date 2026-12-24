@@ -1,11 +1,3 @@
-"""Language-aware comment span extraction for comment-residue detection.
-
-Reuses comment-census.py's _ShellComments for shell scripts and, when Pygments
-is installed, its lexer_for/tokens for JS/TS regex-literal confirmation and
-unmapped extensions, with a per-language regex lexer table that works when
-Pygments is unavailable.
-"""
-
 from __future__ import annotations
 
 import bisect
@@ -340,7 +332,7 @@ def _language_kind(path: str, first_line: str) -> str:
     ext = "." + name.rsplit(".", 1)[1].lower() if "." in name else ""
     if ext in _EXT_KIND:
         return _EXT_KIND[ext]
-    if not ext and first_line.startswith("#!"):
+    if not ext:
         census = census_module()
         if census is not None:
             sb = census.shebang_lexer(first_line)

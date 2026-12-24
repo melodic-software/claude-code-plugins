@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Exit: 0 done; 1 refused (nothing recorded); 2 usage or environment.
-# allowed() is a predicate: set -e need not reach inside it.
-# shellcheck disable=SC2310
+# shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
 set -euo pipefail
+shopt -s inherit_errexit
 
 die() {
   printf 'feedback-thread: %s\n' "$2" >&2

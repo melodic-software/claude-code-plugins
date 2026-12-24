@@ -36,6 +36,13 @@ assert_file() {
 assert_no_path() {
   if [[ ! -e "$2" ]]; then pass "$1"; else fail "$1" "still present: $2"; fi
 }
+copy_with_edit() {
+  local edited="$1" copy_dir="$2" sed_script="$3"
+  shift 3
+  mkdir -p "$copy_dir"
+  cp "$@" "$copy_dir/"
+  sed "$sed_script" "$edited" >"$copy_dir/${edited##*/}"
+}
 report_and_exit() {
   if [[ "$FAILED" -eq 0 ]]; then
     printf '\nAll %d checks passed.\n' "$CASE_NUM"

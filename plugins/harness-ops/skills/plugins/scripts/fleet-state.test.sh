@@ -9,7 +9,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/fleet-state.sh"
 TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
-
+mkdir "$TEST_TMPDIR/planted" && cd "$TEST_TMPDIR/planted" || exit 2
+for module in "$SCRIPT_DIR"/*.jq; do echo planted >"${module##*/}"; done
 FAILED=0
 CASE_NUM=0
 
@@ -1408,6 +1409,8 @@ assert_eq "user_scope_orphans: excludes an id that also holds a user-scope recor
   "0" "$(jq -r '[.user_scope_orphans[] | select(. == "paired@market1")] | length' <<<"$out" 2>/dev/null)"
 assert_eq "user_scope_orphans: excludes a user-only id" \
   "0" "$(jq -r '[.user_scope_orphans[] | select(. == "useronly@market1")] | length' <<<"$out" 2>/dev/null)"
+assert_eq "user_scope_orphans: the orphans are structurally absent from divergences[]" \
+  "0" "$(jq -r '[.divergences[] | select(.id == "orphan@market1" or .id == "localorphan@market1")] | length' <<<"$out" 2>/dev/null)"
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
@@ -1427,8 +1430,6 @@ assert_eq "user_scope_orphans: an explicitly-disabled project-only id is NOT an 
   "wanted@market1" "$(jq -r '.user_scope_orphans | join(",")' <<<"$out" 2>/dev/null)"
 assert_eq "user_scope_orphans: the sibling id in the same fixture IS still reported" \
   "1" "$(jq -r '.user_scope_orphans | length' <<<"$out" 2>/dev/null)"
-assert_eq "user_scope_orphans: the orphans are structurally absent from divergences[]" \
-  "0" "$(jq -r '[.divergences[] | select(.id == "orphan@market1" or .id == "localorphan@market1")] | length' <<<"$out" 2>/dev/null)"
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
@@ -1644,7 +1645,6 @@ count_creations() {
 run_traced() {
   local case_dir="$1" trace="$2"
   mkdir -p "$case_dir/proj"
-  # shellcheck disable=SC2016  # PS4 must reach bash unexpanded: bash expands it per traced line
   write "$case_dir/ps4.env" 'PS4='\''+${BASHPID}+ '\'''
   fleet_env "$case_dir" \
     CLAUDE_PROJECT_DIR="$case_dir/proj" \
@@ -2121,5 +2121,4 @@ assert_eq "pinned report: byte-identical to fixtures/fleet-state-pin.json with t
   "$(<"$SCRIPT_DIR/fixtures/fleet-state-pin.json")" "${out//"$case_dir"/<CASE>}"
 
 printf '\n%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
-[[ "$FAILED" -eq 0 ]] && exit 0
-exit 1
+((FAILED == 0))

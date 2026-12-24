@@ -1,6 +1,4 @@
 # test-scope: plugins/playwright/skills/demo-video/scripts/cursor_path.mjs plugins/playwright/skills/demo-video/scripts/demo_config.mjs
-"""The recorder's JavaScript helpers: the ones it shares a rule with the edit for, and the clock, seek and
-stillness helpers against stand-ins for the page."""
 
 import json
 import os
@@ -22,7 +20,7 @@ REQUIRE_NODE = (
 def run_node(module: str, code: str, *args: object) -> Any:
     source = f"import * as m from {json.dumps((HERE / module).as_uri())};\n{code}"
     node_bin = shutil.which("node") or "node"
-    return subprocess.run(  # noqa: S603  # test invokes node on local .mjs helper
+    return subprocess.run(
         [node_bin, "--input-type=module", "-e", source, *map(str, args)],
         capture_output=True,
         text=True,
@@ -34,8 +32,6 @@ def run_node(module: str, code: str, *args: object) -> Any:
     "needs numpy, Pillow and node (set DEMO_VIDEO_REQUIRE_DEPS=1 to fail instead)",
 )
 class RecorderAgreement(unittest.TestCase):
-    """The recorder is JavaScript and the edit is Python: both sides of each shared rule give the same answer."""
-
     def setUp(self) -> None:
         self.assertTrue(
             pipeline.HAVE_DEPS and shutil.which("node"),
@@ -152,8 +148,6 @@ class RecorderAgreement(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("node") or REQUIRE_NODE, "needs node")
 class PageMotion(unittest.TestCase):
-    """The recorder's clock and seek helpers against stand-ins for the page."""
-
     def setUp(self) -> None:
         self.assertIsNotNone(
             shutil.which("node"),
@@ -263,14 +257,8 @@ class PageMotion(unittest.TestCase):
         self.assertEqual(got, [0.5, "finished", 0, 0.3])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 @unittest.skipUnless(shutil.which("node") or REQUIRE_NODE, "needs node")
 class RecordedActions(unittest.TestCase):
-    """What record.mjs does to the page, and writes down, for each acting step, against a stand-in for Playwright."""
-
     PLAYWRIGHT = """
         const later = (ms, v) => new Promise((res) => setTimeout(() => res(v), ms));
         const calls = [];
@@ -304,7 +292,7 @@ class RecordedActions(unittest.TestCase):
             await demo.hover('h', 'target', { hold: 0 });
             await demo.animate('a', { target: 'target', ms: 100 });
         };""")
-        r = subprocess.run(  # noqa: S603  # test invokes node on the recorder with a stand-in browser
+        r = subprocess.run(
             [
                 shutil.which("node") or "node",
                 str(HERE / "record.mjs"),
@@ -352,3 +340,7 @@ class RecordedActions(unittest.TestCase):
                 ["name", "t", "step", "x", "y", "box", "block", "url"],
             ],
         )
+
+
+if __name__ == "__main__":
+    unittest.main()

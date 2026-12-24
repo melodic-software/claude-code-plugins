@@ -35,26 +35,64 @@ function entriesOf(record) {
   return out.filter(isObject);
 }
 
+const installCount = (record) => entriesOf(record).filter((entry) => "install" in entry).length;
+
 function recordFiles(root, warn) {
   const dirOf = new Map();
   for (const rel of RECORD_DIRS) {
     const dir = path.join(root, rel);
     if (!existsSync(dir) || !statSync(dir).isDirectory()) continue;
-    for (const file of readdirSync(dir).filter((f) => f.endsWith(".yaml")).sort()) {
+    for (const file of readdirSync(dir).filter((f) => f.endsWith(".yaml") && !f.endsWith(".org.yaml")).sort()) {
       if (!dirOf.has(file)) dirOf.set(file, rel);
       else warn(`${rel}/${file} is not read: ${dirOf.get(file)}/${file} takes its place`);
     }
   }
-  return [...dirOf].map(([file, rel]) => ({ file, rel }));
+  return [...dirOf].map(([file, rel]) => ({ where: `${rel}/${file}`, file: path.join(root, rel, file) }));
 }
 
-export function listInstalls(root, warn = () => {}) {
+function orgRecordFiles(rows) {
+  return rows.split("\n").filter(Boolean).map((row) => {
+    const [org, file, where] = row.split("\t");
+    return { org, file, where };
+  });
+}
+
+const declaresInstall = (text) => /^\s*(- )?install:/m.test(text);
+
+function withoutOverriddenKeys(orgRecord, overrides) {
+  const kept = { ...orgRecord };
+  if (overrides.some((record) => "gates" in record)) delete kept.gates;
+  if (isObject(kept.requires)) {
+    const overridden = new Set(overrides.flatMap((record) => (isObject(record.requires) ? Object.keys(record.requires) : [])));
+    kept.requires = Object.fromEntries(Object.entries(kept.requires).filter(([command]) => !overridden.has(command)));
+  }
+  return kept;
+}
+
+function recordsOver(org, files, warn) {
+  const names = new Set([`${org.org}.yaml`, `${org.org}.local.yaml`]);
+  return files
+    .filter(({ file }) => names.has(path.basename(file)))
+    .flatMap(({ file, where }) => {
+      const text = readFileSync(file, "utf8");
+      try {
+        const record = parse(text);
+        return isObject(record) ? [record] : [];
+      } catch (err) {
+        if (!declaresInstall(text)) warn(`${where}: not read (${err.message}); it overrides nothing in ${org.where}. Correct the YAML in ${where}; an edit to the organization's record does not fix this`);
+        return [];
+      }
+    });
+}
+
+export function listInstalls(root, warn = () => {}, orgRows = "") {
   const byDir = new Map();
   let declared = 0;
-  for (const { file, rel } of recordFiles(root, warn)) {
-    const where = `${rel}/${file}`;
-    const text = readFileSync(path.join(root, rel, file), "utf8");
-    if (!/^\s*(- )?install:/m.test(text)) continue;
+  const files = recordFiles(root, warn);
+  for (const source of [...orgRecordFiles(orgRows), ...files]) {
+    const { file, where } = source;
+    const text = readFileSync(file, "utf8");
+    if (!declaresInstall(text)) continue;
     let record;
     try {
       record = parse(text);
@@ -62,6 +100,11 @@ export function listInstalls(root, warn = () => {}) {
       declared++;
       warn(`${where}: not read (${err.message}); its install entries are skipped`);
       continue;
+    }
+    if (source.org) {
+      const kept = withoutOverriddenKeys(record, recordsOver(source, files, warn));
+      declared += installCount(record) - installCount(kept);
+      record = kept;
     }
     for (const entry of entriesOf(record)) {
       if (!("install" in entry)) continue;
@@ -97,12 +140,12 @@ export function undeclaredRootLockfile(root, declared) {
 export function main(argv, out = {}) {
   const stdout = out.stdout ?? ((s) => process.stdout.write(`${s}\n`));
   const stderr = out.stderr ?? ((s) => process.stderr.write(`${s}\n`));
-  const [mode, root, ...rest] = argv;
+  const [mode, root, orgRows = "", ...rest] = argv;
   if (mode !== "list" || !root || rest.length || !existsSync(root)) {
-    stderr("usage: provision-prerequisites.mjs list <repo-root>");
+    stderr("usage: provision-prerequisites.mjs list <repo-root> [<rows of ecosystem-org-record.sh>]");
     return 2;
   }
-  const { installs, declared } = listInstalls(root, (m) => stderr(`provision-prerequisites: ${m}`));
+  const { installs, declared } = listInstalls(root, (m) => stderr(`provision-prerequisites: ${m}`), orgRows);
   for (const { dir, names, lockfile } of installs) stdout([dir, names.join(", "), lockfile].join("\t"));
   const fallback = undeclaredRootLockfile(root, declared);
   if (fallback) stdout([".", "the root lockfile", fallback, "undeclared"].join("\t"));

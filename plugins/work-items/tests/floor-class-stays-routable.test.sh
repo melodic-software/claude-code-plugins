@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016  # fixture bodies are literal prose in single quotes; expansion is never wanted
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -25,8 +24,6 @@ transition_region() {
   ' "$1"
 }
 
-# Verdict for one file: prints the first unmet requirement, or nothing when the
-# region satisfies all three. Empty output means floor-aware.
 transition_gap() {
   local region
   region="$(transition_region "$1")"

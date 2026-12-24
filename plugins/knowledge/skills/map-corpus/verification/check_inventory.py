@@ -1,22 +1,4 @@
 #!/usr/bin/env python3
-"""Inventory gate: verdict-coverage and evidence-token checks for one resource.
-
-Diffs a node-inventory (agent judgment) against a node-manifest (deterministic
-denominator) and the immutable snapshot both were computed from. See
-inventory-format.md for the contract this script enforces.
-
-Fail-loud discipline: anything this gate cannot parse or recognize is a
-non-zero exit naming the input — never a silent skip. A clean run prints
-exactly what it exercised; a pass covers only what was printed.
-
-Exit codes:
-  0  all checks passed
-  1  one or more named check failures
-  2  unusable input (IO, JSON parse, schema-literal mismatch)
-  3  internal invariant violation
-
-Stdlib only. Python 3.9+.
-"""
 
 from __future__ import annotations
 
@@ -95,7 +77,6 @@ def _verify_manifest_nodes(
 
 
 def check_manifest(manifest, data: bytes, failures: Failures):
-    """Re-verify the manifest against the snapshot; trust nothing on disk."""
     if not isinstance(manifest, dict):
         fail(
             2,
@@ -140,7 +121,6 @@ def check_manifest(manifest, data: bytes, failures: Failures):
 
 
 def check_inventory_shape(inventory) -> list:
-    """Structural strictness; anything unrecognized is exit 2, never skipped."""
     if not isinstance(inventory, dict):
         fail(2, "inventory root is not a JSON object.")
     unknown = set(inventory) - INVENTORY_KEYS

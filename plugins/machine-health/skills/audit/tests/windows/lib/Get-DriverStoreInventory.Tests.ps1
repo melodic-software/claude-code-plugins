@@ -4,7 +4,7 @@
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Get-DriverStoreInventory.ps1'
 
-    function New-DriverNativeResult {
+    function Build-DriverNativeResult {
         param(
             [string] $Status = 'Ok',
             [string] $Output = ''
@@ -21,7 +21,7 @@ BeforeAll {
 
 Describe 'Get-DriverStoreInventory' -Tag 'lib' {
     It 'passes /enum-drivers as one argv entry' {
-        Mock Invoke-NativeCommand { New-DriverNativeResult } -ParameterFilter { $Name -eq 'pnputil' }
+        Mock Invoke-NativeCommand { Build-DriverNativeResult } -ParameterFilter { $Name -eq 'pnputil' }
         $result = @(Get-DriverStoreInventory)
         Should -Invoke Invoke-NativeCommand -Times 1 -ParameterFilter {
             $Name -eq 'pnputil' -and
@@ -33,7 +33,7 @@ Describe 'Get-DriverStoreInventory' -Tag 'lib' {
 
     It 'parses a driver record and skips the header block' {
         Mock Invoke-NativeCommand {
-            New-DriverNativeResult -Output @'
+            Build-DriverNativeResult -Output @'
 Microsoft PnP Utility
 
 Published Name:     oem1.inf
@@ -52,13 +52,13 @@ Signer Name:        Microsoft Windows
     }
 
     It 'returns empty when pnputil is absent or exits non-zero' {
-        Mock Invoke-NativeCommand { New-DriverNativeResult -Status 'Absent' } -ParameterFilter {
+        Mock Invoke-NativeCommand { Build-DriverNativeResult -Status 'Absent' } -ParameterFilter {
             $Name -eq 'pnputil'
         }
         @(Get-DriverStoreInventory).Count | Should -Be 0
 
         Mock Invoke-NativeCommand {
-            New-DriverNativeResult -Status 'NonZero' -Output @'
+            Build-DriverNativeResult -Status 'NonZero' -Output @'
 Published Name:     oem1.inf
 Signer Name:
 '@

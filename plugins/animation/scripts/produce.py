@@ -1,24 +1,4 @@
 #!/usr/bin/env python3
-"""Production directory for /animation:produce: boards, the approval gate, shots, review.
-
-usage: produce.py init <dir>
-       produce.py boards <dir>
-       produce.py approve <dir> --note TEXT
-       produce.py shots <dir>
-       produce.py cuts <dir>
-       produce.py review <dir> [--frames DIR]
-  init     create each missing skeleton file. Never overwrites an existing one.
-  boards   check pre-production boards. Exit 1 when any required field is missing.
-  approve  write boards/approval.json bound to a digest of those boards. Refuses
-           until boards passes. The skill calls this only after the user approves.
-  shots    check shots.json. Exit 2 when approval is missing or the boards changed.
-  cuts     print the shot t0 values, the list inkstats.py --cuts reads from shots.json.
-  review   check frames/render.json against shots.json and print the inkstats commands.
-           Same gate as shots. Exit 1 when the manifest does not cover the shot list.
-
-Every path in a board or shot is relative to the production directory and must stay inside it.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -51,7 +31,6 @@ def production(path):
 
 
 def rel(prod, text, what):
-    """A relative path inside prod, or an error string."""
     if (
         not isinstance(text, str)
         or not text
@@ -66,7 +45,6 @@ def rel(prod, text, what):
 
 
 def digest(prod):
-    """Hash of the board bytes approval is bound to. approval.json is not part of it."""
     h = hashlib.sha256()
     paths = [prod / name for name in BOARD_FILES]
     for folder in ("boards/storyboard", "boards/models", "boards/elements"):
@@ -87,7 +65,6 @@ def digest(prod):
 
 
 def load_json(path, missing=None):
-    """(data, None), or (None, error); missing is the error text for a file that does not exist."""
     if missing and not path.is_file():
         return None, missing
     try:
@@ -114,7 +91,6 @@ def labeled(text, field):
 
 
 def split_packs(value):
-    """The pack names of a brief's comma-separated Packs: value."""
     return [p.strip() for p in value.split(",") if p.strip()]
 
 
@@ -341,7 +317,6 @@ def _shot_entry_problems(
 
 
 def shot_problems(prod: Path) -> list[str]:
-    """Problems with shots.json. Gate failures are separate (exit 2)."""
     problems: list[str] = []
     data, err = load_json(prod / "shots.json", "missing shots.json")
     if err or not isinstance(data, dict):
@@ -388,7 +363,6 @@ SKELETON = {
 
 
 def cmd_init(prod):
-    """Create each missing skeleton file; never overwrite one, so a re-run completes an interrupted init."""
     for folder in ("models", "elements", "storyboard"):
         (prod / "boards" / folder).mkdir(parents=True, exist_ok=True)
     for name, text in SKELETON.items():
@@ -444,8 +418,6 @@ def cmd_cuts(prod):
 
 
 def render_problems(meta, data):
-    """A render.json against shots.json: the same fps and size, a duration through the last t1, and one frame per
-    1/fps of it. render.py --shots and review both run it."""
     last, fps = data["shots"][-1]["t1"], data["fps"]
     problems = []
     if meta.get("fps") != fps:
@@ -502,7 +474,6 @@ def cmd_review(prod, frames):
 
 
 def pack_arg(pack):
-    """A plain pack name the plugin ships resolves to its styles/ directory; the result is shell-quoted."""
     if PACK_NAME.fullmatch(pack) and (STYLES / pack).is_dir():
         pack = str(STYLES / pack)
     return shlex.quote(pack)

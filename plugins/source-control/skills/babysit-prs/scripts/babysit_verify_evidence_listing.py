@@ -1,5 +1,3 @@
-"""Whole-listing, saved-listing, and job-coordination mixin for Reader."""
-
 from __future__ import annotations
 
 import contextlib
@@ -41,8 +39,6 @@ def _ve() -> ModuleType:
 
 class _ReaderListingMixin:
     def _listing(self) -> list[dict[str, Any]]:
-        """`_current_listing`, noting when it began to be read
-        (`run_cache.note`)."""
         listing = self._current_listing()
         if self._fetched_at is not None:
             _ve().run_cache.note(self._fetched_at)
@@ -91,10 +87,6 @@ class _ReaderListingMixin:
         return listing
 
     def _current_listing(self) -> list[dict[str, Any]]:
-        """Every repository artifact, read at most `listing_max_age` before
-        this judgment (from the run's saved listing when it is that recent): a
-        failed read is kept too, so one outage refuses each later entry
-        without paging again."""
         ve = _ve()
         if self._listing_error is not None:
             raise _UnreadableError(self._listing_error)
@@ -126,9 +118,6 @@ class _ReaderListingMixin:
         return listing
 
     def listing(self) -> list[dict[str, Any]]:
-        """Every repository artifact, as a judgment reads it, saved to
-        `listing_path` for the run's gate processes. Raises `RuntimeError`
-        when it cannot be read."""
         try:
             return self._listing()
         except _UnreadableError as exc:
@@ -136,22 +125,15 @@ class _ReaderListingMixin:
 
     @property
     def saved(self) -> bool:
-        """Whether the listing judged on was read from `listing_path`."""
         return self._saved
 
     def refresh(self) -> None:
-        """Drop a saved listing: the next judgment pages the API itself (and
-        saves that listing for the rest of the run). In index mode every
-        judgment reads the index afresh."""
         if self._saved:
             self._artifacts, self._saved, self._own = None, False, True
 
     def _load_saved(
         self, path: str | None
     ) -> tuple[datetime, list[dict[str, Any]]] | None:
-        """The listing saved at `path` and when it began to be read. A
-        missing or malformed file is none, so the listing is read from the
-        API instead."""
         if not path:
             return None
         try:
@@ -167,9 +149,6 @@ class _ReaderListingMixin:
     def _incremental_base(
         self, saved: tuple[datetime, list[dict[str, Any]]] | None
     ) -> tuple[datetime, list[dict[str, Any]]] | None:
-        """The newest whole listing begun at most `LISTING_CARRY_MAX_AGE` ago
-        whose every entry `_listed_entry` takes: this Reader's own or the
-        run's `saved` one."""
         ve = _ve()
         recent = [
             base
@@ -180,9 +159,6 @@ class _ReaderListingMixin:
         return next((b for b in recent if all(map(_listed_entry, b[1]))), None)
 
     def _complete_listing(self) -> list[dict[str, Any]]:
-        """Every repository artifact from whole listings: each read is added
-        to the ones before it by id, and the union is kept only when the
-        top-up `_incremental` reads on it holds GitHub's live `total_count`."""
         ve = _ve()
         self._whole_paged = False
         self._near_expiry_reads = self._artifact_reads = 0
@@ -223,8 +199,6 @@ class _ReaderListingMixin:
             raise
 
     def _whole_listings(self, budget: float) -> list[dict[str, Any]]:
-        """`_complete_listing`'s whole listings and their top-ups, all inside
-        `budget`."""
         ve = _ve()
         union: dict[int, dict[str, Any]] = {}
         deadline: float | None = None
@@ -278,7 +252,6 @@ class _ReaderListingMixin:
 
     @staticmethod
     def _print_miss(miss: dict[str, Any]) -> None:
-        """One `LISTING_MISS_PREFIX` line on stderr carrying `miss`."""
         print(
             f"{LISTING_MISS_PREFIX} {json.dumps(miss, sort_keys=True)}",
             file=sys.stderr,
@@ -286,24 +259,15 @@ class _ReaderListingMixin:
         )
 
     def _failed_listing(self) -> str | None:
-        """Why an earlier Reader of this job could not list, if one noted it
-        (`FAILED_LISTING_SUFFIX`)."""
         text = self._read_beside(FAILED_LISTING_SUFFIX)
         if text is None:
             return None
         return text or "repository artifacts: an earlier listing in this job failed"
 
     def _overcount_taken(self) -> str | None:
-        """How the job's over-count whole listing ended ("" while it pages),
-        or None when no Reader of the job has taken it
-        (`OVERCOUNT_FALLBACK_SUFFIX`)."""
         return self._read_beside(OVERCOUNT_FALLBACK_SUFFIX)
 
     def _claim_overcount(self) -> bool:
-        """Whether this Reader may take the job's one whole listing for an
-        over-count, noting it taken. With no `listing_path` there is no job
-        to note it for, so it may; a failed write leaves the next Reader to
-        take it too."""
         path = self._beside(OVERCOUNT_FALLBACK_SUFFIX)
         if path is None:
             return True
@@ -318,8 +282,6 @@ class _ReaderListingMixin:
         return True
 
     def _release_overcount(self) -> None:
-        """Best effort: drop this Reader's claim on the job's over-count whole
-        listing (`_claim_overcount`), so a later Reader may take it."""
         path = self._beside(OVERCOUNT_FALLBACK_SUFFIX)
         if path is not None:
             with contextlib.suppress(OSError):
@@ -327,18 +289,12 @@ class _ReaderListingMixin:
         self._overcount_mine = False
 
     def _note_overcount(self, outcome: str) -> None:
-        """Best effort: how the job's over-count whole listing ended, so a
-        later Reader's refusal carries a caller-limit refusal's prefix."""
         path = self._beside(OVERCOUNT_FALLBACK_SUFFIX)
         if path is not None:
             with contextlib.suppress(OSError):
                 path.write_text(outcome, encoding="utf-8")
 
     def _note_failed_listing(self, error: str) -> None:
-        """Best effort: a failed write leaves the next Reader to list. A
-        refusal for want of one caller's time (`DEADLINE_UNREADABLE`) or
-        below a pool's read floor (`READ_FLOOR_REFUSAL`) is not noted: a later
-        caller may have the time, or find the pool reset."""
         path = self._beside(FAILED_LISTING_SUFFIX)
         if (
             path is not None
@@ -350,15 +306,11 @@ class _ReaderListingMixin:
                 path.write_text(note, encoding="utf-8")
 
     def _save(self, listing: list[dict[str, Any]], fetched_at: datetime) -> None:
-        """Best effort: a failed write leaves the next candidate to list."""
         if self.listing_path:
             payload = {"fetchedAt": fetched_at.isoformat(), "artifacts": listing}
             self._replace_text(Path(self.listing_path), json.dumps(payload))
 
     def _live_count(self, timeout: float | None = None) -> int:
-        """GitHub's live `total_count` of the repository's artifacts, from one
-        one-artifact page, read again after each of `LISTING_WAITS` on a 5xx
-        or a fast network error; `_Unreadable` when it does not read."""
         ve = _ve()
         label = "repository artifact count"
         args = ["api", f"repos/{self.repo}/actions/artifacts?per_page=1"]
@@ -384,9 +336,6 @@ class _ReaderListingMixin:
     def _read_listing(
         self, deadline: float | None = None, budget: float | None = None
     ) -> Any:
-        """The listing payload, read again after each of `LISTING_WAITS` on a
-        5xx, a fast network error or a page body cut short while time is
-        left."""
         ve = _ve()
         if budget is None:
             budget = ve.LISTING_TIMEOUT_SECONDS

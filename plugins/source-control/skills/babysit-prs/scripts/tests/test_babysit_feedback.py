@@ -19,6 +19,36 @@ def _pr(comments: list[dict[str, object]], **over: object) -> dict[str, object]:
     return pr
 
 
+def _comment(
+    comment_id: int, body: str, login: str = "bugbot[bot]", kind: str = "Bot"
+) -> dict[str, object]:
+    return {
+        "id": comment_id,
+        "author": {"login": login, "__typename": kind},
+        "body": body,
+    }
+
+
+def _two_reviews(second_state: str, first_login: str = "rev") -> dict[str, object]:
+    return {
+        "latestReviews": [],
+        "reviews": [
+            {
+                "id": 1,
+                "author": {"login": first_login, "__typename": "User"},
+                "state": "CHANGES_REQUESTED",
+                "submittedAt": "2026-01-01T00:00:00Z",
+            },
+            {
+                "id": 2,
+                "author": {"login": "rev", "__typename": "User"},
+                "state": second_state,
+                "submittedAt": "2026-01-02T00:00:00Z",
+            },
+        ],
+    }
+
+
 class DependencyAuthorTests(unittest.TestCase):
     def test_dependency_managers_are_recognized(self) -> None:
         for login in (
@@ -83,15 +113,7 @@ class ActorKindTests(unittest.TestCase):
 
 class CollectFeedbackTests(unittest.TestCase):
     def test_bot_approval_absence_is_not_blocking(self) -> None:
-        pr = _pr(
-            [
-                {
-                    "id": 1,
-                    "author": {"login": "bugbot[bot]", "__typename": "Bot"},
-                    "body": "No P1 issues found. Approved.",
-                }
-            ]
-        )
+        pr = _pr([_comment(1, "No P1 issues found. Approved.")])
         result = fb.collect_feedback(pr)
         self.assertEqual(result["blocking"], [])
         self.assertEqual(result["material"], [])
@@ -99,69 +121,41 @@ class CollectFeedbackTests(unittest.TestCase):
 
     def test_bot_execution_error_is_material_not_blocking(self) -> None:
         pr = _pr(
-            [
-                {
-                    "id": 2,
-                    "author": {"login": "bugbot[bot]", "__typename": "Bot"},
-                    "body": "The reviewer encountered an error and could not finish.",
-                }
-            ]
+            [_comment(2, "The reviewer encountered an error and could not finish.")]
         )
         result = fb.collect_feedback(pr)
         self.assertEqual(result["blocking"], [])
         self.assertEqual(len(result["material"]), 1)
 
     def test_explicit_severity_is_blocking(self) -> None:
-        pr = _pr(
-            [
-                {
-                    "id": 3,
-                    "author": {"login": "bugbot[bot]", "__typename": "Bot"},
-                    "body": "P1: this is a blocking regression that must fix.",
-                }
-            ]
-        )
+        pr = _pr([_comment(3, "P1: this is a blocking regression that must fix.")])
         result = fb.collect_feedback(pr)
         self.assertEqual(len(result["blocking"]), 1)
         self.assertEqual(result["material"], [])
 
     def test_explicit_blocker_wins_over_execution_error_phrase(self) -> None:
         pr = _pr(
-            [
-                {
-                    "id": 4,
-                    "author": {"login": "bugbot[bot]", "__typename": "Bot"},
-                    "body": "P1 vulnerability found; the tool also could not finish.",
-                }
-            ]
+            [_comment(4, "P1 vulnerability found; the tool also could not finish.")]
         )
         result = fb.collect_feedback(pr)
         self.assertEqual(len(result["blocking"]), 1)
         self.assertEqual(result["material"], [])
 
     def test_negated_severity_is_not_blocking(self) -> None:
-        pr = _pr(
-            [
-                {
-                    "id": 5,
-                    "author": {"login": "bugbot[bot]", "__typename": "Bot"},
-                    "body": "Found no P1 issues in this change.",
-                }
-            ]
-        )
+        pr = _pr([_comment(5, "Found no P1 issues in this change.")])
         result = fb.collect_feedback(pr)
         self.assertEqual(result["blocking"], [])
 
     def test_bot_approval_with_descriptive_blocking_prose_is_ignored(self) -> None:
         pr = _pr(
             [
-                {
-                    "id": 20,
-                    "author": {"login": "claude", "__typename": "Bot"},
-                    "body": "Verdict: Approve. No blocking issues. Checked the REVIEW.md "
+                _comment(
+                    20,
+                    "Verdict: Approve. No blocking issues. Checked the REVIEW.md "
                     "blocking criteria; all six blocking checks are inapplicable. "
                     "\U0001f7e1 Nit: worth noting, not worth a change.",
-                }
+                    login="claude",
+                )
             ]
         )
         result = fb.collect_feedback(pr)
@@ -171,12 +165,12 @@ class CollectFeedbackTests(unittest.TestCase):
         self.assertEqual(result["ignored"][0]["downgrade"], "approval_verdict")
 
     def test_configured_login_surfaces_clean_approval_as_material(self) -> None:
-        comment = {
-            "id": 21,
-            "author": {"login": "claude", "__typename": "Bot"},
-            "body": "Verdict: Approve. Checked every blocking criterion; "
+        comment = _comment(
+            21,
+            "Verdict: Approve. Checked every blocking criterion; "
             "all blocking checks are inapplicable.",
-        }
+            login="claude",
+        )
         config = fb.FeedbackConfig(approval_downgrade_logins=frozenset({"claude"}))
         result = fb.collect_feedback(_pr([comment]), config=config)
         self.assertEqual(result["blocking"], [])
@@ -186,12 +180,12 @@ class CollectFeedbackTests(unittest.TestCase):
     def test_approval_verdict_with_critical_marker_stays_blocking(self) -> None:
         pr = _pr(
             [
-                {
-                    "id": 22,
-                    "author": {"login": "claude", "__typename": "Bot"},
-                    "body": "Verdict: Approve overall. \U0001f534 CRITICAL: hardcoded "
+                _comment(
+                    22,
+                    "Verdict: Approve overall. \U0001f534 CRITICAL: hardcoded "
                     "secret; must fix before merge.",
-                }
+                    login="claude",
+                )
             ]
         )
         result = fb.collect_feedback(pr)
@@ -201,23 +195,19 @@ class CollectFeedbackTests(unittest.TestCase):
     def test_request_changes_verdict_is_blocking(self) -> None:
         pr = _pr(
             [
-                {
-                    "id": 23,
-                    "author": {"login": "claude", "__typename": "Bot"},
-                    "body": "Verdict: Request changes. The endpoint skips the tenant "
+                _comment(
+                    23,
+                    "Verdict: Request changes. The endpoint skips the tenant "
                     "scope check.",
-                }
+                    login="claude",
+                )
             ]
         )
         result = fb.collect_feedback(pr)
         self.assertEqual(len(result["blocking"]), 1)
 
     def test_disposition_only_applies_at_matching_head(self) -> None:
-        comment = {
-            "id": 6,
-            "author": {"login": "bugbot[bot]", "__typename": "Bot"},
-            "body": "P1 must fix regression.",
-        }
+        comment = _comment(6, "P1 must fix regression.")
         dispositions = {"comment:6": {"head_sha": HEAD, "reason": "triaged stale"}}
         at_head = fb.collect_feedback(_pr([comment]), None, dispositions)
         self.assertEqual(at_head["blocking"], [])
@@ -232,18 +222,7 @@ class CollectFeedbackTests(unittest.TestCase):
 
     def test_distinct_ids_are_not_collapsed(self) -> None:
         pr = _pr(
-            [
-                {
-                    "id": 7,
-                    "author": {"login": "bugbot[bot]", "__typename": "Bot"},
-                    "body": "P1 must fix issue A",
-                },
-                {
-                    "id": 8,
-                    "author": {"login": "bugbot[bot]", "__typename": "Bot"},
-                    "body": "P1 must fix issue B",
-                },
-            ]
+            [_comment(7, "P1 must fix issue A"), _comment(8, "P1 must fix issue B")]
         )
         result = fb.collect_feedback(pr)
         self.assertEqual(len(result["blocking"]), 2)
@@ -267,11 +246,12 @@ class CollectFeedbackTests(unittest.TestCase):
     def test_ordinary_human_comment_is_notify_only(self) -> None:
         pr = _pr(
             [
-                {
-                    "id": 10,
-                    "author": {"login": "reviewer", "__typename": "User"},
-                    "body": "Looks nice, thanks for the change.",
-                }
+                _comment(
+                    10,
+                    "Looks nice, thanks for the change.",
+                    login="reviewer",
+                    kind="User",
+                )
             ]
         )
         result = fb.collect_feedback(pr)
@@ -282,9 +262,7 @@ class CollectFeedbackTests(unittest.TestCase):
         pr = _pr([])
         inline = [
             {
-                "id": 11,
-                "author": {"login": "reviewer", "__typename": "User"},
-                "body": "consider renaming",
+                **_comment(11, "consider renaming", login="reviewer", kind="User"),
                 "path": "src/x.py",
             }
         ]
@@ -294,85 +272,25 @@ class CollectFeedbackTests(unittest.TestCase):
 
 class ReviewSupersessionTests(unittest.TestCase):
     def test_latest_approval_supersedes_older_changes_requested(self) -> None:
-        pr = {
-            "latestReviews": [],
-            "reviews": [
-                {
-                    "id": 1,
-                    "author": {"login": "rev", "__typename": "User"},
-                    "state": "CHANGES_REQUESTED",
-                    "submittedAt": "2026-01-01T00:00:00Z",
-                },
-                {
-                    "id": 2,
-                    "author": {"login": "rev", "__typename": "User"},
-                    "state": "APPROVED",
-                    "submittedAt": "2026-01-02T00:00:00Z",
-                },
-            ],
-        }
+        pr = _two_reviews("APPROVED")
         latest = fb.latest_reviews_by_author(pr)
         self.assertEqual(len(latest), 1)
         self.assertEqual(latest[0]["state"], "APPROVED")
 
     def test_differently_cased_login_still_collapses_to_one_latest_review(self) -> None:
-        """GitHub logins are case-insensitive: 'Rev' and 'rev' are the same
-        actor, so their reviews must collapse under one latest-review key."""
-        pr = {
-            "latestReviews": [],
-            "reviews": [
-                {
-                    "id": 1,
-                    "author": {"login": "Rev", "__typename": "User"},
-                    "state": "CHANGES_REQUESTED",
-                    "submittedAt": "2026-01-01T00:00:00Z",
-                },
-                {
-                    "id": 2,
-                    "author": {"login": "rev", "__typename": "User"},
-                    "state": "APPROVED",
-                    "submittedAt": "2026-01-02T00:00:00Z",
-                },
-            ],
-        }
+        pr = _two_reviews("APPROVED", first_login="Rev")
         latest = fb.latest_reviews_by_author(pr)
         self.assertEqual(len(latest), 1)
         self.assertEqual(latest[0]["state"], "APPROVED")
 
     def test_commented_review_does_not_clear_decisive_changes_request(self) -> None:
-        pr = {
-            "latestReviews": [],
-            "reviews": [
-                {
-                    "id": 1,
-                    "author": {"login": "rev", "__typename": "User"},
-                    "state": "CHANGES_REQUESTED",
-                    "submittedAt": "2026-01-01T00:00:00Z",
-                },
-                {
-                    "id": 2,
-                    "author": {"login": "rev", "__typename": "User"},
-                    "state": "COMMENTED",
-                    "submittedAt": "2026-01-02T00:00:00Z",
-                },
-            ],
-        }
+        pr = _two_reviews("COMMENTED")
         decisive = fb.latest_reviews_by_author(pr, decisive_only=True)
         self.assertEqual(len(decisive), 1)
         self.assertEqual(decisive[0]["state"], "CHANGES_REQUESTED")
 
 
 class StaleLatestReviewsRegressionTests(unittest.TestCase):
-    """#683: a GitHub App bot's `gh pr view --json latestReviews` copy (no
-    `__typename`, no `[bot]` login suffix -- verified live against both the
-    `gh` CLI and a raw `author{login __typename}` GraphQL query for the same
-    PR: only the CLI's `--json` field selection drops the type) must not
-    survive into `collect_feedback` once `rest_hydrate_reviews` has replaced
-    `reviews` with the properly-typed REST list. Reproduces the exact
-    `chatgpt-codex-connector` "new human feedback" misclassification from the
-    issue with the same preview text.
-    """
-
     def test_hydrated_bot_review_is_not_new_human_feedback(self) -> None:
         pr = _pr(
             [],
@@ -485,13 +403,7 @@ class DowngradeHeuristicTests(unittest.TestCase):
             "You must fix this before merge."
         )
         spoofed_pr = _pr(
-            [
-                {
-                    "id": 10,
-                    "author": {"login": "other-bot[bot]", "__typename": "Bot"},
-                    "body": review_with_blocking_prose,
-                }
-            ]
+            [_comment(10, review_with_blocking_prose, login="other-bot[bot]")]
         )
         spoofed_buckets = fb.collect_feedback(spoofed_pr)
         self.assertEqual(len(spoofed_buckets["blocking"]), 1)
@@ -499,14 +411,11 @@ class DowngradeHeuristicTests(unittest.TestCase):
 
         trusted_pr = _pr(
             [
-                {
-                    "id": 11,
-                    "author": {
-                        "login": "melodic-automation-lanes[bot]",
-                        "__typename": "Bot",
-                    },
-                    "body": review_with_blocking_prose,
-                }
+                _comment(
+                    11,
+                    review_with_blocking_prose,
+                    login="melodic-automation-lanes[bot]",
+                )
             ]
         )
         trusted_buckets = fb.collect_feedback(trusted_pr)
@@ -515,18 +424,15 @@ class DowngradeHeuristicTests(unittest.TestCase):
 
         warning_pr = _pr(
             [
-                {
-                    "id": 12,
-                    "author": {
-                        "login": "melodic-automation-lanes[bot]",
-                        "__typename": "Bot",
-                    },
-                    "body": (
+                _comment(
+                    12,
+                    (
                         "<!-- automation-review-pull-request:v1 sha=deadbeef "
                         "outcome=pass code=pass security=pass -->\n"
                         "- [warning] src/app.py:10 Handle edge case"
                     ),
-                }
+                    login="melodic-automation-lanes[bot]",
+                )
             ]
         )
         warning_buckets = fb.collect_feedback(warning_pr)

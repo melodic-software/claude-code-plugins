@@ -1,23 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/checks/Test-Battery.ps1.
-
-.DESCRIPTION
-Pins these fixes:
-
-1. Locale-robust battery-report parsing. The previous code matched the
-   English labels "DESIGN CAPACITY" and "FULL CHARGE CAPACITY". On
-   localized Windows those labels are translated and the check
-   produced null capacity readings. New parser reads the first two
-   mWh values from the Installed Batteries section regardless of
-   language.
-
-2. Accept both comma and dot thousands separators.
-
-3. Null-comparison ordering (PSSA rule).
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-Battery' -MockHelpers
@@ -32,7 +14,7 @@ BeforeAll {
         return ConvertFrom-CheckOutput $raw
     }
 
-    function New-BatteryReportHtml {
+    function Initialize-BatteryReportHtml {
         param(
             [int] $DesignMwh = 45000,
             [int] $FullMwh = 42500,
@@ -52,6 +34,17 @@ BeforeAll {
 </table>
 </body></html>
 "@
+    }
+
+    function Invoke-BatteryReport {
+        param([hashtable] $Report)
+        $path = Join-Path $TestDrive 'report.html'
+        Set-Content -LiteralPath $path -Encoding utf8 -Value (Initialize-BatteryReportHtml @Report)
+        return Invoke-BatteryAsObject -ReportPath $path
+    }
+
+    function Initialize-OneBatteryMock {
+        Mock Get-CimInstance -ParameterFilter { $ClassName -eq 'Win32_Battery' } -MockWith { @(Build-MockBattery) }
     }
 }
 
@@ -74,84 +67,58 @@ Describe 'Test-Battery -- no battery present' -Tag 'check' {
 }
 
 Describe 'Test-Battery -- capacity severity' -Tag 'check' {
-    It 'reports OK when full charge is 85% of design' {
-        Mock Get-CimInstance -ParameterFilter { $ClassName -eq 'Win32_Battery' } -MockWith {
-            @(New-MockBattery -Name 'Healthy')
-        }
-        $reportPath = Join-Path $TestDrive 'healthy.html'
-        Set-Content -LiteralPath $reportPath -Encoding utf8 -Value (
-            New-BatteryReportHtml -DesignMwh 50000 -FullMwh 42500
-        )
+    BeforeAll { Initialize-OneBatteryMock }
 
-        $result = Invoke-BatteryAsObject -ReportPath $reportPath
+    It 'reports OK when full charge is 85% of design' {
+        $result = Invoke-BatteryReport @{ DesignMwh = 50000; FullMwh = 42500 }
         $result.severity | Should -Be 'OK'
         $result.detail.full_capacity_pct | Should -Be 85.0
     }
 
     It 'WARNs at 65% of design' {
-        Mock Get-CimInstance -ParameterFilter { $ClassName -eq 'Win32_Battery' } -MockWith {
-            @(New-MockBattery -Name 'Aging')
-        }
-        $reportPath = Join-Path $TestDrive 'aging.html'
-        Set-Content -LiteralPath $reportPath -Encoding utf8 -Value (
-            New-BatteryReportHtml -DesignMwh 50000 -FullMwh 32500
-        )
-
-        $result = Invoke-BatteryAsObject -ReportPath $reportPath
+        $result = Invoke-BatteryReport @{ DesignMwh = 50000; FullMwh = 32500 }
         $result.severity | Should -Be 'WARN'
     }
 
     It 'CRITs at 45% of design' {
-        Mock Get-CimInstance -ParameterFilter { $ClassName -eq 'Win32_Battery' } -MockWith {
-            @(New-MockBattery -Name 'Dying')
-        }
-        $reportPath = Join-Path $TestDrive 'dying.html'
-        Set-Content -LiteralPath $reportPath -Encoding utf8 -Value (
-            New-BatteryReportHtml -DesignMwh 50000 -FullMwh 22500
-        )
-
-        $result = Invoke-BatteryAsObject -ReportPath $reportPath
+        $result = Invoke-BatteryReport @{ DesignMwh = 50000; FullMwh = 22500 }
         $result.severity | Should -Be 'CRIT'
     }
 }
 
 Describe 'Test-Battery -- locale robustness' -Tag 'check' {
-    It 'parses capacity from a German-localized battery report' {
-        Mock Get-CimInstance -ParameterFilter { $ClassName -eq 'Win32_Battery' } -MockWith {
-            @(New-MockBattery)
-        }
-        $reportPath = Join-Path $TestDrive 'de.html'
-        Set-Content -LiteralPath $reportPath -Encoding utf8 -Value (
-            New-BatteryReportHtml -DesignMwh 50000 -FullMwh 42500 `
-                -DesignLabel 'ENTWURFSKAPAZITAT' -FullLabel 'KAPAZITAT BEI VOLLLADUNG' `
-                -ThousandsSeparator '.'
-        )
+    BeforeAll { Initialize-OneBatteryMock }
 
-        $result = Invoke-BatteryAsObject -ReportPath $reportPath
+    It 'parses capacity from a German-localized battery report' {
+        $result = Invoke-BatteryReport @{
+            DesignMwh = 50000; FullMwh = 42500
+            DesignLabel = 'ENTWURFSKAPAZITAT'; FullLabel = 'KAPAZITAT BEI VOLLLADUNG'
+            ThousandsSeparator = '.'
+        }
         $result.detail.full_capacity_pct | Should -Be 85.0
     }
 
     It 'parses capacity from a Japanese-localized battery report' {
-        Mock Get-CimInstance -ParameterFilter { $ClassName -eq 'Win32_Battery' } -MockWith {
-            @(New-MockBattery)
+        $result = Invoke-BatteryReport @{
+            DesignMwh = 50000; FullMwh = 42500
+            DesignLabel = 'Design Capacity JP'; FullLabel = 'Full Charge Capacity JP'
         }
-        $reportPath = Join-Path $TestDrive 'ja.html'
-        Set-Content -LiteralPath $reportPath -Encoding utf8 -Value (
-            New-BatteryReportHtml -DesignMwh 50000 -FullMwh 42500 `
-                -DesignLabel 'Design Capacity JP' -FullLabel 'Full Charge Capacity JP'
-        )
-
-        $result = Invoke-BatteryAsObject -ReportPath $reportPath
         $result.detail.full_capacity_pct | Should -Be 85.0
     }
 }
 
 Describe 'Test-Battery -- failure modes' -Tag 'check' {
-    It 'reports OK with note when ReportPath is missing' {
-        Mock Get-CimInstance -ParameterFilter { $ClassName -eq 'Win32_Battery' } -MockWith {
-            @(New-MockBattery)
-        }
+    BeforeAll { Initialize-OneBatteryMock }
 
+    It 'says no report was written when powercfg leaves no file' {
+        function powercfg { }
+
+        $result = Invoke-BatteryAsObject -ReportPath (Join-Path $TestDrive 'never-written.html')
+        $result.detail.report_generated | Should -BeFalse
+        $result.notes | Should -Be 'powercfg /batteryreport wrote no report; capacity analysis skipped.'
+    }
+
+    It 'reports OK with note when ReportPath is missing' {
         $result = Invoke-BatteryAsObject
         $result.severity | Should -Be 'OK'
         $result.notes | Should -Match 'ReportPath|capacity'

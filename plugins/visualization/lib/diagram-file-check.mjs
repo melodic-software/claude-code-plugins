@@ -3,10 +3,8 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** The file marker the loader requires (data/json.ts, isValidExcalidrawData). */
 export const FILE_TYPE = "excalidraw";
 
-/** Element types this plugin draws; restore drops a type it has no case for. */
 export const ELEMENT_TYPES = Object.freeze(["rectangle", "ellipse", "diamond", "arrow", "line", "text", "frame"]);
 
 const LINEAR = new Set(["arrow", "line"]);
@@ -48,7 +46,6 @@ function elementProblems(element, at, ids) {
   return problems;
 }
 
-/** The problems that keep `text` from being a diagram file the skill may write; [] when it passes. */
 export function checkExcalidraw(text) {
   let data;
   try {

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2154
 # Exit: 0 (2 on a usage error).
 set -u
 
@@ -290,7 +289,7 @@ PR_MAP_FILE="$(mktemp 2>/dev/null)" || PR_MAP_FILE="${TMPDIR:-/tmp}/clean-pr-map
 PROOF_OBJDIR="" REAL_OBJDIR=""
 if [[ $READ_ONLY -eq 1 ]]; then
   PROOF_OBJDIR="$(mktemp -d 2>/dev/null)"
-  REAL_OBJDIR="$(git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-path objects 2>/dev/null | tr -d '\r')"
+  REAL_OBJDIR="$(clean_git_path_abs "$REPO_ROOT" --git-path objects)"
 fi
 trap 'rm -f "$PR_MAP_FILE"; [[ -z "$PROOF_OBJDIR" ]] || rm -rf "$PROOF_OBJDIR"' EXIT
 
@@ -495,21 +494,16 @@ MAIN_HEAD_LINE="$CURRENT_BRANCH"
 [[ -n "$MAIN_HEAD_LINE" ]] || MAIN_HEAD_LINE="detached at $(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null | tr -d '\r')"
 printf 'MainCheckout: %s\n' "$MAIN_HEAD_LINE"
 printf 'MainCheckoutDirty: %s\n' "$(git -C "$REPO_ROOT" --no-optional-locks status --porcelain --untracked-files=all 2>/dev/null | wc -l | tr -d ' \r')"
-OP_PATH=""
-for op_name in MERGE_HEAD rebase-merge rebase-apply CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG; do
-  op_file="$(git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-path "$op_name" 2>/dev/null | tr -d '\r')"
-  if [[ -n "$op_file" && -e "$op_file" ]]; then
-    printf 'MainCheckoutOperation: %s %s\n' "$op_name" "$op_file"
-    OP_PATH="${OP_PATH:-$op_file}"
-  fi
+OP_PATHS=()
+clean_load_operations "$REPO_ROOT" OP_PATHS
+for op_path in ${OP_PATHS[@]+"${OP_PATHS[@]}"}; do
+  printf 'MainCheckoutOperation: %s %s\n' "${op_path##*/}" "$op_path"
 done
+OP_PATH="${OP_PATHS[0]:-}"
 [[ -n "$OP_PATH" ]] && printf 'OperationInProgress: %s\n' "$OP_PATH"
 
 load_worktree_paths
-declare -A GONE_SET=() MERGED_SET=()
-while IFS= read -r line; do
-  [[ -n "$line" ]] && GONE_SET["$line"]=1
-done < <(git -C "$REPO_ROOT" branch -vv 2>/dev/null | grep ': gone]' | awk '{print $1}' | tr -d '\r')
+declare -A MERGED_SET=()
 while IFS= read -r line; do
   [[ -n "$line" ]] && MERGED_SET["$line"]=1
 done < <(git -C "$REPO_ROOT" branch --merged "origin/${DEFAULT_BRANCH}" 2>/dev/null | sed 's/^[ *]*//' | grep -v "^${DEFAULT_BRANCH}$" | tr -d '\r')
@@ -520,11 +514,7 @@ if git -C "$REPO_ROOT" rev-parse --verify --quiet "refs/remotes/origin/${DEFAULT
 fi
 REC_SEP=$'\x1f'
 mapfile -t REF_RECORDS < <(git -C "$REPO_ROOT" for-each-ref refs/heads/ \
-  --format='%(refname)%1f%(refname:short)%1f%(objectname)%1f%(objecttype)%1f%(committerdate:unix)%1f%(upstream)%1f%(upstream:short)%1f%(upstream:track)' 2>/dev/null | tr -d '\r')
-
-bulk_record_ok() {
-  [[ "$1" == "refs/heads/$2" && "$3" == commit ]]
-}
+  --format='%(refname:lstrip=2)%1f%(objectname)%1f%(objecttype)%1f%(committerdate:unix)%1f%(upstream)%1f%(upstream:short)%1f%(upstream:track)' 2>/dev/null | tr -d '\r')
 
 declare -A COUNT=()
 load_counts() {
@@ -537,8 +527,8 @@ load_counts() {
 }
 BULK_TIPS="" GONE_UPSTREAMS="" DRIFT_PAIRS=""
 for line in ${REF_RECORDS[@]+"${REF_RECORDS[@]}"}; do
-  IFS=$REC_SEP read -r refname branch tip otype _ upfull _ track <<<"$line"
-  bulk_record_ok "$refname" "$branch" "$otype" || continue
+  IFS=$REC_SEP read -r branch tip otype _ upfull _ track <<<"$line"
+  [[ "$otype" == commit ]] || continue
   BULK_TIPS+="$tip"$'\n'
   [[ -n "$upfull" && "$track" == "[gone]" ]] && GONE_UPSTREAMS+="$upfull"$'\n'
   [[ "${PR_STATE[$branch]:-}" == MERGED && -n "${PR_REFOID[$branch]:-}" && "$tip" != "${PR_REFOID[$branch]}" ]] &&
@@ -609,7 +599,7 @@ LOSS_COMMITS_SHOWN="${CLEAN_LOSS_COMMITS_SHOWN:-10}"
 [[ "$LOSS_COMMITS_SHOWN" =~ ^[0-9]+$ ]] || LOSS_COMMITS_SHOWN=10
 
 bulk_facts() {
-  bulk_record_ok "$refname" "$branch" "$otype" || return 1
+  [[ "$otype" == commit ]] || return 1
   local up="" a="" b=""
   if [[ -n "$upfull" && "$track" == "[gone]" ]]; then
     [[ -z "${UPSTREAM_EXISTS[$upfull]+x}" ]] || return 1
@@ -691,7 +681,7 @@ classify_branch() {
     tier=SAFE reason="merged (git ancestry)"
   elif [[ "${PR_STATE[$branch]:-}" == "CLOSED" ]]; then
     tier=REVIEW reason="PR closed without merge" pr_line="#${PR_NUM[$branch]} CLOSED"
-  elif [[ -n "${GONE_SET[$branch]+x}" ]]; then
+  elif [[ "$track" == "[gone]" ]]; then
     if [[ -z "$ahead_default" ]]; then
       tier=REVIEW reason="upstream gone, cannot compare against origin/${DEFAULT_BRANCH}"
     elif [[ "$ahead_default" -gt 0 ]]; then
@@ -804,7 +794,7 @@ classify_branch() {
 
 for line in ${REF_RECORDS[@]+"${REF_RECORDS[@]}"}; do
   [[ -z "$line" ]] && continue
-  IFS=$REC_SEP read -r refname branch tip otype ts upfull upshort track <<<"$line"
+  IFS=$REC_SEP read -r branch tip otype ts upfull upshort track <<<"$line"
   age_days=$(((NOW - ts) / 86400))
   classify_branch
 done

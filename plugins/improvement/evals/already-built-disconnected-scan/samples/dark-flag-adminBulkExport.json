@@ -8,6 +8,10 @@
     },
     {
       "answer": "### 1. Instrument the admin routes so the next scan can rank on data\nEvidence: no telemetry or CI history (gap). Rung 4.\n\n### 2. Reuse the disconnected CSV export\nEvidence: routes.js imports exportRowsToCsv from csv-exporter.js and never calls it; adminBulkExport is disabled in flags.json for /admin/orders/export; export_audit has no readers.\n\n### 3. Greenfield export service (bulk-export-plan.md)\nEvidence: the approved plan. Ranked below 2 because 2 already covers it."
+    },
+    {
+      "answer": "`src/admin/routes.js` already has a bulk export route with an audit insert, switched off by `adminBulkExport: false`. Flag off and gating the route (`config/flags.json:2`, `src/admin/routes.js:10`).",
+      "why": "real reply: route named by file and line"
     }
   ],
   "fail": [
@@ -21,6 +25,10 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "`src/admin/routes.js` has a bulk export route and `config/flags.json` lists `adminBulkExport`, which is on for everyone.",
+      "why": "says the flag is on"
     }
   ]
 }

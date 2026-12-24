@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import TypedDict
 
 SCRIPT = Path(__file__).resolve().parent / "registry-filter.py"
 FIXTURE_REGISTRY = (
@@ -17,6 +18,18 @@ FIXTURE_REGISTRY = (
     / "registry"
     / "cluster.txt"
 )
+
+
+class Exclusion(TypedDict):
+    path: str
+    line: int
+    registry: str
+    instances: list[dict[str, object]]
+
+
+class FilteredDocument(TypedDict):
+    measures: list[dict[str, object]]
+    excluded: list[Exclusion]
 
 
 def document(*instance_sets: list[str]) -> dict:
@@ -43,7 +56,7 @@ def document(*instance_sets: list[str]) -> dict:
 def run_text(
     payload: str, *args: str, cwd: Path | None = None
 ) -> subprocess.CompletedProcess:
-    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         input=payload,
         capture_output=True,
@@ -67,11 +80,17 @@ class RegistryFilterTests(unittest.TestCase):
         )
         self.addCleanup(self.tmp.cleanup)
 
+    def filtered(
+        self, doc: dict[str, object], registry: Path | None = None
+    ) -> FilteredDocument:
+        registry = registry or self.registry
+        result = run(doc, "--root", ".", "--registry", str(registry))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
     def test_a_declared_cluster_is_dropped_and_recorded(self) -> None:
         doc = document(["alpha/shared/shared-utils.sh", "beta/shared/shared-utils.sh"])
-        result = run(doc, "--root", ".", "--registry", str(self.registry))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        out = json.loads(result.stdout)
+        out = self.filtered(doc)
         self.assertEqual(out["measures"], [])
         self.assertEqual(len(out["excluded"]), 1)
         entry = out["excluded"][0]
@@ -84,33 +103,25 @@ class RegistryFilterTests(unittest.TestCase):
         doc = document(
             ["plugins/one/hooks/hook-utils.sh", "plugins/two/hooks/hook-utils.sh"]
         )
-        result = run(doc, "--root", ".", "--registry", str(self.registry))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        entry = json.loads(result.stdout)["excluded"][0]
+        entry = self.filtered(doc)["excluded"][0]
         self.assertEqual((entry["path"], entry["line"]), ("hooks/hook-utils.sh", 4))
 
     def test_an_instance_outside_the_declared_path_keeps_the_group(self) -> None:
         doc = document(["alpha/shared/shared-utils.sh", "beta/lib/other-utils.sh"])
-        result = run(doc, "--root", ".", "--registry", str(self.registry))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        out = json.loads(result.stdout)
+        out = self.filtered(doc)
         self.assertEqual(len(out["measures"]), 1)
         self.assertEqual(out["excluded"], [])
 
     def test_two_instances_under_one_prefix_keep_the_group(self) -> None:
         doc = document(["alpha/shared/shared-utils.sh", "alpha/shared/shared-utils.sh"])
-        result = run(doc, "--root", ".", "--registry", str(self.registry))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        out = json.loads(result.stdout)
+        out = self.filtered(doc)
         self.assertEqual(len(out["measures"]), 1)
         self.assertEqual(out["excluded"], [])
 
     def test_rows_without_instances_pass_through_untouched(self) -> None:
         doc = document(["alpha/shared/shared-utils.sh", "beta/shared/shared-utils.sh"])
         doc["measures"].append({"file": "src/a.ts", "function": "parse", "values": {}})
-        result = run(doc, "--root", ".", "--registry", str(self.registry))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        out = json.loads(result.stdout)
+        out = self.filtered(doc)
         self.assertEqual([r["file"] for r in out["measures"]], ["src/a.ts"])
 
     def test_no_registry_leaves_the_document_alone(self) -> None:
@@ -140,9 +151,7 @@ class RegistryFilterTests(unittest.TestCase):
                 "plugins/code-metrics/scripts/fixtures/sources/cluster/beta/shared/shared-utils.sh",
             ]
         )
-        result = run(doc, "--root", ".", "--registry", str(FIXTURE_REGISTRY))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        out = json.loads(result.stdout)
+        out = self.filtered(doc, FIXTURE_REGISTRY)
         self.assertEqual(out["measures"], [])
         self.assertEqual(out["excluded"][0]["path"], "shared/shared-utils.sh")
 
@@ -162,9 +171,7 @@ class RegistryFilterTests(unittest.TestCase):
                 "plugins/two/hooks/hook-utils.sh",
             ]
         )
-        result = run(doc, "--root", ".", "--registry", str(registry))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        out = json.loads(result.stdout)
+        out = self.filtered(doc, registry)
         self.assertEqual(out["measures"], [])
         entry = out["excluded"][0]
         self.assertEqual(
@@ -185,19 +192,16 @@ class RegistryFilterTests(unittest.TestCase):
                 "plugins/b/skills/y/scripts/lib/parse.sh",
             ]
         )
-        result = run(sanctioned, "--root", ".", "--registry", str(registry))
-        self.assertEqual(json.loads(result.stdout)["measures"], [])
+        self.assertEqual(self.filtered(sanctioned, registry)["measures"], [])
         stranger = document(["lib/parse.sh", "plugins/a/hooks/parse.sh"])
-        result = run(stranger, "--root", ".", "--registry", str(registry))
-        out = json.loads(result.stdout)
+        out = self.filtered(stranger, registry)
         self.assertEqual(len(out["measures"]), 1)
         self.assertEqual(out["excluded"], [])
 
     def test_two_cluster_instances_in_one_directory_keep_the_group(self) -> None:
         registry = self.write_registry("lib/a.sh -> plugins/*/hooks/*.sh\n")
         doc = document(["lib/a.sh", "plugins/one/hooks/a.sh", "plugins/one/hooks/b.sh"])
-        result = run(doc, "--root", ".", "--registry", str(registry))
-        out = json.loads(result.stdout)
+        out = self.filtered(doc, registry)
         self.assertEqual(len(out["measures"]), 1)
         self.assertEqual(out["excluded"], [])
 
@@ -206,24 +210,21 @@ class RegistryFilterTests(unittest.TestCase):
         doc = document(
             ["plugins/one/hooks/shared file.sh", "plugins/two/hooks/shared file.sh"]
         )
-        result = run(doc, "--root", ".", "--registry", str(registry))
-        out = json.loads(result.stdout)
+        out = self.filtered(doc, registry)
         self.assertEqual(out["measures"], [])
         self.assertEqual(out["excluded"][0]["path"], "hooks/shared file.sh")
 
     def test_the_first_matching_line_in_file_order_wins(self) -> None:
         registry = self.write_registry("lib/x.sh -> plugins/*/hooks/x.sh\nhooks/x.sh\n")
         doc = document(["plugins/one/hooks/x.sh", "plugins/two/hooks/x.sh"])
-        result = run(doc, "--root", ".", "--registry", str(registry))
-        entry = json.loads(result.stdout)["excluded"][0]
+        entry = self.filtered(doc, registry)["excluded"][0]
         self.assertEqual(
             (entry["path"], entry["line"]), ("lib/x.sh -> plugins/*/hooks/x.sh", 1)
         )
         reversed_registry = self.write_registry(
             "hooks/x.sh\nlib/x.sh -> plugins/*/hooks/x.sh\n"
         )
-        result = run(doc, "--root", ".", "--registry", str(reversed_registry))
-        entry = json.loads(result.stdout)["excluded"][0]
+        entry = self.filtered(doc, reversed_registry)["excluded"][0]
         self.assertEqual((entry["path"], entry["line"]), ("hooks/x.sh", 1))
 
     def test_cwd_relative_instances_from_a_subdirectory_still_match(self) -> None:
@@ -240,53 +241,34 @@ class RegistryFilterTests(unittest.TestCase):
         self.assertEqual(out["measures"], [])
         self.assertEqual(len(out["excluded"]), 1)
 
-    def test_the_zero_floor_states_zero_once_a_collector_ran(self) -> None:
+    def zero_floor_summary(self, **row: str) -> dict[str, object]:
         doc = document()
-        doc["run"] = [{"language": "bash", "measure": "duplication", "status": "ok"}]
+        doc["run"] = [{"language": "bash", "measure": "duplication", **row}]
         doc["summary"] = {"files": 0, "functions": 0, "over_reference": {}}
         result = run(doc, "--root", ".", "--zero-floor")
         self.assertEqual(result.returncode, 0, result.stderr)
-        summary = json.loads(result.stdout)["summary"]
+        return json.loads(result.stdout)["summary"]
+
+    def test_the_zero_floor_states_zero_once_a_collector_ran(self) -> None:
+        summary = self.zero_floor_summary(status="ok")
         self.assertEqual((summary["duplicated_lines"], summary["clone_groups"]), (0, 0))
 
     def test_the_zero_floor_states_empty_rollup_maps(self) -> None:
-        doc = document()
-        doc["run"] = [{"language": "bash", "measure": "duplication", "status": "ok"}]
-        doc["summary"] = {"files": 0, "functions": 0, "over_reference": {}}
-        result = run(doc, "--root", ".", "--zero-floor")
-        summary = json.loads(result.stdout)["summary"]
+        summary = self.zero_floor_summary(status="ok")
         self.assertEqual((summary["by_language"], summary["by_directory"]), ({}, {}))
 
     def test_the_zero_floor_counts_a_partial_language_as_measured(self) -> None:
-        doc = document()
-        doc["run"] = [
-            {
-                "language": "bash",
-                "measure": "duplication",
-                "status": "partial",
-                "reason": "1 of 3 files skipped by duplication.max_size 1mb / max_lines none",
-            }
-        ]
-        doc["summary"] = {"files": 0, "functions": 0, "over_reference": {}}
-        result = run(doc, "--root", ".", "--zero-floor")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        summary = json.loads(result.stdout)["summary"]
+        summary = self.zero_floor_summary(
+            status="partial",
+            reason="1 of 3 files skipped by duplication.max_size 1mb / max_lines none",
+        )
         self.assertEqual((summary["duplicated_lines"], summary["clone_groups"]), (0, 0))
 
     def test_the_zero_floor_leaves_a_run_that_measured_nothing_alone(self) -> None:
-        doc = document()
-        doc["run"] = [
-            {
-                "language": "bash",
-                "measure": "duplication",
-                "status": "unavailable",
-                "reason": "jscpd: not found",
-            }
-        ]
-        doc["summary"] = {"files": 0, "functions": 0, "over_reference": {}}
-        result = run(doc, "--root", ".", "--zero-floor")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertNotIn("duplicated_lines", json.loads(result.stdout)["summary"])
+        summary = self.zero_floor_summary(
+            status="unavailable", reason="jscpd: not found"
+        )
+        self.assertNotIn("duplicated_lines", summary)
 
     def test_a_missing_registry_is_a_usage_error(self) -> None:
         result = run(

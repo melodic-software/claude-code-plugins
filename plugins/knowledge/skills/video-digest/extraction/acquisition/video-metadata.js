@@ -18,7 +18,7 @@
  * @property {VideoChapter[]} chapters
  * @property {object|null} heatmap
  * @property {VideoComment[]} comments
- * @property {number|null} durationSec - the metadata's `duration`; null when absent
+ * @property {number|null} durationSec
  */
 
 /**
@@ -43,9 +43,6 @@ function stringOrEmpty(value) {
 }
 
 /**
- * Map a raw yt-dlp array field through a per-entry parser, dropping non-object
- * entries and the ones the parser rejects.
- *
  * @template T
  * @param {unknown} rawEntries
  * @param {(record: Record<string, unknown>) => T | null} parseEntry
@@ -60,8 +57,6 @@ function parseEntries(rawEntries, parseEntry) {
 }
 
 /**
- * Parse chapters from yt-dlp info JSON.
- *
  * @param {unknown} rawChapters
  * @returns {VideoChapter[]}
  */
@@ -77,8 +72,6 @@ export function parseChapters(rawChapters) {
 }
 
 /**
- * Parse comments from yt-dlp info JSON.
- *
  * @param {unknown} rawComments
  * @returns {VideoComment[]}
  */
@@ -94,8 +87,6 @@ export function parseComments(rawComments) {
 }
 
 /**
- * Parse yt-dlp info JSON into VideoMetadata.
- *
  * @param {unknown} infoJson
  * @returns {VideoMetadata}
  */
@@ -120,8 +111,6 @@ export function parseVideoMetadata(infoJson) {
 }
 
 /**
- * Find pinned comment text when present.
- *
  * @param {VideoComment[]} comments
  * @returns {string|null}
  */

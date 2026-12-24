@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034,SC2154  # MG_* globals are set and read by merge-readiness.sh
+# shellcheck disable=SC2154 # false-positive: MG_* globals are set and read by merge-readiness.sh
 
 # --include puts the status on stdout, so a 404 reads with no stderr file: https://cli.github.com/manual/gh_api
 _mg_binding_holds() {
@@ -21,7 +21,6 @@ _mg_binding_holds() {
     MG_ERR="work-items.yaml did not parse"
     return 1
   }
-  # shellcheck disable=SC2016
   MG_OUT="$(jq -Rsc '"tracker.config.merge_hold_labels" as $list
     | def unset: IN("null", "Null", "NULL", "~");
       def trim: gsub("^[[:space:]]+|[[:space:]]+$"; "");

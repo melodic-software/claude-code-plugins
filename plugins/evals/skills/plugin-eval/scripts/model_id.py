@@ -9,7 +9,7 @@ makes no model call and needs no sign-in. The session's first event names the ex
 https://code.claude.com/docs/en/headless
 
 Exit codes: 0 printed; 1 the name is no family or full ID, or `claude` named no model; 2 usage.
-Python 3.8+, standard library only.
+Python 3.10+, standard library only.
 """
 
 from __future__ import annotations
@@ -39,13 +39,11 @@ def _object(value: object) -> Mapping[str, Any]:
 
 
 def _parts(name: object) -> tuple[str, str]:
-    """The name without its release date and long-context mark, and that date."""
     found = PARTS.fullmatch(name) if isinstance(name, str) else None
     return (found[1], found[2] or "") if found else ("", "")
 
 
 def plain(name: object) -> str:
-    """The name without its long-context mark, or an empty string."""
     return "-".join(filter(None, _parts(name)))
 
 
@@ -54,9 +52,6 @@ def is_full(name: object) -> bool:
 
 
 def same_model(first: object, second: object) -> bool:
-    """Whether both names mean one model. A name without a release date matches every
-    date; two dates are two models. `compare-verdict.mjs` holds the same rule, and
-    fixtures/model-pairs.json tests both."""
     (name, date), (other, other_date) = _parts(first), _parts(second)
     return (
         bool(name)
@@ -66,7 +61,6 @@ def same_model(first: object, second: object) -> bool:
 
 
 def distinct(names: Iterable[object]) -> list[str]:
-    """The different models among these names, in order, each with its date if one has it."""
     found: list[str] = []
     for name in filter(None, map(plain, names)):
         for at, known in enumerate(found):
@@ -79,8 +73,6 @@ def distinct(names: Iterable[object]) -> list[str]:
 
 
 def lead_models(trace: Iterable[object]) -> list[str]:
-    """Every model the lead session started on or answered with, in order. A
-    subagent may use another model on purpose, so its messages are left out."""
     found: list[object] = []
     for line in map(_object, trace):
         if (line.get("type"), line.get("subtype")) == ("system", "init"):
@@ -91,9 +83,6 @@ def lead_models(trace: Iterable[object]) -> list[str]:
 
 
 def _ran_on(result: object, key: str) -> str | None:
-    """The one model that the recorded name means, or None when the result cannot tell.
-    A family name means one model only within one Claude Code version. A resume-eval
-    result names the writer and, after READ_BY, a reader on another model."""
     name = plain(_object(_object(result).get("suite")).get(key))
     if not name or is_full(name.split(READ_BY)[0]):
         return name or None
@@ -102,7 +91,6 @@ def _ran_on(result: object, key: str) -> str | None:
 
 
 def other_models(first: object, second: object) -> str | None:
-    """Why the scores of two `claude plugin eval` results do not compare, or None."""
     for role, key in ROLES:
         ran = _ran_on(first, key), _ran_on(second, key)
         if None in ran:
@@ -115,7 +103,6 @@ def other_models(first: object, second: object) -> str | None:
 
 
 def version_note(*results: object) -> list[str]:
-    """One line when the results ran on more than one Claude Code version."""
     ran = {str(_object(r).get("claudeVersion") or "not recorded") for r in results}
     if len(ran) < 2:
         return []
@@ -126,10 +113,9 @@ def version_note(*results: object) -> list[str]:
 
 
 def _session_model(name: str, claude: str) -> str:
-    """The model the installed Claude Code starts a session on when asked for this name."""
     if shutil.which(claude) is None:
         raise ValueError(f"{claude} is not installed, so {name!r} cannot be looked up")
-    done = subprocess.run(  # noqa: S603 -- a fixed command; the name is lowercase letters
+    done = subprocess.run(  # noqa: S603  # false-positive: no shell, and FAMILY admits only lowercase letters in the name
         [claude, *SESSION, name],
         stdin=subprocess.DEVNULL,
         capture_output=True,
@@ -147,7 +133,6 @@ def _session_model(name: str, claude: str) -> str:
 
 
 def resolve(name: str, claude: str = "claude") -> str:
-    """The full ID. `best` and `default` also start a session, but on another family's model."""
     if is_full(name):
         return name
     if FAMILY.fullmatch(name):

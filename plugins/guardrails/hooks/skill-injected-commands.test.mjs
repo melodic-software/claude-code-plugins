@@ -13,10 +13,14 @@ import { resolveBash } from "./exec-bash.mjs";
 const HOOK_DIR = import.meta.dirname;
 const PLUGIN_DIR = path.dirname(HOOK_DIR);
 const ROOT = path.resolve(PLUGIN_DIR, "../..");
+const GIT_ROOT =
+  path.basename(ROOT) === "test-root" && path.basename(path.dirname(ROOT)) === ".dist"
+    ? path.resolve(ROOT, "../..")
+    : ROOT;
 
 const ALLOWED = [];
 
-export function extractInjected(text) {
+function extractInjected(text) {
   const lines = text.split(/\r?\n/);
   let start = 0;
   if (lines[0] === "---") {
@@ -87,7 +91,7 @@ function skillFiles() {
     "git",
     [
       "-C",
-      ROOT,
+      GIT_ROOT,
       "ls-files",
       "--",
       ":(glob)plugins/*/skills/**/SKILL.md",
@@ -102,16 +106,11 @@ function skillFiles() {
 
 const row = JSON.parse(readFileSync(path.join(HOOK_DIR, "hooks.json"), "utf8")).hooks.PreSkillShellCommand[0]
   .hooks[0];
-const rowIsShell = !Array.isArray(row.args);
-const rowArgs = rowIsShell
-  ? null
-  : row.args.map((a) => a.replaceAll("${CLAUDE_PLUGIN_ROOT}", PLUGIN_DIR));
-const guards = rowIsShell
-  ? row.command
-      .split(/\s+/)
-      .filter((a) => /^[a-z-]+\.sh$/.test(a) && !a.includes("/") && a !== "run-guards.sh")
-  : rowArgs.filter((a) => /^[a-z-]+\.sh$/.test(a) && !a.includes("/"));
-const bashExe = rowIsShell ? (resolveBash(process.env, process.platform, existsSync) ?? "bash") : null;
+assert.ok(!Array.isArray(row.args), "the PreSkillShellCommand row is a shell command string");
+const guards = row.command
+  .split(/\s+/)
+  .filter((a) => /^[a-z-]+\.sh$/.test(a) && !a.includes("/") && a !== "run-guards.sh");
+const bashExe = resolveBash(process.env, process.platform, existsSync) ?? "bash";
 const fixture = JSON.parse(readFileSync(path.join(HOOK_DIR, "fixtures/pre-skill-shell-command-payload.json"), "utf8"));
 
 const work = mkdtempSync(path.join(tmpdir(), "skill-injected-"));
@@ -144,9 +143,7 @@ function substitute(command, file) {
 
 function runRow(spec, payload) {
   return new Promise((resolve) => {
-    const child = rowIsShell
-      ? spawn(bashExe, ["-c", spec], { cwd: work, env })
-      : spawn("node", spec, { cwd: work, env });
+    const child = spawn(bashExe, ["-c", spec], { cwd: work, env });
     let out = "";
     child.stdout.on("data", (d) => (out += d));
     child.stderr.resume();
@@ -156,14 +153,10 @@ function runRow(spec, payload) {
 }
 
 function rowSpecFor(onlyGuard = null) {
-  if (!rowIsShell) {
-    return onlyGuard ? rowArgs.filter((a) => !guards.includes(a)).concat(onlyGuard) : rowArgs;
-  }
   if (!onlyGuard) return row.command;
-  const keep = new Set([onlyGuard]);
   return row.command
     .split(" ")
-    .filter((t) => !guards.includes(t) || keep.has(t))
+    .filter((t) => !guards.includes(t) || t === onlyGuard)
     .join(" ");
 }
 

@@ -41,7 +41,6 @@ recovery_plain_path() {
     done
   done
   [[ -n "$paths" ]] || return 0
-  # shellcheck disable=SC2016 # PowerShell variables
   RECOVERY_PATHS="$paths" powershell.exe -NoProfile -NonInteractive -Command '
     $ErrorActionPreference = "Stop"
     foreach ($path in $env:RECOVERY_PATHS.Split("|")) {

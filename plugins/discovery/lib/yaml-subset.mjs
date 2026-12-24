@@ -21,8 +21,6 @@ function stepQuoteChar(text, i, q) {
   return { next: i, q: ch === q ? null : q };
 }
 
-/** The text before `#` as a comment ends it. A quote opens only where a value starts (line start,
- * after `: `, `- `, `[` or `,`), so an apostrophe inside a plain value is just a character. */
 function stripComment(text) {
   let q = null;
   let last = -1;
@@ -40,7 +38,6 @@ function stripComment(text) {
   return text.trimEnd();
 }
 
-/** True when a value starts at i: only whitespace follows line start, `: `, `- `, `[` or `,`. */
 function valueStarts(text, last, i) {
   if (last < 0) return true;
   const c = text[last];
@@ -144,8 +141,6 @@ function flowSequence(text, line, source) {
   });
 }
 
-/** The index of the quote closing the quoted text that opens at text[0], or -1. A doubled `''` in
- * single quotes and a backslash escape in double quotes stay inside, as in unquote(). */
 function closingQuote(text) {
   const q = text[0];
   for (let i = 1; i < text.length; i++) {
@@ -168,7 +163,6 @@ function splitQuotedKey(content, line, source) {
   return [key, rest.slice(1).trim()];
 }
 
-/** [key, rest] when the content is a mapping entry, else null. */
 function splitKey(content, line, source) {
   if (isQuote(content[0])) return splitQuotedKey(content, line, source);
   const split = plainKey(content) ?? (content.endsWith(":") ? [content.slice(0, -1).trim(), ""] : null);
@@ -177,9 +171,6 @@ function splitKey(content, line, source) {
   return split;
 }
 
-/** The Python grammar `^([^\s:[\]{}#][^:#]*?):(?:\s+(.*))?$` in one linear scan: the key runs to
- * the first `:`, holds no `#`, and the `:` ends the line or is followed by whitespace and a rest
- * with no line terminator after its leading whitespace. */
 function plainKey(content) {
   if (content === "" || /[\s:[\]{}#]/.test(content[0])) return null;
   const colon = content.indexOf(":");
@@ -231,8 +222,6 @@ class Parser {
     return this.mapping(indent);
   }
 
-  /** The block mapping at `indent`, its entries put into `result` (a sequence item's dash-line entry
-   * arrives already in it, so a duplicate is reported on its own line). */
   mapping(indent, result = this.map()) {
     while (this.pos < this.lines.length) {
       const [lineIndent, number, content] = this.lines[this.pos];
@@ -298,5 +287,4 @@ class Parser {
   }
 }
 
-/** Parse a document written in the subset; throw YamlSubsetError otherwise. */
 export const parse = (text, { source = false } = {}) => new Parser(text, source).parse();

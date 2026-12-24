@@ -153,9 +153,9 @@ frontier fan-outs. The basis for each default is recorded beside it in
 ## Haiku
 
 No role routes to Haiku, by owner decision, and Haiku runs at effort `high`
-wherever it runs. `/multi-agent:route` still resolves a
-role set to `haiku`, or inheriting a Haiku session, and adds a note. The rule
-and its evidence: [`reference/routing-rubric.md`](reference/routing-rubric.md).
+wherever it runs. `/multi-agent:route` fails closed on it: a config layer that
+sets `haiku` is rejected with a note and the layer below supplies the value, and
+a Haiku session model exits 2. The rule and its evidence: [`reference/routing-rubric.md`](reference/routing-rubric.md).
 
 ## Configuration
 
@@ -228,7 +228,7 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
   `bash "<plugin root>/scripts/check-hook-registration.sh"` then reports whether `hooks/hooks.json`
   registers the fetch gate on `WebFetch` and whether the gate denies a sample off-host
   drift-checker fetch. Both are read-only. Which rows set
-  the key and why: [hook budget](../../docs/contracts/hook-budget/README.md#which-rows-set-onfailure-block).
+  the key and why: [hook budget](../../lib/references/hook-budget.md#which-rows-set-onfailure-block).
 - **curl and jq** for the drift-audit fetch stage (`scripts/docs-raw.sh`). Without them every page
   is recorded unread, and the checkers read their sources with WebFetch alone.
 

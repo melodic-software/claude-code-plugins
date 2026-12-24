@@ -3,13 +3,11 @@ import { detectEntry, loadManifest } from "./prerequisites.mjs";
 const FAILED = new Set(["missing", "outdated"]);
 const PATH_KINDS = new Set(["cli", "runtime"]);
 
-/** Skips the version call when every version passes: only a missing or outdated tool is reported. */
 function toProbe(entry) {
   const { version, ...detect } = entry.detect;
   return version?.min === "0" && version.below === undefined ? { ...entry, detect } : entry;
 }
 
-/** Runs each command probe once: its result depends only on what stays the same within one missingRequired call. */
 function detector() {
   const seen = new Map();
   return (entry, ctx) => {

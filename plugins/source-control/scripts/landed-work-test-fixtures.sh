@@ -1,6 +1,5 @@
 # shellcheck shell=bash
-# Shared setup for the landed-work test suites; sourced, never run.
-# shellcheck disable=SC2034 # the suites read these values
+# shellcheck disable=SC2034 # outside-limit: only the suites that source this file read ENGINE and the C_* columns
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$SCRIPT_DIR/landed-work.sh"
 
@@ -12,19 +11,17 @@ source "$SCRIPT_DIR/test-helpers.sh"
 command -v git >/dev/null 2>&1 || skip_suite "git not available"
 command -v jq >/dev/null 2>&1 || skip_suite "jq not installed"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 mkfixture() {
   local origin work
-  origin="$(mktemp -d "$TEST_TMPDIR/originXXXXXX")"
-  work="$(mktemp -d "$TEST_TMPDIR/workXXXXXX")"
+  origin="$(mktemp -d "$TEST_TMPDIR/originXXXXXX")" || exit 2
+  work="$(mktemp -d "$TEST_TMPDIR/workXXXXXX")" || exit 2
+  git init -q --bare -b main "$origin"
+  git init -q -b main "$work"
+  set_fixture_identity "$work"
   {
-    git init -q --bare -b main "$origin"
-    git init -q -b main "$work"
-    git -C "$work" config user.email t@t.t
-    git -C "$work" config user.name t
-    git -C "$work" config commit.gpgsign false
     git -C "$work" config core.autocrlf false
     printf 'seed\n' >"$work/README.md"
     git -C "$work" add README.md

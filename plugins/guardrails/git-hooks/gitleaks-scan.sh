@@ -23,7 +23,9 @@ gl_write_config() {
     printf 'guardrails: gitleaks config missing at %s\n' "$gitleaks_cfg_base" >>"$scan_error"
     return 1
   }
-  cp "$gitleaks_cfg_base" "$cfg" 2>/dev/null || scan_failed "$cfg"
+  local rules
+  read_file rules "$gitleaks_cfg_base"
+  if [[ -z "$rules" ]] || ! printf '%s' "$rules" >"$cfg"; then scan_failed "$cfg"; fi
   if [[ -n "$scan_root" ]]; then
     local candidate parts="" esc base base_esc i
     hpp::_root_candidates "$scan_root"
@@ -55,14 +57,10 @@ gl_write_config() {
     >"$CHECKS_TMP/gl.tmpl" || scan_failed .
   mkdir -p "$CHECKS_TMP/gl-empty" || scan_failed .
   : >"$CHECKS_TMP/gl-empty-attr" || scan_failed .
-  local gl_d
-  local -a gl_dirs=()
-  while IFS= read -r gl_d; do
-    gl_dirs+=("$gl_d")
-  done < <(git rev-parse --path-format=absolute --git-dir --git-common-dir 2>/dev/null)
-  ((${#gl_dirs[@]} >= 2)) || scan_failed .
-  gl_git_dir="${gl_dirs[0]}"
-  if [[ -s "${gl_dirs[1]}/info/attributes" ]] && grep -q '^[[:space:]]*[^#[:space:]]' "${gl_dirs[1]}/info/attributes" 2>/dev/null; then
+  checks_has_git_dirs || scan_failed .
+  gl_git_dir="${CHECKS_GIT_DIRS%%$'\n'*}"
+  local gl_common_dir="${CHECKS_GIT_DIRS#*$'\n'}"
+  if [[ -s "$gl_common_dir/info/attributes" ]] && grep -q '^[[:space:]]*[^#[:space:]]' "$gl_common_dir/info/attributes" 2>/dev/null; then
     return 1
   fi
   gl_index_file="${GIT_INDEX_FILE:-}"
@@ -79,13 +77,14 @@ gl_write_config() {
       *) gl_work_tree="$PWD/$gl_work_tree" ;;
     esac
   fi
+  gl_tmp_native="$CHECKS_TMP"
   if command -v cygpath >/dev/null 2>&1; then
-    gl_tmp_native="$(cygpath -m "$CHECKS_TMP")"
-    gl_git_dir="$(cygpath -m "$gl_git_dir")"
-    [[ -z "$gl_index_file" ]] || gl_index_file="$(cygpath -m "$gl_index_file")"
-    [[ -z "$gl_work_tree" ]] || gl_work_tree="$(cygpath -m "$gl_work_tree")"
-  else
-    gl_tmp_native="$CHECKS_TMP"
+    {
+      read -r gl_tmp_native
+      read -r gl_git_dir
+      [[ -z "$gl_index_file" ]] || read -r gl_index_file
+      [[ -z "$gl_work_tree" ]] || read -r gl_work_tree
+    } < <(cygpath -m "$gl_tmp_native" "$gl_git_dir" ${gl_index_file:+"$gl_index_file"} ${gl_work_tree:+"$gl_work_tree"})
   fi
   local attr_esc="${gl_tmp_native//\'/\'\\\'\'}/gl-empty-attr"
   gl_git_cfg="'color.ui=false' 'color.diff=false' 'diff.noprefix=false' 'diff.mnemonicPrefix=false' 'diff.srcPrefix=a/' 'diff.dstPrefix=b/' 'diff.relative=false' 'diff.external=' 'diff.suppressBlankEmpty=false' 'diff.submodule=short' 'log.abbrevCommit=false' 'log.showSignature=false' 'log.decorate=false' 'log.mailmap=false' 'log.follow=false' 'format.pretty=medium' 'core.attributesFile=${attr_esc}' 'attr.tree=${CHECKS_EMPTY_TREE}'"
@@ -147,13 +146,21 @@ gl_non_reindent_ranges() {
     END { flush() }'
   local -a st=("${PIPESTATUS[@]}")
   if ((st[0] != 0 && st[0] != 141)); then
-    checks_tool_failed git "${st[0]}" "checking reindented lines in $file"
-    printf 'guardrails: git exited %s while checking reindented lines in %s\n' "${st[0]}" "$file" >>"$scan_error"
+    checks_tool_failed git "${st[0]}" "checking reindented lines in $(shown_path "$file")"
+    printf 'guardrails: git exited %s while checking reindented lines in %s\n' "${st[0]}" "$(shown_path "$file")" >>"$scan_error"
   fi
   if ((st[1] != 0)); then
-    checks_tool_failed awk "${st[1]}" "checking reindented lines in $file"
-    printf 'guardrails: awk exited %s while checking reindented lines in %s\n' "${st[1]}" "$file" >>"$scan_error"
+    checks_tool_failed awk "${st[1]}" "checking reindented lines in $(shown_path "$file")"
+    printf 'guardrails: awk exited %s while checking reindented lines in %s\n' "${st[1]}" "$(shown_path "$file")" >>"$scan_error"
   fi
+}
+
+gl_finding_exempt() {
+  case "$1" in
+    secret-*) secret_exempt "$2" ;;
+    path-*) path_exempt "$2" ;;
+    *) return 1 ;;
+  esac
 }
 
 gl_line_in_ranges() {
@@ -172,9 +179,9 @@ gl_has_non_ascii() {
 
 gl_content_scan() {
   local result="$1"
-  local -a staged=() blobs=() sizes=() named=() commits=() tags=() fb_flags=() fb_keep_keys=() ren_keys=() ren_olds=()
+  local -a staged=() blobs=() old_blobs=() sizes=() commits=() tags=() fb_flags=() fb_keep_keys=() ren_keys=() ren_olds=()
   local rs=$'\x1e' us=$'\x1f' reg_ok_set=$'\x1e' fb_key_set=$'\x1e' skip_set=$'\x1e' commit_tags=" "
-  local meta rest f old_f tag="" commit="$scan_commit" k=0 i s st_code has_gl_work=0
+  local meta rest f old_f tag="" commit="$scan_commit" k=0 i s st_code readable=0 has_gl_work=0
 
   if ((${#scan_ids[@]})); then
     local ctag
@@ -184,6 +191,7 @@ gl_content_scan() {
     done
   fi
 
+  list_changes
   while IFS= read -r -d '' meta; do
     case "$meta" in
       :* | $'\n':*) meta="${meta#$'\n'}" ;;
@@ -215,12 +223,12 @@ gl_content_scan() {
         ;;
     esac
     rest="${rest#* }"
+    old_blobs+=("${rest%% *}")
     rest="${rest#* }"
     staged+=("$f")
     blobs+=("${rest%% *}")
     commits+=("$commit")
     tags+=("$tag")
-    named+=("$f${commit:+ (commit ${commit:0:12})}")
     if [[ -n "$old_f" ]]; then
       ren_keys+=("$commit$tab$f")
       ren_olds+=("$old_f")
@@ -229,8 +237,22 @@ gl_content_scan() {
       fb_flags+=(1)
     else
       fb_flags+=(0)
+      readable=1
     fi
-  done < <(scan_raw)
+  done <"$CHECKS_TMP/changes"
+
+  local gl_out="$CHECKS_TMP/gl.out" gl_err="$CHECKS_TMP/gl.err" gl_run=""
+  local -a gl_flags=(
+    --no-banner --redact --log-level error --ignore-gitleaks-allow --max-decode-depth 0
+    -i "$gl_tmp_native/gl-empty" --exit-code 99 -c "$gl_tmp_native/gitleaks.toml"
+    -f template --report-template "$gl_tmp_native/gl.tmpl"
+  )
+  : >"$gl_out"
+  : >"$gl_err"
+  if ((readable && ${#scan_ids[@]} == 0)); then
+    gl_run_gitleaks git --staged "${gl_flags[@]}" -r "$gl_tmp_native/gl.out" "$gl_tmp_native/gl-empty" >/dev/null 2>"$gl_err" &
+    gl_run=$!
+  fi
 
   if ((${#blobs[@]})); then
     while read -r s; do
@@ -244,8 +266,8 @@ gl_content_scan() {
     [[ "$s" =~ ^[0-9]+$ ]] || s=0
     f="${staged[i]}"
     commit="${commits[i]}"
-    if ((s > MAX_BYTES)); then
-      oversize_notice "${named[i]}"
+    if ((s > MAX_BYTES)) && ! oversize_readable "${old_blobs[i]}" "${blobs[i]}"; then
+      oversize_notice "$f" "$commit" "$OVERSIZE_REASON"
       skip_set+="$commit$tab$f$rs"
       continue
     fi
@@ -259,6 +281,7 @@ gl_content_scan() {
   done
 
   if ((${#ok_idx[@]} == 0)); then
+    [[ -z "$gl_run" ]] || wait "$gl_run"
     : >"$result"
     return 0
   fi
@@ -308,20 +331,13 @@ gl_content_scan() {
     fi
   done
 
-  local gl_out="$CHECKS_TMP/gl.out" gl_err="$CHECKS_TMP/gl.err"
+  local gl_rc=0
+  [[ -z "$gl_run" ]] || wait "$gl_run" || gl_rc=$?
   local raw_findings="$CHECKS_TMP/gl-findings" fb_findings="$CHECKS_TMP/fb-findings"
   : >"$raw_findings"
   : >"$fb_findings"
 
   if ((has_gl_work)); then
-    local gl_rc=0
-    local -a gl_flags=(
-      --no-banner --log-level error --ignore-gitleaks-allow --max-decode-depth 0
-      -i "$gl_tmp_native/gl-empty" --exit-code 99 -c "$gl_tmp_native/gitleaks.toml"
-      -f template --report-template "$gl_tmp_native/gl.tmpl"
-    )
-    : >"$gl_out"
-    : >"$gl_err"
     if ((${#scan_ids[@]})); then
       local gl_off=0 gl_chunk_rc
       local -a gl_batch=()
@@ -341,9 +357,6 @@ gl_content_scan() {
         fi
         gl_off=$((gl_off + 100))
       done
-    else
-      gl_run_gitleaks git --staged "${gl_flags[@]}" -r "$gl_tmp_native/gl.out" "$gl_tmp_native/gl-empty" \
-        >/dev/null 2>"$gl_err" || gl_rc=$?
     fi
 
     if ((gl_rc != 0 && gl_rc != 99)); then
@@ -353,9 +366,10 @@ gl_content_scan() {
       local -a rc_keys=() rc_vals=()
       local gl_buckets="$CHECKS_TMP/gl-buckets"
       : >"$gl_buckets"
-      local rec gc grid gdesc gline gfile gkey gkind gtag rc_hit rc_i ren_old ren_i
+      local rec gc grid gdesc gline gfile gkey gkind gtag rc_hit rc_i ren_old ren_i exempt_head="" exempt_tail=""
       while IFS= read -r -d '' rec; do
         [[ -n "$rec" ]] || continue
+        [[ -z "$exempt_head" || "$rec" != "$exempt_head"*"$exempt_tail" ]] || continue
         gc="${rec%%"$us"*}"
         rec="${rec#*"$us"}"
         grid="${rec%%"$us"*}"
@@ -371,7 +385,7 @@ gl_content_scan() {
           if [[ "$commit_tags" != *" $gc="* ]]; then
             case "$grid" in
               secret-* | path-*)
-                printf 'guardrails: unattributable gitleaks finding for %s (%s)\n' "$gfile" "$grid" >>"$scan_error"
+                printf 'guardrails: unattributable gitleaks finding for %s (%s)\n' "$(shown_path "$gfile")" "$grid" >>"$scan_error"
                 ;;
               *) ;;
             esac
@@ -385,19 +399,21 @@ gl_content_scan() {
         if [[ "$reg_ok_set" != *"$rs$gkey$rs"* ]]; then
           case "$grid" in
             secret-* | path-*)
-              printf 'guardrails: unattributable gitleaks finding for %s (%s)\n' "$gfile" "$grid" >>"$scan_error"
+              printf 'guardrails: unattributable gitleaks finding for %s (%s)\n' "$(shown_path "$gfile")" "$grid" >>"$scan_error"
               ;;
             *) ;;
           esac
           continue
         fi
+        if gl_finding_exempt "$grid" "$gfile"; then
+          exempt_head="$gc$us$grid$us" exempt_tail="$us$gfile"
+          continue
+        fi
         case "$grid" in
           secret-*)
-            secret_exempt "$gfile" && continue
             gkind=0
             ;;
           path-*)
-            path_exempt "$gfile" && continue
             rc_hit=-1
             for ((rc_i = 0; rc_i < ${#rc_keys[@]}; rc_i++)); do
               if [[ "${rc_keys[rc_i]}" == "$gkey" ]]; then

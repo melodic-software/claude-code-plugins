@@ -6,7 +6,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 EXTRACT="$SCRIPT_DIR/extract-breadcrumbs.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 if ! command -v jq >/dev/null 2>&1; then
@@ -156,9 +156,7 @@ STRADDLE_DIR="$TEST_TMPDIR/straddle"
 mkdir -p "$STRADDLE_DIR"
 {
   printf '# Straddle\n\n'
-  # shellcheck disable=SC2016 # fixture text lifted verbatim from the corpus
   printf '  synced set (verified against the `chore: sync standards components` history on 2026-07-30), so\n\n'
-  # shellcheck disable=SC2016 # same literal fixture text, date shifted past the window.
   printf '  synced set (verified against the `chore: sync standards componentsxxxx` history on 2026-07-30), so\n'
 } >"$STRADDLE_DIR/straddle.md"
 
@@ -318,5 +316,22 @@ PATH="$SHIM_DIR:$PATH" bash "$EXTRACT" --files "$DIR_A/notes.md" "$DIR_B/sibling
   "$STRADDLE_DIR/straddle.md" "$MAY_DIR/modal-may.md" >/dev/null 2>&1
 assert_eq "four directory groups are extracted in a single awk pass" \
   "$(wc -l <"$TEST_TMPDIR/awk-calls" | tr -d ' ')" "1"
+
+CONTROL_DIR="$TEST_TMPDIR/"$'control\x01dir'
+mkdir -p "$CONTROL_DIR"
+printf '%s\n' 'Verified 2020-01-01 against the page.' >"$CONTROL_DIR/a=b.md"
+assert_eq "a file name shaped like an awk assignment is read and reported as given" \
+  "$(cd "$CONTROL_DIR" && bash "$EXTRACT" --files a=b.md | jq -c '[.directories[0].files[0].file, .counts.stamp_lines]')" '["a=b.md",1]'
+assert_eq "the same file given in several spellings is reported as given each time" \
+  "$(cd "$CONTROL_DIR" && bash "$EXTRACT" --files ./a=b.md .//.//a=b.md .//a=b.md a=b.md | jq -c '[.directories[].files[].file]')" \
+  '["./a=b.md",".//a=b.md","a=b.md",".//.//a=b.md"]'
+assert_eq "a control character in a directory name is escaped, not replaced" \
+  "$(bash "$EXTRACT" --dir "$CONTROL_DIR" | jq -c '.directories[0].dir | endswith("/control\u0001dir")')" "true"
+
+PARTIAL="$TEST_TMPDIR/partial"
+mkdir -p "$PARTIAL"
+cp "$SCRIPT_DIR/lib.sh" "$EXTRACT" "$PARTIAL/"
+bash "$PARTIAL/extract-breadcrumbs.sh" --dir "$DIR_A" >/dev/null 2>&1
+assert_eq "a copy without its awk program refuses to report" "$?" "2"
 
 finish

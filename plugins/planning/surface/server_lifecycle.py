@@ -1,5 +1,3 @@
-"""Server, lease, and browser lifecycle commands for the planning interview surface."""
-
 from __future__ import annotations
 
 import contextlib
@@ -15,14 +13,12 @@ import webbrowser
 from pathlib import Path
 from typing import Any, cast
 
-HERE = Path(__file__).resolve().parent
-sys.dont_write_bytecode = True
-if str(HERE) not in sys.path:
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import interview_server as _server  # noqa: E402
-import session_bridge as _bridge  # noqa: E402
-from round_store import (  # noqa: E402
+import interview_server as _server
+import session_bridge as _bridge
+from round_store import (
     EXIT_MISSING_PREREQUISITE,
     EXIT_SERVER_DID_NOT_START,
     FINISH_SECONDS,
@@ -69,7 +65,7 @@ def open_browser(url: str, cmd: str | list[str] | None) -> None:
             sys.exit("browserCommand must be a program or a list of strings")
         args = [str(x) for x in cast(list[str], argv)]
         try:
-            subprocess.Popen(  # noqa: S603
+            subprocess.Popen(  # noqa: S603  # false-positive: no shell, and the user's browserCommand setting names the program
                 [*args, url],
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
@@ -211,7 +207,6 @@ def finish_on_stop(d: Path) -> None:
 
 
 def cmd_stop(d: Path, _a: Any) -> None:
-    """Kill the recorded PID only when its port answers with that PID; otherwise just clear the files."""
     if not d.is_dir():
         print("not running")
         return
@@ -237,10 +232,6 @@ def end_server(d: Path, s: dict[str, Any], watcher: int | None) -> None:
 
 
 def cmd_lease(d: Path, a: Any) -> None:
-    """Print the watcher holding the lease, or `no lease`; --release clears it first.
-
-    --takeover clears it, then runs watch.sh in its place, so the old holder exits as handed over
-    and this session watches."""
     s: dict[str, Any] | None = bridge.read_session(d, NAME)
     if not (s and bridge.running(d, s)):
         sys.exit("not running")
@@ -252,8 +243,8 @@ def cmd_lease(d: Path, a: Any) -> None:
         bash = shutil.which("bash") or "bash"
         cmd = [bash, str(HERE / "watch.sh"), str(d)]
         if os.name == "posix":
-            os.execvp(cmd[0], cmd)  # noqa: S606
-        rc = subprocess.call(cmd)  # noqa: S603
+            os.execvp(cmd[0], cmd)  # noqa: S606  # false-positive: no shell is the safe form, and cmd is this plugin's own watch.sh
+        rc = subprocess.call(cmd)  # noqa: S603  # false-positive: no shell, and cmd is this plugin's own watch.sh
         sys.exit(128 - rc if rc < 0 else rc)
     lease: dict[str, Any] | None = bridge.watcher_lease(d, NAME)
     if a.json:

@@ -173,32 +173,7 @@ surface_of() {
 }
 
 line_context() {
-  LC_ALL=C awk -v want="$2" '
-    { sub(/\r$/, "") }
-    NR == want {
-      path = ""
-      for (i = 1; i <= 6; i++) if (i in stack) path = path (path == "" ? "" : "\037") stack[i]
-      print $0
-      print (infence ? 1 : 0)
-      print path
-      found = 1
-      exit
-    }
-    NR == 1 && /^---[[:space:]]*$/ { infm = 1; next }
-    infm { if (/^---[[:space:]]*$/) infm = 0; next }
-    # Block HTML comments outside a fence do not affect anchors, so a
-    # heading-shaped line inside one never enters the path.
-    incomment { if (/-->/) incomment = 0; next }
-    !infence && /^[ \t]*<!--/ && !/-->/ { incomment = 1; next }
-    /^[ \t]*(```|~~~)/ { infence = !infence; next }
-    !infence && /^#{1,6}[ \t]/ {
-      level = match($0, /[^#]/) - 1
-      for (i = level; i <= 6; i++) delete stack[i]
-      h = $0
-      sub(/[ \t]+$/, "", h)
-      stack[level] = h
-    }
-  ' "$1"
+  LC_ALL=C awk -v want="$2" -f "$SCRIPT_DIR/line-context.awk" -- "$1"
 }
 
 json_str() {
@@ -233,6 +208,10 @@ site_of() {
   esac
   if [[ "$surface" == *"="* ]]; then
     printf '!surface-contains-equals-sign'
+    return
+  fi
+  if [[ "$surface" == *[[:cntrl:]]* ]]; then
+    printf '!surface-contains-control-character'
     return
   fi
   ctx="$(line_context "$path" "$lno")"

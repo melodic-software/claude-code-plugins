@@ -1,23 +1,3 @@
-"""Per-run metrics from a `claude -p --output-format stream-json --verbose` stream.
-
-Input is the harness's stamped stream: one dict per stream line, {"t": seconds
-since the run started, "msg": the parsed stream object}. Field names follow the
-Agent SDK message types (https://code.claude.com/docs/en/agent-sdk/typescript.md):
-`system/init`, `result` (with `modelUsage`), `system/task_started`,
-`system/task_updated`, `system/task_notification`, and `rate_limit_event`.
-
-Lead-agent wait (the README defines it):
-
-- foreground wait: a lead Agent call whose subagent is not backgrounded; it
-  lasts from the lead's `tool_use` to the matching `tool_result`.
-- background wait: a lead `result` sent while a depth-1 background subagent is
-  still open; it lasts until the lead's next turn starts.
-
-`modelUsage` and `total_cost_usd` are cumulative, so they come from the last
-result; `num_turns` and `duration_ms` are per turn, so they are summed (both
-observed on Claude Code 2.1.347).
-"""
-
 from __future__ import annotations
 
 import importlib.util
@@ -48,6 +28,7 @@ USAGE_FIELDS = (
     ("cache_read_input_tokens", "cacheReadInputTokens"),
     ("cache_creation_input_tokens", "cacheCreationInputTokens"),
 )
+# Message types: https://code.claude.com/docs/en/agent-sdk/typescript
 TASK_ENDED = ("completed", "failed", "killed")
 
 
@@ -115,8 +96,6 @@ def summarize_init(msg: Json | None) -> Json:
 
 
 def _utilization(info: Json) -> dict[str, float]:
-    """{window: fraction used}. The CLI nests windows under unifiedWindows; the SDK
-    type documents a top-level utilization, read under rateLimitType."""
     windows = _obj(info.get("unifiedWindows"))
     if windows:
         found: dict[str, float] = {}
@@ -132,7 +111,6 @@ def _utilization(info: Json) -> dict[str, float]:
 
 
 def _turn_sum(results: list[Json], key: str) -> float | None:
-    """Sum a per-turn result field; -p sends one result per lead turn."""
     values = [v for v in (_num(r.get(key)) for r in results) if v is not None]
     if not values:
         return None
@@ -191,8 +169,6 @@ def _lead_results(
 def _foreground_waits(
     events: list[Json], started_by_tool: dict[str, Json]
 ) -> list[tuple[int, bool]]:
-    """[(ms, closed)] per stretch the lead is blocked on foreground Agent calls; calls that
-    overlap (a parallel fan-out) are one wait of their combined span, not one per call."""
     calls = _lead_agent_calls(events)
     results = _lead_results(events, calls)
     end = float(events[-1]["t"]) if events else 0.0
@@ -238,8 +214,6 @@ class _BackgroundTracker:
 
 
 def _starts_turn(msg: Json, kind: str, inits: int, result_seen: bool) -> bool:
-    """A new lead turn: a later init (how -p opens a follow-up turn), a task-notification
-    message to the lead, or lead output after a result."""
     if kind == "system/init":
         return inits > 0
     if not _is_lead(msg):
@@ -250,9 +224,6 @@ def _starts_turn(msg: Json, kind: str, inits: int, result_seen: bool) -> bool:
 
 
 def _background_waits(events: list[Json]) -> list[tuple[int, bool]]:
-    """[(ms, closed)]: the lead's turn ended while a depth-1 background subagent was open,
-    lasting until the lead's next turn starts. A turn ends at the lead's last assistant
-    message; -p can emit that turn's result only after the follow-up turn."""
     tracker = _BackgroundTracker()
     waits: list[tuple[int, bool]] = []
     turn_end: float | None = None
@@ -348,7 +319,6 @@ class _Tally:
 
 
 def summarize(events: list[Json], latency_s: float | None = None) -> Json:
-    """Metrics for one run. events: [{"t": seconds, "msg": dict}] in arrival order."""
     tally = _Tally()
     for event in events:
         tally.add(_obj(event["msg"]))

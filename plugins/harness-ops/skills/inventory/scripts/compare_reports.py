@@ -1,27 +1,8 @@
 #!/usr/bin/env python3
-"""Diff two inventory JSON reports and classify every changed value.
-
-Compares two hosts, or one host before and after an update.
-
-Classes, per changed leaf (a JSON pointer, RFC 6901):
-
-  value->value     a value became a different value
-  added / removed  the key or list item exists on one side only
-
-Run metadata is ignored: `/host`, and a docs page's cache fields (`age_seconds`,
-`stale`, `reason`, `file`) and row count (`rows`) anywhere under `/sources`, and the
-`advisories` under `/integrity`, which name a page served stale. A name gained or lost
-shows in its lane. A lane's `status` and `problems` are compared.
-
-Allow file: a JSON list of {"pointer": "/a/b", "reason": "..."}. An entry
-allows a value->value change at that pointer or under it.
-
-Exit: 0 no disallowed change, 1 a disallowed value->value change, 2 usage or
-input error.
-
-Run: python3 compare_reports.py first.json second.json [--allow allow.json] [--json]
-"""
-
+# Exit codes:
+#   0  no disallowed change
+#   1  a disallowed value->value change
+#   2  usage or input error
 from __future__ import annotations
 
 import argparse
@@ -103,16 +84,13 @@ def _change(pointer: str, old: Any, new: Any) -> dict:
 
 
 def _covers(allowed: str, pointer: str) -> bool:
-    # RFC 6901: `/a/` names the empty-key child of `/a`, and `/` is not the
-    # whole document, so the entry is matched as written.
+    # https://www.rfc-editor.org/rfc/rfc6901#section-5
     return pointer == allowed or pointer.startswith(allowed + "/")
 
 
 def compare(
     old: Any, new: Any, allow: list[dict[str, Any]] | None = None
 ) -> dict[str, Any]:
-    """The classified changes from `old` to `new`, with `failed` set when a
-    value->value change is not covered by `allow`."""
     changes: list[dict] = []
     _diff(old, new, "", changes)
     allow = allow or []

@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034  # shared fixtures and helpers read by morning-brief-{a,b,c}.test.sh
+# shellcheck disable=SC2034 # outside-limit: only the test files that source this file read these fixtures
 
 set -uo pipefail
 unset GITHUB_ACTIONS "${!GHX_@}"

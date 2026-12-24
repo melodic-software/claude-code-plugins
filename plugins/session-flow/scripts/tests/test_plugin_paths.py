@@ -9,14 +9,28 @@ from pathlib import Path
 
 import pytest
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import plugin_paths
+
 for _git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
     os.environ.pop(_git_var, None)
 os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 del _git_var
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import plugin_paths  # noqa: E402
+
+def init_repo(repo: Path) -> None:
+    subprocess.run(
+        [
+            shutil.which("git") or "git",
+            "-c",
+            "init.defaultBranch=main",
+            "init",
+            "-q",
+            str(repo),
+        ],
+        check=True,
+    )
 
 
 def test_data_root_accepts_only_session_flow_segments(tmp_path):
@@ -115,17 +129,7 @@ def test_git_toplevel_and_default_memory_dir(tmp_path):
     repo = tmp_path / "repo"
     sub = repo / "a" / "b"
     sub.mkdir(parents=True)
-    subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-        [
-            shutil.which("git") or "git",
-            "-c",
-            "init.defaultBranch=main",
-            "init",
-            "-q",
-            str(repo),
-        ],
-        check=True,
-    )
+    init_repo(repo)
     assert plugin_paths.git_toplevel(sub) == repo.resolve()
     assert plugin_paths.git_toplevel(sub / "nonexistent" / "leaf") == repo.resolve()
     assert plugin_paths.default_memory_dir(sub, {}, None) == Path(".work")
@@ -156,17 +160,7 @@ def test_is_self_ignored_accepts_star_and_doublestar(tmp_path):
 def test_validate_memory_root_rejects_repo_root_and_unguarded_outside_root(tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()
-    subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-        [
-            shutil.which("git") or "git",
-            "-c",
-            "init.defaultBranch=main",
-            "init",
-            "-q",
-            str(repo),
-        ],
-        check=True,
-    )
+    init_repo(repo)
     with pytest.raises(ValueError, match="repository root"):
         plugin_paths.validate_memory_root(repo, repo)
 

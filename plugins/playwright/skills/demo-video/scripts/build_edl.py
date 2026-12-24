@@ -1,36 +1,4 @@
-"""Stage 2 of the demo-video pipeline: turn a capture (record.mjs's timeline.json) and a script
-(captions, outcomes, narration text) into edl.json, the edit-decision list produce.py renders.
-Every editing choice (retiming, holds, cuts, camera keyframes, caption text and placement, audio
-placement) lands in the EDL as data, and the plan refuses to write an EDL that breaks a rule.
-
-Camera rules (produced style):
-  - each action is framed on its semantic block with safe-margin headroom; every frame edge that
-    is not the page boundary lies in a gutter (no text line or block crosses it), and one caption
-    anchor (primary, else the one fixed fallback) is empty page;
-  - every zoom change is an eased move inside the motion limits (defaults.json "motion");
-  - a navigating step (a click, or typing that submits) eases back to 1.0x and the camera is still
-    across the hard cut; on the landed page it pushes in on the next action or the content;
-  - no move crosses an in-page change quality control counts as a page cut (a modal opening on a click): the
-    typing shot's move starts once the modal's first settled capture is shown;
-  - a still stretch longer than the quality control limit gets a slow gutter-snapped push-in.
-Other rules: nothing between a navigating click (or the end of a navigating step's typing) and the
-settled page reaches the output, nor any logged loading state; no transition other than the title
-dip (no crossfades).
-
-Narration (--audio-dir DIR): per caption one clip, DIR/<step>[.outcome|.results]/narration.wav with
-its words.json (the /speech:narrate output layout) or DIR/<step>[...].wav|.m4a. Leading silence is
-trimmed to the first word. A step's cursor travel or hold stretches until its clips fit.
-
-A replay that marks a component (demo.crop) gets a frame shaped by that component instead of the page: the crop
-stays fixed, and the title, camera and captions are off, since the component fills the frame.
-
-A step slowed for capture (demo.click with animate) plays its recorded motion back at real speed; a step recorded
-frame by frame (demo.animate) plays one captured frame per output frame.
-
-usage: build_edl.py CAPTURE_DIR SCRIPT.json OUT_EDL.json [--audio-dir DIR] [--style produced|plain]
-                    [--layers title=on,camera=off,...] [--output-scale N] [--config FILE] [--font FILE]
-exit: 0 written, 1 the plan breaks a rule (each broken rule printed)
-"""
+"""Stage 2 of the demo-video pipeline: turn a capture and a script into edl.json, the edit plan produce.py renders."""
 
 import argparse
 import bisect
@@ -77,13 +45,12 @@ from edl_focus import (
     contains,
     parse_layers,
 )
-from edl_segments import PlanOptions, SegmentPlan
+from edl_segments import PlanOptions, SegmentPlan, forbidden_windows
 from edl_steps import Replay
 from edl_timeline import OutputTimeline, load_clips
 
 
 def counts(integ: Any, box: tuple[Any, Any, Any, Any], size: tuple[int, int]) -> Any:
-    """Vectorized area counts on an integral image; x*/y* broadcast to one shape."""
     x0, y0, x1, y1 = box
     width, height = size
     x0 = np.clip(np.floor(x0), 0, width).astype(int)
@@ -96,7 +63,6 @@ def counts(integ: Any, box: tuple[Any, Any, Any, Any], size: tuple[int, int]) ->
 def move_seconds(
     origin: Any, z: float, grid: tuple[Any, Any], size: tuple[int, int], motion: Any
 ) -> Any:
-    """move_duration from `origin` to every candidate rect (zoom z, top-left gx, gy), vectorized."""
     gx, gy = grid
     width, height = size
     z0 = width / origin[2]
@@ -132,12 +98,6 @@ def move_seconds(
 
 
 def focus_rect(page: FocusPage, req: FocusRequest):
-    """The shot for a block: highest zoom in zrange (aspect width:height) that holds the block with safe-margin
-    headroom on every edge that is not the page boundary, puts every other edge in a gutter, leaves a
-    caption anchor (primary first, else the fallback) on empty page, and, with `budget`, is reachable
-    from `origin` in that many seconds inside the motion limits. Among those, the one nearest the
-    preferred center (block center pulled halfway toward the target, or `prefer`).
-    Returns (rect, zoom, anchor) or (None, 1.0, None)."""
     ink, (width, height), cfg, pill_w = page.ink, page.size, page.cfg, page.pill_w
     block, target, zrange = req.block, req.target, req.zrange
     prefer, origin, budget, exit_budget = (
@@ -271,6 +231,7 @@ class _EdlContext:
     replay: Replay
     steps: list[dict[str, Any]] = field(default_factory=list)
     content_masks: list[dict[str, Any]] = field(default_factory=list)
+    forbidden: list[tuple[float, float]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self.captures = first_captures(self.cap, self.frames)
@@ -280,13 +241,14 @@ class _EdlContext:
         return Ink(path, self.width, self.height, self.cfg["camera"]["word_gap"], mask)
 
     def ink_at(self, t: float, mask: Any) -> Ink:
-        """The content of the capture at source time `t`; shared, so never change it."""
         return self._ink(self.capture_at(t), tuple(mask) if mask else None)
+
+    def ink_shown(self, t: float, mask: Any) -> Ink:
+        return self._ink(self.shown_at(t), tuple(mask) if mask else None)
 
     def shot_near(
         self, ink: Ink, pill_w: int, zrange: tuple[float, float], center: Any
     ) -> list[float] | None:
-        """The shot in `zrange` closest to `center`, framing no particular block."""
         page = FocusPage(
             ink=ink, size=(self.width, self.height), cfg=self.cfg, pill_w=pill_w
         )
@@ -298,6 +260,9 @@ class _EdlContext:
 
     def capture_at(self, t: float) -> Path:
         return self.captures[max(0, bisect.bisect_right(self.ftimes, t) - 1)]
+
+    def shown_at(self, t: float) -> Path:
+        return self.captures[capture_index(self.ftimes, self.forbidden, t)]
 
     def mask_at(self, t: float) -> Any:
         return next(
@@ -407,8 +372,6 @@ def _validate_steps(ctx: _EdlContext, crop: Any) -> list[dict[str, Any]]:
 
 
 def _modal_settled(ctx: _EdlContext, stp: dict[str, Any], change_min: float) -> Any:
-    """Source time of the first capture after the click from which the page matches the one typing
-    starts on, or None when the click changes nothing quality control would count."""
     ck_t, typ_t = stp["ck"]["t"], stp["typ"]["t"]
     ref = ctx.capture_at(typ_t)
     win = [f["t"] for f in ctx.frames if ck_t < f["t"] <= typ_t]
@@ -470,8 +433,8 @@ def _plan_click_shot(
         [
             (ctx.capture_at(ck["t"]), ctx.mask_at(ck["t"])),
             *(
-                (path, ctx.mask_at(t))
-                for t, path in zip(ctx.ftimes, ctx.captures, strict=True)
+                (ctx.shown_at(t), ctx.mask_at(t))
+                for t in ctx.ftimes
                 if ck["t"] < t <= t_end
             ),
         ],
@@ -525,11 +488,10 @@ def _plan_type_shot(
     typ, st, mask = stp["typ"], stp["st"], stp["type_mask"]
     if stp["navigates"]:
         res_box = mask or typ["box"]
-        t_ink = ctx.replay.first(stp["id"], "typed")["t"]
+        ink_r = ctx.ink_at(ctx.replay.first(stp["id"], "typed")["t"], mask)
     else:
         res_box = mask or st.get("box") or typ.get("modal") or typ["box"]
-        t_ink = st["t"]
-    ink_r = ctx.ink_at(t_ink, mask)
+        ink_r = ctx.ink_shown(st["t"], mask)
     r = focus_rect(
         FocusPage(ink=ink_r, size=(ctx.width, ctx.height), cfg=ctx.cfg, pill_w=pw),
         FocusRequest(
@@ -541,7 +503,7 @@ def _plan_type_shot(
             exit_budget=1.0 if stp["navigates"] else None,
         ),
     )[0]
-    stp["type_rect"] = r
+    stp["type_rect"], stp["type_ink"] = r, ink_r
     stp["type_move"] = move_duration(cur, r, 0.0, ctx.width, mot_cfg) if r else 0.0
     return r or cur
 
@@ -553,7 +515,7 @@ def _plan_land_shot(
     nxt = ctx.steps[k + 1] if k + 1 < len(ctx.steps) else None
     if not ctx.layers["camera"]:
         return ctx.full
-    ink_l = ctx.ink_at(stp["st"]["t"], None)
+    ink_l = ctx.ink_shown(stp["st"]["t"], None)
     lpw = max(pw, pill_width(nxt["caption"], ctx.cfg, ctx.args.font)) if nxt else pw
     land_page = FocusPage(
         ink=ink_l, size=(ctx.width, ctx.height), cfg=ctx.cfg, pill_w=lpw
@@ -576,7 +538,7 @@ def _plan_land_shot(
             budget=1.0,
         )
     r = focus_rect(land_page, req)[0]
-    stp["land_rect"] = r
+    stp["land_rect"], stp["land_ink"] = r, ink_l
     return r or ctx.full
 
 
@@ -627,21 +589,21 @@ def _find_state_cuts(
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("capture")
     ap.add_argument("script")
     ap.add_argument("out")
-    ap.add_argument("--audio-dir")
+    ap.add_argument("--audio-dir", help="folder with one narration clip per step")
     ap.add_argument("--style", choices=sorted(STYLE_OFF), default="produced")
-    ap.add_argument("--layers", default="")
+    ap.add_argument("--layers", default="", help="title=on,camera=off,...")
     ap.add_argument(
         "--output-scale",
         type=int,
         default=1,
         help="output px per page px: 2 renders a 1920x1080 page at 3840x2160 (default 1)",
     )
-    ap.add_argument("--config")
-    ap.add_argument("--font")
+    ap.add_argument("--config", help="JSON file that overrides values of defaults.json")
+    ap.add_argument("--font", help="font file for the title and captions")
     a = ap.parse_args(argv)
     cfg = load_config(a.config)
     p_cfg, cam_cfg, mot_cfg, cap_cfg = (
@@ -677,6 +639,7 @@ def main(argv=None):
     end_t = next(e["t"] for e in ev if e["name"] == "end")
     moves = [e for e in ev if e["name"] == "move"]
     ctx.steps = _validate_steps(ctx, crop)
+    ctx.forbidden = forbidden_windows(ctx.replay, ctx.steps)
     ctx.content_masks = _build_content_masks(ctx, end_t)
     _plan_all_step_shots(ctx)
 

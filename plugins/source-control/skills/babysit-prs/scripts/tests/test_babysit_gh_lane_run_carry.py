@@ -38,7 +38,7 @@ FIXTURE = HERE / "fixtures" / "lane_runs" / "run_and_latest_attempt.json"
 CARRY = (
     pathlib.Path(__file__).resolve().parents[6]
     / ".github/scripts/pr-merge/carry-run-cache.mjs"
-)
+).resolve()
 REPO = "melodic-software/claude-code-plugins"
 LANES = [
     (".github/workflows/pr-review-hosted.yml", ("pr-review / claude-review-status",))
@@ -51,7 +51,7 @@ def carry(source: pathlib.Path, target: pathlib.Path) -> None:
     (the carry path is currently unused by workflows)."""
     node = shutil.which("node")
     assert node is not None
-    subprocess.run(  # noqa: S603 -- test runs trusted carry-run-cache script via resolved node
+    subprocess.run(
         [node, str(CARRY)],
         env={
             **{k: os.environ[k] for k in ("PATH", "SYSTEMROOT") if k in os.environ},
@@ -64,11 +64,12 @@ def carry(source: pathlib.Path, target: pathlib.Path) -> None:
     )
 
 
-class LaneRunCarryTests(unittest.TestCase):
+class LaneRunCase(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.dir = pathlib.Path(tmp.name)
+        self.extra_answers: dict[str, Any] = {}
         recorded = json.loads(FIXTURE.read_text(encoding="utf-8"))
         self.run = {**recorded["run"], "head_commit": {"tree_id": TREE}}
         sha = self.run["head_sha"]
@@ -121,6 +122,7 @@ class LaneRunCarryTests(unittest.TestCase):
             base: run,
             f"{base}/attempts/1/jobs?per_page=100": [{"jobs": self.jobs}],
             f"repos/{REPO}/check-runs/22/annotations?per_page=100": [self.annotations],
+            **self.extra_answers,
         }
 
     def collect(
@@ -175,6 +177,8 @@ class LaneRunCarryTests(unittest.TestCase):
         carry(first, carried)
         return carried
 
+
+class LaneRunCarryTests(LaneRunCase):
     def test_a_warm_carry_reads_only_the_listing(self) -> None:
         _, cold = self.collect(self.dir / "cold.json")
         self.assertEqual(len(cold), 4)
@@ -210,9 +214,7 @@ class LaneRunCarryTests(unittest.TestCase):
     def test_an_unreadable_or_forged_carry_is_read_fresh(self) -> None:
         cold, _ = self.collect(None)
         sha = self.run["head_sha"]
-        key = gh.lane_run_key(REPO, self.run["id"], 1, "claude-review-status")
         good = gh.lane_run_value(self.run, cold[0]["attempts"])
-        at = "2026-10-28T00:00:00+00:00"
         broken = {
             "not json": "{",
             "not an object": "[]",
@@ -233,12 +235,11 @@ class LaneRunCarryTests(unittest.TestCase):
         for label, value in broken.items():
             for section in (gh.LANE_RUN_SECTION, gh.CARRIED_LANE_RUN_SECTION):
                 with self.subTest(label, section=section):
-                    path = self.dir / "forged.json"
                     if isinstance(value, str):
+                        path = self.dir / "forged.json"
                         path.write_text(value, encoding="utf-8")
                     else:
-                        entry = {"at": at, "value": value}
-                        path.write_text(json.dumps({section: {key: entry}}))
+                        path = self.saved(section, value)
                     runs, reads = self.collect(path)
                     self.assertEqual(len(reads), 4)
                     self.assertEqual(self.decide(runs, sha), self.decide(cold, sha))
@@ -289,19 +290,17 @@ class LaneRunCarryTests(unittest.TestCase):
                     self.assertEqual(self.decide(runs, sha), self.decide(cold, sha))
 
 
-class HeldLegAnnotationTests(unittest.TestCase):
+class HeldLegAnnotationTests(LaneRunCase):
     """`collect_lane_runs` reads a held leg's annotations, which
     `babysit_review_evidence._rate_held` binds a re-run on."""
 
     def setUp(self) -> None:
         import test_babysit_review_evidence as suite
 
-        self.carry = LaneRunCarryTests("test_a_warm_carry_reads_only_the_listing")
-        self.carry.setUp()
-        self.addCleanup(self.carry.doCleanups)
-        run = self.carry.run
+        super().setUp()
+        run = self.run
         sha = run["head_sha"]
-        self.carry.annotations = [
+        self.annotations = [
             {
                 "annotation_level": "notice",
                 "title": "",
@@ -317,8 +316,8 @@ class HeldLegAnnotationTests(unittest.TestCase):
     def with_leg(self, review: str) -> str:
         """Adds the Review Subscription leg, its `Claude review` step ended
         `review`, and answers its annotations read; returns that read's path."""
-        run = self.carry.run
-        self.carry.jobs.append(
+        run = self.run
+        self.jobs.append(
             {
                 "id": 23,
                 "name": "pr-review / Review Subscription",
@@ -330,8 +329,7 @@ class HeldLegAnnotationTests(unittest.TestCase):
             }
         )
         path = f"repos/{REPO}/check-runs/23/annotations?per_page=100"
-        answers = self.carry.answers
-        self.carry.answers = lambda r: {**answers(r), path: [self.leg_notes]}
+        self.extra_answers = {path: [self.leg_notes]}
         return path
 
     def first_attempt(self, runs: list[dict[str, Any]]) -> dict[str, Any]:
@@ -342,7 +340,7 @@ class HeldLegAnnotationTests(unittest.TestCase):
 
     def test_a_held_leg_s_annotations_are_read_and_bind_its_rerun(self) -> None:
         path = self.with_leg("skipped")
-        runs, reads = self.carry.collect(None)
+        runs, reads = self.collect(None)
         self.assertIn(path, reads, "the held leg's annotations are read")
         self.assertEqual(
             [a["message"] for a in self.leg(runs)["annotations"]],
@@ -350,20 +348,20 @@ class HeldLegAnnotationTests(unittest.TestCase):
         )
         self.assertTrue(
             review_evidence._rate_held(
-                "claude-review", self.carry.run["id"], self.first_attempt(runs)
+                "claude-review", self.run["id"], self.first_attempt(runs)
             ),
             "_rate_held reads the leg annotations collect_lane_runs attached",
         )
 
     def test_a_leg_whose_review_ran_is_not_read(self) -> None:
         path = self.with_leg("success")
-        runs, reads = self.carry.collect(None)
+        runs, reads = self.collect(None)
         self.assertNotIn(path, reads)
         self.assertNotIn("annotations", self.leg(runs))
 
     def test_a_warm_carry_keeps_the_held_leg_s_annotations(self) -> None:
         self.with_leg("skipped")
-        runs, reads = self.carry.collect(self.carry.warm())
+        runs, reads = self.collect(self.warm())
         self.assertEqual(len(reads), 1, "the carried v2 record is served")
         self.assertEqual(
             [a["message"] for a in self.leg(runs)["annotations"]],
@@ -371,7 +369,7 @@ class HeldLegAnnotationTests(unittest.TestCase):
         )
         self.assertTrue(
             review_evidence._rate_held(
-                "claude-review", self.carry.run["id"], self.first_attempt(runs)
+                "claude-review", self.run["id"], self.first_attempt(runs)
             )
         )
 

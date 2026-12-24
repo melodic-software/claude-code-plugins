@@ -3,17 +3,6 @@
 # test-scope: plugins/evals/evals/*
 # test-scope: plugins/evals/scripts/case_skills.py
 # test-scope: plugins/evals/scripts/case_covers.py .github/standards/tsconfig/tsconfig.json tsconfig.json
-"""Fixture suite for validate-cases.py.
-
-Every fixture is built in a temporary directory from the inline strings here, so
-no fixture tree is tracked: a tracked *.yaml has no test-selection mapping and a
-tracked prompt.md would be linted as prose. One test runs the validator against
-this repository's own pilot suite under plugins/evals/evals, which is the live
-fixture for the clean path.
-
-The suite is executed by validate-cases.test.sh, which run-plugin-tests.sh
-discovers. Run it directly with: python3 test_validate_cases.py
-"""
 
 import importlib.util
 import json
@@ -83,7 +72,7 @@ def plugin_manifest(directory, name):
 
 
 def run_validator(*args, env=None):
-    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,
@@ -92,8 +81,6 @@ def run_validator(*args, env=None):
 
 
 class ValidatorTestCase(unittest.TestCase):
-    """Builds one throwaway eval dir per test."""
-
     def setUp(self):
         self._tmp = tempfile.mkdtemp(prefix="validate-cases-")
         self.addCleanup(shutil.rmtree, self._tmp, True)
@@ -142,7 +129,6 @@ class ValidatorTestCase(unittest.TestCase):
         return self.validate_without_node()
 
     def engine_dir(self, **scripts):
-        """A PATH directory holding one /bin/sh executable per keyword."""
         directory = Path(tempfile.mkdtemp(prefix="bin-", dir=self._tmp))
         for name, body in scripts.items():
             path = directory / name
@@ -219,7 +205,9 @@ class UnknownKeyFixture(ValidatorTestCase):
     def test_removed_tool_is_diagnosed_not_offered_a_grant(self):
         self.case(
             "removed-tool",
-            prompt=CLEAN_PROMPT.replace("Skill]", "Skill, TaskOutput]"),
+            prompt=CLEAN_PROMPT.replace(
+                "Skill]", "Skill, TaskOutput]\ndisallowed_tools: [Agent]"
+            ),
             graders={"criteria": REGEX_GRADER},
         )
         self.samples("removed-tool", "criteria", ["conftest.py"], ["no"])
@@ -832,20 +820,16 @@ class UnknownGraderOptionFixture(ValidatorTestCase):
             "no-type",
             prompt=CLEAN_PROMPT,
             graders={
-                "criteria": """\
-                ---
-                pattern: "thing"
-                ---
-                """
+                "untyped": '---\npattern: "thing"\n---\n',
+                "listed": '---\ntype: [regex]\npattern: "thing"\n---\n',
             },
         )
         result = self.validate()
-        self.assertEqual(1, result.returncode, result.stdout)
-        self.assertIn(
+        message = (
             'must include "type:" (regex | tool_order | tool_used | file_exists'
-            " | llm | baseline)",
-            result.stdout,
+            " | llm | baseline)"
         )
+        self.assertEqual(2, result.stdout.count(message), result.stderr)
 
 
 class GraderLookAtFixture(ValidatorTestCase):
@@ -1281,8 +1265,6 @@ _UP4 = "../" * 4
 
 
 class PluginsContainment(ValidatorTestCase):
-    """The fixture's plugin directory is the temporary root above evals/."""
-
     def test_entry_outside_the_plugin_fails(self):
         result = self.plugins_case(f'["../..", "{_UP3}elsewhere"]')
         self.assert_fail(
@@ -1352,8 +1334,6 @@ class PluginsContainment(ValidatorTestCase):
 
 
 class SiblingPlugins(ValidatorTestCase):
-    """The suite sits at plugins/demo/evals beside plugins/partner, a plugin."""
-
     def setUp(self):
         super().setUp()
         self.plugins = Path(self._tmp) / "plugins"
@@ -1811,8 +1791,6 @@ class SampleAnswers(ValidatorTestCase):
 
 
 class R2Regression(ValidatorTestCase):
-    """The tracked samples catch the regex that scored R2's with-arm 0."""
-
     R2_PATTERN = (
         "showpiece|fastest, most reliable, most scalable|headline (metric|number)"
         "|read(ing)? (a )?samples?"
@@ -1848,11 +1826,7 @@ REAL_NODE = 'PATH={}\nexport PATH\nexec node "$@"\n'.format(
 
 
 class JavaScriptSyntax(ValidatorTestCase):
-    """Python's `re` accepts syntax that the binary's JavaScript engine does not."""
-
     def validate(self, *args):
-        """Run with node alone, so an installed bun does not reword the findings.
-        Windows cannot run the /bin/sh wrapper, so it keeps the inherited PATH."""
         if os.name == "nt":
             return ValidatorTestCase.validate(self, *args)
         scripts = {"node": REAL_NODE} if HAS_NODE else {}
@@ -2015,7 +1989,6 @@ class JavaScriptSyntax(ValidatorTestCase):
 
 
 def probe_stub(output, status=0, stderr=""):
-    """A stand-in engine that drains stdin, prints `output` and exits `status`."""
     body = f"while read -r _; do :; done\nprintf '%s' '{output}'\n"
     if stderr:
         body += f"printf '%s\\n' '{stderr}' >&2\n"
@@ -2028,9 +2001,6 @@ NO_MATCH = '[{"answers":[{"found":false,"count":0},{"found":false,"count":0}]}]'
 
 @unittest.skipIf(os.name == "nt", "the stub engines are /bin/sh scripts")
 class BunEngine(ValidatorTestCase):
-    """With bun on PATH, samples are graded under bun (JavaScriptCore) as well
-    as node (V8). Stub engines stand in for both, so no real bun is needed."""
-
     def setUp(self):
         ValidatorTestCase.setUp(self)
         self.case("c", prompt=CLEAN_PROMPT, graders={"g": regex_grader("conftest")})
@@ -2192,10 +2162,6 @@ class HistoryChain(ValidatorTestCase):
 
 
 class StaleReferences(ValidatorTestCase):
-    """The suite sits at plugins/demo/evals, so plugins/ is the plugins root,
-    holding demo (skill `real`, agent `helper`) and discovery (agent
-    `explorer`)."""
-
     def setUp(self):
         super().setUp()
         plugins = Path(self._tmp) / "plugins"
@@ -2341,8 +2307,6 @@ VALIDATOR = load_validator()
 
 
 class CoversFile(unittest.TestCase):
-    """covers.txt entries resolve against plugins/demo: skill `real` with a section."""
-
     def setUp(self) -> None:
         self.root = Path(tempfile.mkdtemp(prefix="validate-covers-"))
         self.addCleanup(shutil.rmtree, self.root, True)
@@ -2414,8 +2378,6 @@ class CoversFile(unittest.TestCase):
 
 
 class BlockScalars(unittest.TestCase):
-    """Expected values are the YAML 1.2.2 spec's, chapter 8.1."""
-
     parse = staticmethod(VALIDATOR.parse_yaml)
 
     def test_chomping_indicators(self):

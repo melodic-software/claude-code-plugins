@@ -21,7 +21,6 @@ if (MODE !== 'defaults' && MODE !== 'repo') {
   return { error: 'bad-mode', next: 'Pass args.mode as "defaults" or "repo".' }
 }
 
-// Raised 40 -> 60 based on repo-area census in docs/conventions/effort-calibration.md; CLAIM_CAP/VERIFY_CAP unchanged.
 const AREA_CAP = 60
 const FILE_CAP = 15
 const VERIFY_CAP = 60
@@ -631,7 +630,7 @@ for (const f of candidates) {
   else if (f.area && !have.areas.includes(f.area)) have.areas.push(f.area)
 }
 const deduped = [...byKey.values()].map((f, i) => ({ id: 'f' + (i + 1), ...f }))
-log('Find: ' + candidates.length + ' findings, ' + deduped.length + ' after dedup, from ' + (units.length - nulls.length) + '/' + units.length + ' finders')
+log('Find: ' + candidates.length + ' findings, ' + deduped.length + ' after dedup, from ' + found.filter(r => r != null).length + '/' + units.length + ' finders')
 
 const verifiable = []
 for (const f of deduped) {

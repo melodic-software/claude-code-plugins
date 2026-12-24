@@ -3,6 +3,26 @@
 All notable changes to the `repo-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.15] - 2026-12-24
+
+### Changed
+
+- Reading the program name from a command that starts with a very long word takes time in proportion to its length.
+
+- The `clean` scripts read the open pull request of a branch, or else its newest one, name a branch correctly when a tag shares its name, take a gone upstream from git instead of the commit subject, count nested folders once in the scan total, count only ignored entries in `IgnoredCount`, match tracked paths literally, and find an operation in progress on git older than 2.31.
+
+- The README lists `jq` as a requirement of the destructive guard and names `git stash drop` and `git stash clear` among the commands it blocks.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Removed ShellCheck `disable` comments that hid no finding; nothing a user runs changed.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
 ## [2.0.14] - 2026-12-23
 
 ### Changed

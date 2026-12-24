@@ -1,11 +1,3 @@
-"""narrate.py: splitting a script into words, packing model calls, turning token durations into word timings, the
-exit-2 paths for a missing prerequisite, and (opt-in) a real end-to-end run.
-
-The timing tests drive synthesize() with a fake session that reports known durations, so they need numpy but not
-the model. SPEECH_E2E_DATA_DIR names a data directory holding the installed packages and the downloaded model; with
-it set and espeak-ng on PATH, EndToEnd narrates a sample script for real and checks every word is timed.
-"""
-
 import json
 import os
 import shutil
@@ -18,9 +10,8 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-import narrate  # noqa: E402
+sys.path.insert(0, str(HERE := Path(__file__).resolve().parent))
+import narrate
 
 sys.modules.pop("pydeps", None)
 
@@ -37,8 +28,7 @@ VOCAB = {
 }
 
 
-def fake_phonemize(word):
-    """Lowercase letters stand in for phonemes; digits become two 'words', as espeak-ng expands a number."""
+def fake_phonemize(word: str) -> str:
     return (
         "tu tu" if word.isdigit() else "".join(c for c in word.lower() if c.isalpha())
     )
@@ -118,8 +108,6 @@ class Chunks(unittest.TestCase):
 
 
 class FakeSession:
-    """Reports `frames` frames per input id, pads included, and 10 samples per frame."""
-
     def __init__(self, frames=2):
         self.frames = frames
         self.calls = []
@@ -181,11 +169,11 @@ class Synthesize(unittest.TestCase):
 
 
 class MissingPrerequisites(unittest.TestCase):
-    def test_no_model_files_is_exit_2_naming_setup(self):
+    def narrate_cli(self, *args: str) -> subprocess.CompletedProcess[str]:
         with tempfile.TemporaryDirectory() as tmp:
             script = Path(tmp) / "script.txt"
             script.write_text("Hello.", encoding="utf-8")
-            r = subprocess.run(  # noqa: S603
+            return subprocess.run(
                 [
                     sys.executable,
                     str(HERE / "narrate.py"),
@@ -193,44 +181,55 @@ class MissingPrerequisites(unittest.TestCase):
                     tmp,
                     "--script",
                     str(script),
+                    *args,
                 ],
                 capture_output=True,
                 text=True,
             )
+
+    def test_no_model_files_is_exit_2_naming_setup(self):
+        r = self.narrate_cli()
         self.assertEqual(r.returncode, 2, r.stderr)
         self.assertIn("/speech:setup apply", r.stderr)
 
     def test_no_espeak_ng_on_path_names_the_check(self):
-        real = shutil.which
-        narrate.shutil.which = lambda _name: None
-        try:
-            with self.assertRaises(narrate.Missing) as e:
-                narrate.espeak_phonemizer("en-us")
-        finally:
-            narrate.shutil.which = real
+        with (
+            mock.patch.object(narrate.shutil, "which", return_value=None),
+            self.assertRaises(narrate.Missing) as e,
+        ):
+            narrate.espeak_phonemizer("en-us")
         self.assertIn("check.py", str(e.exception))
         self.assertIn("never ships it", str(e.exception))
 
     def test_an_unknown_voice_is_exit_1(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            script = Path(tmp) / "script.txt"
-            script.write_text("Hello.", encoding="utf-8")
-            r = subprocess.run(  # noqa: S603
-                [
-                    sys.executable,
-                    str(HERE / "narrate.py"),
-                    "--data-dir",
-                    tmp,
-                    "--script",
-                    str(script),
-                    "--voice",
-                    "zz_nobody",
-                ],
-                capture_output=True,
-                text=True,
-            )
+        r = self.narrate_cli("--voice", "zz_nobody")
         self.assertEqual(r.returncode, 1)
         self.assertIn("unknown voice", r.stderr)
+
+
+class SingleBackendRecord(unittest.TestCase):
+    def test_kokoro_words_json_says_the_timing_is_measured(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "tokenizer.json").write_text(
+                json.dumps({"model": {"vocab": VOCAB}}), encoding="utf-8"
+            )
+            options = narrate.KokoroOptions(phonemize=fake_phonemize)
+            with (
+                mock.patch.object(narrate.assets, "missing", return_value=[]),
+                mock.patch.object(narrate.assets, "assets_dir", return_value=root),
+                mock.patch.object(narrate.assets, "mark_used"),
+                mock.patch.object(narrate.importlib, "import_module"),
+                mock.patch.object(
+                    narrate, "synthesize", return_value=([0.0] * 24, [(0, 24)])
+                ),
+                mock.patch.object(narrate, "write_wav"),
+            ):
+                narrate.narrate("Hello", root / "out", tmp, options)
+            on_disk = json.loads(
+                (root / "out" / "words.json").read_text(encoding="utf-8")
+            )
+        self.assertEqual(on_disk["timing"], "measured")
 
 
 @unittest.skipUnless(
@@ -244,7 +243,7 @@ class EndToEnd(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             script = Path(tmp) / "script.txt"
             script.write_text(text, encoding="utf-8")
-            r = subprocess.run(  # noqa: S603
+            r = subprocess.run(
                 [
                     sys.executable,
                     str(HERE / "pydeps.py"),

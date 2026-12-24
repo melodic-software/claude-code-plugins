@@ -192,7 +192,6 @@ describe("awaiting_captions rows", () => {
   const due = { nextCheckAt: "2026-11-11T11:30:00.000Z", deadline: "2026-11-12T00:00:00.000Z" };
   const notDue = { nextCheckAt: "2026-11-11T12:30:00.000Z", deadline: "2026-11-12T00:00:00.000Z" };
 
-  /** @param {string} epicDir */
   function writeQueue(epicDir) {
     const queue = [
       "| # | URL | video-id | title | channel | slug | status | notes |",
@@ -206,7 +205,6 @@ describe("awaiting_captions rows", () => {
     fs.writeFileSync(path.join(epicDir, "QUEUE.md"), queue, "utf8");
   }
 
-  /** @param {string} epicDir @param {number} row */
   function notesOf(epicDir, row) {
     const line = fs
       .readFileSync(path.join(epicDir, "QUEUE.md"), "utf8")
@@ -341,12 +339,12 @@ describe("awaiting_captions rows", () => {
 });
 
 describe("queue-claim CLI flags", () => {
-  /** @param {string} epicDir @param {string[]} args */
-  function runCli(epicDir, args) {
+  function runCli(epicDir, args, options = {}) {
     const script = path.join(import.meta.dirname, "queue-claim.js");
     return spawnSync(process.execPath, [script, ...args], {
       encoding: "utf8",
-      env: { ...process.env, VIDEO_DIGEST_WORK_ROOT: epicDir },
+      env: { ...process.env, VIDEO_DIGEST_WORK_ROOT: epicDir, YOUTUBE_WORK_ROOT: "", CLAUDE_PLUGIN_DATA: "" },
+      ...options,
     });
   }
 
@@ -369,6 +367,22 @@ describe("queue-claim CLI flags", () => {
 
     expect(result.status).toBe(1);
     expect(result.stderr).toBe("Invalid row: --notes\n");
+  });
+
+  it("rejects a --max-age-days that is not a number", () => {
+    const epicDir = makeEpicDir();
+    const result = runCli(epicDir, ["stale-check", "--epic-dir", epicDir, "--max-age-days", "week"]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe("--max-age-days must be a number\n");
+  });
+
+  it("lists claims in --epic-dir from outside a git repository", () => {
+    const epicDir = makeEpicDir();
+    const result = runCli("", ["list", "--epic-dir", epicDir], { cwd: epicDir });
+
+    expect(result.stderr).toBe("");
+    expect(JSON.parse(result.stdout)).toEqual({ epicDir, claims: [] });
   });
 
   it("rejects a hold whose times do not parse", () => {

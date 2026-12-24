@@ -1,35 +1,4 @@
 #!/usr/bin/env python3
-"""Deep-inventory categories, adapters, KEEP-reason validator, and standalone CLI.
-
-Read-only. Every function takes its paths, clock, and liveness/classifier ports
-as arguments and only reads; nothing here deletes, moves, or modifies target
-files. A candidate row is a finding, not a deletion plan: removal stays behind
-the engine's own gates.
-
-Row schema (one dict per inventoried entry, shared by every producer of a
-machine listing):
-
-    name         absolute path of the entry
-    ext          file suffix, "" for a directory
-    size         bytes; a directory is the sum of the files beneath it, links not followed
-    mtime        modification time, ISO-8601 UTC
-    owner        owning user name, or the numeric uid when it has no name
-    producer     the tool that made the entry ("unknown" when no rule attributes it)
-    category     the named category that produced the row
-    disposition  KEEP | CANDIDATE | UNKNOWN
-    reason       who produced it, what uses it, why it stays or may go
-    evidence     optional dict of proof. {"tool": ..., "references": ...} shows the named
-                 tool still references the entry, which is what lets a KEEP rest on a
-                 category phrase such as "managed by <tool>"
-    coverage     present only on a bounded-store row: the entry stands for a known-large
-                 store whose descendants were summed, not listed, under an entry budget.
-                 {"walk": "bounded-sum", "store_glob", "store_reason", "entries_counted",
-                 "entry_budget", "size_is_lower_bound", "incomplete_reason"}
-
-``validate_report`` fails a report whose KEEP row has an empty reason, or one
-that is only a category phrase without such evidence.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -47,21 +16,19 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TextIO
 
-_SCRIPTS_DIR = Path(__file__).resolve().parent
-if str(_SCRIPTS_DIR) not in sys.path:
+if str(_SCRIPTS_DIR := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
-_LIB_DIR = Path(__file__).resolve().parents[3] / "lib"
-if str(_LIB_DIR) not in sys.path:
+if str(_LIB_DIR := Path(__file__).resolve().parents[3] / "lib") not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-import policy_cascade  # noqa: E402  (path set above; plugin-bundled module)
-from claude_projects import (  # noqa: E402, F401  (re-exported for callers/tests)
+import policy_cascade
+from claude_projects import (
     PROJECT_NAME_CAP,
     ProjectSlugResolver,
     TranscriptReaderCwdAdapter,
 )
-from inventory_classifiers import (  # noqa: E402, F401  (sibling classifier module)
+from inventory_classifiers import (
     DAY,
     TMP_MIN_AGE_DAYS,
     VERSION_RE,
@@ -84,7 +51,7 @@ from inventory_classifiers import (  # noqa: E402, F401  (sibling classifier mod
     default_classifiers,
     running_paths,
 )
-from plugin_cache_versions import (  # noqa: E402, F401  (re-exported for callers/tests)
+from plugin_cache_versions import (
     INSTALLED_PLUGINS,
     ORPHAN_SWEEP_DAYS,
     FsGuardedTextReader,
@@ -94,6 +61,27 @@ from plugin_cache_versions import (  # noqa: E402, F401  (re-exported for caller
     resolve,
     resolve_claude_dir,
 )
+
+__all__ = [
+    "DAY",
+    "INSTALLED_PLUGINS",
+    "ORPHAN_SWEEP_DAYS",
+    "PROJECT_NAME_CAP",
+    "VERSION_RE",
+    "DanglingSymlinkClassifier",
+    "DictClassifierAdapter",
+    "FsGuardedTextReader",
+    "InMemoryLivenessAdapter",
+    "TranscriptReaderCwdAdapter",
+    "VersionUse",
+    "_in_use",
+    "_within",
+    "inspect_plugin_cache",
+    "load_registry",
+    "orphan_marker",
+    "resolve",
+    "running_paths",
+]
 
 try:
     import pwd
@@ -188,13 +176,6 @@ def bounded_tree_size(
     root_dev: int | None = None,
     skip: frozenset[str] = frozenset(),
 ) -> tuple[int, int, str | None]:
-    """Bytes under ``path`` after visiting at most ``budget`` entries.
-
-    Returns ``(size, entries_counted, incomplete_reason)``. The reason is None
-    only when every descendant was read and counted; a spent budget, an
-    unreadable directory or a skipped mount makes the size a lower bound.
-    Paths in ``skip`` are neither counted nor charged to the budget.
-    """
     total, counted, incomplete = 0, 0, None
     stack = [path]
     while stack:
@@ -230,7 +211,6 @@ _BoundedStore = tuple[dict[str, str], bool, list[str]]
 
 
 def _bounded_store_globs(stores: Iterable[Any]) -> list[_BoundedStore]:
-    """Each readable store as ``(entry, glob is absolute, glob segments)``."""
     compiled = []
     for item in stores:
         entry = policy_cascade.protection_glob_entry(item)
@@ -244,12 +224,6 @@ def _bounded_store_globs(stores: Iterable[Any]) -> list[_BoundedStore]:
 def bounded_store_match(
     path: Path, home: Path, stores: Iterable[_BoundedStore]
 ) -> dict[str, str] | None:
-    """The first store entry whose glob names ``path``, one segment per ``/``.
-
-    A relative glob is read against ``home``; an absolute one against the
-    whole path. ``*`` never crosses a separator, so ``.cache/*`` names each
-    tool's cache directory and nothing below it.
-    """
     absolute = path.as_posix().replace("\\", "/").split("/")
     relative: list[str] = []
     if path != home:
@@ -271,7 +245,6 @@ def make_row(
     mounts: frozenset[str] = frozenset(),
     **fields: Any,
 ) -> dict[str, Any]:
-    """One schema row for ``path``, measured with lstat so a link is never followed."""
     if classification is None:
         classification = Classification(**fields)
     elif fields:
@@ -314,7 +287,6 @@ def superseded_versions(
     *,
     liveness: VersionLivenessPort | None = None,
 ) -> list[dict[str, Any]]:
-    """Sibling entries under each parent whose names parse as versions."""
     live = _liveness_from_running(running, liveness)
     classifier = SupersededVersionClassifier(launcher_dirs=tuple(launcher_dirs))
     ctx = WalkContext(
@@ -335,11 +307,6 @@ def superseded_versions(
 
 
 def plugin_cache_versions(claude_dir: Path, now: float) -> list[dict[str, Any]]:
-    """Rows for ``plugins/cache/<marketplace>/<plugin>/<version>`` under ``claude_dir``.
-
-    Excludes depth-1 ``plugins/cache/temp_git_*`` staging clones from plugin
-    version rows via ``ClaudeHarnessClassifier``.
-    """
     classifier = ClaudeHarnessClassifier()
     ctx = WalkContext(
         target=claude_dir / "plugins" / "cache",
@@ -364,7 +331,6 @@ def tmp_entries(
     min_age_days: float = TMP_MIN_AGE_DAYS,
     producers: tuple[tuple[str, str, str | None], ...] = TMP_PRODUCERS,
 ) -> list[dict[str, Any]]:
-    """One row per top-level entry of ``tmp_dir``, attributed by producer name prefix."""
     live = _liveness_from_running(running)
     classifier = TmpProducerClassifier(min_age_days=min_age_days, producers=producers)
     ctx = WalkContext(
@@ -389,14 +355,12 @@ def tmp_entries(
 
 
 def decode_project(encoded: str, fs_root: Path = Path("/")) -> str | None:
-    """The existing path under ``fs_root`` whose encoding is ``encoded``, or None."""
     return ProjectSlugResolver(fs_root=fs_root).decode_slug(encoded)
 
 
 def project_transcripts(
     projects_dir: Path, fs_root: Path = Path("/")
 ) -> list[dict[str, Any]]:
-    """Rows for ``~/.claude/projects/<encoded>`` via ``ClaudeHarnessClassifier``."""
     classifier = ClaudeHarnessClassifier()
     ctx = WalkContext(
         target=projects_dir,
@@ -412,7 +376,6 @@ def project_transcripts(
 
 
 def dangling_row(path: Path) -> dict[str, Any]:
-    """The candidate row for one symlink whose target does not exist."""
     producer = next(
         (p for hint, p in LINK_PRODUCERS if hint in path.as_posix()), "unknown"
     )
@@ -428,13 +391,7 @@ def dangling_row(path: Path) -> dict[str, Any]:
 
 
 def tmp_root() -> Path:
-    """The directory the ``tmp-producer`` category covers.
-
-    ``/tmp`` on POSIX, not ``$TMPDIR``, which may name a subdirectory of it and
-    would then attribute that subdirectory's children instead of ``/tmp``'s own
-    entries. Elsewhere the OS temp directory.
-    """
-    return Path("/tmp" if os.name == "posix" else tempfile.gettempdir()).resolve()  # noqa: S108
+    return Path("/tmp" if os.name == "posix" else tempfile.gettempdir()).resolve()  # noqa: S108  # false-positive: the folder to report on, nothing is created in it
 
 
 def _default_classifiers() -> tuple[EntryClassifierPort, ...]:
@@ -446,8 +403,6 @@ def _default_classifiers() -> tuple[EntryClassifierPort, ...]:
 
 @dataclass(frozen=True)
 class InventoryOptions:
-    """Configuration for one ``inventory_rows`` walk."""
-
     deep: bool
     home: Path
     tmp_dir: Path
@@ -613,7 +568,6 @@ class _InventoryWalker:
     def summed(
         self, top: Path, top_st: os.stat_result
     ) -> Generator[dict[str, Any], None, int | None]:
-        """Bytes under ``top`` without a row per entry, under the deep walk's rules."""
         size, pending = 0, [(top, top_st)]
         while pending:
             current, current_st = pending.pop()
@@ -717,21 +671,6 @@ def inventory_rows(
     target: Path,
     options: InventoryOptions,
 ) -> Iterable[dict[str, Any]]:
-    """Yield one row per entry of ``target``, the target itself last.
-
-    Single-pass mount-safe and ``st_dev``-safe sizing: classifiers return
-    ``Classification`` metadata only and never pre-walk sizes. A directory that
-    cannot be read, or that is a mount point (another device, or a path in
-    ``mounts``, which also catches a bind mount on the same device), is one
-    UNKNOWN row and is not entered. Paths in ``skip`` (the report being written)
-    are left out.
-
-    A directory one of ``bounded_stores`` names (see ``bounded_store_match``)
-    is one row carrying ``coverage``: its descendants are summed, never listed,
-    reading at most ``store_entry_budget`` entries of it and
-    ``bounded_entry_budget`` across every store. A store that holds the target,
-    or is the target, is walked in full: the caller asked for that store.
-    """
     yield from _InventoryWalker(target, options).walk()
 
 
@@ -756,7 +695,6 @@ def _shows_reference(reason: str, evidence: object) -> bool:
 
 
 def validate_report(rows: Iterable[dict[str, Any]]) -> list[str]:
-    """Failures of a report; an empty list means it passes."""
     failures = []
     for index, row in enumerate(rows):
         label = str(row.get("name") or f"row {index}")
@@ -787,9 +725,8 @@ def validate_report(rows: Iterable[dict[str, Any]]) -> list[str]:
 def _linux_mount_points(
     mountinfo: Path = Path("/proc/self/mountinfo"),
 ) -> frozenset[str]:
-    """Read Linux mount points for standalone CLI runs; empty set when unavailable."""
     try:
-        text = mountinfo.read_text(encoding="utf-8", errors="replace")
+        text = mountinfo.read_text(encoding="utf-8", errors="surrogateescape")
     except OSError:
         return frozenset()
     found: set[str] = set()
@@ -836,7 +773,6 @@ def _stream_rows(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Standalone read-only JSONL inventory CLI (zero ``--data-root``, zero writes by default)."""
     parser = argparse.ArgumentParser(
         prog="deep_inventory.py",
         description="Read-only deep disk inventory streaming validated JSONL rows.",

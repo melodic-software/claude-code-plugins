@@ -1,13 +1,11 @@
 #!/bin/sh
 # shellcheck shell=bash
 
-# shellcheck disable=SC2034 # read by resolve-tool.sh
+# shellcheck disable=SC2034 # false-positive: read by resolve-tool.sh
 RT_PLUGIN=actionlint
-# shellcheck disable=SC2034 # read by resolve-tool.sh
 RT_IDS=github-actions
-# shellcheck disable=SC2034 # read by the entry: the config names whose drift refuses a commit
 RT_DRIFT_CONFIGS="actionlint.yaml actionlint.yml"
-AL_INSTALL='the kjanat/actionlint v1.17.0 release asset, checked against its checksums file: https://github.com/kjanat/actionlint/releases/tag/v1.17.0'
+AL_INSTALL='the kjanat/actionlint v1.17.1 release asset, checked against its checksums file: https://github.com/kjanat/actionlint/releases/tag/v1.17.1'
 AL_FLAGS='-oneline -shellcheck= -pyflakes='
 AL_STANDARDS=""
 export AL_STANDARDS
@@ -30,13 +28,12 @@ al__config() {
     fi
   done
   if rt_standards_file "$1" .github/actionlint.yaml; then
-    # shellcheck disable=SC2154 # set by resolve-tool.sh's rt_standards_file
+    # shellcheck disable=SC2154 # false-positive: set by resolve-tool.sh's rt_standards_file
     AL_STANDARDS="$RT_STANDARDS_FILE"
     AL_CONFIG="the standards .github/actionlint.yaml"
   fi
 }
 
-# shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh and the entry
 al__set() {
   al__config "$1"
   RT_ADAPTER=actionlint RT_TOOL=actionlint RT_BIN=actionlint RT_DIR="$1" RT_INSTALL="$AL_INSTALL"
@@ -44,15 +41,12 @@ al__set() {
   RT_DETAIL="config $AL_CONFIG; binary actionlint on PATH"
 }
 
-# shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh and the entry
 rt_adapter() {
   [[ "$1" == lint ]] || return 1
   al__set "$3"
-  # shellcheck disable=SC2016 # the command text sh -c expands, with RT_BIN, AL_STANDARDS and the files
   RT_SCRIPT='"$RT_BIN" '"$AL_FLAGS"' ${AL_STANDARDS:+-config-file "$AL_STANDARDS"} -- "$@"'
 }
 
-# shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh
 rt_adapter_in_repo() {
   if [[ "$1" != lint ]]; then
     RT_DETAIL="actionlint only lints"
@@ -70,7 +64,7 @@ rt_config_counts() {
 }
 
 rt_lint_index() {
-  # shellcheck disable=SC2086 # AL_FLAGS splits into its flags
+  # shellcheck disable=SC2086 # false-positive: AL_FLAGS splits into its flags
   git show ":$1" 2>/dev/null | (cd "$RT_DIR" && "$RT_BIN" $AL_FLAGS ${AL_STANDARDS:+-config-file "$AL_STANDARDS"} -stdin-filename "$1" -)
   return "${PIPESTATUS[1]}"
 }

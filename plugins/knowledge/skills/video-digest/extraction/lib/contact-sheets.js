@@ -4,7 +4,7 @@ const CONTACT_SHEET_FILE = /^sheet_\d+\.jpg$/i;
 
 /**
  * @param {string} dir
- * @returns {string[]} sorted `sheet_NNN.jpg` names in `dir`
+ * @returns {string[]}
  */
 export function listContactSheetFiles(dir) {
   return fs

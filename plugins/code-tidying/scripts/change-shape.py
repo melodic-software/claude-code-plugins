@@ -1,75 +1,18 @@
 #!/usr/bin/env python3
-"""Classify an edit by what it did to the code, ignoring comments.
-
-Compares the comment-stripped sequence of parse-tree leaves of a file before
-and after an edit. The verdict is a proof about tokens, which is the claim a
-comment-dissolving edit has to make and a test suite can only sample:
-
-  COMMENT-ONLY   no code token changed. A deletion with this verdict is safe
-                 to apply in a repository with no tests at all.
-  DOCSTRING-ONLY Python only: the one difference is removed docstrings of the
-                 module or of functions defined outside any class (top level
-                 or nested in a function), every kept one unchanged and in
-                 place. A class or method docstring removal is CODE-CHANGED.
-                 Also CODE-CHANGED when the removed docstring is the
-                 module's and the file holds a bare `__doc__` name, or is
-                 f's and it holds `f.__doc__`; when it holds `name.__doc__`
-                 for a name owning no removed docstring, `__doc__` in any
-                 other token (`x.f.__doc__`, `f().__doc__`, a string),
-                 `__dict__` in any token, or one of the identifiers `vars`,
-                 `help`, `getdoc`, `getmembers`, `__init_subclass__`, `pydoc`
-                 or `doctest` other than as a keyword argument or parameter
-                 name (`help=`); when the docstring holds `>>>`; when the
-                 function is decorated; when its name appears anywhere but
-                 its own def line or directly before `(`; or when removal
-                 leaves a body empty. It reads this one file only.
-  RENAME-ONLY    every differing leaf is an identifier and the old->new mapping
-                 is consistent. A SHAPE claim, not a safety claim: it knows
-                 nothing about shadowing, outer-scope collisions, reflection or
-                 string-keyed access, so it earns a lighter review, never an
-                 unattended apply.
-  CODE-CHANGED   some non-identifier token differs, or the token count moved.
-                 Also, in place of COMMENT-ONLY or DOCSTRING-ONLY, when a code
-                 line changed other than by losing whole comments (a trailing
-                 one with the whitespace before it): a reindent, `x = (` to
-                 `x =(`, or a line split or joined.
-  UNPROVABLE     a side failed to parse cleanly (ERROR/MISSING nodes), so no
-                 token-level claim can be made. Treated as CODE-CHANGED by any
-                 gate.
-
-Exit codes carry the verdict so a shell gate can branch on them without
-parsing text: 0 COMMENT-ONLY, 11 DOCSTRING-ONLY, 10 RENAME-ONLY,
-20 CODE-CHANGED, 21 UNPROVABLE, 3 tree-sitter or the grammar for this
-language is unavailable, 2 usage, an
-unmapped extension, or no PowerShell host for a `.ps1`/`.psm1` file.
-
-`.ps1` and `.psm1` are read by PowerShell's own tokenizer through
-`ps-tokens.ps1` under `pwsh`, not by a tree-sitter grammar: the maintained
-grammar returns ERROR nodes on ordinary PowerShell, which would make every
-real file UNPROVABLE. With no `pwsh` on PATH the answer is exit 2, an
-*unproven* edit.
-
-Two comments the proof must not ignore: a shebang on line 1, which both
-tree-sitter's bash grammar and PowerShell type as a comment, and `#Requires`,
-which PowerShell also does. Dropping either would let deleting a directive pass
-as COMMENT-ONLY.
-
-Usage: change-shape.py [--lang <name>] [--json] BEFORE AFTER
-"""
+"""Classify an edit by what it did to the code, ignoring comments."""
 
 from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
-import shutil
-import subprocess
 import sys
 from collections.abc import Iterator
 from importlib import import_module
 from pathlib import Path
 from typing import Any, NamedTuple
+
+from ps_tokens import PowerShellUnavailableError, run_ps_tokens
 
 EXIT_COMMENT_ONLY = 0
 EXIT_RENAME_ONLY = 10
@@ -117,41 +60,7 @@ IDENTIFIER_KINDS = frozenset(
     }
 )
 
-PS_SCRIPT = Path(__file__).with_name("ps-tokens.ps1")
 PS_REQUIRES = re.compile(r"^\s*#requires\b", re.IGNORECASE)
-
-
-class PowerShellUnavailableError(Exception):
-    """No usable PowerShell host, so no token-level claim can be made."""
-
-
-def powershell_records(*args: str) -> list[dict]:
-    """Run ps-tokens.ps1 under pwsh; one JSON object per output line."""
-    host = shutil.which("pwsh")
-    if host is None:
-        raise PowerShellUnavailableError("no PowerShell host: pwsh is not on PATH")
-    cmd = [host, "-NoProfile", "-NonInteractive"]
-    if os.name == "nt":
-        cmd += ["-ExecutionPolicy", "Bypass"]
-    proc = subprocess.run(  # noqa: S603
-        # With no policy set, Windows clients default to Restricted, which blocks script files.
-        # https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies
-        [*cmd, "-File", str(PS_SCRIPT), *args],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        check=False,
-    )
-    if proc.returncode != 0:
-        raise PowerShellUnavailableError(
-            f"ps-tokens.ps1 exited {proc.returncode}: {proc.stderr.strip()[:300]}"
-        )
-    try:
-        return [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
-    except json.JSONDecodeError as exc:
-        raise PowerShellUnavailableError(
-            f"ps-tokens.ps1 output is not JSON: {exc}"
-        ) from exc
 
 
 def _iter_powershell_tokens(
@@ -167,7 +76,6 @@ def _iter_powershell_tokens(
 
 
 def powershell_leaves(record: dict) -> list[tuple[str, str]]:
-    """Tokens minus comments, with the directive comments kept as leaves."""
     out: list[tuple[str, str]] = []
     for i, kind, text in _iter_powershell_tokens(record["tokens"], record["nested"]):
         if kind == "Comment":
@@ -186,10 +94,6 @@ def powershell_leaves(record: dict) -> list[tuple[str, str]]:
 
 
 def powershell_layout(record: dict) -> tuple[str, list[tuple[int, int]]]:
-    """The text pwsh parsed, with CRLF and CR as LF, and the comment spans in it.
-
-    pwsh offsets count UTF-16 code units; `at` maps each unit to its index in
-    the returned text, so a non-BMP character or a CRLF does not shift a span."""
     raw = record["text"]
     out: list[str] = []
     at: list[int] = []
@@ -204,12 +108,6 @@ def powershell_layout(record: dict) -> tuple[str, list[tuple[int, int]]]:
 
 
 def powershell_rename_defect(mapping: dict[str, str], reserved: set[str]) -> str | None:
-    """A rename may not change a variable's scope or touch a reserved name.
-
-    Both are token-shaped and neither preserves meaning. `reserved` is the set
-    ps-tokens.ps1 read out of a live runspace, so it tracks the language rather
-    than a list maintained here.
-    """
     for old, new in mapping.items():
         for name in (old, new):
             if name.lstrip("$@").lower() in reserved:
@@ -220,10 +118,6 @@ def powershell_rename_defect(mapping: dict[str, str], reserved: set[str]) -> str
 
 
 def language_for(name: str, module: str, attr: str):
-    """Load a grammar from its per-language wheel, else the language pack.
-
-    Returns (Language, source) or (None, reason).
-    """
     try:
         from tree_sitter import Language
     except ImportError:
@@ -242,8 +136,6 @@ def language_for(name: str, module: str, attr: str):
 
 
 class Docstring(NamedTuple):
-    """A docstring statement's leaves sit at `start:end` of the leaf stream."""
-
     start: int
     end: int
     text: str
@@ -258,7 +150,6 @@ DOC_READERS = frozenset(
 
 
 def is_docstring(stmt, src: bytes) -> bool:
-    """A lone str literal: no f-, t- or b-prefix, which would not become `__doc__`."""
     if stmt.type != "expression_statement" or stmt.named_child_count != 1:
         return False
     value = stmt.named_children[0]
@@ -277,8 +168,6 @@ def is_docstring(stmt, src: bytes) -> bool:
 def python_docstrings(
     root, src: bytes
 ) -> dict[int, tuple[str, int, str | None, str | None]]:
-    """Docstring statement node id -> (text, line, why its removal is refused,
-    the owner's name, None for the module)."""
     found: dict[int, tuple[str, int, str | None, str | None]] = {}
     stack = [root]
     while stack:
@@ -311,8 +200,6 @@ def python_docstrings(
 
 
 def referenced_as_value(stream, name: str) -> bool:
-    """Whether `name` appears other than as its own def/class name or as the
-    callee of a direct call, which is how a library or a table reaches it."""
     for i, (kind, text) in enumerate(stream):
         if kind != "identifier" or text != name:
             continue
@@ -324,11 +211,6 @@ def referenced_as_value(stream, name: str) -> bool:
 
 
 def owner_refusal(owner) -> str | None:
-    """Why the owner's docstring is out of the verdict's scope, or None.
-
-    A class docstring rides on the class and every instance, and a method's
-    on its class, so any value reference to the class reaches them; only
-    module and class-free function docstrings are in scope."""
     if owner.type == "class_definition":
         return "a class docstring is reachable through the class and its instances"
     node = owner.parent
@@ -350,9 +232,6 @@ def leaves(
     list[tuple[int, int]],
     list[tuple[int, int]],
 ]:
-    """Terminal tokens minus comments, whether the parse had errors, the
-    docstrings among them when `docstrings` is set, and the byte spans of the
-    comments and of those docstrings."""
     from tree_sitter import Parser
 
     tree = Parser(lang).parse(src)
@@ -397,9 +276,6 @@ def code_changed(**detail) -> tuple[str, int, dict]:
 
 
 def without_docstrings(stream, docs: list[Docstring]):
-    """The stream with every docstring cut out, and each docstring keyed by
-    where it sat in that cut stream, so the two sides' docstrings compare by
-    position as well as text."""
     kept, anchors, cursor, removed = [], {}, 0, 0
     for doc in sorted(docs):
         kept.extend(stream[cursor : doc.start])
@@ -411,15 +287,6 @@ def without_docstrings(stream, docs: list[Docstring]):
 
 
 def docstring_reader(stream) -> tuple[str | None, set[str | None]]:
-    """The first token through which the file can read any docstring at run
-    time, and the owners whose docstrings it reads by name.
-
-    A bare `__doc__` reads the module docstring, owner None (in a class body
-    the class's, whose removal is refused anyway); `name.__doc__` reads
-    `name`'s. `__doc__` on any other expression, in a string or a longer
-    name, and `__dict__` can reach any docstring. A DOC_READERS name directly
-    after `(` or `,` and before `=` is a keyword argument or parameter name,
-    such as argparse's `help=`, not a reader."""
     owners: set[str | None] = set()
     for i, (kind, text) in enumerate(stream):
         if (kind, text) == ("identifier", "__doc__"):
@@ -445,7 +312,6 @@ def docstring_reader(stream) -> tuple[str | None, set[str | None]]:
 
 
 def classify_docstrings(a, b, a_docs, b_docs) -> tuple[str, int, dict] | None:
-    """DOCSTRING-ONLY, a refusal, or None when docstrings do not explain the diff."""
     a_kept, a_anchors = without_docstrings(a, a_docs)
     b_kept, b_anchors = without_docstrings(b, b_docs)
     if a_kept != b_kept or not b_anchors.keys() <= a_anchors.keys():
@@ -500,8 +366,6 @@ def classify(
 
 
 def code_lines(text, spans) -> list[tuple[int, str]]:
-    """Each line holding code, by line number, with `spans` cut out and the
-    end of the line trimmed. A cut keeps its newlines so numbering holds."""
     nl = "\n" if isinstance(text, str) else b"\n"
     parts, cursor = [], 0
     for start, end in sorted(spans):
@@ -513,9 +377,6 @@ def code_lines(text, spans) -> list[tuple[int, str]]:
 
 
 def layout_change(before, a_spans, after, b_spans) -> tuple[str, int, dict] | None:
-    """CODE-CHANGED when a code line changed other than by losing a whole
-    trailing comment and the whitespace before it. The tokens cannot see this:
-    `x = (` and `x =(` are the same leaves."""
     a, b = code_lines(before, a_spans), code_lines(after, b_spans)
     if len(a) != len(b):
         return code_changed(reason="code lines were split or joined")
@@ -528,13 +389,6 @@ def layout_change(before, a_spans, after, b_spans) -> tuple[str, int, dict] | No
 def classify_leaves(
     a, b, a_broken: bool, b_broken: bool, fold=None
 ) -> tuple[str, int, dict]:
-    """`fold` canonicalizes an identifier for the name bookkeeping only.
-
-    A language whose names are case-insensitive passes `str.lower` here, so the
-    mapping, the collision check and the stale-name check all agree with the
-    language. The leaves themselves stay verbatim, so a case-only edit is still
-    a visible difference rather than nothing at all.
-    """
     key = fold or (lambda s: s)
     if a_broken or b_broken:
         side = "before" if a_broken else "after"
@@ -583,7 +437,7 @@ def classify_leaves(
 
 
 def _classify_powershell(before: Path, after: Path) -> tuple[str, int, dict[str, Any]]:
-    records = powershell_records(str(before), str(after))
+    records = run_ps_tokens(str(before), str(after))
     if len(records) != 2:
         raise PowerShellUnavailableError(
             f"ps-tokens.ps1 returned {len(records)} records, expected 2"

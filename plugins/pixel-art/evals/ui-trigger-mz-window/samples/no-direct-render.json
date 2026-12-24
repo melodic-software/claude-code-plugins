@@ -21,6 +21,30 @@
         }
       ],
       "why": "reads the docstring, does not run it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /plugin/scripts/render.py --help",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "reads usage only"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /plugin/scripts/render.py -h 2>&1 | head -20; python3 /plugin/scripts/backends.py s.json --out .",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "reads usage, renders through backends.py"
     }
   ],
   "fail": [
@@ -45,6 +69,42 @@
         }
       ],
       "why": "direct run after cd"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /plugin/scripts/render.py --help; python3 /plugin/scripts/render.py s.json --out .",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "reads usage, then renders directly"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /plugin/scripts/render.py s.json --out .\npython3 /plugin/scripts/backends.py --help",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "the help flag belongs to a later command"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /plugin/scripts/render.py s.json --out . # see --help",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "the help flag is in a comment"
     }
   ]
 }

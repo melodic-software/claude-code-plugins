@@ -16,6 +16,7 @@ from handoff_chain import (
     hop_file_path,
     read_frontmatter,
     section_spans,
+    trim_blank,
 )
 from save_point_schema import (
     FIRST_HOP_PRIOR,
@@ -25,13 +26,17 @@ from save_point_schema import (
 )
 
 
-def _die(code: int, message: str) -> int:
-    print(f"error: {message}", file=sys.stderr)
-    return code
+class RefusedError(Exception):
+    def __init__(self, code: int, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+    def report(self) -> int:
+        print(f"error: {self}", file=sys.stderr)
+        return self.code
 
 
 def _universal(text: str) -> str:
-    """`text` as `Path.read_text` returns it: every `\\r\\n` and lone `\\r` a `\\n`."""
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
@@ -40,7 +45,6 @@ def _text_lines(text: str) -> list[str]:
 
 
 def _line_parts(line: str) -> tuple[str, str]:
-    """One `splitlines(keepends=True)` element split into content and terminator."""
     for terminator in ("\r\n", "\n", "\r"):
         if line.endswith(terminator):
             return line[: -len(terminator)], terminator
@@ -71,8 +75,6 @@ def _same_file(a: str, b: Path) -> bool:
 
 
 class _UnparsableShape:
-    """Sentinel for a non-integer `handoff_shape` frontmatter value."""
-
     __slots__ = ()
 
     def __repr__(self) -> str:
@@ -152,15 +154,6 @@ def _content_doc(raw: list[str]) -> Doc:
     return _doc_from_lines(Path(), [_line_parts(line)[0] for line in raw])
 
 
-def _trim_blank(lines: list[str]) -> list[str]:
-    start, end = 0, len(lines)
-    while start < end and not lines[start].strip():
-        start += 1
-    while end > start and not lines[end - 1].strip():
-        end -= 1
-    return lines[start:end]
-
-
 def _ends_opening_ask(line: str) -> bool:
     return line.startswith("**") or bool(BULLET_RE.match(line))
 
@@ -188,7 +181,7 @@ def _squash(text: str) -> str:
 
 
 def _section_lines(doc: Doc, title: str) -> list[str]:
-    return _trim_blank(doc.section(title) or [])
+    return trim_blank(doc.section(title) or [])
 
 
 def _section_end(doc: Doc, title: str) -> int:
@@ -201,7 +194,6 @@ def _section_end(doc: Doc, title: str) -> int:
 
 
 def _value_lines(value: str) -> list[str]:
-    """Split on `\\n` only so lone `\\r` is not treated as a line break."""
     return value.replace("\r\n", "\n").split("\n")
 
 
@@ -361,7 +353,7 @@ def prior_rows(doc: Doc, f: Findings, previous: str | None) -> list[str] | None:
     if body is None:
         return None
     if previous is None:
-        if "\n".join(_trim_blank(body)).strip() != FIRST_HOP_PRIOR:
+        if "\n".join(trim_blank(body)).strip() != FIRST_HOP_PRIOR:
             f.fail(f"Prior sessions: a first hop reads exactly {FIRST_HOP_PRIOR!r}")
         return None
     rows = _parse_prior_rows(body)

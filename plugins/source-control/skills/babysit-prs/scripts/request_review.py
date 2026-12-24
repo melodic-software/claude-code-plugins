@@ -10,7 +10,7 @@ import sys
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import babysit_repo_config as repo_policy
 from babysit_delta import compute_branch_freshness, head_repository_scope
@@ -41,20 +41,13 @@ from guarded_mutation import (
     add_head_pin_arguments,
     add_worker_arguments,
     begin_guarded_mutation,
+    ledger_entry_for,
     require_worker_lease,
     run_under_state_lock,
 )
 
 
 def build_trigger_config(args: argparse.Namespace, repo: str) -> ReviewTriggerConfig:
-    """The trigger config for one repository.
-
-    The phrase and reviewer logins are `userConfig`-only: the flags are their
-    only source, and a repository's own declaration of either is ignored, so the
-    posted comment text is never repository-chosen. The repository config is
-    still resolved, so an unreadable one raises `RepoConfigError` and the run
-    refuses before it opens any state.
-    """
     effective = repo_policy.resolve(repo, repo_policy.fallback_from_args(args))
     return ReviewTriggerConfig(
         trigger_phrase=effective.review_trigger_phrase or "",
@@ -66,17 +59,6 @@ def build_trigger_config(args: argparse.Namespace, repo: str) -> ReviewTriggerCo
 
 
 def allowed_owners_from_policy(policy: dict[str, Any]) -> frozenset[str]:
-    """Rebuild the owner allowlist the snapshot already blessed for this PR.
-
-    The snapshot computed and stored `mutation_policy` under the configured
-    watched-owner set, and this run only reaches the live re-check after the
-    stored policy proved the base repository review-trigger-allowed -- so the
-    base and head owners it recorded were both inside that set. Re-deriving
-    `head_repository_scope` on the LIVE PR against exactly those two owners
-    re-checks archived-status and ownership drift without re-importing any
-    ambient owner configuration; deriving the allowlist from the live PR's own
-    owners instead would make it trivially true and detect no drift at all.
-    """
     owners = {str(policy.get(key) or "") for key in ("base_owner", "head_owner")}
     return frozenset(owner for owner in owners if owner)
 
@@ -196,12 +178,6 @@ def _known_comment_ids(review_trigger: dict[str, Any]) -> set[str]:
     return known
 
 
-def _ledger_entry(state: dict[str, Any], key: str) -> dict[str, Any]:
-    return cast(
-        dict[str, Any], state.setdefault("mutation_ledger", {}).setdefault(key, {})
-    )
-
-
 def record_request(
     target: ReviewStateTarget,
     comment: dict[str, Any],
@@ -244,7 +220,7 @@ def record_request(
         }
     )
     pr_state["review_trigger"] = review_trigger
-    ledger_entry = _ledger_entry(state, key)
+    ledger_entry = ledger_entry_for(state, key)
     ledger_entry["review_request_history"] = history
     ledger_entry["review_attempt_history"] = attempt_history
     state["updated_at"] = confirmed_at
@@ -292,7 +268,7 @@ def record_attempt_problem(
         }
     )
     pr_state["review_trigger"] = review_trigger
-    ledger_entry = _ledger_entry(state, key)
+    ledger_entry = ledger_entry_for(state, key)
     ledger_entry["review_attempt_history"] = attempt_history
     state["updated_at"] = recorded_at
     write_state(state_path, state)
@@ -482,7 +458,7 @@ def run_locked(
         raise RuntimeError("snapshot has an active human review stop")
     allowed_owners = allowed_owners_from_policy(mutation_policy)
 
-    ledger_entry = _ledger_entry(state, key)
+    ledger_entry = ledger_entry_for(state, key)
     review_trigger = _validate_trigger_preconditions(
         pr_state, ledger_entry, expected_head_sha
     )

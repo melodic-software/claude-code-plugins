@@ -1,10 +1,3 @@
-"""MV-style animation sheet: 5 columns of 192x192 cells, one row.
-
-Cell size and column count are the img/animations row in reference/engine-layouts.md.
-The spark grows, steps down its palette ramp (bright, then dark), and ends on an empty cell,
-so it fades by palette step, not alpha, and is gone before it loops.
-"""
-
 import json
 import pathlib
 

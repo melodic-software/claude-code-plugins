@@ -106,6 +106,16 @@ root="$(new_repo)"
 set_key "$root" generated '[{"path":"build/out.json","regenerate":"cfg build"}]'
 assert_contains "a plugin helper function is not a regenerator" "$(check "$root")" "regenerator 'cfg' resolves to nothing"
 
+set_key "$root" generated '[{"path":"build/out.json","regenerate":"row build"}]'
+assert_contains "a function of this script is not a regenerator" "$(check "$root")" "regenerator 'row' resolves to nothing"
+
+root="$(new_repo)"
+set_key "$root" generated '[{"path":"build/out.json","regenerate":"true"}]'
+crlf_jq="$(crlf_jq_dir "$TEST_TMPDIR")" || exit 2
+out="$(PATH="$crlf_jq:$PATH" check "$root")"
+assert_eq "CRLF jq: a valid configuration has no FAIL row" "" "$(grep '^FAIL' <<<"$out")"
+assert_contains "CRLF jq: the regenerator resolves" "$out" "PASS  generated build/out.json"
+
 root="$(new_repo)"
 set_key "$root" generated '[{"path":"build/out.json","regenerate":"bash tools/absent.sh"}]'
 out="$(check "$root")"
@@ -190,6 +200,13 @@ assert_contains "and the run still resolves" "$out" "PASS  resolve"
 
 assert_exits "--help exits 0" 0 bash "$SUT" --help
 assert_exits "an unknown argument exits 2" 2 bash "$SUT" --frobnicate
+
+mkdir -p "$TEST_TMPDIR/partial/skills/setup/scripts"
+ln -s "${SCRIPT_DIR%/*/*/*}/lib" "$TEST_TMPDIR/partial/"
+cp "$SUT" "$TEST_TMPDIR/partial/skills/setup/scripts/"
+out="$(SUT="$TEST_TMPDIR/partial/skills/setup/scripts/setup-check.sh" check "$root")"
+assert_eq "a copy without its jq program refuses to run" "2" "$?"
+assert_contains "the refusal names the missing program" "$out" "/setup/scripts/shape-errors.jq"
 
 printf '\nPASS=%d FAIL=%d\n' "$((CASES - FAILED))" "$FAILED"
 [[ "$FAILED" -eq 0 ]] || exit 1

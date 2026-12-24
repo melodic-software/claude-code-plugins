@@ -1,5 +1,4 @@
 # test-scope: plugins/source-control/lib/parse-concern-value.sh
-"""Bash resolver, rung, kill switch, rung cap, identity, and promotion tests."""
 
 from __future__ import annotations
 
@@ -14,20 +13,16 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar
 from unittest import mock
 
-_TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
-_SCRIPTS_DIR = str(pathlib.Path(__file__).resolve().parent.parent)
-for _path in (_SCRIPTS_DIR, _TESTS_DIR):
-    if _path not in sys.path:
-        sys.path.insert(0, _path)
+if str(_SCRIPTS_DIR := pathlib.Path(__file__).resolve().parents[1]) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+if str(_TESTS_DIR := pathlib.Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(_TESTS_DIR))
 
-import babysit_merge_policy_fixtures as fixtures  # noqa: E402
-
-fixtures.clear_git_env()
-
-import babysit_merge_policy as policy  # noqa: E402
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
-import babysit_merge_policy_shared as policy_shared  # noqa: E402
-from babysit_merge_policy_fixtures import (  # noqa: E402
+import babysit_merge_policy as policy
+import babysit_merge_policy_fixtures as fixtures
+import babysit_merge_policy_gh as policy_gh
+import babysit_merge_policy_shared as policy_shared
+from babysit_merge_policy_fixtures import (
     HUMANS,
     IDENTITY,
     OPERATOR,
@@ -38,12 +33,10 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
     user,
 )
 
-from tests.node_gate import needs_node  # noqa: E402
+from tests.node_gate import needs_node
 
 
 class ResolveBash(unittest.TestCase):
-    """`lib/exec-bash.mjs`'s candidate order and refusals, ported to Python."""
-
     def resolve(
         self, env: dict[str, str], files: set[str], platform: str = "win32"
     ) -> Any:
@@ -373,7 +366,6 @@ def _file_mentions_promotion(path: pathlib.Path) -> bool:
 
 
 def _host_configures_promotion() -> bool:
-    """Host managed settings that set these options would decide the result."""
     managed = pathlib.Path("/etc/claude-code")
     files = [managed / "managed-settings.json", *managed.glob("managed-settings.d/*")]
     return any(_file_mentions_promotion(path) for path in files)
@@ -382,15 +374,6 @@ def _host_configures_promotion() -> bool:
 @unittest.skipIf(_host_configures_promotion(), "host managed settings set the options")
 @needs_node
 class RealResolver(unittest.TestCase):
-    """`read_promotion` runs the real `resolve-promotion-evidence.mjs`, copied
-    into a marketplace install layout so it finds its user settings there. The
-    checker is the operator's program, so a recording stub stands in for it.
-
-    Every file here is the test user's own, so the resolver's own writability
-    check would refuse first; the cases run its `main()` through a seam wrapper
-    that judges every path administrator-owned, leaving the gate's
-    `writable` as the layer under test."""
-
     def setUp(self) -> None:
         import tempfile
 
@@ -483,8 +466,6 @@ class RealResolver(unittest.TestCase):
         )
 
     def bound_and_sidecar(self, age: timedelta) -> str:
-        """Set the age bound to 24 hours and write the publisher's sidecar for
-        the source, generated `age` ago; return its `generated_at`."""
         import hashlib
 
         settings = json.loads(self.settings.read_text(encoding="utf-8"))
@@ -565,28 +546,31 @@ class RealResolver(unittest.TestCase):
 
 
 class ReadPromotion(unittest.TestCase):
-    """The resolver call shape, with the resolver itself stubbed."""
-
     CELLS: ClassVar[dict[str, Any]] = {
         c: {"effective": "promoted"} for c in policy.PROMOTABLE_CELLS
     }
+
+    def answer(
+        self, cells: dict[str, Any] | None = None, **extra_options: Any
+    ) -> dict[str, Any]:
+        options = {
+            o: {"value": f"/opt/p/{o}", "scope": "managed", "file": "/etc/m.json"}
+            for o in policy.PROMOTION_OPTIONS
+        }
+        return {
+            "failClosedReason": None,
+            "options": options | extra_options,
+            "cells": cells or self.CELLS,
+        }
 
     def run_resolver(
         self, payload: dict[str, Any] | None = None, **kwargs: Any
     ) -> tuple[Any, list[list[str]]]:
         seen: list[list[str]] = []
-        options = {
-            o: {"value": f"/opt/p/{o}", "scope": "managed", "file": "/etc/m.json"}
-            for o in policy.PROMOTION_OPTIONS
-        }
 
         def fake_run(argv: list[str], _options: Any) -> Any:
             seen.append(argv)
-            answer = payload or {
-                "failClosedReason": None,
-                "options": options,
-                "cells": self.CELLS,
-            }
+            answer = payload or self.answer()
             return subprocess.CompletedProcess(argv, 0, json.dumps(answer), "")
 
         arguments: dict[str, Any] = {
@@ -630,21 +614,13 @@ class ReadPromotion(unittest.TestCase):
     def test_credential_roots_check_only_their_settings_file(self) -> None:
         absent = "/nonexistent-probe-host/creds"
         creds_file = "/etc/claude-code/managed-settings.d/20-creds.json"
-        payload = {
-            "failClosedReason": None,
-            "options": {
-                o: {"value": f"/opt/p/{o}", "scope": "managed", "file": "/etc/m.json"}
-                for o in policy.PROMOTION_OPTIONS
+        payload = self.answer(
+            promotion_evidence_credential_roots={
+                "value": absent,
+                "scope": "managed",
+                "file": creds_file,
             }
-            | {
-                "promotion_evidence_credential_roots": {
-                    "value": absent,
-                    "scope": "managed",
-                    "file": creds_file,
-                }
-            },
-            "cells": self.CELLS,
-        }
+        )
 
         def writable(path: pathlib.Path) -> bool:
             if path == pathlib.Path(absent):
@@ -666,21 +642,13 @@ class ReadPromotion(unittest.TestCase):
 
     def test_the_age_bound_checks_only_its_settings_file(self) -> None:
         bound_file = "/etc/claude-code/managed-settings.d/30-age.json"
-        payload = {
-            "failClosedReason": None,
-            "options": {
-                o: {"value": f"/opt/p/{o}", "scope": "managed", "file": "/etc/m.json"}
-                for o in policy.PROMOTION_OPTIONS
+        payload = self.answer(
+            promotion_evidence_max_age_hours={
+                "value": "24",
+                "scope": "managed",
+                "file": bound_file,
             }
-            | {
-                "promotion_evidence_max_age_hours": {
-                    "value": "24",
-                    "scope": "managed",
-                    "file": bound_file,
-                }
-            },
-            "cells": self.CELLS,
-        }
+        )
         result, _ = self.run_resolver(
             payload, writable=lambda p: p == pathlib.Path(bound_file)
         )
@@ -694,15 +662,9 @@ class ReadPromotion(unittest.TestCase):
     def test_unset_credential_roots_are_not_a_refusal(self) -> None:
         result, _ = self.run_resolver()
         self.assertIsNone(result.reason)
-        unfiled = {
-            "failClosedReason": None,
-            "cells": self.CELLS,
-            "options": {
-                o: {"value": "/opt/p", "scope": "managed", "file": "/etc/m.json"}
-                for o in policy.PROMOTION_OPTIONS
-            }
-            | {"promotion_evidence_credential_roots": {"value": "/srv/probe-creds"}},
-        }
+        unfiled = self.answer(
+            promotion_evidence_credential_roots={"value": "/srv/probe-creds"}
+        )
         result, _ = self.run_resolver(unfiled)
         self.assertEqual(
             result.reason, "option-unreported:promotion_evidence_credential_roots"
@@ -725,18 +687,13 @@ class ReadPromotion(unittest.TestCase):
 
     def test_each_rung_needs_its_own_cells(self) -> None:
         cells = self.CELLS | {"C3-ai-review-blocking": {"effective": "unpromoted"}}
-        options = {
-            o: {"value": f"/opt/p/{o}", "scope": "managed", "file": "/etc/m.json"}
-            for o in policy.PROMOTION_OPTIONS
-        }
-        payload = {"failClosedReason": None, "options": options, "cells": cells}
-        result, _ = self.run_resolver(payload)
+        result, _ = self.run_resolver(self.answer(cells))
         self.assertTrue(result.promoted("C2"))
         self.assertFalse(result.promoted("C3"))
         self.assertTrue(result.promoted("merge"))
         self.assertFalse(result.promoted("merge-reviewed"))
-        payload["cells"] = self.CELLS | {"C2-auto-merge": {"effective": "unpromoted"}}
-        result, _ = self.run_resolver(payload)
+        cells = self.CELLS | {"C2-auto-merge": {"effective": "unpromoted"}}
+        result, _ = self.run_resolver(self.answer(cells))
         self.assertFalse(result.promoted("C2"))
         self.assertFalse(result.promoted("C3"))
 

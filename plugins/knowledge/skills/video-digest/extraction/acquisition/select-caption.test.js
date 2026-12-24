@@ -22,7 +22,7 @@ describe("classifyCaptionRung (platform-asr class)", () => {
 
   it("throws on an unknown caption class", () => {
     expect(() =>
-      classifyCaptionRung("/w/123.en.vtt", /** @type {never} */ ("telepathy")),
+      classifyCaptionRung("/w/123.en.vtt", "telepathy"),
     ).toThrow(/Unknown captionClass/);
   });
 });
@@ -161,7 +161,6 @@ describe("selectCaptionFile", () => {
   });
 
   it("keeps manual-en when info.json lists manual English subtitles", () => {
-    /** @type {Array<[string[], string[], string]>} */
     const cases = [
       [["en"], ["/w/a.en.vtt", "/w/a.en-orig.vtt"], "/w/a.en.vtt"],
       [["fr", "en-US"], ["/w/a.en.vtt", "/w/a.en-orig.vtt", "/w/a.en-US.vtt"], "/w/a.en-US.vtt"],

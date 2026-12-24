@@ -1,5 +1,3 @@
-"""Repository pipeline config parsing and resolution at a commit SHA."""
-
 from __future__ import annotations
 
 import base64
@@ -26,14 +24,12 @@ from babysit_merge_policy_models import (
     PipelineConfig,
 )
 from babysit_util import is_json_object
-from diff_risk import FLOOR_ROW_CLASSES, FloorRowError
+from diff_risk import AUTHOR_REVIEW_CLASSES, FLOOR_ROW_CLASSES, MAX_COUNT, FloorRowError
 
 
 def _file_at(
     owner: str, name: str, path: str, sha: str, *, probe: bool = True
 ) -> str | None:
-    """The file's text at `sha`, or None when absent from a readable tree;
-    with `probe` False, None on any 404."""
     status, payload = _gh._get(f"repos/{owner}/{name}/contents/{path}?ref={sha}")
     if status == 404 and not probe:
         return None
@@ -61,37 +57,59 @@ def _file_at(
         raise _types.PolicyReadError(f"{path} at {sha} is unreadable: {exc}") from exc
 
 
+def _or(names: Collection[str]) -> str:
+    *others, last = sorted(names)
+    return f"{', '.join(others)} or {last}" if others else last
+
+
+_THEN_UPDATE = ", then update the pull request from that branch"
+
+
+def _fix_note(found: str, fix: str, path: str, not_a_fix: str) -> str:
+    return repo_config.fix_text(found, fix, not_a_fix, path, _THEN_UPDATE)
+
+
+def _unread_note(key: str, path: str, error: str) -> str:
+    return (
+        f"{key} in {path} could not be read: {error}. To fix it, clear that error "
+        "and run the gate again. Not a fix: removing the setting."
+    )
+
+
 def _team_loop_merge(text: str) -> tuple[str | None, str | None]:
-    """(`babysit_loop_merge` from the team YAML or None when it sets none,
-    a note when the file cannot be trusted). A file the shared reader
-    rejects, or an empty, non-scalar or unknown value, is a note."""
-    path = repo_config.YAML_CONFIG_PATH
-    values = _yaml._concern_values(text, [(_types.LOOP_MERGE_KEY, False)])
+    key, path = _types.LOOP_MERGE_KEY, repo_config.YAML_CONFIG_PATH
+    read = [(key, False)]
+    values = _yaml._concern_values(text, read)
     if values is None:
-        return None, f"{path}: the shared YAML reader rejects it"
-    found = values[_types.LOOP_MERGE_KEY]
-    if not found:
-        if re.search(rf"^{_types.LOOP_MERGE_KEY}[ \t]*:", text, re.M):
-            return None, f"{path}: {_types.LOOP_MERGE_KEY} is not a scalar value"
-        return None, None
-    if found[0] not in _types.LOOP_MERGE_RUNG:
-        return (
-            None,
-            f"{path}: {_types.LOOP_MERGE_KEY} {found[0]!r} is not a known value",
+        return None, repo_config.subset_text(
+            _yaml.yaml_refusal(text, read),
+            f", so {key} is off",
+            f"removing {key}",
+            _THEN_UPDATE,
         )
-    return found[0], None
+    found = values[key]
+    if found and found[0] in _types.LOOP_MERGE_RUNG:
+        return found[0], None
+    if not found and not repo_config.yaml_writes(text, key):
+        return None, None
+    problem = f"{found[0]!r} is not a known value" if found else "is not a single value"
+    return None, _fix_note(
+        f"{key} {problem}, so it is off",
+        f"write {_or(_types.LOOP_MERGE_RUNG)} for {key}",
+        path,
+        "removing the setting, or a value picked to pass one change",
+    )
 
 
 def _resolve_loop_merge(
     file_at: Callable[[str, str], str | None], base_sha: str, notes: list[str]
 ) -> str | None:
-    """`babysit_loop_merge` from the team YAML at `base_sha`, or None (off)
-    when it sets none. A YAML that is unreadable or untrustworthy yields None
-    (off) with a note. The retired `.claude/source-control.md` is not read."""
     try:
         team_text = file_at(repo_config.YAML_CONFIG_PATH, base_sha)
     except _types.PolicyReadError as exc:
-        notes.append(f"{repo_config.YAML_CONFIG_PATH} unreadable: {exc}")
+        notes.append(
+            _unread_note(_types.LOOP_MERGE_KEY, repo_config.YAML_CONFIG_PATH, str(exc))
+        )
         return None
     team, note = _team_loop_merge(team_text) if team_text is not None else (None, None)
     if note:
@@ -107,8 +125,6 @@ AUTHORITY_CONFLICT = "base-and-default-branch-differ"
 
 
 def rung_code(value: str | None) -> str | None:
-    """`value` with a rung name (`RUNG_NAMES`) read as its code; any other
-    value, a code or an unknown one, unchanged."""
     return _types.RUNG_NAMES.get(value or "", value)
 
 
@@ -123,28 +139,53 @@ class _ConfigParser:
         return found[0] if found else None
 
     def named_scalar(self, key: str) -> str | None:
-        """`scalar`, with "" for a `merge` key named with no value."""
         value = self.scalar(key)
         if value is None and _yaml._merge_names(self.text, key.removeprefix("merge.")):
             return ""
         return value
 
+    def note(self, key: str, found: str, fix: str, not_a_fix: str) -> None:
+        self.notes.append(
+            _fix_note(
+                f"{key} {found}",
+                f"{fix} {key}",
+                _types.CONFIG_PATH,
+                f"removing the setting, or {not_a_fix} to pass one change",
+            )
+        )
+
+    def note_number(self, key: str, value: str, problem: str) -> None:
+        self.note(
+            key,
+            f"{value!r} {problem}",
+            "write such a number, in digits with no leading zero, for",
+            "a number raised",
+        )
+
+    def note_choice(self, key: str, value: str, problem: str) -> None:
+        self.note(
+            key,
+            f"{value!r} {problem}",
+            "write one of those values for",
+            "a value picked",
+        )
+
     def switch(self, key: str) -> bool:
         value = self.scalar(key)
         if value not in (None, "true", "false"):
-            self.notes.append(f"{key} {value!r} is not true or false")
+            self.note_choice(key, value, "is not true or false")
         return value not in (None, "false")
 
     def hold(self, key: str) -> bool:
         value = self.scalar(key)
         if value is not None and value not in _types._YAML_BOOLEANS:
-            self.notes.append(f"{key} {value!r} is not true or false")
+            self.note_choice(key, value, "is not true or false")
         return _types.hold_switch(key, value)
 
     def choice(self, key: str, allowed: tuple[str, ...], problem: str) -> str:
         value = self.scalar(key) or allowed[0]
         if value not in allowed:
-            self.notes.append(f"{key} {value!r} {problem}")
+            self.note_choice(key, value, problem)
             return allowed[0]
         return value
 
@@ -156,35 +197,40 @@ class _ConfigParser:
             re.fullmatch(pattern, value) and (ceiling is None or int(value) <= ceiling)
         ):
             return value
-        self.notes.append(f"{key} {value!r} {problem}")
+        self.note_number(key, value, problem)
         return None
+
+    def changed_limit(self, key: str) -> str | None:
+        problem = f"is not a whole number from 1 to {MAX_COUNT}"
+        value = self.bounded(key, r"[0-9]+", None, problem)
+        if value is not None and not 1 <= int(value) <= MAX_COUNT:
+            self.note_number(key, value, problem)
+        return value
 
     def app_ids(self, key: str, consequence: str) -> tuple[int, ...]:
         ids = self.values[key]
         if all(re.fullmatch(r"[1-9][0-9]*", i) for i in ids):
             return tuple(int(i) for i in ids)
-        self.notes.append(
-            f"{key} {ids!r} holds an entry that is not an account id; {consequence}"
+        self.note(
+            key,
+            f"{ids!r} holds an entry that is not an account id, so {consequence}",
+            "list only account ids, as `gh api 'users/<app>[bot]' --jq .id` prints "
+            "them, for",
+            "an id added",
         )
         return ()
 
     @cached_property
     def rung_and_diff(self) -> tuple[str, str | None, str | None, Any]:
-        """`merge.rung` with the diff-check counts and floor rows, read
-        together: a count or floor row it cannot trust turns the rung off."""
         rung = rung_code(self.scalar("merge.rung")) or "off"
         if rung not in _types.RUNG_RANK:
-            self.notes.append(
-                f"merge.rung {rung!r} is not off, merge (C2) or merge-reviewed (C3)"
-            )
+            self.note_choice("merge.rung", rung, "is not off, merge or merge-reviewed")
             rung = "off"
         count_keys = (
             "merge.diff-check.max-changed-lines",
             "merge.diff-check.max-changed-files",
         )
-        lines, files = (
-            self.bounded(key, r"[0-9]+", None, "is not a count") for key in count_keys
-        )
+        lines, files = (self.changed_limit(key) for key in count_keys)
         if any(
             count is None and self.scalar(key) is not None
             for key, count in zip(count_keys, (lines, files), strict=True)
@@ -193,7 +239,14 @@ class _ConfigParser:
         try:
             floor_paths = _yaml.floor_paths_in(self.text)
         except FloorRowError as exc:
-            self.notes.append(f"merge.diff-check.floor-paths: {exc}")
+            self.note(
+                _types.FLOOR_PATHS_KEY,
+                f"cannot be read ({exc}), so merge.rung is off",
+                f"give each row only a glob, a class ({_or(FLOOR_ROW_CLASSES)}) and, "
+                f"with class {_or(AUTHOR_REVIEW_CLASSES)}, author-lift (true or "
+                "false), for",
+                "a row dropped or loosened",
+            )
             rung, floor_paths = "off", ()
         return rung, lines, files, floor_paths
 
@@ -203,14 +256,6 @@ Combine = Callable[[PipelineConfig, PipelineConfig], Any]
 
 @dataclass(frozen=True)
 class ConfigField:
-    """One `PipelineConfig` field; its default is the dataclass's. `key` is
-    the YAML key `read_config_at` asks the shared reader for (`many` for a
-    list), None when the field reads no single key. `read` is its value from
-    the parsed pipeline file, None for a field `read_config_at` sets itself.
-    `combine` is its value in `stricter_config`, or, as text, why the base's
-    value is kept (`BASE_KEPT_FIELDS`). `valid` says whether a saved value is
-    one a read could produce (`_cached_config`)."""
-
     name: str
     valid: Callable[[Any], bool]
     combine: Combine | str
@@ -227,7 +272,6 @@ def _scalar(key: str) -> Callable[[_ConfigParser], str | None]:
 
 
 def _named(key: str) -> Callable[[_ConfigParser], str | None]:
-    """`key`'s value, None when it is empty."""
     return lambda parser: parser.scalar(key) or None
 
 
@@ -238,8 +282,6 @@ def _listed(key: str) -> Callable[[_ConfigParser], tuple[str, ...]]:
 def _bounded(
     name: str, key: str, pattern: str, ceiling: int | None, problem: str
 ) -> Callable[[_ConfigParser], Any]:
-    """`key` as a whole number matching `pattern` and at most `ceiling`
-    (`{top}` in `problem`), else the field's default."""
     problem = problem.format(top=ceiling)
 
     def read(parser: _ConfigParser) -> Any:
@@ -252,16 +294,13 @@ def _bounded(
 def _strict_count(
     name: str, key: str, pattern: str, strictest: int, problem: str
 ) -> Callable[[_ConfigParser], int]:
-    """`key` as a whole number matching `pattern`: the field's default when
-    absent, `strictest` when named with no value or one that does not match."""
-
     def read(parser: _ConfigParser) -> int:
         value = parser.named_scalar(key)
         if value is None:
             return _DEFAULTS[name]
         if re.fullmatch(pattern, value):
             return int(value)
-        parser.notes.append(f"{key} {value!r} {problem}")
+        parser.note_number(key, value, problem)
         return strictest
 
     return read
@@ -273,9 +312,11 @@ def _infra_causes(parser: _ConfigParser) -> tuple[str, ...]:
         return known
     named = parser.values["merge.queue-ejection-infra-causes"]
     if unknown := [c for c in named if c not in known]:
-        parser.notes.append(
-            f"merge.queue-ejection-infra-causes {unknown!r} is not among "
-            f"{list(known)!r}; those ejections count"
+        parser.note(
+            "merge.queue-ejection-infra-causes",
+            f"{unknown!r} is not among {list(known)!r}, so those ejections count",
+            "keep only names from that list for",
+            "a cause added",
         )
     return tuple(c for c in named if c in known)
 
@@ -285,9 +326,11 @@ def _supersede(parser: _ConfigParser) -> str:
     if supersede is None:
         return LATEST_PASS
     if supersede not in EARLIER_FAIL_SUPERSEDE_MODES:
-        parser.notes.append(
-            f"merge.earlier-fail-supersede {supersede!r} is not "
-            f"{LATEST_PASS} or {SAME_CHANGE_CARRIES}; an earlier FAIL carries"
+        parser.note_choice(
+            "merge.earlier-fail-supersede",
+            supersede,
+            f"is not {LATEST_PASS} or {SAME_CHANGE_CARRIES}, so an earlier FAIL "
+            "carries",
         )
         return SAME_CHANGE_CARRIES
     return supersede
@@ -300,7 +343,7 @@ def _count_text(value: str | None) -> int | None:
 def _lane_prs(parser: _ConfigParser) -> str | None:
     lane_prs = parser.scalar("merge.lane-prs") or "native"
     if lane_prs not in _models.LANE_PRS_MODES:
-        parser.notes.append(f"merge.lane-prs {lane_prs!r} is not native or gate")
+        parser.note_choice("merge.lane-prs", lane_prs, "is not native or gate")
         return None
     return lane_prs
 
@@ -308,7 +351,23 @@ def _lane_prs(parser: _ConfigParser) -> str | None:
 def _issue_status(parser: _ConfigParser) -> IssueStatusConfig | None:
     issue_status: IssueStatusConfig | None = _yaml._issue_status_config(parser.text)
     if issue_status is not None and issue_status.error:
-        parser.notes.append(f"{issue_status.error}; every linked issue is held")
+        key = _models.ISSUE_STATUS_KEY
+        invalid = issue_status.error.removeprefix(f"{key}: ")
+        if invalid == issue_status.error:
+            parser.notes.append(
+                _unread_note(
+                    key, _types.CONFIG_PATH, f"{invalid}, so every linked issue is held"
+                )
+            )
+        else:
+            parser.note(
+                key,
+                f"is not valid ({invalid}), so every linked issue is held",
+                "correct that part (options gives each option id its own state, order "
+                "lists each of those states once, and labels, hold-states and "
+                "ready-state name no other state) of",
+                "dropping a hold state that the project field still has,",
+            )
     return issue_status
 
 
@@ -325,7 +384,6 @@ def _is_name_or_none(value: Any) -> bool:
 
 
 def _items(value: Any) -> tuple[Any, ...] | None:
-    """`value` when it is a tuple, else None."""
     return cast("tuple[Any, ...]", value) if isinstance(value, tuple) else None
 
 
@@ -335,7 +393,6 @@ def _is_texts(value: Any) -> bool:
 
 
 def _counts(least: int, ceiling: int | None = None) -> Callable[[Any], bool]:
-    """A whole number from `least` to `ceiling`."""
     return lambda value: (
         type(value) is int and least <= value and (ceiling is None or value <= ceiling)
     )
@@ -387,7 +444,6 @@ def _least(name: str) -> Combine:
 
 
 def _cap(a: int | None, b: int | None) -> int | None:
-    """The smaller cap, None being no cap."""
     return b if a is None else a if b is None else min(a, b)
 
 
@@ -404,14 +460,12 @@ def _joined(name: str) -> Combine:
 
 
 def _both(name: str) -> Combine:
-    """The base's entries the default branch head also lists."""
     return lambda base, main: tuple(
         x for x in getattr(base, name) if x in getattr(main, name)
     )
 
 
 def _agreed(name: str) -> Combine:
-    """The base's value when both sides agree, else None."""
     return lambda base, main: (
         getattr(base, name) if getattr(base, name) == getattr(main, name) else None
     )
@@ -422,8 +476,6 @@ def _from_main(name: str) -> Combine:
 
 
 def _any_sets(name: str, strict: str, otherwise: str | None = None) -> Combine:
-    """`strict` when either side sets it, else `otherwise`, or the base's
-    value when `otherwise` is None."""
     return lambda base, main: (
         strict
         if strict in (getattr(base, name), getattr(main, name))
@@ -432,13 +484,10 @@ def _any_sets(name: str, strict: str, otherwise: str | None = None) -> Combine:
 
 
 def identity_keys(*configs: PipelineConfig) -> set[str]:
-    """Each config's `merge.agent-identity`, compared case- and space-blind."""
     return {(c.agent_identity or "").strip().casefold() for c in configs}
 
 
 def _combined_authority(base: PipelineConfig, main: PipelineConfig) -> str | None:
-    """The base's authority while both sides enable the same one with the
-    same identity, else `AUTHORITY_CONFLICT`, which switches the lane off."""
     if (
         _models.enabled_authority(base) == _models.enabled_authority(main)
         and len(identity_keys(base, main)) == 1
@@ -537,7 +586,7 @@ CONFIG_FIELDS: tuple[ConfigField, ...] = (
             "merge.max-verify-fails",
             r"[1-9][0-9]*",
             1,
-            "is not a count of 1 or more",
+            "is not a whole number of 1 or more",
         ),
         "merge.max-verify-fails",
     ),
@@ -550,7 +599,7 @@ CONFIG_FIELDS: tuple[ConfigField, ...] = (
             "merge.verify-cap-attempts",
             r"0|[1-9][0-9]*",
             0,
-            "is not a whole number",
+            "is not a whole number of 0 or more",
         ),
         "merge.verify-cap-attempts",
     ),
@@ -570,7 +619,7 @@ CONFIG_FIELDS: tuple[ConfigField, ...] = (
             "merge.max-in-flight",
             r"[1-9][0-9]*",
             _types.MAX_IN_FLIGHT_CEILING,
-            "is not a count from 1 to {top}",
+            "is not a whole number from 1 to {top}",
         ),
         "merge.max-in-flight",
     ),
@@ -583,7 +632,7 @@ CONFIG_FIELDS: tuple[ConfigField, ...] = (
             "merge.max-queue-ejections",
             r"[1-9][0-9]?",
             _models.MAX_QUEUE_EJECTIONS_LIMIT,
-            "is not a count from 1 to {top}",
+            "is not a whole number from 1 to {top}",
         ),
         "merge.max-queue-ejections",
     ),
@@ -596,7 +645,7 @@ CONFIG_FIELDS: tuple[ConfigField, ...] = (
             "merge.risk-escalation-minutes",
             r"0|[1-9][0-9]*",
             None,
-            "is not a whole number of minutes",
+            "is not a whole number of 0 or more",
         ),
         "merge.risk-escalation-minutes",
     ),
@@ -622,7 +671,7 @@ CONFIG_FIELDS: tuple[ConfigField, ...] = (
             "merge.quarantine-days",
             r"[1-9][0-9]?",
             _models.MAX_QUARANTINE_DAYS,
-            "is not a count from 1 to {top}",
+            "is not a whole number from 1 to {top}",
         ),
         "merge.quarantine-days",
     ),
@@ -767,8 +816,6 @@ CONFIG_FIELDS: tuple[ConfigField, ...] = (
         "merge.synced-copy.branch",
     ),
 )
-"""Every `PipelineConfig` field, in the order `read_config_at` reads them,
-which is the order their notes appear in."""
 
 
 _CONFIG_CONCERN_KEYS = (
@@ -804,16 +851,6 @@ def read_config_at(
     base_sha: str,
     file_at: Callable[[str, str], str | None] | None = None,
 ) -> PipelineConfig:
-    """`merge:` from `docs/conventions/pr-pipeline.yaml` and `babysit_loop_merge`
-    (`_resolve_loop_merge`: `docs/conventions/source-control.yaml`), all read
-    at `base_sha` through
-    `file_at(path, sha)` (text, or None when absent), by default a local clone
-    holding `base_sha` (`_clones_holding`), else a checkout of `base_sha`
-    (`_config_checkout`), else the contents API. A pipeline
-    file the shared reader rejects is off; an absent one has no merge block
-    (rung off, authority unset). Each field is its `CONFIG_FIELDS` row's read.
-    Raises `PolicyReadError` when the pipeline file cannot be read.
-    """
     owner, name = _gh._split_repo(repo)
     if not _types.SHA_RE.fullmatch(base_sha or ""):
         raise _types.PolicyReadError(
@@ -834,7 +871,12 @@ def read_config_at(
     parser = _ConfigParser(text, values, notes)
     if parser.scalar(RETIRED_C2_KEY) not in (None, "false"):
         notes.append(
-            f"{RETIRED_C2_KEY} is retired and has no effect: no work class is read"
+            _fix_note(
+                f"{RETIRED_C2_KEY} is retired and has no effect: no work class is read",
+                f"delete {RETIRED_C2_KEY}",
+                _types.CONFIG_PATH,
+                "setting it to false, which only hides this note",
+            )
         )
     read = {row.name: row.read(parser) for row in CONFIG_FIELDS if row.read}
     return _models.PipelineConfig(

@@ -6,6 +6,7 @@ discover="$SCRIPT_DIR/lib/discover.sh"
 [[ -f "$discover" ]] || discover="$SCRIPT_DIR/discover.sh"
 # shellcheck source=./lib/discover.sh
 . "$discover"
+ip_require_rule_parser || exit 2
 
 MAX_ROWS="${CLAUDE_PLUGIN_OPTION_INDEX_MAX_ROWS:-40}"
 [[ "$MAX_ROWS" =~ ^[0-9]+$ ]] || MAX_ROWS=40
@@ -142,7 +143,6 @@ render_block() {
   for ((i = 0; i < n; i++)); do
     [[ -n "${globs[i]:-}" ]] || continue
     rule_title "${rules[i]}"
-    # shellcheck disable=SC2016 # backticks here are markdown code spans, not command substitution
     printf -v row '| `%s` | `%s` | %s |' "${rules[i]}" "${globs[i]}" "$title"
     rows+=("$row")
   done
@@ -155,7 +155,6 @@ render_block() {
     fi
     first_h1 "$nested"
     label="${h1:-Conventions for this subtree}"
-    # shellcheck disable=SC2016 # backticks here are markdown code spans, not command substitution
     printf -v row '| `%s` | `%s/**` | %s |' "$nested" "${nested%/*}" "${label//|/\\|}"
     rows+=("$row")
   done < <(ip_discover_nested_instructions .)
@@ -190,7 +189,6 @@ PREAMBLE
       printf '\n'
       printf 'Plus %d further surface(s), grouped by location:\n\n' \
         $((${#rows[@]} - MAX_ROWS))
-      # shellcheck disable=SC2016 # strips the markdown code span, not an expansion
       printf '%s\n' "$sorted" | tail -n +$((MAX_ROWS + 1)) |
         sed 's/^| `//; s/`.*$//; s|/[^/]*$||' |
         LC_ALL=C sort | uniq -c |

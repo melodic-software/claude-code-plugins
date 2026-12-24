@@ -1,6 +1,3 @@
-"""Helpers the shared session's runtime suites share: the fake cloudflared, HTTP calls, a server
-App in this process, and share.py in a child process."""
-
 from __future__ import annotations
 
 import http.client
@@ -18,13 +15,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-HERE = Path(__file__).resolve().parent
-SHARED = HERE.parent
-FIXTURES = HERE / "fixtures"
-if str(SHARED) not in sys.path:
+if str(SHARED := Path(__file__).resolve().parents[1]) not in sys.path:
     sys.path.insert(0, str(SHARED))
 
-import detached  # noqa: E402  (sys.path is set just above)
+import detached
+
+HERE = Path(__file__).resolve().parent
+FIXTURES = HERE / "fixtures"
 
 WINDOWS = os.name == "nt"
 FAKE = str(FIXTURES / ("fake_cloudflared.py" if WINDOWS else "fake-cloudflared.sh"))
@@ -35,9 +32,6 @@ FIXTURE_TOKEN_HASH = "0" * 63 + "1"
 
 
 def write_state_fixture(state, name, folder=FIXTURES):
-    """Save a state a build's session.py wrote (Session.state) as fixtures/<name>, for the forward-compatibility
-    tests that load it unchanged: its owner tokenHash becomes FIXTURE_TOKEN_HASH, as no fixture test opens the owner
-    view with the token that made it."""
     doc = json.loads(json.dumps(state))
     doc["credentials"]["owner"]["tokenHash"] = FIXTURE_TOKEN_HASH
     (Path(folder) / name).write_text(
@@ -54,7 +48,6 @@ def tmpdir(case):
 def call(
     port: int, method: str, path: str, *args: Any, **opts: Any
 ) -> tuple[int, dict[str, str], Any]:
-    """(status, headers, parsed body or raw bytes) for one request to 127.0.0.1:port."""
     if len(args) > 2:
         raise TypeError(
             f"call() takes at most 5 positional arguments ({3 + len(args)} given)"
@@ -102,12 +95,6 @@ def wait_for(predicate, seconds=10.0, step=0.1):
 def outside_cloudflared(
     case: Any, url_arg: str, log: Any, *extra: str, **opts: Any
 ) -> tuple[Any, str]:
-    """(Popen, its trycloudflare.com address): a fake cloudflared started outside tunnel.py, as the
-    prototype's is, run as `tunnel --no-autoupdate --url <url_arg> <extra...>`. With `named`, the
-    program the OS reports for it is a file named cloudflared (cloudflared.exe on Windows), which
-    adopt requires: on POSIX a copy of bash running fake-cloudflared.sh, on Windows a copy of the
-    base Python, with its DLLs, running fake_cloudflared.py. Without, it runs FAKE as is (bash or
-    python, with "cloudflared" only in its arguments). Skips when the copy cannot run here."""
     named = opts.pop("named", True)
     environ = opts.pop("environ", None)
     if opts:
@@ -184,13 +171,6 @@ def serve_loopback(
 
 
 class FakeCloudflare:
-    """Cloudflare on 127.0.0.1, as share.py meets it: the tunnel's hostname, which answers the lease probe with `edge`
-    (status, body), and the API's tunnel routes under /accounts/: GET connections answers `connections` (a list, or
-    a list of lists taken one per call, the last repeating), GET configurations answers `config`, and a PUT records
-    itself and replaces `config`. The API envelope (`success`, `errors`, `result`) and the item shapes are the
-    references' (connections list and configurations get/update under
-    https://developers.cloudflare.com/api/resources/zero_trust/subresources/tunnels/subresources/cloudflared/)."""
-
     def __init__(
         self,
         case=None,
@@ -252,7 +232,6 @@ class FakeCloudflare:
 
 
 def connector(cid, ip="192.0.2.20"):
-    """One item of the connections list: a cloudflared with one open connection."""
     return {
         "id": cid,
         "conns": [
@@ -271,8 +250,6 @@ _FREE = []
 
 
 def free_edge():
-    """The loopback origin every test's lease probe goes to unless it names its own: no connector, so the link is free,
-    off the network."""
     if not _FREE:
         _FREE.append(FakeCloudflare())
     return _FREE[0].url
@@ -295,14 +272,17 @@ def env(**extra):
     return out
 
 
+def server_log(folder: Path) -> str:
+    return (folder / "server.log").read_text(encoding="utf-8")
+
+
 def share(d, *args, environ=None, timeout=90):
-    """Run share.py; (exit code, the last JSON line on stdout or None, stderr)."""
     cmd = (
         [sys.executable, str(SHARE)]
         + (["--dir", str(d)] if d is not None else [])
         + list(args)
     )
-    p = subprocess.run(  # noqa: S603
+    p = subprocess.run(
         cmd,
         capture_output=True,
         encoding="utf-8",
@@ -314,8 +294,6 @@ def share(d, *args, environ=None, timeout=90):
 
 
 class ShareCase(unittest.TestCase):
-    """A data dir whose server and tunnel are stopped after the test, whatever it did."""
-
     def setUp(self):
         self.root = tmpdir(self)
         self.d = self.root / "topic" / "shared" / "po"

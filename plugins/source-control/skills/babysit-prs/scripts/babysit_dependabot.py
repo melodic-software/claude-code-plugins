@@ -1,57 +1,4 @@
 #!/usr/bin/env python3
-"""The pr-merge lane's Dependabot class: the tier, the commit check, and the
-review activity's merge verdict. Pure functions; the caller reads GitHub.
-
-`classify()` sorts a Dependabot pull request by the rules both lanes share
-(the pr-unblock lane's `.github/scripts/pr-unblock/dependency-classify.mjs`
-uses the same, apart from registry provenance; contract:
-docs/conventions/pr-pipeline/README.md, "Dependabot pull requests"):
-
-- `auto`: every update is non-major, where major means the first numeric
-  version component changes or, below 1.0, the second does; every
-  `github_actions` update (head branch `dependabot/github_actions/...`) comes
-  from the `actions`, `github` or `anthropics` publisher; and the newest
-  `ci-status` run on the head is not red. A pull request whose every update
-  each read policy copy's `fastTrack.own` names (`all_own`, this
-  organization's own releases) skips the publisher rule, and below 1.0 only
-  its first component counts.
-- `review`: anything else, including anything this cannot read, every
-  update to a dependency the standards Dependabot policy lists under
-  `autoMerge.reviewOnly` (`review_only`), and an npm or pip update whose
-  registry provenance changed (`provenance_reasons`, which reads the registry
-  through the `get` its caller passes).
-
-The updates come from the `updated-dependencies` metadata in Dependabot's
-verified commit message when it is there, and from the title (`bump <name>
-from <a> to <b>`) or a group's body `Updates` lines otherwise. An entry with no
-`update-type` (a security update writes none) takes its jump from the same
-verified commit's subject, never the PR title. When both read, they must name
-the same dependencies and agree on which are major.
-
-The lane merges a tier `auto` pull request, and a tier `review` one only when
-the newest review-dependency round marker the lanes App posted names the
-current head with `verdict=merge` (`merge_verdict`).
-
-`commit_refusal()` is the merge gate's commit check: a GitHub-verified
-Dependabot commit or, for a reviewed pull request, a verified
-`[dependabot skip]` fix commit the lanes App authored. A commit's author is
-text whoever creates it chooses, so two more checks bind the pull request to
-Dependabot. `push_refusal()` reads who pushed each update of the head branch
-(the repository activity API) and admits only pushes by Dependabot or the
-lanes App, each bringing only its pusher's own commits; a failure there always
-refuses. `content_refusal()` names any path beyond the manifests and lock
-files `.github/dependabot.yml` covers and a workflow or action file whose diff
-changes only `uses:` lines; the caller makes such a pull request tier
-`review`, for the AI review to judge. A lanes App fix commit is never counted
-as checked: `fix_refusal()` (the pr-unblock lane's `fixRefusal`) requires each
-of its files to be modified in place, in `in_fix_scope()`, a regular file, and
-changed only by a version. The one other lanes App commit the merge gate takes
-is the CDN pins sync: `cdn_sync_refusal()` (the pr-unblock lane's
-`cdnSyncRefusal`) admits only the base pins.json and its targets, each
-modified in place, in a single-parent commit GitHub signed for the lanes App
-whose message is exactly the cdn-pins-sync row's on the pull request's head.
-"""
-
 from __future__ import annotations
 
 import base64
@@ -172,7 +119,6 @@ Get = Callable[[str], Any]
 
 
 def is_dependabot_head(head_ref: Any, author_login: Any) -> bool:
-    """Whether a pull request's head is Dependabot's own branch."""
     return str(head_ref or "").startswith("dependabot/") and is_dependabot(author_login)
 
 
@@ -181,8 +127,6 @@ def rebase_marker(base_sha: str) -> str:
 
 
 def rebase_body(base_sha: str, command: str = REBASE_COMMAND) -> str:
-    """The request: the command alone on its first line, then the marker
-    naming the base tip it was asked against."""
     return f"{command}\n{rebase_marker(base_sha)}"
 
 
@@ -195,10 +139,6 @@ REQUEST_COOLDOWN = timedelta(hours=1)
 def counted_requests(
     comments: Iterable[Any], identities: Collection[str] = ()
 ) -> list[tuple[str, datetime | None]]:
-    """(base tip, posted at) of each request that counts: from a writer
-    (`TRUSTED_ASSOCIATIONS`) or one of `identities`, with the command on its
-    first line and the marker on its second. Anyone can comment on a public
-    repository, so another author's marker counts for nothing."""
     own = {i.casefold() for i in identities}
     found = []
     for comment in map(json_object, comments):
@@ -223,8 +163,6 @@ def _when_utc(text: Any) -> datetime | None:
 
 
 def is_signed_dependabot_commit(item: Any) -> bool:
-    """A commit authored by Dependabot and committed and signed by GitHub, as
-    Dependabot's own commits are; an author line alone is text anyone sets."""
     commit = json_object(json_object(item).get("commit"))
     return (
         is_dependabot_commit(item)
@@ -234,8 +172,6 @@ def is_signed_dependabot_commit(item: Any) -> bool:
 
 
 def _compare_files(get: Get, repo: str, old: str, new: str) -> dict[str, Any] | None:
-    """Each file `compare/old...new` changed, to its new blob (None when
-    removed); None when unreadable or possibly truncated."""
     files = json_object(get(f"repos/{repo}/compare/{old}...{new}")).get("files")
     if not isinstance(files, list) or len(files) >= COMPARE_FILES_LIMIT:
         return None
@@ -246,11 +182,6 @@ def _compare_files(get: Get, repo: str, old: str, new: str) -> dict[str, Any] | 
 
 
 def is_base_merge(item: Any, repo: str, base_ref: str, get: Get) -> bool | None:
-    """Whether a pull request commit (REST `pulls/{n}/commits` entry) is a
-    merge of the base GitHub made and nothing more: two parents, the second
-    on the base branch, committed and signed by GitHub, and every file it
-    changes against the head parent reads as the base parent has it, unless
-    the head side changed that file too. None when a read fails."""
     commit = json_object(json_object(item).get("commit"))
     parents = json_object(item).get("parents")
     if not isinstance(parents, list) or len(parents) != 2:
@@ -307,13 +238,6 @@ def rebase_request(
     get: Get,
     options: RebaseOptions = DEFAULT_REBASE_OPTIONS,
 ) -> tuple[str, str | None, str]:
-    """(hold, comment body to post or None, why) for a behind Dependabot
-    head. One request per base tip, and none within `REQUEST_COOLDOWN` of
-    the newest counted one unless the head conflicts with its base (an
-    unreadable time counts as recent). Every commit Dependabot's: a rebase.
-    The others all base merges GitHub made (a stray update-branch): a
-    recreate, which drops only them. Any other commit holds as edited and
-    posts nothing, since a recreate would discard it."""
     requests = counted_requests(comments, options.identities)
     if any(base == target.base_sha for base, _ in requests):
         return (
@@ -365,8 +289,6 @@ def _parts(version: str) -> tuple[int, int | None] | None:
 
 
 def is_major(old: str, new: str) -> bool | None:
-    """Whether the first numeric version component changed or, below 1.0, the
-    second did; None when either side is not a version (a SHA, a branch)."""
     a, b = _parts(old), _parts(new)
     if a is None or b is None:
         return None
@@ -374,16 +296,11 @@ def is_major(old: str, new: str) -> bool | None:
 
 
 def is_first_major(old: str, new: str) -> bool | None:
-    """Whether the first numeric version component changed; None when either
-    side is not a version."""
     a, b = _parts(old), _parts(new)
     return None if a is None or b is None else a[0] != b[0]
 
 
 def parse_metadata(message: str) -> list[Update] | None:
-    """The `updated-dependencies` entries of one commit message, or None when
-    it has none. A `semver-minor` update to a 0.x version is major;
-    `first_major` is True only for `semver-major`."""
     lines = str(message).replace("\r\n", "\n").split("\n")
     try:
         start = next(
@@ -422,8 +339,6 @@ def _jump_update(name: str, old: str, new: str) -> Update:
 
 
 def parse_title(title: str, body: str) -> list[Update] | None:
-    """The updates the title names, or a group's body `Updates` lines when
-    they add up to its count; None when neither reads."""
     subject = _PREFIX.sub("", str(title), count=1)
     if group := _GROUP.search(subject):
         found = [_jump_update(*m.groups()) for m in _UPDATE_LINE.finditer(str(body))]
@@ -434,11 +349,6 @@ def parse_title(title: str, body: str) -> list[Update] | None:
 
 
 def subject_jump(message: str, update: Update) -> tuple[str, str] | None:
-    """The `(from, to)` a metadata entry with no `update-type` (a security
-    update writes none) reads from its own Dependabot commit's subject, never
-    the editable PR title: only when the subject opens with `Bump <pkg> from
-    <a> to <b>` for the same package and the entry's version is `<b>`; None
-    otherwise, a group subject included."""
     subject = _PREFIX.sub("", str(message).split("\n", 1)[0], count=1)
     if update.version is None or _GROUP.search(subject):
         return None
@@ -453,10 +363,6 @@ def subject_jump(message: str, update: Update) -> tuple[str, str] | None:
 
 
 def own_globs(policy: Any) -> tuple[str, ...]:
-    """The standards Dependabot policy's `fastTrack.own` globs (this
-    organization's own releases), each `*` matching any run of characters,
-    `/` included, as ci-workflows' automerge-dependabot gate reads them; ()
-    when the policy has none or they are not a list of non-empty strings."""
     own = dig(policy, "fastTrack", "own")
     if isinstance(own, list) and all(isinstance(g, str) and g for g in own):
         return tuple(own)
@@ -468,9 +374,6 @@ def _own_regex(glob: str) -> re.Pattern[str]:
 
 
 def all_own(updates: Sequence[Update], globs: Sequence[str]) -> bool:
-    """Whether every update is an own release under `globs`: such a pull
-    request takes no `publisher:` reason, and a below-1.0 second-component
-    move is not major for it; a first-component move still is."""
     patterns = [_own_regex(g) for g in globs]
     return (
         bool(updates)
@@ -487,7 +390,6 @@ def _from_subject(message: str, update: Update) -> Update:
 
 
 def _segment(head_ref: Any) -> str:
-    """The head branch's ecosystem segment (`dependabot/<segment>/...`), or ""."""
     found = _ECOSYSTEM.match(str(head_ref))
     return found.group(1) if found else ""
 
@@ -523,11 +425,6 @@ def classify(
     ci_status: str,
     context: ClassifyContext = DEFAULT_CLASSIFY_CONTEXT,
 ) -> Classification:
-    """The tier from what Dependabot wrote: its commits' metadata, the title,
-    the body's `Updates` lines and the head branch, and the newest `ci-status`
-    conclusion on the head. `context.own` holds each read policy copy's `own_globs`;
-    when every one names every update (`all_own`), the pull request skips the
-    publisher rule and below 1.0 only its first component counts."""
     own = context.own
     ecosystem = _segment(head_ref)
     metadata = _dependabot_metadata(context.commits)
@@ -574,12 +471,6 @@ def review_only(
     updates: Sequence[Update],
     paths: Collection[str] | None,
 ) -> tuple[str, ...]:
-    """`review-only:<dependency>` for each `autoMerge.reviewOnly` entry of the
-    parsed Dependabot policy that names this repository (any case), the head
-    branch's ecosystem (`BRANCH_ECOSYSTEMS`), one of `updates`, and a changed
-    path the entry covers (`_entry_covers`; any path when `paths` is None), in
-    entry order; `dependabot-policy-unreadable` when the policy is None, has
-    no `reviewOnly` list, or holds an entry missing a string field."""
     entries = dig(policy, "autoMerge", "reviewOnly")
     if not isinstance(entries, list) or not all(
         isinstance(e, dict)
@@ -605,10 +496,6 @@ def review_only(
 
 
 def _entry_covers(entry: dict[str, str], path: str) -> bool:
-    """Whether a review-only entry covers a changed path: the path sits in the
-    entry's directory (glob-aware), or the entry is `github-actions` and the
-    path is a workflow or action file it covers, as the content rule reads
-    them."""
     ecosystem, directory = entry["ecosystem"], entry["directory"]
     return _directory(path, directory) or (
         ecosystem == "github-actions" and _actions_file(path, [(ecosystem, directory)])
@@ -665,17 +552,11 @@ def _changed(name: str, before: str, now: str | None) -> str | None:
 def _first_change(
     name: str, now: str | None, earlier: Iterable[str | None]
 ) -> str | None:
-    """`_changed` against the newest earlier identity, or None when no earlier
-    version has one. `earlier` is lazy: each identity may read the registry,
-    and those reads count toward the caller's cap."""
     before = next((identity for identity in earlier if identity is not None), None)
     return None if before is None else _changed(name, before, now)
 
 
 def _npm_identity(name: str, version: str, manifest: Any, get: Fetch) -> str | None:
-    """One npm version's identity: the SLSA provenance's workflow repository
-    and path (never the ref), else the trusted publisher's `oidcConfigId`
-    without any `oidc:` prefix, else None."""
     entry = json_object(manifest)
     attestations = json_object(dig(entry, "dist", "attestations"))
     if attestations.get("url"):
@@ -740,15 +621,11 @@ def _npm_reason(update: Update, get: Fetch) -> str | None:
 
 
 def _pip_version(filename: str) -> str | None:
-    """A distribution file's version: a wheel's second `-` field, an sdist's
-    text after its last `-`."""
     found = _WHEEL.match(filename) or _SDIST.match(filename)
     return found.group(1).lower() if found else None
 
 
 def _pip_identity(provenance: list[tuple[str, str]], get: Fetch) -> str | None:
-    """One PyPI version's identity: the PEP 740 publisher kind, repository and
-    workflow of its first file (by name) with provenance, else None."""
     if not provenance:
         return None
     url = sorted(provenance)[0][1]
@@ -809,11 +686,6 @@ def provenance_reasons(
     get: Fetch,
     cap: int = PROVENANCE_CALL_CAP,
 ) -> tuple[str, ...]:
-    """`provenance-changed:<pkg>`, `provenance-missing:<pkg>` or
-    `provenance-unreadable:<pkg>` for each update on an `npm_and_yarn` or
-    `pip` branch (`segment`, the head branch's ecosystem), in update order.
-    `get(url, accept)` reads the registry and raises on any failure; past
-    `cap` reads in all, the rest are unreadable."""
     reason = _PROVENANCE_READERS.get(segment)
     if reason is None:
         return ()
@@ -850,8 +722,6 @@ CLASSIFIER_GAPS = frozenset(
 
 
 def classifier_gaps(reasons: Sequence[str]) -> tuple[str, ...]:
-    """`reasons` when every one is a classifier gap (`CLASSIFIER_GAPS` or
-    `provenance-unreadable:<pkg>`), else empty."""
     gap = all(
         r in CLASSIFIER_GAPS or r.startswith("provenance-unreadable:") for r in reasons
     )
@@ -861,9 +731,6 @@ def classifier_gaps(reasons: Sequence[str]) -> tuple[str, ...]:
 def merge_verdict(
     comments: Sequence[Any], identity: str, head: str
 ) -> tuple[str | None, str | None]:
-    """(run, None) when the newest round marker the lanes App (`identity`)
-    posted names `head` with `verdict=merge`, else (None, why). A marker by
-    anyone else is ignored."""
     mine = [
         comment
         for comment in map(json_object, comments)
@@ -888,10 +755,6 @@ def merge_verdict(
 
 
 def commit_refusal(item: Any, lane_identity: str | None = None) -> str | None:
-    """Why one REST pull-request commit may not merge, or None: it must be
-    GitHub-verified, committed by GitHub, and Dependabot's. `lane_identity`,
-    given for a reviewed pull request, admits the lanes App's
-    `[dependabot skip]` fix commits."""
     entry = json_object(item)
     commit = json_object(entry.get("commit"))
     sha = str(entry.get("sha") or "?")[:12]
@@ -910,7 +773,6 @@ def commit_refusal(item: Any, lane_identity: str | None = None) -> str | None:
 def commits_refusal(
     commits: Sequence[Any], lane_identity: str | None = None
 ) -> str | None:
-    """The first commit that may not merge, or `commits-missing`."""
     if not commits:
         return "commits-missing"
     return next((r for c in commits if (r := commit_refusal(c, lane_identity))), None)
@@ -926,9 +788,6 @@ def is_dependabot_commit(item: Any) -> bool:
 
 
 def parse_config(text: str) -> list[tuple[str, str]] | None:
-    """(ecosystem, directory) for each directory of each `updates` entry of a
-    dependabot.yml (`directory` or each `directories` item); None when no
-    entry reads."""
     found: list[tuple[str, str]] = []
     ecosystem: str | None = None
     in_dirs = False
@@ -948,13 +807,6 @@ def parse_config(text: str) -> list[tuple[str, str]] | None:
 
 
 def glob_regex(pattern: str) -> re.Pattern[str]:
-    """A `directories` glob as one regex, the same rule as the pr-unblock
-    lane's `globRegex` (`.github/scripts/pr-unblock/dependency-classify.mjs`):
-    `*` and `?` stay inside one path segment, `**/` is zero or more whole
-    segments (so `**/*` covers the root and every layer below), any other
-    `**` crosses segments, and everything else is literal. Basis: the
-    Dependabot options reference `directories` note and the "Defining
-    multiple locations for manifest files" examples (`/lib-*`, `**/*`)."""
     out, i = "", 0
     while i < len(pattern):
         if pattern.startswith("**/", i):
@@ -971,8 +823,6 @@ def glob_regex(pattern: str) -> re.Pattern[str]:
 
 
 def _directory(path: str, directory: str) -> bool:
-    """Whether `path` sits directly in `directory` (leading and trailing `/`
-    stripped), or, when it holds `*` or `?`, in a folder its glob matches."""
     folder = posixpath.dirname(path)
     want = directory.strip("/")
     if "*" in want or "?" in want:
@@ -981,10 +831,6 @@ def _directory(path: str, directory: str) -> bool:
 
 
 def _actions_file(path: str, config: Sequence[tuple[str, str]]) -> bool:
-    """A workflow or action file a `github-actions` entry covers: directory
-    `/` covers `.github/workflows/` and the action files under
-    `.github/actions/`, any other the `action.yml` in the directory (or the
-    directories its glob matches)."""
     for eco, folder in config:
         if eco != "github-actions":
             continue
@@ -999,7 +845,6 @@ def _actions_file(path: str, config: Sequence[tuple[str, str]]) -> bool:
 
 
 def uses_only(patch: Any) -> bool:
-    """Whether a unified diff changes only `uses:` lines (an action repin)."""
     changed = [
         line
         for line in str(patch or "").split("\n")
@@ -1013,12 +858,6 @@ def content_refusal(
     config: Sequence[tuple[str, str]],
     extra: Collection[str] = (),
 ) -> str | None:
-    """`dependabot-content:<path>` for the first changed path (either side of
-    a rename) that is neither a manifest or lock file an ecosystem in `config`
-    covers, nor a workflow or action file whose diff changes only `uses:`
-    lines, nor in `extra` (the paths the lanes App fix commits touched, each
-    checked on its own). `files` is the REST
-    pull-request files listing, patches included."""
     for item in files:
         entry = json_object(item)
         paths = {entry.get("filename"), entry.get("previous_filename")} - {None, ""}
@@ -1055,8 +894,6 @@ def _ancestry(sha: str, by_sha: dict[str, Any]) -> set[str]:
 
 
 def _pusher(item: Any, lane: str | None) -> str | None:
-    """The login whose push must bring a pull-request commit: Dependabot's or
-    the lanes App's (author login `lane`); None for any other commit."""
     if is_dependabot_commit(item):
         return DEPENDABOT_AUTHOR[0]
     login = dig(item, "author", "login")
@@ -1069,15 +906,6 @@ def push_refusal(
     commits: Sequence[Any],
     lane_identity: str | None = None,
 ) -> str | None:
-    """Why the head branch's push history does not bind it to Dependabot, or
-    None. `activities` is the repository activity API for the branch, newest
-    first. Reading back to Dependabot's newest branch creation or force push
-    (which rewrites the branch), every push must be by `dependabot[bot]`, or,
-    for a reviewed pull request, by the lanes App when it pushed a commit of
-    the pull request. Every commit a push brought
-    (its `after` and the ancestors its `before` lacks) must be its pusher's
-    own (`_pusher`), every commit of the pull request must arrive in one of
-    those pushes, and the newest push must have pushed `head`."""
     pushes = [
         json_object(a)
         for a in activities
@@ -1145,10 +973,6 @@ _PROJECT = re.compile(
 
 
 def in_fix_scope(path: Any, config: Sequence[tuple[str, str]] | None) -> bool:
-    """Whether a lanes App fix may change `path`: a fix manifest in a
-    directory of its ecosystem in `config` (the dependabot.yml pairs the gate
-    reads),
-    never under `.github/`. No config admits nothing."""
     text = str(path or "")
     name = posixpath.basename(text)
     if re.match(r"\.github(/|$)", text, re.I):
@@ -1163,7 +987,6 @@ def in_fix_scope(path: Any, config: Sequence[tuple[str, str]] | None) -> bool:
 
 
 def is_fix_file(entry: Any) -> bool:
-    """Whether a GraphQL tree entry is a regular, non-executable file."""
     item = json_object(entry)
     return item.get("type") == "blob" and item.get("mode") == FIX_MODE
 
@@ -1188,12 +1011,6 @@ def cdn_sync_subject(ref: str) -> str:
 
 
 def cdn_sync_message_refusal(message: Any, head_ref: Any) -> str | None:
-    """Why a commit message is not the cdn-pins-sync row's (patch-rules.json)
-    as apply-patch renders it for pr-unblock-review-dependency.yml's apply-cdn-pins-sync job on
-    `head_ref`:
-    `cdn-sync-message` for another subject, `cdn-sync-trailer` for a body that
-    is not its one trailer line, else None. The twin of
-    `cdnSyncMessageRefusal` in dependency-classify.mjs."""
     lines = str(message or "").rstrip("\n").split("\n")
     if (
         not isinstance(head_ref, str)
@@ -1207,9 +1024,6 @@ def cdn_sync_message_refusal(message: Any, head_ref: Any) -> str | None:
 
 
 def cdn_sync_paths(text: str | None) -> frozenset[str] | None:
-    """`CDN_RECORD` and each of its `targets[].path` from the base's pins.json
-    text, or None when it is absent or not a valid registry: the twin of
-    `cdnPaths` in cdn-paths.mjs."""
     targets = (_json_mapping(text) or {}).get("targets")
     if not isinstance(targets, list) or not all(isinstance(t, dict) for t in targets):
         return None
@@ -1235,16 +1049,6 @@ def cdn_sync_refusal(
     entry: Callable[[str, str], Any],
     head_ref: Any,
 ) -> str | None:
-    """Why one pull-request commit (a REST commit with its `files`) is not the
-    CDN pins sync pr-unblock pushes, or None. The merge path alone reads it:
-    GitHub signed it for the lanes App (author login `lane_identity`,
-    committer web-flow), one parent, the cdn-pins-sync row's subject on
-    `head_ref` and its trailer (`cdn_sync_message_refusal`), and each
-    file one of `paths()` (`cdn_sync_paths`, read only once the commit's own
-    checks pass; None when that read failed) modified in place, a regular
-    non-executable file on both sides (`entry(side, path)`, side "before" or
-    "after"). The pr-unblock lane's twin is `cdnSyncRefusal` in
-    dependency-classify.mjs."""
     item = json_object(detail)
     commit = json_object(item.get("commit"))
     verification = json_object(commit.get("verification"))
@@ -1284,8 +1088,6 @@ def cdn_sync_refusal(
 
 
 def is_semver_range(value: Any) -> bool:
-    """A plain semver range: comparators, a hyphen range, or `||` of either.
-    No dist-tag, alias, URL, path, git or GitHub shorthand, or workspace."""
     if not isinstance(value, str) or not value or len(value) > 200:
         return False
     for part in value.split("||"):
@@ -1324,8 +1126,6 @@ def _canonical(value: Any) -> str:
 
 
 def package_json_refusal(before: Any, after: Any) -> str | None:
-    """Only the version range of a dependency already listed in a dependency
-    section changes, to a plain semver range; every other key stays."""
     old, now = _json_mapping(before), _json_mapping(after)
     if old is None or now is None:
         return "package-json-unreadable"
@@ -1353,9 +1153,6 @@ _ABSENT = object()
 
 
 def _lock_entry_refusal(key: str, entry: Any, was: Any) -> str | None:
-    """Why one `packages` entry is not the registry tarball of its own name
-    and version with a sha512 integrity, or None. Its alias `name` is the
-    before side's (`was`): a fix never adds, drops or changes one."""
     at = _LOCK_KEY.fullmatch(key)
     if not at or not isinstance(entry, dict):
         return f"lock-key:{key}"
@@ -1397,11 +1194,6 @@ def _has_non_registry_resolved(root: dict[str, Any]) -> bool:
 
 
 def lock_refusal(before: Any, after: Any) -> str | None:
-    """Every `packages` entry but the root is the registry tarball its key
-    and version name, with a sha512 integrity; the fix adds and removes no
-    package (the before side is the Dependabot commit's lock, so its own
-    additions stand); every other `resolved` is a registry tarball; and no
-    package gains or loses an install script."""
     old, now = _json_mapping(before), _json_mapping(after)
     if old is None or now is None:
         return "lock-unreadable"
@@ -1432,12 +1224,6 @@ def lock_refusal(before: Any, after: Any) -> str | None:
 
 
 def requirements_refusal(before: Any, after: Any) -> str | None:
-    """Every line the fix adds is blank, a comment, a `name==version` pin
-    (extras and an environment marker allowed), or an indented
-    `--hash=sha256:` continuation: no option line, URL or VCS requirement. The
-    fix removes no requirement line, even one a relock no longer needs,
-    and no project with hashes gains a line without one. The fixed file ends its
-    lines in LF or CRLF, keeps its encoding comment and is UTF-8 or ASCII."""
     if not isinstance(before, str) or not isinstance(after, str):
         return "requirements-unreadable"
     encoding = _encoding(after)
@@ -1468,7 +1254,6 @@ def requirements_refusal(before: Any, after: Any) -> str | None:
 def _requirement_change(
     old: dict[str, list[bool]], now: dict[str, list[bool]]
 ) -> str | None:
-    """The first project that is new or lost a requirement line or its hashes."""
     for name, lines in now.items():
         had = len(old.get(name, []))
         if not had or (name == _UNNAMED and len(lines) > had):
@@ -1483,7 +1268,6 @@ def _requirement_change(
 
 
 def _encoding(text: str) -> str | None:
-    """The encoding a comment in the first two lines names."""
     if text.startswith("\ufeff"):
         return None
     comments = (line for line in text.split("\n")[:2] if line.startswith("#"))
@@ -1492,9 +1276,6 @@ def _encoding(text: str) -> str | None:
 
 
 def _requirement_hashes(text: str) -> dict[str, list[bool]]:
-    """Whether each requirement line, with the lines that continue it, carries a
-    `--hash`, by `_requirement_name`. A line continues when it ends in a
-    backslash and holds no comment."""
     found: dict[str, list[bool]] = {}
     last: list[bool] = []
     continued = False
@@ -1513,19 +1294,15 @@ def _requirement_hashes(text: str) -> dict[str, list[bool]]:
 
 
 def _requirement_name(code: str) -> str | None:
-    """A line's project, `_UNNAMED` for a URL or path, None for an option."""
     return _project(code) or (_UNNAMED if code and code[0] != "-" else None)
 
 
 def _project(line: str) -> str | None:
-    """A requirement line's project name, normalized (PEP 503), or None."""
     found = _PROJECT.match(line)
     return _pep503(found.group(1)) if found else None
 
 
 def fix_content_refusal(path: Any, before: Any, after: Any) -> str | None:
-    """Why the fix's change to `path` (each side's text) is not a version
-    change, or None."""
     name = posixpath.basename(str(path or ""))
     if name == "package.json":
         return package_json_refusal(before, after)
@@ -1542,11 +1319,6 @@ def fix_refusal(
     entry: Callable[[str], Any],
     text: Callable[[str, str], str | None],
 ) -> str | None:
-    """The first reason a fix's changed files (a REST commit `files` listing)
-    are not a lanes App fix, or None: each only modified in place, in fix
-    scope, a regular file at the fix's tip (`entry(path)`, read before any
-    content, since a contents read follows a symbolic link), and a version
-    change from `text("before", path)` to `text("after", path)`."""
     for item in files:
         file = json_object(item)
         path = str(file.get("filename") or "")

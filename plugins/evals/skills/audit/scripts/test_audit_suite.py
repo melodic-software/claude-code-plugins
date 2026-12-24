@@ -4,11 +4,6 @@
 # test-scope: plugins/evals/skills/audit/scripts/audit-suite.py
 # test-scope: plugins/evals/evals/*
 # test-scope: plugins/evals/.claude-plugin/plugin.json
-"""Fixture suite for audit-suite.py.
-
-Run directly with: python3 plugins/evals/skills/audit/scripts/test_audit_suite.py
-"""
-
 import json
 import subprocess
 import sys
@@ -29,7 +24,7 @@ def write_file(path: Path, text: str) -> None:
 
 
 def run_audit(*args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,
@@ -583,6 +578,17 @@ class AuditSuiteTests(unittest.TestCase):
             self.assertEqual(report["counts"]["no_should_not_fire"], 0)
             self.assertEqual(report["counts"]["legacy_only"], 0)
             self.assertEqual(report["counts"]["judged_without_samples"], 0)
+
+    def test_case_files_that_are_not_utf8_read_as_empty(self):
+        for name in ("case.yaml", "prompt.md", "graders/skill-fired.md"):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                plugin = build_fixture_plugin(Path(tmp))
+                path = plugin / "evals" / "covered-fire" / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"\xff\xfe")
+                run = run_audit(str(plugin), "--json")
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual(json.loads(run.stdout)["case_count"], 4)
 
     def test_counters_sum_over_targets(self):
         with tempfile.TemporaryDirectory() as tmp:

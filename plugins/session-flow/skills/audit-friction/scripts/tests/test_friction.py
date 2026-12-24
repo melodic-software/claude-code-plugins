@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import shutil
@@ -14,13 +15,14 @@ from typing import Any
 
 import pytest
 
-SCRIPTS = Path(__file__).resolve().parents[1]
-COLLECT = SCRIPTS.parents[2] / "scripts" / "collect.py"
-FIXTURES = Path(__file__).resolve().parent / "fixtures" / "friction"
-sys.path.insert(0, str(COLLECT.parent))
+sys.path.insert(0, str(COLLECTOR := Path(__file__).resolve().parents[4] / "scripts"))
 
-import session_record  # noqa: E402  (beside collect.py)
-import transcript_sources  # noqa: E402  (beside collect.py)
+import session_record
+import transcript_sources
+
+SCRIPTS = Path(__file__).resolve().parents[1]
+COLLECT = COLLECTOR / "collect.py"
+FIXTURES = Path(__file__).resolve().parent / "fixtures" / "friction"
 
 WINDOW = ("--since", "2026-09-01", "--until", "2026-09-30")
 HOOK_KEY = (
@@ -30,7 +32,6 @@ LOCK = ("--lock-name", f"claude-transcript-run.t-{uuid.uuid4().hex[:16]}")
 
 
 def locked(args: tuple[str, ...]) -> tuple[str, ...]:
-    """`args` with `LOCK` after a `collect` or `mine` subcommand, the two that read transcripts."""
     return (
         (args[0], *LOCK, *args[1:]) if args[:1] in (("collect",), ("mine",)) else args
     )
@@ -42,7 +43,7 @@ def run(
     env = dict(os.environ)
     if config is not None:
         env["CLAUDE_CONFIG_DIR"] = str(config)
-    return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    return subprocess.run(
         [sys.executable, str(script), *locked(args)],
         capture_output=True,
         text=True,
@@ -62,8 +63,7 @@ STUB_MACHINE = (
 )
 
 
-def friction_published(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    """friction.py with this machine named host-q and user-q, and one source, host-a, whose config dir is tmp_path."""
+def write_sources(tmp_path: Path, config_dir: str) -> Path:
     sources = tmp_path / "sources.json"
     sources.write_text(
         json.dumps(
@@ -74,7 +74,7 @@ def friction_published(tmp_path: Path, *args: str) -> subprocess.CompletedProces
                         "name": "host-a-wsl",
                         "host": "host-a",
                         "platform": "wsl",
-                        "config_dir": str(tmp_path),
+                        "config_dir": config_dir,
                     },
                     {
                         "name": "host-b-wsl",
@@ -88,7 +88,12 @@ def friction_published(tmp_path: Path, *args: str) -> subprocess.CompletedProces
         ),
         encoding="utf-8",
     )
-    return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    return sources
+
+
+def friction_published(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    sources = write_sources(tmp_path, str(tmp_path))
+    return subprocess.run(
         [
             sys.executable,
             "-c",
@@ -226,13 +231,7 @@ def test_mine_tallies_the_next_tool_after_a_hook_block(store):
 
 
 def test_aggregate_groups_next_tools_per_key_and_side():
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location(
-        "friction_under_test", SCRIPTS / "friction.py"
-    )
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    module = load_friction_module()
 
     def event(side: str, next_tool: str | None, next_ok: bool | None) -> dict:
         return {
@@ -269,11 +268,10 @@ def test_aggregate_groups_next_tools_per_key_and_side():
 
 
 def load_friction_module() -> Any:
-    import importlib.util
-
     spec = importlib.util.spec_from_file_location(
         "friction_under_test", SCRIPTS / "friction.py"
     )
+    assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -445,8 +443,7 @@ def test_source_without_a_projects_directory_is_an_error(store, tmp_path):
     assert (result.returncode, json.loads(result.stdout)["status"]) == (2, "error")
 
 
-def test_header_gaps_and_stale(store, tmp_path):
-    """An older collection left host-b-wsl a gap and read host-a-wsl 20 days ago: both reach the header, which names the latest record."""
+def test_header_gaps_and_stale(store: Path, tmp_path: Path):
     finished = (datetime.now(timezone.utc) - timedelta(days=20)).strftime(
         "%Y-%m-%dT%H:%M:%SZ"
     )
@@ -491,30 +488,7 @@ def test_header_gaps_and_stale(store, tmp_path):
         ),
         encoding="utf-8",
     )
-    sources = tmp_path / "sources.json"
-    sources.write_text(
-        json.dumps(
-            {
-                "schema": "transcript-sources/v1",
-                "sources": [
-                    {
-                        "name": "host-a-wsl",
-                        "host": "host-a",
-                        "platform": "wsl",
-                        "config_dir": "/srv/user-a/.claude",
-                    },
-                    {
-                        "name": "host-b-wsl",
-                        "host": "host-b",
-                        "platform": "wsl",
-                        "config_dir": "/srv/user-b/.claude",
-                        "via": ["ssh", "host-b"],
-                    },
-                ],
-            }
-        ),
-        encoding="utf-8",
-    )
+    sources = write_sources(tmp_path, "/srv/user-a/.claude")
     collected = next(
         path for path in diagnostics.parent.glob("*.json") if path != diagnostics
     )
@@ -752,6 +726,20 @@ def test_diff_reports_fewer_gone_new_and_same(tmp_path):
     assert data["worse"] == 1
 
 
+def test_a_mine_file_without_data_is_an_error_envelope(tmp_path: Path) -> None:
+    mined = tmp_path / "friction.json"
+    schema = '"schema": "audit-friction.mine/v1"'
+    for text in (f"{{{schema}}}", f'{{{schema}, "data": null}}'):
+        mined.write_text(text, encoding="utf-8")
+        for args in (
+            ("cause", "--friction", str(mined)),
+            ("diff", "--current", str(mined), "--baseline", str(mined)),
+        ):
+            result = friction(*args)
+            assert result.returncode == 2, result.stderr
+            assert json.loads(result.stdout)["status"] == "error"
+
+
 def test_diff_finds_the_newest_saved_baseline(store, tmp_path):
     assert (
         friction(
@@ -796,7 +784,7 @@ def test_a_source_dir_gap_retry_recollects_it(store, tmp_path):
     assert gap["kind"] == "unreadable"
     retry = gap["retry_argv"]
     assert retry[0] == "python3" and "--config-dir" in retry, retry
-    again = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    again = subprocess.run(
         [sys.executable, *retry[1:]],
         capture_output=True,
         text=True,
@@ -857,7 +845,7 @@ def test_source_retention_prunes_only_that_source(store, tmp_path):
 HOME_B = "/" + "home/user-b"
 
 
-def test_cause_md_publishes_no_host_home_path_or_email(store, tmp_path):
+def test_cause_md_publishes_no_host_home_path_or_email(store: Path, tmp_path: Path):
     out = tmp_path / "friction.json"
     assert friction(
         "mine", "--data-dir", str(store), *WINDOW, "--out", str(out)
@@ -866,30 +854,7 @@ def test_cause_md_publishes_no_host_home_path_or_email(store, tmp_path):
     event = next(e for e in payload["data"]["events"] if e.get("cause") == "classifier")
     event["reason"] = f"ssh host-b read {HOME_B}/notes for ops-b" + "@" + "example.org"
     out.write_text(json.dumps(payload), encoding="utf-8")
-    sources = tmp_path / "sources.json"
-    sources.write_text(
-        json.dumps(
-            {
-                "schema": "transcript-sources/v1",
-                "sources": [
-                    {
-                        "name": "host-a-wsl",
-                        "host": "host-a",
-                        "platform": "wsl",
-                        "config_dir": str(tmp_path / "cfg-a"),
-                    },
-                    {
-                        "name": "host-b-wsl",
-                        "host": "host-b",
-                        "platform": "wsl",
-                        "config_dir": "/srv/user-b/.claude",
-                        "via": ["ssh", "host-b"],
-                    },
-                ],
-            }
-        ),
-        encoding="utf-8",
-    )
+    sources = write_sources(tmp_path, str(tmp_path / "cfg-a"))
     md = friction(
         "cause",
         "--friction",

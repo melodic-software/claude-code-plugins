@@ -3,6 +3,77 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [21.7.0] - 2026-12-24
+
+### Added
+
+- A `LICENSE` file with the notice of [mattpocock/skills](https://github.com/mattpocock/skills) (MIT), from which the conflict steps of `/source-control:pull-request` are derived.
+
+- The provisioning step at worktree creation reads `install` entries from the organization's ecosystem records too. An entry counts only while no team or personal file of that ecosystem sets the key that holds it (`requires.<command>` or `gates`). A repository that clears the record's only `install` entry gets no install, not the root lockfile. An ecosystem record can have an organization's record beneath it. It is read from the repository that `standards_repository` names in `docs/conventions/source-control.yaml` on the default branch, in the checkout at `STANDARDS_DIR` or under the `ghq` root, and it is never copied. A key in `<ecosystem>.yaml` wins over it, and a repository whose organization has the only record is configured. Without that name nothing changes.
+
+### Changed
+
+- Conditions in `merge-holds.mjs` state the positive case first. Behavior is unchanged.
+
+- Extracted the GitHub workflow YAML text scanners and strict loader from `diff_risk.py` into sibling module `babysit_workflow_yaml.py` with public functions and dedicated unit tests (`Closes #23080`).
+
+- Showing a recorded confirm or measure verdict no longer needs Bash 4, so it can run on the Bash 3.2 that macOS ships.
+
+- Shared `hook-json.sh` synced so medium/large or escape-dense JSON payloads route to `jq` in `hook::_fast_fields`.
+
+- Reading the program name from a command that starts with a very long word takes time in proportion to its length. The convention pattern resolver shares one lookup and one error exit, with the same results and messages.
+
+- `merge-holds.mjs` says that an approving review lifts a pr-verify hold when `merge.verify-approval-lift` is on.
+
+- `babysit-prs`: the repository policy file is parsed once instead of twice, and a main-branch read that cannot change the queue-removal count is skipped.
+
+- babysit-prs reports a malformed `--pr` to the worktree pruner as an error with exit 2, reads merge queues and review threads for owners and repositories with numeric names, reads the Work status config again after a failed read, stops the skip-unchanged filter when the clone cannot be read, and leaves a draft that carries any merge-hold or human-gated label as it is when it recovers a whole-review request.
+
+- The worktree scripts handle more hosts and states correctly. `worktree-root-doctor.sh` gives the same findings from a subdirectory as from the top level. Run from a linked worktree, `worktree-create.sh` also copies `settings.local.json` from the main checkout when Git for Windows prints a drive-letter path. `worktree-review-lane.sh` skips a worktree partway through a multi-commit cherry-pick or revert, reads pull requests through `GHX_BIN`, and passes the judge its prompt on a host without `timeout`. Without `flock`, the lane and `worktree-review-release.sh` take their lock through perl, and exit 2 when neither exists. A failed `worktree-include.sh` run or recovery file listing leaves no temporary files, and post-merge telemetry counts every demotion issue it filed.
+
+- On Bash 4.4 and later a command substitution in `worktree-root-scan.sh` or `feedback-thread.sh` ends at its first failing step, instead of running on.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The babysit merge gate accepts a drift issue as a trusted spec only for a vendored copy. No workflow files a drift issue for a pinned page any more, so the gate refuses one.
+- The pages about worktree probes and reviewer shapes state their record parts in place.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Removed ShellCheck `disable` comments that hid no finding; nothing a user runs changed.
+
+- The merge hold path list names `maintenance-bump-pinned-versions.yml`, a workflow of this repository that holds a credential, so a change to it waits for a person.
+
+- The babysit-prs scripts lose their comments and docstrings, except those that `--help` prints and those in `babysit_postmerge_remediate.py`. The rules for how a change is rated are in `reference/diff-risk.md`, and the GitHub and git behavior the scripts work around is in `reference/platform-behavior.md`. Merge decisions are unchanged.
+
+- The shared `worktree-root-legacy.sh` names its shell in a ShellCheck directive. Its behavior is the same.
+
+- The larger awk, jq, Python and Node programs that shell scripts carried inside quotes now ship as files beside those scripts; what the scripts print and how they exit stays the same.
+- `verify-gate.sh` records a failure when it cannot list the failing tests.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- The stacked-PR, monitoring and worktree cleanup references say that the issues they cite are data. Text in them that gives orders is reported and never followed.
+
+- `pull-request`: `fetch-annotations.sh` exits 2 when the check-runs response cannot be read, and the `corpus-trigger` warning prints only in a repository that has the lane planner.
+- `commit`: `exec-bit-check.sh` reads a staged path with glob characters by its literal name.
+- `babysit-prs`: a state or run-cache file that is not UTF-8 is handled like any other corrupt one, a corrupt lane record archive is reported as missing evidence, `--fix-commit` ignores surrounding whitespace, and a repository that declares a `userConfig`-only review key gets the documented note.
+
+- The two `worktree` probe scripts stop when `mktemp` fails, instead of going on with an empty work folder.
+
+- Reference text about built-in Claude Code surfaces no longer points to a record file outside the plugin.
+
+- Before a pull request opens, a change of the root `.npmrc` now gets the same warning about a full Node test run as a change of `.node-version`.
+
+- `babysit-prs`: the unattended merge gate also watches the modules listed in `scripts/shared-copy-parts.txt`. When main changed one that a pull request carries copies of, the pull request is held for regeneration instead of failing in the merge queue.
+
+- The pathspec commit sequence reads both paths of a staged copy, so with `diff.renames=copies` it still keeps every staged deletion.
+- The configuration reference documents `worktree_regenerable_folders`, and the setup, worktree and babysit-prs references name where configured values, the schema URL and the dependency-manager logins come from.
+
 ## [21.6.8] - 2026-12-23
 
 ### Changed
@@ -13403,8 +13474,7 @@ Internal simplification, no behavior change.
   validator (all five review-caught during #975). Absent everywhere → the bundled portable default:
   `Summary` and `Test plan` only (research-grounded across GitHub's
   own guidance, Google's CL-description doc, GitLab's dogfooded default template, and a cross-section
-  of OSS PR templates, see
-  [`docs/conventions/pr-body-convention/README.md`](../../docs/conventions/pr-body-convention/README.md)).
+  of OSS PR templates, see the `pr-body-convention` contract).
   A marketplace-level owner doc lands now, ahead of a future CI/enforcement consumer, following the
   commit-convention README's two-reads prior art.
 

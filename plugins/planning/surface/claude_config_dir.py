@@ -1,9 +1,3 @@
-"""Resolve the Claude Code config directory with consistent `~` expansion.
-
-Precedence: explicit > CLAUDE_CONFIG_DIR > ~/.claude.
-Stdlib only, Python 3.9+. Vendored via scripts/shared-copies.txt.
-"""
-
 from __future__ import annotations
 
 import os
@@ -21,7 +15,6 @@ def expand_home(
     env: Mapping[str, str] | None = None,
     home: Path | None = None,
 ) -> Path:
-    """Expand a leading `~` using `home`, `env`, or the process home directory."""
     text = str(raw)
     if text == "~" or text.startswith(("~/", "~\\")):
         if home is not None:
@@ -38,13 +31,12 @@ def resolve_claude_config_dir(
     env: Mapping[str, str] | None = None,
     home: Path | None = None,
 ) -> Path:
-    """Resolve Claude config dir: explicit > CLAUDE_CONFIG_DIR > ~/.claude."""
     if explicit is not None and str(explicit):
         return expand_home(explicit, env=env, home=home)
     mapping = os.environ if env is None else env
     env_dir = mapping.get("CLAUDE_CONFIG_DIR")
     if env_dir:
-        return expand_home(env_dir, env=env, home=home)
+        return Path(env_dir).absolute()
     if home is not None:
         base = home
     elif env is not None:

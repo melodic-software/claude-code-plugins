@@ -4,7 +4,6 @@ export class AddError extends Error {}
 
 const TOKEN = /^[A-Za-z0-9][A-Za-z0-9._-]*(?:[@:][A-Za-z0-9][A-Za-z0-9._-]*)?$/;
 
-/** Each --profile-add word as an installed plugin id; known() gives the ids a profile or marketplace names, for a missing plugin's install line. */
 export const resolveAdded = (tokens, inventory, known = () => []) => [...new Set(tokens.map((token) => resolveOne(token, inventory, known)))];
 
 function resolveOne(token, inventory, known) {

@@ -16,12 +16,6 @@ source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 assert_ne() {
   if [[ "$2" != "$3" ]]; then pass "$1"; else fail "$1" "expected a difference, both were: $2"; fi
 }
-assert_not_contains() {
-  case "$2" in
-    *"$3"*) fail "$1" "expected NOT to contain: $3" ;;
-    *) pass "$1" ;;
-  esac
-}
 
 run() { bash "$SCRIPT" "$@"; }
 
@@ -135,7 +129,6 @@ assert_ne "a directory that is not a work tree does not report a clean dirty set
 assert_eq "and prints nothing there either" "" "$OUT"
 
 COPY_ST="$TEST_TMPDIR/no-status-check.sh"
-# shellcheck disable=SC2016  # the $rc is literal script text being matched, not an expansion
 sed '/if \[\[ "\$rc" -ne 0 \]\]; then/,+5d' "$SCRIPT" >"$COPY_ST"
 rc=0
 MUTATED=$(bash "$COPY_ST" dirty --target "$BARE" 2>/dev/null) || rc=$?

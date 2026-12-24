@@ -1,8 +1,5 @@
-"""Shared fixtures, fakes, and mixins for `test_babysit_merge_policy_*` and `test_babysit_issue_status`."""
-
 from __future__ import annotations
 
-import base64
 import contextlib
 import io
 import json
@@ -16,18 +13,21 @@ from datetime import UTC, datetime
 from typing import Any, ClassVar
 from unittest import mock
 
-_TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
-_SCRIPTS_DIR = str(pathlib.Path(__file__).resolve().parent.parent)
-
-
-def ensure_test_paths() -> None:
-    for path in (_SCRIPTS_DIR, _TESTS_DIR):
-        if path not in sys.path:
-            sys.path.insert(0, path)
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import babysit_merge_policy as policy
+import babysit_merge_policy_config as policy_config
+import babysit_merge_policy_dependabot as policy_dependabot
+import babysit_merge_policy_eligibility as policy_eligibility
+import babysit_merge_policy_gh as policy_gh
+import babysit_merge_policy_lane as policy_lane
+import babysit_merge_policy_queue as policy_queue
+import babysit_merge_policy_standards as policy_standards
+import babysit_postmerge
+from repo_config_fake import file_payload, http_error
 
 
 def clear_git_env() -> None:
-    """Drop inherited git hook variables before importing `babysit_gh` or `policy`."""
     for leaked in (
         "GIT_DIR",
         "GIT_WORK_TREE",
@@ -42,18 +42,7 @@ def clear_git_env() -> None:
     os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
 
-ensure_test_paths()
 clear_git_env()
-
-import babysit_merge_policy as policy  # noqa: E402
-import babysit_merge_policy_config as policy_config  # noqa: E402
-import babysit_merge_policy_dependabot as policy_dependabot  # noqa: E402
-import babysit_merge_policy_eligibility as policy_eligibility  # noqa: E402
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
-import babysit_merge_policy_lane as policy_lane  # noqa: E402
-import babysit_merge_policy_queue as policy_queue  # noqa: E402
-import babysit_merge_policy_standards as policy_standards  # noqa: E402
-import babysit_postmerge  # noqa: E402
 
 _MODULE_PATCH_STACK: list[contextlib.ExitStack] = []
 
@@ -181,9 +170,6 @@ def standards_cleared(case: unittest.TestCase) -> None:
 def serve_policy(
     gh: Any, sha: str, answer: Any, standards: str = STANDARDS_REPO
 ) -> None:
-    """Make REPO's team YAML at `sha` name `standards`, whose main is
-    STANDARDS_SHA and whose Dependabot policy answers `answer` (text, a
-    payload or an HTTP status)."""
     gh.rest[f"repos/{REPO}/contents/{TEAM_YAML}?ref={sha}"] = file_payload(
         f"{policy.STANDARDS_REPO_KEY}: {standards}\n"
     )
@@ -198,23 +184,7 @@ def ok(payload: Any) -> subprocess.CompletedProcess[str]:
     return subprocess.CompletedProcess([], 0, json.dumps(payload), "")
 
 
-def http_error(status: int) -> subprocess.CompletedProcess[str]:
-    return subprocess.CompletedProcess([], 1, "", f"gh: request failed (HTTP {status})")
-
-
-def file_payload(text: str) -> dict[str, Any]:
-    return {
-        "type": "file",
-        "encoding": "base64",
-        "content": base64.encodebytes(text.encode()).decode(),
-    }
-
-
 class RawText(str):
-    """A REST answer that is a file's own text: a raw-media-type read. gh prints
-    it as it is, except that it writes control characters other than tab and the
-    line ends as `^` and a letter when the media type ends in `+json`."""
-
     def printed(self, args: list[str]) -> str:
         if not any(a.startswith("Accept:") and a.endswith("+json") for a in args):
             return str(self)
@@ -226,22 +196,13 @@ class RawText(str):
 
 
 class Answers(list):
-    """REST answers given one per call, in order; the last repeats."""
+    pass
 
 
 TIMEOUT = object()
 
 
 class GhFake:
-    """A gh seam answering REST endpoints and named GraphQL operations.
-
-    `rest` maps an endpoint to a payload, a `RawText` printed as it is, or to
-    an int HTTP status for a failure. `graphql` maps an operation name to a
-    payload or to a callable of the query's string variables, which may return a
-    whole gh result. Any other call fails the test, except a read of a
-    `UNSET_YAML` file no test set: that file is absent from a readable tree.
-    """
-
     def __init__(self) -> None:
         self.rest: dict[str, Any] = {}
         self.graphql: dict[str, Any] = {}
@@ -294,8 +255,6 @@ class GhFake:
     def __call__(
         self, args: list[str], *, binary: bool = False, **_: Any
     ) -> subprocess.CompletedProcess[Any]:
-        """One answer, its output as `run_command` returns it: bytes as they
-        are with `binary`, else text with each line end as a newline."""
         proc = self._answer(args)
         out = (
             proc.stdout.encode("utf-8", "surrogateescape")
@@ -337,7 +296,6 @@ def config_fake(
     pipeline: str | int | None,
     team: str | int | None = SOURCE_CONTROL,
 ) -> GhFake:
-    """Contents reads at SHA: text, an HTTP status, or None for an absent file."""
     gh = GhFake().install(case)
     gh.rest[f"repos/{REPO}/contents?ref={SHA}"] = []
     for path, value in ((policy.CONFIG_PATH, pipeline), (TEAM_YAML, team)):
@@ -383,7 +341,10 @@ DISPATCH_RUNS = green_runs("workflow_dispatch")
 
 def later_spans() -> list[str]:
     start = datetime.fromisoformat("2026-10-12T10:00:00Z")
-    stamp = lambda t: t.strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
+
+    def stamp(t: datetime) -> str:
+        return t.strftime("%Y-%m-%dT%H:%M:%SZ")
+
     out: list[str] = []
     for span in range(1, policy.GREEN_SPANS):
         since = start + span * policy.GREEN_SPAN
@@ -489,9 +450,6 @@ def merged(
 
 
 def refs_answer(*issues: dict[str, Any], pulls: tuple[int, ...] = ()) -> Any:
-    """The PolicyRefsIssue answer: each issue node by number, a pull request
-    for each number in `pulls`, and for any other number GitHub's NOT_FOUND
-    answer, as a live read of a missing number returned it: gh exits 1."""
     by_number = {issue["number"]: issue for issue in issues}
 
     def answer(variables: dict[str, str]) -> Any:
@@ -603,8 +561,6 @@ def eligibility_fake(
 def lease_comment(
     holder: str, created_at: str, poster: dict[str, str] | None = None
 ) -> dict[str, Any]:
-    """A REST issue comment carrying a work-item lease; `user` is the REST user
-    object of whoever posted it, the identity's App by default."""
     lease = {"holder": holder, "acquired_at": created_at}
     return {
         "body": f"{policy.LEASE_MARKER}{json.dumps(lease)} -->",
@@ -619,29 +575,23 @@ def eligibility(admission: str = "agent-ready") -> Any:
     )
 
 
-class VouchHoldMixin:
-    """Runs with `merge.vouch-provenance-hold` true; a test sets
-    `self.vouch_holds.return_value = False` for the default."""
-
+class VouchHoldMixin(unittest.TestCase):
     vouch_holds: Any
 
     def setUp(self) -> None:
-        super().setUp()  # type: ignore[misc]
+        super().setUp()
         patcher = mock.patch.object(
             policy_config, "vouch_provenance_holds", return_value=True
         )
         self.vouch_holds = patcher.start()
-        self.addCleanup(patcher.stop)  # type: ignore[attr-defined]
+        self.addCleanup(patcher.stop)
 
     def switched_off(self) -> contextlib.AbstractContextManager[io.StringIO]:
-        """The switch off, with stderr captured for its log line."""
         self.vouch_holds.return_value = False
         return contextlib.redirect_stderr(io.StringIO())
 
 
 class AssessMixin:
-    """Shared local-babysit assess fixtures (non-TestCase mixin)."""
-
     def fake(self, pipeline: str | None = PIPELINE) -> GhFake:
         case: Any = self
         gh = config_fake(case, pipeline)
@@ -696,8 +646,6 @@ class AssessMixin:
 
 
 class LaneAssessMixin(AssessMixin):
-    """Shared pr-merge lane assess fixtures extending `AssessMixin`."""
-
     def readable(self) -> GhFake:
         gh = AssessMixin.readable(self)
         gh.rest[f"repos/{REPO}/contents/{policy.CONFIG_PATH}?ref={SHA}"] = file_payload(
@@ -759,8 +707,6 @@ _LANE_FAKE_OPTIONS = frozenset(
 
 
 class LaneEligibilityBaseMixin:
-    """Shared GraphQL/REST fixtures for pr-merge lane eligibility suites."""
-
     ISSUE = 41
     TIMELINE = f"repos/{REPO}/issues/41/timeline?per_page=100"
     FILES = f"repos/{REPO}/pulls/7/files?per_page=100"
@@ -822,8 +768,6 @@ class LaneEligibilityBaseMixin:
 
 
 class AdoptOwnerMixin(LaneEligibilityBaseMixin):
-    """Shared helpers for `AdoptIdleOwnerPullRequests` and `AdoptRequeuedOwnerPullRequests`."""
-
     COMMIT = f"repos/{REPO}/commits/{HEAD}"
     SUITES = f"repos/{REPO}/commits/{HEAD}/check-suites?app_id=15368&per_page=100"
     PR_TIMELINE = f"repos/{REPO}/issues/7/timeline?per_page=100"
@@ -856,10 +800,8 @@ class AdoptOwnerMixin(LaneEligibilityBaseMixin):
         self, committed: str = IDLE, timeline: Any = (), pushed: str = IDLE
     ) -> GhFake:
         gh = self.fake_lane(author=user(OWNER_LOGIN))
-        gh.rest[self.COMMIT] = {
-            "sha": HEAD,
-            "commit": {"committer": {"date": committed}},
-        }
+        commit = {"committer": {"date": committed}}
+        gh.rest[self.COMMIT] = {"sha": HEAD, "commit": commit}
         self.idle_activity(gh, timeline, pushed)
         return gh
 
@@ -881,8 +823,6 @@ _DEPENDABOT_FAKE_OPTIONS = frozenset(
 
 
 class DependabotFixturesMixin:
-    """Shared constants and builders for Dependabot eligibility suites."""
-
     HEAD = "e" * 40
     COMMITS = f"repos/{REPO}/pulls/7/commits?per_page=100"
     ACTIVITY = f"repos/{REPO}/activity?ref=refs%2Fheads%2Fdependabot%2Fnpm_and_yarn%2Fx-1.3.0&per_page=100"
@@ -1035,8 +975,6 @@ class DependabotFixturesMixin:
 
 
 class DependabotEligibilityMixin(DependabotFixturesMixin):
-    """Adds `fake` and `eligibility` aliases for Dependabot eligibility tests."""
-
     def fake(self, **options: Any) -> GhFake:
         return self.build_fake(**options)
 

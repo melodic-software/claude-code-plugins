@@ -1,5 +1,3 @@
-"""Baseline policy, ADR 0075 standing cascade, and policy overlay validation."""
-
 from __future__ import annotations
 
 import fnmatch
@@ -42,13 +40,11 @@ _ABSOLUTE_GLOB = re.compile(r"^(?:[A-Za-z]:[\\/]|/|\\\\)")
 
 
 class PolicyError(Exception):
-    """Raised on unreadable or invalid policy/baseline data."""
+    pass
 
 
 @dataclass(frozen=True)
 class BaselineSnapshot:
-    """Immutable cached representation of ``baseline-policy.json``."""
-
     version: int
     protected_exact_names: frozenset[str]
     protected_exact_names_casefolded: frozenset[str]
@@ -83,7 +79,6 @@ def load_overlay(path: Path) -> dict[str, Any]:
 
 
 def glob_matches(subject: str, pattern: str) -> bool:
-    """Case-insensitive glob match, identical across all platforms."""
     return fnmatch.fnmatchcase(subject.casefold(), pattern.casefold())
 
 
@@ -221,12 +216,10 @@ def _parse_baseline_snapshot(baseline_path: Path) -> BaselineSnapshot:
 
 @functools.lru_cache(maxsize=8)
 def load_baseline_snapshot(baseline_path: Path = BASELINE_POLICY) -> BaselineSnapshot:
-    """Load, validate, and cache an immutable ``BaselineSnapshot``."""
     return _parse_baseline_snapshot(baseline_path)
 
 
 def baseline_policy(baseline_path: Path = BASELINE_POLICY) -> dict[str, Any]:
-    """Return a fresh mutable baseline policy dict read from ``baseline_path``."""
     snap = _parse_baseline_snapshot(baseline_path)
     return {
         "version": snap.version,
@@ -266,7 +259,6 @@ def baseline_disk_image_name_globs(
 def snapshot_protected_exact_names(
     snapshot: dict[str, Any], *, baseline_path: Path = BASELINE_POLICY
 ) -> frozenset[str]:
-    """Union of cached baseline exact names and snapshot policy exact names."""
     snap_names = snapshot.get("policy", {}).get("protected_exact_names", [])
     extra = frozenset(name for name in snap_names if isinstance(name, str))
     return baseline_protected_names(baseline_path) | extra
@@ -547,7 +539,6 @@ def validate_rules(
 def apply_policy_overlay(
     result: dict[str, Any], overlay_path: Path, project_scope: bool = False
 ) -> None:
-    """Layer one policy overlay onto ``result``; a failing layer changes nothing."""
     overlay = load_overlay(overlay_path)
     version = overlay.get("version")
     if isinstance(version, bool) or version not in OVERLAY_VERSIONS:
@@ -605,10 +596,7 @@ def apply_policy_overlay(
             "elevation can be opted into only from the userConfig policy file or "
             f"an explicit --policy, not a project policy: {overlay_path}"
         )
-    result["hints"] = [
-        hint for hint in result["hints"] if hint.get("id") not in disabled_set
-    ]
-    result["hints"].extend(additions)
+    result["hints"] = merged_hints
     result["hint_sources"].update({hint["id"]: str(overlay_path) for hint in additions})
     result["additional_protected_path_globs"].extend(protections)
     result["inventory_bounded_stores"].extend(stores)

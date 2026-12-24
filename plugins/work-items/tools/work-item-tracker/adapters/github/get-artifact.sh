@@ -64,7 +64,6 @@ fail_view() {
 }
 
 print_artifact() {
-  # shellcheck disable=SC2016  # jq variables, not bash expansions
   jq -c --arg sv "$WIT_SCHEMA_VERSION" --arg id "$id" \
     --argjson inc_v "$include_versions" "$@" "$WIT_JQ_DEF_UTC_TS"'{
     schema_version: $sv,

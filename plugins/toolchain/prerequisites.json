@@ -7,14 +7,15 @@
       "for": [
         "plugin",
         "skill:check",
-        "skill:lint"
+        "skill:lint",
+        "skill:setup"
       ],
       "detect": {
         "any": [
           "node"
         ]
       },
-      "degrade": "Without node, /toolchain:check and /toolchain:lint cannot record their result and the turn-end result gate cannot launch, so no turn-end warning is shown. Build, test and lint runs are unaffected.",
+      "degrade": "Without node, /toolchain:check and /toolchain:lint cannot record their result and the turn-end result gate cannot launch, so no turn-end warning is shown. /toolchain:setup check cannot look for gates that never run. Build, test and lint runs are unaffected.",
       "install": {
         "docs": "https://nodejs.org/en/download",
         "brew": "node",
@@ -39,10 +40,10 @@
             "--version"
           ],
           "pattern": "Python ([0-9.]+)",
-          "min": "3"
+          "min": "3.10"
         }
       },
-      "degrade": "Without Python 3, the count ratchet cannot measure or record a ceiling. The other toolchain skills are unaffected.",
+      "degrade": "Without Python 3.10 or later, the count ratchet cannot measure or record a ceiling. The other toolchain skills are unaffected.",
       "install": {
         "docs": "https://www.python.org/downloads/",
         "brew": "python",

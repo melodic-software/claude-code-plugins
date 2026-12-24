@@ -1,8 +1,3 @@
-"""Trace denial extraction and cross-run / probe denial matchers.
-
-Python 3.8+, standard library only.
-"""
-
 from __future__ import annotations
 
 import json
@@ -20,7 +15,6 @@ from denial_sandbox import (
     DENIAL_INPUT,
     GLOB_PATTERN,
     GLOB_TOOL,
-    MESSAGE,
     RESULT_USE_ID,
     SKILL_TOOL,
     TARGET_KEYS,
@@ -50,6 +44,8 @@ from validity_case import (
     is_denial,
     is_number,
     is_probe,
+    line_blocks,
+    message_blocks,
     result_text,
     skill_graders,
     trace_lines,
@@ -66,7 +62,7 @@ def denials(run: Any) -> list[Denial]:
     calls: dict[Any, tuple[Any, dict[str, Any]]] = {}
     found: dict[Any, tuple[Any, dict[str, Any]] | None] = {}
     for line in trace_lines(run):
-        for block in as_list(as_dict(line.get(MESSAGE)).get(CONTENT)):
+        for block in line_blocks(line):
             if block.get(BLOCK_TYPE) == TOOL_USE:
                 calls[block.get(USE_ID)] = (
                     block.get(USE_NAME),
@@ -117,43 +113,41 @@ def denials(run: Any) -> list[Denial]:
 def network_denials(
     run: Any, skip: AbstractSet[Any] | Sequence[Any] = ()
 ) -> list[Denial]:
-    """With-arm Bash tool_results reporting sandbox outbound network denials."""
     if run.arm != "with":
         return []
     bash: set[Any] = set()
     out: list[Denial] = []
-    for line in trace_lines(run):
-        for block in as_list(as_dict(line.get(MESSAGE)).get(CONTENT)):
-            use_id = block.get(RESULT_USE_ID)
-            if block.get(BLOCK_TYPE) == TOOL_USE and block.get(USE_NAME) == BASH_TOOL:
-                bash.add(block.get(USE_ID))
-            elif (
-                block.get(BLOCK_TYPE) == TOOL_RESULT
-                and use_id in bash
-                and use_id not in skip
-            ):
-                hosts = tuple(
-                    dict.fromkeys(
-                        host
-                        for report in SANDBOX_VIOLATIONS.findall(
-                            result_text(block.get(CONTENT))
-                        )
-                        for host in NETWORK_DENIAL.findall(report)
+    for block in message_blocks(run):
+        use_id = block.get(RESULT_USE_ID)
+        if block.get(BLOCK_TYPE) == TOOL_USE and block.get(USE_NAME) == BASH_TOOL:
+            bash.add(block.get(USE_ID))
+        elif (
+            block.get(BLOCK_TYPE) == TOOL_RESULT
+            and use_id in bash
+            and use_id not in skip
+        ):
+            hosts = tuple(
+                dict.fromkeys(
+                    host
+                    for report in SANDBOX_VIOLATIONS.findall(
+                        result_text(block.get(CONTENT))
+                    )
+                    for host in NETWORK_DENIAL.findall(report)
+                )
+            )
+            if hosts:
+                out.append(
+                    (
+                        "{}: Bash network-outbound {} ({})".format(
+                            run.where, ", ".join(hosts), run.trace_path
+                        ),
+                        (None,),
+                        BASH_TOOL,
+                        use_id,
+                        ("network-outbound", hosts),
+                        None,
                     )
                 )
-                if hosts:
-                    out.append(
-                        (
-                            "{}: Bash network-outbound {} ({})".format(
-                                run.where, ", ".join(hosts), run.trace_path
-                            ),
-                            (None,),
-                            BASH_TOOL,
-                            use_id,
-                            ("network-outbound", hosts),
-                            None,
-                        )
-                    )
     return out
 
 
@@ -166,18 +160,17 @@ def graded_call_at(run: Any, root: str | None) -> tuple[dict[Any, int], int | No
     ]
     at: dict[Any, int] = {}
     first: int | None = None
-    for line in trace_lines(run):
-        for block in as_list(as_dict(line.get(MESSAGE)).get(CONTENT)):
-            if block.get(BLOCK_TYPE) != TOOL_USE:
-                continue
-            at[block.get(USE_ID)] = len(at)
-            text = json.dumps(as_dict(block.get(USE_INPUT)))
-            if first is None and block.get(USE_NAME) == SKILL_TOOL:
-                try:
-                    if any(p is None or re.search(p, text) for p in patterns):
-                        first = at[block.get(USE_ID)]
-                except re.error:
-                    pass
+    for block in message_blocks(run):
+        if block.get(BLOCK_TYPE) != TOOL_USE:
+            continue
+        at[block.get(USE_ID)] = len(at)
+        text = json.dumps(as_dict(block.get(USE_INPUT)))
+        if first is None and block.get(USE_NAME) == SKILL_TOOL:
+            try:
+                if any(p is None or re.search(p, text) for p in patterns):
+                    first = at[block.get(USE_ID)]
+            except re.error:
+                pass
     return at, first
 
 

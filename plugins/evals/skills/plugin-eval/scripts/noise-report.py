@@ -51,7 +51,7 @@ import pathlib
 import sys
 from types import ModuleType
 
-MIN_PYTHON = (3, 8)
+MIN_PYTHON = (3, 10)
 
 Z95 = 1.959963984540054
 MIN_CASES = 3
@@ -303,9 +303,7 @@ def agreement(cases):
         defs = definitions(case)
         for arm in ARMS:
             for run in arm_runs(case, arm):
-                for grader in run.get(RUN_GRADERS) or []:
-                    if not isinstance(grader, dict):
-                        continue
+                for grader in dict_items(run.get(RUN_GRADERS)):
                     name = grader.get(GRADER_NAME)
                     kind = defs.get(name, {}).get(GRADER_TYPE, grader.get(GRADER_TYPE))
                     votes = run_votes(grader)
@@ -347,7 +345,6 @@ def load_result(path):
 
 
 def compare_setup(result: object, baseline: object) -> list[str]:
-    """One line in place of a comparison when the two results ran on other models."""
     reason = MODEL_ID.other_models(result, baseline)
     return [f"compare verdict: not comparable: {reason}"] if reason else []
 

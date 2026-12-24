@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-/**
- * Render key-frames-manifest.md from promotion-decisions + selection timestamps.
- *
- * Usage: node watch/render-key-frames-manifest.js <slice-dir>
- */
 
 import fs from "node:fs";
 import path from "node:path";
@@ -13,8 +8,23 @@ import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/termin
 
 import { escapeGfmTableCell } from "../lib/gfm-table.js";
 import { LANES, lanePath } from "../lib/slice-lanes.js";
+import { normalizeSynthesisDestName } from "../lib/synthesis-filename.js";
 import { indexSelectedFrames, readLaneJson } from "../lib/watch-frame-index.js";
+import { listSynthesisPngs } from "../lib/watch-vision-validation.js";
 import { frameMinuteLabel } from "../watching/timestamp-interleave.js";
+
+/**
+ * @typedef {{ verdict: string, destName: string, sourceFile: string, gapNote?: string, session?: string }} PromotionRow
+ * @param {string} sliceDir
+ * @param {PromotionRow[]} decisions
+ * @returns {PromotionRow[]}
+ */
+export function survivingPromotions(sliceDir, decisions) {
+  const promotes = decisions.filter((row) => row.verdict === "promote");
+  const images = new Set(listSynthesisPngs(sliceDir));
+  if (images.size === 0) return promotes;
+  return promotes.filter((row) => images.has(normalizeSynthesisDestName(row.destName)));
+}
 
 /**
  * @param {string} sliceDir
@@ -26,7 +36,7 @@ export function renderKeyFramesManifest(sliceDir) {
   const selection = readLaneJson(absSlice, LANES.keyFrames, "selection.json");
   const byFile = indexSelectedFrames(selection);
 
-  const promotes = doc.decisions.filter((d) => d.verdict === "promote");
+  const promotes = survivingPromotions(absSlice, doc.decisions);
 
   const lines = [
     "# Key frames manifest",

@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
 # test-scope: plugins/evals/skills/plugin-eval/scripts/select-cases.py plugins/evals/skills/plugin-eval/scripts/select_mapping.py plugins/evals/skills/plugin-eval/scripts/suite_refs.py plugins/evals/skills/plugin-eval/scripts/eval_visibility.py plugins/evals/skills/plugin-eval/scripts/no_run_text.py plugins/evals/scripts/case_skills.py plugins/evals/skills/validate/scripts/validate-cases.py plugins/evals/scripts/case_covers.py
-"""Unit tests for plugins/evals/skills/plugin-eval/scripts/select-cases.py.
-
-Builds throwaway two-plugin git repositories in temporary directories so every
-change class, file mapping, grader rule and CLI path is tested offline.
-"""
-
 import json
 import subprocess
 import sys
@@ -250,6 +244,26 @@ class SelectCasesTest(unittest.TestCase):
             "weird-case/ambiguous",
             blocks["plugins/alpha"]["unread-graders"],
         )
+
+    def test_case_file_that_is_not_utf8_stops_the_selection(self):
+        case_dir = self.repo / "plugins/alpha/evals/one-basic"
+        case_file = next(
+            path
+            for name in ("case.yaml", "prompt.md")
+            if (path := case_dir / name).is_file()
+        )
+        case_file.write_bytes(b"\xff\xfe")
+        _commit_all(self.repo, "break case encoding")
+        _git(self.repo, "branch", "-f", "base")
+        path = self.repo / "plugins/alpha/skills/one/SKILL.md"
+        text = path.read_text(encoding="utf-8").replace("carefully", "promptly")
+        path.write_text(text, encoding="utf-8")
+        _commit_all(self.repo, "cut alpha one")
+
+        res = _run_select(self.repo, "base")
+        self.assertEqual(1, res.returncode)
+        self.assertIn(f"{case_file.name} is not UTF-8", res.stderr)
+        self.assertNotIn("Traceback", res.stderr)
 
     def test_changed_skill_with_no_case_is_uncovered(self):
         path = self.repo / "plugins/alpha/skills/uncovered-skill/SKILL.md"
@@ -502,7 +516,7 @@ class SelectCasesTest(unittest.TestCase):
         self.assertTrue(res.stderr.strip())
 
     def test_missing_args_exits_2(self):
-        res = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        res = subprocess.run(
             [sys.executable, str(SCRIPT)],
             capture_output=True,
             text=True,

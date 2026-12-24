@@ -3,6 +3,28 @@
 All notable changes to the `architecture` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.0.5] - 2026-12-24
+
+### Changed
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The vocabulary page links the upstream skill direct.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Run the long awk programs of the map scripts and manifest readers from their own `.awk` files beside the scripts. Commands, records, rendered files and exit codes are unchanged.
+
+- Scripts carry fewer comments and fewer lint suppressions.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- `map-containers` and `map-dependencies` follow a project reference whose path has brackets, whatever folders the current directory holds.
+
 ## [8.0.4] - 2026-12-23
 
 ### Changed
@@ -2436,7 +2458,7 @@ Internal simplification, no behavior change.
   2026-08-12). The operative rule is unchanged: never store the durable candidate artifact there;
   even resolved it is plugin-global and collides per-codebase candidates across projects. The 0.3.6
   changelog entry's wording is preserved per
-  [upstream-drift](../../docs/conventions/upstream-drift/README.md).
+  [upstream-drift](https://github.com/melodic-software/claude-code-plugins/blob/0b63a6277852b3446dc098a96f567e7b0db77b12/docs/conventions/upstream-drift/README.md).
 
 ## [0.5.0]
 

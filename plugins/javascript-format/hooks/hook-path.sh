@@ -63,7 +63,6 @@ hook::_physical_builtin_to() {
   printf -v "$__hu_pb_dest" '%s' "$__hu_pb_out"
 }
 
-# shellcheck disable=SC2034  # public contract: advisory callers may read HOOK_PHYSICAL_PATH_UNRESOLVED
 hook::physical_path_to() {
   local __hu_r=""
   HOOK_PHYSICAL_PATH_UNRESOLVED=0
@@ -82,7 +81,6 @@ hook::physical_path_to() {
   return 1
 }
 
-# shellcheck disable=SC2034  # public contract: advisory callers may read HOOK_PHYSICAL_PATH_UNRESOLVED
 hook::physical_path() {
   local __hu_v __hu_rc=0
   hook::physical_path_to __hu_v "$1" || __hu_rc=$?
@@ -120,7 +118,7 @@ hook::_phys_cache_forget() {
   return 0
 }
 
-# shellcheck disable=SC2034  # public contract: advisory callers may read HOOK_PHYSICAL_PATH_UNRESOLVED
+# shellcheck disable=SC2034 # false-positive: public contract: advisory callers may read HOOK_PHYSICAL_PATH_UNRESOLVED
 hook::_physical_cached_to() {
   if hook::_phys_cache_index "$2"; then
     printf -v "$1" '%s' "${_HOOK_PHYS_VALS[_HOOK_PHYS_I]}"
@@ -211,7 +209,7 @@ hook::_split_lines() {
   local __hu_glob=0 IFS=$'\n'
   [[ $- == *f* ]] || __hu_glob=1
   set -f
-  # shellcheck disable=SC2206 # splitting one-line-per-operand output is the intent
+  # shellcheck disable=SC2206 # false-positive: set -f and IFS make this split exact
   __hu_lines=($1)
   ((__hu_glob)) && set +f
   ((${#__hu_lines[@]} == $2))
@@ -317,7 +315,6 @@ hook::_strip_root_to() {
   printf -v "$1" '%s' "${2:${#__hu_sr_pre}}"
 }
 
-# shellcheck disable=SC2034  # public contract: callers may read HOOK_REPO_RELATIVE_DEGRADED
 hook::repo_relative_path_to() {
   local __hu_rp_dest="$1"
   local __hu_rp_file_n="$2" __hu_rp_root_n="$3" __hu_rp_rel=""
@@ -368,12 +365,12 @@ hook::path_matches() {
   shift
   hook::normalize_path_to __hu_pm_norm "$__hu_pm_path"
   for __hu_pm_glob in "$@"; do
-    # shellcheck disable=SC2254  # the glob is the pattern; quoting would match it literally
+    # shellcheck disable=SC2254 # false-positive: the glob is the pattern
     case "$__hu_pm_path" in
       $__hu_pm_glob) return 0 ;;
       *) ;;
     esac
-    # shellcheck disable=SC2254  # same, on the normalized spelling
+    # shellcheck disable=SC2254 # false-positive: the glob is the pattern
     case "$__hu_pm_norm" in
       $__hu_pm_glob) return 0 ;;
       *) ;;

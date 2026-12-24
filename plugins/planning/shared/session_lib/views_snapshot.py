@@ -1,5 +1,3 @@
-"""Viewer-scoped snapshot overlays, name masking, and owner/guest projections."""
-
 from __future__ import annotations
 
 import copy
@@ -13,8 +11,6 @@ ByQuestion = dict[str, list[dict[str, Any]]]
 
 
 class ViewsSnapshotMixin:
-    """Assemble viewer-scoped GET /api/state snapshots over the cached base state."""
-
     def _apply_name_mask(self, snap, base, pid, mode):
         def hide(name: str) -> str:
             return initials(name) if mode == "initials" else "Someone"
@@ -202,7 +198,6 @@ class ViewsSnapshotMixin:
             }
 
     def snapshot(self, pid):
-        """GET /api/state with identity: build base state plus viewer-scoped overlays."""
         with self._lock:
             me = self._person(pid)
             st = self.state

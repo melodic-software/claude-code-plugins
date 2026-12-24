@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/harness-ops/skills/behavior-probes/cases/* plugins/harness-ops/scripts/changelog-releases.sh plugins/harness-ops/skills/behavior-probes/scripts/fixtures/* plugins/harness-ops/skills/behavior-probes/scripts/node_gate.py
+# test-scope: plugins/harness-ops/skills/behavior-probes/cases/* plugins/harness-ops/scripts/changelog-releases.* plugins/harness-ops/skills/behavior-probes/scripts/fixtures/* plugins/harness-ops/skills/behavior-probes/scripts/node_gate.py
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

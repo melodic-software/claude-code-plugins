@@ -1,11 +1,9 @@
-"""Lightweight structural JSONC parser preserving 1-based source line numbers."""
-
 from __future__ import annotations
 
 import json
 from typing import Any
 
-MIN_PYTHON = (3, 9)
+MIN_PYTHON = (3, 10)
 
 
 class JsoncParseError(Exception):

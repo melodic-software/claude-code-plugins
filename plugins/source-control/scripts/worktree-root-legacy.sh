@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 WORKTREE_ROOT_LEGACY_KEY="melodic.worktreeroot"
 : "${WORKTREE_ROOT_CURRENT_KEY:=worktreeroot.path}"
 

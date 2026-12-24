@@ -86,7 +86,6 @@ hit="$(bash "$SUT" --root "$root8" --pairs "$TEST_TMPDIR/meta.tsv")"
 
 assert_contains "the literal stem is still matched" "$hit" "docs/real-hit.md"
 
-# shellcheck disable=SC2016  # backticks are literal markdown in the seeded line
 root5="$(seeded_fixture docs/labels.md 'A label link: [`Alpha-One`](Alpha-One.md) and a plain one: [see](Alpha-One.md).')"
 labels_raw="$(bash "$SUT" --root "$root5" --pairs "$TEST_TMPDIR/pairs.tsv")"
 labels="$(printf '%s\n' "$labels_raw" | awk -F'\t' '$1=="REF" && $3=="docs/labels.md" {print $5}')"
@@ -169,6 +168,48 @@ bash "$EDIT_CONFIG" "$root3" '.file_names.sweep_exclude_sites = ["README.md:forg
 excl="$(bash "$SUT" --root "$root3" --pairs "$TEST_TMPDIR/pairs.tsv" | view)"
 assert_contains "a per-site exclusion is reported as skipped" "$excl" "README.md:github-url:current:skip"
 assert_contains "its neighbors on other lines are unaffected" "$excl" "README.md:md-link:current:edit"
+
+root5="$(new_fixture)"
+printf 'See [Alpha](../Alpha-One.md).\n' >"$root5/docs/adr/é: note.md"
+printf '\0Alpha-One\n' >"$root5/docs/blob.bin"
+git -C "$root5" add -A
+odd="$(bash "$SUT" --root "$root5" --pairs "$TEST_TMPDIR/pairs.tsv")"
+assert_contains "a path with a colon and a non-ASCII letter keeps its name, line and tier" "$odd" "docs/adr/é: note.md	1	md-link	historical	edit"
+assert_lacks "a binary file is not a reference site" "$odd" "blob.bin"
+
+root10="$(new_fixture)"
+printf 'A decoy the forged row points at.\n' >"$root10/docs/a"
+forged_names=(
+  $'docs/a\t1e touch pwned #\tmd-link\tforged\tedit\tx'
+  $'docs/n\nREF\tdocs/Alpha-One.md\tdocs/a\t1e touch pwned #\tmd-link\tforged\tedit\tx'
+  $'docs/adr/k\nCHANGELOG.md\tforged\tall\t99\t0\t1\nz.md'
+)
+for name in "${forged_names[@]}"; do
+  mkdir -p "$root10/${name%/*}" 2>/dev/null
+  printf 'See [Alpha](Alpha-One.md) and Alpha-One.\n' 2>/dev/null >"$root10/$name"
+done
+git -C "$root10" add -A 2>/dev/null
+carried=0
+while IFS= read -r -d '' path; do
+  for name in "${forged_names[@]}"; do
+    [[ "$path" != "$name" ]] || carried=$((carried + 1))
+  done
+done < <(git -C "$root10" ls-files -z)
+if [[ "$carried" -eq "${#forged_names[@]}" ]]; then
+  forged="$(bash "$SUT" --root "$root10" --pairs "$TEST_TMPDIR/pairs.tsv" 2>"$TEST_TMPDIR/forged.err")"
+  assert_eq "a sweep past control characters in file names exits 0" "0" "$?"
+  assert_lacks "a tab or a newline in a file name forges no field, row or tier" "$forged" "forged"
+  assert_eq "every row still carries a line number" "0" "$(
+    printf '%s\n' "$forged" | awk -F'\t' '$1=="REF" && $4 !~ /^[1-9][0-9]*$/' | grep -c . || true
+  )"
+  assert_eq "every other site is recorded as before" "$sites" "$(printf '%s\n' "$forged" | view)"
+  assert_eq "each skipped file is named once, on one line" "${#forged_names[@]}" \
+    "$(grep -c '^sweep: file skipped, its path holds a control character: ' "$TEST_TMPDIR/forged.err")"
+  assert_eq "and nothing else reaches stderr" "${#forged_names[@]}" \
+    "$(wc -l <"$TEST_TMPDIR/forged.err" | tr -d ' ')"
+else
+  printf 'SKIP: control characters in file names, which this filesystem cannot store\n'
+fi
 
 assert_contains "each declared tier reports how many files it claimed" "$out" "TIER	historical	links-and-paths	1"
 assert_contains "the released tier is reported too" "$out" "TIER	released	none	1"

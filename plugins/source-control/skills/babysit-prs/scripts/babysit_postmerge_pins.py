@@ -1,5 +1,3 @@
-"""Head pin comments, settled markers, PinReader, and settle posting."""
-
 from __future__ import annotations
 
 import importlib
@@ -63,8 +61,6 @@ def settled_comment(sha: str) -> str:
 def _identity_marks(
     comments: list[dict[str, Any]], identity: str, pattern: re.Pattern[str]
 ) -> list[int]:
-    """The indexes of the identity's comments whose first line is `pattern`,
-    oldest first. A comment anyone else wrote is no record."""
     key = _login_key(identity)
     return [
         i
@@ -75,8 +71,6 @@ def _identity_marks(
 
 
 def _edited(comment: dict[str, Any]) -> bool:
-    """Anyone with write access can edit a comment, so an edited record is
-    no record."""
     return bool(comment.get("lastEditedAt"))
 
 
@@ -91,12 +85,6 @@ def _settled_shas(identity: str, comments: list[dict[str, Any]]) -> frozenset[st
 def read_pin(
     repo: str, number: int, identity: str, *, alone: bool = False
 ) -> str | None:
-    """The head SHA the agent identity pinned for `number`: its newest pin
-    comment, read through every comment page, or None when there is none,
-    the thread runs past `PIN_PAGE_LIMIT` pages, or that comment was edited
-    (anyone with write access can edit it). `alone` also answers None when
-    anyone but the identity commented after that pin or submitted the newest
-    review after it; a review list that cannot be read raises."""
     pm = _pm()
     owner, name = _split_repo(repo)
     thread = pm._pin_thread(owner, name, number)
@@ -108,10 +96,6 @@ def read_pin(
 def read_pins(
     repo: str, numbers: Iterable[int], identity: str
 ) -> dict[int, str | None]:
-    """`read_pin` for each of `numbers`, by number: the first comment page of
-    `PIN_BATCH` pull requests per query, and a pull request's later pages
-    one at a time, as `read_pin` reads them. Any failed read raises, and so
-    does a pull request the response leaves out."""
     pm = _pm()
     return {
         n: None if thread is None else pm._pin_sha(n, identity, *thread)
@@ -147,8 +131,6 @@ def _pin_threads(
 def _pin_thread(
     owner: str, name: str, number: int, first: dict[str, Any] | None = None
 ) -> tuple[list[dict[str, Any]], Any, Any] | None:
-    """The pull request's comments, its newest review and its author, read
-    from the first page."""
     pm = _pm()
     comments: list[dict[str, Any]] = []
     reviews: Any = None
@@ -198,9 +180,6 @@ class _PinShaRequest:
 
 
 def _pin_sha(*args: Any, **kwargs: Any) -> str | None:
-    """The identity's unpin record ends its pin only on a pull request another
-    author opened, whose author read: enable-auto-merge's trusted-author arm
-    posts it there, and only a newer pin ends a pin on the identity's own."""
     req = _PinShaRequest(*args, **kwargs)
     key = _login_key(req.identity)
     opener = _actor_key(req.author) if is_json_object(req.author) else ""
@@ -231,18 +210,12 @@ def _pin_sha(*args: Any, **kwargs: Any) -> str | None:
 
 
 class PinReader:
-    """`check()`'s `pinned_sha` callable: the identity's pin on each merge,
-    from the batch `prefetch` read for this check, else read on its own.
-    `settled` is `check()`'s `settled` callable, read from the same threads."""
-
     def __init__(self, repo: str, identity: str) -> None:
         self.repo, self.identity = repo, identity
         self.pins: dict[int, str | None] = {}
         self.marks: dict[int, frozenset[str]] = {}
 
     def prefetch(self, numbers: Iterable[int]) -> None:
-        """Read every pin and settled marker of `numbers` afresh, replacing
-        any earlier read."""
         pm = _pm()
         threads = pm._pin_threads(self.repo, numbers)
         self.pins = {
@@ -260,8 +233,6 @@ class PinReader:
         return _pm().read_pin(self.repo, merge.number, self.identity)
 
     def settled(self, merge: AutoMerge) -> bool:
-        """Whether the identity's unedited settled marker names the merge
-        commit. A thread past `PIN_PAGE_LIMIT` pages holds none."""
         if merge.number not in self.marks:
             thread = _pm()._pin_thread(*_split_repo(self.repo), merge.number)
             self.marks[merge.number] = (

@@ -1,5 +1,5 @@
 import { icon } from "./icons.js";
-import { AV, resetList, sync } from "./dom-utils.js";
+import { AV, resetFor, sync } from "./dom-utils.js";
 
 export function initAnswersPane(ctx) {
   const {
@@ -193,7 +193,7 @@ export function initAnswersPane(ctx) {
     ansCount.textContent = `${answeredN} of ${joinedN} answered, ${hereTxt}`;
     const closed = lk ? [] : Core.suggestionsFor(q.id).filter(x => x.status === "closed");
     closedBox.hidden = !closed.length;
-    if (closedList._q !== q.id) { resetList(closedList); closedList._q = q.id; }
+    resetFor(closedList, q.id);
     sync(closedList, closed, x => x.id, () => {
       const li = E("li", "vf-sug vf-sug-closed");
       li.append(E("div", "vf-card-head"), E("p", "vf-closed-txt"));
@@ -204,7 +204,7 @@ export function initAnswersPane(ctx) {
       nm.textContent = disp(x.name); tm.textContent = since(x.ts);
       li.lastChild.textContent = x.text;
     });
-    if (aList._q !== q.id) { resetList(aList); aList._q = q.id; }
+    resetFor(aList, q.id);
     sync(aList, ansMore.page(ans, aList, "ans:" + q.id), a => a.ref || a.cid, () => ctx.fn.buildCard(false), (li, a) => ctx.fn.fillCard(li, a, q.id, a.cid === lead, false));
     aList.classList.toggle("vf-alist-locked", !!lk);
     aEmpty.hidden = ans.length > 0 || (waitingC.length > 0 && !claudeBar.hidden);

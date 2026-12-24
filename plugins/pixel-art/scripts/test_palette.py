@@ -165,7 +165,7 @@ class PaletteTest(unittest.TestCase):
             script = pathlib.Path(__file__).parent / "render.py"
 
             def snap_cli(preset, out_name, *flags):
-                return subprocess.run(  # noqa: S603
+                return subprocess.run(
                     [
                         sys.executable,
                         str(script),

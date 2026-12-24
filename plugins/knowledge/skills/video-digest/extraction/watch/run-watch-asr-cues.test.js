@@ -9,15 +9,15 @@ import { acquireMedia } from "../adapters/registry.js";
 import { runWatchCli } from "./run-watch.js";
 
 const captured = vi.hoisted(() => ({
-  stderr: /** @type {string[]} */ ([]),
-  stdout: /** @type {string[]} */ ([]),
+  stderr: [],
+  stdout: [],
 }));
 
 vi.mock("@melodic/video-digestion/shared/terminal", () => ({
-  writeStderr: (/** @type {unknown} */ text) => {
+  writeStderr: (text) => {
     captured.stderr.push(String(text));
   },
-  writeStdout: (/** @type {unknown} */ text) => {
+  writeStdout: (text) => {
     captured.stdout.push(String(text));
   },
 }));
@@ -75,9 +75,7 @@ const TWID = "1720000000000000000";
 const X_URL = `https://x.com/someuser/status/${TWID}`;
 const MEDIA_ID = String(BigInt(TWID) - (60_000n << 22n));
 
-/** @type {string} */
 let workRoot;
-/** @type {string} */
 let fixtureDir;
 let previousTmpdir;
 
@@ -87,7 +85,7 @@ describe("run-watch ASR cues reach watching (CLI-level)", () => {
     fixtureDir = await fs.mkdtemp(path.join(os.tmpdir(), "watch-asr-cues-fix-"));
     previousTmpdir = process.env.TMPDIR;
     process.env.TMPDIR = fixtureDir;
-    process.env.VIDEO_DIGEST_WORK_ROOT = workRoot;
+    vi.stubEnv("VIDEO_DIGEST_WORK_ROOT", workRoot);
     captured.stderr.length = 0;
     captured.stdout.length = 0;
     vi.mocked(acquireMedia).mockReset();
@@ -97,7 +95,7 @@ describe("run-watch ASR cues reach watching (CLI-level)", () => {
   afterEach(async () => {
     if (previousTmpdir === undefined) delete process.env.TMPDIR;
     else process.env.TMPDIR = previousTmpdir;
-    delete process.env.VIDEO_DIGEST_WORK_ROOT;
+    vi.unstubAllEnvs();
     await fs.rm(workRoot, { recursive: true, force: true });
     await fs.rm(fixtureDir, { recursive: true, force: true });
   });

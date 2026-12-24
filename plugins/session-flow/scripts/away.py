@@ -41,15 +41,14 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, NamedTuple, TypeVar
 
-SCRIPT = Path(__file__).resolve()
-sys.path.insert(0, str(SCRIPT.parent))
-import plugin_paths  # noqa: E402
-from away_files import scan_files as scan_files  # noqa: E402
-from away_launch import launch_warnings  # noqa: E402
-from away_schedule import AwayError as AwayError  # noqa: E402
-from away_schedule import local_report_by as local_report_by  # noqa: E402
-from away_schedule import next_report_by as next_report_by  # noqa: E402
-from away_schedule import parse_instant as parse_instant  # noqa: E402
+sys.path.insert(0, str((SCRIPT := Path(__file__).resolve()).parent))
+import plugin_paths
+from away_files import scan_files as scan_files
+from away_launch import launch_warnings
+from away_schedule import AwayError as AwayError
+from away_schedule import local_report_by as local_report_by
+from away_schedule import next_report_by as next_report_by
+from away_schedule import parse_instant as parse_instant
 
 DEFAULT_PLUGIN_ROOT = SCRIPT.parent.parent
 RULES = Path("skills") / "step-away" / "reference" / "rules.md"
@@ -134,7 +133,6 @@ def posture_of(value: str) -> str:
 
 
 def _given(value: str) -> bool:
-    """An empty value, or a placeholder the host left unsubstituted, means unset."""
     return bool(value.strip()) and not value.startswith("${")
 
 
@@ -423,14 +421,6 @@ def _tool_start(tool: re.Pattern[str], text: str, every_tool: bool) -> int | Non
 def _hide_credentials(
     command: str, limit: int = COMMAND_READ_LIMIT, every_tool: bool = False
 ) -> str:
-    """Hide each credential passed by flag. A tool's own short flags are hidden from its first
-    mention to the end, whatever runs after it: finding where a command ends means parsing shell
-    quotes, and a wrong guess prints a password where this only hides a harmless value. All are
-    found before any is hidden, so one value never hides the start of the next. The command is
-    also read with its lines joined, where a tool or flag name split over two lines is whole.
-    Only the first `limit` characters are read, and the rest is withheld. With `every_tool`, or
-    when the read cuts the command, each tool's flags are hidden from the start, for text whose
-    tool name or verb may have been cut out."""
     withheld = len(command) - limit
     every_tool = every_tool or withheld > 0
     command = command[:limit]
@@ -491,12 +481,6 @@ _TAIL_MARK = "\x1e"
 
 
 def describe_tail(command: str) -> str:
-    """The end of a command whose action only its last `COMMAND_READ_LIMIT` characters show, with
-    credentials hidden as in the whole command's first and last parts. A command longer than both
-    parts has its continued lines joined, and each part drops what the cut may have split: the head
-    its last line, or its last word and everything from its first quote or expansion; the tail its
-    first line, or its first fragment and the word after it, and up to its last quote or expansion
-    close."""
     if len(command) > 2 * COMMAND_READ_LIMIT:
         command = join_continued(command)
     cut = len(command) > 2 * COMMAND_READ_LIMIT
@@ -566,7 +550,6 @@ def watched_folders(settings: Mapping[str, str]) -> list[str]:
 
 
 def _start_offsets(session: str) -> dict[str, int]:
-    """Where each of the session's transcripts ends now, so a scan starts at the absence."""
     import away_report
 
     transcript = away_report.find_transcript(os.environ, session)
@@ -708,13 +691,6 @@ def cmd_end(_args: argparse.Namespace, paths: Paths) -> int:
 
 
 def _clear_held(paths: Paths, state: Mapping) -> Path:
-    """Remove a delivered absence's files while its lock is held; return where the report lasts.
-
-    A report kept beside the state, or the end copy when the original is gone, moves to
-    `<data root>/away-reports/` first, its new path written to the state before the move so a
-    retried delivery reports where it went. On POSIX the lock file is unlinked while still held, so a
-    process waiting on it then finds no state.
-    """
     report, beside = Path(state["report_path"]), paths.dir / "report.md"
     inside = _realpath(report.parent) == _realpath(paths.dir)
     if (inside or not report.exists()) and beside.exists():
@@ -801,7 +777,7 @@ class Hook(NamedTuple):
 
     @property
     def command(self) -> str:
-        return f'python3 "{SCRIPT}"'
+        return f'{plugin_paths.python_name(sys.executable)} "{SCRIPT}"'
 
     @property
     def session(self) -> str:

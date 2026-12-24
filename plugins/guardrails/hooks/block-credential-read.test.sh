@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 
-# shellcheck disable=SC2016  # command strings are literal test input, never expanded here
 # test-scope: plugins/guardrails/.claude-plugin/plugin.json
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOOK="$HOOK_DIR/block-credential-read.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=guardrails-test-helpers.sh
@@ -21,27 +20,24 @@ export CLAUDE_PLUGIN_OPTION_BLOCK_CREDENTIAL_READ_ENABLED=true
 SL='/'
 UH="${SL}home${SL}u"
 
+GUARD_UNDER_TEST="$HOOK"
+
 run() {
   local label="$1" command="$2" expected="$3"
   shift 3
-  local rc out
-  out=$(env "$@" bash "$HOOK" <<<"$(command_json "$command")" 2>&1)
-  rc=$?
-  assert_exit "$label" "$expected" "$rc"
+  guard_invoke --merge-stderr --command "$command" -- "$@"
+  assert_exit "$label" "$expected" "$GUARD_RC"
   if ((expected == 2)); then
-    assert_contains "$label -> says what was blocked" "$out" "prints a credential"
-    assert_contains "$label -> names the presence check" "$out" "Check that it is present instead"
-    assert_contains "$label -> names the escape" "$out" "block_credential_read_allow"
+    assert_contains "$label -> says what was blocked" "$GUARD_OUT" "prints a credential"
+    assert_contains "$label -> names the presence check" "$GUARD_OUT" "Check that it is present instead"
+    assert_contains "$label -> names the escape" "$GUARD_OUT" "block_credential_read_allow"
   fi
 }
 
 run_ps() {
   local label="$1" command="$2" expected="$3"
   shift 3
-  local rc
-  env "$@" bash "$HOOK" <<<"$(pwsh_command_json "$command")" >/dev/null 2>&1
-  rc=$?
-  assert_exit "$label" "$expected" "$rc"
+  expect "$label" "$expected" --tool PowerShell --command "$command" -- "$@"
 }
 
 run "git credential fill" 'git credential fill' 2
@@ -280,31 +276,25 @@ rc=0
 bash "$HOOK" </dev/null >/dev/null 2>&1 || rc=$?
 assert_exit "empty stdin is a skip, not a block" 0 "$rc"
 
-rc=0
-bash "$HOOK" <<<'{"tool_name":"Bash","tool_input":{}}' >/dev/null 2>&1 || rc=$?
-assert_exit "payload with no command is a skip" 0 "$rc"
+expect "payload with no command is a skip" 0 --payload '{"tool_name":"Bash","tool_input":{}}'
 
-rc=0
-bash "$HOOK" <<<'not json' >/dev/null 2>&1 || rc=$?
-assert_exit "text that is not JSON fails closed" 2 "$rc"
+expect "text that is not JSON fails closed" 2 --payload 'not json'
 
-guard_invoke --hook "$HOOK" --payload '{"tool_name":"Bash","tool_input":"gh auth token"}'
+guard_invoke --payload '{"tool_name":"Bash","tool_input":"gh auth token"}'
 assert_exit "a payload whose fields jq cannot read fails closed" 2 "$GUARD_RC"
 assert_eq "unreadable fields: the refusal says why" \
   "BLOCKED: the hook payload could not be parsed." "$GUARD_ERR"
 assert_eq "unreadable fields: nothing on stdout" "" "$GUARD_OUT"
-guard_invoke --hook "$HOOK" --payload "$(jq -n '{tool_name:"Bash",tool_input:{command:"ls\u0000 -la"}}')"
+guard_invoke --payload "$(jq -n '{tool_name:"Bash",tool_input:{command:"ls\u0000 -la"}}')"
 assert_exit "a NUL byte in a harmless command fails closed" 2 "$GUARD_RC"
 assert_eq "NUL byte: the refusal says why" \
   "BLOCKED: the payload carries a NUL byte. Reissue the call without it." "$GUARD_ERR"
 assert_eq "NUL byte: nothing on stdout" "" "$GUARD_OUT"
 
-rc=0
-bash "$HOOK" <<<"$(command_json "$(printf 'echo %.0s' {1..4000})")" >/dev/null 2>&1 || rc=$?
-assert_exit "a long command with no shape is allowed" 0 "$rc"
+expect "a long command with no shape is allowed" 0 \
+  --command "$(printf 'echo %.0s' {1..4000})"
 
-rc=0
-bash "$HOOK" <<<"$(command_json "gh auth token; $(printf 'x%.0s' {1..17000})")" >/dev/null 2>&1 || rc=$?
-assert_exit "a command over the length ceiling is not parsed (declared gap)" 0 "$rc"
+expect "a command over the length ceiling is not parsed (declared gap)" 0 \
+  --command "gh auth token; $(printf 'x%.0s' {1..17000})"
 
 report

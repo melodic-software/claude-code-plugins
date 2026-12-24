@@ -1,5 +1,4 @@
 # test-scope: plugins/source-control/lib/parse-concern-value.sh
-"""Dependabot fix commits, pin/CDN sync commits, Dependabot assess, and own-release tests."""
 
 from __future__ import annotations
 
@@ -11,21 +10,15 @@ import unittest
 from typing import Any, ClassVar
 from unittest import mock
 
-_TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
-_SCRIPTS_DIR = str(pathlib.Path(__file__).resolve().parent.parent)
-for _path in (_SCRIPTS_DIR, _TESTS_DIR):
-    if _path not in sys.path:
-        sys.path.insert(0, _path)
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-import babysit_merge_policy_fixtures as fixtures  # noqa: E402
-
-fixtures.clear_git_env()
-
-import babysit_merge_policy as policy  # noqa: E402
-import babysit_merge_policy_controls as policy_controls  # noqa: E402
-import babysit_merge_policy_dependabot as policy_dependabot  # noqa: E402
-import babysit_merge_policy_queue as policy_queue  # noqa: E402
-from babysit_merge_policy_fixtures import (  # noqa: E402
+import babysit_merge_policy as policy
+import babysit_merge_policy_controls as policy_controls
+import babysit_merge_policy_dependabot as policy_dependabot
+import babysit_merge_policy_fixtures as fixtures
+import babysit_merge_policy_queue as policy_queue
+from babysit_merge_policy_fixtures import (
     IDENTITY,
     LANE_PIPELINE,
     MAIN_SHA,
@@ -43,8 +36,6 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
 
 
 class DependabotFixCommits(fixtures.DependabotEligibilityMixin, unittest.TestCase):
-    """Dependabot fix commits and CDN pins sync commits."""
-
     def test_the_lanes_app_fix_commit_counts_only_after_a_review(self) -> None:
         fix = dependabot_commit(
             author=("agent-lanes[bot]", "1+agent-lanes[bot]@users.noreply.github.com"),
@@ -137,9 +128,6 @@ class DependabotFixCommits(fixtures.DependabotEligibilityMixin, unittest.TestCas
         before_text: dict[str, str] | None = None,
         modes: dict[str, dict[str, Any]] | None = None,
     ) -> None:
-        """The lanes App's fix commit at the head on Dependabot's commit: its
-        files, their tree entries (a regular file unless `modes` names it),
-        and each side's text (a plain bump of x unless `after` names it)."""
         before = {
             "package.json": self.pkg("^1.0.0"),
             "package-lock.json": self.lock("1.0.0"),
@@ -304,9 +292,6 @@ class DependabotFixCommits(fixtures.DependabotEligibilityMixin, unittest.TestCas
         fix: dict[str, Any] | None = None,
         pushes: list[dict[str, Any]] | None = None,
     ) -> Any:
-        """A semver-patch Dependabot bump with the lanes App's fix commit at
-        the head, judged with majors held."""
-
         def manifest(version: str) -> str:
             return json.dumps({"devDependencies": {"x": version}})
 
@@ -383,10 +368,6 @@ class DependabotFixCommits(fixtures.DependabotEligibilityMixin, unittest.TestCas
         modes: dict[tuple[str, str], dict[str, Any]] | None = None,
         pins: Any = None,
     ) -> Any:
-        """A semver-patch Dependabot bump with the lanes App's CDN pins sync
-        commit (patch-rules.json row `cdn-pins-sync`) at the head, judged with
-        a merge verdict at the head. `modes` maps (commit, path) to a tree
-        entry, else a regular file; `pins` is the base's pins.json answer."""
         paths = paths or ["lib/cdn-pins/pins.json", self.CDN_TARGETS[0]]
         listing = files or [{"filename": p, "status": "modified"} for p in paths]
         sync = dependabot_commit(
@@ -629,9 +610,6 @@ class DependabotFixCommits(fixtures.DependabotEligibilityMixin, unittest.TestCas
 
 
 class DependabotAssess(fixtures.LaneAssessMixin, unittest.TestCase):
-    """`assess(authority="pr-merge")` on a Dependabot pull request: its own
-    eligibility and its own report-only, `merge.dependabot.mode`."""
-
     def assess_mode(
         self, mode: str | None, eligible: Any = None, pipeline: str = LANE_PIPELINE
     ) -> Any:
@@ -723,11 +701,6 @@ class DependabotAssess(fixtures.LaneAssessMixin, unittest.TestCase):
 
 
 class OwnReleaseEligibility(fixtures.DependabotFixturesMixin, unittest.TestCase):
-    """`dependabot_eligibility` sorts this organization's own releases under
-    `fastTrack.own` only when the Dependabot policy the base names and the
-    one the default branch names both name every update. Reuses
-    DependabotEligibility's fake on a github_actions branch."""
-
     REF = "dependabot/github_actions/first-party-actions-0a1b2c3d4e"
     ACTIVITY = (
         f"repos/{REPO}/activity?ref=refs%2Fheads%2Fdependabot%2Fgithub_actions"

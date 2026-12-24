@@ -1,14 +1,3 @@
-"""The Dependabot class: the tier both lanes share, the commit check, and the
-review activity's merge verdict.
-
-The tier rules: major means the
-first numeric version component changes or, below 1.0, the second does; an
-Actions update is `auto` only from the `actions`, `github` or `anthropics`
-publisher; a red `ci-status` and anything unreadable are `review`. Commit
-shapes are those of the REST pull-request commits API; the metadata block is
-the one Dependabot writes into its commit message; the round marker is the one `merge_verdict` in babysit_dependabot.py reads.
-"""
-
 from __future__ import annotations
 
 import base64
@@ -74,7 +63,6 @@ def commit(message: str, **kwargs: Any) -> dict[str, Any]:
 
 
 def security(subject: str, name: str, version: str) -> dict[str, Any]:
-    """A security update's commit: its metadata carries no update-type."""
     body = metadata((name, None, version)).split("\n", 1)[1]
     return commit(f"{subject}\n{body}")
 
@@ -110,9 +98,6 @@ def own_group(*lines: tuple[str, str, str]) -> tuple[str, str]:
 
 
 class OwnReleases(unittest.TestCase):
-    """The policy's `fastTrack.own`, as ci-workflows' automerge-dependabot gate
-    reads it; vector for vector with dependency-classify.test.mjs."""
-
     def test_an_own_release_0x_minor_update_is_auto(self) -> None:
         other = RUN_CLI.replace("run-claude-cli", "select-model-credential")
         title, body = own_group(
@@ -440,10 +425,6 @@ def review_only_policy(*entries: dict[str, str]) -> dict[str, Any]:
 
 
 class ReviewOnly(unittest.TestCase):
-    """`autoMerge.reviewOnly` in the standards Dependabot policy: a listed
-    dependency is review whatever its version change; an unreadable policy
-    sends every update to review."""
-
     REPO = "melodic-software/claude-code-plugins"
     ROOT = "dependabot/npm_and_yarn/npm-minor-patch-ba695db9ca"
     UPDATES = (
@@ -667,10 +648,6 @@ def changed(
 
 
 class Content(unittest.TestCase):
-    """A Dependabot pull request may change only what `.github/dependabot.yml`
-    lets Dependabot change: covered manifests and lock files, and workflow or
-    action files whose diff only repins `uses:` lines."""
-
     def refusal(
         self, *files: dict[str, Any], extra: tuple[str, ...] = ()
     ) -> str | None:
@@ -921,10 +898,6 @@ def _vector_commit(sha: str, author: str, parents: tuple[str, ...]) -> dict[str,
 
 
 class Pushes(unittest.TestCase):
-    """Who pushed each update of the head branch, back to Dependabot's newest
-    rewrite of it: a commit's author is text anyone can write; the pusher is
-    not."""
-
     ACTIONS_COMMIT = commit(
         "chore(plugins): release bump [dependabot skip]",
         sha=ACTIONS_SHA,
@@ -1063,9 +1036,6 @@ def packument(name: str, rows: list[tuple[str, str, dict[str, Any]]]) -> dict[st
 
 
 class Registry:
-    """Answers only the URLs it holds; anything else raises, as a 404 or a
-    timeout does."""
-
     def __init__(self, pages: dict[str, Any]) -> None:
         self.pages = pages
         self.calls: list[str] = []
@@ -1123,9 +1093,6 @@ def reasons(
 
 
 class Provenance(unittest.TestCase):
-    """README, "Registry provenance": the new version's publisher identity
-    against the newest earlier stable version that has one."""
-
     def test_an_npm_release_from_the_same_repository_and_workflow_passes(self) -> None:
         get = Registry(biome_pages())
         self.assertEqual(reasons(npm(BIOME, "2.5.14"), "npm_and_yarn", get), [])
@@ -1367,10 +1334,6 @@ class Provenance(unittest.TestCase):
         self.assertEqual(gaps([]), ())
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 def _pkg(deps: dict[str, Any], **extra: Any) -> str:
     return json.dumps(
         {"name": "p", "scripts": {"test": "node t.js"}, "dependencies": deps, **extra}
@@ -1385,7 +1348,6 @@ _INTEGRITY = "sha512-" + "A" * 86 + "=="
 
 
 def _reg(package: str, version: str, **extra: Any) -> dict[str, Any]:
-    """The registry tarball npm records for a package and version."""
     base = package.rsplit("/", 1)[-1]
     return {
         "version": version,
@@ -1862,9 +1824,6 @@ FIX_VECTORS: list[tuple[str, str, str, str | None]] = [
 
 
 class FixRule(unittest.TestCase):
-    """What a lanes App fix commit may change: the pr-unblock lane's fix rule
-    (`fixRefusal` in dependency-classify.mjs), mirrored."""
-
     def test_the_fix_rule_admits_a_version_change_and_refuses_anything_else(
         self,
     ) -> None:
@@ -1967,7 +1926,6 @@ _VALID = {"verified": True, "reason": "valid"}
 
 
 def _sync_detail(**overrides: Any) -> dict[str, Any]:
-    """The CDN pins sync commit as the REST commit API returns it."""
     return {
         "sha": HEAD,
         "author": {"id": _APP_ID, "login": IDENTITY},
@@ -2062,10 +2020,6 @@ console.log(JSON.stringify([refusals, sets, messageRefusals]));
 
 @needs_node
 class CdnSyncIsTheGates(unittest.TestCase):
-    """`cdn_sync_refusal` and `cdn_sync_paths` answer as the pr-unblock
-    lane's `cdnSyncRefusal` (dependency-classify.mjs) and `cdnPaths`
-    (cdn-paths.mjs) do, vector for vector."""
-
     def test_both_gates_take_and_refuse_the_same_sync_commits(self) -> None:
         script = _NODE_CDN % (
             json.dumps(_CLASSIFY.as_uri()),
@@ -2073,7 +2027,7 @@ class CdnSyncIsTheGates(unittest.TestCase):
             json.dumps(_REGULAR),
         )
         vectors = list(CDN_SYNC_VECTORS.values())
-        proc = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+        proc = subprocess.run(
             [
                 shutil.which("node") or "node",
                 "--input-type=module",
@@ -2135,10 +2089,6 @@ class CdnSyncIsTheGates(unittest.TestCase):
 
 
 class BaseMergeShape(unittest.TestCase):
-    """`is_base_merge` admits only a merge of the base GitHub made that changes
-    nothing beyond the merge; `rebase_request` reads a forged Dependabot
-    author as someone else's commit."""
-
     REPO, BASE_REF = "owner/repo", "main"
     HEAD_PARENT, BASE_PARENT, MERGE = "1" * 40, "2" * 40, "4" * 40
     C = "repos/owner/repo/compare/"
@@ -2237,3 +2187,7 @@ class BaseMergeShape(unittest.TestCase):
             lambda _ep: {},
         )
         self.assertEqual((hold, body), ("dependabot-branch-edited", None))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/source-control/lefthook/lib/automation-conventions-query.jq
 # test-scope: plugins/source-control/scripts/worktree-cleanup.sh plugins/source-control/scripts/lib/worktree-cleanup-ops.sh plugins/source-control/scripts/lib/worktree-recovery-unregistered.sh plugins/source-control/scripts/worktree-reap.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -66,7 +67,7 @@ NOW_BASE=$(date +%s)
 AGE_OLD=$((NOW_BASE - 20 * 86400))
 AGE_RECENT=$((NOW_BASE - 3 * 86400))
 
-IFS=$'\t' read -r REPO_SCOPE _ORG_SCOPE <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_SCOPE _ORG_SCOPE < <(mkrepo_with_origin) || exit 2
 ROOT_SCOPE="$TEST_TMPDIR/root-scope"
 OUTSIDE_CODE="$TEST_TMPDIR/outside-code"
 mkdir -p "$ROOT_SCOPE" "$OUTSIDE_CODE" "$REPO_SCOPE/.claude/worktrees"
@@ -130,7 +131,7 @@ assert_eq "aged unregistered recovery archive preserves empty-state/ directory e
   $'MANIFEST.txt\nempty-state/' \
   "$(tar -tzf "${EMPTY_SUB_ARCHIVES[0]}" 2>/dev/null)"
 
-IFS=$'\t' read -r REPO_HTTP _ORG_HTTP <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_HTTP _ORG_HTTP < <(mkrepo_with_origin) || exit 2
 ROOT_HTTP="$TEST_TMPDIR/root-http-remote"
 mkdir -p "$ROOT_HTTP"
 WT_HTTP="$ROOT_HTTP/wt-http"
@@ -177,7 +178,7 @@ HUSK_EXTRA_ARCH="$(find "$XDG_STATE_HOME/worktree-reap/reaped/unregistered" -nam
 assert_eq "unregistered edge: aged husk archive preserves extra.txt" "extra-aged" \
   "$(tar -xOzf "$HUSK_EXTRA_ARCH" extra.txt 2>/dev/null || true)"
 
-IFS=$'\t' read -r REPO_MAT _ORG_MAT <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_MAT _ORG_MAT < <(mkrepo_with_origin) || exit 2
 printf '*.env\n.work/\ndrafts/\n' >"$REPO_MAT/.gitignore"
 printf '*.env\n' >"$REPO_MAT/.worktreeinclude"
 git -C "$REPO_MAT" add .gitignore .worktreeinclude
@@ -299,7 +300,7 @@ git -C "$WT_M_OPENPR" push -q -u origin feat/m-openpr >/dev/null 2>&1
 age_all_files "$WT_M_OPENPR" "$AGE_RECENT"
 set_reflog_ts "$WT_M_OPENPR" "$AGE_RECENT"
 
-IFS=$'\t' read -r REPO_M_DOWN _ORG_M_DOWN <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_M_DOWN _ORG_M_DOWN < <(mkrepo_with_origin) || exit 2
 mkdir -p "$REPO_M_DOWN/docs/conventions"
 printf '## Workspace environment\n- down: echo bye\n' >"$REPO_M_DOWN/docs/conventions/workspace-environment.md"
 git -C "$REPO_M_DOWN" add docs/conventions/workspace-environment.md
@@ -310,7 +311,7 @@ git -C "$REPO_M_DOWN" worktree add -q --no-track -b feat/m-down "$WT_M_DOWN" ori
 age_all_files "$WT_M_DOWN" "$AGE_OLD"
 set_reflog_ts "$WT_M_DOWN" "$AGE_OLD"
 
-IFS=$'\t' read -r REPO_M_UNREAD _ORG_M_UNREAD <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_M_UNREAD _ORG_M_UNREAD < <(mkrepo_with_origin) || exit 2
 mkdir -p "$REPO_M_UNREAD/.worktreeinclude"
 WT_M_UNREAD="$ROOT_MAT/m-carried-unreadable"
 git -C "$REPO_M_UNREAD" worktree add -q --no-track -b feat/m-unread "$WT_M_UNREAD" origin/main >/dev/null 2>&1
@@ -395,10 +396,8 @@ for pair in "m-open-pr:keep open-pr" "m-open-pr-unknown:keep pushed-unlanded"; d
 done
 
 FAIL_LW_SCRIPTS="$TEST_TMPDIR/fail-lw-scripts"
-mkdir -p "$FAIL_LW_SCRIPTS/lib" "$TEST_TMPDIR/lib"
-cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$SCRIPT_DIR/lib/landed-work-parallel.sh" "$FAIL_LW_SCRIPTS/lib/"
-cp -p "$SCRIPT_DIR/../lib/gh.sh" "$TEST_TMPDIR/lib/"
-cp -p "$SCRIPT_DIR/worktree-claim.sh" "$SCRIPT_DIR/worktree-root-resolve.sh" "$SCRIPT_DIR/worktree-root-legacy.sh" \
+mkdir -p "$FAIL_LW_SCRIPTS"
+cp -pR "$SCRIPT_DIR/lib" "$SCRIPT_DIR/worktree-claim.sh" "$SCRIPT_DIR/worktree-root-resolve.sh" "$SCRIPT_DIR/worktree-root-legacy.sh" \
   "$SCRIPT_DIR/worktree-include.sh" "$SCRIPT_DIR/worktree-held-files.sh" "$SCRIPT_DIR/reap-stale-plugin-records.sh" "$FAIL_LW_SCRIPTS/"
 printf '#!/usr/bin/env bash\nexit 1\n' >"$FAIL_LW_SCRIPTS/landed-work.sh"
 chmod +x "$FAIL_LW_SCRIPTS/landed-work.sh"

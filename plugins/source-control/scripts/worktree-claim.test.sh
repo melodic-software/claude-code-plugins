@@ -13,15 +13,15 @@ source "$SCRIPT_DIR/../lib/real-tool.sh"
 
 command -v git >/dev/null 2>&1 || skip_suite "git not available"
 
-TEST_TMPDIR="$(mktemp -d)"
-UNRELATED="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
+UNRELATED="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR" "$UNRELATED"' EXIT
 
 unset CLAUDE_CODE_SESSION_ID CLAUDE_SESSION_ID
 
 HELPER_REASON='worktree-create.sh: lane active on testhost since 2026-08-15T08:46:04Z; unlock when the owning lane is done'
 
-REPO="$(mkrepo)"
+REPO="$(mkrepo)" || exit 2
 EXT="$TEST_TMPDIR/external"
 mkdir -p "$EXT"
 EXT_PHYS="$(physical_dir "$EXT")"
@@ -149,7 +149,6 @@ mkdir -p "$STUB_BIN"
 REAL_GIT="$(command -v git)"
 {
   printf '#!/usr/bin/env bash\n'
-  # shellcheck disable=SC2016  # the $3/$4 belong to the generated stub, not here.
   printf 'if [[ "${3:-}" == worktree && "${4:-}" == lock ]]; then\n'
   printf '  echo "stub git: worktree lock refused" >&2\n'
   printf '  exit 1\n'
@@ -269,7 +268,6 @@ ROLL_BIN="$TEST_TMPDIR/roll-bin"
 mkdir -p "$ROLL_BIN"
 {
   printf '#!/usr/bin/env bash\n'
-  # shellcheck disable=SC2016  # the $3/$4/$6 belong to the generated stub, not here.
   printf 'if [[ "${3:-}" == worktree && "${4:-}" == lock && "${6:-}" == *"session roll-new since"* ]]; then\n'
   printf '  echo "stub git: worktree lock refused" >&2\n'
   printf '  exit 1\n'
@@ -322,7 +320,6 @@ CLAUDE_CODE_SESSION_ID=env-new run_claim release "$EXT/wt-env-order" --repo-dir 
 CLAUDE_SESSION_ID=env-legacy run_claim claim "$EXT/wt-env-order" --repo-dir "$REPO"
 assert_contains "CLAUDE_SESSION_ID is the fallback when CLAUDE_CODE_SESSION_ID is unset" "$OUT" "session env-legacy since"
 CLAUDE_SESSION_ID=env-legacy run_claim release "$EXT/wt-env-order" --repo-dir "$REPO"
-# shellcheck disable=SC2016  # the unexpanded token is the literal under test.
 CLAUDE_CODE_SESSION_ID='${CLAUDE_CODE_SESSION_ID}' CLAUDE_SESSION_ID=env-legacy run_claim claim "$EXT/wt-env-order" --repo-dir "$REPO"
 assert_contains "an unexpanded CLAUDE_CODE_SESSION_ID token falls through to CLAUDE_SESSION_ID" "$OUT" "session env-legacy since"
 CLAUDE_SESSION_ID=env-legacy run_claim release "$EXT/wt-env-order" --repo-dir "$REPO"
@@ -529,7 +526,6 @@ mkdir -p "$COUNT_BIN"
 for tool in git find; do
   {
     printf '#!/usr/bin/env bash\n'
-    # shellcheck disable=SC2016  # the $* belongs to the generated stub, not here.
     printf 'printf "%%s\\n" "%s $*" >>%q\n' "$tool" "$COUNT_LOG"
     printf 'exec %q "$@"\n' "$(PATH="$PATH_SAVED" command -v "$tool")"
   } >"$COUNT_BIN/$tool"
@@ -542,7 +538,7 @@ assert_eq "stale --batch lists the worktrees once" 1 "$(grep -c '^git .*worktree
 assert_eq "stale --batch scans the transcripts once" 1 "$(grep -c '^find ' "$COUNT_LOG")"
 
 if command -v strace >/dev/null 2>&1 && strace -o /dev/null -e trace=execve true 2>/dev/null; then
-  SPAWN_REPO="$(mkrepo)"
+  SPAWN_REPO="$(mkrepo)" || exit 2
   SPAWN_ROOT="$TEST_TMPDIR/spawn-root"
   mkdir -p "$SPAWN_ROOT"
   spawn_paths=()
@@ -893,9 +889,7 @@ OLD_GIT_BIN="$TEST_TMPDIR/old-git-bin"
 mkdir -p "$OLD_GIT_BIN"
 {
   printf '#!/usr/bin/env bash\n'
-  # shellcheck disable=SC2016  # the $@ belongs to the generated stub, not here.
   printf 'case " $* " in *" worktree list "*" -z "*) echo "error: unknown switch z" >&2; exit 129 ;; esac\n'
-  # shellcheck disable=SC2016
   printf 'if [[ "${1:-}" == --version ]]; then echo "git version 2.35.0"; exit 0; fi\n'
   printf 'exec %q "$@"\n' "$REAL_GIT"
 } >"$OLD_GIT_BIN/git"
@@ -916,7 +910,7 @@ assert_exit "session s1 does not own a session-s10 claim" 4 "$?"
 (cd "${CLAIM%/*}" && bash "${CLAIM##*/}" check-enter "$EXT/wt-s10" --repo-dir "$REPO" --session-id s1 2>/dev/null)
 assert_exit "bare-name invocation still stops on a foreign claim" 4 "$?"
 
-ROOT_REPO="$(mkrepo)"
+ROOT_REPO="$(mkrepo)" || exit 2
 ROOT_DIR="$TEST_TMPDIR/wt-root"
 OUTSIDE_DIR="$TEST_TMPDIR/outside-root"
 mkdir -p "$ROOT_DIR" "$OUTSIDE_DIR"
@@ -931,7 +925,7 @@ assert_not_contains "without --root no placement line is printed" "$ERR" "outsid
 run_claim claim --all-unclaimed --repo-dir "$ROOT_REPO" --root "$ROOT_DIR"
 assert_exit "--root is refused outside report" 2 "$?"
 
-LINK_REPO="$(mkrepo)"
+LINK_REPO="$(mkrepo)" || exit 2
 REAL_ROOT="$TEST_TMPDIR/real-root"
 LINK_ROOT="$TEST_TMPDIR/link-root"
 mkdir -p "$REAL_ROOT"
@@ -963,7 +957,7 @@ else
   echo "SKIP: ln -s made no symlink on this platform; symlinked-root sibling checks not run"
 fi
 
-W5_REPO="$(mkrepo)"
+W5_REPO="$(mkrepo)" || exit 2
 W5_ORIGIN="$TEST_TMPDIR/w5-origin.git"
 git init -q --bare -b main "$W5_ORIGIN"
 git -C "$W5_REPO" remote add origin "$W5_ORIGIN"

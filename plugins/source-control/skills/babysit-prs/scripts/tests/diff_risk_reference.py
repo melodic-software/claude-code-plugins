@@ -1,6 +1,3 @@
-"""The workflow readers as they were before they read long lines in linear
-time: slow, but the reference the differential test holds the fast readers to."""
-
 from __future__ import annotations
 
 import re
@@ -17,7 +14,6 @@ MODEL_ACTIONS = tuple(
 
 
 def _strip_node_properties(text: str) -> str:
-    """`text` without the tag and anchor a YAML node may end it with."""
     cut = pos = len(text)
     for _ in range(2):
         while pos and text[pos - 1].isspace():
@@ -32,14 +28,6 @@ def _strip_node_properties(text: str) -> str:
 
 
 def uncommented(line: str, quote: str) -> tuple[str, str]:
-    """`line` up to a YAML comment, a `#` after whitespace outside quotes,
-    and the quote of a quoted scalar still open at its end; `quote` carries
-    one in from the line before. A quote opens a scalar only where one can
-    start: the line's start, after `: `, `- ` or `? `, after the `:` of a
-    quoted or bracketed key (a flow mapping's `{"K":"v"}`), or after `[`,
-    `{` or `,`. A quote inside a plain scalar is text to YAML, but the line
-    is read as if it opened one, to the line's end at most, so a ` #` after
-    it never hides the rest."""
     carry = bool(quote)
     i = word = 0
     while i < len(line):

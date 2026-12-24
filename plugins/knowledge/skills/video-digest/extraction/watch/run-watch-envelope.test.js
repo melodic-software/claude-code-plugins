@@ -10,17 +10,19 @@ import { acquireMedia } from "../adapters/registry.js";
 import { runWatchCli } from "./run-watch.js";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
+delete process.env.GIT_DIR;
+delete process.env.GIT_WORK_TREE;
 
 const captured = vi.hoisted(() => ({
-  stderr: /** @type {string[]} */ ([]),
-  stdout: /** @type {string[]} */ ([]),
+  stderr: [],
+  stdout: [],
 }));
 
 vi.mock("@melodic/video-digestion/shared/terminal", () => ({
-  writeStderr: (/** @type {unknown} */ text) => {
+  writeStderr: (text) => {
     captured.stderr.push(String(text));
   },
-  writeStdout: (/** @type {unknown} */ text) => {
+  writeStdout: (text) => {
     captured.stdout.push(String(text));
   },
 }));
@@ -78,20 +80,16 @@ const VTT = `WEBVTT
 hello world
 `;
 
-/** @type {string} */
 let workRoot;
-/** @type {string} */
 let fixtureDir;
 let previousTmpdir;
 
-/** @param {string} name */
 async function writeVtt(name) {
   const vttPath = path.join(fixtureDir, name);
   await fs.writeFile(vttPath, VTT, "utf8");
   return vttPath;
 }
 
-/** @param {string} vttPath @param {object} [overrides] */
 function mediaEntry(vttPath, overrides = {}) {
   return {
     mediaPath: path.join(fixtureDir, "video.mp4"),
@@ -106,17 +104,19 @@ function sliceDir() {
   return path.join(workRoot, ".work", "youtube-watch", "fixture-video-7zZy1QTvokM");
 }
 
-async function readWatchJson() {
-  const raw = await fs.readFile(path.join(sliceDir(), "run-state", "watch.json"), "utf8");
-  return JSON.parse(raw);
+const readSlice = (...segments) => fs.readFile(path.join(sliceDir(), ...segments), "utf8");
+
+function acquireReturns(entries, metadata = METADATA) {
+  vi.mocked(acquireMedia).mockResolvedValue({
+    success: true,
+    data: createAcquisitionEnvelope({ entries, metadata, workDir: fixtureDir }),
+  });
 }
 
-/**
- * Stage progress is one stderr line at the start and end of acquire, transcript
- * (naming the strategy), and watching, in that order.
- *
- * @param {string} text
- */
+async function readWatchJson() {
+  return JSON.parse(await readSlice("run-state", "watch.json"));
+}
+
 function expectStageProgress(text) {
   const acquireStart = text.indexOf("watch: acquire start");
   const acquireEnd = text.indexOf("watch: acquire end");
@@ -138,7 +138,7 @@ describe("runWatchCli envelope consumption", () => {
     fixtureDir = await fs.mkdtemp(path.join(os.tmpdir(), "watch-envelope-fix-"));
     previousTmpdir = process.env.TMPDIR;
     process.env.TMPDIR = fixtureDir;
-    process.env.VIDEO_DIGEST_WORK_ROOT = workRoot;
+    vi.stubEnv("VIDEO_DIGEST_WORK_ROOT", workRoot);
     captured.stderr.length = 0;
     captured.stdout.length = 0;
     vi.mocked(acquireMedia).mockReset();
@@ -148,21 +148,14 @@ describe("runWatchCli envelope consumption", () => {
   afterEach(async () => {
     if (previousTmpdir === undefined) delete process.env.TMPDIR;
     else process.env.TMPDIR = previousTmpdir;
-    delete process.env.VIDEO_DIGEST_WORK_ROOT;
+    vi.unstubAllEnvs();
     await fs.rm(workRoot, { recursive: true, force: true });
     await fs.rm(fixtureDir, { recursive: true, force: true });
   });
 
   it("consumes a 1-entry envelope through the full watch bootstrap", async () => {
     const vttPath = await writeVtt("7zZy1QTvokM.en.vtt");
-    vi.mocked(acquireMedia).mockResolvedValue({
-      success: true,
-      data: createAcquisitionEnvelope({
-        entries: [mediaEntry(vttPath)],
-        metadata: METADATA,
-        workDir: fixtureDir,
-      }),
-    });
+    acquireReturns([mediaEntry(vttPath)]);
 
     const code = await runWatchCli(["node", "run-watch.js", URL, "--skip-research"]);
     expect(code).toBe(0);
@@ -184,9 +177,7 @@ describe("runWatchCli envelope consumption", () => {
     expect(state.phases.harvest.metrics.linkCount).toBe(1);
     expect(state.phases.research.metrics.skipped).toBe(true);
 
-    await expect(
-      fs.readFile(path.join(sliceDir(), "source", "transcript.txt"), "utf8"),
-    ).resolves.toContain("hello world");
+    await expect(readSlice("source", "transcript.txt")).resolves.toContain("hello world");
   });
 
   it("records a --target checkout path as its portable owner/repo name", async () => {
@@ -201,10 +192,7 @@ describe("runWatchCli envelope consumption", () => {
       "origin",
       "git@github.com:acme/widgets.git",
     ]);
-    vi.mocked(acquireMedia).mockResolvedValue({
-      success: true,
-      data: createAcquisitionEnvelope({ entries: [], metadata: METADATA, workDir: fixtureDir }),
-    });
+    acquireReturns([]);
 
     const code = await runWatchCli(["node", "run-watch.js", URL, "--target", checkout]);
     expect(code).toBe(0);
@@ -212,10 +200,7 @@ describe("runWatchCli envelope consumption", () => {
   });
 
   it("records repeatable --target flags and accepts --target corpus-only", async () => {
-    vi.mocked(acquireMedia).mockResolvedValue({
-      success: true,
-      data: createAcquisitionEnvelope({ entries: [], metadata: METADATA, workDir: fixtureDir }),
-    });
+    acquireReturns([]);
 
     const multiCode = await runWatchCli([
       "node",
@@ -250,10 +235,7 @@ describe("runWatchCli envelope consumption", () => {
   });
 
   it("consumes a 0-entry envelope as a well-formed text-only slice", async () => {
-    vi.mocked(acquireMedia).mockResolvedValue({
-      success: true,
-      data: createAcquisitionEnvelope({ entries: [], metadata: METADATA, workDir: fixtureDir }),
-    });
+    acquireReturns([]);
 
     const code = await runWatchCli(["node", "run-watch.js", URL]);
     expect(code).toBe(0);
@@ -272,28 +254,19 @@ describe("runWatchCli envelope consumption", () => {
     expect(state.phases.vision.metrics.skipped).toBe(true);
     expect(state.phases.harvest).not.toBeNull();
 
-    await expect(
-      fs.readFile(path.join(sliceDir(), "source", "harvested-links.json"), "utf8"),
-    ).resolves.toContain("https://example.com/docs");
-    await expect(fs.readFile(path.join(sliceDir(), "README.md"), "utf8")).resolves.toContain(
-      "Fixture Video",
+    await expect(readSlice("source", "harvested-links.json")).resolves.toContain(
+      "https://example.com/docs",
     );
+    await expect(readSlice("README.md")).resolves.toContain("Fixture Video");
   });
 
   it("consumes an N-entry envelope: primary watched, arity recorded, every caption transcribed", async () => {
     const first = await writeVtt("first.en.vtt");
     const second = await writeVtt("second.en.vtt");
-    vi.mocked(acquireMedia).mockResolvedValue({
-      success: true,
-      data: createAcquisitionEnvelope({
-        entries: [
-          mediaEntry(first),
-          mediaEntry(second, { mediaPath: path.join(fixtureDir, "video-2.mp4") }),
-        ],
-        metadata: METADATA,
-        workDir: fixtureDir,
-      }),
-    });
+    acquireReturns([
+      mediaEntry(first),
+      mediaEntry(second, { mediaPath: path.join(fixtureDir, "video-2.mp4") }),
+    ]);
 
     const code = await runWatchCli(["node", "run-watch.js", URL]);
     expect(code).toBe(0);
@@ -314,28 +287,17 @@ describe("runWatchCli envelope consumption", () => {
     });
     expect(state.phases.transcript.metrics.transcriptCount).toBe(2);
 
-    await expect(
-      fs.readFile(path.join(sliceDir(), "source", "transcript.txt"), "utf8"),
-    ).resolves.toContain("hello world");
-    await expect(
-      fs.readFile(path.join(sliceDir(), "source", "transcript-2.txt"), "utf8"),
-    ).resolves.toContain("hello world");
+    await expect(readSlice("source", "transcript.txt")).resolves.toContain("hello world");
+    await expect(readSlice("source", "transcript-2.txt")).resolves.toContain("hello world");
   });
 
   it("pairs watching and transcript.txt on the media-bearing entry when entry 0 is medialess", async () => {
     const captionOnly = await writeVtt("caption-only.en.vtt");
     const withMedia = await writeVtt("with-media.en.vtt");
-    vi.mocked(acquireMedia).mockResolvedValue({
-      success: true,
-      data: createAcquisitionEnvelope({
-        entries: [
-          mediaEntry(captionOnly, { mediaPath: "" }),
-          mediaEntry(withMedia, { mediaPath: path.join(fixtureDir, "video-2.mp4") }),
-        ],
-        metadata: METADATA,
-        workDir: fixtureDir,
-      }),
-    });
+    acquireReturns([
+      mediaEntry(captionOnly, { mediaPath: "" }),
+      mediaEntry(withMedia, { mediaPath: path.join(fixtureDir, "video-2.mp4") }),
+    ]);
 
     const code = await runWatchCli(["node", "run-watch.js", URL]);
     expect(code).toBe(0);
@@ -347,26 +309,14 @@ describe("runWatchCli envelope consumption", () => {
 
     const state = await readWatchJson();
     expect(state.phases.acquire.metrics.entryCount).toBe(2);
-    await expect(
-      fs.readFile(path.join(sliceDir(), "source", "transcript.txt"), "utf8"),
-    ).resolves.toContain("hello world");
-    await expect(
-      fs.readFile(path.join(sliceDir(), "source", "transcript-1.txt"), "utf8"),
-    ).resolves.toContain("hello world");
+    await expect(readSlice("source", "transcript.txt")).resolves.toContain("hello world");
+    await expect(readSlice("source", "transcript-1.txt")).resolves.toContain("hello world");
     await expect(fs.access(path.join(sliceDir(), "source", "transcript-2.txt"))).rejects.toThrow();
   });
 
-  /** @param {number} metadataDurationSec @param {number} probedDurationSec */
   async function watchWithDurations(metadataDurationSec, probedDurationSec) {
     const vttPath = await writeVtt("7zZy1QTvokM.en.vtt");
-    vi.mocked(acquireMedia).mockResolvedValue({
-      success: true,
-      data: createAcquisitionEnvelope({
-        entries: [mediaEntry(vttPath)],
-        metadata: { ...METADATA, durationSec: metadataDurationSec },
-        workDir: fixtureDir,
-      }),
-    });
+    acquireReturns([mediaEntry(vttPath)], { ...METADATA, durationSec: metadataDurationSec });
     vi.mocked(orchestrateWatching).mockResolvedValueOnce({
       selectedFrames: [],
       targetMinFrames: 0,
@@ -385,17 +335,13 @@ describe("runWatchCli envelope consumption", () => {
       metadataDurationSec: 10446,
       probedDurationSec: 3995,
     });
-    await expect(fs.readFile(path.join(sliceDir(), "README.md"), "utf8")).resolves.toContain(
-      "## Duration mismatch",
-    );
+    await expect(readSlice("README.md")).resolves.toContain("## Duration mismatch");
   });
 
   it("records no duration mismatch when metadata and probe agree", async () => {
     expect(await watchWithDurations(3995, 3995)).toBe(0);
 
     expect((await readWatchJson()).durationMismatch).toBeUndefined();
-    await expect(fs.readFile(path.join(sliceDir(), "README.md"), "utf8")).resolves.not.toContain(
-      "## Duration mismatch",
-    );
+    await expect(readSlice("README.md")).resolves.not.toContain("## Duration mismatch");
   });
 });

@@ -1,8 +1,10 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, posix, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+
+import { parsesAsMapping } from "./yaml-mapping.mjs";
 
 export const COMMAND_KEYS = [
   "build-cmd",
@@ -14,12 +16,20 @@ export const COMMAND_KEYS = [
   "code-fix-cmd",
 ];
 
+function shippedFile(rel) {
+  let dir = import.meta.dirname;
+  while (!existsSync(join(dir, rel)) && dirname(dir) !== dir) dir = dirname(dir);
+  return join(dir, rel);
+}
+
+const ORG_RECORD_SCRIPT = shippedFile("reference/ecosystem-org-record.sh");
 const ECOSYSTEM_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const ASSUMED_LINE = /^\s*assumed:\s*([a-z0-9]+(?:-[a-z0-9]+)*)\.(\S+?)=(.+) \(([^()]+):([1-9]\d*)\)\s*$/;
 const LINE_BREAK = /\r\n|\r|\n/;
 const RECORDS_FOLDER = /^(?:docs\/conventions|\.claude)\/ecosystems(?:\/|$)/i;
 const RECORD_FILE = /^(?:docs\/conventions|\.claude)\/ecosystems\/([^/]+?)(?:\.local)?\.yaml$/;
 const SHELL_WORD = /^[A-Za-z0-9._:@/-]+$/;
+const shellQuoted = (word) => (SHELL_WORD.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`);
 
 const UNSAFE_RANGES = [
   [0x0, 0x1f],
@@ -299,7 +309,7 @@ function buildEntry(entry, ctx) {
   if (!known) return undefined;
   if (entry.line !== 1) return "cite a build entry point by its first line";
   if (ctx.rel === "Cargo.toml") {
-    return /^cargo (?:build|test|check)$/.test(entry.value) ? null : "the command is not cargo's build, test or check verb";
+    return /^cargo (?:build|test|check|clippy)$/.test(entry.value) ? null : "the command is not cargo's build, test, check or clippy verb";
   }
   if (ctx.rel === "go.mod") {
     return /^go (?:build|test|vet) \.\/\.\.\.$/.test(entry.value) ? null : "the command is not go's build, test or vet verb on ./...";
@@ -429,6 +439,26 @@ function remembered(load) {
   };
 }
 
+const NO_RECORD = [1, 3];
+const NAMED_BUT_UNREADABLE = 4;
+
+function orgRecordFailure(found, args) {
+  if (found.status === NAMED_BUT_UNREADABLE) return found.stderr.trim();
+  const cause = found.error?.message ?? `bash ended with ${found.status ?? found.signal}: ${found.stderr.trim()}`;
+  return `the organization's record was not read: ${cause}. Fix: make this command exit 0, 1 or 3: bash ${args.map(shellQuoted).join(" ")}`;
+}
+
+function readOrgRecord(root, ref, ecosystem) {
+  const args = [ORG_RECORD_SCRIPT, "--root", root, "--ref", ref, ecosystem];
+  const found = spawnSync("bash", args, { encoding: "utf8", env: GIT_ENV });
+  if (found.status !== 0) {
+    if (!NO_RECORD.includes(found.status)) process.stderr.write(`note: ${orgRecordFailure(found, args)}\n`);
+    return null;
+  }
+  const [, file, rel] = found.stdout.trim().split("\t");
+  return { rel, text: readFileSync(file, "utf8") };
+}
+
 function baseRevision(root, ref, name) {
   requireCommit(root, ref);
   const listTreeOf = remembered((pathsJson) => runGit(root, ["ls-tree", "-z", ref, "--", ...JSON.parse(pathsJson)]));
@@ -460,11 +490,18 @@ function baseRevision(root, ref, name) {
       const kept = new Set(regularFiles(listed.stdout));
       return paths.filter((p) => kept.has(p));
     },
+    orgRecord: remembered((ecosystem) => readOrgRecord(root, ref, ecosystem)),
   };
 }
 
 export function checkSource(entry, src) {
   if (isAbsolute(entry.file) || entry.file.includes("\\")) return { reason: "cites an absolute or non-POSIX path" };
+  const org = src.orgRecord(entry.ecosystem);
+  if (org && entry.file === org.rel) {
+    if (!parsesAsMapping(org.text)) return { reason: "the cited organization record does not parse" };
+    const text = org.text.split(LINE_BREAK)[entry.line - 1] ?? "";
+    return { reason: recordedLine(entry, { text }, entry.ecosystem), kind: "recorded" };
+  }
   const located = src.locate(entry.file);
   if (located.reason) return located;
   const { rel } = located;
@@ -490,7 +527,7 @@ export function checkSource(entry, src) {
 }
 
 export function renderRecord(globs, values) {
-  const out = ["globs:", ...globs.map((g) => `  - ${JSON.stringify(g)}`)];
+  const out = globs.length ? ["globs:", ...globs.map((g) => `  - ${JSON.stringify(g)}`)] : [];
   for (const key of COMMAND_KEYS) {
     if (Object.hasOwn(values, key)) out.push(`${key}: ${JSON.stringify(values[key])}`);
   }
@@ -507,7 +544,41 @@ function quotedString(text) {
   }
 }
 
-export function parseRecord(text) {
+const NON_EMPTY_LIST = /^(?:\[\s*[^\s\],][\s\S]*\]|- +\S[\s\S]*)$/;
+
+function orgKeyCites(ecosystem, src) {
+  const { rel, text } = src.orgRecord(ecosystem) ?? { text: "" };
+  if (!parsesAsMapping(text)) return new Map();
+  const lines = text.split(LINE_BREAK).map((line) => line.replace(/(?:^|\s)#.*$/, ""));
+  const cites = new Map();
+  const globs = [];
+  let key;
+  for (const [index, line] of lines.entries()) {
+    const m = line.match(/^(["']?)([a-z-]+)\1\s*:(.*)$/);
+    if (m) {
+      key = m[2];
+      if (!cites.has(key)) cites.set(key, `${rel}:${index + 1}`);
+    }
+    if (key === "globs") globs.push(m ? m[3] : line);
+  }
+  if (!NON_EMPTY_LIST.test(globs.join("\n").trim())) cites.delete("globs");
+  return cites;
+}
+
+function orgConflicts(orgCites, ecosystem, keys, remedy) {
+  return keys
+    .filter((key) => orgCites.has(key))
+    .map((key) => `${ecosystem}.${key}: ${orgCites.get(key)} already sets it, and a lane record holds only what the org record leaves out; ${remedy(key)}`);
+}
+
+const PERSON_OVERRIDES = "only a person overrides an org value, with /toolchain:setup apply";
+const writeRemedy = (key) =>
+  key === "globs"
+    ? "leave out --glob"
+    : `rerun /toolchain:check so that the org record supplies ${key}; editing the assumed: line is not a fix, and ${PERSON_OVERRIDES}`;
+const verifyRemedy = (key) => `delete ${key} from the record; editing the assumed: lines is not a fix, and ${PERSON_OVERRIDES}`;
+
+export function parseRecord(text, { globsOptional = false } = {}) {
   const lines = text.split(LINE_BREAK);
   const values = {};
   const errors = [];
@@ -560,14 +631,17 @@ export function parseRecord(text) {
     }
     values[key] = value;
   }
-  if (!globs || globs.length === 0) errors.push("record has no non-empty globs list");
+  if (globs ? globs.length === 0 : !globsOptional) errors.push("record has no non-empty globs list");
   return { globs: globs ?? [], values, errors };
 }
 
 export function verifyRecord(recordText, assumedText, { ecosystem, src }) {
   const { entries, errors } = parseAssumed(assumedText);
-  const record = parseRecord(recordText);
+  const orgCites = orgKeyCites(ecosystem, src);
+  const record = parseRecord(recordText, { globsOptional: orgCites.has("globs") });
   errors.push(...record.errors);
+  const recordKeys = [...(record.globs.length ? ["globs"] : []), ...Object.keys(record.values)];
+  errors.push(...orgConflicts(orgCites, ecosystem, recordKeys, verifyRemedy));
   for (const [key, value] of Object.entries(record.values)) {
     const candidates = entries.filter((e) => e.ecosystem === ecosystem && e.key === key && e.value === value);
     if (!candidates.length) {
@@ -582,6 +656,7 @@ export function verifyRecord(recordText, assumedText, { ecosystem, src }) {
 
 export function buildRecord(assumedText, { ecosystem, globs, src }) {
   const { entries, errors, skipped } = parseAssumed(assumedText);
+  const orgCites = orgKeyCites(ecosystem, src);
   const notes = [...skipped];
   const values = {};
   const seen = {};
@@ -603,7 +678,8 @@ export function buildRecord(assumedText, { ecosystem, globs, src }) {
     values[entry.key] = entry.value;
   }
   if (!errors.length && !Object.keys(values).length) errors.push(`no assumed: line for ${ecosystem} to propose`);
-  if (!globs.length || globs.some((g) => !g || hasUnsafe(g))) errors.push("give at least one non-empty --glob");
+  errors.push(...orgConflicts(orgCites, ecosystem, [...(globs.length ? ["globs"] : []), ...Object.keys(values)], writeRemedy));
+  if ((!globs.length && !orgCites.has("globs")) || globs.some((g) => !g || hasUnsafe(g))) errors.push("give at least one non-empty --glob");
   if (errors.length) return { errors, notes };
   const text = renderRecord(globs, values);
   const recheck = verifyRecord(text, assumedText, { ecosystem, src });
@@ -642,8 +718,11 @@ function outRefusal(repo, out) {
 }
 
 const USAGE = `Usage:
-  node lane-record.mjs write --ecosystem <id> --glob <pattern> [--glob <pattern>...] --out <file> [--base <ref>] [--repo <dir>] [--lines <file>]
+  node lane-record.mjs write --ecosystem <id> [--glob <pattern>...] --out <file> [--base <ref>] [--repo <dir>] [--lines <file>]
   node lane-record.mjs verify --record <file> --base <ref> [--ecosystem <id>] [--repo <dir>] [--lines <file>]
+write needs a --glob, and verify a globs list, unless the organization's record for <id> sets globs.
+Both refuse globs and any command that the organization's record sets; reference/ecosystem-org-record.sh finds it.
+Where that record cannot be read, a note says so and nothing is refused on its account.
 The assumed: lines come from --lines, else standard input. --repo must be the root of a git work tree.
 Each cited file is read at --base <ref>; write mode defaults to the merge-base with the default branch.
 Exit 0: written or verified. Exit 1: refused, nothing written. Exit 2: usage or I/O error.

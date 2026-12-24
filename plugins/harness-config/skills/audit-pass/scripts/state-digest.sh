@@ -2,8 +2,7 @@
 # Exit codes:
 #   0  the digest (or the dirty listing) is on stdout
 #   2  usage error, rejected argument, a missing prerequisite, or a `git status`
-#      that did not succeed. An empty dirty set means a clean tree and nothing
-#      else, so a failing `git status` is refused rather than reported as clean.
+#      that did not succeed
 
 set -uo pipefail
 
