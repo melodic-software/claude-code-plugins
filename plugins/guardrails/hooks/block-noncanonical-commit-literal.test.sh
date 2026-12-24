@@ -27,6 +27,16 @@ for r in a b; do case $r in a) s=one ;; *) s=two ;; esac; git add -A && git comm
 c() { git commit -qm "$1"; }; c 'docs: a'
 c() { git commit -qm "docs: $2"; }; c 'x' "a page"
 step(){ msg=$2; git commit -qam "$msg $T"; }; T=x; step a 'docs: b'
+cd . && T=x && git commit -m "docs: a $T"
+T=x && git add -A && git commit -m "docs: a $T"
+T=x; if true; then git commit -m "docs: a $T"; fi
+if true; then T=x; git commit -m "docs: a $T"; fi
+if true && T=x; then git commit -m "docs: a $T"; fi
+if true; then T=x; elif false; then T=y; else T=z; fi; git commit -m "docs: a $T"
+T=x; if true; then T=y; fi; git commit -m "docs: a $T"
+T=x; true && T=y; git commit -m "docs: a $T"
+while true; do T=x; git commit -m "docs: a $T"; done
+f(){ git commit -m "docs: a $T"; }; T=x; if true; then f; fi
 CASES
 expect_command "allowed: a trailer on lines of its own" "T='${NL}Co-Authored-By: A <a@example.invalid>'${NL}git commit -q -m \"docs: a${NL}${NL}Body.${NL}\$T\"" 0
 
@@ -52,6 +62,24 @@ T=x; T=$(id); git commit -m "docs: a $T"
 T=x; ((T++)); git commit -m "docs: a $T"
 T=$(id); git commit -m "docs: a $T"
 T=$y; git commit -m "docs: a $T"
+if false; then T=x; fi; git commit -m "docs: a $T"
+if false; then T=x; elif false; then T=y; fi; git commit -m "docs: a $T"
+if false; then T=x; else :; fi; git commit -m "docs: a $T"
+if false; then T=x; else git commit -m "docs: a $T"; fi
+if false; then :; elif T=x; then :; fi; git commit -m "docs: a $T"
+false && T=x; git commit -m "docs: a $T"
+true || T=x; git commit -m "docs: a $T"
+false && T=x || git commit -m "docs: a $T"
+! { false && T=x; } && git commit -m "docs: a $T"
+while false; do T=x; done; git commit -m "docs: a $T"
+for n in $x; do T=x; done; git commit -m "docs: a $T"
+for n in; do :; done; git commit -m "docs: a $n"
+case $r in a) T=x ;; esac; git commit -m "docs: a $T"
+case $r in a) T=x ;; "*") T=y ;; esac; git commit -m "docs: a $T"
+case $r in a) T=x ;; *) ;; esac; git commit -m "docs: a $T"
+if false; then T=x; fi; T+=y; git commit -m "docs: a $T"
+if false; then T=x; fi; U="$T y"; git commit -m "docs: a $U"
+f(){ git commit -m "docs: a $T"; }; if false; then T=x; fi; f
 f(){ T=x; }; git commit -m "docs: a $T"
 f(){ git commit -m "docs: a $T"; }; f; T=x
 T=x; git commit -m "docs: $T uses `ls`"

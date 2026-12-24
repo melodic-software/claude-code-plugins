@@ -764,7 +764,7 @@ else
   fi
 fi
 
-# shellcheck source=merge-readiness.sh
+# shellcheck source=../../../lib/merge-readiness.sh
 source "$_HOOK_SELF/merge-readiness.sh" || exit 70
 
 BUPM_OUT=""
