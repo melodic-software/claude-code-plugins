@@ -1,5 +1,6 @@
-export function createMockPage() {
+export function createMockPage({ redirects = {} } = {}) {
   const actions = [];
+  let currentUrl = "about:blank";
   const mockLocator = (selector) => ({
     fill: async (value) => {
       actions.push({ type: "fill", selector, value });
@@ -14,7 +15,9 @@ export function createMockPage() {
     actions,
     goto: async (url) => {
       actions.push({ type: "goto", url });
+      currentUrl = redirects[url] ?? url;
     },
+    url: () => currentUrl,
     waitForTimeout: async (ms) => {
       actions.push({ type: "waitForTimeout", ms });
     },

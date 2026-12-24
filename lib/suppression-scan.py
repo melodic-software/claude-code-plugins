@@ -565,6 +565,7 @@ class UsageError(Exception):
 
 
 def git(args: list[str], cwd: str | None = None) -> bytes:
+    os.environ["NODEFAULTCURRENTDIRECTORYINEXEPATH"] = "1"
     git_bin = shutil.which("git")
     if git_bin is None:
         raise UsageError("cannot run git: git executable not found")

@@ -146,7 +146,7 @@ fi
 
 if [[ "$mode" == "json" ]]; then
   candidates=""
-  for agents in "${findings[@]}"; do
+  for agents in ${findings[@]+"${findings[@]}"}; do
     candidates+="${candidates:+,}$(handoff_from_line "$(finding_line "$agents")")"
   done
   handoff_envelope "$HANDOFF_SCRIPT" "$(handoff_repo_identity "$repo_root")" "$candidates" "" 1

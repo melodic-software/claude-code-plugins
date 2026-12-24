@@ -10,7 +10,7 @@
     "comment_posture": {
       "enum": ["auto", "none", "necessary", "explanatory", "strict", "balanced", "conservative", "aggressive"],
       "default": "auto",
-      "description": "Which comments /code-tidying:remove-comments keeps and the comment lint passes. auto: necessary. none: only machine-read directives, license headers, TODO(#issue) markers, paired records and public-API doc comments stay. necessary: the floor plus the keep list comment_keep_list resolves. explanatory: every comment that passes the earn-its-keep test. Deprecated, still resolved: strict and balanced read as explanatory, conservative as explanatory plus safe, aggressive as necessary."
+      "description": "Which comments /code-tidying:remove-comments keeps and the comment lint passes. auto: necessary. none: only machine-read directives, license headers, TODO(#issue) markers and public-API doc comments stay. necessary: the floor plus the keep list comment_keep_list resolves. explanatory: every comment that passes the earn-its-keep test. Deprecated, still resolved: strict and balanced read as explanatory, conservative as explanatory plus safe, aggressive as necessary."
     },
     "comment_keep_list": {
       "type": "string",

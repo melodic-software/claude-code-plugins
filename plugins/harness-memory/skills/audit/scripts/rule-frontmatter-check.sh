@@ -51,8 +51,8 @@ if [[ -d .claude/rules ]]; then
       else
         findings+=("FAIL [RF2]: ${file}:${line} front matter does not parse (${detail}), so Claude Code ignores it and loads the rule in every session ($(route_for "$file" "fix the YAML between the --- markers")).")
       fi
-    done < <(awk -f "$SCREEN" "$file" 2>/dev/null)
-  done < <(find -L .claude/rules -type f -name '*.md' 2>/dev/null | LC_ALL=C sort)
+    done < <(tr -d '\r' 2>/dev/null <"$file" | awk -f "$SCREEN" 2>/dev/null)
+  done < <(rule_files .claude/rules)
 fi
 
 if [[ "$mode" == "count" ]]; then
