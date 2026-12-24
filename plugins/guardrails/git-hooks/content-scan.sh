@@ -3,7 +3,7 @@
 
 find_part() {
   printf -v "$1" '%s' "$here/$2"
-  [[ -f "$here/$2" ]] || printf -v "$1" '%s' "$here/../$3/$2"
+  [[ -f "$here/$2" || ! -d "$here/../$3" ]] || printf -v "$1" '%s' "$here/../$3/$2"
 }
 find_part secret_lib secret-patterns.sh lib/secret-detection
 find_part hook_json hook-json.sh hooks
@@ -15,13 +15,16 @@ find_part gitleaks_cfg_base gitleaks-content.toml git-hooks
 find_part gitleaks_scan gitleaks-scan.sh git-hooks
 find_part commit_ranges_awk commit-ranges.awk git-hooks
 
+HOW_TO_RESTORE='restore it from Git or run the sync that writes it; for an installed or fetched hook, repeat the install with --force (lefthook install --force for a folder in lefthook-remotes)'
 require_scan_program() {
-  [[ -f "$1" ]] && return 0
-  printf 'guardrails: %s is missing in %s, so the content scan did not run. Fix: copy it there from components/lefthook/guardrails of melodic-software/standards. Not a fix: skipping the hook.\n' \
-    "${1##*/}" "$here" >&2
+  [[ -s "$1" ]] && return 0
+  printf 'guardrails: %s is missing or empty in %s, so the content scan did not run. Fix: %s. Not a fix: skipping the hook or writing the file by hand.\n' \
+    "${1##*/}" "$(cd "${1%/*}" && pwd)" "$HOW_TO_RESTORE" >&2
   return 1
 }
-require_scan_program "$commit_ranges_awk" || return 1
+for scan_part in "$commit_ranges_awk" "$hook_json" "$hook_stdin" "$hook_git" "$hook_path" "$secret_lib" "$path_lib" "$gitleaks_scan"; do
+  require_scan_program "$scan_part" || return 1
+done
 # shellcheck source=hook-json.sh
 . "$hook_json" || return 1
 # shellcheck source=hook-stdin.sh
@@ -127,8 +130,8 @@ content_scan_init() {
   find_part auto_lib automation-conventions.sh lib
   if [[ "${default_branch_files[0]}" == *contentScanExempt* || "${default_branch_files[0]}" == *\\u* ]]; then
     auto_rc=3
-    auto_reason='was not read, because automation-conventions.sh is neither beside content-scan.sh nor in ../lib. Fix: copy automation-conventions.sh and the automation-conventions-query.* files there from components/lefthook/lib of melodic-software/standards. Not a fix: deleting automation.json or its settings'
-    if [[ -f "$auto_lib" ]]; then
+    auto_reason="was not read, because automation-conventions.sh is missing or empty in ${auto_lib%/*}. Fix: $HOW_TO_RESTORE. Not a fix: deleting automation.json or its settings"
+    if [[ -s "$auto_lib" ]]; then
       # shellcheck source=../lib/automation-conventions.sh
       . "$auto_lib"
       auto_out="$(printf '%s' "${default_branch_files[0]}" | automation_conventions_list_lines - "$auto_key")"
