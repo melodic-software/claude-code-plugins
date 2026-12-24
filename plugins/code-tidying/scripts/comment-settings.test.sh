@@ -47,6 +47,8 @@ engine_keys() {
     bash "$HERE/comment-settings.sh" --list "$key" "$repo" >/dev/null && printf '%s\n' "$key"
   done
 }
-check 'the engine reads every key the schema documents' '' "$(comm -23 <(schema_keys) <(engine_keys | sort))"
+documented="$(schema_keys)"
+check 'the schema documents the lint level' comment_lint "$(grep -x comment_lint <<<"$documented")"
+check 'the engine reads every key the schema documents' '' "$(comm -23 - <(engine_keys | sort) <<<"$documented")"
 
 ((fails == 0))

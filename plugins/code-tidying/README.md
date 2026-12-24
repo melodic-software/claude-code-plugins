@@ -296,16 +296,18 @@ below` is judged. Under
    of the same comment. A paragraph is the consecutive comment lines holding a word character,
    less any line that passes by its own shape above; the other paragraphs of that comment, and a
    punctuation-only line such as `// ----`, are judged on their own.
-8. PowerShell `#Requires` and the signature block, and a suppression's reason on the waiver's line or the line before it.
+8. PowerShell `#Requires` and the signature block, and a suppression's reason on the waiver's line or
+   the line before it.
 9. In a script's opening `#` comment block (the comment lines that start the file, after any
     shebang), an `Exit`, `Exit codes` or `Exits` heading line and its entries: a line starting
     with a status number then text, and that entry's continuation lines, indented deeper than the
     number. The heading line may hold the first entry, as in `# Exit 2: usage`. The rest of that
     header still fails.
 
-Under `none`, all but 8 and 10 pass. Any other added comment prints `<path>:<line>:`, the posture it
+Under `none`, all but 7 and 9 pass. Any other added comment prints `<path>:<line>:`, the posture it
 breaks and the fix. A doc comment that fails prints one finding with what it documents and the key it
-breaks. One closing line names what is not a fix, such as an ignore marker or a reworded comment. A
+breaks. Closing lines name what is not a fix, such as a reworded comment or a `comment_lint_exclude` entry,
+with separate lines for a `TODO` and for a doc comment. A
 cited outside constraint passes through its link or RFC number.
 
 The lint also judges paths the comment pass excludes by default, such as a workflow file or a hook

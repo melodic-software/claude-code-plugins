@@ -18,7 +18,8 @@ step syntax); never write one from memory.
    `origin/<branch>`) or its commit id.
 5. Fails the job on a non-zero exit. A finding exits 1 under `block` only; under `report` it is
    printed and exits 0. Under both, a lint that could not run exits 2, for example on an invalid
-   `comment_lint_allow` pattern or a file the comment reader cannot read. Under `off` the script
+   `comment_lint_allow` pattern or a file the comment reader cannot read. A missing `python3` or
+   pygments also exits 1 under both, with a line `FAIL: <tool> missing`. Under `off` the script
    exits 0.
 
 ## Where the script comes from
