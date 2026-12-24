@@ -1331,7 +1331,7 @@ def merge_enabled_plugins(layers: list[dict]) -> dict:
 NEVER_ENABLED = "no enabledPlugins scope names this plugin"
 NEVER_ENABLED_PROVENANCE = (
     "observed: claude plugin list --json fixture probe, Claude Code 2.1.280; "
-    "the plugins reference's defaultEnabled states otherwise"
+    "documented at settings-reference#enabledplugins"
 )
 UNREAD_MARKER = "; scopes not read: "
 REJECTED_FILE = "named only in a settings file Claude Code rejects: "

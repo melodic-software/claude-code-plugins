@@ -277,6 +277,8 @@ main() {
   # shellcheck disable=SC2310  # failure IS the handled branch; set -e suppression is intended
   require_uint CC_OTEL_COLD_RETENTION_DAYS "$cold_retention_days" || return 2
   cold_retention_days=$((10#$cold_retention_days))
+  retention_days=$((10#$retention_days))
+  body_retention_days=$((10#$body_retention_days))
   hot_max_mb=$((10#$hot_max_mb))
   hot_total_max_mb=$((10#$hot_total_max_mb))
   if ((body_retention_days > retention_days)); then

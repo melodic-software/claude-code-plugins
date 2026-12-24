@@ -75,6 +75,7 @@ SURFACE_TABLE: dict[str, tuple[str, str]] = {
     "uploads": (SWEPT, "Uploads; see claude-directory#cleaned-up-automatically"),
     "dev-mods": (SWEPT, "Mods; see claude-directory#cleaned-up-automatically"),
     "usage-data": (SWEPT, "Usage data; see claude-directory#cleaned-up-automatically"),
+    "child-logs": (SWEPT, "Per-session logs from claude remote-control"),
     "session-env": (SWEPT, "Per-session environment metadata"),
     "tasks": (SWEPT, "Per-session task lists"),
     "shell-snapshots": (
@@ -104,6 +105,10 @@ SURFACE_TABLE: dict[str, tuple[str, str]] = {
         KEPT,
         "Cached server-managed settings for your organization",
     ),
+    "remote-settings-consent.json": (
+        KEPT,
+        "Server-managed settings consent; see claude-directory#kept-until-you-delete-them",
+    ),
     "policy-limits.json": (
         KEPT,
         "Cached feature policy settings for your organization",
@@ -115,7 +120,7 @@ SURFACE_TABLE: dict[str, tuple[str, str]] = {
     ),
     "remote": (
         KEPT,
-        "Remote session state; see claude-directory#state-files-to-keep",
+        "Claude Desktop's SSH-session install; see desktop-ssh-admin#what-claude-desktop-puts-on-a-remote-machine",
     ),
     "sessions": (
         SESSION_SCOPED,

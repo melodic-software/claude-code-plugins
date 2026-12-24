@@ -74,6 +74,8 @@ mkdir -p "$TMP/norules"
 git -C "$TMP/norules" init -q
 bash "$SUT" --root "$TMP/norules" >/dev/null 2>&1
 assert_exit "no rules directory => exit 2" 2 "$?"
+assert_eq "a root outside a git work tree is named in the error" \
+  "ERROR: not a git work tree: $TMP/missing" "$(bash "$SUT" --root "$TMP/missing" 2>&1)"
 bash "$SUT" --bogus >/dev/null 2>&1
 assert_exit "unknown argument => exit 2" 2 "$?"
 
