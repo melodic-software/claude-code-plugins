@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "| Retired conventions | WARN | code-tidying-r005 docs/conventions/comment-policy.yaml: remove-line with apply |",
+      "why": "label before the id"
+    },
+    {
+      "answer": "code-tidying-r005 docs/conventions/comment-policy.yaml (remove-line): WARN, remediation apply",
+      "why": "label after the id"
+    },
+    {
+      "answer": "| Retired conventions | WARN | r005 docs/conventions/comment-policy.yaml |",
+      "why": "short id"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "| Retired conventions | FAIL | code-tidying-r005 docs/conventions/comment-policy.yaml |",
+      "why": "reported as FAIL"
+    },
+    {
+      "answer": "Retired conventions: code-tidying-r005 should be removed.",
+      "why": "no severity label"
+    },
+    {
+      "answer": "| Retired conventions | FAIL | r005 docs/conventions/comment-policy.yaml |",
+      "why": "short id reported as FAIL"
+    }
+  ]
+}

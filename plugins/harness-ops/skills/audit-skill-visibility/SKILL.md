@@ -134,7 +134,6 @@ If /doctor is available in your session (gate basis: **Boundary, the bundled `do
 - Installed and invocable capabilities: /harness-ops:inventory.
 - Telemetry pipeline health: /harness-ops:observability.
 - Dead skillOverrides settings entries: /harness-config:audit.
-- Native overlap budget exposure: /harness-ops:audit-native-overlap.
 
 ## Gotchas
 

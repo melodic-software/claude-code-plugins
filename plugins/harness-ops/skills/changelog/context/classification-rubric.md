@@ -27,7 +27,7 @@ The row names the claim as the component states it (false) and as the item state
 - A component reimplements what a native command, skill, setting, hook event or frontmatter field now does
 - A harness behavior now overlaps a component that no native surface can replace one-for-one. The outcome is keep, and the row re-rationalizes the component against the new behavior
 
-The row names the problem the component solves, so the reader can judge whether the native surface solves the same one. A run never edits or removes the component: a replace candidate is nominated to `/harness-ops:audit-native-overlap`, which owns the decision. That gate compares skills and agents; a candidate on another owner surface (script, hook, rule, doc, setting) waits as `nominated` in the ledger until the gate can represent it.
+The row names the problem the component solves, so the reader can judge whether the native surface solves the same one. A run never edits or removes the component: a person decides to keep or replace it, and the ledger row reads `nominated` until then.
 
 ### adopt
 

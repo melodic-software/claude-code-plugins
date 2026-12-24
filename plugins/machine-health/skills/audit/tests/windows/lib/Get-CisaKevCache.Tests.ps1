@@ -9,6 +9,12 @@ BeforeAll {
         @{ vulnerabilities = @(@{ cveID = $CveId }) } | ConvertTo-Json
     }
 
+    function Set-KevCacheFile {
+        param([Parameter(Mandatory)] [string] $CveId, [int] $AgeDays = 0)
+        Set-Content -LiteralPath $script:cachePath -Value (ConvertTo-KevCacheJson -CveId $CveId) -Encoding utf8
+        if ($AgeDays) { (Get-Item -LiteralPath $script:cachePath).LastWriteTime = (Get-Date).AddDays(-$AgeDays) }
+    }
+
     function Set-KevFetchMock {
         param([Parameter(Mandatory)] [string] $CveId)
         $script:KevFetchPayload = ConvertTo-KevCacheJson -CveId $CveId
@@ -62,8 +68,7 @@ Describe 'Get-CisaKevCache' -Tag 'lib' {
         }
 
         It 'fetches when the cache is older than MaxAgeDays' {
-            Set-Content -LiteralPath $script:cachePath -Value (ConvertTo-KevCacheJson -CveId 'CVE-2024-0003') -Encoding utf8
-            (Get-Item -LiteralPath $script:cachePath).LastWriteTime = (Get-Date).AddDays(-10)
+            Set-KevCacheFile -CveId 'CVE-2024-0003' -AgeDays 10
 
             Set-KevFetchMock -CveId 'CVE-2024-0099'
 
@@ -73,7 +78,7 @@ Describe 'Get-CisaKevCache' -Tag 'lib' {
         }
 
         It 'skips fetch when cache is fresh with content' {
-            Set-Content -LiteralPath $script:cachePath -Value (ConvertTo-KevCacheJson -CveId 'CVE-2024-0004') -Encoding utf8
+            Set-KevCacheFile -CveId 'CVE-2024-0004'
 
             Mock Invoke-WebRequest { }
 
@@ -83,7 +88,7 @@ Describe 'Get-CisaKevCache' -Tag 'lib' {
         }
 
         It 'fetches when -ForceRefresh is passed regardless of cache state' {
-            Set-Content -LiteralPath $script:cachePath -Value (ConvertTo-KevCacheJson -CveId 'CVE-2024-0005') -Encoding utf8
+            Set-KevCacheFile -CveId 'CVE-2024-0005'
 
             Set-KevFetchMock -CveId 'CVE-2024-9999'
 
@@ -95,8 +100,7 @@ Describe 'Get-CisaKevCache' -Tag 'lib' {
 
     Context 'fetch failure handling' {
         It 'returns the prior cache when fetch throws, without clobbering' {
-            Set-Content -LiteralPath $script:cachePath -Value (ConvertTo-KevCacheJson -CveId 'CVE-2024-PRIOR') -Encoding utf8
-            (Get-Item -LiteralPath $script:cachePath).LastWriteTime = (Get-Date).AddDays(-10)
+            Set-KevCacheFile -CveId 'CVE-2024-PRIOR' -AgeDays 10
 
             Mock Invoke-WebRequest { throw 'network down' }
 
@@ -129,7 +133,7 @@ Describe 'Get-CisaKevCache' -Tag 'lib' {
         }
 
         It 'does not overwrite a good cache when the download is unparsable' {
-            Set-Content -LiteralPath $script:cachePath -Value (ConvertTo-KevCacheJson -CveId 'CVE-2024-KEEP') -Encoding utf8
+            Set-KevCacheFile -CveId 'CVE-2024-KEEP'
 
             Mock Invoke-WebRequest {
                 Set-Content -LiteralPath $OutFile -Value '{broken json' -Encoding utf8
@@ -153,7 +157,7 @@ Describe 'Get-CisaKevCache' -Tag 'lib' {
         }
 
         It 'marks an in-date cache fresh without fetching' {
-            Set-Content -LiteralPath $script:cachePath -Value (ConvertTo-KevCacheJson -CveId 'CVE-2024-0102') -Encoding utf8
+            Set-KevCacheFile -CveId 'CVE-2024-0102'
             Mock Invoke-WebRequest { }
 
             $result = Get-CisaKevCache -CachePath $script:cachePath -LogPath $script:logPath -MaxAgeDays 7
@@ -162,8 +166,7 @@ Describe 'Get-CisaKevCache' -Tag 'lib' {
         }
 
         It 'marks a fallback to the prior cache stale, with its age and the fetch error' {
-            Set-Content -LiteralPath $script:cachePath -Value (ConvertTo-KevCacheJson -CveId 'CVE-2024-0103') -Encoding utf8
-            (Get-Item -LiteralPath $script:cachePath).LastWriteTime = (Get-Date).AddDays(-10)
+            Set-KevCacheFile -CveId 'CVE-2024-0103' -AgeDays 10
             Mock Invoke-WebRequest { throw 'network down' }
 
             $result = Get-CisaKevCache -CachePath $script:cachePath -LogPath $script:logPath `

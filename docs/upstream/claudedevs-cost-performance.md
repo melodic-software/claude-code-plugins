@@ -28,8 +28,7 @@ adoptions are implemented on this record's branch (see the interview queue secti
 work list). The three native-overlap verdicts this effort produced (bundled `claude-api`
 against `harness-config:audit-instructions`, `evals:methodology`, and `playbooks:fable-5`) are
 baked as `## Boundary` sections in those skill bodies with detail in a same-skill reference
-file, per the amended native-references convention (1.1.0: a non-`defer` extraction-evidence
-row lands together with its Boundary section). Open TRACK triggers: the platform claude-api
+file. Open TRACK triggers: the platform claude-api
 skill docs page listing build-eval and hillclimb; a Console-side check confirming the
 cache-diagnostics UI; a second real need for API-cost tooling in this marketplace.
 
@@ -154,14 +153,13 @@ the six anti-pattern families the article names:
 | Dated configuration | I17 family, I25, I21 |
 
 Native-first gate row, decided at interview 2026-09-10: the (bundled claude-api,
-`harness-config:audit-instructions`) pair is recorded **complementary** in
-`docs/native-surfaces/records.json` with a composite posture: wrap or point to the bundled
-subcommand where it fits the use case, run our own processes where they fit; no on-paper
+`harness-config:audit-instructions`) pair is **complementary** with a composite posture:
+wrap or point to the bundled subcommand where it fits the use case, run our own processes where they fit; no on-paper
 routing restriction. The verdict is baked where the model reads it: a `## Boundary, the
 bundled claude-api skill` section in the `audit-instructions` body (routing, mutation gate,
 availability rule) with its records in
 `plugins/harness-config/skills/audit-instructions/reference/bundled-claude-api.md`. Recheck
-fires with the store row's trigger (subcommand set changes, or the platform claude-api skill
+fires when an upstream trigger does (subcommand set changes, or the platform claude-api skill
 docs page lists hillclimb and build-eval).
 
 | Topic | Ours | Verdict | Pointer | As of |

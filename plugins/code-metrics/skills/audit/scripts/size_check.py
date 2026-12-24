@@ -32,8 +32,8 @@ fails; the canonical keeps the rule. Without a manifest nothing is exempt.
 
 from __future__ import annotations
 
+import importlib
 import json
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -41,6 +41,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 from pathglob import matches as glob_matches
 from registry_lines import clean, read_registry
+
+python_floor = importlib.import_module("python_floor")
 
 RULES = ("report", "crossing", "crossing-or-growth")
 GUIDANCE = (
@@ -57,7 +59,7 @@ class CannotDecideError(RuntimeError):
 
 
 def _git(root: str, *args: str) -> subprocess.CompletedProcess[bytes]:
-    git = shutil.which("git") or "git"
+    git: str = python_floor.find_git() or "git"
     return subprocess.run(  # noqa: S603  # trusted git executable with fixed subcommands
         [git, "-C", root, *args], capture_output=True, check=False
     )
@@ -334,4 +336,5 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
+    python_floor.require_python("size_check.py")
     sys.exit(main(sys.argv[1:]))

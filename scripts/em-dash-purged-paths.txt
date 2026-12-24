@@ -81,7 +81,6 @@ docs/contracts/instruction-exception-register/*.md
 docs/contracts/invocation-mode/*.md
 docs/contracts/liveness-assertion/*.md
 docs/contracts/loop-lane/*.md
-docs/contracts/native-references/*.md
 docs/contracts/permission-rule-hygiene/*.md
 docs/contracts/plugin-data-report-keying/*.md
 docs/contracts/plugin-reconfiguration/*.md

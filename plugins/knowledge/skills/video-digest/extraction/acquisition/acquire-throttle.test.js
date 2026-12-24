@@ -40,21 +40,16 @@ async function countOccupiedSlots(dir) {
  * @returns {Promise<boolean[]>} one entry per racer: whether it removed the slot
  */
 async function raceReclaimers(slotPath) {
-  /** @type {boolean[]} */
-  const removed = [];
-  await Promise.all(
-    Array.from({ length: 8 }, () =>
-      (async () => {
-        const won = await reclaimStaleSlot(slotPath);
-        removed.push(won);
-        if (won) {
-          await fs.mkdir(slotPath);
-          await fs.writeFile(path.join(slotPath, "pid"), "live\n");
-        }
-      })(),
-    ),
+  return Promise.all(
+    Array.from({ length: 8 }, async () => {
+      const won = await reclaimStaleSlot(slotPath);
+      if (won) {
+        await fs.mkdir(slotPath);
+        await fs.writeFile(path.join(slotPath, "pid"), "live\n");
+      }
+      return won;
+    }),
   );
-  return removed;
 }
 
 /** @type {string} */

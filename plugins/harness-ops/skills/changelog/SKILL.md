@@ -169,7 +169,7 @@ finish and verify. Show the sort with the rows and let the user move a row acros
    for the edits and `/verification:confirm` (if enabled) for the
    check. A stage whose plugin is not enabled is not done by
    hand here: report the rows that needed it as not executed, naming the plugin to enable. A
-   `replace` row is never edited: nominate it into `/harness-ops:audit-native-overlap`
+   `replace` row is never edited: report it to the user, who decides to keep or replace the component
 2. **Rows too large**: file one issue per row through `/work-items:track` (if enabled), carrying the owner surface, lens, required sentence, item ids and range. That
    issue is worked later in its own PR, behind an interview-style human gate before any edit. When
    the `work-items` plugin is not enabled, report the row and file nothing. List the rows to file and
@@ -256,7 +256,6 @@ edits the repository, on explicit intent.
 
 ## Next
 
-- Replace rows nominated by Phase 4: `/harness-ops:audit-native-overlap`.
 - Items filed as raw intake, and rows filed by Phase 4: `/work-items:triage`.
 - Behavior probes the range touches: `/harness-ops:behavior-probes live`.
 
@@ -271,7 +270,7 @@ edits the repository, on explicit intent.
 |---|---|
 | `context/read-actions.md` | Running `fetch`, `diff`, or `status`; the read marker, range, cap, and fetch route are defined there. |
 | `scripts/changelog-status.sh` | Every action's first step; `--help` lists its output lines and flags. Covered by `scripts/changelog-status.test.sh`. |
-| `context/decisions.md` | Writing or reading decision rows, choosing where a decision is recorded (plugin CHANGELOG, audit-native-overlap nomination, ledger, filed issue), fanning out, or saving and reusing the working set. |
+| `context/decisions.md` | Writing or reading decision rows, choosing where a decision is recorded (plugin CHANGELOG, ledger, filed issue), fanning out, or saving and reusing the working set. |
 | `context/repo-surfaces.md` | Phase 1 explore, after running `scripts/discover-surfaces.sh`: per-class examples of what an item changes, and scoped grep patterns. |
 | `context/classification-rubric.md` | Assigning a lens (correct, replace, adopt, note, skip) to an item, and defending a skip. |
 | `context/ci-mode.md` | Running `apply --ci`: the handoff kinds and the `ci-plan.json` format. |

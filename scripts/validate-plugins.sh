@@ -2,8 +2,6 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)" || exit 1
-# shellcheck source=lib/python-probe.sh
-. "$SCRIPT_DIR/lib/python-probe.sh" || exit 1
 cd "${CHECK_DATA_ROOT:-$SCRIPT_DIR/..}" || exit 1
 foreign=0
 [[ "$(pwd -P)" == "$(cd "$SCRIPT_DIR/.." && pwd -P)" ]] || foreign=1
@@ -61,34 +59,6 @@ if { cmp -s "$SCRIPT_DIR/cheatsheet-config.mjs" scripts/cheatsheet-config.mjs &&
   cmp -s "$SCRIPT_DIR/generate-cheatsheet.mjs" scripts/generate-cheatsheet.mjs; } ||
   runs_checked_code "cheatsheet drift"; then
   node "$SCRIPT_DIR/generate-cheatsheet.mjs" --check --root . || exit 1
-fi
-
-if runs_checked_code "native-overlap registry"; then
-  OVERLAP="plugins/harness-ops/skills/audit-native-overlap/scripts/overlap.py"
-  OVERLAP_FLOOR="$(sed -n 's/^MIN_PYTHON = (\([0-9]*\), \([0-9]*\)).*/\1.\2/p' "$OVERLAP")"
-  if [[ -z "$OVERLAP_FLOOR" ]]; then
-    echo "error: could not parse MIN_PYTHON from $OVERLAP" >&2
-    exit 2
-  fi
-  OVERLAP_PYTHON=""
-  if ! python_probe::find_to OVERLAP_PYTHON "$OVERLAP_FLOOR" 2>/dev/null; then
-    echo "error: Python ${OVERLAP_FLOOR}+ not found (tried python3, python) — the native-overlap registry checks cannot run" >&2
-    exit 2
-  fi
-
-  "$OVERLAP_PYTHON" "$OVERLAP" generate --check || exit 1
-
-  "$OVERLAP_PYTHON" "$OVERLAP" self-check
-  overlap_status=$?
-  if [[ $overlap_status -eq 1 ]]; then
-    echo "Native-overlap registry self-check reported a broken registry." >&2
-    exit 1
-  elif [[ $overlap_status -eq 3 ]]; then
-    echo "Native-overlap registry self-check is degraded (stale-but-honest) — passing with the summary above."
-  elif [[ $overlap_status -ne 0 ]]; then
-    echo "error: native-overlap self-check exited $overlap_status (usage or environment error)" >&2
-    exit 2
-  fi
 fi
 
 if ! command -v claude >/dev/null 2>&1; then

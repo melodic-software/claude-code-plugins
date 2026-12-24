@@ -168,7 +168,7 @@ cm_set_user_file() {
 
 cm_require_python() {
   if ! cm_resolve_python; then
-    echo "$1: Python ${CM_PYTHON_FLOOR}+ not found (tried python3, python, py -3); it is a required prerequisite" >&2
+    echo "$1: $CM_PYTHON_MISSING" >&2
     exit 2
   fi
 }
