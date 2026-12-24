@@ -13,11 +13,9 @@ export const LANES = Object.freeze({
 });
 
 /**
- * Join a lane directory (and optional nested segments) under a slice root.
- *
- * @param {string} sliceDir - slice root (absolute or relative; caller resolves when needed)
- * @param {string} lane - a value from {@link LANES}
- * @param {...string} rest - nested path segments inside the lane
+ * @param {string} sliceDir
+ * @param {string} lane
+ * @param {...string} rest
  * @returns {string}
  */
 export function lanePath(sliceDir, lane, ...rest) {

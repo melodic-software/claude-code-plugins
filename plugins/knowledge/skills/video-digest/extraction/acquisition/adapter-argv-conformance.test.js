@@ -1,12 +1,3 @@
-/**
- * End-to-end argv conformance: each adapter's declarations flow through
- * `adapterSourceDeclarations` into the real arg builders, and the built argv
- * carries EXACTLY the flags that adapter declared. The load-bearing negative:
- * YouTube declares no extractor allow-list and no mediaOptional, so no YouTube
- * invocation — acquisition in any mode, or queue preflight — may ever carry
- * `--use-extractors` or `--ignore-no-formats-error`.
- */
-
 import { describe, expect, it } from "vitest";
 
 import { adapter as x } from "../adapters/x.js";
@@ -18,10 +9,8 @@ import { buildPreflightArgs } from "./preflight-metadata.js";
 const YOUTUBE_URL = "https://www.youtube.com/watch?v=7zZy1QTvokM";
 const X_URL = "https://x.com/i/web/status/1720000000000000000";
 
-/** @type {import('./build-yt-dlp-args.js').AcquisitionMode[]} */
 const MODES = ["full", "video-only", "transcript", "captions-only"];
 
-/** @param {typeof youtube} adapter @param {string} url @param {NodeJS.ProcessEnv} [env] */
 function buildAllArgv(adapter, url, env = {}) {
   const source = adapterSourceDeclarations(adapter);
   return [

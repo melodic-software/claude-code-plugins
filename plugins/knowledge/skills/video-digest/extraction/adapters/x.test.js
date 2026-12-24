@@ -52,9 +52,6 @@ const CLEANUP_SRT = `1
 hello from x
 `;
 
-/**
- * @param {object} [overrides]
- */
 function twitterInfoJson(overrides = {}) {
   return JSON.stringify({
     extractor: "twitter",
@@ -90,25 +87,11 @@ const TWO_VIDEO_TAGGED_PROBE_PASS = {
 
 const MEDIA_PASS = { addFiles: { [`${MEDIA_ID}.mp4`]: "binary" } };
 
-/**
- * The spawn envelope every yt-dlp stub in this file returns.
- *
- * @param {{success?: boolean, stdout?: string, stderr?: string}} [result]
- */
 function spawnResult({ success = true, stdout = "", stderr = "" } = {}) {
   return { success, code: success ? 0 : 1, signal: null, stdout, stderr, timedOut: false };
 }
 
-/**
- * In-memory acquisition fixture: each spawn call applies the next pass's
- * stderr + files, listFiles/readFile/writeFile/removeFile all resolve against
- * the same map.
- *
- * @param {string} workDir
- * @param {Array<{stderr?: string, success?: boolean, addFiles?: Record<string, string>}>} passes
- */
 function createFixtureDeps(workDir, passes) {
-  /** @type {Map<string, string>} */
   const files = new Map();
   const spawn = vi.fn(async () => {
     const pass = passes[spawn.mock.calls.length - 1] ?? {};
@@ -123,19 +106,19 @@ function createFixtureDeps(workDir, passes) {
     deps: {
       spawn,
       listFiles: async () => [...files.keys()],
-      readFile: async (/** @type {string} */ filePath) => {
+      readFile: async (filePath) => {
         const content = files.get(filePath);
         if (content === undefined) throw new Error(`missing fixture file: ${filePath}`);
         return content;
       },
-      writeFile: async (/** @type {string} */ filePath, /** @type {string} */ content) => {
+      writeFile: async (filePath, content) => {
         files.set(filePath, content);
       },
-      removeFile: async (/** @type {string} */ filePath) => {
+      removeFile: async (filePath) => {
         files.delete(filePath);
       },
       sleep: async () => {},
-      withThrottle: (/** @type {() => Promise<unknown>} */ fn) => fn(),
+      withThrottle: (fn) => fn(),
     },
   };
 }
@@ -232,7 +215,7 @@ describe("x canonicalization (adapter-level)", () => {
   it("parses parts and rebuilds them", () => {
     const parts = parseXStatusUrl(`https://twitter.com/SomeUser/status/${TWID}/photo/3`);
     expect(parts).toEqual({ statusId: TWID, handle: "someuser", mediaIndex: 3 });
-    expect(canonicalXStatusUrl(/** @type {NonNullable<typeof parts>} */ (parts))).toBe(
+    expect(canonicalXStatusUrl((parts))).toBe(
       `${STATUS_URL}/video/3`,
     );
   });

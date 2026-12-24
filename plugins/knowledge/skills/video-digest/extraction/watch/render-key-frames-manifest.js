@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-/**
- * Render key-frames-manifest.md from promotion-decisions + selection timestamps.
- *
- * Usage: node watch/render-key-frames-manifest.js <slice-dir>
- */
 
 import fs from "node:fs";
 import path from "node:path";
@@ -19,9 +14,6 @@ import { listSynthesisPngs } from "../lib/watch-vision-validation.js";
 import { frameMinuteLabel } from "../watching/timestamp-interleave.js";
 
 /**
- * Promote rows whose image survived in key-frames/frames/, or every promote row while no image is
- * there yet. Promotion deletes duplicate images but leaves their rows in the decisions file.
- *
  * @typedef {{ verdict: string, destName: string, sourceFile: string, gapNote?: string, session?: string }} PromotionRow
  * @param {string} sliceDir
  * @param {PromotionRow[]} decisions

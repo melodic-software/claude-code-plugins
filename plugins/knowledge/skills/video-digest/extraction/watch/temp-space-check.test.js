@@ -16,15 +16,10 @@ const SEP = String.fromCharCode(0x1f);
 const GIB = 1024 ** 3;
 const TEMP = "/tmp-under-test";
 
-/**
- * @param {object} overrides
- * @returns {import('@melodic/video-digestion/shared/process').SpawnResult}
- */
 function spawnResult(overrides) {
   return { success: false, code: 1, signal: null, stdout: "", stderr: "", timedOut: false, ...overrides };
 }
 
-/** @param {{ bytes: number|null, durationSec?: number|null, error?: string }} size */
 const probeReturning = (size) => vi.fn(async () => ({ durationSec: null, ...size }));
 
 describe("buildSizeProbeArgs", () => {

@@ -9,15 +9,15 @@ import { acquireMedia } from "../adapters/registry.js";
 import { runWatchCli } from "./run-watch.js";
 
 const captured = vi.hoisted(() => ({
-  stderr: /** @type {string[]} */ ([]),
-  stdout: /** @type {string[]} */ ([]),
+  stderr: ([]),
+  stdout: ([]),
 }));
 
 vi.mock("@melodic/video-digestion/shared/terminal", () => ({
-  writeStderr: (/** @type {unknown} */ text) => {
+  writeStderr: (text) => {
     captured.stderr.push(String(text));
   },
-  writeStdout: (/** @type {unknown} */ text) => {
+  writeStdout: (text) => {
     captured.stdout.push(String(text));
   },
 }));
@@ -72,9 +72,7 @@ const TWID = "1720000000000000000";
 const X_URL = `https://x.com/someuser/status/${TWID}`;
 const MEDIA_ID = String(BigInt(TWID) - (60_000n << 22n));
 
-/** @type {string} */
 let workRoot;
-/** @type {string} */
 let fixtureDir;
 let previousTmpdir;
 

@@ -24,21 +24,14 @@ import {
 
 /**
  * @typedef {Object} OrchestrateWatchingOptions
- * @property {string} videoPath - Local video file path
- * @property {string} framesDir - Temp dir for extracted frames
- * @property {string} contactSheetsDir - Temp dir for contact sheets
- * @property {TranscriptCue[]} cues - Parsed transcript cues for densification
- * @property {number} [maxFrameGapSec] - Overrides the coverage plan's maximum gap between timed frames
+ * @property {string} videoPath
+ * @property {string} framesDir
+ * @property {string} contactSheetsDir
+ * @property {TranscriptCue[]} cues
+ * @property {number} [maxFrameGapSec]
  */
 
 /**
- * Run the deterministic two-pass watching pipeline.
- *
- * Frames keep the times scene detection measured or estimated and the exact
- * times anchors were extracted at; a frame with neither stays untimed (`null`).
- * After the second dedup, every stretch longer than the plan's `maxFrameGapSec`
- * between timed frames gets anchor frames; untimed frames never count as coverage.
- *
  * @param {OrchestrateWatchingOptions} options
  * @param {object} [deps]
  * @param {typeof extractSceneFrames} [deps.extractSceneFrames]

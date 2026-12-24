@@ -428,12 +428,10 @@ describe("writeEnvelopeTranscriptArtifacts", () => {
   const sliceDir = "/repo/.work/sample-abc";
   const metadata = { id: "metadataId0", title: "Sample Talk", description: "" };
 
-  /** @param {object} [overrides] */
   function entry(overrides = {}) {
     return { mediaPath: "", captionPaths: [], metadataPath: "", caption: null, ...overrides };
   }
 
-  /** @param {string} vttPath */
   function caption(vttPath) {
     return { path: vttPath, rung: "manual-en", isAutoCaption: false };
   }
@@ -459,27 +457,18 @@ describe("writeEnvelopeTranscriptArtifacts", () => {
     detail: "test",
   });
 
-  /**
-   * Fake io stubs: every write lands in `files`, keyed by path. `overrides`
-   * supplies the per-case caption text and ASR doubles.
-   *
-   * @param {Record<string, string>} files
-   * @param {object} [overrides]
-   */
   function fakeIo(files, overrides = {}) {
     return {
       mkdir: async () => {},
       readFile: async () => SAMPLE_VTT,
-      writeFile: async (/** @type {unknown} */ filePath, /** @type {unknown} */ content) => {
+      writeFile: async (filePath, content) => {
         files[String(filePath)] = String(content);
       },
       ...overrides,
     };
   }
 
-  /** @param {import('../adapters/adapter-contract.js').AcquisitionEnvelope} envelope */
   async function writeWithFakeFs(envelope) {
-    /** @type {Record<string, string>} */
     const files = {};
     const result = await writeEnvelopeTranscriptArtifacts(
       { sliceDir, envelope, sourceUrl: "https://www.youtube.com/watch?v=abc", sliceKey: "urlKey0" },
@@ -512,7 +501,6 @@ describe("writeEnvelopeTranscriptArtifacts", () => {
 00:00:01.000 --> 00:00:03.000
 so I opened clawed code today
 `;
-    /** @type {Record<string, string>} */
     const files = {};
     const result = await writeEnvelopeTranscriptArtifacts(
       {
@@ -545,9 +533,8 @@ so I opened clawed code today
   });
 
   it("caption-absent + ASR capability available runs the asr rung", async () => {
-    /** @type {Record<string, string>} */
     const files = {};
-    const runAsrMock = async (/** @type {{mediaPath: string}} */ options) => {
+    const runAsrMock = async (options) => {
       expect(options.mediaPath).toBe("/w/a.mp4");
       return {
         success: true,
@@ -572,7 +559,6 @@ so I opened clawed code today
   });
 
   it("the asr rung runs without an initialPrompt (the lexicon is repair-only)", async () => {
-    /** @type {Record<string, unknown> | undefined} */
     let seenOptions;
     const options = asrCandidateOptions();
     const result = await writeEnvelopeTranscriptArtifacts(
@@ -590,7 +576,7 @@ so I opened clawed code today
         {
           readFile: async () => "",
           detectAsr: asrDetected,
-          runAsr: async (/** @type {Record<string, unknown>} */ asrOptions) => {
+          runAsr: async (asrOptions) => {
             seenOptions = asrOptions;
             return { success: true, cues: [{ startSec: 0, endSec: 2, text: "hello" }], words: [] };
           },
@@ -604,7 +590,6 @@ so I opened clawed code today
   });
 
   it("asr cues pass through repairCues and repairedTermCount counts the repairs", async () => {
-    /** @type {Record<string, string>} */
     const files = {};
     const options = asrCandidateOptions();
     const result = await writeEnvelopeTranscriptArtifacts(

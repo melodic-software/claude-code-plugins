@@ -12,7 +12,6 @@ import { describeSourceAdapterContract, findHostCollisions } from "./shared-adap
 const FIXTURE_HOST = "fixture.example";
 const CLIP_PATH_PATTERN = /^\/clip\/([A-Za-z0-9_-]+)$/;
 
-/** @param {string} url */
 function parseClipId(url) {
   try {
     const parsed = new URL(url);

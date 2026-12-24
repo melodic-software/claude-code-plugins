@@ -1,12 +1,3 @@
-/**
- * yt-dlp auth fallback — login-required detection and browser cookie profiles.
- *
- * Login-required classification is per-source, declared by each adapter's
- * `errorPatterns` and evaluated through the contract's `classifyErrorDetail`;
- * the cookie-profile retry hints are shared machinery (they describe LOCAL
- * browser-profile extraction failures, not source behavior).
- */
-
 import { classifyErrorDetail } from "../adapters/adapter-contract.js";
 import { resolveEnvWithLegacy } from "../lib/env-compat.js";
 import {
@@ -33,12 +24,8 @@ export const COOKIE_PROFILE_RETRY_HINT_PATTERNS = [
 ];
 
 /**
- * Whether a failed browser-cookie-profile attempt should advance to the next
- * profile (the profile was unusable, or the source still demands login).
- *
  * @param {string} detail
- * @param {import('../adapters/adapter-contract.js').SourceErrorPatterns} errorPatterns -
- *   the source adapter's declared taxonomy table
+ * @param {import('../adapters/adapter-contract.js').SourceErrorPatterns} errorPatterns
  * @returns {boolean}
  */
 export function isCookieProfileRetryableError(detail, errorPatterns) {
@@ -73,8 +60,6 @@ export function hasExplicitYtDlpCookieConfig(env = process.env) {
 }
 
 /**
- * Platform-ordered browser profiles for automatic `--cookies-from-browser` fallback.
- *
  * @param {NodeJS.ProcessEnv} [env]
  * @returns {readonly string[]}
  */

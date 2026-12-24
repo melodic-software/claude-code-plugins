@@ -25,7 +25,7 @@ export function isRetryableAcquireError(detail) {
 }
 
 /**
- * @param {number} attempt - zero-based attempt index
+ * @param {number} attempt
  * @param {object} [options]
  * @param {number} [options.baseMs]
  * @param {number} [options.maxMs]

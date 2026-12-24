@@ -24,9 +24,6 @@ afterEach(() => {
   }
 });
 
-/**
- * @param {{ invalidTriage?: boolean, forbiddenDest?: boolean, sourceFile?: string }} [options]
- */
 function makeVisionSliceDir(options = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vision-gated-cli-"));
   const framesDir = fs.mkdtempSync(path.join(os.tmpdir(), "vision-frames-"));

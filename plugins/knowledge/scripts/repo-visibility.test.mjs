@@ -19,11 +19,6 @@ const leakyGit = (extra) => (args) => {
   return { status: r.status, stdout: r.stdout ?? "", error: r.error };
 };
 
-/**
- * A gh stand-in answering as `gh api ... --jq .visibility` does, recording its
- * arguments: one answer for every repository, or one per `<owner>/<repo>`, a
- * repository missing from the map failing as gh does on a 404.
- */
 function fakeGh(answers, status = 0) {
   const calls = [];
   const runGh = (args) => {
@@ -263,7 +258,6 @@ describe("directoryVisibility", () => {
 describe("the user's config and branch pointers", () => {
   const home = path.join(base, "home");
   const userEnv = { ...inherited, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config") };
-  /** Real git reading `home`'s .gitconfig as the user's global config. */
   const runUserGit = userGitRunner(userEnv);
   const noUserConfig = gitRunner(env);
   const globalPushRewrite = path.join(base, "global-push-rewrite");

@@ -36,11 +36,6 @@ function makeMockPage(url = "https://example.com") {
   };
 }
 
-/**
- * Runs the evaluate callback the way Playwright does — serialized, with the
- * argument handed across the boundary — against a fake `document` whose only
- * matching selector is `presentSelector`.
- */
 function makeDomPage(presentSelector) {
   return {
     evaluate: async (fn, arg) => {
