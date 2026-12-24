@@ -95,6 +95,7 @@ if [[ "$HAS_DUCKDB" == true ]]; then
   for t in logs metrics spans; do
     hot="$(q "SELECT column_name || ' ' || column_type FROM (DESCRIBE SELECT * FROM cc_$t);" | paste -sd'|')"
     stub="$(q "SELECT column_name || ' ' || column_type FROM (DESCRIBE SELECT * FROM cc_${t}_cold_stub());" | paste -sd'|')"
+    assert_ne "cc_$t lists its columns" "" "$hot"
     assert_eq "cc_${t}_cold_stub() matches cc_$t names, order and types" "$hot" "$stub"
   done
 else
@@ -123,8 +124,9 @@ if [[ "$HAS_DUCKDB" == true ]]; then
   assert_eq "mixed cold logs read both files" "6" "$(q "SELECT count(*) FROM cc_logs_cold();")"
   assert_eq "mixed cold logs: promoted column NULL only for the old file's rows" "1" \
     "$(q "SELECT count(*) FROM cc_logs_cold() WHERE cost_usd_micros = 1500;")"
-  assert_eq "mixed cold columns keep the hot order" \
-    "$(q "SELECT column_name FROM (DESCRIBE SELECT * FROM cc_logs);" | paste -sd'|')" \
+  hot="$(q "SELECT column_name FROM (DESCRIBE SELECT * FROM cc_logs);" | paste -sd'|')"
+  assert_ne "cc_logs lists its column names" "" "$hot"
+  assert_eq "mixed cold columns keep the hot order" "$hot" \
     "$(q "SELECT column_name FROM (DESCRIBE SELECT * FROM cc_logs_cold());" | paste -sd'|')"
 else
   skip_case "duckdb not found — skipping mixed cold reads"

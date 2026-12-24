@@ -236,13 +236,12 @@ test('a rule found across sessions past the threshold suggests one codify sessio
   w.files[`${DATA}/session-flow-observer/live-b.jsonl`] = `${JSON.stringify({ outcome: 'shown', rule: `${rule}.` })}\n`
   w.replies.push(answer(FINDING), answer(FINDING.replace('Merged without reading', 'Merged again without reading')))
   await startAndStep($, 6)
-  const forks = w.forks.length
   const ledger = ledgerOf(w)
   expect(w.files[ledger]).toContain('A rule was broken in 3 observer findings across 3 sessions')
   expect(w.files[ledger]).toContain('claude -n codify-r6-merge-only-after-the-verdict "/corrections:codify R6 merge only after the verdict (handoff Current rules)"')
   expect(w.store.codified).toEqual([ruleKey({ rule })])
   expect(live(w).find(r => r.outcome === 'shown')).toMatchObject({ rule })
-  expect(w.forks.length).toBe(forks)
+  expect(w.forks).toHaveLength(1)
   await steps($, 't1', 12)
   expect((w.files[ledger]?.match(/A rule was broken/g) ?? []).length).toBe(1)
 })

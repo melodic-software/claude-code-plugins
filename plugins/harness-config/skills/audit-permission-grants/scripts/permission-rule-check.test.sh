@@ -509,6 +509,8 @@ printf '{ "permissions": { "allow": [ "Bash(python*)"\n' >"$D10C/.claude/setting
 OUT=$(run "$D10C")
 assert_contains "unparsable settings file is named, not skipped in silence" "$OUT" "project: NOT VALID JSON"
 assert_contains "a user or project parse failure names /status" "$OUT" "/status"
+assert_contains "unparsable file is counted under NOT read" "$OUT" "; 1 settings file(s) and 0 plugin settings.json present but not valid JSON"
+assert_not_contains "a run whose only rules file will not parse is not a clean bill" "$OUT" "No fragile permission grants found."
 
 D10C2="$TEST_TMPDIR/malformed-rule"
 mkdir -p "$D10C2/.claude"
@@ -517,8 +519,6 @@ OUT=$(run "$D10C2")
 assert_contains "trailing text is a malformed rule" "$OUT" "malformed Tool(content) rule"
 assert_contains "the finding names Bash(ls) x" "$OUT" "Bash(ls) x"
 assert_not_contains "a path parenthesis is not malformed" "$OUT" "Finance"
-assert_contains "unparsable file is counted under NOT read" "$OUT" "NOT read:"
-assert_not_contains "a run whose only rules file will not parse is not a clean bill" "$OUT" "No fragile permission grants found."
 
 assert_eq "--count stdout is still the bare integer" "0" "$(run "$D10B" --count)"
 count_cov=$(run "$D10B" --count 2>&1 >/dev/null)
@@ -970,7 +970,7 @@ assert_exit "a typo'd gate flag exits 2, never 0" 2 "$(gate_args_rc "$D15_ERR" -
 OUT_16A=$(run_args "$D15_ERR" --chek)                                                   # spellchecker:disable-line
 assert_contains "the refusal names the offending argument" "$OUT_16A" "unrecognized argument"
 assert_contains "the refusal prints usage" "$OUT_16A" "Usage:"
-assert_not_contains "a refused argument produces no findings" "$OUT_16A" "[P2b]"
+assert_not_contains "a refused argument produces no findings" "$OUT_16A" "[P2]"
 assert_not_contains "a refused argument produces no coverage block" "$OUT_16A" "Scan coverage"
 assert_exit "an unrecognized flag on a CLEAN tree also exits 2" 2 \
   "$(gate_args_rc "$D15_CLEAN" --not-a-flag)"

@@ -633,10 +633,10 @@ assert_eq "marker: launching 'work' in another repo leaves repo A's marker intac
 marker="$(read_marker "$DATA_DIR7" work "$REPO_B_KEY")"
 assert_eq "marker: the other repo gets its own namespaced marker" "$STUB_SHA" "$marker"
 
-fold_key_a="$(printf '%s' "$TMP/repos/foo-bar" | git hash-object --stdin)"
-fold_key_b="$(printf '%s' "$TMP/repos/foo/bar" | git hash-object --stdin)"
-assert_ne "marker: repo key does not collide across fold-equivalent paths" \
-  "$fold_key_a" "$fold_key_b"
+for top in foo-bar foo/bar; do
+  STUB_GIT_TOPLEVEL="$TMP/repos/$top" run_launcher start --repo "$REPO" --config "$CONFIG" --agents-json "$AGENTS_EMPTY" --data-dir "$TMP/data-fold" >/dev/null 2>&1
+done
+assert_eq "marker: repo key does not collide across fold-equivalent paths" 2 "$(find "$TMP/data-fold/lanes" -name work-launch-commit | grep -c '')"
 
 DATA_DIR8="$TMP/data8"
 CANONICAL="$TMP/canonical-repo"
