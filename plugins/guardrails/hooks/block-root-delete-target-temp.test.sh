@@ -126,6 +126,15 @@ done <<'EOF'
 0|lines read into a list|T=/var/tmp/x; mapfile -t a < b; rm -rf $T
 2|a trap set by eval|eval 'trap "T=/" DEBUG'; T=/var/tmp/x; rm -rf $T
 2|a separator set by eval|eval 'IFS=/'; T=/var/tmp/x; rm -rf $T
+2|an older value behind a loop that may not run|T=/etc; A=$(mktemp -d); for T in $A; do :; done; rm -rf $T
+0|a safe older value behind a loop that may not run|T=/var/tmp/x; A=$(mktemp -d); for T in $A; do :; done; rm -rf "$T"
+0|a value behind a loop that runs|T=/etc; for T in /var/tmp/a /var/tmp/b; do :; done; rm -rf $T
+2|an exported function in a nested shell|clean() { rm -rf "$1"; }; clean /var/tmp/x; export -f clean; bash -c 'clean /etc'
+2|a function exported by declare|clean() { rm -rf "$1"; }; clean /var/tmp/x; declare -fx clean; echo /etc \0174 xargs bash -c 'clean "$1"' _
+2|a function run as a coprocess|clean() { rm -rf "$1"; }; clean /var/tmp/x; coproc clean /etc
+2|a function run by mapfile|clean() { rm -rf "$1"; }; clean /var/tmp/x; mapfile -C 'clean /etc' -c 1 a < b
+0|a function that is only printed|clean() { rm -rf "$1"; }; declare -f clean; clean /var/tmp/x
+2|a path below a value from another program|S=$(cat f); rm -rf $S/x
 2|a function named command|T=/var/tmp/x; command() { T=/; }; command ls; rm -rf $T
 2|a negated group that a failed redirect skips|T=/; ! { T=/var/tmp/x; } > /missing/f && rm -rf $T
 0|a here-doc for bash|D=$(mktemp -d); bash <<'E'\ntrue\nE\nrm -r $D
@@ -231,5 +240,34 @@ guard_invoke "${RDT_CWD[@]}" --command 'rm -rf /tmp/claude-*'
 assert_contains "a wildcard reaching a protected tree is named with its folder" "$GUARD_ERR" "recursive delete of '/tmp/claude-*' (the operand '/tmp/claude-*'), entries of '/tmp', a directory holding"
 guard_invoke "${RDT_CWD[@]}" --command "rm -rf '$RDT_TR'/clo*" -- "TMPDIR=$RDT_TR"
 assert_contains "a refused match is named" "$GUARD_ERR" "/t/a/root/clone-1' (the operand"
+
+rdt_left_by_mktemp() (
+  # shellcheck source=hook-bash-parse.sh
+  source "$HOOK_DIR/hook-bash-parse.sh"
+  # shellcheck source=block-root-delete-target-state.sh
+  source "$HOOK_DIR/block-root-delete-target-state.sh"
+  # shellcheck source=block-root-delete-target-operands.sh
+  source "$HOOK_DIR/block-root-delete-target-operands.sh"
+  # shellcheck disable=SC2329 # false-positive: called by rdt_check_known
+  rdt_on_disk() { [[ "$1" == /app/src || "$1" == '/app/s*' ]]; }
+  # shellcheck disable=SC2329 # false-positive: called by rdt_check_known
+  rdt_check_reading() { :; }
+  # shellcheck disable=SC2329 # false-positive: called by rdt_check_known
+  rdt_block() { exit 2; }
+  # shellcheck disable=SC2034 # false-positive: read by rdt_check_known
+  TOOL_NAME=Bash RDT_T0=-1 COMMAND="D=\$(mktemp -d); rm -rf $1" rdt_depth=1 rdt_in_subst=0 RDT_SRC_WORDS=(rm -rf "$1")
+  rdt_check_known "$1" 0 && exit 0
+  exit 9
+)
+while read -r rdt_want rdt_word; do
+  rdt_left_by_mktemp "$rdt_word"
+  assert_eq "mktemp: $rdt_word when only /app/src exists" "$rdt_want" "$?"
+done <<'EOF'
+2 $D/app/src
+2 $D/app/s*
+2 $D/app/{lib,src}
+0 $D/app/dist
+0 $D/app/{lib,dist}
+EOF
 
 rdt_finish

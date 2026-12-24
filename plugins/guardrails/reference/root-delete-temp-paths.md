@@ -30,8 +30,9 @@ path were written out, and refuses it when one value is dangerous.
 - **Kept:** a subshell, an `if`, a loop, a function call, a `cd`, a heredoc and an unrelated `export`
   do not end the reading.
 - **Lost:** a name that `read` or `unset` lists, every name after `eval` or `source`, and a value that
-  comes from another program, such as `$(cat file)`. The delete is then refused, unless the command sets
-  the name again.
+  comes from another program, such as `$(cat file)`. Then `rm -rf "$T"` and `rm -rf $T/a` are refused,
+  unless the command sets the name again. A fully quoted `"$T/a"` is judged as if `T` were never set, so
+  it is not refused for this reason.
 - **After `eval` or `source`:** a command word that is no program on `PATH` loses every value too,
   because it can be a function that the guard has not seen. A trap, an `IFS` value or a name attribute that a
   sourced file sets is not seen.
@@ -42,6 +43,8 @@ path were written out, and refuses it when one value is dangerous.
   keeps no reading after it.
 - **A `mktemp` that fails:** the name is then empty. `rm -rf "$D/"` after a `;` is refused, because it
   would mean `/`. `rm -rf "$D/x"` is refused when `/x` is a system folder or exists on the machine.
+- **A loop that may run no round:** after `for T in $A`, an empty `$A` leaves the older `T`, so that value
+  is judged too.
 - **A relative value in a function or loop:** it is refused when a later `cd` has run before the delete,
   because the value then names another folder.
 - **Not read:** a variable in a nested `bash -c` script, `$PWD`, and a loop over a file pattern.

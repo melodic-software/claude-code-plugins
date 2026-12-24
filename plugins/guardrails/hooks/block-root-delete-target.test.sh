@@ -625,7 +625,7 @@ expect_both 'unset suffixed: find $S/x -delete blocks' 2 "${RDT_CWD[@]}" --comma
 expect_both 'unset suffixed: mv $S/x y blocks' 2 "${RDT_CWD[@]}" --command 'mv $S/x y'
 expect_both 'unset suffixed: xargs rm -rf $S/x blocks' 2 "${RDT_CWD[@]}" --command 'find build | xargs rm -rf $S/x'
 expect_both 'unset suffixed: a blank in the assigned value blocks' 2 "${RDT_CWD[@]}" --command 'S="/ tmp"; rm -rf $S/x'
-expect_both 'unset suffixed: a substitution value allowed' 0 "${RDT_CWD[@]}" --command 'S=$(mktemp -d); rm -rf $S/x'
+expect_both 'unset suffixed: a mktemp value allowed' 0 "${RDT_CWD[@]}" --command 'S=$(mktemp -d); rm -rf $S/x'
 expect_both 'unset suffixed: a value built on an unset name blocks' 2 "${RDT_CWD[@]}" --command 'Q=$U/b; rm -rf $Q/c'
 expect_both 'unset suffixed: a loop over a substitution blocks' 2 "${RDT_CWD[@]}" --command 'for f in $(ls); do rm -rf $f/x; done'
 expect_both 'unset suffixed: an escaped blank in the value blocks' 2 "${RDT_CWD[@]}" --command 'S=/\ tmp; rm -rf $S/x'

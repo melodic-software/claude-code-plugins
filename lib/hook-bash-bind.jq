@@ -67,6 +67,9 @@ def may_not_be_one_word($env):
       elif .Type == "DblQuoted" then any(.Parts[]?; .Type == "ParamExp" and (.Param.Value == "@" or .Index != null or .Excl or .Names != null))
       elif .Type == "ParamExp" then param($env) | . == null or any(.v[]; safe | not) or (($never_empty | not) and (.e or any(.v[]; . == "")))
       else IN(.Type; "SglQuoted", "ArithmExp", "ProcSubst") | not end);
+def may_be_no_word($env):
+  .Parts as $p | (any($p[]?; .Type == "DblQuoted" or .Type == "SglQuoted") | not)
+    and (any($p[]?; .Type == "Lit" and (.Value | test("[*?\\[]"))) or (value($env) | . == null or .e or any(.v[]; test("^[ \t\n]*$"))));
 def cannot_be_an_option($env):
   if text | test("^[^-$\u0001]") then .Parts[0].Type != "Lit" or (.Parts[0].Value | test("^[*?\\[{]") | not)
   else (static | not) and (value($env) | . != null and (.e | not) and all(.v[]; test("^[^-]"))) end;
@@ -129,7 +132,9 @@ def join_all($l): .env = (reduce $l[] as $e (.env; join_env(.; $e)));
 ([.. | objects | select(.Type? == "FuncDecl") | .Name.Value]) as $defined |
 ([.Stmts[]?.Cmd | select(.Type? == "FuncDecl") | .Name.Value]) as $defined_at_top |
 (any(.. | objects | select(.Type? == "FuncDecl") | .Body | .. | objects | select(.Type? == "CallExpr") | .Args[]?; text == $word)) as $used_in_function |
-(any(.. | objects | select(.Type? == "CallExpr") | .Args; (.[0] // {} | text) as $c | ($c | IN("eval", "source", ".", "trap", "alias")) or ($c | contains("$") or contains("\u0001")) or ($c == "export" and any(.[1:][]; text | startswith("-") and contains("f"))))) as $runs_text |
+(any(.. | objects | select(.Type? == "CallExpr") | .Args; (.[0] // {} | text) as $c | ($c | IN("eval", "source", ".", "trap", "alias")) or ($c | contains("$") or contains("\u0001")) or ($c | IN("compgen", "complete")) or (($c | IN("mapfile", "readarray")) and any(.[1:][]; text | test("^-[A-Za-z]*C|\u0001|\\$"))))
+  or any(.. | objects; .Type? == "CoprocClause" or (.Type? == "DeclClause" and ([.Args[]? | select(.Naked and .Name == null) | .Value | text] as $o
+    | any($o[]; test("^-[A-Za-z]*f|\u0001|\\$")) and (.Variant.Value == "export" or any($o[]; test("^-[A-Za-z]*x|\u0001|\\$"))))))) as $runs_text |
 (any(.. | objects | select(.Type? == "CallExpr") | .Args[0] // {}; text == "shift") or any(.. | objects | select(.Type? == "ParamExp" and .Param.Value == "@"); .Slice != null)) as $shifts |
 ([.. | objects | (.Assigns[]?, (select(.Type? == "DeclClause") | .Args[]?) | (.Value, .Array.Elems[]?.Value) | select(. != null)),
     (select(.Type? == "WordIter") | .Items[]?), (.Redirs[]? | (.Word, .Hdoc) | select(. != null))]) as $stored |
@@ -263,6 +268,7 @@ def cmd($c):
       | (if ($i | length) == 0 or any($i[]; . == null) or $c.Select or .fixed[$n] then null
          else {v: ($i | map(.v[])), k: (if any($i[]; .k == "number") then "number" else "for" end), e: any($i[]; .e), failed: ([$i[].failed[]?] | unique), start: false} end) as $v
       | put($n; $v) | repeat_body(put($n; $v) | stmts($c.Do))
+      | if all($c.Loop.Items[]?; may_be_no_word($env)) then .env = join_env($env; .env) else . end
     elif $t == "ForClause" then inner($c.Loop) | forget([$c.Loop | .. | objects | select(.Type? == "Lit") | .Value | names[]]) | repeat_body(stmts($c.Do))
     elif $t == "CaseClause" then inner([$c.Word, [$c.Items[]?.Patterns]]) | .env as $e
       | reduce $c.Items[]? as $i ({s: ., out: $e}; .out as $out | .s |= (.env = join_env($e; $out) | stmts($i.Stmts)) | .out = join_env($out; .s.env)) | .out as $o | .s | .env = $o

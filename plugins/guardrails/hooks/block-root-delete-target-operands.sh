@@ -279,6 +279,11 @@ rdt_is_source_word() {
 
 rdt_on_disk() { [[ -e "$1" || -L "$1" ]] || compgen -G "$1" >/dev/null; }
 
+rdt_known_paths() {
+  RDT_BX=("$1")
+  [[ "$1" != *'{'* ]] || rdt_brace_expand "$1" || rdt_block "brace" "'$2'"
+}
+
 # shellcheck disable=SC2154 # false-positive: rdt_depth and rdt_in_subst belong to the scanner that calls this, HOOK_BIND_* to hook-bash-parse.sh
 rdt_check_known() {
   local word="${3:-}$1" v x
@@ -292,15 +297,16 @@ rdt_check_known() {
   known=("${HOOK_BIND_VALUES[@]}")
   failed=(${HOOK_BIND_IF_FAILED[@]+"${HOOK_BIND_IF_FAILED[@]}"})
   for v in "${known[@]}"; do
-    v="${v#"${3:-}"}"
-    RDT_BX=("$v")
-    [[ "$v" != *'{'* ]] || rdt_brace_expand "$v" || rdt_block "brace" "'$1'"
+    rdt_known_paths "${v#"${3:-}"}" "$1"
     for x in "${RDT_BX[@]}"; do
       [[ -z "$x" ]] || rdt_check_reading "$x" "$2" "$x" "" ""
     done
   done
   for v in ${failed[@]+"${failed[@]}"}; do
-    ! rdt_on_disk "${v#"${3:-}"}" || rdt_block "bare-variable" "$1"
+    rdt_known_paths "${v#"${3:-}"}" "$1"
+    for x in "${RDT_BX[@]}"; do
+      ! rdt_on_disk "$x" || rdt_block "bare-variable" "$1"
+    done
   done
 }
 
