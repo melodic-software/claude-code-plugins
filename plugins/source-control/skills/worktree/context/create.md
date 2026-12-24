@@ -1,6 +1,6 @@
 # Worktree `create`: pre-flight, naming, base-ref, setup verification
 
-`<scripts-dir>` is the scripts directory and `<session-id>` is this session's id, both resolved in SKILL.md. This file is read as raw bytes, so substitute those resolved values for `<scripts-dir>` and `<session-id>` before a command reaches Bash. If SKILL.md carried the session id as a literal `${CLAUDE_SESSION_ID}`, stop and do not call the helper.
+`<scripts-dir>` is the scripts directory and `<session-id>` is this session's id, both resolved in SKILL.md. This file is read as raw bytes, so substitute those resolved values for `<scripts-dir>` and `<session-id>` before a command reaches Bash. If SKILL.md carried the session id as a literal `${CLAUDE_SESSION_ID}`, stop and do not call the helper. The `${user_config.worktree_root}` tokens below stay literal here; the substituted value is in SKILL.md's `create` section.
 
 Full detail for `/source-control:worktree create [name]`. SKILL.md carries the headline and the shared-helper safety invariant; this file carries the pre-flight guards, name validation, base-ref selection, the explain-before-create block, the directory-rename caveats, and the post-create setup checks.
 

@@ -575,6 +575,7 @@ class Headers(unittest.TestCase):
         self.assertEqual(
             (on_disk["request_id"], on_disk["character_cost"]), ("abc123", 24)
         )
+        self.assertEqual(on_disk["timing"], "measured")
 
     def test_absent_headers_are_recorded_as_null(self):
         with mock.patch(

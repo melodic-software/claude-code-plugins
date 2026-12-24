@@ -447,6 +447,7 @@ def write_outputs(text, out, response, spec, cached=False):
         "request_id": meta.get("request_id"),
         "character_cost": int(cost) if str(cost or "").isdigit() else cost,
         "cached": cached,
+        "timing": "measured",
         "words": words,
     }
     out.mkdir(parents=True, exist_ok=True)

@@ -10,8 +10,8 @@
 through `briefed_issue`): the owner's standing rule read as intake-triage's
 own verdict (#18107; architecture PR 167). The lanes App's verdict that held
 nothing, stamped with the current title and body, briefs a lanes App filing
-under the admission-record rule's vetoes. Run beside admit.mjs triageBriefed
-under node. Network is stubbed at the `gh_capture` seam.
+under the admission-record rule's vetoes. Network is stubbed at the
+`gh_capture` seam.
 """
 
 from __future__ import annotations
@@ -175,7 +175,7 @@ class ATriageVerdictBriefsAFilingNoOneHolds(unittest.TestCase):
                 self.assertIs(brief(**kwargs), False)
 
 
-class TheGateAndPrVerifyAgreeOnATriageVerdict(unittest.TestCase):
+class TheGateReadsATriageVerdict(unittest.TestCase):
     def test_triage_briefed_classifies_verdict_comments(self) -> None:
         held = "The triage verdict left this issue at `needs-owner-decision`:"
         comments = {

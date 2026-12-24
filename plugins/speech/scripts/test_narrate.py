@@ -37,7 +37,7 @@ VOCAB = {
 }
 
 
-def fake_phonemize(word):
+def fake_phonemize(word: str) -> str:
     """Lowercase letters stand in for phonemes; digits become two 'words', as espeak-ng expands a number."""
     return (
         "tu tu" if word.isdigit() else "".join(c for c in word.lower() if c.isalpha())
@@ -217,6 +217,31 @@ class MissingPrerequisites(unittest.TestCase):
         r = self.narrate_cli("--voice", "zz_nobody")
         self.assertEqual(r.returncode, 1)
         self.assertIn("unknown voice", r.stderr)
+
+
+class SingleBackendRecord(unittest.TestCase):
+    def test_kokoro_words_json_says_the_timing_is_measured(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "tokenizer.json").write_text(
+                json.dumps({"model": {"vocab": VOCAB}}), encoding="utf-8"
+            )
+            options = narrate.KokoroOptions(phonemize=fake_phonemize)
+            with (
+                mock.patch.object(narrate.assets, "missing", return_value=[]),
+                mock.patch.object(narrate.assets, "assets_dir", return_value=root),
+                mock.patch.object(narrate.assets, "mark_used"),
+                mock.patch.object(narrate.importlib, "import_module"),
+                mock.patch.object(
+                    narrate, "synthesize", return_value=([0.0] * 24, [(0, 24)])
+                ),
+                mock.patch.object(narrate, "write_wav"),
+            ):
+                narrate.narrate("Hello", root / "out", tmp, options)
+            on_disk = json.loads(
+                (root / "out" / "words.json").read_text(encoding="utf-8")
+            )
+        self.assertEqual(on_disk["timing"], "measured")
 
 
 @unittest.skipUnless(

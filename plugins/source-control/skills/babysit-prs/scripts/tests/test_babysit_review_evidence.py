@@ -4893,10 +4893,6 @@ class CodeLaneOnCliTests(Base):
                 self.assertEqual(result.open_findings, 1)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class EditedCommentTests(Base):
     """Anyone with write access can edit a comment, and the last editor wrote
     its whole body, so a lane comment whose last editor is not its own author

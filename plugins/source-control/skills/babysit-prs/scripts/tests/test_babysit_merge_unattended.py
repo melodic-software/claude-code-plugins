@@ -5982,7 +5982,3 @@ class AdoptionHoldLabel(unittest.TestCase):
         ) as proof:
             self.assertTrue(runs_unchanged(mock.sentinel.answer, "main"))
         proof.assert_called_once_with("o/r", mock.sentinel.answer, "main")
-
-
-if __name__ == "__main__":
-    unittest.main()

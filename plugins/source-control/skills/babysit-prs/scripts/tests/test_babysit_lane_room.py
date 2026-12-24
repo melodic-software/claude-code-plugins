@@ -39,7 +39,15 @@ import babysit_merge_policy_shared as policy_shared
 import babysit_postmerge as pm
 import babysit_verify_evidence as ve
 
-for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
+for _leaked_git_var in (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_PREFIX",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_CONFIG",
+):
     os.environ.pop(_leaked_git_var, None)
 os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
@@ -504,6 +512,14 @@ class LaneRoom(unittest.TestCase):
         )
         self.assertEqual(seen[0]["self_logins"], frozenset())
 
+    def stale_room(self, recheck: Recheck, **kwargs: object) -> policy.LaneRoom:
+        return self.room(
+            shared(report=PENDING),
+            now=STALE_NOW,
+            post_merge=recheck.post_merge,
+            **kwargs,
+        )
+
     def test_a_pending_merge_past_two_minutes_is_read_again_and_counted(
         self,
     ) -> None:
@@ -514,11 +530,7 @@ class LaneRoom(unittest.TestCase):
         }
         fresh = policy.PostMergeGate(None, verified, lambda _merge: True)
         recheck = Recheck(fresh)
-        room = self.room(
-            shared(report=PENDING),
-            now=STALE_NOW,
-            post_merge=recheck.post_merge,
-        )
+        room = self.stale_room(recheck)
         self.assertEqual(
             (room.refusal, room.unreadable, room.count, room.cap, room.rung),
             (None, None, 2, 5, "C2"),
@@ -534,11 +546,7 @@ class LaneRoom(unittest.TestCase):
             "failures": [{"signal": "red-main", "number": 5}],
         }
         recheck = Recheck(policy.PostMergeGate("failure:red-main#5", failed, None))
-        room = self.room(
-            shared(report=PENDING),
-            now=STALE_NOW,
-            post_merge=recheck.post_merge,
-        )
+        room = self.stale_room(recheck)
         self.assertEqual(
             (room.refusal, room.unreadable), ("post-merge:failure:red-main#5", None)
         )
@@ -548,11 +556,8 @@ class LaneRoom(unittest.TestCase):
         self,
     ) -> None:
         recheck = Recheck(policy.PostMergeGate(None, PENDING, lambda _merge: False))
-        room = self.room(
-            shared(report=PENDING),
-            now=STALE_NOW,
-            post_merge=recheck.post_merge,
-            fresh_demotion=policy.Demotion(True, "record-open", (8,)),
+        room = self.stale_room(
+            recheck, fresh_demotion=policy.Demotion(True, "record-open", (8,))
         )
         self.assertEqual(room.refusal, "rung-off:demotion")
 
@@ -566,11 +571,7 @@ class LaneRoom(unittest.TestCase):
         }
         for name, recheck in cases.items():
             with self.subTest(name):
-                room = self.room(
-                    shared(report=PENDING),
-                    now=STALE_NOW,
-                    post_merge=recheck.post_merge,
-                )
+                room = self.stale_room(recheck)
                 self.assertIsNone(room.refusal)
                 self.assertTrue(
                     str(room.unreadable).startswith(
@@ -579,12 +580,7 @@ class LaneRoom(unittest.TestCase):
                     room.unreadable,
                 )
         recheck = passing_recheck()
-        room = self.room(
-            shared(report=PENDING),
-            now=STALE_NOW,
-            post_merge=recheck.post_merge,
-            head_error=policy.PolicyReadError("head 502"),
-        )
+        room = self.stale_room(recheck, head_error=policy.PolicyReadError("head 502"))
         self.assertIsNone(room.refusal)
         self.assertTrue(room.unreadable)
         self.assertEqual(recheck.asked, [])
