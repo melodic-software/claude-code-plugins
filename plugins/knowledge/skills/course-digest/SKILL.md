@@ -171,7 +171,7 @@ extraction/
     config.js                 # platformConfig validation, adapter resolution
   # shared kernel + transcript: @melodic/video-digestion (vendored plugin-wide under ../../../vendor/)
   extract-course.js           # Orchestrator only — delegates to adapter + lib
-  discover-resources.js       # Discovery tool — uses adapter.detectResources()
+  discover-resources.js       # Discovery tool — uses adapter.detectResources(); --sample checks the first, middle and last lesson of each module
   download-resources.js       # Download lesson resources (ZIPs, PDFs) from resources.json
   build-course-json.js        # Teachable-specific: scaffold course.json from curriculum page
   classify-frames.js          # Frame classification (provider-agnostic, no adapter needed)

@@ -211,7 +211,7 @@ describe("resolveMaxConcurrentAcquires env resolution", () => {
   });
 });
 
-describe("lockDirPath", () => {
+describe("lockDirPath, whose youtube- name lets old and new plugin versions share one lock", () => {
   it("prefers XDG_RUNTIME_DIR, then CLAUDE_PLUGIN_DATA, then a per-user tmpdir subdir", () => {
     expect(lockDirPath({ XDG_RUNTIME_DIR: "/run/user/1000", CLAUDE_PLUGIN_DATA: "/data" })).toBe(
       path.join("/run/user/1000", "youtube-extraction-acquire-locks"),
