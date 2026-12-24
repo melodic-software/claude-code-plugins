@@ -78,11 +78,9 @@ if ! grep -q '^row'$'\t' <<<"$rows"; then
   echo "usage-tables: the store holds no token or cost row in scope" >&2
   exit 3
 fi
-asks_for_everything=0
-[[ -n "$session" || "$since" == 1970-01-01* ]] && asks_for_everything=1
 starts="$first"
 [[ "$since" == *T* ]] || starts="${first%%T*}"
-if [[ "$asks_for_everything" == 0 && "$starts" > "$since" ]]; then
+if [[ "$since" != 1970-01-01* && "$starts" > "$since" ]]; then
   echo "usage-tables: the store starts at $first, after $since, so its totals would be short" >&2
   exit 3
 fi
