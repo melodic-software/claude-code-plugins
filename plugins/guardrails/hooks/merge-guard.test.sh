@@ -629,6 +629,7 @@ unresolvable "a test operand assigning the bound number" 'for PR in 1; do [[ PR=
 unresolvable "a slice offset assigning the bound number" 'for PR in 1; do : ${y:PR=99}; gh pr merge $PR -R acme/widgets --squash; done'
 unresolvable "a for-list whose variable the body reads in" 'for n in 42; do read -r n; gh pr merge $n -R acme/widgets; done'
 unresolvable "a for-list whose variable is set again" 'for n in 42; do n=7; gh pr merge $n -R acme/widgets; done'
+unresolvable "a for-list whose number holds a value of the shell" 'for n in 1$UID; do gh pr merge $n -R acme/widgets; done'
 unresolvable "a for-list after a function definition" 'f() { n=7; }; for n in 42; do f; gh pr merge $n -R acme/widgets; done'
 unresolvable "a for-list only one branch runs" 'if x; then for n in 42; do :; done; fi; gh pr merge $n -R acme/widgets'
 unresolvable "a for-list built from the user id" 'for n in 1$UID; do gh pr merge $n -R acme/widgets; done'

@@ -12,19 +12,26 @@ def safe: test("^(\\$HOME(?=/|$))?[A-Za-z0-9_./:@%+,=~-]*$") and (test("^[-~]") 
 def names: [scan("[A-Za-z_][A-Za-z0-9_]*")];
 def tracked: IN("HOME", "TMPDIR") or (test($special) or test("^(path|cdpath|fpath|manpath|mailpath|module_path|fignore|psvar|watch|status|argv|options|commands|functions|aliases)$") | not);
 def names_or_names_glued_to_an_option: if startswith("-") then .[1:] as $o | [range(0; $o | length) as $i | $o[$i:] | names[]] else names end;
-def harmless_if_empty: . == "" or (test("^/+[A-Za-z0-9_.-]*[A-Za-z0-9_]") and (test("^/+(bin|boot|dev|etc|home|lib|lib32|lib64|media|mnt|opt|proc|root|run|sbin|srv|sys|tmp|usr|var|nix|snap|private|cores|Users|Library|System|Applications|Volumes|Windows|[cdCD])(/|$)") | not)
-  and (test("[*?\\[{(]|(^|/)\\.\\.(/|$)") | not));
+def system_folder: IN("bin", "boot", "dev", "etc", "home", "lib", "lib32", "lib64", "media", "mnt", "opt", "proc", "root", "run", "sbin", "srv", "sys", "tmp", "usr", "var", "nix", "snap", "private", "cores", "users", "library", "system", "applications", "volumes", "windows", "c", "d");
+def may_match_a_system_folder: . as $start | any("bin", "boot", "dev", "etc", "home", "lib", "media", "mnt", "nix", "opt", "private", "proc", "root", "run", "sbin", "snap", "srv", "sys", "tmp", "usr", "var", "cores", "users", "library", "applications", "volumes", "windows"; startswith($start));
+def harmless_if_empty:
+  if . == "" then true
+  elif test("(^|/)\\.\\.(/|$)") or (test("^/+[A-Za-z0-9_.-]*[A-Za-z0-9_]") | not) then false
+  else (ascii_downcase | sub("^/+"; "") | sub("/.*"; "")) as $first | ($first | sub("[*?\\[{].*"; "")) as $start
+    | if $first == $start then $first | system_folder | not else $start | may_match_a_system_folder | not end end;
+def number_name: IN("$", "RANDOM", "SECONDS", "UID", "EUID", "PPID", "EPOCHSECONDS");
+def changes_names: IN("eval", "source", ".", "alias", "unset", "read", "mapfile", "readarray", "getopts", "vared", "let", "export", "readonly", "declare", "typeset", "local", "integer", "float", "set", "shift", "trap", "command", "builtin", "exec");
 
 def join_env($a; $b):
   if $a == null then $b elif $b == null then $a
   else reduce ($a | keys_unsorted[]) as $k ({}; if $b[$k] == null then . else .[$k] = (if $a[$k] == $b[$k] then $a[$k] else
-      {v: ($a[$k].v + ($b[$k].v - $a[$k].v)), k: (if $a[$k].k == $b[$k].k then $a[$k].k elif $a[$k].k == "number" or $b[$k].k == "number" then "number" else "literal" end),
+      {v: ($a[$k].v + ($b[$k].v - $a[$k].v)), k: ([$a[$k].k, $b[$k].k] | if .[0] == .[1] then .[0] elif any(. == "number") then "number" else "literal" end),
        e: ($a[$k].e or $b[$k].e), failed: (($a[$k].failed // []) + ($b[$k].failed // []) | unique), start: ($a[$k].start and $b[$k].start)} end) end) end;
 
 def param($env):
   .Param.Value as $n | (.Exp.Op? // "") as $op
   | if .Excl or .Length or .Width or .Index != null or .Slice != null or .Repl != null or .Names != null then null
-    elif $op == "" and $env[$n] == null and ($n | IN("$", "RANDOM", "SECONDS", "UID", "EUID", "PPID", "EPOCHSECONDS")) then {v: ["1"], number: true}
+    elif $op == "" and $env[$n] == null and ($n | number_name) then {v: ["1"], number: true}
     elif $op == "" then $env[$n]
     elif $op == "?" then $env[$n]
     elif $op == ":?" then ($env[$n] | if . == null then null else .failed = ((.failed // []) - [""]) | .e = (.failed != []) end)
@@ -54,6 +61,24 @@ def value($env):
 def home_first: if .Parts[0].Type? == "Lit" and (.Parts[0].Value | test("^~(/|$)")) then .Parts[0].Value |= "$HOME" + .[1:] else . end;
 def assigned($env):
   home_first | value($env) | if . == null or (all(.v[]; safe) | not) then null else {v, k, e, failed, start: false} end;
+def may_not_be_one_word($env):
+  .Parts as $p | any($p[]; .Type != "ParamExp" and .Type != "CmdSubst") as $never_empty
+  | any($p[]; if .Type == "Lit" then .Value | test("[*?\\[{]")
+      elif .Type == "DblQuoted" then any(.Parts[]?; .Type == "ParamExp" and (.Param.Value == "@" or .Index != null or .Excl or .Names != null))
+      elif .Type == "ParamExp" then param($env) | . == null or any(.v[]; safe | not) or (($never_empty | not) and (.e or any(.v[]; . == "")))
+      else IN(.Type; "SglQuoted", "ArithmExp", "ProcSubst") | not end);
+def cannot_be_an_option($env):
+  if text | test("^[^-$\u0001]") then .Parts[0].Type != "Lit" or (.Parts[0].Value | test("^[*?\\[{]") | not)
+  else (static | not) and (value($env) | . != null and (.e | not) and all(.v[]; test("^[^-]"))) end;
+def skip_options:
+  if length < 2 then . else (.[0] | text) as $t
+    | if $t == "--" then .[1:] elif $t | test("^-[cl]*a$") then .[2:] | skip_options
+      elif $t | test("^-([clp]+|[cl]*a.+)$") then .[1:] | skip_options else . end end;
+def command_words($env):
+  if length < 2 then .
+  elif .[0] | text | IN("command", "builtin", "noglob", "nocorrect", "exec") then .[1:] | skip_options | command_words($env)
+  elif (.[0].Parts | length) == 1 and .[0].Parts[0].Type == "ParamExp" and (.[0] | value($env) | . != null and .v == [""]) then .[1:] | command_words($env)
+  else . end;
 
 def plain_mktemp_dir($env):
   .Args as $a | [$a[] | text] as $t
@@ -92,6 +117,8 @@ def assign($x):
         then ($only.Stmts[0].Cmd | plain_mktemp_dir($env)) else ($w | assigned($env)) end) end;
 
 ($w | gsub("\\$\\{(?<n>[A-Za-z_][A-Za-z0-9_]*):?\\?[^}]*\\}"; "${\(.n)}") | gsub("\\$(?<n>[A-Za-z_][A-Za-z0-9_]*|[0-9])"; "${\(.n)}")) as $word |
+def tokens: [splits("[ \t\n;&|(){}]+") | select(. != "")];
+def literals: [.. | objects | select(.Type? | IN("Lit", "SglQuoted")) | .Value // empty];
 def wipe: if .env == null then . else .env = {} | .set_any = true end;
 def join_all($l): .env = (reduce $l[] as $e (.env; join_env(.; $e)));
 
@@ -99,19 +126,13 @@ def join_all($l): .env = (reduce $l[] as $e (.env; join_env(.; $e)));
 ([.Stmts[]?.Cmd | select(.Type? == "FuncDecl") | .Name.Value]) as $defined_at_top |
 (any(.. | objects | select(.Type? == "FuncDecl") | .Body | .. | objects | select(.Type? == "CallExpr") | .Args[]?; text == $word)) as $used_in_function |
 (any(.. | objects | select(.Type? == "CallExpr") | .Args; (.[0] // {} | text) as $c | ($c | IN("eval", "source", ".", "trap", "alias")) or ($c | contains("$") or contains("\u0001")) or ($c == "export" and any(.[1:][]; text | startswith("-") and contains("f"))))) as $runs_text |
-def body_skipped: wipe | if $used_in_function then .seen += [{at: -1, before: null, r: null}] else . end;
-def body_not_read: body_skipped | .lost = true;
-def many_words: .Type? == "ParamExp" and (.Param.Value == "@" or .Index != null or .Excl or .Names != null);
-def one_word($env):
-  all(.Parts[]?; .Type == "SglQuoted" or (.Type == "DblQuoted" and (any(.. | objects; many_words) | not))
-      or (.Type == "Lit" and (.Value | gsub("(?s)\\\\."; "") | test("[*?\\[{]") | not)))
-  or (value($env) | . != null and all(.v[], .failed[]?; . != "" and safe));
-def unprefixed:
-  if length < 2 or (.[0] | text | IN("command", "builtin", "noglob", "nocorrect", "exec") | not) then .
-  else (.[0] | text) as $p | .[1:]
-    | until(length < 2 or (.[0] | text | . == "--" or ($p == "command" and . == "-p") or ($p == "exec" and test("^-[cl]*a?$") and . != "-") | not);
-        if $p == "exec" and (.[0] | text | endswith("a")) then .[2:] else .[1:] end)
-    | unprefixed end;
+(any(.. | objects | select(.Type? == "CallExpr") | .Args[0] // {}; text == "shift") or any(.. | objects | select(.Type? == "ParamExp" and .Param.Value == "@"); .Slice != null)) as $shifts |
+([.. | objects | (.Assigns[]?, (select(.Type? == "DeclClause") | .Args[]?) | (.Value, .Array.Elems[]?.Value) | select(. != null)),
+    (select(.Type? == "WordIter") | .Items[]?), (.Redirs[]? | (.Word, .Hdoc) | select(. != null))]) as $stored |
+([.. | objects | select(.Type? == "CallExpr") | .Args | select(.[0] // {} | text | IN($defined[], "set"))]) as $passed |
+(any(($stored[], $passed[][1:][]) | text, literals[]; any(tokens[]; IN($defined[])))
+  or any(($stored[], $passed[][1:][]) | text | tokens[0] // ""; startswith("-v"))
+  or any(($stored[], $passed[][1:2][], ($passed[] | select($shifts or (.[0] | text) == "set") | .[2:][] | select(text != "."))) | text | tokens[0] // ""; changes_names)) as $dispatched |
 def stmt($s):
 def stmts($l): reduce $l[]? as $x (.; stmt($x));
 def apart(f): .env as $e | .fn as $fn | .fixed as $fixed | f | .env = $e | .fn = $fn | .fixed = $fixed;
@@ -133,37 +154,35 @@ def call($c):
   ($c.Args // []) as $a
   | if ($a | length) == 0 then inner($c.Assigns) | reduce $c.Assigns[]? as $x (.; assign($x))
     else inner([$a, $c.Assigns]) | record($a) | .env as $env
-      | ($a | unprefixed) as $a
-      | ($a[0] | if static then text else (value($env // {}) | if . != null and (.v | length) == 1 then .v[0] else "\u0001" end) end) as $cmd
+      | ($a | command_words($env // {})) as $a
+      | ($a[0] | if static then [text] elif any(.Parts[]; .Type == "ParamExp") and may_not_be_one_word($env // {}) then null else value($env // {}) | if . == null then null else .v end end) as $cmds
+      | (if ($cmds | length) == 1 then $cmds[0] else "\u0001" end) as $cmd
+      | (if .fn[$cmd] != null then "" else $cmd end) as $builtin
       | [$a[1:][] | {t: text, s: static}] as $r
       | ([$r[] | select(.s) | .t | names_or_names_glued_to_an_option[]] | unique) as $named
-      | if ($a | length) != ($c.Args | length) and ($cmd | startswith("-")) then
-          if ($a[0] | static) and ($cmd | test("^-p*[vV]")) then . else body_not_read end
-        elif $cmd == "exit" then .env = null
-        elif $cmd == "return" then if .depth == 0 then . else .returns += [.env] | .env = null end
-        elif $cmd | IN("break", "continue") then (if ($r | length) > 0 or (.loops == 0 and .depth > 0) then .lost = true else . end)
+      | if $builtin == "exit" then .env = null
+        elif $builtin == "return" then if .depth == 0 then . else .returns += [.env] | .env = null end
+        elif $builtin | IN("break", "continue") then (if ($r | length) > 0 or (.loops == 0 and .depth > 0) then .lost = true else . end)
           | if .loops == 0 then . else .breaks += [.env] | .env = null end
-        elif $cmd | IN("eval", "source", ".", "alias", "enable", "zmodload", "autoload", "emulate", "functions", "zparseopts") then wipe
-        elif $cmd == "unset" and any($r[].t; startswith("-") and contains("f")) then .lost = true
-        elif $cmd | IN("read", "mapfile", "readarray", "getopts", "unset", "vared", "let", "wait", "export", "readonly", "declare", "typeset", "local", "integer", "float") then
-          if all($r[]; .s or ($cmd | IN("wait"))) then forget($named) else wipe end
-        elif $cmd | IN("printf", "print") then
-          if ($r | length) == 0 then .
-          elif $r[0].s | not then
-            if ($a[1] | value($env)) as $v | $v != null and all($v.v[], $v.failed[]?; test("^[^-]")) or ($r[0].t | test("^[^-$\u0001]")) then . else wipe end
-          elif ($r[0].t // "") | startswith("-v") | not then .
+        elif $builtin | IN("eval", "source", ".", "alias", "enable", "zmodload", "autoload", "emulate", "functions", "zparseopts") then wipe
+        elif $builtin == "unset" and (any($r[].t; startswith("-") and contains("f")) or any($named[]; number_name)) then .lost = true
+        elif $builtin | IN("read", "mapfile", "readarray", "getopts", "unset", "vared", "let", "wait", "export", "readonly", "declare", "typeset", "local", "integer", "float") then
+          if all($r[]; .s or ($builtin | IN("wait"))) then forget($named) else wipe end
+        elif $builtin | IN("printf", "print") then
+          if $a[1] == null or ($a[1] | cannot_be_an_option($env // {})) then .
+          elif ($r[0].s | not) or ($a[1].Parts[0].Type == "Lit" and ($r[0].t | test("^[*?\\[{]"))) then wipe
+          elif any((if $builtin == "print" then $r[] else $r[0] end); .t | test("^-[A-Za-z]*v")) | not then .
           elif all($r[]; .s) then forget($named) else wipe end
-        elif $cmd == "trap" then
+        elif $builtin == "trap" then
           if ($r | length) < 2 or all($r[1:][]; .t | IN("EXIT", "0", "INT", "TERM", "HUP", "QUIT", "SIGINT", "SIGTERM", "SIGHUP", "SIGQUIT")) then . else .lost = true end
-        elif $cmd == "set" then forget([range(1; 10) | tostring])
-        elif $cmd == "shift" then forget([range(1; 10) | tostring])
-        elif .fn[$cmd] != null and (($a | length) != ($c.Args | length) or ([$defined[] | select(. == $cmd)] | length) > 1) then body_not_read
+        elif $builtin == "set" then forget([range(1; 10) | tostring])
+        elif $builtin == "shift" then forget([range(1; 10) | tostring])
+        elif .fn[$cmd] != null and (($a | length) != ($c.Args | length) or ([$defined[] | select(. == $cmd)] | length) > 1) then wipe | .lost = true
         elif .fn[$cmd] != null then
           if .env == null then .
-          elif .depth > 3 then body_skipped
-          else ([range(1; $a | length) | select(. as $i | $a[$i] | one_word($env) | not)] | first // 10) as $split
-            | .fn[$cmd] as $body | (reduce $c.Assigns[]? as $x (.; assign($x)) | .env) as $prefixed | (reduce range(1; 10) as $i ($prefixed; ($a[$i] // null) as $x
-              | (if $x == null or $i > $split or ($i == $split and $i + 1 < ($a | length)) then null else ($x | value($env)) end) as $v
+          elif .depth > 3 then wipe | if $used_in_function then .seen += [{at: -1, before: null, r: null}] else . end
+          else .fn[$cmd] as $body | (reduce $c.Assigns[]? as $x (.; assign($x)) | .env) as $prefixed | ([range(1; ($a | length) - 1) | select($a[.] | may_not_be_one_word($env))] | first // 10) as $unsure | (reduce range(1; 10) as $i ($prefixed; ($a[$i] // null) as $x
+              | (if $x == null or $i >= $unsure then null else ($x | value($env)) end) as $v
               | if $v == null or (all($v.v[]; safe) | not) then del(.[$i | tostring]) else .[$i | tostring] = ($v | {v, k: (if .k == "number" then "number" else "literal" end), e, failed, start: false}) end)) as $in
             | .loops as $loops | .locals as $locals | .depth += 1 | .loops = 0 | .locals = (reduce $c.Assigns[]? as $x ({}; .[$x.Name.Value] = $env[$x.Name.Value])) | .env = $in | joined_with_returns(stmt($body))
             | .depth -= 1 | .loops = $loops
@@ -171,10 +190,10 @@ def call($c):
                 else .env = join_env(.env; .env + {($l.key): $l.value}) end) | .locals = $locals
             | (if $defined_at_top | index($cmd) then . else .env = join_env($env; .env) end)
             | if .env == null then . else reduce range(1; 10) as $i (.; ($i | tostring) as $k | if $env[$k] == null then .env |= del(.[$k]) else .env[$k] = $env[$k] end) end end
+        elif ($cmds | length) > 1 then if any($cmds[]; changes_names or IN($defined[])) then wipe | .lost = true else . end
+        elif ($cmd | contains("\u0001")) and $dispatched then wipe | .lost = true
         elif $cmd | contains("\u0001") then
-          if any($a[0].Parts[] | (., .Parts[]?); .Type == "Lit" and (.Value | contains("/"))) then forget($named)
-          elif ($defined | length) > 0 or any($a[0].Parts[] | (., .Parts[]?); many_words or (.Type == "ParamExp" and .Param.Value == "*")) then body_not_read
-          elif ($a[0].Parts | length) == 1 then forget($named) else .lost = true end
+          if ($a[0].Parts | length) == 1 or any($a[0].Parts[] | (., .Parts[]?); .Type == "Lit" and (.Value | contains("/"))) then forget($named) else .lost = true end
         elif $cmd | test("^[^/]*[*?\\[{]") and . != "[" then .lost = true
         else . end end;
 
@@ -182,7 +201,7 @@ def declare($c): .env as $before |
   [$c.Args[]? | select(.Naked and .Name == null) | .Value | text] as $o
   | any($o[]; test("^[-+].*[^gxr+-]")) as $typed
   | inner($c.Args) | forget([$o[] | names_or_names_glued_to_an_option[]])
-  | if any($o[]; test("^[-+].*n")) or $c.Variant.Value == "nameref" then .lost = true else . end
+  | if any($o[]; test("^[-+].*n")) or $c.Variant.Value == "nameref" or any($c.Args[]?.Name.Value?; . != null and number_name) then .lost = true else . end
   | reduce ($c.Args[]? | select(.Name != null)) as $x (.;
       (if .depth > 0 and .env != null and ($c.Variant.Value | IN("export", "readonly") | not) then .env[$x.Name.Value] as $v | .locals |= (if has($x.Name.Value) and .[$x.Name.Value] != $v then .[$x.Name.Value] = null else .[$x.Name.Value] = $v end) else . end) |
       if $typed then put($x.Name.Value; null)
@@ -248,4 +267,4 @@ def cmd($c):
 | if ($uses | length) == 0 or any($uses[]; . as $u | any($seen[]; .at == $u) | not)
     or any($seen[].r; . == null or (.own | not) or (all(.failed[]?; harmless_if_empty) | not) or any(.v[]; . == "" or test("[\n\u0001]")))
   then empty
-  else ([$seen[].r.k] | unique | if length == 1 and .[0] != "number" then .[0] else "literal" end), (reduce $seen[].r.v as $v ([]; if any(.[]; . == $v) then . else . + [$v] end) | .[][]) end end
+  else ([$seen[].r.k] | unique | if any(. == "number") then "number" elif length == 1 then .[0] else "literal" end), (reduce $seen[].r.v as $v ([]; if any(.[]; . == $v) then . else . + [$v] end) | .[][]) end end

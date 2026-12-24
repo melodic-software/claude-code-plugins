@@ -80,6 +80,20 @@ done <<'EOF'
 2|an argument after a brace word|f() { rm -rf "$2"; }; f {a,/} /var/tmp/x
 0|an argument after a quoted unknown name|f() { rm -rf "$2"; }; f "$V" /var/tmp/x
 0|a function argument from mktemp|f() { rm -rf "$1"; }; D=$(mktemp -d); f $D
+2|a printf option held in a name|O=-v; T=/var/tmp/x; printf $O T /; rm -rf $T
+0|a printf format held in a name|F=%s; T=/var/tmp/x; printf $F T; rm -rf $T
+2|a wildcard that matches a system folder when mktemp fails|D=$(mktemp -d); rm -rf "$D"/lib*
+0|a wildcard that matches no system folder when mktemp fails|D=$(mktemp -d); rm -rf "$D"/out*
+2|a climb to a system folder when mktemp fails|D=$(mktemp -d); rm -rf "$D"/x/../etc
+2|a function called by a name from a loop|T=/var/tmp/x; a() { T=/; }; b() { :; }; for s in a b; do $s; done; rm -rf $T
+2|a function called through a wrapper|T=/var/tmp/x; run() { "$@"; }; a() { T=/; }; run a; rm -rf $T
+0|a program called through a wrapper|T=/var/tmp/x; run() { "$@"; }; run ls -l; rm -rf $T
+2|a read behind an option of command|T=/var/tmp/x; command -p read -r T; rm -rf $T
+0|a lookup with command -v|T=/var/tmp/x; command -v read; rm -rf $T
+2|a read behind an empty name|T=/var/tmp/x; X=; $X read T; rm -rf $T
+2|a function that calls itself with a parent folder|f() { rm -rf "$1"; f "$1/.."; }; f /var/tmp/a/b/c/d/e
+2|an argument moved by one that may be empty|f() { rm -rf "$2"; }; f $V /var/tmp/x /
+0|the second of two plain arguments|f() { rm -rf "$2"; }; f a /var/tmp/x
 0|a here-doc for bash|D=$(mktemp -d); bash <<'E'\ntrue\nE\nrm -r $D
 2|a here-doc run by eval|D=$(mktemp -d); eval "$(cat <<'E'\nD=/\nE\n)"\nrm -r $D
 2|a here-doc run by source|D=$(mktemp -d); source /dev/stdin <<'E'\nD=/\nE\nrm -r $D
