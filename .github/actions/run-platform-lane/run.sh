@@ -10,6 +10,7 @@ ASSEMBLED_ROOT=""
 if [[ "$DRY_RUN" != "1" && -f scripts/ensure-assembled-plugins.sh ]] &&
   bash scripts/ensure-assembled-plugins.sh --should-use; then
   ASSEMBLED_ROOT="$(bash scripts/ensure-assembled-plugins.sh --print-root)"
+  export PLUGIN_TEST_ASSEMBLED_ROOT="$ASSEMBLED_ROOT"
   bash scripts/ensure-assembled-plugins.sh --all >/dev/null
 fi
 

@@ -258,6 +258,17 @@ EOF
   rc_b=$?
   expect "remote-entry.sh rebuilds on new HEAD and handles parallel jobs cleanly" "0:ok-a:plugins|0:ok-b|yes" \
     "$rc_a:$(cat "$WORK/par-a.out")|$rc_b:$(cat "$WORK/par-b.out")|$([[ -f "$RF/.dist/remote-hooks/$rf_sha2/plugins/demo/lib/git-hooks/check-lib.sh" ]] && echo yes)"
+
+  mkdir -p "$WORK/outside/.git/info/lefthook-remotes" "$WORK/nogit-bin"
+  ln -s "$RF" "$WORK/outside/.git/info/lefthook-remotes/plugins"
+  cat >"$WORK/nogit-bin/git" <<'EOF'
+#!/bin/sh
+echo "UNEXPECTED_GIT_CALL" >&2
+exit 99
+EOF
+  chmod +x "$WORK/nogit-bin/git"
+  out="$(cd "$WORK/outside" && PATH="$WORK/nogit-bin:$PATH" "$DASH" "$WORK/outside/.git/info/lefthook-remotes/plugins/.lefthook/remote-entry.sh" pre-commit demo-remote-a "$WORK/outside/.git/info/lefthook-remotes/plugins/plugins/demo/git-hooks/a.sh" 2>&1)"
+  expect "remote-entry.sh lefthook-remotes cache hit runs with zero git spawns" "0:ok-a:plugins" "$?:$out"
 fi
 
 out="$(cd "$WORK/outside" && PATH="$SYS32:$WORK/good" "$DASH" "$WORK/probe/probe.sh" a b 2>&1)"

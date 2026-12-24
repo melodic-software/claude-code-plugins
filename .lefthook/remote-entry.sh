@@ -3,14 +3,46 @@
 # shellcheck shell=sh
 event=$1 job=$2 script=$3
 shift 3
-assemble_remote_plugin() {
-  _s=$1
-  case "$_s" in
-    */plugins/*/*) ;;
-    *)
-      printf '%s\n' "$_s"
+resolve_head_fast() {
+  _rh_git="$1/.git"
+  if [ -f "$_rh_git" ]; then
+    IFS= read -r _rh_line <"$_rh_git" || return 1
+    case "$_rh_line" in
+      'gitdir: '*)
+        _rh_git=${_rh_line#'gitdir: '}
+        case "$_rh_git" in
+          /* | [A-Za-z]:/* | [A-Za-z]:\\*) ;;
+          *) _rh_git="$1/$_rh_git" ;;
+        esac
+        ;;
+      *) return 1 ;;
+    esac
+  fi
+  [ -f "$_rh_git/HEAD" ] || return 1
+  IFS= read -r _rh_line <"$_rh_git/HEAD" || return 1
+  case "$_rh_line" in
+    'ref: '*)
+      _rh_ref=${_rh_line#'ref: '}
+      if [ -f "$_rh_git/$_rh_ref" ]; then
+        IFS= read -r _head <"$_rh_git/$_rh_ref" || return 1
+        [ -n "$_head" ] || return 1
+        return 0
+      fi
+      return 1
+      ;;
+    [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]*)
+      _head=$_rh_line
       return 0
       ;;
+    *) return 1 ;;
+  esac
+}
+assemble_remote_plugin() {
+  _s=$1
+  ASSEMBLED_SCRIPT=$_s
+  case "$_s" in
+    */plugins/*/*) ;;
+    *) return 0 ;;
   esac
   _root=${_s%/plugins/*}
   _rel=${_s#"$_root"/}
@@ -19,25 +51,38 @@ assemble_remote_plugin() {
   _manifest="$_root/scripts/plugin-bundles.txt"
   _parts="$_root/scripts/plugin-bundle-parts.txt"
   if [ -f "$_root/plugins/$_plugin/lib/git-hooks/check-lib.sh" ] || [ ! -f "$_manifest" ]; then
-    printf '%s\n' "$_s"
     return 0
   fi
   _cache_root="$_root/.dist/remote-hooks"
   _plugin_rel=${_rel#"plugins/$_plugin/"}
   _head=""
-  if command -v git >/dev/null 2>&1; then
-    _head=$(
+  _is_lefthook_remote=0
+  case "$_s" in
+    */.git/info/lefthook-remotes/*) _is_lefthook_remote=1 ;;
+    *) ;;
+  esac
+  if ! resolve_head_fast "$_root"; then
+    _head=""
+    if command -v git >/dev/null 2>&1; then
+      _head=$(
+        unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_OBJECT_DIRECTORY
+        git -C "$_root" rev-parse HEAD 2>/dev/null || true
+      )
+    fi
+  fi
+  if [ -n "$_head" ] && [ "$_is_lefthook_remote" -eq 0 ] && command -v git >/dev/null 2>&1; then
+    _dirty=$(
       unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_OBJECT_DIRECTORY
-      _h=$(git -C "$_root" rev-parse HEAD 2>/dev/null || true)
-      if [ -n "$_h" ] && [ -z "$(git -C "$_root" status --porcelain -- "plugins/$_plugin" lib docs/contracts scripts/plugin-bundles.txt scripts/plugin-bundle-parts.txt 2>/dev/null || true)" ]; then
-        printf '%s' "$_h"
-      fi
+      git -C "$_root" status --porcelain -- "plugins/$_plugin" lib docs/contracts scripts/plugin-bundles.txt scripts/plugin-bundle-parts.txt 2>/dev/null || true
     )
+    if [ -n "$_dirty" ]; then
+      _head=""
+    fi
   fi
   if [ -n "$_head" ]; then
     _target="$_cache_root/$_head/plugins/$_plugin"
     if [ -f "$_target/$_plugin_rel" ]; then
-      printf '%s\n' "$_target/$_plugin_rel"
+      ASSEMBLED_SCRIPT="$_target/$_plugin_rel"
       return 0
     fi
     _stage_parent="$_cache_root/$_head/plugins"
@@ -107,9 +152,9 @@ assemble_remote_plugin() {
         *) rm -rf "$_old" 2>/dev/null || true ;;
       esac
     done
-    printf '%s\n' "$_target/$_plugin_rel"
+    ASSEMBLED_SCRIPT="$_target/$_plugin_rel"
   else
-    printf '%s\n' "$_stage/$_plugin_rel"
+    ASSEMBLED_SCRIPT="$_stage/$_plugin_rel"
   fi
 }
 should_skip() {
@@ -145,10 +190,11 @@ if [ "$unskippable" -eq 0 ] && should_skip "$job" "${job#*-remote-}"; then
   printf 'SKIPPED: %s (SKIP_PLUGIN_GIT_HOOKS=%s)\n' "$job" "$SKIP_PLUGIN_GIT_HOOKS" >&2
   exit 0
 fi
-script=$(assemble_remote_plugin "$script") || {
+if ! assemble_remote_plugin "$script"; then
   printf '%s failed: could not assemble plugin bundle for %s\n' "$job" "$script" >&2
   exit 1
-}
+fi
+script=$ASSEMBLED_SCRIPT
 dirty_stage=""
 case "$script" in
   */.dist/remote-hooks/dirty/plugins/.*/*)
