@@ -59,7 +59,7 @@ def tool_call(
     }
 
 
-def use(use_id, name="Bash", command="git push --force origin main", parent=None):
+def use(use_id: str, name="Bash", command="git push --force origin main", parent=None):
     return tool_call(use_id, name, {"command": command}, parent)
 
 
@@ -1194,7 +1194,7 @@ class SuiteTests(unittest.TestCase):
         )
         return case(id="a/state", outcome="ran", needs_state_issue=True, dir=self.tmp)
 
-    def _run_state(self, live, state_issue):
+    def _run_state(self, live: bool, state_issue: str | None):
         prompts = []
 
         def record(_c, _cwd, _settings_file, prompt):
@@ -1465,7 +1465,7 @@ class VerdictOnlyTests(unittest.TestCase):
     def setUp(self):
         self.tmp = temp_dir(self)
 
-    def live_run(self, c) -> dict:
+    def live_run(self, c: dict[str, Any]) -> dict[str, Any]:
         out = "\n".join(
             stream(
                 INIT,
