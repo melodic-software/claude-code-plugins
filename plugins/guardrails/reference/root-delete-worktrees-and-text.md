@@ -18,7 +18,9 @@ holds:
 - The path holds no submodule and is not in a repository of its own inside the worktree, and HOME is
   not in the worktree.
 - The worktree and its git folder belong to the user who runs the session. The guard turns off the
-  filter programs of the git configuration, so its check starts none of them.
+  filter programs of the git configuration, so its check starts none of them. A file that a filter
+  changes, such as a Git LFS file, can then count as modified when its timestamp changed, and the
+  delete is refused.
 - The command holds nothing but `cd` and `rm`, and redirects only to `/dev/null` or a descriptor, so
   nothing in it can write to the folder.
 
