@@ -20,16 +20,18 @@ bad() {
   fails=$((fails + 1))
 }
 
-scan_rows="$scratch/scan-rows"
-"$node" --input-type=module - "$here/convention-home.fixtures.mjs" >"$scan_rows" <<'NODE'
+fixture_rows() {
+  "$node" --input-type=module - "$here/convention-home.fixtures.mjs" "$@" <<'NODE'
 import { pathToFileURL } from "node:url";
-const { SCAN_CASES } = await import(pathToFileURL(process.argv[2]).href);
-const out = [];
-for (const c of SCAN_CASES) {
-  out.push(c.name, c.text, String(c.exitCode), c.home ?? "");
-}
-process.stdout.write(out.map((f) => `${f}\0`).join(""));
+const [file, table, ...fields] = process.argv.slice(2);
+const cases = (await import(pathToFileURL(file).href))[table];
+const text = (value) => (typeof value === "boolean" ? String(Number(value)) : String(value ?? ""));
+process.stdout.write(cases.flatMap((c) => fields.map((field) => `${text(c[field])}\0`)).join(""));
 NODE
+}
+
+scan_rows="$scratch/scan-rows"
+fixture_rows SCAN_CASES name text exitCode home >"$scan_rows"
 
 scan_count=0
 while IFS= read -r -d '' name && IFS= read -r -d '' text && IFS= read -r -d '' want_rc && IFS= read -r -d '' want_home; do
@@ -46,15 +48,7 @@ done <"$scan_rows"
 ((scan_count > 0)) || bad "scan fixture table" "no cases read"
 
 shim_rows="$scratch/shim-rows"
-"$node" --input-type=module - "$here/convention-home.fixtures.mjs" >"$shim_rows" <<'NODE'
-import { pathToFileURL } from "node:url";
-const { SHIM_CASES } = await import(pathToFileURL(process.argv[2]).href);
-const out = [];
-for (const c of SHIM_CASES) {
-  out.push(c.name, c.text, c.isShim ? "1" : "0");
-}
-process.stdout.write(out.map((f) => `${f}\0`).join(""));
-NODE
+fixture_rows SHIM_CASES name text isShim >"$shim_rows"
 
 shim_count=0
 while IFS= read -r -d '' name && IFS= read -r -d '' text && IFS= read -r -d '' want_shim; do
