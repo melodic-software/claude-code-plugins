@@ -550,7 +550,7 @@ def capture_scene(
         shutil.rmtree(served, ignore_errors=True)
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("scene", help="self-contained scene HTML")
     parser.add_argument(

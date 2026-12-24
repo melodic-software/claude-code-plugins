@@ -154,7 +154,7 @@ class SessionCase(unittest.TestCase):
             validate_writes=True,
         )
 
-    def join(self, name, **body):
+    def join(self, name: str, **body: Any) -> tuple[str, str]:
         self.clock.tick()
         out = self.s.join(
             None, {"name": name, "device": "computer", "key": self.key(), **body}
@@ -164,7 +164,7 @@ class SessionCase(unittest.TestCase):
     def key(self):
         return self.s.state["session"]["guestKey"]
 
-    def people(self, *names):
+    def people(self, *names: str) -> list[str]:
         return [self.join(n)[0] for n in names]
 
     def apply(self, *ops):
