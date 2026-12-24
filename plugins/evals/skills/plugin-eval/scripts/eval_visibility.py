@@ -1,29 +1,16 @@
 from __future__ import annotations
 
 import functools
-import importlib.util
 import os
 import re
-import sys
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-HERE = Path(__file__).resolve().parent
+import no_run_text
+import select_mapping
+import suite_refs
 
-
-def _load_module(name, path):
-    if name in sys.modules:
-        return sys.modules[name]
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-select_mapping = _load_module("evals_select_mapping", str(HERE / "select_mapping.py"))
-suite_refs = select_mapping.suite_refs
-no_run_text = select_mapping.no_run_text
 _norm_path = suite_refs.norm_path
 
 WILD_PATH_RE = re.compile(r"[*?[$`{]")
@@ -38,7 +25,7 @@ TEXT_TOOL_RE = re.compile(r"\b(?:awk|gawk|mawk|sed|grep|jq)\b(?:[^;&|()`$]|\$(?!
 
 def _code_lines(text):
     lines = text.splitlines()
-    inside = no_run_text._string_block_lines(".sh", text)
+    inside = no_run_text.string_block_lines(".sh", text)
     if inside is None or suite_refs.runs_strings(lines, inside):
         return list(lines)
     out, quote = [], None
@@ -114,13 +101,13 @@ def _covers(ref, target):
     return target.startswith(prefix + os.sep)
 
 
-def deleted_lines(repo_root, merge_base, rel_path):
-    done = select_mapping._git(
+def deleted_lines(repo_root: str, merge_base: str, rel_path: str) -> list[str] | None:
+    done = select_mapping.run_git(
         repo_root, "diff", "-U0", merge_base, "HEAD", "--", rel_path
     )
     if done.returncode != 0:
         return None
-    hunks = no_run_text._raw_hunks(done.stdout)
+    hunks = no_run_text.raw_hunks(done.stdout)
     return None if hunks is None else [line for _, old, _ in hunks for line in old]
 
 
@@ -130,7 +117,7 @@ def _comment_reader_texts(eval_norm, files):
         for filename in filenames:
             if Path(filename).suffix.lower() in select_mapping.SCRIPT_EXTENSIONS:
                 yield (
-                    select_mapping._read_text_safe(str(Path(dirpath) / filename)) or ""
+                    select_mapping.read_text_safe(str(Path(dirpath) / filename)) or ""
                 )
     for text, _ in files:
         yield text or ""
@@ -162,7 +149,7 @@ def _reads_deleted_comment(texts, deleted):
 
 @functools.lru_cache(maxsize=1024)
 def _case_files(case, eval_norm):
-    return select_mapping._case_suite_files(case, eval_norm, visibility=True)
+    return select_mapping.case_suite_files(case, eval_norm, visibility=True)
 
 
 def _case_yaml_hidden(target, cases, eval_norm, deleted):
@@ -226,7 +213,13 @@ def _file_hides_target(
     return True, run
 
 
-def hidden_from_agent(eval_abs, target_abs, cases, owning_case=None, deleted=()):
+def hidden_from_agent(
+    eval_abs: str,
+    target_abs: str,
+    cases: list[Any],
+    owning_case: Any = None,
+    deleted: Sequence[str] | None = (),
+) -> bool:
     target = _norm_path(target_abs)
     eval_norm = _norm_path(eval_abs)
     if owning_case is not None and target == _norm_path(
@@ -235,7 +228,7 @@ def hidden_from_agent(eval_abs, target_abs, cases, owning_case=None, deleted=())
         return _case_yaml_hidden(target, cases, eval_norm, deleted)
     if Path(target).suffix.lower() not in select_mapping.HIDDEN_SCRIPT_EXTS:
         return False
-    own_text = select_mapping._read_text_safe(target)
+    own_text = select_mapping.read_text_safe(target)
     if not own_text or _reads_own_source(target, own_text):
         return False
     name_re = _name_re(Path(target).name)
