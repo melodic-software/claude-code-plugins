@@ -79,7 +79,7 @@ export function markdownText(/** @type {string} */ text) {
   return text.replace(/\s+/g, " ").trim().replace(/[\\`*_{}[\]()<>#+\-.!|~&]/g, "\\$&");
 }
 
-/** @param {string} inner */
+/** @param {string} inner @param {string} outer */
 function isSameOrInside(inner, outer) {
   const rel = path.relative(outer, inner);
   return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));

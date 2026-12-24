@@ -234,7 +234,7 @@ function preflightResult({
 export async function preflightVideo(url, deps = {}, { timeRange = null } = {}) {
   const { spawn = spawnAsync, env = process.env } = deps;
 
-  /** @param {string} note */
+  /** @param {string} note @param {string} reason @returns {PreflightResult} */
   const rejectInvalid = (note, reason) =>
     preflightResult({
       url,

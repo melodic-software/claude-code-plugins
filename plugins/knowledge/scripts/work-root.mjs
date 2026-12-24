@@ -10,12 +10,6 @@ import { insideGitEntry } from "./repo-visibility.mjs";
 const ENV_REF = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}|%([A-Za-z_][A-Za-z0-9_]*)%/g;
 const UNSUBSTITUTED = /^\$\{user_config\.[A-Za-z0-9_]+\}$/;
 
-/**
- * @param {string} value
- * @param {NodeJS.ProcessEnv} env
- * @param {string} homedir
- * @returns {string}
- */
 export function expandPathValue(value, env, homedir) {
   let expanded = value;
   let sawForm = false;
@@ -49,11 +43,6 @@ function sessionGitEnv(env) {
   return Object.fromEntries(Object.entries(env).filter(([name]) => !dropped.test(name.toUpperCase())));
 }
 
-/**
- * @param {string} [cwd]
- * @param {NodeJS.ProcessEnv} [env]
- * @returns {string}
- */
 export function sessionRoot(cwd = process.cwd(), env = process.env) {
   const dir = path.resolve(cwd);
   let top = "";
@@ -82,14 +71,6 @@ export function sessionRoot(cwd = process.cwd(), env = process.env) {
   throw new Error(`git could not read the repository holding \`${dir}\`: ${detail}`);
 }
 
-/**
- * @param {object} [options]
- * @param {string} [options.libraryDir]
- * @param {string} [options.cwd]
- * @param {NodeJS.ProcessEnv} [options.env]
- * @param {string} [options.homedir]
- * @returns {string}
- */
 export function workRoot({ libraryDir, cwd = process.cwd(), env = process.env, homedir = os.homedir() } = {}) {
   const value = libraryDir?.trim() ?? "";
   if (!value || value === "." || UNSUBSTITUTED.test(value)) return sessionRoot(cwd, env);
@@ -101,10 +82,6 @@ export function workRoot({ libraryDir, cwd = process.cwd(), env = process.env, h
   return path.resolve(sessionRoot(cwd, env), expanded);
 }
 
-/**
- * @param {string} root
- * @returns {string}
- */
 export function progressKey(root) {
   const slug = path
     .basename(root)

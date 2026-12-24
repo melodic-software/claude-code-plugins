@@ -66,8 +66,27 @@ node "<skill-dir>/extraction/run.mjs" --data-dir "<plugin-data>" watch/relayout-
 ```
 
 Run it before `close` to keep the media: `close` removes the temp session, so on a closed slice
-the media is gone and only `--no-media` works. Its header comment documents the target layout and the exit codes. Any other layout is yours
+the media is gone and only `--no-media` works. Any other layout is yours
 to fork in your own automation; this skill's contract is root relocation plus that one layout.
+
+The target layout:
+
+- `transcript/`: transcript text and the served caption tracks.
+- `metadata/`: trimmed info JSON, harvested links and repo analysis, deck inventory, companion
+  sources, `decks/` and `attachments/`.
+- `frames/`: the frame logs, with every extracted frame plus `frame-times.json` in `all/` and the
+  promoted key frames in `key/`.
+- `media/<id>.<ext>`: the video.
+- `analysis/`: `RESEARCH.md`, `research/`, `recommendations/` and `companion-digest/`.
+- `README.md`: provenance, written when the target has none.
+
+`--no-media` leaves out the media, `frames/all/`, the caption tracks and the info JSON. `--replace`
+replaces an existing target and keeps its README. A `<target-dir>.relayout-backup` left by an
+interrupted replace holds the old target and blocks every run: restore it to the target path or
+remove it first.
+
+Exit codes: 0, written and every slice-internal path resolves; 1, refused, failed or unresolved
+paths (listed on stderr, target left untouched); 2, usage.
 
 ### Known limits of the re-layout
 

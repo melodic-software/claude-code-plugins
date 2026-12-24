@@ -478,19 +478,19 @@ export async function acquireXMedia(url, context) {
   }
   const { statusId } = parts;
 
-  /** @param {string} message */
+  /** @param {string} message @returns {AcquireOutcome} */
   const failX = (message) =>
     /** @type {AcquireOutcome} */ (
       fail(message, "acquire-x-media", { label: statusId }, Date.now() - started)
     );
 
-  /** @param {ReturnType<typeof createAcquisitionEnvelope>} envelope */
+  /** @param {ReturnType<typeof createAcquisitionEnvelope>} envelope @returns {AcquireOutcome} */
   const okX = (envelope) =>
     /** @type {AcquireOutcome} */ (
       ok(envelope, "acquire-x-media", { label: statusId }, Date.now() - started)
     );
 
-  /** @param {SyndicationDegradation} degradation */
+  /** @param {SyndicationDegradation} degradation @returns {AcquireOutcome} */
   const failDegraded = (degradation) =>
     failX(
       `${X_DEGRADED_ACQUISITION_PREFIX} (rate-limited syndication fallback is a partial response, retry later): ${JSON.stringify(degradation)}`,
