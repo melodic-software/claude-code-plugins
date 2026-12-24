@@ -227,6 +227,8 @@ run_case "gh options before and after pr" 'npm test; gh -R o/r pr -R o/r create'
 run_case "semicolon carried through git add with a value option" 'npm test; git --work-tree /w add -A && git push' 2
 run_case "git.exe is git" 'npm test; git.exe push' 2 PowerShell
 
+run_case "only the .exe suffix is dropped from git" 'npm test; git.cmd push' 0 PowerShell
+run_case "a control word is not a launcher" 'npm test; if git push; then echo ok; fi' 0
 run_case "kill switch false disables the guard" 'npm test; git push' 0 Bash \
   CLAUDE_PLUGIN_OPTION_BLOCK_SEMICOLON_CHAIN_ENABLED=false
 

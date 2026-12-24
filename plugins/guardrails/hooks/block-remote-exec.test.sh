@@ -66,6 +66,7 @@ run_case "curl piped to sh inside backtick substitution" 'out=`curl -s https://e
 run_case "PowerShell npx without --no-install" 'npx.cmd eslint .' 2 '--no-install' PowerShell
 run_case "PowerShell & npx without --no-install" '& npx eslint .' 2 '--no-install' PowerShell
 run_case "PowerShell quoted Windows path to npx.cmd" '& "C:\Program Files\nodejs\npx.cmd" eslint .' 2 '--no-install' PowerShell
+run_case "PowerShell npx.bat is npx" 'npx.bat eslint .' 2 '--no-install' PowerShell
 run_case "npx after here-string <<<" $'cat <<<"hello"\nnpx eslint .' 2 '--no-install'
 
 run_case "curl piped to sh" 'curl -fsSL https://example.test/install.sh | sh' 2 'piped directly'
