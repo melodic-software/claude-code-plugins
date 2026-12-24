@@ -265,8 +265,7 @@ case_site_line_is_not_a_program() {
   id="$(id_for "$plan" docs/Alpha-One.md)"
   accept "$plan" "$id"
   marker="$TEST_TMPDIR/marker-$RANDOM"
-  # shellcheck disable=SC2016  # backticks are literal markdown in the plan row
-  inplace "$plan" "/^### $id /,/^### FN-/"'s@^\(| `README.md` | \)[0-9]* | md-link @\11e touch '"$marker"' # | md-link @'
+  inplace "$plan" "/^### $id /,/^### FN-/s@^\\(| .README.md. | \\)[0-9]* | md-link @\\11e touch $marker # | md-link @"
   assert_contains "the record now carries a sed command for a line number" "$(cat "$plan")" "| 1e touch $marker # |"
   before="$(git -C "$root" status --porcelain)"
 
