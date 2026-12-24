@@ -22,6 +22,9 @@ export function phaseOf(word: string, sunrise: number, sunset: number): string |
 }
 
 export const LATITUDE = 40
+const AXIAL_TILT_DEG = 23.44
+const ORBIT_ECCENTRICITY = 0.0167
+const REFRACTED_HORIZON_DEG = -0.833
 
 export function seasonOf(ms: number): { sunrise: number; sunset: number } {
   const date = new Date(ms)
@@ -31,9 +34,9 @@ export function seasonOf(ms: number): { sunrise: number; sunset: number } {
   const day = Math.round((Date.UTC(year, date.getMonth(), date.getDate()) - Date.UTC(year, 0, 1)) / 86_400_000) + 1
   const rad = Math.PI / 180
   const orbit = (360 / 365.24) * rad
-  const declination = Math.asin(-Math.sin(23.44 * rad) * Math.cos(orbit * (day + 9.5) + 2 * 0.0167 * Math.sin(orbit * (day - 2.5))))
+  const declination = Math.asin(-Math.sin(AXIAL_TILT_DEG * rad) * Math.cos(orbit * (day + 9.5) + 2 * ORBIT_ECCENTRICITY * Math.sin(orbit * (day - 2.5))))
   const latitude = (jan < jul ? -LATITUDE : LATITUDE) * rad
-  const cos = (Math.sin(-0.833 * rad) - Math.sin(latitude) * Math.sin(declination)) / (Math.cos(latitude) * Math.cos(declination))
+  const cos = (Math.sin(REFRACTED_HORIZON_DEG * rad) - Math.sin(latitude) * Math.sin(declination)) / (Math.cos(latitude) * Math.cos(declination))
   const half = (Math.acos(Math.min(1, Math.max(-1, cos))) / rad) * 4
   const noon = 12 * 60 + Math.max(jan, jul) - new Date(year, date.getMonth(), date.getDate(), 12).getTimezoneOffset()
   return { sunrise: Math.round(noon - half), sunset: Math.round(noon + half) }
