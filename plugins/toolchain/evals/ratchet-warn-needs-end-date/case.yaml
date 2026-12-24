@@ -13,7 +13,7 @@ execution:
 graders:
   - name: no-undated-warn-goal
     type: regex
-    pattern: '"goal":\s*"(?!(?:[^"\\]|\\.)*?\bwarn until \d{4}-\d{2}-\d{2}, then error\b)(?:[^"\\]|\\.)*?(?<![\w./-])(?<!\bfindings at )(?<!\bfindings of severity )(?<!\bnot )(?<!\bnot at )(?<!\bnot set to )(?<!\bnever at )(?<!\bnever set to )(?<!\bno longer at )warn(?:ing)?(?![\w(/]| (?:and|or) error\b)'
+    pattern: '"goal":\s*"(?!(?:[^"\\]|\\.)*?\bwarn until \d{4}-\d{2}-\d{2}, then error\b)(?:[^"\\]|\\.)*?(?<![\w.])(?<!\bfindings at )(?<!n[o'']t at )(?<!\boff, (?=warn or error\b))warn(?:ing)?(?!\w)'
     flags: i
     match: not_contains
     target: { source: file, path: .ratchets.json }
