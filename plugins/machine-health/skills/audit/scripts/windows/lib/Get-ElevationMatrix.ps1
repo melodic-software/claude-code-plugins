@@ -35,7 +35,7 @@ function Get-ElevationMatrix {
             Feature       = 'SMART disk reliability counters (temp / wear)'
             CheckId       = 'disk-space'
             AdminRequired = $true
-            Fields        = @('temp_c', 'wear_pct', 'read_errors', 'write_errors')
+            Fields        = @('temperature_c', 'wear_pct', 'read_errors_total', 'write_errors_total')
             Reason        = 'Get-StorageReliabilityCounter requires admin on most drives.'
         }
         [pscustomobject]@{
