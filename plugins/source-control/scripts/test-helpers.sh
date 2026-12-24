@@ -96,6 +96,13 @@ mkrepo() {
   printf '%s' "$repo"
 }
 
+mkinputs() {
+  mkdir -p "$1"
+  printf '%s' "\${user_config.worktree_root}" >"$1/worktree-root"
+  printf '%s' "$2" >"$1/data-root"
+}
+dir_state() { [[ -e "$1" ]] && echo present || echo absent; }
+
 pass() {
   CASE_NUM=$((CASE_NUM + 1))
   printf 'PASS: [%d] %s\n' "$CASE_NUM" "$1"

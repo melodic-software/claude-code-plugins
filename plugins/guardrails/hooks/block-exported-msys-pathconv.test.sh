@@ -32,9 +32,7 @@ run_posix_host "Linux host: exported suppressor allowed" 'export MSYS_NO_PATHCON
 run_posix_host "Linux host: ordinary command allowed" 'echo hello'
 
 HIDE_JQ="$TEST_TMPDIR/hide-jq.sh"
-printf '%s\n' \
-  'command() { local a; for a in "$@"; do [[ "$a" == jq ]] && return 1; done; builtin command "$@"; }' \
-  'jq() { return 127; }' >"$HIDE_JQ"
+write_hide_jq "$HIDE_JQ"
 rc=0
 env OSTYPE=linux-gnu BASH_ENV="$HIDE_JQ" bash "$HOOK" <<<"$(command_json 'git status')" \
 >"$TEST_TMPDIR/nojq.out" 2>"$TEST_TMPDIR/nojq.err" || rc=$?
@@ -174,16 +172,7 @@ assert_exit "empty stdin is a skip, not a block" 0 "$rc"
 expect "payload with no command is a skip" 0 --hook "$HOOK" \
   --payload '{"tool_name":"Bash","tool_input":{}}' -- OSTYPE=msys
 
-guard_invoke --hook "$HOOK" --payload '{"tool_name":"Bash","tool_input":"git status"}' -- OSTYPE=msys
-assert_exit "a payload whose fields jq cannot read fails closed" 2 "$GUARD_RC"
-assert_eq "unreadable fields: the refusal says why" \
-  "BLOCKED: the hook payload could not be parsed." "$GUARD_ERR"
-assert_eq "unreadable fields: nothing on stdout" "" "$GUARD_OUT"
-guard_invoke --hook "$HOOK" --payload "$(jq -n '{tool_name:"Bash",tool_input:{command:"ls\u0000 -la"}}')" -- OSTYPE=msys
-assert_exit "a NUL byte in a harmless command fails closed" 2 "$GUARD_RC"
-assert_eq "NUL byte: the refusal says why" \
-  "BLOCKED: the payload carries a NUL byte. Reissue the call without it." "$GUARD_ERR"
-assert_eq "NUL byte: nothing on stdout" "" "$GUARD_OUT"
+assert_payload_refusals '{"tool_name":"Bash","tool_input":"git status"}' --hook "$HOOK" -- OSTYPE=msys
 
 expect "kill switch disables the guard" 0 --hook "$HOOK" --command 'export MSYS_NO_PATHCONV=1; git status' \
   -- OSTYPE=msys CLAUDE_PLUGIN_OPTION_BLOCK_EXPORTED_MSYS_PATHCONV_ENABLED=false

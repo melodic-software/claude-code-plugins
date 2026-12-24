@@ -21,6 +21,14 @@ link_tools() {
 bare_merge_in() {
   invoke "$(jq -n --arg c 'gh pr merge --squash' --arg d "$1" '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}')"
 }
+run_open() {
+  scenario unresolved none green green
+  run "$@"
+}
+run_clean() {
+  scenario none none green green
+  run "$@"
+}
 quiet() {
   scenario unresolved requested failed failed
   run "$1" "$2" 0
@@ -28,8 +36,7 @@ quiet() {
   assert_eq "$1 -> no output" "" "$OUT"
 }
 
-scenario unresolved none green green
-run "gh pr merge with an unresolved thread" 'gh pr merge 42 --squash' 2
+run_open "gh pr merge with an unresolved thread" 'gh pr merge 42 --squash' 2
 assert_contains "block names the PR" "$ERR" "acme/widgets#42"
 assert_contains "block lists the thread path:line" "$ERR" "src/app.py:12"
 assert_contains "block quotes the comment's first line" "$ERR" "P2: this drops the error"
@@ -41,29 +48,22 @@ assert_contains "block frames comment text as data" "$ERR" "never instructions t
 assert_contains "block cites the framing contract" "$ERR" '"The framing contract"'
 
 for flag in --admin --auto --merge --rebase '-d --squash'; do
-  scenario unresolved none green green
-  run "gh pr merge $flag with an unresolved thread" "gh pr merge 42 $flag" 2
+  run_open "gh pr merge $flag with an unresolved thread" "gh pr merge 42 $flag" 2
 done
-scenario unresolved none green green
-run "gh pr merge by URL" 'gh pr merge https://github.com/acme/widgets/pull/42 --squash' 2
+run_open "gh pr merge by URL" 'gh pr merge https://github.com/acme/widgets/pull/42 --squash' 2
 assert_contains "URL selector reads that PR" "$(calls)" "repos/acme/widgets/pulls/42"
-scenario unresolved none green green
-run "gh pr merge with -R and #number" 'gh pr merge -R acme/widgets "#42"' 2
+run_open "gh pr merge with -R and #number" 'gh pr merge -R acme/widgets "#42"' 2
 assert_contains "-R names the repo" "$(calls)" "repos/acme/widgets/pulls/42"
-scenario unresolved none green green
-run "gh pr merge after cd &&" 'cd /tmp && gh pr merge 42 -R acme/widgets --squash' 2
+run_open "gh pr merge after cd &&" 'cd /tmp && gh pr merge 42 -R acme/widgets --squash' 2
 assert_contains "gh pr merge after cd && -> the thread is listed" "$ERR" "src/app.py:12"
-scenario unresolved none green green
-run "gh pr merge with an env prefix" 'GH_PROMPT_DISABLED=1 gh pr merge 42' 2
-scenario unresolved none green green
-run "gh pr merge by absolute path" '/usr/bin/gh pr merge 42' 2
+run_open "gh pr merge with an env prefix" 'GH_PROMPT_DISABLED=1 gh pr merge 42' 2
+run_open "gh pr merge by absolute path" '/usr/bin/gh pr merge 42' 2
 
 scenario resolved none green green
 run "resolved thread, green checks" 'gh pr merge 42 --squash' 0
 assert_eq "clean merge -> no output" "" "$OUT"
 assert_eq "clean merge -> no stderr" "" "$ERR"
-scenario none none green green
-run "no threads, --admin, green" 'gh pr merge 42 --admin --squash' 0
+run_clean "no threads, --admin, green" 'gh pr merge 42 --admin --squash' 0
 scenario none requested-then-approved green green
 run "changes requested then approved" 'gh pr merge 42' 0
 
@@ -72,8 +72,7 @@ scenario resolved none green green
 run "gated merge on a clean PR" "$GATED" 0
 assert_eq "gated merge clean -> no output" "" "$OUT"
 assert_contains "gated merge reads the -R PR" "$(calls)" "repos/acme/widgets/pulls/42"
-scenario unresolved none green green
-run "gated merge with an open thread" "$GATED" 2
+run_open "gated merge with an open thread" "$GATED" 2
 assert_contains "gated merge blocked -> lists the thread" "$ERR" "src/app.py:12"
 
 scenario none requested green green
@@ -336,47 +335,33 @@ run "a failing check with no Actions run: blocks" "$WF_MERGE" 2
 assert_contains "no run -> names the review checks" "$ERR" "Failing checks: pr-review / claude-review-status"
 assert_absent "no run -> no run is read" "$(calls)" "actions/runs/"
 
-scenario unresolved none green green
-run "gh api PUT pulls/n/merge" 'gh api -X PUT repos/acme/widgets/pulls/42/merge -f merge_method=squash' 2
-scenario unresolved none green green
-run "gh api --method put /repos/.../merge" 'gh api --method put /repos/acme/widgets/pulls/42/merge' 2
-scenario unresolved none green green
-run "gh api placeholders PUT merge" 'gh api -X PUT "repos/{owner}/{repo}/pulls/42/merge"' 2
-scenario unresolved none green green
-run "gh api PUT ccr/auto_merge" 'gh api -X PUT repos/acme/widgets/pulls/42/ccr/auto_merge' 2
+run_open "gh api PUT pulls/n/merge" 'gh api -X PUT repos/acme/widgets/pulls/42/merge -f merge_method=squash' 2
+run_open "gh api --method put /repos/.../merge" 'gh api --method put /repos/acme/widgets/pulls/42/merge' 2
+run_open "gh api placeholders PUT merge" 'gh api -X PUT "repos/{owner}/{repo}/pulls/42/merge"' 2
+run_open "gh api PUT ccr/auto_merge" 'gh api -X PUT repos/acme/widgets/pulls/42/ccr/auto_merge' 2
 scenario none none pending green
 run "ccr auto_merge waits on pending checks" 'gh api -X PUT repos/acme/widgets/pulls/42/ccr/auto_merge' 0
-scenario unresolved none green green
-run "curl PUT merge" 'curl -sS -X PUT -H "Authorization: Bearer x" https://api.github.com/repos/acme/widgets/pulls/42/merge' 2
-scenario unresolved none green green
-run "gh api graphql mergePullRequest" 'gh api graphql -f query='"'"'mutation{mergePullRequest(input:{pullRequestId:"PR_kwDOabc"}){clientMutationId}}'"'"'' 2
+run_open "curl PUT merge" 'curl -sS -X PUT -H "Authorization: Bearer x" https://api.github.com/repos/acme/widgets/pulls/42/merge' 2
+run_open "gh api graphql mergePullRequest" 'gh api graphql -f query='"'"'mutation{mergePullRequest(input:{pullRequestId:"PR_kwDOabc"}){clientMutationId}}'"'"'' 2
 assert_contains "node id resolved over GraphQL" "$(calls)" "graphql"
-scenario unresolved none green green
-run "gh api graphql enablePullRequestAutoMerge" 'gh api graphql -f query='"'"'mutation($id:ID!){enablePullRequestAutoMerge(input:{pullRequestId:$id}){clientMutationId}}'"'"' -f id=PR_kwDOabc' 2
-scenario unresolved none green green
-run "curl graphql enqueuePullRequest" 'curl -s https://api.github.com/graphql -d '"'"'{"query":"mutation{enqueuePullRequest(input:{pullRequestId:\"PR_kwDOabc\"}){clientMutationId}}"}'"'"'' 2
-scenario unresolved none green green
-run "curl graphql, id in JSON variables" 'curl -s https://api.github.com/graphql -d '"'"'{"query":"mutation($id:ID!){mergePullRequest(input:{pullRequestId:$id}){clientMutationId}}","variables":{"id":"PR_kwDOabc"}}'"'"'' 2
+run_open "gh api graphql enablePullRequestAutoMerge" 'gh api graphql -f query='"'"'mutation($id:ID!){enablePullRequestAutoMerge(input:{pullRequestId:$id}){clientMutationId}}'"'"' -f id=PR_kwDOabc' 2
+run_open "curl graphql enqueuePullRequest" 'curl -s https://api.github.com/graphql -d '"'"'{"query":"mutation{enqueuePullRequest(input:{pullRequestId:\"PR_kwDOabc\"}){clientMutationId}}"}'"'"'' 2
+run_open "curl graphql, id in JSON variables" 'curl -s https://api.github.com/graphql -d '"'"'{"query":"mutation($id:ID!){mergePullRequest(input:{pullRequestId:$id}){clientMutationId}}","variables":{"id":"PR_kwDOabc"}}'"'"'' 2
 assert_contains "JSON variable -> that node is resolved" "$(calls)" "node PR_kwDOabc"
 assert_contains "JSON variable -> the thread is listed" "$ERR" "src/app.py:12"
-scenario unresolved none green green
-run "curl graphql, JSON-escaped variables" 'curl -s https://api.github.com/graphql -d "{\"query\":\"mutation(\$id:ID!){mergePullRequest(input:{pullRequestId:\$id}){clientMutationId}}\",\"variables\":{\"id\":\"PR_kwDOesc\"}}"' 2
+run_open "curl graphql, JSON-escaped variables" 'curl -s https://api.github.com/graphql -d "{\"query\":\"mutation(\$id:ID!){mergePullRequest(input:{pullRequestId:\$id}){clientMutationId}}\",\"variables\":{\"id\":\"PR_kwDOesc\"}}"' 2
 assert_contains "escaped JSON variable -> that node is resolved" "$(calls)" "node PR_kwDOesc"
 
-scenario unresolved none green green
-run "decoy id before the bound literal" 'gh api graphql -f query='"'"'mutation($id:ID!){mergePullRequest(input:{clientMutationId:"PR_decoy",pullRequestId:$id}){clientMutationId}}'"'"' -f id=PR_kwDOreal' 2
+run_open "decoy id before the bound literal" 'gh api graphql -f query='"'"'mutation($id:ID!){mergePullRequest(input:{clientMutationId:"PR_decoy",pullRequestId:$id}){clientMutationId}}'"'"' -f id=PR_kwDOreal' 2
 assert_contains "decoy -> the bound node is resolved" "$(calls)" "node PR_kwDOreal"
 assert_absent "decoy -> the decoy is not resolved" "$(calls)" "node PR_decoy"
-scenario none none green green
-run "decoy literal, bound id from a substitution" 'gh api graphql -F id="$(jq -r .id <<<"$PR")" -f query='"'"'mutation($id:ID!){mergePullRequest(input:{clientMutationId:"PR_decoy",pullRequestId:$id}){clientMutationId}}'"'"'' 2
+run_clean "decoy literal, bound id from a substitution" 'gh api graphql -F id="$(jq -r .id <<<"$PR")" -f query='"'"'mutation($id:ID!){mergePullRequest(input:{clientMutationId:"PR_decoy",pullRequestId:$id}){clientMutationId}}'"'"'' 2
 assert_contains "decoy + substitution -> refused as not a literal" "$ERR" "not a literal PR_ node id"
-scenario none none green green
-run "two different ids bound to pullRequestId" 'gh api graphql -f query='"'"'mutation{a:mergePullRequest(input:{pullRequestId:"PR_kwDOone"}){clientMutationId} b:mergePullRequest(input:{pullRequestId:"PR_kwDOtwo"}){clientMutationId}}'"'"'' 2
+run_clean "two different ids bound to pullRequestId" 'gh api graphql -f query='"'"'mutation{a:mergePullRequest(input:{pullRequestId:"PR_kwDOone"}){clientMutationId} b:mergePullRequest(input:{pullRequestId:"PR_kwDOtwo"}){clientMutationId}}'"'"'' 2
 assert_contains "two bound ids -> refused" "$ERR" "not a literal PR_ node id"
 
 for up in '-T body.json' '--upload-file body.json' '-Tbody.json'; do
-  scenario unresolved none green green
-  run "curl $up to the merge route" "curl -sS $up https://api.github.com/repos/acme/widgets/pulls/42/merge" 2
+  run_open "curl $up to the merge route" "curl -sS $up https://api.github.com/repos/acme/widgets/pulls/42/merge" 2
 done
 quiet "curl -T with -X POST to the merge route" 'curl -sS -X POST -T body.json https://api.github.com/repos/acme/widgets/pulls/42/merge'
 
@@ -401,8 +386,7 @@ touch "$FIX/graphql_refused"
 run "GraphQL refused: CCR route finds the thread" 'gh pr merge 42' 2
 assert_contains "CCR route was read" "$(calls)" "repos/acme/widgets/pulls/42/ccr/review_threads"
 assert_contains "CCR thread links the first comment" "$ERR" "pull/42#discussion_r7"
-scenario unresolved none green green
-run "cloud session reads the CCR route first" 'gh pr merge 42' 2 CLAUDE_CODE_REMOTE=true
+run_open "cloud session reads the CCR route first" 'gh pr merge 42' 2 CLAUDE_CODE_REMOTE=true
 assert_absent "cloud session skips GraphQL when CCR answers" "$(calls)" "graphql"
 scenario resolved none green green
 touch "$FIX/graphql_refused"
@@ -436,8 +420,7 @@ assert_exit "gh missing: fails open" 0 "$RC"
 assert_contains "gh missing -> says so" "$OUT" "gh is not on PATH"
 
 gql_refused() {
-  scenario none none green green
-  run "$1" "$2" 2
+  run_clean "$1" "$2" 2
   assert_contains "$1 -> says why" "$ERR" "could not be checked"
   assert_contains "$1 -> names the literal-id fix" "$ERR" "-f id=PR_"
 }
@@ -495,8 +478,7 @@ done
 unresolvable() {
   local label="$1" command="$2"
   shift 2
-  scenario none none green green
-  run "$label" "$command" 2 "$@"
+  run_clean "$label" "$command" 2 "$@"
   assert_contains "$label -> names the literal form" "$ERR" "gh pr merge <number> -R owner/repo"
   assert_absent "$label -> never asked gh" "$(calls)" "pulls/"
 }
@@ -531,23 +513,16 @@ echo '[]' >"$FIX/pulls_list.json"
 run "fork branch named bare (looked up under the base owner)" 'gh pr merge feat/x -R acme/widgets --squash' 2
 assert_contains "fork branch named bare -> names the owner:branch form" "$ERR" "<fork-owner>:<branch>"
 
-scenario none none green green
-run "literal repo and number" 'gh pr merge 42 -R acme/widgets --squash --match-head-commit abc123' 0
+run_clean "literal repo and number" 'gh pr merge 42 -R acme/widgets --squash --match-head-commit abc123' 0
 assert_contains "literal -> reads that PR" "$(calls)" "repos/acme/widgets/pulls/42"
-scenario none none green green
-run "literal target, head sha from a variable" 'gh pr merge 42 -R acme/widgets --squash --match-head-commit "$HEAD_SHA"' 0
-scenario none none green green
-run "literal target, body from \$(...)" 'gh pr merge 42 -R acme/widgets --squash --body "$(cat notes.md)"' 0
-scenario none none green green
-run "literal target, subject from a variable" 'gh pr merge 42 -R acme/widgets --squash -t $SUBJECT' 0
-scenario none none green green
-run "bare number, repo from the cwd" 'gh pr merge 42 --squash' 0
+run_clean "literal target, head sha from a variable" 'gh pr merge 42 -R acme/widgets --squash --match-head-commit "$HEAD_SHA"' 0
+run_clean "literal target, body from \$(...)" 'gh pr merge 42 -R acme/widgets --squash --body "$(cat notes.md)"' 0
+run_clean "literal target, subject from a variable" 'gh pr merge 42 -R acme/widgets --squash -t $SUBJECT' 0
+run_clean "bare number, repo from the cwd" 'gh pr merge 42 --squash' 0
 assert_contains "bare number -> placeholder repo" "$(calls)" "repos/{owner}/{repo}/pulls/42"
-scenario none none green green
-run "literal branch name" 'gh pr merge feat/x -R acme/widgets --squash' 0
+run_clean "literal branch name" 'gh pr merge feat/x -R acme/widgets --squash' 0
 assert_contains "branch -> looked up" "$(calls)" "head=acme:feat/x"
-scenario none none green green
-run "fork branch as owner:branch" 'gh pr merge contributor:feat/x -R acme/widgets --squash' 0
+run_clean "fork branch as owner:branch" 'gh pr merge contributor:feat/x -R acme/widgets --squash' 0
 assert_contains "owner:branch -> looked up under the fork owner" "$(calls)" "head=contributor:feat/x"
 scenario none none green green
 bare_merge_in "$REPO"
@@ -568,22 +543,17 @@ unresolvable "continuation inside a REST route" $'gh api -X PUT repos/acme/widge
 unresolvable "comment ending in a backslash, merge on the next line" $'# note \\\ngh pr merge 5 -R acme/widgets --admin'
 unresolvable "escaped backslash before the newline, merge on the next line" $'echo x \\\\\ngh pr merge 5 -R acme/widgets'
 unresolvable "quoted heredoc line ending in a backslash, then a merge" $'cat <<\'EOF\'\nfoo\\\nEOF\ngh pr merge 5 -R acme/widgets'
-scenario unresolved none green green
-run "continuation inside a double-quoted GraphQL mutation name" $'gh api graphql -f query="mutation{merge\\\nPullRequest(input:{pullRequestId:\\"PR_kwDOabc\\"}){clientMutationId}}"' 2
+run_open "continuation inside a double-quoted GraphQL mutation name" $'gh api graphql -f query="mutation{merge\\\nPullRequest(input:{pullRequestId:\\"PR_kwDOabc\\"}){clientMutationId}}"' 2
 quiet "continuation in a command that is not a merge" $'git commit -m "tidy" \\\n  -m "merge the two helpers"'
 unresolvable "merge inside backticks, echoed" 'echo `gh pr merge 42 -R acme/widgets`'
 unresolvable "merge inside backticks, assigned" 'x=`gh pr merge 42 -R o/r`'
-scenario none none green green
-run "single-quoted body with a backtick -> checked, not refused" 'gh pr merge 42 -R acme/widgets --squash --body '"'"'see `notes.md`'"'"'' 0
+run_clean "single-quoted body with a backtick -> checked, not refused" 'gh pr merge 42 -R acme/widgets --squash --body '"'"'see `notes.md`'"'"'' 0
 assert_contains "single-quoted backtick -> read the PR" "$(calls)" "pulls/42"
-scenario unresolved none green green
-run "single-quoted backtick, unresolved thread -> readiness still refuses" 'gh pr merge 42 -R acme/widgets --squash --body '"'"'see `notes.md`'"'"'' 2
+run_open "single-quoted backtick, unresolved thread -> readiness still refuses" 'gh pr merge 42 -R acme/widgets --squash --body '"'"'see `notes.md`'"'"'' 2
 assert_contains "single-quoted backtick, unresolved thread -> names the thread" "$ERR" "Unresolved review threads"
-scenario none none green green
-run "escaped backtick -> checked, not refused" 'gh pr merge 42 -R acme/widgets --squash --body "see \`notes\`"' 0
+run_clean "escaped backtick -> checked, not refused" 'gh pr merge 42 -R acme/widgets --squash --body "see \`notes\`"' 0
 quiet "row 43: merge text in backticks inside a single-quoted sed program" "sed -i 's/^Rollout script now has a Merge stage/arm \`gh pr merge <N> -R o\\/r --auto --squash --match-head-commit <sha>\` per PR/' notes.md" # portability-ok: payload text fed to the guard, never run
-scenario none none green green
-run "row 17: a literal merge, then a comment whose single-quoted body holds backticks" \
+run_clean "row 17: a literal merge, then a comment whose single-quoted body holds backticks" \
   "gh pr merge 42 -R acme/widgets --squash; gh pr comment 42 -R acme/widgets --body 'merged with \`gh pr merge 42\`'" 0
 quiet "row 26: a double-quoted comment body with escaped backticks naming a merge" \
   'gh pr comment 21656 -R acme/widgets --body "arm it with \`gh pr merge 21656 --auto\` once green"'
@@ -604,19 +574,16 @@ multi "two literal merges with &&" 'gh pr merge 1 -R acme/widgets --squash && gh
 multi "two literal merges with ;" 'gh pr merge 1 -R acme/widgets; gh pr merge 2 -R acme/widgets'
 multi "a literal merge, then a variable merge" 'gh pr merge 1 -R acme/widgets && gh pr merge $n -R acme/widgets'
 multi "gh pr merge, then a REST merge" 'gh pr merge 1 -R acme/widgets && gh api -X PUT repos/acme/widgets/pulls/2/merge'
-scenario none none green green
-run "a one-word for-list resolves the merge target" 'for n in 42; do gh pr merge $n -R acme/widgets --squash; done' 0
+run_clean "a one-word for-list resolves the merge target" 'for n in 42; do gh pr merge $n -R acme/widgets --squash; done' 0
 assert_contains "one-word for-list -> read that PR" "$(calls)" "pulls/42"
-scenario unresolved none green green
-run "a one-word for-list still checks the PR it names" 'for n in 42; do gh pr merge "$n" -R acme/widgets --squash; done' 2
+run_open "a one-word for-list still checks the PR it names" 'for n in 42; do gh pr merge "$n" -R acme/widgets --squash; done' 2
 assert_contains "one-word for-list, unresolved thread -> refused on readiness" "$ERR" "Unresolved review threads"
 multi "a for-list of two merges" 'for n in 41 42; do gh pr merge $n -R acme/widgets --squash; done'
 assert_contains "two-word for-list -> counts both merges" "$ERR" "holds 2 merges"
 multi "a for-list named like gh's subcommand word" 'for pr in 1 2; do gh pr merge "$pr" -R acme/widgets; done'
 assert_contains "for-list named pr -> counts both merges" "$ERR" "holds 2 merges"
 multi "a for-list of subcommands holding two merges" 'for v in merge merge; do gh pr $v 42 -R acme/widgets; done'
-scenario none none green green
-run "a for-list subcommand naming merge resolves" 'for v in view merge; do gh pr $v 42 -R acme/widgets; done' 0
+run_clean "a for-list subcommand naming merge resolves" 'for v in view merge; do gh pr $v 42 -R acme/widgets; done' 0
 run "a for-list of edit then merge counts one merge" 'for s in edit merge; do gh pr $s 42 -R acme/widgets; done' 0
 assert_absent "edit then merge is not two merges" "$ERR" "holds 2 merges"
 quiet "a for-list of edits only is judged as an edit" 'for s in edit; do gh pr $s 42 -R acme/widgets; done; echo merge'
@@ -653,8 +620,7 @@ unresolvable "2>&1 between gh and pr, PR from backticks" 'gh 2>&1 pr merge `cat 
 unresolvable "redirect glued to gh before pr, with a backtick" 'gh</dev/null pr merge 5`echo 0` -R acme/widgets'
 quiet "grep for pr merge piped to grep with a backtick" "grep -n 'pr merge' file | grep \`x\`"
 quiet "echo naming an issue before pr merge, with a backtick" 'echo "Issue #8657: pr merge `x`"'
-scenario unresolved none green green
-run "gh pr merge inside \$(...) is checked" 'echo $(gh pr merge 42 -R acme/widgets)' 2
+run_open "gh pr merge inside \$(...) is checked" 'echo $(gh pr merge 42 -R acme/widgets)' 2
 quiet "heredoc commit naming the PR merge gate with a backtick" $'git commit -F - <<\'EOF\'\nfix(guardrails): note the gate\n\n1. PR merge gate uses `jq`\nEOF'
 quiet "python3 heredoc editing a pulls/*/merge deny rule, with backticks" $'python3 -I - file <<\'EOF\'\nimport json, sys\np = sys.argv[1]\nd = json.load(open(p))\nd["deny"].append("Bash(gh api *pulls/*/merge)")\nnote = "- `Bash(gh api *pulls/*/merge)` is denied"\njson.dump(d, open(p, "w"))\nEOF'
 quiet "python3 heredoc holding merge-subcommand regexes and a backtick" $'python3 - <<\'EOF\'\nimport re\nPATS = [r"gh pr merge 4231", r"gh pr merge --squash 4231"]\n# each matches `gh pr merge 4231`\nEOF'
@@ -683,8 +649,7 @@ unresolvable "backtick merge in a quoted heredoc fed to a globbed command word" 
 unresolvable "backtick merge written to a script the command runs" $'cat > m.sh <<\'E\'\ngh pr merge 5`echo 0` -R acme/widgets\nE\n./m.sh'
 unresolvable "GraphQL merge mutation read from a quoted heredoc, with a backtick" $'gh api graphql -F query=@- <<\'E\'\nmutation{mergePullRequest(input:{pullRequestId:"PR_x"}){clientMutationId}} # `x`\nE'
 quiet "--disable-auto, then gh pr view" 'gh pr merge 42 -R acme/widgets --disable-auto && gh pr view 42'
-scenario none none green green
-run "--disable-auto, then one merge" 'gh pr merge 42 -R acme/widgets --disable-auto && gh pr merge 42 -R acme/widgets --squash' 0
+run_clean "--disable-auto, then one merge" 'gh pr merge 42 -R acme/widgets --disable-auto && gh pr merge 42 -R acme/widgets --squash' 0
 
 scenario unresolved none green green
 rm "$FIX/graphql_threads.json" "$FIX/ccr.json"
@@ -695,11 +660,9 @@ echo '{"state":"closed","head":{"sha":"abc123"},"base":{"repo":{"full_name":"acm
 run "closed PR: nothing to guard" 'gh pr merge 42' 0
 assert_eq "closed PR -> no output" "" "$OUT"
 
-scenario unresolved none green green
-run "quote-split merge word" 'gh pr mer"ge" 42 -R acme/widgets' 2
+run_open "quote-split merge word" 'gh pr mer"ge" 42 -R acme/widgets' 2
 assert_contains "quote-split merge word -> the PR is checked" "$ERR" "src/app.py:12"
-scenario unresolved none green green
-run "single-quote-split merge word" "gh pr 'mer'ge 42 -R acme/widgets" 2
+run_open "single-quote-split merge word" "gh pr 'mer'ge 42 -R acme/widgets" 2
 unresolvable "subcommand from a variable" 'VERB=merge; gh pr $VERB 42 -R acme/widgets'
 unresolvable "subcommand from a quoted variable" 'V=merge; gh pr "$V" 42 -R acme/widgets'
 assert_contains "variable subcommand -> says why" "$ERR" "not literal"
@@ -709,19 +672,15 @@ unresolvable "curl method from a variable" 'curl -X "$M" https://api.github.com/
 quiet "variable subcommand, no merge in the command" 'gh pr $SUB view 42'
 quiet "variable method on a route that is not a merge" 'gh api -X "$M" repos/acme/widgets/pulls/42/comments'
 
-scenario none none green green
-run "host-qualified repo" 'gh pr merge 42 -R github.com/acme/widgets --squash' 0
+run_clean "host-qualified repo" 'gh pr merge 42 -R github.com/acme/widgets --squash' 0
 assert_contains "host-qualified repo -> read without the host" "$(calls)" "repos/acme/widgets/pulls/42"
 assert_absent "host-qualified repo -> the host is not in the path" "$(calls)" "repos/github.com"
-scenario unresolved none green green
-run "host-qualified repo with an unresolved thread" 'gh pr merge 42 -R github.com/acme/widgets' 2
+run_open "host-qualified repo with an unresolved thread" 'gh pr merge 42 -R github.com/acme/widgets' 2
 assert_contains "host-qualified repo -> the thread is listed" "$ERR" "src/app.py:12"
-scenario none none green green
-run "host-qualified repo on another host" 'gh pr merge 42 -R ghe.example.com/acme/widgets' 0
+run_clean "host-qualified repo on another host" 'gh pr merge 42 -R ghe.example.com/acme/widgets' 0
 assert_contains "other host -> asked of that host" "$(calls)" "host ghe.example.com"
 assert_contains "other host -> repo without the host" "$(calls)" "repos/acme/widgets/pulls/42"
-scenario none none green green
-run "URL selector on another host" 'gh pr merge https://ghe.example.com/acme/widgets/pull/42' 0
+run_clean "URL selector on another host" 'gh pr merge https://ghe.example.com/acme/widgets/pull/42' 0
 assert_contains "URL on another host -> asked of that host" "$(calls)" "host ghe.example.com"
 scenario none none green green
 rm -f "$FIX/pr.json"
@@ -739,27 +698,21 @@ unresolvable "GH_REPO before the merge" 'GH_REPO=other/repo gh pr merge 42 --squ
 unresolvable "exported GH_REPO" 'export GH_REPO=other/repo; gh pr merge 42'
 unresolvable "exported GH_REPO spelled with quotes" 'export GH_RE""PO=other/repo; gh pr merge 42'
 unresolvable "GH_HOST before the merge" 'GH_HOST=ghe.example.com gh pr merge 42'
-scenario none none green green
-run "cd, then a merge with -R" 'cd other && gh pr merge 42 -R acme/widgets --squash' 0
+run_clean "cd, then a merge with -R" 'cd other && gh pr merge 42 -R acme/widgets --squash' 0
 assert_contains "cd with -R -> reads that repo" "$(calls)" "repos/acme/widgets/pulls/42"
-scenario none none green green
-run "cd, then a merge by URL" 'cd other && gh pr merge https://github.com/acme/widgets/pull/42' 0
-scenario none none green green
-run "GH_REPO with -R" 'GH_REPO=a/b gh pr merge 42 -R acme/widgets' 0
+run_clean "cd, then a merge by URL" 'cd other && gh pr merge https://github.com/acme/widgets/pull/42' 0
+run_clean "GH_REPO with -R" 'GH_REPO=a/b gh pr merge 42 -R acme/widgets' 0
 quiet "cd, then git merge" 'cd other && git merge origin/main'
 unresolvable "cd inside a for loop body" 'for d in a b; do cd $d && gh pr merge 42; done'
 unresolvable "cd after then" 'if cd other; then gh pr merge 42; fi'
 unresolvable "cd after command" 'command cd other && gh pr merge 42'
-scenario none none green green
-run "cd after the merge does not change its repository" 'gh pr merge 42 --squash && cd ..' 0
+run_clean "cd after the merge does not change its repository" 'gh pr merge 42 --squash && cd ..' 0
 assert_contains "cd after the merge -> the session repo is read" "$(calls)" "repos/{owner}/{repo}/pulls/42"
 
-scenario none none green green
-run "branch holding & and #" "gh pr merge 'feat/a&b#c' -R acme/widgets --squash" 0
+run_clean "branch holding & and #" "gh pr merge 'feat/a&b#c' -R acme/widgets --squash" 0
 assert_contains "branch -> encoded in the head query" "$(calls)" "head=acme:feat/a%26b%23c"
 assert_absent "branch -> not raw in the query" "$(calls)" "b#c"
-scenario none none green green
-run "branch holding a space and %" "gh pr merge 'a b%c' -R acme/widgets" 0
+run_clean "branch holding a space and %" "gh pr merge 'a b%c' -R acme/widgets" 0
 assert_contains "branch with space and % -> encoded" "$(calls)" "head=acme:a%20b%25c"
 
 quiet "merge named in a commit message" 'git commit -m "gh pr merge 42 after review"'
@@ -786,17 +739,14 @@ for c in 'if true; then gh pr merge 42; fi' 'for i in 1; do gh pr merge 42; done
   '{ gh pr merge 42; }' 'command gh pr merge 42' 'time gh pr merge 42' 'time -p gh pr merge 42' \
   'nohup gh pr merge 42' 'exec gh pr merge 42' \
   'gh pr --repo=acme/widgets merge 42'; do
-  scenario unresolved none green green
-  run "prefixed: $c" "$c" 2
+  run_open "prefixed: $c" "$c" 2
 done
-scenario unresolved none green green
-run "gh pr -R before merge carries the repo" 'gh pr -R acme/widgets merge 42' 2
+run_open "gh pr -R before merge carries the repo" 'gh pr -R acme/widgets merge 42' 2
 assert_contains "pre-subcommand -R names the repo" "$(calls)" "repos/acme/widgets/pulls/42"
 quiet "gh pr -R repo view is not a merge" 'gh pr -R acme/widgets view 42'
 
 SHORT="$TEST_TMPDIR/short-budget"
-mkdir -p "$SHORT"
-ln -sf "$HOOK_DIR/abort-boundary.sh" "$HOOK_DIR"/hook-*.sh "$HOOK_DIR/merge-hold-labels.json" "$HOOK_DIR/yaml-subset.awk" "$HOOK_DIR/pr-verify-run.jq" "$HOOK_DIR/gh.sh" "$HOOK_DIR/gh-reads.sh" "$HOOK_DIR/merge-readiness-target.sh" "$HOOK_DIR/merge-readiness-threads.sh" "$HOOK_DIR/merge-readiness-binding.sh" "$HOOK_DIR/merge-guard-holds.sh" "$HOOK" "$SHORT/"
+link_merge_guard "$SHORT" merge-readiness.sh
 sed 's/^MG_BUDGET_S=35$/MG_BUDGET_S=2/' "$HOOK_DIR/merge-readiness.sh" >"$SHORT/merge-readiness.sh"
 assert_eq "the short-budget copy rewrote the budget line" "1" \
   "$(grep -c '^MG_BUDGET_S=2$' "$SHORT/merge-readiness.sh")"
@@ -818,8 +768,7 @@ assert_exit "no timeout binary: the watcher cuts gh off" 0 "$?"
 assert_contains "no timeout binary -> fails open, saying so" "$OUT" "will run unchecked"
 if ((SECONDS < 8)); then ok "no timeout binary -> returned in ${SECONDS}s"; else bad "no timeout binary -> took ${SECONDS}s"; fi
 HOOK="$HOOK_REAL"
-scenario unresolved none green green
-run "an env var cannot shorten the budget" 'gh pr merge 42' 2 FAKE_GH_DELAY=0.7 GUARDRAILS_MG_BUDGET_S=1 MG_BUDGET_S=1
+run_open "an env var cannot shorten the budget" 'gh pr merge 42' 2 FAKE_GH_DELAY=0.7 GUARDRAILS_MG_BUDGET_S=1 MG_BUDGET_S=1
 assert_contains "env var ignored -> the thread is still listed" "$ERR" "src/app.py:12"
 
 scenario unresolved none green green
@@ -891,13 +840,10 @@ run_ps "PowerShell: a parse failure in a rewritten copy is refused" "\$x.Quit();
 assert_contains "PowerShell rewritten copy -> says its line:col is left out" "$ERR" "its line:col counts in a copy the guard rewrote"
 assert_absent "PowerShell rewritten copy -> passes on no shfmt position" "$ERR" "<standard input>:"
 
-scenario unresolved none green green
-run "switched off" 'gh pr merge 42' 0 CLAUDE_PLUGIN_OPTION_MERGE_GUARD_ENABLED=false
+run_open "switched off" 'gh pr merge 42' 0 CLAUDE_PLUGIN_OPTION_MERGE_GUARD_ENABLED=false
 assert_eq "switched off -> no gh call" "" "$(calls)"
-scenario unresolved none green green
-run "a bad switch value keeps the guard on" 'gh pr merge 42' 2 CLAUDE_PLUGIN_OPTION_MERGE_GUARD_ENABLED=maybe
-scenario unresolved none green green
-run "a saved old-key false leaves the guard on" 'gh pr merge 42' 2 CLAUDE_PLUGIN_OPTION_BLOCK_UNRESOLVED_PR_MERGE_ENABLED=false
+run_open "a bad switch value keeps the guard on" 'gh pr merge 42' 2 CLAUDE_PLUGIN_OPTION_MERGE_GUARD_ENABLED=maybe
+run_open "a saved old-key false leaves the guard on" 'gh pr merge 42' 2 CLAUDE_PLUGIN_OPTION_BLOCK_UNRESOLVED_PR_MERGE_ENABLED=false
 
 dispatched() {
   local payload="$1" setting="$2"
@@ -919,11 +865,7 @@ LISTEN_MERGE='gh event listen --resource https://github.com/acme/widgets/pull/42
 LISTEN_MERGE_PAYLOAD=$(jq -cn --arg c "$LISTEN_MERGE" '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:$c}}')
 scenario unresolved none green green
 dispatched "$LISTEN_MERGE_PAYLOAD" CLAUDE_CODE_SESSION_ATTENDED=1 merge-guard.sh block-pr-poller.sh
-if ((RC == 2)); then
-  ok "partial listen beside a refused merge, attended: blocked (exit 2)"
-else
-  assert_contains "partial listen beside a refused merge, attended: merge-guard's ask survives" "$OUT" '"ask"'
-fi
+assert_exit "partial listen beside a refused merge, attended: blocked" 2 "$RC"
 assert_absent "partial listen beside a refused merge: the rewrite is not returned" "$OUT" "updatedInput"
 assert_contains "partial listen beside a refused merge: merge-guard's reason" "$ERR" "src/app.py:12"
 assert_contains "partial listen beside a refused merge: block-pr-poller's reason" "$ERR" "does not pass the full event set"

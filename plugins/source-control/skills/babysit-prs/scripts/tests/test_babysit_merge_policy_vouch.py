@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import pathlib
 import sys
 import unittest
@@ -494,13 +493,7 @@ class Eligibility(_VouchIssueMixin, unittest.TestCase):
 
     def test_the_lane_claim_must_predate_the_pr(self) -> None:
         gh = eligibility_fake(self)
-        late = {"holder": IDENTITY}
-        gh.rest[ISSUE_COMMENTS] = [
-            {
-                "body": f"{policy.LEASE_MARKER}{json.dumps(late)} -->",
-                "created_at": "2026-10-12T12:00:01Z",
-            },
-        ]
+        gh.rest[ISSUE_COMMENTS] = [lease_comment(IDENTITY, "2026-10-12T12:00:01Z")]
         self.assertEqual(eligibility().reason, "claim-missing")
 
         for poster in (
@@ -515,13 +508,7 @@ class Eligibility(_VouchIssueMixin, unittest.TestCase):
                 ]
                 self.assertEqual(eligibility().reason, "claim-missing")
 
-        other = {"holder": OPERATOR}
-        gh.rest[ISSUE_COMMENTS] = [
-            {
-                "body": f"{policy.LEASE_MARKER}{json.dumps(other)} -->",
-                "created_at": "2026-10-12T11:00:00Z",
-            },
-        ]
+        gh.rest[ISSUE_COMMENTS] = [lease_comment(OPERATOR, "2026-10-12T11:00:00Z")]
         self.assertEqual(eligibility().reason, "claim-missing")
 
 
@@ -576,45 +563,56 @@ class EligibilityAgentSignals(unittest.TestCase):
 class ChangedFiles(unittest.TestCase):
     HEAD = "e" * 40
 
-    def test_modes_come_from_the_head_and_base_trees(self) -> None:
+    def read(
+        self,
+        files: list[dict[str, Any]],
+        head_tree: list[dict[str, str]],
+        base_tree: list[dict[str, str]],
+        *,
+        truncated: bool = False,
+    ) -> Any:
         gh = GhFake().install(self)
-        gh.rest[f"repos/{REPO}/pulls/7/files?per_page=100"] = [
-            {
-                "filename": "docs/a.md",
-                "status": "modified",
-                "additions": 1,
-                "deletions": 0,
-                "patch": "@@",
-            },
-            {
-                "filename": "docs/b.md",
-                "previous_filename": "docs/old.md",
-                "status": "renamed",
-                "additions": 0,
-                "deletions": 0,
-            },
-        ]
-        gh.rest[f"repos/{REPO}/git/trees/{self.HEAD}?recursive=1"] = {
-            "truncated": False,
-            "tree": [
-                {"path": "docs/a.md", "mode": "100755"},
-                {"path": "docs/b.md", "mode": "120000"},
-            ],
-        }
-        gh.rest[f"repos/{REPO}/git/trees/{SHA}?recursive=1"] = {
-            "truncated": False,
-            "tree": [
-                {"path": "docs/a.md", "mode": "100644"},
-                {"path": "docs/old.md", "mode": "100644"},
-            ],
-        }
+        gh.rest[f"repos/{REPO}/pulls/7/files?per_page=100"] = files
+        for sha, tree in ((self.HEAD, head_tree), (SHA, base_tree)):
+            gh.rest[f"repos/{REPO}/git/trees/{sha}?recursive=1"] = {
+                "truncated": truncated,
+                "tree": tree,
+            }
         pr = {
             "number": 7,
-            "changed_files": 2,
+            "changed_files": len(files),
             "head": {"sha": self.HEAD},
             "base": {"sha": SHA},
         }
-        files, complete = policy.changed_files(REPO, pr)
+        return policy.changed_files(REPO, pr)
+
+    def test_modes_come_from_the_head_and_base_trees(self) -> None:
+        files, complete = self.read(
+            [
+                {
+                    "filename": "docs/a.md",
+                    "status": "modified",
+                    "additions": 1,
+                    "deletions": 0,
+                    "patch": "@@",
+                },
+                {
+                    "filename": "docs/b.md",
+                    "previous_filename": "docs/old.md",
+                    "status": "renamed",
+                    "additions": 0,
+                    "deletions": 0,
+                },
+            ],
+            head_tree=[
+                {"path": "docs/a.md", "mode": "100755"},
+                {"path": "docs/b.md", "mode": "120000"},
+            ],
+            base_tree=[
+                {"path": "docs/a.md", "mode": "100644"},
+                {"path": "docs/old.md", "mode": "100644"},
+            ],
+        )
         self.assertTrue(complete)
         self.assertEqual(
             [(f.path, f.mode, f.previous_mode, f.has_patch) for f in files],
@@ -625,60 +623,35 @@ class ChangedFiles(unittest.TestCase):
         )
 
     def test_blob_ids_come_from_the_head_and_base_trees(self) -> None:
-        gh = GhFake().install(self)
-        gh.rest[f"repos/{REPO}/pulls/7/files?per_page=100"] = [
-            {
-                "filename": "docs/b.md",
-                "previous_filename": "docs/old.md",
-                "status": "renamed",
-                "additions": 0,
-                "deletions": 0,
-            },
-            {
-                "filename": "docs/e.md",
-                "status": "added",
-                "additions": 0,
-                "deletions": 0,
-            },
-        ]
-        gh.rest[f"repos/{REPO}/git/trees/{self.HEAD}?recursive=1"] = {
-            "truncated": False,
-            "tree": [
+        files, _ = self.read(
+            [
+                {
+                    "filename": "docs/b.md",
+                    "previous_filename": "docs/old.md",
+                    "status": "renamed",
+                    "additions": 0,
+                    "deletions": 0,
+                },
+                {
+                    "filename": "docs/e.md",
+                    "status": "added",
+                    "additions": 0,
+                    "deletions": 0,
+                },
+            ],
+            head_tree=[
                 {"path": "docs/b.md", "mode": "100644", "sha": "b" * 40},
                 {"path": "docs/e.md", "mode": "100644", "sha": "e" * 40},
             ],
-        }
-        gh.rest[f"repos/{REPO}/git/trees/{SHA}?recursive=1"] = {
-            "truncated": False,
-            "tree": [{"path": "docs/old.md", "mode": "100644", "sha": "a" * 40}],
-        }
-        pr = {
-            "number": 7,
-            "changed_files": 2,
-            "head": {"sha": self.HEAD},
-            "base": {"sha": SHA},
-        }
-        files, _ = policy.changed_files(REPO, pr)
+            base_tree=[{"path": "docs/old.md", "mode": "100644", "sha": "a" * 40}],
+        )
         self.assertEqual(
             [(f.path, f.blob, f.previous_blob) for f in files],
             [("docs/b.md", "b" * 40, "a" * 40), ("docs/e.md", "e" * 40, None)],
         )
 
     def test_a_truncated_tree_is_incomplete(self) -> None:
-        gh = GhFake().install(self)
-        gh.rest[f"repos/{REPO}/pulls/7/files?per_page=100"] = []
-        for sha in (self.HEAD, SHA):
-            gh.rest[f"repos/{REPO}/git/trees/{sha}?recursive=1"] = {
-                "truncated": True,
-                "tree": [],
-            }
-        pr = {
-            "number": 7,
-            "changed_files": 0,
-            "head": {"sha": self.HEAD},
-            "base": {"sha": SHA},
-        }
-        self.assertEqual(policy.changed_files(REPO, pr), ((), False))
+        self.assertEqual(self.read([], [], [], truncated=True), ((), False))
 
 
 def setUpModule() -> None:

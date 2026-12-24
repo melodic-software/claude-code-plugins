@@ -12,11 +12,7 @@ source "$HOOK_DIR/guardrails-test-helpers.sh"
 
 GUARD_UNDER_TEST="$HOOK"
 
-run() {
-  local label="$1" command="$2" expected="$3"
-  shift 3
-  expect "$label" "$expected" --command "$command" -- "$@"
-}
+run() { expect_command "$@"; }
 
 run "git commit --no-verify (blocked)" "git commit --no-verify -m test" 2
 run "git commit -n (blocked)" "git commit -n -m test" 2
@@ -202,11 +198,7 @@ else
   bad "telemetry: no envelope written on block"
 fi
 
-run_pwsh() {
-  local label="$1" command="$2" expected="$3"
-  shift 3
-  expect "$label" "$expected" --tool PowerShell --command "$command" -- "$@"
-}
+run_pwsh() { expect_pwsh "$@"; }
 run_pwsh "PS: git commit --no-verify (blocked — the proven bypass)" "git commit --no-verify -m x" 2
 run_pwsh "PS: git commit -n (blocked)" "git commit -n -m x" 2
 run_pwsh "PS: git push --no-verify (blocked)" "git push --no-verify" 2
@@ -626,11 +618,7 @@ malformed_rc=0
 bash "$HOOK" <<<'not json at all' >/dev/null 2>&1 || malformed_rc=$?
 assert_exit "malformed JSON payload (blocked)" 2 "$malformed_rc"
 
-guard_invoke --payload '{"tool_name":"Bash","tool_input":"git push --no-verify"}'
-assert_exit "a payload whose fields jq cannot read (blocked)" 2 "$GUARD_RC"
-assert_eq "unreadable fields: the refusal says why" \
-  "BLOCKED: the hook payload could not be parsed." "$GUARD_ERR"
-assert_eq "unreadable fields: nothing on stdout" "" "$GUARD_OUT"
+assert_unreadable_fields_refused '{"tool_name":"Bash","tool_input":"git push --no-verify"}'
 
 run_nul() {
   local label="$1" head="$2" tail="$3" expected="$4"

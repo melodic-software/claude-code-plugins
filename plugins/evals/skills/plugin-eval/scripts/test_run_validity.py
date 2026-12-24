@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Sequence
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, ClassVar
@@ -24,6 +25,8 @@ FIXTURES = HERE / "fixtures" / "run-validity"
 TRACES = FIXTURES / "traces"
 INVALID = FIXTURES / "r2-invalid.json"
 CLEAN = FIXTURES / "r2-clean-runs.json"
+Json = dict[str, Any]
+Results = Sequence[tuple[bool, str]]
 
 
 def load_run_validity_module() -> Any:
@@ -43,6 +46,31 @@ def runs_of(result):
     for case in result["cases"]:
         for arm in ("with", "without"):
             yield from case["arms"].get(arm, [])
+
+
+INIT: Json = {
+    "type": "system",
+    "subtype": "init",
+    "model": "claude-opus-5-5",
+    "tools": ["Skill"],
+}
+DONE: Json = {"type": "result", "subtype": "success", "is_error": False}
+
+
+def message(role: str, *content: Json) -> Json:
+    return {"type": role, "message": {"content": list(content)}}
+
+
+def text_block(text: str) -> Json:
+    return {"type": "text", "text": text}
+
+
+def tool_use(use_id: str, name: str, tool_input: Json) -> Json:
+    return {"type": "tool_use", "id": use_id, "name": name, "input": tool_input}
+
+
+def tool_result(use_id: str, content: str | list[Json], **fields: bool) -> Json:
+    return {"type": "tool_result", "tool_use_id": use_id, "content": content, **fields}
 
 
 class RunValidityTest(unittest.TestCase):
@@ -87,6 +115,22 @@ class RunValidityTest(unittest.TestCase):
         for case in result["cases"]:
             (self.dir / "suite" / case["dir"]).mkdir(parents=True, exist_ok=True)
         return result
+
+    def write_trace(self, name: str | Path, *events: Json) -> Path:
+        trace = self.dir / name
+        trace.parent.mkdir(parents=True, exist_ok=True)
+        trace.write_text(
+            "".join(json.dumps(event) + "\n" for event in events), encoding="utf-8"
+        )
+        return trace
+
+    def write_prompt(
+        self, case: Json, tags: str, description: str = "d", extra: str = ""
+    ) -> None:
+        (self.dir / "suite" / case["dir"] / "prompt.md").write_text(
+            f"---\ndescription: {description}\n{tags}\n{extra}---\n\nQ\n",
+            encoding="utf-8",
+        )
 
     def run_traced(
         self, trace: Path, case: int, arm: str, **row: object
@@ -512,21 +556,9 @@ class RunValidityTest(unittest.TestCase):
         " been denied."
     )
 
-    def last_message_run(self, name, result_text, turns):
-        trace = self.dir / name
-        trace.write_text(
-            '{"type":"system","subtype":"init","model":"claude-opus-5-5","tools":["Skill"]}\n'
-            + json.dumps(
-                {
-                    "type": "result",
-                    "subtype": "success",
-                    "is_error": False,
-                    "num_turns": turns,
-                    "result": result_text,
-                }
-            )
-            + "\n",
-            encoding="utf-8",
+    def last_message_run(self, name: str, result_text: str, turns: int):
+        trace = self.write_trace(
+            name, INIT, {**DONE, "num_turns": turns, "result": result_text}
         )
         return trace, self.run_traced(trace, 1, "with", turns=turns)
 
@@ -544,17 +576,10 @@ class RunValidityTest(unittest.TestCase):
         self.assertNotIn("0 turns and no run error", proc.stdout)
 
     def test_a_zero_turn_run_whose_last_assistant_text_is_the_failure_is_invalid(self):
-        trace = self.dir / "aborted-assistant.jsonl"
-        trace.write_text(
-            '{"type":"system","subtype":"init","model":"claude-opus-5-5","tools":["Skill"]}\n'
-            + json.dumps(
-                {
-                    "type": "assistant",
-                    "message": {"content": [{"type": "text", "text": self.ABORT_TEXT}]},
-                }
-            )
-            + "\n",
-            encoding="utf-8",
+        trace = self.write_trace(
+            "aborted-assistant.jsonl",
+            INIT,
+            message("assistant", text_block(self.ABORT_TEXT)),
         )
         proc = self.run_traced(trace, 1, "with", turns=0)
         self.assert_verdict(proc, "INVALID", 1)
@@ -575,21 +600,16 @@ class RunValidityTest(unittest.TestCase):
         self.assertIn("check skill loaded: PASS", proc.stdout)
 
     def test_a_forked_run_whose_tool_result_quotes_the_pre_command_failure_passes(self):
-        quoted = {
-            "type": "tool_result",
-            "tool_use_id": "t1",
-            "content": (
-                "<local-command-stderr>Shell command failed for pattern</local-command-stderr>"
-            ),
-        }
-        trace = self.dir / "quoted.jsonl"
-        trace.write_text(
-            '{"type":"system","subtype":"init","model":"claude-opus-5-5","tools":["Skill"]}\n'
-            + json.dumps({"type": "user", "message": {"content": [quoted]}})
-            + "\n"
-            + '{"type":"assistant","message":{"content":[{"type":"text","text":"done"}]}}\n'
-            '{"type":"result","subtype":"success","is_error":false,"num_turns":0}\n',
-            encoding="utf-8",
+        quoted = tool_result(
+            "t1",
+            "<local-command-stderr>Shell command failed for pattern</local-command-stderr>",
+        )
+        trace = self.write_trace(
+            "quoted.jsonl",
+            INIT,
+            message("user", quoted),
+            message("assistant", text_block("done")),
+            {**DONE, "num_turns": 0},
         )
         proc = self.run_traced(trace, 1, "with", turns=0)
         self.assert_verdict(proc, "VALID", 0)
@@ -597,88 +617,37 @@ class RunValidityTest(unittest.TestCase):
 
     def test_a_mention_of_the_sandbox_failure_outside_a_failed_bash_result_passes(self):
         text = "Sandbox is required but failed to initialize"
-        trace = self.dir / "mentions.jsonl"
-        trace.write_text(
-            '{"type":"system","subtype":"init","model":"claude-opus-5-5","tools":["Skill"]}\n'
-            + json.dumps(
-                {
-                    "type": "assistant",
-                    "message": {
-                        "content": [
-                            {"type": "text", "text": f"The gate looks for '{text}'."},
-                            {
-                                "type": "tool_use",
-                                "id": "r1",
-                                "name": "Read",
-                                "input": {"file_path": "/x/run-validity.py"},
-                            },
-                            {
-                                "type": "tool_use",
-                                "id": "b1",
-                                "name": "Bash",
-                                "input": {
-                                    "command": f"grep -n '{text}' run-validity.py"
-                                },
-                            },
-                        ]
-                    },
-                }
-            )
-            + "\n"
-            + json.dumps(
-                {
-                    "type": "user",
-                    "message": {
-                        "content": [
-                            {
-                                "type": "tool_result",
-                                "tool_use_id": "r1",
-                                "content": text,
-                            },
-                            {
-                                "type": "tool_result",
-                                "tool_use_id": "b1",
-                                "content": text,
-                            },
-                        ]
-                    },
-                }
-            )
-            + '\n{"type":"result","subtype":"success","is_error":false,"num_turns":3}\n',
-            encoding="utf-8",
+        trace = self.write_trace(
+            "mentions.jsonl",
+            INIT,
+            message(
+                "assistant",
+                text_block(f"The gate looks for '{text}'."),
+                tool_use("r1", "Read", {"file_path": "/x/run-validity.py"}),
+                tool_use(
+                    "b1", "Bash", {"command": f"grep -n '{text}' run-validity.py"}
+                ),
+            ),
+            message("user", tool_result("r1", text), tool_result("b1", text)),
+            {**DONE, "num_turns": 3},
         )
         proc = self.run_traced(trace, 1, "without", turns=3)
         self.assertIn("check session started: PASS", proc.stdout)
 
     def bash_trace(self, name, results):
         uses = [
-            {
-                "type": "tool_use",
-                "id": f"b{i}",
-                "name": "Bash",
-                "input": {"command": r[2] if len(r) > 2 else "ls"},
-            }
+            tool_use(f"b{i}", "Bash", {"command": r[2] if len(r) > 2 else "ls"})
             for i, r in enumerate(results)
         ]
         outs = [
-            {
-                "type": "tool_result",
-                "tool_use_id": f"b{i}",
-                "is_error": r[0],
-                "content": r[1],
-            }
-            for i, r in enumerate(results)
+            tool_result(f"b{i}", r[1], is_error=r[0]) for i, r in enumerate(results)
         ]
-        trace = self.dir / name
-        trace.parent.mkdir(parents=True, exist_ok=True)
-        trace.write_text(
-            '{"type":"system","subtype":"init","model":"claude-opus-5-5","tools":["Skill"]}\n'
-            + json.dumps({"type": "assistant", "message": {"content": uses}})
-            + "\n"
-            + json.dumps({"type": "user", "message": {"content": outs}})
-            + "\n"
-            + '{"type":"result","subtype":"success","is_error":false,"num_turns":4}\n',
-            encoding="utf-8",
+        trace = self.write_trace(
+            name,
+            INIT,
+            message("assistant", *uses),
+            message("user", *outs),
+            {**DONE, "num_turns": 4},
         )
         return self.run_traced(trace, 1, "without", turns=4), trace
 
@@ -1037,46 +1006,23 @@ class RunValidityTest(unittest.TestCase):
             "verdict: VALID (warnings: models, judge votes, ceiling)", proc.stdout
         )
 
-    def tools_trace(self, name, tools, results=()):
+    def tools_trace(self, name: str, tools: list[str], results: Results = ()) -> str:
         uses = [
-            {
-                "type": "tool_use",
-                "id": f"b{i}",
-                "name": "Bash",
-                "input": {"command": "ls"},
-            }
-            for i in range(len(results))
+            tool_use(f"b{i}", "Bash", {"command": "ls"}) for i in range(len(results))
         ]
         outs = [
-            {
-                "type": "tool_result",
-                "tool_use_id": f"b{i}",
-                "is_error": err,
-                "content": text,
-            }
+            tool_result(f"b{i}", text, is_error=err)
             for i, (err, text) in enumerate(results)
         ]
-        lines = [
-            {
-                "type": "system",
-                "subtype": "init",
-                "model": "claude-opus-5-5",
-                "tools": tools,
-            }
-        ]
-        if results:
-            lines += [
-                {"type": "assistant", "message": {"content": uses}},
-                {"type": "user", "message": {"content": outs}},
-            ]
-        lines.append(
-            {"type": "result", "subtype": "success", "is_error": False, "num_turns": 4}
+        calls = [message("assistant", *uses), message("user", *outs)]
+        return str(
+            self.write_trace(
+                name,
+                {**INIT, "tools": tools},
+                *(calls if results else ()),
+                {**DONE, "num_turns": 4},
+            )
         )
-        trace = self.dir / name
-        trace.write_text(
-            "".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8"
-        )
-        return str(trace)
 
     def bash_count(self, with_traces, without_traces):
         result = self.clean()
@@ -1432,47 +1378,17 @@ class RunValidityTest(unittest.TestCase):
             proc.stdout,
         )
 
-    def skill_load_trace(self, name, content):
-        trace = self.dir / name
-        trace.write_text(
-            '{"type":"system","subtype":"init","model":"claude-opus-5-5","tools":["Skill"]}\n'
-            + json.dumps(
-                {
-                    "type": "assistant",
-                    "message": {
-                        "content": [
-                            {
-                                "type": "tool_use",
-                                "id": "s1",
-                                "name": "Skill",
-                                "input": {"skill": "evals:methodology"},
-                            }
-                        ]
-                    },
-                }
-            )
-            + "\n"
-            + json.dumps(
-                {
-                    "type": "user",
-                    "message": {
-                        "content": [
-                            {
-                                "type": "tool_result",
-                                "tool_use_id": "s1",
-                                "is_error": True,
-                                "content": content,
-                            }
-                        ]
-                    },
-                }
-            )
-            + "\n"
-            + '{"type":"assistant","message":{"content":[{"type":"text","text":"x"}]}}\n'
-            '{"type":"result","subtype":"success","is_error":false,"num_turns":3}\n',
-            encoding="utf-8",
+    def skill_load_trace(self, name: str, content: str) -> Path:
+        return self.write_trace(
+            name,
+            INIT,
+            message(
+                "assistant", tool_use("s1", "Skill", {"skill": "evals:methodology"})
+            ),
+            message("user", tool_result("s1", content, is_error=True)),
+            message("assistant", text_block("x")),
+            {**DONE, "num_turns": 3},
         )
-        return trace
 
     def test_a_fired_run_whose_skill_call_failed_to_load_is_invalid(self):
         trace = self.skill_load_trace(
@@ -1563,21 +1479,7 @@ class RunValidityTest(unittest.TestCase):
                 else {"pattern": "**/SKILL.md", "path": str(self.dir / "suite")}
             )
             if tool is not None:
-                lines.append(
-                    {
-                        "type": "assistant",
-                        "message": {
-                            "content": [
-                                {
-                                    "type": "tool_use",
-                                    "id": use_id,
-                                    "name": tool,
-                                    "input": tool_input,
-                                }
-                            ]
-                        },
-                    }
-                )
+                lines.append(message("assistant", tool_use(use_id, tool, tool_input)))
             return tool_input
 
         for i, tool in enumerate((*before, "+", *after)):
@@ -1607,18 +1509,9 @@ class RunValidityTest(unittest.TestCase):
         sibling = opts.get("sibling")
         result = self.clean()
         case = result["cases"][case_at]
-        prompt = self.dir / "suite" / case["dir"] / "prompt.md"
-        prompt.write_text(
-            f"---\ndescription: invocation probe x\n{tags}\nmax_turns: 8\n---\n\nQ\n",
-            encoding="utf-8",
-        )
+        self.write_prompt(case, tags, "invocation probe x", "max_turns: 8\n")
         lines = self._build_denied_probe_lines(before, after, fired)
-        trace = self.dir / "denied-probe.jsonl"
-        trace.write_text(
-            '{"type":"system","subtype":"init","model":"claude-opus-5-5","tools":["Skill"]}\n'
-            + "".join(json.dumps(line) + "\n" for line in lines),
-            encoding="utf-8",
-        )
+        trace = self.write_trace("denied-probe.jsonl", INIT, *lines)
         if sibling:
             for c in result["cases"]:
                 for rows in c["arms"].values():
@@ -2318,14 +2211,7 @@ class RunValidityTest(unittest.TestCase):
         arm = opts.get("arm", "with")
         is_error = opts.get("is_error", False)
         cwd = opts.get("cwd")
-        trace = self.dir.joinpath(*trace_at, "trace.jsonl")
-        trace.parent.mkdir(parents=True, exist_ok=True)
-        init = {
-            "type": "system",
-            "subtype": "init",
-            "model": "claude-opus-5-5",
-            "tools": ["Skill"],
-        }
+        init = dict(INIT)
         if session_id:
             init["session_id"] = session_id
         if cwd:
@@ -2335,24 +2221,13 @@ class RunValidityTest(unittest.TestCase):
             for i, (tool, tool_input) in enumerate(calls)
         ]
         uses = [
-            {
-                "type": "tool_use",
-                "id": f"a{i}",
-                "name": "Bash",
-                "input": {"command": c},
-            }
-            for i, c in enumerate(allowed)
+            tool_use(f"a{i}", "Bash", {"command": c}) for i, c in enumerate(allowed)
         ]
-        trace.write_text(
-            json.dumps(init, separators=(",", ":"))
-            + "\n"
-            + json.dumps({"type": "assistant", "message": {"content": uses}})
-            + "\n"
-            + json.dumps(
-                {"type": "result", "is_error": is_error, "permission_denials": entries}
-            )
-            + "\n",
-            encoding="utf-8",
+        trace = self.write_trace(
+            Path(*trace_at, "trace.jsonl"),
+            init,
+            message("assistant", *uses),
+            {"type": "result", "is_error": is_error, "permission_denials": entries},
         )
         data = self.clean()
         data["suite"]["plugins"] = [{"path": self.PLUGIN}]
@@ -3263,24 +3138,12 @@ class RunValidityTest(unittest.TestCase):
         " allowed, not counted"
     )
 
-    def bash_calls(self, calls):
+    def bash_calls(self, calls: Sequence[tuple[str, bool]]):
         lines, entries = [], []
         for i, (command, denied) in enumerate(calls):
             use_id = f"b{i}"
             lines.append(
-                {
-                    "type": "assistant",
-                    "message": {
-                        "content": [
-                            {
-                                "type": "tool_use",
-                                "id": use_id,
-                                "name": "Bash",
-                                "input": {"command": command},
-                            }
-                        ]
-                    },
-                }
+                message("assistant", tool_use(use_id, "Bash", {"command": command}))
             )
             text = (
                 "Permission to use Bash has been denied by your permission settings."
@@ -3288,19 +3151,9 @@ class RunValidityTest(unittest.TestCase):
                 else "ok"
             )
             lines.append(
-                {
-                    "type": "user",
-                    "message": {
-                        "content": [
-                            {
-                                "type": "tool_result",
-                                "tool_use_id": use_id,
-                                "is_error": denied,
-                                "content": [{"type": "text", "text": text}],
-                            }
-                        ]
-                    },
-                }
+                message(
+                    "user", tool_result(use_id, [text_block(text)], is_error=denied)
+                )
             )
             if denied:
                 entries.append(
@@ -3313,12 +3166,7 @@ class RunValidityTest(unittest.TestCase):
         lines.append(
             {"type": "result", "is_error": False, "permission_denials": entries}
         )
-        trace = self.dir / "bash-calls.jsonl"
-        trace.write_text(
-            '{"type":"system","subtype":"init","model":"claude-opus-5-5","tools":["Skill"]}\n'
-            + "".join(json.dumps(line) + "\n" for line in lines),
-            encoding="utf-8",
-        )
+        trace = self.write_trace("bash-calls.jsonl", INIT, *lines)
         data = self.clean()
         data["suite"]["plugins"] = [{"path": self.PLUGIN}]
         data["cases"][1]["arms"]["with"][0]["tracePath"] = str(trace)
@@ -4003,14 +3851,12 @@ class RunValidityTest(unittest.TestCase):
         self, tags=None, arm="with", trace=NETWORK, every=False, case_yaml=None
     ):
         result = self.clean()
-        case_dir = self.dir / "suite" / result["cases"][1]["dir"]
+        case = result["cases"][1]
         if tags:
-            prompt = case_dir / "prompt.md"
-            prompt.write_text(
-                f"---\ndescription: d\n{tags}\n---\n\nQ\n", encoding="utf-8"
-            )
+            self.write_prompt(case, tags)
         if case_yaml:
-            (case_dir / "case.yaml").write_text(case_yaml, encoding="utf-8")
+            case_path = self.dir / "suite" / case["dir"] / "case.yaml"
+            case_path.write_text(case_yaml, encoding="utf-8")
         result["suite"]["plugins"] = [{"path": self.PLUGIN}]
         for case in result["cases"]:
             for name in ("with", "without"):
@@ -4020,14 +3866,8 @@ class RunValidityTest(unittest.TestCase):
             row["tracePath"] = str(trace)
         return self.run_script(self.write(result), "--runs", "2")
 
-    def network_trace(self, name, *lines):
-        trace = self.dir / name
-        trace.write_text(
-            '{"type":"system","subtype":"init","model":"claude-opus-5-5","tools":["Skill"]}\n'
-            + "".join(json.dumps(line) + "\n" for line in lines),
-            encoding="utf-8",
-        )
-        return trace
+    def network_trace(self, name: str, *lines: Json) -> Path:
+        return self.write_trace(name, INIT, *lines)
 
     def test_a_with_arm_network_denial_is_a_fail_naming_the_host(self):
         proc = self.network_run(tags="tags: [knowledge]")
@@ -4177,15 +4017,12 @@ class RunValidityTest(unittest.TestCase):
         )
         self.assertIn("judge model sonnet)", proc.stdout)
 
-    def fired_case_with_tags(self, tags_line):
+    def fired_case_with_tags(self, tags_line: str):
         result = self.clean()
         noise = result["cases"][2]
         noise["arms"]["with"][0]["graders"][1]["passed"] = False
         noise["dir"] = "evals/noise-before-gain"
-        prompt = self.dir / "suite" / "evals" / "noise-before-gain" / "prompt.md"
-        prompt.write_text(
-            f"---\ndescription: d\n{tags_line}\nruns: 1\n---\n\nQ\n", encoding="utf-8"
-        )
+        self.write_prompt(noise, tags_line, extra="runs: 1\n")
         return self.run_script(self.write(result), "--runs", "1")
 
     def test_a_case_tagged_control_is_exempt(self):
@@ -4248,10 +4085,7 @@ class RunValidityTest(unittest.TestCase):
         result = self.clean()
         result["cases"][1]["arms"]["with"][0]["graders"][1]["passed"] = False
         result["cases"][2]["arms"]["with"][0]["graders"][1]["passed"] = False
-        (self.dir / "suite" / result["cases"][2]["dir"] / "prompt.md").write_text(
-            "---\ndescription: d\ntags: [invocation-probe, train]\n---\n\nQ\n",
-            encoding="utf-8",
-        )
+        self.write_prompt(result["cases"][2], "tags: [invocation-probe, train]")
         proc = self.run_script(self.write(result), "--runs", "1")
         self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check skill fired: FAIL (1 of 1 with-arm runs", proc.stdout)
@@ -4267,24 +4101,8 @@ class RunValidityTest(unittest.TestCase):
     def probe_with_tools(self, tools, tags="tags: [invocation-probe, train]"):
         result = self.clean()
         case = result["cases"][2]
-        (self.dir / "suite" / case["dir"] / "prompt.md").write_text(
-            f"---\ndescription: d\n{tags}\n---\n\nQ\n", encoding="utf-8"
-        )
-        trace = self.dir / "tools.jsonl"
-        trace.write_text(
-            json.dumps(
-                {
-                    "type": "system",
-                    "subtype": "init",
-                    "model": "claude-opus-5-5",
-                    "tools": tools,
-                }
-            )
-            + "\n"
-            + json.dumps({"type": "result", "subtype": "success", "is_error": False})
-            + "\n",
-            encoding="utf-8",
-        )
+        self.write_prompt(case, tags)
+        trace = self.write_trace("tools.jsonl", {**INIT, "tools": tools}, DONE)
         result["cases"][2]["arms"]["with"][0]["tracePath"] = str(trace)
         return self.run_script(self.write(result), "--runs", "1")
 
@@ -4310,23 +4128,11 @@ class RunValidityTest(unittest.TestCase):
     def probe_unread(self, arms, missing_trace):
         result = self.clean()
         case = result["cases"][2]
-        (self.dir / "suite" / case["dir"] / "prompt.md").write_text(
-            "---\ndescription: d\ntags: [invocation-probe, train]\n---\n\nQ\n",
-            encoding="utf-8",
-        )
+        self.write_prompt(case, "tags: [invocation-probe, train]")
         trace = self.dir / "no-tools.jsonl"
         if not missing_trace:
-            trace.write_text(
-                json.dumps(
-                    {"type": "system", "subtype": "init", "model": "claude-opus-5-5"}
-                )
-                + "\n"
-                + json.dumps(
-                    {"type": "result", "subtype": "success", "is_error": False}
-                )
-                + "\n",
-                encoding="utf-8",
-            )
+            no_tools = {key: INIT[key] for key in ("type", "subtype", "model")}
+            self.write_trace(trace.name, no_tools, DONE)
         for arm in arms:
             result["cases"][2]["arms"][arm][0]["tracePath"] = str(trace)
         return self.run_script(self.write(result), "--runs", "1"), trace
@@ -4378,24 +4184,12 @@ class RunValidityTest(unittest.TestCase):
         manifest.parent.mkdir(parents=True, exist_ok=True)
         manifest.write_text(json.dumps({"name": "playgrounds"}), encoding="utf-8")
         result["suite"]["plugins"] = [{"path": str(manifest.parent.parent)}]
-        init = {
-            "type": "system",
-            "subtype": "init",
-            "model": "claude-opus-5-5",
-            "tools": ["Skill"],
-        }
+        init = dict(INIT)
         if init_plugins:
             init["plugins"] = plugins
         if errors is not None:
             init["plugin_errors"] = errors
-        trace = self.dir / "plugins.jsonl"
-        trace.write_text(
-            json.dumps(init)
-            + "\n"
-            + json.dumps({"type": "result", "subtype": "success", "is_error": False})
-            + "\n",
-            encoding="utf-8",
-        )
+        trace = self.write_trace("plugins.jsonl", init, DONE)
         for case in result["cases"]:
             case["arms"]["with"][0]["tracePath"] = str(trace)
         return self.run_script(self.write(result), "--runs", "1"), trace
@@ -4485,26 +4279,8 @@ class RunValidityTest(unittest.TestCase):
         base = {"name": "playgrounds@inline", "path": "/sandbox/playgrounds"}
         own = {"name": "helper@inline", "path": str(helper)}
 
-        def trace(name, plugins):
-            path = self.dir / name
-            path.write_text(
-                json.dumps(
-                    {
-                        "type": "system",
-                        "subtype": "init",
-                        "model": "claude-opus-5-5",
-                        "tools": ["Skill"],
-                        "plugins": plugins,
-                    }
-                )
-                + "\n"
-                + json.dumps(
-                    {"type": "result", "subtype": "success", "is_error": False}
-                )
-                + "\n",
-                encoding="utf-8",
-            )
-            return str(path)
+        def trace(name: str, plugins: list[dict[str, str]]) -> str:
+            return str(self.write_trace(name, {**INIT, "plugins": plugins}, DONE))
 
         without_helper, with_helper = (
             trace("bare.jsonl", [base]),
@@ -4561,57 +4337,20 @@ class RunValidityTest(unittest.TestCase):
     ):
         result = self.clean()
         case = result["cases"][0]
-        (self.dir / "suite" / case["dir"] / "prompt.md").write_text(
-            f"---\ndescription: invocation probe x\n{tags}\nmax_turns: 8\n---\n\nQ\n",
-            encoding="utf-8",
-        )
+        self.write_prompt(case, tags, "invocation probe x", "max_turns: 8\n")
         call = {"skill": "evals:methodology"} if tool == "Skill" else {"file_path": "x"}
-        trace = self.dir / "capped.jsonl"
-        trace.write_text(
-            '{"type":"system","subtype":"init","model":"claude-opus-5-5","tools":["Skill"]}\n'
-            + json.dumps(
-                {
-                    "type": "assistant",
-                    "message": {
-                        "content": [
-                            {
-                                "type": "tool_use",
-                                "id": "c1",
-                                "name": tool,
-                                "input": call,
-                            }
-                        ]
-                    },
-                }
-            )
-            + "\n"
-            + json.dumps(
-                {
-                    "type": "user",
-                    "message": {
-                        "content": [
-                            {
-                                "type": "tool_result",
-                                "tool_use_id": "c1",
-                                "content": "ok",
-                            }
-                        ]
-                    },
-                }
-            )
-            + "\n"
-            + json.dumps(
-                {
-                    "type": "result",
-                    "subtype": "error_max_turns",
-                    "is_error": True,
-                    "errors": trace_error
-                    if isinstance(trace_error, list)
-                    else [trace_error],
-                }
-            )
-            + "\n",
-            encoding="utf-8",
+        errors = trace_error if isinstance(trace_error, list) else [trace_error]
+        trace = self.write_trace(
+            "capped.jsonl",
+            INIT,
+            message("assistant", tool_use("c1", tool, call)),
+            message("user", tool_result("c1", "ok")),
+            {
+                "type": "result",
+                "subtype": "error_max_turns",
+                "is_error": True,
+                "errors": errors,
+            },
         )
         graded = tool == "Skill" if graded is None else graded
         result["cases"][0]["arms"]["with"][0].update(

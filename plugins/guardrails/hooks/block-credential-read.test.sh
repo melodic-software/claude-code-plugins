@@ -34,11 +34,7 @@ run() {
   fi
 }
 
-run_ps() {
-  local label="$1" command="$2" expected="$3"
-  shift 3
-  expect "$label" "$expected" --tool PowerShell --command "$command" -- "$@"
-}
+run_ps() { expect_pwsh "$@"; }
 
 run "git credential fill" 'git credential fill' 2
 run "git credential fill fed by printf" "printf 'host=github.com\n\n' | git credential fill" 2
@@ -280,16 +276,7 @@ expect "payload with no command is a skip" 0 --payload '{"tool_name":"Bash","too
 
 expect "text that is not JSON fails closed" 2 --payload 'not json'
 
-guard_invoke --payload '{"tool_name":"Bash","tool_input":"gh auth token"}'
-assert_exit "a payload whose fields jq cannot read fails closed" 2 "$GUARD_RC"
-assert_eq "unreadable fields: the refusal says why" \
-  "BLOCKED: the hook payload could not be parsed." "$GUARD_ERR"
-assert_eq "unreadable fields: nothing on stdout" "" "$GUARD_OUT"
-guard_invoke --payload "$(jq -n '{tool_name:"Bash",tool_input:{command:"ls\u0000 -la"}}')"
-assert_exit "a NUL byte in a harmless command fails closed" 2 "$GUARD_RC"
-assert_eq "NUL byte: the refusal says why" \
-  "BLOCKED: the payload carries a NUL byte. Reissue the call without it." "$GUARD_ERR"
-assert_eq "NUL byte: nothing on stdout" "" "$GUARD_OUT"
+assert_payload_refusals '{"tool_name":"Bash","tool_input":"gh auth token"}'
 
 expect "a long command with no shape is allowed" 0 \
   --command "$(printf 'echo %.0s' {1..4000})"
