@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Tests for parse_discovery.py and check_linkmap.py.
-Stdlib unittest; run: python test_discovery.py"""
 
 import copy
 import json
@@ -60,7 +58,7 @@ def read_json(path):
 
 
 def run_script(script: str, *args: str, expect_code: int = 0):
-    proc = subprocess.run([sys.executable, script, *args], capture_output=True)  # noqa: S603  # trusted local script via sys.executable
+    proc = subprocess.run([sys.executable, script, *args], capture_output=True)
     if proc.returncode != expect_code:
         raise AssertionError(
             f"exit {proc.returncode}, expected {expect_code}; "

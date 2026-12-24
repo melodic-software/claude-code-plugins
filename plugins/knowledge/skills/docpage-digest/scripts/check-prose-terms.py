@@ -1,21 +1,4 @@
 #!/usr/bin/env python3
-"""Standing gate: digest prose carries no pipeline vocabulary.
-
-The other standing gates read fences only. This one reads the prose of every
-digest section (Summary, Key claims, Implications, Candidate artifacts, Open
-questions for interview, and any other H2) and fails on a fixed list of
-built-in pipeline terms: "unit NN" and "SOURCES.md". Those name the run, not
-the documented mechanism. Fence payloads are verbatim source quotes and are
-skipped. The term list is built in; no consumer configuration is read.
-
-Exit codes:
-  0  all checks passed
-  1  one or more named check failures
-  2  unusable input
-  3  internal gate bug
-
-Stdlib only. Python 3.10+.
-"""
 
 from __future__ import annotations
 
@@ -25,7 +8,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from digest_fences import (  # noqa: E402
+from digest_fences import (  # noqa: E402  # outside-limit: sys.dont_write_bytecode works only when it is set before the import
     ATX_H2,
     Failures,
     outside_fences,

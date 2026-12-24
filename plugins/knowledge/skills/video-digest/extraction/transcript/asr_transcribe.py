@@ -19,11 +19,6 @@ from pathlib import Path
 
 
 def add_nvidia_dll_directories() -> None:
-    """On Windows, make CUDA libraries installed as `nvidia-*` wheels loadable.
-
-    Each existing `site-packages/nvidia/*/bin` becomes a DLL directory, so no PATH
-    edit is needed. A no-op on every other platform.
-    """
     if sys.platform != "win32":
         return
     for entry in sys.path:

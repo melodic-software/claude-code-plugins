@@ -1,23 +1,4 @@
 #!/usr/bin/env python3
-"""Deterministic URL extraction from a discovery snapshot.
-
-Input: an immutable discovery snapshot (llms.txt, sitemap.xml, or sitemap.md)
-plus the base URL it was fetched from, or a forge's tree listing plus a
-repository seed and include/exclude globs (rung repo-tree). Output:
-discovery-output/v1 JSON — the normalized, deduplicated, sorted URL set with
-rung provenance. See link-map-format.md for the contract.
-
-Same denominator discipline as the node extractor: the set of URLs that must
-be classified comes from this script over snapshot bytes, never from an
-agent's recall.
-
-Exit codes:
-  0  output written
-  2  input error (missing/empty/unreadable snapshot, bad base URL, bad XML)
-  3  internal invariant violation
-
-Stdlib only. Python 3.10+.
-"""
 
 from __future__ import annotations
 
@@ -57,12 +38,6 @@ def fail(code: int, message: str) -> NoReturn:
 def normalize_url(
     url: str, strip_punct: bool = False, base_url: str = ""
 ) -> str | None:
-    """Normalize per link-map-format.md; None for non-http(s) or unusable.
-
-    strip_punct trims trailing sentence punctuation and is for BARE-text
-    captures only — an explicit markdown target or XML <loc> keeps its exact
-    spelling (a legit URL may end in '.').
-    """
     try:
         url = urljoin(base_url, url).strip()
         if strip_punct:
@@ -106,14 +81,6 @@ def extract_markdown_urls(text: str, base_url: str) -> list:
 
 
 def extract_sitemap_xml_urls(data: bytes) -> list:
-    """<loc> values from a urlset or sitemapindex. Malformed XML fails loudly.
-
-    XXE/billion-laughs hardening without a third-party parser: a legitimate
-    sitemap never carries a DTD, so any <!DOCTYPE/<!ENTITY declaration is
-    rejected before the parser sees it. (Stdlib ElementTree additionally never
-    fetches external entities, and bundled libexpat >= 2.4 caps entity
-    amplification — this check makes the refusal explicit and loud.)
-    """
     for marker in (b"<!DOCTYPE", b"<!ENTITY"):
         if marker in data:
             fail(
@@ -123,7 +90,7 @@ def extract_sitemap_xml_urls(data: bytes) -> list:
                 f"hardening).",
             )
     try:
-        root = ET.fromstring(data)  # noqa: S314  # DTD/ENTITY declarations rejected above; stdlib-only
+        root = ET.fromstring(data)  # noqa: S314  # false-positive: a DTD or entity declaration is refused above
     except ET.ParseError as exc:
         fail(
             2,

@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Negative-control suite for check-fences-exact.py.
-
-These cases are why the gate is a required artifact: PASS is not believed
-until the known-bad fixtures fail. The temp-dir fixture and the gate
-invocation come from gate_harness.py.
-
-Run: python test_check_fences_exact.py
-"""
 
 from __future__ import annotations
 
@@ -16,7 +8,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from gate_harness import KEEP, GateTestCase, gate_path, write  # noqa: E402
+from gate_harness import KEEP, GateTestCase, gate_path, write  # noqa: E402  # outside-limit: sys.dont_write_bytecode works only when it is set before the import
 
 GATE = gate_path("check-fences-exact.py")
 SOURCE = (
@@ -167,7 +159,7 @@ this was never in the source
 
     def test_unlabeled_fence_is_unparsed_surface(
         self,
-    ):  # identifier, not prose # spellchecker:disable-line
+    ):
         text = CLEAN.replace(
             "## Prompt snippets", "```\nIntro line.\n```\n\n## Prompt snippets"
         )
