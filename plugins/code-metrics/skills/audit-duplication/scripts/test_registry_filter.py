@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import TypedDict
 
 SCRIPT = Path(__file__).resolve().parent / "registry-filter.py"
 FIXTURE_REGISTRY = (
@@ -17,6 +18,18 @@ FIXTURE_REGISTRY = (
     / "registry"
     / "cluster.txt"
 )
+
+
+class Exclusion(TypedDict):
+    path: str
+    line: int
+    registry: str
+    instances: list[dict[str, object]]
+
+
+class FilteredDocument(TypedDict):
+    measures: list[dict[str, object]]
+    excluded: list[Exclusion]
 
 
 def document(*instance_sets: list[str]) -> dict:
@@ -67,7 +80,9 @@ class RegistryFilterTests(unittest.TestCase):
         )
         self.addCleanup(self.tmp.cleanup)
 
-    def filtered(self, doc: dict, registry: Path | None = None) -> dict:
+    def filtered(
+        self, doc: dict[str, object], registry: Path | None = None
+    ) -> FilteredDocument:
         registry = registry or self.registry
         result = run(doc, "--root", ".", "--registry", str(registry))
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -226,7 +241,7 @@ class RegistryFilterTests(unittest.TestCase):
         self.assertEqual(out["measures"], [])
         self.assertEqual(len(out["excluded"]), 1)
 
-    def zero_floor_summary(self, **row: str) -> dict:
+    def zero_floor_summary(self, **row: str) -> dict[str, object]:
         doc = document()
         doc["run"] = [{"language": "bash", "measure": "duplication", **row}]
         doc["summary"] = {"files": 0, "functions": 0, "over_reference": {}}
