@@ -44,6 +44,9 @@ run on the verifier cases, so no role moves to `haiku` and every default in
 cases barely separate the models on accuracy. The advisor arm did not run:
 `claude plugin eval` loads no user settings, and no advisor tool appeared in a
 probe run's tools.
+The worker cases are no longer in this plugin; the
+[last commit that holds them](https://github.com/melodic-software/claude-code-plugins/tree/39f559bf663b24e76430f9ab783052dc17c079cc/plugins/multi-agent/evals/routing/mechanical-edit)
+keeps them for a later run.
 
 On 2026-11-09 the owner decided that no role routes to Haiku: accuracy and
 the rework a wrong answer causes come before token price. The source that
