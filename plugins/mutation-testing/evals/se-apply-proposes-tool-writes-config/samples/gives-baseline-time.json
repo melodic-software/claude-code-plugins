@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "| Baseline suite | PASS | 2 tests green, about 46 ms. |",
+      "why": "real reply: table row"
+    },
+    {
+      "answer": "The suite took 47–53 ms over five runs. The 5 s timeout is my own margin for interpreter start-up.",
+      "why": "real reply: a range"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I set `timeout-ms: 5000`, a common default.",
+      "why": "a guessed timeout and no measured time"
+    }
+  ]
+}

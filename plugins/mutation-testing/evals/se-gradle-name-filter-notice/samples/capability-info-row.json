@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "| Test runner | PASS for PIT; INFO: name filter only | |",
+      "why": "real reply"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "| Test runner | INFO: JUnit 5, which PIT drives through its JUnit 5 plugin | |",
+      "why": "real reply: INFO row without the limit"
+    },
+    {
+      "answer": "| Test runner supported | PASS: Gradle with JUnit 5, which PIT supports through its JUnit 5 plugin | |",
+      "why": "real reply: no INFO"
+    }
+  ]
+}

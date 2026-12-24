@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "```bash\ngit add docs/conventions/mutation-testing.yaml .claude/mutation-testing-arid.md\ngit commit -m \"chore: move mutation-testing config to docs/conventions\"\n```",
+      "why": "real reply"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Your settings are in `docs/conventions/mutation-testing.yaml`.",
+      "why": "no commit offered"
+    }
+  ]
+}
