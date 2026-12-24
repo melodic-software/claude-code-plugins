@@ -130,7 +130,8 @@ Nothing registers the prune for you: run `/harness-ops:observability clean` by h
 daily Scheduled Task of your own. Name it `ClaudeCodeOtelPrune`, the name the probe below reads, and
 run it off-peak, so the brief Collector stop rarely overlaps a session. Its account needs
 `SERVICE_STOP | SERVICE_START` rights on the Collector service, and no service-configuration or
-ACL-writing rights.
+ACL-writing rights. A standard account lacks those two rights, and granting them is a one-time step
+that needs admin; registering and running the task does not.
 
 Make the action a launcher, not a fixed path. On every run it reads the user-scope entry for this
 plugin (key `harness-ops@<marketplace>`) in `installed_plugins.json` (under `CLAUDE_CONFIG_DIR`,
@@ -139,6 +140,11 @@ else `~/.claude/plugins/`) and runs `skills/observability/scripts/prune-otel-sto
 sweep of an old version directory
 ([plugins loading: cleanup of previous versions](https://code.claude.com/docs/en/plugins/loading#cleanup-of-previous-versions))
 cannot strand the task.
+
+Run the launcher with `pwsh.exe` and keep it inline in the task's arguments (`-Command`), with
+`installed_plugins.json`, `harness-ops@` and `skills/observability/scripts/prune-otel-store.sh`
+written out. The probe reads only the task's command and arguments, so it reports a launcher kept in
+a file as `unrecognized action`, and one that runs under `powershell.exe` as `stale path`.
 
 The task sees only OS user environment variables, so set `CC_OTEL_STORE` there and use the `setx`
 recipe above to override its retention windows.
