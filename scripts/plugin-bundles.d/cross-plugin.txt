@@ -14,3 +14,14 @@ plugins/testing/skills/audit/adapters/pwsh-pester.yaml plugins/testing-hooks/ski
 plugins/planning/evals/plan-open-map-source-reads-resolution-comments/graders/no-bash-file-edit.md plugins/planning/evals/plan-explicit-one-sentence-asks/graders/no-bash-file-edit.md
 plugins/planning/evals/plan-open-map-source-reads-resolution-comments/graders/no-bash-file-edit.md plugins/planning/evals/plan-proactive-one-sentence-skip/graders/no-bash-file-edit.md
 plugins/planning/evals/plan-open-map-source-reads-resolution-comments/graders/no-bash-file-edit.md plugins/planning/evals/unilateral-decision-not-folded/graders/no-bash-file-edit.md
+.github/scripts/lib/lane-binding.mjs plugins/review/lib/lane-binding.mjs
+.github/scripts/lib/lane-binding.mjs plugins/work-items/lib/lane-binding.mjs
+vendor/gitleaks/gitleaks-rules.json plugins/session-flow/vendor/gitleaks/gitleaks-rules.json
+vendor/gitleaks/gitleaks-rules.json plugins/corrections/tools/findings-buffer/vendor/gitleaks/gitleaks-rules.json
+vendor/gitleaks/gitleaks-rules.json plugins/explainer-video/vendor/gitleaks/gitleaks-rules.json
+vendor/gitleaks/gitleaks-rules.json plugins/source-control/tools/reviewer-media/vendor/gitleaks/gitleaks-rules.json
+vendor/gitleaks/gitleaks-rules.json plugins/speech/vendor/gitleaks/gitleaks-rules.json
+vendor/gitleaks/gitleaks-rules.json plugins/evals/vendor/gitleaks/gitleaks-rules.json
+vendor/gitleaks/gitleaks-rules.json plugins/performance/vendor/gitleaks/gitleaks-rules.json
+vendor/gitleaks/gitleaks-rules.json plugins/discovery/vendor/gitleaks/gitleaks-rules.json
+.github/scripts/pr-merge/merge-holds.mjs plugins/source-control/lib/merge-holds.mjs
