@@ -34,9 +34,9 @@ is needed.
 ### fable-5. Self-authored, no upstream
 
 `fable-5` is introspected operating doctrine authored by Claude Fable 5.2, not distilled
-from any remote source. There is no vendored baseline and no drift-check path. It changes
-in two ways. A new model gets its own chapter under `${CLAUDE_PLUGIN_ROOT}/reference/model-adaptation/`, and the
-doctrine chapters stay as written. A recheck trigger that a chapter names (a model
+from any remote source. There is no vendored baseline and no drift-check path. A new
+model gets no chapter: `${CLAUDE_PLUGIN_ROOT}/reference/model-adaptation.md` links to the
+vendor's list of model guides. A recheck trigger that a chapter names (a model
 release, a later prompting guide, a pinned Claude Code version, a re-fetched page whose
 hash differs) prompts an edit to that chapter. Report it as "self-authored, no upstream;
 no drift-check applicable" and take no action against it here.
