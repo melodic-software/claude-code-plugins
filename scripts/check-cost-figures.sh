@@ -51,7 +51,7 @@ for manifest_file in scripts/plugin-bundles.txt "$COPIES"; do
 done
 
 shopt -s nullglob
-roots=(plugins/*/skills plugins/*/agents plugins/*/reference doc[s] prompt[s])
+roots=(plugins/*/skills plugins/*/agents plugins/*/reference doc[s] prompt[s] lib/reference[s])
 shopt -u nullglob
 
 declare -A seen=()

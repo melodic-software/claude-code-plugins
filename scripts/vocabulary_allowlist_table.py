@@ -107,6 +107,12 @@ ALLOWLIST = [
     ),
     path(
         "rung",
+        "lib/references/loop-lane/**",
+        "lib/references/loop-lane/topology.md",
+        RUNG_LINE,
+    ),
+    path(
+        "rung",
         "lib/references/pr-pipeline.md",
         "lib/references/pr-pipeline.md",
         RUNG_LINE,

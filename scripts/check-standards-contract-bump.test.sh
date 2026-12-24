@@ -134,7 +134,7 @@ run_cases() {
   git -C "$f" rm -q --cached .changes/planning/sync-0123abcd.md
   rm "$f/.changes/planning/sync-0123abcd.md"
   out="$(run_gate "$f" "$base" 2>&1)"
-  if [[ $? -eq 1 && "$out" == *"STALE VERSION: $CANONICAL changed vs $base but planning, in fragment mode, has no fragment for it"* &&
+  if [[ $? -eq 1 && "$out" == *"STALE VERSION: $CANONICAL changed vs $base but planning, in fragment mode, has no major, minor or patch fragment for it"* &&
     "$out" == *"Run scripts/new-changelog-fragment.sh planning patch."* &&
     "$out" == *"bump every carrying plugin not in fragment mode."* &&
     "$out" == *"A carrying plugin in fragment mode takes a patch fragment instead"* &&

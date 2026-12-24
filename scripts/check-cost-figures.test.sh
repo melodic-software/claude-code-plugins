@@ -77,6 +77,7 @@ run_case "an agent file is read" 1 \
   "mkdir -p plugins/alpha/agents && printf 'Each run costs \$0.25.\n' >plugins/alpha/agents/a.md" \
   "plugins/alpha/agents/a.md:1: FIX:"
 run_case "a doc file is read" 1 "printf 'Cost: \$3.50 a session.\n' >docs/guide.md" "docs/guide.md:1: FIX:"
+run_case "a lib/references file is read" 1 "mkdir -p lib/references && printf 'Cost: \$3.50 a session.\n' >lib/references/ref.md" "lib/references/ref.md:1: FIX:"
 run_case "a prompt file is read" 1 "printf 'Budget 2 USD per run.\n' >prompts/p.md" "prompts/p.md:1: FIX:"
 run_case "fixtures are not read" 0 \
   "mkdir -p $SKILL/scripts/fixtures && printf 'costs \$4\n' >$SKILL/scripts/fixtures/f.md"

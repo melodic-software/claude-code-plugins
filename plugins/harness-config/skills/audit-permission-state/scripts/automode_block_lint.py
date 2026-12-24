@@ -18,7 +18,7 @@ def load(path: str) -> tuple[Any, str | None]:
 config, config_err = load(sys.argv[1])
 defaults, defaults_err = load(sys.argv[2])
 
-if config is None or defaults is None:
+if config_err or defaults_err:
     print(
         "BLOCK-NOTE: autoMode block lane could not parse the classifier output even "
         "with a non-strict parser (%s). Reporting it as unread rather than as an "

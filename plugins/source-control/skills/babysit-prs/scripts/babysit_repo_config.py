@@ -127,19 +127,25 @@ def fix_text(
     )
 
 
+SUBSET_FIX = (
+    "write each key once, in block style, with values on one line and no "
+    "{...}, anchor, tag, tab indentation, control character or `---`,"
+)
+
+
 def subset_text(
     refused: str,
     effect: str = "",
     not_a_fix: str = "removing a setting",
     then: str = "",
+    path: str = YAML_CONFIG_PATH,
 ) -> str:
     return fix_text(
-        f"{YAML_CONFIG_PATH} is not in the YAML subset that is read here "
-        f"({refused}){effect}",
-        "write each key once, in block style, with values on one line and no "
-        "{...}, anchor, tag, tab indentation, control character or `---`,",
+        f"{path} is not in the YAML subset that is read here ({refused}){effect}",
+        SUBSET_FIX,
         not_a_fix,
-        then=then,
+        path,
+        then,
     )
 
 

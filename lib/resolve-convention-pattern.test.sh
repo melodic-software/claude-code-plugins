@@ -609,11 +609,17 @@ STD_KEY="standards_repository: acme/rules"
 SHIPPED=components/commit-convention/commit-convention.yml
 SHIPPED_BODY="dialect: posix-ere"$'\n'"$(sp '^STD-[0-9]+: .+')"$'\npr_title_pattern: Same as `subject_pattern`.'
 checkout_of() {
-  addfile "$1/.git/info/lefthook-remotes/${2##*/}-main" .git/config "$(printf '[remote "origin"]\n\turl = https://github.com/%s.git' "$2")"
+  local d="$1/.git/info/lefthook-remotes/${2##*/}-main"
+  git init -q "$d"
+  git -C "$d" config remote.origin.url "https://github.com/$2.git"
+}
+ship() {
+  addfile "$1" "$SHIPPED" "$2"
+  track "$1" "$SHIPPED"
 }
 standards() {
   checkout_of "$1" acme/rules
-  addfile "$1/.git/info/lefthook-remotes/rules-main" "$SHIPPED" "${2:-$SHIPPED_BODY}"
+  ship "$1/.git/info/lefthook-remotes/rules-main" "${2:-$SHIPPED_BODY}"
 }
 
 r="$(newrepo "$STD_KEY")" || exit 2
@@ -677,14 +683,18 @@ checkout_of "$r" other/rules
 capture run "$r"
 assert_eq "standards: a checkout of another repository with the same folder name is not read" "1||yes" \
   "$rc|$out|$(grep -q 'holds another repository' "$ERR" && echo yes)"
-other="$(mktemp -d "$TEST_TMPDIR/std.XXXXXX")" || exit 2
-addfile "$other" "$SHIPPED" "$(sp '^ENV: .+')"
+other="$(newrepo "")" || exit 2
+ship "$other" "$(sp '^ENV: .+')"
 standards "$r"
 STANDARDS_DIR="$other" capture run "$r"
 assert_eq "standards: STANDARDS_DIR does not stand in for another repository" "0|^STD-[0-9]+: .+|" "$STD"
 r="$(newrepo "standards_repository: melodic-software/standards")" || exit 2
 STANDARDS_DIR="$other" capture run "$r"
 assert_eq "standards: STANDARDS_DIR is the checkout of melodic-software/standards" "0|^ENV: .+|" "$STD"
+git -C "$other" rm -q --cached "$SHIPPED"
+STANDARDS_DIR="$other" capture run "$r"
+assert_eq "standards: a file that git does not track in STANDARDS_DIR is reported with its fix" "1||yes" \
+  "$rc|$out|$(grep -q "git does not track $SHIPPED there. Fix: delete that file.*Not a fix" "$ERR" && echo yes)"
 STANDARDS_DIR="$TEST_TMPDIR/absent" capture run "$r"
 assert_eq "standards: a STANDARDS_DIR without the file is reported" "1||yes" \
   "$rc|$out|$(grep -q "STANDARDS_DIR holds no $SHIPPED" "$ERR" && echo yes)"

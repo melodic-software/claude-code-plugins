@@ -74,7 +74,7 @@ for copy in "${carriers[@]}"; do
   ((rc < 2)) || exit 2
   # shellcheck disable=SC2310  # false-positive: the non-zero return IS the answer; bump_delivered already read the list
   if ((rc == 1)) && changelog_fragments::in_mode "$plugin"; then
-    echo "STALE VERSION: $src changed vs $base but $plugin, in fragment mode, has no fragment for it" >&2
+    echo "STALE VERSION: $src changed vs $base but $plugin, in fragment mode, has no major, minor or patch fragment for it" >&2
     echo "  Run scripts/new-changelog-fragment.sh $plugin patch." >&2
     stale=1
     stale_fragment=1

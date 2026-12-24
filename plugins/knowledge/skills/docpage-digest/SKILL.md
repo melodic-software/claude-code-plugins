@@ -232,7 +232,7 @@ digest presented without it is unverified, which is the state this phase exists 
 
 **The verification level** decides whether the two verifier arms run. Resolve it once before the
 pin with `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin knowledge --skill docpage-digest`
-and copy its line into the checklist ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
+and copy its line into the checklist ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)).
 `standard` and `strict` run both arms (the Batch path has only arm A). Under `light`, and `off`, which acts as `light` here,
 dispatch neither arm and never verify the digests inline in their place: the pin and the standing
 gates still run, Phase 4 is ticked with `verification: skipped (<level>)`, and the slice goes out

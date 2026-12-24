@@ -24,11 +24,11 @@ resolve_unambiguous_base() {
 }
 
 phase1_worker() {
-  local idx="$1" p="${T_PATH[$1]}" wdir="$WORKDIR/w.$1"
+  local p="${T_PATH[$1]}" wdir="$WORKDIR/w.$1"
   local reason="" unpushed="" head="${T_HEAD[$1]}" branch="${T_BRANCH[$1]}"
   local landed="" method="none" base_col="" inprog="none"
   local staged="0" unstaged="0" conflicted="0" untracked="0"
-  local notgit="no" bare="no" need_p2="no" base_ok="no" base_ref="" base_sha="" mb="" repo_common=""
+  local need_p2="no" base_ok="no" base_ref="" base_sha="" mb="" repo_common=""
   mkdir -p "$wdir"
   local WORKDIR="$wdir"
   if [[ ! -d "$p" ]]; then
@@ -54,11 +54,7 @@ phase1_worker() {
     head=$(git -C "$p" rev-parse HEAD 2>/dev/null || printf '')
   fi
   if [[ -z "$branch" ]]; then
-    if branch=$(git -C "$p" symbolic-ref --quiet --short HEAD 2>/dev/null); then
-      :
-    else
-      branch="(detached)"
-    fi
+    branch=$(git -C "$p" symbolic-ref --quiet --short HEAD 2>/dev/null) || branch="(detached)"
   fi
   resolve_unambiguous_base "$p" "$wdir/base-resolve.err" && base_ok="yes"
   if [[ "$unpushed" == "0" ]]; then
@@ -70,8 +66,6 @@ phase1_worker() {
       reason="nothing-unpushed; head-is-ancestor-of-base"
     else
       landed="n/a"
-      method="none"
-      base_col=""
       reason="nothing-unpushed"
     fi
   else
@@ -100,14 +94,14 @@ phase1_worker() {
   if [[ "$inprog" != "none" ]]; then
     reason="${reason:+$reason; }$inprog-in-progress: the operation's transient state (staged result recomputable from base, sequencer position) dies with the directory"
   fi
-  write_kv "$wdir/p1.env" notgit "$notgit" bare "$bare" unpushed "$unpushed" landed "$landed" \
+  write_kv "$wdir/p1.env" notgit no bare no unpushed "$unpushed" landed "$landed" \
     method "$method" base "$base_col" inprog "$inprog" staged "$staged" unstaged "$unstaged" \
     conflicted "$conflicted" untracked "$untracked" head "$head" branch "$branch" \
     reason "$reason" need_p2 "$need_p2" repo_common "$repo_common"
 }
 
 phase2_worker() {
-  local idx="$1" p="${T_PATH[$1]}" wdir="$WORKDIR/w.$1"
+  local p="${T_PATH[$1]}" wdir="$WORKDIR/w.$1"
   local SHARED_BASE_PAIRS="${P2_PAIRS[$1]:-}"
   local WORKDIR="$wdir"
   classify_landed "$p"
@@ -192,7 +186,7 @@ extend_base_window_bisect() {
 }
 
 extend_base_window_partial() {
-  local p="$1" needed="$2" readable="$WORKDIR/base-window.readable.$$"
+  local p="$1" needed="$2" target="$2" readable="$WORKDIR/base-window.readable.$$"
   if extend_base_window "$p" "$needed"; then
     return 0
   fi
@@ -201,12 +195,10 @@ extend_base_window_partial() {
       rm -f "$readable"
       return 0
     fi
-    BASE_WINDOW_PROBES=0
-    extend_base_window_bisect "$p" "$readable"
-    rm -f "$readable"
-    return 0
+    target="$readable"
   fi
   BASE_WINDOW_PROBES=0
-  extend_base_window_bisect "$p" "$needed"
+  extend_base_window_bisect "$p" "$target"
+  rm -f "$readable"
   return 0
 }

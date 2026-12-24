@@ -568,4 +568,11 @@ assert_not_contains "a variable name with no assignment is silent" "$OUT" "NODE_
 assert_not_contains "a deny rule is silent" "$OUT" "rm *"
 assert_not_contains "a PowerShell rule is silent" "$OUT" "Get-Item"
 
+PARTIAL="$TEST_TMPDIR/partial"
+mkdir -p "$PARTIAL"
+cp "$SCRIPT_DIR/permission-plane-lint.sh" "$SCRIPT_DIR/permission-records.sh" "$SCRIPT_DIR/permission-records.awk" "$PARTIAL/"
+OUT=$(printf 'user settings ok\n' | bash "$PARTIAL/permission-plane-lint.sh" 2>&1)
+assert_eq "a copy without its lint program exits 2" 2 "$?"
+assert_contains "the refusal names the missing program" "$OUT" "cannot read $PARTIAL/permission-plane-lint.awk"
+
 report_and_exit

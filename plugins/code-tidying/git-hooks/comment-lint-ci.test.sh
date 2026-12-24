@@ -95,7 +95,8 @@ for suite in plugin flat; do
   printf 'docs/conventions/* working-tree-encoding=UTF-16LE-BOM\n' >"$clone/.gitattributes"
   commit_all "$clone" 'the policy files re-encoded'
   run_gate "$clone"
-  check "$suite: a branch cannot re-encode the policy files its base has" '1|1' "$(found)"
+  check "$suite: a branch that re-encodes the policy files its base has is refused with the fix" '2|0|1' \
+    "$(found)|$(grep -c "^comment-settings: $TEAM: .* does not parse at line 1: .* Fix: .* Not a fix: " <<<"$out")"
 
   clone="$(new_clone named "$OPT_IN" 'standards_repository: melodic-software/standards')"
   run_gate "$clone"
@@ -106,6 +107,10 @@ for suite in plugin flat; do
   git -C "$checkout" config remote.origin.url https://github.com/melodic-software/standards
   mkdir -p "$checkout/components/comment-policy"
   printf 'comment_posture: necessary\ncomment_lint: block\n' >"$checkout/components/comment-policy/comment-policy.org.yaml"
+  run_gate "$clone"
+  check "$suite: a policy that git does not track in the named checkout fails and names the fix" '2|0|1' \
+    "$(found)|$(grep -c 'git does not track components/comment-policy/comment-policy.org.yaml there. Fix: delete that file, .* Not a fix: ' <<<"$out")"
+  git -C "$checkout" add components
   git -C "$clone" rm -q "$OPT_IN"
   commit_all "$clone" 'the opt-in removed'
   run_gate "$clone"

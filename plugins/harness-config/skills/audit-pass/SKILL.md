@@ -142,7 +142,7 @@ Hands instruction-file audit to operator-run `/doctor prompt-audit` ([audit your
 
 ## Phase 5: Apply, only under `--fix`
 
-Only under `--fix`, read [reference/apply.md](reference/apply.md). Every run resolves verification once via `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin harness-config --skill audit-pass` and copies its line into the report header ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). Under `light`/`off`, skip both Phase 5 apply-verify and Phase 6 main-session verification (never verify inline): record `skipped` with reason `verification: skipped (<level>)`, mark findings/fixes `(unverified)`, and read [reference/no-dispatch.md](reference/no-dispatch.md) (also read when Agent tool/depth blocks dispatch). Delegated lanes use their own skill's level.
+Only under `--fix`, read [reference/apply.md](reference/apply.md). Every run resolves verification once via `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin harness-config --skill audit-pass` and copies its line into the report header ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)). Under `light`/`off`, skip both Phase 5 apply-verify and Phase 6 main-session verification (never verify inline): record `skipped` with reason `verification: skipped (<level>)`, mark findings/fixes `(unverified)`, and read [reference/no-dispatch.md](reference/no-dispatch.md) (also read when Agent tool/depth blocks dispatch). Delegated lanes use their own skill's level.
 
 ## Phase 6: Assemble, verify, report
 

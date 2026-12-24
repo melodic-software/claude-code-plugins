@@ -272,7 +272,7 @@ rules below, with no subagent or advisor, and marks every label `unverified (<le
 and no suppression is proposed. The level is the line
 `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin mutation-testing --skill audit --file docs/conventions/mutation-testing.yaml`
 prints: run it first in this phase and copy its line into the report
-([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
+([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)).
 The rest of this phase binds every level except where it names `standard` or `strict`.
 
 **Under `standard`, a fresh-context (non-fork) subagent is available for this judgment and is preferred when more than five mutants survived; under `strict`, it is always dispatched.**

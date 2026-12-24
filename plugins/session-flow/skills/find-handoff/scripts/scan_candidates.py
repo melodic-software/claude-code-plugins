@@ -281,7 +281,7 @@ def settle_delivery(
     label += f", id {launch.short_id}"
     if entry is None:
         why = (
-            "`claude agents` could not be read"
+            "unconfirmed because `claude agents` could not be read"
             if agents is None
             else "absent even from --all"
         )

@@ -148,7 +148,8 @@ function Get-InstallDir { param($games) @($games | ForEach-Object installDir | S
 function Find-RuntimeCandidate {
     param($roots)
     $script:ScanGaps = @()
-    @($roots | Where-Object { Test-Path -LiteralPath $_ -PathType Container } | ForEach-Object {
+    $dirs = $roots -split ',\s*(?=[A-Za-z]:[\\/]|\\\\)'
+    @($dirs | Where-Object { Test-Path -LiteralPath $_ -PathType Container } | ForEach-Object {
             $err = $null
             $search = @{
                 LiteralPath = $_

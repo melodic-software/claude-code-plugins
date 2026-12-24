@@ -105,22 +105,31 @@ automation_conventions_list_lines() {
   _ac_query lines "$@"
 }
 
-automation_conventions_unread_reason() {
-  if [ "$1" -ne 3 ]; then
-    printf 'does not parse'
-    return 0
-  fi
-  _ac_cause='neither jq nor node is on PATH'
+_ac_unread_cause() {
+  _ac_cause='was not read, because neither jq nor node is on PATH'
   _ac_fix='install a working jq (https://jqlang.org/download/) or Node.js (https://nodejs.org/en/download)'
   for _ac_reader in jq:jq node:mjs; do
     command -v "${_ac_reader%:*}" >/dev/null 2>&1 || continue
     if _ac_find_query_file "${_ac_reader#*:}"; then
-      _ac_cause="the ${_ac_reader%:*} on PATH failed to run"
+      _ac_cause="was not read, because the ${_ac_reader%:*} on PATH failed to run"
     else
-      _ac_cause="automation-conventions-query.${_ac_reader#*:} is not beside automation-conventions.sh"
+      _ac_cause="was not read, because automation-conventions-query.${_ac_reader#*:} is not beside automation-conventions.sh"
       _ac_fix='copy it there from components/lefthook/lib of melodic-software/standards'
     fi
-    break
+    return 0
   done
-  printf 'was not read, because %s. Not a fix: deleting automation.json or its settings. Fix: %s' "$_ac_cause" "$_ac_fix"
+}
+
+automation_conventions_unread_reason() {
+  _ac_fix='correct it in that file'
+  case "$1" in
+    3) _ac_unread_cause ;;
+    4) _ac_cause="gives ${2:-this setting} a value that is empty, of the wrong type or has a control character" ;;
+    5) _ac_cause="holds something other than an object where ${2:-this setting} belongs" ;;
+    *)
+      _ac_cause='does not parse'
+      _ac_fix='correct its JSON'
+      ;;
+  esac
+  printf '%s. Not a fix: deleting automation.json or its settings. Fix: %s' "$_ac_cause" "$_ac_fix"
 }
