@@ -16,7 +16,7 @@ cm_resolve_python() {
     return 2
   fi
   local floor candidate resolved probe
-  floor="$(sed -n 's/^MIN_PYTHON = //p' "${BASH_SOURCE[0]%/*}/report.py")"
+  floor="$(sed -n 's/^MIN_PYTHON = //p' "${BASH_SOURCE[0]%/*}/python_floor.py")"
   CM_PYTHON_FLOOR="$(sed -E 's/^\((3), ([0-9]+)\) if .* else \((3), ([0-9]+)\)$/\3.\4+ (\1.\2+ on Windows)/' <<<"$floor")"
   export CM_PYTHON_FLOOR
   CM_PYTHON_MISSING="Python $CM_PYTHON_FLOOR not found (tried python3, python, py -3): install it from https://www.python.org/downloads/ and run again"

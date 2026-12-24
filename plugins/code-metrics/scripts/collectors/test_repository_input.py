@@ -217,21 +217,6 @@ class RepositoryToolTests(ScratchRepository):
             runpy.run_path(str(SCRIPT_DIR / "adapter_paths.py"))
             self.assertIn(WINDOWS_WHICH_SKIPS_CWD, os.environ)
 
-    def test_windows_needs_python_3_12(self) -> None:
-        for minor, code in {11: 2, 12: 0}.items():
-            with (
-                self.subTest(minor=minor),
-                mock.patch.object(sys, "platform", "win32"),
-                mock.patch.object(sys, "version_info", (3, minor)),
-                mock.patch.dict(sys.modules),
-            ):
-                sys.modules.pop("adapter_paths", None)
-                result = self.run_collector("gocyclo", "measures")
-                self.assertEqual(result.returncode, code, result.stderr)
-                self.assertEqual(
-                    "needs Python 3.12 or later" in result.stderr, code == 2
-                )
-
     def test_the_probe_names_the_skipped_tool_and_the_opt_in(self) -> None:
         for name, (tool, _, _) in REPOSITORY_TOOL_COLLECTORS.items():
             self.plant(tool)

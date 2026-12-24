@@ -15,7 +15,7 @@ source "$SCRIPT_DIR/test-helpers.sh"
 source "$SCRIPT"
 cm_resolve_python
 assert_eq "resolves an interpreter" 0 "$?"
-assert_eq "floor read from report.py" "3.9+ (3.12+ on Windows)" "$CM_PYTHON_FLOOR"
+assert_eq "floor read from python_floor.py" "3.9+ (3.12+ on Windows)" "$CM_PYTHON_FLOOR"
 "${PY[@]}" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 9) else 1)'
 assert_eq "PY runs and satisfies the floor" 0 "$?"
 
