@@ -183,6 +183,7 @@ def sidecar_lock(d: Path, name: str = LOCK_NAME) -> Generator[None, None, None]:
         | getattr(os, "O_NOFOLLOW", 0)
         | getattr(os, "O_BINARY", 0)
     )
+    # Never nest: a second lock from this process waits on the first, https://man7.org/linux/man-pages/man2/flock.2.html
     with os.fdopen(os.open(path, flags, 0o600), "a+b") as f:
         deadline = time.monotonic() + timeout
         while True:
