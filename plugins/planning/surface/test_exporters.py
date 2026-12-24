@@ -98,7 +98,7 @@ class SessionCase(unittest.TestCase):
         (self.dir / "questions.json").write_text(json.dumps(doc), encoding="utf-8")
         self.write_events(events)
 
-    def write_events(self, events, d=None):
+    def write_events(self, events, d: Path | None = None) -> None:
         responses, history = rebuild_responses(events)
         ((d or self.dir) / "responses.json").write_text(
             json.dumps(
@@ -142,13 +142,13 @@ class SessionCase(unittest.TestCase):
             "--ledger", self.export("ledger"), "--brief", self.export("brief")
         )
 
-    def apply(self, *ops, d=None):
+    def apply(self, *ops: object, d: Path | None = None) -> None:
         path = self.tmp / f"ops-{len(list(self.tmp.iterdir()))}.json"
         path.write_text(json.dumps({"ops": list(ops)}), encoding="utf-8")
         rc, out = self.rp("apply", "--file", str(path), d=d)
         self.assertEqual(rc, 0, out)
 
-    def import_fresh(self, ledger, name="fresh", validate=False):
+    def import_fresh(self, ledger: Path, name="fresh", validate=False):
         fresh = self.tmp / name
         fresh.mkdir()
         rc, out = self.rp("import-ledger", "--ledger", str(ledger), d=fresh)
@@ -4299,14 +4299,14 @@ def held_state(doc, resp):
     return out
 
 
-def read_state(d):
+def read_state(d: Path):
     doc = json.loads((d / "questions.json").read_text(encoding="utf-8"))
     path = d / "responses.json"
     resp = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     return doc, resp
 
 
-def load_state(d):
+def load_state(d: Path):
     return held_state(*read_state(d))
 
 
@@ -4447,7 +4447,7 @@ class TestHeldRowProperty(SessionCase):
             if m and m.groups() == (new, old):
                 return new, old, False
 
-    def _supersede(self, rnd, q, rows):
+    def _supersede(self, rnd: random.Random, q, rows):
         new, old, structured = self.proposal(rnd)
         q["recommendation"] = new
         q["alternatives"] = [{"key": "was", "text": old}]
@@ -4459,7 +4459,7 @@ class TestHeldRowProperty(SessionCase):
         if structured:
             rows[q["id"]]["proposal"] = [new, old]
 
-    def _tick(self, rnd, q):
+    def _tick(self, rnd: random.Random, q):
         count = len(q["commits"])
         picks = rnd.sample(range(count), rnd.randint(1, count))
         q["commitsConfirmed"] = [
@@ -4760,7 +4760,7 @@ class TestLegacyLedgerFixtures(SessionCase):
             self._passes[shape] = self._run_passes(shape)
         return self._passes[shape]
 
-    def _run_passes(self, shape):
+    def _run_passes(self, shape: str):
         ledger, passes = LEGACY / shape / "ledger.md", []
         for step in ("legacy", "named"):
             d = self.import_fresh(ledger, f"{shape}-{step}", validate=True)
