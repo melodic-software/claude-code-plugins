@@ -6,8 +6,9 @@ ecosystem under `docs/conventions/ecosystems/`, over its organization's optional
 that needs to know "what command builds / tests / lints `<ecosystem>` in this repo" reads those
 files instead of baking its own table.
 
-This directory is the source of truth: `ecosystem.schema.json` (a complete record),
-`ecosystem-override.schema.json` (a file layered over another one), `examples/` (worked fixtures).
+This README owns the contract prose; the schemas and worked fixtures live under
+`schemas/ecosystem-commands/`: `ecosystem.schema.json` (a complete record),
+`ecosystem-override.schema.json` (a file layered over another one), and `examples/` (worked fixtures).
 
 ## Why this contract exists
 

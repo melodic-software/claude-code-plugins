@@ -35,8 +35,8 @@ has_fail_line() {
 
 SHARED_OPTIONS="schemas/plugin-option-naming/shared-options.json"
 reset_fixture() {
-  rm -rf "$TMP/plugins" "$TMP/docs"
-  mkdir -p "$TMP/plugins" "$TMP/docs/contracts/plugin-option-naming"
+  rm -rf "$TMP/plugins" "$TMP/docs" "$TMP/schemas"
+  mkdir -p "$TMP/plugins" "$TMP/${SHARED_OPTIONS%/*}"
   printf "{}\n" >"$TMP/$SHARED_OPTIONS"
   write_registry
 }
@@ -1956,8 +1956,7 @@ fi
 reset_fixture
 write_plugin_manifest alpha ', "userConfig": {"output_dir": {"type": "directory", "title": "Output directory", "description": "A."}}'
 write_plugin_manifest beta ', "userConfig": {"output_dir": {"type": "directory", "title": "Output folder", "description": "B."}}'
-mkdir -p "$TMP/docs/contracts/plugin-option-naming"
-printf '{"output_dir": {"title": "Output directory"}}\n' >"$TMP/schemas/plugin-option-naming/shared-options.json"
+printf '{"output_dir": {"title": "Output directory"}}\n' >"$TMP/$SHARED_OPTIONS"
 out="$(run_fixture)"
 if has_fail_line 'userConfig "output_dir" title is "Output folder", want "Output directory" from schemas/plugin-option-naming/shared-options.json' &&
   grep -q '^- plugins/beta/.claude-plugin/plugin.json: userConfig "output_dir" title' <<<"$out"; then
