@@ -109,7 +109,7 @@ for plugin in "${changed_plugins[@]}"; do
       echo "Dependabot-only change to a vendor/ tree of plugins/$plugin/: scripts/dependabot-fragments.sh writes its fragment after the merge."
       continue
     fi
-    echo "STALE VERSION: a vendor/ tree of plugins/$plugin/ changed vs $base but $plugin, in fragment mode, has no fragment for it" >&2
+    echo "STALE VERSION: a vendor/ tree of plugins/$plugin/ changed vs $base but $plugin, in fragment mode, has no major, minor or patch fragment for it" >&2
     echo "  Run scripts/new-changelog-fragment.sh $plugin patch and describe the vendored change." >&2
     stale_fragment=1
   elif ((rc == 1)); then

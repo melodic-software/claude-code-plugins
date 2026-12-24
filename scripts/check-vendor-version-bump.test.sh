@@ -176,7 +176,7 @@ edit_vendor alpha
 printf 'alpha\n' >"$f/scripts/fragment-plugins.txt"
 if out="$(run_gate "$f" --check-bump HEAD 2>&1)"; then
   fail "a fragment-mode plugin with no fragment should fail, got success: $out"
-elif grep -q "STALE VERSION: a vendor/ tree of plugins/alpha/ changed vs HEAD but alpha, in fragment mode, has no fragment for it" <<<"$out" &&
+elif grep -q "STALE VERSION: a vendor/ tree of plugins/alpha/ changed vs HEAD but alpha, in fragment mode, has no major, minor or patch fragment for it" <<<"$out" &&
   grep -q "Run scripts/new-changelog-fragment.sh alpha patch" <<<"$out" &&
   grep -q "^Add a patch fragment for every plugin in fragment mode" <<<"$out" &&
   ! grep -q "^Bump the version" <<<"$out"; then
