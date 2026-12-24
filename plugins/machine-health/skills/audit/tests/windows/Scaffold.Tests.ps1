@@ -9,6 +9,19 @@ BeforeAll {
     $script:SavedComputerName = $env:COMPUTERNAME
     if (-not $env:USERNAME) { $env:USERNAME = 'scaffolduser' }
     if (-not $env:COMPUTERNAME) { $env:COMPUTERNAME = 'SCAFFOLDHOST' }
+
+    function New-SampleCheckResult {
+        param([hashtable] $Override = @{})
+        $fields = @{
+            id = 'disk-space'; category = 'storage'; os = 'windows'
+            ran_at = (Get-Date).ToString('o'); severity = 'OK'
+            summary = 'healthy'; detail = @{}; commands = @()
+            needs_admin = $false; ran_successfully = $true; duration_ms = 10
+            trend = $null; notes = $null; error = $null
+        }
+        foreach ($name in $Override.Keys) { $fields[$name] = $Override[$name] }
+        return [pscustomobject]$fields
+    }
 }
 
 AfterAll {
@@ -19,23 +32,14 @@ AfterAll {
 Describe 'Scaffold -- Assert-CheckResult' {
     Context 'valid CheckResult shapes' {
         It 'accepts a minimal OK result' {
-            $r = [pscustomobject]@{
-                id = 'disk-space'; category = 'storage'; os = 'windows'
-                ran_at = (Get-Date).ToString('o'); severity = 'OK'
-                summary = 'healthy'; detail = @{}; commands = @()
-                needs_admin = $false; ran_successfully = $true; duration_ms = 10
-                trend = $null; notes = $null; error = $null
-            }
+            $r = New-SampleCheckResult
             Assert-CheckResult $r | Should -BeTrue
         }
 
         It 'accepts an UNKNOWN result with error' {
-            $r = [pscustomobject]@{
-                id = 'defender'; category = 'security'; os = 'windows'
-                ran_at = (Get-Date).ToString('o'); severity = 'UNKNOWN'
-                summary = 'Defender cmdlets unavailable.'; detail = @{}; commands = @()
-                needs_admin = $false; ran_successfully = $false; duration_ms = 5
-                trend = $null; notes = 'Module blocked'; error = 'Get-MpComputerStatus missing'
+            $r = New-SampleCheckResult @{
+                id = 'defender'; category = 'security'; severity = 'UNKNOWN'; summary = 'Defender cmdlets unavailable.'
+                ran_successfully = $false; notes = 'Module blocked'; error = 'Get-MpComputerStatus missing'
             }
             Assert-CheckResult $r | Should -BeTrue
         }
@@ -48,35 +52,17 @@ Describe 'Scaffold -- Assert-CheckResult' {
         }
 
         It 'rejects an invalid severity' {
-            $r = [pscustomobject]@{
-                id = 'disk-space'; category = 'storage'; os = 'windows'
-                ran_at = (Get-Date).ToString('o'); severity = 'BAD'
-                summary = 'x'; detail = @{}; commands = @()
-                needs_admin = $false; ran_successfully = $true; duration_ms = 1
-                trend = $null; notes = $null; error = $null
-            }
+            $r = New-SampleCheckResult @{ severity = 'BAD' }
             { Assert-CheckResult $r } | Should -Throw -ExpectedMessage '*severity*not in allowed set*'
         }
 
         It 'rejects ran_successfully=false without UNKNOWN severity' {
-            $r = [pscustomobject]@{
-                id = 'defender'; category = 'security'; os = 'windows'
-                ran_at = (Get-Date).ToString('o'); severity = 'OK'
-                summary = 'x'; detail = @{}; commands = @()
-                needs_admin = $false; ran_successfully = $false; duration_ms = 1
-                trend = $null; notes = $null; error = 'x'
-            }
+            $r = New-SampleCheckResult @{ ran_successfully = $false; error = 'x' }
             { Assert-CheckResult $r } | Should -Throw -ExpectedMessage '*severity must be UNKNOWN*'
         }
 
         It 'rejects a non-kebab-case id' {
-            $r = [pscustomobject]@{
-                id = 'DiskSpace'; category = 'storage'; os = 'windows'
-                ran_at = (Get-Date).ToString('o'); severity = 'OK'
-                summary = 'x'; detail = @{}; commands = @()
-                needs_admin = $false; ran_successfully = $true; duration_ms = 1
-                trend = $null; notes = $null; error = $null
-            }
+            $r = New-SampleCheckResult @{ id = 'DiskSpace' }
             { Assert-CheckResult $r } | Should -Throw -ExpectedMessage '*kebab-case*'
         }
     }
