@@ -22,7 +22,7 @@ git status --short | ForEach-Object { $_.Trim() }
 "abc".Substring(0,1); git status
 git diff --name-only HEAD; pwsh -NoProfile -File ./check.ps1 -WhatIf
 $w='D:\t\a'; $r=foreach($p in @(git -C $w diff --name-only origin/main...HEAD) -match '\.ps(1|m1)$'){ Invoke-ScriptAnalyzer -Path (Join-Path $w $p) }; "findings: $(@($r).Count)"
-'D:\t\a','D:\t\b' | ForEach-Object -Parallel { $w=$_; $f=@(git -C $w diff --name-only main); "$(Split-Path -Leaf $w): $($f.Count)" }
+'D:\t\a','D:\t\c' | ForEach-Object -Parallel { $w=$_; $f=@(git -C $w diff --name-only main); "$(Split-Path -Leaf $w): $($f.Count)" }
 $f=@(git diff --name-only HEAD) + @(git ls-files -o --exclude-standard); "n: $($f.Count)"; git grep -n "Name"
 if($true){ git grep -n -e Old -- docs }
 $l=Get-Content a.md; "$($l[0].Trim())"; $l.Substring($l.IndexOf('#')+2); git status -sb | Select-Object -First 5
@@ -92,6 +92,7 @@ if($true){ git status }; pwsh -File a.ps1; pwsh $c
 if($true){ git status }; Start-Process $p
 if($true){ git status }; $t.InvokeMember('x')
 if($true){ git status }; $t.$m('x')
+if($true){ git status }; (New-Object -ComObject WScript.Shell).Run($c)
 if($true){ git status }; [scriptblock]::Create($c).Invoke()
 if($true){ git status }; "$([Environment]::SetEnvironmentVariable($n,$v))"
 if($true){ git status }; [Environment]::SetEnvironmentVariable('GIT_PAGER','x')

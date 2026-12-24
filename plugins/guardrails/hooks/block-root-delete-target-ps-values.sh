@@ -15,15 +15,15 @@ RDT_PV_DEPTH=8
 RDT_PV_NAME='[A-Za-z_][A-Za-z0-9_]*'
 RDT_PV_AUTO_RE='^(_|args|consolefilename|enabledexperimentalfeatures|error|event[a-z]*|executioncontext|false|foreach|home|host|input|is(coreclr|linux|macos|windows)|lastexitcode|matches|myinvocation|nestedpromptlevel|null|ofs|pid|profile|ps[a-z]*|pwd|sender|shellid|stacktrace|switch|this|true|[a-z]*preference)$'
 RDT_PV_ENV_RE='^(TEMP|TMP|TMPDIR|HOME|USERPROFILE|LOCALAPPDATA|APPDATA|PROGRAMDATA|PUBLIC|SYSTEMROOT|WINDIR|SYSTEMDRIVE)$'
-RDT_PV_RAW_RE='-variable|variable:|psvariable|sessionstate|invoke-expression|junction|symboliclink|hardlink|mklink'
+RDT_PV_RAW_RE='-variable|variable:|psvariable|sessionstate|invoke-expression|junction|symboliclink|hardlink|mklink|currentdirectory|--%'
 RDT_PV_WORD_RE='(^|[^a-z0-9_$-])(iex|invoke-command|icm|sv|nv|gv|clv|rv|param|class|workflow|configuration|new-psdrive|ndr|mount|data[[:space:]]+[a-z_][a-z0-9_]*|(function|filter)[[:space:]]+[^[:space:]({]+[[:space:]]*\()([^a-z0-9_-]|$)'
-RDT_PV_PARAM_RE='[[:space:]]-((out|error|warning|information|pipeline)v[a-z]*|va(r[a-z]*)?|ov|ev|wv|iv|pv|p|pi[a-z]*)([[:space:]:]|$)'
+RDT_PV_PARAM_RE='[[:space:]]-((out|error|warning|information|pipeline)v[a-z]*|[a-z]*variable|va(r[a-z]*)?|ov|ev|wv|iv|pv|p|pi[a-z]*)([[:space:]:]|$)'
 RDT_PV_SOURCE_RE=$'(^|[;{}(|&=\n])[[:space:]]*\\.[[:space:]"$({]'
 RDT_PV_JOIN_RE=$'(^|[;\n])[[:space:]]*(\\||&&|\\.[a-z_]+\\()'
 RDT_PV_CALL_RE='\[ref\]|(^|[[:space:],(])@[a-z_]|scriptblock\]|\.[[:space:]]*invoke'
-RDT_PV_ENV_WRITE_RE='(^|[^$a-z{]|[^$][{])env:|environment(::|\])'
+RDT_PV_ENV_WRITE_RE='(^|[^$a-z{]|[^$][{])env:|environment(::|[]"'\''])'
 RDT_PV_MOVE_RE='(^|[^a-z0-9_$-])(set-location|sl|cd|chdir|push-location|pushd|pop-location|popd)([^a-z0-9_-]|$)'
-RDT_PV_ELEMENT_RE='\][[:space:]]*[-+*/%?]*=|::|\.[[:space:]]*[a-z0-9_]+\('
+RDT_PV_ELEMENT_RE='\][^];{}|]*=|::|\.[[:space:]]*[a-z0-9_]+\('
 
 rdt_pv_string() {
   local -n __ps_at="$1"
@@ -91,13 +91,13 @@ rdt_pv_lex_to() {
         __pl_c=' '
         ;;
       '#')
-        [[ "${__pl_o: -1}" != '<' ]] || return 1
         if [[ -z "$__pl_o" || "${__pl_o: -1}" == [[:space:]\;\{\}\(\)\|\&,] ]]; then
           __pl_run="${__pl_t:__pl_i}"
           __pl_run="${__pl_run%%$'\n'*}"
           __pl_i=$((__pl_i + ${#__pl_run}))
           continue
         fi
+        [[ "${__pl_o: -1}" == [A-Za-z0-9_./\\-] ]] || return 1
         ;;
       '@') [[ "${__pl_t:__pl_i+1:1}" != [\'\"] ]] || return 1 ;;
       '$')
@@ -319,7 +319,7 @@ rdt_ps_known() {
       '' | //* | *['$`']* | *[[:cntrl:]]*) return 1 ;;
       [A-Za-z]:/* | /*) ;;
       *:*) return 1 ;;
-      *) [[ ! "$RDT_PV_CODE" =~ $RDT_PV_MOVE_RE ]] || return 1 ;;
+      *) [[ ! "${COMMAND,,}" =~ $RDT_PV_MOVE_RE ]] || return 1 ;;
     esac
   done
   for v in "${RDT_PV_OUT[@]}"; do rdt_ps_operand "$v"; done

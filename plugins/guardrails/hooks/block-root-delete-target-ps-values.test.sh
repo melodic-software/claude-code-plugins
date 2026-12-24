@@ -19,14 +19,14 @@ pv() {
 while IFS= read -r cmd; do
   pv "" 0 "${cmd//~~/$'\n'}"
 done <<'EOF'
-foreach($x in "$env:TEMP\a","$env:TEMP\b"){ Remove-Item -LiteralPath $x -Recurse -Force }
+foreach($x in "$env:TEMP\a","$env:TEMP\c"){ Remove-Item -LiteralPath $x -Recurse -Force }
 $x="$env:TEMP\a"; if(Test-Path $x){ Remove-Item -LiteralPath $x -Recurse -Force }
 $x = "${env:TEMP}\a"~~Remove-Item $x -Recurse
 $X="$env:TEMP\a"; Remove-Item -Path "$x" -Recurse; "left: $(Test-Path $x)"
 $path="$env:TEMP\a"; Remove-Item -Path $path -Recurse -Force
 $t="$env:TEMP\a"; $x="$t\sub"; Remove-Item ${x} -Recurse
-$d=@("$env:TEMP\a", "$env:TEMP\b"); foreach ($x in $d) { Remove-Item $x -Recurse }
-$d=@(~~  "$env:TEMP\a"~~  "$env:TEMP\b"~~); Remove-Item $d -Recurse
+$d=@("$env:TEMP\a", "$env:TEMP\c"); foreach ($x in $d) { Remove-Item $x -Recurse }
+$d=@(~~  "$env:TEMP\a"~~  "$env:TEMP\c"~~); Remove-Item $d -Recurse
 foreach($n in 'a','b'){ $p="$env:TEMP\$n"; if(Test-Path $p){ Remove-Item -LiteralPath $p -Recurse -Force; "gone: $p" } }
 $x='build\out'; Remove-Item $x -Recurse -Force # done
 $x="$env:TEMP\a"; Get-Item $x | Remove-Item -Recurse
@@ -81,7 +81,7 @@ $x="$env:TEMP\a"; Get-Item C:\ -ov x; Remove-Item $x -Recurse
 $x="$env:TEMP\a"; Get-Item C:\ -OutV:x; Remove-Item $x -Recurse
 $x="$env:TEMP\a"; Write-Output C:\Users -pv x | Out-Null; Remove-Item $x -Recurse
 $x='C'; $x+=':\Users'; Remove-Item $x -Recurse -Force
-$x='sub'; $x+='/a/../../../../../../../Documents'; Remove-Item $x -Recurse -Force
+$x='sub'; $x+='\a\..\..\..\..\..\..\..\Documents'; Remove-Item $x -Recurse -Force
 $x="$env:TEMP\a"; $global:x='C:\Users'; Remove-Item $x -Recurse -Force
 $x="$env:TEMP\a"; $script:x='C:\Users'; Remove-Item $x -Recurse -Force
 $x="$env:TEMP\a"; ${global:x}='C:\Users'; Remove-Item $x -Recurse -Force
@@ -99,6 +99,12 @@ $x="$env:TEMP\a"; $ExecutionContext.SessionState.PSVariable.Set('x','C:\Users');
 $x="$env:TEMP\a"; . ./a.ps1; Remove-Item $x -Recurse -Force
 $x="$env:TEMP\a"; . "$f"; Remove-Item $x -Recurse -Force
 $x="$env:TEMP\a"; [int]::TryParse('1',[ref]$x); Remove-Item $x -Recurse -Force
+$x="$env:TEMP\a"; Invoke-WebRequest $u -SessionVariable x; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; tool --% a~~Remove-Item $x -Recurse
+$x="$env:TEMP\a"; $y=# '~~sv x C:\Users #'~~Remove-Item $x -Recurse
+$x=@("$env:TEMP\a"); $x[0],$z='C:\Users','c'; Remove-Item $x -Recurse
+[IO.Directory]::SetCurrentDirectory('C:\Users'); $x='Public'; [IO.Directory]::Delete($x,$true)
+& 'Set-Location' C:\Users; $x='Public'; Remove-Item $x -Recurse
 $x="$env:TEMP\a"; Get-Item C:\ @a; Remove-Item $x -Recurse -Force
 $x=@("$env:TEMP\a"); $x.SetValue('C:\Users',0); Remove-Item $x -Recurse -Force
 $x=@("$env:TEMP\a"); $x[0]='C:\Users'; Remove-Item $x -Recurse -Force
@@ -119,8 +125,8 @@ $pwd="$env:TEMP\a"; Remove-Item $pwd -Recurse
 if($c){ $n='a' }; $x="$env:TEMP\$n"; Remove-Item $x -Recurse
 $x="$env:TEMP\$n"; $n='a'; Remove-Item $x -Recurse
 if($c){ $x="$env:TEMP\a" }; Get-ChildItem $x | Remove-Item -Recurse
-$x='HKLM:\SOFTWARE\Mine'; Remove-Item $x -Recurse
-$x='Registry::HKEY_CURRENT_USER\Software\Mine'; Remove-Item $x -Recurse
+$x='HKLM:\Mine'; Remove-Item $x -Recurse
+$x='Registry::HKEY_CURRENT_USER\Mine'; Remove-Item $x -Recurse
 Set-Location C:\Users; $x='Public'; Remove-Item $x -Recurse
 New-Item -ItemType Junction -Path "$env:TEMP\a" -Target C:\Users; $x="$env:TEMP\a"; Remove-Item $x -Recurse
 $x=@"~~C:\Users~~"@; Remove-Item $x -Recurse
@@ -129,7 +135,7 @@ $x="$env:TEMP\a``b"; Remove-Item $x -Recurse
 $x="$env:TEMP\a"; pwsh -c 'Remove-Item $x -Recurse'
 $x="$env:TEMP\a","C:\Users"; Remove-Item $x -Recurse
 $x="$env:TEMP\a"; Remove-Item "$x","C:\Users" -Recurse; Remove-Item C:\Users -Recurse
-$x="\\server\share"; Remove-Item $x -Recurse
+$x="\\host\main"; Remove-Item $x -Recurse
 $x="C:Users"; Remove-Item $x -Recurse
 EOF
 

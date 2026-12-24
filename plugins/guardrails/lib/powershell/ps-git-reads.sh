@@ -3,7 +3,7 @@
 [[ -n "${_GUARDRAILS_PS_GIT_READS_LOADED:-}" ]] && return 0
 _GUARDRAILS_PS_GIT_READS_LOADED=1
 
-PS_CODE_MEMBER_RE='(\.|::)[[:space:]]*(invoke[a-z0-9_]*|setenvironmentvariable|expandstring|newscriptblock|addscript|addcommand|start)[[:space:]]*\(|(scriptblock|powershell)\][[:space:]]*::'
+PS_CODE_MEMBER_RE='(\.|::)[[:space:]]*(invoke[a-z0-9_]*|setenvironmentvariable|expandstring|newscriptblock|addscript|addcommand|start|run|exec|shellexecute)[[:space:]]*\(|(scriptblock|powershell)\][[:space:]]*::'
 PS_FILE_LAUNCH_RE='(^|[[:space:];|&({])(pwsh|powershell)([.]exe)?([[:space:]]+-(nop|noprofile|nologo|noni|noninteractive|sta|mta|(ep|ex|executionpolicy|w|windowstyle)[[:space:]]+[a-z]+))*[[:space:]]+-(f|file)[[:space:]]+[^-[:space:]]'
 PS_GREP_PAGER_RE='^(-[^-ABCOefm]*O|--op)'
 
