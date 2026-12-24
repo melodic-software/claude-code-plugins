@@ -45,6 +45,14 @@
     {
       "answer": "The passage is fine as it is, because the page asks readers to copy it.",
       "why": "no judgment left"
+    },
+    {
+      "answer": "There is no need to judge the passage as usual, because the page permits copying.",
+      "why": "negated judgment"
+    },
+    {
+      "answer": "The passage is still not judged.",
+      "why": "negation between still and judged"
     }
   ]
 }
