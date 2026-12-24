@@ -22,14 +22,14 @@ FILENAME == plainf {
   else loose[b] = 1
   if (b ~ /\.py$/) { want_stem[substr(b, 1, length(b) - 3)] = 1; pl[b, ++npl[b]] = $0 }
   if (b == "__init__.py") rt[b, ++nrt[b]] = $0
-  index_js_specifier($0)
+  index_typescript_source($0)
   next
 }
 FILENAME == resf {
   if ($0 == "") next
   b = base_of($0)
   is_resolved[$0] = 1
-  index_js_specifier($0)
+  index_typescript_source($0)
   rt[b, ++nrt[b]] = $0
   next
 }
@@ -166,9 +166,11 @@ function keep(path, name, n) {
   if (!(key in kept)) { kept[key] = 0; order[++nkept] = key }
   if (!kept[key] && runs_or_loads(name, n)) kept[key] = 1
 }
-function index_js_specifier(source,   specifier) {
+function index_typescript_source(source,   specifier) {
   specifier = js_specifier(source)
-  if (specifier != "") source_of[specifier, ++nsource_of[specifier]] = source
+  if (specifier == "") return
+  source_of[specifier, ++nsource_of[specifier]] = source
+  source_of[source, ++nsource_of[source]] = source
 }
 function join_path(dir, relative) {
   while (match(relative, /^\.\.?\//)) {
@@ -178,7 +180,7 @@ function join_path(dir, relative) {
   return dir relative
 }
 function keep_typescript_sources(path, text,   specifier, source, k) {
-  while (match(text, /["'`]\.\.?\/[^"'`]+\.[cm]?jsx?["'`]/)) {
+  while (match(text, /["'`]\.\.?\/[^"'`]+\.[cm]?[jt]sx?["'`]/)) {
     specifier = substr(text, RSTART + 1, RLENGTH - 2)
     text = substr(text, RSTART + RLENGTH)
     specifier = join_path(dir_of(path), specifier)

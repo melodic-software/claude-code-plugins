@@ -263,7 +263,8 @@ A relative path in quotes in Node code that ends in `.js`, `.jsx`, `.mjs` or
 [file extension substitution](https://www.typescriptlang.org/docs/handbook/modules/reference.html#file-extension-substitution)
 tries for it, resolved from the directory of the file that holds the path:
 `"../core/clock.js"` names `core/clock.ts`, `core/clock.tsx` and
-`core/clock.d.ts`.
+`core/clock.d.ts`. A relative path in quotes that ends in a TypeScript extension
+is resolved the same way, so `"../index.ts"` names that one file.
 
 `plugin.json`, `marketplace.json`, `hooks.json`, `settings.json`,
 `package.json`, `package-lock.json`, `CHANGELOG.md` and `LICENSE` select no
@@ -276,8 +277,8 @@ no-suite list.
 
 A basename two or more files carry, the structural docs (`README.md`,
 `SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `index.md`), and `index.ts` name a
-specific file only when the mention resolves to it. Any mention from the file's own directory
-resolves. A bare name resolves from a directory above the file when no other
+specific file only when the mention resolves to it. Any mention from the file's
+own directory resolves. A bare name resolves from a directory above the file when no other
 file of that name sits below that directory (`FIXTURES / "questions.json"`),
 and never otherwise. A path resolves when it ends in the shortest suffix of the
 file's path, two components or more, that no other file of that name ends in,

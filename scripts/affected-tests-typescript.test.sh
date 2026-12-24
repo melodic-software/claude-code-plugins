@@ -43,6 +43,7 @@ import { plain } from "../plain.js";'
 write other/rules.test.ts 'import { rules } from "./rules.js";'
 write one/index.ts 'export const one = 1;'
 write one/first.test.ts 'import { one } from "./index.js";'
+write one/deep/nested.test.ts 'import { one } from "../index.ts";'
 write two/seed.test.sh 'echo index.ts'
 git_test_config "$repo" add -A
 git_test_config "$repo" commit -q -m base
@@ -84,7 +85,9 @@ for source in rules.ts panel.tsx store.mts legacy.cts plain.d.ts; do
 done
 expect_only "a JavaScript extension resolves from the importing file's own directory" \
   tool/checks/emitted.test.ts tool/rules.ts
+expect_selection "a deleted file of the same name does not hide the importers of the surviving one" \
+  0 tool/checks/emitted.test.ts other/rules.ts tool/rules.ts
 expect_only "an index.ts file is selected through its path, not through its bare name elsewhere" \
-  one/first.test.ts one/index.ts
+  $'one/deep/nested.test.ts\none/first.test.ts' one/index.ts
 
 test_harness::report

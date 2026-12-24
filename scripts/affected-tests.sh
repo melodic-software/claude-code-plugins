@@ -566,7 +566,7 @@ select_for() {
         [[ "${CROSSED[$p]:-0}" == "0" ]] && PATTERN_CROSSED["$b"]=0
       fi
       printf '%s\n' "$p" >>"$WORK_DIR/plain"
-      if [[ "$b" == *.py ]]; then plain_key+="$p"$'\n'; else plain_key+="$b"$'\n'; fi
+      if [[ "$b" =~ \.(py|[cm]?tsx?)$ ]]; then plain_key+="$p"$'\n'; else plain_key+="$b"$'\n'; fi
     done
 
     [[ -s "$WORK_DIR/patterns" ]] || break
