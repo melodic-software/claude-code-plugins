@@ -179,8 +179,8 @@ $result = Invoke-Pester -Configuration $config
 if ($env:GITHUB_ACTIONS -eq 'true' -and $result.FailedCount -gt 0) {
     Write-Output('')
     Write-Output("::group::Pester failure summary ($($result.FailedCount) failed)")
-    foreach ($t in $result.Failed) {
-        $info = Get-FailedTestInfo -Test $t
+    $failures = @($result.Failed | ForEach-Object { Get-FailedTestInfo -Test $_ })
+    foreach ($info in $failures) {
         Write-WorkflowError -Title ('Pester: ' + $info.Path) -Message $info.Message
     }
     Write-Output('::endgroup::')
@@ -206,8 +206,7 @@ if ($env:GITHUB_ACTIONS -eq 'true' -and $result.FailedCount -gt 0) {
         if ($result.Failed.Count -gt 0) {
             $lines.Add('### Failed tests')
             $lines.Add('')
-            foreach ($t in $result.Failed) {
-                $info = Get-FailedTestInfo -Test $t
+            foreach ($info in $failures) {
                 $lines.Add("- **$($info.Path)**")
                 Add-FencedBlock -Lines $lines -Text $info.Message
             }

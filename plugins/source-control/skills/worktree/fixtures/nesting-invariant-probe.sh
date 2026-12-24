@@ -2,7 +2,7 @@
 
 set -uo pipefail
 
-WORKDIR="${1:-$(mktemp -d "${TMPDIR:-/tmp}/nestprobe.XXXXXX")}"
+WORKDIR="${1:-$(mktemp -d "${TMPDIR:-/tmp}/nestprobe.XXXXXX")}" || exit 2
 mkdir -p "$WORKDIR"
 TRACE_DIR="$WORKDIR/traces"
 mkdir -p "$TRACE_DIR"

@@ -51,6 +51,18 @@ def denial_record(
     return record
 
 
+HOOK_DECISION: dict[str, object] = {
+    "decision": "reject",
+    "source": "hook",
+    "reasonType": "hook",
+}
+RULE_DECISION: dict[str, object] = {
+    "decision": "reject",
+    "source": "config",
+    "reasonType": "rule",
+}
+
+
 def denied_event(record: dict[str, object]) -> dict[str, object]:
     event = transcript_reader.permission_event(record)
     assert event is not None
@@ -99,7 +111,7 @@ def test_hook_denial_names_the_plugin_and_drops_the_command_line():
     record = denial_record(
         text,
         kind="permission-rule",
-        decision={"decision": "reject", "source": "hook", "reasonType": "hook"},
+        decision=HOOK_DECISION,
     )
     event = denied_event(record)
     assert (event["cause"], event["hook"], event["reason"]) == (
@@ -114,7 +126,7 @@ def test_hook_denial_without_a_plugin_line_takes_the_leading_label():
     record = denial_record(
         text,
         kind="permission-rule",
-        decision={"decision": "reject", "source": "hook", "reasonType": "hook"},
+        decision=HOOK_DECISION,
     )
     event = denied_event(record)
     assert (event["hook"], event["reason"]) == (
@@ -128,7 +140,7 @@ def test_hook_denial_with_no_label_is_unattributed():
     record = denial_record(
         text,
         kind="permission-rule",
-        decision={"decision": "reject", "source": "hook", "reasonType": "hook"},
+        decision=HOOK_DECISION,
     )
     assert denied_event(record)["hook"] == "unattributed"
 
@@ -140,7 +152,7 @@ def test_rule_denial_reports_its_reason_type():
     record = denial_record(
         text,
         kind="permission-rule",
-        decision={"decision": "reject", "source": "config", "reasonType": "rule"},
+        decision=RULE_DECISION,
     )
     event = denied_event(record)
     assert (event["cause"], event["reason"], event["hook"]) == ("rule", "rule", None)
@@ -155,7 +167,7 @@ def test_user_rejection_is_its_own_cause():
 
 @pytest.mark.parametrize(
     "decision",
-    [None, {"decision": "reject", "source": "config", "reasonType": "rule"}],
+    [None, RULE_DECISION],
 )
 def test_a_cancelled_call_is_its_own_cause(
     decision: dict[str, str] | None,
@@ -344,21 +356,7 @@ def test_block_redacts_tool_agent_source_and_reason_type_and_keeps_plain_values(
         ("t1", secret, secret, secret),
         ("t2", "Bash", "config", "rule"),
     ):
-        scan.add(
-            {
-                "type": "assistant",
-                "message": {
-                    "content": [
-                        {
-                            "type": "tool_use",
-                            "id": use_id,
-                            "name": name,
-                            "input": {"command": "git status"},
-                        }
-                    ]
-                },
-            }
-        )
+        scan.add(call(use_id, name, command="git status"))
         scan.add(
             denial_record(
                 "Permission denied by rule.",
@@ -391,7 +389,6 @@ def test_block_redacts_tool_agent_source_and_reason_type_and_keeps_plain_values(
     }
 
 
-HOOK_DECISION = {"decision": "reject", "source": "hook", "reasonType": "hook"}
 HOOK_TEXT = "Error: PreToolUse:Bash hook error: [guard]: BLOCKED: file write. Use the Write or Edit tool.\n\nThis hook comes from the guardrails@m plugin."
 
 
@@ -406,7 +403,9 @@ def call(use_id: str, name: str, **tool_input: object) -> dict[str, object]:
     }
 
 
-def result(use_id: str, *, error: bool = False) -> dict[str, object]:
+def result(
+    use_id: str, *, error: bool = False, content: str = "x"
+) -> dict[str, object]:
     return {
         "type": "user",
         "message": {
@@ -415,36 +414,42 @@ def result(use_id: str, *, error: bool = False) -> dict[str, object]:
                     "type": "tool_result",
                     "tool_use_id": use_id,
                     "is_error": error,
-                    "content": "x",
+                    "content": content,
                 }
             ]
         },
     }
 
 
-def hook_denial_scan(*records: dict[str, object]) -> friction_scan.FrictionScan:
+def main_scan(*records: dict[str, object]) -> friction_scan.FrictionScan:
     scan = friction_scan.FrictionScan("/w/repo")
     scan.start_file("main", None)
-    scan.add(call("t1", "Bash", command="echo hi > a.txt"))
-    scan.add(
-        denial_record(
-            HOOK_TEXT, kind="permission-rule", decision=HOOK_DECISION, use_id="t1"
-        )
-    )
     for record in records:
         scan.add(record)
     return scan
 
 
+def hook_denial() -> list[dict[str, object]]:
+    return [
+        call("t1", "Bash", command="echo hi > a.txt"),
+        denial_record(
+            HOOK_TEXT, kind="permission-rule", decision=HOOK_DECISION, use_id="t1"
+        ),
+    ]
+
+
 def test_hook_denial_followed_by_write_records_the_next_tool_and_its_success():
-    scan = hook_denial_scan(
-        call("t2", "Write", file_path="/w/repo/a.txt", content="hi"), result("t2")
+    scan = main_scan(
+        *hook_denial(),
+        call("t2", "Write", file_path="/w/repo/a.txt", content="hi"),
+        result("t2"),
     )
     assert [(e["next_tool"], e["next_ok"]) for e in scan.events] == [("Write", True)]
 
 
 def test_hook_denial_followed_by_the_same_shell_form_records_a_failed_retry():
-    scan = hook_denial_scan(
+    scan = main_scan(
+        *hook_denial(),
         call("t2", "Bash", command="echo hi > a.txt"),
         denial_record(
             HOOK_TEXT, kind="permission-rule", decision=HOOK_DECISION, use_id="t2"
@@ -457,7 +462,7 @@ def test_hook_denial_followed_by_the_same_shell_form_records_a_failed_retry():
 
 
 def test_hook_denial_with_no_next_call_keeps_the_fields_empty():
-    scan = hook_denial_scan()
+    scan = main_scan(*hook_denial())
     assert [(e["next_tool"], e["next_ok"]) for e in scan.events] == [(None, None)]
     block = scan.block(session_record.Scrubber(redact.load_redactor(), 200), 200)
     assert block["events"][0]["next_tool"] is None
@@ -466,8 +471,7 @@ def test_hook_denial_with_no_next_call_keeps_the_fields_empty():
 def test_an_observer_flag_is_keyed_as_its_own_cause_not_a_rule():
     line = (FIXTURES / "friction" / "observer-denial.jsonl").read_text(encoding="utf-8")
     record = json.loads(line)
-    scan = friction_scan.FrictionScan("/w/repo")
-    scan.start_file("main", None)
+    scan = main_scan()
     scan.add(
         call("toolu_01XHHBEqfwdojBzJSuktYX9U", "Bash", command="gh pr create --draft")
     )
@@ -485,9 +489,7 @@ def test_the_shipped_observer_lead_opens_with_the_sentence_the_scan_matches():
 
 
 def test_a_rule_denial_without_the_observer_lead_stays_a_rule():
-    scan = friction_scan.FrictionScan("/w/repo")
-    scan.start_file("main", None)
-    scan.add(call("t1", "Bash", command="git branch -D old"))
+    scan = main_scan(call("t1", "Bash", command="git branch -D old"))
     scan.add(
         denial_record(
             "Error: Permission to use Bash has been denied.",
@@ -502,8 +504,7 @@ def test_a_rule_denial_without_the_observer_lead_stays_a_rule():
 def reply_after(
     text: str, reply: str = "thanks", *, correction: bool = False
 ) -> list[str]:
-    scan = friction_scan.FrictionScan("/w/repo")
-    scan.start_file("main", None)
+    scan = main_scan()
     scan.add(
         {"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}}
     )
@@ -790,8 +791,7 @@ def test_a_tail_ask_outranks_a_generic_handoff_phrase_only_outside_the_tail(
 def test_a_typed_turn_is_an_approve_reply_only_when_short_and_not_a_question(
     text: str, kinds: list[str]
 ):
-    scan = friction_scan.FrictionScan("/w/repo")
-    scan.start_file("main", None)
+    scan = main_scan()
     scan.typed_turn(text, None, correction=False)
     assert [e["kind"] for e in scan.events] == kinds
 
@@ -804,9 +804,7 @@ def interrupt_record() -> dict[str, object]:
 
 
 def test_a_subagent_side_interrupt_records_a_subagent_stop():
-    scan = friction_scan.FrictionScan("/w/repo")
-    scan.start_file("main", None)
-    scan.add(interrupt_record())
+    scan = main_scan(interrupt_record())
     scan.start_file("sub", "a")
     scan.add(interrupt_record())
     assert [(e["side"], e["kind"]) for e in scan.events] == [
@@ -816,26 +814,22 @@ def test_a_subagent_side_interrupt_records_a_subagent_stop():
 
 
 def test_an_agents_killed_system_record_records_an_interrupt():
-    scan = friction_scan.FrictionScan("/w/repo")
-    scan.start_file("main", None)
-    scan.add({"type": "system", "subtype": "agents_killed"})
+    scan = main_scan({"type": "system", "subtype": "agents_killed"})
     scan.add({"type": "system", "subtype": "other"})
     assert [e["kind"] for e in scan.events] == ["interrupt"]
 
 
 def test_next_tool_is_read_per_file_and_only_for_hook_denials():
-    scan = hook_denial_scan()
+    scan = main_scan(*hook_denial())
     scan.start_file("sub", "a")
     scan.add(call("s1", "Read", file_path="/w/repo/a.txt"))
     assert scan.events[0]["next_tool"] is None
-    rule = friction_scan.FrictionScan("/w/repo")
-    rule.start_file("main", None)
-    rule.add(call("t1", "Bash", command="git push"))
+    rule = main_scan(call("t1", "Bash", command="git push"))
     rule.add(
         denial_record(
             "denied",
             kind=None,
-            decision={"decision": "reject", "source": "config", "reasonType": "rule"},
+            decision=RULE_DECISION,
             use_id="t1",
         )
     )
@@ -846,15 +840,13 @@ def test_next_tool_is_read_per_file_and_only_for_hook_denials():
     "decision",
     [
         {"decision": "accept", "source": "user_temporary"},
-        {"decision": "reject", "source": "config", "reasonType": "rule"},
+        RULE_DECISION,
     ],
 )
 def test_a_repeated_tool_result_record_is_one_event_and_counts_as_a_duplicate(
     decision: dict[str, str],
 ):
-    scan = friction_scan.FrictionScan("/w/repo")
-    scan.start_file("main", None)
-    scan.add(call("t1", "Bash", command="git push"))
+    scan = main_scan(call("t1", "Bash", command="git push"))
     repeated = denial_record("x", kind=None, decision=decision, use_id="t1")
     scan.add(repeated)
     scan.add(repeated)
@@ -867,8 +859,7 @@ def test_a_repeated_tool_result_record_is_one_event_and_counts_as_a_duplicate(
 
 
 def test_a_denial_repeated_across_result_records_is_one_event():
-    scan = friction_scan.FrictionScan("/w/repo")
-    scan.start_file("main", None)
+    scan = main_scan()
     record: dict[str, object] = {
         "type": "result",
         "permission_denials": [
@@ -886,14 +877,12 @@ def test_a_denial_repeated_across_result_records_is_one_event():
 
 
 def test_a_result_denial_after_its_tool_result_denial_counts_as_a_duplicate():
-    scan = friction_scan.FrictionScan("/w/repo")
-    scan.start_file("main", None)
-    scan.add(call("h2", "Bash", command="git push"))
+    scan = main_scan(call("h2", "Bash", command="git push"))
     scan.add(
         denial_record(
             "denied",
             kind=None,
-            decision={"decision": "reject", "source": "config", "reasonType": "rule"},
+            decision=RULE_DECISION,
             use_id="h2",
         )
     )
@@ -933,9 +922,7 @@ def test_a_result_denial_after_its_tool_result_denial_counts_as_a_duplicate():
 def test_polling_calls_counts_poll_loops_not_event_waits(
     name: str, command: str, polling: int
 ):
-    scan = friction_scan.FrictionScan("/w/repo")
-    scan.start_file("main", None)
-    scan.add(call("t1", name, command=command))
+    scan = main_scan(call("t1", name, command=command))
     assert scan.perf["polling_calls"] == polling
 
 
@@ -984,23 +971,8 @@ CONFLICT_TEXT = "Auto-merging a.py\nCONFLICT (content): Merge conflict in a.py\n
 def test_merge_conflicts_counts_only_git_commands_that_can_conflict(
     name: str, tool_input: dict[str, str], conflicts: int
 ):
-    scan = friction_scan.FrictionScan("/w/repo")
-    scan.start_file("main", None)
-    scan.add(call("t1", name, **tool_input))
-    scan.add(
-        {
-            "type": "user",
-            "message": {
-                "content": [
-                    {
-                        "type": "tool_result",
-                        "tool_use_id": "t1",
-                        "content": CONFLICT_TEXT,
-                    }
-                ]
-            },
-        }
-    )
+    scan = main_scan(call("t1", name, **tool_input))
+    scan.add(result("t1", content=CONFLICT_TEXT))
     assert scan.perf["merge_conflicts"] == conflicts
 
 

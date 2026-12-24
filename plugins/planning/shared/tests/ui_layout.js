@@ -6,6 +6,8 @@ const SIZES = [[390, 844], [768, 1024], [1024, 768], [1440, 900], [2560, 1440]];
 const ZOOMED = [[720, 450, "1440x900 at 200%"], [640, 400, "1280x800 at 200%"]];
 const TOL = 1, MIN_HIT = 44, COMPOSER_GAP = 24;
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
+const DESK = { viewport: { width: 1440, height: 900 } };
+const PHONE_AND_DESK = [["390x844", PHONE], ["1440x900", DESK]];
 const CHOICE = "Which default payment method?", TEXT = "Where should the order summary sit?", GOAL = "Pick the checkout we launch with.";
 const q = (id, text, format) => ({ id, text, alternatives: [], dependsOn: [], purpose: "decide", format });
 const KB = 336;
@@ -18,7 +20,7 @@ const keyboard = (page, up, { kb = KB, stale = false, pan: setPan = null, scale 
     lift(vv, "width", innerWidth); lift(vv, "scale", scale);
   }
   const ih = innerHeight, h0 = vv.height, top0 = vv.offsetTop, h1 = up ? ih - kb / scale : ih;
-  const set = (h, top) => { for (const [k, v] of [["height", h], ["offsetTop", top]]) Object.defineProperty(vv, k, { configurable: true, get: () => v }); };
+  const set = (h, top) => { lift(vv, "height", h); lift(vv, "offsetTop", top); };
   let pan = 0;
   const f = document.activeElement;
   if (up && f && f !== document.body) {
@@ -96,20 +98,33 @@ async function show(page, view, keepChat = false) {
   return (await settled(page, { rects: true })) ? "" : `${view} did not settle`;
 }
 
-const underChat = page => page.evaluate(tol => {
-  const lim = document.querySelector(".vf-chat").getBoundingClientRect().left, out = [];
-  for (const el of document.querySelectorAll(".vf-body *")) {
-    const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
-    if (r.width <= 1 || r.height <= 1 || cs.visibility === "hidden" || el.closest("[hidden]") || r.right <= lim + tol) continue;
+const pastEdge = (page, { root, limitSel = "", checkLeft = false, skip }) => page.evaluate(([root, limitSel, checkLeft, skip, tol]) => {
+  const lim = limitSel ? document.querySelector(limitSel).getBoundingClientRect().left : innerWidth, out = [];
+  const inside = r => r.right <= lim + tol && (!checkLeft || r.left >= -tol);
+  for (const el of document.querySelectorAll(`${root} *`)) {
+    const r = el.getBoundingClientRect();
+    if (r.width <= 1 || r.height <= 1 || getComputedStyle(el).visibility === "hidden" || el.closest(skip) || inside(r)) continue;
     let clipped = false;
-    for (let a = el.parentElement; a && a !== document.documentElement; a = a.parentElement) {
+    for (let a = el.parentElement; a && a !== document.documentElement && !clipped; a = a.parentElement) {
       const ac = getComputedStyle(a);
-      if (ac.overflowX !== "visible" || ac.clipPath !== "none") { if (a.getBoundingClientRect().right <= lim + tol) { clipped = true; break; } }
+      clipped = (ac.overflowX !== "visible" || ac.clipPath !== "none") && inside(a.getBoundingClientRect());
     }
-    if (!clipped) out.push(`${el.tagName.toLowerCase()}.${[...el.classList].join(".")} right ${r.right.toFixed(0)} past ${lim.toFixed(0)}`);
+    if (!clipped) out.push({ tag: `${el.tagName.toLowerCase()}.${[...el.classList].join(".")}`, left: r.left, right: r.right, lim });
   }
-  return out.slice(0, 6);
-}, TOL);
+  return out;
+}, [root, limitSel, checkLeft, skip, TOL]);
+const underChat = async page => (await pastEdge(page, { root: ".vf-body", limitSel: ".vf-chat", skip: "[hidden]" }))
+  .slice(0, 6).map(e => `${e.tag} right ${e.right.toFixed(0)} past ${e.lim.toFixed(0)}`);
+const overflowing = async page => (await pastEdge(page, { root: "body", checkLeft: true, skip: "[hidden], dialog:not([open])" }))
+  .map(e => `${e.tag} left ${e.left.toFixed(0)} right ${e.right.toFixed(0)}`);
+
+function addContrast() {
+  const cx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  const paint = colors => { cx.clearRect(0, 0, 1, 1); for (const c of colors) { cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); } return [...cx.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+  const lum = rgb => { const [r, g, b] = rgb.map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  window.__contrast = { paint, ratio };
+}
 
 const extents = page => page.evaluate(() => {
   const s = document.scrollingElement, a = document.getElementById("app");
@@ -158,22 +173,6 @@ const smallTargets = (page, min) => page.evaluate(min => {
   }
   return out;
 }, min);
-
-const overflowing = page => page.evaluate(tol => {
-  const iw = innerWidth, out = [];
-  for (const el of document.body.querySelectorAll("*")) {
-    const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
-    if (r.width <= 1 || r.height <= 1 || cs.visibility === "hidden" || el.closest("[hidden], dialog:not([open])")) continue;
-    if (r.right <= iw + tol && r.left >= -tol) continue;
-    let clipped = false;
-    for (let a = el.parentElement; a && a !== document.documentElement; a = a.parentElement) {
-      const ac = getComputedStyle(a);
-      if (ac.overflowX !== "visible" || ac.clipPath !== "none") { const ar = a.getBoundingClientRect(); if (ar.right <= iw + tol && ar.left >= -tol) { clipped = true; break; } }
-    }
-    if (!clipped) out.push(`${el.tagName.toLowerCase()}.${[...el.classList].join(".")} left ${r.left.toFixed(0)} right ${r.right.toFixed(0)}`);
-  }
-  return out;
-}, TOL);
 
 const sideScroll = (page, root) => page.evaluate(([tol, root]) => {
   const out = [], top = document.querySelector(root);
@@ -290,7 +289,7 @@ const layout = async (s, rec, A) => {
       `${asked} ${connected} ${side.length}: ${side.slice(0, 8).join("; ")}`);
     await pia.keyboard.press("Escape");
 
-    for (const [label, context] of [["390x844", PHONE], ["1440x900", { viewport: { width: 1440, height: 900 } }]]) {
+    for (const [label, context] of PHONE_AND_DESK) {
       const g = await rec.open(A.localUrl, { context });
       await joinAs(g, `Point ${label}`);
       await g.evaluate(() => document.querySelector(".vf-asktop").click());
@@ -330,14 +329,14 @@ const layout = async (s, rec, A) => {
       await p.context().close();
     }
 
-    for (const [page, label] of [[pia, "390x844"], [await (async () => { const d = await rec.open(A.localUrl, { context: { viewport: { width: 1440, height: 900 } } }); await joinAs(d, "Dee"); return d; })(), "1440x900"]]) {
+    for (const [page, label] of [[pia, "390x844"], [await (async () => { const d = await rec.open(A.localUrl, { context: DESK }); await joinAs(d, "Dee"); return d; })(), "1440x900"]]) {
       const w = await show(page, "focus-choice");
       const g = w ? { missing: w } : await composerGap(page);
       ok(`${label}, Focus on a choice question: the composer starts within ${COMPOSER_GAP} px below the question block`,
         !g.missing && g.gap >= -TOL && g.gap <= COMPOSER_GAP, g.missing || `question block ends at ${g.qb.toFixed(0)}, composer starts at ${g.ct.toFixed(0)}: gap ${g.gap.toFixed(0)} px${g.between.length ? `, in it: ${g.between.join(", ")}` : ""}`);
     }
 
-    for (const [label, context] of [["390x844", PHONE], ["1440x900", { viewport: { width: 1440, height: 900 } }]]) {
+    for (const [label, context] of PHONE_AND_DESK) {
       const g = await rec.open(A.localUrl, { context });
       await joinAs(g, `First ${label}`);
       const card = await until(g, () => !document.querySelector(".vf-orient")?.hidden), still = await settled(g, { rects: true });
@@ -355,17 +354,16 @@ const layout = async (s, rec, A) => {
 
     const colors = (await snap(pia)).people.slice().sort((a, b) => a.joinedAt - b.joinedAt).slice(0, 10).map(p => p.color);
     ok("C40: the first ten people to join got ten distinct default colors", colors.length === 10 && new Set(colors).size === 10, colors.join(","));
+    await pia.evaluate(addContrast);
     for (const scheme of ["dark", "light"]) {
       await pia.emulateMedia({ colorScheme: scheme });
       await until(pia, t => document.getElementById("app").dataset.theme === t, scheme);
       const bad = await pia.evaluate(() => {
-        const rgb = s => { const c = document.createElement("canvas").getContext("2d"); c.fillStyle = s; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3); };
-        const lum = s => { const [r, g, b] = rgb(s).map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-        const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+        const { paint, ratio } = window.__contrast;
         const app = document.getElementById("app"), bg = getComputedStyle(app).getPropertyValue("--bg"), out = [];
         for (let i = 1; i <= 10; i++) {
           const probe = document.createElement("span"); probe.className = "core-avatar"; probe.style.setProperty("--av", `var(--pc-c${i})`); app.append(probe);
-          const cs = getComputedStyle(probe), text = ratio(cs.color, cs.backgroundColor), page = ratio(cs.backgroundColor, bg);
+          const cs = getComputedStyle(probe), av = paint([cs.backgroundColor]), text = ratio(paint([cs.color]), av), page = ratio(av, paint([bg]));
           probe.remove();
           if (text < 4.5 || page < 3) out.push(`c${i}: initials ${text.toFixed(2)}:1, against the page ${page.toFixed(2)}:1`);
         }
@@ -445,7 +443,7 @@ const layout = async (s, rec, A) => {
     const npost = (route, body, h) => fetch(nb + route, { method: "POST", headers: { "Content-Type": "application/json", ...h }, body: JSON.stringify(body) }).then(r => r.json());
     const ng = await npost("/api/join", { name: "Num", device: "computer", key: N.guestKey }, {});
     await npost("/api/answer", { qid: "Q2", text: "The slim one.", view: "focus" }, { "X-Session-Secret": ng.secret });
-    for (const [label, context] of [["1440x900", { viewport: { width: 1440, height: 900 } }], ["390x844", PHONE]]) {
+    for (const [label, context] of [["1440x900", DESK], ["390x844", PHONE]]) {
       const own = await rec.open(N.ownerUrl, { context });
       await until(own, () => window.Core.snapshot()?.me?.role === "owner");
       if (label === "1440x900") {
@@ -469,15 +467,12 @@ const layout = async (s, rec, A) => {
       ok(`${label}: Q12's row is announced as Question 12, the number once`, /Question 12: Anything else\?/.test(aria) && (aria.match(/\b12\b/g) || []).length === 1, aria);
       if (label === "1440x900") {
         const bad = [];
+        await own.evaluate(addContrast);
         for (const scheme of ["dark", "light"]) {
           await own.emulateMedia({ colorScheme: scheme });
           if (!(await settled(own))) bad.push(`${scheme}: the page did not settle`);
           bad.push(...await own.evaluate(scheme => {
-            const cx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
-            const paint = colors => { cx.clearRect(0, 0, 1, 1); for (const c of colors) { cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); } return [...cx.getImageData(0, 0, 1, 1).data].slice(0, 3); };
-            const lum = rgb => { const [r, g, b] = rgb.map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-            const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-            const out = [];
+            const { paint, ratio } = window.__contrast, out = [];
             for (const b of document.querySelectorAll(".vf-round-cur .vf-q")) {
               const m = b.querySelector(".vf-qstat"), layers = [];
               for (let e = m; e; e = e.parentElement) layers.unshift(getComputedStyle(e).backgroundColor);

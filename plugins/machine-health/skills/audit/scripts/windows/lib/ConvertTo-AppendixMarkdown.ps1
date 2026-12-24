@@ -117,8 +117,8 @@ function Get-WingetUpgradeAppendix {
         $rows = foreach ($k in $kev) {
             $basis = $k.PSObject.Properties['match_basis'] ? $k.match_basis : ''
             ("| $(Format-MarkdownCell $k.upgrade) | ``$(Format-MarkdownCell $k.upgrade_id)`` | " +
-                "$(Format-MarkdownCell $k.cve_id) | $(Format-MarkdownCell "$($k.vendor) / $($k.product)") | " +
-                "$(Format-MarkdownCell $basis) |")
+            "$(Format-MarkdownCell $k.cve_id) | $(Format-MarkdownCell "$($k.vendor) / $($k.product)") | " +
+            "$(Format-MarkdownCell $basis) |")
         }
         $sections.Add((Format-AppendixDetail -Summary "CISA KEV matches ($($kev.Count))" `
                     -Column @('Upgrade', 'Id', 'CVE', 'Vendor / Product', 'Basis') -Row @($rows)))
@@ -127,7 +127,8 @@ function Get-WingetUpgradeAppendix {
     $items = @(Get-AppendixInventory -Detail $Detail -Key 'upgrades')
     if ($items.Count -gt 0) {
         $rows = foreach ($u in $items) {
-            "| $($u.name) | ``$($u.id)`` | $($u.current_version) | $($u.available_version) |"
+            ("| $(Format-MarkdownCell $u.name) | ``$(Format-MarkdownCell $u.id)`` | " +
+            "$(Format-MarkdownCell $u.current_version) | $(Format-MarkdownCell $u.available_version) |")
         }
         $sections.Add((Format-AppendixDetail -Summary "winget upgrades ($($items.Count))" `
                     -Column @('Name', 'Id', 'Installed', 'Available') -Row @($rows)))
@@ -137,7 +138,7 @@ function Get-WingetUpgradeAppendix {
     if ($held.Count -gt 0) {
         $rows = foreach ($u in $held) {
             ("| $(Format-MarkdownCell $u.name) | ``$(Format-MarkdownCell $u.id)`` | $(Format-MarkdownCell $u.current_version) | " +
-                "$(Format-MarkdownCell $u.available_version) | $(Format-MarkdownCell $u.held_by) |")
+            "$(Format-MarkdownCell $u.available_version) | $(Format-MarkdownCell $u.held_by) |")
         }
         $sections.Add((Format-AppendixDetail -Summary "winget upgrades held by a pin or lock ($($held.Count))" `
                     -Column @('Name', 'Id', 'Installed', 'Available', 'Held by') -Row @($rows)))
@@ -154,10 +155,10 @@ function Get-DriverAppendix {
     if ($events.Count -gt 0) {
         $rows = foreach ($e in $events) {
             ("| $(Format-MarkdownCell $e.time_created) | $(Format-MarkdownCell $e.provider_name) | " +
-                "$(Format-MarkdownCell $e.id) | $(Format-MarkdownCell $e.message -MaxLength 300) |")
+            "$(Format-MarkdownCell $e.id) | $(Format-MarkdownCell $e.message -MaxLength 300) |")
         }
         $total = $Detail.PSObject.Properties['code_integrity_event_count'] ?
-            $Detail.code_integrity_event_count : $events.Count
+        $Detail.code_integrity_event_count : $events.Count
         $sections.Add((Format-AppendixDetail -Summary "CodeIntegrity events ($($events.Count) of $total)" `
                     -Column @('Time', 'Provider', 'Id', 'Message') -Row @($rows)))
     }
@@ -165,8 +166,9 @@ function Get-DriverAppendix {
     $items = @(Get-AppendixInventory -Detail $Detail -Key 'oldest_drivers')
     if ($items.Count -gt 0) {
         $rows = foreach ($d in $items) {
-            $date = $d.driver_date ? ($d.driver_date -split 'T')[0] : 'n/a'
-            "| $($d.device_name) | $($d.manufacturer) | $($d.driver_version) | $date |"
+            $date = $d.driver_date ? ((Format-MarkdownCell $d.driver_date) -split 'T')[0] : 'n/a'
+            ("| $(Format-MarkdownCell $d.device_name) | $(Format-MarkdownCell $d.manufacturer) | " +
+            "$(Format-MarkdownCell $d.driver_version) | $(Format-MarkdownCell $date) |")
         }
         $totalCount = $Detail.PSObject.Properties['total_drivers'] ? $Detail.total_drivers : $items.Count
         $sections.Add((Format-AppendixDetail -Summary "oldest drivers ($($items.Count) of $totalCount)" `
@@ -183,7 +185,7 @@ function Get-ServicesAppendix {
 
     $rows = foreach ($s in $stopped) {
         $delayed = $s.delayed_auto_start ? 'delayed' : 'auto'
-        "| ``$($s.name)`` | $($s.display_name) | $delayed |"
+        "| ``$(Format-MarkdownCell $s.name)`` | $(Format-MarkdownCell $s.display_name) | $delayed |"
     }
     return Format-AppendixDetail -Summary "stopped automatic services ($($stopped.Count))" `
         -Column @('Name', 'Display', 'StartType') -Row @($rows)
@@ -194,9 +196,9 @@ function Get-EventLogAppendix {
     $items = @(Get-AppendixInventory -Detail $Detail -Key 'top_sources')
     if ($items.Count -eq 0) { return $null }
 
-    $stamp = { param($t) $t ? (($t -split '\.')[0] -replace 'T', ' ') : '' }
+    $stamp = { param($t) $t ? (((Format-MarkdownCell $t) -split '\.')[0] -replace 'T', ' ') : '' }
     $rows = foreach ($e in $items) {
-        "| ``$($e.provider_and_id)`` | $($e.count) | $(& $stamp $e.first_seen) | $(& $stamp $e.last_seen) |"
+        "| ``$(Format-MarkdownCell $e.provider_and_id)`` | $($e.count) | $(& $stamp $e.first_seen) | $(& $stamp $e.last_seen) |"
     }
 
     return Format-AppendixDetail -Summary "event-log top sources ($($items.Count))" `
@@ -209,8 +211,8 @@ function Get-HotfixAppendix {
     if ($items.Count -eq 0) { return $null }
 
     $rows = foreach ($h in $items) {
-        $date = $h.installed_on ? ($h.installed_on -split 'T')[0] : ''
-        "| $($h.hotfix_id) | $($h.description) | $date |"
+        $date = $h.installed_on ? ((Format-MarkdownCell $h.installed_on) -split 'T')[0] : ''
+        "| $(Format-MarkdownCell $h.hotfix_id) | $(Format-MarkdownCell $h.description) | $(Format-MarkdownCell $date) |"
     }
 
     return Format-AppendixDetail -Summary "recent hotfixes ($($items.Count))" `

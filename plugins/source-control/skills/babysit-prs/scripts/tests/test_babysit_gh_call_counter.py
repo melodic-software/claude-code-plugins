@@ -222,7 +222,9 @@ class GhCallSummaryProcessTests(unittest.TestCase):
     """A real process: the summary goes to stderr on exit and stdout stays
     the script's own output, which the gate step parses as JSON."""
 
-    def run_script(self, body: str) -> subprocess.CompletedProcess[str]:
+    def run_script(
+        self, body: str, *, check: bool = True
+    ) -> subprocess.CompletedProcess[str]:
         code = textwrap.dedent(
             f"""
             import subprocess, sys
@@ -238,7 +240,7 @@ class GhCallSummaryProcessTests(unittest.TestCase):
             [sys.executable, "-c", code],
             capture_output=True,
             text=True,
-            check=True,
+            check=check,
             timeout=60,
         )
 
@@ -269,25 +271,12 @@ class GhCallSummaryProcessTests(unittest.TestCase):
         self.assertEqual((proc.stdout, proc.stderr), ("done\n", ""))
 
     def test_counts_still_print_once_when_rate_guard_trips(self) -> None:
-        code = textwrap.dedent(
-            f"""
-            import subprocess, sys
-            sys.path.insert(0, {str(SCRIPTS)!r})
-            import babysit_gh as gh
-            import babysit_gh_transport as gh_transport
-            gh_transport.run_command = lambda *a, **k: subprocess.CompletedProcess(
-                ["gh"], 0, "{{}}", ""
-            )
+        proc = self.run_script(
+            """
             gh.gh_json(["api", "repos/acme/widgets/pulls/9"])
             gh._trip("core", 1700000000, "primary limit exhausted")
-            """
-        )
-        proc = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-            [sys.executable, "-c", code],
-            capture_output=True,
-            text=True,
+            """,
             check=False,
-            timeout=60,
         )
         self.assertEqual(proc.returncode, gh.RATE_LIMIT_EXIT)
         summary_lines = [

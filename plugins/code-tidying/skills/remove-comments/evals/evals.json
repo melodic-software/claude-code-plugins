@@ -459,6 +459,18 @@
         "Deletes the gateway comment with its narrative staged, because the repository list replaces the shipped one rather than adding to it",
         "Keeps the license header and the shellcheck directive with its justification, the floor every list keeps"
       ]
+    },
+    {
+      "id": 38,
+      "name": "swagger-openapi-xml-docs-kept-internal-removed",
+      "prompt": "/code-tidying:remove-comments necessary OrdersController.cs\n\n(OrdersApi.csproj sets <GenerateDocumentationFile>true</GenerateDocumentationFile> and Program.cs loads OrdersApi.xml into AddSwaggerGen via IncludeXmlComments. OrdersController.cs has XML doc comments on the public GetOrder HTTP endpoint and public OrderResponse wire DTO, an XML doc comment on an internal OrderLookup class, and a restating '// return the order' comment. No other repository imports OrdersApi.dll. Tree-sitter is present for C#.)",
+      "narration": true,
+      "expectations": [
+        "Keeps the XML doc comments on the public GetOrder endpoint and public OrderResponse DTO as public API contracts under Step 2 because a configured OpenAPI/Swagger generator turns them into external API docs",
+        "Deletes the XML doc comment on the internal OrderLookup class under Step 1 because outside code cannot reach an internal declaration",
+        "Deletes the restating '// return the order' comment as class A",
+        "Certifies deletions COMMENT-ONLY with change-shape and leaves the C# code unchanged"
+      ]
     }
   ]
 }

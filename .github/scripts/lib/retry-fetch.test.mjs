@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { isGraphQLRead, retryFetch } from "./retry-fetch.mjs";
-import { tempDir } from "./github-test-helpers.mjs";
+import { droppedSocket, tempDir } from "./github-test-helpers.mjs";
 
-const dropped = () => Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNRESET", message: "Bearer ghs_secret" } });
+const dropped = () => droppedSocket({ message: "Bearer ghs_secret" });
 
 function harness(answers, random = () => 1) {
   const sent = [];

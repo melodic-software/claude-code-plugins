@@ -201,7 +201,7 @@ $CheckBody = {
         $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
             -Severity 'UNKNOWN' `
             -Summary ("Drive-root scan incomplete: $($failedRoots.Count) root(s) could not be " +
-                "listed; $($residueSorted.Count) unexpected entries found on the rest.") `
+            "listed; $($residueSorted.Count) unexpected entries found on the rest.") `
             -Commands $commands -Detail $detail -NeedsAdmin $false `
             -RanSuccessfully $false `
             -ErrorMessage ($failedRoots -join '; ')
@@ -212,7 +212,7 @@ $CheckBody = {
             "Volume roots clean: $($volumes.Count) root(s) scanned, no unexpected entries."
         } else {
             $lead = "$($residueSorted.Count) unexpected " +
-                "entr$($residueSorted.Count -eq 1 ? 'y' : 'ies') at volume roots"
+            "entr$($residueSorted.Count -eq 1 ? 'y' : 'ies') at volume roots"
             $tail = '. Route removal to disk-hygiene:clean.'
             $examples = @($residueSorted | Select-Object -First 3)
             $withPaths = "$lead ($(@($examples | ForEach-Object { "$($_.volume)$($_.name)" }) -join ', '))$tail"

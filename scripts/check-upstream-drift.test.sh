@@ -59,6 +59,11 @@ page_lines() {
   printf -- '- [beta](https://github.com/acme/widgets/tree/%s/skills/beta)\n' "$PIN"
 }
 
+bare_page() {
+  # shellcheck disable=SC2016  # literal marker backticks
+  printf '# Widgets\n\n**Last audited upstream state:** `acme/widgets@%s`\n' "$1" >"$f/$PAGE"
+}
+
 new_root() {
   fixture_tree::build f --sut "$SUT_SRC" --sut "$SCRIPT_DIR/upstream-drift-own-pins.sh" --label upstream-drift || return 2
   mkdir -p "$f/docs/upstream" "$f/fx/acme__widgets"
@@ -88,17 +93,6 @@ RC=0
 OUT=""
 ERR=""
 
-run() {
-  local o e
-  o="$(mktemp)" || return 2
-  e="$(mktemp)" || return 2
-  (cd "$f" && UPSTREAM_DRIFT_FIXTURE_DIR="$f/fx" bash scripts/check-upstream-drift.sh "$@") >"$o" 2>"$e"
-  RC=$?
-  OUT="$(cat "$o")"
-  ERR="$(cat "$e")"
-  rm -f "$o" "$e"
-}
-
 run_env() {
   local o e
   local -a envs=()
@@ -114,6 +108,14 @@ run_env() {
   OUT="$(cat "$o")"
   ERR="$(cat "$e")"
   rm -f "$o" "$e"
+}
+
+run() { run_env UPSTREAM_DRIFT_FIXTURE_DIR="$f/fx" -- "$@"; }
+
+run_remote() {
+  local remote="$1" bin_dirs="$2"
+  shift 2
+  run_env PATH="$f/${bin_dirs//:/:$f/}:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/$remote" -- "$@"
 }
 
 state() { printf '(rc=%s stdout=%q stderr=%q)' "$RC" "$OUT" "$ERR"; }
@@ -247,8 +249,7 @@ want_err "blob link drift, no scope" "$PAGE:5: acme/widgets M README.md"
 if [[ "$ERR" != *"new unit"* ]]; then ok "no scope: no new units"; else fail "no scope: reported a new unit $(state)"; fi
 
 new_root
-# shellcheck disable=SC2016  # literal marker backticks
-printf '# Widgets\n\n**Last audited upstream state:** `acme/widgets@%s`\n' "$PIN" >"$f/$PAGE"
+bare_page "$PIN"
 tree_file "$PIN" "${PIN_TREE[@]}"
 set_head "$NEW"
 tree_file "$NEW" "$B4 README.md"
@@ -271,17 +272,8 @@ no_out "--page without the git form"
 for bad in \
   "**Last audited upstream state:** \`acme/widgets@aaaaaaa\` (short sha)" \
   "**Last audited upstream state:** \`acme/widgets@$PIN\` under skills/" \
-  "**Last audited upstream state:** \`acme/widgets@$PIN\` under \`skills\`"; do
-  new_root
-  page_lines "$bad" >"$f/$PAGE"
-  tree_file "$PIN" "${PIN_TREE[@]}"
-  set_head "$PIN"
-  run
-  want_rc "near-miss marker: $bad" 2
-  no_out "near-miss marker: $bad"
-done
-
-for bad in "  $MARKER" "> $MARKER"; do
+  "**Last audited upstream state:** \`acme/widgets@$PIN\` under \`skills\`" \
+  "  $MARKER" "> $MARKER"; do
   new_root
   page_lines "$bad" >"$f/$PAGE"
   tree_file "$PIN" "${PIN_TREE[@]}"
@@ -374,11 +366,7 @@ stub_api() {
   ugit add -A && ugit commit -qm two || return 2
   GHEAD="$(ugit rev-parse HEAD)"
   git clone -q --bare "$f/src" "$f/remote/acme/widgets.git" || return 2
-  {
-    printf '# Widgets\n\n'
-    # shellcheck disable=SC2016
-    printf '**Last audited upstream state:** `acme/widgets@%s`\n' "$GPIN"
-  } >"$f/$PAGE"
+  bare_page "$GPIN"
   printf '%s\n' "${1:-$ALLOW_BODY}" >"$f/gh.body"
   cat >"$f/bin/gh" <<EOS
 #!/usr/bin/env bash
@@ -407,7 +395,7 @@ no_gh() {
 }
 
 stub_api
-run_env PATH="$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/remote" -- --report
+run_remote remote bin --report
 want_rc "public upstream, git read works" 0
 want_out_line "public upstream, git read works" "page repo=acme/widgets pin=${GPIN:0:12} head=${GHEAD:0:12} status=untracked path=$PAGE"
 no_err "public upstream, git read works"
@@ -415,7 +403,7 @@ no_gh "public upstream, git read works"
 tmp_clean "public upstream, git read works"
 
 scoped_page
-run_env PATH="$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/remote" --
+run_remote remote bin
 want_rc "public upstream, git read finds drift" 1
 no_out "public upstream, git read finds drift"
 want_err "public upstream, git read finds drift" "$PAGE:5: acme/widgets M skills/alpha/SKILL.md"
@@ -424,7 +412,7 @@ no_gh "public upstream, git read finds drift"
 tmp_clean "public upstream, git read finds drift"
 GIT_ERR="$ERR"
 
-run_env PATH="$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/remote" -- --links
+run_remote remote bin --links
 want_rc "public upstream, git read checks links" 0
 want_out "public upstream, git read checks links" "1 links ok"
 no_gh "public upstream, git read checks links"
@@ -461,7 +449,7 @@ EOS
 }
 rest_gh
 : >"$f/gh.log"
-run_env PATH="$f/restbin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/nowhere" --
+run_remote nowhere restbin
 want_rc "private upstream, REST read finds drift" 1
 if [[ "$ERR" == "$GIT_ERR" ]]; then
   pass "private upstream: REST findings match the git read's"
@@ -490,7 +478,7 @@ done
 exec "$REAL_GIT" "\$@"
 EOS
 chmod +x "$f/fail-first-fetch/git"
-run_env PATH="$f/fail-first-fetch:$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/remote" -- --report
+run_remote remote fail-first-fetch:bin --report
 want_rc "git fails, allow list refuses REST, git retry works" 0
 want_out_line "git fails, allow list refuses REST, git retry works" "page repo=acme/widgets pin=${GPIN:0:12} head=${GHEAD:0:12} status=untracked path=$PAGE"
 want_err "git fails, allow list refuses REST, git retry works" "acme: IP allow list refused the token; reading anonymously over git"
@@ -507,9 +495,28 @@ exec "$REAL_GIT" "\$@"
 EOS
   chmod +x "$f/gitbin/git"
 }
+
+fail_git_on() {
+  mkdir -p "$f/failgit"
+  cat >"$f/failgit/git" <<EOS
+#!/usr/bin/env bash
+hit=0 sub=0
+for arg in "\$@"; do
+  [[ "\$arg" == "$1" ]] && sub=1
+  [[ "\$arg" == "$2" ]] && hit=1
+done
+if ((sub && hit)); then
+  echo "fatal: ${3:-remote hung up unexpectedly}" >&2
+  exit 128
+fi
+exec "$REAL_GIT" "\$@"
+EOS
+  chmod +x "$f/failgit/git"
+}
+
 scoped_page
 log_git
-run_env PATH="$f/gitbin:$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/remote" --
+run_remote remote gitbin:bin
 want_rc "git reads fetch each commit once at depth 1" 1
 fetches=$(grep -c ' fetch ' "$f/git.log")
 deep=$(grep ' fetch ' "$f/git.log" | grep -cv -- '--depth=1')
@@ -525,73 +532,43 @@ else
 fi
 
 stub_api
-run_env PATH="$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/nowhere" -- --report
+run_remote nowhere bin --report
 want_rc "allow list, git read fails, --report" 0
 want_out_line "allow list, git read fails, --report" "page repo=acme/widgets pin=${GPIN:0:12} head=unknown status=unreachable path=$PAGE"
 want_err "allow list, git read fails, --report" "$PAGE: acme/widgets refused the token (IP allow list) and an anonymous git read failed (git: "
 tmp_clean "allow list, git read fails, --report"
 
-run_env PATH="$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/nowhere" --
+run_remote nowhere bin
 want_rc "allow list, git read fails, default mode" 2
 no_out "allow list, git read fails, default mode"
 
 stub_api
-mkdir -p "$f/fail-ls-remote"
-cat >"$f/fail-ls-remote/git" <<EOS
-#!/usr/bin/env bash
-for arg in "\$@"; do
-  if [[ "\$arg" == "ls-remote" ]]; then
-    echo "fatal: unable to access remote" >&2
-    exit 128
-  fi
-done
-exec "$REAL_GIT" "\$@"
-EOS
-chmod +x "$f/fail-ls-remote/git"
-run_env PATH="$f/fail-ls-remote:$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/remote" -- --report
+fail_git_on ls-remote ls-remote 'unable to access remote'
+run_remote remote failgit:bin --report
 want_rc "allow list, ls-remote fails after pin fetch, --report" 0
 want_out_line "allow list, ls-remote fails after pin fetch, --report" "page repo=acme/widgets pin=${GPIN:0:12} head=unknown status=unreachable path=$PAGE"
 want_err "allow list, ls-remote fails after pin fetch, --report" "$PAGE: acme/widgets refused the token (IP allow list) and an anonymous git read failed (git: fatal: unable to access remote); not checked"
 tmp_clean "allow list, ls-remote fails after pin fetch, --report"
 
-run_env PATH="$f/fail-ls-remote:$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/remote" --
+run_remote remote failgit:bin
 want_rc "allow list, ls-remote fails after pin fetch, default mode" 2
 no_out "allow list, ls-remote fails after pin fetch, default mode"
 
 stub_api
 scoped_page
-mkdir -p "$f/fail-head-fetch"
-cat >"$f/fail-head-fetch/git" <<EOS
-#!/usr/bin/env bash
-is_fetch=0
-has_head=0
-for arg in "\$@"; do
-  [[ "\$arg" == "fetch" ]] && is_fetch=1
-  [[ "\$arg" == "$GHEAD" ]] && has_head=1
-done
-if ((is_fetch && has_head)); then
-  echo "fatal: remote hung up unexpectedly" >&2
-  exit 128
-fi
-exec "$REAL_GIT" "\$@"
-EOS
-chmod +x "$f/fail-head-fetch/git"
-run_env PATH="$f/fail-head-fetch:$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/remote" -- --report
+fail_git_on fetch "$GHEAD"
+run_remote remote failgit:bin --report
 want_rc "allow list, HEAD fetch fails after ls-remote, --report" 0
 want_out_line "allow list, HEAD fetch fails after ls-remote, --report" "page repo=acme/widgets pin=${GPIN:0:12} head=unknown status=unreachable path=$PAGE"
 want_err "allow list, HEAD fetch fails after ls-remote, --report" "$PAGE: acme/widgets refused the token (IP allow list) and an anonymous git read failed (git: fatal: remote hung up unexpectedly); not checked"
 tmp_clean "allow list, HEAD fetch fails after ls-remote, --report"
 
-run_env PATH="$f/fail-head-fetch:$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/remote" --
+run_remote remote failgit:bin
 want_rc "allow list, HEAD fetch fails after ls-remote, default mode" 2
 no_out "allow list, HEAD fetch fails after ls-remote, default mode"
 
-{
-  printf '# Widgets\n\n'
-  # shellcheck disable=SC2016
-  printf '**Last audited upstream state:** `acme/widgets@%s`\n' "$PIN"
-} >"$f/$PAGE"
-run_env PATH="$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/remote" -- --report
+bare_page "$PIN"
+run_remote remote bin --report
 want_rc "allow list, pin missing upstream" 2
 no_out "allow list, pin missing upstream"
 want_err "allow list, pin missing upstream" "is not a commit upstream"
@@ -605,13 +582,13 @@ control_head=$(ugit rev-parse HEAD) || exit 2
 mkdir -p "$f/control-remote/acme"
 git clone -q --bare "$f/src" "$f/control-remote/acme/widgets.git" || exit 2
 
-run_env PATH="$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/control-remote" -- --report
+run_remote control-remote bin --report
 want_rc "git read, control in tree path, --report" 2
 no_out "git read, control in tree path, --report"
 want_err "git read, control in tree path, --report" "acme/widgets@${control_head:0:12}: a tree path holds a control character"
 tmp_clean "git read, control in tree path, --report"
 
-run_env PATH="$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/control-remote" --
+run_remote control-remote bin
 want_rc "git read, control in tree path, default mode" 2
 no_out "git read, control in tree path, default mode"
 want_err "git read, control in tree path, default mode" "acme/widgets@${control_head:0:12}: a tree path holds a control character"
@@ -625,14 +602,14 @@ rm -rf "${f:?}/control-remote"
 mkdir -p "$f/control-remote/acme"
 git clone -q --bare "$f/src" "$f/control-remote/acme/widgets.git" || exit 2
 outside_head=$(ugit rev-parse HEAD) || exit 2
-run_env PATH="$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/control-remote" --
+run_remote control-remote bin
 want_rc "git read, control outside the read path" 2
 no_out "git read, control outside the read path"
 want_err "git read, control outside the read path" "acme/widgets@${outside_head:0:12}: a tree path holds a control character"
 
 stub_api '{"message":"Not Found","status":"404"}'
 log_git
-run_env PATH="$f/gitbin:$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/nowhere" -- --report
+run_remote nowhere gitbin:bin --report
 want_rc "private upstream, other gh failure does not retry" 2
 no_out "private upstream, other gh failure does not retry"
 want_err "private upstream, other gh failure does not retry" "Not Found (HTTP 404)"
@@ -643,33 +620,15 @@ else
   bad "other gh failure: one git fetch before REST, no ls-remote" "$(cat "$f/git.log")"
 fi
 
-fail_git_on() {
-  mkdir -p "$f/failgit"
-  cat >"$f/failgit/git" <<EOS
-#!/usr/bin/env bash
-hit=0 sub=0
-for arg in "\$@"; do
-  [[ "\$arg" == "$1" ]] && sub=1
-  [[ "\$arg" == "$2" ]] && hit=1
-done
-if ((sub && hit)); then
-  echo "fatal: remote hung up unexpectedly" >&2
-  exit 128
-fi
-exec "$REAL_GIT" "\$@"
-EOS
-  chmod +x "$f/failgit/git"
-}
-
 midpage() {
   stub_api
   scoped_page
   rest_gh
   fail_git_on "$1" "${2/@head/$GHEAD}"
-  run_env PATH="$f/failgit:$f/restbin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/remote" --
+  run_remote remote failgit:restbin
   want_rc "$3" 1
   if [[ "$ERR" == "$GIT_ERR" ]]; then pass "$3: findings match the git read's"; else bad "$3: findings match the git read's" "git=$(printf '%q' "$GIT_ERR") got=$(printf '%q' "$ERR")"; fi
-  run_env PATH="$f/failgit:$f/restbin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/remote" -- --report
+  run_remote remote failgit:restbin --report
   out_lacks "$3" "status=unreachable"
   tmp_clean "$3"
 }
@@ -703,11 +662,11 @@ shape() {
   printf '#!/usr/bin/env bash\necho "$*" >>"%s/gh.log"\nexit 1\n' "$f" >"$f/bin/gh"
   chmod +x "$f/bin/gh"
   rest_gh
-  run_env PATH="$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/remote" -- ${mode:+"$mode"}
+  run_remote remote bin ${mode:+"$mode"}
   local grc=$RC gout=$OUT gerr=$ERR
   want_rc "$name, git read" "$want"
   no_gh "$name, git read"
-  run_env PATH="$f/restbin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/nowhere" -- ${mode:+"$mode"}
+  run_remote nowhere restbin ${mode:+"$mode"}
   want_rc "$name, REST read" "$want_rest"
   if ((want == 2)); then
     if [[ -z "$gout" && "$gerr" == *"acme/widgets@${GPIN:0:12}: a tree path holds a control character"* ]]; then

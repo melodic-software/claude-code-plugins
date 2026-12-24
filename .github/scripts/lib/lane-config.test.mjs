@@ -6,10 +6,10 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { REPO_ROOT as REPO } from "./github-repo-root.mjs";
 import { tempDir } from "./github-test-helpers.mjs";
 import { CONFIG_PATH, readIssueStatus, readLaneBlock, readLaneConfig, readModelRoute, readPostMerge, readRedMain } from "./lane-config.mjs";
 
-const REPO = fileURLToPath(new URL("../../..", import.meta.url));
 const SCRIPT = fileURLToPath(new URL("./lane-config.mjs", import.meta.url));
 
 test("the shipped .github/automation-lanes.json holds valid issueStatus, postMerge, redMain, modelRoutes and lanes", () => {
@@ -74,16 +74,17 @@ test("readModelRoute validates model, effort and max-turns, and CLI writes GITHU
     const written = Object.fromEntries(readFileSync(out, "utf8").trim().split("\n").map((line) => line.split("=")));
     assert.deepEqual(written, { profile: "apply-changelog", model: "opus", effort: "high", "max-turns": "90" });
     mkdirSync(path.join(dir, ".github"), { recursive: true });
-    writeFileSync(path.join(dir, CONFIG_PATH), JSON.stringify({ modelRoutes: { bad: { model: "Bad Model", effort: "high", "max-turns": 10 } } }));
-    assert.throws(() => readModelRoute(dir, "bad"), /not a valid model name/);
-    for (const retired of ["haiku", "claude-haiku-5-5"]) {
-      writeFileSync(path.join(dir, CONFIG_PATH), JSON.stringify({ modelRoutes: { bad: { model: retired, effort: "high", "max-turns": 10 } } }));
-      assert.throws(() => readModelRoute(dir, "bad"), /rejects retired haiku model/);
+    for (const [invalid, message] of [
+      [{ model: "Bad Model" }, /not a valid model name/],
+      [{ model: "haiku" }, /rejects retired haiku model/],
+      [{ model: "claude-haiku-5-5" }, /rejects retired haiku model/],
+      [{ effort: "bogus" }, /not a valid effort level/],
+      [{ "max-turns": 0 }, /positive integer/],
+    ]) {
+      const bad = { model: "opus", effort: "high", "max-turns": 10, ...invalid };
+      writeFileSync(path.join(dir, CONFIG_PATH), JSON.stringify({ modelRoutes: { bad } }));
+      assert.throws(() => readModelRoute(dir, "bad"), message);
     }
-    writeFileSync(path.join(dir, CONFIG_PATH), JSON.stringify({ modelRoutes: { bad: { model: "opus", effort: "bogus", "max-turns": 10 } } }));
-    assert.throws(() => readModelRoute(dir, "bad"), /not a valid effort level/);
-    writeFileSync(path.join(dir, CONFIG_PATH), JSON.stringify({ modelRoutes: { bad: { model: "opus", effort: "high", "max-turns": 0 } } }));
-    assert.throws(() => readModelRoute(dir, "bad"), /positive integer/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

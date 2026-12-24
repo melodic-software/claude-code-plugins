@@ -13,10 +13,10 @@ Exit 0 on success; 2 for a usage error or unreadable --repo.
 
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import time
@@ -24,10 +24,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from jsonc_parser import JsoncParseError, parse_jsonc
 
-MIN_PYTHON = (3, 9)
+python_floor = importlib.import_module("python_floor")
+
 PRUNE_DIRS = frozenset(
     {".git", "node_modules", ".venv", "venv", "target", "dist", "build", "__pycache__"}
 )
@@ -218,10 +220,15 @@ def _split_items(text: str) -> list[str]:
     return [item for item in re.split(r"[\s,]+", text) if item]
 
 
+_TOML_STRING = re.compile(r'"((?:\\.|[^"\\])*)"|\'([^\']*)\'')
+
+
+def _array_stays_open(text: str) -> bool:
+    return "]" not in _TOML_STRING.sub("", text)
+
+
 def _extract_quoted_items(text: str) -> list[str]:
-    return [
-        m.group(1) or m.group(2) for m in re.finditer(r'"([^"]+)"|\'([^\']+)\'', text)
-    ]
+    return [a or b for a, b in _TOML_STRING.findall(text) if a or b]
 
 
 def _scan_rc(rel: str, tool: str, lines: list[str]) -> list[ExclusionRecord]:
@@ -407,7 +414,7 @@ def _scan_toml_kv(
             return [site.record("rule-disable", [key])], None
         return [], None
     items = _extract_quoted_items(val)
-    if val.startswith("[") and "]" not in val:
+    if val.startswith("[") and _array_stays_open(val):
         return _toml_item_records(site, kind, items), (kind, reason)
     if kind == "rule-disable" and items:
         return [site.record(kind, items)], None
@@ -442,7 +449,7 @@ def _scan_toml(rel: str, default_tool: str, lines: list[str]) -> list[ExclusionR
             records.extend(
                 _toml_item_records(site, ml_kind, _extract_quoted_items(code))
             )
-            if "]" in code:
+            if not _array_stays_open(code):
                 multiline = None
             continue
 
@@ -467,7 +474,10 @@ def _scan_toml(rel: str, default_tool: str, lines: list[str]) -> list[ExclusionR
 
 
 def _inline_yaml_list(val: str) -> list[str]:
-    return [v.strip().strip("\"'") for v in val.strip("[]").split(",") if v.strip()]
+    items = re.findall(
+        r'"(?:\\.|[^"\\])*"|\'(?:[^\']|\'\')*\'|[^\s,][^,]*', val.strip("[]")
+    )
+    return [item.strip().strip("\"'") for item in items]
 
 
 _YAML_PATH_KEYS = frozenset(
@@ -496,6 +506,18 @@ def _scan_yaml_list_item(
     return merged.record(kind, target=item)
 
 
+def _scan_yaml_list(
+    kv: _YamlKv, kind: str, rule_name: str | None = None
+) -> tuple[list[ExclusionRecord], tuple[int, str, str | None, str | None] | None]:
+    list_ctx = (kv.indent, kind, rule_name, kv.site.reason)
+    if kv.val.startswith("["):
+        return [
+            _scan_yaml_list_item(kv.site, item, list_ctx)
+            for item in _inline_yaml_list(kv.val)
+        ], None
+    return [], None if kv.val else list_ctx
+
+
 def _scan_yaml_zizmor(
     kv: _YamlKv,
 ) -> tuple[list[ExclusionRecord], tuple[int, str, str | None, str | None] | None]:
@@ -506,13 +528,7 @@ def _scan_yaml_zizmor(
     if kv.key == "disable" and kv.val.lower() == "true":
         return [site.record("rule-disable", [rule])], None
     if kv.key == "ignore":
-        if kv.val.startswith("["):
-            return [
-                site.record("per-file-ignore", [rule], item)
-                for item in _inline_yaml_list(kv.val)
-            ], None
-        if not kv.val:
-            return [], (kv.indent, "per-file-ignore", rule, site.reason)
+        return _scan_yaml_list(kv, "per-file-ignore", rule)
     return [], None
 
 
@@ -523,13 +539,8 @@ def _scan_yaml_kv(
     if site.tool == "zizmor":
         return _scan_yaml_zizmor(kv)
     if site.tool == "markdownlint":
-        if kv.key == "ignores" and kv.val.startswith("["):
-            return [
-                site.record("path-exclusion", target=item)
-                for item in _inline_yaml_list(kv.val)
-            ], None
-        if kv.key == "ignores" and not kv.val:
-            return [], (kv.indent, "path-exclusion", None, site.reason)
+        if kv.key == "ignores":
+            return _scan_yaml_list(kv, "path-exclusion")
         if kv.val.lower() == "false" and (
             re.match(r"^MD\d{3}$", kv.key) or "config" in kv.parent_keys
         ):
@@ -538,13 +549,13 @@ def _scan_yaml_kv(
     if site.tool == "rubocop":
         if kv.key == "Enabled" and kv.val.lower() == "false" and kv.parent_keys:
             return [site.record("rule-disable", [kv.parent_keys[-1]])], None
-        if kv.key == "Exclude" and not kv.val:
-            return [], (kv.indent, "path-exclusion", None, site.reason)
+        if kv.key == "Exclude":
+            return _scan_yaml_list(kv, "path-exclusion")
         return [], None
-    if kv.key in ("disable", "skip-check") and not kv.val:
-        return [], (kv.indent, "rule-disable", None, site.reason)
-    if kv.key in _YAML_PATH_KEYS and not kv.val:
-        return [], (kv.indent, "path-exclusion", None, site.reason)
+    if kv.key in ("disable", "skip-check"):
+        return _scan_yaml_list(kv, "rule-disable")
+    if kv.key in _YAML_PATH_KEYS:
+        return _scan_yaml_list(kv, "path-exclusion")
     return [], None
 
 
@@ -738,13 +749,8 @@ def _git_discover_configs(
     return sorted(paths), symlinks
 
 
-def _git_executable() -> str | None:
-    os.environ["NODEFAULTCURRENTDIRECTORYINEXEPATH"] = "1"
-    return shutil.which("git")
-
-
 def _discover_config_files(root: Path) -> tuple[list[str], set[str]]:
-    git_bin = _git_executable()
+    git_bin: str | None = python_floor.find_git()
     if git_bin:
         git_found = _git_discover_configs(git_bin, root)
         if git_found is not None:
@@ -845,7 +851,7 @@ def scan_repo_configs(
 
 
 def resolve_repo_identity(root: Path) -> str:
-    git_bin = _git_executable()
+    git_bin: str | None = python_floor.find_git()
     raw = _run_git(git_bin, root, ["remote", "get-url", "origin"]) if git_bin else None
     if raw is not None:
         match = re.search(
@@ -966,10 +972,5 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    if sys.version_info < MIN_PYTHON:
-        print(
-            f"config-exclusion-scan.py needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later",
-            file=sys.stderr,
-        )
-        sys.exit(2)
+    python_floor.require_python("config-exclusion-scan.py")
     sys.exit(main(sys.argv[1:]))

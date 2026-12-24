@@ -65,10 +65,27 @@ BeforeAll {
             Date          = $Date
         }
     }
+
+    function New-ImageHashEvent {
+        param([string] $Message)
+        New-MockEventLogRecord -ProviderName 'Microsoft-Windows-CodeIntegrity' -Id 3004 `
+            -TimeCreated (Get-Date).AddHours(-2) -LevelDisplayName 'Error' -Message $Message
+    }
+
+    function Set-DriverBaselineMock {
+        Mock Get-DriverStoreInventory { @(New-DriverStoreRecord -SignerName 'Microsoft') }
+        Mock Get-WinEvent { @() }
+        Mock Test-IsElevated { $true }
+        Mock Get-PnpProblemDevice { @() }
+        Mock Get-Module { $null }
+        Mock Get-GpuDriverInfo { @() }
+        Mock Get-VendorUpdateCli { @() }
+    }
 }
 
 Describe 'Test-Drivers -- healthy baseline' -Tag 'check' {
     BeforeAll {
+        Set-DriverBaselineMock
         # spellchecker:ignore-next-line
         Mock Get-CimInstance -ParameterFilter { $ClassName -eq 'Win32_PnPSignedDriver' } -MockWith {
             $nic = New-MockDriver -DeviceName 'Intel(R) NIC' -DriverVersion '12.0.0.0' `
@@ -83,12 +100,6 @@ Describe 'Test-Drivers -- healthy baseline' -Tag 'check' {
                 New-DriverStoreRecord -PublishedName 'oem2.inf'
             )
         }
-        Mock Get-WinEvent { @() }
-        Mock Test-IsElevated { $true }
-        Mock Get-PnpProblemDevice { @() }
-        Mock Get-Module { $null }
-        Mock Get-GpuDriverInfo { @() }
-        Mock Get-VendorUpdateCli { @() }
     }
 
     It 'emits a schema-valid CheckResult' {
@@ -105,6 +116,7 @@ Describe 'Test-Drivers -- healthy baseline' -Tag 'check' {
 
 Describe 'Test-Drivers -- IsSigned=false is no longer a WARN trigger' -Tag 'check' {
     BeforeAll {
+        Set-DriverBaselineMock
         # spellchecker:ignore-next-line
         Mock Get-CimInstance -ParameterFilter { $ClassName -eq 'Win32_PnPSignedDriver' } -MockWith {
             $nic = New-MockDriver -DeviceName 'Intel(R) NIC' -DriverVersion '12.0.0.0' `
@@ -120,12 +132,6 @@ Describe 'Test-Drivers -- IsSigned=false is no longer a WARN trigger' -Tag 'chec
                 (New-DriverStoreRecord -PublishedName 'oem2.inf' -SignerName 'NVIDIA Corporation')
             )
         }
-        Mock Get-WinEvent { @() }
-        Mock Test-IsElevated { $true }
-        Mock Get-PnpProblemDevice { @() }
-        Mock Get-Module { $null }
-        Mock Get-GpuDriverInfo { @() }
-        Mock Get-VendorUpdateCli { @() }
     }
 
     It 'does not flag WMI IsSigned=false as a finding' {
@@ -136,6 +142,7 @@ Describe 'Test-Drivers -- IsSigned=false is no longer a WARN trigger' -Tag 'chec
 
 Describe 'Test-Drivers -- pnputil SignerName signal' -Tag 'check' {
     It 'WARNs when a driver has an empty SignerName in pnputil output' {
+        Set-DriverBaselineMock
         # spellchecker:ignore-next-line
         Mock Get-CimInstance -ParameterFilter { $ClassName -eq 'Win32_PnPSignedDriver' } -MockWith {
             @(New-MockDriver -DeviceName 'Dodgy driver' -IsSigned $true)
@@ -146,12 +153,6 @@ Describe 'Test-Drivers -- pnputil SignerName signal' -Tag 'check' {
                 New-DriverStoreRecord -PublishedName 'oem-sketchy.inf' -SignerName ''
             )
         }
-        Mock Get-WinEvent { @() }
-        Mock Test-IsElevated { $true }
-        Mock Get-PnpProblemDevice { @() }
-        Mock Get-Module { $null }
-        Mock Get-GpuDriverInfo { @() }
-        Mock Get-VendorUpdateCli { @() }
 
         $result = Invoke-DriversAsObject
         $result.severity | Should -Be 'WARN'
@@ -161,12 +162,10 @@ Describe 'Test-Drivers -- pnputil SignerName signal' -Tag 'check' {
 
 Describe 'Test-Drivers -- CodeIntegrity events' -Tag 'check' {
     It 'WARNs, not CRITs, when one run sees a CodeIntegrity 3001 in the last 7 days' {
+        Set-DriverBaselineMock
         # spellchecker:ignore-next-line
         Mock Get-CimInstance -ParameterFilter { $ClassName -eq 'Win32_PnPSignedDriver' } -MockWith {
             @(New-MockDriver -DeviceName 'Any device')
-        }
-        Mock Get-DriverStoreInventory {
-            @(New-DriverStoreRecord -SignerName 'Microsoft')
         }
         $e = New-MockEventLogRecord `
             -ProviderName 'Microsoft-Windows-CodeIntegrity' `
@@ -175,11 +174,6 @@ Describe 'Test-Drivers -- CodeIntegrity events' -Tag 'check' {
             -LevelDisplayName 'Error' `
             -Message 'Code integrity determined that a file did not meet security requirements.'
         Mock Get-WinEvent { @($e) }.GetNewClosure()
-        Mock Test-IsElevated { $true }
-        Mock Get-PnpProblemDevice { @() }
-        Mock Get-Module { $null }
-        Mock Get-GpuDriverInfo { @() }
-        Mock Get-VendorUpdateCli { @() }
 
         $result = Invoke-DriversAsObject
         $result.severity | Should -Be 'WARN'
@@ -188,12 +182,10 @@ Describe 'Test-Drivers -- CodeIntegrity events' -Tag 'check' {
     }
 
     It 'ignores CodeIntegrity events older than 7 days' {
+        Set-DriverBaselineMock
         # spellchecker:ignore-next-line
         Mock Get-CimInstance -ParameterFilter { $ClassName -eq 'Win32_PnPSignedDriver' } -MockWith {
             @(New-MockDriver -DeviceName 'Any device')
-        }
-        Mock Get-DriverStoreInventory {
-            @(New-DriverStoreRecord -SignerName 'Microsoft')
         }
         $e = New-MockEventLogRecord `
             -ProviderName 'Microsoft-Windows-CodeIntegrity' `
@@ -201,11 +193,6 @@ Describe 'Test-Drivers -- CodeIntegrity events' -Tag 'check' {
             -TimeCreated (Get-Date).AddDays(-30) `
             -LevelDisplayName 'Error'
         Mock Get-WinEvent { @($e) }.GetNewClosure()
-        Mock Test-IsElevated { $true }
-        Mock Get-PnpProblemDevice { @() }
-        Mock Get-Module { $null }
-        Mock Get-GpuDriverInfo { @() }
-        Mock Get-VendorUpdateCli { @() }
 
         $result = Invoke-DriversAsObject
         $result.severity | Should -Be 'OK'
@@ -214,26 +201,17 @@ Describe 'Test-Drivers -- CodeIntegrity events' -Tag 'check' {
 
 Describe 'Test-Drivers -- Defender platform-folder exclusion' -Tag 'check' {
     BeforeAll {
+        Set-DriverBaselineMock
         # spellchecker:ignore-next-line
         Mock Get-CimInstance -ParameterFilter { $ClassName -eq 'Win32_PnPSignedDriver' } -MockWith {
             @(New-MockDriver -DeviceName 'Any device')
         }
-        Mock Get-DriverStoreInventory { @(New-DriverStoreRecord -SignerName 'Microsoft') }
-        Mock Test-IsElevated { $true }
-        Mock Get-PnpProblemDevice { @() }
-        Mock Get-Module { $null }
-        Mock Get-GpuDriverInfo { @() }
-        Mock Get-VendorUpdateCli { @() }
         Mock Get-ActiveDefenderPlatformVersion { '4.18.25010.11-0' }
     }
 
     It 'excludes an event whose only image is under the active platform folder' {
-        $sep = [char]92
-        $image = "${sep}Device${sep}HarddiskVolume3${sep}ProgramData${sep}Microsoft${sep}Windows Defender" +
-            "${sep}Platform${sep}4.18.25010.11-0${sep}DefenderSessionHelper.exe"
-        $e = New-MockEventLogRecord -ProviderName 'Microsoft-Windows-CodeIntegrity' -Id 3004 `
-            -TimeCreated (Get-Date).AddHours(-2) -LevelDisplayName 'Error' `
-            -Message "Windows is unable to verify the image integrity of the file $image because file hash could not be found on the system."
+        $image = '\Device\HarddiskVolume3\ProgramData\Microsoft\Windows Defender\Platform\4.18.25010.11-0\DefenderSessionHelper.exe'
+        $e = New-ImageHashEvent -Message "Windows is unable to verify the image integrity of the file $image because file hash could not be found on the system."
         Mock Get-WinEvent { @($e) }.GetNewClosure()
 
         $result = Invoke-DriversAsObject
@@ -244,11 +222,8 @@ Describe 'Test-Drivers -- Defender platform-folder exclusion' -Tag 'check' {
     }
 
     It 'keeps an event under an older platform folder' {
-        $sep = [char]92
-        $image = "C:${sep}ProgramData${sep}Microsoft${sep}Windows Defender${sep}Platform${sep}4.18.24090.11-0${sep}MpSvc.dll"
-        $e = New-MockEventLogRecord -ProviderName 'Microsoft-Windows-CodeIntegrity' -Id 3004 `
-            -TimeCreated (Get-Date).AddHours(-2) -LevelDisplayName 'Error' `
-            -Message "Windows is unable to verify the image integrity of the file $image because file hash could not be found on the system."
+        $image = 'C:\ProgramData\Microsoft\Windows Defender\Platform\4.18.24090.11-0\MpSvc.dll'
+        $e = New-ImageHashEvent -Message "Windows is unable to verify the image integrity of the file $image because file hash could not be found on the system."
         Mock Get-WinEvent { @($e) }.GetNewClosure()
 
         $result = Invoke-DriversAsObject
@@ -257,13 +232,9 @@ Describe 'Test-Drivers -- Defender platform-folder exclusion' -Tag 'check' {
     }
 
     It 'keeps an event where a platform process loads an image from elsewhere' {
-        $sep = [char]92
-        $proc = "${sep}Device${sep}HarddiskVolume3${sep}ProgramData${sep}Microsoft${sep}Windows Defender" +
-            "${sep}Platform${sep}4.18.25010.11-0${sep}MsMpEng.exe"
-        $dll = "${sep}Device${sep}HarddiskVolume3${sep}Users${sep}u${sep}AppData${sep}Local${sep}Temp${sep}x.dll"
-        $e = New-MockEventLogRecord -ProviderName 'Microsoft-Windows-CodeIntegrity' -Id 3004 `
-            -TimeCreated (Get-Date).AddHours(-2) -LevelDisplayName 'Error' `
-            -Message "Code Integrity determined that a process ($proc) attempted to load $dll that did not meet the signing requirements."
+        $proc = '\Device\HarddiskVolume3\ProgramData\Microsoft\Windows Defender\Platform\4.18.25010.11-0\MsMpEng.exe'
+        $dll = '\Device\HarddiskVolume3\Users\u\AppData\Local\Temp\x.dll'
+        $e = New-ImageHashEvent -Message "Code Integrity determined that a process ($proc) attempted to load $dll that did not meet the signing requirements."
         Mock Get-WinEvent { @($e) }.GetNewClosure()
 
         $result = Invoke-DriversAsObject
@@ -274,10 +245,8 @@ Describe 'Test-Drivers -- Defender platform-folder exclusion' -Tag 'check' {
 
     It 'excludes nothing when the active platform version is unreadable' {
         Mock Get-ActiveDefenderPlatformVersion { $null }
-        $sep = [char]92
-        $image = "C:${sep}ProgramData${sep}Microsoft${sep}Windows Defender${sep}Platform${sep}4.18.25010.11-0${sep}X.exe"
-        $e = New-MockEventLogRecord -ProviderName 'Microsoft-Windows-CodeIntegrity' -Id 3004 `
-            -TimeCreated (Get-Date).AddHours(-2) -LevelDisplayName 'Error' -Message "file $image"
+        $image = 'C:\ProgramData\Microsoft\Windows Defender\Platform\4.18.25010.11-0\X.exe'
+        $e = New-ImageHashEvent -Message "file $image"
         Mock Get-WinEvent { @($e) }.GetNewClosure()
 
         $result = Invoke-DriversAsObject
@@ -288,6 +257,7 @@ Describe 'Test-Drivers -- Defender platform-folder exclusion' -Tag 'check' {
 
 Describe 'Test-Drivers -- old-driver age signal' -Tag 'check' {
     It 'INFOs when a driver is older than 3 years' {
+        Set-DriverBaselineMock
         # spellchecker:ignore-next-line
         Mock Get-CimInstance -ParameterFilter { $ClassName -eq 'Win32_PnPSignedDriver' } -MockWith {
             @(
@@ -295,15 +265,6 @@ Describe 'Test-Drivers -- old-driver age signal' -Tag 'check' {
                 New-MockDriver -DeviceName 'Recent NIC' -DriverDate (Get-Date).AddMonths(-3) -IsSigned $true
             )
         }
-        Mock Get-DriverStoreInventory {
-            @(New-DriverStoreRecord -SignerName 'Microsoft')
-        }
-        Mock Get-WinEvent { @() }
-        Mock Test-IsElevated { $true }
-        Mock Get-PnpProblemDevice { @() }
-        Mock Get-Module { $null }
-        Mock Get-GpuDriverInfo { @() }
-        Mock Get-VendorUpdateCli { @() }
 
         $result = Invoke-DriversAsObject
         $result.severity | Should -Be 'INFO'
@@ -313,14 +274,12 @@ Describe 'Test-Drivers -- old-driver age signal' -Tag 'check' {
 
 Describe 'Test-Drivers -- failure modes' -Tag 'check' {
     It 'emits UNKNOWN when Get-CimInstance fails' {
+        Set-DriverBaselineMock
         # spellchecker:ignore-next-line
         Mock Get-CimInstance -ParameterFilter { $ClassName -eq 'Win32_PnPSignedDriver' } -MockWith {
             throw 'WMI provider failure'
         }
         Mock Get-DriverStoreInventory { @() }
-        Mock Get-WinEvent { @() }
-        Mock Test-IsElevated { $true }
-        Mock Get-PnpProblemDevice { @() }
 
         $result = Invoke-DriversAsObject
         { Assert-CheckResult $result } | Should -Not -Throw

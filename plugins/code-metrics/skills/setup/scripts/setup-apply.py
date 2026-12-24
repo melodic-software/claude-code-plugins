@@ -35,18 +35,20 @@ usage error or a value outside the subset.
 from __future__ import annotations
 
 import contextlib
+import importlib
 import importlib.util
 import json
 import os
 import pathlib
-import shutil
 import stat
 import subprocess
 import sys
 from collections.abc import Callable
 from typing import Any
 
-MIN_PYTHON = (3, 9)
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "scripts"))
+python_floor = importlib.import_module("python_floor")
+
 USAGE = "  setup-apply.py [--dir <repo-root> | --file <path>] [<key>=<value>...]"
 HERE = pathlib.Path(__file__).resolve().parent
 PLUGIN_ROOT = HERE.parents[2]
@@ -290,8 +292,7 @@ def write_file(target: str, text: str, recheck: Callable[[], bool]) -> None:
 
 
 def _git_root() -> str:
-    os.environ["NODEFAULTCURRENTDIRECTORYINEXEPATH"] = "1"
-    git = shutil.which("git")
+    git: str | None = python_floor.find_git()
     if git is None:
         return str(pathlib.Path.cwd())
     try:
@@ -467,10 +468,5 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    if sys.version_info < MIN_PYTHON:
-        print(
-            f"setup-apply.py needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later",
-            file=sys.stderr,
-        )
-        sys.exit(2)
+    python_floor.require_python("setup-apply.py")
     sys.exit(main(sys.argv[1:]))

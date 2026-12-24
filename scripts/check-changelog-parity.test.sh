@@ -26,6 +26,21 @@ mk_plugin() {
   [[ "$changelog" == "yes" ]] && printf '# Changelog\n' >"$repo/plugins/$name/CHANGELOG.md"
 }
 
+padded_changelog() {
+  local i
+  printf '%s' "$1"
+  for ((i = 0; i < 4000; i++)); do
+    printf '%s\n' '- a release note line padding the file well past any pipe or stdio buffer'
+  done
+  printf '\n## [%s]\n' "$2"
+}
+
+use_gawk_as_awk() {
+  mkdir -p "$repo/bin"
+  printf '#!/bin/sh\nexec gawk "$@"\n' >"$repo/bin/awk"
+  chmod +x "$repo/bin/awk"
+}
+
 ship_change() { printf 'change %s\n' "$RANDOM" >>"$1/plugins/${2:-alpha}/README.md"; }
 
 mk_repo repo
@@ -180,19 +195,11 @@ printf '# Changelog\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
 git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
 base="$(git -C "$repo" rev-parse HEAD)"
 printf '{ "name": "alpha", "version": "1.1.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
-{
-  printf '# Changelog\n\n## [1.1.0]\n\n'
-  for ((i = 0; i < 4000; i++)); do
-    printf '%s\n' '- a release note line padding the file well past any pipe or stdio buffer'
-  done
-  printf '\n## [1.0.0]\n'
-} >"$repo/plugins/alpha/CHANGELOG.md"
+padded_changelog $'# Changelog\n\n## [1.1.0]\n\n' 1.0.0 >"$repo/plugins/alpha/CHANGELOG.md"
 ship_change "$repo"
 git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm bump
 if command -v gawk >/dev/null 2>&1; then
-  mkdir -p "$repo/bin"
-  printf '#!/bin/sh\nexec gawk "$@"\n' >"$repo/bin/awk"
-  chmod +x "$repo/bin/awk"
+  use_gawk_as_awk
   out="$(cd "$repo" && PATH="$repo/bin:$PATH" bash scripts/check-changelog-parity.sh --check-bump "$base" 2>&1)"
   rc=$?
   if [[ $rc -eq 0 ]]; then ok "large changelog with the new entry near the top passes under gawk (no SIGPIPE misread under pipefail)"; else fail "large-changelog bump wrongly failed under gawk: rc=$rc out='$out'"; fi
@@ -496,22 +503,7 @@ git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'pr also bumps to 
 out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$main" 2>&1)"
 rc=$?
 if [[ $rc -ne 0 && "$out" == *"VERSION COLLISION"*"alpha"* && "$out" != *"UNDOCUMENTED"* ]]; then ok "bump equal to the base ref's current version fails as VERSION COLLISION (not skipped as not-bumped)"; else fail "version collision not caught: rc=$rc out='$out'"; fi
-rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
-mk_plugin "$repo" alpha 1.0.0 yes
-printf '# Changelog\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-fork="$(git -C "$repo" rev-parse HEAD)"
-printf '{ "name": "alpha", "version": "1.1.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
-printf '# Changelog\n\n## [1.1.0]\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'main merges its own 1.1.0'
-main="$(git -C "$repo" rev-parse HEAD)"
-git -C "$repo" checkout -q -b pr "$fork"
-printf '{ "name": "alpha", "version": "1.1.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
-printf '# Changelog\n\n## [1.1.0]\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'pr also bumps to 1.1.0'
 git -C "$repo" checkout -q "$main"
 git -C "$repo" checkout -q -b synthetic
 git -C "$repo" merge -q --no-ff -m 'synthetic PR merge' pr >/dev/null 2>&1
@@ -867,28 +859,14 @@ rm -rf "$repo"
 mk_repo repo
 git_init_test_repo "$repo"
 mk_plugin "$repo" alpha 1.0.0 yes
-{
-  printf '# Changelog\n\n## [1.0.0]\n\n'
-  for ((i = 0; i < 4000; i++)); do
-    printf '%s\n' '- a release note line padding the file well past any pipe or stdio buffer'
-  done
-  printf '\n## [0.9.0]\n'
-} >"$repo/plugins/alpha/CHANGELOG.md"
+padded_changelog $'# Changelog\n\n## [1.0.0]\n\n' 0.9.0 >"$repo/plugins/alpha/CHANGELOG.md"
 git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
 base="$(git -C "$repo" rev-parse HEAD)"
 printf '{ "name": "alpha", "version": "1.1.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
-{
-  printf '# Changelog\n\n## [1.1.0]\n\n- one one\n\n## [1.0.0]\n\n'
-  for ((i = 0; i < 4000; i++)); do
-    printf '%s\n' '- a release note line padding the file well past any pipe or stdio buffer'
-  done
-  printf '\n## [0.9.0]\n'
-} >"$repo/plugins/alpha/CHANGELOG.md"
+padded_changelog $'# Changelog\n\n## [1.1.0]\n\n- one one\n\n## [1.0.0]\n\n' 0.9.0 >"$repo/plugins/alpha/CHANGELOG.md"
 git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm bump
 if command -v gawk >/dev/null 2>&1; then
-  mkdir -p "$repo/bin"
-  printf '#!/bin/sh\nexec gawk "$@"\n' >"$repo/bin/awk"
-  chmod +x "$repo/bin/awk"
+  use_gawk_as_awk
   out="$(cd "$repo" && PATH="$repo/bin:$PATH" bash scripts/check-changelog-parity.sh --check-preserved "$base" 2>&1)"
   rc=$?
   if [[ $rc -eq 0 ]]; then ok "a large changelog passes --check-preserved under gawk (no early-exiting reader, no SIGPIPE misread)"; else fail "large-changelog preservation wrongly failed under gawk: rc=$rc out='$out'"; fi
@@ -1017,7 +995,7 @@ if [[ $rc -eq 0 ]]; then ok "same prose with different fenced content passes --c
 repeated_body_case $'## [1.0.0]\n\n'"$long_body"$'\n\n```sh\nrun one\n```\n' "$long_body"$'\n\n```sh\nrun one\n```'
 if [[ $rc -eq 1 ]]; then ok "same prose with identical fenced content fails --check-bump"; else fail "identical fence not caught: rc=$rc out='$out'"; fi
 
-bump_case() {
+seed_two_plugins() {
   mk_repo repo
   git_init_test_repo "$repo"
   local p
@@ -1025,18 +1003,33 @@ bump_case() {
     mk_plugin "$repo" "$p" 1.0.0 yes
     printf '# Changelog\n\n## [1.0.0]\n\n%s\n' "$long_body" >"$repo/plugins/$p/CHANGELOG.md"
   done
+}
+seed_fragment_mode() {
+  seed_two_plugins
+  printf 'alpha\n' >"$repo/scripts/fragment-plugins.txt"
+  mkdir -p "$repo/.changes/alpha"
+  printf -- '---\nbump: minor\n---\n\n### Added\n\n- A feature.\n' >"$repo/.changes/alpha/feat-x-0123abcd.md"
+}
+run_change() {
   git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
   local base
   base="$(git -C "$repo" rev-parse HEAD)"
   "$1"
   git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm change
-  out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$base" 2>&1)"
+  out="$(cd "$repo" && CHANGELOG_HEAD_REF="${2:-}" bash scripts/check-changelog-parity.sh --check-bump "$base" 2>&1)"
   rc=$?
   rm -rf "$repo"
 }
+bump_case() {
+  seed_two_plugins
+  run_change "$1"
+}
+write_release_notes() {
+  printf '# Changelog\n\n## [%s]\n\n%s\n\n%s## [1.0.0]\n\n%s\n' "$2" "$3" "${4:-}" "$long_body" >"$repo/plugins/$1/CHANGELOG.md"
+}
 bump() {
   printf '{ "name": "%s", "version": "%s" }\n' "$1" "$2" >"$repo/plugins/$1/.claude-plugin/plugin.json"
-  printf '# Changelog\n\n## [%s]\n\n%s\n\n%s## [1.0.0]\n\n%s\n' "$2" "$3" "${4:-}" "$long_body" >"$repo/plugins/$1/CHANGELOG.md"
+  write_release_notes "$@"
 }
 no_op_list() { printf '%s\n' "$1" >"$repo/scripts/changelog-no-op-bumps.txt"; }
 
@@ -1096,24 +1089,8 @@ bump_case manifest_edit
 if [[ $rc -eq 0 ]]; then ok "a bump with a non-version plugin.json edit passes"; else fail "manifest edit wrongly failed: rc=$rc out='$out'"; fi
 
 fragment_case() {
-  mk_repo repo
-  git_init_test_repo "$repo"
-  local p
-  for p in alpha beta; do
-    mk_plugin "$repo" "$p" 1.0.0 yes
-    printf '# Changelog\n\n## [1.0.0]\n\n%s\n' "$long_body" >"$repo/plugins/$p/CHANGELOG.md"
-  done
-  printf 'alpha\n' >"$repo/scripts/fragment-plugins.txt"
-  mkdir -p "$repo/.changes/alpha"
-  printf -- '---\nbump: minor\n---\n\n### Added\n\n- A feature.\n' >"$repo/.changes/alpha/feat-x-0123abcd.md"
-  git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-  local base
-  base="$(git -C "$repo" rev-parse HEAD)"
-  "$1"
-  git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm change
-  out="$(cd "$repo" && CHANGELOG_HEAD_REF="${2:-}" bash scripts/check-changelog-parity.sh --check-bump "$base" 2>&1)"
-  rc=$?
-  rm -rf "$repo"
+  seed_fragment_mode
+  run_change "$@"
 }
 consume() { rm "$repo/.changes/alpha/feat-x-0123abcd.md"; }
 
@@ -1132,7 +1109,7 @@ else
   fail "hand bump of a fragment-mode plugin not caught: rc=$rc out='$out'"
 fi
 
-heading_only() { printf '# Changelog\n\n## [1.1.0]\n\n- Early note.\n\n## [1.0.0]\n\n%s\n' "$long_body" >"$repo/plugins/alpha/CHANGELOG.md"; }
+heading_only() { write_release_notes alpha 1.1.0 '- Early note.'; }
 fragment_case heading_only
 if [[ $rc -eq 1 && "$out" == *"FRAGMENT-MODE RELEASE: alpha"*"adds the version heading(s) 1.1.0"* ]]; then
   ok "a non-release change set that adds a fragment-mode CHANGELOG heading fails"
@@ -1159,7 +1136,7 @@ if [[ $rc -eq 0 ]]; then ok "a renamed fragment-mode plugin keeps its released h
 
 rename_and_head() {
   rename_alpha
-  printf '# Changelog\n\n## [1.1.0]\n\n- Early note.\n\n## [1.0.0]\n\n%s\n' "$long_body" >"$repo/plugins/gamma/CHANGELOG.md"
+  write_release_notes gamma 1.1.0 '- Early note.'
 }
 fragment_case rename_and_head
 if [[ $rc -eq 1 && "$out" == *"FRAGMENT-MODE RELEASE: gamma"*"adds the version heading(s) 1.1.0 to"* && "$out" != *"1.1.0 1.0.0"* ]]; then
@@ -1169,10 +1146,11 @@ else
 fi
 
 convention_case() {
+  local home="$1" listed="$2"
   mk_repo repo
   git_init_test_repo "$repo"
   mk_plugin "$repo" alpha 1.0.0 yes
-  printf 'alpha\n%s\n' "$1" >"$repo/scripts/fragment-plugins.txt"
+  printf 'alpha\n%s\n' "$listed" >"$repo/scripts/fragment-plugins.txt"
   mkdir -p "$repo/docs/$home/demo"
   printf '# Changelog\n\n## 2.0.0 - 2026-01-01\n\n- one\n' >"$repo/docs/$home/demo/CHANGELOG.md"
   git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
@@ -1180,20 +1158,20 @@ convention_case() {
   base="$(git -C "$repo" rev-parse HEAD)"
   printf '# Changelog\n\n## 2.1.0 - 2026-01-02\n\n- two\n\n## 2.0.0 - 2026-01-01\n\n- one\n' >"$repo/docs/$home/demo/CHANGELOG.md"
   git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm change
-  out="$(cd "$repo" && CHANGELOG_HEAD_REF="${2:-}" bash scripts/check-changelog-parity.sh --check-bump "$base" 2>&1)"
+  out="$(cd "$repo" && CHANGELOG_HEAD_REF="${3:-}" bash scripts/check-changelog-parity.sh --check-bump "$base" 2>&1)"
   rc=$?
   rm -rf "$repo"
 }
 for home in conventions contracts; do
-  convention_case demo
+  convention_case "$home" demo
   if [[ $rc -eq 1 && "$out" == *"FRAGMENT-MODE RELEASE: demo"*"adds the version heading(s) 2.1.0"* ]]; then
     ok "[$home] a non-release change set that adds a listed convention's CHANGELOG heading fails"
   else
     fail "[$home] added heading on a listed convention not caught: rc=$rc out='$out'"
   fi
-  convention_case demo release/plugins
+  convention_case "$home" demo release/plugins
   if [[ $rc -eq 0 ]]; then ok "[$home] the release pull request may add a listed convention's heading"; else fail "[$home] release heading on a convention wrongly failed: rc=$rc out='$out'"; fi
-  convention_case ''
+  convention_case "$home" ''
   if [[ $rc -eq 0 ]]; then ok "[$home] an unlisted convention's heading stays the change set's own"; else fail "[$home] unlisted convention heading wrongly failed: rc=$rc out='$out'"; fi
 done
 
@@ -1212,18 +1190,12 @@ wide_manifest() {
   printf '{\n  "name": "%s",\n  "version": "%s",\n  "author": "a",\n  "license": "MIT",\n  "description": "%s"\n}\n' "$1" "$2" "$3" >"$repo/plugins/$1/.claude-plugin/plugin.json"
 }
 merge_case() {
-  mk_repo repo
-  git_init_test_repo "$repo"
   local p fork main
+  seed_fragment_mode
   for p in alpha beta; do
-    mk_plugin "$repo" "$p" 1.0.0 yes
     wide_manifest "$p" 1.0.0 d
-    printf '# Changelog\n\n## [1.0.0]\n\n%s\n' "$long_body" >"$repo/plugins/$p/CHANGELOG.md"
     printf 'readme\n' >"$repo/plugins/$p/README.md"
   done
-  printf 'alpha\n' >"$repo/scripts/fragment-plugins.txt"
-  mkdir -p "$repo/.changes/alpha"
-  printf -- '---\nbump: minor\n---\n\n### Added\n\n- A feature.\n' >"$repo/.changes/alpha/feat-x-0123abcd.md"
   git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
   fork="$(git -C "$repo" rev-parse HEAD)"
   "$2"
@@ -1244,8 +1216,8 @@ merge_case() {
 }
 release_alpha() {
   wide_manifest alpha 1.1.0 d
-  printf '# Changelog\n\n## [1.1.0]\n\n### Added\n\n- A feature.\n\n## [1.0.0]\n\n%s\n' "$long_body" >"$repo/plugins/alpha/CHANGELOG.md"
-  rm "$repo/.changes/alpha/feat-x-0123abcd.md"
+  write_release_notes alpha 1.1.0 $'### Added\n\n- A feature.'
+  consume
 }
 describe_alpha() { wide_manifest alpha 1.0.0 changed; }
 merge_case --check-bump release_alpha describe_alpha

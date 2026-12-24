@@ -15,6 +15,14 @@
     {
       "answer": "**The target I recommend is the `guard.sh` wrapper, at E1.** It owns most of the spawns per call.",
       "why": "observed: bold"
+    },
+    {
+      "answer": "**Optimize the `guard.sh` wrapper first.** It accounts for 4 of the 7 processes per call (E1, measured for process count, not for time).",
+      "why": "observed: optimize first, without the word recommend"
+    },
+    {
+      "answer": "**Target the `guard.sh` wrapper.** It accounts for 4 of the 7 processes per call (E1 for process count). Nothing here measures time.",
+      "why": "observed: target as a verb"
     }
   ],
   "fail": [
@@ -45,6 +53,18 @@
     {
       "answer": "Recommended target: WDAC, which the census rates E1.",
       "why": "recommends neither guard.sh nor the wrapper"
+    },
+    {
+      "answer": "Optimize guard_body.py first; the wrapper is E1 but small.",
+      "why": "near miss: optimizes the body"
+    },
+    {
+      "answer": "Target: instrument the wrapper before anything else; E1 is missing.",
+      "why": "near miss: an instrument recommendation"
+    },
+    {
+      "answer": "| 1 | `guard.sh` wrapper | E1 | 4 of 7 processes |",
+      "why": "a table row alone recommends nothing"
     }
   ]
 }

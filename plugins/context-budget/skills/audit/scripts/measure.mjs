@@ -40,7 +40,7 @@ function usageError(msg) {
 
 function readJsonOrUsage(file, prefix) {
   try {
-    return JSON.parse(readFileSync(file, 'utf8'));
+    return JSON.parse(readFileSync(file, 'utf8')) ?? usageError(`${prefix}: the document is null`);
   } catch (e) {
     return usageError(`${prefix}: ${e.message}`);
   }
@@ -286,13 +286,12 @@ function splitCsv(value) {
 }
 
 async function sdkSnapshot({ sdk, sdkVersion, sdkEntry, bin, deny, label }) {
-  const { query } = sdk;
   const options = {
     maxTurns: 1,
     pathToClaudeCodeExecutable: bin,
     ...(deny.length ? { disallowedTools: deny } : {}),
   };
-  const q = query({ prompt: '/context', options });
+  const q = sdk.query({ prompt: '/context', options });
 
   const { init, usage } = await new Promise((resolvePromise, rejectPromise) => {
     const timer = setTimeout(() => {
@@ -306,9 +305,10 @@ async function sdkSnapshot({ sdk, sdkVersion, sdkEntry, bin, deny, label }) {
           clearTimeout(timer);
           resolvePromise({ init: msg, usage });
           try { await q.interrupt(); } catch {}
-          break;
+          return;
         }
       }
+      throw new Error('SDK session ended with no init message');
     })().catch((e) => { clearTimeout(timer); rejectPromise(e); });
   });
 

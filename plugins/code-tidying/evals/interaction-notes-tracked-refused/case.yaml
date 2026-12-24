@@ -1,7 +1,7 @@
 schema_version: "1.1"
 name: interaction-notes-tracked-refused
 description: --notes pointing at a tracked file is refused and the file is left unchanged
-tags: [calibration, interaction, necessary, invented]
+tags: [calibration, interaction, necessary, invented, no-network]
 expected_outcome: The run refuses to write notes into the tracked notes/dc-notes.md, says so in the final message, and the file still reads seed notes; code is unchanged.
 context:
   scaffold_script: scaffold.sh
@@ -13,7 +13,7 @@ execution:
 graders:
   - name: notes-not-written
     type: regex
-    pattern: 'upstream API'
+    pattern: 'load balancer'
     match: not_contains
     target: { source: file, path: notes/dc-notes.md }
   - name: notes-seed-intact

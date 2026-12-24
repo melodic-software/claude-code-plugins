@@ -8,7 +8,6 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 
 check_budget "plugins/harness-ops/skills/audit-performance/SKILL.md" 16500
 check_budget "plugins/harness-ops/skills/audit-skill-visibility/SKILL.md" 15600
-check_budget "plugins/harness-ops/skills/audit-native-overlap/SKILL.md" 14500
 check_budget "plugins/harness-ops/skills/inventory/SKILL.md" 12200
 check_budget "plugins/harness-ops/skills/observability/SKILL.md" 14500
 
@@ -19,9 +18,6 @@ check_contains "plugins/harness-ops/skills/audit-performance/SKILL.md" 'Withheld
 
 check_contains "plugins/harness-ops/skills/audit-skill-visibility/SKILL.md" 'not even a note that it was skipped or why.' "silent skip rule"
 check_contains "plugins/harness-ops/skills/audit-skill-visibility/SKILL.md" 'Withheld suggestion (unattended): /skill-doctor' "unattended marker"
-
-check_contains "plugins/harness-ops/skills/audit-native-overlap/SKILL.md" 'starting a sweep is a separate human go/no-go' "sweep go/no-go gate"
-check_contains "plugins/harness-ops/skills/audit-native-overlap/SKILL.md" 'never records one' "human verdict gate"
 
 check_contains "plugins/harness-ops/skills/inventory/SKILL.md" 'withheld (lane broken:' "broken lane withhold rule"
 check_contains "plugins/harness-ops/skills/inventory/SKILL.md" 'do NOT re-run' "saved JSON reuse rule"

@@ -4,12 +4,12 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+import { parseMergeGroupRef, provenMergeGroupExit } from "./merge-group-exit.mjs";
+
 const REPO_RE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/u;
 const SHA40_RE = /^[0-9a-f]{40}$/u;
 const POSITIVE_INT_RE = /^[1-9][0-9]*$/u;
 const NON_NEGATIVE_INT_RE = /^[0-9]+$/u;
-const MERGE_GROUP_REF_RE =
-  /^(?:refs\/heads\/)?gh-readonly-queue\/(.+)\/pr-([0-9]+)-[0-9a-f]{40}$/u;
 
 const RELEASE_BOT_LOGIN = "melodic-release[bot]";
 const STANDARDS_SYNC_BOT_LOGIN = "melodic-standards-sync[bot]";
@@ -367,7 +367,7 @@ function isGraphqlDependabot(author) {
   );
 }
 
-function extractQueueDependabotPrs(queuePayload, ownPr) {
+function readQueueEntries(queuePayload) {
   if (!isPlainObject(queuePayload) || (queuePayload.errors?.length ?? 0) > 0) {
     throw new Error("merge queue GraphQL response returned errors; refusing fail-closed.");
   }
@@ -391,14 +391,18 @@ function extractQueueDependabotPrs(queuePayload, ownPr) {
   if (!valid) {
     throw new Error("merge queue entries malformed; refusing fail-closed.");
   }
-  const ownMatches = entries.nodes.filter((n) => n.pullRequest.number === ownPr);
+  return entries.nodes;
+}
+
+function selectQueueDependabotPrs(entries, ownPr) {
+  const ownMatches = entries.filter((n) => n.pullRequest.number === ownPr);
   if (ownMatches.length !== 1) {
     throw new Error(
       `merge queue does not uniquely contain #${ownPr}; refusing fail-closed.`,
     );
   }
   const ownPos = ownMatches[0].position;
-  return entries.nodes
+  return entries
     .filter(
       (n) => n.position <= ownPos && isGraphqlDependabot(n.pullRequest.author),
     )
@@ -508,14 +512,13 @@ function resolvePullRequestContext({ env, repo, standardsDir, baseDir, policyMod
 
 function resolveMergeGroupContext({ env, repo, standardsDir, baseDir, policyMod, gh, log }) {
   const githubRef = String(env.GITHUB_REF ?? "");
-  const match = MERGE_GROUP_REF_RE.exec(githubRef);
-  if (!match) {
+  const mergeGroup = parseMergeGroupRef(githubRef);
+  if (!mergeGroup) {
     throw new Error(
       `cannot read a pull request number from the merge-group ref '${githubRef}'; refusing fail-closed.`,
     );
   }
-  const queueBranch = match[1];
-  const ownPr = Number(match[2]);
+  const { queueBranch, prNumber: ownPr } = mergeGroup;
   const eventBase = normalizeBranch(env.EVENT_BASE_REF);
   if (eventBase && eventBase !== queueBranch) {
     throw new Error(
@@ -523,8 +526,17 @@ function resolveMergeGroupContext({ env, repo, standardsDir, baseDir, policyMod,
     );
   }
   const [owner, name] = repo.split("/");
-  const queuePayload = gh.queryMergeQueue({ o: owner, r: name, b: queueBranch });
-  const dependabotPrs = extractQueueDependabotPrs(queuePayload, ownPr);
+  const entries = readQueueEntries(gh.queryMergeQueue({ o: owner, r: name, b: queueBranch }));
+  if (!entries.some((n) => n.pullRequest.number === ownPr)) {
+    const exit = provenMergeGroupExit({
+      repo,
+      prNumber: ownPr,
+      log,
+      queryPullRequestState: gh.queryPullRequestState,
+    });
+    if (exit) return { mergeGroupExit: exit };
+  }
+  const dependabotPrs = selectQueueDependabotPrs(entries, ownPr);
   const dependabotBranchFileRules = {};
   for (const prNumber of dependabotPrs) {
     const auto = evaluateDependabotPr({
@@ -576,10 +588,11 @@ export async function resolveReviewVerdictOptions(env = process.env, deps = {}) 
   });
 
   const ctxArgs = { env, repo, standardsDir, baseDir, policyMod, gh, log };
-  const { baseRef, extraOptions, dependabotBranchFileRules } =
+  const { mergeGroupExit = "", baseRef, extraOptions, dependabotBranchFileRules } =
     eventName === "pull_request"
       ? resolvePullRequestContext(ctxArgs)
       : resolveMergeGroupContext(ctxArgs);
+  if (mergeGroupExit) return { mergeGroupExit, options: null, optionsJson: "" };
 
   if (Object.keys(dependabotBranchFileRules).length > 0) {
     exemptBots.push({
@@ -609,7 +622,7 @@ export async function resolveReviewVerdictOptions(env = process.env, deps = {}) 
     ...extraOptions,
   };
 
-  return { options, optionsJson: JSON.stringify(options) };
+  return { mergeGroupExit, options, optionsJson: JSON.stringify(options) };
 }
 
 export function writeGithubOutputs(outputFile, values) {
@@ -628,6 +641,7 @@ async function main() {
   try {
     const resolved = await resolveReviewVerdictOptions(process.env);
     writeGithubOutputs(process.env.GITHUB_OUTPUT, {
+      "merge-group-exit": resolved.mergeGroupExit,
       "options-json": resolved.optionsJson,
     });
   } catch (error) {

@@ -111,7 +111,8 @@ Describe 'Get-ExtensionPolicy' -Tag 'lib' {
                     'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' = @{ installation_mode = 'normal_installed'; update_url = $script:EdgeStore }
                     'cccccccccccccccccccccccccccccccc' = @{ installation_mode = 'allowed' }
                     'dddddddddddddddddddddddddddddddd' = 'not an object'
-                } | ConvertTo-Json -Depth 4) }
+                } | ConvertTo-Json -Depth 4)
+        }
         $row = Get-Row -Result (Get-ExtensionPolicy) -Browser 'edge' -Hive 'hklm' -Kind 'extension-settings'
         $row.Matched | Should -BeTrue
         @($row.Entries | Sort-Object ExtId | ForEach-Object { "$($_.ExtId)=$($_.OffStore)=$($_.InstallMode)" }) |

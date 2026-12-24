@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -17,6 +18,7 @@ import pytest
 from shape4_chain import (
     SHAPE4_SECTIONS,
     SIDS,
+    join_sections,
     move,
     pointer,
     s4_chain,
@@ -24,30 +26,28 @@ from shape4_chain import (
     to_shape4,
 )
 from test_save_point import (
-    FILL_RE,
     HOP1,
-    SHAPE3_VALUES,
     edit,
     err,
     hop_file,
     make_repo,
     model_fill,
+    new_after,
     new_args,
     out,
     run,
     s3_hop,
     shape3_fill,
+    shape3_slots,
+    slots_file,
 )
+from test_save_point_shape4_writer import validate
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import handoff_chain as hc
 
 
-def validate(path: Path):
-    return run("validate", str(path))
-
-
-def fails(result) -> list[str]:
+def fails(result: subprocess.CompletedProcess[bytes]) -> list[str]:
     return [line for line in out(result).splitlines() if line.startswith("FAIL: ")]
 
 
@@ -160,9 +160,7 @@ def over_cap_binding(tmp_path: Path) -> Path:
         bodies["Decisions in force"].rstrip("\n") + "\n" + big + "\n"
     )
     paths[0].write_text(
-        head + "".join(f"\n## {t}\n{b}" for t, b in bodies.items()),
-        encoding="utf-8",
-        newline="\n",
+        join_sections(head, bodies, list(bodies)), encoding="utf-8", newline="\n"
     )
     return paths[0]
 
@@ -183,9 +181,7 @@ def test_movable_content_over_the_cap_fails_as_size(tmp_path):
     big = "\n".join(f"- Observation {n} " + "y" * 80 for n in range(300))
     bodies["Observations"] = big + "\n"
     paths[0].write_text(
-        head + "".join(f"\n## {t}\n{b}" for t, b in bodies.items()),
-        encoding="utf-8",
-        newline="\n",
+        join_sections(head, bodies, list(bodies)), encoding="utf-8", newline="\n"
     )
     result = validate(paths[0])
     assert result.returncode == 1, out(result)
@@ -220,17 +216,7 @@ def test_a_file_stamped_below_3_keeps_its_verdict_on_an_unsettled_mark(tmp_path)
 def test_new_refuses_to_continue_a_shape4_chain_as_shape3(tmp_path):
     repo = make_repo(tmp_path)
     hop1 = s4_chain(repo, tmp_path, 1)[0]
-    made = run(
-        *new_args(
-            repo,
-            tmp_path,
-            "--previous",
-            str(hop1),
-            sid=SIDS[1],
-            now="2026-09-02T10:00:00Z",
-            shape="3",
-        )
-    )
+    made = new_after(repo, tmp_path, hop1, shape="3")
     assert made.returncode == 1, out(made)
     assert "never continued as shape 3" in err(made)
     assert len(list(hop1.parent.glob("*-handoff-*.md"))) == 1
@@ -248,17 +234,7 @@ def test_new_fill_emit_validate_past_a_lost_predecessor(tmp_path, shape, status)
         hop1.unlink()
     else:
         hop1.write_bytes(b"---\ntype: handoff\n\xff\xfe broken\n")
-    made = run(
-        *new_args(
-            repo,
-            tmp_path,
-            "--previous",
-            str(hop1),
-            sid=SIDS[1],
-            now="2026-09-02T10:00:00Z",
-            shape=shape,
-        )
-    )
+    made = new_after(repo, tmp_path, hop1, shape=shape)
     assert made.returncode == 0, err(made)
     warned = [line for line in err(made).splitlines() if line.startswith("WARN:")]
     assert len(warned) == 1 and HOP1 in warned[0] and status in warned[0]
@@ -283,27 +259,10 @@ def test_fill_proceeds_past_a_lost_predecessor(tmp_path):
     repo = make_repo(tmp_path)
     hop1 = s3_hop(repo, tmp_path)
     hop1.unlink()
-    made = run(
-        *new_args(
-            repo,
-            tmp_path,
-            "--previous",
-            str(hop1),
-            sid=SIDS[1],
-            now="2026-09-02T10:00:00Z",
-            shape="3",
-        )
-    )
+    made = new_after(repo, tmp_path, hop1, shape="3")
     hop2 = Path(out(made).strip())
-    names = set(FILL_RE.findall(hop2.read_text(encoding="utf-8")))
-    payload = {
-        name: SHAPE3_VALUES[name]
-        for name, instruction in names
-        if not instruction.startswith("optional:")
-    }
-    slots = tmp_path / "slots.json"
-    slots.write_text(json.dumps(payload), encoding="utf-8")
-    filled = run("fill", str(hop2), "--slots", str(slots))
+    payload = shape3_slots(hop2.read_text(encoding="utf-8"))
+    filled = run("fill", str(hop2), "--slots", slots_file(tmp_path, payload))
     assert filled.returncode == 0, err(filled)
     assert validate(hop2).returncode == 0, out(validate(hop2))
     assert run("emit", str(hop2)).returncode == 0

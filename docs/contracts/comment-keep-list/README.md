@@ -35,14 +35,20 @@ express, and then it cites the source instead of restating it. When in doubt, it
   - With no source to cite, the comment goes.
 - A **doc comment that is a public API contract**: the language's structured doc-comment form (a
   docstring, an XML doc, JSDoc or TSDoc, a GoDoc sentence) on a declaration that callers outside
-  this repository use. An export keyword or a public modifier alone does not show that. When it is
-  unclear, the first line that applies decides:
+  this repository use, or that a configured generator turns into external API documentation, an API
+  schema, or published package help. An export keyword or a public modifier alone does not show
+  that. When it is unclear, the first line that applies decides:
   1. Outside code cannot reach the name: it is not exported, or it sits in a Go `internal/` package
      or in `package main`. It is not a contract. `"private": true` in `package.json` shows only that
      [npm refuses to publish the package](https://docs.npmjs.com/cli/v11/configuring-npm/package-json#private);
      another repository can still check out the file and import it.
   2. The repository offers the name to others: an entry point or export of a package it publishes,
-     or an import that its own documentation tells other repositories to make. It is a contract.
+     an import that its own documentation tells other repositories to make, or a public declaration
+     whose doc comment a configured generator turns into external API docs, schemas, or published
+     package documentation (such as ASP.NET Core OpenAPI or Swagger XML docs on public HTTP
+     endpoints and wire DTOs, or XML docs built under
+     `<GenerateDocumentationFile>true</GenerateDocumentationFile>` for a published package). It is a
+     contract.
   3. A code search finds a caller in another repository. It is a contract.
   4. None of these: it is not a contract.
 
@@ -50,6 +56,7 @@ express, and then it cites the source instead of restating it. When in doubt, it
 
 | Comment | In its place |
 |---|---|
+| A pointer to one of this repository's own decision records (`# See docs/adr/0042`) | Nothing. The record is inside the codebase, and a search in its folder finds it |
 | A surprise in our own code, or the reason for our own choice | A rename, an extract, a type or a redesign, until the code shows it |
 | A rule that could do harm when broken | A test, a type or a lint check that fails when someone breaks it. The commit message records the reason, but it stops nobody, so it is not enough alone |
 | A workaround, linked or not | The fix of the root cause. What cannot be fixed now is open work: a `TODO(#issue)` marker or an item in the report, never an explanation |
@@ -72,13 +79,5 @@ The source does not name these.
   when a caller outside the script branches on the codes or a tool prints the header, and each
   number is one the script can exit with; an entry the code contradicts is class A. The rest of that
   header, and the same text after the first line of code, is not this keep.
-- An **ADR pointer**: one line that names one of this repository's decision records by the id or
-  path form its ADR folder uses (`# See docs/adr/0042`), restates none of the record's reason, and
-  sits at a module header or on a line whose decision the code does not make obvious. Keep it only
-  when the named record exists; a pointer to a missing record is class A. A comment that also
-  states the reason is ordinary rationale, not this keep. The comment lint passes a one-line
-  comment that holds only the id (`ADR-0042`, `ADR 42`) or one relative path into the
-  `comment_adr_dir` folder (default `docs/adr/`), optionally after `See`, when that record exists
-  there.
 - In the floor: **machine-read directives**, which are input to a tool and not prose, and
   **`TODO(#issue)`** markers, which the tracker and the debt-marker check read.

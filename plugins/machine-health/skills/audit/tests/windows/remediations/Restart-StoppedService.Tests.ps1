@@ -38,21 +38,7 @@ BeforeAll {
         }.GetNewClosure()
     }
 
-    function Invoke-RestartAsObject {
-        param(
-            [string]$ServiceName,
-            [string]$FindingJson,
-            $Finding
-        )
-        $raw = if ($ServiceName) {
-            & $script:ScriptPath -ServiceName $ServiceName
-        } elseif ($FindingJson) {
-            & $script:ScriptPath -Finding $FindingJson
-        } else {
-            & $script:ScriptPath -Finding $Finding
-        }
-        return ConvertFrom-CheckOutput $raw
-    }
+    function Invoke-RestartAsObject { ConvertFrom-CheckOutput (& $script:ScriptPath @args) }
 }
 
 Describe 'Restart-StoppedService -- -ServiceName parameter' -Tag 'remediation' {
@@ -65,7 +51,7 @@ Describe 'Restart-StoppedService -- -ServiceName parameter' -Tag 'remediation' {
         Mock Get-Service (Get-StoppedThenRunningMock -StoppedCalls 1)
 
         $attempts = @(Invoke-RestartAsObject -ServiceName 'Spooler')
-        @($attempts).Count | Should -Be 1
+        $attempts.Count | Should -Be 1
         $attempts[0].succeeded | Should -BeTrue
         Should -Invoke Start-Service -Times 1
     }
@@ -100,6 +86,26 @@ Describe 'Restart-StoppedService -- -ServiceName parameter' -Tag 'remediation' {
     }
 }
 
+Describe 'Restart-StoppedService -- output' -Tag 'remediation' {
+    It 'reports a service that does not exist with -Human' {
+        Mock Get-Service { throw 'Cannot find any service with service name' }
+
+        $lines = & { Set-StrictMode -Version 3.0; & $script:ScriptPath -ServiceName 'NoSuchService' -Human }
+        $lines[0] | Should -Be '[FAIL] restart-stopped-service NoSuchService -- before= after='
+        $lines[1] | Should -Match 'does not exist'
+    }
+
+    It 'writes a JSON array for <Count> service(s)' -ForEach @(
+        @{ Count = 0; Names = @(); Pattern = '^\[\]$' }
+        @{ Count = 1; Names = @('svc-a'); Pattern = '^\[\{.*\}\]$' }
+    ) {
+        Mock Get-Service { [pscustomobject]@{ Name = $Name; Status = 'Running'; StartType = 'Automatic' } }
+
+        $services = @($Names | ForEach-Object { @{ name = $_ } })
+        & $script:ScriptPath -Finding @{ detail = @{ stopped_auto_services = $services } } | Should -Match $Pattern
+    }
+}
+
 Describe 'Restart-StoppedService -- -Finding parameter contract' -Tag 'remediation' {
     BeforeEach {
         Mock Start-Service {}
@@ -119,8 +125,8 @@ Describe 'Restart-StoppedService -- -Finding parameter contract' -Tag 'remediati
             }
         } | ConvertTo-Json -Depth 5
 
-        $attempts = @(Invoke-RestartAsObject -FindingJson $finding)
-        @($attempts).Count | Should -Be 2
+        $attempts = @(Invoke-RestartAsObject -Finding $finding)
+        $attempts.Count | Should -Be 2
         $attempts.target | Sort-Object | Should -Be @('svc-a', 'svc-b')
     }
 
@@ -135,7 +141,7 @@ Describe 'Restart-StoppedService -- -Finding parameter contract' -Tag 'remediati
         }
 
         $attempts = @(Invoke-RestartAsObject -Finding $finding)
-        @($attempts).Count | Should -Be 1
+        $attempts.Count | Should -Be 1
         $attempts[0].target | Should -Be 'svc-object'
     }
 
@@ -145,29 +151,29 @@ Describe 'Restart-StoppedService -- -Finding parameter contract' -Tag 'remediati
         $finding = @{ id = 'services'; detail = @{ stopped_auto_services = @() } } |
             ConvertTo-Json -Depth 5
 
-        $attempts = @(Invoke-RestartAsObject -FindingJson $finding)
-        @($attempts).Count | Should -Be 0
+        $attempts = @(Invoke-RestartAsObject -Finding $finding)
+        $attempts.Count | Should -Be 0
     }
 
     It 'handles malformed finding JSON gracefully (empty attempts)' {
         Mock Get-Service {}
 
-        $attempts = @(Invoke-RestartAsObject -FindingJson 'not valid json')
-        @($attempts).Count | Should -Be 0
+        $attempts = @(Invoke-RestartAsObject -Finding 'not valid json')
+        $attempts.Count | Should -Be 0
     }
 
     It 'handles structurally-malformed finding (empty object) under strict mode' {
         Mock Get-Service {}
 
-        $attempts = @(Invoke-RestartAsObject -FindingJson '{}')
-        @($attempts).Count | Should -Be 0
+        $attempts = @(Invoke-RestartAsObject -Finding '{}')
+        $attempts.Count | Should -Be 0
     }
 
     It 'handles finding missing stopped_auto_services under strict mode' {
         Mock Get-Service {}
 
-        $attempts = @(Invoke-RestartAsObject -FindingJson '{"detail":{"other":1}}')
-        @($attempts).Count | Should -Be 0
+        $attempts = @(Invoke-RestartAsObject -Finding '{"detail":{"other":1}}')
+        $attempts.Count | Should -Be 0
     }
 }
 
@@ -185,8 +191,7 @@ Describe 'Restart-StoppedService -- service_exclusions' -Tag 'remediation' {
     }
 
     It 'never starts an excluded stopped service and still starts the others' {
-        $raw = & $script:ScriptPath -Finding $script:Finding -ExcludedService @('spooler')
-        $attempts = @(ConvertFrom-CheckOutput $raw)
+        $attempts = @(Invoke-RestartAsObject -Finding $script:Finding -ExcludedService @('spooler'))
 
         Should -Invoke Start-Service -Times 0 -ParameterFilter { $Name -eq 'Spooler' }
         Should -Invoke Start-Service -Times 1 -Exactly -ParameterFilter { $Name -eq 'svc-b' }
@@ -201,8 +206,7 @@ Describe 'Restart-StoppedService -- service_exclusions' -Tag 'remediation' {
     }
 
     It 'does not treat a partial name as a match' {
-        $raw = & $script:ScriptPath -Finding $script:Finding -ExcludedService @('Spool')
-        $attempts = @(ConvertFrom-CheckOutput $raw)
+        $attempts = @(Invoke-RestartAsObject -Finding $script:Finding -ExcludedService @('Spool'))
 
         Should -Invoke Start-Service -Times 1 -Exactly -ParameterFilter { $Name -eq 'Spooler' }
         @($attempts.target) | Sort-Object | Should -Be @('Spooler', 'svc-b')

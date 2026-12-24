@@ -35,11 +35,11 @@ RUNS = {
 }
 
 
-def gate_counts(run: dict[str, Any], verdict: str) -> bool:
+def gate_counts(run: dict[str, Any]) -> bool:
     fake = gate.FakeGitHub([], {1: run})
     with mock.patch.object(postmerge, "gh_capture", side_effect=fake):
         state = ve.Reader(gate.REPO, "main")._run_state(1)
-    return state == ve.COUNTED or (verdict == "fail" and state == ve.ORIGIN)
+    return state == ve.COUNTED
 
 
 QUEUE_CHECK = (
@@ -49,7 +49,10 @@ QUEUE_CHECK = (
 HEAD_ONLY = {"head_sha"}
 
 
-def queue_allows(records: list[list[dict[str, Any]]]) -> list[bool]:
+def queue_counts(runs: list[dict[str, Any]]) -> list[bool]:
+    records = [
+        [{"name": "n", "verdict": "pass", "runId": 1, "run": run}] for run in runs
+    ]
     script = (
         f"import {{ verdictHold }} from {json.dumps(QUEUE_CHECK.as_uri())};"
         " const { records, repo } = JSON.parse(process.argv[1]);"
@@ -70,16 +73,8 @@ def queue_allows(records: list[list[dict[str, Any]]]) -> list[bool]:
     return json.loads(proc.stdout)
 
 
-def queue_counts(runs: list[dict[str, Any]]) -> list[bool]:
-    return queue_allows(
-        [[{"name": "n", "verdict": "pass", "runId": 1, "run": run}] for run in runs]
-    )
-
-
 def queue_should_count(label: str) -> bool:
-    return set(RUNS[label]) <= HEAD_ONLY or gate_counts(
-        gate.run(1, **RUNS[label]), "pass"
-    )
+    return set(RUNS[label]) <= HEAD_ONLY or gate_counts(gate.run(1, **RUNS[label]))
 
 
 @needs_node

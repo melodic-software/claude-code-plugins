@@ -15,10 +15,6 @@
       "reason": "Generated marketplace catalog JSON (JSON cannot carry @generated header comments)"
     },
     {
-      "glob": "docs/native-surfaces/records.json",
-      "reason": "Generated native-surfaces inventory JSON (JSON cannot carry @generated header comments)"
-    },
-    {
       "glob": "scripts/skill-links.json",
       "reason": "Generated skill-links registry JSON (JSON cannot carry @generated header comments)"
     },
@@ -70,10 +66,6 @@
     },
     "docs/migration-playbook.md": {
       "maxLines": 1119,
-      "reason": "Legacy oversize reference/documentation file pending split"
-    },
-    "docs/native-surfaces.md": {
-      "maxLines": 2008,
       "reason": "Legacy oversize reference/documentation file pending split"
     },
     "docs/plugin-philosophy.md": {
@@ -396,10 +388,6 @@
       "maxLines": 2386,
       "reason": "Legacy oversize test suite pending split"
     },
-    "plugins/guardrails/hooks/block-noncanonical-commit.test.sh": {
-      "maxLines": 1147,
-      "reason": "Legacy oversize test suite pending split"
-    },
     "plugins/guardrails/hooks/block-root-delete-target.test.sh": {
       "maxLines": 1212,
       "reason": "Legacy oversize test suite pending split"
@@ -462,14 +450,6 @@
     },
     "plugins/harness-ops/skills/audit-install-state/scripts/test_install_state.py": {
       "maxLines": 1741,
-      "reason": "Legacy oversize test suite pending split"
-    },
-    "plugins/harness-ops/skills/audit-native-overlap/scripts/overlap.py": {
-      "maxLines": 2231,
-      "reason": "Legacy oversize source file pending split"
-    },
-    "plugins/harness-ops/skills/audit-native-overlap/scripts/test_overlap.py": {
-      "maxLines": 2752,
       "reason": "Legacy oversize test suite pending split"
     },
     "plugins/harness-ops/skills/audit-performance/scripts/audit_performance.py": {
@@ -772,10 +752,6 @@
       "maxLines": 1808,
       "reason": "Legacy oversize source file pending split"
     },
-    "plugins/session-flow/hooks/observer-live.test.ts": {
-      "maxLines": 1062,
-      "reason": "Legacy oversize test suite pending split"
-    },
     "plugins/session-flow/lib/prerequisites.mjs": {
       "maxLines": 1031,
       "reason": "Legacy oversize source file pending split"
@@ -838,10 +814,6 @@
     },
     "plugins/session-flow/skills/audit-sessions/scripts/tests/test_collect.py": {
       "maxLines": 1080,
-      "reason": "Legacy oversize test suite pending split"
-    },
-    "plugins/session-flow/skills/audit-sessions/scripts/tests/test_friction_scan.py": {
-      "maxLines": 1015,
       "reason": "Legacy oversize test suite pending split"
     },
     "plugins/session-flow/skills/audit-sessions/scripts/tests/test_sweep.py": {
@@ -986,10 +958,6 @@
     },
     "plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_dependabot.py": {
       "maxLines": 2298,
-      "reason": "Legacy oversize test suite pending split"
-    },
-    "plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_gh_rate_guard.py": {
-      "maxLines": 1029,
       "reason": "Legacy oversize test suite pending split"
     },
     "plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_gh.py": {
@@ -1149,7 +1117,7 @@
       "reason": "Legacy oversize source file pending split"
     },
     "scripts/affected-tests.sh": {
-      "maxLines": 1642,
+      "maxLines": 1238,
       "reason": "Legacy oversize source file pending split"
     },
     "scripts/affected-tests.test.sh": {

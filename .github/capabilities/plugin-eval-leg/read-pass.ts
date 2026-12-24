@@ -5,6 +5,7 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+import { judgeAfterAlone } from "../../scripts/plugin-eval/compare-verdict.mjs";
 import { readLegOptions, writeGithubOutputs } from "./shared.ts";
 
 export interface ReadPassEnv {
@@ -60,6 +61,23 @@ function sha256File(filePath: string): string {
   return crypto.createHash("sha256").update(fs.readFileSync(filePath)).digest("hex");
 }
 
+function isFile(filePath: string): boolean {
+  try {
+    return fs.statSync(filePath).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function rulesOutLoss(resultsPath: string, afterValidity: string): boolean {
+  try {
+    const after = JSON.parse(fs.readFileSync(resultsPath, "utf8"));
+    return judgeAfterAlone({ after, afterValidity }) !== null;
+  } catch {
+    return false;
+  }
+}
+
 export function runReadPass(
   env: ReadPassEnv = process.env,
   execTool: (command: string, args: readonly string[]) => CommandOutput = (
@@ -80,13 +98,7 @@ export function runReadPass(
 
   fs.mkdirSync(stageDir, { recursive: true });
   const resultsPath = path.join(outDir, "results.json");
-  let resultsExists = false;
-  try {
-    resultsExists = fs.statSync(resultsPath).isFile();
-  } catch {
-    resultsExists = false;
-  }
-  if (!resultsExists) {
+  if (!isFile(resultsPath)) {
     return {
       exitCode: 1,
       stdout: `::error::pass ${passName} wrote no result\n`,
@@ -107,7 +119,7 @@ export function runReadPass(
     path.join(baseDir, "plugins/evals/skills/plugin-eval/scripts/run-validity.py"),
     resultsPath,
     "--runs",
-    "3",
+    options?.runs === "5" ? "5" : "3",
     "--scaffolded",
     "--count-unread-denials",
   ]);
@@ -115,7 +127,9 @@ export function runReadPass(
   fs.writeFileSync(path.join(stageDir, "validity.txt"), validityText, "utf8");
 
   let stdout = validityText;
+  let decides = false;
   if (lane === "eval-compare") {
+    decides = !options?.probes && rulesOutLoss(resultsPath, validityText);
     const messages = execTool(process.execPath, [
       path.join(baseDir, ".github/scripts/plugin-eval/last-messages.mjs"),
       resultsPath,
@@ -135,7 +149,10 @@ export function runReadPass(
 
   const manifestSha256 = sha256File(manifestPath);
   if (env.GITHUB_OUTPUT) {
-    writeGithubOutputs({ "manifest-sha256": manifestSha256 }, env.GITHUB_OUTPUT);
+    writeGithubOutputs(
+      { "manifest-sha256": manifestSha256, decides: String(decides) },
+      env.GITHUB_OUTPUT,
+    );
   }
   return { exitCode: 0, stdout, manifestSha256 };
 }
