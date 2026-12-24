@@ -29,6 +29,7 @@ cat >"$STUB/bin/gh" <<'EOF'
 printf '%s\n' "$*" >>"$STUB/calls"
 mode=$(cat "$STUB/mode" 2>/dev/null)
 inc=0
+[[ -z ${DELAY:-} ]] || sleep "$DELAY"
 for a; do [[ $a == -i ]] && inc=1; done
 # A captured answer with gh's own line endings: \n after the status line, \r\n after each header and the blank line,
 # no newline after the body. A status argument makes a refusal from the same headers, with no body and
@@ -353,6 +354,22 @@ within "retry-after: the cool-down lasts the Retry-After" "$ST/cooldown-core" $(
 assert_eq "secondary-cools-all: a secondary limit cools down every pool with one epoch" "$until $until $until $until" \
   "$(for p in core graphql search code_search; do read -r u _ <"$ST/cooldown-$p" && printf '%s ' "$u"; done | sed 's/ $//')"
 
+fresh
+now=$(date -u +%s)
+printf secondary >"$STUB/mode"
+DELAY=2 RESET=$((now - 10)) RETRY=30 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+within "retry-after-slow: the Retry-After counts from the answer, not from the call" "$ST/cooldown-core" $((now + 32)) $(($(date -u +%s) + 30))
+
+fresh
+now=$(date -u +%s)
+printf ratelimit >"$STUB/mode"
+DELAY=3 RESET=$((now + 3)) probe api repos/acme/app/pulls/7 >/dev/null 2>"$TEST_TMPDIR/err"
+assert_eq "reset-during-call: the refusal is logged as rate limited" 403-ratelimited "$(log_field 1 5)"
+assert_absent "reset-during-call: no pause is announced" "$(cat "$TEST_TMPDIR/err")" pause
+: >"$STUB/mode"
+probe api repos/acme/app/pulls/8 >/dev/null 2>&1
+assert_exit "reset-during-call: a window that reset before the answer stops no later read" 0 "$?"
+
 reads() { XDG_STATE_HOME="$STATE_HOME" PATH="$STUB_PATH" "$BASH" "$READS" "$@"; }
 
 fresh
@@ -383,6 +400,14 @@ printf secondary >"$STUB/mode"
 RESET=$((now - 10)) RETRY=30 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
 within "secondary-doubling: a repeat after the last 300 s cool-down ended cools down 600 s" "$ST/cooldown-core" $((now + 600)) $((now + 601))
 within "secondary-doubling: the repeat is stored as the last cool-down" "$ST/secondary-last" "$now" $((now + 1))
+
+fresh
+now=$(date -u +%s)
+mkdir -p "$ST"
+printf '%s 300\n' $((now - 400)) >"$ST/secondary-last"
+printf secondary >"$STUB/mode"
+DELAY=3 RESET=$((now + 3)) probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+within "secondary-doubling: a primary reset that passes during the call keeps the 600 s" "$ST/cooldown-core" $((now + 603)) $((now + 605))
 
 fresh
 now=$(date -u +%s)
