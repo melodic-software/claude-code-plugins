@@ -1410,9 +1410,9 @@ Oh give me peace at last
 Read the mechanism off lines one, two and four, where it is unambiguous: `deep`
 and `hold` sit in unstressed slots of the triple pattern; `heart` and `born` do
 the same in phrase two; `God` occupies the unstressed pickup of the closing
-duple. The too-cold version's failure is the opposite kind: its stresses land
-where the model put them, but auxiliaries and filler occupy the strong
-positions.
+duple. The too-cold version's failure is the opposite kind: auxiliaries and
+filler occupy the strong positions. Its stresses land where the model put them
+in lines two and four only.
 
 Causes:
 

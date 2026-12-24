@@ -189,7 +189,7 @@ Pat's printed passage, which is the *model-lyric* frame:
 In that passage greed is the **too-hot** failure only: stressed syllables put in
 unstressed positions. His too-cold failure is **not** its mirror image and is not
 a stress error at all. It is weak or unimportant words occupying the important
-positions, which no stress check finds. Do not scan for it; ask what each strong
+positions, which a stress check may miss. Do not scan for it; ask what each strong
 position is *carrying*.
 
 **In this file's melody frame**, a greedy spot and the reverse fault both steal
