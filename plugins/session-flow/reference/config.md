@@ -99,7 +99,7 @@ Built-in agent types and prose prompts are always checked. A fork (`subagent_typ
 skipped, since it inherits the conversation. It never denies a spawn, and a non-`Agent` call passes
 untouched. With
 `HOOK_TELEMETRY_SINK` set, each verdict sends one
-[hook-telemetry](../../../docs/contracts/hook-telemetry/README.md) envelope (`hook`
+[hook-telemetry](../../../lib/references/hook-telemetry.md) envelope (`hook`
 `agent-brief-check`) carrying the missing part ids and the prompt length, never the prompt, plus
 `skipped: labeled-envelope` when the envelope rule withheld the note.
 The hook resolves the key through `lib/hook-enabled.mjs`.

@@ -198,7 +198,7 @@ Three cap decisions, each with the section that owns the figure.
 
 Every wired producer hook emits one envelope per meaningful-outcome run via `hook::emit_telemetry`
 (`lib/hook-telemetry.sh`) to the consumer-opted-in `HOOK_TELEMETRY_SINK`. Full schema and adoption
-list: [`docs/contracts/hook-telemetry/`](../hook-telemetry/README.md). This doc does not
+list: [`lib/references/hook-telemetry.md`](../../../lib/references/hook-telemetry.md). This doc does not
 restate that shape, only the adoption requirement: **every hook wired in a plugin's `hooks.json`
 emits it for each meaningful outcome it produces** (a check that ran and returned ok / blocked /
 skipped-for-cause). A pure inapplicability short-circuit before any check logic runs (wrong tool
@@ -214,7 +214,7 @@ which subprocesses get no `OTEL_*` variables, see
 
 **`prompt_id` correlation.** The envelope carries the hook input's `prompt_id` as an optional
 correlation key, so external tooling can join a hook's local envelope to the same turn's OTel
-stream; [hook-telemetry, Correlation keys](../hook-telemetry/README.md#correlation-keys-optional-since-11)
+stream; [hook-telemetry, Correlation keys](../../../lib/references/hook-telemetry.md#correlation-keys-optional-since-11)
 owns the field and its source.
 
 ## Text a hook adds for the model: frequency and phrasing

@@ -16,7 +16,7 @@ Before it, the same command truth was encoded independently in at least three pl
 marketplace, in the `toolchain` plugin's `/toolchain:check` reference table, its `/toolchain:lint` reference table
 (already divergent from `/toolchain:check`'s), and a `review` agent's inline defaults (since retired), with no consumer-declared source any of them could defer to. The concern is cross-plugin
 by demonstrated fact, so the contract lives here in marketplace conventions (the same reasoning as
-`docs/contracts/hook-telemetry/`), not inside any one plugin.
+`lib/references/hook-telemetry.md`), not inside any one plugin.
 
 ## The two layers: canonical verb vs context binding
 

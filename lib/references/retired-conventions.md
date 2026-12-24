@@ -20,13 +20,13 @@ carries, the append-only and demotion rules, the eval-per-record requirement, an
 sweep. Which surfaces a plugin retires, when, and what replaces them is each plugin's own migration
 PR: that PR appends the record, adds the plugin's release record (a CHANGELOG entry with its
 version bump, or a changelog fragment for a plugin in `scripts/fragment-plugins.txt`), and (where the surface is
-re-expressed as a convention doc) rewrites its row in the [config cascade](../config-cascade/README.md)
+re-expressed as a convention doc) rewrites its row in the [config cascade](../../docs/contracts/config-cascade/README.md)
 Implementers table. Nothing here decides a retirement; it only makes one detectable.
 
 Two neighboring contracts are cited, not restated. The expression doctrine that decides whether a
 surface is a file or a convention doc, and the pointer line that binds the convention home, belong
-to [config cascade](../config-cascade/README.md#expression-doctrine-which-surfaces-are-files-and-which-are-convention-docs).
-Repeated operator declines of a cleanup route to [finding suppression](../finding-suppression/README.md).
+to [config cascade](../../docs/contracts/config-cascade/README.md#expression-doctrine-which-surfaces-are-files-and-which-are-convention-docs).
+Repeated operator declines of a cleanup route to [finding suppression](../../docs/contracts/finding-suppression/README.md).
 
 ## The manifest: `plugins/<plugin>/retirements.yaml`
 
@@ -56,7 +56,7 @@ subset the flat-key parser already handles, while CI validates the same file wit
 | `plugin_version` | yes | The plugin version that retired it. For a plugin in changelog-fragment mode (listed in `scripts/fragment-plugins.txt`), the PR does not set the version, so this is the first release at or after the change: the current version raised by the fragment's `bump` level. When the release that ships it lands on a different version, correct the field after that release. |
 | `scope` | optional | `repo` (default) \| `plugin-data` \| `machine-ledger`. Repository-scope records resolve under `--root`; `plugin-data` records resolve an allowlisted relative subpath under `${CLAUDE_PLUGIN_DATA}` (or `--plugin-data`); `machine-ledger` records resolve an allowlisted exact legacy ledger path (`~/.work/running-retros`, `~/claude-fleet/.work/running-retros`, or `D:\.work`). Frozen once published. |
 | `kind` | yes | `file` \| `dir` \| `line` \| `block`. What the leftover is. `block` is one YAML key and its value inside a file whose other keys stay in use. `plugin-data` accepts `file` or `dir`; `machine-ledger` accepts `dir`. |
-| `path` | yes | For `scope: repo`, a repo-relative path (absolute paths, `..`, leading `~`, backslashes, and `.` are rejected). For `scope: plugin-data`, a declared relative subpath in the strict plugin-data allowlist. For `scope: machine-ledger`, one of the three declared exact legacy ledger paths. Emitted verbatim, never joined onto the root ([windows-path-emit](../windows-path-emit/README.md)). |
+| `path` | yes | For `scope: repo`, a repo-relative path (absolute paths, `..`, leading `~`, backslashes, and `.` are rejected). For `scope: plugin-data`, a declared relative subpath in the strict plugin-data allowlist. For `scope: machine-ledger`, one of the three declared exact legacy ledger paths. Emitted verbatim, never joined onto the root ([windows-path-emit](../../docs/contracts/windows-path-emit/README.md)). |
 | `match` | `line` and `block` | POSIX ERE a line must match. Required for `kind: line` and `kind: block`; forbidden otherwise. For `block`, the matching line starts the block. |
 | `heading` | optional, `line` only | Exact ATX heading (`#{1,6}` + whitespace + title). When set, `match` is evaluated only against the body of every markdown section whose heading line equals this value (trailing whitespace ignored). The section runs from the line after that heading through the line before the next ATX heading of the same or higher level, or EOF. A standalone matching line outside that section is not a leftover. Forbidden on `file`, `dir` and `block`. |
 | `content_match` | optional, `file` only | POSIX ERE the file's content must match for the record to fire. Guards against a consumer legitimately reusing the path for something else. |
@@ -169,7 +169,7 @@ id<TAB>kind<TAB>path<TAB>action<TAB>status<TAB>note
 |---|---|
 | 0 | No active leftover. `report-only` hits may still be listed as rows. At a root that is `$HOME` or not a repository, `kind: file` records were skipped (each named on stderr), not found absent. |
 | 1 | At least one active leftover was found. |
-| 2 | Usage error, unreadable manifest, or an invalid record. **An invalid record fails the whole run before any row is written**, naming the record and the field. Skipping an invalid record would leave a leftover nobody hears about ([liveness assertion](../liveness-assertion/README.md)). |
+| 2 | Usage error, unreadable manifest, or an invalid record. **An invalid record fails the whole run before any row is written**, naming the record and the field. Skipping an invalid record would leave a leftover nobody hears about ([liveness assertion](../../docs/contracts/liveness-assertion/README.md)). |
 
 **Exit codes, `--clean <id>`:**
 
@@ -273,7 +273,7 @@ degrades when they cannot be, is in that skill's
 
 A `migrate` record's `successor` typically sends content to the consumer's convention home, and the
 home is bound by the pointer line the cascade doctrine defines. This contract does not own that
-grammar: [config-cascade's pointer-region rules](../config-cascade/README.md#expression-doctrine-which-surfaces-are-files-and-which-are-convention-docs)
+grammar: [config-cascade's pointer-region rules](../../docs/contracts/config-cascade/README.md#expression-doctrine-which-surfaces-are-files-and-which-are-convention-docs)
 define the region markers, the first-backticked-token rule and the path grammar. The resolver is
 `plugins/harness-config/lib/resolve-convention-home.sh`; its exit codes give the outcomes (exit 0
 resolved, 1 no pointer anywhere so the caller asks, 2 usage, 3 FAIL with a distinct message per
@@ -345,3 +345,9 @@ only way to detect leftovers whose owning plugin has been *uninstalled*, since t
 only see what is installed. Compared with the other candidate mechanisms, it lost on machinery and coupling, so it is
 deferred. **Revive trigger:** orphan leftovers from an uninstalled plugin observed in practice, when
 a consumer reports an artifact no installed plugin's manifest explains.
+
+## Named readers
+
+- `lib/check-retirements.sh`, `scripts/plugin-contracts/retirements*.mjs`
+- `docs/contracts/plugin-reconfiguration/README.md` (shared-copied to 31 plugins' `reference/plugin-reconfiguration.md`)
+- `plugins/improvement/skills/setup/SKILL.md`, `docs/contracts/config-cascade/README.md`, `docs/migration-playbook.md`, `docs/adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md`

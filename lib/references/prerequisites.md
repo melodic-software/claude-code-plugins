@@ -4,7 +4,7 @@ A plugin declares every external dependency it needs in one file, `prerequisites
 plugin root. One checker reads that file for setup skills, check skills, hooks and the fleet
 report, and one CI gate fails when the file and the plugin's scripts disagree. The absence
 classes, and the rule that a skipped feature is never silent, stay in
-[`docs/plugin-philosophy.md`](../../plugin-philosophy.md#prerequisites-and-failure-behavior); this
+[`docs/plugin-philosophy.md`](../../docs/plugin-philosophy.md#prerequisites-and-failure-behavior); this
 document owns the file, the checker, the gate, and the rule for
 [offering a fix when a check fails](#when-a-check-fails-offer-the-fix-run-it-on-a-yes).
 
@@ -20,7 +20,7 @@ Three needs have a native mechanism instead, so the file never declares them:
 | --- | --- | --- |
 | Another plugin that must be enabled | `dependencies` in `plugin.json` | The native field owns it. An optional collaborator stays presence-gated in prose. |
 | A secret a hook or MCP server reads | a `userConfig` option with `sensitive: true` | The native option owns it; a secret never goes in this file. |
-| Node packages at the plugin root | `package.json` and a lockfile | The native install owns them. Packages it cannot install follow the [on-demand dependencies convention](../on-demand-dependencies/README.md); declare those as `node-pkg`. |
+| Node packages at the plugin root | `package.json` and a lockfile | The native install owns them. Packages it cannot install follow the [on-demand dependencies convention](../../docs/contracts/on-demand-dependencies/README.md); declare those as `node-pkg`. |
 
 - **Pointer**: when checking what Claude Code does with a declared plugin dependency or a
   sensitive option, fetch
@@ -38,7 +38,7 @@ field; a native field replaces this file.
 
 ## The file
 
-[`prerequisites.schema.json`](../../../schemas/prerequisites/prerequisites.schema.json) is the schema. A file has one required
+[`prerequisites.schema.json`](../../schemas/prerequisites/prerequisites.schema.json) is the schema. A file has one required
 key, `requires`, a list of entries, and one optional key, `session_probe`, which opts the plugin
 into the session-start probe ([the checker](#the-checker)). There is no version key: a change to the format migrates every
 file and every reader in the same change, and this document changes with it.
@@ -86,7 +86,7 @@ at its entry point. `optional` means the scope continues with a reduced result a
 | --- | --- | --- |
 | `cli`, `runtime` | `any` (names, first match wins), optional `local_bin` (paths tried upward from the working directory, up to eight levels), optional `version` (`args`, a `pattern` whose first group is the version, `min`, optional exclusive ceiling `below`, optional `latest` release source), optional `reject_store_alias` (`true` skips Windows `WindowsApps` directories, so a Microsoft Store App Execution Alias never counts) | A name is on `PATH` or a `local_bin` path is executable, and the version is at least `min` and, when `below` is set, under it. A runtime lists its ladder in `any`, such as `["python3", "python", "py"]`. On Windows a Store App Execution Alias counts as found, except the Python install stub, unless the entry sets `reject_store_alias`. |
 | `system-lib` | `probe`: `args` (the first item is the binary; `${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`, `${CLAUDE_PROJECT_DIR}`, and `${user_config.<key>}` expand at probe time), optional `any` (candidate binary names tried on `PATH` in order), and `pattern` | The probe output matches the pattern, for example `ffmpeg -encoders` listing `libx264`. |
-| `python-pkg` | `any` (interpreters) and `import` (a module name) | The first interpreter found imports the module on its own, or, when the plugin commits `requirements.txt`, any listed interpreter on PATH imports it from the set its install hook put in the plugin data directory for that interpreter ([on-demand dependencies, Rule P3](../on-demand-dependencies/README.md#rule-p3-install-into-the-plugin-data-directory-keyed-by-lock-and-interpreter-spec)), imported the way the plugin's launcher runs it. When only that set could hold the module and the data directory is unknown (no `--data-dir`, no `CLAUDE_PLUGIN_DATA`), the entry reports `unverified`. |
+| `python-pkg` | `any` (interpreters) and `import` (a module name) | The first interpreter found imports the module on its own, or, when the plugin commits `requirements.txt`, any listed interpreter on PATH imports it from the set its install hook put in the plugin data directory for that interpreter ([on-demand dependencies, Rule P3](../../docs/contracts/on-demand-dependencies/README.md#rule-p3-install-into-the-plugin-data-directory-keyed-by-lock-and-interpreter-spec)), imported the way the plugin's launcher runs it. When only that set could hold the module and the data directory is unknown (no `--data-dir`, no `CLAUDE_PLUGIN_DATA`), the entry reports `unverified`. |
 | `node-pkg` | `module` and `paths` (relative to the plugin root, or starting with `${CLAUDE_PLUGIN_ROOT}` or `${CLAUDE_PLUGIN_DATA}`) | `<path>/<module>/package.json` exists under one of the paths. |
 | `env` | `name`, optional `launcher_supplied` (boolean) | The variable is set and not empty. The value is never printed. When `launcher_supplied` is `true` and the variable is unset, an optional entry reports `unverified` noting a launcher may supply it; a `required` entry still reports `missing`. |
 | `mcp` | `server` | Only the agent can tell, from its tool list. The checker reports `agent-check` and never fails on it. |
@@ -183,9 +183,9 @@ cannot express stays a script in that plugin's `scripts/`: `check-hook-registrat
 registration, `check-mod-load.sh` for whether a mod can load. The plugin's `degrade` text and README
 name it, and it runs after the checker. Neither notice names `/<plugin>:setup`,
 because `setup` is manual-only (the
-[philosophy](../../plugin-philosophy.md#setup-is-explicit-and-repeatable) explains the split). No hook installs anything except the
+[philosophy](../../docs/plugin-philosophy.md#setup-is-explicit-and-repeatable) explains the split). No hook installs anything except the
 `SessionStart` install hook of
-[on-demand dependencies Rule P2](../on-demand-dependencies/README.md#rule-p2-install-from-a-hook-never-while-a-skill-runs-spec).
+[on-demand dependencies Rule P2](../../docs/contracts/on-demand-dependencies/README.md#rule-p2-install-from-a-hook-never-while-a-skill-runs-spec).
 
 | Notice | Fires | How |
 | --- | --- | --- |
@@ -277,9 +277,9 @@ How the agent offers and runs the fix depends on how the fix is delivered and wh
 
 | Fix | Offer and run |
 | --- | --- |
-| Plugin-owned, hash-pinned install into the plugin data directory: the same command the plugin's `SessionStart` install hook runs ([Rule P2](../on-demand-dependencies/README.md#rule-p2-install-from-a-hook-never-while-a-skill-runs-spec)), or the repair line of Rule 3 or P4 | Name the command, then run it directly on a yes. |
+| Plugin-owned, hash-pinned install into the plugin data directory: the same command the plugin's `SessionStart` install hook runs ([Rule P2](../../docs/contracts/on-demand-dependencies/README.md#rule-p2-install-from-a-hook-never-while-a-skill-runs-spec)), or the repair line of Rule 3 or P4 | Name the command, then run it directly on a yes. |
 | `sudo`, a system-wide package, or a global install | Write the commands to a script file, show its contents, and run it on a yes, reading the result back from a log file. When it needs a password the agent cannot supply, the user runs the script and the agent reads the log. |
-| A `setup` skill's `apply install-*` subaction | Ask the user to type `/<plugin>:setup apply install-<name>`. A `setup` skill sets `disable-model-invocation`, so the agent cannot invoke its `apply` ([setup is explicit](../../plugin-philosophy.md#setup-is-explicit-and-repeatable)). |
+| A `setup` skill's `apply install-*` subaction | Ask the user to type `/<plugin>:setup apply install-<name>`. A `setup` skill sets `disable-model-invocation`, so the agent cannot invoke its `apply` ([setup is explicit](../../docs/plugin-philosophy.md#setup-is-explicit-and-repeatable)). |
 | A large download, such as a model | State its size and source before asking, then offer it through the row above that matches how it is delivered; a download behind a `setup` subaction is still the user's to type. |
 | Nothing the agent can run: a credential, an account, a service, an MCP server's configuration, or an `install` hint that is only a URL | Say what is missing and where to get it, and stop. The user does it; the agent never improvises a command for it. |
 
@@ -292,7 +292,7 @@ hook's command on a yes makes a new session unnecessary.
 
 The fix is the declared one: the `install` hints, the repair line, or a `setup` skill's
 `apply install-*` subaction. This rule adds no `apply` verb and no subaction
-([install subactions](../../plugin-philosophy.md#install-subactions-and-refusal)), and it never runs
+([install subactions](../../docs/plugin-philosophy.md#install-subactions-and-refusal)), and it never runs
 an undeclared tool.
 
 ## The CI gate
@@ -322,3 +322,9 @@ node scripts/check-declared-prerequisites.mjs --write-baseline
 
 To watch for a new tool, add its command name to `scripts/prerequisites-tools.txt` and regenerate
 the baseline in the same change.
+
+## Named readers
+
+- `schemas/prerequisites/prerequisites.schema.json`, `lib/prerequisites.mjs`, `scripts/check-declared-prerequisites.mjs`, `scripts/prerequisites-tools.txt`
+- `plugins/guardrails/hooks/require-jq-posture.test.sh` (asserts `### The jq gate: two postures`)
+- `plugins/harness-ops/skills/prerequisites/SKILL.md`, `plugins/{disk-hygiene,guardrails,plugin-diagnostics}/README.md`, and prerequisite-notice eval cases

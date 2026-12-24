@@ -58,7 +58,7 @@ docs/contracts/hook-budget/*.md
 docs/contracts/hook-config-delivery/*.md
 docs/contracts/hook-observability/*.md
 docs/contracts/hook-precision/*.md
-docs/contracts/hook-telemetry/*.md
+lib/references/hook-telemetry.md
 docs/contracts/instruction-exception-register/*.md
 docs/contracts/invocation-mode/*.md
 docs/contracts/liveness-assertion/*.md
@@ -67,7 +67,7 @@ docs/contracts/permission-rule-hygiene/*.md
 docs/contracts/plugin-reconfiguration/*.md
 docs/contracts/pre-pr-ordering/*.md
 docs/contracts/rendered-views/*.md
-docs/contracts/retired-conventions/*.md
+lib/references/retired-conventions.md
 docs/contracts/seam-phrasing/*.md
 docs/contracts/standards/*.md
 docs/contracts/type-discipline/*.md

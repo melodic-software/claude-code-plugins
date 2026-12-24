@@ -255,7 +255,7 @@ with no headroom, and proves itself non-vacuous against three mutants.
 #### Telemetry (opt-in)
 
 The hook emits one structured
-[hook-telemetry](../../docs/contracts/hook-telemetry/README.md) envelope per
+[hook-telemetry](../../lib/references/hook-telemetry.md) envelope per
 run to whatever `HOOK_TELEMETRY_SINK` names. Carrying `status` (`blocked` on a
 block, `ok` otherwise), `duration_ms`, and a `data` payload of labels only: the
 outcome and which body form was read (`body-literal`, `body-file`,

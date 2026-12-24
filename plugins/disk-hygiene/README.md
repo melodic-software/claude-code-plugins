@@ -92,7 +92,7 @@ Backups remain the recovery boundary for user data.
   `node` no hook launches and no guard is enforced. With harness-ops enabled, its shell-form
   `SessionStart` row warns the user once per session that `node` is missing; without
   harness-ops nothing does, and the bundled checker reports it
-  ([prerequisites convention](../../docs/contracts/prerequisites/README.md#hook-notices)).
+  ([prerequisites convention](../../lib/references/prerequisites.md#hook-notices)).
   - **Pointer**: when checking the shell-form rule, where `SessionStart` output goes, or who sees
     `systemMessage`, fetch [Exec form and shell form](https://code.claude.com/docs/en/hooks#exec-form-and-shell-form),
     [Exit code 0](https://code.claude.com/docs/en/hooks#exit-code-0) and

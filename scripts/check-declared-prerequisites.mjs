@@ -265,7 +265,7 @@ export function main(argv, out = { log: console.log, error: console.error }) {
   const findings = buildPrerequisiteFindings(gaps, problems, baseline);
   if (findings.length) {
     for (const f of findings) out.error(f);
-    out.error(`${findings.length} finding(s). Declare the tool per docs/contracts/prerequisites/README.md.`);
+    out.error(`${findings.length} finding(s). Declare the tool per lib/references/prerequisites.md.`);
     return 1;
   }
   out.log(

@@ -3,7 +3,7 @@
 Owner doc for **how a plugin delivers a `userConfig` value into a hook's decision logic**. The
 `hook-*` family divides the concern space: [hook-precision](../hook-precision/README.md) owns what a
 hook matches, [hook-observability](../hook-observability/README.md) owns how it surfaces status, and
-[hook-telemetry](../hook-telemetry/README.md) owns what it emits. This doc owns the remaining leg:
+[hook-telemetry](../../../lib/references/hook-telemetry.md) owns what it emits. This doc owns the remaining leg:
 which **channel** carries a user-configured scalar from settings to the hook process, chosen by rule
 instead of ad hoc.
 

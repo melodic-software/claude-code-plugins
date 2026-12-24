@@ -21,7 +21,7 @@ it does not install plugin-diagnostics (seen on Claude Code 2.1.325, 2026-11-15)
 | prerequisites notice | SessionStart | synchronous (notify-only fleet probe across enabled plugins; an async hook's message would reach only Claude) | for each enabled plugin whose `prerequisites.json` declares `session_probe`, the tools its hooks need that are missing, as one notice |
 
 The two session-start rows follow the
-[prerequisites contract § Hook notices](../../docs/contracts/prerequisites/README.md#hook-notices). The
+[prerequisites contract § Hook notices](../../lib/references/prerequisites.md#hook-notices). The
 node notice runs under `sh` or PowerShell and needs no node; the prerequisites notice launches node
 through `lib/node-or-skip.sh`, so a machine without node gets the node notice and nothing else.
 
@@ -92,7 +92,7 @@ launcher spawns (20 ms on the PATH bash), but the hook-failure-audit wall
 there is still unmeasured for this row, so its spawn-equivalents (hook wall
 divided by the same-run S) are still owed.
 
-The audit also emits the [hook-telemetry envelope](../../docs/contracts/hook-telemetry/README.md) as
+The audit also emits the [hook-telemetry envelope](../../lib/references/hook-telemetry.md) as
 `hook-failure-audit`, which reaches a sink only where `HOOK_TELEMETRY_SINK` names one.
 
 ## Install
