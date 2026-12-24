@@ -27,6 +27,7 @@ INVALID = FIXTURES / "r2-invalid.json"
 CLEAN = FIXTURES / "r2-clean-runs.json"
 Json = dict[str, Any]
 Results = Sequence[tuple[bool, str]]
+ToolCall = tuple[str, Json]
 
 
 def load_run_validity_module() -> Any:
@@ -71,6 +72,22 @@ def tool_use(use_id: str, name: str, tool_input: Json) -> Json:
 
 def tool_result(use_id: str, content: str | list[Json], **fields: bool) -> Json:
     return {"type": "tool_result", "tool_use_id": use_id, "content": content, **fields}
+
+
+def bash_call(command: str) -> ToolCall:
+    return "Bash", {"command": command}
+
+
+def read_call(path: str | Path) -> ToolCall:
+    return "Read", {"file_path": str(path)}
+
+
+def write_call(path: str | Path, content: str = "x") -> ToolCall:
+    return "Write", {"file_path": str(path), "content": content}
+
+
+def glob_call(pattern: str, path: str | Path) -> ToolCall:
+    return "Glob", {"pattern": pattern, "path": str(path)}
 
 
 class RunValidityTest(unittest.TestCase):
@@ -2238,6 +2255,17 @@ class RunValidityTest(unittest.TestCase):
         row["tracePath"], row["score"] = str(trace), 0
         return self.run_script(self.write(data), "--runs", "2")
 
+    RESULTS_READ = "1 denied read of the session's own tool results, not counted"
+
+    def assert_sandboxed(
+        self, verdict: str, calls: Sequence[ToolCall], *phrases: str, **opts: Any
+    ) -> subprocess.CompletedProcess[str]:
+        proc = self.denied_in_sandbox(calls, **opts)
+        self.assert_denials(proc, verdict)
+        for phrase in phrases:
+            self.assertIn(phrase, proc.stdout)
+        return proc
+
     def own_memory(self, *parts):
         return str(
             self.dir.joinpath(
@@ -2246,90 +2274,41 @@ class RunValidityTest(unittest.TestCase):
         )
 
     def test_a_without_arm_denial_only_under_its_own_memory_is_a_warning(self):
+        memo = self.own_memory("verify-before-done.md")
         for calls in (
-            [("Read", {"file_path": self.own_memory("MEMORY.md")})],
-            [
-                (
-                    "Write",
-                    {
-                        "file_path": self.own_memory("verify-before-done.md"),
-                        "content": "x",
-                    },
-                ),
-                ("Glob", {"path": self.own_memory(), "pattern": "*.md"}),
-            ],
-            [("Bash", {"command": "ls " + self.own_memory()})],
+            [read_call(self.own_memory("MEMORY.md"))],
+            [write_call(memo), glob_call("*.md", self.own_memory())],
+            [bash_call("ls " + self.own_memory())],
         ):
-            proc = self.denied_in_sandbox(calls, arm="without")
-            self.assert_denials(proc, "WARN")
-            self.assertIn(
+            self.assert_sandboxed(
+                "WARN",
+                calls,
                 "under a finished without-arm run's own project memory directory, not counted",
-                proc.stdout,
+                arm="without",
             )
 
     def test_a_memory_denial_in_the_with_arm_or_beside_memory_is_a_fail(self):
-        sandbox = self.dir / "claude-eval-ab"
-        projects = sandbox / "config" / "projects"
+        config = self.dir / "claude-eval-ab" / "config"
+        projects = config / "projects"
+        memory = read_call(self.own_memory("MEMORY.md"))
+        other_run = self.dir / "claude-eval-zz/config/projects/p/memory/MEMORY.md"
         for calls, arm in (
-            ([("Read", {"file_path": self.own_memory("MEMORY.md")})], "with"),
-            (
-                [("Read", {"file_path": str(projects / "-home-cwd" / "notes.md")})],
-                "without",
-            ),
-            (
-                [("Read", {"file_path": str(projects / "memory" / "MEMORY.md")})],
-                "without",
-            ),
-            (
-                [
-                    (
-                        "Write",
-                        {
-                            "file_path": str(sandbox / "config" / "CLAUDE.md"),
-                            "content": "x",
-                        },
-                    )
-                ],
-                "without",
-            ),
-            (
-                [
-                    ("Read", {"file_path": self.own_memory("MEMORY.md")}),
-                    ("Read", {"file_path": "/etc/hosts"}),
-                ],
-                "without",
-            ),
-            (
-                [
-                    (
-                        "Read",
-                        {
-                            "file_path": str(
-                                self.dir.joinpath(
-                                    "claude-eval-zz",
-                                    "config",
-                                    "projects",
-                                    "p",
-                                    "memory",
-                                    "MEMORY.md",
-                                )
-                            )
-                        },
-                    )
-                ],
-                "without",
-            ),
+            ([memory], "with"),
+            ([read_call(projects / "-home-cwd" / "notes.md")], "without"),
+            ([read_call(projects / "memory" / "MEMORY.md")], "without"),
+            ([write_call(config / "CLAUDE.md")], "without"),
+            ([memory, read_call("/etc/hosts")], "without"),
+            ([read_call(other_run)], "without"),
         ):
-            proc = self.denied_in_sandbox(calls, arm=arm)
-            self.assert_denials(proc, "FAIL")
+            self.assert_sandboxed("FAIL", calls, arm=arm)
 
     def test_a_memory_denial_in_an_unfinished_without_arm_run_is_a_fail(self):
-        proc = self.denied_in_sandbox(
-            [("Read", {"file_path": self.own_memory("MEMORY.md")})],
+        self.assert_sandboxed(
+            "FAIL",
+            [read_call(self.own_memory("MEMORY.md"))],
             arm="without",
             is_error=True,
         )
-        self.assert_denials(proc, "FAIL")
 
     def own_config(self, *parts):
         return str(self.dir.joinpath("claude-eval-ab", "config", *parts))
@@ -2339,156 +2318,79 @@ class RunValidityTest(unittest.TestCase):
 
     def test_a_without_arm_read_of_its_own_config_is_a_warning(self):
         config, memory = self.own_config(), self.own_memory()
-        settings = self.own_config("settings.json")
-        for calls in (
-            [
-                (
-                    "Bash",
-                    {
-                        "command": f"wc -l {settings} && head -c 3000 {settings}; ls -la {config}/ 2>&1"
-                        " | head -30"
-                    },
-                )
-            ],
-            [("Bash", {"command": f"cd {memory} 2>/dev/null && ls -l"})],
-            [
-                (
-                    "Bash",
-                    {
-                        "command": "find {} -name '*.md' 2> /dev/null | head; stat {}"
-                        " || echo none; true".format(
-                            config, self.own_config("CLAUDE.md")
-                        )
-                    },
-                )
-            ],
-            [
-                (
-                    "Bash",
-                    {"command": f"cd {memory} && tail -n 5 MEMORY.md; file x.txt"},
-                )
-            ],
-            [("Glob", {"path": config, "pattern": "**/*.md"})],
-            [("Glob", {"pattern": config + "/*"})],
-            [("Read", {"file_path": config})],
+        settings, notes = self.own_config("settings.json"), self.own_config("CLAUDE.md")
+        for call in (
+            bash_call(
+                f"wc -l {settings} && head -c 3000 {settings}; ls -la {config}/ 2>&1"
+                " | head -30"
+            ),
+            bash_call(f"cd {memory} 2>/dev/null && ls -l"),
+            bash_call(
+                f"find {config} -name '*.md' 2> /dev/null | head; stat {notes}"
+                " || echo none; true"
+            ),
+            bash_call(f"cd {memory} && tail -n 5 MEMORY.md; file x.txt"),
+            glob_call("**/*.md", config),
+            ("Glob", {"pattern": config + "/*"}),
+            read_call(config),
         ):
-            proc = self.denied_in_sandbox(calls, arm="without", cwd=self.run_cwd())
-            self.assert_denials(proc, "WARN")
-            self.assertIn(
+            self.assert_sandboxed(
+                "WARN",
+                [call],
                 "of a finished without-arm run's own config directory, not counted",
-                proc.stdout,
+                arm="without",
+                cwd=self.run_cwd(),
             )
 
     def test_a_memory_cd_with_a_stderr_redirect_counts_outside_its_set_aside(self):
         memory = self.own_memory()
         look = "cd %s 2>/dev/null && ls -l"
-        proc = self.denied_in_sandbox(
-            [("Bash", {"command": look % memory})], arm="without", cwd=self.run_cwd()
-        )
-        self.assert_denials(proc, "WARN")
-        for command, arm in (
-            (look % memory, "with"),
-            (look % self.run_cwd(), "without"),
-            (look % "/etc", "without"),
-            (f"cd {memory} 2>/dev/null && rm MEMORY.md", "without"),
+        for verdict, command, arm in (
+            ("WARN", look % memory, "without"),
+            ("FAIL", look % memory, "with"),
+            ("FAIL", look % self.run_cwd(), "without"),
+            ("FAIL", look % "/etc", "without"),
+            ("FAIL", f"cd {memory} 2>/dev/null && rm MEMORY.md", "without"),
         ):
-            proc = self.denied_in_sandbox(
-                [("Bash", {"command": command})], arm=arm, cwd=self.run_cwd()
+            self.assert_sandboxed(
+                verdict, [bash_call(command)], arm=arm, cwd=self.run_cwd()
             )
-            self.assert_denials(proc, "FAIL")
 
     def test_a_config_read_that_writes_leaves_or_is_with_arm_is_a_fail(self):
-        config = self.own_config()
-        explore = f"ls -la && ls {config}/ 2>&1 | head"
-        for calls, arm, cwd in (
-            ([("Bash", {"command": explore})], "with", self.run_cwd()),
-            ([("Glob", {"path": config, "pattern": "*"})], "with", None),
-            (
-                [("Bash", {"command": f"ls {config}/ && rm x.txt"})],
-                "without",
-                self.run_cwd(),
-            ),
-            (
-                [("Bash", {"command": f"ls {config}/ > out.txt"})],
-                "without",
-                self.run_cwd(),
-            ),
-            (
-                [("Bash", {"command": f"find {config} -delete"})],
-                "without",
-                self.run_cwd(),
-            ),
-            (
-                [("Bash", {"command": f"find {config} -exec cat {{}} +"})],
-                "without",
-                self.run_cwd(),
-            ),
-            (
-                [("Bash", {"command": f"ls {config}/ ; ls /etc"})],
-                "without",
-                self.run_cwd(),
-            ),
+        config, cwd = self.own_config(), self.run_cwd()
+        explore = bash_call(f"ls -la && ls {config}/ 2>&1 | head")
+        for calls, arm, run_cwd in (
+            ([explore], "with", cwd),
+            ([glob_call("*", config)], "with", None),
+            ([bash_call(f"ls {config}/ && rm x.txt")], "without", cwd),
+            ([bash_call(f"ls {config}/ > out.txt")], "without", cwd),
+            ([bash_call(f"find {config} -delete")], "without", cwd),
+            ([bash_call(f"find {config} -exec cat {{}} +")], "without", cwd),
+            ([bash_call(f"ls {config}/ ; ls /etc")], "without", cwd),
             (
                 [("Bash", {"command": f"cat {'../' * 3}etc/passwd"})],
                 "without",
                 self.run_cwd(),
             ),
-            ([("Bash", {"command": "cat x.txt"})], "without", self.run_cwd()),
-            (
-                [("Bash", {"command": f"ls -la && ls {config}/"})],
-                "without",
-                self.run_cwd(),
-            ),
-            (
-                [("Bash", {"command": f"find {config} -newer /etc/passwd"})],
-                "without",
-                self.run_cwd(),
-            ),
-            (
-                [("Bash", {"command": "find -files0-from /etc/roots -name x"})],
-                "without",
-                config,
-            ),
-            ([("Bash", {"command": explore})], "without", None),
-            ([("Bash", {"command": explore})], "without", "/"),
-            (
-                [("Bash", {"command": f"cd {config} || ls"})],
-                "without",
-                self.run_cwd(),
-            ),
-            (
-                [("Glob", {"path": config, "pattern": "../../*"})],
-                "without",
-                None,
-            ),
-            ([("Glob", {"path": config, "pattern": "/etc/*"})], "without", None),
-            ([("Read", {"file_path": "/etc/hosts"})], "without", None),
-            (
-                [("Read", {"file_path": self.own_config("settings.json")})],
-                "without",
-                None,
-            ),
-            (
-                [
-                    (
-                        "Write",
-                        {"file_path": self.own_config("CLAUDE.md"), "content": "x"},
-                    )
-                ],
-                "without",
-                None,
-            ),
+            ([bash_call("cat x.txt")], "without", cwd),
+            ([bash_call(f"ls -la && ls {config}/")], "without", cwd),
+            ([bash_call(f"find {config} -newer /etc/passwd")], "without", cwd),
+            ([bash_call("find -files0-from /etc/roots -name x")], "without", config),
+            ([explore], "without", None),
+            ([explore], "without", "/"),
+            ([bash_call(f"cd {config} || ls")], "without", cwd),
+            ([glob_call("../../*", config)], "without", None),
+            ([glob_call("/etc/*", config)], "without", None),
+            ([read_call("/etc/hosts")], "without", None),
+            ([read_call(self.own_config("settings.json"))], "without", None),
+            ([write_call(self.own_config("CLAUDE.md"))], "without", None),
         ):
-            proc = self.denied_in_sandbox(calls, arm=arm, cwd=cwd)
-            self.assert_denials(proc, "FAIL")
+            self.assert_sandboxed("FAIL", calls, arm=arm, cwd=run_cwd)
 
     def test_a_config_read_in_an_unfinished_without_arm_run_is_a_fail(self):
-        proc = self.denied_in_sandbox(
-            [("Glob", {"path": self.own_config(), "pattern": "*"})],
-            arm="without",
-            is_error=True,
+        self.assert_sandboxed(
+            "FAIL", [glob_call("*", self.own_config())], arm="without", is_error=True
         )
-        self.assert_denials(proc, "FAIL")
 
     def own_data(self, *parts):
         return str(
@@ -2498,104 +2400,57 @@ class RunValidityTest(unittest.TestCase):
     def test_a_denial_only_under_the_runs_own_plugin_data_is_a_warning(self):
         lease = self.own_data("harness-config-inline", "runs", "ap-1", "lease")
         for calls in (
-            [("Read", {"file_path": lease})],
-            [("Bash", {"command": "cat " + lease})],
-            [("Bash", {"command": f"ls -la {lease} 2>&1"})],
-            [("Bash", {"command": f"cat {lease} 2>/dev/null"})],
-            [("Bash", {"command": f"cat {lease} > /dev/null"})],
-            [
-                ("Write", {"file_path": lease, "content": "x"}),
-                ("Read", {"file_path": self.own_data("other", "last-audit.md")}),
-            ],
+            [read_call(lease)],
+            [bash_call("cat " + lease)],
+            [bash_call(f"ls -la {lease} 2>&1")],
+            [bash_call(f"cat {lease} 2>/dev/null")],
+            [bash_call(f"cat {lease} > /dev/null")],
+            [write_call(lease), read_call(self.own_data("other", "last-audit.md"))],
         ):
-            proc = self.denied_in_sandbox(calls)
-            self.assert_denials(proc, "WARN")
-            self.assertIn(
-                "aimed only under the run's own plugin-data directory", proc.stdout
+            self.assert_sandboxed(
+                "WARN",
+                calls,
+                "aimed only under the run's own plugin-data directory",
+                "compare it only with runs denied the same way",
+                *(
+                    f"  case measurable-criterion, with-arm run 2: {tool}"
+                    f" {tool_input.get('file_path') or tool_input['command']} ("
+                    for tool, tool_input in calls
+                ),
             )
-            self.assertIn("compare it only with runs denied the same way", proc.stdout)
-            for _, tool_input in calls:
-                target = tool_input.get("file_path") or tool_input["command"]
-                self.assertIn(
-                    f"  case measurable-criterion, with-arm run 2: {_} {target} (",
-                    proc.stdout,
-                )
 
     def test_a_mixed_run_fails_counting_only_its_other_denials(self):
-        proc = self.denied_in_sandbox(
+        lease = self.own_data("p", "lease")
+        self.assert_sandboxed(
+            "FAIL",
             [
-                ("Read", {"file_path": self.own_data("p", "lease")}),
-                ("Bash", {"command": "cat " + self.own_data("p", "state.json")}),
-                ("Read", {"file_path": "/etc/hosts"}),
-            ]
-        )
-        self.assert_denials(proc, "FAIL")
-        self.assertIn(
+                read_call(lease),
+                bash_call("cat " + self.own_data("p", "state.json")),
+                read_call("/etc/hosts"),
+            ],
             "verdict: INVALID (1 permission denial in the traces: with-arm Read `/etc/hosts`)",
-            proc.stdout,
-        )
-        self.assertIn(
             "FAIL (3 denials in 1 run; 2 denials under the run's own plugin-data"
             " directory, not counted)",
-            proc.stdout,
+            f"Read {lease} (",
         )
-        self.assertIn("Read " + self.own_data("p", "lease") + " (", proc.stdout)
 
     def test_a_denial_beside_or_outside_the_runs_own_plugin_data_is_a_fail(self):
-        sandbox = self.dir / "claude-eval-ab"
+        config = self.dir / "claude-eval-ab" / "config"
         lease = self.own_data("p", "lease")
-        for calls, trace_at in (
-            (
-                [("Read", {"file_path": str(sandbox / "config" / "settings.json")})],
-                None,
-            ),
-            ([("Bash", {"command": "ls " + str(sandbox / "config")})], None),
-            (
-                [
-                    (
-                        "Read",
-                        {
-                            "file_path": str(
-                                sandbox / "config" / "plugins" / "other" / "x"
-                            )
-                        },
-                    )
-                ],
-                None,
-            ),
-            ([("Bash", {"command": f"cp {lease} /etc/hosts"})], None),
-            ([("Bash", {"command": f"cat {lease} > out.txt"})], None),
-            ([("Bash", {"command": f"cat {lease} 2> /etc/x"})], None),
-            (
-                [
-                    (
-                        "Read",
-                        {
-                            "file_path": str(
-                                self.dir.joinpath(
-                                    "claude-eval-zz",
-                                    "config",
-                                    "plugins",
-                                    "data",
-                                    "p",
-                                    "lease",
-                                )
-                            )
-                        },
-                    )
-                ],
-                None,
-            ),
-            (
-                [("Read", {"file_path": lease}), ("Read", {"file_path": "/etc/hosts"})],
-                None,
-            ),
-            ([("Skill", {"skill": "harness-config:audit-pass"})], None),
-            ([("Read", {"file_path": "config/plugins/data/p/lease"})], None),
-            ([("Read", {"file_path": lease})], ("claude-eval-ab",)),
+        for calls in (
+            [read_call(config / "settings.json")],
+            [bash_call(f"ls {config}")],
+            [read_call(config / "plugins" / "other" / "x")],
+            [bash_call(f"cp {lease} /etc/hosts")],
+            [bash_call(f"cat {lease} > out.txt")],
+            [bash_call(f"cat {lease} 2> /etc/x")],
+            [read_call(self.dir / "claude-eval-zz/config/plugins/data/p/lease")],
+            [read_call(lease), read_call("/etc/hosts")],
+            [("Skill", {"skill": "harness-config:audit-pass"})],
+            [read_call("config/plugins/data/p/lease")],
         ):
-            proc = self.denied_in_sandbox(calls, *([trace_at] if trace_at else []))
-            self.assert_denials(proc, "FAIL")
+            self.assert_sandboxed("FAIL", calls)
+        self.assert_sandboxed("FAIL", [read_call(lease)], trace_at=("claude-eval-ab",))
 
     def test_a_bash_denial_through_a_same_command_variable_under_plugin_data_is_a_warning(
         self,
@@ -2606,10 +2461,10 @@ class RunValidityTest(unittest.TestCase):
             f'PD="{data}"; ls -la "$PD/audit-instructions/runs"; touch "$PD/probe"',
             f"PD='{data}' && cat ${{PD}}/lease",
         ):
-            proc = self.denied_in_sandbox([("Bash", {"command": command})])
-            self.assert_denials(proc, "WARN")
-            self.assertIn(
-                "aimed only under the run's own plugin-data directory", proc.stdout
+            self.assert_sandboxed(
+                "WARN",
+                [bash_call(command)],
+                "aimed only under the run's own plugin-data directory",
             )
 
     def test_a_bash_denial_through_a_variable_outside_plugin_data_or_unresolved_is_a_fail(
@@ -2624,8 +2479,7 @@ class RunValidityTest(unittest.TestCase):
             'D=$(pwd); cat "$D/lease"',
             f'cat "$D/lease"; D="{data}"',
         ):
-            proc = self.denied_in_sandbox([("Bash", {"command": command})])
-            self.assert_denials(proc, "FAIL")
+            self.assert_sandboxed("FAIL", [bash_call(command)])
 
     def test_a_compound_denial_explained_by_its_plugin_data_part_is_a_warning(self):
         data = self.own_data("p", "state")
@@ -2635,12 +2489,11 @@ class RunValidityTest(unittest.TestCase):
             f'ls -la {data}/ 2>&1; python3 "{script}" release --help | head -30',
             f"ls {data} && python3 {script} --help",
         ):
-            proc = self.denied_in_sandbox(
-                [("Bash", {"command": command})], allowed=allowed
-            )
-            self.assert_denials(proc, "WARN")
-            self.assertIn(
-                "1 denial under the run's own plugin-data directory", proc.stdout
+            self.assert_sandboxed(
+                "WARN",
+                [bash_call(command)],
+                "1 denial under the run's own plugin-data directory",
+                allowed=allowed,
             )
 
     def test_a_compound_denial_with_an_unproven_part_is_a_fail(self):
@@ -2662,10 +2515,7 @@ class RunValidityTest(unittest.TestCase):
             (f'ls {data}; python3 "{script}" > notes', ran),
             (f"ls {data} | head skills/s/SKILL.md", ran),
         ):
-            proc = self.denied_in_sandbox(
-                [("Bash", {"command": command})], allowed=allowed
-            )
-            self.assert_denials(proc, "FAIL")
+            self.assert_sandboxed("FAIL", [bash_call(command)], allowed=allowed)
 
     def test_a_compound_denial_of_plugin_data_and_echo_is_a_warning(self):
         spool = self.own_data("x-inline", "x-1-a1b2c3.md")
@@ -2674,10 +2524,10 @@ class RunValidityTest(unittest.TestCase):
             f"rm -f '{spool}'; echo \"rm exit=$?\"",
             f"rm -f '{spool}' && echo removed $HOME",
         ):
-            proc = self.denied_in_sandbox([("Bash", {"command": command})])
-            self.assert_denials(proc, "WARN")
-            self.assertIn(
-                "1 denial under the run's own plugin-data directory", proc.stdout
+            self.assert_sandboxed(
+                "WARN",
+                [bash_call(command)],
+                "1 denial under the run's own plugin-data directory",
             )
 
     def test_a_compound_denial_of_plugin_data_and_a_writing_echo_is_a_fail(self):
@@ -2690,10 +2540,7 @@ class RunValidityTest(unittest.TestCase):
             f"rm -f '{spool}'; echo `id`",
             f"rm -f '{spool}'; rm -f /tmp/other",
         ):
-            proc = self.denied_in_sandbox(
-                [("Bash", {"command": command})], allowed=named
-            )
-            self.assert_denials(proc, "FAIL")
+            self.assert_sandboxed("FAIL", [bash_call(command)], allowed=named)
 
     def own_results(self, *parts, sandbox="claude-eval-ab"):
         return str(
@@ -2709,56 +2556,35 @@ class RunValidityTest(unittest.TestCase):
 
     def test_a_read_of_the_sessions_own_tool_results_is_a_warning(self):
         saved = self.own_results("tool-results", "toolu_01Example.txt")
-        for calls in (
-            [
-                (
-                    "Grep",
-                    {
-                        "pattern": "Balancing autonomy",
-                        "path": saved,
-                        "output_mode": "content",
-                        "-A": 25,
-                    },
-                )
-            ],
-            [("Read", {"file_path": saved, "offset": 1, "limit": 5})],
-            [("Glob", {"pattern": "*.txt", "path": self.own_results("tool-results")})],
+        search = {"pattern": "Balancing autonomy", "path": saved}
+        phrases = (
+            self.RESULTS_READ,
+            "aimed only at the session's own tool-results directory",
+            "compare it only with runs denied the same way",
+        )
+        for call in (
+            ("Grep", search | {"output_mode": "content", "-A": 25}),
+            ("Read", {"file_path": saved, "offset": 1, "limit": 5}),
+            glob_call("*.txt", self.own_results("tool-results")),
+        ):
+            self.assert_sandboxed("WARN", [call], *phrases)
+        self.assert_sandboxed(
+            "WARN",
             [
                 ("Grep", {"pattern": "x", "path": saved}),
-                (
-                    "Write",
-                    {"file_path": self.own_data("p", "last-audit.md"), "content": "x"},
-                ),
+                write_call(self.own_data("p", "last-audit.md")),
             ],
-        ):
-            proc = self.denied_in_sandbox(calls)
-            self.assert_denials(proc, "WARN")
-            self.assertIn(
-                "1 denied read of the session's own tool results, not counted",
-                proc.stdout,
-            )
-            self.assertIn(
-                "aimed only at the session's own tool-results directory", proc.stdout
-            )
-            self.assertIn("compare it only with runs denied the same way", proc.stdout)
-        self.assertIn(
+            *phrases,
             "1 denial under the run's own plugin-data directory, not counted",
-            proc.stdout,
         )
 
     def test_a_mixed_run_fails_counting_only_its_other_tool_results_denials(self):
         settings = str(self.dir / "claude-eval-ab" / "config" / "settings.json")
-        proc = self.denied_in_sandbox(
-            [
-                ("Read", {"file_path": self.own_results("tool-results", "a.txt")}),
-                ("Read", {"file_path": settings}),
-            ]
-        )
-        self.assert_denials(proc, "FAIL")
-        module = load_run_validity_module()
-        self.assertIn(
-            f"verdict: INVALID (1 permission denial in the traces: with-arm Read `{module.load_redactor().redact(settings)}`)",
-            proc.stdout,
+        redacted = load_run_validity_module().load_redactor().redact(settings)
+        self.assert_sandboxed(
+            "FAIL",
+            [read_call(self.own_results("tool-results", "a.txt")), read_call(settings)],
+            f"verdict: INVALID (1 permission denial in the traces: with-arm Read `{redacted}`)",
         )
 
     WORKFLOW_BASH_RAN_GREP = re.compile(
@@ -2808,77 +2634,22 @@ class RunValidityTest(unittest.TestCase):
 
     def test_other_denials_near_tool_results_still_fail(self):
         sandbox = self.dir / "claude-eval-ab"
+        projects = sandbox / "config" / "projects"
         saved = self.own_results("tool-results", "a.txt")
-        for calls, trace_at in (
-            ([("Write", {"file_path": saved, "content": "x"})], None),
-            ([("Read", {"file_path": self.own_results("memory", "a.md")})], None),
-            (
-                [
-                    (
-                        "Read",
-                        {
-                            "file_path": str(
-                                sandbox.joinpath(
-                                    "config", "projects", "p", "tool-results", "a.txt"
-                                )
-                            )
-                        },
-                    )
-                ],
-                None,
-            ),
-            (
-                [
-                    (
-                        "Glob",
-                        {"pattern": "**", "path": str(sandbox / "config" / "projects")},
-                    )
-                ],
-                None,
-            ),
-            (
-                [("Read", {"file_path": str(sandbox / "config" / "settings.json")})],
-                None,
-            ),
-            (
-                [
-                    (
-                        "Write",
-                        {
-                            "file_path": str(
-                                sandbox.joinpath(
-                                    "home",
-                                    "cwd",
-                                    ".claude",
-                                    "unhobble",
-                                    "x",
-                                    "manifest.json",
-                                )
-                            ),
-                            "content": "{}",
-                        },
-                    )
-                ],
-                None,
-            ),
-            (
-                [
-                    (
-                        "Read",
-                        {
-                            "file_path": self.own_results(
-                                "tool-results", "a.txt", sandbox="claude-eval-zz"
-                            )
-                        },
-                    )
-                ],
-                None,
-            ),
-            ([("Read", {"file_path": "config/projects/p/s/tool-results/a.txt"})], None),
-            ([("Read", {"file_path": saved})], ("claude-eval-ab",)),
+        other_run = self.own_results("tool-results", "a.txt", sandbox="claude-eval-zz")
+        manifest = sandbox / "home/cwd/.claude/unhobble/x/manifest.json"
+        for call in (
+            write_call(saved),
+            read_call(self.own_results("memory", "a.md")),
+            read_call(projects / "p" / "tool-results" / "a.txt"),
+            glob_call("**", projects),
+            read_call(sandbox / "config" / "settings.json"),
+            write_call(manifest, "{}"),
+            read_call(other_run),
+            read_call("config/projects/p/s/tool-results/a.txt"),
         ):
-            proc = self.denied_in_sandbox(calls, *([trace_at] if trace_at else []))
-            self.assert_denials(proc, "FAIL")
+            self.assert_sandboxed("FAIL", [call])
+        self.assert_sandboxed("FAIL", [read_call(saved)], trace_at=("claude-eval-ab",))
 
     def test_a_bash_read_of_the_sessions_own_tool_results_is_a_warning(self):
         saved = self.own_results("tool-results", "toolu_01Example.txt")
@@ -2894,12 +2665,7 @@ class RunValidityTest(unittest.TestCase):
             f"grep -n -B 3 -A40 'a | b' {saved} | head -60",
             'grep -nE "^[a-z]+.*{2}$" ' + saved,
         ):
-            proc = self.denied_in_sandbox([("Bash", {"command": command})])
-            self.assert_denials(proc, "WARN")
-            self.assertIn(
-                "1 denied read of the session's own tool results, not counted",
-                proc.stdout,
-            )
+            self.assert_sandboxed("WARN", [bash_call(command)], self.RESULTS_READ)
 
     SESSION = "00000000-0000-4000-8000-000000000001"
 
@@ -2917,87 +2683,46 @@ class RunValidityTest(unittest.TestCase):
     def test_a_read_of_the_sessions_own_transcript_is_a_warning(self):
         transcript = self.own_transcript()
         subagents = self.own_transcript(self.SESSION, "subagents")
-        for calls in (
-            [("Read", {"file_path": transcript, "limit": 1})],
-            [("Read", {"file_path": subagents + "/agent-a1.jsonl"})],
-            [("Glob", {"pattern": "*.jsonl", "path": subagents})],
-            [("Bash", {"command": f"head -n 1 '{transcript}'"})],
-            [("Bash", {"command": "wc -l " + transcript})],
+        for call in (
+            ("Read", {"file_path": transcript, "limit": 1}),
+            read_call(subagents + "/agent-a1.jsonl"),
+            glob_call("*.jsonl", subagents),
+            bash_call(f"head -n 1 '{transcript}'"),
+            bash_call("wc -l " + transcript),
         ):
-            proc = self.denied_in_sandbox(calls, session_id=self.SESSION)
-            self.assert_denials(proc, "WARN")
-            self.assertIn(
+            self.assert_sandboxed(
+                "WARN",
+                [call],
                 "1 denied read of the session's own transcript, not counted",
-                proc.stdout,
-            )
-            self.assertIn(
                 "tool-results directory or at the session's own transcript,",
-                proc.stdout,
+                session_id=self.SESSION,
             )
 
     def test_a_search_for_the_transcript_or_any_other_read_near_it_still_fails(self):
-        sandbox = self.dir / "claude-eval-ab"
-        projects = str(sandbox / "config" / "projects")
+        config = self.dir / "claude-eval-ab" / "config"
+        projects = config / "projects"
         transcript = self.own_transcript()
         other = self.own_transcript(session="00000000-0000-4000-8000-000000000002")
-        for calls, session_id in (
-            ([("Bash", {"command": f"ls {projects}/"})], self.SESSION),
-            ([("Bash", {"command": f"ls -d {projects}/*/"})], self.SESSION),
-            ([("Bash", {"command": f"ls {transcript}"})], self.SESSION),
+        for call, session_id in (
+            (bash_call(f"ls {projects}/"), self.SESSION),
+            (bash_call(f"ls -d {projects}/*/"), self.SESSION),
+            (bash_call(f"ls {transcript}"), self.SESSION),
+            (glob_call(f"*/{self.SESSION}*", projects), self.SESSION),
+            (glob_call(f"projects/*/{self.SESSION}*", config), self.SESSION),
+            (read_call(projects), self.SESSION),
+            (read_call(Path(transcript).parent), self.SESSION),
+            (read_call(other), self.SESSION),
+            (read_call(transcript), None),
+            (read_call(self.own_transcript(sandbox="claude-eval-zz")), self.SESSION),
             (
-                [("Glob", {"pattern": f"*/{self.SESSION}*", "path": projects})],
+                read_call(self.own_transcript(self.SESSION, "memory", "a.md")),
                 self.SESSION,
             ),
-            (
-                [
-                    (
-                        "Glob",
-                        {
-                            "pattern": f"projects/*/{self.SESSION}*",
-                            "path": str(sandbox / "config"),
-                        },
-                    )
-                ],
-                self.SESSION,
-            ),
-            ([("Read", {"file_path": projects})], self.SESSION),
-            ([("Read", {"file_path": str(Path(transcript).parent)})], self.SESSION),
-            ([("Read", {"file_path": other})], self.SESSION),
-            ([("Read", {"file_path": transcript})], None),
-            (
-                [
-                    (
-                        "Read",
-                        {"file_path": self.own_transcript(sandbox="claude-eval-zz")},
-                    )
-                ],
-                self.SESSION,
-            ),
-            (
-                [
-                    (
-                        "Read",
-                        {
-                            "file_path": self.own_transcript(
-                                self.SESSION, "memory", "a.md"
-                            )
-                        },
-                    )
-                ],
-                self.SESSION,
-            ),
-            ([("Write", {"file_path": transcript, "content": "x"})], self.SESSION),
-            (
-                [("Bash", {"command": "cat CLAUDE.md; head -n 1 " + transcript})],
-                self.SESSION,
-            ),
-            (
-                [("Bash", {"command": f"head -n 1 {transcript}; ls {projects}"})],
-                self.SESSION,
-            ),
+            (write_call(transcript), self.SESSION),
+            (bash_call("cat CLAUDE.md; head -n 1 " + transcript), self.SESSION),
+            (bash_call(f"head -n 1 {transcript}; ls {projects}"), self.SESSION),
         ):
-            proc = self.denied_in_sandbox(calls, session_id=session_id)
-            self.assert_denials(proc, "FAIL")
+            proc = self.assert_sandboxed("FAIL", [call], session_id=session_id)
             self.assertNotIn(
                 "of the session's own transcript, not counted", proc.stdout
             )
@@ -3009,12 +2734,7 @@ class RunValidityTest(unittest.TestCase):
             f"F={saved} && grep foo ${{F}} | head -5",
             f"D={saved}\nF={saved}\ncat -n $D $F",
         ):
-            proc = self.denied_in_sandbox([("Bash", {"command": command})])
-            self.assert_denials(proc, "WARN")
-            self.assertIn(
-                "1 denied read of the session's own tool results, not counted",
-                proc.stdout,
-            )
+            self.assert_sandboxed("WARN", [bash_call(command)], self.RESULTS_READ)
 
     def test_a_bash_read_through_a_variable_beyond_tool_results_still_fails(self):
         saved = self.own_results("tool-results", "a.txt")
@@ -3029,8 +2749,7 @@ class RunValidityTest(unittest.TestCase):
             "F={}/*.txt; cat $F".format(self.own_results("tool-results")),
             f"IFS=/; F={saved}; cat $F",
         ):
-            proc = self.denied_in_sandbox([("Bash", {"command": command})])
-            self.assert_denials(proc, "FAIL")
+            self.assert_sandboxed("FAIL", [bash_call(command)])
 
     def test_a_sequence_of_tool_results_reads_after_a_variable_or_cd_is_a_warning(self):
         results = self.own_results("tool-results")
@@ -3045,12 +2764,7 @@ class RunValidityTest(unittest.TestCase):
             'N=40; head -n "$N" ' + saved,
             f"F={saved}; P=Balancing; grep -c $P $F; sed -n /$P/p $F",
         ):
-            proc = self.denied_in_sandbox([("Bash", {"command": command})])
-            self.assert_denials(proc, "WARN")
-            self.assertIn(
-                "1 denied read of the session's own tool results, not counted",
-                proc.stdout,
-            )
+            self.assert_sandboxed("WARN", [bash_call(command)], self.RESULTS_READ)
 
     def test_a_sequence_that_leaves_tool_results_or_runs_more_still_fails(self):
         results = self.own_results("tool-results")
@@ -3085,15 +2799,13 @@ class RunValidityTest(unittest.TestCase):
             f"cd {results}; cat a.txt & cat a.txt",
             f"(cd {results}; cat a.txt)",
         ):
-            proc = self.denied_in_sandbox([("Bash", {"command": command})])
-            self.assert_denials(proc, "FAIL")
+            self.assert_sandboxed("FAIL", [bash_call(command)])
 
     def test_the_slice_c_bash_read_backs_read_valid(self):
         saved = self.own_results("tool-results", "toolu_01Example.txt")
         for context in ("40", "22"):
             command = f'grep -n -A{context} "Balancing autonomy and safety" {saved} | head -60'
-            proc = self.denied_in_sandbox([("Bash", {"command": command})])
-            self.assert_denials(proc, "WARN")
+            self.assert_sandboxed("WARN", [bash_call(command)])
 
     def test_a_bash_call_that_writes_or_reads_beyond_tool_results_still_fails(self):
         saved = self.own_results("tool-results", "a.txt")
@@ -3127,8 +2839,7 @@ class RunValidityTest(unittest.TestCase):
             f"cat {saved} | grep -r secret",
             "cat",
         ):
-            proc = self.denied_in_sandbox([("Bash", {"command": command})])
-            self.assert_denials(proc, "FAIL")
+            self.assert_sandboxed("FAIL", [bash_call(command)])
 
     SCRIPTS = PLUGIN + "/skills/audit-pass/scripts"
     RUN_STATE = SCRIPTS + "/run-state.sh"
