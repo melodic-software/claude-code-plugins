@@ -113,6 +113,7 @@ mkdir -p "$TEST_TMPDIR/r2/bin"
 echo b >"$TEST_TMPDIR/r2/bin/x"
 apply_manifest wrongtier 'build\t1\tbin\n'
 assert_contains "wrong-tier entry rejected" "$out" "Rejected (wrong tier): bin"
+assert_exit "wrong-tier apply exits non-zero" 1 "$rc"
 assert_file_exists "wrong-tier target preserved" "$TEST_TMPDIR/r2/bin/x"
 
 mkdir -p "$TEST_TMPDIR/r2/.git/objects/__pycache__"

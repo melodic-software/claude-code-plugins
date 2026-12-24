@@ -9,6 +9,10 @@ SKILLS=(audit apply sync setup)
 
 expected_granted() {
   case "$1" in
+    audit) echo "audit-fleet.sh" ;;
+    apply) echo "apply-plan.sh" ;;
+    sync) echo "sync-fleet.sh" ;;
+    setup) echo "setup-config.sh" ;;
     *) echo "" ;;
   esac
 }

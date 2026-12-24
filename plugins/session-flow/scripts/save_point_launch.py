@@ -11,7 +11,7 @@ from pathlib import Path
 
 import plugin_paths
 from save_point_chain import _git_toplevel
-from save_point_doc import Doc, _die
+from save_point_doc import Doc, RefusedError
 from save_point_rails import _rail_regions
 from save_point_schema import (
     COPY_LINE,
@@ -200,7 +200,7 @@ def _relay_launch_command(
 def cmd_launch(args: argparse.Namespace) -> int:
     prompt = Path(args.file)
     if not prompt.is_file():
-        return _die(1, f"launch prompt file does not exist: {prompt}")
+        raise RefusedError(1, f"launch prompt file does not exist: {prompt}")
     try:
         if getattr(args, "relay", False):
             goal_condition = _goal_condition(
@@ -223,7 +223,7 @@ def cmd_launch(args: argparse.Namespace) -> int:
                 )
             )
     except ValueError as exc:
-        return _die(1, str(exc))
+        raise RefusedError(1, str(exc)) from exc
     return 0
 
 

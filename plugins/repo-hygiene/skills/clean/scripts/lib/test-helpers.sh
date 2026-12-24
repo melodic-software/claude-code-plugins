@@ -89,7 +89,7 @@ assert_file_exists() {
 }
 
 assert_file_absent() {
-  if [[ ! -f "$2" ]]; then
+  if [[ ! -e "$2" && ! -L "$2" ]]; then
     pass "$1"
   else
     _fail_with "$1" "expected absent, found $2"

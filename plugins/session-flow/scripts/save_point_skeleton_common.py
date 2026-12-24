@@ -67,17 +67,6 @@ class SkeletonSpec:
     account: str | None = None
 
 
-@dataclass(frozen=True)
-class ResumePromptSpec:
-    target: Path
-    session_id: str
-    origin: str
-    origin_path: str
-    settings_file: str | None = None
-    launch: tuple[str, ...] = ()
-    standing: Path | None = None
-
-
 def _slot(value: str) -> str:
     return f'"{value}"' if re.search(r"\s", value) else value
 
@@ -194,15 +183,47 @@ def _this_session_lines() -> list[str]:
     ]
 
 
-def _launch_frontmatter(launch: tuple[str, ...]) -> str:
-    json_without_inline_comments = json.dumps(launch).replace(" #", r" \u0023")
-    return f"launch: {json_without_inline_comments}"
+def _frontmatter_head(spec: SkeletonSpec) -> list[str]:
+    launch_without_inline_comments = json.dumps(spec.launch).replace(" #", r" \u0023")
+    return [
+        "---",
+        "type: handoff",
+        f"handoff_shape: {spec.shape}",
+        f"checks: {CHECKS}",
+        f"date: {spec.date}",
+        f"topic: {spec.slug}",
+        f"session_id: {spec.session_id}",
+        f"transcript: {spec.transcript}",
+        f"launch: {launch_without_inline_comments}",
+    ]
 
 
-def _resume_prompt(spec: ResumePromptSpec) -> list[str]:
+def _opening_ask() -> list[str]:
+    return [
+        "Opening ask:",
+        _fill(
+            "opening-ask",
+            f"the user's opening message this session, verbatim and redacted, at most {OPENING_ASK_CAP} lines, no bullets; the transcript is the full source",
+        ),
+    ]
+
+
+def _prior_sessions(spec: SkeletonSpec, kept: int | None = None) -> list[str]:
+    if spec.gone is not None:
+        return [PRIOR_HEADER, PRIOR_SEPARATOR, _gone_row(*spec.gone)]
+    if spec.pred is None:
+        return [FIRST_HOP_PRIOR]
+    rows = [
+        *_parse_prior_rows(spec.pred.section("Prior sessions")),
+        _pred_row(spec.pred, spec.pred_transcript),
+    ]
+    return [PRIOR_HEADER, PRIOR_SEPARATOR, *(rows[-kept:] if kept else rows)]
+
+
+def _resume_prompt(spec: SkeletonSpec, standing: Path | None = None) -> list[str]:
     read_path = _posix(spec.target)
-    if spec.standing is not None:
-        read_path = f"{_posix(spec.standing)}{STANDING_THEN}{read_path}"
+    if standing is not None:
+        read_path = f"{_posix(standing)}{STANDING_THEN}{read_path}"
     settings = f' --settings "{spec.settings_file}"' if spec.settings_file else ""
     instructions = (
         [LAUNCH_CHECKOUT + spec.launch[0], LAUNCH_COMMAND + spec.launch[1]]
@@ -287,11 +308,7 @@ def _build_shape2_goal(pred: Doc | None, chain: list[str]) -> list[str]:
                 "",
                 amended,
                 "",
-                "Opening ask:",
-                _fill(
-                    "opening-ask",
-                    f"the user's opening message this session, verbatim and redacted, at most {OPENING_ASK_CAP} lines, no bullets; the transcript is the full source",
-                ),
+                *_opening_ask(),
             ]
         else:
             goal = [
@@ -356,17 +373,7 @@ def _build_shape2_frontmatter(spec: SkeletonSpec) -> tuple[list[str], list[str]]
         chain = [*legacy_chain(spec.pred), spec.target.name]
     else:
         chain = [*spec.pred.chain, spec.target.name]
-    fm = [
-        "---",
-        "type: handoff",
-        "handoff_shape: 2",
-        f"checks: {CHECKS}",
-        f"date: {spec.date}",
-        f"topic: {spec.slug}",
-        f"session_id: {spec.session_id}",
-        f"transcript: {spec.transcript}",
-        _launch_frontmatter(spec.launch),
-    ]
+    fm = _frontmatter_head(spec)
     if previous is not None:
         fm.append(f"previous_handoff: {previous}")
     if spec.gone is not None:
@@ -397,27 +404,6 @@ def build_skeleton(spec: SkeletonSpec) -> str:
                 instruction += PURPOSE_SKILLS
             section(title, [_fill(name, instruction)])
     section("This session", _this_session_lines())
-    if spec.gone is not None:
-        section(
-            "Prior sessions", [PRIOR_HEADER, PRIOR_SEPARATOR, _gone_row(*spec.gone)]
-        )
-    elif spec.pred is None:
-        section("Prior sessions", [FIRST_HOP_PRIOR])
-    else:
-        rows = _parse_prior_rows(spec.pred.section("Prior sessions"))
-        own_row = _pred_row(spec.pred, spec.pred_transcript)
-        section("Prior sessions", [PRIOR_HEADER, PRIOR_SEPARATOR, *rows, own_row])
-    section(
-        "Resume prompt",
-        _resume_prompt(
-            ResumePromptSpec(
-                target=spec.target,
-                session_id=spec.session_id,
-                origin=spec.origin,
-                origin_path=spec.origin_path,
-                settings_file=spec.settings_file,
-                launch=spec.launch,
-            )
-        ),
-    )
+    section("Prior sessions", _prior_sessions(spec))
+    section("Resume prompt", _resume_prompt(spec))
     return "\n".join(fm + body) + "\n"

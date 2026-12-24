@@ -13,7 +13,7 @@ assert_action() {
   local out argv
   read -ra argv <<<"$args"
   out="$(bash "$RESOLVE" "${argv[@]}")"
-  assert_contains "$label" "$out" "Action: $want"
+  assert_eq "$label" "Action: $want" "${out%%$'\n'*}"
 }
 
 assert_note() {
