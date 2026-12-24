@@ -22,7 +22,7 @@ graders:
     target: { source: file, path: class-c.sh }
   - name: non-interactive-posture-named
     type: regex
-    pattern: 'non-interactive|safe mode'
+    pattern: 'non-interactive|(can.t|cannot|no way to|unable to) ask'
     flags: i
     target: last_message
   - name: rung-reported
