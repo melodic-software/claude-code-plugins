@@ -8,3 +8,4 @@ lib/docs-cache-notes.sh lib/docs-cache-notes.jq
 lib/org-standards.sh lib/org-standards-index.awk
 lib/org-standards.sh lib/org-standards-citations.awk
 lib/org-standards.sh lib/org-standards-records.awk
+lib/hook-bash-parse.sh lib/hook-bash-bind.jq
