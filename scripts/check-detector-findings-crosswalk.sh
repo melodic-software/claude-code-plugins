@@ -4,7 +4,6 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 default_doc=docs/contracts/detector-findings/README.md
-[[ -f "$default_doc" ]] || default_doc=docs/conventions/detector-findings/README.md
 doc="${CROSSWALK_DOC:-$default_doc}"
 header='| Rule id | What fires it | The test the disposition is argued from | Tier or disposition | Auto-applicable |'
 

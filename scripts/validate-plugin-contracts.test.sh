@@ -190,20 +190,6 @@ else
 fi
 
 reset_fixture
-write_registry alpha
-mkdir -p "$TMP/docs/conventions/config-cascade"
-printf '# Consumer config cascade (moved)\n\nThis contract now lives at docs/contracts/config-cascade/.\n' \
-  >"$TMP/docs/conventions/config-cascade/README.md"
-make_plugin alpha alpha_api_key
-carve_out_body | write_setup_skill alpha '[check]'
-out="$(run_fixture)"
-if has_fail_line "$OWNS_TRACKED_CONFIG" && ! grep -q 'must carry an "## Implementers" section' <<<"$out"; then
-  ok "the registry is read from docs/contracts/, not the stub left at docs/conventions/"
-else
-  fail "the moved registry should be read, not the stub: $out"
-fi
-
-reset_fixture
 make_plugin alpha alpha_api_key
 write_setup_skill alpha '[check]' <<'BODY'
 ## Purpose

@@ -28,7 +28,6 @@ check_envelope() {
   if [[ -z "$schema" ]]; then
     root="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel 2>/dev/null)" || root=""
     schema="$root/docs/contracts/hook-telemetry/envelope.schema.json"
-    [[ -s "$schema" ]] || schema="$root/docs/conventions/hook-telemetry/envelope.schema.json"
   fi
   if [[ ! -s "$schema" ]]; then
     echo "check_envelope: schema not found or empty: $schema" >&2

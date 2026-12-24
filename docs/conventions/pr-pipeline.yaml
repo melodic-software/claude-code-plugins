@@ -301,10 +301,10 @@ merge:
         class: trust
       - glob: "automation.json"
         class: trust
-      - glob: "docs/conventions/instruction-exception-register/**"
+      - glob: "docs/contracts/instruction-exception-register/**"
         class: gate
         author-lift: false
-      - glob: "docs/conventions/untrusted-content/**"
+      - glob: "docs/contracts/untrusted-content/**"
         class: gate
         author-lift: false
       - glob: "docs/standards/**"

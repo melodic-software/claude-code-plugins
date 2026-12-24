@@ -12,7 +12,7 @@ SCRIPT="$SELF_DIR/check-standards-contract-bump.sh"
 
 f=""
 
-CANONICAL="" CHANGELOG="" SCHEMA=""
+CANONICAL="" SCHEMA=""
 
 canonical_v1() {
   printf -- '---\nstandards-contract: 1.0.0\n---\n\n# Standards Convention\n\ncontract body v1\n'
@@ -22,12 +22,6 @@ canonical_v1_edited() {
 }
 canonical_v1_1() {
   printf -- '---\nstandards-contract: 1.1.0\n---\n\n# Standards Convention\n\ncontract body v1.1\n'
-}
-changelog_v1() {
-  printf -- '# Changelog\n\n## 1.0.0 — 2026-07-17\n\n- initial\n'
-}
-changelog_v1_1() {
-  printf -- '# Changelog\n\n## 1.1.0 — 2026-07-18\n\n- additive\n\n## 1.0.0 — 2026-07-17\n\n- initial\n'
 }
 
 new_fixture() {
@@ -49,7 +43,6 @@ base_fixture() {
   new_fixture "$1" || return 1
   dir="${!1}"
   canonical_v1 >"$dir/$CANONICAL"
-  changelog_v1 >"$dir/$CHANGELOG"
   : >"$dir/scripts/shared-copies.txt"
   carrying_plugin "$dir" planning 0.1.0
   carrying_plugin "$dir" review 0.1.0
@@ -109,14 +102,13 @@ run_cases() {
   base_fixture f
   base="$(git_fixture "$f")"
   canonical_v1_1 >"$f/$CANONICAL"
-  changelog_v1_1 >"$f/$CHANGELOG"
   regen "$f"
   bump "$f" planning 0.2.0
   bump "$f" review 0.2.0
   if out="$(run_gate "$f" "$base" 2>&1)"; then
     ok "the gate passes on a fully-bumped contract change"
   else
-    fail "the gate should pass when frontmatter, changelog, and manifests all moved, got: $out"
+    fail "the gate should pass when frontmatter and manifests all moved, got: $out"
   fi
 
   printf 'planning\n' >"$f/scripts/fragment-plugins.txt"
@@ -155,7 +147,6 @@ run_cases() {
   base_fixture f
   base="$(git_fixture "$f")"
   canonical_v1_1 >"$f/$CANONICAL"
-  changelog_v1_1 >"$f/$CHANGELOG"
   regen "$f"
   bump "$f" planning 0.2.0
   if out="$(run_gate "$f" "$base" 2>&1)"; then
@@ -175,7 +166,6 @@ run_cases() {
   base_fixture f
   base="$(git_fixture "$f")"
   canonical_v1_edited >"$f/$CANONICAL"
-  changelog_v1_1 >"$f/$CHANGELOG"
   regen "$f"
   bump "$f" planning 0.2.0
   bump "$f" review 0.2.0
@@ -190,30 +180,14 @@ run_cases() {
 
   base_fixture f
   base="$(git_fixture "$f")"
-  canonical_v1_1 >"$f/$CANONICAL"
-  regen "$f"
-  bump "$f" planning 0.2.0
-  bump "$f" review 0.2.0
-  if out="$(run_gate "$f" "$base" 2>&1)"; then
-    fail "the gate should fail when the changelog gained no new heading, got success: $out"
-  elif [[ "$out" == *"STALE CHANGELOG"* ]]; then
-    ok "the gate fails a heading-less changelog with STALE CHANGELOG"
-  else
-    fail "expected STALE CHANGELOG in output, got: $out"
-  fi
-  rm -rf "$f"
-
-  base_fixture f
-  base="$(git_fixture "$f")"
   canonical_v1_edited >"$f/$CANONICAL"
-  printf -- '# Changelog\n' >"$f/$CHANGELOG"
   regen "$f"
   if out="$(run_gate "$f" "$base" 2>&1)"; then
     fail "the gate should fail when every bump is missing, got success: $out"
-  elif [[ "$out" == *"STALE CONTRACT VERSION"* && "$out" == *"STALE CHANGELOG"* && "$out" == *"STALE VERSION"* ]]; then
-    ok "the gate reports all three stale conditions before exiting"
+  elif [[ "$out" == *"STALE CONTRACT VERSION"* && "$out" == *"STALE VERSION"* ]]; then
+    ok "the gate reports both stale conditions before exiting"
   else
-    fail "expected all three STALE messages in one run, got: $out"
+    fail "expected both STALE messages in one run, got: $out"
   fi
   rm -rf "$f"
 
@@ -232,13 +206,11 @@ run_cases() {
 
   new_fixture f
   canonical_v1 >"$f/$CANONICAL"
-  changelog_v1 >"$f/$CHANGELOG"
   : >"$f/scripts/shared-copies.txt"
   carrying_plugin "$f" planning 0.1.0
   regen "$f"
   base="$(git_fixture "$f")"
   canonical_v1_1 >"$f/$CANONICAL"
-  changelog_v1_1 >"$f/$CHANGELOG"
   carrying_plugin "$f" review 0.1.0
   regen "$f"
   bump "$f" planning 0.2.0
@@ -250,11 +222,9 @@ run_cases() {
   rm -rf "$f"
 }
 
-for home in docs/conventions/standards docs/contracts/standards; do
-  CANONICAL="$home/README.md"
-  CHANGELOG="$home/CHANGELOG.md"
-  SCHEMA="$home/standards.schema.json"
-  run_cases
-done
+home="docs/contracts/standards"
+CANONICAL="$home/README.md"
+SCHEMA="$home/standards.schema.json"
+run_cases
 
 test_harness::report

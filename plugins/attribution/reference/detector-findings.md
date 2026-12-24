@@ -797,7 +797,7 @@ which is the moment its remedies reach a relay and the Boundary stops holding th
 
 ## Versioning
 
-This contract is versioned in [`CHANGELOG.md`](../../../docs/contracts/detector-findings/CHANGELOG.md). Changing a producer-owned field's rule,
+This contract's version history lives in git history. Changing a producer-owned field's rule,
 the coexistence obligations, or an enforceability verdict is a major bump; additive guidance or a new
 adopter row is a minor bump; docs-only clarification is a patch.
 

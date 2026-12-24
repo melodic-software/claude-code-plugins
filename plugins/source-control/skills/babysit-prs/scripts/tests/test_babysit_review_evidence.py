@@ -580,8 +580,6 @@ class LaneSourceTests(Base):
             "docs/review/cost-claims.md",
             "docs/contracts/instruction-exception-register/README.md",
             "docs/contracts/untrusted-content/README.md",
-            "docs/conventions/instruction-exception-register/README.md",
-            "docs/conventions/untrusted-content/README.md",
             ".claude-lane/pr-context.md",
             ".github/workflows/other.yml",
             ".github/workflows/pr-review-hosted.yml.bak",
