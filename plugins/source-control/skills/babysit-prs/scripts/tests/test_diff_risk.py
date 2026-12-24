@@ -1429,7 +1429,6 @@ class PersonReasonsTests(unittest.TestCase):
             "trust-gate:trusted-actors",
             "cost-review-required",
             "files-capped",
-            "limit-unreadable",
         )
         lane = (
             "evidence-unbound:claude-review",

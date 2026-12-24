@@ -36,10 +36,13 @@ class SizeLimitTests(unittest.TestCase):
                     self.assertIn("docs/conventions/pr-pipeline.yaml", reason.detail)
                     self.assertIn("on the default branch", reason.detail)
 
-    def test_the_comment_for_an_unreadable_limit_asks_for_a_person(self) -> None:
-        body = risk_comment_body(_score(max_changed_lines=10**10), "abc")
-        self.assertIn("This pull request waits for one.", body)
-        self.assertNotIn("The lanes clear", body)
+    def test_the_comment_says_that_no_lane_clears_an_unreadable_limit(self) -> None:
+        result = _score(max_changed_lines=10**10)
+        self.assertEqual(diff_risk.person_reasons(result.reasons), [])
+        body = risk_comment_body(result, "abc")
+        self.assertIn("No lane clears `limit-unreadable`", body)
+        self.assertIn("in a separate pull request", body)
+        self.assertNotIn("The lanes clear its holding reasons", body)
 
     def test_a_required_line_limit_that_is_not_set_holds(self) -> None:
         result = _score(max_changed_lines=None)
