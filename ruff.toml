@@ -45,6 +45,8 @@ ignore = [
   "E501",
 ]
 
+external = ["S603"]
+
 [lint.mccabe]
 max-complexity = 12
 
@@ -52,10 +54,11 @@ max-complexity = 12
 max-args = 5
 
 [lint.per-file-ignores]
-# pytest asserts with plain `assert`, which S101 flags:
+# false-positive: pytest asserts with plain `assert`, and tests start programs with their own fixed arguments:
 # https://docs.astral.sh/ruff/rules/assert/
-"**/tests/**" = ["S101"]
-"**/test_*.py" = ["S101"]
+# https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
+"**/tests/**" = ["S101", "S603"]
+"**/test_*.py" = ["S101", "S603"]
 
 [lint.flake8-tidy-imports]
 ban-relative-imports = "all"
