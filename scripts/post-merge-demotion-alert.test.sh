@@ -188,7 +188,6 @@ case "$endpoint" in
     jq -n --arg s "${STUB_ON_MAIN:-ahead}" '{status: $s}' >"$fixture"
     ;;
   */compare/"$STUB_RUN_SHA"...*)
-    # (default ahead), or fail.
     [[ "${STUB_ANCESTRY:-ahead}" != fail ]] || exit 1
     fixture="$STUB_DIR/ancestry.json"
     jq -n --arg s "${STUB_ANCESTRY:-ahead}" '{status: $s}' >"$fixture"

@@ -13,6 +13,8 @@ export const SIGNALS = Object.freeze({
 
 const MAX_RESET = 999_999_999_999;
 
+// mergeGroup plus the run's work must fit the merge queue's check_response_timeout_minutes, 30:
+// https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch
 export const WAIT_BUDGET_SECONDS = Object.freeze({ step: 60, ciStatusReads: 765, rerunCiStatus: 600, rerunCiStatusRate: 720, workResolveIssue: 1200, mergeGroup: 600 });
 
 export const SERVER_RETRY_BUDGET_MS = WAIT_BUDGET_SECONDS.step * 1000;
@@ -59,7 +61,7 @@ function readDefaults(path) {
   return defaults;
 }
 
-export function apiLimitsOrBuiltIn({ resolvedPath = process.env.RESOLVED_CONFIG, defaultsPath = DEFAULTS, log = (line) => console.log(line) } = {}) {
+export function apiLimitsOrBuiltIn({ resolvedPath = process.env.RESOLVED_CONFIG, defaultsPath = DEFAULTS, log = (line) => process.stdout.write(`${line}\n`) } = {}) {
   try {
     return apiLimits({ resolvedPath, defaultsPath });
   } catch (error) {
@@ -501,7 +503,7 @@ function serverHeld(causes, stops, pools, at) {
 export function createRateLimitLatch(options = {}) {
   const {
     now = () => Date.now(),
-    log = (line) => console.log(line),
+    log = (line) => process.stdout.write(`${line}\n`),
     fail = failProcess,
     limits = () => apiLimitsOrBuiltIn({ log }),
     stopFile = STOP_FILE,

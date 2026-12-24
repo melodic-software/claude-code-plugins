@@ -122,7 +122,9 @@ export const LANE_WORKFLOWS = [
 ];
 export const OUTCOME_CALL_BUDGET = 1000;
 const OUTCOME_FIRST_DAYS = 30;
+// https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow
 const LISTED_RUNS_CAP = 1000;
+// https://docs.github.com/en/actions/reference/limits
 const MIN_WINDOW = 1000;
 export const LANE_STEP = /^(Record|Report) .*\b(leg|outcome)\b/;
 const ranLaneStep = (step) => LANE_STEP.test(step?.name ?? "") && step.conclusion !== "skipped";

@@ -64,7 +64,9 @@ def main(argv: list[str], path: pathlib.Path = CONFIG) -> int:
     if value == str(computed):
         return 0
     print(
-        f"merge.max-in-flight is {value}; merge.in-flight-sizing computes {computed}",
+        f"{path}: merge.max-in-flight is {value}, but merge.in-flight-sizing computes "
+        f"{computed}. Set merge.max-in-flight to {computed}. Changing a sizing input "
+        "only to match the old value is not a fix.",
         file=sys.stderr,
     )
     return 1

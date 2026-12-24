@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Generate the gather-block rule text in every skill that carries its markers.
 
-Exit codes: 0 up to date or rewritten; 1 stale under `--check`, or a skill without markers;
-2 no block.md, malformed or no markers, an unreadable file, or wrong arguments.
+Exit codes: 0 up to date or rewritten; 1 stale under `--check`, or a skill with the gather heading
+and no markers; 2 no block.md, malformed markers, no skill with markers, an unreadable file, or
+wrong arguments.
 """
 
 from __future__ import annotations

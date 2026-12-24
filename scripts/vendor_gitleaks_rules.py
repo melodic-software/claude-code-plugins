@@ -145,7 +145,8 @@ def write_atomic(path: Path, text: str) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument(
-        "source", help="path or https URL of gitleaks config/gitleaks.toml"
+        "source",
+        help="path, or https://raw.githubusercontent.com/gitleaks/gitleaks/<tag>/config/gitleaks.toml",
     )
     parser.add_argument(
         "--source-version",

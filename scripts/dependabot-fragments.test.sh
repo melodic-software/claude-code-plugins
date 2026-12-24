@@ -137,7 +137,7 @@ for entry in "${dirs[@]}"; do
       rel="$dir/${file##*/}" hit=""
       checked=$((checked + 1))
       for pattern in "${patterns[@]}"; do
-        # shellcheck disable=SC2053  # the pattern is a glob on purpose
+        # shellcheck disable=SC2053  # false-positive: the pattern is a glob on purpose
         [[ "$rel" == $pattern ]] && hit=1 && break
       done
       [[ -n "$hit" ]] || missed+=" $rel"

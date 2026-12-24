@@ -35,6 +35,8 @@ export function retryServerErrors(fetchImpl, options = {}) {
   });
 }
 
+// A 304 replays the kept file as GitHub's answer. Name a directory under RUNNER_TEMP, and only on steps that run before any step that runs pull request or model code.
+// https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests
 export function readStore(dir = "") {
   const kept = new Map();
   const file = (key) => join(dir, `${key}.json`);
@@ -85,7 +87,9 @@ function conditionalReadKey(url, init) {
 
 function replayNotModified(kept, response) {
   const headers = new Headers(kept.headers);
-  response.headers?.forEach?.((value, name) => name.startsWith("x-ratelimit-") && headers.set(name, value));
+  response.headers?.forEach?.((value, name) => {
+    if (name.startsWith("x-ratelimit-")) headers.set(name, value);
+  });
   return new Response(kept.body, { status: 200, headers });
 }
 
@@ -208,7 +212,7 @@ export async function commitPulls({
   sha,
   readRest,
   readGraphQL,
-  log = (line) => console.log(line),
+  log = (line) => process.stdout.write(`${line}\n`),
   timeoutMs = ATTEMPT_TIMEOUT_MS,
 }) {
   try {
