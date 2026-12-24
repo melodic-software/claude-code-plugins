@@ -9,7 +9,11 @@ import { tempDir } from "#lib/test-tmp.mjs";
 import { main, planProbes } from "./prerequisites-fleet.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const checker = path.join(here, "..", "lib", "prerequisites.mjs");
+const lib = path.join(here, "..", "lib");
+const checkerFiles = ["prerequisites.mjs", "prerequisites-manifest.mjs"];
+const copyChecker = (root) => {
+  for (const file of checkerFiles) copyFileSync(path.join(lib, file), path.join(root, "lib", file));
+};
 const posix = process.platform !== "win32";
 
 function fleet({ plugins, enabled, pluginConfigs = {} }) {
@@ -20,7 +24,7 @@ function fleet({ plugins, enabled, pluginConfigs = {} }) {
     const root = rootOf(p.name);
     mkdirSync(path.join(root, ".claude-plugin"), { recursive: true });
     mkdirSync(path.join(root, "lib"));
-    copyFileSync(checker, path.join(root, "lib", "prerequisites.mjs"));
+    copyChecker(root);
     writeFileSync(
       path.join(root, ".claude-plugin", "plugin.json"),
       JSON.stringify({ name: p.name, userConfig: p.userConfig ?? {} }),
@@ -137,7 +141,7 @@ describe("prerequisites-fleet", { skip: !posix && "the claude stub is a POSIX sh
     const current = f.rootOf("alpha");
     const other = f.rootOf("alpha", "0.9.0");
     mkdirSync(path.join(other, "lib"), { recursive: true });
-    copyFileSync(checker, path.join(other, "lib", "prerequisites.mjs"));
+    copyChecker(other);
     writeFileSync(path.join(other, "prerequisites.json"), JSON.stringify({ requires: [] }));
     const projA = tempDir("prereq-fleet-a-");
     const projB = tempDir("prereq-fleet-b-");

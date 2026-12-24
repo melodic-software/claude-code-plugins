@@ -387,7 +387,7 @@ if ((! staged)) && [[ -f "$ROOT/scripts/sync-shared-copies.sh" && -f "$ROOT/scri
       if (NF >= 2 && (changed[$1] || changed[$2])) { found = 1; exit 0 }
     }
     END { exit(found ? 0 : 1) }
-  ' <(printf '%s\n' "${all_paths[@]}") "$ROOT/scripts/shared-copies.txt"; then
+  ' <(printf '%s\n' "${all_paths[@]}") <(cat "$ROOT/scripts/shared-copies.txt" "$ROOT/scripts/shared-copy-parts.txt" 2>/dev/null); then
     need_shared_copies_bump=1
   fi
 fi
