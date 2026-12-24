@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2030,SC2031 # false-positive: each case runs in its own subshell so that its environment stays local
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
