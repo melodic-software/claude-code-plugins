@@ -491,7 +491,7 @@ class SelectCasesNoRunTest(unittest.TestCase):
         old = deleted.splitlines()
         start = next(i for i in range(len(lines)) if lines[i : i + len(old)] == old) + 1
         style = no_run_text.comment_style("plugins/alpha/skills/one/" + name, text)
-        return no_run_text._hunk_is_no_run(old, [], style, start)
+        return no_run_text.hunk_is_no_run(old, [], style, start)
 
     def test_comment_shaped_line_in_a_heredoc_is_content(self):
         text = "cat > status.md <<'MD'\n# Project status\nMD\n"
