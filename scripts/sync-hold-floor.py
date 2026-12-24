@@ -82,6 +82,26 @@ def undelivered_workflows() -> list[str]:
     ]
 
 
+WEAKEST_CLASS_FIRST = ("enforcement", "gate", "trust")
+
+
+def holds_as(kind: str, other: str) -> bool:
+    return WEAKEST_CLASS_FIRST.index(other) >= WEAKEST_CLASS_FIRST.index(kind)
+
+
+def is_repository_path(glob: str) -> bool:
+    return not {"", ".", ".."} & set(glob.split("/"))
+
+
+def misspelled_row(glob: str, kind: str) -> str:
+    return (
+        f"row {glob} (class {kind}) is not written as a path from the repository root, so the merge check can "
+        "miss the files it means. Fix: write the path as git ls-files prints it, with no slash at either end and "
+        "no empty, . or .. part; a folder ends in /**. Not a fix: deletion of the row, because the files it means "
+        "then have no hold."
+    )
+
+
 def dead_row(glob: str, kind: str) -> str:
     return (
         f"row {glob} (class {kind}) names a file that does not exist. Fix: if the file moved, or a bundle now "
@@ -92,26 +112,33 @@ def dead_row(glob: str, kind: str) -> str:
 
 def unheld_source(glob: str, kind: str, copy: str, source: str) -> str:
     return (
-        f"row {glob} (class {kind}) holds {copy}, but that file is bundled from {source}, which no row holds. "
-        f"Fix: add a row for {source} with class {kind}, and delete this row if it names only the bundled file. "
-        "Not a fix: deletion of this row alone, or a tracked copy of the bundled file, because a change to "
-        f"{source} stays unheld."
+        f"row {glob} (class {kind}) holds {copy}, but that file is bundled from {source}, which no row holds "
+        f"with class {kind} or a stronger one ({' < '.join(WEAKEST_CLASS_FIRST)}). Fix: add a row for {source} "
+        f"with class {kind}, or raise the class of the row it has, and delete this row if it names only the "
+        "bundled file. Not a fix: deletion of this row alone, a weaker class for it, or a tracked copy of the "
+        f"bundled file, because a change to {source} then has a weaker hold or none."
     )
 
 
 def unheld_rows() -> list[str]:
     rows = config_rows()
-    held = [glob for glob, _ in diff_risk.floor_for(rows).classes]
-    unheld = {
-        copy: source
-        for copy, source in load_bundle_map(ROOT).items()
-        if not any(diff_risk.glob_match(glob, source) for glob in held)
-    }
+    held = diff_risk.floor_for(rows).classes
+    bundled = load_bundle_map(ROOT)
     found = []
     for glob, kind, _ in rows:
-        copies = [copy for copy in unheld if diff_risk.glob_match(glob, copy)]
-        if copies:
-            found += [unheld_source(glob, kind, copy, unheld[copy]) for copy in copies]
+        unheld = [
+            unheld_source(glob, kind, copy, source)
+            for copy, source in bundled.items()
+            if diff_risk.glob_match(glob, copy)
+            and not any(
+                holds_as(kind, other) and diff_risk.glob_match(row, source)
+                for row, other in held
+            )
+        ]
+        if not is_repository_path(glob):
+            found.append(misspelled_row(glob, kind))
+        elif unheld:
+            found += unheld
         elif (
             "*" not in glob
             and glob not in WHOLE_FILES

@@ -53,8 +53,13 @@ class ARowHoldsAFileThatExists(unittest.TestCase):
         ):
             return sync.main(["--check"]), output.getvalue()
 
-    def assert_fails(self, row: tuple[str, str], *words: str) -> None:
-        code, output = self.check(row)
+    def assert_fails(
+        self,
+        row: tuple[str, str],
+        *words: str,
+        others: tuple[tuple[str, str], ...] = (),
+    ) -> None:
+        code, output = self.check(row, *others)
         self.assertEqual(code, 1, output)
         for word in (row[0], "Fix: ", "Not a fix: ", *words):
             self.assertIn(word, output)
@@ -81,6 +86,27 @@ class ARowHoldsAFileThatExists(unittest.TestCase):
             (COPY, "enforcement"), f"add a row for {SOURCE} with class enforcement"
         )
         self.assertEqual(self.check((SOURCE, "enforcement")), (0, ""))
+
+    def test_a_source_with_a_weaker_class_does_not_stand_in_for_the_copy(self) -> None:
+        copies = "plugins/demo/lib/*.sh"
+        for kind, weaker in (("trust", "gate"), ("gate", "enforcement")):
+            with self.subTest(kind=kind):
+                self.assert_fails((copies, kind), SOURCE, others=((SOURCE, weaker),))
+                self.assertEqual(self.check((copies, kind), (SOURCE, kind)), (0, ""))
+        self.assertEqual(self.check((copies, "gate"), (SOURCE, "trust")), (0, ""))
+
+    def test_a_row_must_be_a_path_from_the_repository_root(self) -> None:
+        for glob in (
+            f"./{SOURCE}",
+            "lib//key.sh",
+            "lib/../lib/key.sh",
+            f"/{SOURCE}",
+            "./lib/**",
+            "lib/",
+        ):
+            with self.subTest(glob=glob):
+                self.assert_fails((glob, "gate"), "git ls-files")
+        self.assertEqual(self.check((SOURCE, "gate"), ("lib/**", "gate")), (0, ""))
 
     def test_a_tracked_copy_does_not_stand_in_for_the_source(self) -> None:
         self.write(COPY, "")
