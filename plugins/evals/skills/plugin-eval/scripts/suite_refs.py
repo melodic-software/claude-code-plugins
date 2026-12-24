@@ -12,8 +12,6 @@ import re
 import sys
 from pathlib import Path
 
-import no_run_text
-
 
 def norm_path(raw: str) -> str:
     p = Path(raw)
@@ -74,23 +72,24 @@ SCRIPT_RUN_RE = re.compile(
     r"""(?P<rest>(?:\s.*)?)$"""
 )
 
+HERE = Path(__file__).resolve().parent
 VALIDATE_CASES_PY = str(
-    Path(__file__).resolve().parents[2] / "validate" / "scripts" / "validate-cases.py"
+    HERE.parent.parent / "validate" / "scripts" / "validate-cases.py"
 )
 
 
-def _load_validate_cases():
-    name = "evals_validate_cases"
+def _load_module(name, path):
     if name in sys.modules:
         return sys.modules[name]
-    spec = importlib.util.spec_from_file_location(name, VALIDATE_CASES_PY)
+    spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
+    sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
 
 
-validate_cases = _load_validate_cases()
+validate_cases = _load_module("evals_validate_cases", VALIDATE_CASES_PY)
+no_run_text = _load_module("evals_no_run_text", str(HERE / "no_run_text.py"))
 _parse_case_yaml_text = validate_cases.parse_case_yaml
 
 

@@ -3,7 +3,9 @@
 import importlib.util
 import sys
 import unittest
+from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 MODULE_PATH = Path(__file__).resolve().parent / "case_skills.py"
 
@@ -37,7 +39,17 @@ def agent_grader(input_match):
 
 
 class CaseSkillsReferences(unittest.TestCase):
-    def check(self, source, suite, expected, skills):
+    def check(
+        self,
+        source: tuple[
+            str,
+            Sequence[tuple[list[str], str]],
+            Sequence[tuple[str, dict[str, str], str]],
+        ],
+        suite: str,
+        expected: list[Any],
+        skills: set[tuple[str, str]],
+    ) -> list[Any]:
         prompt, tags, graders = source
         args = (prompt, "prompt.md", tags, graders)
         refs = case_skills.references(*args)

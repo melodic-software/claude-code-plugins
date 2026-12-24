@@ -1,18 +1,15 @@
 from __future__ import annotations
 
 import functools
+import importlib.util
 import os
 import re
 import shutil
 import subprocess
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, cast
-
-import case_text
-import diff_hunks
-import no_run_text
-import suite_refs
 
 MIN_PYTHON = (3, 10)
 
@@ -58,9 +55,28 @@ PLUGIN_WIDE_FILES = frozenset(
 PLUGIN_WIDE_DIRS = frozenset(["hooks"])
 DESCRIPTION_KEYS = ("description", "when_to_use")
 
+HERE = Path(__file__).resolve().parent
 
+
+def _load_module(name, path):
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+case_text: Any = _load_module("evals_case_text", str(HERE / "case_text.py"))
+diff_hunks: Any = _load_module("evals_diff_hunks", str(HERE / "diff_hunks.py"))
+suite_refs = _load_module("evals_suite_refs", str(HERE / "suite_refs.py"))
 validate_cases = suite_refs.validate_cases
-case_covers: Any = validate_cases.case_covers
+no_run_text = suite_refs.no_run_text
+case_covers: Any = _load_module(
+    "evals_case_covers",
+    str(HERE.parents[2] / "scripts" / "case_covers.py"),
+)
 DIRNAME_INNER_RE = suite_refs.DIRNAME_INNER_RE
 HIDDEN_SCRIPT_EXTS = suite_refs.HIDDEN_SCRIPT_EXTS
 CutHunkOptions = diff_hunks.CutHunkOptions

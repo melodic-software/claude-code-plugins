@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Sequence
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, ClassVar
@@ -24,6 +25,8 @@ FIXTURES = HERE / "fixtures" / "run-validity"
 TRACES = FIXTURES / "traces"
 INVALID = FIXTURES / "r2-invalid.json"
 CLEAN = FIXTURES / "r2-clean-runs.json"
+Json = dict[str, Any]
+Results = Sequence[tuple[bool, str]]
 
 
 def load_run_validity_module() -> Any:
@@ -45,34 +48,29 @@ def runs_of(result):
             yield from case["arms"].get(arm, [])
 
 
-INIT = {
+INIT: Json = {
     "type": "system",
     "subtype": "init",
     "model": "claude-opus-5-5",
     "tools": ["Skill"],
 }
-DONE = {"type": "result", "subtype": "success", "is_error": False}
+DONE: Json = {"type": "result", "subtype": "success", "is_error": False}
 
 
-def message(role, *content):
+def message(role: str, *content: Json) -> Json:
     return {"type": role, "message": {"content": list(content)}}
 
 
-def text_block(text):
+def text_block(text: str) -> Json:
     return {"type": "text", "text": text}
 
 
-def tool_use(use_id, name, tool_input):
+def tool_use(use_id: str, name: str, tool_input: Json) -> Json:
     return {"type": "tool_use", "id": use_id, "name": name, "input": tool_input}
 
 
-def tool_result(use_id, content, **fields):
-    return {
-        "type": "tool_result",
-        "tool_use_id": use_id,
-        "content": content,
-        **fields,
-    }
+def tool_result(use_id: str, content: str | list[Json], **fields: bool) -> Json:
+    return {"type": "tool_result", "tool_use_id": use_id, "content": content, **fields}
 
 
 class RunValidityTest(unittest.TestCase):
@@ -118,7 +116,7 @@ class RunValidityTest(unittest.TestCase):
             (self.dir / "suite" / case["dir"]).mkdir(parents=True, exist_ok=True)
         return result
 
-    def write_trace(self, name, *events):
+    def write_trace(self, name: str | Path, *events: Json) -> Path:
         trace = self.dir / name
         trace.parent.mkdir(parents=True, exist_ok=True)
         trace.write_text(
@@ -126,7 +124,9 @@ class RunValidityTest(unittest.TestCase):
         )
         return trace
 
-    def write_prompt(self, case, tags, description="d", extra=""):
+    def write_prompt(
+        self, case: Json, tags: str, description: str = "d", extra: str = ""
+    ) -> None:
         (self.dir / "suite" / case["dir"] / "prompt.md").write_text(
             f"---\ndescription: {description}\n{tags}\n{extra}---\n\nQ\n",
             encoding="utf-8",
@@ -556,7 +556,7 @@ class RunValidityTest(unittest.TestCase):
         " been denied."
     )
 
-    def last_message_run(self, name, result_text, turns):
+    def last_message_run(self, name: str, result_text: str, turns: int):
         trace = self.write_trace(
             name, INIT, {**DONE, "num_turns": turns, "result": result_text}
         )
@@ -1006,7 +1006,7 @@ class RunValidityTest(unittest.TestCase):
             "verdict: VALID (warnings: models, judge votes, ceiling)", proc.stdout
         )
 
-    def tools_trace(self, name, tools, results=()):
+    def tools_trace(self, name: str, tools: list[str], results: Results = ()) -> str:
         uses = [
             tool_use(f"b{i}", "Bash", {"command": "ls"}) for i in range(len(results))
         ]
@@ -1378,7 +1378,7 @@ class RunValidityTest(unittest.TestCase):
             proc.stdout,
         )
 
-    def skill_load_trace(self, name, content):
+    def skill_load_trace(self, name: str, content: str) -> Path:
         return self.write_trace(
             name,
             INIT,
@@ -3138,7 +3138,7 @@ class RunValidityTest(unittest.TestCase):
         " allowed, not counted"
     )
 
-    def bash_calls(self, calls):
+    def bash_calls(self, calls: Sequence[tuple[str, bool]]):
         lines, entries = [], []
         for i, (command, denied) in enumerate(calls):
             use_id = f"b{i}"
@@ -3866,7 +3866,7 @@ class RunValidityTest(unittest.TestCase):
             row["tracePath"] = str(trace)
         return self.run_script(self.write(result), "--runs", "2")
 
-    def network_trace(self, name, *lines):
+    def network_trace(self, name: str, *lines: Json) -> Path:
         return self.write_trace(name, INIT, *lines)
 
     def test_a_with_arm_network_denial_is_a_fail_naming_the_host(self):
@@ -4017,7 +4017,7 @@ class RunValidityTest(unittest.TestCase):
         )
         self.assertIn("judge model sonnet)", proc.stdout)
 
-    def fired_case_with_tags(self, tags_line):
+    def fired_case_with_tags(self, tags_line: str):
         result = self.clean()
         noise = result["cases"][2]
         noise["arms"]["with"][0]["graders"][1]["passed"] = False
@@ -4279,7 +4279,7 @@ class RunValidityTest(unittest.TestCase):
         base = {"name": "playgrounds@inline", "path": "/sandbox/playgrounds"}
         own = {"name": "helper@inline", "path": str(helper)}
 
-        def trace(name, plugins):
+        def trace(name: str, plugins: list[dict[str, str]]) -> str:
             return str(self.write_trace(name, {**INIT, "plugins": plugins}, DONE))
 
         without_helper, with_helper = (

@@ -1,15 +1,29 @@
 from __future__ import annotations
 
 import functools
+import importlib.util
 import os
 import re
+import sys
 from pathlib import Path
 from typing import Any
 
-import no_run_text
-import select_mapping
-import suite_refs
+HERE = Path(__file__).resolve().parent
 
+
+def _load_module(name, path):
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+select_mapping = _load_module("evals_select_mapping", str(HERE / "select_mapping.py"))
+suite_refs = select_mapping.suite_refs
+no_run_text = select_mapping.no_run_text
 _norm_path = suite_refs.norm_path
 
 WILD_PATH_RE = re.compile(r"[*?[$`{]")

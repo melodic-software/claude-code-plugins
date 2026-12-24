@@ -1,10 +1,28 @@
 from __future__ import annotations
 
+import sys
 from collections.abc import Sequence
+from importlib import util
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-import case_text
-import no_run_text
+HERE = Path(__file__).resolve().parent
+
+
+def _load_module(name: str, path: Path) -> Any:
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {path}")
+    module = util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+no_run_text = _load_module("evals_no_run_text", HERE / "no_run_text.py")
+case_text = _load_module("evals_case_text", HERE / "case_text.py")
 
 if TYPE_CHECKING:
     Span = tuple[int, int, int, int]
