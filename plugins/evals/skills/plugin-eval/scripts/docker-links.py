@@ -147,7 +147,7 @@ def save(state):
     Path(tmp).replace(path)
 
 
-def link_target(link):
+def link_target(link: Path) -> str:
     # Trailing slash: https://docs.python.org/3/library/pathlib.html#pathlib.PurePath
     return os.readlink(link)  # noqa: PTH115  # outside-limit: pathlib drops it
 
