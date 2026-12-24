@@ -353,19 +353,22 @@ function Format-TaskOutputFinding {
 $id = 'claude-temp-root'
 $category = 'storage'
 $commands = @(
-    '$root = if ($env:CLAUDE_CODE_TMPDIR) { Join-Path $env:CLAUDE_CODE_TMPDIR ''claude'' } else { Join-Path $env:TEMP ''claude'' }'
+    ('$root = if ($env:CLAUDE_CODE_TMPDIR) { Join-Path $env:CLAUDE_CODE_TMPDIR ''claude'' } else { Join-Path ' +
+    '$env:TEMP ''claude'' }')
     'Get-ChildItem -LiteralPath $root -Recurse -File -Force | Measure-Object -Property Length -Sum'
-    'Get-ChildItem -LiteralPath $root -Directory -Force | ForEach-Object { Get-ChildItem -LiteralPath $_.FullName -Directory -Force } | Measure-Object'
-    'Get-ChildItem -Path (Join-Path $root ''*\*\tasks\*.output'') -File -Force | Sort-Object Length -Descending | Select-Object -First 5 FullName, Length, LastWriteTimeUtc'
+    ('Get-ChildItem -LiteralPath $root -Directory -Force | ForEach-Object { Get-ChildItem -LiteralPath $_.FullName ' +
+    '-Directory -Force } | Measure-Object')
+    ('Get-ChildItem -Path (Join-Path $root ''*\*\tasks\*.output'') -File -Force | Sort-Object Length -Descending | ' +
+    'Select-Object -First 5 FullName, Length, LastWriteTimeUtc')
 )
 
-$FailureSummary = 'Claude Code temp-root check failed.'
-$PassThru = $false
-$CheckBody = {
+$checkBody = {
+    param([long]$TaskOutputWarnBytes, [int]$BudgetSeconds, [int]$TaskOutputBudgetSeconds)
+
     $root = Resolve-ClaudeTempRoot
 
     if (-not $root.Exists) {
-        $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+        New-HealthResult -Id $id -Category $category -Os 'windows' `
             -Severity 'OK' -Summary 'Claude Code temp root not present.' -Commands $commands `
             -Detail @{
             root_path               = $root.Path
@@ -467,9 +470,16 @@ $CheckBody = {
         }
         $summary += $tail
 
-        $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+        New-HealthResult -Id $id -Category $category -Os 'windows' `
             -Severity $severity -Summary $summary -Commands $commands -Detail $detail `
             -NeedsAdmin $false @outcome
     }
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+$bodyArgument = @{
+    TaskOutputWarnBytes     = $TaskOutputWarnBytes
+    BudgetSeconds           = $BudgetSeconds
+    TaskOutputBudgetSeconds = $TaskOutputBudgetSeconds
+}
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'Claude Code temp-root check failed.' -Human:$Human `
+    -CheckBody $checkBody -BodyArgument $bodyArgument

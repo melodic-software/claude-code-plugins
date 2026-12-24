@@ -24,7 +24,7 @@ BeforeAll {
 
 Describe 'Get-ApprovalState' -Tag 'lib' {
     BeforeEach {
-        $script:tmpDir = New-MachineHealthTempDir -Prefix 'machine-health-approvals'
+        $script:tmpDir = Initialize-MachineHealthTempDir -Prefix 'machine-health-approvals'
         $script:stateDir = Join-Path $script:tmpDir 'state'
         $script:approvalsPath = Join-Path $script:stateDir 'approvals.json'
         $script:todoPath = Join-Path $script:tmpDir 'TODO.md'
@@ -99,7 +99,8 @@ Describe 'Get-ApprovalState' -Tag 'lib' {
             Write-ApprovalsFile -Text '{"schema_version":"1.0","remediations":{"clear-temp-files":{"approved":true}}}'
             $holder = [System.IO.File]::Open($script:approvalsPath, 'Open', 'ReadWrite', 'ReadWrite')
             try {
-                $state = Get-ApprovalState -StateDir $script:stateDir -WarningVariable warned -WarningAction SilentlyContinue
+                $state = Get-ApprovalState -StateDir $script:stateDir -WarningVariable warned `
+                    -WarningAction SilentlyContinue
             } finally {
                 $holder.Dispose()
             }
@@ -150,13 +151,13 @@ Describe 'Test-ApprovalGranted' -Tag 'lib' {
 
 Describe 'Get-ServiceExclusion' -Tag 'lib' {
     It 'returns the service_exclusions list from a loaded approvals.json' {
-        $state = '{"schema_version":"1.0","remediations":{},"check_overrides":{"services":{"service_exclusions":["Spooler","WSearch"]}}}' |
-            ConvertFrom-Json
+        $state = ('{"schema_version":"1.0","remediations":{},' +
+            '"check_overrides":{"services":{"service_exclusions":["Spooler","WSearch"]}}}') | ConvertFrom-Json
         @(Get-ServiceExclusion -State $state) | Should -Be @('Spooler', 'WSearch')
     }
 
     It 'returns an empty list when check_overrides is absent' {
-        @(Get-ServiceExclusion -State (New-DefaultApprovalState)).Count | Should -Be 0
+        @(Get-ServiceExclusion -State (Get-DefaultApprovalState)).Count | Should -Be 0
     }
 
     It 'returns an empty list when the services override has no exclusions' {
@@ -173,18 +174,19 @@ Describe 'Get-ServiceExclusion' -Tag 'lib' {
 Describe 'Get-ReviewedCheckId' -Tag 'lib' {
     It 'returns only the check ids recorded with reviewed true' {
         $state = ('{"schema_version":"1.0","remediations":{},"reviewed_checks":{' +
-            '"my-check":{"reviewed":true,"reviewed_at":"2026-10-21T12:00:00Z","reviewed_by":"setup apply","notes":null},' +
+            '"my-check":{"reviewed":true,"reviewed_at":"2026-10-21T12:00:00Z","reviewed_by":"setup ' +
+            'apply","notes":null},' +
             '"old-check":{"reviewed":false}}}') | ConvertFrom-Json
         @(Get-ReviewedCheckId -State $state) | Should -Be @('my-check')
     }
 
     It 'returns an empty list when reviewed_checks is absent or the state is null' {
-        @(Get-ReviewedCheckId -State (New-DefaultApprovalState)).Count | Should -Be 0
+        @(Get-ReviewedCheckId -State (Get-DefaultApprovalState)).Count | Should -Be 0
         @(Get-ReviewedCheckId -State $null).Count | Should -Be 0
     }
 
     It 'reads a review from approvals.json through Get-ApprovalState' {
-        $tmp = New-MachineHealthTempDir -Prefix 'machine-health-reviewed'
+        $tmp = Initialize-MachineHealthTempDir -Prefix 'machine-health-reviewed'
         try {
             $stateDir = Join-Path $tmp 'state'
             New-Item -ItemType Directory -Path $stateDir -Force | Out-Null

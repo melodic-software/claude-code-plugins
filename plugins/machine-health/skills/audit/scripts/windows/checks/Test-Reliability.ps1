@@ -15,13 +15,12 @@ $ErrorActionPreference = 'Continue'
 $id = 'reliability'
 $category = 'reliability'
 $commands = @(
-    'Get-CimInstance Win32_ReliabilityStabilityMetrics | Group-Object { $_.TimeGenerated.Date } | Sort-Object { $_.Group[0].TimeGenerated } -Descending | Select-Object -First 7 | ForEach-Object Group'
+    ('Get-CimInstance Win32_ReliabilityStabilityMetrics | Group-Object { $_.TimeGenerated.Date } | Sort-Object { ' +
+    '$_.Group[0].TimeGenerated } -Descending | Select-Object -First 7 | ForEach-Object Group')
     'Get-CimInstance Win32_ReliabilityRecords | Where-Object { $_.TimeGenerated -ge (Get-Date).AddDays(-7) }'
 )
 
-$FailureSummary = 'Reliability check failed.'
-$PassThru = $false
-$CheckBody = {
+$checkBody = {
     $metricDays = @()
     try {
         $metricDays = @(Get-CimInstance -ClassName Win32_ReliabilityStabilityMetrics -ErrorAction Stop |
@@ -42,7 +41,7 @@ $CheckBody = {
     }
 
     if ($metricDays.Count -eq 0 -and $records.Count -eq 0) {
-        $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+        New-HealthResult -Id $id -Category $category -Os 'windows' `
             -Severity 'INFO' `
             -Summary 'Reliability Monitor data not populated (RAC task may be disabled).' `
             -Detail @{
@@ -114,9 +113,11 @@ $CheckBody = {
             top_events           = $topEvents
         }
 
-        $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+        New-HealthResult -Id $id -Category $category -Os 'windows' `
             -Severity $severity -Summary $summary -Detail $detail -Commands $commands `
             -NeedsAdmin $false -RanSuccessfully $true
     }
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'Reliability check failed.' -Human:$Human `
+    -CheckBody $checkBody

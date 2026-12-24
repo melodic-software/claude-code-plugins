@@ -45,7 +45,7 @@ Each section documents:
 - **Severity rubric:** per-level thresholds.
 - **Notes:** gotchas and degradation behavior.
 
-All checks emit the schema in `reference/shared/output-schema.md`, and dot-source `scripts/windows/lib/Invoke-HealthCheckEnvelope.ps1`, which writes the result and falls back to `UNKNOWN` with a reason rather than throw. A check sets `$id`, `$category`, `$commands`, `$FailureSummary` and `$CheckBody` first; the script header states the contract.
+All checks emit the schema in `reference/shared/output-schema.md`, and dot-source `scripts/windows/lib/Invoke-HealthCheckEnvelope.ps1`, which writes the result and falls back to `UNKNOWN` with a reason rather than throw. A check passes it `-Id`, `-Category`, `-Commands`, `-FailureSummary` and a `-CheckBody` script block that returns the result; the script header states the contract.
 
 ---
 

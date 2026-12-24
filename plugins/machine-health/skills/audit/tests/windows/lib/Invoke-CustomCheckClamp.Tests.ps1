@@ -2,9 +2,10 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
 
 BeforeAll {
-    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Invoke-CustomCheckClamp.ps1', 'ConvertFrom-Jsonc.ps1' -MockHelpers
+    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" `
+        -LibScript 'Invoke-CustomCheckClamp.ps1', 'ConvertFrom-Jsonc.ps1' -MockHelpers
 
-    function New-Run {
+    function Build-Run {
         param([hashtable] $Severities = @{}, [string[]] $ChecksRan)
         if (-not $PSBoundParameters.ContainsKey('ChecksRan')) { $ChecksRan = @($Severities.Keys) }
         [pscustomobject]@{
@@ -15,7 +16,7 @@ BeforeAll {
         } | ConvertTo-Json -Depth 5 | ConvertFrom-Json
     }
 
-    function New-Result {
+    function Build-Result {
         param([string] $Id, [string] $Severity, $AdjustedFrom = $null)
         [pscustomobject]@{
             id       = $Id
@@ -26,8 +27,14 @@ BeforeAll {
     }
 
     function Invoke-MyCheckClamp {
-        param([string] $Severity = 'CRIT', $AdjustedFrom = $null, [object[]] $HistoryTail = @(), [string[]] $ReviewedIds = @())
-        Invoke-CustomCheckClamp -CheckResults @(New-Result -Id 'my-check' -Severity $Severity -AdjustedFrom $AdjustedFrom) `
+        param(
+            [string] $Severity = 'CRIT',
+            $AdjustedFrom = $null,
+            [object[]] $HistoryTail = @(),
+            [string[]] $ReviewedIds = @()
+        )
+        Invoke-CustomCheckClamp `
+            -CheckResults @(Build-Result -Id 'my-check' -Severity $Severity -AdjustedFrom $AdjustedFrom) `
             -CustomIds @('my-check') -HistoryTail $HistoryTail -ReviewedIds $ReviewedIds
     }
 }
@@ -36,7 +43,8 @@ Describe 'Invoke-CustomCheckClamp' -Tag 'lib' {
     It 'caps a first-run custom CRIT at WARN and says why' {
         $out = Invoke-MyCheckClamp
         $out[0].severity | Should -Be 'WARN'
-        $out[0].notes | Should -Match 'custom check clamp: CRIT capped at WARN until it reports clean in 3 runs \(0 so far\)'
+        $out[0].notes |
+            Should -Match 'custom check clamp: CRIT capped at WARN until it reports clean in 3 runs \(0 so far\)'
     }
 
     It 'records the pre-clamp severity in clamped_from, in the result and its JSON' {
@@ -48,9 +56,9 @@ Describe 'Invoke-CustomCheckClamp' -Tag 'lib' {
     }
 
     It 'adds no clamped_from to a result it leaves alone, and drops one a custom script emitted' {
-        $emitted = New-Result -Id 'my-check' -Severity 'WARN'
+        $emitted = Build-Result -Id 'my-check' -Severity 'WARN'
         $emitted | Add-Member -NotePropertyName 'clamped_from' -NotePropertyValue 'CRIT'
-        $out = Invoke-CustomCheckClamp -CheckResults @($emitted, (New-Result -Id 'drivers' -Severity 'CRIT')) `
+        $out = Invoke-CustomCheckClamp -CheckResults @($emitted, (Build-Result -Id 'drivers' -Severity 'CRIT')) `
             -CustomIds @('my-check') -HistoryTail @()
         $out[0].PSObject.Properties['clamped_from'] | Should -BeNullOrEmpty
         $out[1].PSObject.Properties['clamped_from'] | Should -BeNullOrEmpty
@@ -65,10 +73,10 @@ Describe 'Invoke-CustomCheckClamp' -Tag 'lib' {
 
     It 'still clamps an unreviewed check when another check is reviewed' {
         $history = @(
-            New-Run -Severities @{ 'my-check' = 'OK' }
-            New-Run -Severities @{ 'my-check' = 'OK' }
+            Build-Run -Severities @{ 'my-check' = 'OK' }
+            Build-Run -Severities @{ 'my-check' = 'OK' }
         )
-        $out = Invoke-CustomCheckClamp -CheckResults @(New-Result -Id 'my-check' -Severity 'CRIT') `
+        $out = Invoke-CustomCheckClamp -CheckResults @(Build-Result -Id 'my-check' -Severity 'CRIT') `
             -CustomIds @('my-check', 'other-check') -HistoryTail $history -ReviewedIds @('other-check')
         $out[0].severity | Should -Be 'WARN'
         $out[0].clamped_from | Should -Be 'CRIT'
@@ -76,7 +84,7 @@ Describe 'Invoke-CustomCheckClamp' -Tag 'lib' {
     }
 
     It 'never touches a shipped check' {
-        $out = Invoke-CustomCheckClamp -CheckResults @(New-Result -Id 'drivers' -Severity 'CRIT') `
+        $out = Invoke-CustomCheckClamp -CheckResults @(Build-Result -Id 'drivers' -Severity 'CRIT') `
             -CustomIds @('my-check') -HistoryTail @()
         $out[0].severity | Should -Be 'CRIT'
         $out[0].notes | Should -BeNullOrEmpty
@@ -90,10 +98,10 @@ Describe 'Invoke-CustomCheckClamp' -Tag 'lib' {
 
     It 'lets CRIT through once the check has reported clean in 3 runs, not necessarily consecutive' {
         $history = @(
-            New-Run -Severities @{ 'my-check' = 'OK' }
-            New-Run -Severities @{ 'my-check' = 'WARN' }
-            New-Run -Severities @{ 'my-check' = 'INFO' }
-            New-Run -Severities @{ 'my-check' = 'OK' }
+            Build-Run -Severities @{ 'my-check' = 'OK' }
+            Build-Run -Severities @{ 'my-check' = 'WARN' }
+            Build-Run -Severities @{ 'my-check' = 'INFO' }
+            Build-Run -Severities @{ 'my-check' = 'OK' }
         )
         $out = Invoke-MyCheckClamp -HistoryTail $history
         $out[0].severity | Should -Be 'CRIT'
@@ -101,9 +109,9 @@ Describe 'Invoke-CustomCheckClamp' -Tag 'lib' {
 
     It 'counts only runs where the check ran and carries a recorded severity' {
         $history = @(
-            New-Run -Severities @{ 'my-check' = 'OK' }
-            New-Run -Severities @{ 'my-check' = 'OK' }
-            New-Run -Severities @{ 'my-check' = 'OK' } -ChecksRan @('disk-space')
+            Build-Run -Severities @{ 'my-check' = 'OK' }
+            Build-Run -Severities @{ 'my-check' = 'OK' }
+            Build-Run -Severities @{ 'my-check' = 'OK' } -ChecksRan @('disk-space')
             ([pscustomobject]@{ run_id = 'old'; checks_ran = @('my-check'); top_metrics = [pscustomobject]@{} })
         )
         $out = Invoke-MyCheckClamp -HistoryTail $history
@@ -120,13 +128,14 @@ Describe 'Invoke-CustomCheckClamp' -Tag 'lib' {
 
 Describe 'Invoke-MachineHealthCheck custom-check clamp with a recorded review' -Tag 'orchestrator' {
     BeforeAll {
-        $script:root = New-MachineHealthTempDir -Prefix 'machine-health-orch-clamp'
+        $script:root = Initialize-MachineHealthTempDir -Prefix 'machine-health-orch-clamp'
         $script:stateBase = Join-Path $script:root 'state-base'
         $checksDir = New-Item -ItemType Directory -Path (Join-Path $script:stateBase 'scripts\windows\checks') -Force
         $catalogDir = New-Item -ItemType Directory -Path (Join-Path $script:stateBase 'catalog') -Force
         $stateDir = New-Item -ItemType Directory -Path (Join-Path $script:stateBase 'state') -Force
 
-        $shipped = Get-Content -LiteralPath (Join-Path $script:SkillRoot 'catalog\checks.jsonc') -Raw | ConvertFrom-Jsonc
+        $shipped = Get-Content -LiteralPath (Join-Path $script:SkillRoot 'catalog\checks.jsonc') -Raw |
+            ConvertFrom-Jsonc
         $entries = [System.Collections.Generic.List[object]]::new()
         foreach ($c in $shipped.checks) { $entries.Add(@{ id = $c.id; enabled = $false }) }
         foreach ($stub in @(
@@ -140,8 +149,9 @@ Describe 'Invoke-MachineHealthCheck custom-check clamp with a recorded review' -
                 })
             $result = [ordered]@{
                 id = $stub.Id; category = 'config'; os = 'windows'; ran_at = (Get-Date).ToUniversalTime().ToString('o')
-                severity = 'CRIT'; summary = "stub CRIT from $($stub.Id)"; detail = @{}; commands = @(); needs_admin = $false
-                ran_successfully = $true; duration_ms = 1; trend = $null; notes = $null; error = $null
+                severity = 'CRIT'; summary = "stub CRIT from $($stub.Id)"; detail = @{}; commands = @()
+                needs_admin = $false; ran_successfully = $true; duration_ms = 1
+                trend = $null; notes = $null; error = $null
             } | ConvertTo-Json -Depth 5 -Compress
             Set-Content -LiteralPath (Join-Path $checksDir "$($stub.Script).ps1") -Encoding utf8 -Value "'$result'"
         }

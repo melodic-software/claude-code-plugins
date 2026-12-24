@@ -50,9 +50,9 @@ function Get-CapacityFromBatteryReport {
     return [pscustomobject]@{ design_mwh = $design; full_mwh = $full }
 }
 
-$FailureSummary = 'Battery check failed.'
-$PassThru = $false
-$CheckBody = {
+$checkBody = {
+    param([string]$ReportPath)
+
     $batteries = @()
     try {
         $batteries = @(Get-CimInstance -ClassName Win32_Battery -ErrorAction Stop)
@@ -62,7 +62,7 @@ $CheckBody = {
 
     if ($batteries.Count -eq 0) {
         $detail = @{ has_battery = $false }
-        $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+        New-HealthResult -Id $id -Category $category -Os 'windows' `
             -Severity 'OK' -Summary 'No battery present.' -Detail $detail -Commands $commands `
             -NeedsAdmin $false -RanSuccessfully $true
     } else {
@@ -125,10 +125,12 @@ $CheckBody = {
             report_path       = $ReportPath
         }
 
-        $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+        New-HealthResult -Id $id -Category $category -Os 'windows' `
             -Severity $severity -Summary $summary -Detail $detail -Commands $commands `
             -NeedsAdmin $false -RanSuccessfully $true `
             -Notes $reportNote
     }
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'Battery check failed.' -Human:$Human `
+    -CheckBody $checkBody -BodyArgument @{ ReportPath = $ReportPath }

@@ -21,9 +21,7 @@ fields but does not show this format.
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Get-DefenderEventHistory.ps1'
 
-    function New-DefenderEvent {
-        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
-            Justification = 'Test fixture constructor: builds an object, changes no system state.')]
+    function Build-DefenderEvent {
         param(
             [Parameter(Mandatory)] [int] $Id,
             [Parameter(Mandatory)] [datetime] $TimeCreated,
@@ -32,22 +30,20 @@ BeforeAll {
         $fields = foreach ($name in $Data.Keys) {
             "<Data Name='$name'>$([System.Security.SecurityElement]::Escape([string]$Data[$name]))</Data>"
         }
-        $xml = "<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><System><EventID>$Id</EventID></System>" +
-        "<EventData>$($fields -join '')</EventData></Event>"
+        $xml = ("<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'>" +
+            "<System><EventID>$Id</EventID></System><EventData>$($fields -join '')</EventData></Event>")
         $record = [pscustomobject]@{ Id = $Id; TimeCreated = $TimeCreated }
         $record | Add-Member -MemberType ScriptMethod -Name ToXml -Value { $xml }.GetNewClosure()
         return $record
     }
 
-    function New-Detection {
-        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
-            Justification = 'Test fixture constructor: builds an object, changes no system state.')]
+    function Build-Detection {
         param(
             [int] $Id, [datetime] $At, [string] $ThreatId = '2147000001',
             [string] $Resource = 'file:_<drive>:\Profile\Downloads\sample.exe', [int] $ActionId = 9,
             [string] $DetectionId = '{00000000-0000-0000-0000-000000000001}'
         )
-        New-DefenderEvent -Id $Id -TimeCreated $At -Data @{
+        Build-DefenderEvent -Id $Id -TimeCreated $At -Data @{
             'Threat ID'    = $ThreatId
             'Threat Name'  = 'Placeholder:Win32/Sample'
             'Path'         = $Resource
@@ -56,11 +52,9 @@ BeforeAll {
         }
     }
 
-    function New-ConfigChange {
-        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
-            Justification = 'Test fixture constructor: builds an object, changes no system state.')]
+    function Build-ConfigChange {
         param([datetime] $At, [string] $Old = '', [string] $New = '')
-        New-DefenderEvent -Id 5007 -TimeCreated $At -Data @{ 'Old Value' = $Old; 'New Value' = $New }
+        Build-DefenderEvent -Id 5007 -TimeCreated $At -Data @{ 'Old Value' = $Old; 'New Value' = $New }
     }
 
     $script:Now = Get-Date
@@ -75,7 +69,8 @@ Describe 'Get-DefenderEventHistory -- read state' -Tag 'lib' {
 
     It 'maps "No events were found" to absent with empty lists, not an error' {
         Mock Get-WinEvent {
-            Write-Error -ErrorId 'NoMatchingEventsFound' -Message 'No events were found that match the specified selection criteria.' -Category ObjectNotFound
+            Write-Error -ErrorId 'NoMatchingEventsFound' `
+                -Message 'No events were found that match the specified selection criteria.' -Category ObjectNotFound
         } -ParameterFilter { $FilterHashtable }
 
         $history = Get-DefenderEventHistory
@@ -87,20 +82,27 @@ Describe 'Get-DefenderEventHistory -- read state' -Tag 'lib' {
 
     It 'maps a missing log to error so it cannot pass as zero' {
         Mock Get-WinEvent {
-            Write-Error -ErrorId 'NoMatchingLogsFound' -Message 'There is not an event log on the localhost computer that matches.' -Category ObjectNotFound
+            Write-Error -ErrorId 'NoMatchingLogsFound' `
+                -Message 'There is not an event log on the localhost computer that matches.' -Category ObjectNotFound
         } -ParameterFilter { $FilterHashtable }
 
         (Get-DefenderEventHistory).ReadState | Should -Be 'error'
     }
 
     It 'maps access denied to denied' {
-        Mock Get-WinEvent { throw [System.UnauthorizedAccessException]::new('Attempted to perform an unauthorized operation.') } -ParameterFilter { $FilterHashtable }
+        Mock Get-WinEvent {
+            throw [System.UnauthorizedAccessException]::new('Attempted to perform an unauthorized operation.')
+        } -ParameterFilter {
+            $FilterHashtable
+        }
 
         (Get-DefenderEventHistory).ReadState | Should -Be 'denied'
     }
 
     It 'returns a null oldest record when the oldest-record read fails' {
-        Mock Get-WinEvent { @(New-Detection -Id 1116 -At $script:Now.AddDays(-1)) } -ParameterFilter { $FilterHashtable }
+        Mock Get-WinEvent { @(Build-Detection -Id 1116 -At $script:Now.AddDays(-1)) } -ParameterFilter {
+            $FilterHashtable
+        }
         Mock Get-WinEvent { throw 'log unavailable' } -ParameterFilter { $Oldest }
 
         $history = Get-DefenderEventHistory
@@ -118,8 +120,8 @@ Describe 'Get-DefenderEventHistory -- detections' -Tag 'lib' {
         $at = $script:Now.AddDays(-2)
         Mock Get-WinEvent {
             @(
-                New-Detection -Id 1117 -At $at.AddSeconds(5) -ActionId 2
-                New-Detection -Id 1116 -At $at
+                Build-Detection -Id 1117 -At $at.AddSeconds(5) -ActionId 2
+                Build-Detection -Id 1116 -At $at
             )
         } -ParameterFilter { $FilterHashtable }
 
@@ -133,7 +135,9 @@ Describe 'Get-DefenderEventHistory -- detections' -Tag 'lib' {
     }
 
     It 'leaves ActionSucceeded null when no 1117 matched' {
-        Mock Get-WinEvent { @(New-Detection -Id 1116 -At $script:Now.AddDays(-1)) } -ParameterFilter { $FilterHashtable }
+        Mock Get-WinEvent { @(Build-Detection -Id 1116 -At $script:Now.AddDays(-1)) } -ParameterFilter {
+            $FilterHashtable
+        }
 
         $d = @((Get-DefenderEventHistory).Detections)
         $d.Count | Should -Be 1
@@ -144,8 +148,8 @@ Describe 'Get-DefenderEventHistory -- detections' -Tag 'lib' {
         $at = $script:Now.AddDays(-1)
         Mock Get-WinEvent {
             @(
-                New-Detection -Id 1116 -At $at
-                New-Detection -Id 1117 -At $at.AddSeconds(5) -ActionId 6
+                Build-Detection -Id 1116 -At $at
+                Build-Detection -Id 1117 -At $at.AddSeconds(5) -ActionId 6
             )
         } -ParameterFilter { $FilterHashtable }
 
@@ -156,9 +160,10 @@ Describe 'Get-DefenderEventHistory -- detections' -Tag 'lib' {
         $at = $script:Now.AddDays(-1)
         Mock Get-WinEvent {
             @(
-                New-Detection -Id 1116 -At $at -Resource 'file:_<drive>:\a.exe'
-                New-Detection -Id 1116 -At $at -Resource 'file:_<drive>:\b.exe' -DetectionId '{00000000-0000-0000-0000-000000000002}'
-                New-Detection -Id 1117 -At $at.AddSeconds(5) -Resource 'file:_<drive>:\a.exe' -ActionId 2
+                Build-Detection -Id 1116 -At $at -Resource 'file:_<drive>:\a.exe'
+                Build-Detection -Id 1116 -At $at -Resource 'file:_<drive>:\b.exe' `
+                    -DetectionId '{00000000-0000-0000-0000-000000000002}'
+                Build-Detection -Id 1117 -At $at.AddSeconds(5) -Resource 'file:_<drive>:\a.exe' -ActionId 2
             )
         } -ParameterFilter { $FilterHashtable }
 
@@ -173,10 +178,10 @@ Describe 'Get-DefenderEventHistory -- detections' -Tag 'lib' {
         $latest = $script:Now.AddDays(-1)
         Mock Get-WinEvent {
             @(
-                New-Detection -Id 1116 -At $latest -DetectionId '{00000000-0000-0000-0000-000000000002}'
-                New-Detection -Id 1117 -At $first.AddSeconds(5) -ActionId 2
-                New-Detection -Id 1116 -At $first.AddSeconds(1)
-                New-Detection -Id 1116 -At $first
+                Build-Detection -Id 1116 -At $latest -DetectionId '{00000000-0000-0000-0000-000000000002}'
+                Build-Detection -Id 1117 -At $first.AddSeconds(5) -ActionId 2
+                Build-Detection -Id 1116 -At $first.AddSeconds(1)
+                Build-Detection -Id 1116 -At $first
             )
         } -ParameterFilter { $FilterHashtable }
 
@@ -185,14 +190,15 @@ Describe 'Get-DefenderEventHistory -- detections' -Tag 'lib' {
         $earlier = $d | Where-Object DetectionId -EQ '{00000000-0000-0000-0000-000000000001}'
         $earlier.DetectedAt | Should -Be $first.AddSeconds(1)
         $earlier.ActionSucceeded | Should -BeTrue
-        ($d | Where-Object DetectionId -EQ '{00000000-0000-0000-0000-000000000002}').ActionSucceeded | Should -BeNullOrEmpty
+        ($d | Where-Object DetectionId -EQ '{00000000-0000-0000-0000-000000000002}').ActionSucceeded |
+            Should -BeNullOrEmpty
     }
 
     It 'falls back to the detection time when a 1116 has no detection id, so sparse events never share an identity' {
         Mock Get-WinEvent {
             @(
-                New-DefenderEvent -Id 1116 -TimeCreated $script:Now.AddDays(-1) -Data @{ 'Threat ID' = '2147000001' }
-                New-DefenderEvent -Id 1116 -TimeCreated $script:Now.AddDays(-2) -Data @{ 'Threat ID' = '2147000001' }
+                Build-DefenderEvent -Id 1116 -TimeCreated $script:Now.AddDays(-1) -Data @{ 'Threat ID' = '2147000001' }
+                Build-DefenderEvent -Id 1116 -TimeCreated $script:Now.AddDays(-2) -Data @{ 'Threat ID' = '2147000001' }
             )
         } -ParameterFilter { $FilterHashtable }
 
@@ -204,8 +210,11 @@ Describe 'Get-DefenderEventHistory -- detections' -Tag 'lib' {
     It 'replaces control characters and caps the length of threat names and resources' {
         $long = 'file:_<drive>:\' + ('a' * 400)
         Mock Get-WinEvent {
-            @(New-DefenderEvent -Id 1116 -TimeCreated $script:Now -Data @{
-                    'Threat ID' = '2147000001'; 'Detection ID' = '{x}'; 'Threat Name' = "Bad`tName`u{200B}Here"; 'Path' = $long
+            @(Build-DefenderEvent -Id 1116 -TimeCreated $script:Now -Data @{
+                    'Threat ID'    = '2147000001'
+                    'Detection ID' = '{x}'
+                    'Threat Name'  = "Bad`tName`u{200B}Here"
+                    'Path'         = $long
                 })
         } -ParameterFilter { $FilterHashtable }
 
@@ -218,7 +227,7 @@ Describe 'Get-DefenderEventHistory -- detections' -Tag 'lib' {
         Mock Get-WinEvent {
             $broken = [pscustomobject]@{ Id = 1116; TimeCreated = $script:Now }
             $broken | Add-Member -MemberType ScriptMethod -Name ToXml -Value { '<not xml' }
-            @($broken, (New-Detection -Id 1116 -At $script:Now.AddDays(-1)))
+            @($broken, (Build-Detection -Id 1116 -At $script:Now.AddDays(-1)))
         } -ParameterFilter { $FilterHashtable }
 
         $history = Get-DefenderEventHistory
@@ -231,8 +240,9 @@ Describe 'Get-DefenderEventHistory -- detections' -Tag 'lib' {
         $at = $script:Now.AddDays(-1)
         Mock Get-WinEvent {
             @(
-                New-Detection -Id 1116 -At $at -Resource 'file:_<drive>:\a.exe'
-                New-Detection -Id 1117 -At $at.AddSeconds(5) -Resource 'file:_<drive>:\a.exe; process:_pid:1' -ActionId 2
+                Build-Detection -Id 1116 -At $at -Resource 'file:_<drive>:\a.exe'
+                Build-Detection -Id 1117 -At $at.AddSeconds(5) -Resource 'file:_<drive>:\a.exe; process:_pid:1' `
+                    -ActionId 2
             )
         } -ParameterFilter { $FilterHashtable }
 
@@ -243,7 +253,8 @@ Describe 'Get-DefenderEventHistory -- detections' -Tag 'lib' {
 
     It 'gives a 1116 with no Path a fixed resource marker instead of an empty identity' {
         Mock Get-WinEvent {
-            @(New-DefenderEvent -Id 1116 -TimeCreated $script:Now.AddDays(-1) -Data @{ 'Threat ID' = '2147000001'; 'Detection ID' = '{x}' })
+            @(Build-DefenderEvent -Id 1116 -TimeCreated $script:Now.AddDays(-1) `
+                    -Data @{ 'Threat ID' = '2147000001'; 'Detection ID' = '{x}' })
         } -ParameterFilter { $FilterHashtable }
 
         $d = @((Get-DefenderEventHistory).Detections)
@@ -261,10 +272,11 @@ Describe 'Get-DefenderEventHistory -- exclusion changes (5007)' -Tag 'lib' {
         $at = $script:Now.AddDays(-3)
         Mock Get-WinEvent {
             @(
-                New-ConfigChange -At $at -New "$script:ExclusionRoot\Paths\<drive>:\build = 0x0"
-                New-ConfigChange -At $at -Old "$script:ExclusionRoot\Processes\tool.exe = 0x0"
-                New-ConfigChange -At $at -New "$script:ExclusionRoot\Extensions\.tmp = 0x0"
-                New-ConfigChange -At $at -Old 'HKLM\SOFTWARE\Microsoft\Windows Defender\Features\TamperProtection = 0x5' `
+                Build-ConfigChange -At $at -New "$script:ExclusionRoot\Paths\<drive>:\build = 0x0"
+                Build-ConfigChange -At $at -Old "$script:ExclusionRoot\Processes\tool.exe = 0x0"
+                Build-ConfigChange -At $at -New "$script:ExclusionRoot\Extensions\.tmp = 0x0"
+                Build-ConfigChange -At $at `
+                    -Old 'HKLM\SOFTWARE\Microsoft\Windows Defender\Features\TamperProtection = 0x5' `
                     -New 'HKLM\SOFTWARE\Microsoft\Windows Defender\Features\TamperProtection = 0x4'
             )
         } -ParameterFilter { $FilterHashtable }
@@ -284,8 +296,8 @@ Describe 'Get-DefenderEventHistory -- exclusion changes (5007)' -Tag 'lib' {
     It 'keeps only the latest change for one exclusion value' {
         Mock Get-WinEvent {
             @(
-                New-ConfigChange -At $script:Now.AddDays(-1) -Old "$script:ExclusionRoot\Paths\<drive>:\build = 0x0"
-                New-ConfigChange -At $script:Now.AddDays(-5) -New "$script:ExclusionRoot\Paths\<drive>:\build = 0x0"
+                Build-ConfigChange -At $script:Now.AddDays(-1) -Old "$script:ExclusionRoot\Paths\<drive>:\build = 0x0"
+                Build-ConfigChange -At $script:Now.AddDays(-5) -New "$script:ExclusionRoot\Paths\<drive>:\build = 0x0"
             )
         } -ParameterFilter { $FilterHashtable }
 
@@ -296,7 +308,7 @@ Describe 'Get-DefenderEventHistory -- exclusion changes (5007)' -Tag 'lib' {
 
     It 'keeps an exclusion value that itself contains " = "' {
         Mock Get-WinEvent {
-            @(New-ConfigChange -At $script:Now -New "$script:ExclusionRoot\Paths\<drive>:\a = b = 0x0")
+            @(Build-ConfigChange -At $script:Now -New "$script:ExclusionRoot\Paths\<drive>:\a = b = 0x0")
         } -ParameterFilter { $FilterHashtable }
 
         (@((Get-DefenderEventHistory).ExclusionChanges))[0].Value | Should -Be '<drive>:\a = b'

@@ -7,7 +7,7 @@ BeforeAll {
 
 Describe 'Read-HistoryJsonl' -Tag 'lib' {
     BeforeEach {
-        $script:tmpDir = New-MachineHealthTempDir -Prefix 'machine-health-history'
+        $script:tmpDir = Initialize-MachineHealthTempDir -Prefix 'machine-health-history'
         $script:historyPath = Join-Path $script:tmpDir 'history.jsonl'
     }
 

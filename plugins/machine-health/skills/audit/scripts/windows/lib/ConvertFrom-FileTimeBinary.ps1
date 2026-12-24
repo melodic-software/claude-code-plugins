@@ -10,7 +10,7 @@ too short to hold them, when they are zero or negative (no time recorded), or
 when they fall outside the range DateTime can represent.
 #>
 
-function ConvertFrom-FileTimeBytes {
+function ConvertFrom-FileTimeBinary {
     [CmdletBinding()]
     [OutputType([datetime])]
     param(

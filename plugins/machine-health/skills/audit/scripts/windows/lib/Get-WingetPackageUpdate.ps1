@@ -94,16 +94,6 @@ function ConvertFrom-WingetTextOutput {
     return $items.ToArray()
 }
 
-function New-WingetUpgradeResult {
-    [CmdletBinding()]
-    [OutputType([hashtable])]
-    param(
-        [AllowNull()] [object[]] $Upgrades,
-        [AllowNull()] $ErrorMessage
-    )
-    return @{ upgrades = $Upgrades; error = $ErrorMessage }
-}
-
 function Get-WingetPackageUpdate {
     [CmdletBinding()]
     [OutputType([hashtable])]
@@ -127,7 +117,7 @@ function Get-WingetPackageUpdate {
                             source            = $_.Source
                         }
                     })
-            return (New-WingetUpgradeResult -Upgrades $mapped -ErrorMessage $null)
+            return @{ upgrades = $mapped; error = $null }
         } catch {
             Write-Verbose "Get-WingetPackageUpdate: Microsoft.WinGet.Client module path failed: $($_.Exception.Message)"
         }
@@ -142,16 +132,16 @@ function Get-WingetPackageUpdate {
         } else {
             'winget CLI not on PATH and Microsoft.WinGet.Client module not installed.'
         }
-        return (New-WingetUpgradeResult -Upgrades $null -ErrorMessage $err)
+        return @{ upgrades = $null; error = $err }
     }
     try {
         if ($cli.status -eq 'Failed') { throw $cli.error }
         $lines = $cli.output -split '[\r\n]+'
         $parsed = ConvertFrom-WingetTextOutput -Lines $lines
-        return (New-WingetUpgradeResult -Upgrades @($parsed) -ErrorMessage $null)
+        return @{ upgrades = @($parsed); error = $null }
     } catch {
         $msg = "winget text-parse fallback failed: $($_.Exception.Message)"
         Write-Verbose "Get-WingetPackageUpdate: $msg"
-        return (New-WingetUpgradeResult -Upgrades $null -ErrorMessage $msg)
+        return @{ upgrades = $null; error = $msg }
     }
 }

@@ -29,7 +29,7 @@ Describe 'Invoke-AllowlistedWeb -- allowlist' -Tag 'lib' {
 
 Describe 'Invoke-AllowlistedWeb -- HTTP call' -Tag 'lib' {
     BeforeEach {
-        $script:tmpDir = New-MachineHealthTempDir -Prefix 'machine-health-egress'
+        $script:tmpDir = Initialize-MachineHealthTempDir -Prefix 'machine-health-egress'
         $script:logPath = Join-Path $script:tmpDir 'run.log'
     }
 
@@ -73,7 +73,7 @@ Describe 'Invoke-AllowlistedWeb -- HTTP call' -Tag 'lib' {
 
 Describe 'Invoke-AllowlistedWeb -- Read-EgressLog' -Tag 'lib' {
     BeforeEach {
-        $script:tmpDir = New-MachineHealthTempDir -Prefix 'machine-health-egress-log'
+        $script:tmpDir = Initialize-MachineHealthTempDir -Prefix 'machine-health-egress-log'
         $script:logPath = Join-Path $script:tmpDir 'run.log'
     }
 

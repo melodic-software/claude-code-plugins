@@ -58,7 +58,11 @@ function ConvertTo-DetailMarkdown {
             continue
         }
         if ($value -is [System.Collections.IDictionary] -or $value -is [System.Management.Automation.PSCustomObject]) {
-            $names = if ($value -is [System.Collections.IDictionary]) { @($value.Keys) } else { @($value.PSObject.Properties | ForEach-Object Name) }
+            $names = if ($value -is [System.Collections.IDictionary]) {
+                @($value.Keys)
+            } else {
+                @($value.PSObject.Properties | ForEach-Object Name)
+            }
             $collectionRows.Add("| $keyCell | $(Format-MarkdownCell -Value ('{' + ($names -join ', ') + '}')) |")
             continue
         }

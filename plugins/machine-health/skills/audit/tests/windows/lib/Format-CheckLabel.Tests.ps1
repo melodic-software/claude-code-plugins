@@ -22,7 +22,8 @@ Describe 'Format-CheckLabel' -Tag 'lib' {
     It 'fails when -CustomIds is omitted' {
         $ps = [powershell]::Create()
         try {
-            [void]$ps.AddScript(". '$(Join-Path $script:LibRoot 'Format-CheckLabel.ps1')'; Format-CheckLabel -Id 'disk-space'")
+            [void]$ps.AddScript(". '$(Join-Path $script:LibRoot 'Format-CheckLabel.ps1')'; Format-CheckLabel -Id " +
+                "'disk-space'")
             $output = $ps.Invoke()
             $output | Should -BeNullOrEmpty
             $ps.Streams.Error.Count | Should -Be 1

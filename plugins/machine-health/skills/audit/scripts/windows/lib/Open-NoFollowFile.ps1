@@ -19,7 +19,8 @@ Test-FileIdFormat holds; FileAttributeTagInfo gives the reparse-point bit.
 #>
 
 if (-not ('MachineHealth.NoFollowFileNative' -as [type])) {
-    Add-Type -Namespace 'MachineHealth' -Name 'NoFollowFileNative' -UsingNamespace 'Microsoft.Win32.SafeHandles' -MemberDefinition @'
+    Add-Type -Namespace 'MachineHealth' -Name 'NoFollowFileNative' -UsingNamespace 'Microsoft.Win32.SafeHandles' `
+        -MemberDefinition @'
 [StructLayout(LayoutKind.Sequential)]
 public struct FileIdInfo {
     public ulong VolumeSerialNumber;
@@ -73,7 +74,8 @@ function Open-NoFollowFile {
         [ValidateSet('Attributes', 'ReadWrite')] [string] $Access = 'Attributes'
     )
 
-    $fullPath = [System.IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path))
+    $fullPath = [System.IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath(
+            $Path))
     $nativePath = if ($fullPath.StartsWith('\\?\') -or $fullPath.StartsWith('\\.\')) {
         $fullPath
     } elseif ($fullPath.StartsWith('\\')) {
@@ -95,7 +97,8 @@ function Open-NoFollowFile {
     if ($handle.IsInvalid) {
         $code = [System.Runtime.InteropServices.Marshal]::GetLastPInvokeError()
         $handle.Dispose()
-        throw [System.ComponentModel.Win32Exception]::new($code, "Cannot open '$fullPath' without following reparse points (Win32 error $code).")
+        throw [System.ComponentModel.Win32Exception]::new($code,
+            "Cannot open '$fullPath' without following reparse points (Win32 error $code).")
     }
     $fileTypeDisk = 1
     if ([MachineHealth.NoFollowFileNative]::GetFileType($handle) -ne $fileTypeDisk) {
@@ -116,10 +119,13 @@ function Get-FileIdentity {
     $attributeTagInfoClass = 9
     $id = [MachineHealth.NoFollowFileNative+FileIdInfo]::new()
     $tag = [MachineHealth.NoFollowFileNative+FileAttributeTagInfo]::new()
-    if (-not [MachineHealth.NoFollowFileNative]::GetFileInformationByHandleEx($Handle, $fileIdInfoClass, [ref]$id, 24) -or
-        -not [MachineHealth.NoFollowFileNative]::GetFileInformationByHandleEx($Handle, $attributeTagInfoClass, [ref]$tag, 8)) {
+    if (-not [MachineHealth.NoFollowFileNative]::GetFileInformationByHandleEx($Handle, $fileIdInfoClass, [ref]$id,
+            24) -or
+        -not [MachineHealth.NoFollowFileNative]::GetFileInformationByHandleEx($Handle, $attributeTagInfoClass,
+            [ref]$tag, 8)) {
         $code = [System.Runtime.InteropServices.Marshal]::GetLastPInvokeError()
-        throw [System.ComponentModel.Win32Exception]::new($code, "Cannot read the file information (Win32 error $code).")
+        throw [System.ComponentModel.Win32Exception]::new($code,
+            "Cannot read the file information (Win32 error $code).")
     }
     return [pscustomobject]@{
         FileId         = '{0:X16}-{1:X16}{2:X16}' -f $id.VolumeSerialNumber, $id.FileIdHigh, $id.FileIdLow

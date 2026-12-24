@@ -14,14 +14,14 @@ regex-based strippers fail on the common cases:
     /* block comment that straddles
        multiple lines */
 
-Remove-JsoncComment walks the input one character at a time, tracking
+ConvertTo-PlainJson walks the input one character at a time, tracking
 whether we are inside a quoted string and whether the previous character was
 a backslash (escape). Only then is it safe to look for // and /* tokens.
 
-ConvertFrom-Jsonc composes Remove-JsoncComment with ConvertFrom-Json.
+ConvertFrom-Jsonc composes ConvertTo-PlainJson with ConvertFrom-Json.
 #>
 
-function Remove-JsoncComment {
+function ConvertTo-PlainJson {
     [CmdletBinding()]
     [OutputType([string])]
     param(
@@ -83,7 +83,7 @@ function ConvertFrom-Jsonc {
         [int] $Depth = 10
     )
     process {
-        $stripped = Remove-JsoncComment -Text $InputText
+        $stripped = ConvertTo-PlainJson -Text $InputText
         if ([string]::IsNullOrWhiteSpace($stripped)) { return $null }
         return $stripped | ConvertFrom-Json -Depth $Depth -ErrorAction Stop
     }

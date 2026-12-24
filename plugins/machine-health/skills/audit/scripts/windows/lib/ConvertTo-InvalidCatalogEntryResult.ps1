@@ -20,7 +20,7 @@ a schema-valid UNKNOWN result for that path:
 
 . (Join-Path $PSScriptRoot 'Write-HealthResult.ps1')
 
-function New-InvalidCatalogEntryResult {
+function ConvertTo-InvalidCatalogEntryResult {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(

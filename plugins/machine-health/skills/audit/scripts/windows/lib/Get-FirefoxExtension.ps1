@@ -86,7 +86,11 @@ function ConvertTo-FirefoxRecord {
     $locale = if ($Addon['defaultLocale'] -is [hashtable]) { $Addon['defaultLocale'] } else { @{} }
     $perms = if ($Addon['userPermissions'] -is [hashtable]) { $Addon['userPermissions'] } else { @{} }
     $signedState = 0
-    $signed = if ([int]::TryParse([string]$Addon['signedState'], [ref]$signedState)) { $signedState -ge $script:FirefoxSignedFloor } else { $false }
+    $signed = if ([int]::TryParse([string]$Addon['signedState'], [ref]$signedState)) {
+        $signedState -ge $script:FirefoxSignedFloor
+    } else {
+        $false
+    }
 
     $recordArgs = @{
         Browser        = 'firefox'

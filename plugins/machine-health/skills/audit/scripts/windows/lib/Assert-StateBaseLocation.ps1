@@ -32,7 +32,10 @@ function Assert-StateBaseLocation {
 
     $separators = [char[]]@('\', '/')
     $full = [System.IO.Path]::GetFullPath($Path).TrimEnd($separators)
-    $result = { param($Rule, $Folder) [pscustomobject]@{ Path = $full; Synced = $null -ne $Rule; Rule = $Rule; Folder = $Folder } }
+    $result = {
+        param($Rule, $Folder)
+        [pscustomobject]@{ Path = $full; Synced = $null -ne $Rule; Rule = $Rule; Folder = $Folder }
+    }
 
     foreach ($name in @('OneDrive', 'OneDriveConsumer', 'OneDriveCommercial')) {
         $root = [Environment]::GetEnvironmentVariable($name)

@@ -30,7 +30,7 @@ BeforeAll {
         'BadDate'     = [pscustomobject]@{ DisplayName = 'Tool'; InstallDate = '15/01/2026' }
     }
 
-    function Set-UninstallMock {
+    function Initialize-UninstallMock {
         Mock Get-ChildItem {
             foreach ($name in $script:Entries.Keys) {
                 [pscustomobject]@{ PSChildName = $name; PSPath = "fixture::$name" }
@@ -45,7 +45,7 @@ BeforeAll {
 Describe 'Get-InstalledApp' -Tag 'lib' {
     Context 'Uninstall entries' {
         BeforeEach {
-            Set-UninstallMock
+            Initialize-UninstallMock
             Mock Get-AppxPackage { }
         }
 
@@ -75,10 +75,34 @@ Describe 'Get-InstalledApp' -Tag 'lib' {
         It 'lists user packages by family name and drops framework, resource and system packages' {
             Mock Get-ChildItem { throw [System.Management.Automation.ItemNotFoundException]::new('missing') }
             Mock Get-AppxPackage {
-                [pscustomobject]@{ Name = 'Contoso.Notes'; PackageFamilyName = 'Contoso.Notes_abc123'; IsFramework = $false; IsResourcePackage = $false; SignatureKind = 'Store' }
-                [pscustomobject]@{ Name = 'Contoso.Runtime'; PackageFamilyName = 'Contoso.Runtime_abc123'; IsFramework = $true; IsResourcePackage = $false; SignatureKind = 'Store' }
-                [pscustomobject]@{ Name = 'Contoso.Lang'; PackageFamilyName = 'Contoso.Lang_abc123'; IsFramework = $false; IsResourcePackage = $true; SignatureKind = 'Store' }
-                [pscustomobject]@{ Name = 'Windows.Shell'; PackageFamilyName = 'Windows.Shell_abc123'; IsFramework = $false; IsResourcePackage = $false; SignatureKind = 'System' }
+                [pscustomobject]@{
+                    Name              = 'Contoso.Notes'
+                    PackageFamilyName = 'Contoso.Notes_abc123'
+                    IsFramework       = $false
+                    IsResourcePackage = $false
+                    SignatureKind     = 'Store'
+                }
+                [pscustomobject]@{
+                    Name              = 'Contoso.Runtime'
+                    PackageFamilyName = 'Contoso.Runtime_abc123'
+                    IsFramework       = $true
+                    IsResourcePackage = $false
+                    SignatureKind     = 'Store'
+                }
+                [pscustomobject]@{
+                    Name              = 'Contoso.Lang'
+                    PackageFamilyName = 'Contoso.Lang_abc123'
+                    IsFramework       = $false
+                    IsResourcePackage = $true
+                    SignatureKind     = 'Store'
+                }
+                [pscustomobject]@{
+                    Name              = 'Windows.Shell'
+                    PackageFamilyName = 'Windows.Shell_abc123'
+                    IsFramework       = $false
+                    IsResourcePackage = $false
+                    SignatureKind     = 'System'
+                }
             }
 
             $read = Get-InstalledApp
@@ -91,7 +115,7 @@ Describe 'Get-InstalledApp' -Tag 'lib' {
         }
 
         It 'reports error but keeps the Uninstall apps when the package read fails' {
-            Set-UninstallMock
+            Initialize-UninstallMock
             Mock Get-AppxPackage { throw 'Appx unavailable' }
 
             $read = Get-InstalledApp

@@ -12,12 +12,6 @@ lists the largest per root as FindingItems of kind 'folder'. The roots, the
 never-descend rule and the budget are stated in that catalog section.
 #>
 [CmdletBinding()]
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute(
-    'PSUseDeclaredVarsMoreThanAssignments', '',
-    Justification = '$FailureSummary, $PassThru, $CheckBody and $result are read by the dot-sourced Invoke-HealthCheckEnvelope.ps1.')]
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute(
-    'PSReviewUnusedParameter', '',
-    Justification = '-Human is read by the dot-sourced envelope and -MutedKeys inside $CheckBody, which the analyzer does not follow.')]
 param(
     [switch]$Human,
     [AllowNull()] [AllowEmptyCollection()] [string[]]$MutedKeys = @(),
@@ -71,19 +65,20 @@ $topN = 15
 $allocatedFileCap = 10000
 $commands = @(
     ("[System.IO.DirectoryInfo]::new(`$env:USERPROFILE).EnumerateFileSystemInfos('*', `$opts)" +
-    "  # manual stack, placeholder files (0x{0:X}) skipped, top {1} per root" -f [long]$script:PlaceholderSkipMask, $topN)
+    '  # manual stack, placeholder files (0x{0:X}) skipped, top {1} per root' -f [long]$script:PlaceholderSkipMask,
+    $topN)
     "GetCompressedFileSizeW(<file>)  # allocated pass, listed folders of at most $allocatedFileCap files"
 )
 
-$FailureSummary = 'Storage top-N check failed.'
-$PassThru = $false
-$CheckBody = {
+$checkBody = {
+    param([string[]]$MutedKeys, [string[]]$RootPath)
+
     $rootList = if ($RootPath) {
         @($RootPath | ForEach-Object { [pscustomobject]@{ Path = $_; Hint = $null } })
     } else {
         @(Get-StorageRoot)
     }
-    $hintByInput = [hashtable]::new([System.StringComparer]::Ordinal)
+    $hintByInput = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::Ordinal)
     foreach ($r in $rootList) { $hintByInput[$r.Path] = $r.Hint }
 
     $scan = Measure-FolderSize -Root @($rootList.Path) -Top $topN -AllocatedFileCap $allocatedFileCap `
@@ -91,8 +86,10 @@ $CheckBody = {
 
     $items = foreach ($f in $scan.folders) {
         $hint = $hintByInput[$f.input]
-        $title = $f.skip_reason ? "$($f.path) (skipped: cloud sync root)" : "$($f.path) ($(Format-ByteSize $f.logical_bytes))"
-        New-FindingItem -Kind 'folder' -Identity @($f.path) -Severity 'INFO' -Title $title -MutedKeys $MutedKeys -Fields @{
+        $size = $f.skip_reason ? 'skipped: cloud sync root' : (Format-ByteSize $f.logical_bytes)
+        $title = "$($f.path) ($size)"
+        New-FindingItem -Kind 'folder' -Identity @($f.path) -Severity 'INFO' -Title $title -MutedKeys $MutedKeys `
+            -Fields @{
             path            = $f.path
             root            = $f.root
             logical_bytes   = $f.logical_bytes
@@ -145,14 +142,17 @@ $CheckBody = {
         $lead = "Largest folder $(Format-ByteSize $top1.logical_bytes): "
         $tail = "; $($items.Count) item(s) listed, $state."
         $room = 240 - $lead.Length - $tail.Length
-        $name = $top1.path.Length -le $room ? $top1.path : ('...' + $top1.path.Substring($top1.path.Length - ($room - 3)))
+        $name = $top1.path.Length -le $room ? $top1.path : ('...' +
+            $top1.path.Substring($top1.path.Length - ($room - 3)))
         "$lead$name$tail"
     } else {
         "No folders sized; $($items.Count) item(s) listed, $state."
     }
 
-    $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+    New-HealthResult -Id $id -Category $category -Os 'windows' `
         -Severity $severity -Summary $summary -Commands $commands -Detail $detail `
         -NeedsAdmin $false -RanSuccessfully $true
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'Storage top-N check failed.' -Human:$Human `
+    -CheckBody $checkBody -BodyArgument @{ MutedKeys = $MutedKeys; RootPath = $RootPath }

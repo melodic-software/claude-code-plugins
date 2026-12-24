@@ -138,10 +138,8 @@ $commands = @(
     "Get-Volume | Where-Object { `$_.DriveType -eq 'Fixed' -and `$_.DriveLetter }"
 )
 
-$FailureSummary = 'Drive-root litter check failed.'
-$PassThru = $false
 $CheckBoundParameters = $PSBoundParameters
-$CheckBody = {
+$checkBody = {
     if (-not $BaselinePath) {
         $BaselinePath = Join-Path (Resolve-SkillRoot) 'reference\windows\drive-root-baseline.jsonc'
     }
@@ -198,7 +196,7 @@ $CheckBody = {
     }
 
     if ($failedRoots.Count -gt 0) {
-        $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+        New-HealthResult -Id $id -Category $category -Os 'windows' `
             -Severity 'UNKNOWN' `
             -Summary ("Drive-root scan incomplete: $($failedRoots.Count) root(s) could not be " +
             "listed; $($residueSorted.Count) unexpected entries found on the rest.") `
@@ -206,7 +204,13 @@ $CheckBody = {
             -RanSuccessfully $false `
             -ErrorMessage ($failedRoots -join '; ')
     } else {
-        $severity = if ($residueSorted.Count -ge 10) { 'WARN' } elseif ($residueSorted.Count -ge 1) { 'INFO' } else { 'OK' }
+        $severity = if ($residueSorted.Count -ge 10) {
+            'WARN'
+        } elseif ($residueSorted.Count -ge 1) {
+            'INFO'
+        } else {
+            'OK'
+        }
 
         $summary = if ($residueSorted.Count -eq 0) {
             "Volume roots clean: $($volumes.Count) root(s) scanned, no unexpected entries."
@@ -217,12 +221,20 @@ $CheckBody = {
             $examples = @($residueSorted | Select-Object -First 3)
             $withPaths = "$lead ($(@($examples | ForEach-Object { "$($_.volume)$($_.name)" }) -join ', '))$tail"
             $withNames = "$lead ($(@($examples | ForEach-Object { $_.name }) -join ', '))$tail"
-            if ($withPaths.Length -le 240) { $withPaths } elseif ($withNames.Length -le 240) { $withNames } else { "$lead$tail" }
+            if ($withPaths.Length -le 240) {
+                $withPaths
+            } elseif ($withNames.Length -le 240) {
+                $withNames
+            } else {
+                "$lead$tail"
+            }
         }
 
-        $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+        New-HealthResult -Id $id -Category $category -Os 'windows' `
             -Severity $severity -Summary $summary -Commands $commands -Detail $detail `
             -NeedsAdmin $false -RanSuccessfully $true
     }
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'Drive-root litter check failed.' -Human:$Human `
+    -CheckBody $checkBody

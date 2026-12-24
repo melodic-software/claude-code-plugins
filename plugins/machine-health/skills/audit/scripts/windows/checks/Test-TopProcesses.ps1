@@ -35,9 +35,9 @@ $commands = @(
 )
 $SustainedSeconds = 60
 
-$FailureSummary = 'Top-processes sample failed.'
-$PassThru = $false
-$CheckBody = {
+$checkBody = {
+    param([int]$SampleSeconds, [string[]]$MutedKeys)
+
     $thresholdsLabel = 'Windows Server guidance (Microsoft Learn)'
     $topCount = 10
     $band = @{
@@ -58,7 +58,10 @@ $CheckBody = {
     $sustained = $SampleSeconds -ge $SustainedSeconds
 
     $signals = [System.Collections.Generic.List[pscustomobject]]::new()
-    $add = { param($metric, $level, $text) $signals.Add([pscustomobject]@{ metric = $metric; severity = $level; text = $text }) }
+    $add = {
+        param($metric, $level, $text)
+        $signals.Add([pscustomobject]@{ metric = $metric; severity = $level; text = $text })
+    }
 
     if ($null -ne $c.CpuTotalPct) {
         if ($c.CpuTotalPct -ge $band.CpuPct.WARN) {
@@ -77,10 +80,12 @@ $CheckBody = {
         }
     }
     if ($null -ne $c.CommittedPct -and $c.CommittedPct -ge $band.CommittedPct.INFO) {
-        & $add 'committed_pct' ($c.CommittedPct -ge $band.CommittedPct.WARN ? 'WARN' : 'INFO') "$($c.CommittedPct)% committed"
+        & $add 'committed_pct' ($c.CommittedPct -ge $band.CommittedPct.WARN ? 'WARN' : 'INFO') `
+            "$($c.CommittedPct)% committed"
     }
     if ($sustained -and $null -ne $c.DiskLatencyMs -and $c.DiskLatencyMs -gt $band.DiskMs.INFO) {
-        & $add 'disk_latency_ms' ($c.DiskLatencyMs -gt $band.DiskMs.WARN ? 'WARN' : 'INFO') "disk latency $($c.DiskLatencyMs) ms"
+        & $add 'disk_latency_ms' ($c.DiskLatencyMs -gt $band.DiskMs.WARN ? 'WARN' : 'INFO') `
+            "disk latency $($c.DiskLatencyMs) ms"
     }
 
     $byCpu = @($sample.Processes | Where-Object { $null -ne $_.CpuPct } |
@@ -148,7 +153,9 @@ $CheckBody = {
         muted_count             = @($items | Where-Object muted).Count
     }
 
-    $result = New-HealthResult -Id $id -Category $category -Os 'windows' -Severity $severity -Summary $summary `
+    New-HealthResult -Id $id -Category $category -Os 'windows' -Severity $severity -Summary $summary `
         -Commands $commands -Detail $detail -NeedsAdmin $false -RanSuccessfully $true
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'Top-processes sample failed.' -Human:$Human `
+    -CheckBody $checkBody -BodyArgument @{ SampleSeconds = $SampleSeconds; MutedKeys = $MutedKeys }

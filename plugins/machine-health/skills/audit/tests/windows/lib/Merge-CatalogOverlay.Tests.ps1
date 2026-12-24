@@ -4,7 +4,7 @@
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Merge-CatalogOverlay.ps1'
 
-    function New-BaseEntry {
+    function Build-BaseEntry {
         return [pscustomobject]@{
             id               = 'disk-space'
             category         = 'storage'
@@ -24,14 +24,14 @@ BeforeAll {
 Describe 'Merge-CatalogOverlay' {
     Context 'no overlay content' {
         It 'returns base checks unchanged when overlay is null' {
-            $out = Merge-CatalogOverlay -BaseChecks @((New-BaseEntry)) -Overlay $null
+            $out = Merge-CatalogOverlay -BaseChecks @((Build-BaseEntry)) -Overlay $null
             @($out).Count | Should -Be 1
             $out[0].id | Should -Be 'disk-space'
             $out[0].enabled | Should -BeTrue
         }
 
         It 'returns base checks unchanged when overlay has no checks property' {
-            $out = Merge-CatalogOverlay -BaseChecks @((New-BaseEntry)) -Overlay ([pscustomobject]@{ note = 'x' })
+            $out = Merge-CatalogOverlay -BaseChecks @((Build-BaseEntry)) -Overlay ([pscustomobject]@{ note = 'x' })
             @($out).Count | Should -Be 1
         }
 
@@ -47,7 +47,7 @@ Describe 'Merge-CatalogOverlay' {
             $overlay = [pscustomobject]@{
                 checks = @([pscustomobject]@{ id = 'disk-space'; enabled = $false })
             }
-            $out = Merge-CatalogOverlay -BaseChecks @((New-BaseEntry)) -Overlay $overlay
+            $out = Merge-CatalogOverlay -BaseChecks @((Build-BaseEntry)) -Overlay $overlay
             @($out).Count | Should -Be 1
             $out[0].enabled | Should -BeFalse
             $out[0].category | Should -Be 'storage'
@@ -57,7 +57,7 @@ Describe 'Merge-CatalogOverlay' {
             $overlay = [pscustomobject]@{
                 checks = @([pscustomobject]@{ id = 'disk-space'; cadence = 'monthly' })
             }
-            $out = Merge-CatalogOverlay -BaseChecks @((New-BaseEntry)) -Overlay $overlay
+            $out = Merge-CatalogOverlay -BaseChecks @((Build-BaseEntry)) -Overlay $overlay
             $out[0].cadence | Should -Be 'monthly'
         }
 
@@ -69,13 +69,13 @@ Describe 'Merge-CatalogOverlay' {
                         deprecation_reason = 'meaningless on this host'
                     })
             }
-            $out = Merge-CatalogOverlay -BaseChecks @((New-BaseEntry)) -Overlay $overlay
+            $out = Merge-CatalogOverlay -BaseChecks @((Build-BaseEntry)) -Overlay $overlay
             $out[0].deprecated | Should -BeTrue
             $out[0].deprecation_reason | Should -Be 'meaningless on this host'
         }
 
         It 'does not mutate the caller-supplied base entry' {
-            $base = New-BaseEntry
+            $base = Build-BaseEntry
             $overlay = [pscustomobject]@{
                 checks = @([pscustomobject]@{ id = 'disk-space'; enabled = $false })
             }
@@ -100,7 +100,7 @@ Describe 'Merge-CatalogOverlay' {
                 identical_streak = 0
             }
             $overlay = [pscustomobject]@{ checks = @($custom) }
-            $out = Merge-CatalogOverlay -BaseChecks @((New-BaseEntry)) -Overlay $overlay
+            $out = Merge-CatalogOverlay -BaseChecks @((Build-BaseEntry)) -Overlay $overlay
             @($out).Count | Should -Be 2
             @($out | Where-Object id -EQ 'my-custom-check').Count | Should -Be 1
         }
@@ -111,7 +111,8 @@ Describe 'Merge-CatalogOverlay' {
             $overlay = [pscustomobject]@{
                 checks = @([pscustomobject]@{ enabled = $false; category = 'storage' })
             }
-            $out = Merge-CatalogOverlay -BaseChecks @((New-BaseEntry)) -Overlay $overlay -WarningAction SilentlyContinue
+            $out = Merge-CatalogOverlay -BaseChecks @((Build-BaseEntry)) -Overlay $overlay `
+                -WarningAction SilentlyContinue
             @($out).Count | Should -Be 2
             $out[0].id | Should -Be 'disk-space'
             $out[0].enabled | Should -BeTrue
@@ -124,7 +125,8 @@ Describe 'Merge-CatalogOverlay' {
             $overlay = [pscustomobject]@{
                 checks = @([pscustomobject]@{ id = '   '; category = 'network' })
             }
-            $out = Merge-CatalogOverlay -BaseChecks @((New-BaseEntry)) -Overlay $overlay -WarningAction SilentlyContinue
+            $out = Merge-CatalogOverlay -BaseChecks @((Build-BaseEntry)) -Overlay $overlay `
+                -WarningAction SilentlyContinue
             @($out).Count | Should -Be 2
             $blank = @($out | Where-Object {
                     $_.PSObject.Properties['id'] -and [string]::IsNullOrWhiteSpace([string]$_.id)

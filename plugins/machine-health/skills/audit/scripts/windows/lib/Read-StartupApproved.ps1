@@ -20,7 +20,7 @@ unknown with its raw value, so a newly understood byte is one table edit here.
 A RunOnce key has no StartupApproved counterpart, so no scope maps to it.
 #>
 
-. (Join-Path $PSScriptRoot 'ConvertFrom-FileTimeBytes.ps1')
+. (Join-Path $PSScriptRoot 'ConvertFrom-FileTimeBinary.ps1')
 
 $script:StartupApprovedRoot = 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved'
 
@@ -85,7 +85,7 @@ function ConvertFrom-StartupApprovedValue {
 
     $disabledAt = $null
     if ($state -eq 'disabled') {
-        $disabledAt = ConvertFrom-FileTimeBytes -Bytes $Bytes -Offset $script:StartupApprovedTimeOffset
+        $disabledAt = ConvertFrom-FileTimeBinary -Bytes $Bytes -Offset $script:StartupApprovedTimeOffset
     }
     return [pscustomobject]@{ State = $state; RawByte = $null; DisabledAt = $disabledAt }
 }

@@ -18,10 +18,19 @@ BeforeAll {
         param([string] $Protocol = 'tcp', [int] $Port = 8080, [string] $Scope = 'any', [int] $ProcessId = 100,
             [string] $Name = 'server', [string] $Path = $script:SignedPath, [string] $Source = 'process',
             [string] $Status = 'Valid')
+        $resolved = $Source -in $script:ResolvedSources
         [pscustomobject]@{
-            Protocol = $Protocol; LocalAddress = ''; Port = $Port; BindScope = $Scope; Pid = $ProcessId
-            ProcessName = $Name; Path = ($Source -in $script:ResolvedSources ? $Path : $null); PathSource = $Source
-            HttpSys = $false; SignatureStatus = ($Source -in $script:ResolvedSources ? $Status : $null); IsOsBinary = $false
+            Protocol        = $Protocol
+            LocalAddress    = ''
+            Port            = $Port
+            BindScope       = $Scope
+            Pid             = $ProcessId
+            ProcessName     = $Name
+            Path            = $resolved ? $Path : $null
+            PathSource      = $Source
+            HttpSys         = $false
+            SignatureStatus = $resolved ? $Status : $null
+            IsOsBinary      = $false
         }
     }
 

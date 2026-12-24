@@ -5,9 +5,19 @@ BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Publish-CheckupView.ps1'
 
     $script:Current = '2026-01-14T000000000Z'
-    function Get-Stamp([int] $N) { '2026-01-{0:D2}T000000000Z' -f $N }
-    function Get-NodeResult([string] $Status) {
-        [pscustomobject]@{ status = $Status; source = 'node'; exit_code = ($Status -eq 'NonZero' ? 1 : 0); output = ''; error = $null }
+    function Get-Stamp {
+        param([int] $N)
+        '2026-01-{0:D2}T000000000Z' -f $N
+    }
+    function Get-NodeResult {
+        param([string] $Status)
+        [pscustomobject]@{
+            status    = $Status
+            source    = 'node'
+            exit_code = ($Status -eq 'NonZero' ? 1 : 0)
+            output    = ''
+            error     = $null
+        }
     }
 }
 
@@ -36,7 +46,9 @@ Describe 'Publish-CheckupView' -Tag 'lib' {
 
         Publish-CheckupView @script:Splat -StateWritable $true | Should -BeNullOrEmpty
 
-        Should -Invoke Write-MachineHealthLog -Times 1 -Exactly -ParameterFilter { $Message -eq 'checkup_view_skipped node_missing' }
+        Should -Invoke Write-MachineHealthLog -Times 1 -Exactly -ParameterFilter {
+            $Message -eq 'checkup_view_skipped node_missing'
+        }
         $script:Oldest | Should -Exist
         Get-Content -LiteralPath $script:Report -Raw | Should -Match '## Decision page[\s\S]*Node\.js was not found'
     }
@@ -47,7 +59,9 @@ Describe 'Publish-CheckupView' -Tag 'lib' {
         Publish-CheckupView @script:Splat -StateWritable $true | Should -BeNullOrEmpty
 
         $script:Oldest | Should -Exist
-        Should -Invoke Write-MachineHealthLog -Times 1 -Exactly -ParameterFilter { $Message -like 'checkup_view_failed status=NonZero exit=1*' }
+        Should -Invoke Write-MachineHealthLog -Times 1 -Exactly -ParameterFilter {
+            $Message -like 'checkup_view_failed status=NonZero exit=1*'
+        }
         Get-Content -LiteralPath $script:Report -Raw | Should -Match 'the page build failed'
     }
 
@@ -59,7 +73,9 @@ Describe 'Publish-CheckupView' -Tag 'lib' {
         $page | Should -Be (Join-Path $script:Views "checkup-$script:Current.html")
         foreach ($n in 1, 2) { Join-Path $script:Views "checkup-$(Get-Stamp $n).ids.json" | Should -Not -Exist }
         Join-Path $script:Views "checkup-$(Get-Stamp 3).ids.json" | Should -Exist
-        Should -Invoke Write-MachineHealthLog -Times 1 -Exactly -ParameterFilter { $Message -eq 'checkup_view_pruned files=6' }
+        Should -Invoke Write-MachineHealthLog -Times 1 -Exactly -ParameterFilter {
+            $Message -eq 'checkup_view_pruned files=6'
+        }
         Get-Content -LiteralPath $script:Report -Raw | Should -Match ([regex]::Escape($page))
     }
 
@@ -71,8 +87,10 @@ Describe 'Publish-CheckupView' -Tag 'lib' {
         Should -Invoke Invoke-NativeCommand -Times 1 -Exactly -ParameterFilter {
             $Name -eq 'node' -and $ArgumentList[0] -like '*build-checkup-view.mjs' -and
             (Test-Path -LiteralPath $ArgumentList[0]) -and
-            ($ArgumentList[1..6] -join '|') -eq "--latest|$($script:Splat.LatestPath)|--views-dir|$script:Views|--run-stamp|$script:Current" -and
-            $ArgumentList[7] -eq '--remediations' -and $ArgumentList[8] -eq 'clear-temp-files,restart-stopped-service' -and
+            ($ArgumentList[1..2] -join '|') -eq "--latest|$($script:Splat.LatestPath)" -and
+            ($ArgumentList[3..6] -join '|') -eq "--views-dir|$script:Views|--run-stamp|$script:Current" -and
+            $ArgumentList[7] -eq '--remediations' -and
+            $ArgumentList[8] -eq 'clear-temp-files,restart-stopped-service' -and
             $ArgumentList[9] -eq '--report' -and $ArgumentList[10] -eq 'health.md'
         }
         $page | Should -BeNullOrEmpty

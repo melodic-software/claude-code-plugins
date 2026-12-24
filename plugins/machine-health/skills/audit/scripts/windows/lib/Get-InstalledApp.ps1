@@ -102,7 +102,8 @@ function ConvertFrom-UninstallEntry {
     if (& $get 'ParentKeyName') { return $null }
 
     $parsed = [datetime]::MinValue
-    $installDate = [datetime]::TryParseExact([string](& $get 'InstallDate'), 'yyyyMMdd', [cultureinfo]::InvariantCulture,
+    $installDate = [datetime]::TryParseExact([string](& $get 'InstallDate'), 'yyyyMMdd',
+        [cultureinfo]::InvariantCulture,
         [System.Globalization.DateTimeStyles]::None, [ref]$parsed) ? $parsed : $null
 
     $installDir = ([string](& $get 'InstallLocation')).Trim().Trim('"').TrimEnd('\')

@@ -4,7 +4,7 @@
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Invoke-FindingCorrelation.ps1'
 
-    function New-WindowsUpdateResult {
+    function Build-WindowsUpdateResult {
         param([string] $Severity = 'INFO')
         [pscustomobject]@{
             id       = 'windows-update'
@@ -14,7 +14,7 @@ BeforeAll {
         }
     }
 
-    function New-EventLogResult {
+    function Build-EventLogResult {
         param([int] $WuClientEventCount)
         [pscustomobject]@{
             id       = 'event-log-errors'
@@ -34,8 +34,8 @@ BeforeAll {
 
 Describe 'Invoke-FindingCorrelation' -Tag 'lib' {
     It 'upgrades windows-update INFO to WARN when paired with >=5 WUClient/20 events' {
-        $wu = New-WindowsUpdateResult
-        $ev = New-EventLogResult -WuClientEventCount 9
+        $wu = Build-WindowsUpdateResult
+        $ev = Build-EventLogResult -WuClientEventCount 9
 
         $r = @(Invoke-FindingCorrelation -CheckResults @($wu, $ev))
         ($r | Where-Object id -EQ 'windows-update').severity | Should -Be 'WARN'
@@ -44,15 +44,15 @@ Describe 'Invoke-FindingCorrelation' -Tag 'lib' {
     }
 
     It 'does not fire when count < 5' {
-        $wu = New-WindowsUpdateResult
-        $ev = New-EventLogResult -WuClientEventCount 3
+        $wu = Build-WindowsUpdateResult
+        $ev = Build-EventLogResult -WuClientEventCount 3
         $r = @(Invoke-FindingCorrelation -CheckResults @($wu, $ev))
         ($r | Where-Object id -EQ 'windows-update').severity | Should -Be 'INFO'
     }
 
     It 'does not downgrade when current severity is already higher than target' {
-        $wu = New-WindowsUpdateResult -Severity 'CRIT'
-        $ev = New-EventLogResult -WuClientEventCount 10
+        $wu = Build-WindowsUpdateResult -Severity 'CRIT'
+        $ev = Build-EventLogResult -WuClientEventCount 10
         $r = @(Invoke-FindingCorrelation -CheckResults @($wu, $ev))
         ($r | Where-Object id -EQ 'windows-update').severity | Should -Be 'CRIT'
     }

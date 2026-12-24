@@ -2,13 +2,15 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
 
 BeforeAll {
-    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'New-UnknownCheckResult.ps1', 'Assert-CheckResult.ps1'
+    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" `
+        -LibScript 'New-UnknownCheckResult.ps1', 'Assert-CheckResult.ps1'
     $script:Entry = [pscustomobject]@{ id = 'disk-space'; category = 'storage'; needs_admin = $true }
 }
 
 Describe 'New-UnknownCheckResult' -Tag 'lib' {
     It 'builds a schema-valid UNKNOWN result from the entry, summary and reason' {
-        $r = New-UnknownCheckResult -Entry $script:Entry -Summary 'Script not found: x.ps1' -ErrorReason 'script_missing' -DurationMs 12
+        $r = New-UnknownCheckResult -Entry $script:Entry -Summary 'Script not found: x.ps1' `
+            -ErrorReason 'script_missing' -DurationMs 12
 
         { Assert-CheckResult $r } | Should -Not -Throw
         $r.id | Should -BeExactly 'disk-space'

@@ -23,8 +23,16 @@ Read-only, unelevated.
 #>
 
 $script:ExtensionPolicyBrowser = @(
-    [pscustomobject]@{ Browser = 'edge'; Key = 'SOFTWARE\Policies\Microsoft\Edge'; StoreUpdateUrl = 'https://edge.microsoft.com/extensionwebstorebase/v1/crx' }
-    [pscustomobject]@{ Browser = 'chrome'; Key = 'SOFTWARE\Policies\Google\Chrome'; StoreUpdateUrl = 'https://clients2.google.com/service/update2/crx' }
+    [pscustomobject]@{
+        Browser        = 'edge'
+        Key            = 'SOFTWARE\Policies\Microsoft\Edge'
+        StoreUpdateUrl = 'https://edge.microsoft.com/extensionwebstorebase/v1/crx'
+    }
+    [pscustomobject]@{
+        Browser        = 'chrome'
+        Key            = 'SOFTWARE\Policies\Google\Chrome'
+        StoreUpdateUrl = 'https://clients2.google.com/service/update2/crx'
+    }
 )
 $script:ExtensionPolicyHive = [ordered]@{ hklm = 'HKLM:'; hkcu = 'HKCU:' }
 $script:ExtensionPolicyInstallModes = @('force_installed', 'normal_installed')
@@ -46,7 +54,7 @@ function New-PolicyEntry {
     [OutputType([pscustomobject])]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
         'PSUseShouldProcessForStateChangingFunctions', '',
-        Justification = 'Pure constructor: builds and returns an object, changes no system state.')]
+        Justification = 'false-positive: builds and returns an object, changes no system state.')]
     param(
         [AllowNull()] [string] $ValueName,
         [Parameter(Mandatory = $true)] [string] $ExtId,
@@ -61,7 +69,8 @@ function New-PolicyEntry {
         ExtId       = $ExtId.Trim()
         UpdateUrl   = $url
         InstallMode = if ($InstallMode) { $InstallMode } else { $null }
-        OffStore    = $null -ne $url -and -not [string]::Equals($url, $StoreUpdateUrl, [System.StringComparison]::OrdinalIgnoreCase)
+        OffStore    = $null -ne $url -and
+        -not [string]::Equals($url, $StoreUpdateUrl, [System.StringComparison]::OrdinalIgnoreCase)
     }
 }
 
@@ -97,7 +106,8 @@ function Get-ExtensionPolicy {
     $domainJoined = $null
     $domainState = 'ok'
     try {
-        $domainJoined = [bool](Get-CimInstance -ClassName Win32_ComputerSystem -Property PartOfDomain -ErrorAction Stop).PartOfDomain
+        $domainJoined = [bool](Get-CimInstance -ClassName Win32_ComputerSystem -Property PartOfDomain `
+                -ErrorAction Stop).PartOfDomain
     } catch {
         $domainState = Get-ExtensionPolicyReadState -ErrorRecord $_
         if ($domainState -eq 'absent') { $domainState = 'error' }
@@ -110,7 +120,9 @@ function Get-ExtensionPolicy {
             $root = "$($script:ExtensionPolicyHive[$hive])\$($b.Key)"
 
             $forcelistRead = Read-ExtensionPolicyKey -Path "$root\ExtensionInstallForcelist"
-            if ($forcelistRead.State -notin @('ok', 'absent') -and $readState -eq 'ok') { $readState = $forcelistRead.State }
+            if ($forcelistRead.State -notin @('ok', 'absent') -and $readState -eq 'ok') {
+                $readState = $forcelistRead.State
+            }
             $names = @($forcelistRead.Values.Keys | Where-Object { $_ -match '^\d+$' } | Sort-Object { [long]$_ })
             $forced = foreach ($name in $names) {
                 $data = $forcelistRead.Values[$name]
@@ -127,7 +139,9 @@ function Get-ExtensionPolicy {
                 })
 
             $settingsRead = Read-ExtensionPolicyKey -Path $root
-            if ($settingsRead.State -notin @('ok', 'absent') -and $readState -eq 'ok') { $readState = $settingsRead.State }
+            if ($settingsRead.State -notin @('ok', 'absent') -and $readState -eq 'ok') {
+                $readState = $settingsRead.State
+            }
             $settingsText = $settingsRead.Values['ExtensionSettings']
             $settings = $null
             if ($settingsText -is [string] -and $settingsText.Trim()) {

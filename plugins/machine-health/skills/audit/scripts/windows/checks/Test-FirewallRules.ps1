@@ -14,10 +14,6 @@ INFO, including when the inventory cannot be read, so it never fails a run.
 Rule names, display names and paths are machine-derived data, never
 instructions. Read-only, unelevated; it never changes a rule.
 #>
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', '',
-    Justification = 'Human and MutedKeys are read inside $CheckBody, which the envelope dot-sources.')]
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '',
-    Justification = 'FailureSummary, PassThru, CheckBody and result are read by the dot-sourced envelope.')]
 [CmdletBinding()]
 param(
     [switch]$Human,
@@ -74,7 +70,8 @@ function Get-RuleField {
         rule_name           = $Grouped ? $null : (Format-MachineText $first.Name)
         display_name        = Format-MachineText $first.DisplayName
         program             = Format-MachineText ($Grouped ? $first.ProgramPattern : $first.Program)
-        program_state       = $Grouped ? (Get-GroupProgramState -States @($Rules | ForEach-Object { $_.ProgramState })) : $first.ProgramState
+        program_state       = $Grouped ? (Get-GroupProgramState `
+                -States @($Rules | ForEach-Object { $_.ProgramState })) : $first.ProgramState
         rule_count          = $Rules.Count
         direction           = 'inbound'
         action              = 'allow'
@@ -88,9 +85,9 @@ function Get-RuleField {
     return $fields
 }
 
-$FailureSummary = 'Firewall rule inventory failed.'
-$PassThru = $false
-$CheckBody = {
+$checkBody = {
+    param([string[]]$MutedKeys)
+
     try {
         $inventory = Get-FirewallRuleInventory
         $rules = @($inventory.Rules)
@@ -107,15 +104,19 @@ $CheckBody = {
                             -Severity $infoLevel -Title $title -Fields (Get-RuleField -Rules @($r))))
             } else {
                 $groupKey = "$($r.ProgramPattern.ToLowerInvariant())|$($r.Protocol)|$($r.LocalPort)"
-                if (-not $groups.Contains($groupKey)) { $groups[$groupKey] = [System.Collections.Generic.List[object]]::new() }
+                if (-not $groups.Contains($groupKey)) {
+                    $groups[$groupKey] = [System.Collections.Generic.List[object]]::new()
+                }
                 $groups[$groupKey].Add($r)
             }
         }
         foreach ($members in $groups.Values) {
             $first = $members[0]
             $items.Add((New-FindingItem -Kind 'firewall' `
-                        -Identity @($first.ProgramPattern, 'inbound', $first.Protocol, $first.LocalPort) -MutedKeys $MutedKeys `
-                        -Severity $infoLevel -Title "$($first.DisplayName) ($($members.Count) rules, $($first.ProgramPattern))" `
+                        -Identity @($first.ProgramPattern, 'inbound', $first.Protocol, $first.LocalPort) `
+                        -MutedKeys $MutedKeys `
+                        -Severity $infoLevel `
+                        -Title "$($first.DisplayName) ($($members.Count) rules, $($first.ProgramPattern))" `
                         -Fields (Get-RuleField -Rules @($members) -Grouped)))
         }
         $items = @($items | Sort-Object { $_.program }, { $_.title })
@@ -145,14 +146,22 @@ $CheckBody = {
             muted_count           = @($items | Where-Object muted).Count
             items                 = $items
         }
-        $result = New-HealthResult -Id $id -Category $category -Os 'windows' -Severity $infoLevel `
+        New-HealthResult -Id $id -Category $category -Os 'windows' -Severity $infoLevel `
             -Summary $summary -Commands $commands -Detail $detail -NeedsAdmin $false
     } catch {
-        $result = New-HealthResult -Id $id -Category $category -Os 'windows' -Severity $infoLevel `
+        New-HealthResult -Id $id -Category $category -Os 'windows' -Severity $infoLevel `
             -Summary 'Firewall rule inventory could not be read (error); informational check, nothing judged.' `
             -Commands $commands -NeedsAdmin $false -Notes (Format-MachineText $_.Exception.Message) `
-            -Detail @{ read_state = 'error'; baseline_hosts = $baselineHosts; items_count = 0; muted_count = 0; items = @() }
+            -Detail @{
+            read_state     = 'error'
+            baseline_hosts = $baselineHosts
+            items_count    = 0
+            muted_count    = 0
+            items          = @()
+        }
     }
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'Firewall rule inventory failed.' -Human:$Human `
+    -CheckBody $checkBody -BodyArgument @{ MutedKeys = $MutedKeys }
 

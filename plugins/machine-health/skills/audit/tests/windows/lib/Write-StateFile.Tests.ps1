@@ -19,7 +19,7 @@ BeforeAll {
 
 Describe 'Write-StateFile' -Tag 'lib' {
     BeforeEach {
-        $script:dir = New-MachineHealthTempDir -Prefix 'machine-health-statefile'
+        $script:dir = Initialize-MachineHealthTempDir -Prefix 'machine-health-statefile'
         $script:path = Join-Path $script:dir 'approvals.json'
     }
 

@@ -4,11 +4,16 @@
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Remove-OldCheckupView.ps1'
 
-    function Get-Stamp([int] $N) { '2026-01-{0:D2}T000000000Z' -f $N }
-    function Get-ViewRunPath([string] $Dir, [int] $N) {
+    function Get-Stamp {
+        param([int] $N)
+        '2026-01-{0:D2}T000000000Z' -f $N
+    }
+    function Get-ViewRunPath {
+        param([string] $Dir, [int] $N)
         foreach ($suffix in '.html', '.json', '.ids.json') { Join-Path $Dir "checkup-$(Get-Stamp $N)$suffix" }
     }
-    function Add-ViewRun([string] $Dir, [int] $N) {
+    function Add-ViewRun {
+        param([string] $Dir, [int] $N)
         Set-Content -LiteralPath (Get-ViewRunPath $Dir $N) -Value 'x'
     }
 }

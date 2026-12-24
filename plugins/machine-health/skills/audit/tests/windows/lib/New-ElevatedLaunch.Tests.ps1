@@ -13,12 +13,13 @@ elevated; the same path runs unelevated through the bootstrap's staging-folder s
 
 BeforeDiscovery {
     $auditRoot = Split-Path -Path (Split-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -Parent) -Parent
-    . (Join-Path $auditRoot 'scripts' 'windows' 'lib' 'Test-IsElevated.ps1')
+    . (Join-Path $auditRoot 'scripts\windows\lib\Test-IsElevated.ps1')
     $script:Elevated = Test-IsElevated
 }
 
 BeforeAll {
-    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'New-ElevatedLaunch.ps1', 'Write-ElevatedResult.ps1', 'Import-ElevatedResult.ps1'
+    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" `
+        -LibScript 'New-ElevatedLaunch.ps1', 'Write-ElevatedResult.ps1', 'Import-ElevatedResult.ps1'
 
     $script:Pwsh = (Get-Process -Id $PID).Path
     $script:SavedOneDrive = $env:OneDrive
@@ -34,11 +35,17 @@ BeforeAll {
             $process.Kill($true)
             throw 'The launch string did not finish within 60 s.'
         }
-        $bound = if (Test-Path -LiteralPath $BoundPath) { Get-Content -LiteralPath $BoundPath -Raw -Encoding utf8 | ConvertFrom-Json }
-        return [pscustomobject]@{ ExitCode = $process.ExitCode; Bound = $bound; Stderr = Get-Content -LiteralPath $stderr -Raw }
+        $bound = if (Test-Path -LiteralPath $BoundPath) {
+            Get-Content -LiteralPath $BoundPath -Raw -Encoding utf8 | ConvertFrom-Json
+        }
+        return [pscustomobject]@{
+            ExitCode = $process.ExitCode
+            Bound    = $bound
+            Stderr   = Get-Content -LiteralPath $stderr -Raw
+        }
     }
 
-    function New-StubSkillRoot {
+    function Initialize-StubSkillRoot {
         param([string] $Root, [string] $BoundPath)
         $skillRoot = Join-Path $Root 'skill root'
         $windows = Join-Path $skillRoot 'scripts\windows'
@@ -55,7 +62,7 @@ exit 5
         return $skillRoot
     }
 
-    function New-MinimalLaunch {
+    function Initialize-MinimalLaunch {
         $root = Join-Path $TestDrive ([guid]::NewGuid())
         $skillRoot = Join-Path $root 'skill'
         New-Item -ItemType Directory -Path (Join-Path $skillRoot 'scripts\windows') | Out-Null
@@ -76,12 +83,16 @@ Describe 'New-ElevatedLaunch' -Tag 'lib' {
         $script:work = Join-Path $root 'work'
         New-Item -ItemType Directory -Path $script:work | Out-Null
         $script:boundPath = Join-Path $script:work 'bound.json'
-        $script:skillRoot = New-StubSkillRoot -Root $root -BoundPath $script:boundPath
+        $script:skillRoot = Initialize-StubSkillRoot -Root $root -BoundPath $script:boundPath
         $script:libPath = Join-Path $script:skillRoot 'scripts\windows\lib\Stub-Lib.ps1'
         $script:root = $root
         $script:stateBase = Join-Path $root ('state base $x;&(%)' + [char]96 + 'n')
         $script:outputBase = Join-Path $root 'reports out; $(1)'
-        $script:launchArgs = @{ OutputBase = $script:outputBase; StateBase = $script:stateBase; SkillRoot = $script:skillRoot }
+        $script:launchArgs = @{
+            OutputBase = $script:outputBase
+            StateBase  = $script:stateBase
+            SkillRoot  = $script:skillRoot
+        }
     }
 
     It 'pre-creates an empty result file under logs and returns an ID Write-ElevatedResult accepts' {
@@ -92,7 +103,10 @@ Describe 'New-ElevatedLaunch' -Tag 'lib' {
         (Get-Item -LiteralPath $launch.ResultPath).Length | Should -Be 0
         Test-FileIdFormat $launch.ResultFileId | Should -BeTrue
         { Write-ElevatedResult -Path $launch.ResultPath -FileId $launch.ResultFileId -Results @() } | Should -Not -Throw
-        { Write-ElevatedResult -Path $launch.ResultPath -FileId '0000000000000000-00000000000000000000000000000000' -Results @() } |
+        {
+            Write-ElevatedResult -Path $launch.ResultPath -FileId '0000000000000000-00000000000000000000000000000000' `
+                -Results @()
+        } |
             Should -Throw '*file ID*'
     }
 
@@ -106,16 +120,18 @@ Describe 'New-ElevatedLaunch' -Tag 'lib' {
         [System.Text.Encoding]::UTF8.GetString($bytes) | Should -Not -Match 'DryRun|Transcript'
     }
 
-    It 'writes the bootstrap functions, then one bootstrap call whose every argument is a constant and whose manifest hashes the skill files' {
+    It 'writes the bootstrap functions, then one call with constant arguments and a manifest hashing the skill files' {
         $launch = New-ElevatedLaunch @script:launchArgs
 
         $ast = [scriptblock]::Create([System.IO.File]::ReadAllText($launch.ScriptPath)).Ast
         $statements = @($ast.EndBlock.Statements)
         $statements.Count | Should -Be 6
-        @($statements[0..4] | ForEach-Object Name) | Should -Be @('Test-ElevatedPassPath', 'Get-SystemEnvironmentVariable',
-            'Get-ElevatedPassEnvironment', 'New-ElevatedStagingFolder', 'Invoke-ElevatedBootstrap')
+        @($statements[0..4] | ForEach-Object Name) |
+            Should -Be @('Test-ElevatedPassPath', 'Get-SystemEnvironmentVariable',
+                'Get-ElevatedPassEnvironment', 'New-ElevatedStagingFolder', 'Invoke-ElevatedBootstrap')
         $statements[5] | Should -BeOfType ([System.Management.Automation.Language.ExitStatementAst])
-        $commands = @($statements[5].FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true))
+        $commands = @($statements[5].FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] },
+                $true))
         $commands.Count | Should -Be 1
         $elements = @($commands[0].CommandElements)
         $elements[0].Value | Should -BeExactly 'Invoke-ElevatedBootstrap'
@@ -124,7 +140,8 @@ Describe 'New-ElevatedLaunch' -Tag 'lib' {
             $elements[$i] | Should -BeOfType ([System.Management.Automation.Language.CommandParameterAst])
             $bound[$elements[$i].ParameterName] = $elements[$i + 1]
         }
-        @($bound.Keys | Sort-Object) | Should -Be @('Manifest', 'OutputBase', 'ResultFileId', 'ResultPath', 'SourceRoot', 'StateBase')
+        @($bound.Keys | Sort-Object) |
+            Should -Be @('Manifest', 'OutputBase', 'ResultFileId', 'ResultPath', 'SourceRoot', 'StateBase')
         foreach ($name in 'OutputBase', 'ResultFileId', 'ResultPath', 'SourceRoot', 'StateBase') {
             $bound[$name].StringConstantType | Should -Be 'SingleQuoted'
         }
@@ -141,9 +158,12 @@ Describe 'New-ElevatedLaunch' -Tag 'lib' {
             $value.StringConstantType | Should -Be 'SingleQuoted'
             $written[$pair.Item1.Value] = $value.Value
         }
-        @($written.Keys | Sort-Object) | Should -Be @('scripts\windows\Invoke-MachineHealthCheck.ps1', 'scripts\windows\lib\Stub-Lib.ps1')
+        @($written.Keys | Sort-Object) |
+            Should -Be @('scripts\windows\Invoke-MachineHealthCheck.ps1', 'scripts\windows\lib\Stub-Lib.ps1')
         foreach ($relative in $written.Keys) {
-            $written[$relative] | Should -BeExactly (Get-FileHash -LiteralPath (Join-Path $script:skillRoot $relative) -Algorithm SHA256).Hash
+            $written[$relative] |
+                Should -BeExactly (Get-FileHash -LiteralPath (Join-Path $script:skillRoot $relative) `
+                        -Algorithm SHA256).Hash
         }
     }
 
@@ -157,14 +177,16 @@ Describe 'New-ElevatedLaunch' -Tag 'lib' {
         $statements.Count | Should -Be 4
         $statements[0].Extent.Text | Should -BeExactly "`$b = [IO.File]::ReadAllBytes('$($launch.ScriptPath)')"
         $statements[1].Extent.Text | Should -BeLike "if (*-cne '$($launch.ScriptSha256)') { exit 3 }"
-        $statements[2].Extent.Text | Should -BeExactly '& ([scriptblock]::Create([Text.UTF8Encoding]::new($false).GetString($b)))'
+        $statements[2].Extent.Text |
+            Should -BeExactly '& ([scriptblock]::Create([Text.UTF8Encoding]::new($false).GetString($b)))'
         $statements[3].Extent.Text | Should -BeExactly 'exit $LASTEXITCODE'
     }
 
-    It 'round-trips the paths through Start-Process and pwsh -Command, runs a removed copy and returns the orchestrator''s exit code' -Skip:(-not $script:Elevated) {
+    It 'round-trips the paths, runs a removed copy and returns its exit code' -Skip:(-not $script:Elevated) {
         $launch = New-ElevatedLaunch @script:launchArgs
 
-        $run = Invoke-LaunchString -ArgumentString $launch.ArgumentString -WorkDir $script:work -BoundPath $script:boundPath
+        $run = Invoke-LaunchString -ArgumentString $launch.ArgumentString -WorkDir $script:work `
+            -BoundPath $script:boundPath
 
         $run.ExitCode | Should -Be 5
         $run.Bound.StateBase | Should -BeExactly $script:stateBase
@@ -173,7 +195,8 @@ Describe 'New-ElevatedLaunch' -Tag 'lib' {
         $run.Bound.ResultFileId | Should -BeExactly $launch.ResultFileId
         $run.Bound.RunMode | Should -BeExactly 'on-demand'
         $run.Bound.SkipBanner | Should -BeTrue
-        $run.Bound.ScriptRoot | Should -BeLike "$([Environment]::GetFolderPath('CommonApplicationData'))\machine-health-elevated-*"
+        $run.Bound.ScriptRoot |
+            Should -BeLike "$([Environment]::GetFolderPath('CommonApplicationData'))\machine-health-elevated-*"
         Test-Path -LiteralPath $run.Bound.ScriptRoot | Should -BeFalse
     }
 
@@ -188,7 +211,8 @@ Describe 'New-ElevatedLaunch' -Tag 'lib' {
             Add-Content -LiteralPath $script:libPath -Value '# changed after prepare'
         }
 
-        $run = Invoke-LaunchString -ArgumentString $launch.ArgumentString -WorkDir $script:work -BoundPath $script:boundPath
+        $run = Invoke-LaunchString -ArgumentString $launch.ArgumentString -WorkDir $script:work `
+            -BoundPath $script:boundPath
 
         $run.ExitCode | Should -Be 4
         $run.Bound | Should -BeNullOrEmpty
@@ -199,7 +223,8 @@ Describe 'New-ElevatedLaunch' -Tag 'lib' {
         $launch = New-ElevatedLaunch @script:launchArgs
         Add-Content -LiteralPath $launch.ScriptPath -Value '; ''tampered''' -NoNewline
 
-        $run = Invoke-LaunchString -ArgumentString $launch.ArgumentString -WorkDir $script:work -BoundPath $script:boundPath
+        $run = Invoke-LaunchString -ArgumentString $launch.ArgumentString -WorkDir $script:work `
+            -BoundPath $script:boundPath
 
         $run.ExitCode | Should -Be 3
         $run.Bound | Should -BeNullOrEmpty
@@ -272,7 +297,7 @@ Describe 'New-ElevatedLaunch' -Tag 'lib' {
 
 Describe 'Get-ElevatedLaunch' -Tag 'lib' {
     BeforeEach {
-        $minimal = New-MinimalLaunch
+        $minimal = Initialize-MinimalLaunch
         $script:stateBase = $minimal.StateBase
         $script:launch = $minimal.Launch
     }
@@ -303,14 +328,14 @@ Describe 'Get-ElevatedLaunch' -Tag 'lib' {
 
 Describe 'Start-ElevatedLaunch' -Tag 'lib' {
     BeforeEach {
-        $script:launch = (New-MinimalLaunch).Launch
+        $script:launch = (Initialize-MinimalLaunch).Launch
         $script:received = [System.Collections.Generic.List[string]]::new()
         $script:receivedFile = [System.Collections.Generic.List[string]]::new()
         $script:fakeLauncher = { param($FilePath, $ArgumentString)
             $script:receivedFile.Add($FilePath); $script:received.Add($ArgumentString); 7 }
     }
 
-    It 'hands the launcher this session''s own pwsh and the record''s exact argument string, and returns its exit code' {
+    It 'hands the launcher this session''s own pwsh and the exact argument string, and returns its exit code' {
         $code = Start-ElevatedLaunch -Launch $script:launch -Launcher $script:fakeLauncher
 
         $code | Should -Be 7
@@ -330,9 +355,11 @@ Describe 'Start-ElevatedLaunch' -Tag 'lib' {
 Describe 'Get-ElevatedPassManifest' -Tag 'lib' {
     It 'hashes the orchestrator, the lib and check scripts, the catalog and its schemas, and nothing else' {
         $root = Join-Path $TestDrive ([guid]::NewGuid())
-        $listed = 'scripts\windows\Invoke-MachineHealthCheck.ps1', 'scripts\windows\lib\A.ps1', 'scripts\windows\checks\Test-B.ps1',
+        $listed = 'scripts\windows\Invoke-MachineHealthCheck.ps1', 'scripts\windows\lib\A.ps1',
+        'scripts\windows\checks\Test-B.ps1',
         'catalog\checks.jsonc', 'catalog\schemas\mutes.schema.json'
-        $unlisted = 'scripts\windows\Format-ShortReport.ps1', 'scripts\windows\lib\notes.md', 'scripts\windows\lib\A.ps1xml',
+        $unlisted = 'scripts\windows\Format-ShortReport.ps1', 'scripts\windows\lib\notes.md',
+        'scripts\windows\lib\A.ps1xml',
         'catalog\cisa-kev.json'
         foreach ($relative in $listed + $unlisted) {
             $path = Join-Path $root $relative
@@ -346,7 +373,8 @@ Describe 'Get-ElevatedPassManifest' -Tag 'lib' {
 
         @($manifest.Keys | Sort-Object) | Should -Be @($listed | Sort-Object)
         foreach ($relative in $listed) {
-            $manifest[$relative] | Should -BeExactly (Get-FileHash -LiteralPath (Join-Path $root $relative) -Algorithm SHA256).Hash
+            $manifest[$relative] |
+                Should -BeExactly (Get-FileHash -LiteralPath (Join-Path $root $relative) -Algorithm SHA256).Hash
         }
     }
 
@@ -361,10 +389,12 @@ Describe 'Get-ElevatedPassManifest' -Tag 'lib' {
 
 Describe 'Get-ElevatedPassEnvironment' -Tag 'lib' {
     It 'gives each HKCU\Environment name its system value, removes one the system lacks, and pins PSModulePath' {
-        $pinned = Get-ElevatedPassEnvironment -UserVariableName 'Path', 'TEMP', 'OneDrive', 'PSModulePath' -SystemVariable @{
+        $pinned = Get-ElevatedPassEnvironment -UserVariableName 'Path', 'TEMP', 'OneDrive', 'PSModulePath' `
+            -SystemVariable @{
             Path         = 'C:\Windows\system32;C:\Windows'
             TEMP         = 'C:\Windows\TEMP'
-            PSModulePath = 'C:\Program Files\WindowsPowerShell\Modules;C:\Program Files\PowerShell\Modules\;C:\Windows\system32\WindowsPowerShell\v1.0\Modules'
+            PSModulePath = ('C:\Program Files\WindowsPowerShell\Modules;C:\Program ' +
+                'Files\PowerShell\Modules\;C:\Windows\system32\WindowsPowerShell\v1.0\Modules')
         } -PSHomePath 'C:\Program Files\PowerShell\7' -ProgramFilesPath 'C:\Program Files'
 
         $pinned['Path'] | Should -BeExactly 'C:\Windows\system32;C:\Windows'
@@ -416,11 +446,12 @@ exit (Invoke-ElevatedBootstrap -SourceRoot $SkillRoot -Manifest $manifest -Outpu
         $script:staging = Join-Path $root 'staging'
         New-Item -ItemType Directory -Path $script:staging | Out-Null
         $script:boundPath = Join-Path $root 'bound.json'
-        $script:skillRoot = New-StubSkillRoot -Root $root -BoundPath $script:boundPath
+        $script:skillRoot = Initialize-StubSkillRoot -Root $root -BoundPath $script:boundPath
     }
 
     It 'runs the orchestrator from a copy, under machine-wide module folders only, and removes the copy' {
-        & $script:Pwsh -NoProfile -NonInteractive -File $script:runner -LibRoot $script:LibRoot -SkillRoot $script:skillRoot `
+        & $script:Pwsh -NoProfile -NonInteractive -File $script:runner -LibRoot $script:LibRoot `
+            -SkillRoot $script:skillRoot `
             -StagingParent $script:staging 2>$null | Out-Null
 
         $LASTEXITCODE | Should -Be 5
@@ -436,7 +467,8 @@ exit (Invoke-ElevatedBootstrap -SourceRoot $SkillRoot -Manifest $manifest -Outpu
 
     It 'refuses a lib script changed after the manifest was built, copying and running nothing' {
         $lib = Join-Path $script:skillRoot 'scripts\windows\lib\Stub-Lib.ps1'
-        & $script:Pwsh -NoProfile -NonInteractive -File $script:runner -LibRoot $script:LibRoot -SkillRoot $script:skillRoot `
+        & $script:Pwsh -NoProfile -NonInteractive -File $script:runner -LibRoot $script:LibRoot `
+            -SkillRoot $script:skillRoot `
             -StagingParent $script:staging -ChangeAfterManifest $lib 2>$null | Out-Null
 
         $LASTEXITCODE | Should -Be 4
@@ -447,7 +479,7 @@ exit (Invoke-ElevatedBootstrap -SourceRoot $SkillRoot -Manifest $manifest -Outpu
 
 Describe 'Elevated pass round trip' -Tag 'lib' {
     It 'imports what the elevated side wrote into the file New-ElevatedLaunch prepared' {
-        $launch = (New-MinimalLaunch).Launch
+        $launch = (Initialize-MinimalLaunch).Launch
         $result = { param($Id, $Severity, $Summary) [pscustomobject]@{
                 id = $Id; category = 'storage'; os = 'windows'; ran_at = (Get-Date).ToString('o'); severity = $Severity
                 summary = $Summary; detail = @{}; commands = @(); needs_admin = $true; ran_successfully = $true
@@ -457,7 +489,8 @@ Describe 'Elevated pass round trip' -Tag 'lib' {
 
         Write-ElevatedResult -Path $launch.ResultPath -FileId $launch.ResultFileId -Elevated $true `
             -Results @(& $result 'disk-space' 'WARN' 'elevated reading') -Log @('check_ok id=disk-space')
-        $import = Import-ElevatedResult -Path $launch.ResultPath -CheckResults @(& $result 'disk-space' 'UNKNOWN' 'standard reading')
+        $import = Import-ElevatedResult -Path $launch.ResultPath `
+            -CheckResults @(& $result 'disk-space' 'UNKNOWN' 'standard reading')
 
         $import.Rejected | Should -BeNullOrEmpty
         @($import.ElevatedChecks) | Should -Be @('disk-space')

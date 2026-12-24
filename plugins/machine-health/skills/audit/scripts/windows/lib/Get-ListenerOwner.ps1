@@ -53,7 +53,8 @@ public static extern IntPtr OpenProcess(uint access, bool inherit, int processId
 public static extern bool CloseHandle(IntPtr handle);
 [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
 [return: MarshalAs(UnmanagedType.Bool)]
-public static extern bool QueryFullProcessImageNameW(IntPtr process, uint flags, System.Text.StringBuilder name, ref uint size);
+public static extern bool QueryFullProcessImageNameW(
+    IntPtr process, uint flags, System.Text.StringBuilder name, ref uint size);
 public static string GetImagePath(int processId, uint access) {
     IntPtr handle = OpenProcess(access, false, processId);
     if (handle == IntPtr.Zero) { return null; }
@@ -170,14 +171,24 @@ function Get-ListenerOwner {
     $endpoints = [System.Collections.Generic.List[pscustomobject]]::new()
     try {
         foreach ($c in @(Get-NetTCPConnection -State Listen -ErrorAction Stop)) {
-            $endpoints.Add([pscustomobject]@{ Protocol = 'tcp'; Address = [string]$c.LocalAddress; Port = [int]$c.LocalPort; Pid = [int]$c.OwningProcess })
+            $endpoints.Add([pscustomobject]@{
+                    Protocol = 'tcp'
+                    Address  = [string]$c.LocalAddress
+                    Port     = [int]$c.LocalPort
+                    Pid      = [int]$c.OwningProcess
+                })
         }
     } catch {
         & $noteFailure $_
     }
     try {
         foreach ($u in @(Get-NetUDPEndpoint -ErrorAction Stop)) {
-            $endpoints.Add([pscustomobject]@{ Protocol = 'udp'; Address = [string]$u.LocalAddress; Port = [int]$u.LocalPort; Pid = [int]$u.OwningProcess })
+            $endpoints.Add([pscustomobject]@{
+                    Protocol = 'udp'
+                    Address  = [string]$u.LocalAddress
+                    Port     = [int]$u.LocalPort
+                    Pid      = [int]$u.OwningProcess
+                })
         }
     } catch {
         & $noteFailure $_
@@ -195,7 +206,8 @@ function Get-ListenerOwner {
 
     $services = @{}
     try {
-        foreach ($s in @(Get-CimInstance -ClassName Win32_Service -Property ProcessId, PathName, Name -ErrorAction Stop)) {
+        foreach ($s in @(Get-CimInstance -ClassName Win32_Service -Property ProcessId, PathName, Name `
+                    -ErrorAction Stop)) {
             $servicePid = [int]$s.ProcessId
             if ($servicePid -gt 0 -and -not $services.ContainsKey($servicePid)) {
                 $services[$servicePid] = ConvertTo-ExecutablePath -CommandLine ([string]$s.PathName)
@@ -221,9 +233,15 @@ function Get-ListenerOwner {
             $images[$ProcessId] = try { Get-ProcessImagePath -ProcessId $ProcessId } catch { $null }
         }
         $name = if ($proc) { $proc.Name } else { $null }
-        if ($images[$ProcessId]) { return [pscustomobject]@{ Name = $name; Path = $images[$ProcessId]; Source = 'process' } }
-        if ($proc -and $proc.Path) { return [pscustomobject]@{ Name = $name; Path = $proc.Path; Source = 'process-reported' } }
-        if ($services[$ProcessId]) { return [pscustomobject]@{ Name = $name; Path = $services[$ProcessId]; Source = 'service' } }
+        if ($images[$ProcessId]) {
+            return [pscustomobject]@{ Name = $name; Path = $images[$ProcessId]; Source = 'process' }
+        }
+        if ($proc -and $proc.Path) {
+            return [pscustomobject]@{ Name = $name; Path = $proc.Path; Source = 'process-reported' }
+        }
+        if ($services[$ProcessId]) {
+            return [pscustomobject]@{ Name = $name; Path = $services[$ProcessId]; Source = 'service' }
+        }
         return [pscustomobject]@{ Name = $name; Path = $null; Source = 'unresolved' }
     }
 

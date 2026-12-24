@@ -29,6 +29,7 @@ function Join-CheckOutput {
 
 function ConvertFrom-CheckOutput {
     [CmdletBinding()]
+    [OutputType([pscustomobject], [object[]])]
     param([Parameter(Position = 0)] $RawOutput)
     $json = Join-CheckOutput $RawOutput
     if (-not $json) { return @() }

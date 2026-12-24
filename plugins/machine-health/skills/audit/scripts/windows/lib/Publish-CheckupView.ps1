@@ -68,7 +68,8 @@ function Publish-CheckupView {
             } catch {
                 Write-MachineHealthLog "checkup_view_prune_failed $($_.Exception.Message)"
             }
-            "Open ``$pagePath`` to mute items or approve remediations, then paste its picks into ``/machine-health:setup picks``."
+            ("Open ``$pagePath`` to mute items or approve remediations, then paste its picks into " +
+            "``/machine-health:setup picks``.")
         }
         default {
             Write-MachineHealthLog ("checkup_view_failed status=$($build.status) exit=$($build.exit_code) " +

@@ -32,7 +32,7 @@ BeforeAll {
         return ConvertFrom-CheckOutput $raw
     }
 
-    function New-BatteryReportHtml {
+    function Initialize-BatteryReportHtml {
         param(
             [int] $DesignMwh = 45000,
             [int] $FullMwh = 42500,
@@ -57,12 +57,12 @@ BeforeAll {
     function Invoke-BatteryReport {
         param([hashtable] $Report)
         $path = Join-Path $TestDrive 'report.html'
-        Set-Content -LiteralPath $path -Encoding utf8 -Value (New-BatteryReportHtml @Report)
+        Set-Content -LiteralPath $path -Encoding utf8 -Value (Initialize-BatteryReportHtml @Report)
         return Invoke-BatteryAsObject -ReportPath $path
     }
 
-    function Set-OneBatteryMock {
-        Mock Get-CimInstance -ParameterFilter { $ClassName -eq 'Win32_Battery' } -MockWith { @(New-MockBattery) }
+    function Initialize-OneBatteryMock {
+        Mock Get-CimInstance -ParameterFilter { $ClassName -eq 'Win32_Battery' } -MockWith { @(Build-MockBattery) }
     }
 }
 
@@ -85,7 +85,7 @@ Describe 'Test-Battery -- no battery present' -Tag 'check' {
 }
 
 Describe 'Test-Battery -- capacity severity' -Tag 'check' {
-    BeforeAll { Set-OneBatteryMock }
+    BeforeAll { Initialize-OneBatteryMock }
 
     It 'reports OK when full charge is 85% of design' {
         $result = Invoke-BatteryReport @{ DesignMwh = 50000; FullMwh = 42500 }
@@ -105,7 +105,7 @@ Describe 'Test-Battery -- capacity severity' -Tag 'check' {
 }
 
 Describe 'Test-Battery -- locale robustness' -Tag 'check' {
-    BeforeAll { Set-OneBatteryMock }
+    BeforeAll { Initialize-OneBatteryMock }
 
     It 'parses capacity from a German-localized battery report' {
         $result = Invoke-BatteryReport @{
@@ -126,7 +126,7 @@ Describe 'Test-Battery -- locale robustness' -Tag 'check' {
 }
 
 Describe 'Test-Battery -- failure modes' -Tag 'check' {
-    BeforeAll { Set-OneBatteryMock }
+    BeforeAll { Initialize-OneBatteryMock }
 
     It 'says no report was written when powercfg leaves no file' {
         function powercfg { }

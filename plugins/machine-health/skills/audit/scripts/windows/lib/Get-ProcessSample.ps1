@@ -57,7 +57,12 @@ function Get-ProcessSample {
     $second = Get-ProcessSnapshot
 
     $interval = ((Get-Date) - $startedAt).TotalSeconds
-    $system = try { Get-CimInstance -ClassName Win32_ComputerSystem -Property NumberOfLogicalProcessors, TotalPhysicalMemory -ErrorAction Stop } catch { $null }
+    $system = try {
+        Get-CimInstance -ClassName Win32_ComputerSystem -Property NumberOfLogicalProcessors, TotalPhysicalMemory `
+            -ErrorAction Stop
+    } catch {
+        $null
+    }
     $logicalCpus = $system ? [int]$system.NumberOfLogicalProcessors : [Environment]::ProcessorCount
     $before = @{}
     foreach ($p in $first) { $before[$p.JoinKey] = $p }

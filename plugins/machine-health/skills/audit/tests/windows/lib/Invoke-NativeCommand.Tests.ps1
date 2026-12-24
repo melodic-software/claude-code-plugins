@@ -26,7 +26,7 @@ BeforeAll {
 
 Describe 'Invoke-NativeCommand' -Tag 'lib' {
     BeforeEach {
-        $script:tmpDir = New-MachineHealthTempDir -Prefix 'machine-health-native'
+        $script:tmpDir = Initialize-MachineHealthTempDir -Prefix 'machine-health-native'
         $env:NATIVE_ARGV_LOG = Join-Path $script:tmpDir 'argv.txt'
         $env:NATIVE_ARGV_EXIT = '0'
     }

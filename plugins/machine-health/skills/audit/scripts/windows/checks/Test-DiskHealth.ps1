@@ -49,9 +49,7 @@ function Get-WearSeverity {
     return 'OK'
 }
 
-$FailureSummary = 'Disk health check failed.'
-$PassThru = $false
-$CheckBody = {
+$checkBody = {
     $volumes = [System.Collections.Generic.List[pscustomobject]]::new()
     $allSeverities = [System.Collections.Generic.List[string]]::new()
     $allSeverities.Add('OK')
@@ -152,10 +150,12 @@ $CheckBody = {
         $summary = "$summary (SMART skipped -- run elevated for wear/temp)"
     }
 
-    $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+    New-HealthResult -Id $id -Category $category -Os 'windows' `
         -Severity $overallSev -Summary $summary -Detail $detail -Commands $commands `
         -NeedsAdmin $false -RanSuccessfully $true `
         -AdminFields $adminFields `
         -Notes $adminNote
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'Disk health check failed.' -Human:$Human `
+    -CheckBody $checkBody

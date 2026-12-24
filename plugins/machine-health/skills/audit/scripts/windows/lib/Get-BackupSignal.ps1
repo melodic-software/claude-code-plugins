@@ -72,7 +72,7 @@ function New-BackupSource {
     [OutputType([pscustomobject])]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
         'PSUseShouldProcessForStateChangingFunctions', '',
-        Justification = 'Pure constructor: builds and returns an object, changes no system state.')]
+        Justification = 'false-positive: builds and returns an object, changes no system state.')]
     param(
         [Parameter(Mandatory = $true)] [string] $Source,
         [Parameter(Mandatory = $true)] [ValidateSet('present', 'absent', 'needs-admin', 'unknown')] [string] $State,
@@ -218,7 +218,8 @@ function Get-WindowsBackupSignal {
     $id = $script:BackupSourceId.WindowsBackup
     $basis = 'undocumented event log count'
     try {
-        $records = [long](Get-WinEvent -ListLog $script:BackupSignalSource.WindowsBackupLog -ErrorAction Stop).RecordCount
+        $records = [long](Get-WinEvent -ListLog $script:BackupSignalSource.WindowsBackupLog `
+                -ErrorAction Stop).RecordCount
     } catch {
         $state = $_.FullyQualifiedErrorId -like 'NoMatchingLogsFound*' ? 'absent' : 'unknown'
         return New-BackupSource -Source $id -State $state -Signal 'log-count' -Basis $basis

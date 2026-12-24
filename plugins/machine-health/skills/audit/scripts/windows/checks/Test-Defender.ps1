@@ -6,8 +6,6 @@ Check: Defender status + threats. Emits a CheckResult JSON on stdout.
 See reference/windows/check-catalog.md#5-defender-status--threats for rubric.
 #>
 [CmdletBinding()]
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'MutedKeys',
-    Justification = 'Read inside $CheckBody, which Invoke-HealthCheckEnvelope invokes.')]
 param(
     [switch]$Human,
     [string[]]$MutedKeys = @()
@@ -25,16 +23,17 @@ $id = 'defender'
 $category = 'security'
 $commands = @(
     'Get-MpComputerStatus'
-    "Get-WinEvent -FilterHashtable @{ LogName = '$script:DefenderEventLogName'; Id = $($script:DefenderEventIds -join ', ') }"
+    ("Get-WinEvent -FilterHashtable @{ LogName = '$script:DefenderEventLogName'; Id = " +
+    "$($script:DefenderEventIds -join ', ') }")
 )
 
 $recentDays = 30
 
-$FailureSummary = 'Defender check failed.'
-$PassThru = $false
-$CheckBody = {
+$checkBody = {
+    param([string[]]$MutedKeys)
+
     if (-not (Get-Command Get-MpComputerStatus -ErrorAction SilentlyContinue)) {
-        $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+        New-HealthResult -Id $id -Category $category -Os 'windows' `
             -Severity 'UNKNOWN' -Summary 'Defender cmdlets unavailable.' -Commands $commands `
             -RanSuccessfully $false `
             -ErrorMessage 'Get-MpComputerStatus not found. Is the Defender PowerShell module present?' `
@@ -52,8 +51,15 @@ $CheckBody = {
         $coverageGap = $null -eq $history.LogOldestRecord -or [datetime]$history.LogOldestRecord -gt $cutoff
 
         $detectionItems = @(foreach ($d in $history.Detections) {
-                $itemSeverity = if ($d.DetectedAt -lt $cutoff) { 'INFO' } elseif ($d.ActionSucceeded -eq $true) { 'WARN' } else { 'CRIT' }
-                New-FindingItem -Kind 'detection' -Identity @($d.ThreatId, $d.Resource, $d.DetectionId) -MutedKeys $MutedKeys `
+                $itemSeverity = if ($d.DetectedAt -lt $cutoff) {
+                    'INFO'
+                } elseif ($d.ActionSucceeded -eq $true) {
+                    'WARN'
+                } else {
+                    'CRIT'
+                }
+                New-FindingItem -Kind 'detection' -Identity @($d.ThreatId, $d.Resource, $d.DetectionId) `
+                    -MutedKeys $MutedKeys `
                     -Severity $itemSeverity -Title "$($d.ThreatName) at $($d.Resource)" -Fields @{
                     threat_name      = $d.ThreatName
                     resource         = $d.Resource
@@ -65,7 +71,8 @@ $CheckBody = {
                 $suspect = $c.Change -eq 'added' -and $c.Type -eq 'path' -and $c.ChangedAt -ge $cutoff -and
                 -not (Test-DefenderKnownSafePath -Path $c.Value)
                 New-DefenderExclusionItem -Type $c.Type -Value $c.Value -MutedKeys $MutedKeys `
-                    -Severity ($suspect ? 'WARN' : 'INFO') -Title "$($c.Type) exclusion $($c.Change): $($c.Value)" -Fields @{
+                    -Severity ($suspect ? 'WARN' : 'INFO') -Title "$($c.Type) exclusion $($c.Change): $($c.Value)" `
+                    -Fields @{
                     change     = $c.Change
                     changed_at = ([datetime]$c.ChangedAt).ToString('o')
                     label      = "history within log retention since $oldestText"
@@ -119,10 +126,12 @@ $CheckBody = {
         }
 
         if ($recentThreats.Count -gt 0) {
-            $reasons.Add("$($recentThreats.Count) threat detection(s) in last $recentDays days, $($unremediated.Count) without a recorded remediation")
+            $reasons.Add("$($recentThreats.Count) threat detection(s) in last $recentDays days, " +
+                "$($unremediated.Count) without a recorded remediation")
         }
         if ($suspectAdds.Count -gt 0) {
-            $reasons.Add("$($suspectAdds.Count) path exclusion(s) added in last $recentDays days outside the known-safe list")
+            $reasons.Add("$($suspectAdds.Count) path exclusion(s) added in last $recentDays days outside the " +
+                'known-safe list')
         }
         if ($unmutedChanges.Count -gt 0) {
             $reasons.Add("$($unmutedChanges.Count) exclusion change(s) in the event log")
@@ -144,7 +153,8 @@ $CheckBody = {
             $notesParts.Add("$($history.SkippedRecords) Defender event record(s) could not be parsed.")
         }
         if ($coverageGap) {
-            $notesParts.Add("The Defender event log does not reach back the full $recentDays days (oldest record: $($oldestText ?? 'unreadable')); older detections are not visible.")
+            $notesParts.Add("The Defender event log does not reach back the full $recentDays days (oldest record: " +
+                "$($oldestText ?? 'unreadable')); older detections are not visible.")
         }
         $noteAppend = $notesParts.Count -gt 0 ? ($notesParts -join ' ') : $null
 
@@ -171,10 +181,12 @@ $CheckBody = {
             items                = $items
         }
 
-        $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+        New-HealthResult -Id $id -Category $category -Os 'windows' `
             -Severity $severity -Summary $summary -Detail $detail -Commands $commands `
             -NeedsAdmin $false -RanSuccessfully $true `
             -Notes $noteAppend
     }
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'Defender check failed.' -Human:$Human `
+    -CheckBody $checkBody -BodyArgument @{ MutedKeys = $MutedKeys }

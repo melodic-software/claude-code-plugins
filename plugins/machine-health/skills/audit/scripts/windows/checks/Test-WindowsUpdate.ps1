@@ -39,9 +39,7 @@ function Test-PfroPending {
     }
 }
 
-$FailureSummary = 'Windows Update check failed.'
-$PassThru = $false
-$CheckBody = {
+$checkBody = {
     $recentHotfixes = @()
     try {
         $recentHotfixes = @(Get-HotFix -ErrorAction Stop |
@@ -140,9 +138,11 @@ $CheckBody = {
         hotfix_age_days         = $hotfixAgeDays
     }
 
-    $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+    New-HealthResult -Id $id -Category $category -Os 'windows' `
         -Severity $severity -Summary $summary -Detail $detail -Commands $commands `
         -NeedsAdmin $false -RanSuccessfully $true `
         -Notes $pendingUpdatesNote
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'Windows Update check failed.' -Human:$Human `
+    -CheckBody $checkBody

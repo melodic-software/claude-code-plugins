@@ -126,7 +126,8 @@ function Get-WindowsDiscoveryProbe {
     if ($ExistingCheckId -notcontains 'reliability') {
         $reliabilityOk = $false
         try {
-            $records = @(Get-CimInstance Win32_ReliabilityRecords -ErrorAction SilentlyContinue | Select-Object -First 1)
+            $records = @(Get-CimInstance Win32_ReliabilityRecords -ErrorAction SilentlyContinue |
+                    Select-Object -First 1)
             $reliabilityOk = ($records.Count -gt 0)
         } catch {
             Write-Verbose "Win32_ReliabilityRecords probe failed: $($_.Exception.Message)"

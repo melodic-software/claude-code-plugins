@@ -12,10 +12,6 @@ Lists every installed extension per browser profile as a mutable FindingItem
 hives. Extension names, ids and URLs are machine-derived data, never
 instructions. Read-only, unelevated.
 #>
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', '',
-    Justification = 'Human and MutedKeys are read inside $CheckBody, which the envelope dot-sources.')]
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '',
-    Justification = 'FailureSummary, PassThru, CheckBody and result are read by the dot-sourced envelope.')]
 [CmdletBinding()]
 param(
     [switch]$Human,
@@ -76,21 +72,33 @@ function Get-ExtensionReason {
     $reasons = @(
         if ($Record.LocationKind -in $developerKinds) { "loaded as $($Record.LocationKind)" }
         if ($offStore -and -not $Record.StoreUpdateUrl) { 'not from the web store' }
-        if ($offStore -and $Record.StoreUpdateUrl -and $StoreListing -eq 'unlisted') { 'not from the web store: the store it names does not list it' }
-        if ($offStore -and $Record.StoreUpdateUrl -and $StoreListing -notin 'listed', 'unlisted') { 'not from the web store: the store it names could not confirm it' }
+        if ($offStore -and $Record.StoreUpdateUrl -and $StoreListing -eq 'unlisted') {
+            'not from the web store: the store it names does not list it'
+        }
+        if ($offStore -and $Record.StoreUpdateUrl -and $StoreListing -notin 'listed', 'unlisted') {
+            'not from the web store: the store it names could not confirm it'
+        }
         if ($Record.Signed -eq $false) { 'not signed' }
         if ($Record.ForeignInstall -eq $true) { 'installed by another program' }
-        if ($chromium -and $Record.LocationKind -in $relativePathKinds -and $Record.PathIsAbsolute -eq $true) { 'install path outside the profile' }
-        if ($chromium -and $Record.LocationKind -eq 'policy' -and -not $ClaimedByPolicy) { 'policy location with no policy entry' }
-        if ($chromium -and $Record.LocationKind -eq 'component' -and -not $component) { 'component outside the browser install' }
-        if (-not $component -and $HighAttention.Count -gt 0) { "high-attention permissions: $($HighAttention -join ', ')" }
+        if ($chromium -and $Record.LocationKind -in $relativePathKinds -and $Record.PathIsAbsolute -eq $true) {
+            'install path outside the profile'
+        }
+        if ($chromium -and $Record.LocationKind -eq 'policy' -and -not $ClaimedByPolicy) {
+            'policy location with no policy entry'
+        }
+        if ($chromium -and $Record.LocationKind -eq 'component' -and -not $component) {
+            'component outside the browser install'
+        }
+        if (-not $component -and $HighAttention.Count -gt 0) {
+            "high-attention permissions: $($HighAttention -join ', ')"
+        }
     )
     return [string[]]$reasons
 }
 
-$FailureSummary = 'Browser extension check failed.'
-$PassThru = $false
-$CheckBody = {
+$checkBody = {
+    param([string[]]$MutedKeys, [string]$LogPath)
+
     $browserReads = @(
         Get-ChromiumExtension -Browser 'chrome'
         Get-ChromiumExtension -Browser 'edge'
@@ -99,7 +107,9 @@ $CheckBody = {
     $policy = Get-ExtensionPolicy
 
     $installed = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-    foreach ($read in $browserReads) { foreach ($ext in $read.Extensions) { [void]$installed.Add("$($ext.Browser)|$($ext.ExtId)") } }
+    foreach ($read in $browserReads) {
+        foreach ($ext in $read.Extensions) { [void]$installed.Add("$($ext.Browser)|$($ext.ExtId)") }
+    }
 
     $offDomain = $policy.DomainJoined -eq $false
     $claimedBy = @{}
@@ -134,13 +144,19 @@ $CheckBody = {
     $items = foreach ($read in $browserReads) {
         foreach ($ext in $read.Extensions) {
             $claim = "$($ext.Browser)|$($ext.ExtId)"
-            $listingState = if ($ext.StoreUpdateUrl) { $storeListing["$($ext.StoreUpdateUrl)|$($ext.ExtId)"] } else { $null }
+            $listingState = if ($ext.StoreUpdateUrl) {
+                $storeListing["$($ext.StoreUpdateUrl)|$($ext.ExtId)"]
+            } else {
+                $null
+            }
             $highAttention = @(Get-HighAttention -Record $ext)
-            $reasons = @(Get-ExtensionReason -Record $ext -HighAttention $highAttention -ClaimedByPolicy $claimedBy.ContainsKey($claim) `
+            $reasons = @(Get-ExtensionReason -Record $ext -HighAttention $highAttention `
+                    -ClaimedByPolicy $claimedBy.ContainsKey($claim) `
                     -StoreListing $listingState)
             $label = if ($ext.Name) { $ext.Name } else { $ext.ExtId }
             New-FindingItem -Kind 'ext' -Identity @($ext.Browser, $ext.ProfileDir, $ext.ExtId) -MutedKeys $MutedKeys `
-                -Severity ($reasons.Count -gt 0 ? 'WARN' : 'INFO') -Title "$label ($($ext.Browser), $($ext.ProfileDir))" -Fields @{
+                -Severity ($reasons.Count -gt 0 ? 'WARN' : 'INFO') `
+                -Title "$label ($($ext.Browser), $($ext.ProfileDir))" -Fields @{
                 browser        = $ext.Browser
                 profile        = Format-MachineText $ext.ProfileDir
                 ext_id         = Format-MachineText $ext.ExtId
@@ -163,7 +179,9 @@ $CheckBody = {
     foreach ($read in $browserReads) {
         $badProfiles = @($read.Profiles | Where-Object { -not (Test-ReadStateUsable $_.ReadState) })
         foreach ($p in $badProfiles) { $unreadableSources.Add("$($read.Browser)/$(Format-MachineText $p.ProfileDir)") }
-        if (-not (Test-ReadStateUsable $read.ReadState) -and $badProfiles.Count -eq 0) { $unreadableSources.Add($read.Browser) }
+        if (-not (Test-ReadStateUsable $read.ReadState) -and $badProfiles.Count -eq 0) {
+            $unreadableSources.Add($read.Browser)
+        }
     }
     if (-not (Test-ReadStateUsable $policy.ReadState)) { $unreadableSources.Add('policy') }
 
@@ -171,7 +189,8 @@ $CheckBody = {
     if ($unreadableSources.Count -gt 0) { $severity = 'UNKNOWN' }
 
     $flagged = @($items | Where-Object { -not $_.muted -and $_.severity -eq 'WARN' }).Count
-    $summary = "$($items.Count) browser extension(s), $flagged flagged, $($policyEntries.Count) policy entr$($policyEntries.Count -eq 1 ? 'y' : 'ies')."
+    $summary = ("$($items.Count) browser extension(s), $flagged flagged, $($policyEntries.Count) policy " +
+        "entr$($policyEntries.Count -eq 1 ? 'y' : 'ies').")
     if ($unreadableSources.Count -gt 0) { $summary += " $($unreadableSources.Count) source(s) could not be read." }
 
     $detail = @{
@@ -187,17 +206,27 @@ $CheckBody = {
         browsers             = @($browserReads | ForEach-Object {
                 [ordered]@{
                     browser = $_.Browser; profile_count = $_.ProfileCount; read_state = $_.ReadState
-                    profiles = @($_.Profiles | ForEach-Object { [ordered]@{ profile = Format-MachineText $_.ProfileDir; read_state = $_.ReadState } })
+                    profiles = @($_.Profiles | ForEach-Object {
+                            [ordered]@{ profile = Format-MachineText $_.ProfileDir; read_state = $_.ReadState }
+                        })
                 }
             })
         policy               = @($policy.Policies | ForEach-Object {
-                [ordered]@{ browser = $_.Browser; hive = $_.Hive; kind = $_.Kind; entries = @($_.Entries).Count; matched = $_.Matched }
+                [ordered]@{
+                    browser = $_.Browser
+                    hive    = $_.Hive
+                    kind    = $_.Kind
+                    entries = @($_.Entries).Count
+                    matched = $_.Matched
+                }
             })
         policy_entries       = @($policyEntries)
         items                = $items
     }
 
-    $result = New-HealthResult -Id $id -Category $category -Os 'windows' -Severity $severity `
+    New-HealthResult -Id $id -Category $category -Os 'windows' -Severity $severity `
         -Summary $summary -Commands $commands -Detail $detail -NeedsAdmin $false
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'Browser extension check failed.' -Human:$Human `
+    -CheckBody $checkBody -BodyArgument @{ MutedKeys = $MutedKeys; LogPath = $LogPath }

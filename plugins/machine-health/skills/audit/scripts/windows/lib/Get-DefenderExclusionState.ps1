@@ -50,7 +50,8 @@ function Get-DefenderExclusionState {
     if (-not (Test-IsElevated)) { return $state }
 
     try {
-        $pref = Get-CimInstance -Namespace $script:DefenderPreferenceNamespace -ClassName $script:DefenderPreferenceClass -ErrorAction Stop
+        $pref = Get-CimInstance -Namespace $script:DefenderPreferenceNamespace `
+            -ClassName $script:DefenderPreferenceClass -ErrorAction Stop
     } catch {
         $denied = $_.Exception -is [System.UnauthorizedAccessException] -or
         "$($_.Exception.PSObject.Properties['NativeErrorCode']?.Value)" -eq 'AccessDenied'

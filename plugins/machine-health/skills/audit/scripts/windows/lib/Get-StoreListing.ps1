@@ -48,7 +48,8 @@ function Get-StoreListing {
         "prodversion=$script:StoreProbeBrowserVersion"
     ) + @($wellFormed | ForEach-Object { 'x=' + [uri]::EscapeDataString("id=$_&v=0.0.0.0&uc") })
     try {
-        $response = Invoke-AllowlistedWeb -Uri ($UpdateUrl + '?' + ($query -join '&')) -LogPath $LogPath -TimeoutSec $TimeoutSec
+        $response = Invoke-AllowlistedWeb -Uri ($UpdateUrl + '?' + ($query -join '&')) -LogPath $LogPath `
+            -TimeoutSec $TimeoutSec
         [xml]$doc = $response.Content
     } catch {
         return $listing

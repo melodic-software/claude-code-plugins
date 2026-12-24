@@ -51,7 +51,7 @@ param(
 Set-StrictMode -Version 3.0
 $ErrorActionPreference = 'Stop'
 
-function New-DirectoryIfMissing {
+function Initialize-ParentDirectory {
     param([Parameter(Mandatory)] [string] $Path)
     $dir = Split-Path -Parent $Path
     if (-not (Test-Path -LiteralPath $dir)) {
@@ -159,7 +159,7 @@ if (-not $repoRoot) {
 
 $testResultPath = Join-Path $repoRoot $configHash.TestResult.OutputPath
 $config.TestResult.OutputPath = $testResultPath
-New-DirectoryIfMissing -Path $testResultPath
+Initialize-ParentDirectory -Path $testResultPath
 
 if ($Coverage) {
     $config.CodeCoverage.Enabled = $true
@@ -171,7 +171,7 @@ if ($Coverage) {
     )
     $covPath = Join-Path $repoRoot $configHash.CodeCoverage.OutputPath
     $config.CodeCoverage.OutputPath = $covPath
-    New-DirectoryIfMissing -Path $covPath
+    Initialize-ParentDirectory -Path $covPath
 }
 
 $result = Invoke-Pester -Configuration $config

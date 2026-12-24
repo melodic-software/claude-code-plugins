@@ -14,7 +14,7 @@ an empty object.
 
 function New-UnknownCheckResult {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
-        Justification = 'Builds an in-memory result object; changes no system state.')]
+        Justification = 'false-positive: builds an in-memory result object; changes no system state.')]
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(

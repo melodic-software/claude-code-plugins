@@ -90,7 +90,8 @@ function ConvertTo-LockVersion {
     $numbers = [int[]]::new(4)
     for ($i = 0; $i -lt $parts.Count; $i++) {
         $n = 0
-        if (-not [int]::TryParse($parts[$i], [System.Globalization.NumberStyles]::None, [cultureinfo]::InvariantCulture, [ref]$n)) {
+        if (-not [int]::TryParse($parts[$i], [System.Globalization.NumberStyles]::None,
+                [cultureinfo]::InvariantCulture, [ref]$n)) {
             return $null
         }
         $numbers[$i] = $n
@@ -174,7 +175,9 @@ function Get-WingetLockedPackage {
             foreach ($row in @($data.packages)) {
                 if ($null -eq $row) { continue }
                 $props = $row.PSObject.Properties
-                if (-not $props['id'] -or -not $props['lock'] -or [string]::IsNullOrWhiteSpace("$($row.lock)")) { continue }
+                if (-not $props['id'] -or -not $props['lock'] -or [string]::IsNullOrWhiteSpace("$($row.lock)")) {
+                    continue
+                }
                 $key = "$($row.id)".ToLowerInvariant()
                 $lockBasis = "lock $($row.lock) in $leaf"
                 if (-not $locked.ContainsKey($key)) {
@@ -203,7 +206,9 @@ function Get-WingetLockBasis {
     $entry = $Locked["$($Upgrade.id)".ToLowerInvariant()]
     if (-not $entry) { return $null }
     if ($entry['gate']) {
-        if (-not (Test-InGatedRange -Version "$($Upgrade.available_version)" -Gate $entry['gate'])) { return $entry['basis'] }
+        if (-not (Test-InGatedRange -Version "$($Upgrade.available_version)" -Gate $entry['gate'])) {
+            return $entry['basis']
+        }
         if ($null -eq $entry['lock']) { return $null }
     } elseif ($null -eq $entry['lock']) {
         return $entry['basis']
