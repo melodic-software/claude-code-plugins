@@ -5,7 +5,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import http.client
+import io
 import json
 import os
 import re
@@ -18,6 +20,7 @@ import time
 import unittest
 from pathlib import Path
 from typing import Any, ClassVar
+from unittest import mock
 
 if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
@@ -48,6 +51,15 @@ def run_cli(*args, env=None, timeout=60):
 
 def run_round(d, *args, env=None):
     return run_cli("--dir", str(d), *args, env=env)
+
+
+def installed_version() -> str:
+    manifest = HERE.parent / ".claude-plugin" / "plugin.json"
+    return json.loads(manifest.read_text(encoding="utf-8"))["version"]
+
+
+def session(d: Path) -> dict[str, Any]:
+    return json.loads((d / ".interview-session.json").read_text(encoding="utf-8"))
 
 
 def question(qid, **extra):
@@ -157,6 +169,9 @@ class DirCase(unittest.TestCase):
     def q(self, qid):
         return next(x for x in self.doc()["questions"] if x["id"] == qid)
 
+    def group(self, gid: str) -> dict[str, Any]:
+        return next(g for g in self.doc()["groups"] if g["id"] == gid)
+
     def rp(self, *args, env=None):
         return run_round(self.dir, *args, env=env)
 
@@ -175,11 +190,13 @@ class DirCase(unittest.TestCase):
         self.assertEqual(rc, 0, out + err)
         return fresh
 
-    def file(self, name, data):
-        data = with_restates(data)
+    def raw_file(self, name: str, data: object) -> str:
         path = self.tmp / name
         path.write_text(json.dumps(data), encoding="utf-8")
         return str(path)
+
+    def file(self, name: str, data: Any) -> str:
+        return self.raw_file(name, with_restates(data))
 
     def assert_refused(self, *args):
         before = self.raw()
@@ -209,6 +226,19 @@ class DirCase(unittest.TestCase):
         return self.assert_refused(
             "apply", "--file", self.file("ops.json", {"ops": list(ops)})
         )
+
+
+class ServerDirCase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(tempfile.mkdtemp(prefix="iv-server-"))
+        cls.addClassCleanup(shutil.rmtree, cls.tmp, ignore_errors=True)
+        cls.dir = cls.tmp / "data"
+        cls.dir.mkdir()
+        (cls.dir / "questions.json").write_text(
+            json.dumps(base_doc()), encoding="utf-8"
+        )
+        cls.addClassCleanup(run_round, cls.dir, "stop")
 
 
 class TestSchema(DirCase):
@@ -2973,7 +3003,6 @@ class TestReviseSetsAsideOwn(DirCase):
         self.assertIn(self.CLOSED, self.status())
 
     def test_an_answer_saved_after_the_guard_read_is_not_set_aside(self):
-        sys.path.insert(0, str(HERE))
         import round as r
 
         snapshot = r.guard_revision(self.dir, self.doc(), "Q1", 0, False)
@@ -3304,25 +3333,16 @@ class TestLock(DirCase):
         self.assertFalse(Path(path + ".applying").exists())
 
 
-class TestRebuild(unittest.TestCase):
+class TestRebuild(ServerDirCase):
     @classmethod
     def setUpClass(cls):
-        cls.tmp = Path(tempfile.mkdtemp(prefix="iv-rebuild-"))
-        cls.addClassCleanup(shutil.rmtree, cls.tmp, ignore_errors=True)
-        cls.dir = cls.tmp / "data"
-        cls.dir.mkdir()
-        (cls.dir / "questions.json").write_text(
-            json.dumps(base_doc()), encoding="utf-8"
-        )
-        cls.addClassCleanup(run_round, cls.dir, "stop")
+        super().setUpClass()
         rc, out, err = run_cli(
             "ensure-running", "--dir", str(cls.dir), "--port", "0", timeout=15
         )
         if rc != 0:
             raise AssertionError(out + err)
-        s = json.loads(
-            (cls.dir / ".interview-session.json").read_text(encoding="utf-8")
-        )
+        s = session(cls.dir)
         cls.port, cls.token = s["port"], s["token"]
 
     def post(self, body):
@@ -3427,12 +3447,11 @@ class TestRestartsAnOldServer(unittest.TestCase):
         )
         self.addCleanup(self.old.wait, 10)
         self.addCleanup(self.old.kill)
-        path = self.dir / ".interview-session.json"
         deadline = time.monotonic() + 10
         self.s = {}
         while time.monotonic() < deadline:
             try:
-                s = json.loads(path.read_text(encoding="utf-8"))
+                s = session(self.dir)
             except (OSError, ValueError):
                 s = {}
             if s.get("nonce") == "old" and running(self.dir, s):
@@ -3444,9 +3463,7 @@ class TestRestartsAnOldServer(unittest.TestCase):
         )
 
     def test_ensure_running_starts_the_installed_version_in_its_place(self):
-        installed = json.loads(
-            (HERE.parent / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")
-        )["version"]
+        installed = installed_version()
         rc, out, err = run_round(self.dir, "ensure-running")
         self.assertEqual(rc, 0, out + err)
         self.assertIn(
@@ -3454,9 +3471,7 @@ class TestRestartsAnOldServer(unittest.TestCase):
             err,
         )
         self.assertIsNotNone(self.old.wait(timeout=10))
-        s = json.loads(
-            (self.dir / ".interview-session.json").read_text(encoding="utf-8")
-        )
+        s = session(self.dir)
         self.assertNotEqual(s["pid"], self.s["pid"])
         if os.name == "posix":
             self.assertEqual(s["port"], self.s["port"])
@@ -3471,12 +3486,7 @@ class TestRestartsAnOldServer(unittest.TestCase):
         rc, out, err = run_round(self.dir, "ensure-running")
         self.assertEqual(rc, 0, out + err)
         self.assertNotIn("restarted", err)
-        self.assertEqual(
-            json.loads(
-                (self.dir / ".interview-session.json").read_text(encoding="utf-8")
-            )["pid"],
-            s["pid"],
-        )
+        self.assertEqual(session(self.dir)["pid"], s["pid"])
 
 
 class TestGroupSummaryOf(DirCase):
@@ -3492,8 +3502,7 @@ class TestGroupSummaryOf(DirCase):
         self.assertEqual(self.add("Q4")[0], 0)
         self.assertEqual(self.add("Q5")[0], 0)
         self.add_group("Second take.")
-        g3 = next(g for g in self.doc()["groups"] if g["id"] == "g3")
-        self.assertEqual(g3["summaryOf"], ["Q4", "Q5"])
+        self.assertEqual(self.group("g3")["summaryOf"], ["Q4", "Q5"])
 
     def test_a_question_added_after_the_summary_warns_and_keeps_summary_of(self):
         self.add_group("Take.")
@@ -3503,8 +3512,7 @@ class TestGroupSummaryOf(DirCase):
         self.assertEqual(rc, 0, out + err)
         self.assertIn("group g3 summary predates 1 question;", err)
         self.assertNotIn("1 questions", err)
-        g3 = next(g for g in self.doc()["groups"] if g["id"] == "g3")
-        self.assertEqual(g3["summaryOf"], ["Q4"])
+        self.assertEqual(self.group("g3")["summaryOf"], ["Q4"])
 
     def test_add_round_with_summary_and_questions_records_them_without_warning(self):
         spec = {
@@ -3514,8 +3522,7 @@ class TestGroupSummaryOf(DirCase):
         rc, out, err = self.rp("add-round", "--file", self.file("r.json", spec))
         self.assertEqual(rc, 0, out + err)
         self.assertNotIn("summary predates", err)
-        g3 = next(g for g in self.doc()["groups"] if g["id"] == "g3")
-        self.assertEqual(g3["summaryOf"], ["Q4", "Q5"])
+        self.assertEqual(self.group("g3")["summaryOf"], ["Q4", "Q5"])
 
 
 class TestMeta(DirCase):
@@ -3586,18 +3593,7 @@ class TestMeta(DirCase):
         self.assert_refused("apply", "--file", self.file("ops.json", ops))
 
 
-class TestEmojiMarkersValue(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.tmp = Path(tempfile.mkdtemp(prefix="iv-emoji-"))
-        cls.addClassCleanup(shutil.rmtree, cls.tmp, ignore_errors=True)
-        cls.dir = cls.tmp / "data"
-        cls.dir.mkdir()
-        (cls.dir / "questions.json").write_text(
-            json.dumps(base_doc()), encoding="utf-8"
-        )
-        cls.addClassCleanup(run_round, cls.dir, "stop")
-
+class TestEmojiMarkersValue(ServerDirCase):
     def markers_after(self, value):
         rc, out, err = run_round(
             self.dir, "ensure-running", "--port", "0", "--emoji-markers", value
@@ -3637,18 +3633,7 @@ class TestEmojiMarkersValue(unittest.TestCase):
                 self.assertIs(doc["meta"]["emojiMarkers"], want)
 
 
-class TestQuestionPacingValue(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.tmp = Path(tempfile.mkdtemp(prefix="iv-pacing-"))
-        cls.addClassCleanup(shutil.rmtree, cls.tmp, ignore_errors=True)
-        cls.dir = cls.tmp / "data"
-        cls.dir.mkdir()
-        (cls.dir / "questions.json").write_text(
-            json.dumps(base_doc()), encoding="utf-8"
-        )
-        cls.addClassCleanup(run_round, cls.dir, "stop")
-
+class TestQuestionPacingValue(ServerDirCase):
     def pacing_after(self, *flag):
         rc, out, err = run_round(self.dir, "ensure-running", "--port", "0", *flag)
         self.assertEqual(rc, 0, f"{flag!r}: {out}{err}")
@@ -3815,11 +3800,6 @@ class TestReplyHintOnOwnAnswer(DirCase):
 
 
 class TestDoctor(DirCase):
-    def running(self):
-        return json.loads(
-            (HERE.parent / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")
-        )["version"]
-
     def ledger(self, text):
         path = self.tmp / "interview-checklist.md"
         path.write_text(text, encoding="utf-8")
@@ -3847,10 +3827,10 @@ class TestDoctor(DirCase):
         doc = self.doc()
         for q in doc["questions"]:
             q["facts"] = "Checked against: none\n\nWhat the code does."
-        doc["meta"]["pluginVersion"] = self.running()
+        doc["meta"]["pluginVersion"] = installed_version()
         self.write_doc(doc)
         current = self.ledger(
-            f"# Interview ledger\n\nPlanning version: {self.running()}\n\n"
+            f"# Interview ledger\n\nPlanning version: {installed_version()}\n\n"
             "## Constraint ledger\n\n- C1 | confirmed | x | user, round 1\n\n"
             "## Open-question register\n\n- Q1 | open | round 1 | x? |\n"
         )
@@ -3863,7 +3843,7 @@ class TestDoctor(DirCase):
         doc = self.doc()
         for q in doc["questions"]:
             q["facts"] = "Checked against: none\n\nWhat the code does."
-        doc["meta"]["pluginVersion"] = self.running()
+        doc["meta"]["pluginVersion"] = installed_version()
         self.write_doc(doc)
         template = (
             HERE.parent / "skills" / "interview" / "templates" / "checklist.md"
@@ -3871,7 +3851,7 @@ class TestDoctor(DirCase):
         copied = template[template.index("Planning version:") :]
         copied = re.sub(
             r"^Planning version: .*$",
-            f"Planning version: {self.running()}",
+            f"Planning version: {installed_version()}",
             copied,
             count=1,
             flags=re.M,
@@ -3899,7 +3879,7 @@ class TestDoctor(DirCase):
         self.dir.mkdir()
         rc, out, err = self.rp("add", "--file", self.file("q.json", question("Q1")))
         self.assertEqual(rc, 0, out + err)
-        self.assertEqual(self.doc()["meta"]["pluginVersion"], self.running())
+        self.assertEqual(self.doc()["meta"]["pluginVersion"], installed_version())
         doc = self.doc()
         doc["meta"]["pluginVersion"] = "0.1.0"
         self.write_doc(doc)
@@ -3920,7 +3900,6 @@ class TestEndWatcher(DirCase):
         script = self.tmp / "watch.sh"
         script.write_text("sleep 30\n", encoding="utf-8")
         proc = self.spawn(["bash", str(script), str(self.dir)])
-        sys.path.insert(0, str(HERE))
         import server_lifecycle as sl
 
         sl.end_watcher(self.dir, proc.pid)
@@ -5238,9 +5217,6 @@ class TestCliHygiene(DirCase):
         original = sl.webbrowser.open
         sl.webbrowser.open = lambda _url: False
         try:
-            import contextlib
-            import io
-
             buf = io.StringIO()
             with contextlib.redirect_stderr(buf):
                 sl.open_browser("http://127.0.0.1:1/", None)
@@ -5320,10 +5296,6 @@ class TestExitCodes(DirCase):
     def test_a_server_that_does_not_start_exits_5(self):
         if not shutil.which("curl"):
             self.skipTest("curl is not on PATH")
-        import contextlib
-        import io
-        from unittest import mock
-
         import round as r
         import server_lifecycle as sl
 
@@ -5350,10 +5322,8 @@ class TestRoundRestate(DirCase):
         body.update(restate)
         return {"questions": [question("Q4", round=2)], "restate": body}
 
-    def post(self, spec, *_extra):
-        path = self.tmp / "restate-round.json"
-        path.write_text(json.dumps(spec), encoding="utf-8")
-        return str(path)
+    def post(self, spec: dict[str, Any]) -> str:
+        return self.raw_file("restate-round.json", spec)
 
     def test_a_round_without_restate_is_refused_naming_the_field(self):
         path = self.post({"questions": [question("Q4", round=2)]})
@@ -5414,10 +5384,8 @@ class TestSweepRound(DirCase):
         body["meta"] = {"kind": "sweep"} if meta is None else meta
         return body
 
-    def post(self, spec):
-        path = self.tmp / "sweep-round.json"
-        path.write_text(json.dumps(spec), encoding="utf-8")
-        return str(path)
+    def post(self, spec: dict[str, Any]) -> str:
+        return self.raw_file("sweep-round.json", spec)
 
     def test_a_sweep_round_with_reconciles_is_posted(self):
         rc, out, err = self.rp("add-round", "--file", self.post(self.spec()))
@@ -6307,9 +6275,8 @@ class TestRestateDecided(DirCase):
                 "open": ["Q4"],
             },
         }
-        path = self.tmp / "restate.json"
-        path.write_text(json.dumps(spec), encoding="utf-8")
-        rc, out, err = self.rp("add-round", "--file", str(path))
+        path = self.raw_file("restate.json", spec)
+        rc, out, err = self.rp("add-round", "--file", path)
         self.assertEqual(rc, 0, out + err)
         (entry,) = self.doc()["rounds"]
         self.assertEqual(entry["restate"]["decided"], [])
@@ -6321,9 +6288,8 @@ class TestRestateDecided(DirCase):
             "questions": [question("Q4", round=2, dependsOn=[])],
             "restate": {"text": "Q4 is open. The round turns on it.", "open": ["Q4"]},
         }
-        path = self.tmp / "restate.json"
-        path.write_text(json.dumps(spec), encoding="utf-8")
-        out = self.assert_refused("add-round", "--file", str(path))
+        path = self.raw_file("restate.json", spec)
+        out = self.assert_refused("add-round", "--file", path)
         self.assertIn("restate decided is a list of question ids (G7)", out)
         self.assertNotIn("rounds", self.doc())
 
@@ -6332,9 +6298,8 @@ class TestRestateDecided(DirCase):
             "questions": [question("Q4", round=2, dependsOn=[])],
             "restate": {"text": "Q4 is open.", "decided": []},
         }
-        path = self.tmp / "restate.json"
-        path.write_text(json.dumps(spec), encoding="utf-8")
-        out = self.assert_refused("add-round", "--file", str(path))
+        path = self.raw_file("restate.json", spec)
+        out = self.assert_refused("add-round", "--file", path)
         self.assertIn("open", out)
 
 
@@ -6542,8 +6507,6 @@ class TestInit(LedgerCase):
         self.assertNotIn("owner=", out)
 
     def test_a_filesystem_without_hard_links_still_creates_the_ledger_once(self):
-        from unittest import mock
-
         import round_ledger_init as li
 
         with mock.patch.object(li.os, "link", side_effect=PermissionError("no links")):
@@ -6556,8 +6519,6 @@ class TestInit(LedgerCase):
         )
 
     def test_the_fallback_create_waits_on_the_ledger_lock(self):
-        from unittest import mock
-
         import round_ledger_init as li
 
         hold_lock(self, "ledger_lock", self.ledger, 3)
@@ -6570,8 +6531,6 @@ class TestInit(LedgerCase):
         self.assertFalse(self.ledger.exists())
 
     def test_a_failed_fallback_write_leaves_no_ledger(self):
-        from unittest import mock
-
         import round_ledger_init as li
 
         with (
@@ -6584,7 +6543,6 @@ class TestInit(LedgerCase):
 
     def test_init_creates_the_ledger_when_a_failed_create_removed_it(self):
         from argparse import Namespace
-        from unittest import mock
 
         import round_ledger_init as li
 
