@@ -56,6 +56,10 @@ subagents that search files, read logs or summarize; that work stays on
 on Claude Code 2.1.322 matched accuracy but again used more tokens per completed task in
 every role and ran slower on the verifier cases, so the rule stands.
 
+The verifier cases are no longer in this plugin; the
+[last commit that holds them](https://github.com/melodic-software/claude-code-plugins/tree/39f559bf663b24e76430f9ab783052dc17c079cc/plugins/multi-agent/evals/routing/review)
+keeps them for a later run.
+
 For upstream evidence on Haiku subagents for coding work, see
 [optimizing for cost and intelligence: orchestrator strategy](https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence#orchestrator-strategy-delegate-bulk-work).
 
