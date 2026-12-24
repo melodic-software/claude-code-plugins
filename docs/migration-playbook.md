@@ -205,7 +205,7 @@ one increment past the precedent). Behavioral gaps the docs leave open are resol
      (profile axis), and the two compose (`.claude/<concern>/<profile-name>/`). Reference adopter:
      [`ai-briefing`](../plugins/ai-briefing/README.md).
    - **Resolution + override semantics, personal override naming, and the recommended consumer `.gitignore`
-     line** are owned by [`docs/contracts/config-cascade/`](contracts/config-cascade/README.md).
+     line** are owned by [`lib/references/config-cascade.md`](../lib/references/config-cascade.md).
      The layering axis is cross-cutting, so it is contracted once there rather than restated per
      seam. A surface declares its own keys and schema here or in its own owner doc, and points there
      for how its layers merge.

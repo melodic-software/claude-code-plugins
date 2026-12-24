@@ -474,3 +474,4 @@ plugins/x/README.md
 plugins/x/CHANGELOG.md
 plugins/x/skills/*/SKILL.md
 plugins/x/skills/read/context/*.md
+lib/references/config-cascade.md

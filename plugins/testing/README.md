@@ -66,7 +66,7 @@ assertions or expected values an edit removes, skips or changes, is the separate
 [`testing-hooks`](../testing-hooks/README.md) plugin, so it can stay on while these skills are off.
 If you turned `test_guards_enabled` on here, install `testing-hooks@melodic-software` and set the
 option there. Can't-fail findings are report-only, so they come from `/testing:audit` on demand,
-not from a per-edit hook ([check placement](../../docs/contracts/check-placement/README.md)).
+not from a per-edit hook ([check placement](../../lib/references/check-placement.md)).
 
 ### Judge pass
 

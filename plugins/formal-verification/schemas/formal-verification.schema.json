@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/formal-verification/schemas/formal-verification.schema.json",
   "title": "Formal-verification team config",
-  "description": "Schema for formal-verification.yaml in a repository's convention home (default docs/conventions): version pins and default bounds. Every key is optional; an absent key takes its value from the plugin's defaults.json. Download URLs and checksums are never set here: they come only from the plugin's releases.json, so a version chosen here must have an entry there. scripts/settings.mjs resolves the layers. Contract: docs/contracts/config-cascade/README.md.",
+  "description": "Schema for formal-verification.yaml in a repository's convention home (default docs/conventions): version pins and default bounds. Every key is optional; an absent key takes its value from the plugin's defaults.json. Download URLs and checksums are never set here: they come only from the plugin's releases.json, so a version chosen here must have an entry there. scripts/settings.mjs resolves the layers. Contract: lib/references/config-cascade.md.",
   "type": "object",
   "additionalProperties": false,
   "properties": {

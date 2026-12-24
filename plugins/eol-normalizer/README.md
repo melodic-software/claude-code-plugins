@@ -84,7 +84,7 @@ that keeps the right endings costs one process; anything it cannot rule out runs
 The row runs synchronously, not `async`, because a later `Edit` of the same file must read the
 rewritten bytes. Parallel writes to one file in a single batch can see a
 rewrite between them; see
-[check placement, alternatives rejected](../../docs/contracts/check-placement/README.md#alternatives-rejected).
+[check placement, alternatives rejected](../../lib/references/check-placement.md#alternatives-rejected).
 Measured on WSL2 Ubuntu (bash 5.3.9, node 24, jq 1.8.2) on 2026-10-15, ten fires, repository
 `.gitattributes` saying `eol=lf`, spawns from `scripts/hook-census.sh`:
 

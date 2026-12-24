@@ -2,7 +2,7 @@
 
 Owner doc for the consumer-tracked record that says "this audit finding is known, accepted, and must
 not resurface". It declares the **keys**, the per-entry shape, and the merge form; how the record's
-layers resolve is the [config cascade](../config-cascade/README.md) convention's axis, and this doc
+layers resolve is the [config cascade](../../../lib/references/config-cascade.md) convention's axis, and this doc
 points there rather than restating it. How a consumer *derives* the id and its constituents is that
 consumer's own contract, not this one's.
 
@@ -262,7 +262,7 @@ A skill reading this surface:
 ## Implementers
 
 Conformance is tracked once, in the cascade contract's own
-[Implementers table](../config-cascade/README.md#implementers). That table already carries every
+[Implementers table](../../../lib/references/config-cascade.md#implementers). That table already carries every
 layered consumer surface in the fleet, and a second table here would be the same rows in two places,
 drifting apart the first time one is updated alone.
 

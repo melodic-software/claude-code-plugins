@@ -150,7 +150,7 @@ repository, from Claude, a person, an IDE or another agent, and report at commit
 push time rather than after each edit. `/guardrails:setup apply install-git-hooks [scope=local|shared|user]`
 registers them with the repository's hook manager (lefthook, husky or plain git
 hooks) under the check-placement convention's contract
-(`docs/contracts/check-placement/README.md` in the marketplace repository): local
+(`lib/references/check-placement.md` in the marketplace repository): local
 scope is this clone only. Shared scope with lefthook adds one `remotes:` entry to the
 committed `lefthook.yml`, so every clone runs the hooks from this marketplace repository's
 `main` branch (`git-hooks/lefthook-remote.yml`), refetched hourly, so whoever can merge to that

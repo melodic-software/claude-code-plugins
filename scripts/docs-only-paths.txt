@@ -15,7 +15,7 @@
 #      - plugin-gate: hermetic plugins/**/*.test.sh, then manifest + catalog +
 #        cheat-sheet validation (reads docs/catalog.md, docs/plugin-artifact-protocol.md,
 #        docs/catalog-taxonomy.md, docs/skill-cheat-sheet.md,
-#        docs/contracts/config-cascade/README.md — an edit to any of them
+#        lib/references/config-cascade.md — an edit to any of them
 #        is never docs-only, so the drift gates always run);
 #      - video-extraction: reads only plugins/knowledge/skills/video-digest/**
 #        and plugins/knowledge/vendor/**;

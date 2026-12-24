@@ -151,7 +151,7 @@ The harness `if` filter cannot express "gitignored", so it narrows spawn cost on
 never stands in for the gate.
 
 These hooks rewrite and report no lint findings. Findings come from git hooks and CI, per
-[check-placement](../check-placement/README.md), and a plugin that ships no Claude Code hook
+[check-placement](../../../lib/references/check-placement.md), and a plugin that ships no Claude Code hook
 (powershell-format, actionlint, spelling) has no row.
 
 | Hook | Acts on the file by | Gate | Verdict |

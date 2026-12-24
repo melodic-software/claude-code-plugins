@@ -9,7 +9,7 @@ instead of ad hoc.
 
 ## Boundary: composes with config-cascade
 
-[config-cascade](../../docs/contracts/config-cascade/README.md) owns the layering of **consumer-tracked config files**
+[config-cascade](config-cascade.md) owns the layering of **consumer-tracked config files**
 (`.claude/<name>` surfaces: which layers exist and how they merge). This doc owns the delivery path
 of **harness-prompted `userConfig` values**, the options a plugin declares in `plugin.json` and
 Claude Code prompts for at enable time. They are different inputs with different trust properties: a
@@ -187,5 +187,5 @@ table (and re-derive the decision rule) when any of these fires:
 
 ## Named readers
 
-- `scripts/check-hook-userconfig-argv.sh`, `docs/contracts/config-cascade/README.md`
+- `scripts/check-hook-userconfig-argv.sh`, `lib/references/config-cascade.md`
 - `plugins/autonomy/README.md`, `plugins/{context-usage,rate-limits}/skills/setup/SKILL.md`, `plugins/harness-ops/skills/machine-profile/SKILL.md`, `plugins/source-control/`

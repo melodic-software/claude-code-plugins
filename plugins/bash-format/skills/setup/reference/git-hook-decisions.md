@@ -19,7 +19,7 @@ hook file git runs: say the manager's install step has not run in this clone. Th
 this plugin's installed entries that change no files and still match what the plugin ships; it
 never runs a repository's own hook, another plugin's entry, a lefthook job or a Husky.Net task. To
 place a new check, compare the numbers with the duration budgets in the check-placement contract
-(`docs/contracts/check-placement/README.md#duration-budgets` in the marketplace repository).
+(`lib/references/check-placement.md#duration-budgets` in the marketplace repository).
 Modify nothing. Outside a git repository, report INFO and stop.
 
 ## apply install-git-hooks
@@ -68,7 +68,7 @@ A remote entry stays in the committed `lefthook.yml`, so stop it in one clone by
 `<plugin>-remote-<entry>`, in the clone's gitignored lefthook local config, written as lefthook's
 docs say at the time (pointer: [lefthook-local](https://lefthook.dev/examples/lefthook-local/) and
 [skip](https://lefthook.dev/configuration/skip/)); a failing remote job prints that skip, and the
-[adoption path](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/check-placement/adopting-git-hooks.md#when-a-remote-job-breaks)
+[adoption path](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/check-placement-adopting-git-hooks.md#when-a-remote-job-breaks)
 says when to use it and how to drop it.
 
 When the user does not want an entry in this clone, run `node "<install>" decline --entry <entry>`;
@@ -76,7 +76,7 @@ the session-start drift line then stays silent until `verify` runs by hand, and 
 it. Add `--global` (with or without `--undo`) to decline the entry in every clone;
 `git config --global checks.git-hooks.declined true` declines every entry of every plugin, and an
 entry's own key set to `false` in a clone opts that entry back in. The [adoption
-path](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/check-placement/adopting-git-hooks.md)
+path](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/check-placement-adopting-git-hooks.md)
 explains each install scope to the user, and for a formatter why its cleanup PR comes first.
 
 ## Decisions

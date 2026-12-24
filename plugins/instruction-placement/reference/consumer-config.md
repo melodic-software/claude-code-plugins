@@ -28,7 +28,7 @@ carries it.
 ## Layers and merge semantics
 
 The config-cascade layers, lowest first
-([the layers](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/config-cascade/README.md#the-layers)):
+([the layers](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/config-cascade.md#the-layers)):
 
 | Order | Layer | Source |
 |---|---|---|

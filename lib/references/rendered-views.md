@@ -831,7 +831,7 @@ chrome's palette declares its own background instead of banning this one.
 ## The `rendered-views` settings
 
 The cross-plugin `medium` and `branding` preferences ride the
-[config-cascade convention](../../docs/contracts/config-cascade/README.md) on the ADR 0075 scopes; this section is
+[config-cascade convention](config-cascade.md) on the ADR 0075 scopes; this section is
 the concern's owner declaration. One resolver, `lib/view-settings.mjs`, applies both for every view
 producer, against `SCHEMA` in `lib/view-registry.mjs` (generated into every carrying plugin). A
 skill runs its `resolve` or `branding` command and never reads the files itself.
@@ -990,6 +990,6 @@ which is another cost of copying.
 
 ## Named readers
 
-- `scripts/contract-clause-registry.json`, `docs/conformance-dimensions.md`, `docs/contracts/config-cascade/README.md`
+- `scripts/contract-clause-registry.json`, `docs/conformance-dimensions.md`, `lib/references/config-cascade.md`
 - `plugins/planning/tests/artifact-exception.test.sh`, `lib/ui-feedback/note.schema.json`, `lib/references/record-bundle.md`, `lib/references/ui-feedback.md`
 - View-emitting skills (`adhd:clarify`, `architecture:improve`, `education:teach`, `machine-health`, `pixel-art`, `playbooks:repo-sweep`, `review:explain-change`, `visualization`)

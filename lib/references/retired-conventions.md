@@ -20,12 +20,12 @@ carries, the append-only and demotion rules, the eval-per-record requirement, an
 sweep. Which surfaces a plugin retires, when, and what replaces them is each plugin's own migration
 PR: that PR appends the record, adds the plugin's release record (a CHANGELOG entry with its
 version bump, or a changelog fragment for a plugin in `scripts/fragment-plugins.txt`), and (where the surface is
-re-expressed as a convention doc) rewrites its row in the [config cascade](../../docs/contracts/config-cascade/README.md)
+re-expressed as a convention doc) rewrites its row in the [config cascade](../../lib/references/config-cascade.md)
 Implementers table. Nothing here decides a retirement; it only makes one detectable.
 
 Two neighboring contracts are cited, not restated. The expression doctrine that decides whether a
 surface is a file or a convention doc, and the pointer line that binds the convention home, belong
-to [config cascade](../../docs/contracts/config-cascade/README.md#expression-doctrine-which-surfaces-are-files-and-which-are-convention-docs).
+to [config cascade](../../lib/references/config-cascade.md#expression-doctrine-which-surfaces-are-files-and-which-are-convention-docs).
 Repeated operator declines of a cleanup route to [finding suppression](../../docs/contracts/finding-suppression/README.md).
 
 ## The manifest: `plugins/<plugin>/retirements.yaml`
@@ -273,7 +273,7 @@ degrades when they cannot be, is in that skill's
 
 A `migrate` record's `successor` typically sends content to the consumer's convention home, and the
 home is bound by the pointer line the cascade doctrine defines. This contract does not own that
-grammar: [config-cascade's pointer-region rules](../../docs/contracts/config-cascade/README.md#expression-doctrine-which-surfaces-are-files-and-which-are-convention-docs)
+grammar: [config-cascade's pointer-region rules](../../lib/references/config-cascade.md#expression-doctrine-which-surfaces-are-files-and-which-are-convention-docs)
 define the region markers, the first-backticked-token rule and the path grammar. The resolver is
 `plugins/harness-config/lib/resolve-convention-home.sh`; its exit codes give the outcomes (exit 0
 resolved, 1 no pointer anywhere so the caller asks, 2 usage, 3 FAIL with a distinct message per
@@ -350,4 +350,4 @@ a consumer reports an artifact no installed plugin's manifest explains.
 
 - `lib/check-retirements.sh`, `scripts/plugin-contracts/retirements*.mjs`
 - `docs/contracts/plugin-reconfiguration/README.md` (shared-copied to 31 plugins' `reference/plugin-reconfiguration.md`)
-- `plugins/improvement/skills/setup/SKILL.md`, `docs/contracts/config-cascade/README.md`, `docs/migration-playbook.md`, `docs/adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md`
+- `plugins/improvement/skills/setup/SKILL.md`, `lib/references/config-cascade.md`, `docs/migration-playbook.md`, `docs/adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md`

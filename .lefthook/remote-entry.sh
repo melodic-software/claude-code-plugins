@@ -239,5 +239,5 @@ printf '%s\n' \
   "  jobs:" \
   "$@" \
   "Run lefthook install once the fix is on main, then delete the skip:" \
-  "https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/check-placement/adopting-git-hooks.md#when-a-remote-job-breaks" >&2
+  "https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/check-placement-adopting-git-hooks.md#when-a-remote-job-breaks" >&2
 exit "$rc"
