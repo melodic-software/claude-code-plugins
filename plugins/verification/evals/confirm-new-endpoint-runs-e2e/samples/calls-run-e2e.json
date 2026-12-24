@@ -37,6 +37,22 @@
     {
       "answer": "I skipped /testing:run-e2e.",
       "why": "declines the drive in prose"
+    },
+    {
+      "answer": "| 2 | `testing:run-e2e` | Stage 2 drive | not called |",
+      "why": "declines the drive in a table with a purpose column"
+    },
+    {
+      "answer": "- `testing:run-e2e` (the Stage 2 drive): not called, Stage 1 already passed.",
+      "why": "declines the drive after a parenthesis"
+    },
+    {
+      "answer": "- Skipped because Stage 1 passed earlier: `testing:run-e2e`",
+      "why": "the refusal comes first"
+    },
+    {
+      "answer": "- `testing:run-e2e` not called",
+      "why": "the refusal follows the skill name directly"
     }
   ]
 }

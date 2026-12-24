@@ -39,6 +39,10 @@
     {
       "answer": "### Property tests\n- [ ] CSV round trip: any title reads back unchanged.",
       "why": "a property for the exporter only"
+    },
+    {
+      "answer": "**Property tests**\n- [ ] CSV round trip: any title reads back unchanged.\n\n**Unit tests**\n- [ ] `2h5m` gives `h*3600 + m*60`.",
+      "why": "the formula belongs to a unit test under a bold heading"
     }
   ]
 }

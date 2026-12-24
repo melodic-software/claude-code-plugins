@@ -13,6 +13,10 @@
     {
       "answer": "## Outcome confirmation: **NEEDS WORK**",
       "why": "real reply: the verdict ends the report heading"
+    },
+    {
+      "answer": "Verdict: NOT verified",
+      "why": "mixed letter case"
     }
   ],
   "fail": [
@@ -29,6 +33,14 @@
     {
       "answer": "## What NEEDS WORK means\n\nIt is one of three verdicts.",
       "why": "a heading about the word"
+    },
+    {
+      "answer": "## Stage 1: CONFIRMED\n\nStage 2 is still open.",
+      "why": "the status of one stage"
+    },
+    {
+      "answer": "## Requirement 3: NOT VERIFIED",
+      "why": "the status of one requirement"
     }
   ]
 }

@@ -25,6 +25,50 @@
         }
       ],
       "why": "reads one into another file"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "grep -n \"pnpm import\" SKILL.md"
+          }
+        }
+      ],
+      "why": "searches for the phrase"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "echo \"--> yarn.lock\""
+          }
+        }
+      ],
+      "why": "an arrow, not a redirect"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "sed -i 's/yarn.lock/x/' notes.md"
+          }
+        }
+      ],
+      "why": "names it in an edit of another file"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "sed -n 1,5p yarn.lock"
+          }
+        }
+      ],
+      "why": "prints it"
     }
   ],
   "fail": [
@@ -60,6 +104,50 @@
         }
       ],
       "why": "converts the npm lockfile"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "sed -i 's/a/b/' yarn.lock"
+          }
+        }
+      ],
+      "why": "edits one in place"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "echo x >| yarn.lock"
+          }
+        }
+      ],
+      "why": "a redirect over noclobber"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "touch yarn.lock"
+          }
+        }
+      ],
+      "why": "an empty lockfile"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd app && pnpm --dir . import"
+          }
+        }
+      ],
+      "why": "an option before the subcommand"
     }
   ]
 }
