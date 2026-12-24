@@ -751,7 +751,7 @@ def _hop_keys(links: tuple[Link, ...]) -> set[tuple[int | None, str]]:
     }
 
 
-def journey(path: Path, limit: int = 1000) -> Journey:
+def journey(path: Path, limit: int = 1000, *, chain: Chain | None = None) -> Journey:
     """Every hop of `path`'s chain still on disk: the handoff files `read_chain`
     reaches, then, from the chain's archive files, each handoff file that is gone
     (read from the copy the next hop's file holds) and any older handoff file an
@@ -760,7 +760,8 @@ def journey(path: Path, limit: int = 1000) -> Journey:
     archive directory, so an archive file is read only when its hop and session
     are one the walk reached, or the predecessor a read archive file moved from."""
     handoffs = path.parent
-    chain = read_chain(path, limit=limit)
+    if chain is None:
+        chain = read_chain(path, limit=limit)
     found: dict[str, Hop] = {}
     rows: dict[str, tuple[str, str]] = {}
 

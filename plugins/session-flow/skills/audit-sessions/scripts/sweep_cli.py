@@ -8,6 +8,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 
+STATE_KEY_RE = re.compile(r"[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)+")
+REPO_RE = re.compile(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+")
+
 
 @dataclass(frozen=True)
 class ParserDefaults:
@@ -110,11 +113,7 @@ def build_parser(defaults: ParserDefaults) -> argparse.ArgumentParser:
     return parser
 
 
-def validate_args(
-    args: argparse.Namespace,
-    repo_re: re.Pattern[str],
-    state_key_re: re.Pattern[str],
-) -> str | None:
+def validate_args(args: argparse.Namespace) -> str | None:
     """Validate mutually incompatible sweep CLI flags and return an error message if invalid."""
     if args.judged is not None and args.write_report:
         return "--judged findings quote excerpts, so --judged refuses --write-report"
@@ -127,11 +126,11 @@ def validate_args(
     if args.pr is not None and (args.session or args.write_report):
         return "--pr refuses --session and --write-report"
     if (args.pr is None) != (args.repo is None) or (
-        args.repo is not None and not repo_re.fullmatch(args.repo)
+        args.repo is not None and not REPO_RE.fullmatch(args.repo)
     ):
         return "--pr and --repo OWNER/REPO go together"
     if args.scope == "project" and not (
-        args.state_key and state_key_re.fullmatch(args.state_key)
+        args.state_key and STATE_KEY_RE.fullmatch(args.state_key)
     ):
         return "--scope project needs --state-key <identity>/<worktree>"
     return None

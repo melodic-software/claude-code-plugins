@@ -779,15 +779,16 @@ def _home_path() -> Path:
 
 def resolve_roots(
     memory_dir: str | None, scope: str = "all"
-) -> tuple[list[tuple[str, Path]], list[str]]:
-    """The roots to inventory. Raises ValueError for a memory root that is the
-    repository root (every top-level `INDEX.md` directory there would be a slice),
-    and for an existing one outside the repository without the self-ignore guard
-    (`memory_dir` comes from a repo-controlled file, so `/etc` must not be walked)."""
+) -> tuple[list[tuple[str, Path]], list[str], Path | None]:
+    """The roots to inventory, notes, and the cwd's work tree. Raises ValueError for
+    a memory root that is the repository root (every top-level `INDEX.md` directory
+    there would be a slice), and for an existing one outside the repository without the
+    self-ignore guard (`memory_dir` comes from a repo-controlled file, so `/etc` must not be walked)."""
     notes: list[str] = []
     home = _home_path()
     home_work = (home / ".work").resolve()
     roots: list[tuple[str, Path]] = []
+    top: Path | None = None
 
     if scope in ("all", "repo"):
         top = plugin_paths.git_toplevel(Path.cwd())
@@ -813,14 +814,14 @@ def resolve_roots(
 
     if scope in ("all", "home") and all(home_work != path for _, path in roots):
         roots.append(("home", home_work))
-    return roots, notes
+    return roots, notes, top
 
 
 def _roots(
     args: argparse.Namespace,
 ) -> tuple[list[tuple[str, Path]], list[str]] | None:
     try:
-        return resolve_roots(args.memory_dir, scope=args.scope)
+        return resolve_roots(args.memory_dir, scope=args.scope)[:2]
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return None
@@ -831,8 +832,7 @@ def _survey(
 ) -> tuple[list[tuple[str, Path]], list[str], list[Item], float] | None:
     try:
         table = _load_link_table(args.link_state)
-        roots, notes = resolve_roots(args.memory_dir, scope=args.scope)
-        top = plugin_paths.git_toplevel(Path.cwd()) if args.scope != "home" else None
+        roots, notes, top = resolve_roots(args.memory_dir, scope=args.scope)
         concern_dirs = _resolve_concern_dirs(args.extra_concern_dir, top, _home_path())
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)

@@ -26,13 +26,13 @@ import json
 import sys
 from pathlib import Path
 
-_PLUGIN_ROOT = Path(__file__).resolve().parents[3]
-_LIB_DIR = _PLUGIN_ROOT / "lib"
-if str(_LIB_DIR) not in sys.path:
+if str(_LIB_DIR := Path(__file__).resolve().parents[3] / "lib") not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-import install_authority  # noqa: E402  (path set above; plugin-bundled module)
-import killswitch_config  # noqa: E402  (path set above; plugin-bundled module)
+import install_authority
+import killswitch_config
+
+_PLUGIN_ROOT = _LIB_DIR.parent
 
 
 def report(settings_path: Path) -> dict[str, object]:

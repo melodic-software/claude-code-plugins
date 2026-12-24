@@ -11,20 +11,16 @@ from datetime import datetime
 from typing import Any
 from unittest import mock
 
-_TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
-_SCRIPTS_DIR = str(pathlib.Path(__file__).resolve().parent.parent)
-for _path in (_SCRIPTS_DIR, _TESTS_DIR):
-    if _path not in sys.path:
-        sys.path.insert(0, _path)
+if str(_SCRIPTS_DIR := pathlib.Path(__file__).resolve().parents[1]) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+if str(_TESTS_DIR := pathlib.Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(_TESTS_DIR))
 
-import babysit_merge_policy_fixtures as fixtures  # noqa: E402
-
-fixtures.clear_git_env()
-
-import babysit_merge_policy as policy  # noqa: E402
-import babysit_merge_policy_config as policy_config  # noqa: E402
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
-from babysit_merge_policy_fixtures import (  # noqa: E402
+import babysit_merge_policy as policy
+import babysit_merge_policy_config as policy_config
+import babysit_merge_policy_fixtures as fixtures
+import babysit_merge_policy_gh as policy_gh
+from babysit_merge_policy_fixtures import (
     CONFIG_SHA,
     DEMOTION_BODY,
     ENABLED_AT,

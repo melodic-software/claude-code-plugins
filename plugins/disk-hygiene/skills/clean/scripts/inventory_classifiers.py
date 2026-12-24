@@ -17,15 +17,14 @@ from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
-_LIB_DIR = Path(__file__).resolve().parents[3] / "lib"
-if str(_LIB_DIR) not in sys.path:
+if str(_LIB_DIR := Path(__file__).resolve().parents[3] / "lib") not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-from claude_projects import (  # noqa: E402  (path set above; plugin-bundled module)
+from claude_projects import (
     ProjectSlugResolver,
     TranscriptReaderCwdAdapter,
 )
-from plugin_cache_versions import (  # noqa: E402  (path set above; plugin-bundled module)
+from plugin_cache_versions import (
     INSTALLED_PLUGINS,
     ORPHAN_SWEEP_DAYS,
     FsGuardedTextReader,

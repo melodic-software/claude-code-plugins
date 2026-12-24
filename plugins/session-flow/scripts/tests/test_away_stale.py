@@ -26,10 +26,9 @@ from test_away_gate import (
     run_node,
 )
 
-SCRIPTS = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(SCRIPTS))
-import away  # noqa: E402
-import away_stale  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import away
+import away_stale
 
 DAY = 24 * 3600
 

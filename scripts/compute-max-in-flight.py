@@ -13,10 +13,15 @@ from __future__ import annotations
 import pathlib
 import sys
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "plugins/source-control/skills/babysit-prs/scripts"))
+sys.path.insert(
+    0,
+    str(
+        (ROOT := pathlib.Path(__file__).resolve().parent.parent)
+        / "plugins/source-control/skills/babysit-prs/scripts"
+    ),
+)
 
-import babysit_workflow_yaml as workflow_yaml  # noqa: E402
+import babysit_workflow_yaml as workflow_yaml
 
 CONFIG = ROOT / "docs/conventions/pr-pipeline.yaml"
 INPUTS = (

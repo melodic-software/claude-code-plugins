@@ -24,15 +24,14 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-HERE = Path(__file__).resolve().parent
-BRIDGE = HERE.parent / "session-bridge"
-for p in (HERE, BRIDGE):
-    if str(p) not in sys.path:
-        sys.path.insert(0, str(p))
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(HERE))
+if str(BRIDGE := HERE.parent / "session-bridge") not in sys.path:
+    sys.path.insert(0, str(BRIDGE))
 
-import notes_bridge as nb  # noqa: E402
-import session_bridge as sb  # noqa: E402
-from node_gate import needs_node  # noqa: E402
+import notes_bridge as nb
+import session_bridge as sb
+from node_gate import needs_node
 
 TIMEOUT = 15
 SAME_ORIGIN = {"Sec-Fetch-Site": "same-origin"}

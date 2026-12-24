@@ -12,13 +12,13 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-LIB_DIR = Path(__file__).resolve().parent
-PLUGIN_ROOT = LIB_DIR.parent
-if str(LIB_DIR) not in sys.path:
+if str(LIB_DIR := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(LIB_DIR))
 
-import install_authority  # noqa: E402
-import killswitch_config  # noqa: E402
+import install_authority
+import killswitch_config
+
+PLUGIN_ROOT = LIB_DIR.parent
 
 
 class InstallAuthorityTests(unittest.TestCase):

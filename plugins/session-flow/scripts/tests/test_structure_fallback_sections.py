@@ -6,10 +6,9 @@ import re
 import sys
 from pathlib import Path
 
-SCRIPTS = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(SCRIPTS))
+sys.path.insert(0, str(SCRIPTS := Path(__file__).resolve().parents[1]))
 
-from handoff_chain import NEWEST_SHAPE, SHAPES  # noqa: E402
+from handoff_chain import NEWEST_SHAPE, SHAPES
 
 STRUCTURE = SCRIPTS.parent / "reference" / "structure.md"
 

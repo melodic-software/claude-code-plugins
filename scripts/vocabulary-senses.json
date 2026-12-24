@@ -37,7 +37,6 @@
         {"phrase": "^\\s*(?:-\\s*)?pattern:\\s*['\"]", "reason": "a case.yaml grader pattern matched against recorded samples; an edit changes what the eval measures"},
         {"path": "plugins/testing/skills/audit/evals/judge-calibration/**", "reason": "testing's judge-calibration fixtures are verbatim copies of other plugins' code"},
         {"phrase": "\\bfetch-route rungs?\\b", "reason": "the docs fetch route's rungs are read methods, not view forms"},
-        {"path": "docs/contracts/upstream-drift/**", "reason": "the upstream-drift fetch route's rungs are read methods, not view forms"},
         {"path": "docs/official-docs.md", "reason": "the docs fetch route's rungs are read methods, not view forms"},
         {"path": "plugins/attribution/prerequisites.json", "reason": "the docs fetch route's numbered rungs are read methods, not view forms"},
         {"path": "plugins/attribution/skills/audit/reference/source-fetch.md", "reason": "the docs fetch route's numbered rungs are read methods, not view forms"},

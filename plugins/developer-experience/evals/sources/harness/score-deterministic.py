@@ -27,13 +27,12 @@ import sys
 from pathlib import Path
 from typing import NoReturn
 
-_HARNESS_DIR = str(Path(__file__).resolve().parent)
-if _HARNESS_DIR not in sys.path:
+if (_HARNESS_DIR := str(Path(__file__).resolve().parent)) not in sys.path:
     sys.path.insert(0, _HARNESS_DIR)
 
-import score_h_scenarios  # noqa: E402
-import score_s4 as score_s4_mod  # noqa: E402
-import score_setup_and_audit  # noqa: E402
+import score_h_scenarios
+import score_s4 as score_s4_mod
+import score_setup_and_audit
 
 TIMEOUT = 120
 SCRATCH = "/scratch"

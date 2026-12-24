@@ -17,14 +17,15 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+sys.path.insert(0, str(HERE := Path(__file__).resolve().parent))
+
+import recall_scan
+import transcript_run
+import transcript_sources
+
 SCAN = HERE / "recall_scan.py"
 PLUGIN_ROOT = HERE.parents[2]
-sys.path[:0] = [str(HERE), str(PLUGIN_ROOT / "scripts")]
-
-import recall_scan  # noqa: E402  # outside-limit: the import works only after the sys.path change above
-import transcript_run  # noqa: E402  (scripts/transcript_run.py)
-import transcript_sources  # noqa: E402  (scripts/transcript_sources.py)
 
 LOCK_NAME = f"claude-transcript-run.t-{uuid.uuid4().hex[:16]}"
 

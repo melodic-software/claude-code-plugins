@@ -11,11 +11,10 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-LIB_DIR = Path(__file__).resolve().parent
-if str(LIB_DIR) not in sys.path:
+if str(LIB_DIR := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(LIB_DIR))
 
-import policy_cascade  # noqa: E402
+import policy_cascade
 
 
 class PolicyCascadeTests(unittest.TestCase):

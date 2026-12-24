@@ -14,12 +14,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NoReturn, cast
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-if str(SCRIPT_DIR) not in sys.path:
+if str(SCRIPT_DIR := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-# outside-limit: python3 -I omits the script directory from sys.path
-from eval_grader_weakening import (  # noqa: E402
+from eval_grader_weakening import (
     Weakening,
     check_evals_json_weakening,
     check_matchers_json_weakening,
@@ -29,9 +27,7 @@ from eval_grader_weakening import (  # noqa: E402
     grader_body_signature,
     to_int,
 )
-
-# outside-limit: python3 -I omits the script directory from sys.path
-from eval_grader_yaml import (  # noqa: E402
+from eval_grader_yaml import (
     ParseError,
     parse_frontmatter_mapping,
     parse_markdown_grader,
