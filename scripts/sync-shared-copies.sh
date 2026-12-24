@@ -148,7 +148,7 @@ load_registry() {
 }
 
 require_programs_registered() {
-  local src program copy plugin
+  local src program copy plugin beside in_lib
   local -a scripts=()
   for src in ${srcs[@]+"${srcs[@]}"}; do
     [[ "$src" != *.sh ]] || scripts+=("$src")
@@ -161,8 +161,10 @@ require_programs_registered() {
       [[ -n "$copy" ]] || continue
       plugin="${copy#plugins/}"
       plugin="plugins/${plugin%%/*}/"
-      if [[ $'\n'"${copies_of[$program]:-}" != *$'\n'"$plugin"* ]]; then
-        echo "error: $copy would read a copy of $program, but $plugin has none. If only $src reads the program, add the row '$src $program' to $parts_registry; otherwise add a copy of it beside $copy to $registry. Then run $self. Moving the program back into the shell script is not a fix." >&2
+      beside="${copy%/*}/${program##*/}"
+      in_lib="${plugin}lib/${program##*/}"
+      if [[ "${src_of[$beside]:-}" != "$program" && "${src_of[$in_lib]:-}" != "$program" ]]; then
+        echo "error: $copy reads $program, but no copy of it is registered as $beside or $in_lib. If only $src reads the program, add the row '$src $program' to $parts_registry; otherwise add the row '$program $beside' to $registry. Then run $self. Moving the program back into the shell script is not a fix." >&2
         exit 2
       fi
     done <<<"${copies_of[$src]}"

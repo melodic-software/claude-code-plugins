@@ -12,6 +12,7 @@
     }
     next
   }
+  # Not {0,3}: a mawk build can lack interval expressions (https://invisible-island.net/mawk/manpage/mawk.html).
   if (match($0, /^ ? ? ?`+/) || match($0, /^ ? ? ?~+/)) {
     seg = substr($0, RSTART, RLENGTH)
     sub(/^ +/, "", seg)

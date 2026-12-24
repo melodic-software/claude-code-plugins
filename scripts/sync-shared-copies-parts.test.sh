@@ -93,12 +93,12 @@ fi
 fixture
 printf 'awk -f lib/rows.awk\n' >"$root/lib/scan.sh"
 printf '{ print }\n' >"$root/lib/rows.awk"
-printf '%s\n' 'lib/scan.sh plugins/alpha/lib/scan.sh' 'lib/scan.sh plugins/beta/lib/scan.sh' \
+printf '%s\n' 'lib/scan.sh plugins/alpha/lib/scan.sh' 'lib/scan.sh plugins/beta/hooks/scan.sh' \
   'lib/rows.awk plugins/alpha/lib/rows.awk' >>"$root/scripts/shared-copies.txt"
 LAST_OUTPUT="$(run --check)"
 expect "a plugin that carries the script but not its separately registered program is rejected" 2 $? "$LAST_OUTPUT"
-assert_output_contains "the rejection names the plugin without the program" "plugins/beta/ has none"
-printf 'lib/rows.awk plugins/beta/lib/rows.awk\n' >>"$root/scripts/shared-copies.txt"
+assert_output_contains "the rejection gives the row to add for that plugin" "add the row 'lib/rows.awk plugins/beta/hooks/rows.awk' to scripts/shared-copies.txt"
+printf 'lib/rows.awk plugins/beta/hooks/rows.awk\n' >>"$root/scripts/shared-copies.txt"
 out="$(run && run --check)"
 expect "registering the program for that plugin clears the rejection" 0 $? "$out"
 

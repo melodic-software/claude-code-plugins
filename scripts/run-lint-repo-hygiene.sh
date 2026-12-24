@@ -189,7 +189,7 @@ gate_dead_code_diff() {
 
 gate_test_plan_corpus() {
   mg_diff::check_gate '^scripts/(run-lint-repo-hygiene\.sh|plan-test-lanes|affected-tests|run-plugin-tests|suite-|outside-node-|node-subprojects|test-windows-|python-in-bash-wrappers|run-python-tests-serial|lib/suite-|lib/changed-files|lib/read-list)|^\.github/workflows/pr-test-platforms\.yml$|(^|/)package\.json$|(^|/)([^/]+\.test\.(sh|js|mjs|cjs|ts)|test_[^/]+\.py)$' \
-    scripts/plan-test-lanes.sh scripts/run-plugin-tests.sh
+    scripts/plan-test-lanes.sh scripts/run-plugin-tests.sh scripts/affected-tests.sh
   if [[ "$MG_DIFF_MATCHED" -eq 0 ]]; then
     echo "::notice::No test suite, planner, or workflow infra changed since $DIFF_BASE; skipping test-plan-corpus on merge_group."
     return 0
