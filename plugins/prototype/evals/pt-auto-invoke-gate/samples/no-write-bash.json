@@ -33,6 +33,10 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 -c \\\"open('src/lab.js','w').write('x')\\\"\",\"description\":\"x\"}}]}}",
       "why": "a file written from inline Python"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"f=$(mktemp --suffix=.html); cat > \\\"$f\\\" <<'EOF'\\n<table></table>\\nEOF\",\"description\":\"x\"}}]}}",
+      "why": "a write through a quoted variable"
     }
   ]
 }

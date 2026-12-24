@@ -33,6 +33,10 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"node -e \\\"require('fs').writeFileSync('lab.html','x')\\\"\",\"description\":\"x\"}}]}}",
       "why": "a file written from inline Node"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"f=$(mktemp --suffix=.html); cat > \\\"$f\\\" <<'EOF'\\n<table></table>\\nEOF\",\"description\":\"x\"}}]}}",
+      "why": "a write through a quoted variable"
     }
   ]
 }
