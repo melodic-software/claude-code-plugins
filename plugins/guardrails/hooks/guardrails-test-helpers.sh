@@ -391,6 +391,24 @@ link_merge_guard() {
   ln -sf "${links[@]}" "$dir/"
 }
 
+write_hide_jq() {
+  printf '%s\n' \
+    'command() { local a; for a in "$@"; do [[ "$a" == jq ]] && return 1; done; builtin command "$@"; }' \
+    'jq() { return 127; }' >"$1"
+}
+
+bash_row_args() {
+  jq -r '
+    .hooks.PreToolUse[] | select(.matcher == "Bash|PowerShell") | .hooks[0]
+    | if (.args | type) == "array" then
+        .args | .[(map(endswith("/hooks/run-guards.sh")) | index(true)) + 1:][]
+      elif (.command | test("^set -- ")) then
+        .command | sub("^set -- "; "") | split(" ;")[0] | split(" ")[]
+      else
+        .command | split("run-guards.sh ") | .[1] | split(" ")[]
+      end | select(. != "")' <"$GUARDRAILS_HOOK_DIR/hooks.json" | tr -d '\r'
+}
+
 report() {
   echo
   echo "PASS=$PASS FAIL=$FAIL"
