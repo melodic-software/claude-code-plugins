@@ -1,7 +1,6 @@
 # GENERATED from lib/worktree-root-legacy.sh by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
 # shellcheck shell=bash
-
 WORKTREE_ROOT_LEGACY_KEY="melodic.worktreeroot"
 : "${WORKTREE_ROOT_CURRENT_KEY:=worktreeroot.path}"
 

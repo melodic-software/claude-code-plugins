@@ -181,6 +181,17 @@ PLUGIN_ROOT="${SCRIPT_DIR%/*/*/*}"
 # shellcheck source=plugins/work-items/skills/morning-brief/scripts/lib/billing-endpoint.sh
 source "$SCRIPT_DIR/lib/billing-endpoint.sh" || exit 4
 
+read_program() { (cd "$SCRIPT_DIR/jq" && cat -- "$@"); }
+STATUS_ITEMS_REST_JQ="$(read_program work-status.jq status-items-rest.jq)" || exit 4
+STATUS_ITEMS_GRAPHQL_JQ="$(read_program work-status.jq status-items-graphql.jq)" || exit 4
+TOUCH_JQ="$(read_program work-status.jq touches.jq)" || exit 4
+LANES_JQ="$(read_program lane-runs.jq lanes.jq)" || exit 4
+MODELS_JQ="$(read_program lane-runs.jq lane-models.jq)" || exit 4
+KEYS_JQ="$(read_program lane-runs.jq lane-keys.jq)" || exit 4
+SPEND_JQ="$(read_program lane-runs.jq lane-spend.jq)" || exit 4
+STRANDED_JQ="$(read_program stranded.jq)" || exit 4
+TRUNCATED_THREADS_JQ="$(read_program truncated-threads.jq)" || exit 4
+
 is_owner() { [[ "$1" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,37}[A-Za-z0-9])?$ ]]; }
 
 take() {
@@ -777,37 +788,6 @@ status_model() {
   STATUS_MODEL="$(cat "$WORK/status.model")"
 }
 
-STATUS_DEFS='
-  def fold: ascii_downcase;
-  def holds: $m["hold-states"] // [] | if length == 0 then ["needs-human", "needs-owner-decision", "needs-reporter-info", "needs-spec"] else . end;
-  def ready: $m["ready-state"] // "" | if . == "" then "agent-ready" else . end;
-  def mapped: if . == null or IN($m.options[]) then . else error("Work status `\(.)` is no option of the model") end;
-  def event_to: if .__typename == "IssueFieldRemovedEvent" then null elif .__typename == "IssueFieldChangedEvent" then .newValue else .value end | mapped;
-  def status_label($state): $m.labels[if $state == null then ($m.order // [] | last // "needs-triage") else $state end][0];
-  def effective($state):
-    ([$m.labels | to_entries[] | .value[] | fold]) as $mapped
-    | [ .[] | select(fold | IN($mapped[]) | not) ] as $kept
-    | status_label($state) as $label
-    | if $label == null then $kept else $kept + [$label] end;
-  def state_since($state; $created):
-    [ .[]? | select(.issueField.fullDatabaseId == ($m["field-id"] | tostring) and .createdAt != null)
-      | {at: .createdAt, to: event_to} ]
-    | ([ .[] | select(.to == $state) | .at ] | max) // (if $state == null then $created else null end);
-  def synthetic:
-    reduce (.[]? | select(.issueField.fullDatabaseId == ($m["field-id"] | tostring))) as $e ({held: null, out: []};
-      ($e | event_to) as $to
-      | .out += [{at: $e.createdAt, actor: $e.actor,
-                  from: (if $e.__typename == "IssueFieldChangedEvent" then $e.previousValue | mapped else .held end), to: $to}]
-      | .held = $to)
-    | .out[]
-    | select(.actor.__typename != "Bot" or $m["field-events-since"] == null
-             or (.at | fromdateiso8601) >= ($m["field-events-since"] | fromdateiso8601))
-    | . as $e
-    | (["UnlabeledEvent", $e.from], ["LabeledEvent", $e.to])
-    | select(.[1] != null and .[1] != ready and $m.labels[.[1]][0] != null)
-    | {__typename: .[0], createdAt: $e.at, actor: {login: ($e.actor.login // "")}, label: {name: $m.labels[.[1]][0]}};
-'
-
 STATUS_PAGE_LIMIT=20
 STATUS_FIELD_EVENTS='nodes { __typename
           ... on IssueFieldAddedEvent { createdAt value actor { __typename login } issueField { ...status } }
@@ -897,21 +877,7 @@ status_items_rest() {
     fi
     page=$((page + 1))
   done
-  jq -c --argjson m "$STATUS_MODEL" "$STATUS_DEFS"'
-    ($m["field-id"] | tostring) as $f
-    | ([ .[] | select(has("issue_field_values") | not) | .number ][0]) as $bare
-    | if $bare != null then error("#\($bare): the open-issue listing carries no issue_field_values") else . end
-    | if length > 0 and all(.[]; all(.issue_field_values[]; (.issue_field_id | tostring) != $f))
-      then error("no open issue carries a value of Work status field \($f); check models.issue-status.field-id") else . end
-    | .[] | . as $n
-    | (try ([ .issue_field_values[] | select((.issue_field_id | tostring) == $f) | .single_select_option
-              | $m.options[.id | tostring] // error("Work status option \(.id) (`\(.name)`) is no option of the model") ][0]
-            | mapped)
-       catch error("#\($n.number): \(.)")) as $v
-    | {number, title: ((.title // "") | gsub("[\\r\\n]+"; " ")), url: .html_url,
-       parent: ((.sub_issues_summary.total // 0) > (.sub_issues_summary.completed // 0)),
-       labels: ([.labels[]?.name] | effective($v)), status: status_label($v), since: null, events: []}
-  ' "$pages" >"$WORK/status.items" 2>"$WORK/status.err" || {
+  jq -c --argjson m "$STATUS_MODEL" "$STATUS_ITEMS_REST_JQ" "$pages" >"$WORK/status.items" 2>"$WORK/status.err" || {
     set_status_jq_error
     return 1
   }
@@ -952,27 +918,7 @@ status_items() {
   }
   jq -s -e '[ .. | objects | select(has("data")) | .data.repository.issues.pageInfo.hasNextPage ] | last == true' "$pages" >/dev/null 2>&1 &&
     STATUS_CAPPED=1
-  jq -s -c --argjson m "$STATUS_MODEL" "$STATUS_DEFS"'
-    ($m["field-id"] | tostring) as $f
-    | [ .. | objects | select(has("data")) | .data.repository.issues.nodes[]? | select(type == "object" and .number != null) ]
-    | unique_by(.number)
-    | if length > 0 and all(.[]; all(.issueFieldValues.nodes[]?; (.field.fullDatabaseId? | tostring) != $f))
-      then error("no open issue carries a value of Work status field \($f); check models.issue-status.field-id") else . end
-    | .[] | . as $n
-    | (try ([ .issueFieldValues.nodes[]? | select((.field.fullDatabaseId? | tostring) == $f) | . as $o
-              | ([.field.options[]? | select(.id == $o.optionId) | .fullDatabaseId // empty | tostring][0]) as $id
-              | $m.options[$id // ""] // error("Work status option \($id // $o.optionId) (`\($o.name)`) is no option of the model") ][0]
-            | mapped)
-       catch error("#\($n.number): \(.)")) as $v
-    | if $v == null and .issueFieldValues.pageInfo.hasNextPage == true
-      then error("#\(.number): Work status is not among its first 25 field values") else . end
-    | {number, title: ((.title // "") | gsub("[\\r\\n]+"; " ")), url,
-       parent: ((.subIssuesSummary.total // 0) > (.subIssuesSummary.completed // 0)),
-       labels: ([.labels.nodes[]?.name] | effective($v)),
-       status: status_label($v),
-       since: (.fieldEvents.nodes | try state_since($v; $n.createdAt) catch error("#\($n.number): \(.)")),
-       events: [.labelEvents.nodes[]? | select(.createdAt != null)]}
-  ' "$pages" >"$WORK/status.items" 2>"$WORK/status.err" || {
+  jq -s -c --argjson m "$STATUS_MODEL" "$STATUS_ITEMS_GRAPHQL_JQ" "$pages" >"$WORK/status.items" 2>"$WORK/status.err" || {
     set_status_jq_error
     return 1
   }
@@ -1837,77 +1783,13 @@ print_stranded() {
   local merged_file="$RESOLVED_SOURCE"
 
   local stranded
-  stranded="$(jq -s -r --argjson cutoff "$cutoff" '
-    # `jq -s` wraps the input in one more array, and `gh --paginate` emits a
-    # bare sequence of page objects while a fixture file is already an array of
-    # them. `..|objects` walks both shapes without caring which arrived, then
-    # selects only true page documents.
-    [ .. | objects | select(has("data")) | .data.repository.pullRequests.nodes[]? ]
-    | map(select(.mergedAt != null and ((.mergedAt | fromdateiso8601) >= $cutoff)))
-    | map(
-        . as $pr
-        | ($pr.reviewThreads.nodes // [])
-          | map(select(
-              .isResolved == false
-              and (.comments.nodes[0].createdAt // null) != null
-              # The discriminator: the finding arrived after the gate had passed.
-              and ((.comments.nodes[0].createdAt | fromdateiso8601) > ($pr.mergedAt | fromdateiso8601))
-            ))
-          | map({
-              pr: $pr.number, title: $pr.title, url: $pr.url,
-              author: (.comments.nodes[0].author.login // "unknown"),
-              # Severity must survive to the operator: a stranded P1 cannot read
-              # like a P3. Matched on the STRUCTURED marker only — the badge
-              # alt-text (`![P1 Badge]`), the shields URL (`badge/P1`), or a
-              # leading bracket — never on free prose. A body-wide substring
-              # test falsely promotes a P2 titled "Preserve P1 labels", and any
-              # finding that merely discusses CRITICAL or SECURITY.
-              sev: (
-                (.comments.nodes[0].body // "")
-                # `[ match(...) ]` rather than `capture(...).s` or a bare
-                # `match(...)`: a non-match must yield EMPTY so the next
-                # alternative is tried. Indexing a non-matching capture instead
-                # aborts the whole program, which renders every PR as clear.
-                | . as $b
-                | [ ( $b | [ match("!\\[[[:space:]]*(P[0-9])[ _-]?Badge"; "i") ] ),
-                    ( $b | [ match("badge/(P[0-9])"; "i") ] ),
-                    ( $b | [ match("^[[:space:]]*\\[(P[0-9])\\]"; "i") ] ) ]
-                | map(.[0].captures[0].string // empty)
-                | (.[0] // "")
-                | ascii_upcase
-              )
-            })
-      )
-    | add // []
-    # Collapse to one line per PR. Several findings on one PR are one thing for
-    # the operator to go look at, and repeating the identical title once per
-    # thread buries the other PRs. The PR carries its WORST severity, so
-    # collapsing can never soften a P0 sitting beside advisory findings.
-    | group_by(.pr)
-    | map({
-        pr: .[0].pr, title: .[0].title, url: .[0].url,
-        author: (map(.author) | unique | join(", ")),
-        n: length,
-        # Rank NUMERICALLY, never on the display string: "--" sorts before "P0"
-        # lexicographically, so an unclassified thread beside a P0 would hide
-        # the P0 behind a "[--]" label. Unrecognized ranks last (99).
-        sev: (map(.sev) | map(if . == "" then 99 else (.[1:] | tonumber) end) | min
-              | if . == 99 then "--" else "P\(.)" end)
-      })
-    | sort_by(if .sev == "--" then 99 else (.sev[1:] | tonumber) end, .pr)
-    | .[]
-    | "  [\(.sev)] #\(.pr) \(.title)  (\(.n) finding\(if .n == 1 then "" else "s" end))\n    \(.url)  by \(.author)"
-  ' "$merged_file" 2>/dev/null)" || {
+  stranded="$(jq -s -r --argjson cutoff "$cutoff" "$STRANDED_JQ" "$merged_file" 2>/dev/null)" || {
     unreadable stranded "could not parse the merged-PR pages"
     return
   }
 
   local truncated
-  truncated="$(jq -s -r '
-    [ .. | objects | select(has("data")) | .data.repository.pullRequests.nodes[]?
-      | select(.reviewThreads.pageInfo.hasNextPage == true) | .number ]
-    | unique | map("#\(.)") | join(", ")
-  ' "$merged_file" 2>/dev/null)" || {
+  truncated="$(jq -s -r "$TRUNCATED_THREADS_JQ" "$merged_file" 2>/dev/null)" || {
     unreadable stranded "could not parse the merged-PR pages"
     return
   }
@@ -2089,144 +1971,6 @@ print_agent_decided() {
   fi
   echo
 }
-
-LANE_DEFS='
-  def num(re): [match(re; "i") | .captures[0].string | tonumber] | first;
-  def tok($k): [match("(?:^|[^A-Za-z0-9_-])" + $k + "=([A-Za-z0-9._:/,\\[\\]-]+)") | .captures[0].string | sub("[.,]+$"; "")] | first;
-  def count: if type == "number" and . >= 0 and . == floor then . else null end;
-  # Turns and the cap from the records of the run ($recs), else from the SDK
-  # result and the turn-cap text of the action.
-  def turns_of($recs): ($recs | map(.turns | count) | first) // num("\"num_turns\":([0-9]+)") // num("after ([0-9]+) turns, exceeding");
-  def cap_of($recs): ($recs | map(.maxTurns | count) | first) // num("configured maximum of ([0-9]+)");
-  def klass($recs):
-    ($recs | map(.class)) as $c
-    | if $c | index("rate-limit") then "rate-limit"
-      elif $c | index("auth") then "auth"
-      elif ($c | index("max-turns")) or test("error_max_turns|exceeding the configured maximum of [0-9]+|maximum number of turns"; "i") then "max-turns"
-      elif $c | index("review-unposted") then "review-unposted"
-      else "other" end;
-  def n_class($class): map(select(.class == $class)) | length;
-  def hot($cap): $cap != null and . != null and . * 100 >= 80 * $cap;
-  def median: if length == 0 then null elif length % 2 == 1 then .[length / 2 | floor] else (.[length / 2 - 1] + .[length / 2]) / 2 end;
-  # The v1 lane-outcome records in a run text, at most 8: after each marker,
-  # the shortest prefix ending at a "}" that parses, since free text may follow
-  # the JSON. A record whose credential or fallback is not an object is dropped.
-  def records:
-    [ split("lane-outcome ")[1:9][] | .[:1100] | split("}") as $p
-      | first(range(1; $p | length) as $k | $p[:$k] | join("}") + "}" | fromjson? | objects) ]
-    | map(select(.v == 1 and (.credential | type) == "object" and ((.fallback // {}) | type) == "object"));
-  def lane_runs($wf):
-    ($ann[0]) as $texts
-    | ($wf | sub("\\.ya?ml$"; "")) as $lane
-    | [ ($runs[0][$wf] // [])[]
-      | select(.status == "completed" and .conclusion != "skipped" and .conclusion != null)
-      | select((.created_at | fromdateiso8601) >= $since)
-      # A leg that handed off leaves its own record, a notice with handoff
-      # true; its class and turns are not those of the run, so its record and
-      # line are dropped.
-      | ($texts[(.id | tostring)] | if . == null then null else split("\n") | map(select(test("\"handoff\":true") | not)) | join("\n") end) as $t
-      | (if $t != null then ($t | records | map(select(.handoff != true))) else [] end) as $recs
-      | (if $t != null then ($t | tok("activity")) else null end) as $act
-      | . + {
-          read: ($t != null),
-          record: ($recs | length > 0),
-          # A run with no working shell: a success record with shellFailed
-          # true, or an older record of class shell-failed.
-          shell: ($recs | any(.shellFailed == true or .class == "shell-failed")),
-          failed: (.conclusion | IN("failure", "timed_out", "startup_failure")),
-          turns: (if $t != null then ($t | turns_of($recs)) else null end),
-          cap: (if $t != null then ($t | cap_of($recs)) else null end),
-          head: (((.event // "") | startswith("pull_request")) or .event == "workflow_run"),
-          number: ([(.display_title // "") | capture(" #(?<n>[0-9]+)$") | .n] | first),
-          name: (if $act != null and $act != $lane then "\($lane) / \($act)" else $lane end),
-          # The record carries no models profile.
-          profile: "unknown",
-          models: ([$recs[] | .models // [] | .[] | strings] | unique)
-        }
-      | . + {
-          key: (if .head then "head \(.head_sha)" elif .number then "\(.event) #\(.number)" else "title \(.display_title)" end)
-        }
-      | . + {class: (if .failed | not then null
-                     elif .conclusion != "failure" then "other"
-                     elif .read then ($t | klass($recs))
-                     else "unread" end)}
-    ];
-'
-LANES_JQ="$LANE_DEFS"'
-  $lanes[]
-  | . as $wf
-  | lane_runs($wf) as $r
-  | ($r | map(select(.failed))) as $f
-  | ($f | n_class("rate-limit")) as $stops
-  | ($r | group_by(.key) | map(sort_by(.created_at))) as $items
-  | ([ $items[] | . as $g | range(1; length) | select($g[. - 1].class == "rate-limit") ] | length) as $restarts
-  | [ $items[] | select(n_class("rate-limit") >= 3)
-      | {n: n_class("rate-limit"), title: .[0].display_title, sha: (.[0].head_sha // "")[0:7], head: .[0].head} ] as $repeat
-  | ($r | map(.turns | numbers) | sort) as $ts
-  | ($r | sort_by(.created_at) | map(.cap | numbers) | last) as $cap
-  | (if ($ts | length) > 0 then $ts[((($ts | length) * 0.9) | ceil) - 1] else null end) as $p90
-  | ($f | n_class("max-turns")) as $maxturns
-  | ($f | n_class("review-unposted")) as $unposted
-  | ($f | n_class("unread")) as $unread
-  | ($r | map(select(.shell)) | length) as $shell
-  | "  \($wf)  runs=\($r | length)  failed=\($f | length) [rate-limit \($stops), max-turns \($maxturns), auth \($f | n_class("auth")), other \($f | n_class("other"))\(if $unposted > 0 then ", review-unposted \($unposted)" else "" end)\(if $unread > 0 then ", unread \($unread)" else "" end)]  limit-stops=\($stops)  restarts=\($restarts)\(if $shell > 0 then "  shell-failed=\($shell)" else "" end)",
-    (if ($ts | length) > 0 then
-       "    turns: max=\($ts | last) p90=\($p90) cap=\($cap // "?") (\($ts | length) runs)"
-       + (if $maxturns > 0 or ($p90 | hot($cap)) then "  CHECK: " + ([ (if $maxturns > 0 then "\($maxturns) max-turns failure(s)" else empty end), (if ($p90 | hot($cap)) then "p90 at or above 80% of the cap" else empty end) ] | join("; ")) + "; raise the cap or inspect the runs" else "" end)
-     elif $maxturns > 0 then "    turns: none recorded  CHECK: \($maxturns) max-turns failure(s); raise the cap or inspect the runs"
-     else empty end),
-    ($r | map(select(.class == "max-turns" or ((.cap // $cap) as $c | .turns | hot($c)))) | sort_by(.created_at) | reverse | .[:5][] | "      \(.html_url)"),
-    ($repeat[] | "    \(.n) limit stops on one \(if .head then "head" else "item" end): \(.title)\(if .head and .sha != "" then " @ \(.sha)" else "" end)")
-'
-MODELS_JQ="$LANE_DEFS"'
-  [ $lanes[] as $wf | lane_runs($wf)[] ] as $all
-  | ($all | map(select(.record))) as $read
-  | (($all | length) - ($read | length)) as $unread
-  | ($read | group_by([.name, .profile]) | map({
-      name: .[0].name, profile: .[0].profile, runs: length,
-      pass: (map(select(.conclusion == "success")) | length),
-      median: (map(.turns | numbers) | sort | median),
-      hits: n_class("max-turns"),
-      models: ([.[].models[]] | unique)
-    })) as $cells
-  | "  model usage by activity and profile (runs with a read lane record; no sizes):",
-    (if ($cells | length) == 0 then "    no lane records read" else empty end),
-    ($cells[] | "    \(.name)  profile=\(.profile)  runs=\(.runs)  pass=\(.pass)/\(.runs)  median-turns=\(.median // "-")  max-turns-hits=\(.hits)  models=\(if (.models | length) > 0 then .models | join(",") else "none recorded" end)"),
-    (if $unread > 0 then "    \($unread) run(s) left out: no lane record was read" else empty end),
-    (if $threshold == null then "    no threshold set: pass --max-turns-hits N for RECOMMENDED lines"
-     else ($cells[] | select(.hits > $threshold)
-       | "    RECOMMENDED: \(.name) profile=\(.profile) hit max-turns \(.hits) times, over the threshold of \($threshold); raise its max-turns or route it to a stronger profile in the models: table")
-     end)
-'
-KEYS_JQ="$LANE_DEFS"'
-  [ $lanes[] as $wf | lane_runs($wf)[] | ($ann[0][.id | tostring] // "" | records)
-    | map(select(.credential.role | strings | test("\\A[A-Z0-9_]+\\z")))
-    | group_by(.credential.role)[]
-    | {role: .[0].credential.role,
-       auth: any(.[]; .fallback.reason == "auth" or (.credential.kind == "api-key" and .class == "auth")),
-       credit: any(.[]; .fallback.reason == "credit-stop" or (.credential.kind == "api-key" and .class == "credit-stop"))} ]
-  | group_by(.role)[]
-  | length as $m
-  | (map(select(.auth)) | length) as $a
-  | (map(select(.credit)) | length) as $c
-  | (if $a > 0 then "  KEY: \(.[0].role) auth (fallback on \($a) of \($m) runs read) — replace \(.[0].role)_CLAUDE_API_KEY" else empty end),
-    (if $c > 0 then "  KEY: \(.[0].role) credit-stop (\($c) of \($m)) — rotate a spare key into \(.[0].role)" else empty end)
-'
-SPEND_JQ="$LANE_DEFS"'
-  def usd: (. * 100 | round) as $c | "\($c / 100 | floor).\($c % 100 | tostring | if length == 1 then "0" + . else . end)";
-  [ $lanes[] as $wf | lane_runs($wf) as $r | $r[]
-    | ($ann[0][.id | tostring] // "" | records)[]
-    | select(.credential.kind == "api-key" and (.credential.role | strings | test("\\A[A-Z0-9_]+\\z")))
-    | {wf: $wf, runs: ($r | length), role: .credential.role,
-       cost: (.costUsd | if type == "number" and . >= 0 and . < 1e6 then (if . == 0 then 0 else . end) else null end)} + {ok: (.outcome == "success" and .class != "credit-stop")} ]
-  | group_by(.role)[]
-  | length as $n
-  | (map(select(.ok) | .cost | numbers) | sort | median) as $med
-  | (unique_by(.wf) | map(.runs) | add) as $runs
-  | (map(.cost | numbers) | add) as $sum
-  | if $med == null then "  SPEND: \(.[0].role) cost not recorded (n=\($n))"
-    else "  SPEND: \(.[0].role) ~$\($med * $runs / $days | usd)/day (list price, n=\($n)) — estimate: median $\($med | usd) per successful key leg × \($runs) runs over \($days)d; $\($sum | usd) summed over the legs read" end
-'
 
 LANES_PARTIAL=0
 LANE_RUNS_SHORT=0
@@ -2466,102 +2210,6 @@ fetch_lane_identity() {
   printf -v "$1" '%s' "$(awk '/^[^[:space:]#]/ { top = $0 } top ~ /^merge:/ && /^[[:space:]]+agent-identity:/ { sub(/^[^:]*:[[:space:]]*/, ""); sub(/[[:space:]]+#.*$/, ""); gsub(/["'"'"']/, ""); print; exit }' "$WORK/pipeline.yaml")"
 }
 
-TOUCH_JQ='
-  def norm: ascii_downcase | sub("\\[bot\\]$"; "");
-  def ep: fromdateiso8601;
-  def age: if . == null then "unknown" else (. / 86400 | floor) as $d | ((. % 86400) / 3600 | floor) as $h | ((. % 3600) / 60 | floor) as $m
-    | if $d > 0 then "\($d)d \($h)h" elif $h > 0 then "\($h)h \($m)m" else "\($m)m" end end;
-  def pad($w): tostring | (" " * ([$w - length, 0] | max)) + .;
-  def reason($l):
-    first($l[] | capture("^- (?:Lane code|Reason): `(?<r>[^`]+)`").r)
-    // first($l[1:2][] | capture("^<!-- babysit-merge-(?<r>[a-z0-9-]+) -->").r)
-    // first($l[1:2][] | capture("^<!-- work-resolve-issue outcome=(?<r>[a-z]+(-[a-z]+)*)").r)
-    // "unspecified";
-  def bot($a): ($a.__typename // "") == "Bot" or ($a.login // "" | test("\\[bot\\]$"; "i"))
-    or ($a.login // "" | norm) == ($lane | norm);
-  def person($a): ($a.login // "") != "" and (bot($a) | not);
-  def person_commit($g): if ($g.user.login // "") != "" then person($g.user)
-    else ($g.email // "" | test("\\[bot\\]@users\\.noreply\\.github\\.com$"; "i") | not) end;
-  ($op | norm) as $op
-  | ($trusted | map(norm)) as $trusted
-  | [ .. | objects | select(has("data")) | .data.search.nodes[]? | select(type == "object" and .number != null) ]
-  | unique_by(.number) as $items
-  | [ $items[] as $n
-      | (if $n.__typename == "PullRequest" then "PR" else "issue" end) as $kind
-      | ([ $n.labels.nodes[]? | select(.createdAt != null) ]
-         + if $m == null then [] else [ $n.fields.nodes | try synthetic catch error("#\($n.number): \(.)") ] end) as $lab
-      | ( ( $n.acts.nodes[]? | select(.createdAt != null and (.createdAt | ep) >= $start)
-            | .createdAt as $at
-            | (((.actor // .author) // {}).login // "" | norm) as $who
-            | if .__typename == "PullRequestReview" and .state == "APPROVED" and $who == $op then {k: "approve"}
-              elif .__typename == "MergedEvent" and $who == $op then {k: "merge"}
-              elif .__typename == "IssueComment" and ($trusted | index($who)) != null
-                   and ((.body // "") | split("\n")[0] | rtrimstr("\r") | test("^<!-- work-items:escalation lane=[^ ]+ kind=[^ ]+ -->$"))
-                then ((.body | split("\n") | map(rtrimstr("\r"))) as $l
-                  | ($l[0] | capture("lane=(?<lane>[^ ]+) kind=(?<kind>[^ ]+)")) as $m
-                  | {k: "escalate", lane: $m.lane, ekind: $m.kind, reason: reason($l)})
-              else empty end
-            | . + {n: $n.number, kind: $kind, at: $at} ),
-          ( $lab[] | select((.createdAt | ep) >= $start)
-            | . as $e
-            | ((.actor // {}).login // "" | norm) as $who
-            | if .label.name == $hold and .__typename == "LabeledEvent" then {k: "hold-on"}
-              elif .label.name == $hold and .__typename == "UnlabeledEvent" then
-                {k: "hold-off", op: ($who == $op),
-                 wait: ([ $lab[] | select(.__typename == "LabeledEvent" and .label.name == $hold and (.createdAt | ep) <= ($e.createdAt | ep)) | .createdAt | ep ]
-                        | max | if . == null then null else ($e.createdAt | ep) - . end)}
-              elif .label.name == "do-not-merge" and .__typename == "UnlabeledEvent" and $who == $op then {k: "dnm-lift"}
-              else empty end
-            | . + {n: $n.number, kind: $kind, at: $e.createdAt} ) ) ] as $ev
-  | ([ range($start; $now + 1; 86400) | todate[0:10] ]) as $days
-  | ["approve", "merge", "dnm-lift", "hold-on", "hold-off", "escalate"] as $cols
-  | "  operator: \($op); escalations trusted from: \($trusted | unique | join(", "))",
-    "  day         " + ($cols | map(pad(9)) | join("")) + "  hold-off by operator",
-    ( $days[] as $d | [ $ev[] | select(.at[0:10] == $d) ] as $de
-      | "  \($d)  " + ($cols | map(. as $c | [ $de[] | select(.k == $c) ] | length | pad(9)) | join(""))
-        + ([ $de[] | select(.k == "hold-off" and .op) ] | length | pad(22)) ),
-    ( [ $items[] | select(.__typename == "PullRequest" and .mergedAt != null and (.mergedAt | ep) >= $start)
-        | (.mergedAt | ep) as $end | ((.createdAt // .mergedAt) | ep) as $open
-        | ([ .touch.nodes[]? | select(if .__typename == "PullRequestCommit" then person_commit(.commit.author // {})
-               else .createdAt != null and (.createdAt | ep) >= $open and (.createdAt | ep) <= $end and person(.author // {}) end) ]
-           | length > 0) as $touched
-        | {n: .number, touched: $touched, partial: (($touched | not) and .touch.pageInfo.hasNextPage == true)} ] as $mr
-      | if ($mr | length) == 0 then "  merged with no human touch: no pull request merged in the window"
-        else ([ $mr[] | select(.touched | not) ] | length) as $u
-          | "  merged with no human touch: \($u) of \($mr | length) pull requests merged in the window (\($u * 100 / ($mr | length) | floor)%)",
-            ( [ $mr[] | select(.partial) | "#\(.n)" ] as $p
-              | if ($p | length) > 0 then "  PARTIAL: more than 100 commits, reviews and comments on \($p | join(" ")); read as untouched from the first 100" else empty end )
-        end ),
-    "  note: a touch is a commit on the pull request, or a review or comment from its open to its merge, by a person; a Bot account, a login ending in [bot] and the lane identity are not people, the operator login is, and the merge itself is not a touch",
-    ( [ $ev[] | select(.k == "hold-off") ] as $off
-      | if ($off | length) == 0 then "  hold waits: no hold lifted in the window"
-        else ([ $off[] | .wait | select(. != null) ] | sort) as $w
-          | "  hold waits (\($hold) applied to lifted): n=\($w | length)"
-            + (if ($w | length) > 0 then ", median \($w[(($w | length) - 1) / 2 | floor] | age), max \($w[-1] | age)" else "" end)
-            + (if ($off | length) > ($w | length) then ", \(($off | length) - ($w | length)) with no apply event read" else "" end)
-        end ),
-    ( [ $ev[] | select(.k == "escalate") ] as $es
-      | if ($es | length) == 0 then "  escalations: none in the window"
-        else "  escalations by lane, kind and reason:",
-          ( $es | group_by([.lane, .ekind, .reason]) | map({c: length, key: "\(.[0].lane) \(.[0].ekind) \(.[0].reason)"})
-            | sort_by(-.c, .key)[] | "    \(.c | pad(4))  \(.key)" )
-        end ),
-    ( [ $ev[] | select(.k != "hold-on" and (.k != "hold-off" or .op)) ] | group_by(.n)
-      | map({n: .[0].n, kind: .[0].kind, c: length, parts: (group_by(.k) | map("\(.[0].k) \(length)") | join(", "))})
-      | sort_by(-.c, .n) as $top
-      | if ($top | length) == 0 then empty
-        else "  most-touched items (operator actions and escalations):",
-          ( $top[:$cap][] | "    #\(.n) \(.kind)  \(.parts)" ),
-          ( if ($top | length) > $cap then "  PARTIAL: \($top | length) items touched; showing the top \($cap)" else empty end )
-        end ),
-    ( [ $items[] | select(.acts.pageInfo.hasNextPage == true
-          or (.labels.pageInfo.hasPreviousPage == true
-              and ([ .labels.nodes[]? | .createdAt | select(. != null) | ep ] | min // $start) >= $start))
-        | "#\(.number)" ] as $t
-      | if ($t | length) > 0 then "  PARTIAL: more than 100 events in the window on \($t | join(" ")); counts on those may be low" else empty end ),
-    "  note: approve, merge, dnm-lift and hold-off by operator count actions under the operator login, including any agent session that holds it"
-'
-
 TOUCHES_FETCH_START=""
 TOUCHES_OP=""
 TOUCHES_LANE_ID=""
@@ -2611,7 +2259,7 @@ print_touches() {
   }
   trusted="$(jq -cn --arg a "$op" --arg b "$lane_id" '[$a, $b] | map(select(length > 0))')"
   out="$(jq -s -r --arg op "$op" --arg lane "$lane_id" --argjson trusted "$trusted" --arg hold "$HOLD_LABEL" --argjson m "${STATUS_MODEL:-null}" \
-    --argjson start "$start" --argjson now "$NOW_EPOCH" --argjson cap "$TOUCH_TOP" "$STATUS_DEFS$TOUCH_JQ" "$pages" 2>&1)" || {
+    --argjson start "$start" --argjson now "$NOW_EPOCH" --argjson cap "$TOUCH_TOP" "$TOUCH_JQ" "$pages" 2>&1)" || {
     unreadable touches "could not parse the owner-touch pages: ${out%%$'\n'*}"
     return
   }

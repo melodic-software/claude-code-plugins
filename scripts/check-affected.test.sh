@@ -29,11 +29,9 @@ echo "affected-tests ran" >&2
 [[ -z "${STUB_ENV_LOG:-}" ]] || printf '%s' "${CHECK_DATA_ROOT-unset}" >"$STUB_ENV_LOG"
 [[ -z "${STUB_SHARE_LOG:-}" ]] || printf '%s' "${PLUGIN_TEST_SHARE_WARN_ONLY-unset}" >"$STUB_SHARE_LOG"
 [[ -z "${STUB_DEADLINE_LOG:-}" ]] || printf '%s' "${PLUGIN_TEST_DEADLINE-unset}" >"$STUB_DEADLINE_LOG"
-# The real runner writes the suites the deadline left to PLUGIN_TEST_LEFT_FILE.
 [[ -z "${STUB_LEFT:-}" ]] || printf '%s' "$STUB_LEFT" >"$PLUGIN_TEST_LEFT_FILE"
 sleep "${STUB_AFFECTED_SLEEP:-0}"
 [[ -z "${STUB_AFFECTED_MSG:-}" ]] || echo "$STUB_AFFECTED_MSG" >&2
-# The real selector diffs its own tree's work tree, so the stub logs that.
 [[ -z "${STUB_STATUS_LOG:-}" ]] || git -C "$(dirname "$0")/.." status --porcelain --untracked-files=all >"$STUB_STATUS_LOG"
 [[ -v CHECK_DATA_ROOT ]] && { echo "affected-tests saw CHECK_DATA_ROOT" >&2; exit 1; }
 while (($#)); do
@@ -155,7 +153,7 @@ RC=0
 OUT="$(cd "$other" && bash scripts/check-affected.sh --base base --no-fetch 2>/dev/null)" || RC=$?
 check "HEAD at its base passes with nothing to check" '[[ $RC == 0 && $OUT == *"over 0 changed files"* ]]'
 
-# shellcheck disable=SC2034 # read by the eval in check
+# shellcheck disable=SC2034 # false-positive: read by the eval in check
 base_sha="$(git_test_config "$repo" rev-parse base)"
 run STUB_CHECK_COMMENT_HYGIENE=1 -- --base base
 check "comment-hygiene gets the merge-base and the changed files" \
@@ -400,22 +398,19 @@ check "--tests counts no path under outside-node-exclusions.txt as an unrun suit
 if command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
   mkdir -p "$repo/pkg/demo"
   printf '{"name":"demo","private":true,"scripts":{"test":"node --test x.test.mjs"}}\n' >"$repo/pkg/demo/package.json"
-  node_suite='import test from "node:test";\nimport assert from "node:assert";\ntest("planted", () => assert.equal(1, %s));\n'
-  # shellcheck disable=SC2059 # the format is the suite template above.
-  printf "$node_suite" 2 >"$repo/pkg/demo/x.test.mjs"
+  node_suite() { printf 'import test from "node:test";\nimport assert from "node:assert";\ntest("planted", () => assert.equal(1, %s));\n' "$1"; }
+  node_suite 2 >"$repo/pkg/demo/x.test.mjs"
   run STUB_AFFECTED_TESTS=3 STUB_NOT_RUN=$'pkg/demo/x.test.mjs\n' -- --base base --tests
   check "--tests fails on a failing selected Node suite in a registered package" \
     '[[ $RC == 1 && $ERR == *"FAIL tests"* ]]'
-  # shellcheck disable=SC2059 # the format is the suite template above.
-  printf "$node_suite" 1 >"$repo/pkg/demo/x.test.mjs"
+  node_suite 1 >"$repo/pkg/demo/x.test.mjs"
   run STUB_AFFECTED_TESTS=3 STUB_NOT_RUN=$'pkg/demo/x.test.mjs\n' -- --base base --tests
   check "--tests passes when the selected Node package suites pass and nothing is left unrun" \
     '[[ $RC == 0 && $ERR != *"SKIP tests"* && $ERR != *"FAIL tests"* ]]'
   run STUB_AFFECTED_TESTS=3 STUB_NOT_RUN=$'pkg/demo/x.test.mjs\neco/test_x.py\n' -- --base base --tests
   check "--tests runs the Node package suites and still skips, counting, the ones left unrun" \
     '[[ $RC == 0 && $ERR == *"SKIP tests (could not run, exit 2: 1 selected suite(s) not run here"* ]]'
-  # shellcheck disable=SC2059 # the format is the suite template above.
-  printf "$node_suite" 2 >"$repo/pkg/demo/x.test.mjs"
+  node_suite 2 >"$repo/pkg/demo/x.test.mjs"
   run STUB_AFFECTED_TESTS=3 STUB_AFFECTED_SLEEP=2 STUB_NOT_RUN=$'pkg/demo/x.test.mjs\n' -- --base base --tests --budget 1
   check "--tests starts no Node package past its budget, and names it as left" \
     '[[ $RC == 0 && $ERR != *"FAIL tests"* && $ERR == *"SKIP tests: pkg/demo/x.test.mjs (past the 1s budget, left to CI)"* ]]'
@@ -465,7 +460,7 @@ echo '{"v":1}' >"$repo/package-lock.json"
 echo '{"v":2}' >"$repo/scripts/ci-deps/package-lock.json"
 npm_env=(PATH="$tmp/npmbin:$PATH" NPM_LOG="$tmp/npm.log")
 : >"$tmp/npm.log"
-# shellcheck disable=SC2034 # read by the eval in check
+# shellcheck disable=SC2034 # false-positive: read by the eval in check
 npm_want="$(printf '%s\n' "ci --no-audit --no-fund --prefix ." "ci --no-audit --no-fund --prefix scripts/ci-deps")"
 run "${npm_env[@]}" -- --base base --tests
 check "--tests runs npm ci in each tree missing node_modules, then the suites" \
@@ -533,7 +528,7 @@ mkdir -p "$repo/plugins/demo/skills/s"
 printf 'x\n' >"$repo/plugins/demo/skills/s/notes.txt"
 commit_all "$repo" skill
 run STUB_CHECK_CHANGED_SKILLS=1 -- --base plugin-base
-# shellcheck disable=SC2034 # read by the eval in check
+# shellcheck disable=SC2034 # false-positive: read by the eval in check
 plugin_base_sha="$(git_test_config "$repo" rev-parse plugin-base)"
 check "a changed skill file runs changed-skills against the base, resolved to its commit, without script tests" \
   '[[ $RC == 1 && $ERR == *"FAIL changed-skills"* && $ERR == *"skip-script-tests=1"* && $ERR == *"Reproduce: CHECK_SKILL_SKIP_SCRIPT_TESTS=1 scripts/check-changed-skills.sh $plugin_base_sha"* ]]'
@@ -742,7 +737,6 @@ state() {
   git_test_config "$repo" worktree list --porcelain
 }
 git_test_config "$repo" update-ref -d refs/remotes/origin/main
-# shellcheck disable=SC2034  # read inside check's eval
 before="$(state)"
 printf '#!/usr/bin/env bash\necho hi\n' >"$repo/new-tool"
 run -- --uncommitted
@@ -839,7 +833,7 @@ fragrun() {
   ERR="$OUT"
 }
 fragrun
-# shellcheck disable=SC2034  # read inside check's eval
+# shellcheck disable=SC2034  # false-positive: read inside check's eval
 fragbase="$(git_test_config "$frag" rev-parse refs/remotes/origin/main)"
 check "--uncommitted diffs from the branch base on origin/main" '[[ $ERR == *"$fragbase"* ]]'
 check "--uncommitted counts a fragment committed earlier on the branch" \

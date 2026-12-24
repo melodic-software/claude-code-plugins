@@ -422,9 +422,11 @@ register_check() {
   check_fixes+=("$2")
 }
 
-((${#existing_files[@]})) && register_check "exec-bit" "git update-index --chmod=+x -- <file> && chmod +x <file>"
+((${#existing_files[@]})) && register_check "exec-bit" "run the command that each line above states. If nothing runs the file directly, remove the shebang instead; in a shell file, replace it with '# shellcheck shell=<shell>' so that ShellCheck still reads the file. Not a fix: removing the shebang of a script that is run"
 ((${#sh_files[@]})) && register_check "shfmt" "shfmt -w ${sh_files[*]}"
-((${#sh_files[@]})) && register_check "shellcheck" "shellcheck -x ${sh_files[*]}"
+shellcheck_rc="$(resolve_cfg .shellcheckrc)"
+shellcheck_command=(shellcheck -x -P SCRIPTDIR --rcfile "$shellcheck_rc" "${sh_files[@]}")
+((${#sh_files[@]})) && register_check "shellcheck" "correct the scripts, not with a disable comment, then rerun: ${shellcheck_command[*]}"
 if ((${#port_files[@]})) && [[ -f "$ROOT/scripts/check-shell-portability.sh" ]]; then
   port_paths=("${port_files[@]}")
   port_fix=""
@@ -563,11 +565,11 @@ run_exec_bit() {
     if [[ -n "$entry" ]]; then
       mode="${entry%% *}"
       if [[ "$mode" == "100644" ]]; then
-        printf '%s: shebang file has git index mode 100644; run: git update-index --chmod=+x -- "%s"\n' "$p" "$p"
+        printf '%s has a shebang but git index mode is 100644. Fix: run "chmod +x -- %s && git update-index --chmod=+x -- %s", then commit.\n' "$p" "${p@Q}" "${p@Q}"
         bad=1
       fi
     elif [[ ! -x "$p" ]]; then
-      printf '%s: untracked shebang file is not executable; run: chmod +x "%s"\n' "$p" "$p"
+      printf '%s has a shebang but is not executable. Fix: run "chmod +x -- %s".\n' "$p" "${p@Q}"
       bad=1
     fi
   done
@@ -619,7 +621,7 @@ run_js_lint() {
   (
     scratch="$(mktemp -d "${TMPDIR:-/tmp}/pre-pr-js-lint.XXXXXX")" || exit 2
     tree="$scratch/head"
-    # shellcheck disable=SC2329 # invoked via trap on EXIT
+    # shellcheck disable=SC2329 # false-positive: invoked via trap on EXIT
     cleanup_js_lint() {
       git -C "$ROOT" worktree remove --force "$tree" 2>/dev/null || true
       git -C "$ROOT" worktree prune 2>/dev/null || true
@@ -702,9 +704,11 @@ run_one() {
       ;;
     shellcheck)
       require_tool shellcheck "$out" || return 3
-      cfg="$(resolve_cfg .shellcheckrc)"
-      [[ -z "$cfg" ]] || cfg_args=(--rcfile "$cfg")
-      shellcheck -x -P SCRIPTDIR ${cfg_args[@]+"${cfg_args[@]}"} "${sh_files[@]}" >"$out" 2>&1 || rc=$?
+      if [[ -z "$shellcheck_rc" ]]; then
+        printf 'SKIP no .shellcheckrc here or in a local standards copy; fetch one: bash lib/org-standards.sh dir --root .\n' >"$out"
+        return 3
+      fi
+      "${shellcheck_command[@]}" >"$out" 2>&1 || rc=$?
       ;;
     shell-portability)
       if [[ -n "$mb" ]]; then

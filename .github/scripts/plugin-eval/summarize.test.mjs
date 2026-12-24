@@ -87,7 +87,6 @@ const REFUSED = 'Shell command permission check failed for pattern "!`date -u`":
 const FAILED = 'Shell command failed for pattern "!`date -u`": [stderr]';
 const EVAL_SCRIPTS = repoPath("plugins/evals/skills/plugin-eval/scripts");
 const RECORDED = readFileSync(join(EVAL_SCRIPTS, "fixtures/run-validity/traces/IF6xuu.jsonl"), "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
-/** Runs `body` under python3 with `module` loaded from the evals plugin's script and `data` from stdin. */
 const python = (script, body, data) => {
   const load = `
 import importlib.util, json, sys

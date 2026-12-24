@@ -16,7 +16,7 @@ BASELINE="${SPOKE_PLUGIN_ROOT_BASELINE:-scripts/spoke-plugin-root-baseline.txt}"
 # shellcheck source=lib/read-list.sh
 . "$SCRIPT_DIR/lib/read-list.sh" || exit 2
 baseline=()
-# shellcheck disable=SC2310  # the non-zero return IS the handled case
+# shellcheck disable=SC2310  # false-positive: the non-zero return IS the handled case
 read_list::into baseline "$BASELINE" --comments inline || exit 2
 
 SPOKES='context|reference|references|actions|areas'

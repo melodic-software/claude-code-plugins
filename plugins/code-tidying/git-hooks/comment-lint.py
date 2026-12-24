@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 from collections import Counter
+from collections.abc import Generator, Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
@@ -22,7 +23,7 @@ Judge the comments a change adds against a comment posture.
 
 Reads NUL-separated repository paths on stdin. Each path's text is <root>/<path>, and
 <ranges> holds the added lines as <path>TAB<first>TAB<last> rows. A comment token of
-the pygments lexer for the path's name or shebang (comment-census.py's lexer_for; for a
+the pygments lexer for the path's name or first line (comment-census.py's lexer_for; for a
 shell script, a comment by POSIX and Bash token rules, comment-census.py's tokens), on an
 added line, passes when it is one of the
 allowed shapes or an extended regular expression in <allow> (one per line, matched with
@@ -161,6 +162,9 @@ WARNING_RESTORE = re.compile(r"#\s*pragma\s+warning\s+restore\b")
 
 class PatternError(ValueError):
     pass
+
+
+_Judging = Generator[list[str], set[str], "list[str] | None"]
 
 
 def _census():
@@ -557,7 +561,6 @@ def _opening(
 
 
 def _shebangs(text: str, template: bool) -> list[int]:
-    """The line of each shebang comment-census.py's shebang_lines finds."""
     return [
         text.count("\n", 0, at) + 1 for at, _ in _CENSUS.shebang_lines(text, template)
     ]
@@ -600,20 +603,22 @@ def _inside_word(src: str, comment: str) -> bool:
     return at > 0 and not src[at - 1].isspace()
 
 
-def _allowed(texts: list[str], allow: list[str] | tuple[str, ...]) -> set[int]:
+def _allowed(texts: list[str], allow: list[str] | tuple[str, ...]) -> set[str]:
     if not allow or not texts:
         return set()
-    args = [shutil.which("grep") or "grep", "-E", "-n"]
+    args = [shutil.which("grep") or "grep", "-E", "-a", "-n"]
     for pattern in allow:
         args += ["-e", pattern]
     proc = subprocess.run(  # noqa: S603  # false-positive: grep's own path, no shell, patterns behind -e
-        args, input="\n".join(texts) + "\n", capture_output=True, text=True, check=False
+        args, input="\n".join([*texts, ""]).encode(), capture_output=True, check=False
     )
     if proc.returncode > 1:
         raise PatternError(
-            proc.stderr.strip() or "grep -E exited " + str(proc.returncode)
+            proc.stderr.decode(errors="replace").strip()
+            or "grep -E exited " + str(proc.returncode)
         )
-    return {int(row.split(":", 1)[0]) - 1 for row in proc.stdout.splitlines() if row}
+    rows = proc.stdout.split(b"\n")[:-1]
+    return {texts[int(row.split(b":", 1)[0]) - 1] for row in rows}
 
 
 def _base_diff(
@@ -728,7 +733,9 @@ def _rewrites_failing_run(
     )
 
 
-def _failing(numbers: list[int], layout: _FileLayout, policy: _Policy) -> list[int]:
+def _failing(
+    numbers: list[int], layout: _FileLayout, policy: _Policy
+) -> Generator[list[str], set[str], list[int]]:
     lines, source = layout.lines, layout.source
     opening: set[int] = set()
     if policy.options.keep_opening:
@@ -745,8 +752,10 @@ def _failing(numbers: list[int], layout: _FileLayout, policy: _Policy) -> list[i
         )
 
     failing = [n for n in numbers if judged(n) and not _passes(n, layout, policy)]
-    kept = _allowed([lines[n].comment for n in failing], policy.options.allow)
-    return [n for i, n in enumerate(failing) if i not in kept]
+    if not failing:
+        return []
+    allowed = yield [lines[n].comment for n in failing]
+    return [n for n in failing if lines[n].comment not in allowed]
 
 
 def _new_failures(
@@ -755,11 +764,11 @@ def _new_failures(
     layout: _FileLayout,
     diff: _BaseDiff,
     policy: _Policy,
-) -> list[int]:
+) -> Generator[list[str], set[str], list[int]]:
     spans = set(diff.span_of.values())
     judged = {m for _, _, a, k in spans for m in range(a, a + k)}
     judged.update(kept[n] for n in failing if n in kept)
-    base_failing = set(_failing(sorted(judged), diff.layout, policy))
+    base_failing = set((yield from _failing(sorted(judged), diff.layout, policy)))
     added = {n for n in failing if n not in kept}
     rewritten = {
         span: _rewrites_failing_run(span, layout, added, diff, base_failing)
@@ -784,10 +793,45 @@ def findings(
     options: LintOptions | None = None,
 ) -> list[str] | None:
     """The finding lines for the comments on <added> lines of <path>; None when no lexer reads it."""
+    options = options or LintOptions()
+    [got] = _judge([_findings(path, text, added, posture, options)], options.allow)
+    if isinstance(got, Exception):
+        raise got
+    return got
+
+
+def _judge(
+    judgings: Iterable[_Judging], allow: list[str] | tuple[str, ...]
+) -> list[list[str] | Exception | None]:
+    waiting = dict(enumerate(judgings))
+    results: list[list[str] | Exception | None] = [None] * len(waiting)
+    allowed: Any = None
+    while waiting:
+        asked: list[str] = []
+        for i, judging in list(waiting.items()):
+            try:
+                asked += judging.send(allowed)
+                continue
+            except StopIteration as done:
+                results[i] = done.value
+            except Exception as err:
+                results[i] = err
+            del waiting[i]
+        allowed = _allowed(asked, allow)
+    return results
+
+
+def _findings(
+    path: str,
+    text: str,
+    added: list[tuple[int, int]],
+    posture: str,
+    options: LintOptions,
+) -> _Judging:
     lexer = _CENSUS.lexer_for(path, text)
     if lexer is None:
         return None
-    policy = _Policy(posture, options or LintOptions())
+    policy = _Policy(posture, options)
     layout = _file_layout(path, text, lexer, policy.options)
     diff = None
     if policy.options.hunks:
@@ -805,9 +849,9 @@ def findings(
         if policy.options.orphans:
             kept = _comments_left_in_place(numbers, layout, diff)
         numbers = sorted({*numbers} - _same_trailing(layout.lines, diff))
-    failing = _failing(sorted({*numbers, *kept}), layout, policy)
+    failing = yield from _failing(sorted({*numbers, *kept}), layout, policy)
     if diff and failing:
-        failing = _new_failures(failing, kept, layout, diff, policy)
+        failing = yield from _new_failures(failing, kept, layout, diff, policy)
     return [f"{path}:{n}: {text}" for n, text in _messages(failing, layout, policy)]
 
 
@@ -887,34 +931,34 @@ def main(argv: list[str]) -> int:
     hunks = _DIFF.hunks(args.diff)
     paths = _paths(sys.stdin.buffer.read())
     keep = set(_paths(args.keep_opening.read_bytes())) if args.keep_opening else set()
-    out, unjudged = [], False
-    for path in paths:
+
+    def judging(path: str) -> _Judging:
         text = (args.root / path).read_text(encoding="utf-8", errors="replace")
-        try:
-            got = findings(
-                path,
-                text,
-                ranges.get(path, []),
-                args.posture,
-                LintOptions(
-                    allow=allow,
-                    max_lines=args.class_c_max_lines,
-                    hunks=hunks.get(path),
-                    keep_opening=path in keep,
-                    orphans=args.orphans,
-                    docs=_DOCS.DocRule(args.doc_scope, args.doc_max_lines),
-                    tree=args.root,
-                ),
-            )
-        except PatternError as err:
+        options = LintOptions(
+            allow=allow,
+            max_lines=args.class_c_max_lines,
+            hunks=hunks.get(path),
+            keep_opening=path in keep,
+            orphans=args.orphans,
+            docs=_DOCS.DocRule(args.doc_scope, args.doc_max_lines),
+            tree=args.root,
+        )
+        added = ranges.get(path, [])
+        return (yield from _findings(path, text, added, args.posture, options))
+
+    try:
+        judged = _judge(map(judging, paths), allow)
+    except PatternError as err:
+        print(
+            f"comment-lint: grep -E rejected a comment_lint_allow pattern: {err}",
+            file=sys.stderr,
+        )
+        return 4
+    out, unjudged = [], False
+    for path, got in zip(paths, judged, strict=True):
+        if isinstance(got, Exception):
             print(
-                f"comment-lint: grep -E rejected a comment_lint_allow pattern: {err}",
-                file=sys.stderr,
-            )
-            return 4
-        except Exception as err:
-            print(
-                f"comment-lint: {path}: not judged, the comment reader failed: {err}",
+                f"comment-lint: {path}: not judged, the comment reader failed: {got}",
                 file=sys.stderr,
             )
             unjudged = True

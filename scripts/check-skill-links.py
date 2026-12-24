@@ -1,11 +1,3 @@
-"""Report skills whose ## Next and ## Related differ from scripts/skill-links.json.
-
-Usage: python3 -I scripts/check-skill-links.py <repository root>
-
-Run through scripts/check-skill-links.sh. The rules are
-docs/review/skills-and-agents.md. Report-only: exit 0 whenever it ran.
-"""
-
 from __future__ import annotations
 
 import json

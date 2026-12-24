@@ -406,17 +406,18 @@ reads the file itself, through a script where the key names one below.
   has approved that through their own approval process. The
   Dependabot policy, `components/dependabot-policy/policy.json`, is read the same way from
   `standards_repository` whenever that key is set, whatever `trusted_actors_source` says, and
-  never from a repository copy: with the key unset the policy is unreadable and the lane merges
-  no Dependabot update. `standards_repository` alone leaves the trusted list on the copy. Any other `trusted_actors_source` value, `standards` with
+  never from a repository copy: with the key unset the policy is unreadable, and the lane merges a
+  Dependabot update only after a review verdict of `merge`. `standards_repository` alone leaves the trusted list on the copy. Any other `trusted_actors_source` value, `standards` with
   `standards_repository` absent or not an `owner/repo` pair, or a YAML the parser rejects, reads
   neither file: the lane adopts nothing and the hold check leaves the label holding. A
   `standards_repository` that is not an `owner/repo` pair, without `standards`, fails the policy
-  read alone: the lane merges no Dependabot update. The guardrails merge guard and the review
+  read alone, with the same result as no key. The guardrails merge guard and the review
   loosened-check reader read the same
   two keys for the trusted-actors list alone; with `standards` and no valid
   `standards_repository` they read no list. No `userConfig` option and no default for
   `standards_repository`; both keys are read from the target repository's tracked
-  `docs/conventions/source-control.yaml` at the commit the list would be read at. Basis: the
+  `docs/conventions/source-control.yaml` at the commit the list would be read at, never from
+  `automation.json`, whose `conventions.standardsRepository` opens neither read. Basis: the
   standards repository is the consumer's to name
   ([Hardcoded consumer specifics](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/plugin-philosophy.md#hardcoded-consumer-specifics)).
   `/source-control:pull-request review-comments` reads the same two keys for the list, to decide which

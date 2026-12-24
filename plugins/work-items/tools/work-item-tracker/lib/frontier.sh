@@ -3,8 +3,8 @@
 [[ -n "${_WIT_FRONTIER_LOADED:-}" ]] && return 0
 readonly _WIT_FRONTIER_LOADED=1
 
-# shellcheck source=labels.sh
 WIT_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=labels.sh
 source "$WIT_LIB_DIR/labels.sh"
 
 wit_filter_label() {

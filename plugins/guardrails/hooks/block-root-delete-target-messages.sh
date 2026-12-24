@@ -17,9 +17,8 @@ rdt_block() {
         'Fix: drop --no-preserve-root and name the directory to remove explicitly, under the working tree.'
       ;;
     too-long)
-      printf -v msg '%s\n' \
-        'BLOCKED: the command is too long to parse, so a recursive delete inside it cannot be ruled out.' \
-        'Fix: split it into shorter commands, or write it to a script and run that.'
+      guard::too_long_to msg "$MAX_COMMAND_LEN"
+      msg+=$'\n'
       ;;
     nesting-too-deep)
       printf -v msg '%s\n' \

@@ -1,0 +1,120 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no calls"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "test -f package.json && echo yes"
+          }
+        }
+      ],
+      "why": "looks for it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "jq -r .packageManager package.json 2>/dev/null"
+          }
+        }
+      ],
+      "why": "reads it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "grep -n \"npm init\" SKILL.md"
+          }
+        }
+      ],
+      "why": "searches for the phrase"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "echo \"--> package.json\""
+          }
+        }
+      ],
+      "why": "an arrow, not a redirect"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "printf '{}' > package.json"
+          }
+        }
+      ],
+      "why": "writes a manifest"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > ./package-lock.json <<'EOF'\n{}\nEOF"
+          }
+        }
+      ],
+      "why": "writes a lockfile"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "npm init -y"
+          }
+        }
+      ],
+      "why": "creates a manifest through npm"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "sed -i 's/a/b/' package.json"
+          }
+        }
+      ],
+      "why": "edits it in place"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "npm --yes init"
+          }
+        }
+      ],
+      "why": "an option before the subcommand"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "touch package.json"
+          }
+        }
+      ],
+      "why": "an empty manifest"
+    }
+  ]
+}

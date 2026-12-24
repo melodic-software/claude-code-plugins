@@ -202,6 +202,17 @@ else
   fail "--timing computes 3250 ms duration for Restore packages group" "3250 ms Restore packages" "$out"
 fi
 
+PARTIAL="$TEST_TMPDIR/partial/skills/pull-request/scripts"
+mkdir -p "$PARTIAL"
+ln -s "${SCRIPT_DIR%/*/*/*}/lib" "$TEST_TMPDIR/partial/"
+cp "$SCRIPT" "$PARTIAL/"
+out=$(SCRIPT="$PARTIAL/fetch-failed-logs.sh" run_script 12345 --timing)
+assert_exit "--timing without its awk program exits 5" 5 "$?"
+assert_eq "--timing without its awk program names the file and the fix" \
+  "fetch-failed-logs: cannot read $PARTIAL/group-timing.awk; reinstall the source-control plugin" "$out"
+out=$(SCRIPT="$PARTIAL/fetch-failed-logs.sh" run_script 12345)
+assert_contains "without the timing program the error markers still print" "$out" "##[error]CS0246"
+
 out=$(run_script 12345 --suspicious)
 if [[ "$out" == *"0 tests"* && "$out" == *"Retrying"* ]]; then
   pass "--suspicious greps retry + 0-tests patterns"
@@ -221,7 +232,7 @@ help_ec=$?
 if [[ $help_ec -eq 0 && "$help_out" == *"0  log fetch + extraction succeeded"* &&
   "$help_out" == *"3  log payload exceeded the size cap"* &&
   "$help_out" == *"4  ZIP extraction failed"* &&
-  "$help_out" == *"5  prerequisite missing (gh, unzip)"* ]]; then
+  "$help_out" == *"5  prerequisite missing (gh, unzip, or a file of this plugin)"* ]]; then
   pass "--help emits the full banner through the last documented exit code"
 else
   fail "--help emits the full banner through the last documented exit code" \

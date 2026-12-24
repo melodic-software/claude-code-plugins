@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: lib/git-hooks/check-lib.sh
+# test-scope: lib/git-hooks/check-lib.sh lib/git-hooks/standards-check-lib.sh lib/git-hooks/missing-tool.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG CLAUDECODE AI_AGENT
 unset GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT "${!GIT_CONFIG_KEY_@}" "${!GIT_CONFIG_VALUE_@}"
@@ -37,7 +37,7 @@ new_repo() {
 in_repo() {
   local repo="$1" event="$2" snippet="$3"
   shift 3
-  (cd "$repo" && bash -c ". '$LIB'; checks_init $event \"\$@\" || exit 9; $snippet" checks "$@")
+  (cd "$repo" && bash -c "lib='$LIB'; . '$LIB'; checks_init $event \"\$@\" || exit 9; $snippet" checks "$@")
 }
 
 nul_list() { tr '\0' '\n'; }
@@ -570,6 +570,7 @@ new_repo
 H="$REPO"
 cat >"$H/.git/hooks/pre-commit" <<EOF
 #!/usr/bin/env bash
+lib='$LIB'
 . '$LIB'
 checks_init pre-commit "\$@" || exit 0
 checks_require_tool nosuchtool-xyz "cargo install nosuchtool-xyz"
@@ -584,7 +585,7 @@ out="$(CLAUDECODE=1 git -C "$H" commit -q -m one 2>&1)"
 rc=$?
 expect "agent: a missing tool fails the commit" 1 "$rc"
 expect "agent: the failure names the install command and the skip key" \
-  $'FAIL: nosuchtool-xyz missing. Install: cargo install nosuchtool-xyz\nTo skip only while nosuchtool-xyz is missing: git -c checks.skipmissing=nosuchtool-xyz commit ...' \
+  $'FAIL: nosuchtool-xyz missing. Install: cargo install nosuchtool-xyz\nNot run: this check. Not a fix: bypassing the hook.\nTo skip only while nosuchtool-xyz is missing: git -c checks.skipmissing=nosuchtool-xyz commit ...' \
   "$out"
 
 out="$(AI_AGENT=codex git -C "$H" commit -q -m one 2>&1)"
@@ -603,9 +604,9 @@ expect "human: a missing tool is a one-line notice and the commit goes through" 
   "0 NOTICE: nosuchtool-xyz missing, so this check did not run. Install: cargo install nosuchtool-xyz" "$rc $out"
 
 expect "set -e: an unset skip key does not abort a sourcing script" "not listed" \
-  "$(cd "$H" && bash -e -c ". '$LIB'; checks_skip_listed typos || echo 'not listed'")"
+  "$(cd "$H" && bash -e -c "lib='$LIB'; . '$LIB'; checks_skip_listed typos || echo 'not listed'")"
 expect "set -e: a present tool passes under errexit" "present" \
-  "$(cd "$H" && bash -e -c ". '$LIB'; checks_init pre-commit; checks_require_tool git x; echo present")"
+  "$(cd "$H" && bash -e -c "lib='$LIB'; . '$LIB'; checks_init pre-commit; checks_require_tool git x; echo present")"
 
 REMOTE="$WORK/remote.git"
 git init -q --bare -b main "$REMOTE"
@@ -671,8 +672,7 @@ expect "pre-push: without <remote>/HEAD, ls-remote --symref finds the default br
 
 git -C "$P" remote add nowhere "$WORK/missing.git"
 out="$(printf 'refs/heads/topic %s refs/heads/topic %s\n' "$topic_sha" "$zero" | in_repo "$P" pre-push 'cat "$CHECKS_TMP/push-ranges"; echo "rc=$?"' nowhere url 2>&1)"
-expect "pre-push: no default branch skips the ref with a notice, never aborting" \
-  $'NOTICE: no default branch found for nowhere, so refs/heads/topic was not checked.\nrc=0' "$out"
+expect "pre-push: with no default branch the whole ref is checked" "4b825dc642cb6eb9a060e54bf8d69288fbee4904 $topic_sha"$'\nrc=0' "$out"
 
 git -C "$P" branch -q -u origin/main
 expect "pre-push: no stdin ranges the branch against its upstream" "$base_sha $topic_sha" \
@@ -769,47 +769,41 @@ expect "an unwritable temp root fails init and says the check did not run" \
 lint_32() {
   grep -nE '^[^#]*(declare -A|local -A|mapfile|readarray|\$\{[A-Za-z_]+(,,|\^\^)|;;&|\|&|&>>|\[\[ -v |local -n|declare -n|coproc|wait -n|\$\{[A-Za-z_]+\[-1\]\})' "$1"
 }
-for f in "$LIB" "$HERE/../../plugins/spelling/git-hooks/lint.sh" "$HERE/../../plugins/spelling/git-hooks/adapters.sh"; do
+for f in "$LIB" "$HERE/standards-check-lib.sh" "$HERE/missing-tool.sh" "$HERE/../../plugins/spelling/git-hooks/lint.sh" "$HERE/../../plugins/spelling/git-hooks/adapters.sh"; do
   [[ -f "$f" ]] || continue
   hits="$(lint_32 "$f")"
   expect "bash 3.2 syntax: $(basename "$f") uses nothing newer" "" "$hits"
 done
 expect "bash 3.2 lint catches what it guards" yes \
   "$(printf 'declare -A m=()\n' >"$WORK/bad.sh" && lint_32 "$WORK/bad.sh" >/dev/null && echo yes)"
-expect "function names are POSIX-safe (no ::)" "" "$(grep -nE '^[a-z_]+::' "$LIB")"
+expect "function names are POSIX-safe (no ::)" "" "$(grep -hnE '^[a-z_]+::' "$LIB" "$HERE/standards-check-lib.sh" "$HERE/missing-tool.sh")"
 
 mkdir -p "$WORK/bypass/bash-format" "$WORK/bypass/guardrails"
 cat >"$WORK/bypass/bash-format/format.sh" <<EOF
 #!/bin/sh
-. "$LIB" || exit 1
+lib="$LIB"
+. "\$lib" || exit 1
 checks_init pre-commit "\$@" || exit 0
 echo ran-formatter
 exit 1
 EOF
 cat >"$WORK/bypass/guardrails/pre-commit-content.sh" <<EOF
 #!/bin/sh
-. "$LIB" || exit 1
-CHECKS_NO_BYPASS=1
+lib="$LIB"
+. "\$lib" || exit 1
 checks_init pre-commit "\$@" || exit 0
 echo ran-guardrails-pre-commit
 exit 1
 EOF
 cat >"$WORK/bypass/guardrails/pre-push-content.sh" <<EOF
 #!/bin/sh
-. "$LIB" || exit 1
-CHECKS_NO_BYPASS=1
+lib="$LIB"
+. "\$lib" || exit 1
 checks_init pre-push "\$@" || exit 0
 echo ran-guardrails-pre-push
 exit 1
 EOF
-cat >"$WORK/bypass/bash-format/pre-commit-content.sh" <<EOF
-#!/bin/sh
-. "$LIB" || exit 1
-checks_init pre-commit "\$@" || exit 0
-echo ran-unmarked-same-basename
-exit 1
-EOF
-chmod +x "$WORK/bypass/bash-format/format.sh" "$WORK/bypass/bash-format/pre-commit-content.sh" "$WORK/bypass/guardrails/pre-commit-content.sh" "$WORK/bypass/guardrails/pre-push-content.sh"
+chmod +x "$WORK/bypass/bash-format/format.sh" "$WORK/bypass/guardrails/pre-commit-content.sh" "$WORK/bypass/guardrails/pre-push-content.sh"
 out="$(cd "$Q" && SKIP_PLUGIN_GIT_HOOKS=1 sh "$WORK/bypass/bash-format/format.sh" 2>&1)"
 expect "SKIP_PLUGIN_GIT_HOOKS=1: skips formatter via check-lib with stderr report and exit 0" \
   "0|SKIPPED: bash-format-format (SKIP_PLUGIN_GIT_HOOKS=1)" "$?|$out"
@@ -824,9 +818,10 @@ expect "SKIP_PLUGIN_GIT_HOOKS=<list>: skips formatter when base name matches" \
   "0|SKIPPED: bash-format-format (SKIP_PLUGIN_GIT_HOOKS=other,format)" "$?|$out"
 out="$(cd "$Q" && SKIP_PLUGIN_GIT_HOOKS=other-check sh "$WORK/bypass/bash-format/format.sh" 2>&1)"
 expect "SKIP_PLUGIN_GIT_HOOKS=<other>: runs formatter normally when name does not match" "1|ran-formatter" "$?|$out"
-out="$(cd "$Q" && SKIP_PLUGIN_GIT_HOOKS=1 sh "$WORK/bypass/bash-format/pre-commit-content.sh" 2>&1)"
-expect "SKIP_PLUGIN_GIT_HOOKS=1: bare pre-commit-content.sh filename without CHECKS_NO_BYPASS=1 is skipped" \
-  "0|SKIPPED: bash-format-pre-commit-content (SKIP_PLUGIN_GIT_HOOKS=1)" "$?|$out"
+out="$(cd "$Q" && SKIP_PLUGIN_GIT_HOOKS=1 CHECKS_NO_BYPASS=1 sh "$WORK/bypass/bash-format/format.sh" 2>&1)"
+expect "CHECKS_NO_BYPASS=1: SKIP_PLUGIN_GIT_HOOKS skips nothing" "1|ran-formatter" "$?|$out"
+out="$(cd "$Q" && SKIP_PLUGIN_GIT_HOOKS=1 sh "$WORK/bypass/bash-format/format.sh" --resolve 2>&1)"
+expect "--resolve: SKIP_PLUGIN_GIT_HOOKS skips nothing" "1|ran-formatter" "$?|$out"
 out="$(cd "$Q" && sh "$WORK/bypass/bash-format/format.sh" 2>&1)"
 expect "SKIP_PLUGIN_GIT_HOOKS unset: runs formatter normally" "1|ran-formatter" "$?|$out"
 for skip_val in 1 all guardrails-pre-commit-content pre-commit-content; do

@@ -43,9 +43,9 @@ source "$HELPER_DIR/worktree-root-resolve.sh" || {
   echo "error: cannot load worktree-root-resolve.sh" >&2
   exit 4
 }
-# shellcheck source=../hooks/worktree-path-lib.sh
-source "$HELPER_DIR/../hooks/worktree-path-lib.sh" || {
-  echo "error: cannot load hooks/worktree-path-lib.sh" >&2
+# shellcheck source=lib/worktree-path-lib.sh
+source "$HELPER_DIR/lib/worktree-path-lib.sh" || {
+  echo "error: cannot load lib/worktree-path-lib.sh" >&2
   exit 4
 }
 

@@ -142,12 +142,34 @@ printf '#!/usr/bin/env bash\necho ok\n' >"$repo/a.sh"
 chmod +x "$repo/a.sh"
 printf 'x = 1\n' >"$repo/b.py"
 printf 'export const x = 1;\n' >"$repo/c.mjs"
+std_shell="$TMP/std-shell"
+mkdir -p "$std_shell"
+printf 'enable=require-double-brackets\n' >"$std_shell/.shellcheckrc"
 rc=0
-out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main --jobs 4 2>&1)" || rc=$?
+out="$(cd "$repo" && STANDARDS_DIR="$std_shell" PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main --jobs 4 2>&1)" || rc=$?
 if ((rc == 0)) && [[ "$out" == *"PASS  exec-bit"* && "$out" == *"PASS  shfmt"* && "$out" == *"PASS  shellcheck"* && "$out" == *"PASS  ruff-format"* && "$out" == *"PASS  biome"* && "$out" == *"0 failed"* ]]; then
   ok "parallel run with passing tools exits 0 and reports PASS + timings"
 else
   fail "parallel passing run failed (rc=$rc): $out"
+fi
+
+stub_shellcheck="$TMP/stub-shellcheck"
+make_stub_bin "$stub_shellcheck"
+printf '#!/bin/sh\necho "SHELLCHECK_ARGS=$*"\nexit 1\n' >"$stub_shellcheck/shellcheck"
+rc=0
+out="$(cd "$repo" && STANDARDS_DIR="$std_shell" PATH="$stub_shellcheck:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL  shellcheck"* && "$out" == *"SHELLCHECK_ARGS="*"--rcfile $std_shell/.shellcheckrc a.sh"* ]]; then
+  ok "shellcheck reads the standards .shellcheckrc when the repository has none"
+else
+  fail "shellcheck should read the standards .shellcheckrc (rc=$rc): $out"
+fi
+
+rc=0
+out="$(cd "$repo" && STANDARDS_DIR="$TMP/no-standards" PATH="$stub_shellcheck:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 0)) && [[ "$out" == *"SKIP  shellcheck"*"no .shellcheckrc here"* ]]; then
+  ok "shellcheck is skipped, not passed with default rules, when no .shellcheckrc is found"
+else
+  fail "shellcheck without a .shellcheckrc should be skipped (rc=$rc): $out"
 fi
 
 repo="$TMP/run-fail"
@@ -306,33 +328,48 @@ fi
 
 repo="$TMP/exec-bit"
 make_repo "$repo"
-printf '#!/usr/bin/env bash\necho hi\n' >"$repo/noexec.sh"
+noexec=$'it\'s $(touch ran) "noexec".sh'
+run_stated_command() {
+  local stated_command="${out#*'Fix: run "'}"
+  (cd "$repo" && bash -c "${stated_command%%"$1"*}")
+}
+printf '#!/usr/bin/env bash\necho hi\n' >"$repo/$noexec"
 rc=0
 out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
-if ((rc == 1)) && [[ "$out" == *"FAIL  exec-bit"* && "$out" == *"noexec.sh: untracked shebang file is not executable"* ]]; then
+if ((rc == 1)) && [[ "$out" == *"FAIL  exec-bit"* && "$out" == *"$noexec has a shebang but is not executable."* ]]; then
   ok "exec-bit fails on an untracked shebang file missing +x"
 else
   fail "exec-bit should fail on untracked non-executable shebang (rc=$rc): $out"
 fi
 
-git_test_config "$repo" add noexec.sh
+run_stated_command $'".\n'
+rc=0
+out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 0)) && [[ "$out" == *"PASS  exec-bit"* && ! -e "$repo/ran" ]]; then
+  ok "the stated command clears an untracked file whose name holds quotes and a command"
+else
+  fail "the stated command should clear the untracked file (rc=$rc): $out"
+fi
+
+chmod -x "$repo/$noexec"
+git_test_config "$repo" add -- "$noexec"
 git_test_config "$repo" commit -q -m "feat: add non-exec script"
 rc=0
 out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
-if ((rc == 1)) && [[ "$out" == *"FAIL  exec-bit"* && "$out" == *"noexec.sh: shebang file has git index mode 100644"* ]]; then
+if ((rc == 1)) && [[ "$out" == *"FAIL  exec-bit"* && "$out" == *"$noexec has a shebang but git index mode is 100644."* ]]; then
   ok "exec-bit fails on a tracked shebang file with git index mode 100644"
 else
   fail "exec-bit should fail on tracked 100644 shebang (rc=$rc): $out"
 fi
 
-chmod +x "$repo/noexec.sh"
-git_test_config "$repo" update-index --chmod=+x -- noexec.sh
+run_stated_command '", then commit'
+git_test_config "$repo" commit -q -a -m "fix: make the script executable"
 rc=0
 out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
-if ((rc == 0)) && [[ "$out" == *"PASS  exec-bit"* ]]; then
-  ok "exec-bit passes once git index mode is 100755"
+if ((rc == 0)) && [[ "$out" == *"PASS  exec-bit"* && ! -e "$repo/ran" ]]; then
+  ok "the stated command clears a tracked file, and a commit of everything keeps the mode"
 else
-  fail "exec-bit should pass after chmod +x (rc=$rc): $out"
+  fail "the stated command should clear the tracked file (rc=$rc): $out"
 fi
 
 repo="$TMP/test-gates"

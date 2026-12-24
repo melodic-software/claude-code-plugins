@@ -50,7 +50,6 @@ scripts_in() {
   local hooks_dir="$1" command="$2" token base skip_next=0
   found=()
   set -f
-  # shellcheck disable=SC2086  # deliberate word split: the command is a shell command line
   for token in $command; do
     token="${token%\"}"
     token="${token#\"}"
@@ -64,7 +63,7 @@ scripts_in() {
     fi
     [[ "$token" == *.sh ]] || continue
     base="${token##*/}"
-    # shellcheck disable=SC2310  # is_launcher is a pure lookup with no set -e-sensitive body; a false return is the intended "not a launcher"
+    # shellcheck disable=SC2310  # false-positive: is_launcher is a pure lookup with no set -e-sensitive body; a false return is the intended "not a launcher"
     is_launcher "$base" && continue
     found+=("$hooks_dir/$base")
   done

@@ -281,6 +281,13 @@ for bad in "standards:$STD_PATH" "standards:not a repo:$STD_PATH" "standards:acm
     trust_fails 3 "a standards source with no valid <owner>/<repo>:<path> ($bad)"
 done
 
+PARTIAL="$TMP_ROOT/tracker/adapters/github"
+mkdir -p "$PARTIAL"
+ln -s "${S%/*/*/*}/lib" "$TMP_ROOT/tracker/"
+ln -s "$S" "${S%/*}/common.sh" "${S%/*}/item.jq" "$PARTIAL/"
+S="$PARTIAL/get-statuses.sh" trust_fails 1 "a copy without its jq programs"
+assert_contains "the refusal names the missing program" "$ERR" "cannot read $PARTIAL/status-context.jq; reinstall the work-items plugin"
+
 PRIORITY="$TMP_ROOT/priority.json"
 answer "$PRIORITY" \
   'i1={"issueFieldValues":{"nodes":[{"name":"high","field":{"name":"Priority"}},{"name":"ready","field":{"name":"Work status"}}]}}' \

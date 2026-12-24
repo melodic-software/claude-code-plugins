@@ -145,8 +145,7 @@ exempt_name_seeds() {
 . "$SCRIPT_DIR/../plugins/docs-naming/lib/layer-yaml.sh"
 REPO_YAML="$SCRIPT_DIR/../docs/conventions/docs-naming.yaml"
 fixture_tree::build CONFIG_DIR --no-lib --label docs-naming-config
-# The builder assigns CONFIG_DIR through a nameref, which shellcheck cannot follow.
-# shellcheck disable=SC2154
+# shellcheck disable=SC2154 # false-positive: fixture_tree::build assigns CONFIG_DIR through a nameref
 REPO_CONFIG="$CONFIG_DIR/docs-naming.json"
 if command -v jq >/dev/null 2>&1; then
   layer_yaml_to_json "$REPO_YAML" >"$REPO_CONFIG"

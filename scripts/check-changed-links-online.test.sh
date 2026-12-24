@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2319 # check reads the status of the condition on the line above it
+# shellcheck disable=SC2319 # false-positive: check reads the status of the condition on the line above it
 # test-scope: scripts/check-changed-links-online.sh
 set -uo pipefail
 unset RUNNER_TEMP

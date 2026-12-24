@@ -61,7 +61,11 @@ block() {
 }
 
 if ((${#COMMAND} > MAX_COMMAND_LEN)); then
-  block "too-long"
+  _bemp_msg=""
+  guard::too_long_to _bemp_msg "$MAX_COMMAND_LEN"
+  printf '%s\n' "$_bemp_msg" >&2
+  emit_tel "blocked" "too-long"
+  exit 2
 fi
 
 unquote_token_to() {

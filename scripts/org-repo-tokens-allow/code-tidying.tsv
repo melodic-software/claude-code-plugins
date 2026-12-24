@@ -7,7 +7,7 @@ plugins/code-tidying/lib/automation-conventions.sh	melodic-software/standards	1	
 plugins/code-tidying/lib/standards-checkout.sh	melodic-software/standards	2	byte copy of the shared engine (engine-source.txt); the engine names its source repository
 plugins/code-tidying/schemas/code-tidying.schema.json	melodic-software/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema
 plugins/code-tidying/schemas/comment-policy.schema.json	melodic-software/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema
-plugins/code-tidying/scripts/comment-settings.sh	melodic-software/standards	8	byte copy of the shared engine (engine-source.txt); the engine names its source repository
+plugins/code-tidying/scripts/comment-settings.sh	melodic-software/standards	10	byte copy of the shared engine (engine-source.txt); the engine names its source repository
 plugins/code-tidying/skills/tidy/SKILL.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc
 plugins/code-tidying/skills/tidy/areas/docs-prose.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc
 plugins/code-tidying/skills/tidy/areas/shell-tooling.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc

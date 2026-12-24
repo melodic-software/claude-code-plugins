@@ -22,6 +22,11 @@ guard::refuse_unparsable() {
   guard::say_once unparsable "BLOCKED: the hook payload could not be parsed."
 }
 
+guard::too_long_to() {
+  local limit="$2"
+  printf -v "$1" 'BLOCKED: command over %s chars is too long to check. Write file content with the Write tool, or split the command into shorter ones.' "$limit"
+}
+
 _GUARD_PS_TEXT=""
 _GUARD_PS_CB=""
 _GUARD_PS_IN_CB=0

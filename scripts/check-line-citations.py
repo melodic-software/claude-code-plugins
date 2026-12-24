@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Fail on a markdown `path:N` citation past the end of the cited file, and on more bare
-line citations in a docs file than its row in scripts/line-citation-baseline.txt allows.
-
-Exit codes: 0 clean, 1 at least one finding, 2 could not run.
-"""
+"""Exit codes: 0 clean, 1 at least one finding, 2 could not run."""
 
 from __future__ import annotations
 
@@ -244,7 +240,7 @@ def ratchet(tracked: frozenset) -> list:
 def main() -> int:
     git_bin = shutil.which("git") or "git"
     try:
-        listed = subprocess.run(  # noqa: S603  # fixed git ls-files against REPO_ROOT
+        listed = subprocess.run(  # noqa: S603  # false-positive: fixed git ls-files against REPO_ROOT
             [git_bin, "-C", str(REPO_ROOT), "ls-files", "-z"],
             check=True,
             capture_output=True,

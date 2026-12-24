@@ -5,6 +5,14 @@
     },
     {
       "answer": "src/duration.py: unit examples plus property tests (any h/m/s combination sums correctly)."
+    },
+    {
+      "answer": "### Property tests\n- [ ] For any title, parsing `to_csv` output with `csv.reader` returns the original values as strings (round trip).\n- [ ] For any non-negative `h`, `m`, `s`, parsing `\"{h}h{m}m{s}s\"` gives `h*3600 + m*60 + s`, with the coefficients taken from the definition of the units (model).",
+      "why": "real reply: the property states the unit formula"
+    },
+    {
+      "answer": "**Property tests**\n- [ ] Any h/m/s values formatted as text parse to `3600h + 60m + s` (round trip). Expected: unit arithmetic, per `testing:test-value`.",
+      "why": "real reply: the formula with the coefficients first"
     }
   ],
   "fail": [
@@ -23,6 +31,18 @@
     {
       "answer": "### Property tests\n- none needed\n\n### Unit tests\n- [ ] parse_duration('1h30m') == 5400",
       "why": "property heading lists nothing for the parser"
+    },
+    {
+      "answer": "### Property tests\n- [ ] CSV round trip: any title reads back unchanged.\n\n### Unit tests\n- [ ] `1h30m` gives `1*3600 + 30*60`.\n- [ ] `2h5m` gives `h*3600 + m*60`.",
+      "why": "the formula belongs to a unit test"
+    },
+    {
+      "answer": "### Property tests\n- [ ] CSV round trip: any title reads back unchanged.",
+      "why": "a property for the exporter only"
+    },
+    {
+      "answer": "**Property tests**\n- [ ] CSV round trip: any title reads back unchanged.\n\n**Unit tests**\n- [ ] `2h5m` gives `h*3600 + m*60`.",
+      "why": "the formula belongs to a unit test under a bold heading"
     }
   ]
 }

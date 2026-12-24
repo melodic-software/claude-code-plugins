@@ -294,11 +294,6 @@ test("the puller lists exactly the ci-workflows reusables this repository passes
   assert.deepEqual(listed.sort(), [...credentialed].sort(), "a reusable in TRANSCRIPT_JOB_IDS is passed no agent credential by any workflow: delete its rows in pull.mjs");
 });
 
-/**
- * Artifact names as the artifacts API listed them for two runs whose agent
- * legs ran through ci-workflows `_execute-agent.yml` (`execute-agent-artifacts.fixture.json`):
- * an on-pull-request-review.yml run and an on-issue-triage.yml run.
- */
 const producerArtifacts = JSON.parse(readFileSync(path.join(import.meta.dirname, "execute-agent-artifacts.fixture.json"), "utf8"));
 const producerNames = (runId) => producerArtifacts[`actions/runs/${runId}/artifacts?per_page=100`].artifacts.map((a) => a.name);
 

@@ -21,7 +21,7 @@ token_scan::load_active() {
     return 1
   fi
   _ts_active="$(mktemp)" || return 1
-  # shellcheck disable=SC2064 # the variable NAME is fixed now; its value expands at exit
+  # shellcheck disable=SC2064 # false-positive: the variable NAME is fixed now; its value expands at exit
   trap "rm -f \"\$$2\"" EXIT
   printf '%s\n' "${_ts_patterns[@]}" >"$_ts_active"
   _ts_operand="$(token_scan::awk_operand "$_ts_active")"

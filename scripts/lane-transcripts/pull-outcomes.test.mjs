@@ -210,12 +210,6 @@ test("pull-outcomes lists each lane workflow's recent runs and then its backlog,
 });
 
 
-/**
- * The lane workflows read from the workflow text: a `uses:` line naming
- * publish-stage-telemetry, run-claude-cli, a ci-workflows lane reusable, or a
- * local reusable that is itself a lane workflow; a workflow_call-only file
- * has no runs of its own.
- */
 test("every workflow whose runs write lane-outcome records is in LANE_WORKFLOWS, and nothing else", () => {
   const files = new Map(workflowLines());
   const direct = /^\s+(- )?uses:\s*melodic-software\/ci-workflows\/\.github\/(actions\/(publish-stage-telemetry|run-claude-cli)|workflows\/(explore|implement-work-item|research|review-pull-request|run-agent-stage|run-mutation-tests|scan-architecture|simplify-code|tidy-code|triage-work-item|unblock-pull-request)\.yml)@/;
@@ -327,13 +321,6 @@ test("a failed run read followed by more than 1,000 runs holds the cursor while 
 
 const annotationReads = (deps) => deps.calls.map((c) => /check-runs\/(\d+)\/annotations/.exec(c)?.[1]).filter(Boolean).map(Number);
 
-/**
- * Three runs' jobs as the jobs API returned them (`pull-outcomes-jobs.fixture.json`):
- * a PR pipeline run whose two agent legs ran `Report lane outcome` beside
- * setup and verdict jobs, an upstream-apply-changelog run whose gate job
- * skipped `Report the skipped key leg`, and a work-resolve run whose gate job
- * ran `Report API budget`. A skipped job lists no steps.
- */
 const capturedJobs = JSON.parse(readFileSync(path.join(import.meta.dirname, "pull-outcomes-jobs.fixture.json"), "utf8"));
 const jobsOf = (runId) => Object.entries(capturedJobs).find(([query]) => query.startsWith(`actions/runs/${runId}/jobs?`))[1].jobs;
 
@@ -361,10 +348,6 @@ test("pull-outcomes reads the annotations of a captured job that ran a lane step
   assert.deepEqual(readOutcomes(sink).map((o) => o.check_run_id), [151248328729]);
 });
 
-/**
- * The named steps whose `uses:` line runs publish-stage-telemetry or the local
- * report-lane-otel wrapper; ci-workflows' lane reusables add their own.
- */
 test("every workflow step that writes lane-outcome records has a LANE_STEP name", () => {
   const names = new Set(["Report lane outcome", "Report stage outcome"]);
   for (const [file, lines] of workflowLines()) {

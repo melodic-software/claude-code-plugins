@@ -121,6 +121,11 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# shellcheck source=lib/worktree-plugin.sh
+. "$SCRIPT_DIR/lib/worktree-plugin.sh" 2>/dev/null || {
+  printf '%s: lib/worktree-plugin.sh not found under %s; refusing\n' "$PROG" "$SCRIPT_DIR" >&2
+  exit 2
+}
 # shellcheck source=lib/worktree-verdicts.sh
 . "$SCRIPT_DIR/lib/worktree-verdicts.sh" 2>/dev/null || {
   printf '%s: lib/worktree-verdicts.sh not found under %s; refusing\n' "$PROG" "$SCRIPT_DIR" >&2
@@ -386,7 +391,7 @@ write_body() {
 }
 publish_mode() {
   local v
-  v="$(lane_conventions_scalar "$repo" "$base" worktree_review_publish_mode)"
+  v="$(lane_conventions_scalar "$repo" "$base" "$SCRIPT_DIR/lib/yaml-subset.awk" worktree_review_publish_mode)"
   case "$v" in
     ready) printf ready ;;
     "" | held) printf held ;;
@@ -584,7 +589,7 @@ for line in "${rows[@]}"; do
     skip live-lock
     continue
   fi
-  lane_current_key "$scripts" "$repo" "$path" "$reason"
+  lane_current_key "$scripts" "$repo" "$path" "$reason" "$SCRIPT_DIR/lib/yaml-subset.awk"
   case $? in
     0) ;;
     2)

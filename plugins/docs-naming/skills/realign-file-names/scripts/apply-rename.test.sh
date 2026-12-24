@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/docs-naming/skills/audit-file-names/scripts/fixtures/tree/* plugins/docs-naming/skills/audit-file-names/scripts/inventory.sh plugins/docs-naming/skills/audit-file-names/scripts/emit-findings.sh
-# test-scope: plugins/docs-naming/scripts/root-scopes.jq
+# test-scope: plugins/docs-naming/scripts/root-scopes.jq plugins/docs-naming/skills/audit-file-names/scripts/judge-file-names.awk plugins/docs-naming/skills/audit-file-names/scripts/file-name-candidates.jq
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_PLUGIN_OPTION_FILE_NAMES
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
@@ -278,6 +278,15 @@ case_site_line_is_not_a_program() {
   done
 }
 
+case_missing_program() {
+  mkdir -p "$TEST_TMPDIR/partial/skills/realign-file-names/scripts"
+  ln -s "${SCRIPT_DIR%/*/*/*}/lib" "$TEST_TMPDIR/partial/"
+  cp "$SUT" "$TEST_TMPDIR/partial/skills/realign-file-names/scripts/"
+  out="$(bash "$TEST_TMPDIR/partial/skills/realign-file-names/scripts/apply-rename.sh" --help 2>&1)"
+  assert_eq "a copy without its awk program refuses to run" "2" "$?"
+  assert_contains "the refusal names the missing program" "$out" "/realign-file-names/scripts/replace-on-line.awk; reinstall"
+}
+
 case_self_citing_offender() {
   root="$(new_mutated)"
   plan="$root/.audit/plan.md"
@@ -503,6 +512,7 @@ CASE_GROUPS=(
   "1 anchored_bare_stem"
   "2 id_is_not_a_pattern"
   "1 site_line_is_not_a_program"
+  "1 missing_program"
   "1 self_citing_offender"
   "2 generated_never_text_edited"
   "2 missing_old_path"

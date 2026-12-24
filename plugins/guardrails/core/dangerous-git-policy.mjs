@@ -318,7 +318,7 @@ export function evaluateDangerousGitCommand(input) {
   if (command.length > MAX_COMMAND_LEN) {
     return structuralDeny(
       "too-long",
-      `BLOCKED: command over ${MAX_COMMAND_LEN} chars is too long to check. Split it into shorter commands.`,
+      `BLOCKED: command over ${MAX_COMMAND_LEN} chars is too long to check. Write file content with the Write tool, or split the command into shorter ones.`,
     );
   }
   const ctx = createEvalContext(input);
@@ -446,5 +446,5 @@ function invokedDirectly() {
 }
 
 if (invokedDirectly()) {
-  main();
+  await main();
 }
