@@ -131,36 +131,33 @@ classify_dependabot_pr() {
     }' | node "$SCRIPT_DIR/dependabot-policy.mjs"
 }
 
-review_switched_off() {
-  local stage="$1" switch="$2"
-  if [[ "$switch" == "true" || "${ANTHROPIC_PROVIDER_DISABLED:-}" == "true" ]]; then
-    printf 'true\n'
-    return 0
-  fi
-  jq -r --arg stage "$stage" '
-    def on: if (.enabled | type) == "boolean" then .enabled elif .mode == null then null else .mode != "off" end;
-    [.stages[$stage], .execution.stages[$stage] | on] | map(select(. != null)) | first == false
-  ' "${AUTOMATION_CONFIG_FILE:-.base/automation.json}" 2>/dev/null || printf 'false\n'
-}
-
 list_missing_reviews() {
-  local repo="$1" run_id="$2" jobs_json code_off security_off jobs_rc=0
-  set +e
-  jobs_json="$(gh api --paginate "repos/$repo/actions/runs/$run_id/jobs?per_page=100")"
-  jobs_rc=$?
-  set -e
-  if [[ "$jobs_rc" -ne 0 ]]; then
-    printf 'unreadable job list\n'
+  local repo="$1" run_id="$2" run_attempt="$3" pr_number="$4" artifacts_json artifact_id review_json
+  artifacts_json="$(gh api --paginate "repos/$repo/actions/runs/$run_id/artifacts?per_page=100")" || {
+    printf 'unreadable artifact list\n'
     return 0
-  fi
-  code_off="$(review_switched_off code-review "${PR_REVIEW_DISABLED:-}")"
-  security_off="$(review_switched_off security-review "${SECURITY_REVIEW_DISABLED:-}")"
-  jq -rs --argjson code_off "$code_off" --argjson security_off "$security_off" '
-    [.[] | .jobs[] | select(.conclusion == "success") | .name] as $names
-    | def ran($review): any($names[]; startswith("Review Pull Request / " + $review + " / ") and endswith(" / Run Agent"));
-    [(if $code_off or ran("Review Code") then empty else "Review Code" end),
-     (if $security_off or ran("Review Security") then empty else "Review Security" end)] | join(", ")
-  ' <<<"$jobs_json" || printf 'unreadable job list\n'
+  }
+  artifact_id="$(newest_artifact_id "automation-review-state-${pr_number}-${run_id}-${run_attempt}" "$run_id" "$artifacts_json")"
+  [[ "$artifact_id" =~ ^[1-9][0-9]*$ ]] || {
+    printf 'no review file\n'
+    return 0
+  }
+  # shellcheck disable=SC2310 # the non-zero return IS the handled case
+  review_json="$(read_artifact_member "$repo" "$artifact_id" review-state.json)" || {
+    printf 'unreadable review file\n'
+    return 0
+  }
+  # shellcheck disable=SC2016
+  jq -er --arg repo "$repo" --argjson pr "$pr_number" --argjson run "$run_id" --argjson attempt "$run_attempt" --arg sha "$head_sha" --arg base "$base_ref" '
+    def by_reviewer: .provenance | IN("primary", "fallback", "subscription", "api-key");
+    def missing($name):
+      if .verdict == "pass" and .provenance == "" and (.partitions | length > 0 and all(.[]; by_reviewer)) then empty else $name end;
+    if [.repository, .pr_number, .run_id, .run_attempt, .head_sha, .base_ref] != [$repo, $pr, $run, $attempt, $sha, $base] then
+      "review file of another review"
+    else
+      [(.code_review | missing("Review Code")), (.security_review | missing("Review Security"))] | join(", ")
+    end
+  ' <<<"$review_json" 2>/dev/null || printf 'unreadable review file\n'
 }
 
 resolve_dispatch_review_run() {
@@ -355,7 +352,7 @@ emit_dependabot_result() {
     if [[ "$fp_outcome" != "pass" ]]; then
       skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); awaiting Review Pull Request verdict"
     fi
-    missing_reviews="$(list_missing_reviews "$repo" "$fp_run_id")"
+    missing_reviews="$(list_missing_reviews "$repo" "$fp_run_id" "$fp_run_attempt" "$pr_number")"
     [[ -z "$missing_reviews" ]] || skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); reviews not confirmed in run $fp_run_id: $missing_reviews"
   fi
   if [[ "$has_hold_label" == "true" ]]; then
@@ -531,7 +528,7 @@ else
     tier="$(jq -r '.tier // "review"' <<<"$tier_json")"
     if [[ "$tier" != "auto" ]]; then
       reasons="$(jq -r '(.reasons // []) | join(",")' <<<"$tier_json")"
-      missing_reviews="$(list_missing_reviews "$repo" "$wr_run_id")"
+      missing_reviews="$(list_missing_reviews "$repo" "$wr_run_id" "$wr_run_attempt" "$pr_number")"
       only_unreadable="$(jq -r '(.reasons // []) | length > 0 and all(.[]; startswith("policy-unreadable:") or startswith("automation-config-unreadable:") or endswith("-unavailable-or-truncated"))' <<<"$tier_json" 2>/dev/null || printf 'true\n')"
       if [[ "$missing_reviews" == unreadable* || (-n "$missing_reviews" && "$only_unreadable" == "true") ]]; then
         skip "Dependabot PR #$pr_number could not be checked (${reasons:-policy}); reviews not confirmed in run $wr_run_id: $missing_reviews"

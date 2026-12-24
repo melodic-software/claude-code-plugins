@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "repository": "melodic-software/claude-code-plugins",
+  "pr_number": 23043,
+  "run_id": 51280422056,
+  "run_attempt": 1,
+  "round": 1,
+  "base_ref": "main",
+  "base_sha": "e19983d2cd06ecd9f38600718294d6e12a2fcacb",
+  "merge_base": "4116e0143c03e2c941408eb9a3a165997f73beed",
+  "head_sha": "6d8f4b7a83420fe47526250cbba4b82528c03ae5",
+  "origin_security_reviewed_sha": "6d8f4b7a83420fe47526250cbba4b82528c03ae5",
+  "merge_risk_tier": "low",
+  "policy_digest": "4b0d2b8dac97a0477abe85b82f1990db9deaad38a94610ee7dc2f3c298804f92",
+  "code_review": {
+    "verdict": "pass",
+    "provenance": "",
+    "findings_count": 0,
+    "partitions": [
+      {
+        "partition_id": "partition-01",
+        "content_hash": "088961fd20e01c023a83be672cbf71d79e7b63898bca1fb25e88cebdcfd753e3",
+        "files": [
+          "plugins/ai-briefing/skills/generate/output/build/package.json"
+        ],
+        "verdict": "pass",
+        "provenance": "primary",
+        "findings": []
+      }
+    ]
+  },
+  "security_review": {
+    "verdict": "pass",
+    "provenance": "",
+    "findings_count": 0,
+    "partitions": [
+      {
+        "partition_id": "partition-01",
+        "content_hash": "088961fd20e01c023a83be672cbf71d79e7b63898bca1fb25e88cebdcfd753e3",
+        "files": [
+          "plugins/ai-briefing/skills/generate/output/build/package.json"
+        ],
+        "verdict": "pass",
+        "provenance": "primary",
+        "findings": []
+      }
+    ]
+  }
+}

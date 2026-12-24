@@ -32,6 +32,7 @@ while [[ $# -gt 0 ]]; do
 done
 case "$endpoint" in
   repos/*/commits/*/pulls*) cat "$MOCK_COMMIT_PULLS_FILE" ;;
+  repos/*/pulls/*/files*) cat "$MOCK_PR_FILES_FILE" ;;
   repos/*/pulls/*) cat "$MOCK_PR_FILE" ;;
   repos/*/actions/runs/*/rerun-failed-jobs)
     printf '%s %s\n' "$method" "$endpoint" >>"${MOCK_RERUN_LOG:-/dev/null}"
@@ -51,6 +52,8 @@ case "$endpoint" in
     if [[ -n "${MOCK_CTX_ARTIFACT_ID:-}" && "$endpoint" == *"/artifacts/${MOCK_CTX_ARTIFACT_ID}/zip" ]]; then
       [[ -n "${MOCK_CTX_ARTIFACT_ZIP_FILE:-}" ]] || exit 1
       cat "$MOCK_CTX_ARTIFACT_ZIP_FILE"
+    elif [[ "$endpoint" == */artifacts/17641056514/zip ]]; then
+      cat "$MOCK_REVIEW_FILE_ZIP"
     else
       cat "$MOCK_ARTIFACT_ZIP_FILE"
     fi
@@ -348,6 +351,20 @@ for case in "proceed=true:$DEPENDABOT_RUN:$ZIP_CTX_VALID:counts without a Verify
 done
 
 PR_DEPENDABOT="$(jq '.user.login = "dependabot[bot]" | .user.id = 49699333' "$PR_DISPATCH" | write_json pr-dependabot.json)"
+FILES_PROTECTED="$(write_json files-protected.json <<<'[{"filename":".github/requirements-relock.txt"}]')"
+ARTIFACTS_DEPENDABOT="$(jq --argjson run "$RUN_ID" --arg pr "$PR_NUM" '.artifacts += [{"id":17641056514,"name":"automation-review-state-\($pr)-\($run)-1","expired":false,"workflow_run":{"id":$run}}]' "$ARTIFACTS_DISPATCH" | write_json artifacts-dependabot.json)"
+for case in "pass:pass:primary:passes when a reviewer passed both reviews" \
+  "hold:skip:degraded-deterministic:holds after a stop at a usage limit" \
+  "hold:skip:automation-off-deterministic:holds while both reviews are switched off"; do
+  IFS=: read -r want verdict provenance label <<<"$case"
+  review_file="$(jq --argjson pr "$PR_NUM" --argjson run "$RUN_ID" --arg sha "$SHA" --arg verdict "$verdict" --arg provenance "$provenance" '
+    .pr_number = $pr | .run_id = $run | .head_sha = $sha
+    | (.code_review, .security_review) |= (.verdict = $verdict | .provenance = (if $verdict == "pass" then "" else $provenance end) | .partitions[0] |= (.verdict = $verdict | .provenance = $provenance))
+  ' "$FIX_DIR/review-state-51280422056.json" | write_json "review-file-$provenance.json")"
+  res="$(run_resolve_merge env PR_REVIEW_DISABLED=true SECURITY_REVIEW_DISABLED=true MOCK_COMMIT_PULLS_FILE="$COMMIT_PULLS_EMPTY" MOCK_PR_FILE="$PR_DEPENDABOT" MOCK_PR_FILES_FILE="$FILES_PROTECTED" MOCK_RUN_FILE="$DEPENDABOT_RUN" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_DEPENDABOT" MOCK_REVIEW_FILE_ZIP="$(make_zip "$review_file" "review-$provenance.zip" review-state.json)" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" MOCK_CTX_ARTIFACT_ID="$CTX_ARTIFACT_ID" MOCK_CTX_ARTIFACT_ZIP_FILE="$ZIP_CTX_VALID" \
+    EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$MAIN_TIP_SHA" WR_PR_NUMBER="" WR_CONCLUSION=success)"
+  assert_has "$res" "pipeline-outcome=$want" "an update that needs a review, whose review a Dependabot push started, $label"
+done
 PRC_RUN_FAILED="$(jq '.workflow_runs[0]' "$PRC_RUNS_FAILED_ATT1" | write_json prc-run-failed.json)"
 for case in "1:$DEPENDABOT_RUN:$SHA:counts" \
   "0:$DEPENDABOT_RUN:$OLD_SHA:of an older commit does not count" \

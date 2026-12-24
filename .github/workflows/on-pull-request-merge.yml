@@ -95,9 +95,6 @@ jobs:
           STANDARDS_POLICY_FILE: ${{ steps.standards.outputs.path != '' && format('{0}/components/dependabot-policy/policy.json', steps.standards.outputs.path) || '' }}
           AUTOMATION_CONFIG_FILE: .base/automation.json
           PIPELINE_CONFIG_FILE: .base/docs/conventions/pr-pipeline.yaml
-          PR_REVIEW_DISABLED: ${{ vars.PR_REVIEW_DISABLED == 'true' }}
-          SECURITY_REVIEW_DISABLED: ${{ vars.SECURITY_REVIEW_DISABLED == 'true' }}
-          ANTHROPIC_PROVIDER_DISABLED: ${{ vars.ANTHROPIC_PROVIDER_DISABLED == 'true' }}
         run: bash .base/.github/scripts/pr-pipeline/resolve-merge.sh
       - name: Log the API budget at the end
         if: always()
