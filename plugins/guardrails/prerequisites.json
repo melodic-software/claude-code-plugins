@@ -15,7 +15,7 @@
           "node"
         ]
       },
-      "degrade": "Without node, the guardrails hooks cannot launch, so they do nothing.",
+      "degrade": "Without node, guardrails denies the MCP calls it checks on Claude Code 2.1.295 or later, and its Artifact, Monitor poller and subagent-start hooks do nothing; the Bash, PowerShell, Write and Edit checks still run.",
       "install": {
         "docs": "https://nodejs.org/en/download"
       }
