@@ -144,12 +144,12 @@ else
   fail "unterminated final entry should be loaded (rc=$rc): $out"
 fi
 
-printf 'shared\n' >"$REGISTRY"
+printf 'shared alpha,beta,gamma\n' >"$REGISTRY"
 make_skill alpha newdupe
 make_skill beta newdupe
 out="$(run --check)"
 rc=$?
-if [[ $rc -eq 1 ]] && grep -q 'newdupe' <<<"$out"; then
+if [[ $rc -eq 1 ]] && grep -q 'newdupe' <<<"$out" && ! grep -qw 'shared' <<<"$out"; then
   ok "a newly introduced collision fails while existing ones stay registered"
 else
   fail "new collision should fail (rc=$rc): $out"

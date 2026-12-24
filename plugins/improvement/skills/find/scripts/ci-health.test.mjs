@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { analyzeContainerStatic, analyzeWorkflowStatic, buildDateWindows, parseArgs, runCiHealth } from "./ci-health.mjs";
 import { runReadOnlyCmd, runReadOnlyCmdAsync } from "./stage1-lib.mjs";
-import { assertValidCandidateHandoff, createFixtureDir, makeCleanEnv, snapshotTree } from "./stage1-test-helpers.mjs";
+import { assertValidCandidateHandoff, createFixtureDir, scriptRunner, snapshotTree } from "./stage1-test-helpers.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
@@ -17,12 +16,7 @@ const SCRIPT = fileURLToPath(new URL("./ci-health.mjs", import.meta.url));
 const CAPTURED_RUNS_FIXTURE_PATH = join(HERE, "fixtures", "github-actions-workflow-runs.json");
 const CAPTURED_RUNS_FIXTURE = JSON.parse(readFileSync(CAPTURED_RUNS_FIXTURE_PATH, "utf8"));
 
-function runCli(args, extraEnv = {}) {
-  return spawnSync(process.execPath, [SCRIPT, ...args], {
-    encoding: "utf8",
-    env: makeCleanEnv(extraEnv),
-  });
-}
+const runCli = scriptRunner(SCRIPT);
 
 function buildCapturedRun(overrides) {
   return {
@@ -270,12 +264,9 @@ test("ci-health queries bounded created date windows using captured workflow_run
     ]);
 
     const emptyPayload = buildCapturedResponse([], 0);
-    const mockBin = join(fx.dir, ".mock-bin");
-    mkdirSync(mockBin, { recursive: true });
     const logFile = join(fx.dir, ".gh-calls.log");
-    const mockGh = join(mockBin, "gh");
-    writeFileSync(
-      mockGh,
+    const mockGh = fx.write(
+      ".mock-bin/gh",
       `#!/usr/bin/env node
 const fs = require("node:fs");
 const args = process.argv.slice(2);
@@ -296,7 +287,7 @@ process.exit(1);
 
     const res = runCli(
       ["--repo", fx.dir, "--json", "--unattended", "--now", "2026-07-28T12:00:00Z"],
-      { PATH: `${mockBin}:${process.env.PATH}` },
+      { PATH: `${dirname(mockGh)}:${process.env.PATH}` },
     );
     assert.equal(res.status, 0, res.stderr);
     const env = JSON.parse(res.stdout);

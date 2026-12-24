@@ -161,8 +161,8 @@ _exclude_paths_lexical_norm() {
   fi
 }
 
-exclude_paths_relpath() {
-  local p="$1" abs="" base_dir="" base_name="" real_dir=""
+exclude_paths_relpath_to() {
+  local p="$2" abs="" base_dir="" base_name="" real_dir=""
   [[ -n "$EXCLUDE_PATHS_ROOT" ]] || return 1
   if [[ "$p" == /* ]]; then
     abs="$p"
@@ -188,11 +188,11 @@ exclude_paths_relpath() {
   fi
 
   if [[ "$abs" == "$EXCLUDE_PATHS_ROOT"/* ]]; then
-    printf '%s' "${abs#"$EXCLUDE_PATHS_ROOT"/}"
+    printf -v "$1" '%s' "${abs#"$EXCLUDE_PATHS_ROOT"/}"
     return 0
   fi
   if [[ "$abs" == "$EXCLUDE_PATHS_REALROOT"/* ]]; then
-    printf '%s' "${abs#"$EXCLUDE_PATHS_REALROOT"/}"
+    printf -v "$1" '%s' "${abs#"$EXCLUDE_PATHS_REALROOT"/}"
     return 0
   fi
   base_dir="$(dirname -- "$abs")"
@@ -200,7 +200,7 @@ exclude_paths_relpath() {
     real_dir="$(cd "$base_dir" 2>/dev/null && pwd -P)" || return 1
     abs="${real_dir%/}/${abs##*/}"
     if [[ "$abs" == "$EXCLUDE_PATHS_REALROOT"/* ]]; then
-      printf '%s' "${abs#"$EXCLUDE_PATHS_REALROOT"/}"
+      printf -v "$1" '%s' "${abs#"$EXCLUDE_PATHS_REALROOT"/}"
       return 0
     fi
   fi
@@ -210,7 +210,7 @@ exclude_paths_relpath() {
 exclude_paths_is_excluded() {
   local target="$1" rel="" re=""
   ((${#EXCLUDE_PATHS_REGEXES[@]})) || return 1
-  rel="$(exclude_paths_relpath "$target")" || return 1
+  exclude_paths_relpath_to rel "$target" || return 1
   while [[ "$rel" == ./* ]]; do rel="${rel#./}"; done
   for re in "${EXCLUDE_PATHS_REGEXES[@]}"; do
     if [[ "$rel" =~ $re ]]; then

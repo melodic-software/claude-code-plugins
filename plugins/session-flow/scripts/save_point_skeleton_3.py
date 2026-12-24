@@ -10,9 +10,10 @@ from handoff_chain import (
     follow,
     hop_file_path,
     standing_rel,
+    trim_blank,
 )
 from save_point_chain import _chain_position
-from save_point_doc import _parse_prior_rows, _section_lines, _stem, _trim_blank
+from save_point_doc import _parse_prior_rows, _section_lines, _stem
 from save_point_entries import (
     _carries,
     _converted_commands,
@@ -164,7 +165,7 @@ def _shape3_trail(spec: SkeletonSpec, state: Shape3BuildState) -> list[str]:
             "Direction changes",
             spec.pred.path.parent,
         )
-        for line in _trim_blank(held or []):
+        for line in trim_blank(held or []):
             if line.startswith(FOLD_PREFIX):
                 pointer = line
             elif _folds(line, state.hop):
@@ -175,7 +176,7 @@ def _shape3_trail(spec: SkeletonSpec, state: Shape3BuildState) -> list[str]:
             pointer = f"{FOLD_PREFIX}lines {DIRECTION_HOPS_KEPT} or more hops old are verbatim under '## Direction changes' in the archive file of the hop that folded them, the newest {state.hop_rel}"
         return [
             *([pointer] if pointer else []),
-            *_trim_blank(kept),
+            *trim_blank(kept),
             "",
             _fill(
                 "trail-new",
@@ -377,7 +378,7 @@ def build_skeleton_3(spec: SkeletonSpec) -> str:
     bodies: dict[str, list[str]] = {}
 
     def section(title: str, lines: list[str]) -> None:
-        bodies[title] = ["", f"## {title}", "", *_trim_blank(lines)]
+        bodies[title] = ["", f"## {title}", "", *trim_blank(lines)]
 
     section("Original goal", _shape3_goal(spec, state))
     section(

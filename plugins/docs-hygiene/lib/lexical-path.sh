@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 
-lexical_resolve() {
-  local raw="$1" seg prefix=""
-  [[ "$raw" == /* ]] && prefix="/"
+lexical_resolve_to() {
+  local rest="$2/" seg prefix=""
+  [[ "$2" == /* ]] && prefix="/"
   local -a out=()
-  while IFS= read -r seg; do
+  while [[ -n "$rest" ]]; do
+    seg="${rest%%/*}"
+    rest="${rest#*/}"
     case "$seg" in
       '' | '.') continue ;;
       '..')
@@ -14,7 +16,7 @@ lexical_resolve() {
         ;;
       *) out+=("$seg") ;;
     esac
-  done < <(printf '%s\n' "${raw//\//$'\n'}")
+  done
   local IFS=/
-  printf '%s%s' "$prefix" "${out[*]-}"
+  printf -v "$1" '%s%s' "$prefix" "${out[*]-}"
 }

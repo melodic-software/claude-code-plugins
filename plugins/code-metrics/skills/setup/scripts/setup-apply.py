@@ -290,6 +290,7 @@ def write_file(target: str, text: str, recheck: Callable[[], bool]) -> None:
 
 
 def _git_root() -> str:
+    os.environ["NODEFAULTCURRENTDIRECTORYINEXEPATH"] = "1"
     git = shutil.which("git")
     if git is None:
         return str(pathlib.Path.cwd())

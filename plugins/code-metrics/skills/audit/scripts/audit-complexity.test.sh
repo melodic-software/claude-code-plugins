@@ -22,8 +22,8 @@ CASE_NUM=0
 # shellcheck source=plugins/code-metrics/scripts/test-helpers.sh
 source "$PLUGIN_ROOT/scripts/test-helpers.sh"
 
-STUBS="$(mktemp -d)"
-EMPTY_PATH="$(mktemp -d)"
+STUBS="$(mktemp -d)" || exit 2
+EMPTY_PATH="$(mktemp -d)" || exit 2
 trap 'rm -rf "$STUBS" "$EMPTY_PATH"' EXIT
 export CODE_METRICS_REPORT_DIR="$STUBS/reports"
 

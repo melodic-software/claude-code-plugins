@@ -162,6 +162,15 @@ class TestParserLlmsTxt(Base):
         proc = self.run_parser_raw(snap, "llms-txt", "https://x.org/", 2)
         self.assertIn(b"no http(s) URLs", proc.stderr)
 
+    def test_link_with_malformed_host_is_skipped(self):
+        snap = write(
+            self.dir,
+            "bad-host.txt",
+            "- [Spec](https://example.com/spec)\n- See http://[host]/x\n",
+        )
+        out = self.run_parser(snap, "llms-txt", "https://example.com/")
+        self.assertEqual(out["urls"], ["https://example.com/spec"])
+
     def test_bad_base_url_fails(self):
         snap = write(self.dir, "llms3.txt", LLMS_TXT)
         proc = self.run_parser_raw(snap, "llms-txt", "ftp://x.org/", 2)

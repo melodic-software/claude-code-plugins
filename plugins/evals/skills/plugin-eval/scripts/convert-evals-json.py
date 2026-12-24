@@ -65,19 +65,16 @@ gets neither the grader nor a note.
 
 Every case's `allowed_tools` is Read, Glob, Grep and Skill, plus the tools its
 skill needs to run, read from the skill's SKILL.md: Bash when the body holds a
-pre-computed context line (!`command`), which runs at load so the slash command
-fails to load when the run grants no Bash, or tells Claude to run something through Bash; then
+pre-computed context line (!`command`) or a block fenced with ```!, which runs at
+load so the slash command fails to load when the run grants no Bash, or tells
+Claude to run something through Bash; then
 each tool in the frontmatter's `allowed-tools`, with a `Bash(git *)`-style
 pattern reduced to its tool name. The list keeps that order with no repeats.
 
-A case with expectations and an `expected_output` gets a sample file per
-`llm` expectation grader, holding `expected_output` as the one answer it must pass.
-The source describes the intended reply rather than recording one, so the
-sample's `why` asks for the label to be confirmed before calibrate-judge.py
-measures the judge on it, and validate-cases.py warns that these samples need
-judge calibration. A case with expectations and no `expected_output` gets a
-note instead. The `expected-output` grader gets no sample: its criteria is
-that same text.
+An `llm` grader gets no sample file. `expected_output` describes the intended
+reply rather than recording one, and a sample made from it would count as a
+label nobody set. The case gets a note that asks for a reply each such grader
+must pass and one it must fail.
 
 `difficulty: hard`, `why_hard` and `source` go to `description` and the `hard`
 tag. `narration: true`, which marks a case that names fictional or
@@ -148,7 +145,7 @@ KNOWN_KEYS = frozenset(
 
 ALLOWED_TOOLS = ("Read", "Glob", "Grep", "Skill")
 
-PRECOMPUTED = re.compile(r"!`[^`\n]+`")
+PRECOMPUTED = re.compile(r"(?:^|(?<=\s))!`[^`\n]+`|^[ \t]*```!", re.MULTILINE)
 BASH_IN_BODY = re.compile(r"\b(?:through|via|with|using|the) Bash\b|\bBash tool\b")
 NEGATION = re.compile(
     r"\b(?:not|never|don['\u2019]t|do not|avoid|without)\b", re.IGNORECASE
@@ -623,18 +620,6 @@ def deterministic(text, where, ctx, slash_invoked, has_files):
     )
 
 
-def expected_samples(expected):
-    return {
-        "pass": [
-            {
-                "answer": expected,
-                "why": "the source's expected_output, which describes the reply "
-                "rather than recording one; confirm the label before calibrating",
-            }
-        ]
-    }
-
-
 def sample_text(data):
     return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
 
@@ -714,15 +699,10 @@ def _build_case_graders(
             "    criteria: " + yaml_str(text, where),
             "    focus: 'trace'",
         ]
-    if has_criteria and expected:
-        for grader in judged:
-            files_out[f"samples/{grader}.json"] = sample_text(
-                expected_samples(expected)
-            )
-    elif has_criteria and judged:
+    if judged:
         notes.append(
-            "has expectations but no expected_output, so its llm graders have no "
-            "sample answers; add samples/<grader>.json by hand"
+            f"{', '.join(judged)}: no sample answers; write a reply each must pass "
+            "and one it must fail in samples/<grader>.json"
         )
     if slash_invoked or ctx.skill in forbidden:
         pass

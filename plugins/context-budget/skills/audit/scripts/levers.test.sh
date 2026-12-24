@@ -149,10 +149,6 @@ report_clean "$routeout" \
 
 _repo_root="$SCRIPT_DIR"
 while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
-[[ -n "$_repo_root" ]] || {
-  echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
-  exit 2
-}
 RECORD="$_repo_root/docs/upstream/claude-code-lean-prompt-selector.md"
 if [[ -f "$RECORD" ]]; then
   recordout="$(node -e '

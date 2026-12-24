@@ -47,6 +47,7 @@ test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-b
     },
     "on-claude-code-release.yml": {
       "select-release": "github-token",
+      "file-new-model-issues": "github-token",
     },
     "upstream-apply-changelog.yml": {
       publish: ["lanes-app", "lanes-app github-token"],

@@ -10,7 +10,7 @@ The agreed statement of what one engineering task must achieve, locked before pl
 
 ### frontier
 
-The work items ready to take now: open, unblocked and unassigned, never a container or map that groups other items. In an interview, it is the questions that wait for no open decision. For the level of model, say "frontier tier".
+The work items ready to take now: open, unblocked and unassigned, never a container or map that groups other items. In an interview, it is the questions that wait for no open decision. The model level of the same name is defined in [model levels](https://github.com/melodic-software/standards/blob/main/components/model-routing/README.md).
 
 ### harness
 
@@ -22,9 +22,7 @@ The point where one phase of a plan, or one stage of the session workflow, has p
 
 ### pool
 
-One GitHub rate-limit budget: `core`, `graphql`, `search` or `code_search`.
-
-Also called: resource
+One GitHub [rate-limit budget](https://docs.github.com/en/rest/rate-limit/rate-limit), such as `core` or `graphql`; GitHub calls it a resource. In the lane limits, a pool is the set of margins for one token or kind of call.
 
 ### slice
 

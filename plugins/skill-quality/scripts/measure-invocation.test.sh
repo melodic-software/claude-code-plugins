@@ -607,6 +607,15 @@ else
   fail "score should skip dmi:true competitor (rc=$rc train_tr=$dmi_tr) err=$(cat "$TMP/dmi-score.err")"
 fi
 
+sed -i.bak 's/^disable-model-invocation: true$/disable-model-invocation: "true"/' "$TMP/dmi/skills/dmi-rival/SKILL.md"
+run score "$TMP/dmi/probes" >/dev/null 2>"$TMP/dmi-quoted.err"
+rc=$?
+if [[ $rc -eq 0 ]] && grep -q "skipping competitor 'fixture:dmi-rival'" "$TMP/dmi-quoted.err"; then
+  pass "score skips a competitor whose disable-model-invocation is a quoted true"
+else
+  fail "score should skip a quoted-true competitor (rc=$rc): $(cat "$TMP/dmi-quoted.err")"
+fi
+
 mkdir -p "$TMP/plugins/derived-dmi/skills/setup" "$TMP/dmi-only/probes" "$TMP/dmi-emit-out"
 printf '%s\n' '---
 description: "Skill-authoring QA setup. Use when: '\''check this skill'\''."

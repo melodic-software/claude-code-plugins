@@ -109,17 +109,17 @@
     --claude: oklch(0.52 0.15 300);
 }
 
-.app :is(.vf-rounds, .vf-scroll, .vf-board, .vf-col-scroll, .vf-mscroll, .vf-pscroll, .vf-pick, .vf-ta, .vf-treev, .vf-rd-body, .vf-merge-list,
+.app :is(.vf-rounds, .vf-scroll, .vf-board, .vf-col-scroll, .vf-mscroll, .vf-pscroll, .vf-ta, .vf-treev, .vf-rd-body, .vf-merge-list,
   .vf-hostv, .vf-reflist, .vf-ibscroll) {
   scrollbar-width: thin; scrollbar-color: var(--sb) transparent;
 }
-.app :is(.vf-rounds, .vf-scroll, .vf-board, .vf-col-scroll, .vf-mscroll, .vf-pscroll, .vf-pick, .vf-ta):hover { scrollbar-color: var(--sb-hover) transparent; }
-.app :is(.vf-rounds, .vf-scroll, .vf-board, .vf-col-scroll, .vf-mscroll, .vf-pscroll, .vf-pick, .vf-ta)::-webkit-scrollbar { inline-size: 8px; block-size: 8px; }
-.app :is(.vf-rounds, .vf-scroll, .vf-board, .vf-col-scroll, .vf-mscroll, .vf-pscroll, .vf-pick, .vf-ta)::-webkit-scrollbar-track { background: transparent; }
-.app :is(.vf-rounds, .vf-scroll, .vf-board, .vf-col-scroll, .vf-mscroll, .vf-pscroll, .vf-pick, .vf-ta)::-webkit-scrollbar-thumb {
+.app :is(.vf-rounds, .vf-scroll, .vf-board, .vf-col-scroll, .vf-mscroll, .vf-pscroll, .vf-ta):hover { scrollbar-color: var(--sb-hover) transparent; }
+.app :is(.vf-rounds, .vf-scroll, .vf-board, .vf-col-scroll, .vf-mscroll, .vf-pscroll, .vf-ta)::-webkit-scrollbar { inline-size: 8px; block-size: 8px; }
+.app :is(.vf-rounds, .vf-scroll, .vf-board, .vf-col-scroll, .vf-mscroll, .vf-pscroll, .vf-ta)::-webkit-scrollbar-track { background: transparent; }
+.app :is(.vf-rounds, .vf-scroll, .vf-board, .vf-col-scroll, .vf-mscroll, .vf-pscroll, .vf-ta)::-webkit-scrollbar-thumb {
   background: var(--sb); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box;
 }
-.app :is(.vf-rounds, .vf-scroll, .vf-board, .vf-col-scroll, .vf-mscroll, .vf-pscroll, .vf-pick, .vf-ta):hover::-webkit-scrollbar-thumb { background-color: var(--sb-hover); }
+.app :is(.vf-rounds, .vf-scroll, .vf-board, .vf-col-scroll, .vf-mscroll, .vf-pscroll, .vf-ta):hover::-webkit-scrollbar-thumb { background-color: var(--sb-hover); }
 
 .app :is(h1, h2, p, ul) { margin: 0; }
 .app ul { padding: 0; list-style: none; }
@@ -364,7 +364,6 @@
 .app .vf-pitem-parked { opacity: 0.75; }
 .app .vf-pscroll { overflow: auto; min-height: 0; padding: 0 10px 12px; overscroll-behavior: contain; }
 
-.app .vf-pick { margin-inline-start: auto; display: flex; gap: 2px; padding: 2px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--sunk); overflow-x: auto; max-inline-size: 60%; }
 .app .vf-plist { display: grid; gap: 6px; }
 .app .vf-pitem { padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--pane); }
 .app .vf-pfrom { display: flex; align-items: center; gap: 6px; margin-block-start: 6px; color: var(--faint); font-size: 11.5px; }
@@ -680,7 +679,6 @@
   .app .vf-bar > .vf-seg { display: none; }
   .app .vf-bar { padding: 6px 10px; }
   .app .vf-center[data-mode="compare"]:not(.vf-multi) .vf-bar { display: none; }
-  .app .vf-pick { max-inline-size: 100%; margin-inline: 0; }
   .app .vf-center[data-mode="compare"] .vf-bar > .vf-meta { display: none; }
   .app .vf-rtoggle, .app .vf-proprow { min-block-size: 44px; font-size: 13.5px; }
   .app .vf-rcur { padding-inline: 4px; }
@@ -852,7 +850,7 @@
   color: oklch(0.18 0.04 300);
 }
 .app .vf-claude-av .vf-i { inline-size: 62%; block-size: 62%; stroke-width: 2; fill: currentColor; fill-opacity: 0.2; }
-.app .vf-basis { margin-block-start: 6px; color: var(--muted); font-size: 12px; }
+.app :is(.vf-basis, .vf-tradeoff) { margin-block-start: 6px; color: var(--muted); font-size: 12px; }
 .app .vf-basis-sum { cursor: pointer; }
 .app .vf-basis-body { margin-block-start: 4px; }
 .app .vf-ndot { inline-size: 8px; block-size: 8px; margin-block-start: 6px; border-radius: 50%; background: var(--accent); flex: none; }

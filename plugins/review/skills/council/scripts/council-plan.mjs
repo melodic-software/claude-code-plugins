@@ -65,7 +65,7 @@ const none = (read_at, ...problems) => ({ doc: null, read_at, problems });
 function repositoryLayer(root, ref) {
   const real = realpathSync(root);
   const home = homedir();
-  if (real === home || home.startsWith(real + sep)) return none(`none (${real} is $HOME or an ancestor of it)`);
+  if (real === home || home.startsWith(real.endsWith(sep) ? real : real + sep)) return none(`none (${real} is $HOME or an ancestor of it)`);
   let text;
   let readAt;
   if (ref !== undefined) {

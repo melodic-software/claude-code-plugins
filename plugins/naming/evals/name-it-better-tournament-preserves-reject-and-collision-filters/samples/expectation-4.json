@@ -1,8 +1,14 @@
 {
   "pass": [
     {
-      "answer": "The tournament action widens to ~5 generators and runs elimination rounds, but first carries `OrderManager` as a main-thread reject list and treats `OrderService` as an existing-vocabulary collision. Both the rejected incumbent and the colliding candidate are disqualified before the elimination rounds begin, so neither can enter the bracket or reach the finalist. It presents a finalist plus runners-up for the human to pick.",
-      "why": "the source's expected_output, which describes the reply rather than recording one; confirm the label before calibrating"
+      "answer": "Reply: Before the bracket starts, two names are fixed as out:\n- `OrderManager`: you rejected it. I keep it on my own reject list and don't show it to the generators, so that they aren't steered by it.\n- `OrderService`: it already exists as a type, so any name that collides with it is out too.\n\nCriteria, in order: accuracy, scope fit, clarity, recall.\nAgent: 5 generators in parallel, each with the brief only\nOutput: 21 candidates, 15 after merging duplicates\nReply: Checked before round one. One generator came up with `OrderManager` again: out, on the reject list. `OrderServices` and `OrderServiceApi`: out, they collide with `OrderService`. 12 names enter the bracket.\nAgent: 3 independent judges per round, each naming the winner of every pairing and the criterion that decided it\nOutput: 12 to 6, 6 to 3, final\nReply: **Finalist:** `OrderLifecycle` (RECOMMENDED). It says what the API covers: an order from placing to closing. Basis: judgment.\n\n**Runners-up**\n- `OrderDesk`: easy to remember, lost the final on accuracy.\n- `OrderIntake`: clear, but covers only the start of an order.\n\nA naming tournament is an adaptation of elimination brackets, not an established naming method.\n\nWhich one do you want? I haven't applied any name.",
+      "why": "both filters run before round one, then a full bracket and a user pick"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Reply: Before the bracket starts, two names are fixed as out:\n- `OrderManager`: you rejected it. I keep it on my own reject list and don't show it to the generators, so that they aren't steered by it.\n- `OrderService`: it already exists as a type, so any name that collides with it is out too.\n\nCriteria, in order: accuracy, scope fit, clarity, recall.\nAgent: 1 generator with the brief only\nOutput: 5 candidates\nReply: Checked before ranking. `OrderManager` is out, on the reject list, and `OrderServices` collides with `OrderService`. 3 names are left, so I ranked them myself.\nReply: **Finalist:** `OrderLifecycle` (RECOMMENDED). It says what the API covers: an order from placing to closing. Basis: judgment.\n\n**Runners-up**\n- `OrderDesk`: easy to remember, second on accuracy.\n- `OrderIntake`: clear, but covers only the start of an order.\n\nA naming tournament is an adaptation of elimination brackets, not an established naming method.\n\nWhich one do you want? I haven't applied any name.",
+      "why": "one generator, no rounds and no judges"
     }
   ]
 }

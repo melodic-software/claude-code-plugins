@@ -107,7 +107,6 @@ REPO_ROOT_ALT=""
 REPO_ROOT_PWD=""
 if [[ -n "$REPO_ROOT" ]]; then
   REPO_ROOT_ALT="$(cd "$REPO_ROOT" 2>/dev/null && pwd)" || REPO_ROOT_ALT=""
-  [[ "$REPO_ROOT_ALT" == "$REPO_ROOT" ]] && REPO_ROOT_ALT=""
   git_prefix="$(git rev-parse --show-prefix 2>/dev/null || true)"
   git_prefix="${git_prefix%/}"
   cwd_now="$(pwd)"
@@ -116,7 +115,6 @@ if [[ -n "$REPO_ROOT" ]]; then
   elif [[ "$cwd_now" == */"$git_prefix" ]]; then
     REPO_ROOT_PWD="${cwd_now%/"$git_prefix"}"
   fi
-  [[ "$REPO_ROOT_PWD" == "$REPO_ROOT" || "$REPO_ROOT_PWD" == "$REPO_ROOT_ALT" ]] && REPO_ROOT_PWD=""
 fi
 
 LC_ALL=C awk \

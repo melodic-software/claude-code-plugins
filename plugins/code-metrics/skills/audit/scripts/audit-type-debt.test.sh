@@ -24,7 +24,7 @@ DOC_EXCERPT_BYTES=800
 # shellcheck source=plugins/code-metrics/scripts/test-helpers.sh
 source "$PLUGIN_ROOT/scripts/test-helpers.sh"
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 STUBS="$WORK/bin"
 EMPTY_PATH="$WORK/empty"
 HOME_DIR="$WORK/home"
@@ -89,11 +89,11 @@ failing_mypy_stubs() {
   chmod +x "$1/mypy"
 }
 
+missing=""
 for fixture in cm-sample.ts cm_sample.py cm-sample.sh cm-sample.go CmSample.cs; do
-  [[ -f "$SOURCES/$fixture" ]] ||
-    fail "the language fixture $fixture exists" "a file at $SOURCES/$fixture" "missing"
+  [[ -f "$SOURCES/$fixture" ]] || missing+=" $fixture"
 done
-pass "the five language fixtures are present"
+assert_eq "the five language fixtures are present" "" "$missing"
 
 out="$(audit "$PROJECT" "$STUBS:$EMPTY_PATH" --json --all "$SCOPE")"
 rc=$?

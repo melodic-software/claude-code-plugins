@@ -13,6 +13,19 @@ sys.path.insert(0, str(HERE))
 import key_wrapper  # noqa: E402
 
 
+def write_key_wrapper(path: Path, key: str) -> None:
+    path.write_text(
+        f"#!{sys.executable}\n"
+        "import os, subprocess, sys\n"
+        "sep = sys.argv.index('--')\n"
+        "env = dict(os.environ)\n"
+        f"env['ELEVENLABS_API_KEY'] = {key!r}\n"
+        "sys.exit(subprocess.run(sys.argv[sep + 1:], env=env).returncode)\n",
+        encoding="utf-8",
+    )
+    path.chmod(0o755)
+
+
 class ParseWrapper(unittest.TestCase):
     def test_unset_values_return_none(self) -> None:
         for raw in (None, "", "   ", "${user_config.key_wrapper}"):
@@ -223,6 +236,15 @@ class ResolveExecutable(unittest.TestCase):
 
 
 class CheckKey(unittest.TestCase):
+    def check(self, wrapper: str, probe_env: key_wrapper.ProbeEnv) -> bool:
+        present, _ = key_wrapper.check_key(
+            "ELEVENLABS_API_KEY",
+            wrapper,
+            [sys.executable, "-c", "print('present')"],
+            probe_env,
+        )
+        return present
+
     def test_present_env_never_runs_wrapper(self) -> None:
         called = False
 
@@ -231,10 +253,8 @@ class CheckKey(unittest.TestCase):
             called = True
             raise AssertionError("wrapper should not run")
 
-        present, _ = key_wrapper.check_key(
-            "ELEVENLABS_API_KEY",
+        present = self.check(
             '["my-wrapper", "--"]',
-            [sys.executable, "-c", "print('present')"],
             key_wrapper.ProbeEnv(
                 env={"ELEVENLABS_API_KEY": "sk-secret-value"},
                 run_child=boom,
@@ -244,10 +264,8 @@ class CheckKey(unittest.TestCase):
         self.assertFalse(called)
 
     def test_unset_without_wrapper_is_missing(self) -> None:
-        present, _ = key_wrapper.check_key(
-            "ELEVENLABS_API_KEY",
+        present = self.check(
             "",
-            [sys.executable, "-c", "print('present')"],
             key_wrapper.ProbeEnv(env={}),
         )
         self.assertFalse(present)
@@ -258,10 +276,8 @@ class CheckKey(unittest.TestCase):
         ) -> subprocess.CompletedProcess[str]:
             self.fail("should not recurse")
 
-        present, _ = key_wrapper.check_key(
-            "ELEVENLABS_API_KEY",
+        present = self.check(
             '["my-wrapper", "--"]',
-            [sys.executable, "-c", "print('present')"],
             key_wrapper.ProbeEnv(
                 env={key_wrapper.CHILD_VAR: "1"},
                 run_child=fail_run,
@@ -274,17 +290,7 @@ class CheckKey(unittest.TestCase):
         sample_key = "sk-test-value-do-not-print"
         with tempfile.TemporaryDirectory() as tmp:
             bindir = Path(tmp)
-            wrapper = bindir / "inject-key"
-            wrapper.write_text(
-                f"#!{sys.executable}\n"
-                "import os, subprocess, sys\n"
-                "sep = sys.argv.index('--')\n"
-                "env = dict(os.environ)\n"
-                f"env['ELEVENLABS_API_KEY'] = {sample_key!r}\n"
-                "sys.exit(subprocess.run(sys.argv[sep + 1:], env=env).returncode)\n",
-                encoding="utf-8",
-            )
-            wrapper.chmod(0o755)
+            write_key_wrapper(bindir / "inject-key", sample_key)
             probe = [
                 sys.executable,
                 "-c",

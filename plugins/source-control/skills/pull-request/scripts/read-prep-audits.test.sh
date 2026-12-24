@@ -22,6 +22,9 @@ assert_eq "a file without prep_audits runs every default audit" $'source\tdefaul
 out=$(read_doc $'prep_audits: []\n')
 assert_eq "an empty list runs every default audit" $'source\tdefault\n'"$ALL_DEFAULT" "$out"
 
+out=$(read_doc $'prep_audits: []\n  # - class: rules\n  #   enabled: "false"\n')
+assert_eq "an empty list above a commented-out item runs every default audit" $'source\tdefault\n'"$ALL_DEFAULT" "$out"
+
 out=$(read_doc $'prep_audits:\n  - class: markdown\n    enabled: true\n    skill: /team-docs:prose-lint\n  - class: rules\n    enabled: false\n  - class: tests\n    enabled: false\n')
 assert_eq "a skill replaces one class, enabled false turns others off, the rest stay default" \
   $'source\tconfig\nmarkdown\treplace\t/team-docs:prose-lint\nrenames\tdefault\nskills\tdefault\nrules\toff\ntests\toff' "$out"

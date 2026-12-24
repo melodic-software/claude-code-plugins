@@ -119,15 +119,21 @@ out="$(run_in b4 --dry-run)"
 assert_contains "a tracked file deep in a build dir protects the dir" "$out" "Skip (protected): bin"
 assert_contains "an untracked secret deep in a build dir protects the dir" "$out" "Skip (protected descendant): target"
 assert_contains "protected dirs are not planned" "$out" "Summary: planned=0 bytes=0"
+for var in GIT_GLOB_PATHSPECS GIT_ICASE_PATHSPECS; do
+  out="$(export "$var=1" && run_in b4 --dry-run)"
+  assert_contains "$var keeps a dir with a tracked file protected" "$out" "Skip (protected): bin"
+done
 
 git init "$TEST_TMPDIR/b5" >/dev/null 2>&1
-mkdir -p "$TEST_TMPDIR/b5/app/i/out" "$TEST_TMPDIR/b5/app/[id]/out"
+mkdir -p "$TEST_TMPDIR/b5/app/i/out" "$TEST_TMPDIR/b5/app/[id]/out" "$TEST_TMPDIR/b5/app/[slug]/out"
 echo tracked >"$TEST_TMPDIR/b5/app/i/out/data.json"
 echo art >"$TEST_TMPDIR/b5/app/[id]/out/data.json"
-git -C "$TEST_TMPDIR/b5" add app/i/out/data.json
+echo tracked >"$TEST_TMPDIR/b5/app/[slug]/out/data.json"
+git -C "$TEST_TMPDIR/b5" --literal-pathspecs add app/i/out/data.json "app/[slug]/out/data.json"
 out="$(run_in b5 --apply)"
-assert_contains "a glob-character dir whose files match a tracked file is skipped" "$out" "Skip (protected descendant): app/[id]/out"
-assert_file_exists "the glob-character dir is kept" "$TEST_TMPDIR/b5/app/[id]/out/data.json"
+assert_contains "an untracked glob-character dir is removed though its name matches a tracked path" "$out" "Removed: app/[id]/out"
+assert_contains "a tracked glob-character dir is protected" "$out" "Skip (protected): app/[slug]/out"
+assert_file_exists "the tracked file in the glob-character dir is kept" "$TEST_TMPDIR/b5/app/[slug]/out/data.json"
 
 # shellcheck source=lib/clean-common.sh
 source "$SCRIPT_DIR/lib/clean-common.sh"
