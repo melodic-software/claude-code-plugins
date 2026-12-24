@@ -679,8 +679,10 @@ and `testing`) through the plugin bundle manifest. Awk producers load it ahead o
 program (`awk -f .../lib/review-findings-emit.awk -f ...`), and `testing:audit`'s `cant-fail-scan.sh`
 calls it via `-v emit_helper=esc|yaml_scalar`. It owns three helpers: backslash-parity table-cell
 escaping (`esc`), YAML scalar quoting (`yaml_implicit_typed` + `yaml_scalar`), and repo-root path
-stripping (`is_win_absolute`, `is_absolute`, `has_dotdot_segment`, `strip_root`, `relativize`). Each
-producer keeps only its own intake, tiers, actions, and fail-open (`relativize`) vs. fail-closed
+stripping (`is_win_absolute`, `is_absolute`, `has_dotdot_segment`, `strip_root`, `relativize`), which
+reads the optional awk variables `repo_root_pwd`, `repo_root`, and `repo_root_alt` in that order and
+ignores an empty one. Each producer keeps only its own intake, tiers, actions, and fail-open
+(`relativize`) vs. fail-closed
 (`strip_root`) choice for paths outside the repository. The shared case table in
 [`lib/review-findings-emit.test.sh`](../../../lib/review-findings-emit.test.sh) pins bare, escaped,
 and double-escaped pipes plus YAML implicit-typed and special branch names across both the awk
