@@ -118,9 +118,8 @@ except the pointer swap that **Cutting text** exempts ([Measurement](#measuremen
   places where it shouldn't be, while a rule with reasoning can be applied more broadly, because
   the agent can extend the logic to cases you never wrote down. The reason matters most for a
   required step that reads as optional without one, and for a narrow rule that would otherwise be
-  applied everywhere. A rule that any capable agent already accepts and applies correctly gets no
-  reason. Background that changes no action (how the rule came about, who was bothered) is left
-  out. When a rule stated this way is still missed, test a reasoned wording
+  applied everywhere. Background that changes no action (how the rule came about, who was
+  bothered) is left out. When a rule stated this way is still missed, test a reasoned wording
   against it ([Measurement](#measurement)). An example of the form:
 
   ```text
