@@ -959,6 +959,7 @@ describe("parsing", () => {
   it("knows every command key the schema defines", () => {
     const schema = JSON.parse(readFileSync(SCHEMA_PATH, "utf8"));
     const schemaCommands = Object.keys(schema.$defs.layer.properties).filter((key) => key.endsWith("-cmd"));
-    assert.deepEqual(new Set(COMMAND_KEYS), new Set(schemaCommands));
+    const byName = (a, b) => a.localeCompare(b);
+    assert.deepEqual(COMMAND_KEYS.toSorted(byName), schemaCommands.toSorted(byName));
   });
 });

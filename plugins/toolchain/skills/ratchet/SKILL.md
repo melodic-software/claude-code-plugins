@@ -72,8 +72,10 @@ A lint rule lands at error severity. Run the command once and take the first pat
 **Warn severity is only a dated step.** A rule may run at warn severity only on the way to one of
 the paths above, and its ceilings entry's `--goal` ends with the date it moves to error (`warn
 until <YYYY-MM-DD>, then error`). A warn rule with no end date is a rule nobody enforces.
-The user picks that date, so write none of your own. Until they do, take path 3, leave the rule's
-severity in the linter config unchanged, and ask whether to set a date or stay on path 3.
+The user picks that date, so write none of your own. Until they do, leave the rule's severity in the
+linter config unchanged and record the per-file counter (section 4), even for a linter with a native
+baseline: its command runs the rule at error severity in an invocation of its own. Ask whether to set
+a date or to take path 3.
 
 Native per-file baselines, read live from each linter's own docs:
 

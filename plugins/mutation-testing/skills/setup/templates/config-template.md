@@ -84,9 +84,9 @@ test-command: <command containing {tests}>
 verification: light
 ```
 
-**A red suite gives no baseline time.** The time of a failing run is not one. Leave `timeout-ms` and
-`baseline-suite-ms` out of the file, and say in the reply that no timeout could be derived and that
-this setup must be run again once the suite is green.
+**A red suite gives no baseline time.** Leave `timeout-ms` and `baseline-suite-ms` out of the file,
+and say in the reply that no timeout could be derived and that this setup must be run again once the
+suite is green.
 
 There is no key listing test files. `audit --exercised` asks the `testing` plugin's scanner which
 changed files are tests, so the pattern list stays the one that plugin owns.

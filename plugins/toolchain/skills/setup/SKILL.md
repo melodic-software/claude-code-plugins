@@ -152,7 +152,8 @@ When `apply <ecosystem>` names one ecosystem and its inference is unambiguous, w
 command surface non-interactively. Otherwise interview, one ecosystem at a time: present each inferred
 ecosystem's drafted command surface with a recommendation; let the user accept, edit, or skip it. When
 inference is ambiguous (multiple test runners, two scripts that both run the tests, no configured
-linter), ask for the command rather than guessing, with one message for every ambiguous key. Offer any ecosystem the repo has that inference missed.
+linter), ask for the command rather than guessing, and put the questions for all of that ecosystem's
+ambiguous keys in one message. Offer any ecosystem the repo has that inference missed.
 
 ### 4. Write the files
 
