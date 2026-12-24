@@ -2,36 +2,20 @@ from __future__ import annotations
 
 import json
 import re
-import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
 
 import observer_labels
+from test_observer_extract import Row, write_jsonl
+from test_observer_extract import run as run_script
 
 SCRIPT = Path(__file__).resolve().parents[1] / "observer_labels.py"
-Row = dict[str, Any]
-
-
-def write_jsonl(path: Path, rows: list[Row]) -> Path:
-    path.write_text(
-        "".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8", newline="\n"
-    )
-    return path
 
 
 def run(*args: str) -> tuple[int, Row]:
-    result = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-        [sys.executable, str(SCRIPT), *args],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        timeout=60,
-    )
-    env: Row = json.loads(result.stdout)
-    return result.returncode, env
+    return run_script(SCRIPT, *args)
 
 
 class Case(unittest.TestCase):
