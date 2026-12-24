@@ -1,7 +1,5 @@
 # GENERATED from lib/suppression_lex.py by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
-"""Comment syntax for suppression-scan.py: a multi-language lexer, and each tool's directives."""
-
 from __future__ import annotations
 
 import functools
@@ -38,7 +36,6 @@ class Quote:
 
     @functools.cached_property
     def stops(self) -> re.Pattern[str]:
-        """What ends a run of string text: the closer, the start of embedded code or an escape."""
         stops = [f"(?P<closer>{re.escape(self.closer)})"]
         if self.code_start:
             stops.append(f"(?P<code>{self.code_start})")
@@ -87,12 +84,10 @@ class Language:
 
     @functools.cached_property
     def token_starts(self) -> re.Pattern[str]:
-        """The characters that can start a string, a comment, an escape or a regex literal."""
         return _any_of(self._token_chars())
 
     @functools.cached_property
     def nested_token_starts(self) -> re.Pattern[str]:
-        """The same characters, with those that open or close code embedded in a string."""
         return _any_of(
             self._token_chars().union(*(quote.code_marks for quote in self.quotes))
         )
@@ -447,7 +442,6 @@ def _last_heredoc_line(lines: list[str], index: int, code: str) -> int:
 
 
 def lex_lines(lines: list[str], kind: str) -> Iterator[Line]:
-    """Each line's code, with string contents blanked in place, and its comments."""
     state = LexState()
     language = LANGUAGES.get(kind)
     heredoc_end = -1
@@ -500,13 +494,6 @@ MARKDOWNLINT_RULE = r"(?!--)[\w-]+(?![\w:-])"
 
 @dataclass(frozen=True)
 class CommentMarker:
-    """A directive that heads a comment.
-
-    `literal` is lower-case text in every spelling of it. `rule_list` is None when the tool's
-    syntax cannot name a rule; `rule` picks each rule out of the text `rule_list` matched. A tool
-    with `reads_whole_comment` takes words after the directive as part of it.
-    """
-
     tool: str
     kinds: tuple[str, ...]
     literal: str
@@ -521,7 +508,6 @@ class CommentMarker:
         return re.compile(rf"{self.lead}(?:{self.directive})(?![\w-])")
 
     def split(self, text: str) -> tuple[list[str], str]:
-        """The rule ids at the start of `text`, and the text after them."""
         found = re.match(self.rule_list, text) if self.rule_list else None
         if found is None:
             return [], text

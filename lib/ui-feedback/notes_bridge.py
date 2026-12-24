@@ -1,42 +1,4 @@
-"""notes-bridge: the session-bridge app that carries in-page notes on a non-final UI. Python 3 stdlib.
-
-Usage: python notes_bridge.py --dir DATA_DIR <command>
-  ensure-running [--page NAME] [--port P] [--idle-seconds S] [--dev-origin ORIGIN]
-                             start the server on the data dir (or reuse it, unless it started
-                             from another plugin build or frames another page: then restart
-                             it); print its JSON
-  serve --port P --nonce N [--page NAME] [--idle-seconds S] [--dev-origin ORIGIN]
-                             run the server in the foreground (ensure-running spawns this)
-  apply --file F             merge the session's replies from F into replies.json, then remove F
-  import --file F            append the notes of one copy-out block in F (Copy all notes on the
-                             host page) to actions.json, every note checked against
-                             note.schema.json and all or none taken, then remove F; a note
-                             already in the log is skipped. Needs no server, and refuses while
-                             one runs on the data dir
-  stop                       stop the server and its watcher
-  lease [--release]          show (or clear) the watcher lease
-  status                     list the unhandled notes, less a withdrawn one; needs no server or
-                             watcher
-
-The framed page is `<data_dir>/<NAME>` (default page.html), a model-written page the session
-wrote. `/` serves host.html, the checked-in host page. It fetches the page at `/api/page`, with
-the mockup policy (PAGE_CSP) put first and the pin helper (proto-pin.js) appended, and frames it
-through `srcdoc` with sandbox="allow-scripts" and never allow-same-origin, so the page has an
-opaque origin, no storage, and no network. The host page alone holds the token and posts each
-note to `POST /api/note`, which takes one note that note.schema.json accepts, a sent note's new
-text to `POST /api/note/edit` and its withdrawal to `POST /api/note/withdraw`, and reads the
-run's sent notes back from `GET /api/notes` with the same token after a reload. Notes go into `actions.json`, the view app's event log, and the
-session's replies into `replies.json`, so this app reuses the view app's hub, token route, expiry and
-apply (lib/session-bridge/README.md, "The view app"). Nothing here acts on a note: the watcher
-prints it under session_bridge.DATA_NOTE and the session decides (docs/contracts/ui-feedback).
-
-With --dev-origin, the host page frames a real-stack route on the app's dev server instead: the
-origin must be exactly what `new URL(input).origin` makes of it (dev-origin.mjs, run with node),
-its host one the bridge answers on (localhost or 127.0.0.1), the frame has no sandbox attribute,
-and the host page's policy adds frame-src for that origin. ensure-running then prints the bridge
-origin on the dev origin's host, the source the dev server's frame-ancestors names
-(harness-fence.mjs), so the origin check, the frame URL and that source share one host spelling.
-"""
+"""notes-bridge: the session-bridge app that carries in-page notes on a non-final UI. Python 3 stdlib."""
 
 from __future__ import annotations
 
@@ -124,8 +86,6 @@ KNOWN = {
 
 
 def pin_helper(text, name="proto-pin.js"):
-    """A script appended to the framed page, refused when it holds `</script`, `<script` or `<!--`:
-    inside a script element any of them could end it early or hide its end from the parser."""
     low = text.lower()
     if any(s in low for s in ("</script", "<script", "<!--")):
         raise RuntimeError(f"{name} must not contain </script, <script or <!--")
@@ -142,7 +102,6 @@ NAMING = ("change", "edit", "withdraw")
 
 
 def is_note(e):
-    """Whether a log event is a note, not an event naming one."""
     return not any(k in e for k in NAMING)
 
 
@@ -151,7 +110,6 @@ def withdrawn(log):
 
 
 def pending(events, handled):
-    """The unhandled events, less a withdrawn note and the events changing it; its withdraw stays."""
     gone = withdrawn({"events": events})
     return [
         e
@@ -241,12 +199,6 @@ def problems(
     at: str = "note",
     doc: dict[str, Any] | None = None,
 ) -> list[str]:
-    """Why `value` does not fit `node` of `doc` (note.schema.json by default); empty when it fits.
-
-    The same subset note-model.mjs honors, and a keyword outside it raises. Lengths count code
-    points; a pattern is anchored ^...$ and matched whole. A $ref names #/$defs of `doc`, or of
-    another schema in SCHEMAS as <$id>#/$defs/<name>.
-    """
     doc = SCHEMA if doc is None else doc
     node = doc if node is None else node
     unknown = sorted(set(node) - KNOWN)
@@ -295,8 +247,6 @@ class NotesHub(view.ViewHub):
         return {**found, "devOrigin": self.dev_origin} if self.dev_origin else found
 
     def host_page(self):
-        """host.html and its policy. The mockup's frame gains the wildcard target its opaque origin
-        needs; a real-stack session's frame loses its sandbox and gains frame-src."""
         raw = (HERE / "host.html").read_bytes()
         if raw.count(SANDBOX) != 1:
             raise RuntimeError(f"host.html must hold {SANDBOX.decode()} exactly once")
@@ -306,7 +256,6 @@ class NotesHub(view.ViewHub):
         return raw.replace(SANDBOX, mark), f"{HOST_CSP}; frame-src {self.dev_origin}"
 
     def read_state(self):
-        """The host page's frame: whether the session listens, and each note's progress and reply."""
         try:
             log = self.read_log()
             handled, replies = self.read_replies()
@@ -343,9 +292,6 @@ class NotesHub(view.ViewHub):
             return self.commit(log, msg)
 
     def record_naming(self, msg, field, kinds, keys):
-        """An event naming sent note msg[field], one of `kinds` and not withdrawn: its `keys` are
-        replaced in the log, and the event is appended as one of its own, so the watcher wakes and
-        the session reads it as that note changed, not as a new note."""
         found = problems(msg, SCHEMA["$defs"][field], field)
         if found:
             raise ValueError(found[0])
@@ -367,23 +313,18 @@ class NotesHub(view.ViewHub):
             return self.commit(log, msg)
 
     def record_change(self, msg):
-        """A sent region note moved or resized: its anchor, rect and elements."""
         return self.record_naming(
             msg, "change", ("region",), ("anchor", "rect", "elements")
         )
 
     def record_edit(self, msg):
-        """A sent note's new text."""
         return self.record_naming(msg, "edit", (), ("text",))
 
     def record_withdraw(self, msg):
-        """A sent note taken back: the note stays in the log, and the withdraw event marks it."""
         return self.record_naming(msg, "withdraw", (), ())
 
 
 class NotesHandler(view.ViewHandler):
-    """The host page, its two assets, the framed page and the notes; session_bridge serves the rest."""
-
     hub: NotesHub
 
     def route_get(self, url, query):
@@ -441,11 +382,6 @@ def cmd_status(d, _a):
 
 
 def parse_block(text):
-    """The notes in one copy-out block the host page made, or ValueError.
-
-    The text is one ```prototype-notes fence around `{"notes": [...]}`, or that object alone.
-    Every note must pass note.schema.json, or nothing is taken.
-    """
     m = FENCE.fullmatch(text)
     try:
         block = json.loads(m[1] if m else text)
@@ -518,7 +454,6 @@ def cmd_serve(d, a):
 
 
 def other_page(s, page, dev_origin=None):
-    """Why the running server `s` frames another page or dev origin, or None when it frames these."""
     ping = bridge.ping(s["port"]) or {}
     served, origin = ping.get("page"), ping.get("devOrigin")
     if served != page:
@@ -529,7 +464,6 @@ def other_page(s, page, dev_origin=None):
 
 
 def bridge_origin(port, dev_origin=None):
-    """The origin the person opens: on the dev origin's host when one is given, else 127.0.0.1."""
     host = urlsplit(dev_origin).hostname if dev_origin else BRIDGE_HOSTS[0]
     return f"http://{host}:{int(port)}"
 
@@ -554,12 +488,11 @@ def page_name(value):
 
 
 def dev_origin(value):
-    """`value` when `new URL(value).origin` is `value` (dev-origin.mjs decides); refused otherwise."""
     node = shutil.which("node")
     if not node:
         raise argparse.ArgumentTypeError("needs node on PATH to check the origin")
     try:
-        done = subprocess.run(  # noqa: S603  # invokes resolved node on bundled dev-origin.mjs
+        done = subprocess.run(  # noqa: S603  # false-positive: argument list, no shell; invokes resolved node on bundled dev-origin.mjs
             [node, str(HERE / "dev-origin.mjs"), value],
             capture_output=True,
             text=True,

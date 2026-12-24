@@ -17,7 +17,7 @@ fi
 
 hook::ansi_c_decode_to() {
   local __hu_acd_b="${2//%/%%}"
-  # shellcheck disable=SC2059  # the body IS the format — that is how ANSI-C escapes decode; %-escaped above so it cannot inject a specifier
+  # shellcheck disable=SC2059 # false-positive: the body IS the format — that is how ANSI-C escapes decode; %-escaped above so it cannot inject a specifier
   printf -v "$1" -- "$__hu_acd_b" 2>/dev/null || printf -v "$1" '%s' ""
 }
 
@@ -119,7 +119,7 @@ hook::bash_binding() {
   __hb_out=${__hb_out//$'\r'/}
   [[ -n "$__hb_out" ]] || return 1
   mapfile -t HOOK_BIND_VALUES <<<"$__hb_out"
-  # shellcheck disable=SC2034  # read by the guards that source this file
+  # shellcheck disable=SC2034 # false-positive: read by the guards that source this file
   HOOK_BIND_KIND=${HOOK_BIND_VALUES[0]}
   HOOK_BIND_VALUES=("${HOOK_BIND_VALUES[@]:1}")
   ((${#HOOK_BIND_VALUES[@]} > 0))
@@ -251,7 +251,6 @@ HOOK_BPS_BACKQUOTES=0
 HOOK_BPS_MEMO=0
 HOOK_BPS_MEMO_KEY=()
 HOOK_BPS_MEMO_VAL=()
-# shellcheck disable=SC2030,SC2031  # pipefail belongs to this subshell
 hook::_bps_shfmt_to() {
   local __hu_bs_out __hu_bs_st __hu_bs_i __hu_bs_t0 __hu_bs_s0 __hu_bs_ms=unknown __hu_bs_rr __hu_bs_left __hu_bs_sh
   HOOK_BPS_FAIL=""
@@ -348,7 +347,6 @@ hook::_bps_budget_left() {
   printf -v "$1" '%d.%03d' $((__hu_bl_ms / 1000)) $((__hu_bl_ms % 1000))
 }
 
-# Appends the usual cause of shfmt error $2 for command $1; returns 1 when it knows none.
 # shellcheck disable=SC2016  # the backticks are shfmt's own message text, not substitutions
 hook::_bps_syntax_hint() {
   local LC_ALL=C __hu_sh_l __hu_sh_c __hu_sh_i __hu_sh_n __hu_sh_pre __hu_sh_cmd=''
@@ -417,7 +415,6 @@ hook::_bps_install_note() {
   return 0
 }
 
-# shellcheck disable=SC2154  # __hu_bcmd and __hu_bspan are hook::bash_parse_segments_shfmt's
 hook::_bps_refuse() {
   ((${HOOK_BPS_FAIL_OPEN:-0})) && exit 0
   local __hu_br_m="BLOCKED: the guard reads a command through shfmt and got no parse (${HOOK_BPS_FAIL:-no reason recorded}), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."
@@ -445,7 +442,6 @@ hook::_bps_refuse() {
   exit 2
 }
 
-# shellcheck disable=SC2154  # __hu_bt, __hu_bi and __hu_bcmd are hook::_bps_tree_decode's
 hook::_bps_tree_word() {
   local __hu_bn __hu_bv __hu_btag __hu_bansi
   __hu_bq=${__hu_bt[__hu_bi++]}
@@ -465,7 +461,6 @@ hook::_bps_tree_word() {
   done
 }
 
-# shellcheck disable=SC2154,SC2034  # the __hu_b* names are hook::bash_parse_segments_shfmt's
 hook::_bps_tree_decode() {
   local __hu_bi=0 __hu_bo __hu_bq __hu_bw __hu_bk __hu_bn=${#__hu_bt[@]} __hu_br __hu_bj __hu_bs __hu_bl __hu_bd __hu_be __hu_bc __hu_bp __hu_bps __hu_bnl __hu_bstrip __hu_bquoted __hu_bsub __hu_bempty __hu_bfirst __hu_bwin
   local __hu_bcn=${#__hu_bcmd}
@@ -612,7 +607,6 @@ hook::_bps_tree_decode() {
   done
 }
 
-# shellcheck disable=SC2154  # __hu_bsoft is hook::bash_parse_segments_shfmt's
 hook::_bps_give_up() {
   ((__hu_bsoft)) && return 1
   hook::_bps_refuse
@@ -653,7 +647,7 @@ hook::_bps_hd_check() {
   hook::_bps_give_up
 }
 
-# shellcheck disable=SC2034  # HOOK_SEG_* are read by the callback's caller
+# shellcheck disable=SC2034 # false-positive: HOOK_SEG_* are read by the callback's caller
 hook::bash_parse_segments_shfmt() {
   local __hu_bcmd=$1 __hu_bcb=$2 __hu_bsoft=${3:-0} __hu_bspan=${4:-} __hu_bout=""
   local __hu_sp="" __hu_bsshift=0 __hu_bext=0
@@ -714,8 +708,6 @@ hook::bash_parse_segments_shfmt() {
     hook::bash_parse_segments_shfmt "$__hu_x" "$__hu_bcb" "$__hu_bsoft" "$__hu_hl" || return 1
     hook::_bps_hd_check "$__hu_hm" || return 1
   done
-  # Set last: a callback's own parse would overwrite it.
-  # shellcheck disable=SC2034  # result global is consumed by the sourcing guard
   HOOK_HEREDOC_BODIES=(${__hu_hb[@]+"${__hu_hb[@]}"})
   return 0
 }

@@ -1,19 +1,3 @@
-"""Frame templates: one storyboard moment -> one self-contained HTML page.
-
-TEMPLATES: the template names a storyboard moment may use.
-page(moment, options: PageOptions) -> html
-  Every string from the storyboard is HTML-escaped; class names come only from fixed sets, never from data.
-  size: (width, height) in CSS pixels; band: the bottom share of the height kept free for burned captions.
-  Both are injected after the stylesheet, so they win over its own size and bottom padding.
-  stylesheet: CSS text replacing the bundled frames.css (config `frame_stylesheet`).
-  base_dir: where a screenshot moment's image path resolves; the image is inlined as a data URI.
-  part: (j, m) when the moment's list is split over m frames and this is frame j; the header says so.
-entries(moment) -> how many list entries a moment may split across frames (0 for a template that never splits).
-subset(moment, start, stop) -> the moment showing only entries [start, stop) of that list.
-frame_text(moment, board_title, chapter_title) -> every string a frame shows, for the scan.
-Standard library only.
-"""
-
 import base64
 import html
 from dataclasses import dataclass
@@ -124,7 +108,6 @@ def _also_changed(d):
 
 
 def inside(base_dir, rel):
-    """base_dir / rel with symlinks resolved; ValueError when it lands outside base_dir."""
     base = Path(base_dir or ".").resolve()
     path = (base / str(rel)).resolve()
     if not path.is_relative_to(base):
@@ -164,7 +147,6 @@ def entries(moment):
 
 
 def subset(moment, start, stop):
-    """A code hunk's note closes the hunk, so it shows only on the frame holding the last line."""
     d = dict(moment.get("data") or {})
     key = PAGED[moment["template"]]
     total = len(d[key])
@@ -205,8 +187,6 @@ def page(moment: Any, options: PageOptions) -> str:
 
 
 def frame_text(moment, board_title, chapter_title):
-    """Every string a frame can show (for media_scan), without markup; a screenshot's text is its sidecar's. Keys
-    are included: a mistyped field renders through str(), keys and all."""
     out = [board_title, chapter_title]
 
     paths = ("image", "sidecar") if moment.get("template") == "screenshot" else ()

@@ -1,7 +1,6 @@
 # GENERATED from lib/hook-registration-check.sh by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
 # shellcheck shell=bash
-# shellcheck disable=SC2154  # the calling plugin script sets every HR_* variable
 hook_registration_check() {
   local hook hooks script_arg node_path out failed=0
   if [[ $# -gt 0 ]]; then

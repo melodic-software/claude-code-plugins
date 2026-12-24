@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034 # TBG_* results are read by the sourcing script
+# shellcheck disable=SC2034 # false-positive: TBG_* results are read by the sourcing script
 unset CDPATH
 
 tbg_has_name() { [[ "$2" == "$1" || "$2" == "$1"-* ]]; }

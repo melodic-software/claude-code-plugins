@@ -1,7 +1,7 @@
 # GENERATED from lib/fetch-docs-generic.sh by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
 # shellcheck shell=bash
-# shellcheck disable=SC2154,SC2034,SC2153  # fetch-docs.sh sources this file; it sets these globals and reads the G_ results
+# shellcheck disable=SC2154,SC2034,SC2153 # false-positive: fetch-docs.sh sources this file; it sets these globals and reads the G_ results
 generic_slug() {
   local LC_ALL=C s
   url_parts "$1" || return 1

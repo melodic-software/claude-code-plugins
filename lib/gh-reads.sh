@@ -2,9 +2,7 @@
 # A 304 replay costs no rate limit:
 # https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests-if-appropriate
 
-# Plugin copies of different ages share <state_dir>/cooldown-<pool>[-<host>][-<token key>], one line "<until epoch> <tag>" (GHX_SE_PASS=1 passes a tag ending in _server-error), with one file per pool so a search limit never stops core reads. Keep the epoch first: a copy that cannot parse the line refuses that pool's calls (exit 75) until the file is cooldown_cap_s old, while fields after the tag are ignored.
-# The rule, which gh-reads.test.sh runs: https://github.com/melodic-software/claude-code-plugins/blob/main/.github/actions/log-api-budget/rate-guard.vectors.json
-# shellcheck disable=SC2292 # [ ] on purpose: sh and bash 3 must parse this line to reach the plain-gh fallback
+# shellcheck disable=SC2292 # false-positive: [ ] on purpose: sh and bash 3 must parse this line to reach the plain-gh fallback
 [ "${BASH_VERSINFO:-0}" -ge 4 ] 2>/dev/null || { case ${1:-} in --gate | --record | --config) exit 0 ;; --budget) echo 'remaining=unknown (bash older than 4)' && exit 0 ;; *) exec "${GHX_BIN:-gh}" "$@" ;; esac }
 set -u
 
@@ -153,7 +151,7 @@ decide() {
   fi
   [[ -n $ef && -s $ef ]] && words "$ef"
   ((sig)) || msg=0 sec=0
-  # shellcheck disable=SC2034 # low is the vectors' headroom flag; gh-reads.test.sh reads it
+  # shellcheck disable=SC2034 # false-positive: low is the vectors' headroom flag; gh-reads.test.sh reads it
   [[ -n $limit && -n $remaining ]] && ((limit > 0 && remaining * 10 < limit)) && low=1
   [[ $remaining == 0 || -n $ra ]] || ((msg || gql || too)) || return 0
   latched=1
@@ -530,7 +528,7 @@ if [[ -z $(find "$st/.upkeep" -mmin -60 2>/dev/null) ]]; then
     kb=$(du -sk "$cache" 2>/dev/null | cut -f1)
     if ((${kb:-0} > cv[etag_max_mib] * 1024)); then
       n=$(find "$cache" -type f | wc -l)
-      # shellcheck disable=SC2012 # entry names are hex digests; ls -tr is the portable oldest-first listing
+      # shellcheck disable=SC2012 # false-positive: entry names are hex digests; ls -tr is the portable oldest-first listing
       (cd "$cache" && ls -1tr | head -n "$((n / 2))" | xargs rm -f --)
     fi
   fi

@@ -12,7 +12,7 @@ DC_STORE_VERSION=2
 
 DC_CONFIG_KEYS=(cache_dir ttl_seconds whole_page_bytes escalate_section_percent escalate_bytes size_cap_bytes prune_grace_seconds max_page_bytes cache_enabled renderer max_notes_per_key)
 DC_CONFIG_ENVS=(DOCS_CACHE_DIR DOCS_CACHE_TTL_SECONDS DOCS_CACHE_WHOLE_PAGE_BYTES DOCS_CACHE_ESCALATE_SECTION_PERCENT DOCS_CACHE_ESCALATE_BYTES DOCS_CACHE_SIZE_CAP_BYTES DOCS_CACHE_PRUNE_GRACE_SECONDS DOCS_CACHE_MAX_PAGE_BYTES DOCS_CACHE_ENABLED DOCS_CACHE_RENDERER DOCS_CACHE_MAX_NOTES_PER_KEY)
-# shellcheck disable=SC2034 # read by name (dc_config_print) and by fetch-docs.sh
+# shellcheck disable=SC2034 # false-positive: read by name (dc_config_print) and by fetch-docs.sh
 {
   DC_CFG_cache_dir="" DC_CFG_ttl_seconds=86400 DC_CFG_whole_page_bytes=51200 DC_CFG_escalate_section_percent=25
   DC_CFG_escalate_bytes=61440 DC_CFG_size_cap_bytes=209715200 DC_CFG_prune_grace_seconds=300
@@ -140,7 +140,7 @@ dc_utc() {
   m=$((mp < 10 ? mp + 3 : mp - 9))
   y=$((yoe + era * 400 + (m <= 2)))
   s=$((s % 86400))
-  # shellcheck disable=SC2059 # fmt is one of the two literal formats above
+  # shellcheck disable=SC2059 # false-positive: fmt is one of the two literal formats above
   printf -v "$1" "$fmt" "$y" "$m" "$d" $((s / 3600)) $((s % 3600 / 60)) $((s % 60))
 }
 
@@ -233,7 +233,7 @@ dc_entry_ok() {
      | join("\u001f")' "$1/meta.json" 2>/dev/null)"
   rec="${rec%$'\r'}"
   [[ -n "$rec" ]] || return 1
-  # shellcheck disable=SC2034 # read by fetch-docs.sh, which sources this file
+  # shellcheck disable=SC2034 # false-positive: read by fetch-docs.sh, which sources this file
   IFS=$'\x1f' read -r DC_RETRIEVED DC_CTYPE DC_FORMAT DC_TITLE DC_URL <<<"$rec"
 }
 
@@ -266,7 +266,6 @@ dc_write_pointer() {
     rm -f "$ptmp"
     return 1
   fi
-  # shellcheck disable=SC2034 # read by fetch-docs.sh, which sources this file
   DC_VALIDATED_EPOCH="$DC_NOW" DC_VALIDATED="$DC_NOW_ISO"
 }
 
@@ -303,16 +302,12 @@ dc_lookup() {
     epoch="" iso="" rest="" sdate=""
   fi
   [[ "$sha" =~ ^[0-9a-f]{64}$ ]] || return 1
-  # shellcheck disable=SC2034 # DC_REF is read by fetch-docs.sh, which sources this file
   DC_KEY="$key" DC_ENTRY="$DC_DIR/entries/${key:0:16}-${sha:0:16}" DC_REF="$key-$sha"
   dc_entry_ok "$DC_ENTRY" "$key" "$sha" || return 1
-  # shellcheck disable=SC2034 # DC_SERVER_DATE is read by fetch-docs.sh
   DC_VALIDATED_EPOCH="$epoch" DC_VALIDATED="$iso" DC_SERVER_DATE="$sdate"
-  # shellcheck disable=SC2034 # read by fetch-docs.sh, which sources this file
+  # shellcheck disable=SC2034 # false-positive: read by fetch-docs.sh, which sources this file
   [[ -z "$rest" ]] || IFS=$'\x1f' read -r DC_ACCEPT DC_REQ_URL DC_ETAG DC_LM <<<"$rest"
-  # shellcheck disable=SC2034 # read by fetch-docs.sh, which sources this file
   DC_QUARANTINED=0
-  # shellcheck disable=SC2034
   [[ ! -f "$DC_DIR/keys/${key:0:16}.quarantine" ]] || DC_QUARANTINED=1
   dc_touch "$key"
 }

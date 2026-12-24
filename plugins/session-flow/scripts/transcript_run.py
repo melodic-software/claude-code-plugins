@@ -1,113 +1,5 @@
 # GENERATED from lib/transcript_run.py by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
-"""Read one transcript source in a child process, on this host or on another one through its via.
-
-The remote-run protocol. The caller starts `via + [shlex.join(["python3", "-I", "-c", LOADER])]`,
-or `[sys.executable, "-I", "-c", LOADER]` for an empty via, from the filesystem root, and writes to its
-stdin:
-
-1. one line holding the byte length of a JSON header `{"protocol", "entries", "args"}`, then the
-   header; `entries` is the manifest, a list of `[name, kind, size]`;
-2. each entry's bytes in manifest order: `module` entries are this module's siblings, loaded one by
-   one as `types.ModuleType`s in `sys.modules`; `data` entries are the gitleaks rules and the
-   `state-key.sh` text, held in memory and never written;
-3. JSON lines of what the caller already holds, `{"project", "session_id", "fingerprint", "policy"}`,
-   each at most `MAX_FINGERPRINT_LINE` bytes; `project`, here and on every message, is always
-   `session_record.project_segment` of the project directory (`p-<12 hex>`), so no project
-   directory name leaves the reading host, and the policy is `session_record.stored_policy` of the stored record, so a
-   session is skipped only under `session_record.is_unchanged`.
-
-The modules and fingerprints go over stdin, not in the command: a bundle in argv hits ARG_MAX and
-remote-shell quoting, and fingerprints in the script text need escaping and stop stdin from streaming.
-
-The header's `args` hold `config_dir`, the record policy (`collector_digest`, `excerpt_chars`,
-`excerpt_words`; an unset excerpt limit is 0), `force` (re-read every session, still listing what is gone),
-`since` and `cutoff` (epoch seconds: a transcript modified before `since` is passed over, one before `cutoff`
-or ending before it is counted `skipped_expired`; with `retention_floor` set the child moves `cutoff` back to
-its own `cleanupPeriodDays`), `sessions` (only these ids), `history`, `v1` (an old store to carry over,
-below), `list_only` (list and carry over, read no transcript), and the lock and limit settings.
-
-The child reads all of stdin before it takes the host lock, so a stalled caller holds no lock. It writes JSON
-lines to stdout, each discriminated by `kind`: first `{"kind": "hello", "protocol": 1, ...}` carrying the
-`HELLO_FIELDS` the host reports about itself and `mounted_platform` (`session_record.mounted_platform`:
-`windows` when a WSL reader finds the configuration directory under its automount root), then `listing`,
-`carried_over`, `record`, `history_prompt`, `diag` and `gap` lines, and last a `diag` line whose `event` is
-`end`. Before it reads any transcript the child lists them all and sends one `listing` line: `gone`, the held
-`[project, session_id]` pairs whose transcript is no longer there, and `unlisted`, the projects whose
-directory could not be listed (each also an `unreadable` gap; no held session in one is named gone). With `v1`
-(`{"store", "schema", "own"}`: an old store's sessions directory on the reading host and its record schema)
-the child then reads that store, without writing to it, sends each old record the caller must keep as a
-`carried_over` line shaped like a `record` line, and accounts for every file in one `v1` line: the `V1_TALLY`
-counts, `rebuild_keys` and the `entries` it accounted for (`v1_entries`; `_carry_over` holds the rule); a
-store that is not the caller's own adds a `diag` `info` line, `V1_PENDING`. With `history` set and every
-project listed it then sends a `history_prompt` for each `history.jsonl` prompt whose session has no
-transcript (`session_record.history_prompts`). Nothing is written on the reading host. A session the child
-cannot read becomes an `unreadable` gap naming only the exception type.
-
-Once it holds the lock the child enforces its limits through `apply_limits` (the `limits` arg, a
-`transcript_sources.HostLimits` as a dict) and reports them in a `diag` line whose `event` is
-`limits`. It checks its resident memory and its own elapsed time at the start of each file and
-every `check_every_records` records; past the ceiling, or past `read_timeout_s` since it started,
-it stops with a `partial` gap, keeping the records it already sent, and releases its locks, so a
-remote reader whose caller is gone still lets go of its host. Where `signal.alarm` exists the
-kernel also ends it `HARD_DEADLINE_GRACE_S` after that limit. Where the Unix backstop
-(`RLIMIT_AS`) refuses an allocation the child exits `BACKSTOP_EXIT`, which the caller records as a
-`backstop_kill` gap, as it does a child ended by a signal.
-
-Public interface:
-
-- `run(sources, consumer, limits=None, *, store_dir, retry_argv, retention_days, lock_name, ...) -> RunResult` reads each
-  source of a `transcript_sources.Sources` in turn, one child at a time, under
-  `sources.limits_for(host)` unless `limits` overrides them, calling `consumer(entry, message)`
-  for each `hello`, `listing`, `carried_over`, `record` and `history_prompt` message, the hello first. Every gap carries the `retry_argv` that re-collects exactly its
-  source: `retry_argv + [RETRY_SOURCE_FLAG, name]` for an `ingest` run, `retry_argv` itself for a
-  `lookup` (the same skill invocation, verbatim); `only` limits a run to the named sources, and
-  `source_options(entry)` adds per-source args. A read
-  past `read_timeout_s` is killed, with its process group, and becomes a `partial` gap, or
-  `unreachable` when it never said hello; one past `slow_read_s` adds a warning. The run writes one
-  `DIAGNOSTICS_SCHEMA` record to `<store_dir>/diagnostics/<run-date>-<run-id>.json` and prunes
-  records there older than `retention_days`, the store's own retention (0 keeps every record),
-  and staging files a crashed write left behind; a `lookup` with no gap writes nothing. A source's
-  ceiling is the highest `peak_rss` the retained records hold for it, times `peak_headroom`, when
-  that is below the configured one. Each source's diagnostics carry its `info` lines, its `v1`
-  tally and the `cleanup_period_days` its records are judged by, with the basis.
-- `last_cleanup_days(diagnostics_dir) -> dict[str, int]` is each source's `cleanupPeriodDays` as its
-  reader last reported it in the retained diagnostics.
-- `host_locks(data_dir, lock_name=LOCK_NAME, *, wait_s=0) -> list[HostLock] | HostLock` takes, in
-  the caller, the two locks a local read takes (the socket alone when `data_dir` is None), retrying
-  a busy one until `wait_s` has passed; the refused one when another reader holds either.
-  `run`'s `lock_name` names the per-host lock its readers take, `LOCK_NAME` by default, and is its
-  one way in: `options` or `source_options` naming it raise `ValueError`. Readers that share a
-  name never read at once. `checked_lock_name(value)` returns a name `LOCK_NAME_RE` allows, short
-  enough for the socket path, else raises `ValueError`; `lock_refusal(lock, *, waited_s=0)` is the
-  gap kind, detail and holder PID a refused lock means.
-- `apply_limits(platform, limits, *, prior_peak=None) -> AppliedLimits` enforces in this process
-  each limit `ENFORCEMENT` lists for `platform` and declares the rest missing, with the reason.
-- `read_remote(entry, *, fingerprints=(), options=None, data_dir=None, timeout_s=None,
-  on_message=None) -> RemoteRead` runs the child for one
-  `transcript_sources.SourceEntry` (a local read that is not `capped` needs `data_dir`, the
-  caller's own, for its lock) and parses its stdout as data: a line that is not a JSON object
-  of a known `kind`, a line over `MAX_MESSAGE_BYTES`, a hello of another protocol, or a stream
-  without its `end` line becomes a `protocol` gap, and a child that never said hello an
-  `unreachable` one. Records read before the fault are kept, in `records` or through `on_message`, which receives
-  each `DATA_KINDS` message as it arrives.
-  The child's stderr is discarded, so no gap carries host text.
-- `command(via)` is the argv that starts the child; `manifest(args)` the stdin bytes before the
-  fingerprints.
-- `remote_main(header, data, stream)` is the child's entry point, called by `LOADER`.
-- `local_lock(name=LOCK_NAME, platform=sys.platform) -> HostLock` is the per-host reader lock,
-  per user (the uid is part of the socket name), and `missing` off Linux. The holder accepts and
-  closes each probe, and a probe waits at most `PROBE_TIMEOUT_S`, so a waiting reader never hangs.
-- `data_dir_lock(path) -> HostLock` is the second lock a local (empty-via) read takes: `flock` on a
-  file in the caller's data dir, which readers in other network namespaces share where the abstract
-  socket is invisible. A file that cannot be created or locked for a permission or read-only reason
-  is a `sandboxed` gap. A local read whose locks another reader holds retries them until the
-  limits' `lock_timeout_s` has passed, then reports a `lock_timeout` gap (`busy` when that wait is
-  0). A remote read takes the socket only, writes nothing, and reports `busy` at once.
-
-Callers put this directory on `sys.path` and `import transcript_run`. Stdlib only; Python 3.10+.
-"""
-
 from __future__ import annotations
 
 import json
@@ -304,7 +196,6 @@ def _read_bytes_or_none(path: Path) -> bytes | None:
 
 
 def manifest(args: dict) -> bytes:
-    """The header and entry bytes; a data file this copy cannot read is left out, and the child fails closed."""
     here = Path(__file__).resolve().parent
     entries: list[tuple[str, str, bytes]] = [
         (name, "module", (here / f"{name}.py").read_bytes()) for name in MODULES
@@ -361,7 +252,7 @@ def read_remote(
     payload += b"".join(json.dumps(fp).encode("utf-8") + b"\n" for fp in fingerprints)
     result = RemoteRead()
     try:
-        child = subprocess.Popen(  # noqa: S603  # runs configured local or remote transcript reader command
+        child = subprocess.Popen(  # noqa: S603  # false-positive: argument list, no shell; runs configured local or remote transcript reader command
             command(entry.via),
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
@@ -424,7 +315,6 @@ def _remaining(deadline: float | None) -> float | None:
 def _read_stream(
     entry: SourceEntry, stdout, result: RemoteRead, on_message, outcome: dict
 ) -> None:
-    """Parse on a thread of its own, so only the caller's thread waits on and kills the child."""
     try:
         fault = _parse(entry, stdout, result, on_message)
     except BaseException as exc:
@@ -435,7 +325,6 @@ def _read_stream(
 
 
 def _kill(child: subprocess.Popen) -> None:
-    """Kill the child's process group, so what a via started (a shell's own children) dies with it."""
     if os.name == "posix":
         try:
             os.killpg(child.pid, signal.SIGKILL)
@@ -607,7 +496,6 @@ def _parse(
     result: RemoteRead,
     on_message: Callable[[dict], None] | None,
 ) -> str | None:
-    """Fill `result` from the child's stdout; the fault that stopped the read, else None."""
     while frame := stdout.readline(MAX_MESSAGE_BYTES + 1):
         if len(frame) > MAX_MESSAGE_BYTES:
             return f"a line over {MAX_MESSAGE_BYTES} bytes"
@@ -633,7 +521,7 @@ def cc_version() -> str | None:
     if exe is None:
         return None
     try:
-        done = subprocess.run(  # noqa: S603  # resolved claude binary queried for --version
+        done = subprocess.run(  # noqa: S603  # false-positive: argument list, no shell; resolved claude binary queried for --version
             [exe, "--version"],
             stdin=subprocess.DEVNULL,
             capture_output=True,
@@ -647,7 +535,6 @@ def cc_version() -> str | None:
 
 
 def cleanup_period_days(config_dir: Path) -> int | None:
-    """The configured `cleanupPeriodDays`, the default when unset, None when settings.json cannot be read."""
     try:
         settings = json.loads(
             (config_dir / "settings.json").read_text(encoding="utf-8")
@@ -667,7 +554,6 @@ def cleanup_period_days(config_dir: Path) -> int | None:
 
 
 def _known(stream) -> tuple[dict[tuple[str, str], tuple[dict, dict]], str | None]:
-    """What the caller holds, keyed by (project, session_id); the fault that stopped the read, else None."""
     known: dict[tuple[str, str], tuple[dict, dict]] = {}
     while raw := stream.readline(MAX_FINGERPRINT_LINE + 1):
         if len(raw) > MAX_FINGERPRINT_LINE:
@@ -760,7 +646,6 @@ def remote_main(header: dict, data: dict[str, bytes], stream) -> None:
 
 
 def _take_locks(args: dict, wait_s: float) -> list[HostLock] | HostLock:
-    """Every lock this read needs, or the refused one; a busy lock is retried until `wait_s` has passed."""
     takes = [
         lambda: local_lock(
             str(args.get("lock_name") or LOCK_NAME),
@@ -944,8 +829,6 @@ def run(
 
 
 def cleanup_days(read: RemoteRead, last_cleanup: int | None) -> tuple[int, str]:
-    """A source's `cleanupPeriodDays` and its basis: its reader's hello, else `last_cleanup` (its latest in
-    the retained diagnostics), else `DEFAULT_CLEANUP_DAYS`."""
     reported = (read.hello or {}).get("cleanup_period_days")
     if _is_days(reported):
         return reported, "hello"
@@ -961,13 +844,6 @@ def _source_diag(
     gap_count: int,
     last_cleanup: int | None,
 ) -> dict:
-    """One source's diagnostics; the reader's own figures are data from that host, kept as sent.
-
-    `reported` is the reader's own hello, `provenance` what its records are stamped with, and
-    `drift.platform_mismatch` is 1 when that stamped platform is not the source's declared one.
-    `cleanup_period_days` is the hello's, else `last_cleanup` (the source's latest reported value in
-    the retained diagnostics), else `DEFAULT_CLEANUP_DAYS`, with `cleanup_period_days_basis` naming which.
-    """
     end = read.end or {}
     cleanup, basis = cleanup_days(read, last_cleanup)
     limits = next((d for d in read.diags if d.get("event") == "limits"), {})
@@ -1017,7 +893,6 @@ def _is_count(value: object) -> TypeGuard[int]:
 
 
 def _prior_sources(diagnostics_dir: Path) -> Iterable[tuple[str, dict]]:
-    """(started_at, source) for each named source entry of each retained diagnostics record."""
     for _path, record in read_diagnostics(diagnostics_dir):
         sources = record.get("sources")
         for source in sources if isinstance(sources, list) else ():
@@ -1026,7 +901,6 @@ def _prior_sources(diagnostics_dir: Path) -> Iterable[tuple[str, dict]]:
 
 
 def _prior_peaks(diagnostics_dir: Path) -> dict[str, int]:
-    """The highest `peak_rss` each source reached in the retained diagnostics records."""
     peaks: dict[str, int] = {}
     for _started, source in _prior_sources(diagnostics_dir):
         name, peak = source["name"], source.get("peak_rss")
@@ -1036,7 +910,6 @@ def _prior_peaks(diagnostics_dir: Path) -> dict[str, int]:
 
 
 def last_cleanup_days(diagnostics_dir: str | Path) -> dict[str, int]:
-    """Each source's `cleanupPeriodDays` as its own reader last reported it in the retained diagnostics records."""
     latest: dict[str, tuple[str, int]] = {}
     for started, source in _prior_sources(Path(diagnostics_dir)):
         reported = source.get("reported")
@@ -1051,6 +924,5 @@ def last_cleanup_days(diagnostics_dir: str | Path) -> dict[str, int]:
 def host_locks(
     data_dir: str | Path | None, lock_name: str = LOCK_NAME, *, wait_s: float = 0
 ) -> list[HostLock] | HostLock:
-    """The locks a local read takes, held by the caller itself; the refused one when another reader holds either."""
     data_lock = None if data_dir is None else str(Path(data_dir) / DATA_LOCK_FILE)
     return _take_locks({"data_lock": data_lock, "lock_name": lock_name}, wait_s)

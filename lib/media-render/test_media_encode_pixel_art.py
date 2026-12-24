@@ -1,5 +1,3 @@
-"""The pixel-art-webm profile: pixel-art's capture.py loops a scene's WAV under its recorded WebM."""
-
 import os
 import shutil
 import subprocess

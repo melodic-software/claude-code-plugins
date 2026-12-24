@@ -1,12 +1,3 @@
-"""An HTTPS host for tests that answers every request with a 302 to another host.
-
-Usage: redirect.py CERT KEY PORT_FILE TARGET_HOST_PORT
-
-Binds 127.0.0.1 on a free port, writes the port to PORT_FILE once listening, and redirects each
-request to https://TARGET_HOST_PORT with the same path, as a renamed or moved repository's host
-does. Each request is logged to stderr with whether it carried an Authorization header.
-"""
-
 import http.server
 import ssl
 import sys
@@ -32,8 +23,8 @@ def main():
             self.send_header("Content-Length", "0")
             self.end_headers()
 
-        do_GET = redirect  # noqa: N815  # BaseHTTPRequestHandler dispatch name
-        do_POST = redirect  # noqa: N815  # BaseHTTPRequestHandler dispatch name
+        do_GET = redirect  # noqa: N815  # outside-limit: http.server calls do_<METHOD>, https://docs.python.org/3/library/http.server.html
+        do_POST = redirect  # noqa: N815  # outside-limit: http.server calls do_<METHOD>, https://docs.python.org/3/library/http.server.html
 
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)

@@ -1,5 +1,3 @@
-"""Tests for the undecodable-name outcomes of lib/claude_projects.py."""
-
 from __future__ import annotations
 
 import sys

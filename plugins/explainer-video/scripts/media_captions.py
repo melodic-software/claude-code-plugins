@@ -1,11 +1,5 @@
 # GENERATED from lib/media-render/media_captions.py by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
-"""Captions from narrate.py's words.json: cues, their checks, and SRT and ASS text. Standard library only.
-
-Cues follow narration paragraphs (beats): each beat's sentences split into the fewest balanced runs of at most
-max_words words. The caller passes the limits (max_words, min_seconds, seconds_per_word) from its own config.
-"""
-
 import math
 
 SENTENCE_END = set(".!?…")
@@ -25,7 +19,6 @@ def _sentences(run):
 
 
 def _balanced(sentence, limit):
-    """The fewest runs of at most limit words, their lengths as even as possible, so no run is a short orphan."""
     k = math.ceil(len(sentence) / limit)
     size, extra = divmod(len(sentence), k)
     runs, at = [], 0
@@ -37,15 +30,10 @@ def _balanced(sentence, limit):
 
 
 def cue_runs(words, max_words):
-    """One beat's words split into caption runs: each sentence into the fewest balanced runs of at most max_words."""
     return [r for s in _sentences(words) for r in _balanced(s, max_words)]
 
 
 def captions(record, beats, max_words, min_seconds, seconds_per_word):
-    """[(start, end, text)] for record {'words', 'duration'} and beats [(first word, word count)]. A run whose time
-    before the next run starts is under min_seconds joins a neighbor in its beat when the two fit in max_words. Each
-    cue then stays up for min_seconds and seconds_per_word a word, as far as the next cue's start (the narration's
-    end for the last) allows."""
     words = record["words"]
     beat_runs = [
         cue_runs(words[first : first + count], max_words) for first, count in beats
@@ -84,8 +72,6 @@ def captions(record, beats, max_words, min_seconds, seconds_per_word):
 
 
 def caption_findings(cues, min_seconds, seconds_per_word):
-    """(defects, flags): a cue shorter than min_seconds is a defect; one under seconds_per_word a word is flagged,
-    since narration spoken faster than that cannot be captioned slower."""
     defects, flags = [], []
     for i, (a, b, text) in enumerate(cues, 1):
         n = len(text.split())
@@ -114,14 +100,10 @@ def srt(cues):
 
 
 def _ass_text(text):
-    """Braces open override blocks and a backslash starts a tag: escape the braces, and keep a backslash literal by
-    a word joiner after it."""
     return text.replace("\\", "\\\u2060").replace("{", "\\{").replace("}", "\\}")
 
 
 def ass(cues, width, height, band, font="DejaVu Sans"):
-    """ASS script for burning: white text with a dark box, bottom center, raised above a player's control bar.
-    band: the bottom share of the height kept free of content; the font is sized so a two-line cue's box fits it."""
     if band <= MARGIN_V:
         raise ValueError(
             f"caption band {band} leaves no room above the {MARGIN_V} control-bar margin"

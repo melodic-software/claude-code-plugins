@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154,SC2034,SC2153  # fetch-docs.sh sources this file; it sets these globals and reads the G_ results
+# shellcheck disable=SC2154,SC2034,SC2153 # false-positive: fetch-docs.sh sources this file; it sets these globals and reads the G_ results
 generic_slug() {
   local LC_ALL=C s
   url_parts "$1" || return 1

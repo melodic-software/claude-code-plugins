@@ -3,7 +3,7 @@
 # edit the canonical source, then rerun the script.
 # shellcheck shell=bash
 
-# shellcheck disable=SC2086,SC2292 # POSIX sh until bash runs it: PATH and the skip list split unquoted, no [[ ]]
+# shellcheck disable=SC2292 # false-positive: POSIX sh until bash runs it: PATH and the skip list split unquoted, no [[ ]]
 {
   checks_as=""
   checks_bash=""
@@ -358,7 +358,7 @@ checks_changed_names() {
   return "$rc"
 }
 
-# shellcheck disable=SC2120 # checks that judge a file's name or location pass --include-exact-renames
+# shellcheck disable=SC2120 # false-positive: checks that judge a file's name or location pass --include-exact-renames
 checks_files() {
   checks_merge_own_files "$@" && return 0
   checks_changed_names "$@"

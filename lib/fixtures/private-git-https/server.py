@@ -1,12 +1,3 @@
-"""A private git remote over HTTPS for tests: Basic auth in front of git http-backend.
-
-Usage: server.py PROJECT_ROOT CERT KEY PORT_FILE USER PASSWORD
-
-Binds 127.0.0.1 on a free port and writes the port to PORT_FILE once listening. A request
-without the one accepted Authorization header gets 401 with a Basic challenge, so a git client
-must ask its credential helper before it can read anything.
-"""
-
 import base64
 import http.server
 import os
@@ -61,7 +52,7 @@ def main():
                 body = self.rfile.read(length)
                 env["CONTENT_LENGTH"] = str(length)
             git_bin = shutil.which("git") or "git"
-            out = subprocess.run(  # noqa: S603  # fixed git http-backend CGI invocation
+            out = subprocess.run(  # noqa: S603  # false-positive: argument list, no shell; fixed git http-backend CGI invocation
                 [git_bin, "http-backend"],
                 input=body,
                 env=env,
@@ -84,8 +75,8 @@ def main():
             self.end_headers()
             self.wfile.write(payload)
 
-        do_GET = backend  # noqa: N815  # BaseHTTPRequestHandler dispatch name
-        do_POST = backend  # noqa: N815  # BaseHTTPRequestHandler dispatch name
+        do_GET = backend  # noqa: N815  # outside-limit: http.server calls do_<METHOD>, https://docs.python.org/3/library/http.server.html
+        do_POST = backend  # noqa: N815  # outside-limit: http.server calls do_<METHOD>, https://docs.python.org/3/library/http.server.html
 
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)

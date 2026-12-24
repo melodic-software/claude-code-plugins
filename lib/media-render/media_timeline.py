@@ -43,7 +43,6 @@ class StoryboardError(ValueError):
 
 
 def _inside(path):
-    """A relative path with no parent step, read as POSIX and as Windows (a storyboard may come from either)."""
     if not isinstance(path, str) or not path:
         return False
     return not any(
@@ -136,7 +135,6 @@ def _chapters(board, holds):
 
 
 def _synthetic(para, t, cue, per_word):
-    """Made-up word timings from t: each caption run stays up for at least cue['min_seconds']."""
     out = []
     for run in (
         media_captions.cue_runs([{"word": w} for w in para], cue["max_words"])

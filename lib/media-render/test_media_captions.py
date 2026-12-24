@@ -12,7 +12,6 @@ REQUIRE = os.environ.get("MEDIA_RENDER_REQUIRE_DEPS") == "1"
 
 
 def words(*spec):
-    """spec: (word, start, end) triples."""
     return [{"word": w, "start": a, "end": b} for w, a, b in spec]
 
 

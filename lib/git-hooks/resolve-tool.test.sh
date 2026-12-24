@@ -38,7 +38,6 @@ PATH="$BIN:$PATH"
 
 RT_PLUGIN=demo
 RT_IDS=demo
-# shellcheck disable=SC2329  # called by name from the resolver
 rt_adapter() {
   [[ -f "$3/demo.cfg" ]] || return 1
   RT_ADAPTER=demofmt RT_TOOL=stubfmt RT_BIN=stubfmt RT_DIR="$3" RT_INSTALL="install stubfmt"
@@ -48,7 +47,6 @@ rt_adapter() {
     *) RT_SCRIPT='stubfmt --adapter-lint "$@"' ;;
   esac
 }
-# shellcheck disable=SC2329  # called by name from the resolver
 rt_adapter_in_repo() {
   if [[ ! -f "$2/demo.cfg" ]]; then
     RT_DETAIL="no demo.cfg"

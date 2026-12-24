@@ -1,7 +1,6 @@
 # GENERATED from lib/hook-test-helpers.sh by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
 # shellcheck shell=bash
-# Fixture repos must never resolve to the caller's repository or git config: https://github.com/melodic-software/claude-code-plugins/issues/2840
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
@@ -38,7 +37,7 @@ assert_file_absent() {
 
 make_sink() {
   local s
-  # shellcheck disable=SC2154  # TEST_TMPDIR is a caller contract
+  # shellcheck disable=SC2154 # false-positive: TEST_TMPDIR is a caller contract
   s="$(mktemp "$TEST_TMPDIR/sink.XXXXXX")"
   {
     printf '#!/usr/bin/env bash\n'

@@ -3,7 +3,6 @@
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-/** `input` when it is an http or https origin exactly as new URL(input).origin spells it; else throws. */
 export function canonicalOrigin(input) {
   let url;
   try {

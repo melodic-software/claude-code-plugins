@@ -312,7 +312,6 @@ def _markdownlint_config_records(
 
 
 def _call_text(lines: list[str], index: int, start: int) -> str:
-    """The attribute's text from its opening parenthesis to the balancing one."""
     text = lines[index][start:]
     for extra in lines[index + 1 : index + 10]:
         if text.count("(") <= text.count(")"):
@@ -325,7 +324,6 @@ DOC_KINDS = ("csharp", "java")
 
 
 def _is_doc(kind: str, segment: Segment) -> bool:
-    """A C# or Java doc comment: it documents the member, not a suppression."""
     return kind in DOC_KINDS and segment.doc
 
 
@@ -365,7 +363,6 @@ def kind_of_text(path: str, text: str) -> str | None:
 
 
 def scan_text(text: str, kind: str | None) -> list[Record]:
-    """The suppressions in `text`, read as `kind` (from kind_of_text)."""
     if kind is None or not _may_suppress(text, kind):
         return []
     lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
@@ -460,7 +457,6 @@ def _norm_top(top: str) -> Path:
 
 
 def display(path: str, top: str | None) -> str:
-    """Root-relative inside a repository, else the normalized path as given."""
     if top:
         abs_path = _norm_path(str(Path(path).absolute()))
         abs_top = _norm_top(top)
@@ -513,7 +509,6 @@ def expand(paths: list[str], top: str | None) -> list[str]:
 
 
 def glob_regex(glob: str) -> re.Pattern[str]:
-    """An anchored regex for a gitignore-style glob."""
     pattern = glob.replace("\\", "/")
     while pattern.startswith("./"):
         pattern = pattern[2:]

@@ -653,6 +653,6 @@ assert_eq "a live cool-down -> gh is not called" "" "$(cat "$REC/args")"
 ENVS=()
 
 echo
-# shellcheck disable=SC2154  # PASS and FAIL are the guardrails test helpers' counters
+# shellcheck disable=SC2154 # false-positive: PASS and FAIL are the guardrails test helpers' counters
 echo "merge-readiness: $PASS passed, $FAIL failed"
 ((FAIL == 0))

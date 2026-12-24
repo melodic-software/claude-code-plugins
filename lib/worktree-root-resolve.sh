@@ -54,8 +54,7 @@ worktree_root_resolve() {
 worktree_root_expand_tilde_to() {
   local -n __wr_out="$1"
   local __wr_p="$2"
-  # Config values arrive verbatim, so matching the literal unexpanded tilde is the point.
-  # shellcheck disable=SC2088
+  # shellcheck disable=SC2088 # false-positive: config values arrive verbatim, so the literal tilde is the pattern
   if [[ "$__wr_p" == "~/"* && -n "${HOME:-}" ]]; then
     __wr_out="${HOME%/}/${__wr_p#\~/}"
   elif [[ "$__wr_p" == "~" && -n "${HOME:-}" ]]; then
