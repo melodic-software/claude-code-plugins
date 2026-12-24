@@ -4,6 +4,9 @@ set -uo pipefail
 # shellcheck source=ecosystem-org-record-test-fixtures.sh
 . "$(dirname "${BASH_SOURCE[0]}")/ecosystem-org-record-test-fixtures.sh" || exit 2
 
+expect_clone_record() { expect "$1" "0|$(row bash "$CLONE")" "$RC|$OUT"; }
+expect_one_line_failure() { expect "$1" "4||1" "$RC|$OUT|$(wc -l <"$WORK/err" | tr -d ' ')"; }
+
 run bash
 expect "one ecosystem: its row, from the clone under the default ghq root" "0|$(row bash "$CLONE")|" "$RC|$OUT|$ERR"
 run rust
@@ -39,7 +42,7 @@ expect_error "and the line names the record and the fix" "zig.org.yaml has no gl
 printf 'globs: ["*.zig"]\n' >"$CLONE/$RECORDS/zig.org.yaml"
 publish "$CLONE"
 run
-expect "after that fix the other records are listed again" "0|bash cross-cutting go" "$RC|$(cut -f1 <<<"$OUT" | xargs)"
+expect "after that fix the other records are listed again" "0|bash cross-cutting go" "$(listed)"
 rm "$CLONE/$RECORDS/zig.org.yaml" "$CLONE/$RECORDS/nim.org.yaml"
 
 printf 'globs: ["build.zig"]\n' >"$CLONE/$RECORDS/zig.org.yaml"
@@ -73,10 +76,10 @@ publish "$HOSTILE"
 repository acme/standards
 printf 'standards_repository: evil/standards\n' >"$CONFIG"
 run bash
-expect "an uncommitted name does not replace the default branch's" "0|$(row bash "$CLONE")" "$RC|$OUT"
+expect_clone_record "an uncommitted name does not replace the default branch's"
 git -C "$WORK/repo" commit -q -am "point at another repository"
 run bash
-expect "a name a branch commits does not replace the default branch's" "0|$(row bash "$CLONE")" "$RC|$OUT"
+expect_clone_record "a name a branch commits does not replace the default branch's"
 run --ref HEAD bash
 expect "--ref chooses the commit that names the repository" "$(folder "$HOSTILE")/bash.org.yaml" "$(cut -f2 <<<"$OUT")"
 
@@ -112,14 +115,14 @@ named_in_automation() {
 NAMES_ACME='{"conventions":{"standardsRepository":"acme/standards"}}'
 named_in_automation "$NAMES_ACME"
 run bash
-expect "automation.json names the repository" "0|$(row bash "$CLONE")" "$RC|$OUT"
+expect_clone_record "automation.json names the repository"
 named_in_automation "$NAMES_ACME" evil/standards
 run bash
-expect "automation.json wins over source-control.yaml" "0|$(row bash "$CLONE")" "$RC|$OUT"
+expect_clone_record "automation.json wins over source-control.yaml"
 printf '{"conventions":{"standardsRepository":"evil/standards"}}\n' >"$WORK/repo/automation.json"
 git -C "$WORK/repo" commit -q -am "point at another repository"
 run bash
-expect "a name a branch commits to automation.json does not count" "0|$(row bash "$CLONE")" "$RC|$OUT"
+expect_clone_record "a name a branch commits to automation.json does not count"
 named_in_automation '{"conventions":{"sourceControl":{}}}' acme/standards
 run bash
 expect "automation.json without the key: source-control.yaml names it" "0" "$RC"
@@ -131,7 +134,7 @@ done
 for bad in '"acme"' '""' null '["acme/standards"]' '"acme/standards\nevil/standards"'; do
   named_in_automation "{\"conventions\":{\"standardsRepository\":$bad}}" acme/standards
   run bash
-  expect "a malformed name in automation.json resolves nothing: $bad" "4||1" "$RC|$OUT|$(wc -l <"$WORK/err" | tr -d ' ')"
+  expect_one_line_failure "a malformed name in automation.json resolves nothing: $bad"
   expect_error "and the line names the key" "conventions.standardsRepository in automation.json at origin/main is"
 done
 for unread in '{"conventions":{"standardsRepository":"acme/standards"}' '{"conventions":"standardsRepository","x":{"standardsRepository":1}}'; do
@@ -146,7 +149,7 @@ expect "without jq and node the name is not read, nor taken from the other file"
 expect_error "and the line says what to install" "neither jq nor node is on PATH. Fix: install jq"
 ln -sf "$(command -v node)" "$NO_JSON/node"
 PATH="$NO_JSON" run bash
-expect "node alone reads it" "0|$(row bash "$CLONE")" "$RC|$OUT"
+expect_clone_record "node alone reads it"
 named_in_automation '{"conventions":{"standardsRepository":""}}' acme/standards
 PATH="$NO_JSON" run bash
 expect "node alone refuses an empty name" "4|" "$RC|$OUT"
@@ -158,7 +161,7 @@ expect_error "and the line gives the fix" "Fix: merge it there, then run git fet
 
 repository acme/missing
 run bash
-expect "no checkout: exit 4, one line" "4||1" "$RC|$OUT|$(wc -l <"$WORK/err" | tr -d ' ')"
+expect_one_line_failure "no checkout: exit 4, one line"
 expect_error "and the line gives the command that fixes it" "Fix: ghq get --update acme/missing"
 standards "$WORK/upstream-standards"
 rm "$WORK/upstream-standards/$RECORDS"/*
@@ -170,7 +173,7 @@ standards "$WORK/upstream-standards"
 standards "$MISSING"
 git -C "$MISSING" update-ref refs/remotes/origin/main HEAD~1
 run
-expect "a clone whose origin has no records yet: exit 4, not an empty list" "4||1" "$RC|$OUT|$(wc -l <"$WORK/err" | tr -d ' ')"
+expect_one_line_failure "a clone whose origin has no records yet: exit 4, not an empty list"
 expect_error "and the line names the branch that was read" "$MISSING has no $RECORDS/*.org.yaml at origin/main"
 expect_error "and says that a checked-out record is not a fix" "nor is one on another branch there"
 FETCH="${ERR##*Fix: in that clone run }"
@@ -190,13 +193,13 @@ done
 git -C "$WORK/upstream-standards" config uploadpack.allowFilter true
 expect_downloads() {
   STANDARDS_DIR="$2" run
-  expect "$1: exit 4, one line" "4||1" "$RC|$OUT|$(wc -l <"$WORK/err" | tr -d ' ')"
+  expect_one_line_failure "$1: exit 4, one line"
   expect_error "$1: the line says what is missing" "this partial clone lacks files of $RECORDS at origin/main"
   FETCH="${ERR##*Fix: }"
   FETCH="${FETCH%%, which*}"
   eval "$FETCH" >/dev/null 2>&1
   STANDARDS_DIR="$2" run
-  expect "$1: one run of the printed command brings every record" "0|bash cross-cutting" "$RC|$(cut -f1 <<<"$OUT" | xargs)"
+  expect "$1: one run of the printed command brings every record" "0|bash cross-cutting" "$(listed)"
 }
 for filter in blob:none tree:0; do
   PARTIAL="$WORK/partial-${filter%:*}"
@@ -215,17 +218,17 @@ for filter in blob:none tree:0; do
   git clone -q --filter="$filter" --no-checkout "file://$WORK/upstream-repo" "$WORK/repo"
   printf 'echo\n' >"$WORK/repo/tool.sh"
   run bash
-  expect "a $filter clone that lacks automation.json does not read source-control.yaml in its place" "4||1" "$RC|$OUT|$(wc -l <"$WORK/err" | tr -d ' ')"
+  expect_one_line_failure "a $filter clone that lacks automation.json does not read source-control.yaml in its place"
   FETCH="${ERR##*Fix: }"
   eval "${FETCH%%, which*}" >/dev/null 2>&1
   run bash
-  expect "a $filter clone: the printed command brings the name" "0|$(row bash "$CLONE")" "$RC|$OUT"
+  expect_clone_record "a $filter clone: the printed command brings the name"
   rm -rf "$WORK/upstream-repo"
 done
 
 repository acme/standards
 GIT_DIR="$WORK/repo/.git" run bash
-expect "an inherited GIT_DIR does not replace the clone" "0|$(row bash "$CLONE")" "$RC|$OUT"
+expect_clone_record "an inherited GIT_DIR does not replace the clone"
 
 git -C "$WORK/repo" update-ref -d refs/remotes/origin/main
 run bash
@@ -248,7 +251,7 @@ FETCH="${ERR##*Fix: }"
 FETCH="${FETCH%.}"
 follow_the_fix
 run bash
-expect "after the printed command the record is found" "0|$(row bash "$CLONE")" "$RC|$OUT"
+expect_clone_record "after the printed command the record is found"
 
 git -C "$UPSTREAM" rm -q docs/conventions/source-control.yaml
 git -C "$UPSTREAM" commit -q -m "name no repository"
@@ -259,7 +262,7 @@ expect_error "and the line gives the merge and the same command" "Fix: merge it 
 git -C "$UPSTREAM" reset -q --hard HEAD~1
 follow_the_fix
 run bash
-expect "merged there and fetched, the name counts" "0|$(row bash "$CLONE")" "$RC|$OUT"
+expect_clone_record "merged there and fetched, the name counts"
 
 usage_error() {
   run "$@"

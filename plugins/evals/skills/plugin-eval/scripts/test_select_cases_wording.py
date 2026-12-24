@@ -15,6 +15,9 @@ _git = HELPERS._git
 _parse_blocks = HELPERS._parse_blocks
 _run_select = HELPERS._run_select
 _write = HELPERS._write
+commit_base = HELPERS.commit_base
+
+RULES = "".join(f"Rule {n} holds.\n" for n in range(20))
 
 
 class SelectCasesWordingTest(unittest.TestCase):
@@ -24,25 +27,32 @@ class SelectCasesWordingTest(unittest.TestCase):
         self.repo = Path(self._tmp.name)
         _build_fixture_repo(self.repo)
 
-    def _edit_and_select(self, path: Path, old: str, new: str) -> dict[str, str]:
+    def _replace_text(self, path: Path, old: str, new: str) -> None:
         text = path.read_text(encoding="utf-8")
         self.assertIn(old, text)
         path.write_text(text.replace(old, new), encoding="utf-8")
+
+    def _edit_and_select(self, path: Path, old: str, new: str) -> dict[str, str]:
+        self._replace_text(path, old, new)
         _commit_all(self.repo, "edit skill")
         res = _run_select(self.repo)
         self.assertEqual(0, res.returncode, res.stderr)
         return _parse_blocks(res.stdout)["plugins/alpha"]
 
+    def _assert_cuts(self, path: Path, old: str, new: str) -> None:
+        block = self._edit_and_select(path, old, new)
+        self.assertEqual("control-no-fire one-basic one-trigger", block.get("cases"))
+
+    def _added_text(self) -> list[str]:
+        res = _run_select(self.repo, as_json=True)
+        self.assertEqual(0, res.returncode, res.stderr)
+        return json.loads(res.stdout)["plugins/alpha"]["added-text"]
+
     def _set_base_description(self, description: str) -> Path:
         path = self.repo / "plugins/alpha/skills/one/SKILL.md"
-        text = path.read_text(encoding="utf-8")
         old = 'description: "Run alpha one checks. Use when checking alpha items."'
-        self.assertIn(old, text)
-        path.write_text(
-            text.replace(old, f'description: "{description}"'), encoding="utf-8"
-        )
-        _commit_all(self.repo, "set base description")
-        _git(self.repo, "branch", "-f", "base", "HEAD")
+        self._replace_text(path, old, f'description: "{description}"')
+        commit_base(self.repo, "set base description")
         return path
 
     def _base_with_next_section(self) -> Path:
@@ -53,8 +63,7 @@ class SelectCasesWordingTest(unittest.TestCase):
     def _base_with_body(self, body: str) -> Path:
         path = self.repo / "plugins/alpha/skills/one/SKILL.md"
         path.write_text(path.read_text(encoding="utf-8") + body, encoding="utf-8")
-        _commit_all(self.repo, "add body")
-        _git(self.repo, "branch", "-f", "base", "HEAD")
+        commit_base(self.repo, "add body")
         return path
 
     def test_letter_case_and_emphasis_edits_are_no_run(self) -> None:
@@ -87,10 +96,7 @@ class SelectCasesWordingTest(unittest.TestCase):
             ("ALL DONE", "all done"),
         ):
             with self.subTest(old=old):
-                block = self._edit_and_select(path, old, new)
-                self.assertEqual(
-                    "control-no-fire one-basic one-trigger", block.get("cases")
-                )
+                self._assert_cuts(path, old, new)
                 _git(self.repo, "reset", "-q", "--hard", "base")
 
     def test_letter_case_edit_inside_a_wrapped_literal_still_cuts(self) -> None:
@@ -109,10 +115,7 @@ class SelectCasesWordingTest(unittest.TestCase):
             ('Clear" LAST', 'clear" LAST'),
         ):
             with self.subTest(old=old):
-                block = self._edit_and_select(path, old, new)
-                self.assertEqual(
-                    "control-no-fire one-basic one-trigger", block.get("cases")
-                )
+                self._assert_cuts(path, old, new)
                 _git(self.repo, "reset", "-q", "--hard", "base")
         block = self._edit_and_select(path, "line PLAIN.", "line plain.")
         self.assertNotIn("cases", block)
@@ -127,15 +130,11 @@ class SelectCasesWordingTest(unittest.TestCase):
         ):
             with self.subTest(old=old):
                 path = self._base_with_body(f"\n## Rules\n\n{old}\n")
-                block = self._edit_and_select(path, old, new)
-                self.assertEqual(
-                    "control-no-fire one-basic one-trigger", block.get("cases")
-                )
+                self._assert_cuts(path, old, new)
 
     def test_letter_case_edit_with_a_changed_word_still_cuts(self) -> None:
         path = self._base_with_body("\n## Rules\n\nYou MUST stop.\n")
-        block = self._edit_and_select(path, "You MUST stop.", "You may stop.")
-        self.assertEqual("control-no-fire one-basic one-trigger", block.get("cases"))
+        self._assert_cuts(path, "You MUST stop.", "You may stop.")
 
     def test_agent_case_edit_is_no_run_only_below_its_frontmatter(self) -> None:
         path = self.repo / "plugins/alpha/agents/helper.md"
@@ -143,8 +142,7 @@ class SelectCasesWordingTest(unittest.TestCase):
             "---\ndescription: Helper\ntools: Bash\n---\n\nALWAYS read first.\n",
             encoding="utf-8",
         )
-        _commit_all(self.repo, "set agent")
-        _git(self.repo, "branch", "-f", "base", "HEAD")
+        commit_base(self.repo, "set agent")
         block = self._edit_and_select(path, "ALWAYS", "Always")
         self.assertNotIn("cases", block)
         block = self._edit_and_select(path, "tools: Bash", "tools: bash")
@@ -177,22 +175,19 @@ class SelectCasesWordingTest(unittest.TestCase):
                 path.read_text(encoding="utf-8") + "\nA new rule.\n", encoding="utf-8"
             )
         _commit_all(self.repo, "add rules")
-        res = _run_select(self.repo, as_json=True)
-        self.assertEqual(0, res.returncode, res.stderr)
         self.assertEqual(
             [
                 "plugins/alpha/agents/helper.md",
                 "plugins/alpha/skills/one/reference/details.md",
             ],
-            json.loads(res.stdout)["plugins/alpha"]["added-text"],
+            self._added_text(),
         )
 
     def test_renamed_spoke_owes_only_for_its_new_words(self) -> None:
         spokes = self.repo / "plugins/alpha/skills/one/reference"
         old, new = spokes / "details.md", spokes / "moved.md"
-        old.write_text("".join(f"Rule {n} holds.\n" for n in range(20)), "utf-8")
-        _commit_all(self.repo, "grow spoke")
-        _git(self.repo, "branch", "-f", "base", "HEAD")
+        old.write_text(RULES, "utf-8")
+        commit_base(self.repo, "grow spoke")
         old.rename(new)
         _commit_all(self.repo, "rename spoke")
         res = _run_select(self.repo)
@@ -208,44 +203,37 @@ class SelectCasesWordingTest(unittest.TestCase):
         )
 
     def test_a_file_moved_in_from_outside_the_skills_is_all_new_text(self) -> None:
-        text = "".join(f"Rule {n} holds.\n" for n in range(20))
         moves = {
             "docs/rules.md": "plugins/alpha/skills/one/reference/rules.md",
             "plugins/alpha/docs/more.md": "plugins/alpha/skills/one/reference/more.md",
         }
         for number, old in enumerate(moves):
             _write(
-                self.repo, old, f"Set {number}.\n{text.replace('Rule', f'R{number}')}"
+                self.repo, old, f"Set {number}.\n{RULES.replace('Rule', f'R{number}')}"
             )
-        _commit_all(self.repo, "add docs")
-        _git(self.repo, "branch", "-f", "base", "HEAD")
+        commit_base(self.repo, "add docs")
         for old, new in moves.items():
             (self.repo / old).rename(self.repo / new)
         _commit_all(self.repo, "move docs into the skill")
-        res = _run_select(self.repo, as_json=True)
         self.assertEqual(
             sorted(moves.values()),
-            json.loads(res.stdout)["plugins/alpha"]["added-text"],
+            self._added_text(),
         )
 
     def test_renamed_skill_and_agent_owe_for_new_rules(self) -> None:
         plugin = self.repo / "plugins/alpha"
-        rules = "".join(f"Rule {n} holds.\n" for n in range(20))
         old_files = (
             plugin / "skills/one/SKILL.md",
             plugin / "skills/one/reference/details.md",
             plugin / "agents/helper.md",
         )
         for path in old_files:
-            path.write_text(path.read_text("utf-8") + rules, "utf-8")
-        _commit_all(self.repo, "grow files")
-        _git(self.repo, "branch", "-f", "base", "HEAD")
+            path.write_text(path.read_text("utf-8") + RULES, "utf-8")
+        commit_base(self.repo, "grow files")
         (plugin / "skills/one").rename(plugin / "skills/uno")
         (plugin / "agents/helper.md").rename(plugin / "agents/aide.md")
         _commit_all(self.repo, "rename skill and agent")
-        res = _run_select(self.repo, as_json=True)
-        blocks = json.loads(res.stdout)
-        self.assertEqual([], blocks["plugins/alpha"]["added-text"])
+        self.assertEqual([], self._added_text())
         new_files = (
             plugin / "agents/aide.md",
             plugin / "skills/uno/SKILL.md",
@@ -254,10 +242,9 @@ class SelectCasesWordingTest(unittest.TestCase):
         for path in new_files:
             path.write_text(path.read_text("utf-8") + "Brand new rule.\n", "utf-8")
         _commit_all(self.repo, "add rules")
-        res = _run_select(self.repo, as_json=True)
         self.assertEqual(
             [str(path.relative_to(self.repo)) for path in new_files],
-            json.loads(res.stdout)["plugins/alpha"]["added-text"],
+            self._added_text(),
         )
 
     def test_next_lines_cuts_and_new_skills_owe_no_added_text(self) -> None:

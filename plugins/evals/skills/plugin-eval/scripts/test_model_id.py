@@ -2,7 +2,6 @@
 # test-scope: plugins/evals/skills/plugin-eval/scripts/run-validity.py plugins/evals/skills/plugin-eval/scripts/shell_words.py plugins/evals/skills/plugin-eval/scripts/bash_reads.py plugins/evals/skills/plugin-eval/scripts/bash_paths.py plugins/evals/skills/plugin-eval/scripts/validity_case.py plugins/evals/skills/plugin-eval/scripts/denial_sandbox.py plugins/evals/skills/plugin-eval/scripts/denial_matchers.py plugins/evals/skills/plugin-eval/scripts/denial_extract.py plugins/evals/skills/plugin-eval/scripts/denial_report.py plugins/evals/skills/plugin-eval/scripts/validity_denials.py plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/* plugins/evals/skills/plugin-eval/scripts/fixtures/model-pairs.json plugins/evals/scripts/redact.py plugins/evals/vendor/gitleaks/*
 from __future__ import annotations
 
-import importlib.util
 import json
 import subprocess
 import sys
@@ -11,15 +10,11 @@ import unittest
 from pathlib import Path
 from typing import Any
 
+import model_id
+
 SCRIPTS = Path(__file__).resolve().parent
 CLEAN = SCRIPTS / "fixtures/run-validity/r2-clean-runs.json"
 PAIRS = SCRIPTS / "fixtures/model-pairs.json"
-
-_SPEC = importlib.util.spec_from_file_location("model_id", SCRIPTS / "model_id.py")
-assert _SPEC is not None
-assert _SPEC.loader is not None
-MODEL_ID = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(MODEL_ID)
 
 NEW, OLD = "claude-sonnet-5-6", "claude-sonnet-5-5"
 
@@ -45,33 +40,33 @@ def result(model: str, judge: str, version: str = "2.1.357") -> dict[str, object
 
 class ModelIdTest(unittest.TestCase):
     def test_a_lead_that_switched_model_shows_both(self) -> None:
-        self.assertEqual(MODEL_ID.lead_models([init(NEW), reply(OLD)]), [NEW, OLD])
+        self.assertEqual(model_id.lead_models([init(NEW), reply(OLD)]), [NEW, OLD])
 
     def test_subagents_and_synthetic_replies_are_left_out(self) -> None:
         trace = [init(NEW), reply("claude-haiku-5-5", "t1"), reply("<synthetic>")]
-        self.assertEqual(MODEL_ID.lead_models(trace), [NEW])
+        self.assertEqual(model_id.lead_models(trace), [NEW])
 
     def test_a_date_or_long_context_mark_is_the_same_model(self) -> None:
         trace = [init(f"{NEW}[1m]"), reply(NEW), reply(f"{NEW}-20261221")]
-        self.assertEqual(MODEL_ID.lead_models(trace), [f"{NEW}-20261221"])
+        self.assertEqual(model_id.lead_models(trace), [f"{NEW}-20261221"])
         dated = result(f"{NEW}-20261221", NEW)
-        self.assertIsNone(MODEL_ID.other_models(result(NEW, NEW), dated))
+        self.assertIsNone(model_id.other_models(result(NEW, NEW), dated))
 
     def test_the_shared_pairs_get_their_expected_answer(self) -> None:
         for first, second, same in json.loads(PAIRS.read_text(encoding="utf-8")):
             with self.subTest(first=first, second=second):
-                self.assertIs(MODEL_ID.same_model(first, second), same)
-                self.assertIs(MODEL_ID.same_model(second, first), same)
+                self.assertIs(model_id.same_model(first, second), same)
+                self.assertIs(model_id.same_model(second, first), same)
 
     def test_two_release_dates_are_two_models(self) -> None:
         early, late = f"{NEW}-20261001", f"{NEW}-20261215"
         for trace in ([NEW, early, late], [early, NEW, late], [early, late, NEW]):
             with self.subTest(trace=trace):
-                found = MODEL_ID.lead_models([init(trace[0]), *map(reply, trace[1:])])
+                found = model_id.lead_models([init(trace[0]), *map(reply, trace[1:])])
                 self.assertEqual(found, [early, late])
         self.assertIn(
             f"different models ({early}; {late})",
-            MODEL_ID.other_models(result(early, NEW), result(late, NEW)) or "",
+            model_id.other_models(result(early, NEW), result(late, NEW)) or "",
         )
 
     def test_another_reader_model_does_not_compare(self) -> None:
@@ -80,23 +75,23 @@ class ModelIdTest(unittest.TestCase):
 
         first = read_by("gpt-5.5-codex")
         self.assertIsNone(
-            MODEL_ID.other_models(first, read_by("gpt-5.5-codex", "2.1.353"))
+            model_id.other_models(first, read_by("gpt-5.5-codex", "2.1.353"))
         )
         for other in (read_by("gpt-5.6-codex"), result(NEW, NEW)):
-            self.assertIn("different models", MODEL_ID.other_models(first, other) or "")
+            self.assertIn("different models", model_id.other_models(first, other) or "")
 
     def test_another_model_or_judge_does_not_compare(self) -> None:
-        self.assertIsNone(MODEL_ID.other_models(result(NEW, NEW), result(NEW, NEW)))
+        self.assertIsNone(model_id.other_models(result(NEW, NEW), result(NEW, NEW)))
         for other in (result(OLD, NEW), result(NEW, OLD), {}):
-            self.assertIsNotNone(MODEL_ID.other_models(result(NEW, NEW), other))
+            self.assertIsNotNone(model_id.other_models(result(NEW, NEW), other))
 
     def test_a_family_name_is_one_model_only_within_one_version(self) -> None:
         first = result("sonnet", "sonnet")
-        self.assertIsNone(MODEL_ID.other_models(first, result("sonnet", "sonnet")))
+        self.assertIsNone(model_id.other_models(first, result("sonnet", "sonnet")))
         other = result("sonnet", "sonnet", "2.1.353")
-        self.assertIsNotNone(MODEL_ID.other_models(first, other))
+        self.assertIsNotNone(model_id.other_models(first, other))
         exact = result(NEW, NEW, "2.1.353")
-        self.assertIsNone(MODEL_ID.other_models(result(NEW, NEW), exact))
+        self.assertIsNone(model_id.other_models(result(NEW, NEW), exact))
 
     def test_a_result_that_does_not_tell_its_models_does_not_compare(self) -> None:
         version = {"claudeVersion": "2.1.357"}
@@ -112,15 +107,15 @@ class ModelIdTest(unittest.TestCase):
             with self.subTest(untold=untold):
                 reason = f"a result does not say which {role} it ran on"
                 for pair in ((untold, untold), (untold, result(NEW, NEW))):
-                    self.assertIn(reason, MODEL_ID.other_models(*pair) or "")
+                    self.assertIn(reason, model_id.other_models(*pair) or "")
 
     def test_only_another_version_gets_a_note(self) -> None:
-        self.assertEqual(MODEL_ID.version_note(result(NEW, NEW), result(NEW, NEW)), [])
+        self.assertEqual(model_id.version_note(result(NEW, NEW), result(NEW, NEW)), [])
         older = result(NEW, NEW, "2.1.353")
         self.assertIn(
-            "(2.1.353; 2.1.357)", MODEL_ID.version_note(result(NEW, NEW), older)[0]
+            "(2.1.353; 2.1.357)", model_id.version_note(result(NEW, NEW), older)[0]
         )
-        self.assertIn("not recorded", MODEL_ID.version_note(older, {})[0])
+        self.assertIn("not recorded", model_id.version_note(older, {})[0])
 
 
 FAKE_CLAUDE = f"""#!{sys.executable}
@@ -148,6 +143,11 @@ class CommandTest(unittest.TestCase):
         )
         return done.returncode, done.stdout, done.stderr
 
+    def assert_refused(self, name: str) -> None:
+        code, out, err = self.run_command(name)
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("is not a full model ID or a family name", err)
+
     def test_a_full_id_is_printed_as_it_is_and_needs_no_claude(self) -> None:
         for name in (OLD, f"{OLD}-20260928", "claude-3-5-haiku-20241022"):
             self.assertEqual(self.run_command(name), (0, f"{name}\n", ""))
@@ -158,10 +158,8 @@ class CommandTest(unittest.TestCase):
             *(f"{NEW}-", f"{NEW}.", f"{NEW}-[1m]"),
         ):
             with self.subTest(name=name):
-                self.assertFalse(MODEL_ID.is_full(name))
-                code, out, err = self.run_command(name)
-                self.assertEqual((code, out), (1, ""))
-                self.assertIn("is not a full model ID or a family name", err)
+                self.assertFalse(model_id.is_full(name))
+                self.assert_refused(name)
 
     def test_a_missing_claude_is_named(self) -> None:
         code, out, err = self.run_command("sonnet")
@@ -175,9 +173,7 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(self.run_command("sonnet"), (0, f"{NEW}\n", ""))
         for name in ("best", "default", "typo", "", "-p", "opus;id", "sonnet\nx=1"):
             with self.subTest(name=name):
-                code, out, err = self.run_command(name)
-                self.assertEqual((code, out), (1, ""))
-                self.assertIn("is not a full model ID or a family name", err)
+                self.assert_refused(name)
         self.assertIn("claude named no model", self.run_command("opus")[2])
         self.assertEqual(self.run_command()[0], 2)
 
