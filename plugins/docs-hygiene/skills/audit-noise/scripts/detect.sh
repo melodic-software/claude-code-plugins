@@ -223,6 +223,7 @@ audit_file() {
   local shape excerpt line heading_text trimmed uwrapped
   local fence_delim fence_dchar fence_dlen
   local is_heading=0
+  local frontmatter_fence_re='^---[[:space:]]*$'
   local list_item_re='^[[:space:]]*([-*+]|[0-9]+[.)])[[:space:]]'
   local neg_unwrapped=""
   local -a neg_line_nums=() neg_line_texts=() neg_offsets=()
@@ -265,13 +266,13 @@ audit_file() {
     line_num=$((line_num + 1))
     is_heading=0
 
-    if [[ $line_num -eq 1 && "$line" == '---' ]]; then
+    if [[ $line_num -eq 1 && "$line" =~ $frontmatter_fence_re ]]; then
       flush_negation
       in_frontmatter=1
       continue
     fi
     if [[ $in_frontmatter -eq 1 ]]; then
-      if [[ "$line" == '---' ]]; then
+      if [[ "$line" =~ $frontmatter_fence_re ]]; then
         in_frontmatter=0
       fi
       continue

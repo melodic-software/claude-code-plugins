@@ -40,6 +40,18 @@ normalize_eol_scan_cr() {
   return 1
 }
 
+normalize_eol_has_bare_lf() {
+  normalize_eol_c_locale normalize_eol_scan_bare_lf "$1"
+}
+
+normalize_eol_scan_bare_lf() {
+  local line=""
+  while IFS= read -r line; do
+    [[ "$line" == *$'\r' ]] || return 0
+  done <"$1"
+  return 1
+}
+
 normalize_eol_resolve_attrs() {
   NORMALIZE_EOL_ATTR_EOL=""
   NORMALIZE_EOL_ATTR_TEXT=""
@@ -73,6 +85,7 @@ normalize_eol_plan() {
   fi
   case "$action" in
     lf) normalize_eol_has_cr "$file" || needed=0 ;;
+    crlf) normalize_eol_has_bare_lf "$file" || needed=0 ;;
     skip) needed=0 ;;
     *) ;;
   esac
@@ -113,7 +126,7 @@ normalize_eol_to_lf() {
   if command -v perl >/dev/null 2>&1; then
     perl -pi -e 's/\r\n/\n/g' -- "$1"
   else
-    normalize_eol_rewrite_with "$1" tr -d '\r'
+    LC_ALL=C normalize_eol_rewrite_with "$1" sed $'s/\r$//'
   fi
 }
 

@@ -208,9 +208,12 @@ function decodeArtifactDocuments(bytes, tmpDir, deps) {
   }
 }
 
+const listOf = (value) => (Array.isArray(value) ? value : []);
+const unixNanoOf = (value) => (/^[1-9]\d*$/.test(value) ? BigInt(value) : undefined);
+
 function spanAttributesOf(span) {
   const attrs = {};
-  for (const attr of span.attributes ?? []) {
+  for (const attr of listOf(span.attributes)) {
     if (typeof attr?.key !== "string") continue;
     const value = otlpAttrValue(attr);
     if (value !== undefined) attrs[attr.key] = value;
@@ -221,8 +224,10 @@ function spanAttributesOf(span) {
 function spanDurationOf(span, attrs) {
   const fromAttr = toSafeInt(attrs["automation.duration_ms"]);
   if (fromAttr !== undefined) return fromAttr;
-  if (!span.startTimeUnixNano || !span.endTimeUnixNano) return undefined;
-  const diff = Number(BigInt(span.endTimeUnixNano) - BigInt(span.startTimeUnixNano));
+  const start = unixNanoOf(span.startTimeUnixNano);
+  const end = unixNanoOf(span.endTimeUnixNano);
+  if (start === undefined || end === undefined) return undefined;
+  const diff = Number(end - start);
   return Number.isFinite(diff) && diff >= 0 ? Math.round(diff / 1e6) : undefined;
 }
 
@@ -241,7 +246,7 @@ function extractSpanEntry(span) {
 function collectSpans(documents) {
   const spans = new Map();
   const rawSpans = documents.flatMap((doc) =>
-    (doc.resourceSpans ?? []).flatMap((rs) => (rs?.scopeSpans ?? []).flatMap((ss) => ss?.spans ?? [])),
+    listOf(doc.resourceSpans).flatMap((rs) => listOf(rs?.scopeSpans).flatMap((ss) => listOf(ss?.spans))),
   );
   for (const span of rawSpans) {
     const entry = extractSpanEntry(span);

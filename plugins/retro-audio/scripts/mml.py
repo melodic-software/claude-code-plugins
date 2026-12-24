@@ -234,6 +234,9 @@ def main(argv=None):
             "mml.py: pass a score file or one quoted score, not both", file=sys.stderr
         )
         return 2
+    if args.rate < 1:
+        print("mml.py: --rate must be at least 1", file=sys.stderr)
+        return 2
     try:
         score = (
             Path(args.score).read_text(encoding="utf-8") if args.score else args.text

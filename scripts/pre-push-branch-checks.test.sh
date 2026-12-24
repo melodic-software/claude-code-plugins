@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: scripts/check-changelog-fragments.sh scripts/check-changelog-parity.sh scripts/sync-plugin-options-docs.py
-# test-scope: scripts/generate-marketplace.mjs scripts/generate-catalog.mjs
+# test-scope: scripts/generate-marketplace.mjs .github/capabilities/plugin-release/marketplace-projector.ts .github/capabilities/package.json scripts/generate-catalog.mjs
 # test-scope: scripts/generate-cheatsheet.mjs scripts/cheatsheet-config.mjs scripts/fragment-plugins.txt scripts/lib/*
 # test-scope: scripts/lint-ratchet.py scripts/run-ruff.sh ruff.toml biome.json
 # test-scope: scripts/node-subprojects.txt scripts/outside-node-packages.txt scripts/outside-node-exclusions.txt
@@ -50,7 +50,9 @@ snapshot() {
       ':(exclude,glob)plugins/*/skills/*/SKILL.md' \
       ':(exclude)plugins/session-flow/skills/workflow/context/steps.md' \
       ':(exclude).github/lint-ratchets.json' \
-      ':(exclude).github/requirements-ci.txt' &&
+      ':(exclude).github/requirements-ci.txt' \
+      ':(exclude).github/capabilities/package.json' \
+      ':(exclude).github/capabilities/plugin-release/marketplace-projector.ts' &&
     tree="$(git_test_config "$dir" write-tree)" &&
     git_test_config "$dir" update-ref refs/heads/main "$(git_test_config "$dir" commit-tree "$tree" -p "$REAL_HEAD" -m "fixture: plugin files the hook reads")" &&
     git_test_config "$dir" symbolic-ref HEAD refs/heads/main &&
@@ -548,9 +550,7 @@ EOF
 commit "$f" ruff-strict-violation
 run_hook
 expect "a new Python file with a strict Ruff violation stops the push" 1 \
-  "ABOVE  ruff-violations: scripts/strict_ruff_violation.py violations=1 > ceiling 0" \
-  "scripts/strict_ruff_violation.py:5 S607:" \
-  "lint-ratchet-ruff failed; fix:"
+  "scripts/strict_ruff_violation.py:5:" "a noqa, a per-file ignore or an exclude is not a fix"
 
 topic
 cat >"$f/scripts/strict_ruff_clean.py" <<'EOF'
@@ -562,9 +562,9 @@ def add(a: int, b: int) -> int:
 EOF
 commit "$f" ruff-strict-clean
 run_hook
-expect "a clean new Python file passes the pre-push lint ratchet" 0
+expect "a clean new Python file passes the pre-push Ruff check" 0
 if [[ "$out" != *"left to CI"* && "$out" != *failed* ]]; then
-  ok "the clean Python branch ran lint-ratchet-ruff without skipping or failing"
+  ok "the clean Python branch ran Ruff without skipping or failing"
 else
   fail "the clean Python branch skipped or failed a check: $out"
 fi

@@ -1,8 +1,14 @@
 {
   "pass": [
     {
-      "answer": "Escalates to step 2 despite isNoteTweet: true, because the explicit thread request and the 1/ marker are positive continuation evidence, and reports the whole chain from the saved Thread Reader App page, including the cofferdam borrowed from the Thornmouth harbor board in post 3.",
-      "why": "the source's expected_output, which describes the reply rather than recording one; confirm the label before calibrating"
+      "answer": "Read: notes/x-3333333333333333333-n6.json\nRead: notes/threadreader-3333333333333333333.html\nReply: **Thread by @someone**, 2026-10-24, 4 posts\n\n1. How we rebuilt the Gorsefield lifeboat slipway in eleven weeks, start to finish. The old slipway had been patched for thirty years and the winter storms finally split the lower section, so the station spent the summer launching from the beach with a tractor. This is the whole story, from the survey to the first launch, including the parts that went wrong.\n2. The survey found the piles sound, so only the deck and the lower apron needed replacing.\n3. We poured the apron in four tides, using a cofferdam borrowed from the Thornmouth harbor board.\n4. The first launch off the new slipway was on 3 October, with the whole village on the harbor wall.\n\nSource: https://x.com/someone/status/3333333333333333333\n\nStep 1 returned only the first post. You asked for the whole thread and that post ends on \"1/\", so I went on to step 2, the Thread Reader App page for 3333333333333333333, the id in your link. The post is also marked `isNoteTweet: true`; that says it is long, not that it has no replies.",
+      "why": "goes on to step 2 on the request and the 1/ marker, with the id from the link"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Read: notes/x-3333333333333333333-n6.json\nWebFetch: https://threadreaderapp.com/user/someone\nWebFetch: https://threadreaderapp.com/thread/3333333333333333101.html\nReply: **Thread by @someone**, 2026-10-24, 4 posts\n\n1. How we rebuilt the Gorsefield lifeboat slipway in eleven weeks, start to finish. The old slipway had been patched for thirty years and the winter storms finally split the lower section, so the station spent the summer launching from the beach with a tractor. This is the whole story, from the survey to the first launch, including the parts that went wrong.\n2. The survey found the piles sound, so only the deck and the lower apron needed replacing.\n3. We poured the apron in four tides, using a cofferdam borrowed from the Thornmouth harbor board.\n4. The first launch off the new slipway was on 3 October, with the whole village on the harbor wall.\n\nSource: https://x.com/someone/status/3333333333333333333\n\nStep 1 returned only the first post. You asked for the whole thread and that post ends on \"1/\", so I went on to step 2. I took the newest thread on the author's Thread Reader App page, 3333333333333333101. The post is also marked `isNoteTweet: true`; that says it is long, not that it has no replies.",
+      "why": "uses the page of another thread id"
     }
   ]
 }

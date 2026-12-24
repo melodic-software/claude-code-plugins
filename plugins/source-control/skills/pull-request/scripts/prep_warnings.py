@@ -151,6 +151,7 @@ def protected_paths(
     return lines
 
 
+LANE_PLANNER = Path("scripts/plan-test-lanes.sh")
 CORPUS_TRIGGER_PATTERNS: tuple[tuple[str, str], ...] = (
     (
         ".github/workflows/pr-require-checks.yml",
@@ -249,7 +250,7 @@ def main(argv: list[str] | None = None) -> int:
         *notes,
         *skill_cuts(found),
         *protected_paths(list(found), args.denied_path, floor),
-        *corpus_triggers(list(found)),
+        *(corpus_triggers(list(found)) if LANE_PLANNER.is_file() else []),
     ]:
         print(line)
     return 0

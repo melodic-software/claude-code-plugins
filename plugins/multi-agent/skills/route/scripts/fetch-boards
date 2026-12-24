@@ -78,19 +78,17 @@ done
 [[ -z "$MODELS" || -r "$MODELS" ]] || die "models unreadable: $MODELS"
 command -v jq >/dev/null 2>&1 || die "jq is required"
 
+abs_from_pwd() {
+  if [[ "$1" == /* || "$1" =~ ^[A-Za-z]:[/\\] ]]; then ABS="$1"; else ABS="$PWD/$1"; fi
+}
+
 if [[ -z "${FETCH_DOCS_FIXTURE_DIR+x}" && -n "${EVAL_FETCH_DOCS_FIXTURE_DIR:-}" ]]; then
-  if [[ "$EVAL_FETCH_DOCS_FIXTURE_DIR" == /* || "$EVAL_FETCH_DOCS_FIXTURE_DIR" =~ ^[A-Za-z]:[/\\] ]]; then
-    export FETCH_DOCS_FIXTURE_DIR="$EVAL_FETCH_DOCS_FIXTURE_DIR"
-  else
-    export FETCH_DOCS_FIXTURE_DIR="$PWD/$EVAL_FETCH_DOCS_FIXTURE_DIR"
-  fi
+  abs_from_pwd "$EVAL_FETCH_DOCS_FIXTURE_DIR"
+  export FETCH_DOCS_FIXTURE_DIR="$ABS"
 fi
 if [[ -z "$CACHE_DIR" && -z "${DOCS_CACHE_DIR:-}" && -n "${EVAL_DOCS_CACHE_DIR:-}" ]]; then
-  if [[ "$EVAL_DOCS_CACHE_DIR" == /* || "$EVAL_DOCS_CACHE_DIR" =~ ^[A-Za-z]:[/\\] ]]; then
-    CACHE_DIR="$EVAL_DOCS_CACHE_DIR"
-  else
-    CACHE_DIR="$PWD/$EVAL_DOCS_CACHE_DIR"
-  fi
+  abs_from_pwd "$EVAL_DOCS_CACHE_DIR"
+  CACHE_DIR="$ABS"
 fi
 
 mkdir -p "$OUT" || die "cannot create $OUT"
@@ -129,6 +127,7 @@ extract_page_date() {
       m["oct"]="10"; m["october"]="10"
       m["nov"]="11"; m["november"]="11"
       m["dec"]="12"; m["december"]="12"
+      name = "(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)[.]?[[:space:]]+"
       best = ""
     }
     function consider(d,   y, mo, da) {
@@ -137,6 +136,16 @@ extract_page_date() {
       da = substr(d, 9, 2) + 0
       if (y < 2020 || mo < 1 || mo > 12 || da < 1 || da > 31) return
       if (d <= maxd && d > best) best = d
+    }
+    function scan(s, re, mpos,   tok, p) {
+      while (match(s, re)) {
+        tok = substr(s, RSTART, RLENGTH)
+        s = substr(s, RSTART + RLENGTH)
+        gsub(/[.,]/, "", tok)
+        if (split(tok, p, /[[:space:]]+/) == 3 && (p[mpos] in m)) {
+          consider(sprintf("%04d-%s-%02d", p[3] + 0, m[p[mpos]], p[3 - mpos] + 0))
+        }
+      }
     }
     {
       s = $0
@@ -151,26 +160,8 @@ extract_page_date() {
         off += RSTART + RLENGTH - 1
         s = substr(s, RSTART + RLENGTH)
       }
-      s = tolower($0)
-      while (match(s, /(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)\.?[[:space:]]+[0-9]{1,2},?[[:space:]]+[0-9]{4}/)) {
-        tok = substr(s, RSTART, RLENGTH)
-        gsub(/[.,]/, "", tok)
-        n = split(tok, p, /[[:space:]]+/)
-        if (n == 3 && (p[1] in m)) {
-          consider(sprintf("%04d-%s-%02d", p[3] + 0, m[p[1]], p[2] + 0))
-        }
-        s = substr(s, RSTART + RLENGTH)
-      }
-      s = tolower($0)
-      while (match(s, /[0-9]{1,2}[[:space:]]+(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)\.?[[:space:]]+[0-9]{4}/)) {
-        tok = substr(s, RSTART, RLENGTH)
-        gsub(/[.,]/, "", tok)
-        n = split(tok, p, /[[:space:]]+/)
-        if (n == 3 && (p[2] in m)) {
-          consider(sprintf("%04d-%s-%02d", p[3] + 0, m[p[2]], p[1] + 0))
-        }
-        s = substr(s, RSTART + RLENGTH)
-      }
+      scan(tolower($0), name "[0-9]{1,2},?[[:space:]]+[0-9]{4}", 1)
+      scan(tolower($0), "[0-9]{1,2}[[:space:]]+" name "[0-9]{4}", 2)
     }
     END { if (best != "") print best }
   ' "$file"
@@ -236,9 +227,9 @@ jq -r --arg wt "$TASK_TYPE" --slurpfile src "$SOURCES_JSON" '
   | . as $row
   | (if ($overrides[$row.id] | type) == "object" and ($overrides[$row.id] | has("enabled")) and ($overrides[$row.id].enabled | type) == "boolean"
      then $overrides[$row.id].enabled
-     else ($row.enabled // true)
+     else ($row.enabled | . == null or . == true)
      end) as $en
-  | select($en == true)
+  | select($en)
   | select($wt == "" or ((.workloads | index($wt)) != null))
   | select((.status // "permanent") != "support-only" and (.provider_own // false) != true)
   | [.id, .link, ((.freshness_seconds // 86400) | tostring), (.task_set // .id | ascii_downcase | gsub("^[[:space:]]+|[[:space:]]+$"; "")), (.expect // "")]

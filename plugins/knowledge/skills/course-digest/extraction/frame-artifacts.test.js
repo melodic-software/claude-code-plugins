@@ -84,6 +84,36 @@ describe("frame CLIs read the lesson directory", () => {
   });
 });
 
+describe("generate-manifests frame times", () => {
+  it("takes a measured time from frame-times.json and marks only interpolated times as estimated", () => {
+    const course = makeCourse({ hasScreenshots: true, duration: "1h 0m 0s" });
+    writeFileSync(path.join(root, "course.json"), JSON.stringify(course));
+    const sceneDir = path.join(root, LESSON_DIR, "screenshots", "scene-01");
+    mkdirSync(sceneDir, { recursive: true });
+    writeFileSync(
+      path.join(sceneDir, "frame-times.json"),
+      JSON.stringify({ "interval_0001.png": { timestampSec: 15, timestampSource: "interval" } }),
+    );
+    const frames = ["interval_0001.png", "interval_0002.png"].map((file) => ({
+      file,
+      isInterval: true,
+      likelyDuplicate: false,
+    }));
+    writeFileSync(
+      path.join(root, "dedup-report.json"),
+      JSON.stringify({ M1L1: { total: 2, duplicates: 0, frames } }),
+    );
+
+    expect(run("generate-manifests.js").status).toBe(0);
+
+    const manifest = JSON.parse(json(LESSON_DIR, "screenshots", "manifest.json"));
+    expect(manifest.map((f) => [f.timestamp, f.timestampEstimated])).toEqual([
+      [15, false],
+      [3600, true],
+    ]);
+  });
+});
+
 describe("runLessonExtraction", () => {
   async function extract(lesson) {
     const course = makeCourse(lesson);

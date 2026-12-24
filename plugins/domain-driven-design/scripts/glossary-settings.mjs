@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { copyFileSync, lstatSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { resolve } from "./lib/config-cascade.mjs";
+import { readLayers, resolve } from "./lib/config-cascade.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PLUGIN = "domain-driven-design";
 const DEFAULT_HOME = "docs/conventions";
+const NO_HOME = join(ROOT, "no-convention-home");
 
 const { values: opts } = parseArgs({
   options: {
@@ -72,50 +73,35 @@ function userConfig(file) {
   return { value: kept, errors, keys };
 }
 
-const scratch = mkdtempSync(join(tmpdir(), "ddd-settings-"));
-try {
-  const { home, error, skipped } = conventionHome();
-  const user = userConfig(opts["user-config"]);
-  const run = (homeDir) => resolve({ plugin: PLUGIN, projectRoot: project, home: homeDir, schema, defaults, userConfig: user.value, userHome: opts.home });
-  const out = run(home ?? scratch);
-  const layer = (name) => out.layers.find((l) => l.name === name);
-  if (user.errors.length) {
-    const u = layer("userConfig");
-    Object.assign(u, { state: "invalid", errors: [...u.errors, ...user.errors], error_keys: [...u.error_keys, ...user.keys] });
-  }
-  if (home === null) for (const name of ["team", "local"]) layer(name).path = null;
-
-  let withoutLocal = out;
-  if (home !== null) {
-    const dir = mkdtempSync(join(scratch, "team-"));
-    const team = join(resolvePath(project, home), `${PLUGIN}.yaml`);
-    const read = lstatSync(team, { throwIfNoEntry: false })?.isFile() && !layer("team").errors.some((e) => e.includes("outside the project"));
-    if (read) copyFileSync(team, join(dir, `${PLUGIN}.yaml`));
-    withoutLocal = run(dir);
-  }
-
-  const values = {};
-  const provenance = {};
-  for (const key of KEYS) {
-    const fail = (name, v) => {
-      const l = layer(name);
-      l.state = "invalid";
-      l.errors.push(`${name} (${l.path}): ${notFileName(key, v)}`);
-      l.error_keys.push(key);
-    };
-    const below = { value: withoutLocal.values[key], from: withoutLocal.provenance[key] };
-    if (below.from === "team" && !isFileName(key, below.value)) {
-      fail("team", below.value);
-      Object.assign(below, { value: defaults[key], from: "defaults" });
-    }
-    const local = out.provenance[key] === "local" ? out.values[key] : undefined;
-    const localOk = isFileName(key, local);
-    if (local !== undefined && !localOk) fail("local", local);
-    const { value, from } = localOk ? { value: local, from: "local" } : below;
-    values[key] = value;
-    provenance[key] = from === "defaults" ? "default" : from;
-  }
-  console.log(JSON.stringify({ values, provenance, layers: out.layers, legacy: out.legacy, home, ...(error && { home_error: error }), ...(skipped && { home_skipped: skipped }) }));
-} finally {
-  rmSync(scratch, { recursive: true, force: true });
+const { home, error, skipped } = conventionHome();
+const user = userConfig(opts["user-config"]);
+const cascade = { plugin: PLUGIN, projectRoot: project, home: home ?? NO_HOME, schema, userConfig: user.value, userHome: opts.home };
+const { layers, legacy } = resolve({ ...cascade, defaults });
+const layer = (name) => layers.find((l) => l.name === name);
+if (user.errors.length) {
+  const u = layer("userConfig");
+  Object.assign(u, { state: "invalid", errors: [...u.errors, ...user.errors], error_keys: [...u.error_keys, ...user.keys] });
 }
+if (home === null) for (const name of ["team", "local"]) layer(name).path = null;
+
+const values = { ...defaults };
+const provenance = Object.fromEntries(KEYS.map((key) => [key, "default"]));
+for (const { name, values: set } of readLayers(cascade).layers) {
+  const l = layer(name);
+  for (const key of KEYS) {
+    if (Object.hasOwn(set, key) && !isFileName(key, set[key])) {
+      l.state = "invalid";
+      l.errors.push(`${name} (${l.path}): ${notFileName(key, set[key])}`);
+      l.error_keys.push(key);
+    }
+    if (l.error_keys.includes(key)) {
+      if (name !== "team") continue;
+      values[key] = defaults[key];
+      provenance[key] = "default";
+    } else if (Object.hasOwn(set, key)) {
+      values[key] = set[key];
+      provenance[key] = name;
+    }
+  }
+}
+console.log(JSON.stringify({ values, provenance, layers, legacy, home, ...(error && { home_error: error }), ...(skipped && { home_skipped: skipped }) }));

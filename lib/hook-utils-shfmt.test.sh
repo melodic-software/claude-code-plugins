@@ -19,7 +19,7 @@ fail() {
   printf 'FAIL %s\n' "$1" >&2
 }
 
-_T_TMP=$(mktemp -d)
+_T_TMP=$(mktemp -d) || exit 2
 trap 'rm -rf "${_T_TMP:?}"' EXIT
 
 hash shfmt jq 2>/dev/null || {

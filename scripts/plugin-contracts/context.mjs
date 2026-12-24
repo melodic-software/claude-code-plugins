@@ -79,19 +79,10 @@ export function filesUnder(directory) {
 function gitFilesUnder(root, subdir, env) {
   if (env.VALIDATE_CONTRACTS_CLEAN_TREE !== "1") return null;
   try {
-    const top = execFileSync("git", ["rev-parse", "--show-toplevel"], {
-      cwd: root,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
+    const gitText = defaultGitText(root);
+    const top = gitText(["rev-parse", "--show-toplevel"]).trim();
     if (!top || realpathSync(top) !== realpathSync(root)) return null;
-    const out = execFileSync("git", ["ls-files", "-z", "--", subdir], {
-      cwd: root,
-      maxBuffer: 64 * 1024 * 1024,
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-    return out
-      .toString("utf8")
+    return gitText(["ls-files", "-z", "--", subdir])
       .split("\0")
       .filter(Boolean)
       .map((rel) => join(root, ...rel.split("/")));

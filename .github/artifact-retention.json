@@ -7,7 +7,7 @@
         ".github/workflows/_measure-skill-edit-pass.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window",
         ".github/workflows/pr-run-plugin-evals.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window"
       ],
-      "reason": "The marker only says EVALS_CLAUDE_API_KEY hit a credit stop, in any job of this repository that runs it (written by .github/workflows/pr-run-plugin-evals-leg.yml); the gate counts it for its window, KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, so a day covers any window and an expired marker runs the key.",
+      "reason": "The marker only says EVALS_CLAUDE_API_KEY hit a credit stop, in any job of this repository that runs it (written by .github/actions/publish-eval-leg-telemetry/action.yml in .github/workflows/pr-run-plugin-evals-leg.yml); the gate counts it for its window, KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, so a day covers any window and an expired marker runs the key.",
       "scan": "upload"
     },
     "selection-audit-*": {

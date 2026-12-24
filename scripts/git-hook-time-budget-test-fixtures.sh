@@ -58,3 +58,61 @@ excluded_case() {
     fail "$what: $out"
   fi
 }
+
+make_standards_root() {
+  local r=$1 std_dir=$2
+  mkdir -p "$std_dir/components/lefthook" "$std_dir/.lefthook/pre-commit" "$std_dir/.lefthook/pre-push"
+  cat >"$std_dir/components/lefthook/format-grouped.yaml" <<'YAML'
+pre-commit:
+  jobs:
+    - name: standards-format
+      tags:
+        - format
+      group:
+        parallel: true
+        jobs:
+          - name: standards-format-shell
+            script: standards-format-shell.sh
+            runner: sh
+            args: "{staged_files}"
+            glob:
+              - "*.sh"
+              - "**/*.sh"
+          - name: standards-format-js
+            script: standards-format-js.sh
+            runner: sh
+            args: "{staged_files}"
+            glob:
+              - "*.js"
+              - "**/*.js"
+YAML
+  cat >"$std_dir/components/lefthook/guardrails.yaml" <<'YAML'
+pre-push:
+  jobs:
+    - name: standards-pre-push-content
+      script: standards-pre-push-content.sh
+      runner: sh
+      use_stdin: true
+YAML
+  # shellcheck disable=SC2016
+  printf '%s\n' '#!/bin/sh' 'case "$0" in */info/lefthook-remotes/*) ;; *) exit 0 ;; esac' '[ "$#" -gt 0 ] || exit 1' 'exit 0' >"$std_dir/.lefthook/pre-commit/standards-format-shell.sh"
+  printf '%s\n' '#!/bin/sh' 'exit 0' >"$std_dir/.lefthook/pre-commit/standards-format-js.sh"
+  # shellcheck disable=SC2016
+  printf '%s\n' '#!/bin/sh' 'case "$0" in */info/lefthook-remotes/*) ;; *) exit 0 ;; esac' 'exit 0' >"$std_dir/.lefthook/pre-push/standards-pre-push-content.sh"
+  chmod +x "$std_dir/.lefthook/pre-commit/"*.sh "$std_dir/.lefthook/pre-push/"*.sh
+  make_root "$r" 'sleep 0.1' ':'
+  cat >"$r/lefthook.yml" <<'YAML'
+skip_lfs: true
+remotes:
+  - git_url: https://github.com/melodic-software/standards
+    ref: main
+    configs:
+      - components/lefthook/format-grouped.yaml
+      - components/lefthook/guardrails.yaml
+pre-commit:
+  piped: true
+  exclude_tags:
+    - standards-format-js
+YAML
+  g "$r" add -A && g "$r" commit -q -m "use standards remote"
+}

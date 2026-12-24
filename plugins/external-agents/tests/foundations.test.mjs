@@ -1,19 +1,18 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, describe, test } from "node:test";
+import { describe, test } from "node:test";
 import { loadConfig, pluginRoot, USER_OPTIONS } from "../scripts/lib/config.mjs";
 import { loadProvider, validateProvider } from "../scripts/lib/provider.mjs";
 import { resolveBinary, unavailableMessage } from "../scripts/lib/binary.mjs";
 import { listJobs, newJobId, pruneJobs, readJob, repoKey, writeJob } from "../scripts/lib/jobs.mjs";
+import { scratch } from "./support/world.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
-const scratch = mkdtempSync(join(tmpdir(), "external-agents-foundations-"));
-after(() => rmSync(scratch, { recursive: true, force: true }));
 const dir = (...parts) => {
   const path = join(scratch, ...parts);
   mkdirSync(path, { recursive: true });

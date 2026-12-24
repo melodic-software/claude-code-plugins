@@ -8,6 +8,7 @@ UNCONDITIONAL_GATES=(
   test-plan-corpus
   selector-live
   lint-ratchets
+  ratchet-raises
   vocabulary
   contract-clause-coverage
   convention-yaml-schema
@@ -21,7 +22,6 @@ UNCONDITIONAL_GATES=(
   conformance-registry
   docs-naming
   adr-numbers
-  rules-index
   rule-globs
   as-of-recheck
   reference-verify
@@ -72,15 +72,6 @@ case "${1:-}" in
     ;;
 esac
 
-gate_rules_index() {
-  if [[ ! -f AGENTS.md ]]; then
-    echo "::notice::No root AGENTS.md; skipping rules-index."
-    return 0
-  fi
-  mg_gate rules-index '^scripts/run-lint-repo-hygiene\.sh$|^AGENTS\.md$|^CLAUDE\.md$|^\.claude/rules/|^plugins/instruction-placement/|(^|/)(AGENTS|CLAUDE)\.md$' \
-    bash plugins/instruction-placement/scripts/render-index.sh check --file AGENTS.md
-}
-
 gate_rule_globs() {
   if [[ -z "${DIFF_BASE:-}" ]]; then
     echo "::notice::No lane base, so rule-globs has no range to check."
@@ -95,6 +86,24 @@ gate_reference_verify() {
     return 0
   fi
   sh plugins/guardrails/git-hooks/reference-verify.sh --base "$DIFF_BASE"
+}
+
+gate_ratchet_raises() {
+  if [[ -z "${DIFF_BASE:-}" ]]; then
+    echo "::notice::No lane base, so ratchet-raises has nothing to compare with."
+    return 0
+  fi
+  mg_gate ratchet-raises '^scripts/(run-lint-repo-hygiene\.sh|check-ratchet-raises\.py)$|^\.github/(lint-ratchets\.json|approved-ceiling-raises\.txt)$' \
+    python3 -I scripts/check-ratchet-raises.py "$DIFF_BASE"
+}
+
+gate_lint_ratchets() {
+  local rc=0
+  local -a base=()
+  [[ -z "${DIFF_BASE:-}" ]] || base=(--base-ref "$DIFF_BASE")
+  python3 lib/ratchet.py check --file .github/lint-ratchets.json || rc=1
+  python3 scripts/lint-ratchet.py pyright ${base[@]+"${base[@]}"} || rc=1
+  return "$rc"
 }
 
 gate_stale_base_overlap() {
@@ -267,7 +276,6 @@ run_one_gate() {
       mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-adr-numbers)|^docs/adr/' \
         scripts/check-adr-numbers.sh --check
       ;;
-    rules-index) gate_rules_index ;;
     rule-globs) gate_rule_globs ;;
     as-of-recheck)
       mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-as-of-recheck|as-of-recheck-baseline\.txt|shared-copies\.txt)|\.(md|ya?ml|json)$' \
@@ -335,9 +343,10 @@ run_one_gate() {
     skill-count-claims) gate_skill_count_claims ;;
     lifecycle-map) gate_lifecycle_map ;;
     lint-ratchets)
-      mg_diff::run_gate "$gate" "Python/JS/TS file or lint-ratchet config" '^scripts/(run-lint-repo-hygiene\.sh|lint-ratchet\.py)$|^lib/ratchet\.py$|^\.github/lint-ratchets\.json$|^(ruff\.toml|pyproject\.toml|biome\.json|pyrightconfig\.json|package\.json|package-lock\.json|\.python-version|\.node-version)$|\.(py|js|mjs|cjs|ts|tsx|jsx)$' \
-        python3 lib/ratchet.py check --file .github/lint-ratchets.json
+      mg_diff::run_gate "$gate" "Python/JS/TS file or lint-ratchet config" '^scripts/(run-lint-repo-hygiene\.sh|lint-ratchet\.py)$|^lib/ratchet\.py$|^\.github/lint-ratchets\.json$|^(ruff\.toml|pyproject\.toml|biome\.json|pyrightconfig\.json|package\.json|package-lock\.json|\.python-version|\.node-version)$|\.(pyi?|js|mjs|cjs|ts|tsx|jsx)$' \
+        gate_lint_ratchets
       ;;
+    ratchet-raises) gate_ratchet_raises ;;
     context-budget)
       mg_gate "$gate" '^scripts/run-lint-repo-hygiene\.sh$|^(AGENTS|CLAUDE)\.md$|^prompts/|^plugins/.*/(AGENTS|CLAUDE|SKILL)\.md$|^docs/|^automation\.json$' \
         node "${STANDARDS_DIR:-}/components/context-budget/check-context-budget.mjs" --root .

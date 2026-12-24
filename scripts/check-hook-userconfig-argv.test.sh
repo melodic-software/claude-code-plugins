@@ -124,6 +124,17 @@ fi
 rm -rf "$f"
 
 new_fixture f
+plugin_file "$f" alpha .claude-plugin/plugin.json '{"name":"alpha","hooks":["./hooks/hooks.json",{"Stop":[{"hooks":[{"type":"command","command":"node","args":["exec-bash.mjs","--require-true","ABSENT","${user_config.k}"]}]}]}]}'
+plugin_file "$f" alpha hooks/hooks.json "$CLEAN_HOOK"
+out="$(run_check "$f" 2>&1)" && rc=0 || rc=$?
+if [[ $rc -eq 1 && "$out" == *'plugin.json:inline hooks object'* && "$out" == *'--require-true ABSENT'* ]]; then
+  ok "inline hooks object inside a manifest array fails"
+else
+  fail "expected the array's inline object flagged twice, got rc=$rc: $out"
+fi
+rm -rf "$f"
+
+new_fixture f
 plugin_file "$f" alpha .claude-plugin/plugin.json '{"name":"alpha","mcpServers":{"svc":{"env":{"T":"${user_config.api_token}"}}},"hooks":{"hooks":[]}}'
 if out="$(run_check "$f" 2>&1)"; then
   ok "token in manifest outside the hooks object passes"

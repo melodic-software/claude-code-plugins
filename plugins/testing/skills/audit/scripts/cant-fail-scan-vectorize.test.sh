@@ -251,7 +251,7 @@ test("mock only", () => { const f = vi.fn(); run(f); expect(f).toHaveBeenCalled(
 EOF
 cat >"$GATE_REPO/playwright.config.ts" <<'EOF'
 export default defineConfig({
-  retries: process.env.CI ? [2, 3][0] : { a: 1, b: 2 }.a,
+  retries: process.env.CI ? [2, 3][0] : pick({ a: 1 }, 2),
 });
 EOF
 cat >"$GATE_REPO/vitest.config.ts" <<'EOF'
@@ -276,7 +276,11 @@ for case in "default::1" "warn::0" "error::6" "off::0" "default:--strict:5" "war
 done
 rm -f "$GATE_CFG"
 gate_out="$(bash "$SCAN" --repo "$GATE_REPO" --brief 2>&1)"
-assert_contains "a Playwright value keeps the commas inside its brackets" "$gate_out" "retries: process.env.CI ? [2, 3][0] : { a: 1, b: 2 }.a at line 2"
+assert_contains "a Playwright value keeps the commas inside its brackets and calls" "$gate_out" "retries: process.env.CI ? [2, 3][0] : pick({ a: 1 }, 2) at line 2"
+mkdir -p "$GATE_REPO/conf"
+printf "<!-- BEGIN GENERATED: convention-home -->\nTeam conventions live in \`conf\`.\n<!-- END GENERATED: convention-home -->\n" >"$GATE_REPO/AGENTS.md"
+printf 'rules:\n  rule-zero-assertion: off\n' >"$GATE_REPO/conf/testing.yaml"
+assert_contains "a testing config in a bound convention home applies" "$(bash "$SCAN" --repo "$GATE_REPO")" "testing config: 1 layer(s)"
 assert_contains "a Vitest value keeps the commas inside its call" "$gate_out" "retry: pick(1, 2) at line 2"
 
 if [[ "$FAILED" -eq 0 ]]; then

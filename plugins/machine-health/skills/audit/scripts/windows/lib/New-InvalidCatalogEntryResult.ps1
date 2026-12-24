@@ -71,9 +71,6 @@ function New-InvalidCatalogEntryResult {
         $firstLine = 'Assert-CatalogEntry failed'
     }
     $summary = "catalog entry invalid, check did not run: $firstLine"
-    if ($summary.Length -gt 240) {
-        $summary = $summary.Substring(0, 237) + '...'
-    }
 
     return New-HealthResult `
         -Id $id `

@@ -121,12 +121,10 @@ if [[ "${#EXPECTED_PARTS[@]}" -eq 0 ]]; then
   exit 3
 fi
 
-EXPECTED_JSON="$(printf '%s\n' "${EXPECTED_PARTS[@]}" | jq -s 'add // {}')"
 MALFORMED_JSON="$(printf '%s\n' ${MALFORMED[@]+"${MALFORMED[@]}"} | jq -R -s 'split("\n") | map(select(. != ""))')"
 
-jq -n \
+printf '%s\n' "${EXPECTED_PARTS[@]}" | jq -n \
   --arg golden "$GOLDEN" \
-  --argjson expected "$EXPECTED_JSON" \
   --argjson malformed "$MALFORMED_JSON" \
   --slurpfile actual "$ACTUAL" \
   --argjson gates "{\"fix_precision_bar\": $FIX_PRECISION_BAR, \"report_recall_floor\": $REPORT_RECALL_FLOOR, \"min_n_per_class\": $MIN_N_PER_CLASS}" '
@@ -157,7 +155,7 @@ def confusion:
 def declined_group($reason; $cases):
   if ($cases | length) > 0 then {reason: $reason, count: ($cases | length), cases: $cases} else empty end;
 
-($actual[0] // {}) as $act
+([inputs] | add) as $expected | ($actual[0] // {}) as $act
 | ($act.findings // []) as $af
 | ($act.cases_run // null) as $run
 | ($run != null) as $covdecl

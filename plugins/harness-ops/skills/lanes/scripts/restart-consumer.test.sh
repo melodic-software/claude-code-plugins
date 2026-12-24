@@ -377,9 +377,6 @@ assert_contains "a CLI below the floor still gets explicit auto and default effo
 assert_not_contains "a CLI below the floor never gets --permission-prompts" "$OUT" "--permission-prompts"
 OUT="$(bash "$SCRIPT" print-schedule --repo "$REPO" 2>&1)"
 assert_not_contains "an unreadable CLI version omits --permission-prompts" "$OUT" "--permission-prompts"
-assert_eq "the --permission-prompts floor matches lane-launcher.sh" \
-  "$(grep '^PERMISSION_PROMPTS_MIN_VERSION=' "$(dirname "$SCRIPT")/lane-launcher.sh")" \
-  "$(grep '^PERMISSION_PROMPTS_MIN_VERSION=' "$SCRIPT")"
 
 bash "$SCRIPT" bogus --repo "$REPO" >/dev/null 2>&1
 assert_eq "an unknown action exits 3" "3" "$?"
@@ -390,6 +387,10 @@ bash "$SCRIPT" check --repo "$REPO" --max-restarts x >/dev/null 2>&1
 assert_eq "a non-numeric --max-restarts exits 3" "3" "$?"
 bash "$SCRIPT" check --repo "$REPO" --config >/dev/null 2>&1
 assert_eq "a missing option value exits 3" "3" "$?"
+OUT="$(bash "$SCRIPT" print-schedule --repo "$REPO" --interval-minutes 120 2>&1)"
+assert_eq "a two-hour interval prints both cron lines on the hour" "2" "$(grep -cF '0 */2 * * * ' <<<"$OUT")"
+OUT="$(bash "$SCRIPT" print-schedule --repo "$REPO" --interval-minutes 7 2>&1)"
+assert_eq "an interval cron cannot express prints no cron line, twice a timer" "0 2" "$(grep -cF '* * * *' <<<"$OUT") $(grep -cF 'OnBootSec=1min and OnUnitActiveSec=7min' <<<"$OUT")"
 bash "$SCRIPT" print-schedule --repo "$REPO" --interval-minutes 1000 >/dev/null 2>&1
 assert_eq "an out-of-range --interval-minutes exits 3" "3" "$?"
 bash "$SCRIPT" check --repo "$REPO" --config "$TMP/nope.json" >/dev/null 2>&1

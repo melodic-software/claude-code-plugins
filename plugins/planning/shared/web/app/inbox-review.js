@@ -1,3 +1,5 @@
+import { setKids } from "./dom-utils.js";
+
 const REV_WORD = { waiting: "Waiting", running: "Running", failed: "Failed", unshared: "Not shared", shared: "Shared", declined: "Declined" };
 
 export function initInboxReview(ctx) {
@@ -71,7 +73,7 @@ export function initInboxReview(ctx) {
       li._r = null;
       k.kind.textContent = x.own ? "Their own Claude" : "Claude"; k.kind.className = "vf-chip vf-chip-quiet";
       k.qref.textContent = qLine || `${GEN_LABEL}: ${GEN_Q.text}`;
-      k.who.replaceChildren(...(x.byCid ? whoLine(x.byCid, x.by, x.ts) : [E("span", "vf-card-time", since(x.ts))]));
+      setKids(k.who, x.byCid ? whoLine(x.byCid, x.by, x.ts) : [E("span", "vf-card-time", since(x.ts))]);
       k.status.hidden = true; k.fresh.hidden = true; k.tarea.hidden = true;
       k.text.hidden = !x.ask; if (x.ask) fillClamp(k.text, "rx:" + x.id, x.ask, `What ${disp(x.by || "someone")} asked`, qLine);
       for (const b of [k.edit, k.save, k.cancel, k.decline, k.run, k.failB, k.rerun, k.move]) b.hidden = true;

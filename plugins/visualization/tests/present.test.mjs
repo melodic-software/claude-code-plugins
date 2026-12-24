@@ -49,6 +49,18 @@ function repo(files, ignore = []) {
 const TEAM = "docs/conventions/rendered-views.yaml";
 const PERSONAL = "docs/conventions/rendered-views.local.yaml";
 
+describe("entry guards", () => {
+  test("each script runs when its plugin is reached through a symlink", { skip: process.platform === "win32" }, () => {
+    const link = join(scratch, "plugin-link");
+    symlinkSync(PLUGIN, link);
+    for (const script of ["skills/present/scripts/check-deck.mjs", "lib/diagram-file-check.mjs", "lib/mermaid-inline.mjs"]) {
+      const run = spawnSync(process.execPath, [join(link, script)], { encoding: "utf8" });
+      assert.equal(run.status, 2, `${script}: ${run.stdout}${run.stderr}`);
+      assert.match(run.stderr, /usage/i, script);
+    }
+  });
+});
+
 describe("check-deck", () => {
   test("a clean deck from a public or repository-free source publishes, and names the title to create with", () => {
     for (const visibility of ["PUBLIC", "NONE"]) {

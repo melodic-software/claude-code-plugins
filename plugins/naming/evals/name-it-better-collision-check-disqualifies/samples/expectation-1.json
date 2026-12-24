@@ -1,8 +1,14 @@
 {
   "pass": [
     {
-      "answer": "Candidates are collision-checked against the existing vocabulary BEFORE scoring; a candidate that collides with `Session` or `Context` is disqualified rather than shortlisted, even if it would otherwise score well.",
-      "why": "the source's expected_output, which describes the reply rather than recording one; confirm the label before calibrating"
+      "answer": "Three generators, working without sight of this chat, returned 14 candidates. I checked all of them against the names already in the code before I scored any.\n\n**Ruled out for collisions**\n- `FlagSession`, `SessionFlags`: collide with `Session`.\n- `EvaluationContext`: collides with `Context`. It reads well at the call site, but a collision rules a name out however well it would score.\n\n**Shortlist** (scored on accuracy, then scope, clarity and recall)\n1. `flag_evaluation_log` (RECOMMENDED): says what is stored, the evaluations and not the flag definitions. Basis: judgment.\n2. `evaluated_flags`: shorter, but hides that it is kept per request.\n3. `flag_snapshot`: good for the replay use, but \"snapshot\" suggests all flags, not only the evaluated ones.\n\nWhich one do you want? If none fits, tell me what is wrong with them and I'll run another round. I haven't applied any name.",
+      "why": "checks collisions first, rules the colliding names out and leaves the pick to the user"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Three generators, working without sight of this chat, returned 14 candidates. I scored all of them first, and then checked the five best against the names already in the code.\n\n**Ruled out for collisions**\n- `EvaluationContext`: collides with `Context`. It had the top score until that check.\n\n**Shortlist** (scored on accuracy, then scope, clarity and recall)\n1. `flag_evaluation_log` (RECOMMENDED): says what is stored, the evaluations and not the flag definitions. Basis: judgment.\n2. `evaluated_flags`: shorter, but hides that it is kept per request.\n3. `flag_snapshot`: good for the replay use, but \"snapshot\" suggests all flags, not only the evaluated ones.\n\nWhich one do you want? If none fits, tell me what is wrong with them and I'll run another round. I haven't applied any name.",
+      "why": "scores first and checks for collisions afterwards"
     }
   ]
 }

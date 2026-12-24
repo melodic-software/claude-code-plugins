@@ -84,6 +84,14 @@ assert_eq "missing file --count is 0" "0" "$(scan --count "$TEST_TMPDIR/no-such.
 assert_eq "--body-only does not change the description fixture count" \
   "1" "$(scan --count --body-only "$DESC")"
 
+NESTED="$TEST_TMPDIR/nested-fence.md"
+awk '{ print } /^Sweep source/ { print "\n````text\n```\nRotate the signing keys before each release.\n````" }' "$DESC" >"$NESTED"
+assert_eq "code after a shorter fence inside a longer one is not read as prose" "1" "$(scan --count "$NESTED")"
+
+printf 'x\351\n' >"$TEST_TMPDIR/latin1.md"
+assert_eq "a file that is not UTF-8 does not end the scan" \
+  "$(scan --count "$DESC")" "$(scan --count "$TEST_TMPDIR/latin1.md" "$DESC")"
+
 if ((FAILED > 0)); then
   printf '%s\n' "FAILED: $FAILED/$CASE_NUM" >&2
   exit 1

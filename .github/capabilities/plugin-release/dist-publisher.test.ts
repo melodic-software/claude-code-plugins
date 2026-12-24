@@ -9,6 +9,8 @@ import type {
 } from "./dist-publisher.ts";
 import {
   buildAppendOnlyPushArgs,
+  DEFAULT_DIST_AUTHOR_EMAIL,
+  DEFAULT_DIST_AUTHOR_NAME,
   prependChangelogEntry,
   publishDistRelease,
   stampPluginVersion,
@@ -173,6 +175,8 @@ describe("publishDistRelease", () => {
     assert.equal(port.commits.length, 1);
     assert.equal(port.commits[0]?.parentSha, PRIOR_SHA);
     assert.equal(port.commits[0]?.branch, "dist");
+    assert.equal(port.commits[0]?.authorName, DEFAULT_DIST_AUTHOR_NAME);
+    assert.equal(port.commits[0]?.authorEmail, DEFAULT_DIST_AUTHOR_EMAIL);
 
     assert.equal(port.pushes.length, 1);
     assert.deepEqual(port.pushes[0], {
@@ -253,6 +257,34 @@ describe("publishDistRelease", () => {
           ],
         }),
       /Invalid plugin name/u,
+    );
+  });
+
+  it("supports empty-release bootstrap when dist does not exist yet and refuses it once dist exists", () => {
+    const port = new FakeGitPublishPort();
+    port.remoteSha = null;
+
+    const bootstrapped = publishDistRelease(port, {
+      distDir: ".dist",
+      date: "2026-12-23",
+      allowBootstrap: true,
+      releases: [],
+    });
+    assert.equal(bootstrapped.priorDistSha, null);
+    assert.equal(bootstrapped.distSha, NEW_SHA);
+    assert.deepEqual(bootstrapped.stampedPlugins, []);
+    assert.match(port.commits[0]?.message ?? "", /bootstrap assembled plugins/u);
+
+    port.remoteSha = NEW_SHA;
+    assert.throws(
+      () =>
+        publishDistRelease(port, {
+          distDir: ".dist",
+          date: "2026-12-23",
+          allowBootstrap: true,
+          releases: [],
+        }),
+      /Refusing empty dist publish/u,
     );
   });
 });

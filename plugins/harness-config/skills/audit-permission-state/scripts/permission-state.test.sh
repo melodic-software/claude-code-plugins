@@ -202,7 +202,7 @@ $SECOND_ABSENT_KEY"
   OUT_REG=$(env -u CLAUDE_CONFIG_DIR HOME="$FX/home" \
     PERMISSION_STATE_FIXTURE_DIR="$FX/proj" \
     PERMISSION_STATE_STARTDIR="$FX/startdir" \
-    PERMISSION_STATE_MANAGED_PATH="$FX/policy/managed-settings.json" \
+    PERMISSION_STATE_MANAGED_PATH="$FX/no-policy/managed-settings.json" \
     PERMISSION_STATE_REGISTRY_KEYS="$ABSENT_THEN_PRESENT_KEYS" \
     PERMISSION_STATE_PLIST_DOMAIN="" \
     bash "$SCRIPT")
@@ -222,6 +222,51 @@ else
   pass "registry key selection (skipped — reg not on PATH)"
   pass "registry absence reporting (skipped — reg not on PATH)"
 fi
+
+REG_BIN="$TEST_TMPDIR/reg-bin"
+mkdir -p "$REG_BIN"
+{
+  printf '#!%s\n' "$real_bash"
+  cat <<'EOF_REG'
+value="$REG_STUB_DIR/${2%%\\*}.json"
+[[ -f "$value" ]] || exit 1
+printf '\n%s\n    Settings    REG_SZ    %s\n\n' "$2" "$(cat "$value")"
+EOF_REG
+} >"$REG_BIN/reg"
+chmod +x "$REG_BIN/reg"
+managed_with_registry() {
+  local dir="$TEST_TMPDIR/reg-$1"
+  mkdir -p "$dir/proj" "$dir/home" "$dir/pol"
+  [[ -z "$2" ]] || printf '%s\n' "$2" >"$dir/pol/managed-settings.json"
+  [[ -z "$3" ]] || printf '%s\n' "$3" >"$dir/HKLM.json"
+  [[ -z "$4" ]] || printf '%s\n' "$4" >"$dir/HKCU.json"
+  env -u CLAUDE_CONFIG_DIR PATH="$REG_BIN:$PATH" REG_STUB_DIR="$dir" HOME="$dir/home" \
+    PERMISSION_STATE_FIXTURE_DIR="$dir/proj" PERMISSION_STATE_STARTDIR="$dir/proj" \
+    PERMISSION_STATE_MANAGED_PATH="$dir/pol/managed-settings.json" PERMISSION_STATE_PLIST_DOMAIN="" \
+    PERMISSION_STATE_REGISTRY_KEYS="$ADMIN_POLICY_KEY
+${ADMIN_POLICY_KEY/HKLM/HKCU}" \
+    bash "$SCRIPT"
+}
+LOCKED='{"allowManagedPermissionRulesOnly":true,"useAutoModeDuringPlan":false,"permissions":{"deny":["Bash(a)"]}}'
+OUT=$(managed_with_registry first-wins "$LOCKED" '{"permissions":{"allow":["Bash(b)"]}}' "$LOCKED")
+assert_eq "an HKLM policy leaves the managed file only its cross-source key" \
+  $'conf managed file useAutoModeDuringPlan false\nrule managed registry allow Bash(b)' "$(grep -E '^(rule|conf) ' <<<"$OUT")"
+assert_contains "and says the files are not in effect" "$OUT" "NOTE: The managed settings files are not in effect"
+OUT=$(managed_with_registry merge "$LOCKED" '{"managedSourcesBehavior":"merge","permissions":{"allow":["Bash(b)"]}}' "")
+assert_contains "under merge the managed file lock is read" "$OUT" "conf managed file allowManagedPermissionRulesOnly true"
+assert_contains "and so are its rules" "$OUT" "rule managed file deny Bash(a)"
+OUT=$(managed_with_registry control-only "$LOCKED" '{"wslInheritsWindowsSettings":true}' "")
+assert_contains "an HKLM value with only a control key leaves the managed file in effect" "$OUT" "rule managed file deny Bash(a)"
+OUT=$(managed_with_registry control-only-hkcu "" '{"wslInheritsWindowsSettings":true}' "$LOCKED")
+assert_contains "and an HKCU policy below it is read when no managed file exists" "$OUT" "rule managed registry deny Bash(a)"
+assert_contains "with its lock" "$OUT" "conf managed registry allowManagedPermissionRulesOnly true"
+OUT=$(managed_with_registry control-only-file-hkcu '{"permissions":{"deny":["Bash(c)"]}}' '{"wslInheritsWindowsSettings":true}' "$LOCKED")
+assert_contains "but not when a managed file sets a policy" "$OUT" "managed registry not-applicable HKCU"
+OUT=$(managed_with_registry hkcu-beside-file '{"permissions":{"deny":["Bash(a)"]}}' "" "$LOCKED")
+assert_contains "an HKCU policy beside a managed file is not selected" "$OUT" "managed registry not-applicable HKCU"
+assert_not_contains "and contributes no lock" "$OUT" "conf managed registry"
+OUT=$(managed_with_registry hkcu-alone '{"managedSourcesBehavior":"merge"}' "" "$LOCKED")
+assert_contains "an HKCU policy with no admin policy above it is read" "$OUT" "conf managed registry allowManagedPermissionRulesOnly true"
 
 NLFX="$TEST_TMPDIR/nlfx"
 mkdir -p "$NLFX/proj/.claude" "$NLFX/home/.claude" "$NLFX/pol" "$NLFX/sd/.claude"

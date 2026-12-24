@@ -1,18 +1,19 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { HOLD_RULE, review, run, status, timeLimitLine } from "../scripts/lib/runner.mjs";
 import { operatorUserConfig } from "../scripts/lib/config.mjs";
 import { OptionsError } from "../lib/plugin-options.mjs";
-import { assertNoBypass, clean, cli, cliArgs, fakeAgy, fixtures, gitRepo, launched, scratch, withoutLimit, world } from "./support/world.mjs";
+import { agyOpts, assertNoBypass, clean, cli, cliArgs, cliEnv, gitRepo, launched, scratch, withoutLimit, world } from "./support/world.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
 describe("write fences and extra writable directories", () => {
   const agyWrite = "schema: 1\nantigravity:\n  uses:\n    task:\n      mode: write\n";
-  const agy = (w, extra) => ({ ...w.opts, product: "antigravity", providersRoot: fixtures, binary: fakeAgy, model: "m1", use: "task", mode: "write", prompt: "fix it", ...extra });
+  const agy = (w, extra) => agyOpts(w, { use: "task", mode: "write", prompt: "fix it", ...extra });
   const dirs = (w, ...names) => names.map((name) => {
     const dir = join(dirname(w.cwd), name);
     mkdirSync(dir, { recursive: true });
@@ -73,7 +74,7 @@ describe("write fences and extra writable directories", () => {
   test("--add-dir is refused on a review, and on a resumed codex thread", async () => {
     const w = world({ stdout: clean, final: "done" });
     const [a] = dirs(w, "shared");
-    gitRepo(w.cwd, { "a.txt": "two\n" });
+    gitRepo(w.cwd);
     const got = await review({ ...w.opts, base: "main", addDirs: [a] });
     assert.equal(got.code, 2);
     assert.equal(got.stdout, "codex: failed (a review is read-only and takes no --add-dir or --unsandboxed)\n");
@@ -157,8 +158,7 @@ describe("write fences and extra writable directories", () => {
   });
 
   test("the command collects every --add-dir, refusing the first bad one before anything starts", () => {
-    const { CLAUDE_PLUGIN_DATA: _unset, ...bare } = process.env;
-    const env = { ...bare, CLAUDE_PLUGIN_DATA: join(scratch, "external-agents-cli-data") };
+    const env = cliEnv();
     const got = cli(["run", "codex", "--use", "task", "--add-dir", scratch, "--add-dir", "relative/dir"], { env, cwd: scratch, input: "fix it" });
     assert.equal(got.status, 2);
     assert.equal(got.stdout, 'codex: refused: --add-dir "relative/dir" is not an absolute path\n');
@@ -171,7 +171,7 @@ describe("write fences and extra writable directories", () => {
 describe("the antigravity_uses_task_mode userConfig option", () => {
   const ok = { envelope: { status: "SUCCESS", response: "done", conversation_id: "conv-1" } };
   const readOnly = "schema: 1\nantigravity:\n  uses:\n    task:\n      mode: read-only\n";
-  const task = (w, userConfig) => run({ ...w.opts, product: "antigravity", providersRoot: fixtures, binary: fakeAgy, model: "m1", use: "task", mode: "write", prompt: "fix it", userConfig });
+  const task = (w, userConfig) => run(agyOpts(w, { use: "task", mode: "write", prompt: "fix it", userConfig }));
 
   test("unset, a task run asking for write runs read-only", async () => {
     const { job } = await task(world(ok), {});
@@ -216,6 +216,26 @@ describe("the antigravity_uses_task_mode userConfig option", () => {
     const got = operatorUserConfig({ install, managed: unreadable });
     assert.deepEqual(got.userConfig, {});
     assert.match(got.problem, /EACCES.*userConfig layer is not read/);
+  });
+});
+
+describe("requests refused before a CLI starts", () => {
+  test("a command named after an Object member is an unknown command", () => {
+    const got = cli(["constructor"], { cwd: scratch });
+    assert.equal(got.status, 2);
+    assert.match(got.stderr, /^external-agents: constructor: unknown command\n/);
+  });
+
+  test("a diff-file review whose git diff fails is failed", async () => {
+    const w = world({ envelope: { status: "SUCCESS", response: "No findings." } });
+    gitRepo(w.cwd, { "a.txt": "two\n" });
+    const blob = execFileSync("git", ["-C", w.cwd, "rev-parse", "HEAD:a.txt"], { encoding: "utf8" }).trim();
+    rmSync(join(w.cwd, ".git", "objects", blob.slice(0, 2), blob.slice(2)), { force: true });
+    rmSync(join(w.cwd, "a.txt"));
+    const got = await review(agyOpts(w, { base: "main" }));
+    assert.match(got.stdout, /^antigravity: failed \(git diff against main failed/);
+    assert.equal(got.code, 1);
+    assert.equal(launched(w, "--output-format").length, 0);
   });
 });
 

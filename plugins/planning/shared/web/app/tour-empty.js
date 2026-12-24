@@ -90,7 +90,8 @@ export function initTourEmpty(ctx) {
   };
   evCopy.onclick = async () => {
     store.put("vf-share-ack", evShareIn.value);
-    copyOut(evShareIn.value, "Link copied. Send it to the people you want to ask.", "Invite link", evCopy, evShareIn);
+    await copyOut(evShareIn.value, "Link copied. Send it to the people you want to ask.", "Invite link", evCopy, evShareIn);
+    ctx.fn.render();
   };
   evPropose.onclick = () => ctx.fn.openPropose();
 
