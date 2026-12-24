@@ -457,8 +457,9 @@ export function part(state: State): Part {
     body += `</g></g>`
   }
   if (state.titles?.console !== '' && (scr === 'game' || state.underShader)) {
-    const name = esc(state.titles?.console ?? 'FAR MERIDIAN')
-    const fit = name.length > 13 ? ' textLength="82" lengthAdjust="spacingAndGlyphs"' : ''
+    const title = state.titles?.console ?? 'FAR MERIDIAN'
+    const name = esc(title)
+    const fit = title.length > 13 ? ' textLength="82" lengthAdjust="spacingAndGlyphs"' : ''
     body +=
       `<rect x="1164" y="472" width="88" height="16" fill="#04050b"/>` +
       `<g font-family="Bahnschrift, Eurostile, 'Segoe UI', sans-serif" font-weight="300" font-stretch="expanded" font-size="7" letter-spacing="2.2" text-anchor="middle"><text x="1209.1" y="482.5"${fit} fill="#7f9dff" opacity=".55" filter="url(#tv-tg)">${name}</text><text x="1209.1" y="482.5"${fit} fill="#e4ebff">${name}</text></g>`

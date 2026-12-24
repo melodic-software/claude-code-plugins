@@ -772,10 +772,6 @@
       "maxLines": 1808,
       "reason": "Legacy oversize source file pending split"
     },
-    "plugins/session-flow/hooks/observer-live.test.ts": {
-      "maxLines": 1062,
-      "reason": "Legacy oversize test suite pending split"
-    },
     "plugins/session-flow/lib/prerequisites.mjs": {
       "maxLines": 1031,
       "reason": "Legacy oversize source file pending split"
@@ -1149,7 +1145,7 @@
       "reason": "Legacy oversize source file pending split"
     },
     "scripts/affected-tests.sh": {
-      "maxLines": 1642,
+      "maxLines": 1238,
       "reason": "Legacy oversize source file pending split"
     },
     "scripts/affected-tests.test.sh": {

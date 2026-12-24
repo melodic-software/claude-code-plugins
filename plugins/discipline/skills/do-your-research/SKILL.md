@@ -110,10 +110,11 @@ unverifiable, naming where you looked, rather than smoothing over it. Where your
 the suspected source of bias, re-derive in a fresh-context subagent.
 
 A solution the user picked before the problem was framed is a finding too:
-running this skill asks you to test that choice, not to confirm it. Open the
-reply by saying the choice came before the problem and what it rests on so far.
-Then ask for the facts that decide it and say which answer favors which option.
-Give design details once those answers settle the choice.
+running this skill asks you to test that choice, not to confirm it. Open by
+saying plainly what about the pick is unverified and what it rests on. Ask the
+few questions that decide it, including what the user needs the tool to do, and
+say which answer would point to another option. Leave the pick to the user, and
+give design details once the answers are in.
 
 **Size the reply to the question.** One question and its answer count as one
 claim, however many details the answer holds. For one or two claims, reply in two

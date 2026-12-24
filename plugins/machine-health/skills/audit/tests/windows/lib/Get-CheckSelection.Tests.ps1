@@ -18,38 +18,38 @@ BeforeAll {
         [pscustomobject]@{ run_id = $RunId; checks_ran = $ChecksRan }
     }
 
+    function Select-SingleCheck {
+        param([string] $LastRun, [string] $Id = 'cert-expiry', [string] $Cadence = 'monthly',
+            [string] $RanId = $Id, [string] $RunMode = 'weekly')
+        $checks = @(New-Check -Id $Id -Cadence $Cadence)
+        $hist = @(New-HistEntry -RunId $LastRun -ChecksRan @($RanId))
+        Get-CheckSelection -Checks $checks -RunMode $RunMode -HistoryTail $hist -Now $script:Now
+    }
+
     function Get-DueId { param($Result) @($Result.due | ForEach-Object { $_.id }) }
 }
 
 Describe 'Get-CheckSelection -- non-weekly run modes run everything' -Tag 'lib' {
     It 'runs a recently-run monthly check on-demand' {
-        $checks = @(New-Check -Id 'cert-expiry' -Cadence 'monthly')
-        $hist = @(New-HistEntry -RunId '2026-07-11T12:00:00Z' -ChecksRan @('cert-expiry'))
-        $result = Get-CheckSelection -Checks $checks -RunMode 'on-demand' -HistoryTail $hist -Now $script:Now
+        $result = Select-SingleCheck -LastRun '2026-07-11T12:00:00Z' -RunMode 'on-demand'
         Get-DueId $result | Should -Contain 'cert-expiry'
         @($result.skipped).Count | Should -Be 0
     }
 
     It 'runs a recently-run monthly check on first-run' {
-        $checks = @(New-Check -Id 'cert-expiry' -Cadence 'monthly')
-        $hist = @(New-HistEntry -RunId '2026-07-11T12:00:00Z' -ChecksRan @('cert-expiry'))
-        $result = Get-CheckSelection -Checks $checks -RunMode 'first-run' -HistoryTail $hist -Now $script:Now
+        $result = Select-SingleCheck -LastRun '2026-07-11T12:00:00Z' -RunMode 'first-run'
         Get-DueId $result | Should -Contain 'cert-expiry'
     }
 }
 
 Describe 'Get-CheckSelection -- weekly run cadence gating' -Tag 'lib' {
     It 'always runs a weekly-cadence (or cadence-absent) check' {
-        $checks = @(New-Check -Id 'disk-space')
-        $hist = @(New-HistEntry -RunId '2026-07-11T12:00:00Z' -ChecksRan @('disk-space'))
-        $result = Get-CheckSelection -Checks $checks -RunMode 'weekly' -HistoryTail $hist -Now $script:Now
+        $result = Select-SingleCheck -Id 'disk-space' -Cadence '' -LastRun '2026-07-11T12:00:00Z'
         Get-DueId $result | Should -Contain 'disk-space'
     }
 
     It 'defers a monthly check that ran within the monthly interval' {
-        $checks = @(New-Check -Id 'cert-expiry' -Cadence 'monthly')
-        $hist = @(New-HistEntry -RunId '2026-07-02T12:00:00Z' -ChecksRan @('cert-expiry'))
-        $result = Get-CheckSelection -Checks $checks -RunMode 'weekly' -HistoryTail $hist -Now $script:Now
+        $result = Select-SingleCheck -LastRun '2026-07-02T12:00:00Z'
         Get-DueId $result | Should -Not -Contain 'cert-expiry'
         @($result.skipped).Count | Should -Be 1
         $result.skipped[0].id | Should -Be 'cert-expiry'
@@ -59,24 +59,18 @@ Describe 'Get-CheckSelection -- weekly run cadence gating' -Tag 'lib' {
     }
 
     It 'runs a monthly check whose last run is past the monthly interval' {
-        $checks = @(New-Check -Id 'cert-expiry' -Cadence 'monthly')
-        $hist = @(New-HistEntry -RunId '2026-06-10T12:00:00Z' -ChecksRan @('cert-expiry'))
-        $result = Get-CheckSelection -Checks $checks -RunMode 'weekly' -HistoryTail $hist -Now $script:Now
+        $result = Select-SingleCheck -LastRun '2026-06-10T12:00:00Z'
         Get-DueId $result | Should -Contain 'cert-expiry'
         @($result.skipped).Count | Should -Be 0
     }
 
     It 'runs a monthly check with no recorded last run (safe default)' {
-        $checks = @(New-Check -Id 'cert-expiry' -Cadence 'monthly')
-        $hist = @(New-HistEntry -RunId '2026-07-02T12:00:00Z' -ChecksRan @('disk-space'))
-        $result = Get-CheckSelection -Checks $checks -RunMode 'weekly' -HistoryTail $hist -Now $script:Now
+        $result = Select-SingleCheck -LastRun '2026-07-02T12:00:00Z' -RanId 'disk-space'
         Get-DueId $result | Should -Contain 'cert-expiry'
     }
 
     It 'runs a monthly check when the recorded last run is unparsable' {
-        $checks = @(New-Check -Id 'cert-expiry' -Cadence 'monthly')
-        $hist = @(New-HistEntry -RunId 'not-a-timestamp' -ChecksRan @('cert-expiry'))
-        $result = Get-CheckSelection -Checks $checks -RunMode 'weekly' -HistoryTail $hist -Now $script:Now
+        $result = Select-SingleCheck -LastRun 'not-a-timestamp'
         Get-DueId $result | Should -Contain 'cert-expiry'
     }
 

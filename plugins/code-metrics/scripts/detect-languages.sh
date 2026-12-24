@@ -132,7 +132,7 @@ cm_resolve_python
 resolved_rc=$?
 set -e
 if [[ $resolved_rc -ne 0 ]]; then
-  echo "detect-languages.sh: Python ${CM_PYTHON_FLOOR}+ not found (tried python3, python, py -3); needed for --globs matching" >&2
+  echo "detect-languages.sh: --globs: $CM_PYTHON_MISSING" >&2
   exit 2
 fi
 

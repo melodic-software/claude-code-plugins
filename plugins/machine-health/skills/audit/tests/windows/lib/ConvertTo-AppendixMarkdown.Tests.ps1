@@ -101,6 +101,24 @@ Describe 'ConvertTo-AppendixMarkdown' -Tag 'lib' {
         $md | Should -Match 'KB12345'
     }
 
+    It 'trims dates read back from JSON and escapes pipes in every inventory' {
+        $checks = @'
+[
+  {"id":"winget-upgrades","detail":{"upgrades":[{"name":"A|B","id":"A.B","current_version":"1","available_version":"2"}]}},
+  {"id":"drivers","detail":{"oldest_drivers":[{"device_name":"Dev|1","manufacturer":"M","driver_version":"1.0","driver_date":"2020-01-01T00:00:00"}]}},
+  {"id":"services","detail":{"stopped_auto_services":[{"name":"svc","display_name":"Svc|X","delayed_auto_start":false}]}},
+  {"id":"event-log-errors","detail":{"top_sources":[{"provider_and_id":"P|Q/20","count":9,"first_seen":"2026-04-22T01:02:03.1230000","last_seen":"2026-04-23T04:05:06.0000000"}]}},
+  {"id":"windows-update","detail":{"recent_hotfixes":[{"hotfix_id":"KB1","description":"Fix|Y","installed_on":"2026-04-10T00:00:00"}]}}
+]
+'@ | ConvertFrom-Json
+        $rows = (ConvertTo-AppendixMarkdown -CheckResults $checks) -split "`n"
+        $rows | Should -Contain '| A\|B | `A.B` | 1 | 2 |'
+        $rows | Should -Contain '| Dev\|1 | M | 1.0 | 2020-01-01 |'
+        $rows | Should -Contain '| `svc` | Svc\|X | auto |'
+        $rows | Should -Contain '| `P\|Q/20` | 9 | 2026-04-22 01:02:03 | 2026-04-23 04:05:06 |'
+        $rows | Should -Contain '| KB1 | Fix\|Y | 2026-04-10 |'
+    }
+
     It 'returns placeholder when no checks have renderable inventories' {
         $check = [pscustomobject]@{
             id     = 'services'

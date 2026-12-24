@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { HOLD_RULE, review, run, status, timeLimitLine } from "../scripts/lib/runner.mjs";
@@ -215,6 +216,26 @@ describe("the antigravity_uses_task_mode userConfig option", () => {
     const got = operatorUserConfig({ install, managed: unreadable });
     assert.deepEqual(got.userConfig, {});
     assert.match(got.problem, /EACCES.*userConfig layer is not read/);
+  });
+});
+
+describe("requests refused before a CLI starts", () => {
+  test("a command named after an Object member is an unknown command", () => {
+    const got = cli(["constructor"], { cwd: scratch });
+    assert.equal(got.status, 2);
+    assert.match(got.stderr, /^external-agents: constructor: unknown command\n/);
+  });
+
+  test("a diff-file review whose git diff fails is failed", async () => {
+    const w = world({ envelope: { status: "SUCCESS", response: "No findings." } });
+    gitRepo(w.cwd, { "a.txt": "two\n" });
+    const blob = execFileSync("git", ["-C", w.cwd, "rev-parse", "HEAD:a.txt"], { encoding: "utf8" }).trim();
+    rmSync(join(w.cwd, ".git", "objects", blob.slice(0, 2), blob.slice(2)), { force: true });
+    rmSync(join(w.cwd, "a.txt"));
+    const got = await review(agyOpts(w, { base: "main" }));
+    assert.match(got.stdout, /^antigravity: failed \(git diff against main failed/);
+    assert.equal(got.code, 1);
+    assert.equal(launched(w, "--output-format").length, 0);
   });
 });
 

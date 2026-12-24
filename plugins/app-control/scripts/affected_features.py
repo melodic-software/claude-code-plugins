@@ -113,7 +113,9 @@ def index_lines(lines):
 
 def entry_point(line):
     s = re.sub(r"^[-*]\s+", "", line)
-    m = re.fullmatch(r"(.*?)(?::\s*|\s+)(?:(driven)|not driven(?::\s*(.*))?)", s)
+    m = re.fullmatch(
+        r"(?!not driven\b)(.*?)(?::\s*|\s+)(?:(driven)|not driven(?::\s*(.*))?)", s
+    )
     if not m:
         return {"text": s, "driven": False, "reason": None}
     return {"text": m[1], "driven": bool(m[2]), "reason": m[3] or None}
@@ -121,9 +123,7 @@ def entry_point(line):
 
 def feature_id(path):
     fid = path[len("features/") :]
-    return (
-        fid[: -len("/README.md")] if fid.endswith("/README.md") else fid[: -len(".md")]
-    )
+    return fid.removesuffix("/README.md" if fid.endswith("/README.md") else ".md")
 
 
 def inside(path: str | Path, root: str | Path) -> bool:
@@ -152,7 +152,7 @@ class Mapper:
         try:
             with full.open(encoding="utf-8") as f:
                 return list(unfenced(f.read()))
-        except OSError:
+        except (OSError, UnicodeDecodeError):
             self.notes.append(f"{path} could not be read")
             return None
 
@@ -237,7 +237,7 @@ def run(a):
         try:
             with hub.open(encoding="utf-8") as f:
                 hub_lines = list(unfenced(f.read()))
-        except OSError:
+        except (OSError, UnicodeDecodeError):
             raise RefusedError(f"control skill {a.hub} could not be read") from None
         m = Mapper(skill_dir, rel)
         m.visit(hub_lines, files, frozenset())

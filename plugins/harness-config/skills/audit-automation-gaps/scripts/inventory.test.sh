@@ -218,6 +218,14 @@ assert_contains "a readable managed-settings.d reports its exact file count" "$m
 assert_eq "readable drop-ins are probed by the managed-policy row" \
   "managed-policy present standing 3 0 0" "$(row6 managed-policy "$md_ok_out")"
 
+MDU="$WORK/managed-dropin-unparsed"
+mkdir -p "$MDU/managed-settings.d"
+printf '{bad\n' >"$MDU/managed-settings.d/10-a.json"
+mdu_out="$(INVENTORY_PROJECT_DIR="$PLAINROOT" INVENTORY_USER_SETTINGS="$GOLD/user-settings.json" \
+  INVENTORY_MANAGED_PATH="$MDU/managed-settings.json" bash "$INVENTORY" 2>/dev/null)"
+assert_eq "an unparsable drop-in without a base file is not reported absent" \
+  "managed-policy invalid-json standing 2 - -" "$(row6 managed-policy "$mdu_out")"
+
 MDH="$WORK/managed-dropin-hooks"
 mkdir -p "$MDH/managed-settings.d"
 printf '%s\n' '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"base"}]}]}}' \

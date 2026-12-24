@@ -61,11 +61,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from pathglob import root_relative
+from python_floor import require_python
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-MIN_PYTHON = (3, 9)
 SCHEMA = "code-metrics/v3"
 ROOT_KINDS = ("repository", "directory")
 RUN_STATUSES = ("ok", "partial", "unavailable", "not-applicable", "deferred")
@@ -972,12 +972,7 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    if sys.version_info < MIN_PYTHON:
-        print(
-            f"report.py needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later",
-            file=sys.stderr,
-        )
-        sys.exit(2)
+    require_python("report.py")
     try:
         sys.exit(main(sys.argv[1:]))
     except (OSError, json.JSONDecodeError) as exc:

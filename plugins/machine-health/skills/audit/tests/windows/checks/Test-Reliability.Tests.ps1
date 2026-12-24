@@ -59,6 +59,33 @@ Describe 'Test-Reliability -- severity rubric' -Tag 'check' {
         $result.summary | Should -Match 'dropped below 3'
     }
 
+    It 'reads seven days, not seven rows, when the metrics are hourly' {
+        Mock Get-CimInstance {
+            if ($ClassName -eq 'Win32_ReliabilityStabilityMetrics') {
+                0..239 | ForEach-Object {
+                    New-MockReliabilityStabilityMetric -SystemStabilityIndex ($_ -lt 48 ? 9.0 : 2.1) -TimeGenerated (Get-Date).AddHours(-$_)
+                }
+            } else { @() }
+        }
+        $result = Invoke-ReliabilityAsObject
+        $result.severity | Should -Be 'CRIT'
+        $result.detail.stability_days | Should -Be 7
+    }
+
+    It 'keeps the lowest reading of a day when the metrics are hourly' {
+        Mock Get-CimInstance {
+            if ($ClassName -eq 'Win32_ReliabilityStabilityMetrics') {
+                0..239 | ForEach-Object {
+                    New-MockReliabilityStabilityMetric -SystemStabilityIndex ($_ -eq 27 ? 2.9 : 3.05) -TimeGenerated (Get-Date).AddHours(-$_)
+                }
+            } else { @() }
+        }
+        $result = Invoke-ReliabilityAsObject
+        $result.severity | Should -Be 'CRIT'
+        $result.detail.stability_min_7d | Should -Be 2.9
+        $result.detail.stability_days | Should -Be 7
+    }
+
     It 'reports CRIT when a hardware-class record is present' {
         Mock Get-CimInstance {
             if ($ClassName -eq 'Win32_ReliabilityStabilityMetrics') {
