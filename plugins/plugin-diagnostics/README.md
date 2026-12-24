@@ -48,8 +48,8 @@ notice shows:
 - the failure's class and its remedy, such as `/reload-plugins` for stale
   config, which the notice does not give.
 
-It runs once per `Stop`, tails a bounded window of the session
-transcript for `hook_non_blocking_error` attachments (structural match on the
+It runs once per `Stop`, reads what the transcript gained since the session's last
+`Stop` (a bounded tail when it has no usable saved position) for `hook_non_blocking_error` attachments (structural match on the
 attachment type, never substring), and warns once per session per distinct
 failing hook registration, keyed on `hookName` plus the registered command because several plugins
 share an event and matcher, re-warning when a new registration starts failing. It
@@ -78,15 +78,13 @@ always-on hook's budget as k x S plus measured work (k = fewest spawns, S = one 
 process creation costs 180-2,841 ms (median 1,108 ms at 501 concurrent
 processes), so the count is what decides whether the set fits and a duration
 measured anywhere else does not transfer. On a turn with **no** hook failure
-recorded, the common case, the hook costs **9 process creations and 4 program
-execs**: one `wc` for the tail-cap decision, one `grep` pre-filter that opens
-the transcript directly, and two `jq` passes inside the synced `hook-stdin.sh` / `hook-json.sh`.
-The creations above that are subshell forks inside the same shared library. It
-was 18 creations and 6 execs before #3512. Counts are measured with `strace -ff
+recorded, the common case, a session's first `Stop` is held to
+**6 process creations and 2 program execs**, with one `wc` and no `grep` or `jq`,
+and a later `Stop` to **1 creation and 1 exec**, one `tail` from the saved
+position. Counts are measured with `strace -ff
 -e trace=clone,clone3,fork,vfork,execve`, not `bash -x`: a command substitution
 whose command carries its own redirection forks a subshell that xtrace cannot
-see, and those forks were most of the cost. `hook-failure-audit.test.sh`
-asserts both ceilings. Windows Git Bash, the host the convention binds to,
+see. `hook-failure-audit.test.sh` asserts these ceilings. Windows Git Bash, the host the convention binds to,
 measured S (the bash spawn floor) at 33 ms on 2026-09-30, through the bash the
 launcher spawns (20 ms on the PATH bash), but the hook-failure-audit wall
 there is still unmeasured for this row, so its spawn-equivalents (hook wall
@@ -109,9 +107,6 @@ node, and uses `jq`; without jq it skips its work. The prerequisites notice need
 skipped silently without it, since the node notice already says node is missing.
 
 ## Configuration
-
-`hook_failure_audit_enabled` (default on) switches the hook-failure audit off. `stdin_read_timeout`
-(seconds, default `2`) is an idle bound on reading the hook payload, after which the audit skips.
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 
