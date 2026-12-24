@@ -19,8 +19,8 @@ Usage: discover-instruction-surfaces.sh [--scope project|user|all] [--help]
 
 Emits one TAB-separated record per file: <scope> <kind> <path>
 
-  scope   project  — CLAUDE.md / CLAUDE.local.md / AGENTS.md / .claude/AGENTS.md at the
-                     current root, and .claude/rules/*.md
+  scope   project  — CLAUDE.md / .claude/CLAUDE.md / CLAUDE.local.md / AGENTS.md /
+                     .claude/AGENTS.md at the current root, and .claude/rules/*.md
           user     — ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/CLAUDE.md and .../rules/*.md
           both     — one physical file both layers reach (a repo rooted at ~, or one
                      rooted at ~/.claude itself). Emitted once, not twice.
@@ -98,6 +98,9 @@ fi
 
 if [[ -f "CLAUDE.md" ]]; then
   emit "$proj_md_scope" claude-md "CLAUDE.md"
+fi
+if [[ -f ".claude/CLAUDE.md" && "$(canon_file ".claude/CLAUDE.md")" != "$(canon_file "$config_root/CLAUDE.md")" ]]; then
+  emit project claude-md ".claude/CLAUDE.md"
 fi
 [[ -f "CLAUDE.local.md" ]] && emit project claude-local-md "CLAUDE.local.md"
 while IFS= read -r agents_file; do
