@@ -38,26 +38,34 @@ needs beyond its tool on `PATH`, each entry a `name`, a read-only `probe`, an op
 
 ## Org layer
 
-`docs/conventions/ecosystems/<ecosystem>.org.yaml` is the organization's baseline for the
-repository, written by a sync. It is a rung-1 layer between user-global and team. A key the team
-file or the personal override sets wins over it, a list is replaced whole, and every key they leave
-out comes from the org file.
+The organization's record is a rung-1 layer between user-global and team. This plugin's
+`reference/ecosystem-org-record.sh` finds it. Run it with `bash`, before the first resolution, as
+`reference/ecosystem-org-record.sh --root "$REPO_ROOT"`: it prints one row for each record that applies to
+the repository, `<ecosystem>`, the file to read, and the name to cite, separated by tabs. A key the
+team file or the personal override sets wins over the org record, a list is replaced whole, and every
+key they leave out comes from the org record.
+
+- **Look for the record no other way.** The script decides which repository may supply commands. An
+  `<ecosystem>.org.yaml` in the consuming repository is not read.
+- **Exit 3 is no org layer:** say nothing. Exit 4 means that the repository names a standards
+  repository that cannot be read: put the printed line below the table and go on without the layer.
+- **An `assumed:` line cites the row's third column** and the line number in that file.
 
 - A layer that does not parse is reported and read as absent; the layers that parse still resolve.
-- Nothing writes the org file here. A difference goes in `<ecosystem>.yaml`, which then holds only
+- Nothing here writes the org record. A difference goes in `<ecosystem>.yaml`, which then holds only
   the keys that differ.
-- For `/toolchain:check --propose-records`, an org file alone does not stop a draft. The draft holds
+- For `/toolchain:check --propose-records`, an org record alone does not stop a draft. The draft holds
   only the keys the org record leaves out, and the script refuses any other: pass `write` no
   `--glob` when the org record sets `globs`.
-  An ecosystem whose `assumed:` lines all cite the org file needs no draft.
+  An ecosystem whose `assumed:` lines all cite the org record needs no draft.
 
 ## Covered ecosystems
 
 No closed list decides which ecosystem ids a run accepts. An id is **covered** when any of these
 holds:
 
-- **Recorded.** A `<id>.yaml`, `<id>.org.yaml` or `<id>.local.yaml` exists at any rung-1 layer
-  (user-global, org, team or personal override), whatever the id.
+- **Recorded.** A `<id>.yaml` or `<id>.local.yaml` exists at a rung-1 layer (user-global, team or
+  personal override), or the "Org layer" script printed a row for the id, whatever the id.
 - **Stated.** The repository's own instructions (the files "Unattended runs" lists under
   Stated) name a command for the id. Its globs are the file types that command checks.
 - **Inferred this run.** Rung 2 inferred a command surface for the id from the repo's build files
@@ -95,7 +103,7 @@ order; stop at the first rung that yields it:
    in the consuming repo. Layer additively, **per key**, in this order. A later layer overrides
    earlier layers key-by-key and never replaces the base wholesale:
    `~/.claude/ecosystems/<ecosystem>.yaml` (user-global) →
-   `docs/conventions/ecosystems/<ecosystem>.org.yaml` (org, when present) →
+   the org record (when "Org layer" finds one) →
    `docs/conventions/ecosystems/<ecosystem>.yaml` (team) →
    `docs/conventions/ecosystems/<ecosystem>.local.yaml` (personal override). Use the resolved
    values. A team or personal file absent there is read from the legacy `.claude/ecosystems/`;

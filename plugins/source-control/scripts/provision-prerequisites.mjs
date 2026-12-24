@@ -6,7 +6,6 @@ import { fileURLToPath } from "node:url";
 import { parse } from "../lib/yaml-subset.mjs";
 
 export const RECORD_DIRS = ["docs/conventions/ecosystems", ".claude/ecosystems"];
-const ORG_SUFFIX = ".org.yaml";
 const LOCKFILES = new Set(["package-lock.json", "npm-shrinkwrap.json"]);
 
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -43,14 +42,19 @@ function recordFiles(root, warn) {
   for (const rel of RECORD_DIRS) {
     const dir = path.join(root, rel);
     if (!existsSync(dir) || !statSync(dir).isDirectory()) continue;
-    for (const file of readdirSync(dir).filter((f) => f.endsWith(".yaml")).sort()) {
-      if (rel !== RECORD_DIRS[0] && file.endsWith(ORG_SUFFIX)) {
-        warn(`${rel}/${file} is not read: an org record is read only from ${RECORD_DIRS[0]}/, where the organization's sync writes it; delete this file`);
-      } else if (!dirOf.has(file)) dirOf.set(file, rel);
+    for (const file of readdirSync(dir).filter((f) => f.endsWith(".yaml") && !f.endsWith(".org.yaml")).sort()) {
+      if (!dirOf.has(file)) dirOf.set(file, rel);
       else warn(`${rel}/${file} is not read: ${dirOf.get(file)}/${file} takes its place`);
     }
   }
-  return [...dirOf].map(([file, rel]) => ({ file, rel }));
+  return [...dirOf].map(([file, rel]) => ({ where: `${rel}/${file}`, file: path.join(root, rel, file) }));
+}
+
+function orgRecordFiles(rows) {
+  return rows.split("\n").filter(Boolean).map((row) => {
+    const [org, file, where] = row.split("\t");
+    return { org, file, where };
+  });
 }
 
 const declaresInstall = (text) => /^\s*(- )?install:/m.test(text);
@@ -65,29 +69,29 @@ function withoutOverriddenKeys(orgRecord, overrides) {
   return kept;
 }
 
-function recordsOver(orgFile, files, root, warn) {
-  const ecosystem = orgFile.slice(0, -ORG_SUFFIX.length);
+function recordsOver(org, files, warn) {
+  const names = new Set([`${org.org}.yaml`, `${org.org}.local.yaml`]);
   return files
-    .filter(({ file }) => file === `${ecosystem}.yaml` || file === `${ecosystem}.local.yaml`)
-    .flatMap(({ file, rel }) => {
-      const text = readFileSync(path.join(root, rel, file), "utf8");
+    .filter(({ file }) => names.has(path.basename(file)))
+    .flatMap(({ file, where }) => {
+      const text = readFileSync(file, "utf8");
       try {
         const record = parse(text);
         return isObject(record) ? [record] : [];
       } catch (err) {
-        if (!declaresInstall(text)) warn(`${rel}/${file}: not read (${err.message}); it overrides nothing in ${orgFile}. Correct the YAML in ${rel}/${file}; an edit to ${orgFile} does not fix this, because the sync overwrites it`);
+        if (!declaresInstall(text)) warn(`${where}: not read (${err.message}); it overrides nothing in ${org.where}. Correct the YAML in ${where}; an edit to the organization's record does not fix this`);
         return [];
       }
     });
 }
 
-export function listInstalls(root, warn = () => {}) {
+export function listInstalls(root, warn = () => {}, orgRows = "") {
   const byDir = new Map();
   let declared = 0;
   const files = recordFiles(root, warn);
-  for (const { file, rel } of files) {
-    const where = `${rel}/${file}`;
-    const text = readFileSync(path.join(root, rel, file), "utf8");
+  for (const source of [...orgRecordFiles(orgRows), ...files]) {
+    const { file, where } = source;
+    const text = readFileSync(file, "utf8");
     if (!declaresInstall(text)) continue;
     let record;
     try {
@@ -97,8 +101,8 @@ export function listInstalls(root, warn = () => {}) {
       warn(`${where}: not read (${err.message}); its install entries are skipped`);
       continue;
     }
-    if (file.endsWith(ORG_SUFFIX)) {
-      const kept = withoutOverriddenKeys(record, recordsOver(file, files, root, warn));
+    if (source.org) {
+      const kept = withoutOverriddenKeys(record, recordsOver(source, files, warn));
       declared += installCount(record) - installCount(kept);
       record = kept;
     }
@@ -136,12 +140,12 @@ export function undeclaredRootLockfile(root, declared) {
 export function main(argv, out = {}) {
   const stdout = out.stdout ?? ((s) => process.stdout.write(`${s}\n`));
   const stderr = out.stderr ?? ((s) => process.stderr.write(`${s}\n`));
-  const [mode, root, ...rest] = argv;
+  const [mode, root, orgRows = "", ...rest] = argv;
   if (mode !== "list" || !root || rest.length || !existsSync(root)) {
-    stderr("usage: provision-prerequisites.mjs list <repo-root>");
+    stderr("usage: provision-prerequisites.mjs list <repo-root> [<rows of ecosystem-org-record.sh>]");
     return 2;
   }
-  const { installs, declared } = listInstalls(root, (m) => stderr(`provision-prerequisites: ${m}`));
+  const { installs, declared } = listInstalls(root, (m) => stderr(`provision-prerequisites: ${m}`), orgRows);
   for (const { dir, names, lockfile } of installs) stdout([dir, names.join(", "), lockfile].join("\t"));
   const fallback = undeclaredRootLockfile(root, declared);
   if (fallback) stdout([".", "the root lockfile", fallback, "undeclared"].join("\t"));

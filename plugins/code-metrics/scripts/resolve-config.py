@@ -259,7 +259,7 @@ def repo_root() -> str:
 
 
 def ecosystem_layer_paths(
-    home: str, root: str, language: str, warnings: list[str]
+    home: str, root: str, language: str, org_records: str, warnings: list[str]
 ) -> list[tuple[str, str]]:
     """A language record's layers: the convention home, else the legacy .claude/ecosystems."""
     paths = [
@@ -267,8 +267,9 @@ def ecosystem_layer_paths(
             "user-global",
             str(Path(home) / ".claude" / "ecosystems" / f"{language}.yaml"),
         ),
-        ("org", f"{root}/docs/conventions/ecosystems/{language}.org.yaml"),
     ]
+    if org_records:
+        paths.append(("org", f"{org_records}/{language}.org.yaml"))
     for layer, name in (
         ("team", f"{language}.yaml"),
         ("local", f"{language}.local.yaml"),
@@ -622,6 +623,11 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--home", default=os.environ.get("HOME") or str(Path.home()))
     parser.add_argument("--repo-root")
     parser.add_argument("--user-file")
+    parser.add_argument(
+        "--org-records",
+        default="",
+        help="folder that reference/ecosystem-org-record.sh --folder prints; empty: no organization layer",
+    )
     parser.add_argument("--from-json")
     parser.add_argument("--format", choices=("json", *LINE_FORMATS), default="json")
     args = parser.parse_args(argv)
@@ -654,7 +660,9 @@ def main(argv: list[str]) -> int:
         layer_files = surface_layer_paths(args.home, root, warnings, args.user_file)
 
     def discovered(language: str) -> list[tuple[str, str]]:
-        return ecosystem_layer_paths(args.home, root, language, warnings)
+        return ecosystem_layer_paths(
+            args.home, root, language, args.org_records, warnings
+        )
 
     ecosystem_paths = None if args.layers else discovered
     try:

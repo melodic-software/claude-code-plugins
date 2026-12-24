@@ -15,7 +15,7 @@
       "tools": ["goimports"],
       "rewrites": true,
       "resolved": true,
-      "assets": ["lib/git-hooks/resolve-tool.sh", "git-hooks/adapters.sh"]
+      "assets": ["reference/ecosystem-org-record.sh", "lib/git-hooks/resolve-tool.sh", "git-hooks/adapters.sh"]
     }
   ]
 }

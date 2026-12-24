@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -450,16 +451,33 @@ test("disconnected resolves non-identifier config keys and imports used on eithe
 
 test("readRecordedEcosystems names each ecosystem once, whichever layers record it", () => {
   const fx = createFixtureDir("recorded-ecosystems-");
+  const standards = createFixtureDir("standards-");
   try {
-    for (const name of ["python.org.yaml", "python.yaml", "python.local.yaml", "go.org.yaml", "bash.yaml"]) {
+    for (const name of ["python.yaml", "python.local.yaml", "bash.yaml", "copied.org.yaml"]) {
       fx.write(`docs/conventions/ecosystems/${name}`, 'globs: ["*"]\n');
     }
+    for (const [name, glob] of [["python", "*.py"], ["go", "*.go"], ["rust", "*.rs"]]) {
+      standards.write(`docs/conventions/ecosystems/${name}.org.yaml`, `globs: ["${glob}"]\n`);
+    }
+    fx.write("docs/conventions/source-control.yaml", "standards_repository: acme/standards\n");
+    fx.write("main.go", "package main\n");
+    const git = (...args) => {
+      const done = spawnSync("git", ["-C", fx.dir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { encoding: "utf8" });
+      assert.equal(done.status, 0, done.stderr);
+    };
+    git("init", "-q");
+    git("add", "-A");
+    git("commit", "-q", "--no-gpg-sign", "-m", "base");
+    git("update-ref", "refs/remotes/origin/main", "HEAD");
+    process.env.STANDARDS_DIR = standards.dir;
     assert.deepEqual(readRecordedEcosystems(fx.dir), [
       { ecosystem: "bash", rel: "docs/conventions/ecosystems/bash.yaml" },
-      { ecosystem: "go", rel: "docs/conventions/ecosystems/go.org.yaml" },
+      { ecosystem: "go", rel: "acme/standards:docs/conventions/ecosystems/go.org.yaml" },
       { ecosystem: "python", rel: "docs/conventions/ecosystems/python.yaml" },
     ]);
   } finally {
+    delete process.env.STANDARDS_DIR;
     fx.cleanup();
+    standards.cleanup();
   }
 });

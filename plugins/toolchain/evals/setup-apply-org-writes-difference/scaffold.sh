@@ -3,8 +3,10 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../fixtures/eval-repo.sh"
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 eval_repo_init main docs bin test CLAUDE.md
-mkdir -p docs/conventions/ecosystems bin test
-cat >docs/conventions/ecosystems/bash.org.yaml <<'EOF'
+standards=.ghq/github.com/acme/standards/docs/conventions/ecosystems
+mkdir -p docs/conventions "$standards" bin test
+printf 'standards_repository: acme/standards\n' >docs/conventions/source-control.yaml
+cat >"$standards/bash.org.yaml" <<'EOF'
 globs: ["*.sh"]
 build-cmd: null
 test-cmd: null
@@ -22,5 +24,9 @@ cat >CLAUDE.md <<'EOF'
 
 Run the tests with `bash test/run.sh`.
 EOF
+mkdir -p .git/info
+printf '.ghq/\n' >>.git/info/exclude
+g config ghq.root "$PWD/.ghq"
 g add -A
 g commit -q -m "backup scripts under the organization's bash record"
+g update-ref refs/remotes/origin/main HEAD

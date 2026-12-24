@@ -22,7 +22,7 @@ restatement here.
 Command resolution follows the marketplace-wide ecosystem-commands convention
 (`docs/contracts/ecosystem-commands/README.md`; schema `ecosystem.schema.json`):
 your repo's tracked `docs/conventions/ecosystems/<ecosystem>.yaml` files, over your
-organization's synced `<ecosystem>.org.yaml` files, are authoritative when present;
+organization's records in its standards repository, are authoritative when present;
 otherwise an attended run infers commands from your build files or asks. The
 plugin ships no default command. An unattended run (`--unattended`, a headless or
 lane run, or one that cannot tell whether a person is present) runs only a

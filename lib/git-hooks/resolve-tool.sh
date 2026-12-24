@@ -9,6 +9,12 @@ RT_ROOT=""
 # https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw
 RT__ARGMAX=24000
 
+rt__here="${BASH_SOURCE[0]%/*}"
+[[ -f "$rt__here/ecosystem-org-record.sh" ]] || rt__here="$rt__here/../../reference"
+[[ -d "$rt__here" ]] || rt__here="${rt__here%/reference}/docs/contracts/ecosystem-resolution"
+# shellcheck source=docs/contracts/ecosystem-resolution/ecosystem-org-record.sh
+. "$rt__here/ecosystem-org-record.sh" || exit 1
+
 rt__reset() {
   RT_SOURCE=none RT_SCRIPT="" RT_DIR="" RT_TOOL="" RT_BIN="" RT_INSTALL=""
   RT_ADAPTER="" RT_CONFIGS="" RT_DETAIL=""
@@ -148,28 +154,14 @@ rt_lint() {
 }
 
 rt_convention_value() {
-  awk -v k="$3" 'index($0, k) == 1 && substr($0, length(k) + 1) ~ /^[[:space:]]*:/ {
-      v = $0; sub(/^[^:]*:[[:space:]]*/, "", v); sub(/^#.*$/, "", v); sub(/[[:space:]]+#.*$/, "", v)
-      sub(/[[:space:]\r]+$/, "", v); gsub(/^["\047]|["\047]$/, "", v); print v; exit
-    }' "$1/docs/conventions/$2" 2>/dev/null
+  convention_value "$3" 2>/dev/null <"$1/docs/conventions/$2"
 }
 
 rt_standards_file() {
-  local repo base pat='^[A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*$'
   RT_STANDARDS_FILE=""
   if [[ "${RT__STD_FOR:-}" != "$1" ]]; then
-    RT__STD_FOR="$1" RT__STD_DIR=""
-    repo="$(rt_convention_value "$1" source-control.yaml standards_repository)"
-    if [[ "$repo" =~ $pat ]]; then
-      if [[ -n "${STANDARDS_DIR:-}" ]]; then
-        RT__STD_DIR="$STANDARDS_DIR"
-      else
-        base="$(git config --path --get ghq.root 2>/dev/null)"
-        base="${base%$'\r'}"
-        RT__STD_DIR="${base:-${HOME:-}/ghq}/github.com/$repo"
-      fi
-      RT__STD_DIR="$(CDPATH='' cd -- "$RT__STD_DIR" 2>/dev/null && pwd)"
-    fi
+    RT__STD_FOR="$1"
+    RT__STD_DIR="$(standards_checkout "$(rt_convention_value "$1" source-control.yaml standards_repository)")"
   fi
   [[ -n "$RT__STD_DIR" && -f "$RT__STD_DIR/$2" ]] || return 1
   RT_STANDARDS_FILE="$RT__STD_DIR/$2"
@@ -202,9 +194,10 @@ rt__record_note() {
   local id
   RT__NOTE=""
   for id in $RT_IDS; do
-    [[ -f "$1/docs/conventions/ecosystems/$id.org.yaml" || -f "$1/docs/conventions/ecosystems/$id.yaml" ||
-      -f "$1/docs/conventions/ecosystems/$id.local.yaml" ||
-      -f "$1/.claude/ecosystems/$id.yaml" || -f "$1/.claude/ecosystems/$id.local.yaml" || -f "${HOME:-}/.claude/ecosystems/$id.yaml" ]] || continue
+    [[ -f "$1/docs/conventions/ecosystems/$id.yaml" || -f "$1/docs/conventions/ecosystems/$id.local.yaml" ||
+      -f "$1/.claude/ecosystems/$id.yaml" || -f "$1/.claude/ecosystems/$id.local.yaml" ||
+      -f "${HOME:-}/.claude/ecosystems/$id.yaml" ]] ||
+      { find_org_records "$1" 2>/dev/null && [[ -f "$ORG_FOLDER/$id.org.yaml" ]]; } || continue
     RT__NOTE+="${RT__NOTE:+; }the $id record is not run by hooks; /toolchain:lint and /toolchain:check run it"
   done
 }

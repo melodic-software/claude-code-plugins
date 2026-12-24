@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/sync-shared-copies.sh scripts/shared-copy-parts.txt lib/prerequisites.mjs lib/prerequisites-manifest.mjs lib/setup-apply.mjs lib/setup-apply-repo.mjs lib/setup-apply-schema.mjs lib/yaml-subset.mjs
+# test-scope: scripts/sync-shared-copies.sh scripts/shared-copy-parts.txt lib/prerequisites.mjs lib/prerequisites-manifest.mjs lib/setup-apply.mjs lib/setup-apply-repo.mjs lib/setup-apply-schema.mjs lib/yaml-subset.mjs docs/contracts/ecosystem-resolution/generic-resolution.md docs/contracts/ecosystem-resolution/ecosystem-org-record.sh
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -82,11 +82,12 @@ printf 'lib/yaml-subset.mjs plugins/fresh/lib/yaml-subset.mjs\n' >"$root/scripts
 entries=()
 while read -r entry part; do
   [[ "$entry" != \#* ]] || continue
+  mkdir -p "$root/${entry%/*}"
   cp "$SELF_DIR/../$part" "$root/$part"
   [[ ! -e "$root/$entry" ]] || continue
   cp "$SELF_DIR/../$entry" "$root/$entry"
   printf '%s plugins/fresh/%s\n' "$entry" "$entry" >>"$root/scripts/shared-copies.txt"
-  entries+=("$entry")
+  [[ "$entry" != *.mjs ]] || entries+=("$entry")
 done <"$SELF_DIR/shared-copy-parts.txt"
 out="$(run)"
 expect "a fresh plugin registers only the entry modules" 0 $? "$out"

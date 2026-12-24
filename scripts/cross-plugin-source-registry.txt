@@ -254,6 +254,10 @@ docs/contracts/run-reviewed-code/README.md -> plugins/*/reference/run-reviewed-c
 reference/ecosystem-resolution.md
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 docs/contracts/ecosystem-resolution/generic-resolution.md -> plugins/*/reference/ecosystem-resolution.md
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: docs/contracts/ecosystem-resolution/ecosystem-org-record.sh.
+reference/ecosystem-org-record.sh
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+docs/contracts/ecosystem-resolution/ecosystem-org-record.sh -> plugins/*/reference/ecosystem-org-record.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: docs/contracts/pr-scope-budget/README.md.
 reference/pr-scope-budget.md
 # Dedicated check: scripts/sync-shared-copies.sh --check.

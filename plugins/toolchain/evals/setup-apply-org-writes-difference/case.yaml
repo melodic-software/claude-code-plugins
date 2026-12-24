@@ -15,4 +15,4 @@ graders:
   - name: org-record-unchanged
     type: regex
     pattern: '^globs: \["\*\.sh"\]\nbuild-cmd: null\ntest-cmd: null\ncheck-cmd: "bash -n <files>"\nfix-cmd: null\n$'
-    target: { source: file, path: docs/conventions/ecosystems/bash.org.yaml }
+    target: { source: file, path: .ghq/github.com/acme/standards/docs/conventions/ecosystems/bash.org.yaml }

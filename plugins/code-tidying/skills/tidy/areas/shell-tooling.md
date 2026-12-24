@@ -35,7 +35,7 @@ Beyond the global HARD/SOFT lists:
 
 The consuming project's own lint, format-check and test commands for the changed scripts, read from its ecosystem record (`docs/conventions/ecosystems/<ecosystem>.yaml`), its project instructions, or its CI config. When none names a command for a changed script's language, report that check as unresolved and skip it; the focus area ships no command to run in its place.
 
-The organization's `docs/conventions/ecosystems/<ecosystem>.org.yaml`, when present, is part of that record: each key the project's own file leaves out comes from it.
+The organization's record is part of that record: each key the project's own file leaves out comes from it. Find it with `bash "<plugin-root>/reference/ecosystem-org-record.sh" <ecosystem>`, which prints its path as the second tab-separated column.
 
 ## Conventional Commits type
 

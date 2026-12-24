@@ -86,8 +86,12 @@ assert_contains "list: the shadowed legacy record is named with the file that wi
 o=$(tree list-org)
 printf '{}\n' >"$o/tools/npm-shrinkwrap.json"
 records="$o/docs/conventions/ecosystems"
+org_file="$TEST_TMPDIR/standards/docs/conventions/ecosystems/typescript.org.yaml"
+org_row="typescript	$org_file	acme/standards:docs/conventions/ecosystems/typescript.org.yaml"
+mkdir -p "${org_file%/*}"
+list_over_org() { node "$LISTER" list "$o" "$org_row"; }
 org_record() {
-  cat >"$records/typescript.org.yaml" <<'EOF'
+  cat >"$org_file" <<'EOF'
 globs: ["*.ts"]
 check-cmd: "npx --no biome check ."
 requires:
@@ -112,36 +116,36 @@ org_record
 ORG_CHECK=".	org check packages	package-lock.json"
 ORG_GATE="tools	org gate packages	tools/package-lock.json"
 rm "$records/typescript.yaml"
-assert_eq "list: an org record alone is read" "$ORG_CHECK"$'\n'"$ORG_GATE" "$(node "$LISTER" list "$o" 2>&1)"
+assert_eq "list: an org record alone is read" "$ORG_CHECK"$'\n'"$ORG_GATE" "$(list_over_org 2>&1)"
 
 printf 'test-cmd: "node --test"\n' >"$records/typescript.yaml"
-assert_eq "list: a team file that sets another key keeps every org entry" "$ORG_CHECK"$'\n'"$ORG_GATE" "$(node "$LISTER" list "$o" 2>&1)"
+assert_eq "list: a team file that sets another key keeps every org entry" "$ORG_CHECK"$'\n'"$ORG_GATE" "$(list_over_org 2>&1)"
 
 printf 'check-cmd: "tsc"\nrequires:\n  check-cmd: null\n' >"$records/typescript.yaml"
-assert_eq "list: a team file that clears the command's prerequisites drops only that org entry" "$ORG_GATE" "$(node "$LISTER" list "$o" 2>&1)"
+assert_eq "list: a team file that clears the command's prerequisites drops only that org entry" "$ORG_GATE" "$(list_over_org 2>&1)"
 
 printf 'gates: []\n' >"$records/typescript.yaml"
-assert_eq "list: a team gates list replaces the org one" "$ORG_CHECK" "$(node "$LISTER" list "$o" 2>&1)"
+assert_eq "list: a team gates list replaces the org one" "$ORG_CHECK" "$(list_over_org 2>&1)"
 
 rm "$records/typescript.yaml"
 printf 'gates: []\n' >"$records/typescript.local.yaml"
-assert_eq "list: a personal file overrides the org entry too" "$ORG_CHECK" "$(node "$LISTER" list "$o" 2>&1)"
+assert_eq "list: a personal file overrides the org entry too" "$ORG_CHECK" "$(list_over_org 2>&1)"
 rm "$records/typescript.local.yaml"
 
 printf 'gates: []\n' >"$o/.claude/ecosystems/typescript.yaml"
-assert_eq "list: a team file still at the legacy location overrides the org entry" "$ORG_CHECK" "$(node "$LISTER" list "$o" 2>&1)"
+assert_eq "list: a team file still at the legacy location overrides the org entry" "$ORG_CHECK" "$(list_over_org 2>&1)"
 rm "$o/.claude/ecosystems/typescript.yaml"
 
 printf 'gates: {bad\n' >"$records/typescript.yaml"
-out=$(node "$LISTER" list "$o" 2>"$TEST_TMPDIR/err-org.txt")
+out=$(list_over_org 2>"$TEST_TMPDIR/err-org.txt")
 assert_eq "list: a team file that does not parse overrides nothing" "$ORG_CHECK"$'\n'"$ORG_GATE" "$out"
 assert_contains "list: the team file that does not parse is named" "$(cat "$TEST_TMPDIR/err-org.txt")" "docs/conventions/ecosystems/typescript.yaml: not read"
 
 parse_error="$(cat "$TEST_TMPDIR/err-org.txt")"
 assert_contains "list: the unparsable team file's message gives the fix" "$parse_error" "Correct the YAML in docs/conventions/ecosystems/typescript.yaml"
-assert_contains "list: the unparsable team file's message rules out editing the org file" "$parse_error" "an edit to typescript.org.yaml does not fix this"
+assert_contains "list: the unparsable team file's message rules out editing the organization's record" "$parse_error" "an edit to the organization's record does not fix this"
 
-cat >"$records/typescript.org.yaml" <<'EOF'
+cat >"$org_file" <<'EOF'
 globs: ["*.ts"]
 requires:
   check-cmd:
@@ -152,14 +156,31 @@ requires:
         lockfile: package-lock.json
 EOF
 printf 'check-cmd: null\nrequires:\n  check-cmd: null\n' >"$records/typescript.yaml"
-assert_eq "list: clearing the only declared install does not bring back the root lockfile" "" "$(node "$LISTER" list "$o" 2>&1)"
+assert_eq "list: clearing the only declared install does not bring back the root lockfile" "" "$(list_over_org 2>&1)"
 
 rm "$records/typescript.yaml"
-mv "$records/typescript.org.yaml" "$o/.claude/ecosystems/typescript.org.yaml"
-out=$(node "$LISTER" list "$o" 2>"$TEST_TMPDIR/err-legacy-org.txt")
-assert_not_contains "list: an org record at the legacy location is not read" "$out" "org check packages"
-assert_contains "list: the org record at the legacy location is named" "$(cat "$TEST_TMPDIR/err-legacy-org.txt")" \
-  ".claude/ecosystems/typescript.org.yaml is not read: an org record is read only from docs/conventions/ecosystems/"
+org_record
+cp "$org_file" "$records/typescript.org.yaml"
+assert_eq "list: a copy of the organization's record in the repository is not read" \
+  ".	the root lockfile	package-lock.json	undeclared" "$(node "$LISTER" list "$o" 2>&1)"
+rm "$records/typescript.org.yaml"
+
+printf 'standards_repository: acme/standards\n' >"$o/docs/conventions/source-control.yaml"
+printf 'x\n' >"$o/a.ts"
+git init -q -b main "$o"
+git -C "$o" add -A
+git -C "$o" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m "name the standards repository"
+git -C "$o" update-ref refs/remotes/origin/main HEAD
+rm "$o/tools/npm-shrinkwrap.json"
+log="$TEST_TMPDIR/npm-org.log"
+STANDARDS_DIR="$TEST_TMPDIR/standards" PATH="$fake_bin:$PATH" FAKE_NPM_LOG="$log" bash "$STEP" "$o" 2>"$TEST_TMPDIR/err-org-step.txt"
+assert_exit "step: the organization's install entries succeed" 0 "$?"
+assert_eq "step: the organization's install entries are read from the standards checkout" "$o
+$o/tools" "$(cut -d'|' -f1 "$log" 2>/dev/null)"
+rm -r "$o/node_modules" "$o/tools/node_modules" "$log"
+STANDARDS_DIR="$TEST_TMPDIR/none" PATH="$fake_bin:$PATH" FAKE_NPM_LOG="$log" bash "$STEP" "$o" 2>"$TEST_TMPDIR/err-no-org.txt"
+assert_exit "step: no checkout of the standards repository fails nothing" 0 "$?"
+assert_contains "step: and the missing checkout is named with its fix" "$(cat "$TEST_TMPDIR/err-no-org.txt")" "Fix: set it to a current checkout of acme/standards"
 
 bad=$(tree list-bad)
 cat >"$bad/docs/conventions/ecosystems/typescript.yaml" <<'EOF'

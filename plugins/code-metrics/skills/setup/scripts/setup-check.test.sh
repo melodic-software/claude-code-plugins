@@ -185,13 +185,27 @@ printf 'globs:\n  - "**/*.rs"\n' >"$eco_repo/docs/conventions/ecosystems/rust.ya
 out="$(check "$eco_repo" "$fake")"
 assert_row "a record at the convention home is honored" "$out" "PASS  ecosystem rust.yaml +parses; its globs and enabled key are honored for language detection"
 assert_row "a legacy record the convention home shadows asks for its removal" "$out" "WARN  ecosystem .claude/ecosystems/rust.yaml +is not read: docs/conventions/ecosystems/rust.yaml takes its place; delete it"
-mv "$eco_repo/docs/conventions/ecosystems/rust.yaml" "$eco_repo/docs/conventions/ecosystems/rust.org.yaml"
-rm "$eco_repo/.claude/ecosystems/rust.yaml"
-out="$(check "$eco_repo" "$fake")"
-assert_row "an org record alone is honored for its language" "$out" "PASS  ecosystem rust.org.yaml +parses; its globs and enabled key are honored for language detection"
-mv "$eco_repo/docs/conventions/ecosystems/rust.org.yaml" "$eco_repo/.claude/ecosystems/rust.org.yaml"
-out="$(check "$eco_repo" "$fake")"
-assert_row "an org record at the legacy location is reported as not read" "$out" "WARN  ecosystem .claude/ecosystems/rust.org.yaml +is not read: an org record is read only from docs/conventions/ecosystems/"
+rm -r "$eco_repo/docs/conventions/ecosystems" "$eco_repo/.claude/ecosystems"
+org_dir="$WORK/org"
+git init -q -b main "$eco_repo"
+printf 'fn main() {}\n' >"$eco_repo/main.rs"
+printf 'standards_repository: acme/standards\n' >"$eco_repo/docs/conventions/source-control.yaml"
+git -C "$eco_repo" add -A
+git -C "$eco_repo" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m "name the standards repository"
+git -C "$eco_repo" update-ref refs/remotes/origin/main HEAD
+out="$(STANDARDS_DIR="$org_dir" check "$eco_repo" "$fake")"
+assert_row "organization records that cannot be read are a warning with the fix" "$out" "WARN  ecosystem org records +no organization records: STANDARDS_DIR .*Fix: set it to a current checkout of acme/standards"
+mkdir -p "$org_dir/docs/conventions/ecosystems"
+printf 'globs: ["*.rs"]\n' >"$org_dir/docs/conventions/ecosystems/rust.org.yaml"
+printf 'globs: ["**"]\n' >"$org_dir/docs/conventions/ecosystems/cross-cutting.org.yaml"
+printf 'globs: ["*.go"]\n' >"$org_dir/docs/conventions/ecosystems/go.org.yaml"
+out="$(STANDARDS_DIR="$org_dir" check "$eco_repo" "$fake")"
+assert_row "an organization record alone is honored for its language" "$out" "PASS  ecosystem rust.org.yaml +parses; its globs and enabled key are honored for language detection"
+if grep -qE 'cross-cutting|go\.org' <<<"$out"; then
+  fail "an organization record of no listed language, or of no file here, gets no row" "no row" "$(grep -E 'cross-cutting|go\.org' <<<"$out")"
+else
+  pass "an organization record of no listed language, or of no file here, gets no row"
+fi
 
 printf '%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 exit $((FAILED > 0 ? 1 : 0))

@@ -1,6 +1,6 @@
 import { execFile, spawnSync } from "node:child_process";
-import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { basename, join, relative, resolve as resolvePath } from "node:path";
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { basename, dirname, join, relative, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const SCHEMA_VERSION = "candidate-handoff/v1";
@@ -410,16 +410,35 @@ export function isContainerFileName(name) {
   return /^(docker|container)file(\..+)?$/i.test(name) || isComposeFileName(name);
 }
 
+function shippedFile(rel) {
+  let dir = import.meta.dirname;
+  while (!existsSync(join(dir, rel)) && dirname(dir) !== dir) dir = dirname(dir);
+  return join(dir, rel);
+}
+
+const ORG_RECORD_SCRIPT = shippedFile("reference/ecosystem-org-record.sh");
+const NAMED_BUT_UNREADABLE = 4;
+
+function organizationRecords(root) {
+  const found = spawnSync("bash", [ORG_RECORD_SCRIPT, "--root", root], { encoding: "utf8" });
+  if (found.status === NAMED_BUT_UNREADABLE) process.stderr.write(found.stderr);
+  if (found.status !== 0) return [];
+  return found.stdout.split("\n").filter(Boolean).map((row) => {
+    const [ecosystem, , rel] = row.split("\t");
+    return [ecosystem, rel];
+  });
+}
+
 export function readRecordedEcosystems(root) {
   const dir = join(root, "docs", "conventions", "ecosystems");
-  const relByEcosystem = new Map();
+  const relByEcosystem = new Map(organizationRecords(root));
   try {
     const names = readdirSync(dir, { withFileTypes: true })
-      .filter((entry) => entry.isFile() && /\.ya?ml$/i.test(entry.name))
+      .filter((entry) => entry.isFile() && /(?<!\.org)\.ya?ml$/i.test(entry.name))
       .map((entry) => entry.name)
       .sort(cmp);
     for (const name of names) {
-      const ecosystem = name.replace(/(?:\.(?:org|local))?\.ya?ml$/i, "").toLowerCase();
+      const ecosystem = name.replace(/(?:\.local)?\.ya?ml$/i, "").toLowerCase();
       relByEcosystem.set(ecosystem, `docs/conventions/ecosystems/${name}`);
     }
   } catch {
