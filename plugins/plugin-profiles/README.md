@@ -52,7 +52,7 @@ Profiles are files because people can write, copy and share them, and because a 
 plugins off without uninstalling them, which a bundle plugin that lists the set as dependencies
 cannot. Members carry their marketplace because two marketplaces can use the same plugin name.
 The user folder is a deliberate exception to the
-[config-cascade contract](../../lib/references/config-cascade.md#deviations)'s rule against user-global
+[config-cascade contract](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/config-cascade.md#deviations)'s rule against user-global
 files, because a profile is a named file people write, copy and share, not one person's setting value.
 
 ## Set up with the skill
