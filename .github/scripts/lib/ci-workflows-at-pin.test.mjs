@@ -13,6 +13,7 @@ process.env.GIT_CONFIG_NOSYSTEM = "1";
 const MODULE = fileURLToPath(new URL("./ci-workflows-at-pin.mjs", import.meta.url));
 const WORKFLOW = fileURLToPath(new URL("../../workflows/_pr-run-checks.yml", import.meta.url));
 const PIN = /run-checks\.yml@(main)/.exec(readFileSync(WORKFLOW, "utf8"))[1];
+const mainTip = () => execFileSync("git", ["ls-remote", "https://github.com/melodic-software/ci-workflows.git", "refs/heads/main"], { encoding: "utf8" }).split("\t")[0];
 
 test("a pinned file is read by git fetch into its own cache, whatever GIT_DIR the caller exports", () => {
   const dir = mkdtempSync(join(tmpdir(), "ci-workflows-at-pin-test-"));
@@ -37,6 +38,7 @@ test("a pinned file is read by git fetch into its own cache, whatever GIT_DIR th
 test("main is resolved to its tip's full sha before anything is cached, for the contract read too", () => {
   const dir = mkdtempSync(join(tmpdir(), "ci-workflows-at-pin-test-"));
   try {
+    const before = mainTip();
     const out = spawnSync(
       process.execPath,
       ["--input-type=module", "-e", "const m = await import(process.argv[1]); process.stdout.write(JSON.stringify(await m.contractFilesAtPin('main')));", MODULE],
@@ -44,9 +46,9 @@ test("main is resolved to its tip's full sha before anything is cached, for the 
     );
     assert.equal(out.status, 0, out.stderr);
     assert.ok(JSON.parse(out.stdout).length > 0, out.stdout);
-    const tip = execFileSync("git", ["ls-remote", "https://github.com/melodic-software/ci-workflows.git", "refs/heads/main"], { encoding: "utf8" }).split("\t")[0];
+    const tips = [before, mainTip()];
     const cached = readdirSync(join(dir, "ci-workflows-at-pin"));
-    assert.ok(cached.includes(tip), `${tip} in ${cached.join(", ")}`);
+    assert.ok(cached.some((name) => tips.includes(name)), `one of ${tips.join(", ")} in ${cached.join(", ")}`);
     assert.ok(cached.every((name) => /^[0-9a-f]{40}$/.test(name)), cached.join(", "));
   } finally {
     rmSync(dir, { recursive: true, force: true });
