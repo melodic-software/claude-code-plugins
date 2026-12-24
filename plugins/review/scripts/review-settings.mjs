@@ -27,7 +27,6 @@ Usage: review-settings.mjs --base <rev> [--root <dir>]
 Exit: 0 resolved, invalid and skipped layers named; 2 usage.
 `;
 
-/** One key over its layers: {value, from, note}. Each layer is {name} and value, invalid, dropped (whole file) or none. */
 function resolveKey(key, layers) {
   const { initial, everyRowOnInvalid } = KEYS[key];
   const last = layers.filter((layer) => layer.dropped || layer.value !== undefined || layer.invalid !== undefined).at(-1);
@@ -75,7 +74,6 @@ const realOr = (path) => {
   }
 };
 
-/** Run the convention-home resolver: {home, bound}, home null when the binding is broken, or {} when it did not run. */
 function resolveHome(args, input) {
   const { status, stdout, stderr } = spawnSync("bash", [HOME_RESOLVER, ...args], { encoding: "utf8", input, timeout: 60000 });
   if (status === 0) return { home: stdout.trim(), bound: true, stderr };
@@ -83,10 +81,6 @@ function resolveHome(args, input) {
   return [1, 4, 5].includes(status) ? { home: DEFAULT_HOME, stderr } : {};
 }
 
-/**
- * The convention home at the base, as resolveHome returns it. The text goes through stdin because the resolver's --ref
- * ignores a linked AGENTS.md, which it follows in the working tree, and takes no SHA-256 commit id.
- */
 function homeAtBase(git, sha, prefix) {
   for (const file of ["AGENTS.md", "CLAUDE.md"]) {
     const { status, stdout } = git.with({ input: `${sha}:${prefix}${file}\n` }, "cat-file", "--batch", "--follow-symlinks");
@@ -102,7 +96,6 @@ function homeAtBase(git, sha, prefix) {
   return { home: DEFAULT_HOME };
 }
 
-/** What is at `path`, or undefined when nothing is, a plain file in place of a parent directory included. */
 function statOrNone(path) {
   try {
     return lstatSync(path);
@@ -112,11 +105,6 @@ function statOrNone(path) {
   }
 }
 
-/**
- * Whether the reader may load `file`: "same" as at the base, "absent" from both, or {skipped} when the change brought it.
- * The base is asked for the file because a diff does not name a file inside a new submodule. The bytes are compared too,
- * because the reader loads them and a .gitattributes edit changes them with no diff of the file.
- */
 function sinceBase(git, { sha, home, baseHome, file, name }) {
   if (home === undefined) return { skipped: "the convention home could not be read" };
   if (baseHome === undefined) return { skipped: "the convention home at the review base could not be read" };
@@ -140,7 +128,6 @@ function sinceBase(git, { sha, home, baseHome, file, name }) {
   }
 }
 
-/** What `setup-apply.mjs --check` said, as {read(key)}, or {skipped} when it did not run. */
 function readLayer(root, notes) {
   const check = spawnSync(process.execPath, [APPLY, "--check", "--root", root], { encoding: "utf8", timeout: 60000 });
   const said = (check.stderr ?? "").trim();
@@ -161,13 +148,11 @@ function readLayer(root, notes) {
   };
 }
 
-/** git in `root`; `with` takes spawn options first. */
 function gitIn(root) {
   const run = (options, ...args) => spawnSync("git", ["-C", root, ...args], { encoding: "utf8", timeout: 60000, ...options });
   return Object.assign((...args) => run({}, ...args), { root, with: run });
 }
 
-/** The repository layer: {name, read(key)} or {skipped}. Notes collect what the reader said. */
 function repositoryLayer(opts, notes) {
   const given = opts.root ?? process.env.CLAUDE_PROJECT_DIR;
   const start = resolve(given ?? process.cwd());

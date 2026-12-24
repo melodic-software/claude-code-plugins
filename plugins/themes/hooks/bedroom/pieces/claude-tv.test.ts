@@ -25,10 +25,8 @@ const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z')
 const snapshotText = (word: string, until: number) => JSON.stringify({ session_id: SID, valid_until: iso(until), zone: word, context_window: {} })
 const measure = ($: Engine) => $.session.measure({ context: { window: 100, tokens: 99, percent: 99 }, rateLimits: [], changed: ['context'] })
 
-/** The context-usage snapshot for SID: a zone word valid until `until`, or none. */
 type Snapshot = { word: string; until: number } | undefined
 
-/** Answers the reads claude-tv makes: the session id, HOME, and the snapshot at its published path. */
 function publish(on: On): { set: (snap: Snapshot) => void } {
   let snap: Snapshot
   const path = snapshotPath(HOME, SID)

@@ -33,7 +33,6 @@ function writeSidecar(path, current, stale) {
 
 const pagesPublish = (args) => spawnSync("pages-publish", args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
 
-/** @returns {{exit: number, result: object}} */
 export function publishHosted({ page, host, repo, pr, dataDir, factsPath = null, extraRepos = [], lookup = lookupVisibility }) {
   const html = readFileSync(page, "utf8");
   if (!isPublishablePage(html)) {
