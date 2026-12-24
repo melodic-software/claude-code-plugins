@@ -40,7 +40,7 @@ import {
  * @param {typeof createContactSheet} [deps.createContactSheet]
  * @param {typeof probeVideoDuration} [deps.probeVideoDuration]
  * @param {typeof extractAnchorFrames} [deps.extractAnchorFrames]
- * @param {import('@melodic/video-digestion/shared/logger').PipelineLogger} [deps.log]
+ * @param {ReturnType<typeof createLogger>} [deps.log]
  * @returns {Promise<WatchingSelectionState>}
  */
 export async function orchestrateWatching(
@@ -104,7 +104,7 @@ export async function orchestrateWatching(
     durationSec,
     coveragePlan.maxFrameGapSec,
   );
-  /** @type {import('@melodic/video-digestion/frames/models').FrameCandidate[]} */
+  /** @type {import('./models.js').FrameCandidate[]} */
   let uniqueFrames = dedupResult.unique;
   if (fillTimestamps.length > 0) {
     log.info(`watching: gap-fill extraction starting count=${fillTimestamps.length}`);
@@ -125,7 +125,7 @@ export async function orchestrateWatching(
   log.info("watching: pass-2 starting (contact sheets + interleave)");
 
   const batches = batchFramesForContactSheets(selection.selected);
-  /** @type {import('@melodic/video-digestion/frames/models').ContactSheet[]} */
+  /** @type {import('./models.js').ContactSheet[]} */
   const contactSheets = [];
 
   for (const [i, batch] of batches.entries()) {

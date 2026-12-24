@@ -1,18 +1,7 @@
-/**
- * ESM resolve hook: fall back to `${CLAUDE_PLUGIN_DATA}/node_modules` for bare
- * specifiers the pipeline can't find inside the cache-isolated plugin directory.
- *
- * The extraction dependencies (`@melodic/*`) are installed into the
- * persistent plugin data directory, not into the plugin itself (setup-deps.mjs).
- * NODE_PATH, the CommonJS mechanism for this, is ignored by the ESM loader, so
- * a resolve hook is the ESM-native equivalent. When node's default resolution
- * fails, this retries with `parentURL` pointing into the data directory's
- * `node_modules`, delegating to node's own resolver so package `exports` maps
- * and transitive dependencies resolve correctly from there.
- */
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
+// https://nodejs.org/api/esm.html#no-node_path
 const dataModules = process.env.CLAUDE_PLUGIN_DATA
   ? pathToFileURL(path.join(process.env.CLAUDE_PLUGIN_DATA, "node_modules", "__resolve-anchor__.js")).href
   : null;

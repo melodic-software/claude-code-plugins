@@ -5,8 +5,6 @@ import { extname } from "node:path";
 import { createLogger } from "../shared/logger.js";
 import { normalizeSpawnPath, resolveSpawnInputPath } from "../shared/process.js";
 
-/** @typedef {import('./models.js').ContactSheet} ContactSheet */
-
 export const DEFAULT_TILE = "4x4";
 export const DEFAULT_CANVAS_WIDTH = 1280;
 export const DEFAULT_CANVAS_HEIGHT = 720;
@@ -17,14 +15,6 @@ export const DEFAULT_POINT_SIZE = 10;
 export const DEFAULT_LABEL_FORMAT = "%f";
 export const DEFAULT_MAGICK_TIMEOUT_MS = 60_000;
 
-/**
- * Compute per-cell geometry for a tile layout on a fixed canvas.
- * @param {string} tile - e.g. "4x4"
- * @param {number} canvasWidth
- * @param {number} canvasHeight
- * @param {number} padding
- * @returns {string} ImageMagick geometry argument
- */
 export function computeMontageGeometry(
   tile,
   canvasWidth = DEFAULT_CANVAS_WIDTH,
@@ -37,16 +27,6 @@ export function computeMontageGeometry(
   return `${cellWidth}x${cellHeight}+${padding}+${padding}`;
 }
 
-/**
- * Output paths of the sheets that hold `frameCount` frames at one `tile` grid per sheet.
- * One sheet keeps `outputPath`; more sheets are named `<stem>-<n><ext>` from 0, the names
- * ImageMagick montage gives the pages it writes for an overflowing tile.
- *
- * @param {string} outputPath
- * @param {number} frameCount
- * @param {string} [tile="4x4"]
- * @returns {string[]}
- */
 export function contactSheetPagePaths(outputPath, frameCount, tile = DEFAULT_TILE) {
   const [cols, rows] = tile.split("x").map((part) => Number.parseInt(part, 10));
   const perSheet = cols * rows;
@@ -56,36 +36,10 @@ export function contactSheetPagePaths(outputPath, frameCount, tile = DEFAULT_TIL
   return Array.from({ length: Math.ceil(frameCount / perSheet) }, (_, i) => `${stem}-${i}${ext}`);
 }
 
-/**
- * Normalize paths for ImageMagick on Windows (forward slashes).
- * @param {string} filePath
- * @returns {string}
- */
 export function normalizeMagickPath(filePath) {
   return normalizeSpawnPath(filePath);
 }
 
-/**
- * Create a contact sheet from frame image paths. Frames beyond one `tile` grid go to further
- * sheets, one montage run each, named as `contactSheetPagePaths` returns.
- *
- * @param {string[]} framePaths - Input frame files (PNG/JPEG)
- * @param {string} outputPath - Output image path (typically .jpg)
- * @param {object} [options]
- * @param {string} [options.tile="4x4"]
- * @param {number} [options.canvasWidth=1280]
- * @param {number} [options.canvasHeight=720]
- * @param {number} [options.cellPadding=4]
- * @param {string} [options.background="#1a1a1a"]
- * @param {string} [options.labelColor="white"]
- * @param {number} [options.pointSize=10]
- * @param {string} [options.labelFormat="%f"]
- * @param {number} [options.timeoutMs=60000]
- * @param {object} [deps]
- * @param {typeof spawnSync} [deps.spawnSync]
- * @param {import('../shared/logger.js').PipelineLogger} [deps.log]
- * @returns {Promise<ContactSheet|null>}
- */
 export async function createContactSheet(
   framePaths,
   outputPath,

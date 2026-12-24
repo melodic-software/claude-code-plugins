@@ -7,7 +7,7 @@ import {
 } from "./acquire-yt-dlp-auth.js";
 
 /**
- * @typedef {import('@melodic/video-digestion/shared/process').SpawnResult} SpawnResult
+ * @typedef {import('./acquire-with-retry.js').SpawnResult} SpawnResult
  */
 
 /**

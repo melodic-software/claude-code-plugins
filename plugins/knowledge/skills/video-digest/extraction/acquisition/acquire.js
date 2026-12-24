@@ -25,7 +25,7 @@ import { spawnYtDlpWithAuthFallback } from "./spawn-yt-dlp-with-auth-fallback.js
 import { parseVideoMetadata } from "./video-metadata.js";
 import { formatYtDlpFailureMessage } from "./yt-dlp-ejs.js";
 
-/** @typedef {import('@melodic/video-digestion/shared/media-artifacts').MediaArtifacts} MediaArtifacts */
+/** @typedef {{ videoPath: string, captionPaths: string[], metadataPath: string }} MediaArtifacts */
 /** @typedef {import('./video-metadata.js').VideoMetadata} VideoMetadata */
 /** @typedef {import('./build-yt-dlp-args.js').AcquisitionMode} AcquisitionMode */
 

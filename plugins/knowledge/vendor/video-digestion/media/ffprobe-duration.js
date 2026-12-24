@@ -1,17 +1,5 @@
 import { spawnAsync } from "../shared/process.js";
 
-/**
- * @typedef {Object} VideoDurationProbe
- * @property {number} durationSec
- * @property {string|null} formatName
- */
-
-/**
- * Parse duration from ffprobe JSON output.
- *
- * @param {string} jsonText
- * @returns {VideoDurationProbe|null}
- */
 export function parseFfprobeDuration(jsonText) {
   try {
     const parsed = JSON.parse(jsonText);
@@ -27,12 +15,6 @@ export function parseFfprobeDuration(jsonText) {
   }
 }
 
-/**
- * @param {string} videoPath
- * @param {object} [deps]
- * @param {typeof spawnAsync} [deps.spawn]
- * @returns {Promise<VideoDurationProbe|null>}
- */
 export async function probeVideoDuration(videoPath, { spawn = spawnAsync } = {}) {
   const result = await spawn(
     "ffprobe",

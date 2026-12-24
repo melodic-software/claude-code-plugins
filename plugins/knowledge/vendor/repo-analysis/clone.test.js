@@ -19,11 +19,9 @@ function sandbox() {
   return dir;
 }
 
-/** An empty global config, so fixture git never reads the host's identity, signing or rewrites. */
 const fixtureConfig = path.join(sandbox(), "gitconfig");
 fs.writeFileSync(fixtureConfig, "");
 const tmpRoot = os.tmpdir();
-/** The host environment without any GIT_* variable, with git config and discovery held to the sandboxes. */
 const fixtureEnv = {
   ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.toUpperCase().startsWith("GIT_"))),
   GIT_CONFIG_GLOBAL: fixtureConfig,

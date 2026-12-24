@@ -92,7 +92,7 @@ export function densityAtTimestamp(timestampSec, windows) {
 }
 
 /**
- * @param {import('@melodic/video-digestion/frames/models').FrameCandidate} frame
+ * @param {import('./models.js').FrameCandidate} frame
  * @param {DensificationWindow[]} windows
  * @returns {number}
  */

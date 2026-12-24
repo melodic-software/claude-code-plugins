@@ -74,7 +74,7 @@ export function summarizeFrameSelection(
 }
 
 /**
- * @param {import('@melodic/video-digestion/frames/models').FrameCandidate[]} frames
+ * @param {import('./models.js').FrameCandidate[]} frames
  * @param {object} options
  * @param {DensificationWindow[]} options.windows
  * @param {number} [options.targetMinFrames=0]
