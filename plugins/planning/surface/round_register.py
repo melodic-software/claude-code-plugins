@@ -5,9 +5,6 @@ import sys
 from pathlib import Path
 from typing import Any, cast
 
-if str(HERE := Path(__file__).resolve().parent) not in sys.path:
-    sys.path.insert(0, str(HERE))
-
 import exporters as _exporters
 from round_ledger import edit_ledger
 from round_render import (
@@ -17,7 +14,7 @@ from round_render import (
     FenceState,
     fence_step,
 )
-from round_store import read_input
+from round_store import read_input, require_positive
 
 exporters: Any = _exporters
 
@@ -122,8 +119,7 @@ def scope_line(text: str, new: int = 0) -> str:
 
 
 def round_scope_line(text: str, a: Any, new: int = 0) -> str:
-    if a.round < 1:
-        sys.exit(f"refused: --round must be 1 or more, not {a.round}")
+    require_positive("--round", a.round)
     return scope_line(text, new)
 
 
@@ -134,8 +130,7 @@ def cmd_scope_check(_d: Path | None, a: Any) -> None:
 
 
 def cmd_next_id(d: Path | None, a: Any) -> None:
-    if a.count < 1:
-        sys.exit(f"refused: --count must be 1 or more, not {a.count}")
+    require_positive("--count", a.count)
     text = read_input(a.ledger, "ledger")
     exporters.check_ledger(text, a.ledger)
     scope = [] if a.round is None else [round_scope_line(text, a, a.count)]
@@ -144,8 +139,7 @@ def cmd_next_id(d: Path | None, a: Any) -> None:
 
 
 def cmd_register(_d: Path | None, a: Any) -> None:
-    if a.round < 1:
-        sys.exit(f"refused: --round must be 1 or more, not {a.round}")
+    require_positive("--round", a.round)
     entries = round_entries(read_input(a.round_file, "round file"), a.round_file)
     text = read_input(a.ledger, "ledger", newline="")
     exporters.check_ledger(text, a.ledger)

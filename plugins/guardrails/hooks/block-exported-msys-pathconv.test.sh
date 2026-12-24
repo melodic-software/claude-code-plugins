@@ -32,9 +32,7 @@ run_posix_host "Linux host: exported suppressor allowed" 'export MSYS_NO_PATHCON
 run_posix_host "Linux host: ordinary command allowed" 'echo hello'
 
 HIDE_JQ="$TEST_TMPDIR/hide-jq.sh"
-printf '%s\n' \
-  'command() { local a; for a in "$@"; do [[ "$a" == jq ]] && return 1; done; builtin command "$@"; }' \
-  'jq() { return 127; }' >"$HIDE_JQ"
+write_hide_jq "$HIDE_JQ"
 rc=0
 env OSTYPE=linux-gnu BASH_ENV="$HIDE_JQ" bash "$HOOK" <<<"$(command_json 'git status')" \
 >"$TEST_TMPDIR/nojq.out" 2>"$TEST_TMPDIR/nojq.err" || rc=$?

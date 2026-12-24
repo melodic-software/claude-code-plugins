@@ -3,13 +3,9 @@ from __future__ import annotations
 import calendar
 import json
 import math
-import sys
 import time
 from pathlib import Path
 from typing import Any, cast
-
-if str(HERE := Path(__file__).resolve().parent) not in sys.path:
-    sys.path.insert(0, str(HERE))
 
 import exporters as _exporters
 from interview_responses import (
@@ -18,7 +14,7 @@ from interview_responses import (
     unhandled_events,
 )
 from interview_state import derive_states
-from interview_store import EMPTY_RESPONSES, load_json
+from interview_store import load_responses
 from round_store import load
 
 exporters: Any = _exporters
@@ -193,9 +189,7 @@ def cmd_status(d: Path, a: Any) -> None:
     lines: list[str] = []
     data: dict[str, Any] = {"groups": []}
     doc = load(d)
-    r: dict[str, Any] = cast(
-        dict[str, Any], load_json(d / "responses.json", EMPTY_RESPONSES)
-    )
+    r: dict[str, Any] = load_responses(d)
     release_user_holds(doc, r)
     groups: dict[str, dict[str, Any]] = {
         str(g["id"]): g for g in cast(list[dict[str, Any]], doc["groups"])
@@ -240,9 +234,7 @@ def percentile(values: list[int], p: int) -> int:
 
 def print_latency(d: Path, as_json: bool = False) -> None:
     doc = load(d)
-    resp_doc: dict[str, Any] = cast(
-        dict[str, Any], load_json(d / "responses.json", EMPTY_RESPONSES)
-    )
+    resp_doc: dict[str, Any] = load_responses(d)
     events: list[dict[str, Any]] = cast(
         list[dict[str, Any]], resp_doc.get("events", [])
     )

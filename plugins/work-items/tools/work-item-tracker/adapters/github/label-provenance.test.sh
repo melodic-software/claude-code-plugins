@@ -89,6 +89,7 @@ ev() {
     '{event: "labeled", label: {name: $l, color: "ededed"}, actor: {login: $a}, created_at: $t}'
 }
 
+ERRFILE="$TMP_ROOT/err"
 OUT="" RC=0
 run() {
   local timeline="$1"
@@ -97,9 +98,10 @@ run() {
   OUT="$(PATH="$STUB:$PATH" GH_STUB_LOG="$LOG" GH_STUB_PERM_DIR="$PERMS" \
     GH_STUB_TIMELINE="$timeline" GH_STUB_TIMELINE_PAGE2="${PAGE2:-}" \
     GH_STUB_GRAPHQL="${GRAPHQL:-}" GH_STUB_GRAPHQL_ERR="${GRAPHQL_ERR:-}" \
-    bash "$S" "$@" 2>/dev/null)"
+    bash "$S" "$@" 2>"$ERRFILE")"
   RC=$?
 }
+label_field() { jq -r --arg l "$1" --arg f "$2" '.labels[] | select(.label == $l) | .[$f]' <<<"$OUT"; }
 edited() {
   jq -nc --argjson t "$1" '{data: {repository: {issueOrPullRequest: {lastEditedAt: $t}}}}'
 }
@@ -113,13 +115,13 @@ run "$TL" "$ID" --label "$AR" --label "$C1"
 assert_eq "triage-labeled C1: exit 0 (the read succeeded)" "0" "$RC"
 assert_eq "triage-labeled C1: not admitted" "false" "$(jq -r '.admitted' <<<"$OUT")"
 assert_eq "triage-labeled C1: work-class row names the actor" "triager-d" \
-  "$(jq -r --arg l "$C1" '.labels[] | select(.label == $l) | .actor' <<<"$OUT")"
+  "$(label_field "$C1" actor)"
 assert_eq "triage-labeled C1: role reported as triage" "triage" \
-  "$(jq -r --arg l "$C1" '.labels[] | select(.label == $l) | .role' <<<"$OUT")"
+  "$(label_field "$C1" role)"
 assert_eq "triage-labeled C1: work-class row untrusted" "false" \
-  "$(jq -r --arg l "$C1" '.labels[] | select(.label == $l) | .trusted' <<<"$OUT")"
+  "$(label_field "$C1" trusted)"
 assert_eq "triage-labeled C1: maintain labeler of agent-ready still trusted" "true" \
-  "$(jq -r --arg l "$AR" '.labels[] | select(.label == $l) | .trusted' <<<"$OUT")"
+  "$(label_field "$AR" trusted)"
 assert_eq "result carries schema_version and the id" "1.0 $ID" "$(jq -r '"\(.schema_version) \(.id)"' <<<"$OUT")"
 
 TL="[$(ev "$AR" triager-d 2026-10-01T10:00:00Z),$(ev "$C1" dev-c 2026-10-01T10:05:00Z)]"
@@ -146,14 +148,10 @@ TL="[$(ev "$C1" dev-c 2026-10-02T09:00:00Z),$(ev "$C1" triager-d 2026-10-01T09:0
 run "$TL" "$ID" --label "$AR" --label "$C1"
 assert_eq "later write re-application overrides an earlier triage one" "true" "$(jq -r '.admitted' <<<"$OUT")"
 
-ERRFILE="$(mktemp "$TMP_ROOT/e.XXXXXX")"
-OUT="$(PATH="$STUB:$PATH" GH_STUB_LOG="$LOG" GH_STUB_PERM_DIR="$PERMS" GH_STUB_TIMELINE="[]" \
-  GH_STUB_TIMELINE_ERR="dial tcp: connection refused" bash "$S" "$ID" --label "$AR" 2>"$ERRFILE")"
-RC=$?
+GH_STUB_TIMELINE_ERR="dial tcp: connection refused" run "[]" "$ID" --label "$AR"
 assert_eq "failed timeline read: exit 8 (provider unavailable)" "8" "$RC"
 assert_eq "failed timeline read: no JSON on stdout" "" "$OUT"
 assert_contains "failed timeline read: stderr carries the cause" "$(<"$ERRFILE")" "connection refused"
-rm -f "$ERRFILE"
 
 run "[]" "$ID" --label "$AR"
 assert_eq "empty timeline: exit 0" "0" "$RC"
@@ -187,17 +185,16 @@ run "$TL" "$ID" --label "$AR" --label "$ODD"
 assert_eq "odd label beside a triage agent-ready: not admitted" "false" "$(jq -r '.admitted' <<<"$OUT")"
 assert_eq "odd label name: nothing executed" "absent" "$([[ -e "$MARK" ]] && echo present || echo absent)"
 TL="[$(ev "$AR" maint-b 2026-10-01T10:00:00Z),$(ev "$C1" triager-d 2026-10-01T10:05:00Z)]"
-OUT="$(BASH_COMPAT=51 PATH="$STUB:$PATH" GH_STUB_LOG="$LOG" GH_STUB_PERM_DIR="$PERMS" \
-  GH_STUB_TIMELINE="$TL" bash "$S" "$ID" --label "$AR" --label "$C1" 2>/dev/null)"
+BASH_COMPAT=51 run "$TL" "$ID" --label "$AR" --label "$C1"
 assert_eq "BASH_COMPAT=51: triage-labeled C1 still refused" "false" "$(jq -r '.admitted' <<<"$OUT")"
 
 P1="[$(ev "$AR" dev-c 2026-10-01T10:00:00Z)]"
 P2="[$(ev "$C1" dev-c 2026-10-01T10:05:00Z),$(ev "$AR" triager-d 2026-10-01T11:00:00Z)]"
 PAGE2="$P2" run "$P1" "$ID" --label "$AR" --label "$C1"
 assert_eq "two-page timeline: the work-class event on page 2 is found" "dev-c" \
-  "$(jq -r --arg l "$C1" '.labels[] | select(.label == $l) | .actor' <<<"$OUT")"
+  "$(label_field "$C1" actor)"
 assert_eq "two-page timeline: a later page-2 re-application decides agent-ready" "triager-d" \
-  "$(jq -r --arg l "$AR" '.labels[] | select(.label == $l) | .actor' <<<"$OUT")"
+  "$(label_field "$AR" actor)"
 assert_eq "two-page timeline: not admitted on the page-2 triage labeler" "false" "$(jq -r '.admitted' <<<"$OUT")"
 assert_contains "the timeline read asks for every page" "$(grep timeline "$LOG")" "--paginate"
 

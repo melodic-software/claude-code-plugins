@@ -25,7 +25,7 @@ run_scan() {
 }
 
 row_for() {
-  printf '%s\n' "$OUT" | awk -F'\t' -v n="/$1" 'substr($1, length($1) - length(n) + 1) == n'
+  printf '%s\n' "$OUT" | awk -F'\t' -v n="/$1" 'substr($1, length($1) - length(n) + 1) == n { sub(/^.*\//, ""); print }'
 }
 
 REPO_A="$(mkrepo)" || exit 2
@@ -74,29 +74,29 @@ run_scan --root "$ROOT" --repo-dir "$REPO_A"
 assert_exit "scan exits 0" 0 "$RC"
 assert_eq "registered dir is skipped" "" "$(row_for registered)"
 assert_eq "empty dir is proposed" $'empty-dir\tempty\tyes' \
-  "$(row_for empty-dir | sed 's#^.*/##')"
+  "$(row_for empty-dir)"
 assert_eq "husk holding only its .git file is proposed" $'husk\thusk\tyes' \
-  "$(row_for husk | sed 's#^.*/##')"
+  "$(row_for husk)"
 assert_eq "husk with other content is reported, not proposed" $'husk-content\thusk\tno' \
-  "$(row_for husk-content | sed 's#^.*/##')"
+  "$(row_for husk-content)"
 assert_eq "worktree whose main clone was moved is unknown, not proposed" $'moved-main\tunknown\tno' \
-  "$(row_for moved-main | sed 's#^.*/##')"
+  "$(row_for moved-main)"
 assert_eq "worktree whose main clone was deleted is unknown, not proposed" $'deleted-main\tunknown\tno' \
-  "$(row_for deleted-main | sed 's#^.*/##')"
+  "$(row_for deleted-main)"
 assert_eq "a missing gitdir that is no worktree admin dir is unknown" $'module-pointer\tunknown\tno' \
-  "$(row_for module-pointer | sed 's#^.*/##')"
+  "$(row_for module-pointer)"
 assert_eq "foreign content is reported, not proposed" $'foreign\tforeign\tno' \
-  "$(row_for foreign | sed 's#^.*/##')"
+  "$(row_for foreign)"
 assert_eq "a dir holding only a hidden file is foreign" $'hidden-only\tforeign\tno' \
-  "$(row_for hidden-only | sed 's#^.*/##')"
+  "$(row_for hidden-only)"
 assert_eq "live worktree of an unlisted repo is live, not proposed" $'other-live\tlive\tno' \
-  "$(row_for other-live | sed 's#^.*/##')"
+  "$(row_for other-live)"
 assert_eq "gitdir that exists but is no repository is unknown, not proposed" \
-  $'broken-git\tunknown\tno' "$(row_for broken-git | sed 's#^.*/##')"
+  $'broken-git\tunknown\tno' "$(row_for broken-git)"
 assert_eq "a plain file is not a directory row" "" "$(row_for plain-file)"
 if [[ -z "${SKIP_LINK:-}" ]]; then
   assert_eq "symlink is not proposed" $'linked\tsymlink\tno' \
-    "$(row_for linked | sed 's#^.*/##')"
+    "$(row_for linked)"
 else
   skip_case "symlink not creatable on this host"
 fi
@@ -119,7 +119,7 @@ if ls -A "$UNREADABLE_ROOT/unreadable" >/dev/null 2>&1; then
 else
   run_scan --root "$UNREADABLE_ROOT" --repo-dir "$REPO_A"
   assert_eq "a directory that cannot be listed is unknown, not proposed" $'unreadable\tunknown\tno' \
-    "$(row_for unreadable | sed 's#^.*/##')"
+    "$(row_for unreadable)"
 fi
 chmod 755 "$UNREADABLE_ROOT/unreadable"
 assert_file_exists "unreadable directory content survives the scan" "$UNREADABLE_ROOT/unreadable/precious.txt"
@@ -129,7 +129,7 @@ mkdir -p "$NESTED_REPO/wt-root/inner"
 printf 'x\n' >"$NESTED_REPO/wt-root/inner/f"
 run_scan --root "$NESTED_REPO/wt-root" --repo-dir "$NESTED_REPO"
 assert_eq "root inside a repo: child without .git is foreign" $'inner\tforeign\tno' \
-  "$(row_for inner | sed 's#^.*/##')"
+  "$(row_for inner)"
 
 git -C "$REPO_A" config worktreeroot.path "$ROOT"
 run_scan --repo-dir "$REPO_A"

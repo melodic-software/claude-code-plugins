@@ -21,15 +21,14 @@ mk_tree() {
   mkdir -p "$root/surfaces"
 }
 
+detector_source() {
+  printf '%s\n' '#!/usr/bin/env bash' 'emit() { return 0; }' "$@"
+}
+
 mk_detector() {
   local name="$1"
   shift
-  {
-    printf '#!/usr/bin/env bash\n'
-    printf 'emit() { return 0; }\n'
-    local line
-    for line in "$@"; do printf '%s\n' "$line"; done
-  } >"$root/surfaces/$name"
+  detector_source "$@" >"$root/surfaces/$name"
 }
 
 mk_evals() {
@@ -45,6 +44,14 @@ evals_json() {
   done
   out+='] }'
   printf '%s' "$out"
+}
+
+mk_skill() {
+  local dir="$root/plugins/demo/skills/${1%/*}" script="${1##*/}" eval_text="$2"
+  shift 2
+  mkdir -p "$dir/scripts" "$dir/evals"
+  detector_source "$@" >"$dir/scripts/$script"
+  evals_json "$eval_text" >"$dir/evals/evals.json"
 }
 
 RC=0
@@ -85,10 +92,7 @@ else
 fi
 rm -rf "$root"
 
-mk_tree
-mk_detector det.sh 'emit warning P1 SRC "message"' 'emit error P4 SRC "message"'
-mk_evals evals.json "$(evals_json 'classifies P1 findings')"
-run_gate "$(pair det.sh evals.json)" --check
+gate_on 'classifies P1 findings' 'emit warning P1 SRC "message"' 'emit error P4 SRC "message"'
 if [[ $RC -eq 1 && "$ERR" == *"UNCOVERED CHECK ID: P4"* && "$OUT" != *"P4"* ]]; then
   ok "an emitted id no eval case names fails --check (finding on stderr, not stdout)"
 else
@@ -96,10 +100,7 @@ else
 fi
 rm -rf "$root"
 
-mk_tree
-mk_detector det.sh 'emit warning P1 SRC "message"'
-mk_evals evals.json "$(evals_json 'audits only the question it owns (P1/P2/P3)')"
-run_gate "$(pair det.sh evals.json)" --check
+gate_on 'audits only the question it owns (P1/P2/P3)' 'emit warning P1 SRC "message"'
 if [[ $RC -eq 1 && "$ERR" == *"UNEMITTABLE CHECK ID: P2"* && "$ERR" == *"UNEMITTABLE CHECK ID: P3"* ]]; then
   ok "an eval naming an id the detector cannot emit fails --check (the stale-scope shape)"
 else
@@ -138,10 +139,7 @@ else
 fi
 rm -rf "$root"
 
-mk_tree
-mk_detector det.sh 'emit warning RULE-1 SRC "message"'
-mk_evals evals.json "$(evals_json 'names nothing in particular')"
-run_gate "$(pair det.sh evals.json)" --check
+gate_on 'names nothing in particular' 'emit warning RULE-1 SRC "message"'
 if [[ $RC -eq 2 && "$ERR" == *"resolved to a check id"* && -z "$OUT" ]]; then
   ok "a detector emitting no id under the row pattern exits 2 (extraction, not coverage)"
 else
@@ -149,10 +147,7 @@ else
 fi
 rm -rf "$root"
 
-mk_tree
-mk_detector det.sh 'report warning P1 SRC "message"'
-mk_evals evals.json "$(evals_json 'names nothing in particular')"
-run_gate "$(pair det.sh evals.json)" --check
+gate_on 'names nothing in particular' 'report warning P1 SRC "message"'
 if [[ $RC -eq 2 && "$ERR" == *"no check ids extracted"* && -z "$OUT" ]]; then
   ok "a detector with no emit call sites at all exits 2 (the zero-ids guard)"
 else
@@ -181,33 +176,8 @@ fi
 rm -rf "$root"
 
 NO_TOOL_PATH=""
-path_without() {
-  local tool="$1" d exe mirror i
-  local -a kept=() links
-  while IFS= read -r d; do
-    if [[ ! -e "$d/$tool" && ! -e "$d/$tool.exe" ]]; then
-      kept+=("$d")
-      continue
-    fi
-    mirror="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
-    links=()
-    for exe in "$d"/*; do
-      [[ -f "$exe" && "${exe##*/}" != "$tool" && "${exe##*/}" != "$tool.exe" ]] || continue
-      links+=("$exe")
-    done
-    for ((i = 0; i < ${#links[@]}; i += 500)); do
-      MSYS=winsymlinks:nativestrict ln -s "${links[@]:i:500}" "$mirror/"
-    done
-    kept+=("$mirror")
-  done < <(printf '%s\n' "${PATH//:/$'\n'}")
-  NO_TOOL_PATH="$(IFS=':' && printf '%s' "${kept[*]}")"
-}
-
-mk_tree
-mk_detector det.sh 'emit warning P1 SRC "message"'
-mk_evals evals.json "$(evals_json 'names P1')"
-path_without jq
-GATE_PATH="$NO_TOOL_PATH" run_gate "$(pair det.sh evals.json)" --check
+test_harness::path_without NO_TOOL_PATH "$TMP_ROOT" jq || exit 2
+GATE_PATH="$NO_TOOL_PATH" gate_on 'names P1' 'emit warning P1 SRC "message"'
 if [[ $RC -eq 2 && "$ERR" == *"jq not found"* && -z "$OUT" ]]; then
   ok "a missing jq exits 2 with a diagnostic on stderr and nothing on stdout"
 else
@@ -215,11 +185,8 @@ else
 fi
 rm -rf "$root"
 
-mk_tree
-mk_detector det.sh 'emit warning P1 SRC "message"'
-mk_evals evals.json "$(evals_json 'names P1')"
-path_without shfmt
-GATE_PATH="$NO_TOOL_PATH" run_gate "$(pair det.sh evals.json)" --check
+test_harness::path_without NO_TOOL_PATH "$TMP_ROOT" shfmt || exit 2
+GATE_PATH="$NO_TOOL_PATH" gate_on 'names P1' 'emit warning P1 SRC "message"'
 if [[ $RC -eq 2 && "$ERR" == *"shfmt not found"* && -z "$OUT" ]]; then
   ok "a missing shfmt exits 2 with a diagnostic on stderr and nothing on stdout"
 else
@@ -238,10 +205,7 @@ else
 fi
 rm -rf "$root"
 
-mk_tree
-mk_detector det.sh 'emit warning P1 SRC "message"' '# emit error P9 SRC "someday"'
-mk_evals evals.json "$(evals_json 'names P1')"
-run_gate "$(pair det.sh evals.json)" --check
+gate_on 'names P1' 'emit warning P1 SRC "message"' '# emit error P9 SRC "someday"'
 if [[ $RC -eq 0 && "$ERR" != *"P9"* ]]; then
   ok "a commented-out emit call site is not counted as emitted"
 else
@@ -249,10 +213,7 @@ else
 fi
 rm -rf "$root"
 
-mk_tree
-mk_detector det.sh 'emit warning P1 SRC "message"'
-mk_evals evals.json "$(evals_json 'names P1 but also mentions PLAN1 and xP4 in passing')"
-run_gate "$(pair det.sh evals.json)" --check
+gate_on 'names P1 but also mentions PLAN1 and xP4 in passing' 'emit warning P1 SRC "message"'
 if [[ $RC -eq 0 && "$ERR" != *"UNEMITTABLE"* ]]; then
   ok "substring hits (PLAN1, xP4) are not read as eval-named ids"
 else
@@ -337,10 +298,7 @@ else
 fi
 rm -rf "$root"
 
-mk_tree
-mk_detector det.sh 'emit warning P1 SRC "message"' 'emit error P4 SRC "message"'
-mk_evals evals.json "$(evals_json 'Reports P1. A rule without a scope suffix must be flagged as P4.')"
-run_gate "$(pair det.sh evals.json)" --check
+gate_on 'Reports P1. A rule without a scope suffix must be flagged as P4.' 'emit warning P1 SRC "message"' 'emit error P4 SRC "message"'
 if [[ $RC -eq 0 && "$ERR" != *"P4"* && "$OUT" != *"DISCLAIMED"* ]]; then
   ok "N1: a cue in an earlier clause ('without a scope suffix ... flagged as P4') still covers"
 else
@@ -348,10 +306,7 @@ else
 fi
 rm -rf "$root"
 
-mk_tree
-mk_detector det.sh 'emit warning P1 SRC "message"' 'emit error P4 SRC "message"'
-mk_evals evals.json "$(evals_json 'Covers P1. A rule that does not name an interpreter is reported as P4.')"
-run_gate "$(pair det.sh evals.json)" --check
+gate_on 'Covers P1. A rule that does not name an interpreter is reported as P4.' 'emit warning P1 SRC "message"' 'emit error P4 SRC "message"'
 if [[ $RC -eq 0 && "$ERR" != *"P4"* && "$OUT" != *"DISCLAIMED"* ]]; then
   ok "N1: 'does not name an interpreter ... reported as P4' still covers"
 else
@@ -359,10 +314,7 @@ else
 fi
 rm -rf "$root"
 
-mk_tree
-mk_detector det.sh 'emit warning P1 SRC "message"' 'emit error P4 SRC "message"'
-mk_evals evals.json "$(evals_json 'exercises P1, and when a rule is not pinned, reports P4')"
-run_gate "$(pair det.sh evals.json)" --check
+gate_on 'exercises P1, and when a rule is not pinned, reports P4' 'emit warning P1 SRC "message"' 'emit error P4 SRC "message"'
 if [[ $RC -eq 0 && "$ERR" != *"P4"* && "$OUT" != *"DISCLAIMED"* ]]; then
   ok "N1: a cue before a comma does not disclaim the id after it"
 else
@@ -392,10 +344,7 @@ else
 fi
 rm -rf "$root"
 
-mk_tree
-mk_detector det.sh 'emit warning P1 SRC "message"' 'emit "$sev" P4 SRC "message"'
-mk_evals evals.json "$(evals_json 'exercises P1 classification')"
-run_gate "$(pair det.sh evals.json)" --check
+gate_on 'exercises P1 classification' 'emit warning P1 SRC "message"' 'emit "$sev" P4 SRC "message"'
 if [[ $RC -eq 2 && "$ERR" == *"emit call site"* && -z "$OUT" ]]; then
   ok "P2: an emit call site with a variable severity exits 2, never a silent partial set"
 else
@@ -403,10 +352,7 @@ else
 fi
 rm -rf "$root"
 
-mk_tree
-mk_detector det.sh 'emit warning P1 SRC "message"' 'emit error "$id" SRC "message"'
-mk_evals evals.json "$(evals_json 'exercises P1 classification')"
-run_gate "$(pair det.sh evals.json)" --check
+gate_on 'exercises P1 classification' 'emit warning P1 SRC "message"' 'emit error "$id" SRC "message"'
 if [[ $RC -eq 2 && "$ERR" == *"emit call site"* && -z "$OUT" ]]; then
   ok "P2: an emit call site with a variable check id exits 2"
 else
@@ -414,10 +360,7 @@ else
 fi
 rm -rf "$root"
 
-mk_tree
-mk_detector det.sh 'emit warning P1 SRC "message"' 'emit error P2ab SRC "message"'
-mk_evals evals.json "$(evals_json 'exercises P1 classification')"
-run_gate "$(pair det.sh evals.json)" --check
+gate_on 'exercises P1 classification' 'emit warning P1 SRC "message"' 'emit error P2ab SRC "message"'
 if [[ $RC -eq 2 && "$ERR" == *"emit call site"* && -z "$OUT" ]]; then
   ok "P2: an emitted id outside the row's pattern exits 2 rather than vanishing"
 else
@@ -425,10 +368,7 @@ else
 fi
 rm -rf "$root"
 
-mk_tree
-mk_detector det.sh 'emit warning P1 SRC "m"; emit error P2 SRC "m"'
-mk_evals evals.json "$(evals_json 'exercises P2 classification')"
-run_gate "$(pair det.sh evals.json)" --check
+gate_on 'exercises P2 classification' 'emit warning P1 SRC "m"; emit error P2 SRC "m"'
 if [[ $RC -eq 1 && "$ERR" == *"UNCOVERED CHECK ID: P1"* ]]; then
   ok "P2: two emit call sites on one line are both extracted"
 else
@@ -436,10 +376,7 @@ else
 fi
 rm -rf "$root"
 
-mk_tree
-mk_detector det.sh 'emit warning P1 SRC "message"' 'emit_finding error P4 SRC "message"'
-mk_evals evals.json "$(evals_json 'exercises P1 classification')"
-run_gate "$(pair det.sh evals.json)" --check
+gate_on 'exercises P1 classification' 'emit warning P1 SRC "message"' 'emit_finding error P4 SRC "message"'
 if [[ $RC -eq 1 && "$ERR" == *"UNCOVERED CHECK ID: P4"* ]]; then
   ok "P2: a partially renamed emitter (emit_finding) is still a call site"
 else
@@ -447,10 +384,7 @@ else
 fi
 rm -rf "$root"
 
-mk_tree
-mk_detector det.sh 'emit warning P1 SRC "message"' "printf 'usage: emit error P9 <src> <detail>\\n'"
-mk_evals evals.json "$(evals_json 'exercises P1 classification')"
-run_gate "$(pair det.sh evals.json)" --check
+gate_on 'exercises P1 classification' 'emit warning P1 SRC "message"' "printf 'usage: emit error P9 <src> <detail>\\n'"
 if [[ $RC -eq 0 && "$ERR" != *"P9"* && -z "$ERR" ]]; then
   ok "P3: an emit inside a quoted string is prose, not a call site"
 else
@@ -458,14 +392,11 @@ else
 fi
 rm -rf "$root"
 
-mk_tree
-mk_detector det.sh 'emit warning P1 SRC "message"' \
+gate_on 'exercises P1 classification' 'emit warning P1 SRC "message"' \
   "usage() { cat <<'USAGE'" \
   'emit error P9 SRC "someday"' \
   'USAGE' \
   '}'
-mk_evals evals.json "$(evals_json 'exercises P1 classification')"
-run_gate "$(pair det.sh evals.json)" --check
 if [[ $RC -eq 0 && "$ERR" != *"P9"* && -z "$ERR" ]]; then
   ok "P3: an emit inside a heredoc body is prose, not a call site"
 else
@@ -473,10 +404,7 @@ else
 fi
 rm -rf "$root"
 
-mk_tree
-mk_detector det.sh 'emit warning P1 SRC "message"  # emit error P9 SRC "someday"'
-mk_evals evals.json "$(evals_json 'exercises P1 classification')"
-run_gate "$(pair det.sh evals.json)" --check
+gate_on 'exercises P1 classification' 'emit warning P1 SRC "message"  # emit error P9 SRC "someday"'
 if [[ $RC -eq 0 && "$ERR" != *"P9"* && -z "$ERR" ]]; then
   ok "P3: a trailing comment on a real call site is not a second call site"
 else
@@ -629,11 +557,8 @@ unclosed_case() {
 
 unclosed_case 'a heredoc never closed before EOF' 'usage() { cat <<USAGE' 'emit error P9 SRC "x"'
 
-mk_tree
 # shellcheck disable=SC1003  # false-positive: the trailing backslash is the continuation under test
-mk_detector det.sh 'emit warning P1 SRC "message"' 'emit error P4 SRC "x" \'
-mk_evals evals.json "$(evals_json 'exercises P1 classification')"
-run_gate "$(pair det.sh evals.json)" --check
+gate_on 'exercises P1 classification' 'emit warning P1 SRC "message"' 'emit error P4 SRC "x" \'
 if [[ $RC -eq 1 && "$ERR" == *"UNCOVERED CHECK ID: P4"* && "$ERR" != *"emit call site"* ]]; then
   ok "P3b: a trailing continuation the parser accepts is a finished call"
 else
@@ -644,10 +569,7 @@ rm -rf "$root"
 p3b_arms 'a heredoc opened beside a parameter expansion' 'usage() { cat ${opt} <<USAGE' \
   'emit error P9 SRC "someday"' 'USAGE' '}'
 
-mk_tree
-mk_detector det.sh 'emit warning P1 SRC "message"' 'emit error ${id} SRC "message"'
-mk_evals evals.json "$(evals_json 'exercises P1 classification')"
-run_gate "$(pair det.sh evals.json)" --check
+gate_on 'exercises P1 classification' 'emit warning P1 SRC "message"' 'emit error ${id} SRC "message"'
 if [[ $RC -eq 2 && "$ERR" == *"emit call site"* ]]; then
   ok "P3b: an id carried by a parameter expansion is still unreadable, not dropped"
 else
@@ -657,10 +579,7 @@ rm -rf "$root"
 
 p3b_case 'a here-string (`<<<`) opens no body, by either mechanism' 'grep x <<<"$v"'
 
-mk_tree
-mk_detector det.sh 'emit "error" P1 SRC "message"' 'emit warning P2 SRC "message"'
-mk_evals evals.json "$(evals_json 'exercises P2 classification')"
-run_gate "$(pair det.sh evals.json)" --check
+gate_on 'exercises P2 classification' 'emit "error" P1 SRC "message"' 'emit warning P2 SRC "message"'
 if [[ $RC -eq 1 && "$ERR" == *"UNCOVERED CHECK ID: P1"* && "$ERR" != *"emit call site"* ]]; then
   ok "N2: a quoted severity resolves normally instead of exiting 2"
 else
@@ -668,10 +587,7 @@ else
 fi
 rm -rf "$root"
 
-mk_tree
-mk_detector det.sh 'emit error "P1" SRC "message"' 'emit warning P2 SRC "message"'
-mk_evals evals.json "$(evals_json 'exercises P2 classification')"
-run_gate "$(pair det.sh evals.json)" --check
+gate_on 'exercises P2 classification' 'emit error "P1" SRC "message"' 'emit warning P2 SRC "message"'
 if [[ $RC -eq 1 && "$ERR" == *"UNCOVERED CHECK ID: P1"* && "$ERR" != *"emit call site"* ]]; then
   ok "N2: a quoted check id resolves normally instead of exiting 2"
 else
@@ -679,11 +595,8 @@ else
 fi
 rm -rf "$root"
 
-mk_tree
 # shellcheck disable=SC1003  # false-positive: the trailing backslash IS the fixture
-mk_detector det.sh 'emit \' 'warning P4 SRC "message"' 'emit error P1 SRC "message"'
-mk_evals evals.json "$(evals_json 'exercises P1 classification')"
-run_gate "$(pair det.sh evals.json)" --check
+gate_on 'exercises P1 classification' 'emit \' 'warning P4 SRC "message"' 'emit error P1 SRC "message"'
 if [[ $RC -eq 1 && "$ERR" == *"UNCOVERED CHECK ID: P4"* && "$ERR" != *"emit call site"* ]]; then
   ok "N2: a backslash-continued call is one site and resolves"
 else
@@ -691,10 +604,7 @@ else
 fi
 rm -rf "$root"
 
-mk_tree
-mk_detector det.sh 'emit_x() { emit error "$@"; }' 'emit_x error P4 SRC "message"' 'emit warning P1 SRC "message"'
-mk_evals evals.json "$(evals_json 'exercises P1 classification')"
-run_gate "$(pair det.sh evals.json)" --check
+gate_on 'exercises P1 classification' 'emit_x() { emit error "$@"; }' 'emit_x error P4 SRC "message"' 'emit warning P1 SRC "message"'
 if [[ $RC -eq 1 && "$ERR" == *"UNCOVERED CHECK ID: P4"* && "$ERR" != *"emit call site"* ]]; then
   ok "N2: an emit* wrapper DEFINITION is not a call site, while its call sites still are"
 else
@@ -702,10 +612,7 @@ else
 fi
 rm -rf "$root"
 
-mk_tree
-mk_detector det.sh 'emit_x() {' '  emit error "$@"' '}' 'emit warning P1 SRC "message"'
-mk_evals evals.json "$(evals_json 'exercises P1 classification')"
-run_gate "$(pair det.sh evals.json)" --check
+gate_on 'exercises P1 classification' 'emit_x() {' '  emit error "$@"' '}' 'emit warning P1 SRC "message"'
 if [[ $RC -eq 0 && -z "$ERR" ]]; then
   ok "N2: a multi-line emit* wrapper definition is not a call site"
 else
@@ -713,11 +620,8 @@ else
 fi
 rm -rf "$root"
 
-mk_tree
-mk_detector det.sh 'local emit_count' 'declare -i emit_total' 'emit_count=0' \
+gate_on 'exercises P1 classification' 'local emit_count' 'declare -i emit_total' 'emit_count=0' \
   'echo "$emit_count"' 'emit warning P1 SRC "message"'
-mk_evals evals.json "$(evals_json 'exercises P1 classification')"
-run_gate "$(pair det.sh evals.json)" --check
 if [[ $RC -eq 0 && -z "$ERR" ]]; then
   ok "N2: an identifier beginning with emit (local emit_count) is not a call site"
 else
@@ -725,10 +629,7 @@ else
 fi
 rm -rf "$root"
 
-mk_tree
-mk_detector det.sh 'echo "emit"' 'emit warning P1 SRC "message"'
-mk_evals evals.json "$(evals_json 'exercises P1 classification')"
-run_gate "$(pair det.sh evals.json)" --check
+gate_on 'exercises P1 classification' 'echo "emit"' 'emit warning P1 SRC "message"'
 if [[ $RC -eq 0 && -z "$ERR" ]]; then
   ok "N2: a quoted word is a value, never an emitter name"
 else
@@ -736,10 +637,7 @@ else
 fi
 rm -rf "$root"
 
-mk_tree
-mk_detector det.sh 'emit warning P1 SRC "message"' 'emit error "P2ab" SRC "message"'
-mk_evals evals.json "$(evals_json 'exercises P1 classification')"
-run_gate "$(pair det.sh evals.json)" --check
+gate_on 'exercises P1 classification' 'emit warning P1 SRC "message"' 'emit error "P2ab" SRC "message"'
 if [[ $RC -eq 2 && "$ERR" == *"emit call site"* && -z "$OUT" ]]; then
   ok "N2: a quoted literal that is not an id is unreadable, not silently dropped"
 else
@@ -771,10 +669,7 @@ parser_sees_p1 'two heredocs on one line' \
 parser_sees_p1 'deprecated $[ ] arithmetic before a real heredoc' \
   'x=$[ 1 << EOF ]' 'cat <<EOF' 'emit error P9 SRC "someday"' 'EOF' 'emit error P1 SRC "message"'
 
-mk_tree
-mk_detector det.sh 'emit warning P1 SRC "message"' "eval 'emit error P9'"
-mk_evals evals.json "$(evals_json 'exercises P1 classification')"
-run_gate "$(pair det.sh evals.json)" --check
+gate_on 'exercises P1 classification' 'emit warning P1 SRC "message"' "eval 'emit error P9'"
 if [[ $RC -eq 0 && -z "$ERR" ]]; then
   ok "parser: a quoted eval body is data, not a call site"
 else
@@ -796,10 +691,7 @@ wrapper_unresolved 'command -p emit' 'command -p emit error P1 SRC "message"'
 wrapper_unresolved 'env X=1 emit' 'env X=1 emit error P1 SRC "message"'
 wrapper_unresolved 'xargs emit' 'xargs emit error P1 SRC "message"'
 
-mk_tree
-mk_detector det.sh 'emit warning P2 SRC "message"' 'command emit error P1 SRC "message"'
-mk_evals evals.json "$(evals_json 'exercises P2 classification')"
-run_gate "$(pair det.sh evals.json)" --check
+gate_on 'exercises P2 classification' 'emit warning P2 SRC "message"' 'command emit error P1 SRC "message"'
 if [[ $RC -eq 1 && "$ERR" == *"UNCOVERED CHECK ID: P1"* && "$ERR" != *"emit call site"* ]]; then
   ok "wrapper: command emit still resolves"
 else
@@ -977,16 +869,10 @@ unparsable_case 'an unterminated `((` with no `<<` in its tail' 'v=$(( 1 + (2 * 
 unparsable_case 'a comment opened after `(`' 'f() (#<<EOF'
 
 mk_tree
-mkdir -p "$root/plugins/demo/skills/thing/scripts" "$root/plugins/demo/skills/thing/evals"
 mk_detector det.sh 'emit warning P1 SRC "message"'
 mk_evals evals.json "$(evals_json 'exercises P1 classification')"
-{
-  printf '#!/usr/bin/env bash\n'
-  printf 'emit() { return 0; }\n'
-  printf 'emit warning Q1 SRC "message"\n'
-  printf 'emit error Q2 SRC "message"\n'
-} >"$root/plugins/demo/skills/thing/scripts/thing-check.sh"
-evals_json 'exercises Q1 and Q2' >"$root/plugins/demo/skills/thing/evals/evals.json"
+mk_skill thing/thing-check.sh 'exercises Q1 and Q2' \
+  'emit warning Q1 SRC "message"' 'emit error Q2 SRC "message"'
 run_gate "$(pair det.sh evals.json)" --check
 if [[ $RC -eq 1 && "$ERR" == *"UNREGISTERED PAIR: plugins/demo/skills/thing/scripts/thing-check.sh"* ]]; then
   ok "P4: a qualifying detector-plus-evals skill with no registry row fails loudly"
@@ -996,14 +882,8 @@ fi
 rm -rf "$root"
 
 mk_tree
-mkdir -p "$root/plugins/demo/skills/thing/scripts" "$root/plugins/demo/skills/thing/evals"
-{
-  printf '#!/usr/bin/env bash\n'
-  printf 'emit() { return 0; }\n'
-  printf 'emit warning Q1 SRC "message"\n'
-  printf 'emit error Q2 SRC "message"\n'
-} >"$root/plugins/demo/skills/thing/scripts/thing-check.sh"
-evals_json 'exercises Q1 and Q2 classification' >"$root/plugins/demo/skills/thing/evals/evals.json"
+mk_skill thing/thing-check.sh 'exercises Q1 and Q2 classification' \
+  'emit warning Q1 SRC "message"' 'emit error Q2 SRC "message"'
 run_gate 'plugins/demo/skills/thing/scripts/thing-check.sh|plugins/demo/skills/thing/evals/evals.json|Q[0-9]+' --check
 if [[ $RC -eq 0 && "$ERR" != *"UNREGISTERED"* ]]; then
   ok "P4: a registered qualifying pair raises no stopping-rule finding"
@@ -1013,16 +893,10 @@ fi
 rm -rf "$root"
 
 mk_tree
-mkdir -p "$root/plugins/demo/skills/quoted/scripts" "$root/plugins/demo/skills/quoted/evals"
 mk_detector det.sh 'emit warning P1 SRC "message"'
 mk_evals evals.json "$(evals_json 'exercises P1 classification')"
-{
-  printf '#!/usr/bin/env bash\n'
-  printf 'emit() { return 0; }\n'
-  printf 'emit "warning" "Q1" SRC "message"\n'
-  printf 'emit error "Q2" SRC "message"\n'
-} >"$root/plugins/demo/skills/quoted/scripts/quoted-check.sh"
-evals_json 'exercises Q1 and Q2' >"$root/plugins/demo/skills/quoted/evals/evals.json"
+mk_skill quoted/quoted-check.sh 'exercises Q1 and Q2' \
+  'emit "warning" "Q1" SRC "message"' 'emit error "Q2" SRC "message"'
 run_gate "$(pair det.sh evals.json)" --check
 if [[ $RC -eq 1 && "$ERR" == *"UNREGISTERED PAIR: plugins/demo/skills/quoted/scripts/quoted-check.sh"* ]]; then
   ok "N2: a detector spelled with quoted arguments still qualifies for the stopping rule"
@@ -1032,16 +906,10 @@ fi
 rm -rf "$root"
 
 mk_tree
-mkdir -p "$root/plugins/demo/skills/printer/scripts" "$root/plugins/demo/skills/printer/evals"
 mk_detector det.sh 'emit warning P1 SRC "message"'
 mk_evals evals.json "$(evals_json 'exercises P1 classification')"
-{
-  printf '#!/usr/bin/env bash\n'
-  printf 'emit() { return 0; }\n'
-  printf 'emit managed dropin "$path"\n'
-  printf 'emit user settings "$path"\n'
-} >"$root/plugins/demo/skills/printer/scripts/printer.sh"
-evals_json 'lists the scopes it read' >"$root/plugins/demo/skills/printer/evals/evals.json"
+mk_skill printer/printer.sh 'lists the scopes it read' \
+  'emit managed dropin "$path"' 'emit user settings "$path"'
 run_gate "$(pair det.sh evals.json)" --check
 if [[ $RC -eq 0 && "$ERR" != *"UNREGISTERED"* ]]; then
   ok "P4: an emit-<scope>-<kind> printer is not mistaken for a check-id vocabulary"
@@ -1051,15 +919,10 @@ fi
 rm -rf "$root"
 
 mk_tree
-mkdir -p "$root/plugins/demo/skills/oneline/scripts" "$root/plugins/demo/skills/oneline/evals"
 mk_detector det.sh 'emit warning P1 SRC "message"'
 mk_evals evals.json "$(evals_json 'exercises P1 classification')"
-{
-  printf '#!/usr/bin/env bash\n'
-  printf 'emit() { return 0; }\n'
-  printf 'emit warning Q1 SRC "message"; emit error Q2 SRC "message"\n'
-} >"$root/plugins/demo/skills/oneline/scripts/oneline-check.sh"
-evals_json 'exercises Q1 and Q2' >"$root/plugins/demo/skills/oneline/evals/evals.json"
+mk_skill oneline/oneline-check.sh 'exercises Q1 and Q2' \
+  'emit warning Q1 SRC "message"; emit error Q2 SRC "message"'
 run_gate "$(pair det.sh evals.json)" --check
 if [[ $RC -eq 1 && "$ERR" == *"UNREGISTERED PAIR: plugins/demo/skills/oneline/scripts/oneline-check.sh"* ]]; then
   ok "P7: two emits on ONE line qualify a pair, so an unregistered one still fails"
@@ -1069,13 +932,8 @@ fi
 rm -rf "$root"
 
 mk_tree
-mkdir -p "$root/plugins/demo/skills/oneline/scripts" "$root/plugins/demo/skills/oneline/evals"
-{
-  printf '#!/usr/bin/env bash\n'
-  printf 'emit() { return 0; }\n'
-  printf 'emit warning Q1 SRC "message"; emit error Q2 SRC "message"\n'
-} >"$root/plugins/demo/skills/oneline/scripts/oneline-check.sh"
-evals_json 'exercises Q1 and Q2 classification' >"$root/plugins/demo/skills/oneline/evals/evals.json"
+mk_skill oneline/oneline-check.sh 'exercises Q1 and Q2 classification' \
+  'emit warning Q1 SRC "message"; emit error Q2 SRC "message"'
 run_gate 'plugins/demo/skills/oneline/scripts/oneline-check.sh|plugins/demo/skills/oneline/evals/evals.json|Q[0-9]+' --check
 if [[ $RC -eq 0 && "$ERR" != *"UNREGISTERED"* && "$OUT" == *"2 emitted id(s)"* ]]; then
   ok "P7: a REGISTERED pair with two emits on one line passes, both ids resolved"
@@ -1085,15 +943,10 @@ fi
 rm -rf "$root"
 
 mk_tree
-mkdir -p "$root/plugins/demo/skills/single/scripts" "$root/plugins/demo/skills/single/evals"
 mk_detector det.sh 'emit warning P1 SRC "message"'
 mk_evals evals.json "$(evals_json 'exercises P1 classification')"
-{
-  printf '#!/usr/bin/env bash\n'
-  printf 'emit() { return 0; }\n'
-  printf 'emit warning Q1 SRC "one"; emit error Q1 SRC "two"\n'
-} >"$root/plugins/demo/skills/single/scripts/single-check.sh"
-evals_json 'exercises Q1' >"$root/plugins/demo/skills/single/evals/evals.json"
+mk_skill single/single-check.sh 'exercises Q1' \
+  'emit warning Q1 SRC "one"; emit error Q1 SRC "two"'
 run_gate "$(pair det.sh evals.json)" --check
 if [[ $RC -eq 0 && "$ERR" != *"UNREGISTERED"* ]]; then
   ok "P7: one DISTINCT emitted id does not qualify, however many call sites carry it"

@@ -35,6 +35,18 @@ function run(fixture, extra = {}) {
   return collect({ repo: REPO, since: SINCE, through: THROUGH, laneLogins: [LANE], gateChecks: GATE, missedBlockingLabel: MISSED, gh: github(fixture), ...extra });
 }
 
+const refused = (pattern) => (error) => error instanceof PublishError && pattern.test(error.message);
+const runCli = (...args) => spawnSync(process.execPath, [join(HERE, "publish-promotion-evidence.mjs"), "--repo", REPO, ...args], { encoding: "utf8" });
+
+const outDir = () => mkdtempSync(join(base, "out-"));
+const textOf = (out, name = "evidence.json") => readFileSync(join(out, name), "utf8");
+const fileOf = (out) => JSON.parse(textOf(out));
+const metaOf = (out) => JSON.parse(textOf(out, "evidence.meta.json"));
+
+const commitOf = (number, message, date) => ({ ...REC.commit, sha: shaOf(number), commit: { message, committer: { date } } });
+const failingRun = (at, extra = {}) => ({ ...REC.checkRun, conclusion: "failure", completed_at: at, ...extra });
+const filler = (count) => Array.from({ length: count }, () => REC.commentsPage.data.repository.pullRequest.comments.nodes[0]);
+
 const termOf = (result, cell, name) => result.cells[cell].terms.find((t) => t.term === name);
 
 const gateEvents = (at, ...cells) => cells.map((cell) => ({ cell, event: "gate-failure", at }));
@@ -93,14 +105,14 @@ test("a red run on a commit on top of the tip (compare behind) is not charged", 
 
 test("an unreadable branch tip or run ancestry refuses the publish", () => {
   const pulls = () => [pr(1603, "2026-09-01T00:00:00Z", { rung: "C2" })];
-  assert.throws(() => run({ pulls: pulls(), tip: null }), (error) => error instanceof PublishError && /has no tip commit/.test(error.message));
+  assert.throws(() => run({ pulls: pulls(), tip: null }), refused(/has no tip commit/));
   const odd = shaOf(0xa0fd);
   const unknown = {
     pulls: pulls(),
     unknownCompare: [odd],
     workflowRuns: { ...verifiedEach(pulls()), [FULL]: [...verifiedEach(pulls())[FULL], wfRun(9, "schedule", odd, "2026-09-01T00:30:00Z")] },
   };
-  assert.throws(() => run(unknown), (error) => error instanceof PublishError && /whether that run is on main is unknown/.test(error.message));
+  assert.throws(() => run(unknown), refused(/whether that run is on main is unknown/));
 });
 
 test("a run created before the merge is not its evidence", () => {
@@ -117,7 +129,7 @@ test("a post-merge run behind the merge is not its evidence; a diverged one refu
   const behind = run({ pulls: [pr(1310, "2026-09-02T00:00:00Z", { rung: "C2" })], history: [other, shaOf(1310)], workflowRuns: red });
   assert.deepEqual(behind.events, []);
   const diverged = { pulls: [pr(1310, "2026-09-02T00:00:00Z", { rung: "C2" })], history: [shaOf(1310), other], diverged: [other] };
-  assert.throws(() => run({ ...diverged, workflowRuns: red }), (error) => error instanceof PublishError && /diverged/.test(error.message));
+  assert.throws(() => run({ ...diverged, workflowRuns: red }), refused(/diverged/));
 });
 
 test("a merge that is an ancestor of a same-time merge listed before it is still covered by a later run", () => {
@@ -163,8 +175,7 @@ test("a lane-enqueued merge passes only when its unedited lane pin names headRef
   const head = shaOf(1501 + 0x100000);
   const withComments = (list) => run({ pulls: pulls(), workflowRuns: verifiedEach(pulls()), comments: { 1501: list } });
   assert.deepEqual(gateOf(withComments([pinComment(head, "C2")])), PASSED);
-  const filler = Array.from({ length: 120 }, () => REC.commentsPage.data.repository.pullRequest.comments.nodes[0]);
-  assert.deepEqual(gateOf(withComments([...filler, pinComment(head, "C2")])), PASSED);
+  assert.deepEqual(gateOf(withComments([...filler(120), pinComment(head, "C2")])), PASSED);
   const noPin = gateEvents("2026-09-01T06:00:00Z", ...ALL);
   for (const list of [[], [{ ...pinComment(head, "C2"), lastEditedAt: "2026-09-01T00:30:00Z" }], [{ ...pinComment(head, "C2"), author: actorOf("kyle-sexton") }]]) {
     const result = withComments(list);
@@ -194,10 +205,9 @@ test("a merge counts toward the cells of the rung its pin names, whatever its wo
 });
 
 test("a pin naming no rung, the old shape, leaves the merge without credit and its contrary events on every cell", () => {
-  const failing = { ...REC.checkRun, conclusion: "failure", completed_at: "2026-09-01T00:10:00Z" };
-  const result = run({ pulls: [pr(1530, "2026-09-01T00:00:00Z", { labels: ["work-class: mechanical"] })], checkRuns: { 1530: [failing] } });
+  const result = run({ pulls: [pr(1530, "2026-09-01T00:00:00Z", { labels: ["work-class: mechanical"] })], checkRuns: { 1530: [failingRun("2026-09-01T00:10:00Z")] } });
   assert.deepEqual(result.noRungAutonomous, [{ number: 1530, reason: "the pin names no rung" }]);
-  assert.deepEqual(result.events, ALL.map((cell) => ({ cell, event: "gate-failure", at: "2026-09-01T00:10:00Z" })));
+  assert.deepEqual(result.events, gateEvents("2026-09-01T00:10:00Z", ...ALL));
   assert.equal(termOf(result, "C2-auto-merge", "autonomous C2 completions").value, 0);
 });
 
@@ -215,7 +225,7 @@ test("a lane identity's native auto-merge owes no pin, as in native_auto_merge",
   assert.deepEqual(judge(armed("AutoMergeDisabledEvent", "2026-08-31T23:40:00Z")), noPin);
   assert.deepEqual(judge(armed("AutoMergeEnabledEvent", "2026-08-31T23:55:00Z")), noPin);
   assert.deepEqual(judge(armed("AutoMergeEnabledEvent", "2026-08-31T23:40:00Z", "kyle-sexton")), noPin);
-  assert.throws(() => judge(undefined), (error) => error instanceof PublishError && /no auto-merge events/.test(error.message));
+  assert.throws(() => judge(undefined), refused(/no auto-merge events/));
   const lanes = [LANE, "other-lane[bot]"];
   const byOther = [queued("2026-08-31T23:50:00Z", "other-lane[bot]")];
   assert.deepEqual(judge(armed("AutoMergeEnabledEvent", "2026-08-31T23:40:00Z"), {}, lanes, byOther), noPin);
@@ -255,7 +265,6 @@ test("a native auto-merge credits the rung its lane's unedited pin at the merged
 
 test("a pin past the 30th comment page is no pin, as in read_pin", () => {
   const pulls = () => [pr(1504, "2026-09-01T00:00:00Z")];
-  const filler = (count) => Array.from({ length: count }, () => REC.commentsPage.data.repository.pullRequest.comments.nodes[0]);
   const withComments = (list) => run({ pulls: pulls(), workflowRuns: verifiedEach(pulls()), comments: { 1504: list } });
   const head = shaOf(1504 + 0x100000);
   assert.deepEqual(gateOf(withComments([...filler(2999), pinComment(head, "C2")])), PASSED);
@@ -283,7 +292,7 @@ test("a bogus `This reverts commit` SHA is listed, not fatal", () => {
   const bogus = "0123456789abcdef0123456789abcdef01234567";
   const result = run({
     pulls: [pr(1408, "2026-09-01T00:00:00Z", { merger: "kyle-sexton" })],
-    commits: [{ ...REC.commit, sha: shaOf(1408), commit: { message: `Revert "x"\n\nThis reverts commit ${bogus}.`, committer: { date: "2026-09-01T00:00:00Z" } } }],
+    commits: [commitOf(1408, `Revert "x"\n\nThis reverts commit ${bogus}.`, "2026-09-01T00:00:00Z")],
   });
   assert.deepEqual(result.unresolvedReverts, [{ target: bogus, reason: "no commit found for this SHA" }]);
 });
@@ -313,7 +322,7 @@ test("an incomplete timeline page on a lane PR leaves it without a rung, not a r
 test("an unparsable date refuses the publish", () => {
   const result = () =>
     run({ pulls: [pr(1410, "2026-09-01T00:00:00Z", { rung: "C2" })], workflowRuns: { [CANARY]: [wfRun(13, "push", shaOf(1410), "not-a-date", { updated: "not-a-date" })] } });
-  assert.throws(result, (error) => error instanceof PublishError && /date/.test(error.message));
+  assert.throws(result, refused(/date/));
 });
 
 test("a PR merged into a branch other than the default is not read", () => {
@@ -388,21 +397,20 @@ test("only the named gate checks and status contexts are gate evidence", () => {
     workflowRuns: verifiedEach(pulls),
   });
   assert.deepEqual(result.events, []);
-  assert.deepEqual(termOf(result, "C2-auto-merge", "deterministic-gate pass").detail, { passed: 1, failed: 0, unsettled: 0, total: 1 });
+  assert.deepEqual(gateOf(result), PASSED);
 });
 
 test("no gate check named is refused rather than read as an empty gate", () => {
-  assert.throws(() => run({ pulls: [] }, { gateChecks: [] }), (error) => error instanceof PublishError && /--gate-check/.test(error.message));
-  const cli = spawnSync(process.execPath, [join(HERE, "publish-promotion-evidence.mjs"), "--repo", REPO, "--since", SINCE, "--lane-login", LANE], { encoding: "utf8" });
+  assert.throws(() => run({ pulls: [] }, { gateChecks: [] }), refused(/--gate-check/));
+  const cli = runCli("--since", SINCE, "--lane-login", LANE);
   assert.equal(cli.status, 2);
   assert.match(cli.stderr, /--gate-check/);
 });
 
 test("merges outside --since..--through appear in no list, count and event", () => {
-  const failing = (at) => [{ ...REC.checkRun, conclusion: "failure", completed_at: at }];
   const result = run({
     pulls: [pr(1202, "2026-07-31T00:00:00Z"), pr(1203, "2026-07-31T00:00:00Z", { rung: "C2" }), pr(1204, "2026-10-06T00:00:00Z", { rung: "C3" })],
-    checkRuns: { 1202: failing("2026-08-02T00:00:00Z"), 1203: failing("2026-08-02T00:00:00Z"), 1204: failing("2026-10-06T00:10:00Z") },
+    checkRuns: { 1202: [failingRun("2026-08-02T00:00:00Z")], 1203: [failingRun("2026-08-02T00:00:00Z")], 1204: [failingRun("2026-10-06T00:10:00Z")] },
   });
   assert.deepEqual([result.events, result.noRungAutonomous], [[], []]);
   assert.equal(termOf(result, "C2-auto-merge", "autonomous C2 completions").value, 0);
@@ -420,25 +428,22 @@ test("a revert-button PR of an autonomous C2 merge yields reverted-merge at the 
   assert.deepEqual(termOf(result, "C2-auto-merge", "reverted merges"), { term: "reverted merges", value: 1, threshold: "0", pass: false });
 });
 
+const revertPushed = {
+  pulls: [pr(201, "2026-09-01T00:00:00Z", { rung: "C3" })],
+  history: [shaOf(201), shaOf(999)],
+  commits: [commitOf(999, `Revert "x"\n\nThis reverts commit ${shaOf(201)}.`, "2026-09-03T00:00:00Z")],
+};
+
 test("a git-revert commit pushed straight to the default branch yields reverted-merge for C3 auto-merge", () => {
-  const result = run({
-    pulls: [pr(201, "2026-09-01T00:00:00Z", { rung: "C3" })],
-    history: [shaOf(201), shaOf(999)],
-    commits: [{ ...REC.commit, sha: shaOf(999), commit: { message: `Revert "x"\n\nThis reverts commit ${shaOf(201)}.`, committer: { date: "2026-09-03T00:00:00Z" } } }],
-  });
+  const result = run(revertPushed);
   assert.deepEqual(result.events, [{ cell: "C3-auto-merge", event: "reverted-merge", at: "2026-09-03T00:00:00Z" }]);
 });
 
 test("a revert commit whose REST-named PR GraphQL cannot resolve counts as a direct push, not a crash", () => {
-  const fixture = {
-    pulls: [pr(201, "2026-09-01T00:00:00Z", { rung: "C3" })],
-    history: [shaOf(201), shaOf(999)],
-    commits: [{ ...REC.commit, sha: shaOf(999), commit: { message: `Revert "x"\n\nThis reverts commit ${shaOf(201)}.`, committer: { date: "2026-09-03T00:00:00Z" } } }],
-  };
-  const base = github(fixture);
+  const base = github(revertPushed);
   const gh = (path, graphql) =>
     path === `repos/${REPO}/commits/${shaOf(999)}/pulls` ? [{ number: 998, merged_at: "2026-09-03T00:00:00Z", merge_commit_sha: shaOf(999) }] : base(path, graphql);
-  const result = run(fixture, { gh });
+  const result = run(revertPushed, { gh });
   assert.deepEqual(result.events, [{ cell: "C3-auto-merge", event: "reverted-merge", at: "2026-09-03T00:00:00Z" }]);
 });
 
@@ -461,7 +466,7 @@ test("a revert PR counts whoever merged or enqueued it, a lane or another bot in
 test("a lane-merged revert PR and its squash commit count once", () => {
   const result = run({
     pulls: [pr(1705, "2026-09-01T00:00:00Z", { rung: "C2" }), pr(1706, "2026-09-02T00:00:00Z", { body: `Reverts ${REPO}#1705` })],
-    commits: [{ ...REC.commit, sha: shaOf(1706), commit: { message: `Revert "x" (#1706)\n\nReverts ${REPO}#1705`, committer: { date: "2026-09-02T00:00:00Z" } } }],
+    commits: [commitOf(1706, `Revert "x" (#1706)\n\nReverts ${REPO}#1705`, "2026-09-02T00:00:00Z")],
   });
   assert.deepEqual(result.events.filter((e) => e.event === "reverted-merge"), [{ cell: "C2-auto-merge", event: "reverted-merge", at: "2026-09-02T00:00:00Z" }]);
   assert.deepEqual(result.unresolvedReverts, []);
@@ -480,14 +485,12 @@ test("a revert of a human merge, and a revert written only in prose, emit no eve
 });
 
 test("a failing check run on an autonomous merge commit yields gate-failure at its completion", () => {
-  const failing = { ...REC.checkRun, conclusion: "failure", completed_at: "2026-09-01T00:10:00Z" };
-  const result = run({ pulls: [pr(401, "2026-09-01T00:00:00Z", { rung: "C2" })], checkRuns: { 401: [REC.checkRun, failing] } });
-  assert.deepEqual(result.events, [{ cell: "C2-auto-merge", event: "gate-failure", at: "2026-09-01T00:10:00Z" }]);
-  assert.deepEqual(termOf(result, "C2-auto-merge", "deterministic-gate pass").detail, { passed: 0, failed: 1, unsettled: 0, total: 1 });
+  const result = run({ pulls: [pr(401, "2026-09-01T00:00:00Z", { rung: "C2" })], checkRuns: { 401: [REC.checkRun, failingRun("2026-09-01T00:10:00Z")] } });
+  assert.deepEqual(result.events, gateEvents("2026-09-01T00:10:00Z", "C2-auto-merge"));
+  assert.deepEqual(gateOf(result), FAILED);
 });
 
 test("a missed-blocking label a human applied to a C3 PR yields verification-divergence; one a bot applied does not", () => {
-  const labeled = (login, type, at) => ({ ...REC.issueEvent, event: "labeled", label: { name: MISSED }, actor: { login, type }, created_at: at });
   const result = run({
     pulls: [
       pr(501, "2026-09-01T00:00:00Z", { rung: "C3", labels: [MISSED], merger: "kyle-sexton" }),
@@ -495,9 +498,9 @@ test("a missed-blocking label a human applied to a C3 PR yields verification-div
       pr(503, "2026-09-01T00:00:00Z", { rung: "C3", labels: [MISSED], merger: "kyle-sexton" }),
     ],
     issueEvents: {
-      501: [labeled("kyle-sexton", "User", "2026-09-04T00:00:00Z")],
-      502: [labeled(LANE, "Bot", "2026-09-05T00:00:00Z")],
-      503: [labeled("github-actions[bot]", "Bot", "2026-09-06T00:00:00Z")],
+      501: [labelEvent("labeled", MISSED, "2026-09-04T00:00:00Z", "kyle-sexton", "User")],
+      502: [labelEvent("labeled", MISSED, "2026-09-05T00:00:00Z", LANE, "Bot")],
+      503: [labelEvent("labeled", MISSED, "2026-09-06T00:00:00Z", "github-actions[bot]", "Bot")],
     },
   });
   assert.deepEqual(result.events, [{ cell: "C3-ai-review-blocking", event: "verification-divergence", at: "2026-09-04T00:00:00Z" }]);
@@ -528,15 +531,15 @@ test("advisory reviews are counted from the named AI reviewers and reported unme
     ],
     reviews: Object.fromEntries([701, 702, 703, 704].map(reviewed)),
   };
-  const cell = run(mixed, { aiReviewers: [REC.review.user.login] }).cells["C3-ai-review-blocking"];
-  assert.equal(cell.terms.find((t) => t.term === "advisory AI reviews on C3").value, 1);
-  assert.deepEqual(cell.window, { from: "2026-09-01T00:00:00.000Z", to: "2026-09-01T00:00:00.000Z", days: 0 });
+  const result = run(mixed, { aiReviewers: [REC.review.user.login] });
+  assert.equal(termOf(result, "C3-ai-review-blocking", "advisory AI reviews on C3").value, 1);
+  assert.deepEqual(result.cells["C3-ai-review-blocking"].window, { from: "2026-09-01T00:00:00.000Z", to: "2026-09-01T00:00:00.000Z", days: 0 });
 });
 
 test("a failed check run that was re-run green still yields gate-failure (filter=all)", () => {
-  const failed = { ...REC.checkRun, conclusion: "failure", completed_at: "2026-09-01T00:10:00Z", superseded: true };
+  const failed = failingRun("2026-09-01T00:10:00Z", { superseded: true });
   const result = run({ pulls: [pr(901, "2026-09-01T00:00:00Z", { rung: "C2" })], checkRuns: { 901: [failed, REC.checkRun] } });
-  assert.deepEqual(result.events, [{ cell: "C2-auto-merge", event: "gate-failure", at: "2026-09-01T00:10:00Z" }]);
+  assert.deepEqual(result.events, gateEvents("2026-09-01T00:10:00Z", "C2-auto-merge"));
   assert.equal(termOf(result, "C2-auto-merge", "deterministic-gate pass").pass, false);
 });
 
@@ -548,15 +551,14 @@ test("a failure or error commit status, even one later superseded by success, yi
   ];
   const result = run({ pulls: [pr(902, "2026-09-01T00:00:00Z", { rung: "C3" })], statuses: { 902: statuses } }, { gateChecks: [...GATE, "other"] });
   assert.deepEqual(result.events, [
-    { cell: "C3-auto-merge", event: "gate-failure", at: "2026-09-01T00:15:00Z" },
-    { cell: "C3-auto-merge", event: "gate-failure", at: "2026-09-01T00:20:00Z" },
+    ...gateEvents("2026-09-01T00:15:00Z", "C3-auto-merge"),
+    ...gateEvents("2026-09-01T00:20:00Z", "C3-auto-merge"),
   ]);
 });
 
 test("a gate failure that completes after --through is still emitted", () => {
-  const failing = { ...REC.checkRun, conclusion: "failure", completed_at: "2026-10-06T00:00:00Z" };
-  const result = run({ pulls: [pr(903, "2026-10-04T23:00:00Z", { rung: "C2" })], checkRuns: { 903: [failing] } });
-  assert.deepEqual(result.events, [{ cell: "C2-auto-merge", event: "gate-failure", at: "2026-10-06T00:00:00Z" }]);
+  const result = run({ pulls: [pr(903, "2026-10-04T23:00:00Z", { rung: "C2" })], checkRuns: { 903: [failingRun("2026-10-06T00:00:00Z")] } });
+  assert.deepEqual(result.events, gateEvents("2026-10-06T00:00:00Z", "C2-auto-merge"));
 });
 
 test("a missed-blocking label a human applied and someone later removed still counts", () => {
@@ -595,10 +597,9 @@ test("--through is clamped to now", () => {
 });
 
 test("a lane pin at another head names no rung for the merge, and its contrary events hit every cell", () => {
-  const failing = { ...REC.checkRun, conclusion: "failure", completed_at: "2026-09-01T00:10:00Z" };
   const result = run({
     pulls: [pr(1103, "2026-09-01T00:00:00Z")],
-    checkRuns: { 1103: [failing] },
+    checkRuns: { 1103: [failingRun("2026-09-01T00:10:00Z")] },
     comments: { 1103: [pinComment(shaOf(0xbad), "C2")] },
   });
   assert.deepEqual(result.noRungAutonomous, [{ number: 1103, reason: "the pin names another head" }]);
@@ -610,7 +611,7 @@ test("a revert of an autonomous merge with no rung yields reverted-merge against
   const result = run({
     pulls: [pr(1104, "2026-09-01T00:00:00Z"), pr(1105, "2026-09-02T00:00:00Z", { body: `Reverts ${REPO}#1104`, merger: "kyle-sexton" })],
   });
-  assert.deepEqual(result.events, ["C2-auto-merge", "C3-ai-review-blocking", "C3-auto-merge"].map((cell) => ({ cell, event: "reverted-merge", at: "2026-09-02T00:00:00Z" })));
+  assert.deepEqual(result.events, ALL.map((cell) => ({ cell, event: "reverted-merge", at: "2026-09-02T00:00:00Z" })));
 });
 
 test("a User owning the bare slug of an App lane is human, not the lane", () => {
@@ -647,7 +648,7 @@ test("a cancelled gate run counts as a failure unless a later run of the same ch
     },
     workflowRuns: verifiedEach(pulls),
   });
-  assert.deepEqual(result.events, [{ cell: "C2-auto-merge", event: "gate-failure", at: "2026-09-01T00:10:00Z" }]);
+  assert.deepEqual(result.events, gateEvents("2026-09-01T00:10:00Z", "C2-auto-merge"));
   assert.deepEqual(termOf(result, "C2-auto-merge", "deterministic-gate pass").detail, { passed: 1, failed: 1, unsettled: 0, total: 2 });
   assert.deepEqual(result.gateFailures, [{ number: 1110, check: "lint-repo", conclusion: "cancelled", at: "2026-09-01T00:10:00Z" }]);
 });
@@ -659,7 +660,7 @@ const revertOf909 = (withCommit) => ({
     pr(909, "2026-09-01T00:00:00Z", { rung: "C2" }),
     pr(910, "2026-09-02T00:00:00Z", { title: 'Revert "x"', body: `Reverts ${REPO}#909`, merger: "kyle-sexton" }),
   ],
-  commits: withCommit ? [{ ...REC.commit, sha: shaOf(910), commit: { message: `Revert "x" (#910)\n\nReverts ${REPO}#909`, committer: { date: "2026-09-01T23:55:00Z" } } }] : [],
+  commits: withCommit ? [commitOf(910, `Revert "x" (#910)\n\nReverts ${REPO}#909`, "2026-09-01T23:55:00Z")] : [],
 });
 
 test("a revert seen in both the PR body and the squash commit yields an event at each date", () => {
@@ -667,14 +668,14 @@ test("a revert seen in both the PR body and the squash commit yields an event at
 });
 
 test("a later publish that finds an earlier revert of a published reverted merge adds an event and drops none", () => {
-  const out = mkdtempSync(join(base, "out-"));
+  const out = outDir();
   const first = run(revertOf909(false)).events;
   assert.deepEqual(first, revertedAt("2026-09-02T00:00:00Z"));
   publish(out, stamped(first), THROUGH);
   const second = run(revertOf909(true)).events;
   publish(out, stamped(second), THROUGH);
-  assert.deepEqual(JSON.parse(readFileSync(join(out, "evidence.json"), "utf8")), stamped(revertedAt("2026-09-01T23:55:00Z", "2026-09-02T00:00:00Z")));
-  assert.throws(() => publish(out, stamped(revertedAt("2026-09-01T23:55:00Z")), THROUGH), (error) => error instanceof PublishError && /refusing.*drop 1/.test(error.message));
+  assert.deepEqual(fileOf(out), stamped(revertedAt("2026-09-01T23:55:00Z", "2026-09-02T00:00:00Z")));
+  assert.throws(() => publish(out, stamped(revertedAt("2026-09-01T23:55:00Z")), THROUGH), refused(/refusing.*drop 1/));
 });
 
 test("a PR updated while the listing pages is not skipped", () => {
@@ -695,11 +696,11 @@ const writeLegacy = (out, events, generatedAt) => {
 };
 
 test("the sidecar hash matches the published file, and prev_sha256 names the file it replaced", () => {
-  const out = mkdtempSync(join(base, "out-"));
+  const out = outDir();
   const first = publish(out, [A], THROUGH, new Date("2026-10-05T00:00:01Z"));
-  const firstBytes = readFileSync(join(out, "evidence.json"), "utf8");
+  const firstBytes = textOf(out);
   assert.deepEqual(JSON.parse(firstBytes), [A]);
-  assert.deepEqual(JSON.parse(readFileSync(join(out, "evidence.meta.json"), "utf8")), {
+  assert.deepEqual(metaOf(out), {
     generated_at: "2026-10-05T00:00:01.000Z",
     through: THROUGH,
     sha256: hash(firstBytes),
@@ -707,20 +708,20 @@ test("the sidecar hash matches the published file, and prev_sha256 names the fil
   });
   assert.equal(first.sha256, hash(firstBytes));
   const second = publish(out, [A, B], THROUGH);
-  assert.equal(second.sha256, hash(readFileSync(join(out, "evidence.json"), "utf8")));
+  assert.equal(second.sha256, hash(textOf(out)));
   assert.equal(second.prev_sha256, hash(firstBytes));
 });
 
 test("publishing a set that drops a previously published event is refused and leaves both files unchanged", () => {
-  const out = mkdtempSync(join(base, "out-"));
+  const out = outDir();
   publish(out, [A, B], THROUGH);
-  const before = [readFileSync(join(out, "evidence.json"), "utf8"), readFileSync(join(out, "evidence.meta.json"), "utf8")];
-  assert.throws(() => publish(out, [B], THROUGH), (error) => error instanceof PublishError && /refusing.*drop 1/.test(error.message));
-  assert.deepEqual([readFileSync(join(out, "evidence.json"), "utf8"), readFileSync(join(out, "evidence.meta.json"), "utf8")], before);
+  const before = [textOf(out), textOf(out, "evidence.meta.json")];
+  assert.throws(() => publish(out, [B], THROUGH), refused(/refusing.*drop 1/));
+  assert.deepEqual([textOf(out), textOf(out, "evidence.meta.json")], before);
 });
 
 test("an existing temp file is neither overwritten nor removed, and nothing is published", () => {
-  const out = mkdtempSync(join(base, "out-"));
+  const out = outDir();
   const temp = join(out, `evidence.json.${process.pid}.tmp`);
   writeFileSync(temp, "planted");
   assert.throws(() => publish(out, [A], THROUGH), { code: "EEXIST" });
@@ -729,20 +730,20 @@ test("an existing temp file is neither overwritten nor removed, and nothing is p
 });
 
 test("an events file that no longer matches its sidecar is refused and left unchanged", () => {
-  const out = mkdtempSync(join(base, "out-"));
+  const out = outDir();
   publish(out, [A], THROUGH);
   writeFileSync(join(out, "evidence.json"), `${JSON.stringify([A, B], null, 2)}\n`);
   assert.throws(() => publish(out, [A, B], THROUGH), /refusing.*sidecar/);
-  assert.deepEqual(JSON.parse(readFileSync(join(out, "evidence.json"), "utf8")), [A, B]);
+  assert.deepEqual(fileOf(out), [A, B]);
 });
 
 test("a sidecar write failure leaves the published events file unchanged", () => {
-  const out = mkdtempSync(join(base, "out-"));
+  const out = outDir();
   publish(out, [A], THROUGH);
-  const before = readFileSync(join(out, "evidence.json"), "utf8");
+  const before = textOf(out);
   writeFileSync(join(out, `evidence.meta.json.${process.pid}.tmp`), "planted");
   assert.throws(() => publish(out, [A, B], THROUGH), { code: "EEXIST" });
-  assert.equal(readFileSync(join(out, "evidence.json"), "utf8"), before);
+  assert.equal(textOf(out), before);
   assert.throws(() => readFileSync(join(out, `evidence.json.${process.pid}.tmp`)), { code: "ENOENT" });
 });
 
@@ -751,25 +752,25 @@ test("a failed sidecar rename puts the previous events file back, or removes a f
     if (to.endsWith("evidence.meta.json")) throw Object.assign(new Error("rename failed"), { code: "EIO" });
     renameSync(from, to);
   };
-  const out = mkdtempSync(join(base, "out-"));
+  const out = outDir();
   assert.throws(() => publish(out, [A], THROUGH, new Date(), { rename: failMeta }), { code: "EIO" });
   assert.deepEqual(readdirSync(out), []);
   publish(out, [A], THROUGH);
-  const before = readFileSync(join(out, "evidence.json"), "utf8");
+  const before = textOf(out);
   assert.throws(() => publish(out, [A, B], THROUGH, new Date(), { rename: failMeta }), { code: "EIO" });
-  assert.equal(readFileSync(join(out, "evidence.json"), "utf8"), before);
+  assert.equal(textOf(out), before);
   assert.deepEqual(readdirSync(out).sort(), ["evidence.json", "evidence.meta.json"]);
   publish(out, [A, B], THROUGH);
 });
 
 test("an existing events file that is not a JSON array is refused", () => {
-  const out = mkdtempSync(join(base, "out-"));
+  const out = outDir();
   writeFileSync(join(out, "evidence.json"), "{}");
   assert.throws(() => publish(out, [A], THROUGH), /refusing.*not a JSON array/);
 });
 
 test("--pin-hold takes true or false, and with none the policy reader decides, any failure holding", () => {
-  const cli = spawnSync(process.execPath, [join(HERE, "publish-promotion-evidence.mjs"), "--repo", REPO, "--since", SINCE, "--lane-login", LANE, "--gate-check", "g", "--pin-hold", "maybe"], { encoding: "utf8" });
+  const cli = runCli("--since", SINCE, "--lane-login", LANE, "--gate-check", "g", "--pin-hold", "maybe");
   assert.equal(cli.status, 2);
   assert.match(cli.stderr, /--pin-hold is true or false/);
   const calls = [];
@@ -787,7 +788,7 @@ test("--pin-hold takes true or false, and with none the policy reader decides, a
 });
 
 test("the CLI exits 2 on missing required arguments", () => {
-  const cli = spawnSync(process.execPath, [join(HERE, "publish-promotion-evidence.mjs"), "--repo", REPO], { encoding: "utf8" });
+  const cli = runCli();
   assert.equal(cli.status, 2);
   assert.match(cli.stderr, /--lane-login/);
 });
@@ -896,7 +897,7 @@ test("a cell whose predicate passes again over the merges after its demotion get
 test("merges before the demotion do not count toward a re-earn", () => {
   const before = Array.from({ length: 5 }, (_, i) => pr(950 + i, `2026-08-0${i + 2}T00:00:00Z`, { rung: "C2" }));
   const pulls = [...before, ...c2Merges(19, 1)];
-  assert.equal(run({ pulls, workflowRuns: verifiedEach(pulls), demotionIssues: [demotionIssue(7301, DEMOTED)] }).events.some((e) => e.event === "re-earned"), false);
+  assert.equal(reearnRun(pulls).events.some((e) => e.event === "re-earned"), false);
   assert.equal(reearnRun(c2Merges(19, 1)).events.some((e) => e.event === "re-earned"), false);
 });
 
@@ -907,76 +908,74 @@ test("a contrary event after the merge that met the predicate moves the window, 
 });
 
 test("a published re-earn the next run no longer derives is kept; a dropped contrary event still refuses", () => {
-  const out = mkdtempSync(join(base, "out-"));
+  const out = outDir();
   const reearn = { cell: "C2-auto-merge", event: "re-earned", at: "2026-09-20T00:00:00Z", since: DEMOTED };
   const later = { cell: "C2-auto-merge", event: "gate-failure", at: "2026-09-25T00:00:00Z", discovered: "2026-09-25T00:00:01Z" };
   publish(out, [A, reearn], THROUGH);
   publish(out, [A, later], THROUGH);
-  assert.deepEqual(JSON.parse(readFileSync(join(out, "evidence.json"), "utf8")), [A, reearn, later]);
-  assert.throws(() => publish(out, [reearn, later], THROUGH), (error) => error instanceof PublishError && /refusing.*drop 1/.test(error.message));
+  assert.deepEqual(fileOf(out), [A, reearn, later]);
+  assert.throws(() => publish(out, [reearn, later], THROUGH), refused(/refusing.*drop 1/));
 });
 
 const runAt = (now, pulls, extra = {}, prior = [], priorGeneratedAt = null) =>
   run({ pulls, workflowRuns: verifiedEach(pulls), demotionIssues: [demotionIssue(7301, DEMOTED)], ...extra }, { now: new Date(now), prior, priorGeneratedAt, through: "2026-10-31T00:00:00Z" });
-const fileOf = (out) => JSON.parse(readFileSync(join(out, "evidence.json"), "utf8"));
-const generatedOf = (out) => JSON.parse(readFileSync(join(out, "evidence.meta.json"), "utf8")).generated_at;
 
 test("a contrary event found after a re-earn, dated before its since, restarts the window at the run that found it", () => {
-  const out = mkdtempSync(join(base, "out-"));
+  const out = outDir();
   const early = pr(960, "2026-08-05T00:00:00Z", { rung: "C2" });
   const first = c2Merges(20, 1);
   const r1 = runAt("2026-08-10T00:04:30.500Z", [early]);
   assert.deepEqual(r1.events, gateEvents(DEMOTED, ...ALL).map((e) => ({ ...e, discovered: "2026-08-10T00:04:31Z" })));
   publish(out, r1.events, r1.through, new Date("2026-08-10T00:04:30.500Z"));
-  const r2 = runAt("2026-09-21T00:00:00Z", [early, ...first], {}, fileOf(out), generatedOf(out));
+  const r2 = runAt("2026-09-21T00:00:00Z", [early, ...first], {}, fileOf(out), metaOf(out).generated_at);
   const reearn = { cell: "C2-auto-merge", event: "re-earned", at: "2026-09-20T00:00:00Z", since: "2026-08-10T00:04:31Z" };
   assert.deepEqual(r2.events.filter((e) => e.event === "re-earned"), [reearn]);
   publish(out, r2.events, r2.through, new Date("2026-09-21T00:00:00Z"));
   const revert = {
     history: [early, ...first].map((p) => p.graph.mergeCommit.oid).concat(shaOf(999)),
-    commits: [{ ...REC.commit, sha: shaOf(999), commit: { message: `Revert "x"\n\nThis reverts commit ${early.graph.mergeCommit.oid}.`, committer: { date: "2026-08-06T00:00:00Z" } } }],
+    commits: [commitOf(999, `Revert "x"\n\nThis reverts commit ${early.graph.mergeCommit.oid}.`, "2026-08-06T00:00:00Z")],
   };
-  const r3 = runAt("2026-09-22T00:00:00Z", [early, ...first], revert, fileOf(out), generatedOf(out));
+  const r3 = runAt("2026-09-22T00:00:00Z", [early, ...first], revert, fileOf(out), metaOf(out).generated_at);
   assert.deepEqual(r3.events.find((e) => e.event === "reverted-merge"), { cell: "C2-auto-merge", event: "reverted-merge", at: "2026-08-06T00:00:00Z", discovered: "2026-09-22T00:00:00Z" });
   assert.equal(r3.events.some((e) => e.event === "re-earned"), false);
   publish(out, r3.events, r3.through, new Date("2026-09-22T00:00:00Z"));
   assert.deepEqual(fileOf(out).filter((e) => e.event === "re-earned"), [reearn]);
-  const second = Array.from({ length: 20 }, (_, i) => pr(1001 + i, new Date(Date.UTC(2026, 8, 23 + i)).toISOString().replace(".000Z", "Z"), { rung: "C2" }));
+  const second = Array.from({ length: 20 }, (_, i) => pr(1001 + i, later("2026-09-23T00:00:00Z", i * 1440), { rung: "C2" }));
   const all = [early, ...first, ...second];
-  const r4 = runAt("2026-10-20T00:00:00Z", all, { ...revert, history: all.map((p) => p.graph.mergeCommit.oid).concat(shaOf(999)) }, fileOf(out), generatedOf(out));
+  const r4 = runAt("2026-10-20T00:00:00Z", all, { ...revert, history: all.map((p) => p.graph.mergeCommit.oid).concat(shaOf(999)) }, fileOf(out), metaOf(out).generated_at);
   assert.deepEqual(r4.events.filter((e) => e.event === "re-earned"), [{ cell: "C2-auto-merge", event: "re-earned", at: "2026-10-12T00:00:00Z", since: "2026-09-22T00:00:00Z" }]);
 });
 
 test("publishing a changed discovered time on a published event is refused", () => {
-  const out = mkdtempSync(join(base, "out-"));
+  const out = outDir();
   publish(out, [{ ...A, discovered: "2026-09-03T00:00:00Z" }], THROUGH);
-  assert.throws(() => publish(out, [{ ...A, discovered: "2026-09-04T00:00:00Z" }], THROUGH), (error) => error instanceof PublishError && /refusing.*discovered time of 1/.test(error.message));
-  assert.throws(() => publish(out, [A], THROUGH), (error) => error instanceof PublishError && /refusing.*discovered time of 1/.test(error.message));
+  assert.throws(() => publish(out, [{ ...A, discovered: "2026-09-04T00:00:00Z" }], THROUGH), refused(/refusing.*discovered time of 1/));
+  assert.throws(() => publish(out, [A], THROUGH), refused(/refusing.*discovered time of 1/));
 });
 
 test("a contrary event with a missing or unparsable discovered time is refused and writes nothing", () => {
-  const out = mkdtempSync(join(base, "out-"));
-  const refused = (error) => error instanceof PublishError && /refusing.*1 contrary event\(s\) have no parsable discovered time/.test(error.message);
-  assert.throws(() => publish(out, [UNSTAMPED], THROUGH), refused);
-  assert.throws(() => publish(out, [{ ...UNSTAMPED, discovered: "not a time" }], THROUGH), refused);
+  const out = outDir();
+  const noStamp = refused(/refusing.*1 contrary event\(s\) have no parsable discovered time/);
+  assert.throws(() => publish(out, [UNSTAMPED], THROUGH), noStamp);
+  assert.throws(() => publish(out, [{ ...UNSTAMPED, discovered: "not a time" }], THROUGH), noStamp);
   assert.deepEqual(readdirSync(out), []);
   writeLegacy(out, [UNSTAMPED], "2026-09-10T00:00:00.200Z");
-  assert.throws(() => publish(out, [UNSTAMPED], THROUGH, new Date("2026-09-11T00:00:00Z")), refused);
+  assert.throws(() => publish(out, [UNSTAMPED], THROUGH, new Date("2026-09-11T00:00:00Z")), noStamp);
 });
 
 test("a published re-earn cannot gain the legacy discovered stamp", () => {
-  const out = mkdtempSync(join(base, "out-"));
+  const out = outDir();
   const R = { cell: "C2-auto-merge", event: "re-earned", at: "2026-09-02T00:00:00Z", since: DEMOTED };
   publish(out, [R], THROUGH, new Date("2026-09-10T00:00:00.200Z"));
-  assert.throws(() => publish(out, [{ ...R, discovered: "2026-09-10T00:00:01Z" }], THROUGH, new Date("2026-09-11T00:00:00Z")), (error) => error instanceof PublishError && /refusing.*discovered time of 1/.test(error.message));
+  assert.throws(() => publish(out, [{ ...R, discovered: "2026-09-10T00:00:01Z" }], THROUGH, new Date("2026-09-11T00:00:00Z")), refused(/refusing.*discovered time of 1/));
 });
 
 test("a run whose clock is behind the previous publish is refused, and its stamps land after that publish", () => {
-  const out = mkdtempSync(join(base, "out-"));
+  const out = outDir();
   publish(out, [A], THROUGH, new Date("2026-09-10T00:00:00.200Z"));
   assert.throws(
     () => publish(out, [A, B], THROUGH, new Date("2026-09-09T00:00:00Z")),
-    (error) => error instanceof PublishError && /refusing.*before the previous publish's generated_at/.test(error.message),
+    refused(/refusing.*before the previous publish's generated_at/),
   );
   const behind = runAt("2026-08-10T00:00:00Z", [], {}, [], "2026-09-10T00:00:00.200Z");
   assert.deepEqual(behind.events.map((e) => e.discovered), ["2026-09-10T00:00:02Z", "2026-09-10T00:00:02Z", "2026-09-10T00:00:02Z"]);
@@ -990,13 +989,13 @@ test("a published event with no discovered time is stamped with that file's gene
 });
 
 test("daily publishes over a file from before discovered keep its stamp fixed, so 20 C2 merges over 19 days re-earn", () => {
-  const out = mkdtempSync(join(base, "out-"));
+  const out = outDir();
   const LEGACY = "2026-08-15T00:00:00Z";
   writeLegacy(out, gateEvents(DEMOTED, ...ALL), LEGACY);
   const merges = c2Merges(20, 1);
   for (let day = Date.parse("2026-08-16T00:00:00Z"); day <= Date.parse("2026-09-21T00:00:00Z"); day += 86_400_000) {
     const now = new Date(day).toISOString();
-    const r = runAt(now, merges.filter((p) => Date.parse(p.graph.mergedAt) < day), {}, fileOf(out), generatedOf(out));
+    const r = runAt(now, merges.filter((p) => Date.parse(p.graph.mergedAt) < day), {}, fileOf(out), metaOf(out).generated_at);
     publish(out, r.events, r.through, new Date(now));
     assert.deepEqual(fileOf(out).filter((e) => e.event !== "re-earned"), gateEvents(DEMOTED, ...ALL).map((e) => ({ ...e, discovered: LEGACY })), now);
     if (day < Date.parse("2026-09-21T00:00:00Z")) assert.equal(r.events.some((e) => e.event === "re-earned"), false, now);
@@ -1005,14 +1004,14 @@ test("daily publishes over a file from before discovered keep its stamp fixed, s
 });
 
 test("only the one upgrade stamp is allowed: a stamped discovered cannot move, and no other first stamp passes", () => {
-  const out = mkdtempSync(join(base, "out-"));
+  const out = outDir();
   writeLegacy(out, [UNSTAMPED], "2026-09-10T00:00:00.200Z");
-  assert.throws(() => publish(out, [{ ...A, discovered: "2026-09-10T00:00:00Z" }], THROUGH, new Date("2026-09-11T00:00:00Z")), (error) => error instanceof PublishError && /refusing.*discovered time of 1/.test(error.message));
-  assert.throws(() => publish(out, [{ ...A, discovered: "2026-09-11T00:00:00Z" }], THROUGH, new Date("2026-09-11T00:00:00Z")), (error) => error instanceof PublishError && /refusing.*discovered time of 1/.test(error.message));
+  assert.throws(() => publish(out, [{ ...A, discovered: "2026-09-10T00:00:00Z" }], THROUGH, new Date("2026-09-11T00:00:00Z")), refused(/refusing.*discovered time of 1/));
+  assert.throws(() => publish(out, [{ ...A, discovered: "2026-09-11T00:00:00Z" }], THROUGH, new Date("2026-09-11T00:00:00Z")), refused(/refusing.*discovered time of 1/));
   publish(out, [{ ...A, discovered: "2026-09-10T00:00:01Z" }], THROUGH, new Date("2026-09-11T00:00:00Z"));
-  assert.throws(() => publish(out, [{ ...A, discovered: "2026-09-11T00:00:00Z" }], THROUGH, new Date("2026-09-12T00:00:00Z")), (error) => error instanceof PublishError && /refusing.*discovered time of 1/.test(error.message));
-  assert.throws(() => publish(out, [UNSTAMPED], THROUGH, new Date("2026-09-12T00:00:00Z")), (error) => error instanceof PublishError && /refusing.*no parsable discovered time/.test(error.message));
-  const r = runAt("2026-09-12T00:00:00Z", [], {}, [...fileOf(out), ...gateEvents(DEMOTED, ...ALL).map((e) => ({ ...e, discovered: "2026-08-10T00:00:01Z" }))], generatedOf(out));
+  assert.throws(() => publish(out, [{ ...A, discovered: "2026-09-11T00:00:00Z" }], THROUGH, new Date("2026-09-12T00:00:00Z")), refused(/refusing.*discovered time of 1/));
+  assert.throws(() => publish(out, [UNSTAMPED], THROUGH, new Date("2026-09-12T00:00:00Z")), refused(/refusing.*no parsable discovered time/));
+  const r = runAt("2026-09-12T00:00:00Z", [], {}, [...fileOf(out), ...gateEvents(DEMOTED, ...ALL).map((e) => ({ ...e, discovered: "2026-08-10T00:00:01Z" }))], metaOf(out).generated_at);
   assert.deepEqual(r.events.map((e) => e.discovered), ["2026-08-10T00:00:01Z", "2026-08-10T00:00:01Z", "2026-08-10T00:00:01Z"]);
   assert.deepEqual(fileOf(out), [{ ...A, discovered: "2026-09-10T00:00:01Z" }]);
 });

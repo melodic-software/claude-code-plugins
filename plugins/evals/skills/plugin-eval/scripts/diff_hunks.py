@@ -1,28 +1,10 @@
 from __future__ import annotations
 
-import sys
 from collections.abc import Sequence
-from importlib import util
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-HERE = Path(__file__).resolve().parent
-
-
-def _load_module(name: str, path: Path) -> Any:
-    if name in sys.modules:
-        return sys.modules[name]
-    spec = util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"cannot load {path}")
-    module = util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-no_run_text = _load_module("evals_no_run_text", HERE / "no_run_text.py")
-case_text = _load_module("evals_case_text", HERE / "case_text.py")
+import case_text
+import no_run_text
 
 if TYPE_CHECKING:
     Span = tuple[int, int, int, int]
@@ -32,7 +14,7 @@ class CutHunkOptions(NamedTuple):
     skip_old_lines_upto: int = 0
     skip_old_ranges: Sequence[tuple[int, int]] = ()
     allow_heading_renames: bool = False
-    comment_style: str | None = None
+    comment_style: no_run_text.CommentStyle = None
     literal_lines: frozenset[int] | None = None
 
 
@@ -95,7 +77,7 @@ def _new_hunk(match: Any, options: CutHunkOptions) -> Hunk:
 
 
 def _parse_hunks(diff_text: str, options: CutHunkOptions) -> list[Hunk] | None:
-    raw_hunks = no_run_text._raw_hunks(diff_text)
+    raw_hunks = no_run_text.raw_hunks(diff_text)
     if raw_hunks is None:
         return None
     hunks: list[Hunk] = []
@@ -107,11 +89,11 @@ def _parse_hunks(diff_text: str, options: CutHunkOptions) -> list[Hunk] | None:
         if hunk.may_cut and (
             (
                 options.allow_heading_renames
-                and no_run_text._is_routing_heading_rename(
+                and no_run_text.is_routing_heading_rename(
                     hunk.old_lines, hunk.new_lines
                 )
             )
-            or no_run_text._hunk_is_no_run(
+            or no_run_text.hunk_is_no_run(
                 hunk.old_lines,
                 hunk.new_lines,
                 options.comment_style,

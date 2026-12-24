@@ -13,10 +13,10 @@ from typing import Any
 from interview_responses import proposal_answer, release_user_holds
 from interview_state import unchecked_constraints
 from interview_store import (
-    EMPTY_RESPONSES,
     IMAGE_TYPES,
     MAX_VISUAL_FILE,
     load_json,
+    load_responses,
     read_visual_file,
 )
 from ledger_fences import fence_after, unfenced
@@ -379,7 +379,7 @@ DECLINED = "the user declined Claude's proposal"
 def read(d):
     d = Path(d)
     doc = load_json(d / "questions.json", {"questions": []})
-    resp = load_json(d / "responses.json", EMPTY_RESPONSES)
+    resp = load_responses(d)
     release_user_holds(doc, resp)
     events, kept, pending = resp.get("events") or [], [], []
     for q in doc.get("questions") or []:
@@ -792,7 +792,7 @@ def register_lines(rows, gaps):
 
 def page_held(d):
     doc = load_json(Path(d) / "questions.json", {"questions": []})
-    resp = load_json(Path(d) / "responses.json", EMPTY_RESPONSES)
+    resp = load_responses(Path(d))
     seeded = seeded_from(doc)
     ids = [e.get("id") for e in resp.get("events") or []]
     for q in doc.get("questions") or []:

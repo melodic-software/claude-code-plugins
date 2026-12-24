@@ -83,6 +83,8 @@ set_fixture_identity() {
   git -C "$repo" config commit.gpgsign false
 }
 
+native_of() { (cd "$1" && { pwd -W 2>/dev/null || pwd -P; }); }
+
 mkrepo() {
   local repo
   repo="$(mktemp -d "${TEST_TMPDIR:?}/repoXXXXXX")" || exit 2
@@ -106,6 +108,13 @@ make_dir_checkouts() {
   git init -q "$NOREMOTE"
   mkdir -p "$OUTSIDE"
 }
+
+mkinputs() {
+  mkdir -p "$1"
+  printf '%s' "\${user_config.worktree_root}" >"$1/worktree-root"
+  printf '%s' "$2" >"$1/data-root"
+}
+dir_state() { [[ -e "$1" ]] && echo present || echo absent; }
 
 pass() {
   CASE_NUM=$((CASE_NUM + 1))
@@ -204,6 +213,24 @@ assert_file_exists() {
 assert_file_absent() {
   local label="$1" path="$2"
   if [[ ! -f "$path" ]]; then
+    pass "$label"
+  else
+    _fail_with "$label" "expected absent, found $path"
+  fi
+}
+
+assert_dir_exists() {
+  local label="$1" path="$2"
+  if [[ -d "$path" ]]; then
+    pass "$label"
+  else
+    _fail_with "$label" "expected directory $path"
+  fi
+}
+
+assert_dir_absent() {
+  local label="$1" path="$2"
+  if [[ ! -e "$path" ]]; then
     pass "$label"
   else
     _fail_with "$label" "expected absent, found $path"

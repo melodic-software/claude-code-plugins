@@ -7,6 +7,7 @@ import { isNoRepositoryLayer } from "../lib/hook-enabled.mjs";
 import { parse } from "../lib/yaml-subset.mjs";
 
 const FILE = "docs/conventions/session-flow.yaml";
+const FILES = ["config/session-flow.yaml", FILE];
 const KEY = "transcript_scope";
 const NARROWEST_FIRST = ["worktree", "repo", "all"];
 const [DEFAULT] = NARROWEST_FIRST;
@@ -29,14 +30,14 @@ function userLayer(value) {
   return NARROWEST_FIRST.includes(value) ? { value } : { dropped: problem(value, "the user option") };
 }
 
-function readSettings(root) {
-  const path = join(root, FILE);
-  const isOwnFile = realpathSync(path) === join(realpathSync(root), FILE) && lstatSync(path).isFile();
-  if (!isOwnFile) return { dropped: `dropped: ${FILE} is reached through a symlink or is not a regular file` };
+function readSettings(root, rel) {
+  const path = join(root, rel);
+  const isOwnFile = realpathSync(path) === join(realpathSync(root), rel) && lstatSync(path).isFile();
+  if (!isOwnFile) return { dropped: `dropped: ${rel} is reached through a symlink or is not a regular file` };
   try {
     return { settings: parse(readFileSync(path, "utf8")) ?? {} };
   } catch (error) {
-    return { dropped: `dropped: ${FILE} does not parse${error.line ? ` at line ${error.line}` : ""}` };
+    return { dropped: `dropped: ${rel} does not parse${error.line ? ` at line ${error.line}` : ""}` };
   }
 }
 
@@ -44,21 +45,23 @@ function repositoryLayer() {
   const root = repositoryRoot();
   if (!root) return { note: "no git repository" };
   if (isNoRepositoryLayer(root, homedir())) return { note: "repository file skipped: the git root is or holds the home directory" };
-  if (!existsSync(join(root, FILE))) return {};
-  const { settings, dropped } = readSettings(root);
-  if (dropped) return { dropped };
-  if (!Object.hasOwn(settings, KEY)) return {};
+  const rel = FILES.find((cand) => existsSync(join(root, cand)));
+  if (!rel) return {};
+  const { settings, dropped } = readSettings(root, rel);
+  if (dropped) return { dropped, file: rel };
+  if (!Object.hasOwn(settings, KEY)) return { file: rel };
   const value = settings[KEY];
-  return NARROWEST_FIRST.includes(value) ? { value } : { dropped: problem(value ?? "(empty)", FILE) };
+  return NARROWEST_FIRST.includes(value) ? { value, file: rel } : { dropped: problem(value ?? "(empty)", rel), file: rel };
 }
 
 function resolve(mine, repo) {
-  if (repo.dropped) return [DEFAULT, `default; ${FILE} is invalid`];
+  const file = repo.file ?? FILE;
+  if (repo.dropped) return [DEFAULT, `default; ${file} is invalid`];
   if (repo.value === undefined) return mine.value ? [mine.value, "user option"] : [DEFAULT, "default"];
   const own = mine.value ?? DEFAULT;
   return NARROWEST_FIRST.indexOf(own) <= NARROWEST_FIRST.indexOf(repo.value)
-    ? [own, `user option${mine.value ? "" : " unset"}; ${FILE} says ${repo.value}`]
-    : [repo.value, `${FILE}; user option says ${own}`];
+    ? [own, `user option${mine.value ? "" : " unset"}; ${file} says ${repo.value}`]
+    : [repo.value, `${file}; user option says ${own}`];
 }
 
 if (process.argv.length > 3) {

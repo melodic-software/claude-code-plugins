@@ -1726,6 +1726,16 @@ t_empty_range_is_clean() {
   fi
 }
 
+replay() {
+  printf '%s\n' "${@:2}" >"$1/scripts/inc.txt"
+  SILENT_REVERT_THRESHOLD=20 SILENT_REVERT_INCIDENTS=scripts/inc.txt run_canary "$1" --verify-known-incidents
+}
+
+restore_with() {
+  printf '%s\n' "${@:2}" >"$1/scripts/inc.txt"
+  SILENT_REVERT_INCIDENTS=scripts/inc.txt run_canary "$1" --verify-restoration
+}
+
 t_replay_fails_on_broken_expectation() {
   local repo out sha
   mk_repo repo
@@ -1733,9 +1743,7 @@ t_replay_fails_on_broken_expectation() {
   drop_block "$repo" feature.txt alpha "feat: unrelated feature (#99)"
   sha="$(git -C "$repo" rev-parse HEAD)"
 
-  printf '# fixture\nfires %s a real drop\n' "$sha" >"$repo/scripts/inc.txt"
-  SILENT_REVERT_THRESHOLD=20 SILENT_REVERT_INCIDENTS=scripts/inc.txt \
-    run_canary "$repo" --verify-known-incidents
+  replay "$repo" '# fixture' "fires $sha a real drop"
   out="$OUT"
   if [[ "$RC" -eq 0 ]]; then
     ok "replay passes when a recorded incident still fires"
@@ -1743,9 +1751,7 @@ t_replay_fails_on_broken_expectation() {
     fail "replay should have passed, rc=$RC: $out"
   fi
 
-  printf 'clean %s deliberately wrong\n' "$sha" >"$repo/scripts/inc.txt"
-  SILENT_REVERT_THRESHOLD=20 SILENT_REVERT_INCIDENTS=scripts/inc.txt \
-    run_canary "$repo" --verify-known-incidents
+  replay "$repo" "clean $sha deliberately wrong"
   out="$OUT"
   if [[ "$RC" -eq 1 ]]; then
     ok "replay fails when a recorded expectation no longer holds"
@@ -1753,9 +1759,7 @@ t_replay_fails_on_broken_expectation() {
     fail "replay should have failed on a wrong expectation, rc=$RC: $out"
   fi
 
-  printf 'fires 0123456789abcdef0123456789abcdef01234567 unreachable\n' \
-    >"$repo/scripts/inc.txt"
-  SILENT_REVERT_INCIDENTS=scripts/inc.txt run_canary "$repo" --verify-known-incidents
+  replay "$repo" 'fires 0123456789abcdef0123456789abcdef01234567 unreachable'
   out="$OUT"
   if [[ "$RC" -eq 2 ]]; then
     ok "replay exits 2 when a recorded commit is unreachable (shallow history)"
@@ -1774,9 +1778,7 @@ t_replay_asserts_the_recorded_attribution() {
   local sha
   sha="$(git -C "$repo" rev-parse HEAD)"
 
-  printf 'fires %s [%s=40] a real drop\n' "$sha" "$culprit" >"$repo/scripts/inc.txt"
-  SILENT_REVERT_THRESHOLD=20 SILENT_REVERT_INCIDENTS=scripts/inc.txt \
-    run_canary "$repo" --verify-known-incidents
+  replay "$repo" "fires $sha [$culprit=40] a real drop"
   out="$OUT"
   if [[ "$RC" -eq 0 ]] && grep -q 'attribution(s) reproduced exactly' <<<"$out"; then
     ok "replay passes when the recorded culprit and line count both reproduce"
@@ -1784,9 +1786,7 @@ t_replay_asserts_the_recorded_attribution() {
     fail "replay should have passed on a correct attribution, rc=$RC: $out"
   fi
 
-  printf 'fires %s [%s=40] wrong culprit\n' "$sha" "$other" >"$repo/scripts/inc.txt"
-  SILENT_REVERT_THRESHOLD=20 SILENT_REVERT_INCIDENTS=scripts/inc.txt \
-    run_canary "$repo" --verify-known-incidents
+  replay "$repo" "fires $sha [$other=40] wrong culprit"
   out="$OUT"
   if [[ "$RC" -eq 1 ]] && grep -q 'fires, but NOT as recorded' <<<"$out"; then
     ok "replay fails when the finding is attributed to a different culprit"
@@ -1794,9 +1794,7 @@ t_replay_asserts_the_recorded_attribution() {
     fail "a wrong recorded culprit must fail the replay, rc=$RC: $out"
   fi
 
-  printf 'fires %s [%s=39] wrong count\n' "$sha" "$culprit" >"$repo/scripts/inc.txt"
-  SILENT_REVERT_THRESHOLD=20 SILENT_REVERT_INCIDENTS=scripts/inc.txt \
-    run_canary "$repo" --verify-known-incidents
+  replay "$repo" "fires $sha [$culprit=39] wrong count"
   out="$OUT"
   if [[ "$RC" -eq 1 ]] && grep -q 'fires, but NOT as recorded' <<<"$out"; then
     ok "replay fails when the recorded line count no longer reproduces"
@@ -1804,10 +1802,7 @@ t_replay_asserts_the_recorded_attribution() {
     fail "a wrong recorded line count must fail the replay, rc=$RC: $out"
   fi
 
-  printf 'fires %s [%s=40,%s=301] one attribution never reproduces\n' \
-    "$sha" "$culprit" "$other" >"$repo/scripts/inc.txt"
-  SILENT_REVERT_THRESHOLD=20 SILENT_REVERT_INCIDENTS=scripts/inc.txt \
-    run_canary "$repo" --verify-known-incidents
+  replay "$repo" "fires $sha [$culprit=40,$other=301] one attribution never reproduces"
   out="$OUT"
   if [[ "$RC" -eq 1 ]] && grep -q 'fires, but NOT as recorded' <<<"$out"; then
     ok "replay fails when one of two recorded attributions stops reproducing"
@@ -1818,9 +1813,7 @@ t_replay_asserts_the_recorded_attribution() {
   local bad
   for bad in "[${culprit:0:9}=40]" "[$culprit=many]" "[$culprit]" "[]" \
     "[$culprit=40" "["; do
-    printf 'fires %s %s malformed\n' "$sha" "$bad" >"$repo/scripts/inc.txt"
-    SILENT_REVERT_THRESHOLD=20 SILENT_REVERT_INCIDENTS=scripts/inc.txt \
-      run_canary "$repo" --verify-known-incidents
+    replay "$repo" "fires $sha $bad malformed"
     out="$OUT"
     if [[ "$RC" -eq 2 ]]; then
       ok "a malformed attribution field '$bad' exits 2 rather than passing or failing"
@@ -1830,9 +1823,7 @@ t_replay_asserts_the_recorded_attribution() {
   done
 
   for bad in "[$culprit=40,]" "[,$culprit=40]" "[$culprit=40,,$other=1]" "[,]"; do
-    printf 'fires %s %s comma\n' "$sha" "$bad" >"$repo/scripts/inc.txt"
-    SILENT_REVERT_THRESHOLD=20 SILENT_REVERT_INCIDENTS=scripts/inc.txt \
-      run_canary "$repo" --verify-known-incidents
+    replay "$repo" "fires $sha $bad comma"
     out="$OUT"
     if [[ "$RC" -eq 2 ]]; then
       ok "a comma-malformed attribution field '$bad' exits 2"
@@ -1841,10 +1832,7 @@ t_replay_asserts_the_recorded_attribution() {
     fi
   done
 
-  printf 'clean %s [%s=40] attribution on a firing commit\n' "$sha" "$culprit" \
-    >"$repo/scripts/inc.txt"
-  SILENT_REVERT_THRESHOLD=20 SILENT_REVERT_INCIDENTS=scripts/inc.txt \
-    run_canary "$repo" --verify-known-incidents
+  replay "$repo" "clean $sha [$culprit=40] attribution on a firing commit"
   out="$OUT"
   if [[ "$RC" -eq 1 ]] && grep -q 'should stay clean and fired' <<<"$out"; then
     ok "a firing commit labeled clean still fails on status, attribution or not"
@@ -1852,9 +1840,7 @@ t_replay_asserts_the_recorded_attribution() {
     fail "expected rc=1 for a firing commit on a clean row, got rc=$RC: $out"
   fi
 
-  printf 'fires %s no attribution recorded\n' "$sha" >"$repo/scripts/inc.txt"
-  SILENT_REVERT_THRESHOLD=20 SILENT_REVERT_INCIDENTS=scripts/inc.txt \
-    run_canary "$repo" --verify-known-incidents
+  replay "$repo" "fires $sha no attribution recorded"
   out="$OUT"
   if [[ "$RC" -eq 0 ]] && grep -q 'fires as recorded' <<<"$out"; then
     ok "a fires row with no attribution field still replays on exit status alone"
@@ -1872,9 +1858,7 @@ t_replay_asserts_clean_row_attribution() {
   drop_block "$repo" feature.txt alpha "docs: ordinary iteration (#99)"
   sha="$(git -C "$repo" rev-parse HEAD)"
 
-  printf 'clean %s [%s=15] closest miss\n' "$sha" "$culprit" >"$repo/scripts/inc.txt"
-  SILENT_REVERT_THRESHOLD=20 SILENT_REVERT_INCIDENTS=scripts/inc.txt \
-    run_canary "$repo" --verify-known-incidents
+  replay "$repo" "clean $sha [$culprit=15] closest miss"
   out="$OUT"
   if [[ "$RC" -eq 0 ]] && grep -q 'largest sub-threshold attribution reproduced exactly' <<<"$out"; then
     ok "replay passes when a clean row's largest sub-threshold attribution reproduces"
@@ -1882,9 +1866,7 @@ t_replay_asserts_clean_row_attribution() {
     fail "clean-row attribution should have passed, rc=$RC: $out"
   fi
 
-  printf 'clean %s [%s=14] stale count\n' "$sha" "$culprit" >"$repo/scripts/inc.txt"
-  SILENT_REVERT_THRESHOLD=20 SILENT_REVERT_INCIDENTS=scripts/inc.txt \
-    run_canary "$repo" --verify-known-incidents
+  replay "$repo" "clean $sha [$culprit=14] stale count"
   out="$OUT"
   if [[ "$RC" -eq 1 ]] && grep -q 'stays clean, but NOT as recorded' <<<"$out"; then
     ok "replay fails when a clean row's recorded line count no longer reproduces"
@@ -1892,9 +1874,7 @@ t_replay_asserts_clean_row_attribution() {
     fail "a wrong clean-row count must fail the replay, rc=$RC: $out"
   fi
 
-  printf 'clean %s [%s=15] wrong culprit\n' "$sha" "$other" >"$repo/scripts/inc.txt"
-  SILENT_REVERT_THRESHOLD=20 SILENT_REVERT_INCIDENTS=scripts/inc.txt \
-    run_canary "$repo" --verify-known-incidents
+  replay "$repo" "clean $sha [$other=15] wrong culprit"
   out="$OUT"
   if [[ "$RC" -eq 1 ]] && grep -q 'stays clean, but NOT as recorded' <<<"$out"; then
     ok "replay fails when a clean row's figure is attributed to a different culprit"
@@ -1902,9 +1882,7 @@ t_replay_asserts_clean_row_attribution() {
     fail "a wrong clean-row culprit must fail the replay, rc=$RC: $out"
   fi
 
-  printf 'clean %s no attribution recorded\n' "$sha" >"$repo/scripts/inc.txt"
-  SILENT_REVERT_THRESHOLD=20 SILENT_REVERT_INCIDENTS=scripts/inc.txt \
-    run_canary "$repo" --verify-known-incidents
+  replay "$repo" "clean $sha no attribution recorded"
   out="$OUT"
   if [[ "$RC" -eq 0 ]] && grep -q 'stays clean as recorded' <<<"$out"; then
     ok "a clean row with no attribution field still replays on exit status alone"
@@ -2039,9 +2017,7 @@ t_replay_refuses_a_zero_row_or_truncated_file() {
     fail "expected rc=2 on an empty incident file, rc=$RC: $out"
   fi
 
-  printf '# only a comment\n# still nothing pinned\n' >"$repo/scripts/inc.txt"
-  SILENT_REVERT_THRESHOLD=20 SILENT_REVERT_INCIDENTS=scripts/inc.txt \
-    run_canary "$repo" --verify-known-incidents
+  replay "$repo" '# only a comment' '# still nothing pinned'
   out="$OUT"
   if [[ "$RC" -eq 2 ]] && ! grep -q 'reproduces every recorded incident' <<<"$out"; then
     ok "a comments-only incident file is exit 2, not a green replay"
@@ -2103,11 +2079,7 @@ t_restoration_reports_present_and_absent_markers() {
   mk_repo repo
   sha="$(mk_restoration_repo "$repo")"
 
-  {
-    printf 'fires %s a real drop\n' "$sha"
-    printf 'marker %s guarded.txt RESTORED_MARKER_SENTINEL\n' "$sha"
-  } >"$repo/scripts/inc.txt"
-  SILENT_REVERT_INCIDENTS=scripts/inc.txt run_canary "$repo" --verify-restoration
+  restore_with "$repo" "fires $sha a real drop" "marker $sha guarded.txt RESTORED_MARKER_SENTINEL"
   out="$OUT"
   if [[ "$RC" -eq 0 ]] && grep -q 'present: RESTORED_MARKER_SENTINEL' <<<"$out"; then
     ok "a restored marker resolves and the assertion exits 0"
@@ -2115,11 +2087,7 @@ t_restoration_reports_present_and_absent_markers() {
     fail "a restored marker should have passed, rc=$RC: $out"
   fi
 
-  {
-    printf 'fires %s a real drop\n' "$sha"
-    printf 'marker %s guarded.txt NEVER_PRESENT_ANYWHERE\n' "$sha"
-  } >"$repo/scripts/inc.txt"
-  SILENT_REVERT_INCIDENTS=scripts/inc.txt run_canary "$repo" --verify-restoration
+  restore_with "$repo" "fires $sha a real drop" "marker $sha guarded.txt NEVER_PRESENT_ANYWHERE"
   out="$OUT"
   if [[ "$RC" -eq 1 ]] && grep -q 'NOT RESTORED: NEVER_PRESENT_ANYWHERE' <<<"$out"; then
     ok "an absent marker fails the restoration assertion and names the content"
@@ -2127,12 +2095,10 @@ t_restoration_reports_present_and_absent_markers() {
     fail "an absent marker must fail the assertion, rc=$RC: $out"
   fi
 
-  {
-    printf 'fires %s a real drop\n' "$sha"
-    printf 'marker %s guarded.txt RESTORED_MARKER_SENTINEL\n' "$sha"
-    printf 'marker %s guarded.txt NEVER_PRESENT_ANYWHERE\n' "$sha"
-  } >"$repo/scripts/inc.txt"
-  SILENT_REVERT_INCIDENTS=scripts/inc.txt run_canary "$repo" --verify-restoration
+  restore_with "$repo" \
+    "fires $sha a real drop" \
+    "marker $sha guarded.txt RESTORED_MARKER_SENTINEL" \
+    "marker $sha guarded.txt NEVER_PRESENT_ANYWHERE"
   out="$OUT"
   if [[ "$RC" -eq 1 ]] &&
     grep -q 'present: RESTORED_MARKER_SENTINEL' <<<"$out" &&
@@ -2142,11 +2108,9 @@ t_restoration_reports_present_and_absent_markers() {
     fail "a partially re-landed incident must still fail, rc=$RC: $out"
   fi
 
-  {
-    printf 'fires %s a real drop\n' "$sha"
-    printf 'marker %s guarded.txt [not-restored: superseded by the shared guard] NEVER_PRESENT_ANYWHERE\n' "$sha"
-  } >"$repo/scripts/inc.txt"
-  SILENT_REVERT_INCIDENTS=scripts/inc.txt run_canary "$repo" --verify-restoration
+  restore_with "$repo" \
+    "fires $sha a real drop" \
+    "marker $sha guarded.txt [not-restored: superseded by the shared guard] NEVER_PRESENT_ANYWHERE"
   out="$OUT"
   if [[ "$RC" -eq 0 ]] &&
     grep -q 'deliberately not restored: superseded by the shared guard' <<<"$out"; then
@@ -2155,11 +2119,7 @@ t_restoration_reports_present_and_absent_markers() {
     fail "a dispositioned absent marker should have passed, rc=$RC: $out"
   fi
 
-  {
-    printf 'fires %s a real drop\n' "$sha"
-    printf 'marker %s guarded.txt SCOPED_ONLY_ELSEWHERE\n' "$sha"
-  } >"$repo/scripts/inc.txt"
-  SILENT_REVERT_INCIDENTS=scripts/inc.txt run_canary "$repo" --verify-restoration
+  restore_with "$repo" "fires $sha a real drop" "marker $sha guarded.txt SCOPED_ONLY_ELSEWHERE"
   out="$OUT"
   if [[ "$RC" -eq 1 ]] && grep -q 'NOT RESTORED: SCOPED_ONLY_ELSEWHERE' <<<"$out"; then
     ok "a marker present only OUTSIDE its bound path still fails (path-scoped)"
@@ -2194,8 +2154,7 @@ t_restoration_refuses_a_malformed_corpus() {
   mk_repo repo
   sha="$(mk_restoration_repo "$repo")"
 
-  printf 'fires %s a real drop with nothing recorded\n' "$sha" >"$repo/scripts/inc.txt"
-  SILENT_REVERT_INCIDENTS=scripts/inc.txt run_canary "$repo" --verify-restoration
+  restore_with "$repo" "fires $sha a real drop with nothing recorded"
   out="$OUT"
   if [[ "$RC" -eq 2 ]] && grep -q 'carries no marker' <<<"$out"; then
     ok "a fires row carrying no marker exits 2 rather than passing vacuously"
@@ -2203,12 +2162,10 @@ t_restoration_refuses_a_malformed_corpus() {
     fail "a marker-less fires row must exit 2, rc=$RC: $out"
   fi
 
-  {
-    printf 'fires %s a real drop\n' "$sha"
-    printf 'marker %s guarded.txt RESTORED_MARKER_SENTINEL\n' "$sha"
-    printf 'marker 0123456789abcdef0123456789abcdef01234567 guarded.txt RESTORED_MARKER_SENTINEL\n'
-  } >"$repo/scripts/inc.txt"
-  SILENT_REVERT_INCIDENTS=scripts/inc.txt run_canary "$repo" --verify-restoration
+  restore_with "$repo" \
+    "fires $sha a real drop" \
+    "marker $sha guarded.txt RESTORED_MARKER_SENTINEL" \
+    'marker 0123456789abcdef0123456789abcdef01234567 guarded.txt RESTORED_MARKER_SENTINEL'
   out="$OUT"
   if [[ "$RC" -eq 2 ]] && grep -q "names no recorded 'fires' incident" <<<"$out"; then
     ok "a marker naming no fires row exits 2"
@@ -2218,11 +2175,7 @@ t_restoration_refuses_a_malformed_corpus() {
 
   local bad desc
   while read -r desc bad; do
-    {
-      printf 'fires %s a real drop\n' "$sha"
-      printf 'marker %s %s\n' "$sha" "$bad"
-    } >"$repo/scripts/inc.txt"
-    SILENT_REVERT_INCIDENTS=scripts/inc.txt run_canary "$repo" --verify-restoration
+    restore_with "$repo" "fires $sha a real drop" "marker $sha $bad"
     out="$OUT"
     if [[ "$RC" -eq 2 ]]; then
       ok "a marker row with $desc exits 2"
@@ -2238,16 +2191,14 @@ an-unknown-disposition-keyword guarded.txt [ignored: why] RESTORED_MARKER_SENTIN
 an-unterminated-disposition guarded.txt [not-restored: why RESTORED_MARKER_SENTINEL
 BAD_ROWS
 
-  printf '# only comments here\n' >"$repo/scripts/inc.txt"
-  SILENT_REVERT_INCIDENTS=scripts/inc.txt run_canary "$repo" --verify-restoration
+  restore_with "$repo" '# only comments here'
   out="$OUT"
   if [[ "$RC" -eq 2 ]] && grep -q "no 'fires' row" <<<"$out"; then
     ok "a corpus with no fires row exits 2 rather than passing while covering nothing"
   else
     fail "an empty corpus must exit 2, rc=$RC: $out"
   fi
-  printf 'clean %s only a clean row\n' "$sha" >"$repo/scripts/inc.txt"
-  SILENT_REVERT_INCIDENTS=scripts/inc.txt run_canary "$repo" --verify-restoration
+  restore_with "$repo" "clean $sha only a clean row"
   out="$OUT"
   if [[ "$RC" -eq 2 ]]; then
     ok "a corpus of only 'clean' rows exits 2"
@@ -2255,11 +2206,9 @@ BAD_ROWS
     fail "a clean-only corpus must exit 2, rc=$RC: $out"
   fi
 
-  {
-    printf 'fires 0123456789abcdef0123456789abcdef01234567 not a real commit\n'
-    printf 'marker 0123456789abcdef0123456789abcdef01234567 guarded.txt RESTORED_MARKER_SENTINEL\n'
-  } >"$repo/scripts/inc.txt"
-  SILENT_REVERT_INCIDENTS=scripts/inc.txt run_canary "$repo" --verify-restoration
+  restore_with "$repo" \
+    'fires 0123456789abcdef0123456789abcdef01234567 not a real commit' \
+    'marker 0123456789abcdef0123456789abcdef01234567 guarded.txt RESTORED_MARKER_SENTINEL'
   out="$OUT"
   if [[ "$RC" -eq 2 ]] && grep -q 'unreachable' <<<"$out"; then
     ok "a fires row naming an unreachable commit exits 2 even with a resolving marker"
@@ -2269,11 +2218,9 @@ BAD_ROWS
 
   printf 'expectations: ["x"] and ] alone\n' >>"$repo/guarded.txt"
   commit_all "$repo" "feat: bracketed content"
-  {
-    printf 'fires %s a real drop\n' "$sha"
-    printf 'marker %s guarded.txt [not-restored: reason with no bracket] expectations: ["x"] and ] alone\n' "$sha"
-  } >"$repo/scripts/inc.txt"
-  SILENT_REVERT_INCIDENTS=scripts/inc.txt run_canary "$repo" --verify-restoration
+  restore_with "$repo" \
+    "fires $sha a real drop" \
+    "marker $sha guarded.txt [not-restored: reason with no bracket] expectations: [\"x\"] and ] alone"
   out="$OUT"
   if [[ "$RC" -eq 0 ]] &&
     grep -q 'present: expectations: \["x"\] and \] alone' <<<"$out"; then
@@ -2284,11 +2231,7 @@ BAD_ROWS
 
   printf 'expectations: ["a", "b"]\n' >>"$repo/guarded.txt"
   commit_all "$repo" "feat: content with a bracket"
-  {
-    printf 'fires %s a real drop\n' "$sha"
-    printf 'marker %s guarded.txt expectations: ["a", "b"]\n' "$sha"
-  } >"$repo/scripts/inc.txt"
-  SILENT_REVERT_INCIDENTS=scripts/inc.txt run_canary "$repo" --verify-restoration
+  restore_with "$repo" "fires $sha a real drop" "marker $sha guarded.txt expectations: [\"a\", \"b\"]"
   out="$OUT"
   if [[ "$RC" -eq 0 ]]; then
     ok "an undispositioned marker's text may contain ']'"
@@ -2296,16 +2239,14 @@ BAD_ROWS
     fail "a bracket in ordinary marker text must be fine, rc=$RC: $out"
   fi
 
-  {
-    printf '# leading comment\n'
-    printf '   # an INDENTED comment\n'
-    printf '   \n'
-    printf '\n'
-    printf 'fires %s a real drop\n' "$sha"
-    printf '  # indented comment between rows\n'
-    printf 'marker %s guarded.txt RESTORED_MARKER_SENTINEL\n' "$sha"
-  } >"$repo/scripts/inc.txt"
-  SILENT_REVERT_INCIDENTS=scripts/inc.txt run_canary "$repo" --verify-restoration
+  restore_with "$repo" \
+    '# leading comment' \
+    '   # an INDENTED comment' \
+    '   ' \
+    '' \
+    "fires $sha a real drop" \
+    '  # indented comment between rows' \
+    "marker $sha guarded.txt RESTORED_MARKER_SENTINEL"
   out="$OUT"
   if [[ "$RC" -eq 0 ]]; then
     ok "indented comments and whitespace-only lines are skipped, not called unknown rows"
@@ -2321,11 +2262,7 @@ BAD_ROWS
     fail "the two readers disagree about comments, rc=$RC: $out"
   fi
 
-  {
-    printf 'fires %s a real drop\n' "$sha"
-    printf 'marker %s guarded.txt RESTORED_MARKER_SENTINEL\n' "${sha:0:9}"
-  } >"$repo/scripts/inc.txt"
-  SILENT_REVERT_INCIDENTS=scripts/inc.txt run_canary "$repo" --verify-restoration
+  restore_with "$repo" "fires $sha a real drop" "marker ${sha:0:9} guarded.txt RESTORED_MARKER_SENTINEL"
   out="$OUT"
   if [[ "$RC" -eq 2 ]]; then
     ok "an abbreviated sha on a marker row exits 2"
@@ -2333,12 +2270,10 @@ BAD_ROWS
     fail "expected rc=2 on an abbreviated marker sha, got rc=$RC: $out"
   fi
 
-  {
-    printf 'fires %s a real drop\n' "$sha"
-    printf 'marker %s guarded.txt RESTORED_MARKER_SENTINEL\n' "$sha"
-    printf 'markers %s guarded.txt typo in the row kind\n' "$sha"
-  } >"$repo/scripts/inc.txt"
-  SILENT_REVERT_INCIDENTS=scripts/inc.txt run_canary "$repo" --verify-restoration
+  restore_with "$repo" \
+    "fires $sha a real drop" \
+    "marker $sha guarded.txt RESTORED_MARKER_SENTINEL" \
+    "markers $sha guarded.txt typo in the row kind"
   out="$OUT"
   if [[ "$RC" -eq 2 ]] && grep -q 'unknown row kind' <<<"$out"; then
     ok "an unknown row kind exits 2"
@@ -2352,11 +2287,7 @@ t_restoration_binds_a_marker_to_exactly_one_file() {
   mk_repo repo
   sha="$(mk_restoration_repo "$repo")"
 
-  {
-    printf 'fires %s a real drop\n' "$sha"
-    printf 'marker %s . NEVER_PRESENT_ANYWHERE\n' "$sha"
-  } >"$repo/scripts/inc.txt"
-  SILENT_REVERT_INCIDENTS=scripts/inc.txt run_canary "$repo" --verify-restoration
+  restore_with "$repo" "fires $sha a real drop" "marker $sha . NEVER_PRESENT_ANYWHERE"
   out="$OUT"
   if [[ "$RC" -ne 0 ]]; then
     ok "a marker bound to '.' cannot be satisfied by the corpus file itself"
@@ -2365,11 +2296,7 @@ t_restoration_binds_a_marker_to_exactly_one_file() {
   fi
 
   for widened in "." ".." "*" "plugins" "scripts" ":/" ":(glob)**/*"; do
-    {
-      printf 'fires %s a real drop\n' "$sha"
-      printf 'marker %s %s RESTORED_MARKER_SENTINEL\n' "$sha" "$widened"
-    } >"$repo/scripts/inc.txt"
-    SILENT_REVERT_INCIDENTS=scripts/inc.txt run_canary "$repo" --verify-restoration
+    restore_with "$repo" "fires $sha a real drop" "marker $sha $widened RESTORED_MARKER_SENTINEL"
     out="$OUT"
     local wt_rc="$RC"
     SILENT_REVERT_INCIDENTS=scripts/inc.txt run_canary "$repo" --verify-restoration "$sha"
@@ -2380,11 +2307,7 @@ t_restoration_binds_a_marker_to_exactly_one_file() {
     fi
   done
 
-  {
-    printf 'fires %s a real drop\n' "$sha"
-    printf 'marker %s scripts RESTORED_MARKER_SENTINEL\n' "$sha"
-  } >"$repo/scripts/inc.txt"
-  SILENT_REVERT_INCIDENTS=scripts/inc.txt run_canary "$repo" --verify-restoration
+  restore_with "$repo" "fires $sha a real drop" "marker $sha scripts RESTORED_MARKER_SENTINEL"
   out="$OUT"
   if [[ "$RC" -eq 2 ]] && grep -q 'bind a marker to exactly one file' <<<"$out"; then
     ok "a marker path naming a directory exits 2 and names the fix"
@@ -2393,11 +2316,7 @@ t_restoration_binds_a_marker_to_exactly_one_file() {
   fi
 
   printf 'RESTORED_MARKER_SENTINEL\n' >"$repo/untracked.txt"
-  {
-    printf 'fires %s a real drop\n' "$sha"
-    printf 'marker %s untracked.txt RESTORED_MARKER_SENTINEL\n' "$sha"
-  } >"$repo/scripts/inc.txt"
-  SILENT_REVERT_INCIDENTS=scripts/inc.txt run_canary "$repo" --verify-restoration
+  restore_with "$repo" "fires $sha a real drop" "marker $sha untracked.txt RESTORED_MARKER_SENTINEL"
   out="$OUT"
   if [[ "$RC" -eq 1 ]]; then
     ok "an untracked file cannot satisfy a marker in working-tree mode"
@@ -2409,11 +2328,7 @@ t_restoration_binds_a_marker_to_exactly_one_file() {
   if ln -s "$PWD/../outside-target.txt" "$repo/linked.txt" 2>/dev/null &&
     [[ -L "$repo/linked.txt" ]]; then
     commit_all "$repo" "chore: a symlink" >/dev/null 2>&1
-    {
-      printf 'fires %s a real drop\n' "$sha"
-      printf 'marker %s linked.txt RESTORED_MARKER_SENTINEL\n' "$sha"
-    } >"$repo/scripts/inc.txt"
-    SILENT_REVERT_INCIDENTS=scripts/inc.txt run_canary "$repo" --verify-restoration
+    restore_with "$repo" "fires $sha a real drop" "marker $sha linked.txt RESTORED_MARKER_SENTINEL"
     out="$OUT"
     if [[ "$RC" -eq 2 ]] && grep -q 'is a symlink' <<<"$out"; then
       ok "a tracked symlink cannot satisfy a marker in working-tree mode"
@@ -2449,11 +2364,7 @@ t_restoration_binds_a_marker_to_exactly_one_file() {
 
   local escaping
   for escaping in "/etc/hostname" "../guarded.txt" "a/../../guarded.txt" ".."; do
-    {
-      printf 'fires %s a real drop\n' "$sha"
-      printf 'marker %s %s RESTORED_MARKER_SENTINEL\n' "$sha" "$escaping"
-    } >"$repo/scripts/inc.txt"
-    SILENT_REVERT_INCIDENTS=scripts/inc.txt run_canary "$repo" --verify-restoration
+    restore_with "$repo" "fires $sha a real drop" "marker $sha $escaping RESTORED_MARKER_SENTINEL"
     out="$OUT"
     if [[ "$RC" -eq 2 ]]; then
       ok "a marker path escaping the repository ('$escaping') exits 2"
@@ -2464,11 +2375,7 @@ t_restoration_binds_a_marker_to_exactly_one_file() {
 
   local globbed
   for globbed in "guarded*.txt" "guarded?.txt" "guarded[0-9].txt" ":(glob)guarded.txt"; do
-    {
-      printf 'fires %s a real drop\n' "$sha"
-      printf 'marker %s %s RESTORED_MARKER_SENTINEL\n' "$sha" "$globbed"
-    } >"$repo/scripts/inc.txt"
-    SILENT_REVERT_INCIDENTS=scripts/inc.txt run_canary "$repo" --verify-restoration
+    restore_with "$repo" "fires $sha a real drop" "marker $sha $globbed RESTORED_MARKER_SENTINEL"
     out="$OUT"
     local wt_rc="$RC"
     SILENT_REVERT_INCIDENTS=scripts/inc.txt run_canary "$repo" --verify-restoration "$sha"
@@ -2490,12 +2397,7 @@ t_restoration_and_replay_share_the_corpus() {
   printf 'RESTORED_MARKER_SENTINEL\n' >"$repo/guarded.txt"
   commit_all "$repo" "fix: re-land the content"
 
-  {
-    printf 'fires %s a real drop\n' "$sha"
-    printf 'marker %s guarded.txt RESTORED_MARKER_SENTINEL\n' "$sha"
-  } >"$repo/scripts/inc.txt"
-  SILENT_REVERT_THRESHOLD=20 SILENT_REVERT_INCIDENTS=scripts/inc.txt \
-    run_canary "$repo" --verify-known-incidents
+  replay "$repo" "fires $sha a real drop" "marker $sha guarded.txt RESTORED_MARKER_SENTINEL"
   out="$OUT"
   if [[ "$RC" -eq 0 ]] && grep -q 'fires as recorded' <<<"$out"; then
     ok "the replay steps over marker rows instead of reading a path as a sha"
@@ -2503,11 +2405,7 @@ t_restoration_and_replay_share_the_corpus() {
     fail "marker rows must not disturb --verify-known-incidents, rc=$RC: $out"
   fi
 
-  {
-    printf 'fires %s [%s=40] a real drop\n' "$sha" "$culprit"
-    printf 'marker %s guarded.txt RESTORED_MARKER_SENTINEL\n' "$sha"
-  } >"$repo/scripts/inc.txt"
-  SILENT_REVERT_INCIDENTS=scripts/inc.txt run_canary "$repo" --verify-restoration
+  restore_with "$repo" "fires $sha [$culprit=40] a real drop" "marker $sha guarded.txt RESTORED_MARKER_SENTINEL"
   out="$OUT"
   if [[ "$RC" -eq 0 ]] && grep -q 'present: RESTORED_MARKER_SENTINEL' <<<"$out"; then
     ok "a fires row carrying a bracketed attribution field still resolves its markers"

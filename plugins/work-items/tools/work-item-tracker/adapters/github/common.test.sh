@@ -100,8 +100,12 @@ exit 90
 EOF
   chmod +x "$EMIT_STUB/gh"
 
-  : >"$EMIT_STUB/calls.log"
-  OUT="$(GH_STUB_DIR="$EMIT_STUB" GH_STUB_VERSION=2.45.0 PATH="$EMIT_STUB:$PATH" wit_emit_item o r 1)"
+  emit_item() {
+    : >"$EMIT_STUB/calls.log"
+    GH_STUB_DIR="$EMIT_STUB" PATH="$EMIT_STUB:$PATH" wit_emit_item o r 1
+  }
+
+  OUT="$(GH_STUB_VERSION=2.45.0 emit_item)"
   rc=$?
   assert_eq "wit_emit_item on gh 2.45 → exit 0" "0" "$rc"
   assert_eq "wit_emit_item on gh 2.45 → id" "github:o/r#1" "$(jq -r '.id' <<<"$OUT")"
@@ -131,8 +135,7 @@ EOF
   assert_eq "wit_emit_item on gh 2.45 rejects a pull request with not found" "5" "$?"
   rm -rf "$PR_STUB"
 
-  : >"$EMIT_STUB/calls.log"
-  OUT="$(GH_STUB_DIR="$EMIT_STUB" GH_STUB_VERSION=2.94.0 PATH="$EMIT_STUB:$PATH" wit_emit_item o r 1)"
+  OUT="$(GH_STUB_VERSION=2.94.0 emit_item)"
   CALLS="$(<"$EMIT_STUB/calls.log")"
   assert_eq "wit_emit_item on gh 2.94 → milestone from its title" "After zero" "$(jq -r '.milestone' <<<"$OUT")"
   assert_contains "wit_emit_item on gh 2.94 requests milestone" "$CALLS" "milestone"
@@ -141,14 +144,12 @@ EOF
   assert_contains "wit_emit_item on gh 2.94 requests issueType" "$CALLS" "issueType"
   assert_contains "wit_emit_item on gh 2.94 requests createdAt" "$CALLS" "createdAt"
 
-  : >"$EMIT_STUB/calls.log"
-  OUT="$(CLAUDE_CODE_REMOTE=true GH_STUB_DIR="$EMIT_STUB" GH_STUB_VERSION=2.94.0 PATH="$EMIT_STUB:$PATH" wit_emit_item o r 1)"
+  OUT="$(CLAUDE_CODE_REMOTE=true GH_STUB_VERSION=2.94.0 emit_item)"
   assert_eq "wit_emit_item on gh 2.94 in a remote session → id" "github:o/r#1" "$(jq -r '.id' <<<"$OUT")"
   assert_not_contains "wit_emit_item on gh 2.94 in a remote session skips issue view" \
     "$(<"$EMIT_STUB/calls.log")" "issue view"
 
-  : >"$EMIT_STUB/calls.log"
-  OUT="$(GH_STUB_REFUSE=1 GH_STUB_DIR="$EMIT_STUB" GH_STUB_VERSION=2.94.0 PATH="$EMIT_STUB:$PATH" wit_emit_item o r 1)"
+  OUT="$(GH_STUB_REFUSE=1 GH_STUB_VERSION=2.94.0 emit_item)"
   assert_eq "wit_emit_item on a refused gh 2.94 read falls back → id" "github:o/r#1" "$(jq -r '.id' <<<"$OUT")"
   CALLS="$(<"$EMIT_STUB/calls.log")"
   assert_contains "wit_emit_item on a refused gh 2.94 read tries issue view first" "$CALLS" "issue view"
@@ -159,50 +160,52 @@ EOF
   (CLAUDE_CODE_REMOTE='' wit_require_graphql_session "--parent" >/dev/null 2>&1)
   assert_eq "wit_require_graphql_session passes in a local session" "0" "$?"
 
-  NO_REMOTE="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
-  git -C "$NO_REMOTE" init -q
-  : >"$EMIT_STUB/calls.log"
-  REPO="$(cd "$NO_REMOTE" && GH_STUB_DIR="$EMIT_STUB" PATH="$EMIT_STUB:$PATH" wit_resolve_repo "" 2>/dev/null)"
+  checkout() {
+    local dir="$TMP_ROOT/$1" remote
+    shift
+    git init -q "$dir"
+    for remote in "$@"; do
+      git -C "$dir" remote add "${remote%%=*}" "${remote#*=}"
+    done
+  }
+  resolve_in() {
+    local dir="$TMP_ROOT/$1"
+    shift
+    : >"$EMIT_STUB/calls.log"
+    (cd "$dir" && GH_STUB_DIR="$EMIT_STUB" PATH="$EMIT_STUB:$PATH" wit_resolve_repo "$@")
+  }
+
+  checkout no-remote
+  REPO="$(resolve_in no-remote "" 2>/dev/null)"
   assert_eq "wit_resolve_repo with no github.com remote resolves over REST" "o/r" "$REPO"
   assert_not_contains "wit_resolve_repo skips repo view" "$(<"$EMIT_STUB/calls.log")" "repo view"
   assert_eq "wit_resolve_repo keeps an explicit override" "x/y" "$(wit_resolve_repo x/y)"
 
-  FORK="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
-  git -C "$FORK" init -q
-  git -C "$FORK" remote add origin git@github.com:me/r.git
-  git -C "$FORK" remote add upstream https://github.com/up/r
-  ERR="$(cd "$FORK" && GH_STUB_DIR="$EMIT_STUB" PATH="$EMIT_STUB:$PATH" wit_resolve_repo "" 2>&1 >/dev/null)"
-  REPO="$(cd "$FORK" && GH_STUB_DIR="$EMIT_STUB" PATH="$EMIT_STUB:$PATH" wit_resolve_repo "" 2>/dev/null)"
+  checkout fork origin=git@github.com:me/r.git upstream=https://github.com/up/r
+  REPO="$(resolve_in fork "" 2>"$TMP_ROOT/err")"
   assert_eq "wit_resolve_repo in a fork checkout targets the fork, not upstream" "me/r" "$REPO"
-  assert_contains "wit_resolve_repo names the target on stderr" "$ERR" "target repository: me/r"
+  assert_contains "wit_resolve_repo names the target on stderr" "$(<"$TMP_ROOT/err")" "target repository: me/r"
 
-  RENAMED="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
-  git -C "$RENAMED" init -q
-  git -C "$RENAMED" remote add origin https://github.com/o/r-old
-  REPO="$(cd "$RENAMED" && GH_STUB_DIR="$EMIT_STUB" PATH="$EMIT_STUB:$PATH" wit_resolve_repo "" 2>/dev/null)"
+  checkout renamed origin=https://github.com/o/r-old
+  REPO="$(resolve_in renamed "" 2>/dev/null)"
   assert_eq "wit_resolve_repo returns GitHub's canonical name, not the remote URL's" "o/r" "$REPO"
 
-  TWO="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
-  git -C "$TWO" init -q
-  git -C "$TWO" remote add origin https://github.com/a/r
-  git -C "$TWO" remote add other https://github.com/b/r
-  ERR="$(cd "$TWO" && GH_STUB_DIR="$EMIT_STUB" PATH="$EMIT_STUB:$PATH" wit_resolve_repo "" 2>&1 >/dev/null)"
+  checkout two origin=https://github.com/a/r other=https://github.com/b/r
+  ERR="$(resolve_in two "" 2>&1 >/dev/null)"
   rc=$?
   assert_eq "wit_resolve_repo refuses undecidable remotes with exit 3" "3" "$rc"
   assert_contains "wit_resolve_repo refusal prints the set-default fix" "$ERR" "gh repo set-default <owner>/<repo>"
 
-  THEIRS="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
-  git -C "$THEIRS" init -q
-  git -C "$THEIRS" remote add origin https://github.com/up/r
-  ERR="$(cd "$THEIRS" && GH_STUB_DIR="$EMIT_STUB" PATH="$EMIT_STUB:$PATH" wit_resolve_repo "" write 2>&1 >/dev/null)"
+  checkout theirs origin=https://github.com/up/r
+  ERR="$(resolve_in theirs "" write 2>&1 >/dev/null)"
   rc=$?
   assert_eq "wit_resolve_repo write in a clone you cannot push to exits 3" "3" "$rc"
   assert_contains "wit_resolve_repo write refusal names the repository" "$ERR" "you cannot push to up/r"
-  REPO="$(cd "$THEIRS" && GH_STUB_DIR="$EMIT_STUB" PATH="$EMIT_STUB:$PATH" wit_resolve_repo "" 2>/dev/null)"
+  REPO="$(resolve_in theirs "" 2>/dev/null)"
   assert_eq "wit_resolve_repo read in a clone you cannot push to still resolves" "up/r" "$REPO"
-  (cd "$NO_REMOTE" && GH_STUB_DIR="$EMIT_STUB" PATH="$EMIT_STUB:$PATH" wit_resolve_repo up/r write >/dev/null 2>&1)
+  resolve_in no-remote up/r write >/dev/null 2>&1
   assert_eq "wit_resolve_repo write to an explicit repository you cannot push to exits 3" "3" "$?"
-  REPO="$(cd "$NO_REMOTE" && GH_STUB_DIR="$EMIT_STUB" PATH="$EMIT_STUB:$PATH" wit_resolve_repo o/r write 2>/dev/null)"
+  REPO="$(resolve_in no-remote o/r write 2>/dev/null)"
   assert_eq "wit_resolve_repo write to an explicit pushable repository resolves" "o/r" "$REPO"
 
   rm -rf "$EMIT_STUB"
@@ -228,9 +231,12 @@ EOF
   assert_eq "wrapped in a job → a reading under github-token" "200 na 4999 na na na" \
     "$(cut -d' ' -f1-6 "$WRAP_STUB/runner/api-budget/github-token" 2>/dev/null)"
 
+  outside_job() {
+    GHX_STATE_DIR='' XDG_STATE_HOME="$WRAP_STUB/state" GH_STUB_DIR="$WRAP_STUB" PATH="$WRAP_STUB:$PATH" \
+      bash -c 'source "$1" && "${@:2}"' _ "$SCRIPT_DIR/common.sh" "$@"
+  }
   : >"$WRAP_STUB/calls.log"
-  OUT="$(GHX_STATE_DIR='' XDG_STATE_HOME="$WRAP_STUB/state" GH_STUB_DIR="$WRAP_STUB" PATH="$WRAP_STUB:$PATH" \
-    bash -c 'source "$1" && wit_emit_item o r 1' _ "$SCRIPT_DIR/common.sh")"
+  OUT="$(outside_job wit_emit_item o r 1)"
   assert_eq "outside a job → the body alone reaches the caller" "github:o/r#1" "$(jq -r '.id' <<<"$OUT")"
   assert_contains "outside a job → the read goes through gh-reads, which adds -i" "$(<"$WRAP_STUB/calls.log")" "api -i repos/o/r/issues/1"
   assert_contains "outside a job → gh-reads logs the read" "$(cat "$WRAP_STUB/state/source-control/gh-calls.v1.log" 2>/dev/null)" "repos/o/r/issues/1"
@@ -238,19 +244,16 @@ EOF
     printf '%s test\n' "$(($(date -u +%s) + 600))" >"$WRAP_STUB/state/source-control/cooldown-$p"
   done
   : >"$WRAP_STUB/calls.log"
-  ERR="$(GHX_STATE_DIR='' XDG_STATE_HOME="$WRAP_STUB/state" GH_STUB_DIR="$WRAP_STUB" PATH="$WRAP_STUB:$PATH" \
-    bash -c 'source "$1" && wit_emit_item o r 1' _ "$SCRIPT_DIR/common.sh" 2>&1 >/dev/null)"
+  ERR="$(outside_job wit_emit_item o r 1 2>&1 >/dev/null)"
   assert_eq "a live cool-down → exit 8, unavailable: retry later" "8" "$?"
   assert_contains "a live cool-down → says rate limit" "$ERR" "rate limit cool-down"
   assert_eq "a live cool-down → gh is not called" "" "$(<"$WRAP_STUB/calls.log")"
 
-  ERR="$(GHX_STATE_DIR='' XDG_STATE_HOME="$WRAP_STUB/state" GH_STUB_DIR="$WRAP_STUB" PATH="$WRAP_STUB:$PATH" \
-    bash -c 'source "$1" && wit_gh_issue_exists o r 1' _ "$SCRIPT_DIR/common.sh" 2>&1)"
+  ERR="$(outside_job wit_gh_issue_exists o r 1 2>&1)"
   assert_eq "a live cool-down → an existence probe exits 8, never reads as a missing issue" "8" "$?"
   assert_contains "a live cool-down → the probe says rate limit" "$ERR" "rate limit cool-down"
   rm -f "$WRAP_STUB"/state/source-control/cooldown-*
-  GHX_STATE_DIR='' XDG_STATE_HOME="$WRAP_STUB/state" GH_STUB_DIR="$WRAP_STUB" PATH="$WRAP_STUB:$PATH" \
-    bash -c 'source "$1" && wit_gh_issue_exists o r 7' _ "$SCRIPT_DIR/common.sh" >/dev/null 2>&1
+  outside_job wit_gh_issue_exists o r 7 >/dev/null 2>&1
   assert_contains "outside a job → an existence probe goes through gh-reads, which adds -i" \
     "$(<"$WRAP_STUB/calls.log")" "api -i repos/o/r/issues/7 --jq .number"
   assert_contains "outside a job → gh-reads logs the existence probe" \

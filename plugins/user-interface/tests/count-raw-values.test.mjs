@@ -1,16 +1,15 @@
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { tempDir } from "#lib/test-tmp.mjs";
 import { countRawValues } from "../scripts/count-raw-values.mjs";
 import { walkFiles } from "../scripts/lib/walk.mjs";
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "../scripts/count-raw-values.mjs");
-const scratch = mkdtempSync(join(tmpdir(), "ui-raw-values-"));
-after(() => rmSync(scratch, { recursive: true, force: true }));
+const scratch = tempDir("ui-raw-values-");
 const run = (args) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: "utf8" });
 const valuesOf = (kind) => kind.values.map((v) => v.value);
 

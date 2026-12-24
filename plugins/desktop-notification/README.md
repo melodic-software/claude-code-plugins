@@ -157,7 +157,7 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 ## Telemetry (opt-in)
 
 When the consumer sets `HOOK_TELEMETRY_SINK` to an executable, the hook emits one
-[telemetry envelope](../../lib/references/hook-telemetry.md) per run.
+[telemetry envelope](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/hook-telemetry.md) per run.
 `hook: "desktop-notification"`, `hook_event: "Notification"`, and a `data` payload
 of `notification_type` plus the `channels` that fired. When it is unset, the hook is an exact no-op.
 

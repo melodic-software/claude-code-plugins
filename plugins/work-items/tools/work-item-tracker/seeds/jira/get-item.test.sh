@@ -19,10 +19,7 @@ assert_no_http_call() {
   assert_fails "$1" "no curl call" "curl invoked" test -e "$JIRA_FIX/.counter"
 }
 
-cat >"$JIRA_FIX/1.body" <<'JSON'
-{"key":"SW2-12345","fields":{"summary":"Do the thing","status":{"statusCategory":{"key":"indeterminate"}},"assignee":{"accountId":"acc-1"},"labels":["backend","urgent"],"issuetype":{"name":"Task"},"parent":{"key":"SW2-100"},"issuelinks":[{"type":{"name":"Blocks"},"inwardIssue":{"key":"SW2-9","fields":{"status":{"statusCategory":{"key":"new"}}}}},{"type":{"name":"Blocks"},"inwardIssue":{"key":"SW2-8","fields":{"status":{"statusCategory":{"key":"done"}}}}}]}}
-JSON
-printf '200' >"$JIRA_FIX/1.status"
+jira_respond 1 '{"key":"SW2-12345","fields":{"summary":"Do the thing","status":{"statusCategory":{"key":"indeterminate"}},"assignee":{"accountId":"acc-1"},"labels":["backend","urgent"],"issuetype":{"name":"Task"},"parent":{"key":"SW2-100"},"issuelinks":[{"type":{"name":"Blocks"},"inwardIssue":{"key":"SW2-9","fields":{"status":{"statusCategory":{"key":"new"}}}}},{"type":{"name":"Blocks"},"inwardIssue":{"key":"SW2-8","fields":{"status":{"statusCategory":{"key":"done"}}}}}]}}'
 
 jira_run "$S" "jira:test.atlassian.net/SW2#12345"
 assert_eq "get-item happy path exit 0" "0" "$RC"
@@ -42,15 +39,14 @@ assert_eq "no resolutions key → won't-do count 0" "0" "$(jq -r '.blocked_by_wo
 
 jira_write_binding '["SW2"]' '{"resolutions":{"completed":["10000"],"wont_do":["10001"]}}'
 with_lookup() {
-  printf '%s' "$1" >"$JIRA_FIX/2.body"
-  printf '%s' "$2" >"$JIRA_FIX/2.status"
+  jira_respond 2 "$1" "$2"
   jira_run "$S" "jira:test.atlassian.net/SW2#12345"
 }
 with_lookup '{"issues":[{"key":"SW2-8","fields":{"resolution":{"id":"10000","name":"Done"}}}]}' 200
 assert_eq "completed id → exit 0" "0" "$RC"
 assert_eq "completed id → the done blocker is resolved" "1" "$(jq -r '.blocked_by_count' <<<"$OUT")"
 assert_eq "completed id → won't-do count 0" "0" "$(jq -r '.blocked_by_wont_do_count' <<<"$OUT")"
-lookup="$(awk '/^--data$/{getline; print; exit}' "$JIRA_FIX/2.args")"
+lookup="$(jira_sent_data 2)"
 assert_eq "resolution lookup JQL names only the done blocker" 'key in ("SW2-8")' "$(jq -r '.jql' <<<"$lookup")"
 assert_eq "resolution lookup asks for the resolution field" '["resolution"]' "$(jq -c '.fields' <<<"$lookup")"
 
@@ -91,28 +87,20 @@ for bad in 'null' '"10001"' '["10001"]' '{"wont_do":["10001"]}' '{"completed":["
 done
 
 jira_write_binding '["SW2"]' '{"resolutions":{"completed":["10000"],"wont_do":["10001"]}}'
-cat >"$JIRA_FIX/1.body" <<'JSON'
-{"key":"SW2-12346","fields":{"summary":"Cross-project","status":{"statusCategory":{"key":"new"}},"assignee":null,"labels":[],"issuetype":{"name":"Task"},"parent":null,"issuelinks":[{"type":{"name":"Blocks"},"inwardIssue":{"key":"OTHER-3","fields":{"status":{"statusCategory":{"key":"done"}}}}}]}}
-JSON
+jira_respond 1 '{"key":"SW2-12346","fields":{"summary":"Cross-project","status":{"statusCategory":{"key":"new"}},"assignee":null,"labels":[],"issuetype":{"name":"Task"},"parent":null,"issuelinks":[{"type":{"name":"Blocks"},"inwardIssue":{"key":"OTHER-3","fields":{"status":{"statusCategory":{"key":"done"}}}}}]}}'
 jira_run "$S" "jira:test.atlassian.net/SW2#12346"
 assert_eq "out-of-scope done blocker makes no lookup" "1" "$(cat "$JIRA_FIX/.counter")"
 assert_eq "out-of-scope done blocker is resolved" "0" "$(jq -r '.blocked_by_count' <<<"$OUT")"
 rm -f "$JIRA_FIX/2.body" "$JIRA_FIX/2.status"
 jira_write_binding '["SW2"]'
 
-cat >"$JIRA_FIX/1.body" <<'JSON'
-{"key":"SW2-7","fields":{"summary":"Shipped","status":{"statusCategory":{"key":"done"}},"assignee":null,"labels":[],"issuetype":{"name":"Bug"},"parent":null,"issuelinks":[]}}
-JSON
-printf '200' >"$JIRA_FIX/1.status"
+jira_respond 1 '{"key":"SW2-7","fields":{"summary":"Shipped","status":{"statusCategory":{"key":"done"}},"assignee":null,"labels":[],"issuetype":{"name":"Bug"},"parent":null,"issuelinks":[]}}'
 jira_run "$S" "jira:test.atlassian.net/SW2#7"
 assert_eq "done-category → closed" "closed" "$(jq -r '.state' <<<"$OUT")"
 assert_eq "no assignee → empty array" "0" "$(jq -r '.assignees | length' <<<"$OUT")"
 assert_eq "no parent → null" "null" "$(jq -r '.parent_id' <<<"$OUT")"
 
-cat >"$JIRA_FIX/1.body" <<'JSON'
-{"key":"SW2-6","fields":{"summary":"Restricted","status":{"statusCategory":{"key":"new"}},"assignee":{"accountId":null},"labels":[],"issuetype":{"name":"Task"},"parent":null,"issuelinks":[]}}
-JSON
-printf '200' >"$JIRA_FIX/1.status"
+jira_respond 1 '{"key":"SW2-6","fields":{"summary":"Restricted","status":{"statusCategory":{"key":"new"}},"assignee":{"accountId":null},"labels":[],"issuetype":{"name":"Task"},"parent":null,"issuelinks":[]}}'
 jira_run "$S" "jira:test.atlassian.net/SW2#6"
 assert_eq "assignee with null accountId → empty array" "0" "$(jq -r '.assignees | length' <<<"$OUT")"
 
@@ -127,18 +115,15 @@ jira_run "$S" "jira:test.atlassian.net/OTHER#1"
 assert_eq "out-of-scope project id → usage (2)" "2" "$RC"
 assert_no_http_call "out-of-scope id made no HTTP call"
 
-printf '404' >"$JIRA_FIX/1.status"
-printf '{"errorMessages":["Issue does not exist"]}' >"$JIRA_FIX/1.body"
+jira_respond 1 '{"errorMessages":["Issue does not exist"]}' 404
 jira_run "$S" "jira:test.atlassian.net/SW2#999"
 assert_eq "404 → not-found (5)" "5" "$RC"
 
-printf '200' >"$JIRA_FIX/1.status"
-printf '{"errorMessages":["boom"]}' >"$JIRA_FIX/1.body"
+jira_respond 1 '{"errorMessages":["boom"]}'
 jira_run "$S" "jira:test.atlassian.net/SW2#5"
 assert_eq "2xx without issue key → unavailable (8)" "8" "$RC"
 
-printf '200' >"$JIRA_FIX/1.status"
-printf '{"key":"NOT A JIRA KEY","fields":{"summary":"x","status":{"statusCategory":{"key":"new"}},"assignee":null,"labels":[],"issuetype":{"name":"Task"},"parent":null,"issuelinks":[]}}' >"$JIRA_FIX/1.body"
+jira_respond 1 '{"key":"NOT A JIRA KEY","fields":{"summary":"x","status":{"statusCategory":{"key":"new"}},"assignee":null,"labels":[],"issuetype":{"name":"Task"},"parent":null,"issuelinks":[]}}'
 jira_run "$S" "jira:test.atlassian.net/SW2#5"
 assert_eq "un-normalizable issue key → unavailable (8)" "8" "$RC"
 

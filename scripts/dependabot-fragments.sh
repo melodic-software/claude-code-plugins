@@ -32,14 +32,15 @@ listed_at() {
 }
 
 # magic-id: allow GitHub platform dependabot[bot] noreply author email (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
-if ! commits="$(git rev-list --first-parent --author='^dependabot\[bot\] <49699333+dependabot\[bot\]@users\.noreply\.github\.com>$' "$ref" -- plugins/)"; then
+if ! commits="$(git rev-list --no-commit-header --format='%H %s' --first-parent --author='^dependabot\[bot\] <49699333+dependabot\[bot\]@users\.noreply\.github\.com>$' "$ref" -- plugins/)"; then
   echo "$self: git rev-list on $ref failed." >&2
   exit 2
 fi
 written=() invalid=0
-while IFS= read -r sha; do
-  [[ -n "$sha" ]] || continue
-  subject="$(git log -1 --format=%s "$sha")" || exit 2
+while IFS= read -r commit; do
+  [[ -n "$commit" ]] || continue
+  sha="${commit%% *}"
+  subject="${commit#* }"
   if [[ ! "$subject" =~ ^(.*)\ \(#([0-9]+)\)$ ]]; then
     echo "$self: skipped ${sha:0:8}: its subject names no pull request: $subject" >&2
     continue

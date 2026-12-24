@@ -282,5 +282,24 @@ RT_IDS="demo"
 rt__record_note "$AUTO_ECO"
 expect "rt__record_note detects automation.json#conventions.ecosystems" "the demo record is not run by hooks; /toolchain:lint and /toolchain:check run it" "$RT__NOTE"
 
+UNASM="$WORK/unassembled-repo"
+mkdir -p "$UNASM/plugins/demo/lib/git-hooks" "$UNASM/plugins/demo/reference" "$UNASM/docs/contracts/ecosystem-resolution" "$UNASM/lib/git-hooks" "$UNASM/scripts"
+cp "$RT" "$UNASM/plugins/demo/lib/git-hooks/resolve-tool.sh"
+cp "$RT" "$UNASM/lib/git-hooks/resolve-tool.sh"
+printf 'docs/contracts/ecosystem-resolution/ecosystem-org-record.sh plugins/demo/reference/ecosystem-org-record.sh\n' >"$UNASM/scripts/plugin-bundles.txt"
+cp "$HERE/../../docs/contracts/ecosystem-resolution/ecosystem-org-record.sh" "$UNASM/docs/contracts/ecosystem-resolution/ecosystem-org-record.sh"
+printf 'other doc\n' >"$UNASM/plugins/demo/reference/notes.md"
+expect "unassembled plugin with existing reference/ dir falls back to repo-root ecosystem-org-record.sh" "0" \
+  "$(
+    bash -c '. "$1" && declare -F read_work_tree_org_name >/dev/null' _ "$UNASM/plugins/demo/lib/git-hooks/resolve-tool.sh"
+    printf '%s' "$?"
+  )"
+ISOLATED="$WORK/installed-no-repo/lib/git-hooks"
+mkdir -p "$ISOLATED"
+cp "$RT" "$ISOLATED/resolve-tool.sh"
+iso_err="$(bash -c '. "$1"' _ "$ISOLATED/resolve-tool.sh" 2>&1)"
+expect "missing ecosystem-org-record.sh outside a plugin repo fails with a reinstall hint" "1|1" \
+  "$?|$(grep -c 'reinstall or reassemble the plugin' <<<"$iso_err")"
+
 echo "resolve-tool: $PASS passed, $FAIL failed"
 ((FAIL == 0))

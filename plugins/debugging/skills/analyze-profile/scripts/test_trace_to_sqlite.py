@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import base64
 import contextlib
 import gzip
@@ -72,18 +74,25 @@ class TempDirCase(unittest.TestCase):
         path.write_text(json.dumps(data), encoding="utf-8")
         return path
 
-    def assert_refused(self, result, out):
+    def load(self, src: Path, *options: str, cwd: Path | None = None) -> Path:
+        out = self.tmp / f"{src.name}.db"
+        result = run("--in", src, "--out", out, *options, cwd=cwd)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return out
+
+    def refuse(self, src: Path, *options: str):
+        out = self.tmp / f"{src.name}.db"
+        result = run("--in", src, "--out", out, *options)
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertEqual(result.stdout, "")
         self.assertFalse(out.exists())
         self.assertFalse(Path(str(out) + ".partial").exists())
+        return result
 
 
 class LoadsEachFormat(TempDirCase):
     def test_lookup_indexes_are_in_every_output(self):
-        out = self.tmp / "cpu.db"
-        result = run("--in", CPUPROFILE, "--out", out)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        out = self.load(CPUPROFILE)
         rows = query(
             out,
             "SELECT name, tbl_name FROM sqlite_master "
@@ -92,9 +101,7 @@ class LoadsEachFormat(TempDirCase):
         self.assertEqual(rows, [("edges_to", "edges"), ("samples_frame", "samples")])
 
     def test_cpuprofile_tables(self):
-        out = self.tmp / "cpu.db"
-        result = run("--in", CPUPROFILE, "--out", out)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        out = self.load(CPUPROFILE)
         self.assertEqual(count(out, "frames"), 5)
         self.assertEqual(count(out, "samples"), 7)
         self.assertEqual(count(out, "nodes"), 0)
@@ -114,9 +121,7 @@ class LoadsEachFormat(TempDirCase):
         )
 
     def test_chrome_trace_tables(self):
-        out = self.tmp / "trace.db"
-        result = run("--in", TRACE, "--out", out, "--format", "chrome-trace")
-        self.assertEqual(result.returncode, 0, result.stderr)
+        out = self.load(TRACE, "--format", "chrome-trace")
         self.assertEqual(count(out, "events"), 5)
         self.assertEqual(count(out, "frames"), 3)
         self.assertEqual(count(out, "samples"), 4)
@@ -130,9 +135,7 @@ class LoadsEachFormat(TempDirCase):
         )
 
     def test_heapsnapshot_tables(self):
-        out = self.tmp / "heap.db"
-        result = run("--in", HEAP, "--out", out, "--format", "heapsnapshot")
-        self.assertEqual(result.returncode, 0, result.stderr)
+        out = self.load(HEAP, "--format", "heapsnapshot")
         self.assertEqual(count(out, "nodes"), 5)
         self.assertEqual(count(out, "edges"), 4)
         self.assertEqual(
@@ -177,9 +180,7 @@ class DetectsFormat(TempDirCase):
             "events.json",
             [{"name": "RunTask", "ph": "X", "ts": 1, "dur": 2, "pid": 1, "tid": 1}],
         )
-        out = self.tmp / "events.db"
-        result = run("--in", path, "--out", out)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        out = self.load(path)
         self.assertEqual(count(out, "events"), 1)
 
 
@@ -187,21 +188,16 @@ class RefusesBadInput(TempDirCase):
     def test_malformed_json(self):
         path = self.tmp / "broken.cpuprofile"
         path.write_text('{"nodes": [', encoding="utf-8")
-        out = self.tmp / "broken.db"
-        self.assert_refused(run("--in", path, "--out", out), out)
+        self.refuse(path)
 
     def test_shape_that_does_not_match_the_named_format(self):
-        out = self.tmp / "wrong.db"
-        self.assert_refused(
-            run("--in", CPUPROFILE, "--out", out, "--format", "heapsnapshot"), out
-        )
+        self.refuse(CPUPROFILE, "--format", "heapsnapshot")
 
     def test_heap_edge_pointing_outside_the_node_array(self):
         data = heap_data()
         data["edges"][-1] = 700
         path = self.write_json("bad-edge.heapsnapshot", data)
-        out = self.tmp / "bad-edge.db"
-        self.assert_refused(run("--in", path, "--out", out), out)
+        self.refuse(path)
 
     def test_heap_negative_type_or_name_index(self):
         for label, array, at in (
@@ -214,26 +210,20 @@ class RefusesBadInput(TempDirCase):
                 data = heap_data()
                 data[array][at] = -1
                 path = self.write_json(f"neg-{at}-{array}.heapsnapshot", data)
-                out = self.tmp / f"neg-{at}-{array}.db"
-                self.assert_refused(run("--in", path, "--out", out), out)
+                self.refuse(path)
 
     def test_heap_edges_beyond_the_edge_counts(self):
         data = heap_data()
         data["edges"] += [2, 5, 7]
         path = self.write_json("extra-edge.heapsnapshot", data)
-        out = self.tmp / "extra-edge.db"
-        self.assert_refused(run("--in", path, "--out", out), out)
+        self.refuse(path)
 
     def test_unknown_format(self):
         path = self.write_json("other.json", {"rows": [1, 2, 3]})
-        out = self.tmp / "other.db"
-        self.assert_refused(run("--in", path, "--out", out), out)
+        self.refuse(path)
 
     def test_unknown_format_name(self):
-        out = self.tmp / "pprof.db"
-        self.assert_refused(
-            run("--in", CPUPROFILE, "--out", out, "--format", "pprof"), out
-        )
+        self.refuse(CPUPROFILE, "--format", "pprof")
 
     def test_existing_out_is_not_overwritten(self):
         out = self.tmp / "keep.db"
@@ -244,10 +234,7 @@ class RefusesBadInput(TempDirCase):
         self.assertEqual(out.read_bytes(), b"earlier result")
 
     def test_missing_input(self):
-        out = self.tmp / "none.db"
-        self.assert_refused(
-            run("--in", self.tmp / "absent.cpuprofile", "--out", out), out
-        )
+        self.refuse(self.tmp / "absent.cpuprofile")
 
     def test_missing_arguments(self):
         result = run("--in", CPUPROFILE)
@@ -271,9 +258,7 @@ class TreatsContentAsData(TempDirCase):
         data = json.loads(CPUPROFILE.read_text(encoding="utf-8"))
         data["nodes"][4]["callFrame"]["functionName"] = hostile
         path = self.write_json("hostile.cpuprofile", data)
-        out = self.tmp / "hostile.db"
-        result = run("--in", path, "--out", out, cwd=self.tmp)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        out = self.load(path, cwd=self.tmp)
         self.assertEqual(
             query(out, "SELECT name FROM frames WHERE id = 5"), [(hostile,)]
         )
@@ -289,9 +274,7 @@ class TreatsContentAsData(TempDirCase):
         data["strings"][5] = aws_key
         data["strings"][6] = bearer
         path = self.write_json("secrets.heapsnapshot", data)
-        out = self.tmp / "secrets.db"
-        result = run("--in", path, "--out", out)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        out = self.load(path)
         self.assertEqual(
             query(out, "SELECT name FROM nodes WHERE idx = 4"), [("<REDACTED>",)]
         )
@@ -344,9 +327,7 @@ class RedactsEveryStringField(TempDirCase):
                 ]
             },
         )
-        out = self.tmp / "stateless.db"
-        result = run("--in", path, "--out", out)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        out = self.load(path)
         self.assertNotIn("FAKE-not_a_token", dump(out))
         self.assertIn("<REDACTED>", dump(out))
 
@@ -367,9 +348,7 @@ class RedactsEveryStringField(TempDirCase):
                 ]
             },
         )
-        out = self.tmp / "rs256.db"
-        result = run("--in", path, "--out", out)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        out = self.load(path)
         text = dump(out)
         for fragment in (
             FAKE_PAYLOAD,
@@ -385,9 +364,7 @@ class RedactsEveryStringField(TempDirCase):
             "tokens.json",
             {"traceEvents": [{"name": "RunTask", "ph": GITHUB_TOKEN, "pid": AWS_KEY}]},
         )
-        out = self.tmp / "tokens.db"
-        result = run("--in", path, "--out", out)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        out = self.load(path)
         self.assertEqual(
             query(out, "SELECT ph, pid FROM events"), [("<REDACTED>", "<REDACTED>")]
         )
@@ -399,9 +376,7 @@ class RedactsEveryStringField(TempDirCase):
         path = self.write_json(
             "bearer.json", {"traceEvents": [{"name": "RunTask", "args": args}]}
         )
-        out = self.tmp / "bearer.db"
-        result = run("--in", path, "--out", out)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        out = self.load(path)
         self.assertNotIn("secretpart", dump(out))
 
     def test_heap_node_type_and_element_edge_name(self):
@@ -409,9 +384,7 @@ class RedactsEveryStringField(TempDirCase):
         data["snapshot"]["meta"]["node_types"][0][9] = GITHUB_TOKEN
         data["edges"][1] = AWS_KEY
         path = self.write_json("tokens.heapsnapshot", data)
-        out = self.tmp / "tokens-heap.db"
-        result = run("--in", path, "--out", out)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        out = self.load(path)
         self.assertEqual(
             query(out, "SELECT type FROM nodes WHERE idx IN (0, 1)"),
             [("<REDACTED>",), ("<REDACTED>",)],
@@ -426,9 +399,7 @@ class RedactsEveryStringField(TempDirCase):
 
 class RefusesCleanly(TempDirCase):
     def assert_one_line_refusal(self, path):
-        out = self.tmp / (path.name + ".db")
-        result = run("--in", path, "--out", out)
-        self.assert_refused(result, out)
+        result = self.refuse(path)
         self.assertNotIn("Traceback", result.stderr)
         self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
 
@@ -573,10 +544,7 @@ class FormatPageQueries(TempDirCase):
                 ),
             ],
         )
-        out = self.tmp / "two.db"
-        result = run("--in", trace, "--out", out)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        return out
+        return self.load(trace)
 
     def test_caller_path_stays_inside_one_profile(self):
         db = self.two_profile_db()
@@ -616,9 +584,7 @@ class SamplesOnTheTraceClock(TempDirCase):
                 ),
             ],
         )
-        db = self.tmp / "clock.db"
-        result = run("--in", trace, "--out", db)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        db = self.load(trace)
         self.assertEqual(
             query(db, "SELECT ts FROM samples ORDER BY seq"),
             [(1100,), (1200,), (1300,), (1400,)],
@@ -636,17 +602,14 @@ class SamplesOnTheTraceClock(TempDirCase):
                 chunk(8, "0x1", [node(1, "(root)")], [1], [100]),
             ],
         )
-        db = self.tmp / "nostart.db"
-        result = run("--in", trace, "--out", db)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        db = self.load(trace)
         self.assertEqual(
             query(db, "SELECT profile, ts FROM samples ORDER BY profile, seq"),
             [("7:0x1", None), ("7:0x1", None), ("8:0x1", None)],
         )
 
     def test_cpuprofile_samples_start_at_its_start_time(self):
-        db = self.tmp / "cpu.db"
-        self.assertEqual(run("--in", CPUPROFILE, "--out", db).returncode, 0)
+        db = self.load(CPUPROFILE)
         self.assertEqual(
             query(db, "SELECT ts FROM samples WHERE seq IN (0, 6) ORDER BY seq"),
             [(1001000,), (1007000,)],

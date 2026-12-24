@@ -2,6 +2,13 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    CommentStyle = tuple[str | None, frozenset[int], dict[int, str]] | None
+    RawHunk = tuple[re.Match[str], list[str], list[str]]
 
 NO_RUN_SECTIONS = frozenset(["next", "related", "see also"])
 ROUTING_HEADINGS = frozenset(
@@ -73,7 +80,7 @@ MEANING_FLIP_WORDS = frozenset(
 )
 
 
-def flips_meaning(word):
+def flips_meaning(word: str) -> bool:
     token = word.replace("\u2019", "'").strip(".,;:!?()\"'`*_").lower()
     return token in MEANING_FLIP_WORDS or token.endswith("n't")
 
@@ -99,7 +106,9 @@ def _routing_free_text(text, plugins=frozenset()):
     return SKILL_REF_RE.sub(form, " ".join(kept))
 
 
-def is_routing_only_change(old, new, plugins=frozenset()):
+def is_routing_only_change(
+    old: str, new: str, plugins: frozenset[str] = frozenset()
+) -> bool:
     return _routing_free_text(old, plugins) == _routing_free_text(new, plugins)
 
 
@@ -147,7 +156,7 @@ def _open_block_closer(
     return next((q for q in quotes if line.count(q) % 2), None)
 
 
-def _string_block_lines(ext, text):
+def string_block_lines(ext: str, text: str) -> frozenset[int] | None:
     inside = set()
     closer: str | int | None = None
     quote = None
@@ -208,7 +217,7 @@ def _advance_shell_stack(
     return 1
 
 
-def shell_comment_start(line):
+def shell_comment_start(line: str) -> int | None:
     stack: list[str] = []
     blank = False
     index = 0
@@ -226,7 +235,7 @@ def shell_comment_start(line):
     return None
 
 
-def yaml_comment_scan(line):
+def yaml_comment_scan(line: str) -> tuple[int | None, bool]:
     quote, start_ok, index = None, True, 0
     while index < len(line):
         char = line[index]
@@ -291,7 +300,12 @@ def _trailing_comments(path, text, inside, parse):
     return found
 
 
-def comment_style(path, text="", hidden=False, parse=None):
+def comment_style(
+    path: str,
+    text: str = "",
+    hidden: bool = False,
+    parse: Callable[[str], Any] | None = None,
+) -> CommentStyle:
     ext = Path(path).suffix.lower()
     kind = (
         "hash"
@@ -306,7 +320,7 @@ def comment_style(path, text="", hidden=False, parse=None):
         ext == ".go" and 'import "C"' in text
     ):
         return None
-    inside = _string_block_lines(ext, text) if kind else None
+    inside = string_block_lines(ext, text) if kind else None
     if inside is None:
         return None
     return kind, inside, _trailing_comments(path, text, inside, parse)
@@ -355,7 +369,9 @@ def _comment_line_mask(lines, style):
     ]
 
 
-def _hunk_is_no_run(old_lines, new_lines, style, old_start=1):
+def hunk_is_no_run(
+    old_lines: list[str], new_lines: list[str], style: CommentStyle, old_start: int = 1
+) -> bool:
     if style is None:
         return False
     kind, inside, trailing = style
@@ -378,7 +394,7 @@ def _hunk_is_no_run(old_lines, new_lines, style, old_start=1):
     )
 
 
-def _raw_hunks(diff_text):
+def raw_hunks(diff_text: str) -> list[RawHunk] | None:
     hunks = []
     for line in diff_text.splitlines():
         if line.startswith("Binary files "):
@@ -400,7 +416,7 @@ def _heading_name(line):
     return match.group(1), match.group(2).rstrip(":").strip().lower()
 
 
-def _is_routing_heading_rename(old_lines, new_lines):
+def is_routing_heading_rename(old_lines: list[str], new_lines: list[str]) -> bool:
     if not old_lines or len(old_lines) != len(new_lines):
         return False
     for old, new in zip(old_lines, new_lines, strict=True):
@@ -416,7 +432,7 @@ def _is_routing_heading_rename(old_lines, new_lines):
     return True
 
 
-def _no_run_section_lines(text):
+def no_run_section_lines(text: str) -> tuple[tuple[int, int], ...]:
     lines = text.splitlines()
     ranges = []
     for index, line in enumerate(lines):

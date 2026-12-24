@@ -169,18 +169,17 @@ def _csharp_visible(member: str, enclosing: tuple[str, ...]) -> bool:
 
 def _go(file: DocFile) -> list[Block]:
     blocks: list[Block] = []
-    runs = {run[0]: run for run in file.run_of.values()}
     package, _ = _go_package_doc("\n".join(file.source), file)
     enclosing = _EnclosingLines(file.source)
-    for start in sorted(runs):
-        run = runs[start]
+    for run in file.runs():
+        start = run[0]
         if file.lines[start].code or run[-1] >= len(file.source):
             continue
         member = file.source[run[-1]]
         owner = _go_owner(member, enclosing, start)
         why = reason_in_test_code(file.path) or _go_internal_reason(file.path)
         if GO_PACKAGE.match(member):
-            why = why or _go_kept_package_doc(file)
+            why = why or _go_kept_package_doc(file, package)
         elif owner is None:
             continue
         elif package == "main":
@@ -231,9 +230,8 @@ def _go_owner(member: str, enclosing: _EnclosingLines, start: int) -> str | None
     return line if GO_GROUP.match(line) else None
 
 
-def _go_kept_package_doc(file: DocFile) -> str:
+def _go_kept_package_doc(file: DocFile, package: str) -> str:
     own = Path(file.path).name
-    package, _ = _go_package_doc("\n".join(file.source), file)
     holders = {own}
     for folder in folders(file)[:1]:
         for other in folder.glob("*.go"):

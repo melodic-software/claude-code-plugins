@@ -148,3 +148,14 @@ def write_sharded_baseline[K, V](
             existing.unlink()
 
     return len(grouped)
+
+
+def display_path(path: Path, root: Path) -> str:
+    return path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path)
+
+
+def format_write_summary(
+    gate: str, verb: str, row_count: int, shard_count: int | None, baseline_path: Path
+) -> str:
+    shards = "" if shard_count is None else f"across {shard_count} plugin file(s) "
+    return f"{gate}: {verb} {row_count} row(s) {shards}in {baseline_path}"
