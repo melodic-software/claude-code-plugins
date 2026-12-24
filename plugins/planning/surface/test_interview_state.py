@@ -22,7 +22,7 @@ print(*sorted(found))
 
 
 def server_modules_loaded_by(module: str) -> str:
-    p = subprocess.run(  # noqa: S603
+    p = subprocess.run(
         [sys.executable, "-c", LOADED, str(HERE), module],
         capture_output=True,
         text=True,
