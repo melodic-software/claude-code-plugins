@@ -63,8 +63,7 @@ workflows:
     '.github/workflows/on-pull-request-merge.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'melodic-software/ci-workflows@main'
-    '.github/workflows/on-pull-request-review.yml':
-        - 'melodic-software/ci-workflows@main'
+    '.github/workflows/on-pull-request-review.yml': []
     '.github/workflows/on-pull-request-unblock.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'melodic-software/ci-workflows@main'
@@ -176,7 +175,7 @@ dependencies:
         repo_id: 846733598
     'melodic-software/ci-workflows@main':
         ref: 'main'
-        commit: 'sha1-a599432e6398e8fcf0f07cbf83fdb9581e6f81ea'
+        commit: 'sha1-52bfa296fee8da391dd56eefc465bc5cbd65f173'
         owner_id: 58273638
         repo_id: 1277198087
         uses:
