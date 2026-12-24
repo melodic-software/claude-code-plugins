@@ -346,11 +346,13 @@ emit_dependabot_result() {
 # shellcheck disable=SC2310 # false-positive: the non-zero return IS the handled case
 maybe_rerun_ci_status() {
   local target_repo="$1" target_run_id="$2" target_attempt="$3"
-  local prc_jobs prc_jobs_rc job_class rerun_rc
+  local prc_jobs prc_jobs_rc judged_draft job_class rerun_rc
   [[ "$target_run_id" =~ ^[1-9][0-9]*$ ]] || return 1
   prc_jobs_rc=0
   prc_jobs="$(gh api "repos/$target_repo/actions/runs/$target_run_id/attempts/$target_attempt/jobs?per_page=100" 2>/dev/null)" || prc_jobs_rc=$?
   [[ "$prc_jobs_rc" -eq 0 && -n "$prc_jobs" ]] || prc_jobs='{}'
+  judged_draft="$(jq -r -f "${BASH_SOURCE[0]%/*}/judged-draft.jq" <<<"$prc_jobs" 2>/dev/null)" || judged_draft="false"
+  [[ "$judged_draft" != "true" ]] || return 1
   job_class="$(jq -r '
     (.total_count // 999) as $total
     | (.jobs // []) as $jobs
