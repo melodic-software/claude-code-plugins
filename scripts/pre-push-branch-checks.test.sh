@@ -171,6 +171,7 @@ unfetched_base_case() {
 snapshot f prepush || {
   fail "the snapshot fixture of HEAD could not be built"
   test_harness::report
+  exit 1
 }
 
 README="$(cd "$f" && git ls-files 'plugins/*/README.md' | first_plugin)"

@@ -311,10 +311,15 @@ fi
 
 rm -f "$probe_dir"/overlap.* "$probe_dir"/running.*
 PLUGIN_TEST_SERIAL_LIST="$serial_list" run_runner 0 "--jobs 1 still honors the allowlist" --root "$r"
+overlapped=""
 for name in p1 p2 p3 s1 s2; do
-  [[ -s "$probe_dir/overlap.$name.test.sh" ]] && fail "suite $name overlapped under --jobs 1"
+  [[ -s "$probe_dir/overlap.$name.test.sh" ]] && overlapped+=" $name"
 done
-ok "no suite overlaps under --jobs 1"
+if [[ -z "$overlapped" ]]; then
+  ok "no suite overlaps under --jobs 1"
+else
+  fail "suites overlapped under --jobs 1:$overlapped"
+fi
 
 PLUGIN_TEST_JOBS=2 PLUGIN_TEST_SERIAL_LIST="$serial_list" run_runner 0 "PLUGIN_TEST_JOBS sets the default job count" --root "$r"
 assert_output_has "the environment default is reported" "3 across up to 2 job(s)"
@@ -813,7 +818,10 @@ while read -r line secs _ || [[ -n "$line" ]]; do
     fail "suite-budget-exceptions.txt row is not an existing suite and a ceiling: $line $secs"
     stale=1
   fi
-done <"$ROOT/scripts/suite-budget-exceptions.txt"
+done <"$ROOT/scripts/suite-budget-exceptions.txt" || {
+  fail "suite-budget-exceptions.txt could not be read"
+  stale=1
+}
 ((stale)) || ok "every suite-budget-exceptions.txt row names an existing suite and a ceiling"
 for shipped_list in "$ROOT/scripts/run-plugin-tests-serial.txt" "$ROOT/scripts/run-plugin-tests-advisory.txt"; do
   stale=0
@@ -826,7 +834,10 @@ for shipped_list in "$ROOT/scripts/run-plugin-tests-serial.txt" "$ROOT/scripts/r
       fail "${shipped_list##*/} names a suite that does not exist: $line"
       stale=1
     fi
-  done <"$shipped_list"
+  done <"$shipped_list" || {
+    fail "${shipped_list##*/} could not be read"
+    stale=1
+  }
   ((stale)) || ok "every ${shipped_list##*/} entry names an existing suite"
 done
 
