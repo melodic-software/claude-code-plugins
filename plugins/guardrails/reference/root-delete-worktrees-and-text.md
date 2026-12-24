@@ -12,9 +12,12 @@ holds:
   in the repository's registry.
 - The worktree is not locked.
 - `git status` reports no modified, staged or untracked file at the path. Files that git ignores do
-  not count. No file there is marked `assume-unchanged` or `skip-worktree`.
+  not count. No file there is marked `assume-unchanged` or `skip-worktree`. Letter case is ignored,
+  because Windows and macOS ignore it. A path with a non-ASCII character or a Windows short name
+  (`NODE_M~1`) stays refused.
 - The path is not in a repository of its own inside the worktree, and HOME is not in the worktree.
-- The command holds nothing but `cd` and `rm`, so nothing in it can write to the folder.
+- The command holds nothing but `cd` and `rm`, and redirects only to `/dev/null` or a descriptor, so
+  nothing in it can write to the folder.
 
 Everything else stays refused, and so does the delete when a git query fails or runs out of time.
 The check costs two git processes and a second parse, only for a path that was refused before. Not
@@ -36,6 +39,6 @@ way to start a shell or evaluate code:
 - **Node:** every `require` and `import` names a module such as `fs` or `path`, and no name such as
   `child_process`, `eval`, `Function` or `constructor` and no computed member access occurs.
 
-When the guard cannot tell, it refuses as before. Text that Bash can parse is always judged, so
+When the guard cannot tell, or after 32 such texts that name a delete command, it refuses as before. Text that Bash can parse is always judged, so
 `` `rm -rf /` `` in such a program is refused. Perl and Ruby run backticks themselves, so nothing
 changes there.

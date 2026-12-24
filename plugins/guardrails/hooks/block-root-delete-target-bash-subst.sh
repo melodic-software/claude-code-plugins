@@ -152,7 +152,7 @@ rdt_scan_body() {
   rdt_names_deleter "${b,,}" || return 0
   if [[ "${rdt_span_gate:-}" == word ]]; then
     rdt_span_prose "$b" && return 0
-    if [[ "${2:-}" == tick ]] && hook::_c_locale rdt_prog_inert; then
+    if [[ "${2:-}" == tick ]] && ((++RDT_SPANS <= RDT_MAX_SPANS)) && hook::_c_locale rdt_prog_inert; then
       local HOOK_BPS_MEMO=1
       rdt_span_unparsable "$b" && return 0
     fi
@@ -194,6 +194,8 @@ rdt_span_unparsable() {
 }
 
 RDT_MAX_SPAN_LINES=16
+RDT_MAX_SPANS=32
+RDT_SPANS=0
 RDT_PY_MODS='(os|os\.path|sys|re|json|pathlib|textwrap|string|datetime|time|math|collections|itertools|functools|shutil|tempfile|glob|fnmatch|csv|io|difflib|hashlib|copy|enum|random|statistics|decimal|fractions|html|urllib\.parse|base64|struct|unicodedata|tomllib|argparse|pprint)'
 RDT_PY_REACH='(^|[^A-Za-z0-9_])_*(system|popen|exec|eval|compile|spawn|posix_spawn|fork|startfile|breakpoint|getattr|setattr|globals|locals|vars|modules|builtins|importlib|inspect|ctypes|subprocess|pty|asyncio|FunctionType|Formatter|getframe|current_frames|[a-z]+_frame|f_builtins|f_globals|f_locals)[A-Za-z0-9_]*'
 RDT_JS_MODS='(node:)?(fs|fs/promises|path|os|util|url|assert|crypto|querystring|buffer|zlib)'
@@ -221,9 +223,9 @@ rdt_prog_inert() {
     for q in __name__ __main__ __file__ 're.compile('; do t="${t//"$q"/ }"; done
     [[ "$t" != *__* && ! "$t" =~ $RDT_PY_REACH ]] || return 1
   else
-    for q in stdout stderr stdin argv env exit exitCode cwd platform; do t="${t//process.$q/ }"; done
+    for q in stdout stderr stdin argv env exit exitCode cwd platform; do t="${t//process.$q/x }"; done
     m="(require[[:space:]]*\\([[:space:]]*(\"$RDT_JS_MODS\"|'$RDT_JS_MODS')[[:space:]]*\\))|(^|[[:space:]])import[[:space:]][^\"'\`();]*from[[:space:]]*(\"$RDT_JS_MODS\"|'$RDT_JS_MODS')"
-    while [[ "$t" =~ $m ]]; do t="${t/"${BASH_REMATCH[0]}"/ }"; done
+    while [[ "$t" =~ $m ]]; do t="${t/"${BASH_REMATCH[0]}"/x }"; done
     [[ ! "$t" =~ (^|[^A-Za-z0-9_$])(require|import)([^A-Za-z0-9_$]|$) ]] || return 1
     [[ ! "$t" =~ $RDT_JS_REACH && ! "$t" =~ $RDT_JS_COMPUTED ]] || return 1
   fi

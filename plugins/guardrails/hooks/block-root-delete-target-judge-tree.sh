@@ -291,7 +291,7 @@ rdt_allowed() {
 
 # shellcheck disable=SC2034 # false-positive: RDT_WHY is read by messages.sh
 rdt_own_worktree() {
-  local t="$1" i d w="" gd="" h line rc=0
+  local t="$1" i d w="" gd="" h line spec rc=0
   [[ "$TOOL_NAME" == Bash && "$t" != *$'\n'* ]] || return 1
   for ((i = 0; i < ${#RDT_WT[@]}; i++)); do
     d="${RDT_RES[${RDT_WT[i]}]:-}"
@@ -325,11 +325,15 @@ rdt_own_worktree() {
   done
   RDT_WHY=", in another worktree of this repository, where a delete passes only in a command that holds nothing but cd and rm"
   rdt_only_cd_rm || return 1
+  RDT_WHY=", in another worktree of this repository, under a name that can stand for a different one on disk"
+  spec="${t#"$w"/}"
+  [[ "$spec" != *[![:ascii:]]* && ! "$spec" =~ ~[0-9] ]] || return 1
+  spec=":(icase,literal)$spec"
   RDT_WHY=", in another worktree of this repository, whose state git did not report"
-  rdt_worktree_git_to line "$gd" "$w" status --porcelain --untracked-files=all --ignore-submodules=none -- "${t#"$w"/}" || return 1
+  rdt_worktree_git_to line "$gd" "$w" status --porcelain --untracked-files=all --ignore-submodules=none -- "$spec" || return 1
   [[ -z "$line" ]] || rc=1
   if ((rc == 0)); then
-    rdt_worktree_git_to line "$gd" "$w" ls-files -v -- "${t#"$w"/}" || return 1
+    rdt_worktree_git_to line "$gd" "$w" ls-files -v -- "$spec" || return 1
     [[ ! $'\n'"$line" =~ $'\n'[a-zS]' ' ]] || rc=1
   fi
   ((rc == 0)) && RDT_WHY="" && return 0
@@ -341,17 +345,19 @@ rdt_own_worktree() {
 rdt_worktree_git_to() {
   local __wg_dest="$1" __wg_gd="$2" __wg_w="$3" __wg_left __wg_rc=0
   local RDT_BOUND_UNSET=(GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE
-    GIT_CEILING_DIRECTORIES GIT_DISCOVERY_ACROSS_FILESYSTEM GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS)
+    GIT_CEILING_DIRECTORIES GIT_DISCOVERY_ACROSS_FILESYSTEM GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS)
   shift 3
   rdt_remaining_to __wg_left
-  rdt_bounded_to "$__wg_dest" "$__wg_left" git --no-pager --no-optional-locks --literal-pathspecs -c core.fsmonitor=false \
+  rdt_bounded_to "$__wg_dest" "$__wg_left" git --no-pager --no-optional-locks -c core.fsmonitor=false \
     -c core.hooksPath=/dev/null -C "$__wg_w" --git-dir="$__wg_gd" --work-tree="$__wg_w" "$@" || __wg_rc=$?
   ((__wg_rc == 124)) && rdt_block "too-slow"
   return "$__wg_rc"
 }
 
 rdt_only_cd_rm() {
-  local rdt_plain=1
+  local rdt_plain=1 c="$COMMAND" re='([0-9]*>&[0-9]|(&|[0-9]*)>>?[[:space:]]*/dev/null)([[:space:];&|]|$)'
+  while [[ "$c" =~ $re ]]; do c="${c/"${BASH_REMATCH[0]}"/ }"; done
+  [[ "$c" != *">"* ]] || return 1
   [[ "$COMMAND" != *[\(\)\`]* ]] || return 1 # portability-ok: a bash case-pattern bracket of escaped operators, not a GNU grep word boundary
   hook::bash_parse_segments "$COMMAND" rdt_plain_segment
   ((rdt_plain))

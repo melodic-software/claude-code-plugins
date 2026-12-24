@@ -27,6 +27,10 @@ rdt_js 'a string that holds an unparsable span is allowed' 0 "const s = \"$rdt_s
 rdt_js 'a template literal of the same text is allowed' 0 "const s = $rdt_span;"$'\nconsole.log(s);'
 rdt_js 'the same after safe modules is allowed' 0 $'const fs = require("node:fs");\nimport path from \'path\';\n'"fs.writeFileSync(process.argv[2], \"$rdt_span\");"
 
+rdt_many=""
+for ((rdt_i = 0; rdt_i < 40; rdt_i++)); do rdt_many+="$rdt_span $rdt_i "; done
+rdt_py 'more unparsable spans than the guard reads blocks' 2 "print(\"$rdt_many\")"
+rdt_py 'a root delete after more unparsable spans than the guard reads blocks' 2 "print(\"$rdt_many\")"$'\nimport shutil\nshutil.rmtree("/")'
 rdt_py 'a span that parses as a root delete blocks' 2 'print("`rm -rf /`")'
 rdt_py 'a root delete on one line of an unparsable span blocks' 2 $'print("""`rm -rf /\nrm (x)`""")'
 rdt_py 'a root delete after an unparsable span blocks' 2 "print(\"$rdt_span \`rm -rf /\`\")"
@@ -77,6 +81,9 @@ new Function(s)();
 (() => 1).constructor(s)();
 (() => 1)["constr" + "uctor"](s)();
 const { ["constr" + "uctor"]: F } = () => 1; F(s)();
+const f = require("assert")["constr" + "uctor"](s)(); f;
+process.exit["constr" + "uctor"](s)();
+import p from "path"; p["join"]["constr" + "uctor"](s)();
 (() => 1).\u0063onstructor(s)();
 require("vm").runInThisContext(s);
 require("./tool.js")(s);

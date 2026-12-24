@@ -48,6 +48,8 @@ rdt_own 'the contents of an ignored folder allowed' 0 'rm -rf ../other/node_modu
 rdt_own 'an unchanged tracked folder allowed' 0 'rm -rf ../other/src'
 rdt_own 'a path that does not exist allowed' 0 'rm -rf ../other/nothing'
 rdt_own 'errors sent to /dev/null allowed' 0 'cd ../other && rm -rf node_modules 2>/dev/null'
+rdt_own 'all output sent to /dev/null allowed' 0 'cd ../other && rm -rf node_modules >/dev/null 2>&1'
+rdt_own 'both streams sent to /dev/null allowed' 0 'cd ../other >/dev/null; rm -rf node_modules &>/dev/null; cd ..'
 rdt_own 'an ignored folder beside changes allowed' 0 'rm -rf ../dirty/node_modules'
 rdt_own 'the main worktree from a linked one, an ignored folder allowed' 0 'rm -rf ../repo/build' "$RDT_O"
 
@@ -80,6 +82,18 @@ a brace list with one changed folder|rm -rf ../dirty/{node_modules,src}
 one clean and one changed folder|rm -rf ../dirty/node_modules ../dirty/new
 a write before the delete|echo x > ../other/node_modules/new && rm -rf ../other/node_modules
 a write after the delete|rm -rf ../other/node_modules && echo x > ../other/node_modules/new
+a bare redirect after the delete|rm -rf ../other/node_modules && > ../other/node_modules/new
+a bare redirect before the delete|> ../other/src/a; rm -rf ../other/src
+a bare append before the delete|>> ../other/src/a; rm -rf ../other/src
+a bare read-write redirect before the delete|<> ../other/src/a; rm -rf ../other/src
+a bare redirect with a descriptor|3>../other/src/a; rm -rf ../other/src
+a bare redirect inside a group|{ > ../other/src/a; }; rm -rf ../other/src
+a redirect to a name that starts with /dev/null|rm -rf ../other/src >/dev/null/../../x
+a changed folder in another letter case|rm -rf ../dirty/SRC
+an untracked folder in another letter case|rm -rf ../dirty/NEW
+a change hidden by assume-unchanged in another letter case|rm -rf ../dirty/LIB
+a Windows short name|rm -rf ../other/NODE_M~1
+a name outside ASCII|rm -rf ../other/büild
 a tool before the delete|touch ../other/node_modules/x && rm -rf ../other/node_modules
 a tool after the delete|cd ../other && rm -rf node_modules && npm install
 a substitution beside the delete|rm -rf ../other/node_modules "$(touch ../other/node_modules/x)"
