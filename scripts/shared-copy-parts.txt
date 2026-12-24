@@ -1,7 +1,1 @@
 # Files a canonical in scripts/shared-copies.txt imports or runs from its own folder: one `<canonical> <part>` per line, repo-relative. scripts/sync-shared-copies.sh writes each part beside every copy of its canonical.
-lib/setup-apply.mjs lib/setup-apply-repo.mjs
-lib/setup-apply.mjs lib/setup-apply-schema.mjs
-lib/docs-cache-notes.sh lib/docs-cache-notes.jq
-lib/hook-bash-parse.sh lib/hook-bash-bind.jq
-lib/hook-bash-parse.sh lib/hook-bash-parse.jq
-lib/hook-bash-parse.sh lib/hook-bash-parse-zsh.jq
