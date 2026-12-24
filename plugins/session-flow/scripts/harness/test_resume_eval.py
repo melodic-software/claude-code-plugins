@@ -77,6 +77,10 @@ def _base_repo(path: Path) -> Path:
     return path
 
 
+def _json_lines(path: Path) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
 def _case(name: str) -> dict[str, Any]:
     (case,) = resume_eval.load_cases(PLUGIN / "evals", [name])
     return case
@@ -1870,7 +1874,7 @@ def test_run_jobs_stops_at_the_first_limit_and_appends_each_run(tmp_path):
     errors = {1: "reader: You've hit your session limit · resets 4pm"}
     code = resume_eval.run_jobs(jobs, _job_runner(errors, ran), tmp_path, 1)
     assert code == 4 and ran == [0, 1]
-    rows = resume_eval._read_rows(tmp_path / "graded.jsonl")
+    rows = _json_lines(tmp_path / "graded.jsonl")
     assert [r["index"] for r in rows] == [0, 1]
 
 
@@ -3152,7 +3156,12 @@ def _graded_file(path, rows):
     return path
 
 
-def _report(tmp_path, capsys, graded, *extra):
+def _report(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    graded: list[Path],
+    *extra: str,
+) -> tuple[int, str]:
     args = ["report", "--out", str(tmp_path / "rep")]
     for path in graded:
         args += ["--graded", str(path)]
@@ -3440,7 +3449,12 @@ def _nondelivery_rows(arm, undelivered, whole):
     return rows
 
 
-def _pair_report(tmp_path, capsys, after, *extra):
+def _pair_report(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    after: list[dict[str, Any]],
+    *extra: str,
+) -> tuple[int, str]:
     rows = _nondelivery_rows("before", {}, WHOLE_M1) + after
     graded = _graded_file(tmp_path / "out" / "graded.jsonl", rows)
     return _report(
@@ -3455,7 +3469,13 @@ def _pair_report(tmp_path, capsys, after, *extra):
     )
 
 
-def _nondelivery_report(tmp_path, capsys, after_undelivered, after_whole, *extra):
+def _nondelivery_report(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    after_undelivered: dict[str, int],
+    after_whole: dict[str, int],
+    *extra: str,
+) -> tuple[int, str]:
     after = _nondelivery_rows("after", after_undelivered, after_whole)
     return _pair_report(tmp_path, capsys, after, *extra)
 
@@ -3850,7 +3870,12 @@ def test_hook_blocked_runs_are_counted_per_arm_apart_from_non_delivery(
     )
 
 
-def _hook_margin_report(tmp_path, capsys, blocked_cases, *extra):
+def _hook_margin_report(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    blocked_cases: set[str],
+    *extra: str,
+) -> tuple[int, str]:
     after = _nondelivery_rows("after", {}, WHOLE_M1)
     text = f"reader: hook blocked: [{CD_PREFIX_HOOK!r}]"
     for i, row in enumerate(after):
@@ -5043,7 +5068,7 @@ def test_the_allow_flag_accepts_the_named_plugin_and_records_it_once(
         assert code == 0, capsys.readouterr().err
         (tmp_path / "evals").rmdir()
         (tmp_path / "base").rmdir()
-    rows = resume_eval._read_rows(tmp_path / "out" / "worktree-hooks-accepted.jsonl")
+    rows = _json_lines(tmp_path / "out" / "worktree-hooks-accepted.jsonl")
     assert [row["plugin"] for row in rows] == [SOURCE_CONTROL]
     assert any("worktree-create-gate.sh" in hook for hook in rows[0]["hooks"])
     assert rows[0]["pins"] == [
@@ -5091,9 +5116,7 @@ def test_a_plugin_whose_hooks_file_lists_a_mod_needs_the_allow_flag(
         f"accepted: plugin {TOOLS} registers a mod, which runs outside the sandbox"
         in captured.out
     )
-    (row,) = resume_eval._read_rows(
-        tmp_path / "b" / "out" / "worktree-hooks-accepted.jsonl"
-    )
+    (row,) = _json_lines(tmp_path / "b" / "out" / "worktree-hooks-accepted.jsonl")
     assert row["hooks"] == ["mod: ./register.tsx"]
     assert [pin["path"] for pin in row["pins"]] == [str(modded.resolve())]
 

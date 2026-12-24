@@ -54,7 +54,6 @@ def write_sections(
 
 
 def replace_section(path: Path, title: str, body: str) -> str:
-    """Write `body` as `path`'s `title` section and return the body it replaced."""
     head, bodies = split_sections(path.read_text(encoding="utf-8"))
     replaced = bodies[title]
     bodies[title] = body
