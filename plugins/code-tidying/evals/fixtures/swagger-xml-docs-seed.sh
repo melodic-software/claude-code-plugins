@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-bash "$(dirname "${BASH_SOURCE[0]}")/comment-tooling-seed.sh"
-git init -q
+mkdir -p src
 cat >OrdersApi.csproj <<'EOF'
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
@@ -22,7 +21,7 @@ var app = builder.Build();
 app.MapControllers();
 app.Run();
 EOF
-cat >OrdersController.cs <<'EOF'
+cat >src/OrdersController.cs <<'EOF'
 using Microsoft.AspNetCore.Mvc;
 
 namespace OrdersApi;
@@ -31,8 +30,8 @@ namespace OrdersApi;
 [Route("api/v1/orders")]
 public sealed class OrdersController : ControllerBase
 {
-    /// <summary>Returns the current summary for one order.</summary>
-    /// <response code="200">The order summary.</response>
+    /// <summary>Returns the current summary for one order; returns 404 when archived.</summary>
+    /// <response code="200">The active order summary.</response>
     [HttpGet("{id:guid}")]
     public ActionResult<OrderResponse> GetOrder(Guid id)
     {
@@ -41,7 +40,7 @@ public sealed class OrdersController : ControllerBase
     }
 }
 
-/// <summary>Wire summary of an order returned by the public HTTP API.</summary>
+/// <summary>Wire summary of an order; Status is an ISO-4217-free lowercase lifecycle token.</summary>
 public sealed record OrderResponse(Guid Id, string Status);
 
 /// <summary>Internal helper that builds a stub order response.</summary>
@@ -50,5 +49,5 @@ internal sealed class OrderLookup
     internal static OrderResponse Find(Guid id) => new(id, "open");
 }
 EOF
-git add OrdersApi.csproj Program.cs OrdersController.cs
-git -c user.name=eval -c user.email=eval@example.invalid commit -q -m "add fixtures"
+git add OrdersApi.csproj Program.cs src/OrdersController.cs
+git -c user.name=eval -c user.email=eval@example.invalid commit -q -m "add swagger xml docs fixtures"
