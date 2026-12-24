@@ -22,7 +22,7 @@ This session: `${CLAUDE_SESSION_ID}`
 OTEL collector (configured OTLP logs endpoint): !`bash -c 'source "${CLAUDE_PLUGIN_ROOT}/skills/observability/otel/net-probe.sh" && collector_status' 2>/dev/null || echo unknown`
 OTEL store: !`bash "${CLAUDE_PLUGIN_ROOT}/skills/observability/scripts/probe-observability-state.sh" --otel-store 2>/dev/null || echo "unknown"`
 
-Report hot size (sum of the 3 files), cold size, and `last-prune` age. On Windows, when the store has files, flag `last-prune:never`, age `>= 2d`, or any `prune-task:` state other than `provisioned` / `missing` ([context/operator-setup-retention.md](context/operator-setup-retention.md)); elsewhere age only shows when `clean` last ran.
+Report hot size (sum of the 3 files), cold size, and `last-prune` age. On Windows, when the store has files, flag `last-prune:never`, age `>= 2d`, or any `prune-task:` state but `provisioned` / `missing` ([retention](context/operator-setup-retention.md)); elsewhere age only shows when `clean` last ran.
 
 ## Purpose
 
@@ -45,13 +45,13 @@ Single place for local Claude Code (**CC**) telemetry (OTEL DuckDB store, transc
 
 Read each file at `${CLAUDE_SKILL_DIR}/<path>` instead of searching the plugin directory for it.
 
-Private helpers live in `otel/` behind `scripts/`. Your own machine provisioning, not this plugin, owns Collector config, service/dashboard lifecycle, and full store wipes (`clean` is age/size prune only):
+Private helpers live in `otel/` behind `scripts/`. Your machine provisioning owns Collector config, service/dashboard lifecycle, and full store wipes (`clean` is age/size prune only):
 
 - store reset: `${user_config.otel_store_reset_doc}`
 - Collector configuration: `${user_config.otel_collector_config_ref}`
 - dashboard stack: `${user_config.otel_dashboards_compose_ref}`
 
-Empty or literal `${user_config.…}` = unconfigured: name the part, say this plugin does not supply it, and never guess a repo ([manifest-reference: user configuration](https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration)).
+Empty or literal `${user_config.…}` = unconfigured: name the part as the user's to supply, never guess a repo ([manifest-reference: user configuration](https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration)).
 
 ## Reporting scopes & `--write`
 
@@ -79,7 +79,7 @@ Write stdout to an untracked path (never stage). Do not hand-write the HTML, pre
 
 | Action | Script & contract |
 |---|---|
-| `clean` | `scripts/clean.sh [--dry-run] [--quiet]`. Age/size prune ([context/read-routing.md](context/read-routing.md)). **Requires explicit user confirmation** when model-invoked: show `--dry-run` first unless passed or ordered. Nothing schedules it; a daily Windows task is the operator's to register ([context/operator-setup-retention.md](context/operator-setup-retention.md)). |
+| `clean` | `scripts/clean.sh [--dry-run] [--quiet]`. Age/size prune ([context/read-routing.md](context/read-routing.md)). **Requires explicit user confirmation** when model-invoked: show `--dry-run` first unless passed or ordered. Nothing schedules it ([optional Windows task](context/operator-setup-retention.md)). |
 | `latency` | `scripts/hook-latency.sh [--days N \| --since YYYY-MM-DD]` (7) `[--budget EVENT=MS]... [--min-fires N]` (20) `[--min-sessions N]` (5, min 3) `[--transcript PATH]...`. Read-only. Reads hot `hook_execution_complete` (`hook_event`, `total_duration_ms` stringValue/intValue, `num_hooks`, `session.id`, `claude.lane` else `unknown`) for p50/p95 vs budget and slope (warns if window predates hot tier; cold excluded). Without duckdb/store + `--transcript`, uses `hooks` reader (lane `unknown`, Stop p50/p95 from slowest hook, others `sampled`, no budget/slope). Exit `0` clean, `1` flagged, `2` cannot evaluate (names [context/operator-setup.md](context/operator-setup.md) + `--transcript`). ~60 s on large stores: never in SessionStart. Docs: [hook-execution-complete-event](https://code.claude.com/docs/en/monitoring-usage#hook-execution-complete-event), [multi-team-organization-support](https://code.claude.com/docs/en/monitoring-usage#multi-team-organization-support) (As of: 2026-10-01 / 2026-09-24 CC 2.1.281 probe; Recheck on rename, type change, or exit 2 on populated store). |
 | `compare` | `scripts/session-compare.sh <session-a> <session-b>` (`^[A-Za-z0-9._-]+$`, distinct). Read-only hot OTEL side-by-side: `claude_code.token.usage` (`cacheCreation` column, by model & effort/`unset`) and `claude_code.cost.usage` reconciled against `api_request` (`match`, `events short` naming [anthropics/claude-code#98193](https://github.com/anthropics/claude-code/issues/98193), `events exceed metric` never clamped). Metrics are totals of record; **costs are Claude Code's list-price estimate (on a subscription they measure work, not a bill)**. Delta temporality only (cumulative/missing exits 2). Docs: [cost-counter](https://code.claude.com/docs/en/monitoring-usage#cost-counter), [token-counter](https://code.claude.com/docs/en/monitoring-usage#token-counter), [api-request-event](https://code.claude.com/docs/en/monitoring-usage#api-request-event), [common-configuration-variables](https://code.claude.com/docs/en/monitoring-usage#common-configuration-variables) (As of: 2026-10-01, #98193 open; Recheck on close or post-fix `events short`). |
 | `items` | `scripts/item-rollup.sh [--session-map FILE]`. Read-only hot OTEL rollup by `autonomy.work_item.url` (Pillar 2) + `ccr.session.id`: tokens + turns (`user_prompt` less `delivery.mode: mid_turn`), sessions, cloud sessions. Joins unlabeled rows via paired rows + `FILE` (`<ccr.session.id><TAB><item URL>`, row URL wins; multi-item map stays `(no item)` and is named). Reads no cost metric/attribute (no price output). Exit 0/2. Docs: [multi-team-organization-support](https://code.claude.com/docs/en/monitoring-usage#multi-team-organization-support), [attribute-telemetry-to-cloud-sessions](https://code.claude.com/docs/en/monitoring-usage#attribute-telemetry-to-cloud-sessions), [user-prompt-event](https://code.claude.com/docs/en/monitoring-usage#user-prompt-event), [2.1.325 changelog](https://code.claude.com/docs/en/changelog#2-1-325) (As of: 2026-11-01; Recheck on join/attribute drift). |
