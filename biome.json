@@ -19,11 +19,7 @@
       "!!.git",
       "!!.work",
       "!!.claude/worktrees",
-      "!!**/node_modules",
-      "!!**/vendor",
-      "!!plugins/**/fixtures",
-      "!!**/dist",
-      "!!plugins/planning/shared/web/web-vitals.attribution.iife.js"
+      "!!**/node_modules"
     ]
   },
   "overrides": [
