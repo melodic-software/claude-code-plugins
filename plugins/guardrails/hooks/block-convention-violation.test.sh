@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/guardrails/hooks/automation-conventions-query.jq
-# test-scope: plugins/guardrails/hooks/*.sh
+# test-scope: plugins/guardrails/hooks/* plugins/guardrails/hooks/fixtures/* lib/automation-conventions-query.mjs lib/exec-bash.mjs
 
 set -uo pipefail
 
