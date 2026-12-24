@@ -6249,6 +6249,11 @@ class ReopenCase(SessionCase):
         self.ack(1)
         self.open_round(text_q("Q4"))
 
+    def raise_it(self, pid=None, reason="Too costly"):
+        self.act(
+            "disagree", pid or self.cy, {"qid": "Q1", "card": "c:rec", "reason": reason}
+        )
+
     def reopen_rows(self, pid=HOST):
         return [i for i in self.s.snapshot(pid)["inbox"] if i["kind"] == "reopen"]
 
@@ -6260,9 +6265,7 @@ class ReopenCase(SessionCase):
 
 class TestLateDisagreeOnALock(ReopenCase):
     def test_a_late_disagree_on_a_locked_question_is_kept_and_changes_no_count(self):
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         self.assertEqual(
             self.s.state["disagreements"]["Q1"],
             [
@@ -6310,9 +6313,7 @@ class TestLateDisagreeOnALock(ReopenCase):
         )
 
     def test_a_late_disagree_is_taken_back(self):
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         self.act("disagree", self.cy, {"qid": "Q1", "card": "c:rec", "on": False})
         self.assertNotIn("Q1", self.s.state["disagreements"])
 
@@ -6347,11 +6348,7 @@ class TestDecisionLogBound(ReopenCase):
         self.act("read_inbox", HOST, {"keys": [row["key"]]})
         self.assertFalse(self.reopen_rows()[0]["unread"])
         self.act("disagree", self.cy, {"qid": "Q1", "card": "c:rec", "on": False})
-        self.act(
-            "disagree",
-            self.cy,
-            {"qid": "Q1", "card": "c:rec", "reason": "Still too costly"},
-        )
+        self.raise_it(reason="Still too costly")
         (again,) = self.reopen_rows()
         self.assertTrue(again["unread"])
         self.assertEqual(
@@ -6371,11 +6368,7 @@ class TestDecisionLogBound(ReopenCase):
         cap = 6
         with mock.patch.object(session, "MAX_DECISIONS", cap):
             self.act("lock", HOST, {"qid": "Q3", "card": "c:rec"})
-            self.act(
-                "disagree",
-                self.bo,
-                {"qid": "Q1", "card": "c:rec", "reason": "Wrong call"},
-            )
+            self.raise_it(self.bo, "Wrong call")
             row = self.reopen_rows()
             self.toggle(self.cy, "Q3", 1000, gap=session.DISAGREE_CHURN_WINDOW + 1)
             self.assertLessEqual(len(self.s.state["decisions"]), cap)
@@ -6401,24 +6394,14 @@ class TestDecisionLogBound(ReopenCase):
 class TestPossiblyReopened(ReopenCase):
     def test_one_late_disagree_raises_one_owner_row_and_flags_each_dependent_once(self):
         self.assertEqual(self.reopen_rows(), [])
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         (row,) = self.reopen_rows()
         self.assertEqual(
             (row["qid"], row["by"], row["group"], row["status"], row["unread"]),
             ("Q1", self.cy, "waiting", "open", True),
         )
-        self.act(
-            "disagree",
-            self.bo,
-            {"qid": "Q1", "card": "c:rec", "reason": "Users want it"},
-        )
-        self.act(
-            "disagree",
-            self.cy,
-            {"qid": "Q1", "card": "c:rec", "reason": "Far too costly"},
-        )
+        self.raise_it(self.bo, "Users want it")
+        self.raise_it(reason="Far too costly")
         (row,) = self.reopen_rows()
         self.assertEqual(row["n"], 2)
         for qid in ("Q2", "Q3"):
@@ -6431,9 +6414,7 @@ class TestPossiblyReopened(ReopenCase):
             json.dumps(self.s.state["votes"]),
             json.dumps(self.s.state["cards"]),
         )
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         self.assertEqual(
             (
                 json.dumps(self.s.state["locks"]),
@@ -6444,9 +6425,7 @@ class TestPossiblyReopened(ReopenCase):
         )
 
     def test_only_the_owner_sees_the_row_and_everyone_sees_the_dependents_badge(self):
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         for pid in (self.ann, self.bo, self.cy):
             snap = self.s.snapshot(pid)
             self.assertEqual(
@@ -6460,9 +6439,7 @@ class TestPossiblyReopened(ReopenCase):
             )
 
     def test_taking_a_disagree_back_raises_nothing(self):
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         self.act("keep_decision", HOST, {"qid": "Q1"})
         self.act("disagree", self.cy, {"qid": "Q1", "card": "c:rec", "on": False})
         self.assertEqual((self.reopen_rows(), self.flags("Q2")), ([], []))
@@ -6483,9 +6460,7 @@ class TestPossiblyReopened(ReopenCase):
         self.assertEqual([e["kind"] for e in self.s.state["decisions"]], ["lock"])
 
     def test_taking_back_the_only_late_disagree_ends_it_and_is_logged(self):
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         self.act("disagree", self.cy, {"qid": "Q1", "card": "c:rec", "on": False})
         self.assertEqual(
             (self.reopen_rows(), self.flags("Q2"), self.flags("Q3")), ([], [], [])
@@ -6505,14 +6480,8 @@ class TestPossiblyReopened(ReopenCase):
         self.assertEqual((d["possiblyReopened"], d["needsReview"]), ([], []))
 
     def test_taking_back_one_of_two_late_disagrees_keeps_it(self):
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
-        self.act(
-            "disagree",
-            self.bo,
-            {"qid": "Q1", "card": "c:rec", "reason": "Users want it"},
-        )
+        self.raise_it()
+        self.raise_it(self.bo, "Users want it")
         self.act("disagree", self.cy, {"qid": "Q1", "card": "c:rec", "on": False})
         (row,) = self.reopen_rows()
         self.assertEqual((row["n"], row["by"]), (1, self.bo))
@@ -6521,24 +6490,16 @@ class TestPossiblyReopened(ReopenCase):
 
     def test_a_reworded_lock_still_names_its_answer_and_a_suggestion_lock_none(self):
         self.act("edit_lock", HOST, {"qid": "Q1", "text": "Recommended, reworded."})
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         self.assertEqual(len(self.reopen_rows()), 1)
         self.act("keep_decision", HOST, {"qid": "Q1"})
         sid = self.act("suggest", self.bo, {"qid": "Q1", "text": "Collapse it"})["id"]
         self.act("act_on_suggestion", HOST, {"qid": "Q1", "id": sid, "action": "use"})
-        self.act(
-            "disagree",
-            self.ann,
-            {"qid": "Q1", "card": "c:rec", "reason": "Lost the point"},
-        )
+        self.raise_it(self.ann, "Lost the point")
         self.assertEqual(self.reopen_rows(), [])
 
     def test_the_digest_and_row_name_only_disagreements_with_the_locked_answer(self):
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         self.act(
             "disagree",
             self.cy,
@@ -6553,35 +6514,21 @@ class TestPossiblyReopened(ReopenCase):
         )
 
     def test_the_row_names_the_newest_disagree_still_held(self):
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
-        self.act(
-            "disagree",
-            self.bo,
-            {"qid": "Q1", "card": "c:rec", "reason": "Users want it"},
-        )
+        self.raise_it()
+        self.raise_it(self.bo, "Users want it")
         self.act("disagree", self.bo, {"qid": "Q1", "card": "c:rec", "on": False})
         (row,) = self.reopen_rows()
         self.assertEqual((row["n"], row["by"]), (1, self.cy))
 
     def test_a_disagree_after_a_withdrawal_raises_it_again(self):
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         self.act("disagree", self.cy, {"qid": "Q1", "card": "c:rec", "on": False})
-        self.act(
-            "disagree",
-            self.cy,
-            {"qid": "Q1", "card": "c:rec", "reason": "Too costly after all"},
-        )
+        self.raise_it(reason="Too costly after all")
         self.assertEqual(len(self.reopen_rows()), 1)
         self.assertEqual([f["because"] for f in self.flags("Q2")], ["Q1"])
 
     def test_the_row_stays_while_its_flags_do_after_the_disagreer_is_removed(self):
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         self.act("set_removed", HOST, {"pid": self.cy, "on": True})
         self.assertEqual(len(self.reopen_rows()), 1)
         self.act("keep_decision", HOST, {"qid": "Q1"})
@@ -6591,9 +6538,7 @@ class TestPossiblyReopened(ReopenCase):
         self,
     ):
         self.act("edit_lock", HOST, {"qid": "Q1", "text": "Reworded"})
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         q2 = next(q for q in self.s.snapshot(self.bo)["questions"] if q["id"] == "Q2")
         self.assertEqual(
             [f["why"]["kind"] for f in q2["needsReview"]],
@@ -6607,19 +6552,9 @@ class TestPossiblyReopened(ReopenCase):
         )
 
     def test_the_digest_reads_each_reason_as_it_is_now(self):
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
-        self.act(
-            "disagree",
-            self.cy,
-            {"qid": "Q1", "card": "c:rec", "reason": "Far too costly"},
-        )
-        self.act(
-            "disagree",
-            self.bo,
-            {"qid": "Q1", "card": "c:rec", "reason": "Users want it"},
-        )
+        self.raise_it()
+        self.raise_it(reason="Far too costly")
+        self.raise_it(self.bo, "Users want it")
         self.act("disagree", self.bo, {"qid": "Q1", "card": "c:rec", "on": False})
         self.send()
         (item,) = self.events("round-sent")[-1]["digest"]["possiblyReopened"]
@@ -6648,11 +6583,6 @@ class TestPossiblyReopened(ReopenCase):
 
 
 class TestKeepOrUnlock(ReopenCase):
-    def raise_it(self, pid=None, reason="Too costly"):
-        self.act(
-            "disagree", pid or self.cy, {"qid": "Q1", "card": "c:rec", "reason": reason}
-        )
-
     def test_keep_clears_the_row_and_only_the_flags_it_raised_and_is_logged(self):
         self.act("edit_lock", HOST, {"qid": "Q1", "text": "Recommended, reworded."})
         self.raise_it()
@@ -6728,9 +6658,7 @@ class TestKeepOrUnlock(ReopenCase):
 class TestDecisionLog(ReopenCase):
     def test_each_decision_is_logged_in_order_with_its_time_and_who(self):
         lock_at = self.lock_at
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         late_at = self.clock.t
         self.act("edit_lock", self.ann, {"qid": "Q1", "text": "Reworded"})
         change_at = self.clock.t
@@ -6814,9 +6742,7 @@ class TestDecisionLog(ReopenCase):
         )
 
     def test_only_the_owners_snapshot_carries_the_log(self):
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         self.act("keep_decision", HOST, {"qid": "Q1"})
         self.assertEqual(
             [e["kind"] for e in self.s.snapshot(HOST)["decisions"]],
@@ -6828,9 +6754,7 @@ class TestDecisionLog(ReopenCase):
             self.assertNotIn('"late-disagree"', json.dumps(snap), pid)
 
     def test_a_merge_moves_the_merged_persons_log_entries(self):
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         self.act("merge_people", HOST, {"from": self.cy, "to": self.bo})
         self.assertEqual([e["by"] for e in self.s.state["decisions"]], [HOST, self.bo])
         self.assertEqual(self.reopen_rows()[0]["by"], self.bo)
@@ -6855,9 +6779,7 @@ class TestDecisionLog(ReopenCase):
         )
 
     def test_the_digest_says_possibly_reopened_and_marks_the_dependents(self):
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         self.send()
         ev = self.events("round-sent")[-1]
         self.assertIsNone(support_event_error(ev))
@@ -6893,9 +6815,7 @@ class TestDecisionLog(ReopenCase):
         )
 
     def test_a_kept_decision_leaves_the_next_digest(self):
-        self.act(
-            "disagree", self.cy, {"qid": "Q1", "card": "c:rec", "reason": "Too costly"}
-        )
+        self.raise_it()
         self.act("keep_decision", HOST, {"qid": "Q1"})
         self.send()
         d = self.events("round-sent")[-1]["digest"]
