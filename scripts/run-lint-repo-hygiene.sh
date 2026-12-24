@@ -276,7 +276,7 @@ run_one_gate() {
         scripts/check-convention-yaml.sh --check
       ;;
     config-cascade-semantics)
-      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|sync-config-cascade-semantics)|^docs/|^plugins/.*\.(md|sh|py|mjs|ts|yaml|json)$' \
+      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|sync-config-cascade-semantics)|^docs/|^lib/references/config-cascade\.md$|^plugins/.*\.(md|sh|py|mjs|ts|yaml|json)$' \
         python3 scripts/sync-config-cascade-semantics.py --check
       ;;
     gather-block)

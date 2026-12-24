@@ -90,7 +90,7 @@
     {"from":"claude-code-plugins","to":"ericbuess/claude-code-docs","type":"cites","relation":"external","count":1,"files":["plugins/discipline/CHANGELOG.md"]},
     {"from":"claude-code-plugins","to":"erri120/GameFinder","type":"cites","relation":"external","count":11,"files":["plugins/gaming/skills/dlss5/reference/anticheat-posture.md","plugins/gaming/skills/dlss5/reference/launchers.md"]},
     {"from":"claude-code-plugins","to":"espeak-ng/espeak-ng","type":"cites","relation":"external","count":1,"files":["plugins/speech/prerequisites.json"]},
-    {"from":"claude-code-plugins","to":"evilmartians/lefthook","type":"cites","relation":"external","count":18,"files":[".github/scripts/pr-require-checks/install-lefthook.sh","docs/contracts/check-placement/README.md","docs/contracts/check-placement/adopting-git-hooks.md","lib/git-hooks/install.mjs","lib/git-hooks/lefthook-remote-harness.sh"]},
+    {"from":"claude-code-plugins","to":"evilmartians/lefthook","type":"cites","relation":"external","count":18,"files":[".github/scripts/pr-require-checks/install-lefthook.sh","lib/references/check-placement.md","lib/references/check-placement-adopting-git-hooks.md","lib/git-hooks/install.mjs","lib/git-hooks/lefthook-remote-harness.sh"]},
     {"from":"claude-code-plugins","to":"excalidraw/excalidraw","type":"cites","relation":"external","count":1,"files":["plugins/visualization/skills/visualize/context/decision-matrix.md"]},
     {"from":"claude-code-plugins","to":"excalidraw/excalidraw-mcp","type":"cites","relation":"external","count":1,"files":["plugins/visualization/skills/visualize/context/decision-matrix.md"]},
     {"from":"claude-code-plugins","to":"fb55/entities","type":"cites","relation":"external","count":1,"files":["package-lock.json"]},

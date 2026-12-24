@@ -92,22 +92,8 @@ class TestMigratedMarkdownCheck(unittest.TestCase):
         self._git("config", "core.autocrlf", "false")
 
     def _git(self, *args: str) -> bytes:
-        git_bin = shutil.which("git")
-        assert git_bin is not None
-        return subprocess.run(
-            [
-                git_bin,
-                "-C",
-                str(self.root),
-                "-c",
-                "user.name=t",
-                "-c",
-                "user.email=t@t",
-                *args,
-            ],
-            check=True,
-            capture_output=True,
-        ).stdout
+        identity = ["-c", "user.name=t", "-c", "user.email=t@t"]
+        return self._run_git(self.root, [*identity, *args])
 
     def _run_git(self, root: Path, args: list[str], *, check: bool = True) -> bytes:
         git_bin = shutil.which("git")

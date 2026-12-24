@@ -34,7 +34,7 @@ says when one exists.
   rewrites the file the call named and prints nothing. A file that only a `Read` named is never
   rewritten. The `//**/` prefix matches the file at any path, inside or outside the working
   directory. Parallel edits to one file in a single batch can see a rewrite between them; see
-  [check placement, alternatives rejected](../../docs/contracts/check-placement/README.md#alternatives-rejected).
+  [check placement, alternatives rejected](../../lib/references/check-placement.md#alternatives-rejected).
 - **Config opt-in.** A file is touched only when a markdownlint config that
   `markdownlint-cli2` discovers on its own exists between the file's directory and the
   repository root. A config the tool reads only when a flag points it there does not open

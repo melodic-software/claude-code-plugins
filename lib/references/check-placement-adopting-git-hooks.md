@@ -3,7 +3,7 @@
 How a repository takes on the git-hook entries the formatter, lint and guardrails plugins ship:
 try one in a clone, clean up before a formatter goes live, share it with the team, or decline it.
 Each plugin's setup installs its own entries with `apply install-git-hooks [scope=local|shared|machine]`.
-Where each check runs, and why, is in the [check-placement README](README.md).
+Where each check runs, and why, is in the [check-placement README](check-placement.md).
 
 ## Try it in one clone
 
@@ -58,13 +58,13 @@ running setup with `scope=shared`; setup offers to remove the local copies once 
 verifies. Committed hook config runs whatever the checked-out branch holds, so before committing
 or pushing on a branch you do not trust, read its diff to `lefthook.yml`, `lefthook-local.yml`,
 `.lefthook/`, `.lefthook-local/`, `.husky/` and `.githooks/`
-([details](README.md#where-installed-copies-live)).
+([details](check-placement.md#where-installed-copies-live)).
 
 ## Share it through the lefthook remote
 
 With lefthook, `scope=shared` prefers the remote: setup's `plan --scope remote` returns one
 `remotes:` entry for the committed `lefthook.yml`, naming this repository's root
-[`lefthook-remote.yml`](../../../lefthook-remote.yml). That file extends every plugin's
+[`lefthook-remote.yml`](../../lefthook-remote.yml). That file extends every plugin's
 `git-hooks/lefthook-remote.yml`, so one entry carries every plugin's hooks, a plugin that adds a
 remote config later reaches the repository with no change there, and nothing is copied or
 refreshed in it. Each clone still runs `lefthook install` once. A repository whose entry lists
@@ -105,7 +105,7 @@ all of them, and `block-no-verify` keeps agents from `--no-verify` and hook-mana
    [`skip`](https://lefthook.dev/configuration/skip/) and
    [`group`](https://lefthook.dev/configuration/group/) pages. The secret and
    machine-path scans of guardrails and of the standards remote (the jobs and tags listed in
-   [`lefthook-content-skip.sh`](../../../plugins/guardrails/hooks/lefthook-content-skip.sh)) have no
+   [`lefthook-content-skip.sh`](../../plugins/guardrails/hooks/lefthook-content-skip.sh)) have no
    per-clone skip and print none, and the guardrails hooks refuse a `lefthook-local` entry or
    `LEFTHOOK_EXCLUDE` that names such a job or tag, and a `skip` on all of `pre-commit` or
    `pre-push`: when one is broken, the recovery is the revert or fix on main in step 2.
@@ -124,8 +124,8 @@ As of 2026-12-24, lefthook 2.3.3. Recheck on a lefthook version bump.
 
 `/<plugin>:setup check inspect` lists every hook each stage runs, under whichever manager the
 repository uses, with the plugin's own entries timed and every other hook marked not run with the
-reason. Compare the times with the [duration budgets](README.md#duration-budgets) before placing a
-new check ([`inspect`](README.md#hookmanager-port)).
+reason. Compare the times with the [duration budgets](check-placement.md#duration-budgets) before placing a
+new check ([`inspect`](check-placement.md#hookmanager-port)).
 
 ## Install machine-wide across every repository
 
@@ -195,9 +195,15 @@ multi-minute run that crosses that limit.
 
 Fix the cause rather than masking it with SSH keepalives:
 
-- Keep `pre-push` hooks within the [duration budgets](README.md#duration-budgets) on every
+- Keep `pre-push` hooks within the [duration budgets](check-placement.md#duration-budgets) on every
   supported OS, including native Windows; move multi-minute checks to CI or on-demand commands.
 - In repositories that do not use Git LFS, set `skip_lfs: true` in `lefthook.yml` so lefthook does
   not run `git lfs pre-push` against the remote on every push.
 - `ServerAliveInterval` in `~/.ssh/config` only keeps an idle connection open as a stopgap and does
   not fix an over-budget hook.
+
+## Named readers
+
+- `lib/references/check-placement.md`
+- `lib/git-hooks/git-hook-decisions.md` (and synced `plugins/*/skills/setup/reference/git-hook-decisions.md`)
+- `plugins/guardrails/skills/setup/SKILL.md`, `.lefthook/remote-entry.sh`

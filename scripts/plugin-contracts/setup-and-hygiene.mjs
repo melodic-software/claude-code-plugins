@@ -24,7 +24,7 @@ const LIFECYCLE_PROTOCOL_PLUGINS = Object.freeze([
 ]);
 
 function readTrackedConfigOwners(ctx, fail) {
-  const configCascadeRegistry = join(ctx.root, "docs", "contracts", "config-cascade", "README.md");
+  const configCascadeRegistry = join(ctx.root, "lib", "references", "config-cascade.md");
 
   if (!existsSync(configCascadeRegistry)) {
     fail(
@@ -88,7 +88,7 @@ function validateCheckOnlyCarveOut(ctx, filePath, body, trackedConfigOwners, fai
   if (trackedConfigOwners?.has(plugin) && !(optionalPolicy && body.includes(optionalPolicy))) {
     fail(
       filePath,
-      'the check-only carve-out is unavailable here: this plugin owns the tracked consumer config registered in docs/contracts/config-cascade/README.md, and "A plugin with even one writable owned artifact takes the narrow-write shape instead"',
+      'the check-only carve-out is unavailable here: this plugin owns the tracked consumer config registered in lib/references/config-cascade.md, and "A plugin with even one writable owned artifact takes the narrow-write shape instead"',
     );
   }
   if (claimsUserConfigSurface(body) && !declaresUserConfig(ctx, plugin)) {

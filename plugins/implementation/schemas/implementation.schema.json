@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/implementation/schemas/implementation.schema.json",
   "title": "Implementation team config",
-  "description": "Schema for a repository's docs/conventions/implementation.yaml: the team layer of the implementation plugin's settings. Resolution, layer order and the per-key exceptions: plugins/implementation/reference/config.md. Contract: docs/contracts/config-cascade/README.md.",
+  "description": "Schema for a repository's docs/conventions/implementation.yaml: the team layer of the implementation plugin's settings. Resolution, layer order and the per-key exceptions: plugins/implementation/reference/config.md. Contract: lib/references/config-cascade.md.",
   "type": "object",
   "additionalProperties": false,
   "properties": {

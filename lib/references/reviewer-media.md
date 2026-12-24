@@ -55,7 +55,7 @@ run builds on it again.
 
 The stitcher and the frame stylesheet are `/explainer-video:produce` settings in its own team file.
 
-Layers resolve per the [config-cascade convention](../../docs/contracts/config-cascade/README.md), a later
+Layers resolve per the [config-cascade convention](../../lib/references/config-cascade.md), a later
 layer replacing an earlier one key by key:
 
 1. defaults, above;

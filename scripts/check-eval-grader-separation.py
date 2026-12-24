@@ -186,15 +186,15 @@ class RepoReader:
         self._tree_cache: dict[tuple[str, str], list[str]] = {}
 
     def _read_blob(self, ref: str, rel_path: str) -> str | None:
+        raw = _run_git(self.root, ["show", f"{ref}:{rel_path}"], check=False)
+        if raw:
+            return raw.decode("utf-8", errors="replace")
         listed = _run_git(
             self.root,
             ["ls-tree", "--name-only", ref, "--", rel_path],
             check=False,
         )
-        if not listed.strip():
-            return None
-        raw = _run_git(self.root, ["show", f"{ref}:{rel_path}"], check=False)
-        return raw.decode("utf-8", errors="replace")
+        return "" if listed.strip() else None
 
     def read_base(self, rel_path: str) -> str | None:
         if rel_path not in self._base_cache:
@@ -436,13 +436,6 @@ DELETED_ROLE_REASONS = {
 }
 
 
-def _deleted_artifact_reason(rel_path: str, eval_root: str) -> str | None:
-    parsed = _parse_eval_artifact(rel_path, eval_root)
-    if parsed is None:
-        return None
-    return DELETED_ROLE_REASONS.get(parsed[0])
-
-
 def _collect_retirements(
     entries: list[DiffEntry],
 ) -> tuple[set[str], set[tuple[str, str]]]:
@@ -512,17 +505,18 @@ def _record_deleted_entry(
     touched_case_pairs: set[tuple[str, str]],
 ) -> Weakening | None:
     case_dir = _case_dir_for_eval_file(entry.old_path, eroot)
-    reason = _deleted_artifact_reason(entry.old_path, eroot)
-    if reason == "deleted eval case" and case_dir is not None:
-        deleted_cases.add(case_dir)
-        return Weakening(entry.old_path, reason)
-    if reason is not None:
-        if case_dir is None or case_dir not in deleted_cases:
-            return Weakening(entry.old_path, reason)
-        return None
-    if case_dir is not None and entry.old_path.endswith(".md"):
+    role = _eval_artifact_role(entry.old_path, eroot)
+    if role == "grader" and case_dir is not None:
         touched_case_pairs.add((case_dir, case_renames.get(case_dir, case_dir)))
-    return None
+        return None
+    reason = DELETED_ROLE_REASONS.get(role) if role is not None else None
+    if reason is None:
+        return None
+    if role == "case.yaml" and case_dir is not None:
+        deleted_cases.add(case_dir)
+    elif case_dir in deleted_cases:
+        return None
+    return Weakening(entry.old_path, reason)
 
 
 def _is_case_definition_path(rel_path: str) -> bool:

@@ -3,7 +3,8 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUT="$SCRIPT_DIR/sync-config-cascade-semantics.py"
-REAL_README="$SCRIPT_DIR/../docs/contracts/config-cascade/README.md"
+# test-scope: lib/references/config-cascade.md
+REAL_README="$SCRIPT_DIR/../lib/references/config-cascade.md"
 
 # shellcheck source=lib/test-harness.sh
 . "$SCRIPT_DIR/lib/test-harness.sh"

@@ -18,4 +18,4 @@ Teams need shared plugin settings and people need personal ones, and Claude Code
 - On a policy-floor key, a personal value may only tighten the team's.
 - Pipeline lanes must read team settings at the base commit, and policy-floor readers at the default branch, so a pull request cannot change the rules it is judged by.
 - Consumers keep these files in their own repositories, so moving them again needs a [declared retirement](../../lib/references/retired-conventions.md).
-- The [config-cascade contract](../contracts/config-cascade/README.md) owns the detailed rules, the optional organization layer, and the surfaces that depart from this record.
+- The [config-cascade contract](../../lib/references/config-cascade.md) owns the detailed rules, the optional organization layer, and the surfaces that depart from this record.

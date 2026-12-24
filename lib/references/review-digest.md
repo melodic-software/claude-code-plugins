@@ -47,7 +47,7 @@ plan or a `/review:quality-gate downstream` pass, as LOW, MEDIUM, HIGH, or CRITI
 ## The keys and their layers
 
 Layers resolve per the
-[config-cascade convention](../../docs/contracts/config-cascade/README.md), per-key override, a later layer replacing
+[config-cascade convention](../../lib/references/config-cascade.md), per-key override, a later layer replacing
 an earlier one key by key:
 
 1. `userConfig`: the review plugin's options `digest_policy`, `digest_max_files`,

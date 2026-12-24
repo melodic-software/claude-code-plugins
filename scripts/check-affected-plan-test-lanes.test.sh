@@ -49,33 +49,29 @@ printf 'change\n' >"$repo/notes.txt"
 git_test_config "$repo" add notes.txt
 git_test_config "$repo" commit -q -m change
 
-run_stub() {
-  local -a envs=()
-  while [[ "$1" != -- ]]; do
-    envs+=("$1")
-    shift
-  done
+run_affected() {
+  local dir="$1"
   shift
   RC=0
-  (cd "$repo" && env ${envs[@]+"${envs[@]}"} bash scripts/check-affected.sh --no-fetch --base base "$@" >/dev/null 2>"$tmp/err") || RC=$?
+  (cd "$dir" && env "$@" bash scripts/check-affected.sh --no-fetch --base base >/dev/null 2>"$tmp/err") || RC=$?
   ERR="$(cat "$tmp/err")"
 }
 
-run_stub STUB_PLAN_ARGS_LOG="$tmp/plan.args" --
+run_affected "$repo" STUB_PLAN_ARGS_LOG="$tmp/plan.args"
 if [[ "$RC" -eq 0 ]] && [[ "$(cat "$tmp/plan.args")" == "-- notes.txt" ]]; then
   ok "check-affected invokes plan-test-lanes.sh -- <committed paths> and passes on rc=0"
 else
   fail "plan-test-lanes pass case failed (rc=$RC, args=$(cat "$tmp/plan.args" 2>/dev/null), err=$ERR)"
 fi
 
-run_stub STUB_PLAN_RC=2 STUB_PLAN_MSG="plan-test-lanes: scripts/unwrapped.test.mjs is a selected Node suite that no lane runs: it has no sibling .test.sh and no Node package in the test-node lane holds it" --
+run_affected "$repo" STUB_PLAN_RC=2 STUB_PLAN_MSG="plan-test-lanes: scripts/unwrapped.test.mjs is a selected Node suite that no lane runs: it has no sibling .test.sh and no Node package in the test-node lane holds it"
 if [[ "$RC" -eq 1 && "$ERR" == *"FAIL plan-test-lanes"* && "$ERR" == *"is a selected Node suite that no lane runs"* ]]; then
   ok "check-affected fails plan-test-lanes when plan-test-lanes.sh rejects an unwrapped Node suite"
 else
   fail "expected FAIL plan-test-lanes on unwrapped suite (rc=$RC, err=$ERR)"
 fi
 
-run_stub STUB_PLAN_RC=2 STUB_PLAN_MSG="plan-test-lanes: listing the Python suites failed" --
+run_affected "$repo" STUB_PLAN_RC=2 STUB_PLAN_MSG="plan-test-lanes: listing the Python suites failed"
 if [[ "$RC" -eq 0 && "$ERR" == *"SKIP plan-test-lanes (could not run"* ]]; then
   ok "check-affected skips plan-test-lanes on non-policy exit 2 errors"
 else
@@ -125,9 +121,7 @@ EOF
 git_test_config "$real_repo" add scripts/e2e-unwrapped.test.mjs
 git_test_config "$real_repo" commit -q -m "add unwrapped node suite"
 
-RC=0
-(cd "$real_repo" && bash scripts/check-affected.sh --no-fetch --base base >/dev/null 2>"$tmp/e2e.err") || RC=$?
-ERR="$(cat "$tmp/e2e.err")"
+run_affected "$real_repo"
 if [[ "$RC" -eq 1 && "$ERR" == *"FAIL plan-test-lanes"* && "$ERR" == *"scripts/e2e-unwrapped.test.mjs is a selected Node suite that no lane runs"* ]]; then
   ok "end-to-end check-affected.sh + real plan-test-lanes.sh catches an unwrapped .test.mjs locally"
 else
@@ -141,9 +135,7 @@ node scripts/node-test.mjs scripts/e2e-unwrapped.test.mjs
 EOF
 chmod +x "$real_repo/scripts/e2e-unwrapped.test.sh"
 
-RC=0
-(cd "$real_repo" && bash scripts/check-affected.sh --no-fetch --base base >/dev/null 2>"$tmp/e2e-uncommitted.err") || RC=$?
-ERR="$(cat "$tmp/e2e-uncommitted.err")"
+run_affected "$real_repo"
 if [[ "$RC" -eq 0 && "$ERR" == *"SKIP plan-test-lanes (uncommitted planner inputs"* ]]; then
   ok "end-to-end check-affected.sh skips plan-test-lanes when a sibling .test.sh wrapper is uncommitted"
 else
@@ -156,9 +148,7 @@ git_test_config "$real_repo" commit -q -m "add sibling .test.sh wrapper"
 cat >"$real_repo/scripts/untracked-scratch.test.mjs" <<'EOF'
 export const scratch = 1;
 EOF
-RC=0
-(cd "$real_repo" && bash scripts/check-affected.sh --no-fetch --base base >/dev/null 2>"$tmp/e2e-pass.err") || RC=$?
-ERR="$(cat "$tmp/e2e-pass.err")"
+run_affected "$real_repo"
 if [[ "$RC" -eq 0 && "$ERR" != *"FAIL plan-test-lanes"* && "$ERR" != *"SKIP plan-test-lanes"* ]]; then
   ok "end-to-end check-affected.sh + real plan-test-lanes.sh passes once the sibling .test.sh wrapper is added and ignores untracked .test.mjs"
 else

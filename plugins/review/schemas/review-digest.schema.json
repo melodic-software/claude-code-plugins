@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/review/schemas/review-digest.schema.json",
   "title": "Review digest team config",
-  "description": "Schema for a repository's docs/conventions/review-digest.yaml: the team layer of the review-digest cascade concern that /review:explain-change reads. Prose and the trigger table: lib/references/review-digest.md. Contract: docs/contracts/config-cascade/README.md.",
+  "description": "Schema for a repository's docs/conventions/review-digest.yaml: the team layer of the review-digest cascade concern that /review:explain-change reads. Prose and the trigger table: lib/references/review-digest.md. Contract: lib/references/config-cascade.md.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
