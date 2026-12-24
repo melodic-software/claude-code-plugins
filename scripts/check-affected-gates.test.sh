@@ -41,7 +41,7 @@ workflow_gates() {
       inrun && /^    with:[ \t]*$/ { inwith = 1; next }
       inrun && /^    [A-Za-z0-9_-]+:/ { inwith = 0; next }
       inwith && /^      [a-z0-9-]+: true[ \t]*$/ {
-        k = $1; sub(/:$/, "", k)
+        k = $1; sub(/:$/, "", k); sub(/^run-/, "", k)
         if (k == "check-jsonschema") { has_js = 1 } else { print k }
       }
       inwith && /^      check-jsonschema-builtin-schema: vendor\.dependabot[ \t]*$/ { has_dep = 1 }
