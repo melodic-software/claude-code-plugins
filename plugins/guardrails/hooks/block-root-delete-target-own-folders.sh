@@ -74,28 +74,46 @@ rdt_repository_to() {
 
 # shellcheck disable=SC2154 # false-positive: COMMAND is set by block-root-delete-target.sh
 rdt_may_move_in() {
-  local operand="$1" rest="$COMMAND" gap=$'[^;&|\n]*' del='(^|[^A-Za-z0-9_.-])(rm|find|rsync|unlink|rmtree|rmSync|rimraf)([^A-Za-z0-9_-]|$)'
+  local operand="$1" rest="$COMMAND" after gap=$'[^;&|\n]*' del='(^|[^A-Za-z0-9_.-])(rm|find|rsync|unlink|rmtree|rmSync|rimraf)([^A-Za-z0-9_-]|$)'
   local move='(^|[^A-Za-z0-9_./-])((/[a-z/]*/)?(mv|ln|mount|sudo|doas)|git([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+(stash[[:space:]]+(pop|branch)|mv|worktree[[:space:]]+move))([[:space:]]|$)|--remove-s'
   local again='(^|[^A-Za-z0-9_-])(for|while|until|function|trap)[[:space:]]|\(\)' unread='[$`{]'
   while [[ "$rest" =~ $move ]]; do
     rest="${rest#*"${BASH_REMATCH[0]}"}"
     [[ ! "$COMMAND" =~ $again ]] || return 0
+    if [[ "$rest" =~ $del ]]; then
+      after="${rest#*"${BASH_REMATCH[0]}"}"
+      [[ "$after" == *"$operand"* && "$after" != *'\ '* && "$after" != *$'\\\n'* ]] || return 0
+    fi
     [[ ! "$rest" =~ $del$gap$unread && ! "$rest" =~ $del$gap"$operand" ]] || return 0
   done
   return 1
 }
 
+# shellcheck disable=SC2154 # false-positive: RDT_FIND_PATS is set by rdt_find_by_name in block-root-delete-target-deleters.sh
 rdt_git_match_to() {
-  local __gm_left __gm_rc=0 __gm_p
-  local -a __gm_names=()
+  local __gm_left __gm_rc=0 __gm_p __gm_list __gm_hit __gm_part
+  local -a __gm_names=() __gm_parts=()
   printf -v "$1" ''
   [[ -d "$2" ]] || return 1
   for __gm_p in ${RDT_FIND_PATS[@]+"${RDT_FIND_PATS[@]}"}; do __gm_names+=(${__gm_names[@]+-o} -iname "$__gm_p"); done
   ((${#__gm_names[@]})) || return 1
   rdt_remaining_to __gm_left
-  rdt_bounded_to "$1" "$__gm_left" find "$2" \( -iname .git -o -ipath '*/.git/*' \) \( "${__gm_names[@]}" \) -print -quit || __gm_rc=$?
+  rdt_bounded_to __gm_list "$__gm_left" find "$2" \( -ipath '*/.git/*' \( "${__gm_names[@]}" \) -print -quit \) -o \( -iname .git -print \) || __gm_rc=$?
   ((__gm_rc == 124)) && rdt_block "too-slow"
-  [[ -n "${!1}" ]]
+  while IFS= read -r __gm_hit; do
+    [[ -n "$__gm_hit" ]] || continue
+    __gm_part="${__gm_hit#"$2"/}"
+    IFS=/ read -ra __gm_parts <<<"${__gm_part,,}"
+    for __gm_part in "${__gm_parts[@]}"; do
+      for __gm_p in "${RDT_FIND_PATS[@]}"; do
+        # shellcheck disable=SC2053 # false-positive: the pattern of -name is meant to glob
+        [[ "$__gm_part" == ${__gm_p,,} ]] || continue
+        printf -v "$1" '%s' "$__gm_hit"
+        return 0
+      done
+    done
+  done <<<"$__gm_list"
+  return 1
 }
 
 # shellcheck disable=SC2154 # false-positive: c, k, p, targets and tw belong to rdt_judge_pending, which calls this
@@ -111,5 +129,6 @@ rdt_found_by_name() {
   rdt_git_match_to held "${targets[k]%/*}" && rdt_block "protected-tree" "$(rdt_named_target "${p%/*}" "" "$shown"), where the name also selects '$held'"
   rdt_in_roots "$start" 0 0 && return 0
   targets[k]="${targets[k]%/*}"
+  tw[k]="${shown%/}"
   rdt_allowed "$start" 0 0 || rdt_block "outside-tree" "$(rdt_named_target "${p%/*}" "" "$shown")"
 }

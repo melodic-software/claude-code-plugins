@@ -43,7 +43,7 @@ rdt_outside_git_folder() {
 
 # shellcheck disable=SC2034 # false-positive: RDT_FIND_PATS is read by rdt_git_match_to in own-folders.sh
 rdt_find_by_name() {
-  local j not=0 named=0 every=1 acted=0 depth=0 begun=0 group_not=0 outer_named=0 outer_every=1 start="${2%/}" pattern
+  local j not=0 named=0 every=1 acted=0 depth=0 begun=0 group_not=0 outer_named=0 outer_every=1 deleter=0 start="${2%/}" pattern
   local -a pats=()
   start="${start##*/}"
   RDT_FIND_NAME=""
@@ -97,10 +97,13 @@ rdt_find_by_name() {
         acted=1
         case "${words[j]}" in
           -exec* | -ok*)
-            for ((j++; j < n; j++)); do
+            [[ ! "${words[j + 1]-}" =~ (^|/)(rm|rmdir|unlink)(\.exe)?$ ]] || deleter=1
+            for ((j += 2; j < n; j++)); do
               [[ "${words[j]}" != ';' ]] || break
               [[ "${words[j]}" != '+' || "${words[j - 1]}" != '{}' ]] || break
+              ((! deleter)) || [[ "${words[j]}" == -* || "${words[j]}" == '{}' ]] || return 1
             done
+            deleter=0
             ;;
           -printf | -fprint | -fprint0 | -fls) j=$((j + 1)) ;;
           -fprintf) j=$((j + 2)) ;;

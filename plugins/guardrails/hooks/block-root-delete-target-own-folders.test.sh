@@ -75,6 +75,17 @@ done <<'EOF'
 2|a branch of a repository below the start folder|find nested -name topic-two -delete
 2|a branch by name handed to xargs|find . -name topic-one \| xargs rm -rf
 0|a branch name below a folder without git data|find src -name topic-one -delete
+2|a git folder beside a selected file|find . -name package.json -execdir rm -rf .git \;
+2|the git folder of a selected folder|find . -name proj -exec rm -rf {}/.git \;
+2|the parent of a selected folder|find . -name x -exec rm -rf {}/.. \;
+2|a fixed folder for each selected name|find . -name x -exec rm -rf ~ \;
+0|an option before the selected name|find . -name x -exec rm -rf -- {} \;
+2|a selected folder that holds a repository|find . -name repo -exec rm -rf {} +
+2|a selected folder above a repository|find . -name nest\* -exec rm -rf {} +
+2|a file moved into a folder that find empties|mv src/a @/two/build/; find @/two/build -name a -delete
+2|a file moved into a folder that a list empties|mv src/a @/two/build/; find @/two/build -name a \| xargs rm -rf
+2|a file moved into a partly quoted folder|mv src/a @/two/build/; rm -rf "@"/two/build
+2|a file moved into a folder with an escaped space|mv src/a @/two/build/; rm -rf @/two/build @/two/my\ dir
 2|the git folder by name|find . -name .git -exec rm -rf {} +
 2|the git folder by pattern|find . -name '.g*' -exec rm -rf {} +
 2|any name|find . -name '*' -delete
