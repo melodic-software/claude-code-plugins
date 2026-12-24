@@ -823,8 +823,12 @@ def test_remote_refs_follow_the_story(name, present, absent, story):
         )
 
 
-def test_role_chain_over_page_sizes_and_standing_file(built, tmp_path):
-    spec, role, _ = built["re-role-chain-over-page"]
+def test_role_chain_over_page_sizes_and_standing_file(
+    built: dict[str, tuple[dict[str, object], list[Path], list[dict[str, object]]]],
+    tmp_path: Path,
+):
+    spec = resume_cases.load_case(EVALS / "re-role-chain-over-page")
+    _, role, _ = built[spec["name"]]
     plain = resume_cases.build_predecessor_chain(
         spec, tmp_path / "before", save_point=SAVE_POINT, arm="before"
     )
