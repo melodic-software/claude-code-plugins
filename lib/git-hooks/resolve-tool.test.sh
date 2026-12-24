@@ -224,6 +224,27 @@ git -C "$GHQ1" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
 expect "an empty merged file is read as empty" "1|" "$(std_text "$SR" _typos.toml | wc -l | tr -d ' ')|$(std_text "$SR" _typos.toml)"
 git init -q -b main "$WORK/stddir"
 expect "a STANDARDS_DIR checkout without a remote, as CI downloads it, is read as it is" "$WORK/stddir/_typos.toml" "$(STANDARDS_DIR="$WORK/stddir" std_case "$SR" _typos.toml)"
+git init -q -b main "$HOME/ghq/github.com/acme/no-branch"
+mkdir -p "$HOME/ghq/github.com/acme/no-git"
+for name in no-branch no-git; do
+  printf 'standards_repository: acme/%s\n' "$name" >"$SR/docs/conventions/source-control.yaml"
+  expect "a ghq folder with $name that lacks the file gives no line" "none||" "$(std_case "$SR" _typos.toml)|$(cat "$WORK/std-note")"
+  printf 'x\n' >"$HOME/ghq/github.com/acme/$name/_typos.toml"
+  expect "a file in a ghq folder with $name is not read" "none|" "$(std_case "$SR" _typos.toml)"
+  expect "and the line says to replace that folder by a clone" "1" \
+    "$(grep -c "that folder has no such branch. Fix: move the folder away, then run ghq get acme/$name\." "$WORK/std-note")"
+done
+printf 'standards_repository: acme/standards\n' >"$SR/docs/conventions/source-control.yaml"
+for dir in "" "$GHQ2"; do
+  expect "a clone that Git refuses to read is not read as checked out (STANDARDS_DIR '${dir##*/}')" "none|" \
+    "$(GIT_TEST_ASSUME_DIFFERENT_OWNER=1 STANDARDS_DIR="$dir" std_case "$SR" _typos.toml)"
+  expect "and the line gives the command that shows why" "1" \
+    "$(grep -c "Git cannot read that clone. Fix: clear the error that git -C ${dir:-$GHQ1} status prints" "$WORK/std-note")"
+done
+git config --global safe.directory '*'
+expect "once Git reads the clone, its merged file is used" "x" \
+  "$(GIT_TEST_ASSUME_DIFFERENT_OWNER=1 STANDARDS_DIR="$GHQ2" std_text "$SR" _typos.toml)"
+git config --global --unset safe.directory
 git -C "$GHQ2" config uploadpack.allowFilter true
 git clone -q --filter=blob:none --no-checkout "file://$GHQ2" "$WORK/partial"
 expect "a partial clone that lacks the file: no standards file" "none|" "$(STANDARDS_DIR="$WORK/partial" std_case "$SR" _typos.toml)"

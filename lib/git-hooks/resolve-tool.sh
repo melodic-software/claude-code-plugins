@@ -158,10 +158,12 @@ rt_convention_value() {
 }
 
 rt_standards_file() {
+  local repository
   if [[ "${RT__STD_FOR:-}" != "$1|$2" ]]; then
     RT__STD_FOR="$1|$2" RT__STD_FILE=""
-    RT__STD_DIR="$(standards_checkout "$(rt_convention_value "$1" source-control.yaml standards_repository)")" &&
-      rt__read_standards_file "$RT__STD_DIR" "$2"
+    repository="$(rt_convention_value "$1" source-control.yaml standards_repository)"
+    RT__STD_DIR="$(standards_checkout "$repository")" &&
+      rt__read_standards_file "$RT__STD_DIR" "$2" "$repository"
   fi
   RT_STANDARDS_FILE="$RT__STD_FILE"
   [[ -n "$RT_STANDARDS_FILE" ]]
@@ -188,9 +190,15 @@ rt__read_standards_file() {
       return
     fi
     rt__standards_note "$1" "$2" "$ref" "no copy of it can be written, neither in the git folder of that clone nor in $(printf '%q' "$(org_temp_exports)"). Fix: make one of the two writable for this process"
+  elif [[ -z "$branch" && -e "$1/.git" ]] && ! org_git "$1" rev-parse --git-dir >/dev/null; then
+    rt__standards_note "$1" "$2" "$ref" "Git cannot read that clone. Fix: clear the error that git -C $(printf '%q' "$1") status prints"
+  elif [[ ! -f "$1/$2" && -z "$branch" ]]; then
+    return 0
   elif [[ -z "$branch" && -n "${STANDARDS_DIR:-}" ]]; then
-    [[ ! -f "$1/$2" ]] || RT__STD_FILE="$1/$2"
-  elif [[ -n "$branch" && -n "$(org_git "$1" ls-tree "$ref" -- "$2" || echo unreadable)" ]]; then
+    RT__STD_FILE="$1/$2"
+  elif [[ -z "$branch" ]]; then
+    rt__standards_note "$1" "$2" "$ref" "that folder has no such branch. Fix: move the folder away, then run ghq get $3"
+  elif [[ -n "$(org_git "$1" ls-tree "$ref" -- "$2" || echo unreadable)" ]]; then
     rt__standards_note "$1" "$2" "$ref" "this partial clone lacks it. Fix: git -C $(printf '%q' "$1") grep -c '' ${ref#refs/remotes/} -- $2, which downloads it"
   elif [[ -f "$1/$2" ]]; then
     rt__standards_note "$1" "$2" "$ref" "that clone has it only as a checked-out file. Fix: merge it in the standards repository, then in that clone run $ORG_FETCH"

@@ -80,6 +80,11 @@ run_case "a baselined spoke that lost its token fails as stale" 1 \
   "printf 'run <skill-dir>/scripts/a.sh\n' >$SKILL/context/old.md" \
   "$SKILL/context/old.md: scripts/spoke-plugin-root-baseline.txt lists it, but it no longer contains either token"
 
+# shellcheck disable=SC2016
+run_case "a path through a variable without braces fails" 1 \
+  "printf 'x \$CLAUDE_PLUGIN_ROOT/y \$CLAUDE_SKILL_DIR/z\n' >$SKILL/context/old.md" \
+  "$SKILL/context/old.md: has 2 occurrence(s)" "with or without braces"
+
 run_case "a baseline entry naming a missing file fails as stale" 1 \
   "rm $SKILL/context/old.md" \
   "$SKILL/context/old.md: scripts/spoke-plugin-root-baseline.txt lists it, but the file does not exist"
@@ -122,6 +127,18 @@ if mk_tree tree; then
   test_harness::assert_discover_quiet "$tree/scripts/check-spoke-plugin-root.sh"
 else
   fail "discover mode: fixture build failed"
+fi
+
+if mk_tree tree; then
+  rm "$tree/$SKILL/context/old.md"
+  out="$(bash "$tree/scripts/check-spoke-plugin-root.sh" 2>&1)"
+  if [[ "$out" == *"remove the entry"* && "$out" != *"Fix: write the path"* ]]; then
+    pass "a stale entry alone gets no path fix"
+  else
+    fail "a stale entry alone gets no path fix: $out"
+  fi
+else
+  fail "stale-only message: fixture build failed"
 fi
 
 test_harness::assert_unknown_mode "$SUT_SRC"
