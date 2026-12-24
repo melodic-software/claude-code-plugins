@@ -325,7 +325,7 @@ test("an after arm proves nothing alone when it is not VALID, judged, ungraded, 
   ungraded.cases[0].arms.with[1].graders = [];
   assert.equal(alone(ungraded), null);
   const low = good();
-  low.cases[0].arms.with.forEach((row) => (row.score = 0));
+  for (const row of low.cases[0].arms.with) row.score = 0;
   assert.equal(alone(low), null, "the mean score counts too");
   assert.equal(alone({ cases: [...good().cases, ...good().cases] }), null, "two cases share a name");
 });
