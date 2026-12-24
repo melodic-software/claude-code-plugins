@@ -79,7 +79,7 @@ _bupm_norm_host() {
 }
 
 _bupm_literal() { [[ "$1" != *'$'* && "$1" != *'`'* ]]; }
-_bupm_for_list() { [[ "$TOOL_NAME" != PowerShell ]] && hook::bash_binding "$1" "$COMMAND" && [[ "$HOOK_BIND_KIND" == for ]]; }
+_bupm_known_values() { [[ "$TOOL_NAME" != PowerShell ]] && hook::bash_binding "$1" "$COMMAND" && [[ "$HOOK_BIND_KIND" == for || "$HOOK_BIND_KIND" == literal ]] && ((${#HOOK_BIND_IF_FAILED[@]} == 0)); }
 
 emit_tel() { guard::emit_form_tel merge-guard "$@"; }
 
@@ -277,10 +277,10 @@ _bupm_gh_pr_merge() {
     [[ -z "$sel" ]] && sel="$a"
   done
   local -a sels=("$sel") repos=("$repo")
-  if ! _bupm_literal "$sel" && _bupm_for_list "$sel"; then
+  if ! _bupm_literal "$sel" && _bupm_known_values "$sel"; then
     sels=("${HOOK_BIND_VALUES[@]}")
   fi
-  if ! _bupm_literal "$repo" && _bupm_for_list "$repo"; then
+  if ! _bupm_literal "$repo" && _bupm_known_values "$repo"; then
     repos=("${HOOK_BIND_VALUES[@]}")
   fi
   sel="${sels[0]}" repo="${repos[0]}"
@@ -489,7 +489,7 @@ _bupm_gh() {
   for g in ${groups[@]+"${groups[@]}"}; do
     w="${*:g+1:1}"
     kinds=("$w") merges=0
-    ! _bupm_literal "$w" && _bupm_for_list "$w" && kinds=("${HOOK_BIND_VALUES[@]}")
+    ! _bupm_literal "$w" && _bupm_known_values "$w" && kinds=("${HOOK_BIND_VALUES[@]}")
     for v in "${kinds[@]}"; do
       [[ "$v" =~ ^[a-z][a-z-]*$ ]] || v="$w"
       _bupm_gh_group "$v" "${@:1:g}" "${@:g+2}" || continue
@@ -549,7 +549,7 @@ _bupm_gh_group() {
     w="${*:i+1:1}"
     args=("${@:1:i}" "${@:i+2}")
     subs=("$w")
-    [[ "$kind" == pr ]] && ! _bupm_literal "$w" && _bupm_for_list "$w" && subs=("${HOOK_BIND_VALUES[@]}")
+    [[ "$kind" == pr ]] && ! _bupm_literal "$w" && _bupm_known_values "$w" && subs=("${HOOK_BIND_VALUES[@]}")
     hits=0 merges=0
     for v in "${subs[@]}"; do
       case "$kind $v" in

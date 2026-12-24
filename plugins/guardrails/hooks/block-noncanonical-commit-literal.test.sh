@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
+trap 'rm -rf "$TEST_TMPDIR"' EXIT
+# shellcheck source=guardrails-test-helpers.sh
+source "$HOOK_DIR/guardrails-test-helpers.sh"
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+# shellcheck disable=SC2034 # false-positive: read by expect_command
+GUARD_UNDER_TEST="$HOOK_DIR/block-noncanonical-commit.sh"
+
+NL=$'\n'
+while IFS= read -r cmd; do expect_command "allowed: $cmd" "$cmd" 0; done <<'CASES'
+T='Co-Authored-By: A <a@example.invalid>'; git commit -qm "docs: a page$T"
+n=3; git commit -qm "test: $n lines"
+n=3; git commit -qm"test: ${n} lines"
+n=3; git commit --message="test: $n lines"
+export T=x; git commit -m "docs: a $T"
+T=$'\n\nx'; git commit -m "docs: a$T" 2>&1 | tail -1
+a=x; T="$a y"; git commit -m "docs: a $T"
+T=x; T+=y; git commit -m "docs: a $T"
+T=x; git commit -m "docs: a $T costs \$5"
+for n in 1 2; do git commit -qm "test: $n"; done
+for n in 1 2; do (cd "$n"; git commit -qm "test: $n"); done
+for r in a b; do case $r in a) s=one ;; *) s=two ;; esac; git add -A && git commit -qm "docs: $s"; done
+c() { git commit -qm "$1"; }; c 'docs: a'
+c() { git commit -qm "docs: $2"; }; c 'x' "a page"
+step(){ msg=$2; git commit -qam "$msg $T"; }; T=x; step a 'docs: b'
+CASES
+expect_command "allowed: a trailer on lines of its own" "T='${NL}Co-Authored-By: A <a@example.invalid>'${NL}git commit -q -m \"docs: a${NL}${NL}Body.${NL}\$T\"" 0
+
+while IFS= read -r cmd; do expect_command "refused: $cmd" "$cmd" 2; done <<'CASES'
+git commit -m "docs: costs $FOO"
+n=3; git commit -qm "test: $n of $m"
+git commit -qm "docs: set x=1, then $x"
+ax=1; git commit -qm "docs: a $x"
+T=x git commit -m "docs: a $T"
+git commit -m "docs: a $T"; T=x
+(T=x); git commit -m "docs: a $T"
+T=x | cat; git commit -m "docs: a $T"
+T=x & git commit -m "docs: a $T"
+echo T=1; git commit -m "docs: a $T"
+T=x; unset T; git commit -m "docs: a $T"
+T=x; read -r T; git commit -m "docs: a $T"
+T=x; mapfile T <f; git commit -m "docs: a $T"
+T=x; printf -v T %s "$y"; git commit -m "docs: a $T"
+T=x; eval "$y"; git commit -m "docs: a $T"
+T=x; . ./env.sh; git commit -m "docs: a $T"
+T=x; source env.sh; git commit -m "docs: a $T"
+T=x; T=$(id); git commit -m "docs: a $T"
+T=x; ((T++)); git commit -m "docs: a $T"
+T=$(id); git commit -m "docs: a $T"
+T=$y; git commit -m "docs: a $T"
+f(){ T=x; }; git commit -m "docs: a $T"
+f(){ git commit -m "docs: a $T"; }; f; T=x
+T=x; git commit -m "docs: $T uses `ls`"
+T=x; git commit -m "docs: $T uses $(ls)"
+T=x; git commit -m "docs: $T costs $5"
+T=x; git commit -m "docs: ${T:-$(ls)}"
+T=x; bash -c 'git commit -m "docs: a $T"'
+for n in *; do git commit -m "docs: a $n $(id)"; done
+for n in $(ls); do git commit -m "docs: a $n"; done
+c() { git commit -qm "docs: $1"; }; c "$(id)"
+c() { git commit -qm "docs: $1"; }; c 'a'; c "$x"
+c() { shift; git commit -qm "docs: $1"; }; c 'a' "$x"
+c() { git commit -qm "docs: $1"; }
+CASES
+
+echo
+echo "block-noncanonical-commit-literal: $PASS passed, $FAIL failed"
+((FAIL == 0))

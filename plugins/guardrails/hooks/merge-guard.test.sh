@@ -604,6 +604,15 @@ unresolvable "a loop name that a quoted let sets" 'for n in 42; do let "n=7"; gh
 unresolvable "a loop name declared as a number" 'declare -i n; for n in 010; do gh pr merge $n -R acme/widgets; done'
 unresolvable "a for-list over a name built from the user id" 'x=1$UID; for n in $x; do gh pr merge $n -R acme/widgets; done'
 unresolvable "a glob for-list" 'for n in *; do gh pr merge $n -R acme/widgets; done'
+run "a repository in a variable resolves" 'R=acme/widgets; gh pr merge 42 -R $R --squash' 0
+assert_contains "a repository in a variable -> read that PR" "$(calls)" "repos/acme/widgets/pulls/42"
+run "an owner in a variable resolves" 'O=acme; gh pr merge 42 -R "$O/widgets" --squash' 0
+assert_contains "an owner in a variable -> read that PR" "$(calls)" "repos/acme/widgets/pulls/42"
+run "a number in a variable resolves" 'N=42 && gh pr merge $N -R acme/widgets --squash' 0
+unresolvable "a number from a substitution" 'N=$(cat n); gh pr merge $N -R acme/widgets --squash'
+unresolvable "a repository the command never sets" 'gh pr merge 42 -R $R --squash'
+unresolvable "a repository set after the merge" 'gh pr merge 42 -R $R --squash; R=acme/widgets'
+multi "a repository with a second value from one branch" 'R=acme/widgets; if x; then R=acme/other; fi; gh pr merge 42 -R $R --squash'
 
 quiet "backtick in git merge-base" 'git merge-base HEAD `git rev-parse origin/main`'
 quiet "heredoc commit mentioning merge in backticks" $'git commit -F - <<\'EOF\'\nfix(guardrails): tighten the `merge` path\n\nThe `merge` guard reads `pulls/`.\nEOF'
@@ -668,8 +677,10 @@ assert_eq "closed PR -> no output" "" "$OUT"
 run_open "quote-split merge word" 'gh pr mer"ge" 42 -R acme/widgets' 2
 assert_contains "quote-split merge word -> the PR is checked" "$ERR" "src/app.py:12"
 run_open "single-quote-split merge word" "gh pr 'mer'ge 42 -R acme/widgets" 2
-unresolvable "subcommand from a variable" 'VERB=merge; gh pr $VERB 42 -R acme/widgets'
-unresolvable "subcommand from a quoted variable" 'V=merge; gh pr "$V" 42 -R acme/widgets'
+run_open "a known subcommand variable is checked" 'VERB=merge; gh pr $VERB 42 -R acme/widgets' 2
+assert_contains "a known subcommand variable -> read that PR" "$(calls)" "pulls/42"
+unresolvable "subcommand from a variable" 'read VERB; gh pr $VERB 42 -R acme/widgets; echo gh pr merge'
+unresolvable "subcommand from a quoted variable" 'V=$(cat v); gh pr "$V" 42 -R acme/widgets; echo gh pr merge'
 assert_contains "variable subcommand -> says why" "$ERR" "not literal"
 unresolvable "REST method from a variable" 'gh api -X "$M" repos/acme/widgets/pulls/42/merge'
 unresolvable "REST method from a variable, --method" 'gh api --method "$M" repos/acme/widgets/pulls/42/merge'
