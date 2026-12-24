@@ -37,99 +37,69 @@ def agent_grader(input_match):
 
 
 class CaseSkillsReferences(unittest.TestCase):
+    def check(self, source, suite, expected, skills):
+        prompt, tags, graders = source
+        args = (prompt, "prompt.md", tags, graders)
+        refs = case_skills.references(*args)
+        self.assertEqual(expected, refs)
+        self.assertEqual(skills, case_skills.skills_under_test(*args, suite))
+        return refs
+
     def test_leading_plugin_skill_prompt(self):
-        refs = case_skills.references("/demo:real run this", "prompt.md", (), ())
-        self.assertEqual(
+        refs = self.check(
+            ("/demo:real run this", (), ()),
+            "suite",
             [
                 Reference(
                     "prompt", "prompt.md", "demo", "real", "skill", False, "literal"
                 )
             ],
-            refs,
+            {("demo", "real")},
         )
         self.assertEqual(("demo", "real"), case_skills.resolve(refs[0], "suite"))
-        self.assertEqual(
-            {("demo", "real")},
-            case_skills.skills_under_test(
-                "/demo:real run this", "prompt.md", (), (), "suite"
-            ),
-        )
 
     def test_leading_bare_slash_skill_prompt(self):
-        refs = case_skills.references("  /methodology check this", "prompt.md", (), ())
-        self.assertEqual(
+        refs = self.check(
+            ("  /methodology check this", (), ()),
+            "evals",
             [
                 Reference(
                     "prompt", "prompt.md", None, "methodology", "skill", False, "bare"
                 )
             ],
-            refs,
+            {("evals", "methodology")},
         )
         self.assertEqual(
             ("evals", "methodology"), case_skills.resolve(refs[0], "evals")
         )
-        self.assertEqual(
-            {("evals", "methodology")},
-            case_skills.skills_under_test(
-                "  /methodology check this", "prompt.md", (), (), "evals"
-            ),
-        )
 
     def test_plugin_skill_tag(self):
-        refs = case_skills.references(
-            "Answer the question.",
-            "prompt.md",
-            [(["demo:real"], "case.yaml")],
-            (),
-        )
-        self.assertEqual(
+        self.check(
+            ("Answer the question.", [(["demo:real"], "case.yaml")], ()),
+            "suite",
             [Reference("tag", "case.yaml", "demo", "real", "skill", False, "literal")],
-            refs,
-        )
-        self.assertEqual(
             {("demo", "real")},
-            case_skills.skills_under_test(
-                "Answer the question.",
-                "prompt.md",
-                [(["demo:real"], "case.yaml")],
-                (),
-                "suite",
-            ),
         )
 
     def test_bare_tag(self):
-        refs = case_skills.references(
-            "Answer the question.",
-            "prompt.md",
-            [(["methodology"], "prompt.md")],
-            (),
-        )
-        self.assertEqual(
+        refs = self.check(
+            ("Answer the question.", [(["methodology"], "prompt.md")], ()),
+            "evals",
             [
                 Reference(
                     "tag", "prompt.md", None, "methodology", "skill", False, "bare"
                 )
             ],
-            refs,
+            {("evals", "methodology")},
         )
         self.assertEqual(
             ("evals", "methodology"), case_skills.resolve(refs[0], "evals")
         )
-        self.assertEqual(
-            {("evals", "methodology")},
-            case_skills.skills_under_test(
-                "Answer the question.",
-                "prompt.md",
-                [(["methodology"], "prompt.md")],
-                (),
-                "evals",
-            ),
-        )
 
     def test_tool_used_skill_grader_literal(self):
-        graders = [skill_grader('"skill":"demo:real"')]
-        refs = case_skills.references("Do the thing.", "prompt.md", (), graders)
-        self.assertEqual(
+        self.check(
+            ("Do the thing.", (), [skill_grader('"skill":"demo:real"')]),
+            "suite",
             [
                 Reference(
                     "grader",
@@ -141,13 +111,7 @@ class CaseSkillsReferences(unittest.TestCase):
                     "literal",
                 )
             ],
-            refs,
-        )
-        self.assertEqual(
             {("demo", "real")},
-            case_skills.skills_under_test(
-                "Do the thing.", "prompt.md", (), graders, "suite"
-            ),
         )
 
     def test_optional_prefix_grader_forms(self):
@@ -159,9 +123,9 @@ class CaseSkillsReferences(unittest.TestCase):
         )
         for label, pattern, expected_prefix in cases:
             with self.subTest(label):
-                graders = [skill_grader(pattern)]
-                refs = case_skills.references("Do it.", "prompt.md", (), graders)
-                self.assertEqual(
+                self.check(
+                    ("Do it.", (), [skill_grader(pattern)]),
+                    "suite",
                     [
                         Reference(
                             "grader",
@@ -173,13 +137,7 @@ class CaseSkillsReferences(unittest.TestCase):
                             "optional-prefix",
                         )
                     ],
-                    refs,
-                )
-                self.assertEqual(
                     {("demo", "real")},
-                    case_skills.skills_under_test(
-                        "Do it.", "prompt.md", (), graders, "suite"
-                    ),
                 )
         self.assertEqual(
             [],
@@ -195,9 +153,9 @@ class CaseSkillsReferences(unittest.TestCase):
             ("escaped-quotes", r"\"skill\"\s*:\s*\"methodology\""),
         ):
             with self.subTest(label):
-                graders = [skill_grader(pattern)]
-                refs = case_skills.references("Do it.", "prompt.md", (), graders)
-                self.assertEqual(
+                self.check(
+                    ("Do it.", (), [skill_grader(pattern)]),
+                    "evals",
                     [
                         Reference(
                             "grader",
@@ -209,19 +167,13 @@ class CaseSkillsReferences(unittest.TestCase):
                             "bare",
                         )
                     ],
-                    refs,
-                )
-                self.assertEqual(
                     {("evals", "methodology")},
-                    case_skills.skills_under_test(
-                        "Do it.", "prompt.md", (), graders, "evals"
-                    ),
                 )
 
     def test_agent_grader_literal(self):
-        graders = [agent_grader('"subagent_type":"demo:helper"')]
-        refs = case_skills.references("Do it.", "prompt.md", (), graders)
-        self.assertEqual(
+        self.check(
+            ("Do it.", (), [agent_grader('"subagent_type":"demo:helper"')]),
+            "demo",
             [
                 Reference(
                     "grader",
@@ -233,20 +185,12 @@ class CaseSkillsReferences(unittest.TestCase):
                     "literal",
                 )
             ],
-            refs,
-        )
-        self.assertEqual(
             set(),
-            case_skills.skills_under_test("Do it.", "prompt.md", (), graders, "demo"),
         )
 
     def test_prompt_body_mention_after_first_line_is_not_a_source(self):
         prompt = "Check this repository.\nPlease use /demo:real if needed.\n"
-        self.assertEqual([], case_skills.references(prompt, "prompt.md", (), ()))
-        self.assertEqual(
-            set(),
-            case_skills.skills_under_test(prompt, "prompt.md", (), (), "demo"),
-        )
+        self.check((prompt, (), ()), "demo", [], set())
 
     def test_non_literal_regex_parts_yield_no_reference(self):
         patterns = (
