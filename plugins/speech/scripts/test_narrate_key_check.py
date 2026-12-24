@@ -1,4 +1,4 @@
-# test-scope: plugins/speech/scripts/*.py plugins/speech/scripts/pydeps.json plugins/speech/lib/prerequisites.mjs plugins/speech/prerequisites.json plugins/speech/.claude-plugin/plugin.json
+# test-scope: plugins/speech/scripts/*.py plugins/speech/scripts/pydeps.json plugins/speech/lib/prerequisites*.mjs plugins/speech/prerequisites.json plugins/speech/.claude-plugin/plugin.json
 from __future__ import annotations
 
 import contextlib

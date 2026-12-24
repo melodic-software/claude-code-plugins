@@ -13,6 +13,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import pathlib
 import shutil
 import subprocess
@@ -27,12 +28,10 @@ from unittest import mock
 from urllib.parse import unquote
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import babysit_merge_policy as policy
 import babysit_merge_policy_config as policy_config
 import babysit_merge_policy_demotion as policy_demotion
-import babysit_merge_policy_fixtures as fixtures
 import babysit_merge_policy_gh as policy_gh
 import babysit_merge_policy_history as policy_history
 import babysit_merge_policy_queue as policy_queue
@@ -40,7 +39,19 @@ import babysit_merge_policy_shared as policy_shared
 import babysit_postmerge as pm
 import babysit_verify_evidence as ve
 
-fixtures.clear_git_env()
+for _leaked_git_var in (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_PREFIX",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_CONFIG",
+):
+    os.environ.pop(_leaked_git_var, None)
+os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
+del _leaked_git_var
 
 REPO = "example-org/example-repo"
 IDENTITY = "agent-lanes[bot]"

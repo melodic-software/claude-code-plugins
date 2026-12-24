@@ -10,8 +10,8 @@
 through `briefed_issue`): the owner's standing rule read as intake-triage's
 own verdict (#18107; architecture PR 167). The lanes App's verdict that held
 nothing, stamped with the current title and body, briefs a lanes App filing
-under the admission-record rule's vetoes. Run beside admit.mjs triageBriefed
-under node. Network is stubbed at the `gh_capture` seam.
+under the admission-record rule's vetoes. Network is stubbed at the
+`gh_capture` seam.
 """
 
 from __future__ import annotations
