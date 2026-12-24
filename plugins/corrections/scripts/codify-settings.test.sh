@@ -98,7 +98,6 @@ check "neither layer: review_mining_prs 20 from defaults" test "$(triple review_
 run "$R" "${USER_OFF[@]}"
 check "user only: ratchet_offer false from userConfig" test "$(triple ratchet_offer)" == "false userConfig null"
 check "user only: review_mining_prs 40 from userConfig" test "$(triple review_mining_prs)" == "40 userConfig null"
-# shellcheck disable=SC2016 # the literal, unrendered placeholder
 run "$R" --user-ratchet-offer '${user_config.ratchet_offer}' --user-review-mining-prs ''
 check "placeholder and empty: unset, no note" test "$(triple ratchet_offer) $(triple review_mining_prs) [$ERR]" == "true defaults null 20 defaults null []"
 run "$R" --user-ratchet-offer true --user-review-mining-prs 20

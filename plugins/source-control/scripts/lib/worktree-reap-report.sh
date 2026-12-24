@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016 # jq variables, not shell expansions
 REPORT_JQ='
   def kv: (. // {}) | to_entries | map("\(.key)=\(.value)") | join(" ") | if . == "" then "none" else . end;
   (map(select(.type == "worktree"))) as $w

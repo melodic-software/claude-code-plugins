@@ -168,7 +168,6 @@ check "pre-prefixed body: exit 0" 0 "$?"
 check "pre-prefixed body: one sentinel" "$SENT"$'\n'"$PAYLOAD" "$(body_of 101)"
 
 setup '[]'
-# shellcheck disable=SC2016 # the literal placeholder is the input under test
 INST='${user_config.lane_instance}' run
 check "placeholder instance: exit 0" 0 "$?"
 STORED="$(cat "$STUB_DIR/lane-instance" 2>/dev/null)"
@@ -263,7 +262,6 @@ run --app-slug 'bad"slug'
 check "invalid slug: exit 3" 3 "$?"
 check "invalid slug: no gh call" 0 "$(wc -l <"$STUB_DIR/calls.log" | tr -d ' ')"
 
-# shellcheck disable=SC2016 # the literal placeholder is the input under test
 for slug in '${user_config.lane_app_slug}' ''; do
   setup "[$(c 41 "$OLD")]"
   STUB_USER=fail run --app-slug "$slug"
@@ -272,7 +270,6 @@ for slug in '${user_config.lane_app_slug}' ''; do
 done
 
 setup "[$(c 41 "$OLD")]"
-# shellcheck disable=SC2016 # the literal placeholder is the input under test
 run --app-slug '${user_config.lane_app_slug}'
 check "placeholder slug, user token: exit 0" 0 "$?"
 check "placeholder slug, user token: comment 41 updated" "$SENT"$'\n'"$PAYLOAD" "$(body_of 41)"

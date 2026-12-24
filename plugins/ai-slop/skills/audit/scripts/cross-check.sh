@@ -85,7 +85,6 @@ while IFS=$'\t' read -r key path; do
   paths+=("${path:-$key}")
 done <"$TARGETS_FILE"
 
-# shellcheck disable=SC2016  # an awk program, not a shell expansion
 count_prog='
   function fchar(s) {
     if (substr(s, 1, 3) == "```") return "`"

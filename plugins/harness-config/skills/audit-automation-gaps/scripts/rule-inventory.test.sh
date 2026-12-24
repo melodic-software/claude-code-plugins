@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: plugins/harness-config/skills/audit-automation-gaps/context/enforcement-ladder.md plugins/harness-config/lib/yaml-subset.awk plugins/harness-config/lib/resolve-convention-home.sh plugins/harness-config/scripts/org-standards.sh
-# shellcheck disable=SC2016
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE
 unset STANDARDS_DIR

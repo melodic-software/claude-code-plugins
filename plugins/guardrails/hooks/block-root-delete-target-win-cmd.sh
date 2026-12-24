@@ -293,7 +293,6 @@ rdt_ps_robocopy_check() {
   fi
   for __p in ${__tg[@]+"${__tg[@]}"}; do
     [[ -z "$__p" ]] && rdt_block "empty-operand"
-    # shellcheck disable=SC2016  # a literal `$(` grouping
     case "$__p" in
       '(' | '{' | '('* | '$('* | '@('*) rdt_block "pipeline-target" "$__p" ;;
       *) ;;

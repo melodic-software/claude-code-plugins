@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Every single-quoted `${...}` below is a jq program argument, never a shell expansion.
-# shellcheck disable=SC2016
 # Exit: 0 the inventory ran (offenders are findings, not failures),
 #       2 usage, a missing prerequisite, an unreadable configuration, or an
 #         unimplemented rule.

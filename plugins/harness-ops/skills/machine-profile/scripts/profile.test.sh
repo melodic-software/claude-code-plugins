@@ -59,9 +59,7 @@ cat >"$HOME/.gitconfig" <<'EOF'
 EOF
 printf '[user]\n\temail = work@example.invalid\n' >"$HOME/.gitconfig-work"
 printf '[user]\n\temail = oss@example.invalid\n' >"$HOME/.gitconfig-oss"
-# shellcheck disable=SC2016  # the fixture .envrc holds the literal text
 printf 'export GH_CONFIG_DIR="$HOME/.config/gh-work"\n' >"$HOME/work/.envrc"
-# shellcheck disable=SC2016  # the fixture .envrc holds the literal text
 printf 'export GH_CONFIG_DIR="$(pwd)/.gh"\n' >"$HOME/lab/.envrc"
 STUBS="$OUT/stubs"
 mkdir -p "$STUBS"
@@ -94,7 +92,6 @@ unset PROFILE_TEST_UNSET_VAR
 stub fixture-present present
 stub fixture-shared "fixture-shared 1.0"
 stub fixture-unread "no version here"
-# shellcheck disable=SC2016  # the manifest holds the literal token
 pkg_detect='{"module":"fixture-pkg","paths":["${CLAUDE_PLUGIN_DATA}/node_modules"]}'
 plugin plug-a "$(req fixture-present cli required '{"any":["fixture-present"]}' /plug-a:check)" \
   "$(req fixture-shared cli required '{"any":["fixture-shared"]}')" \
@@ -236,7 +233,6 @@ rc=$?
 expect_eq "diff of an unchanged fixture exits 0" 0 "$rc"
 expect_eq "diff of an unchanged fixture prints nothing" "" "$out"
 
-# shellcheck disable=SC2016  # the fixture .envrc holds the literal text
 printf 'export GH_CONFIG_DIR="$HOME/.config/gh-work-two"\n' >"$HOME/work/.envrc"
 out="$(run diff --data-dir "$DATA" --prerequisites "$FIX/prereq.tsv")"
 rc=$?
@@ -248,7 +244,6 @@ expect_has "diff shows both observed_by entries" "observed_by: grep 'export GH_C
 rm -rf "$HOME/lab"
 out="$(run diff --data-dir "$DATA" --prerequisites "$FIX/prereq.tsv")"
 expect_has "diff reports a vanished tree as a changed fact" "changed domains.$HOME/lab.facts.tree_present" "$out"
-# shellcheck disable=SC2016  # the fixture .envrc holds the literal text
 printf 'export GH_CONFIG_DIR="$HOME/.config/gh-work"\n' >"$HOME/work/.envrc"
 mkdir -p "$HOME/lab"
 
@@ -334,7 +329,6 @@ rc=$?
 expect_eq "a missing document exits 3" 3 "$rc"
 expect_has "a missing document reads as no profile" "no profile for this machine" "$out"
 expect_eq "a missing document is not created by reading" "" "$(find "$empty" -mindepth 1)"
-# shellcheck disable=SC2016  # the unresolved token, literally
 run diff --data-dir '${CLAUDE_PLUGIN_DATA}' >/dev/null 2>&1
 expect_eq "an unresolved data directory is a usage error" 2 "$?"
 

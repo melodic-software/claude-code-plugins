@@ -59,7 +59,6 @@ body='#!/bin/sh
 echo stub'
 sha=$(printf '%s' "$body" | sha256sum)
 sha=${sha%% *}
-# shellcheck disable=SC2016  # the child shell expands these
 if out=$(env -i PATH="$BIN" HOME="$H" FAKE_BODY="$body" "$BIN/bash" -c 'source "$1"; cloud_shfmt::install https://x/y "$2" "$HOME/.local/bin/shfmt"' -- "$SUT" "$sha") &&
   [[ -x "$H/.local/bin/shfmt" && "$("$H/.local/bin/shfmt")" == stub ]]; then
   ok "a download with the matching hash is installed executable"

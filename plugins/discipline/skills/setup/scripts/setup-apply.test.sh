@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: plugins/discipline/.claude-plugin/plugin.json
-# Labels and one fixture path hold a literal $HOME or $(...) on purpose.
-# shellcheck disable=SC2016
 # test-scope: plugins/discipline/lib/resolve-convention-home.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG

@@ -286,7 +286,6 @@ if [[ "$ERR" == *'got no parse'*'unclosed here-document'* || "$ERR" == *'got no 
 else
   fail "the refusal for an unterminated heredoc: [$ERR]"
 fi
-# shellcheck disable=SC2016  # the literal, unexpanded $BODY is the fixture under test
 assert_allow "a variable body is undeterminable" "$GATED" 'gh pr create -t T --body "$BODY"'
 assert_allow "--fill carries no body flag" "$GATED" "gh pr create -t T --fill"
 assert_allow "interactive create carries no body flag" "$GATED" "gh pr create"
@@ -762,9 +761,7 @@ HOOKS_JSON="$HOOK_DIR/hooks.json"
 BPS_MAX=$(sed -n 's/^HOOK_BPS_TIMEOUT_MAX=\([0-9]*\)$/\1/p' "$HOOK_DIR/hook-bash-parse.sh")
 [[ "$BPS_MAX" =~ ^[1-9][0-9]*$ ]] || fail "hook-bash-parse.sh declares no HOOK_BPS_TIMEOUT_MAX"
 BPS_FN=$(sed -n '/^hook::_bps_shfmt_to() {$/,/^}$/p' "$HOOK_DIR/hook-bash-parse.sh")
-# shellcheck disable=SC2016  # the pattern is matched as literal text
 BPS_READS=$(grep -cE '(shfmt|"\$__hu_bs_sh") -ln (bash|zsh)' <<<"$BPS_FN")
-# shellcheck disable=SC2016  # the pattern is matched as literal text
 BPS_SHARED=$(grep -cF '(timeout "$__hu_bs_left")' <<<"$BPS_FN")
 BPS_BOUNDS=$((BPS_READS - BPS_SHARED))
 if ((BPS_READS > 0 && BPS_BOUNDS > 0)); then
@@ -775,7 +772,6 @@ fi
 rows_checked=0
 while IFS=$'\t' read -r row_script row_timeout; do
   row_script=${row_script##*/}
-  # shellcheck disable=SC2016  # the source line is matched as literal text
   grep -q 'source "$HOOK_DIR/hook-bash-parse.sh"' "$HOOK_DIR/$row_script" || continue
   rows_checked=$((rows_checked + 1))
   row_cap=$(sed -n 's/^hook::bps_cap_timeout \([0-9]*\)$/\1/p' "$HOOK_DIR/$row_script")

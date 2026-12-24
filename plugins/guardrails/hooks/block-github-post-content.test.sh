@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 
-# shellcheck disable=SC2016  # command strings are literal test input, never expanded here
 # test-scope: plugins/guardrails/.claude-plugin/plugin.json
 set -uo pipefail
 
@@ -397,7 +396,6 @@ assert_eq "NUL byte: nothing on stdout" "" "$GUARD_OUT"
 expect "an over-length post holding a secret is refused" 2 --hook "$HOOK" --payload "$(payload Bash "gh pr comment 1 --body '$TOK' $(printf 'x%.0s' {1..17000})")"
 
 mkdir -p "$TEST_TMPDIR/stub"
-# shellcheck disable=SC2016 # STUB_ONCE and the arguments expand when the stub runs
 printf '%s\n' '#!/usr/bin/env bash' \
   'if [[ "${1-}" == -hE && "${2-}" == -e && ( -z "${STUB_ONCE-}" || ! -e "$STUB_ONCE" ) ]]; then' \
   '  [[ -z "${STUB_ONCE-}" ]] || : >"$STUB_ONCE"' '  exit 139' 'fi' "exec \"$(command -v grep)\" \"\$@\"" >"$TEST_TMPDIR/stub/grep"

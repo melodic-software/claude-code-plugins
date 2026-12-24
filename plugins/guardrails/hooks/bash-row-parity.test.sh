@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 
-# shellcheck disable=SC2016  # jq programs and the ${CLAUDE_PLUGIN_ROOT} placeholder are literal text
 # test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/hooks/run-guards.sh plugins/guardrails/hooks/exec-bash.mjs plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/block-pr-poller.sh
 # test-scope: plugins/guardrails/hooks/fixtures/bash-row-parity.expected.linux.jsonl plugins/guardrails/hooks/fixtures/bash-row-parity.expected.win32.jsonl
 # test-scope: plugins/guardrails/hooks/block-body-format-violation.sh plugins/guardrails/hooks/block-cd-prefix.sh plugins/guardrails/hooks/block-convention-violation.sh plugins/guardrails/hooks/block-credential-read.sh

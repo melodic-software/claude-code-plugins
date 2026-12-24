@@ -493,7 +493,6 @@ case_core_sync_audit() {
   out=$(run_sync "$case_dir" --marketplace market1 --audit --install-new sometimes)
   assert_eq "invalid policy: a real word other than all, none or ask falls back to ask and is named" \
     "ask sometimes" "$(jq -r '"\(.install_new) \(.install_new_invalid)"' <<<"$out")"
-  # shellcheck disable=SC2016  # the unrendered placeholder token is the literal input under test
   out=$(run_sync "$case_dir" --marketplace market1 --audit --install-new '${user_config.install_new}' \
     --source-pull '${user_config.directory_source_pull}' \
     --quiet-auto-update '${user_config.quiet_auto_update_marketplaces}')
@@ -509,9 +508,7 @@ case_core_sync_audit() {
   assert_eq "substituted defaults: install_new and source_pull run as ask, empty quiet_auto_update is empty list" \
     'ask null ask null []' \
     "$(jq -c -r '"\(.install_new) \(.install_new_invalid) \(.source_pull) \(.source_pull_invalid) \(.quiet_auto_update)"' <<<"$out_def")"
-  # shellcheck disable=SC2016  # another key's placeholder token is not this option's unset state
   out2=$(run_sync "$case_dir" --marketplace market1 --audit --install-new '${user_config.directory_source_pull}')
-  # shellcheck disable=SC2016  # the unrendered placeholder token is the literal expected value
   assert_eq "unset placeholders: another key's token is still an invalid policy, named back" \
     'ask ${user_config.directory_source_pull}' \
     "$(jq -r '"\(.install_new) \(.install_new_invalid)"' <<<"$out2")"
@@ -1401,7 +1398,6 @@ case_render_core() {
     "$(normalize_report "$(jq -r '.run_dir' <<<"$REPORT_DIGEST")" "$case_dir" <"$(jq -r '.run_dir' <<<"$REPORT_DIGEST")/report.txt")"
   assert_eq "render: a run without --render prints only the digest line" "1" \
     "$(run_sync "$case_dir" --marketplace market1 --install-new none --journal-root "$case_dir/journal" | wc -l | tr -d ' ')"
-  # shellcheck disable=SC2016  # the literal placeholder token is the thing searched for
   assert_eq "render: the renderer carries no user_config placeholder token" "0" \
     "$(grep -c -F '${user_config' "$SCRIPT_DIR/render-report.jq")"
   out=$(run_sync "$case_dir" --marketplace market1 --install-new none --journal-root "$case_dir/journal" --render)
@@ -1594,7 +1590,6 @@ case_json_text_and_moved() {
   CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)
   golden_fixture "$case_dir" 0.2.0 0.1.0 true
-  # shellcheck disable=SC2016  # the stub body is literal script text, expanded when the stub runs
   write "$case_dir/stubs/claude-unreadable" '#!/usr/bin/env bash
   if [[ "${1:-} ${2:-}" == "plugin update" ]]; then
     echo "alpha is already at the latest version (0.2.0)."

@@ -38,7 +38,6 @@ three  ')"
 assert_eq "case is preserved" "MixedCase Identifier" \
   "$(run normalize --excerpt 'MixedCase Identifier')"
 
-# shellcheck disable=SC2016  # the backticks are literal excerpt content, not a substitution
 BACKTICKED=$(run anchor --excerpt '`@README`')
 BARE=$(run anchor --excerpt '@README')
 assert_ne "1.8: a backticked @README and a bare one produce different anchors" \
@@ -505,7 +504,6 @@ expect_run "a --site that is not <surface>=<anchor> exits 2" 2 \
   finding-id --check p/s/c --claim claim.one --site 'no-equals-sign'
 QUOTED_DIR="$TEST_TMPDIR/quoted"
 mkdir -p "$QUOTED_DIR"
-# shellcheck disable=SC2016 # the commands are text that must not run
 QUOTED='run it'"'"'; touch PWNED; "$(touch PWNED)" `touch PWNED`'
 printf '%s\n' "$QUOTED" >"$QUOTED_DIR/text"
 in_quoted() { (cd "$QUOTED_DIR" && bash "$SCRIPT" "$@"); }

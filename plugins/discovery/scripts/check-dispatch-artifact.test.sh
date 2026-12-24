@@ -338,10 +338,8 @@ suite() {
 
   slotted 0 "no marker, the in-progress line quoted in the restated task, is usable" \
     quoted-no-marker '# %s\n\nTask: the agent writes\nRun status: in progress\n%s-codebase.md\n'
-  # shellcheck disable=SC2016
   slotted 0 "no marker, the in-progress line inside a fence, is usable" \
     fenced-no-marker '# %s\n\n```text\nRun status: in progress\n```\n%s-codebase.md\n'
-  # shellcheck disable=SC2016
   slotted 0 "a hash line inside a backtick fence is not the title" \
     fenced-hash-backtick '```sh\n# %s\nRun status: in progress\n```\n%s-codebase.md\n'
   slotted 0 "a hash line inside a tilde fence is not the title" \
@@ -369,10 +367,8 @@ suite() {
   slotted 1 "the marker spelled in_progress is unusable" \
     drift-underscore '# %s\nRun status: in_progress\n%s-codebase.md\n'
 
-  # shellcheck disable=SC2016
   slotted 1 "a tilde line does not close a backtick fence" \
     fence-mixed-close '```\n~~~\n```\n# %s\nRun status: in progress\n%s-codebase.md\n'
-  # shellcheck disable=SC2016
   slotted 1 "a shorter backtick line does not close a longer fence" \
     fence-short-close '````\n```\n# not a title\n````\n# %s\nRun status: in progress\n%s-codebase.md\n'
 

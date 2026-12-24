@@ -90,8 +90,6 @@ SKILL=plugins/testing/skills/test-value/SKILL.md
 CALMD=plugins/testing/skills/audit/evals/judge-calibration/calibration.md
 ARMS="sonnet-low sonnet-medium sonnet-high sonnet-xhigh opus-low opus-medium opus-high haiku-low haiku-medium haiku-high"
 
-# need() exits 2 naming a missing column.
-# shellcheck disable=SC2016 # an awk program
 AWK_LIB='
 function wilson(x, t,   p, d, c, h, lo, hi) {
   if (!t) return "NA (0/0)"

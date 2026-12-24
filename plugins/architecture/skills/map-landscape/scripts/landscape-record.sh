@@ -240,7 +240,6 @@ lines_only_in_second() {
 compare_set() {
   local label="$1" keyexpr="$2"
   local old_keys new_keys
-  # shellcheck disable=SC2016 # an awk program: $0 belongs to awk, not the shell.
   local keyprog='
     NF {
       n = split(e, parts, ",")

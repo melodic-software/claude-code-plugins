@@ -156,11 +156,9 @@ commit_all "$REPO" base
 base="$(git -C "$REPO" rev-parse HEAD)"
 MARK="$TEST_TMPDIR/PWNED"
 EXT="$TEST_TMPDIR/ext-diff.sh"
-# shellcheck disable=SC2016 # the driver's "$5" is meant for the driver, not this shell
 printf '%s\n' '#!/usr/bin/env bash' 'cat "$5"' >"$EXT"
 chmod +x "$EXT"
 git -C "$REPO" config diff.external "$EXT"
-# shellcheck disable=SC2016 # the command substitution is the attack text, written literally
 printf '@@ -1 +1,BASH_VERSINFO[$(touch %s)] @@\n' "$MARK" >"$REPO/evil.txt"
 commit_all "$REPO" crafted
 
@@ -200,7 +198,6 @@ base="$(git -C "$REPO" rev-parse HEAD)"
 printf 'x\ny\n' >"$REPO/a.py"
 FAILGIT="$TEST_TMPDIR/failgit"
 mkdir -p "$FAILGIT"
-# shellcheck disable=SC2016 # the wrapper's source; its variables expand when it runs
 printf '#!/usr/bin/env bash\nif [[ " $* " == *" $FAIL_ON "* ]]; then %q "$@"; exit 128; fi\nexec %q "$@"\n' \
   "$(command -v git)" "$(command -v git)" >"$FAILGIT/git"
 chmod +x "$FAILGIT/git"

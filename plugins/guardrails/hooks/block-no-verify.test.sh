@@ -22,7 +22,6 @@ run "git commit --no-verify (blocked)" "git commit --no-verify -m test" 2
 run "git commit -n (blocked)" "git commit -n -m test" 2
 run "cd foo && git commit --no-verify (compound, blocked)" "cd foo && git commit --no-verify -m test" 2
 run "git commit -m test (allowed)" "git commit -m test" 0
-# shellcheck disable=SC2016  # the commands are shell text the guard reads, never expanded here
 {
   run "git bound to a variable: commit --no-verify (blocked)" 'G=git; $G commit --no-verify -m test' 2
   run "a command substitution as git: commit --no-verify (blocked)" '"$(which git)" commit --no-verify -m test' 2
@@ -296,10 +295,8 @@ assert_contains "PS: budget refusal says no token clears it" "$GUARD_ERR" "No al
 run_pwsh "PS: reset-hard token does not open the sink" \
   "Invoke-Command -ScriptBlock { git reset --hard }" 2 \
   CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=reset-hard
-# shellcheck disable=SC2016
 run_pwsh "PS: pwsh -File \$script (launcher sink, blocked)" \
   'pwsh -File $script' 2
-# shellcheck disable=SC2016
 run_pwsh "PS: pwsh -File \$script with launcher token (allowed — #4252)" \
   'pwsh -File $script' 0 \
   CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=ps-unparsable-launcher
@@ -525,7 +522,6 @@ run_pwsh "PS: git remote get-url origin (read-only, allowed)" \
   "& { git remote get-url origin }" 0
 run_pwsh "PS: git stash list (read-only, allowed)" "& { git stash list }" 0
 run_pwsh "PS: git stash show (read-only, allowed)" "& { git stash show -p }" 0
-# shellcheck disable=SC2016
 run_pwsh "PS: read-only foreach loop with remote and stash (allowed)" \
   "foreach (\$d in 'a','b') { \$p=\"C:\\x\\\$d\"; \"== \$d\"; git -C \$p remote -v; git -C \$p status --short --branch | Select-Object -First 8; git -C \$p log --oneline -3; git -C \$p stash list }" 0
 run_pwsh "PS: git remote add (remote config write, blocked)" "& { git remote add x y }" 2
@@ -542,22 +538,16 @@ run_pwsh "PS: iex of a here-string (blocked)" \
   "$(printf 'iex @%s\ngit commit --no-verify\n%s@' "'" "'")" 2
 run_pwsh "PS: call of a string-literal command (blocked)" "& 'git commit --no-verify'" 2
 run_pwsh "PS: call of a bare variable (deferred residual — not blocked here)" "& \$sb" 0
-# shellcheck disable=SC2016
 run_pwsh "PS: grouping + bare-computed target via Get-Command (allowed — #2848)" \
   '$py = "C:/tools/python.exe"; if (-not (Test-Path $py)) { $py = (Get-Command python).Source }; & $py C:/s/run.py --flag' 0
-# shellcheck disable=SC2016
 run_pwsh "PS: grouping + bare-computed target inside foreach (allowed — #2848)" \
   "\$ids = @('a','b'); foreach (\$id in \$ids) { & \$py \$script (Join-Path \$dir \"\$id.jsonl\") }" 0
-# shellcheck disable=SC2016
 run_pwsh "PS: grouping + literal call target (allowed — single-factor pin, #2848)" \
   "foreach (\$id in @('a','b')) { & \"C:/tools/python.exe\" C:/s/run.py \$id }" 0
-# shellcheck disable=SC2016
 run_pwsh "PS: grouping + subexpression call target (fail-closed block — #2848)" \
   "foreach (\$x in @('a')) { & ('g'+'it') commit --no-verify }" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: grouping + subexpression dot-source target (fail-closed block — #2848)" \
   "foreach (\$x in @('a')) { . ('g'+'it') commit --no-verify }" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: grouping + literal git command word (still blocked by name)" \
   "foreach (\$x in @('a')) { git commit --no-verify }" 2
 run_pwsh "PS: Start-Process git -ArgumentList (blocked)" "Start-Process git -ArgumentList 'commit','--no-verify'" 2
@@ -572,7 +562,6 @@ run_pwsh "PS: call-op, double-quoted literal script path (allowed)" \
   '& "C:\tools\publish.ps1"' 0
 run_pwsh "PS: dot-source, single-quoted literal script path (allowed)" \
   ". 'C:\\tools\\lib.ps1'" 0
-# shellcheck disable=SC2016
 run_pwsh "PS: call-op, interpolated variable target (fail-closed block)" \
   '& "$tool" commit --no-verify' 2
 
@@ -613,7 +602,6 @@ assert_contains "PS msg: iex of a literal gets the same actionable advice" \
   "$(pwsh_stderr "iex 'git commit --no-verify'")" \
   "Drop the iex/'&'/'.'"
 
-# shellcheck disable=SC2016
 iex_nov_out="$(pwsh_stderr 'Invoke-Expression $cmd')"
 assert_contains "PS msg #2662: iex headline is shell-agnostic (no git-present claim)" \
   "$iex_nov_out" "this PowerShell command cannot be parsed with confidence"
@@ -623,7 +611,6 @@ stop_nov_out="$(pwsh_stderr 'git --% commit --no-verify')"
 assert_contains "PS msg #2662: unparsable-git path still cannot-parse" \
   "$stop_nov_out" "cannot be parsed with confidence"
 
-# shellcheck disable=SC2016  # literal PowerShell variables
 grp_out="$(pwsh_stderr 'foreach ($b in $x) { git push origin $b }')"
 assert_absent "PS msg: blocked grouping with no commit token omits the commit form" \
   "$grp_out" "canonical PowerShell commit form"
@@ -631,7 +618,6 @@ assert_contains "PS msg: special-construct line names the unroll rewrite" \
   "$grp_out" "unroll"
 assert_contains "PS msg: unroll comes before the Bash tool option" \
   "${grp_out%%Bash tool*}" "unroll"
-# shellcheck disable=SC2016
 assert_contains "PS msg: blocked grouping with git commit keeps the commit form" \
   "$(pwsh_stderr 'foreach ($b in $x) { git commit --no-verify -m $b }')" \
   "canonical PowerShell commit form"
@@ -665,27 +651,21 @@ assert_contains "NUL msg: gives the fix" "$nul_out" \
 assert_contains "NUL msg: all-NUL command refused by the flag, not skipped" \
   "$(nul_stderr '' '')" "NUL byte"
 
-# shellcheck disable=SC2016
 run_pwsh "PS: computed git commit --no-verify (control, blocked)" \
   "& ('g'+'it') commit --no-verify -m x" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: same call straddled by apostrophe-bearing strings (blocked — #2965)" \
   "Write-Host \"a'b\"; & ('g'+'it') commit --no-verify -m x; Write-Host \"c'd\"" 2
-# shellcheck disable=SC2016
 run_pwsh "PS: natural-prose spelling of the straddle (blocked — #2965)" \
   "Write-Host \"Kyle's build\"; & ('g'+'it') commit --no-verify -m x; Write-Host \"that's all\"" 2
 run_pwsh "PS: apostrophe in a commit message stays inert (allowed — #2965)" \
   "git commit -m \"it's a fix\"" 0
 run_pwsh "PS: two apostrophe-bearing strings, no command between (allowed — #2965)" \
   "Write-Host \"Kyle's build\"; Write-Host \"that's all\"" 0
-# shellcheck disable=SC2016
 run_pwsh "PS: #2848 bare-computed call target flanked by an apostrophe (allowed — #2965)" \
   "Write-Host \"Kyle's build\"; & \$py \$script (Join-Path \$dir \"\$id.jsonl\")" 0
 
-# shellcheck disable=SC2016
 run_pwsh "PS: quoted Path+Value is not a no-verify signal (allowed — #2906 containment)" \
   "& \$w 'f.txt' 'x'" 0
-# shellcheck disable=SC2016
 run_pwsh "PS: quoted Path+Value flanked by an apostrophe (allowed — #2906 containment)" \
   "Write-Host \"it's fine\"; & \$w 'f.txt' 'x'" 0
 

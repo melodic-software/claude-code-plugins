@@ -546,7 +546,6 @@ EOF
 expect_exit "row after a fenced heading-shaped comment is graded -> 1" 1 --ledger "$fenced_comment"
 
 fenced_head="$TMP/fenced-head.md"
-# shellcheck disable=SC2016 # the backticks are literal fence markers, not expansion
 printf '# Checklist\n\n```bash\n# open-question register helper\n```\n\n## Open-question register\n\n- Q1 | answered | round 1 | a | x\n' >"$fenced_head"
 expect_exit "fenced heading-shaped line is not a register heading -> 0" 0 --ledger "$fenced_head"
 
@@ -563,7 +562,6 @@ expect_exit "unterminated fence in the register -> 2" 2 --ledger "$unterminated"
 expect_stderr "unterminated fence error names the cause" "unterminated fenced block" --ledger "$unterminated"
 
 unterminated_before="$TMP/unterminated-before.md"
-# shellcheck disable=SC2016 # literal fence markers
 printf '# Checklist\n\n```bash\nnever closed\n\n## Open-question register\n\n- Q1 | answered | round 1 | a | x\n' >"$unterminated_before"
 expect_exit "unterminated fence before the register -> 2" 2 --ledger "$unterminated_before"
 expect_stderr "unterminated fence before the register names the cause" "unterminated fenced block" --ledger "$unterminated_before"
@@ -1013,7 +1011,6 @@ fenced_outside="$(
 - Q1 | answered | round 1 | Who writes? | admin
 EOF
 )"
-# shellcheck disable=SC2016 # the backticks are literal fence markers, not expansion
 printf '\n```text\n- Q2 | open | round 1 | example only |\n```\n' >>"$fenced_outside"
 expect_exit "a fenced row outside the register is documentation -> 0" 0 --ledger "$fenced_outside"
 
@@ -1084,7 +1081,6 @@ expect_surface_defect() {
   expect_exit "--surface on $1 -> 1" 1 --ledger "$surface_ledger" --brief "$2" --procedure --surface "$surface_dir"
   expect_stderr "--surface names $1" "$3" --ledger "$surface_ledger" --brief "$2" --procedure --surface "$surface_dir"
 }
-# shellcheck disable=SC2016 # the $0 in each program is awk's, not the shell's
 {
   intent_para='$0 == "Cut CI time so merges stop queuing."'
   admin_line='$0 == "- Q1 only the admin writes"'

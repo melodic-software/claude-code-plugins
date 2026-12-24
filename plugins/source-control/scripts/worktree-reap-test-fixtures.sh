@@ -204,10 +204,8 @@ win_shim() {
   local dir="$TEST_TMPDIR/win-shim-$1"
   mkdir -p "$dir"
   printf '#!/usr/bin/env bash\necho %s\n' "$1" >"$dir/uname"
-  # shellcheck disable=SC2016 # Only mock the Windows process listing.
   printf '%s\n' '#!/usr/bin/env bash' '[[ "$*" == *Win32_Process* ]] || exit 0' >"$dir/powershell.exe"
   printf 'printf %%s %q\n' "$2" >>"$dir/powershell.exe"
-  # shellcheck disable=SC2016 # the shim's own expansion
   $is_windows || printf '#!/usr/bin/env bash\nprintf "%%s\\n" "${@: -1}"\n' >"$dir/cygpath"
   chmod +x "$dir"/*
   printf '%s' "$dir"

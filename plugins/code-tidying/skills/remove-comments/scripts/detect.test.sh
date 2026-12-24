@@ -830,7 +830,6 @@ assert_contains "--added-since with targets still filters to added lines" "$add_
 ln -s "$REPOADD" "$TEST_TMPDIR/repoadd-alias"
 ALTGIT="$TEST_TMPDIR/altgit"
 mkdir -p "$ALTGIT"
-# shellcheck disable=SC2016 # the wrapper's source; $1, $2 and $@ expand when it runs
 printf '#!/usr/bin/env bash\nif [[ "$1 $2" == "rev-parse --show-toplevel" ]]; then printf "%%s\\n" %q; exit 0; fi\nexec %q "$@"\n' \
   "$TEST_TMPDIR/repoadd-alias" "$(command -v git)" >"$ALTGIT/git"
 chmod +x "$ALTGIT/git"

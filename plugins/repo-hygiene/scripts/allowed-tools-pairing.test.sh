@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: plugins/repo-hygiene/skills/*.md plugins/repo-hygiene/skills/*/scripts/*
-# Every single-quoted `${…}` here is a placeholder searched for verbatim in markdown, never a shell expansion.
-# shellcheck disable=SC2016
 set -uo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1

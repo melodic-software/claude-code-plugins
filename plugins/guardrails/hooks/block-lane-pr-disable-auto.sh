@@ -118,7 +118,6 @@ lpd::graphql_args() {
   LPD_FOUND=1
   for a in "$@"; do
     if [[ "$a" == query=* ]]; then
-      # shellcheck disable=SC2016  # literal shell syntax, matched as text
       [[ "$a" != *'$('* && "$a" != *'${'* && "$a" != *'`'* ]]
     else
       lpd::literal "$a"
@@ -261,7 +260,6 @@ lpd::block() {
   exit 2
 }
 
-# shellcheck disable=SC2016  # $(...) is literal text in the message
 LPD_LITERAL_FIX='Fix: write the target literally, gh pr merge <number> -R owner/repo --disable-auto, with no shell variable, $(...) or backticks. To hold a lanes App pull request, add the do-not-merge label instead.'
 ((LPD_BT)) &&
   lpd::block "BLOCKED: guardrails could not tell which pull request this auto-merge disable targets (the command holds a backtick)." "$LPD_LITERAL_FIX"
@@ -284,7 +282,6 @@ lpd::gh() {
   LPD_OUT=$(
     [[ -n "$LPD_CWD" ]] && cd "$LPD_CWD" 2>/dev/null
     export GH_PROMPT_DISABLED=1
-    # shellcheck disable=SC2016  # expanded by the inner bash
     ${cap[@]+"${cap[@]}"} "$BASH" -c '. "$1" && shift && gh "$@"' block-lane-pr-disable-auto "$_HOOK_SELF/gh.sh" "$@" 2>"$errf"
   ) || rc=$?
   LPD_ERR=""
@@ -306,7 +303,6 @@ lpd::check() {
   read -r kind sel repo <<<"$1"
   if [[ "$kind" == node ]]; then
     what="node $sel"
-    # shellcheck disable=SC2016  # GraphQL variables, not shell expansions
     lpd::gh api graphql -f query='query($id:ID!){node(id:$id){... on PullRequest{number repository{nameWithOwner} author{login __typename}}}}' \
       -f id="$sel" --jq '.data.node | "\(.repository.nameWithOwner)#\(.number) \(.author.login) \(.author.__typename)"' ||
       lpd::block "BLOCKED: guardrails could not read the author of pull request $what ($LPD_ERR), so it cannot tell whether the lanes App opened it." "$LPD_LITERAL_FIX"

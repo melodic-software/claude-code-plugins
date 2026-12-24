@@ -601,7 +601,6 @@ else
   FIFO_INPUT=$(build_input Stop "no token" false "" "sess-fifo")
   FIFO_OUT="$WORK/fifo-out"
   FIFO_RC=0
-  # shellcheck disable=SC2016 # bash -c program is single-quoted; \$1..\$4 expand in the child
   if timeout 5 bash -c '
   cd "$1" && printf "%s" "$2" |
     "${@:5}" \
@@ -905,7 +904,6 @@ fi
 NOSPAWN="$(mktemp -d "$WORK/nospawn.XXXXXX")" || exit 2
 NOSPAWN_MARK="$WORK/nospawn-launched.txt"
 for t in uname realpath readlink cygpath dirname basename jq grep sed tr cat awk date cksum find wc; do # portability-ok: a list of stub NAMES, not a date -d invocation
-  # shellcheck disable=SC2016 # $0 is the STUB's own argument, expanded when it runs
   printf '#!/bin/sh\nprintf "%%s\\n" "$0" >>"%s"\nexit 99\n' "$NOSPAWN_MARK" >"$NOSPAWN/$t"
   chmod +x "$NOSPAWN/$t"
 done

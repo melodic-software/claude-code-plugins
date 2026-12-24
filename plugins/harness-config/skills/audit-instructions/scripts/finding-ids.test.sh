@@ -259,7 +259,6 @@ assert_contains "a path holding a control character is refused" \
   "$(printf 'tab\tdir/x.md:1:I6\n' | home_ids)" $'\tsurface-contains-control-character'
 
 script_table="$(sed -n 's/^    \(I[0-9][0-9]*\(-[a-z]\)\{0,1\}\)) echo "\([^"]*\)" ;;$/\1 \3/p' "$IDS" | LC_ALL=C sort)"
-# shellcheck disable=SC2016 # the backticks are literal markdown code spans
 ref_table="$(sed -n 's/^| \(I[0-9][0-9]*\(-[a-z]\)\{0,1\}\) | `\([^`]*\)` | [12] |$/\1 \3/p' \
   "$SKILL_DIR/reference/finding-identity.md" | LC_ALL=C sort)"
 assert_eq "the script's claim table equals the reference's" "$ref_table" "$script_table"

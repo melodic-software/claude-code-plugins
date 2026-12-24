@@ -10,7 +10,6 @@ trap 'rm -rf "$TMP"' EXIT
 source "$SCRIPT_DIR/test-helpers.sh"
 
 doc() {
-  # shellcheck disable=SC2016 # the fence is literal markdown
   printf '```yaml\ndiagram_dialect:\n%s```\n' "$1" >"$TMP/formats.md"
 }
 

@@ -202,7 +202,6 @@ skill_resolves() {
 
 emit_refs() {
   [[ "$1" == *'`/'* ]] || return 0
-  # shellcheck disable=SC2016  # backticks are literal ERE data, not expansions
   printf '%s' "$1" | grep -oE '`[^`]+`' 2>/dev/null |
     sed -E 's/^`+//; s/`+$//' |
     sed -nE 's|^(/[a-z][a-z0-9-]*:[a-z][a-z0-9-]*)([[:space:]].*)?$|\1|p'

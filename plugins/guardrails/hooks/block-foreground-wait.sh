@@ -167,11 +167,9 @@ if [[ -z "$FWG_HIT" ]] && ((FWG_UNTIL)); then
 fi
 [[ -n "$FWG_HIT" ]] || exit 0
 
-# shellcheck disable=SC2016  # the backticks are literal text in the reason
 FWG_WHAT='`until` loop'
 FWG_TAIL=" To wait on a background task's output file, put the same loop in a Monitor command and do not start the task again. To wait on a build that has not started, run it in the foreground with a longer Bash timeout. A loop moved into a script file still waits in the foreground."
 if [[ "$FWG_HIT" == watch ]]; then
-  # shellcheck disable=SC2016
   FWG_WHAT='`--watch` command'
   FWG_TAIL=""
 fi

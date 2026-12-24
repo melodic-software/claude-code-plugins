@@ -83,7 +83,6 @@ WIN_ROOT="$TEST_TMPDIR/win-root"
 mkdir -p "$WIN_SHIM" "$WIN_ROOT"
 printf '#!/usr/bin/env bash\necho MINGW64_NT-10.0-26100\n' >"$WIN_SHIM/uname"
 printf '#!/usr/bin/env bash\nexit 0\n' >"$WIN_SHIM/powershell.exe"
-# shellcheck disable=SC2016 # the shim's own expansion
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" "${@: -1}"\n' >"$WIN_SHIM/cygpath"
 chmod +x "$WIN_SHIM"/*
 WIN_ERR="$(env PATH="$WIN_SHIM:$PATH" WORKTREE_REAP_PROC_ROOT="$PROC_OK" \

@@ -20,7 +20,6 @@ assert_contains "the ready action contract names the --verify-local flag" "$cont
 assert_contains "the ready action contract names the skip line" "$contract" "skipped (CI covers it)"
 assert_contains "the ready reference names the --verify-local flag" "$ref" "ready --verify-local"
 assert_contains "the ready reference names the skip line" "$ref" "skipped (CI covers it)"
-# shellcheck disable=SC2016 # the literal command text, not an expansion
 assert_contains "the ready reference reads the tests line for the PR worktree's HEAD in the resolved repository" "$ref" \
   'review-venue.sh" --head "$(git -C "$PR_TREE" rev-parse HEAD)" --repo "$REPO"'
 assert_contains "a CI-covered verify drops only --tests" "$ref" "the venue's \`tests\` line read \`ci\` (above), drop \`--tests\` from the command"

@@ -197,12 +197,10 @@ OSTYPE="$HOST_OSTYPE"
 
 SKILL_MD="$SCRIPT_DIR/../SKILL.md"
 PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
-# shellcheck disable=SC2016  # the literal placeholder text is the thing matched
 assert_eq "SKILL.md pre-compute lines reference no user_config placeholder" "0" \
   "$(grep -cE '!`[^`]*\$\{user_config\.' "$SKILL_MD")"
 export STUB_GIT_TOPLEVEL="$WIRED"
 probe_lines=0
-# shellcheck disable=SC2016  # a literal backtick pattern, no expansion wanted
 while IFS= read -r line; do
   probe_lines=$((probe_lines + 1))
   cmd="${line#*!\`}"

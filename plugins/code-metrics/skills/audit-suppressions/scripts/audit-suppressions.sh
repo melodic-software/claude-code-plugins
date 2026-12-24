@@ -267,7 +267,6 @@ if [[ "$UNATTENDED" -eq 0 ]]; then
   KEPT="$(cm_persist_report audit-suppressions "$WORK/report.json")" || KEPT=""
 fi
 
-# shellcheck disable=SC2016 # the backticks are Markdown code spans in Python source, not substitutions
 "${PY[@]}" -I -c '
 import json, sys
 doc = json.load(open(sys.argv[1], encoding="utf-8"))

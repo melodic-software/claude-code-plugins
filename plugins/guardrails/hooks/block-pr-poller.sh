@@ -78,7 +78,6 @@ if [[ "$INPUT" == *"event listen"* && "$INPUT" == */pull/* ]]; then
   hook::require jq "PreToolUse" guardrails "$INPUT"
   hook::jq_fields "$INPUT" '.tool_input.command' || exit 0
   PRP_LISTEN="${HOOK_JQ_FIELDS[0]}"
-  # shellcheck disable=SC2016  # matches the variable name as literal command text
   if [[ "$PRP_LISTEN" =~ (^|[^[:alnum:]_.-])gh[[:space:]]+event[[:space:]]+listen[[:space:]] && "$PRP_LISTEN" == */pull/* &&
     "$PRP_LISTEN" != *'$GH_PR_EVENT_TYPES'* && "$PRP_LISTEN" != *'${GH_PR_EVENT_TYPES}'* ]]; then
     PRP_GOT="$(prp::event_set "$PRP_LISTEN")"

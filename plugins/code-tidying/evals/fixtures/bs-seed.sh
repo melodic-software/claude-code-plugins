@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# The seeded files hold literal $ expansions and backticks, so single quotes are intended.
-# shellcheck disable=SC2016
 # Seeds the eval workspace (the current directory) with a small bash repository whose history
 # makes every batch-simplify scope resolve to a known file set. Commit dates are set relative to
 # now through GIT_AUTHOR_DATE / GIT_COMMITTER_DATE, so the windows hold whenever the case runs.

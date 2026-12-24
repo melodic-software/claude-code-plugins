@@ -114,7 +114,6 @@ import sys
 day = datetime.date.fromisoformat(sys.argv[1])
 print(int(day.strftime("%U")))
 PY
-  # shellcheck disable=SC2016 # the backticks are markdown, not an expansion
   printf '# picker\n\nFabrikam date picker. `python3 picker/week.py <date>` prints the week number it shows.\n' >README.md
 }
 

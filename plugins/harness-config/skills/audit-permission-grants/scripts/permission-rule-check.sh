@@ -201,11 +201,9 @@ _p2_path="${_sl}Users${_sl}${_seg}|${_sl}home${_sl}${_seg}|[A-Za-z]:[${_sl}${_bs
 P2_RULE_ERE="[A-Za-z_][A-Za-z0-9_]*\\(${CCPERM_BALANCED_ERE}(${_p2_path})${CCPERM_BALANCED_ERE}\\)"
 P2_TILDE_USER_RULE_ERE='Bash\((~[^/[:space:]~]+/|[[:space:]]+~[^/[:space:]~]+/)[^)]*\)'
 
-# shellcheck disable=SC2016  # single quotes deliberate: \$ and % are literal ERE, not shell expansion
 P4_INERT_TOKEN_ERE='%USERPROFILE%|\$env:USERPROFILE'
 P4_BASH_INERT_ERE="Bash\\(${CCPERM_BALANCED_ERE}(${P4_INERT_TOKEN_ERE})${CCPERM_BALANCED_ERE}\\)"
 
-# shellcheck disable=SC2016
 P4_PLUGIN_ONLY_TOKEN_ERE='\$\{CLAUDE_PLUGIN_ROOT\}|\$\{CLAUDE_PLUGIN_DATA\}'
 P4_BASH_PLUGIN_ONLY_ERE="Bash\\(${CCPERM_BALANCED_ERE}(${P4_PLUGIN_ONLY_TOKEN_ERE})${CCPERM_BALANCED_ERE}\\)"
 

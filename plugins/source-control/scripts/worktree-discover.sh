@@ -40,7 +40,6 @@ read_root_file() {
   )
   value=${value%x}
   [[ "$value" != *$'\n'* ]] || fail "root file holds a newline: $1"
-  # shellcheck disable=SC2016
   [[ "$value" == *'${'* ]] && value=""
   printf '%s' "$value"
 }
@@ -100,7 +99,6 @@ SKIP_NAMES=()
 SKIP_APPEND_NAMES=()
 FLEET_CONFIG_ROOTS=()
 FLEET_CONFIG_REPOS=()
-# shellcheck disable=SC2016  # the literal token, not an expansion
 [[ "$project_dir" == '${'* ]] && project_dir=""
 conf=""
 for f in ${project_dir:+"$project_dir/.claude/repo-fleet-hygiene.conf"} \

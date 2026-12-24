@@ -138,7 +138,6 @@ has_branch() { has_ref "$1.git" "$BRANCH"; }
 
 login_stub() {
   mkdir -p "$1"
-  # shellcheck disable=SC2016 # the stub body expands when it runs, not here.
   printf '#!/usr/bin/env bash\n[[ "$1" == api ]] && echo example-user && exit 0\n%s\n' "$2" >"$1/gh"
   chmod +x "$1/gh"
 }

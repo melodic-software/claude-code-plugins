@@ -216,7 +216,6 @@ _bupm_graphql() {
   [[ -n "$hit" ]] || return 1
   BUPM_FORM=graphql
   [[ "$hit" == mergePullRequest ]] || BUPM_AUTO=1
-  # shellcheck disable=SC2016  # regexes, `$` is a literal character
   local bind_re='pullRequestId[[:space:]]*:[[:space:]]*(\\?"(PR_[A-Za-z0-9_-]+)|\$([A-Za-z_][A-Za-z0-9_]*))'
   local text rest id var val node="" vals
   printf -v text '%s\n' "$@"
@@ -394,7 +393,6 @@ _bupm_segment() {
 }
 
 # zsh printf arithmetic: https://zsh.sourceforge.io/Doc/Release/Shell-Builtin-Commands.html
-# shellcheck disable=SC2016  # jq program, not a shell expansion
 _bupm_exempt_jq='def lit: (.Parts // []) | if length == 1 and .[0].Type == "Lit" then .[0].Value else null end;
 def quoted: (.Parts // []) | if length != 1 then null elif .[0].Type == "SglQuoted" then .[0].Value // ""
   elif .[0].Type == "DblQuoted" and all(.[0].Parts[]?; .Type == "Lit" and (.Value | test("[\\\\$]") | not))
@@ -627,7 +625,6 @@ else
   source "$_HOOK_SELF/merge-guard-holds.sh" || exit 70
   [[ "$_bupm_bare" == *gh_repo* || "$_bupm_bare" == *gh_host* ]] && BUPM_GHREPO=1
   [[ "$_bupm_bare" == *gh_host* || "$_bupm_bare" == *--hostname* ]] && BUPM_HOSTNAMED=1
-  # shellcheck disable=SC2016  # the backticks are literal regex text
   _bupm_rest_re='pulls/([^/[:space:]`]|`[^`]*`)+/(ccr/auto_)?merge'
   _bupm_word="(\"[^\"]*\"|'[^']*'|[^-[:space:]][^[:space:]]*)"
   _bupm_pr_re="(^|[^a-z0-9_-])pr[[:space:]]+(-[^[:space:]]+[[:space:]]+(${_bupm_word}[[:space:]]+)?)*merge"
@@ -701,7 +698,6 @@ else
       c="${e%% *}"
       d="${e#* }"
       pre="${COMMAND:at:s-at}"
-      # shellcheck disable=SC2016  # literal shell syntax
       [[ "$out$pre" == *'`'* || "$out$pre" == *'$('* || "$out$pre" == *'${'* ||
         "$out$pre" == *'$['* || "$out$pre" == *'(('* || "$out$pre" == *'[['* ]] && {
         _bupm_body_bt=1
@@ -799,7 +795,6 @@ _bupm_refuse() {
 }
 
 _bupm_refuse_target() {
-  # shellcheck disable=SC2016  # $(...) is literal text in the message
   _bupm_block "$BUPM_FORM-unresolvable" \
     "BLOCKED: guardrails could not tell which pull request this merge targets ($1), so it could not check it for unresolved review threads, change requests or failing checks." \
     'Fix: write the repository and PR number literally: gh pr merge <number> -R owner/repo (or PUT repos/owner/repo/pulls/<number>/merge). A shell variable, $(...) or backticks hide the target; in a loop, write each merge as its own literal command.'
@@ -812,7 +807,6 @@ _bupm_refuse_target() {
 if [[ -n "$BUPM_UNLABEL_IDS" ]]; then
   _bupm_ids=()
   for _bupm_id in $BUPM_UNLABEL_IDS; do _bupm_ids+=(-f "ids[]=$_bupm_id"); done
-  # shellcheck disable=SC2016  # GraphQL variables, not shell expansions
   if command -v gh >/dev/null 2>&1 &&
     _bupm_api graphql -f query='query($ids:[ID!]!){nodes(ids:$ids){... on Label{name}}}' "${_bupm_ids[@]}" \
       --jq '[.data.nodes[]? | .name? // empty | ascii_downcase] | join(",")'; then
@@ -896,7 +890,6 @@ _bupm_check_repo
   _bupm_refuse_target "the command names GH_HOST or --hostname, but the merge's own repository names no host, so the guard cannot tell which host it merges on; on github.com write -R github.com/owner/repo"
 
 if [[ "$BUPM_FORM" == graphql ]]; then
-  # shellcheck disable=SC2016  # GraphQL variables, not shell expansions
   _bupm_api graphql -f query='query($id:ID!){node(id:$id){... on PullRequest{number repository{nameWithOwner}}}}' \
     -f id="$BUPM_NODE" --jq '.data.node | "\(.repository.nameWithOwner) \(.number)"' || {
     [[ "$BUPM_ERR" =~ (Bad\ credentials|HTTP\ 401|gh\ auth\ login|not\ logged\ in) ]] &&
@@ -948,7 +941,6 @@ if ((BUPM_ADMIN)); then
     _bupm_of=-f _bupm_rf=-f
     [[ "${BUPM_REPO%%/*}" == '{owner}' ]] && _bupm_of=-F
     [[ "${BUPM_REPO#*/}" == '{repo}' ]] && _bupm_rf=-F
-    # shellcheck disable=SC2016  # GraphQL variables, not shell expansions
     if _bupm_api graphql -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){isMergeQueueEnabled}}}' \
       "$_bupm_of" o="${BUPM_REPO%%/*}" "$_bupm_rf" r="${BUPM_REPO#*/}" -F n="$BUPM_NUM" \
       --jq '.data.repository.pullRequest.isMergeQueueEnabled'; then

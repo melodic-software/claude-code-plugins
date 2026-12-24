@@ -18,7 +18,6 @@ trap 'rm -rf "$WORK"' EXIT
 export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 
 mkdir -p "$WORK/bin" "$WORK/cache"
-# shellcheck disable=SC2016 # the fake tool's script text: its $ expands when it runs, not here
 printf '#!/usr/bin/env bash\nfor a in "$@"; do last="$a"; done\n[[ "$last" == --help ]] && echo "  --real  a real flag"\nexit 0\n' \
   >"$WORK/bin/faketool"
 chmod +x "$WORK/bin/faketool"
@@ -126,7 +125,6 @@ expect "with two added hunks, a finding in the second names its line" "1|run.sh:
   "$(push_check refs/heads/main "$(git -C "$REPO" rev-parse HEAD)" "$pushed")"
 new_repo
 mkdir -p "$REPO/docs"
-# shellcheck disable=SC2016 # markdown code-span backticks, literal fixture text
 printf '# S\n\nIntro.\n\nRun `faketool --bogus` here.\n' >"$REPO/docs/guide.md"
 commit_all guide
 expect "a new markdown file's finding names its code span's line, heading and detail" \
@@ -180,7 +178,6 @@ expect "with two pushed refs changing one file, each is read from its own tip" "
 expect "with the clean ref alone, nothing blocks" "0|" \
   "$(printf 'refs/heads/clean %s refs/heads/clean %s\n' "$clean_tip" "$ZERO" | push_lines)"
 mkdir -p "$WORK/shims"
-# shellcheck disable=SC2016 # $* expands when the shim runs
 printf '#!/bin/sh\ncase " $* " in\n*"/^\\+\\+\\+ /"*) echo "awk: fatal error: internal error" >&2; exit 2 ;;\nesac\nexec %s "$@"\n' \
   "$(command -v awk)" >"$WORK/shims/awk"
 chmod +x "$WORK/shims/awk"
@@ -192,7 +189,6 @@ expect "a lib awk that fails while listing the changed lines fails the push" \
 expect "the failing push still leaves no worktree behind" 1 "$(git -C "$REPO" worktree list | wc -l | tr -d ' ')"
 
 new_repo
-# shellcheck disable=SC2016 # markdown code-span backticks, literal fixture text
 printf 'See `docs/gone.md` for the details.\n' >"$REPO/README.md"
 commit_all readme
 expect "a range whose only finding is a stale path prints it and passes" \
@@ -220,7 +216,6 @@ printf '{"name":"alpha","version":"0.1.0"}\n' >"$REPO/plugins/alpha/.claude-plug
 commit_all marketplace
 git -C "$REPO" push -q --no-verify origin main 2>/dev/null
 pushed="$(git -C "$REPO" rev-parse HEAD)"
-# shellcheck disable=SC2016 # markdown code-span backticks, literal fixture text
 printf 'Run `/alpha:setup`, then `/alpha:missing`.\n' >"$REPO/NOTES.md"
 commit_all skill-ref
 expect "an unresolved skill reference fails the push" \
@@ -244,7 +239,6 @@ mkdir -p "$REPO/docs/old"
 {
   printf '# Topic\n\n'
   for ((i = 1; i <= 10; i++)); do printf 'Paragraph %d of the topic, unchanged by the move.\n\n' "$i"; done
-  # shellcheck disable=SC2016 # markdown code-span backticks, literal fixture text
   printf 'The `docs/gone.md` page was removed.\n'
 } >"$REPO/docs/old/README.md"
 commit_all topic
@@ -252,12 +246,10 @@ git -C "$REPO" push -q --no-verify origin main 2>/dev/null
 pushed="$(git -C "$REPO" rev-parse HEAD)"
 mkdir -p "$REPO/docs/new"
 cp "$REPO/docs/old/README.md" "$REPO/docs/new/README.md"
-# shellcheck disable=SC2016 # markdown code-span backticks, literal fixture text
 printf '# Topic\n\nMoved to `docs/new/README.md`.\n' >"$REPO/docs/old/README.md"
 commit_all move
 expect "a moved doc is judged on the lines the move adds, so a citation it held passes" "0|" \
   "$(push_check refs/heads/main "$(git -C "$REPO" rev-parse HEAD)" "$pushed")"
-# shellcheck disable=SC2016 # markdown code-span backticks, literal fixture text
 printf 'See `docs/gone.md` for the details.\n' >>"$REPO/docs/new/README.md"
 commit_all move-cites
 expect "a line the move adds to the moved doc is judged, at that line" \
@@ -265,7 +257,6 @@ expect "a line the move adds to the moved doc is judged, at that line" \
   "$(push_check refs/heads/main "$(git -C "$REPO" rev-parse HEAD)" "$pushed")"
 mkdir -p "$WORK/fail-shims"
 for t in awk git jq; do
-  # shellcheck disable=SC2016 # $* and the SHIM_ variables expand when the shim runs
   printf '#!/bin/sh\ncase " $* " in\n*"$SHIM_FAIL"*)\n  c=$(($(cat "$SHIM_COUNT" 2>/dev/null || echo 0) + 1)); echo "$c" >"$SHIM_COUNT"\n  if [ "$c" -eq "${SHIM_NTH:-1}" ]; then echo "%s: fatal error: internal error" >&2; exit 2; fi ;;\nesac\nexec %s "$@"\n' \
     "$t" "$(command -v "$t")" >"$WORK/fail-shims/$t"
   chmod +x "$WORK/fail-shims/$t"
@@ -286,7 +277,6 @@ expect "a git diff that fails while listing a copy's lines fails the push" \
 expect "an awk that fails while listing a copy's lines fails the push" \
   "1|reference-verify.sh: awk exited 2 while listing the lines a copy adds, so this change was not fully checked; fix that failure, then push again" \
   "$(push_failing 'path ~ /^b' 2 refs/heads/main "$tip" "$pushed")"
-# shellcheck disable=SC2016 # the marker is the awk program's literal text
 expect "an awk that fails while merging a copy's lines fails the push" \
   "1|reference-verify.sh: awk exited 2 while merging the lines a copy adds into the changed lines, so this change was not fully checked; fix that failure, then push again" \
   "$(push_failing 'copy[$0] = 1' 1 refs/heads/main "$tip" "$pushed")"
@@ -376,7 +366,6 @@ new_readme_repo
 git -C "$REPO" checkout -q -b restore
 mkdir -p "$REPO/docs"
 printf 'gone\n' >"$REPO/docs/gone.md"
-# shellcheck disable=SC2016 # markdown code-span backticks, literal fixture text
 printf '# R\nSee `docs/gone.md` for the details.\n' >"$REPO/README.md"
 commit_all restore
 tip="$(git -C "$REPO" rev-parse HEAD)"
@@ -392,7 +381,6 @@ commit_all kept
 git -C "$REPO" push -q --no-verify origin main 2>/dev/null
 git -C "$REPO" checkout -q -b drop
 git -C "$REPO" rm -q docs/kept.md
-# shellcheck disable=SC2016 # markdown code-span backticks, literal fixture text
 printf '# R\nSee `docs/kept.md` for the details.\n' >"$REPO/README.md"
 commit_all drop
 tip="$(git -C "$REPO" rev-parse HEAD)"
@@ -403,7 +391,6 @@ expect "a pushed tip that deletes a cited path is reported though the checkout h
 
 new_repo
 git -C "$REPO" checkout -q -b fresh
-# shellcheck disable=SC2016 # markdown code-span backticks, literal fixture text
 printf 'See `docs/gone.md` for the details.\n' >"$REPO/NEW.md"
 commit_all fresh
 tip="$(git -C "$REPO" rev-parse HEAD)"
@@ -432,7 +419,6 @@ eval_case() {
   local c rest
   new_repo
   mkdir -p "$REPO/${1%/*}"
-  # shellcheck disable=SC2016 # markdown code-span backticks, literal fixture text
   printf 'Run `faketool --bogus` here.\n' >"$REPO/$1"
   commit_all eval-case
   c="$(push_check refs/heads/main "$(git -C "$REPO" rev-parse HEAD)" "$BASE")"
@@ -611,7 +597,6 @@ WT="$WORK/wt$n"
 git -C "$REPO" worktree add -q -b restore "$WT" main
 mkdir -p "$WT/docs/sub"
 printf 'gone\n' >"$WT/docs/gone.md"
-# shellcheck disable=SC2016 # markdown code-span backticks, literal fixture text
 printf '# R\nSee `docs/gone.md` for the details.\n' >"$WT/docs/sub/README.md"
 git -C "$WT" add -A
 git -C "$WT" commit -q -m restore --no-verify
@@ -623,7 +608,6 @@ new_repo
 WT="$WORK/wt$n"
 git -C "$REPO" worktree add -q -b cite "$WT" main
 mkdir -p "$WT/docs/sub"
-# shellcheck disable=SC2016 # markdown code-span backticks, literal fixture text
 printf '# R\nSee `docs/gone.md` for the details.\n' >"$WT/docs/sub/README.md"
 git -C "$WT" add -A
 git -C "$WT" commit -q -m cite --no-verify

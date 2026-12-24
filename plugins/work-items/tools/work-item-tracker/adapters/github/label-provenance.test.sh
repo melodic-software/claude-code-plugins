@@ -178,7 +178,6 @@ run "$TL" "$ID" --label "$AR"
 assert_eq "unsafe actor login: not admitted" "false" "$(jq -r '.admitted' <<<"$OUT")"
 assert_eq "unsafe actor login: no permission call made" "0" "$(grep -c 'collaborators' "$LOG")"
 assert_eq "unsafe actor login: nothing executed" "absent" "$([[ -e "$MARK" ]] && echo present || echo absent)"
-# shellcheck disable=SC2016  # the $( ) is the payload under test and must stay literal
 ODD='x" or true | "$(touch '"$MARK"')'
 TL="[$(ev "$AR" triager-d 2026-10-01T10:00:00Z),$(ev "$ODD" dev-c 2026-10-01T10:05:00Z)]"
 run "$TL" "$ID" --label "$ODD"

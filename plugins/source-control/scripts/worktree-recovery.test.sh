@@ -116,7 +116,6 @@ mkdir -p "$outside/store"
 case "$OSTYPE" in
   msys* | cygwin*)
     export MSYS="winsymlinks:nativestrict${MSYS:+ $MSYS}"
-    # shellcheck disable=SC2016 # PowerShell variables
     TARGET="$(cygpath -aw "$outside")" LINK="$(cygpath -aw "$redirect")" powershell.exe -NoProfile -NonInteractive \
       -Command 'New-Item -ItemType Junction -Path $env:LINK -Target $env:TARGET -ErrorAction Stop | Out-Null' || exit 1
     ;;

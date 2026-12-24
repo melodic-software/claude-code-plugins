@@ -126,7 +126,6 @@ json_escape() {
 WORK="$(mktemp -d)"
 [[ $KEEP -eq 1 ]] || trap 'rm -rf "$WORK"' EXIT
 
-# shellcheck disable=SC2016 # markdown code spans; the backticks are literal
 CONVENTION='## C# class conventions
 
 Every public class in this repository is declared `sealed` unless it is

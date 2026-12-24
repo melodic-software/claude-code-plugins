@@ -29,11 +29,9 @@ START_STUB="$TMP/start-stub.sh"
 QUERY_ERROR_STUB="$TMP/query-error-stub.sh"
 COMPACT_STUB="$TMP/compact-stub.sh"
 printf '#!/usr/bin/env bash\ntouch "%s/stopped.marker"\n' "$TMP" >"$STOP_STUB"
-# shellcheck disable=SC2016  # literal CC_OTEL_STORE expansion must reach the stub script
 printf '#!/usr/bin/env bash\n( if mkdir "${CC_OTEL_STORE:?}/.prune-in-progress" 2>/dev/null; then exit 1; else touch "%s/concurrent-blocked.marker"; fi )\nwait\ntouch "%s/restarted.marker"\n' \
   "$TMP" "$TMP" >"$START_STUB"
 printf '#!/usr/bin/env bash\nexit 2\n' >"$QUERY_ERROR_STUB"
-# shellcheck disable=SC2016  # literal $2 must reach the stub script unexpanded
 printf '#!/usr/bin/env bash\n: >"$2"\n' >"$COMPACT_STUB"
 chmod +x "$STOP_STUB" "$START_STUB" "$QUERY_ERROR_STUB" "$COMPACT_STUB"
 
@@ -274,7 +272,6 @@ race_log="$TMP/sentinel-race.log"
 : >"$race_log"
 race_pids=()
 for _ in $(seq 16); do
-  # shellcheck disable=SC2016  # the inner script expands its own variables
   bash -c 'err() { :; }; source "$1"; SENTINEL="$2"
     for _ in $(seq 200); do
       take_sentinel || continue
@@ -293,11 +290,9 @@ SVC="$TMP/svc-state"
 SVC_STOP="$TMP/svc-stop.sh"
 SVC_START="$TMP/svc-start.sh"
 SVC_RUNNING="$TMP/svc-running.sh"
-# shellcheck disable=SC2016  # the stub expands its own $PPID
 printf '#!/usr/bin/env bash\necho stopped >"%s"\nif [[ -e "%s/kill-once" ]]; then rm -f "%s/kill-once"; kill -9 "$PPID"; fi\n' \
   "$SVC" "$TMP" "$TMP" >"$SVC_STOP"
 printf '#!/usr/bin/env bash\necho running >"%s"\n' "$SVC" >"$SVC_START"
-# shellcheck disable=SC2016  # the stub expands its own $(cat)
 printf '#!/usr/bin/env bash\n[[ "$(cat "%s")" == running ]]\n' "$SVC" >"$SVC_RUNNING"
 chmod +x "$SVC_STOP" "$SVC_START" "$SVC_RUNNING"
 run_svc() {
@@ -323,7 +318,6 @@ assert_eq "after a killed prune: aged line trimmed" "1" "$(wc -l <"$S/cc-logs.js
 
 S="$(aged_store liveholder)"
 echo stopped >"$SVC"
-# shellcheck disable=SC2016  # the inner script expands its own variables
 bash -c 'err() { :; }; source "$1"; SENTINEL="$2"; take_sentinel || exit; while [[ ! -e "$3" ]]; do sleep 0.1; done' \
   _ "$LIFECYCLE" "$S/.prune-in-progress" "$TMP/release-holder" >/dev/null 2>&1 </dev/null &
 holder=$!

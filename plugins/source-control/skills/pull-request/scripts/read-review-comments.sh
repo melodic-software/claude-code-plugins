@@ -113,7 +113,6 @@ fi
 count="$(jq 'length' "$tmp/prs.json")" || die "unreadable gh pr list output"
 [[ "$count" =~ ^[0-9]+$ ]] || die "unreadable gh pr list output"
 
-# shellcheck disable=SC2016 # GraphQL variables, not shell expansions
 threads_query='query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
@@ -126,7 +125,6 @@ threads_query='query($owner: String!, $name: String!, $number: Int!, $endCursor:
 }'
 
 ACTIONS_BOT_ID=41898282 # magic-id: allow GitHub platform github-actions[bot] user ID (https://docs.github.com/en/rest/users/users)
-# shellcheck disable=SC2016 # a jq program, not a shell expansion
 select_rows='
   def is_bot: (.user.type? == "Bot") or ((.user.login? // "") | endswith("[bot]"));
   def trusted: .user.id? as $id | .author_association? | IN("OWNER", "MEMBER")

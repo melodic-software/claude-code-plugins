@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016 # single-quoted backticks are the Markdown under test
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -305,7 +304,6 @@ for STATE in open skipped; do
 done
 
 COPY="$TEST_TMPDIR/no-epoch-select"
-# shellcheck disable=SC2016  # the $ sequences are literal script text, not expansions
 copy_with_edit "$SCRIPT_DIR/assemble.sh" "$COPY" 's/^    if \[\[ -z "\$best" || "\$ep" -gt "\$best" \]\]; then$/    if [[ -z "$best" ]]; then/' \
   "${ASSEMBLE_FILES[@]}"
 MUT_DIR="$TEST_TMPDIR/mut"

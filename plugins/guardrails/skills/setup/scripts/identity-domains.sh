@@ -10,7 +10,6 @@ die() {
 command -v jq >/dev/null 2>&1 || die "jq is required"
 jq() { command jq "$@" | tr -d '\r'; }
 
-# shellcheck disable=SC2016  # jq source, not shell expansion
 BUILD_JQ='
 def oneline: type == "string" and length > 0 and (explode | all(. >= 32 and . != 127));
 def oskey:
@@ -161,7 +160,6 @@ EOF
 done
 
 [[ -n "$PROFILE" ]] || die "--profile is required"
-# shellcheck disable=SC2016  # a literal unresolved token
 [[ "$DATA_DIR" != *'${'* ]] || die "--data-dir is unresolved; pass the plugin data directory"
 ((CONFIRM == 0)) || [[ -n "$DATA_DIR" ]] || die "--confirm needs --data-dir"
 

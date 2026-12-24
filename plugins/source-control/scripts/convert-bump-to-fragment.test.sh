@@ -25,7 +25,6 @@ TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 P=plugins/demo
-# shellcheck disable=SC2016  # the stub's own expansions run when it does
 STUB='#!/usr/bin/env bash
 cd "$(dirname "$0")/.." || exit 2
 grep -qx "$1" scripts/fragment-plugins.txt || exit 2

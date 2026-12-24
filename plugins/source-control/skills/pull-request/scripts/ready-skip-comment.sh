@@ -50,7 +50,5 @@ reason="$(neutralize "$reason")"
 [[ "$reason" =~ [^[:space:]] ]] || die "--reason is empty"
 
 for step in "${PRE_READY_STEPS[@]}"; do
-  # The backticks are markdown code spans, not command substitution.
-  # shellcheck disable=SC2016
   [[ " ${steps[*]} " != *" $step "* ]] || printf -- '- `%s` skipped by %s for this run: `%s`\n' "$step" "$login" "$reason"
 done

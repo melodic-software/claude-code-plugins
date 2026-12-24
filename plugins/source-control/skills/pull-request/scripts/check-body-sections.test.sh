@@ -64,7 +64,6 @@ check() {
 check "Summary is only a backtick fence" FAIL "$(mk $'```\nonly code\n```')"
 check "Summary is only a tilde fence" FAIL "$(mk $'~~~\nonly code\n~~~')"
 check "Summary is only indented code" FAIL "$(mk '    only indented code')"
-# shellcheck disable=SC2016  # a literal backtick span is the case under test
 check "Summary is only an inline code span" FAIL "$(mk '`only inline`')"
 check "Summary holds an h1 and nothing else" FAIL "$(mk '# Not prose, an h1')"
 check "Summary holds prose" PASS "$(mk 'Real prose.')"

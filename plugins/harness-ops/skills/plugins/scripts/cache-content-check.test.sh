@@ -832,7 +832,6 @@ seed_budget_case() {
 
 run_traced() {
   local case_dir="$1" trace="$2"
-  # shellcheck disable=SC2016  # PS4 must reach bash unexpanded: bash expands it per traced line
   write "$case_dir/ps4.env" 'PS4='\''+${BASHPID}+ '\'''
   env \
     CACHE_CONTENT_INSTALLED_JSON="$case_dir/installed_plugins.json" \

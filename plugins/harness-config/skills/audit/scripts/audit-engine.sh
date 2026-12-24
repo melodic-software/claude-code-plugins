@@ -3,7 +3,6 @@
 #   0  no error-severity finding
 #   1  at least one error-severity finding
 #   2  fatal (jq missing, no readable project settings, bad arguments)
-# shellcheck disable=SC2016
 
 set -uo pipefail
 

@@ -54,7 +54,6 @@ if ! wit_gh_capture read "${args[@]}"; then
   wit_gh_exit_feature_error list-artifacts "$id" "comment" "$unavail_extra"
 fi
 
-# shellcheck disable=SC2016  # jq variables, not bash expansions
 jq -c --arg sv "$WIT_SCHEMA_VERSION" --arg id "$id" "$WIT_JQ_DEF_UTC_TS"'{
   schema_version: $sv,
   id: $id,

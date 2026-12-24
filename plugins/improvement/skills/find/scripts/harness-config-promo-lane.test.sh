@@ -31,7 +31,6 @@ else
   fail "delegation-funnel.md wires harness-config deterministic-promotion as a Stage 1 lane" "missing Stage 1 entry"
 fi
 
-# shellcheck disable=SC2016 # literal Markdown backticks in pattern
 if grep -q 'when `harness-config` is absent or disabled, skip and record a `gap:`' "$FUNNEL"; then
   pass "delegation-funnel.md skips with recorded gap when harness-config is disabled"
 else

@@ -74,7 +74,6 @@ read_repo() {
 
 [[ -z "$mode" ]] || read_repo
 
-# shellcheck disable=SC2016 # the literal, unsubstituted placeholder
 [[ "$user" == *'${user_config'* ]] && user=""
 [[ -z "$user" || "$user" == auto ]] && resolve auto default
 resolve "$user" userConfig

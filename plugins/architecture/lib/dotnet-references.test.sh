@@ -110,7 +110,6 @@ mk_proj plain '<ItemGroup><PackageReference Include="Newtonsoft.Json" /><Package
 assert_equals "an ordinary package set is not a test project" "$(is_test "$TEST_TMPDIR/plain.csproj")" "no"
 assert_equals "a missing file is not a test project" "$(is_test "$TEST_TMPDIR/absent.csproj")" "no"
 
-# shellcheck disable=SC2016 # $(...) is literal fixture text
 mk_proj props '<PropertyGroup>
   <RootNamespace>
     Billing.Api

@@ -390,7 +390,6 @@ else
   echo "skip: this file system refuses a name that is not valid UTF-8"
 fi
 
-# shellcheck disable=SC2016 # $1, $2 and $? expand in the inner shell
 expect "the batch path scan reports an error, not a clean result, when its file directory is missing" 2 \
   "$(bash -c '. "$1"; hpp::scan_files "" "$2" 0 "$PWD/x.md" >/dev/null 2>&1; echo $?' _ \
     "$PLUGIN/lib/path-detection/hardcoded-path-patterns.sh" "$WORK/no-such-dir")"
@@ -503,7 +502,6 @@ for t in gitleaks awk grep sed sort cut; do
   if [[ "$t" == gitleaks && "$HAS_GL" -eq 0 ]]; then
     continue
   fi
-  # shellcheck disable=SC2016 # $* and $SHIM_* expand when the shim runs
   printf '#!%s\ncase " $* " in\n*"$SHIM_FAIL"*) echo "%s: cmd. line:2: fatal error: internal error" >&2; [ -z "$SHIM_RC" ] || cat >/dev/null; exit "${SHIM_RC:-2}" ;;\nesac\nexec %q "$@"\n' \
     "$BASH" "$t" "$(command -v "$t")" >"$SHIMS/$t"
   chmod +x "$SHIMS/$t"
@@ -527,7 +525,6 @@ SCAN_ERR='guardrails: the content scan did not finish, so this change was not fu
 FAKE_MAC_SHARED="${SL}Users${SL}Shared${SL}cache"
 FAKE_MAC="${SL}Users${SL}alice${SL}projects${SL}demo"
 if ((HAS_GL)); then
-  # shellcheck disable=SC2016 # each marker is literal program text
   for c in \
     'the gitleaks scan|--staged|token=%s\n' \
     'the reindent line filter|bare(s)|see '"$FAKE_LINUX"' here %.0s\n' \
@@ -540,7 +537,6 @@ if ((HAS_GL)); then
     expect "a failing scan tool blocks: $label" "1|$SCAN_ERR" "$(check_failing "$REPO" "$marker")"
   done
 fi
-# shellcheck disable=SC2016 # each marker is literal program text
 for c in \
   'the changed-line ranges|/^\+\+\+ /|token=%s\n' \
   'the added-lines filter|left == 1|token=%s\n' \
@@ -606,7 +602,6 @@ expect "a custom textconv diff driver cannot hide a staged token" \
 $HINT" "$(check "$REPO")"
 OLD_GIT="$WORK/old-git"
 mkdir -p "$OLD_GIT"
-# shellcheck disable=SC2016 # $1 expands when the shim runs
 printf '#!%s\nif [ "${1:-}" = version ]; then echo "git version 2.39.0"; exit 0; fi\nexec %q "$@"\n' \
   "$BASH" "$(command -v git)" >"$OLD_GIT/git"
 chmod +x "$OLD_GIT/git"

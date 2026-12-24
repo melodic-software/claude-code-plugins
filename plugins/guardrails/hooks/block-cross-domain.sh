@@ -104,7 +104,6 @@ BCD_WRITES=0
 BCD_IDFILES=()
 BCD_WRITE_DENY=()
 
-# shellcheck disable=SC2016  # a jq program: its $names are jq variables
 BCD_COMPILE='
 def fail($m): error({bcd: $m});
 def oneline: explode | map(if . < 32 or . == 127 then 63 else . end) | implode;
@@ -780,7 +779,6 @@ bcd::auth_token() {
   local u
   bcd::env_name_to u "$1"
   [[ "$u" == GH_TOKEN ]] || return 0
-  # shellcheck disable=SC2016  # a backtick and PowerShell's $null, matched as text
   if [[ -z "$2" ]]; then
     [[ "$BCD_SUBJECT" == *'gh_token=`'* || "$BCD_SUBJECT" == *'gh_token=('* ]] || bcd::auth_found "an empty GH_TOKEN"
   elif [[ "${2,,}" == '$null' ]]; then

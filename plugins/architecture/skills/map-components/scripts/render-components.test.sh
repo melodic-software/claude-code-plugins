@@ -68,7 +68,6 @@ assert_contains "layer: three directed project arrows" "$md" 'Rel('
 rels="$(grep -c 'Rel(' "$TEST_TMPDIR/layered/components.md")"
 assert_equals "layer: exactly three Rel lines" "$rels" "3"
 assert_contains "layer: the upward edge is visibly a violation" "$md" 'ProjectReference, layer violation'
-# shellcheck disable=SC2016
 assert_contains "layer: the violation tag is defined once" "$md" 'AddRelTag("layer-violation", $textColor="#b00020", $lineColor="#b00020")'
 assert_equals "layer: only the violating Rel carries the tag" "$(grep -c 'layer-violation")' "$TEST_TMPDIR/layered/components.md")" "1"
 assert_not_contains "layer: no per-relationship UpdateRelStyle" "$md" 'UpdateRelStyle'
@@ -117,7 +116,6 @@ for refused in mermaid structurizr; do
   assert_equals "$refused is a usage error" "$?" "2"
 done
 
-# shellcheck disable=SC2016 # backticks are literal fixture text
 sed 's/"name":"Domain"/"name":"evil\\")\\n@enduml```x"/; s/"generated_on": "2026-09-28"/"generated_on": "2026\r## Injected`x`"/' "$TEST_TMPDIR/layers.json" >"$TEST_TMPDIR/hostile.json"
 render hostile --graph "$TEST_TMPDIR/hostile.json" --group-by directory
 assert_equals "hostile: one @enduml line" "$(grep -c '^@enduml$' "$TEST_TMPDIR/hostile/components.md")" "1"
@@ -380,7 +378,6 @@ collect "$TEST_TMPDIR/node-only" "$TEST_TMPDIR/node-only.json"
 render node-only --graph "$TEST_TMPDIR/node-only.json"
 assert_equals "unknown: exits 0" "$?" "0"
 unk="$(cat "$TEST_TMPDIR/node-only/components.md")"
-# shellcheck disable=SC2016
 assert_contains "unknown: says unknown" "$unk" 'ecosystem `unknown`'
 assert_contains "unknown: the writer's message names the manifest" "$unk" 'Gemfile'
 assert_not_contains "unknown: no diagram" "$unk" '@startuml'
@@ -413,7 +410,6 @@ assert_equals "mixed: exits 0" "$?" "0"
 assert_contains "mixed: charts the components" "$(cat "$TEST_TMPDIR/mixed.out")" 'components=2'
 assert_contains "mixed: a dotnet node is labeled dotnet" "$(cat "$TEST_TMPDIR/mixed/components.md")" '"Api", "dotnet", "svc/Api.csproj")'
 assert_contains "mixed: a node-ecosystem component is labeled node" "$(cat "$TEST_TMPDIR/mixed/components.md")" '"Core", "node", "svc/Core.csproj")'
-# shellcheck disable=SC2016
 assert_not_contains "mixed: is not the unknown result" "$(cat "$TEST_TMPDIR/mixed/components.md")" 'ecosystem `unknown`'
 
 dotnet_pair() {

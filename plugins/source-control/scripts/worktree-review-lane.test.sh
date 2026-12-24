@@ -595,7 +595,6 @@ assert_eq "publish: for a foreign owner, a commit already in an open PR keeps fo
 OCFG="$TEST_TMPDIR/owners-cfg"
 mkdir -p "$OCFG"
 printf '{"pluginConfigs":{"source-control@melodic-software":{"options":{"worktree_review_publish_owners":["Acme","b-c","not an-owner"]}}}}\n' >"$OCFG/settings.json"
-# shellcheck disable=SC2016
 assert_eq "publish: owners from a settings.json list are lowercased and an invalid entry is dropped whole" "acme b-c" \
   "$(env -u CLAUDE_PLUGIN_OPTION_WORKTREE_REVIEW_PUBLISH_OWNERS CLAUDE_CONFIG_DIR="$OCFG" \
     bash -c '. "$1/lib/worktree-verdicts.sh"; resolve_owner_list worktree_review_publish_owners' _ "$SCRIPT_DIR")"
