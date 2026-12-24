@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/shellcheck-scripts.sh scripts/plugin-bundles/shellcheck-sources.ts
+# test-scope: scripts/shellcheck-scripts.sh scripts/plugin-bundles/shellcheck-sources.ts scripts/plugin-bundles/package.json
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
