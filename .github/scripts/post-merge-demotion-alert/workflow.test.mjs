@@ -10,12 +10,38 @@ import { test } from "node:test";
 import { ALLOWED_WORKFLOW_EVENTS, RED_CONCLUSIONS, evaluateDemotionTrigger } from "./resolve-trigger.mjs";
 import { shouldReportRedMain } from "../../capabilities/demotion-revert/run-revert-filer.ts";
 import { resolveRevertEscalation } from "./revert.mjs";
+import { evaluate, truthy } from "../lib/gate-expression.mjs";
+import { workflowText } from "../lib/workflow-text.mjs";
 
 const text = readFileSync(new URL("../../workflows/file-demotion-issues.yml", import.meta.url), "utf8");
 const filer = readFileSync(new URL("./file-demotion-issue.sh", import.meta.url), "utf8");
 const closerScript = readFileSync(new URL("./close-cleared-records.sh", import.meta.url), "utf8");
 const revertFilerScript = readFileSync(new URL("../../capabilities/demotion-revert/run-revert-filer.ts", import.meta.url), "utf8");
 const job = text.slice(text.indexOf("\n  report-red-main:\n"), text.indexOf("\n  push-red-main-revert:\n"));
+const alert = text.slice(text.indexOf("\n  file-demotion-issue:\n"), text.indexOf("\n  report-red-main:\n"));
+const RED_RUN = { name: "PR Require Checks", event: "schedule", conclusion: "failure", branch: "main", repo: "o/r", repository: "o/r", recovered: "false", excused: "false", senderId: "1", appSenderId: "9" };
+const workflow = workflowText(text);
+
+const permsOf = (block) => {
+  const raw = /\n {4}permissions:\n((?: {6}[a-z-]+: [a-z]+.*\n)+)/.exec(block)[1];
+  return Object.fromEntries([...raw.matchAll(/ {6}([a-z-]+): ([a-z]+)/g)].map((m) => [m[1], m[2]]));
+};
+
+const jobAdmits = (jobId, { event_name, ref = "refs/heads/main", repository, inputs, vt, wr }) => {
+  const outputs = evaluateDemotionTrigger({
+    eventName: event_name,
+    ref,
+    repository,
+    closeCleared: inputs?.["close-cleared"] ?? "",
+    workflowRun: wr,
+  });
+  const context = {
+    github: { event_name, ref, repository, event: { workflow_run: wr } },
+    needs: { "resolve-trigger": { outputs }, "verify-trigger": vt },
+    inputs,
+  };
+  return truthy(evaluate(workflow.jobIf(jobId), context));
+};
 
 test("the report job runs only after the alert, for a failed full run on main", () => {
   assert.match(job, /\n {4}needs: \[file-demotion-issue\]\n/);
@@ -36,13 +62,12 @@ test("the report job runs only after the alert, for a failed full run on main", 
   ]) {
     assert.ok(gateStep.includes(binding), `missing binding: ${binding}`);
   }
-  const base = { name: "PR Require Checks", event: "schedule", conclusion: "failure", branch: "main", repo: "o/r", repository: "o/r", recovered: "false", excused: "false", senderId: "1", appSenderId: "9" };
-  assert.equal(shouldReportRedMain(base), true);
-  assert.equal(shouldReportRedMain({ ...base, event: "workflow_dispatch" }), true);
-  assert.equal(shouldReportRedMain({ ...base, event: "push" }), false);
-  assert.equal(shouldReportRedMain({ ...base, conclusion: "success" }), false);
-  assert.equal(shouldReportRedMain({ ...base, branch: "feature" }), false);
-  assert.equal(shouldReportRedMain({ ...base, repo: "fork/r" }), false);
+  assert.equal(shouldReportRedMain(RED_RUN), true);
+  assert.equal(shouldReportRedMain({ ...RED_RUN, event: "workflow_dispatch" }), true);
+  assert.equal(shouldReportRedMain({ ...RED_RUN, event: "push" }), false);
+  assert.equal(shouldReportRedMain({ ...RED_RUN, conclusion: "success" }), false);
+  assert.equal(shouldReportRedMain({ ...RED_RUN, branch: "feature" }), false);
+  assert.equal(shouldReportRedMain({ ...RED_RUN, repo: "fork/r" }), false);
 });
 
 test("the report reads the run from the file-demotion-issue job's outputs, never the event, so a dispatch reaches it", () => {
@@ -56,7 +81,6 @@ test("the report reads the run from the file-demotion-issue job's outputs, never
   ]) {
     assert.match(job, new RegExp(`\\n {10}${env}: \\$\\{\\{ needs\\.file-demotion-issue\\.outputs\\.${output} \\}\\}\\n`));
   }
-  const alert = text.slice(text.indexOf("\n  file-demotion-issue:\n"), text.indexOf("\n  report-red-main:\n"));
   for (const output of [
     "name",
     "event",
@@ -74,34 +98,22 @@ test("the report reads the run from the file-demotion-issue job's outputs, never
 });
 
 test("no report runs when the judge excused the run", () => {
-  assert.equal(
-    shouldReportRedMain({ name: "PR Require Checks", event: "schedule", conclusion: "failure", branch: "main", repo: "o/r", repository: "o/r", recovered: "false", excused: "true", senderId: "1", appSenderId: "9" }),
-    false,
-  );
-  const alert = text.slice(text.indexOf("\n  file-demotion-issue:\n"), text.indexOf("\n  report-red-main:\n"));
+  assert.equal(shouldReportRedMain({ ...RED_RUN, excused: "true" }), false);
   assert.match(alert, /\n {6}excused: \$\{\{ steps\.file\.outputs\.excused \}\}\n/);
 });
 
 test("no report runs when the alert found main already recovered", () => {
-  assert.equal(
-    shouldReportRedMain({ name: "PR Require Checks", event: "schedule", conclusion: "failure", branch: "main", repo: "o/r", repository: "o/r", recovered: "true", excused: "false", senderId: "1", appSenderId: "9" }),
-    false,
-  );
-  const alert = text.slice(text.indexOf("\n  file-demotion-issue:\n"), text.indexOf("\n  report-red-main:\n"));
+  assert.equal(shouldReportRedMain({ ...RED_RUN, recovered: "true" }), false);
   assert.match(alert, /\n {6}recovered: \$\{\{ steps\.file\.outputs\.recovered \}\}\n/);
   assert.match(alert, /\n {8}id: file\n/);
 });
 
 test("an event the lanes App sent is skipped", () => {
-  assert.equal(
-    shouldReportRedMain({ name: "PR Require Checks", event: "schedule", conclusion: "failure", branch: "main", repo: "o/r", repository: "o/r", recovered: "false", excused: "false", senderId: "9", appSenderId: "9" }),
-    false,
-  );
+  assert.equal(shouldReportRedMain({ ...RED_RUN, senderId: "9" }), false);
 });
 
 test("the token writes issues and nothing else, and the job mints no token", () => {
-  const block = /\n {4}permissions:\n((?: {6}[a-z-]+: [a-z]+.*\n)+)/.exec(job)[1];
-  assert.deepEqual(Object.fromEntries([...block.matchAll(/ {6}([a-z-]+): ([a-z]+)/g)].map((m) => [m[1], m[2]])), {
+  assert.deepEqual(permsOf(job), {
     actions: "read",
     checks: "read",
     contents: "read",
@@ -140,7 +152,6 @@ test("the run step takes every event field through env", () => {
 });
 
 test("the alert's group keys on signal and head SHA, the same for a dispatch and a workflow_run event", () => {
-  const alert = text.slice(text.indexOf("\n  file-demotion-issue:\n"), text.indexOf("\n  report-red-main:\n"));
   const block = /\n {4}concurrency:\n {6}group: (.*)\n {6}cancel-in-progress: false\n/.exec(alert);
   assert.ok(block, "a job-level concurrency block that cancels nothing");
   assert.doesNotMatch(block[1], /workflow_run\.id|run-id/);
@@ -167,34 +178,8 @@ test("reports run one at a time across the repository, so two cannot both read t
 });
 
 test("the alert's job if admits exactly the workflow_run events the file step acts on", () => {
-  const alert = text.slice(text.indexOf("\n  file-demotion-issue:\n"), text.indexOf("\n  report-red-main:\n"));
-  const folded = /\n {4}if: >-\n((?: {6}.*\n)+)/.exec(alert);
-  assert.ok(folded, "the file-demotion-issue job has a folded if:");
-  const expr = folded[1]
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .join(" ")
-    .replace(/^\$\{\{\s*/, "")
-    .replace(/\s*\}\}$/, "");
-  const js = expr
-    .replace(/\bneeds\.resolve-trigger\.outputs\.([a-z-]+)/g, 'ctx.rt.outputs["$1"]')
-    .replace(/\bneeds\.verify-trigger\./g, "ctx.vt.")
-    .replace(/\binputs\.([a-z-]+)/g, 'ctx.inputs?.["$1"]')
-    .replace(/github\.event\.workflow_run\./g, "ctx.wr.")
-    .replace(/github\./g, "ctx.")
-    .replace(/([!=])=/g, "$1==");
-  const evalAdmits = new Function("ctx", "cancelled", `return (${js});`);
-  const admits = (ctx) => {
-    const rtOutputs = evaluateDemotionTrigger({
-      eventName: ctx.event_name,
-      ref: ctx.ref ?? "refs/heads/main",
-      repository: ctx.repository,
-      closeCleared: ctx.inputs?.["close-cleared"] ?? "",
-      workflowRun: ctx.wr,
-    });
-    return evalAdmits({ ...ctx, rt: { outputs: rtOutputs } }, () => false);
-  };
+  assert.match(alert, /\n {4}if: >-\n {6}/, "the file-demotion-issue job has a folded if:");
+  const admits = (ctx) => jobAdmits("file-demotion-issue", ctx);
 
   const step = alert.slice(alert.indexOf("\n      - name: File or comment on the demotion issue\n"));
   assert.match(step, /^\n {6}- name: [^\n]*\n(?: {8}[^\n]*\n)*? {8}run: bash \.base\/\.github\/scripts\/post-merge-demotion-alert\/file-demotion-issue\.sh\n/);
@@ -314,8 +299,7 @@ test("the alert's job if admits exactly the workflow_run events the file step ac
 
 test("label-paths can label pull requests and runs no model", () => {
   const labeler = text.slice(text.indexOf("\n  label-paths:\n"));
-  const block = /\n {4}permissions:\n((?: {6}[a-z-]+: [a-z]+.*\n)+)/.exec(labeler)[1];
-  assert.deepEqual(Object.fromEntries([...block.matchAll(/ {6}([a-z-]+): ([a-z]+)/g)].map((m) => [m[1], m[2]])), {
+  assert.deepEqual(permsOf(labeler), {
     contents: "read",
     issues: "write",
     "pull-requests": "write",
@@ -328,33 +312,8 @@ test("label-paths can label pull requests and runs no model", () => {
 test("close-cleared runs on the 4-hour schedule on main and on a close dispatch, with a narrow token", () => {
   assert.match(text, /\n {2}schedule:\n {4}- cron: '13 \*\/4 \* \* \*'\n/);
   const closer = text.slice(text.indexOf("\n  close-cleared:\n"));
-  const folded = /\n {4}if: >-\n((?: {6}.*\n)+)/.exec(closer);
-  assert.ok(folded, "close-cleared has a folded if:");
-  const js = folded[1]
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .join(" ")
-    .replace(/^\$\{\{\s*/, "")
-    .replace(/\s*\}\}$/, "")
-    .replace(/\bneeds\.resolve-trigger\.outputs\.([a-z-]+)/g, 'ctx.rt.outputs["$1"]')
-    .replace(/\bneeds\.verify-trigger\.outputs\.([a-z-]+)/g, 'ctx.vt.outputs["$1"]')
-    .replace(/\bneeds\.verify-trigger\./g, "ctx.vt.")
-    .replace(/\binputs\.([a-z-]+)/g, 'ctx.inputs?.["$1"]')
-    .replace(/github\.event\.workflow_run\./g, "ctx.wr.")
-    .replace(/github\./g, "ctx.")
-    .replace(/([!=])=/g, "$1==");
-  const evalAdmits = new Function("ctx", "cancelled", `return (${js});`);
-  const admits = (ctxArg) => {
-    const rtOutputs = evaluateDemotionTrigger({
-      eventName: ctxArg.event_name,
-      ref: ctxArg.ref ?? "refs/heads/main",
-      repository: ctxArg.repository,
-      closeCleared: ctxArg.inputs?.["close-cleared"] ?? "",
-      workflowRun: ctxArg.wr,
-    });
-    return evalAdmits({ ...ctxArg, rt: { outputs: rtOutputs } }, () => false);
-  };
+  assert.match(closer, /\n {4}if: >-\n {6}/, "close-cleared has a folded if:");
+  const admits = (ctxArg) => jobAdmits("close-cleared", ctxArg);
   const base = { name: "PR Require Checks", event: "schedule", conclusion: "success", run_attempt: 1, head_branch: "main", head_repository: { full_name: "o/r" } };
   const ctx = (wr, event_name = "workflow_run", inputs, vt = { result: "success", outputs: { proceed: "true", reason: "ok", "trigger-trusted": "true" } }, ref = "refs/heads/main") => ({ event_name, ref, repository: "o/r", vt, wr: { ...base, ...wr }, inputs });
   assert.equal(admits(ctx({}, "schedule", undefined, { result: "skipped", outputs: {} })), true, "4-hour schedule on main runs close-cleared");
@@ -370,8 +329,7 @@ test("close-cleared runs on the 4-hour schedule on main and on a close dispatch,
   assert.equal(admits(ctx({}, "workflow_dispatch", { "close-cleared": "true" }, greenDispatchVt, "refs/heads/feature")), false, "an off-main close-cleared dispatch is stopped");
   assert.equal(admits(ctx({}, "workflow_dispatch", { "close-cleared": "true" }, { result: "success", outputs: { proceed: "false", reason: "untrusted-actor", "trigger-trusted": "false" } })), false, "an untrusted close-cleared dispatch is stopped");
   assert.match(closer, /\n {4}concurrency:\n {6}group: post-merge-close-cleared\n {6}cancel-in-progress: false\n/);
-  const block = /\n {4}permissions:\n((?: {6}[a-z-]+: [a-z]+.*\n)+)/.exec(closer)[1];
-  assert.deepEqual(Object.fromEntries([...block.matchAll(/ {6}([a-z-]+): ([a-z]+)/g)].map((m) => [m[1], m[2]])), {
+  assert.deepEqual(permsOf(closer), {
     actions: "read",
     contents: "read",
     issues: "write",
@@ -405,11 +363,6 @@ test("split red-main revert jobs hold only contents:read and id-token:write, min
   const pushJob = text.slice(text.indexOf("\n  push-red-main-revert:\n"), text.indexOf("\n  open-red-main-revert-pr:\n"));
   const openJob = text.slice(text.indexOf("\n  open-red-main-revert-pr:\n"), text.indexOf("\n  report-red-main-revert-failure:\n"));
   const escalateJob = text.slice(text.indexOf("\n  report-red-main-revert-failure:\n"), text.indexOf("\n  close-cleared:\n"));
-
-  const permsOf = (block) => {
-    const raw = /\n {4}permissions:\n((?: {6}[a-z-]+: [a-z]+.*\n)+)/.exec(block)[1];
-    return Object.fromEntries([...raw.matchAll(/ {6}([a-z-]+): ([a-z]+)/g)].map((m) => [m[1], m[2]]));
-  };
 
   assert.deepEqual(permsOf(pushJob), { contents: "read", "id-token": "write" });
   assert.deepEqual(permsOf(openJob), { contents: "read", "id-token": "write" });
