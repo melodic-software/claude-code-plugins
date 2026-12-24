@@ -235,7 +235,7 @@ The marker catalog follows each tool's own directive syntax, read from these pag
 ## What this skill does not do
 
 - It does not remove, rewrite or approve a suppression, and it runs no linter.
-- It is not the finding-suppression record in `docs/contracts/finding-suppression/`, which holds
+- It is not the finding-suppression record in `lib/references/finding-suppression.md`, which holds
   review findings a team chose to dismiss; this skill reads source comments and attributes.
 - It does not judge: no count here is a bar. `/code-metrics:principles` explains what each number
   in this plugin can and cannot tell you.

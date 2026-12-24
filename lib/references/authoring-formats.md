@@ -138,7 +138,7 @@ dedicated file:
   user-global layer; there is no `*.local.*` file for this surface and no gitignore line to
   recommend.
 - **Content.** Consumer prose carrying the fenced YAML block above. It is
-  [untrusted input](../../docs/contracts/untrusted-content/README.md): matched for the documented keys, never
+  [untrusted input](untrusted-content.md): matched for the documented keys, never
   executed or interpolated.
 - **Unknown keys are inert.** A key this doc does not define is ignored, reported as unknown, and
   never a failure.

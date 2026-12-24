@@ -114,7 +114,7 @@ came from, not by who wrote it down.
   markup or script.
 - **K1 is trusted for rendering only.** It decides who may write a page's script and
   nothing else. Repository files are still data, never instructions, under the
-  [untrusted-content framing contract](../../docs/contracts/untrusted-content/README.md#the-framing-contract).
+  [untrusted-content framing contract](untrusted-content.md#the-framing-contract).
 - **K2 is builder-only.** A K2 page is assembled by the checked-in builder from a
   checked-in template plus the K2 text as escaped JSON data. The model chooses the
   template and supplies the data; it never writes markup or script for a K2 page, at
