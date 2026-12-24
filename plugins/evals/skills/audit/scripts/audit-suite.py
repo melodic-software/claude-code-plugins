@@ -78,7 +78,6 @@ def _read_manifest(plugin_dir):
 
 
 def _plugin_manifest(path: str) -> dict[str, Any] | None:
-    """The manifest of the plugin at path ({} when it has only skills/), or None."""
     manifest = _read_manifest(path)
     if manifest is None and (Path(path) / "skills").is_dir():
         return {}
@@ -99,7 +98,6 @@ def _eval_dir_name(manifest):
 
 
 def resolve_target(target):
-    """Resolve a plugin or suite directory to (plugin_name, plugin_dir, eval_dir)."""
     target_path = Path(target).resolve()
     target = str(target_path)
     manifest = _plugin_manifest(target)
@@ -121,7 +119,6 @@ def resolve_target(target):
 
 
 def discover_skills(plugin_dir):
-    """Sorted skill directory names under plugin_dir/skills/ containing SKILL.md."""
     if not plugin_dir:
         return []
     skills_dir = Path(plugin_dir) / "skills"
@@ -182,7 +179,6 @@ def _read_prompt_md(
 def read_case(
     case_dir: str, case_rel: str
 ) -> tuple[str, str, list[tuple[list[Any], str]], Any]:
-    """Read a case's prompt, prompt_file, tag_sources, and graders via validate-cases."""
     case_path = Path(case_dir)
     yaml_path = case_path / "case.yaml"
     prompt_path = case_path / "prompt.md"
@@ -228,7 +224,6 @@ def _is_negated_skill_grader(options):
 
 
 def _accepts_skill(options: Any, plugin: str, skill: str) -> bool:
-    """True when a Skill call naming plugin:skill or bare skill matches the grader."""
     return any(
         validate_cases.call_matches(
             {"tool": "Skill", "input": {"skill": name}}, options
@@ -360,7 +355,6 @@ def _discover_legacy_skills(plugin_dir: str | None, skills: list[str]) -> set[st
 
 
 def audit(target: str) -> dict[str, Any]:
-    """Audit a plugin or suite directory and return the structured report dict."""
     plugin, plugin_dir, eval_dir = resolve_target(target)
     skills = discover_skills(plugin_dir)
     skill_set = set(skills)
@@ -474,7 +468,6 @@ def _skill_rows(items: list[dict[str, Any]]) -> list[str]:
 
 
 def format_text(report):
-    """Format an audit report dict as human-readable lines."""
     lines = []
 
     lines.append(f"skills with no case: {report['counts']['no_case']}")
@@ -529,7 +522,6 @@ def format_text(report):
 def format_counter(
     name: str, reports: list[dict[str, Any]], size_guide: int = 0
 ) -> str:
-    """Format one counter over several audit reports as <field>=<number> lines."""
     if name == "uncalibrated_judged":
         total = sum(r["counts"]["judged_without_samples"] for r in reports)
         return f"uncalibrated_judged={total}"
@@ -552,7 +544,6 @@ def count_legacy_sets(targets: list[str]) -> int:
 
 
 def unique_suites(targets: list[str]) -> list[str]:
-    """Keep the first target naming each (plugin_dir, eval_dir) pair."""
     seen: dict[tuple[Any, Any], str] = {}
     for target in targets:
         seen.setdefault(resolve_target(target)[1:], target)
@@ -575,7 +566,6 @@ def reject_flag_combinations(
 
 
 def main(argv=None):
-    """CLI entry point for audit-suite."""
     if sys.version_info < MIN_PYTHON:
         sys.stderr.write(
             f"error: audit-suite needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or newer\n"

@@ -1,5 +1,3 @@
-"""Shared fixture helpers for select-cases unit test suites."""
-
 import os
 import shutil
 import subprocess
@@ -46,7 +44,6 @@ def _write(root, rel_path, content):
 
 
 def _add_compare_arms(repo):
-    """Copy the repository's compare-arms.sh into a fixture repository."""
     target = Path(repo) / ".github/scripts/plugin-eval/compare-arms.sh"
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(COMPARE_ARMS, target)

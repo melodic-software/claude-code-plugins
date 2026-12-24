@@ -49,7 +49,6 @@ CWD = (
 )
 WORKERS = int(os.environ.get("JUDGE_WORKERS", "6"))
 VALID_EFFORTS = frozenset({"low", "medium", "high", "xhigh", "max"})
-# Default judge effort: medium (calibrated in docs/conventions/effort-calibration.md).
 DEFAULT_EFFORT = "medium"
 
 
@@ -359,9 +358,6 @@ def cmd_calibrate(
 
 
 def cmd_score(model: str, keys: list[str], effort: str | None = None) -> int:
-    """Judge every judge input of KEY that has no verdict yet: neither a calibration row for its
-    real-<name> sample (the Phase 2 rule) nor a row in judge/scores/<model>-v<VER>/<key>.jsonl.
-    VER is the item's counted version in status.json."""
     its = items()
     status: dict[str, dict[str, Any]] = json.loads(
         (HERE / "status.json").read_text(encoding="utf-8")

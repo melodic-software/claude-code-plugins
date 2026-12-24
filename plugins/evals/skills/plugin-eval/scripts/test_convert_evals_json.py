@@ -1,14 +1,4 @@
 # test-scope: plugins/evals/skills/validate/scripts/validate-cases.py plugins/evals/scripts/case_covers.py .github/standards/tsconfig/tsconfig.json tsconfig.json
-"""Fixture suite for convert-evals-json.py.
-
-Every fixture plugin is built in a temporary directory from the inline data
-here, so no evals.json is tracked for it. The converted suite is checked with
-the validate skill's validate-cases.py, the same check /evals:validate runs.
-
-The suite is executed by convert-evals-json.test.sh, which run-plugin-tests.sh
-discovers. Run it directly with: python3 test_convert_evals_json.py
-"""
-
 import importlib.util
 import json
 import shutil
@@ -374,9 +364,6 @@ class ConvertTest(ConverterTestCase):
 
 
 class DeterministicTest(ConverterTestCase):
-    """An expectation whose whole wording is a mechanical check gets a
-    deterministic grader with samples the validator grades offline."""
-
     def case_source(self, skill: str, expectations: list[str], **fields: str) -> None:
         case: dict[str, Any] = {
             "id": 1,

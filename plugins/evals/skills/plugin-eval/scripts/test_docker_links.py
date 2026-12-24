@@ -1,18 +1,4 @@
 #!/usr/bin/env python3
-"""Fixture suite for docker-links.py.
-
-Each test builds a temporary HOME whose .docker store holds a directory link
-and a file link into a second temporary directory standing in for /mnt/c, the
-shape Docker Desktop's WSL integration leaves, plus one plain file. The oracle
-for "swapped" is the preflight's own check, `find <store> -mindepth 1 -type l`
-printing nothing, and for "restored" the link values the fixture itself wrote.
-The real ~/.docker is never touched: every call runs with HOME set to the
-fixture.
-
-The suite is executed by docker-links.test.sh, which run-plugin-tests.sh
-discovers. Run it directly with: python3 test_docker_links.py
-"""
-
 import os
 import shutil
 import signal
@@ -136,8 +122,6 @@ class DockerLinksTest(unittest.TestCase):
         self.assert_restored()
 
     def start(self, name):
-        """Start a wrapped run whose child records the links it sees, writes its
-        pid to started-<name>, and exits once release-<name> exists."""
         child = (
             f'find "$HOME/.docker" -mindepth 1 -type l > "$HOME/links-{name}"'
             f' && echo $$ > "$HOME/started-{name}"'
@@ -309,7 +293,6 @@ class DockerLinksTest(unittest.TestCase):
         self.assertTrue(self.legacy_lock.exists())
 
     def leave_legacy_state(self):
-        """A killed run, its manifest at the earlier version's home-root paths."""
         self.kill_run(self.start("a"), "a")
         self.move_state_to_legacy_paths()
 

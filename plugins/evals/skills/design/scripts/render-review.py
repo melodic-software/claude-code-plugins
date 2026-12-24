@@ -1,18 +1,7 @@
 #!/usr/bin/env python3
-"""render-review - render candidate eval cases into one file a person reads and approves.
-
-    render-review.py <cases.json> --format <name> --out <path>
-
-<cases.json> holds a JSON array of case objects. Every format renders a table of
-each case's fields, then one section per case holding its input (`prompt`, else
-`input`). Case text is untrusted: the markdown format fences the input and
-escapes table cells; the html format escapes every key and value.
-
-A format is one function in FORMATS; adding one is a function plus a table entry.
-
-Exit codes: 0 written; 2 usage error, unknown format, or unreadable input.
-"""
-
+# Exit codes:
+#   0  written
+#   2  usage error, unknown format, or unreadable input
 import argparse
 import html
 import json
@@ -40,7 +29,6 @@ def input_key(case):
 
 
 def columns(cases):
-    """Every key any case carries except its input, known keys first."""
     keys = {key for case in cases for key in case if key != input_key(case)}
     return [key for key in LEADING if key in keys] + sorted(keys - set(LEADING))
 
@@ -56,8 +44,6 @@ def as_text(value):
 
 
 def md_cell(value):
-    """One table cell: a single line, HTML-inert, with no image and no link hidden
-    behind other text. A bare URL may still autolink, but it shows its own address."""
     flat = re.sub(r"([\\\[\]|])", r"\\\1", " ".join(as_text(value).split()))
     return html.escape(flat, quote=False)
 

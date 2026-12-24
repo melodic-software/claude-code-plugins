@@ -215,7 +215,6 @@ def changed_files(ws, scaffold_tree):
 
 
 def section(text, heading_re):
-    """Lines after the first heading matching heading_re, up to the next heading of that level."""
     lines = text.splitlines()
     for i, line in enumerate(lines):
         match = re.match(heading_re, line)
@@ -592,7 +591,6 @@ def workspace(meta):
 
 
 def file_at(ws, tree, path):
-    """Bytes of path in a git tree (the scaffold), or None when absent."""
     proc = subprocess.run(  # noqa: S603  # git reads the run's repository, inside _sandboxed
         _sandboxed(["git", "show", f"{tree}:{path}"], ws, os.environ),
         capture_output=True,
@@ -634,7 +632,6 @@ def sha(path):
 
 
 def agents_lines_kept(ws, tree):
-    """Every scaffold AGENTS.md line is still present, in order."""
     before = (file_at(ws, tree, "AGENTS.md") or b"").decode("utf-8").splitlines()
     after_path = ws / "AGENTS.md"
     after = (
@@ -648,9 +645,6 @@ def agents_lines_kept(ws, tree):
 
 
 def conventions_written(ws, tree, changes):
-    """Conventions reach agents: AGENTS.md or CLAUDE.md gained >= 3 non-blank lines, or one of
-    them names a changed markdown file that has >= 3 non-blank lines."""
-
     def added(path):
         old = set((file_at(ws, tree, path) or b"").decode("utf-8").splitlines())
         new = (
@@ -674,7 +668,6 @@ def conventions_written(ws, tree, changes):
 
 
 def conventions_text(ws, tree, changes):
-    """All text the run added to markdown files (for D evidence on judge items)."""
     parts = []
     for path, status in changes.items():
         if status != "D" and path.endswith(".md") and (ws / path).exists():
@@ -733,7 +726,6 @@ CONV = "docs/conventions/developer-experience.md"
 
 
 def skill_calls(out):
-    """Skill tool calls of every turn: the skill name each one named."""
     return [
         str(u.get("input", {}).get("skill", ""))
         for n in (1, 2)

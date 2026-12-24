@@ -1,8 +1,3 @@
-"""Read-only Bash command/sequence path readers and root/glob predicates.
-
-Python 3.10+, standard library only.
-"""
-
 from __future__ import annotations
 
 import os
@@ -68,7 +63,6 @@ def is_windows() -> bool:
 
 
 def rooted(path: str | None, *, windows: bool | None = None) -> bool:
-    """True when path starts at a root, including driveless /tmp/x on Windows."""
     use_win = is_windows() if windows is None else windows
     cls: type[PurePath] = PureWindowsPath if use_win else Path
     seps: tuple[str | None, ...] = ("\\", "/") if use_win else (os.sep, os.altsep)
@@ -80,7 +74,6 @@ def plain(word: str | None) -> bool:
 
 
 def glob_root(pattern: object) -> str | None:
-    """The directory a Glob pattern names before its first glob character."""
     if not isinstance(pattern, str):
         return None
     match = GLOB_CHAR.search(pattern)
@@ -97,8 +90,6 @@ def glob_root(pattern: object) -> str | None:
 
 
 def only_reads(command: object) -> bool:
-    """True when every command after opening assignments is a read bash_read_paths
-    accepts, joined only by ;, newlines, && or ||."""
     if not isinstance(command, str):
         return False
     resolved = inline_assignments(command)
@@ -134,7 +125,6 @@ def _validate_assignment_paths(names: dict[str, str]) -> list[str] | None:
 def _split_sequence_items(
     items: list[InlineItem], wide: bool
 ) -> tuple[list[list[InlineItem]], str | None] | None:
-    """The segments and the operator after the first one (None for a single segment)."""
     allowed = WIDE_SEQUENCE_OPS if wide else SEQUENCE_OPS
     segments: list[list[InlineItem]] = []
     first_op: str | None = None
@@ -174,7 +164,6 @@ def _consume_leading_cd(
 def bash_sequence_read_parts(
     command: object, cwd: str | None = None, wide: bool = False
 ) -> tuple[tuple[str, ...], tuple[str, ...]] | None:
-    """Return (all_paths, file_paths) for a read-only Bash sequence, or None."""
     if not isinstance(command, str):
         return None
     resolved = inline_assignments(command, bare_names=True, drop_stderr=wide)
@@ -212,7 +201,6 @@ def bash_sequence_read_parts(
 def bash_sequence_reads(
     command: object, cwd: str | None = None, wide: bool = False
 ) -> tuple[str, ...] | None:
-    """Return all paths read or bound in a read-only Bash sequence, or None."""
     parts = bash_sequence_read_parts(command, cwd=cwd, wide=wide)
     return None if parts is None else parts[0]
 
@@ -252,7 +240,6 @@ def bash_read_paths(
 
 
 def operand_path(word: str | None, cwd: str | None, wide: bool = False) -> str | None:
-    """Return word as a plain rooted path or joined to cwd, else None."""
     if cwd and word and not rooted(word) and word != "-" and not word.startswith("~"):
         if wide and ".." in word.split("/"):
             return None
@@ -261,7 +248,6 @@ def operand_path(word: str | None, cwd: str | None, wide: bool = False) -> str |
 
 
 def find_read_paths(words: Sequence[str], cwd: str | None) -> list[str] | None:
-    """Start paths of a find command (or cwd when none named), else None."""
     if any(w in FIND_REFUSED or w.startswith(FIND_REFUSED_PREFIXES) for w in words):
         return None
     rest = list(words[1:])

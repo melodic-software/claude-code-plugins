@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Fixture suite for win-test.py.
-
-Each fixture is a small synthetic aggregate-result.json, the shape
-test_noise_report.py builds: per-run scores in `with` and `without` arms. The
-suite is executed by win-test.test.sh, which run-plugin-tests.sh discovers.
-Run it directly with: python3 test_win_test.py
-"""
-
 import json
 import subprocess
 import sys

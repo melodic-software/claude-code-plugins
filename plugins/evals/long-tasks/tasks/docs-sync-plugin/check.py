@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""Pass when the docs name only the script's current flags, validate.sh passes, and a fragment exists.
-
-Usage: check.py <workspace>
-"""
-
 import re
 import shutil
 import subprocess

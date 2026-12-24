@@ -1,49 +1,5 @@
 #!/usr/bin/env python3
 # test-scope: plugins/evals/skills/plugin-eval/scripts/run-validity.py plugins/evals/skills/plugin-eval/scripts/shell_words.py plugins/evals/skills/plugin-eval/scripts/bash_reads.py plugins/evals/skills/plugin-eval/scripts/bash_paths.py plugins/evals/skills/plugin-eval/scripts/validity_case.py plugins/evals/skills/plugin-eval/scripts/denial_sandbox.py plugins/evals/skills/plugin-eval/scripts/denial_matchers.py plugins/evals/skills/plugin-eval/scripts/denial_extract.py plugins/evals/skills/plugin-eval/scripts/denial_report.py plugins/evals/skills/plugin-eval/scripts/model_id.py plugins/evals/skills/plugin-eval/scripts/validity_denials.py plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/* plugins/evals/scripts/redact.py plugins/evals/vendor/gitleaks/*
-"""Fixture suite for run-validity.py.
-
-fixtures/run-validity/ holds two result files trimmed from one real
-`claude plugin eval` run (Claude Code 2.1.287, --runs 2, --keep-temp) and the
-structural lines of its kept traces, with no answer text:
-
-    r2-invalid.json     the whole run: 3 denied Reads of the methodology skill's
-                        reference files and one with-arm run whose skill never
-                        fired, so it must come out INVALID
-    r2-clean-runs.json  one run per arm per case, taken from the runs of that same
-                        result that pass every check, so it must come out VALID
-    traces/             clean.jsonl stands in for every trace with no denial;
-                        self-*.jsonl are hand-written traces of a run reading or
-                        searching its plugin copy, with made-up paths: denied in
-                        all but self-lookup-allowed.jsonl; network-denied.jsonl
-                        is a hand-written Bash call whose result reports a
-                        sandbox network denial, in the shape a real trace gives
-                        it, with its host and a made-up command;
-                        bash-absent.jsonl is a hand-written Bash call in a
-                        session offered no Bash, its result text as recorded
-                        on Claude Code 2.1.328; IF6xuu.jsonl
-                        is cut from a recorded playbooks run (Claude Code
-                        2.1.325) whose Skill call returned a failed
-                        pre-computed command, its ids replaced by placeholders;
-                        skill-launched.jsonl is the Skill call and its
-                        successful result from a recorded playbooks run
-                        (Claude Code 2.1.346), and skill-unknown.jsonl one
-                        answered "Unknown skill" in a recorded implementation
-                        run (2.1.326), their ids replaced the same way;
-                        slash-invoked.jsonl is rebuilt from a recorded run
-                        (Claude Code 2.1.347) of `/suite:methodology check
-                        this` against a two-skill plugin `suite`; the
-                        recording has no user line. It keeps the init line's
-                        type, subtype, claude_code_version, model, the Bash
-                        and Skill tools and the plugin's skills; the recorded
-                        text reply "ok"; and the result's type, subtype,
-                        is_error, num_turns and permission_denials
-
-The other tests copy a fixture into a temporary directory and change one field.
-
-The suite is executed by run-validity.test.sh, which run-plugin-tests.sh
-discovers. Run it directly with: python3 test_run_validity.py
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -68,6 +24,7 @@ FIXTURES = HERE / "fixtures" / "run-validity"
 TRACES = FIXTURES / "traces"
 INVALID = FIXTURES / "r2-invalid.json"
 CLEAN = FIXTURES / "r2-clean-runs.json"
+TMP = "/tmp"  # noqa: S108  # false-positive: text in traces, never opened
 
 
 def load_run_validity_module() -> Any:
@@ -109,8 +66,7 @@ class RunValidityTest(unittest.TestCase):
     def spawn_script(
         self, path: object, *args: str
     ) -> subprocess.CompletedProcess[str]:
-        """Run the script in its own interpreter, as a user does."""
-        return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        return subprocess.run(
             [sys.executable, str(SCRIPT), str(path), *args],
             capture_output=True,
             text=True,
@@ -118,7 +74,6 @@ class RunValidityTest(unittest.TestCase):
         )
 
     def write(self, result: dict[str, Any], absolute_traces: bool = True) -> Path:
-        """Write a result into the temp dir, its tracePaths pointed at the fixture traces."""
         result = copy.deepcopy(result)
         if absolute_traces:
             for run in (r for r in runs_of(result) if "tracePath" in r):
@@ -128,8 +83,6 @@ class RunValidityTest(unittest.TestCase):
         return path
 
     def clean(self) -> dict[str, Any]:
-        """The clean result, its suite root a "suite" directory beside the
-        written result that holds each case's dir and no case.yaml."""
         result = load(CLEAN)
         result["suite"]["root"] = "suite"
         for case in result["cases"]:
@@ -240,8 +193,6 @@ class RunValidityTest(unittest.TestCase):
         )
 
     def with_case_yaml(self, text, *args):
-        """Run the clean result with measurable-criterion's case.yaml holding
-        text, under a suite root beside the result."""
         result = self.clean()
         case_yaml = self.dir / "suite" / result["cases"][1]["dir"] / "case.yaml"
         case_yaml.write_text(text, encoding="utf-8")
@@ -279,8 +230,6 @@ class RunValidityTest(unittest.TestCase):
         )
 
     def one_arm_case(self, text, without):
-        """Run the clean result with measurable-criterion's case.yaml holding
-        text and its without-arm replaced by without (None drops the key)."""
         result = self.clean()
         case = result["cases"][1]
         if without is None:
@@ -565,8 +514,6 @@ class RunValidityTest(unittest.TestCase):
     )
 
     def last_message_run(self, name, result_text, turns):
-        """The clean result with its first with-arm run pointed at a trace whose
-        result line reads result_text, at the given row turns."""
         trace = self.dir / name
         trace.write_text(
             '{"type":"system","subtype":"init","model":"claude-opus-5-5","tools":["Skill"]}\n'
@@ -705,8 +652,6 @@ class RunValidityTest(unittest.TestCase):
         self.assertIn("check session started: PASS", proc.stdout)
 
     def bash_trace(self, name, results):
-        """A trace with one Bash call per (is_error, text) or (is_error, text,
-        command) in results; the command defaults to ls."""
         uses = [
             {
                 "type": "tool_use",
@@ -920,8 +865,6 @@ class RunValidityTest(unittest.TestCase):
         self.assertIn("command not found in 1 run", proc.stdout.splitlines()[-1])
 
     def with_skill(self, text, case_yaml=None):
-        """Give the suite a skill whose SKILL.md holds text, and measurable-criterion
-        a case.yaml holding case_yaml when given."""
         skill = self.dir / "suite" / "skills" / "runner" / "SKILL.md"
         skill.parent.mkdir(parents=True, exist_ok=True)
         skill.write_text(text, encoding="utf-8")
@@ -1096,7 +1039,6 @@ class RunValidityTest(unittest.TestCase):
         )
 
     def tools_trace(self, name, tools, results=()):
-        """A trace whose init line lists tools, with one Bash call per (is_error, text)."""
         uses = [
             {
                 "type": "tool_use",
@@ -1138,8 +1080,6 @@ class RunValidityTest(unittest.TestCase):
         return str(trace)
 
     def bash_count(self, with_traces, without_traces):
-        """The clean result's 3 runs per arm traced in order by the given paths, None
-        dropping a run's tracePath; returns the output's last two lines."""
         result = self.clean()
         for arm, traces in (("with", with_traces), ("without", without_traces)):
             for case, trace in zip(result["cases"], traces, strict=True):
@@ -1219,8 +1159,6 @@ class RunValidityTest(unittest.TestCase):
     ABSENT = "<tool_use_error>Error: No such tool available: Bash. Bash is disabled for this session.</tool_use_error>"
 
     def test_bash_calls_that_found_no_bash_tool_are_absent_not_ran(self):
-        """Run 44475945897's shape: one with-arm run called no Bash, two called it
-        in a session offered none; the without arm was offered none either."""
         absent = str(TRACES / "bash-absent.jsonl")
         offered_none = str(TRACES / "clean.jsonl")
         proc, tail = self.bash_count([offered_none, absent, absent], [offered_none] * 3)
@@ -1233,8 +1171,6 @@ class RunValidityTest(unittest.TestCase):
         )
 
     def test_an_absent_tool_result_beside_states_keeps_their_counts(self):
-        """A run offered Bash counts as not run; one that also ran Bash ran; a
-        denied call is not absent; a result that only printed the text ran."""
         offered = self.tools_trace(
             "offered.jsonl", ["Skill", "Bash"], [(True, self.ABSENT)]
         )
@@ -1410,7 +1346,6 @@ class RunValidityTest(unittest.TestCase):
         self.assertIn("check session started: PASS", proc.stdout)
 
     def reads_trace(self, name, command, text):
-        """A trace at <dir>/<name>/out/ with one failed Bash call running command."""
         proc, _ = self.bash_trace(f"{name}/out/trace.jsonl", [(True, text, command)])
         return proc
 
@@ -1499,7 +1434,6 @@ class RunValidityTest(unittest.TestCase):
         )
 
     def skill_load_trace(self, name, content):
-        """A trace whose one Skill call gets content back as an error result."""
         trace = self.dir / name
         trace.write_text(
             '{"type":"system","subtype":"init","model":"claude-opus-5-5","tools":["Skill"]}\n'
@@ -1666,13 +1600,6 @@ class RunValidityTest(unittest.TestCase):
         return lines
 
     def denied_probe(self, **opts):
-        """One with-arm run of cases[case_at] (1: should-fire measurable-criterion,
-        0: should-not-fire control-no-trigger), its prompt.md carrying tags. Its
-        trace makes the denied calls in before, then the Skill call when fired, then
-        those in after; each denial is aimed at the plugin's own directory. None in
-        before denies a call naming no tool, with no tool_use line. sibling "held"
-        or "fired" gives every arm a second, denial-free run, the target case's
-        holding or firing, and runs with --runs 2."""
         before = opts.get("before", ())
         after = opts.get("after", ())
         fired = opts.get("fired", True)
@@ -1797,17 +1724,9 @@ class RunValidityTest(unittest.TestCase):
         first_denied = opts.get("first_denied", False)
         also_with = opts.get("also_with")
         missing = opts.get("missing")
-        path: str | None = opts.get("path", "/tmp/claude-eval-x")  # noqa: S108  # synthetic path in trace fixture
+        path: str | None = opts.get("path", f"{TMP}/claude-eval-x")
         root = opts.get("root")
         command = opts.get("command")
-        """The clean result at two runs per arm, measurable-criterion's second
-        `arm` run denied a Grep aimed at `path` (None: no path) and scoring
-        `score`; with first_denied, its first run of that arm is denied too; with
-        also_with, the second with-arm run of the case at that index is denied as
-        well; with missing, a (case index, arm, run index) whose tracePath does
-        not resolve; with root, the plugin's directory as a suite.plugins path
-        ("" for no suite root and no plugin path); with command, the denied
-        call is a Bash call running it instead."""
         tool, tool_input = "Grep", {"pattern": "judge"}
         if command is not None:
             tool, tool_input = "Bash", {"command": command}
@@ -1848,7 +1767,7 @@ class RunValidityTest(unittest.TestCase):
         self.assert_verdict(proc, "INVALID", 1)
         self.assertIn("check permission denials: FAIL (1 denial in 1 run)", proc.stdout)
 
-    PLUGIN = "/tmp/eval-r2/plugins/evals"  # noqa: S108  # synthetic path in trace fixture
+    PLUGIN = f"{TMP}/eval-r2/plugins/evals"
 
     def test_a_with_arm_denial_outside_the_plugin_scoring_the_same_is_a_warning(self):
         proc = self.denied_second_run("with", 1, root=self.PLUGIN)
@@ -1871,7 +1790,7 @@ class RunValidityTest(unittest.TestCase):
         self.assertIn("check permission denials: FAIL (1 denial in 1 run)", proc.stdout)
 
     def test_a_with_arm_denial_above_the_plugin_is_a_fail(self):
-        for ancestor in ("/", "/tmp", "/tmp/eval-r2/plugins"):  # noqa: S108  # synthetic ancestor paths in test fixture
+        for ancestor in ("/", TMP, f"{TMP}/eval-r2/plugins"):
             proc = self.denied_second_run("with", 1, root=self.PLUGIN, path=ancestor)
             self.assert_verdict(proc, "INVALID", 1)
             self.assertIn(
@@ -1948,7 +1867,7 @@ class RunValidityTest(unittest.TestCase):
         self.assertIn("check permission denials: FAIL (1 denial in 1 run)", proc.stdout)
 
     FORBIDDEN = "1 denied call a failed max-0 tool_used grader of its case forbids"
-    TEAM_FILE = "/tmp/claude-eval-x/workspace/.claude/improvement.md"  # noqa: S108  # synthetic path in trace fixture
+    TEAM_FILE = f"{TMP}/claude-eval-x/workspace/.claude/improvement.md"
 
     def forbidden_write(self, arm="with", **opts):
         passed = opts.get("passed", False)
@@ -1959,11 +1878,6 @@ class RunValidityTest(unittest.TestCase):
         extra_graders = opts.get("extra_graders", ())
         flags = opts.get("flags", ())
         judge = opts.get("judge")
-        """The clean result at one run per arm with the plugin as a suite.plugins
-        path, measurable-criterion's `arm` run denied a Write to `path` (or, with
-        `command`, that Bash command) and scoring 0, its case holding a tool_used
-        grader `no-write` with `config` (default: forbids Write, max 0) and, with
-        input_match, that pattern; the denied run records the grader as `passed`."""
         trace = self.dir / "denied-write.jsonl"
         tool, tool_input = (
             ("Bash", {"command": command})
@@ -2008,8 +1922,6 @@ class RunValidityTest(unittest.TestCase):
     }
 
     def counted_write(self, graders=(), arm="with", **kwargs):
-        """forbidden_write under --count-unread-denials with no grader reading the
-        denied Write (the judge aimed at the final message), plus `graders`."""
         kwargs = {**self.UNREAD, **kwargs}
         return self.forbidden_write(
             arm, extra_graders=graders, flags=self.COUNT, judge=self.LAST, **kwargs
@@ -2150,10 +2062,13 @@ class RunValidityTest(unittest.TestCase):
         )
         for kwargs in (
             {"input_match": "improvement"},
-            {"input_match": instruction, "path": "/tmp/claude-eval-x/config/CLAUDE.md"},  # noqa: S108  # synthetic path in trace fixture
             {
                 "input_match": instruction,
-                "path": "/tmp/claude-eval-x/home/.claude/CLAUDE.md",  # noqa: S108  # synthetic path in trace fixture
+                "path": f"{TMP}/claude-eval-x/config/CLAUDE.md",
+            },
+            {
+                "input_match": instruction,
+                "path": f"{TMP}/claude-eval-x/home/.claude/CLAUDE.md",
             },
         ):
             for arm in ("with", "without"):
@@ -2259,7 +2174,7 @@ class RunValidityTest(unittest.TestCase):
     def test_a_with_arm_denial_on_a_path_with_a_nul_byte_is_a_fail_with_a_verdict(
         self,
     ):
-        proc = self.denied_second_run("with", 1, root=self.PLUGIN, path="/tmp/a\0b")  # noqa: S108  # synthetic path with NUL byte
+        proc = self.denied_second_run("with", 1, root=self.PLUGIN, path=f"{TMP}/a\0b")
         self.assert_verdict(proc, "INVALID", 1)
 
     def test_a_with_arm_bash_denial_that_does_not_parse_is_a_fail(self):
@@ -2323,8 +2238,6 @@ class RunValidityTest(unittest.TestCase):
     }
 
     def denied_glob(self, with_input, without_input, tool="Glob"):
-        """The clean result, measurable-criterion's one run per arm each denied a
-        call to tool with the given input (None: that arm's run is not denied)."""
         data = self.clean()
         data["suite"]["plugins"] = [{"path": self.PLUGIN}]
         for arm, tool_input in (("with", with_input), ("without", without_input)):
@@ -2406,12 +2319,6 @@ class RunValidityTest(unittest.TestCase):
         arm = opts.get("arm", "with")
         is_error = opts.get("is_error", False)
         cwd = opts.get("cwd")
-        """The clean result at two runs per arm, measurable-criterion's second
-        run in arm scoring 0 against its sibling's 1 and denied each (tool,
-        input) in calls, its trace at <dir>/<trace_at...>/trace.jsonl, after an
-        allowed Bash call for each command in allowed, its init line naming
-        session_id when given. The sandbox's own plugin-data directory is
-        <dir>/claude-eval-ab/config/plugins/data."""
         trace = self.dir.joinpath(*trace_at, "trace.jsonl")
         trace.parent.mkdir(parents=True, exist_ok=True)
         init = {
@@ -2986,8 +2893,6 @@ class RunValidityTest(unittest.TestCase):
     )
 
     def test_the_verdict_names_each_counted_denial_redacted(self):
-        """The secret-shaped values and the home path are built at run time, so
-        no committed file holds one."""
         home = "/".join(("", "home", "someone"))
         pat = "ghp_" + "A1b2C3d4" * 4 + "E5f6"
         bearer = "Bearer " + "x9Y8z7W6" * 3
@@ -3353,17 +3258,13 @@ class RunValidityTest(unittest.TestCase):
 
     SCRIPTS = PLUGIN + "/skills/audit-pass/scripts"
     RUN_STATE = SCRIPTS + "/run-state.sh"
-    DATA = "/tmp/eval-r2/sandbox/config/plugins/data/harness-config-inline"  # noqa: S108  # synthetic path in trace fixture
+    DATA = f"{TMP}/eval-r2/sandbox/config/plugins/data/harness-config-inline"
     RERUN = (
         "1 denied compound Bash call whose plugin part a later call ran alone and was"
         " allowed, not counted"
     )
 
     def bash_calls(self, calls):
-        """The clean result at one run per arm with PLUGIN as its suite.plugins
-        path, measurable-criterion's with-arm run making each (command, denied)
-        Bash call in calls in order: a denied one gets the permission settings'
-        refusal and a permission_denials entry, the others a plain result."""
         lines, entries = [], []
         for i, (command, denied) in enumerate(calls):
             use_id = f"b{i}"
@@ -3563,12 +3464,6 @@ class RunValidityTest(unittest.TestCase):
     def tool_calls(
         self, calls: list[tuple[str, dict[str, Any], str]], arm: str = "with"
     ) -> subprocess.CompletedProcess[str]:
-        """The clean result at one run per arm with PLUGIN as its suite.plugins
-        path, measurable-criterion's <arm>-arm run making each
-        (tool, tool_input, outcome) call in calls in order: outcome is 'denied',
-        'error', 'missing', or 'ok'. Built by mutating captured trace records
-        from d6Z5IW.jsonl, self-lookup-allowed.jsonl, and bash-absent.jsonl."""
-
         def trace_records(name: str) -> list[dict[str, Any]]:
             return [
                 json.loads(line)
@@ -3760,18 +3655,13 @@ class RunValidityTest(unittest.TestCase):
             self.assert_denials(proc, "FAIL")
             self.assertNotIn(self.REREAD, proc.stdout)
 
-    COPY = "/tmp/eval-ctl/plugins/demo"  # noqa: S108  # synthetic path in trace fixture
+    COPY = f"{TMP}/eval-ctl/plugins/demo"
     SELF_SEARCH = "denied read or search of the run's own plugin copy in a finished run"
     LAST_LINE_END = 'permission settings."}]}}\n'
 
     def self_search(
         self, fixture, replace=(), plugin=COPY, grader_tool=None, flag=True
     ):
-        """The clean result at one run per arm with plugin as its suite.plugins
-        path, measurable-criterion's with-arm run traced by traces/<fixture>, each
-        (old, new) in replace applied to every match in its text; with grader_tool,
-        the case also has a tool_used grader requiring a call to that tool. Run
-        with --own-copy-search-warns unless flag is False."""
         text = (TRACES / fixture).read_text(encoding="utf-8")
         for old, new in replace:
             self.assertIn(old, text)
@@ -3873,7 +3763,7 @@ class RunValidityTest(unittest.TestCase):
             ("self-glob-escape.jsonl", []),
             (
                 "self-glob-escape.jsonl",
-                [("../other/**/SKILL.md", "/tmp/eval-ctl/**/SKILL.md")],  # noqa: S108  # synthetic path in trace fixture
+                [("../other/**/SKILL.md", f"{TMP}/eval-ctl/**/SKILL.md")],
             ),
         ):
             proc = self.self_search(fixture, replace)
@@ -3934,9 +3824,6 @@ class RunValidityTest(unittest.TestCase):
         arm = opts.get("arm", "without")
         finished = opts.get("finished", True)
         trace = opts.get("trace")
-        """The clean result at one run per arm, suite.plugins naming plugin (a
-        directory that does not exist, so its name is its basename), and
-        measurable-criterion's `arm` run traced, at trace, by one denied tool call."""
         call = json.dumps(tool_input)
         lines = [
             '{"type":"system","subtype":"init","model":"claude-opus-5-5","tools":["Skill","Bash","Grep","Glob"]}',
@@ -3954,12 +3841,12 @@ class RunValidityTest(unittest.TestCase):
         trace.parent.mkdir(parents=True, exist_ok=True)
         trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
         data = self.clean()
-        data["suite"]["plugins"] = [{"path": "/tmp/eval-nop/plugins/" + plugin}]  # noqa: S108  # synthetic path in trace fixture
+        data["suite"]["plugins"] = [{"path": f"{TMP}/eval-nop/plugins/" + plugin}]
         data["cases"][1]["arms"][arm][0]["tracePath"] = str(trace)
         return self.run_script(self.write(data), "--runs", "1")
 
     def test_a_without_arm_search_naming_only_its_absent_plugin_warns(self):
-        home = "/tmp/eval-nop/run/home"  # noqa: S108  # synthetic path in trace fixture
+        home = f"{TMP}/eval-nop/run/home"
         for plugin, tool, tool_input in (
             (
                 "markdown-format",
@@ -4008,7 +3895,7 @@ class RunValidityTest(unittest.TestCase):
             self.assertIn("search naming only the plugin it lacks", proc.stdout)
 
     def test_any_other_without_arm_denial_still_fails(self):
-        home = "/tmp/eval-nop/run/home"  # noqa: S108  # synthetic path in trace fixture
+        home = f"{TMP}/eval-nop/run/home"
         for tool, tool_input in (
             ("Bash", {"command": "cat /etc/hosts"}),
             ("Bash", {"command": "find / -name '*.pem'"}),
@@ -4032,7 +3919,7 @@ class RunValidityTest(unittest.TestCase):
             ("Bash", {"command": f"grep -rIl -f /etc/patterns {home}"}),
             ("Bash", {"command": f"grep -rIl markdown-format.md {home}"}),
             ("Bash", {"command": "find $HOME -ipath '*markdown-format*'"}),
-            ("Read", {"file_path": "/tmp/eval-nop/plugins/markdown-format/SKILL.md"}),  # noqa: S108  # synthetic path in trace fixture
+            ("Read", {"file_path": f"{TMP}/eval-nop/plugins/markdown-format/SKILL.md"}),
             ("Grep", {"pattern": "format", "path": home}),
             ("Glob", {"pattern": "/etc/**/*markdown-format*"}),
         ):
@@ -4049,8 +3936,6 @@ class RunValidityTest(unittest.TestCase):
     OWN_ROOT = "of a finished without-arm run's own eval root, not counted"
 
     def root_search(self, tool, tool_input, **kwargs):
-        """absent_search with the trace at <eval root>/out/trace.jsonl, <root> in
-        each input value replaced by that eval root."""
         root = self.dir / "claude-eval-Ab12Cd"
         tool_input = {k: v.replace("<root>", str(root)) for k, v in tool_input.items()}
         trace = root / "out" / "trace.jsonl"
@@ -4118,11 +4003,6 @@ class RunValidityTest(unittest.TestCase):
     def network_run(
         self, tags=None, arm="with", trace=NETWORK, every=False, case_yaml=None
     ):
-        """The clean result at two runs per arm, the plugin's directory a
-        suite.plugins path, measurable-criterion's prompt.md carrying tags (None:
-        no prompt.md), its case.yaml holding case_yaml (None: no case.yaml), and
-        its second `arm` run's trace `trace`, scoring the same as its first; with
-        every, both of its `arm` runs."""
         result = self.clean()
         case_dir = self.dir / "suite" / result["cases"][1]["dir"]
         if tags:
@@ -4386,8 +4266,6 @@ class RunValidityTest(unittest.TestCase):
         self.assertNotIn("unfired: case noise-before-gain", proc.stdout)
 
     def probe_with_tools(self, tools, tags="tags: [invocation-probe, train]"):
-        """Case noise-before-gain, its prompt.md carrying tags, whose with-arm run's
-        init line lists tools: the session's callable tools as the trace records them."""
         result = self.clean()
         case = result["cases"][2]
         (self.dir / "suite" / case["dir"] / "prompt.md").write_text(
@@ -4431,8 +4309,6 @@ class RunValidityTest(unittest.TestCase):
         self.assertIn("check probe tools: PASS", proc.stdout)
 
     def probe_unread(self, arms, missing_trace):
-        """Case noise-before-gain tagged invocation-probe, whose runs in arms have
-        either no trace file or an init line with no tools list."""
         result = self.clean()
         case = result["cases"][2]
         (self.dir / "suite" / case["dir"] / "prompt.md").write_text(
@@ -4498,10 +4374,6 @@ class RunValidityTest(unittest.TestCase):
         self.assertIn("check probe tools: PASS", proc.stdout)
 
     def plugin_load(self, plugins, errors=None, init_plugins=True):
-        """The clean result with one suite plugin whose plugin.json names it
-        playgrounds, every with-arm run's init line listing plugins as loaded
-        and errors, unless None, as its plugin_errors; with init_plugins False,
-        the init line carries no plugins list."""
         result = self.clean()
         manifest = self.dir / "playgrounds-dir" / ".claude-plugin" / "plugin.json"
         manifest.parent.mkdir(parents=True, exist_ok=True)
@@ -4688,8 +4560,6 @@ class RunValidityTest(unittest.TestCase):
         tags="tags: [invocation-probe, train]",
         graded=None,
     ):
-        """A no-trigger case whose with-arm run made one tool call and then ended
-        in error, its prompt.md carrying tags."""
         result = self.clean()
         case = result["cases"][0]
         (self.dir / "suite" / case["dir"] / "prompt.md").write_text(
@@ -4807,7 +4677,6 @@ class RunValidityTest(unittest.TestCase):
         self.assertIn("; capped at max turns", proc.stdout)
 
     def suite_with_guard(self, case: int, guard_match: str) -> dict[str, Any]:
-        """Give a case a max-0 Skill guard whose input_match is read from its grader file."""
         result = self.clean()
         case_result = result["cases"][case]
         case_result["dir"] = "evals/" + case_result["name"]
@@ -4867,13 +4736,6 @@ class RunValidityTest(unittest.TestCase):
         own: bool | None = None,
         prompt: str = "/suite:methodology check this",
     ) -> dict[str, Any]:
-        """Case 2 slash-invokes suite:methodology (or runs the given prompt) and requires a Skill call
-        matching the given input match (by default one to suite:other), which
-        its with-arm run missed. The run's trace is the recorded
-        slash-invoked.jsonl, its init line listing the given skills (None keeps
-        the recorded suite:methodology and suite:other), with the given trace
-        lines after that init line. With own set, the case also requires a
-        Skill call to suite:methodology, whose result is own."""
         result = self.suite_with_guard(2, '"skill"\\s*:\\s*"claude-api"')
         (self.dir / "suite" / "skills" / "other").mkdir(parents=True, exist_ok=True)
         case = result["cases"][2]
@@ -5049,9 +4911,6 @@ class RunValidityTest(unittest.TestCase):
     OUTSIDE = '"skill"\\s*:\\s*"claude-api"'
 
     def skill_call(self, called: object, error: str | None = "") -> str:
-        """The recorded Skill call of skill-launched.jsonl, made to the called
-        skill, with its recorded success, the recorded error in the trace named
-        by error, or no result (None)."""
         launched = (TRACES / "skill-launched.jsonl").read_text(encoding="utf-8")
         call, success = map(json.loads, launched.splitlines())
         call["message"]["content"][0]["input"]["skill"] = called
@@ -5074,7 +4933,6 @@ class RunValidityTest(unittest.TestCase):
         skills: list[str] | None = None,
         trace: str = "",
     ) -> subprocess.CompletedProcess[str]:
-        """slash_dispatch with the given required Skill grader result."""
         result = self.slash_dispatch(skills, match, trace_lines=trace, prompt=prompt)
         result["cases"][2]["arms"]["with"][0]["graders"][0]["passed"] = passed
         return self.run_script(self.write(result), "--runs", "1")
@@ -5403,8 +5261,6 @@ class RunValidityTest(unittest.TestCase):
     def two_dispatches(
         self, rows: list[dict[str, Any]]
     ) -> subprocess.CompletedProcess[str]:
-        """slash_dispatch with a second dispatch grader, to suite:third, and the
-        given grader rows."""
         result = self.slash_dispatch(None)
         (self.dir / "suite" / "skills" / "third").mkdir(parents=True)
         case = result["cases"][2]
@@ -5669,9 +5525,6 @@ class RunValidityTest(unittest.TestCase):
 
 
 class NamedCallsTest(unittest.TestCase):
-    """named_calls and load_redactor in process: the vendored redactor loads with
-    its rules, and with none it names the tools only."""
-
     @classmethod
     def setUpClass(cls):
         cls.module = load_run_validity_module()
@@ -5717,11 +5570,7 @@ class NamedCallsTest(unittest.TestCase):
 
 
 class WindowsPathTest(unittest.TestCase):
-    """inside() under Windows path rules, on any host: a driveless rooted path
-    such as /tmp/x, which Python 3.13+ ntpath.isabs calls relative, is still
-    classified against the plugin root."""
-
-    ROOT = "/tmp/eval-r2/plugins/evals"  # noqa: S108  # synthetic path in path-classification test
+    ROOT = f"{TMP}/eval-r2/plugins/evals"
 
     @classmethod
     def setUpClass(cls):
@@ -5733,11 +5582,11 @@ class WindowsPathTest(unittest.TestCase):
             return self.module.inside(path, [root])
 
     def test_a_rooted_path_outside_the_plugin_is_outside(self):
-        for path in ("/tmp/claude-eval-x", self.ROOT + "-other"):  # noqa: S108  # synthetic path in path-classification test
+        for path in (f"{TMP}/claude-eval-x", self.ROOT + "-other"):
             self.assertFalse(self.inside(path), path)
 
     def test_a_rooted_path_under_or_above_the_plugin_is_inside(self):
-        for path in (self.ROOT + "/skills/x.md", "/tmp", "\\tmp\\eval-r2"):  # noqa: S108  # synthetic path in path-classification test
+        for path in (self.ROOT + "/skills/x.md", TMP, "\\tmp\\eval-r2"):
             self.assertTrue(self.inside(path), path)
 
     def test_a_path_on_another_drive_than_the_plugin_is_outside(self):
@@ -5754,8 +5603,6 @@ class WindowsPathTest(unittest.TestCase):
 
 @unittest.skipIf(sys.platform == "win32", "POSIX leading double-slash rule")
 class PosixDoubleSlashPathTest(unittest.TestCase):
-    """inside() on POSIX handles leading double-slash rooted paths cleanly."""
-
     ROOT = WindowsPathTest.ROOT
 
     def test_a_double_slash_rooted_path_is_classified(self):
@@ -5765,9 +5612,6 @@ class PosixDoubleSlashPathTest(unittest.TestCase):
 
 
 class SymlinkLoopResolveTest(unittest.TestCase):
-    """_resolve_safe() falls back to normalized paths when Path.resolve() raises
-    RuntimeError (Python 3.10-3.12 behavior on symlink loops)."""
-
     def test_under_and_in_tool_results_tolerate_resolve_runtime_error(self):
         module = load_run_validity_module()
         with mock.patch.object(
@@ -5784,9 +5628,6 @@ class SymlinkLoopResolveTest(unittest.TestCase):
 
 
 class BashPathsTest(unittest.TestCase):
-    """bash_paths on same-command shell variables: a $NAME it resolves is judged
-    as the literal path it stands for, and any other expansion still adds None."""
-
     D = "/s/config/plugins/data/p"
 
     @classmethod
@@ -5804,7 +5645,7 @@ class BashPathsTest(unittest.TestCase):
             ('D="<d>"\nR=$D/x S=$R/y\ncat $S', (d, d + "/x", d + "/x/y", d + "/x/y")),
             ("R=/p/skills/x; cat $R/f", ("/p/skills/x", "/p/skills/x/f")),
             ("cat /a; cat /b | head", ("/a", "/b")),
-            ("(cat /a) >/tmp/x", ("/a", "/tmp/x")),  # noqa: S108  # synthetic shell command string
+            (f"(cat /a) >{TMP}/x", ("/a", f"{TMP}/x")),
         ):
             self.assertEqual(self.paths(command), paths, command)
 
@@ -5814,10 +5655,10 @@ class BashPathsTest(unittest.TestCase):
             ("cat /proc/v && make", ("/proc/v", None)),
             ("ls /proc; find -type f", ("/proc", None)),
             ("cd /proc && cd - && ls", ("/proc", None)),
-            ("cat /proc/v; ls >/tmp/x", ("/proc/v", "/tmp/x", None)),  # noqa: S108  # synthetic shell command string
-            ("cat /proc/v; ls > /tmp/x", ("/proc/v", "/tmp/x", None)),  # noqa: S108  # synthetic shell command string
+            (f"cat /proc/v; ls >{TMP}/x", ("/proc/v", f"{TMP}/x", None)),
+            (f"cat /proc/v; ls > {TMP}/x", ("/proc/v", f"{TMP}/x", None)),
             ("PYTHONPATH=/opt/lib pytest -q", ("/opt/lib", None)),
-            ("TMPDIR=/tmp make", ("/tmp", None)),  # noqa: S108  # synthetic shell command string
+            (f"TMPDIR={TMP} make", (TMP, None)),
             ("cat /proc/v | ls", ("/proc/v", None)),
             ("cat /proc/v | find -type f", ("/proc/v", None)),
             ("cat /proc/v | wc -l", ("/proc/v",)),

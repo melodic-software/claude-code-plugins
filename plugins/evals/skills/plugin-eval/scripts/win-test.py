@@ -67,7 +67,6 @@ NR = load_noise_report()
 
 
 def cell(name):
-    """A case name as summarize.mjs's cell() prints it in a health line."""
     text = re.sub(r"[\r\n]+", " ", str(name))
     return text.replace("|", "\\|").replace("@", "@\u200b")
 
@@ -81,9 +80,6 @@ def read_text(path):
 
 
 def excluded_cells(paths):
-    """{printed case name: reason} for each case a health file reads no or unknown.
-
-    A case read yes or failed stays in."""
     out = {}
     for path in paths:
         for line in read_text(path).splitlines():
@@ -99,7 +95,6 @@ def is_valid(path):
 
 
 def change(rows, base, names):
-    """(mean, low, high) of with-arm rows minus base, paired by name."""
     deltas = [rows[name]["with"] - base[name]["with"] for name in names]
     if len({round(d, 9) for d in deltas}) == 1:
         return deltas[0], deltas[0], deltas[0]
@@ -177,7 +172,6 @@ def _check_edit_pass(
 
 
 def decide(results, health, validity, margin, max_cost):
-    """(gate name or None, lines). results maps a, a2 and optionally b to documents."""
     lines = []
 
     def stop(gate, detail):

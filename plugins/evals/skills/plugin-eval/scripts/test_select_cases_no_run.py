@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
 # test-scope: plugins/evals/skills/plugin-eval/scripts/select-cases.py plugins/evals/skills/plugin-eval/scripts/select_mapping.py plugins/evals/skills/plugin-eval/scripts/suite_refs.py plugins/evals/skills/plugin-eval/scripts/eval_visibility.py plugins/evals/skills/plugin-eval/scripts/no_run_text.py plugins/evals/skills/plugin-eval/scripts/diff_hunks.py plugins/evals/scripts/case_covers.py
-"""Tests for the edits select-cases.py runs no eval case for: Next, Related and See also edits,
-routing-only description edits and comment-line deletions.
-"""
-
 import json
 import tempfile
 import unittest
@@ -489,8 +485,6 @@ class SelectCasesNoRunTest(unittest.TestCase):
         )
 
     def _deletion_is_no_run(self, name, text, deleted):
-        """Whether deleting the consecutive `deleted` lines from `text` in a skill file counts as
-        a comment-only deletion."""
         import no_run_text
 
         lines = text.splitlines()

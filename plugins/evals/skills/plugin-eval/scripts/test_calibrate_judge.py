@@ -1,28 +1,6 @@
 #!/usr/bin/env python3
 # test-scope: plugins/evals/evals/*
 # test-scope: plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/*
-"""Fixture suite for calibrate-judge.py.
-
-fixtures/calibrate-judge/ holds:
-
-    suite/capital-city/   one case with one llm grader (names-paris, two
-                          must-pass and three must-fail samples, one of them
-                          empty and so skipped) and one tool_used grader that
-                          build must ignore
-    result.json           a hand-written aggregate-result.json for the suite
-                          build writes from it: agreement, a false negative, a
-                          split vote, a reply that is not the sample (read from
-                          a kept trace), a run that skipped its paid graders,
-                          and a run whose reproduction cannot be checked
-    traces/               the two kept traces result.json points at
-
-result.json uses the case names build derives, so it also pins the naming.
-Other tests copy a fixture into a temporary directory and change one thing.
-
-The suite is executed by calibrate-judge.test.sh, which run-plugin-tests.sh
-discovers. Run it directly with: python3 test_calibrate_judge.py
-"""
-
 from __future__ import annotations
 
 import importlib.util
@@ -78,7 +56,6 @@ def frontmatter_and_body(path):
 
 
 def system_prompt_of(case_dir):
-    """execution.append_system_prompt as the validator's parser reads case.yaml."""
     data = validate_cases.parse_yaml((case_dir / "case.yaml").read_text("utf-8"))
     return data["execution"]["append_system_prompt"]
 

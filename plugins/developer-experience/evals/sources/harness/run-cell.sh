@@ -48,7 +48,6 @@ die() {
   exit "$1"
 }
 
-# Default effort: medium (calibrated in docs/conventions/effort-calibration.md).
 DEFAULT_EFFORT="medium"
 SCENARIO="" ARM="" MODEL="" RUN="" BUDGET="" EFFORT="" TIMEOUT=2700 REPLACE=0 DRY_RUN=0
 while (($#)); do

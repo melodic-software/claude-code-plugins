@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""InstructionsLoaded hook: append the hook's stdin JSON as one line to argv[1]."""
-
 import json
 import pathlib
 import sys

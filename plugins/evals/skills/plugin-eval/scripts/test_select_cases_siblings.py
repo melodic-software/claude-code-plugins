@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
 # test-scope: plugins/evals/skills/plugin-eval/scripts/select-cases.py plugins/evals/skills/plugin-eval/scripts/select_mapping.py plugins/evals/scripts/case_skills.py plugins/evals/skills/validate/scripts/validate-cases.py plugins/evals/skills/plugin-eval/scripts/fixtures/select-siblings/**
-"""Sibling-plugin selection tests for plugins/evals/skills/plugin-eval/scripts/select-cases.py."""
-
 import json
 import shutil
 import tempfile
@@ -18,11 +16,6 @@ FIXTURE = Path(__file__).resolve().parent / "fixtures" / "select-siblings"
 
 
 class SiblingSelection(unittest.TestCase):
-    """fixtures/select-siblings: plugins/guest holds cases that load
-    plugins/host as a sibling and cases that load only guest; the host's
-    skill changes. A guest:lyric tag names guest's skill, so only bare
-    names reach the sibling."""
-
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.repo = Path(self.tmp.name)

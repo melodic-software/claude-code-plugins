@@ -1,7 +1,3 @@
-"""Whether the agent under test can see an eval file, for select-cases' comment-deletion rule.
-Python 3.10+, standard library only.
-"""
-
 from __future__ import annotations
 
 import functools
@@ -41,10 +37,6 @@ TEXT_TOOL_RE = re.compile(r"\b(?:awk|gawk|mawk|sed|grep|jq)\b(?:[^;&|()`$]|\$(?!
 
 
 def _code_lines(text):
-    """Per line of a shell `text`: the line with each single-quoted program of a text tool (`awk`,
-    `sed`, `grep`, `jq`) blanked, since `$0` there is that tool's record, never the script. The
-    whole text reads unblanked when it runs code from a string (`suite_refs.runs_strings`) or its
-    quoting does not read cleanly."""
     lines = text.splitlines()
     inside = no_run_text._string_block_lines(".sh", text)
     if inside is None or suite_refs.runs_strings(lines, inside):
@@ -100,9 +92,6 @@ def _reads_own_source(path, text):
 
 
 def _locates_itself(fpath, text):
-    """A case file that finds its own folder in a form the reference reading does not resolve:
-    a shell `$0` or `BASH_SOURCE` other than `$(dirname ...)`, or another script's own-path
-    variable."""
     ext = Path(fpath).suffix.lower()
     if ext in select_mapping.HIDDEN_SCRIPT_EXTS:
         return _names_in_code(text)
@@ -114,8 +103,6 @@ def _name_re(name):
 
 
 def _covers(ref, target):
-    """`ref` is `target`, a folder holding it, or a glob or unresolved expansion whose literal
-    folder prefix could match it."""
     if ref == target or target.startswith(ref + os.sep):
         return True
     ref_path = Path(ref)
@@ -128,7 +115,6 @@ def _covers(ref, target):
 
 
 def deleted_lines(repo_root, merge_base, rel_path):
-    """The lines `merge_base...HEAD` removes from `rel_path`, or None when git cannot say."""
     done = select_mapping._git(
         repo_root, "diff", "-U0", merge_base, "HEAD", "--", rel_path
     )
@@ -151,8 +137,6 @@ def _comment_reader_texts(eval_norm, files):
 
 
 def _reads_deleted_comment(texts, deleted):
-    """Some text naming `case.yaml` holds a deleted comment's words, or a quoted pattern that
-    matches a deleted line; a comment after code counts from its first blank-led `#`."""
     bodies = []
     for line in deleted:
         mark = re.search(r"(?:^|[ \t])#", line)
@@ -243,12 +227,6 @@ def _file_hides_target(
 
 
 def hidden_from_agent(eval_abs, target_abs, cases, owning_case=None, deleted=()):
-    """Whether the agent under test can never see `target_abs`. The owning case's `case.yaml`
-    is hidden when no case file names its folder, the evals folder or one above, and no script
-    naming `case.yaml` reads a `deleted` comment. A shell script is hidden when some case's
-    scaffold runs it, no case's files copy, print, read, pass on or name it, or a folder holding
-    it, in any other form, and it never reads its own source. A print-only line, a binding of a variable to the script's exact path, and a `plugins` entry
-    naming the suite's own plugin are not such forms. Unsure is visible."""
     target = _norm_path(target_abs)
     eval_norm = _norm_path(eval_abs)
     if owning_case is not None and target == _norm_path(

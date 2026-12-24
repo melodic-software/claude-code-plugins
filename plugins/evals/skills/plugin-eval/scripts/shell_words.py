@@ -1,8 +1,3 @@
-"""Pure Bash command lexer, variable expander, and opening-assignment tracker.
-
-Python 3.10+, standard library only.
-"""
-
 from __future__ import annotations
 
 import re
@@ -118,12 +113,6 @@ def _is_redirect_operator(command: str, index: int, parts: list[WordPart]) -> bo
 
 
 def shell_tokens(command: str) -> list[Token] | None:
-    """A Bash command as tokens: ("op", text) for an unquoted ;, &, &&, |, ||, (,
-    ) or newline, else ("word", parts), each part (text, quote), quote None for
-    unquoted text, '"' for double-quoted text and "'" for text the shell takes as
-    written (single quotes or a backslash escape). A & or | right after < or >,
-    or a & before >, stays in its redirect's word. None when a quote is left open
-    or a backslash ends the command."""
     tokens: list[Token] = []
     parts: list[WordPart] = []
     i, n = 0, len(command)
@@ -267,11 +256,6 @@ def _flush_simple(
 
 
 def shell_words(command: str) -> list[ShellWord] | None:
-    """A Bash command's words as (text, lead, simple) triples, quotes removed.
-
-    Expands same-command top-level literal NAME=value assignments, tracks
-    command-head markers and simple command numbers, and returns None when the
-    command does not parse."""
     tokens = shell_tokens(command)
     if tokens is None:
         return None
@@ -338,9 +322,6 @@ def _expand_inline_word(parts: list[WordPart], names: dict[str, str]) -> str | N
 def inline_assignments(
     command: str, bare_names: bool = False, drop_stderr: bool = False
 ) -> tuple[dict[str, str], list[InlineItem]] | None:
-    """Return (names, items) for opening standalone NAME=value assignments and
-    the expanded remaining tokens, or None if the command cannot be reduced to
-    literal tokens."""
     tokens = shell_tokens(command)
     if tokens is None:
         return None

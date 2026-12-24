@@ -1,5 +1,3 @@
-"""Regression tests for regex evidence matching in split deterministic scorers."""
-
 from __future__ import annotations
 
 import sys
