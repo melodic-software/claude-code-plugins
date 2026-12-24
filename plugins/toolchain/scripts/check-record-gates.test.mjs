@@ -37,12 +37,14 @@ function check(records) {
   return { status, stderr, findings: stdout.split("\n").filter(Boolean) };
 }
 
+const suggestedRecord = (finding) => finding.match(/ write (\S+) /)[1];
+
 test("refuses a gate in a yaml record and says how to fix it", () => {
   const { status, findings } = check({ [`${RECORDS}/yaml.yaml`]: GATE });
   assert.equal(status, 1);
   assert.equal(findings.length, 1);
   assert.ok(findings[0].startsWith(`${RECORDS}/yaml.yaml: gate runner-policy never runs.`), findings[0]);
-  assert.match(findings[0], /Fix: write docs\/conventions\/ecosystems\/runner-policy\.yaml .*check-cmd/);
+  assert.match(findings[0], /Fix: .* write docs\/conventions\/ecosystems\/runner-policy\.yaml .*check-cmd/);
   assert.match(findings[0], /Not a fix: /);
 });
 
@@ -64,7 +66,10 @@ test("reads every layer and folder that can hold a lint-only record", () => {
   const { status, findings } = check(Object.fromEntries(files.map((file) => [file, GATE])));
   assert.equal(status, 1);
   assert.deepEqual(findings.map((line) => line.split(":")[0]), files);
-  assert.match(findings[2], /Fix: write docs\/conventions\/ecosystems\/runner-policy\.org\.yaml /);
+  assert.deepEqual(
+    findings.map(suggestedRecord),
+    ["", ".local", ".org", ""].map((layer) => `${RECORDS}/runner-policy${layer}.yaml`),
+  );
 });
 
 test("names each gate of a list, whatever its YAML style", () => {
@@ -74,7 +79,7 @@ test("names each gate of a list, whatever its YAML style", () => {
     [`${RECORDS}/cross-cutting.yaml`]: "gates: [{name: flow, cmd: c}]\n",
   });
   assert.deepEqual(
-    findings.map((line) => line.match(/: gate (.+?) never runs\. .*Fix: write (\S+) /).slice(1)),
+    findings.map((line) => [line.match(/: gate (.+?) never runs\./)[1], suggestedRecord(line)]),
     [
       ["#1", `${RECORDS}/<name>.yaml`],
       ["First gate", `${RECORDS}/<name>.yaml`],
@@ -92,10 +97,40 @@ test("accepts an empty list, no list, and gates that /toolchain:check runs", () 
   assert.deepEqual({ status, findings }, { status: 0, findings: [] });
 });
 
-test("refuses a lint-only record that it cannot read", () => {
-  const { status, findings } = check({ [`${RECORDS}/yaml.yaml`]: "gates: [\n" });
-  assert.equal(status, 1);
-  assert.match(findings[0], /^docs\/conventions\/ecosystems\/yaml\.yaml: .*Fix: .*Not a fix: /);
+test("suggests a name that no record has when the gate's name is taken", () => {
+  const gateNamed = (name) => `gates:\n  - name: ${name}\n    cmd: a\n`;
+  const { findings } = check({
+    [`${RECORDS}/cross-cutting.yaml`]: gateNamed("yaml"),
+    [`${RECORDS}/yaml.local.yaml`]: gateNamed("bash"),
+    [`${RECORDS}/bash.yaml`]: OWN_RECORD,
+  });
+  assert.deepEqual(findings.map(suggestedRecord), [`${RECORDS}/<name>.yaml`, `${RECORDS}/<name>.local.yaml`]);
+});
+
+test("refuses gates written as a mapping instead of a list", () => {
+  for (const gates of ["gates:\n  runner-policy:\n    cmd: b\n", "gates: {runner-policy: {cmd: b}}\n"]) {
+    const { status, findings } = check({ [`${RECORDS}/yaml.yaml`]: gates });
+    assert.deepEqual({ status, count: findings.length }, { status: 1, count: 1 }, gates);
+  }
+});
+
+test("accepts a record with no key left once its only gates have moved", () => {
+  for (const text of ["", "# Ecosystem Commands contract\n", "---\n# header\n"]) {
+    const { status, findings } = check({
+      [`${RECORDS}/yaml.yaml`]: text,
+      [`${RECORDS}/runner-policy.yaml`]: OWN_RECORD,
+    });
+    assert.deepEqual({ status, findings }, { status: 0, findings: [] }, JSON.stringify(text));
+  }
+});
+
+test("refuses a lint-only record that it cannot read, valid YAML or not", () => {
+  const unreadable = ["gates: [\n", "{gates: [{name: a, cmd: b}]}\n", "x: &g\n  - name: a\ngates: *g\n", "? gates\n: []\n"];
+  for (const text of unreadable) {
+    const { status, findings } = check({ [`${RECORDS}/yaml.yaml`]: text });
+    assert.equal(status, 1, text);
+    assert.match(findings[0], /^docs\/conventions\/ecosystems\/yaml\.yaml: cannot be read .*Fix: .*block style.*Not a fix: /);
+  }
 });
 
 test("accepts a repository without records and refuses a missing folder", () => {

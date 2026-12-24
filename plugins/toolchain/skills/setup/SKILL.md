@@ -75,8 +75,9 @@ The contract schema (`ecosystem.schema.json`) is the single source of truth for 
    at all; say so and name both paths.
    Then run
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/check-record-gates.mjs" "$REPO_ROOT"`, which finds each
-   gate that no skill runs. **FAIL** each line it prints, with the line as the remediation. When it
-   cannot run or exits 2, WARN that the gates of `yaml` and `cross-cutting` records were not checked.
+   gate in this repository's records that no skill runs. **FAIL** each line it prints, with the line as
+   the remediation; when `$ARGUMENTS` names one ecosystem, only the lines for that ecosystem's files.
+   When it cannot run or exits 2, WARN that the gates of `yaml` and `cross-cutting` records were not checked.
 2. **Unconfigured ecosystems.** INFO: detect which ecosystems the repo has that are *not* yet
    configured (see the inference signals under `apply`), and note that `/toolchain:check` /
    `/toolchain:lint` resolve those through inference, and report a key nothing resolves as

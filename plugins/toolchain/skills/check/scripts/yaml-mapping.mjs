@@ -18,7 +18,7 @@ const BLANK = /^\s*(?:#|$)/;
 const DOCUMENT_START = /^---(?:\s+#.*)?\s*$/;
 const DOCUMENT_END = /(?<=[\r\n])\.{3}\s*$/;
 
-const EMPTY_LIST = /^(?:\[\s*\]|null|~)$/i;
+const EMPTY_COLLECTION = /^(?:\[\s*\]|\{\s*\}|null|~)$/i;
 const QUOTES = /^(["'])(.*)\1$/;
 
 const indentOf = (line) => line.length - line.trimStart().length;
@@ -119,9 +119,14 @@ export function parsesAsMapping(text) {
   }
 }
 
+export const isEmptyDocument = (text) =>
+  text.split(/\r\n|\r|\n/).every((line) => BLANK.test(line) || DOCUMENT_START.test(line));
+
 const uncomment = (value) => value.replace(COMMENT, "").trimEnd();
 
 function namesInBlock(nodes) {
+  const isMapping = nodes[0]?.key !== undefined;
+  if (isMapping) return [undefined];
   const names = [];
   let keyIndent;
   for (const { indent, key, value } of nodes) {
@@ -142,7 +147,7 @@ export function readItemNames(text, listKey) {
   const at = nodes.findIndex((node) => isTopLevel(node) && node.key === listKey);
   if (at === -1) return [];
   const { value } = nodes[at];
-  if (value !== undefined) return EMPTY_LIST.test(uncomment(value)) ? [] : [undefined];
+  if (value !== undefined) return EMPTY_COLLECTION.test(uncomment(value)) ? [] : [undefined];
   const following = nodes.slice(at + 1);
   return namesInBlock(following.slice(0, countWhile(following, (node) => !isTopLevel(node))));
 }

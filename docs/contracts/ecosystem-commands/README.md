@@ -246,10 +246,11 @@ check-cmd: "node tools/runner-policy.mjs"
 ```
 
 The schema cannot refuse the gate, because it does not see the file name. `/toolchain:setup check`
-refuses it, with
-[`check-record-gates.mjs`](../../../plugins/toolchain/scripts/check-record-gates.mjs), which a
-repository can also run in its own gate: `node check-record-gates.mjs <repo-root>` prints one line for
-each such gate and exits 1.
+refuses it in the records of the repository it runs in, with
+[`check-record-gates.mjs`](../../../plugins/toolchain/scripts/check-record-gates.mjs). It does not read
+the user-global records, and an org record is checked in the organization's standards repository. A
+repository can also run the script in its own gate: `node check-record-gates.mjs <repo-root>` prints
+one line for each such gate and exits 1.
 
 ### Command prerequisites
 
