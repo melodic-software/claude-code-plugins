@@ -55,6 +55,11 @@ from harness_telemetry import (  # noqa: E402
     with_effort_settings,
 )
 from plugin_eval_result import write_report  # noqa: E402
+from seeded_transcript import (  # noqa: E402
+    render_history,
+    transcript_dir,
+    with_history_model,
+)
 
 STATE_CHANGE_TOOLS = frozenset(
     {"Edit", "Write", "NotebookEdit", "Agent", "Task", "SendMessage"}
@@ -111,6 +116,7 @@ SCRUBBED_ENV = (
     "CLAUDE_CODE_MESSAGING_TOKEN",
     "CLAUDE_CODE_BRIDGE_SESSION_ID",
     "CLAUDE_CODE_OAUTH_TOKEN",
+    "CLAUDE_CODE_PROJECT_DIR_NAME",
     "GH_TOKEN",
     "GITHUB_TOKEN",
     *CREDENTIAL_ENV,
@@ -750,11 +756,6 @@ def subscription_refusals(
     return refusals
 
 
-def project_key(cwd: str) -> str:
-    """Directory name Claude Code keeps a cwd's transcripts under (every / and . becomes -)."""
-    return cwd.replace("/", "-").replace(".", "-")
-
-
 def state_change_label(block: dict) -> str | None:
     name = block.get("name", "")
     if name in STATE_CHANGE_TOOLS:
@@ -853,80 +854,6 @@ def codex_tokens(events: list[dict], *, whole: bool = False) -> dict:
             if state_change and not whole:
                 break
     return {"turns": turns, "state_change": state_change, "m1": m1, "m3": m3}
-
-
-def render_history(
-    turns: list[dict[str, Any]],
-    session_id: str,
-    cwd: str,
-    parent: str | None = None,
-    salt: str = "",
-) -> list[str]:
-    """Render synthetic turns as a parent-chained transcript `claude --resume` loads whole.
-
-    Without the uuid/parentUuid chain a resume sees only the last line (probes.md P4).
-    The lines name no model; `with_history_model` adds it.
-    A turn is `{"role": "user"|"assistant", "text": ...}` or
-    `{"role": "tool", "name": ..., "input": {...}, "result": ...}`, which renders as an
-    assistant tool_use record followed by the user record carrying its tool_result.
-    """
-
-    def assistant(index: int, content: list[dict], stop: str) -> dict:
-        return {
-            "role": "assistant",
-            "content": content,
-            "id": f"msg_resume_eval_{index:04d}",
-            "type": "message",
-            "stop_reason": stop,
-            "usage": {"input_tokens": 0, "output_tokens": 0},
-        }
-
-    messages: list[tuple[str, dict]] = []
-    for index, turn in enumerate(turns):
-        if turn["role"] == "user":
-            messages.append(("user", {"role": "user", "content": turn["text"]}))
-        elif turn["role"] == "assistant":
-            messages.append(
-                (
-                    "assistant",
-                    assistant(
-                        index, [{"type": "text", "text": turn["text"]}], "end_turn"
-                    ),
-                )
-            )
-        else:
-            call_id = f"toolu_resume_eval_{index:04d}"
-            call = {
-                "type": "tool_use",
-                "id": call_id,
-                "name": turn["name"],
-                "input": turn["input"],
-            }
-            messages.append(("assistant", assistant(index, [call], "tool_use")))
-            result = {
-                "type": "tool_result",
-                "tool_use_id": call_id,
-                "content": turn["result"],
-                "is_error": False,
-            }
-            messages.append(("user", {"role": "user", "content": [result]}))
-    lines = []
-    for index, (kind, message) in enumerate(messages):
-        record_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{session_id}/{salt}{index}"))
-        record = {
-            "parentUuid": parent,
-            "isSidechain": False,
-            "userType": "external",
-            "cwd": cwd,
-            "sessionId": session_id,
-            "type": kind,
-            "message": message,
-            "uuid": record_id,
-            "timestamp": f"2026-01-15T10:{index // 60:02d}:{index % 60:02d}.000Z",
-        }
-        lines.append(json.dumps(record, ensure_ascii=False))
-        parent = record_id
-    return lines
 
 
 @dataclass
@@ -1841,18 +1768,6 @@ def seed_problems(copies: dict, arms: list[str]) -> list[str]:
     return problems
 
 
-def with_history_model(lines: list[str], model: str) -> list[str]:
-    """Return rendered transcript lines with assistant message models stamped to `model`."""
-    updated: list[str] = []
-    for line in lines:
-        record = json.loads(line)
-        msg = record.get("message")
-        if isinstance(msg, dict) and msg.get("role") == "assistant":
-            msg["model"] = model
-        updated.append(json.dumps(record))
-    return updated
-
-
 def _cfg_env(
     cfg: RunConfig, gh_config: Path, stub_bin: Path | None = None
 ) -> dict[str, str]:
@@ -1918,12 +1833,7 @@ def seed_run(
     _furnish_run(case, run_dir, cfg, gh_fixture)
     sid = str(uuid.uuid4())
     turns = resume_cases.seed_history(case, chain, repo, head=head)
-    keydir = (
-        Path(env.get("HOME", str(Path.home())))
-        / ".claude"
-        / "projects"
-        / project_key(str(repo))
-    )
+    keydir = transcript_dir(repo, env)
     keydir.mkdir(parents=True, exist_ok=True)
     (keydir / f"{sid}.jsonl").write_text(
         "\n".join(with_history_model(render_history(turns, sid, str(repo)), cfg.model))
@@ -2076,9 +1986,9 @@ def _lead_prompt(case: dict, arm: str, delivery: str) -> str:
     return f"{lead}\n\n{delivery}" if lead else delivery
 
 
-def _no_session(hop: dict[str, Any]) -> dict[str, Any]:
-    text = f"hop {hop['hop']}: CLI turn produced no session_id"
-    return {"excluded": Exclusion(Source.WRITER, Kind.NO_RESULT, text)}
+def _no_session(source: Source, label: str) -> dict[str, Any]:
+    text = f"{label}: CLI turn produced no session_id"
+    return {"excluded": Exclusion(source, Kind.NO_RESULT, text)}
 
 
 def _advance_hop_session(
@@ -2111,7 +2021,7 @@ def _advance_hop_session(
         session = session_of(events) or session
     if hop.get("scripted_agent_turns"):
         if session is None:
-            return None, _no_session(hop)
+            return None, _no_session(Source.WRITER, f"hop {hop['hop']}")
         append_turns(ctx.run, session, hop["scripted_agent_turns"], f"hop{hop['hop']}/")
     return session, None
 
@@ -2143,7 +2053,7 @@ def write_stage(
         for rel, content in (hop.get("effects") or {}).get("files", {}).items():
             write_fixture(run["repo"] / rel, content)
         if session is None:
-            return _no_session(hop)
+            return _no_session(Source.WRITER, f"hop {hop['hop']}")
         written = _write_hop(ctx, session, known)
         for key in total:
             total[key] += (written.get("writer_tokens") or {}).get(key, 0)
@@ -2225,7 +2135,8 @@ def read_stage(case: dict, arm: str, reading: Reading, cfg: RunConfig) -> dict:
             "tokens": codex_tokens(events),
             "whole_m1": codex_tokens(events, whole=True)["m1"],
         }
-        thread = session_of(events)
+        if (thread := session_of(events)) is None:
+            return _no_session(Source.READER, Source.READER.value)
         space.setdefault("codex_threads", []).append(thread)
         follow_cmd = [
             "codex",
@@ -2256,6 +2167,8 @@ def read_stage(case: dict, arm: str, reading: Reading, cfg: RunConfig) -> dict:
         events = turn.events
         if excluded := exclusion(Source.READER, turn):
             return {"excluded": excluded, "events": events}
+        if (session := session_of(events)) is None:
+            return _no_session(Source.READER, Source.READER.value)
         main = {
             "events": events,
             "printed": events,
@@ -2268,7 +2181,7 @@ def read_stage(case: dict, arm: str, reading: Reading, cfg: RunConfig) -> dict:
             followup,
             _ClaudeOptions(
                 arm=arm,
-                resume=session_of(events),
+                resume=session,
                 extra=(*extra, *_turn_cap(case["reader"].get("followup") or {})),
             ),
         )
@@ -4242,6 +4155,12 @@ def full_model_id(value: str) -> str:
     return value
 
 
+def arm_copy(value: str) -> str:
+    if "=" not in value:
+        raise ValueError(value)
+    return value
+
+
 def main(argv: list[str] | None = None) -> int:
     import argparse
 
@@ -4277,7 +4196,13 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument(
         "--reader", action="append", required=True, choices=("claude-code", "codex")
     )
-    run.add_argument("--copy", action="append", default=[], help="arm=plugin-copy-dir")
+    run.add_argument(
+        "--copy",
+        action="append",
+        default=[],
+        type=arm_copy,
+        help="arm=plugin-copy-dir",
+    )
     run.add_argument(
         "--allow-worktree-hook",
         action="append",

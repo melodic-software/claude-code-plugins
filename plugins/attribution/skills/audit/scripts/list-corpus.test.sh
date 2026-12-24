@@ -344,4 +344,9 @@ assert_contains "--help documents --unattended" "$HELP_OUT" "--unattended"
 
 assert_eq "repeat runs produce identical output" "$OUT" "$(run_default 2>/dev/null)"
 
+printf '%s\n' $'docs/no\x01such.md' >"$TEST_TMPDIR/control-paths.txt"
+assert_eq "a path holding a control character is escaped" \
+  "$(bash "$LIST_CORPUS" --repo "$REPO" --paths-file "$TEST_TMPDIR/control-paths.txt" 2>/dev/null | jq -c '.declined[0].path_pattern')" \
+  '"docs/no\u0001such.md"'
+
 finish

@@ -12,8 +12,10 @@ source "$SCRIPT_DIR/test-helpers.sh"
 command -v git >/dev/null 2>&1 || skip_suite "git not available"
 
 T="$(native_mktemp_dir)" || exit 2
-UNRELATED="$(mktemp -d)" || exit 2
-trap 'rm -rf "$T" "$UNRELATED"' EXIT
+trap 'rm -rf "$T"' EXIT
+FOUR_LEVELS_THE_FALLBACK_SEARCHES=empty/3/2/1
+UNRELATED="$T/$FOUR_LEVELS_THE_FALLBACK_SEARCHES/cwd"
+mkdir -p "$UNRELATED"
 
 mkrepo() {
   mkdir -p "$1"

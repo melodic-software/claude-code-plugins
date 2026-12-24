@@ -54,7 +54,8 @@ COORD_HEAD_ERE='[^a-z],? *and +'
 
 WINDOW_CHARS="${CONFLICT_SCAN_WINDOW:-60}"
 
-mapfile -t rows < <(
+rows=()
+while IFS= read -r row; do rows+=("$row"); done < <(
   for file in "$@"; do
     [[ -f "$file" ]] && printf '%s\n' "$file"
   done | awk -v w="$WINDOW_CHARS" -v entpat="$ENTITY_ERE" -v prohibit="$PROHIBIT_ERE" \

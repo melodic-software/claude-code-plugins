@@ -114,6 +114,7 @@ Describe 'Test-BrowserExtensions' -Tag 'check' {
 
         $r = Invoke-BrowserExtensionsAsObject
 
+        $r.id | Should -Be 'browser-extensions'
         $r.detail.items[0].severity | Should -Be $Expected
         $r.detail.items[0].store_listing | Should -Be $Listing
         if ($Reason) { $r.detail.items[0].reasons | Should -Contain $Reason } else { @($r.detail.items[0].reasons).Count | Should -Be 0 }

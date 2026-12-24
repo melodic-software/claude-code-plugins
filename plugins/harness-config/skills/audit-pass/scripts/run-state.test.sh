@@ -206,6 +206,10 @@ assert_eq "a released lease classifies released, not live" \
   "released" "$(run lease classify --run-dir "$HB_DIR")"
 assert_contains "the tombstone is written into the lease, not by deleting it" \
   "$(cat "$HB_DIR/lease")" "state=released"
+rc=0
+run lease heartbeat --run-dir "$HB_DIR" >/dev/null 2>&1 || rc=$?
+assert_exit "a heartbeat on a released lease exits 2" 2 "$rc"
+assert_eq "and leaves it released" "released" "$(run lease classify --run-dir "$HB_DIR")"
 
 rc=0
 run lease heartbeat --run-dir "$DATA/runs/demo/absent" >/dev/null 2>&1 || rc=$?

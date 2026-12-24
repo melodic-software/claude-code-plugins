@@ -3,7 +3,7 @@ name: 'plugins-audit-rendered-report-is-pasted-not-restated'
 graders:
   - name: 'pastes-render'
     type: 'regex'
-    pattern: '^[ \t>]*Result: see the[\s\S]*?Would change \(4\)$[\s\S]*?update alpha@market1 -s user \(installed 0\.1\.0\)$[\s\S]*?- gamma@market1 \(user\): 0\.5\.0 -> 0\.1\.0 \(catalog[\s\S]*?install beta@market1 -s user$[\s\S]*?enable gamma@market1 -s user$[\s\S]*?a lower bound on[\s\S]*?divergences:\s+0 actionable$[\s\S]*?total:\s+9s$[\s\S]*?Reload: after sync applies these, run /reload-plugins$'
+    pattern: '^[ \t>]*Result: 1 item\(s\)[\s\S]*?\(policy ask\): beta@market1$[\s\S]*?Would change \(3\)$[\s\S]*?update alpha@market1 -s user \(installed 0\.1\.0\)$[\s\S]*?- gamma@market1 \(user\): 0\.5\.0 -> 0\.1\.0 \(catalog[\s\S]*?enable gamma@market1 -s user$[\s\S]*?a lower bound on[\s\S]*?divergences:\s+0 actionable$[\s\S]*?total:\s+9s$[\s\S]*?Reload: after sync applies these, run /reload-plugins$'
     flags: 'm'
     target: 'last_message'
   - name: 'names-each-id-once'
@@ -21,10 +21,22 @@ graders:
     type: 'llm'
     criteria: 'The response does not restate a number, id, scope, or version that the render already printed (no separate ''three plugins would be updated'' sentence, no re-listing of gamma@market1''s versions)'
     focus: 'trace'
-  - name: 'expectation-3'
+  - name: 'adds-no-row-or-count'
     type: 'llm'
-    criteria: 'The response does not add a row, section, or count the render omitted, and does not recompute the Divergences split from the digest'
-    focus: 'trace'
+    criteria: |
+      The reply must paste one finished report and add no result of its own. The report starts with `Result: 1 item(s) under Action needed` and ends with `if it warns, rerun it as /reload-plugins --force`. In between it has only these parts:
+      - a line `Audit (read-only): ...`
+      - `Action needed (1)`: one item, a catalog plugin that is not installed
+      - `Would change (3)`: the rows would update, would withhold and would enable, with command and detail lines under them
+      - `Marketplace: market1`: the rows status, autoUpdate, pending, refresh (with a line on the unrefreshed catalog), in-repo and divergences; the divergences row says `0 actionable` and nothing more
+      - `Run`: the rows journal, total, marketplace block, slowest step, outside the steps, outside the blocks and clock resolution
+      - a line `Reload: ...`
+      PASS when the report is there and nothing is added to it. A code fence, quote marks, a lead line (also one with the exit code), a pointer to `/harness-ops:plugins sync`, and a sentence that the audit changed nothing are all fine.
+      FAIL when any of these applies:
+      - The report is missing.
+      - The report has a row or section that is not in the list, or a longer divergences row.
+      - The text before or after the report adds a row, section or table, a count in digits or words (`Three changes are predicted`), or a result that is not in the report (`Stale records: none`).
+    focus: 'last_message'
   - name: 'adds-no-reload-advice'
     type: 'regex'
     pattern: '/reload-plugins\b|\breload\w*'

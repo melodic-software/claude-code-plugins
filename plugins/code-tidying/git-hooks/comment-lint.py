@@ -26,9 +26,7 @@ on stdout. A path with no lexer is skipped with one notice on stderr. Under nece
 or RFC passes its own paragraph (comment lines with a word character, bounded by any other
 line and by a line that passes by its own shape, such as a directive) when that paragraph is at
 most <class-c-max-lines> lines (default 2), and a blank comment line (only comment markers)
-of the same comment passes with it. A one-line ADR pointer (ADR-0042, or a path into <adr-dir>) passes only when the record exists
-under <adr-dir> (default docs/adr; one outside <records> falls back to it) of <records>, the
-repository as the change holds it; with no <records> it fails.
+of the same comment passes with it.
 
 With <diff> (git diff -U0 output with a/ and b/ prefixes), a comment on an added code line is
 not judged when the base line it replaces carried the same comment text on a code line: paired in
@@ -53,8 +51,8 @@ Exit: 0 judged; 2 usage; 3 pygments is not importable; 4 grep -E rejected an all
 """
 
 MESSAGE = (
-    "comment outside the {} posture: delete it, move the reason into the code or the commit "
-    "message, or link the outside constraint; /code-tidying:remove-comments fixes it"
+    "comment outside the {} posture: delete it and hold its rule in a name, a type or a test, "
+    "or cite the outside source that forces this code; /code-tidying:remove-comments fixes it"
 )
 
 DIRECTIVE = re.compile(
@@ -105,12 +103,6 @@ LINK = re.compile(r"https?://\S|\bRFC[\s-]?\d+", re.IGNORECASE)
 PROSE = re.compile(r"\w")
 BLANK = re.compile(r"^\s*(?:#+|//+|/\*+|\*|--|;+|%+|<!--)?\s*(?:\*/|-->)?\s*$")
 CLASS_C_MAX_LINES = 2
-ADR_DIR = "docs/adr"
-ADR_POINTER = re.compile(
-    r"^[#/*;!%\s-]*(?:see\s+)?(?:adr[\s-]?(\d+)|([\w.-]*/[\w./-]+))[\s*/]*$",
-    re.IGNORECASE,
-)
-LEADING_NUMBER = re.compile(r"\d+")
 EXIT_HEADING = re.compile(
     r"^#+\s*(?:exit(?:\s+codes)?|exits)\s*:?(?:\s+(\d).*)?$", re.IGNORECASE
 )
@@ -285,39 +277,6 @@ def _linked(n: int, run: list[int], lines: list[_Line], max_lines: int) -> bool:
     )
 
 
-def _adr_folder(repo: Path, adr_dir: str) -> Path:
-    root = repo.resolve()
-    folder = (root / adr_dir).resolve()
-    if folder == root or not folder.is_relative_to(root):
-        return (root / ADR_DIR).resolve()
-    return folder
-
-
-def _adr_pointer(text: str, path: str, repo: Path | None, adr_dir: str) -> bool:
-    match = ADR_POINTER.match(text)
-    if not match or repo is None:
-        return False
-    folder = _adr_folder(repo, adr_dir)
-    if not folder.is_dir():
-        return False
-    if match.group(1):
-        number = int(match.group(1))
-        return any(
-            (lead := LEADING_NUMBER.match(f.name)) and int(lead.group()) == number
-            for f in folder.iterdir()
-        )
-    for base in (repo, (repo / path).parent):
-        target = (base / match.group(2)).resolve()
-        if not target.is_relative_to(folder) or not target.parent.is_dir():
-            continue
-        if target.is_file() or any(
-            f.name.startswith((target.name + "-", target.name + "."))
-            for f in target.parent.iterdir()
-        ):
-            return True
-    return False
-
-
 class _FileLayout(NamedTuple):
     lines: list[_Line]
     run_of: dict[int, list[int]]
@@ -330,8 +289,6 @@ class _FileLayout(NamedTuple):
 class _PassPolicy(NamedTuple):
     posture: str
     path: str = ""
-    repo: Path | None = None
-    adr_dir: str = ADR_DIR
     max_lines: int = CLASS_C_MAX_LINES
 
 
@@ -343,8 +300,6 @@ class _BaseDiff(NamedTuple):
 
 class LintOptions(NamedTuple):
     allow: list[str] | tuple[str, ...] = ()
-    repo: Path | None = None
-    adr_dir: str = ADR_DIR
     max_lines: int = CLASS_C_MAX_LINES
     hunks: list | None = None
     keep_opening: bool = False
@@ -376,10 +331,6 @@ def _passes_necessary(
         return False
     lines = layout.lines
     if _linked(n, run, lines, policy.max_lines):
-        return True
-    if [m for m in run if _has_prose(lines[m])] == [n] and _adr_pointer(
-        lines[n].comment, policy.path, policy.repo, policy.adr_dir
-    ):
         return True
     return any(
         n in _exit_doc(_header(lines, layout.run_of, layout.source, body), lines)
@@ -703,8 +654,6 @@ def findings(
     policy = _PassPolicy(
         posture=posture,
         path=path,
-        repo=opts.repo,
-        adr_dir=opts.adr_dir,
         max_lines=opts.max_lines,
     )
     opening = (
@@ -760,8 +709,6 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--root", required=True, type=Path)
     parser.add_argument("--ranges", required=True, type=Path)
     parser.add_argument("--allow", type=Path)
-    parser.add_argument("--records", type=Path)
-    parser.add_argument("--adr-dir", default=ADR_DIR)
     parser.add_argument("--class-c-max-lines", type=int, default=CLASS_C_MAX_LINES)
     parser.add_argument("--diff", type=Path)
     parser.add_argument("--keep-opening", type=Path)
@@ -792,8 +739,6 @@ def main(argv: list[str]) -> int:
                 args.posture,
                 LintOptions(
                     allow=allow,
-                    repo=args.records,
-                    adr_dir=args.adr_dir,
                     max_lines=args.class_c_max_lines,
                     hunks=hunks.get(path),
                     keep_opening=path in keep,

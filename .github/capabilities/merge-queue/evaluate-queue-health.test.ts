@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/merge-queue/evaluate-queue-health.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/classify-ejection.ts .github/scripts/pr-pipeline/dependabot-policy.mjs lib/yaml-subset.mjs
+// test-scope: .github/capabilities/merge-queue/evaluate-queue-health.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/classify-ejection.ts .github/scripts/pr-pipeline/dependabot-policy.mjs lib/yaml-subset.mjs .github/capabilities/merge-queue/queue-ref.ts
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -127,18 +127,6 @@ test("escalates regular PRs stranded past grace window including merge_conflict 
           lastRemovedAt: "2026-12-17T16:00:00Z",
           lastRemovalReason: "manually_removed",
         },
-        {
-          number: 22506,
-          headRefName: "feat/unblock-running",
-          headSha: SHA,
-          isInMergeQueue: false,
-          isDraft: false,
-          isTrustedAuthor: true,
-          labels: [],
-          lastRemovedAt: "2026-12-17T16:00:00Z",
-          lastRemovalReason: "failed_checks",
-          hasRecentUnblockAttempt: true,
-        },
       ],
     },
     DEFAULT_MERGE_QUEUE_POLICY,
@@ -163,7 +151,6 @@ test("escalates regular PRs stranded past grace window including merge_conflict 
   assert.equal(skipReasons.get("pr:#22503"), "already-held-or-escalated");
   assert.equal(skipReasons.get("pr:#22504"), "owned-branch");
   assert.equal(skipReasons.get("pr:#22505"), "non-actionable-removal-reason");
-  assert.equal(skipReasons.get("pr:#22506"), "unblock-in-flight");
 });
 
 test("respects human hold labels, invalid timestamps, and tunable watchdog policy", () => {

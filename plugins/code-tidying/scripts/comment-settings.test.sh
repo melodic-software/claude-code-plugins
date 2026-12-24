@@ -44,7 +44,7 @@ lines_for() { bash "$SUT" "$1" 2>/dev/null | grep "^$2${TAB}"; }
 repo="$(repo_with - -)" || exit 2
 check 'no files leaves the posture unset' \
   "comment_posture${TAB}unset${TAB}no valid value in $EVERY" "$(lines_for "$repo" comment_posture)"
-check 'every key gets a line' '8' "$(bash "$SUT" "$repo" | wc -l | tr -d ' ')"
+check 'every key gets a line' '7' "$(bash "$SUT" "$repo" | wc -l | tr -d ' ')"
 check 'the skill-local entry point prints the same lines' "$(bash "$SUT" "$repo")" "$(bash "$ENTRY" "$repo")"
 check 'an unset lint level names the team file only' \
   "comment_lint${TAB}unset${TAB}no valid value in $TEAM_ONLY" "$(lines_for "$repo" comment_lint)"
@@ -59,17 +59,6 @@ repo="$(repo_with $'comment_lint: warn\n' -)" || exit 2
 check 'a lint level outside off, report and block is invalid' \
   "comment_lint${TAB}invalid${TAB}$TEAM: warn"$'\n'"comment_lint${TAB}unset${TAB}no valid value in $TEAM_ONLY" \
   "$(lines_for "$repo" comment_lint)"
-
-repo="$(repo_with $'comment_adr_dir: docs/decisions\n' $'comment_adr_dir: docs/mine\n')" || exit 2
-check 'the ADR folder is read from the team file only' \
-  "comment_adr_dir${TAB}docs/decisions${TAB}$TEAM" "$(lines_for "$repo" comment_adr_dir)"
-
-for escape in /etc ../outside docs/../..; do
-  repo="$(repo_with "comment_adr_dir: $escape"$'\n' -)" || exit 2
-  check "the ADR folder $escape outside the repository is invalid" \
-    "comment_adr_dir${TAB}invalid${TAB}$TEAM: $escape"$'\n'"comment_adr_dir${TAB}unset${TAB}no valid value in $TEAM_ONLY" \
-    "$(lines_for "$repo" comment_adr_dir)"
-done
 
 repo="$(repo_with $'comment_lint: report\n' $'comment_lint: off\n')" || exit 2
 check 'a personal override cannot change the lint level' \
@@ -245,11 +234,9 @@ check 'an invalid comment-policy.yaml value is named and does not fall back' \
   "comment_posture${TAB}invalid${TAB}$POLICY: strip"$'\n'"comment_posture${TAB}unset${TAB}no valid value in $EVERY" \
   "$(lines_for "$repo" comment_posture)"
 
-repo="$(policy_repo - $'comment_lint: off\ncomment_adr_dir: docs/mine\ncomment_lint_allow:\n  - "^personal"\n' $'comment_lint: report\n' $'comment_lint: off\ncomment_adr_dir: docs/mine\ncomment_lint_allow:\n  - "^personal"\n')" || exit 2
+repo="$(policy_repo - $'comment_lint: off\ncomment_lint_allow:\n  - "^personal"\n' $'comment_lint: report\n' $'comment_lint: off\ncomment_lint_allow:\n  - "^personal"\n')" || exit 2
 check 'comment-policy.local.yaml cannot change the lint level' \
   "comment_lint${TAB}report${TAB}$POLICY" "$(lines_for "$repo" comment_lint)"
-check 'no personal file supplies the ADR folder' \
-  "comment_adr_dir${TAB}unset${TAB}no valid value in $TEAM_ONLY" "$(lines_for "$repo" comment_adr_dir)"
 check 'no personal file supplies the allow list' '' "$(bash "$SUT" --list comment_lint_allow "$repo")"
 
 repo="$(policy_repo $'comment_edit_scope: files\n' $'comment_edit_scope: diff\n' $'comment_edit_scope: diff\n' $'comment_edit_scope: files\n')" || exit 2
@@ -263,7 +250,7 @@ repo="$(policy_repo $'comment_posture: necessary\ncomment_lint: block\ncomment_e
 check 'each code-tidying file that sets a policy key is named on stderr, read or shadowed' \
   "comment-settings: $TEAM sets comment_posture, comment_lint; move them to $POLICY"$'\n'"comment-settings: $PERSONAL sets class_c_max_lines; move them to $POLICY_PERSONAL" \
   "$(stderr_for "$repo")"
-check 'the warning leaves the key lines unchanged' '8' "$(bash "$SUT" "$repo" 2>/dev/null | wc -l | tr -d ' ')"
+check 'the warning leaves the key lines unchanged' '7' "$(bash "$SUT" "$repo" 2>/dev/null | wc -l | tr -d ' ')"
 check 'a list read prints no warning' '' "$(stderr_for --list comment_lint_allow "$repo")"
 repo="$(policy_repo $'comment_edit_scope: files\n' - $'comment_lint: block\n' -)" || exit 2
 check 'a code-tidying file with no policy key prints no warning' '' "$(stderr_for "$repo")"
@@ -305,11 +292,10 @@ check 'an org file that does not parse adds no list items' '^team' "$(bash "$SUT
 check 'an org file that does not parse is named' \
   "comment-settings: $ORG does not parse; comment_lint_allow read as empty" "$(stderr_for --list comment_lint_allow "$repo")"
 
-repo="$(org_repo $'comment_posture: explanatory\ncomment_lint: report\nclass_c_max_lines: 6\ncomment_adr_dir: docs/org\n' - $'comment_posture: none\ncomment_lint: block\nclass_c_max_lines: 2\ncomment_adr_dir: docs/team\n')" || exit 2
+repo="$(org_repo $'comment_posture: explanatory\ncomment_lint: report\nclass_c_max_lines: 6\n' - $'comment_posture: none\ncomment_lint: block\nclass_c_max_lines: 2\n')" || exit 2
 check 'a team file may tighten the org lint level' "comment_lint${TAB}block${TAB}$POLICY" "$(lines_for "$repo" comment_lint)"
 check 'a team file may tighten the org posture' "comment_posture${TAB}none${TAB}$POLICY" "$(lines_for "$repo" comment_posture)"
 check 'a team line budget beats the org one' "class_c_max_lines${TAB}2${TAB}$POLICY" "$(lines_for "$repo" class_c_max_lines)"
-check 'a team ADR folder beats the org one' "comment_adr_dir${TAB}docs/team${TAB}$POLICY" "$(lines_for "$repo" comment_adr_dir)"
 check 'a tightening team file prints no warning' '' "$(stderr_for "$repo")"
 
 repo="$(org_repo $'comment_posture: necessary\ncomment_lint: block\n' - $'comment_posture: explanatory\ncomment_lint: off\n')" || exit 2

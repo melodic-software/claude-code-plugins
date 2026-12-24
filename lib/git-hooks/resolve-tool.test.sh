@@ -97,6 +97,8 @@ expect "rt_print with files gives one row per file" "demo	lint	adapter:demofmt	s
 mkdir -p "$REPO/docs/conventions/ecosystems"
 printf '%s\n' 'fix-cmd: "touch record-ran <files>"' >"$REPO/docs/conventions/ecosystems/demo.yaml"
 expect "a record at the convention home gets the same note" "demo	format	adapter:demofmt	stubfmt	yes	config demo.cfg; the demo record is not run by hooks; /toolchain:lint and /toolchain:check run it" "$(rt_print format "$REPO")"
+mv "$REPO/docs/conventions/ecosystems/demo.yaml" "$REPO/docs/conventions/ecosystems/demo.org.yaml"
+expect "an org record alone gets the same note" "demo	format	adapter:demofmt	stubfmt	yes	config demo.cfg; the demo record is not run by hooks; /toolchain:lint and /toolchain:check run it" "$(rt_print format "$REPO")"
 rm -r "$REPO/docs"
 
 new_repo

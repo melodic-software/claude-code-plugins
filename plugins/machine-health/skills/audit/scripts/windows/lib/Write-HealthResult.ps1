@@ -51,6 +51,7 @@ function New-HealthResult {
     $commandsNormalized = [System.Collections.Generic.List[string]]::new()
     if ($null -ne $Commands) { $commandsNormalized.AddRange($Commands) }
     $detailNormalized = $Detail ?? @{}
+    if ($Summary.Length -gt 240) { $Summary = $Summary.Substring(0, 237) + '...' }
 
     if ($AdminFields) {
         $detailNormalized['admin_fields'] = @($AdminFields)

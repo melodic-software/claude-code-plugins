@@ -140,15 +140,16 @@ one that only restates its signature. Unit, sentinel and ordering annotations ar
 `explanatory` only: `none` deletes them with a reshape flag to a type, and so does `necessary`
 unless the resolved keep list keeps them. The list:
 
-- Public-API doc comments: a comment in the language's own structured doc-comment form, on an
-  exported or public surface. What counts as public follows the language's own rule: its export
-  keyword or visibility modifier, else its naming convention for private names. A name the module
-  lists as exported is public whatever its spelling. Where a language marks visibility with none of
-  an export keyword, a visibility modifier or a private-name convention, and lists its exports
-  elsewhere (in the module body or a manifest), a doc comment in that form is exempt whether or not
-  its surface is exported. Where the doc-comment form is a comment token, the token proof does not
+- Public-API doc comments: a doc comment on a name that callers outside the repository use. The
+  doc-comment entry of the shipped [keep-list.md](keep-list.md) says what counts and how to tell when it
+  is unclear, under every posture; only a `comment_keep_list` path with its own entry changes it, and
+  only under `necessary`. An exported name with no outside caller is not exempt: its doc comment takes
+  the ordinary triage. The comment lint reads visibility and not callers, so a comment that passes the
+  lint can still go here. Where the doc-comment form is a comment token, the token proof does not
   protect it; keeping it is this list's job. A language with no doc-comment form has no exempt
-  surface here: a header block there is an ordinary comment and takes the ordinary triage
+  surface here: a header block there is an ordinary comment and takes the ordinary triage. Doc text
+  that a program reads (`__doc__`, printed help) is input to that program and stays like a
+  machine-read directive
 - Legal and license headers
 - Machine-read directives: shebangs, lint pragmas (`# noqa`, `// eslint-disable`,
   `#pragma warning`), region markers, editor folds, encoding cookies. In PowerShell that also covers
@@ -174,34 +175,23 @@ unless the resolved keep list keeps them. The list:
 
 ## Outside-constraint keeps (`necessary`, shipped keep list)
 
-Under the shipped keep list ([keep-list.md](keep-list.md)), two kinds of class-C comment stay
-under `necessary`; a `comment_keep_list` path replaces that list, and its criteria decide instead.
-They are not exempt surfaces: `explanatory` triages them like any class-C comment, `none` deletes
-them, and they are held to `class_c_max_lines`. Each stays only when verified: the adjacent code
-depends on the named party and nothing in this repository could remove the reason. The outside fact itself need not be provable
-from here; a comment the code contradicts is class A.
-
-- **Behavior an outside party forces.** The adjacent code does something only because a
-  dependency, platform, vendor service, or protocol the repository cannot change requires it, and
-  the comment names that party and the limit or behavior: an idle timeout on a gateway, a field a
-  vendor API rejects, a platform's path-length limit. The test is who could remove the reason. If a
-  change inside this repository could (a constant chosen here, a helper's own quirk, an earlier
-  decision), the comment is ordinary rationale and is staged and deleted.
-- **An issue or RFC link that explains a constraint.** The comment cites an upstream issue, a
-  specification section, or an RFC, and the cited text is what explains a constraint the code
-  cannot state. A link to this repository's own tracker that narrates history is not this: that is
-  `ticket-pr-residue` in `/code-tidying:remove-comments audit`, and it goes.
-
-Neither kind covers a comment that names a workaround: with a link or without, it is staged and
-deleted, and step 7 lists it as open root-cause work, unless it is a `TODO(#issue)` marker.
+[keep-list.md](keep-list.md) holds the criteria; a `comment_keep_list` path replaces that list, and
+its criteria decide instead. A cited outside constraint is not an exempt surface: `explanatory`
+triages it like any class-C comment, `none` deletes it, and it is held to `class_c_max_lines`. The
+test is who could remove the reason. If a change inside this repository could (a constant chosen
+here, a helper's own quirk, an earlier decision), the comment is ordinary rationale and is staged
+and deleted. A link to this repository's own tracker that narrates history is `ticket-pr-residue`
+in `/code-tidying:remove-comments audit`, and it goes. A comment that names a workaround, with a
+link or without, is staged and deleted, and step 7 lists it as open root-cause work, unless it is a
+`TODO(#issue)` marker.
 
 ## ADR pointers
 
 An ADR pointer is a one-line comment that names one of this repository's decision records and
-restates none of its reason ([keep-list.md](keep-list.md) sets the four conditions). It is not an
-exempt surface. The shipped keep list keeps it under `necessary`; `explanatory` keeps it because it
+restates none of its reason (`# See docs/adr/0042`). It is not an exempt surface. `necessary` and
+`none` delete it: the record is inside the codebase. `explanatory` keeps it because it
 passes criterion 2 ([triage.md](triage.md)): the record it names is where the reasoning lives, so
-finding that record is no ground for deletion; `none` deletes it. A pointer whose record is missing
+finding that record is no ground for deletion. A pointer whose record is missing
 is class A in every posture. A comment that adds the record's reason to the pointer is ordinary
 rationale and is staged and deleted like any other.
 
@@ -234,9 +224,8 @@ The discriminator the design uses is the **budget, not the category**.
 Because this class is the likeliest false positive, its evidence bar is raised rather than lowered:
 a criterion-2 failure here needs the alternative recorded *somewhere a reader would actually reach*,
 such as a commit message, an ADR, or a linked issue, and "it is probably in the history" is not
-that. Where
-a repository pairs such a comment with a regression test, the comment is half of a two-part record
-and is kept; see the gotcha below.
+that. Under `explanatory`, where a repository pairs such a comment with a regression test, the
+comment is half of a two-part record and is kept; see the gotcha below.
 
 ### Repo-local machine-read markers: discover, never assume
 
@@ -340,9 +329,9 @@ A classifier keyed on "does this restate the code?" sees the same surface as a s
 scores both as class A. It is wrong in one of those two cases, and the failure is silent: the next
 author reintroduces the bug the comment existed to prevent.
 
-Where a repo pairs such a comment with a regression test (this marketplace's `hook-precision`
-convention does exactly that), the comment is one half of a two-part artifact. Deleting half of a
-paired record is a correctness bug, not a style change.
+Where a repo pairs such a comment with a regression test, `explanatory` keeps the comment.
+`necessary` and `none` delete it: the test holds the rule, and it fails when the next author breaks
+it. A test that reads the comment's text makes it a repo-local marker, which the floor keeps.
 
 Test to apply: if a comment asserts something about code that is **not present**, it is class C by
 default. Class-A deletion requires the comment to be redundant with code that is present.
@@ -355,7 +344,8 @@ measured outcomes ranging from a 30% decrease to a 34% increase in performance d
 snippet, with no population-level effect. Comments help and hurt per-comment, not per-corpus.
 
 Ousterhout's asymmetry is the operating reason for the conservative tie-break: *"For me the cost
-of missing comments is easily 10-100x the cost of incorrect comments."* Martin does not concede
-the ratio, but he does not rebut it either; he reports different experience. Under that asymmetry
-a removal tool optimizes the cheap failure mode and worsens the expensive one, so **when uncertain,
-keep or propose** is a doctrine requirement rather than timidity.
+of missing comments is easily 10-100x the cost of incorrect comments."* Under that asymmetry
+a removal tool optimizes the cheap failure mode and worsens the expensive one, so under
+`explanatory`, **when uncertain, keep or propose** is a doctrine requirement rather than timidity.
+`necessary` and `none` decide doubt the other way ([keep-list.md](keep-list.md)) and pay for it with
+the test, type or lint check that holds a deleted rule.

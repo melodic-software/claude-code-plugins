@@ -181,6 +181,7 @@ where no third-party package is provisioned.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import importlib.util
 import json
 import os
@@ -866,8 +867,10 @@ def discover_cases(eval_dir):
 
 
 def read_text(path):
-    with Path(path).open("r", encoding="utf-8") as handle:
-        return handle.read()
+    try:
+        return Path(path).read_text(encoding="utf-8")
+    except UnicodeDecodeError as error:
+        raise OSError(str(error)) from error
 
 
 def read_case_yaml(path):
@@ -1113,17 +1116,13 @@ def case_siblings(root: Path | None, case_dir: str) -> set[Path]:
     yaml_data = prompt_fm = None
     yaml_path = Path(case_dir) / "case.yaml"
     prompt_path = Path(case_dir) / "prompt.md"
-    try:
+    with contextlib.suppress(ParseError, OSError):
         if yaml_path.is_file() and "plugins" in read_text(yaml_path):
             yaml_data = read_case_yaml(yaml_path)
-    except (ParseError, OSError):
-        pass
-    try:
+    with contextlib.suppress(ParseError, OSError):
         if prompt_path.is_file():
             block = split_frontmatter(read_text(prompt_path))
             prompt_fm = parse_yaml(block) if block and "plugins" in block else None
-    except (ParseError, OSError):
-        pass
     plugins = case_plugins(yaml_data, prompt_fm)
     value: object = plugins[0] if plugins else None
     found: set[Path] = set()
@@ -1425,7 +1424,7 @@ def check_covers(
         if heading is None:
             continue
         try:
-            text = target.read_text(encoding="utf-8")
+            text = read_text(target)
         except OSError:
             text = ""
         names: frozenset[str] = case_covers.headings(text)

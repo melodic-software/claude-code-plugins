@@ -67,7 +67,7 @@ COMPARE_REFUSED_ADVICE = (
 )
 NO_RUN_EXEMPT_REASON = (
     "the description or when_to_use edit changes only routing clauses, skill tokens,"
-    " glossary-decided terms, letter case or emphasis, so it runs no case"
+    " letter case or emphasis, so it runs no case"
 )
 ADDED_TEXT_ADVICE = (
     "text added here runs no case; link the observed failure behind each new"
@@ -247,6 +247,13 @@ def _strip_case_yaml(text):
     return len(remaining_graders)
 
 
+def _read_case_text(path):
+    try:
+        return Path(path).read_text(encoding="utf-8")
+    except UnicodeDecodeError as error:
+        sys.exit(f"select-cases: {path} is not UTF-8, save it as UTF-8: {error}")
+
+
 def _case_is_judged_only(case_dir):
     case_path = Path(case_dir)
     grader_dir = case_path / "graders"
@@ -258,7 +265,7 @@ def _case_is_judged_only(case_dir):
     paid_files = []
     for filename in md_files:
         try:
-            text = validate_cases.read_text(str(grader_dir / filename))
+            text = _read_case_text(str(grader_dir / filename))
         except OSError:
             continue
         if PAID_RE.search(text):
@@ -268,7 +275,7 @@ def _case_is_judged_only(case_dir):
     original = None
     if yaml_path.is_file():
         try:
-            original = validate_cases.read_text(str(yaml_path))
+            original = _read_case_text(str(yaml_path))
         except OSError:
             original = None
 
@@ -301,7 +308,7 @@ def _load_case_sources(
     if yaml_path.is_file():
         try:
             yaml_data = select_mapping._parse_case_yaml_text(
-                validate_cases.read_text(str(yaml_path))
+                _read_case_text(str(yaml_path))
             )
         except (OSError, validate_cases.ParseError):
             yaml_data = None
@@ -316,7 +323,7 @@ def _load_case_sources(
     if prompt_path.is_file():
         try:
             block, body = select_mapping._split_frontmatter_loose(
-                validate_cases.read_text(str(prompt_path))
+                _read_case_text(str(prompt_path))
             )
             prompt = body.strip() or prompt
             if block is not None:

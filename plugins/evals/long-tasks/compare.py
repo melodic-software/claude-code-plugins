@@ -94,10 +94,16 @@ def load_rows(arm_dir: str | Path) -> dict[Key, Json]:
     if not path.is_file():
         raise ValueError(f"{arm_dir} has no results.jsonl")
     rows: dict[Key, Json] = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if line.strip():
             row = cast(Json, json.loads(line))
-            rows[(str(row["prompt_id"]), int(row["rep"]))] = row
+            try:
+                key = (str(row["prompt_id"]), int(row["rep"]))
+            except (KeyError, TypeError) as exc:
+                raise ValueError(
+                    f"{path} line {number} is not a row with prompt_id and rep"
+                ) from exc
+            rows[key] = row
     return rows
 
 

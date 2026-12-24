@@ -44,11 +44,9 @@ def _path() -> Path | None:
 
 def _load(path: Path) -> dict[str, Any] | None:
     try:
-        text = path.read_text(encoding="utf-8")
+        data = json.loads(path.read_text(encoding="utf-8"))
     except OSError:
         return None
-    try:
-        data = json.loads(text)
     except ValueError:
         return {}
     return data if isinstance(data, dict) else {}

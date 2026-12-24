@@ -4,9 +4,6 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-host_path() { cygpath -m "$1" 2>/dev/null || printf '%s' "$1"; }
-SCRIPT="$(host_path "$SCRIPT_DIR/cross-repo-dups.py")"
-
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
 TEST_TMPDIR="$(mktemp -d)" || exit 2
@@ -16,11 +13,9 @@ FAILED=0
 CASE_NUM=0
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
+SCRIPT="$(host_path "$SCRIPT_DIR/cross-repo-dups.py")"
 
-if ! python3 -c '' >/dev/null 2>&1; then
-  echo "SKIP: python3 not installed" >&2
-  exit 0
-fi
+require_python3
 
 crd() { MSYS_NO_PATHCONV=1 python3 "$SCRIPT" "$@"; }
 
@@ -34,14 +29,7 @@ new_repo() {
   git -C "$fx" remote add origin "https://github.com/acme/$1.git"
   printf '%s' "$fx"
 }
-put() {
-  local fx="$1" rel="$2"
-  shift 2
-  mkdir -p "$(dirname "$fx/$rel")"
-  printf '%s\n' "$@" >"$fx/$rel"
-}
 commit() { git -C "$1" add -A && git -C "$1" commit -qm fixture; }
-row() { printf '%s\n' "$2" | awk -F'\t' -v k="$1" '$1 == k' || true; }
 
 A=$(new_repo api)
 B=$(new_repo web)
@@ -225,10 +213,4 @@ print("ok")
 ' "$SCRIPT" "$(host_path "$S1")" "$(host_path "$S2")")
 assert_eq "F12: batch cat-file reads all 15 files with at most one cat-file --batch per repo" "ok" "$BATCH_CHECK"
 
-echo
-echo "cross-repo-dups.test.sh: $((CASE_NUM - FAILED)) passed, $FAILED failed"
-if [[ "$FAILED" -gt 0 ]]; then
-  echo "cross-repo-dups.test.sh: $FAILED of $CASE_NUM FAILED" >&2
-  exit 1
-fi
-echo "cross-repo-dups.test.sh: all $CASE_NUM passed"
+finish_suite cross-repo-dups.test.sh

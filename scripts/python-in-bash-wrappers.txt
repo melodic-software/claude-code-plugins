@@ -61,12 +61,13 @@ pure plugins/session-flow/skills/audit-friction/scripts/audit-friction.test.sh p
 pure plugins/session-flow/skills/audit-sessions/scripts/audit-sessions.test.sh plugins/session-flow/skills/audit-sessions/scripts/tests/test_*.py
 pure plugins/session-flow/skills/running-retro/scripts/observer.test.sh plugins/session-flow/skills/running-retro/scripts/test_observer.py
 
-# scripts (12)
+# scripts (13)
 pure scripts/check-code-metrics-config-reference.test.sh scripts/test_check_code_metrics_config_reference.py
 pure scripts/check-contract-clause-coverage.test.sh scripts/test_check_contract_clause_coverage.py
 pure scripts/check-line-citations.test.sh scripts/test_check_line_citations.py
 pure scripts/check-manifest-duplicate-keys.test.sh scripts/test_check_manifest_duplicate_keys.py
 pure scripts/check-next-graph.test.sh scripts/test_check_next_graph.py
+pure scripts/check-ratchet-raises.test.sh scripts/test_check_ratchet_raises.py
 pure scripts/check-vocabulary.test.sh scripts/test_check_vocabulary.py
 pure scripts/github-workflow-loc.test.sh scripts/test_github_workflow_loc.py
 pure scripts/js-complexity-share.test.sh scripts/test_js_complexity_share.py

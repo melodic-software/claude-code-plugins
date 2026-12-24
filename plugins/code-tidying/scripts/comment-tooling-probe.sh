@@ -29,7 +29,7 @@ done
 if pyhas tree_sitter && [[ -n "$TS_LANGS" ]]; then
   add_row attach "tree-sitter($TS_LANGS)" present "-"
 else
-  add_row attach tree-sitter absent "Knowing what a comment is attached to. Without it the exported-symbol exemption is a text-prefix heuristic instead of a parse fact."
+  add_row attach tree-sitter absent "Knowing what a comment is attached to. Without it, whether a doc comment's name is exported is a text-prefix heuristic instead of a parse fact."
 fi
 
 if have pwsh; then

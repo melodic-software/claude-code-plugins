@@ -157,6 +157,7 @@ def test_child_env_cuts_every_route_to_live_sessions_and_github():
         "CLAUDE_CODE_BRIDGE_SESSION_ID": "b",
         "GH_TOKEN": "g",
         "GITHUB_TOKEN": "g2",
+        "CLAUDE_CODE_PROJECT_DIR_NAME": "pinned",
         "TMPDIR": "/tmp",  # noqa: S108 -- test input asserting TMPDIR is overridden
     }
     env = resume_eval.child_env(
@@ -172,6 +173,7 @@ def test_child_env_cuts_every_route_to_live_sessions_and_github():
         "CLAUDE_CODE_BRIDGE_SESSION_ID",
         "GH_TOKEN",
         "GITHUB_TOKEN",
+        "CLAUDE_CODE_PROJECT_DIR_NAME",
     ):
         assert key not in env
     assert env["TMPDIR"] == "/e/t" and env["GH_CONFIG_DIR"] == "/e/gh"
@@ -1339,6 +1341,11 @@ def test_codex_output_after_its_last_completed_turn_is_not_graded(
     assert "printed after the turn ended" not in got["followup_text"]
 
 
+def test_a_reader_turn_with_no_session_id_excludes_the_read(tmp_path: Path) -> None:
+    turn = [e for e in _recorded("codex-completed") if e["type"] != "thread.started"]
+    assert "no session_id" in _codex_read(tmp_path, turn, turn)["excluded"].text
+
+
 def test_a_codex_failure_after_its_last_completed_turn_excludes_the_read(
     tmp_path: Path,
 ) -> None:
@@ -1972,13 +1979,6 @@ def test_report_is_comparable_by_noise_report(tmp_path):
     assert "non-inferior" in out
 
 
-def test_project_key_matches_the_cli_directory_naming():
-    assert (
-        resume_eval.project_key("/srv/eval/.resume-eval/run-1")
-        == "-srv-eval--resume-eval-run-1"
-    )
-
-
 def _job_runner(
     errors: dict[int, str], ran: list[int]
 ) -> Callable[..., list[dict[str, Any]]]:
@@ -2319,7 +2319,7 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
         (kept / "gh-calls.log").read_text(encoding="utf-8").startswith("pr view 4318")
     )
     assert not (cfg.root / "runs" / case["name"] / "before" / "0").exists()
-    assert not any((home / ".claude" / "projects").iterdir())
+    assert not any((_config() / "projects").iterdir())
     codex = both[1]
     assert codex["reader"] == "codex" and codex["error"] is None, codex
     assert codex["reader_m1"] == 7 and codex["seed_hash"] == graded["seed_hash"]
@@ -2412,12 +2412,7 @@ def _make_multi_hop_fake(
             },
         ]
         if resume and resume.startswith("hop-session-"):
-            keydir = (
-                Path(env["HOME"])
-                / ".claude"
-                / "projects"
-                / resume_eval.project_key(cwd)
-            )
+            keydir = resume_eval.transcript_dir(Path(cwd), env)
             keydir.mkdir(parents=True, exist_ok=True)
             with (keydir / f"{resume}.jsonl").open("a", encoding="utf-8") as handle:
                 handle.write(
@@ -3921,7 +3916,7 @@ def test_head_in_the_gh_fixture_and_history_is_the_seeded_head(tmp_path: Path) -
         )
     )
     assert fixture["default"]["stdout"] == f'{{"headSha": "{head}"}}'
-    (session,) = (tmp_path / "home" / ".claude" / "projects").glob("*/*.jsonl")
+    (session,) = (_config() / "projects").glob("*/*.jsonl")
     history = session.read_text(encoding="utf-8")
     assert f"ci-status is green at {head}." in history and "{head}" not in history
 

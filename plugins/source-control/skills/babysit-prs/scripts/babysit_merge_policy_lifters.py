@@ -195,8 +195,8 @@ def carried_lifters(*args: Any, **kwargs: Any) -> list[str]:
     read restores none) counts only through the carry, which runs only into
     the repository's default branch. When the net change differs, the
     compares H...H' and between the two merge bases, and the trees of H' and
-    M', decide (`exact_base_carry`). A fork head, at the call or on the
-    re-read, or a read that fails lifts nothing."""
+    M', decide (merge-holds.mjs `exactBaseCarry`). A fork head, at the call or
+    on the re-read, or a read that fails lifts nothing."""
     req = _CarriedLiftersRequest(*args, **kwargs)
     head = json_object(req.pr.get("head"))
     if json_object(head.get("repo")).get("full_name") != req.repo:

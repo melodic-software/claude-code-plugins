@@ -113,7 +113,7 @@ UPSTREAM_REMOTE="${BRANCH_REMOTE:-origin}"
 DEFAULT_BRANCH="$(clean_default_branch "$REPO_ROOT" "$UPSTREAM_REMOTE")"
 
 read -r IGNORED_COUNT TRACKED_DIRTY < <(git status --ignored --porcelain 2>/dev/null |
-  awk '!/^!! / { dirty++ } END { print NR, dirty + 0 }')
+  awk '/^!! / { ignored++; next } { dirty++ } END { print ignored + 0, dirty + 0 }')
 AHEAD_COUNT="$(ahead_count)"
 
 mapfile -t PRESERVE_ARGS < <(clean_tree_preserve_args "$INCLUDE_DEPS" "$INCLUDE_SECRETS")

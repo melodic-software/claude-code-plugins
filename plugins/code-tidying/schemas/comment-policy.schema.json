@@ -10,7 +10,7 @@
     "comment_posture": {
       "enum": ["auto", "none", "necessary", "explanatory", "strict", "balanced", "conservative", "aggressive"],
       "default": "auto",
-      "description": "Which comments /code-tidying:remove-comments keeps and the comment lint passes. auto: necessary. none: only machine-read directives, license headers, TODO(#issue) markers, paired records and public-API doc comments stay. necessary: the floor plus the keep list comment_keep_list resolves. explanatory: every comment that passes the earn-its-keep test. Deprecated, still resolved: strict and balanced read as explanatory, conservative as explanatory plus safe, aggressive as necessary."
+      "description": "Which comments /code-tidying:remove-comments keeps and the comment lint passes. auto: necessary. none: only machine-read directives, license headers, TODO(#issue) markers and public-API doc comments stay. necessary: the floor plus the keep list comment_keep_list resolves. explanatory: every comment that passes the earn-its-keep test. Deprecated, still resolved: strict and balanced read as explanatory, conservative as explanatory plus safe, aggressive as necessary."
     },
     "comment_keep_list": {
       "type": "string",
@@ -58,12 +58,6 @@
       "items": { "type": "string", "minLength": 1 },
       "default": [],
       "description": "Repository-relative path globs, in comment_lint_exclude's syntax, of files whose opening comment block the comment lint passes: the comment lines after an optional shebang and any blank or set - lines, up to the first other line. Every other comment in the file is judged as before. For a summary a person reads before running the file; keep each entry as narrow as those files need and state its justification beside it. Team file only."
-    },
-    "comment_adr_dir": {
-      "type": "string",
-      "minLength": 1,
-      "default": "docs/adr",
-      "description": "Repository-relative folder of the decision records an ADR pointer comment names; the comment lint passes a pointer only when its record exists there. A value outside the repository is ignored and the default applies. Team file only."
     }
   }
 }

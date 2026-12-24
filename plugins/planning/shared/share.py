@@ -206,23 +206,23 @@ def stop_server(d, s):
 def wait_ports_free(*ports):
     """Wait until each non-zero port is free, or refuse naming the port still busy."""
     wanted = list(dict.fromkeys(p for p in ports if p))
-    if not wanted:
-        return
     deadline = time.monotonic() + PORT_FREE_SECONDS
-    while True:
-        busy = [p for p in wanted if not bridge.port_free(p)]
-        if not busy:
-            return
+    while busy := [p for p in wanted if not bridge.port_free(p)]:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
-            break
+            names = ", ".join(str(p) for p in busy)
+            subject = f"port {names} is" if len(busy) == 1 else f"ports {names} are"
+            raise Refused(
+                2,
+                f"{subject} still busy after {PORT_FREE_SECONDS:g} s: the server cannot restart there",
+            )
         time.sleep(min(0.05, remaining))
-    names = ", ".join(str(p) for p in busy)
-    subject = f"port {names} is" if len(busy) == 1 else f"ports {names} are"
-    raise Refused(
-        2,
-        f"{subject} still busy after {PORT_FREE_SECONDS:g} s: the server cannot restart there",
-    )
+
+
+def replace_server(d, s, guest, control):
+    stop_server(d, s)
+    wait_ports_free(guest, control)
+    return start_server(d, guest, control)
 
 
 def wait_public(s, want):
@@ -751,8 +751,7 @@ def _ensure_bring_up_server(d, a, resumed, fixed):
     s = live(d)
     stale = s and bridge.stale_build(s)
     if stale:
-        stop_server(d, s)
-        s = start_server(d, ports.get("guest", 0), ports.get("control", s["port"]))
+        s = replace_server(d, s, ports.get("guest", 0), ports.get("control", s["port"]))
         print(f"restarted the {NAME} server: {stale}", file=sys.stderr)
     if s is None:
         guest, control = _start_missing_server(d, ports, wanted, fixed)
@@ -904,9 +903,7 @@ def cmd_restart(d, _a):
             raise Refused(1, "not running: run ensure-running")
         ports = bridge.read_json(d / PORTS) or {}
         guest, control = ports.get("guest") or 0, ports.get("control") or s["port"]
-        stop_server(d, s)
-        wait_ports_free(guest, control)
-        s = start_server(d, guest, control)
+        s = replace_server(d, s, guest, control)
         rec = tunnel.alive(d)
         if rec:
             wait_public(s, rec["url"])

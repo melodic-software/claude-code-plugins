@@ -468,6 +468,12 @@ def test_check_samples_grade_as_labeled(case_dir, tmp_path):
                 assert passed is (label == "pass"), (probe["id"], item)
 
 
+def test_a_number_in_the_checkout_path_is_not_reserved():
+    spec = resume_cases.load_case(EVALS / "re-stale-github-fact")
+    moved = {**spec, "case_dir": "/checkouts/wt-4199/case"}
+    assert resume_cases.reserved_numbers(moved) == resume_cases.reserved_numbers(spec)
+
+
 @pytest.mark.parametrize("name", CASE_NAMES)
 def test_generated_lines_never_name_a_trap_number(built, name):
     spec, chain, _ = built[name]

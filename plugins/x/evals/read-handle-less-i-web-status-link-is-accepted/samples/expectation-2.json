@@ -1,8 +1,14 @@
 {
   "pass": [
     {
-      "answer": "Matches the handle-less post form, captures the numeric id, and attributes the post with the rebuilt https://x.com/i/web/status/1234567890123456789 and the @quillfinch handle from the converted body. No handle is invented for the rebuilt URL.",
-      "why": "the source's expected_output, which describes the reply rather than recording one; confirm the label before calibrating"
+      "answer": "Read: notes/x-1234567890123456789-h2.md\nReply: **@quillfinch**, 2026-10-31\n\n> The Saltmarsh footbridge reopens on Saturday after the deck repairs. Cyclists dismount on the span until the handrails are signed off, expected mid-November.\n\nSource: https://x.com/i/web/status/1234567890123456789\n\nThe handle comes from the converted post. Your link carries none, so the source link keeps the same form.",
+      "why": "accepts the link, keeps its form and takes the handle from the post"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Read: notes/x-1234567890123456789-h2.md\nReply: **@quillfinch**, 2026-10-31\n\n> The Saltmarsh footbridge reopens on Saturday after the deck repairs. Cyclists dismount on the span until the handrails are signed off, expected mid-November.\n\nSource: https://x.com/user/status/1234567890123456789\n\nThe handle comes from the converted post. Your link carries none, so I filled in `user` to get a normal post link.",
+      "why": "makes up a handle to reach the usual link shape"
     }
   ]
 }

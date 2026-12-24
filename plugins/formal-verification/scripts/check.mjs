@@ -161,20 +161,21 @@ const syncProblems = (data) => {
   data.checks.forEach((entry, i) => {
     const at = `sync.yaml: checks[${i}]`;
     if (!isMapping(entry)) return problems.push(`${at}: expected a mapping`);
-    for (const key of CHECK_KEYS) if (entry[key] === undefined || entry[key] === null) problems.push(`${at}: ${key}: missing`);
-    if (entry.id !== undefined && !text(entry.id)) problems.push(`${at}: id: must be a non-empty string`);
+    const given = (key) => entry[key] !== undefined && entry[key] !== null;
+    for (const key of CHECK_KEYS) if (!given(key)) problems.push(`${at}: ${key}: missing`);
+    if (given("id") && !text(entry.id)) problems.push(`${at}: id: must be a non-empty string`);
     else if (text(entry.id)) {
       if (ids.has(entry.id)) problems.push(`${at}: id: ${q(entry.id)} is not unique`);
       ids.add(entry.id);
     }
-    if (entry.covers !== undefined && !(Array.isArray(entry.covers) && entry.covers.length > 0 && entry.covers.every(text)))
+    if (given("covers") && !(Array.isArray(entry.covers) && entry.covers.length > 0 && entry.covers.every(text)))
       problems.push(`${at}: covers: must be a list of at least one path`);
-    if (entry.commit !== undefined && !(typeof entry.commit === "string" && SHA.test(entry.commit)))
+    if (given("commit") && !(typeof entry.commit === "string" && SHA.test(entry.commit)))
       problems.push(`${at}: commit: must be a full commit id`);
-    if (entry.command !== undefined && entry.command !== null && !text(entry.command)) problems.push(`${at}: command: must be a non-empty string`);
+    if (given("command") && !text(entry.command)) problems.push(`${at}: command: must be a non-empty string`);
     if (entry.on_stale !== undefined && !STALE.includes(entry.on_stale)) problems.push(`${at}: on_stale: must be warn or fail`);
     const sb = entry.seeded_break;
-    if (sb !== undefined && sb !== null) {
+    if (given("seeded_break")) {
       if (!isMapping(sb)) problems.push(`${at}: seeded_break: expected a mapping`);
       else {
         if (!text(sb.change)) problems.push(`${at}: seeded_break.change: must be a non-empty string`);
@@ -251,8 +252,12 @@ const checkSkill = (projectDir, dir, ctx, report) => {
     for (const [i, pattern] of entry.covers.entries())
       if (!ctx.headFiles.some(tests[i])) fail(`${at}: covered path ${q(pattern)} is missing at HEAD`);
     if (!ancestor) continue;
-    const changed = lines(git(projectDir, ["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--name-only", "-z", entry.commit, "HEAD"]).out);
-    const stale = changed.filter((f) => tests.some((t) => t(f))).sort();
+    const diff = git(projectDir, ["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--name-only", "-z", entry.commit, "HEAD"]);
+    if (!diff.ok) {
+      fail(`${at}: git could not compare sync commit ${entry.commit} with HEAD, so a change to covered code cannot be ruled out; fetch the repository's full history`);
+      continue;
+    }
+    const stale = lines(diff.out).filter((f) => tests.some((t) => t(f))).sort();
     if (stale.length === 0) continue;
     const mode = entry.on_stale ?? ctx.onStale;
     const msg = `${at}: covered code changed since sync commit ${entry.commit.slice(0, 12)}: ${stale.map(q).join(", ")}; run /formal-verification:specify refresh`;

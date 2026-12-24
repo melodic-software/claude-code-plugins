@@ -15,6 +15,9 @@ on:
       result:
         description: "`passed` or `failed` when the check ran; empty when it did not, such as after an install that failed."
         value: ${{ jobs.check-claude-function-flags.outputs.result }}
+      models:
+        description: The full IDs of the models that `sonnet` and `opus` mean in this release, space-separated; empty when they were not read.
+        value: ${{ jobs.check-claude-function-flags.outputs.models }}
 
 permissions: {}
 
@@ -32,6 +35,7 @@ jobs:
       contents: read
     outputs:
       result: ${{ steps.check.outcome == 'success' && 'passed' || steps.check.outcome == 'failure' && 'failed' || '' }}
+      models: ${{ steps.models.outputs.models }}
     env:
       npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
     steps:
@@ -67,6 +71,13 @@ jobs:
         env:
           CLAUDE_BIN: ${{ runner.temp }}/claude-cli/node_modules/.bin/claude
         run: node .base/.github/scripts/upstream-apply-changelog/check-claude-function-flags.mjs "$CLAUDE_BIN"
+
+      - name: Read which models sonnet and opus mean
+        id: models
+        if: ${{ !cancelled() && steps.check.outcome != 'skipped' }}
+        env:
+          CLAUDE_BIN_DIR: ${{ runner.temp }}/claude-cli/node_modules/.bin
+        run: node .base/.github/capabilities/plugin-eval/new-model-issues.ts read
 
       - name: Log the API budget at the end
         if: always()

@@ -34,6 +34,7 @@ import sys
 
 from adapter_paths import (
     AdapterVerbs,
+    argv_path,
     dispatch,
     emit_parsed,
     function_line_values,
@@ -112,8 +113,8 @@ def collect(language: str, measure: str, files: list[str]) -> int:
         print(f"{NAME} not on PATH", file=sys.stderr)
         return 3
     workers = max(1, os.cpu_count() or 1)
-    result = subprocess.run(  # noqa: S603 - resolved lizard binary argv
-        [exe, "--csv", "-t", str(workers), *files],
+    result = subprocess.run(  # noqa: S603 - the user's PATH tool; argv_path keeps file names from being options
+        [exe, "--csv", "-t", str(workers), *map(argv_path, files)],
         capture_output=True,
         text=True,
         check=False,

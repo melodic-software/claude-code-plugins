@@ -210,11 +210,11 @@ fi
 
 declare -a sh_files=() py_files=() js_files=() md_files=() go_files=() wf_files=() port_files=() code_files=() test_files=()
 need_code_comment=0
-need_rules_index=0
 need_docs_naming=0
 need_floor_drift=0
 need_fragments=0
 need_shared_copies_bump=0
+need_plugin_bundles=0
 need_parity=0
 need_options_docs=0
 need_contracts=0
@@ -284,7 +284,6 @@ done
 for p in "${all_paths[@]}"; do
   case "$p" in
     AGENTS.md | */AGENTS.md | */CLAUDE.md)
-      need_rules_index=1
       need_bidi=1
       need_ctx_budget=1
       ;;
@@ -366,6 +365,19 @@ for p in "${all_paths[@]}"; do
     *) ;;
   esac
 done
+
+if ((! staged)) && [[ -f "$ROOT/scripts/assemble-plugins.sh" && -f "$ROOT/scripts/plugin-bundles.txt" ]]; then
+  if awk '
+    NR == FNR { changed[$0] = 1; next }
+    {
+      sub(/#.*/, "")
+      if (NF >= 2 && (changed[$1] || changed[$2])) { found = 1; exit 0 }
+    }
+    END { exit((found || changed["scripts/plugin-bundles.txt"]) ? 0 : 1) }
+  ' <(printf '%s\n' "${all_paths[@]}") "$ROOT/scripts/plugin-bundles.txt"; then
+    need_plugin_bundles=1
+  fi
+fi
 
 if ((! staged)) && [[ -f "$ROOT/scripts/sync-shared-copies.sh" && -f "$ROOT/scripts/shared-copies.txt" ]]; then
   if awk '
@@ -482,9 +494,6 @@ fi
 if ((need_code_comment)) && [[ -f "$ROOT/plugins/code-tidying/git-hooks/comment-lint.sh" ]]; then
   register_check "comment-lint" "sh plugins/code-tidying/git-hooks/comment-lint.sh --worktree"
 fi
-if ((need_rules_index)) && [[ -f "$ROOT/plugins/instruction-placement/scripts/render-index.sh" && -f "$ROOT/AGENTS.md" ]]; then
-  register_check "rules-index" "bash plugins/instruction-placement/scripts/render-index.sh write --file AGENTS.md"
-fi
 if ((need_docs_naming)) && [[ -f "$ROOT/scripts/check-docs-naming.sh" ]]; then
   register_check "docs-naming" "bash scripts/check-docs-naming.sh --check"
 fi
@@ -496,6 +505,9 @@ if ((need_fragments && ! staged)) && [[ -f "$ROOT/scripts/check-changelog-fragme
 fi
 if ((need_shared_copies_bump && ! staged)) && [[ -f "$ROOT/scripts/sync-shared-copies.sh" ]]; then
   register_check "shared-copies-bump" "scripts/sync-shared-copies.sh --check-bump $mb"
+fi
+if ((need_plugin_bundles && ! staged)) && [[ -f "$ROOT/scripts/assemble-plugins.sh" ]]; then
+  register_check "plugin-bundles" "scripts/assemble-plugins.sh --check --strict-no-committed-copies"
 fi
 if ((need_parity && ! staged)) && [[ -f "$ROOT/scripts/check-changelog-parity.sh" ]]; then
   register_check "changelog-parity" "scripts/check-changelog-parity.sh --check"
@@ -516,7 +528,7 @@ if ((need_cheatsheet)) && [[ -f "$ROOT/scripts/generate-cheatsheet.mjs" ]]; then
   register_check "cheatsheet" "node scripts/generate-cheatsheet.mjs --root ."
 fi
 if ((need_ratchet)) && [[ -f "$ROOT/lib/ratchet.py" && -f "$ROOT/.github/lint-ratchets.json" ]]; then
-  register_check "lint-ratchets" "python3 lib/ratchet.py check --file .github/lint-ratchets.json"
+  register_check "lint-ratchets" "python3 lib/ratchet.py check --file .github/lint-ratchets.json; python3 scripts/lint-ratchet.py pyright --base-ref ${mb:-HEAD}"
 fi
 
 if ((list_only)); then
@@ -799,9 +811,6 @@ run_one() {
         } >"$out" 2>&1 || rc=$?
       fi
       ;;
-    rules-index)
-      bash "$ROOT/plugins/instruction-placement/scripts/render-index.sh" check --file AGENTS.md >"$out" 2>&1 || rc=$?
-      ;;
     docs-naming)
       bash "$ROOT/scripts/check-docs-naming.sh" --check >"$out" 2>&1 || rc=$?
       ;;
@@ -824,6 +833,10 @@ run_one() {
       ;;
     shared-copies-bump)
       bash "$ROOT/scripts/sync-shared-copies.sh" --check-bump "$mb" >"$out" 2>&1 || rc=$?
+      ;;
+    plugin-bundles)
+      require_tool node "$out" || return 3
+      bash "$ROOT/scripts/assemble-plugins.sh" --check --strict-no-committed-copies >"$out" 2>&1 || rc=$?
       ;;
     changelog-parity)
       {
@@ -864,6 +877,7 @@ run_one() {
     lint-ratchets)
       require_tool python3 "$out" || return 3
       python3 "$ROOT/lib/ratchet.py" check --file "$ROOT/.github/lint-ratchets.json" >"$out" 2>&1 || rc=$?
+      python3 "$ROOT/scripts/lint-ratchet.py" pyright --root "$ROOT" --base-ref "${mb:-HEAD}" >>"$out" 2>&1 || rc=$?
       ;;
     *)
       printf 'pre-pr-check: unknown check: %s\n' "$name" >"$out"

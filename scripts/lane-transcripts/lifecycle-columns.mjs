@@ -5,7 +5,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 import { readRecord } from "../../.github/scripts/lib/lane-outcome.mjs";
-import { LANE_WORKFLOWS, pagedItems, REPO, UsageError } from "./pull.mjs";
+import { LANE_WORKFLOWS, pagedItems, parseFlagPairs, REPO, UsageError } from "./pull.mjs";
 import { DATE, decodeTranscript, query, readRows } from "./store.mjs";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -29,20 +29,10 @@ class BudgetSpent extends Error {}
 class FetchFailed extends Error {}
 class RateLimited extends Error {}
 
-function parseFlagPairs(command, rest) {
-  const flags = {};
-  for (let i = 0; i < rest.length; i += 2) {
-    const name = /^--([a-z]+)$/.exec(rest[i])?.[1];
-    if (!FLAGS[command].includes(name) || rest[i + 1] === undefined || name in flags) throw new UsageError(USAGE);
-    flags[name] = rest[i + 1];
-  }
-  return flags;
-}
-
 export function parseArgs(argv, now = Date.now()) {
   const [command, ...rest] = argv;
-  if (!(command in FLAGS)) throw new UsageError(USAGE);
-  const flags = parseFlagPairs(command, rest);
+  if (!Object.hasOwn(FLAGS, command)) throw new UsageError(USAGE);
+  const flags = parseFlagPairs(rest, FLAGS[command], USAGE);
   const day = (ms) => new Date(ms).toISOString().slice(0, 10);
   flags.until ??= day(now);
   flags.since ??= day(Date.parse(flags.until) - (DEFAULT_DAYS - 1) * DAY);
@@ -140,7 +130,8 @@ function collectLaneActivityRecords({ repo, runs, listPage, runsRead, client }) 
   const maxTries = runsRead * TRIES_PER_RUN;
   let withRecords = 0;
   let tried = 0;
-  for (let page = 1, batch = runs; batch.length > 0 && withRecords < runsRead && tried < maxTries; batch = listPage(++page)?.workflow_runs ?? []) {
+  let batch = runs;
+  for (let page = 2; ; page++) {
     for (const run of batch.filter((r) => r.head_repository?.id === r.repository?.id)) {
       if (withRecords >= runsRead || tried >= maxTries) break;
       tried++;
@@ -148,7 +139,8 @@ function collectLaneActivityRecords({ repo, runs, listPage, runsRead, client }) 
       if (ofRun.size > 0) withRecords++;
       mergeRunRecords(perKey, ofRun);
     }
-    if (batch.length < PER_PAGE) break;
+    if (batch.length < PER_PAGE || withRecords >= runsRead || tried >= maxTries) break;
+    batch = listPage(page)?.workflow_runs ?? [];
   }
   return perKey;
 }

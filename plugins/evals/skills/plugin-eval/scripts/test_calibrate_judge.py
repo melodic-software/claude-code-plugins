@@ -357,6 +357,21 @@ class BuildTest(SharedBuild):
             grader, "---\ntype: llm\n---\n\nPASS if the answer names Paris.\n"
         )
 
+    def test_the_cases_are_the_ones_the_validator_reads(self):
+        suite = self.copy_suite()
+        case = suite / "capital-city"
+        case_yaml = f'---\nexecution:\n  prompt: "{PROMPT}"\n'
+        (case / "case.yaml").write_text(case_yaml, encoding="utf-8")
+        shutil.copytree(case, suite / "node_modules" / "vendored")
+        shutil.copytree(case, suite / "samples" / "grouped")
+        proc, out = self.build(suite)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertNotIn("not parsed", proc.stderr)
+        self.assertEqual(
+            {c["sourceCase"] for c in self.manifest(out)["cases"]},
+            {"capital-city", "samples/grouped"},
+        )
+
     def test_a_case_yaml_grader_name_that_is_not_one_path_segment_is_skipped(self):
         case = self.dir / "capital-yaml"
         case.mkdir()

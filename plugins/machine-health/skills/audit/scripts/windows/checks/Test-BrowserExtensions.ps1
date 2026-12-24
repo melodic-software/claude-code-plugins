@@ -128,7 +128,7 @@ $CheckBody = {
     $storeClaims = @($browserReads | ForEach-Object { $_.Extensions } | Where-Object { $_.StoreUpdateUrl })
     foreach ($group in ($storeClaims | Group-Object -Property StoreUpdateUrl)) {
         $listing = Get-StoreListing -UpdateUrl $group.Name -ExtId @($group.Group.ExtId) -LogPath $LogPath
-        foreach ($id in $listing.Keys) { $storeListing["$($group.Name)|$id"] = $listing[$id] }
+        foreach ($extId in $listing.Keys) { $storeListing["$($group.Name)|$extId"] = $listing[$extId] }
     }
 
     $items = foreach ($read in $browserReads) {

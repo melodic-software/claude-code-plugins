@@ -1,30 +1,15 @@
-import { existsSync as _existsSync } from "node:fs";
-import { dirname as _dirname, join as _join } from "node:path";
-import { fileURLToPath as _fileURLToPath, pathToFileURL as _pathToFileURL } from "node:url";
-
-function _findPluginRoot(fromUrl) {
-  let dir = _dirname(_fileURLToPath(fromUrl));
-  while (!_existsSync(_join(dir, ".claude-plugin", "plugin.json"))) {
-    const parent = _dirname(dir);
-    if (parent === dir) throw new Error(`Could not locate plugin root from ${fromUrl}`);
-    dir = parent;
-  }
-  return dir;
-}
-const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
-const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
-const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { dirname, join, parse as parsePath } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-const { parse } = await import(_pluginUrl("lib/yaml-subset.mjs").href);
+import { parse } from "#plugins/review/lib/yaml-subset.mjs";
 import { DEFAULTS, globToRegExp, memberResult, resolveConfig, selectPanel } from "./council-plan.mjs";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
+for (const key of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"]) delete process.env[key];
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SCRIPT = join(HERE, "council-plan.mjs");
@@ -55,7 +40,9 @@ const configWith = (members, extra = {}) => ({
   panel: { value: extra.panel ?? null, layer: "test" },
   rules: { value: extra.rules ?? [], layer: "test" },
 });
-const statusOf = (out, id) => out.members.find((m) => m.id === id).status;
+const memberOf = (out, id) => out.members.find((m) => m.id === id);
+const statusOf = (out, id) => memberOf(out, id).status;
+const effortOf = (out, id) => memberOf(out, id).effort;
 
 describe("config", () => {
   test("no config at all: three opus members, one round, scores off, lanes off", () => {
@@ -70,6 +57,12 @@ describe("config", () => {
     assert.deepEqual(out.rules.value, []);
     assert.equal(out.needs_risk, false);
     assert.deepEqual(out.problems, []);
+  });
+
+  test("$HOME and each folder above it, up to the filesystem root, hold no repository layer", () => {
+    for (const root of [homedir(), dirname(homedir()), parsePath(homedir()).root]) {
+      assert.match(resolveConfig({ root }).read_at, /is \$HOME or an ancestor of it/, root);
+    }
   });
 
   test("the repository file wins over the user option per key", () => {
@@ -263,8 +256,8 @@ describe("select", () => {
       assert.ok(["opus", "sonnet"].includes(m.model), `${m.id} runs on ${m.model}`);
       assert.equal(m.frontier, false);
     }
-    assert.equal(out.members.find((m) => m.id === "a").model_from, "adapter default");
-    assert.equal(out.members.find((m) => m.id === "c").frontier, true);
+    assert.equal(memberOf(out, "a").model_from, "adapter default");
+    assert.equal(memberOf(out, "c").frontier, true);
     assert.match(statusOf(out, "d"), /^skipped \(claude members take a model alias/);
     assert.match(statusOf(out, "e"), /^skipped \(claude members take a model alias/);
   });
@@ -331,12 +324,12 @@ describe("select", () => {
       const old = selectPanel({ ...base, claudeVersion, config: cfg });
       assert.match(statusOf(old, "a"), /^skipped \(effort cannot be set on this Claude Code version/);
       assert.match(statusOf(old, "b"), /^skipped \(effort cannot be set on this Claude Code version/);
-      assert.equal(old.members.find((x) => x.id === "c").effort, "provider setting");
+      assert.equal(effortOf(old, "c"), "provider setting");
     }
     const now = selectPanel({ ...base, claudeVersion: "2.1.292", config: cfg });
     assert.equal(statusOf(now, "a"), "planned");
     assert.equal(statusOf(now, "b"), "planned");
-    assert.equal(now.members.find((x) => x.id === "c").effort, "medium");
+    assert.equal(effortOf(now, "c"), "medium");
   });
 
   test("claude effort defaults per model: opus uses medium, sonnet uses high, and unmapped models fall back to effort_default (high)", () => {
@@ -350,14 +343,13 @@ describe("select", () => {
       sonnet_override: { provider: "claude", model: "sonnet", effort: "medium" },
     });
     const out = selectPanel({ ...base, config: cfg });
-    const effortOf = (id) => out.members.find((m) => m.id === id).effort;
-    assert.equal(effortOf("default_model"), "medium");
-    assert.equal(effortOf("opus_member"), "medium");
-    assert.equal(effortOf("sonnet_member"), "high");
-    assert.equal(effortOf("fable_member"), "high");
-    assert.equal(effortOf("flagship_member"), "high");
-    assert.equal(effortOf("opus_override"), "high");
-    assert.equal(effortOf("sonnet_override"), "medium");
+    assert.equal(effortOf(out, "default_model"), "medium");
+    assert.equal(effortOf(out, "opus_member"), "medium");
+    assert.equal(effortOf(out, "sonnet_member"), "high");
+    assert.equal(effortOf(out, "fable_member"), "high");
+    assert.equal(effortOf(out, "flagship_member"), "high");
+    assert.equal(effortOf(out, "opus_override"), "high");
+    assert.equal(effortOf(out, "sonnet_override"), "medium");
   });
 
   test("adapter effort_default_by_model falls back to effort_default for unknown models and honors provider setting", () => {
@@ -389,13 +381,12 @@ describe("select", () => {
       p: { provider: "custom", model: "toString" },
     });
     const out = selectPanel({ ...base, adaptersDir: dir, config: cfg });
-    const effortOf = (id) => out.members.find((m) => m.id === id).effort;
-    assert.equal(effortOf("a"), "medium");
-    assert.equal(effortOf("b"), "provider setting");
-    assert.equal(effortOf("u"), "high");
-    assert.equal(effortOf("p"), "high");
+    assert.equal(effortOf(out, "a"), "medium");
+    assert.equal(effortOf(out, "b"), "provider setting");
+    assert.equal(effortOf(out, "u"), "high");
+    assert.equal(effortOf(out, "p"), "high");
     const preMin = selectPanel({ ...base, adaptersDir: dir, claudeVersion: "2.1.291", config: cfg });
-    assert.equal(preMin.members.find((m) => m.id === "a").effort, "provider setting");
+    assert.equal(effortOf(preMin, "a"), "provider setting");
   });
 });
 
@@ -483,10 +474,9 @@ describe("antigravity member", () => {
 
   test("routes like a script member: review, adversarial-review with a brief, no effort, committed only", () => {
     const out = selectPanel({ ...base, config: configWith({ plain: { provider: "antigravity" }, adv: { provider: "antigravity", brief: "adversarial", model: "gemini-x" } }) });
-    const row = (id) => out.members.find((m) => m.id === id);
-    assert.equal(row("plain").route, "review");
-    assert.equal(row("plain").model, "provider setting");
-    assert.equal(row("adv").route, "adversarial-review");
+    assert.equal(memberOf(out, "plain").route, "review");
+    assert.equal(memberOf(out, "plain").model, "provider setting");
+    assert.equal(memberOf(out, "adv").route, "adversarial-review");
     assert.equal(statusOf(selectPanel({ ...base, config: configWith({ x: { provider: "antigravity", effort: "high" } }) }), "x"), "skipped (effort cannot be set on antigravity)");
     assert.equal(statusOf(selectPanel({ ...base, config: configWith({ x: { provider: "antigravity", model: "antigravity/flagship" } }) }), "x"), "skipped (antigravity/flagship cannot be resolved yet)");
     assert.match(statusOf(selectPanel({ ...base, dirty: true, config: configWith({ x: { provider: "antigravity" } }) }), "x"), /^skipped \(reviews committed changes only/);

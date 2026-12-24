@@ -262,6 +262,13 @@ class ParsingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             lb.zip_entry(b"not a zip", "comments.jsonl")
 
+    def test_zip_entry_raises_value_error_for_a_corrupt_deflate_stream(self) -> None:
+        archive = zip_of({"comments.jsonl": "{}\n" * 50})
+        header = 30 + len("comments.jsonl")
+        corrupt = archive[:header] + b"\xff" * 4 + archive[header + 4 :]
+        with self.assertRaisesRegex(ValueError, "zip archive unread"):
+            lb.zip_entry(corrupt, "comments.jsonl")
+
     def test_record_entries_skip_lines_that_are_not_objects(self) -> None:
         self.assertEqual(
             lb.record_entries('{"a":1}\n[1]\nnope\n2\n\n{"b":2}'), [{"a": 1}, {"b": 2}]
