@@ -39,7 +39,8 @@ if ! command -v node >/dev/null 2>&1; then
 fi
 
 g() { git -C "$1" -c user.name=fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false "${@:2}"; }
-line_of() { printf '%s\n' "$1" | grep "^$2: " | head -1; }
+resolve() { out="$(node "$RESOLVE" --root "$@")"; }
+assert_record() { assert_eq "$1" "$2" "$(grep -m1 "^${2%%:*}: " <<<"$out")"; }
 
 publish_main() { g "$1" add -A && g "$1" commit -q -m "$2" && g "$1" update-ref refs/remotes/origin/main HEAD; }
 
@@ -56,66 +57,63 @@ new_repo() {
 R1="$(new_repo c1 $'loosened_check_verdict: fail\nloosened_check_patterns:\n  - "ci/checks/**"\n  - "text:continue-on-error"\n')"
 printf 'loosened_check_verdict: note\nloosened_check_patterns:\n  - "text:continue-on-error"\n' >"$R1/docs/conventions/review.yaml"
 g "$R1" commit -q -a -m head
-out="$(node "$RESOLVE" --root "$R1" --ref origin/main 2>&1)"
+resolve "$R1" --ref origin/main
 assert_eq "case 1: the resolver exits 0" "0" "$?"
-assert_contains "case 1: the head's note does not relax the default-branch fail" \
-  "$(line_of "$out" loosened_check_verdict)" "loosened_check_verdict: fail"
-assert_contains "case 1: the pattern the head dropped is still resolved" \
-  "$(line_of "$out" loosened_check_patterns)" '"ci/checks/**"'
-assert_contains "case 1: the pattern both copies hold is resolved" \
-  "$(line_of "$out" loosened_check_patterns)" '"text:continue-on-error"'
+assert_record "case 1: the head's note does not relax the default-branch fail" \
+  "loosened_check_verdict: fail (docs/conventions/review.yaml)"
+assert_record "case 1: the pattern the head dropped and the pattern both copies hold are resolved" \
+  'loosened_check_patterns: ["ci/checks/**","text:continue-on-error"] (docs/conventions/review.yaml)'
 
-out="$(node "$RESOLVE" --root "$R1" --ref origin/main --verdict-option note)"
-assert_contains "case 2: a user note under a repository fail resolves fail" \
-  "$(line_of "$out" loosened_check_verdict)" "loosened_check_verdict: fail"
+resolve "$R1" --ref origin/main --verdict-option note
+assert_record "case 2: a user note under a repository fail resolves fail" \
+  "loosened_check_verdict: fail (docs/conventions/review.yaml)"
 R2="$(new_repo c2 $'loosened_check_verdict: note\n')"
-out="$(node "$RESOLVE" --root "$R2" --ref origin/main --verdict-option fail)"
-assert_contains "case 2: a user fail over a repository note resolves fail" \
-  "$(line_of "$out" loosened_check_verdict)" "loosened_check_verdict: fail (userConfig)"
-out="$(node "$RESOLVE" --root "$R2" --ref origin/main)"
-assert_contains "case 2: a repository note with no user option resolves note" \
-  "$(line_of "$out" loosened_check_verdict)" "loosened_check_verdict: note"
-out="$(node "$RESOLVE" --root "$R2" --ref origin/main --verdict-option '${user_config.loosened_check_verdict}')"
-assert_contains "case 2: an unrendered placeholder is unset" \
-  "$(line_of "$out" loosened_check_verdict)" "loosened_check_verdict: note"
+resolve "$R2" --ref origin/main --verdict-option fail
+assert_record "case 2: a user fail over a repository note resolves fail" \
+  "loosened_check_verdict: fail (userConfig)"
+resolve "$R2" --ref origin/main
+assert_record "case 2: a repository note with no user option resolves note" \
+  "loosened_check_verdict: note (docs/conventions/review.yaml)"
+resolve "$R2" --ref origin/main --verdict-option '${user_config.loosened_check_verdict}'
+assert_record "case 2: an unrendered placeholder is unset" \
+  "loosened_check_verdict: note (docs/conventions/review.yaml)"
 
 printf '%s' '["test/**", "ci/checks/**"]' >"$TEST_TMPDIR/patterns-c3"
-out="$(node "$RESOLVE" --root "$R1" --ref origin/main --patterns-file "$TEST_TMPDIR/patterns-c3")"
-assert_eq "case 3: user and repository patterns are unioned, each once" \
-  'loosened_check_patterns: ["test/**","ci/checks/**","text:continue-on-error"] (userConfig, docs/conventions/review.yaml)' \
-  "$(line_of "$out" loosened_check_patterns)"
+resolve "$R1" --ref origin/main --patterns-file "$TEST_TMPDIR/patterns-c3"
+assert_record "case 3: user and repository patterns are unioned, each once" \
+  'loosened_check_patterns: ["test/**","ci/checks/**","text:continue-on-error"] (userConfig, docs/conventions/review.yaml)'
 
 R4="$(new_repo c4 $'fanout_diversity: lens\n')"
-out="$(node "$RESOLVE" --root "$R4" --ref origin/main)"
-assert_eq "case 4: no layer sets the verdict, so it is the default fail" \
-  "loosened_check_verdict: fail (default)" "$(line_of "$out" loosened_check_verdict)"
-assert_eq "case 4: no layer sets patterns, so the list is empty" \
-  "loosened_check_patterns: [] (default)" "$(line_of "$out" loosened_check_patterns)"
-out="$(node "$RESOLVE" --root "$R1" --verdict-option note)"
-assert_contains "case 4: without --ref the repository layer is skipped and the head file is not read" \
-  "$(line_of "$out" loosened_check_verdict)" "loosened_check_verdict: note (userConfig)"
+resolve "$R4" --ref origin/main
+assert_record "case 4: no layer sets the verdict, so it is the default fail" \
+  "loosened_check_verdict: fail (default)"
+assert_record "case 4: no layer sets patterns, so the list is empty" \
+  "loosened_check_patterns: [] (default)"
+resolve "$R1" --verdict-option note
+assert_record "case 4: without --ref the repository layer is skipped and the head file is not read" \
+  "loosened_check_verdict: note (userConfig)"
 assert_contains "case 4: without --ref the skip is named" "$out" "INFO repository layer skipped"
 printf '%s' '["test/**"]' >"$TEST_TMPDIR/patterns-c4"
-out="$(node "$RESOLVE" --root "$R1" --ref origin/nope --verdict-option note --patterns-file "$TEST_TMPDIR/patterns-c4")"
-assert_eq "case 4: an unreadable ref resolves fail over a user note, the safe floor" \
-  "loosened_check_verdict: fail (unreadable default branch)" "$(line_of "$out" loosened_check_verdict)"
-assert_eq "case 4: an unreadable ref keeps the user's patterns" \
-  'loosened_check_patterns: ["test/**"] (userConfig)' "$(line_of "$out" loosened_check_patterns)"
+resolve "$R1" --ref origin/nope --verdict-option note --patterns-file "$TEST_TMPDIR/patterns-c4"
+assert_record "case 4: an unreadable ref resolves fail over a user note, the safe floor" \
+  "loosened_check_verdict: fail (unreadable default branch)"
+assert_record "case 4: an unreadable ref keeps the user's patterns" \
+  'loosened_check_patterns: ["test/**"] (userConfig)'
 assert_contains "case 4: an unreadable ref is named in a WARN line" "$out" "WARN origin/nope could not be read"
 printf '%s' 'not json' >"$TEST_TMPDIR/patterns-c4-invalid"
-out="$(node "$RESOLVE" --root "$R4" --ref origin/main --verdict-option sometimes --patterns-file "$TEST_TMPDIR/patterns-c4-invalid")"
+resolve "$R4" --ref origin/main --verdict-option sometimes --patterns-file "$TEST_TMPDIR/patterns-c4-invalid"
 assert_contains "case 4: an invalid user verdict is named" "$out" "WARN userConfig loosened_check_verdict"
-assert_contains "case 4: an invalid user verdict falls back to fail" \
-  "$(line_of "$out" loosened_check_verdict)" "loosened_check_verdict: fail (default)"
+assert_record "case 4: an invalid user verdict falls back to fail" \
+  "loosened_check_verdict: fail (default)"
 assert_contains "case 4: an invalid user pattern list is named" "$out" "WARN userConfig loosened_check_patterns"
 
 R5="$(new_repo c5 $'loosened_check_verdict: lenient\n')"
 out="$(node "$SCRIPT_DIR/../skills/setup/scripts/setup-apply.mjs" --check --root "$R5")"
 assert_eq "case 5: an unknown verdict fails the schema check" "1" "$?"
 assert_contains "case 5: the WARN names the key and the value" "$out" "loosened_check_verdict=lenient"
-out="$(node "$RESOLVE" --root "$R5" --ref origin/main)"
-assert_contains "case 5: an invalid committed verdict resolves the default fail" \
-  "$(line_of "$out" loosened_check_verdict)" "loosened_check_verdict: fail (default)"
+resolve "$R5" --ref origin/main
+assert_record "case 5: an invalid committed verdict resolves the default fail" \
+  "loosened_check_verdict: fail (default)"
 R5B="$(new_repo c5b $'loosened_check_verdict: note\nloosened_check_patterns:\n  - "ci/**"\n')"
 node "$SCRIPT_DIR/../skills/setup/scripts/setup-apply.mjs" --check --root "$R5B" >/dev/null
 assert_eq "case 5: a valid file passes the schema check" "0" "$?"
@@ -125,22 +123,22 @@ S2="$TEST_TMPDIR/ran-backtick"
 P6="$TEST_TMPDIR/patterns-c6"
 printf '["text:it'\''s $(touch %s) `touch %s`"]' "$S1" "$S2" >"$P6"
 expected6="loosened_check_patterns: [\"text:it's \$(touch $S1) \`touch $S2\`\"] (userConfig)"
-out="$(node "$RESOLVE" --root "$R4" --ref origin/main --patterns-file "$P6")"
-assert_eq "case 6: a pattern holding a quote, \$(...) and a backtick reaches the resolver intact" \
-  "$expected6" "$(line_of "$out" loosened_check_patterns)"
+resolve "$R4" --ref origin/main --patterns-file "$P6"
+assert_record "case 6: a pattern holding a quote, \$(...) and a backtick reaches the resolver intact" \
+  "$expected6"
 assert_eq "case 6: the \$(...) in the pattern never ran" "absent" "$([[ -e "$S1" ]] && echo present || echo absent)"
 assert_eq "case 6: the backtick in the pattern never ran" "absent" "$([[ -e "$S2" ]] && echo present || echo absent)"
 printf '%s' '${user_config.loosened_check_patterns}' >"$TEST_TMPDIR/patterns-c6-unset"
-out="$(node "$RESOLVE" --root "$R4" --ref origin/main --patterns-file "$TEST_TMPDIR/patterns-c6-unset")"
-assert_eq "case 6: a file holding the unrendered placeholder is unset" \
-  "loosened_check_patterns: [] (default)" "$(line_of "$out" loosened_check_patterns)"
+resolve "$R4" --ref origin/main --patterns-file "$TEST_TMPDIR/patterns-c6-unset"
+assert_record "case 6: a file holding the unrendered placeholder is unset" \
+  "loosened_check_patterns: [] (default)"
 : >"$TEST_TMPDIR/patterns-c6-empty"
-out="$(node "$RESOLVE" --root "$R4" --ref origin/main --patterns-file "$TEST_TMPDIR/patterns-c6-empty")"
-assert_eq "case 6: an empty file is unset" \
-  "loosened_check_patterns: [] (default)" "$(line_of "$out" loosened_check_patterns)"
-node "$RESOLVE" --root "$R4" --ref origin/main --patterns-file "$TEST_TMPDIR/no-such-file" >/dev/null 2>&1
+resolve "$R4" --ref origin/main --patterns-file "$TEST_TMPDIR/patterns-c6-empty"
+assert_record "case 6: an empty file is unset" \
+  "loosened_check_patterns: [] (default)"
+resolve "$R4" --ref origin/main --patterns-file "$TEST_TMPDIR/no-such-file" 2>/dev/null
 assert_eq "case 6: an unreadable patterns file is a usage error" "2" "$?"
-node "$RESOLVE" --root "$R4" --ref origin/main --patterns-option '["test/**"]' >/dev/null 2>&1
+resolve "$R4" --ref origin/main --patterns-option '["test/**"]' 2>/dev/null
 assert_eq "case 6: the shell-argument form is gone" "2" "$?"
 
 FAKE_BIN="$TEST_TMPDIR/bin"
@@ -173,7 +171,7 @@ out="$(spec_line "$R7" "$STRANGER_ISSUE" --ref origin/main --spec-issue 42)"
 assert_contains "case 7: a head that adds the author to its own list gives no reason" "$out" "loosened_check_spec: no reason"
 out="$(spec_line "$R7" "$OWNER_ISSUE" --ref origin/main)"
 assert_contains "case 7: with no --spec-issue the spec gives no reason" "$out" "loosened_check_spec: no reason"
-node "$RESOLVE" --root "$R7" --ref origin/main --spec-issue '42; rm' >/dev/null 2>&1
+resolve "$R7" --ref origin/main --spec-issue '42; rm' 2>/dev/null
 assert_eq "case 7: a --spec-issue that is not a number is a usage error" "2" "$?"
 
 g "$R7" checkout -q -b head-branch
@@ -263,67 +261,67 @@ assert_contains "case 8: a list that cannot be parsed gives no reason, never the
 
 RECORD_URL="https://records.example.com/decisions/blob/"
 R9="$(new_repo c9 "loosened_check_decision_record: $RECORD_URL"$'\n')"
-out="$(node "$RESOLVE" --root "$R9" --ref origin/main)"
-assert_eq "case 9: a committed record prints its URL, trailing slash included, and its layer" \
-  "loosened_check_decision_record: $RECORD_URL (docs/conventions/review.yaml)" "$(line_of "$out" loosened_check_decision_record)"
+resolve "$R9" --ref origin/main
+assert_record "case 9: a committed record prints its URL, trailing slash included, and its layer" \
+  "loosened_check_decision_record: $RECORD_URL (docs/conventions/review.yaml)"
 R9Q="$(new_repo c9q "loosened_check_decision_record: \"$RECORD_URL\""$'\n')"
-out="$(node "$RESOLVE" --root "$R9Q" --ref origin/main)"
-assert_eq "case 9: a quoted record prints the same URL" \
-  "loosened_check_decision_record: $RECORD_URL (docs/conventions/review.yaml)" "$(line_of "$out" loosened_check_decision_record)"
+resolve "$R9Q" --ref origin/main
+assert_record "case 9: a quoted record prints the same URL" \
+  "loosened_check_decision_record: $RECORD_URL (docs/conventions/review.yaml)"
 printf 'fanout_diversity: lens\n' >"$R9/docs/conventions/review.yaml"
 g "$R9" commit -q -a -m "head drops the record"
-out="$(node "$RESOLVE" --root "$R9" --ref origin/main)"
-assert_eq "case 9: a head that drops the record does not switch it off" \
-  "loosened_check_decision_record: $RECORD_URL (docs/conventions/review.yaml)" "$(line_of "$out" loosened_check_decision_record)"
+resolve "$R9" --ref origin/main
+assert_record "case 9: a head that drops the record does not switch it off" \
+  "loosened_check_decision_record: $RECORD_URL (docs/conventions/review.yaml)"
 R9H="$(new_repo c9h $'fanout_diversity: lens\n')"
 printf 'loosened_check_decision_record: %s\n' "$RECORD_URL" >"$R9H/docs/conventions/review.yaml"
 g "$R9H" commit -q -a -m "head adds a record"
-out="$(node "$RESOLVE" --root "$R9H" --ref origin/main)"
-assert_eq "case 9: a record only the head adds is not read" \
-  "loosened_check_decision_record: unset (default)" "$(line_of "$out" loosened_check_decision_record)"
+resolve "$R9H" --ref origin/main
+assert_record "case 9: a record only the head adds is not read" \
+  "loosened_check_decision_record: unset (default)"
 
-out="$(node "$RESOLVE" --root "$R4" --ref origin/main)"
-assert_eq "case 10: a file without the key leaves the record unset" \
-  "loosened_check_decision_record: unset (default)" "$(line_of "$out" loosened_check_decision_record)"
+resolve "$R4" --ref origin/main
+assert_record "case 10: a file without the key leaves the record unset" \
+  "loosened_check_decision_record: unset (default)"
 R10A="$TEST_TMPDIR/c10a"
 mkdir -p "$R10A"
 g "$R10A" init -q
 g "$R10A" commit -q --allow-empty -m base
 g "$R10A" update-ref refs/remotes/origin/main HEAD
-out="$(node "$RESOLVE" --root "$R10A" --ref origin/main)"
-assert_eq "case 10: a default branch with no settings file leaves the record unset" \
-  "loosened_check_decision_record: unset (default)" "$(line_of "$out" loosened_check_decision_record)"
+resolve "$R10A" --ref origin/main
+assert_record "case 10: a default branch with no settings file leaves the record unset" \
+  "loosened_check_decision_record: unset (default)"
 for bad in "http://records.example.com/decisions/" "https://records.example.com/decisions" \
   "https://records.example.com/a/../b/" "records.example.com/decisions/" "" '""' "42" "true" "null" \
   "[https://records.example.com/decisions/]"; do
   R10="$(new_repo "c10-$((CASE_NUM))" "loosened_check_decision_record: $bad"$'\n')"
-  out="$(node "$RESOLVE" --root "$R10" --ref origin/main)"
-  assert_eq "case 10: the invalid value '$bad' resolves unreadable, never unset" \
-    "loosened_check_decision_record: unreadable (invalid value in docs/conventions/review.yaml)" "$(line_of "$out" loosened_check_decision_record)"
+  resolve "$R10" --ref origin/main
+  assert_record "case 10: the invalid value '$bad' resolves unreadable, never unset" \
+    "loosened_check_decision_record: unreadable (invalid value in docs/conventions/review.yaml)"
   assert_contains "case 10: the invalid value '$bad' is named in a WARN line" "$out" "loosened_check_decision_record is invalid"
 done
 R10M="$(new_repo c10m $'loosened_check_decision_record: {url: https://records.example.com/decisions/}\n')"
-out="$(node "$RESOLVE" --root "$R10M" --ref origin/main)"
-assert_eq "case 10: a flow map, which the reader cannot parse, resolves unreadable, never unset" \
-  "loosened_check_decision_record: unreadable (docs/conventions/review.yaml could not be parsed)" "$(line_of "$out" loosened_check_decision_record)"
+resolve "$R10M" --ref origin/main
+assert_record "case 10: a flow map, which the reader cannot parse, resolves unreadable, never unset" \
+  "loosened_check_decision_record: unreadable (docs/conventions/review.yaml could not be parsed)"
 R10L="$(new_repo c10l $'loosened_check_decision_record:\n  - https://records.example.com/decisions/\n')"
-out="$(node "$RESOLVE" --root "$R10L" --ref origin/main)"
-assert_eq "case 10: a block list resolves unreadable, never unset" \
-  "loosened_check_decision_record: unreadable (invalid value in docs/conventions/review.yaml)" "$(line_of "$out" loosened_check_decision_record)"
-out="$(node "$RESOLVE" --root "$R1" --ref origin/nope)"
-assert_eq "case 10: an unreadable ref prints the distinct value" \
-  "loosened_check_decision_record: unreadable (unreadable default branch)" "$(line_of "$out" loosened_check_decision_record)"
+resolve "$R10L" --ref origin/main
+assert_record "case 10: a block list resolves unreadable, never unset" \
+  "loosened_check_decision_record: unreadable (invalid value in docs/conventions/review.yaml)"
+resolve "$R1" --ref origin/nope
+assert_record "case 10: an unreadable ref prints the distinct value" \
+  "loosened_check_decision_record: unreadable (unreadable default branch)"
 assert_contains "case 10: an unreadable ref's WARN says no spec can allow a loosening" "$out" "no spec can allow a loosening on this run"
-out="$(node "$RESOLVE" --root "$R1")"
-assert_eq "case 10: without --ref the record is unreadable, never unset" \
-  "loosened_check_decision_record: unreadable (no --ref names the default branch)" "$(line_of "$out" loosened_check_decision_record)"
+resolve "$R1"
+assert_record "case 10: without --ref the record is unreadable, never unset" \
+  "loosened_check_decision_record: unreadable (no --ref names the default branch)"
 assert_contains "case 10: without --ref a WARN names the record" "$out" "WARN loosened_check_decision_record resolves unreadable"
 R10P="$(new_repo c10p $'loosened_check_decision_record: [unclosed\n  bad: : yaml\n')"
-out="$(node "$RESOLVE" --root "$R10P" --ref origin/main)"
-assert_contains "case 10: a committed file that does not parse makes the record unreadable" \
-  "$(line_of "$out" loosened_check_decision_record)" "loosened_check_decision_record: unreadable ("
+resolve "$R10P" --ref origin/main
+assert_record "case 10: a committed file that does not parse makes the record unreadable" \
+  "loosened_check_decision_record: unreadable (docs/conventions/review.yaml could not be parsed)"
 
-node "$RESOLVE" --root "$R4" --ref origin/main --decision-record-option "$RECORD_URL" >/dev/null 2>&1
+resolve "$R4" --ref origin/main --decision-record-option "$RECORD_URL" 2>/dev/null
 assert_eq "case 11: the resolver takes no user option for the record" "2" "$?"
 manifest="$SCRIPT_DIR/../.claude-plugin/plugin.json"
 assert_eq "case 11: the plugin declares no userConfig option for the record" "0" \
