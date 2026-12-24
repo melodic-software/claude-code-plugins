@@ -824,6 +824,7 @@ pp_remote="$(git -C "$ROOT" remote get-url origin 2>/dev/null || echo https://ex
 p() { git -C "$pp/repo" -c user.name=fixture -c user.email=fixture@noreply.github.com -c commit.gpgsign=false "$@"; }
 head_sha="$(git -C "$ROOT" rev-parse HEAD)" || exit 2
 git clone -q --shared --no-checkout -c commit.gpgsign=false "$ROOT" "$pp/repo" && p checkout -q --detach "$head_sha" || exit 2
+p remote set-url origin "$pp_remote" || exit 2
 if [[ -n "$std_dir" ]]; then
   link_remote_dir "$pp/repo/.git/info/lefthook-remotes/standards" "$std_dir" || {
     echo "GIT HOOK TIME BUDGET: could not link standards remote $std_dir into the push clone." >&2
