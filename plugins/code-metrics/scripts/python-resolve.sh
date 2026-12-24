@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 
+export NODEFAULTCURRENTDIRECTORYINEXEPATH=1
+
 cm_py_lf() {
   "${CM_PY_NATIVE[@]}" "$@" | sed $'s/\r$//'
   return "${PIPESTATUS[0]}"

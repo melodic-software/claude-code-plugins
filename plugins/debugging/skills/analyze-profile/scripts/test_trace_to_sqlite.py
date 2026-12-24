@@ -52,6 +52,17 @@ def query(db, sql, params=()):
         return con.execute(sql, params).fetchall()
 
 
+def heap_data():
+    return json.loads(HEAP.read_text(encoding="utf-8"))
+
+
+def load_module():
+    spec = importlib.util.spec_from_file_location("trace_to_sqlite", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 class TempDirCase(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="trace-to-sqlite-test-"))
@@ -187,7 +198,7 @@ class RefusesBadInput(TempDirCase):
         )
 
     def test_heap_edge_pointing_outside_the_node_array(self):
-        data = json.loads(HEAP.read_text(encoding="utf-8"))
+        data = heap_data()
         data["edges"][-1] = 700
         path = self.write_json("bad-edge.heapsnapshot", data)
         out = self.tmp / "bad-edge.db"
@@ -201,14 +212,14 @@ class RefusesBadInput(TempDirCase):
             ("edge name", "edges", 7),
         ):
             with self.subTest(label):
-                data = json.loads(HEAP.read_text(encoding="utf-8"))
+                data = heap_data()
                 data[array][at] = -1
                 path = self.write_json(f"neg-{at}-{array}.heapsnapshot", data)
                 out = self.tmp / f"neg-{at}-{array}.db"
                 self.assert_refused(run("--in", path, "--out", out), out)
 
     def test_heap_edges_beyond_the_edge_counts(self):
-        data = json.loads(HEAP.read_text(encoding="utf-8"))
+        data = heap_data()
         data["edges"] += [2, 5, 7]
         path = self.write_json("extra-edge.heapsnapshot", data)
         out = self.tmp / "extra-edge.db"
@@ -274,7 +285,7 @@ class TreatsContentAsData(TempDirCase):
         github_token = "ghp_" + "Q7" * 18
         aws_key = "AKIA" + "QWERTYUIOPASDFGH"
         bearer = "Bearer " + "eyJhbGciOi.payload.sig"
-        data = json.loads(HEAP.read_text(encoding="utf-8"))
+        data = heap_data()
         data["strings"][4] = github_token
         data["strings"][5] = aws_key
         data["strings"][6] = bearer
@@ -289,10 +300,9 @@ class TreatsContentAsData(TempDirCase):
             query(out, "SELECT name FROM edges ORDER BY seq")[2:],
             [("<REDACTED>",), ("<REDACTED>",)],
         )
-        with contextlib.closing(sqlite3.connect(out)) as con:
-            dump = "\n".join(con.iterdump())
+        text = dump(out)
         for secret in (github_token, aws_key, "eyJhbGciOi"):
-            self.assertNotIn(secret, dump)
+            self.assertNotIn(secret, text)
 
 
 GITHUB_TOKEN = "ghp_" + "Zx4" * 12
@@ -396,7 +406,7 @@ class RedactsEveryStringField(TempDirCase):
         self.assertNotIn("secretpart", dump(out))
 
     def test_heap_node_type_and_element_edge_name(self):
-        data = json.loads(HEAP.read_text(encoding="utf-8"))
+        data = heap_data()
         data["snapshot"]["meta"]["node_types"][0][9] = GITHUB_TOKEN
         data["edges"][1] = AWS_KEY
         path = self.write_json("tokens.heapsnapshot", data)
@@ -435,16 +445,14 @@ class RefusesCleanly(TempDirCase):
         self.assert_one_line_refusal(path)
 
     def test_heap_with_empty_node_fields(self):
-        data = json.loads(HEAP.read_text(encoding="utf-8"))
+        data = heap_data()
         data["snapshot"]["meta"]["node_fields"] = []
         self.assert_one_line_refusal(self.write_json("no-fields.heapsnapshot", data))
 
 
 class CapsInputSize(TempDirCase):
     def run_capped(self, path, out, cap):
-        spec = importlib.util.spec_from_file_location("trace_to_sqlite", SCRIPT)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        module = load_module()
         stdout, stderr = io.StringIO(), io.StringIO()
         with (
             mock.patch.object(module, "MAX_INPUT_BYTES", cap),
@@ -477,14 +485,8 @@ class CapsInputSize(TempDirCase):
 
 
 class WritesAtomically(TempDirCase):
-    def load_module(self):
-        spec = importlib.util.spec_from_file_location("trace_to_sqlite", SCRIPT)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        return module
-
     def test_rename_is_the_last_step(self):
-        module = self.load_module()
+        module = load_module()
         out = self.tmp / "renamed.db"
         seen = []
         real_replace = os.replace
@@ -504,7 +506,7 @@ class WritesAtomically(TempDirCase):
         self.assertEqual(seen, [(Path(str(out) + ".partial"), out, True, False)])
 
     def test_run_stopped_before_the_rename_leaves_no_out(self):
-        module = self.load_module()
+        module = load_module()
         out = self.tmp / "stopped.db"
         with (
             mock.patch.object(module.os, "replace", side_effect=KeyboardInterrupt),

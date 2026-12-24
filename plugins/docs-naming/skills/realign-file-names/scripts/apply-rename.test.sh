@@ -259,6 +259,28 @@ case_id_is_not_a_pattern() {
   assert_eq "and nothing was touched" "$before" "$(git -C "$root" status --porcelain)"
 }
 
+case_site_line_is_not_a_program() {
+  root="$(new_staged)"
+  plan="$root/.audit/plan.md"
+  id="$(id_for "$plan" docs/Alpha-One.md)"
+  accept "$plan" "$id"
+  marker="$TEST_TMPDIR/marker-$RANDOM"
+  inplace "$plan" "/^### $id /,/^### FN-/s@^\\(| .README.md. | \\)[0-9]* | md-link @\\11e touch $marker # | md-link @"
+  assert_contains "the record now carries a sed command for a line number" "$(cat "$plan")" "| 1e touch $marker # |"
+  before="$(git -C "$root" status --porcelain)"
+
+  for mode in "" --dry-run; do
+    out="$(run --artifact "$plan" --id "$id" --root "$root" ${mode:+"$mode"})"
+    rc=$?
+    assert_eq "a site whose line is not a number blocks the run${mode:+ under $mode}" "1" "$rc"
+    assert_contains "the refusal names the file and the remedy" "$out" \
+      "a site row for 'README.md' carries no valid line number; the fix is a re-audit"
+    assert_eq "the recorded text was never run" "no" "$([[ -e "$marker" ]] && echo yes || echo no)"
+    assert_eq "the tree is untouched" "$before" "$(git -C "$root" status --porcelain)"
+    assert_eq "and so is the record" "accepted" "$(status_of "$plan" "$id")"
+  done
+}
+
 case_self_citing_offender() {
   root="$(new_mutated)"
   plan="$root/.audit/plan.md"
@@ -485,6 +507,7 @@ CASE_GROUPS=(
   "2 drifted_site"
   "1 anchored_bare_stem"
   "2 id_is_not_a_pattern"
+  "1 site_line_is_not_a_program"
   "1 self_citing_offender"
   "2 generated_never_text_edited"
   "2 missing_old_path"

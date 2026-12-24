@@ -17,8 +17,8 @@ const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { dirname, join, parse as parsePath } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 const { parse } = await import(_pluginUrl("lib/yaml-subset.mjs").href);
@@ -70,6 +70,12 @@ describe("config", () => {
     assert.deepEqual(out.rules.value, []);
     assert.equal(out.needs_risk, false);
     assert.deepEqual(out.problems, []);
+  });
+
+  test("$HOME and each folder above it, up to the filesystem root, hold no repository layer", () => {
+    for (const root of [homedir(), dirname(homedir()), parsePath(homedir()).root]) {
+      assert.match(resolveConfig({ root }).read_at, /is \$HOME or an ancestor of it/, root);
+    }
   });
 
   test("the repository file wins over the user option per key", () => {

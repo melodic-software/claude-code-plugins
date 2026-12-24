@@ -678,5 +678,23 @@ assert_eq "--help exits 0" 0 "$?"
 grep -q -- '--correctness-rules' "$TEST_TMPDIR/help"
 assert_eq "--help names --correctness-rules" 0 "$?"
 
+lookup_setting() {
+  { env -u NODEFAULTCURRENTDIRECTORYINEXEPATH "$PY" -c '
+import os, runpy, shutil, sys
+find, seen = shutil.which, set()
+def which(name):
+    seen.add(os.environ.get("NODEFAULTCURRENTDIRECTORYINEXEPATH"))
+    return find(name)
+shutil.which = which
+sys.argv = sys.argv[1:]
+sys.path.insert(0, os.path.dirname(sys.argv[0]))
+try:
+    runpy.run_path(sys.argv[0], run_name="__main__")
+finally:
+    print(seen, file=sys.stderr)
+' "$@" >/dev/null; } 2>&1
+}
+assert_eq "the Windows git lookup skips the working directory" "{'1'}" "$(cd "$REPO" && lookup_setting "$SCANNER" --count)"
+
 printf '%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 exit $((FAILED > 0 ? 1 : 0))

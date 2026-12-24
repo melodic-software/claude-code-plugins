@@ -61,15 +61,14 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
-import shutil
-import subprocess
 import sys
 from collections.abc import Iterator
 from importlib import import_module
 from pathlib import Path
 from typing import Any, NamedTuple
+
+from ps_tokens import PowerShellUnavailableError, run_ps_tokens
 
 EXIT_COMMENT_ONLY = 0
 EXIT_RENAME_ONLY = 10
@@ -117,41 +116,7 @@ IDENTIFIER_KINDS = frozenset(
     }
 )
 
-PS_SCRIPT = Path(__file__).with_name("ps-tokens.ps1")
 PS_REQUIRES = re.compile(r"^\s*#requires\b", re.IGNORECASE)
-
-
-class PowerShellUnavailableError(Exception):
-    """No usable PowerShell host, so no token-level claim can be made."""
-
-
-def powershell_records(*args: str) -> list[dict]:
-    """Run ps-tokens.ps1 under pwsh; one JSON object per output line."""
-    host = shutil.which("pwsh")
-    if host is None:
-        raise PowerShellUnavailableError("no PowerShell host: pwsh is not on PATH")
-    cmd = [host, "-NoProfile", "-NonInteractive"]
-    if os.name == "nt":
-        cmd += ["-ExecutionPolicy", "Bypass"]
-    proc = subprocess.run(  # noqa: S603
-        # With no policy set, Windows clients default to Restricted, which blocks script files.
-        # https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies
-        [*cmd, "-File", str(PS_SCRIPT), *args],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        check=False,
-    )
-    if proc.returncode != 0:
-        raise PowerShellUnavailableError(
-            f"ps-tokens.ps1 exited {proc.returncode}: {proc.stderr.strip()[:300]}"
-        )
-    try:
-        return [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
-    except json.JSONDecodeError as exc:
-        raise PowerShellUnavailableError(
-            f"ps-tokens.ps1 output is not JSON: {exc}"
-        ) from exc
 
 
 def _iter_powershell_tokens(
@@ -583,7 +548,7 @@ def classify_leaves(
 
 
 def _classify_powershell(before: Path, after: Path) -> tuple[str, int, dict[str, Any]]:
-    records = powershell_records(str(before), str(after))
+    records = run_ps_tokens(str(before), str(after))
     if len(records) != 2:
         raise PowerShellUnavailableError(
             f"ps-tokens.ps1 returned {len(records)} records, expected 2"

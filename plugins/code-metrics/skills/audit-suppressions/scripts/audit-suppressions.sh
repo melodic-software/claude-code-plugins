@@ -75,6 +75,10 @@ while [[ $# -gt 0 ]]; do
       cm_usage_banner --usage "$USAGE"
       exit 0
       ;;
+    --)
+      ARGS+=("$@")
+      break
+      ;;
     *)
       ARGS+=("$1")
       shift
@@ -130,7 +134,10 @@ while [[ $# -gt 0 ]]; do
       BASE_SET=1
       shift
       ;;
-    --) MODE=paths ;;
+    --)
+      MODE=paths
+      break
+      ;;
     -*) die_usage "unknown option: $1" ;;
     *) [[ "$MODE" == all ]] || MODE=paths ;;
   esac
@@ -159,15 +166,7 @@ skip_inline_or_die() {
 }
 if [[ "$MODE" == change ]]; then
   if [[ "$BASE" == auto ]]; then
-    BASE="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)"
-    if [[ -z "$BASE" ]]; then
-      for candidate in origin/main origin/master main master; do # portability-ok: probed only after the origin/HEAD symbolic-ref read above finds nothing; --base overrides
-        if git rev-parse --verify --quiet "$candidate" >/dev/null; then
-          BASE="$candidate"
-          break
-        fi
-      done
-    fi
+    BASE="$(cm_default_branch)"
     [[ -n "$BASE" ]] || skip_inline_or_die "cannot find a default branch for the merge-base"
   fi
   if [[ -z "$INLINE_SKIPPED_REASON" ]]; then

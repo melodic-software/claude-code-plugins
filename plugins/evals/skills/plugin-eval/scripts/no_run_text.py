@@ -1,11 +1,10 @@
-"""Text-only classifiers for changes that run no eval case: decided-term swaps, routing
-clauses in a description, and whole-comment-line deletions. Shared by `select_mapping.py`.
+"""Text-only classifiers for changes that run no eval case: routing clauses in a
+description and whole-comment-line deletions. Shared by `select_mapping.py`.
 Python 3.8+, standard library only.
 """
 
 from __future__ import annotations
 
-import difflib
 import re
 from pathlib import Path
 
@@ -57,7 +56,6 @@ STRING_QUOTES.update(
     dict.fromkeys([".js", ".mjs", ".cjs", ".ts", ".mts", ".cts"], ("`",))
 )
 CLAUSE_SPLIT_RE = re.compile(r"(?<=[.;])\s+")
-SWAP_TOKEN_RE = re.compile(r"[A-Za-z]+|[0-9]+|\s+|\\.|[^\sA-Za-z0-9]")
 HASH_COMMENT_EXTS = frozenset(
     [".yaml", ".yml", ".sh", ".bash", ".zsh", ".py", ".toml", ".ps1", ".psm1"]
 )
@@ -78,59 +76,11 @@ MEANING_FLIP_WORDS = frozenset(
         "won't",
     ]
 )
-SWAP_CONTEXT = 6
-MAX_DECIDED_TERM_WORDS = 3
 
 
 def flips_meaning(word):
     token = word.replace("\u2019", "'").strip(".,;:!?()\"'`*_").lower()
     return token in MEANING_FLIP_WORDS or token.endswith("n't")
-
-
-def _term_words(text):
-    """A term's tokens, lowercased, each whitespace run between words one space."""
-    return tuple(
-        " " if token.isspace() else token.lower()
-        for token in SWAP_TOKEN_RE.findall(re.sub(r"[`*\"']", "", text).strip())
-    )
-
-
-def _parse_rejected_terms(text):
-    """(rejected words, decided words) pairs from the table under a `Rejected` heading. The
-    decided term is the cell's bold term, else its text before the first comma, semicolon or
-    parenthesis; a longer phrase there is a doctrine, not a word to swap in."""
-    pairs = []
-    in_section = False
-    past_header = False
-    for line in text.splitlines():
-        if line.startswith("#"):
-            in_section = "rejected" in line.lower()
-            past_header = False
-            continue
-        if not in_section or not line.lstrip().startswith("|"):
-            continue
-        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
-        if not past_header:
-            past_header = (
-                bool(cells) and set(cells[0]) <= set("-: ") and "-" in cells[0]
-            )
-            continue
-        if len(cells) < 2:
-            continue
-        bold = re.match(r"\*\*([^*]+)\*\*", cells[1])
-        decided = _term_words(
-            bold.group(1) if bold else re.split(r"[,;(]", cells[1])[0]
-        )
-        if (
-            not decided
-            or sum(not t.isspace() for t in decided) > MAX_DECIDED_TERM_WORDS
-        ):
-            continue
-        for rejected in re.sub(r"\*\([^)]*\)\*", "", cells[0]).split("/"):
-            words = _term_words(rejected)
-            if words and words != decided:
-                pairs.append((words, decided))
-    return tuple(pairs)
 
 
 def _is_skill_token(token, plugins):
@@ -139,8 +89,8 @@ def _is_skill_token(token, plugins):
     return token.startswith("/") or token.split(":", 1)[0] in plugins
 
 
-def _routing_free_tokens(text, plugins=frozenset()):
-    """Description tokens with each routing segment (`Not for ...`, `Skip ...` or `prefer ...` at a
+def _routing_free_text(text, plugins=frozenset()):
+    """The description with each routing segment (`Not for ...`, `Skip ...` or `prefer ...` at a
     clause start or after a comma, ending with a skill token before the next comma) cut, the
     clause-ending `.` or `;` dropped, and each skill token's leading slash dropped, so only a
     change of form (`plugin:skill` to `/plugin:skill`) compares equal."""
@@ -158,88 +108,13 @@ def _routing_free_tokens(text, plugins=frozenset()):
         clause = ROUTING_SEGMENT_RE.sub(cut, clause.rstrip(".;")).strip()
         if clause:
             kept.append(clause)
-    return SWAP_TOKEN_RE.findall(SKILL_TOKEN_RE.sub(form, " ".join(kept)))
+    return SKILL_TOKEN_RE.sub(form, " ".join(kept))
 
 
-def _plural(words):
-    return (*words[:-1], words[-1] + "s")
-
-
-def _swap_forms(rejected, decided):
-    """(old, new) token forms one swap may take: the decided term, or its last word alone (as a
-    `--lane` flag becomes `--area` for `focus area`), either side singular or plural, and the
-    rejected term dropped after the decided one (`concern lane` to `concern`)."""
-    news = [decided] + ([decided[-1:]] if len(decided) > 1 else [])
-    for old in (rejected, _plural(rejected)):
-        for new in news:
-            yield old, new
-            yield old, _plural(new)
-        yield (*decided, " ", *old), decided
-        yield (*decided, " ", *old), _plural(decided)
-
-
-def _is_swap_run(old_tokens, new_tokens, forms):
-    """The old tokens become the new ones by swaps alone, every other token identical; a term
-    matches case-insensitively, whitespace and punctuation byte for byte."""
-    if not old_tokens or not new_tokens:
-        return not old_tokens and not new_tokens
-    if old_tokens[0] == new_tokens[0] and _is_swap_run(
-        old_tokens[1:], new_tokens[1:], forms
-    ):
-        return True
-    for old_form, new_form in forms:
-        if (
-            tuple(t.lower() for t in old_tokens[: len(old_form)]) == old_form
-            and tuple(t.lower() for t in new_tokens[: len(new_form)]) == new_form
-            and _is_swap_run(
-                old_tokens[len(old_form) :], new_tokens[len(new_form) :], forms
-            )
-        ):
-            return True
-    return False
-
-
-def _differs_only_by_swaps(old_tokens, new_tokens, pairs):
-    """Each change the diff finds, widened by up to SWAP_CONTEXT identical tokens on each side
-    so a swap the diff split (`concern lane` to `concern`) is seen whole, is a run of swaps."""
-    forms = [
-        form for rejected, decided in pairs for form in _swap_forms(rejected, decided)
-    ]
-    matcher = difflib.SequenceMatcher(None, old_tokens, new_tokens, autojunk=False)
-    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
-        if tag == "equal":
-            continue
-        if not any(
-            _is_swap_run(
-                tuple(old_tokens[max(0, i1 - before) : i2 + after]),
-                tuple(new_tokens[max(0, j1 - before) : j2 + after]),
-                forms,
-            )
-            for before in range(min(i1, j1, SWAP_CONTEXT) + 1)
-            for after in range(SWAP_CONTEXT + 1)
-        ):
-            return False
-    return True
-
-
-def is_term_swap_only(old, new, pairs):
-    """True when the texts differ and are byte-identical once each decided-term swap is
-    replaced."""
-    return (
-        bool(pairs)
-        and old != new
-        and _differs_only_by_swaps(
-            SWAP_TOKEN_RE.findall(old), SWAP_TOKEN_RE.findall(new), pairs
-        )
-    )
-
-
-def is_routing_only_change(old, new, pairs, plugins=frozenset()):
-    """True when, with routing clauses, skill-token form and decided-term swaps removed, the two
-    texts are equal; `plugins` names the repository's plugins."""
-    return _differs_only_by_swaps(
-        _routing_free_tokens(old, plugins), _routing_free_tokens(new, plugins), pairs
-    )
+def is_routing_only_change(old, new, plugins=frozenset()):
+    """True when, with routing clauses and skill-token form removed, the two texts are equal;
+    `plugins` names the repository's plugins."""
+    return _routing_free_text(old, plugins) == _routing_free_text(new, plugins)
 
 
 def _shell_quote_after(line, quote):
@@ -521,33 +396,29 @@ def _comment_line_mask(lines, style):
     ]
 
 
-def _hunk_is_no_run(old_lines, new_lines, pairs, style, old_start=1):
+def _hunk_is_no_run(old_lines, new_lines, style, old_start=1):
     """The hunk only deletes whole comment lines, none inside a string block, and trailing
-    comments that leave the code before them byte for byte, and swaps decided terms in the
-    rest."""
-    if style is not None:
-        kind, inside, trailing = style
-        mask = _comment_line_mask(old_lines, kind)
-        kept = [
-            (line, trailing.get(number))
-            for number, (line, comment) in enumerate(
-                zip(old_lines, mask),  # noqa: B905  # Python 3.8 minimum
-                old_start,
-            )
-            if not comment or number in inside
-        ]
-        pairs_kept = list(zip(kept, new_lines, strict=False))
-        if (
-            len(kept) == len(new_lines)
-            and all(new in (line, code) for (line, code), new in pairs_kept)
-            and (
-                len(kept) < len(old_lines)
-                or any(new != line for (line, _), new in pairs_kept)
-            )
-        ):
-            return True
-        old_lines = [line for line, _ in kept]
-    return is_term_swap_only("\n".join(old_lines), "\n".join(new_lines), pairs)
+    comments that leave the code before them byte for byte."""
+    if style is None:
+        return False
+    kind, inside, trailing = style
+    mask = _comment_line_mask(old_lines, kind)
+    kept = [
+        (line, trailing.get(number))
+        for number, (line, comment) in enumerate(
+            zip(old_lines, mask),  # noqa: B905  # Python 3.8 minimum
+            old_start,
+        )
+        if not comment or number in inside
+    ]
+    return (
+        len(kept) == len(new_lines)
+        and all(new in kept[i] for i, new in enumerate(new_lines))
+        and (
+            len(kept) < len(old_lines)
+            or any(new != kept[i][0] for i, new in enumerate(new_lines))
+        )
+    )
 
 
 def _raw_hunks(diff_text):
@@ -557,10 +428,10 @@ def _raw_hunks(diff_text):
             return None
         header = HUNK_HEADER_RE.match(line)
         if header:
-            hunks.append((int(header.group(1)), [], []))
-        elif hunks and line.startswith("-") and not line.startswith("---"):
+            hunks.append((header, [], []))
+        elif hunks and line.startswith("-"):
             hunks[-1][1].append(line[1:])
-        elif hunks and line.startswith("+") and not line.startswith("+++"):
+        elif hunks and line.startswith("+"):
             hunks[-1][2].append(line[1:])
     return hunks
 

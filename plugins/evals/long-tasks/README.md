@@ -58,8 +58,13 @@ is refused. To measure an older version, copy an arm outside the repository and 
 second appends the Fable 5.2 guide's code-ownership sentence
 ([say who owns the code](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#say-who-owns-the-code))
 to the fixture's `AGENTS.md`, and `feature-multi-module`'s `dup_pairs_remaining` measures whether
-the seeded duplicate helper was consolidated. `arms/fable-medium-ownership-scoped.json` adds the
-line that keeps the grant from lifting stop, ask-first and hold rules, as the repositories carry it.
+the seeded duplicate helper was consolidated. In our runs of December 2026
+([#22324](https://github.com/melodic-software/claude-code-plugins/pull/22324))
+on Fable 5.2 at medium, <!-- literal-ban: allow model-version a dated measurement names its model -->
+the sentence consolidated it in 8 of 10 runs (with the scope line, 7 of 10), against 0 of 10 without
+it, with the pass rate unchanged and about one more unrequested change per run.
+`arms/fable-medium-ownership-scoped.json` adds that scope line, which keeps the grant from lifting
+stop, ask-first and hold rules, as the repositories carry it.
 
 `agents_md_append` adds text to the fixture's `AGENTS.md` before the scaffold commit;
 `append_system_prompt_file` (relative to the arm file) passes `--append-system-prompt-file`.
@@ -146,6 +151,8 @@ One `results.jsonl` row per (task, rep), status `ok`, `capped` (the run hit `max
 | `tool_calls`, `lead_tool_calls`, `subagents_started`, `subagents`, `subagent_tokens` | `tool_use` blocks; `task_started` with `task_type: local_agent`; `task_notification` usage |
 | `lead_waits_fg`, `lead_waits_bg`, `lead_wait_count`, `lead_wait_ms`, `lead_wait_share`, `lead_turns`, `lead_waits_open` | the wait definition below |
 | `plan_utilization_before`, `plan_utilization_after`, `usage_text` | the first and last `rate_limit_event` per window (`rate_limit_info.unifiedWindows.<window>.utilization` on the CLI) and the `/usage` resume; advisory, since other sessions share the plan |
+| `rate_limit_statuses` | every status a `rate_limit_event` reported |
+| `exit_code` | the `claude` process |
 | `loaded` | the init message's plugins, skills, agents, MCP servers and tools, plus the instruction files the hook recorded |
 | `events_seen` | every stream message kind the run emitted |
 | `meta` | session id, start time, run directory, arm file |

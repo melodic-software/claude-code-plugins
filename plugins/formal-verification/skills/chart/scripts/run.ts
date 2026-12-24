@@ -274,7 +274,7 @@ export async function check(
   const checks = readChecks({ configFile, config: cfg });
   const folder = path.dirname(path.resolve(specFile));
   const jar = path.resolve(tlc.jar);
-  const java = tlc.java.includes("/") ? path.resolve(tlc.java) : tlc.java;
+  const java = /[\\/]/.test(tlc.java) ? path.resolve(tlc.java) : tlc.java;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-"));
   const opened: Held[] = [];
   try {
