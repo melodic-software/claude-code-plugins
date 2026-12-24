@@ -44,6 +44,32 @@ tokenfile() {
   printf '%s' "$f"
 }
 
+expect_clean() {
+  local label="$1" tokens="$2" f out
+  f="$(tmpfile "$3")"
+  if out="$(scan_with "$tokens" "$f" 2>&1)"; then
+    ok "$label"
+  else
+    fail "$label: expected no hit, got: $out"
+  fi
+  rm -f "$f"
+}
+
+expect_flagged_at() {
+  local label="$1" tokens="$2" line="$4" clean_line="${5:-}" f out rc
+  f="$(tmpfile "$3")"
+  out="$(scan_with "$tokens" "$f" 2>&1)"
+  rc=$?
+  if [[ "$rc" -ne 1 || "$out" != *"COUPLING: ${f}:${line}:"* ]]; then
+    fail "$label: expected exit 1 with line $line flagged, got exit $rc: $out"
+  elif [[ -n "$clean_line" && "$out" == *":${clean_line}:"* ]]; then
+    fail "$label: expected line $clean_line clean, got: $out"
+  else
+    ok "$label"
+  fi
+  rm -f "$f"
+}
+
 assert_staged() {
   local label="$1" pattern="$2"
   if grep -qxF -- "# $pattern" "$REAL_TOKENS"; then
@@ -62,51 +88,15 @@ assert_active() {
   fi
 }
 
-f="$(tmpfile 'Base the diff on origin/main for the review.')"
-if out="$(scan_paths "$f" 2>&1)"; then
-  fail "bare origin/main should fail, got success: $out"
-elif grep -q "COUPLING: ${f}:1:" <<<"$out"; then
-  ok "bare origin/main fails with file:line"
-else
-  fail "expected COUPLING with file:line, got: $out"
-fi
-rm -f "$f"
+expect_flagged_at "bare origin/main fails with file:line" "$TEST_TOKENS" 'Base the diff on origin/main for the review.' 1
 
-f="$(tmpfile 'git checkout -b feature origin/master')"
-if scan_paths "$f" >/dev/null 2>&1; then
-  fail "bare origin/master should fail"
-else
-  ok "bare origin/master fails"
-fi
-rm -f "$f"
+expect_flagged_at "bare origin/master fails" "$TEST_TOKENS" 'git checkout -b feature origin/master' 1
 
-f="$(tmpfile 'git merge-base origin/HEAD HEAD (falling back to origin/main, then HEAD)')"
-if scan_paths "$f" >/dev/null 2>&1; then
-  ok "detection-first ladder passes (guarded)"
-else
-  fail "detection-ladder use should pass"
-fi
-rm -f "$f"
+expect_clean "detection-first ladder passes (guarded)" "$TEST_TOKENS" 'git merge-base origin/HEAD HEAD (falling back to origin/main, then HEAD)'
 
-f="$(tmpfile 'If using a rebase workflow, diff origin/main first.')"
-if out="$(scan_paths "$f" 2>&1)"; then
-  fail "generic 'if using' prose must not guard a bare branch default: $out"
-elif grep -q "COUPLING: ${f}:1:" <<<"$out"; then
-  ok "generic optional-dependency prose does not guard the active branch token"
-else
-  fail "expected line 1 flagged for bare origin/main under 'if using' prose, got: $out"
-fi
-rm -f "$f"
+expect_flagged_at "generic optional-dependency prose does not guard the active branch token" "$TEST_TOKENS" 'If using a rebase workflow, diff origin/main first.' 1
 
-f="$(tmpfile 'As a fallback for a network timeout, run git diff origin/main.')"
-if out="$(scan_paths "$f" 2>&1)"; then
-  fail "standalone 'fallback' prose must not guard a bare branch default: $out"
-elif grep -q "COUPLING: ${f}:1:" <<<"$out"; then
-  ok "standalone 'fallback' prose does not guard the active branch token"
-else
-  fail "expected line 1 flagged for bare origin/main under 'fallback' prose, got: $out"
-fi
-rm -f "$f"
+expect_flagged_at "standalone 'fallback' prose does not guard the active branch token" "$TEST_TOKENS" 'As a fallback for a network timeout, run git diff origin/main.' 1
 
 BAD_TOKENS="$(mktemp)"
 printf 'origin/(main\n' >"$BAD_TOKENS"
@@ -145,118 +135,42 @@ else
 fi
 rm -rf "$scan_tmp" "$f"
 
-f="$(tmpfile 'reset --hard origin/main <!-- portability-ok: fixture asserts the hardcode on purpose -->')"
-if scan_paths "$f" >/dev/null 2>&1; then
-  ok "same-line portability-ok passes"
-else
-  fail "same-line portability-ok should pass"
-fi
-rm -f "$f"
+expect_clean "same-line portability-ok passes" "$TEST_TOKENS" 'reset --hard origin/main <!-- portability-ok: fixture asserts the hardcode on purpose -->'
 
-f="$(tmpfile 'reset --hard origin/main <!-- portability-ok: -->')"
-if out="$(scan_paths "$f" 2>&1)"; then
-  fail "empty portability-ok should not exempt the hit, got success: $out"
-elif grep -q "COUPLING:" <<<"$out"; then
-  ok "empty portability-ok does not exempt"
-else
-  fail "expected COUPLING for empty portability-ok, got: $out"
-fi
-rm -f "$f"
+expect_flagged_at "empty portability-ok does not exempt" "$TEST_TOKENS" 'reset --hard origin/main <!-- portability-ok: -->' 1
 
-f="$(tmpfile '<!-- portability-ok: this reference is intentionally pinned -->
-The base branch is origin/main here.')"
-if scan_paths "$f" >/dev/null 2>&1; then
-  ok "comment-block-above portability-ok passes"
-else
-  fail "comment-block-above portability-ok should pass"
-fi
-rm -f "$f"
+expect_clean "comment-block-above portability-ok passes" "$TEST_TOKENS" '<!-- portability-ok: this reference is intentionally pinned -->
+The base branch is origin/main here.'
 
-f="$(tmpfile '<!-- portability-ok: covers only the next line -->
+expect_flagged_at "annotation covers line 2 only and does not leak past intervening code" "$TEST_TOKENS" '<!-- portability-ok: covers only the next line -->
 diff against origin/main here
 now a plain line
-diff against origin/main again')"
-if out="$(scan_paths "$f" 2>&1)"; then
-  fail "annotation should not sanction a later hit, got success: $out"
-elif grep -q ":4:" <<<"$out" && ! grep -q ":2:" <<<"$out"; then
-  ok "annotation covers line 2 only and does not leak past intervening code"
-else
-  fail "expected line 4 flagged and line 2 clean, got: $out"
-fi
-rm -f "$f"
+diff against origin/main again' 4 2
 
-f="$(tmpfile '<!-- portability-ok: covers only line 2 -->
+expect_flagged_at "content line with inline HTML comment does not extend pending_annot to the next line" "$TEST_TOKENS" '<!-- portability-ok: covers only line 2 -->
 diff against origin/main here <!-- unrelated inline note, not an annotation -->
-diff against origin/main again, unannotated')"
-if out="$(scan_paths "$f" 2>&1)"; then
-  fail "content line with inline HTML comment must not carry annotation to line 3, got success: $out"
-elif grep -q ":3:" <<<"$out" && ! grep -q ":2:" <<<"$out"; then
-  ok "content line with inline HTML comment does not extend pending_annot to the next line"
-else
-  fail "expected line 3 flagged and line 2 excused (annotated above), got: $out"
-fi
-rm -f "$f"
+diff against origin/main again, unannotated' 3 2
 
 for prefix in '- ' '> ' '* ' '+ ' '1. ' '2) ' '> - '; do
-  f="$(tmpfile "${prefix}<!-- portability-ok: container-nested annotation -->
-The base branch is origin/main here.")"
-  if scan_paths "$f" >/dev/null 2>&1; then
-    ok "container-nested annotation comment (\`${prefix}<!--\`) carries to the next line"
-  else
-    fail "container-nested annotation comment (\`${prefix}<!--\`) should exempt the next line"
-  fi
-  rm -f "$f"
+  expect_clean "container-nested annotation comment (\`${prefix}<!--\`) carries to the next line" "$TEST_TOKENS" "${prefix}<!-- portability-ok: container-nested annotation -->
+The base branch is origin/main here."
 done
 
-f="$(tmpfile '<!-- portability-ok: covers only line 2 -->
+expect_flagged_at "list-item content line with inline HTML comment does not extend pending_annot" "$TEST_TOKENS" '<!-- portability-ok: covers only line 2 -->
 - diff against origin/main here <!-- inline note, not an annotation -->
-- diff against origin/main again, unannotated')"
-if out="$(scan_paths "$f" 2>&1)"; then
-  fail "list-item content line with inline comment must not carry annotation to line 3, got success: $out"
-elif grep -q ":3:" <<<"$out" && ! grep -q ":2:" <<<"$out"; then
-  ok "list-item content line with inline HTML comment does not extend pending_annot"
-else
-  fail "expected line 3 flagged and line 2 excused (annotated above), got: $out"
-fi
-rm -f "$f"
+- diff against origin/main again, unannotated' 3 2
 
-f="$(tmpfile '> <!-- portability-scope: forge=github — inherent, declared boundary -->
-This skill diffs origin/main and pushes with origin/master.')"
-if scan_paths "$f" >/dev/null 2>&1; then
-  ok "blockquote-nested portability-scope declaration exempts the file"
-else
-  fail "blockquote-nested portability-scope declaration should exempt the file"
-fi
-rm -f "$f"
+expect_clean "blockquote-nested portability-scope declaration exempts the file" "$TEST_TOKENS" '> <!-- portability-scope: forge=github — inherent, declared boundary -->
+This skill diffs origin/main and pushes with origin/master.'
 
-f="$(tmpfile '<!-- portability-scope: forge=github — inherent, declared boundary -->
-This skill diffs origin/main and pushes with origin/master.')"
-if scan_paths "$f" >/dev/null 2>&1; then
-  ok "whole-file portability-scope passes"
-else
-  fail "whole-file portability-scope should pass"
-fi
-rm -f "$f"
+expect_clean "whole-file portability-scope passes" "$TEST_TOKENS" '<!-- portability-scope: forge=github — inherent, declared boundary -->
+This skill diffs origin/main and pushes with origin/master.'
 
-f="$(tmpfile 'This gate supports a whole-file portability-scope: <reason> declaration.
-Base the diff on origin/main for the review.')"
-if out="$(scan_paths "$f" 2>&1)"; then
-  fail "prose merely mentioning portability-scope: should not exempt the file, got success: $out"
-elif grep -q "COUPLING: ${f}:2:" <<<"$out"; then
-  ok "prose mentioning portability-scope: (not a genuine declaration) does not exempt the file"
-else
-  fail "expected line 2 flagged (not exempted), got: $out"
-fi
-rm -f "$f"
+expect_flagged_at "prose mentioning portability-scope: (not a genuine declaration) does not exempt the file" "$TEST_TOKENS" 'This gate supports a whole-file portability-scope: <reason> declaration.
+Base the diff on origin/main for the review.' 2
 
-f="$(tmpfile '# portability-scope: shell-script skill file, hash-comment style
-Base the diff on origin/main for the review.')"
-if scan_paths "$f" >/dev/null 2>&1; then
-  ok "a genuine #-comment portability-scope declaration also exempts the file"
-else
-  fail "a genuine #-comment portability-scope declaration should exempt the file"
-fi
-rm -f "$f"
+expect_clean "a genuine #-comment portability-scope declaration also exempts the file" "$TEST_TOKENS" '# portability-scope: shell-script skill file, hash-comment style
+Base the diff on origin/main for the review.'
 
 fixture_tree::build fx --sut "$SCRIPT"
 printf 'diff against origin/main\n' >"$fx/FOO=bar.md"
@@ -288,13 +202,7 @@ else
 fi
 rm -rf "$fx"
 
-f="$(tmpfile 'This agnostic skill mentions raw.githubusercontent.com.')"
-if scan_with "$REAL_TOKENS" "$f" >/dev/null 2>&1; then
-  ok "staged tokens (raw.githubusercontent) remain inactive in the shipped list"
-else
-  fail "shipped list should keep staged forge URL tokens inactive"
-fi
-rm -f "$f"
+expect_clean "staged tokens (raw.githubusercontent) remain inactive in the shipped list" "$REAL_TOKENS" 'This agnostic skill mentions raw.githubusercontent.com.'
 
 f="$(tmpfile 'Build the project with dotnet build before continuing.')"
 if out="$(scan_with "$REAL_TOKENS" "$f" 2>&1)"; then
@@ -310,83 +218,25 @@ REMOTE_TOKEN='git([[:space:]]+-[^[:space:]]+([[:space:]]+[^[:space:]-][^[:space:
 assert_staged 'remote-name' "$REMOTE_TOKEN"
 rt="$(tokenfile "$REMOTE_TOKEN")"
 
-f="$(tmpfile 'Publish the branch with `git push origin HEAD` when the work is ready.')"
-if out="$(scan_with "$rt" "$f" 2>&1)"; then
-  fail "a bare 'git push origin' should fail, got success: $out"
-elif grep -q "COUPLING: ${f}:1:" <<<"$out"; then
-  ok "remote class: a bare origin remote argument fails with file:line"
-else
-  fail "expected line 1 flagged for a bare origin remote argument, got: $out"
-fi
-rm -f "$f"
+expect_flagged_at "remote class: a bare origin remote argument fails with file:line" "$rt" 'Publish the branch with `git push origin HEAD` when the work is ready.' 1
 
-f="$(tmpfile 'Fetch the base with `git fetch origin "$DEFAULT_BRANCH"` before merging.')"
-if scan_with "$rt" "$f" >/dev/null 2>&1; then
-  fail "a bare origin remote argument must flag even when the BRANCH is resolved"
-else
-  ok "remote class: resolving the branch does not excuse a hardcoded remote name"
-fi
-rm -f "$f"
+expect_flagged_at "remote class: resolving the branch does not excuse a hardcoded remote name" "$rt" 'Fetch the base with `git fetch origin "$DEFAULT_BRANCH"` before merging.' 1
 
-f="$(tmpfile 'Re-fetch the base ref (`git -C <worktree> fetch origin <base>`) before merging.')"
-if out="$(scan_with "$rt" "$f" 2>&1)"; then
-  fail "a global option before the subcommand must not hide the hardcoded remote: $out"
-elif grep -q "COUPLING: ${f}:1:" <<<"$out"; then
-  ok "remote class: a global option before the subcommand still flags the remote"
-else
-  fail "expected line 1 flagged for 'git -C <path> fetch origin', got: $out"
-fi
-rm -f "$f"
+expect_flagged_at "remote class: a global option before the subcommand still flags the remote" "$rt" 'Re-fetch the base ref (`git -C <worktree> fetch origin <base>`) before merging.' 1
 
-f="$(tmpfile 'Run `git -c core.hooksPath=/dev/null --git-dir=/w/.git push origin HEAD` in the sandbox.')"
-if scan_with "$rt" "$f" >/dev/null 2>&1; then
-  fail "a run of global options must not hide the hardcoded remote"
-else
-  ok "remote class: a run of value-taking global options still flags the remote"
-fi
-rm -f "$f"
+expect_flagged_at "remote class: a run of value-taking global options still flags the remote" "$rt" 'Run `git -c core.hooksPath=/dev/null --git-dir=/w/.git push origin HEAD` in the sandbox.' 1
 
-f="$(tmpfile 'Run `git -C "$WT" status`, then push to the origin remote you resolved.')"
-if scan_with "$rt" "$f" >/dev/null 2>&1; then
-  ok "remote class: global options on a non-remote subcommand are not false-positives"
-else
-  fail "a global option on an unrelated subcommand must not flag on nearby prose"
-fi
-rm -f "$f"
+expect_clean "remote class: global options on a non-remote subcommand are not false-positives" "$rt" 'Run `git -C "$WT" status`, then push to the origin remote you resolved.'
 
-f="$(tmpfile 'REMOTE="$(bash scripts/resolve-remote.sh --push)"; git push "$REMOTE" HEAD
-Re-fetch with `git -C "$WT" fetch "$REMOTE" "$BASE"` before merging.')"
-if scan_with "$rt" "$f" >/dev/null 2>&1; then
-  ok "remote class: a resolved remote variable is not flagged"
-else
-  fail "a resolved remote variable must pass — it is the pattern this class asks for"
-fi
-rm -f "$f"
+expect_clean "remote class: a resolved remote variable is not flagged" "$rt" 'REMOTE="$(bash scripts/resolve-remote.sh --push)"; git push "$REMOTE" HEAD
+Re-fetch with `git -C "$WT" fetch "$REMOTE" "$BASE"` before merging.'
 
-f="$(tmpfile 'The lane requires cross-origin reads to succeed.
-Each finding records its origin, and the origin of a default is what this gate tests.')"
-if scan_with "$rt" "$f" >/dev/null 2>&1; then
-  ok "remote class: prose uses of the word origin are not flagged"
-else
-  fail "the word origin in prose must not flag — only the remote-argument position"
-fi
-rm -f "$f"
+expect_clean "remote class: prose uses of the word origin are not flagged" "$rt" 'The lane requires cross-origin reads to succeed.
+Each finding records its origin, and the origin of a default is what this gate tests.'
 
-f="$(tmpfile 'Resolve the default via `git ls-remote --symref origin HEAD`.')"
-if scan_with "$rt" "$f" >/dev/null 2>&1; then
-  fail "a branch-detection ladder still hardcodes its remote name and must flag"
-else
-  ok "remote class: a branch-detection ladder still flags on its hardcoded remote"
-fi
-rm -f "$f"
+expect_flagged_at "remote class: a branch-detection ladder still flags on its hardcoded remote" "$rt" 'Resolve the default via `git ls-remote --symref origin HEAD`.' 1
 
-f="$(tmpfile 'Run `git fetch origin` here. <!-- portability-ok: this lane documents a single-remote reset -->')"
-if scan_with "$rt" "$f" >/dev/null 2>&1; then
-  ok "remote class: a per-site portability-ok escape is honored"
-else
-  fail "the remote class must honor a per-site portability-ok escape"
-fi
-rm -f "$f"
+expect_clean "remote class: a per-site portability-ok escape is honored" "$rt" 'Run `git fetch origin` here. <!-- portability-ok: this lane documents a single-remote reset -->'
 
 rm -f "$rt"
 
@@ -394,31 +244,11 @@ GRAMMAR_TOKEN='`(feat|fix|refactor|chore|docs|test|build|perf|style)/`[^`]*`(fea
 assert_staged 'branch-grammar' "$GRAMMAR_TOKEN"
 gt="$(tokenfile "$GRAMMAR_TOKEN")"
 
-f="$(tmpfile 'Derive the type from the change: `feat/`, `fix/`, `refactor/`, `chore/`.')"
-if out="$(scan_with "$gt" "$f" 2>&1)"; then
-  fail "a shipped Conventional-Commits type list should fail, got success: $out"
-elif grep -q "COUPLING: ${f}:1:" <<<"$out"; then
-  ok "branch-grammar class: a shipped type enumeration fails with file:line"
-else
-  fail "expected line 1 flagged for a shipped type enumeration, got: $out"
-fi
-rm -f "$f"
+expect_flagged_at "branch-grammar class: a shipped type enumeration fails with file:line" "$gt" 'Derive the type from the change: `feat/`, `fix/`, `refactor/`, `chore/`.' 1
 
-f="$(tmpfile "Read the branch convention from the project's CLAUDE.md or rules index; do not assume one.")"
-if scan_with "$gt" "$f" >/dev/null 2>&1; then
-  ok "branch-grammar class: deferring to the consumer's convention is not flagged"
-else
-  fail "reading the consumer's convention must pass — it is this class's fix direction"
-fi
-rm -f "$f"
+expect_clean "branch-grammar class: deferring to the consumer's convention is not flagged" "$gt" "Read the branch convention from the project's CLAUDE.md or rules index; do not assume one."
 
-f="$(tmpfile 'Screenshots land under `build/shots/` and the contract under `docs/conventions/`.')"
-if scan_with "$gt" "$f" >/dev/null 2>&1; then
-  ok "branch-grammar class: ordinary prose paths are not false-positives"
-else
-  fail "a prose path like build/shots must not be read as a branch-type grammar"
-fi
-rm -f "$f"
+expect_clean "branch-grammar class: ordinary prose paths are not false-positives" "$gt" 'Screenshots land under `build/shots/` and the contract under `docs/conventions/`.'
 
 rm -f "$gt"
 
@@ -426,23 +256,9 @@ SHAPE_TOKEN='<type>/<'
 assert_staged 'branch-shape' "$SHAPE_TOKEN"
 st="$(tokenfile "$SHAPE_TOKEN")"
 
-f="$(tmpfile 'Suggest `git checkout -b <type>/<topic-slug>` derived from the plan.')"
-if out="$(scan_with "$st" "$f" 2>&1)"; then
-  fail "a shipped <type>/<slug> branch shape should fail, got success: $out"
-elif grep -q "COUPLING: ${f}:1:" <<<"$out"; then
-  ok "branch-shape class: a shipped <type>/<slug> placeholder fails with file:line"
-else
-  fail "expected line 1 flagged for a shipped branch shape, got: $out"
-fi
-rm -f "$f"
+expect_flagged_at "branch-shape class: a shipped <type>/<slug> placeholder fails with file:line" "$st" 'Suggest `git checkout -b <type>/<topic-slug>` derived from the plan.' 1
 
-f="$(tmpfile "Propose a name following the project's own branch-naming convention.")"
-if scan_with "$st" "$f" >/dev/null 2>&1; then
-  ok "branch-shape class: a convention-deferring suggestion is not flagged"
-else
-  fail "a convention-deferring suggestion must pass"
-fi
-rm -f "$f"
+expect_clean "branch-shape class: a convention-deferring suggestion is not flagged" "$st" "Propose a name following the project's own branch-naming convention."
 
 rm -f "$st"
 
@@ -450,58 +266,22 @@ FORGE_TOKEN='raw\.githubusercontent\.com'
 assert_staged 'forge-URL' "$FORGE_TOKEN"
 ft="$(tokenfile "$FORGE_TOKEN")"
 
-f="$(tmpfile 'Apply the contract at <https://raw.githubusercontent.com/acme/plugins/main/docs/README.md> as written.')"
-if out="$(scan_with "$ft" "$f" 2>&1)"; then
-  fail "a runtime raw.githubusercontent fetch should fail, got success: $out"
-elif grep -q "COUPLING: ${f}:1:" <<<"$out"; then
-  ok "forge class: a hardcoded raw content URL fails with file:line"
-else
-  fail "expected line 1 flagged for a hardcoded raw content URL, got: $out"
-fi
-rm -f "$f"
+expect_flagged_at "forge class: a hardcoded raw content URL fails with file:line" "$ft" 'Apply the contract at <https://raw.githubusercontent.com/acme/plugins/main/docs/README.md> as written.' 1
 
-f="$(tmpfile 'Read the bundled contract at `${CLAUDE_PLUGIN_ROOT}/reference/contract.md`.')"
-if scan_with "$ft" "$f" >/dev/null 2>&1; then
-  ok "forge class: a bundled CLAUDE_PLUGIN_ROOT reference is not flagged"
-else
-  fail "a bundled reference must pass — it is this class's fix direction"
-fi
-rm -f "$f"
+expect_clean "forge class: a bundled CLAUDE_PLUGIN_ROOT reference is not flagged" "$ft" 'Read the bundled contract at `${CLAUDE_PLUGIN_ROOT}/reference/contract.md`.'
 
 rm -f "$ft"
 
 rt="$(tokenfile "$REMOTE_TOKEN")"
 
-declared="$(tmpfile '<!-- portability-scope: forge=github — this skill wraps gh and is inherently GitHub-locked -->
-Fetch with `git fetch origin` and publish with `git push origin HEAD`.')"
-undeclared="$(tmpfile 'Fetch with `git fetch origin` and publish with `git push origin HEAD`.')"
+expect_clean "declared-scope: a portability-scope file is exempt from a Stage 2 class" "$rt" '<!-- portability-scope: forge=github — this skill wraps gh and is inherently GitHub-locked -->
+Fetch with `git fetch origin` and publish with `git push origin HEAD`.'
 
-if scan_with "$rt" "$declared" >/dev/null 2>&1; then
-  ok "declared-scope: a portability-scope file is exempt from a Stage 2 class"
-else
-  fail "a portability-scope declaration must exempt the whole file for every active class"
-fi
+expect_flagged_at "declared-scope: the otherwise identical undeclared file is still flagged" "$rt" 'Fetch with `git fetch origin` and publish with `git push origin HEAD`.' 1
 
-if out="$(scan_with "$rt" "$undeclared" 2>&1)"; then
-  fail "the undeclared twin of a scope-declared file must still flag, got success: $out"
-elif grep -q "COUPLING: ${undeclared}:1:" <<<"$out"; then
-  ok "declared-scope: the otherwise identical undeclared file is still flagged"
-else
-  fail "expected the undeclared twin flagged on line 1, got: $out"
-fi
-rm -f "$declared" "$undeclared"
-
-f="$(tmpfile 'Run `git fetch origin` here. <!-- portability-ok: single-remote reset lane -->
+expect_flagged_at "declared-scope: a per-site portability-ok covers its site only, not the file" "$rt" 'Run `git fetch origin` here. <!-- portability-ok: single-remote reset lane -->
 Then review the result.
-Finally run `git push origin HEAD` with no annotation at all.')"
-if out="$(scan_with "$rt" "$f" 2>&1)"; then
-  fail "a per-site portability-ok must not exempt the whole file, got success: $out"
-elif grep -q ":3:" <<<"$out" && ! grep -q ":1:" <<<"$out"; then
-  ok "declared-scope: a per-site portability-ok covers its site only, not the file"
-else
-  fail "expected line 3 flagged and line 1 excused, got: $out"
-fi
-rm -f "$f"
+Finally run `git push origin HEAD` with no annotation at all.' 3 1
 
 rm -f "$rt"
 
@@ -644,104 +424,30 @@ rm -rf "$fx"
 
 et="$(tokenfile $'# token-class: ecosystem\n[Dd]otnet')"
 
-f="$(tmpfile 'Build the project with `dotnet build` before running the tests.')"
-if out="$(scan_with "$et" "$f" 2>&1)"; then
-  fail "a bare 'dotnet build' should fail in an agnostic skill, got success: $out"
-elif grep -q "COUPLING: ${f}:1:" <<<"$out"; then
-  ok "ecosystem class: a bare stack default fails with file:line"
-else
-  fail "expected line 1 flagged for a bare stack default, got: $out"
-fi
-rm -f "$f"
+expect_flagged_at "ecosystem class: a bare stack default fails with file:line" "$et" 'Build the project with `dotnet build` before running the tests.' 1
 
-f="$(tmpfile 'Run `${user_config.build_command}` — never assume dotnet build.')"
-if scan_with "$et" "$f" >/dev/null 2>&1; then
-  ok "ecosystem class: a userConfig seam read on the line is honored"
-else
-  fail "a '\${user_config.*}' seam read must excuse the ecosystem class"
-fi
-rm -f "$f"
+expect_clean "ecosystem class: a userConfig seam read on the line is honored" "$et" 'Run `${user_config.build_command}` — never assume dotnet build.'
 
-f="$(tmpfile 'This skill has a userConfig seam, so run dotnet build here.')"
-if scan_with "$et" "$f" >/dev/null 2>&1; then
-  fail "prose mentioning userConfig must NOT guard a bare stack default"
-else
-  ok "ecosystem class: prose about a seam does not stand in for a seam read"
-fi
-rm -f "$f"
+expect_flagged_at "ecosystem class: prose about a seam does not stand in for a seam read" "$et" 'This skill has a userConfig seam, so run dotnet build here.' 1
 
-f="$(tmpfile 'Run `<build-command>` — e.g. `dotnet build`, `npm run build`, `cargo build`.')"
-if scan_with "$et" "$f" >/dev/null 2>&1; then
-  ok "ecosystem class: a placeholder with an explicit illustration lead is honored"
-else
-  fail "a '<placeholder> ... e.g. <stack>' illustration must be honored"
-fi
-rm -f "$f"
+expect_clean "ecosystem class: a placeholder with an explicit illustration lead is honored" "$et" 'Run `<build-command>` — e.g. `dotnet build`, `npm run build`, `cargo build`.'
 
-f="$(tmpfile 'Run `<build-command>` — for example `dotnet build` or `npm run build`.')"
-if scan_with "$et" "$f" >/dev/null 2>&1; then
-  ok "ecosystem class: 'for example' is accepted as an illustration lead"
-else
-  fail "'for example' must be accepted as an illustration lead"
-fi
-rm -f "$f"
+expect_clean "ecosystem class: 'for example' is accepted as an illustration lead" "$et" 'Run `<build-command>` — for example `dotnet build` or `npm run build`.'
 
-f="$(tmpfile 'Run `<build-command>`, such as `dotnet build` or `cargo build`.')"
-if scan_with "$et" "$f" >/dev/null 2>&1; then
-  ok "ecosystem class: 'such as' is accepted as an illustration lead"
-else
-  fail "'such as' must be accepted as an illustration lead"
-fi
-rm -f "$f"
+expect_clean "ecosystem class: 'such as' is accepted as an illustration lead" "$et" 'Run `<build-command>`, such as `dotnet build` or `cargo build`.'
 
-f="$(tmpfile 'Run dotnet build from <repo-root> before continuing.')"
-if scan_with "$et" "$f" >/dev/null 2>&1; then
-  fail "a placeholder alone must NOT guard a shipped stack default"
-else
-  ok "ecosystem class: a placeholder without an illustration lead still flags"
-fi
-rm -f "$f"
+expect_flagged_at "ecosystem class: a placeholder without an illustration lead still flags" "$et" 'Run dotnet build from <repo-root> before continuing.' 1
 
-f="$(tmpfile 'Build the project, e.g. run dotnet build at the repository root.')"
-if scan_with "$et" "$f" >/dev/null 2>&1; then
-  fail "an 'e.g.' hedge alone must NOT guard a shipped stack default"
-else
-  ok "ecosystem class: an illustration lead without a placeholder still flags"
-fi
-rm -f "$f"
+expect_flagged_at "ecosystem class: an illustration lead without a placeholder still flags" "$et" 'Build the project, e.g. run dotnet build at the repository root.' 1
 
-f="$(tmpfile 'Run `dotnet build`. <!-- portability-ok: this plugin ships a .NET analyzer -->')"
-if scan_with "$et" "$f" >/dev/null 2>&1; then
-  ok "ecosystem class: a per-site portability-ok escape is honored"
-else
-  fail "the ecosystem class must honor a per-site portability-ok escape"
-fi
-rm -f "$f"
+expect_clean "ecosystem class: a per-site portability-ok escape is honored" "$et" 'Run `dotnet build`. <!-- portability-ok: this plugin ships a .NET analyzer -->'
 
-f="$(tmpfile '<!-- portability-scope: this skill targets .NET solutions only -->
-Run `dotnet build` to restore and compile.')"
-if scan_with "$et" "$f" >/dev/null 2>&1; then
-  ok "ecosystem class: a whole-file portability-scope declaration is honored"
-else
-  fail "the ecosystem class must honor a whole-file portability-scope declaration"
-fi
-rm -f "$f"
+expect_clean "ecosystem class: a whole-file portability-scope declaration is honored" "$et" '<!-- portability-scope: this skill targets .NET solutions only -->
+Run `dotnet build` to restore and compile.'
 
-f="$(tmpfile 'Resolve the base with `git symbolic-ref refs/remotes/origin/HEAD`, then run dotnet build.')"
-if scan_with "$et" "$f" >/dev/null 2>&1; then
-  fail "branch-resolution evidence must NOT excuse an ecosystem hardcode"
-else
-  ok "ecosystem class: branch-detection evidence does not excuse a stack default"
-fi
-rm -f "$f"
+expect_flagged_at "ecosystem class: branch-detection evidence does not excuse a stack default" "$et" 'Resolve the base with `git symbolic-ref refs/remotes/origin/HEAD`, then run dotnet build.' 1
 
-f="$(tmpfile 'Read `${user_config.build_command}`, then diff against origin/main.')"
-if scan_paths "$f" >/dev/null 2>&1; then
-  fail "a userConfig seam read must NOT excuse a bare branch default"
-else
-  ok "branch class: an ecosystem seam read does not excuse a branch default"
-fi
-rm -f "$f"
+expect_flagged_at "branch class: an ecosystem seam read does not excuse a branch default" "$TEST_TOKENS" 'Read `${user_config.build_command}`, then diff against origin/main.' 1
 
 rm -f "$et"
 
@@ -783,56 +489,18 @@ for ((i = 0; i < ${#ACTIVE_ECOSYSTEM_COVERAGE[@]}; i += 2)); do
   rm -f "$tf" "$control" "$guarded"
 done
 
-f="$(tmpfile 'Place the handler in the Application layer per Clean Architecture.')"
-if out="$(scan_with "$REAL_TOKENS" "$f" 2>&1)"; then
-  fail "Clean Architecture vocabulary should be enforced by the shipped list: $out"
-elif grep -q "COUPLING: ${f}:1:" <<<"$out"; then
-  ok "Clean-Architecture vocabulary is ACTIVE in the shipped token list"
-else
-  fail "expected line 1 flagged for Clean-Architecture vocabulary, got: $out"
-fi
-rm -f "$f"
+expect_flagged_at "Clean-Architecture vocabulary is ACTIVE in the shipped token list" "$REAL_TOKENS" 'Place the handler in the Application layer per Clean Architecture.' 1
 
-f="$(tmpfile '<!-- portability-scope: this skill teaches Clean Architecture itself -->
-Place the handler in the Application layer per Clean Architecture.')"
-if scan_with "$REAL_TOKENS" "$f" >/dev/null 2>&1; then
-  ok "Clean-Architecture vocabulary is excused by a declared narrower scope"
-else
-  fail "an active Clean-Architecture token must honor portability-scope"
-fi
-rm -f "$f"
+expect_clean "Clean-Architecture vocabulary is excused by a declared narrower scope" "$REAL_TOKENS" '<!-- portability-scope: this skill teaches Clean Architecture itself -->
+Place the handler in the Application layer per Clean Architecture.'
 
-f="$(tmpfile 'Organize by `<architecture-style>` — e.g. Clean Architecture, vertical slices.')"
-if scan_with "$REAL_TOKENS" "$f" >/dev/null 2>&1; then
-  ok "Clean-Architecture vocabulary is excused by placeholder-plus-illustration"
-else
-  fail "the architecture token must honor the placeholder-plus-illustration shape"
-fi
-rm -f "$f"
+expect_clean "Clean-Architecture vocabulary is excused by placeholder-plus-illustration" "$REAL_TOKENS" 'Organize by `<architecture-style>` — e.g. Clean Architecture, vertical slices.'
 
-f="$(tmpfile 'Read `${user_config.test_command}`, then place handlers per Clean Architecture.')"
-if scan_with "$REAL_TOKENS" "$f" >/dev/null 2>&1; then
-  fail "an unrelated userConfig read must NOT excuse a hardcoded architecture"
-else
-  ok "architecture token: an unrelated userConfig read does not excuse it"
-fi
-rm -f "$f"
+expect_flagged_at "architecture token: an unrelated userConfig read does not excuse it" "$REAL_TOKENS" 'Read `${user_config.test_command}`, then place handlers per Clean Architecture.' 1
 
-f="$(tmpfile 'Move the tarball to the Clean Archive directory before pruning.')"
-if scan_with "$REAL_TOKENS" "$f" >/dev/null 2>&1; then
-  ok "architecture token: 'Clean Archive' is not a Clean-Architecture hit"
-else
-  fail "'Clean Archive directory' must not flag — the optional suffix stopped short"
-fi
-rm -f "$f"
+expect_clean "architecture token: 'Clean Archive' is not a Clean-Architecture hit" "$REAL_TOKENS" 'Move the tarball to the Clean Archive directory before pruning.'
 
-f="$(tmpfile 'The reviewer called the result UnClean Architecture, half-migrated.')"
-if scan_with "$REAL_TOKENS" "$f" >/dev/null 2>&1; then
-  ok "architecture token: a match cannot begin inside a preceding word"
-else
-  fail "'UnClean Architecture' must not flag — the token needs a left boundary"
-fi
-rm -f "$f"
+expect_clean "architecture token: a match cannot begin inside a preceding word" "$REAL_TOKENS" 'The reviewer called the result UnClean Architecture, half-migrated.'
 
 for ((i = 0; i < ${#ACTIVE_ECOSYSTEM_COVERAGE[@]}; i += 2)); do
   assert_active 'ecosystem literal' "${ACTIVE_ECOSYSTEM_COVERAGE[i]}"
@@ -844,14 +512,8 @@ else
   ok "no ACTIVE token carries a backslash-b word-boundary escape"
 fi
 
-f="$(tmpfile '<!-- portability-scope: ecosystem=dotnet - declared C# surface -->
-Inspect src/App.csproj with dotnet build and C# rules.')"
-if scan_with "$REAL_TOKENS" "$f" >/dev/null 2>&1; then
-  ok "ecosystem-only portability-scope excuses ecosystem tokens"
-else
-  fail "ecosystem-only portability-scope should excuse ecosystem tokens"
-fi
-rm -f "$f"
+expect_clean "ecosystem-only portability-scope excuses ecosystem tokens" "$REAL_TOKENS" '<!-- portability-scope: ecosystem=dotnet - declared C# surface -->
+Inspect src/App.csproj with dotnet build and C# rules.'
 
 f="$(tmpfile '<!-- portability-scope: ecosystem=dotnet - declared C# surface -->
 Base the diff on origin/main and inspect App.csproj.')"
