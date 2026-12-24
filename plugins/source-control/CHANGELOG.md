@@ -55,6 +55,8 @@ All notable changes to the `source-control` plugin are documented here. Format f
 
 - The program that lists the parts of a Bash command for the hooks is now a file of its own, `hook-bash-parse.jq`, beside `hook-bash-parse.sh`. The hooks read commands as before, and block when that file is missing.
 
+- `worktree-cleanup.sh` and `worktree-root-scan.sh` share one check for leftover `.git` file pointers. Output is unchanged.
+
 ### Fixed
 
 - A number setting in `docs/conventions/pr-pipeline.yaml` that the merge gate cannot read now leaves a note that names the file, the setting, the allowed range, the fix, and what is not a fix. Before, the note said only that the value "is not a count".

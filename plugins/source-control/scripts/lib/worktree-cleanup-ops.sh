@@ -221,18 +221,6 @@ cleanup_orphaned_branches() {
   done < <(git -C "$repo" for-each-ref --format='%(refname:lstrip=2)%09%(objectname)%09%(committerdate:unix)' refs/heads)
 }
 
-_gitfile_is_verified_husk() {
-  local gf="$1" dir="${1%/.git}" line="" target="" common=""
-  [[ -f "$gf" && ! -L "$gf" ]] || return 1
-  IFS= read -r line <"$gf" || return 1
-  [[ "$line" == "gitdir: "* ]] || return 1
-  target="${line#gitdir: }"
-  target="${target%$'\r'}"
-  [[ "$target" == /* || "$target" =~ ^[A-Za-z]:[/\\] ]] || target="$dir/$target"
-  common="${target%/worktrees/*}"
-  [[ ! -e "$target" && "$target" == */worktrees/* && -f "$common/HEAD" && -d "$common/objects" ]]
-}
-
 _dir_is_bare_repo() {
   local d="$1"
   [[ -f "$d/HEAD" && -d "$d/objects" && -d "$d/refs" ]] &&
@@ -244,12 +232,12 @@ _entry_holds_live_git() {
   [[ -d "$entry/.git" ]] && return 0
   _dir_is_bare_repo "$entry" && return 0
   if [[ -f "$entry/.git" && ! -L "$entry/.git" ]]; then
-    _gitfile_is_verified_husk "$entry/.git" || return 0
+    [[ "$(worktree_gitfile_state "$entry/.git")" == husk ]] || return 0
   fi
   while IFS= read -r -d '' marker; do
     if [[ "${marker##*/}" == ".git" ]]; then
       [[ -d "$marker" ]] && return 0
-      _gitfile_is_verified_husk "$marker" || return 0
+      [[ "$(worktree_gitfile_state "$marker")" == husk ]] || return 0
     elif [[ "${marker##*/}" == "HEAD" ]]; then
       parent="${marker%/HEAD}"
       _dir_is_bare_repo "$parent" && return 0
@@ -418,7 +406,7 @@ cleanup_unregistered_entries() {
     if [[ -z "$entries_list" ]]; then
       is_empty=true
     elif [[ "$entries_list" == ".git" && -f "$entry/.git" && ! -L "$entry/.git" ]] &&
-      _gitfile_is_verified_husk "$entry/.git"; then
+      [[ "$(worktree_gitfile_state "$entry/.git")" == husk ]]; then
       is_bare_husk=true
     fi
     should_rm=false
@@ -453,7 +441,7 @@ cleanup_unregistered_entries() {
         elif $is_bare_husk; then
           chmod u+w -- "$entry" 2>/dev/null || true
           if [[ ! -L "$entry" && "$(ls -A -- "$entry" 2>/dev/null || true)" == ".git" ]] &&
-            _gitfile_is_verified_husk "$entry/.git" && rm -f -- "$entry/.git" && rmdir -- "$entry" 2>/dev/null; then
+            [[ "$(worktree_gitfile_state "$entry/.git")" == husk ]] && rm -f -- "$entry/.git" && rmdir -- "$entry" 2>/dev/null; then
             unreg_removed=$((unreg_removed + 1))
             removed_paths+=("$canon_e")
           else
