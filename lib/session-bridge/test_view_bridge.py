@@ -19,6 +19,7 @@ import threading
 import time
 import unittest
 import unittest.mock
+from collections.abc import Callable
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -57,7 +58,14 @@ class ViewCase(unittest.TestCase):
         self.addCleanup(self.httpd.shutdown)
         self.port = self.hub.port
 
-    def request(self, method, path, body=None, headers=None, token=True):
+    def request(
+        self,
+        method: str,
+        path: str,
+        body: object = None,
+        headers: dict[str, str] | None = None,
+        token: bool = True,
+    ):
         h = dict(headers or {})
         if token:
             h.setdefault("X-View-Token", self.hub.token)
@@ -72,6 +80,9 @@ class ViewCase(unittest.TestCase):
             return resp.status, (json.loads(raw) if raw[:1] == b"{" else raw)
         finally:
             conn.close()
+
+    def watch_headers(self) -> dict[str, str]:
+        return {"X-View-Token": self.hub.watch_token}
 
     def act(self, **msg):
         return self.request("POST", "/api/action", {"action": "send", **msg})
@@ -129,7 +140,7 @@ class TestPageAndToken(ViewCase):
         self.assertIsNotNone(self.hub.lease)
 
     def test_the_watcher_token_is_accepted_on_wait_and_lease_release(self):
-        watch = {"X-View-Token": self.hub.watch_token}
+        watch = self.watch_headers()
         code, body = self.request(
             "GET", "/api/wait?timeout=1", headers=watch, token=False
         )
@@ -139,10 +150,12 @@ class TestPageAndToken(ViewCase):
         )
         self.assertEqual(code, 200)
 
-    def cut_lease_answers(self):
-        send = vb.ViewHandler.send
+    def cut_lease_answers(self) -> contextlib.AbstractContextManager[object]:
+        send: Callable[..., None] = vb.ViewHandler.send
 
-        def cut(handler, code, *args, **kwargs):
+        def cut(
+            handler: vb.ViewHandler, code: int, *args: object, **kwargs: object
+        ) -> None:
             if handler.path != "/api/lease":
                 return send(handler, code, *args, **kwargs)
             handler.send_response(code)
@@ -159,7 +172,7 @@ class TestPageAndToken(ViewCase):
             self.assertIsNone(sb.watcher_lease(self.dir, vb.NAME))
 
     def test_a_release_whose_answer_is_cut_short_still_ends_the_lease(self):
-        watch = {"X-View-Token": self.hub.watch_token}
+        watch = self.watch_headers()
         self.request("GET", "/api/wait?timeout=1&watcher=w", None, watch, token=False)
         self.assertIsNotNone(self.hub.lease)
         out = io.StringIO()
@@ -169,7 +182,7 @@ class TestPageAndToken(ViewCase):
         self.assertIsNone(self.hub.lease)
 
     def test_the_watcher_token_does_not_open_actions(self):
-        watch = {"X-View-Token": self.hub.watch_token}
+        watch = self.watch_headers()
         code, _ = self.request(
             "POST", "/api/action", {"action": "send"}, headers=watch, token=False
         )
@@ -232,7 +245,7 @@ class TestActions(ViewCase):
         canary = self.tmp / "canary"
         text = INJECTION.format(canary=canary)
         self.act(notes={"note": text})
-        watch = {"X-View-Token": self.hub.watch_token}
+        watch = self.watch_headers()
         code, body = self.request(
             "GET", "/api/wait?after=handled&timeout=5", headers=watch, token=False
         )
@@ -265,7 +278,7 @@ class TestActions(ViewCase):
             [(1, True, "Moved #4 to needs-info."), (2, True, None)],
         )
         self.assertNotIn("notes", state["events"][0])
-        watch = {"X-View-Token": self.hub.watch_token}
+        watch = self.watch_headers()
         code, body = self.request(
             "GET", "/api/wait?after=handled&timeout=1", headers=watch, token=False
         )
