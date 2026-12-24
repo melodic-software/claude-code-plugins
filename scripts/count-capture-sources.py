@@ -42,7 +42,7 @@ def widen(line: str) -> str:
 
 
 def merged_prs(top: str, ref: str, days: int) -> list[tuple[int, str, list[str]]]:
-    out = af.git(
+    out: bytes = af.git(
         top,
         "log",
         "--first-parent",
