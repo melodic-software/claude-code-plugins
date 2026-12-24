@@ -221,6 +221,5 @@ PCW_TEXT=${PCW_TEXT//\\//}
 
 pcw::any_segment_walks "${PCW_TEXT//[\;\&\|\(\)\`]/$PCW_NL}" || exit 0
 
-# shellcheck disable=SC2016  # the backticks are literal text in the warning
 hook::emit_channels PreToolUse 'guardrails warn-plugin-cache-walk: this command walks the whole plugin cache (every marketplace and every cached version), not one installed plugin version. Search with the Grep or Glob tool rooted at the plugin'\''s installed version directory (its `installPath` in `plugins/installed_plugins.json` under the config directory), and bound any shell walk with `timeout` below the Bash tool'\''s own: a walk the tool times out on can keep running with no parent. The cache layout is internal and undocumented, so this check matches paths loosely. It never blocks.' ""
 exit 0

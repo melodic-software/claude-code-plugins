@@ -195,7 +195,6 @@ chmod +x "$WORK/stubfile/claude"
 ln -sf "$(command -v cat)" "$WORK/tools/cat"
 run_stub_file() { STUB_FILE="$1" run_fleet "$PROJECT" "$WORK/stubfile:$WORK/tools" "$CONFIG" "$PROJECT" 2>"$WORK/stderr"; }
 
-# shellcheck disable=SC2016 # the JavaScript is single-quoted on purpose
 "$NODE" -e '
 const rows = Array.from({ length: 2500 }, (_, i) => ({ id: `pad${i}@m`, scope: "user", enabled: false, installPath: `/nonexistent/${i}`, note: "x".repeat(100) }));
 rows.push({ id: "d@m", scope: "user", enabled: true, installPath: process.argv[2] });

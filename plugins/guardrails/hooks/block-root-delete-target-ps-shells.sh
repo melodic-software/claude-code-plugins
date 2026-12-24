@@ -28,7 +28,6 @@ rdt_ps_select() {
 
 rdt_ps_call_arg() {
   local __ca="$1"
-  # shellcheck disable=SC2016  # a literal `$(` grouping
   case "$__ca" in
     '(' | '{' | '@' | '('* | '$('* | '@('*) rdt_block "pipeline-target" "$__ca" ;;
     *) ;;

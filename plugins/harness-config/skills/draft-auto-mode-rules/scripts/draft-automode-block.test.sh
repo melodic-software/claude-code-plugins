@@ -197,7 +197,6 @@ FAKE_HOME="$TEST_TMPDIR/fake-home"
 mkdir -p "$FAKE_HOME/.claude"
 printf '{"permissions":{"allow":[]}}\n' >"$FAKE_HOME/.claude/settings.json"
 home_before="$(cat "$FAKE_HOME/.claude/settings.json")"
-# shellcheck disable=SC2016 # $1/$2 are the inner shell's positional parameters, passed after the _ placeholder; expanding them here would defeat the point
 env -u CLAUDE_CONFIG_DIR HOME="$FAKE_HOME" bash -c 'printf "%s\n" "$1" | bash "$2" >/dev/null' _ "$ANSWERS" "$SCRIPT"
 assert_eq "the user settings file is byte-identical afterwards" "$home_before" "$(cat "$FAKE_HOME/.claude/settings.json")"
 

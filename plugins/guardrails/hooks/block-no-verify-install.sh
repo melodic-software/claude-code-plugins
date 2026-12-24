@@ -915,7 +915,6 @@ ps_statement() {
   return 0
 }
 
-# shellcheck disable=SC2016  # regex text matching a literal PowerShell $env: name, not an expansion
 ps_env_sets_hook_config() {
   local lc="${1,,}" scan head q=$'[\'"]?' sev
   [[ "$lc" == *git_config_* || "$lc" == *git_template_dir* || "$lc" == *env:*home* ]] || return 1

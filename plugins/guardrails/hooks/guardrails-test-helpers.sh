@@ -61,7 +61,6 @@ assert_file_absent() {
   if [[ ! -e "$2" ]]; then ok "$1"; else bad "$1: file exists: $2"; fi
 }
 
-# shellcheck disable=SC2016  # the sed script and the needle are literal hook source text
 assert_file_dir_seam() {
   local seam fp FILE FILE_DIR
   seam=$(sed -n '/^FILE_DIR="\${FILE%\/\*}"$/,/^REPO_ROOT=/{/^REPO_ROOT=/d;p}' "$1")
@@ -130,7 +129,6 @@ mcp_push_json() {
   local i
   for ((i = 0; i < n; i++)); do
     ((i)) && filter+=','
-    # shellcheck disable=SC2016  # $p<i>/$c<i> are jq --arg variables, not shell expansions
     filter+='{path:$p'"$i"',content:$c'"$i"'}'
   done
   filter+=']}}'

@@ -64,7 +64,6 @@ emit_tel() { guard::emit_subject_tel block-windows-drive-tmp "$@"; }
 
 block() {
   local form="$1"
-  # shellcheck disable=SC2016
   printf '%s\n' \
     'BLOCKED: write target is a drive-root temp path (<drive>:\tmp), not the platform temp directory.' \
     'Fix: write under %TEMP% / $TEMP / $env:TEMP (or $TMP / $TMPDIR when they point there); /var/tmp also works.' >&2

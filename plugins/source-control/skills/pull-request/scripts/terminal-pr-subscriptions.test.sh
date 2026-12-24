@@ -108,7 +108,6 @@ assert_eq "105 PRs: prints all 105, in list order" "$(jq -r '.[].id' "$TEST_TMPD
 assert_eq "105 PRs: reads their states in two queries" 2 "$(grep -c '^api graphql' "$CALLS")"
 
 mkdir -p "$TEST_TMPDIR/crlf"
-# shellcheck disable=SC2016 # the wrapper expands these
 printf '#!/usr/bin/env bash\n"%s" "$@" | sed "s/$/\\r/"\nexit "${PIPESTATUS[0]}"\n' "$(command -v jq)" >"$TEST_TMPDIR/crlf/jq"
 chmod +x "$TEST_TMPDIR/crlf/jq"
 PATH_PREFIX="$TEST_TMPDIR/crlf" run "$LIST" "$STATES"

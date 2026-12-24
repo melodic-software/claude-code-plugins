@@ -6,7 +6,6 @@ LANE_YAML_AWK="${BASH_SOURCE[0]%/*}/../../lib/yaml-subset.awk"
 resolve_option() {
   local key="$1" env="CLAUDE_PLUGIN_OPTION_${1^^}" val
   val="${!env:-}"
-  # shellcheck disable=SC2016
   if [[ -n "$val" && "$val" != *'${'* && "$val" =~ ^[1-9][0-9]*$ ]]; then
     printf '%s' "$val"
     return 0
@@ -56,7 +55,6 @@ resolve_held_release_days() {
 resolve_owner_list() {
   local key="$1" env="CLAUDE_PLUGIN_OPTION_${1^^}" raw="" settings tok out=""
   raw="${!env:-}"
-  # shellcheck disable=SC2016
   [[ "$raw" == *'${'* ]] && raw=""
   settings="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
   if [[ -z "$raw" && -r "$settings" ]] && command -v jq >/dev/null 2>&1; then

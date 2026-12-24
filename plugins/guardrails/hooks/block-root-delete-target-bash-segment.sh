@@ -227,7 +227,6 @@ rdt_check_segment() {
     rdt_parse "$HOOK_SHELL_C_OPERAND"
     return 0
   fi
-  # shellcheck disable=SC2016  # the literal text the tokenizer hands over
   case "${words[i]}" in
     '$SHELL' | '${SHELL}' | '$BASH' | '${BASH}')
       if hook::shell_c_operand sh ${words[@]+"${words[@]:i+1}"}; then

@@ -368,7 +368,6 @@ ps::fold_escaped_brace_closers_to() {
 
 ps::has_special_constructs() {
   local scan="$1"
-  # shellcheck disable=SC2016
   case "$scan" in
     *'`'*) return 0 ;;
     *'--%'*) return 0 ;;
@@ -651,12 +650,10 @@ ps::has_unprovable_env_write() {
   local recovered="${1//\`/}" lc opaque s ch head a k j n nlit env_lhs write_head=0 dyn_cd=0
   local -a t=()
   lc="${recovered,,}"
-  # shellcheck disable=SC2016  # literal PowerShell `$env:` text, not expansions
   local env_assign='\$\{?env:[^[:space:]=]+[[:space:]]*((\?\?|[-+*/%])?=)'
   [[ "$lc" =~ $env_assign ]] && return 0
   ps::call_target_is_bare_computed "$recovered" && return 0
   ps::opaque_quoted_spans_to opaque "$recovered"
-  # shellcheck disable=SC2016  # literal PowerShell `$(` text
   ((PS_QUOTED_SPAN_SAW_EXPANDABLE)) && [[ "$lc" == *'$('* ]] && return 0
   opaque="${opaque,,}"
   for s in "$lc" "$opaque"; do
@@ -677,7 +674,6 @@ ps::has_unprovable_env_write() {
     if ((k == 0)) || [[ "${t[k - 1]}" == ';' || "${t[k - 1]}" == '(' ]]; then
       env_lhs=0
       for ((j = k; j < n; j++)); do
-        # shellcheck disable=SC2016  # literal PowerShell `$env:` text
         case "${t[j]}" in
           *'$env:'*) env_lhs=1 ;;
           '$'* | '['* | ',' | '(' | ')') ;;

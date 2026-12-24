@@ -100,7 +100,6 @@ assert_not_contains "the claim under the worktree_root plugin option is released
 assert_not_contains "the claim under the plugin-data default root is released" "$(stanza "$DATA_REPO" mine-data)" "locked"
 
 git -C "$OPT_REPO" worktree lock --reason "$(reason sess-roots)" "$OPTION_ROOT/mine-option"
-# shellcheck disable=SC2016  # the unexpanded placeholder is the input under test
 run "$CWD_REPO" sess-roots CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT='${user_config.worktree_root}'
 assert_contains "an unexpanded worktree_root placeholder scans nothing" "$(stanza "$OPT_REPO" mine-option)" "session sess-roots since"
 
@@ -168,7 +167,6 @@ SHIM="$TEST_TMPDIR/shim"
 mkdir -p "$SHIM"
 for tool in git realpath; do
   real=$(command -v "$tool") || continue
-  # shellcheck disable=SC2016  # $SPAWN_LOG and $@ expand when the shim runs
   printf '#!/usr/bin/env bash\nprintf "%%s\\n" %s >>"$SPAWN_LOG"\nexec %q "$@"\n' "$tool" "$real" >"$SHIM/$tool"
   chmod +x "$SHIM/$tool"
 done

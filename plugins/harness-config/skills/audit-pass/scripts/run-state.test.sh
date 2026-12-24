@@ -85,7 +85,6 @@ else
 fi
 
 BROKEN_SEG="$TEST_TMPDIR/broken-seg.sh"
-# shellcheck disable=SC2016  # literal source text matched by sed, not an expansion
 sed 's|^  if \[\[ ! "\$id" =~ .*$|  if false; then|' "$SCRIPT" >"$BROKEN_SEG"
 if grep -q 'if false; then' "$BROKEN_SEG"; then
   rc=0
@@ -152,7 +151,6 @@ assert_eq "a heartbeat within the skew grace still classifies live" \
   "live" "$(run lease classify --run-dir "$SKEW_DIR")"
 
 BROKEN_SKEW="$TEST_TMPDIR/broken-skew.sh"
-# shellcheck disable=SC2016  # literal source text matched by sed, not an expansion
 sed '/-lt \$((-skew_grace))/s/.*/  if false; then/' "$SCRIPT" >"$BROKEN_SKEW"
 if grep -q 'if false; then' "$BROKEN_SKEW"; then
   put_lease "$SKEW_DIR" 1 "$((NOW + 7200))" 1800

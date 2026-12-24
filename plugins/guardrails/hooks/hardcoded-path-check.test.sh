@@ -264,7 +264,6 @@ RC=$?
 assert_exit "clean content → exit 0" 0 "$RC"
 assert_silent "clean content → no stderr" "$OUT"
 
-# shellcheck disable=SC2016
 run 'cd $HOME/project && cd ~/dev'
 RC=$?
 assert_exit "dynamic \$HOME / ~ → exit 0" 0 "$RC"

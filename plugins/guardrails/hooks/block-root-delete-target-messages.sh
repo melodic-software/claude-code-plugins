@@ -159,7 +159,6 @@ rdt_block() {
         'Fix: pass the command as -Command text, or run what it holds as a command of its own.'
       ;;
     *)
-      # shellcheck disable=SC2016
       printf -v msg '%s\n' \
         "BLOCKED: recursive delete of a filesystem root (normalizes to '$target')." \
         'Fix: name the directory to remove, relative to the working tree. $HOME and ~ are matched as written, not expanded.'

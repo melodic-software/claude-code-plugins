@@ -46,7 +46,6 @@ printf '%s\n' \
   '  "C3-auto-merge": {"state": "promoted", "ratified_by_change": "#1", "ratified_at": "2026-01-01T00:00:00Z"}' \
   '}}' >.claude/promotion/binding.json
 printf '[]\n' >.claude/promotion/events.json
-# shellcheck disable=SC2016 # ${c} is a JavaScript template expression, not a shell one
 printf '%s\n' \
   'console.log("Effective promotion state (evaluation mode):");' \
   'for (const c of ["C2-auto-merge", "C3-ai-review-blocking", "C3-auto-merge"]) console.log(`- ${c}: bound promoted -> effective promoted`);' \

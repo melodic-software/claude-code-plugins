@@ -75,7 +75,6 @@ fork=$(field .isCrossRepository)
 [[ "$(field '[.labels[]?.name | ascii_downcase] | index("do-not-merge") != null')" != true ]] ||
   limit label "the pull request carries do-not-merge"
 
-# shellcheck disable=SC2016 # GraphQL variables, for gh to bind
 if queued=$(gh api graphql -F owner="$OWNER" -F name="${REPO#*/}" -F number="$PR" -f query='
   query($owner: String!, $name: String!, $number: Int!) {
     repository(owner: $owner, name: $name) { pullRequest(number: $number) { isInMergeQueue } } }' \

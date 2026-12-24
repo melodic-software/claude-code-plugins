@@ -8,8 +8,6 @@
 #      not fatal: directory-sourced catalogs still audit, and each
 #      repo-sourced one is recorded as a fetch failure.
 
-# The jq programs below are single-quoted on purpose: $name is a jq variable.
-# shellcheck disable=SC2016
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

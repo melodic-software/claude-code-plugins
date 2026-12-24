@@ -23,7 +23,6 @@ assert_eq "off by default: a branch in a linked worktree is deleted" \
   "$(printf 'delete\tleave_merged_worktree_to_reaper is off')" "$(run --branch feat/merged)"
 assert_eq "false: a branch in a linked worktree is deleted" \
   "$(printf 'delete\tleave_merged_worktree_to_reaper is off')" "$(run --branch feat/merged --leave-for-reaper false)"
-# shellcheck disable=SC2016 # the literal, unsubstituted placeholder
 assert_eq "an unsubstituted placeholder is off" \
   "$(printf 'delete\tleave_merged_worktree_to_reaper is off')" \
   "$(run --branch feat/merged --leave-for-reaper '${user_config.leave_merged_worktree_to_reaper}')"

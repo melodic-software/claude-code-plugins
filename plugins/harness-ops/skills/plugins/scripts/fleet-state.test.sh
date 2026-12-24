@@ -1645,7 +1645,6 @@ count_creations() {
 run_traced() {
   local case_dir="$1" trace="$2"
   mkdir -p "$case_dir/proj"
-  # shellcheck disable=SC2016  # PS4 must reach bash unexpanded: bash expands it per traced line
   write "$case_dir/ps4.env" 'PS4='\''+${BASHPID}+ '\'''
   fleet_env "$case_dir" \
     CLAUDE_PROJECT_DIR="$case_dir/proj" \

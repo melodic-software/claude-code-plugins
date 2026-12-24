@@ -133,7 +133,6 @@ if [[ -n "$CDP_CWD" ]]; then
   [[ "$CDP_DIR_N" == "$CDP_CWD_N" ]] && exit 0
 fi
 
-# shellcheck disable=SC2016  # the backticks are literal text in the reasons
 if [[ "$CDP_HIT" == git ]]; then
   echo 'BLOCKED: drop the leading `cd <dir>`; give each git call `-C <abs path of its repo>` (a git call that already has -C needs no cd) and use absolute paths for everything else; for a multi-line commit message, pass it on stdin with `git -C <abs path> commit -F - --cleanup=verbatim` and a quoted heredoc, not a message file.' >&2
 else

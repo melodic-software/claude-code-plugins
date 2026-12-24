@@ -74,7 +74,6 @@ native_cwd_to() {
   printf -v "$1" '%s' "$__nc_v"
 }
 
-# shellcheck disable=SC2016  # jq programs: every $var is a jq variable
 SELECTOR_TABLE=(
   'installed-user|installed:array|id|$block.installed[]? | select(.scope == "user")'
   'user-enable-state|installed:array|id state|$block.installed[]? | select(.scope == "user")
@@ -241,7 +240,6 @@ fi
 
 IFS= read -r -d '' VERSION_DEFS <"$script_src_dir/version.jq" || true
 
-# shellcheck disable=SC2016  # a jq program: every $var is a jq variable
 PROJECTION_PROGRAM='
   def proven_downgrade($iv; $cv): version_direction($iv; $cv) == "backward";
   def tsv($cols):
@@ -253,7 +251,6 @@ for selector_entry in "${SELECTOR_TABLE[@]}"; do
   PROJECTION_PROGRAM+="
     elif \$selector == \"$selector_name\" then (${selector_entry#*|*|*|}) | tsv([$selector_cols_json])"
 done
-# shellcheck disable=SC2016  # a jq program: every $var is a jq variable
 PROJECTION_PROGRAM+='
     else error("unknown selector: " + $selector) end'
 
@@ -274,7 +271,6 @@ if [[ -n "$FROM_REPORT" ]]; then
     exit 2
   fi
   FS_FROM_CHECK=""
-  # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
   if ! jq_to FS_FROM_CHECK -r --arg required "$(selector_required "$IDS_SELECTOR")" '
         if type != "object" then "err:not a JSON object"
         elif has("marketplaces") then "err:this is an --all envelope, not a single-marketplace report"
@@ -397,10 +393,8 @@ if [[ -n "$PROJECT_ROOT" ]]; then
     settings_args+=(--rawfile ls "$PROJECT_ROOT/.claude/settings.local.json")
 fi
 
-# shellcheck disable=SC2016  # a jq program: every $var is a jq variable
 FOLD_DEF='def fold: if $ci == "true" then ascii_downcase else . end;'
 
-# shellcheck disable=SC2016  # a jq program: every $var is a jq variable
 PASS1_PROGRAM="$FOLD_DEF"'
   def parsed($raw): ($raw | try (fromjson | {ok: .}) catch {err: true});
   def map_of($raw; $label):
@@ -572,14 +566,12 @@ error_block_to() {
   fi
 }
 
-# shellcheck disable=SC2016  # a jq program: every $var is a jq variable
 PASS2_PROGRAM='
   ($c | try (fromjson | {ok: .}) catch {err: true})
   | if .err then "INVALID"
     else "OK", (.ok | .plugins[]? | select((.source | type) == "string") | "E\u001f\(.name)\u001f\(.source)")
     end'
 
-# shellcheck disable=SC2016  # a jq program: every $var is a jq variable
 PASS3_PROGRAM="$VERSION_DEFS$FOLD_DEF"'
   (. | split("\u001d")) as $parts
   | ($parts[0] | fromjson) as $ctx

@@ -248,7 +248,6 @@ fi
 HELPER_SELF_FAIL=0
 
 helper_report_child() {
-  # shellcheck disable=SC2016  # the child resolves its own $1/$2/$3, so the body stays literal
   env -u PASS -u FAIL bash -c 'set -uo pipefail
 source "$1/guardrails-test-helpers.sh"
 i=0

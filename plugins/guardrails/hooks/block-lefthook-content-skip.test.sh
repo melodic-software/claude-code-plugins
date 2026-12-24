@@ -56,7 +56,6 @@ guarded_scan_names() {
   printf '%s\n' "${LEFTHOOK_CONTENT_TAGS[@]}" | LC_ALL=C sort | paste -sd ' ' -
 }
 
-# shellcheck disable=SC2016  # the commands are shell text the guard reads, never expanded here
 {
   bash_case "LEFTHOOK_EXCLUDE names the pre-commit scan (blocked)" "LEFTHOOK_EXCLUDE=$PC git commit -m x" 2
   bash_case "LEFTHOOK_EXCLUDE names the pre-push scan in a list (blocked)" "LEFTHOOK_EXCLUDE=style,$PP git push" 2

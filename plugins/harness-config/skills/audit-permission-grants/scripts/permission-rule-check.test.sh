@@ -469,7 +469,6 @@ assert_contains "reconciliation names each bucket" "$OUT" \
 assert_not_contains "no candidate escaped a bucket" "$OUT" "DENOMINATOR BUG"
 
 BROKEN="$TEST_TMPDIR/broken-check.sh"
-# shellcheck disable=SC2016  # literal source text matched by sed, not an expansion
 sed 's/^    fm_no_block=$((fm_no_block + 1))$/    : # bucket increment deliberately removed/' \
   "$SCRIPT" >"$BROKEN"
 if grep -q 'bucket increment deliberately removed' "$BROKEN"; then
@@ -703,7 +702,6 @@ finding_for() {
 }
 
 remedy_frontmatter() {
-  # shellcheck disable=SC2016  # tokens are deliberately unexpanded fixture text
   {
     printf -- '---\nname: %s\nallowed-tools:\n' "$2"
     printf -- '  - Bash(python*)\n'

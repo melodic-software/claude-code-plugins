@@ -32,7 +32,6 @@ run_posix_host "Linux host: exported suppressor allowed" 'export MSYS_NO_PATHCON
 run_posix_host "Linux host: ordinary command allowed" 'echo hello'
 
 HIDE_JQ="$TEST_TMPDIR/hide-jq.sh"
-# shellcheck disable=SC2016  # the shim's own expansions run in the hook's shell
 printf '%s\n' \
   'command() { local a; for a in "$@"; do [[ "$a" == jq ]] && return 1; done; builtin command "$@"; }' \
   'jq() { return 127; }' >"$HIDE_JQ"

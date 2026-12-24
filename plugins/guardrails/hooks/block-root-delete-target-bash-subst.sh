@@ -86,7 +86,6 @@ rdt_sink_check() {
   for ((c = 0; c < ${#HOOK_SEG_REDIR_OP[@]}; c++)); do
     ((c == r && has)) && continue
     [[ "${HOOK_SEG_REDIR_OP[c]}" == '<<<' && "${HOOK_SEG_REDIR_FD[c]:-0}" == 0 ]] || continue
-    # shellcheck disable=SC2016  # a literal `$(` and backtick, not an expansion
     case "${HOOK_SEG_REDIR_TARGET[c]}" in
       *'$('* | *'`'*) herestr+=("${HOOK_SEG_REDIR_TARGET[c]}") ;;
       *) ;;
@@ -232,7 +231,6 @@ rdt_scan_gated() {
 # shellcheck disable=SC1003 # false-positive: '\' compares a literal backslash char, not a quote escape
 rdt_scan_substitutions() {
   local s="$1" q="" c nx
-  # shellcheck disable=SC2016  # literal $( and backtick check
   [[ "$s" == *'$('* || "$s" == *'`'* || "$s" == *'<<'* ]] || return 0
   local -i len=${#s} i=0 pd=0 sd=0 k st ansi=0 hok hs hq hi hlit
   local -a st_start=() st_q=() st_kind=() hd_delim=() hd_strip=() hd_quoted=() hd_sfx=() hd_interp=()

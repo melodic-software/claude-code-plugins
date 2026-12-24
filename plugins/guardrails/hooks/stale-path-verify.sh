@@ -69,7 +69,6 @@ hook::repo_root_to REPO_ROOT "$FILE_DIR"
 [[ -d "$REPO_ROOT" ]] || exit 0
 
 emit_tokens() {
-  # shellcheck disable=SC2016  # backticks are literal ERE data, not expansions
   printf '%s' "$1" | grep -oE '`[^`]+`' 2>/dev/null |
     sed -E 's/^`+//; s/`+$//'
 }
@@ -308,7 +307,6 @@ reconstruct_partial_edit() {
     hook::_c_locale spv__residue_tokens "$SCAN_CONTENT"
     toks=(${SPV_OUT[@]+"${SPV_OUT[@]}"})
   else
-    # shellcheck disable=SC2016  # backticks are literal ERE data, not expansions
     residue=$(printf '%s' "$SCAN_CONTENT" | sed -E 's/`[^`]*`//g')
     mapfile -t toks < <(printf '%s' "$residue" | grep -oE '[A-Za-z0-9][A-Za-z0-9._-]{1,}' 2>/dev/null | sort -u)
   fi

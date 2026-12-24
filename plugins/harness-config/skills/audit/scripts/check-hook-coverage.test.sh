@@ -83,7 +83,6 @@ json_field() {
 m="$(make_machine plugin-hooks)"
 enable_guard "$m"
 mkdir -p "$m/plugins/guard/hooks"
-# shellcheck disable=SC2016  # ${CLAUDE_PLUGIN_ROOT} is the literal placeholder a plugin hook ships; it must stay unexpanded
 printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"${CLAUDE_PLUGIN_ROOT}/hooks/block-force-push.sh"}]}]}}' \
   >"$m/plugins/guard/hooks/hooks.json"
 reg "$m" "guard@mkt" "$m/plugins/guard"
@@ -478,13 +477,11 @@ assert_contains "case 21: inventory declared complete" "$out" "INVENTORY: comple
 m="$(make_machine msys-argconv)"
 enable_guard "$m"
 mkdir -p "$m/plugins/guard/hooks"
-# shellcheck disable=SC2016  # ${CLAUDE_PLUGIN_ROOT} is the literal placeholder a plugin hook ships; it must stay unexpanded
 printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"\"${CLAUDE_PLUGIN_ROOT}\"/hooks/msys-guard.sh"}]}]}}' \
   >"$m/plugins/guard/hooks/hooks.json"
 reg "$m" "guard@mkt" "$m/plugins/guard"
 capture "$m" --json
 assert_exit "case 22: exit 0" 0 "$rc"
-# shellcheck disable=SC2016  # the expected value is the literal placeholder, not a shell expansion
 assert_eq "case 22: the placeholder command is emitted byte for byte" \
   '"${CLAUDE_PLUGIN_ROOT}"/hooks/msys-guard.sh' "$(json_field "$out" '.hooks[0].command' | tr -d '\r')"
 assert_not_contains "case 22: no MSYS-injected interpreter prefix" "$out" "Program Files"
@@ -522,7 +519,6 @@ capture "$m"
 assert_exit "case 25: the inventory is complete when the table prints" 0 "$rc"
 stub="$m/bin"
 mkdir -p "$stub"
-# shellcheck disable=SC2016  # the stub's own script text; its expansions run inside the stub
 printf '#!/usr/bin/env bash\n[[ "${1:-}" == -Rr ]] && exit 1\nexec %q "$@"\n' "$(command -v jq)" >"$stub/jq"
 chmod +x "$stub/jq"
 stub_path="$stub"
@@ -559,7 +555,6 @@ assert_exit "case 28: an early reader still leaves the complete exit code when S
 m="$(make_machine table-build-crash)"
 hook_file "$m/project/.claude/settings.json" PreToolUse Bash plain.sh
 crash_env="$m/crash-env.sh"
-# shellcheck disable=SC2016  # the stub's own script text; its expansions run inside the stub
 printf '%s\n' 'printf() { [[ "${1:-}" == "  %-28s %-22s %-12s %s\n" ]] && exit 3; builtin printf "$@"; }' >"$crash_env"
 BASH_ENV="$crash_env" capture "$m"
 assert_exit "case 29: a crash while building the table exits fatal" 2 "$rc"

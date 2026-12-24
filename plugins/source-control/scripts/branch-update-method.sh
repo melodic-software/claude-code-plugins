@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-# shellcheck disable=SC2016 # False positive: each $name is a jq variable.
 readonly PROGRAM='
 def tri: ["yes", "no", "unknown"];
 

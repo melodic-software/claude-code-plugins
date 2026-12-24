@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 
-# shellcheck disable=SC2016  # command strings are literal test input, never expanded here
 # test-scope: plugins/guardrails/.claude-plugin/plugin.json plugins/guardrails/lib/github-post/github-post-body.sh plugins/guardrails/hooks/hooks.json docs/conventions/source-control.yaml
 set -uo pipefail
 

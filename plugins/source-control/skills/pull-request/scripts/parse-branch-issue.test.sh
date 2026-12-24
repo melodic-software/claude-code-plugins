@@ -50,7 +50,6 @@ run_test "cursor/abc-xyz cloud-agent no number" "cursor/abc-xyz" "" 1
 run_test "username-scoped scheme via custom pattern" "alice/1234-fix" "1234" 0 '^[^/]+/([0-9]+)-'
 run_test "trailing-number scheme via custom pattern" "feat/add-widget-1234" "1234" 0 '-([0-9]+)$'
 run_test "custom pattern, no match -> exit 1" "main" "" 1 '^[^/]+/([0-9]+)-'
-# shellcheck disable=SC2016  # the placeholder is a literal test input, not an expansion
 run_test "unsubstituted user_config placeholder falls back to default" "feat/42-x" "42" 0 '${user_config.branch_issue_pattern}'
 run_test "tracker key via custom pattern" "feat/SW2-1234-x" "SW2-1234" 0 '^[^/]+/([A-Z][A-Z0-9]*-[0-9]+)-'
 
@@ -59,7 +58,6 @@ run_test "--no-default still applies a consumer pattern" "feat/42-x" "42" 0 '^[^
 
 retired_md_layer() {
   mkdir -p "$(dirname "$1")"
-  # shellcheck disable=SC2016  # the backticks are literal Markdown, not a command substitution
   printf '# Source control\n\n## subject_pattern\n\nConventional Commits\n\n## branch_issue_pattern\n\n`%s`\n\n## trailer_policy\n\nnone\n' "$2" >"$1"
   track "$1"
 }
@@ -172,7 +170,6 @@ run_cfg "invalid only layer stops resolution, never reaches the built-in default
   "feat/42-x" "" - "" 1 "invalid ERE.*${STOPPED}"
 
 new_case
-# shellcheck disable=SC2016  # the placeholder is a literal test input, not an expansion
 run_cfg "placeholder positional ignored, no config: default, no note" \
   "feat/42-x" '${user_config.branch_issue_pattern}' - "42" 0 empty
 

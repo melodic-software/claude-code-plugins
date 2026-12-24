@@ -412,7 +412,6 @@ jq_shim() {
   local dir="$1" action="$2" real
   real=$(command -v jq)
   mkdir -p "$dir"
-  # shellcheck disable=SC2016  # the shim's own source: these must stay literal
   {
     printf '#!/usr/bin/env bash\n'
     printf 'case "$*" in\n'
@@ -586,7 +585,6 @@ case_dir=$(make_case)
 seed_case "$case_dir"
 printf '{"enabledPlugins":{"alpha@market1":true,"removed@market1":false,"other@market9":true}}\n' \
   >"$case_dir/concurrent.json"
-# shellcheck disable=SC2016  # the shim's own source: these must stay literal
 jq_shim "$case_dir/shim" 'cat "$SHIM_WRITE" >"$SHIM_TARGET"'
 
 exit_code=0
@@ -682,7 +680,6 @@ assert_contains "case-28: missing reason is named" "$out" "  - market4 (no reaso
 date_shim() {
   local dir="$1"
   mkdir -p "$dir"
-  # shellcheck disable=SC2016  # the shim's own source: these must stay literal
   {
     printf '#!/usr/bin/env bash\n'
     printf 'if [[ -n "${SHIM_SETTINGS:-}" ]]; then\n'

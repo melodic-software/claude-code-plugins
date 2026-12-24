@@ -434,7 +434,6 @@ check_segment() {
 }
 
 block_message_flag() {
-  # shellcheck disable=SC2016  # literal `$` in the message text
   {
     echo 'BLOCKED: this `git commit -m` message holds a `$` or a backtick the shell expands'
     echo 'before git sees it: `$x` and `$(...)` are replaced, and in PowerShell a backtick'

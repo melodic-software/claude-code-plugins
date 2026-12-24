@@ -171,7 +171,6 @@ $(cat "$OTEL_DIR/hook-latency.sql")" 2>"$err")"; then
   die "duckdb query failed"
 fi
 
-# shellcheck disable=SC2016 # awk program, not shell expansion
 readonly AWK_FLAGS='
 function load_budgets(  n, i, pairs, kv) {
   n = split(budgets, pairs, ",")
