@@ -580,7 +580,7 @@ test("ci-health keeps at most 12 page requests in flight when the options produc
     let inFlight = 0;
     let maxInFlight = 0;
 
-    const env = await runAtNow(fx, async () => {
+    await runAtNow(fx, async () => {
       requests += 1;
       inFlight += 1;
       maxInFlight = Math.max(maxInFlight, inFlight);
