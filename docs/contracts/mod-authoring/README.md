@@ -114,7 +114,8 @@ user's approval.
   [events: approve or refuse a tool call before the user is asked](https://code.claude.com/docs/en/plugins/mods/events#approve-or-refuse-a-tool-call-before-the-user-is-asked);
   for `CLAUDE_CODE_PLUGIN_DIRS`, see
   [reference: settings and environment variables](https://code.claude.com/docs/en/plugins/mods/reference#settings-and-environment-variables).
-- **As of**: 2026-10-03, Claude Code 2.1.288. `--bg` sessions and the Desktop app were not probed.
+- **As of**: 2026-10-03, Claude Code 2.1.288. The Desktop app was last probed on 2.1.275
+  ([experiments](../../upstream/claude-code-mods/experiments.md#claude-desktop)).
 - **Recheck trigger**: the where-mods-run table changes a row, the minimum version changes, or the
   settings-hooks section changes where plugin `PreToolUse` hooks run.
 
@@ -183,9 +184,9 @@ commands after which `session.start` does not fire again.
 
 A `tool.call` hook that adds context appends to what `next` returned:
 `context: [...(result.context ?? []), line]`. Returning `context: [line]` makes the engine skip that
-hook's answer whenever a mod below it attached a line, so the line is lost. The types state only
-that `context` is kept whole from `next`; neither the types nor the docs state the consequence, that
-the engine skips the hook's answer and logs `hook failed closed`. The evidence for it is
+hook's answer and log `hook failed closed` whenever a mod below it attached a line, so the line is
+lost. The types state only that `context` is kept whole from `next`; neither the types nor the docs
+state the consequence. The evidence for it is
 [E9](../../upstream/claude-code-mods/experiments.md#e9-two-mods-adding-toolcall-context-2026-10-03).
 
 - **Pointer**: for "Kept whole from `next`", see the doc comment on the `tool.call` result's
