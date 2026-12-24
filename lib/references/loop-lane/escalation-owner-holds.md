@@ -1,6 +1,6 @@
 # Owner hold label
 
-One label takes work off the unattended path, and it means one thing (owner decision,
+The human-gated role label marks an owner stop, and it means one thing (part of an owner decision,
 2026-10-28):
 
 | Label | Meaning | Who lifts it |
