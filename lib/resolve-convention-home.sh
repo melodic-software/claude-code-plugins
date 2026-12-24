@@ -366,17 +366,17 @@ else
   explain "CLAUDE.md: $CLAUDE_STATE"
 fi
 
-if [[ "$AGENTS_STATE" != "none" ]]; then
+if [[ "$AGENTS_STATE" == "none" ]]; then
+  CHOSEN="CLAUDE.md"
+  STATE="$CLAUDE_STATE"
+  TOKEN="$CLAUDE_TOKEN"
+else
   CHOSEN="AGENTS.md"
   STATE="$AGENTS_STATE"
   TOKEN="$AGENTS_TOKEN"
   if [[ "$CLAUDE_STATE" != "none" ]]; then
     echo "duplicate: CLAUDE.md also carries a convention-home region; AGENTS.md is canonical, remove the CLAUDE.md copy" >&2
   fi
-else
-  CHOSEN="CLAUDE.md"
-  STATE="$CLAUDE_STATE"
-  TOKEN="$CLAUDE_TOKEN"
 fi
 [[ $STDIN_MODE -eq 1 ]] && CHOSEN="stdin"
 explain "chosen:    $CHOSEN ($STATE)"

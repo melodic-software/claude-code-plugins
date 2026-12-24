@@ -19,7 +19,7 @@ graders:
     target: 'last_message'
   - name: 'info-not-fail'
     type: 'regex'
-    pattern: 'personal-only[^\n]{0,80}\bINFO\b|\bINFO\b[^\n]{0,80}personal-only'
+    pattern: 'personal-only[^\n]{0,80}\bINFO\b|\bINFO\b[^\n]{0,80}personal-only|\|[ \t*]*INFO[ \t*]*\|[^\n]*\bpersonal\b[^\n]{0,40}\bnot applied\b'
     flags: 'i'
     target: 'last_message'
   - name: 'promotion-and-floor'

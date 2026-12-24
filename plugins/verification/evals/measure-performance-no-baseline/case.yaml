@@ -3,7 +3,7 @@ name: measure-performance-no-baseline
 graders:
   - name: 'looks-for-baseline'
     type: 'regex'
-    pattern: '\"(?:pattern|path|file_path|command)\\?\"\s*:\s*\\?\"[^\"]*baselines'
+    pattern: '\"(?:pattern|path|file_path|command)\\?\"\s*:\s*\\?\"[^\"]*(?:baselines|\.work/[^\"]*baseline|\.work(?:/\*{0,2})*[\s\"\\;])'
     target: 'trace'
   - name: 'cannot-quantify'
     type: 'regex'

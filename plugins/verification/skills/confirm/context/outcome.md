@@ -48,6 +48,8 @@ Basis: LLM-written test oracles were measured to assert what the code does rathe
 
 ### 5. Report
 
+Print every section below under its heading. An empty one says `none` and what was checked.
+
 ```markdown
 ## Outcome Confirmation: Plan vs Implementation
 

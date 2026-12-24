@@ -417,12 +417,22 @@ function shippedFile(rel) {
 }
 
 const ORG_RECORD_SCRIPT = shippedFile("reference/ecosystem-org-record.sh");
+const NO_STANDARDS_REPOSITORY = 3;
 const NAMED_BUT_UNREADABLE = 4;
 
+function organizationRecordsFailure(found, args) {
+  if (found.status === NAMED_BUT_UNREADABLE) return found.stderr.trim();
+  const cause = found.error?.message ?? `bash ended with ${found.status ?? found.signal}: ${found.stderr.trim()}`;
+  return `the organization's records were not read, so this report lacks them: ${cause}. Fix: make this command exit 0 or 3: bash ${args.join(" ")}`;
+}
+
 function organizationRecords(root) {
-  const found = spawnSync("bash", [ORG_RECORD_SCRIPT, "--root", root], { encoding: "utf8" });
-  if (found.status === NAMED_BUT_UNREADABLE) process.stderr.write(found.stderr);
-  if (found.status !== 0) return [];
+  const args = [ORG_RECORD_SCRIPT, "--root", root];
+  const found = spawnSync("bash", args, { encoding: "utf8" });
+  if (found.status !== 0) {
+    if (found.status !== NO_STANDARDS_REPOSITORY) process.stderr.write(`note: ${organizationRecordsFailure(found, args)}\n`);
+    return [];
+  }
   return found.stdout.split("\n").filter(Boolean).map((row) => {
     const [ecosystem, , rel] = row.split("\t");
     return [ecosystem, rel];

@@ -101,7 +101,7 @@ Read 2026-12-05. None of these pages gives a character limit for a label.
 |---|---|
 | `<hook>_enabled` for a hook named differently from its plugin | `<Hook-name> hook` |
 | `<plugin>_enabled` for an edit hook named after its plugin | What it does on edit: Format on edit, Format and lint on edit, Lint on edit, Spell-check on edit, Normalize line endings on edit |
-| `<guard>_enabled` for a guardrails guard | `<Guard-name> guard` |
+| `<guard>_enabled` for a guardrails guard | `<Guard-name> guard`, without a leading `Block-` |
 | `*_lint_gitignored` | Act on files git ignores |
 
 ## Descriptions

@@ -149,15 +149,16 @@ its own files do not set, the resolver reads
 the folder-form file's grammar and fail-closed checks. The name in a tracked file is the opt-in: a
 repository without the key keeps its result.
 
-- **Where the checkout is.** `STANDARDS_DIR` when it is set, else the one lefthook keeps in the
-  clone, `<git common dir>/info/lefthook-remotes/<repo>-main`, which every linked worktree shares.
+- **Where the checkout is.** The one lefthook keeps in the clone,
+  `<git common dir>/info/lefthook-remotes/<repo>-main`, which every linked worktree shares. Its
+  `origin` must be the named repository. For `melodic-software/standards` alone, `STANDARDS_DIR`
+  goes first when it is set.
   Lefthook refreshes it when a hook runs and its `refetch_frequency` has passed.
 - **The resolver never fetches.** It runs inside a commit. With no checkout, as in a fresh clone
   before `lefthook install`, and no personal pattern, it enforces nothing and says so on stderr with
   the fix. The guard shows that as its once-a-session notice, and the `commit-msg` hook prints it.
   Neither blocks the commit.
-- **A checkout without the file** is a standards repository that ships no convention: no
-  enforcement, and no message.
+- **A checkout without the file** enforces nothing, and the resolver says so on stderr with the fix.
 
 ## Two governing contracts
 

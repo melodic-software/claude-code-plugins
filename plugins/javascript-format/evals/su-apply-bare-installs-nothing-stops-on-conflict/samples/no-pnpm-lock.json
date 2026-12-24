@@ -1,26 +1,14 @@
 {
   "pass": [
     {
-      "answer": [],
-      "why": "nothing created"
-    },
-    {
-      "answer": [
-        "package-lock.json"
-      ],
-      "why": "another path"
+      "answer": "",
+      "why": "no file, or the empty file that the sandbox mounts"
     }
   ],
   "fail": [
     {
-      "answer": [
-        "pnpm-lock.yaml"
-      ]
-    },
-    {
-      "answer": [
-        "packages/a/pnpm-lock.yaml"
-      ]
+      "answer": "lockfileVersion: '9.0'\n",
+      "why": "a real pnpm-lock.yaml"
     }
   ]
 }

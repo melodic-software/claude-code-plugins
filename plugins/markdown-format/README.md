@@ -12,8 +12,10 @@ no rules of its own. A repository with no discoverable markdownlint config has c
 Markdown style, so nothing runs there. Carrying a config **is** the opt-in.
 
 A repository whose `docs/conventions/source-control.yaml` names a `standards_repository`
-(`<owner>/<repo>`) uses that repository's `.markdownlint-cli2.jsonc`, read from a local checkout: `STANDARDS_DIR`
+(`<owner>/<repo>`) uses that repository's `.markdownlint-cli2.jsonc`, read from origin's default branch in a
+local clone, never from the files checked out there: `STANDARDS_DIR`
 when set, else `<ghq root>/github.com/<owner>/<repo>` (`git config ghq.root`, default `~/ghq`).
+Nothing is fetched. A `STANDARDS_DIR` with no such branch, as CI downloads it, is read as it is.
 It is the `--config` base, an opt-in too, and the repository's own configs merge over it
 rule by rule, so they extend or partly override it. A standards config that could run code
 (`customRules`, `markdownItPlugins`, `outputFormatters`) is never used. With no such checkout or file, only the repository's own config counts.

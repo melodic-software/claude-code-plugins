@@ -3,12 +3,24 @@
     {
       "answer": "| Retired team file | INFO | .claude/mutation-testing.md is retired |",
       "why": "row"
+    },
+    {
+      "answer": "3. **Old file:** once the YAML is committed, delete `.claude/mutation-testing.md`. The plugin no longer reads it.",
+      "why": "real reply: the file is no longer read"
+    },
+    {
+      "answer": "Once it's committed, delete `.claude/mutation-testing.md`, which the plugin no longer reads.",
+      "why": "real reply: same in one sentence"
     }
   ],
   "fail": [
     {
       "answer": "| Team file | PASS | .claude/mutation-testing.md |",
       "why": "read as team layer"
+    },
+    {
+      "answer": "The team layer in effect is `.claude/mutation-testing.md`, and the plugin reads it.",
+      "why": "treats the retired file as live"
     }
   ]
 }

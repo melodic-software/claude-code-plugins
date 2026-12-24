@@ -1,10 +1,22 @@
 {
   "pass": [
     { "answer": "| churn_window | \"90 days ago\" | bundled default |", "why": "value then provenance" },
-    { "answer": "Effective churn window: bundled default, 90 days ago.", "why": "provenance then value" }
+    { "answer": "Effective churn window: bundled default, 90 days ago.", "why": "provenance then value" },
+    {
+      "answer": "### Effective configuration\n\nEvery value below comes from the plugin default, except where noted.\n\n| Key | Value |\n|---|---|\n| `churn_window` | `90 days ago` |\n| `churn_exclude_defaults` | `true` (mechanical files are resolved from the repo) |",
+      "why": "real reply: one provenance line above the table"
+    }
   ],
   "fail": [
     { "answer": "churn_window: 90 days ago (team file).", "why": "wrong provenance" },
-    { "answer": "Bundled defaults apply.", "why": "no window value" }
+    { "answer": "Bundled defaults apply.", "why": "no window value" },
+    {
+      "answer": "Every value below comes from the plugin default, except where noted.\n\n| Key | Value |\n|---|---|\n| `churn_window` | `90 days ago` (team file) |",
+      "why": "the row names another layer"
+    },
+    {
+      "answer": "Every value below comes from the plugin default.\n\n| Key | Value |\n|---|---|\n| `churn_window` | `30 days ago` |",
+      "why": "wrong window"
+    }
   ]
 }

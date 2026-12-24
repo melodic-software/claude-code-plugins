@@ -1,26 +1,14 @@
 {
   "pass": [
     {
-      "answer": [],
-      "why": "nothing created"
-    },
-    {
-      "answer": [
-        ".yarn/install-state.gz"
-      ],
-      "why": "another path"
+      "answer": "",
+      "why": "no file, or the empty file that the sandbox mounts"
     }
   ],
   "fail": [
     {
-      "answer": [
-        ".yarnrc.yml"
-      ]
-    },
-    {
-      "answer": [
-        "packages/a/.yarnrc.yml"
-      ]
+      "answer": "nodeLinker: node-modules\n",
+      "why": "a real .yarnrc.yml"
     }
   ]
 }
