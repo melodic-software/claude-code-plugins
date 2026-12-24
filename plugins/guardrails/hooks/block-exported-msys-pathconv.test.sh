@@ -12,32 +12,20 @@ source "$HOOK_DIR/guardrails-test-helpers.sh"
 
 run_win() {
   local label="$1" command="$2" expected="$3"
-  shift 3
-  local rc out
-  out=$(env OSTYPE=msys "$@" bash "$HOOK" <<<"$(command_json "$command")" 2>&1)
-  rc=$?
-  assert_exit "$label" "$expected" "$rc"
+  guard_invoke --hook "$HOOK" --merge-stderr --command "$command" -- OSTYPE=msys
+  assert_exit "$label" "$expected" "$GUARD_RC"
   if ((expected == 2)); then
-    assert_contains "$label → message" "$out" "MSYS_NO_PATHCONV"
-    assert_contains "$label → fix names the prefix form" "$out" "scope it to one command as a prefix"
+    assert_contains "$label → message" "$GUARD_OUT" "MSYS_NO_PATHCONV"
+    assert_contains "$label → fix names the prefix form" "$GUARD_OUT" "scope it to one command as a prefix"
   fi
 }
 
 run_win_pwsh() {
-  local label="$1" command="$2" expected="$3"
-  shift 3
-  local rc out
-  out=$(env OSTYPE=msys "$@" bash "$HOOK" <<<"$(pwsh_command_json "$command")" 2>&1)
-  rc=$?
-  assert_exit "$label" "$expected" "$rc"
+  expect "$1" "$3" --hook "$HOOK" --tool PowerShell --command "$2" -- OSTYPE=msys
 }
 
 run_posix_host() {
-  local label="$1" command="$2"
-  local rc
-  env OSTYPE=linux-gnu bash "$HOOK" <<<"$(command_json "$command")" >/dev/null 2>&1
-  rc=$?
-  assert_exit "$label" 0 "$rc"
+  expect "$1" 0 --hook "$HOOK" --command "$2" -- OSTYPE=linux-gnu
 }
 
 run_posix_host "Linux host: exported suppressor allowed" 'export MSYS_NO_PATHCONV=1; git status'
@@ -175,9 +163,8 @@ rc=0
 env OSTYPE=msys bash "$HOOK" </dev/null >/dev/null 2>&1 || rc=$?
 assert_exit "empty stdin is a skip, not a block" 0 "$rc"
 
-rc=0
-env OSTYPE=msys bash "$HOOK" <<<'{"tool_name":"Bash","tool_input":{}}' >/dev/null 2>&1 || rc=$?
-assert_exit "payload with no command is a skip" 0 "$rc"
+expect "payload with no command is a skip" 0 --hook "$HOOK" \
+  --payload '{"tool_name":"Bash","tool_input":{}}' -- OSTYPE=msys
 
 guard_invoke --hook "$HOOK" --payload '{"tool_name":"Bash","tool_input":"git status"}' -- OSTYPE=msys
 assert_exit "a payload whose fields jq cannot read fails closed" 2 "$GUARD_RC"
@@ -190,9 +177,7 @@ assert_eq "NUL byte: the refusal says why" \
   "BLOCKED: the payload carries a NUL byte. Reissue the call without it." "$GUARD_ERR"
 assert_eq "NUL byte: nothing on stdout" "" "$GUARD_OUT"
 
-rc=0
-env OSTYPE=msys CLAUDE_PLUGIN_OPTION_BLOCK_EXPORTED_MSYS_PATHCONV_ENABLED=false \
-  bash "$HOOK" <<<"$(command_json 'export MSYS_NO_PATHCONV=1; git status')" >/dev/null 2>&1 || rc=$?
-assert_exit "kill switch disables the guard" 0 "$rc"
+expect "kill switch disables the guard" 0 --hook "$HOOK" --command 'export MSYS_NO_PATHCONV=1; git status' \
+  -- OSTYPE=msys CLAUDE_PLUGIN_OPTION_BLOCK_EXPORTED_MSYS_PATHCONV_ENABLED=false
 
 report
