@@ -386,8 +386,8 @@ function failIfKeyMismatch(tally) {
 
 /**
  * One workflow run's transcripts, listed from that run's own artifacts and
- * taken as a pull takes them. It writes no state and prunes nothing, so the
- * scheduled pull's cursors, resume point and last success stay as they were.
+ * taken as a pull takes them. It writes no state and prunes nothing, so a
+ * plain pull's cursors, resume point and last success stay as they were.
  */
 export function pullRun(options) {
   return withMeter(options, options.deps.ghCallBudget ?? GH_CALL_BUDGET, pullRunWithin);

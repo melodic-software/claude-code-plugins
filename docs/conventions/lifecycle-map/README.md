@@ -274,9 +274,9 @@ prints one cell per task; a person pastes the cells into the rows above
 - **Skill use**: which skills and subagents each task's model runs invoke, counted from the lane
   transcripts. CI seals each transcript to the `LANE_TRANSCRIPT_PUBLIC_KEY` variable's key, and
   only the owner's machine holds the matching private key, so this column is filled by an
-  attended local run on that machine, never in CI. The scheduled
-  [transcript pull](../../../scripts/lane-transcripts/README.md) opens the transcripts into the
-  local sink; the count reads the sink, prints only skill and subagent names with counts, and
+  attended local run on that machine, never in CI. A
+  [transcript pull](../../../scripts/lane-transcripts/README.md), run by hand, opens the transcripts
+  into the local sink; the count reads the sink, prints only skill and subagent names with counts, and
   refuses to run when `CI` or `GITHUB_ACTIONS` is set:
 
   ```bash
