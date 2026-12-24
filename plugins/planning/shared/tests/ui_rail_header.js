@@ -32,6 +32,7 @@ async function main() {
   if (!pw) { console.log("SKIP: ui_rail_header.js needs playwright-core (npm ci, or playwright-cli on PATH)"); return 0; }
   let browser;
   try { browser = await pw.chromium.launch(); } catch (e) { console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`); return 0; }
+  process.env.SHARED_TEST_WRITE_INTERVAL = "0";
   const s = suite("ui_rail_header"), { ok } = s, rec = recorder(browser);
   try {
     const A = await s.start("railhead");
@@ -80,7 +81,7 @@ async function main() {
       const fresh = (window.Core.state.ideas || []).filter(i => i.status === "new"); return fresh.length === 1 && fresh[0].text === t;
     }, LATE));
     ok("a guest is never offered Approve all", await ann.evaluate(() => !document.querySelector(".vf-prop-all")?.getClientRects().length));
-    const propose = async n => { for (let i = 0; i < n; i++) { await ann.waitForTimeout(1100); await ann.evaluate(t => window.Core.idea(t), `Extra proposal ${i} of ${n}`); } };
+    const propose = async n => { for (let i = 0; i < n; i++) await ann.evaluate(t => window.Core.idea(t), `Extra proposal ${i} of ${n}`); };
     await propose(5);
     ok("with 6 new proposals and room for 6, Approve all 6 can be pressed", await until(owner, () => {
       const b = document.querySelector(".vf-prop-all"); return b?.textContent === "Approve all 6" && !b.disabled;
