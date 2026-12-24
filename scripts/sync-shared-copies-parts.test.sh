@@ -82,11 +82,12 @@ printf 'lib/yaml-subset.mjs plugins/fresh/lib/yaml-subset.mjs\n' >"$root/scripts
 entries=()
 while read -r entry part; do
   [[ "$entry" != \#* ]] || continue
+  mkdir -p "$root/${entry%/*}"
   cp "$SELF_DIR/../$part" "$root/$part"
   [[ ! -e "$root/$entry" ]] || continue
   cp "$SELF_DIR/../$entry" "$root/$entry"
   printf '%s plugins/fresh/%s\n' "$entry" "$entry" >>"$root/scripts/shared-copies.txt"
-  entries+=("$entry")
+  [[ "$entry" != *.mjs ]] || entries+=("$entry")
 done <"$SELF_DIR/shared-copy-parts.txt"
 out="$(run)"
 expect "a fresh plugin registers only the entry modules" 0 $? "$out"

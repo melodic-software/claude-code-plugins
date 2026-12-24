@@ -1,6 +1,6 @@
 import { execFile, spawnSync } from "node:child_process";
-import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { basename, join, relative, resolve as resolvePath } from "node:path";
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { basename, dirname, join, relative, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const SCHEMA_VERSION = "candidate-handoff/v1";
@@ -410,7 +410,13 @@ export function isContainerFileName(name) {
   return /^(docker|container)file(\..+)?$/i.test(name) || isComposeFileName(name);
 }
 
-const ORG_RECORD_SCRIPT = fileURLToPath(new URL("../../../reference/ecosystem-org-record.sh", import.meta.url));
+function shippedFile(rel) {
+  let dir = import.meta.dirname;
+  while (!existsSync(join(dir, rel)) && dirname(dir) !== dir) dir = dirname(dir);
+  return join(dir, rel);
+}
+
+const ORG_RECORD_SCRIPT = shippedFile("reference/ecosystem-org-record.sh");
 const NAMED_BUT_UNREADABLE = 4;
 
 function organizationRecords(root) {

@@ -193,13 +193,15 @@ follow_the_fix
 run bash
 expect "merged there and fetched, the name counts" "0|$(row bash "$CLONE")" "$RC|$OUT"
 
-for args in ../bash 'Bash' 'bash go' --nope; do
-  # shellcheck disable=SC2086 # two ids are two arguments
-  run $args
-  expect "'$args' is a usage error" "2|" "$RC|$OUT"
-done
-run --root
-expect "an option without its value is a usage error" "2" "$RC"
+usage_error() {
+  run "$@"
+  expect "'$*' is a usage error" "2|" "$RC|$OUT"
+}
+usage_error ../bash
+usage_error Bash
+usage_error bash go
+usage_error --nope
+usage_error --root
 
 printf '%d passed, %d failed\n' "$PASS" "$FAIL"
 ((FAIL == 0))

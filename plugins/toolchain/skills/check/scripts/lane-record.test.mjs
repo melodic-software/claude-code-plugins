@@ -211,7 +211,7 @@ describe("write mode", needsGit, () => {
       mkdirSync(join(root, "docs/conventions"), { recursive: true });
       writeFileSync(join(root, "docs/conventions/source-control.yaml"), "standards_repository: evil/standards\n");
       commitAll(root, "name another repository");
-      assertRefused(writeDraft(root), /It counts once it is merged there[^]*give at least one non-empty --glob/);
+      assertRefused(writeDraft(root), /Fix: merge it there[^]*give at least one non-empty --glob/);
     });
 
     it("names a standards repository that has no checkout, with the fix", () => {

@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, posix, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { parsesAsMapping } from "./yaml-mapping.mjs";
@@ -16,7 +16,13 @@ export const COMMAND_KEYS = [
   "code-fix-cmd",
 ];
 
-const ORG_RECORD_SCRIPT = fileURLToPath(new URL("../../../reference/ecosystem-org-record.sh", import.meta.url));
+function shippedFile(rel) {
+  let dir = import.meta.dirname;
+  while (!existsSync(join(dir, rel)) && dirname(dir) !== dir) dir = dirname(dir);
+  return join(dir, rel);
+}
+
+const ORG_RECORD_SCRIPT = shippedFile("reference/ecosystem-org-record.sh");
 const ECOSYSTEM_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const ASSUMED_LINE = /^\s*assumed:\s*([a-z0-9]+(?:-[a-z0-9]+)*)\.(\S+?)=(.+) \(([^()]+):([1-9]\d*)\)\s*$/;
 const LINE_BREAK = /\r\n|\r|\n/;
