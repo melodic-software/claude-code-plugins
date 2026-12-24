@@ -438,13 +438,22 @@ function remembered(load) {
   };
 }
 
+const NO_RECORD = [1, 3];
 const NAMED_BUT_UNREADABLE = 4;
 
+function orgRecordFailure(found, args) {
+  if (found.status === NAMED_BUT_UNREADABLE) return found.stderr.trim();
+  const cause = found.error?.message ?? `bash ended with ${found.status ?? found.signal}: ${found.stderr.trim()}`;
+  return `the organization's record was not read: ${cause}. Fix: make this command exit 0, 1 or 3: bash ${args.join(" ")}`;
+}
+
 function readOrgRecord(root, ref, ecosystem) {
-  const found = spawnSync("bash", [ORG_RECORD_SCRIPT, "--root", root, "--ref", ref, ecosystem], { encoding: "utf8", env: GIT_ENV });
-  if (found.error) process.stderr.write(`note: the organization's record was not read: ${found.error.message}\n`);
-  if (found.status === NAMED_BUT_UNREADABLE) process.stderr.write(`note: ${found.stderr}`);
-  if (found.status !== 0) return null;
+  const args = [ORG_RECORD_SCRIPT, "--root", root, "--ref", ref, ecosystem];
+  const found = spawnSync("bash", args, { encoding: "utf8", env: GIT_ENV });
+  if (found.status !== 0) {
+    if (!NO_RECORD.includes(found.status)) process.stderr.write(`note: ${orgRecordFailure(found, args)}\n`);
+    return null;
+  }
   const [, file, rel] = found.stdout.trim().split("\t");
   return { rel, text: readFileSync(file, "utf8") };
 }

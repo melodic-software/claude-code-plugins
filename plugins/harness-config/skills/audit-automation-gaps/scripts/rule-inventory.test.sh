@@ -262,6 +262,9 @@ printf 'x\n' >"$D/tests/fixtures/c.test.js"
 printf 'x\n' >"$D/tests/test_d.py"
 commit_all "$D"
 git -C "$D" update-ref refs/remotes/origin/main HEAD
+git init -q "$TMP/org-records"
+commit_all "$TMP/org-records"
+git -C "$TMP/org-records" update-ref refs/remotes/origin/main HEAD
 rows="$(STANDARDS_DIR="$TMP/org-records" bash "$GEN" --root "$D" --rows)"
 assert_line "D: check-cmd line 1" "$rows" "$(printf 'shell check-cmd: shellcheck <files>\t.claude/ecosystems/shell.yaml\tanalyzer-pack-rule\t2')"
 assert_line "D: check-cmd line 2" "$rows" "$(printf 'shell check-cmd: shfmt -d <files>\t.claude/ecosystems/shell.yaml\tanalyzer-pack-rule\t2')"

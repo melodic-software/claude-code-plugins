@@ -50,6 +50,10 @@ run_case "a spoke under actions/ fails" 1 \
   "printf 'x \${CLAUDE_PLUGIN_ROOT}/y\n' >$SKILL/actions/act.md" \
   "$SKILL/actions/act.md: contains"
 
+run_case "a spoke under areas/ fails" 1 \
+  "mkdir -p $SKILL/areas && printf 'x \${CLAUDE_PLUGIN_ROOT}/y\n' >$SKILL/areas/shell.md" \
+  "$SKILL/areas/shell.md: contains"
+
 # shellcheck disable=SC2016
 run_case "a skill-dir token in a reference spoke fails" 1 \
   "printf 'run \${CLAUDE_SKILL_DIR}/scripts/a.sh\n' >$SKILL/reference/r.md" \

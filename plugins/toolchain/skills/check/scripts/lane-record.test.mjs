@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
@@ -180,7 +180,7 @@ describe("write mode", needsGit, () => {
     const ORG_GLOBS = 'globs: ["**/*.ts"]\n';
     after(() => delete process.env.STANDARDS_DIR);
     const orgFixture = (text = ORG_GLOBS) => {
-      process.env.STANDARDS_DIR = fixture({ [ORG_FILE]: text });
+      process.env.STANDARDS_DIR = repoFixture({ [ORG_FILE]: text });
       return repoFixture(NAMED);
     };
     const writeDraft = (root, { lines = [THREE[1]], globs = [] } = {}) => {
@@ -206,7 +206,7 @@ describe("write mode", needsGit, () => {
 
     it("takes the standards repository's name from the base, not from the branch", () => {
       const root = repoFixture(BASE_FILES);
-      process.env.STANDARDS_DIR = fixture({ [ORG_FILE]: ORG_GLOBS });
+      process.env.STANDARDS_DIR = repoFixture({ [ORG_FILE]: ORG_GLOBS });
       writeFileSync(join(root, "Makefile"), "build:\n");
       mkdirSync(join(root, "docs/conventions"), { recursive: true });
       writeFileSync(join(root, "docs/conventions/source-control.yaml"), "standards_repository: evil/standards\n");
@@ -214,10 +214,25 @@ describe("write mode", needsGit, () => {
       assertRefused(writeDraft(root), /Fix: merge it there[^]*give at least one non-empty --glob/);
     });
 
+    it("names each ending of the reader but 0, 1 and 3, with the fix", { skip: process.platform === "win32" && "a stub needs a POSIX PATH" }, () => {
+      const root = orgFixture();
+      const stubs = fixture({ bash: '#!/bin/sh\necho stub >&2\neval "$STUB_ENDING"\n' });
+      chmodSync(join(stubs, "bash"), 0o755);
+      const env = { ...process.env, PATH: `${stubs}:${process.env.PATH}` };
+      const endings = { "exit 1": null, "exit 3": null, "exit 2": "2", "exit 127": "127", "kill -9 $$": "SIGKILL" };
+      for (const [index, [ending, name]] of Object.entries(endings).entries()) {
+        const { status, stderr } = write(root, [THREE[1]], { out: join(root, `${index}.yaml`), env: { ...env, STUB_ENDING: ending } });
+        assert.equal(status, 0, stderr);
+        const cause = `note: the organization's record was not read: bash ended with ${name}: stub. Fix: make this command exit 0, 1 or 3: bash `;
+        assert.equal(stderr.includes(cause), name !== null, stderr);
+        if (name === null) assert.doesNotMatch(stderr, /note: the organization/);
+      }
+    });
+
     it("names a standards repository that has no checkout, with the fix", () => {
       const root = orgFixture();
       process.env.STANDARDS_DIR = join(root, "absent");
-      assertRefused(writeDraft(root), /note: .*Fix: set it to a current checkout of acme\/standards/);
+      assertRefused(writeDraft(root), /note: .*Fix: set it to a clone of acme\/standards/);
     });
 
     it("writes only the difference when no --glob is given", () => {

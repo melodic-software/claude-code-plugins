@@ -158,8 +158,7 @@ if ((org_rc != 0 && org_rc != 3)); then
   org_note="$(bash "$PLUGIN_ROOT/reference/ecosystem-org-record.sh" --root "$REPO_ROOT" 2>&1 >/dev/null)"
   row WARN "ecosystem org records" "${org_note#ecosystem-org-record: }"
 fi
-org_folder="$(bash "$PLUGIN_ROOT/reference/ecosystem-org-record.sh" --root "$REPO_ROOT" --folder 2>/dev/null)"
-"${PY[@]}" "$SCRIPTS/resolve-config.py" --ladder "$SCRIPTS/collector-ladder.tsv" --home "$HOME_DIR" --repo-root "$REPO_ROOT" --org-records "$org_folder" --user-file "$USER_OPTION" >"$RESOLVED" 2>"$RESOLVED.err" && resolved_ok=1
+"${PY[@]}" "$SCRIPTS/resolve-config.py" --ladder "$SCRIPTS/collector-ladder.tsv" --home "$HOME_DIR" --repo-root "$REPO_ROOT" --org-records "$org_rows" --user-file "$USER_OPTION" >"$RESOLVED" 2>"$RESOLVED.err" && resolved_ok=1
 if [[ $resolved_ok -eq 1 ]] && "${PY[@]}" -I -c 'import json, sys; sys.exit(0 if "lanes" in json.load(open(sys.argv[1])) else 1)' "$RESOLVED"; then
   row WARN "key lanes" "a config layer sets the retired top-level lanes key, which is not read; rename it to languages"
 fi

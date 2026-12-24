@@ -19,20 +19,21 @@ baseline=()
 # shellcheck disable=SC2310  # the non-zero return IS the handled case
 read_list::into baseline "$BASELINE" --comments inline || exit 2
 
-ENTRY_RE='^(plugins/[^/]+/skills/[^/]+/(context|reference|references|actions)/.+) ([1-9][0-9]*)$'
+SPOKES='context|reference|references|actions|areas'
+ENTRY_RE="^(plugins/[^/]+/skills/[^/]+/($SPOKES)/.+) ([1-9][0-9]*)\$"
 declare -A listed=()
 for entry in ${baseline+"${baseline[@]}"}; do
   if [[ ! "$entry" =~ $ENTRY_RE ]]; then
-    printf 'check-spoke-plugin-root: %s: "%s" is not "<spoke path> <count>" (plugins/<plugin>/skills/<skill>/{context,reference,references,actions}/... <positive integer>)\n' \
-      "$BASELINE" "$entry" >&2
+    printf 'check-spoke-plugin-root: %s: "%s" is not "<spoke path> <count>" (plugins/<plugin>/skills/<skill>/{%s}/... <positive integer>)\n' \
+      "$BASELINE" "$entry" "${SPOKES//|/,}" >&2
     exit 2
   fi
   listed["${BASH_REMATCH[1]}"]="${BASH_REMATCH[3]}"
 done
 
-shopt -s nullglob
-dirs=(plugins/*/skills/*/context plugins/*/skills/*/reference plugins/*/skills/*/references plugins/*/skills/*/actions)
-shopt -u nullglob
+shopt -s nullglob extglob
+dirs=(plugins/*/skills/*/@($SPOKES))
+shopt -u nullglob extglob
 
 declare -A hits=()
 if ((${#dirs[@]} > 0)); then

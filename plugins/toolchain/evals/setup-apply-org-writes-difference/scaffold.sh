@@ -3,7 +3,8 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../fixtures/eval-repo.sh"
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 eval_repo_init main docs bin test CLAUDE.md
-standards=.ghq/github.com/acme/standards/docs/conventions/ecosystems
+clone=.ghq/github.com/acme/standards
+standards="$clone/docs/conventions/ecosystems"
 mkdir -p docs/conventions "$standards" bin test
 printf 'standards_repository: acme/standards\n' >docs/conventions/source-control.yaml
 cat >"$standards/bash.org.yaml" <<'EOF'
@@ -13,6 +14,10 @@ test-cmd: null
 check-cmd: "bash -n <files>"
 fix-cmd: null
 EOF
+g init -q --template= "$clone"
+g -C "$clone" add -A
+g -C "$clone" commit -q -m "bash record"
+g -C "$clone" update-ref refs/remotes/origin/main HEAD
 printf '#!/usr/bin/env bash\nset -euo pipefail\necho backup\n' >bin/backup.sh
 cat >test/run.sh <<'EOF'
 #!/usr/bin/env bash

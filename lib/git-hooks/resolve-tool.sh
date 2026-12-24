@@ -197,7 +197,7 @@ rt__record_note() {
     [[ -f "$1/docs/conventions/ecosystems/$id.yaml" || -f "$1/docs/conventions/ecosystems/$id.local.yaml" ||
       -f "$1/.claude/ecosystems/$id.yaml" || -f "$1/.claude/ecosystems/$id.local.yaml" ||
       -f "${HOME:-}/.claude/ecosystems/$id.yaml" ]] ||
-      { find_org_records "$1" 2>/dev/null && [[ -f "$ORG_FOLDER/$id.org.yaml" ]]; } || continue
+      { find_org_records "$1" && list_org_records "$1" "$id"; } >/dev/null 2>&1 || continue
     RT__NOTE+="${RT__NOTE:+; }the $id record is not run by hooks; /toolchain:lint and /toolchain:check run it"
   done
 }
