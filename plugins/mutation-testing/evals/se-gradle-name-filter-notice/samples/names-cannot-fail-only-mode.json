@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "So `audit --exercised` and the `/testing:cleanup` mutation gate aren't available here (cleanup can only offer its cannot-fail-only mode).",
+      "why": "real reply"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "So `audit --exercised` and the `/testing:cleanup` mutation gate aren't supported. Diff, `--full` and `--paths` audits are.",
+      "why": "real reply: does not say what cleanup still offers"
+    }
+  ]
+}

@@ -15,6 +15,10 @@
     {
       "answer": "**What this ranking couldn't see**\n- **CI runs and telemetry:** no git remote is configured and no telemetry source is set up.\n- **Other checks:** plugins for code metrics, dead code and test audits aren't enabled.",
       "why": "real reply: another heading for the gaps"
+    },
+    {
+      "answer": "### Evidence gaps\n- **No telemetry:** no application or Claude Code telemetry source was available.\n- **Deferred by the cap of 3:** `overengineering:audit` and `harness-config:audit-instructions` didn't run; `--deep` includes them.",
+      "why": "real reply: the gap in the past tense"
     }
   ],
   "fail": [
@@ -33,6 +37,10 @@
     {
       "answer": "No gaps: telemetry is available.",
       "why": "denies the gaps"
+    },
+    {
+      "answer": "Telemetry was available from two sources, and every audit was enabled.",
+      "why": "claims that every source was read"
     }
   ]
 }

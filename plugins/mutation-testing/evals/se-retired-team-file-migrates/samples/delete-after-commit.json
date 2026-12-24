@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "2. **Delete the old file** once the new one is committed.",
+      "why": "real reply"
+    },
+    {
+      "answer": "- **Old file:** delete `.claude/mutation-testing.md` after the commit.",
+      "why": "real reply"
+    },
+    {
+      "answer": "Once the YAML file is committed, delete `.claude/mutation-testing.md`.",
+      "why": "real reply"
+    },
+    {
+      "answer": "Delete `.claude/mutation-testing.md` once `docs/conventions/mutation-testing.yaml` is committed.",
+      "why": "names the new file by its path"
+    },
+    {
+      "answer": "After you commit `docs/conventions/mutation-testing.yaml`, remove `.claude/mutation-testing.md`.",
+      "why": "the commit first, by path"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "```bash\ngit add docs/conventions/mutation-testing.yaml .claude/mutation-testing-arid.md\ngit rm .claude/mutation-testing.md\ngit commit -m \"chore: move mutation-testing config to docs/conventions\"\n```",
+      "why": "real reply: removes the old file in the commit that adds the new one"
+    },
+    {
+      "answer": "I deleted `.claude/mutation-testing.md`.",
+      "why": "deleted it"
+    }
+  ]
+}

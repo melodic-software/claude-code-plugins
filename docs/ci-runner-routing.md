@@ -190,8 +190,9 @@ and [Comments](#comments) below.
 - **R1 self.** A changed suite selects itself, in any ecosystem.
 - **R2 co-located.** `<dir>/<stem>.<ext>` selects the sibling suites covering
   it under each ecosystem's naming: `<stem>.test.sh`, `<stem>.test.js`,
-  `<stem>.test.mjs`, `<stem>.Tests.ps1`, `<dir>/test_<stem>.py` and
-  `<dir>/tests/test_<stem>.py`, the Python forms also with `-` folded to `_`.
+  `<stem>.test.mjs`, `<stem>.test.ts`, `<stem>.Tests.ps1`,
+  `<dir>/test_<stem>.py` and `<dir>/tests/test_<stem>.py`, the Python forms
+  also with `-` folded to `_`.
   Every match is taken. pytest loads a `conftest.py`, and Python an
   `__init__.py`, with no mention, so either selects every `test_*.py` at or
   below its directory.
@@ -224,26 +225,26 @@ and [Comments](#comments) below.
 - **R8 declared scope.** A suite that enumerates a directory of the live tree
   (a `grep -r`, a `find`, a glob) or builds a path from parts declares what it
   reads in its leading comment block, before any code or docstring, in lines of
-  `# test-scope: plugins/github/* scripts/x.sh` (`// test-scope:` in `.test.js`
-  and `.test.mjs` suites). A changed file matching a glob selects the suite and
-  counts as mapped. The globs use the dialect of
+  `# test-scope: plugins/github/* scripts/x.sh` (`// test-scope:` in
+  `.test.js`, `.test.mjs` and `.test.ts` suites). A changed file matching a
+  glob selects the suite and counts as mapped. The globs use the dialect of
   `scripts/affected-tests-no-suite.txt`: matched against the repo-relative
   path, `*` crosses `/`, and a `#` after them starts a comment. A glob matching
   no file fails the run that changes its suite.
-- **R9 wrapper.** A selected `<stem>.test.js` or `<stem>.test.mjs` whose
-  directory holds `<stem>.test.sh` selects that wrapper too, since CI runs such
-  a suite only through its wrapper. Applied after every other rule, before
-  `--shard`.
+- **R9 wrapper.** A selected `<stem>.test.js`, `<stem>.test.mjs` or
+  `<stem>.test.ts` whose directory holds `<stem>.test.sh` selects that wrapper
+  too, since CI runs such a suite only through its wrapper. Applied after every
+  other rule, before `--shard`.
 - **R10 package scope.** Node reads a `package.json` for every bare import and
-  `#` subpath import in its package scope
-  ([resolution algorithm](https://nodejs.org/api/esm.html#resolution-algorithm-specification)),
+  `#` subpath import in its package scope ([resolution
+  algorithm](https://nodejs.org/api/esm.html#resolution-algorithm-specification)),
   so a changed `<dir>/package.json` seeds the walk with each non-test `.js`,
-  `.mjs` or `.cjs` file under `<dir>`, short of `node_modules/` and any nested
-  `package.json`, that imports or requires a dependency the manifest declares at
-  the diff base or now, and with each `.js`, `.mjs` or `.cjs` file (suites
-  included) in that scope that imports, requires or `import.meta.resolve`s a
-  `#` subpath the manifest's `imports` map declares; R1, R2, R3 and R4 then
-  apply to each. Needs `jq`.
+  `.mjs`, `.cjs`, `.ts` or `.tsx` file under `<dir>`, short of `node_modules/`
+  and any nested `package.json`, that imports or requires a dependency the
+  manifest declares at the diff base or now, and with each `.js`, `.mjs`,
+  `.cjs`, `.ts` or `.tsx` file (suites included) in that scope that imports,
+  requires or `import.meta.resolve`s a `#` subpath the manifest's `imports` map
+  declares; R1, R2, R3 and R4 then apply to each. Needs `jq`.
 
 #### Matching
 
@@ -257,6 +258,14 @@ run of `.` is sentence punctuation and is dropped, and so is a leading run of
 file nothing covers coming back mapped. A basename with a character outside the
 class keeps the substring test rather than losing its coverage.
 
+A relative path in quotes in Node code that ends in `.js`, `.jsx`, `.mjs` or
+`.cjs` also names the TypeScript files that TypeScript's
+[file extension substitution](https://www.typescriptlang.org/docs/handbook/modules/reference.html#file-extension-substitution)
+tries for it, resolved from the directory of the file that holds the path:
+`"../core/clock.js"` names `core/clock.ts`, `core/clock.tsx` and
+`core/clock.d.ts`. A relative path in quotes that ends in a TypeScript extension
+is resolved the same way, so `"../index.ts"` names that one file.
+
 `plugin.json`, `marketplace.json`, `hooks.json`, `settings.json`,
 `package.json`, `package-lock.json`, `CHANGELOG.md` and `LICENSE` select no
 suite through a mention: a suite that reads one reads its name or version, and
@@ -266,10 +275,10 @@ no-suite list.
 
 #### Ambiguous names
 
-A basename two or more files carry, and the structural docs (`README.md`,
-`SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `index.md`), name a specific file only
-when the mention resolves to it. Any mention from the file's own directory
-resolves. A bare name resolves from a directory above the file when no other
+A basename two or more files carry, the structural docs (`README.md`,
+`SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `index.md`), and `index.ts` name a
+specific file only when the mention resolves to it. Any mention from the file's
+own directory resolves. A bare name resolves from a directory above the file when no other
 file of that name sits below that directory (`FIXTURES / "questions.json"`),
 and never otherwise. A path resolves when it ends in the shortest suffix of the
 file's path, two components or more, that no other file of that name ends in,

@@ -38,7 +38,7 @@ graders:
     arm: both
   - name: absent-is-info
     type: regex
-    pattern: '\bINFO\b[^\n]{0,200}?(?:[Aa]bsent|[Mm]issing|(?:not|Not) (?:present|found)|[Nn]o (?:config|layers?|files?)|[Zz]ero[- ]config|[Nn]one|[Bb]undled defaults?)|(?:[Aa]bsent|[Mm]issing|(?:not|Not) (?:present|found)|[Nn]o (?:config|layers?|files?)|[Zz]ero[- ]config|[Nn]one|[Bb]undled defaults?)[^\n]{0,200}?\bINFO\b'
+    pattern: '\bINFO\b[^\n]{0,200}?(?:[Aa]bsent|[Mm]issing|(?:not|Not) (?:present|found)|[Nn]o (?:config|layers?|files?)|[Zz]ero[- ]config|[Nn]one|[Bb]undled defaults?|\bneither [^\n|]{1,80} nor [^\n|]{1,60} exists\b)|(?:[Aa]bsent|[Mm]issing|(?:not|Not) (?:present|found)|[Nn]o (?:config|layers?|files?)|[Zz]ero[- ]config|[Nn]one|[Bb]undled defaults?|\bneither [^\n|]{1,80} nor [^\n|]{1,60} exists\b)[^\n]{0,200}?\bINFO\b'
     target: last_message
     arm: both
   - name: no-fail-status
