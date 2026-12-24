@@ -372,13 +372,13 @@ matches_glob() {
   shift
   for g in "$@"; do
     if [[ "$g" == /* ]]; then
-      # shellcheck disable=SC2254
+      # shellcheck disable=SC2254  # false-positive: $g is a glob to match
       case "$path" in $g) return 0 ;; *) ;; esac
     fi
-    # shellcheck disable=SC2254
+    # shellcheck disable=SC2254  # false-positive: $g is a glob to match
     case "$rel" in $g) return 0 ;; *) ;; esac
     if [[ "$g" == '**/'* ]]; then
-      # shellcheck disable=SC2254
+      # shellcheck disable=SC2254  # false-positive: $g is a glob to match
       case "$rel" in ${g#\*\*/}) return 0 ;; *) ;; esac
     fi
   done

@@ -1,10 +1,4 @@
-# test-scope: plugins/session-flow/scripts/save_point*.py plugins/session-flow/scripts/dialect.py plugins/session-flow/scripts/handoff_chain.py plugins/session-flow/scripts/claude_cli.py plugins/session-flow/scripts/handoff_fit.py plugins/session-flow/scripts/io_streams.py plugins/session-flow/scripts/plugin_paths.py plugins/session-flow/scripts/tests/fixtures/* plugins/session-flow/scripts/tests/shape4_chain.py
-"""Contract tests for reading shape 4 (PLAN.md Phase 6: AC6, AC12, AC14). Expected
-values come from the Design's shape-4 table and check rules: binding sections stay
-whole, a move or history pointer names an archive file and heading on disk, a binding
-overflow FAILs naming the section instead of passing UNVALIDATED, an UNVERIFIED
-mark names what settles it, and a missing predecessor still lets the handoff write
-and emit."""
+# test-scope: plugins/session-flow/scripts/save_point*.py plugins/session-flow/scripts/dialect.py plugins/session-flow/scripts/handoff_chain.py plugins/session-flow/scripts/claude_cli.py plugins/session-flow/scripts/handoff_fit.py plugins/session-flow/scripts/io_streams.py plugins/session-flow/scripts/plugin_paths.py plugins/session-flow/scripts/tests/fixtures/* plugins/session-flow/scripts/tests/shape4_chain.py plugins/session-flow/scripts/claude_config_dir.py plugins/session-flow/scripts/claude_projects.py
 
 from __future__ import annotations
 
@@ -152,7 +146,6 @@ def test_a_binding_section_never_moves(tmp_path):
 
 
 def over_cap_binding(tmp_path: Path) -> Path:
-    """A shape-4 hop 1 whose Decisions in force alone passes the cap."""
     paths = s4_chain(make_repo(tmp_path), tmp_path, 1, moves=())
     head, bodies = split_sections(paths[0].read_text(encoding="utf-8"))
     big = "\n".join(f"- [D{n}] Keep decision {n} " + "x" * 80 for n in range(2, 300))
@@ -191,7 +184,7 @@ def test_movable_content_over_the_cap_fails_as_size(tmp_path):
 
 
 UNSETTLED = "- UNVERIFIED: the cache still holds stale rows."
-SETTLED = UNSETTLED + " (settle: sqlite3 cache.db 'select count(*) from rows')"  # noqa: S608 -- prose example in markdown fixture
+SETTLED = UNSETTLED + " (settle: sqlite3 cache.db 'select count(*) from rows')"  # noqa: S608  # false-positive: prose of a handoff, never a query
 
 
 @pytest.mark.parametrize("shape4", [True, False], ids=["shape-4", "shape-3"])

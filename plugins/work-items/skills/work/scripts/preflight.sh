@@ -89,7 +89,7 @@ norm_path() {
   if [[ -n "$home" ]]; then
     home="${home%/}"
     home="${home%\\}"
-    # shellcheck disable=SC2088  # the literal ~ arms are patterns being matched, not paths to expand
+    # shellcheck disable=SC2088  # false-positive: the literal ~ arms are patterns being matched, not paths to expand
     case "$p" in
       "~") p="$home" ;;
       "~/"* | "~\\"*) p="$home/${p:2}" ;;

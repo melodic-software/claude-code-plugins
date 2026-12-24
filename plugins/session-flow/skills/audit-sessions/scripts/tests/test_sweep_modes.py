@@ -1,7 +1,6 @@
 # test-scope: plugins/session-flow/.claude-plugin/plugin.json
 # test-scope: plugins/session-flow/skills/audit-sessions/reference/sweep-rules.json plugins/session-flow/scripts/publish.py
 # test-scope: plugins/session-flow/skills/audit-sessions/scripts/sweep.py plugins/session-flow/skills/audit-sessions/scripts/sweep_cli.py plugins/session-flow/skills/audit-sessions/scripts/sweep_render.py
-"""Excerpts, judged verdicts, edit churn, ticket rollup, and PR mode tests split from test_sweep.py."""
 
 from __future__ import annotations
 

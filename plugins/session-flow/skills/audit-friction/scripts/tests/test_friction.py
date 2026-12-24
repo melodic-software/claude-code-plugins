@@ -32,7 +32,6 @@ LOCK = ("--lock-name", f"claude-transcript-run.t-{uuid.uuid4().hex[:16]}")
 
 
 def locked(args: tuple[str, ...]) -> tuple[str, ...]:
-    """`args` with `LOCK` after a `collect` or `mine` subcommand, the two that read transcripts."""
     return (
         (args[0], *LOCK, *args[1:]) if args[:1] in (("collect",), ("mine",)) else args
     )
@@ -93,7 +92,6 @@ def write_sources(tmp_path: Path, config_dir: str) -> Path:
 
 
 def friction_published(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    """friction.py with this machine named host-q and user-q, and one source, host-a, whose config dir is tmp_path."""
     sources = write_sources(tmp_path, str(tmp_path))
     return subprocess.run(
         [
@@ -446,7 +444,6 @@ def test_source_without_a_projects_directory_is_an_error(store, tmp_path):
 
 
 def test_header_gaps_and_stale(store: Path, tmp_path: Path):
-    """An older collection left host-b-wsl a gap and read host-a-wsl 20 days ago: both reach the header, which names the latest record."""
     finished = (datetime.now(timezone.utc) - timedelta(days=20)).strftime(
         "%Y-%m-%dT%H:%M:%SZ"
     )

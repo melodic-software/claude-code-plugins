@@ -108,7 +108,7 @@ esac
 grep -q '"schema_version"[[:space:]]*:[[:space:]]*1' "$record" ||
   die "not a schema_version 1 record: $record" 1
 
-layout_problem="$(record_layout_problem "$record")"
+layout_problem="$(record_layout_problem "$record" repositories:name edges:from)"
 [[ -z "$layout_problem" ]] ||
   die "record is not in the one-object-per-line layout landscape-record.sh writes ($layout_problem); regenerate it: $record" 1
 

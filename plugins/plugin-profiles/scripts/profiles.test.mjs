@@ -2292,7 +2292,6 @@ const resetJson = (w, extra = {}) => {
   return JSON.parse(r.stdout);
 };
 const recordedFiles = (preview) => preview.folders.filter((f) => f.recorded).map((f) => f.file).sort();
-/** Claude Code's ~/.claude.json naming the folders it has opened, as its projects map does. */
 const knowFolders = (w, ...folders) => writeTree(w.home, { ".claude.json": { projects: Object.fromEntries(folders.map((f) => [f, { allowedTools: [] }])) } });
 const rootLocal = (dir) => join(realpathSync(dir), ".claude", "settings.local.json");
 function secondRepository(w) {
@@ -2888,7 +2887,6 @@ test("#17354: a file another reset already restored is reported as already resto
   assert.deepEqual(w.records(), []);
 });
 
-/** Each plugin and skill entry in force for a session started with sessionFile, read in Claude Code's order: --settings over local over project over user. */
 function inForce(w, sessionFile) {
   const docs = [sessionFile, w.localFile, join(w.project, ".claude", "settings.json"), join(w.home, ".claude", "settings.json")].map((f) => (existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : {}));
   const of = (key) => {

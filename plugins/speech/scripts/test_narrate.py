@@ -1,11 +1,3 @@
-"""narrate.py: splitting a script into words, packing model calls, turning token durations into word timings, the
-exit-2 paths for a missing prerequisite, and (opt-in) a real end-to-end run.
-
-The timing tests drive synthesize() with a fake session that reports known durations, so they need numpy but not
-the model. SPEECH_E2E_DATA_DIR names a data directory holding the installed packages and the downloaded model; with
-it set and espeak-ng on PATH, EndToEnd narrates a sample script for real and checks every word is timed.
-"""
-
 import json
 import os
 import shutil
@@ -37,7 +29,6 @@ VOCAB = {
 
 
 def fake_phonemize(word: str) -> str:
-    """Lowercase letters stand in for phonemes; digits become two 'words', as espeak-ng expands a number."""
     return (
         "tu tu" if word.isdigit() else "".join(c for c in word.lower() if c.isalpha())
     )
@@ -117,8 +108,6 @@ class Chunks(unittest.TestCase):
 
 
 class FakeSession:
-    """Reports `frames` frames per input id, pads included, and 10 samples per frame."""
-
     def __init__(self, frames=2):
         self.frames = frames
         self.calls = []

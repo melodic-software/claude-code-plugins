@@ -64,12 +64,6 @@ def _fleet(count=10, chars=1000):
 
 
 class HorizonClampTest(unittest.TestCase):
-    """A window wider than the data's horizon must never render a verdict.
-
-    The audit measured this: a 3-day-old install against 30/90-day tiers put
-    210 of 213 skills in `never`, and two tiers were structurally unreachable.
-    """
-
     def test_no_dormant_verdict_when_horizon_shorter_than_dormant_window(self):
         model = _classify([_skill("planning:interview")], days=3)
         row = model["skills"][0]
@@ -90,11 +84,6 @@ class HorizonClampTest(unittest.TestCase):
 
 
 class NotObservableDefaultTest(unittest.TestCase):
-    """Absence of data is never reported as absence of use.
-
-    This is the single correction the whole audit turned on.
-    """
-
     def test_empty_store_yields_not_observable_never_never_used(self):
         model = _classify([_skill("a:one"), _skill("b:two")], days=2)
         values = {r["observation"]["value"] for r in model["skills"]}
@@ -132,8 +121,6 @@ class NotObservableDefaultTest(unittest.TestCase):
 
 
 class ObservationTierTest(unittest.TestCase):
-    """With a horizon wide enough to support them, the tiers do resolve."""
-
     def test_recent_use_is_active_when_horizon_supports_it(self):
         model = _classify(
             [_skill("a:one")],
@@ -150,13 +137,6 @@ class ObservationTierTest(unittest.TestCase):
 
 
 class PluginUsageTest(unittest.TestCase):
-    """`pluginUsage` is not a skill signal and must never reach the model.
-
-    Measured: 46-48 of 65 plugins carry usageCount 0 with an identical recent
-    lastUsedAt -- an install stamp. Read as recency it reports never-used
-    plugins as active, inverting the picture.
-    """
-
     def test_install_seeded_row_is_not_usage(self):
         now = _utc(2026, 8, 18)
         seeded = {"usageCount": 0, "lastUsedAt": now - timedelta(hours=1)}
@@ -169,8 +149,6 @@ class PluginUsageTest(unittest.TestCase):
 
 
 class ReconciliationTest(unittest.TestCase):
-    """Native and JSONL record the same invocation -- reconcile, never sum."""
-
     def test_same_event_in_two_sources_counts_once(self):
         ts = NOW - timedelta(days=1)
         model = _classify(
@@ -200,8 +178,6 @@ class ReconciliationTest(unittest.TestCase):
 
 
 class AmbiguousAttributionTest(unittest.TestCase):
-    """Two marketplaces shipping the same plugin name collapse to one usage key."""
-
     def test_duplicate_qualified_name_is_marked_ambiguous(self):
         model = _classify([_skill("dup:leaf", "mkt-a"), _skill("dup:leaf", "mkt-b")])
         self.assertTrue(
@@ -210,14 +186,6 @@ class AmbiguousAttributionTest(unittest.TestCase):
 
 
 class ReachabilityTest(unittest.TestCase):
-    """Can the model ever select this skill?
-
-    Kept orthogonal to `observation` on purpose: a single flat verdict collapses
-    "cannot be selected" with "has not been seen", and those demand opposite
-    actions. `user-only` is not a problem; `misconfigured` is a fix; only
-    `model-reachable` with no observation is a starvation candidate.
-    """
-
     def _row(self, **frontmatter):
         entry = _skill("a:one")
         entry["frontmatter"] = frontmatter
@@ -261,8 +229,6 @@ class ReachabilityTest(unittest.TestCase):
         self.assertNotIn("`id`", reach["remedy"])
 
     def test_a_settled_disabled_plugin_outranks_its_frontmatter(self):
-        """A skill that never loads has no listing to misconfigure, so a
-        settled `False` is answered before the frontmatter is judged."""
         reach = self._row(_malformed=True, _plugin_enabled=False)
         self.assertEqual(reach["value"], "hidden")
         entry = _skill("a:one")
@@ -276,9 +242,6 @@ class ReachabilityTest(unittest.TestCase):
         return _classify([entry])
 
     def test_undetermined_enablement_is_unknown_and_names_the_file(self):
-        """`unknown` is reserved for a source that could not answer: the
-        evidence names the settings file that could not be read, and the
-        remedy repeats it, so the row is a fix and never a guess."""
         entry = _skill("a:one")
         entry["frontmatter"] = {"description": "d"}
         entry["plugin_enabled"] = None
@@ -290,9 +253,6 @@ class ReachabilityTest(unittest.TestCase):
         self.assertEqual(reach["evidence"], "/repo/.claude/settings.local.json")
 
     def test_a_checkout_entry_is_not_assessed_never_unknown(self):
-        """A checkout is not an install, so enablement is declined for the
-        run rather than answered `unknown` per row, and the Markdown carries
-        that refusal exactly once."""
         with tempfile.TemporaryDirectory() as tmp:
             skill = str(Path(tmp, "p", "skills", "s"))
             Path(skill).mkdir(parents=True)
@@ -321,13 +281,6 @@ class ReachabilityTest(unittest.TestCase):
     _NO_KEY = object()
 
     def _installed_reach(self, tmp, **opts: Any):
-        """Reachability of `alpha:one` from `alpha@mkt`, installed at user
-        scope, under the given `enabledPlugins` blocks. `raw` writes literal
-        text to a scope file so a malformed one can be staged. `catalog` is
-        the marketplace entry's `defaultEnabled` and `manifest` the plugin's
-        own `plugin.json` field; left unset, neither file carries the key.
-        The marketplace is a `github` source, not a `directory` one, so the
-        catalog read under test is the one every marketplace gets."""
         user = opts.pop("user", None)
         project = opts.pop("project", None)
         local = opts.pop("local", None)
@@ -415,9 +368,6 @@ class ReachabilityTest(unittest.TestCase):
         self.assertEqual(reach["evidence"], paths["project"])
 
     def test_absent_from_every_scope_is_not_enabled(self):
-        """An installed plugin no `enabledPlugins` scope names does not load:
-        `claude plugin list --json` on Claude Code 2.1.280 reports it
-        disabled. Its skills are `not-enabled`, never `model-reachable`."""
         with tempfile.TemporaryDirectory() as tmp:
             reach, _ = self._installed_reach(tmp, project={"other@mkt": False})
         self.assertEqual(reach["value"], "not-enabled")
@@ -459,8 +409,6 @@ class ReachabilityTest(unittest.TestCase):
         self.assertEqual(reach["evidence"], paths["user"])
 
     def test_an_unreadable_scope_still_outranks_an_absent_key(self):
-        """The unreadable file could have set the key at its own precedence,
-        so an absence is not knowable and the answer is `unknown`."""
         with tempfile.TemporaryDirectory() as tmp:
             reach, paths = self._installed_reach(
                 tmp, raw={"project": "{not json"}, catalog=True
@@ -492,8 +440,6 @@ class ReachabilityTest(unittest.TestCase):
         self.assertEqual(self.enablement, {"value": True, "evidence": paths["user"]})
 
     def test_never_enabled_evidence_names_the_scopes_not_read(self):
-        """The flag scope is never observable and the stubbed managed scope
-        was not enumerated, so neither is claimed as absent."""
         with tempfile.TemporaryDirectory() as tmp:
             reach, _ = self._installed_reach(tmp)
         self.assertEqual(reach["value"], "not-enabled")
@@ -502,9 +448,6 @@ class ReachabilityTest(unittest.TestCase):
         )
 
     def test_a_read_empty_managed_scope_leaves_only_the_flag_unread(self):
-        """`not-enabled` does not rest on the managed stub: with the managed
-        base file enumerated and read (empty), the answer holds and only the
-        flag scope is named as unread."""
         with tempfile.TemporaryDirectory() as tmp:
             base = str(Path(tmp, "managed", "managed-settings.json"))
             _write_json(base, {})
@@ -559,9 +502,6 @@ class ReachabilityTest(unittest.TestCase):
         self.assertEqual(reach["evidence"], base)
 
     def test_a_malformed_settings_file_is_unknown_never_a_guess(self):
-        """An unparsable scope could have set the key at its own precedence,
-        so every plugin whose answer would come from below it is `unknown`,
-        with the file named, never `hidden` or `model-reachable`."""
         with tempfile.TemporaryDirectory() as tmp:
             reach, paths = self._installed_reach(
                 tmp, user={"alpha@mkt": True}, raw={"project": "{not json"}
@@ -571,8 +511,6 @@ class ReachabilityTest(unittest.TestCase):
         self.assertIn(paths["project"], reach["remedy"])
 
     def test_a_readable_scope_above_a_malformed_one_still_decides(self):
-        """Precedence is per key and upward: a `false` in local outranks
-        whatever the unreadable project file might have said."""
         with tempfile.TemporaryDirectory() as tmp:
             reach, paths = self._installed_reach(
                 tmp, raw={"project": "{not json"}, local={"alpha@mkt": False}
@@ -582,8 +520,6 @@ class ReachabilityTest(unittest.TestCase):
 
 
 class EnabledPluginsMergeTest(unittest.TestCase):
-    """The pure per-key merge, on hand-built layers."""
-
     @staticmethod
     def _layer(scope, path, settings=None, status="read"):
         return {"scope": scope, "path": path, "status": status, "settings": settings}
@@ -605,8 +541,6 @@ class EnabledPluginsMergeTest(unittest.TestCase):
         )
 
     def test_a_non_boolean_value_disables_its_boolean_siblings_too(self):
-        """Claude Code 2.1.280 rejects the file: `claude plugin list --json`
-        read a `true` sibling of a `"yes"` value disabled."""
         merged = engine.merge_enabled_plugins(
             [self._layer("user", "/u", {"enabledPlugins": {"a@m": "yes", "b@m": True}})]
         )
@@ -623,8 +557,6 @@ class EnabledPluginsMergeTest(unittest.TestCase):
                 self.assertIn("'a@m' is 'yes'", state["evidence"])
 
     def test_a_rejected_file_falls_through_to_the_other_scopes(self):
-        """The rejected file contributes nothing, as if absent: its `false`
-        does not outrank a lower scope's `true`."""
         merged = engine.merge_enabled_plugins(
             [
                 self._layer("user", "/u", {"enabledPlugins": {"a@m": True}}),
@@ -644,8 +576,6 @@ class EnabledPluginsMergeTest(unittest.TestCase):
         )
 
     def test_unread_scopes_without_a_file_do_not_poison_the_merge(self):
-        """The flag scope and an unenumerable managed scope carry no file
-        path; they are reported in the inputs, not treated as unreadable."""
         merged = engine.merge_enabled_plugins(
             [
                 self._layer("user", "/u", {"enabledPlugins": {"a@m": False}}),
@@ -659,13 +589,6 @@ class EnabledPluginsMergeTest(unittest.TestCase):
 
 
 class ReachabilityFixtureTest(unittest.TestCase):
-    """Exact counts against a fixture of known composition.
-
-    Deliberately not a live-machine assertion: the denominator is the operator's
-    enabled fleet, which differs per machine, so a live count cannot tell a
-    regression from a smaller install.
-    """
-
     def test_five_skill_fixture_resolves_one_of_each(self):
         fixture = (
             pathlib.Path(__file__).parent.parent
@@ -696,8 +619,6 @@ class ReachabilityFixtureTest(unittest.TestCase):
         self.assertEqual(counts.get("not-enabled"), 1)
 
     def test_the_fixture_never_enabled_row_carries_the_engine_marker(self):
-        """A rewording of `NEVER_ENABLED` must not silently turn this row
-        into `hidden`."""
         fixture = (
             pathlib.Path(__file__).parent.parent
             / "tests"
@@ -712,8 +633,6 @@ class ReachabilityFixtureTest(unittest.TestCase):
 
 
 class NeverEnabledDemandTest(unittest.TestCase):
-    """A never-enabled plugin's skills leave the listing demand entirely."""
-
     @staticmethod
     def _install(tmp, plugin, description):
         root = str(Path(tmp, "cache", plugin))
@@ -758,12 +677,6 @@ class NeverEnabledDemandTest(unittest.TestCase):
         self.assertEqual(by_name["beta:one"]["demand_chars"], 0)
 
     def test_a_never_enabled_row_takes_no_name_or_separator_from_the_floor(self):
-        """`listed` and the floor are internal, so they are pinned by
-        behavior: the enabled rows are sized so the last granted description
-        fits the remaining budget exactly, and a counted extra name would
-        push it out. Adding a long-named never-enabled row changes nothing.
-        Floor 9 x 5 + 8 = 53 leaves 7,947; seven grants of 1,002 leave 933,
-        exactly the 931 + 2 the eighth grant costs."""
         scores = {f"a:{i}": 9 - i for i in range(9)}
         sizes = [1000] * 7 + [931, 2000]
         enabled = [
@@ -800,18 +713,7 @@ class NeverEnabledDemandTest(unittest.TestCase):
 
 
 class BudgetArithmeticTest(unittest.TestCase):
-    """The CERTAIN half: does the listing overflow, and by how much.
-
-    Computed entirely from documented settings, so it needs no undocumented
-    constant and holds at every capability tier.
-    """
-
     def test_budget_is_derived_not_a_constant_8000(self):
-        """A 1M-token context yields 40,000 chars, not 8,000.
-
-        The familiar 8,000 is that same formula at a 200k window. Hardcoding it
-        would be wrong for most current models -- this is the regression pin.
-        """
         self.assertEqual(
             engine.listing_budget_chars(
                 engine.ListingConfig(context_window_tokens=1_000_000)
@@ -911,8 +813,6 @@ class BudgetArithmeticTest(unittest.TestCase):
         self.assertEqual(merged["skillListingBudgetFraction"]["provenance"], "default")
 
     def test_a_rejected_file_contributes_no_listing_settings(self):
-        """Claude Code skips a file whose enabledPlugins holds a non-Boolean
-        value, so its listing keys must not reach the budget either."""
         with tempfile.TemporaryDirectory() as tmp:
             project_root, config_root = self._scopes(
                 tmp,
@@ -944,8 +844,6 @@ class BudgetArithmeticTest(unittest.TestCase):
             self.assertEqual(merged[key]["provenance"], "default")
 
     def test_flag_scope_is_reported_unread_never_absent(self):
-        """`--settings` lives inside the session; an outside reader cannot
-        see it, and saying "absent" would claim knowledge it lacks."""
         with tempfile.TemporaryDirectory() as tmp:
             project_root, config_root = self._scopes(tmp)
             layers = engine.settings_layers(
@@ -961,8 +859,6 @@ class BudgetArithmeticTest(unittest.TestCase):
         self.assertLess(order.index("flag"), order.index("policy"))
 
     def test_unreadable_managed_scope_is_reported_not_treated_as_absent(self):
-        """A bash that cannot run is "managed scope unreadable", never a crash
-        and never an empty policy scope."""
         managed = engine.enumerate_managed_scope(
             engine.managed_scope_lib_path(), bash="/nonexistent/bash-binary"
         )
@@ -981,9 +877,6 @@ class BudgetArithmeticTest(unittest.TestCase):
 
     @unittest.skipIf(shutil.which("bash") is None, "bash not on PATH")
     def test_managed_policy_outranks_local_through_the_vendored_lib(self):
-        """The policy scope is enumerated by the vendored managed-scope.sh,
-        through its own base-file override seam, and its drop-ins merge on
-        top of the base file in name order."""
         lib = engine.managed_scope_lib_path()
         self.assertTrue(Path(lib).is_file(), lib)
         with tempfile.TemporaryDirectory() as tmp:
@@ -1079,8 +972,6 @@ class BudgetArithmeticTest(unittest.TestCase):
         )
 
     def test_project_fraction_of_five_percent_budgets_200k_chars_at_1m_4(self):
-        """The acceptance row: 1,000,000 x 4 x 0.05 = 200,000, and the row's
-        basis names the settings file that supplied the fraction."""
         with tempfile.TemporaryDirectory() as tmp:
             layers = self._project_fraction_layers(tmp, 0.05)
             cfg, axes = engine.build_listing_inputs(self._no_pins(), {}, layers)
@@ -1189,9 +1080,6 @@ class BudgetArithmeticTest(unittest.TestCase):
         )
 
     def test_bare_cli_run_reports_the_band_from_a_hermetic_settings_tree(self):
-        """End to end through `main`: a project that sets the fraction to 0.05
-        and no pins yields the four-row band with the 1M/4 row at 200,000 and
-        a basis naming that project's .claude/settings.json."""
         saved = {
             k: os.environ.get(k)
             for k in (
@@ -1263,17 +1151,6 @@ class BudgetArithmeticTest(unittest.TestCase):
 
 
 class ExemptionTest(unittest.TestCase):
-    """Three exempt classes spend zero budget and never enter the ranking.
-
-    `exempt-user-only` is the one plan review caught: a
-    `disable-model-invocation` skill keeps its description out of the model's
-    context entirely, so it spends none of the shared budget. Locally that is 59
-    of 213 skills -- 28% of the fleet -- and counting them inflates the overflow
-    figure enough to flip the headline verdict. `exempt-hidden` is the same
-    shape one level up: a disabled plugin's skills are never loaded, so their
-    descriptions cannot be what overflows the listing.
-    """
-
     def _listing(self, frontmatter, source="plugin", plugin_enabled=True):
         entry = {
             "qualified_name": "a:one",
@@ -1296,15 +1173,11 @@ class ExemptionTest(unittest.TestCase):
         self.assertIsNone(row["band"])
 
     def test_an_unassessed_plugin_keeps_competing(self):
-        """A checkout is not an install and unknown is not hidden: only a
-        settled `False` exempts, never `None`."""
         listing = self._listing({"description": "x" * 1000}, plugin_enabled=None)
         self.assertEqual(listing["skills"][0]["eligibility"], "competing")
         self.assertEqual(listing["demand_chars"], 1000)
 
     def test_overflow_made_only_of_disabled_rows_is_listing_fits(self):
-        """Ten disabled rows carry 10,000 chars against an 8,000 budget; the
-        one enabled row is all the listing actually holds."""
         disabled = [
             {
                 "qualified_name": f"off:s{i}",
@@ -1396,14 +1269,6 @@ class ExemptionTest(unittest.TestCase):
 
 
 class RenderTablesTest(unittest.TestCase):
-    """The Markdown names what the JSON already holds, and points at the fix.
-
-    Three tables and one next-actions line, each built from fields the model
-    carries already: the tables add no claim. The description-length table is
-    arithmetic and renders the same scored or unscored, because which skills
-    LOSE their descriptions is a different, withheld claim.
-    """
-
     def _model(self, entries: list[dict[str, Any]]) -> dict[str, Any]:
         return _classify(
             entries, listing_config=engine.ListingConfig(context_window_tokens=200_000)
@@ -1498,9 +1363,6 @@ class RenderTablesTest(unittest.TestCase):
         self.assertNotIn("enable the hidden plugins", md)
 
     def test_never_enabled_plugins_are_counted_apart_and_not_a_fix(self):
-        """A never-enabled plugin is the operator's install-time choice, not
-        a defect: it is counted on its own line and the run recommends
-        nothing for it."""
         never = [self._described(f"off:s{i}", 50) for i in range(2)]
         for row in never:
             row["plugin_enabled"] = False
@@ -1525,8 +1387,6 @@ class RenderTablesTest(unittest.TestCase):
         return engine._render_markdown(self._model([row]))
 
     def test_a_never_enabled_line_names_unread_scopes_beyond_the_flag(self):
-        """A managed scope that could not be read might enable the plugin, so
-        the line says so; the verdict stays not-enabled rather than unknown."""
         md = self._never_enabled_md(
             f"{engine.NEVER_ENABLED}; scopes not read: flag, policy"
         )
@@ -1612,8 +1472,6 @@ class RenderTablesTest(unittest.TestCase):
 
 
 class InferentialBandTest(unittest.TestCase):
-    """Which skills lose descriptions is inferential and must say so."""
-
     def test_band_is_labeled_inferential_and_ranked(
         self,
     ):  # identifier, not prose # spellchecker:disable-line
@@ -1652,8 +1510,6 @@ class InferentialBandTest(unittest.TestCase):
 
 
 class ListingScoreTest(unittest.TestCase):
-    """The mirrored scorer, and the refusal to dress zero up as a ranking."""
-
     def test_score_decays_with_a_seven_day_half_life(self):
         now = _utc(2026, 8, 31)
         fresh = engine.listing_score(100, now, now)
@@ -1667,7 +1523,6 @@ class ListingScoreTest(unittest.TestCase):
         self.assertAlmostEqual(ancient, 10.0)
 
     def test_a_stale_heavy_user_sorts_below_a_fresh_light_one(self):
-        """The whole reason `least invoked` was the wrong description."""
         now = _utc(2026, 8, 31)
         stale = engine.listing_score(100, now - timedelta(days=60), now)
         fresh = engine.listing_score(12, now, now)
@@ -1679,7 +1534,6 @@ class ListingScoreTest(unittest.TestCase):
         self.assertEqual(engine.listing_score(5, None, now), 0.0)
 
     def test_all_zero_scores_report_an_unscored_basis(self):
-        """A catalog-order tiebreak must not be labeled a usage ranking."""
         entries = _fleet()
         listing = engine.compute_listing(
             entries, engine.ListingConfig(context_window_tokens=200_000)
@@ -1694,7 +1548,6 @@ class ListingScoreTest(unittest.TestCase):
         self.assertEqual(listing["starved_count"], 3)
 
     def test_unscored_overflow_withholds_once_for_the_run(self):
-        """The refusal is one run-level entry, not one per starved skill."""
         now = _utc(2026, 8, 31)
         entries = _fleet()
         model = _classify(
@@ -1714,7 +1567,6 @@ class ListingScoreTest(unittest.TestCase):
         self.assertEqual(model["listing"]["starved_count"], 3)
 
     def test_a_listing_that_fits_unscored_withholds_nothing(self):
-        """Nothing is shed, so there is no `which ones` claim to refuse."""
         now = _utc(2026, 8, 31)
         entries = [
             {
@@ -1735,7 +1587,6 @@ class ListingScoreTest(unittest.TestCase):
         )
 
     def test_band_mode_withholds_the_rows_that_overflow(self):
-        """A band row can be unscored too, and each row answers for itself."""
         entries = _fleet()
         cfg = engine.ListingConfig()
         axes = engine.ListingAxes(
@@ -1753,7 +1604,6 @@ class ListingScoreTest(unittest.TestCase):
         self.assertEqual(starved, {"200k/4": 3, "1M/4": 0})
 
     def test_classify_scores_the_band_from_native_counters(self):
-        """Regression: the band used to sort on a field nothing populated."""
         now = _utc(2026, 8, 31)
         entries = _fleet()
         events = [
@@ -1775,17 +1625,7 @@ class ListingScoreTest(unittest.TestCase):
 
 
 class ScoreBasisScopeTest(unittest.TestCase):
-    """The basis is decided by the contenders, not by the whole denominator."""
-
     def test_usage_on_an_exempt_skill_does_not_score_the_contest(self):
-        """Regression: an exempt row's score used to flip the basis.
-
-        A bundled, name-only, or user-only skill can carry real native usage
-        while being excluded from the contest entirely. Counting it labeled the
-        listing `native-counters` while every actual contender sat at zero, so a
-        pure catalog ordering got dressed as `inferential`. That is the defect
-        this whole report exists to expose, one scope up.
-        """
         entries = _fleet()
         entries.append(
             {
@@ -1808,8 +1648,6 @@ class ScoreBasisScopeTest(unittest.TestCase):
 
 
 class BareUsageKeyTest(unittest.TestCase):
-    """Usage recorded under a bare leaf must reach its qualified skill."""
-
     def test_bare_key_is_attributed_when_the_leaf_is_unique(self):
         now = _utc(2026, 8, 31)
         model = _classify(
@@ -1843,12 +1681,6 @@ class BareUsageKeyTest(unittest.TestCase):
         self.assertIn("skill-quality:check", withheld[0]["reason"])
 
     def test_a_bare_key_is_withheld_when_the_leaf_has_duplicate_entries(self):
-        """Two marketplaces shipping one plugin give two rows, one name.
-
-        Collapsing owners into a set let the bare key pass the single-owner test
-        and then be reported on BOTH rows, inventing usage for an attribution the
-        report already marks `ambiguous-attribution`.
-        """
         now = _utc(2026, 8, 31)
         model = _classify(
             [_skill("dup:check"), _skill("dup:check")],
@@ -1862,7 +1694,6 @@ class BareUsageKeyTest(unittest.TestCase):
         self.assertIn("dup:check", withheld[0]["reason"])
 
     def test_a_bare_key_does_not_score_the_band(self):
-        """`zPe` has no bare-key fallback, so the mirror must not add one."""
         now = _utc(2026, 8, 31)
         entries = [
             {
@@ -1889,8 +1720,6 @@ class BareUsageKeyTest(unittest.TestCase):
 
 
 class TierResolutionTest(unittest.TestCase):
-    """A claim renders only at a tier that supports it."""
-
     def test_otel_present_is_full(self):
         self.assertEqual(
             engine.resolve_tier({"otel", "transcript", "native"}), "T-full"
@@ -1911,7 +1740,6 @@ class TierResolutionTest(unittest.TestCase):
         self.assertFalse(engine.tier_supports("T-baseline", "invocation_trigger"))
 
     def test_windowed_counts_are_not_claimable_at_baseline(self):
-        """Native usageCount is lifetime-since-install and never windowed."""
         self.assertFalse(engine.tier_supports("T-baseline", "windowed_count"))
         self.assertTrue(engine.tier_supports("T-local", "windowed_count"))
 
@@ -1992,8 +1820,6 @@ class OtelSourceTest(unittest.TestCase):
         self.assertEqual(events[0]["invocation_trigger"], "claude-proactive")
 
     def test_redacted_name_is_flagged_not_attributed(self):
-        """`custom_skill` is a placeholder, not a skill. Attributing it would
-        pile every third-party skill's usage onto one fictional row."""
         records = [
             {
                 "skill.name": "custom_skill",
@@ -2007,8 +1833,6 @@ class OtelSourceTest(unittest.TestCase):
 
 
 class ChurnPassthroughTest(unittest.TestCase):
-    """Churn is authoring effort, not use. Blank and zero are different facts."""
-
     def _row(self, churn):
         entry = _skill("a:one")
         entry["frontmatter"] = {"description": "d"}
@@ -2029,8 +1853,6 @@ class ChurnPassthroughTest(unittest.TestCase):
 
 
 class ReportPathTest(unittest.TestCase):
-    """Report keying, and the environment variable that cannot be trusted."""
-
     def test_path_carries_the_state_key_segments(self):
         path = engine.report_path(
             data_root="/data",
@@ -2042,14 +1864,10 @@ class ReportPathTest(unittest.TestCase):
         self.assertIn("audit-skill-visibility", path)
 
     def test_refuses_to_build_a_path_without_a_state_key(self):
-        """Without the key every run from every repo overwrites the last, and a
-        read-back can serve one project's findings as another's."""
         with self.assertRaises(ValueError):
             engine.report_path(data_root="/data", state_key="", stamp="s")
 
     def test_refuses_a_traversing_state_key(self):
-        """The key becomes directory components and makedirs builds whatever it
-        is told to, so `..` must be rejected rather than merely stripped."""
         for bad in (
             "/".join([".."] * 4 + ["tmp", "evil"]),
             "/".join(["github.com", "o", *([".."] * 3), "etc"]),
@@ -2074,8 +1892,6 @@ class ReportPathTest(unittest.TestCase):
         self.assertIn("github.com/melodic-software/repo/05a2a927", path)
 
     def test_refuses_an_empty_data_root(self):
-        """CLAUDE_PLUGIN_DATA was observed pointing at an UNRELATED plugin's
-        data directory in a skill subprocess, so it is never taken on faith."""
         with self.assertRaises(ValueError):
             engine.report_path(data_root="", state_key="k", stamp="s")
 
@@ -2090,14 +1906,6 @@ class ReportPathTest(unittest.TestCase):
 
 
 class OverflowConsumptionTest(unittest.TestCase):
-    """Only enough least-used skills to COVER the overflow lose descriptions.
-
-    Review finding (P1): marking every competing skill `likely-starved` on any
-    positive overflow libels the most-used skills in the fleet — the ones the
-    documented mechanism keeps longest — and the renderer then tells the user
-    those rows are running name-only.
-    """
-
     def _listing(self, n, chars, budget_tokens):
         entries = [
             {
@@ -2122,14 +1930,6 @@ class OverflowConsumptionTest(unittest.TestCase):
         self.assertEqual(len(retained), 7)
 
     def test_the_name_floor_is_charged_before_any_description_is_granted(self):
-        """The grant budget starts at `budget - V`, not at the whole budget.
-
-        Naive arithmetic says 10 x 1000 against 8_000 sheds exactly two rows. The
-        product charges every listed entry for its own name and the separators
-        first, so slightly less than the full budget is available to
-        descriptions, and a third row goes. Deriving the grant budget by
-        subtracting the overflow instead would miss that row entirely.
-        """
         listing = self._listing(n=10, chars=1000, budget_tokens=200_000)
         self.assertEqual(listing["overflow_chars"], 2_079)
         starved = [s for s in listing["skills"] if s["verdict"] == "likely-starved"]
@@ -2144,13 +1944,6 @@ class OverflowConsumptionTest(unittest.TestCase):
         self.assertEqual(hottest["verdict"], "likely-retained")
 
     def test_a_cheap_low_scored_row_is_granted_after_a_costly_higher_one_is_shed(self):
-        """First-fit, not a prefix: the product's grant loop has no early exit.
-
-        A prefix model sheds a contiguous run of the lowest-scored rows. The real
-        loop walks every entry, so a short description can still be granted after
-        a longer, better-scored one was refused. Description LENGTH is a ranking
-        input, which no prose account of this mechanism mentions.
-        """
         entries = [
             {
                 "qualified_name": f"a:fill{i}",
@@ -2183,11 +1976,6 @@ class OverflowConsumptionTest(unittest.TestCase):
         self.assertEqual(by_name["a:cheap"]["band"], 1)
 
     def test_the_same_fleet_unscored_keeps_the_count_and_withholds_the_names(self):
-        """The count is arithmetic; the names ride on an ordering that is gone.
-
-        Same ten rows as the floor test, with every usage score stripped. The
-        overflow and the starved count are identical, and not one row is named.
-        """
         entries = _fleet()
         unscored = engine.compute_listing(
             entries, engine.ListingConfig(context_window_tokens=200_000)
@@ -2207,14 +1995,6 @@ class OverflowConsumptionTest(unittest.TestCase):
 
 
 class JoinerCharsTest(unittest.TestCase):
-    """The listing inserts a literal ' - ' between description and when_to_use.
-
-    Review finding (P2): concatenating the fields undercounts every two-field
-    entry by three characters. `skill-quality/scripts/check-listing-budget.sh`
-    already models this as JOINER_CHARS=3, and contracts.md required the two
-    implementations be reconciled.
-    """
-
     def test_joiner_counted_when_both_fields_present(self):
         entry = {
             "qualified_name": "a:one",
@@ -2239,13 +2019,6 @@ class JoinerCharsTest(unittest.TestCase):
 
 
 class PerSourceHorizonTest(unittest.TestCase):
-    """A short-retention source must not erase a longer source's coverage.
-
-    Review finding (P1): taking the narrowest horizon as one global span means a
-    7-day OTEL retention pins every row to 7 days even when native counters
-    reach back a year — so nothing ever escapes `not-observable` at T-full.
-    """
-
     def test_long_native_history_survives_a_short_otel_retention(self):
         model = _classify(
             [_skill("a:one")],
@@ -2279,13 +2052,6 @@ class PerSourceHorizonTest(unittest.TestCase):
 
 
 class FrontmatterParseTest(unittest.TestCase):
-    """Reads the few keys reachability needs, and admits when it cannot.
-
-    Frontmatter uses HYPHENATED keys (`disable-model-invocation`) while the
-    classifier keys on underscores; normalizing here is what stops a live run
-    from silently reporting every user-only skill as model-reachable.
-    """
-
     def test_normalizes_the_hyphenated_invocation_key(self):
         text = '---\ndescription: "d"\ndisable-model-invocation: true\n---\nbody\n'
         self.assertTrue(engine.parse_frontmatter(text)["disable_model_invocation"])
@@ -2295,7 +2061,6 @@ class FrontmatterParseTest(unittest.TestCase):
         self.assertFalse(engine.parse_frontmatter(text)["disable_model_invocation"])
 
     def test_invocation_key_reads_every_documented_boolean_spelling(self):
-        """Spellings from skills#frontmatter-reference, in any letter case."""
         expected = {
             "yes": True, "YES": True, "on": True, "On": True, "1": True,
             "no": False, "OFF": False, "off": False, "0": False,
@@ -2321,8 +2086,6 @@ class FrontmatterParseTest(unittest.TestCase):
 
 
 class CollectFleetTest(unittest.TestCase):
-    """The live denominator walk."""
-
     def test_walks_plugins_into_qualified_names(self):
         with tempfile.TemporaryDirectory() as tmp:
             skill = pathlib.Path(tmp, "myplugin", "skills", "myskill")
@@ -2336,9 +2099,6 @@ class CollectFleetTest(unittest.TestCase):
         self.assertEqual(entries[0]["frontmatter"]["description"], "d")
 
     def test_a_checkout_walk_is_not_assessed_never_assumed(self):
-        """A checkout is not an install: the walk carries no enablement and
-        says so, because guessing would libel a disabled plugin's skills as
-        reachable and `unknown` would claim a source that does not exist."""
         with tempfile.TemporaryDirectory() as tmp:
             skill = pathlib.Path(tmp, "p", "skills", "s")
             skill.mkdir(parents=True)
@@ -2356,14 +2116,6 @@ class CollectFleetTest(unittest.TestCase):
 
 
 class ResolveInstalledTest(unittest.TestCase):
-    """The manifest lists one entry per install SCOPE, not per plugin.
-
-    Measured on a real install: 67 plugins carried 134 entries. Since the
-    fleet is the denominator the listing budget is measured against, counting
-    entries roughly doubles the reported overflow — the same summation error
-    the usage sources already reconcile away.
-    """
-
     @staticmethod
     def _manifest(**plugins: list[dict[str, str]]) -> dict[str, Any]:
         return {"version": 2, "plugins": plugins}
@@ -2396,13 +2148,6 @@ class ResolveInstalledTest(unittest.TestCase):
         self.assertEqual(len(out["plugins"]), 1)
 
     def test_scope_precedence_beats_the_newest_version(self):
-        """`local > project > user`, NOT newest-installed.
-
-        The rule is documented in this plugin's own
-        `skills/plugins/context/scope-semantics.md`, which names the newest-
-        version heuristic as the wrong answer explicitly. An earlier revision
-        of this resolver shipped that exact heuristic; this pins the fix.
-        """
         manifest = self._manifest(
             **{
                 "alpha@mkt": [
@@ -2450,11 +2195,6 @@ class ResolveInstalledTest(unittest.TestCase):
         self.assertEqual(out["plugins"][0]["scope"], "local")
 
     def test_another_projects_install_cannot_load_here_and_is_excluded(self):
-        """A project-scope record for a different repo is real but inert.
-
-        Counting its skills would inflate the denominator the listing budget
-        is measured against with a fleet the model can never see.
-        """
         manifest = self._manifest(
             **{
                 "elsewhere@mkt": [
@@ -2482,11 +2222,6 @@ class ResolveInstalledTest(unittest.TestCase):
     def test_directory_source_honors_the_catalog_declared_path(
         self,
     ):  # identifier, not prose # spellchecker:disable-line
-        """`plugins/<name>` is the common layout, not a rule.
-
-        A catalog entry may declare `.` or any other directory; assuming the
-        conventional layout would silently drop that plugin's skills.
-        """
         manifest = self._manifest(
             **{
                 "solo@mkt": [
@@ -2512,13 +2247,6 @@ class ResolveInstalledTest(unittest.TestCase):
         self.assertEqual(out["superseded"], [])
 
     def test_a_directory_source_marketplace_loads_the_checkout(self):
-        """A directory-source marketplace loads from the checkout.
-
-        Verified by a skill executing out of the marketplace directory rather
-        than either cached installPath. Neither cached version is what runs,
-        so no superseded pair is reported for it — naming two versions that
-        are both beside the point would mislead.
-        """
         manifest = self._two_scope_manifest()
         marketplaces = {
             "mkt": {
@@ -2557,13 +2285,6 @@ class ResolveInstalledTest(unittest.TestCase):
 
 
 class CollectInstalledTest(unittest.TestCase):
-    """The integration path `--installed` actually wires to.
-
-    `resolve_installed` is pure and unit-tested above; this covers the part
-    that touches disk — JSON loading and its failure handling, the catalog
-    read, and the resolved-root -> `collect_fleet_at` handoff.
-    """
-
     @staticmethod
     def _skill(root, plugin, leaf, description):
         d = str(Path(root, plugin, "skills", leaf))
@@ -2625,8 +2346,6 @@ class CollectInstalledTest(unittest.TestCase):
         self.assertEqual(resolution["plugins_resolved"], 0)
 
     def test_enablement_is_a_required_argument(self):
-        """No silent fallback: a caller that forgets the settings merge would
-        otherwise report every plugin as not enabled."""
         with self.assertRaises(TypeError):
             engine.collect_installed("/nonexistent/dir/here")
 
@@ -2662,8 +2381,6 @@ class CollectInstalledTest(unittest.TestCase):
 
 
 class CliInputErrorTest(unittest.TestCase):
-    """A bad path or instant is an operator mistake: one stderr line, exit 2, no traceback."""
-
     def _run(self, argv):
         err = io.StringIO()
         with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
@@ -2725,15 +2442,6 @@ def _competing(name, chars, **extra):
 
 
 class ListingFloorVerdictTest(unittest.TestCase):
-    """The fit verdict counts the whole rendered listing, not descriptions alone.
-
-    Expected values are hand-computed from the product's listing arithmetic
-    (reference/listing-scorer.md): every entry renders `- <name>: <desc>`
-    (name + 4 + desc), a name-only entry `- <name>` (name + 2), entries are
-    joined by one newline each, and the listing fits only when that total is
-    within the budget. A grant in the first-fit walk costs desc + 2.
-    """
-
     def test_demand_that_fits_but_floor_does_not_is_overflowing(self):
         entries = [_competing(f"p:s{i:02d}", 200) for i in range(40)]
         scores = {f"p:s{i:02d}": 100.0 - i for i in range(40)}
@@ -2810,8 +2518,6 @@ class ListingFloorVerdictTest(unittest.TestCase):
 
 
 class NonPluginSkillTest(unittest.TestCase):
-    """User and project skills are listed too, and `skillOverrides` governs them."""
-
     @staticmethod
     def _skill_dir(root, leaf, frontmatter):
         path = pathlib.Path(root, leaf)
@@ -2948,8 +2654,6 @@ class NonPluginSkillTest(unittest.TestCase):
         self.assertEqual(merged, {"a": "off"})
 
     def test_an_installed_run_counts_user_synced_and_project_skills(self):
-        """End to end through `main --installed`: one plugin skill, one user,
-        one synced and one name-only project skill all land in the listing."""
         keys = (
             "CLAUDE_PROJECT_DIR",
             "CLAUDE_CONFIG_DIR",
@@ -3156,8 +2860,6 @@ class NonPluginSkillTest(unittest.TestCase):
 
 
 class FrontmatterScalarTest(unittest.TestCase):
-    """Descriptions are measured as YAML loads them, not as raw source text."""
-
     def test_folded_block_scalar_is_read_whole(self):
         text = (
             "---\nname: x\ndescription: >-\n  First line of the text\n"
@@ -3194,8 +2896,6 @@ class FrontmatterScalarTest(unittest.TestCase):
 
 
 class ListingCaptureTest(unittest.TestCase):
-    """A captured listing supplies the entries no disk walk can see."""
-
     def _capture(self):
         return engine.read_listing_capture(str(Path(FIXTURES, "listing-capture.jsonl")))
 
@@ -3355,12 +3055,6 @@ def _capture_of(*rendered):
 
 
 class AliasedCaptureEntryTest(unittest.TestCase):
-    """The product renders an aliased skill as `- name (alias)`.
-
-    `listing-capture-aliased.jsonl` holds three entries copied verbatim from a
-    Claude Code 2.1.333 transcript, `ship-local (ship)` among them.
-    """
-
     PATH = str(Path(FIXTURES, "listing-capture-aliased.jsonl"))
 
     def _capture(self):
@@ -3422,8 +3116,6 @@ class AliasedCaptureEntryTest(unittest.TestCase):
 
 
 class StaleCaptureEntryTest(unittest.TestCase):
-    """A captured plugin entry the fleet no longer has is not a fixed cost."""
-
     def _model(
         self,
         denominator: list[dict[str, Any]],
@@ -3522,8 +3214,6 @@ class StaleCaptureEntryTest(unittest.TestCase):
 
 
 class CommandWithoutFrontmatterTest(unittest.TestCase):
-    """Command frontmatter is optional; the prompt's first line describes it."""
-
     def _commands(self, text):
         with tempfile.TemporaryDirectory() as tmp:
             Path(str(Path(tmp, "commands"))).mkdir(parents=True)
@@ -3563,8 +3253,6 @@ class CollectSkillEventsTest(unittest.TestCase):
 
 
 class CollectionHeaderTest(unittest.TestCase):
-    """The resolver-backed root and the report header's lookup gap, with invented hosts."""
-
     def setUp(self) -> None:
         self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="header-"))
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)

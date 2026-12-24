@@ -1,4 +1,4 @@
-# shellcheck shell=bash disable=SC2154 # here, CHECKS_TMP and CHECKS_MODE come from the entry and check-lib.sh
+# shellcheck shell=bash disable=SC2154 # false-positive: here, CHECKS_TMP and CHECKS_MODE come from the entry and check-lib.sh
 
 secret_lib="$here/secret-patterns.sh"
 [[ -f "$secret_lib" ]] || secret_lib="$here/../lib/secret-detection/secret-patterns.sh"

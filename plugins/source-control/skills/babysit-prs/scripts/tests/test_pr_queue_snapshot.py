@@ -54,13 +54,6 @@ class ExitCodeTaxonomy(unittest.TestCase):
 
 
 class SubstantiveErrors(unittest.TestCase):
-    """The split that keeps advisory failures out of completeness and cadence.
-
-    `complete`, `exit_code_for`, and `cadence_blocking_errors` all derive from
-    this predicate, so an advisory-only sweep is a complete sweep and never
-    forces the tight cadence.
-    """
-
     def test_advisory_only_has_no_substantive_errors(self):
         self.assertEqual(snapshot.substantive_errors([_advisory_error()]), [])
 
@@ -104,12 +97,6 @@ class FatalRunReturnsTwo(unittest.TestCase):
 
 
 class ResolveSelfLoginsTests(unittest.TestCase):
-    """Mirrors babysit-readiness-gate.sh's --self/--extra-self semantics (#511).
-
-    The self set is built from the dedicated flags, never the --author discovery
-    filter: --self is a full override; otherwise @me is unioned with --extra-self.
-    """
-
     def test_no_flags_yields_the_authenticated_login(self) -> None:
         with mock.patch.object(gh, "resolve_author", return_value="kyle-sexton"):
             self.assertEqual(snapshot.resolve_self_logins(None, None), ["kyle-sexton"])
@@ -204,17 +191,6 @@ def _pr_with_claude_review(body: str) -> dict[str, object]:
 
 
 class ApproveWithNitsClassification(unittest.TestCase):
-    """The snapshot classifier must agree with babysit-readiness-gate.sh.
-
-    Reproduces melodic-software/claude-code-plugins#499: the gate reports
-    `READINESS_OK findings=0` for #492's Approve-with-nits review (no severity
-    marker present), while the snapshot classified the same review as a blocking
-    bot-feedback item because its prose contains the word "blocking". After the
-    fix the two agree: an Approve verdict carrying only non-blocking nits is
-    non-blocking, and a genuine CRITICAL finding or a Request-changes verdict
-    still blocks.
-    """
-
     _CONFIG = delta.ClassifyConfig(allowed_owners=frozenset({"melodic-software"}))
 
     def _classify(self, body: str) -> dict[str, object]:
@@ -281,14 +257,6 @@ class BuildConfigSelfLoginsTests(unittest.TestCase):
 
 
 class SinglePrScopeSelfLoginTests(unittest.TestCase):
-    """`--pr` scope must resolve @me into the self-login set, not just discovery.
-
-    Regression: the single-PR path once skipped `resolve_self_logins`, so the
-    personal fallback identity was absent from `self_logins` and every
-    same-login check (foreign-activity, attribution-drift) silently no-opped for
-    single-PR runs even though `--pr` scope is a supported invocation.
-    """
-
     def setUp(self) -> None:
         RepoConfigFake().install(self)
 
@@ -313,17 +281,6 @@ class SinglePrScopeSelfLoginTests(unittest.TestCase):
 
 
 class SelfIdentityDecouplingTests(unittest.TestCase):
-    """`self_logins` must resolve from the dedicated self flags, never `--author`.
-
-    Regression for #511: the posting identities whose comments self-classification
-    suppresses are a distinct concern from which authors' PRs discovery scans.
-    Deriving `self_logins` from `--author` broke in both directions —
-    under-inclusion (configured extras dropped when autopilot widening drops
-    `--author`) and over-inclusion (a discovery `--author` wrongly treated as
-    self). Both cases are asserted here against `build_snapshot`; both fail
-    against the pre-fix author-union behavior.
-    """
-
     def setUp(self) -> None:
         RepoConfigFake().install(self)
 
@@ -364,16 +321,6 @@ class SelfIdentityDecouplingTests(unittest.TestCase):
 
 
 class SinglePrScopeClassifierConsumptionTests(unittest.TestCase):
-    """`--pr` scope must CONSUME the resolved self set, not merely populate it.
-
-    Regression for #497: resolving `self_logins` ahead of the `--pr`/`--queue`
-    scope split is only half the contract -- the arms that read
-    `config.self_logins` (the `new_human_feedback` self-exclusion and
-    `detect_foreign_activity`) must actually fire for a single-PR run. Every
-    other `--pr` test in this module stops the per-PR loop before `classify_pr`,
-    so only these two drive a real classification end to end.
-    """
-
     def setUp(self) -> None:
         RepoConfigFake().install(self)
 
@@ -449,13 +396,6 @@ class SinglePrScopeClassifierConsumptionTests(unittest.TestCase):
 
 
 class PerRepoPolicyTests(unittest.TestCase):
-    """A queue run resolves the policy keys from each PR's own repository.
-
-    The same clean bot approval is ignored under one repository's config and
-    surfaced as material under another's; an unreadable repository config leaves
-    only that repository's PRs unclassified.
-    """
-
     APPROVAL: ClassVar[dict[str, Any]] = {
         "id": 21,
         "author": {"login": "claude", "__typename": "Bot"},
@@ -624,9 +564,6 @@ def _text_lines(failing: list[tuple[str, str]], pending: list[str]) -> list[str]
 
 
 class TextOutputRerunIdTests(unittest.TestCase):
-    """The documented snapshot run prints text, so the rerun id must be in it,
-    and a check name (attacker text on a fork PR) must not be able to forge one."""
-
     def test_each_failing_check_prints_its_rerun_id_first(self) -> None:
         lines = _text_lines([("build", BUILD_ID), ("lint", LINT_ID)], [])
         self.assertEqual(

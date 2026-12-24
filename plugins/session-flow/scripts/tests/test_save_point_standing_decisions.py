@@ -1,9 +1,4 @@
 # test-scope: plugins/session-flow/scripts/tests/fixtures/* plugins/session-flow/scripts/dialect.py plugins/session-flow/scripts/handoff_chain.py plugins/session-flow/scripts/claude_cli.py plugins/session-flow/scripts/handoff_fit.py plugins/session-flow/scripts/io_streams.py plugins/session-flow/scripts/plugin_paths.py plugins/session-flow/scripts/save_point*.py plugins/session-flow/scripts/tests/fixtures/claude-auth-status.json plugins/session-flow/scripts/tests/shape4_chain.py plugins/session-flow/scripts/claude_config_dir.py plugins/session-flow/scripts/claude_projects.py
-"""A role chain's Decisions in force live in its standing-rules file, and its
-retire pointers in one retired-entries index beside it. Expected values come
-from reference/structure.md ("Role chains: the standing-rules file" and "The
-retired-entries index"): the handoff file holds one pointer line for each, a
-decision leaves only through `retire`, and no earlier retire pointer is lost."""
 
 from __future__ import annotations
 
@@ -107,7 +102,6 @@ def in_process(*argv: str) -> int:
 
 
 def fail_replace_onto(monkeypatch, target: Path) -> None:
-    """Every `os.replace` onto `target` raises, as a full disk would."""
     real = os.replace
 
     def replace(src, dst):
