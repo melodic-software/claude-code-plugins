@@ -88,16 +88,15 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, NamedTuple
 
-_PLUGIN_SCRIPTS = str(Path(__file__).resolve().parents[3] / "scripts")
-if _PLUGIN_SCRIPTS not in sys.path:
-    sys.path.insert(0, _PLUGIN_SCRIPTS)
+if str(_SCRIPTS := Path(__file__).resolve().parents[3] / "scripts") not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS))
 
-import census  # noqa: E402  (plugin-level scripts/census.py)
-import publish  # noqa: E402  (plugin-level scripts/publish.py)
-import sweep_cli  # noqa: E402
-import sweep_render  # noqa: E402
-import transcript_sources  # noqa: E402  (plugin-level scripts/transcript_sources.py)
-from transcript_values import _obj, _percentile  # noqa: E402
+import census
+import publish
+import sweep_cli
+import sweep_render
+import transcript_sources
+from transcript_values import _obj, _percentile
 
 SCHEMA = "audit-sessions.sweep/v1"
 TICKETS_SCHEMA = "audit-sessions.tickets/v1"

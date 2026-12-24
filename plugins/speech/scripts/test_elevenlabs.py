@@ -15,10 +15,9 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-import elevenlabs  # noqa: E402
-import key_wrapper  # noqa: E402
+sys.path.insert(0, str(HERE := Path(__file__).resolve().parent))
+import elevenlabs
+import key_wrapper
 
 KEY = "sk-test-key-0123456789"
 TEXT = "Hello, world. Two words!\n"

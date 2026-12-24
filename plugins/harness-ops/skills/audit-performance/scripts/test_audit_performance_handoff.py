@@ -10,10 +10,9 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-sys.path.insert(0, str(SCRIPT_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import audit_performance  # noqa: E402  (path set above)
+import audit_performance
 
 engine: Any = audit_performance
 

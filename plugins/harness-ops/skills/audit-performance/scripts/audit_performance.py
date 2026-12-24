@@ -49,12 +49,11 @@ from typing import Any, NamedTuple, cast
 
 from install_scope import install_applies, scope_rank
 
-_LIB_DIR = Path(__file__).resolve().parents[3] / "lib"
-if str(_LIB_DIR) not in sys.path:
+if str(_LIB_DIR := Path(__file__).resolve().parents[3] / "lib") not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-import transcript_sources  # noqa: E402  (path set above; plugin-bundled module)
-from spawn_noise import (  # noqa: E402  (path set above; plugin-bundled module)
+import transcript_sources
+from spawn_noise import (
     BIMODAL_SPREAD_RATIO,
     NOOP_SPAWN,
     SLOW_SPAWN_FLOOR_MS,

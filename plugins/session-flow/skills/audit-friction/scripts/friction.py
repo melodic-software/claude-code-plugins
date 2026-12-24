@@ -45,15 +45,13 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, NamedTuple
 
-SKILL_DIR = Path(__file__).resolve().parents[1]
-COLLECTOR = SKILL_DIR.parents[1] / "scripts"
-sys.path.insert(0, str(COLLECTOR))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 
-import census  # type: ignore[import-not-found]  # noqa: E402
-import collect  # type: ignore[import-not-found]  # noqa: E402
-import publish  # type: ignore[import-not-found]  # noqa: E402
-import transcript_run  # type: ignore[import-not-found]  # noqa: E402
-import transcript_sources  # type: ignore[import-not-found]  # noqa: E402
+import census  # type: ignore[import-not-found]
+import collect  # type: ignore[import-not-found]
+import publish  # type: ignore[import-not-found]
+import transcript_run  # type: ignore[import-not-found]
+import transcript_sources  # type: ignore[import-not-found]
 
 MINE_SCHEMA = "audit-friction.mine/v1"
 CAUSE_SCHEMA = "audit-friction.cause/v1"

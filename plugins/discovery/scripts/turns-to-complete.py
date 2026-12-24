@@ -62,11 +62,12 @@ from pathlib import Path
 from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
-sys.dont_write_bytecode = True
+if not sys.dont_write_bytecode:
+    sys.dont_write_bytecode = True
 
-import publish  # noqa: E402  # outside-limit: Python reads dont_write_bytecode at import, so it is set above
-import transcript_reader  # noqa: E402  # outside-limit: Python reads dont_write_bytecode at import, so it is set above
-import transcript_sources  # noqa: E402  # outside-limit: Python reads dont_write_bytecode at import, so it is set above
+import publish
+import transcript_reader
+import transcript_sources
 
 DEFAULT_TYPES = (
     "discovery:researcher,discovery:explorer,"

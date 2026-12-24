@@ -15,13 +15,14 @@ from typing import Any
 
 import pytest
 
-SCRIPTS = Path(__file__).resolve().parents[1]
-COLLECT = SCRIPTS.parents[2] / "scripts" / "collect.py"
-FIXTURES = Path(__file__).resolve().parent / "fixtures" / "friction"
-sys.path.insert(0, str(COLLECT.parent))
+sys.path.insert(0, str(COLLECTOR := Path(__file__).resolve().parents[4] / "scripts"))
 
-import session_record  # noqa: E402  (beside collect.py)
-import transcript_sources  # noqa: E402  (beside collect.py)
+import session_record
+import transcript_sources
+
+SCRIPTS = Path(__file__).resolve().parents[1]
+COLLECT = COLLECTOR / "collect.py"
+FIXTURES = Path(__file__).resolve().parent / "fixtures" / "friction"
 
 WINDOW = ("--since", "2026-09-01", "--until", "2026-09-30")
 HOOK_KEY = (
