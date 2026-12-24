@@ -87,6 +87,9 @@ class ARowHoldsAFileThatExists(unittest.TestCase):
             (COPY, "enforcement"), f"add a row for {SOURCE} with class enforcement"
         )
         self.assertEqual(self.check((SOURCE, "enforcement")), (0, ""))
+        self.assertEqual(
+            self.check((COPY, "enforcement"), (SOURCE, "enforcement")), (0, "")
+        )
 
     def test_a_source_with_a_weaker_class_does_not_stand_in_for_the_copy(self) -> None:
         copies = "plugins/demo/lib/*.sh"

@@ -165,6 +165,7 @@
   [".github/actions/log-api-budget/rate-limits.json", "gate"],
   [".github/scripts/pr-merge/merge-holds.mjs", "trust"],
   [".github/scripts/pr-merge/hold-path-classes.json", "trust"],
+  ["plugins/source-control/lib/merge-holds.mjs", "trust"],
   ["plugins/source-control/lib/hold-path-classes.json", "trust"],
   [".github/scripts/lib/lane-vocabulary.mjs", "trust"],
   [".github/scripts/pr-merge/carry-run-cache.mjs", "gate"],

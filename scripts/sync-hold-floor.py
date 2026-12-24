@@ -153,6 +153,7 @@ def unheld_rows() -> list[str]:
         elif (
             "*" not in glob
             and glob not in WHOLE_FILES
+            and glob not in bundled
             and not glob.startswith(".github/workflows/")
             and not (ROOT / glob).is_file()
         ):
