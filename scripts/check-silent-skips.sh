@@ -107,7 +107,7 @@ if ((errors > 0)); then
     echo "or carry a documented quiet classification: an entry in"
     echo "${EXEMPTIONS} naming the file, the guard and the reason."
     echo "A bare stderr write is not sufficient — stderr on exit 0 is never"
-    echo "shown to the user or the agent (docs/contracts/hook-observability/)."
+    echo "shown to the user or the agent (lib/references/hook-observability.md)."
     echo
     echo "A scripts/*.test.sh that cannot run an assertion must fail closed"
     echo "(or be listed in ${EXEMPTIONS}), never score the skip as PASS"

@@ -28,7 +28,7 @@ the operator intended to pre-approve it.
 Read every "under auto mode" clause below as the **default** condition, not as a conditional one. We
 assume any session that loads a rule may have started in auto mode without its operator choosing
 it, and this repository's local lanes launch with `--permission-mode auto` (the
-[loop-lane convention, "Permission modes"](../loop-lane/README.md#permission-modes)), so every rule
+[loop-lane convention, "Permission modes"](../../docs/contracts/loop-lane/README.md#permission-modes)), so every rule
 in this convention is written for the auto-mode case. Which mode a
 particular session starts in is not something the convention tracks.
 
@@ -348,3 +348,8 @@ case fails, or `/harness-ops:changelog apply` lists it for a release range.
   as of 2026-10-07; recheck when that section's env-assignment paragraph changes
 - `allowed-tools` scope and `${CLAUDE_PROJECT_DIR}` substitution: [skills](https://code.claude.com/docs/en/skills)
 - Plugin `bin/` on PATH and the `agent`-only `settings.json` (`subagentStatusLine` removed in 2.1.323): [Executables](https://code.claude.com/docs/en/plugins/components#executables), [`settings`, archived 2026-10-30](https://web.archive.org/web/20261030112732/https://code.claude.com/docs/en/plugins/manifest-reference.md), [changelog 2.1.323](https://code.claude.com/docs/en/changelog#2-1-323)
+
+## Named readers
+
+- `docs/upstream/claude-code.md`, `plugins/discovery/reference/parent-contract-verification.md`
+- `plugins/harness-config/{README.md,skills/audit-permission-grants/}`, `plugins/source-control/skills/babysit-prs/reference/safety-unattended.md`, `plugins/work-items/reference/permission-preflight.md`

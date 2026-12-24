@@ -79,7 +79,7 @@ prints a notice naming the rename. The alias is removed in 4.0.0.
 The `formatter` rung holds a style rule a formatter can enforce, and sits above the linter rungs
 because a formatter rewrites a violation as well as reporting it. The format command is the
 `fix-cmd` of the repository's ecosystem record (the ecosystem-commands contract,
-`docs/contracts/ecosystem-commands/`); the rule lands in that command or in the format setting it
+`lib/references/ecosystem-commands.md`); the rule lands in that command or in the format setting it
 reads. A style rule no recorded format command can enforce takes a linter rung.
 
 The four linter rungs (`editorconfig-severity`, `analyzer-pack-rule`, `custom-analyzer`,

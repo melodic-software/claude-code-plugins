@@ -13,7 +13,7 @@ rollout of the check plugins' git-hook entries; until a plugin's entry ships, it
 Adopting the entries in a repository (trying one in a clone, a formatter's cleanup PR, sharing
 with the team, declining) is in [adopting-git-hooks.md](adopting-git-hooks.md).
 
-Related conventions: [hook-budget](../hook-budget/README.md) owns spawn counts for Claude Code
+Related conventions: [hook-budget](../../../lib/references/hook-budget.md) owns spawn counts for Claude Code
 hooks and the CI ratchets that enforce them; [hook-precision](../hook-precision/README.md) owns
 what a hook fires on and the stay-quiet test discipline. This doc owns where a check runs and how
 long it may take there.
@@ -255,7 +255,7 @@ repository has none anywhere; actionlint's runs on its defaults, or on a standar
 repository has no config of its own; and eol-normalizer rewrites line endings with its own script.
 
 - **Records never run from a hook.** A `docs/conventions/ecosystems/<id>.yaml` record's `fix-cmd` and
-  `lint-cmd` ([ecosystem-commands](../ecosystem-commands/README.md)) run only when a person asks
+  `lint-cmd` ([ecosystem-commands](../../../lib/references/ecosystem-commands.md)) run only when a person asks
   `/toolchain:lint` or `/toolchain:check`. No check of a record's contents can bound what its
   command executes, so a hook runs none, however the record matches the default branch. Setup
   reports a record that exists and points to `/toolchain:lint` for it.
@@ -517,7 +517,7 @@ a git-hook config or a script a hook entry calls, CI times every shipped `pre-co
 `pre-push` entry on a fixed fixture and fails a hook over its budget, or a plugin entry this
 repository does not load that is over it alone
 (`scripts/check-git-hook-time-budget.sh`); Claude Code hooks keep
-count budgets ([hook-budget](../hook-budget/README.md)). Placement shipped by this marketplace
+count budgets ([hook-budget](../../../lib/references/hook-budget.md)). Placement shipped by this marketplace
 comes from these rows. When a hook is over its budget or within 10% of it, work in this order:
 measure it on the gate's fixture; confirm every entry reads only the staged files (`pre-commit`) or
 the pushed range (`pre-push`); make it faster; and only if it still risks the budget, move the check

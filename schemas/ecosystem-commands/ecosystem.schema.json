@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/schemas/ecosystem-commands/ecosystem.schema.json",
   "title": "Ecosystem command surface (one file per ecosystem)",
-  "description": "Schema for a complete ecosystem record: <ecosystem>.org.yaml in an organization's standards repository, and docs/conventions/ecosystems/<ecosystem>.yaml in a consuming repository whose organization has no record for it. A file layered over another one, which holds only the keys it changes, conforms to ecosystem-override.schema.json instead. <ecosystem> is the ecosystem identifier (lowercase kebab-case). Command values are opaque shell strings; null means the ecosystem has no such phase. Contract: docs/contracts/ecosystem-commands/README.md.",
+  "description": "Schema for a complete ecosystem record: <ecosystem>.org.yaml in an organization's standards repository, and docs/conventions/ecosystems/<ecosystem>.yaml in a consuming repository whose organization has no record for it. A file layered over another one, which holds only the keys it changes, conforms to ecosystem-override.schema.json instead. <ecosystem> is the ecosystem identifier (lowercase kebab-case). Command values are opaque shell strings; null means the ecosystem has no such phase. Contract: lib/references/ecosystem-commands.md.",
   "$ref": "#/$defs/layer",
   "required": ["globs"],
   "$defs": {

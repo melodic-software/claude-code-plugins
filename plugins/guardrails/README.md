@@ -33,7 +33,7 @@ process, and sources each guard in turn inside that one bash process. The
 rows are shell form with `"shell": "bash"` and start no node. The MCP and `Monitor`
 dispatcher rows are exec form: `"command": "node"` with `hooks/exec-bash.mjs` and the
 dispatcher script in `args`. Each fire of those starts two processes: node, which finds bash
-(the candidate order is in [the launcher's contract](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/hook-budget/README.md#the-exec-bashmjs-launcher); on Windows it is Git Bash,
+(the candidate order is in [the launcher's contract](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/hook-budget.md#the-exec-bashmjs-launcher); on Windows it is Git Bash,
 never the WSL relay) and spawns it, then that bash, which sources every guard in one
 process. The table below
 still names every guard, and every guard still ships as its own script with its own
@@ -1325,13 +1325,13 @@ the guards' own per-call work (the subshell fork itself, and the external progra
 guard spawns on its hot path), not the dispatcher. The per-Write sets fell the same way:
 three PreToolUse processes to one, three PostToolUse processes to one.
 
-Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md)
+Per [`lib/references/hook-budget.md`](../../lib/references/hook-budget.md)
 rule 1, widening an always-on hook's matcher states its measured share of the
 fleet budget. `block-windows-drive-tmp` moved from `Bash|PowerShell` to that set
 plus `Write|Edit|MultiEdit|NotebookEdit` in **0.30.0**, so the cost that
 changed is the **per-`Write` tool call**, whose ceiling was then ≤ 1 s typical /
 ≤ 2 s worst-case. The contract now states each hook's budget as k × S
-([The budget](../../docs/contracts/hook-budget/README.md#the-budget)).
+([The budget](../../lib/references/hook-budget.md#the-budget)).
 
 **Method** (the convention's, unchanged): `EPOCHREALTIME` wall-clock around
 direct hook invocation with a benign representative payload, a `Write` of a
@@ -1514,7 +1514,7 @@ guards behave exactly as before.
   so on Claude Code 2.1.295 or later a row that cannot start, because `node` or bash is missing, or
   that times out, denies the call. A missing `node` denies the matched MCP calls, not Write, Edit, Bash or
   PowerShell calls, whose rows start in bash; a missing bash or a timeout denies those too. An older client ignores the key, and such a row enforces nothing
-  ([hook budget](../../docs/contracts/hook-budget/README.md#which-rows-set-onfailure-block)).
+  ([hook budget](../../lib/references/hook-budget.md#which-rows-set-onfailure-block)).
   `node "<plugin root>/lib/prerequisites.mjs" check "<plugin root>"` reports a missing `node` or `jq`. With `jq` missing the guards deny
   that Bash call too, and the denial names `jq`; `/guardrails:setup check` still reports it from its
   load-time rows. With harness-ops enabled, its shell-form

@@ -2,8 +2,8 @@
 
 Owner doc for one rule that has already cost this repo real test validity: **a path that originates
 in Git Bash and is handed to PowerShell, `cmd`, or a Windows-native interpreter must be converted to
-Windows form first.** The [plugin philosophy](../../plugin-philosophy.md) owns the
-[cross-platform contract](../../plugin-philosophy.md#cross-platform-contract) this rests on, "build
+Windows form first.** The [plugin philosophy](../../docs/plugin-philosophy.md) owns the
+[cross-platform contract](../../docs/plugin-philosophy.md#cross-platform-contract) this rests on, "build
 paths from documented anchors with platform path APIs"; this doc owns the *emit shape* that keeps it
 true at the one boundary where the failure is silent, and names the helper and the detector that back
 it.
@@ -48,7 +48,7 @@ does not apply. Rule 5, never `export` a conversion suppressor, has its own sect
    form is the default because backslashes are one escape rule away from becoming something else in
    every layer a path typically crosses: a shell string, a Python or JSON literal (`C:\temp\new`
    carries a newline), a regex. Reach for `-w` only for a consumer that rejects forward slashes.
-   [`scripts/emit-windows-path.sh`](../../../scripts/emit-windows-path.sh) is that call, with the
+   [`scripts/emit-windows-path.sh`](../../scripts/emit-windows-path.sh) is that call, with the
    default and the failure posture already decided.
 4. **Fail loud when conversion is unavailable.** An emit path must never fall back to the
    unconverted literal, because the unconverted literal is precisely what writes to the wrong place,
@@ -95,7 +95,7 @@ So, in preference order:
    MSYS_NO_PATHCONV=1 bash -c 'git ... /d/a; git ... /d/b'  ->  '/d/a' then '/d/b'   leaks
    ```
 
-[`plugins/guardrails/hooks/block-exported-msys-pathconv.sh`](../../../plugins/guardrails/hooks/block-exported-msys-pathconv.sh)
+[`plugins/guardrails/hooks/block-exported-msys-pathconv.sh`](../../plugins/guardrails/hooks/block-exported-msys-pathconv.sh)
 enforces this as a `PreToolUse` block.
 
 ## The colon-argument mangling this is usually a workaround for
@@ -129,7 +129,7 @@ creates nothing. The fix is a per-command `MSYS_NO_PATHCONV=1` prefix, or `git s
 
 ## Do not reuse the hook-utils path helpers for this
 
-[`lib/hook-path.sh`](../../../lib/hook-path.sh) is the precedent for `OSTYPE`-gated path handling
+[`lib/hook-path.sh`](../hook-path.sh) is the precedent for `OSTYPE`-gated path handling
 and is where this repo's `cygpath` dependency was first established, but none of its path helpers
 is an emit helper. The two closest:
 
@@ -142,16 +142,16 @@ Both fail **open**, degrading to the caller's original path, which is right for 
 wrong for an emit. A comparison that degrades answers one question slightly worse; an emitted path
 that degrades writes real bytes somewhere nobody looks.
 
-The helper therefore lives at [`scripts/emit-windows-path.sh`](../../../scripts/emit-windows-path.sh)
+The helper therefore lives at [`scripts/emit-windows-path.sh`](../../scripts/emit-windows-path.sh)
 rather than in `lib/`. `lib/` in this repo means "canonical source of a byte-identical copy synced
 into carrying plugins" (see
-[`scripts/cross-plugin-source-registry.txt`](../../../scripts/cross-plugin-source-registry.txt)); a
+[`scripts/cross-plugin-source-registry.txt`](../../scripts/cross-plugin-source-registry.txt)); a
 helper with no plugin consumers does not belong there, and adding one to `hook-path.sh` would put
 every carrying plugin through a version bump for a function none of them calls.
 
 ## The detection net
 
-[`scripts/check-drive-root-litter.sh`](../../../scripts/check-drive-root-litter.sh) fails a host that
+[`scripts/check-drive-root-litter.sh`](../../scripts/check-drive-root-litter.sh) fails a host that
 carries the defect's on-disk fingerprint, in either of two classes:
 
 - **A single-letter directory naming a mounted drive.** A directory at a drive root whose name is a
@@ -182,12 +182,12 @@ filesystem probing, and the skip is printed rather than silent.
 **Advisory, not a required live gate.** CI runs the detector's self-test and asserts the non-Windows
 no-op, both of which are deterministic and fixture-scoped, but does not point the live scan at a runner's
 drive roots.
-The [plugin philosophy](../../plugin-philosophy.md#classifying-a-hook) is the doctrine: a verification guard earns default-on by *measured* precision, and this detector has no
+The [plugin philosophy](../../docs/plugin-philosophy.md#classifying-a-hook) is the doctrine: a verification guard earns default-on by *measured* precision, and this detector has no
 measurements yet. A false positive on a required aggregate blocks every merge in the repo; a missed
 one costs a follow-up. Promote it when there is precision to point at.
 
 This is a different concern from
-[`plugins/guardrails/hooks/block-windows-drive-tmp.sh`](../../../plugins/guardrails/hooks/block-windows-drive-tmp.sh),
+[`plugins/guardrails/hooks/block-windows-drive-tmp.sh`](../../plugins/guardrails/hooks/block-windows-drive-tmp.sh),
 which blocks a *tool call* aimed at a drive-root temp path before it runs (#2594). That guard reads
 the payload ahead of time, a Bash/PowerShell command string, and since guardrails 0.30.0 a
 Write/Edit/NotebookEdit target path as well; this detector reads the filesystem
@@ -195,7 +195,12 @@ afterwards, and catches the class where the offending path was never spelled in 
 because it was computed inside a native interpreter.
 
 It is also outside the charter of
-[`scripts/check-shell-portability.sh`](../../../scripts/check-shell-portability.sh), whose token list
+[`scripts/check-shell-portability.sh`](../../scripts/check-shell-portability.sh), whose token list
 is deliberately scoped to GNU-vs-BSD userland divergence. An MSYS path literal is valid GNU shell on
 every platform; nothing about the *shell* is wrong, so a sibling check is the right shape rather than
 another token in that list.
+
+## Named readers
+
+- `scripts/check-drive-root-litter.sh`, `docs/contracts/retired-conventions/README.md`
+- `plugins/plugin-quality/skills/audit/scripts/collect-standards.sh`, `plugins/education/skills/teach/SKILL.md`, `plugins/source-control/skills/worktree/context/create.md`

@@ -291,7 +291,7 @@ Seven `userConfig` keys decide what the merge path trusts or treats as free:
 `docs/conventions/source-control.yaml` key, no markdown H2 and no invocation argument, since a
 pull request can edit any file in a repository and a model can type any argument.
 `skills/babysit-prs/scripts/babysit_merge_settings.py` reads them the way
-[hook-config-delivery](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/hook-config-delivery/README.md)
+[hook-config-delivery](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/lib/references/hook-config-delivery.md)
 channel F reads a value: the plugin's `pluginConfigs` entry in the user `settings.json` it finds
 from its own install path, then the managed settings files, which win. It reads no environment
 variable and no file in a checkout. A copy run from a checkout instead of the plugin cache reads

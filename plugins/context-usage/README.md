@@ -327,7 +327,7 @@ writes and calls that write nothing; the `telemetry:` cases assert one envelope 
 none on other calls; and the `floor:` case asserts the 60-second floor.
 
 The PostCompact marker is the one settings hook left. Per
-[`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md) it fires
+[`lib/references/hook-budget.md`](../../lib/references/hook-budget.md) it fires
 once per compaction. Measured on Windows 11 under Git Bash, twelve trials against an interleaved
 `bash -c :` floor, old and new interleaved in one loop (2026-09-02): 9 processes to 4, 9.4
 spawn-equivalents before and 5.7 after (0.7.34), with `date` replaced by printf's clock (a `date`

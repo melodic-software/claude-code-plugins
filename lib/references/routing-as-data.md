@@ -107,7 +107,7 @@ record carried it on Claude Code 2.1.295.
 
 A team adjusts routes in its own repo with `<home>/<plugin>.yaml` beside `<home>/<plugin>.md`.
 `<home>` is the convention home named by the repo's `convention-home` pointer line, resolved as
-[authoring-formats](../../docs/contracts/authoring-formats/README.md) resolves it, default `docs/conventions`. The
+[authoring-formats](authoring-formats.md) resolves it, default `docs/conventions`. The
 plugin uses a `<home>/<plugin>/` folder only when it needs more files than those two.
 
 - Routing is one key, `routing`, in that file. It can re-rank, add or disable routes and set a deny

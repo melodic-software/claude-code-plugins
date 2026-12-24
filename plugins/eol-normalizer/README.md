@@ -71,7 +71,7 @@ The hook itself runs on Bash 3.2+.
 
 ### Hook budget accounting
 
-Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md),
+Per [`lib/references/hook-budget.md`](../../lib/references/hook-budget.md),
 the `PostToolUse` row runs on a matcher of exactly `Write|Edit|MultiEdit`, so Claude Code starts
 no process for a `Read`, `Grep`, `Glob`, `Bash`, `NotebookEdit` or any other tool call (k = 0),
 and one `node` launcher per write. The row has no `if`, and that is deliberate (#3411): which files

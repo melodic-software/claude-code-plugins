@@ -232,7 +232,7 @@ hand-written; the shared medium resolver decides the destination, with this plug
   key is documented in `${CLAUDE_PLUGIN_ROOT}/reference/config.md`.
   Mermaid stays out, and `render-context.sh` has no mermaid C4 path. The decision, its pointer
   and its recheck trigger live in the convention's
-  [record](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/authoring-formats/README.md#why-mermaid-is-not-offered-for-the-system-key).
+  [record](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/authoring-formats.md#why-mermaid-is-not-offered-for-the-system-key).
 - **Redaction keeps the shape.** Host, service kind, and an optional numeric port. A secret-only
   key (`Password`, `ClientSecret`, `AccountKey`, and the rest named in `redact-connection.awk`)
   produces no row. Loopback hosts are not external systems. Do not paste a raw value into the

@@ -73,7 +73,7 @@ standards repository. Every reader takes it from there, so there is one source a
 is a complete record: `globs` and the commands every repository of the organization runs the same way.
 
 **One helper finds it.** Every plugin that reads ecosystem records ships
-[`reference/ecosystem-org-record.sh`](../ecosystem-resolution/ecosystem-org-record.sh), and its `--help` holds the
+[`reference/ecosystem-org-record.sh`](../../docs/contracts/ecosystem-resolution/ecosystem-org-record.sh), and its `--help` holds the
 usage and the exit codes. No reader looks for the file another way.
 
 - **The repository is named by `conventions.standardsRepository`** in the root `automation.json`, as
@@ -122,12 +122,12 @@ An `<ecosystem>.org.yaml` in the repository itself is not read.
 ## Location (recorded deviations)
 
 The records live in the repository's convention home, beside every other plugin setting
-([ADR 0075](../../adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md)),
+([ADR 0075](../../docs/adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md)),
 so any agent or tool reads them without reaching into one provider's folder. The folder is named by
 **concern**, not by plugin: the concern is consumed by more than one plugin (`toolchain`,
 `code-metrics`, `verification`, `source-control`), and plugin boundaries are the volatile axis.
 
-Two deviations from the [config-cascade contract](../config-cascade/README.md) are declared here:
+Two deviations from the [config-cascade contract](../../docs/contracts/config-cascade/README.md) are declared here:
 
 - **Folder form.** The cascade gives a new surface one `<home>/<concern>.yaml` file and no folder
   form. This surface keeps one file per ecosystem and layer under `docs/conventions/ecosystems/`,
@@ -148,7 +148,7 @@ next major version of this contract, released once that sweep is complete.
 
 ## Resolution ladder (plugin behavior)
 
-Plugins resolve the command surface per [`ecosystem-resolution`](../ecosystem-resolution/README.md),
+Plugins resolve the command surface per [`ecosystem-resolution`](../../docs/contracts/ecosystem-resolution/README.md),
 which owns when a skill reads, infers, asks and records. A present
 `docs/conventions/ecosystems/<ecosystem>.yaml` (or its legacy file, per "Legacy location") or
 org record is authoritative. The owning plugin's re-runnable `setup` action is the only writer of the
@@ -160,10 +160,10 @@ command.
 ## Schema
 
 A complete record, meaning an org record or an `<ecosystem>.yaml` with no org record beneath it,
-conforms to [`ecosystem.schema.json`](../../../schemas/ecosystem-commands/ecosystem.schema.json), which requires `globs`. A
+conforms to [`ecosystem.schema.json`](../../schemas/ecosystem-commands/ecosystem.schema.json), which requires `globs`. A
 file layered over another one, meaning an `<ecosystem>.yaml` over an org record or an
 `<ecosystem>.local.yaml`, conforms to
-[`ecosystem-override.schema.json`](../../../schemas/ecosystem-commands/ecosystem-override.schema.json): the same keys, none required.
+[`ecosystem-override.schema.json`](../../schemas/ecosystem-commands/ecosystem-override.schema.json): the same keys, none required.
 Command values are **opaque shell strings**: the contract does not parse, template, or interpret
 them beyond the documented placeholders:
 
@@ -184,7 +184,7 @@ where `lint-cmd` is set, `/toolchain:lint` and `/toolchain:check` run it in plac
 No hook runs a record's command: the format and lint plugins' per-edit hooks and git-hook entries run
 only the adapter each plugin ships, and `fix-cmd` and `lint-cmd` run when a person asks
 `/toolchain:lint` or `/toolchain:check` (the
-[check-placement convention](../check-placement/README.md), "Hooks run the shipped adapter").
+[check-placement convention](../../docs/contracts/check-placement/README.md), "Hooks run the shipped adapter").
 
 `test-changed-cmd` is the **change-scoped test** command over `<files>`: it runs the tests the
 changed files select, by the selection the repository's own test runner provides.
@@ -253,7 +253,7 @@ check-cmd: "node tools/runner-policy.mjs"
 
 The schema cannot refuse the gate, because it does not see the file name. `/toolchain:setup check`
 refuses it in the records of the repository it runs in, with
-[`check-record-gates.mjs`](../../../plugins/toolchain/scripts/check-record-gates.mjs). It does not read
+[`check-record-gates.mjs`](../../plugins/toolchain/scripts/check-record-gates.mjs). It does not read
 the user-global records, and an org record is checked in the organization's standards repository. A
 repository can also run the script in its own gate: `node check-record-gates.mjs <repo-root>` prints
 one line for each such gate and exits 1.
@@ -380,3 +380,9 @@ This contract is versioned in git history. Additive schema changes are minor; br
 major, carry a migration note in their pull request, and re-trigger the
 consuming plugins' version bumps (the plugin `version` is the only update-delivery vehicle, per
 `docs/migration-playbook.md` "Version pinning and update delivery").
+
+## Named readers
+
+- `schemas/ecosystem-commands/{ecosystem,ecosystem-override}.schema.json`
+- `docs/contracts/{check-placement,config-cascade,ecosystem-resolution,enforcement-ladder}/README.md`, `docs/migration-playbook.md`
+- `plugins/toolchain/{README.md,reference/resolution-ladder.md}`, `plugins/code-metrics/reference/config.md`, `plugins/verification/skills/confirm/context/stage1-mechanical.md`

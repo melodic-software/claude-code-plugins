@@ -384,7 +384,7 @@ note naming them; it never denies a spawn. It skips a fork, which inherits the c
 agent (`<plugin>:<agent>`): every non-blank line a `Label: value` field, at least three. It treats
 such a prompt as a contract dispatch whose agent definition carries the outcome gate, stop rules and
 return shape, as discovery's dispatch envelopes do. Hook cost ([hook
-budget](../../docs/contracts/hook-budget/README.md)): exec form, k = 1 (`node`, no other process; a
+budget](../../lib/references/hook-budget.md)): exec form, k = 1 (`node`, no other process; a
 configured `HOOK_TELEMETRY_SINK` adds one detached sink start). Measured 2026-12-08 on Linux (WSL2)
 with `hyperfine`, 40 runs: S = 0.89 ms, the hook 29.1 ms (about 33 S), of which a bare `node -e 0`
 is 19.6 ms (about 22 S).

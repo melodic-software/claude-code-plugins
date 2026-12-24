@@ -1,21 +1,21 @@
 # Hook config delivery: channel decision matrix for plugin userConfig values
 
 Owner doc for **how a plugin delivers a `userConfig` value into a hook's decision logic**. The
-`hook-*` family divides the concern space: [hook-precision](../hook-precision/README.md) owns what a
-hook matches, [hook-observability](../hook-observability/README.md) owns how it surfaces status, and
-[hook-telemetry](../../../lib/references/hook-telemetry.md) owns what it emits. This doc owns the remaining leg:
+`hook-*` family divides the concern space: [hook-precision](../../docs/contracts/hook-precision/README.md) owns what a
+hook matches, [hook-observability](hook-observability.md) owns how it surfaces status, and
+[hook-telemetry](hook-telemetry.md) owns what it emits. This doc owns the remaining leg:
 which **channel** carries a user-configured scalar from settings to the hook process, chosen by rule
 instead of ad hoc.
 
 ## Boundary: composes with config-cascade
 
-[config-cascade](../config-cascade/README.md) owns the layering of **consumer-tracked config files**
+[config-cascade](../../docs/contracts/config-cascade/README.md) owns the layering of **consumer-tracked config files**
 (`.claude/<name>` surfaces: which layers exist and how they merge). This doc owns the delivery path
 of **harness-prompted `userConfig` values**, the options a plugin declares in `plugin.json` and
 Claude Code prompts for at enable time. They are different inputs with different trust properties: a
 cascade layer is repo- or user-authored file content; a `userConfig` value is harness-mediated and
 stored in scopes a repo cannot write. Whether a given knob should be `userConfig` or a tracked
-cascade surface is a design call owned by the [plugin philosophy](../../plugin-philosophy.md); once
+cascade surface is a design call owned by the [plugin philosophy](../../docs/plugin-philosophy.md); once
 it is `userConfig`, this doc owns its route to hook logic. Which keys exist and what they mean stay
 with each plugin's own docs.
 
@@ -48,7 +48,7 @@ a row in new work.
 | 9 | `claude plugin install --config` writes `pluginConfigs` to **user settings whatever `-s` says**; `-s project` / `-s local` governs only the install record and the `enabledPlugins` entry in that scope's settings file. Exit 0, no warning about the scope. A consequence of fact 5, so no setup recipe may document `-s project --config` as a per-repo value | proven (sandbox probe, Claude Code 2.1.283, 2026-09-27) | 2.1.283, 2026-09-27 |
 | 10 | `--config` validates at write time and refuses options for an organization-blocked plugin, **without failing an already-installed command**: a wrong-type boolean, an undeclared key, an empty value (`KEY=`), a value outside declared `options`, and an organization-blocked plugin (`managed-settings.json` `enabledPlugins: { "<id>": false }` or `blockedMarketplaces`) each warn (`Installed, but --config not applied: ...`; `--json` reports `"outcome": "ok", "configApplied": false`) and **exit 0**; a prose-enumerated string and a non-existent `directory` path are stored without a warning. A fresh `install --config` on a blocked plugin or blocked/disallowed marketplace fails the install itself with **exit 1** and writes nothing, and `claude plugin configure` (listing or `--values-stdin`) refuses a blocked plugin with **exit 1** (`--json` carries `"refused"`). A manifest declaring `options` requires `default` (among `options`) or `required: true` and needs Claude Code v2.1.271 or later. So an in-consumer fallback is mandatory for any key without `options`, and a headless `install --config` caller reads the CLI output or `--json` `configApplied`, not only the exit code | proven (sandbox probe, Claude Code 2.1.347, 2026-12-16); `options` doc-stated ([Limit a field to fixed options](https://code.claude.com/docs/en/plugins/manifest-reference#limit-a-field-to-fixed-options)); blocked-plugin refusal in [2.1.337](https://code.claude.com/docs/en/changelog#2-1-337) (`2.1.337-085`) and probed | 2.1.347, 2026-12-16 |
 | 11 | `claude plugin configure` exists since Claude Code 2.1.285 (`claude plugin --help` lists `configure`, `details`, `disable`, `enable`, `eval`, `help`, `init`, `install`, `list`, `marketplace`, `prune`, `restore-set-aside`, `tag`, `test`, `uninstall`, `update`, `validate`), **yet there is still no CLI path to delete a key from `pluginConfigs.<id>.options`**: `--config KEY=` is rejected with a warning to omit the flag (exit 0), and `claude plugin configure <id> --values-stdin` rejects `{"KEY": null}` (exit 1), leaves omitted keys intact (`{}` prints `No configuration changes.`, exit 0), and on `{"KEY": ""}` stores `"KEY": ""` in `settings.json` for `string` and `directory` options (including `string` with `options`, exiting 0 and flipping `configure` to report the key `not set`/`unconfigured` without deleting the JSON key) while printing `No configuration changes.` (exit 0) for `boolean` and `number` options (leaving the saved value intact). Removing a key from user settings (especially a `boolean` or `number` key, or a declare-no-default key such as work-items `work_dispatch_concurrency_cap` when readers distinguish absent from `""`) still means hand-editing user settings or uninstalling, which drops every option | proven (sandbox probe, Claude Code 2.1.347, 2026-12-16); subcommand doc-stated ([plugin configure](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure)) | 2.1.347, 2026-12-16 |
-| 12 | Rerunning `install --config` on a plugin already installed at the same scope is a pure config write: the install record is byte-identical and only the named option keys change. Measured for a `string` option at `user` and `project` scope and for `boolean` and `directory` options at `local` scope | proven (sandbox probe, Claude Code 2.1.347, 2026-12-16); the reconfigure guidance built on it is owned by [plugin-reconfiguration's verified-version record](../plugin-reconfiguration/README.md#verified-version-record) | 2.1.347, 2026-12-16 |
+| 12 | Rerunning `install --config` on a plugin already installed at the same scope is a pure config write: the install record is byte-identical and only the named option keys change. Measured for a `string` option at `user` and `project` scope and for `boolean` and `directory` options at `local` scope | proven (sandbox probe, Claude Code 2.1.347, 2026-12-16); the reconfigure guidance built on it is owned by [plugin-reconfiguration's verified-version record](../../docs/contracts/plugin-reconfiguration/README.md#verified-version-record) | 2.1.347, 2026-12-16 |
 
 ## The channels
 
@@ -72,7 +72,7 @@ this list and the matrix; it does not fork a private convention.
   tamper-resistant because the harness substitutes it from the plugin's install cache under the
   user's own config dir, a path no repo file can redirect. Shipped exemplar:
   disk-hygiene's shared kill-switch reader, `plugins/disk-hygiene/lib/killswitch_config.py`
-  (see its `[0.9.0]` [CHANGELOG entry](../../../plugins/disk-hygiene/CHANGELOG.md) for the full
+  (see its `[0.9.0]` [CHANGELOG entry](../../plugins/disk-hygiene/CHANGELOG.md) for the full
   trust analysis and residuals).
 - **G. Operator-side arm record**: for a **per-session** value that would otherwise ride
   `--settings` (F's residual: honored by the harness, invisible to a hook-side read). An
@@ -86,7 +86,7 @@ this list and the matrix; it does not fork a private convention.
   configured keys). Shipped exemplar: the
   autonomy lane-stop gate's arm helper, `plugins/autonomy/hooks/lane-stop-gate-arm.sh`, armed by the
   harness-ops lane launcher (see autonomy's `[0.12.0]`
-  [CHANGELOG entry](../../../plugins/autonomy/CHANGELOG.md) for the trust analysis and residuals).
+  [CHANGELOG entry](../../plugins/autonomy/CHANGELOG.md) for the trust analysis and residuals).
 
 ## The matrix
 
@@ -149,7 +149,7 @@ to the gate in the same change.
 ## Adopters
 
 Conformance is tracked as it exists on `main`, per the
-[convention registry](../../plugin-philosophy.md#convention-registry) discipline.
+[convention registry](../../docs/plugin-philosophy.md#convention-registry) discipline.
 
 | Surface | Channel | Status |
 |---|---|---|
@@ -184,3 +184,8 @@ table (and re-derive the decision rule) when any of these fires:
 - `--config` validation changes, such as a non-zero exit on a rejected value or a `directory`
   existence check: fact 10.
 - The `userConfig` `options` field or its minimum Claude Code version changes: fact 10.
+
+## Named readers
+
+- `scripts/check-hook-userconfig-argv.sh`, `docs/contracts/config-cascade/README.md`
+- `plugins/autonomy/README.md`, `plugins/{context-usage,rate-limits}/skills/setup/SKILL.md`, `plugins/harness-ops/skills/machine-profile/SKILL.md`, `plugins/source-control/`

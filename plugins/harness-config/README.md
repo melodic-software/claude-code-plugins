@@ -78,7 +78,7 @@ bare-command-on-PATH pattern. A broad rule in the user-global file
 (`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json`) reaches every project. The remediation of a
 finding there is the operator's, since no skill can write that file. Where a prompt approval is
 saved is in [permissions: permission system](https://code.claude.com/docs/en/permissions#permission-system).
-The principle and citations live in the marketplace [permission-rule-hygiene convention](../../docs/contracts/permission-rule-hygiene/README.md).
+The principle and citations live in the marketplace [permission-rule-hygiene convention](../../lib/references/permission-rule-hygiene.md).
 Report-only.
 
 ```shell

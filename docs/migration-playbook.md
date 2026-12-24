@@ -187,7 +187,7 @@ one increment past the precedent). Behavioral gaps the docs leave open are resol
      restructures. A further one-increment PRECEDENT-EXTENSION; each instance records its schema and
      resolution rules as a versioned contract under `docs/contracts/<concern>/` (template:
      `lib/references/hook-telemetry.md`; first instance:
-     [`docs/contracts/ecosystem-commands/`](contracts/ecosystem-commands/README.md)).
+     [`lib/references/ecosystem-commands.md`](../lib/references/ecosystem-commands.md)).
    - **Profiled folder for audience/deployment variants.** When one plugin's tracked config varies by
      *audience* or *deployment*, meaning a different framing, ranking lens, or branding per team /
      client / context, add a profile axis to the folder form. Files at `.claude/<plugin>/` are the **default

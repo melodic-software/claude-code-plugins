@@ -170,7 +170,7 @@ about it.
 
 ### Hook budget accounting
 
-Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md),
+Per [`lib/references/hook-budget.md`](../../lib/references/hook-budget.md),
 the `PostToolUse` handlers are not always-on: a tool call that is not a `Write` or `Edit` of a
 `.md` or `.mdc` file fails their `if` and starts no process (k = 0). Measured on WSL2 Ubuntu
 (bash 5.3.9, markdownlint-cli2 0.23.3, node 24) on 2026-10-15, ten fires, spawns from

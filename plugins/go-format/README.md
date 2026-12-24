@@ -92,7 +92,7 @@ its bundled checker. It installs nothing.
 
 ### Hook budget accounting
 
-Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md),
+Per [`lib/references/hook-budget.md`](../../lib/references/hook-budget.md),
 the `PostToolUse` handlers are not always-on: a tool call that is not a `Write` or `Edit` of a
 `.go` file fails their `if` and starts no process (k = 0). Measured on WSL2 Ubuntu (bash 5.3.9,
 goimports 0.52.0, go 1.27.2, node 24) on 2026-10-15, ten fires, spawns from

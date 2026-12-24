@@ -170,7 +170,7 @@ or script runs it on its own.
 
 No interpreter at the floor, no pip, no network, a hash mismatch, or a set that does not import:
 the hook emits a notice on both channels (`systemMessage` and `additionalContext`, per
-[hook-observability](../hook-observability/README.md)) with the reason and one repair line, which
+[hook-observability](../../../lib/references/hook-observability.md)) with the reason and one repair line, which
 is the installer run in the foreground with the same interpreter and data directory (POSIX shell,
 or Windows PowerShell 5.1 on Windows, as in Rule 3). The hook exits
 0, so a failed install never blocks the session, and it leaves no partial directory. A launcher run
