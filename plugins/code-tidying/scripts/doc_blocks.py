@@ -20,13 +20,13 @@ FILE_OPENING = re.compile(r"\s*(?:import|using)\b")
 class DocFile(NamedTuple):
     path: str
     language: str
-    tokens: list
+    tokens: list[tuple[Any, str]]
     source: list[str]
-    lines: list
+    lines: list[Any]
     run_of: dict[int, list[int]]
     tree: Path | None
-    license: re.Pattern
-    directive: re.Pattern
+    license: re.Pattern[str]
+    directive: re.Pattern[str]
 
 
 class Block(NamedTuple):
@@ -47,7 +47,7 @@ class Span(NamedTuple):
 
 
 class Joined(NamedTuple):
-    continued: re.Pattern
+    continued: re.Pattern[str]
     opening: Callable[[str, str], str]
 
 
@@ -128,7 +128,9 @@ def scopes_of(code: str, joined: Joined | None) -> list[tuple[int, tuple[str, ..
             openings.append(joined.opening(before, text) if joined else "")
             before = ""
         elif mark.group() == "}":
-            goes_on = stack and joined and joined.continued.match(code, mark.end())
+            goes_on = bool(
+                stack and joined and joined.continued.match(code, mark.end())
+            )
             before = openings[-1].removesuffix("{}") + "{}" if goes_on else ""
             stack, openings = stack[:-1], openings[:-1]
         else:
@@ -138,7 +140,7 @@ def scopes_of(code: str, joined: Joined | None) -> list[tuple[int, tuple[str, ..
     return scopes
 
 
-def doc_spans(code: Code, marker: re.Pattern) -> list[tuple[Span, bool]]:
+def doc_spans(code: Code, marker: re.Pattern[str]) -> list[tuple[Span, bool]]:
     spans: list[Span] = []
     for span in code.comments:
         if not marker.match(span.text):

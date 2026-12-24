@@ -72,7 +72,7 @@ def pair(comments: Iterable[str], base: Base | None = None) -> Regions:
         return old in base.regions.end_of or old in base.regions.end_of.values()
 
     levels = [_Level()]
-    finished = []
+    finished: list[_Level] = []
     for n, is_end in markers.items():
         if n in held_ends:
             finished.append(levels.pop())

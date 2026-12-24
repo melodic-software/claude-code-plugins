@@ -7,7 +7,7 @@ GO_CGO_EXPORT = re.compile(r"//export (\S+)$")
 GO_FUNCTION_NAME = re.compile(r"func\s+(?:\([^)]*\)\s*)?(\w+)")
 
 
-def mark_docstrings(docstrings: list[Any], source: list[str], lines: list) -> None:
+def mark_docstrings(docstrings: list[Any], source: list[str], lines: list[Any]) -> None:
     for node in docstrings:
         for n in range(node.lineno, node.end_lineno + 1):
             if not lines[n].doc:
@@ -32,7 +32,7 @@ def _mark_string(line: Any, text: str, around: str) -> None:
 
 
 def mark_cgo_exports(
-    source: list[str], lines: list, run_of: dict[int, list[int]]
+    source: list[str], lines: list[Any], run_of: dict[int, list[int]]
 ) -> None:
     for n, run in run_of.items():
         export = GO_CGO_EXPORT.match(lines[n].comment)

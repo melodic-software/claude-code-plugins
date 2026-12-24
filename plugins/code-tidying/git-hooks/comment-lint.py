@@ -12,7 +12,10 @@ import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
+
+if TYPE_CHECKING:
+    from pygments.lexer import Lexer
 
 USAGE = """\
 Judge the comments a change adds against a comment posture.
@@ -274,7 +277,7 @@ def _add_comment(
         joins = False
 
 
-def _pair_regions(lines: list[_Line], base=None):
+def _pair_regions(lines: list[_Line], base: Any = None) -> Any:
     regions = _REGIONS.pair((line.comment for line in lines), base)
     for n in regions.markers:
         lines[n].paired_region = n in regions.paired
@@ -331,7 +334,7 @@ def _own_shape(n: int, line: _Line) -> bool:
 
 class _LayoutParts(NamedTuple):
     path: str
-    lexer_name: str
+    lexer_name: str | None
     source: list[str]
     lines: list[_Line]
     run_of: dict[int, list[int]]
@@ -426,7 +429,9 @@ class _BaseDiff(NamedTuple):
     origin: dict[int, int]
 
 
-def _file_layout(path: str, text: str, lexer, options: LintOptions) -> _FileLayout:
+def _file_layout(
+    path: str, text: str, lexer: Lexer, options: LintOptions
+) -> _FileLayout:
     template = lexer.options.get("template", False)
     source = (_CENSUS.template_text(text) if template else text).split("\n")
     tokens = list(_CENSUS.tokens(text, lexer))
@@ -612,7 +617,7 @@ def _allowed(texts: list[str], allow: list[str] | tuple[str, ...]) -> set[int]:
 
 
 def _base_diff(
-    layout: _FileLayout, text: str, lexer, options: LintOptions
+    layout: _FileLayout, text: str, lexer: Lexer, options: LintOptions
 ) -> _BaseDiff | None:
     found = _DIFF.base(text.split("\n"), options.hunks or [])
     if found is None:
@@ -654,7 +659,6 @@ def _comments_left_in_place(
 
 
 def _same_trailing(lines: list[_Line], diff: _BaseDiff) -> set[int]:
-    """The lines whose trailing comment is the one their base line already carried (pairing: USAGE)."""
     base = diff.layout.lines
     coded = {
         n: span for n, span in diff.span_of.items() if n < len(lines) and lines[n].code

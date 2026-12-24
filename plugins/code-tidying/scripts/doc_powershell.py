@@ -55,19 +55,19 @@ def powershell(file: DocFile) -> list[Block]:
     for text in code.text.split("\n"):
         starts.append(starts[-1] + len(text) + 1)
     opening = {span.first: span.start for span in reversed(code.comments)}
-    helped = []
+    helped: list[tuple[list[int], tuple[int, int], str | None]] = []
     for run in help_blocks:
         at = (opening.get(run[0], 0), starts[run[-1]])
         helped.append((run, at, _helped_function(code, at)))
     exported = _ps_exported_patterns(file) if any(name for *_, name in helped) else []
-    blocks = []
+    blocks: list[Block] = []
     for index, (run, at, name) in enumerate(helped):
         entry = name is None and _entry_help(file.path, code, at)
         why = "" if entry or name is None else reason_in_test_code(file.path)
         if name and name in [other for _, _, other in helped[index + 1 : index + 2]]:
             why = f"it hides the help inside {name} from Get-Help"
         shown = bool(name) and not why and _ps_exported(name or "", exported)
-        read = frozenset(run) if entry else frozenset()
+        read = frozenset(run if entry else ())
         blocks.append(
             Block(run, _ps_subject(name), entry or shown, why, read, any_length=shown)
         )
@@ -85,7 +85,8 @@ def _ps_subject(function: str | None) -> str:
 
 
 def _help_blocks(file: DocFile) -> list[list[int]]:
-    lines, blocks = file.lines, []
+    lines = file.lines
+    blocks: list[list[int]] = []
     runs = {run[0]: run for run in file.run_of.values()}
     for start in sorted(runs):
         block: list[int] = []

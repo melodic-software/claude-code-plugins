@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 Span = tuple[int, int, int, int]
+Hunk = tuple[int, list[str], int, int]
 
 
 def _read_hunk_row(
@@ -19,12 +20,14 @@ def _read_hunk_row(
     return left, right
 
 
-def hunks(diff: Path | None) -> dict[str, list | None]:
+def hunks(diff: Path | None) -> dict[str, list[Hunk] | None]:
     """Each path's -U0 hunks as (old start, removed lines, new start, added count); None for a path in more than one diff."""
-    out: dict[str, list | None] = {}
+    out: dict[str, list[Hunk] | None] = {}
     if diff is None:
         return out
-    path, hunk, left, right = None, None, 0, 0
+    path: str | None = None
+    hunk: Hunk | None = None
+    left = right = 0
     for row in diff.read_text(encoding="utf-8", errors="replace").split("\n"):
         if left > 0 or right > 0:
             left, right = _read_hunk_row(row, hunk[1] if hunk else None, left, right)
@@ -49,7 +52,7 @@ def hunks(diff: Path | None) -> dict[str, list | None]:
 
 
 def base(
-    source: list[str], hunks: list
+    source: list[str], hunks: list[Hunk]
 ) -> tuple[list[str], dict[int, Span], dict[int, int]] | None:
     """The base text the hunks were taken from, each added line's hunk as (new start, added, old start, removed), and each other line's base line; None when the hunks do not fit."""
     old: list[str] = []

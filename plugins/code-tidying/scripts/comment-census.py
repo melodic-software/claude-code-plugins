@@ -54,7 +54,12 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from pygments.lexer import Lexer
+
+Token = tuple[Any, str]
 
 CODE_EXT_FILE = Path(__file__).with_name("code-extensions.txt")
 SHEBANG_FILE = Path(__file__).with_name("code-shebang.ere")
@@ -195,7 +200,7 @@ def scc_available() -> bool:
 
 
 @functools.cache
-def is_comment_token(tok) -> bool:
+def is_comment_token(tok: Any) -> bool:
     """True for pygments tokens the census counts as comment burden.
 
     Comment subtypes except Hashbang and Preproc, plus String.Doc (documentation
@@ -210,7 +215,7 @@ def is_comment_token(tok) -> bool:
     return tok in String.Doc
 
 
-def tokens(text: str, lexer) -> list:
+def tokens(text: str, lexer: Lexer) -> list[Token]:
     """(token type, text) pairs for <text>: pygments' own, except for its Bash lexer.
 
     Shell files are read by _ShellComments, because BashLexer misreads here-documents and a
@@ -225,10 +230,11 @@ def tokens(text: str, lexer) -> list:
     )
 
 
-def _template_tokens(text: str, lexer) -> list:
+def _template_tokens(text: str, lexer: Lexer) -> list[Token]:
     from pygments.token import Comment
 
-    out, at, blank = [], 0, blank_actions(text)
+    out: list[Token] = []
+    at, blank = 0, blank_actions(text)
     for start, line in shebang_lines(text, True):
         out += _lexed(blank[at:start], lexer, ensurenl=False)
         out.append((Comment.Hashbang, line))
@@ -236,10 +242,13 @@ def _template_tokens(text: str, lexer) -> list:
     return out + _lexed(blank[at:], lexer)
 
 
-def _with_comments(stream: list, text: str, spans: list[tuple[int, int]]) -> list:
+def _with_comments(
+    stream: list[Token], text: str, spans: list[tuple[int, int]]
+) -> list[Token]:
     from pygments.token import Comment
 
-    out, at, waiting = [], 0, iter(spans)
+    out: list[Token] = []
+    at, waiting = 0, iter(spans)
     span = next(waiting, None)
     for tok, value in stream:
         done, stop = at, at + len(value)
@@ -257,7 +266,7 @@ def _with_comments(stream: list, text: str, spans: list[tuple[int, int]]) -> lis
     return out
 
 
-def _lexed(text: str, lexer, ensurenl: bool = True) -> list:
+def _lexed(text: str, lexer: Lexer, ensurenl: bool = True) -> list[Token]:
     if lexer.name == "Bash":
         reader = _SHELL.ZshComments if lexer.options.get("zsh") else _ShellComments
         return reader(text).tokens()
@@ -290,7 +299,7 @@ def _regex_after_arrow(base: type) -> type:
     return type(base.__name__, (base,), {"tokens": {"root": root}})
 
 
-def _collections_and_raw_strings(base) -> type:
+def _collections_and_raw_strings(base: Any) -> type:
     from pygments import lexer, token
 
     raw_string = (r'\$*("{3,})[\s\S]*?\1', token.String)
@@ -458,7 +467,7 @@ def shebang_lines(text: str, template: bool) -> list[tuple[int, str]]:
     return found
 
 
-def lexer_for(name: str, text: str):
+def lexer_for(name: str, text: str) -> Lexer | None:
     """The pygments lexer for a file, by its suffix, name or shebang; None when none applies.
 
     A .tmpl file is read as the file it renders to, and gets None when the lint does not judge
@@ -476,7 +485,7 @@ def lexer_for(name: str, text: str):
     return lexer
 
 
-def _file_lexer(name: str, text: str):
+def _file_lexer(name: str, text: str) -> Lexer | None:
     from pygments.lexers import get_lexer_by_name, get_lexer_for_filename
     from pygments.util import ClassNotFound
 

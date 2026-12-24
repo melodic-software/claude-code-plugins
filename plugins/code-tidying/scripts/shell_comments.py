@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from typing import ClassVar
+from typing import Any, ClassVar
 
 
 class _CmdState:
@@ -76,7 +76,7 @@ class ShellComments:
             at = resume if resume > at else min(self._line_end(at) + 1, self.n)
         return sorted(self.spans, key=lambda span: span[1])
 
-    def tokens(self) -> list:
+    def tokens(self) -> list[tuple[Any, str]]:
         from pygments.token import Comment, String, Text
 
         kinds = {
@@ -84,7 +84,8 @@ class ShellComments:
             "comment": Comment.Single,
             "heredoc": String,
         }
-        out, at = [], 0
+        out: list[tuple[Any, str]] = []
+        at = 0
         for kind, start, end in self.spans_sorted():
             if start > at:
                 out.append((Text, self.s[at:start]))

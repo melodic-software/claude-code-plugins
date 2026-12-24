@@ -50,6 +50,21 @@ _ac_run_node() {
   node "$_ac_query_file" "$2" "$3" "$1" 2>/dev/null
 }
 
+_ac_print_lines() {
+  _ac_cr="$(printf '\r')"
+  case "$1" in
+    "") ;;
+    *"$_ac_cr"*)
+      while IFS= read -r _ac_line; do
+        printf '%s\n' "${_ac_line%"$_ac_cr"}"
+      done <<EOF
+$1
+EOF
+      ;;
+    *) printf '%s\n' "$1" ;;
+  esac
+}
+
 _ac_query() {
   [ "$#" -eq 3 ] || return 2
   _ac_valid_path "$3" || return 2
@@ -61,7 +76,7 @@ _ac_query() {
     _ac_out="$("_ac_run_${_ac_reader%:*}" "$@")" || _ac_rc=$?
     case "$_ac_rc" in
       0)
-        [ -z "$_ac_out" ] || printf '%s\n' "$_ac_out"
+        _ac_print_lines "$_ac_out"
         return 0
         ;;
       4) return 1 ;;

@@ -32,14 +32,14 @@ SHORTEN = (
     "shorten it to what a caller needs, or move the detail to the document that owns it"
 )
 REFERENCE = " on parameters, results, errors or examples"
+JAVASCRIPT_WHY = "only an export has readers outside the repository"
 WHY = {
     "C#": "only a public or protected member of a public type has readers outside the repository",
-    "JavaScript": "only an export has readers outside the repository",
+    **dict.fromkeys(JAVASCRIPT, JAVASCRIPT_WHY),
     "Python": "only a public name has readers outside the repository",
     "PowerShell": "only a script that runs commands or an exported function has help readers",
     "Go": "go doc shows only exported names of exported types",
 }
-WHY |= dict.fromkeys(JAVASCRIPT, WHY["JavaScript"])
 
 CSHARP_DOC = re.compile(r"///(?!/)|/\*\*(?![*/])")
 CSHARP_TYPE = re.compile(r"\b(?:class|struct|interface|record|enum)\b")
@@ -132,7 +132,8 @@ def _marked(file: DocFile) -> list[Block]:
 def _csharp(file: DocFile) -> list[Block]:
     if not any(map(CSHARP_DOC.search, file.source)):
         return []
-    code, why, blocks = read_code(file), reason_in_test_code(file.path), []
+    code, why = read_code(file), reason_in_test_code(file.path)
+    blocks: list[Block] = []
     for span, attached in doc_spans(code, CSHARP_DOC):
         member = without_attributes(code.text[span.end :], r"\[") if attached else ""
         blocks.append(
@@ -167,7 +168,7 @@ def _csharp_visible(member: str, enclosing: tuple[str, ...]) -> bool:
 
 
 def _go(file: DocFile) -> list[Block]:
-    blocks = []
+    blocks: list[Block] = []
     runs = {run[0]: run for run in file.run_of.values()}
     package, _ = _go_package_doc("\n".join(file.source), file)
     enclosing = _EnclosingLines(file.source)

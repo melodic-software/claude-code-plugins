@@ -30,5 +30,6 @@ class JqLexer(RegexLexer):
     tokens = JQ_STATES
 
 
-class CloudConfigLexer(YamlLexer):
-    tokens = CLOUD_CONFIG_STATES
+CloudConfigLexer = type(
+    "CloudConfigLexer", (YamlLexer,), {"tokens": CLOUD_CONFIG_STATES}
+)

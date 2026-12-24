@@ -71,11 +71,8 @@ JSON_STRING_OR_LAST_COMMA = re.compile(r'("(?:\\.|[^"\\])*")|,(?=\s*[}\]])')
 def javascript(file: DocFile) -> list[Block]:
     if not any(map(JS_DOC.search, file.source)):
         return []
-    code, why, blocks = (
-        read_code(file, JOINED),
-        reason_in_test_code(file.path),
-        [],
-    )
+    code, why = read_code(file, JOINED), reason_in_test_code(file.path)
+    blocks: list[Block] = []
     names = _js_exported_names(code.text)
     ambient = file.path.endswith((".d.ts", ".d.mts", ".d.cts"))
     checked = _type_checked(file)
@@ -121,7 +118,7 @@ def _js_visible(
 
 
 @functools.lru_cache
-def _js_opens_body(head: str, body: re.Pattern) -> bool:
+def _js_opens_body(head: str, body: re.Pattern[str]) -> bool:
     return bool(JS_TYPE_BODY.search(head) or body.search(head))
 
 

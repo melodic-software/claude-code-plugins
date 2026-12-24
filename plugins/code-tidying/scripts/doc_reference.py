@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import NamedTuple
 
 import doc_powershell
@@ -69,7 +69,7 @@ def _xml_lines(lines: list[int], file: DocFile) -> Iterator[int]:
 def _at_tag_lines(lines: list[int], file: DocFile) -> Iterator[int]:
     inside = fenced = False
     for at, n in enumerate(lines):
-        text = file.lines[n].comment
+        text: str = file.lines[n].comment
         fenced ^= bool(text.count(FENCE) % 2)
         if not fenced and (tag := AT_TAG.match(text)):
             inside = tag.group(1) in AT_REFERENCE
@@ -113,7 +113,7 @@ def _python_part(line: str, is_heading: bool) -> str:
     return "prompt" if PYTHON_PROMPT.match(line) else ""
 
 
-_READERS = {
+_READERS: dict[str, Callable[[list[int], DocFile], Iterator[int]]] = {
     "C#": _xml_lines,
     "Go": lambda _lines, _file: iter(()),
     "PowerShell": _help_lines,
