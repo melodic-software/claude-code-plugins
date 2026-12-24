@@ -24,7 +24,7 @@ Pins these fixes:
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-DiskHealth' `
-        -AsObject 'Invoke-DiskHealthAsObject' -LibScript 'Get-PhysicalDiskReliability.ps1' -MockHelpers
+        -AsObject 'Invoke-DiskHealthAsObject' -LibScript 'Get-PhysicalDiskReliability.ps1', 'Test-IsElevated.ps1' -MockHelpers
 }
 
 Describe 'Test-DiskHealth -- volume filter' -Tag 'check' {
@@ -214,6 +214,20 @@ Describe 'Test-DiskHealth -- device-relative temperature thresholds' -Tag 'check
         }
         $result = Invoke-DiskHealthAsObject
         $result.severity | Should -Be 'WARN'
+    }
+}
+
+Describe 'Test-DiskHealth -- without elevation' -Tag 'check' {
+    It 'names the admin-only fields as the disk detail does' {
+        Mock Get-Volume { @(New-MockVolume -DriveLetter C -SizeGB 500 -FreeGB 250) }
+        Mock Get-PhysicalDisk -RemoveParameterType Usage, HealthStatus { @(New-MockPhysicalDisk -HealthStatus Healthy) }
+        Mock Get-PhysicalDiskReliability { New-MockReliabilityCounter -Temperature 40 -TemperatureMax 70 }
+        Mock Test-IsElevated { $false }
+
+        $detail = (Invoke-DiskHealthAsObject).detail
+        $diskFields = @($detail.physical_disks[0].PSObject.Properties.Name)
+        @($detail.admin_fields).Count | Should -Be 4
+        $detail.admin_fields | ForEach-Object { $diskFields | Should -Contain $_ }
     }
 }
 
