@@ -75,7 +75,34 @@ standards_cache::exclude_tags() {
   ' "$1"
 }
 
+standards_cache::_extends() {
+  awk '
+    function emit(v, a, n, i) {
+      sub(/(^|[ \t]+)#.*/, "", v); gsub(/[][\042\047]/, "", v)
+      n = split(v, a, /[ \t]*,[ \t]*/)
+      for (i = 1; i <= n; i++) { gsub(/^[ \t]+|[ \t]+$/, "", a[i]); if (a[i] != "") print a[i] }
+    }
+    /^[^ \t#-]/ { on = /^extends:/; if (!on) next }
+    on && /^(extends:|[ \t]*-[ \t])/ { sub(/^(extends:|[ \t]*-)[ \t]*/, ""); emit($0) }
+  ' "$1"
+}
+
 standards_cache::hook_jobs() {
+  local cfg="$1" file="$2" all own extended
+  own="$(standards_cache::_own_jobs "$cfg" "$file")" || return 1
+  all="${own:+$own$'\n'}"
+  while IFS= read -r extended; do
+    if [[ ! -f "${file%/*}/$extended" ]]; then
+      echo "$file: extends names $extended, but ${file%/*} has no such file, so the hook jobs cannot be listed. Fix: correct the name if the file moved, or use a checkout that has it. Not a fix: taking a file that still exists out of extends." >&2
+      return 1
+    fi
+    own="$(standards_cache::hook_jobs "$cfg" "${file%/*}/$extended")" || return 1
+    all+="${own:+$own$'\n'}"
+  done < <(standards_cache::_extends "$file")
+  printf '%s' "$all"
+}
+
+standards_cache::_own_jobs() {
   awk -v cfg="$1" -f "$_standards_cache_dir/standards-cache-hook-jobs.awk" "$2"
 }
 

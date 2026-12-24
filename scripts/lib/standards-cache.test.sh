@@ -119,6 +119,51 @@ same "unread_remotes reports a remotes section written on one line" \
 same "unread_remotes prints nothing for a file it reads in full" \
   "$(standards_cache::unread_remotes "$TMP/lefthook.yml")" ""
 
+slices="$TMP/slices"
+mkdir -p "$slices/nested"
+cat >"$slices/secrets.yaml" <<'YAML'
+pre-commit:
+  jobs:
+    - name: secret-scan
+      script: secrets.sh
+YAML
+cat >"$slices/nested/pipeline.yaml" <<'YAML'
+extends: [../commit-message.yaml]
+pre-commit:
+  jobs:
+    - name: pipeline
+      group:
+        piped: true
+        jobs:
+          - name: format
+            group:
+              parallel: true
+              jobs:
+                - name: format-shell
+                  script: format-shell.sh
+YAML
+printf '%s\n' 'pre-push:' '  jobs:' '    - name: scan' '      script: scan.sh' >"$slices/commit-message.yaml"
+cat >"$slices/default.yaml" <<'YAML'
+extends:
+  - secrets.yaml  # first
+  # then the rest
+  - "nested/pipeline.yaml"
+YAML
+listed="$(standards_cache::hook_jobs default "$slices/default.yaml")"
+same "hook_jobs lists the same jobs for a file that extends others as for those files" "$listed" \
+  "$(for slice in secrets.yaml nested/pipeline.yaml; do standards_cache::hook_jobs default "$slices/$slice"; done)"
+same "hook_jobs follows extends in block and flow lists, at every level" \
+  "$(cut -d $'\037' -f 2,3 <<<"$listed" | tr '\037' ' ')" $'pre-commit secret-scan\npre-commit format-shell\npre-push scan'
+
+printf '%s\n' 'extends:' '  - secrets.yaml' '  - gone.yaml' >"$slices/broken.yaml"
+if listed="$(standards_cache::hook_jobs broken "$slices/broken.yaml" 2>"$TMP/err")"; then
+  fail "hook_jobs should fail when a file that extends names is missing, got: $listed"
+elif [[ -z "$listed" && "$(<"$TMP/err")" == *"broken.yaml: extends names gone.yaml"*"Fix: "*"Not a fix: "* ]]; then
+  ok "hook_jobs lists nothing and names the file when extends names a missing one"
+else
+  fail "hook_jobs on a missing extended file: listed [$listed], said [$(<"$TMP/err")]"
+fi
+
 cat >"$TMP/exclude.yml" <<'YAML'
 pre-commit:
   exclude_tags:

@@ -155,6 +155,7 @@ if ((${#want[@]} > 0)); then
         }
         jobs+=("remote"$'\037'"$name"$'\037'"$script"$'\037'"${runner:-sh}"$'\037'"$args"$'\037'"$globs"$'\037'"$excludes")
       done < <(standards_cache::hook_jobs "" "$std_dir/$rcfg")
+      wait "$!" || exit 2
     done
   fi
 fi
