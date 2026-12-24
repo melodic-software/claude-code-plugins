@@ -3,10 +3,11 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$HERE/ecosystem-org-record.sh"
-WORK="$(cd "$(mktemp -d)" && { pwd -W 2>/dev/null || pwd; })" || exit 2
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
+WORK="$(cd "$WORK" && { pwd -W 2>/dev/null || pwd; })" || exit 2
 export GIT_CONFIG_GLOBAL="$WORK/gitconfig" GIT_CONFIG_NOSYSTEM=1 HOME="$WORK/home"
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE STANDARDS_DIR
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE STANDARDS_DIR
 mkdir -p "$HOME"
 git config --global user.email t@example.invalid
 git config --global user.name t
