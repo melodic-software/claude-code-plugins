@@ -84,6 +84,7 @@ class TestSharedPageChrome(unittest.TestCase):
         self.assertIn(
             f'g.setAttribute("aria-label", {literal(toggle.group(1))})', self.js
         )
+        self.assertIn("const MODES = ", self.js)
         modes = self.js.split("const MODES = ", 1)[1].split(";", 1)[0]
         self.assertEqual(
             json.loads(re.sub(r",(\s*\])", r"\1", modes)),
