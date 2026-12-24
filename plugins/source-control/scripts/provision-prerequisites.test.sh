@@ -167,10 +167,12 @@ rm "$records/typescript.org.yaml"
 
 printf 'standards_repository: acme/standards\n' >"$o/docs/conventions/source-control.yaml"
 printf 'x\n' >"$o/a.ts"
-git init -q -b main "$o"
-git -C "$o" add -A
-git -C "$o" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m "name the standards repository"
-git -C "$o" update-ref refs/remotes/origin/main HEAD
+for merged in "$o" "$TEST_TMPDIR/standards"; do
+  git init -q -b main "$merged"
+  git -C "$merged" add -A
+  git -C "$merged" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m "state"
+  git -C "$merged" update-ref refs/remotes/origin/main HEAD
+done
 rm "$o/tools/npm-shrinkwrap.json"
 log="$TEST_TMPDIR/npm-org.log"
 STANDARDS_DIR="$TEST_TMPDIR/standards" PATH="$fake_bin:$PATH" FAKE_NPM_LOG="$log" bash "$STEP" "$o" 2>"$TEST_TMPDIR/err-org-step.txt"
@@ -180,7 +182,7 @@ $o/tools" "$(cut -d'|' -f1 "$log" 2>/dev/null)"
 rm -r "$o/node_modules" "$o/tools/node_modules" "$log"
 STANDARDS_DIR="$TEST_TMPDIR/none" PATH="$fake_bin:$PATH" FAKE_NPM_LOG="$log" bash "$STEP" "$o" 2>"$TEST_TMPDIR/err-no-org.txt"
 assert_exit "step: no checkout of the standards repository fails nothing" 0 "$?"
-assert_contains "step: and the missing checkout is named with its fix" "$(cat "$TEST_TMPDIR/err-no-org.txt")" "Fix: set it to a current checkout of acme/standards"
+assert_contains "step: and the missing checkout is named with its fix" "$(cat "$TEST_TMPDIR/err-no-org.txt")" "Fix: set it to a clone of acme/standards"
 
 bad=$(tree list-bad)
 cat >"$bad/docs/conventions/ecosystems/typescript.yaml" <<'EOF'

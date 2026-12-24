@@ -79,12 +79,14 @@ usage and the exit codes. No reader looks for the file another way.
   `<owner>/<repo>`. The records hold commands that run, so the name is read from origin's default
   branch, or from the base commit a caller passes, and never from the work tree. A pull request
   cannot point a run at another repository's commands.
-- **The checkout is `STANDARDS_DIR`, else the clone under the `ghq` root.** The helper fetches
-  nothing and reads the files as they are checked out, so keep that checkout on its default branch:
-  the commands of any other branch checked out there would run in every repository.
-- **Without a name or a checkout there is no org layer,** and the other layers resolve as they would
-  without one. The helper then prints one line. When a named repository has no checkout, that line
-  gives the command that adds one.
+- **The clone is `STANDARDS_DIR`, else the one under the `ghq` root,** and the records are read from
+  origin's default branch in it, whatever is checked out there. An unmerged branch or an uncommitted
+  edit of a record supplies no command. The helper fetches nothing, so a merged change counts once
+  that clone has fetched it. The path it prints is an export in the clone's git folder, not a file to
+  edit.
+- **Without a name, a clone or a readable record there is no org layer,** and the other layers resolve
+  as they would without one. The helper then prints one line, which gives the fix when the repository
+  is named.
 - **A record covers an ecosystem only while the repository has a file its `globs` match.** With no
   `<ecosystem>` argument, the helper lists the records that pass this test.
 

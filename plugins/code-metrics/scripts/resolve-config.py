@@ -1,64 +1,4 @@
 #!/usr/bin/env python3
-"""Resolve the plugin's configuration through the config cascade (design T4).
-
-Layers, in resolution order, each optional, merged by per-key override (a
-later layer replaces an earlier layer's value key by key; a key absent from a
-later layer keeps the earlier value; a list is a closed value and is replaced
-whole):
-
-  0. bundled defaults           scripts/config-defaults.json
-  1. userConfig                 the file the config_file option names (--user-file)
-  2. team                       <repo>/docs/conventions/code-metrics.yaml
-  3. personal override          <repo>/docs/conventions/code-metrics.local.yaml
-
---user-file takes the config_file option's value. Empty, or an unsubstituted
-${user_config.config_file}, is unset; a leading ~/ expands against --home; a
-value still not absolute is skipped with a warning; a file that does not exist
-supplies no layer.
-
-The team file earlier releases read from the repository's .claude directory
-is not read; /code-metrics:setup check reports it and apply moves its keys.
-Old ~/.claude/code-metrics.yaml and .claude/code-metrics.local.yaml files are
-not read.
-
-An invalid layer never stops the run. A file outside the YAML subset is named
-and read as absent. A value of the wrong shape (a scalar where a list or a
-mapping belongs, a quoted number for a reference, a control character, an
-exclude glob the matcher cannot compile) is named with its file, key and value
-and dropped: the key resolves from a valid higher layer, else the bundled
-default, never from a lower layer.
-
-Usage:
-  resolve-config.py [options] [<user.yaml> [<team.yaml> [<local.yaml>]]]
-
-Positional files stand in for the three layers in that order (the suites use
-them); otherwise the layers are discovered from --home (default $HOME) and
---repo-root (default the git top level, else the working directory).
-
-Options:
-  --defaults <file>        bundled defaults (default: config-defaults.json beside this script)
-  --user-file <f>          the config_file option's value: the userConfig layer's file
-  --ladder <file>          validate `languages.<language>.collectors.<measure>` names against the ladder
-  --format json            the resolved document (default): every key, plus `_layers`
-                           (dotted key -> the layer that supplied it), `_provenance`
-                           (dotted key -> {value, layer}), `_files` (the layer files read),
-                           `_ecosystems` (language -> {globs, enabled, layer}), `_warnings`
-  --format dispatch-args   one dispatcher option per line: `--language-globs <language>=<g1,g2>`
-                           for a language whose ecosystem file declares globs, `--disable-language
-                           <language>` for a language resolved to enabled: false
-  --format ladder-overrides
-                           `language<TAB>measure<TAB>tool` rows from `languages.<language>.collectors`
-  --format excludes        one `scope.exclude` glob per line
-  --format registries      one sanctioned-replication registry path per line:
-                           `scope.registries`, or `duplication.registries` when the
-                           scope-level list is empty (the older key is an alias)
-  --from-json <file>       skip resolution and derive the format from a document this
-                           script printed earlier (the dispatcher's `--config` path)
-
-Exit 0 on success, warnings included; 2 for a usage error, or for a
-`--from-json` document whose line-oriented field would break its line.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -258,8 +198,17 @@ def repo_root() -> str:
     return str(Path.cwd()).replace("\\", "/")
 
 
+def org_record_paths(rows: str) -> dict[str, str]:
+    fields = (row.split("\t") for row in rows.splitlines())
+    return {language: path for language, path, _ in fields}
+
+
 def ecosystem_layer_paths(
-    home: str, root: str, language: str, org_records: str, warnings: list[str]
+    home: str,
+    root: str,
+    language: str,
+    org_records: dict[str, str],
+    warnings: list[str],
 ) -> list[tuple[str, str]]:
     """A language record's layers: the convention home, else the legacy .claude/ecosystems."""
     paths = [
@@ -268,8 +217,8 @@ def ecosystem_layer_paths(
             str(Path(home) / ".claude" / "ecosystems" / f"{language}.yaml"),
         ),
     ]
-    if org_records:
-        paths.append(("org", f"{org_records}/{language}.org.yaml"))
+    if language in org_records:
+        paths.append(("org", org_records[language]))
     for layer, name in (
         ("team", f"{language}.yaml"),
         ("local", f"{language}.local.yaml"),
@@ -616,20 +565,58 @@ def emit(config: dict[str, Any], fmt: str) -> None:
 
 
 def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(prog="resolve-config.py", add_help=True)
-    parser.add_argument("layers", nargs="*")
-    parser.add_argument("--defaults", default=str(SCRIPT_DIR / "config-defaults.json"))
-    parser.add_argument("--ladder")
-    parser.add_argument("--home", default=os.environ.get("HOME") or str(Path.home()))
-    parser.add_argument("--repo-root")
-    parser.add_argument("--user-file")
+    parser = argparse.ArgumentParser(
+        prog="resolve-config.py",
+        description="Resolve the plugin's configuration; reference/config.md describes the layers.",
+        epilog="Exit 0 on success, warnings included; 2 for a usage error, or for a --from-json "
+        "document whose line-oriented field would break its line.",
+    )
+    parser.add_argument(
+        "layers",
+        nargs="*",
+        help="user, team and local YAML files, in that order, in place of the discovered ones",
+    )
+    parser.add_argument(
+        "--defaults",
+        default=str(SCRIPT_DIR / "config-defaults.json"),
+        help="bundled defaults (default: config-defaults.json beside this script)",
+    )
+    parser.add_argument(
+        "--ladder",
+        help="validate languages.<language>.collectors.<measure> names against this ladder",
+    )
+    parser.add_argument(
+        "--home",
+        default=os.environ.get("HOME") or str(Path.home()),
+        help="folder of the user's own files (default: $HOME)",
+    )
+    parser.add_argument(
+        "--repo-root",
+        help="default: the git top level, else the working directory",
+    )
+    parser.add_argument(
+        "--user-file",
+        help="the config_file option's value: the userConfig layer's file; empty is unset",
+    )
     parser.add_argument(
         "--org-records",
         default="",
-        help="folder that reference/ecosystem-org-record.sh --folder prints; empty: no organization layer",
+        type=org_record_paths,
+        help="rows that reference/ecosystem-org-record.sh prints; empty: no organization layer",
     )
-    parser.add_argument("--from-json")
-    parser.add_argument("--format", choices=("json", *LINE_FORMATS), default="json")
+    parser.add_argument(
+        "--from-json",
+        help="skip resolution and derive the format from a document this script printed earlier",
+    )
+    parser.add_argument(
+        "--format",
+        choices=("json", *LINE_FORMATS),
+        default="json",
+        help="json (default): every key, plus _layers, _provenance, _files, _ecosystems and "
+        "_warnings; dispatch-args: one dispatcher option per line; ladder-overrides: "
+        "language<TAB>measure<TAB>tool rows; excludes: one scope.exclude glob per line; "
+        "registries: one sanctioned-replication registry path per line",
+    )
     args = parser.parse_args(argv)
     if args.from_json:
         try:

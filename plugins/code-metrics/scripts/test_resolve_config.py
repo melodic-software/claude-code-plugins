@@ -511,7 +511,9 @@ class DiscoveredLayerTests(unittest.TestCase):
             (records / f"{language}.org.yaml").write_text(
                 'globs: ["*.copied"]\n', encoding="utf-8"
             )
-            return self._discover(tmp, root, "--org-records", str(org_records))[0]
+            record = paths["org"]
+            rows = f"{language}\t{record}\tacme/standards:{record.name}\n"
+            return self._discover(tmp, root, "--org-records", rows)[0]
 
     def test_an_org_record_alone_configures_the_language(self) -> None:
         d = self._resolve_python_record(

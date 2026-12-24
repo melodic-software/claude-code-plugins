@@ -461,14 +461,16 @@ test("readRecordedEcosystems names each ecosystem once, whichever layers record 
     }
     fx.write("docs/conventions/source-control.yaml", "standards_repository: acme/standards\n");
     fx.write("main.go", "package main\n");
-    const git = (...args) => {
-      const done = spawnSync("git", ["-C", fx.dir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { encoding: "utf8" });
+    const git = (dir, ...args) => {
+      const done = spawnSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { encoding: "utf8" });
       assert.equal(done.status, 0, done.stderr);
     };
-    git("init", "-q");
-    git("add", "-A");
-    git("commit", "-q", "--no-gpg-sign", "-m", "base");
-    git("update-ref", "refs/remotes/origin/main", "HEAD");
+    for (const dir of [fx.dir, standards.dir]) {
+      git(dir, "init", "-q");
+      git(dir, "add", "-A");
+      git(dir, "commit", "-q", "--no-gpg-sign", "-m", "base");
+      git(dir, "update-ref", "refs/remotes/origin/main", "HEAD");
+    }
     process.env.STANDARDS_DIR = standards.dir;
     assert.deepEqual(readRecordedEcosystems(fx.dir), [
       { ecosystem: "bash", rel: "docs/conventions/ecosystems/bash.yaml" },

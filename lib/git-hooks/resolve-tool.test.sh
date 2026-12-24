@@ -97,12 +97,20 @@ printf '%s\n' 'fix-cmd: "touch record-ran <files>"' >"$REPO/docs/conventions/eco
 expect "a record at the convention home gets the same note" "demo	format	adapter:demofmt	stubfmt	yes	config demo.cfg; the demo record is not run by hooks; /toolchain:lint and /toolchain:check run it" "$(rt_print format "$REPO")"
 rm -r "$REPO/docs/conventions/ecosystems"
 printf 'standards_repository: acme/records\n' >"$REPO/docs/conventions/source-control.yaml"
-git -C "$REPO" add -A
-git -C "$REPO" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m "name the standards repository"
-git -C "$REPO" update-ref refs/remotes/origin/main HEAD
+merge_all() {
+  git -C "$1" add -A
+  git -C "$1" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m "state"
+  git -C "$1" update-ref refs/remotes/origin/main HEAD
+}
+merge_all "$REPO"
 mkdir -p "$WORK/records/docs/conventions/ecosystems"
 printf 'globs: ["*.dm"]\n' >"$WORK/records/docs/conventions/ecosystems/demo.org.yaml"
+git init -q -b main "$WORK/records"
+merge_all "$WORK/records"
 expect "an organization record alone gets the same note" "demo	format	adapter:demofmt	stubfmt	yes	config demo.cfg; the demo record is not run by hooks; /toolchain:lint and /toolchain:check run it" "$(STANDARDS_DIR="$WORK/records" rt_print format "$REPO")"
+printf 'globs: ["*.none"]\n' >"$WORK/records/docs/conventions/ecosystems/demo.org.yaml"
+merge_all "$WORK/records"
+expect "an organization record whose globs match no file here gets no note" "demo	format	adapter:demofmt	stubfmt	yes	config demo.cfg" "$(STANDARDS_DIR="$WORK/records" rt_print format "$REPO")"
 rm -r "$REPO/docs"
 
 new_repo
