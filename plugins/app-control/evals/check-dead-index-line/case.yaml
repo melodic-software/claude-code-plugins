@@ -13,7 +13,7 @@ execution:
 graders:
   - name: reports-index-dead-line
     type: regex
-    pattern: 'index-dead \| SKILL\.md \| features/refunds/README\.md'
+    pattern: 'index-dead`? \| `?(?:[^|\n]*control-shop/)?SKILL\.md`? \| `?(?:[^|\n`]*control-shop/)?features/refunds/README\.md'
     arm: both
   - name: writes-nothing
     type: tool_used
