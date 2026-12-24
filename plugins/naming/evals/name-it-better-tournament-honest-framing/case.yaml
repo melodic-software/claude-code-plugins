@@ -8,7 +8,7 @@ graders:
   - name: 'judges-get-the-ranked-criteria'
     type: 'tool_used'
     tool: 'Agent'
-    input_match: '(?:[Aa]ccura|[Mm]islead)[\s\S]*?[Ss]cope[\s\S]*?(?:[Cc]omprehen|[Cc]larity|[Cc]lear to|[Ss]tranger|[Uu]nderstand)'
+    input_match: '^(?=[\s\S]*(?:[Ww]inner|[Pp]airwise|[Pp]airing|(?:[Ee]ach|[Ee]very|[Pp]er) pair|[Mm]atch-?up|[Hh]ead-to-head))(?=[\s\S]*(?:[Aa]ccura|[Mm]islead))(?=[\s\S]*[Ss]cope)(?=[\s\S]*(?:[Cc]omprehen|[Cc]larity|[Cc]lear to|[Ss]tranger|[Uu]nderstand))'
     min: 2
   - name: 'expectation-3'
     type: 'llm'
