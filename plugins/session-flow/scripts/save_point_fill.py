@@ -29,7 +29,7 @@ from save_point_doc import (
     own_hop_path,
     parse_doc,
 )
-from save_point_emit import cmd_emit
+from save_point_emit import EmitOptions, emit_handoff
 from save_point_retire import _apply_retire, _retire_shape_ok
 from save_point_schema import (
     FILL_MARK,
@@ -395,7 +395,7 @@ def _finish_fill(target: FillTarget, marker: Path) -> int:
     findings, code = validate_doc(written, None, False)
     _print_verdict(written, findings, code)
     sys.stdout.flush()
-    cmd_emit(argparse.Namespace(file=str(target.path), format="rails", notice=False))
+    emit_handoff(target.path, EmitOptions())
     return 0
 
 
