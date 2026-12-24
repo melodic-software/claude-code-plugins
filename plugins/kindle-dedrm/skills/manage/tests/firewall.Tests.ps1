@@ -1,29 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for skills/manage/scripts/firewall.ps1.
-
-.DESCRIPTION
-Pins the fix for the NetSecurity enum hazard (#3368). `Get-NetFirewallRule`'s
-`Enabled` property is an enum whose members are True = 1 and False = 2, so BOTH
-values are non-zero and BOTH coerce to boolean $true. The script used to test it
-for truthiness, which meant `enable` reported "already enabled" against a
-disabled rule and never re-enabled it, and `disable` called
-`Disable-NetFirewallRule` against a rule that was already disabled.
-
-.NOTES
-Run from the repository root:
-
-    Invoke-Pester -Path plugins/kindle-dedrm/skills/manage/tests -Output Detailed
-
-The `enable` and `disable` branches sit behind an elevation gate that exits 2
-before reaching the guard, and `Test-IsElevated` is defined inside the script,
-so it shadows anything a test could inject. Those guards are therefore exercised
-by lifting the REAL condition expressions out of the script's AST and evaluating
-them against a rule object, rather than by asserting on a copy of the source
-text. The `check` action needs no elevation and is driven end to end.
-#>
 
 enum FakeNetSecurityEnabled {
     True = 1
