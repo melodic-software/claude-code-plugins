@@ -222,6 +222,12 @@ MREV=$(printf '%s\n' "$MPART" | tac 2>/dev/null || printf '%s\n' "$MPART" | tail
 OUT2=$(printf '%s\n' "$MREV" | bash "$LR" inputs --run-dir "$RUN3" --bytes-per-token 2.5 \
   --catalog "$M/catalog/criteria.md" --catalog "$M/catalog/conflict-criteria.md" >/dev/null && cat "$RUN3/lane-inputs.tsv")
 assert_eq "reordered partition rows yield the same file" "$LI" "$OUT2"
+mkdir -p "$M/config/rules" "$M/plugin/skills/s/rules"
+printf 'rule\n' | tee "$M/config/rules/r.md" >"$M/plugin/skills/s/rules/r.md"
+printf 'file\trule-1\t%s\nfile\tskill-2\t%s\n' "$M/config/rules/r.md" "$M/plugin/skills/s/rules/r.md" |
+  bash "$LR" inputs --run-dir "$RUN3" --bytes-per-token 2.5 --catalog "$M/catalog/criteria.md" >/dev/null
+assert_eq "a rules directory outside .claude is a memory surface, one inside a skill is not" "5 0;0 5;" \
+  "$(awk -F'\t' 'NR > 1 {printf "%s %s;", $3, $4}' "$RUN3/lane-inputs.tsv")"
 rc=0
 printf '%s\n' "$MPART" | bash "$LR" inputs --run-dir "$RUN3" --bytes-per-token 2.5 >/dev/null 2>&1 || rc=$?
 assert_exit "inputs without --catalog is a usage error" 2 "$rc"

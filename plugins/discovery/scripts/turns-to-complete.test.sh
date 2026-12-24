@@ -5,7 +5,9 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUT="$SCRIPT_DIR/turns-to-complete.py"
 
-WORK="$(mktemp -d)"
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
+
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 ROOT="$WORK/projects"
 EMPTY_PROJ="$WORK/empty-project"
@@ -270,6 +272,17 @@ CLAUDE_CONFIG_DIR="$HOST_A" CLAUDE_PROJECT_DIR="$OTHER_PROJ" expect \
 printf '{"version":2,"plugins":{"session-flow@test-mp":[{"scope":"user","installPath":"%s"}]}}\n' "$SF_ROOT" \
   >"$HOST_A/plugins/installed_plugins.json"
 printf '{"enabledPlugins":{"session-flow@test-mp":true}}\n' >"$HOST_A/settings.json"
+
+CLAUDE_CONFIG_DIR="$HOST_A" CLAUDE_PROJECT_DIR="~no-such-user/x" SESSION_SETTINGS_FILE="~no-such-user/x" expect \
+  "a path naming an unknown user's home is read as written" 0 \
+  '^- Source: session-flow store$' --sources-file "$FLEET_SOURCES"
+ODD_REPO="$WORK/repo-"$'\377'
+if mkdir "$ODD_REPO" 2>/dev/null && git init --quiet "$ODD_REPO"; then
+  cd "$ODD_REPO" || exit 1
+  CLAUDE_CONFIG_DIR="$HOST_A" CLAUDE_PROJECT_DIR="" expect "a repository path that is not UTF-8 is accepted" 0 \
+    '^- Source: session-flow store$' --sources-file "$FLEET_SOURCES"
+  cd "$EMPTY_PROJ" || exit 1
+fi
 
 CLAUDE_CONFIG_DIR="$WORK" expect "explicit session-flow flags read the fleet store" 0 \
   '^\| 2026-09-02 \| discovery:explorer \| 25 \| no \| n/a \|' \

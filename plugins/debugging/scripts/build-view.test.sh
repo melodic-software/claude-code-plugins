@@ -33,6 +33,7 @@ trap 'rm -rf "$work"' EXIT
 node --input-type=module - "$SCRIPT_DIR" "$work" "$chrome" <<'NODE'
 import { copyFileSync, lstatSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const [dir, work, chrome] = process.argv.slice(2);
@@ -72,8 +73,9 @@ const hostileData = {
   hypotheses: [{ verdict: hostile, claim: hostile, prediction: hostile, evidence: hostile }],
 };
 
-const build = (input) =>
-  spawnSync("node", [`${dir}/build-view.mjs`], { input: typeof input === "string" ? input : JSON.stringify(input), encoding: "utf8", env });
+const build = (input, { args = [], env: runEnv = env, script = `${dir}/build-view.mjs` } = {}) =>
+  spawnSync("node", [script, ...args], { input: typeof input === "string" ? input : JSON.stringify(input), encoding: "utf8", env: runEnv });
+const pageOf = (run) => (run.status === 0 ? readFileSync(run.stdout.trim(), "utf8") : "");
 const verify = (path) => spawnSync("node", [`${dir}/../lib/view-builder.mjs`, "--check", path], { encoding: "utf8" });
 const dump = (path) =>
   spawnSync(chrome, ["--headless", "--no-sandbox", "--disable-gpu", "--dump-dom", pathToFileURL(path).href], { encoding: "utf8", timeout: 60000 }).stdout ?? "";
@@ -112,7 +114,7 @@ if (chrome) {
 }
 
 check("stdin that is not JSON exits 2", build("{not json").status === 2);
-check("an argument exits 2", spawnSync("node", [`${dir}/build-view.mjs`, "extra"], { input: "{}", encoding: "utf8", env }).status === 2);
+check("an argument exits 2", build("{}", { args: ["extra"] }).status === 2);
 check("data that is not an object exits 1", build("null").status === 1);
 check("data missing its fields exits 1", build({}).status === 1);
 check("a row with a wrongly typed field exits 1", build({ ...data, hypotheses: [{ ...data.hypotheses[0], evidence: ["x"] }] }).status === 1);
@@ -163,11 +165,11 @@ writeFileSync(`${brandRepo}/docs/conventions/rendered-views.yaml`, [
   '    svg: \'<svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><circle cx="8" cy="8" r="6" fill="#1A4D8F"/></svg>\'',
   '    label: "Acme Debug"',
 ].join("\n") + "\n");
-const brandEnv = { ...env, TMPDIR: brandTmp, TEMP: brandTmp, TMP: brandTmp, CLAUDE_PROJECT_DIR: brandRepo, HOME: emptyHome, USERPROFILE: emptyHome };
-delete brandEnv.CLAUDE_PLUGIN_OPTION_BRANDING;
-const branded = spawnSync("node", [`${dir}/build-view.mjs`], { input: JSON.stringify(data), encoding: "utf8", env: brandEnv });
+const { CLAUDE_PLUGIN_OPTION_BRANDING: _option, ...unbranded } = env;
+const brandingEnv = (projectDir) => ({ ...unbranded, TMPDIR: brandTmp, TEMP: brandTmp, TMP: brandTmp, CLAUDE_PROJECT_DIR: projectDir, HOME: emptyHome, USERPROFILE: emptyHome });
+const branded = build(data, { env: brandingEnv(brandRepo) });
 check("branded page builds and passes interactive profile", branded.status === 0 && verify(branded.stdout.trim()).status === 0, branded.stderr || verify(branded.stdout.trim()).stdout);
-const brandedPage = branded.status === 0 ? readFileSync(branded.stdout.trim(), "utf8") : "";
+const brandedPage = pageOf(branded);
 check("branded page emits contrast-floor notice on stderr", branded.stderr.includes("notice:") && branded.stderr.includes("fg"));
 const brandedStyle = /<style>([^]*?)<\/style>/i.exec(brandedPage)?.[1] ?? "";
 check("branded page strips all leading token header comments", !brandedStyle.includes("GENERATED") && !brandedStyle.includes("Provenance:"));
@@ -181,15 +183,13 @@ check("branded page applies palette, type, logo slot and enforces contrast floor
   brandedPage.includes('data-rv-theme="dark"') &&
   brandedPage.includes('data-rv-note="note"') &&
   brandedPage.includes("outline: 3px solid var(--focus)"));
-const optEnv = { ...env, TMPDIR: brandTmp, TEMP: brandTmp, TMP: brandTmp, CLAUDE_PROJECT_DIR: emptyHome, HOME: emptyHome, USERPROFILE: emptyHome };
-delete optEnv.CLAUDE_PLUGIN_OPTION_BRANDING;
-const optRun = spawnSync("node", [`${dir}/build-view.mjs`, "--branding-option", '{"logo":{"label":"CLI Brand"}}'], { input: JSON.stringify(data), encoding: "utf8", env: optEnv });
-const optPage = optRun.status === 0 ? readFileSync(optRun.stdout.trim(), "utf8") : "";
+const optEnv = brandingEnv(emptyHome);
+const optRun = build(data, { args: ["--branding-option", '{"logo":{"label":"CLI Brand"}}'], env: optEnv });
+const optPage = pageOf(optRun);
 check("--branding-option passes userConfig branding into the built page", optRun.status === 0 && optPage.includes('<span class="rv-brand-label">CLI Brand</span>'), optRun.stderr);
 
 const cacheRoot = `${work}/claude-cfg`;
 const cachedPlugin = `${cacheRoot}/plugins/cache/test-mkt/debugging/1.0.0`;
-const { dirname: pathDirname } = await import("node:path");
 for (const rel of [
   ".claude-plugin/plugin.json",
   "lib/config-cascade.mjs",
@@ -205,14 +205,14 @@ for (const rel of [
   "scripts/build-view.mjs",
   "skills/debug/templates/post-mortem-view.html",
 ]) {
-  mkdirSync(pathDirname(`${cachedPlugin}/${rel}`), { recursive: true });
+  mkdirSync(dirname(`${cachedPlugin}/${rel}`), { recursive: true });
   copyFileSync(`${dir}/../${rel}`, `${cachedPlugin}/${rel}`);
 }
 writeFileSync(`${cacheRoot}/settings.json`, JSON.stringify({
   pluginConfigs: { "debugging@test-mkt": { options: { branding: JSON.stringify({ logo: { label: "Cached Install Brand" } }) } } },
 }));
-const cachedRun = spawnSync("node", [`${cachedPlugin}/scripts/build-view.mjs`], { input: JSON.stringify(data), encoding: "utf8", env: optEnv });
-const cachedPage = cachedRun.status === 0 ? readFileSync(cachedRun.stdout.trim(), "utf8") : "";
+const cachedRun = build(data, { env: optEnv, script: `${cachedPlugin}/scripts/build-view.mjs` });
+const cachedPage = pageOf(cachedRun);
 check("cached plugin install reads userConfig.branding from settings.json", cachedRun.status === 0 && cachedPage.includes('<span class="rv-brand-label">Cached Install Brand</span>'), cachedRun.stderr);
 
 process.exit(failed ? 1 : 0);

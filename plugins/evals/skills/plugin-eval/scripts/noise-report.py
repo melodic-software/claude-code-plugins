@@ -303,9 +303,7 @@ def agreement(cases):
         defs = definitions(case)
         for arm in ARMS:
             for run in arm_runs(case, arm):
-                for grader in run.get(RUN_GRADERS) or []:
-                    if not isinstance(grader, dict):
-                        continue
+                for grader in dict_items(run.get(RUN_GRADERS)):
                     name = grader.get(GRADER_NAME)
                     kind = defs.get(name, {}).get(GRADER_TYPE, grader.get(GRADER_TYPE))
                     votes = run_votes(grader)

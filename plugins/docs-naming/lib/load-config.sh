@@ -28,3 +28,22 @@ load_config() {
 cfg() {
   printf '%s' "$CONFIG" | jq -r "$1" 2>/dev/null | tr -d '\r'
 }
+
+generated_rows() {
+  cfg '.file_names.generated[] | [.path, (.regenerate // "")] | @tsv'
+}
+
+regenerator_target() {
+  local target="${1%% *}" rest="${1#* }"
+  case "$target" in
+    bash | sh | zsh | python | python3 | node | ruby | perl | pwsh)
+      [[ "$rest" != "$1" ]] && target="${rest%% *}"
+      ;;
+    *) ;;
+  esac
+  printf '%s' "$target"
+}
+
+regenerator_resolves() {
+  [[ "$(type -at -- "$1")" =~ file|builtin|keyword || -e "$ROOT/$1" ]]
+}

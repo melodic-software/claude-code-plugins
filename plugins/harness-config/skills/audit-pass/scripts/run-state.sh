@@ -373,6 +373,8 @@ cmd_lease_heartbeat() {
   [[ -f "$run_dir/lease" ]] || die "no lease to refresh at: $run_dir/lease"
 
   local previous now next
+  [[ "$(lease_field "$run_dir/lease" state)" != "released" ]] ||
+    die "the lease is released; run lease acquire before refreshing it: $run_dir/lease"
   read_lease "$run_dir"
   previous="$LEASE_HEARTBEAT"
   now=$(now_epoch)

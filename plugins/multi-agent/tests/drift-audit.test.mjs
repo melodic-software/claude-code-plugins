@@ -213,6 +213,14 @@ test('a null reader is named in nulls and its area gets no checker', async () =>
   assert.deepEqual(result.unauditedAreas.map(a => a.area), ['docs'])
 })
 
+test('a fetcher that returns nothing does not lower the finder count in the log', async () => {
+  const { logs, result } = await run({ mode: 'repo', targets: TARGETS }, {
+    reply: (p, o, d) => (o.label === 'fetch:1' ? null : d(p, o)),
+  })
+  assert.deepEqual(result.nulls, ['fetch:1'])
+  assert.ok(logs.some(l => l.endsWith('from 2/2 finders')), logs.join('\n'))
+})
+
 for (const [name, reply, why] of [
   ['returns nothing', () => null, 'the checker returned no result'],
   ['throws', () => { throw new Error('connection reset') }, 'the checker returned no result (connection reset)'],
