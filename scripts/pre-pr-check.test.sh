@@ -164,6 +164,17 @@ else
   fail "shellcheck should read the standards .shellcheckrc (rc=$rc): $out"
 fi
 
+repo_extensionless="$TMP/extensionless"
+make_repo "$repo_extensionless"
+printf '#!/usr/bin/env bash\necho ok\n' >"$repo_extensionless/launch"
+printf '#!/usr/bin/env node\n' >"$repo_extensionless/launch-node"
+out="$(cd "$repo_extensionless" && STANDARDS_DIR="$std_shell" PATH="$stub_shellcheck:$PATH" bash "$SCRIPT" --base origin/main 2>&1)"
+if [[ "$out" == *"SHELLCHECK_ARGS="*" launch"* && "$out" != *"SHELLCHECK_ARGS="*" launch-node"* ]]; then
+  ok "shellcheck reads a shell script without an extension, and no other file without one"
+else
+  fail "shellcheck should read launch and not launch-node: $out"
+fi
+
 rc=0
 out="$(cd "$repo" && STANDARDS_DIR="$TMP/no-standards" PATH="$stub_shellcheck:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
 if ((rc == 0)) && [[ "$out" == *"SKIP  shellcheck"*"no .shellcheckrc here"* ]]; then
