@@ -43,6 +43,10 @@ x='a b'; for n in $x; do git commit -m "docs: a $n"; done
 { T=x; git commit -m "docs: a $T"; } >log
 { T=x; } >log && git commit -m "docs: a $T"
 T=x >log; git commit -m "docs: a $T"
+{ T=x; } >/dev/null 2>&1; git commit -m "docs: a $T"
+for n in {a,b}; do :; done; git commit -m "docs: a $n"
+f(){ local -r T=x; git commit -m "docs: a $T"; }; f
+declare -gx T=x; git commit -m "docs: a $T"
 CASES
 expect_command "allowed: a trailer on lines of its own" "T='${NL}Co-Authored-By: A <a@example.invalid>'${NL}git commit -q -m \"docs: a${NL}${NL}Body.${NL}\$T\"" 0
 
@@ -89,6 +93,17 @@ export T=x <none; git commit -m "docs: a $T"
 for n in a b; do :; done <none; git commit -m "docs: a $n"
 ! { T=x; } <none; git commit -m "docs: a $T"
 if { T=x; } <none; then :; fi; git commit -m "docs: a $T"
+{ T=x; } >&7; git commit -m "docs: a $T"
+{ T=x; } 2>&/dev/null; git commit -m "docs: a $T"
+{ T=x; } {q}>&-; git commit -m "docs: a $T"
+for n in {,}; do :; done; git commit -m "docs: a $n"
+local T=x; git commit -m "docs: a $T"
+export -x T=x; git commit -m "docs: a $T"
+readonly -g T=x; git commit -m "docs: a $T"
+f(){ git commit -m "docs: a $T"; }; F=f; $F; T=x; f
+run(){ "$@"; }; f(){ git commit -m "docs: a $T"; }; run f; T=x; f
+c(){ git commit -m "docs: $1"; }; F=c; $F "$x"; c a
+S=shift; c(){ $S 1; git commit -m "docs: $1"; }; c a "$x"
 case $r in a) T=x ;; esac; git commit -m "docs: a $T"
 case $r in a) T=x ;; "*") T=y ;; esac; git commit -m "docs: a $T"
 case $r in a) T=x ;; *) ;; esac; git commit -m "docs: a $T"
