@@ -10,8 +10,6 @@ import { test } from "node:test";
 import { ALLOWED_WORKFLOW_EVENTS, RED_CONCLUSIONS, evaluateDemotionTrigger } from "./resolve-trigger.mjs";
 import { shouldReportRedMain } from "../../capabilities/demotion-revert/run-revert-filer.ts";
 import { resolveRevertEscalation } from "./revert.mjs";
-import { evaluate, truthy } from "../lib/gate-expression.mjs";
-import { workflowText } from "../lib/workflow-text.mjs";
 
 const text = readFileSync(new URL("../../workflows/file-demotion-issues.yml", import.meta.url), "utf8");
 const filer = readFileSync(new URL("./file-demotion-issue.sh", import.meta.url), "utf8");
@@ -20,27 +18,10 @@ const revertFilerScript = readFileSync(new URL("../../capabilities/demotion-reve
 const job = text.slice(text.indexOf("\n  report-red-main:\n"), text.indexOf("\n  push-red-main-revert:\n"));
 const alert = text.slice(text.indexOf("\n  file-demotion-issue:\n"), text.indexOf("\n  report-red-main:\n"));
 const RED_RUN = { name: "PR Require Checks", event: "schedule", conclusion: "failure", branch: "main", repo: "o/r", repository: "o/r", recovered: "false", excused: "false", senderId: "1", appSenderId: "9" };
-const workflow = workflowText(text);
 
 const permsOf = (block) => {
   const raw = /\n {4}permissions:\n((?: {6}[a-z-]+: [a-z]+.*\n)+)/.exec(block)[1];
   return Object.fromEntries([...raw.matchAll(/ {6}([a-z-]+): ([a-z]+)/g)].map((m) => [m[1], m[2]]));
-};
-
-const jobAdmits = (jobId, { event_name, ref = "refs/heads/main", repository, inputs, vt, wr }) => {
-  const outputs = evaluateDemotionTrigger({
-    eventName: event_name,
-    ref,
-    repository,
-    closeCleared: inputs?.["close-cleared"] ?? "",
-    workflowRun: wr,
-  });
-  const context = {
-    github: { event_name, ref, repository, event: { workflow_run: wr } },
-    needs: { "resolve-trigger": { outputs }, "verify-trigger": vt },
-    inputs,
-  };
-  return truthy(evaluate(workflow.jobIf(jobId), context));
 };
 
 test("the report job runs only after the alert, for a failed full run on main", () => {
@@ -178,8 +159,33 @@ test("reports run one at a time across the repository, so two cannot both read t
 });
 
 test("the alert's job if admits exactly the workflow_run events the file step acts on", () => {
-  assert.match(alert, /\n {4}if: >-\n {6}/, "the file-demotion-issue job has a folded if:");
-  const admits = (ctx) => jobAdmits("file-demotion-issue", ctx);
+  const folded = /\n {4}if: >-\n((?: {6}.*\n)+)/.exec(alert);
+  assert.ok(folded, "the file-demotion-issue job has a folded if:");
+  const expr = folded[1]
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join(" ")
+    .replace(/^\$\{\{\s*/, "")
+    .replace(/\s*\}\}$/, "");
+  const js = expr
+    .replace(/\bneeds\.resolve-trigger\.outputs\.([a-z-]+)/g, 'ctx.rt.outputs["$1"]')
+    .replace(/\bneeds\.verify-trigger\./g, "ctx.vt.")
+    .replace(/\binputs\.([a-z-]+)/g, 'ctx.inputs?.["$1"]')
+    .replace(/github\.event\.workflow_run\./g, "ctx.wr.")
+    .replace(/github\./g, "ctx.")
+    .replace(/([!=])=/g, "$1==");
+  const evalAdmits = new Function("ctx", "cancelled", `return (${js});`);
+  const admits = (ctx) => {
+    const rtOutputs = evaluateDemotionTrigger({
+      eventName: ctx.event_name,
+      ref: ctx.ref ?? "refs/heads/main",
+      repository: ctx.repository,
+      closeCleared: ctx.inputs?.["close-cleared"] ?? "",
+      workflowRun: ctx.wr,
+    });
+    return evalAdmits({ ...ctx, rt: { outputs: rtOutputs } }, () => false);
+  };
 
   const step = alert.slice(alert.indexOf("\n      - name: File or comment on the demotion issue\n"));
   assert.match(step, /^\n {6}- name: [^\n]*\n(?: {8}[^\n]*\n)*? {8}run: bash \.base\/\.github\/scripts\/post-merge-demotion-alert\/file-demotion-issue\.sh\n/);
@@ -312,8 +318,33 @@ test("label-paths can label pull requests and runs no model", () => {
 test("close-cleared runs on the 4-hour schedule on main and on a close dispatch, with a narrow token", () => {
   assert.match(text, /\n {2}schedule:\n {4}- cron: '13 \*\/4 \* \* \*'\n/);
   const closer = text.slice(text.indexOf("\n  close-cleared:\n"));
-  assert.match(closer, /\n {4}if: >-\n {6}/, "close-cleared has a folded if:");
-  const admits = (ctxArg) => jobAdmits("close-cleared", ctxArg);
+  const folded = /\n {4}if: >-\n((?: {6}.*\n)+)/.exec(closer);
+  assert.ok(folded, "close-cleared has a folded if:");
+  const js = folded[1]
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join(" ")
+    .replace(/^\$\{\{\s*/, "")
+    .replace(/\s*\}\}$/, "")
+    .replace(/\bneeds\.resolve-trigger\.outputs\.([a-z-]+)/g, 'ctx.rt.outputs["$1"]')
+    .replace(/\bneeds\.verify-trigger\.outputs\.([a-z-]+)/g, 'ctx.vt.outputs["$1"]')
+    .replace(/\bneeds\.verify-trigger\./g, "ctx.vt.")
+    .replace(/\binputs\.([a-z-]+)/g, 'ctx.inputs?.["$1"]')
+    .replace(/github\.event\.workflow_run\./g, "ctx.wr.")
+    .replace(/github\./g, "ctx.")
+    .replace(/([!=])=/g, "$1==");
+  const evalAdmits = new Function("ctx", "cancelled", `return (${js});`);
+  const admits = (ctxArg) => {
+    const rtOutputs = evaluateDemotionTrigger({
+      eventName: ctxArg.event_name,
+      ref: ctxArg.ref ?? "refs/heads/main",
+      repository: ctxArg.repository,
+      closeCleared: ctxArg.inputs?.["close-cleared"] ?? "",
+      workflowRun: ctxArg.wr,
+    });
+    return evalAdmits({ ...ctxArg, rt: { outputs: rtOutputs } }, () => false);
+  };
   const base = { name: "PR Require Checks", event: "schedule", conclusion: "success", run_attempt: 1, head_branch: "main", head_repository: { full_name: "o/r" } };
   const ctx = (wr, event_name = "workflow_run", inputs, vt = { result: "success", outputs: { proceed: "true", reason: "ok", "trigger-trusted": "true" } }, ref = "refs/heads/main") => ({ event_name, ref, repository: "o/r", vt, wr: { ...base, ...wr }, inputs });
   assert.equal(admits(ctx({}, "schedule", undefined, { result: "skipped", outputs: {} })), true, "4-hour schedule on main runs close-cleared");
