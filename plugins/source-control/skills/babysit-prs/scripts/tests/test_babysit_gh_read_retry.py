@@ -7,7 +7,6 @@ import json
 import os
 import pathlib
 import shutil
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -16,6 +15,7 @@ from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import babysit_gh as gh
 import babysit_gh_seam as gh_seam
@@ -23,70 +23,46 @@ import babysit_gh_transport as gh_transport
 import babysit_merge_policy as merge_policy
 import babysit_verify_evidence as verify_evidence
 from babysit_util import deadline_after, read_deadline
+from gh_transport_fake import GhTransportCase, head
 
 READ = ["api", "repos/acme/widgets/pulls/7"]
 READ_KIND = "default GET repos/{}/{}/pulls/{}"
 BAD_GATEWAY = "gh: Server Error (HTTP 502)\n"
 
 
-def head(status: int, **headers: str) -> str:
-    lines = [f"HTTP/2.0 {status} X", "Content-Type: application/json"]
-    lines += [f"{name.replace('_', '-')}: {value}" for name, value in headers.items()]
-    return "\r\n".join(lines) + "\r\n\r\n"
+def longest_waits() -> Any:
+    return mock.patch.object(gh_transport.random, "uniform", max)
 
 
-class RetryCase(unittest.TestCase):
+class RetryCase(GhTransportCase):
     def setUp(self) -> None:
-        gh.reset_rate_guard()
+        super().setUp()
         gh.reset_gh_call_counts()
-        self.addCleanup(gh.reset_rate_guard)
         self.addCleanup(gh.reset_gh_call_counts)
-        self.sent: list[list[str]] = []
-        self.timeouts: list[float] = []
-        self.answers: list[tuple[int, str, str, float]] = []
         self.waits: list[float] = []
         self.oversleep = 0.0
-        self.now = 1000.0
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
 
         def sleep(seconds: float) -> None:
             self.waits.append(seconds)
             self.now += seconds + self.oversleep
 
-        def fake(argv: list[str], options: Any) -> subprocess.CompletedProcess[str]:
-            self.sent.append(argv)
-            self.timeouts.append(options.timeout_seconds)
-            code, stdout, stderr, seconds = self.answers.pop(0)
-            self.now += seconds
-            return subprocess.CompletedProcess(argv, code, stdout, stderr)
-
-        for patcher in (
-            mock.patch.object(gh_transport, "run_command", fake),
-            mock.patch.object(gh_seam, "_retry_sleep", sleep),
-            mock.patch.object(gh_seam, "_retry_clock", lambda: self.now),
-            mock.patch.dict(
-                os.environ,
-                {
-                    "API_BUDGET_TOKEN": "",
-                    "GITHUB_ACTIONS": "true",
-                    "RUNNER_TEMP": temp.name,
-                },
-            ),
-        ):
-            patcher.start()
-            self.addCleanup(patcher.stop)
-
-    def answer(
-        self, code: int, stdout: str, stderr: str = "", seconds: float = 0.0
-    ) -> None:
-        self.answers.append((code, stdout, stderr, seconds))
+        self.start(mock.patch.object(gh_seam, "_retry_sleep", sleep))
+        self.start(mock.patch.object(gh_seam, "_retry_clock", lambda: self.now))
 
     def bad_gateway(self, times: int = 1, seconds: float = 0.0) -> None:
         for _ in range(times):
             self.answer(
                 1, head(502) + '{"message":"Server Error"}', BAD_GATEWAY, seconds
             )
+
+    def one_bad_gateway(self, seconds: float = 0.0) -> None:
+        self.bad_gateway(seconds=seconds)
+        self.answer(0, head(200) + "{}")
+
+    def assert_not_sent_again(self, proc: Any, waits: tuple[float, ...] = ()) -> None:
+        self.assertEqual((proc.returncode, proc.stderr), (1, BAD_GATEWAY))
+        self.assertEqual(len(self.sent), 1)
+        self.assertEqual(self.waits, [*waits])
 
 
 class ATransientReadIsSentAgain(RetryCase):
@@ -158,7 +134,7 @@ class TheAttemptsAreBounded(RetryCase):
 
     def test_each_wait_is_a_random_share_of_4_then_8_seconds(self) -> None:
         self.bad_gateway(3)
-        with mock.patch.object(gh_transport.random, "uniform", lambda _low, high: high):
+        with longest_waits():
             gh.gh_capture(READ)
         self.assertEqual(self.waits, [4.0, 8.0])
 
@@ -170,76 +146,60 @@ class TheAttemptsAreBounded(RetryCase):
 
     def test_a_retry_that_does_not_fit_the_timeout_is_not_sent(self) -> None:
         self.bad_gateway()
-        with mock.patch.object(gh_transport.random, "uniform", lambda _low, high: high):
+        with longest_waits():
             proc = gh.gh_capture(READ, timeout_seconds=3.0)
-        self.assertEqual(proc.returncode, 1)
-        self.assertEqual(len(self.sent), 1)
-        self.assertEqual(self.waits, [])
+        self.assert_not_sent_again(proc)
 
     def test_the_attempts_share_the_one_timeout_a_call_gets(self) -> None:
-        self.bad_gateway()
-        self.answer(0, head(200) + "{}")
-        with mock.patch.object(gh_transport.random, "uniform", lambda _low, _high: 4.0):
+        self.one_bad_gateway()
+        with longest_waits():
             gh.gh_capture(READ, timeout_seconds=30.0)
         self.assertEqual(self.timeouts, [30.0, 26.0])
 
     def test_a_retry_the_elapsed_attempt_leaves_no_room_for_is_not_sent(self) -> None:
-        self.bad_gateway(seconds=40.0)
-        self.answer(0, head(200) + "{}")
-        with mock.patch.object(gh_transport.random, "uniform", lambda _low, high: high):
+        self.one_bad_gateway(seconds=40.0)
+        with longest_waits():
             proc = gh.gh_capture(READ, timeout_seconds=60.0)
-        self.assertEqual((proc.returncode, proc.stderr), (1, BAD_GATEWAY))
-        self.assertEqual(len(self.sent), 1)
-        self.assertEqual(self.waits, [])
+        self.assert_not_sent_again(proc)
 
     def test_a_retry_the_elapsed_attempt_leaves_room_for_is_sent(self) -> None:
-        self.bad_gateway(seconds=10.0)
-        self.answer(0, head(200) + "{}")
-        with mock.patch.object(gh_transport.random, "uniform", lambda _low, high: high):
+        self.one_bad_gateway(seconds=10.0)
+        with longest_waits():
             proc = gh.gh_capture(READ, timeout_seconds=60.0)
         self.assertEqual(proc.returncode, 0)
         self.assertEqual(self.timeouts, [60.0, 46.0])
 
     def test_a_sleep_that_overruns_the_timeout_sends_nothing_more(self) -> None:
-        self.bad_gateway()
-        self.answer(0, head(200) + "{}")
+        self.one_bad_gateway()
         self.oversleep = 30.0
-        with mock.patch.object(gh_transport.random, "uniform", lambda _low, _high: 4.0):
+        with longest_waits():
             proc = gh.gh_capture(READ, timeout_seconds=30.0)
-        self.assertEqual((proc.returncode, proc.stderr), (1, BAD_GATEWAY))
-        self.assertEqual(len(self.sent), 1)
-        self.assertEqual(self.waits, [4.0])
+        self.assert_not_sent_again(proc, (4.0,))
 
     def test_a_sleep_that_overruns_the_read_phase_sends_nothing_more(self) -> None:
-        self.bad_gateway()
-        self.answer(0, head(200) + "{}")
+        self.one_bad_gateway()
         with (
-            mock.patch.object(gh_transport.random, "uniform", lambda _low, _high: 4.0),
+            longest_waits(),
             mock.patch.object(
                 gh_transport, "read_seconds_left", side_effect=[60.0, 0.0]
             ),
         ):
             proc = gh.gh_capture(READ)
-        self.assertEqual((proc.returncode, proc.stderr), (1, BAD_GATEWAY))
-        self.assertEqual(len(self.sent), 1)
-        self.assertEqual(self.waits, [4.0])
+        self.assert_not_sent_again(proc, (4.0,))
 
     def test_a_retry_past_the_read_phase_deadline_is_not_sent(self) -> None:
         self.bad_gateway()
         with (
-            mock.patch.object(gh_transport.random, "uniform", lambda _low, high: high),
+            longest_waits(),
             read_deadline(deadline_after(3.0)),
         ):
             proc = gh.gh_capture(READ)
-        self.assertEqual((proc.returncode, proc.stderr), (1, BAD_GATEWAY))
-        self.assertEqual(len(self.sent), 1)
-        self.assertEqual(self.waits, [])
+        self.assert_not_sent_again(proc)
 
     def test_a_retry_inside_the_read_phase_deadline_is_sent(self) -> None:
-        self.bad_gateway()
-        self.answer(0, head(200) + "{}")
+        self.one_bad_gateway()
         with (
-            mock.patch.object(gh_transport.random, "uniform", lambda _low, high: high),
+            longest_waits(),
             read_deadline(deadline_after(60.0)),
         ):
             proc = gh.gh_capture(READ)
@@ -250,27 +210,22 @@ class TheAttemptsAreBounded(RetryCase):
 class TheProcessHasTenRetriesToSpend(RetryCase):
     def spend(self, retries: int) -> None:
         for _ in range(retries):
-            self.bad_gateway()
-            self.answer(0, head(200) + "{}")
+            self.one_bad_gateway()
             self.assertEqual(gh.gh_capture(READ).returncode, 0)
         self.sent.clear()
         self.waits.clear()
 
     def test_the_tenth_retry_is_sent(self) -> None:
         self.spend(9)
-        self.bad_gateway()
-        self.answer(0, head(200) + "{}")
+        self.one_bad_gateway()
         self.assertEqual(gh.gh_capture(READ).returncode, 0)
         self.assertEqual(len(self.sent), 2)
 
     def test_the_retry_after_the_allowance_is_not_sent(self) -> None:
         self.spend(10)
-        self.bad_gateway()
-        self.answer(0, head(200) + "{}")
+        self.one_bad_gateway()
         proc = gh.gh_capture(READ)
-        self.assertEqual((proc.returncode, proc.stderr), (1, BAD_GATEWAY))
-        self.assertEqual(len(self.sent), 1)
-        self.assertEqual(self.waits, [])
+        self.assert_not_sent_again(proc)
 
     def test_the_allowance_can_run_out_between_two_attempts_of_one_read(self) -> None:
         self.spend(9)
@@ -280,13 +235,12 @@ class TheProcessHasTenRetriesToSpend(RetryCase):
         self.assertEqual(len(self.sent), 2)
 
     def test_a_retry_that_did_not_fit_spends_none_of_it(self) -> None:
-        with mock.patch.object(gh_transport.random, "uniform", lambda _low, high: high):
+        with longest_waits():
             for _ in range(11):
                 self.bad_gateway()
                 gh.gh_capture(READ, timeout_seconds=3.0)
         self.sent.clear()
-        self.bad_gateway()
-        self.answer(0, head(200) + "{}")
+        self.one_bad_gateway()
         self.assertEqual(gh.gh_capture(READ).returncode, 0)
         self.assertEqual(len(self.sent), 2)
 
@@ -559,8 +513,7 @@ class AnOuterRetryDoesNotMultiply(RetryCase):
         self.assertEqual(self.compared_heads(), [sha] * 3)
 
     def test_a_read_outside_those_loops_keeps_its_retry(self) -> None:
-        self.bad_gateway()
-        self.answer(0, head(200) + "{}")
+        self.one_bad_gateway()
         self.assertEqual(self.reader()._actions(READ, "a pull request"), {})
         self.assertEqual(len(self.sent), 2)
 
