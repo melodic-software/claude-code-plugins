@@ -155,25 +155,35 @@ if [[ "$bash_certify" -eq 1 && -f "$fixtures/$unprovable_fixture" ]]; then
   fi
 fi
 
+missing=""
 for file in "${other_fixtures[@]}"; do
-  [[ -f "$fixtures/$file" ]] || fail "$file is missing"
+  [[ -f "$fixtures/$file" ]] || missing+=" $file"
 done
-ok "the non-source fixtures are present"
+if [[ -z "$missing" ]]; then
+  ok "the non-source fixtures are present"
+else
+  fail "non-source fixtures are missing:$missing"
+fi
 
+unseeded=""
 seeders=("$plugin"/evals/*/scaffold.sh)
 for seed in "$fixtures"/*seed.sh; do
   [[ -f "$seed" ]] || continue
   if grep -qF -- "$(basename "$seed")" "$plugin"/evals/*/scaffold.sh; then
     seeders+=("$seed")
   else
-    fail "$(basename "$seed") is run by no scaffold"
+    unseeded+=" $(basename "$seed")"
   fi
 done
 for src in "$fixtures"/*.txt; do
   base="$(basename "$src" .txt)"
   grep -qF -- "$base" "${seeders[@]}" ||
-    fail "$base is seeded by no scaffold"
+    unseeded+=" $base"
 done
-ok "every fixture is seeded by a scaffold"
+if [[ -z "$unseeded" ]]; then
+  ok "every fixture is seeded by a scaffold"
+else
+  fail "no scaffold runs or seeds:$unseeded"
+fi
 
 exit "$rc"
