@@ -39,6 +39,7 @@ UNCONDITIONAL_GATES=(
   eval-raw-transcripts
   eval-upload-scan
   lifecycle-map
+  standards-readers
 )
 
 WORKFLOW_GATES=(
@@ -318,6 +319,7 @@ run_one_gate() {
       ;;
     skill-count-claims) gate_skill_count_claims ;;
     lifecycle-map) gate_lifecycle_map ;;
+    standards-readers) node scripts/check-standards-readers.mjs ${DIFF_BASE:+"$DIFF_BASE"} ;;
     lint-ratchets)
       mg_diff::run_gate "$gate" "Python file or Pyright config" '^scripts/run-lint-repo-hygiene\.sh$|^pyrightconfig\.json$|\.pyi?$' \
         gate_lint_ratchets
