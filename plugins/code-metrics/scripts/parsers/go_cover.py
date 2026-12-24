@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import Any
 
 from parser_paths import norm as _norm
 from parser_paths import run_cli
@@ -27,7 +28,7 @@ def _statements(per_file: dict[tuple[int, int, int, int], list[int]]) -> dict:
     }
 
 
-def parse(path: str) -> dict[str, dict]:
+def parse(path: str) -> dict[str, dict[str, Any]]:
     blocks: dict[str, dict[tuple[int, int, int, int], list[int]]] = {}
     seen_mode = False
     with Path(path).open(encoding="utf-8", errors="replace") as handle:

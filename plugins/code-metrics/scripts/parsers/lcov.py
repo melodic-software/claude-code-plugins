@@ -134,7 +134,7 @@ def _apply_record(state: _SectionState, record: str, rest: str) -> None:
         _apply_fna(state, rest)
 
 
-def parse(path: str) -> dict[str, dict]:
+def parse(path: str) -> dict[str, dict[str, Any]]:
     files: dict[str, dict] = {}
     state: _SectionState | None = None
     with Path(path).open(encoding="utf-8", errors="replace") as handle:

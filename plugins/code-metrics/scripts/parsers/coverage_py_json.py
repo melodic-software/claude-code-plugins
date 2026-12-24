@@ -31,7 +31,7 @@ def _function(name: str, region: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def parse(path: str) -> dict[str, dict]:
+def parse(path: str) -> dict[str, dict[str, Any]]:
     with Path(path).open(encoding="utf-8") as handle:
         document = json.load(handle)
     if not isinstance(document, dict) or not isinstance(document.get("files"), dict):

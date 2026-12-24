@@ -38,7 +38,9 @@ def by_start_line(function: dict[str, Any]) -> tuple[bool, int]:
 
 
 def run_cli(
-    script: str, parse: Callable[[str], dict[str, dict]], *errors: type[Exception]
+    script: str,
+    parse: Callable[[str], dict[str, dict[str, Any]]],
+    *errors: type[Exception],
 ) -> None:
     require_python(script)
     if len(sys.argv) != 2:

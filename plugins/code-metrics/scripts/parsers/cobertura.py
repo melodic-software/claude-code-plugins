@@ -5,6 +5,7 @@ import os
 import sys
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
+from typing import Any
 
 from parser_paths import by_start_line, run_cli, to_int
 from parser_paths import norm as _norm
@@ -77,7 +78,7 @@ def _function(method: ElementTree.Element) -> dict:
     }
 
 
-def parse(path: str) -> dict[str, dict]:
+def parse(path: str) -> dict[str, dict[str, Any]]:
     try:
         root = parse_entity_free(Path(path).read_bytes())
     except DeclaredEntityError as exc:
