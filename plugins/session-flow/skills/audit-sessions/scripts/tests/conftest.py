@@ -22,7 +22,7 @@ for _path in (str(SCRIPTS), str(PLUGIN_SCRIPTS)):
 
 
 def run_script(
-    path: Path, *args: str, env: dict | None = None, timeout: int = 60
+    path: Path, *args: str, env: dict[str, str] | None = None, timeout: int = 60
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
         [sys.executable, str(path), *args],
@@ -35,7 +35,7 @@ def run_script(
 
 
 def run_cli(
-    script: str, *args: str, env: dict | None = None, timeout: int = 60
+    script: str, *args: str, env: dict[str, str] | None = None, timeout: int = 60
 ) -> subprocess.CompletedProcess[str]:
     """Run an audit-sessions script, or a plugin-level one it uses, by subprocess, as a consumer would."""
     path = SCRIPTS / script if (SCRIPTS / script).is_file() else PLUGIN_SCRIPTS / script
@@ -44,7 +44,7 @@ def run_cli(
     return run_script(path, *args, env=env, timeout=timeout)
 
 
-def config_env(projects: Path, base: dict | None = None) -> dict:
+def config_env(projects: Path, base: dict[str, str] | None = None) -> dict[str, str]:
     """An environment whose local transcript source is the configuration directory holding `projects`."""
     return {
         **(os.environ if base is None else base),
@@ -164,7 +164,9 @@ FAKE_CC_VERSION = "9.9.9"
 
 
 @pytest.fixture
-def fleet(tmp_path, multi):
+def fleet(
+    tmp_path: Path, multi: tuple[Path, Path]
+) -> tuple[Path, dict[str, str], Path, Path]:
     """Two invented hosts' configuration directories, the second read through an `sh -c` via, and a fake claude on PATH."""
     root, _ = multi
     other = tmp_path / "host-b" / "config"

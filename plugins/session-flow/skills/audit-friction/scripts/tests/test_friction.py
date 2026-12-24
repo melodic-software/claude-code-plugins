@@ -129,19 +129,13 @@ def copy_projects(dest: Path, tmp_path: Path, *projects: str) -> Path:
     return dest
 
 
-@pytest.fixture(scope="module")
-def collected_store(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    base = tmp_path_factory.mktemp("collected")
-    root = copy_projects(base / "projects", base, "proj-f", "proj-g")
-    data_dir = base / "data"
+@pytest.fixture
+def store(tmp_path: Path) -> Path:
+    root = copy_projects(tmp_path / "projects", tmp_path, "proj-f", "proj-g")
+    data_dir = tmp_path / "data"
     done = run(COLLECT, "collect", "--data-dir", str(data_dir), config=root.parent)
     assert done.returncode == 0, done.stdout + done.stderr
     return data_dir
-
-
-@pytest.fixture
-def store(collected_store: Path, tmp_path: Path) -> Path:
-    return shutil.copytree(collected_store, tmp_path / "data")
 
 
 def stored(data_dir: Path, session: str) -> dict:
@@ -450,7 +444,7 @@ def test_source_without_a_projects_directory_is_an_error(store, tmp_path):
     assert (result.returncode, json.loads(result.stdout)["status"]) == (2, "error")
 
 
-def test_header_gaps_and_stale(store, tmp_path):
+def test_header_gaps_and_stale(store: Path, tmp_path: Path):
     """An older collection left host-b-wsl a gap and read host-a-wsl 20 days ago: both reach the header, which names the latest record."""
     finished = (datetime.now(timezone.utc) - timedelta(days=20)).strftime(
         "%Y-%m-%dT%H:%M:%SZ"
@@ -839,7 +833,7 @@ def test_source_retention_prunes_only_that_source(store, tmp_path):
 HOME_B = "/" + "home/user-b"
 
 
-def test_cause_md_publishes_no_host_home_path_or_email(store, tmp_path):
+def test_cause_md_publishes_no_host_home_path_or_email(store: Path, tmp_path: Path):
     out = tmp_path / "friction.json"
     assert friction(
         "mine", "--data-dir", str(store), *WINDOW, "--out", str(out)

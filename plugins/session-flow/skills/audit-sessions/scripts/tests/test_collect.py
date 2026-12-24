@@ -54,7 +54,7 @@ def test_tracer_end_to_end(data_dir, copy_fixture):
 
 
 def collect(
-    data_dir: Path, root: Path, *extra: str, env: dict | None = None
+    data_dir: Path, root: Path, *extra: str, env: dict[str, str] | None = None
 ) -> subprocess.CompletedProcess[str]:
     return run_cli(
         "collect.py",
@@ -882,7 +882,7 @@ def test_unreadable_projects_dir_is_a_retryable_gap(data_dir, multi):
     )
 
 
-def write_records(project: Path, sid: str, lines: list[dict]) -> Path:
+def write_records(project: Path, sid: str, lines: list[dict[str, object]]) -> Path:
     project.mkdir(parents=True, exist_ok=True)
     path = project / f"{sid}.jsonl"
     path.write_text(
@@ -891,7 +891,7 @@ def write_records(project: Path, sid: str, lines: list[dict]) -> Path:
     return path
 
 
-def turn(n: int, text: str, **fields) -> dict:
+def turn(n: int, text: str, **fields: str) -> dict[str, object]:
     return {
         "type": "user",
         "uuid": f"u{n}",
@@ -901,7 +901,7 @@ def turn(n: int, text: str, **fields) -> dict:
     }
 
 
-def reply(n: int, **fields) -> dict:
+def reply(n: int, **fields: str) -> dict[str, object]:
     return {
         "type": "assistant",
         "uuid": f"a{n}",

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 from shape4_chain import SIDS
@@ -78,7 +79,9 @@ def moved_trail_hop(tmp_path: Path) -> Path:
     return path
 
 
-def amend(path: Path, tmp_path: Path, payload: dict):
+def amend(
+    path: Path, tmp_path: Path, payload: dict[str, object]
+) -> subprocess.CompletedProcess[bytes]:
     file = tmp_path / "amend.json"
     file.write_text(json.dumps(payload), encoding="utf-8")
     return run("amend", str(path), "--json", str(file), "--now", "2026-09-01T11:00:00Z")

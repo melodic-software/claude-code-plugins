@@ -33,7 +33,7 @@ del _leaked_git_var
 
 
 def collect_sources(
-    data_dir: Path, sources: Path, env: dict, *extra: str
+    data_dir: Path, sources: Path, env: dict[str, str], *extra: str
 ) -> subprocess.CompletedProcess[str]:
     return run_cli(
         "collect.py",
@@ -185,7 +185,9 @@ def set_cleanup_period(config_dir: Path, days: int) -> None:
     )
 
 
-def test_retention_below_a_source_cleanup_period_warns(data_dir, multi):
+def test_retention_below_a_source_cleanup_period_warns(
+    data_dir: Path, multi: tuple[Path, Path]
+):
     root, _ = multi
     set_cleanup_period(root.parent, 400)
     result = collect(data_dir, root, "--retention-days", "180")
@@ -194,7 +196,9 @@ def test_retention_below_a_source_cleanup_period_warns(data_dir, multi):
     assert "180" in warning and "400" in warning
 
 
-def test_unset_retention_rises_to_the_longest_cleanup_period(data_dir, multi):
+def test_unset_retention_rises_to_the_longest_cleanup_period(
+    data_dir: Path, multi: tuple[Path, Path]
+):
     root, _ = multi
     set_cleanup_period(root.parent, 400)
     write_aged_session(root, "aged-0001", 300)
@@ -226,7 +230,9 @@ def test_unset_retention_below_the_default_is_the_default_unraised(data_dir, mul
     }, "a 30-day cleanup period raises nothing above the 180-day default"
 
 
-def test_user_set_retention_below_the_floor_is_kept_and_warns(data_dir, multi):
+def test_user_set_retention_below_the_floor_is_kept_and_warns(
+    data_dir: Path, multi: tuple[Path, Path]
+):
     root, _ = multi
     set_cleanup_period(root.parent, 400)
     write_aged_session(root, "aged-0001", 300)
@@ -537,7 +543,7 @@ def test_retention_prunes_only_the_sources_read(data_dir, multi, tmp_path):
     )
 
 
-def diagnosed_source(data_dir: Path, name: str) -> dict:
+def diagnosed_source(data_dir: Path, name: str) -> dict[str, object]:
     diagnostics = json.loads(Path(diag_path(data_dir)).read_text(encoding="utf-8"))
     (source,) = [s for s in diagnostics["sources"] if s["name"] == name]
     return source

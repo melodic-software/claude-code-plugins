@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -47,7 +48,7 @@ def validate(path: Path):
     return run("validate", str(path))
 
 
-def fails(result) -> list[str]:
+def fails(result: subprocess.CompletedProcess[bytes]) -> list[str]:
     return [line for line in out(result).splitlines() if line.startswith("FAIL: ")]
 
 
