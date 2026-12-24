@@ -24,7 +24,7 @@ from babysit_merge_policy_models import (
     PipelineConfig,
 )
 from babysit_util import is_json_object
-from diff_risk import FLOOR_ROW_CLASSES, FloorRowError
+from diff_risk import FLOOR_ROW_CLASSES, MAX_COUNT, FloorRowError
 
 
 def _file_at(
@@ -143,8 +143,16 @@ class _ConfigParser:
             re.fullmatch(pattern, value) and (ceiling is None or int(value) <= ceiling)
         ):
             return value
-        self.notes.append(f"{key} {value!r} {problem}")
+        self.note_number(key, value, problem)
         return None
+
+    def note_number(self, key: str, value: str, problem: str) -> None:
+        self.notes.append(
+            f"{key} {value!r} {problem}. To fix it, write such a number for {key} in "
+            f"{_types.CONFIG_PATH} on the default branch, then update the pull request "
+            "from that branch. Not a fix: removing the setting, or a number raised to "
+            "pass one change."
+        )
 
     def app_ids(self, key: str, consequence: str) -> tuple[int, ...]:
         ids = self.values[key]
@@ -168,7 +176,10 @@ class _ConfigParser:
             "merge.diff-check.max-changed-files",
         )
         lines, files = (
-            self.bounded(key, r"[0-9]+", None, "is not a count") for key in count_keys
+            self.bounded(
+                key, r"[0-9]+", None, f"is not a whole number from 1 to {MAX_COUNT}"
+            )
+            for key in count_keys
         )
         if any(
             count is None and self.scalar(key) is not None
@@ -232,7 +243,7 @@ def _strict_count(
             return _DEFAULTS[name]
         if re.fullmatch(pattern, value):
             return int(value)
-        parser.notes.append(f"{key} {value!r} {problem}")
+        parser.note_number(key, value, problem)
         return strictest
 
     return read
@@ -498,7 +509,7 @@ CONFIG_FIELDS: tuple[ConfigField, ...] = (
             "merge.max-verify-fails",
             r"[1-9][0-9]*",
             1,
-            "is not a count of 1 or more",
+            "is not a whole number of 1 or more",
         ),
         "merge.max-verify-fails",
     ),
@@ -511,7 +522,7 @@ CONFIG_FIELDS: tuple[ConfigField, ...] = (
             "merge.verify-cap-attempts",
             r"0|[1-9][0-9]*",
             0,
-            "is not a whole number",
+            "is not a whole number of 0 or more",
         ),
         "merge.verify-cap-attempts",
     ),
@@ -531,7 +542,7 @@ CONFIG_FIELDS: tuple[ConfigField, ...] = (
             "merge.max-in-flight",
             r"[1-9][0-9]*",
             _types.MAX_IN_FLIGHT_CEILING,
-            "is not a count from 1 to {top}",
+            "is not a whole number from 1 to {top}",
         ),
         "merge.max-in-flight",
     ),
@@ -544,7 +555,7 @@ CONFIG_FIELDS: tuple[ConfigField, ...] = (
             "merge.max-queue-ejections",
             r"[1-9][0-9]?",
             _models.MAX_QUEUE_EJECTIONS_LIMIT,
-            "is not a count from 1 to {top}",
+            "is not a whole number from 1 to {top}",
         ),
         "merge.max-queue-ejections",
     ),
@@ -557,7 +568,7 @@ CONFIG_FIELDS: tuple[ConfigField, ...] = (
             "merge.risk-escalation-minutes",
             r"0|[1-9][0-9]*",
             None,
-            "is not a whole number of minutes",
+            "is not a whole number of 0 or more",
         ),
         "merge.risk-escalation-minutes",
     ),
@@ -583,7 +594,7 @@ CONFIG_FIELDS: tuple[ConfigField, ...] = (
             "merge.quarantine-days",
             r"[1-9][0-9]?",
             _models.MAX_QUARANTINE_DAYS,
-            "is not a count from 1 to {top}",
+            "is not a whole number from 1 to {top}",
         ),
         "merge.quarantine-days",
     ),
