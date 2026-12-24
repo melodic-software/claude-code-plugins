@@ -33,12 +33,12 @@ C4Context
   System_Ext(cli_cli, "cli/cli", "not checked out here")
 
   Rel(melodic_software_claude_code_plugins, anthropics_claude_code, "cites (75)")
-  Rel(melodic_software_claude_code_plugins, cli_cli, "cites (32)")
+  Rel(melodic_software_claude_code_plugins, cli_cli, "cites (31)")
   Rel(melodic_software_claude_code_plugins, cursor_plugins, "cites (33)")
   Rel(melodic_software_claude_code_plugins, melodic_software__github, "cites (4)")
   Rel(melodic_software_claude_code_plugins, melodic_software_architecture, "cites (3)")
   Rel(melodic_software_claude_code_plugins, melodic_software_automation_core, "cites (1)")
-  Rel(melodic_software_claude_code_plugins, melodic_software_ci_workflows, "cites (412)")
+  Rel(melodic_software_claude_code_plugins, melodic_software_ci_workflows, "cites (416)")
   Rel(melodic_software_claude_code_plugins, melodic_software_claude_code_account_rotation, "cites (1)")
   Rel(melodic_software_claude_code_plugins, melodic_software_claude_code_plugins_ci, "cites (3)")
   Rel(melodic_software_claude_code_plugins, melodic_software_claude_lane_sandbox, "cites (1)")
@@ -47,13 +47,13 @@ C4Context
   Rel(melodic_software_claude_code_plugins, melodic_software_mcp_servers, "cites (31)")
   Rel(melodic_software_claude_code_plugins, melodic_software_medley, "cites (1)")
   Rel(melodic_software_claude_code_plugins, melodic_software_provisioning, "cites (7)")
-  Rel(melodic_software_claude_code_plugins, melodic_software_standards, "cites (185)")
+  Rel(melodic_software_claude_code_plugins, melodic_software_standards, "cites (210)")
   Rel(melodic_software_claude_code_plugins, actions_cache, "uses-workflow (50)")
-  Rel(melodic_software_claude_code_plugins, actions_checkout, "uses-workflow (63)")
-  Rel(melodic_software_claude_code_plugins, melodic_software_ci_workflows, "uses-workflow (276)")
+  Rel(melodic_software_claude_code_plugins, actions_checkout, "uses-workflow (64)")
+  Rel(melodic_software_claude_code_plugins, melodic_software_ci_workflows, "uses-workflow (279)")
 ```
 
-195 external repositories are referenced but not drawn; the record carries
+196 external repositories are referenced but not drawn; the record carries
 every one of them.
 
 ## Annotations

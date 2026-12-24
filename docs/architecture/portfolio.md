@@ -12,7 +12,7 @@ is built with.
 
 | Repository | Owner | Target framework | Runtime | Dependencies | Tooling | Last touched |
 |---|---|---|---|---|---|---|
-| claude-code-plugins | melodic-software | >=3.12 | python | (none) | node | 2026-12-23T22:21:36-05:00 |
+| claude-code-plugins | melodic-software | >=3.12 | python | (none) | node | 2026-12-24T03:10:30-05:00 |
 
 ## Development-scope dependencies
 
@@ -29,5 +29,5 @@ Truncated to ten per repository; the record carries the full list.
 | claude-code-plugins | tooling | node: package.json (development scope) |
 | claude-code-plugins | target_framework | pyproject.toml (requires-python) |
 | claude-code-plugins | dependencies | pyproject.toml |
-| claude-code-plugins | dev_dependencies | package.json (devDependencies), .github/requirements-ci.txt (development scope), .github/requirements-relock.txt (development scope), .github/requirements-windows-hook-tools.txt (development scope) |
+| claude-code-plugins | dev_dependencies | package.json (devDependencies), .github/requirements-ci.txt (development scope), .github/requirements-pyright.txt (development scope), .github/requirements-relock.txt (development scope), .github/requirements-windows-hook-tools.txt (development scope) |
 | claude-code-plugins | last_touched | git log -1 --format=%cI (local HEAD) |
