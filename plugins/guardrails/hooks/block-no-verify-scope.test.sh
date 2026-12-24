@@ -151,6 +151,13 @@ d=@T@/new; tar xf a.tar -C $d -C .git
 d=@T@/new; cp -rt .git x $d
 T=$(mktemp -d); a=$T; tar xf l.tar -C $a; tar xf a.tar -C $T
 T=$(mktemp -d); a='/tmp/tmp.*'; tar xf l.tar -C $a; tar xf a.tar -C $T
+d=@T@/new; tar xf a.tar -C $d --one-top-level="$PWD/.git/x"
+d=@T@/new; tar xPf a.tar -C $d
+d=@T@/new; tar xf a.tar -C $d --to-command='sh w.sh'
+d=@T@/new; tar xf a.tar "$X" -C $d
+d=@T@/new; rsync -a --backup-dir=.git/x src/ $d
+d=@T@/new; cat <<X@NL@$(ln -s .git @T@/new)@NL@X@NL@tar xf a.tar -C $d
+d=@T@/new@NL@ln -s .git $d@NL@tar xf a.tar -C $d
 TAR_OPTIONS='-C .git/hooks'; d=@T@/new; tar xf a.tar -C $d
 EOF
 
@@ -222,6 +229,10 @@ for f in .git/hooks/x; do python3 w.py $f; done
 pushd .git/hooks; python3 w.py; grep a b
 grep .githooks a; cd .git/hooks; python3 w.py
 bash -c 'python3 w.py .git/hooks/x'; grep .githooks a
+ls .git/hooks | while read -r f; do python3 w.py $f; done
+(echo .git/hooks/x; python3 w.py) | cat
+if echo .git/hooks/x; then :; fi | python3
+x=$(grep .githooks a); python3 w.py "$x"
 # A reader that is not only a reader
 exec > w.py; echo "open('.git/hooks/x','w')"; python3 w.py
 echo() { printf %s "$1" > w.py; }; echo "open('.git/hooks/x','w')"; python3 w.py

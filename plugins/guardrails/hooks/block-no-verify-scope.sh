@@ -122,6 +122,14 @@ def inert($b; $after):
 def redir_ok($b): no_write or (.Op | IN("<<", "<<-"))
   or ((.Op | IN(">", ">>", ">|", "&>", "&>>")) and (.Word | stat | startswith("/") and plain and (test("//|/\\./") | not)
     and ($b.v as $v | . != $v and (startswith($v + "/") | not))));
+# Options that write outside the folder or run a program keep the refusal.
+def stays_inside: (.Args | map(stat)) as $w | $w[1:] as $o
+  | if $w[0] | IN("tar", "bsdtar") then ($o[0] // "" | test("^(-.*|[xzvfjJaZpkmohC]+)$"))
+      and all(range(1; $o | length); . as $i | ($o[$i] | startswith("\u0001") | not) or ($o[$i - 1] | test("^-?[A-Za-z]*[fC]$|^--(file|directory)$")))
+      and all($o[]; (startswith("-") | not) or . == "-" or test("^-[xzvfjJaZpkmohC]+$|^--(extract|get|file|directory|gzip|gunzip|xz|bzip2|zstd|strip-components|exclude|no-same-owner|no-same-permissions|verbose|keep-old-files|wildcards|overwrite|touch)(=|$)"))
+    elif $w[0] == "rsync" then all($o[]; test("^-[^-]*[eTMB]|^--(rsh|rsync-path|backup-dir|log|partial-dir|temp|write|remote)") | not)
+    elif $w[0] == "unzip" then all($o[]; test("^-.*:") | not)
+    else true end;
 def exit_trap: .Type? == "CallExpr" and ((.Args // []) | length) == 3 and (.Args[0] | stat) == "trap" and (.Args[2] | stat) == "EXIT";
 # Only a trap set at the top level waits for the end of the command: a subshell runs its own when it closes.
 def quiet($b; $after; $w): (if .Background then null else .Cmd end | select(exit_trap) // null) as $t | all(.. | objects;
@@ -146,7 +154,7 @@ def quiet($b; $after; $w): (if .Background then null else .Cmd end | select(exit
 | select(((.Stmts[$seq[$at].i].Background) // false) | not)
 | select(($seq[$b.at].op == "" and $seq[$b.at].i < $seq[$at].i)
     or ($seq[$b.at].i == $seq[$at].i and all($seq[$b.at + 1:$at + 1][]; .op == "&&")))
-| select(($w.Args[0] | stat | IN("tar", "bsdtar", "unzip", "cp", "mv", "install", "rsync")) and (($w.Assigns // []) | length) == 0)
+| select(($w.Args[0] | stat | IN("tar", "bsdtar", "unzip", "cp", "mv", "install", "rsync")) and (($w.Assigns // []) | length) == 0 and ($w | stays_inside))
 | select(any($all[]; .Type? == "FuncDecl" or (.Hdoc? != null and (.Hdoc | uses)) or (.Op? == "<<<" and (.Word | uses))) | not)
 | select(([$all[] | select((.Name?.Value? // "") == $n)] | length) == 1)
 | select(([$all[] | select(.Type? == "CallExpr" and uses and any((.Args // [])[]; stat | test(writer)))] | length) == 1)
