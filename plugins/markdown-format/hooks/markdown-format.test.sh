@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/markdown-format/git-hooks/format.sh
+# test-scope: plugins/markdown-format/git-hooks/format.sh plugins/markdown-format/git-hooks/merge-hunks.mjs
 # test-scope: plugins/markdown-format/.claude-plugin/plugin.json plugins/markdown-format/hooks/hooks.json plugins/markdown-format/prerequisites.json plugins/markdown-format/git-hooks/markdown-gates.sh
 # test-scope: plugins/markdown-format/git-hooks/adapters.sh plugins/markdown-format/lib/git-hooks/resolve-tool.sh
 
