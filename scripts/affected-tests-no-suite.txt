@@ -54,7 +54,7 @@
 # claimed. .github/* is read by actionlint, zizmor, the workflow and dependabot
 # check-jsonschema steps, and the runner-policy lane; the dotfiles and *.toml
 # configure the hygiene-lane tools that read them (editorconfig-checker,
-# shellcheck, gitleaks, typos, lychee, ruff), so a broken one fails its own
+# gitleaks, typos, lychee, ruff), so a broken one fails its own
 # tool's step.
 #
 # There is deliberately NO bare *.yaml / *.yml entry. Both used to be here, and
@@ -73,7 +73,6 @@ scripts/.gitattributes
 .gitleaksignore
 .lycheeignore
 .editorconfig
-.shellcheckrc
 .node-version
 .npmrc
 .python-version
