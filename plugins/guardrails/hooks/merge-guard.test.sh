@@ -492,7 +492,7 @@ unresolvable "repo from backticks" 'gh pr merge 42 -R `cat repo` --squash'
 unresolvable "number from \$(...)" 'gh pr merge $(gh pr list --json number -q .[0].number) -R acme/widgets --squash'
 unresolvable "number from a quoted \$(...)" 'gh pr merge "$(cat n)" -R acme/widgets'
 unresolvable "number from backticks" 'gh pr merge `cat n` -R acme/widgets --squash'
-unresolvable "number from a loop variable" 'for n in 41 42; do gh pr merge $n -R acme/widgets --squash; done'
+unresolvable "number from a loop over a file" 'for n in $(cat list); do gh pr merge $n -R acme/widgets --squash; done'
 unresolvable "number from a quoted variable" 'gh pr merge "$N" -R acme/widgets'
 unresolvable "REST merge, repo from \$R" 'gh api -X PUT repos/$R/pulls/42/merge'
 unresolvable "REST merge, number from \$n" 'gh api -X PUT "repos/acme/widgets/pulls/$n/merge"'
@@ -566,26 +566,17 @@ unresolvable "backtick in a ruby -e program naming a merge" "ruby -e 'puts \`gh 
 unresolvable "backtick in a php -r program naming a merge" "php -r 'echo \`gh pr merge 7 -R o/r --admin\`;'"
 unresolvable "backtick in a versioned perl naming a merge" "/usr/bin/perl5.36 -e 'print \`gh pr merge 7 -R o/r --admin\`'"
 unresolvable "backtick in an unquoted heredoc body before a merge" $'cat <<EOF\n\'`id`\'\nEOF\ngh pr merge 5 -R acme/widgets'
-multi() {
-  unresolvable "$1" "$2"
-  assert_contains "$1 -> says to run each merge alone" "$ERR" "run each merge as its own command"
-}
-multi "two literal merges with &&" 'gh pr merge 1 -R acme/widgets --squash && gh pr merge 2 -R acme/widgets --squash'
-multi "two literal merges with ;" 'gh pr merge 1 -R acme/widgets; gh pr merge 2 -R acme/widgets'
-multi "a literal merge, then a variable merge" 'gh pr merge 1 -R acme/widgets && gh pr merge $n -R acme/widgets'
-multi "gh pr merge, then a REST merge" 'gh pr merge 1 -R acme/widgets && gh api -X PUT repos/acme/widgets/pulls/2/merge'
+run_clean "two literal merges with &&" 'gh pr merge 1 -R acme/widgets --squash && gh pr merge 2 -R acme/widgets --squash' 0
+run_clean "gh pr merge, then a REST merge" 'gh pr merge 1 -R acme/widgets && gh api -X PUT repos/acme/widgets/pulls/2/merge' 0
+unresolvable "a literal merge, then a variable merge" 'gh pr merge 1 -R acme/widgets && gh pr merge $n -R acme/widgets'
 run_clean "a one-word for-list resolves the merge target" 'for n in 42; do gh pr merge $n -R acme/widgets --squash; done' 0
 assert_contains "one-word for-list -> read that PR" "$(calls)" "pulls/42"
 run_open "a one-word for-list still checks the PR it names" 'for n in 42; do gh pr merge "$n" -R acme/widgets --squash; done' 2
 assert_contains "one-word for-list, unresolved thread -> refused on readiness" "$ERR" "Unresolved review threads"
-multi "a for-list of two merges" 'for n in 41 42; do gh pr merge $n -R acme/widgets --squash; done'
-assert_contains "two-word for-list -> counts both merges" "$ERR" "holds 2 merges"
-multi "a for-list named like gh's subcommand word" 'for pr in 1 2; do gh pr merge "$pr" -R acme/widgets; done'
-assert_contains "for-list named pr -> counts both merges" "$ERR" "holds 2 merges"
-multi "a for-list of subcommands holding two merges" 'for v in merge merge; do gh pr $v 42 -R acme/widgets; done'
+run_clean "a for-list named like gh's subcommand word" 'for pr in 1 2; do gh pr merge "$pr" -R acme/widgets; done' 0
+run_open "a for-list of subcommands holding two merges" 'for v in merge merge; do gh pr $v 42 -R acme/widgets; done' 2
 run_clean "a for-list subcommand naming merge resolves" 'for v in view merge; do gh pr $v 42 -R acme/widgets; done' 0
 run "a for-list of edit then merge counts one merge" 'for s in edit merge; do gh pr $s 42 -R acme/widgets; done' 0
-assert_absent "edit then merge is not two merges" "$ERR" "holds 2 merges"
 quiet "a for-list of edits only is judged as an edit" 'for s in edit; do gh pr $s 42 -R acme/widgets; done; echo merge'
 quiet "a for-list subcommand that never merges, with no merge text" 'for v in view checks; do gh pr $v 42 -R acme/widgets; done'
 unresolvable "a for-list subcommand that never merges or edits, beside merge text, keeps the refusal" 'for v in view checks; do gh pr $v 42 -R acme/widgets; done; echo merge'
@@ -668,8 +659,10 @@ assert_eq "closed PR -> no output" "" "$OUT"
 run_open "quote-split merge word" 'gh pr mer"ge" 42 -R acme/widgets' 2
 assert_contains "quote-split merge word -> the PR is checked" "$ERR" "src/app.py:12"
 run_open "single-quote-split merge word" "gh pr 'mer'ge 42 -R acme/widgets" 2
-unresolvable "subcommand from a variable" 'VERB=merge; gh pr $VERB 42 -R acme/widgets'
-unresolvable "subcommand from a quoted variable" 'V=merge; gh pr "$V" 42 -R acme/widgets'
+run_open "a known subcommand variable is checked" 'VERB=merge; gh pr $VERB 42 -R acme/widgets' 2
+assert_contains "a known subcommand variable -> read that PR" "$(calls)" "pulls/42"
+unresolvable "subcommand from a variable" 'read VERB; gh pr $VERB 42 -R acme/widgets; echo gh pr merge'
+unresolvable "subcommand from a quoted variable" 'V=$(cat v); gh pr "$V" 42 -R acme/widgets; echo gh pr merge'
 assert_contains "variable subcommand -> says why" "$ERR" "not literal"
 unresolvable "REST method from a variable" 'gh api -X "$M" repos/acme/widgets/pulls/42/merge'
 unresolvable "REST method from a variable, --method" 'gh api --method "$M" repos/acme/widgets/pulls/42/merge'
@@ -752,6 +745,7 @@ quiet "gh pr -R repo view is not a merge" 'gh pr -R acme/widgets view 42'
 
 SHORT="$TEST_TMPDIR/short-budget"
 link_merge_guard "$SHORT" merge-readiness.sh
+ln -sf "$HOOK_DIR/merge-guard-targets.sh" "$HOOK_DIR/merge-guard-verdicts.sh" "$HOOK_DIR/merge-guard-targets.jq" "$SHORT/"
 sed 's/^MG_BUDGET_S=35$/MG_BUDGET_S=2/' "$HOOK_DIR/merge-readiness.sh" >"$SHORT/merge-readiness.sh"
 assert_eq "the short-budget copy rewrote the budget line" "1" \
   "$(grep -c '^MG_BUDGET_S=2$' "$SHORT/merge-readiness.sh")"

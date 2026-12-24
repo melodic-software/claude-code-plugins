@@ -55,6 +55,24 @@ allowed() {
   [[ "$list" == *,"$tok",* ]]
 }
 
+message_text_is_literal() {
+  local v="$1" name sh="" set_here=0
+  local re='\$\{?([A-Za-z_][A-Za-z0-9_]*|[1-9])' re_set
+  local -a to=()
+  [[ "$v" != *'$('* && "$v" =~ $re ]] || return 1
+  while [[ "$v" =~ $re ]]; do
+    v="${v#*"${BASH_REMATCH[0]}"}"
+    name="${BASH_REMATCH[1]}"
+    re_set="(^|[^A-Za-z0-9_])(${name}\\+?=|for[[:space:]]+${name}[[:space:]])"
+    [[ "$name" == [1-9] ]] && re_set='\([[:space:]]*\)|(^|[^A-Za-z0-9_])function[[:space:]]'
+    [[ "$RAW_COMMAND" =~ $re_set ]] && set_here=1
+  done
+  ((set_here)) && hook::_bps_find_shfmt && sh=$(hash -t shfmt) || return 1
+  command -v timeout >/dev/null 2>&1 && to=(timeout "${HOOK_BPS_TIMEOUT:-5}")
+  printf '%s' "$RAW_COMMAND" | ${to[@]+"${to[@]}"} "$sh" -ln bash --to-json 2>/dev/null |
+    jq -e --arg v "$1" -f "$_HOOK_SELF/block-noncanonical-commit-literal.jq" >/dev/null 2>&1
+}
+
 msg_value_interpolates() {
   local v="$1" esc d body re_hd hd rest pre close depth i
   if [[ -n "${PS_HERESTRING_PLACEHOLDER+x}" && "$v" == "$PS_HERESTRING_PLACEHOLDER" ]]; then
@@ -78,6 +96,7 @@ msg_value_interpolates() {
   rest="${rest//"=\"$esc\""/}"
   [[ "$rest" != "$RAW_COMMAND" && "$rest" != *"$v"* && "$rest" != *"$esc"* ]] && return 1
   [[ "$v" =~ ^\$(\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*)$ ]] && return 1
+  message_text_is_literal "$v" && return 1
   re_hd=$'^\\$\\(cat[[:space:]]+<<-?[[:space:]]*[\'"]([A-Za-z_][A-Za-z0-9_]*)[\'"][[:space:]]*\n'
   if [[ "$v" =~ $re_hd ]]; then
     d="${BASH_REMATCH[1]}"
