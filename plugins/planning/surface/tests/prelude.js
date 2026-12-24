@@ -7,7 +7,7 @@ page => {
   const base = "http://127.0.0.1:__PORT__/";
   const state = async () => (await page.request.get(base + "api/state")).json();
   const events = async () => (await state()).responses.events;
-  const sel = async () => page.evaluate(() => (document.querySelector('.qbtn[aria-current="true"]') || {}).dataset?.q || (document.querySelector('.sumbtn[aria-current="true"]') ? "summary" : null));
+  const sel = async () => page.evaluate(() => document.querySelector('.qbtn[aria-current="true"]')?.dataset.q || (document.querySelector('.sumbtn[aria-current="true"]') ? "summary" : null));
   const token = async () => page.$eval('meta[name="interview-token"]', m => m.content);
   const post = async body => page.request.post(base + "api/answer", {headers: {"Content-Type": "application/json", "X-Interview-Token": await token()}, data: body});
   const until = (fn, arg, timeout = 8000) => page.waitForFunction(fn, arg, {timeout, polling: 50}).then(() => true).catch(() => false);
@@ -15,7 +15,7 @@ page => {
     const io = {pending: 0, done: 0, applied: null, fetch: window.fetch.bind(window),
       sig: s => JSON.stringify([s.questions, s.responses, s.theme, s.settings, s.watchSeq, s.instance, s.listener && [s.listener.state, s.listener.waiters > 0, !!s.listener.lease, s.listener.lastDeliverAt]])};
     window.__io = io;
-    window.fetch = function () { io.pending++; const end = () => setTimeout(() => { io.pending--; io.done = performance.now(); }, 0); const p = io.fetch.apply(null, arguments); p.then(r => r.clone().text()).then(end, end); return p; };
+    window.fetch = (...args) => { io.pending++; const end = () => setTimeout(() => { io.pending--; io.done = performance.now(); }, 0); const p = io.fetch(...args); p.then(r => r.clone().text()).then(end, end); return p; };
     const ES = window.EventSource;
     if (ES) window.EventSource = class extends ES { constructor(...a) { super(...a); io.es = this; this.addEventListener("state", e => setTimeout(() => { try { io.applied = io.sig(JSON.parse(e.data)); } catch { io.applied = null; } }, 0)); } };
   };
@@ -29,7 +29,7 @@ page => {
     await until(w => window.__io.applied === w && window.__io.pending === 0, want, left());
   };
   const waitSaved = () => until(() => { const t = document.getElementById("toast")?.textContent || ""; return !!t && t !== "Saving." && (!window.__io || window.__io.pending === 0); }, null, 10000);
-  const untilCurrent = id => until(want => (document.querySelector('.qbtn[aria-current="true"]') || {}).dataset?.q === want, id, 4000);
+  const untilCurrent = id => until(want => document.querySelector('.qbtn[aria-current="true"]')?.dataset.q === want, id, 4000);
   const untilPicked = async id => {
     await untilCurrent(id);
     await until(() => !(document.getElementById("dscroll")?.getAnimations?.() || []).some(a => a.playState === "running"), null, 1500);
