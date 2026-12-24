@@ -45,17 +45,19 @@ else
   fail "lefthook.yml must not disable standards-pre-push-content"
 fi
 
-if grep -q 'components/lefthook/format-grouped\.yaml' "$CONFIG" &&
-  grep -q 'components/lefthook/lint-grouped\.yaml' "$CONFIG"; then
-  ok "lefthook.yml uses grouped standards format and lint configs"
+standards_configs="$(standards_cache::remote_configs "$CONFIG")"
+repeats_pipeline="$(grep -E '/(format|format-grouped|lint|lint-grouped|comment-lint|guardrails)\.yaml$' <<<"$standards_configs" | tr '\n' ' ')"
+if grep -qx 'components/lefthook/pipeline.yaml' <<<"$standards_configs" && [[ -z "$repeats_pipeline" ]]; then
+  ok "lefthook.yml takes the format and lint jobs from pipeline.yaml alone"
 else
-  fail "lefthook.yml must reference components/lefthook/format-grouped.yaml and lint-grouped.yaml"
+  fail "lefthook.yml: remotes must list components/lefthook/pipeline.yaml and no file that repeats its jobs, got: ${standards_configs//$'\n'/ }. Fix: list pipeline.yaml and delete these: ${repeats_pipeline:-none}. Not a fix: listing the old files beside it, which runs their jobs twice."
 fi
 
-if awk '/^pre-commit:/ { in_pc = 1; next } /^[^ #]/ { in_pc = 0 } in_pc && /^[[:space:]]+piped:[[:space:]]*true$/ { found = 1 } END { exit !found }' "$CONFIG"; then
-  ok "lefthook.yml sets pre-commit piped: true"
+pre_commit="$(awk '/^pre-commit:/ { on = 1; next } /^[^ #]/ { on = 0 } on' "$CONFIG")"
+if grep -qE '^  parallel:[[:space:]]*true$' <<<"$pre_commit" && ! grep -qE '^  piped:' <<<"$pre_commit"; then
+  ok "lefthook.yml runs the secret scan beside the pipeline (pre-commit parallel: true, not piped)"
 else
-  fail "lefthook.yml must set pre-commit piped: true so formatters finish before linters"
+  fail "lefthook.yml: pre-commit must set parallel: true and no piped, so that the secret scan runs beside the format and lint jobs. Fix: replace piped: with parallel: true; pipeline.yaml itself keeps formatters before linters. Not a fix: leaving both keys out, which runs the jobs one after another."
 fi
 
 left_to_ci="$(standards_cache::exclude_tags "$CONFIG" | grep -vx $'pre-commit\tstandards-comment-lint' | tr '\t\n' ' ,')"
@@ -99,15 +101,15 @@ if command -v lefthook >/dev/null 2>&1; then
     "$std/.lefthook/pre-commit" \
     "$std/.lefthook/pre-push" \
     "$std/.lefthook/commit-msg"
-  for cfg in security format-grouped lint-grouped comment-lint instruction-placement; do
-    printf 'pre-commit:\n  jobs: []\n' >"$std/components/lefthook/$cfg.yaml"
-  done
+  while IFS= read -r cfg; do
+    printf 'pre-commit:\n  jobs: []\n' >"$std/$cfg"
+  done <<<"$standards_configs"
   cp -R "$REPO_ROOT/plugins/guardrails/git-hooks" "$std/plugins/guardrails/git-hooks"
   cp -R "$REPO_ROOT/plugins/guardrails/hooks" "$std/plugins/guardrails/hooks"
   cp -R "$REPO_ROOT/plugins/guardrails/lib" "$std/plugins/guardrails/lib"
   cp "$REPO_ROOT/.lefthook/remote-entry.sh" "$std/.lefthook/"
   cp "$REPO_ROOT/.lefthook/pre-push/guardrails-pre-push-content.sh" "$std/.lefthook/pre-push/standards-pre-push-content.sh"
-  cat >"$std/components/lefthook/guardrails.yaml" <<'EOF'
+  cat >"$std/components/lefthook/guardrails-hooks.yaml" <<'EOF'
 pre-push:
   jobs:
     - name: standards-pre-push-content
