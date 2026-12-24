@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/code-metrics/scripts/python_floor.py
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
@@ -31,10 +32,29 @@ assert_eq() {
   fi
 }
 
+rows() {
+  python3 -c '
+import json, sys
+doc = json.load(sys.stdin)
+for e in doc["exclusions"]:
+    if len(sys.argv) > 2 and e["file"] != sys.argv[2]:
+        continue
+    print(sys.argv[1] % {
+        **e,
+        "rules": ",".join(e["rules"]) or "-",
+        "target": e["target"] or "-",
+        "reason": e["reason"] or "-",
+        "just": "yes" if e["justified"] else "no",
+    })
+' "$@"
+}
+ROW='%(file)s:%(line)d %(tool)s %(kind)s %(rules)s %(target)s'
+UNPLACED_ROW='%(tool)s %(kind)s %(rules)s %(target)s %(justified)s'
+
 REPO="$TMP/repo"
 mkdir -p "$REPO/.github" "$REPO/ignored-clone"
-g() { git -C "$REPO" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
-g init -q -b main
+g() { git -C "$1" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "${@:2}"; }
+g "$REPO" init -q -b main
 
 printf '%s\n' 'ignored-clone/' >"$REPO/.gitignore"
 printf '%s\n' \
@@ -78,22 +98,14 @@ printf '%s\n' \
   'disable=SC1091' \
   >"$REPO/ignored-clone/.shellcheckrc"
 
-g add .gitignore .github/zizmor.yml ruff.toml .shellcheckrc biome.jsonc
-g commit -q -m init
+g "$REPO" add .gitignore .github/zizmor.yml ruff.toml .shellcheckrc biome.jsonc
+g "$REPO" commit -q -m init
 
 out="$(python3 "$SCANNER" --repo "$REPO" --json)"
 rc=$?
 assert_eq "scanner exits 0 on fixture repo" "0" "$rc"
 
-summary="$(printf '%s' "$out" | python3 -c '
-import json, sys
-doc = json.load(sys.stdin)
-for e in doc["exclusions"]:
-    rules = ",".join(e["rules"]) or "-"
-    target = e["target"] or "-"
-    just = "yes" if e["justified"] else "no"
-    print("%s:%d %s %s %s %s %s" % (e["file"], e["line"], e["tool"], e["kind"], rules, target, just))
-')"
+summary="$(printf '%s' "$out" | rows "$ROW %(just)s")"
 
 assert_eq "extracts justified and unjustified config exclusions and skips gitignored clone" \
   ".github/zizmor.yml:4 zizmor rule-disable artipacked - yes
@@ -145,27 +157,12 @@ printf '%s\n' \
 printf '%s\n' '{"ignorePatterns":["dist/**"],"rules":{"no-console":"off","no-alert":[0]}}' >"$COMPACT/.eslintrc.json"
 printf '%s\n' '{"files":{"includes":["**","!vendor/**"]},"linter":{"rules":{"suspicious":{"noExplicitAny":{"level":"off"}}}}}' >"$COMPACT/biome.json"
 
-compact_pyright="$(python3 "$SCANNER" --repo "$COMPACT" --json | python3 -c '
-import json, sys
-doc = json.load(sys.stdin)
-for e in doc["exclusions"]:
-    if e["file"] == "pyrightconfig.json":
-        print("%s %s %s %s %s" % (e["tool"], e["kind"], ",".join(e["rules"]) or "-", e["target"] or "-", e["justified"]))
-')"
-pretty_pyright="$(python3 "$SCANNER" --repo "$PRETTY" --json | python3 -c '
-import json, sys
-doc = json.load(sys.stdin)
-for e in doc["exclusions"]:
-    print("%s %s %s %s %s" % (e["tool"], e["kind"], ",".join(e["rules"]) or "-", e["target"] or "-", e["justified"]))
-')"
+compact_json="$(python3 "$SCANNER" --repo "$COMPACT" --json)"
+compact_pyright="$(printf '%s' "$compact_json" | rows "$UNPLACED_ROW" pyrightconfig.json)"
+pretty_pyright="$(python3 "$SCANNER" --repo "$PRETTY" --json | rows "$UNPLACED_ROW")"
 assert_eq "compact single-line pyrightconfig.json produces same exclusions as multi-line" "$pretty_pyright" "$compact_pyright"
 
-compact_all="$(python3 "$SCANNER" --repo "$COMPACT" --json | python3 -c '
-import json, sys
-doc = json.load(sys.stdin)
-for e in doc["exclusions"]:
-    print("%s:%d %s %s %s %s" % (e["file"], e["line"], e["tool"], e["kind"], ",".join(e["rules"]) or "-", e["target"] or "-"))
-')"
+compact_all="$(printf '%s' "$compact_json" | rows "$ROW")"
 assert_eq "compact single-line JSONC extracts all exclusions and rule disables with line 1" \
   ".eslintrc.json:1 eslint path-exclusion - dist/**
 .eslintrc.json:1 eslint rule-disable no-alert -
@@ -180,11 +177,10 @@ SYM_OUTSIDE="$TMP/outside-secret.txt"
 printf '%s\n' 'OUTSIDE_SECRET_SENTINEL_99123' >"$SYM_OUTSIDE"
 SYM_REPO="$TMP/symlink-repo"
 mkdir -p "$SYM_REPO"
-gsym() { git -C "$SYM_REPO" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
-gsym init -q -b main
+g "$SYM_REPO" init -q -b main
 ln -s "$SYM_OUTSIDE" "$SYM_REPO/.gitleaksignore"
-gsym add .gitleaksignore
-gsym commit -q -m "add symlinked config"
+g "$SYM_REPO" add .gitleaksignore
+g "$SYM_REPO" commit -q -m "add symlinked config"
 
 sym_out="$(python3 "$SCANNER" --repo "$SYM_REPO" --json)"
 rc=$?
@@ -237,15 +233,7 @@ printf '%s\n' \
   '    scripts/cli.py: T201' \
   >"$INI_REPO/.flake8"
 
-ini_summary="$(python3 "$SCANNER" --repo "$INI_REPO" --json | python3 -c '
-import json, sys
-doc = json.load(sys.stdin)
-for e in doc["exclusions"]:
-    rules = ",".join(e["rules"]) or "-"
-    target = e["target"] or "-"
-    just = "yes" if e["justified"] else "no"
-    print("%s:%d %s %s %s %s %s" % (e["file"], e["line"], e["tool"], e["kind"], rules, target, just))
-')"
+ini_summary="$(python3 "$SCANNER" --repo "$INI_REPO" --json | rows "$ROW %(just)s")"
 assert_eq "INI section routing in setup.cfg and multi-line continuations in .pylintrc/.flake8 preserve tools and line numbers" \
   ".flake8:3 flake8 rule-disable E203 - no
 .flake8:5 flake8 rule-disable E501 - yes
@@ -282,13 +270,7 @@ printf '%s\n' 'exclude = [' '  "gen/[ab]*",' '  "dist/**",' ']' 'extend-exclude 
 printf '%s\n' '[default]' 'extend-ignore-re = [' '  "[\"#{] ?color[\"]",' '  "\"shade\"", "",' "  'plain'," ']' >"$LINE_REPO/_typos.toml"
 printf '%s\n' 'linters:' '  disable: [errcheck, gosec] # covered by review' '  exclude-dirs: ["third_party"]' '  exclude-files: ["gen_[0-9]{1,2}.go$", plain.go]' >"$LINE_REPO/.golangci.yml"
 printf '%s\n' 'AllCops:' '  Exclude: ["db/schema.rb"]' 'Style/Foo:' "  Exclude: ['{vendor,db}/**/*', bin/setup]" >"$LINE_REPO/.rubocop.yml"
-line_summary="$(python3 "$SCANNER" --repo "$LINE_REPO" --json | python3 -c '
-import json, sys
-doc = json.load(sys.stdin)
-for e in doc["exclusions"]:
-    rules = ",".join(e["rules"]) or "-"
-    print("%s:%d %s %s %s %s %s" % (e["file"], e["line"], e["tool"], e["kind"], rules, e["target"] or "-", e["reason"] or "-"))
-')"
+line_summary="$(python3 "$SCANNER" --repo "$LINE_REPO" --json | rows "$ROW %(reason)s")"
 assert_eq "editorconfig severities, ignore files, inline YAML lists and multi-line TOML arrays keep tool, line and reason" \
   ".editorconfig:3 editorconfig rule-disable CA1822 - generated code
 .golangci.yml:2 golangci-lint rule-disable errcheck - covered by review

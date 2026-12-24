@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Exit: 0 facts emitted (including zero facts), 2 usage/environment error.
 set -euo pipefail
+shopt -s inherit_errexit
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/docs-hygiene/lib/lexical-path.sh
@@ -133,7 +134,7 @@ at_repo_root() {
 
 has_toc() {
   local n
-  n="$(head -40 "$1" 2>/dev/null | grep -o '](#' | wc -l | tr -d '[:space:]')"
+  n="$(head -40 "$1" 2>/dev/null | grep -o '](#' | wc -l | tr -d '[:space:]')" || true
   [[ "${n:-0}" -ge 3 ]] && printf 'yes' || printf 'no'
 }
 

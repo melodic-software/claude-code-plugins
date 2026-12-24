@@ -137,7 +137,7 @@ class TestStart(TunnelCase):
 
     def test_cloudflared_outlives_the_process_that_started_it(self):
         code = f"import sys; sys.path.insert(0, {str(Path(tunnel.__file__).parent)!r}); import tunnel; print(tunnel.ensure({str(self.d)!r}, 4321)['pid'])"
-        out = subprocess.run(  # noqa: S603
+        out = subprocess.run(
             [sys.executable, "-c", code],
             capture_output=True,
             text=True,
@@ -286,7 +286,7 @@ class TestExit(TunnelCase):
         rec = tunnel.ensure(self.d, 4321)
         self.addCleanup(detached.stop, rec["pid"], rec["marker"])
         time.sleep(1.1)
-        other = subprocess.Popen(  # noqa: S603
+        other = subprocess.Popen(
             [sys.executable, "-c", "import time; time.sleep(60)", rec["marker"]]
         )
         self.addCleanup(lambda: (other.kill(), other.wait()))
@@ -327,7 +327,7 @@ class TestExit(TunnelCase):
         rec = tunnel.ensure(self.d, 4321)
         self.addCleanup(detached.stop, rec["pid"], rec["marker"])
         time.sleep(1.1)
-        other = subprocess.Popen(  # noqa: S603
+        other = subprocess.Popen(
             [sys.executable, "-c", "import time; time.sleep(60)", rec["marker"]]
         )
         self.addCleanup(lambda: (other.kill(), other.wait()))
@@ -501,7 +501,7 @@ class TestAdopt(TunnelCase):
 
     def test_the_adopt_command_prints_the_record(self):
         proc, url = self.fake_process()
-        out = subprocess.run(  # noqa: S603
+        out = subprocess.run(
             [
                 sys.executable,
                 tunnel.__file__,
@@ -668,7 +668,7 @@ class TestWindowsTokenFileAcl(unittest.TestCase):
         f = tmpdir(self) / "tunnel.token"
         f.write_text(TOKEN_TEXT, encoding="utf-8")
         icacls = shutil.which("icacls") or "icacls"
-        subprocess.run(  # noqa: S603
+        subprocess.run(
             [
                 icacls,
                 str(f),
@@ -680,7 +680,7 @@ class TestWindowsTokenFileAcl(unittest.TestCase):
             capture_output=True,
         )
         self.assertIsNone(tunnel.token_file_problem(str(f)))
-        subprocess.run(  # noqa: S603
+        subprocess.run(
             [icacls, str(f), "/grant", "*S-1-1-0:R"], check=True, capture_output=True
         )
         self.assertIn("S-1-1-0", tunnel.token_file_problem(str(f)) or "")

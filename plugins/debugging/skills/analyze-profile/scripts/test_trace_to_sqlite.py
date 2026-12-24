@@ -33,7 +33,7 @@ _COUNT_SQL = {
 
 
 def run(*args, cwd=None):
-    return subprocess.run(  # noqa: S603  # invokes trace_to_sqlite.py under test with sys.executable
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *map(str, args)],
         capture_output=True,
         text=True,

@@ -81,7 +81,7 @@ from typing import Any, NamedTuple
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import crap as crap_module
 
-MIN_PYTHON = (3, 9)
+MIN_PYTHON = (3, 10)
 
 NO_END_LINES = "the resolved collector reports no function end lines"
 MISSING_SHOWN = 5

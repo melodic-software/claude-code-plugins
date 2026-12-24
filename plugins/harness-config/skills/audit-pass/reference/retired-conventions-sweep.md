@@ -21,7 +21,7 @@ the helper exit codes, and the severity map. This file states what the pass itse
 The lane needs the root directory of every installed plugin, and that is the one input it cannot
 derive from the target repository. Two sources, in order, and both are **probed, not assumed**:
 
-1. **`claude plugin list`**, where its output names an install path per plugin. Take each path as
+1. **`claude plugin list`**, run with `--json`, where its output names an install path per plugin. Take each path as
    that plugin's root and probe `<root>/retirements.yaml`. Prefer this source: it names the
    *enabled* version, so the manifest read is the one whose setup the consumer would run.
 2. **A bounded `find` over the plugin cache** when the CLI output names no paths: the cache lives

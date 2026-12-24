@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2310 # green intentionally returns non-zero inside if guard
 set -euo pipefail
+shopt -s inherit_errexit
 
 GITHUB_REPOSITORY="${GITHUB_REPOSITORY:-}"
 

@@ -1,7 +1,7 @@
 """Text checks for letter-case and emphasis edits, which run no eval case. LITERAL_TEXT_RE matches
 text whose exact form a reader can copy or run: code spans, text in straight or curly double
 quotes, link targets, angle-bracket placeholders and `$` references. Shared by `diff_hunks.py` and `select_mapping.py`.
-Python 3.8+, standard library only.
+Python 3.10+, standard library only.
 """
 
 from __future__ import annotations

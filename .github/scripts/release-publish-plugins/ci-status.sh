@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+shopt -s inherit_errexit
 : "${GITHUB_REPOSITORY:?}" "${1:?usage: ci-status.sh [--unfinished|--verify] <sha>}"
 
 ACTIONS_APP_ID=15368

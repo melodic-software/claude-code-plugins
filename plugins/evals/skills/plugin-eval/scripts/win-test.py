@@ -49,7 +49,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-MIN_PYTHON = (3, 8)
+MIN_PYTHON = (3, 10)
 
 HEALTH_LINE = re.compile(r"^- (.+?): skill loaded: (yes|no|failed|unknown)\b")
 VALID_LINE = re.compile(r"^verdict: VALID\b")

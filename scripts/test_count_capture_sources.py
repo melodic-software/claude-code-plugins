@@ -81,7 +81,7 @@ class CountTest(unittest.TestCase):
     @classmethod
     def git(cls, *args: str) -> None:
         git_bin = shutil.which("git") or "git"
-        subprocess.run(  # noqa: S603  # test invokes git against temp repo
+        subprocess.run(
             [
                 git_bin,
                 "-C",

@@ -29,7 +29,7 @@ MISSING = [
 class SyntheticRegress(unittest.TestCase):
     def test_synthetic(self):
         with tempfile.TemporaryDirectory() as tmp:
-            r = subprocess.run(  # noqa: S603  # test invokes local regress.py via sys.executable
+            r = subprocess.run(
                 [
                     sys.executable,
                     str(HERE / "regress.py"),

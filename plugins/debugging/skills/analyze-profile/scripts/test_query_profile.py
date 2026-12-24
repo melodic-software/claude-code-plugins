@@ -14,7 +14,7 @@ QUERY = HERE / "query_profile.py"
 
 
 def run(script, *args):
-    return subprocess.run(  # noqa: S603  # test invokes local profiler script via sys.executable
+    return subprocess.run(
         [sys.executable, str(script), *map(str, args)],
         capture_output=True,
         text=True,

@@ -2,7 +2,7 @@
 
 Shared by `select-cases.py` to inspect `diff_base...HEAD`, classify markdown and
 frontmatter edits, and resolve plugin files, workflows, agents, and suite
-fixtures to the skills and eval cases that depend on them. Python 3.8+,
+fixtures to the skills and eval cases that depend on them. Python 3.10+,
 standard library only.
 """
 
@@ -19,7 +19,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
-MIN_PYTHON = (3, 8)
+MIN_PYTHON = (3, 10)
 
 if TYPE_CHECKING:
     CutGroups = list[tuple[str, frozenset[str]]] | None

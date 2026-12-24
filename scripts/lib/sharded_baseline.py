@@ -16,10 +16,6 @@ from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Generic, TypeVar
-
-K = TypeVar("K")
-V = TypeVar("V")
 
 GLOBAL_SHARD = "_global"
 _INLINE_COMMENT_RE = re.compile(r"(?:^|\s+)#.*$")
@@ -30,7 +26,7 @@ class ShardedBaselineError(Exception):
 
 
 @dataclass(frozen=True)
-class ShardFormat(Generic[K, V]):
+class ShardFormat[K, V]:
     """Serialization callbacks and extension for a sharded baseline."""
 
     key_path: Callable[[K], str]
@@ -69,7 +65,7 @@ def guard_legacy_flat_baseline(
         raise ShardedBaselineError(msg)
 
 
-def load_baseline_file(
+def load_baseline_file[K, V](
     path: Path,
     parse_row: Callable[[str, Path, int], tuple[K, V]],
     key_path: Callable[[K], str],
@@ -101,7 +97,7 @@ def load_baseline_file(
     return entries
 
 
-def load_sharded_baseline(
+def load_sharded_baseline[K, V](
     path: Path,
     parse_row: Callable[[str, Path, int], tuple[K, V]],
     key_path: Callable[[K], str],
@@ -138,7 +134,7 @@ def _write_if_changed(target: Path, content: str) -> None:
         target.write_text(content, encoding="utf-8")
 
 
-def write_sharded_baseline(
+def write_sharded_baseline[K, V](
     baseline_path: Path,
     entries: dict[K, V],
     fmt: ShardFormat[K, V],

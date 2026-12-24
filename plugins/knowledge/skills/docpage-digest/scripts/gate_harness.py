@@ -5,7 +5,7 @@ not a suite: it defines no test methods, so importing it adds no cases to the
 lane that imports it. Each suite keeps its own entry point because the plugin
 gate resolves suites one file at a time.
 
-Stdlib only. Python 3.9+.
+Stdlib only. Python 3.10+.
 """
 
 from __future__ import annotations

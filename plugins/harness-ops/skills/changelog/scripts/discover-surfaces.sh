@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+shopt -s inherit_errexit 2>/dev/null || true
 
 if [[ "$#" -gt 1 || "${1:-}" == -* ]]; then
   echo "discover-surfaces: unknown argument: $*" >&2

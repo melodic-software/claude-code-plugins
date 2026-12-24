@@ -52,14 +52,7 @@ pre_pr_parity::run_policy_ratchets() {
 
 pre_pr_parity::run_max_file_lines() {
   local root="$1" mb="$2"
-  local cfg="$root/.github/max-file-lines.json" mode="advisory"
-  if [[ -f "$cfg" ]] || { [[ -n "$mb" ]] && git -C "$root" cat-file -e "$mb:.github/max-file-lines.json" 2>/dev/null; }; then
-    mode="enforcing"
-  fi
-  local -a args=(--mode "$mode")
-  if [[ -f "$cfg" ]]; then
-    args+=(--config "$cfg")
-  fi
+  local -a args=(--mode enforcing)
   if [[ -n "$mb" ]]; then
     args+=(--base-ref "$mb")
   fi
@@ -77,13 +70,6 @@ pre_pr_parity::run_bidi_unicode() {
   fi
   pre_pr_parity::run_standards_node "$root" "components/bidi-unicode/check-bidi-unicode.mjs" \
     "check-bidi-unicode.mjs" "${bidi_files[@]}"
-}
-
-pre_pr_parity::any_file_at_least_lines() {
-  local threshold="$1"
-  shift
-  (($# > 0)) || return 1
-  awk -v limit="$threshold" 'FNR >= limit { found = 1; exit 0 } END { exit(found ? 0 : 1) }' "$@" 2>/dev/null
 }
 
 pre_pr_parity::dispatch() {

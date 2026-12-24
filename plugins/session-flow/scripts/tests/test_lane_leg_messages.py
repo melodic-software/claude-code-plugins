@@ -22,7 +22,7 @@ def sealed(tmp_path: Path, text: str | None = None) -> Path:
 
 
 def show(*args: str, **env: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         encoding="utf-8",

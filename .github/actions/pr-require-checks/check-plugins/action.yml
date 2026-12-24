@@ -212,6 +212,8 @@ runs:
     run: scripts/check-excluded-hook-jobs.sh HEAD "${DIFF_BASE:-HEAD^1}"
   - name: Check performance counter ceilings
     if: inputs.run-tests == 'true'
+    env:
+      DIFF_BASE: ${{ inputs.lane-base }}
     shell: bash
     run: bash .github/scripts/pr-require-checks/check-performance-ceilings.sh
   - name: Report not applicable to a docs-only diff

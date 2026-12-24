@@ -23,7 +23,7 @@ def table_rows(over: int, total: int) -> list[str]:
             for i in range(total)
         ],
     }
-    result = subprocess.run(  # noqa: S603  # invokes report.py under test with sys.executable
+    result = subprocess.run(
         [sys.executable, str(REPORT), "render"],
         input=json.dumps(document),
         capture_output=True,
