@@ -988,10 +988,6 @@
       "maxLines": 2298,
       "reason": "Legacy oversize test suite pending split"
     },
-    "plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_gh_rate_guard.py": {
-      "maxLines": 1029,
-      "reason": "Legacy oversize test suite pending split"
-    },
     "plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_gh.py": {
       "maxLines": 1395,
       "reason": "Legacy oversize test suite pending split"
