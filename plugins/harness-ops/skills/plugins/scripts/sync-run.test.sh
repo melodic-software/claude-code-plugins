@@ -192,9 +192,9 @@ case "$verb" in
       "$(jq -c -n --arg n "$new" '{updateOutcome: "updated", oldVersion: "0.1.0", newVersion: $n}')"
     exit 0
   fi
-  # The registry rewrite below is not safe under the concurrent sweep.
-  until mkdir "$CLAUDE_STUB_LOG.lock" 2>/dev/null; do sleep 0.05; done
-  trap 'rmdir "$CLAUDE_STUB_LOG.lock"' EXIT
+  # https://github.com/uutils/coreutils/blob/0.10.0/src/uu/mkdir/src/mkdir.rs#L342-L359: two racing mkdir calls both exit 0.
+  until (set -C && : >"$CLAUDE_STUB_LOG.lock") 2>/dev/null; do sleep 0.05; done
+  trap 'rm -f "$CLAUDE_STUB_LOG.lock"' EXIT
   # CLAUDE_STUB_MOVE_CATALOG: the catalog moves during the run: this manifest changes,
   # to CLAUDE_STUB_MOVE_CATALOG_VERSION when set.
   [[ -z "${CLAUDE_STUB_MOVE_CATALOG:-}" ]] ||

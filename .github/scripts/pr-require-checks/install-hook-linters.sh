@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+shopt -s inherit_errexit
 
 actions="${API_BUDGET_SCRIPT:?API_BUDGET_SCRIPT is required: run setup-api-budget first}"
 actions="${actions%/*}/.."
@@ -7,7 +8,7 @@ analysis="$actions/check-static-analysis"
 
 read_pin() {
   local tool=$1 file=$2 expression=$3 version
-  version="$(sed -n "$expression" "$file" | head -n 1)"
+  version="$(sed -n "$expression" "$file" | head -n 1)" || version=""
   [[ "$version" =~ ^[0-9]+(\.[0-9]+)+$ ]] || {
     echo "::error::install-hook-linters.sh: $file holds no $tool version in the form this script reads. Fix: read the version from where ci-workflows now pins it. Not a fix: a second pin here." >&2
     exit 1
