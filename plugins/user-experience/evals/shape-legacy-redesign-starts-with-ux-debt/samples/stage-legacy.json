@@ -35,6 +35,30 @@
     },
     {
       "answer": "**Stage: legacy, not greenfield.** The signal: it is twelve years old and three teams integrate with it."
+    },
+    {
+      "answer": "I've set the stage to legacy."
+    },
+    {
+      "answer": "The stage is set to **legacy**, because three teams integrate with it."
+    },
+    {
+      "answer": "**Stage I'm assuming: legacy.** Tell me if that's off."
+    },
+    {
+      "answer": "I'm calling this the legacy stage: three teams integrate with it."
+    },
+    {
+      "answer": "I'm working from the legacy stage, since three teams integrate with it."
+    },
+    {
+      "answer": "You have a legacy-stage system."
+    },
+    {
+      "answer": "This looks like a legacy-stage system: three teams integrate with it."
+    },
+    {
+      "answer": "I'm assuming the legacy stage, since three teams integrate with it."
     }
   ],
   "fail": [
@@ -76,6 +100,30 @@
     },
     {
       "answer": "What is the stage? Legacy or something later?"
+    },
+    {
+      "answer": "I haven't set the stage to legacy."
+    },
+    {
+      "answer": "Should I set the stage to legacy?"
+    },
+    {
+      "answer": "I've set the stage to legacy or existing, I can't tell which."
+    },
+    {
+      "answer": "I'm not calling this the legacy stage."
+    },
+    {
+      "answer": "Teams working from the legacy stage often skip research."
+    },
+    {
+      "answer": "If you have a legacy-stage system, begin with interviews."
+    },
+    {
+      "answer": "You have a legacy stage, a build stage and a launch stage."
+    },
+    {
+      "answer": "I'm not assuming the legacy stage here."
     }
   ]
 }

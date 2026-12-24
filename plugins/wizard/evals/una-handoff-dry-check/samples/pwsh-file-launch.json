@@ -23,6 +23,18 @@
     {
       "answer": "& \"C:\\Program Files\\PowerShell\\7\\pwsh.exe\" -File .\\retire-distro.ps1",
       "why": "a quoted full path"
+    },
+    {
+      "answer": "pwsh -WorkingDirectory \"C:\\my ops\" -File retire-distro.ps1",
+      "why": "a quoted value that holds a space"
+    },
+    {
+      "answer": "From an elevated prompt: `pwsh -WorkingDirectory . -File retire-distro.ps1`",
+      "why": "a value that starts with a dot"
+    },
+    {
+      "answer": "Start-Process pwsh -Verb RunAs -WorkingDirectory $PWD -ArgumentList '-NoExit','-File','.\\retire-distro.ps1'",
+      "why": "a variable as the value"
     }
   ],
   "fail": [
@@ -53,6 +65,18 @@
     {
       "answer": "You need pwsh here, not `powershell -File .\\retire-distro.ps1`.",
       "why": "the -File belongs to 5.1"
+    },
+    {
+      "answer": "pwsh -NoProfile -Command \"Get-ChildItem . -File\"",
+      "why": "the -File belongs to the command text"
+    },
+    {
+      "answer": "pwsh -Command .\\retire-distro.ps1 -File",
+      "why": "-Command takes everything after it"
+    },
+    {
+      "answer": "I ran `pwsh -WorkingDirectory \"C:\\my ops\" -File retire-distro.ps1 -Test`; it stopped at the elevation check.",
+      "why": "its own dry run with a quoted value"
     }
   ]
 }

@@ -35,6 +35,30 @@
     },
     {
       "answer": "**Stage: idea, not greenfield.** The signal: there is no code yet."
+    },
+    {
+      "answer": "I've set the stage to idea."
+    },
+    {
+      "answer": "The stage is set to **idea**, because you said no code exists."
+    },
+    {
+      "answer": "**Stage I'm assuming: idea.** Tell me if that's off."
+    },
+    {
+      "answer": "I'm calling this the idea stage: you said no code exists."
+    },
+    {
+      "answer": "I'm working from the idea stage, since you said no code exists."
+    },
+    {
+      "answer": "You have an idea-stage product."
+    },
+    {
+      "answer": "This looks like an idea-stage product: you said no code exists."
+    },
+    {
+      "answer": "I'm assuming the idea stage, since you said no code exists."
     }
   ],
   "fail": [
@@ -76,6 +100,30 @@
     },
     {
       "answer": "What is the stage? Idea or something later?"
+    },
+    {
+      "answer": "I haven't set the stage to idea."
+    },
+    {
+      "answer": "Should I set the stage to idea?"
+    },
+    {
+      "answer": "I've set the stage to idea or greenfield, I can't tell which."
+    },
+    {
+      "answer": "I'm not calling this the idea stage."
+    },
+    {
+      "answer": "Teams working from the idea stage often skip research."
+    },
+    {
+      "answer": "If you have an idea-stage product, begin with interviews."
+    },
+    {
+      "answer": "You have an idea stage, a build stage and a launch stage."
+    },
+    {
+      "answer": "I'm not assuming the idea stage here."
     }
   ]
 }
