@@ -51,7 +51,7 @@ machine or object storage, is any directory it mounts at; nothing else changes. 
 ```
 
 The layout and every row field readers rely on are the
-[lane-transcripts contract](../../docs/contracts/lane-transcripts/README.md), which names the
+[lane-transcripts contract](../../lib/references/lane-transcripts.md), which names the
 provider-neutral fields this puller fills and the GitHub-only ones beside them.
 
 The cost fields store the CLI's own estimate, not what was billed; on a subscription leg it measures

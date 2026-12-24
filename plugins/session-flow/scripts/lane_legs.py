@@ -15,7 +15,7 @@ left. Run references and filters do not mix.
 
 A metrics line with no newline is an append cut short, not a row.
 
-The sink layout and every row field are in docs/contracts/lane-transcripts/README.md. A row written
+The sink layout and every row field are in lib/references/lane-transcripts.md. A row written
 before the provider-neutral fields reads them from the GitHub ones (`run_id`, `job_id`), with no
 `run_url`. A leg's `kind` is the row's `leg_kind` when set, else `subscription` or `fallback` when
 its key names one, else `key`; its `chunk` is the row's `leg_chunk` when set, else on a review leg

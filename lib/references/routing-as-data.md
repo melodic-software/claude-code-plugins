@@ -3,7 +3,7 @@
 Owner doc for plugins that keep their routes to other skills, plugins, MCP servers and tools as
 data: a versioned rows file the plugin ships, a detector that reports which routes are present, and
 a team file that adjusts the routes in a consumer repo. One home per the
-[convention registry](../../plugin-philosophy.md#convention-registry); adopters point here and
+[convention registry](../../docs/plugin-philosophy.md#convention-registry); adopters point here and
 never restate the rules.
 
 ## Boundary
@@ -12,9 +12,9 @@ This doc owns the route-row contract, the detector contract and the team routing
 own:
 
 - **Prose about a route.** How a skill phrases an optional reference to another plugin is
-  [seam-phrasing](../seam-phrasing/README.md); how it phrases a reference to a native surface is
-  [the same doc](../seam-phrasing/README.md#references-to-claude-codes-own-surfaces).
-- **Layering in general.** [config-cascade](../config-cascade/README.md) owns consumer-config
+  [seam-phrasing](../../docs/contracts/seam-phrasing/README.md); how it phrases a reference to a native surface is
+  [the same doc](../../docs/contracts/seam-phrasing/README.md#references-to-claude-codes-own-surfaces).
+- **Layering in general.** [config-cascade](../../docs/contracts/config-cascade/README.md) owns consumer-config
   layers and precedence; this doc applies its rule 5 to the team file.
 - **Each plugin's routes.** Which tools a plugin routes to, its group values and its ranking policy
   belong to that plugin.
@@ -107,7 +107,7 @@ record carried it on Claude Code 2.1.295.
 
 A team adjusts routes in its own repo with `<home>/<plugin>.yaml` beside `<home>/<plugin>.md`.
 `<home>` is the convention home named by the repo's `convention-home` pointer line, resolved as
-[authoring-formats](../authoring-formats/README.md) resolves it, default `docs/conventions`. The
+[authoring-formats](../../docs/contracts/authoring-formats/README.md) resolves it, default `docs/conventions`. The
 plugin uses a `<home>/<plugin>/` folder only when it needs more files than those two.
 
 - Routing is one key, `routing`, in that file. It can re-rank, add or disable routes and set a deny
@@ -137,7 +137,7 @@ plugin uses a `<home>/<plugin>/` folder only when it needs more files than those
   personal layer, and personal, repo and folder judgment lives in prose instruction layers.
 
 The `<home>/<plugin>.yaml` location and the convention home are set by
-[ADR 0075](../../adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md).
+[ADR 0075](../../docs/adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md).
 
 ## Degradation
 
@@ -154,7 +154,7 @@ user-writable layer.
 
 | Plugin | Status |
 |---|---|
-| `user-interface` (`/user-interface:design`) | Adopts: bare own-marketplace detects, slash skill ids, no pointer on own-skill rows. Exception: the deferred `axe-accessibility` row keeps a bare `id` and `detect` until it is qualified. Team layer: `<home>/user-interface.yaml` holds `routing` beside `css` keys, and `routing` is accepted in the team layer only. Adopts the 2.0.0 team-row limits. Deviation ([ADR 0075](../../adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md)): the `css` keys also take a structured personal layer (`<home>/user-interface.local.yaml`), against the no-structured-personal-layer rule above |
+| `user-interface` (`/user-interface:design`) | Adopts: bare own-marketplace detects, slash skill ids, no pointer on own-skill rows. Exception: the deferred `axe-accessibility` row keeps a bare `id` and `detect` until it is qualified. Team layer: `<home>/user-interface.yaml` holds `routing` beside `css` keys, and `routing` is accepted in the team layer only. Adopts the 2.0.0 team-row limits. Deviation ([ADR 0075](../../docs/adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md)): the `css` keys also take a structured personal layer (`<home>/user-interface.local.yaml`), against the no-structured-personal-layer rule above |
 | `user-experience` (`/user-experience:shape`) | Adopts: group field `job`, the first team-layer implementer; adopts the 2.0.0 team-row limits. Deviation: its team-file schema `description` states only the two add limits; the code enforces the third (`bundled-id-keeps-kind-detect-account`) |
 | Developer-experience plugin | Planned |
 
@@ -166,3 +166,9 @@ An adopter with a switch for account-bound tools names it `account_tools_enabled
 This contract is versioned in git history. Changing a required row field, the
 detect rule, the team-file operations or the degradation rule is a major bump; additive guidance is
 a minor bump; docs-only clarification is a patch.
+
+## Named readers
+
+- `docs/contracts/seam-phrasing/README.md`
+- `plugins/user-experience/README.md`, `plugins/user-experience/reference/routing.json`
+- `plugins/user-interface/reference/routing.json`

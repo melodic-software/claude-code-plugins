@@ -206,7 +206,7 @@ instead of applying it, so each line leads with `- <rank>, <location>:`.
 When a surface returns after findings were presented for a decision and before the user answers,
 never re-send them: a return that changes a finding re-sends that finding alone, in full, marked
 changed, and after the user's reply each finding it left undecided is restated in full:
-`docs/contracts/async-round-presentation/README.md` in the marketplace.
+`lib/references/async-round-presentation.md` in the marketplace.
 
 ## Step 3: Persist findings
 

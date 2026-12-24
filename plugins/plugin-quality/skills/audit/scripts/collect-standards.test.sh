@@ -217,6 +217,13 @@ has "invocation-mode status=aligned convention=docs/contracts/invocation-mode/RE
 has "seam-phrasing status=aligned convention=docs/contracts/seam-phrasing/README.md:1" "seam-phrasing cites the moved contract"
 lacks "basis-missing" "no probe reads the stub"
 
+mkdir -p "$MOVED/lib/references"
+printf '%s\n' 'The key is written explicitly on every skill.' \
+  >"$MOVED/lib/references/invocation-mode.md"
+run 0 "a reference doc moved to lib/references takes precedence over docs/contracts" \
+  --component "$MOVED/skills/clean/SKILL.md" --root "$MOVED"
+has "invocation-mode status=aligned convention=lib/references/invocation-mode.md:1" "invocation-mode cites lib/references"
+
 run 2 "missing arguments are usage"
 has "ERROR: --component and --root are required" "usage names the required flags"
 

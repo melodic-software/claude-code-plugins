@@ -60,8 +60,8 @@ docs/contracts/hook-observability/*.md
 docs/contracts/hook-precision/*.md
 lib/references/hook-telemetry.md
 docs/contracts/instruction-exception-register/*.md
-docs/contracts/invocation-mode/*.md
-docs/contracts/liveness-assertion/*.md
+lib/references/invocation-mode.md
+lib/references/liveness-assertion.md
 docs/contracts/loop-lane/*.md
 docs/contracts/permission-rule-hygiene/*.md
 docs/contracts/plugin-reconfiguration/*.md

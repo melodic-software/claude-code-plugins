@@ -136,8 +136,8 @@ worktree), `cloud-session` (`claude --cloud` with the stage-start probe, only un
 rule; a lane whose stage's "Reads untrusted input" cell in the contract's "Required plugins per
 stage" table is anything but "never", whose stage is outside that table, or that has no `stage`, is skipped with an error naming `/work-items:attend-queue` (if enabled) instead), or `cloud-routine`/`cloud-project` (setup steps printed, nothing launched). A lane's optional
 `stage` (`<plugin>:<skill>`) selects its `skill.<plugin>.<skill>` key. What the launcher does per
-value is in [context/config.md](context/config.md), "Execution target"; the contract is the
-execution-target convention, `docs/contracts/execution-target/` in the marketplace repository.
+value is in [context/config.md](context/config.md), "Execution target"; the contract is
+`lib/references/execution-target.md` in the marketplace repository.
 
 ## Mods state
 

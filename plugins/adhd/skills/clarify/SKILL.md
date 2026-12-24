@@ -74,7 +74,7 @@ infrastructure, irreversible, or security); or **withheld**, where the source ra
 consequential choice as an open question. A withheld item shows "withheld" in the Recommendation
 cell and the evidence that would settle it in the Basis cell, never an invented recommendation. A
 recommendation the source re-stated as old → new → why keeps all three parts. Full convention:
-[recommendation-basis](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/recommendation-basis/README.md#basis-label).
+[recommendation-basis](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/recommendation-basis.md#basis-label).
 
 ## Rendering
 

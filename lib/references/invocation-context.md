@@ -3,10 +3,10 @@
 Owner doc for choosing a skill's **execution context**: whether the body runs in the current
 conversation (the fleet default: omit `context`) or as an isolated subagent (`context: fork`).
 Consumed by skill authors at design time (`playbooks:skill-authoring`). One home per the convention
-registry ([`docs/plugin-philosophy.md`](../../plugin-philosophy.md) "Convention registry"); this
+registry ([`docs/plugin-philosophy.md`](../../docs/plugin-philosophy.md) "Convention registry"); this
 doc decides, other surfaces point here.
 
-This is a different axis from [invocation-mode](../invocation-mode/README.md), which owns whether
+This is a different axis from [invocation-mode](invocation-mode.md), which owns whether
 the model may invoke the skill at all. A skill can be model-invoked and still run inline, or
 model-invoked and forked. Fork does not change listing eligibility.
 
@@ -148,5 +148,11 @@ anti-candidate wins.
 - plugin-philosophy: Convention registry (this doc's row); Skills row of the adoption table
   (`context: fork` is case-by-case through the adoption gate; the pilot is that gate's first
   in-fleet use).
-- [invocation-mode](../invocation-mode/README.md): whether the model may invoke the skill; orthogonal.
+- [invocation-mode](invocation-mode.md): whether the model may invoke the skill; orthogonal.
 - `playbooks:skill-authoring`: authoring-time pointer here.
+
+## Named readers
+
+- `lib/references/invocation-mode.md`, `docs/upstream/claude-code.md`
+- `plugins/mcp-tools/skills/audit/SKILL.md`
+- `plugins/playbooks/skills/skill-authoring/` (`SKILL.md`, `reference/skill-criteria.md`)

@@ -5,7 +5,7 @@ Owner doc for choosing a skill's **invocation mode**: whether the model may invo
 (`disable-model-invocation: true`). Consumed by skill authors at design time
 (`playbooks:skill-authoring`), by the fleet gate (`skill-quality:check`), and by audits grading
 existing skills. One home per the convention registry
-([`docs/plugin-philosophy.md`](../../plugin-philosophy.md) "Convention registry"); this doc decides,
+([`docs/plugin-philosophy.md`](../../docs/plugin-philosophy.md) "Convention registry"); this doc decides,
 other surfaces point here.
 
 Provenance: AI Hero course steering lane 8
@@ -73,7 +73,7 @@ reasons, each measured rather than assumed:
   149,643 would drop to 130,547, still about 16× over the 8,000-char fallback budget and over 3×
   the 40,000 chars that 1% of a 1M-token window buys. Where the listing already fits (a 1M window
   at this repository's configured `skillListingBudgetFraction`, measured in
-  [cloud-sessions](../../cloud-sessions.md)) there is nothing to save. The saving
+  [cloud-sessions](../../docs/cloud-sessions.md)) there is nothing to save. The saving
   that does move the verdict is at the source, owned by #4657's description-trim child.
 - **Several candidates are operative Skill-tool targets, so a flip breaks live chains.**
   Examples: `docs-hygiene:audit-encapsulation` from `extract-ssot`, and
@@ -121,7 +121,7 @@ listing scorer, or a fleet audit's re-run moving the flipped-set arithmetic past
    repeatable"): `setup` skills are named `setup` and carry `disable-model-invocation: true`. The
    class covers `setup` only. The flag is per skill, so `apply` stays manual and a hook's notice names the
    plugin's bundled checker, which is no skill; the claim's verification record is in the
-   [setup contract](../../plugin-philosophy.md#setup-is-explicit-and-repeatable).
+   [setup contract](../../docs/plugin-philosophy.md#setup-is-explicit-and-repeatable).
 3. **(iii) Maintainer-only skills.** Operate on this marketplace's working tree (vendored-content
    sync, drift checks); meaningless or harmful for consumers to reach via the model.
 
@@ -382,10 +382,17 @@ split that leaves the model-invocable half read-only (`status`, `print-schedule`
 
 - plugin-philosophy: setup contract (class ii source), Instruction economy (listing-cost
   doctrine), Convention registry (this doc's row).
-- [invocation-context](../invocation-context/README.md): whether the body runs inline or as
+- [invocation-context](invocation-context.md): whether the body runs inline or as
   `context: fork`; orthogonal to this rubric's invoke-or-not axis.
 - `skill-quality:check`: `listing-budget` (measurement) and check 24, the explicit-key criterion
   (enforcement: FAIL for a marketplace plugin skill, WARN elsewhere; class attribution is
   hand-verified against this doc, since only a `setup` skill's `true` is decidable by a static scan).
 - `playbooks:skill-authoring` ("Skill-tool composition"): authoring-time pointers here for the mode
   and for the cross-skill phrasing rule this doc leaves author-enforced.
+
+## Named readers
+
+- `plugins/skill-quality/scripts/check-skill.sh`, `plugins/skill-quality/skills/check/SKILL.md`
+- `plugins/plugin-quality/skills/audit/scripts/collect-standards.sh`
+- `plugins/playbooks/skills/skill-authoring/` (`SKILL.md`, `reference/skill-criteria.md`)
+- `plugins/docs-hygiene/skills/write-for-agents/SKILL.md`

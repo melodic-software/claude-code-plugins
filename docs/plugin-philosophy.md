@@ -671,7 +671,7 @@ The uniform contract: the skill is named `setup`, sets `disable-model-invocation
 setup has side effects a person should trigger by hand (Pointer:
 <https://code.claude.com/docs/en/best-practices#put-team-procedures-in-skills>), and offers `check` (read-only inspect and verify) and `apply` (idempotent configure) actions. This
 contract is exception class (ii) of the fleet's invocation-mode rubric
-([`docs/contracts/invocation-mode/`](contracts/invocation-mode/README.md)), which owns the
+([`lib/references/invocation-mode.md`](../lib/references/invocation-mode.md)), which owns the
 default and the other reasons a skill may set the flag. The
 rest of the shape is house doctrine, and says so: upstream documents native *initialization*
 surfaces (below) but takes no position on a consumer-facing `setup` skill, so the `check`/`apply`
@@ -922,7 +922,7 @@ crash. Absence is surfaced to both the agent and the user; a candidate channel f
 visibility is the hook-telemetry convention's OTel surface. A silently skipped
 feature is a defect. The broader false-green class, healthy-while-dead and green-with-hidden-
 findings on health, status, advisory, and gate surfaces, is owned by the
-[liveness-assertion convention](contracts/liveness-assertion/README.md); this section's
+[liveness-assertion convention](../lib/references/liveness-assertion.md); this section's
 prerequisite-absence rules are one slice of that contract, specialized here for runtime absence.
 
 Hooks follow the event's official control contract. Use a blocking result only when the event can still
@@ -964,18 +964,18 @@ doc before a second plugin adopts it. Fleet audits check conformance per row.
 | Skill layout contract and evals schema | `skill-quality` plugin (contract gate + bundled schema) |
 | Review severity vocabulary | `review` plugin (`context/severity.md`) |
 | Dynamic-context (`!`) precompute: when to inject, fallback binding, `shell:` declaration | `/playbooks:skill-authoring`, which owns and states the precompute contract |
-| Skill invocation-mode rubric | [`docs/contracts/invocation-mode/`](contracts/invocation-mode/README.md) |
-| Skill invocation-context rubric (`context: fork`, background posture) | [`docs/contracts/invocation-context/`](contracts/invocation-context/README.md) |
+| Skill invocation-mode rubric | [`lib/references/invocation-mode.md`](../lib/references/invocation-mode.md) |
+| Skill invocation-context rubric (`context: fork`, background posture) | [`lib/references/invocation-context.md`](../lib/references/invocation-context.md) |
 | Skill argument shape and `argument-hint` string style | `scripts/plugin-contracts/argument-hint.mjs` and `/playbooks:skill-authoring` |
 | Plugin names and `userConfig` option text (titles, descriptions, types) | `scripts/plugin-contracts/option-naming.mjs` and [`schemas/plugin-option-naming/shared-options.json`](../schemas/plugin-option-naming/shared-options.json) |
 | Seam phrasing (presence-gated fallbacks), and references to Claude Code's own surfaces | [`docs/contracts/seam-phrasing/`](contracts/seam-phrasing/README.md) |
-| Routing as data: route rows, detection by name, team routing layer, degradation | [`docs/contracts/routing-as-data/`](contracts/routing-as-data/README.md) |
+| Routing as data: route rows, detection by name, team routing layer, degradation | [`lib/references/routing-as-data.md`](../lib/references/routing-as-data.md) |
 | Loop-lane topology, escalation, capability tiers, loop invariants | [`docs/contracts/loop-lane/`](contracts/loop-lane/README.md) |
 | PR pipeline: stages, CI lane boundaries, activity contract, merge rungs, config schema | [`lib/references/pr-pipeline.md`](../lib/references/pr-pipeline.md) |
-| Execution target: which host runs each local-lane stage, the cloud launch rule, the stage-start probe and fallback | [`docs/contracts/execution-target/`](contracts/execution-target/README.md) |
-| Workspace environment: the `setup`, `up`, `info` and `down` commands a consumer declares per worktree, read from the default branch | [`docs/contracts/workspace-environment/`](contracts/workspace-environment/README.md) |
+| Execution target: which host runs each local-lane stage, the cloud launch rule, the stage-start probe and fallback | [`lib/references/execution-target.md`](../lib/references/execution-target.md) |
+| Workspace environment: the `setup`, `up`, `info` and `down` commands a consumer declares per worktree, read from the default branch | [`lib/references/workspace-environment.md`](../lib/references/workspace-environment.md) |
 | Finding suppression (deliberately-kept audit findings) | [`docs/contracts/finding-suppression/`](contracts/finding-suppression/README.md) |
-| Liveness assertion (false-green / healthy-while-dead surfaces) | [`docs/contracts/liveness-assertion/`](contracts/liveness-assertion/README.md) |
+| Liveness assertion (false-green / healthy-while-dead surfaces) | [`lib/references/liveness-assertion.md`](../lib/references/liveness-assertion.md) |
 | Detector findings (non-fanout producers reaching the apply relay) | [`docs/contracts/detector-findings/`](contracts/detector-findings/README.md) |
 | Candidate handoff: read-only `--repo`/`--json`/`--unattended` flags, the `candidate-handoff/v1` stdout envelope, Stage 1 purity, adoption by direct emission or lossless mapping | [`docs/contracts/candidate-handoff/`](contracts/candidate-handoff/README.md) |
 | Fresh-eyes declaration pattern contract | `/skill-quality:check`, which owns and enforces the declaration spec |
@@ -990,9 +990,9 @@ doc before a second plugin adopts it. Fleet audits check conformance per row.
 | Reply affordance on decision-collecting artifacts | [`docs/contracts/rendered-views/README.md`](contracts/rendered-views/README.md#reply-affordance-rule) |
 | Export button on interactive HTML artifacts | [`docs/contracts/rendered-views/README.md`](contracts/rendered-views/README.md#export-button-rule) |
 | Retired-convention detection and cleanup (manifest + shared helper) | [`lib/references/retired-conventions.md`](../lib/references/retired-conventions.md) |
-| Recommendation basis: grounding bar, `Basis:` label, and old → new → why re-statement | [`docs/contracts/recommendation-basis/`](contracts/recommendation-basis/README.md) |
+| Recommendation basis: grounding bar, `Basis:` label, and old → new → why re-statement | [`lib/references/recommendation-basis.md`](../lib/references/recommendation-basis.md) |
 | Authoring formats: acceptance-criteria format and diagram dialect by artifact kind, read by `/planning:interview`, `/planning:prd`, and `/planning:design` | [`docs/contracts/authoring-formats/`](contracts/authoring-formats/README.md) |
-| Async round presentation: a waiting round is never re-sent; a returned result re-sends only the item it changed | [`docs/contracts/async-round-presentation/`](contracts/async-round-presentation/README.md) |
+| Async round presentation: a waiting round is never re-sent; a returned result re-sends only the item it changed | [`lib/references/async-round-presentation.md`](../lib/references/async-round-presentation.md) |
 | UI feedback on non-final UIs: the sandboxing host page, frame helper, note and controls schemas, and notes bridge app in `lib/ui-feedback/` | [`docs/contracts/ui-feedback/`](contracts/ui-feedback/README.md) |
 
 ## Cross-platform contract
@@ -1060,7 +1060,7 @@ Every standing instruction this marketplace ships costs every consumer context i
 whether or not the instruction ever fires: a CLAUDE.md line, a hook that corrects model behavior, a
 skill's always-loaded listing text. (Whether a skill's description enters that
 always-loaded listing at all is the invocation-mode choice, owned by the rubric at
-[`docs/contracts/invocation-mode/`](contracts/invocation-mode/README.md).) We keep a standing
+[`lib/references/invocation-mode.md`](../lib/references/invocation-mode.md).) We keep a standing
 line only if removing it would cause a mistake, and we delete or convert to a hook any instruction
 the model already follows unaided. Pointer: for pruning standing instructions, see
 <https://code.claude.com/docs/en/best-practices#keep-claude-md-short> and

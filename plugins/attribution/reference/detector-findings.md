@@ -650,7 +650,7 @@ consumer weighing findings against a moving tree needs it.
 ## Liveness
 
 A detector that persists findings still owes the
-[liveness-assertion contract](../../../docs/contracts/liveness-assertion/README.md) "Core contract": fail loud, or publish
+[liveness-assertion contract](../../../lib/references/liveness-assertion.md) "Core contract": fail loud, or publish
 to an agent-readable channel. Writing a conforming findings file satisfies the second limb:
 the file *is* the agent-readable channel, and the `fix` action is the agent that reads it. A detector
 that writes nothing, reports green, and had findings satisfies neither.
@@ -812,5 +812,5 @@ adopter row is a minor bump; docs-only clarification is a patch.
 - Pointer: [`REVIEW.md`](https://github.com/melodic-software/standards/blob/main/REVIEW.md), the organization's severity vocabulary this repository reviews under: the live instance of the consumer-precedence override a producer maps to, cited in the crosswalk section above.
 - [`scripts/check-cross-plugin-source-drift.sh`](../../../scripts/check-cross-plugin-source-drift.sh): the shared-source cluster mechanism the emitter decision is measured against, and the gate its recheck trigger fires at.
 - `melodic-software/standards` `standards/engineering/enforceability-tiers.md`: tier vocabulary and routing rule.
-- [`liveness-assertion`](../../../docs/contracts/liveness-assertion/README.md): the fail-loud-or-agent-readable contract a detector satisfies by persisting.
+- [`liveness-assertion`](../../../lib/references/liveness-assertion.md): the fail-loud-or-agent-readable contract a detector satisfies by persisting.
 - [`plugin-philosophy` Convention registry](../../../docs/plugin-philosophy.md#convention-registry): one owner doc per shared concern, and the before-a-second-adopter deadline this doc answers.

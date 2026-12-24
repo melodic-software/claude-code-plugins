@@ -29,17 +29,17 @@ except the pointer swap that **Cutting text** exempts ([Measurement](#measuremen
 
 - Write `disable-model-invocation` explicitly on every skill (`/skill-quality:check` enforces the
   key) and decide it against the
-  [invocation-mode rubric](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/invocation-mode/README.md).
+  [invocation-mode rubric](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/invocation-mode.md).
   Read the keys' current defaults from the Claude Code skills docs in [Sources](#sources).
 - **Invocation convention.** Before setting `disable-model-invocation: true`, list every starter
   that is not a person typing `/name`: another skill, a subagent preload, `/loop`, a routine, a
   Desktop task, a workflow prompt, an event trigger. An automation starter, present or planned, is
   a reason against `true`. The rubric's
-  [exception classes](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/invocation-mode/README.md#exception-classes-the-only-reasons-to-write-true)
+  [exception classes](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/invocation-mode.md#exception-classes-the-only-reasons-to-write-true)
   decide: write `true` only under one of them, and a `setup` skill stays `true` under class (ii)
   whatever starts it. Listing starvation alone is not a class. Why: the rule keys
   on the starter, not on reach. Which starters can reach a user-invoked skill is the rubric's
-  [first default bullet](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/invocation-mode/README.md#the-default-and-why),
+  [first default bullet](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/invocation-mode.md#the-default-and-why),
   which carries the probe record and its recheck trigger.
 - Shape arguments (`/plugin:skill [action] [--modifier ...] [<subject>]`, never `arguments:`) and
   `argument-hint` (`<= 100` chars, grammar only, enforced by `scripts/plugin-contracts/argument-hint.mjs`);
@@ -47,7 +47,7 @@ except the pointer swap that **Cutting text** exempts ([Measurement](#measuremen
 - Set `model` only for work that needs it for the rest of the invoking turn; the hub's Skill
   `model` section carries the record.
 - Default to inline execution. Set `context: fork` only when the
-  [invocation-context rubric](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/invocation-context/README.md)
+  [invocation-context rubric](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/invocation-context.md)
   says it pays, and give a forked skill `background: false` unless a skill-specific confirmation
   chooses async.
 - Grant an exact command through `allowed-tools` with a rule in the form of the tool that runs it,

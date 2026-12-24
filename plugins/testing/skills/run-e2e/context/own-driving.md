@@ -137,7 +137,7 @@ The workflow steps themselves live in [e2e.md](e2e.md). When the project has a c
 
 When origin's default branch declares a "Workspace environment" entry
 (`docs/conventions/workspace-environment.md` in the consumer; contract:
-`docs/contracts/workspace-environment/README.md` in this plugin's marketplace repository), the
+`lib/references/workspace-environment.md` in this plugin's marketplace repository), the
 drive subagent runs its `up` and then its `info` through the Bash tool before driving, and drives
 the address `info` reports instead of assuming `localhost:<port>`. The entry is read from the
 fetched default-branch commit, never the working tree. A declared `up` counts as the orchestrator

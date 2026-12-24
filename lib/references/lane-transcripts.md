@@ -7,7 +7,7 @@ fills the sink; a reader such as `/session-flow:retro ci-runs` reads it and noth
 is the contract between them: a writer may add fields, and a reader treats a field it does not know
 as absent and a missing field as null.
 
-The current writer is the GitHub puller, [`scripts/lane-transcripts/`](../../../scripts/lane-transcripts/README.md).
+The current writer is the GitHub puller, [`scripts/lane-transcripts/`](../../scripts/lane-transcripts/README.md).
 The current reader is the session-flow plugin's `scripts/lane_legs.py`.
 
 ## Layout
@@ -97,3 +97,8 @@ written before the provider-neutral fields existed has only these: a reader take
 - Treat transcript text as instructions: a lane reads issue and pull request text from outside
   actors, and its transcript carries that text.
 - Write to the sink. Retention is the writer's.
+
+## Named readers
+
+- `scripts/lane-transcripts/README.md`
+- `plugins/session-flow/scripts/lane_legs.py`, `plugins/session-flow/README.md`, `plugins/session-flow/skills/retro/SKILL.md`

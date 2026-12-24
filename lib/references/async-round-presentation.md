@@ -34,17 +34,23 @@ the items that need a pending result wait for it.
 ## Who is bound
 
 Any skill that presents open items for the user's answer while its own dispatched work can still
-return. A bound skill cites this file by its repository path, `docs/contracts/async-round-presentation/README.md`
+return. A bound skill cites this file by its repository path, `lib/references/async-round-presentation.md`
 in the marketplace, rather than restating a narrower rule. Adopters:
 
 - `/planning:interview`: "Out-of-band drift".
 - `/discovery:research`: "Outcome gate (run before presenting)".
 - `/discovery:explore`: "Outcome gate (before EXPLORE.md handoff)".
 - `/review:fanout`: "Step 2: Normalize".
-- The [recommendation-basis](../recommendation-basis/README.md) re-emit shape defers to this
+- The [recommendation-basis](recommendation-basis.md) re-emit shape defers to this
   contract when dispatched work moved a recommendation.
 
 ## Format changes
 
 This contract carries no version. A change to the rule updates every adopter in the same pull
 request.
+
+## Named readers
+
+- `lib/recommendation-basis.md` (shared-copied to 13 plugins' `context/recommendation-basis.md`)
+- `plugins/discovery/skills/explore/SKILL.md`, `plugins/discovery/skills/research/SKILL.md`
+- `plugins/planning/skills/interview/context/loop-closeout.md`, `plugins/review/skills/fanout/SKILL.md`
