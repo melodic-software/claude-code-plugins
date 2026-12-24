@@ -9,12 +9,10 @@ const URL = "https://www.youtube.com/watch?v=7zZy1QTvokM";
 const DEADLINE = "2026-11-12T00:00:00.000Z";
 
 const fakeAcquire = (outcome, calls = []) =>
-  (
-    async (url, options) => {
-      calls.push({ url, options });
-      return outcome;
-    }
-  );
+  async (url, options) => {
+    calls.push({ url, options });
+    return outcome;
+  };
 
 describe("recheckCaptions", () => {
   it("runs only a caption pass, carrying the row's deadline", async () => {

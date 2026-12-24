@@ -215,7 +215,7 @@ describe("x canonicalization (adapter-level)", () => {
   it("parses parts and rebuilds them", () => {
     const parts = parseXStatusUrl(`https://twitter.com/SomeUser/status/${TWID}/photo/3`);
     expect(parts).toEqual({ statusId: TWID, handle: "someuser", mediaIndex: 3 });
-    expect(canonicalXStatusUrl((parts))).toBe(
+    expect(canonicalXStatusUrl(parts)).toBe(
       `${STATUS_URL}/video/3`,
     );
   });

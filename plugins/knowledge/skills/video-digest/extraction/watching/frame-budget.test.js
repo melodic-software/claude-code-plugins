@@ -9,7 +9,7 @@ function makeFrames(n) {
     timestampSec: i,
     priorityScore: n - i,
     textDense: false,
-    readResolution: ("1280x720"),
+    readResolution: "1280x720",
   }));
 }
 
@@ -63,7 +63,7 @@ describe("summarizeFrameSelection", () => {
         timestampSec: 100,
         priorityScore: 10,
         textDense: false,
-        readResolution: ("1280x720"),
+        readResolution: "1280x720",
       },
       {
         path: "/early.png",
@@ -71,7 +71,7 @@ describe("summarizeFrameSelection", () => {
         timestampSec: 5,
         priorityScore: 1,
         textDense: false,
-        readResolution: ("1280x720"),
+        readResolution: "1280x720",
       },
     ];
     const result = summarizeFrameSelection(frames);

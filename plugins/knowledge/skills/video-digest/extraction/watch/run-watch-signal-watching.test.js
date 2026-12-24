@@ -57,7 +57,7 @@ describe("run-watch interrupted during frame extraction", () => {
     vi.mocked(acquireMedia).mockReset();
     vi.mocked(orchestrateWatching).mockReset();
     vi.mocked(writeWatchingManifest).mockClear();
-    vi.spyOn(process, "exit").mockImplementation((() => undefined));
+    vi.spyOn(process, "exit").mockImplementation(() => undefined);
   });
 
   afterEach(async () => {
@@ -86,16 +86,16 @@ describe("run-watch interrupted during frame extraction", () => {
       };
     });
     vi.mocked(orchestrateWatching).mockImplementation(async () => {
-      const handler = (process.listeners("SIGTERM").at(-1));
+      const handler = process.listeners("SIGTERM").at(-1);
       handler();
-      return ({
+      return {
         selectedFrames: [],
         targetMinFrames: 0,
         highVolume: false,
         candidateCount: 0,
         probedDurationSec: null,
         densificationWindows: [],
-      });
+      };
     });
 
     expect(await runWatchCli(["node", "run-watch.js", URL])).toBe(1);

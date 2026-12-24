@@ -96,13 +96,13 @@ describe("resolveTranscriptStrategy", () => {
   it("rejects unknown strategy values loudly", () => {
     expect(() =>
       resolveTranscriptStrategy({
-        adapterDefault: ("telepathy"),
+        adapterDefault: "telepathy",
         captionPresent: true,
         mediaAvailable: true,
         asrAvailable: false,
       }),
     ).toThrow(/adapterDefault/);
-    expect(() => resolve({ override: ("telepathy") })).toThrow(
+    expect(() => resolve({ override: "telepathy" })).toThrow(
       /override/,
     );
   });

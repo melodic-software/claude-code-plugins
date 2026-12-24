@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { runTranscriptCli } from "../transcript/run-transcript.js";
 import { runWatchCli } from "../watch/run-watch.js";
 
-const captured = vi.hoisted(() => ({ stderr: ([]) }));
+const captured = vi.hoisted(() => ({ stderr: [] }));
 
 vi.mock("@melodic/video-digestion/shared/terminal", () => ({
   writeStderr: (text) => {

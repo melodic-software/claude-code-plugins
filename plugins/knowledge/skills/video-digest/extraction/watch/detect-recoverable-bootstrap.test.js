@@ -87,7 +87,7 @@ describe("detectRecoverableBootstrap", () => {
         formatRecoverCommand(tmp),
       );
       expect(match).not.toBeNull();
-      const [, launcher, dataDir] = (match);
+      const [, launcher, dataDir] = match;
       expect(path.isAbsolute(launcher)).toBe(true);
       expect(launcher.endsWith("/skills/video-digest/extraction/run.mjs")).toBe(true);
       expect(fs.existsSync(launcher)).toBe(true);

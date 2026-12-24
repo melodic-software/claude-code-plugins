@@ -13,8 +13,8 @@ import {
 import { createWatchState, readWatchState, writeWatchState } from "./watch-state.js";
 
 const captured = vi.hoisted(() => ({
-  stderr: ([]),
-  probedDurationSec: (null),
+  stderr: [],
+  probedDurationSec: null,
 }));
 
 vi.mock("@melodic/video-digestion/media/ffprobe-duration", () => ({

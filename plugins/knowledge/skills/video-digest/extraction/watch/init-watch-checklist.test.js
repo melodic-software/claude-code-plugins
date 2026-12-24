@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const stderr = vi.hoisted(() => ([]));
+const stderr = vi.hoisted(() => []);
 
 vi.mock("@melodic/video-digestion/shared/terminal", () => ({
   writeStdout: () => {},

@@ -11,8 +11,8 @@ import { runWatchCli } from "./run-watch.js";
 import { watchStatePath } from "./watch-state.js";
 
 const captured = vi.hoisted(() => ({
-  stderr: ([]),
-  stdout: ([]),
+  stderr: [],
+  stdout: [],
 }));
 
 vi.mock("@melodic/video-digestion/shared/terminal", () => ({
@@ -194,7 +194,7 @@ describe("run-watch time range (CLI-level)", () => {
     };
     const actual = await vi.importActual("../adapters/registry.js");
     vi.mocked(acquireMedia).mockImplementation((url, options) =>
-      (actual.acquireMedia)(url, options, {
+      actual.acquireMedia(url, options, {
         withThrottle: (fn) => fn(),
         sleep: async () => {},
         spawn: async () => ({
