@@ -8,6 +8,8 @@ import { describe, expect, it } from "vitest";
 import { CORPUS_ONLY_TARGET, parseTargetArgs, portableTargetName } from "./portable-target.js";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
+delete process.env.GIT_DIR;
+delete process.env.GIT_WORK_TREE;
 
 const checkout = (origin) => ({
   checkoutOrigin: () => ({ origin }),

@@ -53,7 +53,7 @@ describe("run-watch interrupted during frame extraction", () => {
     await fs.mkdir(fakeTmp);
     savedEnv = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
     for (const key of ENV_KEYS) process.env[key] = fakeTmp;
-    process.env.YOUTUBE_WORK_ROOT = path.join(sandbox, "work");
+    vi.stubEnv("VIDEO_DIGEST_WORK_ROOT", path.join(sandbox, "work"));
     vi.mocked(acquireMedia).mockReset();
     vi.mocked(orchestrateWatching).mockReset();
     vi.mocked(writeWatchingManifest).mockClear();
@@ -66,7 +66,7 @@ describe("run-watch interrupted during frame extraction", () => {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
-    delete process.env.YOUTUBE_WORK_ROOT;
+    vi.unstubAllEnvs();
     await fs.rm(sandbox, { recursive: true, force: true });
   });
 

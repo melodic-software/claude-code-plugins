@@ -85,7 +85,7 @@ describe("run-watch ASR cues reach watching (CLI-level)", () => {
     fixtureDir = await fs.mkdtemp(path.join(os.tmpdir(), "watch-asr-cues-fix-"));
     previousTmpdir = process.env.TMPDIR;
     process.env.TMPDIR = fixtureDir;
-    process.env.VIDEO_DIGEST_WORK_ROOT = workRoot;
+    vi.stubEnv("VIDEO_DIGEST_WORK_ROOT", workRoot);
     captured.stderr.length = 0;
     captured.stdout.length = 0;
     vi.mocked(acquireMedia).mockReset();
@@ -95,7 +95,7 @@ describe("run-watch ASR cues reach watching (CLI-level)", () => {
   afterEach(async () => {
     if (previousTmpdir === undefined) delete process.env.TMPDIR;
     else process.env.TMPDIR = previousTmpdir;
-    delete process.env.VIDEO_DIGEST_WORK_ROOT;
+    vi.unstubAllEnvs();
     await fs.rm(workRoot, { recursive: true, force: true });
     await fs.rm(fixtureDir, { recursive: true, force: true });
   });
