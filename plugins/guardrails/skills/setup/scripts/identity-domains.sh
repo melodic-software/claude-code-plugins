@@ -11,7 +11,7 @@ command -v jq >/dev/null 2>&1 || die "jq is required"
 jq() { command jq "$@" | tr -d '\r'; }
 
 PROGRAM="$(dirname "${BASH_SOURCE[0]}")/identity-domains.jq"
-[[ -r "$PROGRAM" ]] || die "cannot read $PROGRAM"
+[[ -r "$PROGRAM" ]] || die "cannot read $PROGRAM; reinstall the guardrails plugin"
 
 PROFILE="" DATA_DIR="" CONFIRM=0 REPLACE=0
 EXTRA=()

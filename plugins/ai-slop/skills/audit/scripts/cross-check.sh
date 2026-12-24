@@ -10,7 +10,7 @@ ME="cross-check.sh"
 
 for program in em-dash-lines.awk detector-lines.awk; do
   [[ -r "$SCRIPT_DIR/$program" ]] && continue
-  echo "$ME: cannot read $SCRIPT_DIR/$program" >&2
+  echo "$ME: cannot read $SCRIPT_DIR/$program; reinstall the ai-slop plugin" >&2
   exit 2
 done
 

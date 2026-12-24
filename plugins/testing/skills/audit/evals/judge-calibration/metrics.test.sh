@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/testing/skills/audit/adapters/*.yaml
+# test-scope: plugins/testing/skills/audit/adapters/*.yaml plugins/testing/skills/audit/evals/judge-calibration/metrics/*.awk
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/testing/hooks/judge-test-helpers.sh
 source "${HERE%/*/*/*/*}/hooks/judge-test-helpers.sh"

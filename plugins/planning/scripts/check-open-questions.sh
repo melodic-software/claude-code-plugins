@@ -332,7 +332,7 @@ script_dir="$(dirname "${BASH_SOURCE[0]}")"
 fence_program="$script_dir/lib/fence.awk"
 programs="$script_dir/open-questions"
 for program in "$fence_program" "$programs"/{brief-fields,heading-texts,headings,restatement-stamp,rows-outside,section,section-lines,squash,step-exits,sweep-row-gaps,sweep-rows-outside}.awk; do
-  [[ -r "$program" ]] || die_ungradeable "cannot read $program"
+  [[ -r "$program" ]] || die_ungradeable "cannot read $program; reinstall the planning plugin"
 done
 # shellcheck source=lib/check-sweep.sh
 source "$script_dir/lib/check-sweep.sh" ||

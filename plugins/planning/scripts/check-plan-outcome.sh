@@ -31,7 +31,7 @@ die() {
 
 script_dir="$(dirname "${BASH_SOURCE[0]}")"
 for program in lib/fence.awk unfenced-lines.awk; do
-  [[ -r "$script_dir/$program" ]] || die "cannot read $script_dir/$program"
+  [[ -r "$script_dir/$program" ]] || die "cannot read $script_dir/$program; reinstall the planning plugin"
 done
 
 plan=""

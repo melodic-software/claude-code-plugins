@@ -18,7 +18,7 @@ die() {
 }
 
 for program in judge-file-names.awk file-name-candidates.jq; do
-  [[ -r "$SCRIPT_DIR/$program" ]] || die "cannot read $SCRIPT_DIR/$program"
+  [[ -r "$SCRIPT_DIR/$program" ]] || die "cannot read $SCRIPT_DIR/$program; reinstall the docs-naming plugin"
 done
 
 usage() {

@@ -12,7 +12,6 @@ TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 crlf_fence="$TMP/crlf-fence.md"
-# shellcheck disable=SC2016 # false-positive: the backticks are literal fence markers
 printf '%s\r\n' '```' '- Q9 | open | round 1 | an example |' '```' '' '## Open-question register' '' '- Q1 | answered | round 1 | a | x' >"$crlf_fence"
 if bash "$SUT" --ledger "$crlf_fence" >/dev/null 2>&1; then
   pass "a fence in a CRLF ledger closes"
@@ -32,7 +31,7 @@ for missing in "${programs[@]}"; do
   done
   err="$(bash "$copy/check-open-questions.sh" --ledger "$crlf_fence" 2>&1 >/dev/null)"
   rc=$?
-  if [[ "$rc" -eq 2 && "$err" == "error: cannot read $copy/$missing" ]]; then
+  if [[ "$rc" -eq 2 && "$err" == "error: cannot read $copy/$missing; reinstall the planning plugin" ]]; then
     pass "a copy without $missing grades nothing and names it"
   else
     fail "a copy without $missing grades nothing and names it (exit $rc, stderr: '$err')"

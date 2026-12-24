@@ -663,8 +663,11 @@ GUARD_UNDER_TEST="$TEST_TMPDIR/partial/block-cross-domain.sh"
 write_map "$TEST_TMPDIR/partial-data" '{"domains": {}}'
 call "$TEST_TMPDIR/partial-data" "$A_ROOT/repo" "ls $B_ROOT"
 assert_exit "missing map program: exit 0" 0 "$GUARD_RC"
-assert_contains "missing map program: the user is told which plugin file" \
-  "$(system_message)" "/partial/cross-domain-map.jq cannot be read; reinstall the plugin"
+assert_absent "missing map program: no deny" "$GUARD_OUT" permissionDecision
+assert_eq "missing map program: the notice names the program and does not blame the map" \
+  "guardrails block-cross-domain: cannot read its program $TEST_TMPDIR/partial/cross-domain-map.jq, so this guard checks nothing. Reinstall the guardrails plugin." \
+  "$(system_message)"
+DATA="$TEST_TMPDIR/partial-data" tel "missing map program" "$A_ROOT/repo" "ls $B_ROOT" program-unreadable neutral ok
 GUARD_UNDER_TEST="$HOOK"
 
 write_map "$TEST_TMPDIR/bad-dispatched" '{'

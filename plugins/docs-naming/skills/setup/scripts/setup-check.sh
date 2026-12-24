@@ -20,7 +20,7 @@ die() {
   exit "${2:-2}"
 }
 
-[[ -r "$SCRIPT_DIR/shape-errors.jq" ]] || die "cannot read $SCRIPT_DIR/shape-errors.jq"
+[[ -r "$SCRIPT_DIR/shape-errors.jq" ]] || die "cannot read $SCRIPT_DIR/shape-errors.jq; reinstall the docs-naming plugin"
 
 usage() {
   cat <<'EOF'

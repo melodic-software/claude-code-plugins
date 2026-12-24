@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# test-scope: plugins/mcp-tools/skills/audit-posture/scripts/inventory.sh plugins/mcp-tools/skills/audit-posture/scripts/*.jq
 set -uo pipefail
 
 unset CLAUDE_PROJECT_DIR CLAUDE_CONFIG_DIR
@@ -19,7 +18,7 @@ for missing in "$SCRIPT_DIR"/*.jq; do
   done
   out="$(bash "$copy/inventory.sh" 2>&1)"
   got="$?|$out"
-  if [[ "$got" == "2|inventory.sh: cannot read $copy/$name" ]]; then
+  if [[ "$got" == "2|inventory.sh: cannot read $copy/$name; reinstall the mcp-tools plugin" ]]; then
     printf 'PASS: a copy without %s refuses to run and names it\n' "$name"
   else
     printf 'FAIL: a copy without %s refuses to run and names it (got: %s)\n' "$name" "$got" >&2

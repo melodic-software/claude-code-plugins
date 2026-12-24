@@ -44,7 +44,7 @@ Exit codes:
   2  gh api call failed (auth, network, 404 etc.)
   3  log payload exceeded the size cap
   4  ZIP extraction failed
-  5  prerequisite missing (gh, unzip)
+  5  prerequisite missing (gh, unzip, or a file of this plugin)
 EOF
   exit 0
 }
@@ -104,12 +104,14 @@ SUSPICIOUS_RE='(retry|retrying|attempt [0-9]+ of [0-9]+|exponential backoff|depr
 
 gh_require 5
 command -v unzip >/dev/null 2>&1 || die 5 "unzip required"
+TIMING_PROGRAM="$SCRIPT_DIR/group-timing.awk"
+((TIMING == 0)) || [[ -r "$TIMING_PROGRAM" ]] || die 5 "cannot read $TIMING_PROGRAM; reinstall the source-control plugin"
 
 file_size() { wc -c <"$1" | tr -d ' \r\n'; }
 
 emit_group_timing() {
   local file="$1"
-  awk -f "$SCRIPT_DIR/group-timing.awk" -- "$file"
+  awk -f "$TIMING_PROGRAM" -- "$file"
 }
 
 REPO="${FETCH_LOGS_REPO:-}"

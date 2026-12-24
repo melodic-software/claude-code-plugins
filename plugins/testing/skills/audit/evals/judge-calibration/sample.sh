@@ -63,7 +63,7 @@ if awk -F'\t' 'NR == 1 { for (i = 1; i <= NF; i++) if ($i ~ /_label$/ || $i == "
 fi
 
 [[ -r "$HERE/code-under-test.awk" ]] || {
-  echo "sample.sh: cannot read $HERE/code-under-test.awk" >&2
+  echo "sample.sh: cannot read $HERE/code-under-test.awk; reinstall the testing plugin" >&2
   exit 2
 }
 

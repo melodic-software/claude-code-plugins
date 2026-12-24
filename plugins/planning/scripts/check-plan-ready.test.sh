@@ -116,7 +116,7 @@ mkdir -p "$TMP/partial"
 cp -R "$SUT" "$SCRIPT_DIR/lib" "$TMP/partial/"
 partial_out="$(bash "$TMP/partial/check-plan-ready.sh" --help 2>&1)"
 partial_exit=$?
-if [[ "$partial_exit" -eq 2 && "$partial_out" == "error: cannot read $TMP/partial/blast-radius.awk" ]]; then
+if [[ "$partial_exit" -eq 2 && "$partial_out" == "error: cannot read $TMP/partial/blast-radius.awk; reinstall the planning plugin" ]]; then
   pass "a copy without its awk program refuses to run and names it"
 else
   fail "a copy without its awk program refuses to run and names it (exit $partial_exit, output: $partial_out)"

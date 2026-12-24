@@ -35,7 +35,7 @@ die() {
 
 here="$(dirname "${BASH_SOURCE[0]}")"
 for program in lib/fence.awk blast-radius.awk; do
-  [[ -r "$here/$program" ]] || die "cannot read $here/$program"
+  [[ -r "$here/$program" ]] || die "cannot read $here/$program; reinstall the planning plugin"
 done
 
 plan=""

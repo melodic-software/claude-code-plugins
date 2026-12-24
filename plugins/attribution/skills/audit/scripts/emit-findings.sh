@@ -4,7 +4,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 for needed in declared-tier.jq unsearched-findings.jq finding-records.jq findings-file.awk; do
   [[ -r "$SCRIPT_DIR/$needed" ]] && continue
-  echo "emit-findings.sh: cannot read $SCRIPT_DIR/$needed" >&2
+  echo "emit-findings.sh: cannot read $SCRIPT_DIR/$needed; reinstall the attribution plugin" >&2
   exit 2
 done
 # shellcheck source=lib.sh

@@ -71,12 +71,12 @@ while [[ $# -gt 0 ]]; do
 done
 
 POSTURE_PROGRAM=""
-for part in value-form unwrap-command package-spec launched-package posture-rows; do
-  [[ -r "$SCRIPT_DIR/$part.jq" ]] || {
-    echo "inventory.sh: cannot read $SCRIPT_DIR/$part.jq" >&2
+for program in value-form.jq unwrap-command.jq package-spec.jq launched-package.jq posture-rows.jq; do
+  [[ -r "$SCRIPT_DIR/$program" ]] || {
+    echo "inventory.sh: cannot read $SCRIPT_DIR/$program; reinstall the mcp-tools plugin" >&2
     exit 2
   }
-  POSTURE_PROGRAM+="$(<"$SCRIPT_DIR/$part.jq")"$'\n'
+  POSTURE_PROGRAM+="$(<"$SCRIPT_DIR/$program")"$'\n'
 done
 if ! command -v jq >/dev/null 2>&1; then
   echo "inventory.sh: jq is required but was not found on PATH" >&2

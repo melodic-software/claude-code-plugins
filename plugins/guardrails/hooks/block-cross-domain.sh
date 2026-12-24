@@ -119,23 +119,21 @@ bcd::emit_tel() {
   hook::emit_telemetry "block-cross-domain" "PreToolUse" "${2:-ok}" "$start" "$data" "${CLAUDE_PROJECT_DIR:-}"
 }
 
-bcd::malformed() {
-  bcd::emit_tel map-malformed
-  if hook::notice_once guardrails-cross-domain-map "$INPUT" && [[ "$HOOK_NOTICE_TO_USER" == 1 ]]; then
-    hook::emit_channels PreToolUse "" "guardrails block-cross-domain: the domain map $BCD_MAP is malformed ($1), so this guard checks nothing. Fix the file, or turn the guard off with block_cross_domain_enabled."
+bcd::stand_down() {
+  bcd::emit_tel "$1"
+  if hook::notice_once "$2" "$INPUT" && [[ "$HOOK_NOTICE_TO_USER" == 1 ]]; then
+    hook::emit_channels PreToolUse "" "guardrails block-cross-domain: $3"
   fi
   exit 0
 }
 
 bcd::compile() {
-  local out rc=0 tmp
+  local out rc=0 tmp program="$_HOOK_SELF/cross-domain-map.jq"
   bcd::trace map-compile
-  if [[ ! -r "$_HOOK_SELF/cross-domain-map.jq" ]]; then
-    BCD_RECORDS=("invalid${BCD_TAB}the plugin file $_HOOK_SELF/cross-domain-map.jq cannot be read; reinstall the plugin")
-    return 0
-  fi
+  [[ -r "$program" ]] || bcd::stand_down program-unreadable guardrails-cross-domain-program \
+    "cannot read its program $program, so this guard checks nothing. Reinstall the guardrails plugin."
   out=$(MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' exec jq -r -R -s --arg os "$BCD_OS" --arg home "$BCD_HOME" \
-    "$(<"$_HOOK_SELF/cross-domain-map.jq")" 2>/dev/null <<<"$BCD_MAP_RAW") || rc=$?
+    "$(<"$program")" 2>/dev/null <<<"$BCD_MAP_RAW") || rc=$?
   if ((rc != 0)); then
     BCD_RECORDS=("invalid${BCD_TAB}jq exited $rc reading it")
     return 0
@@ -1020,7 +1018,8 @@ bcd::classify_cwd() {
 [[ -n "${HOME:-}" ]] && bcd::norm_to BCD_HOME "$HOME"
 [[ -n "$BCD_HOME" ]] && bcd::fold_to BCD_HOME_FOLD "$BCD_HOME"
 [[ -z "$BCD_MAP" ]] || bcd::load
-[[ "${BCD_RECORDS[0]-}" == invalid"$BCD_TAB"* ]] && bcd::malformed "${BCD_RECORDS[0]#invalid"$BCD_TAB"}"
+[[ "${BCD_RECORDS[0]-}" == invalid"$BCD_TAB"* ]] && bcd::stand_down map-malformed guardrails-cross-domain-map \
+  "the domain map $BCD_MAP is malformed (${BCD_RECORDS[0]#invalid"$BCD_TAB"}), so this guard checks nothing. Fix the file, or turn the guard off with block_cross_domain_enabled."
 
 for BCD_REC in ${BCD_RECORDS[@]+"${BCD_RECORDS[@]}"}; do
   BCD_KIND=${BCD_REC%%"$BCD_TAB"*}

@@ -7,7 +7,7 @@ export LC_ALL=C
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 for program in rubric-cues.awk rubric-cue-counts.awk rubric-merge.awk; do
   [[ -r "$SCRIPT_DIR/$program" ]] && continue
-  echo "rubric-fanout.sh: cannot read $SCRIPT_DIR/$program" >&2
+  echo "rubric-fanout.sh: cannot read $SCRIPT_DIR/$program; reinstall the ai-slop plugin" >&2
   exit 2
 done
 # shellcheck source=lib/opt-value.sh
