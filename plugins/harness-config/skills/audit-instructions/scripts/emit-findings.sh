@@ -40,7 +40,7 @@ to the human report.
 EOF
 }
 
-# shellcheck source=plugins/harness-config/lib/opt-value.sh
+# shellcheck source=lib/opt-value.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/opt-value.sh"
 
 while [[ $# -gt 0 ]]; do

@@ -80,7 +80,7 @@ run_yaml_case "branch colon space" "a: b" '"a: b"'
 run_yaml_case "branch comment marker" "a #b" '"a #b"'
 run_yaml_case "branch trailing space" "feat/x " '"feat/x "'
 run_yaml_case "branch empty string" "" '""'
-run_yaml_case "branch with quote and backslash" '#a\b"c' '"#a\\b\"c"'
+run_yaml_case "branch with quote and backslash" '#a\q"c' '"#a\\q\"c"'
 run_yaml_case "normal branch feat/x" "feat/x" "feat/x"
 run_yaml_case "normal branch main" "main" "main"
 
@@ -100,10 +100,10 @@ assert_eq "relativize returns input unchanged for outside path (fail-open)" "/ot
 assert_eq "relativize strips matching root" "src/a.sh" \
   "$(awk_eval relativize "/real/root/src/a.sh" -v repo_root="/real/root")"
 assert_eq "has_dotdot_segment detects slash .." "1" "$(awk_eval has_dotdot_segment "a/../b")"
-assert_eq "has_dotdot_segment detects backslash .." "1" "$(awk_eval has_dotdot_segment 'a\..\b')"
+assert_eq "has_dotdot_segment detects backslash .." "1" "$(awk_eval has_dotdot_segment 'a\..\q')"
 assert_eq "has_dotdot_segment ignores normal double-dot in filename" "0" "$(awk_eval has_dotdot_segment "a/foo..bar.md")"
 assert_eq "is_absolute unix" "1" "$(awk_eval is_absolute "/tmp/a")"
-assert_eq "is_absolute windows drive" "1" "$(awk_eval is_absolute 'C:\work\a')"
+assert_eq "is_absolute windows drive" "1" "$(awk_eval is_absolute 'C:\tmp\a')"
 assert_eq "is_absolute relative" "0" "$(awk_eval is_absolute "src/a.sh")"
 
 printf '%d passed, %d failed\n' "$PASS" "$FAIL"

@@ -673,16 +673,25 @@ and neither is a preference:
   check rather than recording a decision: it reports `REGISTRY STALE` and exits 1. Verified by adding
   one such line and running `--check`.
 
-And no emitter **code** is shared. Each producer's emitter is its own, whether a script under its
-own skill (`harness-config:audit-instructions` and `docs-hygiene:audit-noise` each ship an
-`emit-findings.sh`) or prose a model executes from its own plugin's context file, and no two plugins
-carry a byte-identical copy at the same path-within-plugin. A byte-identity check has no subject.
+Shared emitter **mechanics** live in one canonical POSIX awk library, [`lib/review-findings-emit.awk`](../../../lib/review-findings-emit.awk),
+distributed to each script-based producer (`ai-slop`, `attribution`, `docs-hygiene`, `harness-config`,
+and `testing`) through the plugin bundle manifest. Awk producers load it ahead of their own `.awk`
+program (`awk -f .../lib/review-findings-emit.awk -f ...`), and `testing:audit`'s `cant-fail-scan.sh`
+calls it via `-v emit_helper=esc|yaml_scalar`. It owns three helpers: backslash-parity table-cell
+escaping (`esc`), YAML scalar quoting (`yaml_implicit_typed` + `yaml_scalar`), and repo-root path
+stripping (`is_win_absolute`, `is_absolute`, `has_dotdot_segment`, `strip_root`, `relativize`). Each
+producer keeps only its own intake, tiers, actions, and fail-open (`relativize`) vs. fail-closed
+(`strip_root`) choice for paths outside the repository. The shared case table in
+[`lib/review-findings-emit.test.sh`](../../../lib/review-findings-emit.test.sh) pins bare, escaped,
+and double-escaped pipes plus YAML implicit-typed and special branch names across both the awk
+library and `cant-fail-scan.sh`'s wrappers.
 
 **What prevents drift is that each mechanic has exactly one owner, reached by pointer:**
 
 | Mechanic | Owner |
 |---|---|
-| Table shape and cell escaping | [`findings-file-shape.md`](../../../plugins/review/reference/findings-file-shape.md) "Findings-file shape" |
+| Table shape and cell escaping (spec) | [`findings-file-shape.md`](../../../plugins/review/reference/findings-file-shape.md) "Findings-file shape" |
+| Shared cell escaping, YAML scalar quoting, and repo-root stripping (code) | [`lib/review-findings-emit.awk`](../../../lib/review-findings-emit.awk) + [`lib/review-findings-emit.test.sh`](../../../lib/review-findings-emit.test.sh) |
 | Path relativization and the colon-free timestamp | [`findings-file-shape.md`](../../../plugins/review/reference/findings-file-shape.md) "Findings-writer contract" |
 | Findings home, branch sub-path, slug rule | [`change-set.md`](../../../plugins/review/reference/change-set.md) "Findings location" |
 | Which of those a non-fanout producer owes, and the fields it computes | this doc |
@@ -690,23 +699,16 @@ carry a byte-identical copy at the same path-within-plugin. A byte-identity chec
 
 [Where the file goes](#where-the-file-goes) states the producer's minimum of the first three rows so
 a bundled copy works offline, and must agree with their owners. Each new producer adds a *reader*
-of this contract, not another statement of those mechanics. The failure mode to guard
+of this contract (and, when emitting via awk, bundles `lib/review-findings-emit.awk`) rather than
+reimplementing escaping, YAML quoting, or root stripping locally. The failure mode to guard
 against is a producer restating a mechanic locally, and the conforming form is already
 demonstrated: `mutation-testing:audit`'s persist reference reads its plugin's bundled copy of this
 contract and refuses to write when it cannot read it.
 
-**Nothing mechanical catches this drift yet.** The conformance gate this contract
-defers in Enforceability is what closes it, and a gate reading *emitted files* checks every producer
-at once, a property a byte-identity check over source copies would never have had.
-
-**Recheck trigger, and it fires itself, within a stated limit.** The first time a producer ships
-emitter code as a file under `plugins/<x>/` and a second plugin carries a **byte-identical** copy at
-the same path-within-plugin, `check-cross-plugin-source-drift.sh` reports that cluster as
-`UNREGISTERED` until a decision is recorded, so the decision arrives at the gate rather than needing
-to be remembered. The limit is in that word: a second copy that was **edited before it ever landed**
-is not byte-identical, so it clusters as `DIFFERS` and the trigger never fires. Duplication born
-already-drifted is therefore outside what any part of this decision detects, and the answer to it is
-review, not a script.
+**Shared-helper drift is now caught mechanically** by the bundle assembly plus
+[`lib/review-findings-emit.test.sh`](../../../lib/review-findings-emit.test.sh); full emitted-file
+conformance across prose and script producers alike remains what the deferred conformance gate in
+Enforceability closes.
 
 ## Enforceability
 
