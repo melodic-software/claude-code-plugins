@@ -1,4 +1,4 @@
-// test-scope: .github/workflows/*.yml
+// test-scope: .github/workflows/*.yml scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";

@@ -1,4 +1,4 @@
-// test-scope: .github/workflows/*.yml .github/actions/*/action.yml
+// test-scope: .github/workflows/*.yml .github/actions/*/action.yml scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import {
   existsSync,

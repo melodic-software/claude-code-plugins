@@ -1,4 +1,4 @@
-// test-scope: .github/workflows/*.yml .github/actions/*/action.yml .github/scripts/**/*.sh scripts/ci-deps/package.json
+// test-scope: .github/workflows/*.yml .github/actions/*/action.yml .github/scripts/**/*.sh scripts/ci-deps/package.json scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";

@@ -1,4 +1,4 @@
-// test-scope: .github/workflows/*.yml
+// test-scope: .github/workflows/*.yml scripts/plugin-bundles/package.json
 // test-scope: scripts/lane-transcripts/*
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";

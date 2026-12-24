@@ -1,4 +1,4 @@
-// test-scope: .github/scripts/pr-require-checks/check-kill-switch-pins.mjs .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/hold-path-classes.json
+// test-scope: .github/scripts/pr-require-checks/check-kill-switch-pins.mjs .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/hold-path-classes.json scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { copyFileSync, mkdirSync } from "node:fs";
 import path from "node:path";

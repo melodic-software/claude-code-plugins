@@ -1,4 +1,4 @@
-// test-scope: .github/scripts/pr-require-checks/resolve-queue-hold-options.mjs .github/scripts/pr-require-checks/merge-group-exit.mjs .github/workflows/pr-require-checks.yml .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/hold-path-classes.json
+// test-scope: .github/scripts/pr-require-checks/resolve-queue-hold-options.mjs .github/scripts/pr-require-checks/merge-group-exit.mjs .github/workflows/pr-require-checks.yml .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/hold-path-classes.json scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";

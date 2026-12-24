@@ -1,3 +1,4 @@
+// test-scope: scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { chmodSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";

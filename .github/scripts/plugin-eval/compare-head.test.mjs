@@ -1,4 +1,4 @@
-// test-scope: .github/actions/log-api-budget/rate-guard.vectors.json .github/actions/log-api-budget/api-budget.bash
+// test-scope: .github/actions/log-api-budget/rate-guard.vectors.json .github/actions/log-api-budget/api-budget.bash scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";

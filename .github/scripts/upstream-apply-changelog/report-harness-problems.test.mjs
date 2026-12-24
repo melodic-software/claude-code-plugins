@@ -1,4 +1,4 @@
-// test-scope: .github/workflows/_upstream-apply-changelog-leg.yml lib/publish-gate.mjs
+// test-scope: .github/workflows/_upstream-apply-changelog-leg.yml lib/publish-gate.mjs scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";

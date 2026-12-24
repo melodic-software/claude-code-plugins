@@ -1,4 +1,4 @@
-// test-scope: plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_models.py plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_constants.py plugins/source-control/skills/babysit-prs/scripts/babysit_classify.py plugins/source-control/skills/babysit-prs/scripts/babysit_run_cache.py plugins/source-control/skills/babysit-prs/scripts/babysit_util.py
+// test-scope: plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_models.py plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_constants.py plugins/source-control/skills/babysit-prs/scripts/babysit_classify.py plugins/source-control/skills/babysit-prs/scripts/babysit_run_cache.py plugins/source-control/skills/babysit-prs/scripts/babysit_util.py scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";

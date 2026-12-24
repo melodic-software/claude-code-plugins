@@ -1,4 +1,4 @@
-// test-scope: scripts/lane-transcripts/*
+// test-scope: scripts/lane-transcripts/* scripts/plugin-bundles/package.json
 // test-scope: scripts/fixtures/ci-automation-verdict/otel-review-dispatch-telemetry.jsonl
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
