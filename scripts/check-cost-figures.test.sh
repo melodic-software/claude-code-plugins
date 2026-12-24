@@ -20,7 +20,7 @@ mk_tree() {
   local dir
   fixture_tree::build "$1" --sut "$SUT_SRC" --label cost-figures || return 1
   dir="${!1}"
-  mkdir -p "$dir/$SKILL/reference" "$dir/docs/upstream" "$dir/prompts"
+  mkdir -p "$dir/$SKILL/reference" "$dir/docs" "$dir/prompts"
   printf 'Intro.\n\nA run costs about $0.30.\n' >"$dir/$SKILL/reference/old.md"
   printf 'Write $1.00 or $1, never both.\n' >"$dir/$SKILL/reference/format.md"
   cat >"$dir/$SKILL/SKILL.md" <<'EOF'
@@ -48,7 +48,6 @@ List-price estimates measured on this skill's suite, 2026-10-02, Claude Code 2.1
 
 Recheck when a release note touches the runner.
 EOF
-  printf '| Price (vendor-reported): $4 input per million tokens | NOT ADOPTED |\n' >"$dir/docs/upstream/post.md"
   printf '# none\n%s/reference/old.md 1  # pending: fix\n' "$SKILL" >"$dir/$BL"
   printf '%s/reference/format.md  # a formatting example\n' "$SKILL" >"$dir/$EX"
 }
@@ -83,10 +82,7 @@ run_case "a prompt file is read" 1 "printf 'Budget 2 USD per run.\n' >prompts/p.
 run_case "fixtures are not read" 0 \
   "mkdir -p $SKILL/scripts/fixtures && printf 'costs \$4\n' >$SKILL/scripts/fixtures/f.md"
 
-run_case "an upstream figure without vendor-reported fails" 1 \
-  "printf '| Price: \$4 input per million tokens | NOT ADOPTED |\n' >>docs/upstream/post.md" \
-  "docs/upstream/post.md:2: FIX:"
-run_case "vendor-reported outside docs/upstream does not exempt" 1 \
+run_case "a figure labeled vendor-reported fails" 1 \
   "$(add 'Opus is $4 input (vendor-reported).')" "$BODY:2: FIX:"
 run_case "a list-price section without a recheck trigger fails" 1 \
   "grep -v '^Recheck when' $SKILL/SKILL.md >s.md; mv s.md $SKILL/SKILL.md" "$SKILL/SKILL.md:21: FIX:"
@@ -107,8 +103,6 @@ run_case "a run cost inside a list-price section still passes" 0 \
   "$(add 'A second pass cost 1.98 USD, about 0.12 USD per run.' "$SKILL/SKILL.md")"
 run_case "a labeled section whose prose wraps onto a #<issue> line passes" 0 \
   "printf 'A pass cost 0.9 USD (see\n#15939). List-price estimate, 2026-10-02, Claude Code 2.1.287; recheck when the runner changes.\n' >$SKILL/reference/anchors.md"
-run_case "an upstream paragraph that wraps onto a #<issue> line keeps its vendor-reported label" 0 \
-  "printf 'The post prices Opus at \$4 input (see\n#12), vendor-reported.\n' >docs/upstream/wrap.md"
 
 run_case "a generated copy is reported at its canonical source" 1 \
   "mkdir -p shared/c && printf 'A run costs \$1.20.\n' >shared/c/README.md && cp shared/c/README.md $SKILL/reference/copy.md && printf 'shared/c/README.md %s/reference/copy.md\n' $SKILL >scripts/shared-copies.txt" \
