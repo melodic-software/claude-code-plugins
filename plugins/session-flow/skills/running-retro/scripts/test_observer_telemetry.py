@@ -2,6 +2,7 @@
 # test-scope: plugins/session-flow/.claude-plugin/plugin.json
 # test-scope: plugins/session-flow/skills/running-retro/scripts/observer.py
 # test-scope: plugins/session-flow/skills/running-retro/scripts/fixtures/claude-p-result.json plugins/session-flow/scripts/claude_cli.py
+# test-scope: plugins/session-flow/scripts/plugin_paths.py plugins/session-flow/scripts/transcript_reader.py
 
 from __future__ import annotations
 
