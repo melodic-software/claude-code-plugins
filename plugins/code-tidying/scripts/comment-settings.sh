@@ -210,8 +210,11 @@ if [[ -f "$LIB/automation-conventions.sh" && -f "$root/$AUTOMATION_FILE" && ! -L
   grep -q '"commentPolicy"' "$root/$AUTOMATION_FILE" 2>/dev/null && AUTOMATION_HAS_POLICY=1
 fi
 
-declare -A AUTO_CACHE_VAL=()
-declare -A AUTO_CACHE_RC=()
+for cached in "${!AUTO_CACHE_@}"; do unset "$cached"; done
+cache_automation() {
+  printf -v "AUTO_CACHE_RC_$1" '%s' "$2"
+  printf -v "AUTO_CACHE_VAL_$1" '%s' "$3"
+}
 
 auto_policy_path() {
   case "$1" in
@@ -229,19 +232,17 @@ auto_policy_path() {
 }
 
 auto_query_key() {
-  local key="$1" out rc=0
-  if [[ -n "${AUTO_CACHE_RC[$key]+x}" ]]; then
-    return "${AUTO_CACHE_RC[$key]}"
+  local key="$1" out rc=0 cached_rc="AUTO_CACHE_RC_$1"
+  if [[ -n "${!cached_rc:-}" ]]; then
+    return "${!cached_rc}"
   fi
   if ((AUTOMATION_HAS_POLICY == 0)); then
-    AUTO_CACHE_RC["$key"]=1
-    AUTO_CACHE_VAL["$key"]=""
+    cache_automation "$key" 1 ""
     return 1
   fi
   auto_policy_path "$key"
   if [[ -z "$auto_path" ]]; then
-    AUTO_CACHE_RC["$key"]=1
-    AUTO_CACHE_VAL["$key"]=""
+    cache_automation "$key" 1 ""
     return 1
   fi
   if [[ "$LIST_KEYS" == *" $key "* ]]; then
@@ -249,8 +250,7 @@ auto_query_key() {
   else
     out="$(automation_conventions_get "$root/$AUTOMATION_FILE" "$auto_path")" || rc=$?
   fi
-  AUTO_CACHE_RC["$key"]="$rc"
-  AUTO_CACHE_VAL["$key"]="$out"
+  cache_automation "$key" "$rc" "$out"
   return "$rc"
 }
 
@@ -384,7 +384,7 @@ report_automation() {
 
 REPORTED_PROBLEM=""
 list_items() {
-  local file rec path seen=$'\n' auto_rc=0
+  local file rec path seen=$'\n' auto_rc=0 cached="AUTO_CACHE_VAL_$1"
   local -a values
   layer_for "$POLICY" "$1"
   for file in "$ORG" "$layer"; do
@@ -399,7 +399,7 @@ list_items() {
       while IFS= read -r rec; do
         rec="${rec%/}"
         [[ -z "$rec" ]] || values+=("$rec")
-      done <<<"${AUTO_CACHE_VAL[$1]}"
+      done <<<"${!cached}"
       for rec in ${values[@]+"${values[@]}"}; do
         [[ "$seen" == *$'\n'"$rec"$'\n'* ]] && continue
         seen+="$rec"$'\n'
@@ -442,7 +442,7 @@ list_items() {
 }
 
 read_layer() {
-  local records value auto_rc=0
+  local records value auto_rc=0 cached="AUTO_CACHE_VAL_$2"
   val=""
   bad=""
   bad_file="$1"
@@ -453,7 +453,7 @@ read_layer() {
       return 0
     fi
     ((auto_rc == 0)) || return 0
-    value="${AUTO_CACHE_VAL[$2]}"
+    value="${!cached}"
     value="${value%/}"
     [[ -z "$value" ]] && return 0
     if valid "$2" "$value"; then

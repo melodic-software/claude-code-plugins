@@ -1,9 +1,9 @@
-commit e3ba8fcbd793f723cade3b3c782812bb00944a04
+commit ea1f0bd2711f0509b2edca751998f123c49e1b99
 100755 3d2186c804c2bf40cf6602712f960cc4a410dbf0 components/lefthook/comment-lint/comment-lint.sh plugins/code-tidying/git-hooks/comment-lint.sh
 100755 d05417495361ee4241163e15c72c39340281f0ae components/lefthook/comment-lint/comment-lint.py plugins/code-tidying/git-hooks/comment-lint.py
 100755 fbec52b8cec9ac60b822f504b54fdb942b5dc96a components/lefthook/comment-lint/comment-lint-ci.sh plugins/code-tidying/git-hooks/comment-lint-ci.sh
 100644 33213f62926cd16b216a91849d2ad49f7dfdae22 components/lefthook/comment-lint/requirements.txt plugins/code-tidying/git-hooks/requirements.txt
-100755 d464b79184b7a14aed08475f88b51ac8ffb697cb components/lefthook/comment-lint/comment-settings.sh plugins/code-tidying/scripts/comment-settings.sh
+100755 c44df99a025e560c1bcecc2d236871983e66784f components/lefthook/comment-lint/comment-settings.sh plugins/code-tidying/scripts/comment-settings.sh
 100755 306f21e5158c5ca62591b6c71a4b20da670a956a components/lefthook/comment-lint/comment-census.py plugins/code-tidying/scripts/comment-census.py
 100644 a1287633fb3bb2eb491e56a607052ccd8b3d7f00 components/lefthook/comment-lint/comment_census_report.py plugins/code-tidying/scripts/comment_census_report.py
 100644 8366770f6ec7610ec3ac37b8e2004f3b585abd2c components/lefthook/comment-lint/comment_lexers.py plugins/code-tidying/scripts/comment_lexers.py
