@@ -313,6 +313,8 @@ rdt_own_worktree() {
     rdt_is_abs "$line" || line="$w/$line"
     [[ "$line" -ef "$gd" ]] || return 1
   fi
+  RDT_WHY=", in a worktree of this repository that another user owns"
+  [[ -O "$w" && -O "$gd" ]] || return 1
   RDT_WHY=", in a locked worktree of this repository"
   [[ ! -e "$gd/locked" && ! -L "$gd/locked" ]] || return 1
   RDT_WHY=", in a repository of its own inside another worktree"
@@ -330,15 +332,32 @@ rdt_own_worktree() {
   [[ "$spec" != *[![:ascii:]]* && ! "$spec" =~ ~[0-9] ]] || return 1
   spec=":(icase,literal)$spec"
   RDT_WHY=", in another worktree of this repository, whose state git did not report"
-  rdt_worktree_git_to line "$gd" "$w" status --porcelain --untracked-files=all --ignore-submodules=none -- "$spec" || return 1
-  [[ -z "$line" ]] || rc=1
+  local -a rdt_no_filters=()
+  rdt_filters_off "$gd" "$w" || return 1
+  rdt_worktree_git_to line "$gd" "$w" ls-files -s -v -- "$spec" || return 1
+  [[ ! $'\n'"$line" =~ $'\n'[a-zS]' ' ]] || rc=1
+  if [[ $'\n'"$line" =~ $'\n'.' 160000 ' ]]; then
+    RDT_WHY=", which holds a submodule in another worktree of this repository"
+    return 1
+  fi
   if ((rc == 0)); then
-    rdt_worktree_git_to line "$gd" "$w" ls-files -v -- "$spec" || return 1
-    [[ ! $'\n'"$line" =~ $'\n'[a-zS]' ' ]] || rc=1
+    rdt_worktree_git_to line "$gd" "$w" status --porcelain --untracked-files=all --ignore-submodules=all -- "$spec" || return 1
+    [[ -z "$line" ]] || rc=1
   fi
   ((rc == 0)) && RDT_WHY="" && return 0
   RDT_WHY=", which holds modified or untracked files in another worktree of this repository"
   return 1
+}
+
+rdt_filters_off() {
+  local names name rc=0
+  rdt_worktree_git_to names "$1" "$2" config --name-only --get-regexp '^filter\..*\.(clean|process|required)$' || rc=$?
+  ((rc == 1)) && return 0
+  ((rc == 0)) || return 1
+  while IFS= read -r name; do
+    [[ "$name" == filter.*.* && "$name" != *=* ]] || return 1
+    if [[ "$name" == *.required ]]; then rdt_no_filters+=(-c "$name=false"); else rdt_no_filters+=(-c "$name="); fi
+  done <<<"$names"
 }
 
 # shellcheck disable=SC2034 # false-positive: RDT_BOUND_UNSET is read by rdt_bounded_to in resolve.sh
@@ -349,7 +368,7 @@ rdt_worktree_git_to() {
   shift 3
   rdt_remaining_to __wg_left
   rdt_bounded_to "$__wg_dest" "$__wg_left" git --no-pager --no-optional-locks -c core.fsmonitor=false \
-    -c core.hooksPath=/dev/null -C "$__wg_w" --git-dir="$__wg_gd" --work-tree="$__wg_w" "$@" || __wg_rc=$?
+    -c core.hooksPath=/dev/null ${rdt_no_filters[@]+"${rdt_no_filters[@]}"} -C "$__wg_w" --git-dir="$__wg_gd" --work-tree="$__wg_w" "$@" || __wg_rc=$?
   ((__wg_rc == 124)) && rdt_block "too-slow"
   return "$__wg_rc"
 }

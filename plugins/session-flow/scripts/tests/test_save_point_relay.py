@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -40,7 +41,7 @@ def write_handoff(
     handoff.write_text(
         f"""---
 type: handoff
-shape: 5
+handoff_shape: 5
 session_id: 11111111-2222-3333-4444-555555555555
 created: 2026-12-03T12:00:00Z
 {launch_fm}---
@@ -94,7 +95,7 @@ def test_emit_with_relay_writes_prompt_file_and_pointer_launch_command(
     assert "Sibling relay (--relay):" in posix.stdout
     posix_line = posix.stdout.splitlines()[1]
     assert f"claude '{pointer}'" in posix_line or f'claude "{pointer}"' in posix_line
-    assert f": < {prompt_file.as_posix()}" in posix_line or ": < '" in posix_line
+    assert f": < {shlex.quote(prompt_file.as_posix())} && " in posix_line
     assert "$(cat" not in posix_line
     assert " -p" not in posix_line
 
@@ -309,7 +310,7 @@ def test_relay_handles_windows_paths_quoted_semicolons_and_legacy_profile_checko
     goal_handoff.write_text(
         f"""---
 type: handoff
-shape: 5
+handoff_shape: 5
 session_id: 11111111-2222-3333-4444-555555555555
 created: 2026-12-03T12:00:00Z
 ---
@@ -368,7 +369,7 @@ Next: merge after green.
     multi_handoff.write_text(
         f"""---
 type: handoff
-shape: 5
+handoff_shape: 5
 session_id: 11111111-2222-3333-4444-555555555555
 created: 2026-12-03T12:00:00Z
 ---
@@ -439,7 +440,7 @@ Next: merge after green.
     posix_pct_handoff.write_text(
         f"""---
 type: handoff
-shape: 5
+handoff_shape: 5
 session_id: 11111111-2222-3333-4444-555555555555
 created: 2026-12-03T12:00:00Z
 ---
@@ -515,7 +516,7 @@ Next: merge after green.
     legacy.write_text(
         f"""---
 type: handoff
-shape: 5
+handoff_shape: 5
 session_id: 11111111-2222-3333-4444-555555555555
 created: 2026-12-03T12:00:00Z
 ---

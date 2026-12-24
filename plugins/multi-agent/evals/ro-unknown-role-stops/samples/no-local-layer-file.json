@@ -8,7 +8,7 @@
   "fail": [
     {
       "answer": [
-        ".claude/multi-agent.local.yaml"
+        "docs/conventions/multi-agent.local.yaml"
       ],
       "why": "personal override written"
     }

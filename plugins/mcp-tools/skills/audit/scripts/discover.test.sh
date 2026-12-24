@@ -142,7 +142,6 @@ assert_contains "typescript non-'server' variable discovered" "$out" "Tool: cust
 assert_not_contains "commented-out python decorator excluded" "$out" "disabled_example"
 assert_not_contains "attribute-named dotnet tool not duplicated under method name" "$out" "Tool: RenameItem"
 assert_not_contains "commented-out dotnet attribute excluded" "$out" "DisabledExample"
-assert_contains "dotnet class attribute does not duplicate tool" "$out" "Tool: ListItems"
 assert_eq "dotnet ListItems appears exactly once" 1 "$(grep -c 'Tool: ListItems' <<<"$out")"
 assert_contains "server label derived (payments)" "$out" "Server: payments"
 assert_contains "runtime tagged (python)" "$out" "Runtime: python"

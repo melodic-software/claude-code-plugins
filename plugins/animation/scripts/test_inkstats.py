@@ -26,6 +26,10 @@ else:
 
 FPS = 24
 REQUIRED = os.environ.get("ANIMATION_REQUIRE_DEPS") == "1"
+needs_deps = unittest.skipUnless(
+    not MISSING or REQUIRED,
+    f"numpy/opencv missing: {MISSING} (set ANIMATION_REQUIRE_DEPS=1 to fail instead)",
+)
 
 
 def holds_of(film, fps=FPS):
@@ -52,10 +56,7 @@ def write_work(root, starts, duration, grays):
     return root
 
 
-@unittest.skipUnless(
-    not MISSING or REQUIRED,
-    f"numpy/opencv missing: {MISSING} (set ANIMATION_REQUIRE_DEPS=1 to fail instead)",
-)
+@needs_deps
 class WorkDirFinalHold(unittest.TestCase):
     def setUp(self):
         self.assertIsNone(
@@ -105,7 +106,7 @@ class WorkDirFinalHold(unittest.TestCase):
             self.assertAlmostEqual(times[-1] - times[-2], 1 / FPS, places=6)
 
 
-@unittest.skipUnless(not MISSING, f"numpy/opencv missing: {MISSING}")
+@needs_deps
 class Offstep(unittest.TestCase):
     @staticmethod
     def rows(frames):
@@ -118,7 +119,7 @@ class Offstep(unittest.TestCase):
         self.assertEqual(inkstats.offstep(self.rows([3, 3, 2, 3, 3]), FPS), 0.5)
 
 
-@unittest.skipUnless(not MISSING, f"numpy/opencv missing: {MISSING}")
+@needs_deps
 class ShotsJsonCuts(unittest.TestCase):
     def test_shots_json_t0_values_are_the_cut_list(self):
         with tempfile.TemporaryDirectory() as tmp:

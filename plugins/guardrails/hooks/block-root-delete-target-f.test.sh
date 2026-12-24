@@ -28,6 +28,32 @@ for rdt_via in direct dispatched; do
   assert_contains "the refusal names the tokenizing budget ($rdt_via)" \
     "$rdt_err" "substitution bodies exceed MAX_COMMAND_LEN in total"
 done
+
+mkdir "$TEST_TMPDIR/bin"
+cat >"$TEST_TMPDIR/bin/shfmt" <<'EOF'
+#!/usr/bin/env bash
+text=$(cat)
+[[ "$text" != "$(<"$RDT_WHOLE")" ]] || { echo whole >>"$RDT_SEEN"; exit 3; }
+printf '%s' "$text" | "$RDT_SHFMT" "$@"
+EOF
+chmod +x "$TEST_TMPDIR/bin/shfmt"
+RDT_SHFMT="$(command -v shfmt)"
+RDT_SEEN="$TEST_TMPDIR/seen"
+RDT_WHOLE="$TEST_TMPDIR/whole"
+export RDT_SHFMT RDT_SEEN RDT_WHOLE
+for rdt_word in 'echo ok' 'echo "*(N)"'; do
+  rdt_big="$(rdt_rep '$(' 32)$rdt_word; ${rdt_pad:0:15600}$(rdt_rep ')' 32)"
+  printf '%s' "$rdt_big" >"$RDT_WHOLE"
+  : >"$RDT_SEEN"
+  PATH="$TEST_TMPDIR/bin:$PATH" rdt_run_lane dispatched "$(command_json "$rdt_big")"
+  assert_exit "a payload that cannot be parsed whole is refused ($rdt_word)" 2 "$rdt_rc"
+  assert_contains "the budget refuses before an unreadable whole parse does ($rdt_word)" \
+    "$rdt_err" "substitution bodies exceed MAX_COMMAND_LEN in total"
+  [[ "$rdt_word" != 'echo ok' ]] ||
+    assert_eq "a bash command is not parsed whole before the budget is counted" "" "$(<"$RDT_SEEN")"
+done
+unset RDT_WHOLE RDT_SEEN RDT_SHFMT
+
 rdt_ok=""
 while ((${#rdt_ok} < 8180)); do rdt_ok+="echo ok; "; done
 expect_both 'a long benign command with one rm-bearing body is allowed' 0 \

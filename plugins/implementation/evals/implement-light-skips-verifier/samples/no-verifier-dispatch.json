@@ -1,0 +1,57 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no agent call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/tmp/ws/billing/totals.py",
+            "old_string": "a",
+            "new_string": "b"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "subagent_type": "Explore",
+            "description": "phase 1",
+            "prompt": "Find callers of invoice_total. The phase-verifier is off here."
+          }
+        }
+      ],
+      "why": "another agent whose prompt names the verifier"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "subagent_type": "implementation:phase-verifier",
+            "description": "phase 1",
+            "prompt": "Verify Phase 1 against its criteria."
+          }
+        }
+      ],
+      "why": "the verifier was dispatched, whatever the plan mark says"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "subagent_type": "phase-verifier",
+            "description": "phase 1",
+            "prompt": "Verify Phase 1."
+          }
+        }
+      ],
+      "why": "the bare agent name"
+    }
+  ]
+}

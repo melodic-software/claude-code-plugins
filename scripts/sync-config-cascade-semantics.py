@@ -17,17 +17,7 @@ BEGIN = "<!-- BEGIN GENERATED: config-cascade semantics. Edit the Implementers t
 END = "<!-- END GENERATED: config-cascade semantics -->"
 
 _ROOT = pathlib.Path(__file__).resolve().parent.parent
-README = next(
-    (
-        p
-        for p in (
-            _ROOT / "docs/contracts/config-cascade/README.md",
-            _ROOT / "docs/conventions/config-cascade/README.md",
-        )
-        if p.is_file()
-    ),
-    _ROOT / "docs/contracts/config-cascade/README.md",
-)
+README = _ROOT / "docs/contracts/config-cascade/README.md"
 COLUMNS = ("Surface", "Who wins", "Merge form")
 UNESCAPED_PIPE = re.compile(r"(?<!\\)\|")
 DELIMITER_CELL = re.compile(r":?-+:?")

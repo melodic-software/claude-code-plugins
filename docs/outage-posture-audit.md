@@ -145,7 +145,7 @@ The lane has no workflow or script in this repository. It is declared at
 | 3 | not applicable | [`docs/conventions/pr-pipeline/README.md`:153](https://github.com/melodic-software/claude-code-plugins/blob/222d80236d0c900bd3f1c183f99514cfd026719d/docs/conventions/pr-pipeline/README.md#L153) | The lane has no cron. |
 | 4 | not applicable | [`.github/actions/resolve-config/lane-rules.json`:45](https://github.com/melodic-software/claude-code-plugins/blob/222d80236d0c900bd3f1c183f99514cfd026719d/.github/actions/resolve-config/lane-rules.json#L45) | The lane files nothing and may not gate. |
 | 5 | not applicable | [`.github/actions/resolve-config/lane-rules.json`:42](https://github.com/melodic-software/claude-code-plugins/blob/222d80236d0c900bd3f1c183f99514cfd026719d/.github/actions/resolve-config/lane-rules.json#L42) | No code here consults a status page. |
-| 6 | not applicable | [`docs/conventions/pr-pipeline/examples/claude-code-plugins.yaml`:146](https://github.com/melodic-software/claude-code-plugins/blob/222d80236d0c900bd3f1c183f99514cfd026719d/docs/conventions/pr-pipeline/examples/claude-code-plugins.yaml#L146) | There is no workflow. |
+| 6 | not applicable | historical example config (removed, commit `222d8023`) | There is no workflow. |
 
 ## pr-require-checks
 
@@ -217,14 +217,13 @@ together.
 ## post-merge-verify
 
 The lane has no workflow or script in this repository. It is declared at
-[`.github/actions/resolve-config/lane-rules.json`:68](https://github.com/melodic-software/claude-code-plugins/blob/222d80236d0c900bd3f1c183f99514cfd026719d/.github/actions/resolve-config/lane-rules.json#L68). Only the example config lists it
-([`docs/conventions/pr-pipeline/examples/claude-code-plugins.yaml`:171](https://github.com/melodic-software/claude-code-plugins/blob/222d80236d0c900bd3f1c183f99514cfd026719d/docs/conventions/pr-pipeline/examples/claude-code-plugins.yaml#L171)).
+[`.github/actions/resolve-config/lane-rules.json`:68](https://github.com/melodic-software/claude-code-plugins/blob/222d80236d0c900bd3f1c183f99514cfd026719d/.github/actions/resolve-config/lane-rules.json#L68). Only the historical example config (removed, commit `222d8023`) listed it.
 
 | Element | Verdict | Evidence | Why |
 |---|---|---|---|
 | 1 | not applicable | [`.github/actions/resolve-config/lane-rules.json`:68](https://github.com/melodic-software/claude-code-plugins/blob/222d80236d0c900bd3f1c183f99514cfd026719d/.github/actions/resolve-config/lane-rules.json#L68) | Nothing in this repository makes calls for the lane. |
 | 2 | not applicable | [`docs/conventions/pr-pipeline/README.md`:158](https://github.com/melodic-software/claude-code-plugins/blob/222d80236d0c900bd3f1c183f99514cfd026719d/docs/conventions/pr-pipeline/README.md#L158) | The trigger is documented, but no workflow implements it. |
-| 3 | not applicable | [`docs/conventions/pr-pipeline/examples/claude-code-plugins.yaml`:171](https://github.com/melodic-software/claude-code-plugins/blob/222d80236d0c900bd3f1c183f99514cfd026719d/docs/conventions/pr-pipeline/examples/claude-code-plugins.yaml#L171) | `docs/conventions/pr-pipeline.yaml` has no such lane, so there is no cron. |
+| 3 | not applicable | historical example config (removed, commit `222d8023`) | `docs/conventions/pr-pipeline.yaml` has no such lane, so there is no cron. |
 | 4 | not applicable | [`.github/actions/resolve-config/lane-rules.json`:68](https://github.com/melodic-software/claude-code-plugins/blob/222d80236d0c900bd3f1c183f99514cfd026719d/.github/actions/resolve-config/lane-rules.json#L68) | Nothing files. |
 | 5 | not applicable | [`.github/actions/resolve-config/lane-rules.json`:68](https://github.com/melodic-software/claude-code-plugins/blob/222d80236d0c900bd3f1c183f99514cfd026719d/.github/actions/resolve-config/lane-rules.json#L68) | There is no code to check. |
 | 6 | not applicable | [`.github/actions/resolve-config/lane-rules.json`:68](https://github.com/melodic-software/claude-code-plugins/blob/222d80236d0c900bd3f1c183f99514cfd026719d/.github/actions/resolve-config/lane-rules.json#L68) | There is no workflow. |
@@ -232,14 +231,14 @@ The lane has no workflow or script in this repository. It is declared at
 ## post-merge-sweep-comments
 
 The lane has no workflow or script in this repository. It is declared at
-[`.github/actions/resolve-config/lane-rules.json`:73](https://github.com/melodic-software/claude-code-plugins/blob/222d80236d0c900bd3f1c183f99514cfd026719d/.github/actions/resolve-config/lane-rules.json#L73). The example config lists it with
-`enabled: false` ([`docs/conventions/pr-pipeline/examples/claude-code-plugins.yaml`:175](https://github.com/melodic-software/claude-code-plugins/blob/222d80236d0c900bd3f1c183f99514cfd026719d/docs/conventions/pr-pipeline/examples/claude-code-plugins.yaml#L175)).
+[`.github/actions/resolve-config/lane-rules.json`:73](https://github.com/melodic-software/claude-code-plugins/blob/222d80236d0c900bd3f1c183f99514cfd026719d/.github/actions/resolve-config/lane-rules.json#L73). The historical example config (removed, commit `222d8023`) listed it with
+`enabled: false`.
 
 | Element | Verdict | Evidence | Why |
 |---|---|---|---|
 | 1 | not applicable | [`.github/actions/resolve-config/lane-rules.json`:73](https://github.com/melodic-software/claude-code-plugins/blob/222d80236d0c900bd3f1c183f99514cfd026719d/.github/actions/resolve-config/lane-rules.json#L73) | Nothing in this repository makes calls for the lane. |
 | 2 | not applicable | [`docs/conventions/pr-pipeline/README.md`:159](https://github.com/melodic-software/claude-code-plugins/blob/222d80236d0c900bd3f1c183f99514cfd026719d/docs/conventions/pr-pipeline/README.md#L159) | The trigger is documented, but no workflow implements it. |
-| 3 | not applicable | [`docs/conventions/pr-pipeline/examples/claude-code-plugins.yaml`:175](https://github.com/melodic-software/claude-code-plugins/blob/222d80236d0c900bd3f1c183f99514cfd026719d/docs/conventions/pr-pipeline/examples/claude-code-plugins.yaml#L175) | The lane has no cron. |
+| 3 | not applicable | historical example config (removed, commit `222d8023`) | The lane has no cron. |
 | 4 | not applicable | [`.github/actions/resolve-config/lane-rules.json`:73](https://github.com/melodic-software/claude-code-plugins/blob/222d80236d0c900bd3f1c183f99514cfd026719d/.github/actions/resolve-config/lane-rules.json#L73) | Nothing files. |
 | 5 | not applicable | [`.github/actions/resolve-config/lane-rules.json`:73](https://github.com/melodic-software/claude-code-plugins/blob/222d80236d0c900bd3f1c183f99514cfd026719d/.github/actions/resolve-config/lane-rules.json#L73) | There is no code to check. |
 | 6 | not applicable | [`.github/actions/resolve-config/lane-rules.json`:73](https://github.com/melodic-software/claude-code-plugins/blob/222d80236d0c900bd3f1c183f99514cfd026719d/.github/actions/resolve-config/lane-rules.json#L73) | There is no workflow. |

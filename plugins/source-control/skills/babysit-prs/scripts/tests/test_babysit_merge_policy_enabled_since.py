@@ -56,7 +56,7 @@ class _EnabledSinceMixin:
 
     def fake(
         self,
-        history: list[dict[str, Any]],
+        history: list[dict[str, Any]] | int,
         configs: dict[str, str],
         base: str = SHA,
         clones: tuple[pathlib.Path, ...] = (),
@@ -162,7 +162,7 @@ class EnabledSince(_EnabledSinceMixin, unittest.TestCase):
             policy.enabled_since(REPO, SHA)
 
     def test_an_unreadable_history_has_no_floor(self) -> None:
-        self.fake(502, {})  # type: ignore[arg-type]
+        self.fake(502, {})
         with self.assertRaises(policy.PolicyReadError):
             policy.enabled_since(REPO, SHA)
 

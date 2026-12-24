@@ -128,7 +128,10 @@ class TestOutFailure(unittest.TestCase):
     def test_unwritable_out_is_a_clean_usage_error(self) -> None:
         with tempfile.TemporaryDirectory() as d:
             err = io.StringIO()
-            with contextlib.redirect_stderr(err):
+            with (
+                mock.patch.object(report, "managed_policy_dir", return_value=None),
+                contextlib.redirect_stderr(err),
+            ):
                 rc = inv.main(
                     [
                         "--disk-only",

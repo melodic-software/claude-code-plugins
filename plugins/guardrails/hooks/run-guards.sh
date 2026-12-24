@@ -636,6 +636,7 @@ run_guards::bps_replay() {
 }
 
 _rg_tool="${RUN_GUARDS_FIELD['.tool_name']-}"
+[[ "$_rg_tool" == Bash ]] && hook::bps_user_shell_runs "${RUN_GUARDS_FIELD['.tool_input.command']-}"
 if ((${#LIBS[@]})) && [[ "$_rg_tool" != "Bash" ]]; then
   # shellcheck source=guard-requires.sh
   source "$_RG_DIR/guard-requires.sh"

@@ -175,6 +175,8 @@ def dq_esc: any(.Parts[]?; .Type == "DblQuoted" and any(.Parts[]?; .Type == "Lit
          (if any(.. | objects; .Op == "<<" or .Op == "<<-") then 1 else 0 end)]] | add // [])
 | map(tostring | q) | join(" ")'
 
+HOOK_BPS_ZSH_RULE="${BASH_SOURCE[0]%/*}/hook-bash-parse-zsh.jq"
+
 HOOK_BPS_TIMEOUT_MAX=15
 HOOK_BPS_TIMEOUT=5
 case "${OSTYPE:-}" in
@@ -195,6 +197,75 @@ HOOK_BPS_MAX_PARSES=64
 HOOK_BPS_FAIL_OPEN=0
 
 HOOK_BPS_BACKQUOTES=0
+
+HOOK_BPS_ZSH_FOR=""
+HOOK_BPS_ZSH_AS=""
+HOOK_BPS_ZSH_WHY=""
+
+hook::bps_user_shell_runs() {
+  HOOK_BPS_ZSH_FOR=$1
+  HOOK_BPS_ZSH_AS=""
+}
+
+hook::_bps_json() {
+  {
+    printf '%s' "$2" | {
+      shfmt -ln "$1" --to-json <&0 2>/dev/null >&3 &
+      printf '%s\n' "$!"
+      wait "$!"
+      printf '%s\n' "$?"
+    } 2>/dev/null | {
+      read -r __hu_bs_p
+      read -r -t "$3" __hu_bs_rc && exit "$__hu_bs_rc"
+      kill "$__hu_bs_p" 2>/dev/null
+      exit 142
+    }
+  } 3>&1
+}
+
+hook::_bps_zsh_edit_to() {
+  local __hu_ze_t=$2 __hu_ze_s __hu_ze_e __hu_ze_i
+  while read -r __hu_ze_s __hu_ze_e __hu_ze_i; do
+    __hu_ze_t=${__hu_ze_t:0:__hu_ze_s}$__hu_ze_i${__hu_ze_t:__hu_ze_e}
+  done <<<"$3"
+  printf -v "$1" '%s' "$__hu_ze_t"
+}
+
+hook::_bps_zsh_to() {
+  local __hu_zt_left __hu_zt_out __hu_zt_as
+  HOOK_BPS_ZSH_WHY=""
+  hook::_bps_budget_left __hu_zt_left "$3" "$4" || return 1
+  __hu_zt_out=$(
+    set -o pipefail
+    hook::_bps_json zsh "$2" "$__hu_zt_left" | jq -r -f "$HOOK_BPS_ZSH_RULE" 2>/dev/null
+  ) || return 1
+  __hu_zt_out=${__hu_zt_out//$'\r'/}
+  if [[ "$__hu_zt_out" == '!'* ]]; then
+    HOOK_BPS_ZSH_WHY=${__hu_zt_out#!}
+    return 1
+  fi
+  HOOK_BPS_ZSH_WHY="a part that bash and zsh read differently"
+  [[ -n "$__hu_zt_out" ]] || return 1
+  hook::_c_locale hook::_bps_zsh_edit_to __hu_zt_as "$2" "$__hu_zt_out"
+  __hu_zt_out=$(
+    set -o pipefail
+    for __hu_zt_lang in bash zsh; do
+      hook::_bps_budget_left __hu_zt_left "$3" "$4" && hook::_bps_json "$__hu_zt_lang" "$__hu_zt_as" "$__hu_zt_left" || exit 1
+    done | jq -sj "if length == 2 and .[0] == .[1] and all(.. | objects; .Type != \"ExtGlob\") then .[0] else error end | $HOOK_BPS_JQ" 2>/dev/null
+  ) || return 1
+  __hu_zt_out=${__hu_zt_out%$'\r'}
+  HOOK_BPS_ZSH_AS=$__hu_zt_as
+  HOOK_BPS_ZSH_WHY=""
+  if ((HOOK_BPS_MEMO)); then
+    HOOK_BPS_MEMO_KEY+=("$__hu_zt_as")
+    HOOK_BPS_MEMO_VAL+=("$__hu_zt_out")
+  fi
+  printf -v "$1" '%s' "$__hu_zt_out"
+}
+
+hook::_bps_zsh_why() {
+  HOOK_BPS_FAIL+="; it parses as zsh, which the Bash tool may run, but the guards do not read $HOOK_BPS_ZSH_WHY there. Write that part in bash syntax"
+}
 
 HOOK_BPS_MEMO=0
 HOOK_BPS_MEMO_KEY=()
@@ -251,6 +322,10 @@ hook::_bps_shfmt_to() {
       HOOK_BPS_FAIL="shfmt or jq ended on signal $((__hu_bs_st - 128)) after $__hu_bs_ms ms, not on the ${HOOK_BPS_TIMEOUT:-5} s bound (status $__hu_bs_st)"
     else
       local -a __hu_bs_to=()
+      HOOK_BPS_ZSH_WHY=""
+      if ((__hu_bs_st == 1)) && [[ -n "$HOOK_BPS_ZSH_FOR" && "$2" == "$HOOK_BPS_ZSH_FOR" ]]; then
+        hook::_bps_zsh_to "$1" "$2" "$__hu_bs_t0" "$__hu_bs_s0" && return 0
+      fi
       if ! hook::_bps_budget_left __hu_bs_left "$__hu_bs_t0" "$__hu_bs_s0"; then
         HOOK_BPS_FAIL="shfmt rejected it but the parse used the whole ${HOOK_BPS_TIMEOUT:-5} s bound, leaving no time to read why (status $__hu_bs_st after $__hu_bs_ms ms)"
         return 1
@@ -264,6 +339,10 @@ hook::_bps_shfmt_to() {
         HOOK_BPS_FAIL="shfmt's bash re-read ran past ${HOOK_BPS_TIMEOUT:-5} s, the bound it shares with the parse (status 124)"
       elif [[ -n "$__hu_bs_out" ]]; then
         HOOK_BPS_FAIL="shfmt rejects it as bash: $__hu_bs_out"
+        if [[ -n "$HOOK_BPS_ZSH_WHY" ]]; then
+          hook::_bps_zsh_why
+          return 1
+        fi
         hook::_bps_syntax_hint "$2" "$__hu_bs_out" || {
           hook::_bps_budget_left __hu_bs_left "$__hu_bs_t0" "$__hu_bs_s0" && {
             ((${#__hu_bs_to[@]} == 0)) || __hu_bs_to=(timeout "$__hu_bs_left")
@@ -609,12 +688,26 @@ hook::bash_parse_segments_shfmt() {
     hook::_bps_give_up || return 1
   fi
   local -a __hu_bt=() __hu_ac=() __hu_rc=() __hu_wd=() __hu_wq=() __hu_rop=() __hu_rfd=() __hu_rtg=() __hu_rq=() __hu_ro=() __hu_hb=() __hu_hs=() __hu_bt_more=()
+  local __hu_bz=0 __hu_bt0=${EPOCHREALTIME:-} __hu_bs0=$SECONDS
+  [[ -n "$HOOK_BPS_ZSH_FOR" && "$__hu_bcmd" == "$HOOK_BPS_ZSH_FOR" ]] && __hu_bz=1
+  ((__hu_bz)) && [[ -n "$HOOK_BPS_ZSH_AS" ]] && __hu_bcmd=$HOOK_BPS_ZSH_AS
   hook::_bps_shfmt_to __hu_bout "$__hu_bcmd" || hook::_bps_give_up || return 1
+  ((__hu_bz)) && [[ -n "$HOOK_BPS_ZSH_AS" ]] && __hu_bcmd=$HOOK_BPS_ZSH_AS
   eval "__hu_bt=($__hu_bout)"
   hook::_c_locale hook::_bps_tree_decode || hook::_bps_give_up || return 1
   if ((__hu_bext)); then
     HOOK_BPS_FAIL="an extglob pattern, which shfmt and bash do not read the same way"
-    hook::_bps_give_up || return 1
+    HOOK_BPS_ZSH_WHY=""
+    if ((__hu_bz)) && hook::_bps_zsh_to __hu_bout "$__hu_bcmd" "$__hu_bt0" "$__hu_bs0"; then
+      __hu_bcmd=$HOOK_BPS_ZSH_AS
+      __hu_bt=() __hu_ac=() __hu_rc=() __hu_wd=() __hu_wq=() __hu_rop=() __hu_rfd=() __hu_rtg=() __hu_rq=() __hu_ro=() __hu_hb=() __hu_hs=() __hu_bt_more=()
+      __hu_sp="" __hu_bsshift=0 __hu_spins=()
+      eval "__hu_bt=($__hu_bout)"
+      hook::_c_locale hook::_bps_tree_decode || hook::_bps_give_up || return 1
+    else
+      [[ -z "$HOOK_BPS_ZSH_WHY" ]] || hook::_bps_zsh_why
+      hook::_bps_give_up || return 1
+    fi
   fi
   local __hu_s __hu_w=0 __hu_r=0 __hu_a __hu_c __hu_x __hu_hm __hu_hl
   local -a __hu_argv=()

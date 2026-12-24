@@ -159,8 +159,8 @@ async function main() {
       const ev = document.querySelector(".vf-ev"), r = ev.getBoundingClientRect(), mid = (r.left + r.right) / 2;
       return { title: document.querySelector(".vf-ev-title").textContent, intro: seen(".vf-ev-intro") ? document.querySelector(".vf-ev-intro").textContent : "",
         centered: Math.abs(mid - innerWidth / 2) < 24,
-        shown: ["banner .vf-banner", "rail .vf-rail", "rounds .vf-round", "Propose .vf-ev > .vf-btn", "Ask Claude .vf-asktop", "Follow .vf-follow", "chat .vf-fab",
-          "here count .vf-here", "people .vf-person", "tabs .vf-tabs", "Help .vf-keysbtn", "goal-line .vf-goalback"].filter(x => seen(x.split(" ").pop())).map(x => x.split(" ")[0]) };
+        shown: ["banner .vf-banner", "rail .vf-rail", "rounds .vf-round", "Propose or another button .vf-btn", "Ask Claude .vf-asktop", "Follow .vf-follow", "chat .vf-fab",
+          "here count .vf-here", "people .vf-person", "tabs .vf-tabs", "Help .vf-keysbtn", "goal-line .vf-goalback"].map(x => x.split(" .")).filter(x => seen("." + x[1])).map(x => x[0]) };
     });
     const jw = await waitView(jib);
     ok("the waiting page is one centered card: the session title and \"Why you're here\" with the host's intro", jw.title === "Offsite" && jw.intro === "Why you're here" + INTRO && jw.centered, JSON.stringify(jw));
@@ -216,7 +216,8 @@ async function main() {
     ok("after the host's edit, Pia's page holds none of Gus's earlier text", piaPid && await pia.evaluate(() => !document.body.innerText.includes("rude words")
       && !JSON.stringify(window.Core.snapshot()).includes("rude words")));
     ok("no page broke the server's CSP", (await rec.cspViolations()).length === 0);
-    ok("no page error", rec.errors.filter(m => !/Failed to load resource/.test(m)).length === 0, rec.errors.slice(0, 3).join(" | "));
+    const errs = rec.errors.filter(m => !/Failed to load resource/.test(m));
+    ok("no page error", errs.length === 0, errs.slice(0, 3).join(" | "));
     ok("no request was answered 429 (slow down)", rec.too.length === 0, rec.too.slice(0, 5).join(", "));
   } catch (e) {
     ok("the suite ran to the end", false, String(e.stack || e).split("\n").slice(0, 3).join(" "));

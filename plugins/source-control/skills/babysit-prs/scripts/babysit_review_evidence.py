@@ -35,8 +35,6 @@ LANE_SOURCE_PREFIXES = (
     "docs/review/",
     "docs/contracts/instruction-exception-register/",
     "docs/contracts/untrusted-content/",
-    "docs/conventions/instruction-exception-register/",
-    "docs/conventions/untrusted-content/",
     ".claude-lane/",
 )
 LANE_SOURCE_SEGMENT = ".claude"

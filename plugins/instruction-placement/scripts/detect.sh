@@ -50,9 +50,8 @@ Records (TSV, sorted, deterministic):
 identity rungs: path-scoped-rule, nested-agents-md, skill, linter, deletion.
 
 Facts only — this script classifies nothing and proposes nothing. --json maps
-the facts to candidates by fixed rules (docs/contracts/candidate-handoff/
-adopters/instruction-placement.md); a check it cannot run becomes a gaps[]
-entry and the envelope still exits 0.
+the facts to candidates by fixed rules (docs/contracts/candidate-handoff/README.md);
+a check it cannot run becomes a gaps[] entry and the envelope still exits 0.
 
 Exit: 0 success; 2 usage error.
 EOF

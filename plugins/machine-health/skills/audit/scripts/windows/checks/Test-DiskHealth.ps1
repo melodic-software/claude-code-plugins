@@ -47,6 +47,7 @@ $checkBody = {
     $volumes = [System.Collections.Generic.List[pscustomobject]]::new()
     $allSeverities = [System.Collections.Generic.List[string]]::new()
     $allSeverities.Add('OK')
+    $readErrors = [System.Collections.Generic.List[string]]::new()
 
     try {
         Get-Volume -ErrorAction Stop |
@@ -71,7 +72,7 @@ $checkBody = {
                     })
             }
     } catch {
-        Write-Verbose "Test-DiskHealth: Get-Volume failed. $($_.Exception.Message)"
+        $readErrors.Add("Get-Volume failed: $($_.Exception.Message)")
     }
 
     $disks = [System.Collections.Generic.List[pscustomobject]]::new()
@@ -113,10 +114,17 @@ $checkBody = {
                 })
         }
     } catch {
-        Write-Verbose "Test-DiskHealth: Get-PhysicalDisk failed. $($_.Exception.Message)"
+        $readErrors.Add("Get-PhysicalDisk failed: $($_.Exception.Message)")
     }
 
+    $readErrors | ForEach-Object { Write-Verbose "Test-DiskHealth: $_" }
+
     $overallSev = Get-WorstSeverity $allSeverities.ToArray()
+    $readOutcome = @{ RanSuccessfully = $true }
+    if ($readErrors.Count -gt 0 -and $volumes.Count -eq 0 -and $disks.Count -eq 0) {
+        $overallSev = 'UNKNOWN'
+        $readOutcome = @{ RanSuccessfully = $false; ErrorMessage = $readErrors -join '; ' }
+    }
 
     $worstVolumeUsedPct = $null
     $summary = if ($volumes.Count -gt 0) {
@@ -146,7 +154,7 @@ $checkBody = {
 
     New-HealthResult -Id $id -Category $category -Os 'windows' `
         -Severity $overallSev -Summary $summary -Detail $detail -Commands $commands `
-        -NeedsAdmin $false -RanSuccessfully $true `
+        -NeedsAdmin $false @readOutcome `
         -AdminFields $adminFields `
         -Notes $adminNote
 }

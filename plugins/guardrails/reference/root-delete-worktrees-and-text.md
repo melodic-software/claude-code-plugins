@@ -15,12 +15,15 @@ holds:
   not count. No file there is marked `assume-unchanged` or `skip-worktree`. Letter case is ignored,
   because Windows and macOS ignore it. A path with a non-ASCII character or a Windows short name
   (`NODE_M~1`) stays refused.
-- The path is not in a repository of its own inside the worktree, and HOME is not in the worktree.
+- The path holds no submodule and is not in a repository of its own inside the worktree, and HOME is
+  not in the worktree.
+- The worktree and its git folder belong to the user who runs the session. The guard turns off the
+  filter programs of the git configuration, so its check starts none of them.
 - The command holds nothing but `cd` and `rm`, and redirects only to `/dev/null` or a descriptor, so
   nothing in it can write to the folder.
 
 Everything else stays refused, and so does the delete when a git query fails or runs out of time.
-The check costs two git processes and a second parse, only for a path that was refused before. Not
+The check costs three git processes and a second parse, only for a path that was refused before. Not
 seen: a clone deeper in an ignored folder that the command deletes.
 
 `git worktree remove --force` stays refused. Run it without `--force`: git then removes a worktree

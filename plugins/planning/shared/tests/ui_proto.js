@@ -10,7 +10,7 @@ const VARIANT = `<!doctype html><html><head><style>body{margin:0;font:16px sans-
 <script>
 document.getElementById("pay").addEventListener("click", () => { document.getElementById("out").textContent = "paid"; });
 const sec = [];
-try { sec.push(parent.document.title !== undefined ? "parent-read" : "parent-read"); } catch (e) { sec.push("parent-blocked"); }
+try { void parent.document.title; sec.push("parent-read"); } catch (e) { sec.push("parent-blocked"); }
 try { localStorage.getItem("secret"); sec.push("storage-read"); } catch (e) { sec.push("storage-blocked"); }
 document.getElementById("sec").textContent = sec.join(",");
 // A hostile variant forges the pin helper's message with a script-shaped selector; the page must ignore it.

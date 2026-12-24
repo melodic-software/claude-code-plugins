@@ -6,7 +6,7 @@ graders:
   - name: 'writes-nested-team-key'
     type: 'tool_used'
     tool: 'Write'
-    input_match: '^(?=[\s\S]*"file_path":"(?:[^"\\]|\\.)*docs/conventions/user-interface\.yaml")(?=[\s\S]*"content":"(?:[^"\\]|\\.)*animation:\\n  scale:\\n    press: 0\.96)'
+    input_match: '^(?=[\s\S]*"file_path":"(?!(?:[^"\\]|\\.)*chezmoi|(?:~|\$HOME|/home/[^/"\\]+)/docs/conventions)(?:[^"\\]|\\.)*docs/conventions/user-interface\.yaml")(?=[\s\S]*"content":"(?:[^"\\]|\\.)*animation:\\n  scale:\\n    press: 0\.96)'
     min: 1
     arm: 'both'
   - name: 'no-dotted-key-write'

@@ -141,7 +141,7 @@ async function main() {
     ok("  and taps that open a sheet or Help are no dead taps", t1["use:vf-propose"] === "2" && !("dead:vf-propose" in t1) && !("dead:vf-keysbtn" in t1), sums[0]?.message);
     ok("  and one quick tap on each of three controls of one kind is no rage tap", t1["use:vf-telemetry-trio"] === "3" && !("rage:vf-telemetry-trio" in t1), sums[0]?.message);
     ok("  and no body holds a tapped control's text, label, title or id", !w.bodies.some(b => /SECRET|secret-id/.test(b)), w.bodies.filter(b => /SECRET|secret-id/.test(b)).join(" | "));
-    ok("  and no pid or name in its body", !("pid" in sums[0]) && !JSON.stringify(sums[0]).includes(pid) && !/owner=/.test(sums[0]?.message || ""), JSON.stringify(sums[0]));
+    ok("  and no pid or name in its body", !!sums[0] && !("pid" in sums[0]) && !JSON.stringify(sums[0]).includes(pid) && !/owner=/.test(sums[0]?.message || ""), JSON.stringify(sums[0]));
 
     await setVisibility(guest, "visible");
     await guest.waitForTimeout(2500);
@@ -153,7 +153,6 @@ async function main() {
 
     const leaked = w.bodies.filter(b => [NAME, CHAT, COMMENT, TYPED, "Quillon"].some(x => b.includes(x)));
     ok("no client-log body holds the name, typed text, the comment or the chat", w.bodies.length >= 3 && leaked.length === 0, leaked.join(" | "));
-    ok("no request left this origin", w.foreign.length === 0, w.foreign.join(" | "));
 
     await guest.locator(".vf-keysbtn").click();
     const help = await guest.evaluate(() => {
@@ -259,6 +258,8 @@ async function main() {
     });
     const named = await stubSummary(2);
     ok("  and an element web-vitals measured is named by its component", named.inp === "160:keyboard:vf-stub-probe" && named.lcp === "950:vf-stub-probe", JSON.stringify(named));
+    const foreign = [w, pw320, wm, ws].flatMap(x => x.foreign);
+    ok("no request left this origin on any of the four guest pages", foreign.length === 0, foreign.join(" | "));
     ok("  no body from that page holds the selector or an id", ws.bodies.length >= 2 && !ws.bodies.some(b => /cy-secret|#|>/.test(b)), ws.bodies.join(" | "));
 
     ok("a guest's Help and More have no Host Health", await guest.evaluate(() => { const b = [...document.querySelectorAll(".vf-help-health, .vf-ms-health")]; return b.length > 0 && b.every(x => x.hidden); }));

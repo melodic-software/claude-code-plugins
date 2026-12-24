@@ -24,12 +24,7 @@ const LIFECYCLE_PROTOCOL_PLUGINS = Object.freeze([
 ]);
 
 function readTrackedConfigOwners(ctx, fail) {
-  const configCascadeRegistry =
-    [
-      join(ctx.root, "docs", "contracts", "config-cascade", "README.md"),
-      join(ctx.root, "docs", "conventions", "config-cascade", "README.md"),
-    ].find((filePath) => existsSync(filePath)) ??
-    join(ctx.root, "docs", "contracts", "config-cascade", "README.md");
+  const configCascadeRegistry = join(ctx.root, "docs", "contracts", "config-cascade", "README.md");
 
   if (!existsSync(configCascadeRegistry)) {
     fail(

@@ -2142,7 +2142,7 @@ Applied from the 2026-09 prompt-audit against Claude Fable 5.1 (docs/specs/promp
 - **The statusline tee's kill switch read only one of the three scopes the contract names, so a
   managed policy was silently ignored.** `0.5.6` moved the gate onto a direct settings read but
   implemented the user settings file alone. This repository's own
-  [hook-config-delivery](../../docs/conventions/hook-config-delivery/README.md) convention, fact 5,
+  `hook-config-delivery` convention, fact 5,
   states that `pluginConfigs` is read back from **user settings, the `--settings` flag, and managed
   settings**, so an organization that set `rate_limits_enabled: false` in
   `managed-settings.json` had the tee keep writing anyway. Managed settings are the

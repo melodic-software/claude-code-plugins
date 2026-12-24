@@ -47,8 +47,8 @@ SHARED = {
     "docs/conventions/source-control.yaml",
 }
 REVIEW_SURFACE = (
-    "docs/conventions/instruction-exception-register/**",
-    "docs/conventions/untrusted-content/**",
+    "docs/contracts/instruction-exception-register/**",
+    "docs/contracts/untrusted-content/**",
     "docs/standards/**",
     "docs/review/**",
 )
@@ -125,12 +125,12 @@ class TheEffectiveFloorDidNotMove(unittest.TestCase):
         self.assertEqual(len(FLOOR.classes), 269)
         self.assertEqual(
             digest(f"{g}\t{c}" for g, c in FLOOR.classes),
-            "c7fb856fd5c66226a527dc07a5a3704296a939eda3efe635928c4309410d084d",
+            "ea5f6a233bac3e053ea8047cdc2309699830ab119d138023db09179180fa01e4",
         )
 
     def test_each_clearing_route_keeps_its_globs(self):
         pins = {
-            FLOOR.high: "3f80a3a2ebdbc019157f4c28f51c24d2f824c130a7c058803089b1fb192dff91",
+            FLOOR.high: "094126ee78171ce3cca900c7798c4f7bfb6d6c6bc5cfc878ec17736d45da364f",
             FLOOR.review: "4fd67a77cbdd82283cc224d5094a92c0a3d8cc00a13f01423e0eb81d319d3b49",
             FLOOR.author_review: "5e51b2753131e8823bccc414fb040481c3b23d24275c9ce1412144e9102db90c",
         }
@@ -248,8 +248,8 @@ class ReviewSurfaceRowsNeverTakeTheLift(unittest.TestCase):
         for glob, sample in zip(
             LIFT_EXEMPT_ROWS,
             (
-                "docs/conventions/instruction-exception-register/README.md",
-                "docs/conventions/untrusted-content/README.md",
+                "docs/contracts/instruction-exception-register/README.md",
+                "docs/contracts/untrusted-content/README.md",
                 "docs/standards/REVIEW.md",
                 "docs/review/README.md",
                 *PROMPT_TEXT,

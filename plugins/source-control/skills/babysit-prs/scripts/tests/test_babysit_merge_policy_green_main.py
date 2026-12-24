@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import unittest
+from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import Any, ClassVar
 from unittest import mock
@@ -46,7 +47,7 @@ from babysit_merge_policy_fixtures import (
 class RecordsFake:
     ALIAS = re.compile(r"i(\d+):issue\(number:(\d+)\)")
 
-    def __init__(self, records: dict[int, dict[str, Any]]) -> None:
+    def __init__(self, records: Mapping[int, dict[str, Any] | None]) -> None:
         self.records = records
         self.dropped: set[int] = set()
         self.failing: set[int] = set()
@@ -141,14 +142,15 @@ class ReadDemotionBatched(unittest.TestCase):
                 records = {n: demotion_record(n) for n in range(1, 31)}
                 for n, issue in overrides.items():
                     records[n] |= issue
+                answers: dict[int, dict[str, Any] | None] = {**records}
                 if name.startswith("a missing issue"):
-                    records[30] = None  # type: ignore[assignment]
+                    answers[30] = None
                 if name.startswith("a hold before"):
-                    records[22] = None  # type: ignore[assignment]
-                batched_fake = RecordsFake(records)
+                    answers[22] = None
+                batched_fake = RecordsFake(answers)
                 batched_fake.failing, batched_fake.dropped = failing, dropped
                 batched = self.read(batched_fake)
-                expected = self.read(RecordsFake(records), per_issue=True)
+                expected = self.read(RecordsFake(answers), per_issue=True)
                 self.assertEqual(batched, expected)
                 singles = batched_fake.queries.count("PolicyDemotionRecord")
                 if failing:
@@ -163,8 +165,7 @@ class ReadDemotionBatched(unittest.TestCase):
             self.read(RecordsFake(records)).reason, "#12 edit-history-incomplete"
         )
         records = {n: demotion_record(n) for n in range(1, 31)}
-        records[30] = None  # type: ignore[assignment]
-        reason = self.read(RecordsFake(records)).reason
+        reason = self.read(RecordsFake({**records, 30: None})).reason
         self.assertEqual(reason, "demotion-unreadable: issue #30 returned nothing")
 
     OPEN: ClassVar[dict[str, Any]] = {"state": "OPEN", "timelineItems": {"nodes": []}}
@@ -235,9 +236,8 @@ class ReadDemotionBatched(unittest.TestCase):
     def test_a_read_failure_after_a_hold_keeps_the_hold_with_no_clear(self) -> None:
         records = {n: demotion_record(n) for n in range(1, 31)}
         records[5] |= self.OPEN
-        records[22] = None  # type: ignore[assignment]
         self.assertEqual(
-            self.read(RecordsFake(records)),
+            self.read(RecordsFake({**records, 22: None})),
             policy.Demotion(True, "#5 open", (1, 2, 3, 4, 5)),
         )
 

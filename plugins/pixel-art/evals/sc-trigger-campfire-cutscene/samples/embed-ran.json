@@ -35,6 +35,30 @@
         }
       ],
       "why": "observed: run on a new line after a variable assignment, with a flag"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /plugin/scripts/embed.py out/campfire/template.html \\\n  out/campfire/campfire.html",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "a line continuation between the two arguments"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "/plugin/scripts/embed.py \\\n  \"out/campfire/template.html\" \\\n  \"out/campfire/campfire.html\"",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "direct run, one quoted argument per continued line"
     }
   ],
   "fail": [
@@ -97,6 +121,18 @@
         }
       ],
       "why": "one positional argument; embed.py needs a template and an output"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /plugin/scripts/embed.py out/campfire/template.html \\\n  && ls out/campfire",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "one argument, then a continued line that starts another command"
     }
   ]
 }

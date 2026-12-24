@@ -51,6 +51,7 @@ collect_add() {
 }
 
 HOOK_BPS_FAIL_OPEN=1
+hook::bps_user_shell_runs "$COMMAND"
 hook::bash_parse_segments "$COMMAND" collect_add
 HOOK_BPS_FAIL_OPEN=0
 
