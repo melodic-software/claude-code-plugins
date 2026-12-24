@@ -175,6 +175,8 @@ EOF
   else
     fail "lefthook end-to-end failed (exit $e2e_rc): $(cat "$tmp/e2e.out")"
   fi
+elif [[ "${GUARDRAILS_REQUIRE_LEFTHOOK:-}" == 1 ]]; then
+  fail "scripts/lefthook-config.test.sh: lefthook is not on PATH, so the end-to-end cases cannot run. Fix: give this suite the lefthook toolchain in scripts/lib/suite-toolchains.sh, or install lefthook if you run it yourself. Not a fix: unsetting GUARDRAILS_REQUIRE_LEFTHOOK"
 else
   ok "SKIP lefthook end-to-end cases (lefthook not installed)"
 fi
