@@ -3,20 +3,26 @@
 The doctrine this skill enforces, with what each source contributes. Read the whole passage before
 citing any of them: a fragment is easy to misread, and a quoted rule is not a scoped rule.
 
+- Lauren Tan, pstack (MIT):
+  [Comment Sicko](https://github.com/cursor/plugins/blob/main/pstack/agents/comment-sicko.md) and
+  [no-comments](https://github.com/cursor/plugins/blob/main/pstack/skills/no-comments/SKILL.md), the
+  rule of the default posture, `necessary`: only what is outside the codebase stays, a surprise in
+  our own code is reshaped, and doubt deletes. The sources below serve the moves, the proofs and the
+  opt-in `explanatory` posture.
 - [Fowler, Comments smell, Refactoring 2nd ed. excerpt](https://www.informit.com/articles/article.aspx?p=2952392&seqNum=24),
   "refactor the code so that any comment becomes superfluous".
 - [Fowler, refactoring catalog](https://refactoring.com/catalog/), the named dissolving moves.
-- [Ousterhout ⇄ Martin debate](https://github.com/johnousterhout/aposd-vs-clean-code), the
-  jointly-signed floor ("implementation code only needs comments when the code is nonobvious") and
-  the class-C boundary. Martin's "comments are always failures" is his alone and is not built on.
+- [Ousterhout, A Philosophy of Software Design vs Clean Code](https://github.com/johnousterhout/aposd-vs-clean-code),
+  the class-C boundary under `explanatory`: implementation code only needs comments when the code is
+  nonobvious.
 - [Google eng-practices, comments explain *why*, not *what*](https://google.github.io/eng-practices/review/reviewer/looking-for.html).
 - [Anthropic prompting best practices, Overeagerness](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices#overeagerness).
   We read its comment line together with the
   anti-overengineering lines beside it: it authorizes the *removal* half of this skill and
   constrains the *refactoring* half. It is not blanket authority for either.
 - [Ousterhout, A Philosophy of Software Design §12.6](https://web.stanford.edu/~ouster/cgi-bin/aposd2ndEdExtract.pdf),
-  the author-published rebuttal to "comments are always failures", and the 10-100x
-  missing-versus-incorrect cost asymmetry behind this skill's conservative tie-break.
+  the 10-100x missing-versus-incorrect cost asymmetry behind the conservative tie-break of
+  `explanatory`.
 - [Kernighan & Pike, The Practice of Programming §1.6](https://archive.org/details/practiceofprogra0000kern),
   "Don't comment bad code, rewrite it", and the counterweight that comments legitimately "collect
   into one place information that is spread through the source".

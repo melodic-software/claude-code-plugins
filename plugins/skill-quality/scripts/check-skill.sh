@@ -432,14 +432,10 @@ vc_body_never_mutate() {
 
 check_25() {
   local VC_BODY VC_LEAF VC_LEAD VC_LEAD_LC VC_ALL_LC VC_HIT
-  VC_BODY="$(awk '
+  VC_BODY="$(awk "$SKILL_FENCE_AWK"'
     NR == 1 && /^---[ \t]*$/ { fm = 1; next }
     fm { if (/^---[ \t]*$/) fm = 0; next }
-    /^[[:space:]]*(```|~~~)/ {
-      m = ($0 ~ /```/) ? "b" : "t"
-      if (!fence) { fence = 1; ch = m } else if (m == ch) fence = 0
-      next
-    }
+    fence_line() { next }
     fence { next }
     { print }
   ' "$SKILL_MD")"
@@ -555,19 +551,17 @@ DMI_BOOL="$(skill_frontmatter::bool "$DMI_TRIMMED")"
 
 JOINER_LEN=0
 CUR_TRIG="$(listing_triggers "$CUR_DESC" "$CUR_WTU")"
-DESC_LEN=${#CUR_DESC}
-WTU_LEN=${#CUR_WTU}
+DESC_CP_LEN="$(skill_frontmatter::codepoint_len "$CUR_DESC")"
+WTU_LEN="$(skill_frontmatter::codepoint_len "$CUR_WTU")"
 ((WTU_LEN > 0)) && JOINER_LEN=3
-COMBINED_LEN=$((DESC_LEN + JOINER_LEN + WTU_LEN))
+COMBINED_LEN=$((DESC_CP_LEN + JOINER_LEN + WTU_LEN))
 if ((COMBINED_LEN > DESC_CHAR_CAP)); then
   err "description+when_to_use is $COMBINED_LEN chars (cap $DESC_CHAR_CAP — overflow truncates the listing)"
 elif ((WTU_LEN > 0)); then
-  note "description+when_to_use $COMBINED_LEN/$DESC_CHAR_CAP chars (desc $DESC_LEN + joiner $JOINER_LEN + when_to_use $WTU_LEN)"
+  note "description+when_to_use $COMBINED_LEN/$DESC_CHAR_CAP chars (desc $DESC_CP_LEN + joiner $JOINER_LEN + when_to_use $WTU_LEN)"
 else
-  note "description length $DESC_LEN/$DESC_CHAR_CAP chars"
+  note "description length $DESC_CP_LEN/$DESC_CHAR_CAP chars"
 fi
-
-DESC_CP_LEN="$(skill_frontmatter::codepoint_len "$CUR_DESC")"
 
 DESC_FIELD_BASELINED=0
 if [[ -n "$DESC_FIELD_BASELINE" ]]; then
@@ -985,7 +979,7 @@ for spoke_dir in context reference references templates lanes actions; do
     warn "orphan spoke: $spoke_dir/ exists but SKILL.md never references it (progressive-disclosure routing gap)"
 done
 
-if [[ -n "$FRONTMATTER" ]] && ! grep -q 'category:' < <(grep -A8 '^metadata:' <<<"$FRONTMATTER"); then
+if [[ -n "$FRONTMATTER" ]] && ! skill_frontmatter::has_metadata_field category <<<"$FRONTMATTER"; then
   note "no metadata.category in frontmatter (optional — category not machine-readable)"
 fi
 
@@ -1438,16 +1432,12 @@ if skill_frontmatter::has_metadata_field summary <<<"$FRONTMATTER"; then
 fi
 
 CC_SIGNAL='done|complete|verified|verify|confirm|assert|exit|pass|green|criteria|criterion|until|settle|expect|observable|observed|succeed|fail'
-CC_BLOCKS="$(awk -v sigre="$CC_SIGNAL" '
+CC_BLOCKS="$(awk -v sigre="$CC_SIGNAL" "$SKILL_FENCE_AWK"'
   function close_block() {
     if (steps >= 3 && !sig) bad = bad (bad ? "," : "") start "-" last
     steps = 0; sig = 0; had_blank = 0
   }
-  /^[[:space:]]*(```|~~~)/ {
-    m = ($0 ~ /^[[:space:]]*```/) ? "b" : "t"
-    if (!fence) { fence = 1; fence_ch = m } else if (m == fence_ch) fence = 0
-    next
-  }
+  fence_line() { next }
   fence { next }
   {
     lower = tolower($0)
@@ -1663,7 +1653,7 @@ else
   ((META_UNKNOWN == 0)) && note "every metadata key is in the registry"
 fi
 
-HIST_HITS="$(awk '
+HIST_HITS="$(awk "$SKILL_FENCE_AWK"'
   function cited(num, lower) {
     return lower ~ ("[a-z0-9_.-]+/[a-z0-9_.-]+#" num "([^0-9]|$)") ||
       lower ~ ("/(issues|pull)/" num "([^0-9]|$)")
@@ -1696,7 +1686,7 @@ HIST_HITS="$(awk '
   }
   NR == 1 && /^---[[:space:]]*$/ { infm = 1; next }
   infm { if (/^---[[:space:]]*$/) infm = 0; next }
-  /^[[:space:]]*(```|~~~)/ { flush(); fence = !fence; next }
+  fence_line() { flush(); next }
   fence { next }
   /^[[:space:]]*$/ { flush(); next }
   { n++; txt[n] = $0; num[n] = NR; blk = blk " " $0 }

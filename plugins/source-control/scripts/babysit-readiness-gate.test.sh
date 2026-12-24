@@ -33,12 +33,6 @@ assert_contains "--help documents the env-var override" "$help_out" "FETCH_COMME
 assert_contains "--help documents --repo" "$help_out" "--repo <owner/repo>"
 assert_contains "--help documents the counter field" "$help_out" "counter=bash: the Python counter did not run"
 
-bash "$GATE" 123 --bogus >/dev/null 2>&1
-assert_exit "unknown flag exit 3" 3 "$?"
-
-bash "$GATE" >/dev/null 2>&1
-assert_exit "no args exit 3" 3 "$?"
-
 bash "$GATE" 123 --repo bad --comments-json /dev/null >/dev/null 2>&1
 assert_exit "bad --repo exit 3" 3 "$?"
 
@@ -150,9 +144,6 @@ F=$(mkjson selfclass '[
 r=$(run_gate "$F")
 assert_contains "self-classification not a finding -> findings=1" "$r" "findings=1"
 assert_contains "self-classification -> READINESS_OK" "$r" "READINESS_OK"
-
-bash "$GATE" 123 --comments-json >/dev/null 2>&1
-assert_exit "--comments-json missing arg exit 3" 3 "$?"
 
 GATE_BODY=$(cat "$GATE")
 if [[ "$GATE_BODY" == *"NB='[^A-Za-z0-9_]'"* ]]; then
@@ -522,22 +513,22 @@ case "$*" in
 esac
 STUB
 chmod +x "$NOREPO_BIN/gh"
-fetch_rc=$(
-  PATH="$NOREPO_BIN:$PATH" bash "$GATE" 123 >/dev/null 2>&1
-  echo $?
-)
-assert_exit "live-fetch-failure exit 4" 4 "$fetch_rc"
-fetch_err=$(PATH="$NOREPO_BIN:$PATH" bash "$GATE" 123 2>&1 1>/dev/null)
-assert_contains "live-fetch-failure names the env-var override" "$fetch_err" "FETCH_COMMENTS_OWNER"
+fetch_out=$(PATH="$NOREPO_BIN:$PATH" bash "$GATE" 123 2>"$TEST_TMPDIR/fetch.err")
+assert_exit "live-fetch-failure exit 4" 4 "$?"
+assert_contains "live-fetch-failure names the env-var override" "$(<"$TEST_TMPDIR/fetch.err")" "FETCH_COMMENTS_OWNER"
+assert_contains "live-fetch-failure stdout carries UNPROVEN" "$fetch_out" \
+  "READINESS_UNPROVEN reason=fetch-failed pr=123"
 
 verdict_lines() { printf '%s\n' "$1" | grep -c '^READINESS_' || true; }
 
 unp_out=$(bash "$GATE" 123 --bogus 2>/dev/null)
+assert_exit "unknown flag exit 3" 3 "$?"
 assert_contains "unknown-flag stdout carries UNPROVEN" "$unp_out" \
   "READINESS_UNPROVEN reason=bad-args pr=123"
 assert_eq "unknown-flag emits exactly one verdict line" 1 "$(verdict_lines "$unp_out")"
 
 unp_out=$(bash "$GATE" 2>/dev/null)
+assert_exit "no args exit 3" 3 "$?"
 assert_contains "no-args stdout carries UNPROVEN with pr=unknown" "$unp_out" \
   "READINESS_UNPROVEN reason=bad-args pr=unknown"
 
@@ -546,6 +537,7 @@ assert_contains "missing-fixture stdout carries UNPROVEN" "$unp_out" \
   "READINESS_UNPROVEN reason=bad-args pr=456"
 
 unp_out=$(bash "$GATE" 123 --comments-json 2>/dev/null)
+assert_exit "--comments-json missing arg exit 3" 3 "$?"
 assert_contains "flag-without-value stdout carries UNPROVEN" "$unp_out" \
   "READINESS_UNPROVEN reason=bad-args"
 
@@ -592,15 +584,11 @@ CKU="$TEST_TMPDIR/unreadable-checklist.md"
 printf -- '- [x] done\n' >"$CKU"
 unp_out=$(PATH="$BADGREP_BIN:$PATH" bash "$GATE" 790 --comments-json "$F" --self 'me[bot]' \
   --checklist "$CKU" 2>/dev/null)
+unp_rc=$?
 assert_contains "unreadable-checklist stdout carries UNPROVEN" "$unp_out" \
   "READINESS_UNPROVEN reason=checklist-unreadable pr=790"
 assert_contains "unreadable-checklist never claims readiness" "$unp_out" "READINESS_UNPROVEN"
 assert_eq "unreadable-checklist emits exactly one verdict line" 1 "$(verdict_lines "$unp_out")"
-unp_rc=$(
-  PATH="$BADGREP_BIN:$PATH" bash "$GATE" 790 --comments-json "$F" --self 'me[bot]' \
-    --checklist "$CKU" >/dev/null 2>&1
-  echo $?
-)
 assert_exit "unreadable-checklist exit 4" 4 "$unp_rc"
 ok_out=$(PATH="$BADGREP_BIN:$PATH" bash "$GATE" 791 --comments-json "$F" --self 'me[bot]' \
   --checklist "$CK2" 2>/dev/null)
@@ -612,16 +600,9 @@ bare_exits=$(grep -cE '^[[:space:]]*exit [34]$' "$GATE" || true)
 assert_eq "no bare exit 3/4 survives (every failure path emits a verdict)" 0 \
   "${bare_exits//[^0-9]/}"
 
-unp_out=$(PATH="$NOREPO_BIN:$PATH" bash "$GATE" 123 2>/dev/null)
-assert_contains "live-fetch-failure stdout carries UNPROVEN" "$unp_out" \
-  "READINESS_UNPROVEN reason=fetch-failed pr=123"
-
 printf 'not-json' >"$TEST_TMPDIR/malformed.json"
 bad_out=$(bash "$GATE" 321 --comments-json "$TEST_TMPDIR/malformed.json" --self 'me[bot]' 2>/dev/null)
-bad_rc=$(
-  bash "$GATE" 321 --comments-json "$TEST_TMPDIR/malformed.json" --self 'me[bot]' >/dev/null 2>&1
-  echo $?
-)
+bad_rc=$?
 assert_contains "malformed snapshot carries UNPROVEN" "$bad_out" \
   "READINESS_UNPROVEN reason=comments-unreadable pr=321"
 assert_not_contains "malformed snapshot never claims READINESS_OK" "$bad_out" "READINESS_OK"
@@ -641,10 +622,7 @@ for element in '[null]' '[{}]' '[{"author":"x"}]' '[{"body":"[P1] real"}]' \
   '[{"author":"x","body":"ok"},null]'; do
   printf '%s' "$element" >"$TEST_TMPDIR/element.json"
   element_out=$(bash "$GATE" 323 --comments-json "$TEST_TMPDIR/element.json" --self 'me[bot]' 2>/dev/null)
-  element_rc=$(
-    bash "$GATE" 323 --comments-json "$TEST_TMPDIR/element.json" --self 'me[bot]' >/dev/null 2>&1
-    echo $?
-  )
+  element_rc=$?
   assert_contains "malformed element ($element) carries UNPROVEN" "$element_out" \
     "READINESS_UNPROVEN reason=comments-unreadable"
   assert_not_contains "malformed element ($element) never claims READINESS_OK" \
@@ -676,10 +654,7 @@ chmod +x "$BADCAT_BIN/cat"
 CKT="$TEST_TMPDIR/truncated-read.json"
 printf '%s' '[{"author":"claude[bot]","body":"[P1] real"}]' >"$CKT"
 truncated_out=$(PATH="$BADCAT_BIN:$PATH" bash "$GATE" 327 --comments-json "$CKT" --self 'me[bot]' 2>/dev/null)
-truncated_rc=$(
-  PATH="$BADCAT_BIN:$PATH" bash "$GATE" 327 --comments-json "$CKT" --self 'me[bot]' >/dev/null 2>&1
-  echo $?
-)
+truncated_rc=$?
 assert_contains "failed snapshot read carries UNPROVEN" "$truncated_out" \
   "READINESS_UNPROVEN reason=comments-unreadable"
 assert_not_contains "failed snapshot read never claims READINESS_OK" "$truncated_out" \
@@ -721,10 +696,7 @@ STUB
 chmod +x "$NOAUTH_BIN/gh"
 F=$(mkjson unp-identity '[{author:"human", body:"LGTM"}]')
 ident_out=$(PATH="$NOAUTH_BIN:$PATH" bash "$GATE" 654 --comments-json "$F" 2>/dev/null)
-ident_rc=$(
-  PATH="$NOAUTH_BIN:$PATH" bash "$GATE" 654 --comments-json "$F" >/dev/null 2>&1
-  echo $?
-)
+ident_rc=$?
 assert_contains "identity-lookup failure carries its own reason" "$ident_out" \
   "READINESS_UNPROVEN reason=identity-unresolved pr=654"
 assert_not_contains "identity-lookup failure is not reported as bad-args" "$ident_out" \

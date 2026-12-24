@@ -53,8 +53,8 @@ Exit: 0 judged; 2 usage; 3 pygments is not importable; 4 grep -E rejected an all
 """
 
 MESSAGE = (
-    "comment outside the {} posture: delete it, move the reason into the code or the commit "
-    "message, or link the outside constraint; /code-tidying:remove-comments fixes it"
+    "comment outside the {} posture: delete it and hold its rule in a name, a type or a test, "
+    "or cite the outside source that forces this code; /code-tidying:remove-comments fixes it"
 )
 
 DIRECTIVE = re.compile(

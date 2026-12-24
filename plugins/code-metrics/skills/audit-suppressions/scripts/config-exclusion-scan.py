@@ -738,8 +738,13 @@ def _git_discover_configs(
     return sorted(paths), symlinks
 
 
+def _git_executable() -> str | None:
+    os.environ["NODEFAULTCURRENTDIRECTORYINEXEPATH"] = "1"
+    return shutil.which("git")
+
+
 def _discover_config_files(root: Path) -> tuple[list[str], set[str]]:
-    git_bin = shutil.which("git")
+    git_bin = _git_executable()
     if git_bin:
         git_found = _git_discover_configs(git_bin, root)
         if git_found is not None:
@@ -840,7 +845,7 @@ def scan_repo_configs(
 
 
 def resolve_repo_identity(root: Path) -> str:
-    git_bin = shutil.which("git")
+    git_bin = _git_executable()
     raw = _run_git(git_bin, root, ["remote", "get-url", "origin"]) if git_bin else None
     if raw is not None:
         match = re.search(

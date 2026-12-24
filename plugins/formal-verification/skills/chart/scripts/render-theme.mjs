@@ -20,6 +20,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 const { OptionsError, managedSettingsFiles, readOperatorOptions, resolveInstall } = await import(_pluginUrl("lib/plugin-options.mjs").href);
 const { findRoot, resolveBranding } = await import(_pluginUrl("lib/view-settings.mjs").href);
+const { isMain } = await import(_pluginUrl("scripts/settings.mjs").href);
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TOKENS_PATH = _pluginPath("reference/html-tokens.css");
@@ -118,6 +119,6 @@ export function main(argv) {
   return 0;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   process.exitCode = main(process.argv.slice(2));
 }
