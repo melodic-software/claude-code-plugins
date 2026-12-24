@@ -1,19 +1,3 @@
-#!/usr/bin/env bash
-# shellcheck shell=bash
-
-# shellcheck disable=SC2016 # an awk program: $0 belongs to awk, not the shell.
-# shellcheck disable=SC2034 # read by the manifest readers that source this file.
-_manifest_awk_common='
-BEGIN { sq = "\047"; dq = "\"" }
-function trim(s) { sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
-function tidy(d) { gsub(/\t/, " ", d); return d }
-function unread(d) { printf "unread\t%s\n", tidy(d) }
-'
-
-# The program that loads this defines elem(mode, value, item) and finish().
-# shellcheck disable=SC2016 # an awk program: $0 belongs to awk, not the shell.
-# shellcheck disable=SC2034 # read by the manifest readers that source this file.
-_toml_awk_common="$_manifest_awk_common"'
 function count(s, d) { return gsub(d, "", s) }
 function cut_comment(s,    i, c, q, n) {
   q = ""; n = length(s)
@@ -77,9 +61,3 @@ function elems(text, mode,    i, c, q, n, start, item) {
   }
   if (s == "") next
 }
-'
-
-if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
-  printf 'toml-awk.sh is sourced by the manifest readers; it is not a command.\n' >&2
-  exit 2
-fi

@@ -3,10 +3,9 @@ set -uo pipefail
 
 FILE_CAP=5
 
-_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/architecture/lib/github-remote.sh
-source "${_sd%/*/*/*}/lib/github-remote.sh"
-unset _sd
+source "${SCRIPT_DIR%/*/*/*}/lib/github-remote.sh"
 
 usage() {
   cat <<'EOF'
@@ -266,34 +265,5 @@ grep_tracked() {
     done < <(grep_tracked "(^|[^A-Za-z0-9_./-])${owner}/[A-Za-z0-9_.-]+")
   fi
 } | LC_ALL=C sort | awk -F'\t' \
-  -v from="$name" -v owner="$owner" -v cap="$FILE_CAP" '
-  function esc(s) {
-    gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s)
-    return s
-  }
-  function flush(  i, rel, out) {
-    if (key == "") return
-    rel = (owner != "" && curowner == owner) ? "internal" : "external"
-    out = "{\"from\":\"" esc(from) "\",\"to\":\"" esc(curto) "\","
-    out = out "\"type\":\"" esc(curtype) "\",\"relation\":\"" rel "\","
-    out = out "\"count\":" count ",\"files\":["
-    for (i = 1; i <= nfiles && i <= cap; i++) {
-      if (i > 1) out = out ","
-      out = out "\"" esc(files[i]) "\""
-    }
-    out = out "]}"
-    print out
-  }
-  {
-    k = $2 SUBSEP $1
-    if (k != key) {
-      flush()
-      key = k; curtype = $1; curto = $2
-      split(curto, parts, "/"); curowner = parts[1]
-      count = 0; nfiles = 0; delete files; delete seen
-    }
-    count++
-    if (!($3 in seen)) { seen[$3] = 1; files[++nfiles] = $3 }
-  }
-  END { flush() }
-'
+  -v from="$name" -v owner="$owner" -v cap="$FILE_CAP" \
+  -f "$SCRIPT_DIR/group-reference-edges.awk"
