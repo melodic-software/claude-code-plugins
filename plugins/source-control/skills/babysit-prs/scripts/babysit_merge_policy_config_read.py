@@ -62,11 +62,11 @@ def _or(names: Collection[str]) -> str:
     return f"{', '.join(others)} or {last}" if others else last
 
 
+_THEN_UPDATE = ", then update the pull request from that branch"
+
+
 def _fix_note(found: str, fix: str, path: str, not_a_fix: str) -> str:
-    return (
-        f"{found}. To fix it, {fix} in {path} on the default branch, then update "
-        f"the pull request from that branch. Not a fix: {not_a_fix}."
-    )
+    return repo_config.fix_text(found, fix, not_a_fix, path, _THEN_UPDATE)
 
 
 def _unread_note(key: str, path: str, error: str) -> str:
@@ -78,14 +78,14 @@ def _unread_note(key: str, path: str, error: str) -> str:
 
 def _team_loop_merge(text: str) -> tuple[str | None, str | None]:
     key, path = _types.LOOP_MERGE_KEY, repo_config.YAML_CONFIG_PATH
-    values = _yaml._concern_values(text, [(key, False)])
+    read = [(key, False)]
+    values = _yaml._concern_values(text, read)
     if values is None:
-        return None, _fix_note(
-            f"{path} is not in the YAML subset the merge gate reads, so {key} is off",
-            "write each key once, in block style, with values on one line and no "
-            "{...}, anchor, tag, tab indentation or `---`,",
-            path,
+        return None, repo_config.subset_text(
+            _yaml.yaml_refusal(text, read),
+            f", so {key} is off",
             f"removing {key}",
+            _THEN_UPDATE,
         )
     found = values[key]
     if found and found[0] in _types.LOOP_MERGE_RUNG:

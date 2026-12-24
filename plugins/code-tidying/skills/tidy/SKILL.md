@@ -27,7 +27,7 @@ Unless this section says otherwise, treat a failure (not a repository, git unava
 ## Pre-computed context
 
 Open chore/tidy-* PRs: !`${CLAUDE_SKILL_DIR}/scripts/open-pr-count.sh 2>/dev/null | grep -E '^(Open tidy|Throttle)' || echo unknown`
-Comment settings (team then personal layer, one line per key): !`${CLAUDE_SKILL_DIR}/scripts/comment-settings.sh 2>/dev/null | grep -E '^comment_(posture|keep_list)' || echo "(settings unavailable)"`
+Comment settings (team then personal layer, one line per key): !`${CLAUDE_SKILL_DIR}/scripts/comment-settings.sh 2>&1 | grep -E '^comment(_posture|_keep_list|-settings:)' || echo "(settings unavailable)"`
 
 ## Variables
 

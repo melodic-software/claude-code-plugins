@@ -60,24 +60,24 @@ def _standards_keys(text: str | None) -> tuple[str | None, str]:
     if text is None:
         return None, ""
     keys = (_types.STANDARDS_SOURCE_KEY, _types.STANDARDS_REPO_KEY)
-    values = _yaml._concern_values(text, [(k, False) for k in keys])
+    read = [(k, False) for k in keys]
+    values = _yaml._concern_values(text, read)
     if values is None:
         raise _types.PolicyReadError(
-            f"{repo_config.YAML_CONFIG_PATH}: the shared YAML reader rejects it"
+            repo_config.subset_text(_yaml.yaml_refusal(text, read))
         )
     for key in keys:
         if not values[key] and (
             repo_config.yaml_writes(text, key)
             or (key in text and _yaml._records_below(text, key))
         ):
-            raise _types.PolicyReadError(
-                f"{repo_config.YAML_CONFIG_PATH}: {key} is not a scalar value"
-            )
+            raise _types.PolicyReadError(repo_config.scalar_text(key))
     found = values[_types.STANDARDS_SOURCE_KEY]
     if found and found[0] not in _types.STANDARDS_SOURCES:
         raise _types.PolicyReadError(
-            f"{repo_config.YAML_CONFIG_PATH}: {_types.STANDARDS_SOURCE_KEY} "
-            f"{found[0]!r} is not one of {_types.STANDARDS_SOURCES}"
+            repo_config.choice_text(
+                _types.STANDARDS_SOURCE_KEY, found[0], _types.STANDARDS_SOURCES
+            )
         )
     return (found[0] if found else None), (values[_types.STANDARDS_REPO_KEY] or [""])[0]
 

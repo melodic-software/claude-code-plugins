@@ -332,7 +332,7 @@ def _language_kind(path: str, first_line: str) -> str:
     ext = "." + name.rsplit(".", 1)[1].lower() if "." in name else ""
     if ext in _EXT_KIND:
         return _EXT_KIND[ext]
-    if not ext and first_line.startswith("#!"):
+    if not ext:
         census = census_module()
         if census is not None:
             sb = census.shebang_lexer(first_line)
