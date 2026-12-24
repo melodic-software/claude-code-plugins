@@ -45,7 +45,7 @@ while (($#)); do
     --carriers-of)
       (($# >= 2)) || usage
       if [[ -z "$manifest" ]] && ! manifest="$(bash "$SCRIPT_DIR/assemble-plugins.sh" --root "$PWD" --print-manifest)"; then
-        echo "$self: could not read scripts/plugin-bundles.txt." >&2
+        echo "$self: could not read plugin bundle manifests." >&2
         exit 2
       fi
       carriers="$(awk -F'\t' -v src="$2" '
@@ -53,7 +53,7 @@ while (($#)); do
       $1 == "copy" && cur == src { sub(/^plugins\//, "", $2); sub(/\/.*/, "", $2); print $2 }
     ' <<<"$manifest")"
       if [[ -z "$carriers" ]]; then
-        echo "$self: '$2' is not a canonical in scripts/plugin-bundles.txt." >&2
+        echo "$self: '$2' is not a canonical in the plugin bundle manifests." >&2
         exit 2
       fi
       mapfile -t -O "${#names[@]}" names <<<"$carriers"

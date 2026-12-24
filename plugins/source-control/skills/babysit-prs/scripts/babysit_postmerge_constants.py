@@ -63,6 +63,7 @@ SELECTOR_PATHS = (
     "scripts/run-plugin-tests",
     "scripts/assemble-plugins.sh",
     "scripts/plugin-bundles/",
+    "scripts/plugin-bundles.d/",
     "scripts/plugin-bundles.txt",
     "scripts/plugin-bundle-parts.txt",
     "scripts/sync-shared-copies.sh",

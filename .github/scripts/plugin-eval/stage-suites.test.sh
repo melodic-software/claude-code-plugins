@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/plugin-eval/stage-suites.sh .github/scripts/plugin-eval/overlay-bundles.sh .github/scripts/plugin-eval/emit-probes.sh .github/scripts/plugin-eval/stage-pass.sh plugins/skill-quality/scripts/measure-invocation.sh plugins/skill-quality/scripts/skill-frontmatter.sh .github/scripts/plugin-eval/copy-plugin.sh .github/workflows/pr-run-plugin-evals-leg.yml plugins/evals/skills/plugin-eval/scripts/calibrate-judge.py plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/suite/capital-city/graders/*.md plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/suite/capital-city/samples/*.json plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/suite/capital-city/prompt.md scripts/assemble-plugins.sh scripts/plugin-bundles/package.json scripts/plugin-bundles/cli.ts scripts/plugin-bundles/adapters.ts scripts/plugin-bundles/assembler.ts scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/ports.ts
+# test-scope: .github/scripts/plugin-eval/stage-suites.sh .github/scripts/plugin-eval/overlay-bundles.sh .github/scripts/plugin-eval/emit-probes.sh .github/scripts/plugin-eval/stage-pass.sh plugins/skill-quality/scripts/measure-invocation.sh plugins/skill-quality/scripts/skill-frontmatter.sh .github/scripts/plugin-eval/copy-plugin.sh .github/workflows/pr-run-plugin-evals-leg.yml plugins/evals/skills/plugin-eval/scripts/calibrate-judge.py plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/suite/capital-city/graders/*.md plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/suite/capital-city/samples/*.json plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/suite/capital-city/prompt.md scripts/assemble-plugins.sh scripts/plugin-bundles/package.json scripts/plugin-bundles/cli.ts scripts/plugin-bundles/adapters.ts scripts/plugin-bundles/assembler.ts scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/manifest-files.ts scripts/plugin-bundles/ports.ts scripts/plugin-bundles.d/*.txt
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
@@ -336,16 +336,18 @@ fi
 
 TRUST="$TMP_ROOT/trust-head"
 TCOPIES="$TMP_ROOT/trust-copies"
-mkdir -p "$TRUST/.base/lib" "$TRUST/.base/scripts" "$TRUST/.base/.github/scripts/plugin-eval" "$TRUST/.base/plugins/evals/skills/validate" \
-  "$TRUST/.head/plugins/demo/.claude-plugin" "$TRUST/.head/plugins/demo/evals/trust-case/graders" "$TRUST/.head/lib" "$TRUST/.head/scripts"
+mkdir -p "$TRUST/.base/lib" "$TRUST/.base/scripts/plugin-bundles.d" "$TRUST/.base/.github/scripts/plugin-eval" "$TRUST/.base/plugins/evals/skills/validate" \
+  "$TRUST/.head/plugins/demo/.claude-plugin" "$TRUST/.head/plugins/demo/evals/trust-case/graders" "$TRUST/.head/lib" "$TRUST/.head/scripts/plugin-bundles.d"
 ln -s "$ROOT/.github/scripts/plugin-eval/"* "$TRUST/.base/.github/scripts/plugin-eval/"
 ln -s "$ROOT/plugins/evals/skills/validate/scripts" "$TRUST/.base/plugins/evals/skills/validate/scripts"
 printf -- '---\ntype: regex\npattern: trusted-base\n---\n' >"$TRUST/.base/lib/shared-grader.md"
 printf '#!/usr/bin/env bash\necho trusted-base-helper\n' >"$TRUST/.base/lib/helper.sh"
-printf 'lib/shared-grader.md plugins/demo/evals/trust-case/graders/shared-grader.md\nlib/helper.sh plugins/demo/lib/helper.sh\n' >"$TRUST/.base/scripts/plugin-bundles.txt"
+printf 'lib/shared-grader.md plugins/demo/evals/trust-case/graders/shared-grader.md\n' >"$TRUST/.base/scripts/plugin-bundles.d/graders.txt"
+printf 'lib/helper.sh plugins/demo/lib/helper.sh\n' >"$TRUST/.base/scripts/plugin-bundles.d/shell.txt"
 printf -- '---\ntype: regex\npattern: untrusted-head\n---\n' >"$TRUST/.head/lib/shared-grader.md"
 printf '#!/usr/bin/env bash\necho untrusted-head-helper\n' >"$TRUST/.head/lib/helper.sh"
-printf 'lib/shared-grader.md plugins/demo/evals/trust-case/graders/shared-grader.md\nlib/helper.sh plugins/demo/lib/helper.sh\n' >"$TRUST/.head/scripts/plugin-bundles.txt"
+printf 'lib/shared-grader.md plugins/demo/evals/trust-case/graders/shared-grader.md\n' >"$TRUST/.head/scripts/plugin-bundles.d/graders.txt"
+printf 'lib/helper.sh plugins/demo/lib/helper.sh\n' >"$TRUST/.head/scripts/plugin-bundles.d/shell.txt"
 printf '{"name":"demo"}\n' >"$TRUST/.head/plugins/demo/.claude-plugin/plugin.json"
 printf 'Say trusted.\n' >"$TRUST/.head/plugins/demo/evals/trust-case/prompt.md"
 git -C "$TRUST/.head" init -q -b main

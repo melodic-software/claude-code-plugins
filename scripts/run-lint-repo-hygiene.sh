@@ -261,7 +261,7 @@ run_one_gate() {
     rule-globs) gate_rule_globs ;;
     reference-verify) gate_reference_verify ;;
     cost-figures)
-      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-cost-figures|cost-figures-(baseline|exempt)\.txt|plugin-bundles\.txt)|^lib/|^docs/|^prompts/|^plugins/[^/]+/(README\.md|skills/|agents/|reference/)' \
+      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-cost-figures|cost-figures-(baseline|exempt)\.txt|plugin-bundles\.(txt|d/))|^lib/|^docs/|^prompts/|^plugins/[^/]+/(README\.md|skills/|agents/|reference/)' \
         scripts/check-cost-figures.sh --check
       ;;
     no-bypass-mode)
@@ -269,7 +269,7 @@ run_one_gate() {
         scripts/check-no-bypass-mode.sh --check
       ;;
     gh-seam-coverage)
-      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-gh-seam-coverage|gh-seam-coverage-baseline\.txt|plugin-bundles\.txt)|^\.github/(workflows|actions|scripts|capabilities)/|^plugins/' \
+      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-gh-seam-coverage|gh-seam-coverage-baseline\.txt|plugin-bundles\.(txt|d/))|^\.github/(workflows|actions|scripts|capabilities)/|^plugins/' \
         scripts/check-gh-seam-coverage.sh --check
       ;;
     convention-yaml-schema)
@@ -339,7 +339,7 @@ run_one_gate() {
       ;;
     test-plan-corpus) gate_test_plan_corpus ;;
     selector-live)
-      mg_diff::run_gate "$gate" "selector input, shared-copy manifest, or probed suite" '^scripts/(run-lint-repo-hygiene\.sh|affected-tests|assemble-plugins|ensure-assembled-plugins|plugin-bundles?(\.txt|-parts\.txt|/)|sync-|shared-cop(ies|y-parts)\.txt|plan-test-lanes|suite-|lib/)|^lib/(hook-git\.sh|parse-concern-value\.sh|git-hooks/[^/]+\.mjs|prerequisites(-manifest)?\.mjs|yaml_subset\.py)$|^docs/(contracts|conventions)/standards/README\.md$|^\.github/([^/]+\.ya?ml$|capabilities/)|^plugins/(autonomy/reference|github|planning|work-items|python-format|code-metrics|formal-verification|instruction-placement|architecture|source-control|eol-normalizer|disk-hygiene)/|(^|/)([^/]+\.test\.(sh|js|mjs|cjs|ts)|test_[^/]+\.py)$' \
+      mg_diff::run_gate "$gate" "selector input, shared-copy manifest, or probed suite" '^scripts/(run-lint-repo-hygiene\.sh|affected-tests|assemble-plugins|ensure-assembled-plugins|plugin-bundles?(\.txt|\.d/|-parts\.txt|/)|sync-|shared-cop(ies|y-parts)\.txt|plan-test-lanes|suite-|lib/)|^lib/(hook-git\.sh|parse-concern-value\.sh|git-hooks/[^/]+\.mjs|prerequisites(-manifest)?\.mjs|yaml_subset\.py)$|^docs/(contracts|conventions)/standards/README\.md$|^\.github/([^/]+\.ya?ml$|capabilities/)|^plugins/(autonomy/reference|github|planning|work-items|python-format|code-metrics|formal-verification|instruction-placement|architecture|source-control|eol-normalizer|disk-hygiene)/|(^|/)([^/]+\.test\.(sh|js|mjs|cjs|ts)|test_[^/]+\.py)$' \
         bash scripts/affected-tests-live.sh
       ;;
     purged-em-dashes)

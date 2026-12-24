@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { listAllBundleManifestFiles } from "../plugin-bundles/manifest-files.ts";
 
 const root = process.argv[2];
 const die = (message) => {
@@ -9,11 +10,11 @@ process.on("uncaughtException", (error) => die(error.stack ?? String(error)));
 const read = (path) => readFileSync(`${root}/${path}`, "utf8").replace(/\r\n?/g, "\n");
 
 const TOKENS = "lib/html-tokens.css";
-const BUNDLES = "scripts/plugin-bundles.txt";
 const COPIES = "scripts/shared-copies.txt";
 const ALLOWLIST = "scripts/token-literals-allowlist.txt";
+const manifestFiles = listAllBundleManifestFiles(root);
 if (!existsSync(`${root}/${TOKENS}`)) die(`token layer ${TOKENS} not found`);
-if (!existsSync(`${root}/${BUNDLES}`) && !existsSync(`${root}/${COPIES}`)) die(`${COPIES} not found`);
+if (manifestFiles.length === 0) die(`${COPIES} not found`);
 
 const tokens = read(TOKENS).replace(/\/\*.*?\*\//gs, "");
 const declarations = (body) =>
@@ -50,14 +51,12 @@ const verbatimPreambleRanges = (text) => {
   return ranges;
 };
 
-const bundleRows = [BUNDLES, COPIES]
-  .filter((file) => existsSync(`${root}/${file}`))
-  .flatMap((file) =>
-    read(file)
-      .split("\n")
-      .map((line) => line.replace(/#.*/, "").trim().split(/[ \t]+/))
-      .filter(([canonical, copy]) => canonical && copy),
-  );
+const bundleRows = manifestFiles.flatMap((file) =>
+  read(file)
+    .split("\n")
+    .map((line) => line.replace(/#.*/, "").trim().split(/[ \t]+/))
+    .filter(([canonical, copy]) => canonical && copy),
+);
 const exempt = new Set(
   bundleRows
     .filter(([canonical]) => canonical === TOKENS || canonical === "lib/html-chrome.html")
@@ -86,6 +85,7 @@ const sourceSet = new Set(
     .split("\n")
     .filter((p) => p && PAGE.test(p) && !NOT_PAGE.test(p) && !exempt.has(p) && existsSync(`${root}/${p}`)),
 );
+const sourceReadPath = new Map();
 for (const [canonical, copy] of bundleRows) {
   if (
     PAGE.test(copy) &&
@@ -94,7 +94,8 @@ for (const [canonical, copy] of bundleRows) {
     existsSync(`${root}/${canonical}`) &&
     !existsSync(`${root}/${copy}`)
   ) {
-    sourceSet.add(canonical);
+    sourceSet.add(copy);
+    sourceReadPath.set(copy, canonical);
   }
 }
 const sources = [...sourceSet];
@@ -121,7 +122,7 @@ const readValue = (text, start, quoted, stops) => {
 
 const findings = new Map();
 for (const path of sources) {
-  const text = read(path);
+  const text = read(sourceReadPath.get(path) ?? path);
   const skipRanges = /\.html?$/.test(path) ? verbatimPreambleRanges(text) : null;
   const candidates = [];
   for (const match of text.matchAll(declaration)) {
@@ -185,6 +186,6 @@ if (baseAllowed) {
   }
 }
 if (failed) process.exit(1);
-console.log(
-  `No new literal palette role or type stack in ${sources.length} page source(s); ${allowed.size} allowlisted page(s) still to migrate.${baseMode === "2" ? " No allowlist at the base revision, so growth was not compared." : ""}`,
+process.stdout.write(
+  `No new literal palette role or type stack in ${sources.length} page source(s); ${allowed.size} allowlisted page(s) still to migrate.${baseMode === "2" ? " No allowlist at the base revision, so growth was not compared." : ""}\n`,
 );

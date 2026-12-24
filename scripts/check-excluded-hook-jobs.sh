@@ -221,7 +221,7 @@ for line in "${jobs[@]}"; do
   if [[ "$kind" == plugin ]]; then
     if [[ "$hook_change" == false ]]; then
       skip_job "$name" "the change touches no plugin hook code"
-    elif [[ -f "$ROOT/.lefthook/remote-entry.sh" && -f "$ROOT/scripts/plugin-bundles.txt" ]]; then
+    elif [[ -f "$ROOT/.lefthook/remote-entry.sh" ]] && { [[ -f "$ROOT/scripts/plugin-bundles.txt" ]] || [[ -d "$ROOT/scripts/plugin-bundles.d" ]]; }; then
       run_job "$name" "$target" sh "$wt/.lefthook/remote-entry.sh" pre-commit "$name" "$wt/$target"
     else
       run_job "$name" "$target" sh "$wt/$target"

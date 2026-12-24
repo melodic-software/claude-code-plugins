@@ -388,4 +388,38 @@ describe("assemblePlugins", () => {
     assert.equal(dupFail.ok, false);
     assert.ok(dupFail.errors.some((e) => e.includes("duplicate destination")));
   });
+
+  it("loads split scripts/plugin-bundles.d/*.txt manifests and blames the declaring file on duplicates", () => {
+    const fs = new MemoryFsPort();
+    fs.addFile("docs/contracts/a.md", "# contract\n");
+    fs.addFile("lib/helper.sh", "#!/usr/bin/env bash\necho ok\n", 0o755);
+    fs.addFile("plugins/alpha/.claude-plugin/plugin.json", '{"name":"alpha","version":"1.0.0"}');
+    fs.addFile("plugins/beta/.claude-plugin/plugin.json", '{"name":"beta","version":"1.0.0"}');
+    fs.addFile("scripts/plugin-bundles.d/a-contracts.txt", "docs/contracts/a.md plugins/alpha/ref/a.md\n");
+    fs.addFile("scripts/plugin-bundles.d/b-shell.txt", "lib/helper.sh plugins/beta/lib/helper.sh\n");
+
+    const okCheck = checkBundles(fs, { strictNoCommittedCopies: true });
+    assert.equal(okCheck.ok, true);
+    assert.equal(okCheck.entryCount, 2);
+
+    const assembled = assemblePlugins(fs);
+    assert.equal(assembled.plugins.length, 2);
+    assert.equal(fs.exists(".dist/plugins/alpha/ref/a.md"), true);
+    assert.equal(fs.exists(".dist/plugins/beta/lib/helper.sh"), true);
+
+    fs.addFile(
+      "scripts/plugin-bundles.d/b-shell.txt",
+      [
+        "lib/helper.sh plugins/beta/lib/helper.sh",
+        "lib/helper.sh plugins/alpha/ref/a.md",
+      ].join("\n"),
+    );
+    const dupCheck = checkBundles(fs);
+    assert.equal(dupCheck.ok, false);
+    assert.ok(
+      dupCheck.errors.some((e) =>
+        e.includes('scripts/plugin-bundles.d/b-shell.txt:2: duplicate destination "plugins/alpha/ref/a.md"'),
+      ),
+    );
+  });
 });

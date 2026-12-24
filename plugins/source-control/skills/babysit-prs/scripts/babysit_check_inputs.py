@@ -13,12 +13,38 @@ SHA_RE = re.compile(r"[0-9a-f]{40}")
 BRANCH_RE = re.compile(r"[A-Za-z0-9._/-]+")
 FETCH_TIMEOUT_SECONDS = 60.0
 REGISTRY = "scripts/plugin-bundles.txt"
+REGISTRY_DIR = "scripts/plugin-bundles.d"
 LEGACY_REGISTRY = "scripts/shared-copies.txt"
 PARTS = "scripts/plugin-bundle-parts.txt"
 LEGACY_PARTS = "scripts/shared-copy-parts.txt"
 REGISTRIES = (REGISTRY, LEGACY_REGISTRY)
 PART_REGISTRIES = (PARTS, LEGACY_PARTS)
 SCOPED_INPUTS = frozenset({REGISTRY, LEGACY_REGISTRY, PARTS, LEGACY_PARTS})
+
+
+def _is_scoped_input(path: str) -> bool:
+    if path in SCOPED_INPUTS:
+        return True
+    prefix = f"{REGISTRY_DIR}/"
+    return (
+        path.startswith(prefix)
+        and path.endswith(".txt")
+        and "/" not in path[len(prefix) :]
+    )
+
+
+def _registry_paths_at(root: Path, rev: str) -> tuple[str, ...]:
+    paths: list[str] = list(REGISTRIES)
+    tree_out = _git(root, "ls-tree", "-r", "--name-only", rev, "--", REGISTRY_DIR) or ""
+    prefix = f"{REGISTRY_DIR}/"
+    paths.extend(
+        entry
+        for entry in sorted(tree_out.splitlines())
+        if entry.startswith(prefix)
+        and entry.endswith(".txt")
+        and "/" not in entry[len(prefix) :]
+    )
+    return tuple(paths)
 
 
 def _git(root: Path, *args: str) -> str | None:
@@ -102,7 +128,7 @@ def _blob(root: Path, rev: str, path: str) -> str:
 
 def _pairs_at(root: Path, rev: str) -> set[tuple[str, str]]:
     pairs: set[tuple[str, str]] = set()
-    for reg in REGISTRIES:
+    for reg in _registry_paths_at(root, rev):
         pairs |= _rows(_blob(root, rev, reg))
     parts: set[tuple[str, str]] = set()
     for part_file in PART_REGISTRIES:
@@ -120,7 +146,7 @@ def _carried_sources(
 ) -> list[str] | None:
     added = (
         _pairs_at(root, head) - _pairs_at(root, base)
-        if SCOPED_INPUTS & touched
+        if any(_is_scoped_input(p) for p in touched)
         else set()
     )
     carried = {src for src, _ in added} | {
@@ -181,9 +207,10 @@ def changed_since_merge_base(
         )
     else:
         changed = [*changed, *(p for p in head_changed if p not in changed)]
-    scoped = [p for p in changed if p in SCOPED_INPUTS]
+    scoped = [p for p in changed if _is_scoped_input(p)]
+    tip_registries = _registry_paths_at(root, tip)
     registry = any(
-        lists and any(_matches_at(root, tip, reg, lists) for reg in REGISTRIES)
+        lists and any(_matches_at(root, tip, reg, lists) for reg in tip_registries)
         for lists in (paths, () if head_changed is None else extra)
     )
     touched: set[str] = set()
@@ -197,7 +224,10 @@ def changed_since_merge_base(
         touched = set(own)
     if scoped:
         registered = {path for pair in _pairs_at(root, tip) for path in pair}
-        skipped = [] if touched & (SCOPED_INPUTS | registered) else scoped
+        touched_scoped_or_registered = (touched & registered) or any(
+            _is_scoped_input(p) for p in touched
+        )
+        skipped = [] if touched_scoped_or_registered else scoped
         changed = [p for p in changed if p not in skipped]
         report["notApplicable"] = skipped
     if registry:

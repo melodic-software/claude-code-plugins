@@ -12,6 +12,8 @@ SCRIPT_DIR="$(cd "$SCRIPT_DIR" && pwd)" || exit 2
 . "$SCRIPT_DIR/lib/pre-pr-parity.sh" || exit 2
 # shellcheck source=lib/shell-portability-scope.sh
 . "$SCRIPT_DIR/lib/shell-portability-scope.sh" || exit 2
+# shellcheck source=lib/plugin-bundle-manifests.sh
+. "$SCRIPT_DIR/lib/plugin-bundle-manifests.sh" || exit 2
 
 usage() {
   cat >&2 <<'EOF'
@@ -356,17 +358,24 @@ for p in "${all_paths[@]}"; do
   esac
 done
 
-if ((! staged)) && [[ -f "$ROOT/scripts/assemble-plugins.sh" && -f "$ROOT/scripts/plugin-bundles.txt" ]]; then
+if ((! staged)) && [[ -f "$ROOT/scripts/assemble-plugins.sh" ]] && plugin_bundle_manifests::exists "$ROOT"; then
   if awk '
-    NR == FNR { changed[$0] = 1; next }
+    NR == FNR {
+      changed[$0] = 1
+      if ($0 ~ /^scripts\/plugin-bundles\.d\/[^\/]+\.txt$/) changed_manifest = 1
+      next
+    }
     {
       sub(/#.*/, "")
       if (NF >= 2 && (changed[$1] || changed[$2])) { found = 1; exit 0 }
     }
     END {
-      exit((found || changed["scripts/plugin-bundles.txt"] || changed["scripts/plugin-bundle-parts.txt"] || changed["scripts/shared-copy-parts.txt"]) ? 0 : 1)
+      exit((found || changed_manifest || changed["scripts/plugin-bundles.txt"] || changed["scripts/plugin-bundle-parts.txt"] || changed["scripts/shared-copy-parts.txt"]) ? 0 : 1)
     }
-  ' <(printf '%s\n' "${all_paths[@]}") <(cat "$ROOT/scripts/plugin-bundles.txt" "$ROOT/scripts/plugin-bundle-parts.txt" "$ROOT/scripts/shared-copy-parts.txt" 2>/dev/null); then
+  ' <(printf '%s\n' "${all_paths[@]}") <(
+    plugin_bundle_manifests::cat "$ROOT"
+    cat "$ROOT/scripts/plugin-bundle-parts.txt" "$ROOT/scripts/shared-copy-parts.txt" 2>/dev/null || true
+  ); then
     need_plugin_bundles=1
   fi
 fi
