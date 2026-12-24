@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/testing/evals/ui-defects/* plugins/testing/evals/fixtures/ui-defects/*
 set -euo pipefail
+shopt -s inherit_errexit 2>/dev/null || true
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$HERE"
