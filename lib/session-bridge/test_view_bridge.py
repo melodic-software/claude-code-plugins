@@ -18,6 +18,7 @@ import time
 import unittest
 import unittest.mock
 from pathlib import Path
+from typing import Any
 
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
@@ -55,7 +56,14 @@ class ViewCase(unittest.TestCase):
         self.addCleanup(self.httpd.shutdown)
         self.port = self.hub.port
 
-    def request(self, method, path, body=None, headers=None, token=True):
+    def request(
+        self,
+        method: str,
+        path: str,
+        body: object = None,
+        headers: dict[str, str] | None = None,
+        token: bool = True,
+    ) -> tuple[int, Any]:
         h = dict(headers or {})
         if token:
             h.setdefault("X-View-Token", self.hub.token)
