@@ -48,6 +48,26 @@ git_test_init() {
   git -C "$dir" config user.name Test
 }
 
+git_test_commit() {
+  printf '%s\n' "$2" >"$1/$2"
+  git -C "$1" add "$2"
+  git -C "$1" commit -qm "$3"
+}
+
+git_test_publish() {
+  git init -q --bare "$2"
+  git -C "$1" remote add origin "$2"
+  git -C "$1" push -q origin HEAD:main
+  git -C "$1" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+}
+
+write_pr_list_gh() {
+  mkdir -p "$1"
+  printf '%s\n' "$2" >"$1/prs.json"
+  printf '#!/usr/bin/env bash\ncase "$*" in *pr\\ list*) cat "%s" ;; *) exit 1 ;; esac\n' "$1/prs.json" >"$1/gh"
+  chmod +x "$1/gh"
+}
+
 assert_eq() {
   if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$2" "$3"; fi
 }
