@@ -1,17 +1,3 @@
-"""Local interview surface. 127.0.0.1 only, Python 3 stdlib.
-
-Usage: python interview_server.py --dir DATA_DIR [--port PORT] [--nonce NONCE]
-  --dir     data dir (required)
-  --port    default 0: a free port; the bound port is what the session files record
-  --nonce   echoed into the session files so `round.py ensure-running` knows its own start
-
-Start it through `round.py ensure-running`, which starts it detached and reuses a running one.
-questions.json is Claude's file (written by round.py). responses.json is the page's.
-Answers arrive by token-guarded POST /api/answer. The transport is session_bridge's loopback
-adapter: the page gets state over SSE (/events), and Claude's watcher long-polls GET /api/wait
-under a one-watcher lease; responses.json is the event log it delivers.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -201,7 +187,6 @@ def setting_error(key, value):
 
 
 def repo_root(data_dir):
-    """CLAUDE_PROJECT_DIR when set, else the data dir's nearest ancestor holding .git, else None."""
     env = os.environ.get("CLAUDE_PROJECT_DIR")
     if env:
         return Path(env)
@@ -228,12 +213,6 @@ def run_quiet(cmd):
 
 
 def convention_home(repo):
-    """(root, home, why): the git toplevel of repo and the convention home there, per ADR 0075.
-
-    The home is what resolve-convention-home.sh prints; with no pointer bound, or a declined one,
-    the default docs/conventions. home is None, so no file layer applies, outside a git work tree,
-    at a root that is $HOME or above it, or when the pointer FAILs (why then names the cause).
-    """
     top = (
         run_quiet(["git", "-C", str(repo), "rev-parse", "--show-toplevel"])
         if repo
@@ -298,14 +277,6 @@ def yaml_section(path, label, note):
 
 
 class Settings:
-    """Resolves each key through the layers and names the layer its value came from.
-
-    Problems (an unreadable file, an unknown or restricted key, an invalid value) are noted on
-    stderr once each. An invalid team or personal value drops that layer and the key resolves its
-    default, never the team value (the config-cascade contract's invalid-value rule); an invalid user or session
-    value leaves the layer below in place.
-    """
-
     def __init__(self, repo):
         self._noted = set()
         self.root = Path(repo) if repo else None
@@ -420,7 +391,6 @@ class Settings:
             )
 
     def resolve(self, data_dir, user_file=None):
-        """({key: {value, layer}}, {}); retired themeTokens and theme.json emit a one-time notice."""
         out = {k: {"value": v, "layer": "default"} for k, v in DEFAULT_SETTINGS.items()}
         team = yaml_section(self.team_file, "team", self.note)
         personal = yaml_section(self.personal_file, "personal", self.note)
@@ -463,8 +433,6 @@ class Settings:
         return "nowhere: not a setting"
 
     def retired_notices(self, data_dir):
-        """Notes that the retired repo file is not read and where each of its keys goes now; once
-        per data dir while the file's bytes are unchanged. Its values never apply."""
         path = self.retired_file
         try:
             regular = path is not None and not path.is_symlink() and path.is_file()
@@ -511,14 +479,6 @@ def visual_format(v):
 
 
 def open_body(data_dir, v):
-    """(status, body, content type) for visual v opened in a tab of its own.
-
-    Content comes inline or through read_visual_file, under its rules. The type follows the
-    format, never the file name: html is text/html, svg is image/svg+xml, and markdown, mermaid
-    and chart are text/plain. An image file needs an image extension (415 otherwise); inline
-    image content that is a data:image/ or http(s) URL is wrapped in an <img> page, as the panel
-    shows it, and anything else is text.
-    """
     f, c = visual_format(v), v.get("content")
     if c is None:
         c = read_visual_file(data_dir, v.get("file"))
@@ -547,8 +507,6 @@ def open_body(data_dir, v):
 
 
 def mtime(path):
-    """A change stamp for path, 0 when missing. Size and inode ride with the mtime: a coarse file
-    clock gives two writes the same time, and each atomic replace is a new inode."""
     try:
         st = path.stat()
     except FileNotFoundError:
@@ -695,9 +653,6 @@ def repeat_of(events, event, since_seq=None):
 
 
 class Hub(LoopbackWatcher):
-    """The interview's state on the session-bridge loopback adapter: data paths, answer
-    sequencing, page state. responses.json is the event log the bridge delivers."""
-
     name = NAME
 
     def __init__(self, port, data_dir):
@@ -731,7 +686,6 @@ class Hub(LoopbackWatcher):
         return {"session": self.session, "api": API}
 
     def mint_open(self, vid):
-        """A one-time nonce that opens visual vid for OPEN_SECONDS; expired ones are dropped."""
         now, nonce = time.monotonic(), secrets.token_urlsafe(16)
         with self.cond:
             self.opens = {k: o for k, o in self.opens.items() if o[1] > now}
@@ -739,7 +693,6 @@ class Hub(LoopbackWatcher):
         return nonce
 
     def take_open(self, nonce, vid):
-        """True when nonce was minted for vid and is still live; any use spends it."""
         with self.cond:
             got = self.opens.pop(nonce, None)
         return got is not None and got[0] == vid and time.monotonic() < got[1]
@@ -771,7 +724,6 @@ class Hub(LoopbackWatcher):
         return self._branding
 
     def user_settings(self):
-        """The user settings file `round.py ensure-running --user-settings` recorded, if any."""
         return (read_json(self.dir / SESSION_JSON) or {}).get("userSettings")
 
     def signature(self):
@@ -793,7 +745,6 @@ class Hub(LoopbackWatcher):
         )
 
     def watched(self):
-        """The watcher's cursor: every seq up to it was delivered (covers events from before deliveredAt)."""
         try:
             return int(
                 "".join(
@@ -842,7 +793,6 @@ class Hub(LoopbackWatcher):
                     a["restates"] = True
 
     def read_state(self):
-        """(state, stale); stale means the read failed and the last good state was reused."""
         stale = False
         try:
             q = load_json(self.questions, {"questions": []})
@@ -1082,9 +1032,6 @@ class Hub(LoopbackWatcher):
         return seq, content_rev(qs[qid], r["events"]) if qid in qs else None
 
     def record(self, msg):
-        """Append one page event. Returns (seq, contentRev or None, extra), where extra is the
-        `accepted` and `skipped` an accept-audit adds to its response and {} for any other kind.
-        Raises ValueError (400) or Conflict (409)."""
         parsed = self._parse_record_msg(msg)
         now = now_iso()
         with self.cond:
@@ -1117,7 +1064,6 @@ class Hub(LoopbackWatcher):
         return seq, crev, extra
 
     def _undo(self, r, doc, msg, event):
-        """Withdraw a decision Claude has not handled yet, restoring the decision before it."""
         try:
             target_seq = int(msg.get("undoSeq"))
         except (TypeError, ValueError):
@@ -1160,8 +1106,6 @@ class Hub(LoopbackWatcher):
 
 
 class Handler(LoopbackHandler):
-    """The page and its answers; session_bridge serves /events, /api/wait, /api/lease, /api/ping."""
-
     hub: Hub
     max_body = MAX_BODY
     page_csp = PAGE_CSP

@@ -1,5 +1,3 @@
-"""Claude-proposed guest merges and admissions."""
-
 from __future__ import annotations
 
 from session_lib.constants import HOST, MAX_NOTE, MERGED_NOTE, DomainError
@@ -8,8 +6,6 @@ from session_lib.text import _bad, _choice, _ident, _text
 
 
 class PeopleProposalsMixin:
-    """Claude identity merge/admit proposals and owner approval workflow."""
-
     def _validate_propose_targets(self, kind, people):
         st = self.state
         for field, p in people.items():
@@ -106,7 +102,6 @@ class PeopleProposalsMixin:
         return self._propose("admit", op, pid=op["pid"])
 
     def _proposal_live(self, p):
-        """Return True while proposed people remain unchanged guests in required status."""
         people = self.state["people"]
         need = (
             {p["pid"]: "waiting"}
@@ -123,7 +118,6 @@ class PeopleProposalsMixin:
         )
 
     def _open_claude_proposals(self):
-        """Return pending Claude identity proposals whose people remain live."""
         return [
             p
             for p in self.state.get("claudeProposals", [])
@@ -131,7 +125,6 @@ class PeopleProposalsMixin:
         ]
 
     def act_on_claude_proposal(self, pid, body):
-        """POST /api/claude-proposal/act: approve or dismiss a Claude identity proposal."""
         action = _choice(body, "action", ("approve", "dismiss"))
         kid = _ident(body, "id")
         now = self.now()

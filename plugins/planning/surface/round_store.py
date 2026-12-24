@@ -1,5 +1,3 @@
-"""Shared storage, locking, and I/O primitives for the planning interview surface."""
-
 from __future__ import annotations
 
 import contextlib
@@ -67,7 +65,6 @@ def warn(msg: str) -> None:
 
 
 def exit_with(code: int, msg: str) -> NoReturn:
-    """Print msg to stderr and exit with code, for the outcomes that are not a refusal."""
     print(msg, file=sys.stderr)
     sys.exit(code)
 
@@ -147,7 +144,6 @@ def write_text(path: str | Path, text: str) -> None:
 
 
 def replace_text(path: Path, text: str) -> None:
-    """Replace a user's document in one step; OSError when path stays held open."""
     try:
         replace_file(path, text)
     except RuntimeError as e:
@@ -179,8 +175,6 @@ def lock_seconds() -> float:
 
 @contextlib.contextmanager
 def sidecar_lock(d: Path, name: str = LOCK_NAME) -> Generator[None, None, None]:
-    """OS lock on questions.json.lock, a file never replaced, so os.replace on questions.json stays free.
-    Held once per command: never nest it (a second lock from the same process would wait on itself)."""
     timeout = lock_seconds()
     path = d / name
     if path.is_symlink():
@@ -210,5 +204,4 @@ def sidecar_lock(d: Path, name: str = LOCK_NAME) -> Generator[None, None, None]:
 
 
 def ledger_lock(path: Path) -> contextlib.AbstractContextManager[None]:
-    """The sidecar lock on `.<ledger name>.lock` beside a ledger, so two claims never interleave."""
     return sidecar_lock(path.parent, name=f".{path.name}.lock")

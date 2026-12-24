@@ -95,10 +95,6 @@ class TestValidSamples(unittest.TestCase):
 
 
 class TestOptionCounts(unittest.TestCase):
-    """lane-shared.md's format table, session.py OPTION_COUNTS, the ops input bounds and the
-    stored bounds state one option count per format: stored adds Something else, and on a multi
-    question None of these."""
-
     WORDS: ClassVar[dict[str, int]] = {
         "two": 2,
         "three": 3,
@@ -228,8 +224,6 @@ class TestRefusedShapes(unittest.TestCase):
 
 
 class TestFormatsReactionsPresence(unittest.TestCase):
-    """The amendment's shapes (Reactions and formats; Presence), each with a sample and a refusal."""
-
     def test_down_is_a_reaction_and_the_digest_counts_all_four(self):
         state = fixture("state-full.json")
         self.assertEqual(

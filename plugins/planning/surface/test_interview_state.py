@@ -1,6 +1,4 @@
 # test-scope: plugins/planning/surface/schema.py plugins/planning/surface/schema/*.schema.json plugins/planning/shared/schema/*.schema.json plugins/planning/surface/round_*.py plugins/planning/surface/interview_server.py plugins/planning/surface/question_shape.py plugins/planning/surface/yaml_subset.py
-"""The page's state and storage load without the HTTP server, its transport or the branding helper."""
-
 from __future__ import annotations
 
 import subprocess

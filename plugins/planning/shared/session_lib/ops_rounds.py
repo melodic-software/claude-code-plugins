@@ -1,5 +1,3 @@
-"""Claude round ops: ack, open-round, close-round, placements, and proposal-to-question."""
-
 from __future__ import annotations
 
 from collections.abc import Collection, Sequence
@@ -19,8 +17,6 @@ from session_lib.text import _bad, _files, _text
 
 @dataclass
 class RoundDraft:
-    """Questions and placed proposals collected for round n before state changes."""
-
     n: int
     known: set[str]
     made: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
@@ -33,7 +29,6 @@ class RoundDraft:
     def context(
         self, round_n: int, origin: dict[str, Any], where: str
     ) -> QuestionContext:
-        """Return the parse context for the next question, reported at field where."""
         return QuestionContext(
             round_n=round_n,
             origin=origin,
@@ -44,8 +39,6 @@ class RoundDraft:
 
 
 class OpsRoundsMixin:
-    """Round-transition ops and proposal placement orchestration for apply()."""
-
     def _op_ack_round(self, op):
         r = self._step("ack", CLAUDE)
         if r["n"] != op["round"]:
@@ -64,7 +57,6 @@ class OpsRoundsMixin:
         return {"round": r["n"]}
 
     def _digested_proposals(self, r):
-        """Return ids of proposals listed in round r's digest that are still new."""
         seq = r["status"].get("eventSeq")
         ev = next((e for e in self.state["log"]["events"] if e["seq"] == seq), None)
         listed = {p["id"] for p in ev["digest"]["proposals"]} if ev else set()
@@ -78,7 +70,6 @@ class OpsRoundsMixin:
 
     @staticmethod
     def _close(cur: dict[str, Any], at: float, next_n: int | None) -> None:
-        """Mark the working round cur closed at the given time."""
         s = cur["status"]
         cur["status"] = {
             "kind": "closed",
@@ -142,7 +133,6 @@ class OpsRoundsMixin:
         return {"round": cur["n"], "placed": self._place(effects)}
 
     def _check_round_room(self, n, made):
-        """Refuse when round n or n + 1 would exceed round_max with made questions."""
         for target in {n, n + 1}:
             size = self._round_size(target) + sum(
                 1 for q in made if q["round"] == target
@@ -222,7 +212,6 @@ class OpsRoundsMixin:
         required: Collection[str],
         draft: RoundDraft,
     ) -> list[Any]:
-        """Validate every proposal placement before mutating state; return effects list."""
         effects = [
             self._parse_one_placement(pl, f"placements[{i}]", draft)
             for i, pl in enumerate(placements)

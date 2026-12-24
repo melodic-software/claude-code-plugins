@@ -1,5 +1,3 @@
-"""Round-file register entries, scope-check, next-id, register, and answer commands."""
-
 from __future__ import annotations
 
 import re
@@ -36,9 +34,6 @@ RoundEntry = tuple[str, int, str, str, str, str]
 
 
 def cell_text(s: str, what: str, where: str | Path, title: bool = False) -> str:
-    """`s` as one register cell, refusing an empty or multi-line value. A title goes through
-    exporters.clean, as the page export writes titles, since the register parser splits on every
-    `|`; a resolution keeps its text with `|` escaped."""
     s = s.strip()
     if not s or "\n" in s or "\r" in s:
         sys.exit(f"refused: {what} must be one non-empty line, in {where}")
@@ -46,7 +41,6 @@ def cell_text(s: str, what: str, where: str | Path, title: bool = False) -> str:
 
 
 def topic_text(s: str, what: str, where: str | Path) -> str:
-    """A `topic::` tag value: a cleaned title cell the tag grammar reads back whole."""
     s = cell_text(s, what, where, title=True)
     if not re.fullmatch(exporters.TOPIC, s):
         sys.exit(f"refused: {what} {s!r} cannot hold `;` or a backslash, in {where}")
@@ -56,7 +50,6 @@ def topic_text(s: str, what: str, where: str | Path) -> str:
 def _parse_question_line(
     line: str, no: int, where: str | Path
 ) -> tuple[list[Any], str] | None:
-    """(the row as a list a later label line may retag, its topic), or None."""
     m = QUESTION_LINE.match(line)
     if not m or LIST_ITEM.match(line):
         return None
@@ -83,9 +76,6 @@ def _parse_decided_line(line: str, no: int, where: str | Path) -> RoundEntry | N
 
 
 def round_entries(text: str, where: str | Path) -> list[RoundEntry]:
-    """[(qid, round-file line, register title, tag tail, status, answer)] for each question,
-    commitment part and decided line of a saved round file, in file order. A question with no
-    `(<topic>)` is refused: every register row carries `topic::`."""
     out: list[Any] = []
     topic = ""
     fence: FenceState = None
@@ -130,12 +120,10 @@ def round_entries(text: str, where: str | Path) -> list[RoundEntry]:
 
 
 def scope_line(text: str, new: int = 0) -> str:
-    """`Scope check: <n> questions asked so far`, n counting the register's rows plus `new`."""
     return f"Scope check: {len(exporters.parse_register(text)) + new} questions asked so far"
 
 
 def round_scope_line(text: str, a: Any, new: int = 0) -> str:
-    """The round header's `Scope check:` line for round a.round."""
     if a.round < 1:
         sys.exit(f"refused: --round must be 1 or more, not {a.round}")
     return scope_line(text, new)

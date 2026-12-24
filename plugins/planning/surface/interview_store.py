@@ -1,5 +1,3 @@
-"""Page files of an interview: their JSON storage, limits, and the visual files beside them."""
-
 from __future__ import annotations
 
 import json
@@ -48,7 +46,6 @@ def _read_json_once(path: str | Path, default: Any) -> tuple[bool, Any]:
 
 
 def load_json(path: str | Path, default: Any) -> Any:
-    """Read a JSON file; retry briefly when a writer is mid-replace. Missing file gives default."""
     for _ in range(10):
         ok, data = _read_json_once(path, default)
         if ok:
@@ -63,20 +60,11 @@ def save_json(path: str | Path, data: Any) -> None:
 
 
 def objects(items: list[Any] | None) -> list[dict[str, Any]]:
-    """The JSON objects in a list read from a page file; a missing list has none."""
     found: list[Any] = [x for x in items or [] if isinstance(x, dict)]
     return cast(list[dict[str, Any]], found)
 
 
 def read_visual_file(data_dir: str | Path, file: object) -> bytes | None:
-    """Bytes of the regular file `file` names inside data_dir (at most MAX_VISUAL_FILE + 1 of them).
-
-    None when file is not a string, or resolves outside data_dir (absolute, `..`, a symlink out),
-    or is missing, not a regular file, a runtime path (see runtime_path), or has more than one
-    hard link: a link's name says nothing about the file it shares, which can be a session file.
-    A drive, anchor, UNC prefix, colon (an NTFS stream) or `..` part is refused before any
-    filesystem call.
-    """
     if (
         not isinstance(file, str)
         or not file

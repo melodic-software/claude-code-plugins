@@ -1,13 +1,5 @@
 # test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/shared/schema/*.schema.json
 # test-scope: plugins/planning/surface/schema/*.schema.json plugins/planning/surface/question_shape.py plugins/planning/surface/schema.py plugins/planning/lib/config-cascade.mjs plugins/planning/lib/view-registry.mjs plugins/planning/lib/view-settings.mjs plugins/planning/lib/yaml-subset.mjs plugins/planning/shared/tests/fixtures/fake-cloudflared.sh
-"""server.py: listeners, auth classes, Host checks, headers, caps, errors and the snapshot.
-
-Expected values come from the Design's Contracts ("Listeners", "Auth classes", "Guest listener
-routes", "Control listener", "Errors", "Body caps and limits") and the planning amendments
-(anonymous view, CF-Connecting-IP only, tokens from 0600 files, results wait for Publish), never
-from running the server.
-"""
-
 from __future__ import annotations
 
 import base64
@@ -189,7 +181,6 @@ class ServerCase(unittest.TestCase):
         return out["pid"], {"X-Session-Secret": out["secret"]}
 
     def claude_from_before(self):
-        """A person named "Claude" in a session from before join and rename refused that name."""
         pid, _ = self.join("Cee")
         with self.app.session._tx() as st:
             st["people"][pid]["name"] = "Claude"
@@ -388,10 +379,6 @@ class TestAuthClasses(ServerCase):
 
 
 class TestOwnerDevices(ServerCase):
-    """Signing the owner in on another device over HTTP. Expected values come from the owner's decision: the code is
-    made only where the owner link was opened, the device gets its own credential and owner rights, the owner link's
-    token never reaches it, and signing it out ends it at once, its asset cookie included."""
-
     def setUp(self):
         super().setUp()
         self.guest_pid, self.guest = self.join("Ann")
@@ -574,9 +561,6 @@ class TestHostAndOrigin(ServerCase):
 
 
 class TestTunnelSwitch(ServerCase):
-    """A switch to a named tunnel (or any new address) while the old tunnel still runs: a guest keeps their identity on
-    the new host, and the old host answers only with where the session went, until its grace time is up."""
-
     NAMED = "interview.example.com"
 
     def setUp(self):
@@ -620,8 +604,6 @@ class TestTunnelSwitch(ServerCase):
         self.app.sync_tunnel(restart=False)
 
     def test_a_hostname_that_reaches_another_server_is_not_switched_to(self):
-        """A typo'd or foreign hostname: whatever answers there cannot give this server's probe answer, so no page is
-        ever sent there with its secret."""
         other = server.App(tmpdir(self), watch_tunnel=False)
         other.serve()
         self.addCleanup(other.shutdown)
@@ -690,8 +672,6 @@ class TestTunnelSwitch(ServerCase):
     def test_a_sync_that_read_the_record_before_the_grace_ended_does_not_allow_the_old_host_after(
         self,
     ):
-        """The tunnel watch syncs on its own thread: one that read the record before the grace time ended must not
-        apply it over a later sync that read the ended one."""
         self.switch()
         read, entered, applied = tunnel.retired, threading.Event(), threading.Event()
 
@@ -748,7 +728,6 @@ class TestTunnelSwitch(ServerCase):
         self.assertEqual((code, out), (200, {"moved": f"https://{self.NAMED}"}))
 
     def exit_named(self, edge):
-        """Switch to the named tunnel, end its cloudflared, and run the watch's restart with the link answering `edge`."""
         self.switch()
         rec = tunnel.read(self.d)
         detached.stop(rec["pid"], rec["marker"], rec["processStart"])
@@ -784,8 +763,6 @@ class TestTunnelSwitch(ServerCase):
     def test_a_routed_named_tunnel_comes_back_through_the_connector_check_and_the_route(
         self,
     ):
-        """With an API token file in the record, the restart lists the tunnel's connectors and sets the route; a run token
-        is base64 of {"a", "t", "s"} (TunnelToken in cloudflared's connection/connection.go)."""
         account, tunnel_id = (
             "fedcba9876543210fedcba9876543210",
             "c0ffee00-0000-4000-8000-000000000001",
@@ -857,8 +834,6 @@ class TestHeadersAndCaps(ServerCase):
         self.assertIn(b"<html", body)
 
     def test_the_question_shape_files_are_served_and_load_first(self):
-        """question-shape.js and .css, which the 1:1 page's server serves too, come from web/ as written; the page loads
-        them before the files that use them."""
         for path, ctype in (
             ("/question-shape.js", "text/javascript"),
             ("/question-shape.css", "text/css"),
@@ -891,8 +866,6 @@ class TestHeadersAndCaps(ServerCase):
                 self.assertEqual((code, out["error"]), (404, "not-found"))
 
     def test_web_vitals_is_served_unedited_beside_its_license(self):
-        """The vendored web-vitals 6.2.3 attribution build: the bytes of dist/web-vitals.attribution.iife.js in the npm
-        tarball (sha256 taken from that tarball), served from this origin; its Apache-2.0 license sits beside it."""
         code, h, body = self.get("/web-vitals.attribution.iife.js")
         self.assertEqual(
             (code, h["Content-Type"]), (200, "text/javascript; charset=utf-8")
@@ -1015,9 +988,6 @@ class TestHeadersAndCaps(ServerCase):
 
 
 class TestFormatsAndPresenceRoutes(ServerCase):
-    """Phase 4b over HTTP: the pick bodies for multi, scale and rank, /api/disagree, and the
-    heartbeat's visible and lastInput fields (amendments "Reactions and formats", "Presence")."""
-
     def setUp(self):
         super().setUp()
         opts = [
@@ -1175,7 +1145,6 @@ class TestAssetAccess(ServerCase):
         return code, body if code == 200 else body["error"]
 
     def cookie(self, headers):
-        """The asset cookie a state read sets, as a Cookie header, and its attributes."""
         _, h, _ = self.get("/api/state", headers)
         pair, *attrs = h["Set-Cookie"].split("; ")
         return {"Cookie": pair}, attrs
@@ -1310,8 +1279,6 @@ class TestRawRequests(ServerCase):
         self.assertLess(took, 4.0)
 
     def test_a_body_that_times_out_is_drained_while_the_client_still_sends_it(self):
-        """After a body timeout the handler's reader refuses reads, so the drain falls back to the socket: the rest of
-        the body the client sends after the 408 meets no reset."""
         with (
             mock.patch.object(session, "BODY_SECONDS", 1.0),
             socket.create_connection(("127.0.0.1", self.port), timeout=5) as s,
@@ -1364,8 +1331,6 @@ class TestRawRequests(ServerCase):
     def test_a_small_body_sent_with_the_headers_and_refused_frees_its_handler_at_once(
         self,
     ):
-        """The header read buffers a small body sent in the same write, so the drain must count it as read: a refused
-        POST whose client keeps the socket open frees its handler at once instead of after DRAIN_SECONDS."""
         real, drains = server.linger, []
 
         def timed(*args, **kwargs):
@@ -1423,8 +1388,6 @@ class TestRawRequests(ServerCase):
 
 class TestBind(unittest.TestCase):
     def test_the_listeners_bind_without_looking_up_a_host_name(self):
-        """HTTPServer.server_bind resolves its address with socket.getfqdn, which took about 35 s on a macOS runner:
-        longer than share.py waits for the server to start."""
         with mock.patch.object(
             socket, "getfqdn", side_effect=AssertionError("getfqdn called")
         ):
@@ -1481,7 +1444,6 @@ class TestBusy(unittest.TestCase):
         return app
 
     def refused(self, app):
-        """A client past the cap that sends its request and reads the whole 503."""
         s = socket.create_connection(("127.0.0.1", app.guest_port), timeout=5)
         self.addCleanup(s.close)
         s.sendall(
@@ -1581,7 +1543,6 @@ class TestOwnerRotation(unittest.TestCase):
         )
 
     def rotated(self):
-        """A data folder whose owner link was rotated once: (folder, secrets before, token after)."""
         d = tmpdir(self)
         app = server.App(d, watch_tunnel=False)
         app.serve()
@@ -1727,8 +1688,6 @@ class TestOwnerRotation(unittest.TestCase):
 
 
 class TestWritePrivate(unittest.TestCase):
-    """A private file is replaced whole or not at all, and a failed write leaves nothing beside it."""
-
     def test_a_failed_write_keeps_the_old_file_and_leaves_no_temp_file(self):
         d = tmpdir(self)
         target = d / ".shared-secrets.json"
@@ -1747,9 +1706,6 @@ class TestWritePrivate(unittest.TestCase):
 
 
 class TestDataFolderRule(unittest.TestCase):
-    """Windows keeps the data folder private only under the user profile; WSL's DrvFs ignores file
-    modes unless mounted with metadata (Brief: runs on Windows, macOS and Linux)."""
-
     def problem_on_windows(self, path, profile):
         with (
             mock.patch.object(detached, "WINDOWS", True),
@@ -2175,10 +2131,6 @@ class TestSnapshot(ServerCase):
 
 
 class TestSnapshotContract(unittest.TestCase):
-    """The snapshot names the page's core.js reads, per plugins/planning/shared/snapshot-map.md
-    (the page reads the prototype's names; core.js builds them from these). A key the server drops
-    or renames fails here before it blanks part of the page."""
-
     TOP_ALL: ClassVar[set[str]] = {
         "rev",
         "build",
@@ -2635,7 +2587,6 @@ class LogCase(ServerCase):
         )
 
     def entry_for(self, marker):
-        """The last log line holding `marker`."""
         lines = [line for line in self.log_text().splitlines() if marker in line]
         self.assertTrue(lines, f"no log line holds {marker!r}")
         return lines[-1]
@@ -2649,9 +2600,6 @@ class LogCase(ServerCase):
 
 
 class TestRequestLog(LogCase):
-    """README "Logs": every 4xx and 5xx is one entry with its error code, field and message, the route, status,
-    time and acting pid; a 5xx adds the traceback; never a body."""
-
     def test_a_refusal_logs_code_field_message_route_status_and_pid_but_no_body(self):
         guest_pid, _ = self.join("Ann")
         code, _, out = self.post(
@@ -2769,10 +2717,6 @@ class TestRequestLog(LogCase):
 
 
 class TestClientLog(LogCase):
-    """README "Logs": POST /api/client-log takes {kind, message, source, route, code, ua} from a joined person and
-    appends a client entry; anonymous 401 unknown-session, over CLIENT_LOG_MAX bytes 413 body-too-large, a 21st entry
-    within a minute 429 slow-down, an unknown key 400 bad-field, a message over 500 characters 400 too-long."""
-
     ENTRY: ClassVar[dict[str, Any]] = {
         "kind": "error",
         "message": "TypeError: x is undefined",
@@ -2838,8 +2782,6 @@ class TestClientLog(LogCase):
         self.assertEqual((code, out["error"]), (400, "empty"))
 
     def test_a_message_cannot_forge_a_log_line(self):
-        """U+2028 and U+2029 end a line for str.splitlines(): escaped, the forged request entry stays inside the
-        client entry, and `logs --errors` shows one client entry and no request entry."""
         _, guest = self.join("Ann")
         forged = "2026-10-17 12:00:00,000 ERROR request method=POST route=/api/fake status=500 pid=host code=state-invalid"
         for sep in ("\u2028", "\u2029"):
@@ -2910,9 +2852,6 @@ class TestClientLog(LogCase):
     def test_a_summary_and_the_heartbeat_sent_with_it_leave_no_lines_joined_by_time(
         self,
     ):
-        """README "Logs": a page sends its summary as it sends a heartbeat, whose request entry names the person. The
-        summary leaves no line of its own, no request entry either, until its batch: one entry with no pid and no time
-        but the batch's own. Fault entries keep the pid."""
         pid, guest = self.join("Ann")
         before = len(self.log_text().splitlines())
         self.assertEqual(self.post("/api/heartbeat", {"visible": False}, guest)[0], 200)
@@ -2950,7 +2889,6 @@ class TestClientLog(LogCase):
         )
 
     def test_a_refused_summary_logs_no_pid(self):
-        """A summary refused for its fields or its rate keeps its request entry, with no pid on it."""
         pid, guest = self.join("Ann")
         for body, code in (
             ({**self.SUMMARY, "text": "x"}, 400),
@@ -2971,7 +2909,6 @@ class TestClientLog(LogCase):
         self.assertNotIn(f"pid={pid}", line)
 
     def test_a_batch_holds_many_summaries_sorted_and_counts_those_past_its_size(self):
-        """Arrival order is gone: Bo's summary, sent second, sorts first."""
         _, ann = self.join("Ann")
         _, bo = self.join("Bo")
         self.summary(ann, "pv=ffff0000 gap=10")
@@ -3037,7 +2974,6 @@ class TestClientLog(LogCase):
         self.assertIn(" summary-batch summaries=2 ", log().splitlines()[-1])
 
     def batch(self):
-        """The newest summary-batch entry: its counts and its [message, ua] pairs."""
         line = self.entry_for(" summary-batch ")
         return (
             line,
@@ -3046,9 +2982,6 @@ class TestClientLog(LogCase):
         )
 
     def test_a_summary_pair_cannot_be_matched_to_the_pid_on_a_fault_entry(self):
-        """A fault and a later repeat of it share one fingerprint, and the fault entry names the person and their
-        browser. An older page's repeat count is dropped, never counted, and the pair keeps only the device class, so
-        no line holds the fingerprint or the browser that would point to the pid."""
         pid, ann = self.join("Ann")
         _, bo = self.join("Bo")
         self.logged(ann, {**self.ENTRY, "ua": "firefox computer", "fp": "1a2b3c4d"})
@@ -3069,8 +3002,6 @@ class TestClientLog(LogCase):
         return [x for x in self.log_text().splitlines() if " summary-batch " in x]
 
     def test_a_one_on_one_session_writes_its_counts_once_at_shutdown_and_no_pair(self):
-        """One guest joined: no batch reaches two guests, so the session's counts are written once, at shutdown, with
-        no pair (each one page view's record), no fingerprint and no pid; the owner's counts join them."""
         pid, ann = self.join("Ann")
         for msg in (
             "pv=0a1b2c3d gap=5 use:vf-chat=1 rage:vf-vote=1",
@@ -3091,8 +3022,6 @@ class TestClientLog(LogCase):
             self.assertNotIn(leak, lines[0])
 
     def test_two_joined_guests_and_one_sender_write_no_counts_at_shutdown(self):
-        """One on one is who joined, not who sent: a second guest whose page never hid still makes the one sender's
-        counts theirs alone, so at shutdown they are only counted as dropped."""
         _, ann = self.join("Ann")
         self.join("Bo")
         self.summary(ann, "pv=aaaa0000 use:vf-chat=1")
@@ -3104,8 +3033,6 @@ class TestClientLog(LogCase):
         )
 
     def test_one_guests_trailing_batch_is_still_dropped_when_the_session_had_two(self):
-        """Once two guests sent, a last batch holding one guest's summaries is theirs, so at shutdown it is only
-        counted."""
         _, ann = self.join("Ann")
         _, bo = self.join("Bo")
         for msg, who in (
@@ -3124,8 +3051,6 @@ class TestClientLog(LogCase):
         )
 
     def test_one_guests_summaries_wait_for_a_second_guest_before_any_batch(self):
-        """Every batch, not only the last: a batch holding one guest's summaries would be theirs, its counts beside a
-        fingerprint their fault entry names. It waits, and is written with the next guest's."""
         _, ann = self.join("Ann")
         _, bo = self.join("Bo")
         for msg in ("pv=aaaa0000 gap=10", "pv=aaaa0000 use:vf-chat=1"):
@@ -3147,7 +3072,6 @@ class TestClientLog(LogCase):
         )
 
     def test_the_owners_own_summaries_are_written_alone(self):
-        """The owner's summaries are the reader's own: a batch with no guest's is written."""
         self.summary(self.owner, "pv=cccc0000 owner=1 use:vf-gear=1")
         self.app.flush_summaries()
         self.assertEqual(
@@ -3172,8 +3096,6 @@ class TestClientLog(LogCase):
         self.assertGreater(app.sync_tunnel.call_count, 0)
 
     def test_feature_counts_add_up_across_people_with_no_pid_and_no_text(self):
-        """use:<component> counts from many pages become one count per component in the batch; a token naming
-        anything but a vf- or core- component (text, a name, digits) is dropped."""
         pid, ann = self.join("Ann")
         _, bo = self.join("Bo")
         self.summary(
@@ -3204,7 +3126,6 @@ class TestClientLog(LogCase):
         self.assertNotIn("Hello", line)
 
     def test_summaries_and_faults_have_separate_rate_buckets(self):
-        """At most 6 summaries a minute per person, and a page in an error loop cannot starve them, or the reverse."""
         _, ann = self.join("Ann")
         self.assertEqual(
             [self.post("/api/client-log", self.SUMMARY, ann)[0] for _ in range(6)],
@@ -3262,9 +3183,6 @@ class TestClientLog(LogCase):
 
 
 class TestFaultSpike(LogCase):
-    """README "Logs": SPIKE_THRESHOLD faults of one kind (client error, rejection or api, or a 5xx answer) within
-    SPIKE_WINDOW seconds write one fault-spike event from the server's own counts, then none for SPIKE_COOLDOWN."""
-
     PLANTED: ClassVar[dict[str, Any]] = {
         "kind": "error",
         "message": "planted-message-okapi",
@@ -3386,9 +3304,6 @@ class TestFaultSpike(LogCase):
 
 
 class TestHostHealth(LogCase):
-    """README "Logs", "Host Health": GET /api/owner/health answers the owner what `logs --summary --json` prints for the
-    whole kept log, and the sections its plain text prints; anyone else 403 owner-only."""
-
     def test_the_owner_reads_the_summary_and_its_sections(self):
         _, ann = self.join("Ann")
         self.logged(
@@ -3461,8 +3376,6 @@ class TestTunnelWatch(unittest.TestCase):
 
 
 class TestModerationRoutes(ServerCase):
-    """Phase 4c routes over HTTP: who may call them and what each viewer then reads."""
-
     def setUp(self):
         super().setUp()
         self.open_round("Q1")
@@ -3643,10 +3556,6 @@ class TestModerationRoutes(ServerCase):
 
 
 class TestPrototypePage(ServerCase):
-    """Phase 7 (Q98): GET /proto/<qid> serves the prototype page for a prototype question only; an html variant stays
-    a sandboxed asset (scripts, no same origin) that only the session's own pages may frame; POST /api/annotate is a
-    person route under the JSON, body-cap and write-rate rules."""
-
     VARIANT_HTML = b"<!doctype html><html><body><main><button>Pay now</button></main></body></html>"
 
     def setUp(self):
@@ -3847,8 +3756,6 @@ class TestPrototypePage(ServerCase):
 
 
 class StubLiveStarter:
-    """A live starter tests hand the server: start answers `url` (or raises `fail`) and records each call; stop records."""
-
     def __init__(self, url="https://quiet-fox.trycloudflare.com", fail=None):
         self.url, self.fail, self.started, self.stopped = url, fail, [], []
 
@@ -3863,11 +3770,6 @@ class StubLiveStarter:
 
 
 class TestLiveRoutes(ServerCase):
-    """The live tier's routes: `add-live` (an op on the control listener), and the owner's POST /api/live/approve and
-    /api/live/stop on the guest listener. Approve hands the entry to the server's live starter outside the state lock and
-    sets it running with the origin the starter returns; Stop, turning the live tier off and ending the session end it and
-    stop what the starter began. /api/state carries an entry's url to guests only while it runs."""
-
     def setUp(self):
         super().setUp()
         self.stub = self.app.live_starter = StubLiveStarter()
@@ -4069,10 +3971,6 @@ class TestLiveRoutes(ServerCase):
 
 
 class TestConnectYourClaude(SelfRequestCase):
-    """Phase 8 (R2-12, C18-C20): a guest's `runner: self` request runs on their own Claude through the four
-    /api/mine/requests* routes. It never reaches the owner's queue or the control channel, and only the requester's
-    own secret reads, claims, answers or fails it. Expected values come from the Design's request rules and routes."""
-
     def test_a_self_request_answered_through_the_mine_routes_makes_no_control_event(
         self,
     ):
@@ -4145,10 +4043,6 @@ class TestConnectYourClaude(SelfRequestCase):
 
 
 class TestWatcherKey(SelfRequestCase):
-    """Fix 3 of the Phase 8 security review: what a guest pastes into their own Claude is a watcher key, not their
-    session secret. It works on GET /api/mine/requests and the three POST /api/mine/requests/* routes only, for its own
-    person's requests, until revoked; every other route answers 401 to it. Expected values: the review's requirements."""
-
     def setUp(self):
         super().setUp()
         code, _, out = self.post("/api/watcher", {}, self.ann)
@@ -4245,10 +4139,6 @@ class TestWatcherKey(SelfRequestCase):
 
 
 class TestReports(ServerCase):
-    """Report a problem over HTTP. Expected values come from the approved V1 (feedback triage row 38): POST /api/report
-    is a person route whose picture is png, jpeg or webp up to 512 KB with its own body cap, allowed while uploads are
-    off; reports, their pictures, Seen, Resolved and Ask are the owner's; only the owner's Ask wakes the watcher."""
-
     CTX: ClassVar[dict[str, Any]] = {
         "view": "focus",
         "device": "phone",
@@ -4328,7 +4218,6 @@ class TestReports(ServerCase):
                 )
 
     def test_a_stranger_is_refused_a_report_before_its_body_is_read(self):
-        """No secret, no wait: the 401 comes from the headers, while the claimed 2.8 MB body never arrives."""
         code, _, out = call(
             self.port,
             "POST",
@@ -4344,7 +4233,6 @@ class TestReports(ServerCase):
     def test_four_512_kb_screenshots_go_in_one_report_and_the_owner_reads_each_back(
         self,
     ):
-        """The owner's ask (2026-10-21): up to four pictures in the first send, each within the 512 KB cap."""
         shots = [b"\xff\xd8\xff" + bytes([n]) * (512 * 1024 - 3) for n in range(4)]
         code, _, out = self.post(
             "/api/report",
@@ -4468,13 +4356,6 @@ class TestReports(ServerCase):
 
 
 class TestUploads(ServerCase):
-    """Phase 9 routes: /api/upload/offer, /api/upload/act, /api/upload/chunk. Expected values come from the Design's
-    Guest listener routes (offer cap 96 KB; chunk raw bytes with X-Upload-Id, X-Chunk-Index, X-Chunk-Total,
-    X-Chunk-Sha256 and X-File-Sha256 on the last; a repeat answers {received}; a gap is 409 chunk-gap), the Upload
-    rules (tmp and stored never on the wire), the Brief's upload criteria (AC 21 decline discards, AC 40 chunked with
-    resume and a whole-file hash check) and the Phase 9 security brief (sizes checked before a body is read; files in
-    the private data folder, never under a served path). Chunks are 1024 bytes here; hashes are sha256 of the bytes."""
-
     CHUNK = 1024
     DATA = b"%PDF-1.7\n" + bytes(range(256)) * 9 + b"%%EOF"
 
@@ -4937,9 +4818,6 @@ class TestUploads(ServerCase):
 
 
 class TestDiscussion(ServerCase):
-    """A Discussion under each question: anyone who may write comments, its author edits or deletes their own, the
-    owner hides any, "@Claude" files an owner-gated ask, unread is per person, and the digest carries it."""
-
     def setUp(self):
         super().setUp()
         self.open_round("Q1", "Q2")
@@ -5507,9 +5385,6 @@ class RequestCase(ServerCase):
 
 
 class TestGeneralAsk(RequestCase):
-    """ "@Claude" in chat, and Ask Claude's "About the whole session", file a request with no question: owner-gated as
-    any guest request, answered by the `result` op with no qid, and once shared, Claude's chat message."""
-
     def setUp(self):
         super().setUp()
         self.open_round("Q1")
@@ -5855,10 +5730,6 @@ class TestGeneralAsk(RequestCase):
 
 
 class TestSharingDefault(RequestCase):
-    """Owner decision 2026-10-19: Claude's answer to a request on a question is shared there when it arrives; Ask
-    offers Everyone or Just me; a Just me answer reaches only its asker and the owner until one of them shares it; the
-    owner takes any shared answer down; "Review Claude's answers before they are shared" restores the owner's Share."""
-
     def setUp(self):
         super().setUp()
         self.open_round("Q1")
@@ -6166,9 +6037,6 @@ class TestSharingDefault(RequestCase):
 
 
 class TestMoveRequest(RequestCase):
-    """Owner decision R27: Move to puts a request and its result on another question or the whole session; only its
-    asker or the owner moves it."""
-
     def setUp(self):
         super().setUp()
         self.open_round("Q1", "Q2")
@@ -6184,7 +6052,6 @@ class TestMoveRequest(RequestCase):
         )
 
     def own_answer(self, who, summary):
-        """`who` asks their own Claude on Q1 and it answers: the request's id and its result's."""
         rid = self.ask(who, runner="self")
         self.assertEqual(
             self.post("/api/mine/requests/claim", {"id": rid}, who)[0], 200

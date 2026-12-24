@@ -1,6 +1,4 @@
 # test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/surface/schema/event.schema.json plugins/planning/surface/schema/responses.schema.json plugins/planning/surface/schema/visual.schema.json plugins/planning/surface/schema/questions.schema.json
-"""Isolated lifecycle tests verifying server_lifecycle runs without importing the op layer."""
-
 from __future__ import annotations
 
 import argparse
@@ -23,8 +21,6 @@ import server_lifecycle  # noqa: E402
 
 
 class TestServerLifecycleIsolation(unittest.TestCase):
-    """Lifecycle helpers live outside round.py and never pull in the op layer."""
-
     def test_importing_server_lifecycle_does_not_import_round(self) -> None:
         code = (
             "import sys\n"

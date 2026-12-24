@@ -1,11 +1,3 @@
-"""cfdns.py: the zone listing, the planned record, the confirm-gated write and the connector check, against a fake API.
-
-The fake answers in the shapes Cloudflare's API reference documents (`success`, `errors`, `result`,
-`result_info.total_pages`; a connection's `id`, `version`, `run_at` and `conns[].origin_ip`), and the
-planned record is the one step 3 of the create-remote-tunnel-api guide shows: a proxied CNAME to
-<tunnel-id>.cfargotunnel.com. No test reaches the network or writes real DNS.
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -45,8 +37,6 @@ def record_args(zone: str = ZONE, host: str = HOST, tunnel: str = TUNNEL) -> lis
 
 
 class FakeApi:
-    """A Cloudflare API stand-in on 127.0.0.1: zone records in pages of the requested size, record creation, connections."""
-
     def __init__(
         self,
         case: unittest.TestCase,
@@ -140,7 +130,6 @@ class CfdnsCase(unittest.TestCase):
         return FakeApi(self, **kw)
 
     def capture(self, environ: dict[str, str], argv: list[str]) -> tuple[int, Any, str]:
-        """(exit code, the JSON line on stdout or None, stderr)."""
         out, err = io.StringIO(), io.StringIO()
         with (
             mock.patch.dict(os.environ, environ),
@@ -217,7 +206,6 @@ class TestPlan(CfdnsCase):
         self.assertIn("Authentication error", err)
 
     def test_the_token_comes_only_from_the_token_file(self):
-        """A CLOUDFLARE_API_TOKEN in the environment is never read: the token reaches cfdns.py only through --api-token-file."""
         fake = self.api()
         code, _, err = self.capture(
             {"SHARED_CF_API": fake.url, "CLOUDFLARE_API_TOKEN": TOKEN},

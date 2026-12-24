@@ -1,5 +1,3 @@
-"""Server, lease, and browser lifecycle commands for the planning interview surface."""
-
 from __future__ import annotations
 
 import contextlib
@@ -211,7 +209,6 @@ def finish_on_stop(d: Path) -> None:
 
 
 def cmd_stop(d: Path, _a: Any) -> None:
-    """Kill the recorded PID only when its port answers with that PID; otherwise just clear the files."""
     if not d.is_dir():
         print("not running")
         return
@@ -237,10 +234,6 @@ def end_server(d: Path, s: dict[str, Any], watcher: int | None) -> None:
 
 
 def cmd_lease(d: Path, a: Any) -> None:
-    """Print the watcher holding the lease, or `no lease`; --release clears it first.
-
-    --takeover clears it, then runs watch.sh in its place, so the old holder exits as handed over
-    and this session watches."""
     s: dict[str, Any] | None = bridge.read_session(d, NAME)
     if not (s and bridge.running(d, s)):
         sys.exit("not running")

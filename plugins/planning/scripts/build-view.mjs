@@ -108,7 +108,6 @@ const bridgeOutProblem = (out, origin) => {
   return null;
 };
 
-/** Write the page under ${CLAUDE_PLUGIN_DATA}/views/ (or <tmp>/planning-views/ when unset) and keep newest 10 views. */
 export function writePrivate(page, kind) {
   return writeViewArtifact({
     dir: resolveViewDir("planning-views"),
@@ -117,14 +116,6 @@ export function writePrivate(page, kind) {
   });
 }
 
-/**
- * Deliver the `kind` view of `record` on the resolved medium. A publishing medium first passes the
- * publish gate, which keeps the page on the chain's local step for a non-public repository or a
- * credential-shaped record unless the reader chose to publish; the report then names the gate.
- * @param {{kind: string, record: unknown, resolution: {preferred: string|null, medium: string, decidedBy: string, notices: {text: string}[]}, visibility?: string, mediums?: object, write?: (page: string, kind: string) => string, context?: object}} input
- *   mediums replaces the medium registry; write stores the page and returns its path
- * @returns {{delivery: object, report: string[]}} delivery: the medium entry's deliver result, plus `page` when a page was built
- */
 export function deliverView({ kind, record, resolution, branding = null, visibility = "UNKNOWN", mediums = MEDIUMS, write = writePrivate, context = {} }) {
   const entryOf = (id) => (Object.hasOwn(mediums, id) ? mediums[id] : undefined);
   let entry = entryOf(resolution.medium);

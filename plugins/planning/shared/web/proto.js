@@ -74,7 +74,6 @@
   const OFF_NAME = { screenshot: "screenshots are off", snapshot: "HTML snapshots are off", live: "live prototypes are off" };
   const LIVE_ONLY_TEXT = "This variant is a live prototype. It opens in its own tab, from Open live prototype above.";
   const send = m => frame?.contentWindow?.postMessage(m, "*");
-  /** A frame for an html view: allow-scripts plus the asset's own CSP sandbox, never allow-same-origin. */
   const sandboxFrame = (cls, title, src, onLeft) => {
     const f = E("iframe", cls);
     f.setAttribute("sandbox", "allow-scripts");

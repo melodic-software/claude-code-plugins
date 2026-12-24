@@ -1,5 +1,3 @@
-"""Asset inspection, upload validation, archive safety, and chunk file I/O."""
-
 from __future__ import annotations
 
 import base64
@@ -63,7 +61,6 @@ def _asset_source(path, root):
 
 
 def _asset_type(data, wanted):
-    """Return the extension proven by magic bytes or opening markup."""
     found = next((ext for magic, ext in ASSET_MAGIC if data.startswith(magic)), None)
     if found is None and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         found = "webp"
@@ -86,7 +83,6 @@ def _starts(*magics):
 
 
 def _plain_text(head):
-    """Return True for UTF-8 bytes without NUL; allows a truncated trailing character."""
     if b"\x00" in head:
         return False
     try:
@@ -133,7 +129,6 @@ OOXML_KINDS, OPENDOC_KINDS = {"docx", "xlsx", "pptx"}, {"odt", "ods", "odp"}
 
 
 def _file_name(body):
-    """Sanitize an upload display name to one line without paths or control characters."""
     raw = _text(body, "file", limit=MAX_FILE_NAME * 2)
     name = one_line(
         "".join(
@@ -249,7 +244,6 @@ def _dims(v, field, keys):
 
 
 def _report_ctx(v):
-    """Validate and sanitize client page context attached to a bug report."""
     if not isinstance(v, dict):
         raise _bad("ctx", "ctx must be an object.")
     extra = sorted(set(v) - set(REPORT_CTX))
@@ -289,7 +283,6 @@ def _report_ctx(v):
 
 
 def _directory_small(path):
-    """Check EOCD and Zip64 entry/size limits before opening with zipfile."""
     with Path(path).open("rb") as f:
         f.seek(0, os.SEEK_END)
         f.seek(max(0, f.tell() - 22 - 65535))
@@ -309,7 +302,6 @@ def _directory_small(path):
 
 
 def _archive_ok(path, ext):
-    """Verify archive directory bounds, path safety, zip-bomb ratios, and container signatures."""
     try:
         if not _directory_small(path):
             return False
@@ -355,7 +347,6 @@ def _archive_ok(path, ext):
 
 
 def _mark_from_internet(path):
-    """Apply Windows Zone.Identifier Mark of the Web on a received upload file."""
     if facade._WINDOWS:
         with (
             contextlib.suppress(OSError),
@@ -389,13 +380,11 @@ def _chunk_meta(meta):
 
 
 def _private_dirs(folder):
-    """Create uploads/ and its pending/ or accepted/ subfolder with 0700 permissions."""
     detached.make_private_dir(folder.parent)
     detached.make_private_dir(folder)
 
 
 def _write_chunk(path, offset, data):
-    """Write a chunk at offset in a private pending file; return False if earlier bytes are missing."""
     _private_dirs(path.parent)
     fd = os.open(
         path,

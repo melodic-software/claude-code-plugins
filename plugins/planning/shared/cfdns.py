@@ -62,7 +62,6 @@ Refused = RefusedError
 
 
 def api_token(path):
-    """The API token from the file at `path`; refuses when there is none."""
     if not path:
         raise Refused(1, "no API token: pass --api-token-file, a file holding it")
     try:
@@ -77,7 +76,6 @@ def api_token(path):
 
 
 def api_base():
-    """The API base URL: SHARED_CF_API (tests) when it is https or loopback http, else Cloudflare's."""
     base = os.environ.get("SHARED_CF_API")
     if not base:
         return API
@@ -92,7 +90,6 @@ def api_base():
 
 
 def request(token, method, path, query=None, body=None):
-    """One API call; the parsed `result` and `result_info`. Any API message quoting the token prints it as [token]."""
     url = api_base() + path + ("?" + urllib.parse.urlencode(query) if query else "")
     data = json.dumps(body).encode("utf-8") if body is not None else None
     req = urllib.request.Request(  # noqa: S310  # scheme validated by api_base() to https or loopback http
@@ -134,7 +131,6 @@ def errors(doc):
 
 
 def zone_records(token, zone):
-    """Every DNS record in the zone, one page at a time."""
     out = []
     for page in range(1, MAX_PAGES + 1):
         result, info = request(
@@ -172,7 +168,6 @@ def same(record, want):
 
 
 def in_zone(token, zone, hostname):
-    """Refuse a hostname that is not the zone's name or under it."""
     name = str(
         (request(token, "GET", f"/zones/{zone}")[0] or {}).get("name", "")
     ).lower()
@@ -181,7 +176,6 @@ def in_zone(token, zone, hostname):
 
 
 def plan(token, zone, hostname, tunnel_id):
-    """(the answer, its exit code): the planned record, the records already named hostname, whether it is in place."""
     in_zone(token, zone, hostname)
     want = planned(hostname, tunnel_id)
     records = zone_records(token, zone)

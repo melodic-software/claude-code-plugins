@@ -1,5 +1,3 @@
-"""Saved round-file markdown formatting and bare-id naming for the planning surface."""
-
 from __future__ import annotations
 
 import re
@@ -58,8 +56,6 @@ KEEP_BOLD_LABEL = re.compile(
 
 
 def plain_emphasis(line: str, keep_bold: bool) -> str:
-    """`line` with the emphasis check-round-codes.sh fails removed outside inline code and
-    `path:line` citations, which the check skips too."""
     parts = EMPHASIS_SKIP.split(line)
     for i in range(0, len(parts), 2):
         s = parts[i]
@@ -71,9 +67,6 @@ def plain_emphasis(line: str, keep_bold: bool) -> str:
 
 
 def round_codes(ledger: str, round_text: str) -> tuple[set[str], set[str]]:
-    """(exact, folded): the codes check-round-codes.sh reads. Exact: the ledger's `- Q|C|F|S|P<N> |`
-    row ids and the round's own question ids; folded: the ledger's `**Session shorthand:**` terms,
-    lowercased. Fenced lines are skipped."""
     exact: set[str] = set()
     folded: set[str] = set()
     fence: FenceState = None
@@ -101,8 +94,6 @@ def round_codes(ledger: str, round_text: str) -> tuple[set[str], set[str]]:
 
 
 def is_named(line: str, start: int, end: int, codes: tuple[set[str], set[str]]) -> bool:
-    """Whether the id at line[start:end] is named, by check-round-codes.sh's `named()` rule;
-    codes is round_codes()'s pair."""
     exact, folded = codes
     after = line[end:].lstrip('`*_"')
     m = NAMED_AFTER.match(after)
@@ -120,7 +111,6 @@ def is_named(line: str, start: int, end: int, codes: tuple[set[str], set[str]]) 
 def name_first_bare(
     line: str, qid: str, topic: str, codes: tuple[set[str], set[str]]
 ) -> str:
-    """line with its first bare use of qid named as `qid (topic)`."""
     for m in re.finditer(rf"\b{qid}\b", line):
         if not is_named(line, m.start(), m.end(), codes):
             new = f"{line[: m.start()]}{qid} ({topic}){line[m.end() :]}"

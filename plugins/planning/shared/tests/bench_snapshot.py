@@ -1,12 +1,3 @@
-"""What one guest page downloads while a session sits idle: 20 people, 500 chat messages.
-
-Seeds the session, then for BENCH_SECONDS (default 30) every person's page beats every 2 s, as an open tab
-does, while one guest page polls /api/state every 1.5 s with its ETag, and nobody writes. Prints the guest
-snapshot's size (raw and gzip), how many polls got 304, a presence-only answer or the full snapshot, how
-often the ETag changed, and the bytes the poller read. A benchmark, not a test: it asserts nothing.
-    python3 plugins/planning/shared/tests/bench_snapshot.py
-"""
-
 from __future__ import annotations
 
 import gzip

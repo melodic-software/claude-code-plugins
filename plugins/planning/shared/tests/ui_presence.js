@@ -6,9 +6,6 @@ const HIDDEN_FOR = 180;
 const OFFLINE_AFTER = 90;
 const text = (id, t) => ({ id, text: t, alternatives: [], dependsOn: [], purpose: "decide", format: { kind: "text" } });
 
-/** In the page before its scripts: a visibility switch, and hidden-tab timers. Chrome runs a hidden tab's timers at
- *  most once a minute after a while hidden (intensive throttling); here that starts the moment the tab hides, so every
- *  timer callback waits for the next one-minute wake, and each timer runs once per wake. */
 function hideable() {
   let hidden = false;
   Object.defineProperty(Document.prototype, "visibilityState", { configurable: true, get: () => (hidden ? "hidden" : "visible") });
@@ -23,7 +20,6 @@ function hideable() {
   window.__setHidden = h => { hidden = h; if (!h) flush(); document.dispatchEvent(new Event("visibilitychange")); };
 }
 
-/** A visibility switch only: the tab's timers keep their pace, as in the first minutes a tab is hidden. */
 function hideOnly() {
   let hidden = false;
   Object.defineProperty(Document.prototype, "visibilityState", { configurable: true, get: () => (hidden ? "hidden" : "visible") });

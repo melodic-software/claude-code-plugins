@@ -591,7 +591,6 @@ def check_depends(d, doc, qs):
 
 
 def upstream_ids(doc, start):
-    """Every id reachable from `start` through dependsOn, `start` included."""
     by_id = {x["id"]: x for x in doc["questions"]}
     seen, todo = set(), list(start)
     while todo:
@@ -762,10 +761,6 @@ def op_add(d, doc, a):
 
 
 def op_propose(d, doc, a):
-    """Add a question the user approves before it is asked: `id`, `title`, `short`, optional
-    `group` and `fromSeq` (the Ask it answers). It carries no recommendation, alternatives or
-    commitments, and `proposed` makes the server derive it `proposed`, so the page offers only
-    Accept, Edit and Not this, and the exports leave it out until the user accepts or edits it."""
     q = {
         "id": a.id,
         "short": a.short,
@@ -813,8 +808,6 @@ def require_accepted(d, q, what):
 
 
 def require_on_path(doc, q):
-    """Refuse an answer on a question off the path, as the server's check_retired answers 409:
-    superseded, naming the end of its supersededBy chain (chain_end), wins over archived."""
     if q.get("supersededBy"):
         qs = {x["id"]: x for x in doc["questions"]}
         sys.exit(f"refused: {q['id']} is superseded; answer {chain_end(qs, q)} instead")
@@ -915,7 +908,6 @@ def _add_round_visuals(doc, visuals):
 
 
 def op_add_round(d, doc, a):
-    """{"meta": {...}, "groups": [...], "questions": [...], "visuals": [...], "restate": {...}}: meta, groups, then questions in file order; a round with questions needs its restate. `meta.kind` ("sweep") is stored on the round, not merged into meta."""
     restate = checked_round_restate(a.restate) if a.questions else None
     doc.pop("finished", None)
     before = newest_round(doc)
@@ -998,7 +990,6 @@ def find_visual(doc, vid):
 
 
 def op_replace_visual(_d, doc, a):
-    """Swap in a full visual object for the top-level visual with the same id."""
     v = a.visual
     if not isinstance(v, dict) or not v.get("id"):
         sys.exit("refused: replace-visual needs a visual object with an id")
@@ -1008,7 +999,6 @@ def op_replace_visual(_d, doc, a):
 
 
 def op_archive_visual(_d, doc, a):
-    """Mark visuals archived with a reason; they stay in questions.json and the page hides them."""
     if not (a.why or "").strip():
         sys.exit("archive-visual needs a why")
     capped("archive-visual why", a.why, LINE_CAP)
@@ -1028,7 +1018,6 @@ def op_group(_d, doc, a):
 
 
 def op_group_order(_d, doc, a):
-    """Reorder the groups to the full list of their ids; the rail lists groups in this order."""
     ids, known = list(a.ids or []), [g["id"] for g in doc["groups"]]
     repeated = sorted({i for i in ids if ids.count(i) > 1})
     unknown = [i for i in ids if i not in known]
@@ -1402,9 +1391,6 @@ def op_record_terminal(d, doc, a):
 
 
 def op_archive(_d, doc, a):
-    """Record why a question left the path; the server derives its archived state. Any hold on it
-    is cleared, as `wait --clear` clears one (the setAside stamps stay), so an archived question
-    carries no `waiting` hold (G6)."""
     if not (a.why or "").strip():
         sys.exit("archive needs `why`")
     capped("archive why", a.why, LINE_CAP)
@@ -1426,10 +1412,6 @@ def op_archive(_d, doc, a):
 
 
 def op_reconfirm(d, doc, a):
-    """Record that upstream-changed questions stand as asked after the answers they depend on
-    changed: a history line with `reviewSeq` (the page's seq now), which the server reads as
-    clearing the mark, and for a constraint the question was not checked against, that constraint
-    on its `checkedAgainst`. Refuses a question that is not upstream-changed."""
     why = capped("reconfirm why", (a.why or "").strip(), LINE_CAP)
     if not why:
         sys.exit("refused: reconfirm needs a why")
@@ -1480,8 +1462,6 @@ GLOSSARY_MAX = 100
 
 
 def op_glossary(_d, doc, a):
-    """Define a coined session term (or redefine it), or remove one with clear. The page lists the
-    terms in its Terms panel and shows the definition when the term appears in question text."""
     term = capped("glossary term", (a.term or "").strip(), TERM_CAP)
     if not term:
         sys.exit("refused: glossary needs a term")
@@ -1512,9 +1492,6 @@ def op_glossary(_d, doc, a):
 
 
 def op_revising_by_claude(_d, doc, a):
-    """Declare that Claude is revising questions `ids`, with a reason, or clear the mark (on `ids`,
-    else on every question). A `revise` or `reply` of a question clears its own mark. Not the
-    server-derived `revising` flag, which marks the user's unhandled answer."""
     why = capped("revising-by-claude why", (a.why or "").strip(), LINE_CAP)
     if bool(why) == bool(a.clear):
         sys.exit(
@@ -1571,7 +1548,6 @@ def op_context(_d, doc, a):
 
 
 def op_finish(_d, doc, a):
-    """The closing event: the page shows it in a dismissible modal and keeps it once the server is gone."""
     done = {"at": now(), "by": "claude"}
     for key, val, cap in (
         ("brief", a.brief, LINE_CAP),
@@ -1589,9 +1565,6 @@ HOLD_LABELS = {"claude": "pending research", "user": "needs your answer"}
 
 
 def op_wait(d, doc, a):
-    """Hold a question on Claude's research (by claude) or on the user's answer (by user).
-    A user hold stamps setAsideAt, setAsideSeq (the page's seq then) and setAsideRev (the rev this
-    write produces), which outlive the hold: decisions up to them stop counting."""
     q = find(doc, a.id)
     waits = capped("waitsOn", (a.waitsOn or "").strip(), LINE_CAP)
     if bool(waits) == bool(a.clear):
@@ -1626,7 +1599,6 @@ def op_wait(d, doc, a):
 
 
 def op_confirm_commitments(_d, doc, a):
-    """Record commitments the user confirmed outside the page; an index keeps its first record."""
     q = find(doc, a.id)
     reason = capped("confirm-commitments reason", (a.reason or "").strip(), LINE_CAP)
     if not reason:
@@ -1700,8 +1672,6 @@ def check_restated_lines(s):
 
 
 def op_restate(_d, doc, a):
-    """Post a new shared-understanding restatement: it joins `restatements` and is mirrored as
-    `restatement`, and its rev increments so an old confirm is stale."""
     s = a.sections
     if not isinstance(s, dict):
         sys.exit("refused: restate needs a sections object")
@@ -1723,7 +1693,6 @@ def op_restate(_d, doc, a):
 
 
 def op_constraint(_d, doc, a):
-    """Record one constraint on the page's ledger: a new `C<N>`, or the text of an existing `id`."""
     text = capped("constraint text", (a.text or "").strip(), LINE_CAP)
     if not text or "\n" in text:
         sys.exit("refused: constraint needs one line of text")
@@ -1970,11 +1939,6 @@ OP_ARGS = {
 
 
 def cmd_apply(d, a):
-    """Every op against one loaded document, one validated write; any refusal writes nothing.
-
-    Under the lock the ops file is renamed to a claimed name before it is read, so overlapping wakes
-    apply one batch once and a batch written meanwhile waits for the next run; a refusal restores it.
-    """
     src = Path(a.file)
     claimed = src.with_name(src.name + ".applying")
     with sidecar_lock(d):
@@ -2098,9 +2062,6 @@ EXAMPLES = """examples:
 
 
 class Parser(argparse.ArgumentParser):
-    """argparse exits 2 on a usage error, the code a missing prerequisite takes here, so a usage
-    error exits as a refusal instead. Subparsers take this class too."""
-
     def error(self, message):
         self.print_usage(sys.stderr)
         self.exit(EXIT_REFUSED, f"{self.prog}: error: {message}\n")

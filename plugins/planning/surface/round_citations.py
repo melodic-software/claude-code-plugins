@@ -1,5 +1,3 @@
-"""Citation linking, show, and measures commands for saved interview round files."""
-
 from __future__ import annotations
 
 import os
@@ -44,7 +42,6 @@ LOOKUP = re.compile(
 
 
 def repo_top(folder: Path) -> Path | None:
-    """The repository top `git rev-parse --show-toplevel` names for `folder`, else None."""
     git = shutil.which("git") or "git"
     try:
         r = subprocess.run(  # noqa: S603
@@ -86,10 +83,6 @@ LINK_FORMATTERS: dict[str, Callable[[str, str, str, str], str]] = {
 
 
 def link_citations(text: str, form: str, round_file: str | Path) -> str:
-    """`text` with each citation label `(path:line)` that ends a line, or comes just before a
-    lightning answer line's closing `(or: ...)`, outside fences, printed
-    in `form`: a relative path resolves against the round file's repository top, else its
-    folder."""
     fmt = LINK_FORMATTERS[form]
     base: Path | None = None
     out: list[str] = []

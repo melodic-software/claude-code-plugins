@@ -1,10 +1,3 @@
-"""tunnel.py: start, address parse, reattach, exit detection and restart, adopt, stop, the named tunnel and a switch.
-
-Every run uses tests/fixtures/fake-cloudflared.sh (fake_cloudflared.py on Windows), which prints
-the quick-tunnel banner cloudflared 2026.9.3 prints, with a new trycloudflare.com address per run,
-or for a named tunnel the "Registered tunnel connection" line cloudflared's connection/observer.go logs.
-"""
-
 from __future__ import annotations
 
 import json
@@ -69,7 +62,6 @@ class TunnelCase(unittest.TestCase):
         )
 
     def fake_process(self, url_arg="http://localhost:8765", *extra, named=True):
-        """A fake cloudflared started outside tunnel.py, as a running session's would be."""
         return outside_cloudflared(
             self, url_arg, tmpdir(self) / "outside.log", *extra, named=named
         )
@@ -150,16 +142,11 @@ class TestStart(TunnelCase):
 
 
 class Exited:
-    """A cloudflared that already exited, for reading a log it left."""
-
     def poll(self):
         return 1
 
 
 class TestAddress(unittest.TestCase):
-    """The address comes from the banner's boxed line, never from cloudflared's own API host, which
-    its error lines name (fixtures/cloudflared-api-error.log, written in the shape of those lines)."""
-
     def test_an_error_line_naming_the_api_host_is_no_address(self):
         self.assertIsNone(
             tunnel._wait_url(Exited(), FIXTURES / "cloudflared-api-error.log", 0.5)
@@ -188,8 +175,6 @@ class TestAddress(unittest.TestCase):
 
 
 class TestProgramName(unittest.TestCase):
-    """The program the OS reports for a pid is the file it runs, whatever its arguments say."""
-
     def test_a_program_named_cloudflared_is_reported_by_that_name_with_its_arguments(
         self,
     ):
@@ -234,9 +219,6 @@ class TestUrlArgument(unittest.TestCase):
 
 
 class TestWindowsLookup(unittest.TestCase):
-    """On Windows the program search looks in the current folder first unless
-    NoDefaultCurrentDirectoryInExePath is set, so a planted cloudflared.exe there would run."""
-
     def lookup(self, found):
         seen = {}
 
@@ -281,8 +263,6 @@ class TestExit(TunnelCase):
     def test_a_pid_the_os_gave_to_a_program_with_the_same_name_is_neither_alive_nor_stopped(
         self,
     ):
-        """The marker is only a program name: another cloudflared, or on POSIX any command line that
-        names it (`tail cloudflared.log`), carries it too. Only our process's start tells them apart."""
         rec = tunnel.ensure(self.d, 4321)
         self.addCleanup(detached.stop, rec["pid"], rec["marker"])
         time.sleep(1.1)
@@ -303,7 +283,6 @@ class TestExit(TunnelCase):
             self.assertIsNone(tunnel.alive(self.d))
 
     def legacy(self, **changes):
-        """The record as a build before processStart wrote it, with `changes` applied."""
         rec = json.loads((self.d / tunnel.RECORD).read_text(encoding="utf-8"))
         rec.pop("processStart")
         rec.update(changes)
@@ -558,7 +537,6 @@ class TestNamed(TunnelCase):
             self.assertNotIn(TOKEN_TEXT, f.read_text(encoding="utf-8"), f.name)
 
     def test_a_token_variable_in_this_environment_never_reaches_cloudflared(self):
-        """cloudflared's TUNNEL_TOKEN takes precedence over --token-file; the fake exits when either variable reaches it."""
         with mock.patch.dict(
             os.environ,
             {
@@ -635,9 +613,6 @@ ME = "S-1-5-21-1-2-3-1001"
 
 
 class TestWindowsTokenFileAcl(unittest.TestCase):
-    """On Windows the token file may be readable by its user, its owner (OWNER RIGHTS), SYSTEM and Administrators only,
-    as chmod 600 means on POSIX. The ACL reader is mocked here; the Windows-only test below runs the real one."""
-
     def problem(self, acl):
         f = tmpdir(self) / "tunnel.token"
         f.write_text(TOKEN_TEXT, encoding="utf-8")
@@ -687,16 +662,12 @@ class TestWindowsTokenFileAcl(unittest.TestCase):
 
 
 class TestSwitch(TunnelCase):
-    """A switch to another address keeps the old tunnel running as `retired` for RETIRE_SECONDS, so pages open there
-    can move with their identity; a restart at the same address retires nothing."""
-
     def setUp(self):
         super().setUp()
         self.token = token_file(self)
         self.checked = []
 
     def reaches(self, url):
-        """A verify that passes every address, as server.py's probe does for one that reaches it."""
         self.checked.append(url)
 
     def test_quick_to_named_keeps_the_quick_tunnel_as_retired(self):
@@ -801,7 +772,6 @@ class TestSwitch(TunnelCase):
         self.assertIsNone(tunnel.retired(self.d))
 
     def test_a_refused_switch_keeps_the_tunnel_retired_before_it(self):
-        """Pages still on the retired quick address keep learning where to go when a later switch is refused."""
         tunnel.ensure(self.d, 4321)
         tunnel.ensure(self.d, 4321, (HOST, self.token), verify=self.reaches)
         old = tunnel.retired(self.d)
@@ -840,9 +810,6 @@ class TestSwitch(TunnelCase):
 
 
 class TestLiveRecords(TunnelCase):
-    """A live prototype's own quick tunnel, keyed by its record's path under .shared-live/: start, end, sweep. The
-    session tunnel's record is never touched."""
-
     def setUp(self):
         super().setUp()
         self.path = tunnel.live_path(self.d, "L1")

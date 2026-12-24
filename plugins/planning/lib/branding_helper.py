@@ -1,9 +1,3 @@
-"""Shared branding bridge for planning's Python interview servers.
-
-Calls the plugin's bundled `lib/view-settings.mjs branding` resolver and renders
-the fixed `.rv-brand` slot HTML/CSS matching `lib/html-branding.mjs`.
-"""
-
 from __future__ import annotations
 
 import base64
@@ -51,7 +45,7 @@ EMPTY = {
 
 
 class OptionError(Exception):
-    """A settings file that cannot be read as `lib/plugin-options.mjs` reads it."""
+    pass
 
 
 def logo_slot_html(logo: dict | None) -> str:
@@ -149,7 +143,6 @@ def _read_branding_from_file(settings_path: Path, plugin_id: str | None) -> str 
 
 
 def _installed_branding_option(managed_dir: Path | None = None) -> str | None:
-    """Read `userConfig.branding` from env, user settings, and managed settings (managed wins)."""
     env_val = os.environ.get("CLAUDE_PLUGIN_OPTION_BRANDING")
     if env_val and not env_val.startswith("${user_config."):
         return env_val
@@ -185,7 +178,6 @@ def _installed_branding_option(managed_dir: Path | None = None) -> str | None:
 
 
 def resolve_branding(project_root: Path | str | None = None) -> dict:
-    """Resolve branding for `project_root` via `lib/view-settings.mjs branding`."""
     if not VIEW_SETTINGS.is_file():
         return dict(EMPTY)
     notices: list[dict[str, str]] = []

@@ -1,33 +1,3 @@
-"""The shared interview session's server: one process, two 127.0.0.1 listeners. Python 3 stdlib.
-
-Usage: python server.py --dir DATA_DIR [--guest-port P] [--control-port P] [--nonce N]
-                        [--defaults-file F]
-
-Start it through `share.sh ensure-running`, which starts it detached and reuses a running one.
-No secret travels on this command line: the control token and the owner token come from
-`<data_dir>/.shared-secrets.json` (0600), made on the first start.
-
-- Guest listener (`--guest-port`): the page, `/assets/*` and the `/api/*` routes in ROUTES. The
-  tunnel's only target. Its own handler: Host and Origin checks, JSON-only POSTs with the body cap
-  checked before reading, security headers on every answer, a per-address rate limit, and the
-  auth class of each route. Identity is the `X-Owner-Token` or `X-Session-Secret` header, never a
-  body field; `/assets/*` also takes the signed cookie each `/api/state` answer sets, since an
-  `<img>` or a frame sends no header.
-- Control listener (`--control-port`): session_bridge's `LoopbackHandler` with NAME `shared`
-  (token header `X-Shared-Token`), for `share.sh`, `watch.sh` and `wake.sh` only, never tunneled.
-  It adds `POST /api/ops` (Claude's ops), `GET /api/status` and `POST /api/shutdown`, which
-  `share.sh stop` asks first so the server's own shutdown runs on every OS.
-
-The domain rules live in session.py; this file routes, authenticates, caps and renders. It also
-watches the tunnel (tunnel.py): when its process exits it starts a new one, allows the new host and
-records the new link, so the owner's view says to share it again (a named tunnel comes back at the
-same address). After a switch to another address it still allows the retired tunnel's host while
-that tunnel runs, and answers a page there with the new address only, so the page can move there
-with its identity (core.js). A switch happens only once the new address proves it reaches this
-server: share.py asks the control route `POST /api/tunnel-check`, and the server fetches
-`<address>/api/tunnel-probe/<nonce>` and expects the answer only it knows.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -164,8 +134,6 @@ PROTO = re.compile(r"/proto/(Q[1-9][0-9]{0,5})")
 
 
 def pin_helper(text):
-    """The pin helper's text, refused when it holds `</script`, `<script` or `<!--`: inside a script element any of
-    them could end it early or hide its end from the parser."""
     low = text.lower()
     if any(s in low for s in ("</script", "<script", "<!--")):
         raise RuntimeError(
@@ -201,7 +169,6 @@ CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f-\x9f\\\u2028\u2029]")
 
 
 def loggable(text, limit=80):
-    """Request-derived text for one log line: cut to `limit`, each CONTROL_CHARS character as \\xNN or \\uNNNN."""
     return CONTROL_CHARS.sub(
         lambda m: (
             f"\\x{ord(m.group(0)):02x}"
@@ -213,14 +180,10 @@ def loggable(text, limit=80):
 
 
 def trace():
-    """The exception being handled: its last TRACE_LIMIT characters (the exception is at the end)."""
     return traceback.format_exc()[-TRACE_LIMIT:]
 
 
 def entry(what, /, **fields):
-    """One log entry, for requests and client entries alike: `what`, then key=value for each field given (None
-    dropped). Each value is cut to its FIELD_LIMITS length and escaped like loggable, a double quote as \\x22 too,
-    and quoted when it holds a space, so the entry stays on one line and its leading fields split on spaces."""
     out = [what]
     for k, v in fields.items():
         if v is None:
@@ -393,13 +356,10 @@ SERVER_ERROR = ("state-invalid", "The server could not do that; nothing was writ
 
 
 def batch_json(items):
-    """A summary batch's counts or [message, device] pairs as ASCII with no space, so each is one field of its entry."""
     return json.dumps(items, separators=(",", ":")).replace(" ", "\\u0020")
 
 
 def client_fields(body):
-    """A client-log body checked against CLIENT_FIELDS: strings within their limits, a known kind, a message; each
-    string with its hidden characters dropped (session._visible), as every text field a guest sends."""
     extra = sorted(set(body) - set(CLIENT_FIELDS))
     if extra:
         raise DomainError(
@@ -450,14 +410,6 @@ def control_listener(port):
 
 
 class QuickTunnelStarter:
-    """The live starter (ADR 0083): each live prototype the owner approved runs behind its own quick tunnel
-    (tunnel.py), never the session's, to a copy of its build folder that liveserve.py serves, or to a port the owner
-    runs and attested on Approve. `start(entry)` answers the tunnel's https origin or raises DomainError; `stop(entry)`
-    ends what start began and never the owner's own server; `watch()`, once a second, restarts one whose tunnel or
-    static server exited, with backoff, and ends it after LIVE_RESTARTS failures in a row; `resume()`, at server start,
-    takes back the live prototypes still running from before (a restart) and ends those whose processes are gone (a
-    reboot or a crash). App.live_starter holds it; tests hand App their own."""
-
     def __init__(self, app):
         self.app, self.d = app, app.dir
         self.retry = {}
@@ -466,8 +418,6 @@ class QuickTunnelStarter:
         return tunnel.live_path(self.d, lid)
 
     def check_port(self, port):
-        """Refuse a port that is the session's own guest or control port, or another session's control listener: the
-        control listener is never tunneled (ADR 0077). Checked on every start and restart, as a port can be taken."""
         if port in (self.app.guest_port, self.app.control_port):
             raise DomainError(
                 400,
@@ -484,8 +434,6 @@ class QuickTunnelStarter:
             )
 
     def serve(self, entry, fresh=True):
-        """(port, server fields or None) the tunnel points at: the attested port, checked; or liveserve.py on 127.0.0.1
-        serving the entry's copy, made afresh from its build folder with `fresh`, else the copy made at its start."""
         target = entry["target"]
         if target["kind"] == "port":
             self.check_port(target["port"])
@@ -559,7 +507,6 @@ class QuickTunnelStarter:
         return rec["url"]
 
     def end(self, entry, reason):
-        """End the entry's record and processes; a folder's copy goes too, and a port's server keeps running."""
         done = tunnel.end_live(self.path(entry["id"]), reason)
         if entry["target"]["kind"] == "folder":
             shutil.rmtree(self.d / LIVE_COPIES / entry["id"], ignore_errors=True)
@@ -576,7 +523,6 @@ class QuickTunnelStarter:
         self.end(entry, "stopped")
 
     def forget(self, lid, entry, reason, *, record=True):
-        """Drop a begun entry and end it; with `record`, the session's entry ends too."""
         app = self.app
         with app._live_lock:
             app._live_begun.pop(lid, None)
@@ -585,8 +531,6 @@ class QuickTunnelStarter:
             app.changed()
 
     def restart(self, entry, rec, server_ok):
-        """Bring a running entry back behind a new quick tunnel: a new static server on its copy first when that exited,
-        the port checked again for a port; its new url."""
         path = self.path(entry["id"])
         if entry["target"]["kind"] == "port":
             port, _ = self.serve(entry)
@@ -604,7 +548,6 @@ class QuickTunnelStarter:
 
     @staticmethod
     def listening(port):
-        """True when something accepts connections on 127.0.0.1:<port>."""
         try:
             socket.create_connection(("127.0.0.1", port), timeout=0.5).close()
             return True
@@ -727,7 +670,7 @@ LIVE_STARTER = None
 
 
 class StartRefusedError(Exception):
-    """The session cannot start: a newer schema, a failed migration, an invalid file (exit 1)."""
+    pass
 
 
 StartRefused = StartRefusedError
@@ -765,8 +708,6 @@ PROBE_SECONDS = 30.0
 
 
 def probe_target(url):
-    """(connection, Host header) for fetching through `url`, an https address. SHARED_PROBE_ORIGIN (tests) sends the
-    request to a loopback http origin instead, with the same Host."""
     host = urlparse(url).hostname or ""
     origin = urlparse(os.environ.get("SHARED_PROBE_ORIGIN") or "")
     if origin.scheme == "http" and origin.hostname in ("127.0.0.1", "localhost"):
@@ -785,9 +726,6 @@ def tunnel_kind(rec, up):
 
 
 def ensure_secrets(d):
-    """The control and owner tokens from the 0600 secrets file, making any that is missing, plus
-    `ownerAt`, when the owner token was issued: None for a new token or a file that does not say,
-    which settle_owner_token decides once the session is open."""
     have = session_bridge.read_json(d / SECRETS) or {}
     least = {"control": 32, "owner": MIN_OWNER_TOKEN}
     out = {
@@ -807,12 +745,6 @@ def ensure_secrets(d):
 
 
 def settle_owner_token(d, s, creds, log):
-    """Set a rotation time ahead of the clock to now, date an undated owner token, and write the
-    secrets file. A token the file held that is not the session's current one may predate a
-    rotation (a restored backup), so it is replaced by a fresh one when its issue time cannot be
-    trusted: it has none, the clock was rolled back (the rotation time was ahead of it), which
-    makes a dated token's time as doubtful as the rotation's, or its issue time is ahead of the
-    clock, which a start that died between the clamp's write and this file's leaves behind."""
     ahead = s.clamp_owner_rotation()
     if ahead is not None:
         log.warning(
@@ -843,8 +775,6 @@ def settle_owner_token(d, s, creds, log):
 
 
 def open_session(d, creds, log, *, defaults_file=None):
-    """The session in d/state.json: loaded, or created from defaults.json. The owner token in `creds` (from
-    ensure_secrets) becomes the owner's credential unless the session rotated the owner link after it was issued."""
     path = d / STATE
     version = plugin_version()
     try:
@@ -878,8 +808,6 @@ def open_session(d, creds, log, *, defaults_file=None):
 
 
 class PrivateRotatingHandler(RotatingFileHandler):
-    """server.log, rotated at 1 MB with 3 kept, each file created 0600 where the OS has modes."""
-
     def _open(self):
         fd = os.open(self.baseFilename, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
         return os.fdopen(fd, self.mode, encoding=self.encoding)
@@ -901,9 +829,6 @@ def make_logger(d):
 
 
 class Bucket:
-    """A token bucket per client address, remembering at most `keys` addresses: the least recently
-    seen is forgotten first, which costs nothing once its bucket has refilled."""
-
     def __init__(self, rate, burst, keys=session.RATE_KEYS):
         self.rate, self.burst, self.keys = rate, burst, keys
         self.lock = threading.Lock()
@@ -922,7 +847,6 @@ class Bucket:
 
 
 def client_key(ip):
-    """The rate and join key for an address: an IPv6 address by its /64, the block one host holds."""
     try:
         addr = ipaddress.ip_address(ip)
     except ValueError:
@@ -937,8 +861,6 @@ def client_key(ip):
 
 
 class ControlHub(session_bridge.LoopbackWatcher):
-    """The session-bridge loopback adapter over the session's event log."""
-
     name = NAME
 
     def __init__(self, port, data_dir, app):
@@ -1012,9 +934,6 @@ class ControlHandler(session_bridge.LoopbackHandler):
         return self.send(200, out)
 
     def stop_lives(self, msg):
-        """POST /api/live/stop {id?} from share.py: `live-stop <id>` ends one live prototype, `stop` (no id) every one
-        not ended; each stops what it ran. Answers the ids ended and, for an owner's server on a port, that port: share.py
-        tells the owner it keeps running."""
         app = self.hub.app
         before = {e["id"]: e for e in app.session.live_entries()}
         try:
@@ -1066,7 +985,6 @@ class ControlHandler(session_bridge.LoopbackHandler):
 
 
 def raw_answer(code, reason, body):
-    """A whole HTTP/1.1 answer, security headers included, for a connection no handler serves."""
     raw = json.dumps(body).encode("utf-8")
     head = [
         f"HTTP/1.1 {code} {reason}",
@@ -1079,10 +997,6 @@ def raw_answer(code, reason, body):
 
 
 def linger(sock, seconds, limit, read=None):
-    """Half-close `sock` once its answer is sent, then read and drop what the client still sends until it closes, `limit`
-    bytes or `seconds` (RFC 9112 9.6). A socket closed with request bytes unread, or that gets more after it closed,
-    resets the connection (RFC 9293 3.6.1), and the reset can reach a client before it reads the answer. `read` defaults
-    to `sock.recv`; a handler passes its buffered reader's `read1`, which returns the bytes it already took first."""
     read = read or sock.recv
     with contextlib.suppress(OSError, ValueError):
         sock.shutdown(socket.SHUT_WR)
@@ -1096,8 +1010,6 @@ def linger(sock, seconds, limit, read=None):
 
 
 class GuestServer(ThreadingHTTPServer):
-    """At most session.MAX_HANDLERS connections are served at once; one more is answered 503."""
-
     daemon_threads = True
     request_queue_size = 128
     allow_reuse_address = not detached.WINDOWS
@@ -1157,8 +1069,6 @@ class GuestServer(ThreadingHTTPServer):
             self.slots.release()
 
     def refuse(self, request):
-        """Answer 503, then linger until the client closes, DRAIN_BYTES or DRAIN_SECONDS: a Windows client that gets a
-        reset drops the 503 it already received."""
         try:
             with contextlib.suppress(OSError):
                 request.settimeout(1.0)
@@ -1186,8 +1096,6 @@ class GuestHandler(BaseHTTPRequestHandler):
         return True
 
     def finish(self):
-        """Read what is left of a body answered unread before the socket closes, so it closes with no reset. It reads
-        through `rfile` before closing it, since the header read can already have buffered the whole body."""
         if self.body_left:
             with contextlib.suppress(OSError, ValueError):
                 self.wfile.flush()
@@ -1200,7 +1108,6 @@ class GuestHandler(BaseHTTPRequestHandler):
         super().finish()
 
     def drain_read(self, n):
-        """`rfile.read1`, or the socket once `rfile` refuses reads after a body timeout, when its buffer is empty."""
         try:
             return self.rfile.read1(n)
         except TimeoutError:
@@ -1216,7 +1123,6 @@ class GuestHandler(BaseHTTPRequestHandler):
         pass
 
     def send(self, code, body, ctype="application/json", extra=None):
-        """The session-bridge headers on every answer, the page CSP on HTML, plus `extra`."""
         raw = (
             body
             if isinstance(body, bytes)
@@ -1249,8 +1155,6 @@ class GuestHandler(BaseHTTPRequestHandler):
     unlogged = False
 
     def log_request_entry(self, code):
-        """One entry per answer (README "Logs"): INFO for a success, WARNING for a refusal, ERROR with the traceback
-        for a server error. Never a header or body value: no credential, request body or upload reaches the log."""
         exc, took = (
             self.refusal,
             (time.monotonic() - getattr(self, "t0", time.monotonic())) * 1000,
@@ -1281,7 +1185,6 @@ class GuestHandler(BaseHTTPRequestHandler):
         self.unlogged = False
 
     def send_error(self, code, message=None, explain=None):
-        """http.server's own refusals (a request line too long, an unknown method): JSON, same headers."""
         _ = explain
         self.fail(
             DomainError(
@@ -1292,8 +1195,6 @@ class GuestHandler(BaseHTTPRequestHandler):
         )
 
     def fail(self, exc, failure=None):
-        """Answer a refusal; `failure`, the traceback of a server error, goes to the log only. A 5xx DomainError with
-        none logs its own traceback, from where the session raised it."""
         if exc.http >= 500 and failure is None:
             failure = "".join(traceback.format_exception(exc))[-TRACE_LIMIT:]
         self.refusal, self.failure = exc, failure
@@ -1303,16 +1204,13 @@ class GuestHandler(BaseHTTPRequestHandler):
         return self.fail(DomainError(404, "not-found", "Nothing here."))
 
     def crash(self):
-        """Answer the exception being handled as a server error, its traceback logged."""
         return self.fail(DomainError(500, *SERVER_ERROR), trace())
 
     def address(self):
-        """The client key for limits, from Cloudflare's CF-Connecting-IP only (never X-Forwarded-For)."""
         ip = (self.headers.get("CF-Connecting-IP") or "").strip()
         return client_key(ip[:64]) if ip else "local"
 
     def refused(self):
-        """Host, Origin, body and rate checks shared by every method: True once it has answered an error."""
         self.t0 = time.monotonic()
         if not self.app.host_ok(
             self.headers.get("Host", ""), self.headers.get("Origin")
@@ -1333,15 +1231,12 @@ class GuestHandler(BaseHTTPRequestHandler):
         return True
 
     def content_length(self):
-        """The Content-Length header as a number; -1 when it is missing or not one."""
         try:
             return int(self.headers.get("Content-Length") or "-1")
         except ValueError:
             return -1
 
     def read_body(self, length, seconds=None):
-        """Exactly `length` body bytes, all within `seconds` (session.BODY_SECONDS by default; TimeoutError
-        otherwise), or None when the client closed first."""
         deadline = time.monotonic() + (
             session.BODY_SECONDS if seconds is None else seconds
         )
@@ -1364,8 +1259,6 @@ class GuestHandler(BaseHTTPRequestHandler):
         return b"".join(chunks)
 
     def identity(self):
-        """The pid the request acts as, None without identity; DomainError for a stale credential. do_GET and do_POST
-        have already refused a watcher key off WATCHER_ROUTES."""
         owner = self.headers.get("X-Owner-Token")
         secret = self.headers.get("X-Session-Secret")
         watcher = self.headers.get("X-Watcher-Key")
@@ -1376,7 +1269,6 @@ class GuestHandler(BaseHTTPRequestHandler):
         return self.pid
 
     def refuse_misplaced_watcher(self):
-        """A watcher key on any other route, or beside another credential: answered 401 before anything else runs."""
         h = self.headers
         if h.get("X-Watcher-Key") is not None and (
             urlparse(self.path).path not in WATCHER_ROUTES
@@ -1497,7 +1389,6 @@ class GuestHandler(BaseHTTPRequestHandler):
         return self.send(200, f.read_bytes(), ctype)
 
     def asset_cookie(self, pid):
-        """The Set-Cookie that lets this browser's <img> and frame requests read /assets/ as `pid` for a while."""
         exp = int(time.time()) + ASSET_COOKIE_SECONDS
         secure = (
             "; Secure" if self.headers.get("Host") in self.app.public_hosts() else ""
@@ -1506,8 +1397,6 @@ class GuestHandler(BaseHTTPRequestHandler):
         return f"{self.app.asset_cookie}={value}; Path=/assets/; Max-Age={ASSET_COOKIE_SECONDS}; HttpOnly; SameSite=Strict{secure}"
 
     def asset_reader(self):
-        """The pid an asset request reads as: a credential header, else an unexpired asset cookie whose person may
-        still read (a removed person's cookie reads nothing). DomainError 401 without either."""
         pid = self.identity()
         if pid is None:
             for part in (self.headers.get("Cookie") or "").split(";"):
@@ -1680,10 +1569,6 @@ class GuestHandler(BaseHTTPRequestHandler):
         return self._invoke_post_route(method, pid, body)
 
     def upload_chunk(self):
-        """POST /api/upload/chunk: raw bytes of one chunk (application/octet-stream) with its X-Upload-Id,
-        X-Chunk-Index, X-Chunk-Total, X-Chunk-Sha256 and, on the last, X-File-Sha256. Who sends it, which chunk is
-        next and its exact length are settled before any of the body is read; a chunk the server holds already is
-        answered {received} unread. session.py checks the bytes and writes them under the data folder."""
         app = self.app
         try:
             pid = self.authorize("person")
@@ -1750,9 +1635,6 @@ class GuestHandler(BaseHTTPRequestHandler):
         return self.send(200, {"ok": True, **out})
 
     def client_log(self, body):
-        """POST /api/client-log (README "Logs"): one fault a joined person's page saw, appended to server.log as a
-        client entry under their pid, or a usage summary, held for the next summary batch with no request entry.
-        At most CLIENT_PER_MINUTE faults and SUMMARY_PER_MINUTE summaries a minute per person; it changes no state."""
         try:
             pid = self.authorize("person")
             usage = body.get("kind") in USAGE_KINDS
@@ -1812,8 +1694,6 @@ class AppOptions:
 
 
 class App:
-    """Both listeners, the session and the tunnel watch for one data dir."""
-
     def __init__(
         self,
         data_dir,
@@ -1920,9 +1800,6 @@ class App:
         return self._branding
 
     def start_live(self, approved):
-        """Start the live prototype approve_live marked starting, outside the state lock: the starter answers its https
-        origin, which session.py checks before the entry runs. A start that fails, or answers no https origin, stops what
-        it began and leaves the entry waiting for Approve again (502); one the owner ended meanwhile is stopped."""
         lid, entry = approved["live"], approved["entry"]
         try:
             url = self.live_starter.start(entry)
@@ -1970,8 +1847,6 @@ class App:
             self.log.exception("live %s: the stop failed", entry["id"])
 
     def stop_ended_lives(self):
-        """Stop each live prototype the starter began whose entry is no longer running (Stop, the live tier turned off,
-        the session ended)."""
         with self._live_lock:
             done = {
                 lid: e
@@ -1985,7 +1860,6 @@ class App:
 
     @contextlib.contextmanager
     def reading_chunk(self, pid):
-        """One upload piece in flight per person, so slow senders hold at most one connection each."""
         with self._chunk_lock:
             if pid in self._chunk_readers:
                 raise DomainError(
@@ -2002,15 +1876,10 @@ class App:
                 self._chunk_readers.discard(pid)
 
     def health(self):
-        """GET /api/owner/health (README "Logs", "Host Health"): what `share.sh logs --summary --json` gives for the whole
-        kept log, and the sections its plain text prints."""
         s = share_cli.summarize(share_cli.log_lines(self.dir))
         return {"summary": s, "sections": share_cli.summary_sections(s)}
 
     def note_fault(self, kind, background=False):
-        """Count one fault of `kind` and, once SPIKE_THRESHOLD of it fall within SPIKE_WINDOW seconds outside the
-        cooldown, write `fault-spike` from these counts alone. `background` writes it on its own thread, for a caller
-        that must not wait on the session lock."""
         now = time.monotonic()
         with self._spike_lock:
             seen = self._faults.setdefault(kind, collections.deque(maxlen=SPIKE_KEPT))
@@ -2039,9 +1908,6 @@ class App:
         self.changed()
 
     def hold_summary(self, message, ua, sender=None):
-        """Keep a usage summary for the next batch: its count tokens (COUNT_TOKEN) added to the batch's counts, the
-        rest as a [message, device] pair; `sender`, a guest's pid (None for the owner), only in memory, to count the
-        batch's guests. One past SUMMARY_BATCH_BYTES is only counted, as dropped."""
         words, counts = [], collections.Counter()
         for t in message.split(" "):
             m = COUNT_TOKEN.fullmatch(t)
@@ -2065,11 +1931,6 @@ class App:
                     self._senders.add(sender)
 
     def flush_summaries(self, stopping=False):
-        """One summary-batch entry (README "Logs") for the summaries held since the last, sorted so their arrival order
-        is gone too, and their counts; none when there were none. Summaries from 1 to SUMMARY_MIN_SENDERS - 1 guests
-        wait for the next batch, or at shutdown are only counted, as dropped; when only one guest ever joined the
-        session (one_guest), that batch's counts are written then, and its pairs, one page view's record each, only
-        counted as dropped."""
         one_guest = stopping and self.one_guest()
         with self._summary_lock:
             self._batch_at = time.monotonic() + SUMMARY_BATCH_SECONDS
@@ -2104,8 +1965,6 @@ class App:
             )
 
     def one_guest(self):
-        """True when the session's people (kept in state.json across restarts, waiting ones included) hold exactly one
-        person besides the owner: one on one. Who sent a summary is no test: another guest's page may never have hidden."""
         with self.session._lock:
             return (
                 sum(1 for p in self.session.state["people"] if p != session.HOST) == 1
@@ -2126,12 +1985,10 @@ class App:
         )
 
     def owner_rotated(self, token, at):
-        """Called inside the rotation, before its hash commits: a crash after this keeps the new token."""
         self.secrets.update(owner=token, ownerAt=at)
         detached.write_private(self.dir / SECRETS, json.dumps(self.secrets) + "\n")
 
     def public_hosts(self):
-        """The tunnel hosts the session answers on: the current one and, after a switch, the retired one."""
         return {h for h in (self.tunnel_host, self.retired_host) if h}
 
     def host_ok(self, host, origin):
@@ -2153,7 +2010,6 @@ class App:
         }
 
     def answer_probe(self, nonce):
-        """The answer to a pending probe nonce, once, else None."""
         with self._probe_lock:
             now = time.monotonic()
             self._probes = {k: v for k, v in self._probes.items() if v[1] > now}
@@ -2161,8 +2017,6 @@ class App:
         return hit[0] if hit else None
 
     def probe_tunnel(self, url):
-        """None once `url` (an https address) reaches this server: a fetch of <url>/api/tunnel-probe/<nonce> gets back the
-        answer only this process knows. Else why not, after PROBE_SECONDS of tries."""
         if urlparse(url).scheme != "https" or not urlparse(url).hostname:
             return f"{url!r} is not an https address"
         nonce, answer = secrets.token_hex(16), secrets.token_hex(16)
@@ -2203,7 +2057,6 @@ class App:
             time.sleep(1.0)
 
     def moved(self, host):
-        """True when `host` is the retired tunnel's: the session now answers at public_url."""
         return (
             bool(self.retired_host)
             and host == self.retired_host
@@ -2222,8 +2075,6 @@ class App:
             self.hub.cond.notify_all()
 
     def sync_tunnel(self, restart=True):
-        """Follow the tunnel record: allow its host, record its link, restart it when it exited. The watch and request
-        threads call it, one at a time, so a record read before a later one is never applied after it."""
         with self._sync_lock:
             self._sync_tunnel(restart)
 
@@ -2263,10 +2114,6 @@ class App:
                 self.changed()
 
     def restart_tunnel(self, rec, live):
-        """Bring back the recorded tunnel to the guest port. A named one comes back at its address only through the same
-        lease and route as `share.py ensure-running`: another machine that took the link meanwhile, for certain, gets a
-        quick tunnel started here instead (guests on the named link then reach that machine, and no page there can learn
-        this session's new link); an uncertain answer raises TunnelDown, so the watch retries after its backoff."""
         hostname, token_file = tunnel.config(rec)
         api_file = rec.get("apiTokenFile") or ""
         named = (
@@ -2305,8 +2152,6 @@ class App:
         return live
 
     def watch_lives(self):
-        """Once a second, the live starter's own watch (QuickTunnelStarter.watch), apart from the tunnel's: a restart
-        can wait for a new tunnel's address."""
         while not self._stop.wait(TUNNEL_POLL):
             watch = getattr(self.live_starter, "watch", None)
             if watch is None:
@@ -2330,7 +2175,6 @@ class App:
                     self.log.error("%s", entry("summary-batch-failed", trace=trace()))
 
     def serve(self):
-        """Serve both listeners and watch the tunnel in threads; returns at once."""
         loops = (
             lambda: self.guest.serve_forever(poll_interval=0.1),
             lambda: self.control.serve_forever(poll_interval=0.1),

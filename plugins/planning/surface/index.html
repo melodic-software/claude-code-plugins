@@ -948,7 +948,6 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
   const basisLabel = q => { const m = String(q.basis || "").match(/^\s*(?:basis\s*:\s*)?\**(verified|judgment)\b|(?:^|[.!?;(\n]|\s-)\s*\**(?:basis\s*:\s*)?(verified|judgment)\**(?:\s*:[^\n]*)?[.)]*\s*$/i); return m ? (m[1] || m[2]).toLowerCase() : ""; };
   const withheld = q => Object.is(q.withheld, true);
   const lightningOn = () => (S.doc.meta || {}).style === "lightning";
-  /** The lightning card's summary: the answer in a few words, its basis, the other options' letters and the labeled lines. */
   function liteHtml(q){
     const L = QuestionShape.lightning(q);
     let line = (L.major ? '<span class="lite-major">(major)</span> ' : "") + "<b>" + esc(L.status === "rec" ? L.rec : L.status === "withheld" ? "Withheld" : "No recommendation") + "</b>";
@@ -1450,7 +1449,6 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     const a = S.armed;
     return a ? cs.find(c => c.kind === a.kind && (c.alt ?? null) === a.alt && !!c.re === a.re && !!c.wn === !!a.wn && !!c.who === !!a.who) : undefined;
   }
-  /** A proposed question's detail: head, card and thread; key is the card without its edit box's text. */
   function proposalParts(q){
     const g = groupById(q.group), from = (q.proposed || {}).fromSeq, edit = S.propEdit === q.id, msg = S.propMsg && S.propMsg.id === q.id ? S.propMsg.text : "";
     const head = '<div class="dhead"><div class="dids"><b>' + esc(q.id) + "</b><span>" + esc(roundLabel(q)) + "</span>" + groupSpan(q, g) + '<span class="chip s-prop">' + LABEL.prop + "</span></div></div>";
@@ -2035,7 +2033,6 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
   $("fsView").addEventListener("pointermove", e => { if (!FS.drag) return; FS.x = e.clientX - FS.drag.x; FS.y = e.clientY - FS.drag.y; fsApply(); });
   $("fsView").addEventListener("pointerup", () => { FS.drag = null; $("fsView").classList.remove("drag"); });
 
-  /** The header's System, Light and Dark toggle is the page's only theme choice. Nothing stores it, so a reload opens on System. */
   function setTheme(choice){
     if (choice === "system") document.documentElement.removeAttribute("data-theme");
     else if (choice === "light" || choice === "dark") document.documentElement.setAttribute("data-theme", choice);
@@ -2180,7 +2177,6 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     alts.forEach(a => { if (new RegExp("(?:^|[\\s,;])\\(" + reEsc(a.key) + "\\)", "i").test(t)) hits.set(a.key, {label: "(" + a.key + ")", kind: "alt", alt: a.key}); });
     return hits.size === 1 ? [...hits.values()][0] : null;
   }
-  /** Opens the shared dialog and resolves to "ok", "alt", "cancel" or, after Escape, "". */
   function askDlg({title, body, ok, alt, focus = "dlgCancel"}){
     const dlg = $("dlg"), other = $("dlgAlt");
     $("dlgTitle").textContent = title; $("dlgBody").innerHTML = body;
@@ -2717,8 +2713,6 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     e.preventDefault(); e.stopPropagation(); showFly(all[j].dataset.panel);
     const sel = document.querySelector('#tabs [role="tab"][aria-selected="true"]'); if (sel) sel.focus();
   }, true);
-  /** Ctrl or Cmd + Enter: send the Notes panel's note from there, else save the armed choice (with Shift, ask Claude);
-   *  never behind a dialog or a full-screen visual. */
   function ctrlEnter(target, shift){
     if (dialogOpen() || !$("fs").hidden) return;
     if (target.id === "rv-comment-text") sendNote();
@@ -2727,7 +2721,6 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     else if (shift) { if ($("note").value.trim()) send("ask"); else toast("Write your question in the note first.", true); }
     else submitArmed();
   }
-  /** Escape in a note box: close a full-screen visual first, else leave the box and keep its draft. */
   const dialogOpen = () => !!document.querySelector("dialog[open]");
   function escText(ta){ if (!$("fs").hidden) fsClose(); else ta.blur(); }
   document.addEventListener("keydown", e => {

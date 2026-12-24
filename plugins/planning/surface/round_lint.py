@@ -1,5 +1,3 @@
-"""Question and operation linting warnings for the planning interview surface."""
-
 from __future__ import annotations
 
 import re

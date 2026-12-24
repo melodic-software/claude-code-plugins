@@ -1,5 +1,3 @@
-"""Read-only doctor and schema/rebuild validation commands for the planning surface."""
-
 from __future__ import annotations
 
 import json
@@ -34,7 +32,6 @@ def _missing_checked_against(q: dict[str, Any]) -> bool:
 
 
 def cmd_doctor(d: Path, a: Any) -> None:
-    """Report what the running version needs and the ledger or page lacks; write nothing. Exit 1 on any missing element."""
     running = plugin_version() or "unknown"
     text: str = cast(str, read_input(a.ledger, "ledger"))
     missing = [
@@ -100,7 +97,6 @@ def cmd_doctor(d: Path, a: Any) -> None:
 
 
 def cmd_validate(d: Path, a: Any) -> None:
-    """Both files against the shipped schemas, then the event-log rebuild check; exit 1 on the first error."""
     checks: tuple[tuple[str, str, dict[str, Any]], ...] = (
         ("questions.json", "questions", {"questions": []}),
         ("responses.json", "responses", EMPTY_RESPONSES),

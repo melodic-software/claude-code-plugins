@@ -1,5 +1,3 @@
-"""Schema and cross-field document validation for shared session state."""
-
 from __future__ import annotations
 
 import collections
@@ -46,17 +44,14 @@ from session_lib.text import _bad
 
 
 def state_error(doc):
-    """Return the first schema error in a session document, or None."""
     return schema.first_error(doc, schema.load("state", SCHEMA_DIR))
 
 
 def ops_error(doc):
-    """Return the first schema error in an ops document, or None."""
     return schema.first_error(doc, schema.load("ops", SCHEMA_DIR))
 
 
 def wire_error(body, shape):
-    """Return the first error in an in-memory wire body, or None."""
     wire = schema.load("wire", SCHEMA_DIR)
     return schema.first_error(body, wire["$defs"][shape], "$", wire)
 
@@ -192,7 +187,6 @@ def _report_entry_invalid(fid, r):
 
 
 def cross_field_errors(doc):
-    """Return each broken session rule that JSON schema cannot express as a sentence."""
     errors = _host_and_proposal_errors(doc)
     errors += [
         f"{where} is not a link or asset name a write route takes."
@@ -242,7 +236,6 @@ def cross_field_errors(doc):
 
 
 def _upload_errors(doc):
-    """Validate upload ids, stored paths, and attachment ownership across the document."""
     errors, by_id = [], {}
     for u in doc["uploads"]:
         if u["id"] in by_id:
@@ -474,5 +467,4 @@ def _bad_links_and_assets(doc):
 
 
 def document_error(doc):
-    """Return the first schema or cross-field error in a session document, or None."""
     return state_error(doc) or next(iter(cross_field_errors(doc)), None)

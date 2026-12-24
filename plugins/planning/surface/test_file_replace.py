@@ -1,7 +1,5 @@
 # test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/surface/schema/*.schema.json plugins/planning/shared/schema/*.schema.json
 # test-scope: plugins/planning/scripts/check-open-questions.sh plugins/planning/scripts/lib/check-sweep.sh
-"""Ledger, plan and page file writes when another process holds the target or the write fails."""
-
 from __future__ import annotations
 
 import argparse
@@ -42,10 +40,6 @@ QUESTION = {
 
 @contextlib.contextmanager
 def held_open(target: Path, refusals: int) -> Generator[list[str], None, None]:
-    """Refuse the first `refusals` replaces of target, as Windows does while a reader holds it.
-
-    Yields the temp file name each attempt used.
-    """
     real = Path.replace
     sources: list[str] = []
 

@@ -1,5 +1,3 @@
-"""Question states derived from the questions and the page's event log."""
-
 from __future__ import annotations
 
 import bisect
@@ -49,8 +47,6 @@ def decision_value(e: dict[str, Any], recs: int) -> tuple[Any, ...]:
 
 
 def unchecked_constraints(doc: dict[str, Any]) -> dict[str, list[str]]:
-    """{question id: the recorded constraints its `checkedAgainst` lacks}. A question with no
-    `checkedAgainst` list predates the field and is not judged."""
     ids = [c["id"] for c in objects(doc.get("constraints")) if c.get("id")]
     gaps: dict[str, list[str]] = {}
     for q in objects(doc.get("questions")):
@@ -271,39 +267,6 @@ def derive_states(
     dict[str, list[str]],
     dict[str, list[str]],
 ]:
-    """(states, upstream_changed, upstream_stale, changed_by). states maps each question id to
-    (state, revising); none of the four is written to questions.json.
-
-    Live decision events replay in seq order, with each question's terminal decision placed by its
-    updatedAt against the events' `at` (before a same-second event, as the page decision wins that
-    tie in round.py's effective(); a terminal decision and a recommendation change in the same
-    second fall in `rev` order). A question's first decision marks its direct dependents that hold
-    a live decision stale. A decision that changes the question's value (decision_value) or a
-    reopen of a decision marks every direct dependent: stale when it holds a live decision, else
-    upstream-changed, and changed_by maps it to the questions whose answer changed. That holds on
-    a stale question too, so propagation moves one hop per value-changing answer; a repeated value
-    marks nothing, and the automatic transitive cascade stays deferred. A decision event carrying
-    `outOfOrder` (the open prerequisites the user answered it ahead of) marks its question stale
-    when the first live decision on each of them replays, whatever its dependsOn says by then; a
-    newer decision on the question replaces that list. A recommendation change
-    (a history line with `pageSeq`, placed after the events up to that seq) marks stale each
-    question named in its `affects` and each direct dependent of the revised question that holds a
-    live decision, and upstream_changed maps each such question to the revised ids that did it; a
-    new decision on the question clears both. upstream-changed clears when Claude revises the
-    question (a recommendation change, or a history line with `reviewSeq` placed the same way:
-    a revise or a reconfirm; a revise line written before reviewSeq existed goes by its `at`) or
-    a live decision on it replays. A withdrawn event never
-    happened, so an undo clears what it caused. A question with a stale ancestor further up is
-    upstream-pending, and upstream_stale maps it to every stale ancestor, nearest first and ties
-    by id; `archived` wins over all three, then stale, then upstream-changed. A question whose
-    `checkedAgainst` lacks a recorded constraint (unchecked_constraints) is upstream-changed even
-    with a live decision: only a revise or reconfirm that fills the list clears it, so it waits on
-    Claude, never on a new pick. The constraint ids join changed_by. A question the
-    propose op added is `proposed` until a live proposal event answers it, `archived` once the
-    latest one declines it, and derived as any other question once it accepts or edits it
-    (proposal_answer). `revising` marks a question with its own delivered, unhandled decision
-    event; upstream effects stay in the states.
-    """
     qs = [q for q in objects(doc.get("questions")) if q.get("id")]
     deps: dict[str, list[str]] = {q["id"]: list(q.get("dependsOn") or []) for q in qs}
     children: dict[str, list[str]] = {}

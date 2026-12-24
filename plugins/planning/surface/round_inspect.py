@@ -1,5 +1,3 @@
-"""Read-only status and latency inspection commands for the planning interview surface."""
-
 from __future__ import annotations
 
 import calendar

@@ -1,5 +1,3 @@
-"""Question input parsing, format validation, asset references, and prototype views."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -28,8 +26,6 @@ from session_lib.validation import _live_path_error, _pair, _previous
 
 @dataclass(frozen=True)
 class QuestionContext:
-    """Context for parsing a QuestionInput during round open or proposal placement."""
-
     round_n: int
     origin: dict
     known: set[str]
@@ -38,8 +34,6 @@ class QuestionContext:
 
 
 class QuestionParseMixin:
-    """Parse QuestionInput payloads, formats, prototype variants, and references."""
-
     def _asset(self, v, field, *, pattern=ASSET):
         if (
             not isinstance(v, str)
@@ -137,7 +131,6 @@ class QuestionParseMixin:
         return list(deps)
 
     def _parse_question(self, qi, ctx: QuestionContext):
-        """Validate schema-valid QuestionInput against cross-field rules."""
         qid = qi["id"]
         if not QID.fullmatch(qid):
             raise _bad(f"{ctx.field}.id", f"{qid} is not a question id like Q12.")
@@ -290,7 +283,6 @@ class QuestionParseMixin:
         return self._parse_prototype_format(fmt, field, made)
 
     def _views(self, v, at):
-        """Normalize prototype variant views to `{asset}` or `{shots?, snapshot?, live?}`."""
         if "asset" in v:
             return {"asset": self._asset(v["asset"], f"{at}.asset")}
         shots = [
@@ -316,7 +308,6 @@ class QuestionParseMixin:
         }
 
     def _live_link(self, link, at):
-        """Validate a variant's live prototype link against active lives and path rules."""
         why = _live_path_error(link["path"])
         if why:
             raise _bad(f"{at}.path", why)
