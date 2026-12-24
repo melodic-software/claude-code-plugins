@@ -342,3 +342,24 @@ test("workflow_run handles ignored conclusions, disallowed events, PR Require Ch
     "On Pull Request Review completion on Dependabot branch proceeds and downloads standards",
   );
 });
+
+test("a finished review that a Dependabot push started on main proceeds with standards", () => {
+  assert.deepEqual(
+    evaluateMergeTrigger({
+      eventName: "workflow_run",
+      ref: "refs/heads/main",
+      repository: REPO,
+      repositoryId: REPO_ID,
+      event: {
+        workflow_run: workflowRunWith({
+          name: "On Pull Request Review",
+          path: ".github/workflows/on-pull-request-review.yml",
+          event: "workflow_run",
+          conclusion: "success",
+          head_branch: "main",
+        }),
+      },
+    }),
+    { proceed: "true", "download-standards": "true" },
+  );
+});

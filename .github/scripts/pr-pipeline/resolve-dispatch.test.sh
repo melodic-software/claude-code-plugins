@@ -56,6 +56,7 @@ case "$endpoint" in
     fi
     ;;
   repos/*/actions/runs/*) cat "$MOCK_RUN_FILE" ;;
+  repos/*/actions/workflows/on-pull-request-review.yml/runs*) cat "$MOCK_REVIEW_RUNS_FILE" ;;
   repos/*/actions/workflows/pr-require-checks.yml/runs*)
     if [[ -n "${MOCK_PRC_RUNS_FILE:-}" ]]; then
       cat "$MOCK_PRC_RUNS_FILE"
@@ -327,5 +328,36 @@ if [[ ! -s "$RERUN_LOG" ]]; then
 else
   fail "unexpected rerun-failed-jobs when workflow_dispatch baseRef mismatches: $(cat "$RERUN_LOG")"
 fi
+
+DEPENDABOT_RUN="$(jq --arg sha "$SHA" '
+  .event = "workflow_run"
+  | .display_title = "Dependabot review \($sha)"
+  | .actor = {"login":"dependabot[bot]","id":49699333,"type":"Bot"}
+  | .triggering_actor = .actor
+' "$DISPATCH_RUN_MAIN" | write_json dependabot-run.json)"
+DEPENDABOT_RUN_OTHER_ACTOR="$(jq '.actor.id = 337595936' "$DEPENDABOT_RUN" | write_json dependabot-run-other-actor.json)"
+DEPENDABOT_RUN_OTHER_BRANCH="$(jq '.head_branch = "dependabot/npm_and_yarn/a"' "$DEPENDABOT_RUN" | write_json dependabot-run-other-branch.json)"
+for case in "proceed=true:$DEPENDABOT_RUN:$ZIP_CTX_VALID:counts without a Verify Trigger check" \
+  "proceed=false:$DEPENDABOT_RUN:$ZIP_CTX_STALE:of an older commit does not count" \
+  "proceed=false:$DEPENDABOT_RUN_OTHER_ACTOR:$ZIP_CTX_VALID:by another bot does not count" \
+  "proceed=false:$DEPENDABOT_RUN_OTHER_BRANCH:$ZIP_CTX_VALID:outside main does not count"; do
+  IFS=: read -r want run_file ctx_zip label <<<"$case"
+  res="$(run_resolve_merge env MOCK_COMMIT_PULLS_FILE="$COMMIT_PULLS_EMPTY" MOCK_PR_FILE="$PR_DISPATCH" MOCK_RUN_FILE="$run_file" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_VERIFY_CHECKS_FILE="$VERIFY_CHECKS_FAIL" MOCK_ARTIFACTS_FILE="$ARTIFACTS_DISPATCH" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" MOCK_CTX_ARTIFACT_ID="$CTX_ARTIFACT_ID" MOCK_CTX_ARTIFACT_ZIP_FILE="$ctx_zip" \
+    EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$MAIN_TIP_SHA" WR_PR_NUMBER="" WR_CONCLUSION=success)"
+  assert_has "$res" "$want" "a review started by a Dependabot push $label"
+done
+
+PR_DEPENDABOT="$(jq '.user.login = "dependabot[bot]" | .user.id = 49699333' "$PR_DISPATCH" | write_json pr-dependabot.json)"
+PRC_RUN_FAILED="$(jq '.workflow_runs[0]' "$PRC_RUNS_FAILED_ATT1" | write_json prc-run-failed.json)"
+for case in "1:$DEPENDABOT_RUN:$SHA:counts" \
+  "0:$DEPENDABOT_RUN:$OLD_SHA:of an older commit does not count" \
+  "0:$DEPENDABOT_RUN_OTHER_ACTOR:$SHA:by another bot does not count"; do
+  IFS=: read -r reruns run_file title_sha label <<<"$case"
+  review_runs="$(jq --arg title "Dependabot review $title_sha" '{workflow_runs: [.display_title = $title]}' "$run_file" | write_json review-runs.json)"
+  : >"$RERUN_LOG"
+  res="$(run_resolve_merge env MOCK_PR_FILE="$PR_DEPENDABOT" MOCK_RUN_FILE="$PRC_RUN_FAILED" MOCK_REVIEW_RUNS_FILE="$review_runs" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_DISPATCH" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_JOBS_FILE="$PRC_JOBS_ONLY_CI" MOCK_RERUN_LOG="$RERUN_LOG" \
+    EVENT_NAME=workflow_run WR_RUN_ID="$PRC_RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER="$PR_NUM" WR_CONCLUSION=failure)"
+  assert_only "$(grep -c rerun-failed-jobs "$RERUN_LOG")" "$reruns" "after CI Status failed first, a review started by a Dependabot push $label"
+done
 
 test_harness::report

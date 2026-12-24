@@ -171,11 +171,20 @@ resolve_dispatch_review_run() {
   set -e
   [[ "$raw_rc" -eq 0 && -n "$raw_run" ]] || return 0
   run_event="$(jq -r '.event // ""' <<<"$raw_run" 2>/dev/null || true)"
-  [[ "$run_event" == "workflow_dispatch" ]] || return 0
-  run_json="$(dispatch_filter_trusted_run "$raw_run" "$wr_head_sha" "$repo")"
-  [[ "$run_json" != "{}" && -n "$run_json" ]] || skip "workflow_dispatch review run $wr_run_id failed trusted main verification"
-  # shellcheck disable=SC2310 # non-zero return triggers fail-closed skip
-  dispatch_verify_actor "$run_json" || skip "workflow_dispatch review run $wr_run_id triggered by untrusted actor"
+  case "$run_event" in
+    workflow_dispatch)
+      run_json="$(dispatch_filter_trusted_run "$raw_run" "$wr_head_sha" "$repo")"
+      [[ "$run_json" != "{}" && -n "$run_json" ]] || skip "workflow_dispatch review run $wr_run_id failed trusted main verification"
+      # shellcheck disable=SC2310 # non-zero return triggers fail-closed skip
+      dispatch_verify_actor "$run_json" || skip "workflow_dispatch review run $wr_run_id triggered by untrusted actor"
+      ;;
+    workflow_run)
+      run_json="$(jq -c --arg repo "$repo" "select($DEPENDABOT_REVIEW_RUN_FILTER)" <<<"$raw_run")"
+      [[ -n "$run_json" ]] || skip "workflow_run review run $wr_run_id is not a finished review that Dependabot started on main"
+      started_by_dependabot="true"
+      ;;
+    *) return 0 ;;
+  esac
   wr_run_attempt="$(jq -r '.run_attempt // empty' <<<"$run_json")"
   wr_suite_id="$(jq -r '.check_suite_id // empty' <<<"$run_json")"
   wr_conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
@@ -206,6 +215,7 @@ wr_run_attempt="1"
 wr_suite_id=""
 wr_conclusion=""
 dispatch_review_run="false"
+started_by_dependabot="false"
 dispatch_artifacts_json=""
 
 if [[ "$event" == "workflow_run" ]]; then
@@ -287,7 +297,7 @@ fi
 if [[ "$event" == "workflow_run" ]]; then
   if [[ "$dispatch_review_run" == "true" ]]; then
     # shellcheck disable=SC2310 # non-zero return triggers fail-closed skip
-    dispatch_verify_trigger_check "$repo" "$wr_suite_id" || skip "workflow_dispatch review run $wr_run_id did not pass Verify Trigger"
+    [[ "$started_by_dependabot" == "true" ]] || dispatch_verify_trigger_check "$repo" "$wr_suite_id" || skip "workflow_dispatch review run $wr_run_id did not pass Verify Trigger"
     # shellcheck disable=SC2310 # non-zero return triggers fail-closed skip
     dispatch_verify_context_head "$repo" "$wr_run_id" "$wr_run_attempt" "$pr_number" "$head_sha" "$dispatch_artifacts_json" || skip "workflow_dispatch review run $wr_run_id did not review PR #$pr_number head $head_sha"
   elif [[ "$head_sha" != "$wr_head_sha" ]]; then
@@ -302,10 +312,21 @@ find_trusted_pipeline_runs() {
       "[.workflow_runs // [] | .[] | select($COMPLETED_REVIEW_RUN_FILTER)] | sort_by(.id) | reverse | .[]"
 }
 
+find_dependabot_review_runs() {
+  local repo="$1" head_sha="$2"
+  gh api "repos/$repo/actions/workflows/on-pull-request-review.yml/runs?event=workflow_run&branch=main&per_page=100" |
+    jq -c --arg repo "$repo" --arg title "Dependabot review $head_sha" \
+      "[.workflow_runs // [] | .[] | select(.display_title == \$title and $DEPENDABOT_REVIEW_RUN_FILTER)] | sort_by(.id) | reverse | .[]"
+}
+
 resolve_latest_pipeline_verdict() {
   local repo="$1" head_sha="$2" pr_number="$3"
   local candidates
   candidates="$(find_trusted_pipeline_runs "$repo" "$head_sha" "$pr_number")"
+  if [[ "$is_dependabot" == "true" ]]; then
+    candidates="$(find_dependabot_review_runs "$repo" "$head_sha")
+$candidates"
+  fi
   latest_verdict_from_candidates "$candidates" "$repo" "$pr_number" "$base_ref"
 }
 

@@ -24,7 +24,12 @@ const { parse: parseYamlSubset } = await import(
 );
 
 const IGNORED_CONCLUSIONS = new Set(["skipped", "cancelled", "neutral"]);
-const ALLOWED_WORKFLOW_RUN_EVENTS = new Set(["pull_request", "pull_request_target", "workflow_dispatch"]);
+const ALLOWED_WORKFLOW_RUN_EVENTS = new Set([
+  "pull_request",
+  "pull_request_target",
+  "workflow_dispatch",
+  "workflow_run",
+]);
 const SKIP = Object.freeze({ proceed: "false", "download-standards": "false" });
 
 export function loadSelfMergingAppIds(configFile) {
@@ -87,7 +92,7 @@ function evaluateWorkflowRun(wr, repository) {
     (wr.path === ".github/workflows/pr-require-checks.yml" && wr.conclusion === "success") ||
     (wr.path === ".github/workflows/on-pull-request-review.yml" &&
       wr.conclusion === "success" &&
-      isDependabotBranch);
+      (isDependabotBranch || wr.event === "workflow_run"));
   return {
     proceed: "true",
     "download-standards": downloadStandards ? "true" : "false",

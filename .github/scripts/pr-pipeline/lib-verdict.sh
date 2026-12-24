@@ -12,6 +12,18 @@ TRUSTED_REVIEW_RUN_FILTER='
 # shellcheck disable=SC2034 # read by the scripts that source this file
 COMPLETED_REVIEW_RUN_FILTER=".status == \"completed\" and .conclusion != \"skipped\" and $TRUSTED_REVIEW_RUN_FILTER"
 
+# shellcheck disable=SC2016,SC2034 # read by the scripts that source this file
+DEPENDABOT_REVIEW_RUN_FILTER='
+  .path == ".github/workflows/on-pull-request-review.yml"
+  and .event == "workflow_run"
+  and .head_branch == "main"
+  and .head_repository.full_name == $repo
+  and .actor.id == 49699333
+  and .status == "completed"
+  and .conclusion != "skipped"
+  and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main" and .ref == "refs/heads/main")
+'
+
 # shellcheck disable=SC2016
 REVIEW_COMPLETED_DEFS='
 def review_stage_completed:
