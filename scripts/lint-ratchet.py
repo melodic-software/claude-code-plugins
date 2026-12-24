@@ -37,9 +37,7 @@ from types import FrameType
 from typing import NamedTuple, NoReturn, cast
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-PYRIGHT_INSTALLER = (
-    REPO_ROOT / ".github/scripts/pr-require-checks/install-ci-requirements.sh"
-)
+PYRIGHT_REQUIREMENTS = REPO_ROOT / ".github/requirements-pyright.txt"
 PYRIGHT_CONFIG = "pyrightconfig.json"
 PYTHON_PATHSPECS = ("*.py", "*.pyi")
 BIOME_BASELINED_RULES = (
@@ -248,10 +246,12 @@ def measure_biome(root: Path) -> Counter[str]:
 
 def pinned_pyright_version() -> str:
     match = re.search(
-        r"\bpyright==([\w.]+)", PYRIGHT_INSTALLER.read_text(encoding="utf-8")
+        r"^pyright==([\w.]+)",
+        PYRIGHT_REQUIREMENTS.read_text(encoding="utf-8"),
+        re.MULTILINE,
     )
     if match is None:
-        fail(f"no pyright==<version> in {PYRIGHT_INSTALLER}")
+        fail(f"no pyright==<version> in {PYRIGHT_REQUIREMENTS}")
     return match.group(1)
 
 
