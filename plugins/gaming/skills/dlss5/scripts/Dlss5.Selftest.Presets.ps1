@@ -198,8 +198,8 @@ function Test-PresetLayer {
     foreach ($t in @(
             @('Passes', '2', 'wilsjo2', $true), @('Pass2Style', '1', 'wilsjo2', $true),
             @('Pass3AutoMask', 'false', 'wilsjo2', $true), @('WorkingScale', '0.75', 'wilsjo2', $true)
-            @('SkinColour', '0.5', 'wilsjo2', $true), @('ResidualAcrossRR', 'true', 'wilsjo2', $true) # spellchecker:disable-line
-            @('ToggleKey', '0x7C', 'dagherbou', $true)
+            @('SkinColour', '0.5', 'wilsjo2', $true), # spellchecker:disable-line
+            @('ResidualAcrossRR', 'true', 'wilsjo2', $true), @('ToggleKey', '0x7C', 'dagherbou', $true)
             @('Passes', '2', 'dagherbou', $false), @('WorkingScale', '0.75', 'dagherbou', $false),
             @('Passes', '1.5', 'wilsjo2', $false)
             @('DebugView', '1', 'wilsjo2', $false), @('ShowSkinMask', 'true', 'wilsjo2', $false),
