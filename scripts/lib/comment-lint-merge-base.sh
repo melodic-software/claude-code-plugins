@@ -1,7 +1,8 @@
 # shellcheck shell=bash disable=SC2154
 
 comment_lint_merge_base_diff() {
-  local d="$out.cl" f files home head remotes std="" rc=0 policy=components/comment-policy/comment-policy.org.yaml
+  local d="$out.cl" f files home head remotes std="" repair="" level="" rc=0 level_rc=0 settings_refused=4
+  local policy=components/comment-policy/comment-policy.org.yaml
   head="$(git rev-parse HEAD)" &&
     git -c init.defaultBranch=lint init --quiet --template= "$d" &&
     printf '%s\n' "$(cd "$(git rev-parse --git-common-dir)/objects" && pwd -P)" >"$d/.git/objects/info/alternates" &&
@@ -26,8 +27,19 @@ comment_lint_merge_base_diff() {
   if [[ -d "$remotes" ]]; then
     mkdir -p "$d/.git/info" && ln -s "$remotes" "$d/.git/info/lefthook-remotes" || return 2
   fi
-  (cd "$d" && STANDARDS_DIR="$std" AI_AGENT=ci sh "$tools/$comment_lint") >"$d/.git/lint.log" 2>&1 || rc=$?
+  if git show "$head:automation.json" >"$d/.git/repair.json" 2>/dev/null; then
+    repair="$(cd "$d/.git" && pwd)/repair.json" || return 2
+  fi
+  level="$(cd "$d" && STANDARDS_DIR="$std" bash "$tools/${comment_lint%.sh}-ci.sh" --level "$head" "$merge_base" 2>"$d/.git/lint.log")" ||
+    level_rc=$?
+  if ((level_rc == settings_refused)); then
+    rc=2
+  else
+    (cd "$d" && COMMENT_SETTINGS_REPAIR="$repair" COMMENT_LEVEL_REPAIR="$level" STANDARDS_DIR="$std" AI_AGENT=ci \
+      sh "$tools/$comment_lint") >"$d/.git/lint.log" 2>&1 || rc=$?
+  fi
   cat "$d/.git/lint.log"
-  sed -n 's/^code-tidying: \(.*; the comment lint did not run\)$/SKIP \1/p' "$d/.git/lint.log"
+  sed -n -e 's/^code-tidying: \(.*; the comment lint did not run\)$/SKIP \1/p' \
+    -e 's/^comment-settings: \(.*, so no comment setting was read\. .*\)$/SKIP \1/p' "$d/.git/lint.log"
   return "$rc"
 }

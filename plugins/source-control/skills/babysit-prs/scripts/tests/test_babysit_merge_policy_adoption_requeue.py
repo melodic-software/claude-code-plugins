@@ -493,6 +493,30 @@ class AdoptRequeuedOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase
                 self.assertNotIn(["api", self.OURS], gh.calls)
                 self.assertFalse(any(STANDARDS_REPO in c[1] for c in gh.calls))
 
+    def test_a_team_yaml_that_cannot_be_read_names_the_line_and_the_fix(self) -> None:
+        key = "trusted_actors_source"
+        for team, problem, fix in (
+            (
+                f"{key}: standards\n{key}: standards\n",
+                f"(line 2: duplicate key `{key}` (first at line 1))",
+                "write each key once, in block style, ",
+            ),
+            (
+                f"{key}: [standards]\n",
+                f"{key} is not a scalar value",
+                f"write one value on the line of {key} ",
+            ),
+            (f"{key}: elsewhere\n", "is not one of", "write one of those values "),
+        ):
+            with self.subTest(team=team):
+                with self.assertRaises(policy.PolicyReadError) as raised:
+                    policy.opts_in_to_standards(team)
+                message = str(raised.exception)
+                self.assertIn(problem, message)
+                self.assertIn(f". To fix it, {fix}", message)
+                self.assertIn(policy.repo_config.YAML_CONFIG_PATH, message)
+                self.assertIn(" Not a fix: removing ", message)
+
     def test_one_standards_commit_and_read_serve_every_repository(self) -> None:
         gh = self.trust_fake(None)
         gh.rest[self.STANDARDS_REF] = STANDARDS_HEAD

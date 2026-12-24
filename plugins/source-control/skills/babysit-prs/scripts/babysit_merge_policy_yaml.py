@@ -127,21 +127,14 @@ def _reader_lines(values: list[bytes]) -> list[str]:
     return printed.replace("\r\n", "\n").replace("\r", "\n").split("\n")
 
 
-def _read_concern_values(
-    text: str,
-    keys: list[tuple[str, bool]],
-    run: Callable[..., Any],
-    keep_slash: bool = False,
-) -> dict[str, list[str]] | None:
+def _run_reader(text: str, run: Callable[..., Any]) -> Any:
     bash = _shared_bash("reader")
-    if not keys:
-        return {}
     with tempfile.TemporaryDirectory() as tmp:
         document = Path(tmp) / "concern.yaml"
         document.write_text(text, encoding="utf-8")
         awk = str(_types.PARSER.with_name("yaml-subset.awk"))
         try:
-            proc = run(
+            return run(
                 [bash, "-c", _PARSE_AS_READER, awk, str(document)],
                 CommandOptions(allowed_executables=(bash,), check=False, binary=True),
             )
@@ -149,6 +142,48 @@ def _read_concern_values(
             raise _types.PolicyReadError(
                 f"the shared YAML reader failed: {exc}"
             ) from exc
+
+
+def _values_of(
+    records: list[tuple[bytes, bytes, bytes]], key: str, as_list: bool
+) -> list[bytes]:
+    name = key.encode()
+    if as_list:
+        item = re.compile(re.escape(name + b".") + rb"[0-9]+")
+        return [value for found, _, value in records if item.fullmatch(found)]
+    return next(([value] for found, _, value in records if found == name), [])
+
+
+def _refused_line(output: str) -> str:
+    kind, _, where = output.rstrip("\r\n").rpartition("\n")[2].partition("\t")
+    line, _, reason = where.partition("\t")
+    return f"line {line}: {reason}" if kind == "error" and reason else ""
+
+
+def yaml_refusal(text: str, keys: list[tuple[str, bool]]) -> str:
+    proc = _run_reader(text, _gh.run_command)
+    output = proc.stdout.decode("utf-8", "replace")
+    if proc.returncode != 0:
+        return _refused_line(output) or f"no line named: {proc.stderr.strip()}"
+    records = [line.partition(b"\t") for line in proc.stdout.split(b"\n")]
+    held = (
+        key
+        for key, as_list in keys
+        for line in _reader_lines(_values_of(records, key, as_list))
+        if _types._SEPARATOR.search(line)
+    )
+    return f"{next(held, 'a value')} holds a control character"
+
+
+def _read_concern_values(
+    text: str,
+    keys: list[tuple[str, bool]],
+    run: Callable[..., Any],
+    keep_slash: bool = False,
+) -> dict[str, list[str]] | None:
+    if not keys:
+        return {}
+    proc = _run_reader(text, run)
     if proc.returncode == 3:
         return None
     if proc.returncode != 0:
@@ -158,12 +193,7 @@ def _read_concern_values(
     records = [line.partition(b"\t") for line in proc.stdout.split(b"\n")]
     values: dict[str, list[str]] = {}
     for key, as_list in keys:
-        name = key.encode()
-        if as_list:
-            item = re.compile(re.escape(name + b".") + rb"[0-9]+")
-            raw = [value for found, _, value in records if item.fullmatch(found)]
-        else:
-            raw = next(([value] for found, _, value in records if found == name), [])
+        raw = _values_of(records, key, as_list)
         if not keep_slash:
             raw = [value.removesuffix(b"/") for value in raw]
         kept = [value for value in raw if value]
@@ -328,7 +358,8 @@ def yaml_records(text: str) -> dict[str, str]:
                 f"the shared YAML parser failed: {exc}"
             ) from exc
     if proc.returncode != 0:
-        raise _types.PolicyReadError(f"the shared YAML parser exited {proc.returncode}")
+        refused = _refused_line(proc.stdout) or f"exited {proc.returncode}"
+        raise _types.PolicyReadError(f"the shared YAML parser failed: {refused}")
     pairs = (line.partition("\t") for line in proc.stdout.split("\n") if line)
     return {key: value for key, _, value in pairs}
 
@@ -383,4 +414,5 @@ __all__ = (
     "floor_paths_in",
     "resolve_bash",
     "yaml_records",
+    "yaml_refusal",
 )
