@@ -33,7 +33,7 @@ has_fail_line() {
   grep -qE "^- .*: .*${needle}" <<<"$out"
 }
 
-SHARED_OPTIONS="docs/contracts/plugin-option-naming/shared-options.json"
+SHARED_OPTIONS="schemas/plugin-option-naming/shared-options.json"
 reset_fixture() {
   rm -rf "$TMP/plugins" "$TMP/docs"
   mkdir -p "$TMP/plugins" "$TMP/docs/contracts/plugin-option-naming"
@@ -1957,9 +1957,9 @@ reset_fixture
 write_plugin_manifest alpha ', "userConfig": {"output_dir": {"type": "directory", "title": "Output directory", "description": "A."}}'
 write_plugin_manifest beta ', "userConfig": {"output_dir": {"type": "directory", "title": "Output folder", "description": "B."}}'
 mkdir -p "$TMP/docs/contracts/plugin-option-naming"
-printf '{"output_dir": {"title": "Output directory"}}\n' >"$TMP/docs/contracts/plugin-option-naming/shared-options.json"
+printf '{"output_dir": {"title": "Output directory"}}\n' >"$TMP/schemas/plugin-option-naming/shared-options.json"
 out="$(run_fixture)"
-if has_fail_line 'userConfig "output_dir" title is "Output folder", want "Output directory" from docs/contracts/plugin-option-naming/shared-options.json' &&
+if has_fail_line 'userConfig "output_dir" title is "Output folder", want "Output directory" from schemas/plugin-option-naming/shared-options.json' &&
   grep -q '^- plugins/beta/.claude-plugin/plugin.json: userConfig "output_dir" title' <<<"$out"; then
   ok "a shared option's copy that differs from shared-options.json fails the validator"
 else

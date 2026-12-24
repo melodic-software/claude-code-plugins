@@ -16,7 +16,7 @@ delete process.env.GIT_CONFIG;
 
 import { repoPath } from "#lib/repo-root.mjs";
 const SCRIPT = fileURLToPath(new URL("./lane-record.mjs", import.meta.url));
-const SCHEMA_PATH = repoPath("docs/contracts/ecosystem-commands/ecosystem.schema.json");
+const SCHEMA_PATH = repoPath("schemas/ecosystem-commands/ecosystem.schema.json");
 
 const roots = [];
 after(() => {

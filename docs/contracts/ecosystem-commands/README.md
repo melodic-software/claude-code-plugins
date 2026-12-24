@@ -159,10 +159,10 @@ command.
 ## Schema
 
 A complete record, meaning an org record or an `<ecosystem>.yaml` with no org record beneath it,
-conforms to [`ecosystem.schema.json`](ecosystem.schema.json), which requires `globs`. A
+conforms to [`ecosystem.schema.json`](../../../schemas/ecosystem-commands/ecosystem.schema.json), which requires `globs`. A
 file layered over another one, meaning an `<ecosystem>.yaml` over an org record or an
 `<ecosystem>.local.yaml`, conforms to
-[`ecosystem-override.schema.json`](ecosystem-override.schema.json): the same keys, none required.
+[`ecosystem-override.schema.json`](../../../schemas/ecosystem-commands/ecosystem-override.schema.json): the same keys, none required.
 Command values are **opaque shell strings**: the contract does not parse, template, or interpret
 them beyond the documented placeholders:
 

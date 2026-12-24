@@ -88,7 +88,7 @@ Read 2026-12-05. None of these pages gives a character limit for a label.
   A few words; detail belongs in the description. Titles already longer when the limit landed are
   listed in `scripts/plugin-option-title-baseline.txt`, which only shrinks.
 - **One key, one title.** Every key two or more plugins declare needs an entry in
-  [`shared-options.json`](shared-options.json), and each plugin takes that entry's title, plus its
+  [`shared-options.json`](../../../schemas/plugin-option-naming/shared-options.json), and each plugin takes that entry's title, plus its
   description when the entry has one (an entry leaves it out where each plugin describes its own
   behavior). The gate fails a key two plugins declare with no entry, so an option that is not the
   same option needs its own key, and it fails an entry fewer than two plugins declare. Edit that file, never a copy, then run

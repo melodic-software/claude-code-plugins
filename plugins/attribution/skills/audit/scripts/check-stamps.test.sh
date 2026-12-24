@@ -474,7 +474,7 @@ validate_envelope() {
       echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
       exit 2
     }
-    HOME="$PIP_USER_SITE_HOME" "$validator" --schemafile "$_repo_root/docs/contracts/candidate-handoff/candidate-handoff.schema.json" "$f" >/dev/null 2>&1
+    HOME="$PIP_USER_SITE_HOME" "$validator" --schemafile "$_repo_root/schemas/candidate-handoff/candidate-handoff.schema.json" "$f" >/dev/null 2>&1
     assert_exit "$1 validates against the candidate-handoff schema" "$?" "0"
   fi
   jq -e '

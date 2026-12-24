@@ -117,7 +117,7 @@ assert_eq "producer names harness-config/audit-permission-state" "harness-config
 assert_contains "lint finding C5-disableType is surfaced as a candidate" "$(cat "$JSON_OUT")" "C5-disableType"
 
 ROOT_TOP="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null || true)"
-SCHEMA_FILE="$ROOT_TOP/docs/contracts/candidate-handoff/candidate-handoff.schema.json"
+SCHEMA_FILE="$ROOT_TOP/schemas/candidate-handoff/candidate-handoff.schema.json"
 if command -v check-jsonschema >/dev/null 2>&1 && [[ -f "$SCHEMA_FILE" ]]; then
   if check-jsonschema --schemafile "$SCHEMA_FILE" "$JSON_OUT" >/dev/null 2>&1; then
     assert_exit "candidate-handoff/v1 output validates against schema" 0 0

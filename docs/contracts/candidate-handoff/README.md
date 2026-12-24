@@ -20,7 +20,7 @@ this doc and states only what differs for it. Links here are written from the re
 depth (`../../../`), so they resolve from this file and from a plugin-shipped copy alike.
 
 The envelope's shape is
-[`candidate-handoff.schema.json`](../../../docs/contracts/candidate-handoff/candidate-handoff.schema.json).
+[`candidate-handoff.schema.json`](../../../schemas/candidate-handoff/candidate-handoff.schema.json).
 Where this prose and the schema disagree on a field, the schema wins and the prose is the bug.
 
 ## Boundary
@@ -158,8 +158,8 @@ Adopters are discoverable by searching `plugins/` for `candidate-handoff/v1`. A 
 
 ## Examples and their test
 
-`docs/contracts/candidate-handoff/examples/` holds one envelope per `status`: `ok.json`,
-`partial.json` and `gap.json`. `examples.test.sh` beside this file validates each against the
+`schemas/candidate-handoff/examples/` holds one envelope per `status`: `ok.json`,
+`partial.json` and `gap.json`. `schemas/candidate-handoff/examples.test.sh` validates each against the
 schema with `check-jsonschema`, plus generated envelopes for each `status`. It checks that the
 schema rejects an unknown property on each closed object, a missing required field, a wrong
 `schema_version`, out-of-range numbers (`rung`, `line`, `elapsed_ms`), unknown enum values, a

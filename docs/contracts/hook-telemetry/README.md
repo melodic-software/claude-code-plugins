@@ -11,8 +11,8 @@ marketplace's hooks
 As of 2026-10-11; recheck when the first event reports one hook's duration and outcome, or the
 second opens to third-party marketplace plugins.
 
-This directory is the source of truth: `envelope.schema.json` (common fields), `data/<hook>.schema.json`
-(per-hook payload), `CHANGELOG.md` (version history), `examples/` (worked fixtures).
+The machine-readable schemas and fixtures live under `schemas/hook-telemetry/`: `envelope.schema.json`
+(common fields), `data/<hook>.schema.json` (per-hook payload), and `examples/` (worked fixtures).
 
 ## Mediator boundary
 
@@ -136,9 +136,9 @@ findings are `data.findings`, because "found issues" is specific to formatters a
 ## Per-hook data
 
 `data` carries everything not universal to all hooks. Each producer listed under
-[Implementers](#implementers) publishes its shape at `data/<hook>.schema.json`, **discovered by the
+[Implementers](#implementers) publishes its shape at `schemas/hook-telemetry/data/<hook>.schema.json`, **discovered by the
 envelope's `hook` value**. For `hook: "desktop-notification"`, read
-`data/desktop-notification.schema.json` (`channels`, `notification_type`). A producer that is not
+`schemas/hook-telemetry/data/desktop-notification.schema.json` (`channels`, `notification_type`). A producer that is not
 listed there sends a `data` object whose shape is not published, so a sink treats it as an unknown
 `hook` (below).
 
@@ -241,20 +241,20 @@ through `hook::emit_telemetry` carries the payload's `session_id` on the envelop
 
 | Producer | `hook` value | Data schema |
 |----------|--------------|-------------|
-| `desktop-notification` plugin | `desktop-notification` | `data/desktop-notification.schema.json` |
-| `guardrails` plugin | `secret-pattern-detection` | `data/secret-pattern-detection.schema.json` |
-| `guardrails` plugin | `hardcoded-path-check` | `data/hardcoded-path-check.schema.json` |
-| `guardrails` plugin | `cli-flag-verify` | `data/cli-flag-verify.schema.json` |
-| `guardrails` plugin | `stale-path-verify` | `data/stale-path-verify.schema.json` |
-| `guardrails` plugin | `block-no-verify` | `data/block-no-verify.schema.json` |
-| `guardrails` plugin | `block-dangerous-git` | `data/block-dangerous-git.schema.json` |
-| `guardrails` plugin | `block-noncanonical-commit` | `data/block-noncanonical-commit.schema.json` |
-| `guardrails` plugin | `block-windows-drive-tmp` | `data/block-windows-drive-tmp.schema.json` |
-| `guardrails` plugin | `block-exported-msys-pathconv` | `data/block-exported-msys-pathconv.schema.json` |
-| `guardrails` plugin | `block-root-delete-target` | `data/block-root-delete-target.schema.json` |
-| `autonomy` plugin | `lane-stop-gate` | `data/lane-stop-gate.schema.json` |
-| `disk-hygiene` plugin | `destructive-guard` | `data/destructive-guard.schema.json` |
-| `disk-hygiene` plugin | `guard-launch-monitor` | `data/guard-launch-monitor.schema.json` |
-| `context-usage` plugin (mod) | `zone-crossing-inject` (events `tool.call`, `prompt.submit` and `turn.complete`, per the schema) | `data/zone-crossing-inject.schema.json` |
-| `context-usage` plugin | `post-compact-mark` | `data/post-compact-mark.schema.json` |
-| `session-flow` plugin | `agent-brief-check` | `data/agent-brief-check.schema.json` |
+| `desktop-notification` plugin | `desktop-notification` | `schemas/hook-telemetry/data/desktop-notification.schema.json` |
+| `guardrails` plugin | `secret-pattern-detection` | `schemas/hook-telemetry/data/secret-pattern-detection.schema.json` |
+| `guardrails` plugin | `hardcoded-path-check` | `schemas/hook-telemetry/data/hardcoded-path-check.schema.json` |
+| `guardrails` plugin | `cli-flag-verify` | `schemas/hook-telemetry/data/cli-flag-verify.schema.json` |
+| `guardrails` plugin | `stale-path-verify` | `schemas/hook-telemetry/data/stale-path-verify.schema.json` |
+| `guardrails` plugin | `block-no-verify` | `schemas/hook-telemetry/data/block-no-verify.schema.json` |
+| `guardrails` plugin | `block-dangerous-git` | `schemas/hook-telemetry/data/block-dangerous-git.schema.json` |
+| `guardrails` plugin | `block-noncanonical-commit` | `schemas/hook-telemetry/data/block-noncanonical-commit.schema.json` |
+| `guardrails` plugin | `block-windows-drive-tmp` | `schemas/hook-telemetry/data/block-windows-drive-tmp.schema.json` |
+| `guardrails` plugin | `block-exported-msys-pathconv` | `schemas/hook-telemetry/data/block-exported-msys-pathconv.schema.json` |
+| `guardrails` plugin | `block-root-delete-target` | `schemas/hook-telemetry/data/block-root-delete-target.schema.json` |
+| `autonomy` plugin | `lane-stop-gate` | `schemas/hook-telemetry/data/lane-stop-gate.schema.json` |
+| `disk-hygiene` plugin | `destructive-guard` | `schemas/hook-telemetry/data/destructive-guard.schema.json` |
+| `disk-hygiene` plugin | `guard-launch-monitor` | `schemas/hook-telemetry/data/guard-launch-monitor.schema.json` |
+| `context-usage` plugin (mod) | `zone-crossing-inject` (events `tool.call`, `prompt.submit` and `turn.complete`, per the schema) | `schemas/hook-telemetry/data/zone-crossing-inject.schema.json` |
+| `context-usage` plugin | `post-compact-mark` | `schemas/hook-telemetry/data/post-compact-mark.schema.json` |
+| `session-flow` plugin | `agent-brief-check` | `schemas/hook-telemetry/data/agent-brief-check.schema.json` |

@@ -103,7 +103,7 @@ Parse `$ARGUMENTS`. **Flags narrow; they never widen.**
 - `--repo <dir>`: anchor project and local settings discovery at `<dir>` without writing to it; user
   and managed surfaces remain read-only as today and are still recorded in the output.
 - `--json`: emit a `candidate-handoff/v1` JSON envelope on stdout (validated against
-  `docs/contracts/candidate-handoff/candidate-handoff.schema.json`), mapping lint, managed-conformance,
+  `schemas/candidate-handoff/candidate-handoff.schema.json`), mapping lint, managed-conformance,
   auto-mode entry-drop, and block-lint findings to `candidates[]` (`human_gated: true`) and any
   unreadable, skipped, or unavailable scope/stage to `gaps[]`.
 - `--unattended`, anywhere: the caller declares nobody is present, changing the `/permissions` offer

@@ -26,7 +26,7 @@ canonical_v1_1() {
 
 new_fixture() {
   fixture_tree::build "$1" --sut "$SCRIPT" --sut sync-shared-copies.sh --plugins || return 1
-  mkdir -p "${!1}/${CANONICAL%/*}"
+  mkdir -p "${!1}/${CANONICAL%/*}" "${!1}/${SCHEMA%/*}"
 }
 
 carrying_plugin() {
@@ -224,7 +224,7 @@ run_cases() {
 
 home="docs/contracts/standards"
 CANONICAL="$home/README.md"
-SCHEMA="$home/standards.schema.json"
+SCHEMA="schemas/standards/standards.schema.json"
 run_cases
 
 test_harness::report

@@ -984,7 +984,7 @@ skill runs its `resolve` or `branding` command and never reads the files itself.
 - **Per-user `branding` `userConfig` option shape.** Follows
   [plugin-option-naming](../plugin-option-naming/README.md) (`BRANDING_USER_CONFIG_OPTION` in
   `lib/view-registry.mjs`): key `branding`, `type: "string"`, title and description from
-  [`shared-options.json`](../plugin-option-naming/shared-options.json), `default: ""`, holding one
+  [`shared-options.json`](../../../schemas/plugin-option-naming/shared-options.json), `default: ""`, holding one
   JSON object matching `BRANDING_SCHEMA`.
 - **Pages and stylesheets that stay apart from chrome branding.** A self-styled
   surface stays apart only with its reason recorded here:

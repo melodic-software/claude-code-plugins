@@ -38,7 +38,7 @@ field; a native field replaces this file.
 
 ## The file
 
-[`prerequisites.schema.json`](prerequisites.schema.json) is the schema. A file has one required
+[`prerequisites.schema.json`](../../../schemas/prerequisites/prerequisites.schema.json) is the schema. A file has one required
 key, `requires`, a list of entries, and one optional key, `session_probe`, which opts the plugin
 into the session-start probe ([the checker](#the-checker)). There is no version key: a change to the format migrates every
 file and every reader in the same change, and this document changes with it.
