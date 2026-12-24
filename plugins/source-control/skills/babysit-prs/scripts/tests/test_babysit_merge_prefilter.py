@@ -28,6 +28,14 @@ def _candidate(number: int, *, labels: list[str] | None = None, body: str = "") 
     }
 
 
+def _numbers(kept: list[dict]) -> list[int]:
+    return [c["number"] for c in kept]
+
+
+def _reasons(held: list[dict]) -> list[tuple[int, str]]:
+    return [(h["number"], h["reason"]) for h in held]
+
+
 HOLD_TEXT_BODIES = (
     "Refs: #1\r\n\r\nHold: a human merges this\r\n",
     "Superseded. Do not merge this draft.",
@@ -70,9 +78,9 @@ class HeldCandidatesNeverReachTheGate(unittest.TestCase):
             _candidate(7, labels=["Needs-Human"]),
         ]
         kept, held = self._run(candidates)
-        self.assertEqual([c["number"] for c in kept], [1, 2, 4])
+        self.assertEqual(_numbers(kept), [1, 2, 4])
         self.assertEqual(
-            [(h["number"], h["reason"]) for h in held],
+            _reasons(held),
             [(3, "do-not-merge"), (7, "needs-human")],
         )
         self.assertEqual(set(kept[0]), {"number", "head", "updatedAt"})
@@ -97,26 +105,22 @@ class HeldCandidatesNeverReachTheGate(unittest.TestCase):
         self.assertEqual(
             kept, [{k: _candidate(5)[k] for k in ("number", "head", "updatedAt")}]
         )
-        self.assertEqual(
-            [(h["number"], h["reason"]) for h in held], [(6, "do-not-merge")]
-        )
+        self.assertEqual(_reasons(held), [(6, "do-not-merge")])
 
     def test_a_pr_verify_failed_candidate_is_dropped(self) -> None:
         kept, held = self._run(
             [_candidate(1), _candidate(8, labels=["pr-verify-failed"])]
         )
-        self.assertEqual([c["number"] for c in kept], [1])
-        self.assertEqual(
-            [(h["number"], h["reason"]) for h in held], [(8, "pr-verify-failed")]
-        )
+        self.assertEqual(_numbers(kept), [1])
+        self.assertEqual(_reasons(held), [(8, "pr-verify-failed")])
 
     def test_a_binding_hold_label_drops_only_where_the_caller_passes_it(self) -> None:
         candidates = [_candidate(1), _candidate(2, labels=["On Hold"])]
         kept, held = self._run(candidates, ["--hold-label=on hold"])
-        self.assertEqual([c["number"] for c in kept], [1])
-        self.assertEqual([(h["number"], h["reason"]) for h in held], [(2, "on hold")])
+        self.assertEqual(_numbers(kept), [1])
+        self.assertEqual(_reasons(held), [(2, "on hold")])
         kept, held = self._run(candidates)
-        self.assertEqual(([c["number"] for c in kept], held), ([1, 2], []))
+        self.assertEqual((_numbers(kept), held), ([1, 2], []))
 
     def test_no_candidates_stay_none(self) -> None:
         self.assertEqual(self._run([]), ([], []))
