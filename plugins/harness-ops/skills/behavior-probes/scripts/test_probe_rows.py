@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""What a probe row records: no text from a verdict-only case, and the reason a suite skipped a case."""
-
 from __future__ import annotations
 
 import contextlib
@@ -91,7 +89,6 @@ class RecordedTextTests(unittest.TestCase):
 
 class SuiteSkipTests(unittest.TestCase):
     def skipped(self, **expect: object) -> dict[str, Any]:
-        """The row a live run with no runs left records for one case."""
         with tempfile.TemporaryDirectory() as folder:
             case_dir = Path(folder) / "cases" / "a" / "b"
             case_dir.mkdir(parents=True)

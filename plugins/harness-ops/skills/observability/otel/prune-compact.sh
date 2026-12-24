@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Requires SCRIPT_DIR, OS_KIND, and err() from the caller.
 # shellcheck disable=SC2154  # SCRIPT_DIR and OS_KIND are set by prune-otel-store.sh before source.
 
 readonly DUCKDB_MAX_OBJECT_SIZE=33554432

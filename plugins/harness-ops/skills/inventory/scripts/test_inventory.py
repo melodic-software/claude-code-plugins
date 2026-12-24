@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Deterministic tests for the disk half of the inventory.
-
-Every case builds its own config dir and repository in a temporary directory,
-so the suite never reads this machine's plugins or the network.
-
-Run: python3 test_inventory.py
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -71,8 +63,6 @@ class TempDirCase(unittest.TestCase):
 
 
 class TestManifestComponentPaths(unittest.TestCase):
-    """A declared path replaces the default directory rather than adding to it."""
-
     def test_dotted_key_resolves(self) -> None:
         m = {"experimental": {"themes": "./custom-themes/"}}
         self.assertEqual(
@@ -155,8 +145,6 @@ class TestOutFailure(unittest.TestCase):
 
 
 class TestCliHalves(TempDirCase):
-    """`--builtins-only` and `--disk-only` each run one half of the report."""
-
     PAGES: ClassVar[dict[str, str]] = {
         "--docs-file": "## All commands\n\n"
         "| `/add-dir` | Add a directory |\n"
@@ -245,10 +233,6 @@ class TestCliHalves(TempDirCase):
 
 
 class TestInstructionFiles(TempDirCase):
-    """Instruction files Claude Code loads, per the memory page's file table:
-    user CLAUDE.md and rules, project CLAUDE.md and rules, CLAUDE.local.md,
-    AGENTS.md, and the subdirectory files that load on demand."""
-
     USER_FILES: ClassVar[dict[str, str]] = {
         ".claude/CLAUDE.md": "Prefer short answers.\n",
         ".claude/rules/style.md": "Use plain words.\n",
@@ -425,8 +409,6 @@ class TestInstructionFiles(TempDirCase):
 
 
 class CollectionHeaderTest(TempDirCase):
-    """The resolver-backed root and the report header's lookup gap, with invented hosts."""
-
     def setUp(self) -> None:
         super().setUp()
         (self.base / "wsl" / "projects").mkdir(parents=True)

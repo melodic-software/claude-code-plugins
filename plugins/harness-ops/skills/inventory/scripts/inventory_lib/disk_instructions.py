@@ -1,5 +1,3 @@
-"""Instruction-file discovery and the settings scopes the disk scan reads."""
-
 from __future__ import annotations
 
 import hashlib
@@ -32,13 +30,11 @@ _RULE_PATH_RE = re.compile(r"(^|/)\.claude/rules/.+\.md$")
 
 
 def managed_policy_dir() -> Path | None:
-    """Return the OS managed-policy directory for Claude Code."""
     found = _MANAGED_DIRS.get(platform.system())
     return Path(found) if found else None
 
 
 def git_toplevel(path: Path) -> Path:
-    """Return the git repository root for `path`, or `path` outside git."""
     git_exe = shutil.which("git")
     if not git_exe:
         return path
@@ -62,7 +58,6 @@ def _decode_utf8(raw: bytes) -> str | None:
 
 
 def _repo_instruction_paths(root: Path) -> list[str]:
-    """Return repo-relative instruction file paths, skipping ignored trees."""
     git_exe = shutil.which("git")
     git = [git_exe or "git", "-C", str(root), "ls-files", "-z", "--exclude-standard"]
     try:
@@ -94,7 +89,6 @@ def _path_scoped(data: bytes) -> bool:
 
 
 def _instruction_dir(rel: str) -> str:
-    """Return the logical directory an instruction file applies to."""
     parent = rel.rpartition("/")[0]
     if parent == ".claude" or parent.endswith("/.claude"):
         parent = parent.rpartition("/")[0]
@@ -144,7 +138,6 @@ def _instruction_entry(
 def instruction_files(
     project_root: Path, config_root: Path, home: Path, managed_dir: Path | None
 ) -> list[dict[str, Any]]:
-    """List every managed, user, and project instruction file with symbolic paths."""
     try:
         user_prefix = "~/" + config_root.relative_to(home).as_posix() + "/"
     except ValueError:
@@ -187,7 +180,6 @@ def instruction_files(
 
 
 def _settings_scopes(root: Path, project_root: Path) -> dict[str, Path]:
-    """Return user, project, and local settings file paths."""
     return {
         "user": root / "settings.json",
         "project": project_root / ".claude" / "settings.json",
@@ -198,7 +190,6 @@ def _settings_scopes(root: Path, project_root: Path) -> dict[str, Path]:
 def _enabled_plugin_maps(
     scopes: dict[str, Path],
 ) -> dict[str, dict[str, Any]]:
-    """Each scope's `enabledPlugins`; a scope holding a non-Boolean value is empty."""
     enabled: dict[str, dict[str, Any]] = {}
     for scope, path in scopes.items():
         found = load_object(path).get("enabledPlugins")

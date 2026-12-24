@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Tests for the inventory script's `--skills-index` mode.
-
-Each case builds a config dir, a project and a marketplace checkout in a
-temporary directory, so the suite never reads this machine's plugins.
-
-Run: python3 test_skills_index.py
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -86,7 +78,6 @@ class TestSkillsIndex(unittest.TestCase):
         return path
 
     def install(self, plugin: str, skill: str, manifest: dict | None = None) -> None:
-        """A cached copy of `plugin@mkt` at version 1.0.0 with one skill."""
         version = self.cached(plugin, {"name": plugin, **(manifest or {})})
         _skill(version / "skills" / skill, skill, f"cached {skill}")
 
@@ -119,7 +110,6 @@ class TestSkillsIndex(unittest.TestCase):
         return json.loads(out.getvalue())
 
     def add_three_states(self) -> None:
-        """One installed, one disabled and one not-installed plugin skill."""
         self.add_entry({"name": "on", "source": "./plugins/on"})
         self.add_entry({"name": "off", "source": "./plugins/off"})
         self.add_entry({"name": "absent", "source": "./plugins/absent"})
@@ -168,8 +158,6 @@ class TestSkillsIndex(unittest.TestCase):
         self.assertNotIn("1.0.0", {r["skill"] for r in got.values()})
 
     def failed_clone(self) -> str:
-        """A marketplace clone Claude Code left behind in the cache, shaped
-        like a full plugin so only its directory name tells it apart."""
         name = "temp_git_1795155090173_7e1oxn"
         version = self.cached("leftover", {"name": "leftover"}, market=name)
         _skill(version / "skills" / "ghost", "ghost", "never installed")

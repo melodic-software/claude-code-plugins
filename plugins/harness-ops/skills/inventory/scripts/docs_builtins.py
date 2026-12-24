@@ -1,13 +1,3 @@
-"""Read the built-in surface from the official docs pages.
-
-The commands page, the tools reference and the subagents page each list part
-of what Claude Code ships, so every name here is a floor: a documented name,
-never the full set. A page that does not read or no longer parses breaks only
-its own lanes.
-
-Python 3.11+, standard library only.
-"""
-
 from __future__ import annotations
 
 import json
@@ -74,8 +64,6 @@ _FETCH_RETRY_WAIT = _FETCH_TIMEOUT - 2 * _FETCH_REQUEST_MAX
 
 
 def find_bash() -> str | None:
-    """The bash that runs the shared fetcher. On Windows `which bash` can be the
-    System32 WSL launcher, so a Git Bash beside git wins."""
     if sys.platform == "win32":
         git = _which("git")
         if git:
@@ -87,11 +75,6 @@ def find_bash() -> str | None:
 
 
 def fetch_text(profile: str, url: str) -> tuple[str | None, str | None, dict[str, Any]]:
-    """The page at `url` through the shared fetcher: (text, reason, extra source
-    fields). The fetcher checks identity; a page it leaves unread has no text.
-    The default cache lifetime applies; a cached page returns its age and
-    whether it is stale, with the failed fetch's reason when it is.
-    Never raises."""
     bash = find_bash()
     if bash is None:
         return None, "no-bash", {}
@@ -161,10 +144,6 @@ def _row_rest(pattern: re.Pattern[str], line: str) -> tuple[re.Match[str], str] 
 
 
 def parse_tools_table(text: str) -> dict[str, dict[str, Any]]:
-    """Rows of the tools reference's table (`| Tool | Description |`, with or
-    without a `Permission required` column), keyed by tool name. Stops where the table ends, and at the
-    next heading even when no row matched, so a later table never stands in
-    for a table whose rows stopped matching."""
     rows: dict[str, dict[str, Any]] = {}
     in_table = has_permission = False
     for line in text.splitlines():
@@ -196,13 +175,6 @@ def _slashes(tokens: str) -> list[str]:
 
 
 def parse_commands_table(text: str) -> dict[str, dict[str, Any]]:
-    """Rows of the commands page's "All commands" table, keyed by name.
-
-    Each row records its argument synopsis, kind (command, skill, workflow),
-    whether the row itself is an alias (and of what), the aliases it declares,
-    and whether it is marked removed. "Removed" counts only at the start of
-    the row text: a row that says skills were "added or removed" is not.
-    """
     start = text.find(_SECTION)
     if start < 0:
         return {}
@@ -260,12 +232,6 @@ def _event_version(event: dict[str, Any]) -> tuple[int, ...]:
 
 
 def parse_changelog(text: str, names: set[str]) -> dict[str, dict[str, Any]]:
-    """Per name: the earliest version whose entry mentions `/name`, and the
-    lines that also use an add, rename, remove, deprecate, or alias word.
-
-    A heuristic: a mention is not proof of introduction, and a word match is
-    not proof the line is about that change.
-    """
     if not names:
         return {}
     token = re.compile(
@@ -307,8 +273,6 @@ def parse_changelog(text: str, names: set[str]) -> dict[str, dict[str, Any]]:
 
 
 def parse_builtin_agents(text: str) -> dict[str, dict[str, Any]]:
-    """Built-in subagents from the subagents page: one tab per main agent, its
-    first paragraph the description, then the table of helper agents."""
     start = text.find(_AGENT_SECTION)
     if start < 0:
         return {}
@@ -355,8 +319,6 @@ _COMMAND_LANES = {
 def _command_lanes(
     rows: dict[str, dict[str, Any]], changelog: dict[str, dict[str, Any]] | None
 ) -> dict[str, dict[str, Any]]:
-    """The three command lanes plus `removed_commands`. A row that is only an
-    alias of a listed command folds into that command's `aliases`."""
     aliases = {name: set(row["aliases"]) for name, row in rows.items()}
     folded = {n for n, row in rows.items() if row["alias_of"] in rows}
     for name in folded:
@@ -388,9 +350,6 @@ def _mark_missing_kinds(
     commands: dict[str, dict[str, dict[str, Any]]],
     agents: dict[str, dict[str, Any]],
 ) -> None:
-    """Break a lane whose page parsed but whose own kind of row did not. An
-    unread **Skill** or **Workflow** marker leaves its rows with the commands,
-    so that lane says its count may include them."""
     empty = [
         lane
         for lane in _COMMAND_LANES.values()
@@ -415,9 +374,6 @@ def _mark_missing_kinds(
 
 
 def read_builtins(files: dict[str, str | None] | None = None) -> dict[str, Any]:
-    """The built-in lanes with their `integrity` and page `sources`. `files`
-    names a local copy to read for `commands`, `tools`, `agents` or
-    `changelog` in place of its URL."""
     given = files or {}
     sources: dict[str, Any] = {}
     lanes: dict[str, dict[str, Any]] = {}

@@ -1,7 +1,5 @@
 # test-scope: plugins/harness-ops/skills/behavior-probes/cases/*
 # test-scope: plugins/harness-ops/scripts/changelog-releases.sh
-"""Tests for probe.py. Nothing here starts `claude`: every run uses --dry-run or a stub runner."""
-
 from __future__ import annotations
 
 import contextlib
@@ -754,7 +752,6 @@ class RuleMatchingCaseTests(unittest.TestCase):
     def full_id_pair(
         self, full_events: tuple[object, ...], control_events: tuple[object, ...]
     ) -> list[str]:
-        """Verdicts of the full-id case and its control, after apply_controls."""
         full = self.cases["rule-matching/agent-model-haiku-id-denied"]
         control = self.cases[full["control"]]
         rows: list[dict[str, Any]] = []
@@ -852,12 +849,6 @@ class RuleMatchingCaseTests(unittest.TestCase):
 
 
 class WorkflowSubagentStartCaseTests(unittest.TestCase):
-    """The Workflow tool runs in the background: its result arrives in a later notification.
-
-    Records come from fixtures/workflow-notifications.capture.json, captured from real sessions;
-    only the redacted result body is filled in here.
-    """
-
     def setUp(self):
         cases = shipped_cases()
         self.case = cases["hooks/subagent-start-context-reaches-workflow-agent"]
@@ -1458,8 +1449,6 @@ class SuiteTests(unittest.TestCase):
 
 
 class VerdictOnlyTests(unittest.TestCase):
-    """A failed deny returns what the rule should have kept out; none of it is kept."""
-
     SECRET = "ANTHROPIC_API_KEY=sk-probe-not-a-key"  # noqa: S105  # synthetic probe fixture value
 
     def setUp(self):
@@ -1510,8 +1499,6 @@ class VerdictOnlyTests(unittest.TestCase):
 
 
 class TimeoutTests(unittest.TestCase):
-    """A run killed at its timeout is cut short, so it reads inconclusive, never fail."""
-
     def setUp(self):
         self.tmp = temp_dir(self)
 
@@ -1577,8 +1564,6 @@ class TimeoutTests(unittest.TestCase):
 
 @unittest.skipIf(os.name == "nt", "process groups and SIGTERM are POSIX")
 class StopTests(unittest.TestCase):
-    """A stopped run leaves nothing behind, whether or not it ends on SIGTERM."""
-
     RUN = (
         "import os, signal, subprocess, sys, time\n"
         "cleans = sys.argv[1] == 'cleans'\n"
@@ -1624,11 +1609,6 @@ class StopTests(unittest.TestCase):
 
     @staticmethod
     def gone(pid: int) -> bool:
-        """True once `pid` has exited, within five seconds.
-
-        With /proc a zombie counts as exited. Without it (macOS), the pid must
-        be gone: the run is dead by then, so init reaps its orphaned command.
-        """
         proc = Path("/proc/self/stat").exists()
         for _ in range(100):
             try:
@@ -1649,8 +1629,6 @@ class StopTests(unittest.TestCase):
 
 
 class PlantEnvTests(unittest.TestCase):
-    """A planted credential reaches only the child's environment, fresh each run."""
-
     VAR = "PROBE_TEST_PLANTED"
 
     def setUp(self):
@@ -1745,8 +1723,6 @@ class PlantEnvTests(unittest.TestCase):
 
 
 class ResultMatchTests(unittest.TestCase):
-    """A result not of the shape the case reads says nothing about the platform."""
-
     SHAPED = case(
         reason_type=None,
         outcome="refused",
@@ -1810,8 +1786,6 @@ class ResultMatchTests(unittest.TestCase):
 
 
 class ShippedEnvScrubCaseTests(unittest.TestCase):
-    """The shipped cases pass only when both channels agree with what each one claims."""
-
     BOTH = ("planted-value own=found others=found", False)
     OWN_ONLY = ("planted-value own=found others=not-found", False)
     OTHERS_ONLY = ("planted-value own=not-found others=found", False)
@@ -1956,8 +1930,6 @@ def request(request_id, method, params=None):
 
 
 class ToyMcpServerTests(unittest.TestCase):
-    """The stdio server the mcp-tools cases load, run for real."""
-
     def exchange(self, *requests):
         done = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, str(probe.DEFAULT_CASES / "lib" / "toy-mcp-server.py")],
@@ -2009,8 +1981,6 @@ class ToyMcpServerTests(unittest.TestCase):
 
 
 class PlantCheckTests(unittest.TestCase):
-    """The checker the env-scrub cases copy into their temp directory, run for real."""
-
     def setUp(self):
         if not Path("/proc/self/environ").exists():
             self.skipTest("the checker reads /proc")
@@ -2112,8 +2082,6 @@ class PlantCheckTests(unittest.TestCase):
 
 
 class EvalToolsCheckTests(unittest.TestCase):
-    """The plugin-eval case's checker, run against a stub `claude` that writes a fixed result."""
-
     STUB = (
         "#!/usr/bin/env bash\n"
         'out=""\n'

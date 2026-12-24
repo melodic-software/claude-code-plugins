@@ -1,5 +1,3 @@
-"""Assemble the inventory report from the docs pages and this machine's disk."""
-
 from __future__ import annotations
 
 import argparse
@@ -51,7 +49,6 @@ def _add_disk(report: dict[str, Any], args: argparse.Namespace) -> None:
 
 
 def build_report(args: argparse.Namespace) -> dict[str, Any]:
-    """Build the inventory report: built-in lanes from the docs, the rest from disk."""
     report: dict[str, Any] = {
         "schema": 1,
         "host": {

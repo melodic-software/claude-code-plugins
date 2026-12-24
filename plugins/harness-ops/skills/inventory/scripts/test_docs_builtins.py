@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
 # test-scope: plugins/harness-ops/scripts/docs-cache.sh plugins/harness-ops/scripts/docs-cache-notes.sh plugins/harness-ops/scripts/fetch-docs.sh plugins/harness-ops/scripts/fetch-docs-generic.sh
-"""Tests for the built-in lanes read from the docs pages, with fixture pages only."""
-
 from __future__ import annotations
 
 import json
@@ -106,9 +104,6 @@ class TestCommandsPage(unittest.TestCase):
         self.assertTrue((error or "").startswith("fetch-failed"))
 
     def _fetch_cached(self, record: dict[str, Any]) -> dict[str, Any]:
-        """fetch_text's extra fields for a fetcher whose one page record is
-        `record`, served from the cache."""
-
         def fake_run(
             cmd: list[str], **_kwargs: object
         ) -> subprocess.CompletedProcess[str]:
@@ -301,7 +296,6 @@ class TestReadBuiltins(unittest.TestCase):
     }
 
     def read(self, **swap: str | None) -> dict[str, Any]:
-        """read_builtins over the fixture pages; a None page is a missing file."""
         with tempfile.TemporaryDirectory() as d:
             files: dict[str, str | None] = {}
             for key, text in {**self.PAGES, **swap}.items():

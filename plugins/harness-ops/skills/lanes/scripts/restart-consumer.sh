@@ -31,7 +31,6 @@ AGENTS_JSON_FILE=""
 TELEMETRY_JSON_FILE=""
 TELEMETRY_ISSUE=""
 APP_SLUG=""
-# Default effort pinned to low (calibrated in docs/conventions/effort-calibration.md).
 DEFAULT_EFFORT="low"
 EFFORT=""
 MODEL=""
@@ -533,8 +532,6 @@ now_epoch() {
   if [[ -n "$NOW_EPOCH" ]]; then printf '%s' "$NOW_EPOCH"; else date -u +%s; fi
 }
 
-# RFC3339 UTC from an epoch without `date -d` / `date -r`, neither of which is
-# portable across GNU and BSD date (the repo's shell-portability lint bans both).
 iso_utc() { jq -nr --argjson e "$((10#$1))" '$e | todate'; }
 
 sanitize() { printf '%s' "$1" | tr -d '\r\n|`' | cut -c1-200; }

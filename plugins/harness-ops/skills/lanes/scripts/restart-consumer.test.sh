@@ -48,8 +48,6 @@ case "$*" in
   case "$*" in
   *"--method POST"* | *"--method PATCH"*) printf '{"id":999,"html_url":"https://example.invalid/c/999"}\n' ;;
   *)
-    # GH_COMMENTS_JSON is one page in the REST list-issue-comments shape; a
-    # -q/--jq filter is applied to it as gh itself would.
     expr="" prev=""
     for a in "$@"; do
       [[ "$prev" == -q || "$prev" == --jq ]] && expr="$a"
@@ -700,7 +698,6 @@ POST_LAUNCHER="$TMP/launcher-eats-ledger.sh"
 cat >"$POST_LAUNCHER" <<SH
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >>"\$LAUNCH_LOG"
-# Storage goes away mid-launch, after ledger_writable already succeeded.
 rm -f '$LEDGER_DIR_PATH/restart-consumer.jsonl'
 mkdir -p '$LEDGER_DIR_PATH/restart-consumer.jsonl'
 exit 0

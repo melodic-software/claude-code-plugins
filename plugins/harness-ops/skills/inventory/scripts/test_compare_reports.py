@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""Tests for compare_reports.py.
-
-Run: python3 -m unittest test_compare_reports
-"""
-
 from __future__ import annotations
 
 import contextlib

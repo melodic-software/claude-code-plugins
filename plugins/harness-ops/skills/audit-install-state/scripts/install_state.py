@@ -1,31 +1,4 @@
 #!/usr/bin/env python3
-"""Read-only inventory of a Claude Code installation directory (`~/.claude`).
-
-The engine answers four questions and refuses to answer a fifth:
-
-1. What is actually in this tree, split into an authored surface that is listed
-   per file and bulk trees that are rolled up?
-2. Which paths does Claude Code's own retention sweep already own, and is that
-   sweep running?
-3. For every filename that carries a number, what IS that number -- and is a
-   process-liveness lookup even a valid question to ask about it?
-4. Is this tree in a deliberate, experimental, or mid-restore state that makes
-   "looks like decay" the wrong reading?
-
-The fifth question -- "so what should I delete?" -- is deliberately not
-answered. This engine never writes to, moves, or removes anything in the target
-tree, and it never reads the bytes of a secret-bearing file.
-
-Every emitted claim carries an ``evidence`` tag drawn from one closed vocabulary
-(``measured`` / ``documented-default`` / ``inferred`` / ``no-upstream-row`` /
-``documented`` / ``observed-undocumented``) and every count that can move while
-the scan runs is emitted as ``{min, max, n}`` rather than a single number. Those
-two properties are structural: an unlabeled claim and a bare central tendency
-are not representable in the output schema.
-
-Python 3.11+.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -135,11 +108,6 @@ def read_text_guarded(
     limit: int = DEFAULT_READ_LIMIT,
     on_open: Callable[[str], None] | None = None,
 ) -> str:
-    """Read a file's text strictly as UTF-8, preserving all four safety guards.
-
-    Delegates to ``AllowlistGuardedReader`` (NEVER_READ_GLOBS, explicit
-    allowlist/globs, symlink refusal outside allowlist, and bounded read cap).
-    """
     return _content_reader(root, limit=limit, on_open=on_open).read_text(
         relpath, limit=limit
     )
@@ -294,12 +262,6 @@ class NameVerdict:
 
 
 def classify_name(rel: str) -> tuple[str, str]:
-    """Return `(number_meaning, note)` for a root-relative POSIX path.
-
-    Unrecognized names carrying digits return `unknown`, never a guess. That
-    default is the safety property: a third-party plugin this table has never
-    seen fails closed.
-    """
     rel = rel.replace("\\", "/")
     for scheme in NAME_SCHEMES:
         if scheme.matches(rel):
@@ -318,14 +280,6 @@ def extract_pid(rel: str) -> int | None:
 
 
 def probe_pid(pid: int) -> tuple[str, str]:
-    """Return `(verdict, reason)` for an OS process-id lookup.
-
-    This is the single OS-specific seam in the engine. Every other check is
-    pure `os.walk` + `stat` + regex and behaves identically everywhere.
-
-    A probe that cannot run, or that returns something the caller cannot
-    interpret, yields `unverified`. It never yields `dead`.
-    """
     if pid <= 0:
         return UNVERIFIED, f"nonsensical pid {pid}"
     if os.name == "nt":
@@ -387,8 +341,6 @@ def verdict_for(rel: str, probe=probe_pid) -> NameVerdict:
 
 @dataclasses.dataclass
 class Sampled:
-    """A quantity observed n times on a live tree."""
-
     values: list[int] = dataclasses.field(default_factory=list)
 
     def add(self, value: int) -> None:
@@ -434,16 +386,6 @@ def top_level_name(rel: str) -> str:
 
 
 def classify_entry(rel: str) -> tuple[str, str]:
-    """Map a root-relative path onto a documented surface.
-
-    Matching is case-SENSITIVE on the literal name. Case folding here would
-    silently merge entries that the operating system, and the operator, regard
-    as distinct -- the same class of error as a case-insensitive comparer
-    collapsing three deny rules into one. On a case-insensitive filesystem the
-    OS resolves the collision before this function ever sees it; when this
-    function does see two spellings, they came from two distinct directory
-    entries and stay two.
-    """
     head = top_level_name(rel)
     if head in SURFACE_TABLE:
         return SURFACE_TABLE[head]
@@ -540,12 +482,6 @@ def find_deliberate_state(root: Path) -> list[dict[str, Any]]:
 
 
 def deny_roots(records: list[dict]) -> list[str]:
-    """Exact, case-sensitive deny paths.
-
-    Deliberately NOT deduplicated case-insensitively: two paths differing only
-    by case are two directories, and folding them would drop protection from
-    one of them.
-    """
     return list(dict.fromkeys(rec["deny_root"] for rec in records))
 
 
@@ -558,19 +494,6 @@ DOCUMENTED_MINIMUM_DAYS = 1
 
 
 def valid_retention_days(value: object) -> int | None:
-    """`value` as a usable `cleanupPeriodDays`, or None when it is not one.
-
-    Two ways an `isinstance(value, int)` test alone gets this wrong, both of which
-    then drive `effective_days` and therefore every staleness reading in the report:
-
-    * `bool` IS an `int` in Python, so `true` would be read as a one-day window and
-      `false` as a zero-day one -- neither of which the setting means;
-    * zero and negative values are below the documented minimum of one day, and a
-      negative window puts the retention cutoff in the FUTURE, marking effectively
-      every swept file as older than retention.
-
-    A value this rejects is reported as invalid and the documented default stands.
-    """
     if isinstance(value, bool) or not isinstance(value, int):
         return None
     return value if value >= DOCUMENTED_MINIMUM_DAYS else None
@@ -652,16 +575,6 @@ def _read_cleanup_markers(
 def read_retention(
     root: Path, on_open: Callable[[str], None] | None = None
 ) -> dict[str, Any]:
-    """Determine the retention window that actually governs this tree.
-
-    Three things matter and each is reported separately, because they fail
-    independently:
-
-    * the value in user settings (absent is normal -- the default applies);
-    * whether that file PARSES, because an unparsable settings file pauses the
-      sweep entirely unless managed settings supply the value;
-    * whether the sweep has actually run, from its own watermark.
-    """
     result: dict[str, Any] = {
         "documented_default_days": 30,
         "documented_minimum_days": DOCUMENTED_MINIMUM_DAYS,
@@ -723,7 +636,6 @@ def _iter_files(
     exclude: set[str] | None = None,
     onerror: Callable[[OSError], object] | None = None,
 ) -> Iterator[tuple[Path, str, str]]:
-    """Yield `(directory, name, relpath)` for every file in the scan set."""
     exclude = exclude or set()
     for dirpath, _dirnames, filenames in os.walk(
         root, followlinks=False, onerror=onerror
@@ -896,13 +808,6 @@ def staleness_reading(entry: dict, retention_days: int) -> dict:
 
 
 def recent_writers(rows: list[FileRow], hours: int) -> list[dict]:
-    """Top-level entries written within the window -- behavioral evidence of activity.
-
-    Declared configuration is a poor guide to what is actually running: a
-    component recorded as disabled in one file can still be enabled at another
-    scope, and enablement is read at session start so a running session keeps
-    whatever it loaded. A file written in the last few hours is a measurement.
-    """
     cutoff = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat(
         timespec="seconds"
     )
@@ -997,17 +902,6 @@ def auditor_ancestry(
     parent_of: Callable[[int], int | None] | None = None,
     method: str | None = None,
 ) -> tuple[set[int], str]:
-    """The engine's own PID and its ancestors, plus the name of the walk that found them.
-
-    A `.in_use/<pid>` marker held by the Claude Code session that launched
-    this audit is evidence about the auditor, not about the tree. The
-    documented invocation runs Python through a shell, so that session sits
-    at least two generations up; a walk that stops at the parent would miss
-    it. Linux reads /proc; macOS and other POSIX hosts read one `ps` listing;
-    Windows reads one Win32_Process listing. When no listing can be obtained
-    the walk stops at the parent and says so, so `self_held` is never
-    claimed to cover ancestors it could not see.
-    """
     pids = {os.getpid()}
     try:
         parent = os.getppid()
@@ -1112,7 +1006,6 @@ HOME_ROOT_TMP = re.compile(r"\.claude\.json\.tmp\.(\d+)\.[0-9a-f]+")
 
 
 def home_root_state(root: Path) -> list[dict]:
-    """`~/.claude.json` and its siblings live OUTSIDE the swept tree."""
     home = root.parent
     out: list[dict] = []
     for name in sorted(p.name for p in home.glob(".claude.json*")):
@@ -1171,20 +1064,6 @@ ROOT_SCRIPT_SUFFIXES = (".sh", ".py")
 def environment_state(
     root: Path, own_config_dir: bool, env: dict | None = None
 ) -> dict:
-    """Label the tree's origin without touching any verdict below it.
-
-    Two kinds of signal, kept apart because they describe different things:
-
-    * `CLAUDE_CODE_REMOTE` describes the RUNNING PROCESS (upstream: set to
-      `true` when Claude Code is running as a cloud session). With `--root`
-      pointing anywhere else it says nothing about the scanned tree, so it
-      only escalates `local` to `indeterminate`, and only when the root is the
-      process's own config dir.
-    * The tree signals describe the TREE. A named signal decides; root-level
-      hook scripts merely corroborate, because an operator can keep scripts
-      there too. Corroboration alone, or the process variable alone, yields
-      `indeterminate`, never `remote`.
-    """
     env = dict(os.environ) if env is None else env
     remote_var = env.get("CLAUDE_CODE_REMOTE")
     signals: list[dict] = []
@@ -1300,7 +1179,6 @@ def largest_subtrees(
 
 
 def _is_cache_version_node_modules(parts: list[str]) -> bool:
-    """`plugins/cache/<marketplace>/<plugin>/<version>/node_modules/...`, the one layout upstream installs into."""
     return (
         len(parts) > 6
         and parts[1] == "cache"
@@ -1310,14 +1188,6 @@ def _is_cache_version_node_modules(parts: list[str]) -> bool:
 
 
 def node_modules_bucket(rows: list[FileRow]) -> dict:
-    """Bytes under `node_modules` inside `plugins/`, split by whether upstream installs there.
-
-    Only the copied version directory in the plugin cache is where Claude Code
-    runs `npm ci`. A `node_modules` under a marketplace checkout or a plugin's
-    data directory was put there by something else (a developer's install in
-    the clone, a hook using the documented `${CLAUDE_PLUGIN_DATA}` pattern),
-    so those bytes are measured separately and attributed to nobody.
-    """
     cache = {"bytes": 0, "files": 0, "directories": set()}
     other = {"bytes": 0, "files": 0, "directories": set()}
     for row in rows:
@@ -1426,7 +1296,6 @@ _TEMP_GIT_EPOCH = re.compile(re.escape(TEMP_GIT_PREFIX) + r"(\d{13})_")
 
 
 def temp_git_clones(root: Path, rows: list[FileRow]) -> dict:
-    """Depth-1 `plugins/cache/temp_git_*` staging clones, measured stat-only and never judged."""
     names: set[str] = set()
     try:
         with os.scandir(root / "plugins" / "cache") as found:
@@ -1486,7 +1355,6 @@ def temp_git_clones(root: Path, rows: list[FileRow]) -> dict:
 
 
 def projects_audit(root: Path) -> dict:
-    """Stat-only summary of ``projects/`` slugs using ``NullTranscriptCwdAdapter``."""
     resolver = ProjectSlugResolver(cwd_port=NullTranscriptCwdAdapter())
     resolutions = resolver.resolve_all(root / "projects")
     return {
@@ -1536,14 +1404,6 @@ def sentinels_block(root: Path, opened: set[str]) -> dict:
 
 
 def self_excluded(root: Path, outputs: list[str | None]) -> set[str]:
-    """Paths this run writes, removed from its own scan set.
-
-    A run must never measure its own output. This matters more here than it
-    normally would: the plugin data directory a report would naturally be
-    written to lives at `~/.claude/plugins/data/<id>`, i.e. INSIDE the tree
-    being scanned. Anything written there would be counted, classified, and
-    possibly reported as an unmanaged leftover by the run that created it.
-    """
     excluded: set[str] = set()
     for out in outputs:
         if not out:
@@ -1666,22 +1526,6 @@ def scan(
 
 
 def csv_safe(value: object) -> object:
-    """Neutralize spreadsheet formula injection in a CSV cell.
-
-    Every cell here is derived from the scanned tree, and a path segment is
-    attacker-influenceable: a plugin, project, or worktree directory may be
-    named anything, including `=HYPERLINK("http://x","click")`. A spreadsheet
-    evaluates a cell that opens with `=`, `+`, `-`, or `@` as a formula, and
-    this artifact exists to be read file by file, so it lands in one.
-
-    Leading tab, CR, and LF are included because a spreadsheet strips them
-    before deciding, so `\\t=cmd()` is evaluated exactly as `=cmd()` is.
-
-    A leading `'` is what a spreadsheet reads as "the rest is literal text",
-    and it stays visible to `grep`, `csv.reader`, and the eye — so a reader
-    who sees one knows the cell was quoted rather than altered. Non-strings
-    (the integer byte counts, the boolean deny flag) pass through untouched.
-    """
     if not isinstance(value, str) or not value:
         return value
     return "'" + value if value[0] in "=+-@\t\r\n" else value

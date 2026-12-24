@@ -1,16 +1,4 @@
 #!/usr/bin/env python3
-"""Enumerate the Claude Code ecosystem on this machine.
-
-Emits one JSON document describing what this machine can invoke: the built-in
-commands, skills, workflows, tools and subagents the official docs name, and
-every installed plugin component.
-
-Two independent evidence sources, never conflated in the output:
-
-  docs  - the commands, tools and subagents pages: names are a floor.
-  disk  - settings, marketplaces, and plugin trees under the config dir.
-"""
-
 from __future__ import annotations
 
 import sys

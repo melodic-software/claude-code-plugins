@@ -1,4 +1,3 @@
-# Sourced by restart-consumer.sh: OS scheduler registration and tick-script generation.
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # variables are declared in restart-consumer.sh before sourcing
 

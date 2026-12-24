@@ -148,10 +148,6 @@ ${body}
 </section>`;
 }
 
-/**
- * @param {Record<string, unknown>} model
- * @returns {string}
- */
 export function buildDashboardPage(model, { brandingOption = null } = {}) {
   const source = model && typeof model === "object" ? model : {};
   const title = asText(source.title) || "Observability report";

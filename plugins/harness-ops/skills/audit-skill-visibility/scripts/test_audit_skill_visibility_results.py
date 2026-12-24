@@ -37,8 +37,6 @@ DISABLED = _result("user-only", "disable-model-invocation", BY_DESIGN, "frontmat
 
 
 class ReachabilityResultTest(unittest.TestCase):
-    """The whole result, for a skill a setting governs and for a plugin skill."""
-
     def check(
         self, expected: dict[str, Any], *, disabled: bool = False, **entry: Any
     ) -> None:
